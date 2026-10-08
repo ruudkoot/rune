@@ -1,11 +1,12 @@
-# M3 items found while loading the whole Core (spec/sml97/core.rs)
+# M3 items found while loading the whole book (spec/sml97/core.rs, modules.rs, programs.rs)
 
-The prototype engine (copied from the H1 calibration prototype, unchanged)
-runs the 20 + 4 calibration programs with the whole Core loaded: 21 of 24
-pass, the same 21 as on `N-H1-proto.rs` (the three failures are the Modules
-programs that need rules 53, 64, 66 and 88, outside the slice).  The items
-below are what the engine does not yet do with the text it now loads; each
-names the rule and the premise form.
+The prototype engine (copied from the H1 calibration prototype; the one
+change of M2 is three builtins, item 14) runs the 20 + 4 calibration
+programs with the whole book loaded: 21 of 24 pass, the same 21 as on
+`N-H1-proto.rs` and on core.rs + modules-slice.rs (the three failures are
+the Modules programs whose forms `fromast.sml` does not translate, item
+22).  The items below are what the engine does not yet do with the text it
+now loads; each names the rule and the premise form.
 
 ## Rules the loader parses and the engine cannot run
 
@@ -26,10 +27,13 @@ names the rule and the premise form.
    and `E(longvid) = (en, #e)` are lookups with a pattern on the right;
    untested because `fromast.sml` raises `Unsupported` for `exception E =
    F`.
-5. **Rule 28's `t`** is free at `C, alpha^(k) t |- conbind => VE` (the two
+5. **Rule 28's `t`** is free at `C, alpha^(k) t |- conbind => VE` (the
    mode warnings); fixed by rule 17's skeleton agreement, `arity t = k`
-   delayed.  Known from PROTO section 6.2; a declared policy is still the
-   `recursive TE by tynames` line.
+   delayed (since M2's loader matches the premise table by specificity,
+   the delayed check is reported as such: four mode warnings for rule 28
+   and four for rule 81, its Modules twin, plus `t` as an undetermined
+   output of both).  Known from PROTO section 6.2; a declared policy is
+   still the `recursive TE by tynames` line.
 
 ## Sections the loader parses and the engine does not consume
 
@@ -58,23 +62,86 @@ names the rule and the premise form.
     schemas; the `convention effect` of spec/ext/effects.rs is accepted
     as a declaration and not expanded (M4: a general convention
     mechanism).
-12. **Rules 87-89 and 184-189** (Programs) stay engine code in `main.sml`.
+12. **Rules 87-89 and 184-189** (Programs) stay engine code in `main.sml`:
+    the top-level loop elaborates and evaluates each topdec, extends the
+    bases with `(+)` and `+` and stops at the first failure (reading
+    8.batch).  The loaded rules 87-89 (`B'' = (tynames E, E) in Basis <+
+    B'>`, `tyvars B'' = {}`), 184-186 (`B' = E in Basis`) and 187-189
+    (`|-STAT`, `|-DYN`, the negated premise of 187) are not run: `plus`
+    has no Basis + Basis case and the engine has no negative premises.
 
-## Modules
+## Modules (spec/sml97/modules.rs, the book's Chapters 3, 5 and 7)
 
-13. `spec/sml97/modules-slice.rs` is the prototype's slice of Chapters 5
-    and 7 with two simplifications (rule 54's renaming by `funSigInst`,
-    rule 182 without `Inter B |- sigexp => I`).  M3/M4 write `modules.rs`
-    with rules 50-89 and 150-186 as the book writes them; the three
-    failing programs need rules 53, 64, 66 and 88, `where type`, `:>`,
-    `eqtype` and `datatype t = datatype` through a functor.
+13. **The slice is gone.**  `modules.rs` has rules 50-89 and 150-186 as
+    the book writes them (the former `modules-slice.rs` carried 25 of
+    them).  Every Modules rule the calibration programs reach runs from
+    the book's text; the items below are the rules whose text the engine
+    cannot run, each with the premise form.
+14. **Rule 182's `Inter B |- sigexp => I`** runs: `Inter` (7.2) was added
+    to `builtins.sml` (an `IntBasis(G, Int(SI, TI, VI))` term), with
+    `admits` and `not` for rule 69's `forall (t, VE) in Ran TE, t does
+    not admit equality`; 8 lines, the one engine change of M2.  The
+    cut-down `E |> I` (`cutdown`) is still the identity, so rules 152-154
+    give the whole E where the book gives the view: a program that opens
+    a constrained structure and uses a hidden component would be accepted.
+15. **Rule 54 and signature matching** are the prototype's approximation
+    (`modules.sml`): `sigMatch` reads the realisation off E's type
+    structures (reading 5.6.match), checks the values by instantiation
+    and unification, does not compare type functions (`orelse true`) nor
+    identifier statuses, and `funSigInst` renames the result's T' with
+    fresh names inside the function premise, so the side condition
+    `(tynames E union T of B) inter T' = {}` is a `check, after` and not
+    a `fresh T'`.  M3 implements 5.2-5.6 proper: realisations with
+    `Supp`/`Yield`, instantiation as a search for phi, enrichment with
+    the five clauses, and a `fresh` whose renaming the engine performs.
+16. **Rules 63, 64 and 78**: `B(sigid) = (T) E` needs a SigId case in the
+    `lookup` builtin and the renaming of the bound T (`T inter (T of B) =
+    {}` as a `fresh` on a name the lookup bound); `phi(E)` needs the
+    builtin `realise` (the spec's one Modules builtin: substitution with
+    the change of bound names of 5.2); `@wellformed`, `@implies`,
+    `@some`, `@in` (the generator `t in {t1, ..., tn}`) and the map with
+    an ellipsis `{t1 |-> t, ..., tn |-> t}` are not evaluated.  Signature
+    identifiers, `where type` and `sharing type` cannot run.
+17. **Rule 70's `t admits equality`** fails: rule 80's fresh `t`
+    (`newTyName (tycon, k, false)`) never admits equality.  Reading
+    80.equality says the engine takes the attribute from the keyword;
+    the `fresh t` runSide needs to know under which spec it runs (or rule
+    80's skeleton carries it).  `fromast.sml` maps `eqtype` to `type`
+    anyway (`A.SpecEqtype => spec/type typdesc`), which must go.
+18. **Rule 71's recursive TE**: `Builtins.skeleton` has no case for
+    `datdesc/tyvarseq tycon = condesc <and datdesc>`; datatype
+    specifications cannot run.
+19. **Rules 163, 170 and 175**: `IB(sigid)` and `IB(longtycon)` need
+    IntBasis cases in `lookup` (through SI of I for a long identifier),
+    `IB + I1` an IntBasis case in `plus`; `Basis + Map` with a `{sigid
+    |-> I}` map classifies the map as a VE (`classifyMap` knows no Int
+    values), so rules 164-165 and 185 cannot extend a basis with G.
+20. **Rules 184-186 as printed** give `B''` alone for `strdec topdec`
+    (the book's typographical error, noted in the rules' comments and by
+    Rossberg's defect list; the intent `B' <+ B''>` is what main.sml
+    does); the Rune layer of M4 may replace the three rules.
+21. **Rules 187-189** are not run (item 12); reading 8.batch is the
+    loop's behaviour.  A negated judgement premise (`=/=>`, `#neg call`)
+    needs an engine schema: run the judgement, succeed when it fails.
+22. **`fromast.sml` gaps** (the three failing programs): signature
+    declarations (`A.DSignature` at top level), signature identifiers,
+    `where type`, `:>`, `let` structure expressions, `local` at
+    structure level, datatype/exception/structure/include/sharing
+    specifications, functor bindings with a non-empty spec parameter
+    (Figure 18's `funid (spec)` needs `open`, item 1); the derived forms
+    of Figures 18-19 beyond `funid (spec)` with an empty spec are not
+    implemented.
+23. **Rule 176's wildcard**: in the dynamic semantics the loader fills
+    the `: ty` slot of a valdesc with a metavariable; `FromAst.reduce`
+    leaves the ty in the phrase, which the wildcard accepts.  M3's
+    `reduced` (6.1, 7.1) should drop it, as it drops `of ty`.
 
 ## Extensions (spec/ext)
 
-14. `define susp : TyName builtin` (lazy.rs) declares a constant without
+24. `define susp : TyName builtin` (lazy.rs) declares a constant without
     the arity and equality attributes a `basis` `tyname` line carries; the
     composer of M4 needs one form for a type name an extension adds.
-15. The applicative rule 54a's `E > E''` is read as the generator form
+25. The applicative rule 54a's `E > E''` is read as the generator form
     `sigma > tau` by the mode analysis (`@>`); enrichment and instantiation
     share the book's symbol and need the class of the left operand to tell
     them apart.

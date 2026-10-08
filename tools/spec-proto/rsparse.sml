@@ -27,8 +27,9 @@ struct
 
   fun tokText (Id s) = s | tokText (Sym s) = s | tokText (Num n) = Int.toString n | tokText (Quote s) = "\"" ^ s ^ "\""
 
+  val syms4 = ["=/=>"]                  (* the book's crossed arrow: non-elaboration (rule 187) *)
   val syms3 = ["|->", "(+)", "...", "==>"]
-  val syms2 = ["|-", "=>", "->", "|>", "<>", ">=", "<=", ":=", "<<", ">>", "::"]
+  val syms2 = ["|-", "=>", "->", "|>", "<>", ">=", "<=", ":=", "<<", ">>", "::", ":>"]
   fun isIdStart c = Char.isAlpha c orelse c = #"_" orelse c = #"#" orelse c = #"'"
   fun isIdChar c = Char.isAlphaNum c orelse c = #"_" orelse c = #"'" orelse c = #"."
 
@@ -58,9 +59,9 @@ struct
                 let
                   fun ident j = if j < n andalso isIdChar (sub j) then ident (j + 1) else j
                   val j0 = ident (i + 1)
-                  (* tau^(k) ; Clos_{C,valbind} ; VE/FAIL ; v'/p/FAIL *)
+                  (* tau^(k) ; B_STAT^(1) ; Clos_{C,valbind} ; VE/FAIL ; v'/p/FAIL *)
                   fun ext j =
-                    if prefixAt (j, "^(k)") then ext (j + 4)
+                    if prefixAt (j, "^(k)") orelse prefixAt (j, "^(1)") then ext (j + 4)
                     else if j < n andalso sub j = #"{" andalso j > 0 andalso sub (j - 1) = #"_" then
                       let fun close k = if k >= n orelse sub k = #"}" then k + 1 else close (k + 1) in ext (close j) end
                     else if j + 1 < n andalso sub j = #"/" andalso isIdStart (sub (j + 1)) then ext (ident (j + 1))
@@ -70,12 +71,15 @@ struct
                   val j = if j > i andalso sub (j - 1) = #"." andalso not (prefixAt (j - 2, "..")) then j - 1 else j
                 in push (Id (String.substring (s, i, j - i)), j) end
               else
+                (case List.find (fn p => prefixAt (i, p)) syms4 of
+                   SOME p => push (Sym p, i + 4)
+                 | NONE =>
                 (case List.find (fn p => prefixAt (i, p)) syms3 of
                    SOME p => push (Sym p, i + 3)
                  | NONE =>
                    (case List.find (fn p => prefixAt (i, p)) syms2 of
                       SOME p => push (Sym p, i + 2)
-                    | NONE => push (Sym (String.str c), i + 1)))
+                    | NONE => push (Sym (String.str c), i + 1))))
             end
         end
     in go (0, 0, []) end
@@ -292,8 +296,9 @@ struct
   fun expect (p, t : tok) = (case peek p of SOME t' => if t' = t then adv p else fail ("expected " ^ tokText t ^ " got " ^ tokText t') | NONE => fail ("expected " ^ tokText t))
   fun atEnd (p : pstate) = not (isSome (peek p))
 
-  val injClasses = ["Env", "Type", "Val", "Basis"]
-  val infixWords = ["in", "of", "union", "inter", "x", "or", "notin", "subset", "maximises", "equality", "forall", "if", "otherwise", "iff"]
+  val injClasses = ["Env", "Type", "Val", "Basis", "Int"]
+  val infixWords = ["in", "of", "union", "inter", "x", "or", "notin", "subset", "maximises", "equality", "forall", "if", "otherwise", "iff",
+                    "admits", "does", "well"]   (* admits equality, does not admit equality, well-formed: the conditions of rules 64, 69, 70, 78 *)
   fun isFunName s = List.exists (fn f => f = s) (!funNames) orelse String.isPrefix "Clos_" s
   fun isConstName s = List.exists (fn f => f = s) (!constNames)
 
@@ -325,21 +330,40 @@ struct
                      "TyEnv" => Con ("Env", [empty, t, empty])
                    | "StrEnv" => Con ("Env", [t, empty, empty])
                    | _ => Con ("Env", [empty, empty, t])))   (* VE in Env, {} in Env *)
-      | "Basis" => (case t of Con ("tuple", [tn, e]) => Con ("Basis", [tn, empty, empty, e]) | _ => Con ("Basis", [emptySet, empty, empty, t]))
+      | "Basis" =>
+          (* (tynames E, E) in Basis, (tynames G, G) in Basis, (tynames F, F) in Basis (rules 87-89); E, G, F in Basis (184-186):
+             the component of the metavariable's class is filled, the others are empty *)
+          let val emptyEnv = Con ("Env", [empty, empty, empty])
+              fun slots (tn, x) = (case clsOfTerm x of
+                                     "SigEnv" => Con ("Basis", [tn, empty, x, emptyEnv])
+                                   | "FunEnv" => Con ("Basis", [tn, x, empty, emptyEnv])
+                                   | _ => Con ("Basis", [tn, empty, empty, x]))
+          in case t of Con ("tuple", [tn, x]) => slots (tn, x) | _ => slots (emptySet, t) end
+      | "Int" =>
+          (* VI in Int, TI in Int, SI in Int, (VI, TI) in Int, {} in Int (rules 166-174) *)
+          (case t of
+             Con ("tuple", [a, b]) =>
+               (case (clsOfTerm a, clsOfTerm b) of
+                  ("TyInt", "ValInt") => Con ("Int", [empty, a, b])
+                | _ => Con ("Int", [empty, b, a]))       (* (VI, TI) in Int *)
+           | _ => (case clsOfTerm t of
+                     "TyInt" => Con ("Int", [empty, t, empty])
+                   | "StrInt" => Con ("Int", [t, empty, empty])
+                   | _ => Con ("Int", [empty, empty, t])))   (* VI in Int, {} in Int *)
       | _ => fail ("unknown injection " ^ cls)
     end
 
-  fun parseTerm (p : pstate) : term =
-    let val t = parseSum p
-    in case (peek p, peekAt (p, 1)) of
-         (SOME (Id "in"), SOME (Id c)) => if List.exists (fn x => x = c) injClasses then (adv p; adv p; inject (t, c)) else t
-       | _ => t
-    end
+  fun parseTerm (p : pstate) : term = parseSum p
   and parseSum p =
     let
       fun loop l =
         case peek p of
-          SOME (Sym "+") => (adv p; loop (Con ("@+", [l, parseArrow p])))
+          SOME (Id "in") =>
+            (* an injection `in Class` applies to the sum so far and may be followed by more: {} + rho in Type, (T, E) in Basis + B' *)
+            (case peekAt (p, 1) of
+               SOME (Id c) => if List.exists (fn x => x = c) injClasses then (adv p; adv p; loop (inject (l, c))) else l
+             | _ => l)
+        | SOME (Sym "+") => (adv p; loop (Con ("@+", [l, parseArrow p])))
         | SOME (Sym "(+)") => (adv p; loop (Con ("@(+)", [l, parseArrow p])))
         | SOME (Sym "\\") => (adv p; loop (Con ("@\\", [l, parseArrow p])))
         | SOME (Id "union") => (adv p; loop (Con ("@union", [l, parseArrow p])))
@@ -434,13 +458,16 @@ struct
            in case peek p of
                 SOME (Sym "|->") =>
                   let fun entries (k, acc) =
+                        (case (k, peek p) of
+                           (Con ("@ellipsis", []), SOME (Sym ",")) => (adv p; entries (parseTerm p, acc @ [k, k]))   (* {t1 |-> t, ..., tn |-> t} (rule 78) *)
+                         | _ =>
                         let val _ = expect (p, Sym "|->")
                             val v = parseTerm p
                             val acc = acc @ [k, v]
                         in case peek p of
                              SOME (Sym ",") => (adv p; entries (parseTerm p, acc))
                            | _ => (expect (p, Sym "}"); Con ("@map", acc))
-                        end
+                        end)
                   in entries (k, []) end
               | SOME (Sym ",") => let fun more acc = (case peek p of SOME (Sym ",") => (adv p; more (acc @ [parseTerm p])) | _ => (expect (p, Sym "}"); Con ("@set", acc)))
                                   in more [k] end
@@ -488,7 +515,8 @@ struct
                 SOME (Sym "(") =>
                   (adv p; let val arg = parseTerm p in expect (p, Sym ")");
                           let val cls = (case arg of Con (n, []) => if String.isPrefix "$" n then classOf (String.extract (n, 1, NONE)) else "" | Str _ => "VId" | _ => "")
-                          in Con ("@lookup", [Str cls, metaTerm s, arg]) end end)
+                          in if classOf s = "Realisation" then Con ("@realise", [metaTerm s, arg])   (* phi(E): a realisation applied (5.2) *)
+                             else Con ("@lookup", [Str cls, metaTerm s, arg]) end end)
               | _ => metaTerm s))
         else (if isLiteral s then () else warnRule ("undeclared identifier `" ^ s ^ "` read as a literal");
               Str s)
@@ -525,6 +553,29 @@ struct
                      | _ => Con ("@>=", [l, r])
                   end)
              | SOME (Id "maximises") => (adv p; expect (p, Id "equality"); Con ("@maximises", [l]))
+             | SOME (Id "in") => (adv p; Con ("@in", [l, parseTerm p]))                       (* t in {t1, ..., tn} (rule 78) *)
+             | SOME (Id "admits") =>
+                 (* X admits equality <, if Y does> and <, if some Yi does> (rules 64, 70, 78) *)
+                 (adv p; expect (p, Id "equality");
+                  case (peek p, peekAt (p, 1)) of
+                    (SOME (Sym ","), SOME (Id "if")) =>
+                      let val _ = (adv p; adv p)
+                          val some = (case peek p of SOME (Id "some") => (adv p; true) | _ => false)
+                          val y = (case peek p of
+                                     SOME (Id s) =>
+                                       if some andalso String.size s > 1 andalso String.sub (s, String.size s - 1) = #"i"
+                                          andalso isMetavar (String.substring (s, 0, String.size s - 1))
+                                       then (adv p; metaTerm (baseName (String.substring (s, 0, String.size s - 1)) ^ "^(k)"))   (* some ti: the vector *)
+                                       else parseTerm p
+                                   | _ => parseTerm p)
+                          val _ = expect (p, Id "does")
+                          val y = if some then Con ("@some", [y]) else y
+                      in Con ("@implies", [Con ("@admits", [y]), Con ("@admits", [l])]) end
+                  | _ => Con ("@admits", [l]))
+             | SOME (Id "does") =>                                                            (* X does not admit equality (rule 69) *)
+                 (adv p; expect (p, Id "not"); expect (p, Id "admit"); expect (p, Id "equality"); Con ("@not", [Con ("@admits", [l])]))
+             | SOME (Id "well") =>                                                            (* phi(E) well-formed (rule 64) *)
+                 (adv p; expect (p, Sym "-"); expect (p, Id "formed"); Con ("@wellformed", [l]))
              | _ => l
           end
       val c = one ()
@@ -561,6 +612,10 @@ struct
       val pendingWarns : string list ref = ref []
       fun go ([], [], args) = SOME (List.rev args)
         | go ([], _, _) = NONE
+        | go (T ":" :: N "ty" :: ss, ts, args) =
+            (* 6.1, 7.1: in the dynamic semantics a `: ty` is omitted (rule 176's vid <and valdesc>); the slot is a wildcard *)
+            if !curSem = "dynamic" andalso (case ts of Sym ":" :: _ => false | _ => true) then go (ss, ts, metaTerm "ty" :: args)
+            else (case ts of t :: ts' => if tokText t = ":" then go (N "ty" :: ss, ts', args) else NONE | [] => NONE)
         | go (T s :: ss, t :: ts, args) = if tokText t = s then go (ss, ts, args) else NONE
         | go (T _ :: _, [], _) = NONE
         | go (N c :: ss, Id s :: ts, args) =
@@ -656,12 +711,14 @@ struct
   fun subClass (c, c') =
     c = c' orelse c = "" orelse c' = "" orelse c' = "Val" orelse c = "Val" orelse
     List.exists (fn p => p = (c, c')) [("TyVar", "Type"), ("TyVar", "TypeScheme"), ("Type", "TypeScheme"), ("TyName", "TypeFcn"),
-                                       ("ExName", "ExVal"), ("Record", "RowType"), ("RowType", "Record")]
+                                       ("ExName", "ExVal"), ("Record", "RowType"), ("RowType", "Record"),
+                                       ("StaticBasis", "Basis"), ("DynamicBasis", "Basis")]   (* Chapter 8 renames the two Basis classes *)
   fun actualHead (t : term) = (case t of Con (h, _) => h | Map _ => "Map" | Str _ => "Str" | Int _ => "Int" | _ => "?")
   fun shapeSorts (n : string) = sortsOfMeta (if isVector n then baseName n else n)   (* a vector's elements, for the shape check *)
   fun shapeOk (decl : term, actual : term) : bool =
     case (decl, actual) of
-      (Con ("tuple", ds), Con ("tuple", as_)) => List.length ds = List.length as_ andalso ListPair.all shapeOk (ds, as_)
+      (_, Con ("@realise", [_, x])) => shapeOk (decl, x)       (* phi(E) has the class of E (5.2) *)
+    | (Con ("tuple", ds), Con ("tuple", as_)) => List.length ds = List.length as_ andalso ListPair.all shapeOk (ds, as_)
     | (Con ("tuple", _), Con (n, [])) => String.isPrefix "$" n andalso (let val cs = shapeSorts (String.extract (n, 1, NONE)) in List.exists (fn c => c = "Val" orelse c = "" orelse c = "Pack") cs end)
     | (Con ("tuple", _), _) => false
     | (Con (n, []), _) =>
@@ -689,10 +746,15 @@ struct
     (case t of Con ("@+", [l, _]) => isStateTerm l | _ => false)
 
   (* parse the tokens of a judgement (premise or conclusion); isConcl: the phrase must be a production *)
-  fun parseJudgC (sem : string, toks : tok list, isConcl : bool, family : bool, clsHint : string) : jcall =
+  fun parseJudgC (sem0 : string, toks : tok list, isConcl : bool, family : bool, clsHint : string) : jcall =
     let
       val (l, r) = (case splitTop (toks, Sym "|-") of [l, r] => (l, r) | [r] => ([], r) | _ => fail "judgement: |-")
       val l = if (case toks of Sym "|-" :: _ => true | _ => false) then [] else l
+      (* Chapter 8: |-STAT is elaboration, |-DYN evaluation, whatever semantics the rule is under *)
+      val (sem, r) = (case r of Id "STAT" :: r' => ("static", r') | Id "DYN" :: r' => ("dynamic", r') | _ => (sem0, r))
+      (* a negative premise: B |-STAT topdec =/=> (rule 187): the judgement of the phrase's class, no outputs *)
+      val neg = (case List.rev r of Sym "=/=>" :: _ => true | _ => false)
+      val r = if neg then List.take (r, List.length r - 1) @ [Sym "=>"] else r
       val insT = List.map parseTermOf (splitTop (l, Sym ","))
       (* split at the last => *)
       val parts = splitTopKeep (r, Sym "=>")
@@ -725,7 +787,7 @@ struct
               val nOut = List.length outsT
               val explicit = #state j andalso nIn = List.length (#ins j) + 1 andalso nOut = List.length (#outs j) + 1
                              andalso (case insT of x :: _ => isStateTerm x | _ => false)
-              val implicit = nIn = List.length (#ins j) andalso nOut = List.length (#outs j)
+              val implicit = nIn = List.length (#ins j) andalso (nOut = List.length (#outs j) orelse (neg andalso nOut = 0))
             in
               if not (explicit orelse implicit) then NONE
               else
@@ -743,8 +805,8 @@ struct
                   case phrase of
                     NONE => NONE
                   | SOME ph =>
-                      if ListPair.all shapeOk (#outs j, outs') andalso ListPair.all shapeOk (#ins j, ins')
-                      then SOME {key = #key j, ins = ins', phrase = ph, outs = outs', st = st} else NONE
+                      if (neg orelse ListPair.all shapeOk (#outs j, outs')) andalso ListPair.all shapeOk (#ins j, ins')
+                      then SOME {key = #key j, ins = ins', phrase = ph, outs = outs', st = st, neg = neg} else NONE
                 end
             end) (!judgs)
       (* a conclusion whose phrase is a bare metavariable (rule 65, a coercion between two judgements of one class) *)
@@ -753,7 +815,7 @@ struct
                          (case phT of
                             [Id s] => if #sem j = sem andalso baseName s = #cls j andalso List.length insT = List.length (#ins j) andalso List.length outsT = List.length (#outs j)
                                          andalso ListPair.all shapeOk (#outs j, outsT) andalso ListPair.all shapeOk (#ins j, insT)
-                                      then SOME {key = #key j, ins = insT, phrase = metaTerm s, outs = outsT, st = NONE} else NONE
+                                      then SOME {key = #key j, ins = insT, phrase = metaTerm s, outs = outsT, st = NONE, neg = false} else NONE
                           | _ => NONE)) (!judgs)
                   else cands
     in
@@ -804,8 +866,14 @@ struct
             if g andalso not (List.null cur) then go (rest, [t], (List.rev cur, false) :: acc) else go (rest, t :: cur, acc)
       val ps = go (toks, [], [])
       fun isFamilyMarker ts = (case ts of [Sym "(", Num 1, Sym "<=", Id "i", Sym "<=", Id "k", Sym ")"] => true | _ => false)
+      (* a side condition indexed `, i = 1..n` is a family too: E(longtyconi) = (ti, VEi), i = 1..n (rule 78) *)
+      fun indexed (ts : tok list) : (tok list * bool) =
+        let val n = List.length ts
+            val marker = [Sym ",", Id "i", Sym "=", Num 1, Sym ".", Sym ".", Id "n"]
+        in if n > 7 andalso List.drop (ts, n - 7) = marker then (List.take (ts, n - 7), true) else (ts, false) end
+      val ps = List.map (fn (ts, f) => let val (ts', f') = indexed ts in (ts', f orelse f') end) ps
       fun glue [] = []
-        | glue ((p, _) :: (q, _) :: rest) = if isFamilyMarker q then (p, true) :: glue rest else (p, false) :: glue ((q, false) :: rest)
+        | glue ((p, f) :: (q, fq) :: rest) = if isFamilyMarker q then (p, true) :: glue rest else (p, f) :: glue ((q, fq) :: rest)
         | glue [x] = [x]
       fun dots [] = []
         | dots ((p, f) :: ([Sym "..."], _) :: (q, _) :: rest) = dots ((p @ [Sym "..."] @ q, f) :: rest)
@@ -815,17 +883,34 @@ struct
   (* the premise-kind table of the execution section *)
   fun matchPattern (pat : term, t : term) : bool =
     case (pat, t) of
-      (Con (n, []), _) => if String.isPrefix "$" n then true else t = pat
+      (Con (n, []), Con (m, [])) =>
+        if String.isPrefix "$" n then
+          (* a pattern metavariable matches any term, and a metavariable of its own class (T of C is not T of B) *)
+          not (String.isPrefix "$" m) orelse
+          (let val (cn, cm) = (classOf (String.extract (n, 1, NONE)), classOf (String.extract (m, 1, NONE))) in cn = "" orelse cm = "" orelse cn = cm end)
+        else t = pat
+    | (Con (n, []), _) => if String.isPrefix "$" n then true else t = pat
     | (Con (f, xs), Con (g, ys)) => f = g andalso List.length xs = List.length ys andalso ListPair.all matchPattern (xs, ys)
     | (Str a, Str b) => a = b
     | (Int a, Int b) => a = b
     | (Map [], Map []) => true
     | _ => false
 
+  fun specificity (pat : term) : int =     (* the constructor nodes of a pattern; metavariables are wildcards *)
+    case pat of
+      Con (n, []) => if String.isPrefix "$" n then 0 else 1
+    | Con (_, xs) => 1 + List.foldl (fn (x, a) => a + specificity x) 0 xs
+    | Map kvs => 1 + List.foldl (fn ((k, v), a) => a + specificity k + specificity v) 0 kvs
+    | _ => 1
   fun tableKind (cond : term) : (string * bool) option =
-    case List.find (fn (pat, _, _) => matchPattern (pat, cond)) (!premTable) of
-      SOME (_, k, after) => SOME (k, after)
-    | NONE => NONE
+    (* the most specific matching entry wins, the first on a tie: `v = {} in Val` must not catch `T inter (T of B) = {}` *)
+    let val best = List.foldl (fn ((pat, k, after), best) =>
+                                 if matchPattern (pat, cond) then
+                                   (case best of
+                                      SOME (sp, _, _) => if specificity pat > sp then SOME (specificity pat, k, after) else best
+                                    | NONE => SOME (specificity pat, k, after))
+                                 else best) NONE (!premTable)
+    in case best of SOME (_, k, after) => SOME (k, after) | NONE => NONE end
 
   fun familySubst (toks : tok list) : tok list =
     List.map (fn Id s => if String.size s > 1 andalso String.sub (s, String.size s - 1) = #"i" andalso isMetavar (String.substring (s, 0, String.size s - 1))
@@ -859,7 +944,7 @@ struct
                   in PJ {call = call, after = false, text = text, recursive = policy} end
               end
             else
-              let val p = mk toks
+              let val p = mk (if fam then familySubst toks else toks)
                   val cond = parseCond p
                   val _ = if atEnd p then () else fail ("trailing tokens in side condition: " ^ text)
                   val (kindText, after) = (case tableKind cond of SOME x => x | NONE => ("infer", false))
@@ -910,6 +995,16 @@ struct
                     | (false, true) => [(false, false), (false, true)]
                     | (true, true) => [(false, false), (true, false), (false, true), (true, true)])
       val lines = premLines @ ["----"] @ conclLines
+      (* the instance with every option present names the judgement of all instances of the rule: with the options absent,
+         `vid` alone is a conbind, a condesc, an exdesc and (dynamically) a valdesc (rules 29, 30, 82, 83, 129, 176, 179, 180) *)
+      val clsHint =
+        if clsHint <> "" orelse List.length combos = 1 then clsHint
+        else let val saved = !warnings
+                 val (f, s) = List.last combos
+                 val probe = (SOME (parseRuleInstance (number, label, name, 0, !curSem, premLines, conclLine, comment, lines, f, s, "", #file it))
+                              handle Parse _ => NONE)
+                 val _ = warnings := saved
+             in case probe of SOME r => (case findJudg (#key (#concl r)) of SOME j => #cls j | NONE => "") | NONE => "" end
       val insts = List.map (fn ((f, s), i) => parseRuleInstance (number, label, name, i, !curSem, premLines, conclLine, comment, lines, f, s, clsHint, #file it)
                                               handle Parse m => fail ("rule " ^ label ^ " instance " ^ Int.toString i ^ ": " ^ m))
                            (ListPair.zip (combos, List.tabulate (List.length combos, fn i => i)))
@@ -944,7 +1039,7 @@ struct
                       in recursiveTable := !recursiveTable @ [(Con ("J", #ins call @ [#phrase call] @ #outs call), v, pol)] end
                   | _ => warn ("execution: unknown judgement-premise annotation: " ^ l))
                else
-                 let val pattern = List.concat (List.map (fn (ts, f) => ts) (splitPrems (List.map (fn t => (t, false)) pattern)))
+                 let val pattern = List.concat (List.map (fn (ts, f) => if f then familySubst ts else ts) (splitPrems (List.map (fn t => (t, false)) pattern)))
                      val cond = parseCond (mk pattern)
                      val after = String.isSuffix "after" kindText orelse String.isSubstring ", after" kindText
                      val kind = String.concatWith " " (List.filter (fn w => w <> "after" andalso w <> ",") (String.tokens (fn c => Char.isSpace c orelse c = #",") kindText))
@@ -1098,7 +1193,15 @@ struct
   fun analyse (r : rule) : rule =
     let
       val det : string list ref = ref []
-      fun add ms = List.app (fn m => if List.exists (fn x => x = m) (!det) then () else det := m :: !det) ms
+      (* a sequence X1 ... Xn of the phrase determines the vector X^(k) and conversely (rules 22, 78) *)
+      fun add1 m = if List.exists (fn x => x = m) (!det) then () else det := m :: !det
+      fun addSeq m =
+        if isVector m then (add1 (baseName m ^ "1"); add1 (baseName m ^ "n"))
+        else if String.size m > 1 andalso (String.isSuffix "1" m orelse String.isSuffix "n" m) andalso not (String.isSuffix "^(k)" m) then
+          let val b = String.substring (m, 0, String.size m - 1)
+          in if List.exists (fn x => x = b ^ "1") (!det) andalso List.exists (fn x => x = b ^ "n") (!det) then add1 (b ^ "^(k)") else () end
+        else ()
+      fun add ms = List.app (fn m => (add1 m; addSeq m)) ms
       fun known ms = List.all (fn m => List.exists (fn x => x = m) (!det)) ms
       fun unknown ms = List.filter (fn m => not (List.exists (fn x => x = m) (!det))) ms
       val rn = "rule " ^ #label r ^ "." ^ Int.toString (#inst r)
@@ -1133,6 +1236,11 @@ struct
              | _ => if known (metasOf cond) then KCheck else (viol ("check `" ^ text ^ "` on undetermined " ^ String.concatWith "," (unknown (metasOf cond)) ^ "; delayed"); KDelayed))
         | Con ("@>=<", [sg, e', e]) => (add (metasOf e'); KFun true)
         | Con ("@funsiginst", [phi, r, e, e'']) => (add (metasOf r); add (metasOf e''); KFun true)
+        | Con ("@in", [x, s]) =>
+            (case kind of
+               KGen => (if known (metasOf s) then () else viol ("generator `" ^ text ^ "`: " ^ String.concatWith "," (unknown (metasOf s)) ^ " not determined");
+                        add (metasOf x); KGen)       (* t in {t1, ..., tn}: t is chosen (rule 78) *)
+             | _ => if known (metasOf cond) then KCheck else (viol ("check `" ^ text ^ "` on undetermined " ^ String.concatWith "," (unknown (metasOf cond)) ^ "; delayed"); KDelayed))
         | _ => if known (metasOf cond) then KCheck
                else (viol ("check `" ^ text ^ "` on undetermined " ^ String.concatWith "," (unknown (metasOf cond)) ^ "; delayed"); KDelayed)
       fun doPrem (p : prem) : prem =

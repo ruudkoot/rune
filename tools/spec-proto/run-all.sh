@@ -1,16 +1,16 @@
 #!/bin/bash
 # run-all.sh -- run the calibration programs through runespec-proto, compare
 # with .expected, log numbers.  Usage: ./run-all.sh [TAG] [SPEC.rs ...]
-# Default spec files: spec/sml97/core.rs spec/sml97/modules-slice.rs.
+# Default spec files: spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs.
 # Outputs go under tests/out/spec-proto/TAG/ (ignored by git).
 cd "$(dirname "$0")" || exit 1
 ROOT=../..
 T=$ROOT/tests
 TAG=${1:-full}; shift
-if [ $# -gt 0 ]; then SPECS="$*"; else SPECS="$ROOT/spec/sml97/core.rs $ROOT/spec/sml97/modules-slice.rs"; fi
+if [ $# -gt 0 ]; then SPECS="$*"; else SPECS="$ROOT/spec/sml97/core.rs $ROOT/spec/sml97/modules.rs $ROOT/spec/sml97/programs.rs"; fi
 O=$T/out/spec-proto/$TAG
 mkdir -p "$O"
-ulimit -v 4000000
+ulimit -v 3000000 2>/dev/null
 LANG_PROGS="dec.val_simple dec.valrec_fn dec.fun_curried dec.datatype.poly_tree dec.exception_decl exp.case_match exp.handle_rules exp.let_scoping pat.ref_deref ty.infer.letpoly_id ty.infer.valuerestriction_mono ty.tyvar.explicit_scoped ty.overload.default_int ty.record.flex_program ty.exhaustive_warnings mod.functor.generative_exn mod.functor_basic mod.wheretype_basic mod.ascription.opaque_basic dec.toplevelexp_it"
 ERR_PROGS="err.toplevel_tyvar err.toplevel_tyvar_fn err.tyvar_rescoped err.functor_generative_types"
 pass=0; total=0

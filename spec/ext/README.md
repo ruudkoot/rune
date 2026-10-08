@@ -1,13 +1,13 @@
 # spec/ext: the three headroom specifications
 
 Each file is an ADDITION to `spec/sml97/core.rs` (and, for applicative
-functors, `spec/sml97/modules-slice.rs`), written in the H1 surface language
+functors, `spec/sml97/modules.rs`), written in the H1 surface language
 from `H-rules-H1.md`, with a header `spec Ext.<Name> extends SML97` that the
 loader accepts and ignores (the layer composer comes at M4).  They parse in
 `--check-spec` mode with no loader warnings:
 
     tools/spec-proto/runespec-proto spec/sml97/core.rs spec/ext/lazy.rs --check-spec
-    tools/spec-proto/runespec-proto spec/sml97/core.rs spec/sml97/modules-slice.rs spec/ext/applicative.rs --check-spec
+    tools/spec-proto/runespec-proto spec/sml97/core.rs spec/sml97/modules.rs spec/ext/applicative.rs --check-spec
     tools/spec-proto/runespec-proto spec/sml97/core.rs spec/ext/effects.rs --check-spec
 
 | file | rules | the measurement |

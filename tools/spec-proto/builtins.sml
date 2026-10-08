@@ -275,6 +275,11 @@ struct
               | _ => (vid, entry))
          | _ => (vid, entry)) m) end
 
+  (* ---- Inter (7.2): the interface of an environment, the interface basis of a basis ---- *)
+  fun interVE ve = Map (List.map (fn (vid, x) => (vid, case deref x of Con ("tuple", [_, is]) => is | _ => x)) (mapOfT ve))
+  fun interEnv e = let val (se, te, ve) = envParts e
+                   in Con ("Int", [Map (List.map (fn (sid, e') => (sid, interEnv e')) (mapOfT se)), Map (List.map (fn (tc, ve') => (tc, interVE ve')) (mapOfT te)), interVE ve]) end
+
   (* ---- special constants ---- *)
   fun sconType sc = case deref sc of
       Con ("scon", [Str k, _]) => (case k of "int" => basic tInt | "word" => basic tWord | "real" => basic tReal | "string" => basic tString | "char" => basic tChar | _ => raise Undefined "scon")
@@ -403,6 +408,9 @@ struct
       ("maximises", fn [te] => vBool (maximises te) | _ => raise Undefined "maximises"),
       ("skeleton", fn [ph] => skeleton ph | _ => raise Undefined "skeleton"),
       ("cutdown", fn [e, _] => e | _ => raise Undefined "cutdown"),     (* E |> I : PROTO takes the identity (7.2's cut-down is not implemented) *)
+      ("Inter", fn [b] => (case need (b, "Inter") of Con ("Basis", [_, _, g, e]) => Con ("IntBasis", [g, interEnv e]) | e => Con ("IntBasis", [Map [], interEnv e])) | _ => raise Undefined "Inter"),   (* 7.2: rules 152, 153, 182, 185 *)
+      ("admits", fn [t] => vBool (case deref t of Atom ("t", i) => #3 (tyNameInfo i) | _ => admitsEq t) | _ => raise Undefined "admits"),   (* t admits equality: rules 69, 70 *)
+      ("not", fn [b] => vBool (not (equal (b, vBool true))) | _ => raise Undefined "not"),
       ("instantiate", fn [sigma] => instantiate (need (sigma, "sigma")) | _ => raise Undefined "instantiate")
     ]
 

@@ -1,5 +1,5 @@
 (* main.sml -- runespec-proto SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count] [--trace] [--static-only] [--no-prelude]
-   Every argument ending in .rs is a spec file; the sections of all of them accumulate (core.rs, then modules-slice.rs, then an extension). *)
+   Every argument ending in .rs is a spec file; the sections of all of them accumulate (core.rs, then modules.rs and programs.rs, then an extension). *)
 structure Main =
 struct
   open Term
@@ -117,30 +117,35 @@ struct
       val rs = !P.rules
       val texts = List.filter (fn r => #inst r = 0) rs
       fun sem s = List.filter (fn r => #sem r = s) texts
+      val sems = List.foldl (fn (r, acc) => if List.exists (fn x => x = #sem r) acc then acc else acc @ [#sem r]) [] texts
       val _ = line ("files: " ^ String.concatWith " " (!P.files))
       val _ = line ("specs: " ^ String.concatWith "; " (!P.specNames))
-      val _ = line ("rules: " ^ Int.toString (List.length texts) ^ " texts, " ^ Int.toString (List.length rs) ^ " instances; static " ^
-                    Int.toString (List.length (sem "static")) ^ " texts, dynamic " ^ Int.toString (List.length (sem "dynamic")) ^ " texts" ^
+      val _ = line ("rules: " ^ Int.toString (List.length texts) ^ " texts, " ^ Int.toString (List.length rs) ^ " instances; " ^
+                    String.concatWith ", " (List.map (fn sm => sm ^ " " ^ Int.toString (List.length (sem sm)) ^ " texts, " ^ Int.toString (cnt (fn r => #sem r = sm) rs) ^ " instances") sems) ^
                     (if !P.droppedRules > 0 then "; DROPPED " ^ Int.toString (!P.droppedRules) else ""))
       val _ = List.app (fn f => line ("  " ^ f ^ ": " ^ Int.toString (cnt (fn r => #file r = f) texts) ^ " texts, " ^ Int.toString (cnt (fn r => #file r = f) rs) ^ " instances: " ^
                                       String.concatWith " " (List.map #label (List.filter (fn r => #file r = f) texts)))) (!P.files)
       (* the rules, one line per instance: label.inst, judgement, premises with their kinds, outputs *)
       fun premLine p = (case p of
-                          R.PJ {call, recursive, after, ...} => "J:" ^ #key call ^ (case recursive of SOME (v, pol) => " recursive " ^ v ^ (if pol = "" then "" else " " ^ pol) | NONE => "") ^ (if after then " after" else "")
+                          R.PJ {call, recursive, after, ...} => "J:" ^ #key call ^ (if #neg call then " negated" else "") ^ (case recursive of SOME (v, pol) => " recursive " ^ v ^ (if pol = "" then "" else " " ^ pol) | NONE => "") ^ (if after then " after" else "")
                         | R.PFam {call, ...} => "F:" ^ #key call
                         | R.PS {cond, kind, after, ...} => R.kindName kind ^ (if after then ",after" else "") ^ "[" ^ Term.toString cond ^ "]")
       val _ = List.app (fn r => line ("  rule " ^ #label r ^ "." ^ Int.toString (#inst r) ^ " " ^ #key (#concl r) ^ ": " ^ String.concatWith "  " (List.map premLine (#prems r)) ^
                                       "  => " ^ String.concatWith ", " (List.map Term.toString (#outs (#concl r))) ^
                                       (case #st (#concl r) of SOME (a, b) => " [state " ^ Term.toString a ^ " -> " ^ Term.toString b ^ "]" | NONE => ""))) rs
-      (* every number of the Core once *)
+      (* every number of the book once: the five ranges of rules, each reported when any of its numbers is present *)
       val numbers = List.map #number texts
       fun occurs n = cnt (fn m => m = n) numbers
-      val coreNums = List.tabulate (49, fn i => i + 1) @ List.tabulate (60, fn i => i + 90)
-      val missing = List.filter (fn n => occurs n = 0) coreNums
-      val dups = List.filter (fn n => occurs n > 1) (List.tabulate (189, fn i => i + 1))
-      val _ = line ("core numbers 1-49, 90-149: " ^ Int.toString (List.length coreNums - List.length missing) ^ " of 109 present" ^
-                    (if List.null missing then "" else "; missing: " ^ String.concatWith " " (List.map Int.toString missing)) ^
-                    (if List.null dups then "" else "; DUPLICATED: " ^ String.concatWith " " (List.map Int.toString dups)))
+      fun range (name, lo, hi) =
+        let val nums = List.tabulate (hi - lo + 1, fn i => i + lo)
+            val missing = List.filter (fn n => occurs n = 0) nums
+            val dups = List.filter (fn n => occurs n > 1) nums
+        in if List.length missing = List.length nums then ()
+           else line (name ^ " " ^ Int.toString lo ^ "-" ^ Int.toString hi ^ ": " ^ Int.toString (List.length nums - List.length missing) ^ " of " ^ Int.toString (List.length nums) ^ " present" ^
+                      (if List.null missing then "" else "; MISSING: " ^ String.concatWith " " (List.map Int.toString missing)) ^
+                      (if List.null dups then "" else "; DUPLICATED: " ^ String.concatWith " " (List.map Int.toString dups)))
+        end
+      val _ = List.app range [("static Core", 1, 49), ("static Modules", 50, 89), ("dynamic Core", 90, 149), ("dynamic Modules", 150, 186), ("Programs", 187, 189)]
       val _ = line ("judgements: " ^ Int.toString (List.length (!P.judgs)))
       val _ = List.app (fn j => line ("  " ^ #key j ^ (if #state j then " [state]" else "") ^ (if #packets j then " [packets]" else "") ^
                                       (if #title j = "" then "" else " \"" ^ #title j ^ "\"") ^ "  rules: " ^ Int.toString (cnt (fn r => #key (#concl r) = #key j) texts))) (!P.judgs)

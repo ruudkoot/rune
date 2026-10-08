@@ -27,7 +27,7 @@ What it rests on:
 |---|---|---|
 | M0 | This roadmap | done 2026-10-07 |
 | M1 | Measure in the tree: specimens, calibration, parser experiment, the oracle contract | done 2026-10-08 |
-| M2 | The specimen extended to S, with the headroom rules, in the finalists | |
+| M2 | The specimen extended to S, with the headroom rules, in the finalists | done 2026-10-08: the whole book's text, 189 rules, in H1 |
 | M3 | The gate: two full prototypes on the Core, the owner chooses | |
 | M4 | The tool proper, the Core spec migrated, layers | |
 | M5 | Modules and Programs | |

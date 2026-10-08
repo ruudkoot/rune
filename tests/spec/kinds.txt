@@ -169,3 +169,43 @@ syntax	sharing specification needs
 # tests/errors/err.eqtype_overload.expected is the bare `overloaded
 # operator`. Every other message with those words has an entry above.
 equality-type	overloaded operator
+
+# HaMLet 2.0.1's wordings (tests/spec/oracle-hamlet.sh, the differential of
+# docs/plans/specification.md, Testing runespec, judge 2), after Rune's so
+# that no entry above is shadowed; a line that matches none of them is a
+# hole the differential reports.
+nonexhaustive-match	match not exhaustive
+nonexhaustive-binding	pattern not exhaustive
+type-mismatch	type mismatch on application
+type-mismatch	type mismatch between different matches
+type-mismatch	type mismatch between pattern and expression
+type-mismatch	type mismatch
+literal-range	special constant out of range
+signature-mismatch	structure does not match annotation
+signature-mismatch	signature mismatch in functor application
+type-arity	does not respect arity
+flex-record	unresolved flexible record type
+unbound-identifier	unknown identifier
+unbound-identifier	unknown type
+toplevel-free-tyvar	undetermined types on top-level
+lexical	invalid string
+lexical	unclosed comment
+unbound-tyvar	free type variables in
+type-escape	escaping local type name
+syntax	syntax error
+syntax	misplaced atomic pattern
+tyvar-scope	type variables shadow previous ones
+tyvar-ungeneralisable	type variables cannot be generalised
+rigid-tycon	rigid type
+constructor-arity	missing constructor argument
+rebind	illegal rebinding of
+rebind	illegal specification of identifier
+valrec	illegal expression within recursive value binding
+duplicate-variable	duplicate variable
+duplicate-tyvar	duplicate type variable
+duplicate-binding	duplicate
+equality-type	does not admit equality
+equality-type	equality type
+# the oracle itself failed: HaMLet's own exceptions and its heap limit
+oracle-failure	unhandled internal exception
+oracle-failure	Out of memory

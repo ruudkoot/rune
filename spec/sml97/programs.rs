@@ -1,0 +1,107 @@
+(* ===================================================================== *)
+(* runespec: The Definition of Standard ML (Revised), 1997 -- Programs.   *)
+(*                                                                       *)
+(* spec SML97.Programs: Chapter 8, rules 187-189, in the form core.rs    *)
+(* uses.  Load after core.rs and modules.rs: a program is executed by    *)
+(* elaborating (Chapter 5) and evaluating (Chapter 7) each top-level     *)
+(* declaration in turn.                                                  *)
+(*                                                                       *)
+(* Conventions of this file, beyond core.rs's:                           *)
+(*   - B_STAT and B_DYN are the book's B with the subscripts STAT and    *)
+(*     DYN; B_STAT^(1) its superscript (1).  |-STAT and |-DYN are the    *)
+(*     turnstiles of elaboration and evaluation; |- alone is execution.  *)
+(*   - `=/=>` is the book's crossed arrow: the non-elaboration of a       *)
+(*     topdec, a negative premise (there is no B' with B |-STAT topdec   *)
+(*     => B').                                                           *)
+(*   - The state is written explicitly in these rules, as the book       *)
+(*     writes it; the exception convention does not apply to them.       *)
+(* ===================================================================== *)
+
+spec SML97.Programs
+
+(* --------------------------------------------------------------------- *)
+(* 8  Programs                                                             *)
+(* --------------------------------------------------------------------- *)
+
+grammar                                           (* Chapter 8: the phrase class Program *)
+  program ::= topdec ; <program>
+  (* A core language program is one parsed with topdec ::= strdec and strdec ::= dec. *)
+
+semantics programs
+
+objects                                           (* Chapter 8: the static basis of Figure 11 and the dynamic basis of Figure 14 are renamed, and a basis is their pair *)
+  StaticBasis B_STAT                              (* the Basis of the static semantics of Modules *)
+  DynamicBasis B_DYN                              (* the Basis of the dynamic semantics of Modules *)
+  Basis B         = B_STAT, B_DYN                 "StaticBasis x DynamicBasis"
+
+metavars
+  B_STAT : StaticBasis   B_DYN : DynamicBasis
+
+define B_STAT of B, B_DYN of B : StaticBasis, DynamicBasis   (* projection, as 4.3 *)
+  where B_STAT of (B_STAT, B_DYN) = B_STAT
+    and B_DYN of (B_STAT, B_DYN) = B_DYN
+define B (+) (B_STAT', B_DYN') : Basis                        (* modification: the static basis by (+) of 5.1, the dynamic one by + of 7.2 *)
+  where (B_STAT, B_DYN) (+) (B_STAT', B_DYN') = (B_STAT (+) B_STAT', B_DYN + B_DYN')
+
+(* The execution of a program: s, B |- program => B', s' reads "starting in basis B with state s, the execution of program
+   results in the basis B' and the state s'".  Executing a program never results in an exception: an uncaught packet
+   leaves the basis as it was and keeps the state in force when it was raised.  The book regards all programs as
+   interactive: a topdec that fails to elaborate or raises an exception is skipped and the next is executed; reading
+   8.batch is the other choice.  Parse errors are left to the implementation. *)
+
+judgement s, B |- program => B', s'   "Programs"   (* the state explicit; not under the conventions *)
+
+rule 187 "failing elaboration"
+  B_STAT of B |-STAT topdec =/=>      <s, B |- program => B', s'>
+  -------------------------------------------------------------------
+  s, B |- topdec ; <program> => B <'>, s <'>
+  comment "A failing elaboration has no effect whatever: the rest of the program runs in the same basis and state."
+
+rule 188 "evaluation raising an exception"
+  B_STAT of B |-STAT topdec => B_STAT^(1)      s, B_DYN of B |-DYN topdec => p, s'      <s', B |- program => B', s''>
+  ----------------------------------------------------------------------------------------------------------------------
+  s, B |- topdec ; <program> => B <'>, s' <'>
+  comment "An uncaught exception nullifies the change in the static basis but not the side effects on the state made before it was raised."
+
+rule 189 "success"
+  B_STAT of B |-STAT topdec => B_STAT^(1)      s, B_DYN of B |-DYN topdec => B_DYN^(1), s'
+  B' = B (+) (B_STAT^(1), B_DYN^(1))      <s', B' |- program => B'', s''>
+  ----------------------------------------------------------------------------------------------------------------------
+  s, B |- topdec ; <program> => B' <'>, s' <'>
+  comment "Elaboration then evaluation; both results enter the basis for the rest of the program."
+
+(* Appendix A, Figure 18: the derived form of top-level expressions. *)
+derived program  exp ; <program>                            ==> val it = exp ; <program>
+
+(* --------------------------------------------------------------------- *)
+(* execution                                                               *)
+(* --------------------------------------------------------------------- *)
+
+execution
+  mode s, B |- program => B', s'     : in in in out out
+  (* rule 187's negative premise: the elaboration of topdec in B_STAT of B is attempted and the rule applies when it fails;
+     rules 187-189 are tried in order, so a successful elaboration excludes 187 and a packet excludes 189 *)
+  premise  B' = B (+) (B_STAT^(1), B_DYN^(1))   function
+
+(* --------------------------------------------------------------------- *)
+(* reading                                                                 *)
+(* --------------------------------------------------------------------- *)
+
+reading 8.batch "a batch program stops at the first failing top-level declaration"
+  Chapter 8 regards every program as interactive: rules 187 and 188 skip a
+  topdec that fails to elaborate or whose evaluation raises an exception and
+  go on with the rest in the unchanged basis, leaving to implementers how the
+  inclusion of files affects the bases.  A batch compiler reads the program
+  as a whole: the first topdec that fails to elaborate rejects the program,
+  and an uncaught exception terminates it with the state then in force.  This
+  is Rune's behaviour (docs/language.md, the Programs row of the deviations)
+  and HaMLet's in batch mode, and what the oracle compares against.  The
+  engine stops at the first failure.  The layer mechanism of M4 moves this
+  reading to the Rune layer (spec/rune), where it replaces rules 187 and 188
+  by a failure of the program; the book's rules stay as written here.
+
+(* ===================================================================== *)
+(* Census: rules 187-189 (3 texts, 6 instances); judgements 1; grammar    *)
+(* 1 phrase class, 1 production; defines 2, builtin 0; readings 1;        *)
+(* derived forms 1.                                                        *)
+(* ===================================================================== *)

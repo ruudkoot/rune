@@ -3,8 +3,8 @@
 (* Moscow ML) and a functor specification in a signature (higher order).  *)
 (* An ADDITION to SML97 and its Modules.  Written from H-rules-H1.md; the  *)
 (* layer composer of M4 applies `extends` and `replaces`.  Load after     *)
-(* core.rs and modules-slice.rs:                                           *)
-(*   runespec-proto spec/sml97/core.rs spec/sml97/modules-slice.rs spec/ext/applicative.rs --check-spec *)
+(* core.rs and modules.rs (the book's Chapters 3, 5 and 7):               *)
+(*   runespec-proto spec/sml97/core.rs spec/sml97/modules.rs spec/ext/applicative.rs --check-spec *)
 (* ===================================================================== *)
 
 spec Ext.Applicative extends SML97

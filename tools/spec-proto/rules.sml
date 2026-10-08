@@ -16,7 +16,8 @@ struct
                 state : bool, packets : bool, title : string, key : string, file : string}
 
   type jcall = {key : string, ins : term list, phrase : term, outs : term list,
-                st : (term * term) option}       (* explicit state (s, s') *)
+                st : (term * term) option,       (* explicit state (s, s') *)
+                neg : bool}                      (* a negative premise: B |-STAT topdec =/=> (rule 187) *)
 
   datatype prem =
       PJ of {call : jcall, after : bool, recursive : (string * string) option, text : string}
@@ -48,7 +49,7 @@ struct
   fun baseName (n : string) : string =
     let
       val n = (case String.fields (fn c => c = #"/") n of x :: _ => x | [] => n)   (* v'/p -> v' *)
-      val n = if String.isSuffix "^(k)" n then String.substring (n, 0, String.size n - 4) else n
+      val n = if String.isSuffix "^(k)" n orelse String.isSuffix "^(1)" n then String.substring (n, 0, String.size n - 4) else n   (* B_STAT^(1): a superscript, not a vector *)
       fun strip s =
         if String.size s > 1 andalso (let val c = String.sub (s, String.size s - 1) in c = #"'" orelse Char.isDigit c end)
         then strip (String.substring (s, 0, String.size s - 1)) else s
