@@ -16,7 +16,11 @@ equality attribute so that rule 19's body sees them); 6, 8, 9, 10, 11 open;
 7 done for the Core (the ten restrictions and the two warnings are checked:
 fromast.sml, exhaust.sml, defaultVars); 12 is the batch loop of main.sml
 with the first failing topdec ending the program (rules 187-189 still not
-run from their text); 13-23 are the second pass (Modules); 24-25 open.
+run from their text); 24-25 open.
+
+**Status after the Modules pass (M3-STATUS.md, "The Modules pass"):** items
+13-19 and 22-23 done, as noted under each; 20 and 21 open (main.sml's loop
+stands in for rules 87-89 and 184-189); 7 now covers Section 3.5 as well.
 
 ## Rules the loader parses and the engine cannot run
 
@@ -90,42 +94,41 @@ run from their text); 13-23 are the second pass (Modules); 24-25 open.
 14. **Rule 182's `Inter B |- sigexp => I`** runs: `Inter` (7.2) was added
     to `builtins.sml` (an `IntBasis(G, Int(SI, TI, VI))` term), with
     `admits` and `not` for rule 69's `forall (t, VE) in Ran TE, t does
-    not admit equality`; 8 lines, the one engine change of M2.  The
-    cut-down `E |> I` (`cutdown`) is still the identity, so rules 152-154
-    give the whole E where the book gives the view: a program that opens
-    a constrained structure and uses a hidden component would be accepted.
-15. **Rule 54 and signature matching** are the prototype's approximation
-    (`modules.sml`): `sigMatch` reads the realisation off E's type
-    structures (reading 5.6.match), checks the values by instantiation
-    and unification, does not compare type functions (`orelse true`) nor
-    identifier statuses, and `funSigInst` renames the result's T' with
-    fresh names inside the function premise, so the side condition
-    `(tynames E union T of B) inter T' = {}` is a `check, after` and not
-    a `fresh T'`.  M3 implements 5.2-5.6 proper: realisations with
-    `Supp`/`Yield`, instantiation as a search for phi, enrichment with
-    the five clauses, and a `fresh` whose renaming the engine performs.
-16. **Rules 63, 64 and 78**: `B(sigid) = (T) E` needs a SigId case in the
-    `lookup` builtin and the renaming of the bound T (`T inter (T of B) =
-    {}` as a `fresh` on a name the lookup bound); `phi(E)` needs the
-    builtin `realise` (the spec's one Modules builtin: substitution with
-    the change of bound names of 5.2); `@wellformed`, `@implies`,
-    `@some`, `@in` (the generator `t in {t1, ..., tn}`) and the map with
-    an ellipsis `{t1 |-> t, ..., tn |-> t}` are not evaluated.  Signature
-    identifiers, `where type` and `sharing type` cannot run.
-17. **Rule 70's `t admits equality`** fails: rule 80's fresh `t`
-    (`newTyName (tycon, k, false)`) never admits equality.  Reading
-    80.equality says the engine takes the attribute from the keyword;
-    the `fresh t` runSide needs to know under which spec it runs (or rule
-    80's skeleton carries it).  `fromast.sml` maps `eqtype` to `type`
-    anyway (`A.SpecEqtype => spec/type typdesc`), which must go.
-18. **Rule 71's recursive TE**: `Builtins.skeleton` has no case for
-    `datdesc/tyvarseq tycon = condesc <and datdesc>`; datatype
-    specifications cannot run.
-19. **Rules 163, 170 and 175**: `IB(sigid)` and `IB(longtycon)` need
-    IntBasis cases in `lookup` (through SI of I for a long identifier),
-    `IB + I1` an IntBasis case in `plus`; `Basis + Map` with a `{sigid
-    |-> I}` map classifies the map as a VE (`classifyMap` knows no Int
-    values), so rules 164-165 and 185 cannot extend a basis with G.
+    not admit equality`; 8 lines, the one engine change of M2.  *Modules
+    pass:* the cut-down `E |> I` is 7.2's (`cutdown`), so a component the
+    signature hides is gone after `open` (rules 152-154); `IB(sigid)`,
+    `IB(longtycon)` and `IB + I` run.
+15. **Rule 54 and signature matching.** *Modules pass:* `modules.sml` is
+    the defines of 5.2-5.6: the realisation is read off E at the paths of
+    the bound names and checked to be one (arity, equality), `phi(E0)` is
+    the builtin, enrichment is the five clauses of 5.5 (type functions up
+    to the bound variables, schemes by instantiation against rigid
+    variables, constructor environments, statuses), and rule 54 renames
+    the result's T' apart in the function premise; the side condition
+    `(tynames E union T of B) inter T' = {}` stays a `check, after` (it
+    holds by the renaming).  Not done: instantiation as a search for phi
+    (the reading determines it) and `Supp`/`Yield` as objects.
+16. **Rules 63, 64 and 78.** *Modules pass, done:* `B(sigid)` is a `lookup`
+    case that returns the signature with its bound names renamed apart
+    (reading 54.names; the `check, after` then holds); `phi(E)` is the
+    builtin `realise` (the one the spec marks); `@wellformed` is the
+    builtin `wellformed` with Rune's wording; `@implies`, `@admits`,
+    `@some` are condition forms of the engine; `@in` is a generator by
+    reading 78.choice; the ellipses of the set and the map are expanded
+    over the vector `t^(k)`, which the indexed lookup family
+    `E(longtyconi) = (ti, VEi), i = 1..n` binds.  Signature identifiers,
+    `where type` and `sharing type` run.
+17. **Rule 70's `t admits equality`.** *Modules pass, done:* rule 80's
+    fresh `t` has an undetermined equality attribute until the condition
+    of rule 69 or 70 settles it (reading 80.equality: the attribute is the
+    specification's, not searched for); `eqtype` is `spec/eqtype typdesc`.
+18. **Rule 71's recursive TE.** *Modules pass, done:* `Builtins.skeleton`
+    has the datdesc case (as rule 17's datbind); datatype specifications
+    run, with `TE maximises equality` after.
+19. **Rules 163, 170 and 175.** *Modules pass, done:* `IB(sigid)`,
+    `IB(longtycon)` (through SI of I) and `IB + I` are cases of `lookup`
+    and `plus`; `B + B'` (5.1) is too, and main.sml extends the bases with
+    G by rules 88 and 185 (`G in Basis`) instead of classifying the map.
 20. **Rules 184-186 as printed** give `B''` alone for `strdec topdec`
     (the book's typographical error, noted in the rules' comments and by
     Rossberg's defect list; the intent `B' <+ B''>` is what main.sml
@@ -133,18 +136,18 @@ run from their text); 13-23 are the second pass (Modules); 24-25 open.
 21. **Rules 187-189** are not run (item 12); reading 8.batch is the
     loop's behaviour.  A negated judgement premise (`=/=>`, `#neg call`)
     needs an engine schema: run the judgement, succeed when it fails.
-22. **`fromast.sml` gaps** (the three failing programs): signature
-    declarations (`A.DSignature` at top level), signature identifiers,
-    `where type`, `:>`, `let` structure expressions, `local` at
-    structure level, datatype/exception/structure/include/sharing
-    specifications, functor bindings with a non-empty spec parameter
-    (Figure 18's `funid (spec)` needs `open`, item 1); the derived forms
-    of Figures 18-19 beyond `funid (spec)` with an empty spec are not
-    implemented.
-23. **Rule 176's wildcard**: in the dynamic semantics the loader fills
-    the `: ty` slot of a valdesc with a metavariable; `FromAst.reduce`
-    leaves the ty in the phrase, which the wildcard accepts.  M3's
-    `reduced` (6.1, 7.1) should drop it, as it drops `of ty`.
+22. **`fromast.sml` gaps.** *Modules pass, done:* every Modules form of
+    Rune's AST is converted (signature declarations, signature identifiers,
+    `where type`, `:>`, `let`, `local` with structures, every
+    specification, functor bindings with a spec parameter through `open`),
+    with the derived forms of Figures 18 and 19; the sharing of structures
+    is expanded with the signature identifiers resolved by a table of the
+    declarations converted so far (README.md).  What stays unsupported is
+    not Standard ML (a signature or functor declaration inside a
+    structure).
+23. **Rule 176's wildcard.** *Modules pass, done:* `FromAst.reduce` puts
+    `ty/_` in the slot and drops `of ty`, `where type` and `sharing type`
+    (7.1).
 
 ## Extensions (spec/ext)
 

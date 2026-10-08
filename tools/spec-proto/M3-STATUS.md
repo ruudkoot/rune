@@ -1,10 +1,12 @@
 # M3: the oracle over the Core, and the gate's loops
 
-Two passes: the first (below) made the engine an oracle over the Core and
+Three passes: the first (below) made the engine an oracle over the Core and
 found the three loop programs infeasible; the second (*M3, second engine
-pass: the loops and the feasibility condition*, at the end of this file)
-answered that finding with the tail-call schema of D7 and wrote the verdict
-against the feasibility condition.
+pass: the loops and the feasibility condition*) answered that finding with
+the tail-call schema of D7 and wrote the verdict against the feasibility
+condition; the third (*The Modules pass*, at the end of this file) ran the
+static and dynamic semantics of Modules as the book writes them, which
+decided the mod row and the module error programs.
 
 # M3, first engine pass: the oracle over the Core
 
@@ -486,3 +488,168 @@ datatype's fresh name); and, from this pass, the engine's constant if the
 owner wants the two loops under the minute before M4: rule indexing by
 phrase constructor, resolved metavariable slots, the environment as a
 balanced map.
+
+# The Modules pass (M3, third engine pass)
+
+Date: 2026-10-08, worktree `runespec` at a23fc76e plus this pass
+(uncommitted). The item: the static and dynamic semantics of Modules
+(Chapters 5 and 7) run as the book writes them, so that the mod row and the
+module error programs give the tests' verdicts, without a Core regression.
+The commands are the second pass's with `--out tests/out/spec-proto/harness3`
+and the logs `mod3.log`, `err3.log`, `core3.log`; the calibration is
+`tools/spec-proto/run-all.sh modules`.
+
+## The counts, before and after
+
+| | second pass | this pass |
+|---|---|---|
+| mod, 15 programs | 2 / 13 / 0 / 0 | **15 / 0 / 0 / 0** |
+| errors, 67 | 50 / 13 / 4 / 0 | **63 / 0 / 4 / 0** |
+| Core rows, 152 | 141 / 11 / 0 / 0 | **142 / 10 / 0 / 0** |
+| calibration, 24 | 20 | **23** |
+
+The Core's ten failures are the second pass's by cause (the two readings
+of the Rune layer, the five Basis gaps, `ty.record.flex_program`, the
+`while_loop` timeout at 300 s); `dec.fun.clauses_astra-tail-loop` ran in
+279.6 s this time, under the wrapper's limit, which is the run-to-run
+variation the second pass measured (308.7 s standalone), not a change. The
+149 programs without the two million-iteration loops take 62.3 s together
+(30 s without the tuple loop, as before), median 0.18 s, maximum RSS 142 MB.
+The mod row takes 2.6 s (maximum 0.21 s, `mod.spec_kinds`); the 63 error
+programs 15.8 s (maximum 1.53 s, `err.literal_range`). Holes: 0 on every
+row; `tests/spec/kinds.txt` is unchanged, since every wording this pass
+added reuses Rune's words (the table in `README.md`). The calibration's one
+failure is `ty.record.flex_program`, the Rune-layer reading, as before.
+
+## What was done, in the order of the brief
+
+1. **`fromast.sml`** (597 lines, from 475): every Modules form of Rune's
+   AST is converted to the phrase terms of `modules.rs`: signature
+   declarations and identifiers, `where type` with its `and type` chain
+   (Figure 19: nested `where type`), the specifications `val`, `type`,
+   `eqtype`, `datatype` with its descriptions, datatype replication,
+   `exception`, `structure`, `include` (one and several identifiers),
+   `sharing type` and `sharing` of structures (Figure 19's equations over
+   every type constructor specified in both structures, the signature
+   identifiers resolved through a table of the declarations converted so
+   far), functor bindings with the `funid (spec)` form of Figure 18 (`let
+   open strid in ... end` with a new `strid`), functor application with
+   `funid (strdec)` and the result ascriptions (Rune's parser already
+   folds them), `:` and `:>`, `let` structure expressions, `local` and
+   `open` in strdec, top-level signature declarations. A sequence of
+   specifications is left-nested so that a sharing specification applies
+   to everything before it. The restrictions of 3.5 (bindings,
+   descriptions, tyvarseq, tyvars, reserved) are checked here with Rune's
+   wording. `reduce` gives the reduced syntax of 7.1 (`: ty` becomes the
+   wildcard of rule 176, `of ty`, `where type` and `sharing` are dropped).
+2. **The static semantics of Chapter 5** (`modules.sml` rewritten, 157
+   lines from 85; `builtins.sml` 543 lines from 449; `engine.sml` 823 from
+   691; `unify.sml` 266 from 251; `main.sml` 361 from 354):
+   `phi(A)` is the builtin `realise` (a type name replaced by its type
+   function, a type constructor application by the application of the
+   function; the bound names of the prefixes inside are fresh by
+   construction, so none needs changing); `Sigma >= E' < E` reads the
+   realisation off E at the paths of the bound names of Sigma (reading
+   5.6.match), checks it to be a realisation (arity, equality preserved,
+   5.2), takes E' = phi(E0) and checks E > E' by the five clauses of 5.5
+   (type functions equal up to the bound variables, with a type name as
+   the function Lambda alpha^(k). alpha^(k) t; schemes by instantiation
+   against the signature's variables made rigid; constructor environments
+   equal or empty; statuses equal or v); rule 54 matches the parameter
+   the same way and renames the result's bound names apart (reading
+   54.names), after which its side condition holds; rule 63's lookup
+   returns the signature with its bound names renamed apart, which is how
+   `T inter (T of B) = {}` is met (the execution comment says so). Rule 64
+   runs its six conditions: the lookup, `t notin T of B`, the realisation
+   (checked to be one: the arity wording of `err.wheretype_arity`),
+   equality (`X admits equality, if Y does`, the antecedent read without
+   settling), `phi(E) well-formed` (the builtin `wellformed`, 4.9 over
+   the environment, with Rune's "can only be identified with another type
+   name"), and the conclusion `phi(E)`. Rule 78 runs its indexed lookup
+   `E(longtyconi) = (ti, VEi), i = 1..n` once per element of the
+   sequence (the vectors `t^(k)` and `VE^(k)` collect the results), the
+   ellipses `{t1, ..., tn}` and `{t1 |-> t, ..., tn |-> t}` are expanded
+   over the vector, the generator `t in {t1, ..., tn}` is reading
+   78.choice (the first ti that admits equality, else t1; one step), and
+   `{t1, ..., tn} inter T of B = {}` names the rigid one. Rule 77's
+   `Dom(E1) inter Dom(E2) = {}` is over the tagged union of the three
+   domains, with "duplicate specification of value 'x'". Rules 69 and 70:
+   rule 80's fresh name has an undetermined equality attribute that the
+   condition settles (reading 80.equality), so `eqtype` runs from the
+   text and `err.eqtype_spec` is rejected by the realisation's equality
+   check. Rule 71 runs with the datdesc skeleton (as rule 17), `TE
+   maximises equality` after. Rules 87-89 stay main.sml's loop, which now
+   has the signature case (`B (+) G`, `tyvars B'' = {}` as it is).
+3. **The dynamic semantics of Chapter 7**: `Inter B`, `IB(sigid)`,
+   `IB(longtycon)` through the structure interfaces, `IB + I`, `B + B'`
+   (5.1, for the top-level `G in Basis`), the cut-down `E |> I` of 7.2
+   proper (rules 152-154; a component the signature hides is gone after
+   `open`, checked by hand), the functor closures of rule 182 with the
+   argument cut down to the parameter interface in rule 154, every rule
+   150-186 from its text; the 12 Modules tail rules (150, 154, 155, 156,
+   158, 162, 164, 173, 183, 184, 185, 186) declared in the execution
+   section of `modules.rs`, and `--check-spec` reports "33 rules declared,
+   35 instances ... the shape fits 33 dynamic rules" with nothing declared
+   but not of the shape and nothing of the shape undeclared.
+4. **The error programs**: all 13 give their kinds (`err3.log`); the two
+   accepted wrongly (`err.eqtype_spec`, `err.sig_val_general`) are
+   rejected by the realisation's equality check and by enrichment's
+   `sigma1 > sigma2` (instantiation against rigid variables).
+5. The runs above.
+
+## The builtins
+
+`--check-spec` prints `engine: 34 builtins, 91 APPLY cases (78
+primitives)`: the second pass's 32 plus `realise` (phi(A), the one the
+spec marks) and `wellformed` (rule 64's condition over an environment).
+The Modules operations in the table are six: `cutdown`, `Inter`,
+`realise`, `wellformed`, `admits`, `not` (the last two from M2; `admits`
+and `not` are now mostly condition forms of the engine), against the
+budget of 10. Signature matching, functor instantiation, the generator of
+rule 78 and the indexed lookup are engine condition forms over the rule
+text (`@>=<`, `@funsiginst`, `@in`, the lookup with a vector key), not
+table entries.
+
+## One engine change beyond Modules
+
+The unifier checks the equality obligations of one unification once its
+structure has unified (`Unify.eqPending`, 17 lines): a variable that must
+admit equality, bound to a term, obliges the term, and the obligations are
+discharged at the end of the outermost `unify`. A unification fails under
+this rule exactly when it failed before; what changes is which failure is
+reported when both hold. `err.functor_generative_types` needed it: two
+applications of `F (X : sig type t end) = struct datatype d = D of X.t end`
+give distinct names `d`, and by the book neither admits equality (rule 17's
+`maximises` over the parameter's abstract `t`, preserved through rule 54),
+so `A.D 1 = B.D 1` fails both ways; the test expects the mismatch, as Rune
+and HaMLet report it (HaMLet's wording does not distinguish the two).
+
+## What changed in a rule's text
+
+Nothing in any `rule`. `spec/sml97/modules.rs` gained, in `execution`, the
+line `tail rule 150, 154, 155, 156, 158, 162, 164, 173, 183, 184, 185,
+186` and comments on four premise entries (rule 80's attribute, rule 63's
+renaming at the lookup, rule 78's generator and indexed lookup, the
+matching premises).
+
+## What is left
+
+- Rules 87-89 and 184-189 stay main.sml's loop (M3-TODO 12, 20, 21): rule
+  88's `B (+) G` and rule 185's `G in Basis` are what the loop does for a
+  signature declaration.
+- Signature instantiation is determined by the structure (reading
+  5.6.match), not searched for; `Supp` and `Yield` are not objects of the
+  engine. The derived form of `sharing` between structures is expanded
+  syntactically with the converter's table of signature declarations
+  (complete for Standard ML, where signature identifiers are bound only
+  at top level).
+- The generator of rule 78 yields one candidate (reading 78.choice); a
+  generator with backtracking over its candidates is not an engine
+  mechanism yet.
+- Positions in a message name a type name as `t#NNN` when its stamp is
+  above 100 (`Term.toStr`); the error programs do not compare them.
+- The rest of the second pass's list: item 5 of the first pass (the
+  initial basis from the parsed `basis` section, reading E.scon, the
+  `where` interpreter or the honest count), item 7 (a datatype's fresh
+  name starts at the maximal equality attribute), the engine's constant
+  on the two loops, and the Rune layer's readings.

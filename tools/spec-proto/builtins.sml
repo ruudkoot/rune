@@ -85,10 +85,12 @@ struct
           | Map kvs => List.foldl (fn ((_, v), a) => go (v, a)) acc kvs
           | _ => acc
     in go (t, []) end
-  fun tynamesOf (t : term) : term list =
+  fun tynamesOf (t : term) : term list =     (* the prefix (T) of a signature or functor signature binds (5.1) *)
     let fun go (t, acc) =
           case deref t of
             Atom ("t", _) => if List.exists (fn x => equal (x, t)) acc then acc else deref t :: acc
+          | Con ("Sig", [tset, e]) => List.filter (fn x => not (setMember (x, tset))) (go (e, [])) @ acc
+          | Con ("FunSig", [tset, e, sg]) => List.filter (fn x => not (setMember (x, tset))) (go (sg, go (e, []))) @ acc
           | Con (_, xs) => List.foldl go acc xs
           | Map kvs => List.foldl (fn ((_, v), a) => go (v, a)) acc kvs
           | _ => acc
@@ -229,6 +231,7 @@ struct
     | (_, v) :: _ => (case deref v of
                         Con ("Env", _) => "SE"
                       | Con ("FunSig", _) => "F"
+                      | Con ("Sig", _) => "G"
                       | Con ("tuple", [Con (":", _), _, _]) => "F"      (* a dynamic functor closure (strid : I, strexp, B) *)
                       | Con ("tuple", [_, is]) => (case deref is of Con ("v", []) => "VE" | Con ("c", []) => "VE" | Con ("e", []) => "VE" | _ => "TE")
                       | Map _ => "TE"
@@ -261,7 +264,13 @@ struct
     | (Con ("Basis", [tn, f, g, e]), Con ("Env", _)) => Con ("Basis", [tn, f, g, envPlus (e, b)])
     | (Con ("Basis", [tn, f, g, e]), Map m) => (case classifyMap m of
                                                   "F" => Con ("Basis", [tn, Map (mapPlus (mapOfT f, m)), g, e])
+                                                | "G" => Con ("Basis", [tn, f, Map (mapPlus (mapOfT g, m)), e])
                                                 | _ => Con ("Basis", [tn, f, g, envPlusMap (e, m)]))
+    | (Con ("Basis", [tn, f, g, e]), Con ("Basis", [tn', f', g', e'])) =>     (* B + B' (5.1): each component modified, T by union *)
+        Con ("Basis", [setUnion (tn, tn'), Map (mapPlus (mapOfT f, mapOfT f')), Map (mapPlus (mapOfT g, mapOfT g')), envPlus (e, e')])
+    | (Con ("IntBasis", [g, i]), Con ("Int", _)) => Con ("IntBasis", [g, plus (i, b)])     (* IB + I (7.2) *)
+    | (Con ("Int", [si, ti, vi]), Con ("Int", [si', ti', vi'])) =>
+        Con ("Int", [Map (mapPlus (mapOfT si, mapOfT si')), Map (mapPlus (mapOfT ti, mapOfT ti')), Map (mapPlus (mapOfT vi, mapOfT vi'))])
     | (Con ("Basis", [tn, f, g, e]), Con ("set", _)) => Con ("Basis", [setUnion (tn, b), f, g, e])
     | (Con ("Basis", [tn, f, g, e]), Con ("tuple", [tn', e'])) => Con ("Basis", [setUnion (tn, tn'), f, g, envPlus (e, e')])
     | (Con ("State", [mem, ens]), Map m) => Con ("State", [Map (mapPlus (mapOfT mem, m)), ens])
@@ -357,6 +366,11 @@ struct
             val t = newTyName (toString tycon, k, true)
             val rest = (case deref opt of Con ("<>", [db]) => mapOfT (skeleton db) | _ => [])
         in Map (mapInsert (rest, deref tycon, Con ("tuple", [t, Map []]))) end
+    | Con ("datdesc/tyvarseq tycon = condesc <and datdesc>", [tvs, tycon, _, opt]) =>     (* rule 71 as rule 17 *)
+        let val k = (case deref tvs of Con ("tys", xs) => List.length xs | _ => 0)
+            val t = newTyName (toString tycon, k, true)
+            val rest = (case deref opt of Con ("<>", [db]) => mapOfT (skeleton db) | _ => [])
+        in Map (mapInsert (rest, deref tycon, Con ("tuple", [t, Map []]))) end
     | Con ("valbind/pat = exp <and valbind>", [p, _, opt]) =>
         let val rest = (case deref opt of Con ("<>", [vb]) => mapOfT (skeleton vb) | _ => [])
         in Map (List.foldl (fn (v, m) => mapInsert (m, v, Con ("tuple", [newVar ("tau", ["Type"]), Con ("v", [])]))) rest (patVars (NONE, p))) end
@@ -370,11 +384,85 @@ struct
       Con ("BasVal", [Str name]) => (case List.find (fn (n, _) => n = name) (!applyTable) of SOME (_, f) => f (deref v) | NONE => raise Undefined ("APPLY " ^ name))
     | _ => raise Undefined "APPLY"
 
+  (* ---- reading 80.equality: the equality attribute of a type name rule 80 generates is settled by the condition of the
+     specification it is under (rule 69: does not admit; rule 70: admits); until then it is undetermined ---- *)
+  val undeterminedEq : int list ref = ref []
+  fun markUndetermined t = (case deref t of Atom ("t", i) => undeterminedEq := i :: !undeterminedEq | _ => ())
+  fun isUndetermined t = (case deref t of Atom ("t", i) => List.exists (fn j => j = i) (!undeterminedEq) | _ => false)
+  fun settleEq (t, b) = (case deref t of Atom ("t", i) => (undeterminedEq := List.filter (fn j => j <> i) (!undeterminedEq); setEq (t, b)) | _ => ())
+  fun tyNameEq t = (case deref t of Atom ("t", i) => #3 (tyNameInfo i) | _ => false)
+  (* a type function admits equality: a type name by its attribute, Lambda alpha^(k). tau when tau does with the alpha taken as equality variables *)
+  fun fcnAdmitsEq theta = (case deref theta of Atom ("t", _) => not (isUndetermined theta) andalso tyNameEq theta | Con ("Lambda", [_, body]) => admitsEq body | _ => false)
+  fun fcnArity theta = (case deref theta of Con ("Lambda", [Con ("tys", bs), _]) => List.length bs | _ => arityOf theta)
+  fun fcnText theta = (case deref theta of Con ("Lambda", [Con ("tys", []), body]) => toString body | _ => toString theta)
+
+  (* ---- 5.2: phi(A), a realisation applied to an object: every type name t in Supp phi is replaced by phi(t), a type
+     constructor application by the application of the type function; the bound names of a prefix (T) inside A are fresh
+     by construction (reading 54.names), so none needs changing ---- *)
+  fun realise (phi : term, a : term) : term =
+    let
+      val m = mapOfT phi
+      fun look t = (case deref t of Atom ("t", _) => mapFind (m, t) | _ => NONE)
+      fun go t =
+        case deref t of
+          Con ("con", [tys, tn]) =>
+            let val tys' = (case deref tys of Con ("tys", xs) => Con ("tys", List.map go xs) | x => go x)
+            in case look tn of SOME theta => tyapp (tys', theta) | NONE => Con ("con", [tys', tn]) end
+        | Con ("tuple", [theta, ve]) => Con ("tuple", [goFcn theta, go ve])      (* a type structure (theta, VE), or any pair *)
+        | Con (f, xs) => Con (f, List.map go xs)
+        | Map kvs => Map (List.map (fn (k, v) => (k, go v)) kvs)
+        | t' => t'
+      and goFcn th = (case look th of SOME theta => theta | NONE => go th)
+    in go a end
+  (* phi is a realisation only when t and phi(t) have the same arity (5.2); the wording is Rune's (rule 64, rule 78) *)
+  fun checkRealisation (phi : term) : unit =
+    List.app (fn (t, theta) =>
+      if fcnArity theta <> arityOf t
+      then raise Undefined ("type " ^ tyNameName t ^ " has " ^ Int.toString (arityOf t) ^ " parameter(s) but its definition has " ^ Int.toString (fcnArity theta))
+      else ()) (mapOfT phi)
+  (* 4.9 over an environment (rule 64): every type structure (theta, VE) with VE <> {} has theta a type name *)
+  fun wellformed (e : term) : bool =
+    let val (se, te, _) = envParts e
+    in List.all (fn (_, ts) => case deref ts of Con ("tuple", [theta, ve]) => (case deref theta of Atom ("t", _) => true | _ => List.null (mapOfT ve)) | _ => true) (mapOfT te)
+       andalso List.all (fn (_, e') => wellformed e') (mapOfT se)
+    end
+  fun illformedAt (e : term) : string option =     (* the type constructor that fails, for the wording *)
+    let val (se, te, _) = envParts e
+        fun first [] = NONE | first (x :: xs) = (case x of SOME _ => x | NONE => first xs)
+    in first (List.map (fn (tc, ts) => case deref ts of Con ("tuple", [theta, ve]) => (case deref theta of Atom ("t", _) => NONE | _ => if List.null (mapOfT ve) then NONE else SOME (toString tc)) | _ => NONE) (mapOfT te)
+              @ List.map (fn (sid, e') => Option.map (fn n => toString sid ^ "." ^ n) (illformedAt e')) (mapOfT se))
+    end
+
+  (* ---- reading 54.names: a signature's bound names are renamed apart each time it is used (rule 63's T inter (T of B) = {}) ---- *)
+  fun renameSig (sg : term) : term =
+    case deref sg of
+      Con ("Sig", [tset, e]) =>
+        let val renaming = List.map (fn t => let val (n, a, q) = tyNameInfo (case deref t of Atom (_, i) => i | _ => 0) in (t, newTyName (n, a, q)) end) (setElems tset)
+        in Con ("Sig", [setOf (List.map #2 renaming), realise (mapOf renaming, e)]) end
+    | t => t
+
+  (* ---- 7.2: the cut-down E |> I ---- *)
+  fun cutVE (ve, vi) = Map (List.mapPartial (fn (vid, is) => case mapFind (mapOfT ve, vid) of SOME x => (case deref x of Con ("tuple", [v, _]) => SOME (vid, Con ("tuple", [v, is])) | _ => NONE) | NONE => NONE) (mapOfT vi))
+  fun cutdown (e, i) =
+    case (need (e, "cutdown"), need (i, "cutdown")) of
+      (Con ("Env", [se, te, ve]), Con ("Int", [si, ti, vi])) =>
+        envOf (Map (List.mapPartial (fn (strid, i') => Option.map (fn e' => (strid, cutdown (e', i'))) (mapFind (mapOfT se, strid))) (mapOfT si)),
+               Map (List.mapPartial (fn (tycon, vi') => Option.map (fn ve' => (tycon, cutVE (ve', vi'))) (mapFind (mapOfT te, tycon))) (mapOfT ti)),
+               cutVE (ve, vi))
+    | (x, y) => raise Undefined ("cut-down of " ^ toString x ^ " by " ^ toString y)
+  (* IB(strid1.....stridk.tycon): through SI of I (7.2) *)
+  fun lookupTI (i, id) =
+    let val (strids, tc) = longParts id
+        val i' = List.foldl (fn (sid, i) => case need (i, "Int") of Con ("Int", [si, _, _]) => (case mapFind (mapOfT si, sid) of SOME x => x | NONE => raise Undefined ("unbound structure " ^ idText sid)) | _ => raise Undefined "Int") i strids
+    in case need (i', "Int") of Con ("Int", [_, ti, _]) => (case mapFind (mapOfT ti, tc) of SOME x => x | NONE => raise Undefined ("unbound type constructor " ^ idText id)) | _ => raise Undefined "Int" end
+
   (* ---- the dispatch table: name -> implementation. Count = the built-in count. ---- *)
   fun domOf t = case need (t, "Dom") of
       Map m => setOf (List.map #1 m)
     | Con ("Context", [_, _, e]) => let val (_, _, ve) = envParts e in setOf (List.map #1 (mapOfT ve)) end
-    | Con ("Env", [_, _, ve]) => setOf (List.map #1 (mapOfT ve))
+    | Con ("Env", [se, te, ve]) =>      (* the domains of the three components, tagged by their class (rule 77) *)
+        setOf (List.map (fn (k, _) => Con ("dom", [Str "structure", k])) (mapOfT se) @ List.map (fn (k, _) => Con ("dom", [Str "type", k])) (mapOfT te)
+               @ List.map (fn (k, _) => Con ("dom", [Str "value", k])) (mapOfT ve))
     | Con ("row", [m, _]) => setOf (List.map #1 (mapOfT m))
     | t' => raise Undefined ("Dom of " ^ toString t')
   fun ranOf t = setOf (List.map #2 (mapOfT t))
@@ -386,7 +474,11 @@ struct
           (case (need (x, "lookup env"), cls) of
              (Con ("State", [mem, _]), _) => (case mapFind (mapOfT mem, need (y, "addr")) of SOME v => v | NONE => raise Undefined "address")
            | (Map m, _) => (case mapFind (m, need (y, "key")) of SOME v => v | NONE => raise Undefined "field")
-           | (Con ("Basis", [_, f, _, _]), "FunId") => (case mapFind (mapOfT f, deref y) of SOME v => v | NONE => raise Undefined ("functor " ^ toString y))
+           | (Con ("Basis", [_, f, _, _]), "FunId") => (case mapFind (mapOfT f, deref y) of SOME v => v | NONE => raise Undefined ("unbound functor " ^ idText y))
+           | (Con ("Basis", [_, _, g, _]), "SigId") => (case mapFind (mapOfT g, deref y) of SOME v => renameSig v | NONE => raise Undefined ("unbound signature " ^ idText y))
+           | (Con ("IntBasis", [g, _]), "SigId") => (case mapFind (mapOfT g, deref y) of SOME v => v | NONE => raise Undefined ("unbound signature " ^ idText y))
+           | (Con ("IntBasis", [_, i]), "LongTyCon") => lookupTI (i, y)
+           | (Con ("IntBasis", [_, i]), "TyCon") => lookupTI (i, y)
            | (e, "LongTyCon") => lookupTE (envOfAny e, y)
            | (e, "TyCon") => lookupTE (envOfAny e, y)
            | (e, "LongStrId") => lookupSE (envOfAny e, y)
@@ -432,7 +524,9 @@ struct
       ("exn", fn _ => basic tExn),
       ("maximises", fn [te] => vBool (maximises te) | _ => raise Undefined "maximises"),
       ("skeleton", fn [ph] => skeleton ph | _ => raise Undefined "skeleton"),
-      ("cutdown", fn [e, _] => e | _ => raise Undefined "cutdown"),     (* E |> I : PROTO takes the identity (7.2's cut-down is not implemented) *)
+      ("cutdown", fn [e, i] => cutdown (e, i) | _ => raise Undefined "cutdown"),     (* E |> I (7.2): rules 152-154 *)
+      ("realise", fn [phi, a] => realise (need (phi, "phi"), need (a, "realise")) | _ => raise Undefined "realise"),   (* phi(A) (5.2): the spec's one Modules builtin *)
+      ("wellformed", fn [e] => vBool (wellformed (need (e, "well-formed"))) | _ => raise Undefined "wellformed"),   (* rule 64 *)
       ("Inter", fn [b] => (case need (b, "Inter") of Con ("Basis", [_, _, g, e]) => Con ("IntBasis", [g, interEnv e]) | e => Con ("IntBasis", [Map [], interEnv e])) | _ => raise Undefined "Inter"),   (* 7.2: rules 152, 153, 182, 185 *)
       ("admits", fn [t] => vBool (case deref t of Atom ("t", i) => #3 (tyNameInfo i) | _ => admitsEq t) | _ => raise Undefined "admits"),   (* t admits equality: rules 69, 70 *)
       ("not", fn [b] => vBool (not (equal (b, vBool true))) | _ => raise Undefined "not"),

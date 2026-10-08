@@ -95,7 +95,8 @@ struct
       val t0 = !E.attempts
       val _ = E.dynamicPhase := true
       val _ = E.dynCapped := false
-      val r = E.solveFirst (key, [if key = "dynamic/dec" then eOfB b else b], phrase, SOME s, 0, posOfPhrase phrase)
+      (* rule 156's E of B, rule 185's Inter B *)
+      val r = E.solveFirst (key, [if key = "dynamic/dec" then eOfB b else if key = "dynamic/sigdec" then B.call ("Inter", [b]) else b], phrase, SOME s, 0, posOfPhrase phrase)
       val _ = E.dynamicPhase := false
       val _ = dynAttempts := !dynAttempts + (!E.attempts - t0)
     in
@@ -118,10 +119,15 @@ struct
         (case td of
            FromAst.TopDec d => ("static/dec", "dynamic/dec", d)
          | FromAst.TopStrDec d => ("static/strdec", "dynamic/strdec", d)
+         | FromAst.TopSigDec d => ("static/sigdec", "dynamic/sigdec", d)
          | FromAst.TopFunBind f => ("static/funbind", "dynamic/funbind", f))
       val t0 = now ()
       val e = runStatic (bs, skey, phrase) handle ex => (staticMs := !staticMs + (now () - t0); raise ex)
-      val bs' = (case td of FromAst.TopFunBind _ => B.oplus (bs, Map (B.mapOfT e)) | _ => B.oplus (bs, e))
+      (* rules 87-89: B (+) E, B (+) G, B (+) F *)
+      val bs' = (case td of
+                   FromAst.TopFunBind _ => B.oplus (bs, Map (B.mapOfT e))
+                 | FromAst.TopSigDec _ => B.plus (bs, Con ("Basis", [setOf (B.tynamesOf e), Map [], e, B.emptyEnv]))
+                 | _ => B.oplus (bs, e))
       val _ = Unify.commit ()
       val t1 = now ()
       val _ = staticMs := !staticMs + (t1 - t0)
@@ -133,7 +139,8 @@ struct
             val _ = dynMs := !dynMs + (now () - t1)
         in
           if isPack v then raise Uncaught v
-          else (bs', B.plus (bd, v), s')
+          else (bs', (case td of FromAst.TopSigDec _ => B.plus (bd, Con ("Basis", [emptySet, Map [], v, B.emptyEnv]))     (* rule 185: G in Basis *)
+                              | _ => B.plus (bd, v)), s')
         end
     end
 
@@ -324,10 +331,10 @@ struct
                            (* a program's primitives (Rune: --allow-prim) join the basis as the prelude's did *)
                            val new = List.filter (fn n => not (List.exists (fn k => k = n) (!known))) (!FromAst.primsUsed)
                            val (bs, bd) = if List.null new then (bs, bd)
-                                          else if not (!allowPrim) then raise Rejected (posOfPhrase (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopFunBind t => t), "_prim is only allowed when compiling with --allow-prim")
+                                          else if not (!allowPrim) then raise Rejected (posOfPhrase (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopSigDec t => t | FromAst.TopFunBind t => t), "_prim is only allowed when compiling with --allow-prim")
                                           else (case List.filter (fn n => not (Basis.hasPrim n)) new of
                                                   [] => (known := new @ !known; Basis.withPrims (bs, bd, new))
-                                                | m :: _ => raise Rejected (posOfPhrase (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopFunBind t => t), "unknown primitive '" ^ m ^ "'"))
+                                                | m :: _ => raise Rejected (posOfPhrase (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopSigDec t => t | FromAst.TopFunBind t => t), "unknown primitive '" ^ m ^ "'"))
                            val (bs', bd', s') = topdec (bs, bd, s, td)
                            val () = List.app (fn (pos, msg) => eprint (Errors.warningLine (pos, msg) ^ "\n")) (!warnings)
                            val () = warnings := []

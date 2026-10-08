@@ -386,8 +386,11 @@ struct
     | A.DAbstype (_, _, ds, _) => List.concat (List.map decTyvars ds)
     | _ => []
 
-  (* ---- Section 6.1: the reduced syntax for the dynamic semantics ---- *)
+  (* ---- Sections 6.1 and 7.1: the reduced syntax for the dynamic semantics ---- *)
   val tyWild = some (Con ("ty/_", []))     (* the dynamic rules keep a wildcard in the slot of an omitted `: ty` (the loader's reading of 6.1) *)
+  val tyWildBare = Con ("ty/_", [])
+  val sharingProd = "spec/spec sharing type longtycon = ... = longtyconn"
+  val whereProd = "sigexp/sigexp where type tyvarseq longtycon = ty"
   fun reduce (t : term) : term =
     case t of
       Con ("exp/exp : ty", [e, _]) => reduce e
@@ -395,51 +398,151 @@ struct
     | Con ("pat/vid <: ty> as pat", [v, _, p]) => Con ("pat/vid <: ty> as pat", [v, tyWild, reduce p])
     | Con ("conbind/vid <of ty> <| conbind>", [v, _, oo]) => Con ("conbind/vid <of ty> <| conbind>", [v, none, reduce oo])
     | Con ("exbind/vid <of ty> <and exbind>", [v, _, oo]) => Con ("exbind/vid <of ty> <and exbind>", [v, none, reduce oo])
+    (* 7.1: `of ty` is omitted from constructor and exception descriptions, `: ty` from value descriptions, and sharing and
+       where type are omitted altogether (rules 64 and 78 have no dynamic counterpart) *)
+    | Con ("valdesc/vid : ty <and valdesc>", [v, _, oo]) => Con ("valdesc/vid : ty <and valdesc>", [v, tyWildBare, reduce oo])
+    | Con ("condesc/vid <of ty> <| condesc>", [v, _, oo]) => Con ("condesc/vid <of ty> <| condesc>", [v, none, reduce oo])
+    | Con ("exdesc/vid <of ty> <and exdesc>", [v, _, oo]) => Con ("exdesc/vid <of ty> <and exdesc>", [v, none, reduce oo])
+    | Con (c, args as [sg, _, _, _]) => if c = whereProd then reduce sg else Con (c, List.map reduce args)
+    | Con (c, args as [sp, _]) => if c = sharingProd then reduce sp else Con (c, List.map reduce args)
     | Con (c, args) => Con (c, List.map reduce args)
     | _ => t
 
-  (* ---- top-level declarations: the modules slice ---- *)
-  datatype topdec = TopDec of term | TopStrDec of term | TopFunBind of term
+  (* ---- Chapter 3: the Modules forms, with the derived forms of Figures 18 and 19 and the restrictions of 3.5 ---- *)
+  datatype topdec = TopDec of term | TopStrDec of term | TopSigDec of term | TopFunBind of term
+
+  (* restriction 3.5.reserved, 3.5.descriptions, 3.5.bindings *)
+  fun checkReserved (names : (string * Source.span) list, withIt : bool) =
+    List.app (fn (n, sp) => if List.exists (fn r => r = n) reservedVids orelse (withIt andalso n = "it") then reject (sp, "'" ^ n ^ "' cannot be rebound") else ()) names
+  fun checkDupSpec (sp, what, names : string list) =
+    (case dupOf names of SOME n => reject (sp, "duplicate specification of " ^ what ^ " '" ^ n ^ "'") | NONE => ())
+  fun checkDupBind (sp, what, names : string list) =
+    (case dupOf names of SOME n => reject (sp, "duplicate " ^ what ^ " '" ^ n ^ "' in the binding") | NONE => ())
+
+  (* the signatures declared so far, by identifier: the sharing of structures (Figure 19) needs the type constructors each
+     structure specifies, through signature identifiers and include *)
+  val sigTable : (string * A.spec list) list ref = ref []
+  fun specsOfSigexp (sg : A.sigexp) : A.spec list =
+    case sg of
+      A.SigSig (specs, _) => specs
+    | A.SigId (n, _) => (case List.find (fn (m, _) => m = n) (!sigTable) of SOME (_, s) => s | NONE => [])
+    | A.SigWhere (sg', _, _) => specsOfSigexp sg'
+  (* the type constructors a specification specifies, as paths strid1 ... stridk tycon *)
+  fun tyconsOfSpecs (specs : A.spec list) : string list list =
+    List.concat (List.map (fn sp =>
+      case sp of
+        A.SpecType (ds, _) => List.map (fn (_, n, _) => [n]) ds
+      | A.SpecEqtype (ds, _) => List.map (fn (_, n, _) => [n]) ds
+      | A.SpecDatatype (dbs, _) => List.map (fn {name, ...} => [name]) dbs
+      | A.SpecDatatypeRepl (n, _, _) => [[n]]
+      | A.SpecStructure (ds, _) => List.concat (List.map (fn (s, sg, _) => List.map (fn p => s :: p) (tyconsOfSpecs (specsOfSigexp sg))) ds)
+      | A.SpecInclude (sg, _) => tyconsOfSpecs (specsOfSigexp sg)
+      | _ => []) specs)
+  (* the specification of the structure at a path *)
+  fun structSpecs (specs : A.spec list, path : string list) : A.spec list =
+    case path of
+      [] => specs
+    | s :: rest =>
+        let fun find [] = []
+              | find (A.SpecStructure (ds, _) :: more) = (case List.find (fn (n, _, _) => n = s) ds of SOME (_, sg, _) => structSpecs (specsOfSigexp sg, rest) | NONE => find more)
+              | find (A.SpecInclude (sg, _) :: more) = (case find (specsOfSigexp sg) of [] => find more | r => r)
+              | find (_ :: more) = find more
+        in find specs end
+  fun pathId (path : string list) : term = (case List.rev path of [n] => Str n | n :: rev => longid (List.rev rev, n) | [] => raise Fail "path")
+
+  fun hasStructure (ds : A.dec list) : bool =
+    List.exists (fn A.DStructure _ => true | A.DLocal (a, b, _) => hasStructure a orelse hasStructure b | A.DSignature _ => true | A.DFunctor _ => true | _ => false) ds
 
   fun strexp (se : A.strexp) : term =
     case se of
       A.StrStruct (ds, sp) => at (sp, con ("strexp/struct strdec end", [strdecs ds]))
     | A.StrId (id, sp) => at (sp, con ("strexp/longstrid", [longid id]))
     | A.StrAscribe (e, sg, false, sp) => at (sp, con ("strexp/strexp : sigexp", [strexp e, sigexp sg]))
-    | A.StrAscribe (_, _, true, sp) => unsupported (sp, "opaque ascription :> (rule 53)")
-    | A.StrApp (f, a, _, sp) => at (sp, con ("strexp/funid ( strexp )", [Str f, strexp a]))
-    | A.StrLet (_, _, sp) => unsupported (sp, "let strexp (rule 55)")
+    | A.StrAscribe (e, sg, true, sp) => at (sp, con ("strexp/strexp :> sigexp", [strexp e, sigexp sg]))
+    | A.StrApp (f, a, _, sp) => at (sp, con ("strexp/funid ( strexp )", [Str f, strexp a]))     (* funid ( strdec ) is Rune's parser's derived form *)
+    | A.StrLet (ds, e, sp) => at (sp, con ("strexp/let strdec in strexp end", [strdecs ds, strexp e]))
   and sigexp (sg : A.sigexp) : term =
     case sg of
       A.SigSig (specs, sp) => at (sp, con ("sigexp/sig spec end", [specList specs]))
-    | A.SigId (_, sp) => unsupported (sp, "signature identifier (rule 63)")
-    | A.SigWhere (_, _, sp) => unsupported (sp, "where type (rule 64)")
-  and specList specs =
-    case specs of
-      [] => con ("spec/", [])
-    | [sp] => specOne sp
-    | sp :: rest => con ("spec/spec <;> spec", [specOne sp, specList rest])
-  and specOne sp =
+    | A.SigId (n, sp) => at (sp, con ("sigexp/sigid", [Str n]))
+    | A.SigWhere (sg', clauses, _) =>
+        (* Figure 19: sigexp where type ... and type ... ==> sigexp where type ... where type ...; restrictions 3.5.tyvarseq and 3.5.tyvars *)
+        List.foldl (fn ((tvs, id, t, csp), acc) =>
+                      (checkTyvarseq (csp, tvs); checkClosed (csp, tvs, t);
+                       at (csp, con (whereProd, [acc, tyvarseq tvs, longid id, ty t]))))
+                   (sigexp sg') clauses
+  (* a sequence of specifications: left-nested, so that a sharing specification applies to everything before it (Figure 7) *)
+  and specList (specs : A.spec list) : term =
+    let
+      fun seq (acc, x) = (case stripPos acc of Con ("spec/", []) => x | _ => con ("spec/spec <;> spec", [acc, x]))
+      fun go ([], _, acc) = acc
+        | go (sp :: rest, prev, acc) =
+            (case sp of
+               A.SpecSharingType (ids, sp') => go (rest, prev, at (sp', con (sharingProd, [acc, Con ("seq", List.map longid ids)])))
+             | A.SpecSharing (ids, sp') =>
+                 (* Figure 19: spec sharing longstrid1 = ... = longstridk ==> spec sharing type longstridi.longtycon = longstridj.longtycon
+                    for every longtycon specified in both (i < j), the signature identifiers resolved through sigTable *)
+                 let val paths = List.map (fn (p, n) => p @ [n]) ids
+                     fun tycons path = tyconsOfSpecs (structSpecs (prev, path))
+                     fun pairs [] = []
+                       | pairs (p :: ps) = List.map (fn q => (p, q)) ps @ pairs ps
+                     val eqs = List.concat (List.map (fn (p, q) =>
+                                 let val tq = tycons q
+                                 in List.mapPartial (fn tc => if List.exists (fn x => x = tc) tq then SOME (p @ tc, q @ tc) else NONE) (tycons p) end) (pairs paths))
+                 in go (rest, prev, List.foldl (fn ((a, b), acc) => at (sp', con (sharingProd, [acc, Con ("seq", [pathId a, pathId b])]))) acc eqs) end
+             | _ => go (rest, prev @ [sp], seq (acc, specOne sp)))
+    in go (specs, [], con ("spec/", [])) end
+  and specOne (sp : A.spec) : term =
     case sp of
-      A.SpecVal (ds, _) =>
-        let fun chain [] = raise Fail "valdesc"
-              | chain [(n, t, _)] = con ("valdesc/vid : ty <and valdesc>", [Str n, ty t, none])
-              | chain ((n, t, _) :: rest) = con ("valdesc/vid : ty <and valdesc>", [Str n, ty t, some (chain rest)])
-        in con ("spec/val valdesc", [chain ds]) end
-    | A.SpecType (ds, _) => con ("spec/type typdesc", [typdesc ds])
-    | A.SpecEqtype (ds, _) => con ("spec/type typdesc", [typdesc ds])
-    | A.SpecDatatype (_, sp) => unsupported (sp, "datatype specification (rule 71)")
-    | A.SpecDatatypeRepl (_, _, sp) => unsupported (sp, "datatype replication specification (rule 72)")
-    | A.SpecException (_, sp) => unsupported (sp, "exception specification (rule 73)")
-    | A.SpecStructure (_, sp) => unsupported (sp, "structure specification (rule 74)")
-    | A.SpecInclude (_, sp) => unsupported (sp, "include specification (rule 75)")
-    | A.SpecSharingType (_, sp) => unsupported (sp, "sharing specification (rule 78)")
-    | A.SpecSharing (_, sp) => unsupported (sp, "structure sharing specification (Appendix A)")
+      A.SpecVal (ds, sp') =>
+        (checkReserved (List.map (fn (n, _, s) => (n, s)) ds, false); checkDupSpec (sp', "value", List.map #1 ds);
+         at (sp', con ("spec/val valdesc", [valdesc ds])))
+    | A.SpecType (ds, sp') => (checkTypdescs (sp', ds); at (sp', con ("spec/type typdesc", [typdesc ds])))
+    | A.SpecEqtype (ds, sp') => (checkTypdescs (sp', ds); at (sp', con ("spec/eqtype typdesc", [typdesc ds])))
+    | A.SpecDatatype (dbs, sp') => (checkDatdescs (sp', dbs); at (sp', con ("spec/datatype datdesc", [datdesc dbs])))
+    | A.SpecDatatypeRepl (n, id, sp') => at (sp', con ("spec/datatype tycon = datatype longtycon", [Str n, longid id]))
+    | A.SpecException (ds, sp') =>
+        (checkReserved (List.map (fn (n, _, s) => (n, s)) ds, true); checkDupSpec (sp', "exception", List.map #1 ds);
+         at (sp', con ("spec/exception exdesc", [exdesc ds])))
+    | A.SpecStructure (ds, sp') => (checkDupSpec (sp', "structure", List.map #1 ds); at (sp', con ("spec/structure strdesc", [strdesc ds])))
+    | A.SpecInclude (sg, sp') => at (sp', con ("spec/include sigexp", [sigexp sg]))
+    | A.SpecSharingType (_, sp') => raise Fail "sharing outside a sequence"
+    | A.SpecSharing (_, sp') => raise Fail "sharing outside a sequence"
+  and checkTypdescs (sp, ds : (string list * string * Source.span) list) =
+    (List.app (fn (tvs, _, s) => checkTyvarseq (s, tvs)) ds; checkDupSpec (sp, "type", List.map #2 ds))
+  and checkDatdescs (sp, dbs : A.datbind list) =
+    let val cons = List.concat (List.map (fn {cons, ...} => List.map (fn (c, _, csp) => (c, csp)) cons) dbs)
+        val _ = List.app (fn {tyvars, cons, span, ...} => (checkTyvarseq (span, tyvars); List.app (fn (_, SOME t, _) => checkClosed (span, tyvars, t) | _ => ()) cons)) dbs
+        val _ = checkReserved (cons, true)
+        val _ = checkDupSpec (sp, "type", List.map #name dbs)
+    in case dupOf (List.map #1 cons) of SOME c => reject (sp, "duplicate constructor '" ^ c ^ "'") | NONE => () end
+  and valdesc ds =
+    case ds of
+      [] => raise Fail "valdesc"
+    | (n, t, sp) :: rest => at (sp, con ("valdesc/vid : ty <and valdesc>", [Str n, ty t, (case rest of [] => none | _ => some (valdesc rest))]))
   and typdesc ds =
     case ds of
       [] => raise Fail "typdesc"
-    | [(tvs, n, _)] => con ("typdesc/tyvarseq tycon <and typdesc>", [tyvarseq tvs, Str n, none])
-    | (tvs, n, _) :: rest => con ("typdesc/tyvarseq tycon <and typdesc>", [tyvarseq tvs, Str n, some (typdesc rest)])
+    | (tvs, n, sp) :: rest => at (sp, con ("typdesc/tyvarseq tycon <and typdesc>", [tyvarseq tvs, Str n, (case rest of [] => none | _ => some (typdesc rest))]))
+  and datdesc (dbs : A.datbind list) : term =
+    case dbs of
+      [] => raise Fail "datdesc"
+    | {tyvars, name, cons, span} :: rest =>
+        at (span, con ("datdesc/tyvarseq tycon = condesc <and datdesc>", [tyvarseq tyvars, Str name, condesc cons, (case rest of [] => none | _ => some (datdesc rest))]))
+  and condesc cons =
+    case cons of
+      [] => raise Fail "condesc"
+    | (c, tyopt, sp) :: rest =>
+        at (sp, con ("condesc/vid <of ty> <| condesc>", [Str c, (case tyopt of SOME t => some (ty t) | NONE => none), (case rest of [] => none | _ => some (condesc rest))]))
+  and exdesc ds =
+    case ds of
+      [] => raise Fail "exdesc"
+    | (n, tyopt, sp) :: rest =>
+        at (sp, con ("exdesc/vid <of ty> <and exdesc>", [Str n, (case tyopt of SOME t => some (ty t) | NONE => none), (case rest of [] => none | _ => some (exdesc rest))]))
+  and strdesc ds =
+    case ds of
+      [] => raise Fail "strdesc"
+    | (n, sg, sp) :: rest => at (sp, con ("strdesc/strid : sigexp <and strdesc>", [Str n, sigexp sg, (case rest of [] => none | _ => some (strdesc rest))]))
   and strdecs (ds : A.dec list) : term =
     case ds of
       [] => con ("strdec/", [])
@@ -447,29 +550,48 @@ struct
     | d :: rest => con ("strdec/strdec <;> strdec", [strdec d, strdecs rest])
   and strdec (d : A.dec) : term =
     case d of
-      A.DStructure (bs, sp) => at (sp, con ("strdec/structure strbind", [strbind bs]))
-    | A.DSignature (_, sp) => unsupported (sp, "signature declaration (rule 66)")
-    | A.DFunctor (_, sp) => unsupported (sp, "functor declaration inside a structure")
-    | A.DLocal (_, _, sp) => unsupported (sp, "local at structure level (rule 58)")
+      A.DStructure (bs, sp) => (checkDupBind (sp, "structure", List.map #name bs); at (sp, con ("strdec/structure strbind", [strbind bs])))
+    | A.DSignature (_, sp) => unsupported (sp, "signature declaration inside a structure (not Standard ML)")
+    | A.DFunctor (_, sp) => unsupported (sp, "functor declaration inside a structure (not Standard ML)")
+    | A.DLocal (d1, d2, sp) =>
+        if hasStructure (d1 @ d2) then at (sp, con ("strdec/local strdec in strdec end", [strdecs d1, strdecs d2]))
+        else at (sp, con ("strdec/dec", [dec d]))
     | _ => at (A.spanOfDec d, con ("strdec/dec", [dec d]))
   and strbind (bs : A.strbind list) =
     case bs of
       [] => raise Fail "empty strbind"
     | {name, strexp = se, span} :: rest => at (span, con ("strbind/strid = strexp <and strbind>", [Str name, strexp se, (case rest of [] => none | _ => some (strbind rest))]))
+  and sigbind (bs : A.sigbind list) =
+    case bs of
+      [] => raise Fail "empty sigbind"
+    | {name, sigexp = sg, span} :: rest => at (span, con ("sigbind/sigid = sigexp <and sigbind>", [Str name, sigexp sg, (case rest of [] => none | _ => some (sigbind rest))]))
   and funbind (bs : A.funbind list) =
     case bs of
       [] => raise Fail "empty funbind"
     | ({name, param, paramSig, body, span} : A.funbind) :: rest =>
-        let val (strid, sg) = (case param of SOME p => (p, sigexp paramSig)
-                                           | NONE => (* functor F (spec) = strexp  ==>  F (X : sig spec end) = let open X in strexp end; only an empty spec is accepted *)
-                                               (case paramSig of A.SigSig ([], _) => (freshName "X", sigexp paramSig) | _ => unsupported (span, "functor with a spec parameter (the derived form of Figure 18)")))
-        in at (span, con ("funbind/funid ( strid : sigexp ) = strexp <and funbind>", [Str name, Str strid, sg, strexp body, (case rest of [] => none | _ => some (funbind rest))])) end
+        let val (strid, sg, body') =
+              (case param of
+                 SOME p => (p, sigexp paramSig, strexp body)
+               | NONE =>
+                   (* Figure 18: funid ( spec ) <: sigexp> = strexp ==> funid ( strid : sig spec end ) = let open strid in strexp <: sigexp> end,
+                      strid new; Rune's parser has put the result ascription on the body already *)
+                   let val x = freshName "%arg"
+                       val ssp = A.spanOfSigexp paramSig
+                       val openX = at (ssp, con ("strdec/dec", [at (ssp, con ("dec/open longstrid ... longstridn", [Con ("seq", [Str x])]))]))
+                   in (x, sigexp paramSig, at (A.spanOfStrexp body, con ("strexp/let strdec in strexp end", [openX, strexp body]))) end)
+        in at (span, con ("funbind/funid ( strid : sigexp ) = strexp <and funbind>", [Str name, Str strid, sg, body', (case rest of [] => none | _ => some (funbind rest))])) end
 
   fun topdec (d : A.dec) : topdec =
     (scope := [];
      case d of
        A.DStructure _ => TopStrDec (strdec d)
-     | A.DFunctor (bs, sp) => TopFunBind (funbind bs)
-     | A.DSignature (_, sp) => unsupported (sp, "signature declaration (rule 66/88)")
+     | A.DFunctor (bs, sp) => (checkDupBind (sp, "functor", List.map #name bs); TopFunBind (funbind bs))
+     | A.DSignature (bs, sp) =>
+         let val _ = checkDupBind (sp, "signature", List.map #name bs)
+             val t = at (sp, con ("sigdec/signature sigbind", [sigbind bs]))
+             (* the bindings of one declaration do not see each other (rule 67): the table is extended afterwards *)
+             val _ = List.app (fn {name, sigexp = sg, ...} => sigTable := (name, specsOfSigexp sg) :: !sigTable) bs
+         in TopSigDec t end
+     | A.DLocal (d1, d2, _) => if hasStructure (d1 @ d2) then TopStrDec (strdec d) else TopDec (dec d)
      | _ => TopDec (dec d))
 end

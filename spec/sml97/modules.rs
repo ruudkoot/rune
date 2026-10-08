@@ -770,11 +770,13 @@ execution
   mode B |- funbind => F          : in in out
   mode B |- fundec => F           : in in out
   mode B |- topdec => B'/p        : in in out
-  (* fresh names: rule 80's t is a new type name of arity k (reading 80.fresh); rules 69-71 fix its equality attribute (reading 80.equality) *)
+  (* fresh names: rule 80's t is a new type name of arity k (reading 80.fresh); its equality attribute is undetermined until the
+     condition of rule 69 or 70 settles it (reading 80.equality); rule 71's names come from the skeleton and 4.9's fixpoint *)
   premise  t notin T of C                   fresh t
   (* recursive: rule 71 as rule 17; the skeleton is {tycon |-> (t, {})}, t fresh of arity |tyvarseq|; agree on the t *)
   premise  C of B (+) TE |- datdesc => VE, TE   recursive TE by tynames
-  (* signature instantiation and matching are functions of the signature and the environment (reading 5.6.match); the
+  (* signature instantiation and matching are functions of the signature and the environment (reading 5.6.match): the
+     realisation is read off E at the paths of the bound names, then E > E' is checked by the clauses of 5.5; the
      instantiation of rule 54 also renames the result's bound names T' apart (reading 54.names) *)
   premise  Sigma >= E' < E                  function
   premise  (T') E' >= E'' < E               function
@@ -782,7 +784,8 @@ execution
   (* after: evaluated once the judgement premises of the rule are solved *)
   premise  T = tynames E \ (T of B)         function, after      (* rule 65 *)
   premise  T' = tynames E' \ ((T of B) union T)   function, after   (* rule 86 *)
-  premise  T inter (T of B) = {}            check, after         (* rules 63 and 86: satisfied by renaming (63, reading 54.names) and by construction (86) *)
+  premise  T inter (T of B) = {}            check, after         (* rules 63 and 86: satisfied by renaming (63: the lookup B(sigid) returns the
+                                                                     signature with its bound names renamed apart, reading 54.names) and by construction (86) *)
   premise  T' inter (T of B) = {}           check, after         (* rule 53: T' is rule 65's, disjoint by construction *)
   premise  (tynames E union T of B) inter T' = {}   check, after   (* rule 54: T' are the new names the instantiation chose (reading 54.names) *)
   premise  tyvars B'' = {}                  check, after         (* rules 87 and 89: reading 87.free *)
@@ -793,7 +796,9 @@ execution
   premise  B'' = (tynames G, G) in Basis    function, after
   premise  B'' = (tynames F, F) in Basis + B'   function, after
   premise  B'' = (tynames F, F) in Basis    function, after
-  (* rule 78: t is chosen among the ti (reading 78.choice), then the conditions on the choice are checked *)
+  (* rule 78: t is chosen among the ti (reading 78.choice: the engine's generator yields the first ti that admits equality, else
+     t1, so the search is one step), then the conditions on the choice are checked; the indexed lookup runs once per
+     longtyconi and binds the vectors t^(k) and VE^(k); phi is checked to be a realisation (5.2: the arities agree) *)
   premise  t in {t1, ..., tn}               generator
   premise  t admits equality, if some ti does   check
   premise  {t1, ..., tn} inter T of B = {}  check
@@ -822,6 +827,9 @@ execution
   premise  B' = E in Basis                  function            (* rules 184-186 *)
   premise  B' = G in Basis                  function
   premise  B' = F in Basis                  function
+  (* the tail-call schema (D7, core.rs): the dynamic rules whose last premise is a judgement with the conclusion's outputs
+     and state; the engine runs that premise in tail position (--check-spec reports the shape against this list) *)
+  tail rule 150, 154, 155, 156, 158, 162, 164, 173, 183, 184, 185, 186
 
 (* --------------------------------------------------------------------- *)
 (* reading  What the book leaves open in Modules, each named and          *)

@@ -132,6 +132,13 @@ struct
     | Con ("->", _) => false
     | _ => false
 
+  (* the equality obligations of one unification: a variable that must admit equality, bound to a term, obliges the term
+     (forceEq); within one unification the obligations are checked once the structure has unified, so that a term that
+     both fails to unify and admits no equality is reported as the mismatch (the Modules pass: err.functor_generative_types,
+     where A.d and B.d are distinct and admit no equality).  A direct bindVar (outside unify) checks at once. *)
+  val eqPending : term list ref = ref []
+  val unifyDepth = ref 0
+
   fun bindVar (r : mvar ref, t : term) : bool =
     case !r of
       Free {id, name, sorts, ovl, eq} =>
@@ -168,12 +175,20 @@ struct
              (* the occurs check matters for types (fn x => x x); environments and values are
                 well-founded by construction and may be huge DAGs, so they are not walked *)
              (not (needsOccurs sorts) orelse not (occurs (r, t')) orelse (reason := SOME ("circular type " ^ toString t'); false)) andalso
-             (not eq orelse forceEq t' orelse (reason := SOME ("type " ^ toString t' ^ " does not admit equality"); false)) andalso
+             (not eq orelse (if !unifyDepth > 0 then (eqPending := t' :: !eqPending; true)
+                             else forceEq t' orelse (reason := SOME ("type " ^ toString t' ^ " does not admit equality"); false))) andalso
              (* the raw term keeps a phrase's position wrapper (term.sml) *)
              (setVar (r, Bound (derefRaw t)); true))
     | Bound b => unify (b, t)
 
   and unify (a, b) : bool =
+    if !unifyDepth > 0 then unify0 (a, b)
+    else
+      let val _ = (unifyDepth := 1; eqPending := [])
+          val ok = unify0 (a, b) handle e => (unifyDepth := 0; raise e)
+          val ok = ok andalso List.all (fn t => forceEq t orelse (reason := SOME ("type " ^ toString t ^ " does not admit equality"); false)) (List.rev (!eqPending))
+      in unifyDepth := 0; eqPending := []; ok end
+  and unify0 (a, b) : bool =
     (unifications := !unifications + 1;
      case (deref a, deref b) of
        (Var r, _) => bindVar (r, b)       (* the raw term: a phrase keeps its position wrapper *)

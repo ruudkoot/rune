@@ -25,7 +25,8 @@ rules run as tail calls and their nodes are not kept, and the printed tree
 says so; default 1000), `--trace`, `--static-only`, `--no-prelude`,
 `--allow-prim` (a program may use `_prim "NAME" : ty`, as the prelude
 does), `--check-spec` (the census, now with each rule's conclusion phrase
-and the builtin and APPLY counts), `--latex N`.
+and the builtin and APPLY counts; the tail rules declared against the
+rules of the shape), `--latex N`.
 
 ## What the oracle prints
 
@@ -48,9 +49,10 @@ and the builtin and APPLY counts), `--latex N`.
   [PAYLOAD]`, the payload printed as `runtime/runtime.c` prints it (an
   int, a string in quotes, `0wx...`, a real, a char, or `<value>`).
 - The oracle's own failures: `error: not supported by the oracle: ...`
-  (a form `fromast.sml` does not translate, Modules mostly), `runespec:
-  internal error: ...` (status 3), and the wrapper's `oracle failure`
-  on a timeout.
+  (a form `fromast.sml` does not translate: since the Modules pass only
+  the forms that are not Standard ML, a signature or functor declaration
+  inside a structure, and Rune's extensions), `runespec: internal error:
+  ...` (status 3), and the wrapper's `oracle failure` on a timeout.
 
 ## The vocabulary of rejections
 
@@ -85,7 +87,21 @@ are Rune's, the line of Rune's part of the table applies.
 | `unresolved flexible record: ...` | restriction 4.11.flexible, reading 4.11.records (an open row at the end of the topdec) | flex-record |
 | `type constructor applied to the wrong number of type arguments (rule 46: arity t = k)` | the delayed arity check | type-arity |
 | `circular type T` | the occurs check | type-mismatch |
-| `signature matching: ...` | the prototype's `modules.sml` (the second pass replaces it) | signature-mismatch |
+| `signature matching: value x is not defined in the structure`, `... type t ...`, `... structure S ...` | 5.5, Dom E1 includes Dom E2 (rules 52-54 through `Sigma >= E' < E`, reading 5.6.match) | signature-mismatch |
+| `signature matching: value x has type T in the structure but T' in the signature` | 5.5, sigma1 > sigma2 | signature-mismatch |
+| `signature matching: x is a constructor in the signature but not in the structure`, `... an exception ...` | 5.5, is1 = is2 or is2 = v | signature-mismatch |
+| `signature matching: datatype t has different constructors`, `type t is a datatype in the signature but not in the structure` | 5.5, VE1 = VE2 or VE2 = {} | signature-mismatch |
+| `signature matching: type t is T in the structure but T' in the signature` | 5.5, theta1 = theta2 | signature-mismatch |
+| `signature matching: type t must admit equality but T does not` | 5.2, phi(t) admits equality if t does | signature-mismatch |
+| `signature matching: type t has K parameter(s) in the signature but N in the structure` | 5.2, phi(t) has the arity of t | type-arity |
+| `unbound signature S`, `unbound functor F` | `B(sigid)`, `IB(sigid)`, `B(funid)` undefined (rules 63, 163, 54, 154) | unbound-identifier |
+| `type t is not a flexible type of the signature` | rule 64's `E(longtycon) = (t, VE)` with a type function at `longtycon` or `t notin T of B`; rule 78's `E(longtyconi) = (ti, VEi)` or `{t1, ..., tn} inter T of B = {}` | rigid-tycon |
+| `type t has K parameter(s) but its definition has N` | `phi = {t |-> Lambda alpha^(k). tau}` of rule 64 and `phi = {t1 |-> t, ...}` of rule 78 are realisations (5.2) | type-arity |
+| `datatype t can only be identified with another type name` | rule 64's `phi(E) well-formed` | rigid-tycon |
+| `type t is an equality type but T does not admit equality` | rule 64's `Lambda alpha^(k). tau admits equality, if t does` | signature-mismatch (Rune's table) |
+| `duplicate specification of value 'x'`, `... type 't'`, `... structure 'S'`, `... exception 'E'` | rule 77's `Dom(E1) inter Dom(E2) = {}`; restriction 3.5.descriptions | duplicate-binding |
+| `duplicate structure 'S' in the binding`, `... signature ...`, `... functor ...` | restriction 3.5.bindings | duplicate-binding |
+| `'nil' cannot be rebound`, `unbound type variable 'a`, `duplicate type variable 'a` | restrictions 3.5.reserved, 3.5.tyvars, 3.5.tyvarseq | rebind, unbound-tyvar, duplicate-tyvar |
 | `not supported by the oracle: ...` | `fromast.sml` | unsupported |
 
 ## The engine's additions in M3 (beyond the rule text)
@@ -153,4 +169,54 @@ are Rune's, the line of Rune's part of the table applies.
   evaluated through the rules at every start (its cost is in
   `M3-STATUS.md`).
 - Section 2.9's restrictions and 4.4.closed are checked by `fromast.sml`
-  over Rune's AST, with Rune's wording.
+  over Rune's AST, with Rune's wording; so are Section 3.5's (the Modules
+  pass).
+
+## The Modules pass (M3, third engine pass; `M3-STATUS.md` has the numbers)
+
+- `fromast.sml` converts every Modules form of Rune's AST to the phrase
+  terms of `modules.rs`, with the derived forms of Figures 18 and 19:
+  `funid (spec) = strexp` becomes `funid (strid : sig spec end) = let open
+  strid in strexp end` with a new `strid`; `where type ... and type ...`
+  becomes nested `where type`; `include sigid1 ... sigidn` and `type t =
+  ty` in a specification are Rune's parser's; `spec sharing longstrid1 =
+  ... = longstridk` becomes the `sharing type` equations of every type
+  constructor specified in both structures, found through the signature
+  identifiers (a table of the signature declarations converted so far)
+  and `include`. A sequence of specifications is left-nested so that a
+  sharing specification applies to everything before it. `reduce` gives
+  the reduced syntax of 7.1 (no `: ty`, `of ty`, `where type`, `sharing`).
+- Signature matching is the defines of 5.2-5.6 (`modules.sml`): for
+  `Sigma >= E' < E` the realisation is read off E at the paths of the
+  bound names (reading 5.6.match), checked to be a realisation (arity,
+  equality), applied as `phi(E0)`, and `E > E'` is checked by the five
+  clauses of 5.5 (type functions equal up to the bound variables, schemes
+  by instantiation with the signature's variables rigid, constructor
+  environments equal or empty, statuses equal or v); rule 54 matches the
+  parameter the same way and renames the result's bound names apart
+  (reading 54.names). Rule 63's lookup `B(sigid)` returns the signature
+  with its bound names renamed apart, which is how its side condition is
+  met.
+- The engine runs rule 78's indexed lookup `E(longtyconi) = (ti, VEi), i
+  = 1..n` once per element of the phrase's sequence, expands the
+  ellipses `{t1, ..., tn}` and `{t1 |-> t, ..., tn |-> t}` over the
+  vector, and takes the generator `t in {t1, ..., tn}` by reading
+  78.choice (the first that admits equality, else the first). Rule 80's
+  fresh name has an undetermined equality attribute until rule 69 or 70
+  settles it (reading 80.equality); `X admits equality, if Y does` reads
+  its antecedent without settling. `phi(A)` and `phi(E) well-formed` are
+  builtins (`realise`, `wellformed`; 34 builtins in all).
+- Dynamically: `Inter B`, `IB(sigid)`, `IB(longtycon)` through the
+  structure interfaces, `IB + I`, `B + B'` (5.1) and the cut-down `E |> I`
+  of 7.2 (rules 152-154: a hidden component is gone after `open`), the
+  functor closures of rule 182, and the 12 Modules tail rules (150, 154,
+  155, 156, 158, 162, 164, 173, 183-186) declared in `modules.rs`'s
+  execution section.
+- `Dom(E)` of an environment (rule 77) is the tagged union of its three
+  domains, so that a value and a type of the same name do not clash.
+- The unifier checks the equality obligations of one unification once
+  its structure has unified (`Unify.eqPending`): a term that both fails
+  to unify and admits no equality is reported as the mismatch, as Rune
+  does (`err.functor_generative_types`: two applications of a functor give
+  distinct `d`, which admit no equality either since their constructor
+  carries the parameter's abstract `t`). A failure is a failure either way.

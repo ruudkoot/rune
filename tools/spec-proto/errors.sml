@@ -31,7 +31,11 @@ struct
     in
       if String.isPrefix "unbound " r orelse String.isPrefix "duplicate " r orelse has (r, "does not admit equality")
          orelse String.isPrefix "overloaded operator" r orelse String.isPrefix "circular type" r
-         orelse String.isPrefix "explicit type variable" r orelse has (r, "escapes its scope") then r
+         orelse String.isPrefix "explicit type variable" r orelse has (r, "escapes its scope")
+         (* the Modules wordings (the Modules pass): signature matching (5.6), the flexible names of rules 64 and 78, rule 77's
+            duplicate specification, the arity of a realisation (5.2), rule 64's well-formedness and equality *)
+         orelse String.isPrefix "signature matching" r orelse has (r, "is not a flexible type") orelse has (r, "parameter(s)")
+         orelse has (r, "can only be identified") orelse has (r, "is an equality type but") then r
       else if rule = 35 andalso String.isPrefix "sigma >" t then "constructor " ^ constructorName () ^ " expects an argument (rule 35: " ^ t ^ ")"
       else if (rule = 41 orelse rule = 43) andalso String.isPrefix "sigma >" t then "constructor " ^ constructorName () ^ " takes no argument (rule " ^ Int.toString rule ^ ": " ^ t ^ ")"
       else if has (t, "U inter tyvars") then "explicit type variable cannot be generalised (rule " ^ Int.toString rule ^ ": " ^ t ^ ")"

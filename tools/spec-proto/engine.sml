@@ -76,9 +76,24 @@ struct
                   else Con ("@+", [Con ("@+", [inst (env, a), Con ("@ellipsis", [])]), inst (env, b)])
               | _ => Con ("@+", [Con ("@+", [inst (env, a), Con ("@ellipsis", [])]), inst (env, b)]))
          | _ => Con ("@+", [Con ("@+", [inst (env, a), Con ("@ellipsis", [])]), inst (env, b)]))
+    | Con ("@set", [a as Con (na, []), Con ("@ellipsis", []), b as Con (nb, [])]) =>
+        (* {t1, ..., tn} (rule 78): the elements of the vector t^(k) *)
+        (case seqVector (env, na, nb) of SOME xs => Con ("@set", xs) | NONE => Con ("@set", [inst (env, a), Con ("@ellipsis", []), inst (env, b)]))
+    | Con ("@map", [a as Con (na, []), v1, Con ("@ellipsis", []), Con ("@ellipsis", []), b as Con (nb, []), vn]) =>
+        (* {t1 |-> t, ..., tn |-> t} (rule 78): one entry per element of the vector *)
+        (case seqVector (env, na, nb) of
+           SOME xs => Con ("@map", List.concat (List.map (fn x => [x, inst (env, v1)]) xs))
+         | NONE => Con ("@map", [inst (env, a), inst (env, v1), Con ("@ellipsis", []), Con ("@ellipsis", []), inst (env, b), inst (env, vn)]))
     | Con (f, xs) => Con (f, List.map (fn x => inst (env, x)) xs)
     | Map kvs => Map (List.map (fn (k, v) => (inst (env, k), inst (env, v))) kvs)
     | _ => t
+  (* the vector X^(k) that the pair X1, Xn of an ellipsis stands for, once it is bound *)
+  and seqVector (env : env, na : string, nb : string) : term list option =
+    if isMetaName na andalso isMetaName nb then
+      (case (seqBase (String.extract (na, 1, NONE)), seqBase (String.extract (nb, 1, NONE))) of
+         (SOME ba, SOME bb) => if ba = bb then vectorOf (env, ba) else NONE
+       | _ => NONE)
+    else NONE
 
   (* a vector metavariable X^(k) that is now bound determines k *)
   fun syncVectors (env : env) =
@@ -136,6 +151,50 @@ struct
     Unify.unify (a, b) orelse (case !Unify.reason of SOME _ => false | NONE => (Unify.reason := SOME (mismatch (a, b)); false))
 
   fun evalCondK (env : env, cond : term, kind : kind) : outcome =
+    (case cond of
+       Con ("@=", [Con ("@lookup", [cls, e, key]), pat]) =>
+         (* E(longtyconi) = (ti, VEi), i = 1..n (rule 78): the lookup once per element of the vector longtycon^(k), the
+            pattern's vectors t^(k) and VE^(k) collecting the results *)
+         (case tryEval (env, key) of
+            SOME kv => (case deref kv of Con ("tys", xs) => familyLookup (env, cls, e, xs, pat) | _ => evalCondK1 (env, cond, kind))
+          | NONE => evalCondK1 (env, cond, kind))
+     | Con ("@=", [l as Con (n, []), _]) =>
+         (* phi = {...} (rules 64, 78): a realisation maps a type name to a type function of its arity (5.2) *)
+         if isMetaName n andalso RsParse.classOf (String.extract (n, 1, NONE)) = "Realisation" then
+           (case evalCondK1 (env, cond, kind) of
+              Done true => (case tryEval (env, l) of SOME phiV => (B.checkRealisation phiV; Done true) | NONE => Done true)
+            | r => r)
+         else evalCondK1 (env, cond, kind)
+     | _ => evalCondK1 (env, cond, kind))
+    handle B.Undefined m => (undefinedReason := SOME m; Done false)
+  and familyLookup (env : env, cls : term, e : term, xs : term list, pat : term) : outcome =
+    (case tryEval (env, e) of
+       NONE => Delayed
+     | SOME ev =>
+         let
+           val vecs = List.filter isVector (metasOf pat)
+           val results : (string * term list ref) list = List.map (fn v => (v, ref [])) vecs
+           fun substMeta (t, pairs) =
+             (case t of
+                Con (m, []) => (case List.find (fn (v, _) => "$" ^ v = m) pairs of SOME (_, x) => x | NONE => t)
+              | Con (f, ts) => Con (f, List.map (fn x => substMeta (x, pairs)) ts)
+              | Map kvs => Map (List.map (fn (k, v) => (substMeta (k, pairs), substMeta (v, pairs))) kvs)
+              | _ => t)
+           fun one x =
+             let val r = B.call ("lookup", [cls, ev, x])
+                 val fresh = List.map (fn v => (v, newVar (baseName v, RsParse.sortsOfMeta (baseName v)))) vecs
+                 val ok = Unify.unify (patternOf (inst (env, substMeta (pat, fresh))), r)
+             in if ok then List.app (fn (v, x') => (case List.find (fn (w, _) => w = v) results of SOME (_, l) => l := !l @ [x'] | NONE => ())) fresh
+                else (undefinedReason := SOME ("type " ^ Pretty.id x ^ " is not a flexible type of the signature"); raise B.Undefined "family")
+             end
+         in
+           (List.app one xs;
+            List.app (fn (v, l) => ignore (Unify.unify (varFor (env, v), Con ("tys", !l)))) results;
+            syncVectors env;
+            Done true)
+           handle B.Undefined _ => Done false
+         end)
+  and evalCondK1 (env : env, cond : term, kind : kind) : outcome =
     (case cond of
        Con ("@=", [l, r]) =>
          (case kind of
@@ -244,6 +303,31 @@ struct
                end
          end
      | Con ("@maximises", [te]) => (case tryEval (env, te) of SOME tev => (B.maximises tev; Done true) | NONE => Delayed)
+     (* t admits equality / t does not admit equality (rules 70, 69): a name of rule 80 still undetermined is settled by the
+        condition (reading 80.equality); otherwise the attribute is read (a type function: 4.4 over its body) *)
+     | Con ("@admits", [t]) =>
+         (case tryEval (env, t) of
+            NONE => Delayed
+          | SOME tv => if isFree tv then Delayed
+                       else if B.isUndetermined tv then (B.settleEq (tv, true); Done true)
+                       else Done (B.fcnAdmitsEq tv))
+     | Con ("@not", [Con ("@admits", [t])]) =>
+         (case tryEval (env, t) of
+            NONE => Delayed
+          | SOME tv => if isFree tv then Delayed
+                       else if B.isUndetermined tv then (B.settleEq (tv, false); Done true)
+                       else Done (not (B.fcnAdmitsEq tv)))
+     (* X admits equality, if Y does (rule 64); t admits equality, if some ti does (rule 78) *)
+     | Con ("@implies", [a, b]) =>
+         (case admitsOf (env, a) of
+            SOME false => Done true
+          | SOME true => evalCond (env, b)
+          | NONE => Delayed)
+     | Con ("@wellformed", [x]) =>     (* phi(E) well-formed (rule 64): a datatype's name may only be realised by a type name (4.9) *)
+         (case tryEval (env, x) of
+            NONE => Delayed
+          | SOME ev => if B.wellformed ev then Done true
+                       else (undefinedReason := SOME ("datatype " ^ (case B.illformedAt ev of SOME n => n | NONE => "?") ^ " can only be identified with another type name"); Done false))
      | Con ("@>=<", [sg, e', e]) =>
          (case (tryEval (env, sg), tryEval (env, e)) of
             (SOME sgv, SOME ev) => Done (Unify.unify (patternOf (inst (env, e')), Modules.sigMatch (sgv, ev)))
@@ -256,6 +340,13 @@ struct
           | _ => Delayed)
      | _ => (case tryEval (env, cond) of SOME v => Done (equal (v, B.vBool true)) | NONE => Delayed))
     handle B.Undefined m => (undefinedReason := SOME m; Done false)
+  (* the antecedent of an implication, read without settling: X admits equality, some Yi does *)
+  and admitsOf (env : env, a : term) : bool option =
+    case a of
+      Con ("@admits", [Con ("@some", [v])]) =>
+        (case tryEval (env, v) of SOME vv => (case deref vv of Con ("tys", xs) => SOME (List.exists B.fcnAdmitsEq xs) | _ => NONE) | NONE => NONE)
+    | Con ("@admits", [t]) => (case tryEval (env, t) of SOME tv => if isFree tv then NONE else SOME (B.fcnAdmitsEq tv) | NONE => NONE)
+    | _ => (case evalCond (env, a) of Done b => SOME b | Delayed => NONE)
 
   fun runSide (env : env, cond : term, kind : kind) : outcome =
     (case kind of
@@ -265,6 +356,16 @@ struct
               (case tryEval (env, sigma) of
                  NONE => Delayed
                | SOME sv => Done (unifyNoted (patternOf (inst (env, pat)), B.instantiate sv)))
+          | Con ("@in", [x, s]) =>
+              (* t in {t1, ..., tn} (rule 78): reading 78.choice, the first ti that admits equality if any does, else t1; the
+                 order is the specification's, not the set's *)
+              (case inst (env, s) of
+                 Con ("@set", xs) =>
+                   if List.exists (fn x => case x of Con ("@ellipsis", []) => true | _ => isFree x) xs then Delayed
+                   else let val cands = List.map eval xs
+                            val pick = (case List.find B.fcnAdmitsEq cands of SOME t => t | NONE => List.hd cands)
+                        in Done (unifyNoted (patternOf (inst (env, x)), pick)) end
+               | _ => Delayed)
           | _ => Done false)
      | KFresh v =>
          let val x = varFor (env, v)
@@ -273,6 +374,8 @@ struct
              val arity = (case List.find (fn (m, _) => m = "k") (!env) of SOME (_, kv) => (case deref kv of Int n => n | _ => 0) | NONE => 0)
              val tyconName = (case List.find (fn (m, _) => m = "tycon") (!env) of SOME (_, tc) => (case deref tc of Str n => n | _ => "t") | NONE => "t")
              val name = (case cls of "Addr" => Atom ("a", fresh ()) | "ExName" => Atom ("en", fresh ()) | "TyName" => newTyName (tyconName, arity, false) | _ => Atom ("x", fresh ()))
+             (* rule 80's t: its equality attribute is settled by rule 69 or 70 (reading 80.equality) *)
+             val _ = if cls = "TyName" then B.markUndetermined name else ()
              val _ = (case (cls, List.find (fn (m, _) => m = "vid") (!env)) of
                         ("ExName", SOME (_, vid)) => (case deref vid of Str n => nameExName (name, n) | _ => ())
                       | _ => ())
@@ -326,11 +429,40 @@ struct
     let
       fun names (t : term) = String.concatWith ", " (List.map (fn x => toString (Unify.resolve x)) (setElems t))
       fun quoted t = "'" ^ toString t ^ "'"
+      fun flexible (ltc : term) = (clearReason (); "type " ^ Pretty.id ltc ^ " is not a flexible type of the signature")
     in
       (case cond of
          Con ("@=", [Con ("@inter", [Con ("@Dom", [a]), Con ("@Dom", [b])]), Map []]) =>
            (case (tryEval (env, Con ("@Dom", [a])), tryEval (env, Con ("@Dom", [b]))) of
-              (SOME da, SOME db) => (case setElems (setInter (da, db)) of x :: _ => "duplicate variable " ^ quoted x ^ " in pattern" | [] => takeReason ("failed: " ^ text))
+              (SOME da, SOME db) =>
+                (case setElems (setInter (da, db)) of
+                   x :: _ => (case deref x of
+                                Con ("dom", [Str what, k]) => (clearReason (); "duplicate specification of " ^ what ^ " " ^ quoted k)     (* rule 77 *)
+                              | _ => "duplicate variable " ^ quoted x ^ " in pattern")
+                 | [] => takeReason ("failed: " ^ text))
+            | _ => takeReason ("failed: " ^ text))
+       | Con ("@notin", [_, Con ("@of", [Str "T", _])]) =>     (* rule 64: t notin T of B *)
+           (case lookupEnv (env, "longtycon") of SOME ltc => flexible ltc | NONE => takeReason ("failed: " ^ text))
+       | Con ("@=", [Con ("@lookup", [Str "LongTyCon", _, ltc]), Con ("tuple", [Con (tn, []), _])]) =>     (* rule 64: E(longtycon) = (t, VE) *)
+           if isMetaName tn andalso RsParse.classOf (String.extract (tn, 1, NONE)) = "TyName" then
+             let val r = takeReason ("failed: " ^ text)
+             in if String.isPrefix "unbound" r orelse String.isSubstring "flexible" r then r     (* rule 78's family names its own *)
+                else (case tryEval (env, ltc) of SOME l => flexible l | NONE => r) end
+           else takeReason ("failed: " ^ text)
+       | Con ("@=", [Con ("@inter", [Con ("@set", [Con (na, []), Con ("@ellipsis", []), _]), tb as Con ("@of", [Str "T", _])]), Map []]) =>     (* rule 78 *)
+           (case (seqBase (String.extract (na, 1, NONE)), tryEval (env, tb)) of
+              (SOME base, SOME tset) =>
+                (case (vectorOf (env, base), vectorOf (env, "longtycon")) of
+                   (SOME ts, SOME ltcs) =>
+                     let fun find ([], _) = takeReason ("failed: " ^ text)
+                           | find (t :: rest, l :: ls) = if setMember (t, tset) then flexible l else find (rest, ls)
+                           | find _ = takeReason ("failed: " ^ text)
+                     in find (ts, ltcs) end
+                 | _ => takeReason ("failed: " ^ text))
+            | _ => takeReason ("failed: " ^ text))
+       | Con ("@implies", [Con ("@admits", [t]), Con ("@admits", [lam])]) =>     (* rule 64: Lambda alpha^(k). tau admits equality, if t does *)
+           (case (lookupEnv (env, "longtycon"), tryEval (env, lam)) of
+              (SOME ltc, SOME lv) => (clearReason (); "type " ^ Pretty.id ltc ^ " is an equality type but " ^ B.fcnText lv ^ " does not admit equality")
             | _ => takeReason ("failed: " ^ text))
        | Con ("@notin", [v, Con ("@Dom", [_])]) =>
            (case tryEval (env, v) of SOME x => (clearReason (); "duplicate variable " ^ quoted x ^ " in pattern") | NONE => takeReason ("failed: " ^ text))
