@@ -39,10 +39,13 @@ What it rests on:
 | M11 | Lazy evaluation, end to end | |
 | M12 | Self-specification | |
 
-M1 to M3 are the evidence part: the owner decides D1 to D16 provisionally
-on this roadmap and finally at M3's gate, where the two prototypes are
-measured against the same programs. M4 onward is planned again after the
-gate; the sizes given are estimates made now.
+On 2026-10-08 the owner took every recommendation of *Decisions* as
+written, D1 to D16, and decided D1 finally: H1. M3 therefore builds H1
+alone, out to the whole Core, and its gate question is only whether H1 is
+computationally feasible at that scale (the condition is stated under M3);
+the roadmap halts there if it is not, and otherwise M4 to M12 follow
+without a further gate. The sizes given for M4 onward are estimates made
+when the roadmap was written.
 
 
 ## The request
@@ -1554,12 +1557,13 @@ the oracle, its corpus and its skip list.
 
 Each gives the options, what favours each, the evidence of *The
 experiments* and the reports it turns on, and the recommendation it was
-written with. The owner decides; D1, D3, D6 and D7 are decided again at
-M3's gate with the two prototypes' numbers.
+written with. On 2026-10-08 the owner took every recommendation as
+written and decided D1 finally (H1, without a second prototype); D3, D6
+and D7 are confirmed at M3 with H1's numbers at the scale of the Core.
 
 | Decision | Recommended |
 |---|---|
-| D1. The paradigm | H1: the book's rules as text, executed by search under modes and readings; H2 the gate's second prototype; P4 the fallback |
+| D1. The paradigm | H1: the book's rules as text, executed by search under modes and readings; H2 the gate's second prototype; P4 the fallback. Decided 2026-10-08: H1, and M3 builds it alone |
 | D2. Binding and fresh names | A: nominal; the book's name sets as atoms, freshness as a premise form |
 | D3. Executing relations; deciding the book's non-determinism | A: premise kinds and readings beside the rules; search by default, compiled where the gate shows it pays |
 | D4. The surface syntax | B: the draft text language, with the seven changes the prototype found |
@@ -2175,41 +2179,50 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
   (`spec-cal`, `check-spec-harness`), `docs/testing.md`.
 * **Done when:** every cell of the comparison table holds a number with
   its script; the calibration runs at least 15 of its 20 programs; the
-  parser experiment reports its counts; the two finalists for the gate are
-  named in a note the owner has read.
+  parser experiment reports its counts; the finalist for M3 is H1 by the
+  owner's decision of 2026-10-08, and `spec/specimens/README.md` records
+  what M1 measured against it.
 
-### M2. The specimen extended to S, in the finalists (S, 3 x 350 spec)
+### M2. The specimen extended to S, in H1 (S, about 350 spec)
 
 * **What:** the fragment S (*The experiments*: special constants and
   Appendix E's defaulting, records and flexible rows, `exp : ty`,
   `raise`/`handle` with `APPLY`, Modules 51-89's slice with `where type`,
   sharing and rules 87-89, Programs 187-189 with the batch reading as the
   first layer, the derived forms of Fig. 15-19, the seventeen ambiguity
-  cases as parser inputs, the 2.9 and 3.5 restrictions) written in each
-  finalist; the three headroom rules in each finalist.
-* **Why now:** S is what the gate's prototypes run; writing it first in
-  both finalists shows which syntax strains before the engines exist.
-* **Done when:** both finalists' S parse in their loaders; each headroom
-  rule has its "what else must change" count.
+  cases as parser inputs, the 2.9 and 3.5 restrictions) written in H1;
+  the three headroom rules in H1.
+* **Why now:** S is what M3's prototype runs; writing it first shows
+  which syntax strains before the engine is extended.
+* **Done when:** S parses in H1's loader; each headroom rule has its
+  "what else must change" count.
 
-### M3. The gate: two full prototypes on the Core (XL, 2 x about 3,000 tool)
+### M3. The gate: H1 built out to the Core (XL, about 3,000 tool)
 
-* **What:** the two finalists built out to the whole Core (Chapters 2, 4
-  and 6; Appendices A, B's Core, C, D and E) plus S's Modules slice, on
-  the same harness, with HaMLet as the differential oracle; a 20-rule
-  export to HOL4 from each; derivation trees from each on the same ten
-  programs; every number of M1 measured again at this scale.
-* **Why now:** the owner chooses the paradigm on evidence at the scale
-  where the risks live (search with maps and sets; fresh names under
-  backtracking; the builtin count), not on the nucleus.
+* **What:** H1 built out to the whole Core (Chapters 2, 4 and 6;
+  Appendices A, B's Core, C, D and E) plus S's Modules slice, on the
+  harness of M1, with HaMLet as the differential oracle; a 20-rule export
+  to HOL4; derivation trees on ten programs; every number of M1 measured
+  again at this scale.
+* **Why now:** the owner chose H1 on 2026-10-08, before the gate; what
+  remains of the gate is the question the nucleus could not answer,
+  whether H1 is computationally feasible at the scale where the risks
+  live (search with maps and sets; fresh names under backtracking; the
+  builtin count). **H1 is computationally infeasible**, and the roadmap
+  halts here, if with the engine mechanisms of *The experiments* in place
+  (premise-prefix sharing, sorted metavariables, the occurs check on type
+  sorts only) a Core program of `tests/lang` needs more than a minute or
+  more than two gigabytes, or the Core programs together do not fit
+  `make check`'s budget (`docs/building.md:117`, about three minutes for
+  everything).
 * **Not here:** the parser (Rune's serves), the document, the other
   provers, the deviations layer.
-* **Touches:** `tools/spec-proto-{a,b}/`, `tests/run-spec.sh`, `docs/`.
-* **Done when:** both prototypes pass the same set of at least 90% of the
-  167 Core programs (the dec, exp, ty, mod, pat and lex rows) and classify
-  the 67 error programs; their numbers are
-  in a gate report the owner reads; the owner decides D1 finally and D2,
-  D3, D6, D7 again; the loser's branch is archived with its numbers.
+* **Touches:** `tools/spec-proto/`, `tests/run-spec.sh`, `docs/`.
+* **Done when:** H1 passes at least 90% of the 167 Core programs (the
+  dec, exp, ty, mod, pat and lex rows) and classifies the 67 error
+  programs; its numbers, against the feasibility condition above, are in
+  a gate report; D2, D3, D6 and D7 are confirmed with those numbers; the
+  H2 specimen stays archived under `spec/specimens/` with its numbers.
 
 ### M4. The tool proper, the Core spec migrated, layers (L, about 3,500 tool + 1,500 spec)
 
