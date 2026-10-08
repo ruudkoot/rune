@@ -1174,6 +1174,11 @@ restriction 2.9.scoping "In val tyvarseq valbind, a val tyvarseq' valbind' insid
 restriction 4.11.flexible "For each record pattern with a wildcard ..., the program context must determine uniquely the domain of its row type (an explicit type constraint may be needed)."
 restriction 4.11.match warning "In a match the patterns must be irredundant (each matches a value no earlier one matches); in fn match the match must also be exhaustive; inherited by the derived forms, so each atpat of a one-clause fvalbind must be exhaustive by itself."
 restriction 4.11.valbind warning "For each value binding pat = exp the compiler reports a pat that is not exhaustive, except as a component of a top-level val declaration."
+restriction 4.4.closed "A type function Lambda alpha^(k). tau of a typbind or datbind is closed: tyvars tau subset alpha^(k), or a type variable scoped by an enclosing value declaration (4.6)."
+  (* The 1990 Definition required type functions to be closed; the 1997 revision deleted the sentence (statcor.tex, Section 4.4,
+     a \deletion), so by the book `type t = 'a list` elaborates with 'a free in the type function.  Rune and HaMLet both reject
+     it (Rune: "unbound type variable 'a"; HaMLet: "free type variables in"); the oracle follows them (M3, fromast.sml
+     checkClosed), as a reading the Rune layer of M4 should carry. *)
 
 (* --------------------------------------------------------------------- *)
 (* basis  The initial bases, Appendices C and D, and the overloading of   *)

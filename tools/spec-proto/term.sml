@@ -10,23 +10,40 @@ struct
     | Int of int
     | Map of (term * term) list        (* finite map, sorted by key *)
   and mvar =
-      Free of {id : int, name : string, sorts : string list, ovl : string list option}
+      Free of {id : int, name : string, sorts : string list, ovl : string list option, eq : bool}
     | Bound of term
 
   val counter = ref 0
   fun fresh () = (counter := !counter + 1; !counter)
 
-  fun newVar (name, sorts) = Var (ref (Free {id = fresh (), name = name, sorts = sorts, ovl = NONE}))
-  fun newOvlVar (name, cls) = Var (ref (Free {id = fresh (), name = name, sorts = ["Type"], ovl = SOME cls}))
+  fun newVar (name, sorts) = Var (ref (Free {id = fresh (), name = name, sorts = sorts, ovl = NONE, eq = false}))
+  fun newEqVar (name, sorts) = Var (ref (Free {id = fresh (), name = name, sorts = sorts, ovl = NONE, eq = true}))
+  fun newOvlVar (name, cls) = Var (ref (Free {id = fresh (), name = name, sorts = ["Type"], ovl = SOME cls, eq = false}))
   fun anyVar () = newVar ("_", [])
 
-  (* follow bindings *)
+  (* Positions: a phrase term may be wrapped as Con ("@pos", [Int offset, phrase]), the start offset of
+     the phrase in the program's source (fromast.sml).  `deref` looks through the wrapper, so every
+     pattern match on a phrase ignores it; `derefRaw` keeps it, so a variable bound to a phrase keeps
+     its position (unify.sml binds raw terms) and the engine can report where a rule failed. *)
+  fun derefRaw t =
+    case t of
+      Var (ref (Bound t')) => derefRaw t'
+    | _ => t
   fun deref t =
     case t of
-      Var (r as ref (Bound t')) => deref t'
+      Var (ref (Bound t')) => deref t'
+    | Con ("@pos", [_, t']) => deref t'
     | _ => t
+  fun posOf t = case derefRaw t of Con ("@pos", [Int p, _]) => SOME p | _ => NONE
+  fun withPos (p : int, t) = Con ("@pos", [Int p, t])
 
   fun isFree t = case deref t of Var _ => true | _ => false
+
+  (* The dynamic phase (set by the engine): closures (match, E, VE) are compared by their match alone, since their
+     environments are DAGs that contain them (rule 136 compares a matched value with E(longvid) even when longvid is a
+     variable, where `is <> v` then fails; no well-typed program compares two closures otherwise). *)
+  val dynamicPhase = ref false
+  fun isClosure t = case t of Con ("tuple", [m, _, _]) => (case deref m of Con (c, _) => String.isPrefix "match/" c | _ => false) | _ => false
 
   (* total order on terms (for map keys and sets) *)
   fun compare (a, b) =
@@ -38,8 +55,9 @@ struct
     | (Atom (k, i), Atom (k', i')) =>
         (case String.compare (k, k') of EQUAL => Int.compare (i, i') | ord => ord)
     | (Atom _, _) => LESS | (_, Atom _) => GREATER
-    | (Con (f, xs), Con (g, ys)) =>
-        (case String.compare (f, g) of EQUAL => compareList (xs, ys) | ord => ord)
+    | (a' as Con (f, xs), b' as Con (g, ys)) =>
+        if !dynamicPhase andalso isClosure a' andalso isClosure b' then compare (List.hd xs, List.hd ys)
+        else (case String.compare (f, g) of EQUAL => compareList (xs, ys) | ord => ord)
     | (Con _, _) => LESS | (_, Con _) => GREATER
     | (Map xs, Map ys) => compareList (List.map (fn (k, v) => Con ("", [k, v])) xs,
                                        List.map (fn (k, v) => Con ("", [k, v])) ys)
@@ -105,6 +123,13 @@ struct
     case deref t of
       Atom ("t", i) => tynames := List.map (fn (j, (n, a, e)) => if i = j then (j, (n, a, b)) else (j, (n, a, e))) (!tynames)
     | _ => ()
+  val refTyName : term option ref = ref NONE     (* the type name ref of the initial basis: admits equality whatever its argument (4.4) *)
+  fun isRefTyName t = case !refTyName of SOME r => equal (r, t) | NONE => false
+
+  (* the names of exception names (rule 130 binds vid to a fresh en; the oracle prints the vid of an uncaught packet) *)
+  val exnames : (int * string) list ref = ref []
+  fun nameExName (t, name) = case deref t of Atom ("en", i) => exnames := (i, name) :: !exnames | _ => ()
+  fun exNameName t = case deref t of Atom ("en", i) => (case List.find (fn (j, _) => i = j) (!exnames) of SOME (_, n) => n | NONE => "en" ^ Int.toString i) | _ => "?"
 
   fun flatRow t =
     case deref t of
@@ -122,8 +147,8 @@ struct
     | Int n => if n < 0 then "~" ^ Int.toString (~n) else Int.toString n
     | Atom ("t", i) => let val (n, _, _) = tyNameInfo i in if i < 100 then n else n ^ "#" ^ Int.toString i end
     | Atom (k, i) => k ^ Int.toString i
-    | Var (ref (Free {id, name, ovl, ...})) =>
-        (case ovl of SOME _ => "'ov" ^ Int.toString id | NONE => "'" ^ Int.toString id)
+    | Var (ref (Free {id, name, ovl, eq, ...})) =>
+        (case ovl of SOME _ => "'ov" ^ Int.toString id | NONE => (if eq then "''" else "'") ^ Int.toString id)
     | Var _ => "?"
     | Map [] => "{}"
     | Map kvs => "{" ^ sepBy (", ", List.map (fn (k, v) => toStr (d+1, k) ^ " |-> " ^ toStr (d+1, v)) kvs) ^ "}"

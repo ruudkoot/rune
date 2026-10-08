@@ -1,7 +1,13 @@
 (* engine.sml -- depth-first search over the loaded rules with unification.
    Schemas beyond the rule text: the state convention, the exception
    convention (rule 104 exempt), delayed side conditions, the recursive
-   premises of rules 17/26, indexed families (rule 46), fresh names. *)
+   premises of rules 17/26, indexed families (rule 46), the iterated side
+   conditions and sequences of rules 22/121, fresh names.  The dynamic
+   semantics is deterministic (sorted metavariables, PROTO-report 6.13), so
+   a dynamic judgement takes its first derivation and drops the choice
+   points inside it (solveFirst); the static semantics backtracks.  Every
+   primitive failure is recorded with the position of the phrase it
+   happened at (lastFailure), for the oracle's error line. *)
 structure Engine =
 struct
   open Term Rules
@@ -14,6 +20,16 @@ struct
   val attempts = ref 0          (* rule applications tried *)
   val applied = ref 0           (* rule applications that completed *)
   val trace = ref false
+  val keepDynDeriv = ref true   (* build the kids of dynamic derivations (off in the oracle: a loop of a million steps has none to keep) *)
+
+  (* ---- the record of the last primitive failure (the oracle's error line) ---- *)
+  type failure = {pos : int, rule : int, inst : int, text : string, reason : string, phrase : term}
+  val lastFailure : failure option ref = ref NONE
+  val undefinedReason : string option ref = ref NONE     (* the message of the last B.Undefined caught *)
+  fun takeReason (dflt : string) : string =
+    let val r = (case !undefinedReason of SOME m => m | NONE => (case !Unify.reason of SOME m => m | NONE => dflt))
+    in undefinedReason := NONE; Unify.reason := NONE; r end
+  fun clearReason () = (undefinedReason := NONE; Unify.reason := NONE)
 
   (* ---- metavariable environments of a rule application ---- *)
   type env = (string * term) list ref
@@ -21,9 +37,34 @@ struct
     case List.find (fn (m, _) => m = n) (!env) of
       SOME (_, t) => t
     | NONE => let val v = newVar (n, RsParse.sortsOfMeta n) in env := (n, v) :: !env; v end
+  fun lookupEnv (env : env, n : string) : term option =
+    case List.find (fn (m, _) => m = n) (!env) of SOME (_, t) => SOME t | NONE => NONE
+
+  (* the name of the vector X^(k) that a sequence metavariable X1 / Xn belongs to *)
+  fun seqBase (n : string) : string option =
+    if String.size n > 1 andalso (String.isSuffix "1" n orelse String.isSuffix "n" n) andalso not (isVector n)
+    then SOME (String.substring (n, 0, String.size n - 1)) else NONE
+  fun vectorOf (env : env, base : string) : term list option =
+    case lookupEnv (env, base ^ "^(k)") of
+      SOME v => (case deref v of Con ("tys", xs) => SOME xs | _ => NONE)
+    | NONE => NONE
+
   fun inst (env, t) =
     case t of
       Con (n, []) => if String.isPrefix "$" n then varFor (env, String.extract (n, 1, NONE)) else t
+    | Con ("@+", [Con ("@+", [a, Con ("@ellipsis", [])]), b]) =>
+        (* E1 + ... + En (rules 22, 121): the sum over the vector E^(k) the iterated side condition bound *)
+        (case (a, b) of
+           (Con (na, []), Con (nb, [])) =>
+             (case (seqBase (String.extract (na, 1, NONE)), seqBase (String.extract (nb, 1, NONE))) of
+                (SOME ba, SOME bb) =>
+                  if ba = bb then
+                    (case vectorOf (env, ba) of
+                       SOME (e :: es) => List.foldl (fn (x, acc) => Con ("@+", [acc, x])) e es
+                     | _ => Con ("@+", [Con ("@+", [inst (env, a), Con ("@ellipsis", [])]), inst (env, b)]))
+                  else Con ("@+", [Con ("@+", [inst (env, a), Con ("@ellipsis", [])]), inst (env, b)])
+              | _ => Con ("@+", [Con ("@+", [inst (env, a), Con ("@ellipsis", [])]), inst (env, b)]))
+         | _ => Con ("@+", [Con ("@+", [inst (env, a), Con ("@ellipsis", [])]), inst (env, b)]))
     | Con (f, xs) => Con (f, List.map (fn x => inst (env, x)) xs)
     | Map kvs => Map (List.map (fn (k, v) => (inst (env, k), inst (env, v))) kvs)
     | _ => t
@@ -42,17 +83,19 @@ struct
   (* ---- evaluation of the book's operations ---- *)
   fun eval (t : term) : term =
     case t of
-      Con (f, xs) =>
+      Con ("@pos", [p, x]) => Con ("@pos", [p, eval x])
+    | Con (f, xs) =>
         if String.isPrefix "@" f then B.call (String.extract (f, 1, NONE), List.map eval xs)
         else Con (f, List.map eval xs)
     | Map kvs => Map (List.map (fn (k, v) => (eval k, eval v)) kvs)
-    | Var _ => deref t
+    | Var _ => derefRaw t
     | _ => t
 
   exception NotPattern
   fun patternOf (t : term) : term =        (* a term used in unification mode *)
     case t of
-      Con ("@map", args) => let fun go (k :: v :: rest) = (eval k, patternOf v) :: go rest | go _ = [] in mapOf (go args) end
+      Con ("@pos", [p, x]) => Con ("@pos", [p, patternOf x])
+    | Con ("@map", args) => let fun go (k :: v :: rest) = (eval k, patternOf v) :: go rest | go _ = [] in mapOf (go args) end
     | Con ("@set", xs) => setOf (List.map patternOf xs)
     | Con ("@+", [Map [], x]) => patternOf x
     | Con ("@+", [x, Map []]) => patternOf x
@@ -64,14 +107,22 @@ struct
     | _ => t
   fun isPattern t = (patternOf t; true) handle NotPattern => false
 
+  (* dynamic values are DAGs of closures: never resolved or printed (the phase is set by main.sml) *)
+  val dynamicPhase = Term.dynamicPhase
+  fun mismatch (a : term, b : term) : string =
+    if !dynamicPhase then takeReason "no match" else takeReason ("type mismatch: " ^ toString (Unify.resolve a) ^ " vs " ^ toString (Unify.resolve b))
+
   (* ---- delayed side conditions ---- *)
   datatype outcome = Done of bool | Delayed
-  val pending : (Unify.mark * env * term) list ref = ref []
-  fun pendingUndo (m : Unify.mark) = pending := List.filter (fn (m', _, _) => m' <= m) (!pending)
+  val pending : (Unify.mark * env * term * string) list ref = ref []
+  fun pendingUndo (m : Unify.mark) = pending := List.filter (fn (m', _, _, _) => m' <= m) (!pending)
   fun undoTo m = (Unify.undo m; pendingUndo m)
 
   fun tryEval (env, t) : term option =
     SOME (eval (inst (env, t))) handle B.Unknown _ => NONE
+
+  fun unifyNoted (a, b) : bool =
+    Unify.unify (a, b) orelse (case !Unify.reason of SOME _ => false | NONE => (Unify.reason := SOME (mismatch (a, b)); false))
 
   fun evalCondK (env : env, cond : term, kind : kind) : outcome =
     (case cond of
@@ -80,32 +131,47 @@ struct
             KFun true =>      (* L := R *)
               (case tryEval (env, r) of
                  NONE => Delayed
-               | SOME rv => if isPattern (inst (env, l)) then Done (Unify.unify (patternOf (inst (env, l)), rv))
-                            else (case tryEval (env, l) of SOME lv => Done (Unify.unify (lv, rv)) | NONE => Delayed))
+               | SOME rv => if isPattern (inst (env, l)) then Done (unifyNoted (patternOf (inst (env, l)), rv))
+                            else (case tryEval (env, l) of SOME lv => Done (unifyNoted (lv, rv)) | NONE => Delayed))
           | KFun false =>     (* R := L *)
               (case tryEval (env, l) of
                  NONE => Delayed
-               | SOME lv => if isPattern (inst (env, r)) then Done (Unify.unify (lv, patternOf (inst (env, r))))
-                            else (case tryEval (env, r) of SOME rv => Done (Unify.unify (lv, rv)) | NONE => Delayed))
+               | SOME lv => if isPattern (inst (env, r)) then Done (unifyNoted (lv, patternOf (inst (env, r))))
+                            else (case tryEval (env, r) of SOME rv => Done (unifyNoted (lv, rv)) | NONE => Delayed))
           | _ =>
          (case (tryEval (env, l), tryEval (env, r)) of
-            (SOME lv, SOME rv) => Done (Unify.unify (lv, rv))
-          | (NONE, SOME rv) => if isPattern (inst (env, l)) then Done (Unify.unify (patternOf (inst (env, l)), rv)) else Delayed
-          | (SOME lv, NONE) => if isPattern (inst (env, r)) then Done (Unify.unify (lv, patternOf (inst (env, r)))) else Delayed
+            (SOME lv, SOME rv) => Done (unifyNoted (lv, rv))
+          | (NONE, SOME rv) => if isPattern (inst (env, l)) then Done (unifyNoted (patternOf (inst (env, l)), rv)) else Delayed
+          | (SOME lv, NONE) => if isPattern (inst (env, r)) then Done (unifyNoted (lv, patternOf (inst (env, r)))) else Delayed
           | (NONE, NONE) => Delayed))
      | _ => evalCond (env, cond))
-    handle B.Undefined _ => Done false
+    handle B.Undefined m => (undefinedReason := SOME m; Done false)
   and evalCond (env : env, cond : term) : outcome =
     (case cond of
        Con ("@=", [l, r]) =>
          (case (tryEval (env, l), tryEval (env, r)) of
-            (SOME lv, SOME rv) => Done (Unify.unify (lv, rv))
-          | (NONE, SOME rv) => if isPattern (inst (env, l)) then Done (Unify.unify (patternOf (inst (env, l)), rv)) else Delayed
-          | (SOME lv, NONE) => if isPattern (inst (env, r)) then Done (Unify.unify (lv, patternOf (inst (env, r)))) else Delayed
+            (SOME lv, SOME rv) => Done (unifyNoted (lv, rv))
+          | (NONE, SOME rv) => if isPattern (inst (env, l)) then Done (unifyNoted (patternOf (inst (env, l)), rv)) else Delayed
+          | (SOME lv, NONE) => if isPattern (inst (env, r)) then Done (unifyNoted (lv, patternOf (inst (env, r)))) else Delayed
           | (NONE, NONE) => Delayed)
      | Con ("@<>", [l, r]) =>
          (case (tryEval (env, l), tryEval (env, r)) of
             (SOME lv, SOME rv) => (case (deref lv, deref rv) of (Var _, _) => Delayed | (_, Var _) => Delayed | _ => Done (not (equal (lv, rv))))
+          | _ => Delayed)
+     | Con ("@notin", [x, Con ("@Dom", [m])]) =>
+         (* membership of a domain is a lookup, not the construction of the set (rules 34, 45, 135: Dom(C), Dom VE, Dom(E)) *)
+         (case (tryEval (env, x), tryEval (env, m)) of
+            (SOME xv, SOME mv) =>
+              (case deref xv of
+                 Var _ => Delayed
+               | _ => let val kvs = (case deref mv of
+                                       Map kvs => kvs
+                                     | Con ("Context", [_, _, e]) => let val (_, _, ve) = B.envParts e in B.mapOfT ve end
+                                     | Con ("Env", [_, _, ve]) => B.mapOfT ve
+                                     | Con ("row", [m', _]) => B.mapOfT m'
+                                     | Con ("State", [mem, _]) => B.mapOfT mem
+                                     | _ => raise B.Undefined "Dom")
+                      in Done (not (isSome (mapFind (kvs, xv)))) end)
           | _ => Delayed)
      | Con ("@notin", [x, Con ("@prod", [s])]) =>
          (case (tryEval (env, x), tryEval (env, s)) of
@@ -120,7 +186,7 @@ struct
      | Con ("@or", [a, b]) =>
          (case evalCond (env, a) of
             Done true => Done true
-          | Done false => evalCond (env, b)
+          | Done false => (clearReason (); evalCond (env, b))
           | Delayed => (case evalCond (env, b) of Done true => Done true | _ => Delayed))
      | Con ("@forall", [pat, set, c]) =>
          (case tryEval (env, set) of
@@ -135,6 +201,37 @@ struct
                            else Done false
                         end
               in each (setElems sv) end)
+     | Con ("@iterate", [c1, _]) =>
+         (* C(longstrid1) = E1 ... C(longstridn) = En (rules 22, 121): the first member, once per element of the
+            sequence's vector; the outputs of the members form the vector of their own base name *)
+         let
+           val metas = metasOf c1
+           val inputs = List.mapPartial (fn m => case seqBase m of SOME b => (case vectorOf (env, b) of SOME xs => SOME (m, xs) | NONE => NONE) | NONE => NONE) metas
+           val outputs = List.filter (fn m => (case seqBase m of SOME b => not (isSome (vectorOf (env, b))) | NONE => false)) metas
+           fun isOutput n = List.exists (fn ov => ov = n) outputs
+         in
+           case inputs of
+             [] => Delayed
+           | (m, xs) :: _ =>
+               let
+                 val results =
+                   List.map (fn x =>
+                     let val env' = ref (List.filter (fn (n, _) => n <> m andalso not (isOutput n)) (!env))
+                         val _ = env' := (m, x) :: !env'
+                     in case evalCond (env', c1) of
+                          Done true => SOME (List.map (fn ov => varFor (env', ov)) outputs)
+                        | _ => NONE
+                     end) xs
+               in
+                 if List.all isSome results then
+                   (List.app (fn (ov, i) =>
+                      let val vs = List.map (fn r => List.nth (valOf r, i)) results
+                      in case seqBase ov of SOME b => env := (b ^ "^(k)", Con ("tys", vs)) :: !env | NONE => () end)
+                      (ListPair.zip (outputs, List.tabulate (List.length outputs, fn i => i)));
+                    Done true)
+                 else Done false
+               end
+         end
      | Con ("@maximises", [te]) => (case tryEval (env, te) of SOME tev => (B.maximises tev; Done true) | NONE => Delayed)
      | Con ("@>=<", [sg, e', e]) =>
          (case (tryEval (env, sg), tryEval (env, e)) of
@@ -147,7 +244,7 @@ struct
               in Done (Unify.unify (patternOf (inst (env, pat)), Con ("tuple", [eArg, Con ("Sig", [t', eRes])])) andalso Unify.unify (patternOf (inst (env, e'')), eArg)) end
           | _ => Delayed)
      | _ => (case tryEval (env, cond) of SOME v => Done (equal (v, B.vBool true)) | NONE => Delayed))
-    handle B.Undefined _ => Done false
+    handle B.Undefined m => (undefinedReason := SOME m; Done false)
 
   fun runSide (env : env, cond : term, kind : kind) : outcome =
     (case kind of
@@ -156,7 +253,7 @@ struct
             Con ("@>", [sigma, pat]) =>
               (case tryEval (env, sigma) of
                  NONE => Delayed
-               | SOME sv => Done (Unify.unify (patternOf (inst (env, pat)), B.instantiate sv)))
+               | SOME sv => Done (unifyNoted (patternOf (inst (env, pat)), B.instantiate sv)))
           | _ => Done false)
      | KFresh v =>
          let val x = varFor (env, v)
@@ -165,9 +262,12 @@ struct
              val arity = (case List.find (fn (m, _) => m = "k") (!env) of SOME (_, kv) => (case deref kv of Int n => n | _ => 0) | NONE => 0)
              val tyconName = (case List.find (fn (m, _) => m = "tycon") (!env) of SOME (_, tc) => (case deref tc of Str n => n | _ => "t") | NONE => "t")
              val name = (case cls of "Addr" => Atom ("a", fresh ()) | "ExName" => Atom ("en", fresh ()) | "TyName" => newTyName (tyconName, arity, false) | _ => Atom ("x", fresh ()))
+             val _ = (case (cls, List.find (fn (m, _) => m = "vid") (!env)) of
+                        ("ExName", SOME (_, vid)) => (case deref vid of Str n => nameExName (name, n) | _ => ())
+                      | _ => ())
          in Done (Unify.unify (x, name) andalso (case evalCond (env, cond) of Done false => false | _ => true)) end
      | _ => evalCondK (env, cond, kind))
-    handle B.Undefined _ => Done false
+    handle B.Undefined m => (undefinedReason := SOME m; Done false)
 
   (* ---- the search ---- *)
   val ruleTable : (string * rule list) list ref = ref []
@@ -179,24 +279,57 @@ struct
   fun judgOf key = case RsParse.findJudg key of SOME j => j | NONE => raise EngineError ("no judgement " ^ key)
 
   (* A member is a rule application in progress: its metavariable environment, the premises still to run,
-     the threaded state, the kids of its derivation so far and its delayed side conditions. *)
-  type member = {r : rule, env : env, prems : prem list, state : term option, kids : deriv list, delayed : term list ref,
-                 ins : term list, phrase : term}
+     the threaded state, the kids of its derivation so far, its delayed side conditions and the position
+     of its phrase (or of the nearest enclosing phrase that has one). *)
+  type member = {r : rule, env : env, prems : prem list, state : term option, kids : deriv list, delayed : (term * string) list ref,
+                 ins : term list, phrase : term, pos : int}
+
+  fun noteFail (m : member, text : string, reason : string) =
+    lastFailure := SOME {pos = #pos m, rule = #number (#r m), inst = #inst (#r m), text = text, reason = reason, phrase = #phrase m}
+
+  (* the reason a side condition failed, where the condition's shape says more than the unifier: the duplicate variable of
+     rules 39 and 45, the explicit type variable rule 15 could not generalise, the type name rules 4 and 17 let escape *)
+  fun explain (env : env, cond : term, text : string) : string =
+    let
+      fun names (t : term) = String.concatWith ", " (List.map (fn x => toString (Unify.resolve x)) (setElems t))
+      fun quoted t = "'" ^ toString t ^ "'"
+    in
+      (case cond of
+         Con ("@=", [Con ("@inter", [Con ("@Dom", [a]), Con ("@Dom", [b])]), Map []]) =>
+           (case (tryEval (env, Con ("@Dom", [a])), tryEval (env, Con ("@Dom", [b]))) of
+              (SOME da, SOME db) => (case setElems (setInter (da, db)) of x :: _ => "duplicate variable " ^ quoted x ^ " in pattern" | [] => takeReason ("failed: " ^ text))
+            | _ => takeReason ("failed: " ^ text))
+       | Con ("@notin", [v, Con ("@Dom", [_])]) =>
+           (case tryEval (env, v) of SOME x => (clearReason (); "duplicate variable " ^ quoted x ^ " in pattern") | NONE => takeReason ("failed: " ^ text))
+       | Con ("@=", [Con ("@inter", [u, Con ("@tyvars", [ve])]), Map []]) =>
+           (case (tryEval (env, u), tryEval (env, Con ("@tyvars", [ve]))) of
+              (SOME uv, SOME tv) => (clearReason (); "explicit type variable " ^ names (setInter (uv, tv)) ^ " cannot be generalised")
+            | _ => takeReason ("failed: " ^ text))
+       | Con ("@subset", [Con ("@tynames", [x]), tc]) =>
+           (case (tryEval (env, Con ("@tynames", [x])), tryEval (env, tc)) of
+              (SOME tn, SOME tcv) => (clearReason (); "local datatype " ^ names (setDiff (tn, tcv)) ^ " escapes its scope")
+            | _ => takeReason ("failed: " ^ text))
+       | _ => takeReason ("failed: " ^ text))
+      handle B.Undefined _ => takeReason ("failed: " ^ text) | B.Unknown _ => takeReason ("failed: " ^ text)
+    end
 
   fun sameCall (a : jcall, b : jcall) =
     #key a = #key b andalso #ins a = #ins b andalso #phrase a = #phrase b andalso #st a = #st b
+
+  fun isDynamic (key : string) = String.isPrefix "dynamic/" key
 
   (* the output of a rule application *)
   fun finish (m : member, outs : term list, sOut : term option, k) : bool =
     let
       fun retry [] = true
-        | retry (cnd :: rest) =
+        | retry ((cnd, text) :: rest) =
             (case evalCond (#env m, cnd) of
                Done true => retry rest
-             | Done false => false
-             | Delayed => (pending := (Unify.mark (), #env m, cnd) :: !pending; retry rest))
+             | Done false => (noteFail (m, text, explain (#env m, cnd, text)); false)
+             | Delayed => (pending := (Unify.mark (), #env m, cnd, text) :: !pending; retry rest))
       val r = #r m
-      val d = D {rule = #number r, inst = #inst r, key = #key (#concl r), ins = #ins m, phrase = #phrase m, outs = outs, kids = #kids m}
+      val kids = if !keepDynDeriv orelse not (isDynamic (#key (#concl r))) then #kids m else []
+      val d = D {rule = #number r, inst = #inst r, key = #key (#concl r), ins = #ins m, phrase = #phrase m, outs = outs, kids = kids}
     in retry (List.rev (!(#delayed m))) andalso (applied := !applied + 1; k (outs, sOut, d)) end
 
   fun conclude (m : member, k) : bool =
@@ -207,26 +340,57 @@ struct
       val outs = List.map (fn t => eval (inst (#env m, t))) (#outs c)
       val sOut = (case #st c of SOME (_, s') => SOME (eval (inst (#env m, s'))) | NONE => if #state j then #state m else NONE)
     in finish (m, outs, sOut, k) end
-    handle B.Unknown _ => false | B.Undefined _ => false
+    handle B.Unknown _ => false | B.Undefined msg => (noteFail (m, "conclusion", msg); false)
 
   (* run the leading side conditions of a member; NONE when one fails *)
   fun advanceSides (m : member) : member option =
     case #prems m of
-      PS {cond, kind, ...} :: rest =>
-        (case runSide (#env m, cond, kind) of
-           Done true => (syncVectors (#env m); advanceSides {r = #r m, env = #env m, prems = rest, state = #state m, kids = #kids m, delayed = #delayed m, ins = #ins m, phrase = #phrase m})
-         | Done false => NONE
-         | Delayed => ((#delayed m) := cond :: !(#delayed m);
-                       advanceSides {r = #r m, env = #env m, prems = rest, state = #state m, kids = #kids m, delayed = #delayed m, ins = #ins m, phrase = #phrase m}))
+      PS {cond, kind, text, ...} :: rest =>
+        (clearReason ();
+         case runSide (#env m, cond, kind) of
+           Done true => (syncVectors (#env m); advanceSides {r = #r m, env = #env m, prems = rest, state = #state m, kids = #kids m, delayed = #delayed m, ins = #ins m, phrase = #phrase m, pos = #pos m})
+         | Done false => (noteFail (m, text, explain (#env m, cond, text)); NONE)
+         | Delayed => ((#delayed m) := (cond, text) :: !(#delayed m);
+                       advanceSides {r = #r m, env = #env m, prems = rest, state = #state m, kids = #kids m, delayed = #delayed m, ins = #ins m, phrase = #phrase m, pos = #pos m}))
     | _ => SOME m
 
   fun advance (m : member, state, kid) : member =
-    {r = #r m, env = #env m, prems = List.tl (#prems m), state = state, kids = #kids m @ [kid], delayed = #delayed m, ins = #ins m, phrase = #phrase m}
+    {r = #r m, env = #env m, prems = List.tl (#prems m), state = state, kids = #kids m @ [kid], delayed = #delayed m, ins = #ins m, phrase = #phrase m, pos = #pos m}
 
-  fun solve (key : string, ins : term list, phrase : term, sIn : term option, depth : int,
+  (* unify a rule's conclusion phrase with the goal: a sequence X1 ... Xn of the production (open longstrid1 ... longstridn)
+     stands for one argument Con ("seq", xs) of the goal, which binds X1, Xn and the vector X^(k) *)
+  fun unifyPhrase (env : env, pat : term, goal : term) : bool =
+    let
+      fun seqPair (p1, pn) =
+        (case (p1, pn) of
+           (Con (a, []), Con (b, [])) =>
+             if String.isPrefix "$" a andalso String.isPrefix "$" b then
+               (case (seqBase (String.extract (a, 1, NONE)), seqBase (String.extract (b, 1, NONE))) of
+                  (SOME ba, SOME bb) => if ba = bb andalso String.isSuffix "1" a andalso String.isSuffix "n" b then SOME ba else NONE
+                | _ => NONE)
+             else NONE
+         | _ => NONE)
+      fun args (p1 :: pn :: ps, x :: xs) =
+            (case (seqPair (p1, pn), deref x) of
+               (SOME base, Con ("seq", items)) =>
+                 not (List.null items) andalso
+                 Unify.unify (varFor (env, base ^ "1"), List.hd items) andalso Unify.unify (varFor (env, base ^ "n"), List.last items) andalso
+                 (env := (base ^ "^(k)", Con ("tys", items)) :: !env; true) andalso args (ps, xs)
+             | _ => Unify.unify (inst (env, p1), x) andalso args (pn :: ps, xs))
+        | args (p :: ps, x :: xs) = Unify.unify (inst (env, p), x) andalso args (ps, xs)
+        | args ([], []) = true
+        | args _ = false
+    in
+      case (pat, deref goal) of
+        (Con (f, ps), Con (g, xs)) => if String.isPrefix "$" f then Unify.unify (inst (env, pat), goal) else f = g andalso args (ps, xs)
+      | _ => Unify.unify (inst (env, pat), goal)
+    end
+
+  fun solve (key : string, ins : term list, phrase : term, sIn : term option, depth : int, pos : int,
              k : term list * term option * deriv -> bool) : bool =
     let
       val rs = rulesFor key
+      val pos = (case posOf phrase of SOME p => p | NONE => pos)
       (* start every rule: unify its conclusion with the call *)
       val members =
         List.mapPartial (fn r =>
@@ -238,15 +402,27 @@ struct
             fun unifyIns ([], []) = true
               | unifyIns (p :: ps, a :: rest) = Unify.unify (patternOf (inst (env, p)), a) andalso unifyIns (ps, rest)
               | unifyIns _ = false
-            val ok = unifyIns (#ins c, ins) andalso Unify.unify (inst (env, #phrase c), phrase) andalso
+            val ok = unifyIns (#ins c, ins) andalso unifyPhrase (env, #phrase c, phrase) andalso
                      (case (#st c, sIn) of (SOME (s, _), SOME st) => Unify.unify (inst (env, s), st) | _ => true)
           in
             if ok then
               (if !trace then print (String.concat (List.tabulate (depth, fn _ => " ")) ^ "try rule " ^ Int.toString (#number r) ^ "." ^ Int.toString (#inst r) ^ " on " ^ Pretty.phrase phrase ^ "\n") else ();
-               SOME {r = r, env = env, prems = #prems r, state = sIn, kids = [], delayed = ref [], ins = ins, phrase = phrase})
-            else (undoTo m0; NONE)
+               SOME {r = r, env = env, prems = #prems r, state = sIn, kids = [], delayed = ref [], ins = ins, phrase = phrase, pos = pos})
+            else (if !trace andalso (case (#phrase c, deref phrase) of (Con (f, _), Con (g, _)) => f = g | _ => false)
+                  then print (String.concat (List.tabulate (depth, fn _ => " ")) ^ "rule " ^ Int.toString (#number r) ^ "." ^ Int.toString (#inst r) ^ " does not match " ^ Pretty.phrase phrase ^ " (pattern " ^ toString (#phrase c) ^ ")\n") else ();
+                  undoTo m0; NONE)
           end) rs
     in runGroup (members, depth, k) end
+
+  (* the first derivation of a judgement, with the choice points inside it dropped: the dynamic semantics *)
+  and solveFirst (key, ins, phrase, sIn, depth, pos) : (term list * term option * deriv) option =
+    let
+      val mk = Unify.mark ()
+      val result = ref NONE
+      val ok = solve (key, ins, phrase, sIn, depth, pos, fn r => (result := SOME r; true))
+    in
+      if ok then (Unify.truncate mk; !result) else NONE
+    end
 
   (* members in rule order; those whose next premise is the same judgement call share one derivation of it *)
   and runGroup ([] : member list, depth, k) = false
@@ -261,18 +437,19 @@ struct
                  [] =>
                    let val mk = Unify.mark ()
                    in conclude (m1, k) orelse (undoTo mk; runGroup (rest, depth, k)) end
-               | PFam {call, ...} :: _ =>
+               | PFam {call, text} :: _ =>
                    let
                      val mk = Unify.mark ()
                      val env = #env m1
                      val insE = List.map (fn t => eval (inst (env, t))) (#ins call)
                      val phrases = (case eval (inst (env, #phrase call)) of Con ("tys", xs) => xs | t => raise EngineError ("family over " ^ toString t))
                      fun iter ([], acc, kids') =
-                           Unify.unify (patternOf (inst (env, List.hd (#outs call))), Con ("tys", List.rev acc)) andalso
-                           runGroup ([{r = #r m1, env = env, prems = List.tl (#prems m1), state = #state m1, kids = kids', delayed = #delayed m1, ins = #ins m1, phrase = #phrase m1}], depth, k)
+                           (Unify.unify (patternOf (inst (env, List.hd (#outs call))), Con ("tys", List.rev acc)) orelse (noteFail (m1, text, mismatch (patternOf (inst (env, List.hd (#outs call))), Con ("tys", List.rev acc))); false)) andalso
+                           runGroup ([{r = #r m1, env = env, prems = List.tl (#prems m1), state = #state m1, kids = kids', delayed = #delayed m1, ins = #ins m1, phrase = #phrase m1, pos = #pos m1}], depth, k)
                        | iter (ph :: phs, acc, kids') =
-                           solve (#key call, insE, ph, NONE, depth + 1, fn (outs, _, d) => iter (phs, List.hd outs :: acc, kids' @ [d]))
+                           solve (#key call, insE, ph, NONE, depth + 1, #pos m1, fn (outs, _, d) => iter (phs, List.hd outs :: acc, kids' @ [d]))
                    in iter (phrases, [], #kids m1) orelse (undoTo mk; runGroup (rest, depth, k)) end
+               | PS _ :: _ => raise EngineError "side condition after advanceSides"
                | PJ {call, ...} :: _ =>
                    let
                      val (shared, others) = List.partition (fn m => case #prems m of PJ {call = c', ...} :: _ => sameCall (call, c') | _ => false) members
@@ -283,7 +460,7 @@ struct
   and runShared (shared : member list, depth, k) : bool =
     let
       val m1 = List.hd shared
-      val (call, recursive) = (case #prems m1 of PJ {call, recursive, ...} :: _ => (call, recursive) | _ => raise EngineError "shared")
+      val (call, recursive, text) = (case #prems m1 of PJ {call, recursive, text, ...} :: _ => (call, recursive, text) | _ => raise EngineError "shared")
       val jc = judgOf (#key call)
       val env = #env m1
       (* the recursive premises (rules 17, 26): the input occurrence of the output metavariable is a skeleton *)
@@ -294,17 +471,22 @@ struct
       val insE = List.map (fn t => eval (inst (envIn, t))) (#ins call)
       val phraseE = eval (inst (env, #phrase call))
       val sIn' = (case #st call of SOME (s, _) => SOME (eval (inst (env, s))) | NONE => if #state jc then #state m1 else NONE)
+      val dyn = isDynamic (#key call)
+      fun withResult (f : term list * term option * deriv -> bool) : bool =
+        if dyn then (case solveFirst (#key call, insE, phraseE, sIn', depth + 1, #pos m1) of SOME r => f r | NONE => false)
+        else solve (#key call, insE, phraseE, sIn', depth + 1, #pos m1, f)
     in
-      solve (#key call, insE, phraseE, sIn', depth + 1, fn (outs, sOut, d) =>
+      withResult (fn (outs, sOut, d) =>
         let
           (* dynamic objects never contain unification variables (and may be huge DAGs): no walk *)
-          val ground = String.isPrefix "dynamic/" (#key call) orelse List.all Unify.isGround outs
+          val ground = dyn orelse List.all Unify.isGround outs
           (* accept the result into one member: its output patterns, its state, its recursion policy *)
           fun accept (m : member) : member option =
             let
               val envM = #env m
-              val (callM, recM) = (case #prems m of PJ {call, recursive, ...} :: _ => (call, recursive) | _ => raise EngineError "member")
+              val (callM, recM, textM) = (case #prems m of PJ {call, recursive, text, ...} :: _ => (call, recursive, text) | _ => raise EngineError "member")
               val outPats = List.map (fn t => patternOf (inst (envM, t))) (#outs callM)
+              val _ = clearReason ()
               val ok = List.length outPats = List.length outs andalso Unify.unifyList (outPats, outs)
             in
               if ok then
@@ -316,8 +498,14 @@ struct
                                | NONE => true)
                   val okSt = (case #st callM of SOME (_, s') => (case sOut of SOME so => Unify.unify (inst (envM, s'), so) | NONE => true) | NONE => true)
                   val state' = (case #st callM of SOME _ => #state m | NONE => if #state jc then sOut else #state m)
-                in if okRec andalso okSt then (syncVectors envM; SOME (advance (m, state', d))) else NONE end
-              else NONE
+                in if okRec andalso okSt then (syncVectors envM; SOME (advance (m, state', d)))
+                   else (noteFail (m, textM, takeReason ("failed: " ^ textM)); NONE) end
+              else
+                (if dyn then () else
+                   (case (outPats, outs) of
+                      ([p], [ov]) => noteFail (m, textM, mismatch (p, ov))
+                    | _ => noteFail (m, textM, mismatch (Con ("tuple", outPats), Con ("tuple", outs))));
+                 NONE)
             end
           fun isPacket () = #packets jc andalso (case outs of [pk] => isPack pk | _ => false)
           (* the exception convention: a member whose pattern rejects a packet returns the packet (rule 104 exempt) *)
@@ -349,13 +537,21 @@ struct
           else sequential shared
         end)
     end
-    handle B.Unknown _ => false | B.Undefined _ => false
+    handle B.Unknown _ => false
+         | B.Undefined msg => ((case shared of m :: _ => noteFail (m, (case #prems m of PJ {text, ...} :: _ => text | _ => "premise"), msg) | [] => ()); false)
 
   (* ---- the pending list at the end of a top-level declaration ---- *)
-  fun resolvePending () : bool =
+  fun resolvePending () : (string * string) option =       (* NONE when every delayed condition holds; else (text, reason) *)
     let val ps = !pending
         val _ = pending := []
-    in List.all (fn (_, env, cnd) => case evalCond (env, cnd) of Done true => true | Done false => false | Delayed => false) ps end
+        fun go [] = NONE
+          | go ((_, env, cnd, text) :: rest) =
+              (clearReason ();
+               case evalCond (env, cnd) of
+                 Done true => go rest
+               | Done false => SOME (text, explain (env, cnd, text))
+               | Delayed => SOME (text, "undetermined: " ^ text))
+    in go ps end
 
   (* ---- derivation statistics ---- *)
   fun stats (d : deriv) : int * int =   (* nodes, depth *)

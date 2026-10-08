@@ -17,8 +17,15 @@ struct
          (r, old) :: rest => (r := old; trail := rest; trailLen := !trailLen - 1)
        | [] => trailLen := m)
   fun commit () = (trail := []; trailLen := 0)
+  (* drop the entries above a mark without undoing them: after the first (and only) derivation of a
+     dynamic judgement, no choice point inside it is live (engine.sml, solveFirst) *)
+  fun truncate (m : mark) =
+    if !trailLen > m then (trail := List.drop (!trail, !trailLen - m); trailLen := m) else ()
 
   val unifications = ref 0
+
+  (* why the last unification failed, when it is more than a shape mismatch (the oracle's wording) *)
+  val reason : string option ref = ref NONE
 
   (* ---- sorts: which terms a metavariable of a given class may stand for ---- *)
   fun isPhrase (c : string) = Char.contains c #"/"
@@ -102,18 +109,41 @@ struct
     | Var _ => true
     | _ => false
 
+  (* ---- equality types (4.4): a variable that must admit equality forces what it is bound to ---- *)
+  fun tyNameAdmitsEq tn = case deref tn of Atom ("t", i) => #3 (tyNameInfo i) | _ => false
+  fun forceEq (t : term) : bool =
+    case deref t of
+      Var (r as ref (Free {id, name, sorts, ovl, eq})) =>
+        if eq then true
+        else
+          let val ovl' = (case ovl of SOME cls => SOME (List.filter (fn c => c <> "real") cls) | NONE => NONE)
+          in case ovl' of
+               SOME [] => false
+             | _ => (setVar (r, Free {id = id, name = name, sorts = sorts, ovl = ovl', eq = true}); true)
+          end
+    | Var _ => true
+    | Con ("tyvar", [Str n]) => String.isPrefix "''" n
+    | Con ("con", [tys, tn]) => isRefTyName tn orelse (tyNameAdmitsEq tn andalso List.all forceEq (case deref tys of Con ("tys", xs) => xs | _ => []))
+    | Con ("rec", [row]) => forceEq row
+    | Con ("row", [m, tail]) => List.all (fn (_, v) => forceEq v) (case deref m of Map kvs => kvs | _ => []) andalso forceEq tail
+    | Map kvs => List.all (fn (_, v) => forceEq v) kvs
+    | Con ("closed", []) => true
+    | Con ("->", _) => false
+    | _ => false
+
   fun bindVar (r : mvar ref, t : term) : bool =
     case !r of
-      Free {id, name, sorts, ovl} =>
+      Free {id, name, sorts, ovl, eq} =>
         (case deref t of
            Var r' =>
              if r = r' then true
              else
                (case !r' of
-                  Free {id = id', name = name', sorts = sorts', ovl = ovl'} =>
+                  Free {id = id', name = name', sorts = sorts', ovl = ovl', eq = eq'} =>
                     let
-                      (* merge sorts (keep the more specific: the non-empty one) and overloading classes *)
+                      (* merge sorts (keep the more specific: the non-empty one), overloading classes and the equality attribute *)
                       val sorts'' = if List.null sorts then sorts' else if List.null sorts' then sorts else sorts'
+                      val eq'' = eq orelse eq'
                       val ovlOk = ref true
                       val ovl'' =
                         (case (ovl, ovl') of
@@ -122,32 +152,40 @@ struct
                          | (SOME a, SOME b) =>
                              let val c = List.filter (fn n => List.exists (fn m => m = n) b) a
                              in if List.null c then (ovlOk := false; NONE) else SOME c end)
+                      val ovl'' = (case ovl'' of SOME cls => if eq'' then SOME (List.filter (fn c => c <> "real") cls) else SOME cls | NONE => NONE)
+                      val _ = (case ovl'' of SOME [] => (ovlOk := false; reason := SOME "type real does not admit equality") | _ => ())
                     in
                       !ovlOk andalso
-                      (setVar (r', Free {id = id', name = name', sorts = sorts'', ovl = ovl''});
+                      (setVar (r', Free {id = id', name = name', sorts = sorts'', ovl = ovl'', eq = eq''});
                        setVar (r, Bound (Var r')); true)
                     end
                 | Bound _ => bindVar (r, t))
          | t' =>
              sortsOk (sorts, t') andalso
-             (case ovl of NONE => true | SOME cls => classOk (cls, t')) andalso
+             (case ovl of NONE => true | SOME cls => classOk (cls, t') orelse
+                 (reason := SOME ((case t' of Con ("tyvar", [Str n]) => "explicit type variable " ^ n ^ " is rigid: " | _ => "") ^ "overloaded operator not defined at type " ^ toString t'); false)) andalso
              (* the occurs check matters for types (fn x => x x); environments and values are
                 well-founded by construction and may be huge DAGs, so they are not walked *)
-             (not (needsOccurs sorts) orelse not (occurs (r, t'))) andalso
-             (setVar (r, Bound t'); true))
+             (not (needsOccurs sorts) orelse not (occurs (r, t')) orelse (reason := SOME ("circular type " ^ toString t'); false)) andalso
+             (not eq orelse forceEq t' orelse (reason := SOME ("type " ^ toString t' ^ " does not admit equality"); false)) andalso
+             (* the raw term keeps a phrase's position wrapper (term.sml) *)
+             (setVar (r, Bound (derefRaw t)); true))
     | Bound b => unify (b, t)
 
   and unify (a, b) : bool =
     (unifications := !unifications + 1;
      case (deref a, deref b) of
-       (Var r, t) => bindVar (r, t)
-     | (t, Var r) => bindVar (r, t)
+       (Var r, _) => bindVar (r, b)       (* the raw term: a phrase keeps its position wrapper *)
+     | (_, Var r) => bindVar (r, a)
      | (Str x, Str y) => x = y
      | (Int x, Int y) => x = y
      | (Atom (k, i), Atom (k', i')) => k = k' andalso i = i'
      | (Map [], Con ("set", [])) => true          (* the book's {} is the empty map and the empty set *)
      | (Con ("set", []), Map []) => true
      | (Con ("rec", [r1]), Con ("rec", [r2])) => unifyRow (r1, r2)
+     | (a' as Con ("tuple", [m1, _, _]), b' as Con ("tuple", [m2, _, _])) =>
+         if !dynamicPhase andalso isClosure a' andalso isClosure b' then unify (m1, m2)
+         else (case (a', b') of (Con (f, xs), Con (g, ys)) => f = g andalso List.length xs = List.length ys andalso unifyList (xs, ys) | _ => false)
      | (Con ("row", _), _) => unifyRow (a, b)
      | (_, Con ("row", _)) => unifyRow (a, b)
      | (Con (f, xs), Con (g, ys)) => f = g andalso List.length xs = List.length ys andalso unifyList (xs, ys)

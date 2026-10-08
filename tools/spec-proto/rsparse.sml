@@ -154,12 +154,18 @@ struct
   fun isIdClass c = List.exists (fn x => x = c) ["VId", "LongVId", "Lab", "TyCon", "TyVar", "StrId", "FunId", "LongTyCon", "LongStrId", "SCon", "SigId"]
   fun isReserved s = List.exists (fn w => w = s) (!reservedWords)
   fun isLiteral s = isReserved s orelse List.exists (fn w => w = s) literalIds orelse String.isPrefix "'" s
+  (* memoised: the engine asks for the sorts of a metavariable name at every rule application (the tables are fixed once loaded) *)
+  val sortsMemo : string list StringMap.map ref = ref StringMap.empty
   fun sortsOfMeta (n : string) : string list =
-    if isVector n then ["Typevec"]
-    else List.map (fn p => let val c = classOf p in if c = "" then p else c end) (unionParts n)
+    case StringMap.find (!sortsMemo, n) of
+      SOME s => s
+    | NONE =>
+        let val s = if isVector n then ["Typevec"]
+                    else List.map (fn p => let val c = classOf p in if c = "" then p else c end) (unionParts n)
+        in sortsMemo := StringMap.insert (!sortsMemo, n, s); s end
 
-  fun declareClass (metav, cls) = classOfTbl := (metav, cls) :: !classOfTbl
-  fun declareMeta (metav, cls) = metaTbl := (metav, cls) :: !metaTbl
+  fun declareClass (metav, cls) = (classOfTbl := (metav, cls) :: !classOfTbl; sortsMemo := StringMap.empty)
+  fun declareMeta (metav, cls) = (metaTbl := (metav, cls) :: !metaTbl; sortsMemo := StringMap.empty)
 
   (* ---------- syntax / objects / metavars ---------- *)
   fun parseSyntax (body : string list) =

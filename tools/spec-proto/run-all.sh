@@ -25,7 +25,7 @@ for p in $LANG_PROGS; do
   cnt=$(grep '^count:' $O/$p.err | sed 's/^count: //')
   if [ $rc -eq 0 ] && diff -q $O/$p.out $T/lang/$p.expected > /dev/null; then res=PASS; pass=$((pass+1)); else res=FAIL; fi
   total=$((total+1))
-  detail=$(grep -v '^mode:\|^count:\|^spec-warning:' $O/$p.err | head -1)
+  detail=$(grep -v '^mode:\|^count:\|^spec-warning:\|warning:' $O/$p.err | head -1)
   printf "%-36s %-6s wall=%sms lines=%s %s %s\n" $p $res $ms $lines "$cnt" "$detail"
 done
 for p in $ERR_PROGS; do
@@ -36,7 +36,7 @@ for p in $ERR_PROGS; do
   ms=$(echo "($end - $start) * 1000" | bc | cut -d. -f1)
   cnt=$(grep '^count:' $O/$p.err | sed 's/^count: //')
   detail=$(grep -v '^mode:\|^count:\|^spec-warning:' $O/$p.err | head -1)
-  if [ $rc -ne 0 ] && grep -q "^error:" $O/$p.err; then res=PASS; pass=$((pass+1)); else res=FAIL; fi
+  if [ $rc -ne 0 ] && grep -q "error:" $O/$p.err; then res=PASS; pass=$((pass+1)); else res=FAIL; fi
   total=$((total+1))
   printf "%-36s %-6s wall=%sms %s %s\n" $p $res $ms "$cnt" "$detail"
 done

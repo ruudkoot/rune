@@ -1,5 +1,11 @@
-(* main.sml -- runespec-proto SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count] [--trace] [--static-only] [--no-prelude]
-   Every argument ending in .rs is a spec file; the sections of all of them accumulate (core.rs, then modules.rs and programs.rs, then an extension). *)
+(* main.sml -- runespec-proto SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count]
+                                        [--trace] [--static-only] [--no-prelude] [--oracle [ARGS...]]
+   Every argument ending in .rs is a spec file; the sections of all of them accumulate (core.rs, then modules.rs and
+   programs.rs, then an extension).  `--oracle` runs PROG.sml under the contract of tests/spec/README.md: the program's
+   output on stdout, `FILE:LINE:COL: warning: MESSAGE` lines for Section 4.11, exit 2 with a first `FILE:LINE:COL: error:
+   MESSAGE` line for a rejected program, exit 1 with `runespec: uncaught exception NAME [PAYLOAD]` for a packet at top
+   level; rules 187-189 under reading 8.batch (stop at the first failed topdec) drive the loop.  The words after
+   --oracle are the program's arguments (unused by the Core programs). *)
 structure Main =
 struct
   open Term
@@ -13,62 +19,94 @@ struct
   val staticOnly = ref false
   val noPrelude = ref false
   val checkSpec = ref false
+  val oracle = ref false
+  val allowPrim = ref false       (* --allow-prim: a program may use _prim "NAME" : ty (the prelude always may) *)
   val latexRules : int list ref = ref []
 
   fun eprint s = TextIO.output (TextIO.stdErr, s)
 
-  (* ---- the top-level loop (rules 87-89 and reading E.default as engine schemas) ---- *)
-  exception Stop of string
+  (* ---- the top-level loop (rules 87-89, 187-189 and reading E.default as engine schemas) ---- *)
+  (* a failed topdec: the position (an offset into the current file) and the message; Rejected is static, Uncaught dynamic *)
+  exception Rejected of int * string
+  exception Uncaught of term
 
   fun cOf b = case b of Con ("Basis", [t, _, _, e]) => Con ("Context", [t, emptySet, e]) | _ => raise Fail "basis"
   fun eOfB b = case b of Con ("Basis", [_, _, _, e]) => e | _ => raise Fail "basis"
 
-  (* reading E.default and 4.11.records: default the overloaded variables, close the row variables *)
-  fun defaultVars (t : term) =
-    List.app (fn r =>
-      case !r of
-        Free {ovl = SOME (c :: _), ...} =>
-          ignore (Unify.bindVar (r, B.basic (case c of "int" => B.tInt | "word" => B.tWord | "real" => B.tReal | "char" => B.tChar | "string" => B.tString | _ => B.tInt)))
-      | Free {sorts, ...} => if List.exists (fn s => s = "RowType") sorts then ignore (Unify.bindVar (r, Con ("closed", []))) else ()
-      | _ => ()) (Unify.freeVars t)
+  (* reading E.default and 4.11.records: default the overloaded variables; a row still open is an error (restriction 4.11.flexible) *)
+  fun defaultVars (t : term) : string option =
+    let val openRow = ref NONE
+    in
+      List.app (fn r =>
+        case !r of
+          Free {ovl = SOME (c :: _), ...} =>
+            ignore (Unify.bindVar (r, B.basic (case c of "int" => B.tInt | "word" => B.tWord | "real" => B.tReal | "char" => B.tChar | "string" => B.tString | _ => B.tInt)))
+        | Free {sorts, ...} => if List.exists (fn s => s = "RowType") sorts then (case !openRow of NONE => openRow := SOME r | _ => ()) else ()
+        | _ => ()) (Unify.freeVars t);
+      case !openRow of
+        SOME _ => SOME "unresolved flexible record: the declaration does not determine the fields (restriction 4.11.flexible)"
+      | NONE => NONE
+    end
 
   val staticNodes = ref 0 val staticDepth = ref 0 val dynNodes = ref 0 val dynDepth = ref 0
   val staticAttempts = ref 0 val dynAttempts = ref 0
+  val staticMs = ref 0.0 val dynMs = ref 0.0      (* wall time in the static and the dynamic semantics *)
+  val clock = Timer.startRealTimer ()
+  fun now () = Time.toReal (Timer.checkRealTimer clock) * 1000.0
+  val warnings : (int * string) list ref = ref []      (* of the topdec being elaborated, Section 4.11 *)
+  val checkWarnings = ref true
 
-  fun runStatic (b : term, key : string, phrase : term) : term option =
+  fun posOfPhrase (phrase : term) = (case posOf phrase of SOME p => p | NONE => 0)
+
+  fun runStatic (b : term, key : string, phrase : term) : term =
     let
       val result = ref NONE
       val t0 = !E.attempts
-      val ok = E.solve (key, [if key = "static/dec" then cOf b else b], phrase, NONE, 0, fn (outs, _, d) =>
+      val _ = E.lastFailure := NONE
+      val _ = E.dynamicPhase := false
+      val ok = E.solve (key, [if key = "static/dec" then cOf b else b], phrase, NONE, 0, posOfPhrase phrase, fn (outs, _, d) =>
                  let val e = List.hd outs
-                     val _ = defaultVars e
-                     val okPending = E.resolvePending ()
+                     val openRow = defaultVars e
+                     val pendingFail = E.resolvePending ()
                      val free = B.tyvarsOf e
                      val (n, dp) = E.stats d
                  in
                    staticNodes := !staticNodes + n; staticDepth := Int.max (!staticDepth, dp);
                    if !deriveStatic then Deriv.printTree (print, d) else ();
-                   if not okPending then raise Stop "a delayed side condition failed at the end of the top-level declaration"
-                   else if not (List.null free) then raise Stop ("the declaration contains a type variable that cannot be generalised (rule 87: tyvars B'' = {}): " ^ String.concatWith ", " (List.map toString free))
-                   else (result := SOME (Unify.resolve e); true)
+                   case (pendingFail, openRow) of
+                     (SOME (text, reason), _) => raise Rejected (posOfPhrase phrase, reason ^ " (delayed side condition " ^ text ^ ")")
+                   | (NONE, SOME msg) => raise Rejected (posOfPhrase phrase, msg)
+                   | _ =>
+                     if not (List.null free) then
+                       raise Rejected (posOfPhrase phrase, "the declaration contains a type variable that cannot be generalised (rule 87: tyvars B'' = {}): " ^ String.concatWith ", " (List.map toString free))
+                     else (if !checkWarnings then warnings := Exhaust.check d else ();
+                           result := SOME (Unify.resolve e); true)
                  end)
       val _ = staticAttempts := !staticAttempts + (!E.attempts - t0)
-    in if ok then !result else NONE end
+    in
+      if ok then valOf (!result)
+      else (case !E.lastFailure of
+              SOME f => raise Rejected (#pos f, Errors.wording f)
+            | NONE => raise Rejected (posOfPhrase phrase, "no rule applies"))
+    end
 
-  fun runDynamic (b : term, s : term, key : string, phrase : term) : (term * term) option =
+  fun runDynamic (b : term, s : term, key : string, phrase : term) : term * term =
     let
-      val result = ref NONE
       val t0 = !E.attempts
-      val ok = E.solve (key, [if key = "dynamic/dec" then eOfB b else b], phrase, SOME s, 0, fn (outs, sOut, d) =>
-                 let val (n, dp) = E.stats d
-                 in dynNodes := !dynNodes + n; dynDepth := Int.max (!dynDepth, dp);
-                    if !deriveDyn then Deriv.printTree (print, d) else ();
-                    result := SOME (List.hd outs, case sOut of SOME s' => s' | NONE => s); true end)
+      val _ = E.dynamicPhase := true
+      val r = E.solveFirst (key, [if key = "dynamic/dec" then eOfB b else b], phrase, SOME s, 0, posOfPhrase phrase)
+      val _ = E.dynamicPhase := false
       val _ = dynAttempts := !dynAttempts + (!E.attempts - t0)
-    in if ok then !result else NONE end
-
-  fun basisPlus (b, e) = B.plus (b, e)
-  fun basisOplus (b, e) = B.oplus (b, e)
+    in
+      case r of
+        SOME (outs, sOut, d) =>
+          let val (n, dp) = E.stats d
+          in dynNodes := !dynNodes + n; dynDepth := Int.max (!dynDepth, dp);
+             if !deriveDyn then Deriv.printTree (print, d) else ();
+             (List.hd outs, case sOut of SOME s' => s' | NONE => s)
+          end
+      | NONE => raise Rejected (posOfPhrase phrase, "evaluation failed: no dynamic rule applies")
+    end
 
   (* run one top-level declaration statically and dynamically; returns the new bases and state *)
   fun topdec (bs : term, bd : term, s : term, td : FromAst.topdec) : term * term * term =
@@ -78,35 +116,42 @@ struct
            FromAst.TopDec d => ("static/dec", "dynamic/dec", d)
          | FromAst.TopStrDec d => ("static/strdec", "dynamic/strdec", d)
          | FromAst.TopFunBind f => ("static/funbind", "dynamic/funbind", f))
-      val e = (case runStatic (bs, skey, phrase) of SOME e => e | NONE => raise Stop ("elaboration failed: " ^ Pretty.cut (Pretty.phrase phrase, 100)))
-      val bs' = (case td of FromAst.TopFunBind _ => basisOplus (bs, Map (B.mapOfT e)) | _ => basisOplus (bs, e))
+      val t0 = now ()
+      val e = runStatic (bs, skey, phrase) handle ex => (staticMs := !staticMs + (now () - t0); raise ex)
+      val bs' = (case td of FromAst.TopFunBind _ => B.oplus (bs, Map (B.mapOfT e)) | _ => B.oplus (bs, e))
       val _ = Unify.commit ()
+      val t1 = now ()
+      val _ = staticMs := !staticMs + (t1 - t0)
     in
       if !staticOnly then (bs', bd, s)
       else
-        let val (v, s') = (case runDynamic (bd, s, dkey, FromAst.reduce phrase) of SOME r => r | NONE => raise Stop "evaluation failed: no rule applies")
+        let val (v, s') = runDynamic (bd, s, dkey, FromAst.reduce phrase) handle ex => (dynMs := !dynMs + (now () - t1); raise ex)
             val _ = Unify.commit ()
+            val _ = dynMs := !dynMs + (now () - t1)
         in
-          if isPack v then raise Stop ("uncaught exception " ^ toString v)
-          else (bs', basisPlus (bd, v), s')
+          if isPack v then raise Uncaught v
+          else (bs', B.plus (bd, v), s')
         end
     end
 
   fun program (bs, bd, s, tds : FromAst.topdec list) =
     List.foldl (fn (td, (bs, bd, s)) => topdec (bs, bd, s, td)) (bs, bd, s) tds
 
-  fun parseProgram (file : Source.file) : FromAst.topdec list =
-    let val (prog, _) = Parser.parseTokensWith (Lexer.tokenize file, Fixity.initial)
-    in List.map FromAst.topdec prog end
-
-  fun aliases (bs, bd) =
-    (* List.foldl, List.length: copies of the prelude's bindings (the basis library's structures are outside N) *)
-    List.foldl (fn ((strid, names), (bs, bd)) =>
-      let fun pick (b, static) =
-            let val (_, _, ve) = B.envParts (eOfB b)
-            in B.envOf (Map [], Map [], Map (List.mapPartial (fn n => case mapFind (B.mapOfT ve, Str n) of SOME x => SOME (Str n, x) | NONE => NONE) names)) end
-          fun add (b, e) = B.plus (b, Map [(Str strid, e)])
-      in (add (bs, pick (bs, true)), add (bd, pick (bd, false))) end) (bs, bd) Basis.preludeAliases
+  (* ---- the uncaught exception line: as runevm prints it (runtime/runtime.c, print_exn_payload) ---- *)
+  fun payloadText (v : term) : string =
+    case deref v of
+      Int n => " " ^ (if n < 0 then "-" ^ Int.toString (~n) else Int.toString n)
+    | Con ("string", [Str s]) => " \"" ^ s ^ "\""
+    | Con ("word", [Int w]) => " 0wx" ^ Basis.wordToString w
+    | Con ("real", [Str r]) => " " ^ r
+    | Con ("char", [Int c]) => " #\"" ^ String.str (Char.chr c) ^ "\""
+    | Map [] => ""
+    | _ => " <value>"
+  fun uncaughtLine (pk : term) : string =
+    "runespec: uncaught exception " ^
+    (case deref pk of
+       Con ("Pack", [e]) => (case deref e of Con ("tuple", [en, v]) => exNameName en ^ payloadText v | en => exNameName en)
+     | _ => "<value>")
 
   (* ---- --check-spec: the census of what the loader read ---- *)
   structure P = RsParse
@@ -125,15 +170,13 @@ struct
                     (if !P.droppedRules > 0 then "; DROPPED " ^ Int.toString (!P.droppedRules) else ""))
       val _ = List.app (fn f => line ("  " ^ f ^ ": " ^ Int.toString (cnt (fn r => #file r = f) texts) ^ " texts, " ^ Int.toString (cnt (fn r => #file r = f) rs) ^ " instances: " ^
                                       String.concatWith " " (List.map #label (List.filter (fn r => #file r = f) texts)))) (!P.files)
-      (* the rules, one line per instance: label.inst, judgement, premises with their kinds, outputs *)
       fun premLine p = (case p of
                           R.PJ {call, recursive, after, ...} => "J:" ^ #key call ^ (if #neg call then " negated" else "") ^ (case recursive of SOME (v, pol) => " recursive " ^ v ^ (if pol = "" then "" else " " ^ pol) | NONE => "") ^ (if after then " after" else "")
                         | R.PFam {call, ...} => "F:" ^ #key call
                         | R.PS {cond, kind, after, ...} => R.kindName kind ^ (if after then ",after" else "") ^ "[" ^ Term.toString cond ^ "]")
-      val _ = List.app (fn r => line ("  rule " ^ #label r ^ "." ^ Int.toString (#inst r) ^ " " ^ #key (#concl r) ^ ": " ^ String.concatWith "  " (List.map premLine (#prems r)) ^
+      val _ = List.app (fn r => line ("  rule " ^ #label r ^ "." ^ Int.toString (#inst r) ^ " " ^ #key (#concl r) ^ " [" ^ Term.toString (#phrase (#concl r)) ^ "]: " ^ String.concatWith "  " (List.map premLine (#prems r)) ^
                                       "  => " ^ String.concatWith ", " (List.map Term.toString (#outs (#concl r))) ^
                                       (case #st (#concl r) of SOME (a, b) => " [state " ^ Term.toString a ^ " -> " ^ Term.toString b ^ "]" | NONE => ""))) rs
-      (* every number of the book once: the five ranges of rules, each reported when any of its numbers is present *)
       val numbers = List.map #number texts
       fun occurs n = cnt (fn m => m = n) numbers
       fun range (name, lo, hi) =
@@ -154,7 +197,6 @@ struct
       val builtins = List.filter #builtin (!P.defines)
       val _ = line ("defines: " ^ Int.toString (List.length (!P.defines)) ^ ", builtin " ^ Int.toString (List.length builtins))
       val _ = List.app (fn d => line ("  builtin: " ^ #head d)) builtins
-      (* premise kinds *)
       val prems = List.concat (List.map #prems rs)
       fun kindOf p = (case p of R.PJ {recursive = SOME _, ...} => "judgement(recursive)" | R.PJ _ => "judgement" | R.PFam _ => "family"
                                | R.PS {kind, after, ...} => R.kindName kind ^ (if after then ", after" else ""))
@@ -175,7 +217,6 @@ struct
                     val kinds = List.foldl (fn (e, acc) => if List.exists (fn x => x = #kind e) acc then acc else acc @ [#kind e]) [] es
                 in line ("  " ^ s ^ ": " ^ String.concatWith ", " (List.map (fn k => k ^ " " ^ Int.toString (cnt (fn e => #kind e = k) es)) kinds)) end) bsems
       val _ = List.app (fn e => if isSome (#value e) then () else line ("  unparsed basis entry (" ^ #sem e ^ "): " ^ #text e)) (!P.basis)
-      (* warnings *)
       val undetermined = List.filter (fn r => not (List.null (#outFresh r))) rs
       val ws = List.rev (!P.warnings)
       val _ = line ("warnings: " ^ Int.toString (List.length ws) ^ " loader, " ^ Int.toString (List.length (!P.modeViolations)) ^ " mode, " ^
@@ -183,56 +224,105 @@ struct
       val _ = List.app (fn w => line ("  warning: " ^ w)) ws
       val _ = List.app (fn v => line ("  mode: " ^ v)) (List.rev (!P.modeViolations))
       val _ = List.app (fn r => line ("  undetermined output: rule " ^ #label r ^ "." ^ Int.toString (#inst r) ^ ": " ^ String.concatWith ", " (#outFresh r) ^ " (fresh variable, reading 2.instantiate)")) undetermined
+      val _ = line ("engine: " ^ Int.toString B.count ^ " builtins, " ^ Int.toString Basis.applyCount ^ " APPLY cases (" ^ Int.toString Basis.primCount ^ " primitives)")
     in () end
+
+  (* ---- parsing: Rune's lexer and parser; their errors are rejections with Rune's wording ---- *)
+  fun parseProgram (file : Source.file, fix : Fixity.env) : Ast.program * Fixity.env =
+    Parser.parseTokensWith (Lexer.tokenize file, fix)
 
   fun main (args : string list) =
     let
-      fun parse ([], acc) = List.rev acc
-        | parse ("--derive" :: "static" :: r, acc) = (deriveStatic := true; parse (r, acc))
-        | parse ("--derive" :: "dyn" :: r, acc) = (deriveDyn := true; parse (r, acc))
-        | parse ("--derive" :: "both" :: r, acc) = (deriveStatic := true; deriveDyn := true; parse (r, acc))
-        | parse ("--latex" :: n :: r, acc) = (latexRules := valOf (Int.fromString n) :: !latexRules; parse (r, acc))
-        | parse ("--count" :: r, acc) = (count := true; parse (r, acc))
-        | parse ("--trace" :: r, acc) = (E.trace := true; parse (r, acc))
-        | parse ("--static-only" :: r, acc) = (staticOnly := true; parse (r, acc))
-        | parse ("--no-prelude" :: r, acc) = (noPrelude := true; parse (r, acc))
-        | parse ("--check-spec" :: r, acc) = (checkSpec := true; parse (r, acc))
-        | parse (x :: r, acc) = parse (r, x :: acc)
-      val files = parse (args, [])
+      fun parse ([], acc, oargs) = (List.rev acc, List.rev oargs)
+        | parse ("--derive" :: "static" :: r, acc, oa) = (deriveStatic := true; parse (r, acc, oa))
+        | parse ("--derive" :: "dyn" :: r, acc, oa) = (deriveDyn := true; parse (r, acc, oa))
+        | parse ("--derive" :: "both" :: r, acc, oa) = (deriveStatic := true; deriveDyn := true; parse (r, acc, oa))
+        | parse ("--latex" :: n :: r, acc, oa) = (latexRules := valOf (Int.fromString n) :: !latexRules; parse (r, acc, oa))
+        | parse ("--count" :: r, acc, oa) = (count := true; parse (r, acc, oa))
+        | parse ("--trace" :: r, acc, oa) = (E.trace := true; parse (r, acc, oa))
+        | parse ("--static-only" :: r, acc, oa) = (staticOnly := true; parse (r, acc, oa))
+        | parse ("--no-prelude" :: r, acc, oa) = (noPrelude := true; parse (r, acc, oa))
+        | parse ("--check-spec" :: r, acc, oa) = (checkSpec := true; parse (r, acc, oa))
+        | parse ("--allow-prim" :: r, acc, oa) = (allowPrim := true; parse (r, acc, oa))
+        | parse ("--oracle" :: r, acc, oa) = (oracle := true; (List.rev acc, r))
+        | parse (x :: r, acc, oa) = parse (r, x :: acc, oa)
+      val (files, _) = parse (args, [], [])
       val (specPaths, progs) = List.partition (fn f => String.isSuffix ".rs" f) files
       val progPath = (case progs of [pp] => SOME pp | [] => NONE
-                      | _ => (eprint "usage: runespec-proto SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count] [--static-only]\n"; OS.Process.exit OS.Process.failure))
+                      | _ => (eprint "usage: runespec-proto SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--oracle [ARGS...]]\n"; OS.Process.exit OS.Process.failure))
       val _ = if List.null specPaths then (eprint "usage: runespec-proto SPEC.rs ... [PROG.sml] [options]\n"; OS.Process.exit OS.Process.failure) else ()
       val timer = Timer.startRealTimer ()
       fun ms () = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal (Timer.checkRealTimer timer) * 1000.0)
       val () = RsParse.loadFiles specPaths handle RsParse.Parse m => (eprint ("spec: " ^ m ^ "\n"); OS.Process.exit OS.Process.failure)
       val () = if !checkSpec then (checkSpecReport (); OS.Process.exit OS.Process.success) else ()
-      val () = List.app (fn w => eprint ("spec-warning: " ^ w ^ "\n")) (List.rev (!RsParse.warnings))
-      val () = if List.null (!RsParse.modeViolations) then () else List.app (fn v => eprint ("mode: " ^ v ^ "\n")) (List.rev (!RsParse.modeViolations))
+      val () = if !oracle then () else List.app (fn w => eprint ("spec-warning: " ^ w ^ "\n")) (List.rev (!RsParse.warnings))
+      val () = if !oracle orelse List.null (!RsParse.modeViolations) then () else List.app (fn v => eprint ("mode: " ^ v ^ "\n")) (List.rev (!RsParse.modeViolations))
       val () = List.app (fn n => List.app (fn r => if #number r = n andalso #inst r = 0 then print (Latex.rule r) else ()) (!RsParse.rules)) (List.rev (!latexRules))
+      val () = E.keepDynDeriv := (!deriveDyn)
       val tLoad = ms ()
       val bs = Basis.staticBasis ()
       val bd = Basis.dynBasis ()
       val s = Basis.initialState ()
-      (* the prelude *)
+      (* the prelude: parsed, converted (which names its primitives), then run through the rules without reports *)
       val (ds, dd) = (!deriveStatic, !deriveDyn)
-      val () = (deriveStatic := false; deriveDyn := false)
-      val (bs, bd, s) = if !noPrelude then (bs, bd, s) else program (bs, bd, s, parseProgram (Source.fromString ("<prelude>", Basis.prelude)))
-                        handle Stop m => (eprint ("prelude: " ^ m ^ "\n"); OS.Process.exit OS.Process.failure)
-      val (bs, bd) = aliases (bs, bd)
-      val () = (deriveStatic := ds; deriveDyn := dd)
-      val () = (staticNodes := 0; staticDepth := 0; dynNodes := 0; dynDepth := 0; staticAttempts := 0; dynAttempts := 0)
+      val () = (deriveStatic := false; deriveDyn := false; checkWarnings := false)
+      val preludeFile = Source.fromString ("<prelude>", Prelude.text)
+      val () = Source.register preludeFile
+      val () = Errors.file := SOME preludeFile
+      val (bs, bd, s, fix, tPreludeStatic, tPreludeDyn) =
+        if !noPrelude then (bs, bd, s, Fixity.initial, "0", "0")
+        else
+          let
+            val (prog, fix) = parseProgram (preludeFile, Fixity.initial)
+                              handle Error.CompileError (sp, m) => (eprint ("prelude: " ^ Error.format (sp, m) ^ "\n"); OS.Process.exit OS.Process.failure)
+            val tds = List.map FromAst.topdec prog
+                      handle FromAst.Rejected (p, m) => (eprint ("prelude: " ^ Errors.errorLine (p, m) ^ "\n"); OS.Process.exit OS.Process.failure)
+            val prims = !FromAst.primsUsed
+            val missing = List.filter (fn n => not (Basis.hasPrim n)) prims
+            val () = if List.null missing then () else (eprint ("prelude: primitives without an APPLY case: " ^ String.concatWith " " missing ^ "\n"); OS.Process.exit OS.Process.failure)
+            val (bs, bd) = Basis.withPrims (bs, bd, prims)
+            val (bs, bd, s) = program (bs, bd, s, tds)
+                              handle Rejected (p, m) => (eprint ("prelude: " ^ Errors.errorLine (p, m) ^ "\n"); OS.Process.exit OS.Process.failure)
+                                   | Uncaught pk => (eprint ("prelude: " ^ uncaughtLine pk ^ "\n"); OS.Process.exit OS.Process.failure)
+            val fmt = Real.fmt (StringCvt.FIX (SOME 1))
+          in (bs, bd, s, fix, fmt (!staticMs), fmt (!dynMs)) end
+      val () = (deriveStatic := ds; deriveDyn := dd; checkWarnings := true)
+      val () = (staticNodes := 0; staticDepth := 0; dynNodes := 0; dynDepth := 0; staticAttempts := 0; dynAttempts := 0; staticMs := 0.0; dynMs := 0.0)
       val tPrelude = ms ()
       val status =
         (case progPath of
            NONE => OS.Process.success
          | SOME p =>
-             let val tds = parseProgram (Source.load p)
-                           handle Error.CompileError (sp, m) => (eprint ("parse error: " ^ Source.describe sp ^ ": " ^ m ^ "\n"); OS.Process.exit OS.Process.failure)
-                                | FromAst.Unsupported m => (eprint ("outside the fragment: " ^ m ^ "\n"); OS.Process.exit OS.Process.failure)
-             in (program (bs, bd, s, tds); OS.Process.success)
-                handle Stop m => (eprint ("error: " ^ m ^ "\n"); OS.Process.failure)
-                     | E.EngineError m => (eprint ("engine: " ^ m ^ "\n"); OS.Process.failure)
+             let
+               val file = Source.load p
+               val () = Errors.file := SOME file
+               fun rejected line = (TextIO.flushOut TextIO.stdOut; eprint (line ^ "\n"); if !oracle then Posix.Process.exit 0w2 else OS.Process.failure)
+               fun uncaught pk = (TextIO.flushOut TextIO.stdOut; eprint (uncaughtLine pk ^ "\n"); OS.Process.failure)
+             in
+               let
+                 val (prog, _) = parseProgram (file, fix)
+                 (* rules 187-189, reading 8.batch: each topdec is converted, elaborated and evaluated in turn; the first failure ends the program *)
+                 val known = ref (!FromAst.primsUsed)
+                 fun loop ([], _) = OS.Process.success
+                   | loop (d :: rest, (bs, bd, s)) =
+                       let val td = FromAst.topdec d
+                           (* a program's primitives (Rune: --allow-prim) join the basis as the prelude's did *)
+                           val new = List.filter (fn n => not (List.exists (fn k => k = n) (!known))) (!FromAst.primsUsed)
+                           val (bs, bd) = if List.null new then (bs, bd)
+                                          else if not (!allowPrim) then raise Rejected (posOfPhrase (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopFunBind t => t), "_prim is only allowed when compiling with --allow-prim")
+                                          else (case List.filter (fn n => not (Basis.hasPrim n)) new of
+                                                  [] => (known := new @ !known; Basis.withPrims (bs, bd, new))
+                                                | m :: _ => raise Rejected (posOfPhrase (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopFunBind t => t), "unknown primitive '" ^ m ^ "'"))
+                           val (bs', bd', s') = topdec (bs, bd, s, td)
+                           val () = List.app (fn (pos, msg) => eprint (Errors.warningLine (pos, msg) ^ "\n")) (!warnings)
+                           val () = warnings := []
+                       in loop (rest, (bs', bd', s')) end
+               in loop (prog, (bs, bd, s)) end
+               handle Error.CompileError (sp, m) => rejected (Error.format (sp, m))
+                    | FromAst.Rejected (pos, m) => rejected (Errors.errorLine (pos, m))
+                    | Rejected (pos, m) => rejected (Errors.errorLine (pos, m))
+                    | Uncaught pk => uncaught pk
+                    | E.EngineError m => (eprint ("runespec: internal error: " ^ m ^ "\n"); Posix.Process.exit 0w3)
              end)
       val tEnd = ms ()
       val () = if !count then
@@ -240,8 +330,9 @@ struct
                          " dyn-nodes=" ^ Int.toString (!dynNodes) ^ " dyn-depth=" ^ Int.toString (!dynDepth) ^
                          " static-attempts=" ^ Int.toString (!staticAttempts) ^ " dyn-attempts=" ^ Int.toString (!dynAttempts) ^
                          " unifications=" ^ Int.toString (!Unify.unifications) ^
-                         " rules=" ^ Int.toString (List.length (!RsParse.rules)) ^ " builtins=" ^ Int.toString B.count ^
-                         " ms-load=" ^ tLoad ^ " ms-prelude=" ^ tPrelude ^ " ms-total=" ^ tEnd ^ "\n")
+                         " rules=" ^ Int.toString (List.length (!RsParse.rules)) ^ " builtins=" ^ Int.toString B.count ^ " apply=" ^ Int.toString Basis.applyCount ^
+                         " ms-load=" ^ tLoad ^ " ms-prelude=" ^ tPrelude ^ " (static " ^ tPreludeStatic ^ ", dynamic " ^ tPreludeDyn ^ ")" ^
+                         " ms-static=" ^ Real.fmt (StringCvt.FIX (SOME 1)) (!staticMs) ^ " ms-dynamic=" ^ Real.fmt (StringCvt.FIX (SOME 1)) (!dynMs) ^ " ms-total=" ^ tEnd ^ "\n")
                else ()
-    in OS.Process.exit status end
+    in TextIO.flushOut TextIO.stdOut; OS.Process.exit status end
 end

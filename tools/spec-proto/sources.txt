@@ -16,12 +16,15 @@ term.sml
 unify.sml
 rules.sml
 rsparse.sml
+pretty.sml
 builtins.sml
 modules.sml
-pretty.sml
 engine.sml
 deriv.sml
+exhaust.sml
+errors.sml
 fromast.sml
+prelude.sml
 basis.sml
 latex.sml
 main.sml

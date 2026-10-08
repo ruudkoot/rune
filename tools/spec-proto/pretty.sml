@@ -33,6 +33,11 @@ struct
          | ("dec/datatype datbind", [db]) => "datatype " ^ phrase db
          | ("dec/exception exbind", [eb]) => "exception " ^ phrase eb
          | ("dec/local dec in dec end", [a, b]) => "local " ^ phrase a ^ " in " ^ phrase b ^ " end"
+         | ("dec/open longstrid ... longstridn", [s]) => "open " ^ (case deref s of Con ("seq", xs) => String.concatWith " " (List.map id xs) | _ => phrase s)
+         | ("dec/abstype datbind with dec end", [db, d]) => "abstype " ^ phrase db ^ " with " ^ phrase d ^ " end"
+         | ("dec/datatype tycon = datatype longtycon", [tc, ltc]) => "datatype " ^ id tc ^ " = datatype " ^ id ltc
+         | ("exbind/vid = longvid <and exbind>", [v, lv, oo]) => id v ^ " = " ^ id lv ^ opt (oo, fn eb => " and " ^ phrase eb)
+         | ("ty/_", []) => "_"
          | ("dec/dec <;> dec", [a, b]) => phrase a ^ "; " ^ phrase b
          | ("dec/", []) => ""
          | ("valbind/pat = exp <and valbind>", [p, e, oo]) => phrase p ^ " = " ^ phrase e ^ opt (oo, fn v => " and " ^ phrase v)

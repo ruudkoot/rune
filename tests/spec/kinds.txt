@@ -209,3 +209,18 @@ equality-type	equality type
 # the oracle itself failed: HaMLet's own exceptions and its heap limit
 oracle-failure	unhandled internal exception
 oracle-failure	Out of memory
+
+# runespec's wordings (tests/spec/oracle-runespec.sh; tools/spec-proto/README.md
+# documents the vocabulary), after Rune's and HaMLet's so that no entry above
+# is shadowed. Most of runespec's lines reuse Rune's words above (unbound,
+# duplicate, does not admit equality, cannot be rebound, escapes its scope,
+# cannot be generalised, type mismatch, constructor ... argument); these are
+# the ones that do not.
+rigid-tyvar	explicit type variable is rigid
+signature-mismatch	signature matching
+type-arity	wrong number of type arguments
+equality-type	equality attribute
+unsupported	not supported by the oracle
+oracle-failure	oracle failure
+oracle-failure	internal error
+other-dynamic	no dynamic rule applies

@@ -8,6 +8,16 @@ the Modules programs whose forms `fromast.sml` does not translate, item
 22).  The items below are what the engine does not yet do with the text it
 now loads; each names the rule and the premise form.
 
+**Status after M3's first pass (the oracle; M3-STATUS.md has the numbers):**
+items 1-4 done (open with the iterated side condition and the sequence of
+rules 22/121, Abs, both replications run from the book's text); 5 is as
+before (the skeleton agreement, with the names now starting at the maximal
+equality attribute so that rule 19's body sees them); 6, 8, 9, 10, 11 open;
+7 done for the Core (the ten restrictions and the two warnings are checked:
+fromast.sml, exhaust.sml, defaultVars); 12 is the batch loop of main.sml
+with the first failing topdec ending the program (rules 187-189 still not
+run from their text); 13-23 are the second pass (Modules); 24-25 open.
+
 ## Rules the loader parses and the engine cannot run
 
 1. **Rules 22 and 121, `open`.**  Premise form: the iterated side condition

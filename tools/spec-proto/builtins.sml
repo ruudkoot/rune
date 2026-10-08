@@ -21,6 +21,7 @@ struct
   val tUnit = newTyName ("unit", 0, true)
   val tList = newTyName ("list", 1, true)
   val tRef = newTyName ("ref", 1, true)
+  val () = refTyName := SOME tRef
   val tOption = newTyName ("option", 1, true)
   val tOrder = newTyName ("order", 0, true)
   fun conTy (tys, t) = Con ("con", [Con ("tys", tys), t])
@@ -61,13 +62,16 @@ struct
 
   (* long identifiers: Str vid or Con("long", [Str strid, ..., Str id]) *)
   fun longParts id = case deref id of Con ("long", xs) => (List.map deref (List.take (xs, List.length xs - 1)), deref (List.last xs)) | x => ([], x)
-  fun lookupStr (e, strids) = List.foldl (fn (sid, e) => let val (se, _, _) = envParts e in case mapFind (mapOfT se, sid) of SOME e' => e' | NONE => raise Undefined ("structure " ^ toString sid) end) e strids
+  (* the wording of an undefined lookup is the oracle's vocabulary (tools/spec-proto/README.md): unbound identifier,
+     unbound type constructor, unbound structure *)
+  fun idText id = Pretty.id id
+  fun lookupStr (e, strids) = List.foldl (fn (sid, e) => let val (se, _, _) = envParts e in case mapFind (mapOfT se, sid) of SOME e' => e' | NONE => raise Undefined ("unbound structure " ^ idText sid) end) (envOfAny e) strids
   fun lookupVE (e, id) = let val (strids, vid) = longParts id val (_, _, ve) = envParts (lookupStr (e, strids))
-                         in case mapFind (mapOfT ve, vid) of SOME x => x | NONE => raise Undefined ("unbound " ^ toString id) end
+                         in case mapFind (mapOfT ve, vid) of SOME x => x | NONE => raise Undefined ("unbound identifier " ^ idText id) end
   fun lookupTE (e, id) = let val (strids, tc) = longParts id val (_, te, _) = envParts (lookupStr (e, strids))
-                         in case mapFind (mapOfT te, tc) of SOME x => x | NONE => raise Undefined ("unbound type " ^ toString id) end
+                         in case mapFind (mapOfT te, tc) of SOME x => x | NONE => raise Undefined ("unbound type constructor " ^ idText id) end
   fun lookupSE (e, id) = let val (strids, sid) = longParts id val (se, _, _) = envParts (lookupStr (e, strids))
-                         in case mapFind (mapOfT se, sid) of SOME x => x | NONE => raise Undefined ("unbound structure " ^ toString id) end
+                         in case mapFind (mapOfT se, sid) of SOME x => x | NONE => raise Undefined ("unbound structure " ^ idText id) end
 
   (* ---- type variables and type names ---- *)
   fun tyvarsOf (t : term) : term list =     (* explicit tyvars and free unification variables, each once *)
@@ -108,7 +112,11 @@ struct
               (case deref b of
                  Con ("tyvar", [Str n]) =>
                    if String.isPrefix "'ov:" n then newOvlVar ("ov", String.fields (fn c => c = #",") (String.extract (n, 4, NONE)))
+                   else if String.isPrefix "''ov:" n then
+                     let val v = newOvlVar ("ov", List.filter (fn c => c <> "real") (String.fields (fn c => c = #",") (String.extract (n, 5, NONE))))
+                     in Unify.forceEq v; v end
                    else if String.isPrefix "'row" n then newVar ("rho", ["RowType"])
+                   else if String.isPrefix "''" n then newEqVar ("tau", ["Type"])     (* an equality type variable (4.4) *)
                    else newVar ("tau", ["Type"])
                | _ => newVar ("tau", ["Type"]))
         in subst (List.map (fn b => (b, freshFor b)) bs, body) end
@@ -122,9 +130,10 @@ struct
         List.mapPartial (fn v =>
           case v of
             Var (r as ref (Free {ovl = SOME _, ...})) => NONE        (* overloaded: defaulted later (reading E.default) *)
-          | Var (r as ref (Free {sorts, ...})) =>
-              let val a = freshTyVarName (if List.exists (fn s => s = "RowType") sorts then "'row" else "'a")
-              in if Unify.bindVar (r, a) then SOME a else NONE end
+          | Var (r as ref (Free {sorts, eq, ...})) =>
+              if List.exists (fn s => s = "RowType") sorts then NONE      (* an open row stays open: restriction 4.11.flexible reports it *)
+              else let val a = freshTyVarName (if eq then "''a" else "'a")
+                   in if Unify.bindVar (r, a) then SOME a else NONE end
           | Con ("tyvar", _) => SOME v
           | _ => NONE) vs
     in if List.null bound then tau else Con ("forall", [Con ("tyvars", bound), tau]) end
@@ -259,9 +268,12 @@ struct
     | (Con ("State", [mem, ens]), Con ("set", _)) => Con ("State", [mem, setUnion (ens, b)])
     | (x, y) => raise Undefined ("+ undefined on " ^ toString x ^ " and " ^ toString y)
 
-  fun oplus (a, b) =   (* C (+) E = C + (tynames E, E) *)
+  fun oplus (a, b) =   (* C (+) E = C + (tynames E, E); C (+) (VE, TE) = C (+) ((VE, TE) in Env) *)
     let val tn = setOf (tynamesOf b)
-        val b' = (case deref b of Map m => (case classifyMap m of "TE" => envOf (Map [], b, Map []) | "SE" => envOf (b, Map [], Map []) | "F" => b | _ => envOf (Map [], Map [], b)) | _ => b)
+        val b' = (case deref b of
+                    Map m => (case classifyMap m of "TE" => envOf (Map [], b, Map []) | "SE" => envOf (b, Map [], Map []) | "F" => b | _ => envOf (Map [], Map [], b))
+                  | Con ("tuple", [x, y]) => (case (deref x, deref y) of (Map mx, Map my) => (case (classifyMap mx, classifyMap my) of ("VE", _) => envOf (Map [], y, x) | (_, "VE") => envOf (Map [], x, y) | _ => b) | _ => b)
+                  | _ => b)
     in plus (plus (a, tn), b') end
 
   (* ---- Rec (6.6) ---- *)
@@ -324,12 +336,25 @@ struct
         in if changed then iterate () else () end
     in iterate (); true end
 
+  (* ---- Abs(TE, E) (4.9): the constructors of TE's type structures are hidden and the type names of TE are
+     replaced, in TE and E, by new names that do not admit equality ---- *)
+  fun absEnv (te, e) =
+    let
+      val names = List.mapPartial (fn (_, ts) => case deref ts of Con ("tuple", [t, _]) => (case deref t of Atom ("t", i) => SOME t | _ => NONE) | _ => NONE) (mapOfT te)
+      val renaming = List.map (fn t => let val (n, a, _) = tyNameInfo (case deref t of Atom (_, i) => i | _ => 0) in (t, newTyName (n, a, false)) end) names
+      fun ren x = subst (renaming, x)
+      val te' = Map (List.map (fn (tc, ts) => (tc, case deref ts of Con ("tuple", [t, _]) => Con ("tuple", [ren t, Map []]) | x => ren x)) (mapOfT te))
+      val (se, teE, ve) = envParts e
+    in envOf (ren se, Map (mapPlus (mapOfT (ren teE), mapOfT te')), ren ve) end
+
   (* ---- skeletons for the recursive premises (rules 17 and 26) ---- *)
   fun skeleton (phrase : term) : term =
     case deref phrase of
       Con ("datbind/tyvarseq tycon = conbind <and datbind>", [tvs, tycon, _, opt]) =>
         let val k = (case deref tvs of Con ("tys", xs) => List.length xs | _ => 0)
-            val t = newTyName (toString tycon, k, false)
+            (* the name starts with the maximal attribute: `TE maximises equality` (4.9) is the greatest fixpoint and only lowers
+               it, and rule 19's `with dec` sees the same TE (the premise is `after`, the body is elaborated before it) *)
+            val t = newTyName (toString tycon, k, true)
             val rest = (case deref opt of Con ("<>", [db]) => mapOfT (skeleton db) | _ => [])
         in Map (mapInsert (rest, deref tycon, Con ("tuple", [t, Map []]))) end
     | Con ("valbind/pat = exp <and valbind>", [p, _, opt]) =>
@@ -411,7 +436,8 @@ struct
       ("Inter", fn [b] => (case need (b, "Inter") of Con ("Basis", [_, _, g, e]) => Con ("IntBasis", [g, interEnv e]) | e => Con ("IntBasis", [Map [], interEnv e])) | _ => raise Undefined "Inter"),   (* 7.2: rules 152, 153, 182, 185 *)
       ("admits", fn [t] => vBool (case deref t of Atom ("t", i) => #3 (tyNameInfo i) | _ => admitsEq t) | _ => raise Undefined "admits"),   (* t admits equality: rules 69, 70 *)
       ("not", fn [b] => vBool (not (equal (b, vBool true))) | _ => raise Undefined "not"),
-      ("instantiate", fn [sigma] => instantiate (need (sigma, "sigma")) | _ => raise Undefined "instantiate")
+      ("instantiate", fn [sigma] => instantiate (need (sigma, "sigma")) | _ => raise Undefined "instantiate"),
+      ("Abs", fn [te, e] => absEnv (need (te, "Abs"), need (e, "Abs")) | _ => raise Undefined "Abs")
     ]
 
   fun call (name : string, args : term list) : term =

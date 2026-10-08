@@ -2,7 +2,7 @@
 # The specification oracle harness (docs/testing.md, "The specification
 # oracle"; docs/plans/specification.md, D10):
 #   tests/run-spec.sh [--oracle CMD] [--rune BIN] [--vm BIN] [--skip FILE]
-#                     [--out DIR] [-j N] [FILTER]
+#                     [--out DIR] [--only FILE] [-j N] [FILTER]
 #
 # Runs every program of tests/lang and tests/errors that tests/spec-skip.txt
 # (or --skip FILE) leaves in through the oracle, `CMD PROG.sml [ARGS...]`
@@ -11,6 +11,9 @@
 # tests/run-tests.sh does, except that diagnostics are compared through
 # tests/spec/normalise.sh, which maps a line to KIND@LINE:COL by
 # tests/spec/kinds.txt. tests/spec/README.md states the contract.
+# `--only FILE` restricts the run to the programs whose names (one per line,
+# `#` comments allowed) FILE lists, since a FILTER is a substring and the
+# rows of tests/lang overlap as substrings (`ty.` is in `err.wheretype_arity`).
 #
 # tests/lang/<id>_<name>.sml: the oracle gets the words of .args and the
 #   .stdin file (else /dev/null); it passes when its standard output equals
@@ -43,6 +46,7 @@ skip=tests/spec-skip.txt
 outdir=tests/out/spec
 jobs=""
 one=""
+only=""
 filter=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -53,7 +57,8 @@ while [ $# -gt 0 ]; do
     --out) outdir=$2; shift 2 ;;
     -j) jobs=$2; shift 2 ;;
     --one) one=$2; shift 2 ;;
-    -*) echo "usage: $0 [--oracle CMD] [--rune BIN] [--vm BIN] [--skip FILE] [--out DIR] [-j N] [FILTER]" >&2; exit 2 ;;
+    --only) only=$2; shift 2 ;;
+    -*) echo "usage: $0 [--oracle CMD] [--rune BIN] [--vm BIN] [--skip FILE] [--out DIR] [--only FILE] [-j N] [FILTER]" >&2; exit 2 ;;
     *) filter=$1; shift ;;
   esac
 done
@@ -166,12 +171,21 @@ if [ -n "$skip" ] && [ -f "$skip" ]; then
 fi
 is_skipped() { case " $skipped " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
+# The programs of --only FILE, as " name1 name2 ... ".
+onlynames=""
+if [ -n "$only" ]; then
+  [ -f "$only" ] || { echo "run-spec: no such file: $only" >&2; exit 2; }
+  onlynames=" $(sed -e 's/#.*//' -e 's/[[:space:]].*//' "$only" | grep -v '^$' | tr '\n' ' ') "
+fi
+is_only() { [ -z "$only" ] || case "$onlynames" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
 tests=""
 all=""
 for src in tests/lang/*.sml tests/errors/*.sml; do
   [ -f "$src" ] || continue
   name=$(basename "$src" .sml)
   case "$name" in *"$filter"*) ;; *) continue ;; esac
+  is_only "$name" || continue
   all="$all $src"
   if is_skipped "$name"; then nskip=$((nskip + 1)); continue; fi
   tests="$tests $src"
