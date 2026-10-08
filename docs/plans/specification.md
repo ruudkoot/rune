@@ -1567,7 +1567,7 @@ experiments* and the reports it turns on, and the recommendation it was
 written with. On 2026-10-08 the owner took every recommendation as
 written and decided D1 finally (H1, without a second prototype); D2, D3,
 D6 and D7 were confirmed at M3 the same day with H1's numbers at the
-scale of the Core (`tools/spec-proto/GATE-REPORT.md`, section e).
+scale of the Core (`spec/notes/GATE-REPORT.md`, section e).
 
 | Decision | Recommended |
 |---|---|
@@ -2245,7 +2245,7 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
   programs; its numbers, against the feasibility condition above, are in
   a gate report; D2, D3, D6 and D7 are confirmed with those numbers; the
   H2 specimen stays archived under `spec/specimens/` with its numbers.
-* **Result (2026-10-08, `tools/spec-proto/GATE-REPORT.md`):** H1 built out
+* **Result (2026-10-08, `spec/notes/GATE-REPORT.md`, written as `tools/spec-proto/GATE-REPORT.md` and moved at M4):** H1 built out
   in three passes to the Core, Modules and Programs as the book writes
   them (no rule text changed; 33 `tail rule` lines and four readings added
   to the `execution` and `reading` sections). Of the 167 Core programs 157
@@ -2263,7 +2263,7 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
   memory on the same loops. The roadmap's author judged H1 feasible on
   that evidence and went on; the owner may overrule. D2, D3, D6 and D7
   are confirmed in the report with what each needed beyond the text;
-  the 20-rule HOL4 export loads (`tools/spec-proto/hol/`, Holmake 29 s);
+  the 20-rule HOL4 export loads (`spec/generated/hol/` since M4, Holmake 29 s);
   the HaMLet differential is classified in `tests/spec/hamlet-differential.md`.
 
 ### M4. The tool proper, the Core spec migrated, layers (L, about 3,500 tool + 1,500 spec)
@@ -2281,6 +2281,14 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
 * **Done when:** the Core results equal the gate's; `check-spec` is in
   `check` and green on six host builds and Rune; `pat.or_alternatives`
   passes under the layer and fails without it.
+* **Found at M3 (2026-10-08):** the or-pattern programs and the parser
+  that accepts `|` in patterns live on the xc2 branch only; this branch's
+  parser, which serves the oracle until M6, rejects them. M4 therefore
+  composes and checks the or-pattern layer and runs its program under the
+  reference parser at M6, where the layer's grammar is what the parser is
+  generated from. The gate also leaves M4 the engine's constant (the two
+  loops of a million iterations, M3's result) with its three named
+  remedies.
 
 ### M5. Modules and Programs (L, about 1,500 spec + 800 tool)
 

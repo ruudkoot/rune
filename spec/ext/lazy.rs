@@ -3,7 +3,7 @@
 (* An ADDITION to SML97 (spec/sml97/core.rs): what it adds, and in the    *)
 (* comments what else must change.  Written from the H1 specimen          *)
 (* H-rules-H1.md; the layer composer of M4 applies `extends`.  Load after *)
-(* core.rs: runespec-proto spec/sml97/core.rs spec/ext/lazy.rs --check-spec *)
+(* core.rs: bin/runespec spec/sml97/core.rs spec/ext/lazy.rs --check-spec *)
 (* ===================================================================== *)
 
 spec Ext.Lazy extends SML97
@@ -68,6 +68,7 @@ rule L5 "forcing an unevaluated suspension"
 
 execution
   premise a notin Dom(mem of s)    fresh a
+  tail rule L4, L5                 (* the match of the forced value is the conclusion's result, as rule 148's is *)
 
 reading L5.exn "a thunk that raises is not updated"
   A suspension whose evaluation raises a packet keeps its thunk; the next force

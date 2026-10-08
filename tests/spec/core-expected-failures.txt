@@ -1,0 +1,18 @@
+# Programs of tests/spec/core-programs.txt that runespec is expected to FAIL
+# on, each for a reason docs/plans/specification.md files (M3's gate report,
+# spec/notes/GATE-REPORT.md section (b); the Rune layer of D12 and the Basis
+# of M7 are where they pass). tests/run-spec.sh --expect reads the first
+# word of each line and reports a listed program that passes, so that the
+# list cannot rot; the rest of the line is the reason, for the reader.
+#
+#   NAME READING-OR-GAP: what runespec does, and why the book's text allows it
+
+dec.fun.clauses_astra-function-clause-constructor-shadow 126.rebind: uncaught exception Bind; rule 126 evaluates the valbind in E, where the rebound constructor is still a constructor (HaMLet agrees); Rune's reading is the Rune layer's (M4, second part)
+exp.fn_astra-constructor-scope 126.rebind: uncaught exception Bind; the same reading
+ty.overload.default_wordneg E.negation: overloaded operator not defined at type word; Figure 27 types ~ at realint, Rune and the Basis extend it to word; the Rune layer's
+ty.record.flex_program 4.11.records: unresolved flexible record at `fun getX r = #x r`; the book's program context read as the top-level declaration (HaMLet agrees); Rune resolves a generalised row by its later uses; the Rune layer's
+lex.int64_literals BASIS: unbound structure Int64; the Basis beyond the Core prelude (M7)
+ty.overload.literal_real32 BASIS: unbound structure Real32; M7
+ty.overload.literal_wide BASIS: unbound structure WideChar; M7
+ty.eqtype_basic BASIS: unbound type constructor array; M7
+ty.overload.literal_intinf BASIS: integer constant out of range for the type int; the class Int of IntInf.int is the Basis's (M7), under reading E.scon

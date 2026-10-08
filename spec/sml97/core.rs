@@ -56,7 +56,7 @@ syntax                                            (* Sections 2.1-2.5, Figure 1 
   class longtycon : LongTyCon = strid.* tycon
   class longstrid : LongStrId = strid.* strid
   (* 2.4: an identifier is alphanumeric (letters, digits, primes, underbars, starting with a letter or prime)
-     or symbolic (a non-empty sequence of ! % & $ # + - / : < = > ? @ \ ~ ` ^ | *); reserved words are excluded.
+     or symbolic (a non-empty sequence of ! % & $ # + - / : < = > ? @ \ ~ ` ^ | * ); reserved words are excluded.
      The class of an occurrence is decided by position: before a dot or in open, a strid; at the start of a
      record component, a lab; elsewhere in types, a tycon; elsewhere, a vid.  2.5: the longest next item is taken.
      2.6: infix status (infix, infixr, nonfix) pertains to a vid within the directive's scope; op cancels it;
@@ -1173,6 +1173,14 @@ reading E.scon "special constants are overloaded within their basic class"
   character constant of Char; the type is fixed as E.default fixes identifiers,
   with the class's default; the constant must then denote a value of the type.
 
+reading int.width "int and word are 63 bits wide"
+  (2.2 leaves the range of integer constants to the implementation; the Basis
+  Library's Int.precision is an implementation's.)  The integers are those of
+  Rune's VM: an int is in [~2^62, 2^62 - 1], an operation whose result is
+  outside the range raises Overflow, and a word is in [0, 2^63 - 1] with
+  arithmetic modulo 2^63.  runespec computes them as IntInf whatever the
+  width of the host's int, so that every host build gives the same answer.
+
 reading 4.11.records "flexible records are closed at the end of the top-level declaration"
   (4.11 item 1 asks the program context to determine the domain; the book
   leaves the extent of the context open.)  A row variable left by rule 38 is
@@ -1349,7 +1357,7 @@ basis overloading                                 (* Appendix E: the overloading
   APPLY(>=, {1 |-> v1, 2 |-> v2}) = true if v1 >= v2, false otherwise
 
 (* ===================================================================== *)
-(* Census (printed by `runespec-proto spec/sml97/core.rs --check-spec`)   *)
+(* Census (printed by `bin/runespec spec/sml97/core.rs --check-spec`)   *)
 (*   rules: static 1-49 (49), dynamic 90-149 (60): 109 rule texts, each    *)
 (*     number once; option expansion gives the instances the loader       *)
 (*     reports (two per <...>, four per <...> with <<...>>).               *)

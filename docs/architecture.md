@@ -112,6 +112,27 @@ Its tests are `tests/doc` (`make test-doc`): an input file and, next to it,
 what `runedoc` is expected to make of it (`.ir`, and `.md` for the page) and
 to complain about (`.diag`).
 
+
+## The reference interpreter of the specification
+
+`runespec` ([spec.md](spec.md); [plans/specification.md](plans/specification.md),
+M4) is a fourth program, built from `sources-spec.txt`: the compiler's
+utilities, its lexer and parser (a program is read as the compiler reads it,
+until the reference parser of M6), and `src/spec`. It loads the Definition
+as `spec/sml97/*.rs` writes it (`RsParse`, the loader; `Rules`, the rules as
+data), elaborates and evaluates a program by depth-first search with
+unification over those rules (`Engine`, `SpecUnify`, `Builtins` for the
+book's operations marked `builtin`, `Modules` for signature matching),
+converts Rune's AST to the book's phrases with the derived forms of Appendix
+A (`FromAst`), reports as the oracle harness of `tests/run-spec.sh` expects
+(`Errors`, `SpecExhaust` for the warnings of 4.11), prints derivations
+(`Deriv`) and the census of a specification, and exports rules to LaTeX
+(`Latex`) and HOL4 (`Hol`, into `spec/generated/hol`). Its integers are
+`IntInf` under the spec's reading `int.width`, so that every host build and
+`bin/runespec` (the interpreter compiled by `bin/rune`, on `runevm`) run a
+program to the same bytes, which `make check-cross` verifies; `make
+check-spec` runs the Core programs of `tests/lang` through it.
+
 ## Modules
 
 Signatures and functors exist only at compile time. A signature elaborates

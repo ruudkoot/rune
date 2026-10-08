@@ -197,7 +197,8 @@ through an oracle command and judges the answer; `tests/spec/README.md`
 is the contract in full; `make check-spec-harness` runs the harness with
 the stub oracle, which is Rune itself (`tests/spec/oracle-rune.sh`:
 compile with `bin/rune-stack`, run with `runevm-stack --checked`, as
-`tests/run-tests.sh` does), until the runespec engine replaces it.
+`tests/run-tests.sh` does); `make check-spec` runs it with runespec
+itself (`tests/spec/oracle-runespec.sh`, `bin/runespec`), since M4.
 
 **What is compared.** The same five things as `tests/run-tests.sh:4-14`,
 with the diagnostics normalised: a program of `tests/lang` passes when the

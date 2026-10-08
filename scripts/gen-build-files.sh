@@ -2,7 +2,8 @@
 # Generate per-compiler build files from the source lists.
 # Usage: scripts/gen-build-files.sh [ROOT_DIR]
 # For every program (rune from sources.txt, runedoc from sources-doc.txt,
-# runeopt from sources-opt.txt, runeisa from sources-isa.txt)
+# runeopt from sources-opt.txt, runeisa from sources-isa.txt, runespec from
+# sources-spec.txt)
 # produces build/PROG.mlb (MLton), build/PROG.cm (SML/NJ),
 # build/PROG-polyml-build.sml (Poly/ML, run from ROOT; polyml-build.sml for
 # rune), build/PROG-mlkit.mlb (MLKit) and, once, build/config.sml.
@@ -68,6 +69,7 @@ gen rune sources.txt "" polyml-build.sml
 gen runedoc sources-doc.txt runedoc- runedoc-polyml-build.sml
 gen runeopt sources-opt.txt runeopt- runeopt-polyml-build.sml
 gen runeisa sources-isa.txt runeisa- runeisa-polyml-build.sml
+gen runespec sources-spec.txt runespec- runespec-polyml-build.sml
 
 # --- Config -----------------------------------------------------------------
 # The one place the version is written. The compiler reads it from
@@ -92,4 +94,4 @@ cat > runtime/version.h <<EOC
 #endif
 EOC
 
-echo "generated build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runedoc.mlb build/runedoc.cm build/runedoc-polyml-build.sml build/runedoc-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/config.sml runtime/version.h"
+echo "generated build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runedoc.mlb build/runedoc.cm build/runedoc-polyml-build.sml build/runedoc-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runespec.mlb build/runespec.cm build/runespec-polyml-build.sml build/runespec-mlkit.mlb build/config.sml runtime/version.h"

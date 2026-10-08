@@ -34,6 +34,10 @@
 #                 _overload), kinds `budget` and `extension` of
 #                 tests/spec/kinds.txt; the book accepts the program, or
 #                 rejects it for another reason
+#   TIME          a program the reference interpreter runs correctly but
+#                 too slowly for make check: the engine's constant on a
+#                 loop of a million iterations (docs/plans/specification.md,
+#                 M3's gate, with its three remedies left to M4)
 #
 # tests/run-spec.sh reads the first word of each line; the rest is for the
 # reader.
@@ -94,3 +98,6 @@ err.pat_astra-analysis-limit RUNE: the --match-work budget; the book's match ana
 err.ty_astra-inference-limit RUNE: the --type-work budget; the book accepts the program
 err.prim_forbidden RUNE: the _prim extension; the book has no such form
 err.overload_noprim RUNE: the _overload extension; the book has no such form
+
+exp.while_loop TIME: a million-iteration while loop; 5 to 6 minutes at M3 (GATE-REPORT.md); the owner decides
+dec.fun.clauses_astra-tail-loop TIME: a million-iteration tail-recursive loop; 5 to 6 minutes at M3 (GATE-REPORT.md); the owner decides

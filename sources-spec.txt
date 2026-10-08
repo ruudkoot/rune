@@ -1,0 +1,39 @@
+# Ordered list of the sources of runespec, the reference interpreter of the
+# specification (docs/plans/specification.md, M4; docs/spec.md): the
+# compiler's utilities, its lexer and parser with the elaborator's types
+# that the AST names, then src/spec: the objects as terms, the unifier, the
+# rule language and its loader, the builtins, the engine, the derivations,
+# Rune's AST to phrase terms, the initial basis, and the LaTeX and HOL4
+# backends; the entry points are src/main/runespec-*-main.sml.
+# scripts/gen-build-files.sh makes the build files of every host from this
+# list -- edit only this file. The rules of sources.txt hold here too.
+src/util/scon.sml
+src/util/ordmap.sml
+src/util/inttable.sml
+src/util/source.sml
+src/util/error.sml
+src/util/pass.sml
+src/frontend/token.sml
+src/frontend/lexer.sml
+src/elab/types.sml
+src/core/ty.sml
+src/elab/overload.sml
+src/frontend/ast.sml
+src/frontend/fixity.sml
+src/frontend/parser.sml
+src/spec/term.sml
+src/spec/specunify.sml
+src/spec/rules.sml
+src/spec/rsparse.sml
+src/spec/pretty.sml
+src/spec/builtins.sml
+src/spec/modules.sml
+src/spec/engine.sml
+src/spec/deriv.sml
+src/spec/specexhaust.sml
+src/spec/errors.sml
+src/spec/fromast.sml
+src/spec/basis.sml
+src/spec/latex.sml
+src/spec/hol.sml
+src/spec/specmain.sml

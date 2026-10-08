@@ -5,7 +5,7 @@
 #                   Poly/ML, MLKit) under ~/.local/rune-hosts; needed once,
 #                   before anything else
 #   make            build bin/rune (the self-hosted compiler), bin/runevm, bin/runevm-stack, and
-#                   bin/runedoc and bin/runeopt, which the compiler compiles
+#                   bin/runedoc, bin/runeopt and bin/runespec, which the compiler compiles
 #   make mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit   build the compiler with one of them
 #   make host-builds  build the compiler with all six
 #   make vm         build bin/runevm (runtime/register, the register bytecode's VM) and bin/runevm-stack
@@ -20,6 +20,8 @@
 #   make check-cross  verify all six builds emit byte-identical bytecode
 #   make check-positions  verify every instruction names a line that exists
 #   make check-docs verify docs/language.md, tests and .def files are in sync
+#   make spec       write the generated files of the specification again (spec/generated); make check-spec verifies them
+#                   and runs the Core programs through runespec, the reference interpreter
 #   make test-basis run the Basis Library suite (tests/basis) with bin/rune
 #   make perf-check verify the instruction and allocation budgets (tests/perf)
 #   make test-stress  both suites with a collection before every GC_STRESS-th
@@ -98,7 +100,8 @@ GEN_C    := runtime/isa.h runtime/stack/opcodes.h runtime/prims_table.h runtime/
 SOURCES_DOC := $(shell grep -v '^[[:space:]]*\#' sources-doc.txt | grep -v '^[[:space:]]*$$')
 SOURCES_OPT := $(shell grep -v '^[[:space:]]*\#' sources-opt.txt | grep -v '^[[:space:]]*$$')
 SOURCES_ISA := $(shell grep -v '^[[:space:]]*\#' sources-isa.txt | grep -v '^[[:space:]]*$$')
-BUILDGEN := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runedoc.mlb build/runedoc.cm build/runedoc-polyml-build.sml build/runedoc-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/config.sml runtime/version.h
+SOURCES_SPEC := $(shell grep -v '^[[:space:]]*\#' sources-spec.txt | grep -v '^[[:space:]]*$$')
+BUILDGEN := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runedoc.mlb build/runedoc.cm build/runedoc-polyml-build.sml build/runedoc-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runespec.mlb build/runespec.cm build/runespec-polyml-build.sml build/runespec-mlkit.mlb build/config.sml runtime/version.h
 
 # The core VM is ISO C99; what needs the operating system is in runtime/sys/sys.h and
 # one of its implementations. `make SYS=none` builds without POSIX, and the
@@ -139,9 +142,9 @@ BOOT_SRCS := build/config.sml $(SOURCES) src/main/rune-main.sml
 BOOTHOST ?= mlton
 RUNE_HEAP ?= 67108864
 
-.PHONY: spec-cal spec-parse spec-prims check-spec-prims check-spec-harness isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
+.PHONY: spec check-spec runespec runespec-host-builds spec-parse spec-prims check-spec-prims check-spec-harness isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
 
-all: vm boot runedoc runeopt
+all: vm boot runedoc runeopt runespec
 
 # ---------------------------------------------------------------- environment
 # `make doctor` reports on everything. Targets depend (order-only) on a stamp
@@ -167,7 +170,7 @@ build/.doctor-%: scripts/doctor.sh
 # ---------------------------------------------------------------- generated
 gen: $(BUILDGEN)
 
-$(BUILDGEN) &: sources.txt sources-doc.txt sources-opt.txt sources-isa.txt scripts/gen-build-files.sh
+$(BUILDGEN) &: sources.txt sources-doc.txt sources-opt.txt sources-isa.txt sources-spec.txt scripts/gen-build-files.sh
 	sh scripts/gen-build-files.sh "$(ROOT)"
 
 # The instruction sets are described in src/isa (docs/plans/middle-end.md,
@@ -213,7 +216,7 @@ polyml: bin/rune-polyml
 
 mlkit: bin/rune-mlkit
 
-host-builds: mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit runedoc-host-builds runeopt-host-builds
+host-builds: mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit runedoc-host-builds runeopt-host-builds runespec-host-builds
 
 bin/rune-mlton.bin: $(BUILDGEN) $(SOURCES) $(GEN_SML) src/main/mlton-main.sml | build/.doctor-mlton
 	@mkdir -p bin
@@ -376,6 +379,58 @@ bin/runeopt-mlkit: bin/runeopt-mlkit.bin Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-mlkit.bin" --runtime "$$d/../build" "$$@"\n' > $@
 	chmod +x $@
 
+# ---------------------------------------------------------------- runespec
+# The reference interpreter of the specification (docs/plans/specification.md
+# M4, docs/spec.md): the sources of sources-spec.txt, built like runedoc by
+# every host and by the compiler itself (bin/runespec, on runevm). It takes
+# no --lib: the spec files and the prelude are named on its command line.
+# The SML/NJ builds come after runeopt's, and the MLKit one after runeopt's,
+# for the reason runedoc's do.
+runespec-host-builds: bin/runespec-mlton bin/runespec-smlnj-legacy bin/runespec-smlnj32 bin/runespec-smlnj-dev bin/runespec-polyml bin/runespec-mlkit
+
+bin/runespec-mlton.bin: $(BUILDGEN) $(SOURCES_SPEC) src/main/runespec-mlton-main.sml | build/.doctor-mlton
+	@mkdir -p bin
+	$(MLTON) -output $@ build/runespec.mlb
+
+bin/runespec-mlton: bin/runespec-mlton.bin Makefile
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runespec-mlton.bin" "$$@"\n' > $@
+	chmod +x $@
+
+bin/runespec-smlnj-legacy: $(BUILDGEN) $(SOURCES_SPEC) Makefile | build/.doctor-smlnj-legacy bin/runeopt-smlnj32
+	@mkdir -p bin
+	$(MLBUILD) build/runespec.cm SpecMain.main bin/runespec-smlnj-legacy.heap
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runespec-smlnj-legacy.heap" "$$@"\n' "$(SMLNJ)" > $@
+	chmod +x $@
+
+bin/runespec-smlnj32: $(BUILDGEN) $(SOURCES_SPEC) Makefile | build/.doctor-smlnj32 bin/runespec-smlnj-legacy
+	@mkdir -p bin
+	$(MLBUILD32) build/runespec.cm SpecMain.main bin/runespec-smlnj32.heap
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runespec-smlnj32.heap" "$$@"\n' "$(SMLNJ32)" > $@
+	chmod +x $@
+
+bin/runespec-smlnj-dev: $(BUILDGEN) $(SOURCES_SPEC) Makefile | build/.doctor-smlnj-dev bin/runeopt-smlnj-dev
+	@mkdir -p bin
+	cm=$$(sh scripts/smlnj-dev-root.sh build/runespec.cm); \
+	  $(MLBUILD_DEV) "$$cm" SpecMain.main bin/runespec-smlnj-dev.heap
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runespec-smlnj-dev.heap" "$$@"\n' "$(SMLNJ_DEV)" > $@
+	chmod +x $@
+
+bin/runespec-polyml.bin: $(BUILDGEN) $(SOURCES_SPEC) src/main/runespec-polyml-main.sml | build/.doctor-polyml
+	@mkdir -p bin
+	$(POLYC) -o $@ build/runespec-polyml-build.sml
+
+bin/runespec-polyml: bin/runespec-polyml.bin Makefile
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runespec-polyml.bin" "$$@"\n' > $@
+	chmod +x $@
+
+bin/runespec-mlkit.bin: $(BUILDGEN) $(SOURCES_SPEC) src/main/runespec-mlkit-main.sml | build/.doctor-mlkit bin/runeopt-mlkit.bin
+	@mkdir -p bin
+	$(MLKIT_BUILD) -o $@ build/runespec-mlkit.mlb
+
+bin/runespec-mlkit: bin/runespec-mlkit.bin Makefile
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runespec-mlkit.bin" "$$@"\n' > $@
+	chmod +x $@
+
 # ---------------------------------------------------------------- VM
 vm: bin/runevm-stack bin/runevm
 
@@ -512,14 +567,47 @@ check-layouts:
 	sh tests/layouts/check.sh $(notdir $(CC))
 
 # ---------------------------------------------------------------- runespec (docs/plans/specification.md)
-# The H1 calibration engine of M1, kept for its numbers
-# (tools/spec-cal/RESULTS.md): MLton only, not built by `make` nor run by
-# `make check`, deleted at M4.
-SPEC_CAL_SRCS := $(shell sed -e 's|^\.\./\.\./||' -e '/^src\//!s|^|tools/spec-cal/|' tools/spec-cal/sources.txt)
-tools/spec-cal/runespec-cal: tools/spec-cal/runespec-cal.mlb $(SPEC_CAL_SRCS)
-	MLTON=$(MLTON) sh tools/spec-cal/build.sh
-spec-cal: tools/spec-cal/runespec-cal
-	bash tools/spec-cal/run-all.sh
+# The specification: spec/sml97/*.rs is the book, spec/ext/*.rs the
+# extensions, spec/sml97/prelude.sml the SML the interpreter elaborates at
+# start-up. `make spec` writes the generated files again with runespec
+# built by MLton: the HOL4 export of M3's 20 rules, spec/generated/hol
+# (committed, with its hand-written Holmakefile). `make check-spec`, part
+# of make check, holds the specification to the loader (--check-spec on the
+# sml97 files and on each extension over them, with no loader warning),
+# the generated files to the sources, and the engine to the Core programs
+# of tests/lang through the oracle harness (tests/spec/core-programs.txt,
+# with the failures the roadmap files in tests/spec/core-expected-failures.txt).
+# The census runs on bin/runespec, the interpreter compiled by the
+# self-hosted compiler and run on runevm; the harness runs on the MLton
+# build, since runevm is about ten times slower on this engine and one
+# Core program then needs seven minutes where make check allows a few
+# (`make check-spec RUNESPEC=bin/runespec` is the slow run on the
+# self-hosted build, which scripts/check-spec-cross.sh holds to the same
+# output as the MLton build's in any case).
+SPEC_SML97 := spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs
+SPEC_EXT := $(wildcard spec/ext/*.rs)
+SPEC_HOL_RULES := 1-15,17,20,26,28,29
+RUNESPEC ?= bin/runespec-mlton
+
+spec: bin/runespec-mlton
+	bin/runespec-mlton $(SPEC_SML97) --hol $(SPEC_HOL_RULES) --out spec/generated/hol
+
+check-spec: bin/runespec-mlton bin/runespec $(RUNESPEC) vm
+	@mkdir -p tests/out/spec
+	@for files in "$(SPEC_SML97)" $(foreach e,$(SPEC_EXT),"$(SPEC_SML97) $(e)"); do \
+	  bin/runespec $$files --check-spec > tests/out/spec/check-spec.out || { echo "check-spec: the loader failed on $$files"; exit 1; }; \
+	  grep '^warnings: 0 loader' tests/out/spec/check-spec.out > /dev/null || \
+	    { echo "check-spec: loader warnings on $$files:"; grep '^  warning:' tests/out/spec/check-spec.out; exit 1; }; \
+	  echo "check-spec: $$files: $$(grep '^warnings:' tests/out/spec/check-spec.out)"; \
+	done
+	@rm -rf tests/out/spec/hol && mkdir -p tests/out/spec/hol
+	@bin/runespec-mlton $(SPEC_SML97) --hol $(SPEC_HOL_RULES) --out tests/out/spec/hol > /dev/null
+	@for f in SpecPreludeScript.sml SpecObjScript.sml SpecRulesScript.sml; do \
+	  cmp -s tests/out/spec/hol/$$f spec/generated/hol/$$f || { echo "check-spec: spec/generated/hol/$$f is not what runespec --hol gives: run make spec"; exit 1; }; \
+	done
+	@echo "check-spec: spec/generated/hol is what runespec --hol gives"
+	RUNESPEC=$(RUNESPEC) sh tests/run-spec.sh --oracle "sh tests/spec/oracle-runespec.sh" -j $(JOBS) --out tests/out/spec/harness \
+	  --only tests/spec/core-programs.txt --expect tests/spec/core-expected-failures.txt
 
 # The parser experiment of D5 (M1): an Earley parser over Appendix B's
 # grammar with the named filters, counting the parses of every program of
@@ -546,9 +634,10 @@ spec-prims: bin/spec-prims
 check-spec-prims: bin/spec-prims
 	bin/spec-prims --root . --check
 
-# The oracle harness of D10, run with the stub oracle (Rune itself) until
-# runespec exists (docs/testing.md, "The specification oracle"); part of
-# make check.
+# The oracle harness of D10 with the stub oracle (Rune itself), which keeps
+# the harness's own plumbing checked on every program (docs/testing.md,
+# "The specification oracle"); check-spec above runs the real oracle on the
+# Core rows. Part of make check.
 check-spec-harness: $(RUNE) vm check-spec-prims
 	sh tests/run-spec.sh -j $(JOBS) --rune $(RUNE_STACK) --vm $(RUNEVM)
 
@@ -779,7 +868,7 @@ test-all: host-builds vm | build/.doctor-check
 	  sh tests/run-tests.sh -j $(JOBS) --rune build/rune-stack-$$c --vm bin/runevm-stack || exit 1; \
 	done
 
-check-cross: host-builds bin/rune-boot bin/runedoc-boot bin/rune.stack.rbc bin/runedoc.stack.rbc bin/runeopt.stack.rbc | build/.doctor-check
+check-cross: host-builds bin/rune-boot bin/runedoc-boot bin/runespec bin/rune.stack.rbc bin/runedoc.stack.rbc bin/runeopt.stack.rbc | build/.doctor-check
 	sh scripts/check-cross.sh -j $(JOBS)
 
 # Every instruction says where it came from, and the line is one the file has.
@@ -1087,6 +1176,21 @@ bin/runeopt: bin/runeopt-boot
 
 runeopt: bin/runeopt
 
+# runespec compiled by the self-hosted compiler: bin/runespec runs it on runevm.
+SPEC_SRCS := build/config.sml $(SOURCES_SPEC) src/main/runespec-rune-main.sml
+
+bin/runespec.rbc: bin/rune bin/rune.rbc $(SPEC_SRCS)
+	bin/rune -o $@ $(SPEC_SRCS)
+
+bin/runespec-boot: bin/runespec.rbc Makefile
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" --heap-size $(RUNE_HEAP) "$$d/runespec.rbc" "$$@"\n' > $@
+	chmod +x $@
+
+bin/runespec: bin/runespec-boot
+	ln -sf runespec-boot $@
+
+runespec: bin/runespec
+
 bootstrap: bin/rune-boot bin/rune.stack.rbc
 	bin/rune-boot -o bin/rune.stage2.rbc $(BOOT_SRCS)
 	cmp bin/rune.rbc bin/rune.stage2.rbc
@@ -1098,7 +1202,7 @@ bootstrap: bin/rune-boot bin/rune.stack.rbc
 # keeps JOBS CPUs busy by itself. bootstrap is a single process, so it runs
 # alongside the suite.
 check:
-	@$(MAKE) --no-print-directory host-builds vm boot runedoc runeopt
+	@$(MAKE) --no-print-directory host-builds vm boot runedoc runeopt runespec
 	@$(MAKE) --no-print-directory test bootstrap
 	@$(MAKE) --no-print-directory test-doc
 	@$(MAKE) --no-print-directory test-lib
@@ -1115,7 +1219,7 @@ check:
 	@$(MAKE) --no-print-directory perf-check
 	@$(MAKE) --no-print-directory bench-smoke
 	@$(MAKE) --no-print-directory check-positions
-	@$(MAKE) --no-print-directory check-cross check-docs check-isa check-spec-harness
+	@$(MAKE) --no-print-directory check-cross check-docs check-isa check-spec-harness check-spec
 
 clean:
 	rm -rf bin build tests/out

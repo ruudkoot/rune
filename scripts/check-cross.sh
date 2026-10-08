@@ -3,8 +3,10 @@
 # self-hosted builds of the compiler produce byte-identical bytecode for every test program, the
 # examples, the programs of the Basis Library suite, the compiler itself,
 # runedoc and runeopt, that the builds of runedoc (scripts/check-doc-cross.sh)
-# write the same documentation, and that the builds of runeopt
-# (scripts/check-opt-cross.sh) say the same of the same programs.
+# write the same documentation, that the builds of runeopt
+# (scripts/check-opt-cross.sh) say the same of the same programs, and that
+# the builds of runespec (scripts/check-spec-cross.sh) run the same programs
+# to the same output.
 #   scripts/check-cross.sh [-j N]
 # Programs are checked N at a time (default: all available CPUs), each by a
 # worker, `check-cross.sh --one PROGRAM`, which writes its outcome to
@@ -140,4 +142,5 @@ done
 echo "check-cross: $count programs produce identical bytecode with all builds ($builds)"
 sh scripts/check-doc-cross.sh || status=1
 sh scripts/check-opt-cross.sh || status=1
+sh scripts/check-spec-cross.sh || status=1
 exit $status

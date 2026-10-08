@@ -172,7 +172,7 @@ misfiles HaMLet's wording.
 ### READING (6 rows, 3 readings)
 
 Three places where the book is open or defective and the two chose
-differently. The four readings M3 named (`tools/spec-proto/M3-STATUS.md`)
+differently. The four readings M3 named (`spec/notes/M3-STATUS.md`)
 were `val rec` over a constructor, `~` at word, flexible records closed per
 top-level declaration, and `4.4.closed`; the differential confirms the
 first and shows the third and fourth as two-sided (HaMLet is stricter than

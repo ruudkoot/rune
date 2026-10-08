@@ -73,6 +73,21 @@ keep these invariants:
   `src/isa/stack.sml` if the file layout changes; a change to the
   instructions or the primitives changes the fingerprint of the instruction
   set by itself, which the `.rbc` and images carry.
+* **The specification** (`spec/`, `docs/spec.md`; `docs/plans/specification.md`)
+  changes only with `make check-spec` green: a change to `spec/sml97/*.rs`,
+  `spec/ext/*.rs`, `spec/sml97/prelude.sml` or `src/spec/` keeps
+  `runespec --check-spec` free of loader warnings on every file, keeps the
+  Core programs of `tests/spec/core-programs.txt` passing through the
+  oracle harness (a program that newly fails for a reason the roadmap files
+  goes on `tests/spec/core-expected-failures.txt` with that reason, never
+  silently), and regenerates the committed generated files with `make spec`
+  (`spec/generated/hol`), which `make check-spec` refuses when stale. The
+  text of a rule is the book's and is never changed to make a program pass:
+  what the book leaves open is a `reading`, what Rune does differently is
+  the Rune layer's (D12), and what runs beside the rules is the `execution`
+  section. `src/spec` follows the portability rules of `docs/building.md`
+  as the compiler does (its integers are `IntInf`), and `make check-cross`
+  holds the seven builds of `runespec` to the same output.
 * **Native code** (`runeopt`, `docs/native.md`): an instruction has,
   beside its description and body in `src/isa/stack.sml` (from which the
   interpreter's case and its stack effect are generated), a template in

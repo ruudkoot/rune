@@ -1,0 +1,27 @@
+# spec/notes: the records of the prototype milestones
+
+The documents the prototype engine of `docs/plans/specification.md` left
+behind when M4 moved it into the tree as `runespec` (`src/spec`,
+`bin/runespec`; `docs/spec.md` is the language, `docs/building.md` the
+targets). They are kept as written, with the paths of their time:
+`tools/spec-proto/runespec-proto` is now `bin/runespec`, `tools/spec-proto/`
+is `src/spec/`, `tools/spec-proto/hol` is `spec/generated/hol`, and the
+calibration engine `tools/spec-cal` is gone, its numbers in
+`spec/specimens/calibration.md`.
+
+| file | what |
+|---|---|
+| `GATE-REPORT.md` | M3's gate report (2026-10-08): the three passes, the results on the harness (157 of 167 Core programs, 0 holes), the feasibility condition against the two loops, every number of M1 measured again, D2/D3/D6/D7 against the evidence, what M4 carries over and redoes, the 20-rule HOL4 export |
+| `M3-STATUS.md` | the running status of M3's passes, with the counts and timings of each |
+| `M3-TODO.md` | the list M3 worked from, with what was left for M4 |
+| `engine.md` | the engine as M3 left it: what the oracle prints, the vocabulary of rejections and the kinds of `tests/spec/kinds.txt`, the engine's additions beyond the rule text, the Modules pass, the derivation format, the HOL4 export; still the reference for `runespec --oracle`, read with the paths above |
+
+What M4's first part changed beside the paths: integers and words are `IntInf`
+under reading `int.width` (the prototype needed MLton's `-default-type int64`;
+every host now agrees to the byte, `scripts/check-spec-cross.sh`); the prelude
+is the file `spec/sml97/prelude.sml`, read at start-up; the loader warns on an
+unknown section keyword, on a `premise` line without a kind word and on a
+`convention` of an unknown kind, and `tail rule` and `except rule` address a
+labelled rule (`54a`, `L4`) by its label; `tests/spec/core-programs.txt` and
+`tests/spec/core-expected-failures.txt` hold the gate's results under
+`make check-spec`.

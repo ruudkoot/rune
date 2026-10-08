@@ -2,7 +2,7 @@
 # The specification oracle harness (docs/testing.md, "The specification
 # oracle"; docs/plans/specification.md, D10):
 #   tests/run-spec.sh [--oracle CMD] [--rune BIN] [--vm BIN] [--skip FILE]
-#                     [--out DIR] [--only FILE] [-j N] [FILTER]
+#                     [--out DIR] [--only FILE] [--expect FILE] [-j N] [FILTER]
 #
 # Runs every program of tests/lang and tests/errors that tests/spec-skip.txt
 # (or --skip FILE) leaves in through the oracle, `CMD PROG.sml [ARGS...]`
@@ -14,6 +14,11 @@
 # `--only FILE` restricts the run to the programs whose names (one per line,
 # `#` comments allowed) FILE lists, since a FILTER is a substring and the
 # rows of tests/lang overlap as substrings (`ty.` is in `err.wheretype_arity`).
+# `--expect FILE` names the programs that must FAIL (one per line, the name
+# first, then the reason: tests/spec/core-expected-failures.txt): a listed
+# program that fails is reported `XFAIL NAME: why` and is not a failure of
+# the run; a listed program that passes is reported `FAIL NAME: passed, but
+# listed in FILE` and is one, so that the list cannot rot.
 #
 # tests/lang/<id>_<name>.sml: the oracle gets the words of .args and the
 #   .stdin file (else /dev/null); it passes when its standard output equals
@@ -30,8 +35,9 @@
 # HOLE; the holes on the tests' side (.cwarn, .expected) are counted over
 # every program, skipped or not, since the table is to cover them all.
 # Results are `PASS NAME` or `FAIL NAME: why` per program, in file order, then
-# `run-spec: passed N, failed M, skipped K, holes H`; the exit status is 0
-# only with no failure and no hole. Tests run N at a time (default: all
+# `run-spec: passed N, failed M, skipped K, holes H` (with `expected failures
+# X` after `failed` under --expect); the exit status is 0 only with no
+# failure and no hole. Tests run N at a time (default: all
 # available CPUs), each in a worker `run-spec.sh ... --one SRC` that writes
 # its outcome to $out/<name>.result.
 set -u
@@ -47,6 +53,7 @@ outdir=tests/out/spec
 jobs=""
 one=""
 only=""
+expect=""
 filter=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -58,7 +65,8 @@ while [ $# -gt 0 ]; do
     -j) jobs=$2; shift 2 ;;
     --one) one=$2; shift 2 ;;
     --only) only=$2; shift 2 ;;
-    -*) echo "usage: $0 [--oracle CMD] [--rune BIN] [--vm BIN] [--skip FILE] [--out DIR] [--only FILE] [-j N] [FILTER]" >&2; exit 2 ;;
+    --expect) expect=$2; shift 2 ;;
+    -*) echo "usage: $0 [--oracle CMD] [--rune BIN] [--vm BIN] [--skip FILE] [--out DIR] [--only FILE] [--expect FILE] [-j N] [FILTER]" >&2; exit 2 ;;
     *) filter=$1; shift ;;
   esac
 done
@@ -179,6 +187,14 @@ if [ -n "$only" ]; then
 fi
 is_only() { [ -z "$only" ] || case "$onlynames" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
+# The programs of --expect FILE, which must fail.
+expectnames=""
+if [ -n "$expect" ]; then
+  [ -f "$expect" ] || { echo "run-spec: no such file: $expect" >&2; exit 2; }
+  expectnames=" $(sed -e 's/#.*//' -e 's/[[:space:]].*//' "$expect" | grep -v '^$' | tr '\n' ' ') "
+fi
+is_expected() { [ -n "$expect" ] && case "$expectnames" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
 tests=""
 all=""
 for src in tests/lang/*.sml tests/errors/*.sml; do
@@ -222,17 +238,30 @@ fi
 
 pass=0
 fail=0
+xfail=0
 failed=""
 for src in $tests; do
   name=$(basename "$src" .sml)
   result=$(head -1 "$out/$name.result" 2> /dev/null)
   case "$result" in
-    PASS) echo "PASS $name"; pass=$((pass + 1)) ;;
+    PASS)
+      if is_expected "$name"; then
+        echo "FAIL $name: passed, but listed in $expect"
+        fail=$((fail + 1))
+        failed="$failed $name"
+      else
+        echo "PASS $name"; pass=$((pass + 1))
+      fi ;;
     *)
       [ -n "$result" ] || result="FAIL $name: no result"
-      echo "$result"
-      fail=$((fail + 1))
-      failed="$failed $name"
+      if is_expected "$name"; then
+        echo "X$result"
+        xfail=$((xfail + 1))
+      else
+        echo "$result"
+        fail=$((fail + 1))
+        failed="$failed $name"
+      fi
       ;;
   esac
   if [ -f "$out/$name.result" ]; then
@@ -242,6 +271,10 @@ for src in $tests; do
   fi
 done
 
-echo "run-spec: passed $pass, failed $fail, skipped $nskip, holes $holes"
+if [ -n "$expect" ]; then
+  echo "run-spec: passed $pass, failed $fail, expected failures $xfail, skipped $nskip, holes $holes"
+else
+  echo "run-spec: passed $pass, failed $fail, skipped $nskip, holes $holes"
+fi
 [ -n "$failed" ] && echo "failed:$failed"
 [ "$fail" = 0 ] && [ "$holes" = 0 ]

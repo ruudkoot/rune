@@ -5,25 +5,29 @@ once, under `spec/`, so that one text can be run, checked, typeset and
 exported. A `.rs` file is the book's chapters as sections: the grammar,
 the semantic objects, the operations, the judgement forms, the rules as
 the book prints them, and beside them what the book leaves open (the
-`execution` table and the `reading`s). What exists today is the prototype
-engine `tools/spec-proto/runespec-proto`: it loads the files, runs a
-program through the rules as the oracle of `tests/run-spec.sh`
-(`--oracle`), prints the census and the warnings of a specification
-(`--check-spec`), prints derivation trees (`--derive`) and one rule in
-the book's LaTeX macros (`--latex N`, a printer, not the document
-backend). The HOL4 export is being added at M3. The LaTeX document, the
-Lean 4, Rocq and Isabelle exports, the parser generator and the layer
-composer are planned ([plans/specification.md](plans/specification.md),
-D5, D8, D9, D12). This page is the language as the loader accepts it
-after M3; M4 revises it. Where `spec/sml97/README.md` and the loader
-`tools/spec-proto/rsparse.sml` disagree, the loader wins, and the page
-says so.
+`execution` table and the `reading`s). The tool is `runespec` (`src/spec`,
+built by every host and by Rune itself: `bin/runespec`, [building.md](building.md)):
+it loads the files, runs a program through the rules as the oracle of
+`tests/run-spec.sh` (`--oracle`), prints the census and the warnings of a
+specification (`--check-spec`), prints derivation trees (`--derive`), one
+rule in the book's LaTeX macros (`--latex N`, a printer, not the document
+backend) and the HOL4 export of chosen rules (`--hol`, into
+`spec/generated/hol`). The LaTeX document, the Lean 4, Rocq and Isabelle
+exports, the parser generator and the layer composer are planned
+([plans/specification.md](plans/specification.md), D5, D8, D9, D12). This
+page is the language as the loader accepts it after M4's first part; the
+layer composer (M4's second part) revises the header. Where
+`spec/sml97/README.md` and the loader `src/spec/rsparse.sml` disagree, the
+loader wins, and the page says so. `make check-spec` holds the files to the
+loader and the engine to the Core programs of `tests/lang`
+([building.md](building.md); AGENTS.md says what a change must keep).
 
 Neighbouring pages: `spec/sml97/README.md` is what the writers found
-putting the book into the language; `tools/spec-proto/README.md` is the
-engine and its error vocabulary; `tests/spec/README.md` is the oracle
-contract; [testing.md](testing.md), *The specification oracle*, is how
-the harness judges a run.
+putting the book into the language; `spec/notes/engine.md` is the engine
+as M3 left it and its error vocabulary (with `spec/notes/README.md` for the
+paths that moved); `tests/spec/README.md` is the oracle contract;
+[testing.md](testing.md), *The specification oracle*, is how the harness
+judges a run.
 
 ## The shape of a file
 
@@ -38,8 +42,10 @@ word is the keyword and the indented lines after it are its body
 (`rsparse.sml:90`). The keywords are `spec`, `syntax`, `grammar`,
 `objects`, `metavars`, `define`, `semantics`, `judgement`, `convention`,
 `rule`, `derived`, `fixity`, `execution`, `reading`, `restriction` and
-`basis`. A keyword the loader does not know opens a section it ignores
-without a word. Sections may come in any order and as many times as
+`basis`. A keyword the loader does not know opens a section it ignores,
+with the warning `unknown section keyword` (which is how a comment closed
+early by a `*)` in its text was found in `core.rs`). Sections may come in
+any order and as many times as
 needed: the loader runs four passes over all the files, the classes
 (`syntax`, `objects`, `metavars`, the grammar's left-hand sides) first,
 then the grammar and the defines, then the judgements, conventions,
@@ -223,8 +229,8 @@ f`, `tynames tau`, `Clos VE`) or with parentheses (`APPLY(b, v)`,
 the roadmap, written as the book writes the definition (`iff`, `if`,
 `otherwise`, `for some`); the prototype keeps it as text and does not
 interpret it, so every operation the engine needs is also code in
-`tools/spec-proto/builtins.sml` or `modules.sml`, whether the spec says
-`builtin` or not (`tools/spec-proto/M3-STATUS.md`, item 5). The
+`src/spec/builtins.sml` or `modules.sml`, whether the spec says
+`builtin` or not (`spec/notes/M3-STATUS.md`, item 5). The
 roadmap's budget is for the `builtin`s: 15 for the Core and 10 more for
 Modules, reported at every milestone (`plans/specification.md`, risk
 10); the files declare 14 (13 Core, 1 Modules), the engine implements
@@ -288,7 +294,8 @@ The header is `rule LABEL "name"`, with `: class` at its end where the
 text alone is another rule's (`rule 3 "record" : atexp` against rule
 45). The label is the book's number, or a label of an extension (`54a`,
 `L1`), which the loader numbers 0: such a rule is outside the census
-ranges and cannot be named by `tail rule` or `except rule`. The body is
+ranges of numbers, but the census, the derivations (`[rule L4]`), `tail
+rule` and `except rule` name it by its label. The body is
 the premises, a line of dashes, the conclusion (which may continue on
 indented lines, as rule 29's does), and `comment "..."`, our own short
 note and never the book's comment paragraphs (`rsparse.sml:997`).
@@ -358,7 +365,7 @@ fresh, function, check, lookup), the `after` flag, the conclusion. The
 engine searches the rules whose conclusion unifies with the goal in rule
 order, left to right over the premises, backtracking over a trail; the
 dynamic semantics takes the first derivation and does not return to its
-choice points (`tools/spec-proto/README.md`, *The engine's additions*).
+choice points (`spec/notes/engine.md`, *The engine's additions*).
 The kinds come from the `execution` section, below.
 
 ## `convention`
@@ -369,14 +376,15 @@ The kinds come from the `execution` section, below.
 The state convention and the exception convention of 6.7, declared once
 and expanded by the engine, never by the author. The loader takes the
 class after the colon of `state` as the class of an explicit state in a
-rule, and the `rule N` numbers after `packets` as the rules the packet
+rule, and the `rule L` labels after `packets` as the rules the packet
 convention exempts (`rsparse.sml:1090`). Under `state`, the engine
 threads the state through the premises of a rule written without it,
 left to right; under `packets`, a premise whose result is a packet
 aborts the rule and the packet is the rule's result, except in rule 104,
 where a packet from `exp` goes to rules 105 and 106. `spec/ext/effects.rs`
 declares `convention effect eps : Effect union over premises`; the loader
-records it as text, and no engine expands it.
+records it as text, and no engine expands it. A convention of any other
+kind is the warning `convention of an unknown kind`.
 
 ## `derived`
 
@@ -389,7 +397,7 @@ Each line is `derived CLASS FORM ==> EQUIVALENT`, with a quoted note
 where the book has a side condition (`"n >= 2"`, `"vid new"`); the
 `fvalbind` form of Figure 17 runs over several indented lines. The
 loader keeps the class and the text (`rsparse.sml:1116`); the 33 forms
-are counted and nothing reads them. Today `tools/spec-proto/fromast.sml`
+are counted and nothing reads them. Today `src/spec/fromast.sml`
 applies the derived forms by hand over Rune's AST; the parser backend of
 D5 would read them as rewrites.
 
@@ -413,9 +421,9 @@ own table, and the Basis Library's directives are in a comment.
 lines if need be (`rsparse.sml:1103`). Each is a named check of Section
 2.9, 3.5 or 4.11 that the engine implements beside the rules: those
 marked `warning` are reported without rejecting the program (the three
-warnings of 4.11). The checks live in `fromast.sml` and `exhaust.sml`
-and are known by these names; the vocabulary of their messages is in
-`tools/spec-proto/README.md`.
+warnings of 4.11). The checks live in `src/spec/fromast.sml` and
+`specexhaust.sml` and are known by these names; the vocabulary of their
+messages is in `spec/notes/engine.md`.
 
 ## `basis`
 
@@ -446,7 +454,7 @@ type notation of Appendix C, read by a type parser of its own
 `(ty1, ty2) tycon`, `{lab : ty}`, `forall 'a. ty`, `Lambda (). {}`;
 the right-hand side of an `APPLY` case is prose. The loader parses all
 93 entries; the engine's initial basis is still its own copy in
-`tools/spec-proto/basis.sml` (M3-STATUS, item 5), and the APPLY cases of
+`src/spec/basis.sml` (M3-STATUS, item 5), and the APPLY cases of
 the overloaded identifiers and of `spec/prims.txt` are code there.
 
 ## `execution`
@@ -487,10 +495,11 @@ most specific pattern, and a pattern metavariable matches only a
 metavariable of its own class, so `t notin T of C` (rule 80's fresh
 name) and `t notin T of B` (rule 64's check) are told apart
 (`rsparse.sml:936`). A line that is none of `mode`, `premise`,
-`equality` and `tail` is the warning `execution: unknown line`, and a
+`equality` and `tail` is the warning `execution: unknown line`, a
 judgement pattern with a kind other than `recursive` is `unknown
-judgement-premise annotation`; a side-condition pattern with no kind
-word after it is accepted and treated as unlisted. The pattern of a
+judgement-premise annotation`, and a side-condition pattern with no kind
+word after it is `premise without a kind word` (it is still read, as
+unlisted). The pattern of a
 recursive premise is read as static when it mentions `C` and dynamic
 otherwise.
 
@@ -516,9 +525,10 @@ of a class are solved (`Type by unification`, `RowType by
 row-unification`, `Effect by row-unification`). The loader skips the
 line; the unifier is the engine's.
 
-**`tail rule N[, N ...]`** declares the dynamic rules the engine runs
-under the tail-call schema of D7 (33 today: 21 in `core.rs`, 12 in
-`modules.rs`). The shape it requires (`rsparse.sml:899`): a dynamic
+**`tail rule L[, L ...]`** declares, by label, the dynamic rules the
+engine runs under the tail-call schema of D7 (33 in the sml97 files: 21 in
+`core.rs`, 12 in `modules.rs`; `L4, L5` in `spec/ext/lazy.rs`). The shape
+it requires (`rsparse.sml:899`): a dynamic
 rule whose last premise is a judgement premise, not recursive and not
 negated, whose outputs are exactly the conclusion's, written without
 an operation (`v'`, `VE/FAIL`, not `VE <+ VE'>`), and whose state
@@ -550,9 +560,9 @@ the composer to report what it replaced as the Deviations table (D12).
 
 ## Checking a specification
 
-    tools/spec-proto/runespec-proto spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs --check-spec
+    bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs --check-spec
 
-loads the files and prints the census (`main.sml:168`): the files and
+loads the files and prints the census (`specmain.sml`, `checkSpecReport`): the files and
 spec names; the rules per file and the five ranges of numbers with what
 is missing or duplicated; every rule instance with its judgement, its
 production, its premises by kind and its outputs; the judgements with
@@ -568,26 +578,31 @@ warnings and the undetermined outputs; and the engine's own count of
 builtins, APPLY cases and primitives. On the three files today: 189
 texts, 259 instances, every number of 1-189 once; 64 judgements; 35
 phrase classes and 99 productions; 51 defines, 14 builtin; 445
-premises; 33 tail rules declared, 33 of the shape; 18 readings, 17
+premises; 33 tail rules declared, 33 of the shape; 19 readings, 17
 restrictions (2 warnings), 33 derived forms, 93 basis entries parsed; 0
 loader warnings, 8 mode warnings (rules 28 and 81: `t` is free at the
 conbind premise and `arity t = k` is delayed, as the recursion of rules
 17 and 71 fixes it) and 8 undetermined outputs (11, 32, 34, 38 and the
 same `t`); 34 builtins. A `.rs` that only adds to the language loads the
-same way with its base files before it (`spec/ext/README.md`).
+same way with its base files before it (`spec/ext/README.md`). `make
+check-spec` runs this on the sml97 files and on each extension over them
+and fails on any loader warning; `scripts/check-spec-cross.sh` (in `make
+check-cross`) holds every build of `runespec` to the same census.
 
 ## Running a program
 
-    tools/spec-proto/runespec-proto SPECS... PROG.sml --oracle [ARGS...]
-    sh tests/spec/oracle-runespec.sh PROG.sml [ARGS...]
+    bin/runespec SPECS... PROG.sml --oracle [ARGS...]
+    sh tests/spec/oracle-runespec.sh PROG.sml [ARGS...]      # the harness's wrapper; RUNESPEC=bin/runespec-mlton is the faster build, which make check-spec uses
 
-runs `PROG.sml` under the contract of `tests/spec/README.md`: the
+runs `PROG.sml` under the contract of `tests/spec/README.md` (the prelude,
+`spec/sml97/prelude.sml`, is read from the directory of the first spec
+file, or from `--prelude FILE`): the
 program's output on standard output, the warnings of 4.11 as
 `FILE:LINE:COL: warning: MESSAGE`, exit 2 with a first `FILE:LINE:COL:
 error: MESSAGE` line for a rejected program, exit 1 with `runespec:
 uncaught exception NAME [PAYLOAD]` for a packet at top level; the
 wording of the rejections and the kinds they map to are the table in
-`tools/spec-proto/README.md`. The words after `--oracle` are the
+`spec/notes/engine.md`. The words after `--oracle` are the
 program's. The options go before it: `--derive static|dyn|both` prints
 the derivation of each top-level declaration as a tree, one node per
 rule application, `[rule N[.i]] INPUTS |- PHRASE => OUTPUTS` indented
@@ -599,10 +614,13 @@ the rules run as tail calls and the tree says so. `--count` prints one
 line on standard error, `count: static-nodes= static-depth= dyn-nodes=
 dyn-depth= static-attempts= dyn-attempts= unifications= trail-max=
 tail-calls= frames= stripped= rules= builtins= apply= ms-load= ms-prelude=
-ms-static= ms-dynamic= ms-total=` (`main.sml:351`), the counts exact and
+ms-static= ms-dynamic= ms-total=` (`specmain.sml`), the counts exact and
 the times not. `--trace`, `--static-only`, `--no-prelude` and
 `--allow-prim` (a program may use `_prim "NAME" : ty`, as the prelude
-does) are the engine README's.
+does) are the engine notes'. `make check-spec` runs the Core programs of
+`tests/lang` this way (`tests/spec/core-programs.txt`, with the expected
+failures of `tests/spec/core-expected-failures.txt`), and the integers it
+computes are 63 bits wide on every host (reading `int.width`).
 
 ## What is not in the language
 
@@ -620,12 +638,12 @@ the book should know what the engine does beside it.
   rules 102 and 103, or 109 and 111, evaluate their common prefix once.
   Nothing in the text says this; it changes nothing a derivation shows.
 * **The top-level loop.** Rules 87-89, 187-189 and reading E.default are
-  schemas of the driver (`main.sml:28`, `:326`): each topdec is
+  schemas of the driver (`specmain.sml`, `runStatic` and `topdec`): each topdec is
   converted, elaborated and evaluated in turn, overloading and flexible
   records are settled at its end, and the first failure ends the program
   (reading 8.batch). The Programs rules are loaded and checked but not
   run from their text (M3-STATUS, item 6).
-* **The builtins** (34, `tools/spec-proto/builtins.sml`): `val`,
+* **The builtins** (34, `src/spec/builtins.sml`): `val`,
   `lookup`, `of`, `T`, `tyvars`, `tynames`, `arity`, `Clos_`, `Clos`,
   `+`, `(+)`, `map`, `set`, `Dom`, `Ran`, `inter`, `union`, `\`, `Rec`,
   `APPLY`, `tyapp`, `Match`, `Bind`, `exn`, `maximises`, `skeleton`,
@@ -636,11 +654,11 @@ the book should know what the engine does beside it.
   Every `where` body stays uninterpreted.
 * **Positions, the prelude, the restrictions, the derived forms.** A
   phrase term carries its source position in a wrapper the rules never
-  see; the prelude (`prelude.sml`) is elaborated through the rules at
-  every start; the restrictions of 2.9, 3.5 and 4.4.closed and the
-  derived forms of Appendix A are applied over Rune's AST in
-  `fromast.sml`, the warnings of 4.11 in `exhaust.sml`; the initial
-  basis is `basis.sml`'s copy, not the `basis` section.
+  see; the prelude (`spec/sml97/prelude.sml`, SML source) is elaborated
+  through the rules at every start; the restrictions of 2.9, 3.5 and
+  4.4.closed and the derived forms of Appendix A are applied over Rune's
+  AST in `fromast.sml`, the warnings of 4.11 in `specexhaust.sml`; the
+  initial basis is `basis.sml`'s copy, not the `basis` section.
 * **What the loader fixes silently.** The identifier classes, the
   injection classes (`Env`, `Type`, `Val`, `Basis`, `Int`), the words
   that end a term, the literal identifiers (`ref nil true false it =`),

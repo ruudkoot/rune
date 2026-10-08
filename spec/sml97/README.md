@@ -114,11 +114,11 @@ replaced by `modules.rs` and deleted.
 
 ## Checking
 
-    tools/spec-proto/build.sh
-    tools/spec-proto/runespec-proto spec/sml97/core.rs --check-spec
-    tools/spec-proto/runespec-proto spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs --check-spec
-    tools/spec-proto/runespec-proto spec/sml97/core.rs spec/sml97/modules.rs spec/ext/applicative.rs --check-spec
-    sh tools/spec-proto/run-all.sh TAG     # the 20 + 4 calibration programs on the three files; outputs under tests/out/spec-proto/TAG
+    make runespec                      # or bin/runespec-mlton, from make runespec-host-builds
+    bin/runespec spec/sml97/core.rs --check-spec
+    bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs --check-spec
+    bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/ext/applicative.rs --check-spec
+    sh scripts/check-spec-cross.sh         # the 20 + 4 calibration programs on the three files, from every build; outputs under tests/out/spec-cross
 
 `--check-spec` prints the files, every rule instance with its judgement and
 premise kinds, the five ranges of rule numbers with what is missing or
@@ -191,7 +191,7 @@ equality` is checked rather than failed); the three are 8 lines of
 ## Surface-syntax changes beyond D4's seven
 
 Each is a finding: what the book's text needed that the H1 draft did not
-have.  The loader (`tools/spec-proto/rsparse.sml`) accepts them all.
+have.  The loader (`src/spec/rsparse.sml`) accepts them all.
 
 1. **Sequences `X1 ... Xn`.**  Rules 22 and 121 (`open longstrid1 ...
    longstridn => E1 + ... + En`) and the grammar's `(x1, ..., xn)`: an
@@ -306,7 +306,7 @@ after` on the names it chose rather than a separate `fresh T'` (a `fresh`
 on a metavariable the function premise has already bound would fail in the
 prototype; M3's engine decides where the renaming lives).
 
-## The calibration (tools/spec-proto/run-all.sh)
+## The calibration (now scripts/check-spec-cross.sh; the engine was tools/spec-proto)
 
 21 of 24 before (core.rs + modules-slice.rs) and 21 of 24 after (core.rs +
 modules.rs + programs.rs): the 17 language programs and the 4 error

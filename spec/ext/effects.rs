@@ -3,7 +3,7 @@
 (* arrows.  An ADDITION to SML97 that replaces the expression judgements. *)
 (* Written from H-rules-H1.md; the layer composer of M4 applies `extends` *)
 (* and `replaces`.  Load after core.rs:                                   *)
-(*   runespec-proto spec/sml97/core.rs spec/ext/effects.rs --check-spec   *)
+(*   bin/runespec spec/sml97/core.rs spec/ext/effects.rs --check-spec   *)
 (* ===================================================================== *)
 
 spec Ext.Effects extends SML97

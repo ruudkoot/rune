@@ -897,7 +897,7 @@ restriction 3.5.reserved "No datdesc, valdesc or exdesc may describe true, false
 restriction 3.4.topdec "No topdec may contain, as an initial segment, a strdec followed by a semicolon."
 
 (* ===================================================================== *)
-(* Census (printed by `runespec-proto spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs --check-spec`) *)
+(* Census (printed by `bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs --check-spec`) *)
 (*   rules: static 50-89 (40 texts, 60 instances), dynamic 150-186 (37     *)
 (*     texts, 51 instances): 77 rule texts, 111 instances, each number     *)
 (*     once; option expansion gives the instances the loader reports.     *)
