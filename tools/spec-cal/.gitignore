@@ -1,0 +1,5 @@
+# build products of tools/spec-cal (build.sh, bin/rune, ml-build)
+runespec-cal
+runespec-cal-nj.*
+*.rbc
+.cm/

@@ -1,0 +1,1089 @@
+%%% =====================================================================
+%%% N-P2-twelf.elf -- specimen N of The Definition of Standard ML (Revised)
+%%% in Twelf (LF; logic-programming paradigm P2, dialect 1).
+%%%
+%%% Conventions of this specimen:
+%%%  - Environment-based, as the book: C, E, B are explicit association
+%%%    lists (first match wins; E + E' = E' in front of E); longvid lookup
+%%%    walks SE.  Program variables are NOT HOAS (see measure-P2.md for
+%%%    what a HOAS encoding of vid would change).
+%%%  - Type variables alpha are LF parameters of type `typ`; type names t
+%%%    are LF parameters of type `tyname`.  A phrase that generates type
+%%%    names elaborates to a package (T)E, the book's Sig object `sig`:
+%%%    sig/new ([t] ...) binds one generated name.  "t notin T of C" and
+%%%    "tynames tau subset T of C" are then scoping, not clauses.  T of C
+%%%    is the LF context; C = (U, E).
+%%%  - Type schemes and type functions bind by LF lambda:
+%%%    all ([a] mono (arrow a a)) is  forall alpha. alpha -> alpha.
+%%%  - Dynamic rules thread the state s explicitly (state convention
+%%%    expanded); results are v/p sums (res, eres, vres, mres, pres); the
+%%%    exception convention is expanded into extra clauses x<n><k> for
+%%%    premise k of rule n, except where the premise's result is passed
+%%%    through verbatim (then one clause covers v and p: "absorbed").
+%%%  - Every clause is named r<n> after the book's rule number; r<n>nil,
+%%%    r<n>a/b are the expansions of the book's <options>; [+] marks a
+%%%    rule outside N's list that N's grammar nevertheless needs.
+%%%  - Twelf has no built-ins: nat, equality, lists, lookup, append,
+%%%    arithmetic are all clauses here (counted in measure-P2.md).
+%%%  - Identifiers (vid, lab, tycon, tyvar, strid, funid) are nats, so
+%%%    that equality (nat-eq) and apartness (nat-neq) are decidable.
+%%% =====================================================================
+
+%%% ---- 0. Naturals, identifiers, lists of identifiers -------------------
+nat : type.  %name nat N.
+z : nat.
+s : nat -> nat.
+
+nat-eq : nat -> nat -> type.
+nat-eq/z : nat-eq z z.
+nat-eq/s : nat-eq (s N) (s M) <- nat-eq N M.
+nat-neq : nat -> nat -> type.
+nat-neq/zs : nat-neq z (s N).
+nat-neq/sz : nat-neq (s N) z.
+nat-neq/ss : nat-neq (s N) (s M) <- nat-neq N M.
+nat-max : nat -> nat -> nat -> type.
+nat-max/z1 : nat-max z N N.
+nat-max/z2 : nat-max (s N) z (s N).
+nat-max/s : nat-max (s N) (s M) (s K) <- nat-max N M K.
+nat-plus : nat -> nat -> nat -> type.
+nat-plus/z : nat-plus z N N.
+nat-plus/s : nat-plus (s N) M (s K) <- nat-plus N M K.
+nat-minus : nat -> nat -> nat -> type.          % truncated
+nat-minus/z : nat-minus N z N.
+nat-minus/zs : nat-minus z (s M) z.
+nat-minus/ss : nat-minus (s N) (s M) K <- nat-minus N M K.
+nat-times : nat -> nat -> nat -> type.
+nat-times/z : nat-times z N z.
+nat-times/s : nat-times (s N) M K <- nat-times N M K' <- nat-plus M K' K.
+nat-lt : nat -> nat -> type.
+nat-lt/z : nat-lt z (s N).
+nat-lt/s : nat-lt (s N) (s M) <- nat-lt N M.
+nat-ge : nat -> nat -> type.
+nat-ge/z : nat-ge N z.
+nat-ge/s : nat-ge (s N) (s M) <- nat-ge N M.
+
+nats : type.                                    % list of nats (strings are token lists)
+nats/nil : nats.
+nats/cons : nat -> nats -> nats.
+nats-append : nats -> nats -> nats -> type.
+nats-append/nil : nats-append nats/nil L L.
+nats-append/cons : nats-append (nats/cons N L1) L2 (nats/cons N L3) <- nats-append L1 L2 L3.
+
+strids : type.                                  % strid_1 . ... . strid_k  (Section 2.4)
+snil : strids.
+scons : nat -> strids -> strids.
+
+%%% ---- 1. Syntax (Figures 2-4, 6-8; the slice N) ------------------------
+scon : type.
+int : nat -> scon.                              % integer constant (overloading: defaulted to int)
+str : nats -> scon.                             % string constant (a token list)
+
+longvid : type.    lv : strids -> nat -> longvid.
+longtycon : type.  lt : strids -> nat -> longtycon.
+longstrid : type.  ls : strids -> nat -> longstrid.
+
+tyvarseq : type.   tvs/nil : tyvarseq.   tvs/cons : nat -> tyvarseq -> tyvarseq.
+
+ty : type.         tys : type.                  % syntactic types ty, tyseq
+ty/var : nat -> ty.                             % tyvar
+ty/con : tys -> longtycon -> ty.                % tyseq longtycon
+ty/arrow : ty -> ty -> ty.
+ty/paren : ty -> ty.
+tys/nil : tys.     tys/cons : ty -> tys -> tys.
+tyopt : type.      ty-none : tyopt.   ty-some : ty -> tyopt.    % the book's <of ty>, <: ty>
+
+atexp : type.  exprow : type.  exp : type.  exps : type.  match : type.  mrule : type.
+dec : type.  valbind : type.  datbind : type.  conbind : type.  exbind : type.
+atpat : type.  patrow : type.  pat : type.  pats : type.  atpats : type.
+
+ae/scon : scon -> atexp.
+ae/vid : longvid -> atexp.                      % <op>longvid  (op is not represented)
+ae/rec : exprow -> atexp.                       % { <exprow> } : the first option is the empty row
+ae/let : dec -> exp -> atexp.
+ae/paren : exp -> atexp.
+ae/tuple : exps -> atexp.                       % derived form (Fig. 15)
+er/nil : exprow.                                % <, exprow> : encoded as a list
+er/cons : nat -> exp -> exprow -> exprow.       % lab = exp <, exprow>
+e/at : atexp -> exp.
+e/app : exp -> atexp -> exp.
+e/handle : exp -> match -> exp.
+e/raise : exp -> exp.
+e/fn : match -> exp.
+e/case : exp -> match -> exp.                   % derived forms (Fig. 15)
+e/if : exp -> exp -> exp -> exp.
+e/seq : exp -> exp -> exp.
+exps/nil : exps.   exps/cons : exp -> exps -> exps.
+m/nil : match.                                  % mrule < | match> : a nonempty list; m/nil only as tail
+m/cons : mrule -> match -> match.
+mr/ : pat -> exp -> mrule.
+d/val : tyvarseq -> valbind -> dec.
+d/datatype : datbind -> dec.
+d/exception : exbind -> dec.
+d/seq : dec -> dec -> dec.
+d/empty : dec.
+d/fun : tyvarseq -> nat -> atpats -> exp -> dec.  % derived form (Fig. 17), one clause
+vb/nil : valbind.                               % <and valbind> : a list
+vb/cons : pat -> exp -> valbind -> valbind.
+vb/rec : valbind -> valbind.
+db/nil : datbind.                               % <and datbind> : a list
+db/cons : tyvarseq -> nat -> conbind -> datbind -> datbind.
+cb/nil : conbind.                               % < | conbind> : a list
+cb/cons : nat -> tyopt -> conbind -> conbind.   % <op>vid <of ty>
+eb/nil : exbind.
+eb/cons : nat -> tyopt -> exbind -> exbind.
+ap/wild : atpat.
+ap/scon : scon -> atpat.
+ap/vid : longvid -> atpat.
+ap/rec : patrow -> atpat.
+ap/paren : pat -> atpat.
+ap/tuple : pats -> atpat.                       % derived form
+pr/nil : patrow.
+pr/wild : patrow.                               % ...
+pr/cons : nat -> pat -> patrow -> patrow.
+p/at : atpat -> pat.
+p/con : longvid -> atpat -> pat.
+p/typed : pat -> ty -> pat.
+p/as : nat -> tyopt -> pat -> pat.              % <op>vid <: ty> as pat
+pats/nil : pats.   pats/cons : pat -> pats -> pats.
+atpats/nil : atpats.  atpats/cons : atpat -> atpats -> atpats.
+
+% Modules (Figures 6-8, the slice N)
+strexp : type.  strdec : type.  sigexp : type.  spec : type.  funbind : type.
+se/struct : strdec -> strexp.
+se/longstrid : longstrid -> strexp.
+se/constrain : strexp -> sigexp -> strexp.      % strexp : sigexp
+se/app : nat -> strexp -> strexp.               % funid ( strexp )
+sd/dec : dec -> strdec.
+sd/seq : strdec -> strdec -> strdec.
+sd/empty : strdec.
+sg/sig : spec -> sigexp.                        % [+] sig spec end: the minimum rules 52/54/86 need
+sp/val : nat -> ty -> spec.                     % [+] val vid : ty       (ty closed)
+sp/type : tyvarseq -> nat -> spec.              % [+] type tyvarseq tycon
+sp/seq : spec -> spec -> spec.
+sp/empty : spec.
+fb/nil : funbind.
+fb/cons : nat -> nat -> sigexp -> strexp -> funbind -> funbind.   % funid ( strid : sigexp ) = strexp <and funbind>
+
+%%% ---- 2. Semantic objects of the static semantics (Figure 10, 11) ---------
+typ : type.  %name typ T a.                     % Type; alpha = an LF parameter of type typ
+typs : type.  row : type.  tyname : type.  %name tyname Tn t.
+arrow : typ -> typ -> typ.                      % tau -> tau'
+rec : row -> typ.                               % rho in Type (labels in increasing order)
+cons : typs -> tyname -> typ.                   % tau^(k) t
+typs/nil : typs.   typs/cons : typ -> typs -> typs.
+row/nil : row.     row/cons : nat -> typ -> row -> row.
+typs-rev : typs -> typs -> typs -> type.
+typs-rev/nil : typs-rev typs/nil A A.
+typs-rev/cons : typs-rev (typs/cons T L) A R <- typs-rev L (typs/cons T A) R.
+
+tysc : type.                                    % TypeScheme  forall alpha^(k). tau
+mono : typ -> tysc.
+all : (typ -> tysc) -> tysc.
+tyfcn : type.                                   % TypeFcn  Lambda alpha^(k). tau
+tname : tyname -> tyfcn.                        % t as Lambda alpha^(k). alpha^(k) t (4.4, eta)
+tlam : (typ -> tyfcn) -> tyfcn.
+tf : typ -> tyfcn.
+is : type.   v : is.   c : is.   e : is.         % IdStatus
+env : type.  se : type.  te : type.  ve : type.  tystr : type.
+ve/nil : ve.       ve/cons : nat -> tysc -> is -> ve -> ve.          % VId -> TypeScheme x IdStatus
+tystr/ : tyfcn -> ve -> tystr.
+te/nil : te.       te/cons : nat -> tystr -> te -> te.
+se/nil : se.       se/cons : nat -> env -> se -> se.
+env/ : se -> te -> ve -> env.
+uenv : type.       u/nil : uenv.   u/cons : nat -> typ -> uenv -> uenv.   % U: explicit tyvar |-> alpha
+ctx : type.        ctx/ : uenv -> env -> ctx.    % C = T, U, E with T the LF context
+sig : type.                                     % Sig = (T)E; also the result class of dec, strdec
+sig/body : env -> sig.
+sig/new : (tyname -> sig) -> sig.
+funsig : type.                                  % FunSig = (T)(E, (T')E')
+fs/body : env -> sig -> funsig.
+fs/new : (tyname -> funsig) -> funsig.
+fenv : type.       fenv/nil : fenv.  fenv/cons : nat -> funsig -> fenv -> fenv.
+basis : type.      basis/ : fenv -> env -> basis.   % B = T, F, G, E: T the LF context, G absent from N
+
+% Type names of the initial basis (Appendix C); user names are parameters.
+int-t : tyname.  bool-t : tyname.  list-t : tyname.  ref-t : tyname.  exn-t : tyname.  string-t : tyname.
+%abbrev int-ty = cons typs/nil int-t.
+%abbrev bool-ty = cons typs/nil bool-t.
+%abbrev exn-ty = cons typs/nil exn-t.
+%abbrev string-ty = cons typs/nil string-t.
+%abbrev unit-ty = rec row/nil.
+%abbrev list-ty = [a] cons (typs/cons a typs/nil) list-t.
+%abbrev ref-ty = [a] cons (typs/cons a typs/nil) ref-t.
+%abbrev pair-ty = [a] [b] rec (row/cons (s z) a (row/cons (s (s z)) b row/nil)).
+
+%%% ---- 3. Operations on static objects (4.3-4.8): all auxiliary relations ----
+% lookup (first match), with explicit apartness so that clause order is not load-bearing
+lookup-ve : ve -> nat -> tysc -> is -> type.
+lookup-ve/hit : lookup-ve (ve/cons V S I _) V' S I <- nat-eq V V'.
+lookup-ve/miss : lookup-ve (ve/cons V _ _ VE) V' S I <- nat-neq V V' <- lookup-ve VE V' S I.
+notin-dom-ve : ve -> nat -> type.
+notin-dom-ve/nil : notin-dom-ve ve/nil V.
+notin-dom-ve/cons : notin-dom-ve (ve/cons V _ _ VE) V' <- nat-neq V V' <- notin-dom-ve VE V'.
+lookup-te : te -> nat -> tystr -> type.
+lookup-te/hit : lookup-te (te/cons T TS _) T' TS <- nat-eq T T'.
+lookup-te/miss : lookup-te (te/cons T _ TE) T' TS <- nat-neq T T' <- lookup-te TE T' TS.
+lookup-se : se -> nat -> env -> type.
+lookup-se/hit : lookup-se (se/cons S E _) S' E <- nat-eq S S'.
+lookup-se/miss : lookup-se (se/cons S _ SE) S' E <- nat-neq S S' <- lookup-se SE S' E.
+lookup-strids : env -> strids -> env -> type.   % E(strid_1. ... .strid_k)
+lookup-strids/nil : lookup-strids E snil E.
+lookup-strids/cons : lookup-strids (env/ SE _ _) (scons S SS) E' <- lookup-se SE S E <- lookup-strids E SS E'.
+lookup-longvid : env -> longvid -> tysc -> is -> type.          % E(longvid) (4.3)
+lookup-longvid/ : lookup-longvid E (lv SS V) S I <- lookup-strids E SS (env/ _ _ VE) <- lookup-ve VE V S I.
+lookup-longtycon : env -> longtycon -> tystr -> type.
+lookup-longtycon/ : lookup-longtycon E (lt SS T) TS <- lookup-strids E SS (env/ _ TE _) <- lookup-te TE T TS.
+ctx-longvid : ctx -> longvid -> tysc -> is -> type.              % C(longvid)
+ctx-longvid/ : ctx-longvid (ctx/ _ E) LV S I <- lookup-longvid E LV S I.
+ctx-longtycon : ctx -> longtycon -> tystr -> type.
+ctx-longtycon/ : ctx-longtycon (ctx/ _ E) LT TS <- lookup-longtycon E LT TS.
+lookup-u : uenv -> nat -> typ -> type.                          % U of C, as a map tyvar |-> alpha
+lookup-u/hit : lookup-u (u/cons TV A _) TV' A <- nat-eq TV TV'.
+lookup-u/miss : lookup-u (u/cons TV _ U) TV' A <- nat-neq TV TV' <- lookup-u U TV' A.
+ctx-u : ctx -> nat -> typ -> type.
+ctx-u/ : ctx-u (ctx/ U _) TV A <- lookup-u U TV A.
+vid-is-var : ctx -> nat -> type.                % vid notin Dom C  or  is of C(vid) = v   (rules 34, 43)
+vid-is-var/notin : vid-is-var (ctx/ _ (env/ _ _ VE)) V <- notin-dom-ve VE V.
+vid-is-var/v : vid-is-var (ctx/ _ (env/ _ _ VE)) V <- lookup-ve VE V _ v.
+is-not-v : is -> type.                          % is <> v
+is-not-v/c : is-not-v c.
+is-not-v/e : is-not-v e.
+
+% modification (4.3): E + E' = E' in front of E, componentwise
+plus-ve : ve -> ve -> ve -> type.               % VE + VE'  (= VE' ++ VE)
+plus-ve/nil : plus-ve VE ve/nil VE.
+plus-ve/cons : plus-ve VE (ve/cons V S I VE') (ve/cons V S I VE'') <- plus-ve VE VE' VE''.
+plus-te : te -> te -> te -> type.
+plus-te/nil : plus-te TE te/nil TE.
+plus-te/cons : plus-te TE (te/cons T TS TE') (te/cons T TS TE'') <- plus-te TE TE' TE''.
+plus-se : se -> se -> se -> type.
+plus-se/nil : plus-se SE se/nil SE.
+plus-se/cons : plus-se SE (se/cons S E SE') (se/cons S E SE'') <- plus-se SE SE' SE''.
+plus-env : env -> env -> env -> type.           % E + E'
+plus-env/ : plus-env (env/ SE TE VE) (env/ SE' TE' VE') (env/ SE'' TE'' VE'')
+             <- plus-se SE SE' SE'' <- plus-te TE TE' TE'' <- plus-ve VE VE' VE''.
+ctx-plus-ve : ctx -> ve -> ctx -> type.         % C + VE
+ctx-plus-ve/ : ctx-plus-ve (ctx/ U (env/ SE TE VE)) VE' (ctx/ U (env/ SE TE VE'')) <- plus-ve VE VE' VE''.
+ctx-plus-te : ctx -> te -> ctx -> type.         % C (+) TE  (T of C grows by scoping)
+ctx-plus-te/ : ctx-plus-te (ctx/ U (env/ SE TE VE)) TE' (ctx/ U (env/ SE TE'' VE)) <- plus-te TE TE' TE''.
+ctx-plus-env : ctx -> env -> ctx -> type.       % C (+) E
+ctx-plus-env/ : ctx-plus-env (ctx/ U E) E' (ctx/ U E'') <- plus-env E E' E''.
+ctx-plus-u : ctx -> nat -> typ -> ctx -> type.  % C + {tyvar |-> alpha}
+ctx-plus-u/ : ctx-plus-u (ctx/ U E) TV A (ctx/ (u/cons TV A U) E).
+%abbrev env-empty = env/ se/nil te/nil ve/nil.
+ve-in-env : ve -> env -> type.                  % VE in Env
+ve-in-env/ : ve-in-env VE (env/ se/nil te/nil VE).
+
+% instantiation sigma > tau (4.5): the bound variables become unification variables
+inst : tysc -> typ -> type.
+inst/mono : inst (mono T) T.
+inst/all : inst (all S) T <- inst (S T') T.
+% generalisation of schemes sigma > sigma' (4.5), for enrichment
+gen-sc : tysc -> tysc -> type.
+gen-sc/mono : gen-sc S (mono T) <- inst S T.
+gen-sc/all : gen-sc S (all S') <- ({b:typ} gen-sc S (S' b)).
+% application of a type function tau^(k) theta (4.4): beta, and eta for a type name
+apply-tyfcn : tyfcn -> typs -> typ -> type.
+apply-tyfcn/eta : apply-tyfcn (tname T) TS (cons TS T).
+apply-tyfcn/beta : apply-tyfcn (tlam F) (typs/cons T TS) R <- apply-tyfcn (F T) TS R.
+apply-tyfcn/body : apply-tyfcn (tf T) typs/nil T.
+% Clos (4.8): abstract an LF parameter into every scheme of VE
+gen-ve : (typ -> ve) -> ve -> type.
+gen-ve/nil : gen-ve ([a] ve/nil) ve/nil.
+gen-ve/cons : gen-ve ([a] ve/cons V (S a) I (R a)) (ve/cons V (all S) I R') <- gen-ve R R'.
+% type(scon) (4.1)
+type-scon : scon -> typ -> type.
+type-scon/int : type-scon (int N) int-ty.
+type-scon/str : type-scon (str L) string-ty.
+% non-expansive expressions (4.7)
+nexp : ctx -> exp -> type.
+natexp : ctx -> atexp -> type.
+nexprow : ctx -> exprow -> type.
+conexp : ctx -> exp -> type.
+is-con : is -> type.   is-con/c : is-con c.   is-con/e : is-con e.
+nexp/at : nexp C (e/at AE) <- natexp C AE.
+nexp/con : nexp C (e/app X AE) <- conexp C X <- natexp C AE.
+nexp/fn : nexp C (e/fn M).
+natexp/scon : natexp C (ae/scon SC).
+natexp/vid : natexp C (ae/vid LV).
+natexp/rec : natexp C (ae/rec ER) <- nexprow C ER.
+natexp/paren : natexp C (ae/paren X) <- nexp C X.
+nexprow/nil : nexprow C er/nil.
+nexprow/cons : nexprow C (er/cons L X ER) <- nexp C X <- nexprow C ER.
+conexp/vid : conexp C (e/at (ae/vid (lv SS V))) <- nat-neq V (s (s (s (s (s z))))) <- ctx-longvid C (lv SS V) _ I <- is-con I.
+conexp/paren : conexp C (e/at (ae/paren X)) <- conexp C X.
+nexp-vb : ctx -> valbind -> type.               % every exp of valbind non-expansive (one flag for the whole valbind)
+nexp-vb/nil : nexp-vb C vb/nil.
+nexp-vb/cons : nexp-vb C (vb/cons P X VB) <- nexp C X <- nexp-vb C VB.
+nexp-vb/rec : nexp-vb C (vb/rec VB).            % rec binds only fn match (syntactic restriction 2.9)
+expansive : ctx -> exp -> type.                 % Twelf has no negation: the complement, by cases
+expansive/raise : expansive C (e/raise X).
+expansive/handle : expansive C (e/handle X M).
+expansive/let : expansive C (e/at (ae/let D X)).
+expansive/paren : expansive C (e/at (ae/paren X)) <- expansive C X.
+expansive/app : expansive C (e/app (e/app X AE') AE).
+expansive/appv : expansive C (e/app (e/at (ae/vid LV)) AE) <- ctx-longvid C LV _ v.
+expansive/appref : expansive C (e/app (e/at (ae/vid (lv snil (s (s (s (s (s z)))))))) AE).
+expansive/arg : expansive C (e/app X (ae/let D X')).
+expansive/argp : expansive C (e/app X (ae/paren X')) <- expansive C X'.
+expansive-vb : ctx -> valbind -> type.
+expansive-vb/hd : expansive-vb C (vb/cons P X VB) <- expansive C X.
+expansive-vb/tl : expansive-vb C (vb/cons P X VB) <- expansive-vb C VB.
+max-eq : te -> type.                            % "TE maximises equality" (4.9): the equality attribute is not modelled
+max-eq/ : max-eq TE.
+
+%%% ---- 4. Static semantics of the Core (4.10), one clause per rule ---------
+el-atexp : ctx -> atexp -> typ -> type.         % C |- atexp => tau
+el-exprow : ctx -> exprow -> row -> type.       % C |- exprow => rho
+el-exp : ctx -> exp -> typ -> type.             % C |- exp => tau
+el-match : ctx -> match -> typ -> type.
+el-mrule : ctx -> mrule -> typ -> type.
+el-dec : ctx -> dec -> sig -> type.             % C |- dec => (T)E   (E packaged with its generated names)
+el-valbind : ctx -> valbind -> ve -> type.
+el-datbind : ctx -> datbind -> ve -> te -> type.
+el-conbind : ctx -> typ -> conbind -> ve -> type.   % C, tau |- conbind => VE
+el-exbind : ctx -> exbind -> ve -> type.
+el-atpat : ctx -> atpat -> ve -> typ -> type.   % C |- atpat => (VE, tau)
+el-patrow : ctx -> patrow -> ve -> row -> type.
+el-pat : ctx -> pat -> ve -> typ -> type.
+el-ty : ctx -> ty -> typ -> type.               % C |- ty => tau
+el-tys : ctx -> tys -> typs -> type.
+el-tyopt : ctx -> tyopt -> typ -> type.         % the first option <: ty>: present => elaborate, absent => any tau
+% No %mode for the static judgements: a mode (+C +X -T) is refuted by rule 2 (sigma > tau leaves
+% tau open) and by rule 14 (C + VE with VE not yet ground); even '*' modes would force modes on
+% every auxiliary relation.  mini-ml's tpinf.elf makes the same choice (%mode of +E *T).
+
+% (1)  C |- scon => type(scon)
+r1 : el-atexp C (ae/scon SC) T <- type-scon SC T.
+% (2)  C(longvid) = (sigma, is)    sigma > tau
+%      ---------------------------------------
+%      C |- longvid => tau
+r2 : el-atexp C (ae/vid LV) T <- ctx-longvid C LV S I <- inst S T.
+% (3)  <C |- exprow => rho>  /  C |- { <exprow> } => {} <+ rho> in Type   (the empty row is er/nil)
+r3 : el-atexp C (ae/rec ER) (rec RHO) <- el-exprow C ER RHO.
+% (4)  C |- dec => E    C (+) E |- exp => tau    tynames tau subset T of C
+%      ------------------------------------------------------------------
+%      C |- let dec in exp end => tau
+%      E arrives as (T)E; it is opened under {t} and tau, bound outside, cannot mention t.
+el-let : ctx -> sig -> exp -> typ -> type.
+r4 : el-atexp C (ae/let D X) T <- el-dec C D S <- el-let C S X T.
+el-let/new : el-let C (sig/new S) X T <- ({t:tyname} el-let C (S t) X T).
+el-let/body : el-let C (sig/body E) X T <- ctx-plus-env C E C' <- el-exp C' X T.
+% (5)
+r5 : el-atexp C (ae/paren X) T <- el-exp C X T.
+% (6)  C |- exp => tau    <C |- exprow => rho>  /  C |- lab = exp <, exprow> => {lab |-> tau} <+ rho>
+r6 : el-exprow C (er/cons L X ER) (row/cons L T RHO) <- el-exp C X T <- el-exprow C ER RHO.
+r6nil : el-exprow C er/nil row/nil.
+% (7)
+r7 : el-exp C (e/at AE) T <- el-atexp C AE T.
+% (8)  C |- exp => tau' -> tau    C |- atexp => tau'  /  C |- exp atexp => tau
+r8 : el-exp C (e/app X AE) T <- el-exp C X (arrow T' T) <- el-atexp C AE T'.
+% (10) C |- exp => tau    C |- match => exn -> tau  /  C |- exp handle match => tau
+r10 : el-exp C (e/handle X M) T <- el-exp C X T <- el-match C M (arrow exn-ty T).
+% (11) C |- exp => exn  /  C |- raise exp => tau
+r11 : el-exp C (e/raise X) T <- el-exp C X exn-ty.
+% (12) C |- match => tau  /  C |- fn match => tau
+r12 : el-exp C (e/fn M) T <- el-match C M T.
+% (13) C |- mrule => tau    <C |- match => tau>  /  C |- mrule < | match> => tau
+r13 : el-match C (m/cons MR M) T <- el-mrule C MR T <- el-match C M T.
+r13nil : el-match C m/nil T.
+% (14) C |- pat => (VE, tau)    C + VE |- exp => tau'    tynames VE subset T of C
+%      -------------------------------------------------------------------------
+%      C |- pat => exp => tau -> tau'              (the side condition holds by scoping)
+r14 : el-mrule C (mr/ P X) (arrow T T') <- el-pat C P VE T <- ctx-plus-ve C VE C' <- el-exp C' X T'.
+% (15) U = tyvars(tyvarseq)    C + U |- valbind => VE
+%      VE' = Clos_{C,valbind} VE    U inter tyvars VE' = {}
+%      -------------------------------------------------------
+%      C |- val tyvarseq valbind => VE' in Env
+%      Each explicit tyvar is an LF parameter a bound in U of C (clos-val); Clos abstracts it
+%      into every scheme (gen-ve) when valbind is non-expansive; when valbind is expansive the
+%      unclosed VE' may not depend on a (the side condition): VE' is bound outside the {a}.
+%      Clos over inference variables (tyvars tau \ tyvars C for unification variables) has no
+%      Twelf encoding: there is no `var` test; see measure-P2.md.
+clos-val : ctx -> tyvarseq -> valbind -> ve -> type.
+r15 : el-dec C (d/val TVS VB) (sig/body E') <- clos-val C TVS VB VE' <- ve-in-env VE' E'.
+clos-val/nil : clos-val C tvs/nil VB VE <- el-valbind C VB VE.
+clos-val/ne : clos-val (ctx/ U E) (tvs/cons TV TVS) VB VE' <- nexp-vb (ctx/ U E) VB
+               <- ({a:typ} clos-val (ctx/ (u/cons TV a U) E) TVS VB (VE'' a))
+               <- gen-ve VE'' VE'.
+clos-val/ex : clos-val (ctx/ U E) (tvs/cons TV TVS) VB VE' <- expansive-vb (ctx/ U E) VB
+               <- ({a:typ} clos-val (ctx/ (u/cons TV a U) E) TVS VB VE').
+% (17) C (+) TE |- datbind => VE, TE    forall (t, VE') in Ran TE, t notin (T of C)
+%      TE maximises equality
+%      ---------------------------------------------------------------------------
+%      C |- datatype datbind => (VE, TE) in Env
+%      One new LF parameter t per tycon (el-dt), bound in the result (T)E: t notin T of C by
+%      scoping.  C (+) TE is C extended by the skeleton {tycon |-> (t, {})}: rule 46 reads only
+%      theta of a type structure, so the recursive TE is first built without its VEs.
+el-dt : ctx -> datbind -> te -> datbind -> sig -> type.
+r17 : el-dec C (d/datatype DB) S <- el-dt C DB te/nil DB S.
+el-dt/new : el-dt C (db/cons TVS TC CB DB') TE0 DB (sig/new S)
+             <- ({t:tyname} el-dt C DB' (te/cons TC (tystr/ (tname t) ve/nil) TE0) DB (S t)).
+el-dt/body : el-dt C db/nil TE0 DB (sig/body (env/ se/nil TE VE))
+             <- ctx-plus-te C TE0 C' <- el-datbind C' DB VE TE <- max-eq TE.
+% (20) C |- exbind => VE  /  C |- exception exbind => VE in Env
+r20 : el-dec C (d/exception EB) (sig/body E) <- el-exbind C EB VE <- ve-in-env VE E.
+% (23) C |- <empty> => {} in Env
+r23 : el-dec C d/empty (sig/body env-empty).
+% (24) C |- dec1 => E1    C (+) E1 |- dec2 => E2  /  C |- dec1 <;> dec2 => E1 + E2
+%      (T1)E1 is opened; the result binds T1 and T2:  (T1 T2)(E1 + E2).
+el-dec-seq : ctx -> sig -> dec -> sig -> type.
+r24 : el-dec C (d/seq D1 D2) S <- el-dec C D1 S1 <- el-dec-seq C S1 D2 S.
+el-dec-seq/new : el-dec-seq C (sig/new S1) D2 (sig/new S) <- ({t:tyname} el-dec-seq C (S1 t) D2 (S t)).
+sig-plus-env : env -> sig -> sig -> type.       % E1 + (T2)E2 = (T2)(E1 + E2)
+el-dec-seq/body : el-dec-seq C (sig/body E1) D2 S <- ctx-plus-env C E1 C' <- el-dec C' D2 S2 <- sig-plus-env E1 S2 S.
+sig-plus-env/new : sig-plus-env E1 (sig/new S2) (sig/new S) <- ({t:tyname} sig-plus-env E1 (S2 t) (S t)).
+sig-plus-env/body : sig-plus-env E1 (sig/body E2) (sig/body E) <- plus-env E1 E2 E.
+% (25) C |- pat => (VE, tau)    C |- exp => tau    <C |- valbind => VE'>
+%      ----------------------------------------------------------------
+%      C |- pat = exp <and valbind> => VE <+ VE'>
+r25 : el-valbind C (vb/cons P X VB') VE'' <- el-pat C P VE T <- el-exp C X T <- el-valbind C VB' VE' <- plus-ve VE VE' VE''.
+r25nil : el-valbind C vb/nil ve/nil.
+% (26) C + VE |- valbind => VE    tynames VE subset T of C  /  C |- rec valbind => VE
+%      VE occurs on both sides: its domain is taken from the patterns first (valbind-pats, an
+%      extra premise); the exps then determine the types by unification.
+valbind-pats : ctx -> valbind -> ve -> type.
+r26 : el-valbind C (vb/rec VB) VE <- valbind-pats C VB VE <- ctx-plus-ve C VE C' <- el-valbind C' VB VE.
+valbind-pats/nil : valbind-pats C vb/nil ve/nil.
+valbind-pats/cons : valbind-pats C (vb/cons P X VB) VE'' <- el-pat C P VE T <- valbind-pats C VB VE' <- plus-ve VE VE' VE''.
+% (28) tyvarseq = alpha^(k)    C, alpha^(k) t |- conbind => VE    arity t = k
+%      <C |- datbind' => VE', TE'    forall (t', VE'') in Ran TE', t <> t'>
+%      ---------------------------------------------------------------------------
+%      C |- tyvarseq tycon = conbind <and datbind'> => (Clos VE <+VE'>, {tycon |-> (t, Clos VE)} <+TE'>)
+%      t is C(tycon)'s name (put there by rule 17); alpha^(k): one parameter per tyvar (clos-cb),
+%      Clos VE abstracts them (gen-ve); arity t = k holds by construction of (alpha^(k)) t;
+%      t <> t' holds because distinct parameters are distinct.
+clos-cb : ctx -> tyvarseq -> typs -> tyname -> conbind -> ve -> type.
+r28 : el-datbind C (db/cons TVS TC CB DB') VE (te/cons TC (tystr/ (tname T) VE0) TE')
+       <- ctx-longtycon C (lt snil TC) (tystr/ (tname T) _)
+       <- clos-cb C TVS typs/nil T CB VE0
+       <- el-datbind C DB' VE' TE'
+       <- plus-ve VE0 VE' VE.
+r28nil : el-datbind C db/nil ve/nil te/nil.
+clos-cb/nil : clos-cb C tvs/nil ACC T CB VE <- typs-rev ACC typs/nil TS <- el-conbind C (cons TS T) CB VE.
+clos-cb/cons : clos-cb (ctx/ U E) (tvs/cons TV TVS) ACC T CB VE'
+                <- ({a:typ} clos-cb (ctx/ (u/cons TV a U) E) TVS (typs/cons a ACC) T CB (VE'' a))
+                <- gen-ve VE'' VE'.
+% (29) <C |- ty => tau'>    <<C, tau |- conbind => VE>>
+%      -------------------------------------------------------------------------------------
+%      C, tau |- vid <of ty> << | conbind>> => {vid |-> (tau, c)} <+ {vid |-> (tau' -> tau, c)}> <<+ VE>>
+r29a : el-conbind C T (cb/cons V ty-none CB) (ve/cons V (mono T) c VE) <- el-conbind C T CB VE.
+r29b : el-conbind C T (cb/cons V (ty-some TY) CB) (ve/cons V (mono (arrow T' T)) c VE) <- el-ty C TY T' <- el-conbind C T CB VE.
+r29nil : el-conbind C T cb/nil ve/nil.
+% (30) <C |- ty => tau>    <<C |- exbind => VE>>
+%      C |- vid <of ty> <<and exbind>> => {vid |-> (exn, e)} <+ {vid |-> (tau -> exn, e)}> <<+ VE>>
+r30a : el-exbind C (eb/cons V ty-none EB) (ve/cons V (mono exn-ty) e VE) <- el-exbind C EB VE.
+r30b : el-exbind C (eb/cons V (ty-some TY) EB) (ve/cons V (mono (arrow T exn-ty)) e VE) <- el-ty C TY T <- el-exbind C EB VE.
+r30nil : el-exbind C eb/nil ve/nil.
+% (32) C |- _ => ({}, tau)
+r32 : el-atpat C ap/wild ve/nil T.
+% (33) C |- scon => ({}, type(scon))
+r33 : el-atpat C (ap/scon SC) ve/nil T <- type-scon SC T.
+% (34) vid notin Dom(C) or is of C(vid) = v  /  C |- vid => ({vid |-> (tau, v)}, tau)
+r34 : el-atpat C (ap/vid (lv snil V)) (ve/cons V (mono T) v ve/nil) T <- vid-is-var C V.
+% (35) C(longvid) = (sigma, is)    is <> v    sigma > tau^(k) t  /  C |- longvid => ({}, tau^(k) t)
+r35 : el-atpat C (ap/vid LV) ve/nil (cons TS T) <- ctx-longvid C LV S I <- is-not-v I <- inst S (cons TS T).
+% [+] (36) C |- patrow => (VE, rho)  /  C |- { patrow } => (VE, rho in Type)    (tuple patterns need it)
+r36 : el-atpat C (ap/rec PR) VE (rec RHO) <- el-patrow C PR VE RHO.
+r36nil : el-atpat C (ap/rec pr/nil) ve/nil (rec row/nil).
+% (37)
+r37 : el-atpat C (ap/paren P) VE T <- el-pat C P VE T.
+% [+] (38) C |- ... => ({}, rho)     [+] (39) C |- pat => (VE, tau) <C |- patrow => (VE', rho)>  Dom VE inter Dom VE' = {}
+r38 : el-patrow C pr/wild ve/nil RHO.
+r39 : el-patrow C (pr/cons L P PR) VE'' (row/cons L T RHO) <- el-pat C P VE T <- el-patrow C PR VE' RHO <- plus-ve VE VE' VE''.
+r39nil : el-patrow C pr/nil ve/nil row/nil.
+% (40)
+r40 : el-pat C (p/at AP) VE T <- el-atpat C AP VE T.
+% (41) C(longvid) = (sigma, is)    is <> v    sigma > tau' -> tau    C |- atpat => (VE, tau')
+%      -------------------------------------------------------------------------------
+%      C |- longvid atpat => (VE, tau)
+r41 : el-pat C (p/con LV AP) VE T <- ctx-longvid C LV S I <- is-not-v I <- inst S (arrow T' T) <- el-atpat C AP VE T'.
+% (42) C |- pat => (VE, tau)    C |- ty => tau  /  C |- pat : ty => (VE, tau)
+r42 : el-pat C (p/typed P TY) VE T <- el-pat C P VE T <- el-ty C TY T.
+% (43) vid notin Dom(C) or is of C(vid) = v    <C |- ty => tau>    C |- pat => (VE, tau)    vid notin Dom VE
+%      ---------------------------------------------------------------------------------------------
+%      C |- vid <: ty> as pat => ({vid |-> (tau, v)} + VE, tau)       (the option via el-tyopt)
+r43 : el-pat C (p/as V TYO P) (ve/cons V (mono T) v VE) T <- vid-is-var C V <- el-tyopt C TYO T <- el-pat C P VE T <- notin-dom-ve VE V.
+el-tyopt/none : el-tyopt C ty-none T.
+el-tyopt/some : el-tyopt C (ty-some TY) T <- el-ty C TY T.
+% (44) tyvar = alpha  /  C |- tyvar => alpha        (alpha is the parameter U of C binds tyvar to)
+r44 : el-ty C (ty/var TV) A <- ctx-u C TV A.
+% [+] (45)
+r45 : el-ty C (ty/paren TY) T <- el-ty C TY T.
+% (46) tyseq = ty1 ... tyk    C |- tyi => taui (1 <= i <= k)    C(longtycon) = (theta, VE)
+%      ------------------------------------------------------------------------------
+%      C |- tyseq longtycon => tau^(k) theta
+r46 : el-ty C (ty/con TYS LT) T <- el-tys C TYS TS <- ctx-longtycon C LT (tystr/ TH _) <- apply-tyfcn TH TS T.
+el-tys/nil : el-tys C tys/nil typs/nil.
+el-tys/cons : el-tys C (tys/cons TY TYS) (typs/cons T TS) <- el-ty C TY T <- el-tys C TYS TS.
+% (47) C |- ty => tau    C |- ty' => tau'  /  C |- ty -> ty' => tau -> tau'
+r47 : el-ty C (ty/arrow TY TY') (arrow T T') <- el-ty C TY T <- el-ty C TY' T'.
+
+%%% ---- 5. Semantic objects of the dynamic semantics (Figure 13, 14) --------
+val : type.  record : type.  denv : type.  dse : type.  dte : type.  dve : type.
+basval : type.                                  % BasVal (Appendix D, the slice)
+b/eq : basval.  b/plus : basval.  b/minus : basval.  b/times : basval.  b/lt : basval.
+b/print : basval.  b/not : basval.  b/tostring : basval.  b/concat : basval.
+sv : scon -> val.                               % special value val(scon) (6.2)
+bv : basval -> val.
+con0 : nat -> val.                              % vid       (a constructor, as a value)
+con1 : nat -> val -> val.                       % (vid, v)
+exn0 : nat -> val.                              % en        (ExName = nat)
+exn1 : nat -> val -> val.                       % (en, v)
+addr : nat -> val.                              % a         (Addr = nat)
+rv : record -> val.                             % r
+clos : match -> denv -> dve -> val.             % (match, E, VE)
+ref-v : val.   assign-v : val.                  % the values ref and :=
+r/nil : record.   r/cons : nat -> val -> record -> record.
+dve/nil : dve.    dve/cons : nat -> val -> is -> dve -> dve.    % VId -> Val x IdStatus
+dte/nil : dte.    dte/cons : nat -> dve -> dte -> dte.          % TyCon -> ValEnv
+dse/nil : dse.    dse/cons : nat -> denv -> dse -> dse.
+denv/ : dse -> dte -> dve -> denv.
+mem : type.       mem/nil : mem.   mem/cons : nat -> val -> mem -> mem.   % Addr -> Val
+ens : type.       ens/nil : ens.   ens/cons : nat -> ens -> ens.          % ExNameSet
+state : type.     st/ : mem -> ens -> state.    % s = (mem, ens)
+res : type.    ok : val -> res.    pk : val -> res.                  % v/p  (p = [e], e an ExVal)
+eres : type.   eok : denv -> eres.  epk : val -> eres.               % E/p
+vres : type.   vok : dve -> vres.   vpk : val -> vres.               % VE/p
+rres : type.   rok : record -> rres.  rpk : val -> rres.             % r/p
+mres : type.   mok : val -> mres.   mpk : val -> mres.   mfail : mres.   % v/p/FAIL
+pres : type.   pve : dve -> pres.   pfail : pres.                    % VE/FAIL
+%abbrev match-en = s z.                         % the basic exception names Match, Bind (6.5)
+%abbrev bind-en = s (s z).
+%abbrev denv-empty = denv/ dse/nil dte/nil dve/nil.
+
+% Modules (Figure 14)
+intf : type.  sint : type.  tint : type.  vint : type.
+vint/nil : vint.   vint/cons : nat -> is -> vint -> vint.
+tint/nil : tint.   tint/cons : nat -> vint -> tint -> tint.
+sint/nil : sint.   sint/cons : nat -> intf -> sint -> sint.
+intf/ : sint -> tint -> vint -> intf.
+dbasis : type.  dfenv : type.
+dfenv/nil : dfenv.
+dfenv/cons : nat -> nat -> intf -> strexp -> dbasis -> dfenv -> dfenv.   % funid |-> (strid : I, strexp, B)
+dbasis/ : dfenv -> denv -> dbasis.              % B = F, G, E  (G absent from N)
+
+%%% ---- 6. Operations on dynamic objects (6.3, 6.6, 7.2): auxiliary relations --
+dlookup-ve : dve -> nat -> val -> is -> type.
+dlookup-ve/hit : dlookup-ve (dve/cons V X I _) V' X I <- nat-eq V V'.
+dlookup-ve/miss : dlookup-ve (dve/cons V _ _ VE) V' X I <- nat-neq V V' <- dlookup-ve VE V' X I.
+dnotin-dom-ve : dve -> nat -> type.
+dnotin-dom-ve/nil : dnotin-dom-ve dve/nil V.
+dnotin-dom-ve/cons : dnotin-dom-ve (dve/cons V _ _ VE) V' <- nat-neq V V' <- dnotin-dom-ve VE V'.
+dlookup-se : dse -> nat -> denv -> type.
+dlookup-se/hit : dlookup-se (dse/cons S E _) S' E <- nat-eq S S'.
+dlookup-se/miss : dlookup-se (dse/cons S _ SE) S' E <- nat-neq S S' <- dlookup-se SE S' E.
+dlookup-strids : denv -> strids -> denv -> type.
+dlookup-strids/nil : dlookup-strids E snil E.
+dlookup-strids/cons : dlookup-strids (denv/ SE _ _) (scons S SS) E' <- dlookup-se SE S E <- dlookup-strids E SS E'.
+dlookup-longvid : denv -> longvid -> val -> is -> type.         % E(longvid)
+dlookup-longvid/ : dlookup-longvid E (lv SS V) X I <- dlookup-strids E SS (denv/ _ _ VE) <- dlookup-ve VE V X I.
+dvid-is-var : denv -> nat -> type.              % vid notin Dom E or is of E(vid) = v
+dvid-is-var/notin : dvid-is-var (denv/ _ _ VE) V <- dnotin-dom-ve VE V.
+dvid-is-var/v : dvid-is-var (denv/ _ _ VE) V <- dlookup-ve VE V _ v.
+dplus-ve : dve -> dve -> dve -> type.
+dplus-ve/nil : dplus-ve VE dve/nil VE.
+dplus-ve/cons : dplus-ve VE (dve/cons V X I VE') (dve/cons V X I VE'') <- dplus-ve VE VE' VE''.
+dplus-te : dte -> dte -> dte -> type.
+dplus-te/nil : dplus-te TE dte/nil TE.
+dplus-te/cons : dplus-te TE (dte/cons T X TE') (dte/cons T X TE'') <- dplus-te TE TE' TE''.
+dplus-se : dse -> dse -> dse -> type.
+dplus-se/nil : dplus-se SE dse/nil SE.
+dplus-se/cons : dplus-se SE (dse/cons S E SE') (dse/cons S E SE'') <- dplus-se SE SE' SE''.
+dplus-env : denv -> denv -> denv -> type.       % E + E'
+dplus-env/ : dplus-env (denv/ SE TE VE) (denv/ SE' TE' VE') (denv/ SE'' TE'' VE'')
+              <- dplus-se SE SE' SE'' <- dplus-te TE TE' TE'' <- dplus-ve VE VE' VE''.
+dplus-env-ve : denv -> dve -> denv -> type.     % E + VE
+dplus-env-ve/ : dplus-env-ve (denv/ SE TE VE) VE' (denv/ SE TE VE'') <- dplus-ve VE VE' VE''.
+% Rec VE (6.6): closures in Ran VE get VE as their third component
+rec-ve : dve -> dve -> dve -> type.             % rec-ve VE VE0 VE'  unrolls VE0's closures with VE
+rec-ve/nil : rec-ve VE dve/nil dve/nil.
+rec-ve/clos : rec-ve VE (dve/cons V (clos M E _) v VE0) (dve/cons V (clos M E VE) v VE0') <- rec-ve VE VE0 VE0'.
+rec-ve/sv : rec-ve VE (dve/cons V (sv SC) I VE0) (dve/cons V (sv SC) I VE0') <- rec-ve VE VE0 VE0'.
+rec-ve/con0 : rec-ve VE (dve/cons V (con0 N) I VE0) (dve/cons V (con0 N) I VE0') <- rec-ve VE VE0 VE0'.
+rec-ve/con1 : rec-ve VE (dve/cons V (con1 N X) I VE0) (dve/cons V (con1 N X) I VE0') <- rec-ve VE VE0 VE0'.
+rec-ve/exn0 : rec-ve VE (dve/cons V (exn0 N) I VE0) (dve/cons V (exn0 N) I VE0') <- rec-ve VE VE0 VE0'.
+rec-ve/exn1 : rec-ve VE (dve/cons V (exn1 N X) I VE0) (dve/cons V (exn1 N X) I VE0') <- rec-ve VE VE0 VE0'.
+rec-ve/addr : rec-ve VE (dve/cons V (addr A) I VE0) (dve/cons V (addr A) I VE0') <- rec-ve VE VE0 VE0'.
+rec-ve/rv : rec-ve VE (dve/cons V (rv R) I VE0) (dve/cons V (rv R) I VE0') <- rec-ve VE VE0 VE0'.
+rec-ve/bv : rec-ve VE (dve/cons V (bv B) I VE0) (dve/cons V (bv B) I VE0') <- rec-ve VE VE0 VE0'.
+rec-ve/ref : rec-ve VE (dve/cons V ref-v I VE0) (dve/cons V ref-v I VE0') <- rec-ve VE VE0 VE0'.
+rec-ve/assign : rec-ve VE (dve/cons V assign-v I VE0) (dve/cons V assign-v I VE0') <- rec-ve VE VE0 VE0'.
+% state: fresh names are the least unused (reading 99.fresh, 130.fresh), the memory a list
+mem-max : mem -> nat -> type.
+mem-max/nil : mem-max mem/nil z.
+mem-max/cons : mem-max (mem/cons A _ M) K <- mem-max M K' <- nat-max (s A) K' K.
+fresh-addr : mem -> nat -> type.                % a notin Dom(mem of s)
+fresh-addr/ : fresh-addr M A <- mem-max M A.
+ens-max : ens -> nat -> type.
+ens-max/nil : ens-max ens/nil (s (s (s z))).    % Match = 1, Bind = 2 are taken (6.5)
+ens-max/cons : ens-max (ens/cons N E) K <- ens-max E K' <- nat-max (s N) K' K.
+fresh-en : ens -> nat -> type.                  % en notin ens of s
+fresh-en/ : fresh-en E N <- ens-max E N.
+mem-lookup : mem -> nat -> val -> type.         % s(a)
+mem-lookup/hit : mem-lookup (mem/cons A X _) A' X <- nat-eq A A'.
+mem-lookup/miss : mem-lookup (mem/cons A _ M) A' X <- nat-neq A A' <- mem-lookup M A' X.
+% value (in)equality for = (APPLY) and the FAIL rules 134, 137
+val-eq : val -> val -> type.
+val-eq/int : val-eq (sv (int N)) (sv (int N)).
+val-eq/str : val-eq (sv (str L)) (sv (str L)).
+val-eq/con0 : val-eq (con0 N) (con0 N).
+val-eq/con1 : val-eq (con1 N X) (con1 N Y) <- val-eq X Y.
+val-eq/exn0 : val-eq (exn0 N) (exn0 N).
+val-eq/addr : val-eq (addr A) (addr A).
+rec-eq : record -> record -> type.
+val-eq/rv : val-eq (rv R) (rv R') <- rec-eq R R'.
+rec-eq/nil : rec-eq r/nil r/nil.
+rec-eq/cons : rec-eq (r/cons L X R) (r/cons L Y R') <- val-eq X Y <- rec-eq R R'.
+val-neq : val -> val -> type.                   % v <> v' (decidable on the values N's programs build)
+val-neq/int : val-neq (sv (int N)) (sv (int M)) <- nat-neq N M.
+val-neq/con0 : val-neq (con0 N) (con0 M) <- nat-neq N M.
+val-neq/con01 : val-neq (con0 N) (con1 M X).
+val-neq/con10 : val-neq (con1 N X) (con0 M).
+val-neq/con1n : val-neq (con1 N X) (con1 M Y) <- nat-neq N M.
+val-neq/con1a : val-neq (con1 N X) (con1 N Y) <- val-neq X Y.
+val-neq/exn0 : val-neq (exn0 N) (exn0 M) <- nat-neq N M.
+val-neq/exn01 : val-neq (exn0 N) (exn1 M X).
+val-neq/exn10 : val-neq (exn1 N X) (exn0 M).
+val-neq/addr : val-neq (addr A) (addr B) <- nat-neq A B.
+val-neq/rv1 : val-neq (rv (r/cons L X R)) (rv (r/cons L Y R')) <- val-neq X Y.
+val-neq/rv2 : val-neq (rv (r/cons L X R)) (rv (r/cons L Y R')) <- val-eq X Y <- val-neq (rv R) (rv R').
+not-con1 : val -> nat -> type.                  % v notin {vid} x Val   (145)
+not-con1/con0 : not-con1 (con0 M) N.
+not-con1/con1 : not-con1 (con1 M X) N <- nat-neq M N.
+not-exn1 : val -> nat -> type.                  % v notin {en} x Val    (147)
+not-exn1/exn0 : not-exn1 (exn0 M) N.
+not-exn1/exn1 : not-exn1 (exn1 M X) N <- nat-neq M N.
+bool-val : type.
+%abbrev true-v = con0 (s z).                    % true = vid 1, false = vid 2 (Appendix D)
+%abbrev false-v = con0 (s (s z)).
+%abbrev unit-v = rv r/nil.
+% APPLY(b, v) = v'/p (6.4), the slice of Appendix D
+apply-basval : basval -> val -> res -> type.
+apply/eq-t : apply-basval b/eq (rv (r/cons (s z) X (r/cons (s (s z)) Y r/nil))) (ok true-v) <- val-eq X Y.
+apply/eq-f : apply-basval b/eq (rv (r/cons (s z) X (r/cons (s (s z)) Y r/nil))) (ok false-v) <- val-neq X Y.
+apply/plus : apply-basval b/plus (rv (r/cons (s z) (sv (int N)) (r/cons (s (s z)) (sv (int M)) r/nil))) (ok (sv (int K))) <- nat-plus N M K.
+apply/minus : apply-basval b/minus (rv (r/cons (s z) (sv (int N)) (r/cons (s (s z)) (sv (int M)) r/nil))) (ok (sv (int K))) <- nat-minus N M K.
+apply/times : apply-basval b/times (rv (r/cons (s z) (sv (int N)) (r/cons (s (s z)) (sv (int M)) r/nil))) (ok (sv (int K))) <- nat-times N M K.
+apply/lt-t : apply-basval b/lt (rv (r/cons (s z) (sv (int N)) (r/cons (s (s z)) (sv (int M)) r/nil))) (ok true-v) <- nat-lt N M.
+apply/lt-f : apply-basval b/lt (rv (r/cons (s z) (sv (int N)) (r/cons (s (s z)) (sv (int M)) r/nil))) (ok false-v) <- nat-ge N M.
+apply/print : apply-basval b/print (sv (str L)) (ok unit-v).      % output is not observable here
+apply/not-t : apply-basval b/not true-v (ok false-v).
+apply/not-f : apply-basval b/not false-v (ok true-v).
+apply/tostring : apply-basval b/tostring (sv (int N)) (ok (sv (str (nats/cons N nats/nil)))).
+apply/concat : apply-basval b/concat (rv (r/cons (s z) (sv (str L1)) (r/cons (s (s z)) (sv (str L2)) r/nil))) (ok (sv (str L))) <- nats-append L1 L2 L.
+% cutdown E |> I (7.2)
+cut-ve : dve -> vint -> dve -> type.
+cut-ve/nil : cut-ve VE vint/nil dve/nil.
+cut-ve/cons : cut-ve VE (vint/cons V I VI) (dve/cons V X I VE') <- dlookup-ve VE V X _ <- cut-ve VE VI VE'.
+cut-te : dte -> tint -> dte -> type.
+cut-te/nil : cut-te TE tint/nil dte/nil.
+dlookup-te : dte -> nat -> dve -> type.
+cut-te/cons : cut-te TE (tint/cons T VI TI) (dte/cons T VE' TE') <- dlookup-te TE T VE <- cut-ve VE VI VE' <- cut-te TE TI TE'.
+dlookup-te/hit : dlookup-te (dte/cons T X _) T' X <- nat-eq T T'.
+dlookup-te/miss : dlookup-te (dte/cons T _ TE) T' X <- nat-neq T T' <- dlookup-te TE T' X.
+cutdown : denv -> intf -> denv -> type.
+cut-se : dse -> sint -> dse -> type.
+cut-se/nil : cut-se SE sint/nil dse/nil.
+cut-se/cons : cut-se SE (sint/cons S I SI) (dse/cons S E' SE') <- dlookup-se SE S E <- cutdown E I E' <- cut-se SE SI SE'.
+cutdown/ : cutdown (denv/ SE TE VE) (intf/ SI TI VI) (denv/ SE' TE' VE') <- cut-se SE SI SE' <- cut-te TE TI TE' <- cut-ve VE VI VE'.
+
+%%% Modes for the dynamic semantics (all objects ground): the auxiliaries first, since Twelf
+%%% requires a mode for every relation a moded judgement calls.
+%mode nat-eq +N +M.  %mode nat-neq +N +M.  %mode nat-max +N +M -K.  %mode nat-plus +N +M -K.
+%mode nat-minus +N +M -K.  %mode nat-times +N +M -K.  %mode nat-lt +N +M.  %mode nat-ge +N +M.
+%mode nats-append +L1 +L2 -L.
+%mode dlookup-ve +VE +V -X -I.  %mode dnotin-dom-ve +VE +V.  %mode dlookup-se +SE +S -E.
+%mode dlookup-strids +E +SS -E'.  %mode dlookup-longvid +E +LV -X -I.  %mode dvid-is-var +E +V.
+%mode dplus-ve +VE +VE' -VE''.  %mode dplus-te +TE +TE' -TE''.  %mode dplus-se +SE +SE' -SE''.
+%mode dplus-env +E +E' -E''.  %mode dplus-env-ve +E +VE -E'.  %mode rec-ve +VE +VE0 -VE0'.
+%mode mem-max +M -K.  %mode fresh-addr +M -A.  %mode ens-max +E -K.  %mode fresh-en +E -N.
+%mode mem-lookup +M +A -X.  %mode (rec-eq +R +R') (val-eq +X +Y).  %mode val-neq +X +Y.
+%mode not-con1 +V +N.  %mode not-exn1 +V +N.  %mode apply-basval +B +V -R.
+%mode is-not-v +I.
+%mode cut-ve +VE +VI -VE'.  %mode dlookup-te +TE +T -X.  %mode cut-te +TE +TI -TE'.
+%mode (cut-se +SE +SI -SE') (cutdown +E +I -E').      % mutually recursive: one declaration
+
+%%% ---- 7. Dynamic semantics of the Core (6.7) ------------------------------
+%%% The state convention expanded: every judgement has s before and s' after;
+%%% premises thread s0 -> s1 -> ... -> sn.  The exception convention expanded:
+%%% clause x<n>-<k> propagates a packet from premise k of rule n.
+ev-atexp : state -> denv -> atexp -> res -> state -> type.      % s, E |- atexp => v/p, s'
+ev-exprow : state -> denv -> exprow -> rres -> state -> type.
+ev-exp : state -> denv -> exp -> res -> state -> type.
+ev-match : state -> denv -> val -> match -> mres -> state -> type.   % s, E, v |- match => v'/p/FAIL, s'
+ev-mrule : state -> denv -> val -> mrule -> mres -> state -> type.
+ev-dec : state -> denv -> dec -> eres -> state -> type.
+ev-valbind : state -> denv -> valbind -> vres -> state -> type.
+ev-datbind : datbind -> dve -> dte -> type.
+ev-conbind : conbind -> dve -> type.
+ev-exbind : state -> denv -> exbind -> dve -> state -> type.
+pm-atpat : state -> denv -> val -> atpat -> pres -> type.       % s, E, v |- atpat => VE/FAIL, s  (s unchanged: input only)
+pm-patrow : state -> denv -> record -> patrow -> pres -> type.
+pm-pat : state -> denv -> val -> pat -> pres -> type.
+%mode ev-atexp +S +E +X -R -S'.  %mode ev-exprow +S +E +X -R -S'.  %mode ev-exp +S +E +X -R -S'.
+%mode ev-match +S +E +V +M -R -S'.  %mode ev-mrule +S +E +V +M -R -S'.  %mode ev-dec +S +E +D -R -S'.
+%mode ev-valbind +S +E +VB -R -S'.  %mode ev-datbind +DB -VE -TE.  %mode ev-conbind +CB -VE.
+%mode ev-exbind +S +E +EB -VE -S'.  %mode pm-atpat +S +E +V +P -R.  %mode pm-patrow +S +E +R +P -RES.
+%mode pm-pat +S +E +V +P -R.
+
+% (90) E |- scon => val(scon)
+r90 : ev-atexp S E (ae/scon SC) (ok (sv SC)) S.
+% (91) E(longvid) = (v, is)  /  E |- longvid => v
+r91 : ev-atexp S E (ae/vid LV) (ok X) S <- dlookup-longvid E LV X I.
+% [+] (92) E |- exprow => r  /  E |- { <exprow> } => {} <+ r> in Val
+r92 : ev-atexp S E (ae/rec ER) (ok (rv R)) S' <- ev-exprow S E ER (rok R) S'.
+x92-1 : ev-atexp S E (ae/rec ER) (pk P) S' <- ev-exprow S E ER (rpk P) S'.
+% (93) E |- dec => E'    E + E' |- exp => v  /  E |- let dec in exp end => v
+r93 : ev-atexp S E (ae/let D X) R S'' <- ev-dec S E D (eok E') S' <- dplus-env E E' E'' <- ev-exp S' E'' X R S''.   % premise 2 absorbed
+x93-1 : ev-atexp S E (ae/let D X) (pk P) S' <- ev-dec S E D (epk P) S'.
+% (94)
+r94 : ev-atexp S E (ae/paren X) R S' <- ev-exp S E X R S'.                                             % absorbed
+% [+] (95) E |- exp => v    <E |- exprow => r>  /  E |- lab = exp <, exprow> => {lab |-> v} <+ r>
+r95 : ev-exprow S E (er/cons L X ER) (rok (r/cons L V R)) S'' <- ev-exp S E X (ok V) S' <- ev-exprow S' E ER (rok R) S''.
+r95nil : ev-exprow S E er/nil (rok r/nil) S.
+x95-1 : ev-exprow S E (er/cons L X ER) (rpk P) S' <- ev-exp S E X (pk P) S'.
+x95-2 : ev-exprow S E (er/cons L X ER) (rpk P) S'' <- ev-exp S E X (ok V) S' <- ev-exprow S' E ER (rpk P) S''.
+% (96)
+r96 : ev-exp S E (e/at AE) R S' <- ev-atexp S E AE R S'.                                               % absorbed
+% (97) E |- exp => vid    vid <> ref    E |- atexp => v  /  E |- exp atexp => (vid, v)
+%      vid <> ref is free: ref is the distinct value ref-v, not a con0.
+r97 : ev-exp S E (e/app X AE) (ok (con1 V W)) S'' <- ev-exp S E X (ok (con0 V)) S' <- ev-atexp S' E AE (ok W) S''.
+x97-1 : ev-exp S E (e/app X AE) (pk P) S' <- ev-exp S E X (pk P) S'.          % shared by 97-103: one clause
+x97-2 : ev-exp S E (e/app X AE) (pk P) S'' <- ev-exp S E X (ok V) S' <- ev-atexp S' E AE (pk P) S''.   % shared by 97-103
+% (98) E |- exp => en    E |- atexp => v  /  E |- exp atexp => (en, v)
+r98 : ev-exp S E (e/app X AE) (ok (exn1 N W)) S'' <- ev-exp S E X (ok (exn0 N)) S' <- ev-atexp S' E AE (ok W) S''.
+% (99) s, E |- exp => ref, s'    s', E |- atexp => v, s''    a notin Dom(mem of s'')
+%      -------------------------------------------------------------------------
+%      s, E |- exp atexp => a, s'' + {a |-> v}
+r99 : ev-exp S E (e/app X AE) (ok (addr A)) (st/ (mem/cons A W M) EN)
+       <- ev-exp S E X (ok ref-v) S' <- ev-atexp S' E AE (ok W) (st/ M EN) <- fresh-addr M A.
+% (100) s, E |- exp => :=, s'    s', E |- atexp => {1 |-> a, 2 |-> v}, s''
+%       ------------------------------------------------------------------
+%       s, E |- exp atexp => {} in Val, s'' + {a |-> v}
+r100 : ev-exp S E (e/app X AE) (ok unit-v) (st/ (mem/cons A W M) EN)
+        <- ev-exp S E X (ok assign-v) S' <- ev-atexp S' E AE (ok (rv (r/cons (s z) (addr A) (r/cons (s (s z)) W r/nil)))) (st/ M EN).
+% (101) E |- exp => b    E |- atexp => v    APPLY(b, v) = v'/p  /  E |- exp atexp => v'/p
+r101 : ev-exp S E (e/app X AE) R S'' <- ev-exp S E X (ok (bv B)) S' <- ev-atexp S' E AE (ok W) S'' <- apply-basval B W R.
+% (102) E |- exp => (match, E', VE)    E |- atexp => v    E' + Rec VE, v |- match => v'
+%       ------------------------------------------------------------------------------
+%       E |- exp atexp => v'
+r102 : ev-exp S E (e/app X AE) (ok V') S'''
+        <- ev-exp S E X (ok (clos M E' VE)) S' <- ev-atexp S' E AE (ok W) S''
+        <- rec-ve VE VE VE' <- dplus-env-ve E' VE' E'' <- ev-match S'' E'' W M (mok V') S'''.
+x102-3 : ev-exp S E (e/app X AE) (pk P) S'''
+        <- ev-exp S E X (ok (clos M E' VE)) S' <- ev-atexp S' E AE (ok W) S''
+        <- rec-ve VE VE VE' <- dplus-env-ve E' VE' E'' <- ev-match S'' E'' W M (mpk P) S'''.   % also 103's
+% (103) ... E' + Rec VE, v |- match => FAIL  /  E |- exp atexp => [Match]
+r103 : ev-exp S E (e/app X AE) (pk (exn0 match-en)) S'''
+        <- ev-exp S E X (ok (clos M E' VE)) S' <- ev-atexp S' E AE (ok W) S''
+        <- rec-ve VE VE VE' <- dplus-env-ve E' VE' E'' <- ev-match S'' E'' W M mfail S'''.
+% (104) E |- exp => v  /  E |- exp handle match => v        (exempt from the exception convention)
+r104 : ev-exp S E (e/handle X M) (ok V) S' <- ev-exp S E X (ok V) S'.
+% (105) E |- exp => [e]    E, e |- match => v  /  E |- exp handle match => v
+r105 : ev-exp S E (e/handle X M) (ok V) S'' <- ev-exp S E X (pk EV) S' <- ev-match S' E EV M (mok V) S''.
+x105-2 : ev-exp S E (e/handle X M) (pk P) S'' <- ev-exp S E X (pk EV) S' <- ev-match S' E EV M (mpk P) S''.   % also 106's
+% (106) E |- exp => [e]    E, e |- match => FAIL  /  E |- exp handle match => [e]
+r106 : ev-exp S E (e/handle X M) (pk EV) S'' <- ev-exp S E X (pk EV) S' <- ev-match S' E EV M mfail S''.
+% (107) E |- exp => e  /  E |- raise exp => [e]
+r107 : ev-exp S E (e/raise X) (pk EV) S' <- ev-exp S E X (ok EV) S'.
+x107-1 : ev-exp S E (e/raise X) (pk P) S' <- ev-exp S E X (pk P) S'.
+% (108) E |- fn match => (match, E, {})
+r108 : ev-exp S E (e/fn M) (ok (clos M E dve/nil)) S.
+% (109) E, v |- mrule => v'  /  E, v |- mrule < | match> => v'
+r109 : ev-match S E V (m/cons MR M) (mok V') S' <- ev-mrule S E V MR (mok V') S'.
+x109-1 : ev-match S E V (m/cons MR M) (mpk P) S' <- ev-mrule S E V MR (mpk P) S'.      % also 111.1
+% (110) E, v |- mrule => FAIL  /  E, v |- mrule => FAIL
+r110 : ev-match S E V (m/cons MR m/nil) mfail S' <- ev-mrule S E V MR mfail S'.
+% (111) E, v |- mrule => FAIL    E, v |- match => v'/FAIL  /  E, v |- mrule | match => v'/FAIL
+r111 : ev-match S E V (m/cons MR (m/cons MR' M)) R S'' <- ev-mrule S E V MR mfail S' <- ev-match S' E V (m/cons MR' M) R S''.   % premise 2 absorbed
+% (112) E, v |- pat => VE    E + VE |- exp => v'  /  E, v |- pat => exp => v'
+r112 : ev-mrule S E V (mr/ P X) (mok V') S' <- pm-pat S E V P (pve VE) <- dplus-env-ve E VE E' <- ev-exp S E' X (ok V') S'.
+x112-2 : ev-mrule S E V (mr/ P X) (mpk P') S' <- pm-pat S E V P (pve VE) <- dplus-env-ve E VE E' <- ev-exp S E' X (pk P') S'.
+% (113) E, v |- pat => FAIL  /  E, v |- pat => exp => FAIL
+r113 : ev-mrule S E V (mr/ P X) mfail S <- pm-pat S E V P pfail.
+% (114) E |- valbind => VE  /  E |- val tyvarseq valbind => VE in Env
+r114 : ev-dec S E (d/val TVS VB) (eok (denv/ dse/nil dte/nil VE)) S' <- ev-valbind S E VB (vok VE) S'.
+x114-1 : ev-dec S E (d/val TVS VB) (epk P) S' <- ev-valbind S E VB (vpk P) S'.
+% (116) |- datbind => VE, TE  /  E |- datatype datbind => (VE, TE) in Env
+r116 : ev-dec S E (d/datatype DB) (eok (denv/ dse/nil TE VE)) S <- ev-datbind DB VE TE.
+% (119) E |- exbind => VE  /  E |- exception exbind => VE in Env
+r119 : ev-dec S E (d/exception EB) (eok (denv/ dse/nil dte/nil VE)) S' <- ev-exbind S E EB VE S'.
+% (122) E |- <empty> => {} in Env
+r122 : ev-dec S E d/empty (eok denv-empty) S.
+% (123) E |- dec1 => E1    E + E1 |- dec2 => E2  /  E |- dec1 <;> dec2 => E1 + E2
+r123 : ev-dec S E (d/seq D1 D2) (eok E12) S'' <- ev-dec S E D1 (eok E1) S' <- dplus-env E E1 E' <- ev-dec S' E' D2 (eok E2) S'' <- dplus-env E1 E2 E12.
+x123-1 : ev-dec S E (d/seq D1 D2) (epk P) S' <- ev-dec S E D1 (epk P) S'.
+x123-2 : ev-dec S E (d/seq D1 D2) (epk P) S'' <- ev-dec S E D1 (eok E1) S' <- dplus-env E E1 E' <- ev-dec S' E' D2 (epk P) S''.
+% (124) E |- exp => v    E, v |- pat => VE    <E |- valbind => VE'>  /  E |- pat = exp <and valbind> => VE <+ VE'>
+r124 : ev-valbind S E (vb/cons P X VB) (vok VE'') S'' <- ev-exp S E X (ok V) S' <- pm-pat S' E V P (pve VE) <- ev-valbind S' E VB (vok VE') S'' <- dplus-ve VE VE' VE''.
+r124nil : ev-valbind S E vb/nil (vok dve/nil) S.
+x124-1 : ev-valbind S E (vb/cons P X VB) (vpk P') S' <- ev-exp S E X (pk P') S'.      % also 125.1
+x124-3 : ev-valbind S E (vb/cons P X VB) (vpk P') S'' <- ev-exp S E X (ok V) S' <- pm-pat S' E V P (pve VE) <- ev-valbind S' E VB (vpk P') S''.
+% (125) E |- exp => v    E, v |- pat => FAIL  /  E |- pat = exp <and valbind> => [Bind]
+r125 : ev-valbind S E (vb/cons P X VB) (vpk (exn0 bind-en)) S' <- ev-exp S E X (ok V) S' <- pm-pat S' E V P pfail.
+% (126) E |- valbind => VE  /  E |- rec valbind => Rec VE
+r126 : ev-valbind S E (vb/rec VB) (vok VE') S' <- ev-valbind S E VB (vok VE) S' <- rec-ve VE VE VE'.
+x126-1 : ev-valbind S E (vb/rec VB) (vpk P) S' <- ev-valbind S E VB (vpk P) S'.
+% (128) |- conbind => VE    <|- datbind' => VE', TE'>  /  |- tyvarseq tycon = conbind <and datbind'> => VE <+VE'>, {tycon |-> VE} <+TE'>
+r128 : ev-datbind (db/cons TVS TC CB DB') VE'' (dte/cons TC VE TE') <- ev-conbind CB VE <- ev-datbind DB' VE' TE' <- dplus-ve VE VE' VE''.
+r128nil : ev-datbind db/nil dve/nil dte/nil.
+% (129) <|- conbind => VE>  /  |- vid < | conbind> => {vid |-> (vid, c)} <+ VE>      (the reduced syntax drops `of ty')
+r129 : ev-conbind (cb/cons V TYO CB) (dve/cons V (con0 V) c VE) <- ev-conbind CB VE.
+r129nil : ev-conbind cb/nil dve/nil.
+% (130) en notin ens of s    s' = s + {en}    <s', E |- exbind => VE, s''>
+%       ----------------------------------------------------------------
+%       s, E |- vid <and exbind> => {vid |-> (en, e)} <+ VE>, s' <'>
+r130 : ev-exbind (st/ M EN) E (eb/cons V TYO EB) (dve/cons V (exn0 N) e VE) S'' <- fresh-en EN N <- ev-exbind (st/ M (ens/cons N EN)) E EB VE S''.
+r130nil : ev-exbind S E eb/nil dve/nil S.
+% (132) E, v |- _ => {}
+r132 : pm-atpat S E V ap/wild (pve dve/nil).
+% (133) v = val(scon)  /  E, v |- scon => {}
+r133 : pm-atpat S E (sv SC) (ap/scon SC) (pve dve/nil).
+% (134) v <> val(scon)  /  E, v |- scon => FAIL
+r134 : pm-atpat S E V (ap/scon SC) pfail <- val-neq V (sv SC).
+% (135) vid notin Dom(E) or is of E(vid) = v  /  E, v |- vid => {vid |-> (v, v)}
+r135 : pm-atpat S E V (ap/vid (lv snil X)) (pve (dve/cons X V v dve/nil)) <- dvid-is-var E X.
+% (136) E(longvid) = (v, is)    is <> v  /  E, v |- longvid => {}
+r136 : pm-atpat S E V (ap/vid LV) (pve dve/nil) <- dlookup-longvid E LV V I <- is-not-v I.
+% (137) E(longvid) = (v', is)    is <> v    v <> v'  /  E, v |- longvid => FAIL
+r137 : pm-atpat S E V (ap/vid LV) pfail <- dlookup-longvid E LV V' I <- is-not-v I <- val-neq V V'.
+% [+] (138) E, r |- patrow => VE/FAIL  /  E, r |- { patrow } => VE/FAIL
+r138 : pm-atpat S E (rv R) (ap/rec PR) RES <- pm-patrow S E R PR RES.
+% (139) E, v |- pat => VE/FAIL  /  E, v |- ( pat ) => VE/FAIL
+r139 : pm-atpat S E V (ap/paren P) RES <- pm-pat S E V P RES.                                           % absorbed
+% [+] (140) E, r |- ... => {}   [+] (141) r(lab) = v  E, v |- pat => VE  <E, r |- patrow => VE'>   [+] (142) ... FAIL
+r140 : pm-patrow S E R pr/wild (pve dve/nil).
+r140nil : pm-patrow S E R pr/nil (pve dve/nil).
+rec-lookup : record -> nat -> val -> type.
+%mode rec-lookup +R +L -X.
+r141 : pm-patrow S E R (pr/cons L P PR) (pve VE'') <- rec-lookup R L V <- pm-pat S E V P (pve VE) <- pm-patrow S E R PR (pve VE') <- dplus-ve VE VE' VE''.
+r142a : pm-patrow S E R (pr/cons L P PR) pfail <- rec-lookup R L V <- pm-pat S E V P pfail.
+r142b : pm-patrow S E R (pr/cons L P PR) pfail <- rec-lookup R L V <- pm-pat S E V P (pve VE) <- pm-patrow S E R PR pfail.
+rec-lookup/hit : rec-lookup (r/cons L X _) L' X <- nat-eq L L'.
+rec-lookup/miss : rec-lookup (r/cons L _ R) L' X <- nat-neq L L' <- rec-lookup R L' X.
+% (143)
+r143 : pm-pat S E V (p/at AP) RES <- pm-atpat S E V AP RES.                                             % absorbed
+% (144) E(longvid) = (vid, c)    vid <> ref    v = (vid, v')    E, v' |- atpat => VE/FAIL  /  E, v |- longvid atpat => VE/FAIL
+r144 : pm-pat S E (con1 X W) (p/con LV AP) RES <- dlookup-longvid E LV (con0 X) c <- pm-atpat S E W AP RES.
+% (145) E(longvid) = (vid, c)    vid <> ref    v notin {vid} x Val  /  E, v |- longvid atpat => FAIL
+r145 : pm-pat S E V (p/con LV AP) pfail <- dlookup-longvid E LV (con0 X) c <- not-con1 V X.
+% (146) E(longvid) = (en, e)    v = (en, v')    E, v' |- atpat => VE/FAIL  /  E, v |- longvid atpat => VE/FAIL
+r146 : pm-pat S E (exn1 N W) (p/con LV AP) RES <- dlookup-longvid E LV (exn0 N) e <- pm-atpat S E W AP RES.
+% (147) E(longvid) = (en, e)    v notin {en} x Val  /  E, v |- longvid atpat => FAIL
+r147 : pm-pat S E V (p/con LV AP) pfail <- dlookup-longvid E LV (exn0 N) e <- not-exn1 V N.
+% (148) s(a) = v    s, E, v |- atpat => VE/FAIL, s  /  s, E, a |- ref atpat => VE/FAIL, s
+r148 : pm-pat (st/ M EN) E (addr A) (p/con LV AP) RES <- dlookup-longvid E LV ref-v c <- mem-lookup M A V <- pm-atpat (st/ M EN) E V AP RES.
+% [+] 6.1 reduced syntax: the dynamic semantics never sees `pat : ty'; here the annotation is skipped
+r6-1 : pm-pat S E V (p/typed P TY) RES <- pm-pat S E V P RES.
+% (149) E, v |- pat => VE/FAIL  /  E, v |- vid as pat => {vid |-> (v, v)} + VE/FAIL
+r149 : pm-pat S E V (p/as X TYO P) (pve (dve/cons X V v VE)) <- pm-pat S E V P (pve VE).
+r149f : pm-pat S E V (p/as X TYO P) pfail <- pm-pat S E V P pfail.
+
+%%% ---- 8. Modules: the slice (5.7, 7.3) ------------------------------------
+el-strexp : basis -> strexp -> sig -> type.     % B |- strexp => (T)E   (E with its generated names)
+el-strdec : basis -> strdec -> sig -> type.
+el-sigexp : basis -> sigexp -> sig -> type.     % B |- sigexp => Sigma
+el-spec : basis -> spec -> sig -> type.
+el-funbind : basis -> funbind -> fenv -> type.  % B |- funbind => F
+lookup-fenv : fenv -> nat -> funsig -> type.
+lookup-fenv/hit : lookup-fenv (fenv/cons F PHI _) F' PHI <- nat-eq F F'.
+lookup-fenv/miss : lookup-fenv (fenv/cons F _ FE) F' PHI <- nat-neq F F' <- lookup-fenv FE F' PHI.
+ctx-of : basis -> ctx -> type.                  % C of B = (T of B, {}, E of B)
+ctx-of/ : ctx-of (basis/ F E) (ctx/ u/nil E).
+basis-plus-env : basis -> env -> basis -> type. % B (+) E
+basis-plus-env/ : basis-plus-env (basis/ F E) E' (basis/ F E'') <- plus-env E E' E''.
+basis-plus-strid : basis -> nat -> env -> basis -> type.   % B (+) {strid |-> E}
+basis-plus-strid/ : basis-plus-strid (basis/ F (env/ SE TE VE)) S E (basis/ F (env/ (se/cons S E SE) TE VE)).
+% signature instantiation Sigma >= E' (5.3): the bound names become unification variables
+sig-inst : sig -> env -> type.
+sig-inst/new : sig-inst (sig/new S) E <- sig-inst (S T) E.
+sig-inst/body : sig-inst (sig/body E) E.
+% enrichment E' < E, written enrich E E' for "E enriches E'" (5.5)
+enrich : env -> env -> type.
+enrich-ve : ve -> ve -> type.
+enrich-te : te -> te -> type.
+enrich-se : se -> se -> type.
+enrich-is : is -> is -> type.                   % is1 = is2 or is2 = v
+enrich-is/eq : enrich-is I I.
+enrich-is/v : enrich-is I v.
+enrich-tystr : tystr -> tystr -> type.          % theta1 = theta2, VE1 = VE2 or VE2 = {}
+enrich-tystr/eq : enrich-tystr (tystr/ TH VE) (tystr/ TH VE).
+enrich-tystr/empty : enrich-tystr (tystr/ TH VE) (tystr/ TH ve/nil).
+enrich/ : enrich (env/ SE TE VE) (env/ SE' TE' VE') <- enrich-se SE SE' <- enrich-te TE TE' <- enrich-ve VE VE'.
+enrich-ve/nil : enrich-ve VE ve/nil.
+enrich-ve/cons : enrich-ve VE (ve/cons V S2 I2 VE') <- lookup-ve VE V S1 I1 <- gen-sc S1 S2 <- enrich-is I1 I2 <- enrich-ve VE VE'.
+enrich-te/nil : enrich-te TE te/nil.
+enrich-te/cons : enrich-te TE (te/cons T TS2 TE') <- lookup-te TE T TS1 <- enrich-tystr TS1 TS2 <- enrich-te TE TE'.
+enrich-se/nil : enrich-se SE se/nil.
+enrich-se/cons : enrich-se SE (se/cons S E2 SE') <- lookup-se SE S E1 <- enrich E1 E2 <- enrich-se SE SE'.
+% (50) B |- strdec => E  /  B |- struct strdec end => E
+r50 : el-strexp B (se/struct SD) S <- el-strdec B SD S.
+% [+] (56) C of B |- dec => E  /  B |- dec => E      [+] (60), (61): sequence and empty
+r56 : el-strdec B (sd/dec D) S <- ctx-of B C <- el-dec C D S.
+el-strdec-seq : basis -> sig -> strdec -> sig -> type.
+r60 : el-strdec B (sd/seq SD1 SD2) S <- el-strdec B SD1 S1 <- el-strdec-seq B S1 SD2 S.
+r61 : el-strdec B sd/empty (sig/body env-empty).
+el-strdec-seq/new : el-strdec-seq B (sig/new S1) SD (sig/new S) <- ({t:tyname} el-strdec-seq B (S1 t) SD (S t)).
+el-strdec-seq/body : el-strdec-seq B (sig/body E1) SD S <- basis-plus-env B E1 B' <- el-strdec B' SD S2 <- sig-plus-env E1 S2 S.
+% (52) B |- strexp => E    B |- sigexp => Sigma    Sigma >= E' < E  /  B |- strexp : sigexp => E'
+%      (T)E is opened under {t}; E' is the instance of Sigma that E enriches; result (T)E'.
+sig-match : sig -> sig -> sig -> type.
+r52 : el-strexp B (se/constrain SE SG) S' <- el-strexp B SE S <- el-sigexp B SG SIG <- sig-match SIG S S'.
+sig-match/new : sig-match SIG (sig/new S) (sig/new S') <- ({t:tyname} sig-match SIG (S t) (S' t)).
+sig-match/body : sig-match SIG (sig/body E) (sig/body E') <- sig-inst SIG E' <- enrich E E'.
+% (54) B |- strexp => E    B(funid) >= (E'', (T')E'), E > E''    (tynames E union T of B) inter T' = {}
+%      ---------------------------------------------------------------------------------------------
+%      B |- funid ( strexp ) => E'
+%      The functor instance: the names T bound by Phi become unification variables (funsig-inst),
+%      which E > E'' solves; the result (T')E' stays packaged, so T' is fresh for whoever opens it.
+functor-app : funsig -> sig -> sig -> type.
+r54 : el-strexp (basis/ F E0) (se/app FID SE) S' <- lookup-fenv F FID PHI <- el-strexp (basis/ F E0) SE S <- functor-app PHI S S'.
+functor-app/new : functor-app PHI (sig/new S) (sig/new S') <- ({t:tyname} functor-app PHI (S t) (S' t)).
+funsig-inst : funsig -> env -> sig -> type.     % Phi >= (E'', (T')E')  (5.4)
+functor-app/body : functor-app PHI (sig/body E) S' <- funsig-inst PHI E'' S' <- enrich E E''.
+funsig-inst/new : funsig-inst (fs/new PHI) E'' S' <- funsig-inst (PHI T) E'' S'.
+funsig-inst/body : funsig-inst (fs/body E'' S') E'' S'.
+% (86) B |- sigexp => (T)E    B (+) {strid |-> E} |- strexp => E'
+%      T inter (T of B) = {}    T' = tynames E' \ ((T of B) union T)    <B |- funbind => F>
+%      --------------------------------------------------------------------------------
+%      B |- funid ( strid : sigexp ) = strexp <and funbind> => {funid |-> (T)(E, (T')E')} <+ F>
+%      (T)E is opened under {t} (T fresh by scoping) and re-bound in Phi; T' is what strexp's
+%      package binds, which is exactly tynames E' \ (T of B union T).
+mk-funsig : basis -> nat -> sig -> strexp -> funsig -> type.
+r86 : el-funbind B (fb/cons FID STRID SG SE FB) (fenv/cons FID PHI F) <- el-sigexp B SG SIG <- mk-funsig B STRID SIG SE PHI <- el-funbind B FB F.
+r86nil : el-funbind B fb/nil fenv/nil.
+mk-funsig/new : mk-funsig B STRID (sig/new S) SE (fs/new PHI) <- ({t:tyname} mk-funsig B STRID (S t) SE (PHI t)).
+mk-funsig/body : mk-funsig B STRID (sig/body E) SE (fs/body E S') <- basis-plus-strid B STRID E B' <- el-strexp B' SE S'.
+% [+] sigexp: the minimum for 52/54/86.  (63) B |- spec => E  /  B |- sig spec end => (T)E, T = tynames E \ T of B
+r63 : el-sigexp B (sg/sig SP) S <- el-spec B SP S.
+% [+] (65) C of B |- ty => tau  /  B |- val vid : ty => {vid |-> (Clos tau, v)} in Env   (ty closed here)
+r65 : el-spec B (sp/val V TY) (sig/body (env/ se/nil te/nil (ve/cons V (mono T) v ve/nil))) <- ctx-of B C <- el-ty C TY T.
+% [+] (69) type tyvarseq tycon => {tycon |-> (t, {})}, t new, arity k
+r69 : el-spec B (sp/type TVS TC) (sig/new ([t] sig/body (env/ se/nil (te/cons TC (tystr/ (tname t) ve/nil) te/nil) ve/nil))).
+% [+] (77) spec1 ; spec2   [+] (78) empty
+el-spec-seq : basis -> sig -> spec -> sig -> type.
+r77 : el-spec B (sp/seq SP1 SP2) S <- el-spec B SP1 S1 <- el-spec-seq B S1 SP2 S.
+r78 : el-spec B sp/empty (sig/body env-empty).
+el-spec-seq/new : el-spec-seq B (sig/new S1) SP (sig/new S) <- ({t:tyname} el-spec-seq B (S1 t) SP (S t)).
+el-spec-seq/body : el-spec-seq B (sig/body E1) SP S <- basis-plus-env B E1 B' <- el-spec B' SP S2 <- sig-plus-env E1 S2 S.
+
+% dynamic
+ev-strexp : state -> dbasis -> strexp -> eres -> state -> type.   % s, B |- strexp => E/p, s'
+ev-strdec : state -> dbasis -> strdec -> eres -> state -> type.
+dlookup-fenv : dfenv -> nat -> nat -> intf -> strexp -> dbasis -> type.
+%mode ev-strexp +S +B +X -R -S'.  %mode ev-strdec +S +B +X -R -S'.  %mode dlookup-fenv +F +N -S -I -SE -B.
+dlookup-fenv/hit : dlookup-fenv (dfenv/cons F S I SE B _) F' S I SE B <- nat-eq F F'.
+dlookup-fenv/miss : dlookup-fenv (dfenv/cons F _ _ _ _ FE) F' S I SE B <- nat-neq F F' <- dlookup-fenv FE F' S I SE B.
+dbasis-plus-strid : dbasis -> nat -> denv -> dbasis -> type.   % B + {strid |-> E}
+%mode dbasis-plus-strid +B +S +E -B'.
+dbasis-plus-strid/ : dbasis-plus-strid (dbasis/ F (denv/ SE TE VE)) S E (dbasis/ F (denv/ (dse/cons S E SE) TE VE)).
+% (150) B |- strdec => E  /  B |- struct strdec end => E
+r150 : ev-strexp S B (se/struct SD) R S' <- ev-strdec S B SD R S'.                                      % absorbed
+% [+] (156) E of B |- dec => E'  /  B |- dec => E'
+r156 : ev-strdec S (dbasis/ F E) (sd/dec D) R S' <- ev-dec S E D R S'.
+% (154) B(funid) = (strid : I, strexp', B')    B |- strexp => E    B' + {strid |-> E |> I} |- strexp' => E'
+%       -----------------------------------------------------------------------------------------------
+%       B |- funid ( strexp ) => E'
+r154 : ev-strexp S (dbasis/ F E0) (se/app FID SE) R S''
+        <- dlookup-fenv F FID STRID I SE' B' <- ev-strexp S (dbasis/ F E0) SE (eok E) S'
+        <- cutdown E I EI <- dbasis-plus-strid B' STRID EI B'' <- ev-strexp S' B'' SE' R S''.          % premise 3 absorbed
+x154-2 : ev-strexp S (dbasis/ F E0) (se/app FID SE) (epk P) S' <- dlookup-fenv F FID STRID I SE' B' <- ev-strexp S (dbasis/ F E0) SE (epk P) S'.
+
+%%% ---- 9. Derived forms (Appendix A, Figures 15 and 17) as rewrite clauses ----
+%%% phrase ==> phrase', and one hook clause per judgement: C |- phrase => A if phrase ==> phrase' and C |- phrase' => A.
+derived-exp : exp -> exp -> type.
+derived-atexp : atexp -> atexp -> type.
+derived-dec : dec -> dec -> type.
+derived-atpat : atpat -> atpat -> type.
+tuple-row : nat -> exps -> exprow -> type.
+fun-clause : atpats -> exp -> exp -> type.      % fun f atpat1 ... atpatn = exp ==> val rec f = fn atpat1 => ... fn atpatn => exp
+tuple-prow : nat -> pats -> patrow -> type.
+%mode derived-exp +X -X'.  %mode derived-atexp +X -X'.  %mode derived-dec +X -X'.  %mode derived-atpat +X -X'.
+%mode tuple-row +N +XS -ER.  %mode fun-clause +APS +X -X'.  %mode tuple-prow +N +PS -PR.
+%abbrev true-p = p/at (ap/vid (lv snil (s z))).
+%abbrev false-p = p/at (ap/vid (lv snil (s (s z)))).
+dv/case : derived-exp (e/case X M) (e/app (e/fn M) (ae/paren X)).                       % case exp of match ==> (fn match)(exp)
+dv/if : derived-exp (e/if X1 X2 X3) (e/case X1 (m/cons (mr/ true-p X2) (m/cons (mr/ false-p X3) m/nil))).
+dv/seq : derived-exp (e/seq X1 X2) (e/case X1 (m/cons (mr/ (p/at ap/wild) X2) m/nil)).
+dv/tuple : derived-atexp (ae/tuple XS) (ae/rec ER) <- tuple-row (s z) XS ER.           % (e1,...,en) ==> {1=e1,...,n=en}
+tuple-row/nil : tuple-row N exps/nil er/nil.
+tuple-row/cons : tuple-row N (exps/cons X XS) (er/cons N X ER) <- tuple-row (s N) XS ER.
+dv/fun : derived-dec (d/fun TVS F APS X) (d/val TVS (vb/rec (vb/cons (p/at (ap/vid (lv snil F))) X' vb/nil))) <- fun-clause APS X X'.
+fun-clause/nil : fun-clause atpats/nil X X.
+fun-clause/cons : fun-clause (atpats/cons AP APS) X (e/fn (m/cons (mr/ (p/at AP) X') m/nil)) <- fun-clause APS X X'.
+dv/ptuple : derived-atpat (ap/tuple PS) (ap/rec PR) <- tuple-prow (s z) PS PR.
+tuple-prow/nil : tuple-prow N pats/nil pr/nil.
+tuple-prow/cons : tuple-prow N (pats/cons P PS) (pr/cons N P PR) <- tuple-prow (s N) PS PR.
+% hooks (static)
+el-exp/dv : el-exp C X T <- derived-exp X X' <- el-exp C X' T.
+el-atexp/dv : el-atexp C AE T <- derived-atexp AE AE' <- el-atexp C AE' T.
+el-dec/dv : el-dec C D S <- derived-dec D D' <- el-dec C D' S.
+el-atpat/dv : el-atpat C AP VE T <- derived-atpat AP AP' <- el-atpat C AP' VE T.
+% hooks (dynamic)
+ev-exp/dv : ev-exp S E X R S' <- derived-exp X X' <- ev-exp S E X' R S'.
+ev-atexp/dv : ev-atexp S E AE R S' <- derived-atexp AE AE' <- ev-atexp S E AE' R S'.
+ev-dec/dv : ev-dec S E D R S' <- derived-dec D D' <- ev-dec S E D' R S'.
+pm-atpat/dv : pm-atpat S E V AP R <- derived-atpat AP AP' <- pm-atpat S E V AP' R.
+% non-expansiveness of the derived forms: (e1,...,en) is non-expansive iff each ei is
+nexps : ctx -> exps -> type.
+natexp/tuple : natexp C (ae/tuple XS) <- nexps C XS.
+nexps/nil : nexps C exps/nil.
+nexps/cons : nexps C (exps/cons X XS) <- nexp C X <- nexps C XS.
+
+%%% ---- 10. The initial basis (Appendices C and D, the slice) ------------------
+%%% Fixity (Appendix C): infix 7 * ; infix 6 + - ^ ; infixr 5 :: ; infix 4 = < ; infix 3 :=.
+%%% Infix applications are resolved before these rules apply (2.6): e1 + e2 is  + (e1, e2)  =
+%%% e/app (vid +) (ae/tuple [e1, e2]).  Overloading: + - * < and integer constants are taken at
+%%% their default int instance (Appendix E), so no overloading machinery appears.
+%abbrev id-true = s z.   %abbrev id-false = s (s z).   %abbrev id-nil = s (s (s z)).
+%abbrev id-cons = s (s (s (s z))).   %abbrev id-ref = s (s (s (s (s z)))).
+%abbrev id-match = s (s (s (s (s (s z))))).   %abbrev id-bind = s (s (s (s (s (s (s z)))))).
+%abbrev id-eq = s (s (s (s (s (s (s (s z))))))).   %abbrev id-plus = s (s (s (s (s (s (s (s (s z)))))))).
+%abbrev id-minus = s (s (s (s (s (s (s (s (s (s z))))))))).
+%abbrev id-times = s (s (s (s (s (s (s (s (s (s (s z)))))))))).
+%abbrev id-lt = s (s (s (s (s (s (s (s (s (s (s (s z))))))))))).
+%abbrev id-assign = s (s (s (s (s (s (s (s (s (s (s (s (s z)))))))))))).
+%abbrev id-print = s (s (s (s (s (s (s (s (s (s (s (s (s (s z))))))))))))).
+%abbrev id-not = s (s (s (s (s (s (s (s (s (s (s (s (s (s (s z)))))))))))))).
+%abbrev id-tostring = s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s z))))))))))))))).
+%abbrev id-concat = s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s z)))))))))))))))).
+%abbrev tc-int = s z.  %abbrev tc-bool = s (s z).  %abbrev tc-list = s (s (s z)).  %abbrev tc-ref = s (s (s (s z))).
+%abbrev tc-exn = s (s (s (s (s z)))).  %abbrev tc-string = s (s (s (s (s (s z))))).
+%abbrev sid-Int = s z.
+%abbrev int2 = [a] [b] mono (arrow (pair-ty a b) int-ty).
+ve0 : ve = ve/cons id-true (mono bool-ty) c (ve/cons id-false (mono bool-ty) c
+  (ve/cons id-nil (all [a] mono (list-ty a)) c
+  (ve/cons id-cons (all [a] mono (arrow (pair-ty a (list-ty a)) (list-ty a))) c
+  (ve/cons id-ref (all [a] mono (arrow a (ref-ty a))) c
+  (ve/cons id-match (mono exn-ty) e (ve/cons id-bind (mono exn-ty) e
+  (ve/cons id-eq (all [a] mono (arrow (pair-ty a a) bool-ty)) v
+  (ve/cons id-plus (int2 int-ty int-ty) v (ve/cons id-minus (int2 int-ty int-ty) v (ve/cons id-times (int2 int-ty int-ty) v
+  (ve/cons id-lt (mono (arrow (pair-ty int-ty int-ty) bool-ty)) v
+  (ve/cons id-assign (all [a] mono (arrow (pair-ty (ref-ty a) a) unit-ty)) v
+  (ve/cons id-print (mono (arrow string-ty unit-ty)) v
+  (ve/cons id-not (mono (arrow bool-ty bool-ty)) v
+  (ve/cons id-concat (mono (arrow (pair-ty string-ty string-ty) string-ty)) v ve/nil))))))))))))))).
+te0 : te = te/cons tc-int (tystr/ (tname int-t) ve/nil)
+  (te/cons tc-bool (tystr/ (tname bool-t) (ve/cons id-true (mono bool-ty) c (ve/cons id-false (mono bool-ty) c ve/nil)))
+  (te/cons tc-list (tystr/ (tname list-t) (ve/cons id-nil (all [a] mono (list-ty a)) c
+                                           (ve/cons id-cons (all [a] mono (arrow (pair-ty a (list-ty a)) (list-ty a))) c ve/nil)))
+  (te/cons tc-ref (tystr/ (tname ref-t) (ve/cons id-ref (all [a] mono (arrow a (ref-ty a))) c ve/nil))
+  (te/cons tc-exn (tystr/ (tname exn-t) ve/nil)
+  (te/cons tc-string (tystr/ (tname string-t) ve/nil) te/nil))))).
+se0 : se = se/cons sid-Int (env/ se/nil te/nil (ve/cons id-tostring (mono (arrow int-ty string-ty)) v ve/nil)) se/nil.
+c0 : ctx = ctx/ u/nil (env/ se0 te0 ve0).
+b0 : basis = basis/ fenv/nil (env/ se0 te0 ve0).
+dve0 : dve = dve/cons id-true (con0 id-true) c (dve/cons id-false (con0 id-false) c
+  (dve/cons id-nil (con0 id-nil) c (dve/cons id-cons (con0 id-cons) c (dve/cons id-ref ref-v c
+  (dve/cons id-match (exn0 match-en) e (dve/cons id-bind (exn0 bind-en) e
+  (dve/cons id-eq (bv b/eq) v (dve/cons id-plus (bv b/plus) v (dve/cons id-minus (bv b/minus) v
+  (dve/cons id-times (bv b/times) v (dve/cons id-lt (bv b/lt) v (dve/cons id-assign assign-v v
+  (dve/cons id-print (bv b/print) v (dve/cons id-not (bv b/not) v (dve/cons id-concat (bv b/concat) v dve/nil))))))))))))))).
+dte0 : dte = dte/cons tc-bool (dve/cons id-true (con0 id-true) c (dve/cons id-false (con0 id-false) c dve/nil))
+  (dte/cons tc-list (dve/cons id-nil (con0 id-nil) c (dve/cons id-cons (con0 id-cons) c dve/nil))
+  (dte/cons tc-ref (dve/cons id-ref ref-v c dve/nil) dte/nil)).
+dse0 : dse = dse/cons sid-Int (denv/ dse/nil dte/nil (dve/cons id-tostring (bv b/tostring) v dve/nil)) dse/nil.
+e0 : denv = denv/ dse0 dte0 dve0.
+db0 : dbasis = dbasis/ dfenv/nil e0.
+s0 : state = st/ mem/nil ens/nil.

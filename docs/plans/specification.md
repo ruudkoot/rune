@@ -26,7 +26,7 @@ What it rests on:
 | Milestone | What | State |
 |---|---|---|
 | M0 | This roadmap | done 2026-10-07 |
-| M1 | Measure in the tree: specimens, calibration, parser experiment, the oracle contract | |
+| M1 | Measure in the tree: specimens, calibration, parser experiment, the oracle contract | done 2026-10-08 |
 | M2 | The specimen extended to S, with the headroom rules, in the finalists | |
 | M3 | The gate: two full prototypes on the Core, the owner chooses | |
 | M4 | The tool proper, the Core spec migrated, layers | |
@@ -1212,15 +1212,22 @@ follow). The book's own text of the 88 rules is 180 lines.
 
 | | P1 Ott | H2 translation | P2 Twelf / Makam / αProlog | P3 K / Redex | P4 shallow SML | H1 runespec |
 |---|---|---|---|---|---|---|
-| rule text, lines (the book: 180) | 341 over 123 Ott rules: options cost +19 rules, the conventions 21 more for 10 rules (full expansion: +43) | about 2 SML lines per book line plus 30 of scaffolding; 67 lines for the nine rules shown | Twelf: 52 of the 88 rules are one line, the rest 2-7 (closure, fresh names, opening packages, the convention clauses), plus 37 lines for 12 rules N's grammar forces; Makam 236 lines in 84 blocks; alpha-Prolog 229 in 95 | K 170 (only 21 rules keep the book's text; 34 lose premises to heating and cooling; 31 split into 2-6 rewrites); Redex 422 + 40 for the exception convention | 412 code lines of clauses (4.7 per rule) | 180: the book's text; the 88 rules are the book's |
+| rule text, lines (the book: 180) | 341 over 123 Ott rules: options cost +19 rules, the conventions 21 more for 10 rules (full expansion: +43) | about 2 SML lines per book line plus 30 of scaffolding; 67 lines for the nine rules shown | Twelf: 52 of the 88 rules are one line, the rest 2-7 (closure, fresh names, opening packages, the convention clauses), plus 42 lines for 12 rules N's grammar forces; Makam 236 lines in 84 blocks; alpha-Prolog 229 in 95 | K 170 (only 21 rules keep the book's text; 34 lose premises to heating and cooling; 31 split into 2-6 rewrites); Redex 422 + 40 for the exception convention | 412 code lines of clauses (4.7 per rule) | 180: the book's text; the 88 rules are the book's |
 | beyond the rules | 1,104 lines: 158 Coq homs, 53 `Parameter`s, 36 formula productions, 27 disambiguations, 43 meta productions, 127 tex homs | 16 modes, 19 premise kinds, 2 conventions, 6 readings (the H1 `execution` section); and what the translator decides unwritten: premise order in 31 rules, binding of every output, 8 unification points, 8 merged `case` groups, pre-passes for 17/26/28, the closure point | Twelf: 63 `%mode` declarations, all dynamic (the static judgements cannot be moded: rule 2 leaves τ open), 18 exception-convention clauses, five result families, a pre-pass for 17 and 26; Makam: no modes, 27 `not` and 5 `if`, clause order load-bearing in one place, 18 rules rewritten in continuation style for the exception combinator, `refl.isunif` as a mode written as a test; alpha-Prolog: 22 `not`, one load-bearing cut, 24 convention clauses, identifiers as strings and `tyvarseq` as a binder because a name in a clause head is new per use | K: 55 lines of frames and restores, 21 of unification, 26 of uncertain syntax, cells and strictness; Redex: 156 threaded state variables, every option a second clause (13 rules become 2-4), an `mgu` premise in rule 15, no `fresh` in judgement forms | about 300 sites: parameter order in 42 functions, 13 state parameters and 123 named states, 9 unification calls, 7 guesses, 29 option splits, 17 checks, 10 dispatch clauses, 105 trace wrappers | 16 modes, 19 premise kinds, 2 equality declarations, 2 conventions, 6 readings: 45 lines, all outside the rules |
-| builtins | 53 Coq parameters (lookup, Clos, tynames, tyvars, +, ⊕, Rec, APPLY, matching, cutdown, Inter, …) | 60: the 53 as code, plus unify, resolve, the substitution, three counters, the state, the packet | Twelf none: 104 auxiliary relation families (naturals, environments, the book's operations); Makam 95 auxiliary predicates plus the standard library; alpha-Prolog 111 auxiliary predicates | K 23; Redex 81 metafunctions | 281 helper definitions in 841 lines (maps and sets 22, syntax and printers 44, …) | the draft's 21 `define … builtin`s, 23 after the prototype's additions, implemented in `proto/builtins.sml` (415 lines), plus the engine's own: unification, resolution, three counters, the deferred constraints, and the `recursive` schema for rules 17 and 26 |
+| builtins | 53 Coq parameters (lookup, Clos, tynames, tyvars, +, ⊕, Rec, APPLY, matching, cutdown, Inter, …) | 60: the 53 as code, plus unify, resolve, the substitution, three counters, the state, the packet | Twelf none: 104 auxiliary relation families (naturals, environments, the book's operations); Makam 95 auxiliary predicates plus the standard library; alpha-Prolog 111 auxiliary predicates | K 23; Redex 81 metafunctions | 281 helper definitions in 841 lines (maps and sets 22, syntax and printers 44, …) | the draft's 20 `define … builtin`s, 23 after the prototype's additions, implemented in `proto/builtins.sml` (415 lines), plus the engine's own: unification, resolution, three counters, the deferred constraints, and the `recursive` schema for rules 17 and 26 |
 | fresh names, state, the conventions | freshness a `formula`; the conventions cannot be stated: one shape per judgement, so the dynamic rules appear in the elided form (a stateless system) and expanded | counters; the state threaded; the exception convention a `Packet` exception | Twelf: Π-binding gives generativity and non-escape with no side condition (rules 4, 17, 54, 86), `s`/`s'` explicit on 13 judgements, 18 written convention clauses; Makam: counters (a `pi`-bound name cannot reach `E` or `s`), a `then_` combinator for packets; alpha-Prolog: `t # C`, `a # M`, `en # ENS` verbatim, rule 4's `t # τ` a deferred constraint, 24 convention clauses | K: `!N` makes 17, 99 and 130 trivial, cells give both conventions free; Redex: an impure counter for static names, `fresh-a`/`fresh-en` on `s`, 12 hand-written packet clauses that re-derive premises | a counter; `s` threaded through every dynamic function; `exception Pack of ExVal * State` (the packet must carry the state) | `fresh` premises; `convention state`, `convention packets except rule 104`, declared once |
 | typesetting of 15 and 54 | yes, Ott's style (one premise per line, rule names in the margin); 127 homs to get there | none of its own (the same source as H1) | none in any; hand-made LaTeX from the clauses | K none (the `latex` attribute is gone); Redex picts, not the book's | none: a comment no tool checks | over `mac.tex`: identical to the book (*The document*) |
 | ran | Ott 0.34: 123 rules good, a 24-page PDF, 1,187 lines of Coq that would not compile (two Ott bugs, and no Rocq stdlib); nothing executes | a sketch; CakeML's `infer_e` is its full-scale shape | all three ran: Twelf 18 of 18 queries, but 0 derivations for the fresh-name scoping case and 0 for let-polymorphism (no test for an unresolved variable, so closure cannot be computed); Makam 19 yes and 1 impossible, the only dialect that derives let-polymorphism (reflection on its unification variables; the first closure did not terminate in five minutes); alpha-Prolog 18 yes, 2 no (the same two) | no tool installed; K would need a week of parser work | yes: MLton and SML/NJ, identical output; six programs give the book's types and values with a derivation trace | yes: 17 of the 20 language programs pass against their `.expected` (the three failures use signature declarations and opaque ascription, outside N), the 4 error programs are rejected at the right rule; 25 to 50 ms a program (one at 700 ms); MLton and SML/NJ builds |
 | headroom: lazy / applicative / effect | +51 lines, 6 changed outside / +37, 8 / 81 added, 68 rewritten (all 24 expression-level rules) | 25 lines, 2 in the scaffolding / 40, 15 outside / 100, 60 outside: the unifier and the generaliser | Twelf 9 new, 20 touched / 45 touched / 15 new, 50 touched; Makam 7 touched / 12 new, 25 touched / 12 new, 60 touched; alpha-Prolog 10 new, 5 touched / 12 new, 40 touched / 12 new, 55 touched | K: 0 existing rules / 17 lines / 17 rules; Redex: 4 lines / 19 / 22 clauses | 16 lines / 11 sites and a matching case / 80-100 lines in 9 traversal functions | 5 rules, 1 object line, 0 edits / 2 rules, 1 object line, about 6 defines / 4 rules rewritten or one new convention (`specimens/H-rules-H1.md`) |
 
 What the specimens settle without the prototype:
+
+Since M1 the counts of this table are made by
+`spec/specimens/measure.sh`, by fixed rules per specimen format, into
+`spec/specimens/measure.md`; where that file differs from the hand
+tallies above (P2's and P4's clause and helper lines, H2's split between
+rules and scaffolding, Redex's clause count), the script's number is the
+one to use, and `spec/specimens/README.md` says how each is counted.
 
 * **The book's two option brackets and two conventions are worth having
   as constructs.** Ott and Redex pay 19 to 40 extra rules for the options
@@ -1356,7 +1363,7 @@ proto/N-H1-proto.rs`, 281 lines; every change carries a `PROTO:` note):
     rule 28's arity check is delayed to the end of the declaration.
     Both are lines of the Rune layer, not of the engine.
 
-**Builtins:** the draft's 21 `define … builtin`s (23 in the prototype's
+**Builtins:** the draft's 20 `define … builtin`s (23 in the prototype's
 copy), implemented in
 `proto/builtins.sml`, plus the engine's own unification, resolution,
 counters,
@@ -1819,7 +1826,7 @@ on all 338 programs; Rune's parser serves the oracle until M6.
 
 * **A. A general parser with declarative disambiguation.**
   **Recommended.**
-  * The grammar is not LALR(1) and in places not unambiguous: seventeen
+  * The grammar is not LALR(1) and in places not unambiguous: eighteen
     known cases (`research/A2-definition.md` §4.3), three of them
     Rossberg's majors (the `fun`/`case` lookahead, `where type … and
     type …`, overloading's context). A general parser produces every
@@ -1838,6 +1845,20 @@ on all 338 programs; Rune's parser serves the oracle until M6.
   * Cost: a general parser is slow on long programs; the oracle's
     programs are short, and M1 measures parses per program before M6
     commits to Earley, GLL or derivatives (Might et al. 2011).
+  * M1's experiment (`tools/spec-parse/REPORT.md`, 2026-10-08): of the
+    338 programs 329 parse under Appendix B's grammar, every one of them
+    with infinitely many trees (the empty declaration); the book's own
+    precedence and sequencing notes leave 258 of them with 3^k trees,
+    where k counts adjacent top-level declarations (`strdec1 strdec2` as
+    one topdec or two, rule 87 once or twice); one declared reading (each
+    structure-level declaration its own topdec, as HaMLet and Rune read
+    it), Rossberg's sharing rule and two derived-form filters give every
+    program exactly one tree, with about 90 lines of filter data over the
+    unchanged grammar; a 269-line Earley parser without Leo's or SPPF
+    optimisations parses the whole suite in 1.3 s. Four of the inventory's
+    eighteen rows are not parsing ambiguities at all (the `fun`/`case`
+    lookahead and `where type … and type` are one tree for a general
+    parser). M6 chooses Earley with the named filters.
 * **B. PEG.** Ordered choice disambiguates silently, which is a reading
   the book does not make, and the `fun`/`case` case needs unbounded
   lookahead either way.
@@ -2165,7 +2186,7 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
     deleted at M4);
   * the parser experiment of D5: a general parser (about 300 lines) over
     Appendix B's grammar with the derived forms, run on all 338 programs,
-    counting parses per program and listing the seventeen ambiguities
+    counting parses per program and listing the eighteen ambiguities
     with which filter resolves each;
   * the oracle contract of D10 as `tests/run-spec.sh` with a stub oracle
     (Rune itself), so that the harness, the normaliser and the skip list
@@ -2189,7 +2210,7 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
   Appendix E's defaulting, records and flexible rows, `exp : ty`,
   `raise`/`handle` with `APPLY`, Modules 51-89's slice with `where type`,
   sharing and rules 87-89, Programs 187-189 with the batch reading as the
-  first layer, the derived forms of Fig. 15-19, the seventeen ambiguity
+  first layer, the derived forms of Fig. 15-19, the eighteen ambiguity
   cases as parser inputs, the 2.9 and 3.5 restrictions) written in H1;
   the three headroom rules in H1.
 * **Why now:** S is what M3's prototype runs; writing it first shows
@@ -2256,14 +2277,14 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
 
 * **What:** the parser technology of D5 over the spec's grammar: Appendix
   B with the derived forms as rewrites, the precedence notes and the
-  named filters for the seventeen ambiguities, a fixity pass after
+  named filters for the eighteen ambiguities, a fixity pass after
   parsing over the flat `infexp`, positions; the oracle switched from
   Rune's parser to it.
 * **Why now:** until here the oracle inherits Rune's disambiguations
   (risk 12); after here the whole chain is the spec's.
 * **Done when:** the same AST as Rune's parser on all 338 programs, with
   every difference named; the `err.syntax_*` and lexical programs pass;
-  the seventeen cases are each reported with their filter.
+  the eighteen cases are each reported with their filter.
 
 ### M7. The oracle on all of `tests/lang` (L, about 2,000 tool)
 
@@ -2418,7 +2439,7 @@ changes documentation and tests, not code. In the other direction:
 ## Risks
 
 1. **The grammar is ambiguous and not LALR(1).** A general parser reports
-   every parse; the seventeen known cases get named filters; the AST is
+   every parse; the eighteen known cases get named filters; the AST is
    compared with Rune's on all 338 programs; M1's experiment counts the
    ambiguity before M6 commits to a technology.
 2. **Derivation trees explode on the dynamic side.** Static trees are about
@@ -2462,7 +2483,7 @@ changes documentation and tests, not code. In the other direction:
     for a prover. The export is a generic lifting or pretty-big-step
     (Charguéraud 2013); decided at M9 with the number in hand.
 12. **Rune's parser inside the oracle until M6** carries Rune's
-    disambiguations into the spec's verdicts. The seventeen cases are listed
+    disambiguations into the spec's verdicts. The eighteen cases are listed
     at M1 and re-checked at M6 against the reference parser.
 13. **Other sessions commit on the branch.** `git log` before every commit;
     the worktree is this roadmap's alone.

@@ -184,3 +184,71 @@ change*).
    which VM disagrees with this machine's.
 5. Two compilers: `check-register.sh` diffs the counts of their bytecodes, and
    `--disasm` shows where the code differs.
+
+## The specification oracle
+
+A fourth oracle, planned rather than built: a reading of the Definition
+that runs the programs of `tests/lang` and `tests/errors` and must agree
+with their siblings ([plans/specification.md](plans/specification.md),
+decision D10 and milestones M1, M3 and M7). The harness for it exists
+before it does, so that the contract is fixed and tested while the oracle
+is written: `tests/run-spec.sh` runs every program not on the skip list
+through an oracle command and judges the answer; `tests/spec/README.md`
+is the contract in full; `make check-spec-harness` runs the harness with
+the stub oracle, which is Rune itself (`tests/spec/oracle-rune.sh`:
+compile with `bin/rune-stack`, run with `runevm-stack --checked`, as
+`tests/run-tests.sh` does), until the runespec engine replaces it.
+
+**What is compared.** The same five things as `tests/run-tests.sh:4-14`,
+with the diagnostics normalised: a program of `tests/lang` passes when the
+oracle's standard output equals `.expected` byte for byte, its exit status
+equals `.exitcode`, the kinds and positions of its warnings equal those of
+`.cwarn` (none without one), and, with a `.stderr-head`, the first line of
+standard error that is not a warning equals it, less the runtime's name
+before the colon. A program of `tests/errors` passes when the oracle exits
+2 and the kind of the first line of its standard error is the kind of the
+`.expected` text; positions are not compared there, since the text has
+none. `.stderr` (the whole of standard error) and `.restore` (an image)
+are not asked of an oracle.
+
+**The oracle command.** `CMD PROG.sml [ARGS...]`, with the test's `.stdin`
+on standard input and the words of `.args` as `ARGS`. A rejected program
+is exit 2 and a first line `FILE:LINE:COL: error: MESSAGE` on standard
+error; an accepted one is its warnings as `FILE:LINE:COL: warning:
+MESSAGE` lines, then the program's run, with its standard output and exit
+status (an uncaught exception is status 1 and the runtime's line). The
+harness picks the warning lines out of standard error by their shape, so
+the rest of that stream is the program's.
+
+**The normaliser and the kinds.** `tests/spec/normalise.sh` maps a
+diagnostic line to `KIND@LINE:COL` by `tests/spec/kinds.txt`, a table of
+`KIND<TAB>FIXED-SUBSTRING` lines where the first substring found in the
+message wins. The kinds are the Definition's failures (`unbound-identifier`,
+`type-mismatch`, `equality-type`, `rigid-tyvar`, `signature-mismatch`,
+`duplicate-binding`, `syntax`, ...) and the three warnings of Section 4.11
+(`nonexhaustive-match`, `redundant-match`, `nonexhaustive-binding`,
+`src/elab/exhaust.sml:242-277`); the substrings are Rune's wording for now,
+and an oracle adds its own under the same kinds. A line that matches
+nothing is `other`, which the harness reports as a `HOLE` and counts as a
+failure of the run, since `other` on both sides would compare nothing. The
+table's order matters: Rune wraps a failure in its context, so the entry
+for the failure inside the parentheses comes before the one for the
+context around it.
+
+**The skip list.** `tests/spec-skip.txt`, in the format of
+`tests/portability-skip.txt` (`NAME CATEGORY: reason`), names what no
+oracle is asked to reproduce because it is the VM's or the operating
+system's by nature: images and `--restore`, `.vmargs` (heap and stack
+limits, `--gc-stress`), stack traces, exact standard error, `Runtime`,
+files and descriptors, sockets, forks, the local time zone, the clock; and
+the four `tests/errors` programs whose rejection is a budget or an
+extension of Rune's rather than a rule of the book. The stub could run all
+of them, and the list is not shortened for it; M7 revisits it when
+`lib/basis` runs on the real oracle.
+
+**Running it.** `sh tests/run-spec.sh [--oracle CMD] [--rune BIN] [--vm
+BIN] [--skip FILE] [--out DIR] [-j N] [FILTER]` prints `PASS NAME` or `FAIL
+NAME: why` per program in file order, the `HOLE` lines, and `run-spec:
+passed N, failed M, skipped K, holes H`; it exits 0 only with no failure and
+no hole. With the stub, every program passes: 292 run, 46 skipped, no
+holes, in about 15 seconds at four jobs.

@@ -1,0 +1,8 @@
+(* spec-prims for MLton: the compiler's ordered maps, the language of the
+   descriptions and the primitives of src/isa, the census, its entry point. *)
+$(SML_LIB)/basis/basis.mlb
+../../src/util/ordmap.sml
+../../src/isa/isa.sml
+../../src/isa/prims.sml
+specprims.sml
+mlton-main.sml

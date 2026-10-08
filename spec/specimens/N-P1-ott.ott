@@ -1,0 +1,1445 @@
+% =====================================================================
+% N-P1-ott.ott -- specimen N of The Definition of Standard ML (Revised)
+% in Ott 0.34 (paradigm P1: declarative rules with backends).
+%
+% Covers exactly the 88 rules of N-H1.rs, same numbering (rule name
+% r<n>; r<n>a/b/c/d where the book's <...>/<<...>> options force several
+% Ott rules; r<n>x<i> for the exception-convention copies in the
+% expanded dynamic block).
+%
+% Encoding decisions forced by Ott, each noted where it bites:
+%  E1  Ott has no finite maps and no sets.  Every map (VE, TE, SE, rho,
+%      r, mem, F, G, ...) and set (T, U, ens) is a nonterminal with the
+%      free syntax {} | {x |-> y} | M1 + M2 and a {{ coq }} hom to an
+%      association list (examples/ocaml_light/syntax.ott does the same
+%      for `environment`; tests/leroy-jfp96.ott uses E ::= | E ; C with a
+%      {{ hol C list }} hom).  Lookup, Dom, Ran, +, (+) are therefore
+%      formula productions / meta productions whose meaning is a Coq
+%      Parameter in the embed block at the end: they are NOT defined in
+%      Ott.  Cost: 158 coq homs + 53 Parameters for what the book writes as
+%      "finite map" once (Section 4.2).
+%  E2  Ott cannot write the book's <...> and <<...>> options in rules:
+%      every rule with one option is two Ott rules, with two independent
+%      options four (3, 6, 13, 25, 28, 43, 86, 109, 124, 125, 128, 129,
+%      130 -> 2 each; 29, 30 -> 4 each): 88 book rules = 107 Ott rules
+%      before the convention expansion.  The optional terminals <;> and
+%      <op> are nonterminals `semi` and `opopt` with an empty production
+%      so that rules 24/123 and 2/35/... stay single.
+%  E3  One token namespace: the book uses v for values AND for the
+%      identifier status v, E for static AND dynamic environments, `is`
+%      as a metavariable AND in "is of C(vid)".  Dynamic objects are
+%      DE, DVE, DTE, DSE, DB, DF (tex homs print them as the book does);
+%      statuses are var/con/exc (printed v/c/e); the `is` in rule 34's
+%      "is of C(vid)" is parsed as a metavariable and ignored by the hom.
+%  E4  One shape per judgement: the state and exception conventions of
+%      Section 6.7 cannot be stated.  Block Jdynamic writes the dynamic
+%      rules as the book does (no s, no p) -- Ott accepts it, Coq gets a
+%      stateless, exception-less relation, i.e. the wrong semantics.
+%      Block Jdynstate gives the fully expanded form for 10 rules (the 4
+%      the book itself writes with state: 99, 100, 130, 148; plus 93,
+%      102, 104, 105, 112, 124) and measure-P1.md counts the rest.
+%  E5  No `fresh`: t notin T, a notin Dom(mem of s), en notin ensof s
+%      are formula productions whose Coq meaning is ~In; nothing
+%      generates the name (Ott has no execution).
+%  E6  The instantiation sigma > tau is a formula with an existential
+%      Coq hom (as tests/test8.ott's `typscheme > t`).
+%  E7  Ott premises that are judgements over a nonterminal that belongs
+%      to two judgement forms (atexp is an exp; atpat is a pat; mrule is
+%      a match) must be disambiguated with :Satexp: etc. -- 27 premises.
+%  E8  The dynamic semantics is stated on the reduced syntax of 6.1
+%      (no `of ty`, `: ty`).  Ott has one grammar; the `of ty` forms of
+%      conbind/exbind and `: ty` of layered patterns are unreached by the
+%      dynamic rules (129, 130, 149 would double: +6 rules).
+%  E9  Derived forms are `funs` (case, if, sequence, fun) or meta
+%      productions with a Coq hom (tuples: the labels 1..n are not a
+%      list form Ott can write).
+% =====================================================================
+
+embed
+{{ tex-preamble
+\newcommand{\ottkwtt}[1]{\mathtt{#1} }
+}}
+
+metavar scon ::= {{ coq nat }} {{ coq-equality }} {{ com special constants (2.2) }}
+metavar x ::= {{ coq nat }} {{ coq-equality }} {{ com value identifier names; vid below adds ref, true, false }}
+metavar labid ::= {{ coq nat }} {{ coq-equality }} {{ com label names; lab below adds 1, 2 }}
+metavar tycon ::= {{ coq nat }} {{ coq-equality }}
+metavar strid ::= {{ coq nat }} {{ coq-equality }}
+metavar funid ::= {{ coq nat }} {{ coq-equality }}
+metavar sigid ::= {{ coq nat }} {{ coq-equality }}
+metavar tyvar , alpha {{ tex \alpha }} ::= {{ coq nat }} {{ coq-equality }} {{ com TyVar = tyvar (4.1); rule 44 equates the two spellings }}
+metavar a ::= {{ coq nat }} {{ coq-equality }} {{ com addresses }}
+metavar en ::= {{ coq nat }} {{ coq-equality }} {{ com exception names }}
+metavar n ::= {{ coq nat }} {{ coq-equality }} {{ com stamps of generated type names }}
+indexvar i , k , m ::= {{ coq nat }}
+
+grammar
+
+% ---------------------------------------------------------------------
+% 2  Syntax of the Core (Figures 2-4), the slice N needs
+% ---------------------------------------------------------------------
+
+vid :: VID_ ::= {{ com value identifiers; ref/true/false are needed as literals (E3) }}
+  | x                                   ::   :: name
+  | ref                                 ::   :: ref
+  | true                                ::   :: true
+  | false                               ::   :: false
+
+lab :: LAB_ ::= {{ com labels; 1 and 2 are needed as literals (rule 100) }}
+  | labid                               ::   :: id
+  | 1                                   ::   :: one
+  | 2                                   ::   :: two
+
+longvid :: LV_ ::= {{ com long identifiers (2.4) }}
+  | vid                                 ::   :: vid
+  | strid . longvid                     ::   :: qual
+longtycon :: LT_ ::=
+  | tycon                               ::   :: tycon
+  | strid . longtycon                   ::   :: qual
+longstrid :: LS_ ::=
+  | strid                               ::   :: strid
+  | strid . longstrid                   ::   :: qual
+
+opopt :: OP_ ::= {{ com the optional op of Figure 2 (E2) }}
+  |                                     ::   :: none
+  | op                                  ::   :: op
+
+semi {{ tex \langle \ottkwtt{;} \rangle }} :: SEMI_ ::= {{ com the optional ; of Figure 3 (E2).  An empty production here makes dec1 semi dec2 a "non-productive self-loop" with the empty dec, which Ott rejects: the no-semicolon case of the book's <;> is lost }}
+  | ;                                   ::   :: semi
+
+atexp :: A_ ::=
+  | scon                                ::   :: scon      {{ com special constant }}
+  | opopt longvid                       ::   :: longvid   {{ com value identifier }}
+  | { }                                 ::   :: unitrec   {{ com record, exprow absent }}
+  | { exprow }                          ::   :: record    {{ com record, exprow present }}
+  | let dec in exp end                  ::   :: let       {{ com local declaration }}
+  | ( exp )                             ::   :: paren
+  | ( exp1 , .... , expk )              :: M :: tuple     {{ com derived form (Fig. 15), n >= 2 (E9) }}
+        {{ coq (A_record (tuple_exprow [[exp1 .... expk]])) }}
+
+exprow :: ER_ ::=
+  | lab = exp                           ::   :: one       {{ com expression row, exprow absent }}
+  | lab = exp , exprow                  ::   :: more      {{ com expression row, exprow present }}
+
+exp :: E_ ::=
+  | atexp                               ::   :: atexp
+  | exp atexp                           ::   :: app       {{ com application }}
+  | exp handle match                    ::   :: handle    {{ com handle exception }}
+  | raise exp                           ::   :: raise     {{ com raise exception }}
+  | fn match                            ::   :: fn        {{ com function }}
+
+match :: M_ ::=
+  | mrule                               ::   :: one
+  | mrule '|' match                     ::   :: more
+
+mrule :: MR_ ::=
+  | pat => exp                          ::   :: mrule
+
+dec :: D_ ::=
+  | val tyvarseq valbind                ::   :: val       {{ com value declaration }}
+  | datatype datbind                    ::   :: datatype  {{ com datatype declaration }}
+  | exception exbind                    ::   :: exception {{ com exception declaration }}
+  | dec1 semi dec2                      ::   :: seq       {{ com sequential declaration }}
+  |                                     ::   :: empty     {{ com empty declaration }}
+  | 'fun' vid atpat = exp               :: M :: dfun      {{ com derived form (Fig. 17), one clause, one argument; `fun` is an Ott keyword so it cannot be a funs clause (E9) }}
+        {{ coq (D_val TVQ_none (VB_rec (VB_one (P_atpat (AP_longvid OP_none (LV_vid [[vid]]))) (E_fn (M_one (MR_mrule (P_atpat [[atpat]]) [[exp]])))))) }}
+
+valbind :: VB_ ::=
+  | pat = exp                           ::   :: one
+  | pat = exp and valbind               ::   :: more
+  | rec valbind                         ::   :: rec
+
+datbind :: DB_ ::=
+  | tyvarseq tycon = conbind            ::   :: one
+  | tyvarseq tycon = conbind and datbind ::  :: more
+
+conbind :: CB_ ::=
+  | opopt vid                           ::   :: one
+  | opopt vid of ty                     ::   :: oneof
+  | opopt vid '|' conbind               ::   :: more
+  | opopt vid of ty '|' conbind         ::   :: moreof
+
+exbind :: EB_ ::=
+  | opopt vid                           ::   :: one
+  | opopt vid of ty                     ::   :: oneof
+  | opopt vid and exbind                ::   :: more
+  | opopt vid of ty and exbind          ::   :: moreof
+
+atpat :: AP_ ::=
+  | _                                   ::   :: wild      {{ com wildcard }}
+  | scon                                ::   :: scon
+  | opopt longvid                       ::   :: longvid
+  | { }                                 ::   :: unitrec
+  | { patrow }                          ::   :: record
+  | ( pat )                             ::   :: paren
+  | ( pat1 , .... , patk )              :: M :: tuple     {{ com derived form (Fig. 15), n >= 2 (E9) }}
+        {{ coq (AP_record (tuple_patrow [[pat1 .... patk]])) }}
+
+patrow :: PR_ ::=
+  | '...'                               ::   :: wild      {{ com wildcard }}
+  | lab = pat                           ::   :: one
+  | lab = pat , patrow                  ::   :: more
+
+pat :: P_ ::=
+  | atpat                               ::   :: atpat
+  | opopt longvid atpat                 ::   :: con       {{ com constructed pattern }}
+  | pat : ty                            ::   :: typed     {{ com typed }}
+  | opopt vid as pat                    ::   :: layered   {{ com layered, ty absent }}
+  | opopt vid : ty as pat               ::   :: layeredty {{ com layered, ty present }}
+
+ty :: TY_ ::=
+  | tyvar                               ::   :: tyvar
+  | tyseq longtycon                     ::   :: con       {{ com type construction }}
+  | ty1 -> ty2                          ::   :: arrow     {{ com function type }}
+  | ( ty )                              ::   :: paren
+
+tyseq :: TQ_ ::=
+  | ty                                  ::   :: one
+  |                                     ::   :: none
+  | ( ty1 , .... , tyk )                ::   :: many      {{ com n >= 2 }}
+
+tyvarseq :: TVQ_ ::=
+  | tyvar                               ::   :: one
+  |                                     ::   :: none
+  | ( tyvar1 , .... , tyvark )          ::   :: many
+
+strexp :: SX_ ::=
+  | struct strdec end                   ::   :: struct    {{ com generative }}
+  | longstrid                           ::   :: longstrid
+  | strexp : sigexp                     ::   :: constraint {{ com transparent constraint }}
+  | funid ( strexp )                    ::   :: app       {{ com functor application }}
+
+strdec :: SD_ ::=
+  | dec                                 ::   :: dec
+  | structure strbind                   ::   :: structure
+  | strdec1 semi strdec2                ::   :: seq
+  |                                     ::   :: empty
+
+strbind :: SB_ ::=
+  | strid = strexp                      ::   :: one
+  | strid = strexp and strbind          ::   :: more
+
+sigexp :: SG_ ::= {{ com only what rules 52 and 86 need: a signature identifier }}
+  | sigid                               ::   :: sigid
+
+funbind :: FB_ ::=
+  | funid ( strid : sigexp ) = strexp   ::   :: one
+  | funid ( strid : sigexp ) = strexp and funbind :: :: more
+
+% ---------------------------------------------------------------------
+% 4.2  Compound objects of the static semantics (Figure 10)         (E1)
+% ---------------------------------------------------------------------
+
+tyname , t :: TN_ ::= {{ com type names (4.1); arity and equality are Coq Parameters }}
+  | name n                              ::   :: gen       {{ tex t_{[[n]]} }}
+  | exn                                 ::   :: exn
+  | int                                 ::   :: int
+  | bool                                ::   :: bool
+  | string                              ::   :: string
+  | list                                ::   :: list
+  | ref                                 ::   :: ref
+
+tau {{ tex \tau }} :: T_ ::= {{ com types }}
+  | alpha                               ::   :: var       {{ com type variable }}
+  | rho in Type                         ::   :: rec       {{ com record type }}
+        {{ tex [[rho]]\ \mathrm{in}\ \mathrm{Type} }}
+  | tau1 -> tau2                        ::   :: arrow     {{ com function type }}
+  | taus t                              ::   :: con       {{ com constructed type }}
+  | ( tau )                             :: S :: paren     {{ coq [[tau]] }}
+  | exn                                 :: M :: exn       {{ coq (T_con nil TN_exn) }}
+  | taus theta                          :: M :: app       {{ com 4.4, application of a type function }}
+        {{ coq (apply_theta [[taus]] [[theta]]) }}
+  | type ( scon )                       :: M :: scon      {{ coq (type_of_scon [[scon]]) }}
+        {{ tex \mathit{type}([[scon]]) }}
+
+taus {{ tex \tau^{(k)} }} :: TS_ ::= {{ coq (list tau) }} {{ com tau(k) }}
+  | ( tau1 , .. , tauk )                ::   :: seq       {{ coq [[tau1..tauk]] }}
+
+rho {{ tex \varrho }} :: R_ ::= {{ coq (list (lab * tau)) }} {{ com record types, Lab -fin-> Type }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | { lab |-> tau }                     ::   :: one       {{ coq (cons ([[lab]],[[tau]]) nil) }}
+  | rho1 + rho2                         ::   :: plus      {{ coq (app [[rho2]] [[rho1]]) }}
+
+sigma {{ tex \sigma }} :: S_ ::= {{ com type schemes }}
+  | forall alpha1 .. alphak . tau       ::   :: all       (+ bind alpha1 .. alphak in tau +)
+        {{ tex \forall \alpha^{(k)} . [[tau]] }}
+  | tau                                 :: M :: mono      {{ com a type is a type scheme with k = 0 (4.2) }}
+        {{ coq (S_all nil [[tau]]) }}
+
+theta {{ tex \theta }} :: TF_ ::= {{ com type functions }}
+  | Lambda alpha1 .. alphak . tau       ::   :: lam       (+ bind alpha1 .. alphak in tau +)
+        {{ tex \Lambda \alpha^{(k)} . [[tau]] }}
+  | t                                   :: M :: name      {{ com 4.4: t abbreviates Lambda alpha(k) . alpha(k) t }}
+        {{ coq (theta_of_tyname [[t]]) }}
+
+is :: IS_ ::= {{ com identifier status; printed v, c, e as in the book (E3) }}
+  | var                                 ::   :: v         {{ tex \mathrm{v} }}
+  | con                                 ::   :: c         {{ tex \mathrm{c} }}
+  | exc                                 ::   :: e         {{ tex \mathrm{e} }}
+
+VE :: VE_ ::= {{ coq (list (vid * (sigma * is))) }} {{ com VId -fin-> TypeScheme * IdStatus }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | { vid |-> ( sigma , is ) }          ::   :: one       {{ coq (cons ([[vid]],([[sigma]],[[is]])) nil) }}
+  | VE1 + VE2                           ::   :: plus      {{ coq (app [[VE2]] [[VE1]]) }}
+  | ( VE )                              :: S :: paren     {{ coq [[VE]] }}
+  | Clos VE                             :: M :: clos      {{ coq (clos [[VE]]) }}
+        {{ tex \mathrm{Clos}\,[[VE]] }}
+  | Clos ( C , valbind ) VE             :: M :: closCV    {{ com 4.8, with the value restriction }}
+        {{ coq (clos_C_valbind [[C]] [[valbind]] [[VE]]) }}
+        {{ tex \mathrm{Clos}_{[[C]],[[valbind]]}[[VE]] }}
+
+TE :: TE_ ::= {{ coq (list (tycon * (theta * VE))) }} {{ com TyCon -fin-> TyStr }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | { tycon |-> ( theta , VE ) }        ::   :: one       {{ coq (cons ([[tycon]],([[theta]],[[VE]])) nil) }}
+  | TE1 + TE2                           ::   :: plus      {{ coq (app [[TE2]] [[TE1]]) }}
+
+SE :: SE_ ::= {{ coq (list (strid * E)) }} {{ com StrId -fin-> Env }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | { strid |-> E }                     ::   :: one       {{ coq (cons ([[strid]],[[E]]) nil) }}
+  | SE1 + SE2                           ::   :: plus      {{ coq (app [[SE2]] [[SE1]]) }}
+
+E :: ENV_ ::= {{ com environments }}
+  | ( SE , TE , VE )                    ::   :: mk
+  | ( E )                               :: S :: paren     {{ coq [[E]] }}
+  | VE in Env                           :: M :: VE        {{ coq (ENV_mk nil nil [[VE]]) }}
+        {{ tex [[VE]]\ \mathrm{in}\ \mathrm{Env} }}
+  | ( VE , TE ) in Env                  :: M :: VETE      {{ coq (ENV_mk nil [[TE]] [[VE]]) }}
+        {{ tex ([[VE]],[[TE]])\ \mathrm{in}\ \mathrm{Env} }}
+  | E1 + E2                             :: M :: plus      {{ coq (E_plus [[E1]] [[E2]]) }}
+  | Eof C                               :: M :: ofC       {{ coq (E_of_C [[C]]) }} {{ com "E of C": E is a nonterminal root, so the literal must be spelt Eof (E3) }}
+        {{ tex E\ \mathrm{of}\ [[C]] }}
+
+T :: TNS_ ::= {{ coq (list tyname) }} {{ com TyNameSet }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | ( T )                               :: S :: paren     {{ coq [[T]] }}
+  | Tof C                               :: M :: ofC       {{ coq (T_of_C [[C]]) }} {{ com "T of C" (E3) }}
+        {{ tex T\ \mathrm{of}\ [[C]] }}
+  | Tof B                               :: M :: ofB       {{ coq (T_of_B [[B]]) }}
+        {{ tex T\ \mathrm{of}\ [[B]] }}
+  | tynames tau                         :: M :: tau       {{ coq (tynames_tau [[tau]]) }}
+        {{ tex \mathrm{tynames}\,[[tau]] }}
+  | tynames VE                          :: M :: VE        {{ coq (tynames_VE [[VE]]) }}
+        {{ tex \mathrm{tynames}\,[[VE]] }}
+  | tynames E                           :: M :: E         {{ coq (tynames_E [[E]]) }}
+        {{ tex \mathrm{tynames}\,[[E]] }}
+  | T1 union T2                         :: M :: union     {{ coq (app [[T1]] [[T2]]) }}
+  | T1 minus T2                         :: M :: minus     {{ coq (list_minus eq_tyname [[T1]] [[T2]]) }}
+
+U :: TVS_ ::= {{ coq (list tyvar) }} {{ com TyVarSet }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | tyvars ( tyvarseq )                 :: M :: tyvarseq  {{ coq (tyvars_of_tyvarseq [[tyvarseq]]) }}
+        {{ tex \mathrm{tyvars}([[tyvarseq]]) }}
+  | tyvars VE                           :: M :: VE        {{ coq (tyvars_VE [[VE]]) }}
+        {{ tex \mathrm{tyvars}\,[[VE]] }}
+
+C :: C_ ::= {{ com contexts }}
+  | ( T , U , E )                       ::   :: mk
+  | C + VE                              :: M :: plusVE    {{ coq (C_plusVE [[C]] [[VE]]) }}
+  | C + U                               :: M :: plusU     {{ coq (C_plusU [[C]] [[U]]) }}
+  | C (+) E                             :: M :: oplusE    {{ coq (C_oplusE [[C]] [[E]]) }}
+  | C (+) TE                            :: M :: oplusTE   {{ coq (C_oplusTE [[C]] [[TE]]) }}
+
+Sigma {{ tex \Sigma }} :: SIG_ ::= {{ com signatures (Figure 11) }}
+  | ( T ) E                             ::   :: mk        {{ com the binding of T in E cannot be a bind spec: T is a hom-encoded set (E1) }}
+        {{ tex ([[T]])[[E]] }}
+
+Phi {{ tex \Phi }} :: FS_ ::= {{ com functor signatures }}
+  | ( T ) ( E , ( T' ) E' )             ::   :: mk
+        {{ tex ([[T]])([[E]],([[T']])[[E']]) }}
+
+G :: G_ ::= {{ coq (list (sigid * Sigma)) }} {{ com SigId -fin-> Sig }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+
+F :: F_ ::= {{ coq (list (funid * Phi)) }} {{ com FunId -fin-> FunSig }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | { funid |-> Phi }                   ::   :: one       {{ coq (cons ([[funid]],[[Phi]]) nil) }}
+  | F1 + F2                             ::   :: plus      {{ coq (app [[F2]] [[F1]]) }}
+
+B :: B_ ::= {{ com static bases }}
+  | ( T , F , G , E )                   ::   :: mk
+  | B (+) E                             :: M :: oplusE    {{ coq (B_oplusE [[B]] [[E]]) }}
+  | B (+) SE                            :: M :: oplusSE   {{ coq (B_oplusE [[B]] (ENV_mk [[SE]] nil nil)) }}
+
+% ---------------------------------------------------------------------
+% Figure 13  Compound objects of the dynamic semantics                (E3)
+% ---------------------------------------------------------------------
+
+b :: BV_ ::= {{ com basic values (6.4) }}
+  | =                                   ::   :: eq
+  | basval n                            ::   :: other     {{ tex b_{[[n]]} }}
+
+e :: EV_ ::= {{ com exception values }}
+  | en                                  ::   :: name
+  | ( en , v )                          ::   :: app
+  | Match                               ::   :: Match     {{ com the exception name Match of the initial basis }}
+  | Bind                                ::   :: Bind
+
+v :: V_ ::= {{ com values }}
+  | val ( scon )                        ::   :: sval      {{ com special value }}
+        {{ tex \mathit{val}([[scon]]) }}
+  | b                                   ::   :: basval
+  | vid                                 ::   :: con       {{ com constructor; ref is a vid }}
+  | ( vid , v )                         ::   :: conapp    {{ com constructed value }}
+  | e                                   ::   :: exval
+  | a                                   ::   :: addr
+  | r                                   ::   :: record
+  | ( match , DE , DVE )                ::   :: closure   {{ com function closure }}
+  | :=                                  ::   :: assign
+  | {} in Val                           :: M :: unit      {{ coq (V_record nil) }}
+        {{ tex \{\}\ \mathrm{in}\ \mathrm{Val} }}
+
+r :: REC_ ::= {{ coq (list (lab * v)) }} {{ com records, Lab -fin-> Val }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | { lab |-> v }                       ::   :: one       {{ coq (cons ([[lab]],[[v]]) nil) }}
+  | { lab1 |-> v1 , lab2 |-> v2 }       ::   :: pair      {{ coq (cons ([[lab1]],[[v1]]) (cons ([[lab2]],[[v2]]) nil)) }}
+
+p :: PK_ ::= {{ com packets }}
+  | [ e ]                               ::   :: pack
+
+mem :: MEM_ ::= {{ coq (list (a * v)) }} {{ com Addr -fin-> Val }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | memof s                             :: M :: ofs       {{ coq (mem_of [[s]]) }}
+        {{ tex \mathrm{mem}\ \mathrm{of}\ [[s]] }}
+
+ens :: ENS_ ::= {{ coq (list en) }} {{ com ExNameSet }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | ensof s                             :: M :: ofs       {{ coq (ens_of [[s]]) }}
+        {{ tex \mathrm{ens}\ \mathrm{of}\ [[s]] }}
+
+s :: ST_ ::= {{ com states }}
+  | ( mem , ens )                       ::   :: mk
+  | s + { a |-> v }                     :: M :: addmem    {{ coq (s_add_mem [[s]] [[a]] [[v]]) }}
+  | s + { en }                          :: M :: adden     {{ coq (s_add_en [[s]] [[en]]) }}
+
+DVE {{ tex \mathit{VE} }} :: DVE_ ::= {{ coq (list (vid * (v * is))) }} {{ com the dynamic VE: VId -fin-> Val * IdStatus }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | { vid |-> ( v , is ) }              ::   :: one       {{ coq (cons ([[vid]],([[v]],[[is]])) nil) }}
+  | DVE1 + DVE2                         ::   :: plus      {{ coq (app [[DVE2]] [[DVE1]]) }}
+  | Rec DVE                             :: M :: rec       {{ coq (Rec [[DVE]]) }}
+        {{ tex \mathrm{Rec}\,[[DVE]] }}
+
+DTE {{ tex \mathit{TE} }} :: DTE_ ::= {{ coq (list (tycon * DVE)) }} {{ com the dynamic TE }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | { tycon |-> DVE }                   ::   :: one       {{ coq (cons ([[tycon]],[[DVE]]) nil) }}
+  | DTE1 + DTE2                         ::   :: plus      {{ coq (app [[DTE2]] [[DTE1]]) }}
+
+DSE {{ tex \mathit{SE} }} :: DSE_ ::= {{ coq (list (strid * DE)) }} {{ com the dynamic SE }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+  | { strid |-> DE }                    ::   :: one       {{ coq (cons ([[strid]],[[DE]]) nil) }}
+
+DE {{ tex E }} :: DE_ ::= {{ com the dynamic Env }}
+  | ( DSE , DTE , DVE )                 ::   :: mk
+  | DVE in Env                          :: M :: VE        {{ coq (DE_mk nil nil [[DVE]]) }}
+        {{ tex [[DVE]]\ \mathrm{in}\ \mathrm{Env} }}
+  | ( DVE , DTE ) in Env                :: M :: VETE      {{ coq (DE_mk nil [[DTE]] [[DVE]]) }}
+        {{ tex ([[DVE]],[[DTE]])\ \mathrm{in}\ \mathrm{Env} }}
+  | DE1 + DE2                           :: M :: plus      {{ coq (DE_plus [[DE1]] [[DE2]]) }}
+  | DE + DVE                            :: M :: plusVE    {{ coq (DE_plus [[DE]] (DE_mk nil nil [[DVE]])) }}
+  | DE |> I                             :: M :: cutdown   {{ coq (cutdown [[DE]] [[I]]) }}
+
+I :: I_ ::= {{ coq interface }} {{ com interfaces (7.2), kept abstract: IE, TE, VE with VE : VId -fin-> IdStatus }}
+  | Inter DE                            :: M :: interf    {{ coq (Inter [[DE]]) }}
+
+DF {{ tex F }} :: DF_ ::= {{ coq (list (funid * (strid * I * strexp * DB))) }} {{ com FunId -fin-> FunctorClosure }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+
+DG {{ tex G }} :: DG_ ::= {{ coq (list (sigid * I)) }} {{ com SigId -fin-> Int }}
+  | {}                                  ::   :: empty     {{ coq nil }}
+
+DB {{ tex B }} :: DBS_ ::= {{ com the dynamic Basis }}
+  | ( DF , DG , DE )                    ::   :: mk
+  | DB + DSE                            :: M :: plusSE    {{ coq (DB_plusSE [[DB]] [[DSE]]) }}
+
+% results of the dynamic judgements: the book's v/p, VE/FAIL, v'/p/FAIL
+res :: RES_ ::= {{ com v/p }}
+  | v                                   ::   :: val
+  | p                                   ::   :: pack
+mres :: MRES_ ::= {{ com v/p/FAIL, matches }}
+  | v                                   ::   :: val
+  | p                                   ::   :: pack
+  | FAIL                                ::   :: fail
+vf :: VF_ ::= {{ com v/FAIL, the book's "v'/FAIL" read as one metavariable (rules 111, 139, ...) }}
+  | v                                   ::   :: val
+  | FAIL                                ::   :: fail
+dres :: DRES_ ::= {{ com E/p, declarations }}
+  | DE                                  ::   :: env
+  | p                                   ::   :: pack
+vres :: VRES_ ::= {{ com VE/p, value bindings }}
+  | DVE                                 ::   :: ve
+  | p                                   ::   :: pack
+pres :: PRES_ ::= {{ com VE/FAIL, patterns }}
+  | DVE                                 ::   :: ve
+  | FAIL                                ::   :: fail
+  | DVE + pres                          :: M :: plus      {{ com rule 149: {vid |-> (v,v)} + VE/FAIL }}
+        {{ coq (pres_plus [[DVE]] [[pres]]) }}
+
+% ---------------------------------------------------------------------
+% Side conditions: the formula grammar.  Each non-judgement premise of
+% the book is a production here; its meaning is the Coq hom.      (E1,E5,E6)
+% ---------------------------------------------------------------------
+
+formula :: formula_ ::=
+  | judgement                           ::   :: judgement
+  | formula1 .. formulak                ::   :: dots      {{ com needed for rule 46's premise list }}
+  | C ( longvid ) = ( sigma , is )      ::   :: lookupC
+        {{ coq (lookup_C_longvid [[C]] [[longvid]] = Some ([[sigma]],[[is]])) }}
+  | C ( longtycon ) = ( theta , VE )    ::   :: lookupCtycon
+        {{ coq (lookup_C_longtycon [[C]] [[longtycon]] = Some ([[theta]],[[VE]])) }}
+  | vid1 notin Dom ( C1 ) or isof C2 ( vid2 ) = var  :: :: varstatusC   {{ com "is of C(vid)": is is a nonterminal root, so isof; vid and C must be numbered (E3) }}
+        {{ coq (var_status_C [[C1]] [[vid1]]) }}
+        {{ tex [[vid1]] \notin \mathrm{Dom}([[C1]])\ \mathrm{or}\ \mathrm{is}\ \mathrm{of}\ [[C2]]([[vid2]]) = \mathrm{v} }}
+  | vid notin Dom VE                    ::   :: notinDomVE
+        {{ coq (lookup_VE [[VE]] [[vid]] = None) }}
+  | is <> var                           ::   :: isnotvar  {{ coq ([[is]] <> IS_v) }}
+  | sigma > tau                         ::   :: inst      {{ com 4.5 instantiation, sigma succ tau }}
+        {{ coq (exists alphas, exists tau', exists taus', [[sigma]] = S_all alphas tau' /\ length alphas = length taus' /\ tsubst_tau (combine taus' alphas) tau' = [[tau]]) }}
+  | T1 subset T2                        ::   :: subsetT   {{ coq (incl [[T1]] [[T2]]) }}
+  | T1 inter T2 = {}                    ::   :: disjointT {{ coq (forall t, In t [[T1]] -> ~ In t [[T2]]) }}
+  | U1 = U2                             ::   :: eqU       {{ coq (set_eq_tyvar [[U1]] [[U2]]) }}
+  | U1 inter U2 = {}                    ::   :: disjointU {{ coq (forall alpha, In alpha [[U1]] -> ~ In alpha [[U2]]) }}
+  | T1 = T2                             ::   :: eqT       {{ coq (set_eq_tyname [[T1]] [[T2]]) }}
+  | VE1 = VE2                           ::   :: eqVE      {{ coq ([[VE1]] = [[VE2]]) }}
+  | tyvarseq = ( alpha1 , .. , alphak ) ::   :: tyvarseqIs {{ coq (tyvars_of_tyvarseq [[tyvarseq]] = [[alpha1..alphak]]) }}
+  | tyseq = ( ty1 , .. , tyk )          ::   :: tyseqIs   {{ coq (tys_of_tyseq [[tyseq]] = [[ty1..tyk]]) }}
+  | tyvar = alpha                       ::   :: tyvarIs   {{ coq ([[tyvar]] = [[alpha]]) }}
+  | arity t = k                         ::   :: arity     {{ coq (arity [[t]] = [[k]]) }}
+  | forall ( t1 , VE1 ) in Ran TE , t2 notin T  :: :: ranFresh  {{ com rule 17; t1, VE1, t2 are rule variables to Ott }}
+        {{ coq (forall t VE', In (t,VE') (ran_TE [[TE]]) -> ~ In t [[T]]) }}
+        {{ tex \forall([[t1]],[[VE1]]) \in \mathrm{Ran}\,[[TE]],\ [[t2]] \notin [[T]] }}
+  | forall ( t1 , VE1 ) in Ran TE , t2 <> t3  :: :: ranDistinct  {{ com rule 28; t3 is t1 again, Ott forbids repeating it }}
+        {{ coq (forall t' VE'', In (t',VE'') (ran_TE [[TE]]) -> [[t2]] <> t') }}
+        {{ tex \forall([[t1]],[[VE1]]) \in \mathrm{Ran}\,[[TE]],\ [[t2]] \neq [[t3]] }}
+  | TE maximises equality               ::   :: maxeq     {{ coq (maximises_equality [[TE]]) }}
+        {{ tex [[TE]]\ \mathrm{maximises\ equality} }}
+  | t notin T                           ::   :: tnotin    {{ coq (~ In [[t]] [[T]]) }}
+  | Sigma >= E' < E                     ::   :: sigmatch  {{ com 5.12 signature matching: Sigma geq E' prec E }}
+        {{ coq (sig_instance [[Sigma]] [[E']] /\ enriches [[E]] [[E']]) }}
+  | B ( funid ) >= ( E1 , ( T' ) E2 ) , E3 > E4  :: :: funsiginst {{ com functor signature instance; E4 is E1 again, Ott forbids repeating it }}
+        {{ coq (funsig_instance (lookup_B_funid [[B]] [[funid]]) [[E1]] [[T']] [[E2]] /\ enriches [[E3]] [[E4]]) }}
+        {{ tex [[B]]([[funid]]) \geq ([[E1]],([[T']])[[E2]]),\ [[E3]] \succ [[E4]] }}
+  | DE ( longvid ) = ( v , is )         ::   :: lookupDE
+        {{ coq (lookup_DE_longvid [[DE]] [[longvid]] = Some ([[v]],[[is]])) }}
+  | vid1 notin Dom ( DE1 ) or isof DE2 ( vid2 ) = var  :: :: varstatusDE
+        {{ coq (var_status_DE [[DE1]] [[vid1]]) }}
+        {{ tex [[vid1]] \notin \mathrm{Dom}([[DE1]])\ \mathrm{or}\ \mathrm{is}\ \mathrm{of}\ [[DE2]]([[vid2]]) = \mathrm{v} }}
+  | v1 = v2                             ::   :: eqv       {{ coq ([[v1]] = [[v2]]) }}
+  | v1 <> v2                            ::   :: neqv      {{ coq ([[v1]] <> [[v2]]) }}
+  | v notin { vid } x Val               ::   :: notConOf  {{ coq (forall v', [[v]] <> V_conapp [[vid]] v') }}
+        {{ tex [[v]] \notin \{[[vid]]\} \times \mathrm{Val} }}
+  | v notin { en } x Val                ::   :: notExnOf  {{ coq (forall v', [[v]] <> V_exval (EV_app [[en]] v')) }}
+        {{ tex [[v]] \notin \{[[en]]\} \times \mathrm{Val} }}
+  | APPLY ( b , v ) = res               ::   :: apply     {{ coq (APPLY [[b]] [[v]] = [[res]]) }}
+        {{ tex \mathrm{APPLY}([[b]],[[v]]) = [[res]] }}
+  | a notin Dom ( memof s )             ::   :: freshaddr {{ coq (lookup_mem (mem_of [[s]]) [[a]] = None) }}
+        {{ tex [[a]] \notin \mathrm{Dom}(\mathrm{mem}\ \mathrm{of}\ [[s]]) }}
+  | en notin ensof s                    ::   :: freshen   {{ coq (~ In [[en]] (ens_of [[s]])) }}
+        {{ tex [[en]] \notin \mathrm{ens}\ \mathrm{of}\ [[s]] }}
+  | s1 = s2                             ::   :: eqs       {{ coq ([[s1]] = [[s2]]) }}
+  | s ( a ) = v                         ::   :: lookupmem {{ coq (lookup_mem (mem_of [[s]]) [[a]] = Some [[v]]) }}
+  | DB ( funid ) = ( strid : I , strexp , DB' )  :: :: lookupDF
+        {{ coq (lookup_DB_funid [[DB]] [[funid]] = Some ([[strid]],[[I]],[[strexp]],[[DB']])) }}
+
+terminals :: terminals_ ::=
+  | |-            ::   :: vdash      {{ tex \vdash }}
+  | ==>           ::   :: darrow     {{ tex \Rightarrow }}
+  | =>            ::   :: mrarrow    {{ tex \ottkwtt{=>} }}
+  | ->            ::   :: rarrow     {{ tex \rightarrow }}
+  | |->           ::   :: mapsto     {{ tex \mapsto }}
+  | |>            ::   :: cutdown    {{ tex \downarrow }}
+  | (+)           ::   :: oplus      {{ tex \oplus }}
+  | notin         ::   :: notin      {{ tex \notin }}
+  | subset        ::   :: subseteq   {{ tex \subseteq }}
+  | inter         ::   :: cap        {{ tex \cap }}
+  | union         ::   :: cup        {{ tex \cup }}
+  | minus         ::   :: setminus   {{ tex \setminus }}
+  | {}            ::   :: emptyset   {{ tex \{\} }}
+  | '{'           ::   :: lbrace     {{ tex \{ }}
+  | '}'           ::   :: rbrace     {{ tex \} }}
+  | '|'           ::   :: bar        {{ tex \ \ottkwtt{|}\ }}
+  | '...'         ::   :: dots       {{ tex \ottkwtt{...} }}
+  | forall        ::   :: forall     {{ tex \forall }}
+  | Lambda        ::   :: Lambda     {{ tex \Lambda }}
+  | >             ::   :: succ       {{ tex \succ }}
+  | >=            ::   :: geq        {{ tex \geq }}
+  | <             ::   :: prec       {{ tex \prec }}
+  | <>            ::   :: neq        {{ tex \neq }}
+  | x             ::   :: times      {{ tex \times }}
+  | _             ::   :: wild       {{ tex \ottkwtt{\_} }}
+  | val           ::   :: val        {{ tex \ottkwtt{val} }}
+  | let           ::   :: let        {{ tex \ottkwtt{let} }}
+  | in            ::   :: in         {{ tex \ottkwtt{in} }}
+  | end           ::   :: end        {{ tex \ottkwtt{end} }}
+  | fn            ::   :: fn         {{ tex \ottkwtt{fn} }}
+  | raise         ::   :: raise      {{ tex \ottkwtt{raise} }}
+  | handle        ::   :: handle     {{ tex \ottkwtt{handle} }}
+  | rec           ::   :: rec        {{ tex \ottkwtt{rec} }}
+  | datatype      ::   :: datatype   {{ tex \ottkwtt{datatype} }}
+  | exception     ::   :: exception  {{ tex \ottkwtt{exception} }}
+  | and           ::   :: and        {{ tex \ottkwtt{and} }}
+  | of            ::   :: of         {{ tex \ \ottkwtt{of}\ }}
+  | Tof           ::   :: Tof        {{ tex T\ \mathrm{of}\ }}
+  | Eof           ::   :: Eof        {{ tex E\ \mathrm{of}\ }}
+  | memof         ::   :: memof      {{ tex \mathrm{mem}\ \mathrm{of}\ }}
+  | ensof         ::   :: ensof      {{ tex \mathrm{ens}\ \mathrm{of}\ }}
+  | isof          ::   :: isof       {{ tex \mathit{is}\ \mathrm{of}\ }}
+  | op            ::   :: op         {{ tex \ottkwtt{op} }}
+  | as            ::   :: as         {{ tex \ottkwtt{as} }}
+  | struct        ::   :: struct     {{ tex \ottkwtt{struct} }}
+  | structure     ::   :: structure  {{ tex \ottkwtt{structure} }}
+  | case          ::   :: case       {{ tex \ottkwtt{case} }}
+  | if            ::   :: if         {{ tex \ottkwtt{if} }}
+  | then          ::   :: then       {{ tex \ottkwtt{then} }}
+  | else          ::   :: else       {{ tex \ottkwtt{else} }}
+  | 'fun'         ::   :: kwfun      {{ tex \ottkwtt{fun} }}
+  | ref           ::   :: ref        {{ tex \ottkwtt{ref} }}
+  | true          ::   :: true       {{ tex \ottkwtt{true} }}
+  | false         ::   :: false      {{ tex \ottkwtt{false} }}
+  | exn           ::   :: exn        {{ tex \mathit{exn} }}
+  | FAIL          ::   :: FAIL       {{ tex \mathrm{FAIL} }}
+  | Match         ::   :: Match      {{ tex \ottkwtt{Match} }}
+  | Bind          ::   :: Bind       {{ tex \ottkwtt{Bind} }}
+  | Dom           ::   :: Dom        {{ tex \mathrm{Dom} }}
+  | Ran           ::   :: Ran        {{ tex \mathrm{Ran} }}
+  | arity         ::   :: arity      {{ tex \mathrm{arity} }}
+  | Env           ::   :: Env        {{ tex \mathrm{Env} }}
+  | Type          ::   :: Type       {{ tex \mathrm{Type} }}
+  | Val           ::   :: Val        {{ tex \mathrm{Val} }}
+  | Inter         ::   :: Inter      {{ tex \mathrm{Inter} }}
+  | or            ::   :: or         {{ tex \ \mathrm{or}\ }}
+  | maximises     ::   :: maximises  {{ tex \ \mathrm{maximises} }}
+  | equality      ::   :: equality   {{ tex \mathrm{equality} }}
+  | APPLY         ::   :: APPLY      {{ tex \mathrm{APPLY} }}
+
+subrules
+  vf <:: mres
+
+parsing
+  TF_name <= T_app
+
+substitutions
+  multiple tau alpha :: tsubst
+
+% ---------------------------------------------------------------------
+% What Ott does not define: the operations of 4.3-4.9, 5.11-5.12, 6.3,
+% 6.6, 7.2 are Coq Parameters (E1).  53 of them.
+% ---------------------------------------------------------------------
+embed
+{{ coq
+Parameter interface : Set.
+Parameter arity : tyname -> nat.
+Parameter apply_theta : list tau -> theta -> tau.
+Parameter theta_of_tyname : tyname -> theta.
+Parameter type_of_scon : nat -> tau.
+Parameter tuple_exprow : list exp -> exprow.
+Parameter tuple_patrow : list pat -> patrow.
+Parameter clos : VE -> VE.
+Parameter clos_C_valbind : C -> valbind -> VE -> VE.
+Parameter E_plus : E -> E -> E.
+Parameter E_of_C : C -> E.
+Parameter T_of_C : C -> list tyname.
+Parameter T_of_B : B -> list tyname.
+Parameter tynames_tau : tau -> list tyname.
+Parameter tynames_VE : VE -> list tyname.
+Parameter tynames_E : E -> list tyname.
+Parameter tyvars_of_tyvarseq : tyvarseq -> list tyvar.
+Parameter tys_of_tyseq : tyseq -> list ty.
+Parameter tyvars_VE : VE -> list tyvar.
+Parameter C_plusVE : C -> VE -> C.
+Parameter C_plusU : C -> list tyvar -> C.
+Parameter C_oplusE : C -> E -> C.
+Parameter C_oplusTE : C -> TE -> C.
+Parameter B_oplusE : B -> E -> B.
+Parameter lookup_C_longvid : C -> longvid -> option (sigma * is).
+Parameter lookup_C_longtycon : C -> longtycon -> option (theta * VE).
+Parameter lookup_VE : VE -> vid -> option (sigma * is).
+Parameter var_status_C : C -> vid -> Prop.
+Parameter ran_TE : TE -> list (tyname * VE).
+Parameter maximises_equality : TE -> Prop.
+Parameter set_eq_tyvar : list tyvar -> list tyvar -> Prop.
+Parameter set_eq_tyname : list tyname -> list tyname -> Prop.
+Parameter eq_tyname : tyname -> tyname -> bool.
+Parameter sig_instance : Sigma -> E -> Prop.
+Parameter enriches : E -> E -> Prop.
+Parameter lookup_B_funid : B -> funid -> option Phi.
+Parameter funsig_instance : option Phi -> E -> list tyname -> E -> Prop.
+Parameter val_of_scon : nat -> v.
+Parameter APPLY : b -> v -> res.
+Parameter Rec : DVE -> DVE.
+Parameter lookup_DE_longvid : DE -> longvid -> option (v * is).
+Parameter var_status_DE : DE -> vid -> Prop.
+Parameter DE_plus : DE -> DE -> DE.
+Parameter mem_of : s -> list (a * v).
+Parameter ens_of : s -> list en.
+Parameter lookup_mem : list (a * v) -> a -> option v.
+Parameter s_add_mem : s -> a -> v -> s.
+Parameter s_add_en : s -> en -> s.
+Parameter pres_plus : DVE -> pres -> pres.
+Parameter cutdown : DE -> interface -> DE.
+Parameter Inter : DE -> interface.
+Parameter DB_plusSE : DB -> DSE -> DB.
+Parameter lookup_DB_funid : DB -> funid -> option (strid * interface * strexp * DB).
+}}
+
+% ---------------------------------------------------------------------
+% Appendix A  Derived forms (the slice N needs), as Ott funs        (E9)
+% ---------------------------------------------------------------------
+funs
+Derived ::=
+fun
+  case exp1 of match :: exp :: dcase {{ com Figure 15 }}
+by
+  case exp1 of match === ( fn match ) ( exp1 )
+fun
+  if exp1 then exp2 else exp3 :: exp :: dif {{ com Figure 15 }}
+by
+  if exp1 then exp2 else exp3 === case exp1 of true => exp2 | false => exp3
+fun
+  ( exp1 ; exp2 ) :: atexp :: dseq {{ com Figure 15, two expressions }}
+by
+  ( exp1 ; exp2 ) === ( case exp1 of _ => exp2 )
+
+% ---------------------------------------------------------------------
+% 4.10  Inference rules of the static semantics for the Core
+% ---------------------------------------------------------------------
+defns
+Jstatic :: '' ::=
+
+defn
+C |- atexp ==> tau :: :: Satexp :: Sa_ {{ com Atomic Expressions }} by
+
+------------------------------- :: r1
+C |- scon ==> type ( scon )
+
+C ( longvid ) = ( sigma , is )
+sigma > tau
+------------------------------- :: r2
+C |- longvid ==> tau
+
+------------------------------- :: r3a
+C |- { } ==> {} in Type
+
+C |- exprow ==> rho
+------------------------------- :: r3b
+C |- { exprow } ==> {} + rho in Type
+
+C |- dec ==> E
+C (+) E |- exp ==> tau
+tynames tau subset Tof C
+------------------------------- :: r4
+C |- let dec in exp end ==> tau
+
+C |- exp ==> tau
+------------------------------- :: r5
+C |- ( exp ) ==> tau
+
+defn
+C |- exprow ==> rho :: :: Sexprow :: Ser_ {{ com Expression Rows }} by
+
+C |- exp ==> tau
+------------------------------- :: r6a
+C |- lab = exp ==> { lab |-> tau }
+
+C |- exp ==> tau
+C |- exprow ==> rho
+------------------------------- :: r6b
+C |- lab = exp , exprow ==> { lab |-> tau } + rho
+
+defn
+C |- exp ==> tau :: :: Sexp :: Se_ {{ com Expressions }} by
+
+:Satexp: C |- atexp ==> tau
+------------------------------- :: r7
+C |- atexp ==> tau
+
+C |- exp ==> tau' -> tau
+:Satexp: C |- atexp ==> tau'
+------------------------------- :: r8
+C |- exp atexp ==> tau
+
+C |- exp ==> tau
+C |- match ==> exn -> tau
+------------------------------- :: r10
+C |- exp handle match ==> tau
+
+C |- exp ==> exn
+------------------------------- :: r11
+C |- raise exp ==> tau
+
+C |- match ==> tau
+------------------------------- :: r12
+C |- fn match ==> tau
+
+defn
+C |- match ==> tau :: :: Smatch :: Sm_ {{ com Matches }} by
+
+:Smrule: C |- mrule ==> tau
+------------------------------- :: r13a
+C |- mrule ==> tau
+
+:Smrule: C |- mrule ==> tau
+C |- match ==> tau
+------------------------------- :: r13b
+C |- mrule | match ==> tau
+
+defn
+C |- mrule ==> tau :: :: Smrule :: Smr_ {{ com Match Rules }} by
+
+C |- pat ==> ( VE , tau )
+C + VE |- exp ==> tau'
+tynames VE subset Tof C
+------------------------------- :: r14
+C |- pat => exp ==> tau -> tau'
+
+defn
+C |- dec ==> E :: :: Sdec :: Sd_ {{ com Declarations }} by
+
+U = tyvars ( tyvarseq )
+C + U |- valbind ==> VE
+VE' = Clos ( C , valbind ) VE
+U inter tyvars VE' = {}
+------------------------------- :: r15
+C |- val tyvarseq valbind ==> VE' in Env
+
+C (+) TE |- datbind ==> VE , TE
+forall ( t , VE' ) in Ran TE , t notin Tof C
+TE maximises equality
+------------------------------- :: r17
+C |- datatype datbind ==> ( VE , TE ) in Env
+
+C |- exbind ==> VE
+------------------------------- :: r20
+C |- exception exbind ==> VE in Env
+
+------------------------------- :: r23
+C |- ==> {} in Env
+
+C |- dec1 ==> E1
+C (+) E1 |- dec2 ==> E2
+------------------------------- :: r24
+C |- dec1 semi dec2 ==> E1 + E2
+
+defn
+C |- valbind ==> VE :: :: Svalbind :: Svb_ {{ com Value Bindings }} by
+
+C |- pat ==> ( VE , tau )
+C |- exp ==> tau
+------------------------------- :: r25a
+C |- pat = exp ==> VE
+
+C |- pat ==> ( VE , tau )
+C |- exp ==> tau
+C |- valbind ==> VE'
+------------------------------- :: r25b
+C |- pat = exp and valbind ==> VE + VE'
+
+C + VE |- valbind ==> VE
+tynames VE subset Tof C
+------------------------------- :: r26
+C |- rec valbind ==> VE
+
+defn
+C |- datbind ==> VE , TE :: :: Sdatbind :: Sdb_ {{ com Datatype Bindings }} by
+
+tyvarseq = ( alpha1 , .. , alphak )
+C , ( alpha1 , .. , alphak ) t |- conbind ==> VE
+arity t = k
+------------------------------- :: r28a
+C |- tyvarseq tycon = conbind ==> Clos VE , { tycon |-> ( t , Clos VE ) }
+
+tyvarseq = ( alpha1 , .. , alphak )
+C , ( alpha1 , .. , alphak ) t |- conbind ==> VE
+arity t = k
+C |- datbind' ==> VE' , TE'
+forall ( t' , VE'' ) in Ran TE' , t <> t'
+------------------------------- :: r28b
+C |- tyvarseq tycon = conbind and datbind' ==> ( Clos VE ) + VE' , { tycon |-> ( t , Clos VE ) } + TE'
+
+defn
+C , tau |- conbind ==> VE :: :: Sconbind :: Scb_ {{ com Constructor Bindings }} by
+
+------------------------------- :: r29a
+C , tau |- vid ==> { vid |-> ( tau , con ) }
+
+C |- ty ==> tau'
+------------------------------- :: r29b
+C , tau |- vid of ty ==> { vid |-> ( tau' -> tau , con ) }
+
+C , tau |- conbind ==> VE
+------------------------------- :: r29c
+C , tau |- vid | conbind ==> { vid |-> ( tau , con ) } + VE
+
+C |- ty ==> tau'
+C , tau |- conbind ==> VE
+------------------------------- :: r29d
+C , tau |- vid of ty | conbind ==> { vid |-> ( tau' -> tau , con ) } + VE
+
+defn
+C |- exbind ==> VE :: :: Sexbind :: Seb_ {{ com Exception Bindings }} by
+
+------------------------------- :: r30a
+C |- vid ==> { vid |-> ( exn , exc ) }
+
+C |- ty ==> tau
+------------------------------- :: r30b
+C |- vid of ty ==> { vid |-> ( tau -> exn , exc ) }
+
+C |- exbind ==> VE
+------------------------------- :: r30c
+C |- vid and exbind ==> { vid |-> ( exn , exc ) } + VE
+
+C |- ty ==> tau
+C |- exbind ==> VE
+------------------------------- :: r30d
+C |- vid of ty and exbind ==> { vid |-> ( tau -> exn , exc ) } + VE
+
+defn
+C |- atpat ==> ( VE , tau ) :: :: Satpat :: Sap_ {{ com Atomic Patterns }} by
+
+------------------------------- :: r32
+C |- _ ==> ( {} , tau )
+
+------------------------------- :: r33
+C |- scon ==> ( {} , type ( scon ) )
+
+vid notin Dom ( C ) or isof C ( vid ) = var
+------------------------------- :: r34
+C |- vid ==> ( { vid |-> ( tau , var ) } , tau )
+
+C ( longvid ) = ( sigma , is )
+is <> var
+sigma > taus t
+------------------------------- :: r35
+C |- longvid ==> ( {} , taus t )
+
+C |- pat ==> ( VE , tau )
+------------------------------- :: r37
+C |- ( pat ) ==> ( VE , tau )
+
+defn
+C |- patrow ==> ( VE , rho ) :: :: Spatrow :: Spr_ {{ com Pattern Rows: no rule of N (36, 38, 39 are outside N) }} by
+
+defn
+C |- pat ==> ( VE , tau ) :: :: Spat :: Sp_ {{ com Patterns }} by
+
+:Satpat: C |- atpat ==> ( VE , tau )
+------------------------------- :: r40
+C |- atpat ==> ( VE , tau )
+
+C ( longvid ) = ( sigma , is )
+is <> var
+sigma > tau' -> tau
+:Satpat: C |- atpat ==> ( VE , tau' )
+------------------------------- :: r41
+C |- longvid atpat ==> ( VE , tau )
+
+C |- pat ==> ( VE , tau )
+C |- ty ==> tau
+------------------------------- :: r42
+C |- pat : ty ==> ( VE , tau )
+
+vid notin Dom ( C ) or isof C ( vid ) = var
+C |- pat ==> ( VE , tau )
+vid notin Dom VE
+------------------------------- :: r43a
+C |- vid as pat ==> ( { vid |-> ( tau , var ) } + VE , tau )
+
+vid notin Dom ( C ) or isof C ( vid ) = var
+C |- ty ==> tau
+C |- pat ==> ( VE , tau )
+vid notin Dom VE
+------------------------------- :: r43b
+C |- vid : ty as pat ==> ( { vid |-> ( tau , var ) } + VE , tau )
+
+defn
+C |- ty ==> tau :: :: Sty :: St_ {{ com Type Expressions }} by
+
+tyvar = alpha
+------------------------------- :: r44
+C |- tyvar ==> alpha
+
+tyseq = ( ty1 , .. , tyk )
+C |- ty1 ==> tau1 .. C |- tyk ==> tauk
+C ( longtycon ) = ( theta , VE )
+------------------------------- :: r46
+C |- tyseq longtycon ==> ( tau1 , .. , tauk ) theta
+
+C |- ty ==> tau
+C |- ty' ==> tau'
+------------------------------- :: r47
+C |- ty -> ty' ==> tau -> tau'
+
+% ---------------------------------------------------------------------
+% 5.14  Static semantics for Modules (the slice)
+% ---------------------------------------------------------------------
+defns
+Jstaticmod :: '' ::=
+
+defn
+B |- strexp ==> E :: :: Sstrexp :: Ssx_ {{ com Structure Expressions }} by
+
+B |- strdec ==> E
+------------------------------- :: r50
+B |- struct strdec end ==> E
+
+B |- strexp ==> E
+B |- sigexp ==> Sigma
+Sigma >= E' < E
+------------------------------- :: r52
+B |- strexp : sigexp ==> E'
+
+B |- strexp ==> E
+B ( funid ) >= ( E'' , ( T' ) E' ) , E > E''
+( tynames E union Tof B ) inter T' = {}
+------------------------------- :: r54
+B |- funid ( strexp ) ==> E'
+
+defn
+B |- strdec ==> E :: :: Sstrdec :: Ssd_ {{ com Structure-level Declarations: rules 57-61 are outside N }} by
+
+defn
+B |- sigexp ==> Sigma :: :: Ssigexp :: Ssg_ {{ com Signature Expressions: rules 62-65 are outside N }} by
+
+defn
+B |- funbind ==> F :: :: Sfunbind :: Sfb_ {{ com Functor Bindings }} by
+
+B |- sigexp ==> ( T ) E
+B (+) { strid |-> E } |- strexp ==> E'
+T inter ( Tof B ) = {}
+T' = tynames E' minus ( ( Tof B ) union T )
+------------------------------- :: r86a
+B |- funid ( strid : sigexp ) = strexp ==> { funid |-> ( T ) ( E , ( T' ) E' ) }
+
+B |- sigexp ==> ( T ) E
+B (+) { strid |-> E } |- strexp ==> E'
+T inter ( Tof B ) = {}
+T' = tynames E' minus ( ( Tof B ) union T )
+B |- funbind ==> F
+------------------------------- :: r86b
+B |- funid ( strid : sigexp ) = strexp and funbind ==> { funid |-> ( T ) ( E , ( T' ) E' ) } + F
+
+% ---------------------------------------------------------------------
+% 6.7  Dynamic semantics for the Core, AS THE BOOK WRITES IT: without
+% the state s and without the packets p of the two conventions.  Ott
+% reads this as a stateless semantics in which an exception premise
+% simply has no rule (E4).  Rules 99, 100, 130, 148 are written with
+% state by the book and cannot appear here: see Jdynstate.
+% ---------------------------------------------------------------------
+defns
+Jdynamic :: '' ::=
+
+defn
+DE |- atexp ==> res :: :: Datexp :: Da_ {{ com Atomic Expressions }} by
+
+------------------------------- :: r90
+DE |- scon ==> val ( scon )
+
+DE ( longvid ) = ( v , is )
+------------------------------- :: r91
+DE |- longvid ==> v
+
+DE |- dec ==> DE'
+DE + DE' |- exp ==> v
+------------------------------- :: r93
+DE |- let dec in exp end ==> v
+
+DE |- exp ==> v
+------------------------------- :: r94
+DE |- ( exp ) ==> v
+
+defn
+DE |- exp ==> res :: :: Dexp :: De_ {{ com Expressions }} by
+
+:Datexp: DE |- atexp ==> v
+------------------------------- :: r96
+DE |- atexp ==> v
+
+DE |- exp ==> vid
+vid <> ref
+:Datexp: DE |- atexp ==> v
+------------------------------- :: r97
+DE |- exp atexp ==> ( vid , v )
+
+DE |- exp ==> en
+:Datexp: DE |- atexp ==> v
+------------------------------- :: r98
+DE |- exp atexp ==> ( en , v )
+
+DE |- exp ==> b
+:Datexp: DE |- atexp ==> v
+APPLY ( b , v ) = res
+------------------------------- :: r101
+DE |- exp atexp ==> res
+
+DE |- exp ==> ( match , DE' , DVE )
+:Datexp: DE |- atexp ==> v
+DE' + Rec DVE , v |- match ==> v'
+------------------------------- :: r102
+DE |- exp atexp ==> v'
+
+DE |- exp ==> ( match , DE' , DVE )
+:Datexp: DE |- atexp ==> v
+DE' + Rec DVE , v |- match ==> FAIL
+------------------------------- :: r103
+DE |- exp atexp ==> [ Match ]
+
+DE |- exp ==> v
+------------------------------- :: r104
+DE |- exp handle match ==> v
+
+DE |- exp ==> [ e ]
+DE , e |- match ==> v
+------------------------------- :: r105
+DE |- exp handle match ==> v
+
+DE |- exp ==> [ e ]
+DE , e |- match ==> FAIL
+------------------------------- :: r106
+DE |- exp handle match ==> [ e ]
+
+DE |- exp ==> e
+------------------------------- :: r107
+DE |- raise exp ==> [ e ]
+
+------------------------------- :: r108
+DE |- fn match ==> ( match , DE , {} )
+
+defn
+DE , v |- match ==> mres :: :: Dmatch :: Dm_ {{ com Matches }} by
+
+:Dmrule: DE , v |- mrule ==> v'
+------------------------------- :: r109a
+DE , v |- mrule ==> v'
+
+:Dmrule: DE , v |- mrule ==> v'
+------------------------------- :: r109b
+DE , v |- mrule | match ==> v'
+
+:Dmrule: DE , v |- mrule ==> FAIL
+------------------------------- :: r110
+DE , v |- mrule ==> FAIL
+
+:Dmrule: DE , v |- mrule ==> FAIL
+DE , v |- match ==> vf
+------------------------------- :: r111
+DE , v |- mrule | match ==> vf
+
+defn
+DE , v |- mrule ==> mres :: :: Dmrule :: Dmr_ {{ com Match Rules }} by
+
+DE , v |- pat ==> DVE
+DE + DVE |- exp ==> v'
+------------------------------- :: r112
+DE , v |- pat => exp ==> v'
+
+DE , v |- pat ==> FAIL
+------------------------------- :: r113
+DE , v |- pat => exp ==> FAIL
+
+defn
+DE |- dec ==> dres :: :: Ddec :: Dd_ {{ com Declarations }} by
+
+DE |- valbind ==> DVE
+------------------------------- :: r114
+DE |- val tyvarseq valbind ==> DVE in Env
+
+|- datbind ==> DVE , DTE
+------------------------------- :: r116
+DE |- datatype datbind ==> ( DVE , DTE ) in Env
+
+DE |- exbind ==> DVE
+------------------------------- :: r119
+DE |- exception exbind ==> DVE in Env
+
+------------------------------- :: r122
+DE |- ==> {} in Env
+
+DE |- dec1 ==> DE1
+DE + DE1 |- dec2 ==> DE2
+------------------------------- :: r123
+DE |- dec1 semi dec2 ==> DE1 + DE2
+
+defn
+DE |- valbind ==> vres :: :: Dvalbind :: Dvb_ {{ com Value Bindings }} by
+
+DE |- exp ==> v
+DE , v |- pat ==> DVE
+------------------------------- :: r124a
+DE |- pat = exp ==> DVE
+
+DE |- exp ==> v
+DE , v |- pat ==> DVE
+DE |- valbind ==> DVE'
+------------------------------- :: r124b
+DE |- pat = exp and valbind ==> DVE + DVE'
+
+DE |- exp ==> v
+DE , v |- pat ==> FAIL
+------------------------------- :: r125a
+DE |- pat = exp ==> [ Bind ]
+
+DE |- exp ==> v
+DE , v |- pat ==> FAIL
+------------------------------- :: r125b
+DE |- pat = exp and valbind ==> [ Bind ]
+
+DE |- valbind ==> DVE
+------------------------------- :: r126
+DE |- rec valbind ==> Rec DVE
+
+defn
+|- datbind ==> DVE , DTE :: :: Ddatbind :: Ddb_ {{ com Datatype Bindings }} by
+
+|- conbind ==> DVE
+------------------------------- :: r128a
+|- tyvarseq tycon = conbind ==> DVE , { tycon |-> DVE }
+
+|- conbind ==> DVE
+|- datbind' ==> DVE' , DTE'
+------------------------------- :: r128b
+|- tyvarseq tycon = conbind and datbind' ==> DVE + DVE' , { tycon |-> DVE } + DTE'
+
+defn
+|- conbind ==> DVE :: :: Dconbind :: Dcb_ {{ com Constructor Bindings, on the reduced syntax (E8) }} by
+
+------------------------------- :: r129a
+|- vid ==> { vid |-> ( vid , con ) }
+
+|- conbind ==> DVE
+------------------------------- :: r129b
+|- vid | conbind ==> { vid |-> ( vid , con ) } + DVE
+
+defn
+DE |- exbind ==> DVE :: :: Dexbind :: Deb_ {{ com Exception Bindings: rule 130 needs the state, see Jdynstate }} by
+
+defn
+DE , v |- atpat ==> pres :: :: Datpat :: Dap_ {{ com Atomic Patterns }} by
+
+------------------------------- :: r132
+DE , v |- _ ==> {}
+
+v = val ( scon )
+------------------------------- :: r133
+DE , v |- scon ==> {}
+
+v <> val ( scon )
+------------------------------- :: r134
+DE , v |- scon ==> FAIL
+
+vid notin Dom ( DE ) or isof DE ( vid ) = var
+------------------------------- :: r135
+DE , v |- vid ==> { vid |-> ( v , var ) }
+
+DE ( longvid ) = ( v , is )
+is <> var
+------------------------------- :: r136
+DE , v |- longvid ==> {}
+
+DE ( longvid ) = ( v' , is )
+is <> var
+v <> v'
+------------------------------- :: r137
+DE , v |- longvid ==> FAIL
+
+DE , v |- pat ==> pres
+------------------------------- :: r139
+DE , v |- ( pat ) ==> pres
+
+defn
+DE , v |- pat ==> pres :: :: Dpat :: Dp_ {{ com Patterns }} by
+
+:Datpat: DE , v |- atpat ==> pres
+------------------------------- :: r143
+DE , v |- atpat ==> pres
+
+DE ( longvid ) = ( vid , con )
+vid <> ref
+v = ( vid , v' )
+:Datpat: DE , v' |- atpat ==> pres
+------------------------------- :: r144
+DE , v |- longvid atpat ==> pres
+
+DE ( longvid ) = ( vid , con )
+vid <> ref
+v notin { vid } x Val
+------------------------------- :: r145
+DE , v |- longvid atpat ==> FAIL
+
+DE ( longvid ) = ( en , exc )
+v = ( en , v' )
+:Datpat: DE , v' |- atpat ==> pres
+------------------------------- :: r146
+DE , v |- longvid atpat ==> pres
+
+DE ( longvid ) = ( en , exc )
+v notin { en } x Val
+------------------------------- :: r147
+DE , v |- longvid atpat ==> FAIL
+
+DE , v |- pat ==> pres
+------------------------------- :: r149
+DE , v |- vid as pat ==> { vid |-> ( v , var ) } + pres
+
+% ---------------------------------------------------------------------
+% 7.3  Dynamic semantics for Modules (the slice), conventions elided
+% ---------------------------------------------------------------------
+defns
+Jdynamicmod :: '' ::=
+
+defn
+DB |- strexp ==> DE :: :: Dstrexp :: Dsx_ {{ com Structure Expressions }} by
+
+DB |- strdec ==> DE
+------------------------------- :: r150
+DB |- struct strdec end ==> DE
+
+DB ( funid ) = ( strid : I , strexp' , DB' )
+DB |- strexp ==> DE
+DB' + { strid |-> DE |> I } |- strexp' ==> DE'
+------------------------------- :: r154
+DB |- funid ( strexp ) ==> DE'
+
+defn
+DB |- strdec ==> DE :: :: Dstrdec :: Dsd_ {{ com Structure-level Declarations: outside N }} by
+
+% ---------------------------------------------------------------------
+% 6.7  The same judgements with the STATE CONVENTION and the EXCEPTION
+% CONVENTION expanded, for 10 representative rules (E4).  Every
+% judgement is s, E |- phrase ==> result, s'; every premise that may
+% deliver a packet gets a copy of the rule that stops there (r<n>x<i>).
+% The 4 rules the book itself writes with s (99, 100, 130, 148) live
+% only here.
+% ---------------------------------------------------------------------
+defns
+Jdynstate :: '' ::=
+
+defn
+s , DE |- atexp ==> res , s' :: :: DSatexp :: DSa_ {{ com Atomic Expressions, expanded }} by
+
+s , DE |- dec ==> DE' , s'
+s' , DE + DE' |- exp ==> v , s''
+------------------------------- :: r93
+s , DE |- let dec in exp end ==> v , s''
+
+s , DE |- dec ==> p , s'
+------------------------------- :: r93x1
+s , DE |- let dec in exp end ==> p , s'
+
+s , DE |- dec ==> DE' , s'
+s' , DE + DE' |- exp ==> p , s''
+------------------------------- :: r93x2
+s , DE |- let dec in exp end ==> p , s''
+
+defn
+s , DE |- exp ==> res , s' :: :: DSexp :: DSe_ {{ com Expressions, expanded }} by
+
+s , DE |- exp ==> ref , s'
+:DSatexp: s' , DE |- atexp ==> v , s''
+a notin Dom ( memof s'' )
+------------------------------- :: r99
+s , DE |- exp atexp ==> a , s'' + { a |-> v }
+
+s , DE |- exp ==> p , s'
+------------------------------- :: r99x1
+s , DE |- exp atexp ==> p , s'
+
+s , DE |- exp ==> ref , s'
+:DSatexp: s' , DE |- atexp ==> p , s''
+------------------------------- :: r99x2
+s , DE |- exp atexp ==> p , s''
+
+s , DE |- exp ==> := , s'
+:DSatexp: s' , DE |- atexp ==> { 1 |-> a , 2 |-> v } , s''
+------------------------------- :: r100
+s , DE |- exp atexp ==> {} in Val , s'' + { a |-> v }
+
+s , DE |- exp ==> := , s'
+:DSatexp: s' , DE |- atexp ==> p , s''
+------------------------------- :: r100x2
+s , DE |- exp atexp ==> p , s''
+
+s , DE |- exp ==> ( match , DE' , DVE ) , s'
+:DSatexp: s' , DE |- atexp ==> v , s''
+s'' , DE' + Rec DVE , v |- match ==> v' , s'''
+------------------------------- :: r102
+s , DE |- exp atexp ==> v' , s'''
+
+s , DE |- exp ==> ( match , DE' , DVE ) , s'
+:DSatexp: s' , DE |- atexp ==> p , s''
+------------------------------- :: r102x2
+s , DE |- exp atexp ==> p , s''
+
+s , DE |- exp ==> ( match , DE' , DVE ) , s'
+:DSatexp: s' , DE |- atexp ==> v , s''
+s'' , DE' + Rec DVE , v |- match ==> p , s'''
+------------------------------- :: r102x3
+s , DE |- exp atexp ==> p , s'''
+
+s , DE |- exp ==> v , s'
+------------------------------- :: r104
+s , DE |- exp handle match ==> v , s'
+
+s , DE |- exp ==> [ e ] , s'
+s' , DE , e |- match ==> v , s''
+------------------------------- :: r105
+s , DE |- exp handle match ==> v , s''
+
+s , DE |- exp ==> [ e ] , s'
+s' , DE , e |- match ==> p , s''
+------------------------------- :: r105x2
+s , DE |- exp handle match ==> p , s''
+
+defn
+s , DE , v |- match ==> mres , s' :: :: DSmatch :: DSm_ {{ com Matches, expanded: none of the 10 }} by
+
+defn
+s , DE , v |- mrule ==> mres , s' :: :: DSmrule :: DSmr_ {{ com Match Rules, expanded }} by
+
+s , DE , v |- pat ==> DVE , s'
+s' , DE + DVE |- exp ==> v' , s''
+------------------------------- :: r112
+s , DE , v |- pat => exp ==> v' , s''
+
+s , DE , v |- pat ==> DVE , s'
+s' , DE + DVE |- exp ==> p , s''
+------------------------------- :: r112x2
+s , DE , v |- pat => exp ==> p , s''
+
+defn
+s , DE |- dec ==> dres , s' :: :: DSdec :: DSd_ {{ com Declarations, expanded: none of the 10 }} by
+
+defn
+s , DE |- valbind ==> vres , s' :: :: DSvalbind :: DSvb_ {{ com Value Bindings, expanded }} by
+
+s , DE |- exp ==> v , s'
+s' , DE , v |- pat ==> DVE , s''
+------------------------------- :: r124a
+s , DE |- pat = exp ==> DVE , s''
+
+s , DE |- exp ==> p , s'
+------------------------------- :: r124ax1
+s , DE |- pat = exp ==> p , s'
+
+defn
+s , DE |- exbind ==> DVE , s' :: :: DSexbind :: DSeb_ {{ com Exception Bindings, as the book writes them (with s) }} by
+
+en notin ensof s
+s' = s + { en }
+------------------------------- :: r130a
+s , DE |- vid ==> { vid |-> ( en , exc ) } , s'
+
+en notin ensof s
+s' = s + { en }
+s' , DE |- exbind ==> DVE , s''
+------------------------------- :: r130b
+s , DE |- vid and exbind ==> { vid |-> ( en , exc ) } + DVE , s''
+
+defn
+s , DE , v |- atpat ==> pres , s' :: :: DSatpat :: DSap_ {{ com Atomic Patterns, expanded: none of the 10 }} by
+
+defn
+s , DE , v |- pat ==> pres , s' :: :: DSpat :: DSp_ {{ com Patterns, expanded }} by
+
+s ( a ) = v
+:DSatpat: s , DE , v |- atpat ==> pres , s
+------------------------------- :: r148
+s , DE , a |- ref atpat ==> pres , s

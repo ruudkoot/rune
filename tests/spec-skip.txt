@@ -1,0 +1,96 @@
+# Programs that tests/run-spec.sh leaves out, one per line:
+#
+#   NAME CATEGORY: reason
+#
+# The oracle of docs/plans/specification.md D10 is a reading of the
+# Definition with the Basis Library of lib/basis on top (M7); it is held to
+# what tests/run-tests.sh checks of a program that is deterministic given
+# its .args and .stdin. What is here is bound to this VM or to the operating
+# system by its nature, so that no oracle is asked to reproduce it; the stub
+# oracle (Rune itself, tests/spec/oracle-rune.sh) could run every line of
+# this list, and the list is not shortened for it. M7 revisits the list
+# when lib/basis runs on the real oracle; the roadmap expects at most 20
+# entries then, the VM's own. The categories:
+#
+#   IMAGE         Runtime.save writes an image that a second VM restores
+#                 (.restore); the image is this VM's
+#   VM-OPTIONS    .vmargs sets a heap or stack limit, --gc-stress or
+#                 --emulate-fork: the run depends on the VM's options and
+#                 the failure is the VM's message with status 2
+#   TRACE         .stderr holds the VM's stack trace, frame by frame
+#   STDERR-EXACT  .stderr compares the program's standard error exactly,
+#                 and the oracle's standard error also carries its warnings
+#   RUNTIME       the Runtime structure, a VM limit, or the name of the
+#                 bytecode file
+#   OS            files, descriptors, processes, Posix, Windows, or a C
+#                 library's limits
+#   SOCKET        sockets and name lookup
+#   FORK          a second process (Posix.Process.fork, Unix.execute, a
+#                 forked image)
+#   DATE          the local time zone, or the C library's calendar
+#   CLOCK         reads the clock or sleeps
+#   RUNE          a rejection that is Rune's, not the Definition's: a budget
+#                 (--type-work, --match-work) or an extension (_prim,
+#                 _overload), kinds `budget` and `extension` of
+#                 tests/spec/kinds.txt; the book accepts the program, or
+#                 rejects it for another reason
+#
+# tests/run-spec.sh reads the first word of each line; the rest is for the
+# reader.
+
+rt.gc_cap-image IMAGE: Runtime.save under a heap cap, restored by a second VM
+rt.restore_world IMAGE: Runtime.save, restored by a second VM
+rt.save_first IMAGE: Runtime.save before anything else, restored by a second VM
+rt.save_restore IMAGE: Runtime.save, restored by a second VM
+rt.save_restore_cross IMAGE: an image restored by the VM of another machine
+
+rt.gc_astra-collection VM-OPTIONS: --heap-limit 65536
+rt.gc_astra-function-clause-gc-captures VM-OPTIONS: --heap-limit 65536
+rt.gc_astra-function-clause-tail VM-OPTIONS: --heap-limit 65536
+rt.gc_astra-gc-closures VM-OPTIONS: --heap-limit 65536
+rt.gc_astra-gc-datatypes VM-OPTIONS: --heap-limit 65536
+rt.gc_astra-gc-lists VM-OPTIONS: --heap-limit 65536
+rt.gc_astra-gc-roots VM-OPTIONS: --heap-limit 65536
+rt.gc_astra-gc-tuples VM-OPTIONS: --heap-limit 65536
+rt.gc_dead-registers VM-OPTIONS: --gc-stress 1
+rt.gc_heap-limit VM-OPTIONS: --heap-limit 65536, and the VM's "heap limit exceeded" with status 2
+rt.gc_stress VM-OPTIONS: --heap-size 65536
+rt.stack_limit VM-OPTIONS: --stack-size 1048576, and the VM's "stack overflow" with status 2
+
+rt.trace_frames TRACE: the stack trace of an uncaught exception, in .stderr
+rt.trace_inlined TRACE: the stack trace through inlined frames, in .stderr
+rt.exn.uncaught_exit1 TRACE: the uncaught exception's frame, in .stderr
+
+basis.textio_std STDERR-EXACT: writes to TextIO.stdErr, compared exactly
+
+basis.runtime RUNTIME: Runtime.collect, Runtime.stats, Runtime.version
+rt.equality_work-limit RUNTIME: the VM's equality work limit, with status 2
+rt.args_commandline RUNTIME: prints whether CommandLine.name ends in .rbc
+
+basis.binio_bytes OS: BinIO on files
+basis.os.filesys_files OS: OS.FileSys on files and directories
+basis.os.io_poll OS: OS.IO.poll on descriptors
+basis.posix_files OS: Posix.FileSys
+basis.posix_process OS: Posix.ProcEnv, process ids and uname
+basis.posix_seek OS: Posix.IO.lseek on a file
+basis.textio.files_roundtrip OS: TextIO on files
+basis.windows_codes OS: the Windows structure; off Windows its calls are SysErr
+
+basis.inet6sock SOCKET: INet6Sock addresses
+basis.inetsock_addresses SOCKET: INetSock addresses
+basis.netdb_lookup SOCKET: NetHostDB lookup
+basis.socket_loopback SOCKET: a connection over the loopback interface
+
+basis.posix_fork FORK: Posix.Process.fork
+basis.unix_pipes FORK: Unix.execute, a child process on pipes
+rt.fork_image FORK: Runtime.fork of an image, under --emulate-fork
+
+basis.date_local_before_1970 DATE: Date.fromTimeLocal through the zone that TZ names
+basis.date_year_of_c DATE: Date.fmt gives the year to the C library's strftime; which years fit is the library's
+
+basis.timer_elapsed CLOCK: Timer and OS.Process.sleep read the clock
+
+err.pat_astra-analysis-limit RUNE: the --match-work budget; the book's match analysis has no budget
+err.ty_astra-inference-limit RUNE: the --type-work budget; the book accepts the program
+err.prim_forbidden RUNE: the _prim extension; the book has no such form
+err.overload_noprim RUNE: the _overload extension; the book has no such form

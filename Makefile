@@ -139,7 +139,7 @@ BOOT_SRCS := build/config.sml $(SOURCES) src/main/rune-main.sml
 BOOTHOST ?= mlton
 RUNE_HEAP ?= 67108864
 
-.PHONY: isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
+.PHONY: spec-cal spec-parse spec-prims check-spec-prims check-spec-harness isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
 
 all: vm boot runedoc runeopt
 
@@ -510,6 +510,47 @@ check-heapsim: heapsim
 check-layouts:
 	$(MAKE) --no-print-directory -C tests/layouts CC=$(CC)
 	sh tests/layouts/check.sh $(notdir $(CC))
+
+# ---------------------------------------------------------------- runespec (docs/plans/specification.md)
+# The H1 calibration engine of M1, kept for its numbers
+# (tools/spec-cal/RESULTS.md): MLton only, not built by `make` nor run by
+# `make check`, deleted at M4.
+SPEC_CAL_SRCS := $(shell sed -e 's|^\.\./\.\./||' -e '/^src\//!s|^|tools/spec-cal/|' tools/spec-cal/sources.txt)
+tools/spec-cal/runespec-cal: tools/spec-cal/runespec-cal.mlb $(SPEC_CAL_SRCS)
+	MLTON=$(MLTON) sh tools/spec-cal/build.sh
+spec-cal: tools/spec-cal/runespec-cal
+	bash tools/spec-cal/run-all.sh
+
+# The parser experiment of D5 (M1): an Earley parser over Appendix B's
+# grammar with the named filters, counting the parses of every program of
+# tests/lang and tests/errors (tools/spec-parse/REPORT.md); MLton only,
+# not part of `make check`.
+SOURCES_SPEC_PARSE := src/util/scon.sml src/util/ordmap.sml src/util/inttable.sml src/util/source.sml src/util/error.sml src/util/pass.sml src/frontend/token.sml src/frontend/lexer.sml tools/spec-parse/grammar.sml tools/spec-parse/earley.sml tools/spec-parse/main.sml
+tools/spec-parse/spec-parse: tools/spec-parse/spec-parse.mlb $(SOURCES_SPEC_PARSE)
+	MLTON=$(MLTON) sh tools/spec-parse/build.sh
+spec-parse: tools/spec-parse/spec-parse
+	sh tools/spec-parse/run-all.sh
+
+# The primitives census of M1: tools/spec-prims compiles the description of
+# src/isa in and writes spec/prims.txt, the table of the reference
+# interpreter's APPLY skeleton; check-spec-prims (part of check-spec-harness)
+# fails when the file is not what src/isa and lib/basis give.
+SOURCES_SPEC_PRIMS := src/util/ordmap.sml src/isa/isa.sml src/isa/prims.sml tools/spec-prims/specprims.sml tools/spec-prims/mlton-main.sml
+
+bin/spec-prims: $(SOURCES_SPEC_PRIMS) tools/spec-prims/specprims.mlb | build/.doctor-mlton
+	$(MLTON) -output $@ tools/spec-prims/specprims.mlb
+
+spec-prims: bin/spec-prims
+	bin/spec-prims --root .
+
+check-spec-prims: bin/spec-prims
+	bin/spec-prims --root . --check
+
+# The oracle harness of D10, run with the stub oracle (Rune itself) until
+# runespec exists (docs/testing.md, "The specification oracle"); part of
+# make check.
+check-spec-harness: $(RUNE) vm check-spec-prims
+	sh tests/run-spec.sh -j $(JOBS) --rune $(RUNE_STACK) --vm $(RUNEVM)
 
 # runeopt's templates for the layout of values and objects, generated from
 # the JIT's macro-assembler run against the text backend of its assembler
@@ -1074,7 +1115,7 @@ check:
 	@$(MAKE) --no-print-directory perf-check
 	@$(MAKE) --no-print-directory bench-smoke
 	@$(MAKE) --no-print-directory check-positions
-	@$(MAKE) --no-print-directory check-cross check-docs check-isa
+	@$(MAKE) --no-print-directory check-cross check-docs check-isa check-spec-harness
 
 clean:
 	rm -rf bin build tests/out

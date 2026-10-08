@@ -1,0 +1,914 @@
+(* =====================================================================
+   N-P2-makam.makam -- specimen N of The Definition of Standard ML (Revised)
+   in Makam (lambda-Prolog with HOAS; paradigm P2, dialect 2).
+
+   Conventions of this specimen:
+   - Environment-based, as the book: C, E, B are explicit lists (first match
+     wins; E + E' = E' in front of E); longvid lookup walks SE.  Program
+     variables are NOT HOAS (measure-P2.md says what HOAS would change).
+   - Type variables alpha are either unification variables (inference) or
+     `x:typ ->`-bound parameters (explicit tyvars); type schemes and type
+     functions bind by Makam lambda:  all (fun a => mono (tarrow a a)).
+   - Type names are explicit stamps (tn "t" 7): T of C is a list, and
+     "t notin T of C" is a clause that picks the next stamp (the counter
+     reading of 17.fresh).  A `pi`-bound name could not escape into E.
+   - Dynamic rules thread the state explicitly; results are `res A`
+     (ok V | pk P), and the exception convention is ONE combinator,
+     `then_`, instead of extra clauses per rule: a rule with judgement
+     premises P1 .. Pn is written  P1 R1, then_ R1 (fun A1 => P2 ...).
+   - Every clause carries the book's rule number; r<n>nil and r<n>a/b are
+     the expansions of the book's <options>; [+] marks a rule outside
+     N's list that N's grammar needs.
+   - Built-ins used: eq, not, if/then/else, once, refl.isunif,
+     refl.getunif, refl.absunif, eq_nounif, map, append, length, plus,
+     mult, lessthan, tostring, string.concat, print_string (counted in
+     measure-P2.md).
+   ===================================================================== *)
+
+(* ---- 1. Syntax (Figures 2-4, 6-8; the slice N) ------------------------ *)
+vid, lab, tycon, tyvar, strid, funid : type.
+vid : string -> vid.  lab : string -> lab.  tycon : string -> tycon.
+tyvar : string -> tyvar.  strid : string -> strid.  funid : string -> funid.
+scon : type.
+int : int -> scon.                      (* integer constant: overloading defaulted to int *)
+str : string -> scon.
+longvid : type.   lv : list strid -> vid -> longvid.
+longtycon : type. ltc : list strid -> tycon -> longtycon.
+longstrid : type. ls : list strid -> strid -> longstrid.
+
+ty : type.                              (* syntactic types *)
+ty_var : tyvar -> ty.
+ty_con : list ty -> longtycon -> ty.
+ty_arrow : ty -> ty -> ty.
+ty_paren : ty -> ty.
+
+atexp, exprow, exp, match, mrule, dec, valbind, datbind, conbind, exbind, atpat, patrow, pat : type.
+ae_scon : scon -> atexp.
+ae_vid : longvid -> atexp.              (* <op>longvid *)
+ae_rec : list (lab * exp) -> atexp.     (* { <exprow> } : the option is the empty list *)
+ae_let : dec -> exp -> atexp.
+ae_paren : exp -> atexp.
+ae_tuple : list exp -> atexp.           (* derived form *)
+e_at : atexp -> exp.
+e_app : exp -> atexp -> exp.
+e_handle : exp -> match -> exp.
+e_raise : exp -> exp.
+e_fn : match -> exp.
+e_case : exp -> match -> exp.           (* derived forms (Fig. 15) *)
+e_if : exp -> exp -> exp -> exp.
+e_seq : exp -> exp -> exp.
+mrule : pat -> exp -> mrule.
+match : list mrule -> match.            (* mrule < | match> : a nonempty list *)
+d_val : list tyvar -> valbind -> dec.
+d_datatype : datbind -> dec.
+d_exception : exbind -> dec.
+d_seq : dec -> dec -> dec.
+d_empty : dec.
+d_fun : list tyvar -> vid -> list atpat -> exp -> dec.    (* derived form (Fig. 17), one clause *)
+vb_plain : list (pat * exp) -> valbind.  (* pat = exp <and valbind> : a list *)
+vb_rec : valbind -> valbind.
+datbind : list (list tyvar * tycon * conbind) -> datbind.    (* <and datbind> : a list *)
+conbind : list (vid * option ty) -> conbind.                 (* <op>vid <of ty> < | conbind> *)
+exbind : list (vid * option ty) -> exbind.
+ap_wild : atpat.
+ap_scon : scon -> atpat.
+ap_vid : longvid -> atpat.
+ap_rec : list (lab * pat) -> bool -> atpat.   (* { patrow } ; the bool is the wildcard `...' *)
+ap_paren : pat -> atpat.
+ap_tuple : list pat -> atpat.           (* derived form *)
+p_at : atpat -> pat.
+p_con : longvid -> atpat -> pat.
+p_typed : pat -> ty -> pat.
+p_as : vid -> option ty -> pat -> pat.  (* <op>vid <: ty> as pat *)
+
+strexp, strdec, sigexp, spec, funbind : type.
+se_struct : strdec -> strexp.
+se_longstrid : longstrid -> strexp.
+se_constrain : strexp -> sigexp -> strexp.
+se_app : funid -> strexp -> strexp.
+sd_dec : dec -> strdec.
+sd_seq : strdec -> strdec -> strdec.
+sd_empty : strdec.
+sg_sig : spec -> sigexp.                (* [+] the minimum 52/54/86 need *)
+sp_val : vid -> ty -> spec.
+sp_type : list tyvar -> tycon -> spec.
+sp_seq : spec -> spec -> spec.
+sp_empty : spec.
+funbind : list (funid * strid * sigexp * strexp) -> funbind.
+
+(* ---- 2. Semantic objects of the static semantics (Figures 10, 11) ------ *)
+typ, tyname, tysc, tyfcn, is, tystr, env, ctx : type.
+tn : string -> int -> tyname.           (* a type name: tycon it came from, and its stamp *)
+tarrow : typ -> typ -> typ.             (* tau -> tau' *)
+trec : list (lab * typ) -> typ.         (* rho in Type, labels in increasing order *)
+tcons : list typ -> tyname -> typ.      (* tau^(k) t *)
+mono : typ -> tysc.                     (* TypeScheme: forall alpha^(k). tau *)
+all : (typ -> tysc) -> tysc.
+tname : tyname -> tyfcn.                (* t as Lambda alpha^(k). alpha^(k) t (4.4, eta) *)
+tlam : (typ -> tyfcn) -> tyfcn.
+tf : typ -> tyfcn.
+v, c, e : is.
+tystr : tyfcn -> list (vid * tysc * is) -> tystr.
+env : list (strid * env) -> list (tycon * tystr) -> list (vid * tysc * is) -> env.   (* E = (SE, TE, VE) *)
+ctx : list tyname -> list (tyvar * typ) -> env -> ctx.                                (* C = (T, U, E) *)
+sig : type.      sig : list tyname -> env -> sig.                (* Sigma = (T)E *)
+funsig : type.   funsig : list tyname -> env -> sig -> funsig.   (* Phi = (T)(E, (T')E') *)
+basis : type.    basis : list tyname -> list (funid * funsig) -> env -> basis.    (* B = T, F, G, E ; G absent *)
+
+(* The type names of the initial basis are the stamps 0-5: int, bool, list, ref, exn, string;
+   int is tcons [] (tn "int" 0), a list is tcons [a] (tn "list" 2), unit is trec [], a pair is
+   trec [(lab "1", a), (lab "2", b)].  Makam has no term definitions, so they are spelled out. *)
+
+(* ---- 3. Operations on static objects (4.2-4.9) --------------------------- *)
+lookup_ve : list (vid * tysc * is) -> vid -> tysc -> is -> prop.
+lookup_ve ((V, S, I) :: _) V S I.
+lookup_ve ((V', _, _) :: VE) V S I :- not(eq V V'), lookup_ve VE V S I.
+notin_dom_ve : list (vid * tysc * is) -> vid -> prop.
+notin_dom_ve [] V.
+notin_dom_ve ((V', _, _) :: VE) V :- not(eq V V'), notin_dom_ve VE V.
+lookup_te : list (tycon * tystr) -> tycon -> tystr -> prop.
+lookup_te ((T, TS) :: _) T TS.
+lookup_te ((T', _) :: TE) T TS :- not(eq T T'), lookup_te TE T TS.
+lookup_se : list (strid * env) -> strid -> env -> prop.
+lookup_se ((S, E) :: _) S E.
+lookup_se ((S', _) :: SE) S E :- not(eq S S'), lookup_se SE S E.
+lookup_strids : env -> list strid -> env -> prop.       (* E(strid_1 . ... . strid_k) *)
+lookup_strids E [] E.
+lookup_strids (env SE _ _) (S :: SS) E' :- lookup_se SE S E, lookup_strids E SS E'.
+lookup_longvid : env -> longvid -> tysc -> is -> prop.  (* E(longvid) (4.3) *)
+lookup_longvid E (lv SS V) S I :- lookup_strids E SS (env _ _ VE), lookup_ve VE V S I.
+lookup_longtycon : env -> longtycon -> tystr -> prop.
+lookup_longtycon E (ltc SS T) TS :- lookup_strids E SS (env _ TE _), lookup_te TE T TS.
+ctx_longvid : ctx -> longvid -> tysc -> is -> prop.     (* C(longvid) *)
+ctx_longvid (ctx _ _ E) LV S I :- lookup_longvid E LV S I.
+ctx_longtycon : ctx -> longtycon -> tystr -> prop.
+ctx_longtycon (ctx _ _ E) LT TS :- lookup_longtycon E LT TS.
+ctx_u : ctx -> tyvar -> typ -> prop.                    (* U of C, as a map tyvar |-> alpha *)
+lookup_u : list (tyvar * typ) -> tyvar -> typ -> prop.
+ctx_u (ctx _ U _) TV A :- lookup_u U TV A.
+lookup_u ((TV, A) :: _) TV A.
+lookup_u ((TV', _) :: U) TV A :- not(eq TV TV'), lookup_u U TV A.
+vid_is_var : ctx -> vid -> prop.        (* vid notin Dom C  or  is of C(vid) = v  (34, 43) *)
+vid_is_var (ctx _ _ (env _ _ VE)) V :- notin_dom_ve VE V.
+vid_is_var (ctx _ _ (env _ _ VE)) V :- lookup_ve VE V _ v.
+is_not_v : is -> prop.   is_not_v c.   is_not_v e.
+
+(* modification (4.3): E + E' = E' in front of E *)
+plus_env : env -> env -> env -> prop.
+plus_env (env SE TE VE) (env SE' TE' VE') (env SE'' TE'' VE'') :-
+  append SE' SE SE'', append TE' TE TE'', append VE' VE VE''.
+ctx_plus_ve : ctx -> list (vid * tysc * is) -> ctx -> prop.      (* C + VE *)
+ctx_plus_ve (ctx T U (env SE TE VE)) VE' (ctx T U (env SE TE VE'')) :- append VE' VE VE''.
+ctx_plus_te : ctx -> list (tycon * tystr) -> ctx -> prop.        (* C (+) TE = C + (tynames TE, TE) *)
+tynames_te : list (tycon * tystr) -> list tyname -> prop.
+ctx_plus_te (ctx T U (env SE TE VE)) TE' (ctx T'' U (env SE TE'' VE)) :-
+  append TE' TE TE'', tynames_te TE' TS, append TS T T''.
+ctx_plus_env : ctx -> env -> ctx -> prop.                        (* C (+) E *)
+tynames_env : env -> list tyname -> prop.
+ctx_plus_env (ctx T U E) E' (ctx T'' U E'') :- plus_env E E' E'', tynames_env E' TS, append TS T T''.
+ctx_plus_u : ctx -> tyvar -> typ -> ctx -> prop.                 (* C + {tyvar |-> alpha} *)
+ctx_plus_u (ctx T U E) TV A (ctx T ((TV, A) :: U) E).
+ve_in_env : list (vid * tysc * is) -> env -> prop.               (* VE in Env *)
+ve_in_env VE (env [] [] VE).
+
+(* tynames A (4.2).  A type still unknown (a unification variable) has no names *yet*:
+   the check in rule 4 is therefore only as strong as the order of premises makes it. *)
+tynames_typ : typ -> list tyname -> prop.
+tynames_typ T [] :- refl.isunif T.
+tynames_typ (tarrow T1 T2) TS :- tynames_typ T1 TS1, tynames_typ T2 TS2, append TS1 TS2 TS.
+tynames_row : list (lab * typ) -> list tyname -> prop.
+tynames_typ (trec R) TS :- tynames_row R TS.
+tynames_typs : list typ -> list tyname -> prop.
+tynames_typ (tcons ARGS T) (T :: TS) :- tynames_typs ARGS TS.
+tynames_typ A [] :- not(refl.isunif A), refl.isnvar A.           (* an explicit tyvar parameter *)
+tynames_row [] [].
+tynames_row ((_, T) :: R) TS :- tynames_typ T TS1, tynames_row R TS2, append TS1 TS2 TS.
+tynames_typs [] [].
+tynames_typs (T :: R) TS :- tynames_typ T TS1, tynames_typs R TS2, append TS1 TS2 TS.
+tynames_sc : tysc -> list tyname -> prop.
+tynames_sc (mono T) TS :- tynames_typ T TS.
+tynames_sc (all F) TS :- (x:typ -> tynames_sc (F x) TS).
+tynames_fcn : tyfcn -> list tyname -> prop.
+tynames_fcn (tname T) [T].
+tynames_fcn (tf T) TS :- tynames_typ T TS.
+tynames_fcn (tlam F) TS :- (x:typ -> tynames_fcn (F x) TS).
+tynames_ve : list (vid * tysc * is) -> list tyname -> prop.
+tynames_ve [] [].
+tynames_ve ((_, S, _) :: VE) TS :- tynames_sc S TS1, tynames_ve VE TS2, append TS1 TS2 TS.
+tynames_te [] [].
+tynames_te ((_, tystr TH VE) :: TE) TS :- tynames_fcn TH TS1, tynames_ve VE TS2, tynames_te TE TS3, append TS1 TS2 TS12, append TS12 TS3 TS.
+tynames_se : list (strid * env) -> list tyname -> prop.
+tynames_env (env SE TE VE) TS :- tynames_se SE TS1, tynames_te TE TS2, tynames_ve VE TS3, append TS1 TS2 TS12, append TS12 TS3 TS.
+tynames_se [] [].
+tynames_se ((_, E) :: SE) TS :- tynames_env E TS1, tynames_se SE TS2, append TS1 TS2 TS.
+subset : list A -> list A -> prop.
+subset [] _.
+subset (X :: XS) YS :- contains X YS, subset XS YS.
+(* fresh type names: the least stamp not in T (the counter reading of 17.fresh) *)
+max_stamp : list tyname -> int -> int -> prop.
+max_stamp [] K K.
+max_stamp (tn _ N :: TS) K K' :- if (lessthan K N true) then max_stamp TS N K' else max_stamp TS K K'.
+fresh_tyname : list tyname -> string -> tyname -> prop.    (* t notin T *)
+fresh_tyname T Name (tn Name K') :- max_stamp T 5 K, plus K 1 K'.
+
+(* instantiation sigma > tau (4.5): the bound variables become unification variables *)
+inst : tysc -> typ -> prop.
+inst (mono T) T.
+inst (all S) T :- inst (S T') T.
+(* generalisation of schemes sigma > sigma' (4.5), for enrichment *)
+gen_sc : tysc -> tysc -> prop.
+gen_sc S (mono T) :- inst S T.
+gen_sc S (all S') :- (b:typ -> gen_sc S (S' b)).
+(* application of a type function tau^(k) theta (4.4): beta, and eta for a type name *)
+apply_tyfcn : tyfcn -> list typ -> typ -> prop.
+apply_tyfcn (tname T) TS (tcons TS T).
+apply_tyfcn (tlam F) (T :: TS) R :- apply_tyfcn (F T) TS R.
+apply_tyfcn (tf T) [] T.
+(* type(scon) (4.1) *)
+type_scon : scon -> typ -> prop.
+type_scon (int _) (tcons [] (tn "int" 0)).
+type_scon (str _) (tcons [] (tn "string" 5)).
+
+(* Clos_{C,valbind} VE (4.8).  tyvars tau \ tyvars C over unification variables: a variable
+   X of tau that is not among tyvars C is abstracted (refl.absunif) and bound by `all';
+   explicit tyvars are `x:typ ->' parameters, abstracted by clos_ve_param.  *)
+(* tyvars C: the unification variables of C, by a traversal guarded with refl.isunif (a closed
+   scheme or type function is entered under a parameter). *)
+unifs_typ : typ -> list typ -> list typ -> prop.
+unifs_typ_ : typ -> list typ -> list typ -> prop.
+add_unif : typ -> list typ -> list typ -> prop.
+unifs_typ T Acc Acc' :- if (refl.isunif T) then add_unif T Acc Acc' else unifs_typ_ T Acc Acc'.
+unifs_typ_ (tarrow A B) Acc Acc'' :- unifs_typ A Acc Acc', unifs_typ B Acc' Acc''.
+unifs_row : list (lab * typ) -> list typ -> list typ -> prop.
+unifs_typ_ (trec R) Acc Acc' :- unifs_row R Acc Acc'.
+unifs_typs : list typ -> list typ -> list typ -> prop.
+unifs_typ_ (tcons TS _) Acc Acc' :- unifs_typs TS Acc Acc'.
+unifs_typ_ A Acc Acc :- refl.isnvar A.
+unifs_row [] Acc Acc.
+unifs_row ((_, T) :: R) Acc Acc'' :- unifs_typ T Acc Acc', unifs_row R Acc' Acc''.
+unifs_typs [] Acc Acc.
+unifs_typs (T :: TS) Acc Acc'' :- unifs_typ T Acc Acc', unifs_typs TS Acc' Acc''.
+unifs_sc : tysc -> list typ -> list typ -> prop.
+unifs_sc (mono T) Acc Acc' :- unifs_typ T Acc Acc'.
+unifs_sc (all F) Acc Acc' :- (x:typ -> unifs_sc (F x) Acc Acc').
+unifs_ve : list (vid * tysc * is) -> list typ -> list typ -> prop.
+unifs_ve [] Acc Acc.
+unifs_ve ((_, S, _) :: VE) Acc Acc'' :- unifs_sc S Acc Acc', unifs_ve VE Acc' Acc''.
+member_unif : typ -> list typ -> prop.
+add_unif X Acc Acc :- member_unif X Acc.
+add_unif X Acc (X :: Acc) :- not(member_unif X Acc).
+member_unif X (Y :: _) :- refl.sameunif X Y.
+member_unif X (_ :: YS) :- member_unif X YS.
+tyvars_ctx : ctx -> list typ -> prop.            (* tyvars C (4.2): SE and TE of C are closed in N *)
+tyvars_ctx (ctx _ U (env _ _ VE)) XS :- map (fun ua u => eq ua (_, u)) U US, unifs_typs US [] XS0, unifs_ve VE XS0 XS.
+generalisable : ctx -> typ -> typ -> prop.       (* some unification variable of tau not in tyvars C *)
+pick_free : list typ -> list typ -> typ -> prop.
+generalisable C T X :- unifs_typ T [] XS, tyvars_ctx C CS, pick_free XS CS X.
+pick_free (X :: XS) CS X :- not(member_unif X CS).
+pick_free (_ :: XS) CS X :- pick_free XS CS X.
+clos_typ : ctx -> typ -> tysc -> prop.
+clos_typ C T (all F') :- generalisable C T X, refl.absunif T X F, (x:typ -> clos_typ C (F x) (F' x)).
+clos_typ C T (mono T) :- not(generalisable C T _).
+clos_ve : ctx -> list (vid * tysc * is) -> list (vid * tysc * is) -> prop.     (* Clos_C VE *)
+clos_ve C [] [].
+clos_ve C ((V, mono T, I) :: VE) ((V, S, I) :: VE') :- clos_typ C T S, clos_ve C VE VE'.
+clos_ve_param : (typ -> list (vid * tysc * is)) -> list (vid * tysc * is) -> prop.   (* abstract a parameter *)
+clos_ve_param F [] :- (x:typ -> eq (F x) []).
+clos_ve_param F ((V, all S, I) :: VE') :- (x:typ -> eq (F x) ((V, S x, I) :: VE x)), clos_ve_param VE VE'.
+(* non-expansive expressions (4.7) *)
+nexp : ctx -> exp -> prop.
+natexp : ctx -> atexp -> prop.
+conexp : ctx -> exp -> prop.
+nexp C (e_at AE) :- natexp C AE.
+nexp C (e_app X AE) :- conexp C X, natexp C AE.
+nexp C (e_fn _).
+natexp C (ae_scon _).
+natexp C (ae_vid _).
+natexp C (ae_rec R) :- map (pfun (L, X) => nexp C X) R.
+natexp C (ae_paren X) :- nexp C X.
+natexp C (ae_tuple XS) :- map (nexp C) XS.
+conexp C (e_at (ae_vid LV)) :- not(eq LV (lv [] (vid "ref"))), ctx_longvid C LV _ I, is_not_v I.
+conexp C (e_at (ae_paren X)) :- conexp C X.
+nexp_vb : ctx -> valbind -> prop.       (* one flag for the whole valbind *)
+nexp_vb C (vb_plain PES) :- map (pfun (P, X) => nexp C X) PES.
+nexp_vb C (vb_rec _).                   (* rec binds only fn match (2.9) *)
+max_eq : list (tycon * tystr) -> prop.  (* "TE maximises equality" (4.9): the equality attribute is not modelled *)
+max_eq _.
+
+(* ---- 4. Static semantics of the Core (4.10), one clause per rule --------- *)
+el_atexp : ctx -> atexp -> typ -> prop.                 (* C |- atexp => tau *)
+el_exprow : ctx -> list (lab * exp) -> list (lab * typ) -> prop.
+el_exp : ctx -> exp -> typ -> prop.
+el_match : ctx -> match -> typ -> prop.
+el_mrule : ctx -> mrule -> typ -> prop.
+el_dec : ctx -> dec -> env -> prop.                     (* C |- dec => E *)
+el_valbind : ctx -> valbind -> list (vid * tysc * is) -> prop.
+el_datbind : ctx -> datbind -> list (vid * tysc * is) -> list (tycon * tystr) -> prop.
+el_conbind : ctx -> typ -> conbind -> list (vid * tysc * is) -> prop.    (* C, tau |- conbind => VE *)
+el_exbind : ctx -> exbind -> list (vid * tysc * is) -> prop.
+el_atpat : ctx -> atpat -> list (vid * tysc * is) -> typ -> prop.        (* C |- atpat => (VE, tau) *)
+el_patrow : ctx -> list (lab * pat) -> bool -> list (vid * tysc * is) -> list (lab * typ) -> prop.
+el_pat : ctx -> pat -> list (vid * tysc * is) -> typ -> prop.
+el_ty : ctx -> ty -> typ -> prop.                       (* C |- ty => tau *)
+el_tyopt : ctx -> option ty -> typ -> prop.             (* the option <: ty> *)
+
+(* (1)  C |- scon => type(scon) *)
+el_atexp C (ae_scon SC) T :- type_scon SC T.
+(* (2)  C(longvid) = (sigma, is)   sigma > tau  /  C |- longvid => tau *)
+el_atexp C (ae_vid LV) T :- ctx_longvid C LV S _, inst S T.
+(* (3)  <C |- exprow => rho>  /  C |- { <exprow> } => {} <+ rho> in Type *)
+el_atexp C (ae_rec ER) (trec RHO) :- el_exprow C ER RHO.
+(* (4)  C |- dec => E   C (+) E |- exp => tau   tynames tau subset T of C  /  C |- let dec in exp end => tau *)
+el_atexp (ctx T U E0) (ae_let D X) TAU :-
+  el_dec (ctx T U E0) D E, ctx_plus_env (ctx T U E0) E C', el_exp C' X TAU,
+  tynames_typ TAU TS, subset TS T.
+(* (5) *)
+el_atexp C (ae_paren X) T :- el_exp C X T.
+(* (6)  C |- exp => tau   <C |- exprow => rho>  /  C |- lab = exp <, exprow> => {lab |-> tau} <+ rho> *)
+el_exprow C ((L, X) :: ER) ((L, T) :: RHO) :- el_exp C X T, el_exprow C ER RHO.
+el_exprow C [] [].
+(* (7) *)
+el_exp C (e_at AE) T :- el_atexp C AE T.
+(* (8)  C |- exp => tau' -> tau   C |- atexp => tau'  /  C |- exp atexp => tau *)
+el_exp C (e_app X AE) T :- el_exp C X (tarrow T' T), el_atexp C AE T'.
+(* (10) C |- exp => tau   C |- match => exn -> tau  /  C |- exp handle match => tau *)
+el_exp C (e_handle X M) T :- el_exp C X T, el_match C M (tarrow (tcons [] (tn "exn" 4)) T).
+(* (11) C |- exp => exn  /  C |- raise exp => tau *)
+el_exp C (e_raise X) T :- el_exp C X (tcons [] (tn "exn" 4)).
+(* (12) C |- match => tau  /  C |- fn match => tau *)
+el_exp C (e_fn M) T :- el_match C M T.
+(* (13) C |- mrule => tau   <C |- match => tau>  /  C |- mrule < | match> => tau *)
+el_match C (match MRS) T :- map (fun mr => el_mrule C mr T) MRS.
+(* (14) C |- pat => (VE, tau)   C + VE |- exp => tau'   tynames VE subset T of C  /  C |- pat => exp => tau -> tau' *)
+el_mrule (ctx T U E) (mrule P X) (tarrow TAU TAU') :-
+  el_pat (ctx T U E) P VE TAU, ctx_plus_ve (ctx T U E) VE C', el_exp C' X TAU',
+  tynames_ve VE TS, subset TS T.
+(* (15) U = tyvars(tyvarseq)   C + U |- valbind => VE   VE' = Clos_{C,valbind} VE   U inter tyvars VE' = {}
+        ---------------------------------------------------------------------------------------------
+        C |- val tyvarseq valbind => VE' in Env
+        Each explicit tyvar is a parameter bound in U of C (clos_val); Clos abstracts it (clos_ve_param)
+        and then generalises the unification variables not in C (clos_ve, when valbind is
+        non-expansive).  An expansive valbind must not mention the parameters: VE' is outside their scope. *)
+clos_val : ctx -> list tyvar -> valbind -> list (vid * tysc * is) -> prop.
+el_dec C (d_val TVS VB) E' :- clos_val C TVS VB VE', ve_in_env VE' E'.
+clos_val C [] VB VE' :- el_valbind C VB VE, nexp_vb C VB, clos_ve C VE VE'.
+clos_val C [] VB VE :- el_valbind C VB VE, not(nexp_vb C VB).
+clos_val C (TV :: TVS) VB VE' :- nexp_vb C VB,
+  (a:typ -> (ctx_plus_u C TV a (C' a), clos_val (C' a) TVS VB (VE'' a))), clos_ve_param VE'' VE'.
+clos_val C (TV :: TVS) VB VE' :- not(nexp_vb C VB),
+  (a:typ -> (ctx_plus_u C TV a (C' a), clos_val (C' a) TVS VB VE')).
+(* (17) C (+) TE |- datbind => VE, TE   forall (t, VE') in Ran TE, t notin (T of C)   TE maximises equality
+        ----------------------------------------------------------------------------------------------
+        C |- datatype datbind => (VE, TE) in Env
+        The skeleton TE0 = {tycon |-> (t, {})}, t fresh (datbind_skel), stands in for the recursive
+        TE on the left: rule 46 reads only theta of a type structure. *)
+datbind_skel : list tyname -> datbind -> list (tycon * tystr) -> prop.
+el_dec (ctx T U E0) (d_datatype DB) (env [] TE VE) :-
+  datbind_skel T DB TE0, ctx_plus_te (ctx T U E0) TE0 C', el_datbind C' DB VE TE, max_eq TE.
+datbind_skel T (datbind []) [].
+datbind_skel T (datbind ((TVS, tycon N, CB) :: DB)) ((tycon N, tystr (tname TN) []) :: TE0) :-
+  fresh_tyname T N TN, datbind_skel (TN :: T) (datbind DB) TE0.
+(* (20) C |- exbind => VE  /  C |- exception exbind => VE in Env *)
+el_dec C (d_exception EB) E :- el_exbind C EB VE, ve_in_env VE E.
+(* (23) *)
+el_dec C d_empty (env [] [] []).
+(* (24) C |- dec1 => E1   C (+) E1 |- dec2 => E2  /  C |- dec1 <;> dec2 => E1 + E2 *)
+el_dec C (d_seq D1 D2) E :- el_dec C D1 E1, ctx_plus_env C E1 C', el_dec C' D2 E2, plus_env E1 E2 E.
+(* (25) C |- pat => (VE, tau)   C |- exp => tau   <C |- valbind => VE'>  /  C |- pat = exp <and valbind> => VE <+ VE'> *)
+el_valbind C (vb_plain ((P, X) :: PES)) VE'' :- el_pat C P VE T, el_exp C X T, el_valbind C (vb_plain PES) VE', append VE VE' VE''.
+el_valbind C (vb_plain []) [].
+(* (26) C + VE |- valbind => VE   tynames VE subset T of C  /  C |- rec valbind => VE
+        VE is on both sides: its domain is read off the patterns first (valbind_pats, an extra premise). *)
+valbind_pats : ctx -> valbind -> list (vid * tysc * is) -> prop.
+el_valbind (ctx T U E) (vb_rec VB) VE :-
+  valbind_pats (ctx T U E) VB VE, ctx_plus_ve (ctx T U E) VE C', el_valbind C' VB VE, tynames_ve VE TS, subset TS T.
+valbind_pats C (vb_plain PES) VE :- map (fun pe ve => {prop| [P X T] eq pe (P, X), el_pat C P ve T |}) PES VES, concat VES VE.
+(* (28) tyvarseq = alpha^(k)   C, alpha^(k) t |- conbind => VE   arity t = k
+        <C |- datbind' => VE', TE'   forall (t', VE'') in Ran TE', t <> t'>
+        ------------------------------------------------------------------------------------------
+        C |- tyvarseq tycon = conbind <and datbind'> => (Clos VE <+VE'>, {tycon |-> (t, Clos VE)} <+TE'>)
+        t is C(tycon)'s name (from the skeleton); alpha^(k): one parameter per tyvar (clos_cb), abstracted
+        by Clos; arity t = k by construction; t <> t' because the stamps are distinct. *)
+clos_cb : ctx -> list tyvar -> list typ -> tyname -> conbind -> list (vid * tysc * is) -> prop.
+el_datbind C (datbind ((TVS, TC, CB) :: DB)) VE ((TC, tystr (tname TN) VE0) :: TE') :-
+  ctx_longtycon C (ltc [] TC) (tystr (tname TN) _),
+  clos_cb C TVS [] TN CB VE0,
+  el_datbind C (datbind DB) VE' TE', append VE0 VE' VE.
+el_datbind C (datbind []) [] [].
+clos_cb C [] ACC TN CB VE :- reverse ACC TS, el_conbind C (tcons TS TN) CB VE.
+clos_cb C (TV :: TVS) ACC TN CB VE' :-
+  (a:typ -> (ctx_plus_u C TV a (C' a), clos_cb (C' a) TVS (a :: ACC) TN CB (VE'' a))), clos_ve_param VE'' VE'.
+(* (29) <C |- ty => tau'>   <<C, tau |- conbind => VE>>
+        C, tau |- vid <of ty> << | conbind>> => {vid |-> (tau, c)} <+ {vid |-> (tau' -> tau, c)}> <<+ VE>> *)
+el_conbind C T (conbind ((V, none) :: CB)) ((V, mono T, c) :: VE) :- el_conbind C T (conbind CB) VE.
+el_conbind C T (conbind ((V, some TY) :: CB)) ((V, mono (tarrow T' T), c) :: VE) :- el_ty C TY T', el_conbind C T (conbind CB) VE.
+el_conbind C T (conbind []) [].
+(* (30) <C |- ty => tau>   <<C |- exbind => VE>>
+        C |- vid <of ty> <<and exbind>> => {vid |-> (exn, e)} <+ {vid |-> (tau -> exn, e)}> <<+ VE>> *)
+el_exbind C (exbind ((V, none) :: EB)) ((V, mono (tcons [] (tn "exn" 4)), e) :: VE) :- el_exbind C (exbind EB) VE.
+el_exbind C (exbind ((V, some TY) :: EB)) ((V, mono (tarrow T (tcons [] (tn "exn" 4))), e) :: VE) :- el_ty C TY T, el_exbind C (exbind EB) VE.
+el_exbind C (exbind []) [].
+(* (32) C |- _ => ({}, tau) *)
+el_atpat C ap_wild [] T.
+(* (33) C |- scon => ({}, type(scon)) *)
+el_atpat C (ap_scon SC) [] T :- type_scon SC T.
+(* (34) vid notin Dom(C) or is of C(vid) = v  /  C |- vid => ({vid |-> (tau, v)}, tau) *)
+el_atpat C (ap_vid (lv [] V)) [(V, mono T, v)] T :- vid_is_var C V.
+(* (35) C(longvid) = (sigma, is)   is <> v   sigma > tau^(k) t  /  C |- longvid => ({}, tau^(k) t) *)
+el_atpat C (ap_vid LV) [] (tcons TS TN) :- ctx_longvid C LV S I, is_not_v I, inst S (tcons TS TN).
+(* [+] (36) C |- patrow => (VE, rho)  /  C |- { patrow } => (VE, rho in Type) *)
+el_atpat C (ap_rec PR W) VE (trec RHO) :- el_patrow C PR W VE RHO.
+(* (37) *)
+el_atpat C (ap_paren P) VE T :- el_pat C P VE T.
+(* [+] (38) C |- ... => ({}, rho)    [+] (39) C |- pat => (VE, tau)  <C |- patrow => (VE', rho)>  Dom VE inter Dom VE' = {} *)
+el_patrow C [] true [] RHO.
+el_patrow C [] false [] [].
+el_patrow C ((L, P) :: PR) W VE'' ((L, T) :: RHO) :- el_pat C P VE T, el_patrow C PR W VE' RHO, append VE VE' VE''.
+(* (40) *)
+el_pat C (p_at AP) VE T :- el_atpat C AP VE T.
+(* (41) C(longvid) = (sigma, is)   is <> v   sigma > tau' -> tau   C |- atpat => (VE, tau')  /  C |- longvid atpat => (VE, tau) *)
+el_pat C (p_con LV AP) VE T :- ctx_longvid C LV S I, is_not_v I, inst S (tarrow T' T), el_atpat C AP VE T'.
+(* (42) C |- pat => (VE, tau)   C |- ty => tau  /  C |- pat : ty => (VE, tau) *)
+el_pat C (p_typed P TY) VE T :- el_pat C P VE T, el_ty C TY T.
+(* (43) vid notin Dom(C) or is of C(vid) = v   <C |- ty => tau>   C |- pat => (VE, tau)   vid notin Dom VE
+        ---------------------------------------------------------------------------------------------
+        C |- vid <: ty> as pat => ({vid |-> (tau, v)} + VE, tau) *)
+el_pat C (p_as V TYO P) ((V, mono T, v) :: VE) T :- vid_is_var C V, el_tyopt C TYO T, el_pat C P VE T, notin_dom_ve VE V.
+el_tyopt C none T.
+el_tyopt C (some TY) T :- el_ty C TY T.
+(* (44) tyvar = alpha  /  C |- tyvar => alpha        (alpha is what U of C binds tyvar to) *)
+el_ty C (ty_var TV) A :- ctx_u C TV A.
+(* [+] (45) *)
+el_ty C (ty_paren TY) T :- el_ty C TY T.
+(* (46) tyseq = ty1 ... tyk   C |- tyi => taui (1 <= i <= k)   C(longtycon) = (theta, VE)  /  C |- tyseq longtycon => tau^(k) theta *)
+el_ty C (ty_con TYS LT) T :- map (el_ty C) TYS TS, ctx_longtycon C LT (tystr TH _), apply_tyfcn TH TS T.
+(* (47) C |- ty => tau   C |- ty' => tau'  /  C |- ty -> ty' => tau -> tau' *)
+el_ty C (ty_arrow TY TY') (tarrow T T') :- el_ty C TY T, el_ty C TY' T'.
+
+(* ---- 5. Semantic objects of the dynamic semantics (Figures 13, 14) ------- *)
+val, basval, denv, state : type.
+b_eq, b_plus, b_minus, b_times, b_lt, b_print, b_not, b_tostring, b_concat : basval.
+sv : scon -> val.                       (* val(scon) *)
+bv : basval -> val.
+con0 : vid -> val.                      (* vid, a constructor as a value *)
+con1 : vid -> val -> val.               (* (vid, v) *)
+exn0 : int -> val.                      (* en : ExName = int *)
+exn1 : int -> val -> val.               (* (en, v) *)
+addr : int -> val.                      (* a : Addr = int *)
+rv : list (lab * val) -> val.           (* r *)
+clos : match -> denv -> list (vid * val * is) -> val.    (* (match, E, VE) *)
+ref_v, assign_v : val.                  (* the values ref and := *)
+denv : list (strid * denv) -> list (tycon * list (vid * val * is)) -> list (vid * val * is) -> denv.
+st : list (int * val) -> list int -> state.              (* s = (mem, ens) *)
+res : type -> type.                     (* the union classes v/p, E/p, VE/p, r/p *)
+ok : A -> res A.
+pk : val -> res A.                      (* a packet [e] *)
+mres : type.                            (* v'/p/FAIL *)
+mok : val -> mres.   mpk : val -> mres.   mfail : mres.
+pres : type.                            (* VE/FAIL *)
+pve : list (vid * val * is) -> pres.   pfail : pres.
+(* Modules (Figure 14) *)
+intf : type.
+intf : list (strid * intf) -> list (tycon * list (vid * is)) -> list (vid * is) -> intf.
+dbasis : type.
+dbasis : list (funid * (strid * intf * strexp * dbasis)) -> denv -> dbasis.   (* B = F, G, E; G absent *)
+
+(* ---- 6. Operations on dynamic objects (6.3, 6.6, 7.2) ----------------- *)
+dlookup_ve : list (vid * val * is) -> vid -> val -> is -> prop.
+dlookup_ve ((V, X, I) :: _) V X I.
+dlookup_ve ((V', _, _) :: VE) V X I :- not(eq V V'), dlookup_ve VE V X I.
+dnotin_dom_ve : list (vid * val * is) -> vid -> prop.
+dnotin_dom_ve [] V.
+dnotin_dom_ve ((V', _, _) :: VE) V :- not(eq V V'), dnotin_dom_ve VE V.
+dlookup_se : list (strid * denv) -> strid -> denv -> prop.
+dlookup_se ((S, E) :: _) S E.
+dlookup_se ((S', _) :: SE) S E :- not(eq S S'), dlookup_se SE S E.
+dlookup_te : list (tycon * list (vid * val * is)) -> tycon -> list (vid * val * is) -> prop.
+dlookup_te ((T, X) :: _) T X.
+dlookup_te ((T', _) :: TE) T X :- not(eq T T'), dlookup_te TE T X.
+dlookup_strids : denv -> list strid -> denv -> prop.
+dlookup_strids E [] E.
+dlookup_strids (denv SE _ _) (S :: SS) E' :- dlookup_se SE S E, dlookup_strids E SS E'.
+dlookup_longvid : denv -> longvid -> val -> is -> prop.         (* E(longvid) *)
+dlookup_longvid E (lv SS V) X I :- dlookup_strids E SS (denv _ _ VE), dlookup_ve VE V X I.
+dvid_is_var : denv -> vid -> prop.      (* vid notin Dom E or is of E(vid) = v *)
+dvid_is_var (denv _ _ VE) V :- dnotin_dom_ve VE V.
+dvid_is_var (denv _ _ VE) V :- dlookup_ve VE V _ v.
+dplus_env : denv -> denv -> denv -> prop.                       (* E + E' *)
+dplus_env (denv SE TE VE) (denv SE' TE' VE') (denv SE'' TE'' VE'') :- append SE' SE SE'', append TE' TE TE'', append VE' VE VE''.
+dplus_env_ve : denv -> list (vid * val * is) -> denv -> prop.    (* E + VE *)
+dplus_env_ve (denv SE TE VE) VE' (denv SE TE VE'') :- append VE' VE VE''.
+(* Rec VE (6.6) *)
+rec_ve : list (vid * val * is) -> list (vid * val * is) -> list (vid * val * is) -> prop.
+rec_ve VE [] [].
+rec_ve VE ((V, clos M E _, v) :: VE0) ((V, clos M E VE, v) :: VE0') :- rec_ve VE VE0 VE0'.
+rec_ve VE ((V, X, I) :: VE0) ((V, X, I) :: VE0') :- not(eq X (clos _ _ _)), rec_ve VE VE0 VE0'.
+(* state: fresh names are the least unused; the memory is a list, s + {a |-> v} conses *)
+max_int : list int -> int -> int -> prop.
+max_int [] K K.
+max_int (N :: NS) K K' :- if (lessthan K N true) then max_int NS N K' else max_int NS K K'.
+fresh_addr : list (int * val) -> int -> prop.                  (* a notin Dom(mem of s) *)
+fresh_addr M A :- map (fun av a => {prop| [X] eq av (a, X) |}) M AS, max_int AS 0 K, plus K 1 A.
+fresh_en : list int -> int -> prop.                            (* en notin ens of s *)
+fresh_en ENS N :- max_int ENS 2 K, plus K 1 N.
+mem_lookup : list (int * val) -> int -> val -> prop.          (* s(a) *)
+mem_lookup ((A, X) :: _) A X.
+mem_lookup ((A', _) :: M) A X :- not(eq A A'), mem_lookup M A X.
+(* v <> v' and v notin {vid} x Val: on ground values, by negation *)
+val_neq : val -> val -> prop.
+val_neq X Y :- not(eq X Y).
+not_con1 : val -> vid -> prop.
+not_con1 X V :- not(eq X (con1 V _)).
+not_exn1 : val -> int -> prop.
+not_exn1 X N :- not(eq X (exn1 N _)).
+(* APPLY(b, v) = v'/p (6.4), the slice of Appendix D *)
+apply_basval : basval -> val -> res val -> prop.
+apply_basval b_eq (rv [(_, X), (_, Y)]) (ok (con0 (vid "true"))) :- eq X Y.
+apply_basval b_eq (rv [(_, X), (_, Y)]) (ok (con0 (vid "false"))) :- not(eq X Y).
+apply_basval b_plus (rv [(_, sv (int N)), (_, sv (int M))]) (ok (sv (int K))) :- plus N M K.
+apply_basval b_minus (rv [(_, sv (int N)), (_, sv (int M))]) (ok (sv (int K))) :- plus K M N.
+apply_basval b_times (rv [(_, sv (int N)), (_, sv (int M))]) (ok (sv (int K))) :- mult N M K.
+apply_basval b_lt (rv [(_, sv (int N)), (_, sv (int M))]) (ok (con0 (vid "true"))) :- lessthan N M true.
+apply_basval b_lt (rv [(_, sv (int N)), (_, sv (int M))]) (ok (con0 (vid "false"))) :- lessthan N M false.
+apply_basval b_print (sv (str S)) (ok (rv [])) :- print_string S.
+apply_basval b_not X (ok (con0 (vid "false"))) :- eq X (con0 (vid "true")).
+apply_basval b_not X (ok (con0 (vid "true"))) :- eq X (con0 (vid "false")).
+apply_basval b_tostring (sv (int N)) (ok (sv (str S))) :- tostring N S.
+apply_basval b_concat (rv [(_, sv (str S1)), (_, sv (str S2))]) (ok (sv (str S))) :- string.concat [S1, S2] S.
+(* cutdown E |> I (7.2) *)
+cutdown : denv -> intf -> denv -> prop.
+cut_ve : list (vid * val * is) -> list (vid * is) -> list (vid * val * is) -> prop.
+cutdown (denv SE TE VE) (intf SI TI VI) (denv SE' TE' VE') :-
+  map (fun si se' => {prop| [S I E E'] eq si (S, I), dlookup_se SE S E, cutdown E I E', eq se' (S, E') |}) SI SE',
+  map (fun ti te' => {prop| [T VI' VE0 VE0'] eq ti (T, VI'), dlookup_te TE T VE0, cut_ve VE0 VI' VE0', eq te' (T, VE0') |}) TI TE',
+  cut_ve VE VI VE'.
+cut_ve VE VI VE' :- map (fun vi ve' => {prop| [V I X] eq vi (V, I), dlookup_ve VE V X _, eq ve' (V, X, I) |}) VI VE'.
+
+(* ---- 7. Dynamic semantics of the Core (6.7) ------------------------------
+   The state convention expanded: every judgement has s before and s' after.
+   The exception convention: the combinator `then_': a packet from premise k is the result,
+   with the state at that point; otherwise the continuation runs the remaining premises. *)
+then_ : res A -> state -> (A -> state -> res B -> state -> prop) -> res B -> state -> prop.
+then_ (ok X) S K R S' :- K X S R S'.
+then_ (pk P) S _ (pk P) S.
+ev_atexp : state -> denv -> atexp -> res val -> state -> prop.          (* s, E |- atexp => v/p, s' *)
+ev_exprow : state -> denv -> list (lab * exp) -> res (list (lab * val)) -> state -> prop.
+ev_exp : state -> denv -> exp -> res val -> state -> prop.
+ev_match : state -> denv -> val -> match -> mres -> state -> prop.       (* s, E, v |- match => v'/p/FAIL, s' *)
+ev_mrule : state -> denv -> val -> mrule -> mres -> state -> prop.
+ev_dec : state -> denv -> dec -> res denv -> state -> prop.
+ev_valbind : state -> denv -> valbind -> res (list (vid * val * is)) -> state -> prop.
+ev_datbind : datbind -> list (vid * val * is) -> list (tycon * list (vid * val * is)) -> prop.
+ev_conbind : conbind -> list (vid * val * is) -> prop.
+ev_exbind : state -> denv -> exbind -> list (vid * val * is) -> state -> prop.
+pm_atpat : state -> denv -> val -> atpat -> pres -> prop.               (* s, E, v |- atpat => VE/FAIL, s *)
+pm_patrow : state -> denv -> list (lab * val) -> list (lab * pat) -> bool -> pres -> prop.
+pm_pat : state -> denv -> val -> pat -> pres -> prop.
+
+(* (90) E |- scon => val(scon) *)
+ev_atexp S E (ae_scon SC) (ok (sv SC)) S.
+(* (91) E(longvid) = (v, is)  /  E |- longvid => v *)
+ev_atexp S E (ae_vid LV) (ok X) S :- dlookup_longvid E LV X _.
+(* [+] (92) E |- exprow => r  /  E |- { <exprow> } => {} <+ r> in Val *)
+ev_atexp S E (ae_rec ER) R S' :- ev_exprow S E ER RR S', then_ RR S' (fun r s res s' => {prop| eq res (ok (rv r)), eq s' s |}) R S'.
+(* (93) E |- dec => E'   E + E' |- exp => v  /  E |- let dec in exp end => v *)
+ev_atexp S E (ae_let D X) R S'' :- ev_dec S E D RE S', then_ RE S' (fun e' s res s'' => {prop| dplus_env E e' E'', ev_exp s E'' X res s'' |}) R S''.
+(* (94) *)
+ev_atexp S E (ae_paren X) R S' :- ev_exp S E X R S'.
+(* [+] (95) E |- exp => v   <E |- exprow => r>  /  E |- lab = exp <, exprow> => {lab |-> v} <+ r> *)
+s0 : state -> prop.
+ev_exprow S E ((L, X) :: ER) R S'' :- ev_exp S E X RV S', then_ RV S' (fun x s res s'' => {prop| ev_exprow s E ER RR s'', then_ RR s'' (fun r s0 res0 s0' => {prop| eq res0 (ok ((L, x) :: r)), eq s0' s0 |}) res s'' |}) R S''.
+ev_exprow S E [] (ok []) S.
+(* (96) *)
+ev_exp S E (e_at AE) R S' :- ev_atexp S E AE R S'.
+(* (97) E |- exp => vid   vid <> ref   E |- atexp => v  /  E |- exp atexp => (vid, v)
+   (98) E |- exp => en   E |- atexp => v  /  E |- exp atexp => (en, v)
+   (99) s, E |- exp => ref, s'   s', E |- atexp => v, s''   a notin Dom(mem of s'')  /  s, E |- exp atexp => a, s'' + {a |-> v}
+   (100) s, E |- exp => :=, s'   s', E |- atexp => {1 |-> a, 2 |-> v}, s''  /  s, E |- exp atexp => {} in Val, s'' + {a |-> v}
+   (101) E |- exp => b   E |- atexp => v   APPLY(b, v) = v'/p  /  E |- exp atexp => v'/p
+   (102) E |- exp => (match, E', VE)   E |- atexp => v   E' + Rec VE, v |- match => v'  /  E |- exp atexp => v'
+   (103) ...  E' + Rec VE, v |- match => FAIL  /  E |- exp atexp => [Match]
+   The six rules share their first two premises; `apply_rule' dispatches on the function value.
+   vid <> ref is free: ref is the distinct value ref_v. *)
+apply_rule : val -> val -> state -> res val -> state -> prop.
+ev_exp S E (e_app X AE) R S''' :-
+  ev_exp S E X RF S', then_ RF S' (fun f s res s''' => {prop| [RA S2] ev_atexp s E AE RA S2, then_ RA S2 (apply_rule f) res s''' |}) R S'''.
+apply_rule (con0 V) W S (ok (con1 V W)) S.                                              (* 97 *)
+apply_rule (exn0 N) W S (ok (exn1 N W)) S.                                              (* 98 *)
+apply_rule ref_v W (st M EN) (ok (addr A)) (st ((A, W) :: M) EN) :- fresh_addr M A.    (* 99 *)
+apply_rule assign_v (rv [(_, addr A), (_, W)]) (st M EN) (ok (rv [])) (st ((A, W) :: M) EN).   (* 100 *)
+apply_rule (bv B) W S R S :- apply_basval B W R.                                        (* 101 *)
+match_result : mres -> res val -> prop.
+apply_rule (clos M E' VE) W S R S' :-                                                   (* 102, 103 *)
+  rec_ve VE VE VE', dplus_env_ve E' VE' E'', ev_match S E'' W M RM S', match_result RM R.
+match_result (mok V) (ok V).                                                            (* 102 *)
+match_result (mpk P) (pk P).                                                            (* the convention *)
+match_result mfail (pk (exn0 1)).                                                (* 103 *)
+(* (104) E |- exp => v  /  E |- exp handle match => v        (exempt from the exception convention)
+   (105) E |- exp => [e]   E, e |- match => v  /  E |- exp handle match => v
+   (106) E |- exp => [e]   E, e |- match => FAIL  /  E |- exp handle match => [e] *)
+ev_exp S E (e_handle X M) (ok V) S' :- ev_exp S E X (ok V) S'.
+handle_result : val -> mres -> res val -> prop.
+ev_exp S E (e_handle X M) R S'' :- ev_exp S E X (pk EV) S', ev_match S' E EV M RM S'', handle_result EV RM R.
+handle_result EV (mok V) (ok V).                                                        (* 105 *)
+handle_result EV (mpk P) (pk P).                                                        (* the convention *)
+handle_result EV mfail (pk EV).                                                         (* 106 *)
+(* (107) E |- exp => e  /  E |- raise exp => [e] *)
+ev_exp S E (e_raise X) R S' :- ev_exp S E X RV S', then_ RV S' (fun ev s res s' => {prop| eq res (pk ev), eq s' s |}) R S'.
+(* (108) E |- fn match => (match, E, {}) *)
+ev_exp S E (e_fn M) (ok (clos M E [])) S.
+(* (109) E, v |- mrule => v'  /  E, v |- mrule < | match> => v'
+   (110) E, v |- mrule => FAIL  /  E, v |- mrule => FAIL
+   (111) E, v |- mrule => FAIL   E, v |- match => v'/FAIL  /  E, v |- mrule | match => v'/FAIL *)
+match_cont : mres -> state -> denv -> val -> list mrule -> mres -> state -> prop.
+ev_match S E V (match (MR :: MRS)) R S' :- ev_mrule S E V MR RM S'', match_cont RM S'' E V MRS R S'.
+match_cont (mok V') S _ _ _ (mok V') S.                                                 (* 109 *)
+match_cont (mpk P) S _ _ _ (mpk P) S.                                                   (* the convention *)
+match_cont mfail S _ _ [] mfail S.                                                      (* 110 *)
+match_cont mfail S E V (MR :: MRS) R S' :- ev_match S E V (match (MR :: MRS)) R S'.      (* 111 *)
+(* (112) E, v |- pat => VE   E + VE |- exp => v'  /  E, v |- pat => exp => v'
+   (113) E, v |- pat => FAIL  /  E, v |- pat => exp => FAIL *)
+mrule_result : res val -> mres -> prop.
+ev_mrule S E V (mrule P X) R S' :- pm_pat S E V P (pve VE), dplus_env_ve E VE E', ev_exp S E' X RV S', mrule_result RV R.
+ev_mrule S E V (mrule P X) mfail S :- pm_pat S E V P pfail.
+mrule_result (ok V) (mok V).
+mrule_result (pk P) (mpk P).
+(* (114) E |- valbind => VE  /  E |- val tyvarseq valbind => VE in Env *)
+ev_dec S E (d_val TVS VB) R S' :- ev_valbind S E VB RV S', then_ RV S' (fun ve s res s' => {prop| eq res (ok (denv [] [] ve)), eq s' s |}) R S'.
+(* (116) |- datbind => VE, TE  /  E |- datatype datbind => (VE, TE) in Env *)
+ev_dec S E (d_datatype DB) (ok (denv [] TE VE)) S :- ev_datbind DB VE TE.
+(* (119) E |- exbind => VE  /  E |- exception exbind => VE in Env *)
+ev_dec S E (d_exception EB) (ok (denv [] [] VE)) S' :- ev_exbind S E EB VE S'.
+(* (122) *)
+ev_dec S E d_empty (ok (denv [] [] [])) S.
+(* (123) E |- dec1 => E1   E + E1 |- dec2 => E2  /  E |- dec1 <;> dec2 => E1 + E2 *)
+ev_dec S E (d_seq D1 D2) R S'' :- ev_dec S E D1 R1 S',
+  then_ R1 S' (fun e1 s res s'' => {prop| dplus_env E e1 E', ev_dec s E' D2 R2 s'', then_ R2 s'' (fun e2 s0 res0 s0' => {prop| dplus_env e1 e2 E12, eq res0 (ok E12), eq s0' s0 |}) res s'' |}) R S''.
+(* (124) E |- exp => v   E, v |- pat => VE   <E |- valbind => VE'>  /  E |- pat = exp <and valbind> => VE <+ VE'>
+   (125) E |- exp => v   E, v |- pat => FAIL  /  E |- pat = exp <and valbind> => [Bind] *)
+valbind_cont : pres -> state -> denv -> list (pat * exp) -> res (list (vid * val * is)) -> state -> prop.
+ev_valbind S E (vb_plain ((P, X) :: PES)) R S'' :- ev_exp S E X RV S', then_ RV S' (fun x s res s'' => {prop| pm_pat s E x P PR, valbind_cont PR s E PES res s'' |}) R S''.
+ev_valbind S E (vb_plain []) (ok []) S.
+valbind_cont (pve VE) S E PES R S' :- ev_valbind S E (vb_plain PES) R' S', then_ R' S' (fun ve' s res s' => {prop| append VE ve' VE'', eq res (ok VE''), eq s' s |}) R S'.   (* 124 *)
+valbind_cont pfail S E PES (pk (exn0 2)) S.                                                                                                              (* 125 *)
+(* (126) E |- valbind => VE  /  E |- rec valbind => Rec VE *)
+ev_valbind S E (vb_rec VB) R S' :- ev_valbind S E VB RV S', then_ RV S' (fun ve s res s' => {prop| rec_ve ve ve VE', eq res (ok VE'), eq s' s |}) R S'.
+(* (128) |- conbind => VE   <|- datbind' => VE', TE'>  /  |- tyvarseq tycon = conbind <and datbind'> => VE <+VE'>, {tycon |-> VE} <+TE'> *)
+ev_datbind (datbind ((TVS, TC, CB) :: DB)) VE'' ((TC, VE) :: TE') :- ev_conbind CB VE, ev_datbind (datbind DB) VE' TE', append VE VE' VE''.
+ev_datbind (datbind []) [] [].
+(* (129) <|- conbind => VE>  /  |- vid < | conbind> => {vid |-> (vid, c)} <+ VE>     (the reduced syntax drops `of ty') *)
+ev_conbind (conbind ((V, _) :: CB)) ((V, con0 V, c) :: VE) :- ev_conbind (conbind CB) VE.
+ev_conbind (conbind []) [].
+(* (130) en notin ens of s   s' = s + {en}   <s', E |- exbind => VE, s''>  /  s, E |- vid <and exbind> => {vid |-> (en, e)} <+ VE>, s' <'> *)
+ev_exbind (st M ENS) E (exbind ((V, _) :: EB)) ((V, exn0 N, e) :: VE) S'' :- fresh_en ENS N, ev_exbind (st M (N :: ENS)) E (exbind EB) VE S''.
+ev_exbind S E (exbind []) [] S.
+(* (132) E, v |- _ => {} *)
+pm_atpat S E V ap_wild (pve []).
+(* (133) v = val(scon)  /  E, v |- scon => {}     (134) v <> val(scon)  /  E, v |- scon => FAIL *)
+pm_atpat S E (sv SC) (ap_scon SC) (pve []).
+pm_atpat S E V (ap_scon SC) pfail :- val_neq V (sv SC).
+(* (135) vid notin Dom(E) or is of E(vid) = v  /  E, v |- vid => {vid |-> (v, v)} *)
+pm_atpat S E V (ap_vid (lv [] X)) (pve [(X, V, v)]) :- dvid_is_var E X.
+(* (136) E(longvid) = (v, is)   is <> v  /  E, v |- longvid => {}     (137) ... v <> v'  /  FAIL *)
+pm_atpat S E V (ap_vid LV) (pve []) :- dlookup_longvid E LV V I, is_not_v I.
+pm_atpat S E V (ap_vid LV) pfail :- dlookup_longvid E LV V' I, is_not_v I, val_neq V V'.
+(* [+] (138) E, r |- patrow => VE/FAIL  /  E, r |- { patrow } => VE/FAIL *)
+pm_atpat S E (rv R) (ap_rec PR W) RES :- pm_patrow S E R PR W RES.
+(* (139) *)
+pm_atpat S E V (ap_paren P) RES :- pm_pat S E V P RES.
+(* [+] (140) E, r |- ... => {}   [+] (141) r(lab) = v  E, v |- pat => VE  <E, r |- patrow => VE'>   [+] (142) ... FAIL *)
+pm_patrow S E R [] _ (pve []).
+patrow_cont : pres -> state -> denv -> list (lab * val) -> list (lab * pat) -> bool -> pres -> prop.
+lookup_lab : list (lab * val) -> lab -> val -> prop.
+pm_patrow S E R ((L, P) :: PR) W RES :- lookup_lab R L V, pm_pat S E V P RP, patrow_cont RP S E R PR W RES.
+patrow_join : list (vid * val * is) -> pres -> pres -> prop.
+patrow_cont (pve VE) S E R PR W RES :- pm_patrow S E R PR W RES', patrow_join VE RES' RES.
+patrow_cont pfail _ _ _ _ _ pfail.
+patrow_join VE (pve VE') (pve VE'') :- append VE VE' VE''.
+patrow_join VE pfail pfail.
+lookup_lab ((L, X) :: _) L X.
+lookup_lab ((L', _) :: R) L X :- not(eq L L'), lookup_lab R L X.
+(* (143) *)
+pm_pat S E V (p_at AP) RES :- pm_atpat S E V AP RES.
+(* (144) E(longvid) = (vid, c)   vid <> ref   v = (vid, v')   E, v' |- atpat => VE/FAIL  /  E, v |- longvid atpat => VE/FAIL
+   (145) E(longvid) = (vid, c)   vid <> ref   v notin {vid} x Val  /  E, v |- longvid atpat => FAIL *)
+pm_pat S E (con1 X W) (p_con LV AP) RES :- dlookup_longvid E LV (con0 X) c, pm_atpat S E W AP RES.
+pm_pat S E V (p_con LV AP) pfail :- dlookup_longvid E LV (con0 X) c, not_con1 V X.
+(* (146) E(longvid) = (en, e)   v = (en, v')   E, v' |- atpat => VE/FAIL  /  E, v |- longvid atpat => VE/FAIL
+   (147) E(longvid) = (en, e)   v notin {en} x Val  /  E, v |- longvid atpat => FAIL *)
+pm_pat S E (exn1 N W) (p_con LV AP) RES :- dlookup_longvid E LV (exn0 N) e, pm_atpat S E W AP RES.
+pm_pat S E V (p_con LV AP) pfail :- dlookup_longvid E LV (exn0 N) e, not_exn1 V N.
+(* (148) s(a) = v   s, E, v |- atpat => VE/FAIL, s  /  s, E, a |- ref atpat => VE/FAIL, s *)
+pm_pat (st M EN) E (addr A) (p_con LV AP) RES :- dlookup_longvid E LV ref_v c, mem_lookup M A V, pm_atpat (st M EN) E V AP RES.
+(* [+] 6.1 reduced syntax: `pat : ty' is not seen by the dynamic semantics *)
+pm_pat S E V (p_typed P _) RES :- pm_pat S E V P RES.
+(* (149) E, v |- pat => VE/FAIL  /  E, v |- vid as pat => {vid |-> (v, v)} + VE/FAIL *)
+pm_pat S E V (p_as X _ P) RES :- pm_pat S E V P RES', patrow_join [(X, V, v)] RES' RES.
+
+(* ---- 8. Modules: the slice (5.7, 7.3) ------------------------------------ *)
+el_strexp : basis -> strexp -> env -> prop.             (* B |- strexp => E *)
+el_strdec : basis -> strdec -> env -> prop.
+el_sigexp : basis -> sigexp -> sig -> prop.             (* B |- sigexp => Sigma *)
+el_spec : basis -> spec -> env -> prop.
+el_funbind : basis -> funbind -> list (funid * funsig) -> prop.   (* B |- funbind => F *)
+lookup_fenv : list (funid * funsig) -> funid -> funsig -> prop.
+lookup_fenv ((F, PHI) :: _) F PHI.
+lookup_fenv ((F', _) :: FE) F PHI :- not(eq F F'), lookup_fenv FE F PHI.
+ctx_of : basis -> ctx -> prop.                          (* C of B = (T of B, {}, E of B) *)
+ctx_of (basis T F E) (ctx T [] E).
+basis_plus_env : basis -> env -> basis -> prop.         (* B (+) E *)
+basis_plus_env (basis T F E) E' (basis T'' F E'') :- plus_env E E' E'', tynames_env E' TS, append TS T T''.
+basis_plus_strid : basis -> strid -> env -> basis -> prop.     (* B (+) {strid |-> E} *)
+basis_plus_strid (basis T F (env SE TE VE)) S E (basis T'' F (env ((S, E) :: SE) TE VE)) :- tynames_env E TS, append TS T T''.
+diff : list A -> list A -> list A -> prop.              (* set difference *)
+diff [] _ [].
+diff (X :: XS) YS ZS :- if (contains X YS) then diff XS YS ZS else (diff XS YS ZS', eq ZS (X :: ZS')).
+(* type realisation phi : TyName -> TyName (5.2), applied to objects; names not in Supp phi are fixed *)
+realise_tyname : list (tyname * tyname) -> tyname -> tyname -> prop.
+lookup_phi : list (tyname * tyname) -> tyname -> tyname -> prop.
+realise_tyname PHI T T' :- if (lookup_phi PHI T T0) then eq T' T0 else eq T' T.
+lookup_phi ((T, T') :: _) T T'.
+lookup_phi ((T0, _) :: PHI) T T' :- not(eq T T0), lookup_phi PHI T T'.
+realise_typ : list (tyname * tyname) -> typ -> typ -> prop.
+realise_typ PHI T T :- refl.isunif T.
+realise_typ PHI (tarrow A B) (tarrow A' B') :- realise_typ PHI A A', realise_typ PHI B B'.
+realise_typ PHI (trec R) (trec R') :- map (fun lt lt' => {prop| [L T T'] eq lt (L, T), realise_typ PHI T T', eq lt' (L, T') |}) R R'.
+realise_typ PHI (tcons TS T) (tcons TS' T') :- map (realise_typ PHI) TS TS', realise_tyname PHI T T'.
+realise_typ PHI A A :- not(refl.isunif A), refl.isnvar A.
+realise_sc : list (tyname * tyname) -> tysc -> tysc -> prop.
+realise_sc PHI (mono T) (mono T') :- realise_typ PHI T T'.
+realise_sc PHI (all F) (all F') :- (x:typ -> realise_sc PHI (F x) (F' x)).
+realise_fcn : list (tyname * tyname) -> tyfcn -> tyfcn -> prop.
+realise_fcn PHI (tname T) (tname T') :- realise_tyname PHI T T'.
+realise_fcn PHI (tf T) (tf T') :- realise_typ PHI T T'.
+realise_fcn PHI (tlam F) (tlam F') :- (x:typ -> realise_fcn PHI (F x) (F' x)).
+realise_env : list (tyname * tyname) -> env -> env -> prop.
+realise_ve : list (tyname * tyname) -> list (vid * tysc * is) -> list (vid * tysc * is) -> prop.
+realise_env PHI (env SE TE VE) (env SE' TE' VE') :-
+  map (fun se se' => {prop| [S E E'] eq se (S, E), realise_env PHI E E', eq se' (S, E') |}) SE SE',
+  map (fun te te' => {prop| [TC TH VE0 TH' VE0'] eq te (TC, tystr TH VE0), realise_fcn PHI TH TH', realise_ve PHI VE0 VE0', eq te' (TC, tystr TH' VE0') |}) TE TE',
+  realise_ve PHI VE VE'.
+realise_ve PHI VE VE' :- map (fun b b' => {prop| [V S I S'] eq b (V, S, I), realise_sc PHI S S', eq b' (V, S', I) |}) VE VE'.
+(* signature instantiation Sigma >= E' (5.3): the bound names become unification variables *)
+sig_inst : sig -> env -> prop.
+sig_inst (sig T E) E' :- map (fun t phi => {prop| [X] eq phi (t, X) |}) T PHI, realise_env PHI E E'.
+(* functor signature instantiation Phi >= (E'', (T')E') (5.4), with (T')E' renamed apart from T1 *)
+funsig_inst : list tyname -> funsig -> env -> sig -> prop.
+fresh_tynames : list tyname -> list tyname -> list tyname -> prop.
+zip : list A -> list B -> list (A * B) -> prop.
+funsig_inst T1 (funsig TB EB (sig TB' EB')) E'' (sig TN' E') :-
+  map (fun t phi => {prop| [X] eq phi (t, X) |}) TB PHI,
+  fresh_tynames T1 TB' TN', zip TB' TN' PHI', append PHI' PHI PHI'',
+  realise_env PHI'' EB E'', realise_env PHI'' EB' E'.
+fresh_tynames T [] [].
+fresh_tynames T (tn N _ :: TS) (TN :: TNS) :- fresh_tyname T N TN, fresh_tynames (TN :: T) TS TNS.
+zip [] [] [].
+zip (A :: AS) (B :: BS) ((A, B) :: ABS) :- zip AS BS ABS.
+(* enrichment: enrich E E' is the book's E > E' (5.5) *)
+enrich : env -> env -> prop.
+enrich_is : is -> is -> prop.           (* is1 = is2 or is2 = v *)
+enrich_tystr : tystr -> tystr -> prop.  (* theta1 = theta2, VE1 = VE2 or VE2 = {} *)
+enrich (env SE TE VE) (env SE' TE' VE') :-
+  map (fun se' => {prop| [S E1 E2] eq se' (S, E2), lookup_se SE S E1, enrich E1 E2 |}) SE',
+  map (fun te' => {prop| [T TS1 TS2] eq te' (T, TS2), lookup_te TE T TS1, enrich_tystr TS1 TS2 |}) TE',
+  map (fun ve' => {prop| [V S1 S2 I1 I2] eq ve' (V, S2, I2), lookup_ve VE V S1 I1, gen_sc S1 S2, enrich_is I1 I2 |}) VE'.
+enrich_is I I.
+enrich_is I v.
+enrich_tystr (tystr TH VE) (tystr TH VE).
+enrich_tystr (tystr TH VE) (tystr TH []).
+(* (50) B |- strdec => E  /  B |- struct strdec end => E *)
+el_strexp B (se_struct SD) E :- el_strdec B SD E.
+(* [+] (56) C of B |- dec => E  /  B |- dec => E     [+] (60), (61) *)
+el_strdec B (sd_dec D) E :- ctx_of B C, el_dec C D E.
+el_strdec B (sd_seq SD1 SD2) E :- el_strdec B SD1 E1, basis_plus_env B E1 B', el_strdec B' SD2 E2, plus_env E1 E2 E.
+el_strdec B sd_empty (env [] [] []).
+(* (52) B |- strexp => E   B |- sigexp => Sigma   Sigma >= E' < E  /  B |- strexp : sigexp => E' *)
+el_strexp B (se_constrain SE SG) E' :- el_strexp B SE E, el_sigexp B SG SIG, sig_inst SIG E', enrich E E'.
+(* (54) B |- strexp => E   B(funid) >= (E'', (T')E'), E > E''   (tynames E union T of B) inter T' = {}
+        -----------------------------------------------------------------------------------------
+        B |- funid ( strexp ) => E'
+        The functor instance: the names T bound by Phi become unification variables that E > E''
+        solves; T' is renamed to fresh stamps outside tynames E union T of B (funsig_inst). *)
+el_strexp (basis T F E0) (se_app FID SE) E' :-
+  lookup_fenv F FID PHI, el_strexp (basis T F E0) SE E,
+  tynames_env E TS, append TS T T1, funsig_inst T1 PHI E'' (sig T' E'), enrich E E''.
+(* (86) B |- sigexp => (T)E   B (+) {strid |-> E} |- strexp => E'
+        T inter (T of B) = {}   T' = tynames E' \ ((T of B) union T)   <B |- funbind => F>
+        ---------------------------------------------------------------------------------
+        B |- funid ( strid : sigexp ) = strexp <and funbind> => {funid |-> (T)(E, (T')E')} <+ F>
+        T inter T of B = {} holds because sigexp's names are fresh stamps (rule 69). *)
+el_funbind (basis T F E0) (funbind ((FID, STRID, SG, SE) :: FBS)) ((FID, funsig TS E (sig T' E')) :: FE) :-
+  el_sigexp (basis T F E0) SG (sig TS E),
+  basis_plus_strid (basis T F E0) STRID E B', el_strexp B' SE E',
+  tynames_env E' TN, append T TS TTS, diff TN TTS T',
+  el_funbind (basis T F E0) (funbind FBS) FE.
+el_funbind B (funbind []) [].
+(* [+] sigexp: the minimum for 52/54/86.  (63) B |- spec => E   T = tynames E \ T of B  /  B |- sig spec end => (T)E *)
+el_sigexp (basis T F E0) (sg_sig SP) (sig T' E) :- el_spec (basis T F E0) SP E, tynames_env E TN, diff TN T T'.
+(* [+] (65) C of B |- ty => tau  /  B |- val vid : ty => {vid |-> (Clos tau, v)} in Env     (ty closed here) *)
+el_spec B (sp_val V TY) (env [] [] [(V, mono T, v)]) :- ctx_of B C, el_ty C TY T.
+(* [+] (69) type tyvarseq tycon => {tycon |-> (t, {})}, t notin T of B *)
+el_spec (basis T F E0) (sp_type TVS (tycon N)) (env [] [(tycon N, tystr (tname TN) [])] []) :- fresh_tyname T N TN.
+(* [+] (77) spec1 ; spec2   [+] (78) empty *)
+el_spec B (sp_seq SP1 SP2) E :- el_spec B SP1 E1, basis_plus_env B E1 B', el_spec B' SP2 E2, plus_env E1 E2 E.
+el_spec B sp_empty (env [] [] []).
+
+(* dynamic *)
+ev_strexp : state -> dbasis -> strexp -> res denv -> state -> prop.   (* s, B |- strexp => E/p, s' *)
+ev_strdec : state -> dbasis -> strdec -> res denv -> state -> prop.
+dlookup_fenv : list (funid * (strid * intf * strexp * dbasis)) -> funid -> strid -> intf -> strexp -> dbasis -> prop.
+dlookup_fenv ((F, (S, I, SE, B)) :: _) F S I SE B.
+dlookup_fenv ((F', _) :: FE) F S I SE B :- not(eq F F'), dlookup_fenv FE F S I SE B.
+dbasis_plus_strid : dbasis -> strid -> denv -> dbasis -> prop.          (* B + {strid |-> E} *)
+dbasis_plus_strid (dbasis F (denv SE TE VE)) S E (dbasis F (denv ((S, E) :: SE) TE VE)).
+(* (150) B |- strdec => E  /  B |- struct strdec end => E *)
+ev_strexp S B (se_struct SD) R S' :- ev_strdec S B SD R S'.
+(* [+] (156) E of B |- dec => E'  /  B |- dec => E' *)
+ev_strdec S (dbasis F E) (sd_dec D) R S' :- ev_dec S E D R S'.
+(* (154) B(funid) = (strid : I, strexp', B')   B |- strexp => E   B' + {strid |-> E |> I} |- strexp' => E'  /  B |- funid ( strexp ) => E' *)
+ev_strexp S (dbasis F E0) (se_app FID SE) R S'' :-
+  dlookup_fenv F FID STRID I SE' B', ev_strexp S (dbasis F E0) SE RE S',
+  then_ RE S' (fun e s res s'' => {prop| cutdown e I EI, dbasis_plus_strid B' STRID EI B'', ev_strexp s B'' SE' res s'' |}) R S''.
+
+(* ---- 9. Derived forms (Appendix A, Figures 15 and 17) as rewrite clauses --
+   phrase ==> phrase', and one hook clause per judgement. *)
+derived_exp : exp -> exp -> prop.
+derived_atexp : atexp -> atexp -> prop.
+derived_dec : dec -> dec -> prop.
+derived_atpat : atpat -> atpat -> prop.
+derived_exp (e_case X M) (e_app (e_fn M) (ae_paren X)).                                   (* case exp of match ==> (fn match)(exp) *)
+derived_exp (e_if X1 X2 X3) (e_case X1 (match [mrule (p_at (ap_vid (lv [] (vid "true")))) X2, mrule (p_at (ap_vid (lv [] (vid "false")))) X3])).
+derived_exp (e_seq X1 X2) (e_case X1 (match [mrule (p_at ap_wild) X2])).
+tuple_row : int -> list exp -> list (lab * exp) -> prop.
+derived_atexp (ae_tuple XS) (ae_rec ER) :- tuple_row 1 XS ER.                             (* (e1,...,en) ==> {1=e1,...,n=en} *)
+tuple_row N [] [].
+tuple_row N (X :: XS) ((lab S, X) :: ER) :- tostring N S, plus N 1 N', tuple_row N' XS ER.
+fun_clause : list atpat -> exp -> exp -> prop.      (* fun f atpat1 ... atpatn = exp ==> val rec f = fn atpat1 => ... fn atpatn => exp *)
+derived_dec (d_fun TVS F APS X) (d_val TVS (vb_rec (vb_plain [(p_at (ap_vid (lv [] F)), X')]))) :- fun_clause APS X X'.
+fun_clause [] X X.
+fun_clause (AP :: APS) X (e_fn (match [mrule (p_at AP) X'])) :- fun_clause APS X X'.
+tuple_prow : int -> list pat -> list (lab * pat) -> prop.
+derived_atpat (ap_tuple PS) (ap_rec PR false) :- tuple_prow 1 PS PR.
+tuple_prow N [] [].
+tuple_prow N (P :: PS) ((lab S, P) :: PR) :- tostring N S, plus N 1 N', tuple_prow N' PS PR.
+el_exp C X T :- derived_exp X X', el_exp C X' T.
+el_atexp C AE T :- derived_atexp AE AE', el_atexp C AE' T.
+el_dec C D E :- derived_dec D D', el_dec C D' E.
+el_atpat C AP VE T :- derived_atpat AP AP', el_atpat C AP' VE T.
+ev_exp S E X R S' :- derived_exp X X', ev_exp S E X' R S'.
+ev_atexp S E AE R S' :- derived_atexp AE AE', ev_atexp S E AE' R S'.
+ev_dec S E D R S' :- derived_dec D D', ev_dec S E D' R S'.
+pm_atpat S E V AP R :- derived_atpat AP AP', pm_atpat S E V AP' R.
+
+(* ---- 10. The initial basis (Appendices C and D, the slice) -----------------
+   Fixity (Appendix C): infix 7 * ; infix 6 + - ^ ; infixr 5 :: ; infix 4 = < ; infix 3 :=.
+   Infix applications are resolved before the rules apply (2.6): e1 + e2 is  + (e1, e2)  =
+   e_app (vv "+") (ae_tuple [e1, e2]).  Overloading: + - * < and integer constants at their
+   default int instance (Appendix E); no overloading machinery. *)
+ve0 : list (vid * tysc * is) -> prop.
+ve0 [ (vid "true", mono (tcons [] (tn "bool" 1)), c), (vid "false", mono (tcons [] (tn "bool" 1)), c),
+        (vid "nil", all (fun a => mono ((tcons [a] (tn "list" 2)))), c),
+        (vid "::", all (fun a => mono (tarrow ((trec [(lab "1", a), (lab "2", ((tcons [a] (tn "list" 2))))])) ((tcons [a] (tn "list" 2))))), c),
+        (vid "ref", all (fun a => mono (tarrow a ((tcons [a] (tn "ref" 3))))), c),
+        (vid "Match", mono (tcons [] (tn "exn" 4)), e), (vid "Bind", mono (tcons [] (tn "exn" 4)), e),
+        (vid "=", all (fun a => mono (tarrow ((trec [(lab "1", a), (lab "2", a)])) (tcons [] (tn "bool" 1)))), v),
+        (vid "+", (mono (tarrow ((trec [(lab "1", (tcons [] (tn "int" 0))), (lab "2", (tcons [] (tn "int" 0)))])) (tcons [] (tn "int" 0)))), v), (vid "-", (mono (tarrow ((trec [(lab "1", (tcons [] (tn "int" 0))), (lab "2", (tcons [] (tn "int" 0)))])) (tcons [] (tn "int" 0)))), v), (vid "*", (mono (tarrow ((trec [(lab "1", (tcons [] (tn "int" 0))), (lab "2", (tcons [] (tn "int" 0)))])) (tcons [] (tn "int" 0)))), v),
+        (vid "<", mono (tarrow ((trec [(lab "1", (tcons [] (tn "int" 0))), (lab "2", (tcons [] (tn "int" 0)))])) (tcons [] (tn "bool" 1))), v),
+        (vid ":=", all (fun a => mono (tarrow ((trec [(lab "1", ((tcons [a] (tn "ref" 3)))), (lab "2", a)])) (trec []))), v),
+        (vid "print", mono (tarrow (tcons [] (tn "string" 5)) (trec [])), v),
+        (vid "not", mono (tarrow (tcons [] (tn "bool" 1)) (tcons [] (tn "bool" 1))), v),
+        (vid "^", mono (tarrow ((trec [(lab "1", (tcons [] (tn "string" 5))), (lab "2", (tcons [] (tn "string" 5)))])) (tcons [] (tn "string" 5))), v) ].
+te0 : list (tycon * tystr) -> prop.
+te0 [ (tycon "int", tystr (tname (tn "int" 0)) []),
+        (tycon "bool", tystr (tname (tn "bool" 1)) [(vid "true", mono (tcons [] (tn "bool" 1)), c), (vid "false", mono (tcons [] (tn "bool" 1)), c)]),
+        (tycon "list", tystr (tname (tn "list" 2)) [(vid "nil", all (fun a => mono ((tcons [a] (tn "list" 2)))), c),
+                                              (vid "::", all (fun a => mono (tarrow ((trec [(lab "1", a), (lab "2", ((tcons [a] (tn "list" 2))))])) ((tcons [a] (tn "list" 2))))), c)]),
+        (tycon "ref", tystr (tname (tn "ref" 3)) [(vid "ref", all (fun a => mono (tarrow a ((tcons [a] (tn "ref" 3))))), c)]),
+        (tycon "exn", tystr (tname (tn "exn" 4)) []),
+        (tycon "string", tystr (tname (tn "string" 5)) []) ].
+se0 : list (strid * env) -> prop.
+se0 [ (strid "Int", env [] [] [(vid "toString", mono (tarrow (tcons [] (tn "int" 0)) (tcons [] (tn "string" 5))), v)]) ].
+t0 : list tyname -> prop.
+t0 [(tn "int" 0), (tn "bool" 1), (tn "list" 2), (tn "ref" 3), (tn "exn" 4), (tn "string" 5)].
+c0 : ctx -> prop.
+c0 (ctx T [] (env SE TE VE)) :- t0 T, se0 SE, te0 TE, ve0 VE.
+b0 : basis -> prop.
+b0 (basis T [] (env SE TE VE)) :- t0 T, se0 SE, te0 TE, ve0 VE.
+dve0 : list (vid * val * is) -> prop.
+dve0 [ (vid "true", (con0 (vid "true")), c), (vid "false", (con0 (vid "false")), c), (vid "nil", con0 (vid "nil"), c),
+         (vid "::", con0 (vid "::"), c), (vid "ref", ref_v, c),
+         (vid "Match", exn0 1, e), (vid "Bind", exn0 2, e),
+         (vid "=", bv b_eq, v), (vid "+", bv b_plus, v), (vid "-", bv b_minus, v), (vid "*", bv b_times, v),
+         (vid "<", bv b_lt, v), (vid ":=", assign_v, v), (vid "print", bv b_print, v),
+         (vid "not", bv b_not, v), (vid "^", bv b_concat, v) ].
+dte0 : list (tycon * list (vid * val * is)) -> prop.
+dte0 [ (tycon "bool", [(vid "true", (con0 (vid "true")), c), (vid "false", (con0 (vid "false")), c)]),
+         (tycon "list", [(vid "nil", con0 (vid "nil"), c), (vid "::", con0 (vid "::"), c)]),
+         (tycon "ref", [(vid "ref", ref_v, c)]) ].
+dse0 : list (strid * denv) -> prop.
+dse0 [ (strid "Int", denv [] [] [(vid "toString", bv b_tostring, v)]) ].
+e0 : denv -> prop.
+e0 (denv SE TE VE) :- dse0 SE, dte0 TE, dve0 VE.
+db0 : dbasis -> prop.
+db0 (dbasis [] E) :- e0 E.
+s0 (st [] []).

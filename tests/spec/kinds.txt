@@ -1,0 +1,171 @@
+# The kinds of diagnostics, for tests/spec/normalise.sh (tests/spec/README.md).
+#
+#   KIND<TAB>FIXED-SUBSTRING
+#
+# A diagnostic line `FILE:LINE:COL: error: MESSAGE` (or `warning:`) has the
+# kind of the first line of this table whose substring occurs in MESSAGE;
+# the text of a tests/errors/*.expected file, which is a piece of such a
+# MESSAGE, is looked up the same way. First match wins, so the order is the
+# precedence: Rune wraps the failure in a context (`function argument: type
+# mismatch between X and Y (type t does not admit equality)`), and the entry
+# for the failure inside the parentheses comes before the entry for the
+# context around it. A kind is named after the Definition's failure, not
+# after Rune's wording; the substrings are Rune's (src/elab/*.sml,
+# src/frontend/*.sml) until runespec's wording joins them (specification.md
+# M3). A message that matches no line is `other`, which the harness reports
+# as a hole in this table.
+
+# Section 4.11, the three warnings of src/elab/exhaust.sml:242-277.
+nonexhaustive-match	match is not exhaustive
+redundant-match	redundant match rule
+nonexhaustive-binding	binding is not exhaustive
+
+# Rune's own rejections, which no reading of the book makes: the budgets of
+# --type-work and --match-work (docs/language.md) and the _prim and
+# _overload extensions. The programs that expect them are on
+# tests/spec-skip.txt (RUNE); the kinds are here so that the table covers
+# every tests/errors text.
+budget	match analysis exceeds
+budget	type inference exceeds
+extension	--allow-prim
+extension	_overload
+extension	_prim
+extension	unknown primitive
+
+# Section 2.1 to 2.2, the lexer (src/frontend/lexer.sml).
+lexical	unterminated comment
+lexical	unterminated string
+lexical	escape out of range
+lexical	invalid escape sequence
+lexical	invalid numeric escape
+lexical	invalid \U escape
+lexical	invalid \u escape
+lexical	invalid control escape
+lexical	control character in string literal
+lexical	character literal must contain
+lexical	invalid character in string gap
+lexical	unexpected character
+lexical	malformed long identifier
+lexical	reserved word in long identifier
+
+# Section 2.6, infixed operators (src/frontend/fixity.sml, parser.sml).
+fixity	infix
+fixity	fixity declaration
+
+# Section 2.9 and 3.5, the syntactic restrictions.
+rebind	cannot be rebound
+valrec	val rec right-hand side must be a function expression
+valrec	val rec requires a variable
+duplicate-variable	duplicate variable '
+duplicate-label	duplicate record label
+duplicate-tyvar	duplicate type variable
+duplicate-binding	duplicate type constructor
+duplicate-binding	duplicate exception constructor
+duplicate-binding	duplicate constructor
+duplicate-binding	duplicate function name
+duplicate-binding	duplicate specification
+duplicate-binding	is already defined in the signature
+duplicate-binding	duplicate 
+
+# Identifiers: Section 2.9 scopes the explicit type variables of a type
+# binding; Sections 4.10 and 5.7 look identifiers up; Section 2.4 gives
+# them a status.
+unbound-tyvar	unbound type variable
+unbound-identifier	unbound 
+constructor-status	is not a constructor
+constructor-status	is not an exception constructor
+constructor-status	only a constructor can be applied in a pattern
+
+# Arities: rule 46 (a type constructor's), rules 35 and 36 (a constructor's
+# argument).
+type-arity	parameter(s)
+type-arity	argument(s) but got
+type-arity	the types have different arities
+constructor-arity	expects an argument
+constructor-arity	takes no argument
+
+# Section 5: sharing and where type name a rigid type (rules 64 and 78);
+# signature matching, Section 5.12 (src/elab/sigmatch.sml). Before the
+# type-mismatch entries, because a mismatch's reason is appended in
+# parentheses.
+rigid-tycon	is not a flexible type of the signature
+rigid-tycon	can only be identified with another type name
+signature-mismatch	in the structure but
+signature-mismatch	is not defined in the structure
+signature-mismatch	has different constructors
+signature-mismatch	in the signature but not in the structure
+signature-mismatch	must admit equality but
+signature-mismatch	is an equality type but
+signature-mismatch	the structure's type is less general
+signature-mismatch	signature mismatch
+
+# Type names and type variables: rules 4 and 17 (a type name leaves its
+# scope), rules 87 to 89 (no free type variable enters the basis; the value
+# restriction of rule 15 is what leaves one), Section 4.6 (the scope of an
+# explicit type variable), rule 15 (an explicit type variable must be
+# generalised where it is scoped).
+type-escape	escapes its scope
+toplevel-free-tyvar	contains a type variable that cannot be generalised
+tyvar-scope	is already in scope
+tyvar-ungeneralisable	cannot be generalised
+
+# Section 4.4, equality types; then every other failure that names an
+# explicit type variable is its rigidity (Section 4.6).
+equality-type	does not admit equality
+equality-type	do not admit equality
+rigid-tyvar	explicit type variable
+rigid-tyvar	are distinct
+
+# Section 2.2 and Appendix E, a special constant outside its type.
+literal-range	is out of range for the type
+
+# Section 4.11, a flexible record that no type determines.
+flex-record	flexible record
+
+# Appendix E, an overloaded operator at a type outside its class
+# (src/elab/overload.sml); `no common type` is a mismatch between the
+# operands and goes under type-mismatch.
+overload	overloaded operator not defined at type
+overload	overloaded operator used at type
+overload	overloaded operator type (
+overload	overloaded operator applied to a record
+overload	record used with an overloaded operator
+
+# Rule 9 and the others that unify (src/elab/unify.sml). `record type
+# expected` comes before the parser's `expected`.
+type-mismatch	no common type for overloaded operators
+type-mismatch	type constructor mismatch
+type-mismatch	type mismatch
+type-mismatch	record type expected
+type-mismatch	record label mismatch
+type-mismatch	records have different numbers of fields
+type-mismatch	record has no field
+type-mismatch	circular type
+type-mismatch	cannot be instantiated
+
+# Appendix B, the grammar (src/frontend/parser.sml).
+syntax	but found '
+syntax	expected 
+syntax	unexpected '
+syntax	only allowed at top level
+syntax	not allowed inside expressions
+syntax	not allowed in a signature
+syntax	only an unparenthesized constructor identifier
+syntax	must be prefixed with 'op'
+syntax	used without arguments
+syntax	have different numbers of arguments
+syntax	mixed in one function definition
+syntax	function clause needs at least one argument pattern
+syntax	left side of 'as' must be a variable
+syntax	must be the last field of a record pattern
+syntax	real constants are not allowed in patterns
+syntax	record label must be a positive integer
+syntax	type specification mixes
+syntax	sharing specification needs
+
+# Last: the only equality failure of Rune's that names an overloaded
+# operator is real's (src/elab/overload.sml:82, `type real does not admit
+# equality (an overloaded operator or constant of kind real)`), and
+# tests/errors/err.eqtype_overload.expected is the bare `overloaded
+# operator`. Every other message with those words has an entry above.
+equality-type	overloaded operator
