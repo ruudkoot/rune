@@ -57,6 +57,8 @@ rebind	cannot be rebound
 valrec	val rec right-hand side must be a function expression
 valrec	val rec requires a variable
 duplicate-variable	duplicate variable '
+# HaMLet writes `duplicate variable x` without the quote: before the generic entry below
+duplicate-variable	duplicate variable
 duplicate-label	duplicate record label
 duplicate-tyvar	duplicate type variable
 duplicate-binding	duplicate type constructor
@@ -201,9 +203,6 @@ constructor-arity	missing constructor argument
 rebind	illegal rebinding of
 rebind	illegal specification of identifier
 valrec	illegal expression within recursive value binding
-duplicate-variable	duplicate variable
-duplicate-tyvar	duplicate type variable
-duplicate-binding	duplicate
 equality-type	does not admit equality
 equality-type	equality type
 # the oracle itself failed: HaMLet's own exceptions and its heap limit

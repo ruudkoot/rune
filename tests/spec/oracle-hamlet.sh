@@ -24,8 +24,13 @@ name=$(basename "${prog%.sml}")
 mkdir -p "$out"
 "$hamlet" -x "$prog" > "$out/$name.hamlet.stdout" 2> "$out/$name.hamlet.stderr"
 code=$?
-# positions: FILE:L.C-L2.C2: -> FILE:L:C:
-sed -E 's/^([^:]*):([0-9]+)\.([0-9]+)-[0-9]+\.[0-9]+: /\1:\2:\3: /' "$out/$name.hamlet.stderr" > "$out/$name.hamlet.err"
+# positions: FILE:L.C-L2.C2: -> FILE:L:C:, with the column made 1-based
+# (HaMLet's LocLexer counts columns from 0; the contract and Rune from 1)
+awk '{ if (match($0, /^[^:]*:[0-9]+\.[0-9]+-[0-9]+\.[0-9]+: /)) {
+         head = substr($0, 1, RLENGTH); rest = substr($0, RLENGTH + 1)
+         split(head, a, ":"); split(a[2], lc, ".")
+         print a[1] ":" lc[1] ":" (lc[2] + 1) ": " rest
+       } else print }' "$out/$name.hamlet.stderr" > "$out/$name.hamlet.err"
 if grep -q 'uncaught exception' "$out/$name.hamlet.err"; then
   grep ': warning: ' "$out/$name.hamlet.err" >&2
   cat "$out/$name.hamlet.stdout"
