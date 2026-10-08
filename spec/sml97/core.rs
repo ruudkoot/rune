@@ -1106,6 +1106,32 @@ execution
   equality Type by unification
   equality RowType by row-unification
 
+  (* the tail-call schema (D7): in these dynamic rules the last premise is a judgement whose result (and state) is the
+     conclusion's, so the engine calls it in tail position and keeps no frame for the rule unless a sibling rule needs
+     the result (rule 103 for 102's FAIL, 111 for 109's); a loop then runs in bounded space (engine.sml, runTail).
+     --check-spec reports the rules of that shape against the ones declared here. *)
+  tail rule 93      (* let dec in exp end: the body *)
+  tail rule 94      (* ( exp ) *)
+  tail rule 96      (* atexp as exp *)
+  tail rule 102     (* closure application: the match's result; rule 103 takes its FAIL *)
+  tail rule 104     (* exp handle match: exp's value (exempt from the packet convention: a packet goes to 105, 106) *)
+  tail rule 105     (* exp handle match: the handler's result *)
+  tail rule 109     (* match: the first rule's result; rule 111 takes its FAIL *)
+  tail rule 110     (* match: the last rule's FAIL *)
+  tail rule 111     (* match: the rest of the match, v' or FAIL *)
+  tail rule 112     (* match rule: the body *)
+  tail rule 113     (* match rule: the pattern's FAIL *)
+  tail rule 118     (* abstype: the body *)
+  tail rule 120     (* local dec1 in dec2 end: dec2 *)
+  tail rule 124     (* pat = exp without `and`: the pattern's VE; rule 125 takes its FAIL *)
+  tail rule 139     (* ( pat ) *)
+  tail rule 141     (* lab = pat <, patrow>: the component's FAIL *)
+  tail rule 142     (* lab = pat without `, patrow`: the component's VE *)
+  tail rule 143     (* atpat as pat *)
+  tail rule 144     (* longvid atpat: the argument's VE or FAIL *)
+  tail rule 146     (* longvid atpat (exception): the argument's VE or FAIL *)
+  tail rule 148     (* ref atpat *)
+
 (* --------------------------------------------------------------------- *)
 (* reading  The implementation-defined choices, each named and attached to *)
 (* the rule or section it decides.  The document backend prints them as   *)
@@ -1152,11 +1178,45 @@ reading 4.11.records "flexible records are closed at the end of the top-level de
   leaves the extent of the context open.)  A row variable left by rule 38 is
   closed when the enclosing top-level declaration has elaborated; a row still
   open then is an error, since rule 87's tyvars B'' = {} must see it closed.
+  The other reading, Rune's: a flexible record generalised by rule 15 is
+  resolved by the later uses of the binding (fun getX r = #x r may then be
+  applied at two record types); the Rune layer replaces this reading
+  (ty.record.flex_program).
 
 reading 4.11.warnings "irredundancy and exhaustiveness are warnings"
   (4.11 items 2 and 3.)  The checks of restrictions 4.11.match and 4.11.valbind
   are reported and the program is still compiled and run; a value binding at
   top level is not reported.
+
+reading 126.rebind "a val rec whose pattern is a constructor does not rebind it"
+  (Rule 126 as written: E |- valbind => VE evaluates the valbind in E, the
+  environment before the binding.)  A value identifier that is a constructor
+  in E keeps that status in the patterns of the valbind, so val rec A = fn ...
+  and fun A ... with A a constructor in scope match the closure against rule
+  136's constant pattern and raise Bind by rule 125; rule 26 has already given
+  A status v statically, so the program elaborates and fails at run time.
+  HaMLet does the same.  The other reading, Rune's: the patterns of a val rec
+  bind their identifiers as variables, as C + VE does in rule 26, so A is
+  rebound; the Rune layer replaces this reading
+  (dec.fun.clauses_astra-function-clause-constructor-shadow,
+  exp.fn_astra-constructor-scope).
+
+reading E.negation "~ is overloaded on realint"
+  (Figure 27: ~ : realint -> realint.)  ~ at type word is rejected
+  ("overloaded operator not defined at type word"), as HaMLet rejects it.
+  The other reading, Rune's and the Basis Library's (Word.~): the class of ~
+  extends to word, two's-complement negation; the Rune layer replaces the
+  basis overloading entry (ty.overload.default_wordneg).
+
+reading 4.4.closed "the type function of a typbind or datbind is closed"
+  (The 1990 Definition's sentence; the 1997 revision deleted it, statcor.tex,
+  so the book as printed leaves a type variable free in the ty of a typbind to
+  Section 4.6's implicit scoping at the enclosing value declaration, or to be
+  rejected by rule 87 at top level.)  Rune and HaMLet keep the sentence as
+  restriction 4.4.closed and reject the declaration ("unbound type variable
+  'a", err.tyvar_unbound_type); the oracle does the same, so here the reading
+  follows Rune rather than the 1997 text, and the Rune layer may declare it as
+  its own.
 
 (* --------------------------------------------------------------------- *)
 (* restriction  2.9 Syntactic restrictions and 4.11 Further restrictions:  *)

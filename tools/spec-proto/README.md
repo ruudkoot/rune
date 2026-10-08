@@ -17,8 +17,12 @@ harness expects.
     sh tools/spec-proto/run-all.sh TAG              # the 20 + 4 calibration programs, as before M3
 
 Other options: `--count` (the counters and timings on stderr; before
-`--oracle`, since what follows `--oracle` is the program's arguments),
-`--derive static|dyn|both`, `--trace`, `--static-only`, `--no-prelude`,
+`--oracle`, since what follows `--oracle` is the program's arguments; since
+the second pass also the longest trail, the tail calls, the frames kept and
+dropped), `--derive static|dyn|both`, `--derive-cap N` (with `--derive dyn`:
+the depth below which the dynamic derivation is built in full; below it the
+rules run as tail calls and their nodes are not kept, and the printed tree
+says so; default 1000), `--trace`, `--static-only`, `--no-prelude`,
 `--allow-prim` (a program may use `_prim "NAME" : ty`, as the prelude
 does), `--check-spec` (the census, now with each rule's conclusion phrase
 and the builtin and APPLY counts), `--latex N`.
@@ -106,6 +110,28 @@ are Rune's, the line of Rune's part of the table applies.
   value (closures are DAGs); in the dynamic phase two closures compare by
   their match (`Term.isClosure`), since rule 136 compares a matched
   value with `E(longvid)` even when `longvid` is a variable.
+- The tail-call schema (D7; the second pass, `M3-STATUS.md`): the
+  `execution` section declares `tail rule N` for the dynamic rules whose
+  last premise is a judgement whose result and state are the conclusion's
+  (21 Core rules: 93, 94, 96, 102, 104, 105, 109-113, 118, 120, 124, 139,
+  141-144, 146, 148); `--check-spec` infers the shape from the rule text
+  and reports the two sets against each other. The engine calls such a
+  premise in tail position: no continuation is wrapped, the rule's record
+  is dropped, the trail above the enclosing judgement's entry is dropped
+  (`Unify.truncate` to `Engine.dynBase`; the dynamic phase never
+  backtracks into a completed judgement, so those entries only restore
+  garbage), and the call is raised to the driver loop of the innermost
+  `solveFirst` (`Engine.TailCall`), so the SML stack holds only the
+  premises not in tail position. Where a sibling rule needs the result
+  (103 for 102's `FAIL`, 111 for 109's, 105/106 for 104's packet), the
+  group of members becomes a frame of the continuation (`Engine.KTail`,
+  data, not a closure); at the next tail call every frame that would pass
+  the called judgement's every result through unchanged is dropped
+  (`frameDead`, by the sorts of the output metavariables and the packet
+  convention), so a loop keeps no frame per iteration. A result delivered
+  to a frame is raised to the driver too (`Engine.Deliver`). The
+  derivation node of a rule run as a tail call is not built; with
+  `--derive dyn` the schema is off below `--derive-cap`.
 - Rules 22 and 121: a sequence `longstrid1 ... longstridn` of the
   production stands for one argument `Con ("seq", xs)` of the phrase,
   which binds `longstrid1`, `longstridn` and the vector `longstrid^(k)`

@@ -39,6 +39,17 @@ struct
     | NONE => let val v = newVar (n, RsParse.sortsOfMeta n) in env := (n, v) :: !env; v end
   fun lookupEnv (env : env, n : string) : term option =
     case List.find (fn (m, _) => m = n) (!env) of SOME (_, t) => SOME t | NONE => NONE
+  (* the metavariable of a rule-text occurrence "$name", without allocating the name unless the variable is new *)
+  fun isMetaName (n : string) = String.size n > 1 andalso String.sub (n, 0) = #"$"
+  fun isOpName (f : string) = String.size f > 0 andalso String.sub (f, 0) = #"@"
+  fun varForMeta (env : env, dn : string) : term =
+    let val len = String.size dn - 1
+        fun same (m : string) = String.size m = len andalso
+                                (let fun go i = i >= len orelse (String.sub (m, i) = String.sub (dn, i + 1) andalso go (i + 1)) in go 0 end)
+    in case List.find (fn (m, _) => same m) (!env) of
+         SOME (_, t) => t
+       | NONE => varFor (env, String.extract (dn, 1, NONE))
+    end
 
   (* the name of the vector X^(k) that a sequence metavariable X1 / Xn belongs to *)
   fun seqBase (n : string) : string option =
@@ -51,7 +62,7 @@ struct
 
   fun inst (env, t) =
     case t of
-      Con (n, []) => if String.isPrefix "$" n then varFor (env, String.extract (n, 1, NONE)) else t
+      Con (n, []) => if isMetaName n then varForMeta (env, n) else t
     | Con ("@+", [Con ("@+", [a, Con ("@ellipsis", [])]), b]) =>
         (* E1 + ... + En (rules 22, 121): the sum over the vector E^(k) the iterated side condition bound *)
         (case (a, b) of
@@ -85,7 +96,7 @@ struct
     case t of
       Con ("@pos", [p, x]) => Con ("@pos", [p, eval x])
     | Con (f, xs) =>
-        if String.isPrefix "@" f then B.call (String.extract (f, 1, NONE), List.map eval xs)
+        if isOpName f then B.call (String.extract (f, 1, NONE), List.map eval xs)
         else Con (f, List.map eval xs)
     | Map kvs => Map (List.map (fn (k, v) => (eval k, eval v)) kvs)
     | Var _ => derefRaw t
@@ -102,7 +113,7 @@ struct
     | Con ("@Match", []) => B.enMatch
     | Con ("@Bind", []) => B.enBind
     | Con ("@exn", []) => B.basic B.tExn
-    | Con (f, xs) => if String.isPrefix "@" f then raise NotPattern else Con (f, List.map patternOf xs)
+    | Con (f, xs) => if isOpName f then raise NotPattern else Con (f, List.map patternOf xs)
     | Map kvs => Map (List.map (fn (k, v) => (k, patternOf v)) kvs)
     | _ => t
   fun isPattern t = (patternOf t; true) handle NotPattern => false
@@ -284,6 +295,28 @@ struct
   type member = {r : rule, env : env, prems : prem list, state : term option, kids : deriv list, delayed : (term * string) list ref,
                  ins : term list, phrase : term, pos : int}
 
+  (* A continuation receives the result of a judgement (outputs, state out, derivation).  The static phase passes
+     functions.  The dynamic phase's tail-call schema (D7; `tail rule N` in the spec's execution section) passes frames:
+     the group of members that wait for the result of a judgement called in tail position, as data, so that frames
+     every result would pass through unchanged can be dropped at the next tail call (stripDead) and a loop runs in
+     bounded space. *)
+  datatype cont =
+      K of term list * term option * deriv -> bool
+    | KTail of {group : member list, jc : jdecl, depth : int, next : cont}
+
+  val dynDerivCap = ref 1000        (* --derive dyn: below this depth the derivation is built and no tail call is made *)
+  val dynCapped = ref false         (* a tail call was made while deriving: the tree below it is not kept *)
+  val dynBase : Unify.mark ref = ref 0   (* the trail mark at the entry of the innermost dynamic judgement (solveFirst) *)
+  val tailCalls = ref 0
+  val framesPushed = ref 0
+  val framesStripped = ref 0
+  (* A tail call and a delivery to a frame unwind the stack to the driver of the innermost dynamic judgement (solveFirst),
+     which runs them from its own frame: the stack then holds only the nesting of the premises not in tail position.
+     What the unwinding abandons is the alternatives of the rule groups passed through, which the dynamic phase does not
+     revisit (its first derivation is its only one). *)
+  exception TailCall of string * term list * term * term option * int * int * cont
+  exception Deliver of member list * jdecl * int * cont * (term list * term option * deriv)
+
   fun noteFail (m : member, text : string, reason : string) =
     lastFailure := SOME {pos = #pos m, rule = #number (#r m), inst = #inst (#r m), text = text, reason = reason, phrase = #phrase m}
 
@@ -318,8 +351,50 @@ struct
 
   fun isDynamic (key : string) = String.isPrefix "dynamic/" key
 
+  (* ---- the tail-call schema: which members, and whether a frame is needed ---- *)
+  (* the sorts a bare output pattern accepts: a metavariable's classes, FAIL; NONE for any other pattern *)
+  fun acceptSorts (t : term) : string list option =
+    case t of
+      Con (n, []) =>
+        if String.isPrefix "$" n then (case RsParse.sortsOfMeta (String.extract (n, 1, NONE)) of [] => NONE | ss => SOME ss)
+        else if n = "FAIL" then SOME ["FAIL"] else NONE
+    | _ => NONE
+  (* a member at its last premise, of a declared tail rule, with nothing delayed: its conclusion is the premise's result *)
+  fun isTailMember (m : member) : bool =
+    #tail (#r m) andalso (case #prems m of [PJ _] => true | _ => false) andalso List.null (!(#delayed m))
+  (* a group's frame is dead for the judgement jc when every result jc can give is passed through unchanged: for each
+     output sort, the first member in rule order that handles it (by its pattern, or by the exception convention, which
+     returns the packet) is a tail member; an output pattern whose sorts are unknown keeps the frame *)
+  fun frameDead (group : member list, jc : jdecl) : bool =
+    case #outs jc of
+      [out] =>
+        (case acceptSorts out of
+           NONE => false
+         | SOME sorts =>
+             List.all (fn s =>
+               let fun first [] = false
+                     | first (m :: ms) =
+                         (case #prems m of
+                            PJ {call, ...} :: _ =>
+                              (case #outs call of
+                                 [pat] =>
+                                   (case acceptSorts pat of
+                                      NONE => false
+                                    | SOME ss =>
+                                        if List.exists (fn x => x = s) ss then isTailMember m
+                                        else if s = "Pack" andalso #packets jc andalso not (#exempt (#r m)) then true
+                                        else first ms)
+                               | _ => false)
+                          | _ => false)
+               in first group end) sorts)
+    | _ => false
+  fun stripDead (k : cont, jc : jdecl) : cont =
+    case k of
+      KTail {group, next, ...} => if frameDead (group, jc) then (framesStripped := !framesStripped + 1; stripDead (next, jc)) else k
+    | _ => k
+
   (* the output of a rule application *)
-  fun finish (m : member, outs : term list, sOut : term option, k) : bool =
+  fun finish (m : member, outs : term list, sOut : term option, k : cont) : bool =
     let
       fun retry [] = true
         | retry ((cnd, text) :: rest) =
@@ -330,9 +405,9 @@ struct
       val r = #r m
       val kids = if !keepDynDeriv orelse not (isDynamic (#key (#concl r))) then #kids m else []
       val d = D {rule = #number r, inst = #inst r, key = #key (#concl r), ins = #ins m, phrase = #phrase m, outs = outs, kids = kids}
-    in retry (List.rev (!(#delayed m))) andalso (applied := !applied + 1; k (outs, sOut, d)) end
+    in retry (List.rev (!(#delayed m))) andalso (applied := !applied + 1; apply (k, (outs, sOut, d))) end
 
-  fun conclude (m : member, k) : bool =
+  and conclude (m : member, k : cont) : bool =
     let
       val r = #r m
       val c = #concl r
@@ -342,8 +417,14 @@ struct
     in finish (m, outs, sOut, k) end
     handle B.Unknown _ => false | B.Undefined msg => (noteFail (m, "conclusion", msg); false)
 
+  (* deliver a result to a continuation: a function, or a frame's group of members *)
+  and apply (k : cont, r : term list * term option * deriv) : bool =
+    case k of
+      K f => f r
+    | KTail {group, jc, depth, next} => raise Deliver (group, jc, depth, next, r)
+
   (* run the leading side conditions of a member; NONE when one fails *)
-  fun advanceSides (m : member) : member option =
+  and advanceSides (m : member) : member option =
     case #prems m of
       PS {cond, kind, text, ...} :: rest =>
         (clearReason ();
@@ -354,12 +435,12 @@ struct
                        advanceSides {r = #r m, env = #env m, prems = rest, state = #state m, kids = #kids m, delayed = #delayed m, ins = #ins m, phrase = #phrase m, pos = #pos m}))
     | _ => SOME m
 
-  fun advance (m : member, state, kid) : member =
+  and advance (m : member, state, kid) : member =
     {r = #r m, env = #env m, prems = List.tl (#prems m), state = state, kids = #kids m @ [kid], delayed = #delayed m, ins = #ins m, phrase = #phrase m, pos = #pos m}
 
   (* unify a rule's conclusion phrase with the goal: a sequence X1 ... Xn of the production (open longstrid1 ... longstridn)
      stands for one argument Con ("seq", xs) of the goal, which binds X1, Xn and the vector X^(k) *)
-  fun unifyPhrase (env : env, pat : term, goal : term) : bool =
+  and unifyPhrase (env : env, pat : term, goal : term) : bool =
     let
       fun seqPair (p1, pn) =
         (case (p1, pn) of
@@ -386,12 +467,11 @@ struct
       | _ => Unify.unify (inst (env, pat), goal)
     end
 
-  fun solve (key : string, ins : term list, phrase : term, sIn : term option, depth : int, pos : int,
-             k : term list * term option * deriv -> bool) : bool =
+  and solve (key : string, ins : term list, phrase : term, sIn : term option, depth : int, pos : int, k : cont) : bool =
     let
       val rs = rulesFor key
       val pos = (case posOf phrase of SOME p => p | NONE => pos)
-      (* start every rule: unify its conclusion with the call *)
+      (* start every rule: unify its conclusion with the call (the phrase first: it is what tells the rules apart) *)
       val members =
         List.mapPartial (fn r =>
           let
@@ -402,14 +482,14 @@ struct
             fun unifyIns ([], []) = true
               | unifyIns (p :: ps, a :: rest) = Unify.unify (patternOf (inst (env, p)), a) andalso unifyIns (ps, rest)
               | unifyIns _ = false
-            val ok = unifyIns (#ins c, ins) andalso unifyPhrase (env, #phrase c, phrase) andalso
+            val ok = unifyPhrase (env, #phrase c, phrase) andalso unifyIns (#ins c, ins) andalso
                      (case (#st c, sIn) of (SOME (s, _), SOME st) => Unify.unify (inst (env, s), st) | _ => true)
           in
             if ok then
-              (if !trace then print (String.concat (List.tabulate (depth, fn _ => " ")) ^ "try rule " ^ Int.toString (#number r) ^ "." ^ Int.toString (#inst r) ^ " on " ^ Pretty.phrase phrase ^ "\n") else ();
+              (if !trace then print (String.concat (List.tabulate (Int.min (depth, 80), fn _ => " ")) ^ "try rule " ^ Int.toString (#number r) ^ "." ^ Int.toString (#inst r) ^ " on " ^ Pretty.phrase phrase ^ "\n") else ();
                SOME {r = r, env = env, prems = #prems r, state = sIn, kids = [], delayed = ref [], ins = ins, phrase = phrase, pos = pos})
             else (if !trace andalso (case (#phrase c, deref phrase) of (Con (f, _), Con (g, _)) => f = g | _ => false)
-                  then print (String.concat (List.tabulate (depth, fn _ => " ")) ^ "rule " ^ Int.toString (#number r) ^ "." ^ Int.toString (#inst r) ^ " does not match " ^ Pretty.phrase phrase ^ " (pattern " ^ toString (#phrase c) ^ ")\n") else ();
+                  then print (String.concat (List.tabulate (Int.min (depth, 80), fn _ => " ")) ^ "rule " ^ Int.toString (#number r) ^ "." ^ Int.toString (#inst r) ^ " does not match " ^ Pretty.phrase phrase ^ " (pattern " ^ toString (#phrase c) ^ ")\n") else ();
                   undoTo m0; NONE)
           end) rs
     in runGroup (members, depth, k) end
@@ -418,14 +498,26 @@ struct
   and solveFirst (key, ins, phrase, sIn, depth, pos) : (term list * term option * deriv) option =
     let
       val mk = Unify.mark ()
+      val saved = !dynBase
+      val _ = dynBase := mk
       val result = ref NONE
-      val ok = solve (key, ins, phrase, sIn, depth, pos, fn r => (result := SOME r; true))
+      (* the driver: a tail call or a frame delivery raised inside is run from here, after the stack has unwound *)
+      fun run (f : unit -> bool) : bool =
+        let
+          val again = ref NONE
+          val ok = f () handle TailCall (key', ins', phrase', sIn', depth', pos', k') =>
+                                 (again := SOME (fn () => solve (key', ins', phrase', sIn', depth', pos', k')); false)
+                             | Deliver (group, jc, depth', k', r) =>
+                                 (again := SOME (fn () => deliver (group, jc, #env (List.hd group), true, r, depth', k')); false)
+        in case !again of NONE => ok | SOME g => run g end
+      val ok = run (fn () => solve (key, ins, phrase, sIn, depth, pos, K (fn r => (result := SOME r; true))))
+      val _ = dynBase := saved
     in
       if ok then (Unify.truncate mk; !result) else NONE
     end
 
   (* members in rule order; those whose next premise is the same judgement call share one derivation of it *)
-  and runGroup ([] : member list, depth, k) = false
+  and runGroup ([] : member list, depth, k : cont) = false
     | runGroup (members, depth, k) =
         let
           val members = List.mapPartial advanceSides members
@@ -447,17 +539,51 @@ struct
                            (Unify.unify (patternOf (inst (env, List.hd (#outs call))), Con ("tys", List.rev acc)) orelse (noteFail (m1, text, mismatch (patternOf (inst (env, List.hd (#outs call))), Con ("tys", List.rev acc))); false)) andalso
                            runGroup ([{r = #r m1, env = env, prems = List.tl (#prems m1), state = #state m1, kids = kids', delayed = #delayed m1, ins = #ins m1, phrase = #phrase m1, pos = #pos m1}], depth, k)
                        | iter (ph :: phs, acc, kids') =
-                           solve (#key call, insE, ph, NONE, depth + 1, #pos m1, fn (outs, _, d) => iter (phs, List.hd outs :: acc, kids' @ [d]))
+                           solve (#key call, insE, ph, NONE, depth + 1, #pos m1, K (fn (outs, _, d) => iter (phs, List.hd outs :: acc, kids' @ [d])))
                    in iter (phrases, [], #kids m1) orelse (undoTo mk; runGroup (rest, depth, k)) end
                | PS _ :: _ => raise EngineError "side condition after advanceSides"
                | PJ {call, ...} :: _ =>
                    let
                      val (shared, others) = List.partition (fn m => case #prems m of PJ {call = c', ...} :: _ => sameCall (call, c') | _ => false) members
-                     val mk = Unify.mark ()
-                   in runShared (shared, depth, k) orelse (undoTo mk; runGroup (others, depth, k)) end)
+                   in
+                     if !dynamicPhase andalso isDynamic (#key call) andalso List.null others andalso List.exists isTailMember shared
+                        andalso (not (!keepDynDeriv) orelse depth >= !dynDerivCap)
+                     then runTail (shared, depth, k)
+                     else let val mk = Unify.mark ()
+                          in runShared (shared, depth, k) orelse (undoTo mk; runGroup (others, depth, k)) end
+                   end)
         end
 
-  and runShared (shared : member list, depth, k) : bool =
+  (* the judgement called by a tail member, in tail position: its result is the member's conclusion.  The group becomes a
+     frame of the continuation unless every result passes through it (frameDead), in which case the frames above that are
+     dead too are dropped; the trail above the enclosing judgement's entry (the bindings of this search's own
+     metavariables, which no failure needs restored: the dynamic phase never backtracks into a completed judgement) is
+     dropped; the member's record is not referenced afterwards.  The call is raised to the driver (solveFirst). *)
+  and runTail (shared : member list, depth, k : cont) : bool =
+    let
+      val m1 = List.hd shared
+      val (call, text) = (case #prems m1 of PJ {call, text, ...} :: _ => (call, text) | _ => raise EngineError "tail")
+      val jc = judgOf (#key call)
+      val env = #env m1
+      val args =
+        SOME (List.map (fn t => eval (inst (env, t))) (#ins call),
+              eval (inst (env, #phrase call)),
+              (case #st call of SOME (s, _) => SOME (eval (inst (env, s))) | NONE => if #state jc then #state m1 else NONE))
+        handle B.Unknown _ => NONE | B.Undefined msg => (noteFail (m1, text, msg); NONE)
+    in
+      case args of
+        NONE => false
+      | SOME (insE, phraseE, sIn') =>
+          let
+            val _ = tailCalls := !tailCalls + 1
+            val _ = if !keepDynDeriv then dynCapped := true else ()
+            val k' = if frameDead (shared, jc) then stripDead (k, jc)
+                     else (framesPushed := !framesPushed + 1; KTail {group = shared, jc = jc, depth = depth, next = k})
+            val _ = Unify.truncate (!dynBase)
+          in raise TailCall (#key call, insE, phraseE, sIn', depth + 1, #pos m1, k') end
+    end
+
+  and runShared (shared : member list, depth, k : cont) : bool =
     let
       val m1 = List.hd shared
       val (call, recursive, text) = (case #prems m1 of PJ {call, recursive, text, ...} :: _ => (call, recursive, text) | _ => raise EngineError "shared")
@@ -472,70 +598,75 @@ struct
       val phraseE = eval (inst (env, #phrase call))
       val sIn' = (case #st call of SOME (s, _) => SOME (eval (inst (env, s))) | NONE => if #state jc then #state m1 else NONE)
       val dyn = isDynamic (#key call)
-      fun withResult (f : term list * term option * deriv -> bool) : bool =
-        if dyn then (case solveFirst (#key call, insE, phraseE, sIn', depth + 1, #pos m1) of SOME r => f r | NONE => false)
-        else solve (#key call, insE, phraseE, sIn', depth + 1, #pos m1, f)
     in
-      withResult (fn (outs, sOut, d) =>
+      if dyn then (case solveFirst (#key call, insE, phraseE, sIn', depth + 1, #pos m1) of
+                     SOME r => deliver (shared, jc, envIn, dyn, r, depth, k)
+                   | NONE => false)
+      else solve (#key call, insE, phraseE, sIn', depth + 1, #pos m1, K (fn r => deliver (shared, jc, envIn, dyn, r, depth, k)))
+    end
+    handle B.Unknown _ => false
+         | B.Undefined msg => ((case shared of m :: _ => noteFail (m, (case #prems m of PJ {text, ...} :: _ => text | _ => "premise"), msg) | [] => ()); false)
+
+  (* the result of a shared judgement call, accepted into the members of its group *)
+  and deliver (shared : member list, jc : jdecl, envIn : env, dyn : bool, (outs, sOut, d), depth, k : cont) : bool =
+    let
+      (* dynamic objects never contain unification variables (and may be huge DAGs): no walk *)
+      val ground = dyn orelse List.all Unify.isGround outs
+      (* accept the result into one member: its output patterns, its state, its recursion policy *)
+      fun accept (m : member) : member option =
         let
-          (* dynamic objects never contain unification variables (and may be huge DAGs): no walk *)
-          val ground = dyn orelse List.all Unify.isGround outs
-          (* accept the result into one member: its output patterns, its state, its recursion policy *)
-          fun accept (m : member) : member option =
-            let
-              val envM = #env m
-              val (callM, recM, textM) = (case #prems m of PJ {call, recursive, text, ...} :: _ => (call, recursive, text) | _ => raise EngineError "member")
-              val outPats = List.map (fn t => patternOf (inst (envM, t))) (#outs callM)
-              val _ = clearReason ()
-              val ok = List.length outPats = List.length outs andalso Unify.unifyList (outPats, outs)
-            in
-              if ok then
-                let
-                  val okRec = (case recM of
-                                 SOME (v, pol) =>
-                                   let val sk = varFor (envIn, v) val real = varFor (envM, v)
-                                   in if pol = "equal" then Unify.unify (sk, real) else Modules.agreeTyNames (sk, real) end
-                               | NONE => true)
-                  val okSt = (case #st callM of SOME (_, s') => (case sOut of SOME so => Unify.unify (inst (envM, s'), so) | NONE => true) | NONE => true)
-                  val state' = (case #st callM of SOME _ => #state m | NONE => if #state jc then sOut else #state m)
-                in if okRec andalso okSt then (syncVectors envM; SOME (advance (m, state', d)))
-                   else (noteFail (m, textM, takeReason ("failed: " ^ textM)); NONE) end
-              else
-                (if dyn then () else
-                   (case (outPats, outs) of
-                      ([p], [ov]) => noteFail (m, textM, mismatch (p, ov))
-                    | _ => noteFail (m, textM, mismatch (Con ("tuple", outPats), Con ("tuple", outs))));
-                 NONE)
-            end
-          fun isPacket () = #packets jc andalso (case outs of [pk] => isPack pk | _ => false)
-          (* the exception convention: a member whose pattern rejects a packet returns the packet (rule 104 exempt) *)
-          fun abortWith (m : member) =
-            finish (m, [List.hd outs], (case (#prems m) of PJ {call = cm, ...} :: _ => (case #st cm of SOME _ => sOut | NONE => if #state jc then sOut else #state m) | _ => sOut), k)
-          fun sequential [] = false
-            | sequential (m :: ms) =
-                let val mk = Unify.mark ()
-                in (case accept m of
-                      SOME m' => runGroup ([m'], depth, k)
-                    | NONE => isPacket () andalso not (#exempt (#r m)) andalso abortWith m)
-                   orelse (undoTo mk; sequential ms)
-                end
+          val envM = #env m
+          val (callM, recM, textM) = (case #prems m of PJ {call, recursive, text, ...} :: _ => (call, recursive, text) | _ => raise EngineError "member")
+          val outPats = List.map (fn t => patternOf (inst (envM, t))) (#outs callM)
+          val _ = clearReason ()
+          val ok = List.length outPats = List.length outs andalso Unify.unifyList (outPats, outs)
         in
-          if ground then
-            (* all members keep their bindings (the result is ground, so they do not interfere); packets abort in order *)
+          if ok then
             let
-              fun collect ([], acc) = runGroup (List.rev acc, depth, k)
-                | collect (m :: ms, acc) =
-                    let val mk = Unify.mark ()
-                    in case accept m of
-                         SOME m' => collect (ms, m' :: acc)
-                       | NONE => (undoTo mk;
-                                  if isPacket () andalso not (#exempt (#r m)) then
-                                    (let val mk2 = Unify.mark () in abortWith m orelse (undoTo mk2; collect (ms, acc)) end)
-                                  else collect (ms, acc))
-                    end
-            in collect (shared, []) end
-          else sequential shared
-        end)
+              val okRec = (case recM of
+                             SOME (v, pol) =>
+                               let val sk = varFor (envIn, v) val real = varFor (envM, v)
+                               in if pol = "equal" then Unify.unify (sk, real) else Modules.agreeTyNames (sk, real) end
+                           | NONE => true)
+              val okSt = (case #st callM of SOME (_, s') => (case sOut of SOME so => Unify.unify (inst (envM, s'), so) | NONE => true) | NONE => true)
+              val state' = (case #st callM of SOME _ => #state m | NONE => if #state jc then sOut else #state m)
+            in if okRec andalso okSt then (syncVectors envM; SOME (advance (m, state', d)))
+               else (noteFail (m, textM, takeReason ("failed: " ^ textM)); NONE) end
+          else
+            (if dyn then () else
+               (case (outPats, outs) of
+                  ([p], [ov]) => noteFail (m, textM, mismatch (p, ov))
+                | _ => noteFail (m, textM, mismatch (Con ("tuple", outPats), Con ("tuple", outs))));
+             NONE)
+        end
+      fun isPacket () = #packets jc andalso (case outs of [pk] => isPack pk | _ => false)
+      (* the exception convention: a member whose pattern rejects a packet returns the packet (rule 104 exempt) *)
+      fun abortWith (m : member) =
+        finish (m, [List.hd outs], (case (#prems m) of PJ {call = cm, ...} :: _ => (case #st cm of SOME _ => sOut | NONE => if #state jc then sOut else #state m) | _ => sOut), k)
+      fun sequential [] = false
+        | sequential (m :: ms) =
+            let val mk = Unify.mark ()
+            in (case accept m of
+                  SOME m' => runGroup ([m'], depth, k)
+                | NONE => isPacket () andalso not (#exempt (#r m)) andalso abortWith m)
+               orelse (undoTo mk; sequential ms)
+            end
+    in
+      if ground then
+        (* all members keep their bindings (the result is ground, so they do not interfere); packets abort in order *)
+        let
+          fun collect ([], acc) = runGroup (List.rev acc, depth, k)
+            | collect (m :: ms, acc) =
+                let val mk = Unify.mark ()
+                in case accept m of
+                     SOME m' => collect (ms, m' :: acc)
+                   | NONE => (undoTo mk;
+                              if isPacket () andalso not (#exempt (#r m)) then
+                                (let val mk2 = Unify.mark () in abortWith m orelse (undoTo mk2; collect (ms, acc)) end)
+                              else collect (ms, acc))
+                end
+        in collect (shared, []) end
+      else sequential shared
     end
     handle B.Unknown _ => false
          | B.Undefined msg => ((case shared of m :: _ => noteFail (m, (case #prems m of PJ {text, ...} :: _ => text | _ => "premise"), msg) | [] => ()); false)

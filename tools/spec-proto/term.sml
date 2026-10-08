@@ -85,9 +85,15 @@ struct
                | GREATER => (k', v') :: go rest)
     in go m end
   fun mapFind (m, k) =
-    let fun go [] = NONE
-          | go ((k', v') :: rest) = if equal (k, k') then SOME v' else go rest
-    in go m end
+    case deref k of
+      Str s =>      (* an identifier key: string equality down the list (the common lookup, E(longvid) in a large E) *)
+        let fun go [] = NONE
+              | go ((k', v') :: rest) = (case deref k' of Str s' => if s = s' then SOME v' else go rest | _ => go rest)
+        in go m end
+    | _ =>
+        let fun go [] = NONE
+              | go ((k', v') :: rest) = if equal (k, k') then SOME v' else go rest
+        in go m end
   fun mapPlus (m1, m2) = List.foldl (fn ((k, v), m) => mapInsert (m, k, v)) m1 m2   (* m1 + m2 *)
   fun mapOf m = Map (List.foldl (fn ((k, v), acc) => mapInsert (acc, k, v)) [] m)
 

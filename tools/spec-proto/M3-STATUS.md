@@ -1,3 +1,11 @@
+# M3: the oracle over the Core, and the gate's loops
+
+Two passes: the first (below) made the engine an oracle over the Core and
+found the three loop programs infeasible; the second (*M3, second engine
+pass: the loops and the feasibility condition*, at the end of this file)
+answered that finding with the tail-call schema of D7 and wrote the verdict
+against the feasibility condition.
+
 # M3, first engine pass: the oracle over the Core
 
 The H1 prototype engine is an oracle of `tests/run-spec.sh`
@@ -223,3 +231,258 @@ both keep it; `err.tyvar_unbound_type` depends on it.
    type whose constructors do not admit it (rule 19 before `maximises`);
    evaluating `TE maximises equality` right after the datbind premise
    removes it.
+
+# M3, second engine pass: the loops and the feasibility condition
+
+Date: 2026-10-08, worktree `runespec` at 4f648c43 plus this pass
+(uncommitted). The item: the three Core programs the first pass could not
+run (`dec.fun.clauses_astra-tail-loop`, a million calls;
+`dec.fun.clauses_astra-tail-tuple`, a hundred thousand; `exp.while_loop`, a
+million iterations), which decide the roadmap's gate. Everything below was
+measured on this machine under the worktree's rules (`ulimit -v 3000000`,
+nice 19, `/usr/bin/time -f '%e %M'`; the harness with `-j 4`).
+
+    sh tools/spec-proto/build.sh
+    sh tests/run-spec.sh --oracle "sh tests/spec/oracle-runespec.sh" --out tests/out/spec-proto/harness2 -j 4 --only tests/out/spec-proto/core-152.txt   # tests/out/spec-proto/core2.log
+    ... --only tests/out/spec-proto/err-67.txt   # err2.log;  --only mod-15.txt   # mod2.log
+
+## Where the memory went
+
+The three programs, run as the first pass ran them (the engine of 4f648c43,
+the oracle wrapper): `tail-tuple` 239 s and 3.0 GB, `Out of memory` (the
+first pass saw 76 s: the time of a run that dies in the collector varies
+with what the machine is doing; the memory does not). To see the shape,
+the same loops scaled to 10^3 and 10^4 iterations (the programs under
+`tests/out/spec-proto/`'s scratch copies; `@MLton gc-summary --` for the
+collector's figures, `--count` for the engine's):
+
+| iterations | wall | max heap | max stack | GC | rule attempts | unifications |
+|---|---|---|---|---|---|---|
+| tail-loop 10^3 | 1.06 s | 485 MB | 7.4 MB | 33 % | 458 per iteration | 1043 per iteration |
+| tail-loop 10^4 | 8.5 s | 2.48 GB | 58 MB | 22 % | 458 per iteration | 940 per iteration |
+| tail-tuple 10^4 | 10.0 s | 2.61 GB | 59 MB | 28 % | 441 | 953 |
+| while_loop 10^4 | 12.5 s | 3.04 GB (the limit) | 60 MB | 29 % | 566 | 1259 |
+
+So about 200-250 KB of heap and 6 KB of stack are retained per iteration,
+and the time per iteration (0.85 ms at 10^3) grows with the heap (1.0-1.25
+ms at 10^4: the collector copies the whole live set at every major
+collection). An iteration of the loop is some 35-45 nested dynamic
+judgements (`loop (n-1)` is rule 102, whose match is rule 109, whose body
+is rule 112, whose `if` is another application of rules 102/109/112 with
+rule 111 for the second match rule, and so on down to the next call), none
+of which completes before the loop ends, because the big-step derivation of
+a loop is as deep as the loop. What each nesting kept:
+
+- the SML stack: `solveFirst` is called from `runShared` for every
+  judgement premise and returns only when the premise has a derivation, so
+  the frames of `solve`/`runGroup`/`runShared`/`solveFirst`/`deliver` of
+  every open judgement are live: ~150 bytes a judgement, the 6 KB per
+  iteration above (3 per cent of the total);
+- the trail: `solveFirst` truncates the trail only when its judgement
+  completes, so every binding made on the way down stayed (the conclusion
+  unification of every rule tried, the acceptance of every result into its
+  members): the 10^4 loop reached a trail of some 400,000 entries, each a
+  cons cell, a pair and the saved variable record, ~70 bytes;
+- the members of every open rule group (the seven application rules 97-103
+  all unify with `exp atexp` and all stay members until the operator's
+  value is known; each member a record with its metavariable environment,
+  its remaining premises, its `kids` list, which `advance` extended with a
+  derivation node per completed premise even when no derivation was kept),
+  and the continuation closures of `runShared` holding them;
+- the instantiated inputs of every open premise: rule 112's `E + VE` and
+  rule 102's `E' + Rec VE` each copy the prefix of the environment's
+  value map (`mapPlus` over an association list of 200 entries, the
+  prelude's) up to the insertion point, ~100 cons cells, which the member
+  then references.
+
+The state map is not where the memory went: `exp.while_loop`'s state has
+three addresses (the prelude allocates none), so `s + {a |-> v}` copies
+at most three cells per assignment and the old state is garbage as soon as
+the assignment's rule concludes. The association list stays; a program
+with thousands of live addresses (an array of references) would want the
+balanced map of `src/util/ordmap.sml`, and nothing in the Core rows does.
+
+## The tail-call schema
+
+What the dynamic phase allows (`engine.sml`, the comment at `cont`): it is
+deterministic (a judgement's first derivation is its only one, and its
+inputs are ground), so once a rule's earlier premises are done nothing in
+the search will be undone, and the last premise can be run in place of the
+rule. The schema, in three parts:
+
+1. **Declared and inferred.** `spec/sml97/core.rs`, section `execution`,
+   gained one line per rule: `tail rule N` for the 21 Core rules whose
+   last premise is a judgement whose outputs are the conclusion's outputs,
+   written without an operation, and whose state passes through (the
+   convention's threading, or the same metavariable on both sides): 93, 94,
+   96, 102, 104, 105, 109, 110, 111, 112, 113, 118, 120, 124, 139, 141,
+   142, 143, 144, 146, 148 (23 instances after option expansion). The
+   loader infers the same shape from the rule text (`RsParse.tailShape`)
+   and `--check-spec` prints both sets against each other: the shape fits
+   33 dynamic rules, the 21 declared and 12 of the Modules dynamic rules
+   (150, 154-156, 158, 162, 164, 173, 183-186), which are left for the
+   Modules pass to declare; a rule declared but not of the shape would be
+   a WARNING and is not run as a tail call. The text declares, the
+   inference checks, as the roadmap prefers.
+2. **The call.** When every member of a rule group that shares the next
+   judgement call is at its last premise or sibling to one that is
+   (`isTailMember`: a declared rule, one premise left, nothing delayed),
+   the engine does not wrap a continuation: the group becomes a frame of
+   the continuation only if some result of the called judgement would
+   not pass through it unchanged (`frameDead`: for each sort the
+   judgement's output can have, by the `metavars` classes, the first
+   member in rule order that handles it, by its pattern or by the packet
+   convention, must be a tail member; rule 103 needs the match's `FAIL`,
+   111 the mrule's, 105 and 106 the exempt rule 104's packet), and at
+   every tail call the frames above that are dead for the called
+   judgement are dropped (`stripDead`: a call to `exp` cannot return
+   `FAIL`, so the frames waiting for a `FAIL` are gone). The trail is
+   truncated to the entry of the enclosing judgement (`Engine.dynBase`),
+   the member's record is released, and the call itself is raised to the
+   driver loop of the innermost `solveFirst` (`Engine.TailCall`), as is a
+   result delivered to a frame (`Engine.Deliver`), so that the SML stack
+   unwinds: it then holds only the premises not in tail position, which
+   is the program's syntactic nesting. The continuation is data (`K` of
+   a function for the static phase, `KTail` of a frame), so the static
+   phase is untouched: it still builds its derivations and backtracks.
+3. **The derivation.** No node is built for a rule run as a tail call.
+   With `--derive dyn` the schema is off below `--derive-cap` (default
+   1000): a small program's tree is complete and identical to the first
+   pass's (178 nodes on a three-call loop, both binaries), and a deep one
+   prints the tree to the cap and then `(dynamic derivation capped at
+   depth N: ...)`, which is D7's trees on demand and capped.
+
+Two smaller engine changes came with it, both invisible in the rule text:
+`solve` unifies a rule's conclusion phrase before its inputs (the phrase is
+what tells the rules apart, so a rule that does not apply costs one failed
+constructor comparison and no binding), and the metavariable, operator and
+lookup checks no longer allocate (`varForMeta`, `isOpName`, `mapFind`'s
+string path, `sortOk`'s phrase-class test), after a profile of the loop
+(`mlton -profile time`) showed a flat picture: `deref` 9 %, the collector
+10 %, string allocation and comparison 16 %, `sortOk` 8 %, `inst` 4 %,
+lookups 7 %.
+
+## The three loops, before and after
+
+Before: the first pass's table (61-77 s, 3.0 GB, `Out of memory`, the
+program never finishing). After, the engine of this pass:
+
+| program | iterations | wall | RSS | tail calls | frames kept / dropped | trail max |
+|---|---|---|---|---|---|---|
+| `dec.fun.clauses_astra-tail-loop` | 10^6 | 308.7 s | 50 MB | 37.0 M | 9.0 M / 9.0 M (3.0 M at a call) | 7,781 |
+| `dec.fun.clauses_astra-tail-tuple` | 10^5 | 37.9 s | 50 MB | 3.1 M | 0.7 M / 0.7 M (0.2 M at a call) | 7,781 |
+| `exp.while_loop` | 10^6 | 368.8 s | 50 MB | 43.0 M | 11.0 M / 11.0 M (6.0 M at a call) | 7,781 |
+
+(Standalone runs of the oracle binary with `--count` under a 900 s limit,
+the three at once; the wall times are the dynamic phase to within 0.3 s.
+"Frames dropped" counts the frames released when their result arrived or,
+in parentheses, at a later call to `exp` that could not return what they
+waited for; the two figures are equal because no frame survives an
+iteration. The rule attempts: 458 million, 44 million and 566 million.)
+
+The space is bounded: the scaled loops have a maximum heap of 31 MB and a
+stack of 1.1 MB at 10^3 and at 10^4 iterations alike (the RSS of 50-65 MB
+is the loaded spec, the prelude and the collector's headroom), the trail
+never exceeds the static phase's 7,781 entries, the collector takes 10 per
+cent, and each iteration drops the ~9 frames it pushes (3-6 at the next
+call to `exp`, the rest when their result arrives). The time per iteration
+is 0.30-0.38 ms, 2.5-3 times less than before, which is still some 35-45
+judgements and 450 rule attempts an iteration at about 8 microseconds a
+judgement: a million iterations is five to six minutes. All three print
+the right answer.
+
+## The Core harness, before and after
+
+| | first pass | this pass |
+|---|---|---|
+| Core rows, 152 programs | 140 / 12 / 0 / 0 | **141 / 11 / 0 / 0** |
+| errors, 67 | 50 / 13 / 4 / 0 | 50 / 13 / 4 / 0 (17.1 s with the mod row, max 0.25 s) |
+| mod, 15 | 2 / 13 / 0 / 0 | 2 / 13 / 0 / 0 |
+| total machine time, 152 | 248 s | 744 s with the three loops run to the end (31.3 + 35.2 + 308.7 + 368.8); the harness's own figure is 694 s, its wrapper cutting the two 10^6 loops at 300 s |
+| median, maximum | 0.21 s, 76.5 s | 0.18 s, 368.8 s |
+| the 149 without the three loops: total, median, maximum | 41.4 s, 0.21 s, 4.84 s | 31.3 s, 0.18 s, 3.48 s |
+| maximum RSS | 3.0 GB (the limit) | 151 MB |
+
+The pass count rose by one (`tail-tuple`); the other 140 pass as before,
+with the same output, warnings and exit codes; the 11 failures are the
+first pass's by cause less the tuple loop: the two 10^6 loops are the
+oracle wrapper's 300 s timeout (`oracle failure`), and the rest are the
+readings and the Basis gaps below. `dec.fun.clauses_multi` (`fib 20`) went
+from 4.84 s to 3.5 s; the 149 together from 41.4 s to 31.3 s, the median
+from 0.21 s to 0.18 s (the phrase-first unification and the allocation-free
+checks reach every program).
+
+## The feasibility condition at M3
+
+The condition (`docs/plans/specification.md`, M3): H1 is infeasible if a
+Core program of `tests/lang` needs more than a minute or more than two
+gigabytes, or the Core programs together do not fit `make check`'s budget
+of about three minutes.
+
+**Memory: met.** No Core program needs more than 151 MB (the three loops 50 MB); the three loops
+run in bounded space, and the mechanism D7 anticipated (the dynamic
+derivation not kept, the engine in bounded space where the rules allow it)
+is the declared tail-call schema above, 21 lines of `execution` and no
+change to a rule.
+
+**Time: not met by two programs.** `tail-tuple` (10^5 iterations) takes
+37.9 s; `tail-loop` and `while_loop` (10^6 iterations) take
+308.7 s and 368.8 s, over the minute, and they alone put the
+152 programs' machine time at 744 s (12.4 minutes) against the three-minute budget;
+the other 150 take 66.5 s together (31.3 s without the tuple loop), median
+0.18 s, maximum 35.2 s (3.5 s without it), which is well inside it. So the verdict is: **feasible in space, and in
+time for every Core program but the two million-iteration loops, which
+are a factor of five to six off the minute.** The shape is no longer the
+cause (an iteration keeps nothing); what remains is the constant: the
+engine interprets each rule at each step by instantiating its patterns
+and unifying, ~8 microseconds a judgement over a flat profile, and the two
+loops run 35-45 million judgements. What would close the gap is not in
+the rule text either: rules indexed by the phrase constructor of their
+conclusion (the seven application rules and the six other `exp` rules are
+all tried on every `exp`), metavariable slots resolved at load time
+instead of named environments and sort strings at every binding, and the
+environment as a balanced map (`E + VE` copies 100 cells of the prelude's
+value environment at every rule 112). Those are engine work of the kind
+M4 does when it writes the tool proper, and the gate's numbers should be
+taken again there; until then, the owner's decision whether two loop
+programs at a few minutes each are within "about three minutes for
+everything" (they can be skipped in `make check`'s list as HaMLet's are)
+is what the gate turns on.
+
+## The readings written (the Rune layer carries Rune's)
+
+`spec/sml97/core.rs`, section `reading`, four entries, each naming the
+book's choice and Rune's and the program that shows it; the programs stay
+failing with the reason "reading, Rune layer":
+
+- `126.rebind` "a val rec whose pattern is a constructor does not rebind
+  it" (rule 126 as written; `dec.fun.clauses_astra-function-clause-constructor-shadow`,
+  `exp.fn_astra-constructor-scope`);
+- `E.negation` "~ is overloaded on realint" (Figure 27;
+  `ty.overload.default_wordneg`);
+- `4.11.records` gained the other reading, Rune's resolution by later
+  uses (`ty.record.flex_program`);
+- `4.4.closed` "the type function of a typbind or datbind is closed" (the
+  1990 sentence the 1997 revision deleted; Rune, HaMLet and this oracle
+  keep it; `err.tyvar_unbound_type`).
+
+The five Basis gaps (`lex.int64_literals`, `ty.overload.literal_real32`,
+`ty.overload.literal_wide`, `ty.eqtype_basic`,
+`ty.overload.literal_intinf`) stay for M7. Rules 187-189 are not run from
+their text: the negated premise of 187, `plus` on `Basis (+) (B_STAT, B_DYN)`
+and the `|-STAT`/`|-DYN` keys are a day's work, not two hours, and
+reading 8.batch makes rules 187 and 188 the Rune layer's to replace
+anyway; `main.sml`'s loop stays, listed.
+
+## What is left for the Modules pass
+
+In the order of the first pass's list: item 1 (Modules, M3-TODO 13-23,
+which decides the 13 mod and 13 err failures), unchanged; the 12 Modules
+dynamic rules of the tail shape to declare once they run from the text;
+item 5 (the initial basis from the parsed `basis` section, reading E.scon,
+the `where` interpreter or the honest count); item 6 (rules 187-189 and
+the derivation export of M3's brief); item 7 (the equality attribute of a
+datatype's fresh name); and, from this pass, the engine's constant if the
+owner wants the two loops under the minute before M4: rule indexing by
+phrase constructor, resolved metavariable slots, the environment as a
+balanced map.

@@ -64,7 +64,7 @@ struct
       val t0 = !E.attempts
       val _ = E.lastFailure := NONE
       val _ = E.dynamicPhase := false
-      val ok = E.solve (key, [if key = "static/dec" then cOf b else b], phrase, NONE, 0, posOfPhrase phrase, fn (outs, _, d) =>
+      val ok = E.solve (key, [if key = "static/dec" then cOf b else b], phrase, NONE, 0, posOfPhrase phrase, E.K (fn (outs, _, d) =>
                  let val e = List.hd outs
                      val openRow = defaultVars e
                      val pendingFail = E.resolvePending ()
@@ -81,7 +81,7 @@ struct
                        raise Rejected (posOfPhrase phrase, "the declaration contains a type variable that cannot be generalised (rule 87: tyvars B'' = {}): " ^ String.concatWith ", " (List.map toString free))
                      else (if !checkWarnings then warnings := Exhaust.check d else ();
                            result := SOME (Unify.resolve e); true)
-                 end)
+                 end))
       val _ = staticAttempts := !staticAttempts + (!E.attempts - t0)
     in
       if ok then valOf (!result)
@@ -94,6 +94,7 @@ struct
     let
       val t0 = !E.attempts
       val _ = E.dynamicPhase := true
+      val _ = E.dynCapped := false
       val r = E.solveFirst (key, [if key = "dynamic/dec" then eOfB b else b], phrase, SOME s, 0, posOfPhrase phrase)
       val _ = E.dynamicPhase := false
       val _ = dynAttempts := !dynAttempts + (!E.attempts - t0)
@@ -102,7 +103,9 @@ struct
         SOME (outs, sOut, d) =>
           let val (n, dp) = E.stats d
           in dynNodes := !dynNodes + n; dynDepth := Int.max (!dynDepth, dp);
-             if !deriveDyn then Deriv.printTree (print, d) else ();
+             if !deriveDyn then (Deriv.printTree (print, d);
+                                 if !E.dynCapped then print ("(dynamic derivation capped at depth " ^ Int.toString (!E.dynDerivCap) ^ ": the judgements called in tail position below it are not shown; --derive-cap N)\n") else ())
+             else ();
              (List.hd outs, case sOut of SOME s' => s' | NONE => s)
           end
       | NONE => raise Rejected (posOfPhrase phrase, "evaluation failed: no dynamic rule applies")
@@ -206,6 +209,17 @@ struct
       val _ = line ("execution: " ^ Int.toString (List.length (!P.modes)) ^ " mode lines, " ^ Int.toString (List.length (!P.premTable)) ^ " premise entries, " ^
                     Int.toString (List.length (!P.recursiveTable)) ^ " recursive")
       val _ = line ("conventions: " ^ Int.toString (List.length (!P.conventions)) ^ (if List.null (!P.exempt) then "" else "; exempt rules " ^ String.concatWith " " (List.map Int.toString (!P.exempt))))
+      (* the tail-call schema: the rules the text declares against the rules of the shape *)
+      val declared = !P.tailDeclared
+      val shaped = List.filter P.tailShapeOf rs
+      val shapedNumbers = List.foldl (fn (r, acc) => if List.exists (fn n => n = #number r) acc then acc else acc @ [#number r]) [] shaped
+      val notShaped = List.filter (fn n => not (List.exists (fn m => m = n) shapedNumbers)) declared
+      val notDeclared = List.filter (fn n => not (List.exists (fn m => m = n) declared)) shapedNumbers
+      val _ = line ("tail calls (execution `tail rule`): " ^ Int.toString (List.length declared) ^ " rules declared, " ^
+                    Int.toString (cnt #tail rs) ^ " instances run under the schema; the shape (a last judgement premise whose outputs and state are the conclusion's) fits " ^
+                    Int.toString (List.length shapedNumbers) ^ " dynamic rules, " ^ Int.toString (List.length shaped) ^ " instances: " ^ String.concatWith " " (List.map Int.toString shapedNumbers))
+      val _ = if List.null notShaped then () else line ("  WARNING: declared tail but not of the shape (not run as tail calls): " ^ String.concatWith " " (List.map Int.toString notShaped))
+      val _ = if List.null notDeclared then () else line ("  of the shape but not declared: " ^ String.concatWith " " (List.map Int.toString notDeclared))
       val _ = line ("readings: " ^ Int.toString (List.length (!P.readings)) ^ ": " ^ String.concatWith "; " (List.map #name (!P.readings)))
       val _ = line ("restrictions: " ^ Int.toString (List.length (!P.restrictions)) ^ " (" ^ Int.toString (cnt #warning (!P.restrictions)) ^ " warnings): " ^
                     String.concatWith " " (List.map (fn r => #name r ^ (if #warning r then "(w)" else "")) (!P.restrictions)))
@@ -238,6 +252,7 @@ struct
         | parse ("--derive" :: "dyn" :: r, acc, oa) = (deriveDyn := true; parse (r, acc, oa))
         | parse ("--derive" :: "both" :: r, acc, oa) = (deriveStatic := true; deriveDyn := true; parse (r, acc, oa))
         | parse ("--latex" :: n :: r, acc, oa) = (latexRules := valOf (Int.fromString n) :: !latexRules; parse (r, acc, oa))
+        | parse ("--derive-cap" :: n :: r, acc, oa) = (E.dynDerivCap := valOf (Int.fromString n); parse (r, acc, oa))
         | parse ("--count" :: r, acc, oa) = (count := true; parse (r, acc, oa))
         | parse ("--trace" :: r, acc, oa) = (E.trace := true; parse (r, acc, oa))
         | parse ("--static-only" :: r, acc, oa) = (staticOnly := true; parse (r, acc, oa))
@@ -329,7 +344,8 @@ struct
                  eprint ("count: static-nodes=" ^ Int.toString (!staticNodes) ^ " static-depth=" ^ Int.toString (!staticDepth) ^
                          " dyn-nodes=" ^ Int.toString (!dynNodes) ^ " dyn-depth=" ^ Int.toString (!dynDepth) ^
                          " static-attempts=" ^ Int.toString (!staticAttempts) ^ " dyn-attempts=" ^ Int.toString (!dynAttempts) ^
-                         " unifications=" ^ Int.toString (!Unify.unifications) ^
+                         " unifications=" ^ Int.toString (!Unify.unifications) ^ " trail-max=" ^ Int.toString (!Unify.trailMax) ^
+                         " tail-calls=" ^ Int.toString (!E.tailCalls) ^ " frames=" ^ Int.toString (!E.framesPushed) ^ " stripped=" ^ Int.toString (!E.framesStripped) ^
                          " rules=" ^ Int.toString (List.length (!RsParse.rules)) ^ " builtins=" ^ Int.toString B.count ^ " apply=" ^ Int.toString Basis.applyCount ^
                          " ms-load=" ^ tLoad ^ " ms-prelude=" ^ tPrelude ^ " (static " ^ tPreludeStatic ^ ", dynamic " ^ tPreludeDyn ^ ")" ^
                          " ms-static=" ^ Real.fmt (StringCvt.FIX (SOME 1)) (!staticMs) ^ " ms-dynamic=" ^ Real.fmt (StringCvt.FIX (SOME 1)) (!dynMs) ^ " ms-total=" ^ tEnd ^ "\n")

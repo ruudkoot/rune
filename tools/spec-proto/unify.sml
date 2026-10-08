@@ -10,7 +10,8 @@ struct
   val trailLen = ref 0
   type mark = int
   fun mark () : mark = !trailLen
-  fun setVar (r : mvar ref, m : mvar) = (trail := (r, !r) :: !trail; trailLen := !trailLen + 1; r := m)
+  val trailMax = ref 0          (* the longest the trail has been (the --count line) *)
+  fun setVar (r : mvar ref, m : mvar) = (trail := (r, !r) :: !trail; trailLen := !trailLen + 1; if !trailLen > !trailMax then trailMax := !trailLen else (); r := m)
   fun undo (m : mark) =
     while !trailLen > m do
       (case !trail of
@@ -85,7 +86,7 @@ struct
        | "tyseq" => (case t' of Con ("tys", _) => true | _ => false)
        | "tyvarseq" => (case t' of Con ("tys", _) => true | _ => false)
        | s => if List.exists (fn c => c = s) (!phraseClasses)
-              then (case t' of Con (c, _) => String.isPrefix (s ^ "/") c | _ => false)  (* a phrase class: the constructor's prefix *)
+              then (case t' of Con (c, _) => String.size c > String.size s andalso String.sub (c, String.size s) = #"/" andalso String.isPrefix s c | _ => false)  (* a phrase class: the constructor's prefix *)
               else true
       )
   fun sortsOk ([], _) = true

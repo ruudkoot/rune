@@ -125,6 +125,7 @@ struct
   val recursiveTable : (term * string * string) list ref = ref []   (* premise pattern, metavar, policy *)
   val stateClass = ref "State"
   val exempt : int list ref = ref []
+  val tailDeclared : int list ref = ref []     (* execution: `tail rule N`, the rules run under the tail-call schema (D7) *)
   val curSem = ref "static"
   val warnings : string list ref = ref []
   val modeViolations : string list ref = ref []
@@ -886,6 +887,30 @@ struct
         | dots (x :: rest) = x :: dots rest
     in dots (glue ps) end
 
+  (* the tail-call schema (D7; engine.sml, runTail): a dynamic rule whose last premise is a judgement whose outputs,
+     written without an operation, are the conclusion's outputs, and whose state passes through (the convention's
+     threading, or the same metavariable on both sides); the engine then calls the premise in tail position.  The text
+     declares the rules (`tail rule N` in execution); the shape is the check --check-spec reports. *)
+  fun noOps (t : term) : bool =
+    case t of
+      Con (f, xs) => not (String.isPrefix "@" f) andalso List.all noOps xs
+    | Map kvs => List.all (fn (k, v) => noOps k andalso noOps v) kvs
+    | _ => true
+  fun tailShape (sem : string, prems : prem list, c : jcall) : bool =
+    sem = "dynamic" andalso
+    (case List.rev prems of
+       PJ {call, recursive = NONE, ...} :: _ =>
+         not (#neg call) andalso #outs call = #outs c andalso not (List.null (#outs c)) andalso List.all noOps (#outs c) andalso
+         (case (#st call, #st c) of
+            (NONE, NONE) => true
+          | (SOME (_, s1), SOME (_, s2)) => s1 = s2 andalso isMeta s2
+          | _ => false) andalso
+         (case (findJudg (#key call), findJudg (#key c)) of
+            (SOME jc, SOME j) => #state jc = #state j orelse (not (#state jc) andalso #state j)
+          | _ => false)
+     | _ => false)
+  fun tailShapeOf (r : rule) : bool = tailShape (#sem r, #prems r, #concl r)
+
   (* the premise-kind table of the execution section *)
   fun matchPattern (pat : term, t : term) : bool =
     case (pat, t) of
@@ -965,7 +990,7 @@ struct
           end) (splitPrems premToks)
     in
       {number = number, label = label, name = name, inst = inst, sem = sem, prems = prems, concl = concl, comment = comment,
-       lines = lines, exempt = List.exists (fn n => n = number) (!exempt), outFresh = [], file = file}
+       lines = lines, exempt = List.exists (fn n => n = number) (!exempt), outFresh = [], tail = false, file = file}
     end
 
   val droppedRules = ref 0
@@ -1052,6 +1077,12 @@ struct
                  in premTable := !premTable @ [(cond, kind, after)] end
              end
          | (Id "equality", _) :: _ => ()
+         | (Id "tail", _) :: (Id "rule", _) :: rest =>
+             let fun go ((Num n, _) :: r) = n :: go r | go ((Sym ",", _) :: r) = go r | go _ = []
+             in case go rest of
+                  [] => warn ("execution: tail rule without a number: " ^ l)
+                | ns => tailDeclared := !tailDeclared @ ns
+             end
          | [] => ()
          | _ => warn ("execution: unknown line: " ^ l)
       end handle Parse m => warn ("execution: " ^ m ^ " in: " ^ l)) body
@@ -1271,7 +1302,8 @@ struct
       val fresh = unknown outs
     in
       {number = #number r, label = #label r, name = #name r, inst = #inst r, sem = #sem r, prems = prems', concl = c, comment = #comment r,
-       lines = #lines r, exempt = #exempt r, outFresh = fresh, file = #file r}
+       lines = #lines r, exempt = #exempt r, outFresh = fresh,
+       tail = List.exists (fn n => n = #number r) (!tailDeclared) andalso tailShape (#sem r, prems', c), file = #file r}
     end
 
   (* ---------- the files ---------- *)

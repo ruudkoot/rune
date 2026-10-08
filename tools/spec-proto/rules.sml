@@ -27,6 +27,7 @@ struct
   type rule = {number : int, label : string, name : string, inst : int, sem : string, prems : prem list,
                concl : jcall, comment : string, lines : string list, exempt : bool,
                outFresh : string list,           (* metavariables of the conclusion's outputs never determined: fresh variables *)
+               tail : bool,                      (* the tail-call schema applies (execution `tail rule N`, and the rule has the shape; engine.sml runTail) *)
                file : string}
 
   datatype sym = T of string | N of string | Opt of sym list
