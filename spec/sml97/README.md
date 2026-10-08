@@ -153,9 +153,10 @@ an output no premise determines.
   premises: 59 judgement, 4 function(rev), 7 function; Programs: 11
   judgement, 2 negated, 2 function.
 - execution: 64 mode lines, 89 premise entries, 3 recursive; conventions 2
-  (rule 104 exempt); readings 15 (8 + 6 + 1); restrictions 16 (10 + 6; 2
-  warnings); derived forms 33 (20 + 12 + 1); fixity 3; basis entries 93,
-  all parsed.
+  (rule 104 exempt); readings 18 (11 + 6 + 1, after M3 named 126.rebind,
+  E.negation and 4.4.closed); restrictions 17 (11 + 6; 2 warnings);
+  33 tail rules (21 + 12, M3); derived forms 33 (20 + 12 + 1); fixity 3;
+  basis entries 93, all parsed.
 - warnings: 0 loader; 8 mode (rule 28 and rule 81, four each: `t` free at
   the conbind/condesc premise and `arity t = k` delayed, PROTO 6.2); 8
   undetermined outputs (11, 32, 34, 38: fresh variables; 28 and 81 twice:
