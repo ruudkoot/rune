@@ -29,5 +29,6 @@ Group is
   prelude.sml
   basis.sml
   latex.sml
+hol.sml
   main.sml
   runnj.sml

@@ -26,7 +26,8 @@ says so; default 1000), `--trace`, `--static-only`, `--no-prelude`,
 `--allow-prim` (a program may use `_prim "NAME" : ty`, as the prelude
 does), `--check-spec` (the census, now with each rule's conclusion phrase
 and the builtin and APPLY counts; the tail rules declared against the
-rules of the shape), `--latex N`.
+rules of the shape), `--latex N`, `--hol RULES --out DIR` (the HOL4 export
+of the chosen rules, below).
 
 ## What the oracle prints
 
@@ -220,3 +221,107 @@ are Rune's, the line of Rune's part of the table applies.
   does (`err.functor_generative_types`: two applications of a functor give
   distinct `d`, which admit no equality either since their constructor
   carries the parameter's abstract `t`). A failure is a failure either way.
+
+## The derivation format (`--derive static|dyn|both`)
+
+`deriv.sml` prints one node per line, the kids indented by two spaces
+under their parent, one tree per top-level declaration (the static tree
+first, then the dynamic one with `--derive both`):
+
+    [rule N<.i>] INPUTS |- PHRASE => OUTPUTS
+
+`N` is the book's rule number and `.i` the option instance after
+expansion (`13.1` is rule 13 with `| match` present, `25.1` rule 25 with
+`and valbind`); `INPUTS` are the judgement's inputs before the turnstile,
+abbreviated (`C/E{10,12,150}` is a context whose environment has 10
+structures, 12 types and 150 values; `C{U=...}` shows a non-empty U;
+`E{...}` an environment; `s{a,e}` a state with `a` addresses and `e`
+exception names; a function closure prints as `(fn-closure, E, VE)` and a
+map of more than six entries as `{n entries}`); `PHRASE` is the phrase
+pretty-printed from the spec's term (`pretty.sml`, the derived forms
+already applied, so `n * fact (n - 1)` reads `* {1 = n, 2 = fact (- {1 =
+n, 2 = 1})}`); `OUTPUTS` are the outputs, the static ones resolved. Inputs
+and phrases are cut at 40 and 60 characters, outputs at 80. A dynamic
+tree deeper than `--derive-cap N` (default 1000) ends with the line
+`(dynamic derivation capped at depth N: the judgements called in tail
+position below it are not shown; --derive-cap N)` and the rules below
+the cap run as tail calls without nodes (D7). The ten dumps of M3 are
+under `tests/out/spec-proto/derivations/` with their `--count` line in
+`NAME.err` and `/usr/bin/time -f '%e %M'` in `NAME.time`:
+
+    for p in dec.valrec_fn ...; do
+      /usr/bin/time -f '%e %M' -o derivations/$p.time tools/spec-proto/runespec-proto \
+        spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs tests/lang/$p.sml \
+        --derive both --count > derivations/$p.txt 2> derivations/$p.err; done
+
+What a replay (judge 4 of *Testing runespec*, M9) needs that the line does
+not carry: the inputs and outputs in full rather than abbreviated and cut
+(the abbreviation is `Term.short`, the cut `Deriv.cut`; a `--derive-full`
+would print `Term.toString` of each), the phrase as the spec's term rather
+than pretty-printed (so that a checker can match it against the rule's
+conclusion without parsing), the instantiated side conditions of the node
+(the engine evaluates them and keeps only the kids), and the dynamic
+state before and after a node (the convention threads it; `D` records
+only `ins`, `phrase`, `outs`). The node record `Engine.deriv` has `rule`,
+`inst`, `key`, `ins`, `phrase`, `outs` and `kids`, so the first three are
+a printer's change; the side conditions and the state are an engine
+change (keep them in `D`).
+
+## The HOL4 export (`--hol RULES --out DIR`, M3)
+
+`hol.sml` is the first prover backend of D8: it writes three HOL4 theory
+scripts for the loaded spec and the chosen rules,
+
+    tools/spec-proto/runespec-proto spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs \
+        --hol 1-15,17,20,26,28,29 --out tools/spec-proto/hol
+    cd tools/spec-proto/hol && Holmake -j 1        # 17 s; the generated files and the Holmakefile are committed
+
+- `SpecPreludeScript.sml` (48 lines): the prelude, written by the
+  backend: sets as lists (`insertSet`, `unionSet`, `interSet`, `diffSet`,
+  `subsetSet`, `setOfList`), finite maps as association lists
+  (`lookupMap`, `Dom`, `Ran`, `plusMap` with the book's `f + g`), atoms
+  as numbers (`Type atom = num`).
+- `SpecObjScript.sml` (472 lines): generated from the loaded data. The
+  identifier classes of the `syntax` section as type abbreviations
+  (strings; a long identifier is `string list # string`; a special
+  constant its kind and text). The object classes of the `objects`
+  section the chosen rules reach, each from its line: `X ::= alts` is a
+  datatype with a constructor `X_head` per alternative (the head is the
+  engine's: `Type_tyvar`, `Type_rec`, `Type_arrow`, `Type_con`,
+  `TypeScheme_forall`, `TypeFcn_Lambda`, `IdStatus_c`), `X = A, B, C` a
+  datatype with one constructor `X` (`Env`, `Context`), `X t with a : nat,
+  b : bool` an atom with attributes (`TyName atom num bool`, with `stamp`,
+  `arity`, `equality`), `A -fin-> B`, `Fin A`, `A^k` and `A * B` type
+  abbreviations, inlined inside a `Datatype` block and declared by name
+  after it; the blocks are ordered by dependency, a cycle in one block.
+  The phrase classes the rules reach, as one `Datatype` block with a
+  constructor per production named `Class_symbols` (the production's
+  symbols spelt out: `Exp_exp_handle_match`, `Atexp_lb_exprow_rb`,
+  `Dec_val_tyvarseq_valbind`; an option is an `option`, `X1 ... Xn` a
+  list, an Xseq a list). Then the operations of 4.2-4.9 the rules use,
+  one HOL definition per define, named by the engine's operation head and
+  the class it acts on (`T_of_Context`, `plus_Context_ValEnv`,
+  `oplus_Context_TyEnv`, `tynames_Type`, `tyvars_ValEnv`,
+  `lookup_LongVId_Context`, `generalises`, `Clos_C_valbind`,
+  `maximises_TyEnv`): these are the backend's own text, the define
+  bodies transcribed by hand (the `where` sublanguage is not interpreted,
+  M3-TODO item 9), with `nonexpansive` and the variables a pattern binds
+  as inductive relations (the book's grammar `nexp`). The builtins the
+  prelude leaves uninterpreted are `new_constant`s listed in a comment:
+  `type_of_scon`, `exn`, `tyname_ref`.
+- `SpecRulesScript.sml` (241 lines): one `Inductive elab:` whose
+  constructors are the rule instances after option expansion (27 for the
+  20 rules), each with the book's text of the rule as its comment: a
+  judgement premise is `elab_cls inputs phrase outputs`, a side condition
+  a HOL term (`C(longvid) = (sigma, is)` is `lookup_LongVId_Context C_
+  longvid = SOME (sigma, is)`, `sigma > tau` is `generalises sigma tau`,
+  `forall (t, VE') in Ran TE, t notin T of C` is an `EVERY` over `Ran TE`
+  with the type name bound through `TypeFcn_of_TyName`, `vid notin Dom C`
+  a lookup giving `NONE`), the outputs coerced where the book abuses a
+  subclass (`tau` for a scheme, `t` for a type function, `alpha^(k)` for a
+  type vector, `vid` for a `longvid`). A judgement a premise mentions
+  without a chosen rule is a parameter (`elab_ty`, `elab_pat`,
+  `elab_exbind`). Modes, readings and the premise kinds are not exported;
+  `C`, `T`, `F` are written `C_`, `T_`, `F_` because HOL has constants of
+  those names. A dynamic rule is refused: the state and exception
+  conventions are exported as M9 decides.

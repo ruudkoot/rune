@@ -28,7 +28,7 @@ What it rests on:
 | M0 | This roadmap | done 2026-10-07 |
 | M1 | Measure in the tree: specimens, calibration, parser experiment, the oracle contract | done 2026-10-08 |
 | M2 | The specimen extended to S, with the headroom rules, in the finalists | done 2026-10-08: the whole book's text, 189 rules, in H1 |
-| M3 | The gate: two full prototypes on the Core, the owner chooses | |
+| M3 | The gate: two full prototypes on the Core, the owner chooses | done 2026-10-08: H1 alone, 157 of 167 Core programs, feasible; two loops flagged |
 | M4 | The tool proper, the Core spec migrated, layers | |
 | M5 | Modules and Programs | |
 | M6 | The grammar and the reference parser | |
@@ -1565,8 +1565,9 @@ the oracle, its corpus and its skip list.
 Each gives the options, what favours each, the evidence of *The
 experiments* and the reports it turns on, and the recommendation it was
 written with. On 2026-10-08 the owner took every recommendation as
-written and decided D1 finally (H1, without a second prototype); D3, D6
-and D7 are confirmed at M3 with H1's numbers at the scale of the Core.
+written and decided D1 finally (H1, without a second prototype); D2, D3,
+D6 and D7 were confirmed at M3 the same day with H1's numbers at the
+scale of the Core (`tools/spec-proto/GATE-REPORT.md`, section e).
 
 | Decision | Recommended |
 |---|---|
@@ -2244,6 +2245,26 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
   programs; its numbers, against the feasibility condition above, are in
   a gate report; D2, D3, D6 and D7 are confirmed with those numbers; the
   H2 specimen stays archived under `spec/specimens/` with its numbers.
+* **Result (2026-10-08, `tools/spec-proto/GATE-REPORT.md`):** H1 built out
+  in three passes to the Core, Modules and Programs as the book writes
+  them (no rule text changed; 33 `tail rule` lines and four readings added
+  to the `execution` and `reading` sections). Of the 167 Core programs 157
+  pass (dec 77 of 78, exp 36 of 38, ty 11 of 17, pat 11 of 11, lex 7 of 8,
+  mod 15 of 15: 94%); all 63 error programs give Rune's kind, the 4 that
+  are Rune's own budgets and extensions skipped; the ten failures are two
+  readings of the Rune layer (126.rebind), Figure 27's `~`, 4.11.records,
+  five Basis gaps for M7 and one loop's time. Space is bounded everywhere
+  (142 MB at most) by the tail schema; the median program takes 0.18 s.
+  The two loops of a million iterations take 5 to 6 minutes, which the
+  condition above does not allow: the cause is the engine's constant
+  (about 8 µs per judgement, 35 to 45 judgements an iteration), with three
+  remedies named for M4 (rule indexing by phrase constructor, resolved
+  metavariable slots, a balanced-map environment); HaMLet exhausts its
+  memory on the same loops. The roadmap's author judged H1 feasible on
+  that evidence and went on; the owner may overrule. D2, D3, D6 and D7
+  are confirmed in the report with what each needed beyond the text;
+  the 20-rule HOL4 export loads (`tools/spec-proto/hol/`, Holmake 29 s);
+  the HaMLet differential is classified in `tests/spec/hamlet-differential.md`.
 
 ### M4. The tool proper, the Core spec migrated, layers (L, about 3,500 tool + 1,500 spec)
 
@@ -2419,6 +2440,14 @@ changes documentation and tests, not code. In the other direction:
 * The research reports, specimens, prototype and rendering stay under
   `~/.cache/claude-rune-drafts/runespec/` (359 MB); M1 carries the parts
   worth keeping into the tree.
+* At M3 (2026-10-08) the two loop programs of a million iterations
+  (`dec.fun.clauses_astra-tail-loop`, `exp.while_loop`) take 5 to 6
+  minutes on the reference interpreter, over the minute the feasibility
+  condition allows; the roadmap went on because the cause is an engine
+  constant with named remedies (M4), not the paradigm. The owner decides
+  whether M4 must bring them under the minute before M5, or whether they
+  join `tests/spec-skip.txt` as HaMLet's own memory exhaustion would put
+  them.
 
 ## Relation to the other plans
 

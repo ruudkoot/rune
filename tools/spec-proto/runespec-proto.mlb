@@ -28,5 +28,6 @@ fromast.sml
 prelude.sml
 basis.sml
 latex.sml
+hol.sml
 main.sml
 run.sml

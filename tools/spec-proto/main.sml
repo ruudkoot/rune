@@ -1,5 +1,6 @@
 (* main.sml -- runespec-proto SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count]
                                         [--trace] [--static-only] [--no-prelude] [--oracle [ARGS...]]
+                                        [--hol RULES --out DIR]
    Every argument ending in .rs is a spec file; the sections of all of them accumulate (core.rs, then modules.rs and
    programs.rs, then an extension).  `--oracle` runs PROG.sml under the contract of tests/spec/README.md: the program's
    output on stdout, `FILE:LINE:COL: warning: MESSAGE` lines for Section 4.11, exit 2 with a first `FILE:LINE:COL: error:
@@ -22,6 +23,8 @@ struct
   val oracle = ref false
   val allowPrim = ref false       (* --allow-prim: a program may use _prim "NAME" : ty (the prelude always may) *)
   val latexRules : int list ref = ref []
+  val holRules = ref ""                (* --hol RULES: the HOL4 export of hol.sml, written under --out DIR *)
+  val outDir = ref "tools/spec-proto/hol"
 
   fun eprint s = TextIO.output (TextIO.stdErr, s)
 
@@ -259,6 +262,8 @@ struct
         | parse ("--derive" :: "dyn" :: r, acc, oa) = (deriveDyn := true; parse (r, acc, oa))
         | parse ("--derive" :: "both" :: r, acc, oa) = (deriveStatic := true; deriveDyn := true; parse (r, acc, oa))
         | parse ("--latex" :: n :: r, acc, oa) = (latexRules := valOf (Int.fromString n) :: !latexRules; parse (r, acc, oa))
+        | parse ("--hol" :: rs :: r, acc, oa) = (holRules := rs; parse (r, acc, oa))
+        | parse ("--out" :: d :: r, acc, oa) = (outDir := d; parse (r, acc, oa))
         | parse ("--derive-cap" :: n :: r, acc, oa) = (E.dynDerivCap := valOf (Int.fromString n); parse (r, acc, oa))
         | parse ("--count" :: r, acc, oa) = (count := true; parse (r, acc, oa))
         | parse ("--trace" :: r, acc, oa) = (E.trace := true; parse (r, acc, oa))
@@ -271,12 +276,15 @@ struct
       val (files, _) = parse (args, [], [])
       val (specPaths, progs) = List.partition (fn f => String.isSuffix ".rs" f) files
       val progPath = (case progs of [pp] => SOME pp | [] => NONE
-                      | _ => (eprint "usage: runespec-proto SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--oracle [ARGS...]]\n"; OS.Process.exit OS.Process.failure))
+                      | _ => (eprint "usage: runespec-proto SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--hol RULES --out DIR] [--oracle [ARGS...]]\n"; OS.Process.exit OS.Process.failure))
       val _ = if List.null specPaths then (eprint "usage: runespec-proto SPEC.rs ... [PROG.sml] [options]\n"; OS.Process.exit OS.Process.failure) else ()
       val timer = Timer.startRealTimer ()
       fun ms () = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal (Timer.checkRealTimer timer) * 1000.0)
       val () = RsParse.loadFiles specPaths handle RsParse.Parse m => (eprint ("spec: " ^ m ^ "\n"); OS.Process.exit OS.Process.failure)
       val () = if !checkSpec then (checkSpecReport (); OS.Process.exit OS.Process.success) else ()
+      val () = if !holRules = "" then ()
+               else (print (Hol.export (!holRules, !outDir) ^ "\n"); OS.Process.exit OS.Process.success)
+                    handle Hol.Export m => (eprint (m ^ "\n"); OS.Process.exit OS.Process.failure)
       val () = if !oracle then () else List.app (fn w => eprint ("spec-warning: " ^ w ^ "\n")) (List.rev (!RsParse.warnings))
       val () = if !oracle orelse List.null (!RsParse.modeViolations) then () else List.app (fn v => eprint ("mode: " ^ v ^ "\n")) (List.rev (!RsParse.modeViolations))
       val () = List.app (fn n => List.app (fn r => if #number r = n andalso #inst r = 0 then print (Latex.rule r) else ()) (!RsParse.rules)) (List.rev (!latexRules))

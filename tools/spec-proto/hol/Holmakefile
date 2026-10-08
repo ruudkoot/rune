@@ -1,0 +1,12 @@
+# Holmakefile -- the HOL4 export of runespec-proto (docs/plans/specification.md, D8; M3's 20-rule export).
+# The three scripts are generated:
+#   tools/spec-proto/runespec-proto spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs \
+#       --hol 1-15,17,20,26,28,29 --out tools/spec-proto/hol
+# Build from this directory, under the worktree's machine rules:
+#   ulimit -v 3000000; nice -n 19 timeout 900 Holmake -j 1
+# Requires HOL4 (trindemossen-2) with `Holmake` on PATH.
+
+INCLUDES = $(dprot $(HOLDIR)/src/string)
+
+EXTRA_CLEANS = *Theory.sig *Theory.sml *Theory.dat *Theory.ui *Theory.uo \
+               *Theory.sml.bak .HOLMK *Theory.lcomp
