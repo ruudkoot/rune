@@ -1,0 +1,15 @@
+# Programs whose phrase terms differ between the reference parser generated
+# from the spec and Rune's parser with fromast.sml's conversion
+# (tests/spec/parse-compare.sh reads this list as tests/run-spec.sh reads
+# tests/spec/core-expected-failures.txt: a difference not listed here fails
+# the run, and so does a listed program that has become identical).
+# spec/notes/M6-parser.md names every cause.
+#
+#   NAME CAUSE: what differs, and why
+
+dec.local_scoping READING: a top-level `local` without a structure inside is strdec/local for the parser (the `level` reading of HaMLet and Rune's parser) and dec/local under strdec/dec for fromast.sml, which keeps the dec form unless a structure is inside; rules 21 and 58 give the same environment
+ty.infer.valuerestriction_mono READING: the same top-level `local`
+dec.valrec_andrec READING: `val x = 10 and rec f = ... and g = ...` is one valbind with `rec` where the text has it (valbind ::= pat = exp <and valbind> | rec valbind); Rune's parser hoists the recursive part into `local val rec ... in val ... end`, a reading of its own
+err.overload_noprim EXTENSION: `_overload` is Rune's form, which the grammar does not have; the spec parser rejects it as a syntax error where Rune's parser accepts it and fromast.sml rejects it as unsupported (the program is on tests/spec-skip.txt, RUNE)
+pat.or_alternatives EXTENSION: the or-pattern layer's production ( pat | orpat ), which Rune's parser on this branch rejects
+pat.or_warnings EXTENSION: the same

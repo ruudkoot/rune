@@ -150,8 +150,9 @@ Read `PROG.sml`, elaborate it by the book, and either exit 2 with an
 `error:` line whose message contains a substring that `kinds.txt` maps to
 the right kind (add the oracle's wording to the table under the kind the
 rule names), or evaluate it with `print` and the primitives the programs
-reach, with warnings as `warning:` lines placed by Rune's parser's
-positions (D10: positions are Rune's until M6). Run
+reach, with warnings as `warning:` lines placed by the parser's
+positions (D10: Rune's parser's until M6, since then the reference
+parser's, which places them where Rune's does). Run
 `sh tests/run-spec.sh --oracle 'CMD'` and read the `FAIL` and `HOLE` lines;
 a program the oracle cannot run yet is not put on the skip list, it stays a
 `FAIL` until it can.

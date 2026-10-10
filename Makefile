@@ -142,7 +142,7 @@ BOOT_SRCS := build/config.sml $(SOURCES) src/main/rune-main.sml
 BOOTHOST ?= mlton
 RUNE_HEAP ?= 67108864
 
-.PHONY: spec check-spec runespec runespec-host-builds spec-parse spec-prims check-spec-prims check-spec-harness isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
+.PHONY: spec check-spec runespec runespec-host-builds spec-prims check-spec-prims check-spec-harness isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
 
 all: vm boot runedoc runeopt runespec
 
@@ -578,8 +578,13 @@ check-layouts:
 # of tests/lang through the oracle harness (tests/spec/core-programs.txt,
 # with the failures the roadmap files in tests/spec/core-expected-failures.txt),
 # the oracle loading the Rune layer spec/rune/rune.rs over the sml97 files
-# (tests/spec/oracle-runespec.sh); the loader check covers the Rune layer
-# and each extension over the sml97 files.
+# (tests/spec/oracle-runespec.sh) and parsing with the reference parser
+# generated from the spec (M6, the default); then the differential of that
+# parser against Rune's over every program (tests/spec/parse-compare.sh,
+# whose explained differences are tests/spec/parse-differences.txt), and the
+# or-pattern layer's programs through the oracle with the layer loaded
+# (tests/spec/ext/run-ext.sh); the loader check covers the Rune layer and
+# each extension over the sml97 files.
 # The census of the sml97 files runs on bin/runespec, the interpreter
 # compiled by the self-hosted compiler and run on runevm, so that make
 # check exercises that build; the five other censuses (the Rune layer and
@@ -615,16 +620,8 @@ check-spec: bin/runespec-mlton bin/runespec $(RUNESPEC) vm
 	@echo "check-spec: spec/generated/hol is what runespec --hol gives"
 	RUNESPEC=$(RUNESPEC) sh tests/run-spec.sh --oracle "sh tests/spec/oracle-runespec.sh" -j $(JOBS) --out tests/out/spec/harness \
 	  --only tests/spec/core-programs.txt --expect tests/spec/core-expected-failures.txt
-
-# The parser experiment of D5 (M1): an Earley parser over Appendix B's
-# grammar with the named filters, counting the parses of every program of
-# tests/lang and tests/errors (tools/spec-parse/REPORT.md); MLton only,
-# not part of `make check`.
-SOURCES_SPEC_PARSE := src/util/scon.sml src/util/ordmap.sml src/util/inttable.sml src/util/source.sml src/util/error.sml src/util/pass.sml src/frontend/token.sml src/frontend/lexer.sml tools/spec-parse/grammar.sml tools/spec-parse/earley.sml tools/spec-parse/main.sml
-tools/spec-parse/spec-parse: tools/spec-parse/spec-parse.mlb $(SOURCES_SPEC_PARSE)
-	MLTON=$(MLTON) sh tools/spec-parse/build.sh
-spec-parse: tools/spec-parse/spec-parse
-	sh tools/spec-parse/run-all.sh
+	RUNESPEC=$(RUNESPEC) sh tests/spec/parse-compare.sh -j $(JOBS)
+	RUNESPEC=$(RUNESPEC) sh tests/spec/ext/run-ext.sh tests/spec/ext/orpat spec/ext/orpat.rs
 
 # The primitives census of M1: tools/spec-prims compiles the description of
 # src/isa in and writes spec/prims.txt, the table of the reference

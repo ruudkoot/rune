@@ -14,10 +14,12 @@ rule in the book's LaTeX macros (`--latex N`, a printer, not the document
 backend) and the HOL4 export of chosen rules (`--hol`, into
 `spec/generated/hol`), and composes the files it is given as layers
 (`--layers`: what each layer adds and replaces, the Deviations table of
-M10). The LaTeX document, the Lean 4, Rocq and Isabelle exports and the
-parser generator are planned
-([plans/specification.md](plans/specification.md), D5, D8, D9). This
-page is the language as the loader accepts it after M4. Where
+M10), and parses the programs it runs with the reference parser it
+generates from the loaded files (`parsing`, below; `--parse-report`,
+`--parse-compare`; M6). The LaTeX document and the Lean 4, Rocq and
+Isabelle exports are planned
+([plans/specification.md](plans/specification.md), D8, D9). This
+page is the language as the loader accepts it after M6. Where
 `spec/sml97/README.md` and the loader `src/spec/rsparse.sml` disagree, the
 loader wins, and the page says so. `make check-spec` holds the files to the
 loader and the engine to the Core programs of `tests/lang`
@@ -42,8 +44,8 @@ how a file's sections compose with those before it: *Layers*, below.
 word is the keyword and the indented lines after it are its body
 (`rsparse.sml:90`). The keywords are `spec`, `syntax`, `grammar`,
 `objects`, `metavars`, `define`, `semantics`, `judgement`, `convention`,
-`rule`, `derived`, `fixity`, `execution`, `reading`, `restriction` and
-`basis`. A keyword the loader does not know opens a section it ignores,
+`rule`, `derived`, `fixity`, `parsing`, `execution`, `reading`,
+`restriction` and `basis`. A keyword the loader does not know opens a section it ignores,
 with the warning `unknown section keyword` (which is how a comment closed
 early by a `*)` in its text was found in `core.rs`). Sections may come in
 any order and as many times as
@@ -517,10 +519,19 @@ kind is the warning `convention of an unknown kind`.
 Each line is `derived CLASS FORM ==> EQUIVALENT`, with a quoted note
 where the book has a side condition (`"n >= 2"`, `"vid new"`); the
 `fvalbind` form of Figure 17 runs over several indented lines. The
-loader keeps the class and the text (`rsparse.sml:1116`); the 33 forms
-are counted and nothing reads them. Today `src/spec/fromast.sml`
-applies the derived forms by hand over Rune's AST; the parser backend of
-D5 would read them as rewrites.
+loader keeps the class and the text (`rsparse.sml`, `parseDerived`); the
+33 forms are counted, and the reference parser (`src/spec/specgrammar.sml`)
+reads each `FORM` as a production of `CLASS` beside the grammar's, the
+class being the full grammar's (the sequence, the local declaration with
+a sequence and the list are `atexp`, as Figure 20 has them, where
+Figure 15 heads every row "Expressions"). A parse of a derived
+production is rewritten to its equivalent form by `src/spec/specparse.sml`
+with the term builders of `fromast.sml`, so that a program parsed either
+way gives the same phrase terms; the `fvalbind` form is Appendix B's
+Figure 21 with its note (the three clause heads) as productions, and a
+layer's form the parser has no rewriting for is reported when a program
+uses it. The lower bound of an iterated phrase is the note's `n >= K` (1
+when the note has none).
 
 ## `fixity`
 
@@ -529,9 +540,103 @@ D5 would read them as rewrites.
       infix  4 =
       infix  3 :=
 
-The initial infix status of Appendix C, one directive per line. Kept as
-text and counted; the oracle parses with Rune's parser, which has its
-own table, and the Basis Library's directives are in a comment.
+The initial infix status of Appendix C, one directive per line. The
+reference parser starts from these lines and from the `infix D` /
+`infixr D` annotations of the `basis` lines (Figure 27's overloaded
+identifiers), parses the prelude, whose first lines are the Basis
+Library's other directives (`infix 6 ^`, `infixr 5 @`, `infix 4 <>`,
+`infix 3 o`, `infix 0 before`), and parses the program in the environment
+the prelude leaves, as Section 2.6 scopes directives over "the ensuing
+text". Rune's parser (`--parser rune`) has its own table.
+
+## `parsing`
+
+    parsing
+      precedence exp   exp atexp (L) > exp vid exp (L) >> exp : ty (L) > exp andalso exp (R) > exp orelse exp (R)
+                       > exp handle match > raise exp > if exp then exp else exp > while exp do exp > case exp of match > fn match
+      precedence ty    tyseq longtycon (L) > ty * ... * tyn > ty -> ty (R)
+      longest match
+      sequence dec (R)
+      prefer ty/( ty )  over tyseq/( ty , ... , tyn )
+      level strdec/dec  excludes dec/dec <;> dec, dec/, dec/local dec in dec end
+      sharing spec/spec sharing type longtycon = ... = longtyconn
+
+What the reference parser needs beyond the productions: the notes of
+Appendix B (`app2.tex:40-84`) and the readings that give every program
+one tree, each a declaration naming the productions it filters
+(`spec/notes/M6-parser.md` has the numbers: without them the book's
+grammar gives infinitely many trees for every program). A production is
+named `class/text` as the engine names it (`dec/dec <;> dec`, `dec/` for
+the empty declaration, a derived form by its form with base names,
+`exp/exp andalso exp`), or by its text alone under the class a
+`precedence` line gives; a line that begins with none of the six kind
+words continues the line before it. The lines (`rsparse.sml`,
+`parseParsing`; `specgrammar.sml` compiles them):
+
+* **`precedence CLASS form > form > ...`** is the book's "alternative
+  forms for each phrase class are in order of decreasing precedence",
+  with `(L)` or `(R)` the association the book marks: the first operand
+  of a form has a level above the form's (not below with `L`) and does
+  not end in a form that extends as far right as possible; the last
+  operand of a binary form has a level not below the form's (not above
+  with `R`), or is a prefix form (`raise`, `if`, `fn`: these extend as far
+  right as possible, so `a andalso if b then c else d` parses). `>>`
+  separates Appendix B's subclasses (`AppExp` and `InfExp` from `Exp`): a
+  form left of it takes no form right of it as an operand, which is how
+  `2 + while ... do ...` is disallowed. The infixed application is one
+  form of the list; its chain is resolved after parsing by Section 2.6
+  (the fixity pass over the flat sequence, with the error of equal
+  precedence and mixed association).
+* **`longest CLASS`** is "each iterated construct extends as far right as
+  possible": in a production `X sep CLASS` of the class, `X` does not end
+  in a construct of the class (`fn x => x | y => y` is one match).
+* **`sequence CLASS (L|R), ...`** gives the canonical tree of an
+  associative sequence `X1 <;> X2`: the member on the fixed side is not a
+  sequence, no member of a juxtaposed sequence is empty, and a `;` beside
+  the empty declaration belongs to it (`dec (R)`: a list nested to the
+  right, as Rune's parser builds it; `spec (L)`, so that a sharing
+  specification's spec is everything before it; `topdec (R)`, the list
+  `strdec <topdec>`).
+* **`level PRODUCTION excludes PRODUCTION, ...`** is a reading of where
+  a declaration belongs: the first part of the named production is none
+  of the excluded ones (HaMLet's and Rune's: a core declaration at
+  structure level is one `strdec` of its own, a `strdec` at top level one
+  `topdec` of its own, which also keeps restriction 3.4.topdec).
+* **`sharing PRODUCTION`** is Rossberg's rule for Figure 7: the named
+  production is a member at its class's sequence level, not the rest of
+  a sequence, and its own spec is not empty.
+* **`prefer PRODUCTION over PRODUCTION`**: where the two accept one text
+  with one meaning, the first is kept (`( ty )` is a parenthesised type,
+  not the Xseq convention's sequence of one; `include sigid` is `include
+  sigexp`).
+
+A name no production has is a loader warning (`make check-spec` fails on
+it). `--check-spec` prints the parser's grammar (`parser: N productions
+over M nonterminals (33 derived forms read); parsing declarations K`),
+and `--parse-report PROG.sml` prints, for a program, the number of trees
+under the grammar and after each kind of declaration in turn (`inf`
+while the empty declaration cycles, then the powers of three of the
+top-level readings, then one), which applied, and which of the eighteen
+known ambiguities the tree exhibits with the declaration that resolves
+it; a program with more than one tree after every declaration is
+rejected with the first token at which two of its trees differ.
+
+The token level is Rune's lexer (`src/frontend/lexer.sml`): Section 2.2's
+constants and comments and the lexical errors of `tests/spec/kinds.txt`
+are its, and the `syntax` sections decide the reserved words (a word a
+layer reserves, `lazy`, is a terminal though Rune's lexer gives it as an
+identifier; `*` in a tuple type is an identifier token the grammar names).
+The identifier classes of 2.4 are decided by the position in the
+production, as the section says; an identifier is infixed in `exp1 vid
+exp2` and `pat1 vid pat2` and after `op` elsewhere, nonfix in the
+positions the book writes `<op>`, of any status where the constructor
+bindings are read as HaMLet reads them; `=` is a `vid` in expressions
+only. The parser's positions are the start of a phrase's first token,
+placed as `fromast.sml` places Rune's; the restrictions of 2.9 and 3.5
+and the scoping of 4.6 run over the parse (`specparse.sml`) with
+`fromast.sml`'s wording. One form of the tool's, not the spec's:
+`_prim "NAME" : ty`, the prelude's primitive form, is read as a typed
+expression.
 
 ## `restriction`
 
@@ -726,7 +831,7 @@ execution counts; the conventions and exempt rules; the tail rules,
 with `WARNING: declared tail but not of the shape` and `of the shape but
 not declared` where the two sets differ; the define bodies the
 interpreter runs and those kept as text (*`define`*, above); the readings, restrictions,
-derived forms, fixity lines and basis entries parsed and built; then the warnings:
+derived forms, fixity lines, parsing lines and basis entries parsed and built, and the parser's grammar; then the warnings:
 the loader's (an undeclared identifier read as a literal, a dropped
 rule, an unread basis line, an unknown execution line), the mode
 warnings and the undetermined outputs; and the engine's own count of
@@ -738,7 +843,9 @@ restrictions (2 warnings), 33 derived forms, 129 basis entries parsed
 and built; 0 loader warnings, 8 mode warnings (rules 28 and 81: `t` is
 free at the conbind premise and `arity t = k` is delayed, as the
 recursion of rules 17 and 71 fixes it) and 8 undetermined outputs (11,
-32, 34, 38 and the same `t`); 31 builtins, 15 of them the text's. With `spec/rune/rune.rs` the
+32, 34, 38 and the same `t`); 31 builtins, 15 of them the text's; 13
+parsing lines, and the parser's grammar of 259 productions over 56
+nonterminals. With `spec/rune/rune.rs` the
 layers block reports three readings replaced; with `spec/ext/orpat.rs`
 over `core.rs`, 14 additions. `make check-spec` runs this on the sml97
 files, on the Rune layer over them and on each extension over them, and
@@ -786,7 +893,16 @@ tail-calls= frames= stripped= rules= builtins= apply= ms-load= ms-prelude=
 ms-static= ms-dynamic= ms-total=` (`specmain.sml`), the counts exact and
 the times not. `--trace`, `--static-only`, `--no-prelude` and
 `--allow-prim` (a program may use `_prim "NAME" : ty`, as the prelude
-does) are the engine notes'. `make check-spec` runs the Core programs of
+does) are the engine notes'. `--parser spec|rune` chooses the front end:
+the reference parser generated from the spec (`parsing`, above; the
+default, and what the harness gets) or Rune's parser with `fromast.sml`'s
+conversion, kept for the comparison; `--parse-report` prints the parse
+report of `PROG.sml` and `--parse-compare` parses it both ways and prints
+one line, `identical`, `both reject`, `positions: ...` (the phrase terms
+agree once positions are ignored), `differ: ...` or `rune rejects, spec
+parses: ...` (and the converse), with the first difference
+(`tests/spec/parse-compare.sh` runs it over every program and holds the
+differences to `tests/spec/parse-differences.txt`). `make check-spec` runs the Core programs of
 `tests/lang` this way (`tests/spec/core-programs.txt`, with the expected
 failures of `tests/spec/core-expected-failures.txt`), and the integers it
 computes are 63 bits wide on every host (reading `int.width`).
@@ -839,8 +955,9 @@ the book should know what the engine does beside it.
   phrase term carries its source position in a wrapper the rules never
   see; the prelude (`spec/sml97/prelude.sml`, SML source) is elaborated
   through the rules at every start; the restrictions of 2.9, 3.5 and
-  4.4.closed and the derived forms of Appendix A are applied over Rune's
-  AST in `fromast.sml`, the warnings of 4.11 in `specexhaust.sml`; the
+  4.4.closed and the derived forms of Appendix A are applied over the
+  parse in `specparse.sml` (over Rune's AST in `fromast.sml` under
+  `--parser rune`), the warnings of 4.11 in `specexhaust.sml`; the
   initial basis is built from the `basis` sections (`basis.sml`, `build`),
   whose APPLY cases are code there; reading E.scon takes the class of a
   constant from the `basis overloading` entries (`builtins.sml`,

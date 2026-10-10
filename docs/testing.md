@@ -198,7 +198,19 @@ is the contract in full; `make check-spec-harness` runs the harness with
 the stub oracle, which is Rune itself (`tests/spec/oracle-rune.sh`:
 compile with `bin/rune-stack`, run with `runevm-stack --checked`, as
 `tests/run-tests.sh` does); `make check-spec` runs it with runespec
-itself (`tests/spec/oracle-runespec.sh`, `bin/runespec`), since M4.
+itself (`tests/spec/oracle-runespec.sh`, `bin/runespec`), since M4, and
+since M6 runespec parses the programs with the reference parser it
+generates from the specification ([spec.md](spec.md), `parsing`), so
+that nothing of Rune's disambiguation reaches the oracle. Two further
+steps of `make check-spec` hold that parser: `tests/spec/parse-compare.sh`
+parses every program of `tests/lang`, `tests/errors` and
+`tests/spec/ext/*` both ways (`runespec --parse-compare`) and fails on a
+difference not explained in `tests/spec/parse-differences.txt` (or on a
+stale explanation), and `tests/spec/ext/run-ext.sh tests/spec/ext/orpat
+spec/ext/orpat.rs` runs the or-pattern layer's programs through the
+oracle with the layer loaded and judges them as `tests/lang` programs
+(`run-ext.sh DIR LAYER.rs...` serves any layer: the lazy layer's programs
+wait for M11's engine).
 
 **What is compared.** The same five things as `tests/run-tests.sh:4-14`,
 with the diagnostics normalised: a program of `tests/lang` passes when the
