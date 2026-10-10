@@ -1,80 +1,282 @@
 (* ===================================================================== *)
-(* runespec headroom H-lazy: lazy evaluation, a suspension in the state.  *)
-(* An ADDITION to SML97 (spec/sml97/core.rs): what it adds, and in the    *)
-(* comments what else must change.  Written from the H1 specimen          *)
-(* H-rules-H1.md; the layer composer of M4 applies `extends`.  Load after *)
-(* core.rs: bin/runespec spec/sml97/core.rs spec/ext/lazy.rs --check-spec *)
+(* runespec extension Lazy: lazy evaluation, the SML/NJ design (Wadler,  *)
+(* Taha and MacQueen, "How to add laziness to a strict language without  *)
+(* even being odd", 1998; SML/NJ's `lazy` keyword, Control.lazysml).     *)
+(* A layer over spec/sml97/core.rs (docs/spec.md, Layers; the roadmap's  *)
+(* D13 and M11).  The kernel is the paper's section 5: a type `tau susp` *)
+(* of suspensions, the suspending form `$ atexp`, which allocates an     *)
+(* unevaluated thunk in the state, and the forcing pattern `$ atpat`,    *)
+(* which evaluates the thunk once and updates the cell (call-by-need).   *)
+(* SML/NJ's surface, `val lazy`, `val rec lazy`, `fun lazy` and          *)
+(* `datatype lazy`, is the paper's section 3: derived forms over `$`.    *)
+(* The layer adds two productions, a type, a class in the state's        *)
+(* codomain, five rules (two static, three dynamic), eight derived       *)
+(* forms, three basis entries, two execution entries, six readings, and  *)
+(* extends the exception convention of 6.7 to the pattern judgements; it *)
+(* edits no rule of the book's file:                                     *)
+(*   bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs spec/ext/lazy.rs --check-spec *)
+(* Its programs are tests/spec/ext/lazy/lazy.*.sml, with the outputs of  *)
+(* SML/NJ 110.99.9 as .expected (tests/spec/ext/lazy/README.md); the     *)
+(* engine runs them at M11 (spec/ext/README.md).                         *)
 (* ===================================================================== *)
 
-spec Ext.Lazy extends SML97
+spec Lazy extends SML97
+
+(* --------------------------------------------------------------------- *)
+(* 2.1  The reserved words                                                 *)
+(* `lazy` is SML/NJ's keyword; `$` is the paper's suspending constructor, *)
+(* a form of the layer and not an identifier (reading Lazy.kernel).       *)
+(* --------------------------------------------------------------------- *)
 
 syntax
-  reserved lazy
+  reserved lazy $
+
+(* --------------------------------------------------------------------- *)
+(* 2.8  The bare grammar: the two kernel forms.  Everything written with  *)
+(* `lazy` is a derived form (Appendix A, below), as SML/NJ implements it. *)
+(* --------------------------------------------------------------------- *)
 
 grammar
-  exp     ::= lazy exp                            "suspension"
-  pat     ::= lazy pat                            "forcing pattern"
-  (* SML/NJ's `val lazy` and `fun lazy` forms are derived forms over these, 2-3 `derived` lines *)
+  exp     ::= $ atexp                             "suspension"
+  pat     ::= $ atpat                             "forcing pattern"
+  (* $ takes one atomic phrase on either side, as a constructor does: $ f x is ($ f) x and $ Cons (x, xs) must be
+     written $ (Cons (x, xs)), as in SML/NJ, whose $ is a constructor (Figure 7 of the paper, which drops the
+     parentheses, is the paper's extended notation, not SML/NJ's) *)
+
+(* --------------------------------------------------------------------- *)
+(* 4.2  Semantic objects of the static semantics: the suspension type     *)
+(* --------------------------------------------------------------------- *)
 
 semantics static
 
 objects
-  Type tau      ::= tau susp                      "suspension type"      (* one line added to Figure 10 *)
+  Type tau      ::= tau susp                      "suspension type"      (* one line added to Figure 10: tau susp is (tau) susp, the type name applied *)
 
-define susp : TyName                              builtin   (* a new type name of arity 1, without equality *)
+define susp : TyName                              builtin   (* the type name of the basis entry below: arity 1, equality false (reading Lazy.equality) *)
+
+(* --------------------------------------------------------------------- *)
+(* 6.2-6.3  Semantic objects of the dynamic semantics: the thunk           *)
+(* A suspension is an address (Figure 12's a, so a value); its cell holds *)
+(* either the value it was forced to or the thunk it was created with.    *)
+(* --------------------------------------------------------------------- *)
 
 semantics dynamic
 
 objects
-  Thunk th      ::= (exp, E)                      "an unevaluated suspension"   (* new class *)
-  Mem mem         = Addr -fin-> Val | Thunk       (* the state's codomain gains Thunk: the one changed object line *)
+  Thunk th      ::= (atexp, E)                    "an unevaluated suspension: the body and its environment"   (* new class *)
+  Mem mem         = Addr -fin-> Val | Thunk       (* the state's codomain gains Thunk: the one changed line of Figure 13 *)
 
 metavars
   th : Thunk
 
+(* --------------------------------------------------------------------- *)
+(* 4.10  Inference rules of the static semantics                           *)
+(* --------------------------------------------------------------------- *)
+
 semantics static
 
 rule L1 "suspension"
-  C |- exp => tau
+  C |- atexp => tau
   ------------------------------
-  C |- lazy exp => tau susp
-  comment "The body is typed but not evaluated; its type is wrapped."
+  C |- $ atexp => tau susp
+  comment "The body is elaborated but not evaluated; its type is wrapped. $ atexp is non-expansive iff atexp is (reading 4.7.suspension)."
 
 rule L2 "forcing pattern"
-  C |- pat => (VE, tau)
+  C |- atpat => (VE, tau)
   ---------------------------------------
-  C |- lazy pat => (VE, tau susp)
-  comment "A forcing pattern matches a suspension of the pattern's type."
+  C |- $ atpat => (VE, tau susp)
+  comment "A forcing pattern matches a suspension of the pattern's type and binds the pattern's variables to the forced value; the suspension itself is bound by a layered pattern vid as $ atpat."
+
+(* --------------------------------------------------------------------- *)
+(* 6.7  Inference rules of the dynamic semantics                           *)
+(* The three rules are written with the state, as rules 99 and 148 are.   *)
+(* Rule L5 evaluates a phrase while matching a pattern, which no rule of  *)
+(* the book does: the pattern judgements come under the exception         *)
+(* convention (the convention line below), so that a packet raised by     *)
+(* the body of a suspension is the result of the match, and from there of *)
+(* the match rule, the match and the application, by the extra rules the  *)
+(* convention adds to rules 109-113, 124-125 and 139-149.  The state      *)
+(* convention already threads s through those rules.                      *)
+(* --------------------------------------------------------------------- *)
 
 semantics dynamic
+
+convention packets p : Pack  except rule 104 ; also over the pattern judgements atpat, patrow and pat, whose result is VE/p/FAIL under this layer   (* 6.7 extended: rule L5 evaluates; the exempt rule is the book's, restated unchanged *)
 
 rule L3 "suspension"
   a notin Dom(mem of s)
   ---------------------------------------------------
-  s, E |- lazy exp => a, s + {a |-> (exp, E)}
-  comment "A thunk is allocated at a new address; as rule 99, written with the state. Execution: fresh a."
+  s, E |- $ atexp => a, s + {a |-> (atexp, E)}
+  comment "A thunk is allocated at a new address and the store extended, as rule 99 allocates a reference; atexp is not evaluated. Execution: fresh a (reading 99.fresh). No rule disposes of addresses."
 
-rule L4 "forcing an evaluated suspension"
-  s(a) = v      s, E, v |- pat => VE/FAIL, s'
+rule L4 "forcing pattern, evaluated suspension"
+  s(a) = v      s, E, v |- atpat => VE/FAIL, s'
   ---------------------------------------------------
-  s, E, a |- lazy pat => VE/FAIL, s'
-  comment "The address holds a value already: match it, as rule 148 dereferences."
+  s, E, a |- $ atpat => VE/FAIL, s'
+  comment "The cell holds a value already (the suspension was forced before): the value is matched, as rule 148 dereferences. The lookup takes a value and not a thunk: Mem's codomain tells the two classes apart, as rule 102's (match, E', VE) is told from rule 144's (vid, v')."
 
-rule L5 "forcing an unevaluated suspension"
-  s(a) = (exp, E')      s, E' |- exp => v, s'      s' + {a |-> v}, E, v |- pat => VE/FAIL, s''
-  ---------------------------------------------------------------------------------------------
-  s, E, a |- lazy pat => VE/FAIL, s''
-  comment "The thunk is evaluated in its own environment and the address updated before the match: call-by-need, not call-by-name. A packet from exp propagates by the exception convention and the thunk is left unevaluated (reading L5.exn)."
+rule L5 "forcing pattern, unevaluated suspension"
+  s(a) = (atexp, E')      s, E' |- atexp => v, s'      s' + {a |-> v}, E, v |- atpat => VE/FAIL, s''
+  ---------------------------------------------------------------------------------------------------
+  s, E, a |- $ atpat => VE/FAIL, s''
+  comment "The thunk is evaluated in its own environment E', the cell is updated with the value before the match (call-by-need: a later force takes rule L4, and the body runs once), and the value is matched. A packet from atexp is the result of the conclusion with the state s', in which the cell still holds the thunk (reading Lazy.raise). A force of a during the evaluation of atexp finds the thunk and evaluates it again (reading Lazy.rec)."
+
+(* --------------------------------------------------------------------- *)
+(* Appendix A  Derived forms: the paper's section 3, SML/NJ's surface      *)
+(* `force exp` of the paper is written out as case exp of $ vid => vid    *)
+(* (its section 4.2): force is neither a reserved word nor a value of the *)
+(* basis, and a program defines fun force ($ x) = x when it wants one     *)
+(* (SML/NJ's SMLofNJ.Susp.force is a library function on another type).  *)
+(* --------------------------------------------------------------------- *)
+
+derived valbind  lazy pat = exp <and valbind>     ==> pat = $ ( case exp of $ vid => vid ) <and valbind>   "vid new; the paper's val lazy x = e ==> val x = delay (force e): exp has a suspension type, and pat matches a suspension"
+derived fvalbind                                                                                      "m, n >= 1; vid1 ... vidn, vid', vid'' distinct and new; the paper's (fun): f x1 ... xn = delay (f_ x1 ... xn) and f_ p = force e"
+     lazy <op> vid atpat11 ... atpat1n <: ty> = exp1
+   | <op> vid atpat21 ... atpat2n <: ty> = exp2
+   | ...
+   | <op> vid atpatm1 ... atpatmn <: ty> = expm
+     <and fvalbind>
+   ==> <op> vid vid1 ... vidn <: ty> = $ ( vid' vid1 ... vidn )
+       and vid' atpat11 ... atpat1n = case exp1 of $ vid'' => vid''
+         | vid' atpat21 ... atpat2n = case exp2 of $ vid'' => vid''
+         | ...
+         | vid' atpatm1 ... atpatmn = case expm of $ vid'' => vid''
+       <and fvalbind>
+(* lazy is per member of an and-chain: fun f ... and lazy g ... delays g only (the paper's section 2.3, "fun lazy works
+   better than lazy fun when only some of mutually recursive functions are lazy").  A call f a evaluates a and returns
+   the suspension $ (f' a) at once; the clauses of f' run, and their patterns match, when it is forced. *)
+derived dec                                                                                           "m >= 1, n >= 0; vid1' ... vidm' and vid'' new; the paper's Figure 5, with the cells read by a ref pattern"
+     val tyvarseq rec lazy vid1 = exp1 and ... and lazy vidm = expm <and valbind>
+   ==> local val vid1' = ref ( $ ( raise Bind ) ) and ... and vidm' = ref ( $ ( raise Bind ) )
+       in val tyvarseq vid1 = $ ( case vid1' of ref ( $ vid'' ) => vid'' ) and ... and vidm = $ ( case vidm' of ref ( $ vid'' ) => vid'' ) ;
+          <val tyvarseq rec valbind> ;
+          val _ = ( vid1' := $ ( case exp1 of $ vid'' => vid'' ) ; ... ; vidm' := $ ( case expm of $ vid'' => vid'' ) )
+       end
+(* The lazy members may stand anywhere among the strict ones of the chain (valbind: the n function bindings of
+   Figure 5, each a fn by restriction 2.9.rec, which the lazy members escape by this rewrite); vidi is a variable,
+   as every pattern of a val rec is.  raise Bind stands for the paper's raise BlackHole: the cell is assigned before
+   any vidi can be forced, so the placeholder is never evaluated (reading Lazy.rec). *)
+derived dec    datatype datbind1 and lazy tyvarseq tycon = conbind and datbind2   ==> datatype datbind1 and tyvarseq tycon' = conbind' and datbind2 withtype tyvarseq tycon = tyvarseq tycon' susp   "tycon' new; conbind' is conbind with every vid renamed to a new vid'; datbind1 and datbind2 may be absent; each lazy member of the chain is so rewritten, and the withtype joins an existing one"
+derived atexp  <op> longvid                       ==> ( fn vid' => $ ( longvid' vid' ) )              "longvid a constructor with `of ty` of a lazy datatype, longvid' its new name, vid' new: strict in its argument, suspended in its construction (the paper's (constructor))"
+derived atexp  <op> longvid                       ==> ( $ longvid' )                                  "longvid a constructor without `of ty` of a lazy datatype, longvid' its new name"
+derived pat    <op> longvid atpat                 ==> $ ( longvid' atpat )                            "longvid a constructor with `of ty` of a lazy datatype: forced when matched (the paper's (destructor), on the pattern so that it applies nested)"
+derived atpat  <op> longvid                       ==> ( $ longvid' )                                  "longvid a constructor without `of ty` of a lazy datatype"
+(* The four constructor forms are context-sensitive: which longvid is rewritten depends on the datatype it was
+   declared in (the paper's section 5: SML/NJ marks the constructors as lazy in the static environment and expands
+   after fixity resolution).  Nothing of the datatype is lazy but its constructors' results: a value of type
+   tyvarseq tycon is a suspension, and the strict twin tycon' is the type of what it is forced to.  A program sees
+   neither tycon' nor longvid' (SML/NJ prints them as t! and shows $ in its messages).  abstype lazy is not given. *)
+
+(* --------------------------------------------------------------------- *)
+(* Appendices C and D  The basis: the type name and its type structure     *)
+(* $ is a form of the grammar, so the type structure has no constructors; *)
+(* T0 gains susp through TE0 (tynames E0).                                 *)
+(* --------------------------------------------------------------------- *)
+
+basis static
+  tyname susp   : 1                               (* no equality attribute: reading Lazy.equality *)
+  TE0 susp   |-> (susp, {})
+
+basis dynamic
+  TE0 susp   |-> {}
+
+(* --------------------------------------------------------------------- *)
+(* execution                                                               *)
+(* --------------------------------------------------------------------- *)
 
 execution
-  premise a notin Dom(mem of s)    fresh a
-  tail rule L4, L5                 (* the match of the forced value is the conclusion's result, as rule 148's is *)
+  premise  a notin Dom(mem of s)    fresh a       (* rule L3, as rule 99's a notin Dom(mem of s'') *)
+  tail rule L4, L5                                (* the match of the forced value is the conclusion's result and state, as rule 148's is *)
 
-reading L5.exn "a thunk that raises is not updated"
-  A suspension whose evaluation raises a packet keeps its thunk; the next force
-  evaluates it again and raises again (SML/NJ's choice).
+(* --------------------------------------------------------------------- *)
+(* reading  The choices of the layer, each named                           *)
+(* --------------------------------------------------------------------- *)
 
-(* What else must change (re-counted in spec/ext/README.md): the state's codomain (1 object line),
-   rule 148 unchanged, the exception convention unchanged, Rec unchanged (a thunk is a value);
-   2 static + 3 dynamic rules; 1 fresh; 1 reading; 1 define (the type name); 2 grammar lines.
-   Nothing in the rules of core.rs is edited. *)
+reading Lazy.raise "a suspension whose body raises is not updated"
+  Rule L5 updates the cell only after its body has evaluated to a value: when
+  the body raises, the packet is the result of the forcing pattern (the
+  exception convention, extended to the pattern judgements) with the state
+  s' of the failed evaluation, in which the address still holds the thunk.
+  The next force evaluates the body again and raises again (the program
+  lazy.raise_again), and a body that raises the first time and not the second
+  is forced to the second value.  SML/NJ's Core.force does the same; the
+  other choice, a cell that memoises the packet, is not the rules'.
+
+reading Lazy.equality "susp admits no equality"
+  The type name susp has the equality attribute false (the basis entry), so
+  tau susp is never an equality type and $ x = $ y is rejected, whatever tau:
+  equality on suspensions would have to force them (and so run their bodies
+  in an equality test) or compare addresses (and so tell apart two
+  suspensions of one value).  SML/NJ rejects Nil = Nil on a lazy datatype
+  with "equality type required" (its message writes the values $ Nil).  A
+  lazy datatype is therefore never an equality type either, since its values
+  are suspensions.
+
+reading Lazy.rec "recursion through suspensions: val rec lazy, fun lazy, and the odd and even styles"
+  A suspension is a value (an address), so Rec of 6.6 and rule 126 are
+  untouched: fun lazy f is the book's fun over the wrapper vid vid1 ... vidn =
+  $ (vid' vid1 ... vidn), and the clauses of vid' are tied by the same val
+  rec; val rec lazy ties its knot through a reference cell assigned after the
+  binding (the derived form), as the paper's Figure 5 does.  A suspension
+  that is forced during the evaluation of its own body (val rec lazy x =
+  case x of ...) finds its cell still holding the thunk and evaluates it
+  again, without end: the rules neither detect the cycle nor raise, and
+  SML/NJ loops likewise (the paper's BlackHole is the initial content of the
+  cell, which the assignment replaces before x can be forced).  The value
+  restriction holds for the rewritten bindings: a val rec lazy x is
+  monomorphic, the cell being a ref (the paper notes the restriction could be
+  lifted here; the layer does not).  The paper's title: a stream written with
+  the constructors suspended at every element, datatype lazy with fun lazy
+  producers, is in the even style (a finite stream holds an even number of
+  constructors counting the suspensions, and no element is computed before
+  it is demanded); a stream whose tail alone is a suspension, Cons of 'a *
+  'a stream susp with a strict producer, is in the odd style (one element
+  ahead of demand: cutoff 5 (map sqrt (countdown 4)) computes sqrt ~1).  The
+  kernel forms express both; the derived forms make the even style the
+  easy one, which is the paper's point.
+
+reading Lazy.order "suspensions are forced in the order the rules match"
+  Rules 109-111 try the match rules in order, rule 142 a pattern row
+  component by component, and rules 144 and 146 the argument of a
+  constructor once the constructor has matched: a forcing pattern forces
+  its suspension when the match reaches it, and a rule that fails before
+  reaching it forces nothing.  SML/NJ compiles a match to a decision tree
+  and may force a suspension in another position first, or one that only a
+  later rule mentions: on SML/NJ 110.99.9 the paper's cutoff 0 xs = [] |
+  cutoff n Nil = [] | cutoff n (Cons (x, xs)) = ... forces xs in a call
+  cutoff 0 xs, and so computes one element past the cut, which the rules do
+  not (tests/out/spec/ext/lazy/lazy.take_stream.clausal.transcript).  A
+  program whose output depends on the order in which the suspensions of one
+  match are forced is not portable between the two; those of
+  tests/spec/ext/lazy test their count before their stream.
+
+reading Lazy.kernel "$ is a form of the layer, not an identifier"
+  The kernel forms $ atexp and $ atpat are the paper's section 5 (datatype 'a
+  susp = $ of 'a, "$ is a suspending data constructor") and SML/NJ's
+  internal constructor (PrimTypes.susp, which its messages print as ?.susp),
+  which no SML/NJ program can name: an SML/NJ program reaches a suspension
+  only through datatype lazy and fun lazy, and forces it only through a
+  constructor of a lazy datatype.  The layer reserves $, so that a program
+  may write the kernel directly (the paper's Figure 7 without its fun $f
+  form; the headroom specimen's lazy exp and lazy pat) and so that rules 144
+  and 145, which test vid <> ref, need no second exception; the price is
+  that $ is no longer a symbolic identifier (2.4) under the layer, as lazy
+  is no longer an alphanumeric one.  A value of type tau susp is an address
+  of the state and prints as one.
+
+reading 4.7.suspension "a suspension is non-expansive when its body is"
+  4.7's definition of non-expansive expressions gains the clause: $ atexp is
+  non-expansive iff atexp is, as a constructor application other than ref
+  (it is one in SML/NJ).  So val s = $ nil is generalised, and val s = $ (ref
+  nil) is not: forcing a generalised suspension whose body allocates would
+  share one cell at several types.  The derived forms' bodies are case
+  expressions, hence expansive: a val lazy or val rec lazy binding is
+  monomorphic unless its exp is a value.
+
+(* What else must change (re-counted in spec/ext/README.md): the state's codomain (1 object line) and the new class
+   Thunk (1 line, 1 metavars line); the type (1 object line, 1 define); 2 grammar lines; 2 static + 3 dynamic rules;
+   8 derived forms; 3 basis entries (1 tyname, 2 TE0); 1 premise kind (fresh a) and 1 tail line; 6 readings; the
+   exception convention extended to the three pattern judgements (1 convention line).  No rule of core.rs is edited:
+   rule 148 and the match rules stand, Rec and rule 126 stand (a thunk is a value), and 4.7's nonexpansive gains a
+   clause by reading.  For the engine at M11: the derived forms of lazy datatypes are context-sensitive (above);
+   fromast.sml or the M6 parser must know the lazy constructors; the pattern judgements must carry packets. *)
