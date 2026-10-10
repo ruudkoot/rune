@@ -1172,8 +1172,16 @@ reading E.scon "special constants are overloaded within their basic class"
   constant of Word, a real constant of Real, a string constant of String and a
   character constant of Char; the type is fixed as E.default fixes identifiers,
   with the class's default; the constant must then denote a value of the type.
+  The classes are the `basis overloading` section's: type(scon) is the class's
+  one type where the class has one member (Int is {int} without the Basis
+  Library), and an overloaded variable over the class's members where a layer
+  extends it (the Basis of M7: Int with Int64 and IntInf, Real with Real32,
+  String and Char with the wide ones).  The range check of a constant against
+  the type it takes is the front end's at 63 bits (int.width) until the class
+  has a second member.
 
 reading int.width "int and word are 63 bits wide"
+  engine 63
   (2.2 leaves the range of integer constants to the implementation; the Basis
   Library's Int.precision is an implementation's.)  The integers are those of
   Rune's VM: an int is in [~2^62, 2^62 - 1], an operation whose result is
@@ -1197,6 +1205,7 @@ reading 4.11.warnings "irredundancy and exhaustiveness are warnings"
   top level is not reported.
 
 reading 126.rebind "a val rec whose pattern is a constructor does not rebind it"
+  engine constructor
   (Rule 126 as written: E |- valbind => VE evaluates the valbind in E, the
   environment before the binding.)  A value identifier that is a constructor
   in E keeps that status in the patterns of the valbind, so val rec A = fn ...
@@ -1205,9 +1214,10 @@ reading 126.rebind "a val rec whose pattern is a constructor does not rebind it"
   A status v statically, so the program elaborates and fails at run time.
   HaMLet does the same.  The other reading, Rune's: the patterns of a val rec
   bind their identifiers as variables, as C + VE does in rule 26, so A is
-  rebound; the Rune layer replaces this reading
-  (dec.fun.clauses_astra-function-clause-constructor-shadow,
-  exp.fn_astra-constructor-scope).
+  rebound; the Rune layer (spec/rune/rune.rs) replaces this reading with that
+  form (engine variable), which the two programs
+  dec.fun.clauses_astra-function-clause-constructor-shadow and
+  exp.fn_astra-constructor-scope need.
 
 reading E.negation "~ is overloaded on realint"
   (Figure 27: ~ : realint -> realint.)  ~ at type word is rejected
@@ -1252,8 +1262,9 @@ restriction 4.4.closed "A type function Lambda alpha^(k). tau of a typbind or da
 (* basis  The initial bases, Appendices C and D, and the overloading of   *)
 (* Appendix E (Figure 27).  Type-constructor identifiers stand also for   *)
 (* the type names bound to them; ty1 * ty2 abbreviates {1 |-> ty1,        *)
-(* 2 |-> ty2}.  The engine of M3 reads this section; the prototype has    *)
-(* its own copy in basis.sml.                                              *)
+(* 2 |-> ty2}.  The engine builds B0, the state and the overloading       *)
+(* classes from these lines at load time (src/spec/basis.sml, build); an   *)
+(* entry it cannot build is a loader warning.  A layer adds entries.      *)
 (* --------------------------------------------------------------------- *)
 
 basis static                                      (* Appendix C: B0 = T0, F0, G0, E0; E0 = (SE0, TE0, VE0) *)
@@ -1290,6 +1301,30 @@ basis static                                      (* Appendix C: B0 = T0, F0, G0
   VE0 =      |-> (forall ''a. ''a * ''a -> bool, #v)           infix 4
   VE0 :=     |-> (forall 'a. 'a ref * 'a -> {}, #v)            infix 3
 
+(* The part of the Basis Library's top-level environment that spec/sml97/prelude.sml assumes before it declares anything:
+   the datatypes option and order and the exceptions of General, which the primitives of basis.sml return and raise
+   (an exception name bound here is found by its vid).  Not the book's B0; M7 moves these to the Basis layer. *)
+basis static
+  tyname option : 1 equality
+  tyname order  : 0 equality
+  TE0 option |-> (option, {NONE |-> (forall 'a. 'a option, #c), SOME |-> (forall 'a. 'a -> 'a option, #c)})
+  TE0 order  |-> (order, {LESS |-> (order, #c), EQUAL |-> (order, #c), GREATER |-> (order, #c)})
+  VE0 NONE    |-> (forall 'a. 'a option, #c)
+  VE0 SOME    |-> (forall 'a. 'a -> 'a option, #c)
+  VE0 LESS    |-> (order, #c)
+  VE0 EQUAL   |-> (order, #c)
+  VE0 GREATER |-> (order, #c)
+  VE0 Div       |-> (exn, #e)
+  VE0 Overflow  |-> (exn, #e)
+  VE0 Empty     |-> (exn, #e)
+  VE0 Subscript |-> (exn, #e)
+  VE0 Size      |-> (exn, #e)
+  VE0 Chr       |-> (exn, #e)
+  VE0 Domain    |-> (exn, #e)
+  VE0 Option    |-> (exn, #e)
+  VE0 Span      |-> (exn, #e)
+  VE0 Fail      |-> (string -> exn, #e)
+
 basis dynamic                                     (* Appendix D: B0 = F0, G0, E0; E0 = (SE0, TE0, VE0) *)
   F0  = {}
   G0  = {}
@@ -1318,6 +1353,26 @@ basis dynamic                                     (* Appendix D: B0 = F0, G0, E0
   s0 = ({}, {Match, Bind})                                                    (* the initial state: no addresses; the basic exception names used *)
   APPLY(=, {1 |-> v1, 2 |-> v2}) = true     if v1 and v2 are identical values
   APPLY(=, {1 |-> v1, 2 |-> v2}) = false    otherwise
+
+(* The Basis Library's part, as above: option, order and General's exceptions, as the prelude assumes them. *)
+basis dynamic
+  VE0 NONE    |-> (NONE, #c)
+  VE0 SOME    |-> (SOME, #c)
+  VE0 LESS    |-> (LESS, #c)
+  VE0 EQUAL   |-> (EQUAL, #c)
+  VE0 GREATER |-> (GREATER, #c)
+  VE0 Div       |-> (Div, #e)
+  VE0 Overflow  |-> (Overflow, #e)
+  VE0 Empty     |-> (Empty, #e)
+  VE0 Subscript |-> (Subscript, #e)
+  VE0 Size      |-> (Size, #e)
+  VE0 Chr       |-> (Chr, #e)
+  VE0 Domain    |-> (Domain, #e)
+  VE0 Option    |-> (Option, #e)
+  VE0 Span      |-> (Span, #e)
+  VE0 Fail      |-> (Fail, #e)
+  TE0 option |-> {NONE |-> (NONE, #c), SOME |-> (SOME, #c)}
+  TE0 order  |-> {LESS |-> (LESS, #c), EQUAL |-> (EQUAL, #c), GREATER |-> (GREATER, #c)}
 
 basis overloading                                 (* Appendix E: the overloading classes and Figure 27, the overloaded identifiers *)
   class Int     >= {int}                          (* basic classes; a library may add type names *)
@@ -1370,9 +1425,11 @@ basis overloading                                 (* Appendix E: the overloading
 (*   conventions 2 (state, packets; rule 104 exempt); readings 11;        *)
 (*   restrictions 11 (2 warnings); 21 tail rules; derived forms 20;      *)
 (*   fixity 3.                                                            *)
-(*   basis: 93 entries: static 9 type names, T0 F0 G0 SE0, 10 TE0, 9 VE0; *)
-(*     dynamic F0 G0 SE0, 9 VE0, 10 TE0, BasVal, BasExc, s0, 2 APPLY     *)
-(*     cases; overloading 9 classes, the defaults, 12 VE0, 12 APPLY cases. *)
+(*   basis: 93 entries of the book: static 9 type names, T0 F0 G0 SE0,     *)
+(*     10 TE0, 9 VE0; dynamic F0 G0 SE0, 9 VE0, 10 TE0, BasVal, BasExc,  *)
+(*     s0, 2 APPLY cases; overloading 9 classes, the defaults, 12 VE0,    *)
+(*     12 APPLY cases; and 36 of the Basis Library's part the prelude     *)
+(*     assumes (option, order, General's exceptions): 129 in all.          *)
 (*   premises over the 142 instances: 225 (149 judgement, 3 recursive,    *)
 (*     1 family, 3 generator, 3 fresh, 10 after, 2 iterated families).    *)
 (* ===================================================================== *)

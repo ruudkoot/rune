@@ -1,7 +1,12 @@
 (* rsparse.sml -- the loader for the runespec surface language (docs/spec.md):
    the sections of spec/sml97/core.rs and the files that extend it.  Several
    files may be loaded; their sections accumulate and the passes run once over
-   all of them (the layer composer of D12 is M4's second part). *)
+   all of them.  The files are layers (D12, docs/spec.md "Layers"): the files
+   whose header is `spec X` form the base, a file `spec Y extends X` is a layer
+   over the files before it.  A layer adds; it replaces a reading of a name
+   already declared, or a rule whose header says `rule N replaces "name"`;
+   what it added and replaced is logged per layer for --check-spec and
+   --layers (the Deviations table of M10). *)
 structure RsParse =
 struct
   open Term Rules
@@ -134,6 +139,22 @@ struct
   val textSections : (string * string) list ref = ref []     (* syntax/objects/define/derived/fixity bodies kept as text *)
   val curRule = ref ""                                       (* the rule being parsed, for the warnings *)
 
+  (* ---------- layers (D12) ---------- *)
+  (* a layer: its name (the spec header's), the layer it extends ("" for the base), its files, and its log of what it
+     added and replaced: (kind, old, new) with kind "adds", "reading" or "rule"; old is the replaced item, new the item
+     of the layer (for an addition, old is the item and new its file) *)
+  type layer = {name : string, base : string, files : string list ref, log : (string * string * string) list ref}
+  val layers : layer list ref = ref []
+  val curLayer = ref ""                                      (* the layer of the item being parsed *)
+  val layerOfFile : (string * string) list ref = ref []
+  fun findLayer n = List.find (fn l => #name l = n) (!layers)
+  fun isBase () = (case findLayer (!curLayer) of SOME l => #base l = "" | NONE => true)
+  fun logLayer (kind, old, new) =
+    if isBase () then () else (case findLayer (!curLayer) of SOME l => #log l := !(#log l) @ [(kind, old, new)] | NONE => ())
+  fun curFile () = (case List.find (fn (_, l) => l = !curLayer) (List.rev (!layerOfFile)) of SOME (f, _) => f | NONE => "")
+  fun logAdd what = logLayer ("adds", what, curFile ())
+  val ruleLayer : (string * string) list ref = ref []        (* rule label -> the layer that declared it *)
+
   fun warn s = warnings := s :: !warnings
   fun warnRule s = warn (if !curRule = "" then s else !curRule ^ ": " ^ s)
 
@@ -177,14 +198,14 @@ struct
             fun words rest = reservedWords := List.map (fn (t, _) => tokText t) rest @ !reservedWords
             fun go ((Id "class", _) :: rest) = (inReserved := false; go rest)
               | go ((Id "reserved", _) :: rest) = (inReserved := true; words rest)
-              | go ((Id m, _) :: (Sym ":", _) :: (Id c, _) :: rest) = (inReserved := false; declareClass (m, c); go rest)
+              | go ((Id m, _) :: (Sym ":", _) :: (Id c, _) :: rest) = (inReserved := false; declareClass (m, c); logAdd ("syntax " ^ m ^ " : " ^ c); go rest)
               | go (_ :: rest) = go rest
               | go [] = ()
         in
           case toks of
             [] => ()
           | (Id "class", _) :: _ => go toks
-          | (Id "reserved", _) :: _ => go toks
+          | (Id "reserved", _) :: _ => (logAdd ("syntax " ^ String.concatWith " " (String.tokens Char.isSpace l)); go toks)
           | _ => if !inReserved andalso not (List.exists (fn (Sym "::", _) => true | (Sym ":", _) => true | _ => false) toks) then words toks else (inReserved := false; go toks)
         end) body
     end
@@ -193,13 +214,13 @@ struct
     List.app (fn l =>
       case lexLine l of
         (Id cls, _) :: (Id m, _) :: _ =>
-          if Char.isUpper (String.sub (cls, 0)) andalso m <> "with" andalso m <> "=" then declareClass (m, cls) else ()
+          if Char.isUpper (String.sub (cls, 0)) andalso m <> "with" andalso m <> "=" then (declareClass (m, cls); logAdd ("objects " ^ String.concatWith " " (String.tokens Char.isSpace l))) else ()
       | (Id cls, _) :: _ => if cls = "FAIL" then declareClass ("FAIL", "FAIL") else ()
       | _ => ()) body
 
   fun parseMetavars (body : string list) =
     List.app (fn l =>
-      let fun go ((Id m, _) :: (Sym ":", _) :: (Id c, _) :: rest) = (declareMeta (m, c); go rest)
+      let fun go ((Id m, _) :: (Sym ":", _) :: (Id c, _) :: rest) = (declareMeta (m, c); logAdd ("metavars " ^ m ^ " : " ^ c); go rest)
             | go (_ :: rest) = go rest
             | go [] = ()
       in go (lexLine l) end) body
@@ -211,6 +232,7 @@ struct
       val isBuiltin = List.exists (fn (Id "builtin", _) => true | _ => false) toks
       val head = (case toks of (Id "define", _) :: rest => String.concatWith " " (List.map (fn (t, _) => tokText t) (List.filter (fn (Id "builtin", _) => false | _ => true) rest)) | _ => header)
       val _ = defines := !defines @ [{head = head, builtin = isBuiltin, text = String.concatWith "\n" (header :: #body it)}]
+      val _ = logAdd ("define " ^ head)
     in
       case toks of
         (Id "define", _) :: (Id f, _) :: rest =>
@@ -267,13 +289,17 @@ struct
       fun addAlt (toks : tok list) =
         let val syms = symsOf toks
             val title = (case List.find (fn Quote _ => true | _ => false) toks of SOME (Quote s) => s | _ => "")
-        in prods := !prods @ [{cls = !cur, syms = syms, name = prodName (!cur, syms), title = title}] end
-      (* split a token list at top-level | *)
+        in prods := !prods @ [{cls = !cur, syms = syms, name = prodName (!cur, syms), title = title}];
+           logAdd ("production " ^ prodName (!cur, syms)) end
+      (* split a token list at top-level |: one inside an option or inside parentheses is a terminal of the production
+         (`match ::= mrule < | match>`; the or-pattern `( pat | orpat )` of spec/ext/orpat.rs) *)
       fun alts (toks : tok list) : tok list list =
         let fun go ([], curT, acc, depth) = List.rev (List.rev curT :: acc)
               | go (Sym "|" :: rest, curT, acc, 0) = go (rest, [], List.rev curT :: acc, 0)
               | go ((t as Sym "<") :: rest, curT, acc, d) = go (rest, t :: curT, acc, d + 1)
               | go ((t as Sym ">") :: rest, curT, acc, d) = go (rest, t :: curT, acc, Int.max (0, d - 1))
+              | go ((t as Sym "(") :: rest, curT, acc, d) = go (rest, t :: curT, acc, d + 1)
+              | go ((t as Sym ")") :: rest, curT, acc, d) = go (rest, t :: curT, acc, Int.max (0, d - 1))
               | go (t :: rest, curT, acc, d) = go (rest, t :: curT, acc, d)
         in go (toks, [], [], 0) end
     in
@@ -690,7 +716,8 @@ struct
                 then key0 ^ "/" ^ (case outs of Con (n, []) :: _ => classOf (String.extract (n, 1, NONE)) | _ => "2") ^ (if List.length outs > 1 then Int.toString (List.length outs) else "")
                 else key0
     in
-      judgs := !judgs @ [{sem = !curSem, cls = cls, ins = ins, outs = outs, state = st, packets = pk, title = title, key = key, file = #file it}]
+      judgs := !judgs @ [{sem = !curSem, cls = cls, ins = ins, outs = outs, state = st, packets = pk, title = title, key = key, file = #file it}];
+      logAdd ("judgement " ^ key)
     end
 
   fun findJudg key = List.find (fn j => #key j = key) (!judgs)
@@ -1002,9 +1029,29 @@ struct
       (* the label: the tokens after `rule` up to the name or the class hint: 15, 54a, L1 *)
       fun labelToks ((Quote _, _) :: _) = []
         | labelToks ((Sym ":", _) :: _) = []
+        | labelToks ((Id "replaces", _) :: _) = []
         | labelToks ((t, _) :: rest) = tokText t :: labelToks rest
         | labelToks [] = []
       val label = (case htoks of (Id "rule", _) :: rest => String.concat (labelToks rest) | _ => fail ("rule header: " ^ header))
+      (* a layer replaces a rule of the same label only when its header says so: `rule N replaces "name"` (D12) *)
+      val replaces = List.exists (fn (Id "replaces", _) => true | _ => false) htoks
+      val earlier = (case List.find (fn (l, _) => l = label) (!ruleLayer) of SOME (_, ly) => if ly <> !curLayer then SOME ly else NONE | NONE => NONE)
+      val _ = (case (replaces, earlier) of
+                 (true, NONE) => fail ("rule " ^ label ^ " replaces a rule that no earlier layer declares")
+               | (false, SOME ly) => fail ("rule " ^ label ^ " is already a rule of layer " ^ ly ^ "; a layer writes `rule " ^ label ^ " replaces \"name\"` to replace it")
+               | _ => ())
+      val _ = (case (replaces, earlier) of
+                 (true, SOME ly) =>
+                   let val old = List.filter (fn r => #label r = label andalso #inst r = 0) (!rules)
+                       val oldName = (case old of r :: _ => #name r | [] => "")
+                       val newName = (case List.find (fn (Quote _, _) => true | _ => false) htoks of SOME (Quote s, _) => s | _ => "")
+                   in rules := List.filter (fn r => #label r <> label) (!rules);
+                      tailDeclared := List.filter (fn l => l <> label) (!tailDeclared);
+                      ruleLayer := List.filter (fn (l, _) => l <> label) (!ruleLayer);
+                      logLayer ("rule", "rule " ^ label ^ " \"" ^ oldName ^ "\" (" ^ ly ^ ")", "rule " ^ label ^ " \"" ^ newName ^ "\"")
+                   end
+               | _ => ())
+      val _ = if isSome earlier orelse List.exists (fn (l, _) => l = label) (!ruleLayer) then () else ruleLayer := (label, !curLayer) :: !ruleLayer
       val number = (case Int.fromString label of SOME n => if List.all Char.isDigit (String.explode label) then n else 0 | NONE => 0)
       val _ = curRule := "rule " ^ label
       val name = (case List.find (fn (Quote _, _) => true | _ => false) htoks of SOME (Quote s, _) => s | _ => "")
@@ -1039,8 +1086,11 @@ struct
       val insts = List.map (fn ((f, s), i) => parseRuleInstance (number, label, name, i, !curSem, premLines, conclLine, comment, lines, f, s, clsHint, #file it)
                                               handle Parse m => fail ("rule " ^ label ^ " instance " ^ Int.toString i ^ ": " ^ m))
                            (ListPair.zip (combos, List.tabulate (List.length combos, fn i => i)))
-    in rules := !rules @ insts; curRule := "" end
-    handle Parse m => (droppedRules := !droppedRules + 1; curRule := ""; warn ("rule dropped: " ^ m))
+    in rules := !rules @ insts; curRule := "";
+       if replaces then () else logAdd ("rule " ^ label ^ (if name = "" then "" else " \"" ^ name ^ "\"")) end
+    handle Parse m =>
+      if String.isSubstring " replaces a rule " m orelse String.isSubstring "is already a rule of layer" m then raise Parse m   (* the composer's errors stop the load *)
+      else (droppedRules := !droppedRules + 1; curRule := ""; warn ("rule dropped: " ^ m))
 
   (* ---------- execution ---------- *)
   fun parseExecution (body : string list) =
@@ -1068,14 +1118,15 @@ struct
                     Id "recursive" :: Id v :: more =>
                       let val call = parseJudg (if List.exists (fn Id "C" => true | _ => false) pattern then "static" else "dynamic", pattern, false, false)
                           val pol = String.concatWith " " (List.map tokText more)
-                      in recursiveTable := !recursiveTable @ [(Con ("J", #ins call @ [#phrase call] @ #outs call), v, pol)] end
+                      in recursiveTable := !recursiveTable @ [(Con ("J", #ins call @ [#phrase call] @ #outs call), v, pol)];
+                         logAdd ("execution premise " ^ String.concatWith " " (String.tokens Char.isSpace l)) end
                   | _ => warn ("execution: unknown judgement-premise annotation: " ^ l))
                else
                  let val pattern = List.concat (List.map (fn (ts, f) => if f then familySubst ts else ts) (splitPrems (List.map (fn t => (t, false)) pattern)))
                      val cond = parseCond (mk pattern)
                      val after = String.isSuffix "after" kindText orelse String.isSubstring ", after" kindText
                      val kind = String.concatWith " " (List.filter (fn w => w <> "after" andalso w <> ",") (String.tokens (fn c => Char.isSpace c orelse c = #",") kindText))
-                 in premTable := !premTable @ [(cond, kind, after)] end
+                 in premTable := !premTable @ [(cond, kind, after)]; logAdd ("execution premise " ^ String.concatWith " " (String.tokens Char.isSpace l)) end
              end
          | (Id "equality", _) :: _ => ()
          | (Id "tail", _) :: (Id "rule", _) :: rest =>
@@ -1087,7 +1138,7 @@ struct
                    | go _ = []
              in case go rest of
                   [] => warn ("execution: tail rule without a label: " ^ l)
-                | ls => tailDeclared := !tailDeclared @ ls
+                | ls => (tailDeclared := !tailDeclared @ ls; logAdd ("execution tail rule " ^ String.concatWith ", " ls))
              end
          | [] => ()
          | _ => warn ("execution: unknown line: " ^ l)
@@ -1097,6 +1148,7 @@ struct
      not expanded; any other kind is a warning *)
   fun parseConvention (header : string) =
     (conventions := !conventions @ [header];
+     logAdd ("convention " ^ String.concatWith " " (String.tokens Char.isSpace header));
      case lexLine header of
        (Id "convention", _) :: (Id "state", _) :: (Id s, _) :: (Sym ":", _) :: (Id c, _) :: _ => stateClass := c
      | (Id "convention", _) :: (Id "packets", _) :: rest =>
@@ -1119,18 +1171,46 @@ struct
         val name = (case words of _ :: n :: _ => n | _ => "")
         val warning = (case words of _ :: _ :: w :: _ => w = "warning" | _ => false)
         val text = String.concatWith " " (String.tokens Char.isSpace (quoted (String.concatWith " " (#header it :: #body it))))
-    in restrictions := !restrictions @ [{name = name, warning = warning, text = text}] end
+    in restrictions := !restrictions @ [{name = name, warning = warning, text = text}]; logAdd ("restriction " ^ name) end
 
+  (* `reading NAME "title"`, or `reading NAME replaces OLD "title"` in a layer; a layer's reading of a name an earlier layer
+     declared replaces it (D12).  A first body line `engine WORD` is the form the engine takes (docs/spec.md, `reading`). *)
   fun parseReading (it : item) =
     let val h = #header it
         fun quoteAt i = if i >= String.size h then i else if String.sub (h, i) = #"\"" then i else quoteAt (i + 1)
-        val name = String.concatWith " " (List.tl (String.tokens Char.isSpace (String.substring (h, 0, quoteAt 0))))
-    in readings := !readings @ [{name = name, title = quoted h, text = String.concatWith "\n" (#body it)}] end
+        val words = List.tl (String.tokens Char.isSpace (String.substring (h, 0, quoteAt 0)))
+        val (nameWords, old) = (let fun go ([], acc) = (List.rev acc, NONE)
+                                      | go ("replaces" :: rest, acc) = (List.rev acc, SOME (String.concatWith " " rest))
+                                      | go (w :: rest, acc) = go (rest, w :: acc)
+                                in go (words, []) end)
+        val name = String.concatWith " " nameWords
+        val title = quoted h
+        val body = List.filter (fn l => String.size (String.concat (String.tokens Char.isSpace l)) > 0) (#body it)
+        val (engine, body) = (case body of
+                                l :: rest => (case String.tokens Char.isSpace l of ["engine", w] => (w, rest) | _ => ("", body))
+                              | [] => ("", body))
+        fun show (r : reading) = #name r ^ " \"" ^ #title r ^ "\"" ^ (if #engine r = "" then "" else " (engine " ^ #engine r ^ ")")
+        val new = {name = name, title = title, text = String.concatWith "\n" body, engine = engine, layer = !curLayer}
+        val oldName = (case old of SOME oldN => oldN | NONE => name)
+        val existing = List.find (fn r => #name r = oldName) (!readings)
+    in
+      case (old, existing) of
+        (SOME oldN, NONE) => fail ("reading " ^ name ^ " replaces " ^ oldN ^ ", which no earlier layer declares")
+      | (_, SOME r) =>
+          if #layer r = !curLayer then fail ("reading " ^ oldName ^ " is declared twice in layer " ^ !curLayer)
+          else (readings := List.map (fn r' => if #name r' = oldName then new else r') (!readings);
+                logLayer ("reading", show r ^ " (" ^ #layer r ^ ")", show new))
+      | (NONE, NONE) => (readings := !readings @ [new]; logAdd ("reading " ^ show new))
+    end
+  (* the engine word of the reading in force whose name begins with a prefix ("8." for 8.interactive / 8.batch) *)
+  fun engineWord (prefix : string) : string =
+    (case List.find (fn r => String.isPrefix prefix (#name r) andalso #engine r <> "") (!readings) of SOME r => #engine r | NONE => "")
 
   fun parseDerived (it : item) =
     let val words = String.tokens Char.isSpace (#header it)
         val cls = (case words of _ :: c :: _ => c | _ => "")
-    in derived := !derived @ [{cls = cls, text = String.concatWith "\n" (#header it :: #body it)}] end
+    in derived := !derived @ [{cls = cls, text = String.concatWith "\n" (#header it :: #body it)}];
+       logAdd ("derived " ^ String.concatWith " " (String.tokens Char.isSpace (#header it))) end
 
   (* ---------- the basis section: the initial bases in the book's notation ---------- *)
   (* types and type schemes as Appendix C writes them: 'a, ''a, ty1 * ty2, ty -> ty, ty tycon, (ty, ty) tycon, {}, {lab : ty, ...};
@@ -1206,7 +1286,8 @@ struct
   fun parseBasis (it : item) =
     let
       val sem = (case String.tokens Char.isSpace (#header it) of _ :: s :: _ => s | _ => "")
-      fun entry (kind, name, value, text) = basis := !basis @ [{sem = sem, kind = kind, name = name, value = value, text = text}]
+      fun entry (kind, name, value, text) = (basis := !basis @ [{sem = sem, kind = kind, name = name, value = value, text = text}];
+                                             logAdd ("basis " ^ sem ^ " " ^ kind ^ (if name = "" then "" else " " ^ name)))
       fun tryParse (f : unit -> term) : term option = SOME (f ()) handle Parse _ => NONE
       fun line (l : string) =
         let val toks = List.map #1 (lexLine l)
@@ -1335,18 +1416,45 @@ struct
                       "rule", "derived", "fixity", "execution", "reading", "restriction", "basis"]
       val _ = List.app (fn it => if List.exists (fn k => k = #kw it) keywords then ()
                                  else warn ("unknown section keyword `" ^ #kw it ^ "` in " ^ #file it ^ ": " ^ String.concatWith " " (String.tokens Char.isSpace (#header it)))) items
+      (* the layers (D12): a file's `spec X` header makes it a file of the base layer, named by X up to its first dot
+         (SML97.Core, SML97.Modules and SML97.Programs are the base SML97); `spec Y extends X` opens the layer Y over
+         the layer X, which must be loaded before it.  A file without a header belongs to the layer of the file before it. *)
+      val _ = List.app (fn path =>
+                let val hdr = List.find (fn it => #kw it = "spec" andalso #file it = path) items
+                    val words = (case hdr of SOME it => List.tl (String.tokens Char.isSpace (#header it)) | NONE => [])
+                    val _ = (case hdr of SOME it => specNames := !specNames @ [String.concatWith " " words] | NONE => ())
+                    val (name, base) =
+                      (case words of
+                         [n] => (let fun dot i = if i >= String.size n orelse String.sub (n, i) = #"." then i else dot (i + 1)
+                                 in String.substring (n, 0, dot 0) end, "")
+                       | [n, "extends", b] => (n, b)
+                       | [] => (case !layers of [] => ("base", "") | ls => (#name (List.last ls), ""))
+                       | _ => fail ("spec header of " ^ path ^ ": `spec NAME` or `spec NAME extends NAME`"))
+                in
+                  layerOfFile := !layerOfFile @ [(path, name)];
+                  case findLayer name of
+                    SOME l => #files l := !(#files l) @ [path]
+                  | NONE =>
+                      (if base = "" orelse isSome (findLayer base) then ()
+                       else fail ("layer " ^ name ^ " (" ^ path ^ ") extends " ^ base ^ ", which no file before it declares");
+                       layers := !layers @ [{name = name, base = base, files = ref [path], log = ref []}])
+                end) paths
+      fun layerOf (it : item) = (case List.find (fn (f, _) => f = #file it) (!layerOfFile) of SOME (_, l) => l | NONE => "")
+      (* every pass sets the layer of the item it reads, for the log *)
+      val items = items
+      fun each (f : item -> unit) = List.app (fn it => (curLayer := layerOf it; f it)) items
       (* pass 1: classes *)
-      val _ = List.app (fn it => case #kw it of
-                                   "spec" => specNames := !specNames @ [String.concatWith " " (List.tl (String.tokens Char.isSpace (#header it)))]
+      val _ = each (fn it => case #kw it of
+                                   "spec" => ()
                                  | "syntax" => parseSyntax (#body it)
                                  | "grammar" => predeclareGrammar (#body it)
                                  | "objects" => parseObjects (#body it)
                                  | "metavars" => parseMetavars (#body it)
-                                 | _ => ()) items
+                                 | _ => ())
       val _ = if isMetavar "k" then () else declareClass ("k", "nat")
       val _ = if isMetavar "i" then () else declareClass ("i", "nat")
       (* pass 2: grammar, defines and the sections kept as text *)
-      val _ = List.app (fn it =>
+      val _ = each (fn it =>
                 case #kw it of
                   "grammar" => (parseGrammar (#body it); textSections := ("grammar", bodyText it) :: !textSections)
                 | "define" => (parseDefine it; textSections := ("define", bodyText it) :: !textSections)
@@ -1356,24 +1464,25 @@ struct
                 | "fixity" => (fixityLines := !fixityLines @ List.filter (fn l => String.size (String.concat (String.tokens Char.isSpace l)) > 0) (#body it); textSections := ("fixity", bodyText it) :: !textSections)
                 | "restriction" => parseRestriction it
                 | "basis" => (parseBasis it handle Parse m => warn ("basis: " ^ m))
-                | _ => ()) items
+                | _ => ())
       (* pass 3: semantics / judgements / conventions / execution (before rules: the kind table) *)
       val _ = curSem := "static"
-      val _ = List.app (fn it =>
+      val _ = each (fn it =>
                 case #kw it of
                   "semantics" => curSem := (case String.tokens Char.isSpace (#header it) of [_, s] => s | _ => "static")
                 | "judgement" => (parseJudgDecl it handle Parse m => warn ("judgement `" ^ #header it ^ "`: " ^ m))
                 | "convention" => parseConvention (#header it)
                 | "execution" => parseExecution (#body it)
                 | "reading" => parseReading it
-                | _ => ()) items
-      (* pass 4: rules *)
+                | _ => ())
+      (* pass 4: rules; then the composition is complete and the mode analysis runs over it *)
       val _ = curSem := "static"
-      val _ = List.app (fn it =>
+      val _ = each (fn it =>
                 case #kw it of
                   "semantics" => curSem := (case String.tokens Char.isSpace (#header it) of [_, s] => s | _ => "static")
                 | "rule" => parseRule it
-                | _ => ()) items
+                | _ => ())
+      val _ = curLayer := ""
       val _ = rules := List.map analyse (!rules)
       val _ = SpecUnify.phraseClasses := List.filter (fn c => c <> "tyseq" andalso c <> "tyvarseq") (!phraseClasses)
     in () end

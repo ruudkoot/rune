@@ -22,6 +22,21 @@ run from their text); 24-25 open.
 13-19 and 22-23 done, as noted under each; 20 and 21 open (main.sml's loop
 stands in for rules 87-89 and 184-189); 7 now covers Section 3.5 as well.
 
+**Status after M4's second part (the layer composer, docs/spec.md "Layers"):**
+items 4, 6, 8, 12, 20 and 21 are done as noted under each: rules 87-89 and
+184-189 run from their text (the driver solves `s, B |- program => B', s'`
+and supplies the readings at the engine's hooks; the negated premise of rule
+187 is an engine schema; `(+)` and `of` have the Chapter 8 cases), the
+initial basis is built from the `basis` sections (basis.sml keeps the APPLY
+implementations), reading E.scon types a constant by the class of its kind
+over the `basis overloading` entries, and the exception convention keeps the
+node of the premise that raised (GATE-REPORT (e), D7).  The Rune layer
+(spec/rune/rune.rs) replaces 8.interactive by 8.batch and the sml97 reading
+of 126.rebind by Rune's; spec/ext/orpat.rs is the or-pattern layer.  Open:
+9 (the `where` bodies), 10, 11, 24 (a type name an extension adds: a
+`basis static` `tyname` line is the one form now, which a layer may write),
+25, and the readings of M10 listed in rune.rs as comments.
+
 ## Rules the loader parses and the engine cannot run
 
 1. **Rules 22 and 121, `open`.**  Premise form: the iterated side condition
@@ -55,6 +70,12 @@ stands in for rules 87-89 and 184-189); 7 now covers Section 3.5 as well.
    initial bases from `basis.sml` (hard-coded, with 22 APPLY primitives
    beyond the book's `=`).  M3 builds B0 and the state from the parsed
    entries; the overloading classes and defaults of Appendix E too.
+   *M4, second part, done:* `Basis.build` makes B0 of both semantics, the
+   state and the overloading classes from the entries (129 with the Basis
+   Library's part the prelude assumes: option, order, General's exceptions,
+   written as basis lines in core.rs since the sml97 files must run the
+   prelude alone); an entry it cannot build is a loader warning; basis.sml
+   keeps the APPLY implementations and `_prim`.
 7. **`restriction`** (10, 2 of them warnings): none is checked.  Each is
    an M3 check beside the rules; 4.11.match and 4.11.valbind need a
    reporting channel; 4.11.flexible: the prototype closes an open row at
@@ -63,6 +84,11 @@ stands in for rules 87-89 and 184-189); 7 now covers Section 3.5 as well.
 8. **`reading E.scon`**: special constants are typed by their kind only
    (`type(scon)` gives int, word, real, string, char); the overloading of
    constants within the basic classes (Appendix E.1) is not applied.
+   *M4, second part, done:* `type(scon)` is the class of the constant's kind
+   as the `basis overloading` section declares it: its one type while the
+   class has one member (so nothing changes for the sml97 files), an
+   overloaded variable defaulted by E.default once a layer extends the class
+   (M7's Basis); the range check stays the front end's at 63 bits until then.
 9. **`define ... where` bodies**: the functional sublanguage is not
    interpreted.  The spec marks 13 defines builtin; the engine has 28
    builtins (plus 3 Modules operations and 22 APPLY primitives) because
@@ -83,6 +109,17 @@ stands in for rules 87-89 and 184-189); 7 now covers Section 3.5 as well.
     B'>`, `tyvars B'' = {}`), 184-186 (`B' = E in Basis`) and 187-189
     (`|-STAT`, `|-DYN`, the negated premise of 187) are not run: `plus`
     has no Basis + Basis case and the engine has no negative premises.
+    *M4, second part, done:* the driver converts every topdec, builds the
+    phrase `topdec ; topdec ; ...` of Chapter 8 and solves `s, (B_STAT,
+    B_DYN) |- program => B', s'` for its first derivation; a |-STAT or
+    |-DYN premise of rules 187-189 takes its first derivation (so the
+    static search is not re-entered when a later topdec fails), a negated
+    premise holds when its judgement has none, rules 87-89 and 184-186 run
+    on the way (`tyvars B'' = {}` is rule 87's own check now), `(+)` and
+    `of` have the Chapter 8 cases, and the driver's hooks at the crossing
+    settle a topdec (E.default, 4.11.records, the delayed conditions, the
+    4.11 warnings) and implement 8.batch or 8.interactive.  The derivation
+    of rules 187-189 is a spine in `--derive`.
 
 ## Modules (spec/sml97/modules.rs, the book's Chapters 3, 5 and 7)
 
@@ -132,10 +169,18 @@ stands in for rules 87-89 and 184-189); 7 now covers Section 3.5 as well.
 20. **Rules 184-186 as printed** give `B''` alone for `strdec topdec`
     (the book's typographical error, noted in the rules' comments and by
     Rossberg's defect list; the intent `B' <+ B''>` is what main.sml
-    does); the Rune layer of M4 may replace the three rules.
+    does); the Rune layer of M4 may replace the three rules.  *M4, second
+    part:* a program's topdecs each stand alone (`topdec ;`), so the
+    optional form is never run and the error has no effect; a layer can
+    replace the three rules with `rule 184 replaces "..."` when it matters.
 21. **Rules 187-189** are not run (item 12); reading 8.batch is the
     loop's behaviour.  A negated judgement premise (`=/=>`, `#neg call`)
     needs an engine schema: run the judgement, succeed when it fails.
+    *M4, second part, done:* the schema is in `runShared` (engine.sml): the
+    members whose premise is negated share the call with the others, the
+    call takes its first derivation, and the negated members advance with a
+    `[=/=>]` node when there is none; programs.rs keeps the book's reading
+    as 8.interactive and spec/rune/rune.rs replaces it by 8.batch.
 22. **`fromast.sml` gaps.** *Modules pass, done:* every Modules form of
     Rune's AST is converted (signature declarations, signature identifiers,
     `where type`, `:>`, `let`, `local` with structures, every
@@ -154,6 +199,9 @@ stands in for rules 87-89 and 184-189); 7 now covers Section 3.5 as well.
 24. `define susp : TyName builtin` (lazy.rs) declares a constant without
     the arity and equality attributes a `basis` `tyname` line carries; the
     composer of M4 needs one form for a type name an extension adds.
+    *M4, second part:* a layer's `basis static` `tyname NAME : k [equality]`
+    line is that form (the basis is built from the sections, and a layer
+    adds entries); lazy.rs still writes the `define`, and M11 moves it.
 25. The applicative rule 54a's `E > E''` is read as the generator form
     `sigma > tau` by the mode analysis (`@>`); enrichment and instantiation
     share the book's symbol and need the class of the left operand to tell

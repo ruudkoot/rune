@@ -6,7 +6,9 @@
 #
 # Runs `runespec SPECS PROG.sml --oracle ARGS` over the three files of
 # spec/sml97 (core.rs, modules.rs, programs.rs, with spec/sml97/prelude.sml
-# beside them; $RUNESPEC_SPECS overrides them), with bin/runespec, the
+# beside them) and the Rune layer spec/rune/rune.rs over them, so that the
+# oracle reads the program as Rune does (reading 8.batch, 126.rebind:
+# docs/spec.md, Layers; $RUNESPEC_SPECS overrides the list), with bin/runespec, the
 # interpreter compiled by the self-hosted compiler and run on runevm, unless
 # $RUNESPEC names another build (`RUNESPEC=bin/runespec-mlton` is about ten
 # times faster, and what `make check-spec` passes, since one Core program
@@ -22,7 +24,7 @@
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 bin=${RUNESPEC:-$root/bin/runespec}
-specs=${RUNESPEC_SPECS:-"$root/spec/sml97/core.rs $root/spec/sml97/modules.rs $root/spec/sml97/programs.rs"}
+specs=${RUNESPEC_SPECS:-"$root/spec/sml97/core.rs $root/spec/sml97/modules.rs $root/spec/sml97/programs.rs $root/spec/rune/rune.rs"}
 out=${SPEC_OUT:-$root/tests/out/spec}
 if [ $# -lt 1 ]; then
   echo "usage: $0 PROG.sml [ARGS...]" >&2

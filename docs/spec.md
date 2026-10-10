@@ -12,11 +12,12 @@ it loads the files, runs a program through the rules as the oracle of
 specification (`--check-spec`), prints derivation trees (`--derive`), one
 rule in the book's LaTeX macros (`--latex N`, a printer, not the document
 backend) and the HOL4 export of chosen rules (`--hol`, into
-`spec/generated/hol`). The LaTeX document, the Lean 4, Rocq and Isabelle
-exports, the parser generator and the layer composer are planned
-([plans/specification.md](plans/specification.md), D5, D8, D9, D12). This
-page is the language as the loader accepts it after M4's first part; the
-layer composer (M4's second part) revises the header. Where
+`spec/generated/hol`), and composes the files it is given as layers
+(`--layers`: what each layer adds and replaces, the Deviations table of
+M10). The LaTeX document, the Lean 4, Rocq and Isabelle exports and the
+parser generator are planned
+([plans/specification.md](plans/specification.md), D5, D8, D9). This
+page is the language as the loader accepts it after M4. Where
 `spec/sml97/README.md` and the loader `src/spec/rsparse.sml` disagree, the
 loader wins, and the page says so. `make check-spec` holds the files to the
 loader and the engine to the Core programs of `tests/lang`
@@ -31,11 +32,11 @@ judges a run.
 
 ## The shape of a file
 
-A file begins with `spec NAME`; an extension writes `spec NAME extends
-OTHER` (`spec/ext/lazy.rs`: `spec Ext.Lazy extends SML97`). The loader
-records the header and nothing more: composition is the layer composer
-of M4, and today the sections of every file on the command line simply
-accumulate, in order (`rsparse.sml:1316`).
+A file begins with `spec NAME`; a layer over the files before it writes
+`spec NAME extends OTHER` (`spec/rune/rune.rs`: `spec Rune extends
+SML97`; `spec/ext/orpat.rs`: `spec OrPat extends SML97`). The sections of
+every file on the command line accumulate, in order, and the header says
+how a file's sections compose with those before it: *Layers*, below.
 
 **Sections.** A line that begins in column 0 opens a section; its first
 word is the keyword and the indented lines after it are its body
@@ -51,6 +52,66 @@ needed: the loader runs four passes over all the files, the classes
 then the grammar and the defines, then the judgements, conventions,
 execution tables and readings, and the rules last, so a rule may precede
 the execution table that classifies its premises.
+
+## Layers
+
+A specification is a sequence of layers given on the command line
+(`rsparse.sml`, `loadFiles`; D12 of the roadmap):
+
+    bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs spec/rune/rune.rs PROG.sml --oracle
+    bin/runespec spec/sml97/core.rs spec/ext/orpat.rs --check-spec
+    bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs spec/rune/rune.rs --layers
+
+The files whose header is `spec NAME` form the base layer, named by the
+header up to its first dot (`SML97.Core`, `SML97.Modules` and
+`SML97.Programs` are the base `SML97`); a file `spec NAME extends OTHER`
+opens the layer `NAME` over `OTHER`, which must be loaded before it (else
+the load fails). A file without a header belongs to the layer of the file
+before it. The composer runs as the files load, before the mode analysis,
+and lets a layer:
+
+* **add** grammar productions, `objects` and `metavars` lines, defines,
+  judgements, rules with new numbers or labels, derived forms,
+  restrictions, conventions, basis entries and execution entries (a
+  premise kind, a `tail rule`); every addition is logged;
+* **replace a reading** of a name an earlier layer declared, by declaring
+  the name again (the normal case: `reading 126.rebind "..."` in
+  `rune.rs` replaces `core.rs`'s), or a reading of another name with
+  `reading NAME replaces OLD "..."` (`reading 8.batch replaces
+  8.interactive`); the replaced reading is logged;
+* **replace a rule** only when its header says so: `rule N replaces
+  "name"` removes every instance of the earlier rule `N` (and its `tail`
+  declaration) and is logged; a rule whose label an earlier layer
+  declared, without `replaces`, is an error, as is `replaces` of a label
+  no earlier layer declared, and a reading declared twice in one layer;
+* never delete anything.
+
+`--check-spec` prints, after the files and spec names, a `layers:` block
+with each layer's files and counts, then the table of what every layer
+over the base added and replaced, which is the Deviations table of M10:
+
+    | Layer | Replaces | Reading or rule | With |
+    |---|---|---|---|
+    | Rune | reading | 8.interactive "a program is interactive: ..." (engine continue) (SML97) | 8.batch "a batch program stops ..." (engine stop) |
+    | Rune | reading | 126.rebind "a val rec whose pattern is a constructor does not rebind it" (engine constructor) (SML97) | 126.rebind "... rebinds it as a variable" (engine variable) |
+    | OrPat | adds | rule O1 "or-pattern" | spec/ext/orpat.rs |
+
+A row's second column is `reading` or `rule` for a replacement (the
+replaced item, with its layer, and the item that replaces it) and `adds`
+for an addition (the item, and the file that adds it; a `|` in an item is
+written `\|`). `--layers` prints the block and the table alone. The sml97
+files load with no layer as before; `make check-spec` checks them alone,
+with the Rune layer, and with each extension of `spec/ext` over them.
+
+The layers today: `spec/sml97/` is the book; `spec/rune/rune.rs` replaces
+the readings Rune takes otherwise (8.batch for 8.interactive, 126.rebind,
+int.width restated) and lists as comments the readings M10 brings
+(E.negation, 4.11.records, 4.4.closed, the overloading classes of the
+Basis Library); `spec/ext/orpat.rs` adds the or-patterns of branch xc2, and
+the three headroom files of `spec/ext` add their rules (`spec/ext/README.md`).
+The oracle harness loads the sml97 files and the Rune layer
+(`tests/spec/oracle-runespec.sh`), so what it compares against Rune is the
+book under Rune's readings.
 
 **Comments** are `(* ... *)`, nested, and are removed before anything
 else is read, newlines kept (`rsparse.sml:13`). The one collision with
@@ -136,7 +197,9 @@ names of its right column:
 A production is `class ::= alternatives` with further alternatives on
 lines beginning `|`; a quoted string at the end of an alternative is its
 name, and an empty alternative is the empty production
-(`rsparse.sml:243`). In an alternative a declared metavariable of a
+(`rsparse.sml:243`). A `|` inside an option or inside parentheses is a
+terminal of the production (`match ::= mrule < | match>`; the or-pattern
+`atpat ::= ( pat | orpat )` of `spec/ext/orpat.rs`). In an alternative a declared metavariable of a
 phrase class or an identifier class is a nonterminal, and so is `X1` or
 `Xn` for the class `X`; a reserved word, a symbol or a number is a
 terminal; an alphabetic word that is neither is read as a terminal with
@@ -292,8 +355,10 @@ under (rules 187-189).
 
 The header is `rule LABEL "name"`, with `: class` at its end where the
 text alone is another rule's (`rule 3 "record" : atexp` against rule
-45). The label is the book's number, or a label of an extension (`54a`,
-`L1`), which the loader numbers 0: such a rule is outside the census
+45), and `replaces` after the label in a layer that replaces the rule of
+that label (`rule 187 replaces "failing elaboration"`; *Layers*). The
+label is the book's number, or a label of an extension (`54a`,
+`L1`, `O3`), which the loader numbers 0: such a rule is outside the census
 ranges of numbers, but the census, the derivations (`[rule L4]`), `tail
 rule` and `except rule` name it by its label. The body is
 the premises, a line of dashes, the conclusion (which may continue on
@@ -452,10 +517,26 @@ warning `basis: unread line` (`rsparse.sml:1192`). The values are in the
 type notation of Appendix C, read by a type parser of its own
 (`rsparse.sml:1125`): `'a`, `''a`, `ty1 * ty2`, `ty -> ty`, `ty tycon`,
 `(ty1, ty2) tycon`, `{lab : ty}`, `forall 'a. ty`, `Lambda (). {}`;
-the right-hand side of an `APPLY` case is prose. The loader parses all
-93 entries; the engine's initial basis is still its own copy in
-`src/spec/basis.sml` (M3-STATUS, item 5), and the APPLY cases of
-the overloaded identifiers and of `spec/prims.txt` are code there.
+the right-hand side of an `APPLY` case is prose. The engine's initial
+basis is built from the entries when the files have loaded
+(`src/spec/basis.sml`, `build`): the type names (the engine's own for
+int, bool, string, char, word, real, exn, list and ref, fresh ones for the
+others), the type structures of `TE0` and the schemes and statuses of
+`VE0`, the dynamic values (a constructor is its identifier, an exception
+constructor an exception name registered under its vid, which the
+primitives find, a variable the basic value of its name), the state `s0`
+with its exception names, and the overloading classes with their
+defaults first (a composite class defaults to its int member, E.2); an
+overloaded identifier's line gives its scheme over the class variables
+and, in the dynamic basis, the basic value of its name, whose `APPLY`
+case the section lists (an `APPLY` line without an implementation is a
+warning). An entry the engine cannot build is a loader warning, and the
+census says how many were built. The 93 entries of the book are joined
+in `core.rs` by 36 of the Basis Library's top-level environment that
+`spec/sml97/prelude.sml` assumes before it declares anything (option,
+order, General's exceptions), marked as not the book's; a layer adds
+entries (M7's Basis, M11's lazy). The APPLY implementations of the
+overloaded identifiers and of `spec/prims.txt` are code in `basis.sml`.
 
 ## `execution`
 
@@ -547,23 +628,40 @@ as a tail call, and `--check-spec` says so.
     reading 99.fresh, 130.fresh "addresses and exception names are counters"
       as 17.fresh, over the state.
 
+    reading 8.batch replaces 8.interactive "a batch program stops at the first failing top-level declaration"
+      engine stop
+      Chapter 8 regards every program as interactive ...
+
 `reading NAME "title"` and a prose body: an implementation-defined
 choice, named after the rule or section it decides (`2.instantiate`,
-`4.11.records`, `E.default`, `54.names`, `8.batch`), stated in prose and
-in the form the engine takes. The loader keeps the name, title and text
-(`rsparse.sml:1110`); the document backend would print each as a note
-beside its rule. What a reading decides is code in the engine today, and
-the files already say which readings Rune reads otherwise
-(`126.rebind`, `E.negation`, `4.4.closed`, `4.11.records`, `8.batch`):
-the Rune layer of M4 (`spec/rune/`, planned) is to replace those, and
-the composer to report what it replaced as the Deviations table (D12).
+`4.11.records`, `E.default`, `54.names`, `8.interactive`), stated in prose
+and in the form the engine takes. In a layer, `reading NAME replaces OLD
+"title"` replaces the reading `OLD` of an earlier layer, and `reading
+NAME` alone replaces an earlier reading of the same name (*Layers*). A
+first body line `engine WORD` names the form the engine takes, for the
+readings the engine switches on (`rsparse.sml`, `engineWord`): the
+reading of Chapter 8 in force is `engine continue` (8.interactive, the
+book's: a failing topdec is reported and the next executed) or `engine
+stop` (8.batch, Rune's: the program stops with the error, `spec/rune/rune.rs`);
+`126.rebind` is `engine constructor` (rule 126 as written: a `val rec`
+pattern that names a constructor matches it) or `engine variable` (Rune's:
+the valbind is evaluated in `E + {vid |-> ((), v)}` for the identifiers
+its patterns bind, as rule 26's `C + VE` gives them status v); `int.width`
+is `engine 63`. A reading without the line is prose, and what it decides
+is code in the engine (2.instantiate, E.default, 4.11.records, the fresh
+names and the rest). The loader keeps the name, title, engine word, text
+and layer; the document backend would print each as a note beside its
+rule. The readings Rune reads otherwise that M10 brings (`E.negation`,
+`4.11.records`, `4.4.closed`, the overloading classes) stay the sml97
+layer's, listed in `rune.rs` as comments.
 
 ## Checking a specification
 
     bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs --check-spec
 
 loads the files and prints the census (`specmain.sml`, `checkSpecReport`): the files and
-spec names; the rules per file and the five ranges of numbers with what
+spec names; the layers and their table (*Layers*; `--layers` prints that
+alone); the rules per file and the five ranges of numbers with what
 is missing or duplicated; every rule instance with its judgement, its
 production, its premises by kind and its outputs; the judgements with
 their rule counts; the grammar's classes and productions; the defines
@@ -571,7 +669,7 @@ with the builtins listed; the premise kinds over all instances; the
 execution counts; the conventions and exempt rules; the tail rules,
 with `WARNING: declared tail but not of the shape` and `of the shape but
 not declared` where the two sets differ; the readings, restrictions,
-derived forms, fixity lines and basis entries parsed; then the warnings:
+derived forms, fixity lines and basis entries parsed and built; then the warnings:
 the loader's (an undeclared identifier read as a literal, a dropped
 rule, an unread basis line, an unknown execution line), the mode
 warnings and the undetermined outputs; and the engine's own count of
@@ -579,24 +677,29 @@ builtins, APPLY cases and primitives. On the three files today: 189
 texts, 259 instances, every number of 1-189 once; 64 judgements; 35
 phrase classes and 99 productions; 51 defines, 14 builtin; 445
 premises; 33 tail rules declared, 33 of the shape; 19 readings, 17
-restrictions (2 warnings), 33 derived forms, 93 basis entries parsed; 0
-loader warnings, 8 mode warnings (rules 28 and 81: `t` is free at the
-conbind premise and `arity t = k` is delayed, as the recursion of rules
-17 and 71 fixes it) and 8 undetermined outputs (11, 32, 34, 38 and the
-same `t`); 34 builtins. A `.rs` that only adds to the language loads the
-same way with its base files before it (`spec/ext/README.md`). `make
-check-spec` runs this on the sml97 files and on each extension over them
-and fails on any loader warning; `scripts/check-spec-cross.sh` (in `make
+restrictions (2 warnings), 33 derived forms, 129 basis entries parsed
+and built; 0 loader warnings, 8 mode warnings (rules 28 and 81: `t` is
+free at the conbind premise and `arity t = k` is delayed, as the
+recursion of rules 17 and 71 fixes it) and 8 undetermined outputs (11,
+32, 34, 38 and the same `t`); 34 builtins. With `spec/rune/rune.rs` the
+layers block reports three readings replaced; with `spec/ext/orpat.rs`
+over `core.rs`, 14 additions. `make check-spec` runs this on the sml97
+files, on the Rune layer over them and on each extension over them, and
+fails on any loader warning; `scripts/check-spec-cross.sh` (in `make
 check-cross`) holds every build of `runespec` to the same census.
 
 ## Running a program
 
     bin/runespec SPECS... PROG.sml --oracle [ARGS...]
-    sh tests/spec/oracle-runespec.sh PROG.sml [ARGS...]      # the harness's wrapper; RUNESPEC=bin/runespec-mlton is the faster build, which make check-spec uses
+    sh tests/spec/oracle-runespec.sh PROG.sml [ARGS...]      # the harness's wrapper: the sml97 files and spec/rune/rune.rs; RUNESPEC=bin/runespec-mlton is the faster build, which make check-spec uses
 
 runs `PROG.sml` under the contract of `tests/spec/README.md` (the prelude,
 `spec/sml97/prelude.sml`, is read from the directory of the first spec
-file, or from `--prelude FILE`): the
+file, or from `--prelude FILE`), as rules 187-189 of Chapter 8 say under
+the reading in force (`reading`, above: 8.batch with the Rune layer,
+8.interactive without it, under which a failing topdec is reported and
+the rest of the program runs; the exit status is then still 2 for a
+reported error and 1 for a reported uncaught exception, the contract's): the
 program's output on standard output, the warnings of 4.11 as
 `FILE:LINE:COL: warning: MESSAGE`, exit 2 with a first `FILE:LINE:COL:
 error: MESSAGE` line for a rejected program, exit 1 with `runespec:
@@ -604,13 +707,20 @@ uncaught exception NAME [PAYLOAD]` for a packet at top level; the
 wording of the rejections and the kinds they map to are the table in
 `spec/notes/engine.md`. The words after `--oracle` are the
 program's. The options go before it: `--derive static|dyn|both` prints
-the derivation of each top-level declaration as a tree, one node per
-rule application, `[rule N[.i]] INPUTS |- PHRASE => OUTPUTS` indented
-two spaces per level (`deriv.sml:6`), the inputs, phrase and outputs cut
-at 40, 60 and 80 characters and the static outputs resolved; the static
-derivation is always built, the dynamic one only under `--derive dyn`,
-and only to the depth of `--derive-cap N` (default 1000), below which
-the rules run as tail calls and the tree says so. `--count` prints one
+the derivation of the program as a tree, one node per rule application,
+`[rule N[.i]] INPUTS |- PHRASE => OUTPUTS` indented two spaces per level
+(`deriv.sml`), the inputs, phrase and outputs cut at 40, 60 and 80
+characters and the static outputs resolved: the Programs rules 187-189
+as a spine, each topdec's node at the left margin with the static
+derivation of rule 87-89 and (under `dyn`) the dynamic one of rule
+184-186 as its kids, and `[=/=>] B |- topdec =/=> (no derivation)` where
+rule 187's negated premise held; a program that stopped under 8.batch
+prints the derivations of the topdecs that ran. A rule concluded by the
+exception convention keeps the node of the premise that raised as its
+last kid. The static derivation is always built, the dynamic one only
+under `--derive dyn`, and only to the depth of `--derive-cap N` (default
+1000), below which the rules run as tail calls and the tree says so.
+`--count` prints one
 line on standard error, `count: static-nodes= static-depth= dyn-nodes=
 dyn-depth= static-attempts= dyn-attempts= unifications= trail-max=
 tail-calls= frames= stripped= rules= builtins= apply= ms-load= ms-prelude=
@@ -637,12 +747,26 @@ the book should know what the engine does beside it.
   same judgement call share one derivation of it (`engine.sml:651`), so
   rules 102 and 103, or 109 and 111, evaluate their common prefix once.
   Nothing in the text says this; it changes nothing a derivation shows.
-* **The top-level loop.** Rules 87-89, 187-189 and reading E.default are
-  schemas of the driver (`specmain.sml`, `runStatic` and `topdec`): each topdec is
-  converted, elaborated and evaluated in turn, overloading and flexible
-  records are settled at its end, and the first failure ends the program
-  (reading 8.batch). The Programs rules are loaded and checked but not
-  run from their text (M3-STATUS, item 6).
+* **The Programs rules run from their text, with the driver at the
+  crossing.** The driver (`specmain.sml`) converts every topdec, builds
+  the phrase `topdec ; topdec ; ...` of Chapter 8 (a topdec the front
+  end rejected becomes a phrase whose elaboration fails with the front
+  end's message) and solves `s, (B_STAT, B_DYN) |- program => B', s'`
+  for its first derivation; rules 187-189, 87-89 and 184-186 apply as
+  written, `(+)` and `of` have the Chapter 8 cases. What the text cannot
+  say is the engine's and the driver's (`engine.sml`, the hooks): a
+  `|-STAT` or `|-DYN` premise of a Programs rule takes its first
+  derivation (the static search is not re-entered when a later topdec
+  fails; the phrase entering the dynamic semantics is reduced as 6.1 and
+  7.1 say); a negated premise holds when its judgement has no derivation;
+  the strdec, sigdec or fundec of rules 87-89 is *settled* when it has
+  elaborated (reading E.default, 4.11.records' closing of the rows, the
+  delayed side conditions, the warnings of 4.11, which are printed then),
+  so that rule 87's `tyvars B'' = {}` sees the settled result; and when
+  rule 187's negated premise holds or a packet reaches rule 188, the
+  reading of Chapter 8 in force decides: 8.batch stops the program, exit 2
+  with the error or exit 1 with the uncaught exception, 8.interactive
+  reports and goes on with the recursive premise.
 * **The builtins** (34, `src/spec/builtins.sml`): `val`,
   `lookup`, `of`, `T`, `tyvars`, `tynames`, `arity`, `Clos_`, `Clos`,
   `+`, `(+)`, `map`, `set`, `Dom`, `Ran`, `inter`, `union`, `\`, `Rec`,
@@ -658,7 +782,10 @@ the book should know what the engine does beside it.
   through the rules at every start; the restrictions of 2.9, 3.5 and
   4.4.closed and the derived forms of Appendix A are applied over Rune's
   AST in `fromast.sml`, the warnings of 4.11 in `specexhaust.sml`; the
-  initial basis is `basis.sml`'s copy, not the `basis` section.
+  initial basis is built from the `basis` sections (`basis.sml`, `build`),
+  whose APPLY cases are code there; reading E.scon takes the class of a
+  constant from the `basis overloading` entries (`builtins.sml`,
+  `sconType`).
 * **What the loader fixes silently.** The identifier classes, the
   injection classes (`Env`, `Type`, `Val`, `Basis`, `Int`), the words
   that end a term, the literal identifiers (`ref nil true false it =`),

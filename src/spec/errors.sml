@@ -29,7 +29,8 @@ struct
       val t = text
       fun constructorName () = Pretty.phrase (case deref phrase of Con ("pat/longvid atpat", [v, _]) => v | Con ("atpat/longvid", [v]) => v | p => p)
     in
-      if String.isPrefix "unbound " r orelse String.isPrefix "duplicate " r orelse has (r, "does not admit equality")
+      if label = "" then r      (* the front end's own message (a restriction of 2.9 or 3.5 over the AST; engine.sml, solve) *)
+      else if String.isPrefix "unbound " r orelse String.isPrefix "duplicate " r orelse has (r, "does not admit equality")
          orelse String.isPrefix "overloaded operator" r orelse String.isPrefix "circular type" r
          orelse String.isPrefix "explicit type variable" r orelse has (r, "escapes its scope")
          (* the Modules wordings (the Modules pass): signature matching (5.6), the flexible names of rules 64 and 78, rule 77's

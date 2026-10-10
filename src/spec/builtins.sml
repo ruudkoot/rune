@@ -23,8 +23,6 @@ struct
   val tList = newTyName ("list", 1, true)
   val tRef = newTyName ("ref", 1, true)
   val () = refTyName := SOME tRef
-  val tOption = newTyName ("option", 1, true)
-  val tOrder = newTyName ("order", 0, true)
   fun conTy (tys, t) = Con ("con", [Con ("tys", tys), t])
   fun basic t = conTy ([], t)
   val enMatch = Atom ("en", fresh ())
@@ -279,6 +277,10 @@ struct
     | (x, y) => raise Undefined ("+ undefined on " ^ toString x ^ " and " ^ toString y)
 
   fun oplus (a, b) =   (* C (+) E = C + (tynames E, E); C (+) (VE, TE) = C (+) ((VE, TE) in Env) *)
+    case (deref a, deref b) of
+      (Con ("tuple", [bs, bd]), Con ("tuple", [bs', bd'])) =>     (* Chapter 8: (B_STAT, B_DYN) (+) (B_STAT', B_DYN') = (B_STAT (+) B_STAT', B_DYN + B_DYN') *)
+        Con ("tuple", [oplus (bs, bs'), plus (bd, bd')])
+    | _ =>
     let val tn = setOf (tynamesOf b)
         val b' = (case deref b of
                     Map m => (case classifyMap m of "TE" => envOf (Map [], b, Map []) | "SE" => envOf (b, Map [], Map []) | "F" => b | _ => envOf (Map [], Map [], b))
@@ -308,8 +310,19 @@ struct
     | interStrs ((sid, e') :: rest) = (sid, interEnv e') :: interStrs rest
 
   (* ---- special constants ---- *)
+  (* reading E.scon: a constant is overloaded within its basic class (Appendix E.1): Int for an integer constant, Word, Real,
+     String and Char for the others, the classes as the basis section of the specification declares them (basis.sml fills
+     the table at load time: the class's default first, then the type names a layer extends it with).  A class of one
+     member is that type; a larger one is an overloaded variable, defaulted by E.default at the end of the declaration. *)
+  val sconClasses : (string * string list) list ref = ref []
   fun sconType sc = case deref sc of
-      Con ("scon", [Str k, _]) => (case k of "int" => basic tInt | "word" => basic tWord | "real" => basic tReal | "string" => basic tString | "char" => basic tChar | _ => raise Undefined "scon")
+      Con ("scon", [Str k, _]) =>
+        let val base = (case k of "int" => basic tInt | "word" => basic tWord | "real" => basic tReal | "string" => basic tString | "char" => basic tChar | _ => raise Undefined "scon")
+            val cls = (case k of "int" => "Int" | "word" => "Word" | "real" => "Real" | "string" => "String" | "char" => "Char" | _ => "")
+        in case List.find (fn (c, _) => c = cls) (!sconClasses) of
+             SOME (_, members) => if List.length members > 1 then newOvlVar ("ov", members) else base
+           | NONE => base
+        end
     | _ => raise Undefined "scon"
   fun sconVal sc = case deref sc of
       Con ("scon", [Str k, v]) => (case (k, deref v) of ("int", Int n) => Int n | ("word", Int n) => vWord n | ("real", Str r) => vReal r | ("string", Str s) => vString s | ("char", Int c) => Con ("char", [Int c]) | _ => raise Undefined "scon")
@@ -504,6 +517,8 @@ struct
              ("T", Con ("Context", [tn, _, _])) => tn
            | ("U", Con ("Context", [_, u, _])) => u
            | ("E", Con ("Context", [_, _, e])) => e
+           | ("B_STAT", Con ("tuple", [bs, _])) => bs     (* Chapter 8: the static and dynamic bases of a program's basis *)
+           | ("B_DYN", Con ("tuple", [_, bd])) => bd
            | ("T", Con ("Basis", [tn, _, _, _])) => tn
            | ("C", Con ("Basis", [tn, _, _, e])) => Con ("Context", [tn, emptySet, e])     (* C of B: 5.1 *)
            | ("F", Con ("Basis", [_, f, _, _])) => f

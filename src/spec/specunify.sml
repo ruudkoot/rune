@@ -60,7 +60,11 @@ struct
        | "Env" => (case t' of Con ("Env", _) => true | _ => false)
        | "DEnv" => (case t' of Con ("Env", _) => true | _ => false)
        | "Context" => (case t' of Con ("Context", _) => true | _ => false)
-       | "Basis" => (case t' of Con ("Basis", _) => true | _ => false)
+       | "Basis" => (case t' of Con ("Basis", _) => true
+                                | Con ("tuple", [a, b]) => (case (deref a, deref b) of (Con ("Basis", _), Con ("Basis", _)) => true | _ => false)   (* Chapter 8: B = B_STAT, B_DYN *)
+                                | _ => false)
+       | "StaticBasis" => (case t' of Con ("Basis", _) => true | _ => false)
+       | "DynamicBasis" => (case t' of Con ("Basis", _) => true | _ => false)
        | "DBasis" => (case t' of Con ("Basis", _) => true | _ => false)
        | "State" => (case t' of Con ("State", _) => true | _ => false)
        | "Type" => (case t' of Con ("con", _) => true | Con ("->", _) => true | Con ("rec", _) => true | Con ("tyvar", _) => true | _ => false)

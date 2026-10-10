@@ -1,87 +1,199 @@
 (* basis.sml -- the initial basis (Appendices C, D and E: B0 of both
-   semantics, the overloaded identifiers of Figure 27, the basic exceptions
-   the primitives raise) and APPLY (6.4): the book's `=`, the overloaded
-   operators and the primitives the prelude names with `_prim "NAME" : ty`
-   (spec/sml97/prelude.sml, spec/prims.txt).  A `_prim "NAME"` is the
-   identifier `_prim:NAME` of the initial basis, of type scheme forall 'a. 'a,
-   which the prelude's type constraint fixes; its value is the basic value NAME.
-   Integers and words are IntInf under reading int.width (63 bits: an
-   integer result outside the range is the packet Overflow, a word wraps);
-   reals are the host's, printed as Rune prints them (realToString), so that
-   every host build writes the same output (docs/building.md, rules 3 and 4). *)
+   semantics, the overloading classes and the overloaded identifiers of
+   Figure 27, the state) built from the `basis` sections of the loaded
+   specification (spec/sml97/core.rs; a layer may add entries), and APPLY
+   (6.4): the book's `=`, the overloaded operators and the primitives the
+   prelude names with `_prim "NAME" : ty` (spec/sml97/prelude.sml,
+   spec/prims.txt).  A `_prim "NAME"` is the identifier `_prim:NAME` of the
+   initial basis, of type scheme forall 'a. 'a, which the prelude's type
+   constraint fixes; its value is the basic value NAME.  An entry the engine
+   cannot build is a loader warning (build, below).  Integers and words are
+   IntInf under reading int.width (63 bits: an integer result outside the
+   range is the packet Overflow, a word wraps); reals are the host's, printed
+   as Rune prints them (realToString), so that every host build writes the
+   same output (docs/building.md, rules 3 and 4). *)
 structure Basis =
 struct
   open Term
   structure B = Builtins
+  structure P = RsParse
 
   fun tv n = Con ("tyvar", [Str n])
   val a = tv "'a"
-  val eqa = tv "''a"
   fun forall (vs, t) = Con ("forall", [Con ("tyvars", vs), t])
   fun arrow (x, y) = Con ("->", [x, y])
   fun rec' fields = Con ("rec", [Con ("row", [mapOf fields, Con ("closed", [])])])
-  fun tup ts = rec' (ListPair.zip (List.tabulate (List.length ts, fn i => ofInt (i + 1)), ts))
   val unit = rec' []
-  val int = B.basic B.tInt val bool = B.basic B.tBool val string = B.basic B.tString val char = B.basic B.tChar
-  val word = B.basic B.tWord val real = B.basic B.tReal val exn = B.basic B.tExn val order = B.basic B.tOrder
-  fun list t = B.conTy ([t], B.tList)
-  fun reft t = B.conTy ([t], B.tRef)
-  fun option t = B.conTy ([t], B.tOption)
-  val num = tv "'ov:int,word,real"
-  val numtxt = tv "'ov:int,word,real,char,string"
-  val wordint = tv "'ov:int,word"
-  val realint = tv "'ov:int,real"
   val V = Con ("v", []) val Cst = Con ("c", []) val Ex = Con ("e", [])
 
-  (* the basic exceptions: the book's Match and Bind, and those the primitives raise (General) *)
-  val basicExceptions = ["Match", "Bind", "Div", "Overflow", "Empty", "Subscript", "Size", "Chr", "Domain", "Option", "Span", "Fail"]
-  val exnames = List.map (fn n => (n, if n = "Match" then B.enMatch else if n = "Bind" then B.enBind else B.newExName n)) basicExceptions
-  val () = List.app (fn (n, e) => nameExName (e, n)) exnames
-  fun en n = case List.find (fn (m, _) => m = n) exnames of SOME (_, e) => e | NONE => raise Fail n
+  (* ---- the basis built from the entries ---- *)
+  exception Entry of string
+  val built = ref 0
+  val warnings : string list ref = ref []
+  fun warn s = (warnings := s :: !warnings; P.warn ("basis: " ^ s))
+  (* the type names of the `tyname` lines, over the engine's own (the builtins know int, bool, string, char, word, real,
+     exn, list and ref by name) *)
+  val predeclared = [("int", B.tInt), ("bool", B.tBool), ("string", B.tString), ("char", B.tChar), ("word", B.tWord),
+                     ("real", B.tReal), ("exn", B.tExn), ("list", B.tList), ("ref", B.tRef)]
+  val tynameTable : (string * term) list ref = ref []
+  fun tynameOf n = (case List.find (fn (m, _) => m = n) (!tynameTable) of SOME (_, t) => SOME t | NONE => NONE)
+  (* the overloading classes (Appendix E): each with its type names, the default first; and the `default` line *)
+  val classTable : (string * string list) list ref = ref []
+  val defaultTable : (string * string) list ref = ref []
+  fun lower s = String.map Char.toLower s
+  fun classNamed n = List.find (fn (c, _) => lower c = lower n) (!classTable)
+  fun ovlTyvar members = tv ("'ov:" ^ String.concatWith "," members)
 
-  (* ---- static value environments ---- *)
-  val staticVE : (string * term * term) list =
-    [ ("true", bool, Cst), ("false", bool, Cst),
-      ("nil", forall ([a], list a), Cst), ("::", forall ([a], arrow (tup [a, list a], list a)), Cst),
-      ("ref", forall ([a], arrow (a, reft a)), Cst), (":=", forall ([a], arrow (tup [reft a, a], unit)), V),
-      ("SOME", forall ([a], arrow (a, option a)), Cst), ("NONE", forall ([a], option a), Cst),
-      ("LESS", order, Cst), ("EQUAL", order, Cst), ("GREATER", order, Cst),
-      ("=", forall ([eqa], arrow (tup [eqa, eqa], bool)), V),
-      ("+", forall ([num], arrow (tup [num, num], num)), V), ("-", forall ([num], arrow (tup [num, num], num)), V),
-      ("*", forall ([num], arrow (tup [num, num], num)), V),
-      ("div", forall ([wordint], arrow (tup [wordint, wordint], wordint)), V), ("mod", forall ([wordint], arrow (tup [wordint, wordint], wordint)), V),
-      ("/", arrow (tup [real, real], real), V),
-      ("<", forall ([numtxt], arrow (tup [numtxt, numtxt], bool)), V), (">", forall ([numtxt], arrow (tup [numtxt, numtxt], bool)), V),
-      ("<=", forall ([numtxt], arrow (tup [numtxt, numtxt], bool)), V), (">=", forall ([numtxt], arrow (tup [numtxt, numtxt], bool)), V),
-      ("~", forall ([realint], arrow (realint, realint)), V), ("abs", forall ([realint], arrow (realint, realint)), V)
-    ] @ List.map (fn n => (n, if n = "Fail" then arrow (string, exn) else exn, Ex)) basicExceptions
+  (* a type or type scheme of Appendix C as the loader parsed it (rsparse.sml, parseTyScheme), as the engine's term *)
+  fun resolveTy (t : term) : term =
+    case t of
+      Str tc => (case tynameOf tc of
+                   SOME tn => B.basic tn
+                 | NONE => (case classNamed tc of SOME (_, ms) => ovlTyvar ms | NONE => raise Entry ("unknown type constructor " ^ tc)))
+    | Con ("con", [Con ("tys", ts), Str tc]) =>
+        (case tynameOf tc of
+           SOME tn => if arityOf tn = List.length ts then B.conTy (List.map resolveTy ts, tn)
+                      else raise Entry ("type constructor " ^ tc ^ " applied to " ^ Int.toString (List.length ts) ^ " arguments")
+         | NONE => raise Entry ("unknown type constructor " ^ tc))
+    | Con ("rec", [Map kvs]) => rec' (List.map (fn (k, v) => (k, resolveTy v)) kvs)
+    | Map [] => unit
+    | Con ("tyvar", _) => t
+    | Con ("->", [x, y]) => arrow (resolveTy x, resolveTy y)
+    | Con ("forall", [Con ("tyvars", vs), body]) => forall (vs, resolveTy body)
+    | Con ("Lambda", [Con ("tys", vs), body]) => Con ("Lambda", [Con ("tys", vs), resolveTy body])
+    | _ => raise Entry ("not a type: " ^ toString t)
+  (* a type function of a TE0 line: a type name, or Lambda *)
+  fun resolveFcn (t : term) : term =
+    case t of
+      Str tc => (case tynameOf tc of SOME tn => tn | NONE => raise Entry ("unknown type constructor " ^ tc))
+    | Con ("Lambda", _) => resolveTy t
+    | _ => raise Entry ("not a type function: " ^ toString t)
+  (* a type of Figure 27, over the overloading classes written in lower case: the class variables are bound *)
+  fun resolveOverloaded (t : term) : term =
+    let val ty = resolveTy t
+        fun vars (t, acc) = (case t of
+                               Con ("tyvar", [Str n]) => if String.isPrefix "'ov:" n andalso not (List.exists (fn v => equal (v, t)) acc) then acc @ [t] else acc
+                             | Con (_, xs) => List.foldl vars acc xs
+                             | Map kvs => List.foldl (fn ((_, v), a) => vars (v, a)) acc kvs
+                             | _ => acc)
+    in case vars (ty, []) of [] => ty | vs => forall (vs, ty) end
+  val statuses = [("c", Cst), ("v", V), ("e", Ex)]
+  fun statusOf t = (case t of Con (s, []) => (case List.find (fn (n, _) => n = s) statuses of SOME (_, is) => is | NONE => raise Entry ("not a status: " ^ toString t)) | _ => raise Entry ("not a status: " ^ toString t))
+  (* a static VE entry (sigma, is) *)
+  fun staticEntry (t : term) : term =
+    case t of Con ("tuple", [sigma, is]) => Con ("tuple", [resolveTy sigma, statusOf is]) | _ => raise Entry ("not (sigma, is): " ^ toString t)
+  (* a dynamic VE entry (v, is): a constructor is its identifier, an exception constructor its exception name (Match and
+     Bind are the engine's, the others fresh and registered under their vid, which the primitives find), a variable the
+     basic value of its name (:= its own constant) *)
+  fun exNameFor (vid : string) : term =
+    if vid = "Match" then (nameExName (B.enMatch, "Match"); B.enMatch) else if vid = "Bind" then (nameExName (B.enBind, "Bind"); B.enBind)
+    else (case findExName vid of SOME e => e | NONE => let val e = B.newExName vid in nameExName (e, vid); e end)
+  fun dynEntry (vid : string, t : term) : term =
+    case t of
+      Con ("tuple", [v, is]) =>
+        let val is = statusOf is
+        in Con ("tuple", [if equal (is, Cst) then (case v of Str n => Str n | _ => raise Entry ("not a constructor: " ^ toString v))
+                          else if equal (is, Ex) then exNameFor vid
+                          else (case v of Con (":=", []) => v | Str n => Con ("BasVal", [Str n]) | _ => raise Entry ("not a basic value: " ^ toString v)),
+                          is]) end
+    | _ => raise Entry ("not (v, is): " ^ toString t)
+  fun mapEntries (f : string * term -> term, m : term) : term =
+    (case m of Map kvs => mapOf (List.map (fn (k, v) => (k, f (case deref k of Str n => n | _ => toString k, v))) kvs) | _ => raise Entry ("not a map: " ^ toString m))
+  fun idText t = (case t of Str n => n | Con (n, []) => n | _ => toString t)
 
-  fun veOf entries = mapOf (List.map (fn (n, sigma, is) => (Str n, Con ("tuple", [sigma, is]))) entries)
-  val staticTE =
-    mapOf [ (Str "int", Con ("tuple", [B.tInt, Map []])), (Str "bool", Con ("tuple", [B.tBool, veOf [("true", bool, Cst), ("false", bool, Cst)]])),
-            (Str "string", Con ("tuple", [B.tString, Map []])), (Str "char", Con ("tuple", [B.tChar, Map []])), (Str "word", Con ("tuple", [B.tWord, Map []])),
-            (Str "real", Con ("tuple", [B.tReal, Map []])), (Str "exn", Con ("tuple", [B.tExn, Map []])),
-            (Str "unit", Con ("tuple", [Con ("Lambda", [Con ("tys", []), unit]), Map []])),
-            (Str "list", Con ("tuple", [B.tList, veOf [("nil", forall ([a], list a), Cst), ("::", forall ([a], arrow (tup [a, list a], list a)), Cst)]])),
-            (Str "ref", Con ("tuple", [B.tRef, veOf [("ref", forall ([a], arrow (a, reft a)), Cst)]])),
-            (Str "option", Con ("tuple", [B.tOption, veOf [("SOME", forall ([a], arrow (a, option a)), Cst), ("NONE", forall ([a], option a), Cst)]])),
-            (Str "order", Con ("tuple", [B.tOrder, veOf [("LESS", order, Cst), ("EQUAL", order, Cst), ("GREATER", order, Cst)]])) ]
-  val staticE = B.envOf (Map [], staticTE, veOf staticVE)
-  val staticT = setOf (B.tynamesOf staticE)
-  fun staticBasis () = Con ("Basis", [staticT, Map [], Map [], staticE])
+  val staticTE : (term * term) list ref = ref []
+  val staticVE : (term * term) list ref = ref []
+  val dynTE : (term * term) list ref = ref []
+  val dynVE : (term * term) list ref = ref []
+  val t0 : term list ref = ref []
+  val s0 : term ref = ref (Con ("State", [Map [], emptySet]))
 
-  (* ---- dynamic ---- *)
-  val dynVE =
-    mapOf (List.map (fn n => (Str n, Con ("tuple", [Str n, Cst]))) ["true", "false", "nil", "::", "ref", "SOME", "NONE", "LESS", "EQUAL", "GREATER"]
-           @ [(Str ":=", Con ("tuple", [Con (":=", []), V]))]
-           @ List.map (fn (n, e) => (Str n, Con ("tuple", [e, Ex]))) exnames
-           @ List.map (fn n => (Str n, Con ("tuple", [Con ("BasVal", [Str n]), V]))) ["=", "+", "-", "*", "div", "mod", "/", "<", ">", "<=", ">=", "~", "abs"])
-  val dynTE = mapOf (List.map (fn (n, cs) => (Str n, mapOf (List.map (fn c => (Str c, Con ("tuple", [Str c, Cst]))) cs)))
-                       [("bool", ["true", "false"]), ("list", ["nil", "::"]), ("ref", ["ref"]), ("option", ["SOME", "NONE"]), ("order", ["LESS", "EQUAL", "GREATER"]),
-                        ("int", []), ("string", []), ("char", []), ("word", []), ("real", []), ("exn", []), ("unit", [])])
-  val dynE = B.envOf (Map [], dynTE, dynVE)
-  fun dynBasis () = Con ("Basis", [emptySet, Map [], Map [], dynE])
-  fun initialState () = Con ("State", [Map [], setOf (List.map #2 exnames)])
+  (* the type names first, then the environments, then what refers to them (T0, s0); the classes before the
+     overloaded identifiers; an entry that cannot be built is a warning and is left out *)
+  fun build () =
+    let
+      val es = !P.basis
+      fun one (e : P.basisEntry) (f : term -> unit) =
+        (case #value e of
+           SOME v => ((f v; built := !built + 1) handle Entry m => warn (#sem e ^ " " ^ #kind e ^ " " ^ #name e ^ ": " ^ m ^ " (not built)"))
+         | NONE => warn (#sem e ^ " " ^ #kind e ^ " " ^ #name e ^ ": not parsed (not built)"))
+      fun kind (sem, k) = List.filter (fn e => #sem e = sem andalso #kind e = k) es
+      fun names (t : term) = List.map idText (setElems t)
+      (* 1. type names *)
+      val _ = List.app (fn e => one e (fn v =>
+                case v of
+                  Con ("tyname", [Str n, Int k, Str eq]) =>
+                    let val k = IntInf.toInt k val eq = eq = "equality"
+                    in case List.find (fn (m, _) => m = n) predeclared of
+                         SOME (_, tn) => (if arityOf tn = k andalso #3 (tyNameInfo (case deref tn of Atom (_, i) => i | _ => 0)) = eq then ()
+                                          else warn ("tyname " ^ n ^ ": the engine's " ^ n ^ " has another arity or equality attribute");
+                                          tynameTable := !tynameTable @ [(n, tn)])
+                       | NONE => tynameTable := !tynameTable @ [(n, newTyName (n, k, eq))]
+                    end
+                | _ => raise Entry "not a tyname line")) (kind ("static", "tyname"))
+      (* 2. the overloading classes: basic classes list type names, composite ones classes; the default first *)
+      val _ = List.app (fn e => one e (fn v =>
+                case v of
+                  Con ("default", _) => ()
+                | _ => (case #kind e of
+                          "default" => (case v of Map kvs => defaultTable := !defaultTable @ List.map (fn (c, t) => (idText (deref c), idText (deref t))) kvs | _ => raise Entry "default")
+                        | _ => raise Entry "default"))) (kind ("overloading", "default"))
+      val _ = List.app (fn e => one e (fn v =>
+                case v of
+                  Con ("class", [Str ">=", ms]) =>
+                    (List.app (fn n => if isSome (tynameOf n) then () else raise Entry ("unknown type name " ^ n)) (names ms);
+                     classTable := !classTable @ [(#name e, names ms)])
+                | Con ("class", [Str "=", ms]) =>
+                    let val parts = List.map (fn c => case classNamed c of SOME (_, ms) => ms | NONE => raise Entry ("unknown class " ^ c)) (names ms)
+                        val all = List.foldl (fn (ms, acc) => acc @ List.filter (fn m => not (List.exists (fn x => x = m) acc)) ms) [] parts
+                        (* E.2: a composite class defaults to its int member when it has one *)
+                        val dflt = (case List.find (fn (c, _) => c = "Int") (!defaultTable) of
+                                      SOME (_, d) => if List.exists (fn m => m = d) all then SOME d else NONE | NONE => NONE)
+                        val ordered = (case dflt of SOME d => d :: List.filter (fn m => m <> d) all | NONE => all)
+                    in classTable := !classTable @ [(#name e, ordered)] end
+                | _ => raise Entry "not a class line")) (kind ("overloading", "class"))
+      val _ = classTable := List.map (fn (c, ms) => (case List.find (fn (c', _) => c' = c) (!defaultTable) of
+                                                      SOME (_, d) => (c, d :: List.filter (fn m => m <> d) ms) | NONE => (c, ms))) (!classTable)
+      val _ = B.sconClasses := !classTable
+      (* 3. the environments *)
+      val _ = List.app (fn e =>
+                case (#sem e, #kind e) of
+                  ("static", "TE0") => one e (fn v => case v of Con ("tuple", [th, ve]) => staticTE := !staticTE @ [(Str (#name e), Con ("tuple", [resolveFcn th, mapEntries (fn (_, x) => staticEntry x, ve)]))]
+                                                               | _ => raise Entry "not (theta, VE)")
+                | ("static", "VE0") => one e (fn v => staticVE := !staticVE @ [(Str (#name e), staticEntry v)])
+                (* an overloaded identifier of Figure 27: its scheme in the static basis, and in the dynamic basis the basic
+                   value of its name, whose APPLY case the section gives *)
+                | ("overloading", "VE0") => one e (fn v => (staticVE := !staticVE @ [(Str (#name e), Con ("tuple", [resolveOverloaded v, V]))];
+                                                           dynVE := !dynVE @ [(Str (#name e), Con ("tuple", [Con ("BasVal", [Str (#name e)]), V]))]))
+                | ("dynamic", "TE0") => one e (fn v => dynTE := !dynTE @ [(Str (#name e), mapEntries (dynEntry, v))])
+                | ("dynamic", "VE0") => one e (fn v => dynVE := !dynVE @ [(Str (#name e), dynEntry (#name e, v))])
+                | _ => ()) es
+      (* 4. the sets and the state *)
+      val _ = List.app (fn e =>
+                case (#sem e, #kind e, #name e) of
+                  ("static", "=", "T0") => one e (fn v => t0 := List.map (fn n => case tynameOf n of SOME t => t | NONE => raise Entry ("unknown type name " ^ n)) (names v))
+                | ("static", "=", n) => one e (fn v => if equal (v, Map []) then () else raise Entry (n ^ " is not empty"))      (* F0, G0, SE0 *)
+                | ("dynamic", "=", "s0") => one e (fn v => case v of Con ("tuple", [mem, ens]) => s0 := Con ("State", [Map [], setOf (List.map exNameFor (names ens))])
+                                                                   | _ => raise Entry "not (mem, ens)")
+                | ("dynamic", "=", "BasVal") => one e (fn _ => ())
+                | ("dynamic", "=", "BasExc") => one e (fn _ => ())
+                | ("dynamic", "=", n) => one e (fn v => if equal (v, Map []) then () else raise Entry (n ^ " is not empty"))
+                | (_, "APPLY", b) => one e (fn _ => if List.exists (fn (n, _) => n = b) (!B.applyTable) then () else raise Entry ("no implementation of APPLY(" ^ b ^ ", ...)"))
+                | _ => ()) es
+    in () end
+
+  val staticE = fn () => B.envOf (Map [], mapOf (!staticTE), mapOf (!staticVE))
+  fun staticBasis () = let val e = staticE () in Con ("Basis", [setOf (!t0 @ B.tynamesOf e), Map [], Map [], e]) end
+  fun dynBasis () = Con ("Basis", [emptySet, Map [], Map [], B.envOf (Map [], mapOf (!dynTE), mapOf (!dynVE))])
+  fun initialState () = !s0
+  fun summary () = Int.toString (!built) ^ " of " ^ Int.toString (List.length (!P.basis)) ^ " entries built (" ^
+                   Int.toString (List.length (!tynameTable)) ^ " type names, " ^ Int.toString (List.length (!staticTE)) ^ " static TE0, " ^
+                   Int.toString (List.length (!staticVE)) ^ " static VE0, " ^ Int.toString (List.length (!dynTE)) ^ " dynamic TE0, " ^
+                   Int.toString (List.length (!dynVE)) ^ " dynamic VE0, " ^ Int.toString (List.length (!classTable)) ^ " overloading classes" ^
+                   (if List.null (!warnings) then "" else "; " ^ Int.toString (List.length (!warnings)) ^ " not built")
+
+  (* the exceptions the primitives raise (General's, which the basis section binds): found by their vid *)
+  fun en n = (case findExName n of SOME e => e | NONE => raise B.Undefined ("exception " ^ n ^ " is not in the initial basis"))
 
   (* the primitives the prelude names: _prim:NAME in both bases *)
   fun withPrims (bs : term, bd : term, names : string list) : term * term =

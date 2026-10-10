@@ -7,8 +7,9 @@
    from the directory of the first spec file unless --prelude names it.  `--oracle` runs PROG.sml under the contract of
    tests/spec/README.md: the program's output on stdout, `FILE:LINE:COL: warning: MESSAGE` lines for Section 4.11, exit
    2 with a first `FILE:LINE:COL: error: MESSAGE` line for a rejected program, exit 1 with `runespec: uncaught exception
-   NAME [PAYLOAD]` for a packet at top level; rules 187-189 under reading 8.batch (stop at the first failed topdec)
-   drive the loop.  The words after --oracle are the program's arguments (unused by the Core programs).
+   NAME [PAYLOAD]` for a packet at top level; rules 187-189 run from their text under the reading of Chapter 8 in force
+   (8.batch stops at the first failed topdec, 8.interactive reports it and goes on).  The words after --oracle are the
+   program's arguments (unused by the Core programs).  `--layers` prints what each layer added and replaced (D12).
    `main` is what the entry points of src/main/runespec-*-main.sml call, as DocMain.main is runedoc's. *)
 structure SpecMain =
 struct
@@ -23,6 +24,7 @@ struct
   val staticOnly = ref false
   val noPrelude = ref false
   val checkSpec = ref false
+  val layersOnly = ref false           (* --layers: the layers and their table alone *)
   val oracle = ref false
   val allowPrim = ref false       (* --allow-prim: a program may use _prim "NAME" : ty (the prelude always may) *)
   val latexRules : int list ref = ref []
@@ -39,13 +41,13 @@ struct
     let fun go i = if i < 0 then "" else if String.sub (path, i) = #"/" then String.substring (path, 0, i + 1) else go (i - 1)
     in go (String.size path - 1) end
 
-  (* ---- the top-level loop (rules 87-89, 187-189 and reading E.default as engine schemas) ---- *)
-  (* a failed topdec: the position (an offset into the current file) and the message; Rejected is static, Uncaught dynamic *)
-  exception Rejected of int * string
+  (* ---- the end of a top-level declaration and the readings of Chapter 8, as the engine's hooks ---- *)
+  (* Rules 87-89 and 184-189 run from their text: the driver solves s, B |- program => B', s' (programs.rs) for the whole
+     program and supplies, at the engine's crossing into the static and dynamic semantics (engine.sml, the hooks), what the
+     readings decide: E.default and 4.11.records at the end of a top-level declaration (settle), and 8.batch or
+     8.interactive when a topdec fails to elaborate or raises (elaborationFailed, packetDelivered). *)
+  exception Rejected of int * string      (* a failed topdec: the position (an offset into the current file) and the message *)
   exception Uncaught of term
-
-  fun cOf b = case b of Con ("Basis", [t, _, _, e]) => Con ("Context", [t, emptySet, e]) | _ => raise Fail "basis"
-  fun eOfB b = case b of Con ("Basis", [_, _, _, e]) => e | _ => raise Fail "basis"
 
   (* reading E.default and 4.11.records: default the overloaded variables; a row still open is an error (restriction 4.11.flexible) *)
   fun defaultVars (t : term) : string option =
@@ -67,99 +69,61 @@ struct
   val staticMs = ref 0.0 val dynMs = ref 0.0      (* wall time in the static and the dynamic semantics *)
   val clock = Timer.startRealTimer ()
   fun now () = Time.toReal (Timer.checkRealTimer clock) * 1000.0
-  val warnings : (int * string) list ref = ref []      (* of the topdec being elaborated, Section 4.11 *)
+  val phaseMark = ref 0.0                          (* the time the current topdec's phase began *)
+  val attemptMark = ref 0
   val checkWarnings = ref true
+  val batch = ref true                             (* reading 8.batch in force (else 8.interactive) *)
+  val reportedError = ref false                    (* under 8.interactive: a topdec failed to elaborate, or raised *)
+  val reportedUncaught = ref false
+  val capped = ref false                           (* a dynamic derivation reached --derive-cap *)
+  val derivs : (string * E.deriv) list ref = ref []   (* the derivations of the topdecs so far, for --derive on a program that stops *)
+  val programDeriv : E.deriv option ref = ref NONE
 
   fun posOfPhrase (phrase : term) = (case posOf phrase of SOME p => p | NONE => 0)
+  fun derivPhrase (E.D {phrase, ...}) = phrase
 
-  fun runStatic (b : term, key : string, phrase : term) : term =
+  (* the settle hook (engine.sml, settleHook): the strdec, sigdec or fundec of rules 87-89 has elaborated to E, G or F;
+     the overloaded variables are defaulted and the rows closed (E.default, 4.11.records), the delayed side conditions
+     resolved, the warnings of 4.11 computed over the derivation and printed; a rejection sets the engine's failure
+     record and the elaboration of the topdec fails (rule 87's own `tyvars B'' = {}` then sees the settled E) *)
+  fun settle (key : string, outs : term list, d : E.deriv) : bool =
     let
-      val result = ref NONE
-      val t0 = !E.attempts
-      val _ = E.lastFailure := NONE
-      val _ = E.dynamicPhase := false
-      val ok = E.solve (key, [if key = "static/dec" then cOf b else b], phrase, NONE, 0, posOfPhrase phrase, E.K (fn (outs, _, d) =>
-                 let val e = List.hd outs
-                     val openRow = defaultVars e
-                     val pendingFail = E.resolvePending ()
-                     val free = B.tyvarsOf e
-                     val (n, dp) = E.stats d
-                 in
-                   staticNodes := !staticNodes + n; staticDepth := Int.max (!staticDepth, dp);
-                   if !deriveStatic then Deriv.printTree (print, d) else ();
-                   case (pendingFail, openRow) of
-                     (SOME (text, reason), _) => raise Rejected (posOfPhrase phrase, reason ^ " (delayed side condition " ^ text ^ ")")
-                   | (NONE, SOME msg) => raise Rejected (posOfPhrase phrase, msg)
-                   | _ =>
-                     if not (List.null free) then
-                       raise Rejected (posOfPhrase phrase, "the declaration contains a type variable that cannot be generalised (rule 87: tyvars B'' = {}): " ^ String.concatWith ", " (List.map toString free))
-                     else (if !checkWarnings then warnings := SpecExhaust.check d else ();
-                           result := SOME (SpecUnify.resolve e); true)
-                 end))
-      val _ = staticAttempts := !staticAttempts + (!E.attempts - t0)
+      val e = List.hd outs
+      val openRow = defaultVars e
+      val pendingFail = E.resolvePending ()
+      fun reject reason = (E.lastFailure := SOME {pos = posOfPhrase (derivPhrase d), rule = 0, label = "", inst = 0, text = "", reason = reason, phrase = derivPhrase d}; false)
     in
-      if ok then valOf (!result)
-      else (case !E.lastFailure of
-              SOME f => raise Rejected (#pos f, Errors.wording f)
-            | NONE => raise Rejected (posOfPhrase phrase, "no rule applies"))
+      case (pendingFail, openRow) of
+        (SOME (text, reason), _) => reject (reason ^ " (delayed side condition " ^ text ^ ")")
+      | (NONE, SOME msg) => reject msg
+      | _ => (if !checkWarnings then List.app (fn (pos, msg) => eprint (Errors.warningLine (pos, msg) ^ "\n")) (SpecExhaust.check d) else ();
+              true)
     end
 
-  fun runDynamic (b : term, s : term, key : string, phrase : term) : term * term =
-    let
-      val t0 = !E.attempts
-      val _ = E.dynamicPhase := true
-      val _ = E.dynCapped := false
-      (* rule 156's E of B, rule 185's Inter B *)
-      val r = E.solveFirst (key, [if key = "dynamic/dec" then eOfB b else if key = "dynamic/sigdec" then B.call ("Inter", [b]) else b], phrase, SOME s, 0, posOfPhrase phrase)
-      val _ = E.dynamicPhase := false
-      val _ = dynAttempts := !dynAttempts + (!E.attempts - t0)
+  (* the crossing hook: the first derivation of a |-STAT or |-DYN premise of rules 187-189: statistics and --derive *)
+  fun crossed (key : string, outs : term list, d : E.deriv) : unit =
+    let val (n, dp) = E.stats d
+        val t = now ()
+        val attempts = !E.attempts - !attemptMark
     in
-      case r of
-        SOME (outs, sOut, d) =>
-          let val (n, dp) = E.stats d
-          in dynNodes := !dynNodes + n; dynDepth := Int.max (!dynDepth, dp);
-             if !deriveDyn then (Deriv.printTree (print, d);
-                                 if !E.dynCapped then print ("(dynamic derivation capped at depth " ^ Int.toString (!E.dynDerivCap) ^ ": the judgements called in tail position below it are not shown; --derive-cap N)\n") else ())
-             else ();
-             (List.hd outs, case sOut of SOME s' => s' | NONE => s)
-          end
-      | NONE => raise Rejected (posOfPhrase phrase, "evaluation failed: no dynamic rule applies")
-    end
-
-  (* run one top-level declaration statically and dynamically; returns the new bases and state *)
-  fun topdec (bs : term, bd : term, s : term, td : FromAst.topdec) : term * term * term =
-    let
-      val (skey, dkey, phrase) =
-        (case td of
-           FromAst.TopDec d => ("static/dec", "dynamic/dec", d)
-         | FromAst.TopStrDec d => ("static/strdec", "dynamic/strdec", d)
-         | FromAst.TopSigDec d => ("static/sigdec", "dynamic/sigdec", d)
-         | FromAst.TopFunBind f => ("static/funbind", "dynamic/funbind", f))
-      val t0 = now ()
-      val e = runStatic (bs, skey, phrase) handle ex => (staticMs := !staticMs + (now () - t0); raise ex)
-      (* rules 87-89: B (+) E, B (+) G, B (+) F *)
-      val bs' = (case td of
-                   FromAst.TopFunBind _ => B.oplus (bs, Map (B.mapOfT e))
-                 | FromAst.TopSigDec _ => B.plus (bs, Con ("Basis", [setOf (B.tynamesOf e), Map [], e, B.emptyEnv]))
-                 | _ => B.oplus (bs, e))
-      val _ = SpecUnify.commit ()
-      val t1 = now ()
-      val _ = staticMs := !staticMs + (t1 - t0)
-    in
-      if !staticOnly then (bs', bd, s)
+      if String.isPrefix "static/" key then
+        (staticNodes := !staticNodes + n; staticDepth := Int.max (!staticDepth, dp); staticMs := !staticMs + (t - !phaseMark);
+         staticAttempts := !staticAttempts + attempts;
+         if !deriveStatic then derivs := !derivs @ [(key, d)] else ())
       else
-        let val (v, s') = runDynamic (bd, s, dkey, FromAst.reduce phrase) handle ex => (dynMs := !dynMs + (now () - t1); raise ex)
-            val _ = SpecUnify.commit ()
-            val _ = dynMs := !dynMs + (now () - t1)
-        in
-          if isPack v then raise Uncaught v
-          else (bs', (case td of FromAst.TopSigDec _ => B.plus (bd, Con ("Basis", [emptySet, Map [], v, B.emptyEnv]))     (* rule 185: G in Basis *)
-                              | _ => B.plus (bd, v)), s')
-        end
+        (dynNodes := !dynNodes + n; dynDepth := Int.max (!dynDepth, dp); dynMs := !dynMs + (t - !phaseMark);
+         dynAttempts := !dynAttempts + attempts;
+         if !E.dynCapped then capped := true else ();
+         if !deriveDyn then derivs := !derivs @ [(key, d)] else ());
+      phaseMark := t; attemptMark := !E.attempts
     end
 
-  fun program (bs, bd, s, tds : FromAst.topdec list) =
-    List.foldl (fn (td, (bs, bd, s)) => topdec (bs, bd, s, td)) (bs, bd, s) tds
+  (* reading 8.batch / 8.interactive: a topdec that did not elaborate (rule 187) or raised a packet (rule 188) *)
+  fun failureLine () : int * string =
+    (case !E.lastFailure of SOME f => (#pos f, Errors.wording f) | NONE => (0, "no rule applies"))
+  fun elaborationFailed (_ : R.jcall) =
+    let val (pos, msg) = failureLine ()
+    in if !batch then raise Rejected (pos, msg) else (TextIO.flushOut TextIO.stdOut; eprint (Errors.errorLine (pos, msg) ^ "\n"); reportedError := true) end
 
   (* ---- the uncaught exception line: as runevm prints it (runtime/runtime.c, print_exn_payload) ---- *)
   fun payloadText (v : term) : string =
@@ -176,9 +140,80 @@ struct
     (case deref pk of
        Con ("Pack", [e]) => (case deref e of Con ("tuple", [en, v]) => exNameName en ^ payloadText v | en => exNameName en)
      | _ => "<value>")
+  fun packetDelivered (pk : term) =
+    if !batch then raise Uncaught pk else (TextIO.flushOut TextIO.stdOut; eprint (uncaughtLine pk ^ "\n"); reportedUncaught := true)
+
+  val () = (E.settleHook := settle; E.crossingHook := crossed; E.negatedHook := elaborationFailed; E.packetHook := packetDelivered;
+            E.reduceHook := FromAst.reduce)
+
+  (* ---- the program as the phrase of Chapter 8: topdec ; topdec ; ... ---- *)
+  val none = Con ("<>", [])
+  fun some x = Con ("<>", [x])
+  fun topdecTerm (td : FromAst.topdec) : term =
+    let fun wrap (inner, t) = withPos (posOfPhrase inner, t)
+    in case td of
+         FromAst.TopDec d => wrap (d, Con ("topdec/strdec <topdec>", [wrap (d, Con ("strdec/dec", [d])), none]))
+       | FromAst.TopStrDec sd => wrap (sd, Con ("topdec/strdec <topdec>", [sd, none]))
+       | FromAst.TopSigDec sg => wrap (sg, Con ("topdec/sigdec <topdec>", [sg, none]))
+       | FromAst.TopFunBind f => wrap (f, Con ("topdec/fundec <topdec>", [wrap (f, Con ("fundec/functor funbind", [f])), none]))
+    end
+  (* a topdec the front end rejected (a restriction of 2.9 or 3.5 in fromast.sml, or a _prim the run does not allow):
+     the engine fails its elaboration with the message (engine.sml, solve) *)
+  fun rejectedTerm (pos : int, msg : string) : term = withPos (pos, Con ("topdec/rejected", [Int (IntInf.fromInt pos), Str msg]))
+  fun programTerm (tds : term list) : term =
+    case tds of
+      [] => raise Fail "empty program"
+    | [td] => Con ("program/topdec ; <program>", [td, none])
+    | td :: rest => Con ("program/topdec ; <program>", [td, some (programTerm rest)])
+
+  (* rules 187-189 from their text: s, (B_STAT, B_DYN) |- program => B', s'; NONE when the program has no derivation
+     (under 8.batch the hooks have raised Rejected or Uncaught before that) *)
+  fun program (bs : term, bd : term, s : term, tds : term list) : (term * term * term) option =
+    case tds of
+      [] => SOME (bs, bd, s)
+    | _ =>
+        (phaseMark := now (); attemptMark := !E.attempts; E.dynamicPhase := false;
+         case E.solveFirst ("programs/program", [s, Con ("tuple", [bs, bd])], programTerm tds, NONE, 0, 0) of
+           SOME ([b', s'], _, d) =>
+             (programDeriv := SOME d;
+              case deref b' of Con ("tuple", [bs', bd']) => SOME (bs', bd', s') | _ => raise E.EngineError "the program's basis is not a pair")
+         | SOME _ => raise E.EngineError "the program's outputs"
+         | NONE => NONE)
+
+  (* --derive: the program's derivation, rules 187-189 as a spine with the topdecs' static and dynamic derivations as
+     their kids (those of the semantics asked for); a program that stopped has no derivation, and the derivations of the
+     topdecs that ran are printed instead *)
+  fun printDerivations () =
+    let fun admit (E.D {key, ...}) = E.isPrograms key orelse (String.isPrefix "static/" key andalso !deriveStatic) orelse (String.isPrefix "dynamic/" key andalso !deriveDyn)
+    in
+      (case !programDeriv of
+         SOME d => Deriv.printTreeWith (print, admit, d)
+       | NONE => List.app (fn (_, d) => Deriv.printTree (print, d)) (!derivs));
+      if !capped then print ("(dynamic derivation capped at depth " ^ Int.toString (!E.dynDerivCap) ^ ": the judgements called in tail position below it are not shown; --derive-cap N)\n") else ()
+    end
+
+  (* ---- --layers: the layers, what each added and replaced (D12; the Deviations table of M10) ---- *)
+  structure P = RsParse
+  fun layersReport () =
+    let
+      fun line s = print (s ^ "\n")
+      val ls = !P.layers
+      fun cell s = String.translate (fn #"|" => "\\|" | c => String.str c) s
+      val _ = line ("layers: " ^ Int.toString (List.length ls))
+      val _ = List.app (fn l =>
+                let val log = !(#log l)
+                    fun cnt k = List.length (List.filter (fn (kind, _, _) => kind = k) log)
+                in line ("  " ^ #name l ^ (if #base l = "" then " (base)" else " extends " ^ #base l) ^ ": " ^ String.concatWith " " (!(#files l)) ^
+                         (if #base l = "" then "" else "; adds " ^ Int.toString (cnt "adds") ^ ", replaces " ^ Int.toString (cnt "reading") ^ " reading(s) and " ^ Int.toString (cnt "rule") ^ " rule(s)"))
+                end) ls
+      val rows = List.concat (List.map (fn l => List.map (fn (kind, old, new) => (#name l, kind, old, new)) (!(#log l))) ls)
+    in
+      if List.null rows then ()
+      else (line "| Layer | Replaces | Reading or rule | With |"; line "|---|---|---|---|";
+            List.app (fn (layer, kind, old, new) => line ("| " ^ layer ^ " | " ^ kind ^ " | " ^ cell old ^ " | " ^ cell new ^ " |")) rows)
+    end
 
   (* ---- --check-spec: the census of what the loader read ---- *)
-  structure P = RsParse
   fun checkSpecReport () =
     let
       fun line s = print (s ^ "\n")
@@ -189,6 +224,7 @@ struct
       val sems = List.foldl (fn (r, acc) => if List.exists (fn x => x = #sem r) acc then acc else acc @ [#sem r]) [] texts
       val _ = line ("files: " ^ String.concatWith " " (!P.files))
       val _ = line ("specs: " ^ String.concatWith "; " (!P.specNames))
+      val _ = layersReport ()
       val _ = line ("rules: " ^ Int.toString (List.length texts) ^ " texts, " ^ Int.toString (List.length rs) ^ " instances; " ^
                     String.concatWith ", " (List.map (fn sm => sm ^ " " ^ Int.toString (List.length (sem sm)) ^ " texts, " ^ Int.toString (cnt (fn r => #sem r = sm) rs) ^ " instances") sems) ^
                     (if !P.droppedRules > 0 then "; DROPPED " ^ Int.toString (!P.droppedRules) else ""))
@@ -241,7 +277,8 @@ struct
                     Int.toString (List.length shapedLabels) ^ " dynamic rules, " ^ Int.toString (List.length shaped) ^ " instances: " ^ String.concatWith " " shapedLabels)
       val _ = if List.null notShaped then () else line ("  WARNING: declared tail but not of the shape (not run as tail calls): " ^ String.concatWith " " notShaped)
       val _ = if List.null notDeclared then () else line ("  of the shape but not declared: " ^ String.concatWith " " notDeclared)
-      val _ = line ("readings: " ^ Int.toString (List.length (!P.readings)) ^ ": " ^ String.concatWith "; " (List.map #name (!P.readings)))
+      val _ = line ("readings: " ^ Int.toString (List.length (!P.readings)) ^ ": " ^
+                    String.concatWith "; " (List.map (fn r => #name r ^ (if #engine r = "" then "" else " (engine " ^ #engine r ^ ")")) (!P.readings)))
       val _ = line ("restrictions: " ^ Int.toString (List.length (!P.restrictions)) ^ " (" ^ Int.toString (cnt #warning (!P.restrictions)) ^ " warnings): " ^
                     String.concatWith " " (List.map (fn r => #name r ^ (if #warning r then "(w)" else "")) (!P.restrictions)))
       val _ = line ("derived forms: " ^ Int.toString (List.length (!P.derived)) ^ "; fixity lines: " ^ Int.toString (List.length (!P.fixityLines)))
@@ -252,6 +289,7 @@ struct
                     val kinds = List.foldl (fn (e, acc) => if List.exists (fn x => x = #kind e) acc then acc else acc @ [#kind e]) [] es
                 in line ("  " ^ s ^ ": " ^ String.concatWith ", " (List.map (fn k => k ^ " " ^ Int.toString (cnt (fn e => #kind e = k) es)) kinds)) end) bsems
       val _ = List.app (fn e => if isSome (#value e) then () else line ("  unparsed basis entry (" ^ #sem e ^ "): " ^ #text e)) (!P.basis)
+      val _ = line ("  initial basis: " ^ Basis.summary ())
       val undetermined = List.filter (fn r => not (List.null (#outFresh r))) rs
       val ws = List.rev (!P.warnings)
       val _ = line ("warnings: " ^ Int.toString (List.length ws) ^ " loader, " ^ Int.toString (List.length (!P.modeViolations)) ^ " mode, " ^
@@ -282,18 +320,22 @@ struct
         | parse ("--static-only" :: r, acc, oa) = (staticOnly := true; parse (r, acc, oa))
         | parse ("--no-prelude" :: r, acc, oa) = (noPrelude := true; parse (r, acc, oa))
         | parse ("--check-spec" :: r, acc, oa) = (checkSpec := true; parse (r, acc, oa))
+        | parse ("--layers" :: r, acc, oa) = (layersOnly := true; parse (r, acc, oa))
         | parse ("--allow-prim" :: r, acc, oa) = (allowPrim := true; parse (r, acc, oa))
         | parse ("--oracle" :: r, acc, oa) = (oracle := true; (List.rev acc, r))
         | parse (x :: r, acc, oa) = parse (r, x :: acc, oa)
       val (files, _) = parse (args, [], [])
       val (specPaths, progs) = List.partition (fn f => String.isSuffix ".rs" f) files
       val progPath = (case progs of [pp] => SOME pp | [] => NONE
-                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--prelude FILE] [--hol RULES --out DIR] [--oracle [ARGS...]]\n")
+                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--layers] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--prelude FILE] [--hol RULES --out DIR] [--oracle [ARGS...]]\n")
       val _ = if List.null specPaths then die "usage: runespec SPEC.rs ... [PROG.sml] [options]\n" else ()
       val timer = Timer.startRealTimer ()
       fun ms () = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal (Timer.checkRealTimer timer) * 1000.0)
       val () = RsParse.loadFiles specPaths handle RsParse.Parse m => die ("spec: " ^ m ^ "\n")
                                                 | IO.Io {name, ...} => die ("runespec: cannot read " ^ name ^ "\n")
+      (* the initial basis from the basis sections (an entry the engine cannot build is a loader warning) *)
+      val () = Basis.build ()
+      val () = if !layersOnly then (layersReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
       val () = if !checkSpec then (checkSpecReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
       val () = if !holRules = "" then ()
                else (print (Hol.export (!holRules, !outDir) ^ "\n"); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success)
@@ -302,6 +344,10 @@ struct
       val () = if !oracle orelse List.null (!RsParse.modeViolations) then () else List.app (fn v => eprint ("mode: " ^ v ^ "\n")) (List.rev (!RsParse.modeViolations))
       val () = List.app (fn n => List.app (fn r => if #number r = n andalso #inst r = 0 then print (Latex.rule r) else ()) (!RsParse.rules)) (List.rev (!latexRules))
       val () = E.keepDynDeriv := (!deriveDyn)
+      (* the readings in force that the engine and the driver switch on (docs/spec.md, `reading`: the `engine` word):
+         8.interactive / 8.batch, and 126.rebind's form *)
+      val programBatch = (case RsParse.engineWord "8." of "continue" => false | _ => true)
+      val () = E.rebind := (RsParse.engineWord "126.rebind" = "variable")
       val tLoad = ms ()
       val bs = Basis.staticBasis ()
       val bd = Basis.dynBasis ()
@@ -319,18 +365,22 @@ struct
             val () = Errors.file := SOME preludeFile
             val (prog, fix) = parseProgram (preludeFile, Fixity.initial)
                               handle Error.CompileError (sp, m) => die ("prelude: " ^ Error.format (sp, m) ^ "\n")
-            val tds = List.map FromAst.topdec prog
+            val tds = List.map (fn d => topdecTerm (FromAst.topdec d)) prog
                       handle FromAst.Rejected (p, m) => die ("prelude: " ^ Errors.errorLine (p, m) ^ "\n")
             val prims = !FromAst.primsUsed
             val missing = List.filter (fn n => not (Basis.hasPrim n)) prims
             val () = if List.null missing then () else die ("prelude: primitives without an APPLY case: " ^ String.concatWith " " missing ^ "\n")
             val (bs, bd) = Basis.withPrims (bs, bd, prims)
-            val (bs, bd, s) = program (bs, bd, s, tds)
+            (* the prelude is the implementation's: a failure in it stops the run whatever the reading of Chapter 8 *)
+            val () = (batch := true; E.keepProgDeriv := false)
+            val (bs, bd, s) = (case program (bs, bd, s, tds) of
+                                 SOME r => r
+                               | NONE => die ("prelude: " ^ Errors.errorLine (failureLine ()) ^ "\n"))
                               handle Rejected (p, m) => die ("prelude: " ^ Errors.errorLine (p, m) ^ "\n")
                                    | Uncaught pk => die ("prelude: " ^ uncaughtLine pk ^ "\n")
             val fmt = Real.fmt (StringCvt.FIX (SOME 1))
           in (bs, bd, s, fix, fmt (!staticMs), fmt (!dynMs)) end
-      val () = (deriveStatic := ds; deriveDyn := dd; checkWarnings := true)
+      val () = (deriveStatic := ds; deriveDyn := dd; checkWarnings := true; batch := programBatch; E.keepProgDeriv := (ds orelse dd); programDeriv := NONE; derivs := [])
       val () = (staticNodes := 0; staticDepth := 0; dynNodes := 0; dynDepth := 0; staticAttempts := 0; dynAttempts := 0; staticMs := 0.0; dynMs := 0.0)
       val tPrelude = ms ()
       val status =
@@ -345,27 +395,40 @@ struct
              in
                let
                  val (prog, _) = parseProgram (file, fix)
-                 (* rules 187-189, reading 8.batch: each topdec is converted, elaborated and evaluated in turn; the first failure ends the program *)
+                 (* every topdec is converted (the restrictions of 2.9 and 3.5 are checked here: a rejected one becomes a
+                    phrase whose elaboration fails with the message), the program is the phrase of Chapter 8, and rules
+                    187-189 run it from their text under the reading in force (8.batch stops at the first failure) *)
                  val known = ref (!FromAst.primsUsed)
-                 fun loop ([], _) = OS.Process.success
-                   | loop (d :: rest, (bs, bd, s)) =
-                       let val td = FromAst.topdec d
-                           (* a program's primitives (Rune: --allow-prim) join the basis as the prelude's did *)
-                           val new = List.filter (fn n => not (List.exists (fn k => k = n) (!known))) (!FromAst.primsUsed)
-                           val (bs, bd) = if List.null new then (bs, bd)
-                                          else if not (!allowPrim) then raise Rejected (posOfPhrase (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopSigDec t => t | FromAst.TopFunBind t => t), "_prim is only allowed when compiling with --allow-prim")
-                                          else (case List.filter (fn n => not (Basis.hasPrim n)) new of
-                                                  [] => (known := new @ !known; Basis.withPrims (bs, bd, new))
-                                                | m :: _ => raise Rejected (posOfPhrase (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopSigDec t => t | FromAst.TopFunBind t => t), "unknown primitive '" ^ m ^ "'"))
-                           val (bs', bd', s') = topdec (bs, bd, s, td)
-                           val () = List.app (fn (pos, msg) => eprint (Errors.warningLine (pos, msg) ^ "\n")) (!warnings)
-                           val () = warnings := []
-                       in loop (rest, (bs', bd', s')) end
-               in loop (prog, (bs, bd, s)) end
+                 val newPrims = ref []
+                 fun convert (d : Ast.dec) : term =
+                   (let val td = FromAst.topdec d
+                        val inner = (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopSigDec t => t | FromAst.TopFunBind t => t)
+                        (* a program's primitives (Rune: --allow-prim) join the basis as the prelude's did *)
+                        val new = List.filter (fn n => not (List.exists (fn k => k = n) (!known))) (!FromAst.primsUsed)
+                    in if List.null new then topdecTerm td
+                       else if not (!allowPrim) then rejectedTerm (posOfPhrase inner, "_prim is only allowed when compiling with --allow-prim")
+                       else (case List.filter (fn n => not (Basis.hasPrim n)) new of
+                               [] => (known := new @ !known; newPrims := !newPrims @ new; topdecTerm td)
+                             | m :: _ => rejectedTerm (posOfPhrase inner, "unknown primitive '" ^ m ^ "'"))
+                    end)
+                   handle FromAst.Rejected (pos, m) => rejectedTerm (pos, m)
+                 val tds = List.map convert prog
+                 val (bs, bd) = if List.null (!newPrims) then (bs, bd) else Basis.withPrims (bs, bd, !newPrims)
+                 val result = program (bs, bd, s, tds)
+                 val () = if ds orelse dd then printDerivations () else ()
+               in
+                 (* under 8.interactive the program ran on after a failure it reported; the oracle's status is still that of
+                    a rejected program (2), or of one that raised (1), since the contract of tests/spec/README.md asks for it *)
+                 case result of
+                   SOME _ => if !reportedError then (if !oracle then exitWith 0w2 else OS.Process.failure)
+                             else if !reportedUncaught then OS.Process.failure
+                             else OS.Process.success
+                 | NONE => rejected (Errors.errorLine (failureLine ()))
+               end
                handle Error.CompileError (sp, m) => rejected (Error.format (sp, m))
                     | FromAst.Rejected (pos, m) => rejected (Errors.errorLine (pos, m))
-                    | Rejected (pos, m) => rejected (Errors.errorLine (pos, m))
-                    | Uncaught pk => uncaught pk
+                    | Rejected (pos, m) => (if ds orelse dd then printDerivations () else (); rejected (Errors.errorLine (pos, m)))
+                    | Uncaught pk => (if ds orelse dd then printDerivations () else (); uncaught pk)
                     | E.EngineError m => (eprint ("runespec: internal error: " ^ m ^ "\n"); exitWith 0w3)
                     | IO.Io {name, ...} => die ("runespec: cannot read " ^ name ^ "\n")
              end)

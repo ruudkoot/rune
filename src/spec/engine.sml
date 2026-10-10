@@ -7,7 +7,12 @@
    a dynamic judgement takes its first derivation and drops the choice
    points inside it (solveFirst); the static semantics backtracks.  Every
    primitive failure is recorded with the position of the phrase it
-   happened at (lastFailure), for the oracle's error line. *)
+   happened at (lastFailure), for the oracle's error line.  The Programs
+   semantics (rules 187-189, run from their text since M4) crosses into the
+   static and dynamic semantics with |-STAT and |-DYN: such a premise takes
+   its first derivation, a negated premise holds when there is none, and the
+   driver's hooks at the crossing implement the readings of Chapter 8 and
+   the end of a top-level declaration (settleHook and the others below). *)
 structure Engine =
 struct
   open Term Rules
@@ -21,6 +26,27 @@ struct
   val applied = ref 0           (* rule applications that completed *)
   val trace = ref false
   val keepDynDeriv = ref true   (* build the kids of dynamic derivations (off in the oracle: a loop of a million steps has none to keep) *)
+  val keepProgDeriv = ref false (* keep the kids of the Programs rules 187-189 (the derivations of every topdec), for --derive *)
+
+  (* ---- the driver's hooks at the boundary of the Programs semantics ---- *)
+  (* settleHook runs on the result of the strdec, sigdec or fundec premise of rules 87-89, the end of the top-level
+     declaration: readings E.default and 4.11.records, the delayed side conditions, the warnings of 4.11; false rejects the
+     declaration (lastFailure says why) and the elaboration of the topdec fails.  crossingHook sees the first derivation of
+     every |-STAT and |-DYN premise (statistics, --derive).  negatedHook runs when a negated premise holds (rule 187: the
+     topdec did not elaborate), packetHook when a packet is delivered to a rule of the Programs semantics (rule 188): under
+     reading 8.batch the driver stops the program there, under 8.interactive it reports and goes on. *)
+  val settleHook : (string * term list * deriv -> bool) ref = ref (fn _ => true)
+  val crossingHook : (string * term list * deriv -> unit) ref = ref (fn _ => ())
+  val negatedHook : (jcall -> unit) ref = ref (fn _ => ())
+  val packetHook : (term -> unit) ref = ref (fn _ => ())
+  (* the reduced syntax of 6.1 and 7.1: a phrase entering the dynamic semantics from the Programs rules loses its type
+     constraints (fromast.sml, reduce, which the driver installs) *)
+  val reduceHook : (term -> term) ref = ref (fn t => t)
+  exception SettleFailed
+  (* reading 126.rebind in Rune's form (`engine variable`, spec/rune/rune.rs): the patterns of a val rec bind their
+     identifiers as variables, so the valbind of rule 126 is evaluated in E + {vid |-> ((), v)} for every vid the patterns
+     bind, as rule 26's C + VE gives them status v statically; under the book's form (`engine constructor`) E is as written *)
+  val rebind = ref false
 
   (* ---- the record of the last primitive failure (the oracle's error line) ---- *)
   type failure = {pos : int, rule : int, label : string, inst : int, text : string, reason : string, phrase : term}
@@ -383,6 +409,29 @@ struct
      | _ => evalCondK (env, cond, kind))
     handle B.Undefined m => (undefinedReason := SOME m; Done false)
 
+  (* the value identifiers the patterns of a valbind bind (for reading 126.rebind): every vid of an atomic pattern or a
+     layered pattern; the longvid of a constructed pattern and the vid of an infixed construction are constructors *)
+  fun recBoundVids (vb : term) : term list =
+    let
+      fun pat (t, acc) =
+        case deref t of
+          Con ("atpat/longvid", [v]) => (case deref v of Str _ => v :: acc | _ => acc)
+        | Con ("pat/longvid atpat", [_, ap]) => pat (ap, acc)
+        | Con ("pat/pat1 vid pat2", [p1, _, p2]) => pat (p2, pat (p1, acc))
+        | Con (c, xs) => if String.isPrefix "pat/vid" c then (case xs of v :: rest => List.foldl pat (v :: acc) rest | [] => acc)
+                         else List.foldl pat acc xs
+        | _ => acc
+      fun valbind (t, acc) =
+        case deref t of
+          Con ("valbind/pat = exp <and valbind>", [p, _, more]) => valbind (more, pat (p, acc))
+        | Con ("<>", [x]) => valbind (x, acc)
+        | _ => acc
+    in List.rev (valbind (vb, [])) end
+  fun rebindEnv (e : term, vb : term) : term =
+    (case recBoundVids vb of
+       [] => e
+     | vids => B.plus (e, Map (List.map (fn v => (v, Con ("tuple", [Map [], Con ("v", [])]))) vids)))
+
   (* ---- the search ---- *)
   val ruleTable : (string * rule list) list ref = ref []
   fun rulesFor key =
@@ -470,6 +519,10 @@ struct
            (case (tryEval (env, u), tryEval (env, Con ("@tyvars", [ve]))) of
               (SOME uv, SOME tv) => (clearReason (); "explicit type variable " ^ names (setInter (uv, tv)) ^ " cannot be generalised")
             | _ => takeReason ("failed: " ^ text))
+       | Con ("@=", [Con ("@tyvars", [b]), Map []]) =>     (* rules 87 and 89: tyvars B'' = {} (reading 87.free) *)
+           (case tryEval (env, Con ("@tyvars", [b])) of
+              SOME tv => (clearReason (); "the declaration contains a type variable that cannot be generalised: " ^ names tv)
+            | NONE => takeReason ("failed: " ^ text))
        | Con ("@subset", [Con ("@tynames", [x]), tc]) =>
            (case (tryEval (env, Con ("@tynames", [x])), tryEval (env, tc)) of
               (SOME tn, SOME tcv) => (clearReason (); "local datatype " ^ names (setDiff (tn, tcv)) ^ " escapes its scope")
@@ -482,6 +535,7 @@ struct
     #key a = #key b andalso #ins a = #ins b andalso #phrase a = #phrase b andalso #st a = #st b
 
   fun isDynamic (key : string) = String.isPrefix "dynamic/" key
+  fun isPrograms (key : string) = String.isPrefix "programs/" key
 
   (* ---- the tail-call schema: which members, and whether a frame is needed ---- *)
   (* the sorts a bare output pattern accepts: a metavariable's classes, FAIL; NONE for any other pattern *)
@@ -535,7 +589,8 @@ struct
              | Done false => (noteFail (m, text, explain (#env m, cnd, text)); false)
              | Delayed => (pending := (SpecUnify.mark (), #env m, cnd, text) :: !pending; retry rest))
       val r = #r m
-      val kids = if !keepDynDeriv orelse not (isDynamic (#key (#concl r))) then #kids m else []
+      val kids = if isPrograms (#key (#concl r)) then (if !keepProgDeriv then #kids m else [])
+                 else if !keepDynDeriv orelse not (isDynamic (#key (#concl r))) then #kids m else []
       val d = D {rule = #number r, label = #label r, inst = #inst r, key = #key (#concl r), ins = #ins m, phrase = #phrase m, outs = outs, kids = kids}
     in retry (List.rev (!(#delayed m))) andalso (applied := !applied + 1; apply (k, (outs, sOut, d))) end
 
@@ -600,9 +655,19 @@ struct
     end
 
   and solve (key : string, ins : term list, phrase : term, sIn : term option, depth : int, pos : int, k : cont) : bool =
+    (case deref phrase of
+       (* a topdec the front end rejected (the restrictions of 2.9 and 3.5 over the AST, fromast.sml), named as a phrase
+          of its class so that the Programs rules take it: no derivation, and the front end's message is the failure *)
+       Con ("topdec/rejected", [Int p, Str m]) =>
+         (lastFailure := SOME {pos = IntInf.toInt p, rule = 0, label = "", inst = 0, text = "", reason = m, phrase = phrase}; false)
+     | _ => solve1 (key, ins, phrase, sIn, depth, pos, k))
+  and solve1 (key : string, ins : term list, phrase : term, sIn : term option, depth : int, pos : int, k : cont) : bool =
     let
       val rs = rulesFor key
       val pos = (case posOf phrase of SOME p => p | NONE => pos)
+      val ins = if !rebind andalso key = "dynamic/valbind"
+                then (case (deref phrase, ins) of (Con ("valbind/rec valbind", [vb]), [e]) => [rebindEnv (e, vb)] | _ => ins)
+                else ins
       (* start every rule: unify its conclusion with the call (the phrase first: it is what tells the rules apart) *)
       val members =
         List.mapPartial (fn r =>
@@ -643,6 +708,7 @@ struct
                                  (again := SOME (fn () => deliver (group, jc, #env (List.hd group), true, r, depth', k')); false)
         in case !again of NONE => ok | SOME g => run g end
       val ok = run (fn () => solve (key, ins, phrase, sIn, depth, pos, K (fn r => (result := SOME r; true))))
+               handle e => (dynBase := saved; raise e)
       val _ = dynBase := saved
     in
       if ok then (SpecUnify.truncate mk; !result) else NONE
@@ -667,8 +733,21 @@ struct
                      val env = #env m1
                      val insE = List.map (fn t => eval (inst (env, t))) (#ins call)
                      val phrases = (case eval (inst (env, #phrase call)) of Con ("tys", xs) => xs | t => raise EngineError ("family over " ^ toString t))
+                     (* the family's output: a vector metavariable takes the results; a tuple takes them component by component
+                        (an or-pattern's (VE, tau) of spec/ext/orpat.rs); any other pattern must equal every result *)
+                     fun familyOut (pat : term, results : term list) : bool =
+                       (case pat of
+                          Con (n, []) => if String.isPrefix "$" n andalso isVector (String.extract (n, 1, NONE))
+                                         then SpecUnify.unify (patternOf (inst (env, pat)), Con ("tys", results))
+                                         else List.all (fn r => SpecUnify.unify (patternOf (inst (env, pat)), r)) results
+                        | Con ("tuple", ps) =>
+                            if List.all (fn r => case deref r of Con ("tuple", xs) => List.length xs = List.length ps | _ => false) results
+                            then ListPair.all (fn (p, i) => familyOut (p, List.map (fn r => case deref r of Con (_, xs) => List.nth (xs, i) | _ => r) results))
+                                              (ps, List.tabulate (List.length ps, fn i => i))
+                            else false
+                        | _ => List.all (fn r => SpecUnify.unify (patternOf (inst (env, pat)), r)) results)
                      fun iter ([], acc, kids') =
-                           (SpecUnify.unify (patternOf (inst (env, List.hd (#outs call))), Con ("tys", List.rev acc)) orelse (noteFail (m1, text, mismatch (patternOf (inst (env, List.hd (#outs call))), Con ("tys", List.rev acc))); false)) andalso
+                           (familyOut (List.hd (#outs call), List.rev acc) orelse (noteFail (m1, text, mismatch (patternOf (inst (env, List.hd (#outs call))), Con ("tys", List.rev acc))); false)) andalso
                            runGroup ([{r = #r m1, env = env, prems = List.tl (#prems m1), state = #state m1, kids = kids', delayed = #delayed m1, ins = #ins m1, phrase = #phrase m1, pos = #pos m1}], depth, k)
                        | iter (ph :: phs, acc, kids') =
                            solve (#key call, insE, ph, NONE, depth + 1, #pos m1, K (fn (outs, _, d) => iter (phs, List.hd outs :: acc, kids' @ [d])))
@@ -730,10 +809,36 @@ struct
       val phraseE = eval (inst (env, #phrase call))
       val sIn' = (case #st call of SOME (s, _) => SOME (eval (inst (env, s))) | NONE => if #state jc then #state m1 else NONE)
       val dyn = isDynamic (#key call)
+      (* |-STAT and |-DYN from a rule of the Programs semantics (187-189): the premise takes its first derivation *)
+      val crossing = #sem (#r m1) = "programs" andalso not (isPrograms (#key call))
+      (* the strdec, sigdec or fundec premise of rules 87-89: the end of the top-level declaration (settleHook) *)
+      val settling = #key (#concl (#r m1)) = "static/topdec" andalso #key call <> "static/topdec"
+      (* the members whose premise is negated (rule 187's =/=>) hold when the judgement has no derivation *)
+      val (negs, poss) = List.partition (fn m => case #prems m of PJ {call = c, ...} :: _ => #neg c | _ => false) shared
+      fun negate () =
+        if List.null negs then false
+        else let val d = D {rule = 0, label = "=/=>", inst = 0, key = #key call, ins = insE, phrase = phraseE, outs = [], kids = []}
+                 val _ = (!negatedHook) call
+             in runGroup (List.map (fn m => advance (m, #state m, d)) negs, depth, k) end
     in
-      if dyn then (case solveFirst (#key call, insE, phraseE, sIn', depth + 1, #pos m1) of
-                     SOME r => deliver (shared, jc, envIn, dyn, r, depth, k)
-                   | NONE => false)
+      if dyn orelse crossing orelse not (List.null negs) then
+        let
+          val entering = dyn andalso not (!dynamicPhase)      (* into the dynamic semantics from the Programs rules *)
+          val _ = if entering then (dynamicPhase := true; dynCapped := false) else ()
+          val _ = if crossing andalso not dyn then lastFailure := NONE else ()
+          val phraseE = if entering then (!reduceHook) phraseE else phraseE
+          val r = (solveFirst (#key call, insE, phraseE, sIn', depth + 1, #pos m1) handle SettleFailed => NONE)
+                  handle e => (if entering then dynamicPhase := false else (); raise e)
+          val _ = if entering then dynamicPhase := false else ()
+          val _ = (case r of SOME (outs, _, d) => if crossing then (!crossingHook) (#key call, outs, d) else () | NONE => ())
+        in
+          case r of
+            SOME r' => if List.null poss then false else deliver (poss, jc, envIn, dyn, r', depth, k)
+          | NONE => negate ()
+        end
+      else if settling then
+        solve (#key call, insE, phraseE, sIn', depth + 1, #pos m1,
+               K (fn (r as (outs, _, d)) => if (!settleHook) (#key call, outs, d) then deliver (shared, jc, envIn, dyn, r, depth, k) else raise SettleFailed))
       else solve (#key call, insE, phraseE, sIn', depth + 1, #pos m1, K (fn r => deliver (shared, jc, envIn, dyn, r, depth, k)))
     end
     handle B.Unknown _ => false
@@ -742,8 +847,10 @@ struct
   (* the result of a shared judgement call, accepted into the members of its group *)
   and deliver (shared : member list, jc : jdecl, envIn : env, dyn : bool, (outs, sOut, d), depth, k : cont) : bool =
     let
-      (* dynamic objects never contain unification variables (and may be huge DAGs): no walk *)
-      val ground = dyn orelse List.all SpecUnify.isGround outs
+      (* dynamic objects never contain unification variables (and may be huge DAGs: a closure's environment holds the
+         closures before it): no walk, neither for a dynamic judgement nor for one of the Programs semantics, whose
+         basis carries the dynamic one *)
+      val ground = dyn orelse isPrograms (#key jc) orelse List.all SpecUnify.isGround outs
       (* accept the result into one member: its output patterns, its state, its recursion policy *)
       fun accept (m : member) : member option =
         let
@@ -772,9 +879,15 @@ struct
              NONE)
         end
       fun isPacket () = #packets jc andalso (case outs of [pk] => isPack pk | _ => false)
-      (* the exception convention: a member whose pattern rejects a packet returns the packet (rule 104 exempt) *)
+      (* the exception convention: a member whose pattern rejects a packet returns the packet (rule 104 exempt); the rule
+         is concluded from the premises up to the one that raised, whose derivation is the last kid (D7) *)
       fun abortWith (m : member) =
-        finish (m, [List.hd outs], (case (#prems m) of PJ {call = cm, ...} :: _ => (case #st cm of SOME _ => sOut | NONE => if #state jc then sOut else #state m) | _ => sOut), k)
+        let val st = (case (#prems m) of PJ {call = cm, ...} :: _ => (case #st cm of SOME _ => sOut | NONE => if #state jc then sOut else #state m) | _ => sOut)
+        in finish (advance (m, st, d), [List.hd outs], st, k) end
+      (* a packet delivered to a rule of the Programs semantics (rule 188): the driver's hook sees it *)
+      val _ = (case (outs, shared) of
+                 (pk :: _, m :: _) => if isPrograms (#key (#concl (#r m))) andalso isPack pk then (!packetHook) pk else ()
+               | _ => ())
       fun sequential [] = false
         | sequential (m :: ms) =
             let val mk = SpecUnify.mark ()

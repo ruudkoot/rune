@@ -46,8 +46,8 @@ define B (+) (B_STAT', B_DYN') : Basis                        (* modification: t
 (* The execution of a program: s, B |- program => B', s' reads "starting in basis B with state s, the execution of program
    results in the basis B' and the state s'".  Executing a program never results in an exception: an uncaught packet
    leaves the basis as it was and keeps the state in force when it was raised.  The book regards all programs as
-   interactive: a topdec that fails to elaborate or raises an exception is skipped and the next is executed; reading
-   8.batch is the other choice.  Parse errors are left to the implementation. *)
+   interactive: a topdec that fails to elaborate or raises an exception is skipped and the next is executed (reading
+   8.interactive); the Rune layer reads a program as a batch (8.batch).  Parse errors are left to the implementation. *)
 
 judgement s, B |- program => B', s'   "Programs"   (* the state explicit; not under the conventions *)
 
@@ -79,29 +79,32 @@ derived program  exp ; <program>                            ==> val it = exp ; <
 
 execution
   mode s, B |- program => B', s'     : in in in out out
-  (* rule 187's negative premise: the elaboration of topdec in B_STAT of B is attempted and the rule applies when it fails;
-     rules 187-189 are tried in order, so a successful elaboration excludes 187 and a packet excludes 189 *)
+  (* rule 187's negative premise: the elaboration of topdec in B_STAT of B is attempted (its first derivation, as every
+     |-STAT and |-DYN premise of these rules takes) and the rule applies when there is none; rules 187-189 are tried in
+     order and share the elaboration, so a successful elaboration excludes 187 and a packet excludes 189 *)
   premise  B' = B (+) (B_STAT^(1), B_DYN^(1))   function
 
 (* --------------------------------------------------------------------- *)
 (* reading                                                                 *)
 (* --------------------------------------------------------------------- *)
 
-reading 8.batch "a batch program stops at the first failing top-level declaration"
+reading 8.interactive "a program is interactive: a failing top-level declaration is skipped"
+  engine continue
   Chapter 8 regards every program as interactive: rules 187 and 188 skip a
   topdec that fails to elaborate or whose evaluation raises an exception and
-  go on with the rest in the unchanged basis, leaving to implementers how the
-  inclusion of files affects the bases.  A batch compiler reads the program
-  as a whole: the first topdec that fails to elaborate rejects the program,
-  and an uncaught exception terminates it with the state then in force.  This
-  is Rune's behaviour (docs/language.md, the Programs row of the deviations)
-  and HaMLet's in batch mode, and what the oracle compares against.  The
-  engine stops at the first failure.  The layer mechanism of M4 moves this
-  reading to the Rune layer (spec/rune), where it replaces rules 187 and 188
-  by a failure of the program; the book's rules stay as written here.
+  go on with the rest in the unchanged basis (the state as it was when the
+  packet was raised), leaving to implementers how the inclusion of files
+  affects the bases.  The engine runs rules 187-189 as written: a topdec
+  that does not elaborate is reported on standard error as an error line and
+  the next is executed; an uncaught exception is reported as the runtime
+  would and the next is executed; the program's exit status is that of a
+  program that ran.  The Rune layer (spec/rune/rune.rs) replaces this reading
+  by 8.batch: a batch compiler reads the program as a whole, and the first
+  failure ends it.
 
 (* ===================================================================== *)
 (* Census: rules 187-189 (3 texts, 6 instances); judgements 1; grammar    *)
-(* 1 phrase class, 1 production; defines 2, builtin 0; readings 1;        *)
-(* derived forms 1.                                                        *)
+(* 1 phrase class, 1 production; defines 2, builtin 0; readings 1          *)
+(* (8.interactive, which the Rune layer replaces by 8.batch); derived     *)
+(* forms 1.                                                                *)
 (* ===================================================================== *)

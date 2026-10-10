@@ -75,6 +75,8 @@ struct
   type basisEntry = {sem : string, kind : string, name : string, value : term option, text : string}
   type restriction = {name : string, warning : bool, text : string}
   type derivedForm = {cls : string, text : string}
-  type reading = {name : string, title : string, text : string}
+  type reading = {name : string, title : string, text : string,
+                  engine : string,                 (* the form the engine takes, from a first body line `engine WORD` ("" when none) *)
+                  layer : string}                  (* the layer that declared it (D12) *)
   type defineDecl = {head : string, builtin : bool, text : string}
 end

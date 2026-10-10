@@ -1,20 +1,48 @@
-# spec/ext: the three headroom specifications
+# spec/ext: the extension layers
 
-Each file is an ADDITION to `spec/sml97/core.rs` (and, for applicative
-functors, `spec/sml97/modules.rs`), written in the H1 surface language
-from `H-rules-H1.md`, with a header `spec Ext.<Name> extends SML97` that the
-loader accepts and ignores (the layer composer comes at M4).  They parse in
-`--check-spec` mode with no loader warnings:
+Each file is a layer over `spec/sml97/core.rs` (and, for applicative
+functors, `spec/sml97/modules.rs`): a header `spec NAME extends SML97` and
+sections that add to the base, composed by the loader (`docs/spec.md`,
+*Layers*; `--layers` prints what each adds and replaces).  The first,
+`orpat.rs`, is the or-pattern extension of branch xc2 as a layer (D12's
+acceptance test); the other three are the headroom specifications of M2,
+written in the H1 surface language from `H-rules-H1.md` and kept as
+measurements.  They all load in `--check-spec` mode with no loader
+warnings (`make check-spec` holds each to that over the sml97 files):
 
+    bin/runespec spec/sml97/core.rs spec/ext/orpat.rs --check-spec
     bin/runespec spec/sml97/core.rs spec/ext/lazy.rs --check-spec
     bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/ext/applicative.rs --check-spec
     bin/runespec spec/sml97/core.rs spec/ext/effects.rs --check-spec
 
 | file | rules | the measurement |
 |---|---|---|
+| `orpat.rs` | O1 O2 (static), O3-O7 (dynamic) | a grammar production, a phrase class, seven rules and two readings, nothing of the book's file changed |
 | `lazy.rs` | L1 L2 (static), L3 L4 L5 (dynamic) | the state as an explicit object with a `fresh` premise is what laziness needs; the conventions compose |
-| `applicative.rs` | 54a (replaces 54), 86a, S1 | adding an Env component is the expensive part; the rule change is one rule |
-| `effects.rs` | 8e 11e 12e 14e (replace 8 11 12 14), 15e (restated) | an accumulating-output convention is the design question; the state convention is the precedent |
+| `applicative.rs` | 54a (replaces 54 in intent: a new label, not `rule 54 replaces`), 86a, S1 | adding an Env component is the expensive part; the rule change is one rule |
+| `effects.rs` | 8e 11e 12e 14e (replace 8 11 12 14 in intent), 15e (restated) | an accumulating-output convention is the design question; the state convention is the precedent |
+
+## The or-pattern layer and its programs
+
+`orpat.rs` adds `atpat ::= ( pat | orpat )` and `orpat ::= pat < | orpat>`
+(xc2's `(p1 | ... | pn)`, n >= 2, right-nested), the static judgement
+`C |- orpat => (VE, tau)` with rules O1 and O2 (every alternative elaborates
+to the same VE, as finite maps, and the same type), the dynamic judgement
+`E, v |- orpat => VE/FAIL` with rules O3-O7 (the first alternative that
+matches binds; FAIL when none; O4 and O7 under the tail schema), and the
+readings OrPat.order and OrPat.variables (the binding order, the
+same-variables check, and the warnings of 4.11 as Rune reports them).
+
+The programs of the extension, `pat.or_alternatives.sml` and
+`pat.or_warnings.sml` with their `.expected`, `.cwarn` and `.cargs`
+(`--or-patterns`, the flag of the xc2 branch), are copied from
+`/home/ruud/rune-xc2/tests/lang` into `tests/spec/ext/orpat/`.  They are
+not `tests/lang` programs on this branch, whose parser rejects a bar in a
+pattern, so the oracle cannot run them yet: M6's reference parser, generated
+from the grammar with this layer's productions, is where
+`pat.or_alternatives` passes under the layer and fails without it (the
+roadmap's M4 note, "Found at M3").  Until then the layer is composed and
+checked only.
 
 ## What else must change, re-counted from the files
 

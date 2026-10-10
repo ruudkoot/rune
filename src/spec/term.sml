@@ -156,6 +156,10 @@ struct
   val exnames : (int * string) list ref = ref []
   fun nameExName (t, name) = case deref t of Atom ("en", i) => exnames := (i, name) :: !exnames | _ => ()
   fun exNameName t = case deref t of Atom ("en", i) => (case List.find (fn (j, _) => i = j) (!exnames) of SOME (_, n) => n | NONE => "en" ^ Int.toString i) | _ => "?"
+  (* the exception name first registered under a vid: the initial basis's (Appendix D, and the exceptions of General that
+     the primitives raise, which basis.sml finds by their vid) *)
+  fun findExName (name : string) : term option =
+    List.foldl (fn ((i, n), acc) => if n = name then SOME (Atom ("en", i)) else acc) NONE (!exnames)
 
   fun flatRow t =
     case deref t of
@@ -217,6 +221,7 @@ struct
       Con ("Env", [se, te, ve]) => "E{" ^ Int.toString (mapSize se) ^ "," ^ Int.toString (mapSize te) ^ "," ^ Int.toString (mapSize ve) ^ "}"
     | Con ("Context", [_, u, e]) => "C" ^ (if List.null (setElems u) then "" else "{U=" ^ toString u ^ "}") ^ "/" ^ short e
     | Con ("Basis", [_, _, _, e]) => "B/" ^ short e
+    | Con ("tuple", [a, b]) => (case deref a of Con ("Basis", _) => "(" ^ short a ^ ", " ^ short b ^ ")" | _ => toString t)   (* Chapter 8's (B_STAT, B_DYN) *)
     | Con ("State", [mem, ens]) => "s{" ^ Int.toString (mapSize mem) ^ "," ^ Int.toString (List.length (setElems ens)) ^ "}"
     | Con ("tuple", [m, e, ve]) =>
         (case deref m of Con (c, _) => if String.isPrefix "match/" c then "(fn-closure, " ^ short e ^ ", " ^ short ve ^ ")" else toString t | _ => toString t)
