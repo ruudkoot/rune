@@ -198,7 +198,23 @@ is the contract in full; `make check-spec-harness` runs the harness with
 the stub oracle, which is Rune itself (`tests/spec/oracle-rune.sh`:
 compile with `bin/rune-stack`, run with `runevm-stack --checked`, as
 `tests/run-tests.sh` does); `make check-spec` runs it with runespec
-itself (`tests/spec/oracle-runespec.sh`, `bin/runespec`), since M4.
+itself (`tests/spec/oracle-runespec.sh`, `bin/runespec-mlton` by
+default, `RUNESPEC=bin/runespec` the self-hosted build), since M4, over
+every program since M7.
+
+**The oracle's basis.** runespec reads the program as Rune does: the sml97
+files with the Rune layer `spec/rune/rune.rs` over them, and Rune's own
+Basis Library, `lib/basis`, run as SML through the rules over the 353
+primitives of `spec/prims.txt` (the APPLY table `src/spec/prims_apply.sml`,
+generated from the census; the pure ones over the host's Basis, the
+stateful ones on the memory of the Definition's state, the OS-bound ones
+routed to the host where that is deterministic -- the standard streams,
+the command line, exit -- and otherwise an `oracle gap` error line). The
+library is run once by `make spec-basis` (the first step of `check-spec`,
+about a minute) into the image `tests/out/spec/basis.img`, a text file of
+the two bases and the state that the wrapper loads for every program
+(`docs/spec.md`, *The Basis Library*; `spec/notes/M7-basis.md` has the
+costs).
 
 **What is compared.** The same five things as `tests/run-tests.sh:4-14`,
 with the diagnostics normalised: a program of `tests/lang` passes when the
@@ -244,12 +260,19 @@ limits, `--gc-stress`), stack traces, exact standard error, `Runtime`,
 files and descriptors, sockets, forks, the local time zone, the clock; and
 the four `tests/errors` programs whose rejection is a budget or an
 extension of Rune's rather than a rule of the book. The stub could run all
-of them, and the list is not shortened for it; M7 revisits it when
-`lib/basis` runs on the real oracle.
+of them, and the list is not shortened for it; M7 cut it to what is bound
+to the VM or the operating system by its nature. A program the oracle
+cannot pass for a reason the roadmap files (a reading of the Rune layer
+left to M10, a resource the engine lacks) is on
+`tests/spec/expected-failures.txt` with its reason, which `--expect` keeps
+honest: a listed program that passes fails the run.
 
 **Running it.** `sh tests/run-spec.sh [--oracle CMD] [--rune BIN] [--vm
 BIN] [--skip FILE] [--out DIR] [-j N] [FILTER]` prints `PASS NAME` or `FAIL
 NAME: why` per program in file order, the `HOLE` lines, and `run-spec:
 passed N, failed M, skipped K, holes H`; it exits 0 only with no failure and
-no hole. With the stub, every program passes: 292 run, 46 skipped, no
-holes, in about 15 seconds at four jobs.
+no hole. With the stub, every program passes: 298 run, 40 skipped, no
+holes, in about 15 seconds at four jobs. With runespec and the image of
+the library (M7): 297 pass, 1 is the expected failure of
+`tests/spec/expected-failures.txt` (4.11.records, M10), 40 are skipped,
+in a few minutes at four jobs (`spec/notes/M7-basis.md`).

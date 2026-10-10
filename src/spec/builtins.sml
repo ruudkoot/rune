@@ -23,6 +23,8 @@ struct
   val tList = newTyName ("list", 1, true)
   val tRef = newTyName ("ref", 1, true)
   val () = refTyName := SOME tRef
+  (* the keys of the basic types in the overloading classes (term.sml, tyNameKey) *)
+  val () = List.app registerBasicKey [(tInt, "int"), (tWord, "word"), (tReal, "real"), (tChar, "char"), (tString, "string")]
   fun conTy (tys, t) = Con ("con", [Con ("tys", tys), t])
   fun basic t = conTy ([], t)
   val enMatch = Atom ("en", fresh ())
@@ -107,6 +109,44 @@ struct
   val tyvarCounter = ref 0
   fun freshTyVarName prefix = (tyvarCounter := !tyvarCounter + 1; Con ("tyvar", [Str (prefix ^ Int.toString (!tyvarCounter))]))
 
+  (* ---- the overloading classes of Appendix E, as the basis section declares them (basis.sml fills the table) and as
+     the library extends them (reading E.classes: a `_overload` declaration adds a type name to a basic class, and the
+     composite classes follow).  A member is the key of a type name (term.sml); a class's members list its default first
+     (E.1; E.2: a composite class defaults to its int member when it has one).  The classes are read by name when a
+     scheme is instantiated (the bound variable 'ov:CLASS) and when a special constant is typed, so that an extension
+     reaches every later use. ---- *)
+  datatype classDef = Basic of string list | Composite of string list
+  val classDefs : (string * classDef) list ref = ref []
+  val classDefaults : (string * string) list ref = ref []        (* class |-> the key of its default type *)
+  fun lower s = String.map Char.toLower s
+  fun classNamed (n : string) = List.find (fn (c, _) => lower c = lower n) (!classDefs)
+  fun classDefault (n : string) = (case List.find (fn (c, _) => lower c = lower n) (!classDefaults) of SOME (_, d) => SOME d | NONE => NONE)
+  fun dedup l = List.foldl (fn (m, acc) => if List.exists (fn x => x = m) acc then acc else acc @ [m]) [] l
+  fun putFirst (d : string option, ms : string list) = (case d of SOME k => if List.exists (fn m => m = k) ms then k :: List.filter (fn m => m <> k) ms else ms | NONE => ms)
+  fun classMembers (n : string) : string list =
+    case classNamed n of
+      SOME (c, Basic ms) => putFirst (classDefault c, ms)
+    | SOME (c, Composite parts) =>
+        let val all = dedup (List.concat (List.map classMembers parts))
+            val d = (case classDefault c of
+                       SOME k => SOME k
+                     | NONE => if List.exists (fn p => lower p = "int") parts then classDefault "Int" else NONE)
+        in putFirst (d, all) end
+    | NONE => []
+  fun declareClass (name : string, def : classDef) = classDefs := List.filter (fn (c, _) => c <> name) (!classDefs) @ [(name, def)]
+  fun setDefault (cls : string, key : string) = classDefaults := List.filter (fn (c, _) => c <> cls) (!classDefaults) @ [(cls, key)]
+  fun extendClass (name : string, key : string) : bool =
+    (case classNamed name of
+       SOME (c, Basic ms) => (declareClass (c, Basic (if List.exists (fn m => m = key) ms then ms else ms @ [key])); true)
+     | _ => false)
+  (* the overloaded variables an instantiation makes, for the engine to record against the identifier it instantiated
+     (ovlRecords: position, identifier, variable): reading E.classes gives an overloaded identifier of Figure 27 at a
+     type the library added the structure's own value as its meaning, which the driver substitutes when the
+     declaration crosses into the dynamic semantics (specmain.sml, crossing) *)
+  val lastOvlVars : term list ref = ref []
+  val ovlRecords : (int * string * term) list ref = ref []
+  fun ovlVarOf (cls : string) = let val v = newOvlVar ("ov", classMembers cls) in lastOvlVars := v :: !lastOvlVars; v end
+
   (* instantiation sigma > tau: the bound variables become fresh unification variables *)
   fun instantiate (sigma : term) : term =
     case deref sigma of
@@ -114,9 +154,9 @@ struct
         let fun freshFor b =
               (case deref b of
                  Con ("tyvar", [Str n]) =>
-                   if String.isPrefix "'ov:" n then newOvlVar ("ov", String.fields (fn c => c = #",") (String.extract (n, 4, NONE)))
+                   if String.isPrefix "'ov:" n then ovlVarOf (String.extract (n, 4, NONE))
                    else if String.isPrefix "''ov:" n then
-                     let val v = newOvlVar ("ov", List.filter (fn c => c <> "real") (String.fields (fn c => c = #",") (String.extract (n, 5, NONE))))
+                     let val v = ovlVarOf (String.extract (n, 5, NONE))
                      in SpecUnify.forceEq v; v end
                    else if String.isPrefix "'row" n then newVar ("rho", SpecUnify.sortRowType)
                    else if String.isPrefix "''" n then newEqVar ("tau", SpecUnify.sortType)     (* an equality type variable (4.4) *)
@@ -319,21 +359,28 @@ struct
 
   (* ---- special constants ---- *)
   (* reading E.scon: a constant is overloaded within its basic class (Appendix E.1): Int for an integer constant, Word, Real,
-     String and Char for the others, the classes as the basis section of the specification declares them (basis.sml fills
-     the table at load time: the class's default first, then the type names a layer extends it with).  A class of one
-     member is that type; a larger one is an overloaded variable, defaulted by E.default at the end of the declaration. *)
-  val sconClasses : (string * string list) list ref = ref []
-  fun sconType sc = case deref sc of
-      Con ("scon", [Str k, _]) =>
-        let val base = (case k of "int" => basic tInt | "word" => basic tWord | "real" => basic tReal | "string" => basic tString | "char" => basic tChar | _ => raise Undefined "scon")
-            val cls = (case k of "int" => "Int" | "word" => "Word" | "real" => "Real" | "string" => "String" | "char" => "Char" | _ => "")
-        in case List.find (fn (c, _) => c = cls) (!sconClasses) of
-             SOME (_, members) => if List.length members > 1 then newOvlVar ("ov", members) else base
-           | NONE => base
-        end
-    | _ => raise Undefined "scon"
+     String and Char for the others, the classes as the basis section of the specification declares them and the library
+     extends them (classMembers: the class's default first).  A class of one member is that type; a larger one is an
+     overloaded variable, defaulted by E.default at the end of the declaration.  Every constant typed is recorded with its
+     position and its type, so that the driver can check it against the type it resolves to (the width of the type's
+     constants: reading E.classes) and rewrite it for a type whose constants a function of the library reads (the `via`
+     form); a wide string or character constant (a code point above 255, the kind wstring or wchar) is typed in the class
+     of its 8-bit kind and rejected at an 8-bit type by that check. *)
+  val sconRecords : (int * term * term) list ref = ref []     (* position, the constant, its type *)
+  fun sconKind sc = (case deref sc of Con ("scon", Str k :: _) => k | _ => raise Undefined "scon")
+  fun sconClass k = (case k of "int" => "Int" | "word" => "Word" | "real" => "Real" | "string" => "String" | "wstring" => "String" | "char" => "Char" | "wchar" => "Char" | _ => raise Undefined "scon")
+  fun sconType sc =
+    let val k = sconKind sc
+        val cls = sconClass k
+        val base = (case cls of "Int" => basic tInt | "Word" => basic tWord | "Real" => basic tReal | "String" => basic tString | _ => basic tChar)
+        val ty = (case classMembers cls of _ :: _ :: _ => ovlVarOf cls | _ => base)
+        val _ = (case posOf sc of SOME p => sconRecords := (p, deref sc, ty) :: !sconRecords | NONE => ())
+    in ty end
   fun sconVal sc = case deref sc of
-      Con ("scon", [Str k, v]) => (case (k, deref v) of ("int", Int n) => Int n | ("word", Int n) => vWord n | ("real", Str r) => vReal r | ("string", Str s) => vString s | ("char", Int c) => Con ("char", [Int c]) | _ => raise Undefined "scon")
+      Con ("scon", [Str _, _, v]) => v      (* a constant the library's function has read (the via form): its value *)
+    | Con ("scon", [Str k, v]) => (case (k, deref v) of ("int", Int n) => Int n | ("word", Int n) => vWord n | ("real", Str r) => vReal r | ("string", Str s) => vString s | ("char", Int c) => Con ("char", [Int c])
+                                   | ("wstring", _) => raise Undefined "wide string constant at an 8-bit type" | ("wchar", _) => raise Undefined "wide character constant at an 8-bit type"
+                                   | _ => raise Undefined "scon")
     | _ => raise Undefined "scon"
 
   (* ---- type function application ---- *)
@@ -352,7 +399,7 @@ struct
       Con ("tyvar", _) => true
     | Var _ => true
     | Con ("rec", [row]) => List.all (fn (_, v) => admitsEq v) (#1 (SpecUnify.rowOf row))
-    | Con ("con", [tys, tn]) => (equal (tn, tRef)) orelse ((#3 (tyNameInfo (case deref tn of Atom (_, i) => i | _ => 0))) andalso List.all admitsEq (case deref tys of Con ("tys", xs) => xs | _ => []))
+    | Con ("con", [tys, tn]) => isIdentityTyName tn orelse ((#3 (tyNameInfo (case deref tn of Atom (_, i) => i | _ => 0))) andalso List.all admitsEq (case deref tys of Con ("tys", xs) => xs | _ => []))
     | Con ("->", _) => false
     | _ => false
   fun maximises te =
@@ -404,11 +451,20 @@ struct
     | Con ("valbind/rec valbind", [vb]) => skeleton vb
     | t => raise Undefined ("skeleton of " ^ toString t)
 
-  (* ---- APPLY (6.4): the basic values; filled by Basis ---- *)
+  (* ---- APPLY (6.4): the basic values; filled by Basis.  A basic value of the library that reads or writes the memory
+     (the state primitives of spec/prims.txt: ref_get, ref_set, the arrays) finds the state of rule 101 in applyState,
+     which the engine sets before the premise APPLY(b, v) = v'/p runs (reading 101.state), and leaves the state it made
+     in applyStateOut; an OS-bound primitive the oracle does not route raises Unsupported, which ends the run. ---- *)
   val applyTable : (string * (term -> term)) list ref = ref []
+  val applyIndex : (term -> term) StringMap.map ref = ref StringMap.empty
+  val applyState : term option ref = ref NONE
+  val applyStateOut : term option ref = ref NONE
+  exception Unsupported of string
+  fun setApplyTable (t : (string * (term -> term)) list) =
+    (applyTable := t; applyIndex := List.foldl (fn ((n, f), m) => StringMap.insert (m, n, f)) StringMap.empty t)
   fun apply (b, v) =
     case deref b of
-      Con ("BasVal", [Str name]) => (case List.find (fn (n, _) => n = name) (!applyTable) of SOME (_, f) => f (deref v) | NONE => raise Undefined ("APPLY " ^ name))
+      Con ("BasVal", [Str name]) => (case StringMap.find (!applyIndex, name) of SOME f => f (deref v) | NONE => raise Undefined ("APPLY " ^ name))
     | _ => raise Undefined "APPLY"
 
   (* ---- reading 80.equality: the equality attribute of a type name rule 80 generates is settled by the condition of the
@@ -447,11 +503,23 @@ struct
       if fcnArity theta <> arityOf t
       then raise Undefined ("type " ^ tyNameName t ^ " has " ^ Int.toString (arityOf t) ^ " parameter(s) but its definition has " ^ Int.toString (fcnArity theta))
       else ()) (mapOfT phi)
-  (* 4.9 over an environment (rule 64): every type structure (theta, VE) with VE <> {} has theta a type name *)
+  (* 4.9 over an environment (rule 64): every type structure (theta, VE) with VE <> {} has theta a type name; a type
+     function Lambda alpha^(k). alpha^(k) t is the type name t (4.4 identifies them), as a `where type` of a datatype by
+     another datatype's name gives it *)
+  fun isTyNameFcn (theta : term) : bool =
+    case deref theta of
+      Atom ("t", _) => true
+    | Con ("Lambda", [Con ("tys", vs), body]) =>
+        (case deref body of
+           Con ("con", [args, t]) => (case (deref args, deref t) of
+                                        (Con ("tys", xs), Atom ("t", _)) => List.length xs = List.length vs andalso ListPair.all equal (xs, vs)
+                                      | _ => false)
+         | _ => false)
+    | _ => false
   (* the recursions over the substructures are top-level mutual recursions, as interEnv's is, for MLKit *)
   fun wellformed (e : term) : bool =
     let val (se, te, _) = envParts e
-    in List.all (fn (_, ts) => case deref ts of Con ("tuple", [theta, ve]) => (case deref theta of Atom ("t", _) => true | _ => List.null (mapOfT ve)) | _ => true) (mapOfT te)
+    in List.all (fn (_, ts) => case deref ts of Con ("tuple", [theta, ve]) => isTyNameFcn theta orelse List.null (mapOfT ve) | _ => true) (mapOfT te)
        andalso wellformedStrs (mapOfT se)
     end
   and wellformedStrs [] = true
@@ -459,7 +527,7 @@ struct
   fun illformedAt (e : term) : string option =     (* the type constructor that fails, for the wording *)
     let val (se, te, _) = envParts e
         fun first [] = NONE | first (x :: xs) = (case x of SOME _ => x | NONE => first xs)
-    in first (List.map (fn (tc, ts) => case deref ts of Con ("tuple", [theta, ve]) => (case deref theta of Atom ("t", _) => NONE | _ => if List.null (mapOfT ve) then NONE else SOME (toString tc)) | _ => NONE) (mapOfT te)
+    in first (List.map (fn (tc, ts) => case deref ts of Con ("tuple", [theta, ve]) => if isTyNameFcn theta orelse List.null (mapOfT ve) then NONE else SOME (toString tc) | _ => NONE) (mapOfT te)
               @ illformedStrs (mapOfT se))
     end
   and illformedStrs [] = []

@@ -3,7 +3,8 @@
 (* the SML97 layer reads otherwise (docs/plans/specification.md, D12 and  *)
 (* M10; docs/language.md, the Deviations table; docs/spec.md, Layers).    *)
 (* A layer over spec/sml97: loaded after core.rs, modules.rs and          *)
-(* programs.rs, it replaces readings and adds nothing else yet.  The      *)
+(* programs.rs, it replaces readings and adds the basis entries of the    *)
+(* types Rune's compiler knows (Int64.int, Word64.word).  The             *)
 (* oracle of tests/spec/oracle-runespec.sh runs                           *)
 (*   bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs spec/rune/rune.rs PROG.sml --oracle *)
 (* and `--layers` prints what this file replaces; nothing in the sml97    *)
@@ -64,23 +65,88 @@ reading int.width "int and word are 63 bits wide"
   edge of the range compares against this reading, not the book's.
 
 (* --------------------------------------------------------------------- *)
+(* Appendix E: the Basis Library extends the overloading classes          *)
+(* --------------------------------------------------------------------- *)
+
+reading E.classes "the library may extend an overloading class"
+  engine extend
+  (Appendix E.1 fixes the classes Int, Real, Word, String and Char to the
+  book's types; the Basis Library has more types of each kind.)  Rune's
+  library declares `_overload kind Strid [bits | via f]` (docs/language.md,
+  `_overload`): the type Strid.kind joins the basic class of its kind, and
+  the composite classes follow; the overloaded identifiers of Figure 27 are
+  then overloaded at it too, with the structure's own values as their
+  meaning (the library binds + at Int8.int to Int8.+ by its own code).  The
+  constants of the type: `bits N` says a constant of the kind at the type is
+  checked against N bits at the end of the top-level declaration (reading
+  E.scon; Rune's compile-time check), `via f` that the constant's text is
+  read by the library's function f : string -> Strid.kind where the
+  declaration is evaluated (IntInf, Real32 and the wide types).  Int64.int
+  and Word64.word, which Rune's compiler knows without a declaration, are
+  the entries below: 64 bits.  The oracle extends the engine's class table
+  where the declaration stands, between the top-level declarations before
+  and after it; a program may not declare one (`--allow-prim` is the
+  library's).
+
+(* --------------------------------------------------------------------- *)
+(* Figure 27: ~ at word                                                    *)
+(* --------------------------------------------------------------------- *)
+
+reading E.negation replaces E.negation "~ is overloaded on num"
+  Figure 27 types ~ at realint; Rune and the Basis Library extend it to word
+  (Word.~, two's complement: 0 - w modulo 2^63), so the entry below replaces
+  the sml97 layer's VE0 ~ |-> realint -> realint by one at num
+  (ty.overload.default_wordneg).
+
+(* What Rune's compiler has built in beside the book's B0 (src/elab/env.sml, the initial environment), which lib/basis
+   assumes before it declares anything: the type constructors array and vector, the types `_prim "int64"`, `_prim
+   "word64"`, `_prim "bytearray"` and `_prim "realarray"` (the parser names them _int64, _word64, _bytearray and
+   _realarray), the values ! and <>, and the exceptions of General, which core.rs's second basis block holds with
+   option and order for the Core prelude.  An array admits equality whatever its elements, as a reference does. *)
+basis static
+  tyname array     : 1 equality
+  tyname vector    : 1 equality
+  tyname int64     : 0 equality
+  tyname word64    : 0 equality
+  tyname bytearray : 0 equality
+  tyname realarray : 0 equality
+  TE0 array      |-> (array, {})
+  TE0 vector     |-> (vector, {})
+  TE0 _int64     |-> (int64, {})
+  TE0 _word64    |-> (word64, {})
+  TE0 _bytearray |-> (bytearray, {})
+  TE0 _realarray |-> (realarray, {})
+  VE0 !   |-> (forall 'a. 'a ref -> 'a, #v)
+  VE0 <>  |-> (forall ''a. ''a * ''a -> bool, #v)        infix 4
+
+basis dynamic
+  TE0 array      |-> {}
+  TE0 vector     |-> {}
+  TE0 _int64     |-> {}
+  TE0 _word64    |-> {}
+  TE0 _bytearray |-> {}
+  TE0 _realarray |-> {}
+  VE0 !   |-> (!, #v)
+  VE0 <>  |-> (<>, #v)
+  APPLY(!, a) = s(a)                                                          (* the contents of the address: reading 101.state *)
+  APPLY(<>, {1 |-> v1, 2 |-> v2}) = false   if v1 and v2 are identical values
+  APPLY(<>, {1 |-> v1, 2 |-> v2}) = true    otherwise
+
+basis overloading                                 (* Appendix E extended: the compiler's own 64-bit types; the library adds the rest by _overload *)
+  class Int     >= {int, int64}
+  class Word    >= {word, word64}
+  VE0 ~      |-> num -> num                                                   (* reading E.negation *)
+  VE0 /      |-> Real * Real -> Real             infix 7                      (* the class Real, which Real32.real joins (reading E.classes); the book's `real` is its one member *)
+  APPLY(~, v) = -v                                                            (* two's complement at word *)
+
+(* --------------------------------------------------------------------- *)
 (* The other readings Rune takes otherwise (M10, docs/plans/specification.md),
    each filed in core.rs as the sml97 reading with Rune's alternative in its
-   text, to be replaced here when the Basis (M7) supplies what they need:
-   - E.negation: ~ is overloaded on realint in Figure 27; Rune and the Basis
-     Library extend its class to word (Word.~, two's complement), so the
-     `basis overloading` entry VE0 ~ |-> realint -> realint is replaced by one
-     at num (ty.overload.default_wordneg).
+   text, to be replaced here:
    - 4.11.records: the book's program context closes a flexible record at the
      end of the top-level declaration; Rune resolves a generalised row by the
      later uses of the binding (ty.record.flex_program).
    - 4.4.closed (the roadmap's 4.4.scoped): the type function of a typbind or
      datbind is closed, the 1990 Definition's sentence, which Rune and HaMLet
      keep as a restriction and the sml97 layer already follows; this layer
-     declares it as Rune's own.
-   - The overloading classes of Appendix E extended by the Basis Library: Int
-     with Int64 and IntInf, Real with Real32, String and Char with the wide
-     ones, as `basis overloading` entries (class Int >= {int, Int64.int,
-     IntInf.int} ...), which reading E.scon then applies to constants
-     (ty.overload.literal_intinf, lex.int64_literals, ty.overload.literal_real32,
-     ty.overload.literal_wide). *)
+     declares it as Rune's own. *)

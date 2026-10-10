@@ -16,7 +16,8 @@ struct
   and mvar =
       Free of {id : int, name : string, sorts : int, ovl : string list option, eq : bool}
     | Bound of term
-  and tmap = ME | MT of int * tmap * term * term * tmap     (* height, left, key, value, right *)
+  and tmap = ME | MT of int * tmap * term * term * tmap * int ref     (* height, left, key, value, right; the identity slot of the
+                                                                  image writer (image.sml): 0 until the node is written, then its number *)
 
   (* The sorts of a variable (the metavariable classes it may stand for) are interned: `sorts` is the id of a sort set in
      SpecUnify's table, where the checker of the set is built once at load (the gate's remedy (b): no sort string is
@@ -74,8 +75,8 @@ struct
   fun isClosure t = case t of Con ("tuple", [m, _, _]) => (case deref m of Con (c, _) => String.isPrefix "match/" c | _ => false) | _ => false
 
   (* the entries of a map in key order (the maps' operations are below, after compare) *)
-  fun mapFoldl f acc m = (case m of ME => acc | MT (_, l, k, v, r) => mapFoldl f (f ((k, v), mapFoldl f acc l)) r)     (* in order *)
-  fun mapFoldr f acc m = (case m of ME => acc | MT (_, l, k, v, r) => mapFoldr f (f ((k, v), mapFoldr f acc r)) l)
+  fun mapFoldl f acc m = (case m of ME => acc | MT (_, l, k, v, r, _) => mapFoldl f (f ((k, v), mapFoldl f acc l)) r)     (* in order *)
+  fun mapFoldr f acc m = (case m of ME => acc | MT (_, l, k, v, r, _) => mapFoldr f (f ((k, v), mapFoldr f acc r)) l)
   fun mapList m = mapFoldr (fn (kv, acc) => kv :: acc) [] m                     (* the entries in key order *)
 
   (* total order on terms (for map keys and sets) *)
@@ -111,44 +112,44 @@ struct
   (* ---- maps: AVL trees ordered by compare; an insertion replaces the entry of an equal key, as the sorted list did ---- *)
   val mapEmpty = ME
   fun mapIsEmpty ME = true | mapIsEmpty _ = false
-  fun mapHeight ME = 0 | mapHeight (MT (h, _, _, _, _)) = h
-  fun mapNode (l, k, v, r) = MT (Int.max (mapHeight l, mapHeight r) + 1, l, k, v, r)
-  fun rotL (MT (_, l, k, v, MT (_, rl, rk, rv, rr))) = mapNode (mapNode (l, k, v, rl), rk, rv, rr)
+  fun mapHeight ME = 0 | mapHeight (MT (h, _, _, _, _, _)) = h
+  fun mapNode (l, k, v, r) = MT (Int.max (mapHeight l, mapHeight r) + 1, l, k, v, r, ref 0)
+  fun rotL (MT (_, l, k, v, MT (_, rl, rk, rv, rr, _), _)) = mapNode (mapNode (l, k, v, rl), rk, rv, rr)
     | rotL t = t
-  fun rotR (MT (_, MT (_, ll, lk, lv, lr), k, v, r)) = mapNode (ll, lk, lv, mapNode (lr, k, v, r))
+  fun rotR (MT (_, MT (_, ll, lk, lv, lr, _), k, v, r, _)) = mapNode (ll, lk, lv, mapNode (lr, k, v, r))
     | rotR t = t
   fun mapBalance (l, k, v, r) =
     let val hl = mapHeight l val hr = mapHeight r
     in if hl > hr + 1 then
          (case l of
-            MT (_, ll, _, _, lr) => if mapHeight ll >= mapHeight lr then rotR (mapNode (l, k, v, r)) else rotR (mapNode (rotL l, k, v, r))
+            MT (_, ll, _, _, lr, _) => if mapHeight ll >= mapHeight lr then rotR (mapNode (l, k, v, r)) else rotR (mapNode (rotL l, k, v, r))
           | ME => mapNode (l, k, v, r))
        else if hr > hl + 1 then
          (case r of
-            MT (_, rl, _, _, rr) => if mapHeight rr >= mapHeight rl then rotL (mapNode (l, k, v, r)) else rotL (mapNode (l, k, v, rotR r))
+            MT (_, rl, _, _, rr, _) => if mapHeight rr >= mapHeight rl then rotL (mapNode (l, k, v, r)) else rotL (mapNode (l, k, v, rotR r))
           | ME => mapNode (l, k, v, r))
        else mapNode (l, k, v, r)
     end
   fun mapInsert (m, k, v) =
     case m of
-      ME => MT (1, ME, k, v, ME)
-    | MT (h, l, k', v', r) =>
+      ME => MT (1, ME, k, v, ME, ref 0)
+    | MT (h, l, k', v', r, _) =>
         (case compare (k, k') of
            LESS => mapBalance (mapInsert (l, k, v), k', v', r)
-         | EQUAL => MT (h, l, k, v, r)
+         | EQUAL => MT (h, l, k, v, r, ref 0)
          | GREATER => mapBalance (l, k', v', mapInsert (r, k, v)))
   fun mapFind (m, k) =
     case m of
       ME => NONE
-    | MT (_, l, k', v, r) => (case compare (k, k') of LESS => mapFind (l, k) | EQUAL => SOME v | GREATER => mapFind (r, k))
+    | MT (_, l, k', v, r, _) => (case compare (k, k') of LESS => mapFind (l, k) | EQUAL => SOME v | GREATER => mapFind (r, k))
   fun mapOfList kvs = List.foldl (fn ((k, v), m) => mapInsert (m, k, v)) ME kvs
   fun mapPlus (m1, m2) = mapFoldl (fn ((k, v), m) => mapInsert (m, k, v)) m1 m2   (* m1 + m2 *)
   fun mapOf kvs = Map (mapOfList kvs)
   fun mapCount m = mapFoldl (fn (_, n) => n + 1) 0 m
-  fun mapMapv f m = (case m of ME => ME | MT (h, l, k, v, r) => MT (h, mapMapv f l, k, f (k, v), mapMapv f r))   (* the values, in key order *)
-  fun mapAll p m = (case m of ME => true | MT (_, l, k, v, r) => mapAll p l andalso p (k, v) andalso mapAll p r)
-  fun mapExists p m = (case m of ME => false | MT (_, l, k, v, r) => mapExists p l orelse p (k, v) orelse mapExists p r)
-  fun mapFirst m = (case m of ME => NONE | MT (_, ME, k, v, _) => SOME (k, v) | MT (_, l, _, _, _) => mapFirst l)
+  fun mapMapv f m = (case m of ME => ME | MT (h, l, k, v, r, _) => MT (h, mapMapv f l, k, f (k, v), mapMapv f r, ref 0))   (* the values, in key order *)
+  fun mapAll p m = (case m of ME => true | MT (_, l, k, v, r, _) => mapAll p l andalso p (k, v) andalso mapAll p r)
+  fun mapExists p m = (case m of ME => false | MT (_, l, k, v, r, _) => mapExists p l orelse p (k, v) orelse mapExists p r)
+  fun mapFirst m = (case m of ME => NONE | MT (_, ME, k, v, _, _) => SOME (k, v) | MT (_, l, _, _, _, _) => mapFirst l)
   (* association lists sorted by key: the fields of a row (specunify.sml rowOf) *)
   fun alistInsert (m, k, v) =
     let fun go [] = [(k, v)]
@@ -184,25 +185,51 @@ struct
   fun isPack t = case deref t of Con ("Pack", _) => true | _ => false
   fun isFail t = case deref t of Con ("FAIL", _) => true | _ => false
 
-  (* the names of generated type names (TyName attributes live here) *)
-  val tynames : (int * (string * int * bool)) list ref = ref []   (* id -> (name, arity, eq) *)
+  (* the names of generated type names (TyName attributes live here): a table by number, and the list of the numbers
+     for the image writer (image.sml), which saves and restores them with the counter *)
+  val tynameTable : (string * int * bool) IntTable.table = IntTable.table 4096   (* id -> (name, arity, eq) *)
+  val tynameIds : int list ref = ref []                                          (* newest first *)
+  fun addTyName (i, info) = (IntTable.insert (tynameTable, i, info); tynameIds := i :: !tynameIds)
   fun newTyName (name, arity, eq) =
-    let val i = fresh () in tynames := (i, (name, arity, eq)) :: !tynames; Atom ("t", i) end
+    let val i = fresh () in addTyName (i, (name, arity, eq)); Atom ("t", i) end
   fun tyNameInfo i =
-    case List.find (fn (j, _) => i = j) (!tynames) of SOME (_, x) => x | NONE => ("?", 0, false)
+    case IntTable.find (tynameTable, i) of SOME x => x | NONE => ("?", 0, false)
   fun tyNameName t = case deref t of Atom ("t", i) => #1 (tyNameInfo i) | _ => "?"
   fun arityOf t = case deref t of Atom ("t", i) => #2 (tyNameInfo i) | _ => 0
   fun setEq (t, b) =
     case deref t of
-      Atom ("t", i) => tynames := List.map (fn (j, (n, a, e)) => if i = j then (j, (n, a, b)) else (j, (n, a, e))) (!tynames)
+      Atom ("t", i) => (case IntTable.find (tynameTable, i) of SOME (n, a, _) => IntTable.insert (tynameTable, i, (n, a, b)) | NONE => ())
     | _ => ()
+  (* the key of a type name in an overloading class (Appendix E, as the engine keeps the classes: builtins.sml): the basic
+     types of the initial basis go by their name (int, word, real, char, string: basis.sml registers them), every other type
+     name by its name and number, so that Int8.int (a type name `int` of the library's) is told from int *)
+  val basicKeys : (int * string) list ref = ref []
+  fun registerBasicKey (t, key : string) = (case deref t of Atom ("t", i) => basicKeys := (i, key) :: !basicKeys | _ => ())
+  fun tyNameKey t =
+    case deref t of
+      Atom ("t", i) => (case List.find (fn (j, _) => i = j) (!basicKeys) of SOME (_, k) => k | NONE => #1 (tyNameInfo i) ^ "#" ^ Int.toString i)
+    | _ => "?"
+  fun tyNameOfKey (key : string) : term option =
+    case List.find (fn (_, k) => k = key) (!basicKeys) of
+      SOME (i, _) => SOME (Atom ("t", i))
+    | NONE => (case List.rev (String.fields (fn c => c = #"#") key) of
+                 n :: _ :: _ => (case Int.fromString n of SOME i => SOME (Atom ("t", i)) | NONE => NONE)
+               | _ => NONE)
+  fun keyAdmitsEq (key : string) = (case tyNameOfKey key of SOME t => (case deref t of Atom ("t", i) => #3 (tyNameInfo i) | _ => false) | NONE => false)
+  fun keyName (key : string) = (case tyNameOfKey key of SOME t => tyNameName t | NONE => key)
   val refTyName : term option ref = ref NONE     (* the type name ref of the initial basis: admits equality whatever its argument (4.4) *)
   fun isRefTyName t = case !refTyName of SOME r => equal (r, t) | NONE => false
+  (* the type names whose equality is of the identity of the object, whatever the arguments: ref (4.4), and the Basis
+     Library's array (basis.sml registers it from the tyname line of the layer that declares it) *)
+  val identityTyNames : term list ref = ref []
+  fun isIdentityTyName t = isRefTyName t orelse List.exists (fn r => equal (r, t)) (!identityTyNames)
 
-  (* the names of exception names (rule 130 binds vid to a fresh en; the oracle prints the vid of an uncaught packet) *)
+  (* the names of exception names (rule 130 binds vid to a fresh en; the oracle prints the vid of an uncaught packet):
+     a table by number, and the list of the entries, newest first, for the lookup by name and the image writer *)
+  val exnameTable : string IntTable.table = IntTable.table 4096
   val exnames : (int * string) list ref = ref []
-  fun nameExName (t, name) = case deref t of Atom ("en", i) => exnames := (i, name) :: !exnames | _ => ()
-  fun exNameName t = case deref t of Atom ("en", i) => (case List.find (fn (j, _) => i = j) (!exnames) of SOME (_, n) => n | NONE => "en" ^ Int.toString i) | _ => "?"
+  fun nameExName (t, name) = case deref t of Atom ("en", i) => (IntTable.insert (exnameTable, i, name); exnames := (i, name) :: !exnames) | _ => ()
+  fun exNameName t = case deref t of Atom ("en", i) => (case IntTable.find (exnameTable, i) of SOME n => n | NONE => "en" ^ Int.toString i) | _ => "?"
   (* the exception name first registered under a vid: the initial basis's (Appendix D, and the exceptions of General that
      the primitives raise, which basis.sml finds by their vid) *)
   fun findExName (name : string) : term option =

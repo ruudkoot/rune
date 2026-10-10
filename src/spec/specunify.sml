@@ -149,12 +149,16 @@ struct
     | Map kvs => mapExists (fn (k, v) => occurs (r, k) orelse occurs (r, v)) kvs
     | _ => false
 
-  (* ---- overloading classes: a Var may carry the set of type names it may become ---- *)
+  (* ---- overloading classes: a Var may carry the set of type names it may become, as their keys (term.sml, tyNameKey) ---- *)
   fun classOk (cls : string list, t) =
     case deref t of
-      Con ("con", [tys, tn]) => (case deref tys of Con ("tys", []) => List.exists (fn n => n = tyNameName tn) cls | _ => false)
+      Con ("con", [tys, tn]) => (case deref tys of Con ("tys", []) => List.exists (fn n => n = tyNameKey tn) cls | _ => false)
     | Var _ => true
     | _ => false
+  (* the members of a class that admit equality (4.4): what an equality variable may still become *)
+  fun eqMembers (cls : string list) = List.filter keyAdmitsEq cls
+  fun noEqReason (cls : string list) =
+    reason := SOME ("type " ^ (case List.filter (fn k => not (keyAdmitsEq k)) cls of k :: _ => keyName k | [] => "real") ^ " does not admit equality")
 
   (* ---- equality types (4.4): a variable that must admit equality forces what it is bound to ---- *)
   fun tyNameAdmitsEq tn = case deref tn of Atom ("t", i) => #3 (tyNameInfo i) | _ => false
@@ -163,14 +167,14 @@ struct
       Var (r as ref (Free {id, name, sorts, ovl, eq})) =>
         if eq then true
         else
-          let val ovl' = (case ovl of SOME cls => SOME (List.filter (fn c => c <> "real") cls) | NONE => NONE)
+          let val ovl' = (case ovl of SOME cls => SOME (eqMembers cls) | NONE => NONE)
           in case ovl' of
-               SOME [] => false
+               SOME [] => ((case ovl of SOME cls => noEqReason cls | NONE => ()); false)
              | _ => (setVar (r, Free {id = id, name = name, sorts = sorts, ovl = ovl', eq = true}); true)
           end
     | Var _ => true
     | Con ("tyvar", [Str n]) => String.isPrefix "''" n
-    | Con ("con", [tys, tn]) => isRefTyName tn orelse (tyNameAdmitsEq tn andalso List.all forceEq (case deref tys of Con ("tys", xs) => xs | _ => []))
+    | Con ("con", [tys, tn]) => isIdentityTyName tn orelse (tyNameAdmitsEq tn andalso List.all forceEq (case deref tys of Con ("tys", xs) => xs | _ => []))
     | Con ("rec", [row]) => forceEq row
     | Con ("row", [m, tail]) => List.all (fn (_, v) => forceEq v) (case deref m of Map kvs => mapList kvs | _ => []) andalso forceEq tail
     | Map kvs => mapAll (fn (_, v) => forceEq v) kvs
@@ -206,8 +210,9 @@ struct
                          | (SOME a, SOME b) =>
                              let val c = List.filter (fn n => List.exists (fn m => m = n) b) a
                              in if List.null c then (ovlOk := false; NONE) else SOME c end)
-                      val ovl'' = (case ovl'' of SOME cls => if eq'' then SOME (List.filter (fn c => c <> "real") cls) else SOME cls | NONE => NONE)
-                      val _ = (case ovl'' of SOME [] => (ovlOk := false; reason := SOME "type real does not admit equality") | _ => ())
+                      val ovlBefore = ovl''
+                      val ovl'' = (case ovl'' of SOME cls => if eq'' then SOME (eqMembers cls) else SOME cls | NONE => NONE)
+                      val _ = (case ovl'' of SOME [] => (ovlOk := false; (case ovlBefore of SOME cls => noEqReason cls | NONE => ())) | _ => ())
                     in
                       !ovlOk andalso
                       (setVar (r', Free {id = id', name = name', sorts = sorts'', ovl = ovl'', eq = eq''});

@@ -1,16 +1,23 @@
 (* specmain.sml -- runespec SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count]
-                                   [--trace] [--static-only] [--no-prelude] [--prelude FILE] [--oracle [ARGS...]]
-                                   [--hol RULES --out DIR]
+                                   [--trace] [--static-only] [--basis DIR] [--image FILE] [--write-image FILE]
+                                   [--prelude FILE] [--allow-prim] [--oracle [ARGS...]] [--hol RULES --out DIR]
+                                   [--gen-apply CENSUS]
    The command line of runespec (docs/spec.md, the sections Checking a specification and Running a program).  Every argument
    ending in .rs is a spec file; the sections of all of them accumulate (core.rs, then modules.rs and programs.rs, then
-   an extension).  The prelude (spec/sml97/prelude.sml, SML source elaborated through the rules at every start) is read
-   from the directory of the first spec file unless --prelude names it.  `--oracle` runs PROG.sml under the contract of
-   tests/spec/README.md: the program's output on stdout, `FILE:LINE:COL: warning: MESSAGE` lines for Section 4.11, exit
-   2 with a first `FILE:LINE:COL: error: MESSAGE` line for a rejected program, exit 1 with `runespec: uncaught exception
-   NAME [PAYLOAD]` for a packet at top level; rules 187-189 run from their text under the reading of Chapter 8 in force
+   an extension).  The basis a program starts from is the book's B0 as the basis sections build it, with the Basis
+   Library of lib/basis on top when `--basis DIR` names it: every file of DIR/MANIFEST in order (the always and demand
+   files, then the seals; the final file runs after the program), each parsed with Rune's parser and run through the
+   rules with `_prim` allowed and `_overload` extending the overloading classes (reading E.classes); `--write-image
+   FILE` then writes the two bases and the state as an image (image.sml), which `--image FILE` loads instead, so that
+   the library is elaborated once (`make spec-basis`).  `--prelude FILE` runs one file of SML the same way.  `--oracle`
+   runs PROG.sml under the contract of tests/spec/README.md: the program's output on stdout, `FILE:LINE:COL: warning:
+   MESSAGE` lines for Section 4.11, exit 2 with a first `FILE:LINE:COL: error: MESSAGE` line for a rejected program
+   (or for a primitive the oracle does not have: `oracle gap`), exit 1 with `runespec: uncaught exception NAME
+   [PAYLOAD]` for a packet at top level; rules 187-189 run from their text under the reading of Chapter 8 in force
    (8.batch stops at the first failed topdec, 8.interactive reports it and goes on).  The words after --oracle are the
-   program's arguments (unused by the Core programs).  `--layers` prints what each layer added and replaced (D12).
-   `main` is what the entry points of src/main/runespec-*-main.sml call, as DocMain.main is runedoc's. *)
+   program's arguments (CommandLine.arguments).  `--layers` prints what each layer added and replaced (D12);
+   `--gen-apply CENSUS` prints the APPLY table of the primitives (genapply.sml).  `main` is what the entry points of
+   src/main/runespec-*-main.sml call, as DocMain.main is runedoc's. *)
 structure SpecMain =
 struct
   open Term
@@ -30,7 +37,11 @@ struct
   val latexRules : int list ref = ref []
   val holRules = ref ""                (* --hol RULES: the HOL4 export of hol.sml, written under --out DIR *)
   val outDir = ref "spec/generated/hol"
-  val preludePath = ref ""             (* --prelude FILE; "" is DIR/prelude.sml beside the first spec file *)
+  val preludePath = ref ""             (* --prelude FILE: one file of SML run before the program *)
+  val basisDir = ref ""                (* --basis DIR: the Basis Library, DIR/MANIFEST's files in order *)
+  val imagePath = ref ""               (* --image FILE: the bases after the library, loaded instead *)
+  val writeImage = ref ""              (* --write-image FILE: write the bases after the library and stop *)
+  val genApply = ref ""                (* --gen-apply CENSUS: print the APPLY table and stop *)
 
   fun eprint s = TextIO.output (TextIO.stdErr, s)
   (* an exit status beyond success and failure (2: rejected, 3: internal error), with both streams flushed first *)
@@ -56,13 +67,96 @@ struct
       List.app (fn r =>
         case !r of
           Free {ovl = SOME (c :: _), ...} =>
-            ignore (SpecUnify.bindVar (r, B.basic (case c of "int" => B.tInt | "word" => B.tWord | "real" => B.tReal | "char" => B.tChar | "string" => B.tString | _ => B.tInt)))
+            ignore (SpecUnify.bindVar (r, B.basic (case tyNameOfKey c of SOME t => t | NONE => B.tInt)))
         | Free {sorts, ...} => if List.exists (fn s => s = "RowType") (SpecUnify.sortNames sorts) then (case !openRow of NONE => openRow := SOME r | _ => ()) else ()
         | _ => ()) (SpecUnify.freeVars t);
       case !openRow of
         SOME _ => SOME "unresolved flexible record: the declaration does not determine the fields (restriction 4.11.flexible)"
       | NONE => NONE
     end
+
+  (* ---- reading E.classes: the constants of the types in the overloading classes ----
+     The form of a type's constants: `bits N` (a constant of the kind is checked against N bits: int and word 63, Int64.int
+     and Word64.word 64, char and string 8, the library's types what their `_overload` says) or `via LONGVID` (the
+     library's function reads the constant's text where it is evaluated).  The constants typed in a top-level
+     declaration (Builtins.sconRecords) are checked at its end (settle) and, for the via form, rewritten when the
+     declaration crosses into the dynamic semantics (crossing): the constant's value is the function's result. *)
+  val literalForms : (string * string) list ref = ref []
+  fun literalForm (key : string) : string option = (case List.find (fn (k, _) => k = key) (!literalForms) of SOME (_, f) => SOME f | NONE => NONE)
+  fun setLiteralForm (key : string, form : string) = literalForms := (key, form) :: List.filter (fn (k, _) => k <> key) (!literalForms)
+  (* the meaning of the overloaded identifiers of Figure 27 at the types the library added (reading E.classes): the key of
+     a type |-> {vid |-> v}, the structure's own values (Rune's compiler binds + at Int8.int to Int8.+); for Int64.int and
+     Word64.word the basic values of their primitives, as Rune's compiler has them (src/elab/overload.sml) *)
+  val opsTable : term ref = ref (Map ME)
+  fun opsOf (key : string) : term option = (case deref (!opsTable) of Map m => mapFind (m, Str key) | _ => NONE)
+  fun setOps (key : string, ops : (string * term) list) =
+    opsTable := Map (mapInsert ((case deref (!opsTable) of Map m => m | _ => ME), Str key, mapOf (List.map (fn (v, t) => (Str v, t)) ops)))
+  (* the operators of a kind a registered type must implement (Overload.operators) *)
+  val comparisons = ["<", "<=", ">", ">="]
+  fun operators "int" = ["+", "-", "*", "div", "mod", "~", "abs"] @ comparisons
+    | operators "word" = ["+", "-", "*", "div", "mod", "~"] @ comparisons
+    | operators "real" = ["+", "-", "*", "/", "~", "abs"] @ comparisons
+    | operators _ = comparisons
+  val primOps = [("+", "add"), ("-", "sub"), ("*", "mul"), ("div", "div"), ("mod", "mod"), ("~", "neg"), ("abs", "abs"), ("<", "lt"), ("<=", "le"), (">", "gt"), (">=", "ge")]
+  (* the forms of the types the basis sections declare: the book's types, and int64 and word64 when a layer's class names them *)
+  fun initLiteralForms () =
+    (List.app setLiteralForm [("int", "bits 63"), ("word", "bits 63"), ("char", "bits 8"), ("string", "bits 8")];
+     List.app (fn cls => List.app (fn k => case (keyName k, literalForm k) of
+                                              ("int64", NONE) => (setLiteralForm (k, "bits 64");
+                                                                  setOps (k, List.map (fn (v, suffix) => (v, Con ("BasVal", [Str ("int64_" ^ suffix)]))) (List.filter (fn (v, _) => List.exists (fn o' => o' = v) (operators "int")) primOps)))
+                                            | ("word64", NONE) => (setLiteralForm (k, "bits 64");
+                                                                   setOps (k, List.map (fn (v, suffix) => (v, Con ("BasVal", [Str ("word64_" ^ suffix)]))) (List.filter (fn (v, _) => List.exists (fn o' => o' = v) (operators "word")) primOps)))
+                                            | _ => ()) (B.classMembers cls)) ["Int", "Word"])
+  val classesExtend = ref false          (* reading E.classes in force: the library may extend a class *)
+  val settledScons : (int * term * term) list ref = ref []     (* the constants of the declaration just settled: position, constant, type *)
+  val settledOvls : (int * string * term) list ref = ref []    (* the overloaded identifiers of the declaration just settled: position, identifier, type *)
+  fun sconText (sc : term) : string =       (* the text a via function reads: Rune's (src/core/matchcomp.sml, sconExp) *)
+    let fun digits (i : IntInf.int) = if IntInf.< (i, zero) then "~" ^ IntInf.toString (IntInf.~ i) else IntInf.toString i
+    in case deref sc of
+         Con ("scon", [Str "int", Int i]) => digits i
+       | Con ("scon", [Str "word", Int w]) => digits w
+       | Con ("scon", [Str "real", Str r]) => r
+       | Con ("scon", [Str "string", Str s]) => Scon.text (List.map Char.ord (String.explode s))
+       | Con ("scon", [Str "wstring", Con ("codes", cs)]) => Scon.text (List.map (fn c => case deref c of Int n => IntInf.toInt n | _ => 0) cs)
+       | Con ("scon", [Str "char", Int c]) => Scon.escape (IntInf.toInt c)
+       | Con ("scon", [Str "wchar", Int c]) => Scon.escape (IntInf.toInt c)
+       | _ => ""
+    end
+  fun sconShown (sc : term) : string =      (* Rune's wording of the constant (src/frontend/ast.sml, sconToString) *)
+    case deref sc of
+      Con ("scon", [Str "int", Int i]) => IntInf.toString i
+    | Con ("scon", [Str "word", Int w]) => "0w" ^ IntInf.toString w
+    | Con ("scon", [Str "real", Str r]) => r
+    | Con ("scon", [Str "string", Str s]) => "\"" ^ String.toString s ^ "\""
+    | Con ("scon", [Str "wstring", _]) => "\"" ^ sconText sc ^ "\""
+    | Con ("scon", [Str _, Int c]) => "#\"" ^ Scon.escape (IntInf.toInt c) ^ "\""
+    | _ => Pretty.scon sc
+  fun power2 (n : int) : IntInf.int = IntInf.pow (IntInf.fromInt 2, n)
+  (* the check of a constant against the type it resolved to: NONE, or the message of Rune's elaborator *)
+  fun checkLiteral (sc : term, ty : term) : string option =
+    case deref ty of
+      Con ("con", [_, tn]) =>
+        (case (deref sc, Option.map (String.tokens Char.isSpace) (literalForm (tyNameKey tn))) of
+           (Con ("scon", [Str k, v]), SOME ["bits", n]) =>
+             let val n = valOf (Int.fromString n)
+                 val tname = tyNameName tn
+                 fun out what = SOME (what ^ " constant " ^ sconShown sc ^ " is out of range for the type " ^ tname)
+                 fun check (what, x : IntInf.int, lo, hi) = if IntInf.< (x, lo) orelse IntInf.> (x, hi) then out what else NONE
+             in case (k, deref v) of
+                  ("int", Int i) => check ("integer", i, IntInf.~ (power2 (n - 1)), IntInf.- (power2 (n - 1), one))
+                | ("word", Int w) => check ("word", w, zero, IntInf.- (power2 n, one))
+                | ("char", Int c) => check ("character", c, zero, IntInf.- (power2 n, one))
+                | ("wchar", Int c) => check ("character", c, zero, IntInf.- (power2 n, one))
+                | ("wstring", Con ("codes", cs)) => List.foldl (fn (c, acc) => case acc of SOME _ => acc | NONE => check ("string", (case deref c of Int x => x | _ => zero), zero, IntInf.- (power2 n, one))) NONE cs
+                | _ => NONE
+             end
+         | _ => NONE)
+    | _ => NONE
+  (* the records of the declaration, the newest per position (the static semantics may have typed a constant on a branch
+     it then left: the last record is the derivation's) *)
+  fun takeScons () : (int * term * term) list =
+    let val rs = List.foldl (fn ((p, sc, ty), acc) => if List.exists (fn (q, _, _) => q = p) acc then acc else (p, sc, ty) :: acc) [] (!B.sconRecords)
+    in B.sconRecords := []; rs end
 
   val staticNodes = ref 0 val staticDepth = ref 0 val dynNodes = ref 0 val dynDepth = ref 0
   val staticAttempts = ref 0 val dynAttempts = ref 0
@@ -91,13 +185,74 @@ struct
       val e = List.hd outs
       val openRow = defaultVars e
       val pendingFail = E.resolvePending ()
-      fun reject reason = (E.lastFailure := SOME {pos = posOfPhrase (derivPhrase d), rule = 0, label = "", inst = 0, text = "", reason = reason, phrase = derivPhrase d}; false)
+      val scons = takeScons ()
+      val _ = settledScons := scons
+      val _ = (settledOvls := List.foldl (fn ((p, vid, v), acc) => if List.exists (fn (q, w, _) => q = p andalso w = vid) acc then acc else (p, vid, v) :: acc) [] (!B.ovlRecords);
+               B.ovlRecords := [])
+      fun rejectAt (pos, reason) = (E.lastFailure := SOME {pos = pos, rule = 0, label = "", inst = 0, text = "", reason = reason, phrase = derivPhrase d}; false)
+      fun reject reason = rejectAt (posOfPhrase (derivPhrase d), reason)
+      (* reading E.classes: every constant is one its type can hold *)
+      val badLiteral = List.foldl (fn ((p, sc, ty), acc) => case acc of SOME _ => acc | NONE => Option.map (fn m => (p, m)) (checkLiteral (sc, ty))) NONE (List.rev scons)
     in
-      case (pendingFail, openRow) of
-        (SOME (text, reason), _) => reject (reason ^ " (delayed side condition " ^ text ^ ")")
-      | (NONE, SOME msg) => reject msg
+      case (pendingFail, openRow, badLiteral) of
+        (SOME (text, reason), _, _) => reject (reason ^ " (delayed side condition " ^ text ^ ")")
+      | (NONE, SOME msg, _) => reject msg
+      | (NONE, NONE, SOME (p, msg)) => rejectAt (p, msg)
       | _ => (if !checkWarnings then List.app (fn (pos, msg) => eprint (Errors.warningLine (pos, msg) ^ "\n")) (SpecExhaust.check d) else ();
               true)
+    end
+
+  (* the crossing into the dynamic semantics: the reduced phrase (6.1), with every constant of a via type replaced by
+     the value the library's function gives its text, evaluated in the dynamic basis the declaration starts from, and
+     every overloaded identifier at a type the library added by the structure's value *)
+  val topdecPos = ref 0           (* the position of the declaration being evaluated: an oracle gap met inside the library's code is reported there *)
+  fun crossing (ins : term list, sIn : term option, phrase : term) : term * term option =
+    let
+      val reduced = FromAst.reduce phrase
+      val _ = topdecPos := posOfPhrase phrase
+      val vias = List.mapPartial (fn (p, sc, ty) =>
+                   case deref ty of
+                     Con ("con", [_, tn]) =>
+                       (case Option.map (String.tokens Char.isSpace) (literalForm (tyNameKey tn)) of
+                          SOME ["via", f] => SOME (p, sc, f)
+                        | _ => NONE)
+                   | _ => NONE) (!settledScons)
+      val state = ref sIn
+      (* the overloaded identifiers at a type the library added: the structure's value for the identifier *)
+      val ops = List.mapPartial (fn (p, vid, ty) =>
+                  case deref ty of
+                    Con ("con", [_, tn]) =>
+                      (case opsOf (tyNameKey tn) of
+                         SOME m => (case deref m of Map mm => (case mapFind (mm, Str vid) of SOME v => SOME (p, vid, v) | NONE => NONE) | _ => NONE)
+                       | NONE => NONE)
+                  | _ => NONE) (!settledOvls)
+    in
+      if List.null vias andalso List.null ops then (reduced, sIn)
+      else
+        let
+          val env = (case ins of [bd] => B.envOfAny bd | _ => raise E.EngineError "the crossing's basis")
+          fun valueOf (sc : term, f : string) : term =
+            let val path = String.fields (fn c => c = #".") f
+                val fid = (case path of [x] => Str x | _ => Con ("long", List.map Str path))
+                val call = Con ("exp/exp atexp", [Con ("exp/atexp", [Con ("atexp/longvid", [fid])]), Con ("atexp/scon", [Con ("scon", [Str "string", Str (sconText sc)])])])
+            in case E.solveFirst ("dynamic/exp", [env], call, !state, 1, 0) of
+                 SOME ([v], s', _) => (state := s'; if isPack v then raise E.EngineError ("the constant " ^ sconShown sc ^ " cannot be read by " ^ f) else v)
+               | _ => raise E.EngineError ("the constant " ^ sconShown sc ^ " cannot be read by " ^ f)
+            end
+          fun rewrite (t : term) : term =
+            case t of
+              Con ("@pos", [Int p, Con ("scon", [k, v])]) =>
+                (case List.find (fn (q, _, _) => IntInf.fromInt q = p) vias of
+                   SOME (_, sc, f) => Con ("@pos", [Int p, Con ("scon", [k, v, valueOf (sc, f)])])
+                 | NONE => t)
+            | Con ("@pos", [Int p, Con ("exp/atexp", [Con ("atexp/longvid", [Str vid])])]) =>
+                (case List.find (fn (q, w, _) => IntInf.fromInt q = p andalso w = vid) ops of
+                   SOME (_, _, v) => Con ("@pos", [Int p, Con ("exp/atexp", [Con ("atexp/scon", [Con ("scon", [Str "op", Str vid, v])])])])
+                 | NONE => t)
+            | Con (c, xs) => Con (c, List.map rewrite xs)
+            | _ => t
+          val r = rewrite reduced
+        in (r, !state) end
     end
 
   (* the crossing hook: the first derivation of a |-STAT or |-DYN premise of rules 187-189: statistics and --derive *)
@@ -144,11 +299,14 @@ struct
     if !batch then raise Uncaught pk else (TextIO.flushOut TextIO.stdOut; eprint (uncaughtLine pk ^ "\n"); reportedUncaught := true)
 
   val () = (E.settleHook := settle; E.crossingHook := crossed; E.negatedHook := elaborationFailed; E.packetHook := packetDelivered;
-            E.reduceHook := FromAst.reduce)
+            E.reduceHook := crossing)
 
   (* ---- the program as the phrase of Chapter 8: topdec ; topdec ; ... ---- *)
   val none = Con ("<>", [])
   fun some x = Con ("<>", [x])
+  (* a topdec the front end rejected (a restriction of 2.9 or 3.5 in fromast.sml, or a _prim the run does not allow):
+     the engine fails its elaboration with the message (engine.sml, solve) *)
+  fun rejectedTerm (pos : int, msg : string) : term = withPos (pos, Con ("topdec/rejected", [Int (IntInf.fromInt pos), Str msg]))
   fun topdecTerm (td : FromAst.topdec) : term =
     let fun wrap (inner, t) = withPos (posOfPhrase inner, t)
     in case td of
@@ -156,10 +314,8 @@ struct
        | FromAst.TopStrDec sd => wrap (sd, Con ("topdec/strdec <topdec>", [sd, none]))
        | FromAst.TopSigDec sg => wrap (sg, Con ("topdec/sigdec <topdec>", [sg, none]))
        | FromAst.TopFunBind f => wrap (f, Con ("topdec/fundec <topdec>", [wrap (f, Con ("fundec/functor funbind", [f])), none]))
+       | FromAst.TopOverload {pos, ...} => rejectedTerm (pos, "not supported by the oracle: _overload here")
     end
-  (* a topdec the front end rejected (a restriction of 2.9 or 3.5 in fromast.sml, or a _prim the run does not allow):
-     the engine fails its elaboration with the message (engine.sml, solve) *)
-  fun rejectedTerm (pos : int, msg : string) : term = withPos (pos, Con ("topdec/rejected", [Int (IntInf.fromInt pos), Str msg]))
   fun programTerm (tds : term list) : term =
     case tds of
       [] => raise Fail "empty program"
@@ -310,6 +466,87 @@ struct
   fun parseProgram (file : Source.file, fix : Fixity.env) : Ast.program * Fixity.env =
     Parser.parseTokensWith (Lexer.tokenize file, fix)
 
+  (* ---- the library: a file of SML run through the rules before the program ----
+     What the compiler's driver does with the files of lib/basis/MANIFEST (src/driver/main.sml): `_prim` allowed, and the
+     `_overload` declarations applied where they stand, between the top-level declarations before and after them. *)
+  exception LibraryFailed of string
+  type loaded = {bs : term, bd : term, s : term, fix : Fixity.env, known : string list}
+  val fileStaticMs = ref 0.0 val fileDynMs = ref 0.0      (* --count: the time the library's files took *)
+
+  (* reading E.classes: `_overload kind Strid [bits | via f]` adds the type Strid.kind to the class of the kind, with the form
+     of its constants *)
+  fun applyOverload (bs : term, bd : term, {kind, strid, literal, pos} : {kind : string, strid : string list, literal : Ast.ovliteral, pos : int}) : unit =
+    let
+      fun fail m = raise Rejected (pos, m)
+      val _ = if !classesExtend then () else fail "not supported by the oracle: _overload (reading E.classes is not in force)"
+      val cls = (case kind of "int" => "Int" | "word" => "Word" | "real" => "Real" | "char" => "Char" | "string" => "String" | _ => fail ("_overload: unknown kind " ^ kind))
+      val name = String.concatWith "." strid
+      val longid = Con ("long", List.map Str strid @ [Str kind])
+      val ts = (B.lookupTE (B.envOfAny bs, longid) handle B.Undefined m => fail (m))
+      val tn = (case deref ts of
+                  Con ("tuple", [theta, _]) =>
+                    (case deref theta of
+                       Atom ("t", _) => theta
+                     | Con ("Lambda", [Con ("tys", []), body]) => (case deref body of Con ("con", [Con ("tys", []), t]) => t | _ => fail ("_overload: " ^ name ^ "." ^ kind ^ " is not a type name"))
+                     | _ => fail ("_overload: " ^ name ^ "." ^ kind ^ " is not a type name"))
+                | _ => fail ("_overload: structure " ^ name ^ " has no type " ^ kind))
+      val key = tyNameKey tn
+      val form = (case literal of Ast.OvBits n => "bits " ^ Int.toString n | Ast.OvVia (path, f) => "via " ^ String.concatWith "." (path @ [f]))
+      (* the structure's values for the operators of the kind, as the dynamic basis has them now *)
+      fun valueOf (vid : string) : term =
+        (case B.lookupVE (B.envOfAny bd, Con ("long", List.map Str strid @ [Str vid])) of
+           Con ("tuple", [v, _]) => v
+         | _ => fail ("_overload: " ^ name ^ "." ^ vid ^ " is not a top-level value"))
+        handle B.Undefined _ => fail ("_overload: " ^ name ^ "." ^ vid ^ " is not a top-level value")
+    in
+      if isSome (literalForm key) andalso B.classMembers cls <> [] andalso List.exists (fn m => m = key) (B.classMembers cls) then ()      (* registered already (structure Int64 = Int) *)
+      else (ignore (B.extendClass (cls, key)); setLiteralForm (key, form); setOps (key, List.map (fn v => (v, valueOf v)) (operators kind)))
+    end
+
+  (* the file's declarations, run as a program from the loaded bases: the batches between the _overload declarations *)
+  fun loadLibraryFile (path : string, l : loaded) : loaded =
+    let
+      val file = Source.load path handle IO.Io _ => raise LibraryFailed ("cannot read " ^ path)
+      val () = Errors.file := SOME file
+      val (prog, fix) = parseProgram (file, #fix l) handle Error.CompileError (sp, m) => raise LibraryFailed (Error.format (sp, m))
+      val () = (batch := true; E.keepProgDeriv := false)
+      fun run (bs, bd, s, tds : term list) =
+        if List.null tds then (bs, bd, s)
+        else (case program (bs, bd, s, List.rev tds) of
+                SOME r => r
+              | NONE => raise LibraryFailed (Errors.errorLine (failureLine ())))
+      fun go ([], bs, bd, s, known, batchTds) = let val (bs, bd, s) = run (bs, bd, s, batchTds) in {bs = bs, bd = bd, s = s, fix = fix, known = known} end
+        | go (d :: ds, bs, bd, s, known, batchTds) =
+            (case FromAst.topdec d of
+               FromAst.TopOverload ov =>
+                 let val (bs, bd, s) = run (bs, bd, s, batchTds)
+                 in applyOverload (bs, bd, ov); go (ds, bs, bd, s, known, []) end
+             | td =>
+                 let val t = topdecTerm td
+                     val new = List.filter (fn n => not (List.exists (fn k => k = n) known)) (!FromAst.primsUsed)
+                     val _ = (case List.filter (fn n => not (Basis.hasPrim n)) new of [] => () | m :: _ => raise LibraryFailed (Errors.errorLine (posOfPhrase t, "unknown primitive '" ^ m ^ "'")))
+                     val (bs, bd) = if List.null new then (bs, bd) else Basis.withPrims (bs, bd, new)
+                 in go (ds, bs, bd, s, new @ known, t :: batchTds) end)
+    in
+      go (prog, #bs l, #bd l, #s l, #known l, [])
+      handle FromAst.Rejected (p, m) => raise LibraryFailed (Errors.errorLine (p, m))
+           | Rejected (p, m) => raise LibraryFailed (Errors.errorLine (p, m))
+           | Uncaught pk => raise LibraryFailed (uncaughtLine pk)
+           | E.UnsupportedAt (p, n) => raise LibraryFailed (Errors.errorLine (p, "oracle gap: unsupported primitive " ^ n))
+    end
+
+  fun fmt1 x = Real.fmt (StringCvt.FIX (SOME 1)) x
+  fun loadLibrary (dir : string, l : loaded) : loaded * string list =
+    let
+      val entries = BasisManifest.readManifest dir handle BasisManifest.Usage m => raise LibraryFailed m
+      val (final, files) = List.partition (fn e => #when e = BasisManifest.Final) entries
+      val l = List.foldl (fn (e, l) =>
+                let val t0 = now () val (s0, d0) = (!staticMs, !dynMs)
+                    val l' = loadLibraryFile (BasisManifest.path e, l)
+                in if !count then eprint ("basis: " ^ #file e ^ " " ^ fmt1 (now () - t0) ^ " ms (static " ^ fmt1 (!staticMs - s0) ^ ", dynamic " ^ fmt1 (!dynMs - d0) ^ ")\n") else ();
+                   l' end) l files
+    in (l, List.map BasisManifest.path final) end
+
   fun main (_ : string, args : string list) : OS.Process.status =
     let
       fun parse ([], acc, oargs) = (List.rev acc, List.rev oargs)
@@ -320,6 +557,10 @@ struct
         | parse ("--hol" :: rs :: r, acc, oa) = (holRules := rs; parse (r, acc, oa))
         | parse ("--out" :: d :: r, acc, oa) = (outDir := d; parse (r, acc, oa))
         | parse ("--prelude" :: f :: r, acc, oa) = (preludePath := f; parse (r, acc, oa))
+        | parse ("--basis" :: d :: r, acc, oa) = (basisDir := d; parse (r, acc, oa))
+        | parse ("--image" :: f :: r, acc, oa) = (imagePath := f; parse (r, acc, oa))
+        | parse ("--write-image" :: f :: r, acc, oa) = (writeImage := f; parse (r, acc, oa))
+        | parse ("--gen-apply" :: f :: r, acc, oa) = (genApply := f; parse (r, acc, oa))
         | parse ("--derive-cap" :: n :: r, acc, oa) = (E.dynDerivCap := valOf (Int.fromString n); parse (r, acc, oa))
         | parse ("--count" :: r, acc, oa) = (count := true; parse (r, acc, oa))
         | parse ("--trace-defines" :: r, acc, oa) = (Defines.debug := true; parse (r, acc, oa))
@@ -331,10 +572,13 @@ struct
         | parse ("--allow-prim" :: r, acc, oa) = (allowPrim := true; parse (r, acc, oa))
         | parse ("--oracle" :: r, acc, oa) = (oracle := true; (List.rev acc, r))
         | parse (x :: r, acc, oa) = parse (r, x :: acc, oa)
-      val (files, _) = parse (args, [], [])
+      val (files, oargs) = parse (args, [], [])
+      val () = if !genApply = "" then ()
+               else ((print (GenApply.generate (!genApply)); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success)
+                     handle IO.Io {name, ...} => die ("runespec: cannot read " ^ name ^ "\n") | Fail m => die (m ^ "\n"))
       val (specPaths, progs) = List.partition (fn f => String.isSuffix ".rs" f) files
       val progPath = (case progs of [pp] => SOME pp | [] => NONE
-                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--layers] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--prelude FILE] [--hol RULES --out DIR] [--oracle [ARGS...]]\n")
+                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--layers] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--basis DIR] [--image FILE] [--write-image FILE] [--prelude FILE] [--allow-prim] [--hol RULES --out DIR] [--gen-apply CENSUS] [--oracle [ARGS...]]\n")
       val _ = if List.null specPaths then die "usage: runespec SPEC.rs ... [PROG.sml] [options]\n" else ()
       val timer = Timer.startRealTimer ()
       fun ms () = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal (Timer.checkRealTimer timer) * 1000.0)
@@ -344,6 +588,7 @@ struct
       val () = Defines.install ()
       (* the initial basis from the basis sections (an entry the engine cannot build is a loader warning) *)
       val () = Basis.build ()
+      val () = initLiteralForms ()
       val () = if !layersOnly then (layersReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
       val () = if !checkSpec then (checkSpecReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
       val () = if !holRules = "" then ()
@@ -354,41 +599,42 @@ struct
       val () = List.app (fn n => List.app (fn r => if #number r = n andalso #inst r = 0 then print (Latex.rule r) else ()) (!RsParse.rules)) (List.rev (!latexRules))
       val () = E.keepDynDeriv := (!deriveDyn)
       (* the readings in force that the engine and the driver switch on (docs/spec.md, `reading`: the `engine` word):
-         8.interactive / 8.batch, and 126.rebind's form *)
+         8.interactive / 8.batch, 126.rebind's form, E.classes *)
       val programBatch = (case RsParse.engineWord "8." of "continue" => false | _ => true)
       val () = E.rebind := (RsParse.engineWord "126.rebind" = "variable")
+      val () = classesExtend := (RsParse.engineWord "E.classes" = "extend")
       val tLoad = ms ()
-      val bs = Basis.staticBasis ()
-      val bd = Basis.dynBasis ()
-      val s = Basis.initialState ()
-      (* the prelude: parsed, converted (which names its primitives), then run through the rules without reports *)
+      (* the program's primitives and exit (primimpl.sml, the routed OS primitives) *)
+      val () = (PrimImpl.progArgs := oargs; PrimImpl.progName := (case progPath of SOME p => p | NONE => "runespec");
+                PrimImpl.exitHook := (fn code => exitWith (Word8.fromInt (code mod 256))))
+      val l0 : loaded = {bs = Basis.staticBasis (), bd = Basis.dynBasis (), s = Basis.initialState (), fix = Fixity.initial, known = []}
+      (* the library: the image, or the files of --basis and --prelude, run through the rules without reports *)
       val (ds, dd) = (!deriveStatic, !deriveDyn)
       val () = (deriveStatic := false; deriveDyn := false; checkWarnings := false)
-      (* the prelude is a file of SML source: spec/sml97/prelude.sml beside the first spec file, or --prelude FILE *)
-      val preludePath = if !preludePath <> "" then !preludePath else dirOf (List.hd specPaths) ^ "prelude.sml"
-      val (bs, bd, s, fix, tPreludeStatic, tPreludeDyn) =
-        if !noPrelude then (bs, bd, s, Fixity.initial, "0", "0")
-        else
-          let
-            val preludeFile = Source.load preludePath handle IO.Io _ => die ("runespec: cannot read the prelude " ^ preludePath ^ " (--prelude FILE names another)\n")
-            val () = Errors.file := SOME preludeFile
-            val (prog, fix) = parseProgram (preludeFile, Fixity.initial)
-                              handle Error.CompileError (sp, m) => die ("prelude: " ^ Error.format (sp, m) ^ "\n")
-            val tds = List.map (fn d => topdecTerm (FromAst.topdec d)) prog
-                      handle FromAst.Rejected (p, m) => die ("prelude: " ^ Errors.errorLine (p, m) ^ "\n")
-            val prims = !FromAst.primsUsed
-            val missing = List.filter (fn n => not (Basis.hasPrim n)) prims
-            val () = if List.null missing then () else die ("prelude: primitives without an APPLY case: " ^ String.concatWith " " missing ^ "\n")
-            val (bs, bd) = Basis.withPrims (bs, bd, prims)
-            (* the prelude is the implementation's: a failure in it stops the run whatever the reading of Chapter 8 *)
-            val () = (batch := true; E.keepProgDeriv := false)
-            val (bs, bd, s) = (case program (bs, bd, s, tds) of
-                                 SOME r => r
-                               | NONE => die ("prelude: " ^ Errors.errorLine (failureLine ()) ^ "\n"))
-                              handle Rejected (p, m) => die ("prelude: " ^ Errors.errorLine (p, m) ^ "\n")
-                                   | Uncaught pk => die ("prelude: " ^ uncaughtLine pk ^ "\n")
-            val fmt = Real.fmt (StringCvt.FIX (SOME 1))
-          in (bs, bd, s, fix, fmt (!staticMs), fmt (!dynMs)) end
+      val (l, finalFiles) =
+        (if !imagePath <> "" then
+           let val {static, dynamic, state, ops, literals, prims, fix, finals} = Image.read (!imagePath) handle Image.Image m => die ("runespec: " ^ m ^ " (the image " ^ !imagePath ^ ")\n")
+               val () = (literalForms := literals; FromAst.primsUsed := prims; opsTable := ops)
+           in ({bs = static, bd = dynamic, s = state, fix = fix, known = prims}, finals) end
+         else
+           let val (l, finals) = if !basisDir = "" then (l0, []) else loadLibrary (!basisDir, l0)
+               (* with nothing named, the prelude beside the first spec file (spec/sml97/prelude.sml: the Core programs' part
+                  of the Basis Library, M3's) when there is one; the harness names the image *)
+               val prelude = if !preludePath <> "" then !preludePath
+                             else if !basisDir = "" andalso not (!noPrelude) then
+                               let val p = dirOf (List.hd specPaths) ^ "prelude.sml" in (TextIO.closeIn (TextIO.openIn p); p) handle IO.Io _ => "" end
+                             else ""
+               val l = if prelude = "" then l else loadLibraryFile (prelude, l)
+           in (l, finals) end)
+        handle LibraryFailed m => die ("runespec: the library: " ^ m ^ "\n")
+      val tLibrary = ms ()
+      val (libStatic, libDyn) = (!staticMs, !dynMs)
+      val () = if !writeImage = "" then ()
+               else let val t0 = now ()
+                        val n = Image.write (!writeImage, #bs l, #bd l, #s l, !opsTable, !literalForms, #known l, #fix l, finalFiles)
+                    in eprint ("basis: image " ^ !writeImage ^ ": " ^ Int.toString n ^ " nodes, written in " ^ fmt1 (now () - t0) ^ " ms; the library took " ^
+                               tLibrary ^ " ms (static " ^ fmt1 libStatic ^ ", dynamic " ^ fmt1 libDyn ^ ")\n");
+                       if isSome progPath then () else (TextIO.flushOut TextIO.stdOut; TextIO.flushOut TextIO.stdErr; OS.Process.exit OS.Process.success) end
       val () = (deriveStatic := ds; deriveDyn := dd; checkWarnings := true; batch := programBatch; E.keepProgDeriv := (ds orelse dd); programDeriv := NONE; derivs := [])
       val () = (staticNodes := 0; staticDepth := 0; dynNodes := 0; dynDepth := 0; staticAttempts := 0; dynAttempts := 0; staticMs := 0.0; dynMs := 0.0)
       val tPrelude = ms ()
@@ -403,27 +649,40 @@ struct
                fun uncaught pk = (TextIO.flushOut TextIO.stdOut; eprint (uncaughtLine pk ^ "\n"); OS.Process.failure)
              in
                let
-                 val (prog, _) = parseProgram (file, fix)
+                 val (prog, fix') = parseProgram (file, #fix l)
                  (* every topdec is converted (the restrictions of 2.9 and 3.5 are checked here: a rejected one becomes a
                     phrase whose elaboration fails with the message), the program is the phrase of Chapter 8, and rules
                     187-189 run it from their text under the reading in force (8.batch stops at the first failure) *)
-                 val known = ref (!FromAst.primsUsed)
+                 val known = ref (#known l)
                  val newPrims = ref []
+                 val (bs, bd, s) = (#bs l, #bd l, #s l)
                  fun convert (d : Ast.dec) : term =
-                   (let val td = FromAst.topdec d
-                        val inner = (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopSigDec t => t | FromAst.TopFunBind t => t)
-                        (* a program's primitives (Rune: --allow-prim) join the basis as the prelude's did *)
-                        val new = List.filter (fn n => not (List.exists (fn k => k = n) (!known))) (!FromAst.primsUsed)
-                    in if List.null new then topdecTerm td
-                       else if not (!allowPrim) then rejectedTerm (posOfPhrase inner, "_prim is only allowed when compiling with --allow-prim")
-                       else (case List.filter (fn n => not (Basis.hasPrim n)) new of
-                               [] => (known := new @ !known; newPrims := !newPrims @ new; topdecTerm td)
-                             | m :: _ => rejectedTerm (posOfPhrase inner, "unknown primitive '" ^ m ^ "'"))
-                    end)
+                   (FromAst.primForms := 0;
+                    case FromAst.topdec d of
+                      FromAst.TopOverload {pos, ...} =>
+                        if not (!allowPrim) then rejectedTerm (pos, "_overload is only allowed when compiling with --allow-prim")
+                        else rejectedTerm (pos, "not supported by the oracle: _overload in a program (the library's declarations are)")
+                    | td =>
+                        let val inner = (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopSigDec t => t | FromAst.TopFunBind t => t | _ => raise Fail "topdec")
+                            (* a program's primitives (Rune: --allow-prim) join the basis as the library's did *)
+                            val new = List.filter (fn n => not (List.exists (fn k => k = n) (!known))) (!FromAst.primsUsed)
+                        in if !FromAst.primForms = 0 then topdecTerm td
+                           else if not (!allowPrim) then rejectedTerm (posOfPhrase inner, "_prim is only allowed when compiling with --allow-prim")
+                           else if List.null new then topdecTerm td
+                           else (case List.filter (fn n => not (Basis.hasPrim n)) new of
+                                   [] => (known := new @ !known; newPrims := !newPrims @ new; topdecTerm td)
+                                 | m :: _ => rejectedTerm (posOfPhrase inner, "unknown primitive '" ^ m ^ "'"))
+                        end)
                    handle FromAst.Rejected (pos, m) => rejectedTerm (pos, m)
                  val tds = List.map convert prog
+                 (* the final file of the library (epilogue.sml: what a program does when it ends) runs after the program *)
+                 val finals = List.concat (List.map (fn f =>
+                                let val ff = Source.load f
+                                    val (fprog, _) = parseProgram (ff, fix')
+                                in List.map (fn d => case FromAst.topdec d of FromAst.TopOverload _ => raise Fail "final" | td => topdecTerm td) fprog end) finalFiles)
+                 val () = Errors.file := SOME file
                  val (bs, bd) = if List.null (!newPrims) then (bs, bd) else Basis.withPrims (bs, bd, !newPrims)
-                 val result = program (bs, bd, s, tds)
+                 val result = program (bs, bd, s, tds @ finals)
                  val () = if ds orelse dd then printDerivations () else ()
                in
                  (* under 8.interactive the program ran on after a failure it reported; the oracle's status is still that of
@@ -438,6 +697,7 @@ struct
                     | FromAst.Rejected (pos, m) => rejected (Errors.errorLine (pos, m))
                     | Rejected (pos, m) => (if ds orelse dd then printDerivations () else (); rejected (Errors.errorLine (pos, m)))
                     | Uncaught pk => (if ds orelse dd then printDerivations () else (); uncaught pk)
+                    | E.UnsupportedAt (_, n) => rejected (Errors.errorLine (!topdecPos, "oracle gap: unsupported primitive " ^ n))
                     | E.EngineError m => (eprint ("runespec: internal error: " ^ m ^ "\n"); exitWith 0w3)
                     | IO.Io {name, ...} => die ("runespec: cannot read " ^ name ^ "\n")
              end)
@@ -449,7 +709,7 @@ struct
                          " unifications=" ^ Int.toString (!SpecUnify.unifications) ^ " trail-max=" ^ Int.toString (!SpecUnify.trailMax) ^
                          " tail-calls=" ^ Int.toString (!E.tailCalls) ^ " frames=" ^ Int.toString (!E.framesPushed) ^ " stripped=" ^ Int.toString (!E.framesStripped) ^
                          " rules=" ^ Int.toString (List.length (!RsParse.rules)) ^ " builtins=" ^ Int.toString B.count ^ " apply=" ^ Int.toString Basis.applyCount ^
-                         " ms-load=" ^ tLoad ^ " ms-prelude=" ^ tPrelude ^ " (static " ^ tPreludeStatic ^ ", dynamic " ^ tPreludeDyn ^ ")" ^
+                         " ms-load=" ^ tLoad ^ " ms-library=" ^ tPrelude ^ " (static " ^ fmt1 libStatic ^ ", dynamic " ^ fmt1 libDyn ^ ")" ^
                          " ms-static=" ^ Real.fmt (StringCvt.FIX (SOME 1)) (!staticMs) ^ " ms-dynamic=" ^ Real.fmt (StringCvt.FIX (SOME 1)) (!dynMs) ^ " ms-total=" ^ tEnd ^ "\n")
                else ()
     in TextIO.flushOut TextIO.stdOut; TextIO.flushOut TextIO.stdErr; status end
