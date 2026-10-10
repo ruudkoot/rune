@@ -47,7 +47,10 @@ struct
                info : rinfo option ref}          (* the numbering of the rule's metavariables, built on first use by the engine *)
 
   datatype sym = T of string | N of string | Opt of sym list
-  type production = {cls : string, syms : sym list, name : string, title : string}
+  (* ops: the indices of the symbols the text wrote with an optional `op` before them (`<op> longvid`), which the loader
+     drops from the production since the rules are written without op (2.6); the reference parser (specgrammar.sml)
+     puts the option back *)
+  type production = {cls : string, syms : sym list, name : string, title : string, ops : int list}
 
   fun symName (T s) = s
     | symName (N c) = c
@@ -91,6 +94,9 @@ struct
   type basisEntry = {sem : string, kind : string, name : string, value : term option, text : string}
   type restriction = {name : string, warning : bool, text : string}
   type derivedForm = {cls : string, text : string}
+  (* a line of the `parsing` section (docs/spec.md): its kind word (precedence, longest, sequence, level, sharing,
+     prefer), the rest of the line (continuation lines joined), and the file *)
+  type parsingLine = {kind : string, text : string, file : string}
   type reading = {name : string, title : string, text : string,
                   engine : string,                 (* the form the engine takes, from a first body line `engine WORD` ("" when none) *)
                   layer : string}                  (* the layer that declared it (D12) *)

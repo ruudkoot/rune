@@ -22,6 +22,7 @@ struct
     | Rec of spat list
     | Ref of spat
     | Exn of string * spat list
+    | Or of spat list          (* the alternatives of an or-pattern (spec/ext/orpat.rs): a row of alternatives *)
 
   (* ---- the constructors of C ---- *)
   fun schemeBody sigma = (case deref sigma of Con ("forall", [_, b]) => deref b | b => b)
@@ -89,6 +90,7 @@ struct
       | Con ("atpat/scon", [s]) => Const (Pretty.scon s)
       | Con ("atpat/longvid", [v]) => if rule = 34 then Any else conInfo (c, v) []
       | Con ("atpat/( pat )", _) => (case kidWithKey (d, "static/pat") of SOME k => simplify k | NONE => Any)
+      | Con ("atpat/( pat | orpat )", _) => Or (alternatives d)
       | Con ("atpat/{ <patrow> }", _) =>
           let
             (* the judgement's output (VE, tau) is one tuple term (rsparse keeps the book's pair) *)
@@ -113,6 +115,26 @@ struct
       | _ => Any
     end
 
+  (* the alternatives of an or-pattern: the first pattern, then the rest (rules O1 and O2) *)
+  and alternatives (d : E.deriv) : spat list =
+    (case kidWithKey (d, "static/pat") of SOME k => [simplify k] | NONE => [Any])
+    @ (case kidWithKey (d, "static/orpat") of SOME k => alternatives k | NONE => [])
+
+  (* a pattern with or-patterns as the patterns without them: every choice of alternatives (reading OrPat.variables: the
+     warnings of 4.11 count the alternatives of a rule together) *)
+  fun expand (p : spat) : spat list =
+    let fun product [] = [[]]
+          | product (ps :: rest) = List.concat (List.map (fn q => List.map (fn qs => q :: qs) (product rest)) ps)
+    in
+      case p of
+        Or alts => List.concat (List.map expand alts)
+      | Cn (i, args) => List.map (fn args' => Cn (i, args')) (product (List.map expand args))
+      | Rec ps => List.map Rec (product (List.map expand ps))
+      | Ref a => List.map Ref (expand a)
+      | Exn (n, args) => List.map (fn args' => Exn (n, args')) (product (List.map expand args))
+      | _ => [p]
+    end
+
   (* --- heads (constructors) of the first column --- *)
   datatype head = HCon of {name : string, hasArg : bool, siblings : (string * bool) list} | HConst of string | HRec of int | HRef | HExn of string * bool
 
@@ -133,6 +155,7 @@ struct
     | Rec ps => SOME (HRec (List.length ps))
     | Ref _ => SOME HRef
     | Exn (n, args) => SOME (HExn (n, not (List.null args)))
+    | Or _ => NONE
 
   fun arity (h : head) : int =
     case h of
@@ -143,7 +166,7 @@ struct
     | HExn (_, hasArg) => if hasArg then 1 else 0
 
   fun subpats (p : spat) : spat list =
-    case p of Any => [] | Cn (_, args) => args | Const _ => [] | Rec ps => ps | Ref a => [a] | Exn (_, args) => args
+    case p of Any => [] | Cn (_, args) => args | Const _ => [] | Rec ps => ps | Ref a => [a] | Exn (_, args) => args | Or _ => []
 
   fun anys n = List.tabulate (n, fn _ => Any)
 
@@ -237,6 +260,7 @@ struct
     | Ref a => "ref " ^ atom a
     | Exn (n, []) => n
     | Exn (n, a :: _) => n ^ " " ^ atom a
+    | Or ps => "(" ^ String.concatWith " | " (List.map toString ps) ^ ")"
   and atom p =
     case p of
       Cn (_, _ :: _) => "(" ^ toString p ^ ")"
@@ -260,23 +284,25 @@ struct
   fun checkMatch (m : E.deriv, pos : int, exhaustive : bool) =
     let
       val rs = rulesOf m
-      val rows = List.map (fn (p, _) => [simplify p]) rs
+      (* a rule's rows: one per choice of its or-patterns' alternatives; a rule is redundant when none of its rows is useful
+         against the rows of the rules before it *)
+      val rows = List.map (fn (p, _) => List.map (fn q => [q]) (expand (simplify p))) rs
 
       fun redundant (_, []) = ()
-        | redundant (prev, (row, (_, rpos)) :: rest) =
-            (if useful (List.rev prev, row) then () else warn (rpos, "redundant match rule");
-             redundant (row :: prev, rest))
+        | redundant (prev, (rrows, (_, rpos)) :: rest) =
+            (if List.exists (fn row => useful (List.concat (List.rev prev), row)) rrows then () else warn (rpos, "redundant match rule");
+             redundant (rrows :: prev, rest))
     in
       redundant ([], ListPair.zip (rows, rs));
       if exhaustive then
-        (case missing (rows, 1) of
+        (case missing (List.concat rows, 1) of
            SOME v => warn (pos, "match is not exhaustive (missing case: " ^ witnessString v ^ ")")
          | NONE => ())
       else ()
     end
 
   fun checkBinding (p : E.deriv) =
-    (case missing ([[simplify p]], 1) of
+    (case missing (List.map (fn q => [q]) (expand (simplify p)), 1) of
        SOME v => warn (posOfD p, "binding is not exhaustive (missing case: " ^ witnessString v ^ ")")
      | NONE => ())
 

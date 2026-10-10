@@ -741,6 +741,31 @@ derived sigexp   sigexp where type tyvarseq1 longtycon1 = ty1 and type ... and t
 (* Appendix C and D: the initial bases bind no signatures and no functors, F0 = {} and G0 = {}; the lines are in core.rs's basis sections. *)
 
 (* --------------------------------------------------------------------- *)
+(* Appendix B  How the grammar of Modules is parsed (core.rs has the Core  *)
+(* part and docs/spec.md the line forms).                                  *)
+(* --------------------------------------------------------------------- *)
+
+parsing
+  (* strdec1 <;> strdec2 is associative (rules 60 and 162): a list nested to the right, as the Core's; spec1 <;> spec2
+     nests to the left, so that a sharing specification's spec is everything before it; topdec ::= strdec <topdec> is
+     a list already, whose members are not empty *)
+  sequence strdec (R), spec (L), topdec (R)
+  (* a core declaration at structure level is one strdec of its own, as HaMLet (Parser.grm) and Rune
+     (src/frontend/parser.sml) read it: the dec of strdec ::= dec is not a sequence, the empty declaration or local *)
+  level strdec/dec  excludes dec/dec <;> dec, dec/, dec/local dec in dec end
+  (* a strdec at top level is one topdec of its own (the same reading); with it no topdec holds a strdec followed by a
+     semicolon, which is restriction 3.4.topdec *)
+  level topdec/strdec <topdec>  excludes strdec/strdec <;> strdec
+  (* Rossberg's rule for Figure 7 (sml-defects, section 3): sequential and sharing specifications are left-associative
+     at one level, the sharing specification's spec is not empty *)
+  sharing spec/spec sharing type longtycon = ... = longtyconn
+  (* where a derived form of Figure 19 and the grammar accept one text with one meaning, the grammar's reading is kept:
+     include sigid is include sigexp, and the single type abbreviation and the single where type are their base forms *)
+  prefer spec/include sigexp  over spec/include sigid ... sigidn
+  prefer spec/type tyvarseq tycon = ty  over spec/type tyvarseq tycon = ty and ... and tyvarseqn tyconn = tyn
+  prefer sigexp/sigexp where type tyvarseq longtycon = ty  over sigexp/sigexp where type tyvarseq longtycon = ty and type ... and type tyvarseqn longtyconn = tyn
+
+(* --------------------------------------------------------------------- *)
 (* execution  What the engine needs that the rules do not say; nothing   *)
 (* here changes what is typeset.                                           *)
 (* --------------------------------------------------------------------- *)

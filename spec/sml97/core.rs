@@ -968,10 +968,12 @@ derived exp    case exp of match                  ==> ( fn match ) ( exp )
 derived exp    if exp1 then exp2 else exp3        ==> case exp1 of true => exp2 | false => exp3
 derived exp    exp1 orelse exp2                   ==> if exp1 then true else exp2
 derived exp    exp1 andalso exp2                  ==> if exp1 then exp2 else false
-derived exp    ( exp1 ; ... ; expn ; exp )        ==> case exp1 of ( _ ) => ... case expn of ( _ ) => exp   "n >= 1"
-derived exp    let dec in exp1 ; ... ; expn end   ==> let dec in ( exp1 ; ... ; expn ) end           "n >= 2"
+(* Figure 15 heads every row "Expressions exp"; the sequence, the local declaration with a sequence and the list are
+   atomic expressions in the full grammar (Appendix B, Figure 20), the class the reference parser needs *)
+derived atexp  ( exp1 ; ... ; expn ; exp )        ==> case exp1 of ( _ ) => ... case expn of ( _ ) => exp   "n >= 1"
+derived atexp  let dec in exp1 ; ... ; expn end   ==> let dec in ( exp1 ; ... ; expn ) end           "n >= 2"
 derived exp    while exp1 do exp2                 ==> let val rec vid = fn ( ) => if exp1 then ( exp2 ; vid ( ) ) else ( ) in vid ( ) end   "vid new"
-derived exp    [ exp1 , ... , expn ]              ==> exp1 :: ... :: expn :: nil                     "n >= 0"
+derived atexp  [ exp1 , ... , expn ]              ==> exp1 :: ... :: expn :: nil                     "n >= 0"
 derived atpat  ( )                                ==> { }
 derived atpat  ( pat1 , ... , patn )              ==> { 1 = pat1 , ... , n = patn }                "n >= 2"
 derived atpat  [ pat1 , ... , patn ]              ==> pat1 :: ... :: patn :: nil                     "n >= 0"
@@ -1006,7 +1008,40 @@ fixity                                            (* the initial infix status, A
   infixr 5 ::
   infix  4 =
   infix  3 :=
-  (* the Basis Library's directives, outside the book: infix 7 * / div mod; infix 6 + - ^; infixr 5 @; infix 4 <> < > <= >=; infix 3 o *)
+  (* the overloaded identifiers of Figure 27 carry theirs on their `basis overloading` lines (infix 7 * / div mod; infix 6 + -;
+     infix 4 < > <= >=); the Basis Library's others, outside the book (infix 6 ^; infixr 5 @; infix 4 <>; infix 3 o;
+     infix 0 before), are the directives at the head of prelude.sml.  The reference parser starts from these lines and the
+     basis entries, then parses the prelude, whose directives are in scope for the program (Section 2.6). *)
+
+(* --------------------------------------------------------------------- *)
+(* Appendix B  How the grammar is parsed: the notes of app2.tex:40-84 as   *)
+(* declarations the reference parser reads (docs/spec.md, `parsing`), and  *)
+(* the readings beyond them that give every program one tree               *)
+(* (spec/notes/M6-parser.md).  The Modules part is in modules.rs.          *)
+(* --------------------------------------------------------------------- *)
+
+parsing
+  (* app2.tex:44-69: "alternative forms for each phrase class are in order of decreasing precedence", and L (R) is left
+     (right) association (app2.tex:70); the subclasses AtExp, AppExp and InfExp of Exp (app2.tex:17-24): a form left of
+     >> takes no form right of it as an operand, which is how "2 + while ... do ..." is disallowed; andalso and orelse
+     carry no L or R in Figure 20 and are read right-associative, as HaMLet reads them (their derived forms make the two
+     readings equal in meaning).  The infixed application is one form here, its chain resolved after parsing by the
+     precedences and associativities of Section 2.6. *)
+  precedence exp   exp atexp (L) > exp vid exp (L) >> exp : ty (L) > exp andalso exp (R) > exp orelse exp (R)
+                   > exp handle match > raise exp > if exp then exp else exp > while exp do exp > case exp of match > fn match
+  (* Figure 22's order: a constructed pattern, the infixed construction, the typed pattern, the layered one *)
+  precedence pat   longvid atpat > pat vid pat (L) > pat : ty (L) > vid <: ty> as pat
+  (* Figure 23's order (app2.tex:265-275): a type construction binds tighter than the tuple type, which binds tighter
+     than the function type (R); the singleton tyseq of a construction is its operand *)
+  precedence ty    tyseq longtycon (L) > ty * ... * tyn > ty -> ty (R)
+  (* app2.tex:80-83: "each iterated construct (e.g. match) extends as far right as possible": in mrule < | match> the
+     rule's expression does not end in a match, so the bar is the inner match's *)
+  longest match
+  (* dec1 <;> dec2 is associative (rules 24 and 123): the canonical tree is a list nested to the right, as Rune's parser
+     builds it, the empty declaration standing alone or beside a `;` *)
+  sequence dec (R)
+  (* the Xseq convention of 2.8 with n = 1, ( ty ), is the parenthesised type of Figure 23 *)
+  prefer ty/( ty )  over tyseq/( ty , ... , tyn )
 
 (* --------------------------------------------------------------------- *)
 (* execution  What the engine needs that the rules do not say.  Nothing   *)

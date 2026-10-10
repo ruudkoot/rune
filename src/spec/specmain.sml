@@ -1,6 +1,6 @@
 (* specmain.sml -- runespec SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count]
                                    [--trace] [--static-only] [--no-prelude] [--prelude FILE] [--oracle [ARGS...]]
-                                   [--hol RULES --out DIR]
+                                   [--hol RULES --out DIR] [--parser spec|rune] [--parse-report] [--parse-compare]
    The command line of runespec (docs/spec.md, the sections Checking a specification and Running a program).  Every argument
    ending in .rs is a spec file; the sections of all of them accumulate (core.rs, then modules.rs and programs.rs, then
    an extension).  The prelude (spec/sml97/prelude.sml, SML source elaborated through the rules at every start) is read
@@ -10,6 +10,10 @@
    NAME [PAYLOAD]` for a packet at top level; rules 187-189 run from their text under the reading of Chapter 8 in force
    (8.batch stops at the first failed topdec, 8.interactive reports it and goes on).  The words after --oracle are the
    program's arguments (unused by the Core programs).  `--layers` prints what each layer added and replaced (D12).
+   The program and the prelude are parsed by the reference parser generated from the spec (specparse.sml; M6) unless
+   `--parser rune` names Rune's parser with fromast.sml's conversion; `--parse-report` prints the parse trees of the
+   program under the grammar and after each declared filter with the known ambiguities it exhibits; `--parse-compare`
+   parses it both ways and compares the phrase terms (docs/spec.md, Running a program).
    `main` is what the entry points of src/main/runespec-*-main.sml call, as DocMain.main is runedoc's. *)
 structure SpecMain =
 struct
@@ -31,6 +35,9 @@ struct
   val holRules = ref ""                (* --hol RULES: the HOL4 export of hol.sml, written under --out DIR *)
   val outDir = ref "spec/generated/hol"
   val preludePath = ref ""             (* --prelude FILE; "" is DIR/prelude.sml beside the first spec file *)
+  val parser = ref "spec"              (* --parser spec|rune: the reference parser of the spec, or Rune's parser over fromast.sml *)
+  val parseReport = ref false          (* --parse-report *)
+  val parseCompare = ref false         (* --parse-compare *)
 
   fun eprint s = TextIO.output (TextIO.stdErr, s)
   (* an exit status beyond success and failure (2: rejected, 3: internal error), with both streams flushed first *)
@@ -285,7 +292,9 @@ struct
                     String.concatWith "; " (List.map (fn r => #name r ^ (if #engine r = "" then "" else " (engine " ^ #engine r ^ ")")) (!P.readings)))
       val _ = line ("restrictions: " ^ Int.toString (List.length (!P.restrictions)) ^ " (" ^ Int.toString (cnt #warning (!P.restrictions)) ^ " warnings): " ^
                     String.concatWith " " (List.map (fn r => #name r ^ (if #warning r then "(w)" else "")) (!P.restrictions)))
-      val _ = line ("derived forms: " ^ Int.toString (List.length (!P.derived)) ^ "; fixity lines: " ^ Int.toString (List.length (!P.fixityLines)))
+      val _ = line ("derived forms: " ^ Int.toString (List.length (!P.derived)) ^ "; fixity lines: " ^ Int.toString (List.length (!P.fixityLines)) ^
+                    "; parsing lines: " ^ Int.toString (List.length (!P.parsing)))
+      val _ = line ("parser: " ^ SpecGrammar.summary ())
       val bsems = List.foldl (fn (e, acc) => if List.exists (fn x => x = #sem e) acc then acc else acc @ [#sem e]) [] (!P.basis)
       val _ = line ("basis entries: " ^ Int.toString (List.length (!P.basis)) ^ ", parsed " ^ Int.toString (cnt (fn e => isSome (#value e)) (!P.basis)))
       val _ = List.app (fn s =>
@@ -306,9 +315,67 @@ struct
                     Int.toString Basis.applyCount ^ " APPLY cases (" ^ Int.toString Basis.primCount ^ " primitives)")
     in () end
 
-  (* ---- parsing: Rune's lexer and parser; their errors are rejections with Rune's wording ---- *)
-  fun parseProgram (file : Source.file, fix : Fixity.env) : Ast.program * Fixity.env =
-    Parser.parseTokensWith (Lexer.tokenize file, fix)
+  (* ---- the front end: the reference parser of the spec (--parser spec), or Rune's lexer and parser with fromast.sml's
+     conversion (--parser rune); a file's topdecs come as thunks, each of which may raise FromAst.Rejected (a restriction
+     of 2.9 or 3.5), and the fixity environment after the file carries to the next (the prelude's directives are in
+     scope for the program); a lexical or syntax error rejects the whole file ---- *)
+  datatype fixstate = RuneFix of Fixity.env | SpecFix of SpecParse.fixenv
+  fun initialFix () = if !parser = "rune" then RuneFix Fixity.initial else SpecFix (SpecParse.initialFixity ())
+  fun frontEnd (file : Source.file, fs : fixstate) : (unit -> term) list * fixstate =
+    case fs of
+      RuneFix fix =>
+        let val (prog, fix') = Parser.parseTokensWith (Lexer.tokenize file, fix)
+        in (List.map (fn d => fn () => topdecTerm (FromAst.topdec d)) prog, RuneFix fix') end
+    | SpecFix fix =>
+        let val (thunks, fix') = SpecParse.parseFile (file, fix)
+        in (thunks, SpecFix fix') end
+
+  (* ---- --parse-compare: the program through both parsers, the phrase terms compared without and with positions ---- *)
+  datatype side = Terms of term list | Rejects of int * string
+  fun sideOf (file : Source.file, fs : fixstate) : side =
+    (FromAst.selCounter := 0; FromAst.scope := []; FromAst.sigTable := []; SpecParse.sigTable := [];
+     let val (thunks, _) = frontEnd (file, fs)
+     in Terms (List.map (fn th => th () handle FromAst.Rejected (p, m) => rejectedTerm (p, m)) thunks) end)
+    handle Error.CompileError (sp, m) => Rejects (#start sp, m)
+         | SpecParse.Syntax (p, m) => Rejects (p, m)
+  (* the first difference of two terms: where (the path of constructors), and the two subterms *)
+  fun diffTerms (a : term, b : term, ignorePos : bool) : string option =
+    let
+      fun show t = Pretty.cut (Pretty.phrase t, 70)
+      fun posText t = (case posOf t of SOME p => Errors.position p | NONE => "no position")
+      fun strip t = if ignorePos then (case t of Con ("@pos", [_, x]) => strip x | _ => t) else t
+      fun go (path, a, b) =
+        case (strip a, strip b) of
+          (Con ("@pos", [Int p, x]), Con ("@pos", [Int q, y])) =>
+            if p <> q then SOME (path ^ ": position " ^ posText a ^ " (rune) against " ^ posText b ^ " (spec) of " ^ show x) else go (path, x, y)
+        | (Con (c, xs), Con (d, ys)) =>
+            if c <> d then SOME (path ^ ": " ^ c ^ " (rune) against " ^ d ^ " (spec): " ^ show a ^ " | " ^ show b)
+            else if List.length xs <> List.length ys then SOME (path ^ ": " ^ c ^ " with " ^ Int.toString (List.length xs) ^ " against " ^ Int.toString (List.length ys) ^ " parts")
+            else goList (path ^ "/" ^ c, xs, ys, 0)
+        | (x, y) => if Term.equal (x, y) then NONE else SOME (path ^ ": " ^ Term.toString x ^ " (rune) against " ^ Term.toString y ^ " (spec)")
+      and goList (path, x :: xs, y :: ys, i) = (case go (path ^ "." ^ Int.toString i, x, y) of SOME r => SOME r | NONE => goList (path, xs, ys, i + 1))
+        | goList (_, _, _, _) = NONE
+    in go ("", a, b) end
+  fun compareSides (name : string, rune : side, spec : side) : bool =
+    let fun line s = print (name ^ ": " ^ s ^ "\n")
+        fun both (f : bool) (ts : term list, us : term list) : string option =
+          if List.length ts <> List.length us then SOME ("rune has " ^ Int.toString (List.length ts) ^ " topdecs, spec " ^ Int.toString (List.length us))
+          else let fun go ([], [], _) = NONE
+                     | go (t :: ts, u :: us, i) = (case diffTerms (t, u, f) of SOME d => SOME ("topdec " ^ Int.toString (i + 1) ^ d) | NONE => go (ts, us, i + 1))
+                     | go _ = NONE
+               in go (ts, us, 0) end
+    in
+      case (rune, spec) of
+        (Terms ts, Terms us) =>
+          (case both true (ts, us) of
+             SOME d => (line ("differ: " ^ d); false)
+           | NONE => (case both false (ts, us) of
+                        SOME d => (line ("positions: " ^ d); false)
+                      | NONE => (line "identical"; true)))
+      | (Rejects (p, m), Rejects (q, m')) => (line ("both reject: rune " ^ Errors.position p ^ " " ^ m ^ "; spec " ^ Errors.position q ^ " " ^ m'); true)
+      | (Rejects (p, m), Terms _) => (line ("rune rejects, spec parses: " ^ Errors.position p ^ " " ^ m); false)
+      | (Terms _, Rejects (q, m)) => (line ("spec rejects, rune parses: " ^ Errors.position q ^ " " ^ m); false)
+    end
 
   fun main (_ : string, args : string list) : OS.Process.status =
     let
@@ -329,6 +396,9 @@ struct
         | parse ("--check-spec" :: r, acc, oa) = (checkSpec := true; parse (r, acc, oa))
         | parse ("--layers" :: r, acc, oa) = (layersOnly := true; parse (r, acc, oa))
         | parse ("--allow-prim" :: r, acc, oa) = (allowPrim := true; parse (r, acc, oa))
+        | parse ("--parser" :: p :: r, acc, oa) = (if p = "spec" orelse p = "rune" then parser := p else die "runespec: --parser takes spec or rune\n"; parse (r, acc, oa))
+        | parse ("--parse-report" :: r, acc, oa) = (parseReport := true; parse (r, acc, oa))
+        | parse ("--parse-compare" :: r, acc, oa) = (parseCompare := true; parse (r, acc, oa))
         | parse ("--oracle" :: r, acc, oa) = (oracle := true; (List.rev acc, r))
         | parse (x :: r, acc, oa) = parse (r, x :: acc, oa)
       val (files, _) = parse (args, [], [])
@@ -344,13 +414,17 @@ struct
       val () = Defines.install ()
       (* the initial basis from the basis sections (an entry the engine cannot build is a loader warning) *)
       val () = Basis.build ()
+      (* the grammar of the reference parser from the loaded spec; what it cannot read is a loader warning *)
+      val () = SpecGrammar.build ()
+      val () = List.app RsParse.warn (List.rev (!SpecGrammar.warnings))
       val () = if !layersOnly then (layersReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
       val () = if !checkSpec then (checkSpecReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
       val () = if !holRules = "" then ()
                else (print (Hol.export (!holRules, !outDir) ^ "\n"); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success)
                     handle Hol.Export m => die (m ^ "\n")
-      val () = if !oracle then () else List.app (fn w => eprint ("spec-warning: " ^ w ^ "\n")) (List.rev (!RsParse.warnings))
-      val () = if !oracle orelse List.null (!RsParse.modeViolations) then () else List.app (fn v => eprint ("mode: " ^ v ^ "\n")) (List.rev (!RsParse.modeViolations))
+      val quiet = !oracle orelse !parseReport orelse !parseCompare
+      val () = if quiet then () else List.app (fn w => eprint ("spec-warning: " ^ w ^ "\n")) (List.rev (!RsParse.warnings))
+      val () = if quiet orelse List.null (!RsParse.modeViolations) then () else List.app (fn v => eprint ("mode: " ^ v ^ "\n")) (List.rev (!RsParse.modeViolations))
       val () = List.app (fn n => List.app (fn r => if #number r = n andalso #inst r = 0 then print (Latex.rule r) else ()) (!RsParse.rules)) (List.rev (!latexRules))
       val () = E.keepDynDeriv := (!deriveDyn)
       (* the readings in force that the engine and the driver switch on (docs/spec.md, `reading`: the `engine` word):
@@ -358,23 +432,54 @@ struct
       val programBatch = (case RsParse.engineWord "8." of "continue" => false | _ => true)
       val () = E.rebind := (RsParse.engineWord "126.rebind" = "variable")
       val tLoad = ms ()
+      (* the prelude is a file of SML source: spec/sml97/prelude.sml beside the first spec file, or --prelude FILE *)
+      val preludePath = if !preludePath <> "" then !preludePath else dirOf (List.hd specPaths) ^ "prelude.sml"
+      (* --parse-report and --parse-compare: the program's parse alone, the prelude parsed for its fixity directives *)
+      val () =
+        if !parseReport orelse !parseCompare then
+          let
+            val p = (case progPath of SOME p => p | NONE => die "runespec: --parse-report and --parse-compare need a program\n")
+            fun preludeFix (fs : fixstate) : fixstate =
+              if !noPrelude then fs
+              else let val f = Source.load preludePath handle IO.Io _ => die ("runespec: cannot read the prelude " ^ preludePath ^ "\n")
+                       val () = Errors.file := SOME f
+                   in (case fs of
+                         RuneFix fix => RuneFix (#2 (Parser.parseTokensWith (Lexer.tokenize f, fix)))
+                       | SpecFix fix => SpecFix (#4 (SpecParse.parseTree (f, fix))))
+                      handle Error.CompileError (sp, m) => die ("prelude: " ^ Error.format (sp, m) ^ "\n")
+                           | SpecParse.Syntax (pos, m) => die ("prelude: " ^ Errors.errorLine (pos, m) ^ "\n")
+                   end
+            val file = Source.load p handle IO.Io _ => die ("runespec: cannot read " ^ p ^ "\n")
+            val ok =
+              if !parseReport then
+                let val fs = preludeFix (SpecFix (SpecParse.initialFixity ()))
+                    val () = Errors.file := SOME file
+                in SpecParse.report (file, (case fs of SpecFix fix => fix | _ => SpecParse.initialFixity ()), print)
+                   handle Error.CompileError (sp, m) => (print (Error.format (sp, m) ^ "\n"); false)
+                end
+              else
+                let val runeFs = preludeFix (RuneFix Fixity.initial)
+                    val specFs = preludeFix (SpecFix (SpecParse.initialFixity ()))
+                    val () = Errors.file := SOME file
+                in compareSides (p, sideOf (file, runeFs), sideOf (file, specFs)) end
+          in TextIO.flushOut TextIO.stdOut; OS.Process.exit (if ok then OS.Process.success else OS.Process.failure) end
+        else ()
       val bs = Basis.staticBasis ()
       val bd = Basis.dynBasis ()
       val s = Basis.initialState ()
       (* the prelude: parsed, converted (which names its primitives), then run through the rules without reports *)
       val (ds, dd) = (!deriveStatic, !deriveDyn)
       val () = (deriveStatic := false; deriveDyn := false; checkWarnings := false)
-      (* the prelude is a file of SML source: spec/sml97/prelude.sml beside the first spec file, or --prelude FILE *)
-      val preludePath = if !preludePath <> "" then !preludePath else dirOf (List.hd specPaths) ^ "prelude.sml"
       val (bs, bd, s, fix, tPreludeStatic, tPreludeDyn) =
-        if !noPrelude then (bs, bd, s, Fixity.initial, "0", "0")
+        if !noPrelude then (bs, bd, s, initialFix (), "0", "0")
         else
           let
             val preludeFile = Source.load preludePath handle IO.Io _ => die ("runespec: cannot read the prelude " ^ preludePath ^ " (--prelude FILE names another)\n")
             val () = Errors.file := SOME preludeFile
-            val (prog, fix) = parseProgram (preludeFile, Fixity.initial)
-                              handle Error.CompileError (sp, m) => die ("prelude: " ^ Error.format (sp, m) ^ "\n")
-            val tds = List.map (fn d => topdecTerm (FromAst.topdec d)) prog
+            val (thunks, fix) = frontEnd (preludeFile, initialFix ())
+                                handle Error.CompileError (sp, m) => die ("prelude: " ^ Error.format (sp, m) ^ "\n")
+                                     | SpecParse.Syntax (p, m) => die ("prelude: " ^ Errors.errorLine (p, m) ^ "\n")
+            val tds = List.map (fn th => th ()) thunks
                       handle FromAst.Rejected (p, m) => die ("prelude: " ^ Errors.errorLine (p, m) ^ "\n")
             val prims = !FromAst.primsUsed
             val missing = List.filter (fn n => not (Basis.hasPrim n)) prims
@@ -403,25 +508,24 @@ struct
                fun uncaught pk = (TextIO.flushOut TextIO.stdOut; eprint (uncaughtLine pk ^ "\n"); OS.Process.failure)
              in
                let
-                 val (prog, _) = parseProgram (file, fix)
+                 val (thunks, _) = frontEnd (file, fix)
                  (* every topdec is converted (the restrictions of 2.9 and 3.5 are checked here: a rejected one becomes a
                     phrase whose elaboration fails with the message), the program is the phrase of Chapter 8, and rules
                     187-189 run it from their text under the reading in force (8.batch stops at the first failure) *)
                  val known = ref (!FromAst.primsUsed)
                  val newPrims = ref []
-                 fun convert (d : Ast.dec) : term =
-                   (let val td = FromAst.topdec d
-                        val inner = (case td of FromAst.TopDec t => t | FromAst.TopStrDec t => t | FromAst.TopSigDec t => t | FromAst.TopFunBind t => t)
+                 fun convert (th : unit -> term) : term =
+                   (let val td = th ()
                         (* a program's primitives (Rune: --allow-prim) join the basis as the prelude's did *)
                         val new = List.filter (fn n => not (List.exists (fn k => k = n) (!known))) (!FromAst.primsUsed)
-                    in if List.null new then topdecTerm td
-                       else if not (!allowPrim) then rejectedTerm (posOfPhrase inner, "_prim is only allowed when compiling with --allow-prim")
+                    in if List.null new then td
+                       else if not (!allowPrim) then rejectedTerm (posOfPhrase td, "_prim is only allowed when compiling with --allow-prim")
                        else (case List.filter (fn n => not (Basis.hasPrim n)) new of
-                               [] => (known := new @ !known; newPrims := !newPrims @ new; topdecTerm td)
-                             | m :: _ => rejectedTerm (posOfPhrase inner, "unknown primitive '" ^ m ^ "'"))
+                               [] => (known := new @ !known; newPrims := !newPrims @ new; td)
+                             | m :: _ => rejectedTerm (posOfPhrase td, "unknown primitive '" ^ m ^ "'"))
                     end)
                    handle FromAst.Rejected (pos, m) => rejectedTerm (pos, m)
-                 val tds = List.map convert prog
+                 val tds = List.map convert thunks
                  val (bs, bd) = if List.null (!newPrims) then (bs, bd) else Basis.withPrims (bs, bd, !newPrims)
                  val result = program (bs, bd, s, tds)
                  val () = if ds orelse dd then printDerivations () else ()
@@ -435,6 +539,7 @@ struct
                  | NONE => rejected (Errors.errorLine (failureLine ()))
                end
                handle Error.CompileError (sp, m) => rejected (Error.format (sp, m))
+                    | SpecParse.Syntax (pos, m) => rejected (Errors.errorLine (pos, m))
                     | FromAst.Rejected (pos, m) => rejected (Errors.errorLine (pos, m))
                     | Rejected (pos, m) => (if ds orelse dd then printDerivations () else (); rejected (Errors.errorLine (pos, m)))
                     | Uncaught pk => (if ds orelse dd then printDerivations () else (); uncaught pk)

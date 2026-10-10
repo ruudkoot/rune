@@ -121,6 +121,7 @@ struct
   val readings : reading list ref = ref []
   val restrictions : restriction list ref = ref []
   val derived : derivedForm list ref = ref []
+  val parsing : parsingLine list ref = ref []                (* the `parsing` section: what the reference parser reads beyond the grammar *)
   val defines : defineDecl list ref = ref []
   val basis : basisEntry list ref = ref []
   val conventions : string list ref = ref []
@@ -265,13 +266,15 @@ struct
   fun parseGrammar (body : string list) =
     let
       val cur = ref ""
+      val ops : int list ref = ref []      (* the symbol indices an `<op>` preceded, for the parser *)
       fun symsOf (toks : tok list) : sym list =
         let
           fun go ([], acc, depth) = (List.rev acc, [])
             | go (Sym ">" :: rest, acc, depth) = if depth > 0 then (List.rev acc, rest) else go (rest, T ">" :: acc, depth)
             | go (Sym "<" :: rest, acc, depth) =
                 let val (inner, rest') = go (rest, [], depth + 1)
-                in if inner = [T "op"] then go (rest', acc, depth) else go (rest', Opt inner :: acc, depth) end
+                in if inner = [T "op"] then (if depth = 0 then ops := List.length acc :: !ops else (); go (rest', acc, depth))
+                   else go (rest', Opt inner :: acc, depth) end
             | go (Id s :: rest, acc, depth) =
                 if isMetavar s andalso (isPhraseClass (classOf s) orelse isIdClass (classOf s) orelse classOf s = "SCon")
                 then go (rest, N (baseName s) :: acc, depth)
@@ -287,9 +290,10 @@ struct
           val (ss, _) = go (toks, [], 0)
         in ss end
       fun addAlt (toks : tok list) =
-        let val syms = symsOf toks
+        let val () = ops := []
+            val syms = symsOf toks
             val title = (case List.find (fn Quote _ => true | _ => false) toks of SOME (Quote s) => s | _ => "")
-        in prods := !prods @ [{cls = !cur, syms = syms, name = prodName (!cur, syms), title = title}];
+        in prods := !prods @ [{cls = !cur, syms = syms, name = prodName (!cur, syms), title = title, ops = List.rev (!ops)}];
            logAdd ("production " ^ prodName (!cur, syms)) end
       (* split a token list at top-level |: one inside an option or inside parentheses is a terminal of the production
          (`match ::= mrule < | match>`; the or-pattern `( pat | orpat )` of spec/ext/orpat.rs) *)
@@ -1212,6 +1216,24 @@ struct
     in derived := !derived @ [{cls = cls, text = String.concatWith "\n" (#header it :: #body it)}];
        logAdd ("derived " ^ String.concatWith " " (String.tokens Char.isSpace (#header it))) end
 
+  (* the `parsing` section (docs/spec.md): one declaration per line, `KIND TEXT`, a line that begins with none of the
+     kind words continuing the line before it; the reference parser reads the text (specgrammar.sml) *)
+  val parsingKinds = ["precedence", "longest", "sequence", "level", "sharing", "prefer"]
+  fun parseParsing (it : item) =
+    let
+      fun words l = String.tokens Char.isSpace l
+      fun add (l : string) =
+        case words l of
+          [] => ()
+        | w :: rest =>
+            if List.exists (fn k => k = w) parsingKinds then
+              (parsing := !parsing @ [{kind = w, text = String.concatWith " " rest, file = #file it}];
+               logAdd ("parsing " ^ w ^ " " ^ String.concatWith " " rest))
+            else (case List.rev (!parsing) of
+                    last :: earlier => parsing := List.rev ({kind = #kind last, text = #text last ^ " " ^ String.concatWith " " (w :: rest), file = #file last} :: earlier)
+                  | [] => warn ("parsing: a line without a kind word (" ^ String.concatWith ", " parsingKinds ^ "): " ^ String.concatWith " " (w :: rest)))
+    in List.app add (#body it) end
+
   (* ---------- the basis section: the initial bases in the book's notation ---------- *)
   (* types and type schemes as Appendix C writes them: 'a, ''a, ty1 * ty2, ty -> ty, ty tycon, (ty, ty) tycon, {}, {lab : ty, ...};
      maps {vid |-> (sigma, is), ...}; tuples; Lambda (). {}; forall 'a. ty *)
@@ -1413,7 +1435,7 @@ struct
       val items = List.concat (List.map (fn p => (files := !files @ [p]; sections (p, readFile p))) paths)
       fun bodyText (it : item) = String.concatWith "\n" (#header it :: #body it)
       val keywords = ["spec", "syntax", "grammar", "objects", "metavars", "define", "semantics", "judgement", "convention",
-                      "rule", "derived", "fixity", "execution", "reading", "restriction", "basis"]
+                      "rule", "derived", "fixity", "execution", "reading", "restriction", "basis", "parsing"]
       val _ = List.app (fn it => if List.exists (fn k => k = #kw it) keywords then ()
                                  else warn ("unknown section keyword `" ^ #kw it ^ "` in " ^ #file it ^ ": " ^ String.concatWith " " (String.tokens Char.isSpace (#header it)))) items
       (* the layers (D12): a file's `spec X` header makes it a file of the base layer, named by X up to its first dot
@@ -1461,6 +1483,7 @@ struct
                 | "syntax" => textSections := ("syntax", bodyText it) :: !textSections
                 | "objects" => textSections := ("objects", bodyText it) :: !textSections
                 | "derived" => (parseDerived it; textSections := ("derived", bodyText it) :: !textSections)
+                | "parsing" => (parseParsing it; textSections := ("parsing", bodyText it) :: !textSections)
                 | "fixity" => (fixityLines := !fixityLines @ List.filter (fn l => String.size (String.concat (String.tokens Char.isSpace l)) > 0) (#body it); textSections := ("fixity", bodyText it) :: !textSections)
                 | "restriction" => parseRestriction it
                 | "basis" => (parseBasis it handle Parse m => warn ("basis: " ^ m))
