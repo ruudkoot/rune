@@ -1,0 +1,9 @@
+(* ROOT -- the Isabelle session of the runespec prover prelude and its hand translation target (M9).
+   Build from the worktree root, under its machine rules:
+     ulimit -v 3000000; nice -n 19 timeout 600 isabelle build -v -D spec/provers/isabelle
+   The HOL image must exist already (isabelle build -l HOL lists it); building it is not part of the check. *)
+session SpecProvers = HOL +
+  description "runespec's Isabelle/HOL prelude (finite maps, sets, atoms) and the hand-translated sample of rules 1-3"
+  theories
+    SpecPrelude
+    SpecSample

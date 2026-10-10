@@ -2438,7 +2438,11 @@ changes documentation and tests, not code. In the other direction:
   `Ltac2` only), so neither Ott's Coq output nor M9's Rocq backend can be
   compiled on this machine until `rocq-stdlib` is installed; Lean 4 is
   built under `spec-ref/lean4/build/release` but not on `PATH`; Isabelle
-  has no binary.
+  has no binary. **Resolved by 2026-10-10** (`spec/provers/README.md`):
+  Rocq's `Stdlib` is installed, `lean` 4.34.1 and `isabelle` are on
+  `PATH`, Isabelle's HOL image is built. One limit remains: Isabelle's
+  Poly/ML reserves a 40 GB address space at start, so its theories are
+  checked only outside the 3 GB cap this work runs everything under.
 * The Definition's sources are CC BY-NC-SA 3.0 and Rune has no `LICENSE`
   file; D9 keeps the book's prose behind a switch and the sources outside
   the repository, and what is published is the owner's call.
