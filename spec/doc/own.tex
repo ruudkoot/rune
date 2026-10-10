@@ -1,0 +1,106 @@
+% spec/doc/own.tex -- the macros of the document backend that mac.tex lacks,
+% in mac.tex's style (names.txt marks their names `own').  Nothing in
+% mac.tex is redefined.
+%
+%            Inference rules
+%
+% One rule = one call: the book writes the three lines by hand
+% (statcor.tex:606-610).  \label takes the book's label where it has one
+% (structure.txt lists them) so that \ref in a pulled comment resolves.
+\newcommand{\semrule}[3]{\begin{equation}\label{#1}\frac{#2}{#3}\end{equation}}
+%
+% A rule with a reading beside it: the note is hung off the equation
+% number (\rlap inside the \eqno box), so its first line sits on the rule's
+% own baseline; \marginpar is illegal in display mathematics and drifts
+% (render/REPORT.md, style A').  Under scripts/spec-doc-check.sh the notes
+% are dropped (\SpecDocCheck is defined on the command line), so that the
+% text extracted from the page is the book's.
+\setlength{\marginparwidth}{85pt}   % article/A4 default is 65pt: two words a line
+\makeatletter
+\ifdefined\SpecDocCheck
+  \newcommand{\semrulenoted}[5]{\semrule{#1}{#2}{#3}}
+\else
+  \newcommand{\semrulenoted}[5]{\begin{equation}\label{#1}%
+    \def\@eqnnum{{\normalfont\normalcolor(\theequation)}\rlap{\hskip\marginparsep
+       \smash{\parbox[t]{\marginparwidth}{\raggedright\scriptsize\textbf{#4}\\#5}}}}%
+    \frac{#2}{#3}\end{equation}}
+\fi
+\makeatother
+% A note under a rule (style B), for readings too long for the margin.
+\ifdefined\SpecDocCheck
+  \newcommand{\readingunder}[2]{}
+\else
+  \newcommand{\readingunder}[2]{\par\nopagebreak%
+    \noindent\hfill\parbox{0.9\textwidth}{\scriptsize\textbf{#1}\ #2}\par\medskip}
+\fi
+%
+%            Grammar figures (Figures 3-4, 6-8, 20-23)
+%
+% The book writes a raw \halign to\textwidth (syncor.tex:508-567); the
+% template is the same.  One production = \production{lhs}{rhs}{comment};
+% a further alternative = \alt{rhs}{comment}; \grammargap = the 6pt gap
+% between phrase classes.  The rhs is emitted token by token (keyword ->
+% \LET, symbol -> \ml{..}, class -> \exp, option -> $\langle$..$\rangle$):
+% the book's per-production macros (mac.tex:165-599) expand to the same.
+\makeatletter
+\newenvironment{grammarfig}
+  {\tabskip\@centering
+   \halign to\textwidth\bgroup##\hfil\tabskip1em&\hfil$##$\hfil&##\hfil&##\hfil\tabskip\@centering\cr}
+  {\egroup}
+\makeatother
+\newcommand{\production}[3]{#1& ::= & #2 & #3\cr}
+\newcommand{\alt}[2]{& & #1 & #2\cr}
+\newcommand{\grammargap}{\noalign{\vspace{6pt}}}
+%
+%            Object figures (Figures 9-14)
+%
+% The book writes \begin{displaymath}\begin{array}{rcl} .. \end{array}
+% \end{displaymath} inside the figure (statcor.tex:121-156); the column
+% specification is the book's (rcl; rcll for Figure 9, rclr for 12).
+\newenvironment{objectfig}[1]{\begin{displaymath}\begin{array}{#1}}{\end{array}\end{displaymath}}
+\newcommand{\objectrow}[3]{#1 & \in & #2 & \mbox{#3}\\}
+\newcommand{\objectrowb}[2]{#1 & \in & #2\\}
+%
+%            Phrase classes whose mac.tex name is still the 1990 one
+%
+\newcommand{\exprow}{\labexps}      % mac.tex:121 \labexps = {\it exprow}
+\newcommand{\patrow}{\labpats}      % mac.tex:122 \labpats = {\it patrow}
+\newcommand{\tyrow}{\labtys}        % mac.tex:123 \labtys  = {\it tyrow}
+\newcommand{\conbind}{\constrs}     % mac.tex:107 \constrs = {\it conbind}
+\newcommand{\exbind}{\exnbind}      % mac.tex:112 \exnbind = {\it exbind}
+\newcommand{\exdesc}{\exndesc}      % mac.tex:142 \exndesc = {\it exdesc}
+%
+%            Classes the book names in prose only
+%
+\newcommand{\etyvar}{{\it etyvar}}          % 2.4: a type variable of two or more primes
+\newcommand{\EtyVar}{{\rm EtyVar}}
+\newcommand{\LongVId}{{\rm LongVId}}        % Figure 1 marks the long classes `long'
+\newcommand{\LongTyCon}{{\rm LongTyCon}}
+\newcommand{\LongStrId}{{\rm LongStrId}}
+\newcommand{\Realisation}{{\rm Realisation}} % 5.2 names the maps, not the set
+\newcommand{\StaticBasis}{{\rm StaticBasis}}  % prog.tex:42 \mbox{StaticBasis}
+\newcommand{\DynamicBasis}{{\rm DynamicBasis}}
+%
+%            The book's prose behind a switch (README.md: --book-prose)
+%
+% Off by default.  The backend emits the book's comment paragraphs only
+% when the switch is on, wrapped in \bookprose{..}, so the owner can still
+% hide them in TeX with \bookprosefalse.
+\newif\ifbookprose \bookprosefalse
+\newcommand{\bookprose}[1]{\ifbookprose #1\fi}
+%
+%            Rossberg's errata as marked changes
+%
+% In the style of mac.tex's \replacement (mac.tex:990): \erratum{old}{new}
+% prints the corrected text; \erratafalse prints the book's.
+\newif\iferrata \erratatrue
+\newcommand{\erratum}[2]{\iferrata #2\else #1\fi}
+%
+%            A note in the margin (style A, render/REPORT.md): \marginpar
+%            cannot be issued inside display mathematics, so it is issued
+%            before the rule and floats to the nearest text line.
+\ifdefined\SpecDocCheck
+  \newcommand{\readingmargin}[2]{}
+\else
+  \newcommand{\readingmargin}[2]{\marginpar{\raggedright\scriptsize\textbf{#1}\\#2}}
+\fi

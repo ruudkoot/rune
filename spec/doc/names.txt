@@ -1,0 +1,512 @@
+# spec/doc/names.txt -- the name map of the document backend (M8, D9):
+# every symbol of spec/sml97/{core,modules,programs}.rs and the LaTeX the
+# book sets it with, over the book's mac.tex (The Definition of Standard ML
+# (Revised), sources referenced by path; see README.md).
+#
+# One line per symbol, tab-separated:
+#   KIND  RUNESPEC-NAME  LATEX  WHERE  NOTE
+# WHERE is `mac.tex:N` (the line of mac.tex that defines the macro), `own`
+# (no macro in mac.tex: own.tex defines it), `latex` (plain LaTeX/TeX, nothing
+# to define) or `text` (set as words, no macro).  Lines starting with # are
+# comments.  Names are the loader's base names (src/spec/rules.sml baseName:
+# a trailing union `/p`, `^(k)`/`^(1)`, primes and digits stripped); the
+# decorations are mapped by the `deco` lines at the end.
+#
+# KINDs: keyword symbol idclass idclassname class pclassname object metavar
+#        status const op rel set judgement glue prose basis deco
+#
+# ---- reserved words (Figure 1 / Section 3.1): mac.tex sets them as {\tt kw};
+#      inside a \boxml{...} phrase they are typed as plain text ----
+keyword	abstype	\ABSTYPE	mac.tex:15
+keyword	and	\AND	mac.tex:16
+keyword	andalso	\ANDALSO	mac.tex:17
+keyword	as	\AS	mac.tex:18
+keyword	case	\CASE	mac.tex:19
+keyword	datatype	\DATATYPE	mac.tex:21
+keyword	do	\DO	mac.tex:20
+keyword	else	\ELSE	mac.tex:22
+keyword	end	\END	mac.tex:23
+keyword	exception	\EXCEPTION	mac.tex:24
+keyword	fn	\FN	mac.tex:26
+keyword	fun	\FUN	mac.tex:25
+keyword	handle	\HANDLE	mac.tex:27
+keyword	if	\IF	mac.tex:28
+keyword	in	\IN	mac.tex:29	the keyword; the injection `X in Env` is \In (below) and membership is \in
+keyword	infix	\INFIX	mac.tex:30
+keyword	infixr	\INFIXR	mac.tex:31
+keyword	let	\LET	mac.tex:32
+keyword	local	\LOCAL	mac.tex:33
+keyword	nonfix	\NONFIX	mac.tex:34
+keyword	of	\OF	mac.tex:35	the keyword; projection `X of Y` is \of{X}{Y}
+keyword	op	\OP	mac.tex:36	the option <op> is \opp (mac.tex:181)
+keyword	open	\OPEN	mac.tex:53
+keyword	orelse	\ORELSE	mac.tex:37
+keyword	raise	\RAISE	mac.tex:38
+keyword	rec	\REC	mac.tex:39
+keyword	then	\THEN	mac.tex:40
+keyword	type	\TYPE	mac.tex:41	the keyword; the operation type(scon) is \scontype
+keyword	val	\VAL	mac.tex:42	the keyword; the operation val(scon) is \sconval
+keyword	with	\WITH	mac.tex:43
+keyword	withtype	\WITHTYPE	mac.tex:58
+keyword	while	\WHILE	mac.tex:46
+keyword	eqtype	\EQTYPE	mac.tex:49
+keyword	functor	\FUNCTOR	mac.tex:50
+keyword	include	\INCLUDE	mac.tex:51
+keyword	sharing	\SHARING	mac.tex:54
+keyword	sig	\SIG	mac.tex:52
+keyword	signature	\SIGNATURE	mac.tex:55
+keyword	struct	\STRUCT	mac.tex:56
+keyword	structure	\STRUCTURE	mac.tex:57
+keyword	where	\WHERE	mac.tex:45	`where type` as a phrase is \boxml{where type} (synmod.tex:143)
+keyword	:>	\ABSTRACT	mac.tex:59
+# ---- reserved symbols (2.1, 3.1): \ml{..} = {\tt ..} (mac.tex:1); inside a
+#      \boxml phrase they are plain characters ----
+symbol	(	\ml{(}	mac.tex:1
+symbol	)	\ml{)}	mac.tex:1
+symbol	[	\ml{[}	mac.tex:1
+symbol	]	\ml{]}	mac.tex:1
+symbol	{	\ttlbrace	mac.tex:8	also \lttbrace (mac.tex:10); the book writes `\ttlbrace\ \recexp\ \ttrbrace` in rule 3
+symbol	}	\ttrbrace	mac.tex:9	also \rttbrace (mac.tex:11)
+symbol	,	\ml{,}	mac.tex:1
+symbol	:	\ml{:}	mac.tex:1
+symbol	;	\ml{;}	mac.tex:1	the option <;> is \langle\boxml{;}\rangle (mac.tex:240)
+symbol	...	\ml{...}	mac.tex:332	\wildrec; the ellipsis of rule text (`E1 + ... + En`) is \cdots (below)
+symbol	_	\ml{\_}	mac.tex:330	\wildpat
+symbol	|	\ml{|}	mac.tex:1
+symbol	=	\ml{=}	mac.tex:1	never \EQ (mac.tex:898 prints -=-, the book's own defect in Figure 4)
+symbol	=>	\ml{=>}	mac.tex:1
+symbol	->	\boxml{->}	mac.tex:367	\funtype; the function type on objects is \rightarrow (below)
+symbol	#	\ml{\#}	mac.tex:1
+symbol	*	\ml{*}	mac.tex:1	the tuple-type derived form; the product of objects is \times, the product in type schemes \ast
+symbol	::	\ml{::}	mac.tex:1
+symbol	:=	\mbox{\tt :=}	dyncor.tex:437	\ASS (mac.tex:637) prints the same
+# ---- identifier classes (Figure 1, Section 3.2) ----
+idclass	scon	\scon	mac.tex:80
+idclass	vid	\vid	mac.tex:77
+idclass	tyvar	\tyvar	mac.tex:82
+idclass	etyvar	\etyvar	own	the book has no metavariable for equality type variables (2.4 speaks of ``two or more primes'')
+idclass	tycon	\tycon	mac.tex:88
+idclass	lab	\lab	mac.tex:89
+idclass	strid	\strid	mac.tex:90
+idclass	longvid	\longvid	mac.tex:92
+idclass	longtycon	\longtycon	mac.tex:96
+idclass	longstrid	\longstrid	mac.tex:97
+idclass	sigid	\sigid	mac.tex:154
+idclass	funid	\funid	mac.tex:146
+idclass	d	d	latex	the digit of infix <d>
+idclassname	SCon	\SCon	mac.tex:64
+idclassname	VId	\VId	mac.tex:61
+idclassname	TyVar	\TyVar	mac.tex:66
+idclassname	EtyVar	\EtyVar	own
+idclassname	TyCon	\TyCon	mac.tex:69
+idclassname	Lab	\Lab	mac.tex:70
+idclassname	StrId	\StrId	mac.tex:71
+idclassname	LongVId	\LongVId	own	Figure 1 marks the long classes with the word `long'; 2.4 writes `long$x$'
+idclassname	LongTyCon	\LongTyCon	own
+idclassname	LongStrId	\LongStrId	own
+idclassname	SigId	\SigId	mac.tex:73
+idclassname	FunId	\FunId	mac.tex:72
+idclassname	Digit	{\rm Digit}	text
+idclassname	integer	integer	text	the forms of special constants (2.2): words
+idclassname	word	word	text
+idclassname	real	real	text
+idclassname	string	string	text
+idclassname	char	char	text
+# ---- phrase classes (Figures 2 and 5); five keep 1990 names in mac.tex,
+#      own.tex adds the 1997 aliases ----
+class	atpat	\atpat	mac.tex:104
+class	patrow	\patrow	own	alias of \labpats (mac.tex:122)
+class	pat	\pat	mac.tex:125
+class	ty	\ty	mac.tex:127	the primed form is `\ty\,'` (statcor.tex:1315) or \funtype's `\hbox{\it ty\/}'`
+class	tyrow	\tyrow	own	alias of \labtys (mac.tex:123)
+class	tyseq	\tyseq	mac.tex:128
+class	tyvarseq	\tyvarseq	mac.tex:129
+class	atexp	\atexp	mac.tex:105
+class	exprow	\exprow	own	alias of \labexps (mac.tex:121)
+class	exp	\exp	mac.tex:113
+class	match	\match	mac.tex:124
+class	mrule	\mrule	mac.tex:126
+class	dec	\dec	mac.tex:110
+class	valbind	\valbind	mac.tex:131
+class	typbind	\typbind	mac.tex:130
+class	datbind	\datbind	mac.tex:109
+class	conbind	\conbind	own	alias of \constrs (mac.tex:107)
+class	exbind	\exbind	own	alias of \exnbind (mac.tex:112)
+class	fvalbind	\fvalbind	mac.tex:117
+class	nexp	\nexp	mac.tex:114
+class	nexprow	\nexprow	mac.tex:116
+class	conexp	\conexp	mac.tex:115
+class	strexp	\strexp	mac.tex:162
+class	strdec	\strdec	mac.tex:161
+class	strbind	\strbind	mac.tex:160
+class	sigexp	\sigexp	mac.tex:158
+class	sigdec	\sigdec	mac.tex:157
+class	sigbind	\sigbind	mac.tex:156
+class	spec	\spec	mac.tex:159
+class	valdesc	\valdesc	mac.tex:165
+class	typdesc	\typdesc	mac.tex:164
+class	datdesc	\datdesc	mac.tex:140
+class	condesc	\condesc	mac.tex:141
+class	exdesc	\exdesc	own	alias of \exndesc (mac.tex:142)
+class	strdesc	\strdesc	mac.tex:163
+class	fundec	\fundec	mac.tex:144
+class	funbind	\funbind	mac.tex:143
+class	topdec	\topdec	mac.tex:152
+class	program	\program	mac.tex:153
+class	phrase	\phrase	mac.tex:100
+# phrase class names as Figures 2 and 5 print them: roman words, no macro
+pclassname	AtExp	AtExp	text
+pclassname	ExpRow	ExpRow	text
+pclassname	Exp	Exp	text
+pclassname	Match	\Match	mac.tex:724	also the Match of FcnClosure = Match * Env * ValEnv
+pclassname	Mrule	Mrule	text
+pclassname	Dec	Dec	text
+pclassname	ValBind	ValBind	text
+pclassname	TypBind	TypBind	text
+pclassname	DatBind	DatBind	text
+pclassname	ConBind	\ConBind	mac.tex:108
+pclassname	ExBind	ExBind	text
+pclassname	AtPat	AtPat	text
+pclassname	PatRow	PatRow	text
+pclassname	Pat	Pat	text
+pclassname	Ty	Ty	text
+pclassname	TyRow	TyRow	text
+pclassname	TyVarSeq	TyVarSeq	text
+pclassname	TySeq	TySeq	text
+pclassname	StrExp	\StrExp	mac.tex:726
+pclassname	StrDec	StrDec	text
+pclassname	StrBind	StrBind	text
+pclassname	SigExp	SigExp	text
+pclassname	SigDec	SigDec	text
+pclassname	SigBind	SigBind	text
+pclassname	Spec	Spec	text
+pclassname	ValDesc	ValDesc	text
+pclassname	TypDesc	TypDesc	text
+pclassname	DatDesc	DatDesc	text
+pclassname	ConDesc	ConDesc	text
+pclassname	ExDesc	ExDesc	text
+pclassname	StrDesc	StrDesc	text
+pclassname	FunDec	FunDec	text
+pclassname	FunBind	FunBind	text
+pclassname	TopDec	TopDec	text
+pclassname	Program	Program	text
+pclassname	Phrase	Phrase	text
+# ---- semantic objects, static (Figures 9-11) ----
+object	TyName	\TyNames	mac.tex:619
+object	IdStatus	\IdStatus	mac.tex:623
+object	Type	\Type	mac.tex:743
+object	Typevec	\Type^k	latex	`tau^(k) in Type^k' (Figure 10)
+object	TyVarvec	\TyVar^k	latex
+object	RowType	\RowType	mac.tex:746
+object	FunType	\FunType	mac.tex:747
+object	ConsType	\ConsType	mac.tex:744	ConsType^(k) is \ConsType^{(k)}; TyName^(k) is \TyNamesk (mac.tex:629)
+object	TypeFcn	\TypeFcn	mac.tex:756
+object	TypeScheme	\TypeScheme	mac.tex:749
+object	TyStr	\TyStr	mac.tex:670
+object	StrEnv	\StrEnv	mac.tex:703
+object	TyEnv	\TyEnv	mac.tex:668
+object	ValEnv	\ValEnv	mac.tex:676
+object	Env	\Env	mac.tex:698
+object	TyNameSet	\TyNameSets	mac.tex:620
+object	TyVarSet	\TyVarSet	mac.tex:615
+object	Context	\Context	mac.tex:713
+object	Sig	\Sig	mac.tex:767
+object	FunSig	\FunSig	mac.tex:771
+object	SigEnv	\SigEnv	mac.tex:778
+object	FunEnv	\FunEnv	mac.tex:775
+object	Basis	\Basis	mac.tex:781
+object	Realisation	\Realisation	own	5.2 names no set: ``a realisation is a map phi : TyName -> TypeFcn''
+object	StaticBasis	\StaticBasis	own	prog.tex:42 writes \mbox{StaticBasis}
+object	DynamicBasis	\DynamicBasis	own	prog.tex:45 writes \mbox{DynamicBasis}
+object	nat	{\rm nat}	text	the book writes `k >= 0'
+object	bool	{\rm bool}	text	the attribute; the type name is \BOOL
+object	FinMap	{\rm FinMap}	text	4.2 speaks of finite maps
+object	Object	A	latex	4.10: `A' ranges over semantic objects
+object	union	{\rm union}	text	the spec's sort of v/p etc.
+object	Phrase	\phrase	mac.tex:100
+# ---- semantic objects, dynamic (Figures 12-14); the D- names of the spec
+#      are the book's names reused (Figure 13 reuses Env, StrEnv, TyEnv,
+#      ValEnv; Figure 14 reuses SigEnv, FunEnv, Basis) ----
+object	Addr	\Addr	mac.tex:630
+object	ExName	\Exc	mac.tex:631
+object	BasVal	\BasVal	mac.tex:632
+object	SVal	\SVal	mac.tex:633
+object	Val	\Val	mac.tex:729
+object	Record	\Record	mac.tex:717
+object	ExVal	\ExVal	mac.tex:718
+object	Pack	\Pack	mac.tex:720
+object	FcnClosure	\FcnClosure	mac.tex:722
+object	Mem	\Mem	mac.tex:727
+object	ExNameSet	\ExcSet	mac.tex:728
+object	State	\State	mac.tex:725
+object	DEnv	\Env	mac.tex:698	the book reuses Env
+object	DStrEnv	\StrEnv	mac.tex:703
+object	DTyEnv	\TyEnv	mac.tex:668
+object	DValEnv	\ValEnv	mac.tex:676
+object	FunctorClosure	\FunctorClosure	mac.tex:723
+object	Int	\Int	mac.tex:710	the interface; the overloading class Int is \INt (mac.tex:837)
+object	StrInt	\StrInt	mac.tex:685
+object	TyInt	\TyInt	mac.tex:688
+object	ValInt	\ValInt	mac.tex:694
+object	DSigEnv	\SigEnv	mac.tex:778
+object	DFunEnv	\FunEnv	mac.tex:775
+object	DBasis	\Basis	mac.tex:781
+object	IntBasis	\IntBasis	mac.tex:786
+object	BasExc	\BasExc	mac.tex:634	NB prints `BasExName'; 6.5 names the set so
+object	FAIL	\FAIL	mac.tex:638	\fail (640) and \Fail (639) print the same; the book mixes them
+# ---- metavariables (the `metavars' sections; base names) ----
+metavar	alpha	\alpha	latex
+metavar	t	\t	mac.tex:659	plain t; `t admits equality' etc. are prose
+metavar	is	\is	mac.tex:627
+metavar	tau	\tau	latex
+metavar	rho	\varrho	latex	the book's row-type variable is \varrho, never \rho
+metavar	theta	\theta	latex	\typefcn (mac.tex:741) is the same
+metavar	sigma	\sigma	latex	\tych (mac.tex:750) is the same
+metavar	beta	\beta	latex	4.5 only
+metavar	SE	\SE	mac.tex:704
+metavar	TE	\TE	mac.tex:669
+metavar	VE	\VE	mac.tex:677
+metavar	E	\E	mac.tex:699
+metavar	T	\T	mac.tex:660
+metavar	U	\U	mac.tex:661
+metavar	C	\C	mac.tex:714
+metavar	k	k	latex	\k (mac.tex:732) boxes it
+metavar	i	i	latex
+metavar	n	n	latex	\n (mac.tex:653) is the same
+metavar	m	m	latex
+metavar	f	\f	mac.tex:649
+metavar	g	g	latex
+metavar	A	A	latex
+metavar	a	\A	mac.tex:643	an address
+metavar	en	\e	mac.tex:644	prints `en'; the book's name for an exception name
+metavar	b	b	latex
+metavar	sv	\sv	mac.tex:645
+metavar	v	\V	mac.tex:662
+metavar	e	\exval	mac.tex:646	an exception value; prints e
+metavar	r	\r	mac.tex:656
+metavar	p	\p	mac.tex:655
+metavar	mem	\mem	mac.tex:651
+metavar	ens	\excs	mac.tex:647	prints `ens'
+metavar	s	\s	mac.tex:658
+metavar	Sigma	\sig	mac.tex:768	= \Sigma
+metavar	Phi	\funsig	mac.tex:772	= \Phi
+metavar	G	\G	mac.tex:779
+metavar	F	\F	mac.tex:776
+metavar	B	\B	mac.tex:782
+metavar	phi	\rea	mac.tex:809	= \varphi; the realisation
+metavar	I	\I	mac.tex:711
+metavar	SI	\SI	mac.tex:686
+metavar	TI	\TI	mac.tex:689
+metavar	VI	\VI	mac.tex:695
+metavar	IB	\IB	mac.tex:787
+metavar	B_STAT	\Bstat	mac.tex:783
+metavar	B_DYN	\Bdyn	mac.tex:784
+metavar	x	x	latex	4.2's generic map element
+# ---- identifier status constants (the book sets them in typewriter, \boxml{c}) ----
+status	#c	\isc	mac.tex:624
+status	#e	\ise	mac.tex:625
+status	#v	\isv	mac.tex:626
+# ---- constants of the language that rule text names ----
+const	ref	\REF	mac.tex:867	rule 99 writes `~\ml{ref}~'; rules 97/144/145/148 \REF
+const	nil	\NIL	mac.tex:866
+const	true	\TRUE	mac.tex:865
+const	false	\FALSE	mac.tex:864
+const	it	\IT	mac.tex:868
+const	unit	\UNIT	mac.tex:869
+const	exn	\EXCN	mac.tex:849	the type name; the metavariable class is ExName
+const	Match	{\tt Match}	latex	dyncor.tex:473 `[{\tt Match}]'; app3.tex:183
+const	Bind	\ml{Bind}	latex	dyncor.tex:695 `[\ml{Bind}]'
+const	bool	\BOOL	mac.tex:835
+const	int	\INT	mac.tex:836
+const	real	\REAL	mac.tex:838
+const	string	\STRING	mac.tex:851
+const	char	\CHAR	mac.tex:857
+const	word	\WORD	mac.tex:853
+const	list	\LIST	mac.tex:859
+const	'a	\atyvar	mac.tex:83
+const	''a	\aetyvar	mac.tex:87
+const	'b	\btyvar	mac.tex:84
+const	'c	\ctyvar	mac.tex:85
+const	1	{\tt 1}	latex	numeric labels in rule 100 and the APPLY cases
+const	2	{\tt 2}	latex
+# ---- operations (4.2-4.9, 5.1-5.6, 6.2-6.7, 7.2) ----
+op	type	\scontype	mac.tex:761	type(scon) -> \scontype(\scon)
+op	val	\sconval	mac.tex:762	val(scon) -> \sconval(\scon)
+op	Dom	\Dom	mac.tex:607
+op	Ran	\Ran	mac.tex:608
+op	Fin	\Fin	mac.tex:606
+op	-fin->	\finfun{A}{B}	mac.tex:609	the finite-map arrow of the object figures
+op	+	\plusmap{A}{B}	mac.tex:612	expands to `A + B'; a plain + is equivalent and the book uses both
+op	(+)	\oplus	latex
+op	tynames	\TyNamesFcn	mac.tex:797
+op	tyvars	\TyVarFcn	mac.tex:758	\TyVarsFcn (mac.tex:798) prints the same; the book uses both (rules 15, 83, 87, 89)
+op	of	\of{X}{Y}	mac.tex:792	X of Y
+op	apply	X(Y)	latex	C(longvid), B(funid), E(longtycon), s(a), r(lab): plain application
+op	in	\In	mac.tex:793	injection `X in Env' -> X\ \In\ \Env; rules 3, 59, 76 write {\rm\ in\ } (same glyphs)
+op	Clos	\cl{A}{X}	mac.tex:803	Clos_{C,valbind} VE -> \cl{\C,\valbind}{\VE}; Clos VE -> \cl{}{\VE}; Clos_A tau -> \cl{A}{\tau}
+op	Clos_	\cl{A}{X}	mac.tex:803	the loader's token for the subscripted closure
+op	arity	\arity	mac.tex:731
+op	Abs	\Abs	mac.tex:752
+op	APPLY	\APPLY	mac.tex:641
+op	Rec	\Rec	mac.tex:754
+op	Supp	\Supp	mac.tex:814
+op	Yield	\Yield	mac.tex:815
+op	Inter	\Inter	mac.tex:753
+op	|>	\downarrow	latex	cut-down E |> I -> \E\downarrow\I (dynmod.tex:118, rules 152-154)
+op	Lambda	\Lambda	latex	Lambda alpha^(k). tau -> \Lambda\alphak.\tau (\typefcnk, mac.tex:742)
+op	forall	\forall	latex	forall alpha^(k). tau -> \forall\alphak.\tau (\longtych, mac.tex:751); the quantifier of side conditions
+op	.	.	latex	the binder's dot
+op	substitution	X\{A/B\}	latex	tau{tau^(k)/alpha^(k)} -> \tau\{\tauk/\alphak\}
+op	Typeapp	\tauk\theta	latex	tau^(k) theta, the application of a type function (rule 46)
+op	scoped	{\rm scoped}	text	4.6 is prose; no macro
+op	nonexpansive	{\rm non-expansive}	text	4.7 prose
+op	reduced	{\rm reduced}	text	6.1 prose
+op	well-formed	\hbox{$X$ well-formed}	latex	statmod.tex:709
+op	admits	\hbox{$X$ admits equality}	latex	statmod.tex:836 writes `{\rm\ admits\ equality}'; 938 `\hbox{$\t$ admits equality, if some $\t_i$ does}'
+op	equality	equality	text	the word of the three prose conditions
+op	maximises	\mbox{$\TE$ maximises equality}	latex	statcor.tex:795
+op	respects	{\rm respects equality}	text	4.9 prose
+op	-	-	latex	negation in the APPLY cases
+op	/	/	latex	the union of results v/p (dyncor rulesecs), and division
+# ---- relations and set notation ----
+rel	=	=	latex
+rel	<>	\neq	latex
+rel	>	\succ	latex	sigma > tau: generalisation (4.5); E1 > E2: enrichment (5.5)
+rel	<	\prec	latex	E' < E: the right half of signature matching
+rel	>=	\geq	latex	Sigma >= E: instantiation (\siginst{A}{}{B}, mac.tex:819); Phi >= (E, (T') E') (\funsiginst, mac.tex:821); in `class Int >= {int}' (basis overloading) it is \supseteq (overloading.tex:37)
+rel	<=	\leq	latex	(1 <= i <= k)
+rel	notin	\notin	latex
+rel	in	\in	latex	membership; the injection is \In (op above)
+rel	subset	\subseteq	latex
+rel	includes	\supseteq	latex	5.5 enrichment, in prose
+rel	inter	\cap	latex
+rel	union	\cup	latex
+rel	\	\setminus	latex
+rel	x	\times	latex	Cartesian product
+rel	{}	\emptymap	mac.tex:610	the empty map or environment; as a set (U inter tyvars VE' = {}) it is \emptyset (latex)
+rel	{	\{	latex	a map or set in rule text: {lab |-> tau}, {t1, ..., tn}
+rel	}	\}	latex
+rel	|->	\mapsto	latex
+rel	;	;	latex	the separator of a map comprehension {x |-> e ; phi}
+rel	..	..	latex	`i = 1..n' (statmod.tex:933 writes `\;i = 1..n')
+rel	...	\cdots	latex	in rule text: `\quad\cdots\quad' between iterated premises (statcor.tex:849), `\E_1 + \cdots + \E_n'; {t1, ..., tn} uses \ldots (statmod.tex:934)
+rel	or	\hbox{$A$ or $B$}	latex	statcor.tex:1146
+rel	if	if	text	`admits equality, if t does'
+rel	does	does	text
+rel	some	some	text
+rel	not	not	text	`does not admit equality' (statmod.tex:822)
+rel	admit	admit	text
+rel	iff	iff	text	the define bodies
+rel	otherwise	otherwise	text
+# ---- judgements (the forms of 4.10, 5.7, 6.7, 7.3, 8) ----
+judgement	|-	\ts	mac.tex:826	= \vdash
+judgement	=>	\ra	mac.tex:830	= \Rightarrow
+judgement	|-STAT	\tsstat	mac.tex:828
+judgement	|-DYN	\tsdyn	mac.tex:827
+judgement	=/=>	\not\ra	latex	prog.tex:78: `\tsstat\topdec\not\ra'
+judgement	C |- atexp => tau	\C\ts\atexp\ra\tau	latex	every static Core form: inputs, \ts, the phrase, \ra, the outputs; outputs `VE, TE' as \VE,\TE and `(VE, tau)' as (\VE,\tau)
+judgement	C, tau |- conbind => VE	\C,\tau\ts\constrs\ra\VE	latex
+judgement	E |- exp => v/p	\E\ts\exp\ra\V/\p	latex	the dynamic forms with the packet alternative
+judgement	E, v |- match => v'/p/FAIL	\E,\V\ts\match\ra\V'/\p/\FAIL	latex
+judgement	|- typbind => TE	\ts\typbind\ra\TE	latex	no context
+judgement	s, E |- exp => v, s'	\s,\E\ts\exp\ra\V,\s'	latex	the state written out (rules 99, 100, 130, 148)
+judgement	B |- sigexp => Sigma	\B\ts\sigexp\ra\sig	latex	rule 65's form
+judgement	IB |- sigexp => I	\IB\ts\sigexp\ra\I	latex
+judgement	s, B |- program => B', s'	\s,\B\ts\program\ra\B',s'	latex	prog.tex:75
+judgement	B_STAT of B |-STAT topdec => B_STAT^(1)	\of{\Bstat}{\B}\tsstat\topdec\ra\Bstat^{(1)}	latex
+judgement	rulesec	\rulesec{Title}{judgement}	mac.tex:919	the section header: title left, the judgement boxed right
+# ---- layout glue of a rule ----
+glue	semrule	\semrule{label}{premises}{conclusion}	own	= \begin{equation}\label{..}\frac{..}{..}\end{equation}, the book's three lines
+glue	semrulenoted	\semrulenoted{label}{premises}{conclusion}{title}{note}	own	the reading hung off the equation number (render/rule15-54.pdf, style A')
+glue	premise-gap	\qquad	latex	two or more spaces between premises on one line
+glue	premise-line	\\	latex	a premise line break; the premises then sit in \begin{array}{c}..\end{array} (the book: c, l, rl, lr, ll; see structure.txt)
+glue	conclusion-line	\\	latex	a conclusion broken after \ra: \begin{array}{l}..\ra\\ \qquad ..\end{array} (rules 27-30, 81-83, 86, 182)
+glue	<	\langle	latex	first option
+glue	>	\rangle	latex
+glue	<<	\langle\langle	latex	second option
+glue	>>	\rangle\rangle	latex
+glue	<'>	\langle'\rangle	latex	the optional prime of rules 130, 184-186
+glue	<+ X>	\langle +\ X\rangle	latex	the book's spacing; rules 127-129, 176-180 write \langle+X\rangle
+glue	<;>	\langle\boxml{;}\rangle	mac.tex:240
+glue	[	[	latex	a packet [e] -> [\exval]; [Match] -> [{\tt Match}]
+glue	]	]	latex
+glue	(	(	latex	tuples and grouping in rule text
+glue	)	)	latex
+glue	,	,	latex	tuple and premise separators; rule 54 writes `\ ,\ ' between its two conditions
+glue	boxml	\boxml{...}	mac.tex:2	a phrase typed as a box: keywords and symbols plain, metavariables in $..$ (rule 15: \boxml{val $\tyvarseq$ $\valbind$})
+glue	mbox	\mbox{...}	latex	the other phrase shape: \mbox{\LET\ \dec\ \IN\ \exp\ \END} (= \letexp, mac.tex:189)
+glue	comments	\comments	mac.tex:918	`Comments:' before a description list of \item{(\ref{label})}; \comment (917) for one
+glue	production	\production{lhs}{rhs}{comment}	own	one row of a grammar figure; \alt{rhs}{comment} a further alternative; \grammargap the 6pt gap
+glue	grammarfig	grammarfig	own	the environment: the book's \halign to\textwidth (syncor.tex:508-567)
+glue	::=	::=	latex	the second column of a grammar row (math mode)
+glue	objectfig	objectfig	own	the object figures' displaymath array; \objectrow{lhs}{set}{comment}
+glue	==>	&	latex	a derived form: `form & equivalent' in the tabular of Figures 15-19
+glue	new	new	text	`(\vid\ new)', `($\strid_\nu$ new)' in Figures 15 and 18
+glue	distinct	distinct	text	Figure 17
+glue	^	^	latex	a superscript: Type^k -> \Type^k; tau^(k) -> \tau^{(k)} (deco below)
+glue	'	'	latex	a prime decoration (deco below)
+# ---- prose glue ----
+prose	comment	\bookprose{...}	own	the book's comment paragraph, emitted only with --book-prose (README)
+prose	reading	\semrulenoted	own	a reading is the note of its rule
+prose	erratum	\erratum{old}{new}	own	Rossberg's errata as marked changes, in mac.tex's \replacement style
+# ---- the initial bases and overloading (Appendices C, D, E) ----
+basis	B0	B_0	latex	app3.tex: `$B_0 = T_0, F_0, G_0, E_0$'
+basis	T0	T_0	latex
+basis	F0	F_0	latex
+basis	G0	G_0	latex
+basis	E0	E_0	latex
+basis	SE0	\SE_0	latex
+basis	TE0	\TE_0	latex	Figure 24 (static), 26 (dynamic): a |rll| tabular, \tycon & \mapsto ...
+basis	VE0	\VE_0	latex	Figure 25: a |rl|rl| tabular, NONFIX and INFIX columns with `Precedence n, left associative :' rows
+basis	s0	s_0	latex	dyncor.tex 6.3/6.5
+basis	tyname	{\rm TyName}	text	the `tyname bool : 0 equality' lines: app3.tex's table of T_0 (prose)
+basis	equality	equality	text
+basis	class	class	text	E.1 sets the classes as a \halign (overloading.tex:36-44): `class Int >= {int}' is \Int &\supseteq& \{\INT\}, `class WordInt = Word union Int' is \WordInt &=& \Word\cup\INt
+basis	default	default	text
+basis	Int	\INt	mac.tex:837	the overloading class (Figure 27, E.1 prose); the class table (overloading.tex:36-44) writes \Int (mac.tex:710), same glyphs; the interface class is \Int
+basis	Real	\Real	mac.tex:840
+basis	Word	\Word	mac.tex:854
+basis	String	\String	mac.tex:850
+basis	Char	\Char	mac.tex:856
+basis	WordInt	\WordInt	mac.tex:846
+basis	RealInt	\RealInt	mac.tex:847
+basis	Num	\Num	mac.tex:842
+basis	NumTxt	\NumTxt	mac.tex:844
+basis	realint	\REALINT	mac.tex:848	the type-name placeholders of Figure 27
+basis	wordint	\WORDINT	mac.tex:845
+basis	num	\NUM	mac.tex:841
+basis	numtxt	\NUMTEXT	mac.tex:843
+basis	abs	\boxml{abs}	mac.tex:2	Figure 27's identifiers
+basis	~	\NEG	mac.tex:876
+basis	div	\boxml{div}	mac.tex:2
+basis	mod	\boxml{mod}	mac.tex:2
+basis	BasVal	\BasVal	mac.tex:632	`BasVal = {=}' -> \BasVal=\{\boxml{=}\}
+basis	BasExc	\BasExc	mac.tex:634
+basis	option	\ml{option}	latex	the Basis Library's part (outside the book): typewriter names
+basis	order	\ml{order}	latex
+basis	NONE	\ml{NONE}	latex
+basis	SOME	\ml{SOME}	latex
+basis	LESS	\ml{LESS}	latex
+basis	EQUAL	\ml{EQUAL}	latex
+basis	GREATER	\ml{GREATER}	latex
+basis	Div	\ml{Div}	latex
+basis	Overflow	\ml{Overflow}	latex
+basis	Empty	\ml{Empty}	latex
+basis	Subscript	\ml{Subscript}	latex
+basis	Size	\ml{Size}	latex
+basis	Chr	\ml{Chr}	latex
+basis	Domain	\ml{Domain}	latex
+basis	Option	\ml{Option}	latex
+basis	Span	\ml{Span}	latex
+basis	Fail	\ml{Fail}	latex
+basis	|v|	|\V|	latex	the APPLY cases of Figure 27 are the Basis Library's, outside the book
+# ---- decorations: how a decorated metavariable is typeset ----
+deco	X'	\X'	latex	tau' -> \tau', VE'' -> \VE'', E''' -> \E'''; ty' -> \ty\,'
+deco	Xn	\X_n	latex	a trailing digit is a subscript: E1 -> \E_1, tau2 -> \tau_2, longstrid1 -> \longstrid_1
+deco	Xi	\X_i	latex	a trailing index letter i, k, m or n: taui -> \tau_i, longstridn -> \longstrid_n, tyk -> \ty_k, expm -> \exp_m
+deco	Xij	\X_{ij}	latex	atpat11 -> \atpat_{11}, atpatmn -> \atpat_{mn}
+deco	X^(k)	\X^{(k)}	latex	tau^(k) -> \tauk (mac.tex:734) or \tau^{(k)}; alpha^(k) -> \alphak (736); alpha^(k) t -> \alphakt (737); theta^(k) -> \thetak (739); t^(k) -> \tk (740)
+deco	X^(1)	\X^{(1)}	latex	B_STAT^(1) -> \Bstat^{(1)}
+deco	X/Y	\X/\Y	latex	a union of results: v'/p/FAIL -> \V'/\p/\FAIL; VE/FAIL -> \VE/\FAIL
+deco	strid1.....stridk.vid	\strid_1.\cdots.\strid_k.\vid	latex	\longstridk and \longtyconk (mac.tex:150-151) are the same shape
+deco	Xnu	\X_\nu	latex	the new strid of Figure 18: $\strid_\nu$

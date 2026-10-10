@@ -1,0 +1,468 @@
+spec/doc/structure.txt -- the structure of the document the backend follows
+===========================================================================
+
+The document backend (M8, D9 of docs/plans/specification.md) emits the
+formal content of The Definition of Standard ML (Revised) in the book's own
+order and shapes, from the spec files spec/sml97/{core,modules,programs}.rs,
+over the book's mac.tex (preamble.tex, own.tex, names.txt).  This file says,
+for every part of the book, where it is in the sources, what it holds, and
+which spec section and names it is generated from.
+
+Conventions.  B = the book's sources, referenced by path, never copied
+(README.md): /home/ruud/The-Definition-of-Standard-ML-Revised, the
+--book-sources directory.  `file:line' is a line of B's file as it stands;
+the lines are those of the 1997 text, i.e. of the live branch of the
+\replacement/\insertion/\deletion switches (section 5; book-live.pl is the
+filter that chose them and keeps line numbers).  `p.N' is the printed page
+of root.pdf (A4, 132 pages; the rules' pages from root.aux).  `rule N' is
+the book's equation number (1-189), which is the spec's rule number.
+`<- spec' names the section of the spec file the item is generated from.
+The prose of the book (the chapters' text, the object sections, the
+comments) is not generated: it is `stored text' (D9), pulled from the
+sources by line behind the --book-prose switch; its lines are listed so
+that the puller can find it, and the backend's own commentary takes its
+place otherwise.
+
+
+1. Chapter order (root.tex:95-129) and the sections of each
+------------------------------------------------------------
+
+Front matter: root.tex:4-93 (title, copyright, contents, preface.tex).  The
+backend emits its own title page: the title, the attribution of the formal
+content to the book and its authors, the licence (CC BY-NC-SA 3.0) and the
+Rune commentary's own notice; a table of contents.  Not from the sources.
+
+1  Introduction            intro.tex (127 lines)                   prose
+2  Syntax of the Core      syncor.tex                               <- core.rs syntax, grammar
+   2.1 Reserved Words               4-20      prose + the list    <- syntax reserved
+   2.2 Special constants            21-137    prose               (reading E.scon, int.width beside)
+   2.3 Comments                     138-148   prose
+   2.4 Identifiers                  149-298   prose; Figure 1 at 174-190
+   2.5 Lexical analysis             299-306   prose
+   2.6 Infixed operators            307-374   prose               <- fixity (the rules of 2.6)
+   2.7 Derived Forms                375-388   prose               -> Appendix A
+   2.8 Grammar                      389-571   prose; Figures 2, 3, 4
+   2.9 Syntactic Restrictions       572-601   the numbered list   <- restriction 2.9.*
+3  Syntax of Modules       synmod.tex                               <- modules.rs syntax, grammar
+   3.1 Reserved Words               14-23                         <- syntax reserved
+   3.2 Identifiers                  24-33
+   3.3 Infixed operators            34-55
+   3.4 Grammar for Modules          56-156    Figures 5, 6, 7, 8
+   3.5 Syntactic Restrictions       157-298   the list            <- restriction 3.5.*, 3.4.topdec
+   (3.6 Closure Restrictions, 300-363, is 1990 text: \deletion{\thenoclosurerestriction}, synmod.tex:299)
+4  Static Semantics for the Core   statcor.tex                     <- core.rs semantics static
+   4.1 Simple Objects               12-94     prose; Figure 9     <- objects (TyVar, TyName, IdStatus)
+   4.2 Compound Objects             95-172    prose; Figure 10    <- objects (Type .. Context); define Dom, Ran, +, tynames, tyvars
+   4.3 Projection, Injection and Modification  173-240  prose    <- define `of', `in', +, (+)
+   4.4 Types and Type functions     241-285   prose               <- define admits equality, arity, application, substitution
+   4.5 Type Schemes                 286-319   prose               <- define sigma > tau, sigma > sigma'
+   4.6 Scope of Explicit Type Variables  320-419  prose           <- define scoped (builtin)
+   4.7 Non-expansive Expressions    420-454   prose + the nexp grammar   <- define nonexpansive
+   4.8 Closure                      455-495   prose               <- define Clos
+   4.9 Type Structures and Type Environments  496-553  prose      <- define well-formed, respects, maximises, Abs
+   4.10 Inference Rules             554-1342  intro 555-602; the rule sections of section 3   <- judgement, rule 1-49
+   4.11 Further Restrictions        1343-1411 the numbered list   <- restriction 4.11.*, readings 4.11.*
+   (4.12 Principal Environments, 1413-1459, is 1990 text: \deletion{\theprincipalenv}, statcor.tex:1412; G.8 of whatisnew.tex discusses it)
+5  Static Semantics for Modules    statmod.tex                     <- modules.rs semantics static
+   5.1 Semantic Objects             3-181     prose; Figure 11    <- objects; define `of', B(..), +, (+), tynames
+   5.2 Type Realisation             182-230   prose               <- define Supp, Yield, phi(A)
+   5.3 Signature Instantiation      231-251   prose               <- define Sigma >= E
+   5.4 Functor Signature Instantiation  252-272  prose            <- define Phi >= (E, (T') E')
+   5.5 Enrichment                   273-315   prose               <- define E1 > E2
+   5.6 Signature Matching           316-419   prose               <- define Sigma >= E' < E
+   5.7 Inference Rules              420-1409  intro 421-465; the rule sections   <- judgement, rule 50-89
+   (5.2 Consistency, 5.3 Well-formedness, 5.4 Admissibility, 5.6 Type Explication of 1990 at 95-181, 224-230: deleted)
+6  Dynamic Semantics for the Core  dyncor.tex                      <- core.rs semantics dynamic
+   6.1 Reduced Syntax               2-25      prose               <- define reduced (builtin)
+   6.2 Simple Objects               26-63     prose; Figure 12    <- objects (Addr .. FAIL)
+   6.3 Compound Objects             64-125    prose; Figure 13    <- objects (Val .. DValEnv); define s(a), s + ..
+   6.4 Basic Values                 126-152   prose               <- define APPLY; basis dynamic BasVal
+   6.5 Basic Exceptions             153-225   prose               <- define Match, Bind; basis dynamic BasExc, s0
+   6.6 Function Closures            226-256   prose               <- define Rec
+   6.7 Inference Rules              257-1040  intro 258-329 (the state and exception conventions); the rule sections   <- convention, judgement, rule 90-149
+7  Dynamic Semantics for Modules   dynmod.tex                      <- modules.rs semantics dynamic
+   7.1 Reduced Syntax               3-30      prose
+   7.2 Compound Objects             31-158    prose; Figure 14; the cut-down at 118   <- objects; define Inter, |>, IB(..), +
+   7.3 Inference Rules              159-646   intro 160-181; the rule sections   <- judgement, rule 150-186
+8  Programs                prog.tex                                 <- programs.rs
+   intro 2-74 (StaticBasis, DynamicBasis, the basis as a pair, the sentence form)   <- objects, define
+   the rule section (Programs) 75-113                             <- judgement, rule 187-189
+   Core language Programs (unnumbered) 114-130  prose              <- the grammar's note
+A  Appendix: Derived Forms          app1.tex   Figures 15-19 (section 4)   <- derived
+B  Appendix: Full Grammar           app2.tex   Figures 20-23              <- grammar + derived
+C  Appendix: The Initial Static Basis   app3.tex   T_0 and Figures 24-25  <- basis static, fixity
+D  Appendix: The Initial Dynamic Basis  app4.tex   VE_0 and Figure 26     <- basis dynamic
+E  Overloading                      overloading.tex   the classes, Figure 27   <- basis overloading, readings E.*
+F  Appendix: The Development of ML  app5.tex   prose                      not generated (D9)
+G  What's New?                      whatisnew.tex (843 lines)   prose    not generated; the Rune layer's Deviations table takes its place
+   References                        root.tex:133 (tofte.bib, bob.bib)
+
+
+2. The figures (27)
+-------------------
+
+Each: number, caption, source lines of the figure environment, what it
+holds, and the spec items it is generated from.  The four grammar shapes
+are set with own.tex's grammarfig/production/alt/grammargap (the book's
+\halign to\textwidth, four columns: lhs, ::=, rhs, comment, with a 6pt gap
+between phrase classes); the six object figures with objectfig/objectrow
+(the book's displaymath array); the appendix tables are LaTeX tabulars with
+the column specifications noted.
+
+ 1  Identifiers                           syncor.tex:174-190  [b]  halign of 3 columns: class name, description, `long'
+    rows: VId value identifiers long; TyVar type variables; TyCon type constructors long; Lab record labels; StrId structure identifiers long
+    <- core.rs syntax `class' lines (vid, tyvar, tycon, lab, strid; the long ones by the `strid.*' definitions)
+ 2  Core Phrase Classes                   syncor.tex:397-430  [t]  halign of 2 columns, 16 rows in 4 groups (2mm gaps after Mrule, ExBind, Pat)
+    <- core.rs grammar: the 16 phrase classes; the descriptions are the judgement titles of 4.10 in lower case (Atomic Expressions -> atomic expressions)
+ 3  Grammar: Patterns and Type expressions   syncor.tex:463-505  [h]   atpat (5 alternatives), patrow (2), pat (5), ty (5), tyrow (1)
+    <- core.rs grammar lines `(* Figure 3 *)' atpat .. tyrow; the comments column is the spec's quoted names
+    Note: tyseq and tyvarseq (the Xseq convention, 2.8) are prose in the book (syncor.tex:431-462), not figure rows
+ 4  Grammar: Expressions, Matches, Declarations and Bindings   syncor.tex:508-569  [t]   atexp (5), exprow (1), exp (7), match, mrule, dec (13), valbind (2), typbind, datbind, conbind, exbind (2)
+    <- core.rs grammar `(* Figure 4 *)' atexp .. exbind.  The datatype replication row is \datatyperepldec (mac.tex:223) whose \EQ prints `-=-': the book's defect; the backend emits \ml{=} (render/REPORT.md section 5)
+ 5  Modules Phrase Classes                synmod.tex:62-94   [t]  halign of 2 columns, 16 rows in 3 groups (blank rows after StrBind, StrDesc) + FunDec, FunBind, TopDec
+    <- modules.rs grammar: the 16 classes; descriptions as for Figure 2
+ 6  Grammar: Structure and Signature Expressions   synmod.tex:119-155  [h]   strexp (6), strdec (5), strbind, sigexp (3; the `where type' alternative on two lines, 143-144, with \rlap and \hskip13mm), sigdec, sigbind
+    <- modules.rs grammar `(* Figure 6 *)'
+ 7  Grammar: Specifications              synmod.tex:182-225  [t]   spec (11; the sharing row on two lines, 200, with `(n >= 2)'), valdesc, typdesc, datdesc, condesc, exdesc, strdesc
+    <- modules.rs grammar `(* Figure 7 *)'
+ 8  Grammar: Functors and Top-level Declarations   synmod.tex:274-296  [h]   fundec, funbind (the option on a second line, 283), topdec (3); then the Restriction paragraph in a \noalign (288-289)
+    <- modules.rs grammar `(* Figure 8 *)'; restriction 3.4.topdec
+ 9  Simple Semantic Objects (static)      statcor.tex:38-70   [h]  displaymath array{rcll}: alpha or tyvar in TyVar (type variables); t in TyName (type names); is in IdStatus = {c, e, v} (identifier status descriptors)
+    <- core.rs objects (static) TyVar, TyName, IdStatus
+10  Compound Semantic Objects (static)    statcor.tex:121-156 [h]  array{rcl}, 15 rows: tau in Type = TyVar u RowType u FunType u ConsType; (tau1,..,tauk) or tau^(k) in Type^k; (alpha1,..,alphak) or alpha^(k) in TyVar^k; rho in RowType = Lab -fin-> Type; tau -> tau' in FunType = Type x Type; ConsType = U_k ConsType^(k); tau^(k) t in ConsType^(k) = Type^k x TyName^(k); theta or Lambda alpha^(k).tau in TypeFcn = U_k TyVar^k x Type; sigma or forall alpha^(k).tau in TypeScheme = U_k TyVar^k x Type; (theta, VE) in TyStr = TypeFcn x ValEnv; SE in StrEnv = StrId -fin-> Env; TE in TyEnv = TyCon -fin-> TyStr; VE in ValEnv = VId -fin-> TypeScheme x IdStatus; E or (SE, TE, VE) in Env = StrEnv x TyEnv x ValEnv; T in TyNameSet = Fin(TyName); U in TyVarSet = Fin(TyVar); C or T, U, E in Context = TyNameSet x TyVarSet x Env
+    <- core.rs objects (static) Type .. Context.  Layout: the `X or Y' left-hand sides come from the spec's `Object metavar ::= ...' and `= ...' forms; the union `U_{k>=0}' is the book's rendering of the spec's `(* the union over k >= 0 *)' comment
+11  Further Compound Semantic Objects     statmod.tex:11-47   [h]  array{rcl}: Sigma or (T)E in Sig = TyNameSet x Env; Phi or (T)(E,(T')E') in FunSig = TyNameSet x (Env x Sig); G in SigEnv = SigId -fin-> Sig; F in FunEnv = FunId -fin-> FunSig; B or T,F,G,E in Basis = TyNameSet x FunEnv x SigEnv x Env
+    <- modules.rs objects (static) Sig .. Basis (Realisation is 5.2's prose, not a row)
+12  Simple Semantic Objects (dynamic)     dyncor.tex:31-45    [h]  array{rclr}: a in Addr (addresses); en in ExName (exception names); b in BasVal (basic values); sv in SVal (special values); {FAIL} (failure)
+    <- core.rs objects (dynamic) Addr, ExName, BasVal, SVal, FAIL
+13  Compound Semantic Objects (dynamic)   dyncor.tex:86-113   [t]  array{rcl}: v in Val = {:=} u SVal u BasVal u VId u (VId x Val) u ExVal u Record u Addr u FcnClosure (three rows); r in Record = Lab -fin-> Val; e in ExVal = ExName u (ExName x Val); [e] or p in Pack = ExVal; (match, E, VE) in FcnClosure = Match x Env x ValEnv; mem in Mem = Addr -fin-> Val; ens in ExNameSet = Fin(ExName); (mem, ens) or s in State = Mem x ExNameSet; (SE, TE, VE) or E in Env = StrEnv x TyEnv x ValEnv; SE in StrEnv = StrId -fin-> Env; TE in TyEnv = TyCon -fin-> ValEnv; VE in ValEnv = VId -fin-> Val x IdStatus
+    <- core.rs objects (dynamic) Val .. DValEnv (the D- names print as the book's)
+14  Compound Semantic Objects (dynamic Modules)   dynmod.tex:35-59  [h]  array{rcl}: (strid:I, strexp, B) in FunctorClosure = (StrId x Int) x StrExp x Basis (two rows); I or (SI, TI, VI) in Int = StrInt x TyInt x ValInt; SI in StrInt = StrId -fin-> Int; TI in TyInt = TyCon -fin-> ValInt; VI in ValInt = VId -fin-> IdStatus; G in SigEnv = SigId -fin-> Int; F in FunEnv = FunId -fin-> FunctorClosure; (F, G, E) or B in Basis = FunEnv x SigEnv x Env; (G, I) or IB in IntBasis = SigEnv x Int
+    <- modules.rs objects (dynamic)
+15  Derived forms of Expressions          app1.tex:107-223   tabular{|l|l|l}: Derived Form | Equivalent Form | side note; 11 rows under `Expressions exp' (two-line forms for if, sequence, let, while)
+    <- core.rs derived atexp (3), exp (8)
+16  Derived forms of Patterns and Type Expressions   app1.tex:224-273   tabular{|l|l|l}: Patterns pat (3), Pattern Rows patrow (1), Type Expressions ty (1)
+    <- core.rs derived atpat (3), patrow (1), ty (1)
+17  Derived forms of Function-value Bindings and Declarations   app1.tex:274-375   tabular{|l|l|}: the fvalbind block (m clauses) with its side note `(m,n >= 1; vid1..vidn distinct and new)'; Declarations dec (3: fun, datatype withtype, abstype withtype) with `(see note in text concerning datbind')'
+    <- core.rs derived fvalbind, dec (3); the note is app1.tex:10-106's prose
+18  Derived forms of Functors, Structure Bindings and Programs   app1.tex:379-466   tabular{|l|l|}: Structure Bindings strbind (2), Structure Expressions strexp (1), Functor Bindings funbind (4, each on 2-3 lines; `(strid_nu new)'), Programs program (1)
+    <- modules.rs derived strbind, strexp, funbind; programs.rs derived program
+19  Derived forms of Specifications and Signature Expressions   app1.tex:468-507   tabular{|l|l|}: Specifications spec (4: type abbreviation, multiple type, include sigid1..n, sharing longstrid), Signature Expressions sigexp (1: where type .. and type)
+    <- modules.rs derived spec (4), sigexp (1); the note on longtycon_1..m is the prose of the derived line's comment
+20  Grammar: Expressions and Matches (full)   app2.tex:85-143  [h]   atexp (with #lab, (), tuples, lists, sequences, let with sequence), exprow, appexp, infexp, exp (with andalso, orelse, if, while, case), match, mrule
+    <- core.rs grammar + derived; NB appexp and infexp are Appendix B's own classes (the precedence of application and infixing): not in core.rs; the backend needs them (open)
+21  Grammar: Declarations and Bindings (full)   app2.tex:145-217  [h]   dec (with fun, withtype forms; `n >= 1' on the directives), valbind, fvalbind (the m-clause block with `See also note below'), typbind, datbind, conbind, exbind; then the Note on infixed fvalbind (204-214)
+22  Grammar: Patterns (full)              app2.tex:219-261  [h]   atpat (with (), tuples, lists), patrow (with the `label as variable' form), pat
+23  Grammar: Type expressions (full)      app2.tex:263-284  [h]   ty (with the tuple type), tyrow
+24  Static TE_0                           app3.tex:131-162  [h]   tabular{|rll|}: head row `tycon |-> (theta, {vid1 |-> (sigma1, is1), ..., vidn |-> (sigman, isn)}) (n >= 0)'; rows unit, bool, int, word, real, string, char, list, ref, exn
+    <- core.rs basis static TE0 (10 lines).  NB the spec's comment says Figure 23: the book's numbers are 24 (TE_0), 25 (VE_0), 26 (dynamic TE_0), 27 (overloading)
+25  Static VE_0                           app3.tex:165-200  [h]   tabular{|rl|rl|}: NONFIX column (ref, nil, true, false, Match, Bind) and INFIX column (`Precedence 5, right associative :' ::; `Precedence 4, left associative :' =; `Precedence 3, left associative :' :=); then the Note on ty1 * ty2
+    <- core.rs basis static VE0 (9 lines) with their `infixr 5' marks; fixity
+26  Dynamic TE_0                          app4.tex:252-276  [h]   tabular{|rll|}: head row `tycon |-> {vid1 |-> (v1, is1), ...} (n >= 0)'; rows unit .. exn
+    <- core.rs basis dynamic TE0 (10 lines)
+27  Overloaded identifiers                overloading.tex:78-125   tabular{|rl|rl|}: NONFIX (abs, ~) and INFIX (Precedence 7: div, mod, *, /; 6: +, -; 4: <, >, <=, >=) with `var |-> set of monotypes' head rows
+    <- core.rs basis overloading VE0 (12 lines); the result types of <, >, <=, >= print as numtxt in the book (the spec writes bool: its comment notes the book's slip)
+
+Tables outside the figures:
+  app3.tex:9       T_0 = {bool, int, real, string, char, word, list, ref, exn} as a display       <- basis static T0, tyname lines (arity, equality: prose at 10-17)
+  app3.tex:1-20    B_0 = T_0, F_0, G_0, E_0; F_0 = G_0 = SE_0 = {} (prose)                           <- basis static F0, G0, SE0
+  app4.tex:4-14    B_0 = F_0, G_0, E_0; VE_0 as a display of 9 maplets (10-14)                        <- basis dynamic VE0
+  app4.tex:15-250  BasVal = {=}, APPLY of =, BasExc, s_0 (prose; the \deletion{\thelibrary} parts are the 1990 I/O)   <- basis dynamic BasVal, BasExc, s0, APPLY cases
+  overloading.tex:36-44   the overloading classes as a \halign (Int ⊇ {int} ... NumTxt = ...)         <- basis overloading `class' lines
+  overloading.tex:54-56, 72-77   the default types; E.2's text                                        <- basis overloading `default'; readings E.default, E.scon, E.negation
+
+
+3. The rule sections (73 \rulesec headers, rules 1-189)
+--------------------------------------------------------
+
+Each: the \rulesec title and its judgement as the book sets it, the rules
+in order (number: the line of \begin{equation}, [label] where the book has
+one, p.N), then the comments: the line of \comments/\comment and the
+\item{(\ref{..})} lines (the rule they discuss), through \end{description}.
+A `\comment' without a list is one paragraph from that line to the next
+blank line.  The spec's judgement declaration and its quoted name are the
+same title; the spec's rule names are not printed (the book has no rule
+names), they are the labels of the generated \semrule.
+
+4.10 (statcor.tex; intro 555-602)                                      <- core.rs `semantics static' judgements
+  Atomic Expressions      \C\vdash\atexp\ra\tau             603   1:606 [sconexp-rule] p.24; 2:616 [varexp-rule]; 3:635; 4:646 [let-rule]; 5:652
+                          comments 657-672: (2) 662, (4) 667
+  Expression Rows         \C\ts\labexps\ra\varrho           674   6:675
+  Expressions             \C\ts\exp\ra\tau                  682   7:685 [atexp-rule] p.24; 8:691; 9:697 [typedexp-rule] p.25; 10:703; 11:709 [raiseexp-rule]; 12:715
+                          comments 720-735: (7) 722, (9) 725, (11) 732
+  Matches                 \C\ts\match\ra\tau                738   13:739
+  Match Rules             \C\ts\mrule\ra\tau                744   14:750 [mrule-rule] p.25;  \comment 755 (one paragraph)
+  Declarations            \C\ts\dec\ra\E                    765   15:774 [valdec-rule] p.26; 16:785; 17:791 [datatypedec-rule]; 18:802 [datatyperepldec-rule]; 19:810 [abstypedec-rule]; 20:827 [exceptiondec-rule]; 21:834; 22:847; 23:856; 24:863
+                          comments 868-924: (15) 870, (17) 898, (18) 911, (19) 914, (20) 916
+  Value Bindings          \C\ts\valbind\ra\VE               928   25:930 [valbind-rule] p.27; 26:942 [recvalbind-rule]
+                          comments 947-961: (25) 949, (26) 953
+  Type Bindings           \C\ts\typbind\ra\TE               963   27:965;  \comment 976
+  Datatype Bindings       \C\ts\datbind\ra\VE,\TE           980   28:995;  \comment 1009
+  Constructor Bindings    \C,\tau\ts\constrs\ra\VE          1013 (inside \replacement{\thece})   29:1026;  \comment 1038
+  Exception Bindings      \C\ts\exnbind\ra\VE               1042 (inside \replacement{\theidstatus})   30:1078 [exnbind1-rule] p.28; 31:1098 [exnbind2-rule] p.29
+                          comments 1104-1119: (30) 1107, (30),(31) 1114
+  Atomic Patterns         \C\ts\atpat\ra(\VE,\tau)          1126  32:1129; 33:1135; 34:1145 [varpat-rule] p.29; 35:1156 [constpat-rule]; 36:1171; 37:1178
+                          comments 1183-1189: (34) 1186
+  Pattern Rows            \C\ts\labpats\ra(\VE,\varrho)     1191  38:1193; 39:1207 [longlab-rule] p.29
+                          \comment 1222 + description 1223-1226: (39) 1224
+  Patterns                \C\ts\pat\ra(\VE,\tau)            1232  40:1233; 41:1244; 42:1258; 43:1273 [layeredpat-rule] p.30   (no comments)
+  Type Expressions        \C\ts\ty\ra\tau                   1291  44:1292; 45:1298; 46:1304 [constype-rule] p.30; 47:1314; 48:1320
+                          \comments 1325 (a paragraph on 44-48, no list)
+  Type-expression Rows    \C\ts\labtys\ra\varrho            1332  49:1334;  \comment 1339
+5.7 (statmod.tex; intro 421-465)                                       <- modules.rs `semantics static'
+  Structure Expressions   \B\ts\strexp\ra\E                 467 (replacement)   50:472 [generative-strexp-rule] p.35; 51:482; 52:489 [transparent-constraint-rule]; 53:497 [opaque-constraint-rule]; 54:519 [functor-application-rule]; 55:537 [letstrexp-rule]
+                          comments 542-588: (54) 554 (after \oldpagebreak 553; 544-552 hold the 1990 items), (55) 582
+  Structure-level Declarations   \B\ts\strdec\ra\E          591   56:599 [dec-rule] p.36; 57:607; 58:614; 59:622; 60:629   (no comments)
+  Structure Bindings      \B\ts\strbind\ra\SE               649   61:662 [structure-binding-rule] p.36   (no comments)
+  Signature Expressions   \B\ts\sigexp\ra\E                 686   62:687 [encapsulating-sigexp-rule] p.36; 63:697 [signature-identifier-rule]; 64:703 [wheretype-rule]
+                          comments 715-731: (63) 725 (717-724 are 1990 text)
+  (untitled)              \B\ts\sigexp\ra\sig               733   65:741 [topmost-sigexp-rule] p.37;  \comment 747 (after \end{equation} on the same line)
+                          <- modules.rs judgement `B |- sigexp => Sigma' (the second form, keyed by the output class)
+  Signature Declarations  \B\ts\sigdec\ra\G                 763   66:764 [single-sigdec-rule] p.37
+  Signature Bindings      \B\ts\sigbind\ra\G                793   67:794 [sigbind-rule] p.37
+  Specifications          \B\ts\spec\ra\E                   807   68:808 [valspec-rule] p.37; 69:819 [typespec-rule]; 70:834 [eqtypspec-rule]; 71:847 [datatypespec-rule]; 72:857 [datatypereplspec-rule] p.38; 73:870 [exceptionspec-rule]; 74:876; 75:908 [inclspec-rule]; 76:914; 77:925 [seqspec-rule]; 78:931 [sharspec-rule]
+                          comments 943-964: (68) 945, (69) 947, (73) 956, (77) 961
+  Value Descriptions      \C\ts\valdesc\ra\VE               967   79:975
+  Type Descriptions       \C\ts\typdesc\ra\TE               983   80:991 [typdesc-rule] p.39;  \comment 1000
+  Datatype Descriptions   \C\ts\datdesc\ra\VE,\TE           1007  81:1018 [datdesc-rule] p.39
+  Constructor Descriptions   \C,\tau\ts\condesc\ra\VE       1033 (replacement)   82:1045
+  Exception Descriptions  \C\ts\exndesc\ra\VE               1059 (replacement)   83:1071 [exndesc-rule] p.39
+  Structure Descriptions  \B\ts\strdesc\ra\SE               1083  84:1089 [strdesc-rule] p.39
+  (Sharing Equations 1097-1153, Functor Specifications 1154-1189, Functor Descriptions, Functor Signature Expressions 1190-1218: 1990 text, deleted)
+  Functor Declarations    \B\ts\fundec\ra\F                 1219  85:1220 [singfundec-rule] p.40
+  Functor Bindings        \B\ts\funbind\ra\F                1250  86:1272 [funbind-rule] p.40;  \comment 1292
+  Top-level Declarations  \B\ts\topdec\ra\B'                1306  87:1314 [strdectopdec-rule] p.40; 88:1330; 89:1346 [fundectopdec-rule]
+                          comments 1355-1367: (87)-(89) 1364 (1356-1362 are 1990 text)
+6.7 (dyncor.tex; intro 258-329: the state convention 6.7 and the exception convention)   <- core.rs `semantics dynamic', convention state, packets
+  Atomic Expressions      \E\ts\atexp\ra\V/\p               330   90:331; 91:353 [varexp-dyn-rule] p.45; 92:360; 93:367; 94:373
+                          comments 378-392: (91) 383
+  Expression Rows         \E\ts\labexps\ra\r/\p             394   95:395;  \comment 400
+  Expressions             \E\ts\exp\ra\V/\p                 405   96:406; 97:416 [conapp-dyn-rule] p.46; 98:422; 99:427 [refapp-dyn-rule]; 100:436 [assapp-dyn-rule]; 101:450; 102:457 [closapp-dyn-rule] p.47; 103:467 [closapp-dyn-rule1]; 104:479 [handlexp-dyn-rule1]; 105:485 [handlexp-dyn-rule2]; 106:491 [handlexp-dyn-rule3]; 107:497; 108:503 [fnexp-dyn-rule]
+                          comments 508-536: (99) 510, (97) 515, (104) 525, (106) 530, (108) 533
+  Matches                 \E,\V\ts\match\ra\V'/\p/\FAIL     540   109:541; 110:547; 111:558;  \comment 562 (on the same line as \end{equation})
+  Match Rules             \E,\V\ts\mrule\ra\V'/\p/\fail     568   112:569; 113:575
+  Declarations            \E\ts\dec\ra\E'/\p                584   114:590; 115:596; 116:602; 117:614; 118:623; 119:643; 120:649; 121:663; 122:672; 123:678
+  Value Bindings          \E\ts\valbind\ra\VE/\p            686   124:687; 125:694; 126:700
+  Type Bindings           \ts\typbind\ra\TE                 707   127:708
+  Datatype Bindings       \ts\datbind\ra\VE,\TE             714   128:715
+  Constructor Bindings    \ts\constrs\ra\VE                 720   129:721
+  Exception Bindings      \E\ts\exnbind\ra\VE/\p            733 (replacement)   130:742 [exnbind-dyn-rule1]; 131:756
+                          comments 762-767: (130) 764
+  Atomic Patterns         \E,\V\ts\atpat\ra\VE/\fail        771   132:772; 133:778; 134:784 [sconpat-dyn-rule2]; 135:794; 136:821; 137:831 [exconapat-dyn-rule2]; 138:838; 139:851
+                          comments 862-874: (134) 864
+  Pattern Rows            \E,\r\ts\labpats\ra\VE/\fail      876   140:877; 141:884 [longlab-dyn-rule1]; 142:890 [longlab-dyn-rule2]
+                          comments 897-901: (141) 899
+  Patterns                \E,\V\ts\pat\ra\VE/\fail          919   143:920; 144:940; 145:955 [conpat-dyn-rule2]; 146:976; 147:990 [exconpat-dyn-rule2]; 148:996; 149:1012
+                          comments 1030-1040: (145) 1032
+7.3 (dynmod.tex; intro 160-181)                                        <- modules.rs `semantics dynamic'
+  Structure Expressions   \B\ts\strexp\ra \E/\p             182   150:183; 151:189; 152:195; 153:200; 154:215 [functor-application-dyn-rule] p.56; 155:227
+                          comments 232-240: (154) 234
+  Structure-level Declarations   \B\ts\strdec\ra\E/\p       242   156:244; 157:251; 158:258; 159:266; 160:273
+  Structure Bindings      \B\ts\strbind\ra\SE/\p            280   161:299
+  Signature Expressions   \IB\ts\sigexp\ra\I                314   162:315; 163:321
+  Signature Declarations  \IB\ts\sigdec\ra\G                327   164:328
+  Signature Bindings      \IB\ts\sigbind\ra\G               347   165:348
+  Specifications          \IB\ts\spec\ra\I                  358   166:364; 167:371; 168:376; 169:382; 170:389; 171:400; 172:410 [structurespec-dyn-rule] p.57; 173:438; 174:444; 175:455 [seqspec-dyn-rule] p.58
+  Value Descriptions      \ts\valdesc\ra\VI                 479 (replacement)   176:485
+  Type Descriptions       \ts\typdesc\ra\TI                 493   177:494
+  Datatype Descriptions   \ts\datdesc\ra\VI, \TI            501   178:502
+  Constructor Descriptions   \ts\condesc\ra\VI              507   179:508
+  Exception Descriptions  \ts\exndesc\ra\VI                 514 (replacement)   180:520
+  Structure Descriptions  \IB\ts\strdesc\ra\SI              526 (replacement)   181:531
+  Functor Bindings        \B\ts\funbind\ra\F                539   182:558  (the book prints \IB in the option and the conclusion: the typo the spec's comment notes; an \erratum site)
+  Functor Declarations    \B\ts\fundec\ra\F                 574   183:575
+  Top-level Declarations  \B\ts\topdec\ra\B'/\p             597   184:620; 185:628; 186:637  (the conclusion's B'<'> for B' + B'': an \erratum site, Rossberg's list)
+8 (prog.tex)                                                           <- programs.rs
+  Programs                \s,\B\ts\program\ra\B',s'         75    187:76 [fail-elab-prog-rule] p.61; 188:83 [dyn-exc-prog-rule]; 189:93 [success-prog-rule]
+                          comments 104-113: (187) 106, (188) 108
+
+The labels above (63 of the 189 rules; root.aux) are the ones the comments
+refer to by \ref; the backend should use them as the \semrule labels and
+invent `rule-N' for the rest.
+
+
+4. The appendix tables
+----------------------
+
+Appendix A (app1.tex): prose 2-106 (the note on datbind' at 70-106, the
+`it' binding of programs), then Figures 15-19 as in section 2.  Each row
+is a `derived' line of the spec: the derived form in the left column, the
+equivalent form in the right, the side condition (`n >= 2', `vid new') in
+a third column or under the block.  The multi-line forms (if, sequence,
+let, while, fvalbind, the functor bindings, the sharing spec, the where
+type chain) break where the book breaks them.
+Appendix B (app2.tex): prose 2-84 (the full grammar's conventions,
+precedence of the derived forms, the closed 1990 remarks), Figures 20-23.
+The Modules part of the full grammar is Figures 6-8 with Figures 18-19's
+forms (app2.tex:10, a \replacement).
+Appendix C (app3.tex): the prose and T_0 (1-20), Figure 24 (TE_0), Figure
+25 (VE_0 with the fixity rows).  The 1990 I/O tables (67-91, 93-127) are
+\deletion{\thelibrary}.
+Appendix D (app4.tex): prose with VE_0, BasVal, APPLY, BasExc, s_0
+(1-250; the 1990 I/O at 16-250 under \deletion{\thelibrary}), Figure 26.
+Appendix E (overloading.tex): prose 3-28; E.1 the classes (36-44) and the
+default types (54-56); E.2 the identifiers, Figure 27 (78-125).
+
+
+5. Where the 1997 text replaces the 1990 one
+---------------------------------------------
+
+mac.tex:928-982 defines 27 counters (fixtypos, noimptypes, typabbr,
+nostrsharing, newpreface, noinfixinspec, nofuncspec, noeqtypespec,
+nolocalspec, library, ce, noopenspec, noclosurerestriction,
+notypexplication, singleincludespec, idstatus, infixassociativity,
+explicittyvars, constructors, comments, commentary, safelet, principalenv,
+scon, datatyperepl: all 1; marginalnote 0) and the selectors
+\replacement{flag}{old}{new} (990), \adhocreplacementl (994),
+\adhocreplacementtexl (996), \insertion{flag}{new} (1001),
+\adhocinsertion (1005), \deletion{flag}{old} (1009), \adhocdeletion (1015),
+\note (986).  With every flag 1 the new branch is the printed book, so the
+backend emits the live branch only and never the selector; book-live.pl
+is that choice as a filter.  Sites (counting every selector): syncor 52,
+synmod 31, statcor 128, statmod 118, dyncor 73, dynmod 51, prog 4, app1 12,
+app2 22, app3 7, app4 4, overloading 1.  The ones inside the rule sections
+and figures, which the generated text must agree with:
+  statcor: the headers of Constructor Bindings (1013, \thece) and Exception
+    Bindings (1041-1042, \theidstatus); rules 2 (612), 3 (622 deletion), 4
+    (642, \thesafelet: the tynames side condition), 14 (745), 15 (767,
+    \theexplicittyvars), 17-20 (795, 802 insertion of rule 18, 814, 823),
+    22-26 (841, 872, 877, 886, 911 insertion of 18's comment, 917-958),
+    27-31 (977-1115), 32-43 (1140-1283), 46 (1308); the comments at 659,
+    670, 1038, 1040; Figure 3 (470-489) and 4 (514-562, incl. 541 the
+    replication row and 538 the explicit tyvarseq).
+  statmod: the Structure Expressions header (465-468); rules 52-53 (488,
+    496 insertions), 54 (508), 55 (532), 61 (650), 62-64 (680, 693, 702),
+    65 (726, 734), 66 (749-755), 69-72 (814, 828, 841, 857, 865), 75 (903
+    \thesingleincludespec), 77 (920), 78 (930 \thetypabbr, 948-961), 79-84
+    (957-1096); the 1990 sections 95-181, 224-230, 883-902 (local, open
+    specs), 1097-1218 (sharing equations, functor specs), 1226-1301;
+    Figure 11 (13); the comments at 544-553, 556-562, 717-724, 1356-1362.
+  dyncor: rule 91 (337), 96 (412), 101 (443), 108 (512), 109-111 (534,
+    553), 114-123 (585-655: the datatype replication rule 117 inserted at
+    614), 127-128 (706, 713), 130-131 (732-750), 132-149 (790-1035);
+    Figures 12-13 (49-51, 90-107).
+  dynmod: rules 152-154 (195, 206), 161 (281), 164 (334), 166-181
+    (360-532: 170 inserted at 388, 174-175 at 450-469), 182 (514-540),
+    183-186 (581, 598); Figure 14 (39-53).
+  prog: 64, 72, 122, 128 (\thelibrary: the 1990 I/O remarks).
+  app1: 17-18 (explicit type variables in fun), 108, 248-275 (idstatus),
+    379 (\thenostrsharing: Figure 18 is inside the selector), 469 (Figure
+    19's abbreviation rows).  app2: 91-274 (the full grammar rows).  app3:
+    4-25 (\thelibrary), 66, 130, 165 (Figure 25 inside \insertion).  app4:
+    4-39, 251.  overloading: 1 (the whole appendix is an insertion).
+Rossberg's errata are not in the sources; the backend applies them as
+\erratum{old}{new} (own.tex) at the sites the spec's comments name (rules
+182, 184-186; 87 vs 89's tyvars condition; Figure 27's result type of the
+comparisons) and whichever the owner adds.
+
+
+6. Layout: where the spec's text, the book, the experiment and latex.sml differ
+--------------------------------------------------------------------------------
+
+The spec writes a rule as lines of premises (two or more spaces between
+premises on a line; a premise never breaks), a line of dashes, and the
+conclusion (broken after `=>' in rules 28-30, 81-83, 86, 182).  The book
+sets one line of premises as `A\qquad B\qquad C' and several as rows of a
+\begin{array}; a long conclusion as an array of two rows.  Differences
+to note for the backend (the experiment render/page-rules.tex follows the
+book for rules 1-5; render/rule15-54.tex for 15 and 54; src/spec/
+latex.sml is the prototype's printer):
+  a. Premise rows.  The spec's lines are the book's rows for every rule
+     except: 54 (spec: strexp and the instantiation on one line, the
+     side condition on the second; book: three rows, the instantiation
+     and enrichment on the middle row joined by `\ ,\ '), 102 and 103
+     (spec: one line of three premises; book: two rows, the match last),
+     144 (spec: one line of four; book: three + one), 146 (spec: one of
+     three; book: two + one).  Rule 19 is two rows in both, but the
+     book's is a 2x2 \begin{array}{rl} (datbind & forall; dec &
+     maximises), 188 a {lr} and 189 a {ll} array (the static premise
+     alone on row one; the dynamic premise and the basis update on row
+     two; the option alone in the right column of row three): the
+     spec's `\qquad' becomes `&' there.  The book's column letters: {l}
+     15; {c} 17, 28, 39, 43, 46, 53, 54, 64, 71, 78, 80, 81, 86, 87, 88,
+     89, 102, 103, 144, 146, 154; {rl} 19; {lr} 188; {ll} 189.  latex.sml
+     always emits {l}; render/rule15-54 used {l} for 15 and {c} for 54.
+  b. Conclusion rows.  Broken after \ra in 27 ({c}, `\qquad\qquad\qquad'
+     indent), 28 ({l}, `\qquad'), 29 ({c}, three \qquad), 30 ({l},
+     \qquad), 81 ({l}, \qquad), 82 ({l}, \qquad), 83 ({l}, `\quad\quad'),
+     86 ({c}, three \qquad), 182 ({c}, three \qquad).  The spec breaks
+     all but 27, which it writes on one line.
+  c. The premise gap is \qquad in statcor, dyncor and prog and \quad in
+     most of statmod (52, 53, 61, 63, 64, 65, 69, 71, 78, 80, 87-89,
+     184-186); rules 22 and 121 join their iterated premises with
+     `\quad\cdots\quad'; rule 54 writes `\ ,\ ' and `\;\cup\;'; 81 `\,'
+     before \t\neq\t'; 83 `\quad\quad'.  pdftotext and diff -w do not see
+     these; the pixels do.
+  d. The options: `\langle +\ \VE\rangle' (a thin gap after +) in the
+     Core and statmod; `\langle+\VE\rangle' and `\langle+\,\VI\rangle'
+     in rules 127-129, 138, 176-180 (the dynamic bindings and
+     descriptions).  The second option is \langle\langle..\rangle\rangle;
+     the optional prime `\langle'\rangle' (130, 184-186).
+  e. Prose side conditions: \hbox{$\vid\notin\Dom(\C)$ or $\of{\is}{C(\vid)}
+     = \isv$} (34, 43, 135; note the plain C), \mbox{$\TE$ maximises
+     equality} (17, 19, 71), \hbox{\ $t$ does not admit equality} (69),
+     `\t {\rm\ admits\ equality}' (70), \hbox{$\Lambda\alphak.\tau$ admits
+     equality, if $\t$ does\quad $\rea(\E)$ well-formed} (64), \hbox{$\t$
+     admits equality, if some $\t_i$ does} (78), `\;i = 1..n' (78),
+     `\ (1\leq i\leq k)' (46).
+  f. Injection: `\ \In\ \Env' (most rules), `{\rm\ in\ \Type}' (3),
+     `\emptymap{\rm\ in}\ \Env' (59, 76, 159, 174), `\In\ \Basis\;' (87-89);
+     all print `in'.  The empty map is \emptymap, the empty set \emptyset
+     (both `{}' in the spec; the sort decides).
+  g. The phrase in the conclusion: the book's per-production macro
+     (\letexp, \longlabexps, \explicitvaldec, \funappstr, ...; mac.tex:
+     165-599) or an inline \boxml{..} (15: \boxml{val $\tyvarseq$
+     $\valbind$}; 64, 78, 128; 184-186 via \strdecintopdec's \hbox
+     to12mm).  Emitting the tokens with the same shape gives the same
+     glyphs; the \boxml ones type the keywords in typewriter with
+     typewriter spaces, the \mbox ones use `\ '.  Rule 99 writes
+     `~\ml{ref}~', 100 `\mbox{\tt :=}', 103 `[{\tt Match}]', 125
+     `[\ml{Bind}]'; 97/144/145 \REF.
+  h. The judgement in the \rulesec box is the same text as the rules'
+     (603 writes \vdash for \ts: same glyph); the dynamic headers carry
+     the packet alternative `/\p' and `/\FAIL' (the book mixes \FAIL,
+     \fail: same glyph).
+  i. Hand tweaks not to emit: \vskip6pt after rule 3 (statcor.tex:640),
+     \oldpagebreak, \index{..} keys, the \adhoc.. back-up widths, the
+     spacing typo `sub-phrase.The' (statcor.tex:668), Figure 4's `-=-'
+     (\EQ), the \hskip13mm/\rlap of Figure 6's where type row, the
+     \parbox of Figure 7's sharing row.
+  j. latex.sml (67 lines, the prototype) differs from the book in: no
+     \label (the comments' \ref need the book's labels, section 3); {l}
+     arrays only; `\mbox{\it name}' for every metavariable outside its
+     30-name table (rho prints `rho' not \varrho, I, IB, SI, TI, VI, phi,
+     en, ens, mem, sv, a, e, r, p, s, is, t, k and the Programs' B_STAT);
+     `\TyVarFcn' vs `\TyVarsFcn(' chosen by the argument (matches 15);
+     `\plusmap' for +, `\oplus' for (+), `\cl' for Clos, `\funsiginst..\
+     ,\ ..\succ' (matches 54), `\funappstr' for the application phrase;
+     no option brackets, no second option, no state, no packets, no
+     Programs' turnstiles.  names.txt replaces its table.
+  k. The check (scripts/spec-doc-check.sh) compares the text, so a, c, d
+     and f-h are invisible to it; a, b and the array columns are what
+     an eye sees.  The number of a display too wide for the margin is
+     set below it by LaTeX (rules 15, 19, 64, 117, 128, 178, 189 in the
+     book): a generated rule of a different width may move its number,
+     which the check tolerates.
+
+
+7. The map spec -> document, in one place
+-----------------------------------------
+
+  core.rs syntax (reserved, class)           -> 2.1 list, Figure 1, 3.1 list
+  core.rs/modules.rs/programs.rs grammar      -> Figures 3, 4, 6, 7, 8; with `derived', Figures 20-23
+  objects (static, dynamic; Core, Modules)    -> Figures 9-14 (objectfig); the StaticBasis/DynamicBasis display of Chapter 8 (prog.tex:49-50)
+  metavars                                    -> the `X or Y' left sides of the object figures; names.txt
+  define (headers)                            -> the operations' names in the object sections' prose (stored text); nothing generated
+  judgement                                   -> the \rulesec headers and Figure 2/5 descriptions
+  rule N (text)                               -> \semrule, numbered N by the equation counter (the chapters emit 1-189 in order; a partial page sets the counter)
+  rule comment (the spec's own)               -> Rune's commentary, as \semrulenoted's note or \readingunder, never inside the rule
+  convention                                  -> 6.7's intro (stored text); the backend's note before rule 90
+  reading                                     -> notes hung off the rule's number (D9); E.*, 4.11.*, 8.* beside their sections
+  restriction                                 -> the lists of 2.9, 3.5, 4.11, Figure 8's Restriction
+  derived                                     -> Figures 15-19, and the extra rows of Figures 20-23
+  fixity                                      -> Figure 25's precedence rows; 2.6's text (stored)
+  basis static                                -> Appendix C: T_0, Figures 24, 25
+  basis dynamic                               -> Appendix D: VE_0, Figure 26, BasVal, BasExc, s_0, APPLY
+  basis overloading                           -> Appendix E: the class table, defaults, Figure 27
+  execution                                   -> nothing (D9: modes and kinds are never typeset)
+  the book's comments, intros, object sections, 4.11's and Appendix F-G's prose   -> only with --book-prose, pulled by the lines above

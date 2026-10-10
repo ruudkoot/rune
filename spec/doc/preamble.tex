@@ -1,0 +1,30 @@
+% spec/doc/preamble.tex -- what the document backend (M8, D9) emits once in
+% front of every document it produces, before \begin{document}.
+%
+% It mirrors root.tex of "The Definition of Standard ML (Revised)" (root.tex:
+% 4-12, 77):   \documentclass[12pt]{article}  \include{mac}
+%              \usepackage{makeidx}  \pagestyle{headings}
+% The book loads no font, geometry or math package: Computer Modern, LaTeX's
+% 12pt article layout on TeX Live's default paper.
+%
+% mac.tex is the book's macro file and stays in the book's sources (CC
+% BY-NC-SA 3.0; see README.md): it is read by path, never copied.  The
+% backend defines \BookSources (its --book-sources DIR option, or the
+% environment variable RUNESPEC_BOOK_SOURCES) before \input{preamble}:
+%     \def\BookSources{/path/to/The-Definition-of-Standard-ML-Revised}
+% Without it mac.tex is looked up on TEXINPUTS, which
+% scripts/spec-doc-check.sh sets.  mac.tex needs no edit: the 1990/1997
+% selection counters are set inside it (mac.tex:928-982), so the 1997 text
+% is selected and a generator never emits \replacement, \insertion or
+% \deletion (it emits \erratum, own.tex, for Rossberg's errata).
+\documentclass[12pt]{article}
+\ifdefined\BookSources
+  \input{\BookSources/mac}
+\else
+  \input{mac}
+\fi
+\usepackage{makeidx}
+\pagestyle{headings}
+% The macros mac.tex lacks (names.txt marks them `own'); spec/doc is on
+% TEXINPUTS, or the backend inlines the file here.
+\input{own}
