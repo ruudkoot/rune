@@ -1,6 +1,7 @@
-(* specmain.sml -- runespec SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count]
+(* specmain.sml -- runespec SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--count]
                                    [--trace] [--static-only] [--no-prelude] [--prelude FILE] [--oracle [ARGS...]]
                                    [--hol RULES --out DIR]
+                                   [--latex --out DIR [--book-sources DIR] [--book-prose] [--errata] [--names FILE]]
    The command line of runespec (docs/spec.md, the sections Checking a specification and Running a program).  Every argument
    ending in .rs is a spec file; the sections of all of them accumulate (core.rs, then modules.rs and programs.rs, then
    an extension).  The prelude (spec/sml97/prelude.sml, SML source elaborated through the rules at every start) is read
@@ -27,9 +28,13 @@ struct
   val layersOnly = ref false           (* --layers: the layers and their table alone *)
   val oracle = ref false
   val allowPrim = ref false       (* --allow-prim: a program may use _prim "NAME" : ty (the prelude always may) *)
-  val latexRules : int list ref = ref []
+  val latexDoc = ref false             (* --latex: the document of latex.sml, written under --out DIR (default spec/generated/doc) *)
+  val bookSources = ref ""             (* --book-sources DIR: the book's LaTeX sources, read by path; else $RUNESPEC_BOOK_SOURCES *)
+  val bookProse = ref false            (* --book-prose: the book's comment paragraphs, pulled from the sources (never committed) *)
+  val errata = ref false               (* --errata: Rossberg's errata as marked changes *)
+  val namesPath = ref ""               (* --names FILE: the name map; "" is spec/doc/names.txt beside the spec files *)
   val holRules = ref ""                (* --hol RULES: the HOL4 export of hol.sml, written under --out DIR *)
-  val outDir = ref "spec/generated/hol"
+  val outDir = ref ""                  (* --out DIR; "" is the backend's default *)
   val preludePath = ref ""             (* --prelude FILE; "" is DIR/prelude.sml beside the first spec file *)
 
   fun eprint s = TextIO.output (TextIO.stdErr, s)
@@ -316,7 +321,11 @@ struct
         | parse ("--derive" :: "static" :: r, acc, oa) = (deriveStatic := true; parse (r, acc, oa))
         | parse ("--derive" :: "dyn" :: r, acc, oa) = (deriveDyn := true; parse (r, acc, oa))
         | parse ("--derive" :: "both" :: r, acc, oa) = (deriveStatic := true; deriveDyn := true; parse (r, acc, oa))
-        | parse ("--latex" :: n :: r, acc, oa) = (latexRules := valOf (Int.fromString n) :: !latexRules; parse (r, acc, oa))
+        | parse ("--latex" :: r, acc, oa) = (latexDoc := true; parse (r, acc, oa))
+        | parse ("--book-sources" :: d :: r, acc, oa) = (bookSources := d; parse (r, acc, oa))
+        | parse ("--book-prose" :: r, acc, oa) = (bookProse := true; parse (r, acc, oa))
+        | parse ("--errata" :: r, acc, oa) = (errata := true; parse (r, acc, oa))
+        | parse ("--names" :: f :: r, acc, oa) = (namesPath := f; parse (r, acc, oa))
         | parse ("--hol" :: rs :: r, acc, oa) = (holRules := rs; parse (r, acc, oa))
         | parse ("--out" :: d :: r, acc, oa) = (outDir := d; parse (r, acc, oa))
         | parse ("--prelude" :: f :: r, acc, oa) = (preludePath := f; parse (r, acc, oa))
@@ -334,7 +343,7 @@ struct
       val (files, _) = parse (args, [], [])
       val (specPaths, progs) = List.partition (fn f => String.isSuffix ".rs" f) files
       val progPath = (case progs of [pp] => SOME pp | [] => NONE
-                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--layers] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--prelude FILE] [--hol RULES --out DIR] [--oracle [ARGS...]]\n")
+                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--layers] [--derive static|dyn|both] [--count] [--static-only] [--prelude FILE] [--hol RULES --out DIR] [--latex --out DIR [--book-sources DIR] [--book-prose] [--errata] [--names FILE]] [--oracle [ARGS...]]\n")
       val _ = if List.null specPaths then die "usage: runespec SPEC.rs ... [PROG.sml] [options]\n" else ()
       val timer = Timer.startRealTimer ()
       fun ms () = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal (Timer.checkRealTimer timer) * 1000.0)
@@ -347,11 +356,20 @@ struct
       val () = if !layersOnly then (layersReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
       val () = if !checkSpec then (checkSpecReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
       val () = if !holRules = "" then ()
-               else (print (Hol.export (!holRules, !outDir) ^ "\n"); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success)
+               else (print (Hol.export (!holRules, if !outDir = "" then "spec/generated/hol" else !outDir) ^ "\n"); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success)
                     handle Hol.Export m => die (m ^ "\n")
+      (* the document (latex.sml): the name map and the preamble are read from spec/doc beside the spec files *)
+      val () = if not (!latexDoc) then ()
+               else let val docDir = dirOf (List.hd specPaths) ^ "../doc/"
+                        val book = if !bookSources <> "" then !bookSources else (case OS.Process.getEnv "RUNESPEC_BOOK_SOURCES" of SOME d => d | NONE => "")
+                    in print (Latex.export {out = if !outDir = "" then "spec/generated/doc" else !outDir, docDir = docDir,
+                                            names = if !namesPath = "" then docDir ^ "names.txt" else !namesPath,
+                                            bookSources = book, bookProse = !bookProse, errata = !errata} ^ "\n");
+                       TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success
+                    end
+                    handle Latex.Export m => die (m ^ "\n") | TexNames.Tex m => die (m ^ "\n")
       val () = if !oracle then () else List.app (fn w => eprint ("spec-warning: " ^ w ^ "\n")) (List.rev (!RsParse.warnings))
       val () = if !oracle orelse List.null (!RsParse.modeViolations) then () else List.app (fn v => eprint ("mode: " ^ v ^ "\n")) (List.rev (!RsParse.modeViolations))
-      val () = List.app (fn n => List.app (fn r => if #number r = n andalso #inst r = 0 then print (Latex.rule r) else ()) (!RsParse.rules)) (List.rev (!latexRules))
       val () = E.keepDynDeriv := (!deriveDyn)
       (* the readings in force that the engine and the driver switch on (docs/spec.md, `reading`: the `engine` word):
          8.interactive / 8.batch, and 126.rebind's form *)

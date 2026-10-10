@@ -3,7 +3,7 @@
 # compiler's utilities, its lexer and parser with the elaborator's types
 # that the AST names, then src/spec: the objects as terms, the unifier, the
 # rule language and its loader, the builtins, the engine, the derivations,
-# Rune's AST to phrase terms, the initial basis, and the LaTeX and HOL4
+# Rune's AST to phrase terms, the initial basis, and the LaTeX (the name map and the typesetters, then the document) and HOL4
 # backends; the entry points are src/main/runespec-*-main.sml.
 # scripts/gen-build-files.sh makes the build files of every host from this
 # list -- edit only this file. The rules of sources.txt hold here too.
@@ -35,6 +35,7 @@ src/spec/specexhaust.sml
 src/spec/errors.sml
 src/spec/fromast.sml
 src/spec/basis.sml
+src/spec/texnames.sml
 src/spec/latex.sml
 src/spec/hol.sml
 src/spec/specmain.sml

@@ -16,10 +16,16 @@ against; nothing here touches the engine or the spec files.
 | `check-names.sh` | extracts the symbol set of the spec files as the loader tokenises them and reports what `names.txt` lacks; exit 1 if anything is missing |
 | `structure.txt` | the document's structure as the book has it: the chapter and section order, the 27 figures, the 73 rule sections with their rules' numbers and the comments' source lines, the appendix tables, the 1990/1997 switch sites, the layout differences between the spec's text and the book, and the map from spec sections to document parts |
 | `preamble.tex` | what the backend emits before `\begin{document}`: the book's four-line preamble, `mac.tex` by path, then `own.tex` |
-| `own.tex` | the macros `mac.tex` lacks, in its style: `\semrule`, `\semrulenoted`, the grammar and object figure environments, the 1997 phrase-class aliases, the prose switch, `\erratum` |
-| `book-live.pl` | the filter that selects the book's 1997 branch of a source file while keeping its line numbers; it produced the line numbers of `structure.txt`, and it is what a prose puller must reimplement |
+| `own.tex` | the macros `mac.tex` lacks, in its style: `\semrule`, `\semrulenoted`, the grammar and object figure environments, the 1997 phrase-class aliases, the prose switch, `\erratum`; since M8 also Rune's notes (`\runenote`, `\readingpara`, `\erratumnote`), the non-floating `specfigure`, the classes `\appexpc`/`\infexpc` of Appendix B and the symbols of the layers (`\LAZY`, `\SUSP`, `\Thunk`, `\thunk`, `\orpat`) |
+| `book-live.pl` | the filter that selects the book's 1997 branch of a source file while keeping its line numbers; it produced the line numbers of `structure.txt`; `src/spec/texnames.sml` (`bookLive`) reimplements it for `--book-prose` |
 
-The check of a generated document is `scripts/spec-doc-check.sh` (below).
+The backend itself is `src/spec/texnames.sml` (the name map read at run
+time, the option brackets, the typesetters of the phrase, object, figure
+and basis contexts, the book-live filter) and `src/spec/latex.sml` (the
+document: `runespec SPECS --latex --out DIR`; `docs/spec.md`, *The
+document*).  The check of a generated document is
+`scripts/spec-doc-check.sh` (below); `spec/notes/M8-document.md` records
+what matches the book and what does not.
 
 ## The book's sources stay where they are
 
@@ -45,7 +51,7 @@ and Rune has no licence file of its own, so (roadmap *Constraints*):
   nothing of the book's text.  On, it pulls each paragraph from the
   sources by file and line (`structure.txt` section 3 lists the lines;
   `book-live.pl` shows how the 1997 branch is chosen) at generation time
-  and wraps it in `\bookprose{..}` (`own.tex`), so the owner can still
+  and sets it under `\ifbookprose ... \fi` (`own.tex`), so the owner can still
   hide it in TeX with `\bookprosefalse`.  The pulled text is never
   written to the repository: a document built with the switch on is a
   derived work under the book's licence and is the owner's to publish.
@@ -71,12 +77,25 @@ For each `FILE.tex` the backend produced it
    the conclusion, which the script detects by a display line reaching
    the number's columns (rules 15, 19, 64, 117, 128, 178, 189 of the
    book); lines of superscript fragments that pdftotext sets apart are
-   passed over; the result is one line per rule, `n<TAB>premises |
-   conclusion` (`FILE.rules`, `book.rules` under `--out`);
+   counted rather than placed (below); the result is one line per rule,
+   `n<TAB>premises | conclusion ~primes` (`FILE.rules`, `book.rules`
+   under `--out`);
 4. compares rule by rule with whitespace ignored (`diff -w`), prints
    `spec-doc: FILE: N of M rules match (P%)` and each mismatch with both
    texts, and exits 0 when P is at least the threshold (default 95,
    M8's Done-when) and 1 otherwise.
+
+Superscripts (M8): pdftotext sets the primes of a display line apart on
+a line of their own, above or below it, at columns that drift by one or
+two, on the book's pages as on ours (rules 28, 88 and 102 of the book,
+others of a generated page), so a prime cannot be put back where it
+belongs.  The text of a rule is therefore compared with its primes
+removed, and the number of primes in the rule's block (its lines and the
+fragment lines among and around them) is compared beside it: a prime
+dropped or added is still seen, only not where.  A heading or a
+`Comment:` right under a number tells that the number was set below the
+display (rule 14 of the book, whose comment follows the equation on the
+same source line).
 
 It skips with a message and exit 0 when `latexmk`, `pdflatex` or
 `pdftotext` is not installed or the sources are not at the given path
@@ -109,19 +128,29 @@ and lists what `names.txt` lacks.  Numbers and the keywords of the spec
 language itself are not symbols of the document.  It reports 428
 symbols and 0 missing on the three spec files.
 
-## What the backend still decides
+## What the backend decided (M8)
 
 * The grammar figures of Appendix B need the classes `appexp` and
   `infexp` (the precedence of application and infixing), which the spec
-  does not have; the descriptions of Figures 2 and 5 are the judgement
-  titles in lower case.
-* The empty map `{}` is `\emptymap` and the empty set `\emptyset`: the
-  sort of the term decides.
+  does not have: `own.tex` defines `\appexpc` and `\infexpc` (`mac.tex`'s
+  `\appexp` and `\infexp` are the phrases, not the classes) and the
+  backend adds the two productions itself; the descriptions of Figures 2
+  and 5 are the judgement titles in lower case.
+* The empty map `{}` is `\emptymap`; it is `\emptyset` at the end of a
+  side condition (`U inter tyvars VE' = {}`), where the book writes the
+  empty set.
 * The book's array shapes for the premises of rules 19, 54, 102, 103,
-  144, 146, 188 and 189 do not follow the spec's lines
-  (`structure.txt`, section 6); the check does not see the difference,
-  the eye does.
-* Rossberg's errata are applied with `\erratum{old}{new}` at the sites
-  the spec's comments name; the list itself is the backend's.
+  144, 146, 188 and 189 and the broken conclusions of 27-30, 81-83, 86 and
+  182 are tables in `latex.sml` (`premiseRows`, `premiseColumns`,
+  `conclusionRows`), keyed by rule number.
+* `...` in a phrase is the record wildcard before `}` or alone, the
+  ellipsis of a sequence (`\cdots`) elsewhere; `...` inside braces of an
+  object is `\ldots`, as the book writes `{t1, ..., tn}`.
+* Rossberg's errata are applied with `--errata` at the four sites of the
+  roadmap (rule 182's `IB`, rules 184-186's conclusions, Figure 27's
+  comparisons, a note under rules 87 and 89); the list is the backend's.
 * The figure numbers of the spec's comments (`Figure 23`, `24`, `25`
   for the initial bases) are off by one against the book's 24, 25, 26.
+* The name map gained a block for the layers of `spec/ext` (`lazy`, `$`,
+  `susp`, `Thunk`, `th`, `orpat`) and for `appexp`/`infexp`;
+  `check-names.sh` still reports 0 missing on the three sml97 files.

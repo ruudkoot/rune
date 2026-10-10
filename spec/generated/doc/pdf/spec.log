@@ -1,0 +1,413 @@
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.9.20)  11 OCT 2026 00:11
+entering extended mode
+ restricted \write18 enabled.
+ %&-line parsing enabled.
+**\def\BookSources{/home/ruud/The-Definition-of-Standard-ML-Revised}\input{/hom
+e/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/spec.t
+ex}
+
+(/home/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/s
+pec.tex (/usr/share/texlive/texmf-dist/tex/latex/base/article.cls
+Document Class: article 2023/05/17 v1.4n Standard LaTeX document class
+(/usr/share/texlive/texmf-dist/tex/latex/base/size12.clo
+File: size12.clo 2023/05/17 v1.4n Standard LaTeX file (size option)
+)
+\c@part=\count187
+\c@section=\count188
+\c@subsection=\count189
+\c@subsubsection=\count190
+\c@paragraph=\count191
+\c@subparagraph=\count192
+\c@figure=\count193
+\c@table=\count194
+\abovecaptionskip=\skip48
+\belowcaptionskip=\skip49
+\bibindent=\dimen140
+)
+(/home/ruud/The-Definition-of-Standard-ML-Revised/mac.tex
+\c@changeno=\count195
+\c@fixtypos=\count196
+\c@noimptypes=\count197
+\c@typabbr=\count198
+\c@nostrsharing=\count199
+\c@newpreface=\count266
+\c@noinfixinspec=\count267
+\c@nofuncspec=\count268
+\c@noeqtypespec=\count269
+\c@nolocalspec=\count270
+\c@library=\count271
+\c@ce=\count272
+\c@noopenspec=\count273
+\c@noclosurerestriction=\count274
+\c@notypexplication=\count275
+\c@singleincludespec=\count276
+\c@idstatus=\count277
+\c@infixassociativity=\count278
+\c@explicittyvars=\count279
+\c@constructors=\count280
+\c@comments=\count281
+\c@commentary=\count282
+\c@safelet=\count283
+\c@principalenv=\count284
+\c@scon=\count285
+\c@datatyperepl=\count286
+\c@marginalnote=\count287
+)
+(/usr/share/texlive/texmf-dist/tex/latex/base/makeidx.sty
+Package: makeidx 2021/10/04 v1.0m Standard LaTeX package
+)
+(/usr/share/texlive/texmf-dist/tex/latex/l3backend/l3backend-pdftex.def
+File: l3backend-pdftex.def 2024-01-04 L3 backend support: PDF output (pdfTeX)
+\l__color_backend_stack_int=\count288
+\l__pdf_internal_box=\box51
+)
+(./spec.aux)
+\openout1 = `spec.aux'.
+
+LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 180.
+LaTeX Font Info:    ... okay on input line 180.
+LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 180.
+LaTeX Font Info:    ... okay on input line 180.
+LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 180.
+LaTeX Font Info:    ... okay on input line 180.
+LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 180.
+LaTeX Font Info:    ... okay on input line 180.
+LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 180.
+LaTeX Font Info:    ... okay on input line 180.
+LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 180.
+LaTeX Font Info:    ... okay on input line 180.
+LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 180.
+LaTeX Font Info:    ... okay on input line 180.
+LaTeX Font Info:    External font `cmex10' loaded for size
+(Font)              <14.4> on input line 181.
+LaTeX Font Info:    External font `cmex10' loaded for size
+(Font)              <7> on input line 181.
+ [1
+
+{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map}] (./spec.toc)
+\tf@toc=\write3
+\openout3 = `spec.toc'.
+
+ [2
+
+]
+LaTeX Font Info:    External font `cmex10' loaded for size
+(Font)              <12> on input line 199.
+LaTeX Font Info:    External font `cmex10' loaded for size
+(Font)              <8> on input line 199.
+LaTeX Font Info:    External font `cmex10' loaded for size
+(Font)              <6> on input line 199.
+LaTeX Font Info:    Trying to load font information for OMS+cmr on input line 2
+01.
+ (/usr/share/texlive/texmf-dist/tex/latex/base/omscmr.fd
+File: omscmr.fd 2023/04/13 v2.5m Standard LaTeX font definitions
+)
+LaTeX Font Info:    Font shape `OMS/cmr/m/n' in size <10.95> not available
+(Font)              Font shape `OMS/cmsy/m/n' tried instead on input line 201.
+ [3
+
+] [4] [5]
+Overfull \hbox (43.17807pt too wide) in alignment at lines 275--321
+ [] [] [] [] 
+ []
+
+[6] [7]
+Overfull \hbox (32.73714pt too wide) in alignment at lines 372--395
+ [] [] [] [] 
+ []
+
+[8]
+Overfull \hbox (32.05057pt too wide) in alignment at lines 399--423
+ [] [] [] [] 
+ []
+
+[9]
+Overfull \hbox (85.56192pt too wide) in alignment at lines 427--435
+ [] [] [] [] 
+ []
+
+[10]
+Overfull \hbox (36.19078pt too wide) detected at line 476
+[]
+ []
+
+[11]
+Overfull \hbox (128.02417pt too wide) in paragraph at lines 487--487
+$\OML/cmm/m/it/12 C\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([])
+\OML/cmm/m/it/12 ; E\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([]
+)\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([
+])\OML/cmm/m/it/12 ; E\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; E\OT1/cmr/m/n/12 (
+[])\OML/cmm/m/it/12 ; s\OT1/cmr/m/n/12 (\OML/cmm/m/it/12 a\OT1/cmr/m/n/12 )$  
+ []
+
+
+Overfull \hbox (43.50557pt too wide) in paragraph at lines 487--487
+[]$  
+ []
+
+[12]
+Overfull \hbox (42.24333pt too wide) in paragraph at lines 494--494
+[]$  
+ []
+
+[13]
+Overfull \hbox (76.19614pt too wide) in paragraph at lines 501--501
+[]$  
+ []
+
+
+Overfull \hbox (100.23952pt too wide) in paragraph at lines 501--501
+[]$  
+ []
+
+
+Overfull \hbox (14.28581pt too wide) in paragraph at lines 502--502
+[]$  
+ []
+
+
+Overfull \hbox (197.04465pt too wide) in paragraph at lines 504--504
+[]$  
+ []
+
+
+Overfull \hbox (96.21257pt too wide) in paragraph at lines 505--505
+[]$  
+ []
+
+[14]
+LaTeX Font Info:    Trying to load font information for OML+cmr on input line 5
+20.
+ (/usr/share/texlive/texmf-dist/tex/latex/base/omlcmr.fd
+File: omlcmr.fd 2023/04/13 v2.5m Standard LaTeX font definitions
+)
+LaTeX Font Info:    Font shape `OML/cmr/m/n' in size <10.95> not available
+(Font)              Font shape `OML/cmm/m/it' tried instead on input line 520.
+ [15] [16]
+[17] [18] [19] [20] [21]
+Overfull \hbox (2.79936pt too wide) in paragraph at lines 714--715
+[]\OT1/cmr/bx/n/12 4.11.match \OT1/cmr/m/n/12 In a match the pat-terns must be 
+ir-re-dun-dant (each matches
+ []
+
+[22]
+Overfull \hbox (236.737pt too wide) detected at line 729
+[]
+ []
+
+[23]
+Overfull \hbox (146.51129pt too wide) in paragraph at lines 740--740
+[]$  
+ []
+
+
+Overfull \hbox (191.68198pt too wide) in paragraph at lines 741--741
+[]$  
+ []
+
+
+Overfull \hbox (6.85745pt too wide) in paragraph at lines 741--741
+[]$  
+ []
+
+[24]
+Overfull \hbox (114.22989pt too wide) in paragraph at lines 743--743
+[]$  
+ []
+
+[25] [26]
+Overfull \hbox (22.70358pt too wide) detected at line 805
+[][]
+ []
+
+[27] [28] [29] [30] [31] [32] [33] [34] [35] [36] [37] [38] [39]
+Overfull \hbox (27.7691pt too wide) detected at line 1117
+[][]
+ []
+
+[40] [41] [42]
+Overfull \hbox (334.42288pt too wide) detected at line 1215
+[]
+ []
+
+[43]
+Overfull \hbox (92.60194pt too wide) in paragraph at lines 1221--1221
+[]$  
+ []
+
+[44] [45] [46] [47]
+Overfull \hbox (13.561pt too wide) detected at line 1337
+[][]
+ []
+
+[48] [49]
+Overfull \hbox (93.83415pt too wide) detected at line 1386
+[]
+ []
+
+[50] [51]
+Overfull \hbox (304.20567pt too wide) in paragraph at lines 1412--1433
+[] 
+ []
+
+[52]
+Overfull \hbox (123.92032pt too wide) in paragraph at lines 1435--1453
+[] 
+ []
+
+
+Overfull \hbox (475.691pt too wide) in paragraph at lines 1455--1469
+[] 
+ []
+
+
+Overfull \hbox (476.17398pt too wide) in paragraph at lines 1471--1495
+[] 
+ []
+
+[53]
+Overfull \hbox (650.9458pt too wide) in paragraph at lines 1497--1512
+[] 
+ []
+
+[54] [55]
+Overfull \hbox (182.93976pt too wide) in alignment at lines 1556--1587
+ [] [] [] [] 
+ []
+
+
+Overfull \hbox (7.9888pt too wide) in alignment at lines 1591--1610
+ [] [] [] [] 
+ []
+
+[56]
+Overfull \hbox (304.72148pt too wide) in alignment at lines 1627--1654
+ [] [] [] [] 
+ []
+
+[57]
+Overfull \hbox (104.57697pt too wide) in alignment at lines 1658--1686
+ [] [] [] [] 
+ []
+
+[58]
+Overfull \hbox (139.88576pt too wide) in alignment at lines 1690--1702
+ [] [] [] [] 
+ []
+
+[59]
+Overfull \hbox (92.1075pt too wide) in paragraph at lines 1727--1743
+ [] 
+ []
+
+
+Overfull \hbox (15.51064pt too wide) in paragraph at lines 1748--1761
+ [] 
+ []
+
+[60]
+Overfull \hbox (91.27135pt too wide) in paragraph at lines 1773--1781
+ [] 
+ []
+
+[61]
+Overfull \hbox (431.84007pt too wide) detected at line 1817
+[][] \OT1/cmr/m/n/12 = \OMS/cmsy/m/n/12 f[] 7! \OT1/cmr/m/n/12 (=\OML/cmm/m/it/
+12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n
+/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m
+/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it
+/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/
+m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/
+m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cm
+r/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/c
+msy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm
+/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1
+/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML
+/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OMS/cmsy/m/n/12 g
+ []
+
+
+Overfull \hbox (1288.5692pt too wide) detected at line 1847
+[][] \OMS/cmsy/m/n/12 ^^S f[] 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/c
+mr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/c
+mm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1
+/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OM
+S/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/
+cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\
+OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\
+OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7!
+ \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [
+] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )
+\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 
+; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12
+ ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/
+12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12
+ ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n
+/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/i
+t/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m
+/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy
+/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OMS/cmsy/m
+/n/12 g
+ []
+
+
+Overfull \hbox (32.91052pt too wide) in paragraph at lines 1850--1858
+ [] 
+ []
+
+[62] [63] [64]
+Overfull \hbox (89.24118pt too wide) detected at line 1908
+[]\OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; \OMS/cmsy/m/n/12 f\OT1/cmr/m/n/12 1 \OM
+S/cmsy/m/n/12 7! \OML/cmm/m/it/12 v[]; \OT1/cmr/m/n/12 2 \OMS/cmsy/m/n/12 7! \O
+ML/cmm/m/it/12 v[]\OMS/cmsy/m/n/12 g\OT1/cmr/m/n/12 ) = [][][][][][]\OML/cmm/m/
+it/12 ; []\OT1/cmr/m/n/12 [[]][]\OML/cmm/m/it/12 v[] \OT1/cmr/m/n/12 = 0
+ []
+
+
+Overfull \hbox (34.13979pt too wide) detected at line 1909
+[]\OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; \OMS/cmsy/m/n/12 f\OT1/cmr/m/n/12 1 \OM
+S/cmsy/m/n/12 7! \OML/cmm/m/it/12 v[]; \OT1/cmr/m/n/12 2 \OMS/cmsy/m/n/12 7! \O
+ML/cmm/m/it/12 v[]\OMS/cmsy/m/n/12 g\OT1/cmr/m/n/12 ) = [][][][][]\OML/cmm/m/it
+/12 X [] Yv[]; []\OT1/cmr/m/n/12 [[]][]\OML/cmm/m/it/12 v[] \OT1/cmr/m/n/12 = 0
+
+ []
+
+[65] (./spec.aux)
+ ***********
+LaTeX2e <2023-11-01> patch level 1
+L3 programming layer <2024-01-22>
+ ***********
+ ) 
+Here is how much of TeX's memory you used:
+ 1459 strings out of 476182
+ 20091 string characters out of 5795595
+ 1948975 words of memory out of 5000000
+ 23502 multiletter control sequences out of 15000+600000
+ 569073 words of font info for 74 fonts, out of 8000000 for 9000
+ 14 hyphenation exceptions out of 8191
+ 41i,15n,56p,1467b,260s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ </home/ruud/.texlive2023/texmf-var/fonts/pk/ljfour/jknappen/ec/tcrm1200.600p
+k></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></us
+r/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx12.pfb></usr/shar
+e/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx8.pfb></usr/share/texli
+ve/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></usr/share/texlive/tex
+mf-dist/fonts/type1/public/amsfonts/cm/cmmi12.pfb></usr/share/texlive/texmf-dis
+t/fonts/type1/public/amsfonts/cm/cmmi8.pfb></usr/share/texlive/texmf-dist/fonts
+/type1/public/amsfonts/cm/cmr10.pfb></usr/share/texlive/texmf-dist/fonts/type1/
+public/amsfonts/cm/cmr12.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/
+amsfonts/cm/cmr17.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfont
+s/cm/cmr8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cms
+l12.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pf
+b></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr
+/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmti10.pfb></usr/share
+/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmti12.pfb></usr/share/texli
+ve/texmf-dist/fonts/type1/public/amsfonts/cm/cmti8.pfb></usr/share/texlive/texm
+f-dist/fonts/type1/public/amsfonts/cm/cmtt10.pfb></usr/share/texlive/texmf-dist
+/fonts/type1/public/amsfonts/cm/cmtt12.pfb>
+Output written on spec.pdf (65 pages, 391307 bytes).
+PDF statistics:
+ 310 PDF objects out of 1000 (max. 8388607)
+ 203 compressed objects within 3 object streams
+ 0 named destinations out of 1000 (max. 500000)
+ 1 words of extra memory for PDF output out of 10000 (max. 10000000)
+

@@ -9,14 +9,15 @@ the book prints them, and beside them what the book leaves open (the
 built by every host and by Rune itself: `bin/runespec`, [building.md](building.md)):
 it loads the files, runs a program through the rules as the oracle of
 `tests/run-spec.sh` (`--oracle`), prints the census and the warnings of a
-specification (`--check-spec`), prints derivation trees (`--derive`), one
-rule in the book's LaTeX macros (`--latex N`, a printer, not the document
-backend) and the HOL4 export of chosen rules (`--hol`, into
+specification (`--check-spec`), prints derivation trees (`--derive`),
+typesets the specification as a document in the shape of the Definition
+(`--latex`, into `spec/generated/doc`; *The document*, below) and writes
+the HOL4 export of chosen rules (`--hol`, into
 `spec/generated/hol`), and composes the files it is given as layers
 (`--layers`: what each layer adds and replaces, the Deviations table of
-M10). The LaTeX document, the Lean 4, Rocq and Isabelle exports and the
+M10). The Lean 4, Rocq and Isabelle exports and the
 parser generator are planned
-([plans/specification.md](plans/specification.md), D5, D8, D9). This
+([plans/specification.md](plans/specification.md), D5, D8). This
 page is the language as the loader accepts it after M4. Where
 `spec/sml97/README.md` and the loader `src/spec/rsparse.sml` disagree, the
 loader wins, and the page says so. `make check-spec` holds the files to the
@@ -790,6 +791,87 @@ does) are the engine notes'. `make check-spec` runs the Core programs of
 `tests/lang` this way (`tests/spec/core-programs.txt`, with the expected
 failures of `tests/spec/core-expected-failures.txt`), and the integers it
 computes are 63 bits wide on every host (reading `int.width`).
+
+## The document
+
+    bin/runespec SPECS... --latex --out DIR [--book-sources DIR] [--book-prose] [--errata] [--names FILE]
+    make spec-pdf        # spec/generated/doc/spec.tex (committed) and spec.pdf (not), with latexmk where installed
+
+writes `DIR/spec.tex`, the loaded specification typeset as a document in
+the shape of *The Definition of Standard ML (Revised)* over the book's
+own macro file (`src/spec/latex.sml`, the document; `src/spec/texnames.sml`,
+the name map and the typesetters; `spec/doc/`, the data; D9 and M8 of the
+roadmap). The book's LaTeX sources are CC BY-NC-SA 3.0 and stay outside
+the repository (`spec/doc/README.md`): `mac.tex` is `\input` by path from
+`\BookSources`, which `--book-sources DIR` (or `RUNESPEC_BOOK_SOURCES`)
+sets, else from `TEXINPUTS`; `make spec-pdf` and `make check-spec` pass the
+path to `latexmk` themselves, so the committed `spec.tex` holds no path.
+The structure is the book's (`spec/doc/structure.txt`): a title page and
+notice of our own; Chapters 2 and 3 from the `syntax` and `grammar`
+sections (the reserved words, Figure 1, the phrase classes with the
+judgement titles as their descriptions, the grammar figures in the book's
+`halign` shape with the options and the production names in the right
+column, the restrictions of 2.9 and 3.5); Chapters 4 to 7 from `objects`
+(the object figures, the compound objects' tuples as products of their
+components' classes, a `::=` object as its alternatives), from `define`
+(each head with its result sort and its `where` clauses as a display),
+from `judgement` (one `\rulesec` per judgement, titled as the spec names
+it, the untitled second `sigexp` form as the book has it) and from `rule`
+(one `\semrule` per rule, numbered as the spec numbers it by the equation
+counter, the premises one array row per text line with `\qquad` between
+the premises of a line, the array shapes the book uses where they differ
+from the spec's lines (`structure.txt` section 6: rules 19, 54, 102, 103,
+144, 146, 188, 189; the broken conclusions of 27-30, 81-83, 86, 182), the
+book's `\label`s so that its comments' `\ref`s resolve); Chapter 8 from
+the Programs file; Appendix A from `derived` (the tables of Figures 15-19,
+the multi-line forms as the spec breaks them), Appendix B the bare
+grammar with the derived forms as further alternatives and the book's
+`appexp`/`infexp`, Appendices C and D from `basis static` and `basis
+dynamic` (T0, the figures of TE0 and VE0 with the NONFIX/INFIX columns,
+VE0, BasVal, BasExc, s0, the APPLY cases; the entries beyond the book's B0
+in tables of their own), Appendix E from `basis overloading`. The name
+map `spec/doc/names.txt` is read at run time (the file is the source; a
+symbol with no line is an error naming it, except in the prose contexts,
+the define bodies and the APPLY cases, where an unmapped word is set as
+text); `spec/doc/preamble.tex` and `own.tex` are inlined.
+
+**Commentary and readings.** A rule's `comment` is printed after the rule
+as a note marked Rune's (`\runenote`); a reading named after a rule
+(`15.close`, `99.fresh, 130.fresh`) is hung off the rule's number as a
+margin note with its name and title (`\semrulenoted`) and printed in full
+after the rule (`\readingpara`); a reading named after a section
+(`4.11.records`, `E.default`, `8.batch`, `int.width`) is printed in that
+section. Nothing of a reading or a comment enters a rule. The `execution`
+sections are never typeset.
+
+**The book's prose.** `--book-prose` pulls the book's comment paragraphs
+of every rule section from the sources by file and line (the lines of
+`structure.txt` section 3; the 1997 branch of the `\replacement` switches
+chosen as `spec/doc/book-live.pl` chooses it, reimplemented in
+`texnames.sml`) and sets each under `\ifbookprose ... \fi` (the book's comments use `\verb`, which no macro argument can hold); it needs the sources
+(`--book-sources` or the variable) and refuses an `--out` under
+`spec/generated`, since a document with the prose is a derived work under
+the book's licence and is never committed; `make check-spec` regenerates
+the committed `spec.tex` without the switch and compares. `--errata`
+marks Rossberg's errata at the sites the roadmap names as `\erratum{old}{new}`
+(the corrected text printed, the book's under `\erratafalse`): the `IB` of
+rule 182, the conclusions of rules 184-186 (`B' <+ B''>`), the result type
+of the comparisons in Figure 27, and a note under rules 87 and 89.
+
+**Layers.** With `spec/rune/rune.rs` loaded, the Rune layer's replaced
+readings are a Deviations appendix (the `--layers` table typeset, with
+the readings in full); with `spec/ext/lazy.rs` or `orpat.rs` loaded, the
+layer's reserved words, grammar, objects, defines, rules (numbered by
+their labels, L1-L5 and O1-O7), derived forms, basis entries and readings
+are a chapter of their own after Chapter 8, *Extensions*.
+
+**The check.** `make check-spec` regenerates `spec/generated/doc/spec.tex`
+and compares it with the committed one, then runs
+`scripts/spec-doc-check.sh` on it where `latexmk`, `pdftotext` and the
+book's sources are present (else it prints a skip message): the PDF is
+built, its text and the book's are extracted and normalised rule by rule,
+and at least 95% of rules 1-189 must match; `spec/notes/M8-document.md`
+lists every mismatch with its reason.
 
 ## What is not in the language
 
