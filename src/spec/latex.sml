@@ -285,10 +285,11 @@ struct
                      [one] => T.phraseText (one, "grammar " ^ cls)
                    | _ => "\\begin{tabular}[t]{@{}l@{}}" ^ String.concatWith "\\\\ " (List.map (fn l => T.phraseText (l, "grammar " ^ cls)) ls) ^ "\\end{tabular}")
     in line ((if first then "\\production{" ^ classMacro cls ^ "}{" else "\\alt{") ^ rhs ^ "}{" ^ titleText name ^ "}") end
+  val smallFigures = ref false      (* the appendix figures, whose rows are long, in \small *)
   fun grammarFigure (groups : prodGroup list, wanted : string list, caption : string, extra : string -> alt list, placement : string) =
     let val chosen = List.filter (fn (c, _) => List.exists (fn w => w = c) wanted) groups
     in
-      line "\\begin{specfigure}"; line "\\begin{grammarfig}";
+      line (if !smallFigures then "\\begin{specfigure}\\small" else "\\begin{specfigure}"); line "\\begin{grammarfig}";
       List.app (fn (i, (c, alts)) =>
         (if i > 0 then line "\\grammargap" else ();
          List.app (fn (k, a) => altRow (k = 0, c, a)) (ListPair.zip (List.tabulate (List.length alts, fn k => k), alts));
@@ -449,7 +450,7 @@ struct
     let val chosen = List.filter (fn (c, _) => List.exists (fn d => #cls d = c) ds) groups
     in
       if List.null chosen then ()
-      else (line "\\begin{specfigure}"; line "\\begin{tabular}{|l|l|l}";
+      else (line "\\begin{specfigure}\\small"; line "\\begin{tabular}{|l|l|l}";
             line "\\multicolumn{1}{c}{Derived Form} & \\multicolumn{1}{c}{Equivalent Form} & \\multicolumn{1}{c}{}\\\\";
             List.app (fn (c, title) =>
               (line "\\multicolumn{3}{c}{}\\\\";
@@ -799,6 +800,7 @@ struct
                      val fullDec = List.concat (List.map (fn (c, alts) => if c = "valbind" then [(c, alts)] @ fvalbind else [(c, alts)]) fullExp)
                      val parsing = List.filter (fn it => #kw it = "parsing") (!items)
                    in
+                     smallFigures := true;
                      line "\\section{Appendix: Full Grammar}";
                      line "The full grammar is the bare grammar of Chapters 2 and 3 with the derived forms of Appendix~A as further alternatives (the right column says so), and with the two classes the book adds for the precedence of application and infixing, \\appexpc\\ and \\infexpc. The precedence of the derived forms is the book's: \\texttt{andalso} binds tighter than \\texttt{orelse}, both tighter than \\texttt{if}, \\texttt{while}, \\texttt{case}, \\texttt{fn}, \\texttt{raise} and \\texttt{handle}; a type constraint binds tighter than any of them; infixed application binds tighter than a constraint; and \\texttt{*} in a type expression binds tighter than \\texttt{->}. A \\texttt{parsing} section of the specification, where one is loaded, follows the figures.";
                      grammarFigure (fullDec, ["atexp", "exprow", "appexp", "infexp", "exp", "match", "mrule"], "Grammar: Expressions and Matches", derivedAlts, "h");
@@ -815,7 +817,8 @@ struct
                       | NONE => ());
                      if List.null parsing then ()
                      else (line "\\subsection*{The parsing section}"; line "\\begin{verbatim}";
-                           List.app (fn it => List.app (fn l => line (squash l)) (#header it :: bodyLines it)) parsing; line "\\end{verbatim}")
+                           List.app (fn it => List.app (fn l => line (squash l)) (#header it :: bodyLines it)) parsing; line "\\end{verbatim}");
+                     smallFigures := false
                    end
                | NONE => ())
       (* Appendix C: the initial static basis *)

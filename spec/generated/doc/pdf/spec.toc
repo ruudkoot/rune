@@ -38,6 +38,6 @@
 \contentsline {section}{\numberline {A}Appendix: Derived Forms}{52}{}%
 \contentsline {section}{\numberline {B}Appendix: Full Grammar}{54}{}%
 \contentsline {section}{\numberline {C}Appendix: The Initial Static Basis}{59}{}%
-\contentsline {section}{\numberline {D}Appendix: The Initial Dynamic Basis}{62}{}%
+\contentsline {section}{\numberline {D}Appendix: The Initial Dynamic Basis}{61}{}%
 \contentsline {section}{\numberline {E}Overloading}{63}{}%
 \contentsline {subsection}{\numberline {E.1}Overloaded value identifiers}{64}{}%

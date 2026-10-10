@@ -144,7 +144,7 @@ the rules.  The switch needs `--book-sources DIR` or
 the generated file says in its header that it holds the book's text;
 `make spec` and `make check-spec` run without it, and the committed
 `spec.tex` is compared with a fresh one, so a committed copy with the
-prose would fail the check.  The PDF with the prose is PROSE_PAGES pages.
+prose would fail the check.  The PDF with the prose is 71 pages (36 s: the pulled paragraphs double the TeX work).
 
 `--errata` marks Rossberg's four sites (`Defects in the Revised
 Definition of Standard ML`, 2013): rule 182's `IB` -> `B` (both
@@ -162,7 +162,7 @@ text is printed, which already corrects 182 and 184-186 and Figure 27.
 | files | pages | what the document gains |
 |---|---|---|
 | sml97 | 65 | -- |
-| sml97 + `spec/rune/rune.rs` | 67 | Appendix F, *Deviations*: the composer's table (`--layers`) and the Rune layer's three readings in full |
+| sml97 + `spec/rune/rune.rs` | 66 | Appendix F, *Deviations*: the composer's table (`--layers`) and the Rune layer's three readings in full |
 | sml97 + `spec/ext/lazy.rs` | 74 | Chapter 9, *Extensions*: the reserved words, the two productions, the objects (the suspension type, `Thunk`, the state's codomain), the define, rules L1-L5 numbered by their labels under their judgements, the eight derived forms, the basis entries, the six readings, the composer's table |
 | sml97 + `spec/ext/orpat.rs` | 69 | Chapter 9: the two productions, the two judgements with rules O1-O7, the two readings |
 

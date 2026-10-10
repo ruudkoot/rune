@@ -1409,7 +1409,7 @@ A sentence $\s,\B\ts\program\ra\B',\s'$ reads: starting in the basis $\B$ with t
 \appendix
 \section{Appendix: Derived Forms}
 Each row is a \texttt{derived} line of the specification: the derived form on the left, the equivalent form on the right, the side condition beside them. A phrase of the left column is replaced by the right one before the rules apply, repeatedly, until the phrase is in the bare language; the multi-line forms break where the specification breaks them.
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{tabular}{|l|l|l}
 \multicolumn{1}{c}{Derived Form} & \multicolumn{1}{c}{Equivalent Form} & \multicolumn{1}{c}{}\\
 \multicolumn{3}{c}{}\\
@@ -1432,7 +1432,7 @@ $\exp_{1}$\ \ANDALSO\ $\exp_{2}$ & \IF\ $\exp_{1}$\ \THEN\ $\exp_{2}$\ \ELSE\ $\
 \end{tabular}
 \speccaption{Derived forms of Expressions}
 \end{specfigure}
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{tabular}{|l|l|l}
 \multicolumn{1}{c}{Derived Form} & \multicolumn{1}{c}{Equivalent Form} & \multicolumn{1}{c}{}\\
 \multicolumn{3}{c}{}\\
@@ -1452,7 +1452,7 @@ $\ty_{1}$\ \ml{*}\ $\cdots$\ \ml{*}\ $\ty_{n}$ & \ttlbrace\ \ml{1}\ \ml{:}\ $\ty
 \end{tabular}
 \speccaption{Derived forms of Patterns and Type Expressions}
 \end{specfigure}
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{tabular}{|l|l|l}
 \multicolumn{1}{c}{Derived Form} & \multicolumn{1}{c}{Equivalent Form} & \multicolumn{1}{c}{}\\
 \multicolumn{3}{c}{}\\
@@ -1468,7 +1468,7 @@ $\ty_{1}$\ \ml{*}\ $\cdots$\ \ml{*}\ $\ty_{n}$ & \ttlbrace\ \ml{1}\ \ml{:}\ $\ty
 \end{tabular}
 \speccaption{Derived forms of Function-value Bindings and Declarations}
 \end{specfigure}
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{tabular}{|l|l|l}
 \multicolumn{1}{c}{Derived Form} & \multicolumn{1}{c}{Equivalent Form} & \multicolumn{1}{c}{}\\
 \multicolumn{3}{c}{}\\
@@ -1494,7 +1494,7 @@ $\exp$\ \ml{;}\ $\langle$\ $\program$\ $\rangle$ & \VAL\ $\IT$\ \ml{=}\ $\exp$\ 
 \end{tabular}
 \speccaption{Derived forms of Functors, Structure Bindings and Programs}
 \end{specfigure}
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{tabular}{|l|l|l}
 \multicolumn{1}{c}{Derived Form} & \multicolumn{1}{c}{Equivalent Form} & \multicolumn{1}{c}{}\\
 \multicolumn{3}{c}{}\\
@@ -1513,7 +1513,7 @@ $\sigexp$\ \WHERE\ \TYPE\ $\tyvarseq_{1}$\ $\longtycon_{1}$\ \ml{=}\ $\ty_{1}$\ 
 \end{specfigure}
 \section{Appendix: Full Grammar}
 The full grammar is the bare grammar of Chapters 2 and 3 with the derived forms of Appendix~A as further alternatives (the right column says so), and with the two classes the book adds for the precedence of application and infixing, \appexpc\ and \infexpc. The precedence of the derived forms is the book's: \texttt{andalso} binds tighter than \texttt{orelse}, both tighter than \texttt{if}, \texttt{while}, \texttt{case}, \texttt{fn}, \texttt{raise} and \texttt{handle}; a type constraint binds tighter than any of them; infixed application binds tighter than a constraint; and \texttt{*} in a type expression binds tighter than \texttt{->}. A \texttt{parsing} section of the specification, where one is loaded, follows the figures.
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{grammarfig}
 \production{\atexp}{$\scon$}{special constant}
 \alt{$\langle$\ \OP\ $\rangle$\ $\longvid$}{value identifier}
@@ -1552,7 +1552,7 @@ The full grammar is the bare grammar of Chapters 2 and 3 with the derived forms 
 \end{grammarfig}
 \speccaption{Grammar: Expressions and Matches}
 \end{specfigure}
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{grammarfig}
 \production{\dec}{\VAL\ $\tyvarseq$\ $\valbind$}{value declaration}
 \alt{\TYPE\ $\typbind$}{type declaration}
@@ -1587,7 +1587,7 @@ The full grammar is the bare grammar of Chapters 2 and 3 with the derived forms 
 \end{grammarfig}
 \speccaption{Grammar: Declarations and Bindings}
 \end{specfigure}
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{grammarfig}
 \production{\atpat}{\ml{\_}}{wildcard}
 \alt{$\scon$}{special constant}
@@ -1610,7 +1610,7 @@ The full grammar is the bare grammar of Chapters 2 and 3 with the derived forms 
 \end{grammarfig}
 \speccaption{Grammar: Patterns}
 \end{specfigure}
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{grammarfig}
 \production{\ty}{$\tyvar$}{type variable}
 \alt{\ttlbrace\ $\langle$\ $\tyrow$\ $\rangle$\ \ttrbrace}{record type expression}
@@ -1623,7 +1623,7 @@ The full grammar is the bare grammar of Chapters 2 and 3 with the derived forms 
 \end{grammarfig}
 \speccaption{Grammar: Type expressions}
 \end{specfigure}
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{grammarfig}
 \production{\strexp}{\STRUCT\ $\strdec$\ \END}{basic}
 \alt{$\longstrid$}{structure identifier}
@@ -1654,7 +1654,7 @@ The full grammar is the bare grammar of Chapters 2 and 3 with the derived forms 
 \end{grammarfig}
 \speccaption{Grammar: Structure and Signature Expressions (full)}
 \end{specfigure}
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{grammarfig}
 \production{\spec}{\VAL\ $\valdesc$}{value}
 \alt{\TYPE\ $\typdesc$}{type}
@@ -1686,7 +1686,7 @@ The full grammar is the bare grammar of Chapters 2 and 3 with the derived forms 
 \end{grammarfig}
 \speccaption{Grammar: Specifications (full)}
 \end{specfigure}
-\begin{specfigure}
+\begin{specfigure}\small
 \begin{grammarfig}
 \production{\fundec}{\FUNCTOR\ $\funbind$}{}
 \grammargap

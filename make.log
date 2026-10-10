@@ -1,3 +1,0 @@
-/home/ruud/.local/rune-hosts/mlton/bin/mlton -output bin/runespec-mlton.bin build/runespec.mlb
-printf '#!/bin/sh\nd=$(dirname "$0")\nexec "$d/runespec-mlton.bin" "$@"\n' > bin/runespec-mlton
-chmod +x bin/runespec-mlton

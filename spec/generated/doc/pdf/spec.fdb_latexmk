@@ -1,9 +1,9 @@
 # Fdb version 4
-["pdflatex"] 1791673915.12092 "/home/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/spec.tex" "spec.pdf" "spec" 1791673916.56109 0
+["pdflatex"] 1791674759.75749 "/home/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/spec.tex" "spec.pdf" "spec" 1791674761.52249 0
   "/etc/texmf/web2c/texmf.cnf" 1789938904.3796 475 c0e671620eb5563b2130f56340a5fde8 ""
   "/home/ruud/.texlive2023/texmf-var/fonts/pk/ljfour/jknappen/ec/tcrm1200.600pk" 1789938998.7381 14040 57f8b8fe8297752d53f0ecfa40d22953 ""
   "/home/ruud/The-Definition-of-Standard-ML-Revised/mac.tex" 1789938966.56487 38585 ca82cbc93b90080ef31e37cfb02e7955 ""
-  "/home/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/spec.tex" 1791673912.32688 152221 ede4573903f20d57054d19de25e0c691 ""
+  "/home/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/spec.tex" 1791674756.97775 152293 fe7ed9a79126e08f09023e29af2e2f6a ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/jknappen/ec/tcrm1200.tfm" 1136768653 1536 74b7293ec3713bb7fdca8dd1bd1f469c ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/cm/cmbx10.tfm" 1136768653 1328 c834bbb027764024c09d3d2bf908b5f0 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/cm/cmbx12.tfm" 1136768653 1324 c910af8c371558dc20f2d7822f66fe64 ""
@@ -56,8 +56,8 @@
   "/usr/share/texmf/web2c/texmf.cnf" 1707919699 40399 f2c302f7d2af602abb742093540a5834 ""
   "/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map" 1789938908.6934 75955 f78456fd1308dc295dc476a68e28d85b ""
   "/var/lib/texmf/web2c/pdftex/pdflatex.fmt" 1789938924 6800788 13e9a682a78066e7a1f348f90a513eb1 ""
-  "spec.aux" 1791673916.32747 12379 ac8ecae995309207556987275fff9d1c "pdflatex"
-  "spec.toc" 1791673916.33146 3171 f554be85a67a218bde09f1266b263e2a "pdflatex"
+  "spec.aux" 1791674761.1332 12379 a55ebaa1f6275ea95110ee4fe3c235c0 "pdflatex"
+  "spec.toc" 1791674761.1332 3171 3509ab216aa72c6944b7f5164b14e4a8 "pdflatex"
   (generated)
   "spec.aux"
   "spec.log"

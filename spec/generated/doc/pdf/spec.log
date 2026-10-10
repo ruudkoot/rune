@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.9.20)  11 OCT 2026 00:11
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.9.20)  11 OCT 2026 00:25
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -246,71 +246,69 @@ Overfull \hbox (93.83415pt too wide) detected at line 1386
  []
 
 [50] [51]
-Overfull \hbox (304.20567pt too wide) in paragraph at lines 1412--1433
+LaTeX Font Info:    External font `cmex10' loaded for size
+(Font)              <10.95> on input line 1413.
+
+Overfull \hbox (260.42918pt too wide) in paragraph at lines 1412--1433
 [] 
  []
 
 [52]
-Overfull \hbox (123.92032pt too wide) in paragraph at lines 1435--1453
+Overfull \hbox (90.20038pt too wide) in paragraph at lines 1435--1453
 [] 
  []
 
 
-Overfull \hbox (475.691pt too wide) in paragraph at lines 1455--1469
+Overfull \hbox (419.66502pt too wide) in paragraph at lines 1455--1469
 [] 
  []
 
 
-Overfull \hbox (476.17398pt too wide) in paragraph at lines 1471--1495
+Overfull \hbox (419.45493pt too wide) in paragraph at lines 1471--1495
 [] 
  []
 
 [53]
-Overfull \hbox (650.9458pt too wide) in paragraph at lines 1497--1512
+Overfull \hbox (586.41895pt too wide) in paragraph at lines 1497--1512
 [] 
  []
 
-[54] [55]
-Overfull \hbox (182.93976pt too wide) in alignment at lines 1556--1587
+[54]
+Overfull \hbox (143.8334pt too wide) in alignment at lines 1556--1587
  [] [] [] [] 
  []
 
-
-Overfull \hbox (7.9888pt too wide) in alignment at lines 1591--1610
- [] [] [] [] 
- []
-
-[56]
-Overfull \hbox (304.72148pt too wide) in alignment at lines 1627--1654
+[55] [56]
+Overfull \hbox (259.50366pt too wide) in alignment at lines 1627--1654
  [] [] [] [] 
  []
 
 [57]
-Overfull \hbox (104.57697pt too wide) in alignment at lines 1658--1686
+Overfull \hbox (72.71239pt too wide) in alignment at lines 1658--1686
+ [] [] [] [] 
+ []
+
+
+Overfull \hbox (104.10515pt too wide) in alignment at lines 1690--1702
  [] [] [] [] 
  []
 
 [58]
-Overfull \hbox (139.88576pt too wide) in alignment at lines 1690--1702
- [] [] [] [] 
- []
-
-[59]
 Overfull \hbox (92.1075pt too wide) in paragraph at lines 1727--1743
  [] 
  []
 
-
+[59]
 Overfull \hbox (15.51064pt too wide) in paragraph at lines 1748--1761
  [] 
  []
 
-[60]
+
 Overfull \hbox (91.27135pt too wide) in paragraph at lines 1773--1781
  [] 
  []
 
-[61]
+[60]
 Overfull \hbox (431.84007pt too wide) detected at line 1817
 [][] \OT1/cmr/m/n/12 = \OMS/cmsy/m/n/12 f[] 7! \OT1/cmr/m/n/12 (=\OML/cmm/m/it/
 12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n
@@ -326,7 +324,7 @@ msy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm
 /cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OMS/cmsy/m/n/12 g
  []
 
-
+[61]
 Overfull \hbox (1288.5692pt too wide) detected at line 1847
 [][] \OMS/cmsy/m/n/12 ^^S f[] 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/c
 mr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/c
@@ -355,7 +353,7 @@ Overfull \hbox (32.91052pt too wide) in paragraph at lines 1850--1858
  [] 
  []
 
-[62] [63] [64]
+[62] [63]
 Overfull \hbox (89.24118pt too wide) detected at line 1908
 []\OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; \OMS/cmsy/m/n/12 f\OT1/cmr/m/n/12 1 \OM
 S/cmsy/m/n/12 7! \OML/cmm/m/it/12 v[]; \OT1/cmr/m/n/12 2 \OMS/cmsy/m/n/12 7! \O
@@ -372,20 +370,20 @@ ML/cmm/m/it/12 v[]\OMS/cmsy/m/n/12 g\OT1/cmr/m/n/12 ) = [][][][][]\OML/cmm/m/it
 
  []
 
-[65] (./spec.aux)
+[64] [65] (./spec.aux)
  ***********
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2024-01-22>
  ***********
  ) 
 Here is how much of TeX's memory you used:
- 1459 strings out of 476182
- 20091 string characters out of 5795595
- 1948975 words of memory out of 5000000
- 23502 multiletter control sequences out of 15000+600000
+ 1460 strings out of 476182
+ 20109 string characters out of 5795595
+ 1947975 words of memory out of 5000000
+ 23503 multiletter control sequences out of 15000+600000
  569073 words of font info for 74 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
- 41i,15n,56p,1467b,260s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 41i,15n,56p,1467b,263s stack positions out of 10000i,1000n,20000p,200000b,200000s
  </home/ruud/.texlive2023/texmf-var/fonts/pk/ljfour/jknappen/ec/tcrm1200.600p
 k></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></us
 r/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx12.pfb></usr/shar
@@ -404,7 +402,7 @@ b></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr
 ve/texmf-dist/fonts/type1/public/amsfonts/cm/cmti8.pfb></usr/share/texlive/texm
 f-dist/fonts/type1/public/amsfonts/cm/cmtt10.pfb></usr/share/texlive/texmf-dist
 /fonts/type1/public/amsfonts/cm/cmtt12.pfb>
-Output written on spec.pdf (65 pages, 391307 bytes).
+Output written on spec.pdf (65 pages, 401336 bytes).
 PDF statistics:
  310 PDF objects out of 1000 (max. 8388607)
  203 compressed objects within 3 object streams
