@@ -1,0 +1,62 @@
+# The expected verdict of the runespec +rune run (spec/sml97 with
+# spec/rune/rune.rs over it) of every program of the defects corpus, for
+# tests/spec/defects/run.sh: NAME<TAB>VERDICT<TAB>RULE, the verdict in the
+# vocabulary of run.sh, the third field a comment naming which rule gave it.
+#
+# The rules, by the class of the line (docs/plans/specification.md, Testing
+# runespec, judge 5; tests/spec/hamlet-differential.md, "What the runespec
+# oracle should do"):
+#
+#   A  the book decides: its literal verdict is one determinate verdict and
+#      Rossberg's item is a complaint about the design, not a proposed
+#      change that HaMLet or Rune made; the expected verdict is the book's.
+#   B  the book is defective (ambiguous, ill-defined, a typo, or a soundness
+#      hole) and the sml97 layer follows HaMLet, which implements Rossberg's
+#      fix; the expected verdict is the fix's.
+#   C  the Rune layer takes Rune's reading (docs/language.md, Deviations;
+#      spec/rune/rune.rs and the M10 list in its tail comment); the expected
+#      verdict is Rune's, whether or not the layer carries the reading yet.
+#      A line whose verdict the run does not give today is a MISMATCH of
+#      run.sh and an item of README.md's "Readings the corpus found".
+#
+# The kinds are those of tests/spec/kinds.txt; a rejection matches only
+# when its kind matches, as tests/run-spec.sh compares tests/errors.
+major_fun_case_lookahead	reject(syntax)	B: no implementation parses the fragment; the restriction Rossberg proposes
+major_overloading_division	prints:ok	B: the smallest enclosing core declaration resolves + at real (HaMLet, Rune)
+major_wheretype_and	prints:ok	A: the derived form is the book's; deleting it is a change no oracle made
+major_wheretype_and_sigbind	prints:ok	A: the and binds a second signature
+minor_abstype_eq_backdoor	prints:true	A: Abs strips equality from t alone; HaMLet conforms, no fix proposed
+minor_abstype_principal	reject(equality-type)	B: eq gets ''a * ''a -> bool (HaMLet, Rune); t has no equality outside
+minor_cr_formatting	prints:ok	B: every formatting character with an escape (HaMLet, Rune)
+minor_datbind_free_tyvar	reject(unbound-tyvar)	B: the missing restriction (HaMLet, Rune, restriction 4.4.closed)
+minor_flexrecord_context	prints:1	C: Deviations "Flexible records": a row closed by the end of the program (reading 4.11.program)
+minor_functor_principal	reject(toplevel-free-tyvar)	C: Rune rejects the functor's undetermined type by rules 87-89 (HaMLet fails later, unifying int and bool)
+minor_fvalbind_annotations	prints:5	B: one annotation per clause (HaMLet's grammar, Rune)
+minor_fvalbind_infix_clause	prints:6	A: the note under Figure 21 admits the clause
+minor_g8_undetermined_later	reject(toplevel-free-tyvar)	C: ty.infer.valuerestriction: no undetermined type leaves a top-level declaration (HaMLet's option 2)
+minor_infix_after_failure	reject(overload)	C: reading 8.batch: the first failing topdec rejects the program
+minor_initial_state_exnames	prints:ok	B: s0 = ({}, {Match, Bind})
+minor_local_overload_context	prints:ok	C: Deviations "Overloading": resolved at the end of the top-level declaration
+minor_nonexpansive_refutable	prints:ok	A: non-expansiveness is syntactic; no fix proposed
+minor_op_conbind	prints:3	B: op optional in constructor bindings (HaMLet, Rune)
+minor_overload_context_bound	reject(type-mismatch)	B: the smallest enclosing core declaration, val n = 1, defaults 1 to int (HaMLet, Rune)
+minor_pattern_typed_infix	reject(unbound-identifier)	B: the infpat grammar every system implements (HaMLet, Rune)
+minor_precedence_if_orelse	prints:true	B: keyword precedences (HaMLet, Rune)
+minor_program_semicolon	reject(overload)	C: reading 8.batch as Rune has it: the whole program is elaborated before any of it runs, so nothing is printed
+minor_realisation_arity_sharing	reject(type-arity)	B: the side condition on rule 78 (HaMLet, Rune)
+minor_realisation_arity_wheretype	reject(type-arity)	B: the side condition on rule 64 (HaMLet, Rune)
+minor_sharing_scope	prints:ok	B: sharing left associative over the specifications before it (HaMLet, Rune)
+minor_sig_typedef_and_scope	reject(signature-mismatch)	A: the sequential derived form, which HaMLet and Rune implement
+minor_strdec_overload_context	prints:ok	C: Deviations "Overloading": the structure declaration is the context
+minor_topdec_sequence_tyvars	reject(unbound-tyvar)	C: ty.tyvar.explicit: the type variables of an exception declaration must be bound (HaMLet accepts the pair as one strdec)
+minor_undetermined_toplevel	reject(toplevel-free-tyvar)	C: ty.infer.valuerestriction (reading 87.free; HaMLet since 1.1.1)
+minor_valrec_constructor	prints:ok	C: reading 126.rebind
+minor_warnings_exception_alias	prints:1+warn(redundant-match)	A: F is E by rule 21, so the rule F => 2 is redundant; Rune reports it
+minor_warnings_inconsistent_sig	prints:ok	A: the signature is legal and the book cannot say which warnings f gets; the layer gives none
+pedantic_replication_nondatatype	prints:1	A: rule 18 copies any type structure
+pedantic_rule187_extension	prints:yes	C: Deviations "Overloading": ~ at word (reading E.negation replaced in the Rune layer)
+pedantic_sig_replication_nondatatype	prints:ok	A: rule 72 copies any type structure
+pedantic_valbind_status	prints:ok	A: a constructor in a pattern binds nothing, so the valbind binds no identifier twice
+typo_compare_result	prints:lt	B: the result type bool
+typo_functor_closure	prints:2	B: the closure holds B
+typo_topdec_result	prints:2	B: B' + B''
