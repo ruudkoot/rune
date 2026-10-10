@@ -11,7 +11,7 @@ struct
 
   (* the output TE of rule 17 must agree with the skeleton on the type names *)
   fun agreeTyNames (skel : term, real : term) : bool =
-    let val sm = B.mapOfT skel val rm = B.mapOfT real
+    let val sm = B.mapOfT skel val rm = B.mapTreeOf real
     in List.all (fn (tycon, entry) =>
          case (deref entry, mapFind (rm, tycon)) of
            (Con ("tuple", [t, _]), SOME e') => (case deref e' of Con ("tuple", [t', _]) => SpecUnify.unify (t, t') | _ => false)
@@ -50,7 +50,7 @@ struct
   fun veEq (ve1 : term, ve2 : term) : bool =
     let val m1 = B.mapOfT ve1 val m2 = B.mapOfT ve2
     in List.length m1 = List.length m2 andalso
-       List.all (fn (vid, en2) => case mapFind (m1, vid) of
+       List.all (fn (vid, en2) => case alistFind (m1, vid) of
                      SOME en1 => (case (deref en1, deref en2) of
                                     (Con ("tuple", [s1, is1]), Con ("tuple", [s2, is2])) => equal (is1, is2) andalso schemeEq (s1, s2)
                                   | _ => false)
@@ -64,7 +64,7 @@ struct
       fun name id = (if path = "" then "" else path ^ ".") ^ Pretty.id id
     in
       List.app (fn (tycon, ts2) =>
-        case mapFind (B.mapOfT te1, tycon) of
+        case mapFind (B.mapTreeOf te1, tycon) of
           NONE => fail ("type " ^ name tycon ^ " is not defined in the structure")
         | SOME ts1 =>
             (case (deref ts1, deref ts2) of
@@ -76,7 +76,7 @@ struct
                  else ()
              | _ => fail ("type " ^ name tycon))) (B.mapOfT te2);
       List.app (fn (vid, en2) =>
-        case mapFind (B.mapOfT ve1, vid) of
+        case mapFind (B.mapTreeOf ve1, vid) of
           NONE => fail ("value " ^ name vid ^ " is not defined in the structure")
         | SOME en1 =>
             (case (deref en1, deref en2) of
@@ -86,7 +86,7 @@ struct
                  else ()
              | _ => fail ("value " ^ name vid))) (B.mapOfT ve2);
       List.app (fn (strid, e2') =>
-        case mapFind (B.mapOfT se1, strid) of
+        case mapFind (B.mapTreeOf se1, strid) of
           NONE => fail ("structure " ^ name strid ^ " is not defined in the structure")
         | SOME e1' => enriches (e1', e2', name strid)) (B.mapOfT se2)
     end
@@ -110,7 +110,7 @@ struct
             case deref ts of
               Con ("tuple", [t, _]) =>
                 if isBound t andalso not (found t) then
-                  (case mapFind (B.mapOfT teE, tycon) of
+                  (case mapFind (B.mapTreeOf teE, tycon) of
                      SOME tsE =>
                        (case deref tsE of
                           Con ("tuple", [theta, _]) =>
@@ -124,7 +124,7 @@ struct
                 else ()
             | _ => ()) (B.mapOfT te0);
           List.app (fn (strid, e0') =>
-            case mapFind (B.mapOfT seE, strid) of
+            case mapFind (B.mapTreeOf seE, strid) of
               SOME e' => walk (e0', e', name strid)
             | NONE => fail ("structure " ^ name strid ^ " is not defined in the structure")) (B.mapOfT se0)
         end

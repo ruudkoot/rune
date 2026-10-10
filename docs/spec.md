@@ -290,14 +290,59 @@ Class` with no parenthesis declares constants (`Match`, `Bind`, `exn`,
 f`, `tynames tau`, `Clos VE`) or with parentheses (`APPLY(b, v)`,
 `Abs(TE, E)`). The `where` body is the total functional sublanguage of
 the roadmap, written as the book writes the definition (`iff`, `if`,
-`otherwise`, `for some`); the prototype keeps it as text and does not
-interpret it, so every operation the engine needs is also code in
-`src/spec/builtins.sml` or `modules.sml`, whether the spec says
-`builtin` or not (`spec/notes/M3-STATUS.md`, item 5). The
-roadmap's budget is for the `builtin`s: 15 for the Core and 10 more for
-Modules, reported at every milestone (`plans/specification.md`, risk
-10); the files declare 14 (13 Core, 1 Modules), the engine implements
-34.
+`otherwise`, `for some`).
+
+**What the interpreter runs** (`src/spec/defines.sml`, since M4's third
+part). A body is read into clauses `LHS = RHS [if COND | otherwise]`
+with the term parser of the rules, the `where X = e` lines under a clause
+as its local bindings; an operation the engine calls tries the clauses
+of its name in the text's order, and the first whose forms match the
+arguments and whose condition holds gives the result. The sublanguage:
+the match of an argument against a form, with the metavariables'
+classes as the conditions on class (`E + VE` applies to an Env and a
+ValEnv, `B + E` to a Basis; two finite maps are told apart by their
+entries, a ValEnv's `(sigma, is)` from a TyEnv's `(theta, VE)`); tuples
+standing for the compound objects of the class the head declares
+(`(SE, TE, VE)` for an Env, `(T, F, G, E)` for a Basis, `(F, G, E)` for
+the dynamic one, `(G, I)` for an IntBasis), and a modification's result
+taking its left operand's class (4.3, 5.1); the projections, map and
+set operations and `in` injections of the term parser; the
+comprehensions `{x |-> e ; phi}` over the domain of the map `phi`
+applies `x` to; the pointwise definitions `Dom (F X) = ... and (F X)(x)
+= ... if ...` (`Rec`); `FcnClosure x {#v}` as a product of a class and
+a set. On the sml97 files 93 clauses are read, 50 run and 43 are kept
+as text, which `--check-spec` lists under `define bodies` (`runs:` and
+`text:`): what runs is the modifications of 4.3, 5.1, 7.2 and Chapter 8
+(`+` 13 clauses, `(+)` 9, with the "and so for" cases of 5.1 written
+out), the lookups `C(tycon)`, `C(vid)`, `C(longvid)`, `s(a)`,
+`B(longstrid)`, `B(longtycon)`, `B(funid)`, `B(sigid)` and `IB(sigid)`
+(the paths with an ellipsis stay the base), the projections `C of B`,
+`B_STAT of B` and `B_DYN of B`, `Rec VE`, `Inter` (3), the cut-down
+`|>` (4), `tynames` on Sig, FunSig and Basis, `arity` and the
+application of a `Lambda` (with the substitution `tau{tau^(k)/alpha^(k)}`
+as the builtin the text marks). What stays text: the comprehension's
+and `f + g`'s own definitions (the primitives), the prose clauses
+(`admits equality`, well-formedness, `respects`, `maximises`,
+enrichment, instantiation, `Supp`, `Yield`, `nonexpansive`'s grammar),
+the ellipses (`E(strid1.....stridk.vid)`), the eta-conversion, and
+`Clos`, whose `forall` would name its bound variables differently from
+the engine's generalisation under readings E.default and 4.11.flexible.
+`--trace-defines` prints on standard error each clause that did not
+apply and why. A clause that runs loses its builtin: the engine's table
+has 31 entries (`--check-spec`'s `engine:` line): 15 the text marks
+builtin (`type`, `val`, `Dom`, `Ran`, `tyvars`, `tynames`, `arity`,
+`tau{tau^(k)/alpha^(k)}`, `Abs`, `APPLY`, `Match`, `Bind`, `exn`,
+`phi(A)`, `of`), 9 the notation of 4.2 and the bases of text-defined
+operations (`{x |-> e}`, `{x, y}`, `inter`, `union`, `\`, `not`, `+` on
+maps and componentwise on the tuples of 4.3 and 5.1, the application
+of a finite map with the paths of 4.3 and reading 54.names, a type
+name as the type function of 4.4), 7 engine schemas and readings
+(`sigma > tau`'s instantiation, the skeletons of rules 17, 26 and 71,
+`Clos` and `Clos_{C,valbind}`, `TE maximises equality`, well-formedness,
+`t admits equality`). The roadmap's budget is for the `builtin`s: 15
+for the Core and 10 more for Modules, reported at every milestone
+(`plans/specification.md`, risk 10); the files declare 14 (13 Core, 1
+Modules), the engine implements 31, of which 15 are the text's.
 
 ## `judgement` and `semantics`
 
@@ -431,6 +476,17 @@ engine searches the rules whose conclusion unifies with the goal in rule
 order, left to right over the premises, backtracking over a trail; the
 dynamic semantics takes the first derivation and does not return to its
 choice points (`spec/notes/engine.md`, *The engine's additions*).
+The rules of a judgement are indexed by the constructor of their
+conclusion's phrase, so a call tries only the rules whose phrase can
+match the goal's, in rule order, and the members of a shared premise
+are filtered by the head of the delivered value before any unification
+(the seven application rules 97-103 are told apart by the operator's
+value). A rule's metavariables are numbered once from its text and an
+application is an array of slots, the sorts of a metavariable
+interned to a checker built at load, the judgement calls and the
+conclusion compiled on first use with the book's operations resolved
+to their implementations, and the finite maps are balanced trees
+(`spec/notes/M4-engine.md` has the measurements).
 The kinds come from the `execution` section, below.
 
 ## `convention`
@@ -668,7 +724,8 @@ their rule counts; the grammar's classes and productions; the defines
 with the builtins listed; the premise kinds over all instances; the
 execution counts; the conventions and exempt rules; the tail rules,
 with `WARNING: declared tail but not of the shape` and `of the shape but
-not declared` where the two sets differ; the readings, restrictions,
+not declared` where the two sets differ; the define bodies the
+interpreter runs and those kept as text (*`define`*, above); the readings, restrictions,
 derived forms, fixity lines and basis entries parsed and built; then the warnings:
 the loader's (an undeclared identifier read as a literal, a dropped
 rule, an unread basis line, an unknown execution line), the mode
@@ -681,11 +738,13 @@ restrictions (2 warnings), 33 derived forms, 129 basis entries parsed
 and built; 0 loader warnings, 8 mode warnings (rules 28 and 81: `t` is
 free at the conbind premise and `arity t = k` is delayed, as the
 recursion of rules 17 and 71 fixes it) and 8 undetermined outputs (11,
-32, 34, 38 and the same `t`); 34 builtins. With `spec/rune/rune.rs` the
+32, 34, 38 and the same `t`); 31 builtins, 15 of them the text's. With `spec/rune/rune.rs` the
 layers block reports three readings replaced; with `spec/ext/orpat.rs`
 over `core.rs`, 14 additions. `make check-spec` runs this on the sml97
 files, on the Rune layer over them and on each extension over them, and
-fails on any loader warning; `scripts/check-spec-cross.sh` (in `make
+fails on any loader warning (the sml97 census on `bin/runespec`, the
+self-hosted build, the five others on `$(RUNESPEC)`, the MLton build by
+default); `scripts/check-spec-cross.sh` (in `make
 check-cross`) holds every build of `runespec` to the same census.
 
 ## Running a program

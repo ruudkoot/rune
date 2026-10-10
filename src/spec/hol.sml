@@ -296,7 +296,7 @@ struct
     | Con ("tuple", xs) =>
         let val cs = (case exp of HT cs => if List.length cs = List.length xs then cs else List.map (fn _ => HU) xs | _ => List.map (fn _ => HU) xs)
         in "(" ^ String.concatWith ", " (ListPair.map tr (cs, xs)) ^ ")" end
-    | Map [] => (case exp of HC "Env" => "(Env [] [] [])" | HC "Type" => "(Type_rec [])" | _ => "[]")
+    | Map ME => (case exp of HC "Env" => "(Env [] [] [])" | HC "Type" => "(Type_rec [])" | _ => "[]")
     | Con ("@map", kvs) =>
         let val (k, v) = mapKV exp
             fun go (key :: value :: rest) = ("(" ^ tr (k, key) ^ ", " ^ tr (v, value) ^ ")") :: go rest | go _ = []

@@ -58,24 +58,71 @@ struct
   fun clearReason () = (undefinedReason := NONE; SpecUnify.reason := NONE)
 
   (* ---- metavariable environments of a rule application ---- *)
-  type env = (string * term) list ref
-  fun varFor (env : env, n : string) : term =
-    case List.find (fn (m, _) => m = n) (!env) of
+  (* A rule's metavariables are numbered once from its text (rinfo: infoOf), and an application is an array of slots, one
+     per metavariable, filled with a fresh variable of the metavariable's sorts when first read (the gate's remedy (b)); a
+     name the text does not have (the vector X^(k) of a sequence X1 ... Xn, k when no vector is written) goes to the
+     extra list.  The judgement calls and the conclusion of a rule are compiled once (codeOf, below), so that the hot
+     path reads a slot by its index and calls an operation's implementation directly; the side conditions keep the
+     interpretive inst over the rule text, which finds a slot by its name. *)
+  type env = {slots : term option array, info : rinfo, extra : (string * term) list ref}
+
+  fun infoOf (r : rule) : rinfo =
+    case !(#info r) of
+      SOME i => i
+    | NONE =>
+        let
+          fun callMetas (jc : jcall) =
+            List.concat (List.map metasOf (#ins jc)) @ metasOf (#phrase jc) @ List.concat (List.map metasOf (#outs jc))
+            @ (case #st jc of SOME (s, s') => metasOf s @ metasOf s' | NONE => [])
+          val ms = callMetas (#concl r) @ List.concat (List.map (fn PJ {call, ...} => callMetas call | PFam {call, ...} => callMetas call | PS {cond, ...} => metasOf cond) (#prems r))
+          val names = List.foldl (fn (m, acc) => if List.exists (fn x => x = m) acc then acc else acc @ [m]) [] ms
+          val names = if List.exists isVector names andalso not (List.exists (fn x => x = "k") names) then names @ ["k"] else names
+          val indexed = ListPair.zip (List.tabulate (List.length names, fn i => i), names)
+          val info = {names = Vector.fromList names, sorts = Vector.fromList (List.map RsParse.sortsOfMeta names),
+                      vectors = List.mapPartial (fn (i, n) => if isVector n then SOME i else NONE) indexed,
+                      k = (case List.find (fn (_, n) => n = "k") indexed of SOME (i, _) => i | NONE => ~1)}
+        in #info r := SOME info; info end
+
+  fun slotOf (info : rinfo, n : string) : int =
+    let val v = #names info val len = Vector.length v
+        fun go i = if i >= len then ~1 else if Vector.sub (v, i) = n then i else go (i + 1)
+    in go 0 end
+  (* the slot of a rule-text occurrence "$name", without allocating the name *)
+  fun slotOfMeta (info : rinfo, dn : string) : int =
+    let val v = #names info val len = Vector.length v val dl = String.size dn - 1
+        fun same (m : string) = String.size m = dl andalso (let fun go i = i >= dl orelse (String.sub (m, i) = String.sub (dn, i + 1) andalso go (i + 1)) in go 0 end)
+        fun go i = if i >= len then ~1 else if same (Vector.sub (v, i)) then i else go (i + 1)
+    in go 0 end
+  fun newEnv (info : rinfo) : env = {slots = Array.array (Vector.length (#names info), NONE), info = info, extra = ref []}
+  fun varAt (env : env, i : int) : term =
+    case Array.sub (#slots env, i) of
+      SOME t => t
+    | NONE => let val v = newVar (Vector.sub (#names (#info env), i), Vector.sub (#sorts (#info env), i)) in Array.update (#slots env, i, SOME v); v end
+  fun extraFor (env : env, n : string) : term =
+    case List.find (fn (m, _) => m = n) (!(#extra env)) of
       SOME (_, t) => t
-    | NONE => let val v = newVar (n, RsParse.sortsOfMeta n) in env := (n, v) :: !env; v end
+    | NONE => let val v = newVar (n, RsParse.sortsOfMeta n) in #extra env := (n, v) :: !(#extra env); v end
+  fun varFor (env : env, n : string) : term =
+    let val i = slotOf (#info env, n) in if i >= 0 then varAt (env, i) else extraFor (env, n) end
   fun lookupEnv (env : env, n : string) : term option =
-    case List.find (fn (m, _) => m = n) (!env) of SOME (_, t) => SOME t | NONE => NONE
+    let val i = slotOf (#info env, n)
+    in if i >= 0 then Array.sub (#slots env, i)
+       else (case List.find (fn (m, _) => m = n) (!(#extra env)) of SOME (_, t) => SOME t | NONE => NONE) end
+  fun envSet (env : env, n : string, t : term) : unit =
+    let val i = slotOf (#info env, n)
+    in if i >= 0 then Array.update (#slots env, i, SOME t)
+       else #extra env := (n, t) :: List.filter (fn (m, _) => m <> n) (!(#extra env)) end
+  (* a copy of the environment without the named metavariables (the locals of a forall, the member of an iteration, the
+     skeleton of a recursive premise): what the copy binds afresh stays its own, as a filtered list did *)
+  fun envWithout (env : env, names : string list) : env =
+    let val slots = Array.tabulate (Array.length (#slots env), fn i => Array.sub (#slots env, i))
+        val _ = List.app (fn n => let val i = slotOf (#info env, n) in if i >= 0 then Array.update (slots, i, NONE) else () end) names
+    in {slots = slots, info = #info env, extra = ref (List.filter (fn (m, _) => not (List.exists (fn n => n = m) names)) (!(#extra env)))} end
   (* the metavariable of a rule-text occurrence "$name", without allocating the name unless the variable is new *)
   fun isMetaName (n : string) = String.size n > 1 andalso String.sub (n, 0) = #"$"
   fun isOpName (f : string) = String.size f > 0 andalso String.sub (f, 0) = #"@"
   fun varForMeta (env : env, dn : string) : term =
-    let val len = String.size dn - 1
-        fun same (m : string) = String.size m = len andalso
-                                (let fun go i = i >= len orelse (String.sub (m, i) = String.sub (dn, i + 1) andalso go (i + 1)) in go 0 end)
-    in case List.find (fn (m, _) => same m) (!env) of
-         SOME (_, t) => t
-       | NONE => varFor (env, String.extract (dn, 1, NONE))
-    end
+    let val i = slotOfMeta (#info env, dn) in if i >= 0 then varAt (env, i) else extraFor (env, String.extract (dn, 1, NONE)) end
 
   (* the name of the vector X^(k) that a sequence metavariable X1 / Xn belongs to *)
   fun seqBase (n : string) : string option =
@@ -111,7 +158,7 @@ struct
            SOME xs => Con ("@map", List.concat (List.map (fn x => [x, inst (env, v1)]) xs))
          | NONE => Con ("@map", [inst (env, a), inst (env, v1), Con ("@ellipsis", []), Con ("@ellipsis", []), inst (env, b), inst (env, vn)]))
     | Con (f, xs) => Con (f, List.map (fn x => inst (env, x)) xs)
-    | Map kvs => Map (List.map (fn (k, v) => (inst (env, k), inst (env, v))) kvs)
+    | Map kvs => mapOf (List.map (fn (k, v) => (inst (env, k), inst (env, v))) (mapList kvs))
     | _ => t
   (* the vector X^(k) that the pair X1, Xn of an ellipsis stands for, once it is bound *)
   and seqVector (env : env, na : string, nb : string) : term list option =
@@ -123,14 +170,16 @@ struct
 
   (* a vector metavariable X^(k) that is now bound determines k *)
   fun syncVectors (env : env) =
-    List.app (fn (n, v) =>
-      if isVector n then
-        (case deref v of
-           Con ("tys", xs) => (case List.find (fn (m, _) => m = "k") (!env) of
-                                 SOME (_, kv) => (case deref kv of Var _ => ignore (SpecUnify.unify (kv, ofInt (List.length xs))) | _ => ())
-                               | NONE => env := ("k", ofInt (List.length xs)) :: !env)
-         | _ => ())
-      else ()) (!env)
+    let
+      fun setK (len : int) =
+        (case lookupEnv (env, "k") of
+           SOME kv => (case deref kv of Var _ => ignore (SpecUnify.unify (kv, ofInt len)) | _ => ())
+         | NONE => envSet (env, "k", ofInt len))
+      fun sync (v : term) = (case deref v of Con ("tys", xs) => setK (List.length xs) | _ => ())
+    in
+      List.app (fn i => case Array.sub (#slots env, i) of SOME v => sync v | NONE => ()) (#vectors (#info env));
+      List.app (fn (n, v) => if isVector n then sync v else ()) (!(#extra env))
+    end
 
   (* ---- evaluation of the book's operations ---- *)
   fun eval (t : term) : term =
@@ -139,7 +188,7 @@ struct
     | Con (f, xs) =>
         if isOpName f then B.call (String.extract (f, 1, NONE), List.map eval xs)
         else Con (f, List.map eval xs)
-    | Map kvs => Map (List.map (fn (k, v) => (eval k, eval v)) kvs)
+    | Map kvs => mapOf (List.map (fn (k, v) => (eval k, eval v)) (mapList kvs))
     | Var _ => derefRaw t
     | _ => t
 
@@ -149,15 +198,86 @@ struct
       Con ("@pos", [p, x]) => Con ("@pos", [p, patternOf x])
     | Con ("@map", args) => let fun go (k :: v :: rest) = (eval k, patternOf v) :: go rest | go _ = [] in mapOf (go args) end
     | Con ("@set", xs) => setOf (List.map patternOf xs)
-    | Con ("@+", [Map [], x]) => patternOf x
-    | Con ("@+", [x, Map []]) => patternOf x
+    | Con ("@+", [Map ME, x]) => patternOf x
+    | Con ("@+", [x, Map ME]) => patternOf x
     | Con ("@Match", []) => B.enMatch
     | Con ("@Bind", []) => B.enBind
     | Con ("@exn", []) => B.basic B.tExn
     | Con (f, xs) => if isOpName f then raise NotPattern else Con (f, List.map patternOf xs)
-    | Map kvs => Map (List.map (fn (k, v) => (k, patternOf v)) kvs)
+    | Map kvs => Map (mapMapv (fn (_, v) => patternOf v) kvs)
     | _ => t
   fun isPattern t = (patternOf t; true) handle NotPattern => false
+
+  (* ---- the compiled forms (rules.sml, ct): a judgement call or a conclusion, built once per rule ---- *)
+  fun hasEllipsis t = (case t of Con ("@ellipsis", []) => true | Con (_, xs) => List.exists hasEllipsis xs
+                               | Map kvs => mapExists (fn (k, v) => hasEllipsis k orelse hasEllipsis v) kvs | _ => false)
+  fun groundText t = (case t of Con (n, xs) => not (isMetaName n) andalso not (isOpName n) andalso List.all groundText xs
+                              | Map kvs => mapAll (fn (k, v) => groundText k andalso groundText v) kvs | _ => true)
+  fun compile (info : rinfo, t : term) : ct =
+    if hasEllipsis t then CRaw t
+    else if groundText t then CLit t
+    else (case t of
+            Con (n, []) => if isMetaName n then (let val i = slotOfMeta (info, n) in if i >= 0 then CMeta i else CRaw t end)
+                           else if isOpName n then COp (n, B.resolve (String.extract (n, 1, NONE)), []) else CLit t
+          | Con (f, xs) => if isOpName f then COp (f, B.resolve (String.extract (f, 1, NONE)), List.map (fn x => compile (info, x)) xs)
+                           else CCon (f, List.map (fn x => compile (info, x)) xs)
+          | Map kvs => CMap (List.map (fn (k, v) => (compile (info, k), compile (info, v))) (mapList kvs))
+          | _ => CLit t)
+  (* inst, eval and patternOf over the compiled form, with the same results *)
+  fun instC (env : env, c : ct) : term =
+    case c of
+      CMeta i => varAt (env, i)
+    | CLit t => t
+    | CCon (f, xs) => Con (f, List.map (fn x => instC (env, x)) xs)
+    | COp (f, _, xs) => Con (f, List.map (fn x => instC (env, x)) xs)
+    | CMap kvs => mapOf (List.map (fn (k, v) => (instC (env, k), instC (env, v))) kvs)
+    | CRaw t => inst (env, t)
+  fun evalC (env : env, c : ct) : term =
+    case c of
+      CMeta i => derefRaw (varAt (env, i))
+    | CLit t => t
+    | CCon (f, xs) => Con (f, List.map (fn x => evalC (env, x)) xs)
+    | COp (_, impl, xs) => impl (List.map (fn x => evalC (env, x)) xs)
+    | CMap kvs => mapOf (List.map (fn (k, v) => (evalC (env, k), evalC (env, v))) kvs)
+    | CRaw t => eval (inst (env, t))
+  fun patC (env : env, c : ct) : term =
+    case c of
+      CMeta i => varAt (env, i)
+    | CLit t => t
+    | CCon (f, xs) => Con (f, List.map (fn x => patC (env, x)) xs)
+    | COp ("@map", _, args) => let fun go (k :: v :: rest) = (evalC (env, k), patC (env, v)) :: go rest | go _ = [] in mapOf (go args) end
+    | COp ("@set", _, xs) => setOf (List.map (fn x => patC (env, x)) xs)
+    | COp ("@+", _, [CLit (Map ME), x]) => patC (env, x)
+    | COp ("@+", _, [x, CLit (Map ME)]) => patC (env, x)
+    | COp ("@Match", _, []) => B.enMatch
+    | COp ("@Bind", _, []) => B.enBind
+    | COp ("@exn", _, []) => B.basic B.tExn
+    | COp _ => raise NotPattern
+    | CMap kvs => mapOf (List.map (fn (k, v) => (instC (env, k), patC (env, v))) kvs)
+    | CRaw t => patternOf (inst (env, t))
+  (* a sequence X1 ... Xn in a conclusion's phrase (open longstrid1 ... longstridn): unifyPhrase's own path *)
+  fun seqPhrase (t : term) : bool =
+    (case t of
+       Con (_, ps) =>
+         let fun pair (a, b) =
+                   isMetaName a andalso isMetaName b andalso
+                   (case (seqBase (String.extract (a, 1, NONE)), seqBase (String.extract (b, 1, NONE))) of
+                      (SOME ba, SOME bb) => ba = bb andalso String.isSuffix "1" a andalso String.isSuffix "n" b
+                    | _ => false)
+             fun pairs (Con (a, []) :: (rest as Con (b, []) :: _)) = pair (a, b) orelse pairs rest
+               | pairs (_ :: rest) = pairs rest
+               | pairs [] = false
+         in pairs ps end
+     | _ => false)
+  fun codeOf (r : rule, call : jcall) : jcode =
+    case !(#code call) of
+      SOME c => c
+    | NONE =>
+        let val info = infoOf r
+            val c = {ins = List.map (fn t => compile (info, t)) (#ins call), phrase = compile (info, #phrase call), seq = seqPhrase (#phrase call),
+                     outs = List.map (fn t => compile (info, t)) (#outs call),
+                     st = (case #st call of SOME (s, s') => SOME (compile (info, s), compile (info, s')) | NONE => NONE)}
+        in #code call := SOME c; c end
 
   (* dynamic values are DAGs of closures: never resolved or printed (the phase is set by main.sml) *)
   val dynamicPhase = Term.dynamicPhase
@@ -204,7 +324,7 @@ struct
              (case t of
                 Con (m, []) => (case List.find (fn (v, _) => "$" ^ v = m) pairs of SOME (_, x) => x | NONE => t)
               | Con (f, ts) => Con (f, List.map (fn x => substMeta (x, pairs)) ts)
-              | Map kvs => Map (List.map (fn (k, v) => (substMeta (k, pairs), substMeta (v, pairs))) kvs)
+              | Map kvs => mapOf (List.map (fn (k, v) => (substMeta (k, pairs), substMeta (v, pairs))) (mapList kvs))
               | _ => t)
            fun one x =
              let val r = B.call ("lookup", [cls, ev, x])
@@ -262,10 +382,10 @@ struct
                  Var _ => Delayed
                | _ => let val kvs = (case deref mv of
                                        Map kvs => kvs
-                                     | Con ("Context", [_, _, e]) => let val (_, _, ve) = B.envParts e in B.mapOfT ve end
-                                     | Con ("Env", [_, _, ve]) => B.mapOfT ve
-                                     | Con ("row", [m', _]) => B.mapOfT m'
-                                     | Con ("State", [mem, _]) => B.mapOfT mem
+                                     | Con ("Context", [_, _, e]) => let val (_, _, ve) = B.envParts e in B.mapTreeOf ve end
+                                     | Con ("Env", [_, _, ve]) => B.mapTreeOf ve
+                                     | Con ("row", [m', _]) => B.mapTreeOf m'
+                                     | Con ("State", [mem, _]) => B.mapTreeOf mem
                                      | _ => raise B.Undefined "Dom")
                       in Done (not (isSome (mapFind (kvs, xv)))) end)
           | _ => Delayed)
@@ -291,7 +411,7 @@ struct
               let val locals = metasOf pat
                   fun each [] = Done true
                     | each (e :: es) =
-                        let val env' = ref (List.filter (fn (n, _) => not (List.exists (fn l => l = n) locals)) (!env))
+                        let val env' = envWithout (env, locals)
                         in if SpecUnify.unify (patternOf (inst (env', pat)), e)
                            then (case evalCond (env', c) of Done true => each es | r => r)
                            else Done false
@@ -312,8 +432,8 @@ struct
                let
                  val results =
                    List.map (fn x =>
-                     let val env' = ref (List.filter (fn (n, _) => n <> m andalso not (isOutput n)) (!env))
-                         val _ = env' := (m, x) :: !env'
+                     let val env' = envWithout (env, m :: outputs)
+                         val _ = envSet (env', m, x)
                      in case evalCond (env', c1) of
                           Done true => SOME (List.map (fn ov => varFor (env', ov)) outputs)
                         | _ => NONE
@@ -322,7 +442,7 @@ struct
                  if List.all isSome results then
                    (List.app (fn (ov, i) =>
                       let val vs = List.map (fn r => List.nth (valOf r, i)) results
-                      in case seqBase ov of SOME b => env := (b ^ "^(k)", Con ("tys", vs)) :: !env | NONE => () end)
+                      in case seqBase ov of SOME b => envSet (env, b ^ "^(k)", Con ("tys", vs)) | NONE => () end)
                       (ListPair.zip (outputs, List.tabulate (List.length outputs, fn i => i)));
                     Done true)
                  else Done false
@@ -397,13 +517,13 @@ struct
          let val x = varFor (env, v)
              val cls = RsParse.classOf v
              val _ = syncVectors env
-             val arity = (case List.find (fn (m, _) => m = "k") (!env) of SOME (_, kv) => (case deref kv of Int n => IntInf.toInt n | _ => 0) | NONE => 0)
-             val tyconName = (case List.find (fn (m, _) => m = "tycon") (!env) of SOME (_, tc) => (case deref tc of Str n => n | _ => "t") | NONE => "t")
+             val arity = (case lookupEnv (env, "k") of SOME kv => (case deref kv of Int n => IntInf.toInt n | _ => 0) | NONE => 0)
+             val tyconName = (case lookupEnv (env, "tycon") of SOME tc => (case deref tc of Str n => n | _ => "t") | NONE => "t")
              val name = (case cls of "Addr" => Atom ("a", fresh ()) | "ExName" => Atom ("en", fresh ()) | "TyName" => newTyName (tyconName, arity, false) | _ => Atom ("x", fresh ()))
              (* rule 80's t: its equality attribute is settled by rule 69 or 70 (reading 80.equality) *)
              val _ = if cls = "TyName" then B.markUndetermined name else ()
-             val _ = (case (cls, List.find (fn (m, _) => m = "vid") (!env)) of
-                        ("ExName", SOME (_, vid)) => (case deref vid of Str n => nameExName (name, n) | _ => ())
+             val _ = (case (cls, lookupEnv (env, "vid")) of
+                        ("ExName", SOME vid) => (case deref vid of Str n => nameExName (name, n) | _ => ())
                       | _ => ())
          in Done (SpecUnify.unify (x, name) andalso (case evalCond (env, cond) of Done false => false | _ => true)) end
      | _ => evalCondK (env, cond, kind))
@@ -430,16 +550,42 @@ struct
   fun rebindEnv (e : term, vb : term) : term =
     (case recBoundVids vb of
        [] => e
-     | vids => B.plus (e, Map (List.map (fn v => (v, Con ("tuple", [Map [], Con ("v", [])]))) vids)))
+     | vids => B.plus (e, mapOf (List.map (fn v => (v, Con ("tuple", [Map ME, Con ("v", [])]))) vids)))
 
   (* ---- the search ---- *)
-  val ruleTable : (string * rule list) list ref = ref []
-  fun rulesFor key =
-    case List.find (fn (k, _) => k = key) (!ruleTable) of
-      SOME (_, rs) => rs
-    | NONE => let val rs = RsParse.rulesFor key in ruleTable := (key, rs) :: !ruleTable; rs end
+  (* The rules of a judgement, indexed by the constructor of their conclusion's phrase (the gate's remedy (a)): a call
+     tries only the rules whose phrase can match the goal's, in rule order, so the members it starts are those the
+     unification of every conclusion would have started, in the same order, and the premise-prefix sharing of runGroup
+     is unchanged.  A rule whose phrase is a bare metavariable (rule 65) is in every group; a goal whose phrase is not a
+     constructor (never, for a phrase of the grammar) tries every rule.  The tables are keyed by the judgement's key. *)
+  type ruleIndex = {all : rule list, byCon : rule list StringMap.map, bare : rule list}
+  val ruleTable : ruleIndex StringMap.map ref = ref StringMap.empty
+  fun phraseCon (r : rule) : string option =
+    (case #phrase (#concl r) of Con (f, _) => if isMetaName f then NONE else SOME f | _ => NONE)
+  fun buildIndex (rs : rule list) : ruleIndex =
+    let
+      val cons = List.foldl (fn (r, acc) => case phraseCon r of SOME c => if List.exists (fn x => x = c) acc then acc else acc @ [c] | NONE => acc) [] rs
+      val byCon = List.foldl (fn (c, m) => StringMap.insert (m, c, List.filter (fn r => case phraseCon r of SOME c' => c' = c | NONE => true) rs)) StringMap.empty cons
+    in {all = rs, byCon = byCon, bare = List.filter (fn r => not (isSome (phraseCon r))) rs} end
+  fun indexFor key =
+    case StringMap.find (!ruleTable, key) of
+      SOME ix => ix
+    | NONE => let val ix = buildIndex (RsParse.rulesFor key) in ruleTable := StringMap.insert (!ruleTable, key, ix); ix end
+  fun rulesFor key = #all (indexFor key)
+  fun rulesForGoal (key : string, phrase : term) : rule list =
+    let val ix = indexFor key
+    in case deref phrase of
+         Con (g, _) => (case StringMap.find (#byCon ix, g) of SOME rs => rs | NONE => #bare ix)
+       | _ => #all ix
+    end
 
-  fun judgOf key = case RsParse.findJudg key of SOME j => j | NONE => raise EngineError ("no judgement " ^ key)
+  val judgTable : jdecl StringMap.map ref = ref StringMap.empty
+  fun judgOf key =
+    case StringMap.find (!judgTable, key) of
+      SOME j => j
+    | NONE => (case RsParse.findJudg key of
+                 SOME j => (judgTable := StringMap.insert (!judgTable, key, j); j)
+               | NONE => raise EngineError ("no judgement " ^ key))
 
   (* A member is a rule application in progress: its metavariable environment, the premises still to run,
      the threaded state, the kids of its derivation so far, its delayed side conditions and the position
@@ -481,7 +627,7 @@ struct
       fun flexible (ltc : term) = (clearReason (); "type " ^ Pretty.id ltc ^ " is not a flexible type of the signature")
     in
       (case cond of
-         Con ("@=", [Con ("@inter", [Con ("@Dom", [a]), Con ("@Dom", [b])]), Map []]) =>
+         Con ("@=", [Con ("@inter", [Con ("@Dom", [a]), Con ("@Dom", [b])]), Map ME]) =>
            (case (tryEval (env, Con ("@Dom", [a])), tryEval (env, Con ("@Dom", [b]))) of
               (SOME da, SOME db) =>
                 (case setElems (setInter (da, db)) of
@@ -498,7 +644,7 @@ struct
              in if String.isPrefix "unbound" r orelse String.isSubstring "flexible" r then r     (* rule 78's family names its own *)
                 else (case tryEval (env, ltc) of SOME l => flexible l | NONE => r) end
            else takeReason ("failed: " ^ text)
-       | Con ("@=", [Con ("@inter", [Con ("@set", [Con (na, []), Con ("@ellipsis", []), _]), tb as Con ("@of", [Str "T", _])]), Map []]) =>     (* rule 78 *)
+       | Con ("@=", [Con ("@inter", [Con ("@set", [Con (na, []), Con ("@ellipsis", []), _]), tb as Con ("@of", [Str "T", _])]), Map ME]) =>     (* rule 78 *)
            (case (seqBase (String.extract (na, 1, NONE)), tryEval (env, tb)) of
               (SOME base, SOME tset) =>
                 (case (vectorOf (env, base), vectorOf (env, "longtycon")) of
@@ -515,11 +661,11 @@ struct
             | _ => takeReason ("failed: " ^ text))
        | Con ("@notin", [v, Con ("@Dom", [_])]) =>
            (case tryEval (env, v) of SOME x => (clearReason (); "duplicate variable " ^ quoted x ^ " in pattern") | NONE => takeReason ("failed: " ^ text))
-       | Con ("@=", [Con ("@inter", [u, Con ("@tyvars", [ve])]), Map []]) =>
+       | Con ("@=", [Con ("@inter", [u, Con ("@tyvars", [ve])]), Map ME]) =>
            (case (tryEval (env, u), tryEval (env, Con ("@tyvars", [ve]))) of
               (SOME uv, SOME tv) => (clearReason (); "explicit type variable " ^ names (setInter (uv, tv)) ^ " cannot be generalised")
             | _ => takeReason ("failed: " ^ text))
-       | Con ("@=", [Con ("@tyvars", [b]), Map []]) =>     (* rules 87 and 89: tyvars B'' = {} (reading 87.free) *)
+       | Con ("@=", [Con ("@tyvars", [b]), Map ME]) =>     (* rules 87 and 89: tyvars B'' = {} (reading 87.free) *)
            (case tryEval (env, Con ("@tyvars", [b])) of
               SOME tv => (clearReason (); "the declaration contains a type variable that cannot be generalised: " ^ names tv)
             | NONE => takeReason ("failed: " ^ text))
@@ -542,7 +688,7 @@ struct
   fun acceptSorts (t : term) : string list option =
     case t of
       Con (n, []) =>
-        if String.isPrefix "$" n then (case RsParse.sortsOfMeta (String.extract (n, 1, NONE)) of [] => NONE | ss => SOME ss)
+        if String.isPrefix "$" n then (case SpecUnify.sortNames (RsParse.sortsOfMeta (String.extract (n, 1, NONE))) of [] => NONE | ss => SOME ss)
         else if n = "FAIL" then SOME ["FAIL"] else NONE
     | _ => NONE
   (* a member at its last premise, of a declared tail rule, with nothing delayed: its conclusion is the premise's result *)
@@ -599,8 +745,9 @@ struct
       val r = #r m
       val c = #concl r
       val j = judgOf (#key c)
-      val outs = List.map (fn t => eval (inst (#env m, t))) (#outs c)
-      val sOut = (case #st c of SOME (_, s') => SOME (eval (inst (#env m, s'))) | NONE => if #state j then #state m else NONE)
+      val code = codeOf (r, c)
+      val outs = List.map (fn t => evalC (#env m, t)) (#outs code)
+      val sOut = (case #st code of SOME (_, s') => SOME (evalC (#env m, s')) | NONE => if #state j then #state m else NONE)
     in finish (m, outs, sOut, k) end
     handle B.Unknown _ => false | B.Undefined msg => (noteFail (m, "conclusion", msg); false)
 
@@ -643,7 +790,7 @@ struct
                (SOME base, Con ("seq", items)) =>
                  not (List.null items) andalso
                  SpecUnify.unify (varFor (env, base ^ "1"), List.hd items) andalso SpecUnify.unify (varFor (env, base ^ "n"), List.last items) andalso
-                 (env := (base ^ "^(k)", Con ("tys", items)) :: !env; true) andalso args (ps, xs)
+                 (envSet (env, base ^ "^(k)", Con ("tys", items)); true) andalso args (ps, xs)
              | _ => SpecUnify.unify (inst (env, p1), x) andalso args (pn :: ps, xs))
         | args (p :: ps, x :: xs) = SpecUnify.unify (inst (env, p), x) andalso args (ps, xs)
         | args ([], []) = true
@@ -653,6 +800,16 @@ struct
         (Con (f, ps), Con (g, xs)) => if String.isPrefix "$" f then SpecUnify.unify (inst (env, pat), goal) else f = g andalso args (ps, xs)
       | _ => SpecUnify.unify (inst (env, pat), goal)
     end
+  (* the same over the compiled phrase: a constructor that is not the goal's costs one comparison and no binding *)
+  and unifyPhraseC (env : env, code : jcode, pat : term, goal : term) : bool =
+    if #seq code then unifyPhrase (env, pat, goal)
+    else (case (#phrase code, deref goal) of
+            (CCon (f, ps), Con (g, xs)) => f = g andalso unifyArgs (env, ps, xs)
+          | (CLit (Con (f, ps)), Con (g, xs)) => f = g andalso List.length ps = List.length xs andalso SpecUnify.unifyList (ps, xs)
+          | (c, _) => SpecUnify.unify (instC (env, c), goal))
+  and unifyArgs (env, p :: ps, x :: xs) = SpecUnify.unify (instC (env, p), x) andalso unifyArgs (env, ps, xs)
+    | unifyArgs (_, [], []) = true
+    | unifyArgs _ = false
 
   and solve (key : string, ins : term list, phrase : term, sIn : term option, depth : int, pos : int, k : cont) : bool =
     (case deref phrase of
@@ -663,7 +820,7 @@ struct
      | _ => solve1 (key, ins, phrase, sIn, depth, pos, k))
   and solve1 (key : string, ins : term list, phrase : term, sIn : term option, depth : int, pos : int, k : cont) : bool =
     let
-      val rs = rulesFor key
+      val rs = rulesForGoal (key, phrase)
       val pos = (case posOf phrase of SOME p => p | NONE => pos)
       val ins = if !rebind andalso key = "dynamic/valbind"
                 then (case (deref phrase, ins) of (Con ("valbind/rec valbind", [vb]), [e]) => [rebindEnv (e, vb)] | _ => ins)
@@ -673,14 +830,15 @@ struct
         List.mapPartial (fn r =>
           let
             val _ = attempts := !attempts + 1
-            val env : env = ref []
+            val env = newEnv (infoOf r)
             val c = #concl r
+            val code = codeOf (r, c)
             val m0 = SpecUnify.mark ()
             fun unifyIns ([], []) = true
-              | unifyIns (p :: ps, a :: rest) = SpecUnify.unify (patternOf (inst (env, p)), a) andalso unifyIns (ps, rest)
+              | unifyIns (p :: ps, a :: rest) = SpecUnify.unify (patC (env, p), a) andalso unifyIns (ps, rest)
               | unifyIns _ = false
-            val ok = unifyPhrase (env, #phrase c, phrase) andalso unifyIns (#ins c, ins) andalso
-                     (case (#st c, sIn) of (SOME (s, _), SOME st) => SpecUnify.unify (inst (env, s), st) | _ => true)
+            val ok = unifyPhraseC (env, code, #phrase c, phrase) andalso unifyIns (#ins code, ins) andalso
+                     (case (#st code, sIn) of (SOME (s, _), SOME st) => SpecUnify.unify (instC (env, s), st) | _ => true)
           in
             if ok then
               (if !trace then print (String.concat (List.tabulate (Int.min (depth, 80), fn _ => " ")) ^ "try rule " ^ Int.toString (#number r) ^ "." ^ Int.toString (#inst r) ^ " on " ^ Pretty.phrase phrase ^ "\n") else ();
@@ -776,10 +934,11 @@ struct
       val (call, text) = (case #prems m1 of PJ {call, text, ...} :: _ => (call, text) | _ => raise EngineError "tail")
       val jc = judgOf (#key call)
       val env = #env m1
+      val code = codeOf (#r m1, call)
       val args =
-        SOME (List.map (fn t => eval (inst (env, t))) (#ins call),
-              eval (inst (env, #phrase call)),
-              (case #st call of SOME (s, _) => SOME (eval (inst (env, s))) | NONE => if #state jc then #state m1 else NONE))
+        SOME (List.map (fn t => evalC (env, t)) (#ins code),
+              evalC (env, #phrase code),
+              (case #st code of SOME (s, _) => SOME (evalC (env, s)) | NONE => if #state jc then #state m1 else NONE))
         handle B.Unknown _ => NONE | B.Undefined msg => (noteFail (m1, text, msg); NONE)
     in
       case args of
@@ -800,14 +959,16 @@ struct
       val (call, recursive, text) = (case #prems m1 of PJ {call, recursive, text, ...} :: _ => (call, recursive, text) | _ => raise EngineError "shared")
       val jc = judgOf (#key call)
       val env = #env m1
+      val code = codeOf (#r m1, call)
       (* the recursive premises (rules 17, 26): the input occurrence of the output metavariable is a skeleton *)
       val envIn = (case recursive of
-                     SOME (v, _) => let val sk = B.skeleton (eval (inst (env, #phrase call)))
-                                    in ref ((v, sk) :: List.filter (fn (n, _) => n <> v) (!env)) end
+                     SOME (v, _) => let val sk = B.skeleton (evalC (env, #phrase code))
+                                        val e = envWithout (env, [v])
+                                    in envSet (e, v, sk); e end
                    | NONE => env)
-      val insE = List.map (fn t => eval (inst (envIn, t))) (#ins call)
-      val phraseE = eval (inst (env, #phrase call))
-      val sIn' = (case #st call of SOME (s, _) => SOME (eval (inst (env, s))) | NONE => if #state jc then #state m1 else NONE)
+      val insE = List.map (fn t => evalC (envIn, t)) (#ins code)
+      val phraseE = evalC (env, #phrase code)
+      val sIn' = (case #st code of SOME (s, _) => SOME (evalC (env, s)) | NONE => if #state jc then #state m1 else NONE)
       val dyn = isDynamic (#key call)
       (* |-STAT and |-DYN from a rule of the Programs semantics (187-189): the premise takes its first derivation *)
       val crossing = #sem (#r m1) = "programs" andalso not (isPrograms (#key call))
@@ -852,11 +1013,23 @@ struct
          basis carries the dynamic one *)
       val ground = dyn orelse isPrograms (#key jc) orelse List.all SpecUnify.isGround outs
       (* accept the result into one member: its output patterns, its state, its recursion policy *)
+      (* the form of a delivered value against a member's output pattern, before any unification: the values of the dynamic
+         phase are ground and carry no rows, so a constructor pattern whose head is not the value's cannot match (the seven
+         application rules 97-103 share E |- exp => v and are told apart by the operator's value: a closure keeps 102 and
+         103, a basic value 101, a constructor 97) *)
+      fun headOk (pat : term, v : term) : bool =
+        (case pat of
+           Con (f, _) => isMetaName f orelse isOpName f orelse (case deref v of Con (g, _) => f = g | _ => false)
+         | _ => true)
       fun accept (m : member) : member option =
         let
           val envM = #env m
           val (callM, recM, textM) = (case #prems m of PJ {call, recursive, text, ...} :: _ => (call, recursive, text) | _ => raise EngineError "member")
-          val outPats = List.map (fn t => patternOf (inst (envM, t))) (#outs callM)
+        in
+          if dyn andalso not (List.length (#outs callM) = List.length outs andalso ListPair.all headOk (#outs callM, outs)) then NONE else
+          let
+          val code = codeOf (#r m, callM)
+          val outPats = List.map (fn t => patC (envM, t)) (#outs code)
           val _ = clearReason ()
           val ok = List.length outPats = List.length outs andalso SpecUnify.unifyList (outPats, outs)
         in
@@ -867,7 +1040,7 @@ struct
                                let val sk = varFor (envIn, v) val real = varFor (envM, v)
                                in if pol = "equal" then SpecUnify.unify (sk, real) else Modules.agreeTyNames (sk, real) end
                            | NONE => true)
-              val okSt = (case #st callM of SOME (_, s') => (case sOut of SOME so => SpecUnify.unify (inst (envM, s'), so) | NONE => true) | NONE => true)
+              val okSt = (case #st code of SOME (_, s') => (case sOut of SOME so => SpecUnify.unify (instC (envM, s'), so) | NONE => true) | NONE => true)
               val state' = (case #st callM of SOME _ => #state m | NONE => if #state jc then sOut else #state m)
             in if okRec andalso okSt then (syncVectors envM; SOME (advance (m, state', d)))
                else (noteFail (m, textM, takeReason ("failed: " ^ textM)); NONE) end
@@ -877,6 +1050,7 @@ struct
                   ([p], [ov]) => noteFail (m, textM, mismatch (p, ov))
                 | _ => noteFail (m, textM, mismatch (Con ("tuple", outPats), Con ("tuple", outs))));
              NONE)
+        end
         end
       fun isPacket () = #packets jc andalso (case outs of [pk] => isPack pk | _ => false)
       (* the exception convention: a member whose pattern rejects a packet returns the packet (rule 104 exempt); the rule

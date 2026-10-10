@@ -57,7 +57,7 @@ struct
         case !r of
           Free {ovl = SOME (c :: _), ...} =>
             ignore (SpecUnify.bindVar (r, B.basic (case c of "int" => B.tInt | "word" => B.tWord | "real" => B.tReal | "char" => B.tChar | "string" => B.tString | _ => B.tInt)))
-        | Free {sorts, ...} => if List.exists (fn s => s = "RowType") sorts then (case !openRow of NONE => openRow := SOME r | _ => ()) else ()
+        | Free {sorts, ...} => if List.exists (fn s => s = "RowType") (SpecUnify.sortNames sorts) then (case !openRow of NONE => openRow := SOME r | _ => ()) else ()
         | _ => ()) (SpecUnify.freeVars t);
       case !openRow of
         SOME _ => SOME "unresolved flexible record: the declaration does not determine the fields (restriction 4.11.flexible)"
@@ -133,7 +133,7 @@ struct
     | Con ("word", [Int w]) => " 0wx" ^ Basis.wordToString w
     | Con ("real", [Str r]) => " " ^ r
     | Con ("char", [Int c]) => " #\"" ^ String.str (Char.chr (IntInf.toInt c)) ^ "\""
-    | Map [] => ""
+    | Map ME => ""
     | _ => " <value>"
   fun uncaughtLine (pk : term) : string =
     "runespec: uncaught exception " ^
@@ -257,6 +257,10 @@ struct
       val builtins = List.filter #builtin (!P.defines)
       val _ = line ("defines: " ^ Int.toString (List.length (!P.defines)) ^ ", builtin " ^ Int.toString (List.length builtins))
       val _ = List.app (fn d => line ("  builtin: " ^ #head d)) builtins
+      val _ = line ("define bodies: " ^ Int.toString (!Defines.readClauses) ^ " clauses read, " ^ Int.toString (List.length (!Defines.runClauses)) ^ " run by the interpreter, " ^
+                    Int.toString (List.length (!Defines.keptText)) ^ " kept as text")
+      val _ = List.app (fn s => line ("  runs: " ^ s)) (Defines.summary ())
+      val _ = List.app (fn (h, c) => line ("  text: " ^ h ^ " | " ^ c)) (!Defines.keptText)
       val prems = List.concat (List.map #prems rs)
       fun kindOf p = (case p of R.PJ {recursive = SOME _, ...} => "judgement(recursive)" | R.PJ _ => "judgement" | R.PFam _ => "family"
                                | R.PS {kind, after, ...} => R.kindName kind ^ (if after then ", after" else ""))
@@ -297,7 +301,9 @@ struct
       val _ = List.app (fn w => line ("  warning: " ^ w)) ws
       val _ = List.app (fn v => line ("  mode: " ^ v)) (List.rev (!P.modeViolations))
       val _ = List.app (fn r => line ("  undetermined output: rule " ^ #label r ^ "." ^ Int.toString (#inst r) ^ ": " ^ String.concatWith ", " (#outFresh r) ^ " (fresh variable, reading 2.instantiate)")) undetermined
-      val _ = line ("engine: " ^ Int.toString B.count ^ " builtins, " ^ Int.toString Basis.applyCount ^ " APPLY cases (" ^ Int.toString Basis.primCount ^ " primitives)")
+      val _ = line ("engine: " ^ Int.toString B.count ^ " builtins (" ^ Int.toString B.markedCount ^ " marked in the text, " ^ Int.toString B.notationCount ^
+                    " the notation of 4.2 and the bases of text-defined operations, " ^ Int.toString B.schemaCount ^ " engine schemas and readings), " ^
+                    Int.toString Basis.applyCount ^ " APPLY cases (" ^ Int.toString Basis.primCount ^ " primitives)")
     in () end
 
   (* ---- parsing: Rune's lexer and parser; their errors are rejections with Rune's wording ---- *)
@@ -316,6 +322,7 @@ struct
         | parse ("--prelude" :: f :: r, acc, oa) = (preludePath := f; parse (r, acc, oa))
         | parse ("--derive-cap" :: n :: r, acc, oa) = (E.dynDerivCap := valOf (Int.fromString n); parse (r, acc, oa))
         | parse ("--count" :: r, acc, oa) = (count := true; parse (r, acc, oa))
+        | parse ("--trace-defines" :: r, acc, oa) = (Defines.debug := true; parse (r, acc, oa))
         | parse ("--trace" :: r, acc, oa) = (E.trace := true; parse (r, acc, oa))
         | parse ("--static-only" :: r, acc, oa) = (staticOnly := true; parse (r, acc, oa))
         | parse ("--no-prelude" :: r, acc, oa) = (noPrelude := true; parse (r, acc, oa))
@@ -333,6 +340,8 @@ struct
       fun ms () = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal (Timer.checkRealTimer timer) * 1000.0)
       val () = RsParse.loadFiles specPaths handle RsParse.Parse m => die ("spec: " ^ m ^ "\n")
                                                 | IO.Io {name, ...} => die ("runespec: cannot read " ^ name ^ "\n")
+      (* the define bodies the interpreter runs (defines.sml) *)
+      val () = Defines.install ()
       (* the initial basis from the basis sections (an entry the engine cannot build is a loader warning) *)
       val () = Basis.build ()
       val () = if !layersOnly then (layersReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()

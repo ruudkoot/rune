@@ -27,6 +27,7 @@ src/spec/rules.sml
 src/spec/rsparse.sml
 src/spec/pretty.sml
 src/spec/builtins.sml
+src/spec/defines.sml
 src/spec/modules.sml
 src/spec/engine.sml
 src/spec/deriv.sml

@@ -15,9 +15,24 @@ struct
   type jdecl = {sem : string, cls : string, ins : term list, outs : term list,
                 state : bool, packets : bool, title : string, key : string, file : string}
 
+  (* The compiled form of a rule's terms (engine.sml, the gate's remedy (b)): a metavariable is its slot in the rule's
+     environment, an operation of the book is resolved to its implementation, a ground subterm is shared, and the
+     ellipsis forms of rules 22, 78 and 121 are left to the interpretive instantiation over the text.  A rule's
+     metavariables are numbered once (rinfo); a judgement call's code is built on first use (jcode). *)
+  datatype ct =
+      CMeta of int
+    | CLit of term
+    | CCon of string * ct list
+    | COp of string * (term list -> term) * ct list
+    | CMap of (ct * ct) list
+    | CRaw of term
+  type rinfo = {names : string vector, sorts : int vector, vectors : int list, k : int}
+  type jcode = {ins : ct list, phrase : ct, seq : bool, outs : ct list, st : (ct * ct) option}
+
   type jcall = {key : string, ins : term list, phrase : term, outs : term list,
                 st : (term * term) option,       (* explicit state (s, s') *)
-                neg : bool}                      (* a negative premise: B |-STAT topdec =/=> (rule 187) *)
+                neg : bool,                      (* a negative premise: B |-STAT topdec =/=> (rule 187) *)
+                code : jcode option ref}         (* the compiled call, built on first use by the engine *)
 
   datatype prem =
       PJ of {call : jcall, after : bool, recursive : (string * string) option, text : string}
@@ -28,7 +43,8 @@ struct
                concl : jcall, comment : string, lines : string list, exempt : bool,
                outFresh : string list,           (* metavariables of the conclusion's outputs never determined: fresh variables *)
                tail : bool,                      (* the tail-call schema applies (execution `tail rule N`, and the rule has the shape; engine.sml runTail) *)
-               file : string}
+               file : string,
+               info : rinfo option ref}          (* the numbering of the rule's metavariables, built on first use by the engine *)
 
   datatype sym = T of string | N of string | Opt of sym list
   type production = {cls : string, syms : sym list, name : string, title : string}
@@ -64,7 +80,7 @@ struct
           case t of
             Con (n, []) => if String.isPrefix "$" n then (let val m = String.extract (n, 1, NONE) in if List.exists (fn x => x = m) acc then acc else m :: acc end) else acc
           | Con (_, xs) => List.foldl go acc xs
-          | Map kvs => List.foldl (fn ((k, v), a) => go (v, go (k, a))) acc kvs
+          | Map kvs => mapFoldl (fn ((k, v), a) => go (v, go (k, a))) acc kvs
           | _ => acc
     in List.rev (go (t, [])) end
 

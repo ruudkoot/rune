@@ -21,7 +21,7 @@ struct
   and lt (t : term) : string =
     case t of
       Con (n, []) => if String.isPrefix "$" n then meta (String.extract (n, 1, NONE)) else n
-    | Map [] => "\\emptyset"
+    | Map ME => "\\emptyset"
     | Con ("@+", [a, b]) => "\\plusmap{" ^ lt a ^ "}{" ^ lt b ^ "}"
     | Con ("@(+)", [a, b]) => lt a ^ "\\oplus " ^ lt b
     | Con ("@Clos_", [c, vb, ve]) => "\\cl{" ^ lt c ^ "," ^ lt vb ^ "}{" ^ lt ve ^ "}"
@@ -35,7 +35,7 @@ struct
     | Con ("@lookup", [_, x, y]) => lt x ^ "(" ^ lt y ^ ")"
     | Con ("@funsiginst", [phi, pat, e, e'']) => "\\funsiginst{" ^ lt phi ^ "}{}{" ^ lt pat ^ "}\\ ,\\ " ^ lt e ^ "\\succ " ^ lt e''
     | Con ("Sig", [tset, e]) => "(" ^ lt tset ^ ")" ^ lt e
-    | Con ("Env", [Map [], Map [], x]) => lt x ^ "\\ \\In\\ \\Env"
+    | Con ("Env", [Map ME, Map ME, x]) => lt x ^ "\\ \\In\\ \\Env"
     | Con ("tuple", xs) => "(" ^ String.concatWith "," (List.map lt xs) ^ ")"
     | Con ("@subset", [a, b]) => lt a ^ "\\subseteq " ^ lt b
     | Con ("@notin", [a, b]) => lt a ^ "\\notin " ^ lt b

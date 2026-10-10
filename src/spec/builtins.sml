@@ -37,21 +37,23 @@ struct
   fun vWord w = Con ("word", [Int w])
   fun vReal r = Con ("real", [Str r])
   fun vBool b = Str (if b then "true" else "false")
-  val vUnit = Map []
-  fun vTuple vs = Map (List.foldl (fn ((i, v), m) => mapInsert (m, ofInt i, v)) [] (ListPair.zip (List.tabulate (List.length vs, fn i => i + 1), vs)))
+  val vUnit = Map ME
+  fun vTuple vs = Map (List.foldl (fn ((i, v), m) => mapInsert (m, ofInt i, v)) ME (ListPair.zip (List.tabulate (List.length vs, fn i => i + 1), vs)))
   fun vList [] = Str "nil"
     | vList (v :: vs) = Con ("tuple", [Str "::", vTuple [v, vList vs]])
-  fun listOf v = case deref v of Str "nil" => [] | Con ("tuple", [Str "::", p]) => (case deref p of Map [(_, a), (_, b)] => deref a :: listOf b | _ => raise Undefined "list") | _ => raise Undefined "list"
-  fun pairOf v = case deref v of Map [(_, a), (_, b)] => (deref a, deref b) | _ => raise Undefined "pair"
+  fun pairList v = (case deref v of Map m => mapList m | _ => [])
+  fun listOf v = case deref v of Str "nil" => [] | Con ("tuple", [Str "::", p]) => (case pairList p of [(_, a), (_, b)] => deref a :: listOf b | _ => raise Undefined "list") | _ => raise Undefined "list"
+  fun pairOf v = case pairList v of [(_, a), (_, b)] => (deref a, deref b) | _ => raise Undefined "pair"
 
   (* ---- environments ---- *)
-  val emptyEnv = Con ("Env", [Map [], Map [], Map []])
+  val emptyEnv = Con ("Env", [Map ME, Map ME, Map ME])
   fun envOf (se, te, ve) = Con ("Env", [se, te, ve])
   fun envParts t = case need (t, "Env") of Con ("Env", [se, te, ve]) => (se, te, ve) | t' => raise Undefined ("not an Env: " ^ toString t')
   fun ctxParts t = case need (t, "Context") of Con ("Context", [tn, u, e]) => (tn, u, e) | _ => raise Undefined "not a Context"
   fun basisParts t = case need (t, "Basis") of Con ("Basis", [tn, f, g, e]) => (tn, f, g, e) | _ => raise Undefined "not a Basis"
   fun stateParts t = case need (t, "State") of Con ("State", [mem, ens]) => (mem, ens) | _ => raise Undefined "not a State"
-  fun mapOfT t = case need (t, "map") of Map m => m | Con ("FAIL", []) => raise Undefined "FAIL" | t' => raise Undefined ("not a map: " ^ toString t')
+  fun mapTreeOf t = case need (t, "map") of Map m => m | Con ("FAIL", []) => raise Undefined "FAIL" | t' => raise Undefined ("not a map: " ^ toString t')
+  fun mapOfT t = mapList (mapTreeOf t)     (* the entries in key order *)
   fun envOfAny t = (* Context, Basis or Env *)
     case need (t, "env") of
       Con ("Context", [_, _, e]) => e
@@ -64,13 +66,13 @@ struct
   (* the wording of an undefined lookup is the oracle's vocabulary (the section Running a program of docs/spec.md): unbound identifier,
      unbound type constructor, unbound structure *)
   fun idText id = Pretty.id id
-  fun lookupStr (e, strids) = List.foldl (fn (sid, e) => let val (se, _, _) = envParts e in case mapFind (mapOfT se, sid) of SOME e' => e' | NONE => raise Undefined ("unbound structure " ^ idText sid) end) (envOfAny e) strids
+  fun lookupStr (e, strids) = List.foldl (fn (sid, e) => let val (se, _, _) = envParts e in case mapFind (mapTreeOf se, sid) of SOME e' => e' | NONE => raise Undefined ("unbound structure " ^ idText sid) end) (envOfAny e) strids
   fun lookupVE (e, id) = let val (strids, vid) = longParts id val (_, _, ve) = envParts (lookupStr (e, strids))
-                         in case mapFind (mapOfT ve, vid) of SOME x => x | NONE => raise Undefined ("unbound identifier " ^ idText id) end
+                         in case mapFind (mapTreeOf ve, vid) of SOME x => x | NONE => raise Undefined ("unbound identifier " ^ idText id) end
   fun lookupTE (e, id) = let val (strids, tc) = longParts id val (_, te, _) = envParts (lookupStr (e, strids))
-                         in case mapFind (mapOfT te, tc) of SOME x => x | NONE => raise Undefined ("unbound type constructor " ^ idText id) end
+                         in case mapFind (mapTreeOf te, tc) of SOME x => x | NONE => raise Undefined ("unbound type constructor " ^ idText id) end
   fun lookupSE (e, id) = let val (strids, sid) = longParts id val (se, _, _) = envParts (lookupStr (e, strids))
-                         in case mapFind (mapOfT se, sid) of SOME x => x | NONE => raise Undefined ("unbound structure " ^ idText id) end
+                         in case mapFind (mapTreeOf se, sid) of SOME x => x | NONE => raise Undefined ("unbound structure " ^ idText id) end
 
   (* ---- type variables and type names ---- *)
   fun tyvarsOf (t : term) : term list =     (* explicit tyvars and free unification variables, each once *)
@@ -81,7 +83,7 @@ struct
           | Con ("forall", [Con ("tyvars", bs), body]) => List.filter (fn x => not (List.exists (fn b => equal (b, x)) bs)) (go (body, [])) @ acc
           | Con ("Lambda", [Con ("tys", bs), body]) => List.filter (fn x => not (List.exists (fn b => equal (b, x)) bs)) (go (body, [])) @ acc
           | Con (_, xs) => List.foldl go acc xs
-          | Map kvs => List.foldl (fn ((_, v), a) => go (v, a)) acc kvs
+          | Map kvs => mapFoldl (fn ((_, v), a) => go (v, a)) acc kvs
           | _ => acc
     in go (t, []) end
   fun tynamesOf (t : term) : term list =     (* the prefix (T) of a signature or functor signature binds (5.1) *)
@@ -91,7 +93,7 @@ struct
           | Con ("Sig", [tset, e]) => List.filter (fn x => not (setMember (x, tset))) (go (e, [])) @ acc
           | Con ("FunSig", [tset, e, sg]) => List.filter (fn x => not (setMember (x, tset))) (go (sg, go (e, []))) @ acc
           | Con (_, xs) => List.foldl go acc xs
-          | Map kvs => List.foldl (fn ((_, v), a) => go (v, a)) acc kvs
+          | Map kvs => mapFoldl (fn ((_, v), a) => go (v, a)) acc kvs
           | _ => acc
     in go (t, []) end
 
@@ -99,7 +101,7 @@ struct
   fun subst (pairs : (term * term) list, t) =
     case deref t of
       Con (f, xs) => (case List.find (fn (a, _) => equal (a, t)) pairs of SOME (_, b) => b | NONE => Con (f, List.map (fn x => subst (pairs, x)) xs))
-    | Map kvs => Map (List.map (fn (k, v) => (k, subst (pairs, v))) kvs)
+    | Map kvs => Map (mapMapv (fn (_, v) => subst (pairs, v)) kvs)
     | t' => (case List.find (fn (a, _) => equal (a, t')) pairs of SOME (_, b) => b | NONE => t')
 
   val tyvarCounter = ref 0
@@ -116,10 +118,10 @@ struct
                    else if String.isPrefix "''ov:" n then
                      let val v = newOvlVar ("ov", List.filter (fn c => c <> "real") (String.fields (fn c => c = #",") (String.extract (n, 5, NONE))))
                      in SpecUnify.forceEq v; v end
-                   else if String.isPrefix "'row" n then newVar ("rho", ["RowType"])
-                   else if String.isPrefix "''" n then newEqVar ("tau", ["Type"])     (* an equality type variable (4.4) *)
-                   else newVar ("tau", ["Type"])
-               | _ => newVar ("tau", ["Type"]))
+                   else if String.isPrefix "'row" n then newVar ("rho", SpecUnify.sortRowType)
+                   else if String.isPrefix "''" n then newEqVar ("tau", SpecUnify.sortType)     (* an equality type variable (4.4) *)
+                   else newVar ("tau", SpecUnify.sortType)
+               | _ => newVar ("tau", SpecUnify.sortType))
         in subst (List.map (fn b => (b, freshFor b)) bs, body) end
     | t => t
 
@@ -132,7 +134,7 @@ struct
           case v of
             Var (r as ref (Free {ovl = SOME _, ...})) => NONE        (* overloaded: defaulted later (reading E.default) *)
           | Var (r as ref (Free {sorts, eq, ...})) =>
-              if List.exists (fn s => s = "RowType") sorts then NONE      (* an open row stays open: restriction 4.11.flexible reports it *)
+              if List.exists (fn s => s = "RowType") (SpecUnify.sortNames sorts) then NONE      (* an open row stays open: restriction 4.11.flexible reports it *)
               else let val a = freshTyVarName (if eq then "''a" else "'a")
                    in if SpecUnify.bindVar (r, a) then SOME a else NONE end
           | Con ("tyvar", _) => SOME v
@@ -209,25 +211,25 @@ struct
       val cvars = tyvarsOf c
       val binders = valbindExps (c, vb)
     in
-      Map (List.map (fn (vid, entry) =>
+      Map (mapMapv (fn (vid, entry) =>
         case deref entry of
           Con ("tuple", [tau, is]) =>
             let val nonexp = (case List.find (fn (v, _) => equal (v, vid)) binders of SOME (_, e) => nonexpansive (c, e) | NONE => true)
-            in (vid, Con ("tuple", [if nonexp then generalise (tau, cvars) else tau, is])) end
-        | _ => (vid, entry)) (mapOfT ve))
+            in Con ("tuple", [if nonexp then generalise (tau, cvars) else tau, is]) end
+        | _ => entry) (mapTreeOf ve))
     end
 
-  fun closAll ve = Map (List.map (fn (vid, entry) => case deref entry of Con ("tuple", [tau, is]) => (vid, Con ("tuple", [generalise (tau, []), is])) | _ => (vid, entry)) (mapOfT ve))
+  fun closAll ve = Map (mapMapv (fn (_, entry) => case deref entry of Con ("tuple", [tau, is]) => Con ("tuple", [generalise (tau, []), is]) | _ => entry) (mapTreeOf ve))
 
   (* ---- modification + and (+) ---- *)
   fun isRow t = case deref t of Con ("row", _) => true | _ => false
   fun rowPlus (a, b) =
     let val (m1, t1) = SpecUnify.rowOf a val (m2, t2) = SpecUnify.rowOf b
-    in Con ("row", [Map (mapPlus (m1, m2)), (case deref t2 of Con ("closed", []) => t1 | t => t)]) end
+    in Con ("row", [Map (mapOfList (alistPlus (m1, m2))), (case deref t2 of Con ("closed", []) => t1 | t => t)]) end
   fun classifyMap m = (* which component of an Env a bare map belongs to *)
-    case m of
-      [] => "VE"
-    | (_, v) :: _ => (case deref v of
+    case mapFirst m of
+      NONE => "VE"
+    | SOME (_, v) => (case deref v of
                         Con ("Env", _) => "SE"
                       | Con ("FunSig", _) => "F"
                       | Con ("Sig", _) => "G"
@@ -238,13 +240,13 @@ struct
   fun envPlusMap (e, m) =
     let val (se, te, ve) = envParts e
     in case classifyMap m of
-         "SE" => envOf (Map (mapPlus (mapOfT se, m)), te, ve)
-       | "TE" => envOf (se, Map (mapPlus (mapOfT te, m)), ve)
-       | _ => envOf (se, te, Map (mapPlus (mapOfT ve, m)))
+         "SE" => envOf (Map (mapPlus (mapTreeOf se, m)), te, ve)
+       | "TE" => envOf (se, Map (mapPlus (mapTreeOf te, m)), ve)
+       | _ => envOf (se, te, Map (mapPlus (mapTreeOf ve, m)))
     end
   fun envPlus (e1, e2) =
     let val (se1, te1, ve1) = envParts e1 val (se2, te2, ve2) = envParts e2
-    in envOf (Map (mapPlus (mapOfT se1, mapOfT se2)), Map (mapPlus (mapOfT te1, mapOfT te2)), Map (mapPlus (mapOfT ve1, mapOfT ve2))) end
+    in envOf (Map (mapPlus (mapTreeOf se1, mapTreeOf se2)), Map (mapPlus (mapTreeOf te1, mapTreeOf te2)), Map (mapPlus (mapTreeOf ve1, mapTreeOf ve2))) end
   fun isTyVarSet s = List.all (fn x => case deref x of Con ("tyvar", _) => true | Var _ => true | _ => false) (setElems s) andalso not (List.null (setElems s))
   fun plus (a, b) =
     case (need (a, "+ left"), deref b) of
@@ -256,23 +258,29 @@ struct
     | (Con ("row", _), _) => rowPlus (a, b)
     | (Con ("Env", _), Con ("Env", _)) => envPlus (a, b)
     | (Con ("Env", _), Map m) => envPlusMap (a, m)
+    | (Con ("Env", _), Con ("tuple", [se, te, ve])) => envPlus (a, Con ("Env", [se, te, ve]))     (* 4.3: a tuple written for an Env (E + ({}, {}, VE)) *)
     | (Con ("Context", [tn, u, e]), Con ("Env", _)) => Con ("Context", [tn, u, envPlus (e, b)])
     | (Con ("Context", [tn, u, e]), Map m) => Con ("Context", [tn, u, envPlusMap (e, m)])
     | (Con ("Context", [tn, u, e]), Con ("set", _)) => if isTyVarSet b then Con ("Context", [tn, setUnion (u, b), e]) else Con ("Context", [setUnion (tn, b), u, e])
-    | (Con ("Context", [tn, u, e]), Con ("tuple", [tn', e'])) => Con ("Context", [setUnion (tn, tn'), u, envPlus (e, e')])
+    | (Con ("Context", [tn, u, e]), Con ("tuple", [tn', e'])) => Con ("Context", [setUnion (tn, tn'), u, plus (e, e')])     (* C + (T, X): X an Env or a component *)
+    | (Con ("Context", [tn, u, e]), Con ("tuple", [tn', u', e'])) => Con ("Context", [setUnion (tn, tn'), setUnion (u, u'), plus (e, e')])
     | (Con ("Basis", [tn, f, g, e]), Con ("Env", _)) => Con ("Basis", [tn, f, g, envPlus (e, b)])
     | (Con ("Basis", [tn, f, g, e]), Map m) => (case classifyMap m of
-                                                  "F" => Con ("Basis", [tn, Map (mapPlus (mapOfT f, m)), g, e])
-                                                | "G" => Con ("Basis", [tn, f, Map (mapPlus (mapOfT g, m)), e])
+                                                  "F" => Con ("Basis", [tn, Map (mapPlus (mapTreeOf f, m)), g, e])
+                                                | "G" => Con ("Basis", [tn, f, Map (mapPlus (mapTreeOf g, m)), e])
                                                 | _ => Con ("Basis", [tn, f, g, envPlusMap (e, m)]))
     | (Con ("Basis", [tn, f, g, e]), Con ("Basis", [tn', f', g', e'])) =>     (* B + B' (5.1): each component modified, T by union *)
-        Con ("Basis", [setUnion (tn, tn'), Map (mapPlus (mapOfT f, mapOfT f')), Map (mapPlus (mapOfT g, mapOfT g')), envPlus (e, e')])
+        Con ("Basis", [setUnion (tn, tn'), Map (mapPlus (mapTreeOf f, mapTreeOf f')), Map (mapPlus (mapTreeOf g, mapTreeOf g')), envPlus (e, e')])
     | (Con ("IntBasis", [g, i]), Con ("Int", _)) => Con ("IntBasis", [g, plus (i, b)])     (* IB + I (7.2) *)
     | (Con ("Int", [si, ti, vi]), Con ("Int", [si', ti', vi'])) =>
-        Con ("Int", [Map (mapPlus (mapOfT si, mapOfT si')), Map (mapPlus (mapOfT ti, mapOfT ti')), Map (mapPlus (mapOfT vi, mapOfT vi'))])
+        Con ("Int", [Map (mapPlus (mapTreeOf si, mapTreeOf si')), Map (mapPlus (mapTreeOf ti, mapTreeOf ti')), Map (mapPlus (mapTreeOf vi, mapTreeOf vi'))])
     | (Con ("Basis", [tn, f, g, e]), Con ("set", _)) => Con ("Basis", [setUnion (tn, b), f, g, e])
-    | (Con ("Basis", [tn, f, g, e]), Con ("tuple", [tn', e'])) => Con ("Basis", [setUnion (tn, tn'), f, g, envPlus (e, e')])
-    | (Con ("State", [mem, ens]), Map m) => Con ("State", [Map (mapPlus (mapOfT mem, m)), ens])
+    | (Con ("Basis", [tn, f, g, e]), Con ("tuple", [tn', e'])) =>     (* B + (T, X): X an Env, a component or a basis (5.1, Chapter 8) *)
+        (case deref e' of
+           Con ("Basis", _) => plus (Con ("Basis", [setUnion (tn, tn'), f, g, e]), e')
+         | _ => Con ("Basis", [setUnion (tn, tn'), f, g, plus (e, e')]))
+    | (Con ("Basis", _), Con ("tuple", [tn', f', g', e'])) => plus (a, Con ("Basis", [tn', f', g', e']))     (* a tuple written for a Basis *)
+    | (Con ("State", [mem, ens]), Map m) => Con ("State", [Map (mapPlus (mapTreeOf mem, m)), ens])
     | (Con ("State", [mem, ens]), Con ("set", _)) => Con ("State", [mem, setUnion (ens, b)])
     | (x, y) => raise Undefined ("+ undefined on " ^ toString x ^ " and " ^ toString y)
 
@@ -283,29 +291,29 @@ struct
     | _ =>
     let val tn = setOf (tynamesOf b)
         val b' = (case deref b of
-                    Map m => (case classifyMap m of "TE" => envOf (Map [], b, Map []) | "SE" => envOf (b, Map [], Map []) | "F" => b | _ => envOf (Map [], Map [], b))
-                  | Con ("tuple", [x, y]) => (case (deref x, deref y) of (Map mx, Map my) => (case (classifyMap mx, classifyMap my) of ("VE", _) => envOf (Map [], y, x) | (_, "VE") => envOf (Map [], x, y) | _ => b) | _ => b)
+                    Map m => (case classifyMap m of "TE" => envOf (Map ME, b, Map ME) | "SE" => envOf (b, Map ME, Map ME) | "F" => b | _ => envOf (Map ME, Map ME, b))
+                  | Con ("tuple", [x, y]) => (case (deref x, deref y) of (Map mx, Map my) => (case (classifyMap mx, classifyMap my) of ("VE", _) => envOf (Map ME, y, x) | (_, "VE") => envOf (Map ME, x, y) | _ => b) | _ => b)
                   | _ => b)
     in plus (plus (a, tn), b') end
 
   (* ---- Rec (6.6) ---- *)
   fun recVE ve =
-    let val m = mapOfT ve
-    in Map (List.map (fn (vid, entry) =>
+    let val m = mapTreeOf ve
+    in Map (mapMapv (fn (_, entry) =>
          case deref entry of
            Con ("tuple", [clos, is]) =>
              (case deref clos of
-                Con ("tuple", [match, e, _]) => if deref is = Con ("v", []) then (vid, Con ("tuple", [Con ("tuple", [match, e, Map m]), is])) else (vid, entry)
-              | _ => (vid, entry))
-         | _ => (vid, entry)) m) end
+                Con ("tuple", [match, e, _]) => if deref is = Con ("v", []) then Con ("tuple", [Con ("tuple", [match, e, Map m]), is]) else entry
+              | _ => entry)
+         | _ => entry) m) end
 
   (* ---- Inter (7.2): the interface of an environment, the interface basis of a basis ---- *)
-  fun interVE ve = Map (List.map (fn (vid, x) => (vid, case deref x of Con ("tuple", [_, is]) => is | _ => x)) (mapOfT ve))
+  fun interVE ve = Map (mapMapv (fn (_, x) => case deref x of Con ("tuple", [_, is]) => is | _ => x) (mapTreeOf ve))
   (* the recursion over the substructures is a top-level mutual recursion, not a recursive call from inside a local
      function: MLKit 4.7.23's region inference fails on the latter here ("Impossible: Mul: diffef failed") *)
   fun interEnv e =
     let val (se, te, ve) = envParts e
-    in Con ("Int", [Map (interStrs (mapOfT se)), Map (List.map (fn (tc, ve') => (tc, interVE ve')) (mapOfT te)), interVE ve]) end
+    in Con ("Int", [mapOf (interStrs (mapOfT se)), Map (mapMapv (fn (_, ve') => interVE ve') (mapTreeOf te)), interVE ve]) end
   and interStrs [] = []
     | interStrs ((sid, e') :: rest) = (sid, interEnv e') :: interStrs rest
 
@@ -371,9 +379,9 @@ struct
       val names = List.mapPartial (fn (_, ts) => case deref ts of Con ("tuple", [t, _]) => (case deref t of Atom ("t", i) => SOME t | _ => NONE) | _ => NONE) (mapOfT te)
       val renaming = List.map (fn t => let val (n, a, _) = tyNameInfo (case deref t of Atom (_, i) => i | _ => 0) in (t, newTyName (n, a, false)) end) names
       fun ren x = subst (renaming, x)
-      val te' = Map (List.map (fn (tc, ts) => (tc, case deref ts of Con ("tuple", [t, _]) => Con ("tuple", [ren t, Map []]) | x => ren x)) (mapOfT te))
+      val te' = Map (mapMapv (fn (_, ts) => case deref ts of Con ("tuple", [t, _]) => Con ("tuple", [ren t, Map ME]) | x => ren x) (mapTreeOf te))
       val (se, teE, ve) = envParts e
-    in envOf (ren se, Map (mapPlus (mapOfT (ren teE), mapOfT te')), ren ve) end
+    in envOf (ren se, Map (mapPlus (mapTreeOf (ren teE), mapTreeOf te')), ren ve) end
 
   (* ---- skeletons for the recursive premises (rules 17 and 26) ---- *)
   fun skeleton (phrase : term) : term =
@@ -383,16 +391,16 @@ struct
             (* the name starts with the maximal attribute: `TE maximises equality` (4.9) is the greatest fixpoint and only lowers
                it, and rule 19's `with dec` sees the same TE (the premise is `after`, the body is elaborated before it) *)
             val t = newTyName (toString tycon, k, true)
-            val rest = (case deref opt of Con ("<>", [db]) => mapOfT (skeleton db) | _ => [])
-        in Map (mapInsert (rest, deref tycon, Con ("tuple", [t, Map []]))) end
+            val rest = (case deref opt of Con ("<>", [db]) => mapTreeOf (skeleton db) | _ => ME)
+        in Map (mapInsert (rest, deref tycon, Con ("tuple", [t, Map ME]))) end
     | Con ("datdesc/tyvarseq tycon = condesc <and datdesc>", [tvs, tycon, _, opt]) =>     (* rule 71 as rule 17 *)
         let val k = (case deref tvs of Con ("tys", xs) => List.length xs | _ => 0)
             val t = newTyName (toString tycon, k, true)
-            val rest = (case deref opt of Con ("<>", [db]) => mapOfT (skeleton db) | _ => [])
-        in Map (mapInsert (rest, deref tycon, Con ("tuple", [t, Map []]))) end
+            val rest = (case deref opt of Con ("<>", [db]) => mapTreeOf (skeleton db) | _ => ME)
+        in Map (mapInsert (rest, deref tycon, Con ("tuple", [t, Map ME]))) end
     | Con ("valbind/pat = exp <and valbind>", [p, _, opt]) =>
-        let val rest = (case deref opt of Con ("<>", [vb]) => mapOfT (skeleton vb) | _ => [])
-        in Map (List.foldl (fn (v, m) => mapInsert (m, v, Con ("tuple", [newVar ("tau", ["Type"]), Con ("v", [])]))) rest (patVars (NONE, p))) end
+        let val rest = (case deref opt of Con ("<>", [vb]) => mapTreeOf (skeleton vb) | _ => ME)
+        in Map (List.foldl (fn (v, m) => mapInsert (m, v, Con ("tuple", [newVar ("tau", SpecUnify.sortType), Con ("v", [])]))) rest (patVars (NONE, p))) end
     | Con ("valbind/rec valbind", [vb]) => skeleton vb
     | t => raise Undefined ("skeleton of " ^ toString t)
 
@@ -420,7 +428,7 @@ struct
      by construction (reading 54.names), so none needs changing ---- *)
   fun realise (phi : term, a : term) : term =
     let
-      val m = mapOfT phi
+      val m = mapTreeOf phi
       fun look t = (case deref t of Atom ("t", _) => mapFind (m, t) | _ => NONE)
       fun go t =
         case deref t of
@@ -429,7 +437,7 @@ struct
             in case look tn of SOME theta => tyapp (tys', theta) | NONE => Con ("con", [tys', tn]) end
         | Con ("tuple", [theta, ve]) => Con ("tuple", [goFcn theta, go ve])      (* a type structure (theta, VE), or any pair *)
         | Con (f, xs) => Con (f, List.map go xs)
-        | Map kvs => Map (List.map (fn (k, v) => (k, go v)) kvs)
+        | Map kvs => Map (mapMapv (fn (_, v) => go v) kvs)
         | t' => t'
       and goFcn th = (case look th of SOME theta => theta | NONE => go th)
     in go a end
@@ -466,26 +474,27 @@ struct
     | t => t
 
   (* ---- 7.2: the cut-down E |> I ---- *)
-  fun cutVE (ve, vi) = Map (List.mapPartial (fn (vid, is) => case mapFind (mapOfT ve, vid) of SOME x => (case deref x of Con ("tuple", [v, _]) => SOME (vid, Con ("tuple", [v, is])) | _ => NONE) | NONE => NONE) (mapOfT vi))
+  fun cutVE (ve, vi) = let val vt = mapTreeOf ve in mapOf (List.mapPartial (fn (vid, is) => case mapFind (vt, vid) of SOME x => (case deref x of Con ("tuple", [v, _]) => SOME (vid, Con ("tuple", [v, is])) | _ => NONE) | NONE => NONE) (mapOfT vi)) end
   fun cutdown (e, i) =
     case (need (e, "cutdown"), need (i, "cutdown")) of
       (Con ("Env", [se, te, ve]), Con ("Int", [si, ti, vi])) =>
-        envOf (Map (cutdownStrs (mapOfT se, mapOfT si)),
-               Map (List.mapPartial (fn (tycon, vi') => Option.map (fn ve' => (tycon, cutVE (ve', vi'))) (mapFind (mapOfT te, tycon))) (mapOfT ti)),
+        envOf (mapOf (cutdownStrs (mapOfT se, mapOfT si)),
+               mapOf (List.mapPartial (fn (tycon, vi') => Option.map (fn ve' => (tycon, cutVE (ve', vi'))) (mapFind (mapTreeOf te, tycon))) (mapOfT ti)),
                cutVE (ve, vi))
     | (x, y) => raise Undefined ("cut-down of " ^ toString x ^ " by " ^ toString y)
   and cutdownStrs (_, []) = []
     | cutdownStrs (se, (strid, i') :: rest) =
-        (case mapFind (se, strid) of SOME e' => (strid, cutdown (e', i')) :: cutdownStrs (se, rest) | NONE => cutdownStrs (se, rest))
+        (case alistFind (se, strid) of SOME e' => (strid, cutdown (e', i')) :: cutdownStrs (se, rest) | NONE => cutdownStrs (se, rest))
   (* IB(strid1.....stridk.tycon): through SI of I (7.2) *)
   fun lookupTI (i, id) =
     let val (strids, tc) = longParts id
-        val i' = List.foldl (fn (sid, i) => case need (i, "Int") of Con ("Int", [si, _, _]) => (case mapFind (mapOfT si, sid) of SOME x => x | NONE => raise Undefined ("unbound structure " ^ idText sid)) | _ => raise Undefined "Int") i strids
-    in case need (i', "Int") of Con ("Int", [_, ti, _]) => (case mapFind (mapOfT ti, tc) of SOME x => x | NONE => raise Undefined ("unbound type constructor " ^ idText id)) | _ => raise Undefined "Int" end
+        val i' = List.foldl (fn (sid, i) => case need (i, "Int") of Con ("Int", [si, _, _]) => (case mapFind (mapTreeOf si, sid) of SOME x => x | NONE => raise Undefined ("unbound structure " ^ idText sid)) | _ => raise Undefined "Int") i strids
+    in case need (i', "Int") of Con ("Int", [_, ti, _]) => (case mapFind (mapTreeOf ti, tc) of SOME x => x | NONE => raise Undefined ("unbound type constructor " ^ idText id)) | _ => raise Undefined "Int" end
 
   (* ---- the dispatch table: name -> implementation. Count = the built-in count. ---- *)
   fun domOf t = case need (t, "Dom") of
-      Map m => setOf (List.map #1 m)
+      Map m => setOf (List.map #1 (mapList m))
+    | Con ("set", []) => emptySet
     | Con ("Context", [_, _, e]) => let val (_, _, ve) = envParts e in setOf (List.map #1 (mapOfT ve)) end
     | Con ("Env", [se, te, ve]) =>      (* the domains of the three components, tagged by their class (rule 77) *)
         setOf (List.map (fn (k, _) => Con ("dom", [Str "structure", k])) (mapOfT se) @ List.map (fn (k, _) => Con ("dom", [Str "type", k])) (mapOfT te)
@@ -494,16 +503,77 @@ struct
     | t' => raise Undefined ("Dom of " ^ toString t')
   fun ranOf t = setOf (List.map #2 (mapOfT t))
 
-  val table : (string * (term list -> term)) list =
+  (* The table, in three groups.  `marked`: the operations the text marks builtin, implemented here.  `notation`: the
+     finite maps and sets of 4.2, which the text uses without defining, and the bases of the operations the text
+     defines by clauses the interpreter runs (defines.sml): + on maps and componentwise on the tuples of 4.3 and 5.1,
+     the application of a finite map and the paths of 4.3's long identifiers, a type name as the type function of
+     4.4's eta-conversion.  `schemas`: what the engine needs beyond an operation: instantiation (the generator sigma >
+     tau), the skeletons of the recursive premises, the closure under the readings E.default and 4.11.flexible, the
+     fixpoint of 4.9, and the conditions of rules 64, 69 and 70. *)
+  val marked : (string * (term list -> term)) list =
     [ ("type", fn [sc] => sconType sc | _ => raise Undefined "type"),
       ("val", fn [sc] => sconVal sc | _ => raise Undefined "val"),
+      ("Dom", fn [m] => domOf m | _ => raise Undefined "Dom"),
+      ("Ran", fn [m] => ranOf m | _ => raise Undefined "Ran"),
+      ("tyvars", fn [x] => (case deref x of Con ("tys", xs) => setOf (List.map deref xs) | _ => setOf (tyvarsOf x)) | _ => raise Undefined "tyvars"),
+      ("tynames", fn [x] => setOf (tynamesOf x) | _ => raise Undefined "tynames"),
+      ("arity", fn [t] => ofInt (arityOf (need (t, "arity"))) | _ => raise Undefined "arity"),
+      ("subst", fn [t, news, olds] =>      (* tau{tau^(k)/alpha^(k)}: the substitution of 4.4 *)
+          (case (deref news, deref olds) of
+             (Con ("tys", ns), Con ("tys", os)) => if List.length ns = List.length os then subst (ListPair.zip (os, ns), t) else raise Undefined "arity"
+           | (Var _, _) => raise Unknown "subst" | (_, Var _) => raise Unknown "subst"
+           | (n, o') => subst ([(o', n)], t))
+        | _ => raise Undefined "subst"),
+      ("Abs", fn [te, e] => absEnv (need (te, "Abs"), need (e, "Abs")) | _ => raise Undefined "Abs"),
+      ("APPLY", fn [b, v] => apply (b, v) | _ => raise Undefined "APPLY"),
+      ("Match", fn _ => enMatch),
+      ("Bind", fn _ => enBind),
+      ("exn", fn _ => basic tExn),
+      ("realise", fn [phi, a] => realise (need (phi, "phi"), need (a, "realise")) | _ => raise Undefined "realise"),   (* phi(A) (5.2): the spec's one Modules builtin *)
+      ("of", fn [Str comp, x] =>
+          (case (comp, need (x, "of")) of
+             ("T", Con ("Context", [tn, _, _])) => tn
+           | ("U", Con ("Context", [_, u, _])) => u
+           | ("E", Con ("Context", [_, _, e])) => e
+           | ("VE", Con ("Context", [_, _, e])) => #3 (envParts e)     (* 4.3: TE of C is TE of (E of C), and so on *)
+           | ("TE", Con ("Context", [_, _, e])) => #2 (envParts e)
+           | ("SE", Con ("Context", [_, _, e])) => #1 (envParts e)
+           | ("T", Con ("Basis", [tn, _, _, _])) => tn
+           | ("F", Con ("Basis", [_, f, _, _])) => f
+           | ("G", Con ("Basis", [_, _, g, _])) => g
+           | ("E", Con ("Basis", [_, _, _, e])) => e
+           | ("G", Con ("IntBasis", [g, _])) => g
+           | ("I", Con ("IntBasis", [_, i])) => i
+           | ("mem", Con ("State", [mem, _])) => mem
+           | ("ens", Con ("State", [_, ens])) => ens
+           | ("is", Con ("tuple", [_, is])) => is
+           | ("VE", Con ("Env", [_, _, ve])) => ve
+           | ("TE", Con ("Env", [_, te, _])) => te
+           | ("SE", Con ("Env", [se, _, _])) => se
+           | (c, t) => raise Undefined (c ^ " of " ^ toString t))
+        | _ => raise Undefined "of")
+    ]
+  val notation : (string * (term list -> term)) list =
+    [ ("map", fn args => let fun go (k :: v :: rest) = (deref k, v) :: go rest | go _ = [] in Map (List.foldl (fn ((k, v), m) => mapInsert (m, k, v)) ME (go args)) end),
+      ("set", fn xs => setOf (List.map deref xs)),
+      ("inter", fn [a, b] => setInter (need (a, "inter"), need (b, "inter")) | _ => raise Undefined "inter"),
+      ("union", fn [a, b] => setUnion (need (a, "union"), need (b, "union")) | _ => raise Undefined "union"),
+      ("\\", fn [a, b] => setDiff (need (a, "diff"), need (b, "diff")) | _ => raise Undefined "\\"),
+      ("not", fn [b] => vBool (not (equal (b, vBool true))) | _ => raise Undefined "not"),
+      ("+", fn [a, b] => plus (a, b) | _ => raise Undefined "+"),
       ("lookup", fn [Str cls, x, y] =>
           (case (need (x, "lookup env"), cls) of
-             (Con ("State", [mem, _]), _) => (case mapFind (mapOfT mem, need (y, "addr")) of SOME v => v | NONE => raise Undefined "address")
-           | (Map m, _) => (case mapFind (m, need (y, "key")) of SOME v => v | NONE => raise Undefined "field")
-           | (Con ("Basis", [_, f, _, _]), "FunId") => (case mapFind (mapOfT f, deref y) of SOME v => v | NONE => raise Undefined ("unbound functor " ^ idText y))
-           | (Con ("Basis", [_, _, g, _]), "SigId") => (case mapFind (mapOfT g, deref y) of SOME v => renameSig v | NONE => raise Undefined ("unbound signature " ^ idText y))
-           | (Con ("IntBasis", [g, _]), "SigId") => (case mapFind (mapOfT g, deref y) of SOME v => v | NONE => raise Undefined ("unbound signature " ^ idText y))
+             (Map m, _) =>      (* f(a): the application of a finite map, undefined in the oracle's words for the key's class;
+                                   a signature looked up is renamed apart (reading 54.names) *)
+               (case mapFind (m, need (y, "key")) of
+                  SOME v => if cls = "SigId" then renameSig v else v
+                | NONE => raise Undefined (case cls of
+                                             "VId" => "unbound identifier " ^ idText y | "LongVId" => "unbound identifier " ^ idText y
+                                           | "TyCon" => "unbound type constructor " ^ idText y | "LongTyCon" => "unbound type constructor " ^ idText y
+                                           | "StrId" => "unbound structure " ^ idText y | "LongStrId" => "unbound structure " ^ idText y
+                                           | "FunId" => "unbound functor " ^ idText y | "SigId" => "unbound signature " ^ idText y
+                                           | "Addr" => "address" | _ => "field"))
+           | (Con ("State", [mem, _]), _) => (case mapFind (mapTreeOf mem, need (y, "addr")) of SOME v => v | NONE => raise Undefined "address")
            | (Con ("IntBasis", [_, i]), "LongTyCon") => lookupTI (i, y)
            | (Con ("IntBasis", [_, i]), "TyCon") => lookupTI (i, y)
            | (e, "LongTyCon") => lookupTE (envOfAny e, y)
@@ -512,61 +582,37 @@ struct
            | (e, "StrId") => lookupSE (envOfAny e, y)
            | (e, _) => lookupVE (envOfAny e, y))
         | _ => raise Undefined "lookup"),
-      ("of", fn [Str comp, x] =>
-          (case (comp, need (x, "of")) of
-             ("T", Con ("Context", [tn, _, _])) => tn
-           | ("U", Con ("Context", [_, u, _])) => u
-           | ("E", Con ("Context", [_, _, e])) => e
-           | ("B_STAT", Con ("tuple", [bs, _])) => bs     (* Chapter 8: the static and dynamic bases of a program's basis *)
-           | ("B_DYN", Con ("tuple", [_, bd])) => bd
-           | ("T", Con ("Basis", [tn, _, _, _])) => tn
-           | ("C", Con ("Basis", [tn, _, _, e])) => Con ("Context", [tn, emptySet, e])     (* C of B: 5.1 *)
-           | ("F", Con ("Basis", [_, f, _, _])) => f
-           | ("E", Con ("Basis", [_, _, _, e])) => e
-           | ("mem", Con ("State", [mem, _])) => mem
-           | ("ens", Con ("State", [_, ens])) => ens
-           | ("is", Con ("tuple", [_, is])) => is
-           | ("VE", Con ("Env", [_, _, ve])) => ve
-           | ("TE", Con ("Env", [_, te, _])) => te
-           | ("SE", Con ("Env", [se, _, _])) => se
-           | (c, t) => raise Undefined (c ^ " of " ^ toString t))
-        | _ => raise Undefined "of"),
-      ("tyvars", fn [x] => (case deref x of Con ("tys", xs) => setOf (List.map deref xs) | _ => setOf (tyvarsOf x)) | _ => raise Undefined "tyvars"),
-      ("tynames", fn [x] => setOf (tynamesOf x) | _ => raise Undefined "tynames"),
-      ("arity", fn [t] => ofInt (arityOf (need (t, "arity"))) | _ => raise Undefined "arity"),
+      ("tyapp", fn [tys, theta] => (case deref theta of Atom _ => tyapp (tys, theta) | Var _ => raise Unknown "theta" | _ => raise Undefined "tyapp") | _ => raise Undefined "tyapp")
+    ]
+  val schemas : (string * (term list -> term)) list =
+    [ ("instantiate", fn [sigma] => instantiate (need (sigma, "sigma")) | _ => raise Undefined "instantiate"),
+      ("skeleton", fn [ph] => skeleton ph | _ => raise Undefined "skeleton"),
       ("Clos_", fn [c, vb, ve] => closValbind (c, vb, ve) | _ => raise Undefined "Clos_"),
       ("Clos", fn [ve] => closAll ve | _ => raise Undefined "Clos"),
-      ("+", fn [a, b] => plus (a, b) | _ => raise Undefined "+"),
-      ("(+)", fn [a, b] => oplus (a, b) | _ => raise Undefined "(+)"),
-      ("map", fn args => let fun go (k :: v :: rest) = (deref k, v) :: go rest | go _ = [] in Map (List.foldl (fn ((k, v), m) => mapInsert (m, k, v)) [] (go args)) end),
-      ("set", fn xs => setOf (List.map deref xs)),
-      ("Dom", fn [m] => domOf m | _ => raise Undefined "Dom"),
-      ("Ran", fn [m] => ranOf m | _ => raise Undefined "Ran"),
-      ("inter", fn [a, b] => setInter (need (a, "inter"), need (b, "inter")) | _ => raise Undefined "inter"),
-      ("union", fn [a, b] => setUnion (need (a, "union"), need (b, "union")) | _ => raise Undefined "union"),
-      ("\\", fn [a, b] => setDiff (need (a, "diff"), need (b, "diff")) | _ => raise Undefined "\\"),
-      ("Rec", fn [ve] => recVE ve | _ => raise Undefined "Rec"),
-      ("APPLY", fn [b, v] => apply (b, v) | _ => raise Undefined "APPLY"),
-      ("tyapp", fn [tys, theta] => tyapp (tys, theta) | _ => raise Undefined "tyapp"),
-      ("Match", fn _ => enMatch),
-      ("Bind", fn _ => enBind),
-      ("exn", fn _ => basic tExn),
       ("maximises", fn [te] => vBool (maximises te) | _ => raise Undefined "maximises"),
-      ("skeleton", fn [ph] => skeleton ph | _ => raise Undefined "skeleton"),
-      ("cutdown", fn [e, i] => cutdown (e, i) | _ => raise Undefined "cutdown"),     (* E |> I (7.2): rules 152-154 *)
-      ("realise", fn [phi, a] => realise (need (phi, "phi"), need (a, "realise")) | _ => raise Undefined "realise"),   (* phi(A) (5.2): the spec's one Modules builtin *)
       ("wellformed", fn [e] => vBool (wellformed (need (e, "well-formed"))) | _ => raise Undefined "wellformed"),   (* rule 64 *)
-      ("Inter", fn [b] => (case need (b, "Inter") of Con ("Basis", [_, _, g, e]) => Con ("IntBasis", [g, interEnv e]) | e => Con ("IntBasis", [Map [], interEnv e])) | _ => raise Undefined "Inter"),   (* 7.2: rules 152, 153, 182, 185 *)
-      ("admits", fn [t] => vBool (case deref t of Atom ("t", i) => #3 (tyNameInfo i) | _ => admitsEq t) | _ => raise Undefined "admits"),   (* t admits equality: rules 69, 70 *)
-      ("not", fn [b] => vBool (not (equal (b, vBool true))) | _ => raise Undefined "not"),
-      ("instantiate", fn [sigma] => instantiate (need (sigma, "sigma")) | _ => raise Undefined "instantiate"),
-      ("Abs", fn [te, e] => absEnv (need (te, "Abs"), need (e, "Abs")) | _ => raise Undefined "Abs")
+      ("admits", fn [t] => vBool (case deref t of Atom ("t", i) => #3 (tyNameInfo i) | _ => admitsEq t) | _ => raise Undefined "admits")   (* t admits equality: rules 69, 70 *)
     ]
+  val table = marked @ notation @ schemas
 
-  fun call (name : string, args : term list) : term =
-    case List.find (fn (n, _) => n = name) table of
-      SOME (_, f) => f args
-    | NONE => raise Undefined ("no builtin " ^ name)
+  (* the operations the text defines by clauses: filled by Defines.install (defines.sml); tried before the table *)
+  val textTable : (string * (term list -> term option)) list ref = ref []
+
+  (* the implementation of an operation, resolved once when a rule is compiled (engine.sml, remedy (b)): the text's
+     clauses first, the builtin of the name as the base case *)
+  fun resolve (name : string) : term list -> term =
+    let val base = List.find (fn (n, _) => n = name) table
+        val text = List.find (fn (n, _) => n = name) (!textTable)
+    in case (text, base) of
+         (NONE, SOME (_, f)) => f
+       | (NONE, NONE) => (fn _ => raise Undefined ("no builtin " ^ name))
+       | (SOME (_, g), SOME (_, f)) => (fn args => case g args of SOME v => v | NONE => f args)
+       | (SOME (_, g), NONE) => (fn args => case g args of SOME v => v | NONE => raise Undefined ("no clause of " ^ name ^ " applies to " ^ String.concatWith ", " (List.map toString args)))
+    end
+  fun call (name : string, args : term list) : term = resolve name args
 
   val count = List.length table
+  val markedCount = List.length marked
+  val notationCount = List.length notation
+  val schemaCount = List.length schemas
 end

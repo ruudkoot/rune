@@ -37,6 +37,21 @@ of 126.rebind by Rune's; spec/ext/orpat.rs is the or-pattern layer.  Open:
 `basis static` `tyname` line is the one form now, which a layer may write),
 25, and the readings of M10 listed in rune.rs as comments.
 
+**Status after M4's third part (the engine's constant and the define
+bodies, spec/notes/M4-engine.md):** item 9 is done as far as the text is
+structural: `src/spec/defines.sml` runs 50 of the 93 clauses of the sml97
+files (the modifications of 4.3, 5.1, 7.2 and Chapter 8 with the "and so
+for" cases written out, the lookups, the projections `C of B` and
+`B_STAT`/`B_DYN of B`, `Rec`, `Inter`, the cut-down, `tynames` on the
+Modules objects, `arity` and the application of a type function) and
+`--check-spec` lists the 43 kept as text; the engine's table is 31 (15 the
+text's, 9 notation and bases, 7 schemas and readings), from 34.  The gate's
+three remedies for the constant are in (rules indexed by the phrase
+constructor, slots and compiled calls, maps as balanced trees): the loops
+are 1.8 to 2.9 times faster but a million iterations is still 3 to 4
+minutes, so the two 10^6 loops stay on tests/spec-skip.txt.  Items 10, 11,
+24, 25 unchanged.
+
 ## Rules the loader parses and the engine cannot run
 
 1. **Rules 22 and 121, `open`.**  Premise form: the iterated side condition
@@ -94,7 +109,10 @@ of 126.rebind by Rune's; spec/ext/orpat.rs is the or-pattern layer.  Open:
    builtins (plus 3 Modules operations and 22 APPLY primitives) because
    Clos, Rec, +, (+), maximises, nonexpansive, the lookups and the
    injections are implemented in SML.  M3's gate: a `where` interpreter,
-   or an honest count of what stays builtin.
+   or an honest count of what stays builtin.  *M4, third part, done:*
+   defines.sml interprets the structural clauses (docs/spec.md, `define`,
+   "What the interpreter runs"); what stays builtin is named there and
+   counted by `--check-spec`.
 10. **`derived`** (20 forms) and **`fixity`**: `fromast.sml` implements
     Figures 15-17 in SML and Rune's parser resolves fixity; the lines are
     data for the parser backend (D5).

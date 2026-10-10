@@ -18,7 +18,7 @@
 # a rejection as a first `FILE:LINE:COL: error: MESSAGE` line with status 2,
 # and an uncaught exception as `runespec: uncaught exception NAME [PAYLOAD]`
 # with status 1. The wall time and maximum resident set of the run
-# (`/usr/bin/time -f '%e %M'`, seconds and kilobytes) go to
+# (`/usr/bin/time -f '%e %M %U'`, seconds, kilobytes and user CPU seconds) go to
 # $SPEC_OUT/times/NAME.time (default tests/out/spec/times), for the
 # feasibility tables of the roadmap.
 set -u
@@ -36,7 +36,7 @@ name=$(basename "${prog%.sml}")
 mkdir -p "$out/times"
 ulimit -v 3000000 2> /dev/null
 # shellcheck disable=SC2086
-/usr/bin/time -f '%e %M' -o "$out/times/$name.time" nice -n 19 timeout 300 "$bin" $specs "$prog" --oracle "$@"
+/usr/bin/time -f '%e %M %U' -o "$out/times/$name.time" nice -n 19 timeout 300 "$bin" $specs "$prog" --oracle "$@"
 code=$?
 # timeout's 124 and a kill are the oracle's failure, not the program's
 if [ "$code" = 124 ] || [ "$code" -ge 128 ]; then

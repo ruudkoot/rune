@@ -31,81 +31,123 @@ struct
   (* ---- sorts: which terms a metavariable of a given class may stand for ---- *)
   fun isPhrase (c : string) = Char.contains c #"/"
   val phraseClasses : string list ref = ref []     (* set by the spec loader *)
-  fun sortOk (sort : string, t : term) : bool =
-    case deref t of
-      Var _ => true
-    | t' =>
-      (case sort of
-         "Val" => not (isPack t') andalso not (isFail t')
-       | "Pack" => isPack t'
-       | "FAIL" => isFail t'
-       | "ExVal" => (case t' of Atom ("en", _) => true | Con ("tuple", [e, _]) => (case deref e of Atom ("en", _) => true | _ => false) | _ => false)
-       | "ExName" => (case t' of Atom ("en", _) => true | _ => false)
-       | "Addr" => (case t' of Atom ("a", _) => true | _ => false)
-       | "BasVal" => (case t' of Con ("BasVal", _) => true | _ => false)
-       | "VId" => (case t' of Str _ => true | _ => false)
-       | "LongVId" => (case t' of Str _ => true | Con ("long", _) => true | _ => false)
-       | "Lab" => (case t' of Str _ => true | Int _ => true | _ => false)
-       | "TyCon" => (case t' of Str _ => true | _ => false)
-       | "StrId" => (case t' of Str _ => true | _ => false)
-       | "FunId" => (case t' of Str _ => true | _ => false)
-       | "Record" => (case t' of Map _ => true | _ => false)
-       | "ValEnv" => (case t' of Map _ => true | _ => false)
-       | "DValEnv" => (case t' of Map _ => true | _ => false)
-       | "TyEnv" => (case t' of Map _ => true | _ => false)
-       | "StrEnv" => (case t' of Map _ => true | _ => false)
-       | "FunEnv" => (case t' of Map _ => true | _ => false)
-       | "SigEnv" => (case t' of Map _ => true | _ => false)
-       | "Mem" => (case t' of Map _ => true | _ => false)
-       | "Env" => (case t' of Con ("Env", _) => true | _ => false)
-       | "DEnv" => (case t' of Con ("Env", _) => true | _ => false)
-       | "Context" => (case t' of Con ("Context", _) => true | _ => false)
-       | "Basis" => (case t' of Con ("Basis", _) => true
+  (* the checker of one sort name, built once per sort set (sortId): the string dispatch below runs at load, not at every
+     binding (the gate's remedy (b)); a phrase class accepts the constructors of its productions; an unknown name every
+     term.  rebuildCheckers runs once the loader has set phraseClasses. *)
+  fun isStatus t = (case t of Con ("v", []) => true | Con ("c", []) => true | Con ("e", []) => true | _ => false)
+  fun firstValue (m, p) = (case mapFirst m of NONE => true | SOME (_, v) => p (deref v))
+  fun checkerOf (sort : string) : term -> bool =
+    case sort of
+         "Val" => (fn t' => not (isPack t') andalso not (isFail t'))
+       | "Pack" => (fn t' => isPack t')
+       | "FAIL" => (fn t' => isFail t')
+       | "ExVal" => (fn t' => (case t' of Atom ("en", _) => true | Con ("tuple", [e, _]) => (case deref e of Atom ("en", _) => true | _ => false) | _ => false))
+       | "ExName" => (fn t' => (case t' of Atom ("en", _) => true | _ => false))
+       | "Addr" => (fn t' => (case t' of Atom ("a", _) => true | _ => false))
+       | "BasVal" => (fn t' => (case t' of Con ("BasVal", _) => true | _ => false))
+       | "VId" => (fn t' => (case t' of Str _ => true | _ => false))
+       | "LongVId" => (fn t' => (case t' of Str _ => true | Con ("long", _) => true | _ => false))
+       | "Lab" => (fn t' => (case t' of Str _ => true | Int _ => true | _ => false))
+       | "TyCon" => (fn t' => (case t' of Str _ => true | _ => false))
+       | "StrId" => (fn t' => (case t' of Str _ => true | _ => false))
+       | "FunId" => (fn t' => (case t' of Str _ => true | _ => false))
+       | "Record" => (fn t' => (case t' of Map _ => true | _ => false))
+       | "FinMap" => (fn t' => (case t' of Map _ => true | _ => false))
+       | "Int" => (fn t' => (case t' of Con ("Int", _) => true | _ => false))               (* the Modules objects of Figure 14 *)
+       | "IntBasis" => (fn t' => (case t' of Con ("IntBasis", _) => true | _ => false))
+       | "StrInt" => (fn t' => (case t' of Map m => firstValue (m, fn v => case v of Con ("Int", _) => true | _ => false) | _ => false))
+       | "TyInt" => (fn t' => (case t' of Map m => firstValue (m, fn v => case v of Map _ => true | _ => false) | _ => false))
+       | "ValInt" => (fn t' => (case t' of Map m => firstValue (m, fn v => isStatus v) | _ => false))
+       | "Realisation" => (fn t' => (case t' of Map _ => true | _ => false))
+       | "FunctorClosure" => (fn t' => (case t' of Con ("tuple", [Con (":", _), _, _]) => true | _ => false))
+       (* the environments are finite maps told apart by their entries, as the book's reader tells them (Figures 10 and 13;
+          the define bodies of 7.2 take two maps apart by their classes): a ValEnv's entry is (sigma, is) or (v, is), a
+          TyEnv's (theta, VE) or VE, a StrEnv's an Env; the empty map is any of them *)
+       | "ValEnv" => (fn t' => (case t' of Map m => firstValue (m, fn v => case v of Con ("tuple", [_, is]) => isStatus (deref is) | _ => false) | _ => false))
+       | "DValEnv" => (fn t' => (case t' of Map m => firstValue (m, fn v => case v of Con ("tuple", [_, is]) => isStatus (deref is) | _ => false) | _ => false))
+       | "TyEnv" => (fn t' => (case t' of Map m => firstValue (m, fn v => case v of Con ("tuple", [_, ve]) => (case deref ve of Map _ => true | _ => false) | Map _ => true | _ => false) | _ => false))
+       | "DTyEnv" => (fn t' => (case t' of Map m => firstValue (m, fn v => case v of Map _ => true | _ => false) | _ => false))
+       | "StrEnv" => (fn t' => (case t' of Map m => firstValue (m, fn v => case v of Con ("Env", _) => true | _ => false) | _ => false))
+       | "DStrEnv" => (fn t' => (case t' of Map m => firstValue (m, fn v => case v of Con ("Env", _) => true | _ => false) | _ => false))
+       | "FunEnv" => (fn t' => (case t' of Map _ => true | _ => false))
+       | "SigEnv" => (fn t' => (case t' of Map _ => true | _ => false))
+       | "Mem" => (fn t' => (case t' of Map _ => true | _ => false))
+       | "Env" => (fn t' => (case t' of Con ("Env", _) => true | _ => false))
+       | "DEnv" => (fn t' => (case t' of Con ("Env", _) => true | _ => false))
+       | "Context" => (fn t' => (case t' of Con ("Context", _) => true | _ => false))
+       | "Basis" => (fn t' => (case t' of Con ("Basis", _) => true
                                 | Con ("tuple", [a, b]) => (case (deref a, deref b) of (Con ("Basis", _), Con ("Basis", _)) => true | _ => false)   (* Chapter 8: B = B_STAT, B_DYN *)
-                                | _ => false)
-       | "StaticBasis" => (case t' of Con ("Basis", _) => true | _ => false)
-       | "DynamicBasis" => (case t' of Con ("Basis", _) => true | _ => false)
-       | "DBasis" => (case t' of Con ("Basis", _) => true | _ => false)
-       | "State" => (case t' of Con ("State", _) => true | _ => false)
-       | "Type" => (case t' of Con ("con", _) => true | Con ("->", _) => true | Con ("rec", _) => true | Con ("tyvar", _) => true | _ => false)
-       | "TypeScheme" => (case t' of Con ("con", _) => true | Con ("->", _) => true | Con ("rec", _) => true | Con ("tyvar", _) => true | Con ("forall", _) => true | _ => false)
-       | "TyName" => (case t' of Atom ("t", _) => true | _ => false)
-       | "TyVar" => (case t' of Con ("tyvar", _) => true | _ => false)
-       | "TypeFcn" => (case t' of Atom ("t", _) => true | Con ("Lambda", _) => true | _ => false)
-       | "RowType" => (case t' of Con ("row", _) => true | Map _ => true | Con ("closed", []) => true
-                                | Con ("tyvar", [Str n]) => String.isPrefix "'row" n | _ => false)
-       | "IdStatus" => (case t' of Con ("v", []) => true | Con ("c", []) => true | Con ("e", []) => true | _ => false)
-       | "TyNameSet" => (case t' of Con ("set", _) => true | _ => false)
-       | "TyVarSet" => (case t' of Con ("set", _) => true | _ => false)
-       | "ExNameSet" => (case t' of Con ("set", _) => true | _ => false)
-       | "Sig" => (case t' of Con ("Sig", _) => true | _ => false)
-       | "FunSig" => (case t' of Con ("FunSig", _) => true | _ => false)
-       | "nat" => (case t' of Int _ => true | _ => false)
-       | "Typevec" => (case t' of Con ("tys", _) => true | _ => false)
-       | "TyVarvec" => (case t' of Con ("tyvars", _) => true | _ => false)
-       | "SCon" => (case t' of Con ("scon", _) => true | _ => false)
-       | "LongTyCon" => (case t' of Str _ => true | Con ("long", _) => true | _ => false)
-       | "LongStrId" => (case t' of Str _ => true | Con ("long", _) => true | _ => false)
-       | "SigId" => (case t' of Str _ => true | _ => false)
-       | "tyseq" => (case t' of Con ("tys", _) => true | _ => false)
-       | "tyvarseq" => (case t' of Con ("tys", _) => true | _ => false)
+                                | _ => false))
+       | "StaticBasis" => (fn t' => (case t' of Con ("Basis", _) => true | _ => false))
+       | "DynamicBasis" => (fn t' => (case t' of Con ("Basis", _) => true | _ => false))
+       | "DBasis" => (fn t' => (case t' of Con ("Basis", _) => true | _ => false))
+       | "State" => (fn t' => (case t' of Con ("State", _) => true | _ => false))
+       | "Type" => (fn t' => (case t' of Con ("con", _) => true | Con ("->", _) => true | Con ("rec", _) => true | Con ("tyvar", _) => true | _ => false))
+       | "TypeScheme" => (fn t' => (case t' of Con ("con", _) => true | Con ("->", _) => true | Con ("rec", _) => true | Con ("tyvar", _) => true | Con ("forall", _) => true | _ => false))
+       | "TyName" => (fn t' => (case t' of Atom ("t", _) => true | _ => false))
+       | "TyVar" => (fn t' => (case t' of Con ("tyvar", _) => true | _ => false))
+       | "TypeFcn" => (fn t' => (case t' of Atom ("t", _) => true | Con ("Lambda", _) => true | _ => false))
+       | "RowType" => (fn t' => (case t' of Con ("row", _) => true | Map _ => true | Con ("closed", []) => true
+                                | Con ("tyvar", [Str n]) => String.isPrefix "'row" n | _ => false))
+       | "IdStatus" => (fn t' => (case t' of Con ("v", []) => true | Con ("c", []) => true | Con ("e", []) => true | _ => false))
+       | "TyNameSet" => (fn t' => (case t' of Con ("set", _) => true | _ => false))
+       | "TyVarSet" => (fn t' => (case t' of Con ("set", _) => true | _ => false))
+       | "ExNameSet" => (fn t' => (case t' of Con ("set", _) => true | _ => false))
+       | "Sig" => (fn t' => (case t' of Con ("Sig", _) => true | _ => false))
+       | "FunSig" => (fn t' => (case t' of Con ("FunSig", _) => true | _ => false))
+       | "nat" => (fn t' => (case t' of Int _ => true | _ => false))
+       | "Typevec" => (fn t' => (case t' of Con ("tys", _) => true | _ => false))
+       | "TyVarvec" => (fn t' => (case t' of Con ("tyvars", _) => true | _ => false))
+       | "SCon" => (fn t' => (case t' of Con ("scon", _) => true | _ => false))
+       | "LongTyCon" => (fn t' => (case t' of Str _ => true | Con ("long", _) => true | _ => false))
+       | "LongStrId" => (fn t' => (case t' of Str _ => true | Con ("long", _) => true | _ => false))
+       | "SigId" => (fn t' => (case t' of Str _ => true | _ => false))
+       | "tyseq" => (fn t' => (case t' of Con ("tys", _) => true | _ => false))
+       | "tyvarseq" => (fn t' => (case t' of Con ("tys", _) => true | _ => false))
        | s => if List.exists (fn c => c = s) (!phraseClasses)
-              then (case t' of Con (c, _) => String.size c > String.size s andalso String.sub (c, String.size s) = #"/" andalso String.isPrefix s c | _ => false)  (* a phrase class: the constructor's prefix *)
-              else true
-      )
-  fun sortsOk ([], _) = true
-    | sortsOk (sorts, t) = List.exists (fn s => sortOk (s, t)) sorts
+              then (fn t' => case t' of Con (c, _) => String.size c > String.size s andalso String.sub (c, String.size s) = #"/" andalso String.isPrefix s c | _ => false)  (* a phrase class: the constructor's prefix *)
+              else (fn _ => true)
+
+  fun needsOccurs (sorts : string list) =
+    List.null sorts orelse List.exists (fn s => s = "Type" orelse s = "TypeScheme" orelse s = "RowType" orelse s = "TyVar" orelse s = "Typevec" orelse s = "TypeFcn") sorts
+
+  (* the table of sort sets: a variable's `sorts` is an index into it (term.sml) *)
+  type sortset = {names : string list, ok : term -> bool, occurs : bool}
+  fun mkSortset (names : string list) : sortset =
+    {names = names,
+     ok = (case names of
+             [] => (fn _ => true)
+           | _ => let val cs = List.map checkerOf names
+                  in fn t => (case deref t of Var _ => true | t' => List.exists (fn c => c t') cs) end),
+     occurs = needsOccurs names}
+  val sortList : sortset list ref = ref []            (* in reverse order of id *)
+  val sortVec : sortset vector ref = ref (Vector.fromList [])
+  val sortIds : int StringMap.map ref = ref StringMap.empty
+  fun sortId (names : string list) : int =
+    let val key = String.concatWith "," names
+    in case StringMap.find (!sortIds, key) of
+         SOME i => i
+       | NONE => let val i = List.length (!sortList)
+                 in sortList := mkSortset names :: !sortList; sortVec := Vector.fromList (List.rev (!sortList));
+                    sortIds := StringMap.insert (!sortIds, key, i); i end
+    end
+  fun rebuildCheckers () = (sortList := List.map (fn s => mkSortset (#names s)) (!sortList); sortVec := Vector.fromList (List.rev (!sortList)))
+  val sortNone = sortId []
+  val sortType = sortId ["Type"]
+  val sortRowType = sortId ["RowType"]
+  val () = Term.sortOfType := sortType
+  fun sortsetOf (i : int) : sortset = Vector.sub (!sortVec, i)
+  fun sortNames (i : int) : string list = #names (sortsetOf i)
+  fun sortsOk (i : int, t : term) : bool = #ok (sortsetOf i) t
+  fun needsOccursId (i : int) : bool = #occurs (sortsetOf i)
 
   (* ---- occurs check ---- *)
   fun occurs (r : mvar ref, t) =
     case deref t of
       Var r' => r = r'
     | Con (_, xs) => List.exists (fn x => occurs (r, x)) xs
-    | Map kvs => List.exists (fn (k, v) => occurs (r, k) orelse occurs (r, v)) kvs
+    | Map kvs => mapExists (fn (k, v) => occurs (r, k) orelse occurs (r, v)) kvs
     | _ => false
-
-  fun needsOccurs (sorts : string list) =
-    List.null sorts orelse List.exists (fn s => s = "Type" orelse s = "TypeScheme" orelse s = "RowType" orelse s = "TyVar" orelse s = "Typevec" orelse s = "TypeFcn") sorts
 
   (* ---- overloading classes: a Var may carry the set of type names it may become ---- *)
   fun classOk (cls : string list, t) =
@@ -130,8 +172,8 @@ struct
     | Con ("tyvar", [Str n]) => String.isPrefix "''" n
     | Con ("con", [tys, tn]) => isRefTyName tn orelse (tyNameAdmitsEq tn andalso List.all forceEq (case deref tys of Con ("tys", xs) => xs | _ => []))
     | Con ("rec", [row]) => forceEq row
-    | Con ("row", [m, tail]) => List.all (fn (_, v) => forceEq v) (case deref m of Map kvs => kvs | _ => []) andalso forceEq tail
-    | Map kvs => List.all (fn (_, v) => forceEq v) kvs
+    | Con ("row", [m, tail]) => List.all (fn (_, v) => forceEq v) (case deref m of Map kvs => mapList kvs | _ => []) andalso forceEq tail
+    | Map kvs => mapAll (fn (_, v) => forceEq v) kvs
     | Con ("closed", []) => true
     | Con ("->", _) => false
     | _ => false
@@ -154,7 +196,7 @@ struct
                   Free {id = id', name = name', sorts = sorts', ovl = ovl', eq = eq'} =>
                     let
                       (* merge sorts (keep the more specific: the non-empty one), overloading classes and the equality attribute *)
-                      val sorts'' = if List.null sorts then sorts' else if List.null sorts' then sorts else sorts'
+                      val sorts'' = if sorts = sortNone then sorts' else if sorts' = sortNone then sorts else sorts'
                       val eq'' = eq orelse eq'
                       val ovlOk = ref true
                       val ovl'' =
@@ -178,7 +220,7 @@ struct
                  (reason := SOME ((case t' of Con ("tyvar", [Str n]) => "explicit type variable " ^ n ^ " is rigid: " | _ => "") ^ "overloaded operator not defined at type " ^ toString t'); false)) andalso
              (* the occurs check matters for types (fn x => x x); environments and values are
                 well-founded by construction and may be huge DAGs, so they are not walked *)
-             (not (needsOccurs sorts) orelse not (occurs (r, t')) orelse (reason := SOME ("circular type " ^ toString t'); false)) andalso
+             (not (needsOccursId sorts) orelse not (occurs (r, t')) orelse (reason := SOME ("circular type " ^ toString t'); false)) andalso
              (not eq orelse (if !unifyDepth > 0 then (eqPending := t' :: !eqPending; true)
                              else forceEq t' orelse (reason := SOME ("type " ^ toString t' ^ " does not admit equality"); false))) andalso
              (* the raw term keeps a phrase's position wrapper (term.sml) *)
@@ -200,8 +242,8 @@ struct
      | (Str x, Str y) => x = y
      | (Int x, Int y) => x = y
      | (Atom (k, i), Atom (k', i')) => k = k' andalso i = i'
-     | (Map [], Con ("set", [])) => true          (* the book's {} is the empty map and the empty set *)
-     | (Con ("set", []), Map []) => true
+     | (Map ME, Con ("set", [])) => true          (* the book's {} is the empty map and the empty set *)
+     | (Con ("set", []), Map ME) => true
      | (Con ("rec", [r1]), Con ("rec", [r2])) => unifyRow (r1, r2)
      | (a' as Con ("tuple", [m1, _, _]), b' as Con ("tuple", [m2, _, _])) =>
          if !dynamicPhase andalso isClosure a' andalso isClosure b' then unify (m1, m2)
@@ -210,8 +252,8 @@ struct
      | (_, Con ("row", _)) => unifyRow (a, b)
      | (Con (f, xs), Con (g, ys)) => f = g andalso List.length xs = List.length ys andalso unifyList (xs, ys)
      | (Map m1, Map m2) =>
-         List.length m1 = List.length m2 andalso
-         List.all (fn ((k1, v1), (k2, v2)) => equal (k1, k2) andalso unify (v1, v2)) (ListPair.zip (m1, m2))
+         mapCount m1 = mapCount m2 andalso
+         List.all (fn ((k1, v1), (k2, v2)) => equal (k1, k2) andalso unify (v1, v2)) (ListPair.zip (mapList m1, mapList m2))
      | _ => false)
   and unifyList ([], []) = true
     | unifyList (x :: xs, y :: ys) = unify (x, y) andalso unifyList (xs, ys)
@@ -221,27 +263,27 @@ struct
   and rowOf t =       (* flattened: fields, and a tail that is closed or an unbound variable *)
     case deref t of
       Con ("row", [m, tail]) =>
-        let val kvs = (case deref m of Map kvs => kvs | _ => [])
+        let val kvs = (case deref m of Map kvs => mapList kvs | _ => [])
             val (kvs2, tl) = rowOf tail
-        in (mapPlus (kvs, kvs2), tl) end
-    | Map kvs => (kvs, Con ("closed", []))
+        in (alistPlus (kvs, kvs2), tl) end
+    | Map kvs => (mapList kvs, Con ("closed", []))
     | t' => ([], t')     (* closed, or a Var: the rest of the row is unknown *)
   and unifyRow (r1, r2) =
     let
       val (m1, t1) = rowOf r1
       val (m2, t2) = rowOf r2
-      fun only (m, m') = List.filter (fn (k, _) => not (isSome (mapFind (m', k)))) m
-      val common = List.mapPartial (fn (k, v) => case mapFind (m2, k) of SOME v' => SOME (v, v') | NONE => NONE) m1
+      fun only (m, m') = List.filter (fn (k, _) => not (isSome (alistFind (m', k)))) m
+      val common = List.mapPartial (fn (k, v) => case alistFind (m2, k) of SOME v' => SOME (v, v') | NONE => NONE) m1
       val o1 = only (m1, m2)
       val o2 = only (m2, m1)
       fun closed t = case deref t of Con ("closed", []) => true | _ => false
-      fun row (m, tail) = Con ("row", [Map m, tail])
+      fun row (m, tail) = Con ("row", [Map (mapOfList m), tail])
     in
       List.all unify common andalso
       (case (deref t1, deref t2) of
          (Var v1, Var v2) =>
            if v1 = v2 then List.null o1 andalso List.null o2
-           else let val t = newVar ("rho", ["RowType"])
+           else let val t = newVar ("rho", sortRowType)
                 in bindVar (v1, row (o2, t)) andalso bindVar (v2, row (o1, t)) end
        | (Var v1, _) => List.null o1 andalso bindVar (v1, row (o2, t2))
        | (_, Var v2) => List.null o2 andalso bindVar (v2, row (o1, t1))
@@ -252,7 +294,7 @@ struct
   fun resolve t =
     case deref t of
       Con (f, xs) => Con (f, List.map resolve xs)
-    | Map kvs => Map (List.map (fn (k, v) => (resolve k, resolve v)) kvs)
+    | Map kvs => Map (mapMapv (fn (_, v) => resolve v) kvs)     (* the keys are ground *)
     | t' => t'
 
   (* the free variables of a term, each once *)
@@ -262,7 +304,7 @@ struct
         case deref t of
           Var r => if List.exists (fn r' => r = r') acc then acc else r :: acc
         | Con (_, xs) => List.foldl go acc xs
-        | Map kvs => List.foldl (fn ((k, v), a) => go (v, go (k, a))) acc kvs
+        | Map kvs => mapFoldl (fn ((k, v), a) => go (v, go (k, a))) acc kvs
         | _ => acc
     in List.rev (go (t, [])) end
 

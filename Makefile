@@ -580,13 +580,15 @@ check-layouts:
 # the oracle loading the Rune layer spec/rune/rune.rs over the sml97 files
 # (tests/spec/oracle-runespec.sh); the loader check covers the Rune layer
 # and each extension over the sml97 files.
-# The census runs on bin/runespec, the interpreter compiled by the
-# self-hosted compiler and run on runevm; the harness runs on the MLton
-# build, since runevm is about ten times slower on this engine and one
-# Core program then needs seven minutes where make check allows a few
-# (`make check-spec RUNESPEC=bin/runespec` is the slow run on the
-# self-hosted build, which scripts/check-spec-cross.sh holds to the same
-# output as the MLton build's in any case).
+# The census of the sml97 files runs on bin/runespec, the interpreter
+# compiled by the self-hosted compiler and run on runevm, so that make
+# check exercises that build; the five other censuses (the Rune layer and
+# each extension over the sml97 files) and the harness run on $(RUNESPEC),
+# the MLton build by default, since runevm is about ten times slower on
+# this engine and one Core program then needs seven minutes where make
+# check allows a few (`make check-spec RUNESPEC=bin/runespec` is the slow
+# run on the self-hosted build; scripts/check-spec-cross.sh holds every
+# build to the same census in any case).
 SPEC_SML97 := spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs
 SPEC_RUNE := spec/rune/rune.rs
 SPEC_EXT := $(wildcard spec/ext/*.rs)
@@ -598,8 +600,9 @@ spec: bin/runespec-mlton
 
 check-spec: bin/runespec-mlton bin/runespec $(RUNESPEC) vm
 	@mkdir -p tests/out/spec
-	@for files in "$(SPEC_SML97)" "$(SPEC_SML97) $(SPEC_RUNE)" $(foreach e,$(SPEC_EXT),"$(SPEC_SML97) $(e)"); do \
-	  bin/runespec $$files --check-spec > tests/out/spec/check-spec.out || { echo "check-spec: the loader failed on $$files"; exit 1; }; \
+	@bin=bin/runespec; for files in "$(SPEC_SML97)" "$(SPEC_SML97) $(SPEC_RUNE)" $(foreach e,$(SPEC_EXT),"$(SPEC_SML97) $(e)"); do \
+	  $$bin $$files --check-spec > tests/out/spec/check-spec.out || { echo "check-spec: the loader failed on $$files"; exit 1; }; \
+	  bin=$(RUNESPEC); \
 	  grep '^warnings: 0 loader' tests/out/spec/check-spec.out > /dev/null || \
 	    { echo "check-spec: loader warnings on $$files:"; grep '^  warning:' tests/out/spec/check-spec.out; exit 1; }; \
 	  echo "check-spec: $$files: $$(grep '^warnings:' tests/out/spec/check-spec.out)"; \

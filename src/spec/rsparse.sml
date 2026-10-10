@@ -177,13 +177,13 @@ struct
   fun isReserved s = List.exists (fn w => w = s) (!reservedWords)
   fun isLiteral s = isReserved s orelse List.exists (fn w => w = s) literalIds orelse String.isPrefix "'" s
   (* memoised: the engine asks for the sorts of a metavariable name at every rule application (the tables are fixed once loaded) *)
-  val sortsMemo : string list StringMap.map ref = ref StringMap.empty
-  fun sortsOfMeta (n : string) : string list =
+  val sortsMemo : int StringMap.map ref = ref StringMap.empty
+  fun sortsOfMeta (n : string) : int =          (* the id of the sort set (SpecUnify.sortId) *)
     case StringMap.find (!sortsMemo, n) of
       SOME s => s
     | NONE =>
-        let val s = if isVector n then ["Typevec"]
-                    else List.map (fn p => let val c = classOf p in if c = "" then p else c end) (unionParts n)
+        let val s = SpecUnify.sortId (if isVector n then ["Typevec"]
+                                      else List.map (fn p => let val c = classOf p in if c = "" then p else c end) (unionParts n))
         in sortsMemo := StringMap.insert (!sortsMemo, n, s); s end
 
   fun declareClass (metav, cls) = (classOfTbl := (metav, cls) :: !classOfTbl; sortsMemo := StringMap.empty)
@@ -346,7 +346,7 @@ struct
 
   (* injections resolved at parse time from the classes of the metavariables *)
   fun inject (t : term, cls : string) : term =
-    let val empty = Map []
+    let val empty = Map ME
         fun clsOfTerm t = (case t of Con (n, []) => if String.isPrefix "$" n then classOf (String.extract (n, 1, NONE)) else "" | _ => "")
     in
       case cls of
@@ -477,7 +477,7 @@ struct
                               val t = (case peek p of SOME (Sym ":") => (adv p; Con (":", [t, parseTerm p])) | _ => t)   (* (strid : I, ...) *)
                           in case peek p of SOME (Sym ",") => (adv p; items (t :: acc)) | _ => (expect (p, Sym ")"); List.rev (t :: acc)) end
         in case peek p of
-             SOME (Sym ")") => (adv p; Map [])     (* () *)
+             SOME (Sym ")") => (adv p; Map ME)     (* () *)
            | _ => (case items [] of [t] => (case peek p of
                                              SOME tk => if startsAtom tk andalso isMeta t andalso classOf (metaName t) = "TyNameSet" then Con ("@paren", [t]) else t
                                            | NONE => t)
@@ -485,7 +485,7 @@ struct
         end
     | Sym "{" =>
         (case peek p of
-           SOME (Sym "}") => (adv p; Map [])
+           SOME (Sym "}") => (adv p; Map ME)
          | _ =>
            let val k = parseTerm p
            in case peek p of
@@ -748,7 +748,7 @@ struct
                                        ("ExName", "ExVal"), ("Record", "RowType"), ("RowType", "Record"),
                                        ("StaticBasis", "Basis"), ("DynamicBasis", "Basis")]   (* Chapter 8 renames the two Basis classes *)
   fun actualHead (t : term) = (case t of Con (h, _) => h | Map _ => "Map" | Str _ => "Str" | Int _ => "Int" | _ => "?")
-  fun shapeSorts (n : string) = sortsOfMeta (if isVector n then baseName n else n)   (* a vector's elements, for the shape check *)
+  fun shapeSorts (n : string) = SpecUnify.sortNames (sortsOfMeta (if isVector n then baseName n else n))   (* a vector's elements, for the shape check *)
   fun shapeOk (decl : term, actual : term) : bool =
     case (decl, actual) of
       (_, Con ("@realise", [_, x])) => shapeOk (decl, x)       (* phi(E) has the class of E (5.2) *)
@@ -840,7 +840,7 @@ struct
                     NONE => NONE
                   | SOME ph =>
                       if (neg orelse ListPair.all shapeOk (#outs j, outs')) andalso ListPair.all shapeOk (#ins j, ins')
-                      then SOME {key = #key j, ins = ins', phrase = ph, outs = outs', st = st, neg = neg} else NONE
+                      then SOME {key = #key j, ins = ins', phrase = ph, outs = outs', st = st, neg = neg, code = ref NONE} else NONE
                 end
             end) (!judgs)
       (* a conclusion whose phrase is a bare metavariable (rule 65, a coercion between two judgements of one class) *)
@@ -849,7 +849,7 @@ struct
                          (case phT of
                             [Id s] => if #sem j = sem andalso baseName s = #cls j andalso List.length insT = List.length (#ins j) andalso List.length outsT = List.length (#outs j)
                                          andalso ListPair.all shapeOk (#outs j, outsT) andalso ListPair.all shapeOk (#ins j, insT)
-                                      then SOME {key = #key j, ins = insT, phrase = metaTerm s, outs = outsT, st = NONE, neg = false} else NONE
+                                      then SOME {key = #key j, ins = insT, phrase = metaTerm s, outs = outsT, st = NONE, neg = false, code = ref NONE} else NONE
                           | _ => NONE)) (!judgs)
                   else cands
     in
@@ -921,7 +921,7 @@ struct
   fun noOps (t : term) : bool =
     case t of
       Con (f, xs) => not (String.isPrefix "@" f) andalso List.all noOps xs
-    | Map kvs => List.all (fn (k, v) => noOps k andalso noOps v) kvs
+    | Map kvs => mapAll (fn (k, v) => noOps k andalso noOps v) kvs
     | _ => true
   fun tailShape (sem : string, prems : prem list, c : jcall) : bool =
     sem = "dynamic" andalso
@@ -951,14 +951,14 @@ struct
     | (Con (f, xs), Con (g, ys)) => f = g andalso List.length xs = List.length ys andalso ListPair.all matchPattern (xs, ys)
     | (Str a, Str b) => a = b
     | (Int a, Int b) => a = b
-    | (Map [], Map []) => true
+    | (Map ME, Map ME) => true
     | _ => false
 
   fun specificity (pat : term) : int =     (* the constructor nodes of a pattern; metavariables are wildcards *)
     case pat of
       Con (n, []) => if String.isPrefix "$" n then 0 else 1
     | Con (_, xs) => 1 + List.foldl (fn (x, a) => a + specificity x) 0 xs
-    | Map kvs => 1 + List.foldl (fn ((k, v), a) => a + specificity k + specificity v) 0 kvs
+    | Map kvs => 1 + mapFoldl (fn ((k, v), a) => a + specificity k + specificity v) 0 kvs
     | _ => 1
   fun tableKind (cond : term) : (string * bool) option =
     (* the most specific matching entry wins, the first on a tie: `v = {} in Val` must not catch `T inter (T of B) = {}` *)
@@ -1017,7 +1017,7 @@ struct
           end) (splitPrems premToks)
     in
       {number = number, label = label, name = name, inst = inst, sem = sem, prems = prems, concl = concl, comment = comment,
-       lines = lines, exempt = List.exists (fn l => l = label) (!exempt), outFresh = [], tail = false, file = file}
+       lines = lines, exempt = List.exists (fn l => l = label) (!exempt), outFresh = [], tail = false, file = file, info = ref NONE}
     end
 
   val droppedRules = ref 0
@@ -1233,7 +1233,7 @@ struct
     let val a = parseTyApp p
         fun more acc = case peek p of SOME (Sym "*") => (adv p; more (parseTyApp p :: acc)) | _ => List.rev acc
         val xs = more [a]
-    in case xs of [x] => x | _ => Con ("rec", [Map (ListPair.zip (List.tabulate (List.length xs, fn i => ofInt (i + 1)), xs))]) end
+    in case xs of [x] => x | _ => Con ("rec", [mapOf (ListPair.zip (List.tabulate (List.length xs, fn i => ofInt (i + 1)), xs))]) end
   and parseTyApp p =
     let val a = parseTyAtom p
         fun post t = case peek p of
@@ -1252,7 +1252,7 @@ struct
     | Num n => ofInt n
     | Sym "{" =>
         (case peek p of
-           SOME (Sym "}") => (adv p; Map [])
+           SOME (Sym "}") => (adv p; Map ME)
          | _ =>
            let val k = parseTyAtom p
            in case peek p of
@@ -1398,7 +1398,7 @@ struct
     in
       {number = #number r, label = #label r, name = #name r, inst = #inst r, sem = #sem r, prems = prems', concl = c, comment = #comment r,
        lines = #lines r, exempt = #exempt r, outFresh = fresh,
-       tail = List.exists (fn l => l = #label r) (!tailDeclared) andalso tailShape (#sem r, prems', c), file = #file r}
+       tail = List.exists (fn l => l = #label r) (!tailDeclared) andalso tailShape (#sem r, prems', c), file = #file r, info = ref NONE}
     end
 
   (* ---------- the files ---------- *)
@@ -1485,6 +1485,7 @@ struct
       val _ = curLayer := ""
       val _ = rules := List.map analyse (!rules)
       val _ = SpecUnify.phraseClasses := List.filter (fn c => c <> "tyseq" andalso c <> "tyvarseq") (!phraseClasses)
+      val _ = SpecUnify.rebuildCheckers ()      (* the sort sets interned while parsing now know the phrase classes *)
     in () end
 
   fun load (path : string) = loadFiles [path]

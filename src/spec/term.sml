@@ -11,18 +11,26 @@ struct
     | Atom of string * int             (* a generated name: ("t", 7) TyName, ("en", 3), ("a", 2) *)
     | Str of string                    (* identifiers, labels, tyvar names *)
     | Int of IntInf.int
-    | Map of (term * term) list        (* finite map, sorted by key *)
+    | Map of tmap                      (* finite map: a balanced tree ordered by compare (the gate's remedy (c)); its in-order
+                                          list, mapList, is the printed form and the order every output had when the map was a sorted list *)
   and mvar =
-      Free of {id : int, name : string, sorts : string list, ovl : string list option, eq : bool}
+      Free of {id : int, name : string, sorts : int, ovl : string list option, eq : bool}
     | Bound of term
+  and tmap = ME | MT of int * tmap * term * term * tmap     (* height, left, key, value, right *)
+
+  (* The sorts of a variable (the metavariable classes it may stand for) are interned: `sorts` is the id of a sort set in
+     SpecUnify's table, where the checker of the set is built once at load (the gate's remedy (b): no sort string is
+     looked up at a binding).  Id 0 is the empty set, every term; sortOfType is the id of ["Type"], set by SpecUnify. *)
+  val sortNone = 0
+  val sortOfType = ref 0
 
   val counter = ref 0
   fun fresh () = (counter := !counter + 1; !counter)
 
-  fun newVar (name, sorts) = Var (ref (Free {id = fresh (), name = name, sorts = sorts, ovl = NONE, eq = false}))
-  fun newEqVar (name, sorts) = Var (ref (Free {id = fresh (), name = name, sorts = sorts, ovl = NONE, eq = true}))
-  fun newOvlVar (name, cls) = Var (ref (Free {id = fresh (), name = name, sorts = ["Type"], ovl = SOME cls, eq = false}))
-  fun anyVar () = newVar ("_", [])
+  fun newVar (name, sorts : int) = Var (ref (Free {id = fresh (), name = name, sorts = sorts, ovl = NONE, eq = false}))
+  fun newEqVar (name, sorts : int) = Var (ref (Free {id = fresh (), name = name, sorts = sorts, ovl = NONE, eq = true}))
+  fun newOvlVar (name, cls) = Var (ref (Free {id = fresh (), name = name, sorts = !sortOfType, ovl = SOME cls, eq = false}))
+  fun anyVar () = newVar ("_", sortNone)
 
   (* Positions: a phrase term may be wrapped as Con ("@pos", [Int offset, phrase]), the start offset of
      the phrase in the program's source (fromast.sml).  `deref` looks through the wrapper, so every
@@ -65,6 +73,11 @@ struct
   val dynamicPhase = ref false
   fun isClosure t = case t of Con ("tuple", [m, _, _]) => (case deref m of Con (c, _) => String.isPrefix "match/" c | _ => false) | _ => false
 
+  (* the entries of a map in key order (the maps' operations are below, after compare) *)
+  fun mapFoldl f acc m = (case m of ME => acc | MT (_, l, k, v, r) => mapFoldl f (f ((k, v), mapFoldl f acc l)) r)     (* in order *)
+  fun mapFoldr f acc m = (case m of ME => acc | MT (_, l, k, v, r) => mapFoldr f (f ((k, v), mapFoldr f acc r)) l)
+  fun mapList m = mapFoldr (fn (kv, acc) => kv :: acc) [] m                     (* the entries in key order *)
+
   (* total order on terms (for map keys and sets) *)
   fun compare (a, b) =
     case (deref a, deref b) of
@@ -79,8 +92,8 @@ struct
         if !dynamicPhase andalso isClosure a' andalso isClosure b' then compare (List.hd xs, List.hd ys)
         else (case String.compare (f, g) of EQUAL => compareList (xs, ys) | ord => ord)
     | (Con _, _) => LESS | (_, Con _) => GREATER
-    | (Map xs, Map ys) => compareList (List.map (fn (k, v) => Con ("", [k, v])) xs,
-                                       List.map (fn (k, v) => Con ("", [k, v])) ys)
+    | (Map xs, Map ys) => compareList (List.map (fn (k, v) => Con ("", [k, v])) (mapList xs),
+                                       List.map (fn (k, v) => Con ("", [k, v])) (mapList ys))
     | (Map _, _) => LESS | (_, Map _) => GREATER
     | (Var (ref (Free {id = i, ...})), Var (ref (Free {id = j, ...}))) => Int.compare (i, j)
     | _ => EQUAL
@@ -91,12 +104,53 @@ struct
 
   fun equal (a, b) =
     case (deref a, deref b) of
-      (Map [], Con ("set", [])) => true
-    | (Con ("set", []), Map []) => true
+      (Map ME, Con ("set", [])) => true
+    | (Con ("set", []), Map ME) => true
     | _ => compare (a, b) = EQUAL
 
-  (* maps *)
+  (* ---- maps: AVL trees ordered by compare; an insertion replaces the entry of an equal key, as the sorted list did ---- *)
+  val mapEmpty = ME
+  fun mapIsEmpty ME = true | mapIsEmpty _ = false
+  fun mapHeight ME = 0 | mapHeight (MT (h, _, _, _, _)) = h
+  fun mapNode (l, k, v, r) = MT (Int.max (mapHeight l, mapHeight r) + 1, l, k, v, r)
+  fun rotL (MT (_, l, k, v, MT (_, rl, rk, rv, rr))) = mapNode (mapNode (l, k, v, rl), rk, rv, rr)
+    | rotL t = t
+  fun rotR (MT (_, MT (_, ll, lk, lv, lr), k, v, r)) = mapNode (ll, lk, lv, mapNode (lr, k, v, r))
+    | rotR t = t
+  fun mapBalance (l, k, v, r) =
+    let val hl = mapHeight l val hr = mapHeight r
+    in if hl > hr + 1 then
+         (case l of
+            MT (_, ll, _, _, lr) => if mapHeight ll >= mapHeight lr then rotR (mapNode (l, k, v, r)) else rotR (mapNode (rotL l, k, v, r))
+          | ME => mapNode (l, k, v, r))
+       else if hr > hl + 1 then
+         (case r of
+            MT (_, rl, _, _, rr) => if mapHeight rr >= mapHeight rl then rotL (mapNode (l, k, v, r)) else rotL (mapNode (l, k, v, rotR r))
+          | ME => mapNode (l, k, v, r))
+       else mapNode (l, k, v, r)
+    end
   fun mapInsert (m, k, v) =
+    case m of
+      ME => MT (1, ME, k, v, ME)
+    | MT (h, l, k', v', r) =>
+        (case compare (k, k') of
+           LESS => mapBalance (mapInsert (l, k, v), k', v', r)
+         | EQUAL => MT (h, l, k, v, r)
+         | GREATER => mapBalance (l, k', v', mapInsert (r, k, v)))
+  fun mapFind (m, k) =
+    case m of
+      ME => NONE
+    | MT (_, l, k', v, r) => (case compare (k, k') of LESS => mapFind (l, k) | EQUAL => SOME v | GREATER => mapFind (r, k))
+  fun mapOfList kvs = List.foldl (fn ((k, v), m) => mapInsert (m, k, v)) ME kvs
+  fun mapPlus (m1, m2) = mapFoldl (fn ((k, v), m) => mapInsert (m, k, v)) m1 m2   (* m1 + m2 *)
+  fun mapOf kvs = Map (mapOfList kvs)
+  fun mapCount m = mapFoldl (fn (_, n) => n + 1) 0 m
+  fun mapMapv f m = (case m of ME => ME | MT (h, l, k, v, r) => MT (h, mapMapv f l, k, f (k, v), mapMapv f r))   (* the values, in key order *)
+  fun mapAll p m = (case m of ME => true | MT (_, l, k, v, r) => mapAll p l andalso p (k, v) andalso mapAll p r)
+  fun mapExists p m = (case m of ME => false | MT (_, l, k, v, r) => mapExists p l orelse p (k, v) orelse mapExists p r)
+  fun mapFirst m = (case m of ME => NONE | MT (_, ME, k, v, _) => SOME (k, v) | MT (_, l, _, _, _) => mapFirst l)
+  (* association lists sorted by key: the fields of a row (specunify.sml rowOf) *)
+  fun alistInsert (m, k, v) =
     let fun go [] = [(k, v)]
           | go ((k', v') :: rest) =
               (case compare (k, k') of
@@ -104,25 +158,18 @@ struct
                | EQUAL => (k, v) :: rest
                | GREATER => (k', v') :: go rest)
     in go m end
-  fun mapFind (m, k) =
-    case deref k of
-      Str s =>      (* an identifier key: string equality down the list (the common lookup, E(longvid) in a large E) *)
-        let fun go [] = NONE
-              | go ((k', v') :: rest) = (case deref k' of Str s' => if s = s' then SOME v' else go rest | _ => go rest)
-        in go m end
-    | _ =>
-        let fun go [] = NONE
-              | go ((k', v') :: rest) = if equal (k, k') then SOME v' else go rest
-        in go m end
-  fun mapPlus (m1, m2) = List.foldl (fn ((k, v), m) => mapInsert (m, k, v)) m1 m2   (* m1 + m2 *)
-  fun mapOf m = Map (List.foldl (fn ((k, v), acc) => mapInsert (acc, k, v)) [] m)
+  fun alistFind (m, k) =
+    let fun go [] = NONE
+          | go ((k', v') :: rest) = if equal (k, k') then SOME v' else go rest
+    in go m end
+  fun alistPlus (m1, m2) = List.foldl (fn ((k, v), m) => alistInsert (m, k, v)) m1 m2
 
   (* sets as Con("set", sorted elements) *)
   fun setOf xs =
     let fun ins (x, []) = [x]
           | ins (x, y :: ys) = (case compare (x, y) of LESS => x :: y :: ys | EQUAL => y :: ys | GREATER => y :: ins (x, ys))
     in Con ("set", List.foldl ins [] xs) end
-  fun setElems t = case deref t of Con ("set", xs) => xs | Map m => List.map #1 m | _ => []
+  fun setElems t = case deref t of Con ("set", xs) => xs | Map m => List.map #1 (mapList m) | _ => []
   fun setMember (x, s) = List.exists (fn y => equal (x, y)) (setElems s)
   fun setUnion (a, b) = setOf (setElems a @ setElems b)
   fun setInter (a, b) = setOf (List.filter (fn x => setMember (x, b)) (setElems a))
@@ -163,8 +210,8 @@ struct
 
   fun flatRow t =
     case deref t of
-      Con ("row", [m, tail]) => let val kvs = (case deref m of Map kvs => kvs | _ => []) val (kvs2, tl) = flatRow tail in (mapPlus (kvs, kvs2), tl) end
-    | Map kvs => (kvs, Con ("closed", []))
+      Con ("row", [m, tail]) => let val kvs = (case deref m of Map kvs => mapList kvs | _ => []) val (kvs2, tl) = flatRow tail in (alistPlus (kvs, kvs2), tl) end
+    | Map kvs => (mapList kvs, Con ("closed", []))
     | t' => ([], t')
 
   (* printing *)
@@ -180,8 +227,8 @@ struct
     | Var (ref (Free {id, name, ovl, eq, ...})) =>
         (case ovl of SOME _ => "'ov" ^ Int.toString id | NONE => (if eq then "''" else "'") ^ Int.toString id)
     | Var _ => "?"
-    | Map [] => "{}"
-    | Map kvs => "{" ^ sepBy (", ", List.map (fn (k, v) => toStr (d+1, k) ^ " |-> " ^ toStr (d+1, v)) kvs) ^ "}"
+    | Map ME => "{}"
+    | Map kvs => "{" ^ sepBy (", ", List.map (fn (k, v) => toStr (d+1, k) ^ " |-> " ^ toStr (d+1, v)) (mapList kvs)) ^ "}"
     | Con ("tuple", [m, e, ve]) =>
         (* a function closure (match, E, VE): never print its environment (closures capture environments that capture closures) *)
         (case deref m of
@@ -225,8 +272,8 @@ struct
     | Con ("State", [mem, ens]) => "s{" ^ Int.toString (mapSize mem) ^ "," ^ Int.toString (List.length (setElems ens)) ^ "}"
     | Con ("tuple", [m, e, ve]) =>
         (case deref m of Con (c, _) => if String.isPrefix "match/" c then "(fn-closure, " ^ short e ^ ", " ^ short ve ^ ")" else toString t | _ => toString t)
-    | Map kvs => if List.length kvs > 6 then "{" ^ Int.toString (List.length kvs) ^ " entries}" else toString t
+    | Map kvs => if mapCount kvs > 6 then "{" ^ Int.toString (mapCount kvs) ^ " entries}" else toString t
     | _ => toString t
-  and mapSize t = case deref t of Map kvs => List.length kvs | _ => 0
+  and mapSize t = case deref t of Map kvs => mapCount kvs | _ => 0
 
 end

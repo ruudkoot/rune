@@ -55,8 +55,8 @@ struct
            SOME tn => if arityOf tn = List.length ts then B.conTy (List.map resolveTy ts, tn)
                       else raise Entry ("type constructor " ^ tc ^ " applied to " ^ Int.toString (List.length ts) ^ " arguments")
          | NONE => raise Entry ("unknown type constructor " ^ tc))
-    | Con ("rec", [Map kvs]) => rec' (List.map (fn (k, v) => (k, resolveTy v)) kvs)
-    | Map [] => unit
+    | Con ("rec", [Map kvs]) => rec' (List.map (fn (k, v) => (k, resolveTy v)) (mapList kvs))
+    | Map ME => unit
     | Con ("tyvar", _) => t
     | Con ("->", [x, y]) => arrow (resolveTy x, resolveTy y)
     | Con ("forall", [Con ("tyvars", vs), body]) => forall (vs, resolveTy body)
@@ -74,7 +74,7 @@ struct
         fun vars (t, acc) = (case t of
                                Con ("tyvar", [Str n]) => if String.isPrefix "'ov:" n andalso not (List.exists (fn v => equal (v, t)) acc) then acc @ [t] else acc
                              | Con (_, xs) => List.foldl vars acc xs
-                             | Map kvs => List.foldl (fn ((_, v), a) => vars (v, a)) acc kvs
+                             | Map kvs => mapFoldl (fn ((_, v), a) => vars (v, a)) acc kvs
                              | _ => acc)
     in case vars (ty, []) of [] => ty | vs => forall (vs, ty) end
   val statuses = [("c", Cst), ("v", V), ("e", Ex)]
@@ -98,7 +98,7 @@ struct
                           is]) end
     | _ => raise Entry ("not (v, is): " ^ toString t)
   fun mapEntries (f : string * term -> term, m : term) : term =
-    (case m of Map kvs => mapOf (List.map (fn (k, v) => (k, f (case deref k of Str n => n | _ => toString k, v))) kvs) | _ => raise Entry ("not a map: " ^ toString m))
+    (case m of Map kvs => mapOf (List.map (fn (k, v) => (k, f (case deref k of Str n => n | _ => toString k, v))) (mapList kvs)) | _ => raise Entry ("not a map: " ^ toString m))
   fun idText t = (case t of Str n => n | Con (n, []) => n | _ => toString t)
 
   val staticTE : (term * term) list ref = ref []
@@ -106,7 +106,7 @@ struct
   val dynTE : (term * term) list ref = ref []
   val dynVE : (term * term) list ref = ref []
   val t0 : term list ref = ref []
-  val s0 : term ref = ref (Con ("State", [Map [], emptySet]))
+  val s0 : term ref = ref (Con ("State", [Map ME, emptySet]))
 
   (* the type names first, then the environments, then what refers to them (T0, s0); the classes before the
      overloaded identifiers; an entry that cannot be built is a warning and is left out *)
@@ -136,7 +136,7 @@ struct
                 case v of
                   Con ("default", _) => ()
                 | _ => (case #kind e of
-                          "default" => (case v of Map kvs => defaultTable := !defaultTable @ List.map (fn (c, t) => (idText (deref c), idText (deref t))) kvs | _ => raise Entry "default")
+                          "default" => (case v of Map kvs => defaultTable := !defaultTable @ List.map (fn (c, t) => (idText (deref c), idText (deref t))) (mapList kvs) | _ => raise Entry "default")
                         | _ => raise Entry "default"))) (kind ("overloading", "default"))
       val _ = List.app (fn e => one e (fn v =>
                 case v of
@@ -172,19 +172,19 @@ struct
       val _ = List.app (fn e =>
                 case (#sem e, #kind e, #name e) of
                   ("static", "=", "T0") => one e (fn v => t0 := List.map (fn n => case tynameOf n of SOME t => t | NONE => raise Entry ("unknown type name " ^ n)) (names v))
-                | ("static", "=", n) => one e (fn v => if equal (v, Map []) then () else raise Entry (n ^ " is not empty"))      (* F0, G0, SE0 *)
-                | ("dynamic", "=", "s0") => one e (fn v => case v of Con ("tuple", [mem, ens]) => s0 := Con ("State", [Map [], setOf (List.map exNameFor (names ens))])
+                | ("static", "=", n) => one e (fn v => if equal (v, Map ME) then () else raise Entry (n ^ " is not empty"))      (* F0, G0, SE0 *)
+                | ("dynamic", "=", "s0") => one e (fn v => case v of Con ("tuple", [mem, ens]) => s0 := Con ("State", [Map ME, setOf (List.map exNameFor (names ens))])
                                                                    | _ => raise Entry "not (mem, ens)")
                 | ("dynamic", "=", "BasVal") => one e (fn _ => ())
                 | ("dynamic", "=", "BasExc") => one e (fn _ => ())
-                | ("dynamic", "=", n) => one e (fn v => if equal (v, Map []) then () else raise Entry (n ^ " is not empty"))
+                | ("dynamic", "=", n) => one e (fn v => if equal (v, Map ME) then () else raise Entry (n ^ " is not empty"))
                 | (_, "APPLY", b) => one e (fn _ => if List.exists (fn (n, _) => n = b) (!B.applyTable) then () else raise Entry ("no implementation of APPLY(" ^ b ^ ", ...)"))
                 | _ => ()) es
     in () end
 
-  val staticE = fn () => B.envOf (Map [], mapOf (!staticTE), mapOf (!staticVE))
-  fun staticBasis () = let val e = staticE () in Con ("Basis", [setOf (!t0 @ B.tynamesOf e), Map [], Map [], e]) end
-  fun dynBasis () = Con ("Basis", [emptySet, Map [], Map [], B.envOf (Map [], mapOf (!dynTE), mapOf (!dynVE))])
+  val staticE = fn () => B.envOf (Map ME, mapOf (!staticTE), mapOf (!staticVE))
+  fun staticBasis () = let val e = staticE () in Con ("Basis", [setOf (!t0 @ B.tynamesOf e), Map ME, Map ME, e]) end
+  fun dynBasis () = Con ("Basis", [emptySet, Map ME, Map ME, B.envOf (Map ME, mapOf (!dynTE), mapOf (!dynVE))])
   fun initialState () = !s0
   fun summary () = Int.toString (!built) ^ " of " ^ Int.toString (List.length (!P.basis)) ^ " entries built (" ^
                    Int.toString (List.length (!tynameTable)) ^ " type names, " ^ Int.toString (List.length (!staticTE)) ^ " static TE0, " ^
@@ -198,8 +198,8 @@ struct
   (* the primitives the prelude names: _prim:NAME in both bases *)
   fun withPrims (bs : term, bd : term, names : string list) : term * term =
     let
-      val sve = Map (List.map (fn n => (Str ("_prim:" ^ n), Con ("tuple", [forall ([a], a), V]))) names)
-      val dve = Map (List.map (fn n => (Str ("_prim:" ^ n), Con ("tuple", [Con ("BasVal", [Str n]), V]))) names)
+      val sve = mapOf (List.map (fn n => (Str ("_prim:" ^ n), Con ("tuple", [forall ([a], a), V]))) names)
+      val dve = mapOf (List.map (fn n => (Str ("_prim:" ^ n), Con ("tuple", [Con ("BasVal", [Str n]), V]))) names)
     in (B.plus (bs, sve), B.plus (bd, dve)) end
 
   (* ---- APPLY ---- *)
@@ -300,8 +300,8 @@ struct
                  in if IntInf.< (i, zero) orelse IntInf.>= (i, IntInf.fromInt (String.size s)) then packet (en "Subscript")
                     else B.vChar (Char.ord (String.sub (s, IntInf.toInt i))) end
   fun strExtract v =
-    case deref v of
-      Map [(_, s), (_, i), (_, n)] =>
+    case (case deref v of Map m => mapList m | _ => []) of
+      [(_, s), (_, i), (_, n)] =>
         let val s = strOf s val i = intOf i val n = intOf n
         in if IntInf.< (i, zero) orelse IntInf.< (n, zero) orelse IntInf.> (IntInf.+ (i, n), IntInf.fromInt (String.size s)) then packet (en "Subscript")
            else B.vString (String.substring (s, IntInf.toInt i, IntInf.toInt n)) end
