@@ -215,7 +215,7 @@ struct
              val keys = setElems (evalRhs (b, dom))
              fun at k =
                let fun go [] = raise B.Undefined ("no clause of the pointwise definition applies to " ^ toString k)
-                     | go (c :: rest) =
+                     | go ((c : clause) :: rest) =
                          let val b' = (key, k) :: b
                              val _ = curMetas := #metas c
                          in case (case #guard c of NONE => SOME b' | SOME cs => guards (b', cs)) of
