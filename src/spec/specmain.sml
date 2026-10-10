@@ -373,7 +373,11 @@ struct
                         SOME d => (line ("positions: " ^ d); false)
                       | NONE => (line "identical"; true)))
       | (Rejects (p, m), Rejects (q, m')) => (line ("both reject: rune " ^ Errors.position p ^ " " ^ m ^ "; spec " ^ Errors.position q ^ " " ^ m'); true)
-      | (Rejects (p, m), Terms _) => (line ("rune rejects, spec parses: " ^ Errors.position p ^ " " ^ m); false)
+      | (Rejects (p, m), Terms us) =>
+          (* Rune's parser rejects at once what the spec's front end rejects as a topdec (a restriction of 2.9 over the parse) *)
+          (case List.mapPartial (fn u => (case deref u of Con ("topdec/rejected", [Int q, Str m']) => SOME (IntInf.toInt q, m') | _ => NONE)) us of
+             (q, m') :: _ => (line ("both reject: rune " ^ Errors.position p ^ " " ^ m ^ "; spec (topdec) " ^ Errors.position q ^ " " ^ m'); true)
+           | [] => (line ("rune rejects, spec parses: " ^ Errors.position p ^ " " ^ m); false))
       | (Terms _, Rejects (q, m)) => (line ("spec rejects, rune parses: " ^ Errors.position q ^ " " ^ m); false)
     end
 

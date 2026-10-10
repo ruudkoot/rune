@@ -24,7 +24,8 @@ struct
     | Cls of string * string * string         (* an identifier class: class, decorated name, role ("", infix, nonfix, any) *)
     | Ph of string * string                   (* a phrase class: class, decorated name *)
     | Opt of shape list                       (* <...> *)
-    | Vec of {cls : string, seg : shape list, sep : shape list, min : int, name : string}   (* X1 sep ... sep Xn *)
+    | Vec of {cls : string, seg : shape list, sep : shape list, min : int, name : string,
+              last : shape list}                (* X1 sep ... sep Xn: the segment, the separator, the bound, the helper's name, the last segment as written (longstridk) *)
 
   (* the layout of one expansion (one Earley production): options present or absent, the vector present or absent *)
   datatype piece =
@@ -137,10 +138,10 @@ struct
   and indexSeg sh = (case sh of Cls (c, n, r) => Cls (c, n ^ "n", r) | Ph (c, n) => Ph (c, n ^ "n") | x => x)
   fun baseText (shs : shape list) : string =
     String.concatWith " " (List.map (fn Kw s => s | Cls (c, _, _) => c | Ph (c, _) => c | Opt inner => "<" ^ baseText inner ^ ">"
-                                      | Vec {seg, sep, ...} => baseText seg ^ (if List.null sep then "" else " " ^ baseText sep) ^ " ..." ^ (if List.null sep then "" else " " ^ baseText sep) ^ " " ^ baseTextN seg) shs)
-  (* the last segment of a vector, the class names with the index letter: longstridn *)
+                                      | Vec {seg, sep, last, ...} => baseText seg ^ (if List.null sep then "" else " " ^ baseText sep) ^ " ..." ^ (if List.null sep then "" else " " ^ baseText sep) ^ " " ^ baseTextN last) shs)
+  (* the last segment of a vector as written: the decorated names (longstridn, longstridk) *)
   and baseTextN (shs : shape list) : string =
-    String.concatWith " " (List.map (fn Kw s => s | Cls (c, _, _) => c ^ "n" | Ph (c, _) => c ^ "n" | Opt inner => "<" ^ baseTextN inner ^ ">" | Vec _ => "...") shs)
+    String.concatWith " " (List.map (fn Kw s => s | Cls (_, n, _) => n | Ph (_, n) => n | Opt inner => "<" ^ baseTextN inner ^ ">" | Vec _ => "...") shs)
 
   (* ---- vectors: find X1 sep ... sep Xn in a shape list and fold it into one Vec ---- *)
   fun sameModIndex (a : shape, b : shape) : bool =
@@ -189,10 +190,11 @@ struct
             | SOME (i, k, s) =>
                 let val seg = List.take (List.drop (pre, i), k)
                     val sep = List.drop (pre, np - s)
+                    val last = List.take (List.drop (post, s), k)
                     val cls = (case List.find (fn Ph _ => true | Cls _ => true | _ => false) seg of
                                  SOME (Ph (c, _)) => c | SOME (Cls (c, _, _)) => c | _ => "")
                     val name = "@" ^ cls ^ "{" ^ baseText seg ^ "}" ^ (if List.null sep then "" else "{" ^ baseText sep ^ "}") ^ Int.toString min
-                in List.take (pre, i) @ [Vec {cls = cls, seg = seg, sep = sep, min = min, name = name}] @ List.drop (post, s + k) end
+                in List.take (pre, i) @ [Vec {cls = cls, seg = seg, sep = sep, min = min, name = name, last = last}] @ List.drop (post, s + k) end
           end
     end
 

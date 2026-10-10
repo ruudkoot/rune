@@ -487,6 +487,8 @@ struct
 
   (* the derived forms and the special productions are rewritten by name; the names are the loader's and this module's *)
   fun isInfixProd (name : string) = name = "exp/exp vid exp" orelse name = "pat/pat vid pat"
+  fun isParenNode (E.Node (q, _, _, _)) = (case G.nameOf q of "atexp/( exp )" => true | "atpat/( pat )" => true | "ty/( ty )" => true | _ => false)
+    | isParenNode _ = false
 
   fun termOf (t : E.tree) : term =
     case t of
@@ -499,38 +501,76 @@ struct
           val pos = offsetAt s
           val ss = slots t
           fun at x = withPos (pos, x)
-          val raw =
+          val isParen = isParenNode
+          (* the position a term gets, as fromast.sml places Rune's: AsIs (a parenthesised phrase is its phrase, with that phrase's
+             position); Once, at the node; Twice, at the node around a term already positioned there (fromast.sml's `exp` wraps
+             what `exp'` built with `caseOf` or `fnMatch`); At f, the position of another term (an application is positioned at
+             its function, a match rule at its pattern); IfNot, at the node unless positioned already *)
+          datatype wrap = AsIs | Once | Twice | At of term | IfNot
+          val raw0 = Con ("", [])
+          fun startTok (E.Node (_, s, _, _)) = s | startTok (E.Leaf i) = i
+          fun endTok (E.Node (_, _, e, _)) = e | endTok (E.Leaf i) = i + 1
+          val (raw, wrap) =
             case #origin inf of
               G.Bare _ =>
-                if isInfixProd name then infixTerm t
+                if isInfixProd name then (infixTerm t, AsIs)
                 (* an atomic phrase whose derived form is an expression or a pattern (# lab, a list, a sequence, a tuple) stands
-                   for it: the injection is not applied twice *)
-                else if name = "exp/atexp" orelse name = "pat/atpat" then
+                   for it: the injection is not applied twice; parentheses group and are not phrases of Rune's AST *)
+                else if name = "exp/atexp" then
                   (case ss of
-                     [SPh (_, _, k)] => let val c = termOf k in if isExpTerm c orelse isPatTerm c then c else con (name, [c]) end
-                   | _ => bareTerm (name, cls, pos, ss))
-                (* parentheses group and are not phrases of Rune's AST: ( exp ) is its expression, ( pat ) its pattern and ( ty )
-                   its type, and fromast.sml's atexpOf and atpatOf put the atomic form back where the grammar needs one *)
+                     [SPh (_, _, k)] => let val c = termOf k in if isParen k then (c, AsIs) else if isExpTerm c then (c, Once) else (con (name, [c]), Once) end
+                   | _ => (bareTerm (name, cls, pos, ss), Once))
+                else if name = "pat/atpat" then
+                  (case ss of
+                     [SPh (_, _, k)] => let val c = termOf k in if isParen k then (c, AsIs) else if isPatTerm c then (c, IfNot) else (con (name, [c]), IfNot) end
+                   | _ => (bareTerm (name, cls, pos, ss), IfNot))
                 else if name = "atexp/( exp )" orelse name = "atpat/( pat )" orelse name = "ty/( ty )" then
-                  (case ss of [SPh (_, _, k)] => termOf k | _ => bareTerm (name, cls, pos, ss))
-                else if cls = "tyseq" orelse cls = "tyvarseq" then Con ("tys", List.concat (List.map (fn SPh (_, _, k) => [termOf k] | SId (c, _, i) => [idTerm (c, i)] | SVec (_, es) => List.map elemTerm es | _ => []) ss))
-                else bareTerm (name, cls, pos, ss)
-            | G.Derived id => derivedTerm (id, cls, t, pos, ss)
+                  (case ss of [SPh (_, _, k)] => (termOf k, AsIs) | _ => (bareTerm (name, cls, pos, ss), IfNot))
+                else if cls = "tyseq" orelse cls = "tyvarseq" then (Con ("tys", List.concat (List.map (fn SPh (_, _, k) => [termOf k] | SId (c, _, i) => [idTerm (c, i)] | SVec (_, es) => List.map elemTerm es | _ => []) ss)), AsIs)
+                else if name = "exp/exp atexp" then
+                  let val r = bareTerm (name, cls, pos, ss) in (r, At (case r of Con (_, f :: _) => f | _ => r)) end
+                else if name = "exp/fn match" then (bareTerm (name, cls, pos, ss), Twice)
+                else if name = "mrule/pat => exp" then
+                  let val r = bareTerm (name, cls, pos, ss) in (r, At (case r of Con (_, pt :: _) => pt | _ => r)) end
+                else if name = "match/mrule <| match>" then
+                  let val r = bareTerm (name, cls, pos, ss) in (r, At (case r of Con (_, mr :: _) => mr | _ => r)) end
+                else if cls = "exp" then (bareTerm (name, cls, pos, ss), Once)
+                else if name = "fundec/functor funbind" then
+                  let val r = bareTerm (name, cls, pos, ss) in (r, At (case r of Con (_, f :: _) => f | _ => r)) end
+                (* Rune's parser spans a where type clause from its `type` and a sharing specification from `sharing` *)
+                else if name = "sigexp/sigexp where type tyvarseq longtycon = ty" then
+                  (bareTerm (name, cls, pos, ss), At (withPos (offsetAt (endTok (List.hd kids) + 1), raw0)))
+                else if name = F.sharingProd then
+                  (bareTerm (name, cls, pos, ss), At (withPos (offsetAt (endTok (List.hd kids)), raw0)))
+                else (bareTerm (name, cls, pos, ss), IfNot)
+            | G.Derived id =>
+                (derivedTerm (id, cls, t, pos, ss),
+                 if cls = "exp" then Once
+                 (* the derived forms that are sequences of specifications: Rune's parser gives the members, fromast.sml joins them without a position *)
+                 else if id = "spec/include sigid ... sigidn" orelse id = "spec/type tyvarseq tycon = ty and ... and tyvarseqn tyconn = tyn" then AsIs
+                 else IfNot)
             | G.Special "prim" =>
                 let val nm = (case tokAt (ident (ss, "scon")) of Token.STRING s => s | _ => reject (pos, "expected string literal after _prim"))
                     val _ = if List.exists (fn n => n = nm) (!primsUsed) then () else primsUsed := nm :: !primsUsed
-                in con ("exp/exp : ty", [at (F.expOf (con ("atexp/longvid", [Str ("_prim:" ^ nm)]))), termOf (phrase (ss, "ty"))]) end
+                in (con ("exp/exp : ty", [at (F.expOf (con ("atexp/longvid", [Str ("_prim:" ^ nm)]))), termOf (phrase (ss, "ty"))]), Once) end
             | G.Special sp => raise Fail ("termOf: the production " ^ sp ^ " outside its form")
             | G.Helper _ => raise Fail "termOf: a helper"
         in
-          if positioned p andalso not (isPositioned raw) then at raw else raw
+          case wrap of
+            AsIs => raw
+          | Once => at raw
+          | Twice => at (at raw)
+          | At f => withPos (posOr (f, pos), raw)
+          | IfNot => if positioned p andalso not (isPositioned raw) then at raw else raw
         end
 
   (* the args of a bare production: one per identifier, phrase, option with a nonterminal, or vector *)
   and argsOf (ss : slot list) : term list =
     List.concat (List.map (fn SId (c, _, i) => [idTerm (c, i)]
-                            | SPh ("atexp", _, k) => [let val t = termOf k in if isExpTerm t then F.atexpOf t else t end]
-                            | SPh ("atpat", _, k) => [let val t = termOf k in if isPatTerm t then F.atpatOf t else t end]
+                            (* an atomic argument built from an expression or a pattern: a parenthesised phrase is that phrase (Rune's AST has no
+                               parentheses), a derived form is positioned at the argument as fromast.sml's exp and pat position every phrase *)
+                            | SPh ("atexp", _, k) => [let val t = termOf k in if isExpTerm t then F.atexpOf (if isParenNode k then t else withPos (posOfTree k, t)) else t end]
+                            | SPh ("atpat", _, k) => [let val t = termOf k in if isPatTerm t then F.atpatOf (if isParenNode k then t else withPos (posOfTree k, t)) else t end]
                             | SPh (_, _, k) => [termOf k]
                             | SOpt NONE => [none]
                             | SOpt (SOME inner) => [Con ("<>", argsOf inner)]
@@ -538,7 +578,8 @@ struct
   and elemTerm (e : slot list) : term = (case argsOf e of [x] => x | xs => Con ("tuple", xs))
 
   and bareTerm (name, cls, pos, ss) : term =
-    if String.isPrefix "dec/infix" name orelse String.isPrefix "dec/nonfix" name then con ("dec/", [])    (* 2.6: directives are omitted from the rules *)
+    if String.isPrefix "dec/infix" name orelse String.isPrefix "dec/nonfix" name then withPos (pos, con ("dec/", []))    (* 2.6: directives are omitted from the rules *)
+    else if name = "dec/val tyvarseq valbind" then valDec (pos, ss)
     else
       let val args = argsOf ss
           val raw = con (name, args)
@@ -548,7 +589,6 @@ struct
           "atexp/{ <exprow> }" => (checkLabels (pos, rowLabels (List.hd args)); raw)
         | "atpat/{ <patrow> }" => (checkLabels (pos, rowLabels (List.hd args)); raw)
         | "ty/{ <tyrow> }" => (checkLabels (pos, rowLabels (List.hd args)); raw)
-        | "dec/val tyvarseq valbind" => valDec (pos, ss)
         | "dec/type typbind" => (checkTypbinds (pos, typbinds (List.hd args)); raw)
         | "dec/datatype datbind" => (checkDatbinds (pos, datbinds (List.hd args)); raw)
         | "dec/abstype datbind with dec end" => (checkDatbinds (pos, datbinds (List.hd args)); raw)
@@ -595,31 +635,34 @@ struct
         val _ = checkDupSpec (pos, "type", List.map #2 dbs)
     in case F.dupOf (List.map #1 cons) of SOME c => reject (pos, "duplicate constructor '" ^ c ^ "'") | NONE => () end
 
-  (* val tyvarseq valbind: the restrictions on the bindings, then the scoping of 4.6 around the conversion *)
+  (* val tyvarseq valbind: the restrictions on the bindings, then the scoping of 4.6 around the conversion; the valbind is built as
+     written, `rec` where the text has it (Rune's parser hoists a `rec` inside an and-chain into a local declaration) *)
   and valDec (pos, ss) : term =
     let
       val tvsT = termOf (phrase (ss, "tyvarseq"))
       val tvs = tyvarNames tvsT
       val vbTree = phrase (ss, "valbind")
       val occurring = tyvarsIn vbTree
-      val (isRec, bindTrees) = valbindTrees vbTree
     in
       withScope (tvs, occurring, pos, fn tvs' =>
         let
-          val binds = List.map (fn (pt, et) => (termOf pt, termOf et)) bindTrees
+          val binds : (term * term) list ref = ref []
           fun isFn e = (case stripPos' e of Con ("exp/fn match", _) => true | Con ("exp/exp : ty", [e', _]) => isFn e' | _ => false)
-          val _ = if isRec then List.app (fn (_, e) => if isFn e then () else reject (posOr (e, pos), "val rec right-hand side must be a function expression")) binds else ()
-          val _ = checkValBinds (pos, binds)
-          val vb = F.valbindOf binds
-        in con ("dec/val tyvarseq valbind", [F.tyvarseq tvs', if isRec then con ("valbind/rec valbind", [vb]) else vb]) end)
-    end
-  (* the (pat, exp) trees of a valbind, and whether it is rec (fromast.sml: Rune's parser allows rec only at the front) *)
-  and valbindTrees (t : E.tree) : bool * (E.tree * E.tree) list =
-    let val ss = slots t in
-      case nameOf t of
-        "valbind/rec valbind" => let val (_, bs) = valbindTrees (phrase (ss, "valbind")) in (true, bs) end
-      | _ => let val rest = (case optSlot (ss, 0) of SOME (SOME inner) => #2 (valbindTrees (phrase (inner, "valbind"))) | _ => [])
-             in (false, (phrase (ss, "pat"), phrase (ss, "exp")) :: rest) end
+          fun valbind (t : E.tree, isRec : bool) : term =
+            let val ss = slots t in
+              case nameOf t of
+                "valbind/rec valbind" => con ("valbind/rec valbind", [valbind (phrase (ss, "valbind"), true)])
+              | _ =>
+                  let val p = termOf (phrase (ss, "pat"))
+                      val e = termOf (phrase (ss, "exp"))
+                      val _ = if isRec andalso not (isFn e) then reject (posOr (e, pos), "val rec right-hand side must be a function expression") else ()
+                      val _ = binds := !binds @ [(p, e)]
+                      val rest = (case optSlot (ss, 0) of SOME (SOME inner) => some (valbind (phrase (inner, "valbind"), isRec)) | _ => none)
+                  in con ("valbind/pat = exp <and valbind>", [p, e, rest]) end
+            end
+          val vb = valbind (vbTree, false)
+          val _ = checkValBinds (pos, !binds)
+        in con ("dec/val tyvarseq valbind", [F.tyvarseq tvs', vb]) end)
     end
 
   (* an infixed application or construction: the chain flattened, resolved by precedence, built as 2.6 says *)
@@ -663,11 +706,8 @@ struct
       | "atexp/( exp ; ... ; expn ; exp )" => seqOf (sp, vecTerms () @ [ph "exp"])
       | "exp/( exp ; ... ; expn ; exp )" => seqOf (sp, vecTerms () @ [ph "exp"])
       | "atexp/let dec in exp ; ... ; expn end" =>
-          let val es = vecTerms ()
-          in con ("atexp/let dec in exp end", [ph "dec", withPos (posOr (List.hd es, pos), seqOf (spanOfPos (posOr (List.hd es, pos)), es))]) end
-      | "exp/let dec in exp ; ... ; expn end" =>
-          let val es = vecTerms ()
-          in F.expOf (con ("atexp/let dec in exp end", [ph "dec", withPos (posOr (List.hd es, pos), seqOf (spanOfPos (posOr (List.hd es, pos)), es))])) end
+          let val d = ph "dec" val es = vecTerms ()
+          in con ("atexp/let dec in exp end", [d, withPos (pos, seqOf (sp, es))]) end
       | "exp/while exp do exp" =>
           let val v = F.freshName "while"
               val unitE = F.recordExp []
@@ -717,16 +757,19 @@ struct
       | "strbind/strid :> sigexp = strexp <and strbind>" => strbindAscribed (ss, "strexp/strexp :> sigexp", pos)
       | "strexp/funid ( strdec )" =>
           let val d = phrase (ss, "strdec")
-          in con ("strexp/funid ( strexp )", [Str (vidName (ident (ss, "funid"))), withPos (posOfTree d, con ("strexp/struct strdec end", [termOf d]))]) end
+              (* an empty strdec is spanned from the parenthesis before it (Rune's parser) *)
+              val dpos = (case d of E.Node (_, s, e, _) => if s = e then offsetAt (s - 1) else offsetAt s | _ => posOfTree d)
+          in con ("strexp/funid ( strexp )", [Str (vidName (ident (ss, "funid"))), withPos (dpos, con ("strexp/struct strdec end", [termOf d]))]) end
       | "funbind/funid ( strid : sigexp ) : sigexp = strexp <and funbind>" => funbindAscribed (ss, "strexp/strexp : sigexp", pos)
       | "funbind/funid ( strid : sigexp ) :> sigexp = strexp <and funbind>" => funbindAscribed (ss, "strexp/strexp :> sigexp", pos)
       | "funbind/funid ( spec ) <: sigexp> = strexp <and funbind>" => funbindSpec (ss, "strexp/strexp : sigexp", pos)
       | "funbind/funid ( spec ) <:> sigexp> = strexp <and funbind>" => funbindSpec (ss, "strexp/strexp :> sigexp", pos)
       | "spec/type tyvarseq tycon = ty" =>
           let val tvs = ph "tyvarseq" val tc = Str (vidName (ident (ss, "tycon"))) val ty = ph "ty"
-              val _ = (checkTyvarseq (pos, tyvarNames tvs); checkClosed (tyvarNames tvs, ty))
-              val td = withPos (pos, con ("spec/type typdesc", [withPos (pos, con ("typdesc/tyvarseq tycon <and typdesc>", [tvs, tc, none]))]))
-          in con ("spec/include sigexp", [withPos (pos, con (F.whereProd, [withPos (pos, con ("sigexp/sig spec end", [td])), tvs, tc, ty]))]) end
+              val bpos = posOfTree (phrase (ss, "tyvarseq"))
+              val _ = (checkTyvarseq (bpos, tyvarNames tvs); checkClosed (tyvarNames tvs, ty))
+              val td = withPos (bpos, con ("spec/type typdesc", [withPos (bpos, con ("typdesc/tyvarseq tycon <and typdesc>", [tvs, tc, none]))]))
+          in withPos (bpos, con ("spec/include sigexp", [withPos (bpos, con (F.whereProd, [withPos (bpos, con ("sigexp/sig spec end", [td])), tvs, tc, ty]))])) end
       | "spec/type tyvarseq tycon = ty and ... and tyvarseqn tyconn = tyn" =>
           let val es = vecSlot ss
               val specs = List.map (fn e => (case argsOf e of [tvs, tc, ty] =>
@@ -737,13 +780,17 @@ struct
                                              | _ => raise Fail "type ... and ...")) es
           in specSeq specs end
       | "spec/include sigid ... sigidn" =>
-          specSeq (List.map (fn e => (case e of [SId (_, _, i)] => withPos (offsetAt i, con ("spec/include sigexp", [withPos (offsetAt i, con ("sigexp/sigid", [Str (vidName i)]))])) | _ => raise Fail "include")) (vecSlot ss))
-      | "spec/spec sharing longstrid = ... = longstridk" => sharingStructures (pos, termOf (phrase (ss, "spec")), vecSlot ss)
+          specSeq (List.map (fn (j, e) => (case e of [SId (_, _, i)] => withPos (if j = 0 then pos else offsetAt i, con ("spec/include sigexp", [withPos (offsetAt i, con ("sigexp/sigid", [Str (vidName i)]))])) | _ => raise Fail "include"))
+                     (ListPair.zip (List.tabulate (List.length (vecSlot ss), fn j => j), vecSlot ss)))
+      | "spec/spec sharing longstrid = ... = longstridk" =>
+          let val specT = termOf (phrase (ss, "spec"))
+              val spos = (case phrase (ss, "spec") of E.Node (_, _, e, _) => offsetAt e | _ => pos)
+          in sharingStructures (spos, specT, vecSlot ss) end
       | "sigexp/sigexp where type tyvarseq longtycon = ty and type ... and type tyvarseqn longtyconn = tyn" =>
           List.foldl (fn (e, acc) =>
                         (case argsOf e of
                            [tvs, id, ty] =>
-                             let val epos = (case e of SPh (_, _, k) :: _ => posOfTree k | _ => pos)
+                             let val epos = (case e of SPh (_, _, E.Node (_, s, _, _)) :: _ => offsetAt (s - 1) | _ => pos)
                              in checkTyvarseq (epos, tyvarNames tvs); checkClosed (tyvarNames tvs, ty); withPos (epos, con (F.whereProd, [acc, tvs, id, ty])) end
                          | _ => raise Fail "where type"))
                      (ph "sigexp") (vecSlot ss)
@@ -752,10 +799,11 @@ struct
 
   and mrulesOf (t : E.tree) : (term * term) list =
     let val ss = slots t
-        val mr = phrase (ss, "mrule")
-        val mss = slots mr
+        val mss = slots (phrase (ss, "mrule"))
+        val p = termOf (phrase (mss, "pat"))
+        val e = termOf (phrase (mss, "exp"))
         val rest = (case optSlot (ss, 0) of SOME (SOME inner) => mrulesOf (phrase (inner, "match")) | _ => [])
-    in (termOf (phrase (mss, "pat")), termOf (phrase (mss, "exp"))) :: rest end
+    in (p, e) :: rest end
   and seqOf (sp, es : term list) : term =
     (case es of
        [] => raise Fail "empty sequence"
@@ -769,26 +817,28 @@ struct
   (* the structure bindings with an ascription: strid = strexp : sigexp, the ascription at the signature *)
   and strbindAscribed (ss, prod, pos) : term =
     let val sg = phrase (ss, "sigexp") val se = phrase (ss, "strexp")
+        val body = withPos (pos, con (prod, [termOf se, termOf sg]))
         val rest = (case optSlot (ss, 0) of SOME (SOME inner) => some (termOf (phrase (inner, "strbind"))) | _ => none)
-    in con ("strbind/strid = strexp <and strbind>", [Str (vidName (ident (ss, "strid"))), withPos (posOfTree se, con (prod, [termOf se, termOf sg])), rest]) end
+    in con ("strbind/strid = strexp <and strbind>", [Str (vidName (ident (ss, "strid"))), body, rest]) end
   and funbindAscribed (ss, prod, pos) : term =
     let val sgs = List.filter (fn SPh (_, _, _) => true | _ => false) ss
         val (sg1, sg2, se) = (case List.mapPartial (fn SPh (c, n, k) => SOME (c, n, k) | _ => NONE) ss of
                                  [("sigexp", _, a), ("sigexp", _, b), ("strexp", _, c)] => (a, b, c)
                                | _ => raise Fail "funbind")
+        val sg1T = termOf sg1
+        val body = withPos (pos, con (prod, [termOf se, termOf sg2]))
         val rest = (case optSlot (ss, 0) of SOME (SOME inner) => some (termOf (phrase (inner, "funbind"))) | _ => none)
     in con ("funbind/funid ( strid : sigexp ) = strexp <and funbind>",
-            [Str (vidName (ident (ss, "funid"))), Str (vidName (ident (ss, "strid"))), termOf sg1,
-             withPos (posOfTree se, con (prod, [termOf se, termOf sg2])), rest])
+            [Str (vidName (ident (ss, "funid"))), Str (vidName (ident (ss, "strid"))), sg1T, body, rest])
     end
   (* funid ( spec ) <: sigexp> = strexp ==> funid ( strid : sig spec end ) = let open strid in strexp <: sigexp> end, strid new *)
   and funbindSpec (ss, prod, pos) : term =
     let val specT = phrase (ss, "spec") val se = phrase (ss, "strexp")
         val x = F.freshName "%arg"
-        val spos = posOfTree specT
+        val spos = (case specT of E.Node (_, s, e, _) => if s = e then offsetAt (s - 1) else offsetAt s | _ => posOfTree specT)
         val sigT = withPos (spos, con ("sigexp/sig spec end", [termOf specT]))
         val body = (case optSlot (ss, 0) of
-                      SOME (SOME inner) => withPos (posOfTree se, con (prod, [termOf se, termOf (phrase (inner, "sigexp"))]))
+                      SOME (SOME inner) => withPos (pos, con (prod, [termOf se, termOf (phrase (inner, "sigexp"))]))
                     | _ => termOf se)
         val openX = withPos (spos, con ("strdec/dec", [withPos (spos, con ("dec/open longstrid ... longstridn", [Con ("seq", [Str x])]))]))
         val rest = (case optSlot (ss, 1) of SOME (SOME inner) => some (termOf (phrase (inner, "funbind"))) | _ => none)
@@ -881,10 +931,13 @@ struct
       val atpats = List.mapPartial (fn SPh ("atpat", _, k) => SOME k | _ => NONE) ss
       fun atpatsOf (k : E.tree) : E.tree list = List.mapPartial (fn SPh ("atpat", _, a) => SOME a | SPh ("atpats1", _, r) => NONE | _ => NONE) (slots k) @ (case List.find (fn SPh (c, _, _) => c = "atpats1" orelse c = "atpats0" | _ => false) (slots k) of SOME (SPh (_, _, r)) => atpatsOf r | _ => [])
       val rest = (case List.find (fn SPh (c, _, _) => c = "atpats1" orelse c = "atpats0" | _ => false) ss of SOME (SPh (_, _, r)) => atpatsOf r | _ => [])
+      (* an infixed clause head's two patterns are one tuple pattern (Rune's parser): at its first pattern, or at the parenthesis *)
+      val s = (case t of E.Node (_, s, _, _) => s | E.Leaf i => i)
+      val firstPat = (case atpats of E.Node (_, s', _, _) :: _ => s' | _ => s)
     in
       case nameOf t of
-        "fclause/atpat vid atpat <: ty> = exp" => (vidName i, cpos, [E.Node (~1, 0, 0, atpats)], ty, body)
-      | "fclause/( atpat vid atpat ) atpats <: ty> = exp" => (vidName i, cpos, E.Node (~1, 0, 0, atpats) :: rest, ty, body)
+        "fclause/atpat vid atpat <: ty> = exp" => (vidName i, cpos, [E.Node (~1, firstPat, 0, atpats)], ty, body)
+      | "fclause/( atpat vid atpat ) atpats <: ty> = exp" => (vidName i, cpos, E.Node (~1, s, 0, atpats) :: rest, ty, body)
       | _ => (vidName i, cpos, rest, ty, body)
     end
   (* Fig. 17 as fromast.sml's fundef: the fn at the member's position, each clause's tuple at its first pattern; an infixed clause
@@ -893,7 +946,7 @@ struct
     let
       val n = (case clauses of (_, _, pats, _, _) :: _ => List.length pats | [] => 0)
       val sp = spanOfPos mpos
-      fun patTerm (E.Node (~1, _, _, [a, b])) = withPos (posOfTree a, F.tuplePat [patOfAtpat a, patOfAtpat b])
+      fun patTerm (E.Node (~1, s, _, [a, b])) = withPos (offsetAt s, F.tuplePat [patOfAtpat a, patOfAtpat b])
         | patTerm k = patOfAtpat k
       fun patsOf (_, _, pats, _, _) = List.map patTerm pats
       fun body (_, _, _, resty, e) = (case resty of SOME t => con ("exp/exp : ty", [termOf e, termOf t]) | NONE => termOf e)

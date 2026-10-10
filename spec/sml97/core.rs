@@ -1024,10 +1024,10 @@ parsing
   (* app2.tex:44-69: "alternative forms for each phrase class are in order of decreasing precedence", and L (R) is left
      (right) association (app2.tex:70); the subclasses AtExp, AppExp and InfExp of Exp (app2.tex:17-24): a form left of
      >> takes no form right of it as an operand, which is how "2 + while ... do ..." is disallowed; andalso and orelse
-     carry no L or R in Figure 20 and are read right-associative, as HaMLet reads them (their derived forms make the two
-     readings equal in meaning).  The infixed application is one form here, its chain resolved after parsing by the
-     precedences and associativities of Section 2.6. *)
-  precedence exp   exp atexp (L) > exp vid exp (L) >> exp : ty (L) > exp andalso exp (R) > exp orelse exp (R)
+     carry no L or R in Figure 20 and are read left-associative, as Rune's parser reads them (HaMLet reads them to the
+     right; their derived forms make the two readings equal in meaning).  The infixed application is one form here, its
+     chain resolved after parsing by the precedences and associativities of Section 2.6. *)
+  precedence exp   exp atexp (L) > exp vid exp (L) >> exp : ty (L) > exp andalso exp (L) > exp orelse exp (L)
                    > exp handle match > raise exp > if exp then exp else exp > while exp do exp > case exp of match > fn match
   (* Figure 22's order: a constructed pattern, the infixed construction, the typed pattern, the layered one *)
   precedence pat   longvid atpat > pat vid pat (L) > pat : ty (L) > vid <: ty> as pat

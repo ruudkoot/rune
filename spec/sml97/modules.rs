@@ -757,8 +757,11 @@ parsing
      semicolon, which is restriction 3.4.topdec *)
   level topdec/strdec <topdec>  excludes strdec/strdec <;> strdec
   (* Rossberg's rule for Figure 7 (sml-defects, section 3): sequential and sharing specifications are left-associative
-     at one level, the sharing specification's spec is not empty *)
+     at one level, the sharing specification's spec is not empty; the same for Figure 19's sharing of structures *)
   sharing spec/spec sharing type longtycon = ... = longtyconn
+  sharing spec/spec sharing longstrid = ... = longstridk
+  (* the two functor forms of Figure 18 over a spec accept one text when neither has its result signature *)
+  prefer funbind/funid ( spec ) <: sigexp> = strexp <and funbind>  over funbind/funid ( spec ) <:> sigexp> = strexp <and funbind>
   (* where a derived form of Figure 19 and the grammar accept one text with one meaning, the grammar's reading is kept:
      include sigid is include sigexp, and the single type abbreviation and the single where type are their base forms *)
   prefer spec/include sigexp  over spec/include sigid ... sigidn
