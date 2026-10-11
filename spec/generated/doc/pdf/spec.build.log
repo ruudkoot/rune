@@ -1,0 +1,448 @@
+Rc files read:
+  /etc/LatexMk
+Latexmk: This is Latexmk, John Collins, 31 Jan. 2024. Version 4.83.
+Latexmk: applying rule 'pdflatex'...
+Rule 'pdflatex':  Reasons for rerun
+Changed files or newly in use/created:
+  /home/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/spec.tex
+Category 'changed_user':
+  /home/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/spec.tex
+
+------------
+Run number 1 of rule 'pdflatex'
+------------
+------------
+Running 'pdflatex -jobname="spec"  -interaction=nonstopmode -halt-on-error -recorder  "\def\BookSources{/home/ruud/The-Definition-of-Standard-ML-Revised}\input{"/home/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/spec.tex"}"'
+------------
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex)
+ restricted \write18 enabled.
+entering extended mode
+LaTeX2e <2023-11-01> patch level 1
+L3 programming layer <2024-01-22>
+
+(/home/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/s
+pec.tex (/usr/share/texlive/texmf-dist/tex/latex/base/article.cls
+Document Class: article 2023/05/17 v1.4n Standard LaTeX document class
+(/usr/share/texlive/texmf-dist/tex/latex/base/size12.clo))
+(/home/ruud/The-Definition-of-Standard-ML-Revised/mac.tex)
+(/usr/share/texlive/texmf-dist/tex/latex/base/makeidx.sty)
+(/usr/share/texlive/texmf-dist/tex/latex/l3backend/l3backend-pdftex.def)
+(./spec.aux) [1{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map}] (./spec.toc
+) [2] (/usr/share/texlive/texmf-dist/tex/latex/base/omscmr.fd) [3] [4] [5]
+Overfull \hbox (43.17807pt too wide) in alignment at lines 275--321
+ [] [] [] [] 
+[6] [7]
+Overfull \hbox (32.73714pt too wide) in alignment at lines 372--395
+ [] [] [] [] 
+[8]
+Overfull \hbox (32.05057pt too wide) in alignment at lines 399--423
+ [] [] [] [] 
+[9]
+Overfull \hbox (85.56192pt too wide) in alignment at lines 427--435
+ [] [] [] [] 
+[10]
+Overfull \hbox (36.19078pt too wide) detected at line 476
+[]
+[11]
+Overfull \hbox (128.02417pt too wide) in paragraph at lines 487--487
+$\OML/cmm/m/it/12 C\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([])
+\OML/cmm/m/it/12 ; E\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([]
+)\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([
+])\OML/cmm/m/it/12 ; E\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; E\OT1/cmr/m/n/12 (
+[])\OML/cmm/m/it/12 ; s\OT1/cmr/m/n/12 (\OML/cmm/m/it/12 a\OT1/cmr/m/n/12 )$  
+
+Overfull \hbox (43.50557pt too wide) in paragraph at lines 487--487
+[]$  
+[12]
+Overfull \hbox (42.24333pt too wide) in paragraph at lines 494--494
+[]$  
+[13]
+Overfull \hbox (76.19614pt too wide) in paragraph at lines 501--501
+[]$  
+
+Overfull \hbox (100.23952pt too wide) in paragraph at lines 501--501
+[]$  
+
+Overfull \hbox (14.28581pt too wide) in paragraph at lines 502--502
+[]$  
+
+Overfull \hbox (197.04465pt too wide) in paragraph at lines 504--504
+[]$  
+
+Overfull \hbox (96.21257pt too wide) in paragraph at lines 505--505
+[]$  
+[14] (/usr/share/texlive/texmf-dist/tex/latex/base/omlcmr.fd) [15] [16]
+[17] [18] [19] [20] [21]
+Overfull \hbox (2.79936pt too wide) in paragraph at lines 714--715
+[]\OT1/cmr/bx/n/12 4.11.match \OT1/cmr/m/n/12 In a match the pat-terns must be 
+ir-re-dun-dant (each matches
+[22]
+Overfull \hbox (236.737pt too wide) detected at line 729
+[]
+[23]
+Overfull \hbox (146.51129pt too wide) in paragraph at lines 740--740
+[]$  
+
+Overfull \hbox (191.68198pt too wide) in paragraph at lines 741--741
+[]$  
+
+Overfull \hbox (6.85745pt too wide) in paragraph at lines 741--741
+[]$  
+[24]
+Overfull \hbox (114.22989pt too wide) in paragraph at lines 743--743
+[]$  
+[25] [26]
+Overfull \hbox (22.70358pt too wide) detected at line 805
+[][]
+[27] [28] [29] [30] [31] [32] [33] [34] [35] [36] [37] [38] [39]
+Overfull \hbox (27.7691pt too wide) detected at line 1117
+[][]
+[40] [41] [42]
+Overfull \hbox (334.42288pt too wide) detected at line 1215
+[]
+[43]
+Overfull \hbox (92.60194pt too wide) in paragraph at lines 1221--1221
+[]$  
+[44] [45] [46] [47]
+Overfull \hbox (13.561pt too wide) detected at line 1337
+[][]
+[48] [49]
+Overfull \hbox (93.83415pt too wide) detected at line 1386
+[]
+[50] [51]
+Overfull \hbox (260.42918pt too wide) in paragraph at lines 1412--1433
+[] 
+[52]
+Overfull \hbox (90.20038pt too wide) in paragraph at lines 1435--1453
+[] 
+
+Overfull \hbox (419.66502pt too wide) in paragraph at lines 1455--1469
+[] 
+
+Overfull \hbox (419.45493pt too wide) in paragraph at lines 1471--1495
+[] 
+[53]
+Overfull \hbox (586.41895pt too wide) in paragraph at lines 1497--1512
+[] 
+[54]
+Overfull \hbox (143.8334pt too wide) in alignment at lines 1556--1587
+ [] [] [] [] 
+[55] [56]
+Overfull \hbox (259.50366pt too wide) in alignment at lines 1627--1654
+ [] [] [] [] 
+[57]
+Overfull \hbox (72.71239pt too wide) in alignment at lines 1658--1686
+ [] [] [] [] 
+
+Overfull \hbox (104.10515pt too wide) in alignment at lines 1690--1702
+ [] [] [] [] 
+[58]
+Overfull \hbox (92.1075pt too wide) in paragraph at lines 1727--1743
+ [] 
+[59]
+Overfull \hbox (15.51064pt too wide) in paragraph at lines 1748--1761
+ [] 
+
+Overfull \hbox (91.27135pt too wide) in paragraph at lines 1773--1781
+ [] 
+[60]
+Overfull \hbox (431.84007pt too wide) detected at line 1817
+[][] \OT1/cmr/m/n/12 = \OMS/cmsy/m/n/12 f[] 7! \OT1/cmr/m/n/12 (=\OML/cmm/m/it/
+12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n
+/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m
+/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it
+/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/
+m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/
+m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cm
+r/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/c
+msy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm
+/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1
+/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML
+/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OMS/cmsy/m/n/12 g
+[61]
+Overfull \hbox (1288.5692pt too wide) detected at line 1847
+[][] \OMS/cmsy/m/n/12 ^^S f[] 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/c
+mr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/c
+mm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1
+/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OM
+S/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/
+cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\
+OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\
+OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7!
+ \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [
+] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )
+\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 
+; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12
+ ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/
+12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12
+ ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n
+/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/i
+t/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m
+/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy
+/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OMS/cmsy/m
+/n/12 g
+
+Overfull \hbox (32.91052pt too wide) in paragraph at lines 1850--1858
+ [] 
+[62] [63]
+Overfull \hbox (89.24118pt too wide) detected at line 1908
+[]\OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; \OMS/cmsy/m/n/12 f\OT1/cmr/m/n/12 1 \OM
+S/cmsy/m/n/12 7! \OML/cmm/m/it/12 v[]; \OT1/cmr/m/n/12 2 \OMS/cmsy/m/n/12 7! \O
+ML/cmm/m/it/12 v[]\OMS/cmsy/m/n/12 g\OT1/cmr/m/n/12 ) = [][][][][][]\OML/cmm/m/
+it/12 ; []\OT1/cmr/m/n/12 [[]][]\OML/cmm/m/it/12 v[] \OT1/cmr/m/n/12 = 0
+
+Overfull \hbox (34.13979pt too wide) detected at line 1909
+[]\OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; \OMS/cmsy/m/n/12 f\OT1/cmr/m/n/12 1 \OM
+S/cmsy/m/n/12 7! \OML/cmm/m/it/12 v[]; \OT1/cmr/m/n/12 2 \OMS/cmsy/m/n/12 7! \O
+ML/cmm/m/it/12 v[]\OMS/cmsy/m/n/12 g\OT1/cmr/m/n/12 ) = [][][][][]\OML/cmm/m/it
+/12 X [] Yv[]; []\OT1/cmr/m/n/12 [[]][]\OML/cmm/m/it/12 v[] \OT1/cmr/m/n/12 = 0
+
+[64] [65] (./spec.aux) )
+(see the transcript file for additional information) </home/ruud/.texlive2023/t
+exmf-var/fonts/pk/ljfour/jknappen/ec/tcrm1200.600pk></usr/share/texlive/texmf-d
+ist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></usr/share/texlive/texmf-dist/fo
+nts/type1/public/amsfonts/cm/cmbx12.pfb></usr/share/texlive/texmf-dist/fonts/ty
+pe1/public/amsfonts/cm/cmbx8.pfb></usr/share/texlive/texmf-dist/fonts/type1/pub
+lic/amsfonts/cm/cmmi10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/am
+sfonts/cm/cmmi12.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts
+/cm/cmmi8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr
+10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr12.pfb>
+</usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr17.pfb></usr/s
+hare/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/share/tex
+live/texmf-dist/fonts/type1/public/amsfonts/cm/cmsl12.pfb></usr/share/texlive/t
+exmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/share/texlive/texmf-d
+ist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/share/texlive/texmf-dist/fon
+ts/type1/public/amsfonts/cm/cmti10.pfb></usr/share/texlive/texmf-dist/fonts/typ
+e1/public/amsfonts/cm/cmti12.pfb></usr/share/texlive/texmf-dist/fonts/type1/pub
+lic/amsfonts/cm/cmti8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/ams
+fonts/cm/cmtt10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/
+cm/cmtt12.pfb>
+Output written on spec.pdf (65 pages, 401336 bytes).
+Transcript written on spec.log.
+Latexmk: Getting log file 'spec.log'
+Latexmk: Examining 'spec.fls'
+Latexmk: Examining 'spec.log'
+Latexmk: Log file says output to 'spec.pdf'
+Latexmk: applying rule 'pdflatex'...
+Rule 'pdflatex':  Reasons for rerun
+Changed files or newly in use/created:
+  spec.aux
+  spec.toc
+
+------------
+Run number 2 of rule 'pdflatex'
+------------
+------------
+Running 'pdflatex -jobname="spec"  -interaction=nonstopmode -halt-on-error -recorder  "\def\BookSources{/home/ruud/The-Definition-of-Standard-ML-Revised}\input{"/home/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/spec.tex"}"'
+------------
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex)
+ restricted \write18 enabled.
+entering extended mode
+LaTeX2e <2023-11-01> patch level 1
+L3 programming layer <2024-01-22>
+
+(/home/ruud/rune/.claude/worktrees/agent-a926938e0dce3ee8c/spec/generated/doc/s
+pec.tex (/usr/share/texlive/texmf-dist/tex/latex/base/article.cls
+Document Class: article 2023/05/17 v1.4n Standard LaTeX document class
+(/usr/share/texlive/texmf-dist/tex/latex/base/size12.clo))
+(/home/ruud/The-Definition-of-Standard-ML-Revised/mac.tex)
+(/usr/share/texlive/texmf-dist/tex/latex/base/makeidx.sty)
+(/usr/share/texlive/texmf-dist/tex/latex/l3backend/l3backend-pdftex.def)
+(./spec.aux) [1{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map}] (./spec.toc
+) [2] (/usr/share/texlive/texmf-dist/tex/latex/base/omscmr.fd) [3] [4] [5]
+Overfull \hbox (43.17807pt too wide) in alignment at lines 275--321
+ [] [] [] [] 
+[6] [7]
+Overfull \hbox (32.73714pt too wide) in alignment at lines 372--395
+ [] [] [] [] 
+[8]
+Overfull \hbox (32.05057pt too wide) in alignment at lines 399--423
+ [] [] [] [] 
+[9]
+Overfull \hbox (85.56192pt too wide) in alignment at lines 427--435
+ [] [] [] [] 
+[10]
+Overfull \hbox (36.19078pt too wide) detected at line 476
+[]
+[11]
+Overfull \hbox (128.02417pt too wide) in paragraph at lines 487--487
+$\OML/cmm/m/it/12 C\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([])
+\OML/cmm/m/it/12 ; E\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([]
+)\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; C\OT1/cmr/m/n/12 ([
+])\OML/cmm/m/it/12 ; E\OT1/cmr/m/n/12 ([])\OML/cmm/m/it/12 ; E\OT1/cmr/m/n/12 (
+[])\OML/cmm/m/it/12 ; s\OT1/cmr/m/n/12 (\OML/cmm/m/it/12 a\OT1/cmr/m/n/12 )$  
+
+Overfull \hbox (43.50557pt too wide) in paragraph at lines 487--487
+[]$  
+[12]
+Overfull \hbox (42.24333pt too wide) in paragraph at lines 494--494
+[]$  
+[13]
+Overfull \hbox (76.19614pt too wide) in paragraph at lines 501--501
+[]$  
+
+Overfull \hbox (100.23952pt too wide) in paragraph at lines 501--501
+[]$  
+
+Overfull \hbox (14.28581pt too wide) in paragraph at lines 502--502
+[]$  
+
+Overfull \hbox (197.04465pt too wide) in paragraph at lines 504--504
+[]$  
+
+Overfull \hbox (96.21257pt too wide) in paragraph at lines 505--505
+[]$  
+[14] (/usr/share/texlive/texmf-dist/tex/latex/base/omlcmr.fd) [15] [16]
+[17] [18] [19] [20] [21]
+Overfull \hbox (2.79936pt too wide) in paragraph at lines 714--715
+[]\OT1/cmr/bx/n/12 4.11.match \OT1/cmr/m/n/12 In a match the pat-terns must be 
+ir-re-dun-dant (each matches
+[22]
+Overfull \hbox (236.737pt too wide) detected at line 729
+[]
+[23]
+Overfull \hbox (146.51129pt too wide) in paragraph at lines 740--740
+[]$  
+
+Overfull \hbox (191.68198pt too wide) in paragraph at lines 741--741
+[]$  
+
+Overfull \hbox (6.85745pt too wide) in paragraph at lines 741--741
+[]$  
+[24]
+Overfull \hbox (114.22989pt too wide) in paragraph at lines 743--743
+[]$  
+[25] [26]
+Overfull \hbox (22.70358pt too wide) detected at line 805
+[][]
+[27] [28] [29] [30] [31] [32] [33] [34] [35] [36] [37] [38] [39]
+Overfull \hbox (27.7691pt too wide) detected at line 1117
+[][]
+[40] [41] [42]
+Overfull \hbox (334.42288pt too wide) detected at line 1215
+[]
+[43]
+Overfull \hbox (92.60194pt too wide) in paragraph at lines 1221--1221
+[]$  
+[44] [45] [46] [47]
+Overfull \hbox (13.561pt too wide) detected at line 1337
+[][]
+[48] [49]
+Overfull \hbox (93.83415pt too wide) detected at line 1386
+[]
+[50] [51]
+Overfull \hbox (260.42918pt too wide) in paragraph at lines 1412--1433
+[] 
+[52]
+Overfull \hbox (90.20038pt too wide) in paragraph at lines 1435--1453
+[] 
+
+Overfull \hbox (419.66502pt too wide) in paragraph at lines 1455--1469
+[] 
+
+Overfull \hbox (419.45493pt too wide) in paragraph at lines 1471--1495
+[] 
+[53]
+Overfull \hbox (586.41895pt too wide) in paragraph at lines 1497--1512
+[] 
+[54]
+Overfull \hbox (143.8334pt too wide) in alignment at lines 1556--1587
+ [] [] [] [] 
+[55] [56]
+Overfull \hbox (259.50366pt too wide) in alignment at lines 1627--1654
+ [] [] [] [] 
+[57]
+Overfull \hbox (72.71239pt too wide) in alignment at lines 1658--1686
+ [] [] [] [] 
+
+Overfull \hbox (104.10515pt too wide) in alignment at lines 1690--1702
+ [] [] [] [] 
+[58]
+Overfull \hbox (92.1075pt too wide) in paragraph at lines 1727--1743
+ [] 
+[59]
+Overfull \hbox (15.51064pt too wide) in paragraph at lines 1748--1761
+ [] 
+
+Overfull \hbox (91.27135pt too wide) in paragraph at lines 1773--1781
+ [] 
+[60]
+Overfull \hbox (431.84007pt too wide) detected at line 1817
+[][] \OT1/cmr/m/n/12 = \OMS/cmsy/m/n/12 f[] 7! \OT1/cmr/m/n/12 (=\OML/cmm/m/it/
+12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n
+/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m
+/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it
+/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/
+m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/
+m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cm
+r/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/c
+msy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm
+/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1
+/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML
+/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OMS/cmsy/m/n/12 g
+[61]
+Overfull \hbox (1288.5692pt too wide) detected at line 1847
+[][] \OMS/cmsy/m/n/12 ^^S f[] 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/c
+mr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/c
+mm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1
+/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OM
+S/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/
+cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\
+OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\
+OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7!
+ \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [
+] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )
+\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 
+; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12
+ ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/
+12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12
+ ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n
+/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/i
+t/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy/m/n/12 7! \OT1/cmr/m
+/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OML/cmm/m/it/12 ;  [] \OMS/cmsy
+/m/n/12 7! \OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; []\OT1/cmr/m/n/12 )\OMS/cmsy/m
+/n/12 g
+
+Overfull \hbox (32.91052pt too wide) in paragraph at lines 1850--1858
+ [] 
+[62] [63]
+Overfull \hbox (89.24118pt too wide) detected at line 1908
+[]\OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; \OMS/cmsy/m/n/12 f\OT1/cmr/m/n/12 1 \OM
+S/cmsy/m/n/12 7! \OML/cmm/m/it/12 v[]; \OT1/cmr/m/n/12 2 \OMS/cmsy/m/n/12 7! \O
+ML/cmm/m/it/12 v[]\OMS/cmsy/m/n/12 g\OT1/cmr/m/n/12 ) = [][][][][][]\OML/cmm/m/
+it/12 ; []\OT1/cmr/m/n/12 [[]][]\OML/cmm/m/it/12 v[] \OT1/cmr/m/n/12 = 0
+
+Overfull \hbox (34.13979pt too wide) detected at line 1909
+[]\OT1/cmr/m/n/12 ([]\OML/cmm/m/it/12 ; \OMS/cmsy/m/n/12 f\OT1/cmr/m/n/12 1 \OM
+S/cmsy/m/n/12 7! \OML/cmm/m/it/12 v[]; \OT1/cmr/m/n/12 2 \OMS/cmsy/m/n/12 7! \O
+ML/cmm/m/it/12 v[]\OMS/cmsy/m/n/12 g\OT1/cmr/m/n/12 ) = [][][][][]\OML/cmm/m/it
+/12 X [] Yv[]; []\OT1/cmr/m/n/12 [[]][]\OML/cmm/m/it/12 v[] \OT1/cmr/m/n/12 = 0
+
+[64] [65] (./spec.aux) )
+(see the transcript file for additional information) </home/ruud/.texlive2023/t
+exmf-var/fonts/pk/ljfour/jknappen/ec/tcrm1200.600pk></usr/share/texlive/texmf-d
+ist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></usr/share/texlive/texmf-dist/fo
+nts/type1/public/amsfonts/cm/cmbx12.pfb></usr/share/texlive/texmf-dist/fonts/ty
+pe1/public/amsfonts/cm/cmbx8.pfb></usr/share/texlive/texmf-dist/fonts/type1/pub
+lic/amsfonts/cm/cmmi10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/am
+sfonts/cm/cmmi12.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts
+/cm/cmmi8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr
+10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr12.pfb>
+</usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr17.pfb></usr/s
+hare/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/share/tex
+live/texmf-dist/fonts/type1/public/amsfonts/cm/cmsl12.pfb></usr/share/texlive/t
+exmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/share/texlive/texmf-d
+ist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/share/texlive/texmf-dist/fon
+ts/type1/public/amsfonts/cm/cmti10.pfb></usr/share/texlive/texmf-dist/fonts/typ
+e1/public/amsfonts/cm/cmti12.pfb></usr/share/texlive/texmf-dist/fonts/type1/pub
+lic/amsfonts/cm/cmti8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/ams
+fonts/cm/cmtt10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/
+cm/cmtt12.pfb>
+Output written on spec.pdf (65 pages, 401336 bytes).
+Transcript written on spec.log.
+Latexmk: Getting log file 'spec.log'
+Latexmk: Examining 'spec.fls'
+Latexmk: Examining 'spec.log'
+Latexmk: Log file says output to 'spec.pdf'
+Latexmk: All targets (spec.pdf) are up-to-date
+

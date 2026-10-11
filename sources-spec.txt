@@ -5,9 +5,10 @@
 # rule language and its loader, the builtins, the engine, the derivations,
 # Rune's AST to phrase terms, the reference parser (the Earley parser, the
 # grammar built from the spec, the parse to phrase terms), the initial
-# basis, the LaTeX and HOL4 backends, the image of the basis, the APPLY
-# table generator and the library's manifest (src/driver, shared with the
-# compiler); the entry points are src/main/runespec-*-main.sml.
+# basis, the LaTeX (the name map and the typesetters, then the document)
+# and HOL4 backends, the image of the basis, the APPLY table generator and
+# the library's manifest (src/driver, shared with the compiler); the entry
+# points are src/main/runespec-*-main.sml.
 # scripts/gen-build-files.sh makes the build files of every host from this
 # list -- edit only this file. The rules of sources.txt hold here too.
 src/util/scon.sml
@@ -43,6 +44,7 @@ src/spec/earley.sml
 src/spec/specgrammar.sml
 src/spec/specparse.sml
 src/spec/basis.sml
+src/spec/texnames.sml
 src/spec/latex.sml
 src/spec/hol.sml
 src/spec/image.sml

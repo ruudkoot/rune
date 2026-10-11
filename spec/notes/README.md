@@ -17,6 +17,7 @@ calibration engine `tools/spec-cal` is gone, its numbers in
 | `engine.md` | the engine as M3 left it: what the oracle prints, the vocabulary of rejections and the kinds of `tests/spec/kinds.txt`, the engine's additions beyond the rule text, the Modules pass, the derivation format, the HOL4 export; still the reference for `runespec --oracle`, read with the paths above |
 | `M4-engine.md` | M4's third part: the engine's rule index, compiled instances and balanced maps, with every measurement |
 | `M6-parser.md` | M6: the reference parser generated from the spec (the `parsing` section, the lexer decision, the parse report on the eighteen known ambiguities, the differential against Rune's parser with every difference named, the numbers of M1's experiment beside the parser's) |
+| `M8-document.md` | the document backend (M8, D9): the score of `scripts/spec-doc-check.sh` against the book with every mismatch and its reason, the normaliser's two symmetric changes, the document against the book's 132 pages, `--book-prose` and the licence, `--errata`, the layers' chapters and page counts, what is open |
 
 What M4's first part changed beside the paths: integers and words are `IntInf`
 under reading `int.width` (the prototype needed MLton's `-default-type int64`;
