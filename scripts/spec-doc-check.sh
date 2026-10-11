@@ -52,7 +52,7 @@ out=$(cd "$out" && pwd)
 book=$(cd "$book" && pwd)
 run() { ( ulimit -v 2000000; nice -n 19 timeout 300 "$@" ); }
 
-# The normaliser: pdftotext -layout output -> one line per rule:  n<TAB>premises | conclusion
+# The normaliser: pdftotext -layout output -> one line per rule:  n<TAB>premises | conclusion ~primes
 # The number `(n)' of a rule sits at the fraction bar, alone on a line between
 # the premises (the indented lines above, down to a blank line, a heading or
 # the previous rule's conclusion) and the conclusion (the line below; two when
@@ -61,14 +61,23 @@ run() { ( ulimit -v 2000000; nice -n 19 timeout 300 "$@" ); }
 # sets the number on a line below the conclusion (rules 15, 19, 64, 117, 128,
 # 178, 189 in the book): a display line reaching the number's columns tells
 # that case, and the conclusion is then the line above the number; such a
-# line may start at column 1.  Lines of superscript fragments that pdftotext
-# sets apart (primes, `(1)') are passed over; the markers must increase (the
+# line may start at column 1; a heading or a `Comment:' right under the
+# number tells it too (rule 14 of the book).  The markers must increase (the
 # book's are 1-189 in order; a page of the backend may set any of them).
-# Whitespace is ignored in the comparison (diff -w).
+# Superscripts: pdftotext sets the primes of a display line apart on a line
+# of their own, above or below it, at columns that drift by one or two, on
+# the book's pages as on ours (rules 28, 88, 102 of the book, others of a
+# generated page), so a prime cannot be put back where it belongs.  The text
+# of a rule is therefore compared with its primes removed, and the number of
+# primes in the rule's block (its lines and the fragment lines among and
+# around them) is compared beside it (the `~N' at the end of the line): a
+# prime dropped or added is still seen, only not where.  Whitespace is
+# ignored in the comparison (diff -w).
 normalise() {
   awk '
   function width(s) { sub(/[ \t]+$/, "", s); return length(s) }
   { line = $0; sub(/\f/, "", line); L[NR] = line
+    t = line; pr[NR] = gsub(/\342\200\262/, "", t)
     frag = line; gsub(/\342\200\262|\([0-9k]\)|[ \t]/, "", frag)
     if (line ~ /^[ \t]*$/) cls[NR] = "blank"
     else if (line ~ /^[ \t]{8,}.*\([0-9]+\)[ \t]*$/ && line !~ /[A-Za-z]\([0-9]+\)[ \t]*$/) {
@@ -79,35 +88,48 @@ normalise() {
       else cls[NR] = (frag == "" ? "skip" : "indent") }
     else if (frag == "" && line ~ /\342\200\262|\(/) cls[NR] = "skip"
     else if (line ~ /^[^ \t]/) cls[NR] = (line ~ /^[A-Za-z][A-Za-z -]*[ \t]{3,}[^ \t]/ || line ~ /^Comments?:/) ? "head" : "col1"
+    else if (line ~ /^ {1,2}Comments?:/) cls[NR] = "head"
     else cls[NR] = "indent" }
-  function text(s) { gsub(/[ \t]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); return s }
+  function text(s) { gsub(/\342\200\262/, "", s); gsub(/[ \t]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); return s }
   END {
     endc = 0
     for (i = 1; i <= NR; i++) {
       if (cls[i] != "marker") continue
-      n = num[i]
+      n = num[i]; primes = 0
       # the display lines just above: indented lines and wide column-1 lines, past the fragments
-      k = i - 1
-      while (k > endc && (cls[k] == "indent" || cls[k] == "skip" || (cls[k] == "col1" && width(L[k]) >= mcol[i] - 1))) k--
+      # (a blank line between the rows of a display, rule 86 of the book, is crossed only into an indented or a
+      # fragment line, never into a column-1 line such as a page header)
+      k = i - 1; blanks = 0
+      while (k > endc) {
+        if (cls[k] == "indent" || cls[k] == "skip") k--
+        else if (cls[k] == "col1" && !blanks && width(L[k]) >= mcol[i] - 1) k--
+        else if (cls[k] == "blank" && k - 1 > endc && (cls[k - 1] == "indent" || cls[k - 1] == "skip")) { k--; blanks = 1 }
+        else break }
       first = k + 1
+      while (first < i && cls[first] == "blank") first++
       wide = 0
-      for (k = first; k < i; k++) if (cls[k] != "skip" && width(L[k]) >= mcol[i] - 1) wide = 1
+      for (k = first; k < i; k++) if (cls[k] != "skip" && cls[k] != "blank" && width(L[k]) >= mcol[i] - 1) wide = 1
+      # the line under the number, past the blanks and the fragments
+      j = i + 1; while (cls[j] == "blank" || cls[j] == "skip") j++
+      if (!wide && first < i - 1 && pre[i] == "" && cls[j] == "head") wide = 1
       if (pre[i] != "") {                       # the number beside the conclusion itself
-        concl = text(pre[i]); pl = i - 1; endc = i }
+        concl = text(pre[i]); primes += pr[i]; pl = i - 1; endc = i }
       else if (wide && first < i) {             # the number below the display
         pl = i - 1; while (pl >= first && cls[pl] == "skip") pl--
-        concl = text(L[pl]); endc = i; pl--
+        concl = text(L[pl]); primes += pr[pl]; endc = i; pl--
         while (pl >= first && cls[pl] == "skip") pl--
-        if (pl >= first && L[pl] ~ /\342\207\222 *$/) { concl = text(L[pl]) " " concl; pl-- } }
+        if (pl >= first && L[pl] ~ /\342\207\222 *$/) { concl = text(L[pl]) " " concl; primes += pr[pl]; pl-- } }
       else {                                    # the number at the bar
-        pl = i - 1; concl = ""; j = i + 1
-        while (cls[j] == "blank" || cls[j] == "skip") j++
-        if (cls[j] == "indent") { concl = text(L[j]); endc = j
-          if (concl ~ /\342\207\222 *$/ && cls[j + 1] == "indent") { concl = concl " " text(L[j + 1]); endc = j + 1 } }
+        pl = i - 1; concl = ""
+        for (k = i + 1; k < j; k++) primes += pr[k]
+        if (cls[j] == "indent") { concl = text(L[j]); primes += pr[j]; endc = j
+          if (concl ~ /\342\207\222 *$/ && cls[j + 1] == "indent") { concl = concl " " text(L[j + 1]); primes += pr[j + 1]; endc = j + 1 } }
         else endc = i }
+      # the fragment lines right after the conclusion belong to it
+      while (cls[endc + 1] == "skip") { endc++; primes += pr[endc] }
       prem = ""
-      for (k = first; k <= pl; k++) if (cls[k] != "skip") prem = prem (prem == "" ? "" : " ") text(L[k])
-      printf "%d\t%s | %s\n", n, prem, concl
+      for (k = first; k <= pl; k++) { primes += pr[k]; if (cls[k] != "skip") prem = prem (prem == "" ? "" : " ") text(L[k]) }
+      printf "%d\t%s | %s ~%d\n", n, prem, concl, primes
     }
   }'
 }

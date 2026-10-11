@@ -22,6 +22,7 @@
 #   make check-docs verify docs/language.md, tests and .def files are in sync
 #   make spec       write the generated files of the specification again (spec/generated); make check-spec verifies them
 #                   and runs the Core programs through runespec, the reference interpreter
+#   make spec-pdf   write spec/generated/doc/spec.tex, the specification typeset as the Definition, and its PDF (latexmk)
 #   make test-basis run the Basis Library suite (tests/basis) with bin/rune
 #   make perf-check verify the instruction and allocation budgets (tests/perf)
 #   make test-stress  both suites with a collection before every GC_STRESS-th
@@ -142,7 +143,7 @@ BOOT_SRCS := build/config.sml $(SOURCES) src/main/rune-main.sml
 BOOTHOST ?= mlton
 RUNE_HEAP ?= 67108864
 
-.PHONY: spec spec-basis check-spec runespec runespec-host-builds spec-parse spec-prims check-spec-prims check-spec-harness isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
+.PHONY: spec spec-pdf spec-basis check-spec runespec runespec-host-builds spec-parse spec-prims check-spec-prims check-spec-harness isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
 
 all: vm boot runedoc runeopt runespec
 
@@ -600,7 +601,18 @@ RUNESPEC ?= bin/runespec-mlton
 
 spec: bin/runespec-mlton
 	bin/runespec-mlton $(SPEC_SML97) --hol $(SPEC_HOL_RULES) --out spec/generated/hol
+	bin/runespec-mlton $(SPEC_SML97) --latex --out spec/generated/doc
 	bin/runespec-mlton --gen-apply spec/prims.txt > src/spec/prims_apply.sml
+
+# The document (M8, D9): spec/generated/doc/spec.tex, the specification typeset
+# in the shape of the Definition over the book's own mac.tex (read by path from
+# the sources, never copied; spec/doc/README.md), is committed; the PDF is not.
+# scripts/spec-pdf.sh runs latexmk where it is installed, with the sources at
+# RUNESPEC_BOOK_SOURCES (default $HOME/The-Definition-of-Standard-ML-Revised),
+# and writes spec/generated/doc/spec.pdf (git-ignored) with its page count.
+spec-pdf: bin/runespec-mlton
+	bin/runespec-mlton $(SPEC_SML97) --latex --out spec/generated/doc
+	sh scripts/spec-pdf.sh spec/generated/doc/spec.tex
 
 # The image of the Basis Library (docs/plans/specification.md M7; docs/spec.md,
 # The Basis Library): lib/basis run through the rules once by the MLton
@@ -633,6 +645,11 @@ check-spec: bin/runespec-mlton bin/runespec $(RUNESPEC) vm
 	  cmp -s tests/out/spec/hol/$$f spec/generated/hol/$$f || { echo "check-spec: spec/generated/hol/$$f is not what runespec --hol gives: run make spec"; exit 1; }; \
 	done
 	@echo "check-spec: spec/generated/hol is what runespec --hol gives"
+	@rm -rf tests/out/spec/doc-gen && mkdir -p tests/out/spec/doc-gen
+	@bin/runespec-mlton $(SPEC_SML97) --latex --out tests/out/spec/doc-gen > /dev/null
+	@cmp -s tests/out/spec/doc-gen/spec.tex spec/generated/doc/spec.tex || { echo "check-spec: spec/generated/doc/spec.tex is not what runespec --latex gives: run make spec"; exit 1; }
+	@echo "check-spec: spec/generated/doc/spec.tex is what runespec --latex gives"
+	sh scripts/spec-doc-check.sh --out tests/out/spec/doc spec/generated/doc/spec.tex
 	$(MAKE) --no-print-directory spec-basis
 	RUNESPEC=$(RUNESPEC) sh tests/run-spec.sh --oracle "sh tests/spec/oracle-runespec.sh" -j $(JOBS) --out tests/out/spec/harness \
 	  --expect tests/spec/expected-failures.txt

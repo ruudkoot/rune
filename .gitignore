@@ -6,3 +6,4 @@ tests/out/
 runtime/version.h
 MLB/
 __pycache__/
+spec/generated/doc/spec.pdf

@@ -510,3 +510,14 @@ deco	X^(1)	\X^{(1)}	latex	B_STAT^(1) -> \Bstat^{(1)}
 deco	X/Y	\X/\Y	latex	a union of results: v'/p/FAIL -> \V'/\p/\FAIL; VE/FAIL -> \VE/\FAIL
 deco	strid1.....stridk.vid	\strid_1.\cdots.\strid_k.\vid	latex	\longstridk and \longtyconk (mac.tex:150-151) are the same shape
 deco	Xnu	\X_\nu	latex	the new strid of Figure 18: $\strid_\nu$
+# ---- the layers of spec/ext (own.tex's last block): the symbols their files add ----
+keyword	lazy	\LAZY	own	spec/ext/lazy.rs: the reserved word
+symbol	$	\ml{\$}	latex	the suspending form of spec/ext/lazy.rs
+const	susp	\SUSP	own	the type name of suspensions
+object	Thunk	\Thunk	own	an unevaluated suspension
+metavar	th	\thunk	own	its metavariable
+class	orpat	\orpat	own	spec/ext/orpat.rs: the alternatives of an or-pattern
+pclassname	OrPat	OrPat	text
+# ---- the classes of Appendix B the Core grammar lacks (own.tex) ----
+class	appexp	\appexpc	own	the precedence of application (Figure 20)
+class	infexp	\infexpc	own	the precedence of infixing (Figure 20)
