@@ -1,10 +1,11 @@
 # The Core programs of tests/lang (the dec, exp, ty, pat, lex and mod rows:
 # docs/plans/specification.md M3's gate and M4's Done-when), which `make
-# check-spec` runs through runespec (tests/spec/oracle-runespec.sh); one
-# name per line, `#` comments allowed. A program that fails for a reason
-# the roadmap files is on tests/spec/core-expected-failures.txt; the two
-# million-iteration loops are on tests/spec-skip.txt (TIME). A new row of
-# docs/language.md under one of these prefixes joins this list.
+# check-spec` ran through runespec (tests/spec/oracle-runespec.sh) until
+# M7, when the whole suite joined it (tests/run-spec.sh with
+# --expect tests/spec/expected-failures.txt); kept as the list of the Core
+# rows for `tests/run-spec.sh --only tests/spec/core-programs.txt`, one
+# name per line, `#` comments allowed. A new row of docs/language.md under
+# one of these prefixes joins this list.
 dec.abstype_basic
 dec.datatype.mutual_exprs
 dec.datatype.poly_astra-case

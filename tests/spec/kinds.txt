@@ -223,3 +223,7 @@ unsupported	not supported by the oracle
 oracle-failure	oracle failure
 oracle-failure	internal error
 other-dynamic	no dynamic rule applies
+
+# the oracle's own gap: a primitive the reference interpreter does not implement
+# (src/spec/primimpl.sml routes 39 of the 175 OS-bound ones; the rest raise)
+oracle-gap	oracle gap: unsupported primitive

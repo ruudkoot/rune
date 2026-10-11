@@ -1268,7 +1268,7 @@ struct
       Id s => if String.isPrefix "'" s then Con ("tyvar", [Str s])
               else if String.isPrefix "#" s then Con (String.extract (s, 1, NONE), [])
               else Str s
-    | Sym "=" => Str "=" | Sym "::" => Str "::" | Sym ":=" => Con (":=", []) | Sym "~" => Str "~"
+    | Sym "=" => Str "=" | Sym "::" => Str "::" | Sym ":=" => Con (":=", []) | Sym "~" => Str "~" | Sym "!" => Str "!" | Sym "<>" => Str "<>"
     | Sym "+" => Str "+" | Sym "-" => Str "-" | Sym "*" => Str "*" | Sym "/" => Str "/"
     | Sym "<" => Str "<" | Sym ">" => Str ">" | Sym "<=" => Str "<=" | Sym ">=" => Str ">="
     | Num n => ofInt n

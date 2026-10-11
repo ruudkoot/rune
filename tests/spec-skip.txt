@@ -6,20 +6,25 @@
 # Definition with the Basis Library of lib/basis on top (M7); it is held to
 # what tests/run-tests.sh checks of a program that is deterministic given
 # its .args and .stdin. What is here is bound to this VM or to the operating
-# system by its nature, so that no oracle is asked to reproduce it; the stub
-# oracle (Rune itself, tests/spec/oracle-rune.sh) could run every line of
-# this list, and the list is not shortened for it. M7 revisits the list
-# when lib/basis runs on the real oracle; the roadmap expects at most 20
-# entries then, the VM's own. The categories:
+# system by its nature, so that no oracle is asked to reproduce it, or runs
+# too long for make check (TIME); the stub oracle (Rune itself,
+# tests/spec/oracle-rune.sh) could run every line of this list, and the
+# list is not shortened for it. M7 cut it to what the oracle, running
+# lib/basis, cannot be asked to do: the .vmargs programs whose output does
+# not depend on the VM's options, the stack traces that stay on standard
+# error, TextIO.stdErr and the _prim and _overload rejections run and pass
+# now (40 entries where 46 were; the roadmap expected about 20: the
+# difference is the OS-bound programs the oracle does not route, files,
+# sockets, forks and the calendar, and the TIME entries). A program the
+# oracle cannot pass for another reason is on tests/spec/expected-failures.txt.
+# The categories:
 #
 #   IMAGE         Runtime.save writes an image that a second VM restores
 #                 (.restore); the image is this VM's
-#   VM-OPTIONS    .vmargs sets a heap or stack limit, --gc-stress or
-#                 --emulate-fork: the run depends on the VM's options and
-#                 the failure is the VM's message with status 2
-#   TRACE         .stderr holds the VM's stack trace, frame by frame
-#   STDERR-EXACT  .stderr compares the program's standard error exactly,
-#                 and the oracle's standard error also carries its warnings
+#   VM-OPTIONS    .vmargs sets a heap or stack limit the program is to
+#                 exceed: the failure is the VM's message with status 2
+#   TRACE         the program prints the VM's stack trace (Runtime.trace),
+#                 frame by frame
 #   RUNTIME       the Runtime structure, a VM limit, or the name of the
 #                 bytecode file
 #   OS            files, descriptors, processes, Posix, Windows, or a C
@@ -35,9 +40,10 @@
 #                 tests/spec/kinds.txt; the book accepts the program, or
 #                 rejects it for another reason
 #   TIME          a program the reference interpreter runs correctly but
-#                 too slowly for make check: the engine's constant on a
-#                 loop of a million iterations (docs/plans/specification.md,
-#                 M3's gate, with its three remedies left to M4)
+#                 too slowly for make check: the engine's constant (about
+#                 0.5 ms an iteration of a loop, 15 KB and a millisecond a
+#                 level of non-tail recursion: spec/notes/M7-basis.md) on a
+#                 million iterations or 200,000 nested calls
 #
 # tests/run-spec.sh reads the first word of each line; the rest is for the
 # reader.
@@ -48,26 +54,13 @@ rt.save_first IMAGE: Runtime.save before anything else, restored by a second VM
 rt.save_restore IMAGE: Runtime.save, restored by a second VM
 rt.save_restore_cross IMAGE: an image restored by the VM of another machine
 
-rt.gc_astra-collection VM-OPTIONS: --heap-limit 65536
-rt.gc_astra-function-clause-gc-captures VM-OPTIONS: --heap-limit 65536
-rt.gc_astra-function-clause-tail VM-OPTIONS: --heap-limit 65536
-rt.gc_astra-gc-closures VM-OPTIONS: --heap-limit 65536
-rt.gc_astra-gc-datatypes VM-OPTIONS: --heap-limit 65536
-rt.gc_astra-gc-lists VM-OPTIONS: --heap-limit 65536
-rt.gc_astra-gc-roots VM-OPTIONS: --heap-limit 65536
-rt.gc_astra-gc-tuples VM-OPTIONS: --heap-limit 65536
-rt.gc_dead-registers VM-OPTIONS: --gc-stress 1
 rt.gc_heap-limit VM-OPTIONS: --heap-limit 65536, and the VM's "heap limit exceeded" with status 2
-rt.gc_stress VM-OPTIONS: --heap-size 65536
 rt.stack_limit VM-OPTIONS: --stack-size 1048576, and the VM's "stack overflow" with status 2
 
-rt.trace_frames TRACE: the stack trace of an uncaught exception, in .stderr
-rt.trace_inlined TRACE: the stack trace through inlined frames, in .stderr
-rt.exn.uncaught_exit1 TRACE: the uncaught exception's frame, in .stderr
+rt.trace_frames TRACE: the stack trace of an uncaught exception, printed by Runtime.trace
+rt.trace_inlined TRACE: the stack trace through inlined frames, printed by Runtime.trace
 
-basis.textio_std STDERR-EXACT: writes to TextIO.stdErr, compared exactly
-
-basis.runtime RUNTIME: Runtime.collect, Runtime.stats, Runtime.version
+basis.runtime RUNTIME: Runtime.collect, Runtime.stats, Runtime.version: the VM's counters (the oracle counts nothing)
 rt.equality_work-limit RUNTIME: the VM's equality work limit, with status 2
 rt.args_commandline RUNTIME: prints whether CommandLine.name ends in .rbc
 
@@ -89,15 +82,19 @@ basis.posix_fork FORK: Posix.Process.fork
 basis.unix_pipes FORK: Unix.execute, a child process on pipes
 rt.fork_image FORK: Runtime.fork of an image, under --emulate-fork
 
+basis.date_calendar DATE: Date.fmt and Date.fromString through the C library's calendar (strftime, mktime)
 basis.date_local_before_1970 DATE: Date.fromTimeLocal through the zone that TZ names
 basis.date_year_of_c DATE: Date.fmt gives the year to the C library's strftime; which years fit is the library's
 
-basis.timer_elapsed CLOCK: Timer and OS.Process.sleep read the clock
+basis.timer_elapsed CLOCK: Timer and OS.Process.sleep read the clock (the oracle's clock stands at the epoch)
 
 err.pat_astra-analysis-limit RUNE: the --match-work budget; the book's match analysis has no budget
 err.ty_astra-inference-limit RUNE: the --type-work budget; the book accepts the program
-err.prim_forbidden RUNE: the _prim extension; the book has no such form
-err.overload_noprim RUNE: the _overload extension; the book has no such form
 
-exp.while_loop TIME: a million-iteration while loop; 5 to 6 minutes at M3 (GATE-REPORT.md); the owner decides
-dec.fun.clauses_astra-tail-loop TIME: a million-iteration tail-recursive loop; 5 to 6 minutes at M3 (GATE-REPORT.md); the owner decides
+exp.while_loop TIME: a million-iteration while loop; 8 minutes of user CPU at M7 on a loaded machine (M7-basis.md)
+dec.fun.clauses_astra-tail-loop TIME: a million-iteration tail-recursive loop; 5 to 6 minutes at M3 (GATE-REPORT.md)
+rt.tailcall_loop TIME: ten million iterations in constant stack space
+basis.real_stored TIME: three million iterations between the storing and the reading of its reals
+rt.gc_stress TIME: allocates far more than the heap in a loop; 300 seconds were not enough
+rt.deeprec_stack TIME: non-tail recursion 200,000 deep: 3 GB and four minutes at M7, the harness's limits
+rt.deeprec_closure TIME: non-tail recursion 200,000 deep through a closure: 3 GB and more than five minutes at M7

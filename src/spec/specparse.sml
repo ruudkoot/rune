@@ -266,19 +266,20 @@ struct
       | ("scon", t) => scon (t, i)
       | (_, t) => raise Fail ("identifier of class " ^ c ^ ": " ^ Token.toString t)
     end
-  (* Section 2.2 and readings E.scon and int.width, as fromast.sml: the constant must denote a value of its type *)
+  (* Section 2.2 as fromast.sml converts a constant: its kind and value, positioned at it; the range it must fit is the
+     type's, checked at the end of the top-level declaration (reading E.classes, specmain.sml); a constant with a code
+     point above 255 (the kinds wstring and wchar) can only be of a wide type *)
   and scon (t, i) : term =
-    let open Token val sp = spanAt i in
-      case t of
-        INT n => if IntInf.> (n, maxInt63) orelse IntInf.< (n, minInt63) then raise Rejected (#start sp, "integer constant " ^ IntInf.toString n ^ " is out of range for the type int")
-                 else Con ("scon", [Str "int", Int n])
-      | WORD w => if IntInf.>= (w, two63) then raise Rejected (#start sp, "word constant 0wx" ^ hexString w ^ " is out of range for the type word")
-                  else Con ("scon", [Str "word", Int w])
-      | REAL r => Con ("scon", [Str "real", Str r])
-      | STRING s => Con ("scon", [Str "string", Str s])
-      | WIDESTRING _ => raise Rejected (#start sp, "not supported by the oracle: wide string constant")
-      | CHAR c => Con ("scon", [Str "char", ofInt c])
-      | _ => raise Fail "scon"
+    let open Token in
+      withPos (offsetAt i,
+        case t of
+          INT n => Con ("scon", [Str "int", Int n])
+        | WORD w => Con ("scon", [Str "word", Int w])
+        | REAL r => Con ("scon", [Str "real", Str r])
+        | STRING s => Con ("scon", [Str "string", Str s])
+        | WIDESTRING cs => Con ("scon", [Str "wstring", Con ("codes", List.map ofInt cs)])
+        | CHAR c => if c > 255 then Con ("scon", [Str "wchar", ofInt c]) else Con ("scon", [Str "char", ofInt c])
+        | _ => raise Fail "scon")
     end
   fun labName (i : int) : string = (case tokAt i of Token.ID s => s | Token.INT n => IntInf.toString n | t => Token.toString t)
   fun vidName (i : int) : string = (case tokAt i of Token.ID s => s | Token.EQUALS => "=" | Token.LONGID (_, s) => s | t => Token.toString t)
@@ -556,6 +557,7 @@ struct
                  else IfNot)
             | G.Special "prim" =>
                 let val nm = (case tokAt (ident (ss, "scon")) of Token.STRING s => s | _ => reject (pos, "expected string literal after _prim"))
+                    val _ = F.primForms := !F.primForms + 1
                     val _ = if List.exists (fn n => n = nm) (!primsUsed) then () else primsUsed := nm :: !primsUsed
                 in (con ("exp/exp : ty", [at (F.expOf (con ("atexp/longvid", [Str ("_prim:" ^ nm)]))), termOf (phrase (ss, "ty"))]), Once) end
             | G.Special "overload" => reject (pos, "not supported by the oracle: _overload in a program (the library's declarations are)")
@@ -1094,7 +1096,7 @@ struct
     ("A3", exists (fn t => isSeqNode "strdec" t orelse isSeqNode "spec" t)),
     ("A4", exists (fn t => isSeqNode "strdec" t andalso (case phraseKids t of [a, b] => isNode ["strdec/dec"] (lastMember a) andalso isNode ["strdec/dec"] (firstMember b) | _ => false))),
     ("A5", exists (fn t => isNode ["strdec/local strdec in strdec end"] t andalso List.all onlyCore (phraseKids t))),
-    ("A6", exists (fn t => isNode [F.sharingProd] t andalso isSeqNode "spec" (List.hd (phraseKids t)))),
+    ("A6", exists (fn t => isNode [F.sharingProd, "spec/spec sharing longstrid = ... = longstridk"] t andalso isSeqNode "spec" (List.hd (phraseKids t)))),
     ("A7", exists (fn t => isStrTopdec t andalso (case phraseKids t of [_, next] => isStrTopdec next | _ => false))),
     ("A8", exists (fn t => isNode ["program/topdec ; <program>"] t andalso (case phraseKids t of [td, next] => isStrTopdec td andalso (case phraseKids next of td2 :: _ => isStrTopdec td2 | _ => false) | _ => false))),
     ("A9", exists (fn t => isNode ["fclauses/fclause | fclauses"] t andalso endsWithMatch (last (List.hd (phraseKids t))))),

@@ -1196,6 +1196,21 @@ reading 17.fresh "type names are a counter"
 reading 99.fresh, 130.fresh "addresses and exception names are counters"
   as 17.fresh, over the state.
 
+reading 101.state "a basic value of the library that reads or writes the memory does so on the state of rule 101"
+  engine state
+  (6.4 leaves the basic values to the implementation; 6.7's state convention
+  threads the state through rule 101, whose premise APPLY(b, v) = v'/p is
+  written without it.)  The Basis Library's primitives that read or write
+  the memory (the state class of spec/prims.txt: the contents of a
+  reference, the elements of an array) take the state the convention has
+  threaded to the premise and leave the state they make, which the
+  conclusion's s'' then is: APPLY runs as s'', APPLY(b, v) = v'/p, s'''.
+  An array is an address holding a vector value, a byte array an address
+  holding a string, so that the memory stays Addr -fin-> Val and rules 99
+  and 100 are as written; the address is chosen as reading 99.fresh chooses
+  them.  A pure primitive sees no state; an OS-bound one the oracle does
+  not route to its host ends the run (an oracle gap, tests/spec/README.md).
+
 reading E.default "overloading is resolved at the end of the top-level declaration"
   (Appendix E: the surrounding text is no larger than the smallest enclosing
   structure-level declaration; an implementation may require less.)  An
@@ -1213,9 +1228,12 @@ reading E.scon "special constants are overloaded within their basic class"
   one type where the class has one member (Int is {int} without the Basis
   Library), and an overloaded variable over the class's members where a layer
   extends it (the Basis of M7: Int with Int64 and IntInf, Real with Real32,
-  String and Char with the wide ones).  The range check of a constant against
-  the type it takes is the front end's at 63 bits (int.width) until the class
-  has a second member.
+  String and Char with the wide ones).  The constant is checked against the
+  type it takes at the end of the top-level declaration: int and word hold 63
+  bits (int.width), char and string the code points up to 255 (a string or
+  character constant with a code point above 255 can only be of a wide type);
+  the types a layer adds say what theirs hold (reading E.classes of the Rune
+  layer).
 
 reading int.width "int and word are 63 bits wide"
   engine 63

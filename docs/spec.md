@@ -60,7 +60,7 @@ the execution table that classifies its premises.
 A specification is a sequence of layers given on the command line
 (`rsparse.sml`, `loadFiles`; D12 of the roadmap):
 
-    bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs spec/rune/rune.rs PROG.sml --oracle
+    bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs spec/rune/rune.rs --image tests/out/spec/basis.img PROG.sml --oracle
     bin/runespec spec/sml97/core.rs spec/ext/orpat.rs --check-spec
     bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs spec/rune/rune.rs --layers
 
@@ -107,13 +107,18 @@ with the Rune layer, and with each extension of `spec/ext` over them.
 
 The layers today: `spec/sml97/` is the book; `spec/rune/rune.rs` replaces
 the readings Rune takes otherwise (8.batch for 8.interactive, 126.rebind,
-int.width restated) and lists as comments the readings M10 brings
-(E.negation, 4.11.records, 4.4.closed, the overloading classes of the
-Basis Library); `spec/ext/orpat.rs` adds the or-patterns of branch xc2, and
-the three headroom files of `spec/ext` add their rules (`spec/ext/README.md`).
-The oracle harness loads the sml97 files and the Rune layer
+int.width restated, E.negation at num), declares E.classes (the Basis
+Library may extend an overloading class) and adds the `basis` entries of
+what Rune's compiler has built in beside the book's B0 (the type
+constructors `array` and `vector`, the primitive types of `_prim "int64"`
+and the others, the values `!` and `<>`, Int64.int and Word64.word in the
+classes Int and Word), and lists as comments the readings M10 brings
+(4.11.records, 4.4.closed); `spec/ext/orpat.rs` adds the or-patterns of
+branch xc2, and the three headroom files of `spec/ext` add their rules
+(`spec/ext/README.md`). The oracle harness loads the sml97 files and the
+Rune layer, and the image of the Basis Library over them
 (`tests/spec/oracle-runespec.sh`), so what it compares against Rune is the
-book under Rune's readings.
+book under Rune's readings with Rune's library.
 
 **Comments** are `(* ... *)`, nested, and are removed before anything
 else is read, newlines kept (`rsparse.sml:13`). The one collision with
@@ -695,9 +700,24 @@ warning). An entry the engine cannot build is a loader warning, and the
 census says how many were built. The 93 entries of the book are joined
 in `core.rs` by 36 of the Basis Library's top-level environment that
 `spec/sml97/prelude.sml` assumes before it declares anything (option,
-order, General's exceptions), marked as not the book's; a layer adds
-entries (M7's Basis, M11's lazy). The APPLY implementations of the
-overloaded identifiers and of `spec/prims.txt` are code in `basis.sml`.
+order, General's exceptions), marked as not the book's, and in
+`spec/rune/rune.rs` by what Rune's compiler has built in (`array`,
+`vector`, the primitive types, `!`, `<>`, the 64-bit types in the
+classes); a layer adds entries (M11's lazy). The APPLY implementations of
+the book's `=` and the overloaded identifiers are code in `basis.sml`;
+those of the primitives of `spec/prims.txt` are `src/spec/primimpl.sml`,
+one per name, dispatched by the generated table `src/spec/prims_apply.sml`
+(`runespec --gen-apply spec/prims.txt`, written by `make spec` and checked
+by `make check-spec`), which gives every primitive its arity and class:
+`pure` (a function of its arguments over the host's Basis, with the exact
+decimal arithmetic of `RealText` for every conversion between a real and
+its text), `state` (the memory of rule 101's state: reading 101.state; an
+array is an address holding a vector value) or `os` (routed to the host
+where that is deterministic and harmless: the standard streams, the
+command line, exit, the rounding mode, a clock standing at the epoch, the
+POSIX constants and the `Runtime` counters the library reads when it
+loads; otherwise `Builtins.Unsupported`, which ends the run with an
+`oracle gap` error line).
 
 ## `execution`
 
@@ -810,11 +830,18 @@ the valbind is evaluated in `E + {vid |-> ((), v)}` for the identifiers
 its patterns bind, as rule 26's `C + VE` gives them status v); `int.width`
 is `engine 63`. A reading without the line is prose, and what it decides
 is code in the engine (2.instantiate, E.default, 4.11.records, the fresh
-names and the rest). The loader keeps the name, title, engine word, text
-and layer; the document backend would print each as a note beside its
-rule. The readings Rune reads otherwise that M10 brings (`E.negation`,
-`4.11.records`, `4.4.closed`, the overloading classes) stay the sml97
-layer's, listed in `rune.rs` as comments.
+names and the rest); `101.state` is `engine state` (a basic value of the
+library that reads or writes the memory does so on the state of rule 101:
+the engine hands the state convention's state to `APPLY` and takes the
+state it leaves) and `E.classes` is `engine extend` (the library's
+`_overload kind Strid [bits | via f]` adds the type `Strid.kind` to the
+class of its kind, with the form of its constants and the structure's
+own values as the meaning of the overloaded identifiers at it; without
+the reading a `_overload` is not supported). The loader keeps the name,
+title, engine word, text and layer; the document backend would print each
+as a note beside its rule. The readings Rune reads otherwise that M10
+brings (`4.11.records`, `4.4.closed`) stay the sml97 layer's, listed in
+`rune.rs` as comments.
 
 ## Checking a specification
 
@@ -856,12 +883,14 @@ check-cross`) holds every build of `runespec` to the same census.
 
 ## Running a program
 
-    bin/runespec SPECS... PROG.sml --oracle [ARGS...]
-    sh tests/spec/oracle-runespec.sh PROG.sml [ARGS...]      # the harness's wrapper: the sml97 files and spec/rune/rune.rs; RUNESPEC=bin/runespec-mlton is the faster build, which make check-spec uses
+    bin/runespec SPECS... [--image FILE | --basis DIR | --prelude FILE] PROG.sml --oracle [ARGS...]
+    sh tests/spec/oracle-runespec.sh PROG.sml [ARGS...]      # the harness's wrapper: the sml97 files, spec/rune/rune.rs and the image tests/out/spec/basis.img; RUNESPEC=bin/runespec-mlton is the faster build, which make check-spec uses
 
-runs `PROG.sml` under the contract of `tests/spec/README.md` (the prelude,
-`spec/sml97/prelude.sml`, is read from the directory of the first spec
-file, or from `--prelude FILE`), as rules 187-189 of Chapter 8 say under
+runs `PROG.sml` under the contract of `tests/spec/README.md`, from the
+basis the options name (*The Basis Library*, below: `--image FILE` loads
+the image of `lib/basis`, `--basis DIR` runs the library's files first,
+`--prelude FILE` one file of SML; with none of them, `spec/sml97/prelude.sml`
+beside the first spec file when it exists), as rules 187-189 of Chapter 8 say under
 the reading in force (`reading`, above: 8.batch with the Rune layer,
 8.interactive without it, under which a failing topdec is reported and
 the rest of the program runs; the exit status is then still 2 for a
@@ -907,6 +936,43 @@ differences to `tests/spec/parse-differences.txt`). `make check-spec` runs the C
 failures of `tests/spec/core-expected-failures.txt`), and the integers it
 computes are 63 bits wide on every host (reading `int.width`).
 
+## The Basis Library
+
+    bin/runespec SPECS... --basis lib/basis --write-image tests/out/spec/basis.img     # make spec-basis
+    bin/runespec SPECS... --image tests/out/spec/basis.img PROG.sml --oracle
+
+The oracle's basis is the book's B0 as the `basis` sections build it with
+Rune's Basis Library on top, run as SML through the rules
+(`docs/plans/specification.md` M7): `--basis DIR` reads `DIR/MANIFEST`
+as the compiler's driver does (`src/driver/basismanifest.sml`) and runs
+every file it lists in order, the always and demand files and then the
+seal files, each parsed with Rune's parser with the fixity directives of
+the files before it, with `_prim "NAME" : ty` allowed (the identifier
+`_prim:NAME` of the initial basis, whose value is the basic value NAME:
+`basis.sml`) and each `_overload` declaration applied where it stands,
+between the top-level declarations before and after it (reading
+E.classes); the final file of the manifest, `epilogue.sml`, runs after
+the program, as it is compiled after every program. `--write-image FILE`
+then writes the static basis, the dynamic basis, the state and the
+meanings of the overloaded identifiers at the library's types to FILE
+(`image.sml`: text, one node per line, the map nodes shared by the
+identity slot they carry and every other node by its content, so that
+the environments the closures of the dynamic basis share are shared in
+the file; the counters and tables the objects refer to, the literal
+forms, the primitives named, the fixity directives and the shapes of the
+signatures in a header), and `--image FILE` loads it instead of running
+the library: the same objects on every host, since the file is text and
+the loader rebuilds the DAG. `make spec-basis` writes
+`tests/out/spec/basis.img` (again when a spec file, a library file or the
+interpreter changed); the oracle wrapper uses it when it exists.
+The library takes about 30 seconds of user CPU to run through the rules
+on the MLton build (23,585 lines: 18 s of elaboration, 10 s of
+evaluation, 660 MB), the image is 6 MB and loads in about half a second
+(`spec/notes/M7-basis.md` has the numbers). `--prelude FILE` runs one
+file of SML the same way, and `spec/sml97/prelude.sml`, the Core
+programs' part of the library of M3, is still read beside the first spec
+file when nothing else is named.
+
 ## What is not in the language
 
 The text ends where the engine begins; a reader comparing a rule with
@@ -951,17 +1017,22 @@ the book should know what the engine does beside it.
   obligations and row variables, the three counters of fresh names, the
   deferred constraints, and the signature matching of `modules.sml`.
   Every `where` body stays uninterpreted.
-* **Positions, the prelude, the restrictions, the derived forms.** A
+* **Positions, the library, the restrictions, the derived forms.** A
   phrase term carries its source position in a wrapper the rules never
-  see; the prelude (`spec/sml97/prelude.sml`, SML source) is elaborated
-  through the rules at every start; the restrictions of 2.9, 3.5 and
-  4.4.closed and the derived forms of Appendix A are applied over the
-  parse in `specparse.sml` (over Rune's AST in `fromast.sml` under
-  `--parser rune`), the warnings of 4.11 in `specexhaust.sml`; the
-  initial basis is built from the `basis` sections (`basis.sml`, `build`),
-  whose APPLY cases are code there; reading E.scon takes the class of a
-  constant from the `basis overloading` entries (`builtins.sml`,
-  `sconType`).
+  see; the Basis Library (`lib/basis`, SML source) is elaborated through
+  the rules once into an image that every run loads (*The Basis
+  Library*); the restrictions of 2.9, 3.5 and 4.4.closed and the derived
+  forms of Appendix A are applied over the parse in `specparse.sml` (over
+  Rune's AST in `fromast.sml` under `--parser rune`, and for the
+  library's files), the warnings of 4.11 in `specexhaust.sml`; the initial basis is built from
+  the `basis` sections (`basis.sml`, `build`), whose APPLY cases are code
+  there and in `primimpl.sml`; reading E.scon takes the class of a
+  constant from the overloading classes (`builtins.sml`, `sconType`),
+  which the library's `_overload` declarations extend (reading E.classes:
+  the constants are checked against the type they take at the end of the
+  top-level declaration, those of a `via` type and the overloaded
+  identifiers at a library type are replaced by the library's values when
+  the declaration crosses into the dynamic semantics, `specmain.sml`).
 * **What the loader fixes silently.** The identifier classes, the
   injection classes (`Env`, `Type`, `Val`, `Basis`, `Int`), the words
   that end a term, the literal identifiers (`ref nil true false it =`),

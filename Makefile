@@ -142,7 +142,7 @@ BOOT_SRCS := build/config.sml $(SOURCES) src/main/rune-main.sml
 BOOTHOST ?= mlton
 RUNE_HEAP ?= 67108864
 
-.PHONY: spec check-spec runespec runespec-host-builds spec-prims check-spec-prims check-spec-harness isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
+.PHONY: spec spec-basis check-spec runespec runespec-host-builds spec-prims check-spec-prims check-spec-harness isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
 
 all: vm boot runedoc runeopt runespec
 
@@ -568,19 +568,21 @@ check-layouts:
 
 # ---------------------------------------------------------------- runespec (docs/plans/specification.md)
 # The specification: spec/sml97/*.rs is the book, spec/ext/*.rs the
-# extensions, spec/sml97/prelude.sml the SML the interpreter elaborates at
-# start-up. `make spec` writes the generated files again with runespec
-# built by MLton: the HOL4 export of M3's 20 rules, spec/generated/hol
-# (committed, with its hand-written Holmakefile). `make check-spec`, part
-# of make check, holds the specification to the loader (--check-spec on the
-# sml97 files and on each extension over them, with no loader warning),
-# the generated files to the sources, and the engine to the Core programs
-# of tests/lang through the oracle harness (tests/spec/core-programs.txt,
-# with the failures the roadmap files in tests/spec/core-expected-failures.txt),
-# the oracle loading the Rune layer spec/rune/rune.rs over the sml97 files
-# (tests/spec/oracle-runespec.sh) and parsing with the reference parser
-# generated from the spec (M6, the default); then the differential of that
-# parser against Rune's over every program (tests/spec/parse-compare.sh,
+# extensions, lib/basis the Basis Library the interpreter runs through the
+# rules once into an image (spec-basis). `make spec` writes the generated
+# files again with runespec built by MLton: the HOL4 export of M3's 20
+# rules, spec/generated/hol (committed, with its hand-written Holmakefile),
+# and the APPLY table of the primitives, src/spec/prims_apply.sml. `make
+# check-spec`, part of make check, holds the specification to the loader
+# (--check-spec on the sml97 files and on each extension over them, with no
+# loader warning), the generated files to the sources, and the engine to
+# every program of tests/lang and tests/errors through the oracle harness
+# (those on tests/spec-skip.txt left out, the failures the roadmap files
+# expected by tests/spec/expected-failures.txt), the oracle loading the
+# Rune layer spec/rune/rune.rs over the sml97 files and the image of the
+# library (tests/spec/oracle-runespec.sh) and parsing with the reference
+# parser generated from the spec (M6, the default); then the differential
+# of that parser against Rune's over every program (tests/spec/parse-compare.sh,
 # whose explained differences are tests/spec/parse-differences.txt), and the
 # or-pattern layer's programs through the oracle with the layer loaded
 # (tests/spec/ext/run-ext.sh); the loader check covers the Rune layer and
@@ -598,13 +600,31 @@ SPEC_SML97 := spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs
 SPEC_RUNE := spec/rune/rune.rs
 SPEC_EXT := $(wildcard spec/ext/*.rs)
 SPEC_HOL_RULES := 1-15,17,20,26,28,29
+SPEC_IMAGE := tests/out/spec/basis.img
 RUNESPEC ?= bin/runespec-mlton
 
 spec: bin/runespec-mlton
 	bin/runespec-mlton $(SPEC_SML97) --hol $(SPEC_HOL_RULES) --out spec/generated/hol
+	bin/runespec-mlton --gen-apply spec/prims.txt > src/spec/prims_apply.sml
+
+# The image of the Basis Library (docs/plans/specification.md M7; docs/spec.md,
+# The Basis Library): lib/basis run through the rules once by the MLton
+# build, the two bases and the state written to tests/out/spec/basis.img,
+# which the oracle wrapper loads for every program (tests/spec/oracle-runespec.sh).
+# About a minute; made again when a spec file, a library file or the
+# interpreter changed; the first step of check-spec.
+spec-basis: $(SPEC_IMAGE)
+
+$(SPEC_IMAGE): bin/runespec-mlton $(SPEC_SML97) $(SPEC_RUNE) lib/basis/MANIFEST $(wildcard lib/basis/*.sml)
+	@mkdir -p tests/out/spec
+	bin/runespec-mlton $(SPEC_SML97) $(SPEC_RUNE) --basis lib/basis --write-image $@.tmp
+	@mv $@.tmp $@
 
 check-spec: bin/runespec-mlton bin/runespec $(RUNESPEC) vm
 	@mkdir -p tests/out/spec
+	@bin/runespec-mlton --gen-apply spec/prims.txt > tests/out/spec/prims_apply.sml
+	@cmp -s tests/out/spec/prims_apply.sml src/spec/prims_apply.sml || { echo "check-spec: src/spec/prims_apply.sml is not what runespec --gen-apply gives: run make spec"; exit 1; }
+	@echo "check-spec: src/spec/prims_apply.sml is what runespec --gen-apply gives"
 	@bin=bin/runespec; for files in "$(SPEC_SML97)" "$(SPEC_SML97) $(SPEC_RUNE)" $(foreach e,$(SPEC_EXT),"$(SPEC_SML97) $(e)"); do \
 	  $$bin $$files --check-spec > tests/out/spec/check-spec.out || { echo "check-spec: the loader failed on $$files"; exit 1; }; \
 	  bin=$(RUNESPEC); \
@@ -618,8 +638,9 @@ check-spec: bin/runespec-mlton bin/runespec $(RUNESPEC) vm
 	  cmp -s tests/out/spec/hol/$$f spec/generated/hol/$$f || { echo "check-spec: spec/generated/hol/$$f is not what runespec --hol gives: run make spec"; exit 1; }; \
 	done
 	@echo "check-spec: spec/generated/hol is what runespec --hol gives"
+	$(MAKE) --no-print-directory spec-basis
 	RUNESPEC=$(RUNESPEC) sh tests/run-spec.sh --oracle "sh tests/spec/oracle-runespec.sh" -j $(JOBS) --out tests/out/spec/harness \
-	  --only tests/spec/core-programs.txt --expect tests/spec/core-expected-failures.txt
+	  --expect tests/spec/expected-failures.txt
 	RUNESPEC=$(RUNESPEC) sh tests/spec/parse-compare.sh -j $(JOBS)
 	RUNESPEC=$(RUNESPEC) sh tests/spec/ext/run-ext.sh tests/spec/ext/orpat spec/ext/orpat.rs
 

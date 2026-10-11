@@ -156,3 +156,26 @@ parser's, which places them where Rune's does). Run
 `sh tests/run-spec.sh --oracle 'CMD'` and read the `FAIL` and `HOLE` lines;
 a program the oracle cannot run yet is not put on the skip list, it stays a
 `FAIL` until it can.
+
+## Since M4 and M7: the real oracle, the lists, the image
+
+`tests/spec/oracle-runespec.sh` is the reference interpreter under this
+contract: `bin/runespec` (the self-hosted build; `RUNESPEC=bin/
+runespec-mlton` for the faster loop) with the spec files of
+`spec/sml97` and the Rune layer `spec/rune/rune.rs`, starting from the
+image of the two bases that `make spec-basis` writes to
+`tests/out/spec/basis.img` after elaborating and evaluating `lib/basis`
+through the rules (`docs/spec.md`, *The Basis Library*). Two options of
+`run-spec.sh` serve it: `--only FILE` names the programs to run (one per
+line; `tests/spec/core-programs.txt` is the 167 Core programs of the
+roadmap's M3 gate), and `--expect FILE` names programs that must FAIL
+with a reason each (`tests/spec/core-expected-failures.txt` for the Core
+list, `tests/spec/expected-failures.txt` for the whole suite): a listed
+program that fails is reported as an expected failure, a listed program
+that passes is a FAIL, so the list cannot rot. The summary line then
+reads `run-spec: passed N, failed M, expected failures E, skipped K,
+holes H`. `tests/spec-skip.txt` keeps the programs no reading of the
+book can run (its header names the categories, among them `TIME` for the
+loops the engine's constant makes slow); the kinds table has a block for
+runespec's own wordings and one for HaMLet's (`oracle-hamlet.sh`), and
+`oracle-gap` for a primitive the interpreter does not implement.
