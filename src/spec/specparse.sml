@@ -132,22 +132,27 @@ struct
         | ("scon", STRING _) => true | ("scon", WIDESTRING _) => true | ("scon", CHAR _) => true
         | ("d", INT i) => IntInf.>= (i, IntInf.fromInt 0) andalso IntInf.<= (i, IntInf.fromInt 9)
         | _ => false
+      (* the matcher of a terminal class, built once per class string: the chart asks for every (class, token) pair *)
+      fun matcherOf (cls : string) : int -> bool =
+        case String.sub (cls, 0) of
+          #"k" => let val text = String.extract (cls, 2, NONE)
+                  (* a symbol the book writes in the grammar but does not reserve, the star of a tuple type, is an identifier token *)
+                  in fn i => (case tok i of
+                                ID s => s = text
+                              | LONGID _ => false | TYVAR _ => false | INT _ => false | WORD _ => false | REAL _ => false
+                              | STRING _ => false | WIDESTRING _ => false | CHAR _ => false
+                              | t => Token.toString t = text)
+                  end
+        | _ => (case String.fields (fn c => c = #":") cls of
+                  ["i", c, role] => (fn i => idMatch (c, role, false, tok i, i))
+                | ["i", c, role, "="] => (fn i => idMatch (c, role, true, tok i, i))
+                | _ => (fn _ => false))
+      val cache : (int -> bool) StringMap.map ref = ref StringMap.empty
     in
       fn (cls, i) =>
-        let val t = tok i in
-          case String.sub (cls, 0) of
-            #"k" => let val text = String.extract (cls, 2, NONE)
-                    (* a symbol the book writes in the grammar but does not reserve, the star of a tuple type, is an identifier token *)
-                    in case t of ID s => s = text
-                               | LONGID _ => false | TYVAR _ => false | INT _ => false | WORD _ => false | REAL _ => false
-                               | STRING _ => false | WIDESTRING _ => false | CHAR _ => false
-                               | _ => Token.toString t = text
-                    end
-          | _ => (case String.fields (fn c => c = #":") cls of
-                    ["i", c, role] => idMatch (c, role, false, t, i)
-                  | ["i", c, role, "="] => idMatch (c, role, true, t, i)
-                  | _ => false)
-        end
+        (case StringMap.find (!cache, cls) of
+           SOME f => f i
+         | NONE => let val f = matcherOf cls in cache := StringMap.insert (!cache, cls, f); f i end)
     end
 
   (* ---- one parse: the chart under the filters, the count, the tree ---- *)
@@ -553,6 +558,7 @@ struct
                 let val nm = (case tokAt (ident (ss, "scon")) of Token.STRING s => s | _ => reject (pos, "expected string literal after _prim"))
                     val _ = if List.exists (fn n => n = nm) (!primsUsed) then () else primsUsed := nm :: !primsUsed
                 in (con ("exp/exp : ty", [at (F.expOf (con ("atexp/longvid", [Str ("_prim:" ^ nm)]))), termOf (phrase (ss, "ty"))]), Once) end
+            | G.Special "overload" => reject (pos, "not supported by the oracle: _overload in a program (the library's declarations are)")
             | G.Special sp => raise Fail ("termOf: the production " ^ sp ^ " outside its form")
             | G.Helper _ => raise Fail "termOf: a helper"
         in

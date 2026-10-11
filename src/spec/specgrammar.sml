@@ -346,10 +346,14 @@ struct
       sp ("atpats0/atpat atpats0", "atpats0", [atpat, Ph ("atpats0", "atpats0")])
     end
 
-  (* Rune's primitive form `_prim "NAME" : ty`, which the prelude writes (docs/spec.md, Running a program); read as a
-     typed expression of the lowest precedence *)
+  (* Rune's primitive form `_prim "NAME" : ty`, which the prelude and the library write (docs/spec.md, Running a
+     program); read as a typed expression of the lowest precedence.  Rune's `_overload kind strid [bits N | via longvid]`
+     is read as a declaration the parser rejects (the library's declarations are Rune's parser's). *)
   fun primProduction () =
-    addRaw ("exp/_prim scon : ty", "exp", Special "prim", [Kw "_prim", Cls ("scon", "scon", ""), Kw ":", Ph ("ty", "ty")], "")
+    (addRaw ("exp/_prim scon : ty", "exp", Special "prim", [Kw "_prim", Cls ("scon", "scon", ""), Kw ":", Ph ("ty", "ty")], "");
+     addRaw ("dec/_overload vid longstrid", "dec", Special "overload", [Kw "_overload", Cls ("vid", "vid", "any"), Cls ("longstrid", "longstrid", "")], "");
+     addRaw ("dec/_overload vid longstrid bits scon", "dec", Special "overload", [Kw "_overload", Cls ("vid", "vid", "any"), Cls ("longstrid", "longstrid", ""), Kw "bits", Cls ("scon", "scon", "")], "");
+     addRaw ("dec/_overload vid longstrid via longvid", "dec", Special "overload", [Kw "_overload", Cls ("vid", "vid", "any"), Cls ("longstrid", "longstrid", ""), Kw "via", Cls ("longvid", "longvid", "any")], ""))
 
   fun helperProductions () =
     List.app (fn (name, seg, sep, min) =>
@@ -593,20 +597,36 @@ struct
           fun isOwnFirst () = (case syms of E.N c :: _ => c = cls orelse (not (isIdClassName c) andalso Vector.exists (fn oi : info => #cls oi = c andalso #transparent oi andalso (case #pieces oi of [PPh (c', _)] => c' = cls | _ => false)) (!infos)) | _ => false)
           fun isOwnLast () = (case List.rev syms of E.N c :: _ => c = cls | _ => false)
           val seqProds = List.filter (fn q => isSeqProd (cls, q)) (List.tabulate (n, fn q => q))
+          fun ownProds () = List.filter (fn q => #cls (info q) = cls) (List.tabulate (n, fn q => q))
         in
-          (* precedence: the operands of a listed form *)
+          (* precedence: the operands of a listed form.  A child's level is its production's, so the level comparisons prune
+             while the chart is built (the Catalan nestings of an operator chain never enter it, as M1's experiment pruned
+             them by production); the attribute predicates keep OPEN, which depends on the child's descendants *)
           if on "precedence" andalso #listed inf then
             let val l = #level inf
                 val a = #assoc inf
+                val ownFirst = isOwnFirst () andalso (case syms of E.N c :: _ => c = cls | _ => false)
             in
               if isOwnFirst () then addAllow (p, 0, fn x => not (has (x, OPEN)) andalso (levelOf x < l orelse (a = "L" andalso levelOf x = l))) else ();
+              if ownFirst then
+                List.app (fn q => let val lq = #level (info q) in if lq > l orelse (lq = l andalso a <> "L") then addPrune (p, 0, q) else () end) (ownProds ())
+              else ();
               if isOwnFirst () andalso isOwnLast () then
-                addAllow (p, last, fn x => (if a = "R" then levelOf x <= l else levelOf x < l) orelse (has (x, PREFIX) andalso #stratum inf = lastStratum))
+                (addAllow (p, last, fn x => (if a = "R" then levelOf x <= l else levelOf x < l) orelse (has (x, PREFIX) andalso #stratum inf = lastStratum));
+                 List.app (fn q => let val lq = #level (info q)
+                                       val ok = (if a = "R" then lq <= l else lq < l) orelse (#prefix (info q) andalso #stratum inf = lastStratum)
+                                   in if ok then () else addPrune (p, last, q) end) (ownProds ()))
               else ()
             end
           else ();
           (case (on "precedence", #operand inf) of
-             (true, SOME (l, c)) => List.app (fn (i, s) => case s of E.N c' => if c' = c then addAllow (p, i, fn x => not (has (x, OPEN)) andalso levelOf x < l) else () | _ => ()) (ListPair.zip (List.tabulate (List.length syms, fn i => i), syms))
+             (true, SOME (l, c)) =>
+               List.app (fn (i, s) => case s of
+                                        E.N c' => if c' = c then
+                                                    (addAllow (p, i, fn x => not (has (x, OPEN)) andalso levelOf x < l);
+                                                     List.app (fn q => if #cls (info q) = c andalso #level (info q) >= l then addPrune (p, i, q) else ()) (List.tabulate (n, fn q => q)))
+                                                  else ()
+                                      | _ => ()) (ListPair.zip (List.tabulate (List.length syms, fn i => i), syms))
            | _ => ());
           (* longest: in `X sep M` of the class M, X does not end in an M *)
           if on "longest" andalso isLongest cls then
