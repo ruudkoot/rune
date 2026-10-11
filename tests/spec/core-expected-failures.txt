@@ -1,18 +1,13 @@
 # Programs of tests/spec/core-programs.txt that runespec is expected to FAIL
-# on, each for a reason docs/plans/specification.md files (M3's gate report,
-# spec/notes/GATE-REPORT.md section (b); the Rune layer of D12 and the Basis
-# of M7 are where they pass; the harness runs with the Rune layer, so the two
-# programs of reading 126.rebind pass since M4's second part and are no
-# longer listed). tests/run-spec.sh --expect reads the first
-# word of each line and reports a listed program that passes, so that the
-# list cannot rot; the rest of the line is the reason, for the reader.
+# on, each for a reason docs/plans/specification.md files: the list of M3's
+# gate (spec/notes/GATE-REPORT.md section (b)), cut down as the Rune layer of
+# D12 (126.rebind, E.negation) and the Basis of M7 (Int64, Word64, Real32,
+# the wide types, IntInf's literals, array) closed its entries. Since M7
+# `make check-spec` runs the whole suite with tests/spec/expected-failures.txt,
+# which lists this entry too; this file is for `tests/run-spec.sh --only
+# tests/spec/core-programs.txt --expect tests/spec/core-expected-failures.txt`,
+# the Core rows alone.
 #
 #   NAME READING-OR-GAP: what runespec does, and why the book's text allows it
 
-ty.overload.default_wordneg E.negation: overloaded operator not defined at type word; Figure 27 types ~ at realint, Rune and the Basis extend it to word; the Rune layer's
-ty.record.flex_program 4.11.records: unresolved flexible record at `fun getX r = #x r`; the book's program context read as the top-level declaration (HaMLet agrees); Rune resolves a generalised row by its later uses; the Rune layer's
-lex.int64_literals BASIS: unbound structure Int64; the Basis beyond the Core prelude (M7)
-ty.overload.literal_real32 BASIS: unbound structure Real32; M7
-ty.overload.literal_wide BASIS: unbound structure WideChar; M7
-ty.eqtype_basic BASIS: unbound type constructor array; M7
-ty.overload.literal_intinf BASIS: integer constant out of range for the type int; the class Int of IntInf.int is the Basis's (M7), under reading E.scon
+ty.record.flex_program 4.11.records: unresolved flexible record at `fun getX r = #x r`; the book's program context read as the top-level declaration (HaMLet agrees); Rune resolves a generalised row by its later uses; the Rune layer's, M10

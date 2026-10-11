@@ -25,20 +25,25 @@ struct
   fun lab (l : string) : term = if List.all Char.isDigit (String.explode l) andalso l <> "" then Int (valOf (IntInf.fromString l)) else Str l
   fun tyvarseq vs = Con ("tys", List.map tyvar vs)
 
-  (* the primitives the prelude names (_prim "NAME" : ty), for the basis *)
+  (* the primitives the library names (_prim "NAME" : ty), for the basis; and how many `_prim` forms the conversion met since
+     the counter was last cleared, so that a program's use of the form is seen whether or not the library named the primitive *)
   val primsUsed : string list ref = ref []
+  val primForms = ref 0
 
-  (* Section 2.2 and readings E.scon and int.width: the constant must denote a value of its type; int and word are 63 bits *)
+  (* Section 2.2 and readings E.scon, E.classes and int.width: a constant carries its position, so that the driver can check
+     it against the type it resolves to at the end of the top-level declaration (the width of that type's constants: int
+     and word are 63 bits, Int64.int and Word64.word 64, the library's types what their `_overload` says) and rewrite
+     it for a type whose constants a function of the library reads (specmain.sml, literals); a string or character
+     constant with a code point above 255 (the kinds wstring and wchar) can only be of a wide type *)
   fun scon (sc, sp) =
-    case sc of
-      A.SInt i => if IntInf.> (i, maxInt63) orelse IntInf.< (i, minInt63) then reject (sp, "integer constant " ^ IntInf.toString i ^ " is out of range for the type int")
-                  else Con ("scon", [Str "int", Int i])
-    | A.SWord w => if IntInf.>= (w, two63) then reject (sp, "word constant 0wx" ^ hexString w ^ " is out of range for the type word")
-                   else Con ("scon", [Str "word", Int w])
-    | A.SReal r => Con ("scon", [Str "real", Str r])
-    | A.SString s => Con ("scon", [Str "string", Str s])
-    | A.SWideString _ => unsupported (sp, "wide string constant")
-    | A.SChar c => Con ("scon", [Str "char", ofInt c])
+    at (sp,
+        case sc of
+          A.SInt i => Con ("scon", [Str "int", Int i])
+        | A.SWord w => Con ("scon", [Str "word", Int w])
+        | A.SReal r => Con ("scon", [Str "real", Str r])
+        | A.SString s => Con ("scon", [Str "string", Str s])
+        | A.SWideString cs => Con ("scon", [Str "wstring", Con ("codes", List.map ofInt cs)])
+        | A.SChar c => if c > 255 then Con ("scon", [Str "wchar", ofInt c]) else Con ("scon", [Str "char", ofInt c]))
 
   (* ---- expressions ---- *)
   fun atexpOf (e : term) : term = (case stripPos e of Con ("exp/atexp", [a]) => a | _ => con ("atexp/( exp )", [e]))
@@ -137,6 +142,7 @@ struct
         (* _prim "NAME" : ty is the basic value NAME at the type ty: an identifier of the initial basis (basis.sml) with a scheme
            general enough, constrained by the type *)
         (if List.exists (fn n => n = name) (!primsUsed) then () else primsUsed := name :: !primsUsed;
+         primForms := !primForms + 1;
          con ("exp/exp : ty", [at (sp, expOf (con ("atexp/longvid", [Str ("_prim:" ^ name)]))), ty t]))
   and mrule (p, e) = (pat p, exp e)
 
@@ -407,7 +413,11 @@ struct
     | _ => t
 
   (* ---- Chapter 3: the Modules forms, with the derived forms of Figures 18 and 19 and the restrictions of 3.5 ---- *)
+  (* a `_overload kind Strid [bits | via f]` declaration of the library (Rune's extension: docs/language.md) is not a
+     phrase of the grammar: the driver extends the overloading class of the kind by the type Strid.kind under reading
+     E.classes (specmain.sml) *)
   datatype topdec = TopDec of term | TopStrDec of term | TopSigDec of term | TopFunBind of term
+                  | TopOverload of {kind : string, strid : string list, literal : A.ovliteral, pos : int}
 
   (* restriction 3.5.reserved, 3.5.descriptions, 3.5.bindings *)
   fun checkReserved (names : (string * Source.span) list, withIt : bool) =
@@ -417,35 +427,36 @@ struct
   fun checkDupBind (sp, what, names : string list) =
     (case dupOf names of SOME n => reject (sp, "duplicate " ^ what ^ " '" ^ n ^ "' in the binding") | NONE => ())
 
-  (* the signatures declared so far, by identifier: the sharing of structures (Figure 19) needs the type constructors each
-     structure specifies, through signature identifiers and include *)
-  val sigTable : (string * A.spec list) list ref = ref []
-  fun specsOfSigexp (sg : A.sigexp) : A.spec list =
+  (* the signatures declared so far, by identifier, as their shape: the sharing of structures (Figure 19) needs the type
+     constructors each structure specifies, through signature identifiers and include.  A shape is the type constructors
+     specified at a level and the shapes of its substructures, strings only, so that the image of the basis keeps the
+     library's signatures (image.sml). *)
+  datatype shape = Shape of string list * (string * shape) list
+  val sigTable : (string * shape) list ref = ref []
+  val emptyShape = Shape ([], [])
+  fun shapeOfSigexp (sg : A.sigexp) : shape =
     case sg of
-      A.SigSig (specs, _) => specs
-    | A.SigId (n, _) => (case List.find (fn (m, _) => m = n) (!sigTable) of SOME (_, s) => s | NONE => [])
-    | A.SigWhere (sg', _, _) => specsOfSigexp sg'
-  (* the type constructors a specification specifies, as paths strid1 ... stridk tycon *)
-  fun tyconsOfSpecs (specs : A.spec list) : string list list =
-    List.concat (List.map (fn sp =>
+      A.SigSig (specs, _) => shapeOfSpecs specs
+    | A.SigId (n, _) => (case List.find (fn (m, _) => m = n) (!sigTable) of SOME (_, s) => s | NONE => emptyShape)
+    | A.SigWhere (sg', _, _) => shapeOfSigexp sg'
+  and shapeOfSpecs (specs : A.spec list) : shape =
+    List.foldl (fn (sp, Shape (ts, subs)) =>
       case sp of
-        A.SpecType (ds, _) => List.map (fn (_, n, _) => [n]) ds
-      | A.SpecEqtype (ds, _) => List.map (fn (_, n, _) => [n]) ds
-      | A.SpecDatatype (dbs, _) => List.map (fn {name, ...} => [name]) dbs
-      | A.SpecDatatypeRepl (n, _, _) => [[n]]
-      | A.SpecStructure (ds, _) => List.concat (List.map (fn (s, sg, _) => List.map (fn p => s :: p) (tyconsOfSpecs (specsOfSigexp sg))) ds)
-      | A.SpecInclude (sg, _) => tyconsOfSpecs (specsOfSigexp sg)
-      | _ => []) specs)
-  (* the specification of the structure at a path *)
-  fun structSpecs (specs : A.spec list, path : string list) : A.spec list =
+        A.SpecType (ds, _) => Shape (ts @ List.map #2 ds, subs)
+      | A.SpecEqtype (ds, _) => Shape (ts @ List.map #2 ds, subs)
+      | A.SpecDatatype (dbs, _) => Shape (ts @ List.map #name dbs, subs)
+      | A.SpecDatatypeRepl (n, _, _) => Shape (ts @ [n], subs)
+      | A.SpecStructure (ds, _) => Shape (ts, subs @ List.map (fn (s, sg, _) => (s, shapeOfSigexp sg)) ds)
+      | A.SpecInclude (sg, _) => let val Shape (ts', subs') = shapeOfSigexp sg in Shape (ts @ ts', subs @ subs') end
+      | _ => Shape (ts, subs)) emptyShape specs
+  (* the type constructors a shape specifies, as paths strid1 ... stridk tycon *)
+  fun tyconsOfShape (Shape (ts, subs)) : string list list =
+    List.map (fn t => [t]) ts @ List.concat (List.map (fn (s, sh) => List.map (fn p => s :: p) (tyconsOfShape sh)) subs)
+  (* the shape of the structure at a path *)
+  fun structShape (sh : shape, path : string list) : shape =
     case path of
-      [] => specs
-    | s :: rest =>
-        let fun find [] = []
-              | find (A.SpecStructure (ds, _) :: more) = (case List.find (fn (n, _, _) => n = s) ds of SOME (_, sg, _) => structSpecs (specsOfSigexp sg, rest) | NONE => find more)
-              | find (A.SpecInclude (sg, _) :: more) = (case find (specsOfSigexp sg) of [] => find more | r => r)
-              | find (_ :: more) = find more
-        in find specs end
+      [] => sh
+    | s :: rest => (case sh of Shape (_, subs) => (case List.find (fn (n, _) => n = s) subs of SOME (_, sh') => structShape (sh', rest) | NONE => emptyShape))
   fun pathId (path : string list) : term = (case List.rev path of [n] => Str n | n :: rev => longid (List.rev rev, n) | [] => raise Fail "path")
 
   fun hasStructure (ds : A.dec list) : bool =
@@ -481,7 +492,8 @@ struct
                  (* Figure 19: spec sharing longstrid1 = ... = longstridk ==> spec sharing type longstridi.longtycon = longstridj.longtycon
                     for every longtycon specified in both (i < j), the signature identifiers resolved through sigTable *)
                  let val paths = List.map (fn (p, n) => p @ [n]) ids
-                     fun tycons path = tyconsOfSpecs (structSpecs (prev, path))
+                     val prevShape = shapeOfSpecs prev
+                     fun tycons path = tyconsOfShape (structShape (prevShape, path))
                      fun pairs [] = []
                        | pairs (p :: ps) = List.map (fn q => (p, q)) ps @ pairs ps
                      val eqs = List.concat (List.map (fn (p, q) =>
@@ -588,8 +600,9 @@ struct
          let val _ = checkDupBind (sp, "signature", List.map #name bs)
              val t = at (sp, con ("sigdec/signature sigbind", [sigbind bs]))
              (* the bindings of one declaration do not see each other (rule 67): the table is extended afterwards *)
-             val _ = List.app (fn {name, sigexp = sg, ...} => sigTable := (name, specsOfSigexp sg) :: !sigTable) bs
+             val _ = List.app (fn {name, sigexp = sg, ...} => sigTable := (name, shapeOfSigexp sg) :: !sigTable) bs
          in TopSigDec t end
+     | A.DOverload {kind, strid, literal, span} => TopOverload {kind = kind, strid = strid, literal = literal, pos = #start span}
      | A.DLocal (d1, d2, _) => if hasStructure (d1 @ d2) then TopStrDec (strdec d) else TopDec (dec d)
      | _ => TopDec (dec d))
 end

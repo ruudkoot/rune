@@ -9,7 +9,10 @@ struct
       Con ("scon", [Str "string", Str s]) => "\"" ^ String.toString s ^ "\""
     | Con ("scon", [Str "char", Int c]) => "#\"" ^ String.str (Char.chr (IntInf.toInt c)) ^ "\""
     | Con ("scon", [Str "word", Int w]) => "0w" ^ IntInf.toString w
+    | Con ("scon", [Str "wstring", Con ("codes", cs)]) => "\"" ^ Scon.text (List.map (fn c => case deref c of Int n => IntInf.toInt n | _ => 0) cs) ^ "\""
+    | Con ("scon", [Str "wchar", Int c]) => "#\"" ^ Scon.escape (IntInf.toInt c) ^ "\""
     | Con ("scon", [Str _, v]) => id v
+    | Con ("scon", [k, v, _]) => scon (Con ("scon", [k, v]))      (* a constant a function of the library has read: its text *)
     | t' => toString t'
   fun phrase (t : term) : string =
     case deref t of

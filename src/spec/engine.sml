@@ -41,7 +41,10 @@ struct
   val packetHook : (term -> unit) ref = ref (fn _ => ())
   (* the reduced syntax of 6.1 and 7.1: a phrase entering the dynamic semantics from the Programs rules loses its type
      constraints (fromast.sml, reduce, which the driver installs) *)
-  val reduceHook : (term -> term) ref = ref (fn t => t)
+  val reduceHook : (term list * term option * term -> term * term option) ref = ref (fn (_, s, t) => (t, s))
+  (* a primitive the oracle does not have (an OS-bound one the host is not asked for: Builtins.Unsupported), with the
+     position of the application it was reached at: the run ends with an `oracle gap` line (specmain.sml) *)
+  exception UnsupportedAt of int * string
   exception SettleFailed
   (* reading 126.rebind in Rune's form (`engine variable`, spec/rune/rune.rs): the patterns of a val rec bind their
      identifiers as variables, so the valbind of rule 126 is evaluated in E + {vid |-> ((), v)} for every vid the patterns
@@ -757,13 +760,24 @@ struct
       K f => f r
     | KTail {group, jc, depth, next} => raise Deliver (group, jc, depth, next, r)
 
-  (* run the leading side conditions of a member; NONE when one fails *)
+  (* run the leading side conditions of a member; NONE when one fails.  Reading 101.state: the premise APPLY(b, v) = v'/p
+     of rule 101 runs with the member's state in Builtins.applyState, so that a state primitive reads the memory the
+     convention has threaded to it and leaves the memory it made in applyStateOut, which becomes the member's state. *)
   and advanceSides (m : member) : member option =
     case #prems m of
       PS {cond, kind, text, ...} :: rest =>
         (clearReason ();
-         case runSide (#env m, cond, kind) of
-           Done true => (syncVectors (#env m); advanceSides {r = #r m, env = #env m, prems = rest, state = #state m, kids = #kids m, delayed = #delayed m, ins = #ins m, phrase = #phrase m, pos = #pos m})
+         (case cond of Con ("@=", [Con ("@APPLY", _), _]) => (B.applyState := #state m; B.applyStateOut := NONE) | _ => ());
+         B.lastOvlVars := [];
+         case (runSide (#env m, cond, kind) handle B.Unsupported n => raise UnsupportedAt (#pos m, n)) of
+           Done true =>
+             let val state' = (case (cond, !B.applyStateOut) of (Con ("@=", [Con ("@APPLY", _), _]), SOME s') => (B.applyStateOut := NONE; SOME s') | _ => #state m)
+                 (* an overloaded identifier instantiated by a generator (rule 2): recorded with its position for reading E.classes *)
+                 val _ = (case (!B.lastOvlVars, deref (#phrase m)) of
+                            (vs as _ :: _, Con ("atexp/longvid", [id])) => (case deref id of Str vid => List.app (fn v => B.ovlRecords := (#pos m, vid, v) :: !B.ovlRecords) vs | _ => ())
+                          | _ => ())
+                 val _ = B.lastOvlVars := []
+             in syncVectors (#env m); advanceSides {r = #r m, env = #env m, prems = rest, state = state', kids = #kids m, delayed = #delayed m, ins = #ins m, phrase = #phrase m, pos = #pos m} end
          | Done false => (noteFail (m, text, explain (#env m, cond, text)); NONE)
          | Delayed => ((#delayed m) := (cond, text) :: !(#delayed m);
                        advanceSides {r = #r m, env = #env m, prems = rest, state = #state m, kids = #kids m, delayed = #delayed m, ins = #ins m, phrase = #phrase m, pos = #pos m}))
@@ -987,7 +1001,7 @@ struct
           val entering = dyn andalso not (!dynamicPhase)      (* into the dynamic semantics from the Programs rules *)
           val _ = if entering then (dynamicPhase := true; dynCapped := false) else ()
           val _ = if crossing andalso not dyn then lastFailure := NONE else ()
-          val phraseE = if entering then (!reduceHook) phraseE else phraseE
+          val (phraseE, sIn') = if entering then (!reduceHook) (insE, sIn', phraseE) else (phraseE, sIn')
           val r = (solveFirst (#key call, insE, phraseE, sIn', depth + 1, #pos m1) handle SettleFailed => NONE)
                   handle e => (if entering then dynamicPhase := false else (); raise e)
           val _ = if entering then dynamicPhase := false else ()
