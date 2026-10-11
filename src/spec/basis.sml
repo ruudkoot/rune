@@ -45,7 +45,9 @@ struct
      whose members are read when the scheme is instantiated *)
   fun ovlTyvar (cls : string) = tv ("'ov:" ^ cls)
 
-  (* a type or type scheme of Appendix C as the loader parsed it (rsparse.sml, parseTyScheme), as the engine's term *)
+  (* a type or type scheme of Appendix C as the loader parsed it (rsparse.sml, parseTyScheme), as the engine's term.
+     The recursions over the arguments and the fields are top-level mutual recursions, not maps with a local closure:
+     MLKit 4.7.23's region inference fails on the latter here ("Impossible: Mul: diffef failed", as builtins.sml met) *)
   fun resolveTy (t : term) : term =
     case t of
       Str tc => (case tynameOf tc of
@@ -53,16 +55,20 @@ struct
                  | NONE => (case B.classNamed tc of SOME (c, _) => ovlTyvar c | NONE => raise Entry ("unknown type constructor " ^ tc)))
     | Con ("con", [Con ("tys", ts), Str tc]) =>
         (case tynameOf tc of
-           SOME tn => if arityOf tn = List.length ts then B.conTy (List.map resolveTy ts, tn)
+           SOME tn => if arityOf tn = List.length ts then B.conTy (resolveTys ts, tn)
                       else raise Entry ("type constructor " ^ tc ^ " applied to " ^ Int.toString (List.length ts) ^ " arguments")
          | NONE => raise Entry ("unknown type constructor " ^ tc))
-    | Con ("rec", [Map kvs]) => rec' (List.map (fn (k, v) => (k, resolveTy v)) (mapList kvs))
+    | Con ("rec", [Map kvs]) => rec' (resolveFields (mapList kvs))
     | Map ME => unit
     | Con ("tyvar", _) => t
     | Con ("->", [x, y]) => arrow (resolveTy x, resolveTy y)
     | Con ("forall", [Con ("tyvars", vs), body]) => forall (vs, resolveTy body)
     | Con ("Lambda", [Con ("tys", vs), body]) => Con ("Lambda", [Con ("tys", vs), resolveTy body])
     | _ => raise Entry ("not a type: " ^ toString t)
+  and resolveTys [] = []
+    | resolveTys (t :: ts) = resolveTy t :: resolveTys ts
+  and resolveFields [] = []
+    | resolveFields ((k, v) :: rest) = (k, resolveTy v) :: resolveFields rest
   (* a type function of a TE0 line: a type name, or Lambda *)
   fun resolveFcn (t : term) : term =
     case t of
@@ -253,12 +259,19 @@ struct
 
   (* the primitives of spec/prims.txt: the generated table, each case given its arguments by its arity (one value, or
      the components of the record {1 |-> v1, ..., n |-> vn}) *)
+  fun values [] = []
+    | values ((_, x) :: rest) = deref x :: values rest
   fun args (arity : int, v : term) : term list =
     if arity = 1 then [v]
     else (case B.pairList v of
-            kvs => if List.length kvs = arity then List.map (fn (_, x) => deref x) kvs else raise B.Undefined ("a primitive of " ^ Int.toString arity ^ " arguments"))
-  val primApplies : (string * (term -> term)) list =
-    List.map (fn (name, arity, _, f) => (name, fn v => f (args (arity, v)))) PrimsApply.cases
+            kvs => if List.length kvs = arity then values kvs else raise B.Undefined ("a primitive of " ^ Int.toString arity ^ " arguments"))
+  (* the table's closures built by a top-level recursion rather than a map over the cases: MLKit 4.7.23's region
+     inference fails ("Impossible: Mul: diffef failed") on a map whose function makes a closure applying a function of
+     the list's own element *)
+  fun applyCase (arity : int, f : term list -> term) : term -> term = fn v => f (args (arity, v))
+  fun wrapCases [] = []
+    | wrapCases ((name, arity, _, f) :: rest) = (name, applyCase (arity, f)) :: wrapCases rest
+  val primApplies : (string * (term -> term)) list = wrapCases PrimsApply.cases
   val () = B.setApplyTable (bookApplies @ primApplies)
   val applyCount = List.length bookApplies + List.length primApplies
   val primCount = List.length primApplies
