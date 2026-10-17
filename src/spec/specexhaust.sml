@@ -86,6 +86,7 @@ struct
       | Con ("pat/longvid atpat", [v, _]) => conInfo (c, v) [case kidWithKey (d, "static/atpat") of SOME k => simplify k | NONE => Any]
       | Con ("pat/pat : ty", _) => (case kidWithKey (d, "static/pat") of SOME k => simplify k | NONE => Any)
       | Con ("pat/vid <: ty> as pat", _) => (case kidWithKey (d, "static/pat") of SOME k => simplify k | NONE => Any)
+      | Con ("pat/$ atpat", _) => (case kidWithKey (d, "static/atpat") of SOME k => simplify k | NONE => Any)   (* the lazy layer: every suspension forces to a value of the pattern's type *)
       | Con ("atpat/_", []) => Any
       | Con ("atpat/scon", [s]) => Const (Pretty.scon s)
       | Con ("atpat/longvid", [v]) => if rule = 34 then Any else conInfo (c, v) []

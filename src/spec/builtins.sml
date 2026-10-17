@@ -201,6 +201,7 @@ struct
     | Con ("exp/exp atexp", [f, a]) => isConExp (c, f) andalso nonexpAt (c, a)
     | Con ("exp/exp : ty", [e', _]) => nonexpansive (c, e')
     | Con ("exp/fn match", _) => true
+    | Con ("exp/$ atexp", [a]) => nonexpAt (c, a)      (* the lazy layer: a suspension is non-expansive iff its body is (reading 4.7.suspension) *)
     | _ => false
   and nonexpAt (c, a) =
     case deref a of
@@ -221,6 +222,7 @@ struct
     | Con ("pat/longvid atpat", [_, a]) => atpatVars (cOpt, a)
     | Con ("pat/pat : ty", [p', _]) => patVars (cOpt, p')
     | Con ("pat/vid <: ty> as pat", [v, _, p']) => deref v :: patVars (cOpt, p')
+    | Con ("pat/$ atpat", [a]) => atpatVars (cOpt, a)      (* the lazy layer's forcing pattern binds what its pattern binds *)
     | _ => []
   and atpatVars (cOpt, a) =
     case deref a of
@@ -665,15 +667,18 @@ struct
 
   (* the operations the text defines by clauses: filled by Defines.install (defines.sml); tried before the table *)
   val textTable : (string * (term list -> term option)) list ref = ref []
+  (* the type names of the basis sections by name (basis.sml fills it): a `define NAME : TyName builtin` of a layer
+     (spec/ext/lazy.rs: susp, written postfix as tau susp) is the type name of its `tyname` entry *)
+  val tynamesByName : (string * term) list ref = ref []
 
   (* the implementation of an operation, resolved once when a rule is compiled (engine.sml, remedy (b)): the text's
-     clauses first, the builtin of the name as the base case *)
+     clauses first, the builtin of the name as the base case, then a type name of the basis *)
   fun resolve (name : string) : term list -> term =
     let val base = List.find (fn (n, _) => n = name) table
         val text = List.find (fn (n, _) => n = name) (!textTable)
     in case (text, base) of
          (NONE, SOME (_, f)) => f
-       | (NONE, NONE) => (fn _ => raise Undefined ("no builtin " ^ name))
+       | (NONE, NONE) => (fn _ => case List.find (fn (n, _) => n = name) (!tynamesByName) of SOME (_, t) => t | NONE => raise Undefined ("no builtin " ^ name))
        | (SOME (_, g), SOME (_, f)) => (fn args => case g args of SOME v => v | NONE => f args)
        | (SOME (_, g), NONE) => (fn args => case g args of SOME v => v | NONE => raise Undefined ("no clause of " ^ name ^ " applies to " ^ String.concatWith ", " (List.map toString args)))
     end

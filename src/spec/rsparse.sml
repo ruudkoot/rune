@@ -1159,9 +1159,35 @@ struct
          let fun go ((Id "rule", _) :: (Num n, _) :: (Id suffix, _) :: r) = (Int.toString n ^ suffix) :: go r
                | go ((Id "rule", _) :: (Num n, _) :: r) = Int.toString n :: go r
                | go ((Id "rule", _) :: (Id l, _) :: r) = l :: go r
+               | go ((Sym ";", _) :: _) = []
                | go (_ :: r) = go r
                | go [] = []
-         in exempt := go rest end
+             (* `; also over the ... judgements X, Y and Z`: a layer extends the convention to judgements declared without
+                it (spec/ext/lazy.rs: the pattern judgements, since rule L5 evaluates while matching); the phrase classes
+                named after the `;` are the judgements of the current semantics, which gain the packet p in their result *)
+             fun also [] = []
+               | also ((Sym ";", _) :: r) = List.mapPartial (fn (Id c, _) => if isPhraseClass c then SOME c else NONE | _ => NONE) r
+               | also (_ :: r) = also r
+             val extra = also rest
+             val sem = !curSem
+             fun addPacket (outs : term list) : term list =
+               List.map (fn t => case t of
+                                   Con (n, []) => if String.isPrefix "$" n andalso not (List.exists (fn p => p = "p") (unionParts n))
+                                                  then (case List.rev (unionParts (String.extract (n, 1, NONE))) of
+                                                          "FAIL" :: rest => Con ("$" ^ String.concatWith "/" (List.rev rest @ ["p", "FAIL"]), [])
+                                                        | parts => Con ("$" ^ String.concatWith "/" (List.rev parts @ ["p"]), []))
+                                                  else t
+                                 | _ => t) outs
+         in exempt := go rest;
+            List.app (fn c =>
+              if List.exists (fn j => #sem j = sem andalso #cls j = c) (!judgs) then
+                (judgs := List.map (fn j => if #sem j = sem andalso #cls j = c andalso not (#packets j)
+                                            then {sem = #sem j, cls = #cls j, ins = #ins j, outs = addPacket (#outs j), state = #state j, packets = true,
+                                                  title = #title j, key = #key j, file = #file j}
+                                            else j) (!judgs);
+                 logAdd ("convention packets over " ^ sem ^ "/" ^ c))
+              else warn ("convention packets: no judgement of the class " ^ c ^ " in the " ^ sem ^ " semantics")) extra
+         end
      | (Id "convention", _) :: (Id "effect", _) :: _ => ()
      | (Id "convention", _) :: (Id kind, _) :: _ => warn ("convention of an unknown kind `" ^ kind ^ "` (state, packets, effect): " ^ String.concatWith " " (String.tokens Char.isSpace header))
      | _ => warn ("convention without a kind: " ^ String.concatWith " " (String.tokens Char.isSpace header)))
@@ -1210,10 +1236,14 @@ struct
   fun engineWord (prefix : string) : string =
     (case List.find (fn r => String.isPrefix prefix (#name r) andalso #engine r <> "") (!readings) of SOME r => #engine r | NONE => "")
 
+  (* `derived CLASS FORM ==> EQUIVALENT "note"`, or `derived CLASS context FORM ==> ...` for a form the reference parser
+     rewrites in context over productions the grammar has (spec/ext/lazy.rs: val rec with lazy members, the constructors
+     of a lazy datatype), which adds no production (specgrammar.sml) *)
   fun parseDerived (it : item) =
     let val words = String.tokens Char.isSpace (#header it)
         val cls = (case words of _ :: c :: _ => c | _ => "")
-    in derived := !derived @ [{cls = cls, text = String.concatWith "\n" (#header it :: #body it)}];
+        val context = (case words of _ :: _ :: "context" :: _ => true | _ => false)
+    in derived := !derived @ [{cls = cls, text = String.concatWith "\n" (#header it :: #body it), context = context}];
        logAdd ("derived " ^ String.concatWith " " (String.tokens Char.isSpace (#header it))) end
 
   (* the `parsing` section (docs/spec.md): one declaration per line, `KIND TEXT`, a line that begins with none of the

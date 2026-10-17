@@ -423,7 +423,7 @@ struct
   fun derivedItems (its : item list) : derivedItem list =
     List.map (fn it =>
       let val htoks = blex (#header it)
-          val (cls, rest) = (case htoks of Id "derived" :: Id c :: r => (c, r) | _ => ("", htoks))
+          val (cls, rest) = (case htoks of Id "derived" :: Id c :: Id "context" :: r => (c, r) | Id "derived" :: Id c :: r => (c, r) | _ => ("", htoks))
           val note = (case List.find (fn Quote _ => true | _ => false) rest of SOME (Quote s) => s | _ => "")
           val rest = List.filter (fn Quote _ => false | _ => true) rest
           fun splitArrow ts = let fun go ([], acc) = NONE | go (Sym "==>" :: r, acc) = SOME (List.rev acc, r) | go (t :: r, acc) = go (r, t :: acc) in go (ts, []) end
@@ -462,7 +462,7 @@ struct
     end
   val derivedGroups : (string * string) list =
     [("atexp", "Atomic Expressions"), ("exp", "Expressions"), ("atpat", "Atomic Patterns"), ("patrow", "Pattern Rows"), ("ty", "Type Expressions"),
-     ("fvalbind", "Function-value Bindings"), ("dec", "Declarations"), ("valbind", "Value Bindings"), ("pat", "Patterns"),
+     ("fvalbind", "Function-value Bindings"), ("dec", "Declarations"), ("valbind", "Value Bindings"), ("datbind", "Datatype Bindings"), ("pat", "Patterns"),
      ("strbind", "Structure Bindings"), ("strexp", "Structure Expressions"), ("funbind", "Functor Bindings"), ("program", "Programs"),
      ("spec", "Specifications"), ("sigexp", "Signature Expressions")]
   fun groupsFor (classes : string list) = List.filter (fn (c, _) => List.exists (fn x => x = c) classes) derivedGroups

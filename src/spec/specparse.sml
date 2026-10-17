@@ -306,6 +306,102 @@ struct
   (* the signatures declared so far: sigid -> its spec term (the sharing of structures, Figure 19) *)
   val sigTable : (string * term) list ref = ref []
 
+  (* ---- the lazy layer (spec/ext/lazy.rs): the constructors of the lazy datatypes in scope ---- *)
+  (* The four constructor forms of the layer are rewritten in context: a use of a constructor declared by datatype lazy
+     becomes the suspending function `(fn x => $ (C' x))` or `($ C')` in an expression and the forcing pattern `$ (C' p)`
+     or `($ C')` in a pattern, C' the constructor of the strict twin.  The parser keeps the lazy constructors in scope
+     as it converts the tree, in textual order, with the scopes of 2.6 and 3.3: a let, a local and a struct end one, a
+     structure binding carries the body's under its name, open brings a structure's in, a functor's are those its body
+     declares, carried by its applications; a strict datatype or exception declaration of the same name shadows one.
+     The table is filled at the rewrite, like sigTable, rather than by the elaboration of the datatype, because the
+     uses inside a functor body or a let are converted before the declaration is elaborated.  The twins are named
+     tycon! and vid!, which no program can write (SML/NJ prints t!). *)
+  datatype lenv = LEnv of {cons : (string * (string * bool)) list,     (* vid -> (its twin, whether it takes an argument); twin "" when shadowed *)
+                           strs : (string * lenv) list}                (* strid -> the structure's *)
+  val lazyNone = LEnv {cons = [], strs = []}
+  val lazyEnv : lenv ref = ref lazyNone                 (* in scope, newest first *)
+  val lazyFunctors : (string * lenv) list ref = ref []  (* funid -> what its body declares *)
+  val lazyResult : lenv ref = ref lazyNone              (* what the structure expression converted last declares *)
+  val lazyPending : (term * string * string * int * (string * string * bool) list) list ref = ref []   (* the lazy members of the datbind being converted: tyvarseq, tycon, twin, position, constructors *)
+  fun lazyCons (LEnv {cons, ...}) = cons
+  fun lazyStrs (LEnv {strs, ...}) = strs
+  fun lazyTwin (n : string) = n ^ "!"
+  fun lazyAddCon (vid, twin, hasArg) = lazyEnv := LEnv {cons = (vid, (twin, hasArg)) :: lazyCons (!lazyEnv), strs = lazyStrs (!lazyEnv)}
+  fun lazyShadow (vid : string) = if List.exists (fn (v, _) => v = vid) (lazyCons (!lazyEnv)) then lazyAddCon (vid, "", false) else ()
+  fun lazyAddStr (strid, env) = lazyEnv := LEnv {cons = lazyCons (!lazyEnv), strs = (strid, env) :: lazyStrs (!lazyEnv)}
+  fun lazyOpen (LEnv {cons, strs}) = lazyEnv := LEnv {cons = cons @ lazyCons (!lazyEnv), strs = strs @ lazyStrs (!lazyEnv)}
+  (* the entries added since `since` *)
+  fun lazyAdded (since : lenv) : lenv =
+    let val LEnv {cons, strs} = !lazyEnv
+    in LEnv {cons = List.take (cons, List.length cons - List.length (lazyCons since)), strs = List.take (strs, List.length strs - List.length (lazyStrs since))} end
+  (* run f in a scope of its own: what it declares is dropped afterwards and returned *)
+  fun lazyScoped (f : unit -> 'a) : 'a * lenv =
+    let val saved = !lazyEnv
+        val r = f () handle ex => (lazyEnv := saved; raise ex)
+        val added = lazyAdded saved
+    in lazyEnv := saved; (r, added) end
+  (* local d1 in d2 end: d1's declarations are in scope for d2 and dropped after; d2's stay *)
+  fun lazyLocal (f1 : unit -> 'a, f2 : unit -> 'b) : 'a * 'b =
+    let val saved = !lazyEnv
+        val a = f1 () handle ex => (lazyEnv := saved; raise ex)
+        val mark = !lazyEnv
+        val b = f2 () handle ex => (lazyEnv := saved; raise ex)
+        val added = lazyAdded mark
+    in lazyEnv := saved; lazyOpen added; (a, b) end
+  fun lazyStr (env : lenv, path : string list) : lenv option =
+    case path of
+      [] => SOME env
+    | x :: rest => (case List.find (fn (n, _) => n = x) (lazyStrs env) of SOME (_, e) => lazyStr (e, rest) | NONE => NONE)
+  fun idParts (id : term) : string list * string =
+    case deref id of
+      Str v => ([], v)
+    | Con ("long", parts) => (case List.rev (List.map Pretty.id parts) of v :: rp => (List.rev rp, v) | [] => ([], ""))
+    | _ => ([], "")
+  fun lazyLookup (id : term) : (string * bool) option =
+    let val (path, vid) = idParts id
+    in case lazyStr (!lazyEnv, path) of
+         SOME env => (case List.find (fn (n, _) => n = vid) (lazyCons env) of SOME (_, (twin, hasArg)) => if twin = "" then NONE else SOME (twin, hasArg) | NONE => NONE)
+       | NONE => NONE
+    end
+  fun lazyFunctor (funid : string) : lenv = (case List.find (fn (f, _) => f = funid) (!lazyFunctors) of SOME (_, e) => e | NONE => lazyNone)
+  (* the identifier of the twin: the same path, the last component renamed *)
+  fun lazyTwinId (id : term, twin : string) : term =
+    (case deref id of Con ("long", parts) => Con ("long", List.take (parts, List.length parts - 1) @ [Str twin]) | _ => Str twin)
+  (* the suspension $ atexp and the forcing pattern $ atpat of the kernel, as terms *)
+  fun suspExp (pos, a : term) : term = withPos (pos, Con ("exp/$ atexp", [a]))
+  fun forcePat (pos, a : term) : term = withPos (pos, Con ("pat/$ atpat", [a]))
+  (* case exp of $ vid => vid, the paper's force (its section 4.2), vid new *)
+  fun forceExp (pos, e : term) : term =
+    let val v = F.freshName "%force" in F.caseOf (spanOfPos pos, e, [(forcePat (pos, F.atpatOf (F.varPat v)), F.varExp v)]) end
+  (* the four constructor forms *)
+  fun lazyConExp (pos, id, twin, hasArg) : term =
+    let val id' = lazyTwinId (id, twin)
+        val c = withPos (pos, F.expOf (F.con ("atexp/longvid", [id'])))
+    in if hasArg then
+         let val x = F.freshName "%arg"
+         in F.atexpOf (F.fnMatch (spanOfPos pos, [(withPos (pos, F.varPat x), suspExp (pos, F.atexpOf (withPos (pos, F.app (c, F.varExp x)))))])) end
+       else F.atexpOf (suspExp (pos, F.con ("atexp/longvid", [id'])))
+    end
+  fun lazyConPat (pos, id, twin, atpat : term) : term = forcePat (pos, F.atpatOf (withPos (pos, F.con ("pat/longvid atpat", [lazyTwinId (id, twin), atpat]))))
+  fun lazyConAtpat (pos, id, twin) : term = F.atpatOf (forcePat (pos, F.con ("atpat/longvid", [lazyTwinId (id, twin)])))
+  (* the type tyvarseq twin susp of the withtype a lazy datatype gains *)
+  fun suspTy (tvs : term, twin : string, bpos : int) : term =
+    let val args = (case deref tvs of Con ("tys", vs) => List.map (fn v => withPos (bpos, F.con ("ty/tyvar", [v]))) vs | _ => [])
+        val inner = withPos (bpos, F.con ("ty/tyseq longtycon", [Con ("tys", args), Str twin]))
+    in withPos (bpos, F.con ("ty/tyseq longtycon", [Con ("tys", [inner]), Str "susp"])) end
+  (* the conbind with every constructor renamed to its twin, and the constructors *)
+  fun renameConbind (cb : term) : term * (string * string * bool) list =
+    case cb of
+      Con ("@pos", [p, x]) => let val (x', cs) = renameConbind x in (Con ("@pos", [p, x']), cs) end
+    | Con ("conbind/vid <of ty> <| conbind>", [v, oty, oo]) =>
+        let val vid = Pretty.id v
+            val hasArg = (case deref oty of Con ("<>", [_]) => true | _ => false)
+            val (oo', cs) = (case oo of Con ("<>", [r]) => let val (r', cs) = renameConbind r in (Con ("<>", [r']), cs) end | _ => (oo, []))
+        in (Con ("conbind/vid <of ty> <| conbind>", [Str (lazyTwin vid), oty, oo']), (vid, lazyTwin vid, hasArg) :: cs) end
+    | _ => (cb, [])
+  fun typbindChain (entries : (term * string * term * int) list, rest : term) : term =
+    List.foldr (fn ((tvs, tc, ty, bpos), acc) => withPos (bpos, F.con ("typbind/tyvarseq tycon = ty <and typbind>", [tvs, Str tc, ty, (case stripPos' acc of Con ("<>", []) => F.none | _ => F.some acc)]))) rest entries
+
   (* ---- Section 2.9 and 3.5 over the terms, with fromast.sml's wording ---- *)
   fun reject (pos, msg) = raise Rejected (pos, msg)
   fun checkLabels (pos, labels : string list) = (case F.dupOf labels of SOME l => reject (pos, "duplicate record label " ^ l) | NONE => ())
@@ -319,6 +415,7 @@ struct
       | Con ("pat/longvid atpat", [_, a]) => atpatVars (a, pos)
       | Con ("pat/pat : ty", [p', _]) => patVars p'
       | Con ("pat/vid <: ty> as pat", [v, _, p']) => (case deref v of Str s => (s, pos) :: patVars p' | _ => patVars p')
+      | Con ("pat/$ atpat", [a]) => atpatVars (a, pos)
       | _ => []
     end
   and atpatVars (a : term, pos : int) : (string * int) list =
@@ -589,7 +686,7 @@ struct
     if String.isPrefix "dec/infix" name orelse String.isPrefix "dec/nonfix" name then withPos (pos, con ("dec/", []))    (* 2.6: directives are omitted from the rules *)
     else if name = "dec/val tyvarseq valbind" then valDec (pos, ss)
     else
-      let val args = argsOf ss
+      let val args = argsFor (name, ss)
           val raw = con (name, args)
       in
         (* the restrictions of 2.9 and 3.5 and the scoping of 4.6, as fromast.sml checks them *)
@@ -598,9 +695,17 @@ struct
         | "atpat/{ <patrow> }" => (checkLabels (pos, rowLabels (List.hd args)); raw)
         | "ty/{ <tyrow> }" => (checkLabels (pos, rowLabels (List.hd args)); raw)
         | "dec/type typbind" => (checkTypbinds (pos, typbinds (List.hd args)); raw)
-        | "dec/datatype datbind" => (checkDatbinds (pos, datbinds (List.hd args)); raw)
-        | "dec/abstype datbind with dec end" => (checkDatbinds (pos, datbinds (List.hd args)); raw)
-        | "dec/exception exbind" => (checkExbinds (pos, exbinds (List.hd args)); raw)
+        | "dec/datatype datbind" => lazyDatatype (pos, List.hd args, [], NONE, raw)
+        | "dec/abstype datbind with dec end" =>
+            (if List.null (!lazyPending) then () else (lazyPending := []; reject (pos, "not supported by the oracle: abstype lazy (spec/ext/lazy.rs gives no such form)"));
+             checkDatbinds (pos, datbinds (List.hd args)); raw)
+        | "dec/exception exbind" => (checkExbinds (pos, exbinds (List.hd args)); List.app (fn (n, _) => lazyShadow n) (exbinds (List.hd args)); raw)
+        (* the constructor forms of the lazy layer, rewritten where a lazy constructor is used *)
+        | "atexp/longvid" => (case lazyLookup (List.hd args) of SOME (twin, hasArg) => lazyConExp (pos, List.hd args, twin, hasArg) | NONE => raw)
+        | "atpat/longvid" => (case lazyLookup (List.hd args) of SOME (twin, _) => lazyConAtpat (pos, List.hd args, twin) | NONE => raw)
+        | "pat/longvid atpat" => (case args of [id, a] => (case lazyLookup id of SOME (twin, _) => lazyConPat (pos, id, twin, a) | NONE => raw) | _ => raw)
+        | "dec/open longstrid1 ... longstridn" =>
+            (List.app (fn id => case lazyStr (!lazyEnv, (case idParts id of (path, s) => path @ [s])) of SOME env => lazyOpen env | NONE => ()) (case args of [Con ("seq", ids)] => ids | _ => []); raw)
         | "spec/val valdesc" =>
             let val ds = valdescs (List.hd args)
             in checkReserved (ds, false); checkDupSpec (pos, "value", List.map #1 ds); raw end
@@ -618,6 +723,54 @@ struct
             (case args of [_, tvs, _, ty] => (checkTyvarseq (pos, tyvarNames tvs); checkClosed (tyvarNames tvs, ty); raw) | _ => raw)
         | _ => raw
       end
+
+  (* the arguments of a bare production, with the scopes of the lazy constructors (above) where the form opens one *)
+  and argsFor (name : string, ss : slot list) : term list =
+    case name of
+      "atexp/let dec in exp end" => #1 (lazyScoped (fn () => argsOf ss))
+    | "strexp/let strdec in strexp end" => #1 (lazyScoped (fn () => argsOf ss))
+    | "dec/local dec in dec end" => (case ss of [SPh (_, _, a), SPh (_, _, b)] => let val (x, y) = lazyLocal (fn () => termOf a, fn () => termOf b) in [x, y] end | _ => argsOf ss)
+    | "strdec/local strdec in strdec end" => (case ss of [SPh (_, _, a), SPh (_, _, b)] => let val (x, y) = lazyLocal (fn () => termOf a, fn () => termOf b) in [x, y] end | _ => argsOf ss)
+    | "strexp/struct strdec end" => let val (args, env) = lazyScoped (fn () => argsOf ss) in lazyResult := env; args end
+    | "strexp/longstrid" => let val args = argsOf ss in lazyResult := (case args of [id] => (case lazyStr (!lazyEnv, (case idParts id of (path, s) => path @ [s])) of SOME e => e | NONE => lazyNone) | _ => lazyNone); args end
+    | "strexp/funid ( strexp )" => let val args = argsOf ss in lazyResult := (case args of [f, _] => lazyFunctor (Pretty.id f) | _ => lazyNone); args end
+    | "strbind/strid = strexp <and strbind>" =>
+        (case ss of
+           SId (_, _, i) :: SPh (_, _, se) :: rest =>
+             let val seT = termOf se
+                 val _ = lazyAddStr (vidName i, !lazyResult)
+             in Str (vidName i) :: seT :: argsOf rest end
+         | _ => argsOf ss)
+    | "funbind/funid ( strid : sigexp ) = strexp <and funbind>" =>
+        (case ss of
+           SId (_, _, f) :: SId (_, _, st) :: SPh (_, _, sg) :: SPh (_, _, se) :: rest =>
+             let val sgT = termOf sg
+                 val (seT, _) = lazyScoped (fn () => termOf se)
+                 val _ = lazyFunctors := (vidName f, !lazyResult) :: !lazyFunctors
+             in Str (vidName f) :: Str (vidName st) :: sgT :: seT :: argsOf rest end
+         | _ => argsOf ss)
+    | _ => argsOf ss
+
+  (* datatype datbind <withtype typbind> whose datbind has lazy members (the layer's datbind form, which left them in
+     lazyPending): each member tyvarseq tycon = conbind became tyvarseq tycon! = conbind! and the declaration gains
+     withtype tyvarseq tycon = tyvarseq tycon! susp, expanded as Appendix A expands a withtype; the constructors come
+     into scope after the declaration *)
+  and lazyDatatype (pos, db : term, tbs0 : (string list * string * term * int) list, tb0 : term option, plain : term) : term =
+    let val pend = !lazyPending
+        val _ = lazyPending := []
+    in
+      if List.null pend then (checkDatbinds (pos, datbinds db); plain)
+      else
+        let val lazyTbs = List.map (fn (tvs, tc, twin, bpos, _) => (tvs, tc, suspTy (tvs, twin, bpos), bpos)) pend
+            val tbs = tbs0 @ List.map (fn (tvs, tc, ty, bpos) => (tyvarNames tvs, tc, ty, bpos)) lazyTbs
+            val tb = typbindChain (lazyTbs, (case tb0 of SOME t => t | NONE => none))
+            val dbs = datbinds db
+            val _ = (checkDatbinds (pos, dbs); checkTypbinds (pos, tbs);
+                     case F.dupOf (List.map #2 dbs @ List.map #2 tbs) of SOME t => reject (pos, "duplicate type constructor '" ^ t ^ "'") | NONE => ())
+            val d = con ("dec/dec <;> dec", [withPos (pos, con ("dec/datatype datbind", [expandWithtype (db, tbs)])), withPos (pos, con ("dec/type typbind", [tb]))])
+            val _ = List.app (fn (_, _, _, _, cons) => List.app lazyAddCon cons) pend
+        in d end
+    end
 
   and rowLabels (t : term) : string list =
     case deref t of
@@ -655,22 +808,66 @@ struct
       withScope (tvs, occurring, pos, fn tvs' =>
         let
           val binds : (term * term) list ref = ref []
+          (* the lazy members of a rec chain (the layer's val rec lazy): variable, expression, position; taken out of the chain *)
+          val lazyRecs : (string * term * int) list ref = ref []
           fun isFn e = (case stripPos' e of Con ("exp/fn match", _) => true | Con ("exp/exp : ty", [e', _]) => isFn e' | _ => false)
-          fun valbind (t : E.tree, isRec : bool) : term =
+          fun restOf (ss, isRec) = (case optSlot (ss, 0) of SOME (SOME inner) => valbind (phrase (inner, "valbind"), isRec) | _ => NONE)
+          and valbind (t : E.tree, isRec : bool) : term option =
             let val ss = slots t in
               case nameOf t of
-                "valbind/rec valbind" => con ("valbind/rec valbind", [valbind (phrase (ss, "valbind"), true)])
+                "valbind/rec valbind" => (case valbind (phrase (ss, "valbind"), true) of SOME vb => SOME (con ("valbind/rec valbind", [vb])) | NONE => NONE)
+              | "valbind/lazy pat = exp <and valbind>" =>
+                  (* val lazy pat = exp ==> pat = $ (case exp of $ vid => vid); under rec, a member of the val rec lazy form *)
+                  let val p = termOf (phrase (ss, "pat"))
+                      val e = termOf (phrase (ss, "exp"))
+                      val _ = binds := !binds @ [(p, e)]
+                      val ppos = posOr (p, pos)
+                  in
+                    if isRec then
+                      (case patVars p of
+                         [(v, _)] => (case stripPos' p of Con ("pat/atpat", [a]) => (case stripPos' a of Con ("atpat/longvid", _) => () | _ => reject (ppos, "the pattern of a val rec lazy must be a variable"))
+                                                       | _ => reject (ppos, "the pattern of a val rec lazy must be a variable");
+                                      lazyRecs := !lazyRecs @ [(v, e, ppos)])
+                       | _ => reject (ppos, "the pattern of a val rec lazy must be a variable");
+                       restOf (ss, isRec))
+                    else
+                      let val rest = (case restOf (ss, isRec) of SOME r => some r | NONE => none)
+                      in SOME (con ("valbind/pat = exp <and valbind>", [p, suspExp (posOr (e, pos), F.atexpOf (forceExp (posOr (e, pos), e))), rest])) end
+                  end
               | _ =>
                   let val p = termOf (phrase (ss, "pat"))
                       val e = termOf (phrase (ss, "exp"))
                       val _ = if isRec andalso not (isFn e) then reject (posOr (e, pos), "val rec right-hand side must be a function expression") else ()
                       val _ = binds := !binds @ [(p, e)]
-                      val rest = (case optSlot (ss, 0) of SOME (SOME inner) => some (valbind (phrase (inner, "valbind"), isRec)) | _ => none)
-                  in con ("valbind/pat = exp <and valbind>", [p, e, rest]) end
+                      val rest = (case restOf (ss, isRec) of SOME r => some r | NONE => none)
+                  in SOME (con ("valbind/pat = exp <and valbind>", [p, e, rest])) end
             end
           val vb = valbind (vbTree, false)
           val _ = checkValBinds (pos, !binds)
-        in con ("dec/val tyvarseq valbind", [F.tyvarseq tvs', vb]) end)
+          val sp = spanOfPos pos
+          fun valOf' (tvs, vbT) = withPos (pos, con ("dec/val tyvarseq valbind", [F.tyvarseq tvs, vbT]))
+          fun decSeq [] = withPos (pos, con ("dec/", []))
+            | decSeq [d] = d
+            | decSeq (d :: ds) = con ("dec/dec <;> dec", [d, decSeq ds])
+        in
+          case (vb, !lazyRecs) of
+            (SOME vbT, []) => con ("dec/val tyvarseq valbind", [F.tyvarseq tvs', vbT])
+          | (_, recs) =>
+              (* val tyvarseq rec lazy vid1 = exp1 and ... <and valbind> ==> local val vid1' = ref ($ (raise Bind)) and ... in
+                 val tyvarseq vid1 = $ (case vid1' of ref ($ vid'') => vid'') and ... ; <val tyvarseq rec valbind> ;
+                 val _ = (vid1' := $ (case exp1 of $ vid'' => vid'') ; ...) end  (the paper's Figure 5) *)
+              let val cells = List.map (fn (v, e, vpos) => (v, F.freshName "%cell", e, vpos)) recs
+                  val placeholder = suspExp (pos, F.atexpOf (withPos (pos, con ("exp/raise exp", [F.varExp "Bind"]))))
+                  val cellDec = valOf' ([], F.valbindOf (List.map (fn (_, c, _, vpos) => (withPos (vpos, F.varPat c), withPos (vpos, F.app (F.varExp "ref", placeholder)))) cells))
+                  fun readCell (c, vpos) =
+                    let val v = F.freshName "%force"
+                    in suspExp (vpos, F.atexpOf (F.caseOf (spanOfPos vpos, F.varExp c, [(withPos (vpos, con ("pat/longvid atpat", [Str "ref", F.atpatOf (forcePat (vpos, F.atpatOf (F.varPat v)))])), F.varExp v)]))) end
+                  val vidDec = valOf' (tvs', F.valbindOf (List.map (fn (v, c, _, vpos) => (withPos (vpos, F.varPat v), readCell (c, vpos))) cells))
+                  val recDec = (case vb of SOME vbT => [valOf' (tvs', vbT)] | NONE => [])
+                  val assigns = List.map (fn (_, c, e, vpos) => withPos (vpos, F.app (F.varExp ":=", F.tupleExp [F.varExp c, suspExp (vpos, F.atexpOf (forceExp (vpos, e)))]))) cells
+                  val assignDec = valOf' ([], F.valbindOf [(withPos (pos, F.wild), seqOf (sp, assigns))])
+              in withPos (pos, con ("dec/local dec in dec end", [cellDec, decSeq (vidDec :: recDec @ [assignDec])])) end
+        end)
     end
 
   (* an infixed application or construction: the chain flattened, resolved by precedence, built as 2.6 says *)
@@ -690,8 +887,13 @@ struct
         let val opPos = offsetAt i
             val lpos = posOr (l, opPos)
         in
-          if isExp then withPos (lpos, con ("exp/exp atexp", [withPos (opPos, F.expOf (con ("atexp/longvid", [Str s]))), F.atexpOf (F.tupleExp [l, r])]))
-          else withPos (lpos, con ("pat/longvid atpat", [Str s, F.atpatOf (F.tuplePat [l, r])]))
+          if isExp then
+            let val f = (case lazyLookup (Str s) of SOME (twin, hasArg) => withPos (opPos, F.expOf (lazyConExp (opPos, Str s, twin, hasArg)))
+                                                   | NONE => withPos (opPos, F.expOf (con ("atexp/longvid", [Str s]))))
+            in withPos (lpos, con ("exp/exp atexp", [f, F.atexpOf (F.tupleExp [l, r])])) end
+          else (case lazyLookup (Str s) of
+                  SOME (twin, _) => lazyConPat (lpos, Str s, twin, F.atpatOf (F.tuplePat [l, r]))
+                | NONE => withPos (lpos, con ("pat/longvid atpat", [Str s, F.atpatOf (F.tuplePat [l, r])])))
         end
     in resolveInfix (items t, binop) end
 
@@ -714,7 +916,7 @@ struct
       | "atexp/( exp ; ... ; expn ; exp )" => seqOf (sp, vecTerms () @ [ph "exp"])
       | "exp/( exp ; ... ; expn ; exp )" => seqOf (sp, vecTerms () @ [ph "exp"])
       | "atexp/let dec in exp ; ... ; expn end" =>
-          let val d = ph "dec" val es = vecTerms ()
+          let val (d, es) = #1 (lazyScoped (fn () => let val d = ph "dec" in (d, vecTerms ()) end))
           in con ("atexp/let dec in exp end", [d, withPos (pos, seqOf (sp, es))]) end
       | "exp/while exp do exp" =>
           let val v = F.freshName "while"
@@ -754,7 +956,18 @@ struct
               val dbs = datbinds db val tbs = typbinds tb
               val _ = (checkDatbinds (pos, dbs); checkTypbinds (pos, tbs);
                        case F.dupOf (List.map #2 dbs @ List.map #2 tbs) of SOME t => reject (pos, "duplicate type constructor '" ^ t ^ "'") | NONE => ())
-          in con ("dec/dec <;> dec", [withPos (pos, con ("dec/datatype datbind", [expandWithtype (db, tbs)])), withPos (pos, con ("dec/type typbind", [tb]))]) end
+              val plain = con ("dec/dec <;> dec", [withPos (pos, con ("dec/datatype datbind", [expandWithtype (db, tbs)])), withPos (pos, con ("dec/type typbind", [tb]))])
+          in lazyDatatype (pos, db, tbs, SOME tb, plain) end
+      (* the lazy layer: datbind ::= lazy tyvarseq tycon = conbind <and datbind> ==> tyvarseq tycon! = conbind! <and datbind>, the
+         member left in lazyPending for the declaration (lazyDatatype), which gains the withtype and brings the constructors into scope *)
+      | "datbind/lazy tyvarseq tycon = conbind <and datbind>" =>
+          let val tvs = ph "tyvarseq"
+              val tc = vidName (ident (ss, "tycon"))
+              val bpos = posOfTree (phrase (ss, "tyvarseq"))
+              val (cb, cons) = renameConbind (ph "conbind")
+              val _ = lazyPending := !lazyPending @ [(tvs, tc, lazyTwin tc, bpos, cons)]
+              val rest = (case optTerm 0 of SOME inner => some (termOf (phrase (inner, "datbind"))) | NONE => none)
+          in con ("datbind/tyvarseq tycon = conbind <and datbind>", [tvs, Str (lazyTwin tc), cb, rest]) end
       | "dec/abstype datbind withtype typbind with dec end" =>
           let val db = ph "datbind" val tb = ph "typbind" val d = ph "dec"
               val dbs = datbinds db val tbs = typbinds tb
@@ -767,7 +980,9 @@ struct
           let val d = phrase (ss, "strdec")
               (* an empty strdec is spanned from the parenthesis before it (Rune's parser) *)
               val dpos = (case d of E.Node (_, s, e, _) => if s = e then offsetAt (s - 1) else offsetAt s | _ => posOfTree d)
-          in con ("strexp/funid ( strexp )", [Str (vidName (ident (ss, "funid"))), withPos (dpos, con ("strexp/struct strdec end", [termOf d]))]) end
+              val (dT, _) = lazyScoped (fn () => termOf d)
+              val _ = lazyResult := lazyFunctor (vidName (ident (ss, "funid")))
+          in con ("strexp/funid ( strexp )", [Str (vidName (ident (ss, "funid"))), withPos (dpos, con ("strexp/struct strdec end", [dT]))]) end
       | "funbind/funid ( strid : sigexp ) : sigexp = strexp <and funbind>" => funbindAscribed (ss, "strexp/strexp : sigexp", pos)
       | "funbind/funid ( strid : sigexp ) :> sigexp = strexp <and funbind>" => funbindAscribed (ss, "strexp/strexp :> sigexp", pos)
       | "funbind/funid ( spec ) <: sigexp> = strexp <and funbind>" => funbindSpec (ss, "strexp/strexp : sigexp", pos)
@@ -825,7 +1040,9 @@ struct
   (* the structure bindings with an ascription: strid = strexp : sigexp, the ascription at the signature *)
   and strbindAscribed (ss, prod, pos) : term =
     let val sg = phrase (ss, "sigexp") val se = phrase (ss, "strexp")
-        val body = withPos (pos, con (prod, [termOf se, termOf sg]))
+        val seT = termOf se
+        val _ = lazyAddStr (vidName (ident (ss, "strid")), !lazyResult)
+        val body = withPos (pos, con (prod, [seT, termOf sg]))
         val rest = (case optSlot (ss, 0) of SOME (SOME inner) => some (termOf (phrase (inner, "strbind"))) | _ => none)
     in con ("strbind/strid = strexp <and strbind>", [Str (vidName (ident (ss, "strid"))), body, rest]) end
   and funbindAscribed (ss, prod, pos) : term =
@@ -834,7 +1051,9 @@ struct
                                  [("sigexp", _, a), ("sigexp", _, b), ("strexp", _, c)] => (a, b, c)
                                | _ => raise Fail "funbind")
         val sg1T = termOf sg1
-        val body = withPos (pos, con (prod, [termOf se, termOf sg2]))
+        val (seT, _) = lazyScoped (fn () => termOf se)
+        val _ = lazyFunctors := (vidName (ident (ss, "funid")), !lazyResult) :: !lazyFunctors
+        val body = withPos (pos, con (prod, [seT, termOf sg2]))
         val rest = (case optSlot (ss, 0) of SOME (SOME inner) => some (termOf (phrase (inner, "funbind"))) | _ => none)
     in con ("funbind/funid ( strid : sigexp ) = strexp <and funbind>",
             [Str (vidName (ident (ss, "funid"))), Str (vidName (ident (ss, "strid"))), sg1T, body, rest])
@@ -845,9 +1064,11 @@ struct
         val x = F.freshName "%arg"
         val spos = (case specT of E.Node (_, s, e, _) => if s = e then offsetAt (s - 1) else offsetAt s | _ => posOfTree specT)
         val sigT = withPos (spos, con ("sigexp/sig spec end", [termOf specT]))
+        val (seT, _) = lazyScoped (fn () => termOf se)
+        val _ = lazyFunctors := (vidName (ident (ss, "funid")), !lazyResult) :: !lazyFunctors
         val body = (case optSlot (ss, 0) of
-                      SOME (SOME inner) => withPos (pos, con (prod, [termOf se, termOf (phrase (inner, "sigexp"))]))
-                    | _ => termOf se)
+                      SOME (SOME inner) => withPos (pos, con (prod, [seT, termOf (phrase (inner, "sigexp"))]))
+                    | _ => seT)
         val openX = withPos (spos, con ("strdec/dec", [withPos (spos, con ("dec/open longstrid ... longstridn", [Con ("seq", [Str x])]))]))
         val rest = (case optSlot (ss, 1) of SOME (SOME inner) => some (termOf (phrase (inner, "funbind"))) | _ => none)
     in con ("funbind/funid ( strid : sigexp ) = strexp <and funbind>",
@@ -907,14 +1128,27 @@ struct
       val fvTree = phrase (ss, "fvalbind")
       val occurring = tyvarsIn fvTree
       val members = fvalbindMembers fvTree
-      val _ = List.app (fn (name, _, cs) => if List.exists (fn r => r = name) F.reservedVids then reject (#2 (List.hd cs), "'" ^ name ^ "' cannot be rebound") else ()) members
+      val _ = List.app (fn (name, _, cs, _) => if List.exists (fn r => r = name) F.reservedVids then reject (#2 (List.hd cs), "'" ^ name ^ "' cannot be rebound") else ()) members
       val _ = (case F.dupOf (List.map #1 members) of SOME v => reject (pos, "duplicate function name '" ^ v ^ "'") | NONE => ())
+      (* a lazy member (the layer's fun lazy): f x1 ... xn <: ty> = $ (f! x1 ... xn) and the clauses of f!, each body e as
+         case e of $ v => v; the paper's (fun), delay (f_ x1 ... xn) and force e *)
+      fun defs (name, mpos, clauses, false) = [fundef (name, mpos, clauses, fn (_, e) => e)]
+        | defs (name, mpos, clauses, true) =
+            let val twin = lazyTwin name
+                val n = (case clauses of (_, _, pats, _, _) :: _ => List.length pats | [] => 0)
+                val resty = (case clauses of (_, _, _, SOME t, _) :: _ => SOME (termOf t) | _ => NONE)
+                val xs = List.tabulate (n, fn _ => F.freshName "%arg")
+                val call = List.foldl (fn (x, acc) => withPos (mpos, F.app (acc, F.varExp x))) (withPos (mpos, F.varExp twin)) xs
+                val body = suspExp (mpos, F.atexpOf call)
+                val body = (case resty of SOME t => withPos (mpos, con ("exp/exp : ty", [body, t])) | NONE => body)
+                val wrapper = List.foldr (fn (x, acc) => F.fnMatch (spanOfPos mpos, [(withPos (mpos, F.varPat x), acc)])) body xs
+            in [(withPos (mpos, F.varPat name), wrapper), fundef (twin, mpos, clauses, fn (bpos, e) => forceExp (bpos, e))] end
     in
       withScope (tvs, occurring, pos, fn tvs' =>
-        con ("dec/val tyvarseq valbind", [F.tyvarseq tvs', con ("valbind/rec valbind", [F.valbindOf (List.map fundef members)])]))
+        con ("dec/val tyvarseq valbind", [F.tyvarseq tvs', con ("valbind/rec valbind", [F.valbindOf (List.concat (List.map defs members))])]))
     end
-  (* the members of an fvalbind: (name, position of the member, clauses), a clause (name, position, pats, result type, body) *)
-  and fvalbindMembers (t : E.tree) : (string * int * (string * int * E.tree list * E.tree option * E.tree) list) list =
+  (* the members of an fvalbind: (name, position of the member, clauses, under lazy), a clause (name, position, pats, result type, body) *)
+  and fvalbindMembers (t : E.tree) : (string * int * (string * int * E.tree list * E.tree option * E.tree) list * bool) list =
     let val ss = slots t
         val cls = clausesOf (phrase (ss, "fclauses"))
         val (name, cpos, _, _, _) = List.hd cls
@@ -923,8 +1157,11 @@ struct
                   if n <> name then raise Syntax (p, "clauses of '" ^ name ^ "' and '" ^ n ^ "' mixed in one function definition")
                   else if List.length pats <> arity then raise Syntax (p, "clauses of '" ^ name ^ "' have different numbers of arguments")
                   else ()) cls
-        val rest = (case nameOf t of "fvalbind/fclauses and fvalbind" => fvalbindMembers (phrase (ss, "fvalbind")) | _ => [])
-    in (name, cpos, cls) :: rest end
+        val lazy = String.isPrefix "fvalbind/lazy " (nameOf t)
+        val rest = (case nameOf t of "fvalbind/fclauses and fvalbind" => fvalbindMembers (phrase (ss, "fvalbind"))
+                                    | "fvalbind/lazy fclauses and fvalbind" => fvalbindMembers (phrase (ss, "fvalbind"))
+                                    | _ => [])
+    in (name, cpos, cls, lazy) :: rest end
   and clausesOf (t : E.tree) : (string * int * E.tree list * E.tree option * E.tree) list =
     let val ss = slots t
         val c = clauseOf (phrase (ss, "fclause"))
@@ -950,14 +1187,14 @@ struct
     end
   (* Fig. 17 as fromast.sml's fundef: the fn at the member's position, each clause's tuple at its first pattern; an infixed clause
      head's two patterns are one tuple pattern (Rune's parser), at the first of them, or at the parenthesis *)
-  and fundef (name, mpos, clauses) : term * term =
+  and fundef (name, mpos, clauses, wrapBody : int * term -> term) : term * term =
     let
       val n = (case clauses of (_, _, pats, _, _) :: _ => List.length pats | [] => 0)
       val sp = spanOfPos mpos
       fun patTerm (E.Node (~1, s, _, [a, b])) = withPos (offsetAt s, F.tuplePat [patOfAtpat a, patOfAtpat b])
         | patTerm k = patOfAtpat k
       fun patsOf (_, _, pats, _, _) = List.map patTerm pats
-      fun body (_, _, _, resty, e) = (case resty of SOME t => con ("exp/exp : ty", [termOf e, termOf t]) | NONE => termOf e)
+      fun body (_, cpos, _, resty, e) = (case resty of SOME t => con ("exp/exp : ty", [wrapBody (cpos, termOf e), termOf t]) | NONE => wrapBody (cpos, termOf e))
       fun clausePat pats = (case pats of p :: _ => withPos (posOr (p, mpos), F.tuplePat pats) | [] => F.tuplePat [])
       val e =
         if n = 1 then F.fnMatch (sp, List.map (fn c => (List.hd (patsOf c), body c)) clauses)

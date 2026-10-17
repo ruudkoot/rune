@@ -36,9 +36,13 @@ struct
      term.  rebuildCheckers runs once the loader has set phraseClasses. *)
   fun isStatus t = (case t of Con ("v", []) => true | Con ("c", []) => true | Con ("e", []) => true | _ => false)
   fun firstValue (m, p) = (case mapFirst m of NONE => true | SOME (_, v) => p (deref v))
+  (* a thunk of the lazy layer (spec/ext/lazy.rs, `Thunk th ::= (atexp, E)`): the pair of a phrase and an environment,
+     which no value is, so that Mem's codomain Val | Thunk is told apart by the sorts of v and th (rules L4 and L5) *)
+  fun isThunk t = (case t of Con ("tuple", [a, e]) => (case (deref a, deref e) of (Con (c, _), Con ("Env", _)) => String.isPrefix "atexp/" c | _ => false) | _ => false)
   fun checkerOf (sort : string) : term -> bool =
     case sort of
-         "Val" => (fn t' => not (isPack t') andalso not (isFail t'))
+         "Val" => (fn t' => not (isPack t') andalso not (isFail t') andalso not (isThunk t'))
+       | "Thunk" => isThunk
        | "Pack" => (fn t' => isPack t')
        | "FAIL" => (fn t' => isFail t')
        | "ExVal" => (fn t' => (case t' of Atom ("en", _) => true | Con ("tuple", [e, _]) => (case deref e of Atom ("en", _) => true | _ => false) | _ => false))

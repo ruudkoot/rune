@@ -93,7 +93,9 @@ struct
   (* the other sections, kept as data for the backends and the census *)
   type basisEntry = {sem : string, kind : string, name : string, value : term option, text : string}
   type restriction = {name : string, warning : bool, text : string}
-  type derivedForm = {cls : string, text : string}
+  (* a derived form (docs/spec.md, `derived`): its class, its text, and whether its header marks it `context`: a form the
+     reference parser rewrites in context, over productions the grammar has, adding no production of its own *)
+  type derivedForm = {cls : string, text : string, context : bool}
   (* a line of the `parsing` section (docs/spec.md): its kind word (precedence, longest, sequence, level, sharing,
      prefer), the rest of the line (continuation lines joined), and the file *)
   type parsingLine = {kind : string, text : string, file : string}

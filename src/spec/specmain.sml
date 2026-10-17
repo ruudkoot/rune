@@ -741,6 +741,8 @@ struct
         (if !imagePath <> "" then
            let val {static, dynamic, state, ops, literals, prims, fix, finals} = Image.read (!imagePath) handle Image.Image m => die ("runespec: " ^ m ^ " (the image " ^ !imagePath ^ ")\n")
                val () = (literalForms := literals; FromAst.primsUsed := prims; opsTable := ops)
+               (* the basis entries of a layer the image was written without (spec/ext/lazy.rs over the harness's image) *)
+               val (static, dynamic) = Basis.supplement (static, dynamic)
            in ({bs = static, bd = dynamic, s = state, fix = fix, known = prims}, finals) end
          else
            let val (l, finals) = if !basisDir = "" then (l0, []) else loadLibrary (!basisDir, l0)

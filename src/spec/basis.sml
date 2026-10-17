@@ -181,7 +181,44 @@ struct
                 | ("dynamic", "=", n) => one e (fn v => if equal (v, Map ME) then () else raise Entry (n ^ " is not empty"))
                 | (_, "APPLY", b) => one e (fn _ => if isSome (StringMap.find (!B.applyIndex, b)) then () else raise Entry ("no implementation of APPLY(" ^ b ^ ", ...)"))
                 | _ => ()) es
-    in () end
+    in B.tynamesByName := !tynameTable end
+
+  (* A layer's entries over an image written without the layer (specmain.sml, --image: the image of lib/basis is
+     written over the sml97 files and the Rune layer, and replaces the bases built above): a `tyname` the image's static
+     basis lacks is made afresh, after the image has restored the name counter (the one made at build would share its
+     number with a name of the library), its TE0 entries join both bases and its name the T of the static basis, and a
+     VE0 entry the image lacks joins likewise.  The entries the image has are the image's. *)
+  fun supplement (bs : term, bd : term) : term * term =
+    let
+      val es = !P.basis
+      val (_, teS, veS) = B.envParts (case bs of Con ("Basis", [_, _, _, e]) => e | _ => raise Entry "not a basis")
+      fun hasTE n = isSome (mapFind (B.mapTreeOf teS, Str n))
+      fun hasVE n = isSome (mapFind (B.mapTreeOf veS, Str n))
+      val newTys : term list ref = ref []
+      val sTE : (term * term) list ref = ref [] val dTE : (term * term) list ref = ref []
+      val sVE : (term * term) list ref = ref [] val dVE : (term * term) list ref = ref []
+      fun one (e : P.basisEntry) (f : term -> unit) =
+        (case #value e of SOME v => (f v handle Entry m => warn (#sem e ^ " " ^ #kind e ^ " " ^ #name e ^ ": " ^ m ^ " (not built over the image)")) | NONE => ())
+      val _ = List.app (fn e => if hasTE (#name e) then () else one e (fn v =>
+                case v of
+                  Con ("tyname", [Str n, Int k, Str eq]) =>
+                    if List.exists (fn (m, _) => m = n) predeclared then ()
+                    else let val t = newTyName (n, IntInf.toInt k, eq = "equality")
+                         in tynameTable := List.map (fn (m, t') => if m = n then (m, t) else (m, t')) (!tynameTable); newTys := t :: !newTys end
+                | _ => ())) (List.filter (fn e => #sem e = "static" andalso #kind e = "tyname") es)
+      val _ = List.app (fn e =>
+                case (#sem e, #kind e) of
+                  ("static", "TE0") => if hasTE (#name e) then () else one e (fn v => case v of Con ("tuple", [th, ve]) => sTE := !sTE @ [(Str (#name e), Con ("tuple", [resolveFcn th, mapEntries (fn (_, x) => staticEntry x, ve)]))]
+                                                                                   | _ => raise Entry "not (theta, VE)")
+                | ("dynamic", "TE0") => if hasTE (#name e) then () else one e (fn v => dTE := !dTE @ [(Str (#name e), mapEntries (dynEntry, v))])
+                | ("static", "VE0") => if hasVE (#name e) then () else one e (fn v => sVE := !sVE @ [(Str (#name e), staticEntry v)])
+                | ("dynamic", "VE0") => if hasVE (#name e) then () else one e (fn v => dVE := !dVE @ [(Str (#name e), dynEntry (#name e, v))])
+                | _ => ()) es
+      val _ = B.tynamesByName := !tynameTable
+    in
+      if List.null (!newTys) andalso List.null (!sTE) andalso List.null (!sVE) andalso List.null (!dTE) andalso List.null (!dVE) then (bs, bd)
+      else (B.plus (B.plus (bs, setOf (!newTys)), B.envOf (Map ME, mapOf (!sTE), mapOf (!sVE))), B.plus (bd, B.envOf (Map ME, mapOf (!dTE), mapOf (!dVE))))
+    end
 
   val staticE = fn () => B.envOf (Map ME, mapOf (!staticTE), mapOf (!staticVE))
   fun staticBasis () = let val e = staticE () in Con ("Basis", [setOf (!t0 @ B.tynamesOf e), Map ME, Map ME, e]) end
