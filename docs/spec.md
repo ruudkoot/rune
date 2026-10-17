@@ -177,13 +177,17 @@ line (`= strid.* vid`, `subset TyVar`, the `scon ::= integer | ...`
 line) is text for the reader. The reserved words are what tells a
 terminal of the grammar from an undeclared symbol; `modules.rs` adds
 ten more (`:>` among them: without it `>` would close an option in
-`<:> sigexp>`). The identifier classes the loader treats as such are
-fixed in it (`VId`, `LongVId`, `Lab`, `TyCon`, `TyVar`, `StrId`,
-`FunId`, `LongTyCon`, `LongStrId`, `SCon`, `SigId`; `rsparse.sml:155`);
-a class declared under another name is a metavariable but not an
-identifier in a production. `d : Digit` is declared so that `<d>` in
-the fixity directives raises no warning; the loader still reads it as a
-terminal, which no rule reaches.
+`<:> sigexp>`). The identifier classes of the book are fixed in the
+loader (`VId`, `LongVId`, `Lab`, `TyCon`, `TyVar`, `StrId`, `FunId`,
+`LongTyCon`, `LongStrId`, `SCon`, `SigId`; `rsparse.sml:177`), and the
+reference parser knows how their tokens look (`specparse.sml`). Every
+class a `class` line declares is a *lexical class* (`isLexClass`): its
+metavariable is a terminal of a production, as `vid` or `scon` is, and
+the token level of the file the grammar describes decides what matches
+it (the self-specification's `word`, `nl` and the others, *The language
+specified in itself*). `d : Digit` is declared in `metavars`, not here,
+so that `<d>` in the fixity directives raises no warning; the loader
+still reads it as a terminal, which no rule reaches.
 
 ## `grammar`
 
@@ -784,8 +788,8 @@ reader.
 
 **`equality CLASS by METHOD`** declares how equations between objects
 of a class are solved (`Type by unification`, `RowType by
-row-unification`, `Effect by row-unification`). The loader skips the
-line; the unifier is the engine's.
+row-unification`, `Effect by row-unification`). The loader keeps the
+line's text and nothing reads it; the unifier is the engine's.
 
 **`tail rule L[, L ...]`** declares, by label, the dynamic rules the
 engine runs under the tail-call schema of D7 (33 in the sml97 files: 21 in
@@ -1114,10 +1118,88 @@ the book should know what the engine does beside it.
   top-level declaration, those of a `via` type and the overloaded
   identifiers at a library type are replaced by the library's values when
   the declaration crosses into the dynamic semantics, `specmain.sml`).
-* **What the loader fixes silently.** The identifier classes, the
-  injection classes (`Env`, `Type`, `Val`, `Basis`, `Int`), the words
-  that end a term, the literal identifiers (`ref nil true false it =`),
-  and a first set of operation names (`Dom Ran tynames tyvars arity Rec
-  Clos Inter type val APPLY nonexpansive skeleton`) are lists in
-  `rsparse.sml`, not declarations in a file; `<op>` is dropped from the
-  grammar; a label that is not a number is rule 0.
+* **What the loader fixes silently.** The identifier classes of the
+  book, the injection classes (`Env`, `Type`, `Val`, `Basis`, `Int`),
+  the words that end a term, the literal identifiers (`ref nil true
+  false it =`), and a first set of operation names (`Dom Ran tynames
+  tyvars arity Rec Clos Inter type val APPLY nonexpansive skeleton`) are
+  lists in `rsparse.sml`, not declarations in a file; `<op>` is dropped
+  from the grammar; a label that is not a number is rule 0. The
+  self-specification names the injection classes and the turnstile's
+  subscripts as lexical classes and lists the rest in its notes.
+
+## The language specified in itself
+
+    bin/runespec spec/runespec/runespec.rs --check-spec
+    bin/runespec spec/runespec/runespec.rs --self-parse FILE.rs ... [--parse-report] [--count]
+    sh scripts/check-spec-self.sh            # every spec file in the tree; part of make check-spec
+
+`spec/runespec/runespec.rs` is this page's language written in itself
+(M12 and D14 of the roadmap; `spec/notes/M12-self.md` has the census and
+the measurements). Its `syntax` section declares the lexical classes of
+a `.rs` file (a word, a number, a string, a symbol, a reserved word, the
+layout tokens `indent`, `nl`, `gap` and `dashes`, and three the loader
+reads by position: `lt` and `gt` for the option brackets, which a
+production cannot name since the loader reads `< ... >` in a production
+as an option, `bar` for the alternative separator, `turn` for `STAT` and
+`DYN` after a turnstile, `inj` for the five words that inject); its
+`grammar` is the file and every section kind's line forms as the loader
+accepts them, from `spec NAME [extends NAME]` to the three subsections of
+`basis`, with a rule's body as one line of premises separated by gaps,
+the dashes, the conclusion and the note; its `parsing` section settles
+its own ambiguities (a structured line over a line of text, the family
+markers glued to the premise before them, `in` before a class as an
+injection, `or` to the right). Its `objects` are a loaded
+specification's data (a rule, its premises tagged by kind, a judgement
+form with its inputs and outputs, the premise table), its static
+semantics is the mode analysis of `rsparse.sml` as inference rules over
+a rule's body, `S |- body => K, F` (the kinds of the premises and the
+fresh outputs; rules M1-M28, with the tail shape as T1), and its dynamic
+semantics is the engine's search as rules over goals, `S, J, ins |-
+phrase => outs` (rules E1-E17: a goal is derived by a rule whose
+conclusion unifies with it, in rule order, the premises left to right by
+their kinds, under the state and exception conventions, which are its
+`convention` lines; premise-prefix sharing, the first derivation of the
+dynamic semantics, the tail-call schema, the rule index and the pending
+conditions are its `reading`s, each with its `engine` word). It loads
+with 0 loader warnings, 0 mode warnings and 0 undetermined outputs: its
+own rules mode-check.
+
+**The check.** `--self-parse FILE.rs ...` reads each file with the
+parser M6's generator builds from the self-specification's grammar
+(`src/spec/selfparse.sml`: the token level is the loader's lexer with the
+loader's layout, the Earley parser and the filters are `specgrammar.sml`'s
+and `earley.sml`'s), then loads the same files with the hand-written
+loader and compares the two on the structure both produce: the sections
+in order, each rule's label, name, class hint, premise texts after gap
+splitting and conclusion text (in the instance with every option present,
+the `after` premises last as the loader orders them), each production's
+class and symbols, each define head, each judgement form (its class, the
+metavariables of each input and output, its conventions, its title), each
+execution line table by table and each parsing line. It prints
+`self-parse: FILE: agree` per file or the first difference, with exit
+status 1; `--parse-report` prints the parse report of each file under the
+self-grammar (the trees under the grammar and after each kind of
+declaration, and which of its eight known ambiguities the tree
+exhibits), `--count` the tokens and the time on standard error. Every
+`.rs` file in the tree agrees (`scripts/check-spec-self.sh` groups them
+as the loader loads them and refuses a file it did not check).
+
+**What the self-specification does not cover, and why.** The term
+language inside a premise: a premise is a sequence of tokens with
+balanced brackets here, split into the shapes the mode analysis tells
+apart (an equation, `notin`, `>`, `in`, the two Modules forms, `forall`,
+an iterated family, `or`), where the loader reads a term into the
+constructors of `rsparse.sml:402` (*Terms*, above); the options of a
+rule's text are bracket groups, which the loader expands into instances
+before it reads the premises, so the rules of the mode system are over the
+premises of an instance. The engine's data structures (the environment
+of slots, the compiled calls, the trail, the frames of the tail-call
+schema, the rule index) and the builtins (unification, the skeletons,
+the fresh-name counters, the book's operations by their implementations)
+are the operations its `define` lines declare `builtin`, each with the
+code it stands for in its comment: the text says what they do, not how.
+The layers' composition (`extends`, `replaces`), the `where` bodies of
+defines, the `basis` values and the readings' prose are text to it, as
+they are to the loader. What the loader does that the text does not say
+is listed in `spec/notes/M12-self.md`.

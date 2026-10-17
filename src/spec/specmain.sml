@@ -43,6 +43,7 @@ struct
   val parser = ref "spec"              (* --parser spec|rune: the reference parser of the spec, or Rune's parser over fromast.sml *)
   val parseReport = ref false          (* --parse-report *)
   val parseCompare = ref false         (* --parse-compare *)
+  val selfParse : string list option ref = ref NONE   (* --self-parse FILE.rs ...: the files read by the parser generated from the self-specification (M12, selfparse.sml) *)
   val latexDoc = ref false             (* --latex: the document of latex.sml, written under --out DIR (default spec/generated/doc) *)
   val bookSources = ref ""             (* --book-sources DIR: the book's LaTeX sources, read by path; else $RUNESPEC_BOOK_SOURCES *)
   val bookProse = ref false            (* --book-prose: the book's comment paragraphs, pulled from the sources (never committed) *)
@@ -668,6 +669,10 @@ struct
         | parse ("--parser" :: p :: r, acc, oa) = (if p = "spec" orelse p = "rune" then parser := p else die "runespec: --parser takes spec or rune\n"; parse (r, acc, oa))
         | parse ("--parse-report" :: r, acc, oa) = (parseReport := true; parse (r, acc, oa))
         | parse ("--parse-compare" :: r, acc, oa) = (parseCompare := true; parse (r, acc, oa))
+        | parse ("--self-parse" :: r, acc, oa) =
+            (* the .rs files after it are the files checked, not spec files to load; the options among them are read *)
+            let val (files, opts) = List.partition (fn a => String.isSuffix ".rs" a) r
+            in selfParse := SOME files; parse (opts, acc, oa) end
         | parse ("--oracle" :: r, acc, oa) = (oracle := true; (List.rev acc, r))
         | parse (x :: r, acc, oa) = parse (r, x :: acc, oa)
       val (files, oargs) = parse (args, [], [])
@@ -690,6 +695,15 @@ struct
       val () = SpecGrammar.build ()
       val () = List.app RsParse.warn (List.rev (!SpecGrammar.warnings))
       val () = initLiteralForms ()
+      (* --self-parse: the loaded files are the self-specification; the files named are parsed with its grammar and
+         compared with the loader's reading of them (selfparse.sml); --parse-report prints the parse report of each,
+         --count the tokens and the time on standard error *)
+      val () = (case !selfParse of
+                  NONE => ()
+                | SOME files =>
+                    let val _ = if List.null files then die "runespec: --self-parse needs the .rs files to check\n" else ()
+                        val ok = SelfParse.run {files = files, report = !parseReport, count = !count, print = print, eprint = eprint}
+                    in TextIO.flushOut TextIO.stdOut; TextIO.flushOut TextIO.stdErr; OS.Process.exit (if ok then OS.Process.success else OS.Process.failure) end)
       val () = if !layersOnly then (layersReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
       val () = if !checkSpec then (checkSpecReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
       val () = if !holRules = "" then ()

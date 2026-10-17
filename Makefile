@@ -587,7 +587,9 @@ check-layouts:
 # whose explained differences are tests/spec/parse-differences.txt), and the
 # or-pattern layer's programs through the oracle with the layer loaded
 # (tests/spec/ext/run-ext.sh); the loader check covers the Rune layer and
-# each extension over the sml97 files.
+# each extension over the sml97 files, and the self-specification
+# spec/runespec/runespec.rs (M12), whose generated parser must read every
+# spec file in the tree as the loader does (scripts/check-spec-self.sh).
 # The census of the sml97 files runs on bin/runespec, the interpreter
 # compiled by the self-hosted compiler and run on runevm, so that make
 # check exercises that build; the five other censuses (the Rune layer and
@@ -600,6 +602,7 @@ check-layouts:
 SPEC_SML97 := spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs
 SPEC_RUNE := spec/rune/rune.rs
 SPEC_EXT := $(wildcard spec/ext/*.rs)
+SPEC_SELF := spec/runespec/runespec.rs
 SPEC_HOL_RULES := 1-15,17,20,26,28,29
 SPEC_IMAGE := tests/out/spec/basis.img
 RUNESPEC ?= bin/runespec-mlton
@@ -637,13 +640,14 @@ check-spec: bin/runespec-mlton bin/runespec $(RUNESPEC) vm
 	@bin/runespec-mlton --gen-apply spec/prims.txt > tests/out/spec/prims_apply.sml
 	@cmp -s tests/out/spec/prims_apply.sml src/spec/prims_apply.sml || { echo "check-spec: src/spec/prims_apply.sml is not what runespec --gen-apply gives: run make spec"; exit 1; }
 	@echo "check-spec: src/spec/prims_apply.sml is what runespec --gen-apply gives"
-	@bin=bin/runespec; for files in "$(SPEC_SML97)" "$(SPEC_SML97) $(SPEC_RUNE)" $(foreach e,$(SPEC_EXT),"$(SPEC_SML97) $(e)"); do \
+	@bin=bin/runespec; for files in "$(SPEC_SML97)" "$(SPEC_SML97) $(SPEC_RUNE)" $(foreach e,$(SPEC_EXT),"$(SPEC_SML97) $(e)") "$(SPEC_SELF)"; do \
 	  $$bin $$files --check-spec > tests/out/spec/check-spec.out || { echo "check-spec: the loader failed on $$files"; exit 1; }; \
 	  bin=$(RUNESPEC); \
 	  grep '^warnings: 0 loader' tests/out/spec/check-spec.out > /dev/null || \
 	    { echo "check-spec: loader warnings on $$files:"; grep '^  warning:' tests/out/spec/check-spec.out; exit 1; }; \
 	  echo "check-spec: $$files: $$(grep '^warnings:' tests/out/spec/check-spec.out)"; \
 	done
+	RUNESPEC=$(RUNESPEC) sh scripts/check-spec-self.sh
 	@rm -rf tests/out/spec/hol && mkdir -p tests/out/spec/hol
 	@bin/runespec-mlton $(SPEC_SML97) --hol $(SPEC_HOL_RULES) --out tests/out/spec/hol > /dev/null
 	@for f in SpecPreludeScript.sml SpecObjScript.sml SpecRulesScript.sml; do \
