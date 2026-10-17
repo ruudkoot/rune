@@ -120,6 +120,7 @@ struct
   val judgs : jdecl list ref = ref []
   val rules : rule list ref = ref []
   val readings : reading list ref = ref []
+  val replaced : (string * reading * reading) list ref = ref []     (* a layer's replaced readings: the layer, the reading replaced, the one that replaces it (--deviations) *)
   val restrictions : restriction list ref = ref []
   val derived : derivedForm list ref = ref []
   val parsing : parsingLine list ref = ref []                (* the `parsing` section: what the reference parser reads beyond the grammar *)
@@ -1169,9 +1170,35 @@ struct
          let fun go ((Id "rule", _) :: (Num n, _) :: (Id suffix, _) :: r) = (Int.toString n ^ suffix) :: go r
                | go ((Id "rule", _) :: (Num n, _) :: r) = Int.toString n :: go r
                | go ((Id "rule", _) :: (Id l, _) :: r) = l :: go r
+               | go ((Sym ";", _) :: _) = []
                | go (_ :: r) = go r
                | go [] = []
-         in exempt := go rest end
+             (* `; also over the ... judgements X, Y and Z`: a layer extends the convention to judgements declared without
+                it (spec/ext/lazy.rs: the pattern judgements, since rule L5 evaluates while matching); the phrase classes
+                named after the `;` are the judgements of the current semantics, which gain the packet p in their result *)
+             fun also [] = []
+               | also ((Sym ";", _) :: r) = List.mapPartial (fn (Id c, _) => if isPhraseClass c then SOME c else NONE | _ => NONE) r
+               | also (_ :: r) = also r
+             val extra = also rest
+             val sem = !curSem
+             fun addPacket (outs : term list) : term list =
+               List.map (fn t => case t of
+                                   Con (n, []) => if String.isPrefix "$" n andalso not (List.exists (fn p => p = "p") (unionParts n))
+                                                  then (case List.rev (unionParts (String.extract (n, 1, NONE))) of
+                                                          "FAIL" :: rest => Con ("$" ^ String.concatWith "/" (List.rev rest @ ["p", "FAIL"]), [])
+                                                        | parts => Con ("$" ^ String.concatWith "/" (List.rev parts @ ["p"]), []))
+                                                  else t
+                                 | _ => t) outs
+         in exempt := go rest;
+            List.app (fn c =>
+              if List.exists (fn j => #sem j = sem andalso #cls j = c) (!judgs) then
+                (judgs := List.map (fn j => if #sem j = sem andalso #cls j = c andalso not (#packets j)
+                                            then {sem = #sem j, cls = #cls j, ins = #ins j, outs = addPacket (#outs j), state = #state j, packets = true,
+                                                  title = #title j, key = #key j, file = #file j}
+                                            else j) (!judgs);
+                 logAdd ("convention packets over " ^ sem ^ "/" ^ c))
+              else warn ("convention packets: no judgement of the class " ^ c ^ " in the " ^ sem ^ " semantics")) extra
+         end
      | (Id "convention", _) :: (Id "effect", _) :: _ => ()
      | (Id "convention", _) :: (Id kind, _) :: _ => warn ("convention of an unknown kind `" ^ kind ^ "` (state, packets, effect): " ^ String.concatWith " " (String.tokens Char.isSpace header))
      | _ => warn ("convention without a kind: " ^ String.concatWith " " (String.tokens Char.isSpace header)))
@@ -1200,11 +1227,23 @@ struct
         val name = String.concatWith " " nameWords
         val title = quoted h
         val body = List.filter (fn l => String.size (String.concat (String.tokens Char.isSpace l)) > 0) (#body it)
-        val (engine, body) = (case body of
-                                l :: rest => (case String.tokens Char.isSpace l of ["engine", w] => (w, rest) | _ => ("", body))
-                              | [] => ("", body))
+        (* the leading lines `engine WORD`, `section TEXT`, `programs NAMES` and `book TEXT`, in any order, before the prose
+           (docs/spec.md, `reading`): the engine's form, the book's section or rule, the programs that show the reading
+           (the Deviations table of M10, --deviations), and, for a reading a layer adds, the book's own position *)
+        fun heads (ls, acc as (e, sc, pr, bk)) =
+          (case ls of
+             l :: rest =>
+               (case String.tokens Char.isSpace l of
+                  ["engine", w] => heads (rest, (w, sc, pr, bk))
+                | "section" :: ws => heads (rest, (e, String.concatWith " " ws, pr, bk))
+                | "programs" :: ws => heads (rest, (e, sc, String.concatWith " " ws, bk))
+                | "book" :: ws => heads (rest, (e, sc, pr, String.concatWith " " ws))
+                | _ => (acc, ls))
+           | [] => (acc, ls))
+        val ((engine, section, programs, book), body) = heads (body, ("", "", "", ""))
         fun show (r : reading) = #name r ^ " \"" ^ #title r ^ "\"" ^ (if #engine r = "" then "" else " (engine " ^ #engine r ^ ")")
-        val new = {name = name, title = title, text = String.concatWith "\n" body, engine = engine, layer = !curLayer}
+        val new = {name = name, title = title, text = String.concatWith "\n" body, engine = engine,
+                   section = section, programs = programs, book = book, layer = !curLayer}
         val oldName = (case old of SOME oldN => oldN | NONE => name)
         val existing = List.find (fn r => #name r = oldName) (!readings)
     in
@@ -1213,17 +1252,25 @@ struct
       | (_, SOME r) =>
           if #layer r = !curLayer then fail ("reading " ^ oldName ^ " is declared twice in layer " ^ !curLayer)
           else (readings := List.map (fn r' => if #name r' = oldName then new else r') (!readings);
+                replaced := !replaced @ [(!curLayer, r, new)];
                 logLayer ("reading", show r ^ " (" ^ #layer r ^ ")", show new))
       | (NONE, NONE) => (readings := !readings @ [new]; logAdd ("reading " ^ show new))
     end
   (* the engine word of the reading in force whose name begins with a prefix ("8." for 8.interactive / 8.batch) *)
   fun engineWord (prefix : string) : string =
     (case List.find (fn r => String.isPrefix prefix (#name r) andalso #engine r <> "") (!readings) of SOME r => #engine r | NONE => "")
+  (* the engine word of the reading in force among several names (E.default, which the Rune layer replaces by E.topdec) *)
+  fun engineWordOf (names : string list) : string =
+    (case List.find (fn r => List.exists (fn n => n = #name r) names andalso #engine r <> "") (!readings) of SOME r => #engine r | NONE => "")
 
+  (* `derived CLASS FORM ==> EQUIVALENT "note"`, or `derived CLASS context FORM ==> ...` for a form the reference parser
+     rewrites in context over productions the grammar has (spec/ext/lazy.rs: val rec with lazy members, the constructors
+     of a lazy datatype), which adds no production (specgrammar.sml) *)
   fun parseDerived (it : item) =
     let val words = String.tokens Char.isSpace (#header it)
         val cls = (case words of _ :: c :: _ => c | _ => "")
-    in derived := !derived @ [{cls = cls, text = String.concatWith "\n" (#header it :: #body it)}];
+        val context = (case words of _ :: _ :: "context" :: _ => true | _ => false)
+    in derived := !derived @ [{cls = cls, text = String.concatWith "\n" (#header it :: #body it), context = context}];
        logAdd ("derived " ^ String.concatWith " " (String.tokens Char.isSpace (#header it))) end
 
   (* the `parsing` section (docs/spec.md): one declaration per line, `KIND TEXT`, a line that begins with none of the
@@ -1530,7 +1577,7 @@ struct
   fun reset () =
     (classOfTbl := []; metaTbl := []; phraseClasses := [];
      funNames := ["Dom", "Ran", "tynames", "tyvars", "arity", "Rec", "Clos", "Inter", "type", "val", "APPLY", "nonexpansive", "skeleton"];
-     constNames := []; reservedWords := []; syntaxClasses := []; prods := []; judgs := []; rules := []; readings := [];
+     constNames := []; reservedWords := []; syntaxClasses := []; prods := []; judgs := []; rules := []; readings := []; replaced := [];
      restrictions := []; derived := []; parsing := []; defines := []; basis := []; conventions := []; fixityLines := [];
      modes := []; premTable := []; recursiveTable := []; equalityLines := []; stateClass := "State"; exempt := [];
      tailDeclared := []; curSem := "static"; warnings := []; modeViolations := []; specNames := []; files := [];

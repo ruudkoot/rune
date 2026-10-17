@@ -920,6 +920,17 @@ reading 87.free "a free type variable at top level is an error"
   condition, as does an explicit type variable rules 15 and 26 could not
   generalise (the calibration's err.toplevel_tyvar).  HaMLet refuses likewise
   and adds, as intended but not stated, that no undetermined type remains.
+  A functor's result is part of F: rule 89's tyvars B'' = {} reaches into
+  the result signature of a functor declaration, so `functor F () = struct
+  val id = (fn x => x) (fn x => x) end` is rejected at the declaration (its
+  id's type holds a type variable the value restriction left undetermined),
+  as Rune rejects it (ty.infer.valuerestriction, kind toplevel-free-tyvar);
+  the layer takes the rule's text, which Rune and the book agree on.  HaMLet
+  reads its undetermined-types check per top-level declaration without
+  looking into a functor's result, lets the declaration through and fails
+  at the second application (`B.id true`, type mismatch), Rossberg's
+  Section 5.7 principality item: the corpus's minor_functor_principal, a
+  difference of kind and place, not of verdict.
 
 (* --------------------------------------------------------------------- *)
 (* restriction  3.5 Syntactic restrictions of Modules and Figure 8's       *)

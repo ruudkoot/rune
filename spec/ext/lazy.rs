@@ -127,9 +127,15 @@ rule L5 "forcing pattern, unevaluated suspension"
 (* (its section 4.2): force is neither a reserved word nor a value of the *)
 (* basis, and a program defines fun force ($ x) = x when it wants one     *)
 (* (SML/NJ's SMLofNJ.Susp.force is a library function on another type).  *)
+(* Each form is read by the reference parser (docs/spec.md, `derived`):  *)
+(* a one-line form is a production of its class, the fvalbind form gives *)
+(* the lazy member of Figure 21 as Figure 17's gives its clauses, and a   *)
+(* form marked `context` adds no production: the parser rewrites it over *)
+(* productions the grammar has (val rec with lazy members; a constructor *)
+(* of a lazy datatype, decided by the datatype it was declared in).       *)
 (* --------------------------------------------------------------------- *)
 
-derived valbind  lazy pat = exp <and valbind>     ==> pat = $ ( case exp of $ vid => vid ) <and valbind>   "vid new; the paper's val lazy x = e ==> val x = delay (force e): exp has a suspension type, and pat matches a suspension"
+derived valbind  lazy pat = exp <and valbind>     ==> pat = $ ( case exp of $ vid => vid ) <and valbind>   "vid new; the paper's val lazy x = e ==> val x = delay (force e): exp has a suspension type, and pat matches a suspension; under rec, a member of the val rec lazy form below"
 derived fvalbind                                                                                      "m, n >= 1; vid1 ... vidn, vid', vid'' distinct and new; the paper's (fun): f x1 ... xn = delay (f_ x1 ... xn) and f_ p = force e"
      lazy <op> vid atpat11 ... atpat1n <: ty> = exp1
    | <op> vid atpat21 ... atpat2n <: ty> = exp2
@@ -144,8 +150,9 @@ derived fvalbind                                                                
        <and fvalbind>
 (* lazy is per member of an and-chain: fun f ... and lazy g ... delays g only (the paper's section 2.3, "fun lazy works
    better than lazy fun when only some of mutually recursive functions are lazy").  A call f a evaluates a and returns
-   the suspension $ (f' a) at once; the clauses of f' run, and their patterns match, when it is forced. *)
-derived dec                                                                                           "m >= 1, n >= 0; vid1' ... vidm' and vid'' new; the paper's Figure 5, with the cells read by a ref pattern"
+   the suspension $ (f' a) at once; the clauses of f' run, and their patterns match, when it is forced.  The parser
+   reads the member production fvalbind ::= lazy fclauses <and fvalbind> from this form, beside Figure 21's. *)
+derived dec context                                                                                   "m >= 1, n >= 0; vid1' ... vidm' and vid'' new; the paper's Figure 5, with the cells read by a ref pattern"
      val tyvarseq rec lazy vid1 = exp1 and ... and lazy vidm = expm <and valbind>
    ==> local val vid1' = ref ( $ ( raise Bind ) ) and ... and vidm' = ref ( $ ( raise Bind ) )
        in val tyvarseq vid1 = $ ( case vid1' of ref ( $ vid'' ) => vid'' ) and ... and vidm = $ ( case vidm' of ref ( $ vid'' ) => vid'' ) ;
@@ -155,17 +162,23 @@ derived dec                                                                     
 (* The lazy members may stand anywhere among the strict ones of the chain (valbind: the n function bindings of
    Figure 5, each a fn by restriction 2.9.rec, which the lazy members escape by this rewrite); vidi is a variable,
    as every pattern of a val rec is.  raise Bind stands for the paper's raise BlackHole: the cell is assigned before
-   any vidi can be forced, so the placeholder is never evaluated (reading Lazy.rec). *)
-derived dec    datatype datbind1 and lazy tyvarseq tycon = conbind and datbind2   ==> datatype datbind1 and tyvarseq tycon' = conbind' and datbind2 withtype tyvarseq tycon = tyvarseq tycon' susp   "tycon' new; conbind' is conbind with every vid renamed to a new vid'; datbind1 and datbind2 may be absent; each lazy member of the chain is so rewritten, and the withtype joins an existing one"
-derived atexp  <op> longvid                       ==> ( fn vid' => $ ( longvid' vid' ) )              "longvid a constructor with `of ty` of a lazy datatype, longvid' its new name, vid' new: strict in its argument, suspended in its construction (the paper's (constructor))"
-derived atexp  <op> longvid                       ==> ( $ longvid' )                                  "longvid a constructor without `of ty` of a lazy datatype, longvid' its new name"
-derived pat    <op> longvid atpat                 ==> $ ( longvid' atpat )                            "longvid a constructor with `of ty` of a lazy datatype: forced when matched (the paper's (destructor), on the pattern so that it applies nested)"
-derived atpat  <op> longvid                       ==> ( $ longvid' )                                  "longvid a constructor without `of ty` of a lazy datatype"
-(* The four constructor forms are context-sensitive: which longvid is rewritten depends on the datatype it was
+   any vidi can be forced, so the placeholder is never evaluated (reading Lazy.rec).  The form is written over the
+   productions valbind ::= rec valbind and the lazy valbind above, in context: a val whose rec chain has lazy members. *)
+derived datbind  lazy tyvarseq tycon = conbind <and datbind>   ==> tyvarseq tycon' = conbind' <and datbind>   "tycon' new; conbind' is conbind with every vid renamed to a new vid'; the datatype declaration gains withtype tyvarseq tycon = tyvarseq tycon' susp, joining an existing withtype; each lazy member of the chain is so rewritten"
+derived atexp context  <op> longvid               ==> ( fn vid' => $ ( longvid' vid' ) )              "longvid a constructor with `of ty` of a lazy datatype, longvid' its new name, vid' new: strict in its argument, suspended in its construction (the paper's (constructor))"
+derived atexp context  <op> longvid               ==> ( $ longvid' )                                  "longvid a constructor without `of ty` of a lazy datatype, longvid' its new name"
+derived pat context    <op> longvid atpat         ==> $ ( longvid' atpat )                            "longvid a constructor with `of ty` of a lazy datatype: forced when matched (the paper's (destructor), on the pattern so that it applies nested)"
+derived atpat context  <op> longvid               ==> ( $ longvid' )                                  "longvid a constructor without `of ty` of a lazy datatype"
+(* The datatype form is the paper's Figure 4 with the withtype of Appendix A in place of its type abbreviation: a
+   datatype lazy T = C of t declares the strict twin T' = C' of t withtype T = T' susp, so that a value of type
+   tyvarseq tycon is a suspension and the twin is the type of what it is forced to; nothing else of the datatype is
+   lazy.  The four constructor forms are context-sensitive: which longvid is rewritten depends on the datatype it was
    declared in (the paper's section 5: SML/NJ marks the constructors as lazy in the static environment and expands
-   after fixity resolution).  Nothing of the datatype is lazy but its constructors' results: a value of type
-   tyvarseq tycon is a suspension, and the strict twin tycon' is the type of what it is forced to.  A program sees
-   neither tycon' nor longvid' (SML/NJ prints them as t! and shows $ in its messages).  abstype lazy is not given. *)
+   after fixity resolution).  The parser keeps the lazy constructors in scope as it rewrites, with the scopes of
+   2.6 and 3.3 (let, local, struct and a functor body end one; a structure binding, open and a functor application
+   carry them) and rewrites a use where it reaches it.  A program sees neither tycon' nor longvid' (SML/NJ prints
+   them as t! and shows $ in its messages; the parser names them tycon! and vid!, which no program can write).
+   abstype lazy is not given, nor datatype lazy in a specification. *)
 
 (* --------------------------------------------------------------------- *)
 (* Appendices C and D  The basis: the type name and its type structure     *)
@@ -278,5 +291,7 @@ reading 4.7.suspension "a suspension is non-expansive when its body is"
    8 derived forms; 3 basis entries (1 tyname, 2 TE0); 1 premise kind (fresh a) and 1 tail line; 6 readings; the
    exception convention extended to the three pattern judgements (1 convention line).  No rule of core.rs is edited:
    rule 148 and the match rules stand, Rec and rule 126 stand (a thunk is a value), and 4.7's nonexpansive gains a
-   clause by reading.  For the engine at M11: the derived forms of lazy datatypes are context-sensitive (above);
-   fromast.sml or the M6 parser must know the lazy constructors; the pattern judgements must carry packets. *)
+   clause by reading.  What the engine needed at M11 (spec/notes/M11-lazy.md): the convention line expanded over
+   the three pattern judgements, the class Thunk told from Val by the unifier's sorts (so that L4 takes a value and
+   L5 a thunk), the nonexpansive clause, susp resolved to the type name of its basis entry (and the entries joined to
+   the image's bases), and the parser's rewriting of the context-sensitive forms with the lazy constructors in scope. *)

@@ -255,7 +255,10 @@ its new constructor names, the clauses of `fun lazy`), which no
 production reads, and the four constructor forms restate productions of
 the grammar (the census says so: "5 not read"). M11, which gives the
 engine the kernel, is where those forms get their rewriting; the
-parser's part for the kernel is in place.
+parser's part for the kernel is in place. (Since M11 they parse: the
+layer's derived lines are productions or `context` forms, and the ten
+programs are listed in `tests/spec/parse-differences.txt` as an extension
+Rune's parser rejects; `spec/notes/M11-lazy.md`.)
 
 ## check-spec
 

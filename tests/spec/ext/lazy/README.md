@@ -14,14 +14,18 @@ functor and two structures: what `spec/sml97/prelude.sml` gives the oracle.
 None expects a warning, an exit status other than 0 or anything on standard
 error, so `.expected` is the whole contract, as for `tests/lang`.
 
-The oracle does not run them yet: the engine's part of M11 (the kernel
-rules in the engine, the derived forms in `fromast.sml` or the parser of
-M6, packets through the pattern judgements) is what makes
+The oracle runs them since M11 (the kernel rules in the engine, the
+derived forms in the reference parser of M6, packets through the pattern
+judgements: `spec/notes/M11-lazy.md`):
 
     bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs spec/rune/rune.rs spec/ext/lazy.rs tests/spec/ext/lazy/PROG.sml --oracle
 
-print the `.expected`.  Until then the layer is composed and checked only
-(`spec/ext/README.md`).
+prints the `.expected` of each, and
+
+    sh tests/spec/ext/run-ext.sh tests/spec/ext/lazy spec/ext/lazy.rs
+
+judges all ten as `tests/lang` programs over the image of the library (a
+step of `make check-spec`): passed 10, failed 0.
 
 ## How the expected outputs were made
 

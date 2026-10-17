@@ -13,7 +13,7 @@ each by the command beside it.
 
 ## The file
 
-`spec/runespec/runespec.rs` is 816 lines, in the shape of `core.rs`: a
+`spec/runespec/runespec.rs` is 829 lines, in the shape of `core.rs`: a
 banner, `syntax`, `grammar`, `parsing`, then `semantics static` with the
 objects, metavariables, defines, judgements and rules of the mode system,
 then `semantics dynamic` with the objects, defines, judgements,
@@ -26,10 +26,10 @@ The census, `bin/runespec spec/runespec/runespec.rs --check-spec`:
 | part | count |
 |---|---|
 | lexical classes (`syntax`, `class` lines) | 15: `word`, `num`, `string`, `sym`, `kw`, `any`, `lt`, `gt`, `inj`, `bar`, `turn`, `indent`, `nl`, `gap`, `dashes`; `any` is the catch-all of the lines kept as text, and `lt`, `gt`, `bar`, `turn` and `inj` are decided by position or by the loader's lists (below) |
-| reserved words and symbols | 62 words (the 17 section keywords, the words of the line forms, the relation words of a side condition), 20 symbols |
-| grammar | 71 phrase classes, 248 productions (66 named): the file and its header 3, the sections 18, the lines of each section kind (syntax 6, grammar 37 with the symbols of a production, objects 6, metavars 6, define 4, semantics 1, judgement 4, convention 8 with the labels, rule 6 with the body and the note, derived 1, fixity 1, parsing 11 with the kinds, execution 17 with the kinds, reading 11, restriction 2, basis 11), the premises 14, a judgement with its inputs and outputs 5, the side conditions 19, phrases and terms 55 (the atoms inside and outside brackets), the lines of text 2 |
-| the parser built from it | 271 Earley productions over 71 nonterminals (the options expanded), 21 parsing declarations |
-| `parsing` | 21 lines: 18 `prefer`, 2 `level`, 1 `precedence` |
+| reserved words and symbols | 66 words (the 17 section keywords, the words of the line forms, the relation words of a side condition), 20 symbols |
+| grammar | 72 phrase classes, 255 productions (73 named): the file and its header 3, the sections 18, the lines of each section kind (syntax 6, grammar 37 with the symbols of a production, objects 6, metavars 6, define 4, semantics 2, judgement 4, convention 9 with the labels, rule 6 with the body and the note, derived 2, fixity 1, parsing 11 with the kinds, execution 17 with the kinds, reading 15 with the head lines, restriction 2, basis 11), the premises 14, a judgement with its inputs and outputs 5, the side conditions 19, phrases and terms 55 (the atoms inside and outside brackets), the lines of text 2 |
+| the parser built from it | 278 Earley productions over 72 nonterminals (the options expanded), 22 parsing declarations |
+| `parsing` | 22 lines: 19 `prefer`, 2 `level`, 1 `precedence` |
 | objects | 13 classes (9 static: the specification, a judgement form, names and their sets, the kinds and the kind table, a table entry, the tail shape, an object; 4 dynamic: a rule, an environment, the state, a packet) |
 | defines | 28, all builtin |
 | judgements | 11: 6 static (`S |- body => K, F`, `S |- body => tl`, the premise lists, premises, judgement premises, side conditions), 5 dynamic (goals, the premises of a rule, a premise, a judgement premise, a side condition) |
@@ -43,7 +43,7 @@ The census, `bin/runespec spec/runespec/runespec.rs --check-spec`:
 
 ## The self-parse
 
-`scripts/check-spec-self.sh` (3.4 s wall for the whole tree, `time sh
+`scripts/check-spec-self.sh` (3.9 s wall for the whole tree, `time sh
 scripts/check-spec-self.sh`) groups the files as the loader loads them
 and runs `bin/runespec-mlton spec/runespec/runespec.rs --self-parse
 FILES`, which parses each file under the self-grammar, loads the files
@@ -56,17 +56,19 @@ the tree) per file:
 
 | files | tokens | trees | parse (ms) | verdict |
 |---|---|---|---|---|
-| `spec/sml97/core.rs` | 11,456 | 1 | 249-301 | agree |
-| `spec/sml97/modules.rs` | 7,087 | 1 | 88-122 | agree |
-| `spec/sml97/programs.rs` | 538 | 1 | 6-8 | agree |
-| `spec/rune/rune.rs` (over the three) | 1,199 | 1 | 7 | agree |
-| `spec/ext/orpat.rs` (over the three) | 670 | 1 | 5 | agree |
-| `spec/ext/lazy.rs` (over the three) | 1,917 | 1 | 14 | agree |
-| `spec/ext/effects.rs` (over the three) | 363 | 1 | 4 | agree |
+| `spec/sml97/core.rs` | 12,160 | 1 | 253-383 | agree |
+| `spec/sml97/modules.rs` | 7,272 | 1 | 78-128 | agree |
+| `spec/sml97/programs.rs` | 871 | 1 | 7-13 | agree |
+| `spec/rune/rune.rs` (over the three) | 3,385 | 1 | 23 | agree |
+| `spec/ext/orpat.rs` (over the three) | 670 | 1 | 8 | agree |
+| `spec/ext/lazy.rs` (over the three) | 1,913 | 1 | 23 | agree |
+| `spec/ext/effects.rs` (over the three) | 363 | 1 | 5 | agree |
 | `spec/ext/applicative.rs` (over the three) | 413 | 1 | 4 | agree |
-| `spec/runespec/runespec.rs` (alone) | 5,276 | 1 | 75-87 | agree |
+| `spec/runespec/runespec.rs` (alone) | 5,354 | 1 | 85 | agree |
 
-The loader takes 60-90 ms on the three sml97 files and 9-13 ms on the
+(The files are those after the merge of M9, M10 and M11 into `runespec`;
+before it `core.rs` had 11,456 tokens and parsed in 250-300 ms.) The
+loader takes 50-75 ms on the three sml97 files and 12 ms on the
 self-specification. `spec/specimens/N-H1.rs`, the H1 specimen of M1, is
 found by `find spec -name '*.rs'` and skipped with a line saying so:
 today's loader reads it with 70 warnings and drops its rule 4, so it is
@@ -75,7 +77,7 @@ not a specification the comparison can be made against.
 **The parse report on itself**, `bin/runespec spec/runespec/runespec.rs
 --self-parse spec/runespec/runespec.rs --parse-report`:
 
-    spec/runespec/runespec.rs: 5276 tokens; 271 productions over 71 nonterminals (0 derived forms read); parsing declarations 21
+    spec/runespec/runespec.rs: 5354 tokens; 278 productions over 72 nonterminals (0 derived forms read); parsing declarations 22
       grammar: many
       + precedence: many
       + level: many
@@ -89,7 +91,7 @@ not a specification the comparison can be made against.
 
 and **on `core.rs`**, `--self-parse spec/sml97/core.rs --parse-report`:
 
-    spec/sml97/core.rs: 11456 tokens; 271 productions over 71 nonterminals (0 derived forms read); parsing declarations 21
+    spec/sml97/core.rs: 12160 tokens; 278 productions over 72 nonterminals (0 derived forms read); parsing declarations 22
       grammar: many
       + precedence: many
       + level: many
@@ -194,8 +196,13 @@ and the self-parse does not compare it.
    declares constants, any other first word an operation; `Clos_` is one
    name for every `Clos_X`.
 7. **The convention line's labels**: every `rule L` of a `packets` line
-   is an exempt rule, wherever it stands; the grammar has `except rule
-   labels` and then text.
+   before a semicolon is an exempt rule, wherever it stands, and after a
+   semicolon the words that are phrase classes name the judgements the
+   convention extends to (M11, `spec/ext/lazy.rs`), the rest prose; the
+   grammar has `except rule labels` and then `; text`. The extension
+   rewrites the judgement forms declared before it (`VE/FAIL` becomes
+   `VE/p/FAIL`, marked `packets`), which the comparison applies to the
+   parser's side in document order before it compares the forms.
 8. **The basis values**: the type notation of Appendix C (`rsparse.sml:
    1251`, `parseTyScheme`) and the engine's construction of B0
    (`basis.sml`); the grammar has the line kinds with their values as
@@ -205,9 +212,10 @@ and the self-parse does not compare it.
    before, a reading's `replaces`, a rule's `replaces` (`:1046`), the
    log of what a layer added. The grammar has the header and the two
    `replaces` forms.
-10. **The readings' engine words**, the restrictions' names and the
-    derived forms' texts are kept, and what they switch on is the
-    driver's and the engine's.
+10. **The readings' head lines** (`engine`, `section`, `programs`,
+    `book`, M10), the restrictions' names and the derived forms' texts
+    (with the `context` mark of M11) are kept, and what they switch on is
+    the driver's, the engine's and the reference parser's.
 11. **The engine's data structures and the builtins** (the `define`
     lines of the dynamic part, all builtin): the environment of slots,
     the compiled calls, the trail and its marks, the frames and the dead-
@@ -232,7 +240,11 @@ over the lexical classes, the indexed-name guard for a declared class,
 the start symbol and the Core-only productions. `src/spec/selfparse.sml`
 (new, 600 lines): the token level, the matcher, the parse, the tree read
 into the loader's structures, the comparison, the report.
-`src/spec/specmain.sml`: `--self-parse`. `scripts/check-spec-self.sh`
+`src/spec/specmain.sml`: `--self-parse`. The merge of `runespec` (M9, M10
+and M11) after the milestone added the reading head lines, the `context`
+mark of a derived form and the `; also over` form of the exception
+convention to the grammar, and the convention's rewriting of the judgement
+forms to the comparison. `scripts/check-spec-self.sh`
 and the `check-spec` recipe: the self-specification's census among the
 files held to 0 loader warnings, and the self-parse over the tree. The
 census of the sml97 files is unchanged by the loader's changes (189

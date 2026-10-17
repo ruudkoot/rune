@@ -56,6 +56,7 @@ struct
   val warnings : string list ref = ref []
   val derivedRead : (string * string) list ref = ref []           (* the derived forms read as productions: (class, form id) *)
   val derivedSkipped : string list ref = ref []                   (* the derived lines no production was read from *)
+  val derivedContext : string list ref = ref []                   (* the derived lines marked `context`: rewritten by specparse.sml over the grammar's productions *)
   val productionsByName : (string * int list) list ref = ref []   (* loader name -> the Earley productions of its expansions *)
   val declsUsed : (string * string) list ref = ref []             (* (kind, text) of every parsing line read *)
 
@@ -290,6 +291,12 @@ struct
           in go (0, shs) end
       in List.app (fn a => addRaw (#name pr, #cls pr, Bare pr, foldVector (a, minOfTitle (#title pr), #name pr), #title pr)) alts end) (!P.prods)
 
+  (* the lazy layer's fun lazy (spec/ext/lazy.rs): a member of the fvalbind chain under `lazy`, its clauses Figure 21's *)
+  val lazyClauseId = "fvalbind: lazy fclauses <and fvalbind>, the member of fun lazy (clauseProductions)"
+  fun lazyClauseProductions () =
+    (addRaw ("fvalbind/lazy fclauses", "fvalbind", Special "fvalbind/lazy fclauses", [Kw "lazy", Ph ("fclauses", "fclauses")], "");
+     addRaw ("fvalbind/lazy fclauses and fvalbind", "fvalbind", Special "fvalbind/lazy fclauses and fvalbind", [Kw "lazy", Ph ("fclauses", "fclauses"), Kw "and", Ph ("fvalbind", "fvalbind")], ""))
+
   (* the derived forms: `derived CLASS FORM ==> EQUIVALENT "note"`, one production per form read; the multi-line
      fvalbind of Figure 17 is Appendix B's Figure 21 (below), the others whose form runs over several lines are skipped *)
   fun derivedProductions () =
@@ -299,7 +306,8 @@ struct
         val header = List.hd lines
         val toks = List.concat (List.map (fn l => List.map #1 (P.lexLine l)) lines)
         val title = (case List.find (fn P.Quote _ => true | _ => false) toks of SOME (P.Quote s) => s | _ => "")
-        fun formToks (P.Id "derived" :: P.Id _ :: rest) = formToks' (rest, [])
+        fun formToks (P.Id "derived" :: P.Id _ :: P.Id "context" :: rest) = formToks' (rest, [])
+          | formToks (P.Id "derived" :: P.Id _ :: rest) = formToks' (rest, [])
           | formToks _ = []
         and formToks' (P.Sym "==>" :: _, acc) = List.rev acc
           | formToks' (P.Quote _ :: rest, acc) = formToks' (rest, acc)
@@ -309,8 +317,15 @@ struct
         val noArrow = not (List.exists (fn P.Sym "==>" => true | _ => false) toks)
         (* a form over several lines with alternatives (Figure 17's fvalbind, the lazy layer's) is not one production *)
         val multiLine = noArrow orelse List.exists (fn P.Sym "|" => true | _ => false) ft
+        val isFvalbind = #cls d = "fvalbind" andalso List.exists (fn P.Id "atpat11" => true | _ => false) toks
+        val lazyFvalbind = isFvalbind andalso (case ft of P.Id "lazy" :: _ => P.isReserved "lazy" | _ => false)
       in
-        if #cls d = "fvalbind" andalso not (List.exists (fn (c, _) => c = "fvalbind") (!derivedRead)) andalso List.exists (fn P.Id "atpat11" => true | _ => false) toks
+        (* a form marked `context` (docs/spec.md, `derived`) is rewritten by the parser over productions the grammar has *)
+        if #context d then derivedContext := !derivedContext @ [#cls d ^ "/" ^ baseText (List.filter (fn Opt [Kw "op"] => false | _ => true) (shapesOfToks ft))]
+        else if lazyFvalbind andalso not (List.exists (fn (_, id) => id = lazyClauseId) (!derivedRead))
+        (* the lazy layer's fun lazy: the member production fvalbind ::= lazy fclauses <and fvalbind> beside Figure 21's *)
+        then (derivedRead := !derivedRead @ [("fvalbind", lazyClauseId)]; lazyClauseProductions ())
+        else if isFvalbind andalso not (List.exists (fn (c, _) => c = "fvalbind") (!derivedRead))
         then derivedRead := !derivedRead @ [("fvalbind", "fvalbind: Figure 21 with its note (clauseProductions)")]
         else if multiLine orelse List.null ft then derivedSkipped := !derivedSkipped @ [#cls d ^ ": " ^ String.concatWith " " (String.tokens Char.isSpace header)]
         else
@@ -455,7 +470,7 @@ struct
   (* ---- building ---- *)
   fun build () =
     let
-      val () = (raws := []; helpers := []; warnings := []; derivedRead := []; derivedSkipped := []; longest := [];
+      val () = (raws := []; helpers := []; warnings := []; derivedRead := []; derivedSkipped := []; derivedContext := []; longest := [];
                 levels := []; sequences := []; levelPrunes := []; sharingProds := []; prefers := []; declsUsed := [])
       val () = bareProductions ()
       val () = derivedProductions ()
@@ -706,6 +721,7 @@ struct
     let val g = theGrammar ()
     in Int.toString (Vector.length (#prods g)) ^ " productions over " ^ Int.toString (Vector.length (#nts g)) ^ " nonterminals (" ^
        Int.toString (List.length (!derivedRead)) ^ " derived forms read" ^
+       (if List.null (!derivedContext) then "" else ", " ^ Int.toString (List.length (!derivedContext)) ^ " rewritten in context: " ^ String.concatWith "; " (!derivedContext)) ^
        (if List.null (!derivedSkipped) then "" else ", " ^ Int.toString (List.length (!derivedSkipped)) ^ " not read: " ^ String.concatWith "; " (!derivedSkipped)) ^
        "); parsing declarations " ^ Int.toString (List.length (!declsUsed))
     end

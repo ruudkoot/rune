@@ -185,10 +185,14 @@ struct
 
   (* ---- the structures compared ---- *)
   type ruleData = {label : string, name : string, cls : string, prems : string list, concl : string}
-  type judgData = {ins : string list list, cls : string, outs : string list list, state : bool, packets : bool, title : string}
+  type judgData = {sem : string, ins : string list list, cls : string, outs : string list list, state : bool, packets : bool, title : string}
+  (* the judgement forms in document order, with the lines that compose them after reading: a layer's `convention packets
+     ... ; also over CLASSES` marks the judgements of those classes in its semantics as under the convention and gives
+     their result the packet (rsparse.sml parseConvention, M11) *)
+  datatype jevent = JDecl of judgData | JExtend of string * string list
   datatype execData = Mode of string * string list | Prem of string * string * bool | Rec of string * string * string | Equality of string | Tail of string list
   type fileData = {file : string, sections : string list, rules : ruleData list, prods : string list, defines : (string * bool) list,
-                   judgs : judgData list, exec : execData list, parsing : (string * string) list}
+                   judgs : jevent list, exec : execData list, parsing : (string * string) list}
 
   (* the options of a rule's text with every option present, as rsparse.sml expandOptions reads them: a matched < ... >
      or << ... >> loses its brackets, <'> primes the token before it, an unmatched bracket stays; the premise a token
@@ -286,9 +290,9 @@ struct
       val ins = (case kidOfClass "inputs" j of SOME i => List.map metas (spine ("inputs", "term") i) | NONE => [])
       val outs = (case kidOfClass "outputs" j of SOME os => List.map metas (spine ("outputs", "term") os) | NONE => [])
       val cls = (case kidOfClass "phrase" j of SOME p => R.baseName (textOf c p) | NONE => "")
-    in {ins = ins, cls = cls, outs = outs, state = false, packets = false, title = ""} end
+    in {sem = "", ins = ins, cls = cls, outs = outs, state = false, packets = false, title = ""} end
 
-  fun judgSecOf (c : ctx) (t : E.tree) : judgData =
+  fun judgSecOf (c : ctx) (sem : string) (t : E.tree) : judgData =
     let
       val j = judgOf c (valOf (kidOfClass "judg" t))
       val toks = tokens c t
@@ -296,10 +300,44 @@ struct
                           SOME _ => let fun drop ((t : stok) :: rest) = if #kind t = Kw andalso #text t = "under" then rest else drop rest | drop [] = [] in drop toks end
                         | NONE => [])
       val title = (case List.find (fn t => #kind t = Str) toks of SOME t => #text t | NONE => "")
-    in {ins = #ins j, cls = #cls j, outs = #outs j, title = title,
+    in {sem = sem, ins = #ins j, cls = #cls j, outs = #outs j, title = title,
         state = List.exists (fn t => #kind t = Kw andalso #text t = "state") afterUnder,
         packets = List.exists (fn t => #kind t = Kw andalso #text t = "packets") afterUnder}
     end
+
+  (* the judgement declarations and the convention extensions of a file, in document order, each under the semantics
+     in force (`semantics static|dynamic|programs`, static at the start of every file: rsparse.sml loadFiles, pass 3) *)
+  fun jeventsOf (c : ctx) (tree : E.tree) : jevent list =
+    #2 (List.foldl (fn (sec, (sem, acc)) =>
+          (case firstLeafText c sec of
+             "semantics" => ((case tokens c sec of _ :: t :: _ => #text t | _ => "static"), acc)
+           | "judgement" => (sem, (case kidsOf sec of [k] => acc @ [JDecl (judgSecOf c sem k)] | _ => acc))
+           | "convention" =>
+               (case kidsOf sec of
+                  [k] => if String.isPrefix "conventionsec/convention packets word : word except rule labels ;" (nameOf k)
+                         then (sem, acc @ [JExtend (sem, List.mapPartial (fn t => if #kind t = Word andalso P.isPhraseClass (#text t) then SOME (#text t) else NONE)
+                                                                          (case kidOfClass "anys" k of SOME a => tokens c a | NONE => []))])
+                         else (sem, acc)
+                | _ => (sem, acc))
+           | _ => (sem, acc))) ("static", []) (findAll "section" tree))
+
+  (* the loader's addPacket: a result without the packet gains it, before FAIL where the result has one *)
+  fun withPacket (n : string) : string =
+    let val parts = R.unionParts n
+    in if List.exists (fn x => x = "p") parts then n
+       else (case List.rev parts of
+               "FAIL" :: rest => String.concatWith "/" (List.rev rest @ ["p", "FAIL"])
+             | _ => String.concatWith "/" (parts @ ["p"]))
+    end
+  fun applyEvents (evs : (string * jevent) list) : (string * judgData) list =
+    List.foldl (fn ((f, ev), acc) =>
+      (case ev of
+         JDecl j => acc @ [(f, j)]
+       | JExtend (sem, classes) =>
+           List.map (fn (f', j : judgData) =>
+                       if #sem j = sem andalso List.exists (fn c => c = #cls j) classes andalso not (#packets j)
+                       then (f', {sem = #sem j, ins = #ins j, cls = #cls j, outs = List.map (List.map withPacket) (#outs j), state = #state j, packets = true, title = #title j})
+                       else (f', j)) acc)) [] evs
 
   fun execOf (c : ctx) (t : E.tree) : execData list =
     List.mapPartial (fn e =>
@@ -350,7 +388,7 @@ struct
         rules = List.map (ruleOf c) (findAll "rulesec" tree),
         prods = List.concat (List.map (prodsOf c) (findAll "grammarsec" tree)),
         defines = defines,
-        judgs = List.map (judgSecOf c) (findAll "judgementsec" tree),
+        judgs = jeventsOf c tree,
         exec = List.concat (List.map (execOf c) (findAll "executionsec" tree)),
         parsing = List.concat (List.map (parsingOf c) (findAll "parsingsec" tree))}
     end
@@ -376,7 +414,7 @@ struct
     end
 
   fun loaderJudgs () : judgData list =
-    List.map (fn (j : R.jdecl) => {ins = List.map R.metasOf (#ins j), cls = #cls j, outs = List.map R.metasOf (#outs j),
+    List.map (fn (j : R.jdecl) => {sem = #sem j, ins = List.map R.metasOf (#ins j), cls = #cls j, outs = List.map R.metasOf (#outs j),
                                    state = #state j, packets = #packets j, title = #title j}) (!P.judgs)
 
   (* the loader keeps the execution lines in five tables, each in load order: the comparison is per table, the tail
@@ -427,7 +465,7 @@ struct
                                             then SOME (i, "rule " ^ #label x ^ ": the header names the class " ^ #cls x ^ ", the loader found the judgement of " ^ #cls y)
                                             else NONE)) (0, NONE) (ListPair.zip (xs, ys))))
     end
-  fun showJudg (j : judgData) = "judgement " ^ showList (List.map showList (#ins j)) ^ " |- " ^ #cls j ^ " => " ^ showList (List.map showList (#outs j)) ^
+  fun showJudg (j : judgData) = "judgement (" ^ #sem j ^ ") " ^ showList (List.map showList (#ins j)) ^ " |- " ^ #cls j ^ " => " ^ showList (List.map showList (#outs j)) ^
                                 (if #state j then " under state" else "") ^ (if #packets j then " packets" else "") ^ " \"" ^ #title j ^ "\""
   fun showExec e = (case e of
                       Mode (j, m) => "mode " ^ j ^ " : " ^ String.concatWith " " m
@@ -467,7 +505,7 @@ struct
       case withFile ("define", tagged #defines, List.map (fn d => (#head d, #builtin d)) (!P.defines), fn (h, b) => noSpaces h ^ (if b then "|builtin" else ""), fn (h, b) => "define " ^ h ^ (if b then " builtin" else "")) of
         SOME x => SOME x
       | NONE =>
-      case withFile ("judgement", tagged #judgs, loaderJudgs (), fn j => noSpaces (showJudg j), showJudg) of
+      case withFile ("judgement", applyEvents (tagged #judgs), loaderJudgs (), fn j => noSpaces (showJudg j), showJudg) of
         SOME x => SOME x
       | NONE =>
       case List.foldl (fn (kind, acc) =>
@@ -501,8 +539,8 @@ struct
       fun has (pred : string -> bool) = List.exists (fn n => pred (nameOf n)) all
       fun hasWith (pred : string -> bool, inside : E.tree -> bool) = List.exists (fn n => pred (nameOf n) andalso inside n) all
       fun holds (text : string) (n : E.tree) = List.exists (fn i => #text (Vector.sub (toks, i)) = text) (leaves n)
-      val structured = ["sline/indent class ", "sline/indent reserved ", "oline/indent word word ", "pline/indent pkind ", "rlines/indent engine ",
-                        "bline/indent word bname ", "convsec/convention packets ", "eline/"]
+          val structured = ["sline/indent class ", "sline/indent reserved ", "oline/indent word word ", "pline/indent pkind ", "rlines/rline ",
+                        "bline/indent word any ", "derivedsec/derived cls context ", "eline/"]
     in
       List.mapPartial (fn (code, pred) => if pred () then SOME code else NONE)
         [("S1", fn () => has (fn n => List.exists (fn p => String.isPrefix p n) structured)),

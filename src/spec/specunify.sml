@@ -36,9 +36,13 @@ struct
      term.  rebuildCheckers runs once the loader has set phraseClasses. *)
   fun isStatus t = (case t of Con ("v", []) => true | Con ("c", []) => true | Con ("e", []) => true | _ => false)
   fun firstValue (m, p) = (case mapFirst m of NONE => true | SOME (_, v) => p (deref v))
+  (* a thunk of the lazy layer (spec/ext/lazy.rs, `Thunk th ::= (atexp, E)`): the pair of a phrase and an environment,
+     which no value is, so that Mem's codomain Val | Thunk is told apart by the sorts of v and th (rules L4 and L5) *)
+  fun isThunk t = (case t of Con ("tuple", [a, e]) => (case (deref a, deref e) of (Con (c, _), Con ("Env", _)) => String.isPrefix "atexp/" c | _ => false) | _ => false)
   fun checkerOf (sort : string) : term -> bool =
     case sort of
-         "Val" => (fn t' => not (isPack t') andalso not (isFail t'))
+         "Val" => (fn t' => not (isPack t') andalso not (isFail t') andalso not (isThunk t'))
+       | "Thunk" => isThunk
        | "Pack" => (fn t' => isPack t')
        | "FAIL" => (fn t' => isFail t')
        | "ExVal" => (fn t' => (case t' of Atom ("en", _) => true | Con ("tuple", [e, _]) => (case deref e of Atom ("en", _) => true | _ => false) | _ => false))
@@ -138,6 +142,12 @@ struct
   val () = Term.sortOfType := sortType
   fun sortsetOf (i : int) : sortset = Vector.sub (!sortVec, i)
   fun sortNames (i : int) : string list = #names (sortsetOf i)
+  val rowsSharedRef = ref false            (* reading 4.11.program in force: the row groups below unifyRow *)
+  (* the kind of an overloading class's members when they are all of one kind (int for {int, int64, ...}), NONE when
+     they span kinds (Num); set by Builtins once the classes are declared (the wording of a failed binding, bindVar) *)
+  val kindOfMembers : (string list -> string option) ref = ref (fn _ => NONE)
+  val rowGroups : mvar ref IntMap.map ref = ref IntMap.empty     (* the group variables by id *)
+  fun isRowVar (r : mvar ref) = (case !r of Free {sorts, ...} => List.exists (fn s => s = "RowType") (sortNames sorts) | _ => false)
   fun sortsOk (i : int, t : term) : bool = #ok (sortsetOf i) t
   fun needsOccursId (i : int) : bool = #occurs (sortsetOf i)
 
@@ -222,7 +232,12 @@ struct
          | t' =>
              sortsOk (sorts, t') andalso
              (case ovl of NONE => true | SOME cls => classOk (cls, t') orelse
-                 (reason := SOME ((case t' of Con ("tyvar", [Str n]) => "explicit type variable " ^ n ^ " is rigid: " | _ => "") ^ "overloaded operator not defined at type " ^ toString t'); false)) andalso
+                 (reason := SOME ((case t' of Con ("tyvar", [Str n]) => "explicit type variable " ^ n ^ " is rigid: " | _ => "") ^
+                                  (* Rune's wording: a variable whose class is of one kind (an integer constant against real) is a
+                                     mismatch of that kind; one that spans kinds (+ at string) an operator undefined at the type *)
+                                  (case (!kindOfMembers) cls of
+                                     SOME k => "no common type for overloaded operators (" ^ k ^ " vs " ^ toString t' ^ ")"
+                                   | NONE => "overloaded operator not defined at type " ^ toString t')); false)) andalso
              (* the occurs check matters for types (fn x => x x); environments and values are
                 well-founded by construction and may be huge DAGs, so they are not walked *)
              (not (needsOccursId sorts) orelse not (occurs (r, t')) orelse (reason := SOME ("circular type " ^ toString t'); false)) andalso
@@ -275,6 +290,8 @@ struct
     | t' => ([], t')     (* closed, or a Var: the rest of the row is unknown *)
   and unifyRow (r1, r2) =
     let
+      val shared = !rowsSharedRef
+      val okGroups = not shared orelse (closeByGroup r1 andalso closeByGroup r2)
       val (m1, t1) = rowOf r1
       val (m2, t2) = rowOf r2
       fun only (m, m') = List.filter (fn (k, _) => not (isSome (alistFind (m', k)))) m
@@ -283,16 +300,102 @@ struct
       val o2 = only (m2, m1)
       fun closed t = case deref t of Con ("closed", []) => true | _ => false
       fun row (m, tail) = Con ("row", [Map (mapOfList m), tail])
+      (* reading 4.11.program: a row variable closed here fixes the label set of its group; the tail of two open rows
+         joins their groups *)
+      fun labels () = List.map #1 (mapList (mapOfList (alistPlus (m1, m2))))
+      fun fixed (g : mvar ref option) = (case g of SOME g => setGroupLabels (g, labels ()) | NONE => true)
+      fun named (g : mvar ref) = newVar ("rho#" ^ Int.toString (idOf (rootGroup g)), sortRowType)
+      fun joined (v1 : mvar ref, v2 : mvar ref) : term option =
+        if not shared then SOME (newVar ("rho", sortRowType))
+        else (case (groupOfVar v1, groupOfVar v2) of
+                (SOME g1, SOME g2) => if unionGroups (g1, g2) then SOME (named g1) else NONE
+              | (SOME g, NONE) => SOME (named g)
+              | (NONE, SOME g) => SOME (named g)
+              | (NONE, NONE) => SOME (newVar ("rho", sortRowType)))
     in
+      okGroups andalso
       List.all unify common andalso
       (case (deref t1, deref t2) of
          (Var v1, Var v2) =>
            if v1 = v2 then List.null o1 andalso List.null o2
-           else let val t = newVar ("rho", sortRowType)
-                in bindVar (v1, row (o2, t)) andalso bindVar (v2, row (o1, t)) end
-       | (Var v1, _) => List.null o1 andalso bindVar (v1, row (o2, t2))
-       | (_, Var v2) => List.null o2 andalso bindVar (v2, row (o1, t1))
+           else (case joined (v1, v2) of
+                   SOME t => bindVar (v1, row (o2, t)) andalso bindVar (v2, row (o1, t))
+                 | NONE => false)
+       | (Var v1, _) => let val g = if shared then groupOfVar v1 else NONE      (* before the binding, which hides the group *)
+                        in List.null o1 andalso bindVar (v1, row (o2, t2)) andalso (not (closed t2) orelse fixed g) end
+       | (_, Var v2) => let val g = if shared then groupOfVar v2 else NONE
+                        in List.null o2 andalso bindVar (v2, row (o1, t1)) andalso (not (closed t1) orelse fixed g) end
        | _ => List.null o1 andalso List.null o2 andalso closed t1 andalso closed t2)
+    end
+
+  (* ---- the groups of flexible rows (reading 4.11.program, spec/rune/rune.rs; Rune's flexgroup, src/elab/types.sml) ----
+     Under the reading a generalised flexible record is resolved by any of its uses: the instances of the row share one
+     label set, fixed by the first instance a closed record determines, and the types of the labels a use did not
+     mention are its own.  A row variable belongs to a group, named in the variable's name as "rho#G"; the group is a
+     variable of its own, registered under its id G, bound on the trail to `labels` (the label set, once known) or to
+     another group (two groups joined), so that backtracking undoes what a branch learned.  A plain "rho" has no group
+     until generalisation or a join needs one (groupOfRow, builtins.sml generalise). *)
+  and groupVar (g : int) : mvar ref =
+    (case IntMap.find (!rowGroups, g) of
+       SOME v => v
+     | NONE => let val v = ref (Free {id = g, name = "group", sorts = sortNone, ovl = NONE, eq = false})     (* an instance of a scheme the image holds: its group is made here *)
+               in rowGroups := IntMap.insert (!rowGroups, g, v); v end)
+  and groupIdOfName (name : string) : int option =
+    if String.isPrefix "rho#" name then Int.fromString (String.extract (name, 4, NONE)) else NONE
+  and groupOfVar (v : mvar ref) : mvar ref option =       (* the group a row variable has, if any *)
+    (case !v of Free {name, ...} => Option.map groupVar (groupIdOfName name) | _ => NONE)
+  and groupOfRow (v : mvar ref) : mvar ref =             (* the group of a row variable, made for it when it has none *)
+    (case !v of
+       Free {id, name, sorts, ovl, eq} =>
+         (case groupIdOfName name of
+            SOME g => groupVar g
+          | NONE => let val g = fresh ()
+                        val gv = groupVar g
+                    in setVar (v, Free {id = id, name = "rho#" ^ Int.toString g, sorts = sorts, ovl = ovl, eq = eq}); gv end)
+     | Bound _ => raise Fail "groupOfRow: bound")
+  and idOf (v : mvar ref) : int = (case !v of Free {id, ...} => id | Bound _ => 0)
+  and rootGroup (g : mvar ref) : mvar ref = (case !g of Bound (Var g') => rootGroup g' | _ => g)
+  and groupLabels (g : mvar ref) : term list option =
+    (case !(rootGroup g) of Bound (Con ("labels", ls)) => SOME ls | _ => NONE)
+  and labelsText (ls : term list) = "{" ^ String.concatWith ", " (List.map toString ls) ^ "}"
+  and sameLabels (a : term list, b : term list) = List.length a = List.length b andalso ListPair.all equal (a, b)
+  and setGroupLabels (g : mvar ref, ls : term list) : bool =
+    let val r = rootGroup g
+    in case !r of
+         Free _ => (setVar (r, Bound (Con ("labels", ls))); true)
+       | Bound (Con ("labels", ls')) =>
+           sameLabels (ls, ls')
+           orelse (reason := SOME ("record label mismatch: the flexible record has the fields " ^ labelsText ls' ^ " at another use, here " ^ labelsText ls ^ " (reading 4.11.program)"); false)
+       | _ => true
+    end
+  and unionGroups (g1 : mvar ref, g2 : mvar ref) : bool =
+    let val (r1, r2) = (rootGroup g1, rootGroup g2)
+    in if r1 = r2 then true
+       else (case (!r1, !r2) of
+               (Free _, _) => (setVar (r1, Bound (Var r2)); true)
+             | (_, Free _) => (setVar (r2, Bound (Var r1)); true)
+             | (Bound (Con ("labels", a)), Bound (Con ("labels", b))) =>
+                 sameLabels (a, b)
+                 orelse (reason := SOME ("record label mismatch: the flexible record has the fields " ^ labelsText a ^ " at one use and " ^ labelsText b ^ " at another (reading 4.11.program)"); false)
+             | _ => true)
+    end
+  (* an open row whose group's labels are known is closed to them before unification: the fields it names must be among
+     them, the others get fresh types (the use's own) *)
+  and closeByGroup (r : term) : bool =
+    let val (m, t) = rowOf r
+    in case deref t of
+         Var v =>
+           (case groupOfVar v of
+              SOME g =>
+                (case groupLabels g of
+                   SOME ls =>
+                     if List.exists (fn (k, _) => not (List.exists (fn l => equal (l, k)) ls)) m
+                     then (reason := SOME ("record label mismatch: the flexible record has the fields " ^ labelsText ls ^ " at another use (reading 4.11.program)"); false)
+                     else let val missing = List.filter (fn l => not (isSome (alistFind (m, l)))) ls
+                          in bindVar (v, Con ("row", [Map (mapOfList (List.map (fn l => (l, newVar ("tau", sortType))) missing)), Con ("closed", [])])) end
+                 | NONE => true)
+            | NONE => true)
+       | _ => true
     end
 
   (* full resolution of a term (substitute bindings) *)

@@ -66,7 +66,7 @@ spec RuneSpec
 syntax
   reserved spec extends syntax grammar objects metavars define semantics judgement convention rule derived fixity parsing
            execution reading restriction basis
-  reserved class reserved builtin under state packets replaces comment engine warning except
+  reserved class reserved builtin under state packets replaces comment engine section programs book context warning except
            mode premise equality tail generator fresh function check lookup recursive after
            precedence longest sequence level sharing prefer tyname default
            notin subset in admits maximises does not admit well formed forall if some or
@@ -158,9 +158,10 @@ grammar
                  | define anys builtin nl dlines                 "an operation the engine implements"
   dlines       ::= | indent anys nl dlines                       "the lines of a body, kept as text"
 
-  (* semantics (rsparse.sml:1496): `semantics static`, `semantics dynamic` or `semantics programs`, a section without a
-     body that sets the semantics of the judgements and rules after it *)
+  (* semantics (rsparse.sml:1540): `semantics static`, `semantics dynamic` or `semantics programs`, a section without a
+     body that sets the semantics of the judgements and rules after it; programs is a reserved word of the reading heads *)
   semanticssec ::= semantics word nl
+                 | semantics programs nl
 
   (* judgement (rsparse.sml:706 parseJudgDecl): the inputs left of |-, one phrase class, =>, the outputs separated by
      commas or by !, then `under state`, `under state, packets` or nothing, and the title in quotes; a second form for
@@ -170,10 +171,13 @@ grammar
 
   (* convention (rsparse.sml:1163 parseConvention): `state s : State` names the class of an explicit state in a rule;
      `packets p : Pack` with the labels after `except rule` the rules the exception convention exempts (the loader takes
-     every `rule L` of the line); `effect`, or any other kind, is recorded as text (and an unknown kind is a warning) *)
+     every `rule L` before a semicolon), and after a `;` the phrase classes named are judgements of the current
+     semantics the convention extends to, the other words prose; `effect`, or any other kind, is recorded as text (and an
+     unknown kind is a warning) *)
   conventionsec ::= convention state word : word anys nl         "the state convention"
                  | convention packets word : word nl             "the exception convention"
-                 | convention packets word : word except rule labels anys nl   "the exception convention with its exempt rules"
+                 | convention packets word : word except rule labels nl   "the exception convention with its exempt rules"
+                 | convention packets word : word except rule labels ; anys nl   "extended to the judgements named after the semicolon (spec/ext/lazy.rs)"
                  | convention word anys nl                       "a convention the engine does not expand"
   labels       ::= label <, labels>
   label        ::= num | num word | word                         "a rule's number, or a label of an extension: 54a, L1, O3"
@@ -254,9 +258,11 @@ grammar
                  | cond or cond
                  | cond ... cond                                 "an iterated family written on one line (the execution table)"
 
-  (* derived (rsparse.sml:1223 parseDerived): `derived CLASS FORM ==> EQUIVALENT "note"`, the form over several indented
-     lines where Figure 17's is; the loader keeps the class and the text, the reference parser reads the form *)
+  (* derived (rsparse.sml:1263 parseDerived): `derived CLASS FORM ==> EQUIVALENT "note"`, the form over several indented
+     lines where Figure 17's is, or `derived CLASS context FORM ==> ...` for a form the reference parser rewrites in
+     context (spec/ext/lazy.rs); the loader keeps the class, the mark and the text, the reference parser reads the form *)
   derivedsec   ::= derived cls anys nl dlines
+                 | derived cls context anys nl dlines            "a form rewritten in context, over productions the grammar has"
 
   (* fixity (rsparse.sml:1491): one directive per line, kept as text for the reference parser *)
   fixitysec    ::= fixity nl dlines
@@ -283,14 +289,20 @@ grammar
   ekind        ::= skind <, after>
   skind        ::= generator | fresh word | function | check | lookup
 
-  (* reading (rsparse.sml:1192 parseReading): `reading NAME "title"`, or `reading NAME replaces OLD "title"` in a layer,
-     the name the words before the quote; a first body line `engine WORD` is the form the engine takes; the rest is prose *)
+  (* reading (rsparse.sml:1216 parseReading): `reading NAME "title"`, or `reading NAME replaces OLD "title"` in a layer,
+     the name the words before the quote; the leading body lines `engine WORD`, `section TEXT`, `programs NAMES` and
+     `book TEXT`, in any order, are the form the engine takes, the book's section, the programs that show the reading
+     and the book's own position; the rest is prose *)
   readingsec   ::= reading rtoks string nl rlines
                  | reading rtoks replaces rtoks string nl rlines "a reading that replaces another's (Layers)"
   rtoks        ::= | rtok rtoks
   rtok         ::= word | num | sym | kw | ,
-  rlines       ::= dlines
-                 | indent engine word nl dlines                  "the form the engine takes, then the prose"
+  rlines       ::= dlines                                        "the prose"
+                 | rline rlines                                  "a head line, then the rest"
+  rline        ::= indent engine word nl                         "the form the engine takes"
+                 | indent section anys nl                        "the book's section or rule"
+                 | indent programs anys nl                       "the programs that show the reading"
+                 | indent book anys nl                           "the book's own position, for a reading a layer adds"
 
   (* restriction (rsparse.sml:1183 parseRestriction): `restriction NAME [warning] "text"`, the text continuing over
      indented lines *)
@@ -330,7 +342,8 @@ parsing
   prefer oline/indent word nl  over oline/indent anys nl
   prefer definesec/define anys builtin nl dlines  over definesec/define anys nl dlines
   prefer readingsec/reading rtoks replaces rtoks string nl rlines  over readingsec/reading rtoks string nl rlines
-  prefer rlines/indent engine word nl dlines  over rlines/dlines
+  prefer rlines/rline rlines  over rlines/dlines
+  prefer derivedsec/derived cls context anys nl dlines  over derivedsec/derived cls anys nl dlines
   prefer restrictionsec/restriction rtoks warning string nl dlines  over restrictionsec/restriction rtoks string nl dlines
   prefer pline/indent pkind anys nl  over pline/indent anys nl
   prefer bline/indent word any |-> anys nl  over bline/indent any = anys nl

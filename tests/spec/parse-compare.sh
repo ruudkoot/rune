@@ -15,11 +15,17 @@
 # tests/spec/core-expected-failures.txt lists the harness's; a listed program
 # that has become identical is reported too, so that the list cannot rot.
 #
-#   sh tests/spec/parse-compare.sh [-j N] [--out DIR] [FILTER]
+#   sh tests/spec/parse-compare.sh [-j N] [--out DIR] [--exhibits FILE] [FILTER]
 #
 # RUNESPEC names the build (default bin/runespec-mlton); the lines go to
-# $out/parse-compare.txt (default tests/out/spec/parse-compare).  Exit 0 only
-# when every difference is explained and no explanation is stale.
+# $out/parse-compare.txt (default tests/out/spec/parse-compare).  The second
+# line runespec prints per program, `PROG: exhibits A1 A3 ...` (the cases of
+# Appendix B its tree exhibits, spec/notes/M6-parser.md), is collected into
+# $out/exhibits.txt as `NAME CASE ...` lines; with --exhibits FILE (and no
+# FILTER) the file must equal it, since docs/generated/spec/appendix-b.md is
+# generated from it (`make spec`): copy $out/exhibits.txt over the file when
+# the parsers' trees changed.  Exit 0 only when every difference is
+# explained, no explanation is stale and the exhibits file is current.
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 bin=${RUNESPEC:-bin/runespec-mlton}
@@ -30,12 +36,14 @@ out=tests/out/spec/parse-compare
 jobs=""
 filter=""
 one=""
+exhibits=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -j) jobs=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     --one) one=$2; shift 2 ;;
-    -*) echo "usage: $0 [-j N] [--out DIR] [FILTER]" >&2; exit 2 ;;
+    --exhibits) exhibits=$2; shift 2 ;;
+    -*) echo "usage: $0 [-j N] [--out DIR] [--exhibits FILE] [FILTER]" >&2; exit 2 ;;
     *) filter=$1; shift ;;
   esac
 done
@@ -77,6 +85,24 @@ printf '%s\n' $progs | xargs -P "$jobs" -I '{}' sh tests/spec/parse-compare.sh -
 
 cat "$out"/*.cmp > "$out/parse-compare.txt"
 
+# the exhibited cases of Appendix B, one line per program: NAME CASE ...
+{
+  echo "# The cases of Appendix B (spec/notes/M6-parser.md; src/spec/specparse.sml, cases) that the reference parser's"
+  echo "# tree of each program of tests/lang, tests/errors and tests/spec/ext exhibits: NAME CASE ..., written by"
+  echo "# tests/spec/parse-compare.sh (runespec --parse-compare prints them); docs/generated/spec/appendix-b.md is"
+  echo "# generated from this file by \`make spec\`, and \`make check-spec\` refuses a stale one."
+  grep -h ': exhibits' "$out"/*.cmp | sed 's/^.*\/\([^/]*\)\.sml: exhibits */\1 /' | sort
+} > "$out/exhibits.txt"
+exhibits_ok=1
+if [ -n "$exhibits" ] && [ -z "$filter" ]; then
+  if cmp -s "$out/exhibits.txt" "$exhibits"; then
+    echo "parse-compare: $exhibits is what the parsers exhibit"
+  else
+    echo "parse-compare: $exhibits is not what the parsers exhibit: cp $out/exhibits.txt $exhibits and run make spec"
+    exhibits_ok=0
+  fi
+fi
+
 # the verdicts against the list
 explained=0
 unexplained=0
@@ -100,4 +126,4 @@ for src in $progs; do
 done
 echo "parse-compare: identical $identical, explained $explained, unexplained $unexplained, stale $stale"
 [ -n "$failed" ] && echo "unexplained:$failed"
-[ "$unexplained" = 0 ] && [ "$stale" = 0 ]
+[ "$unexplained" = 0 ] && [ "$stale" = 0 ] && [ "$exhibits_ok" = 1 ]
