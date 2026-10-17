@@ -230,6 +230,34 @@ and the self-parse does not compare it.
     conditions, M11's generator); the loader prints them and goes on,
     the text has no notion of a warning.
 
+## check-spec and the host builds
+
+`make check-spec RUNESPEC=bin/runespec-mlton JOBS=4` on the branch after
+the merge of `runespec` (M9, M10, M11): about 8 minutes wall including
+the rebuild of `bin/runespec` from the merged sources, exit 0: the eight
+censuses (the sml97 files, the Rune layer and the four extensions over
+them, each 0 loader warnings; the self-specification 0 loader, 0 mode, 0
+undetermined), the self-parse of every spec file, `spec/generated/hol`,
+`spec/generated/doc/spec.tex` and `docs/generated/spec` as the tool gives
+them, the document check at 181 of 189 rules (95%), the image, the
+harness (297 passed, 0 failed, 0 expected failures, 41 skipped, 0 holes),
+the differential (334 identical, 16 explained, 0 unexplained), the
+or-pattern and lazy layers' programs (2 and 10 passed) and the defects
+corpus (39 as expected). Before the merge, on the branch's own base, the
+same target took about 4 minutes and gave 296 passed with 1 expected
+failure.
+
+The host builds, each made once with `make bin/runespec-HOST` under the
+same rules: `bin/runespec-smlnj-legacy` and `bin/runespec-mlkit` give the
+self-specification's census as the MLton build does (0 warnings, 278
+productions over 72 nonterminals) and agree on the self-parse of
+`runespec.rs` and the three sml97 files together; `bin/runespec-polyml`
+gives the same census and agrees on `runespec.rs` alone (202 ms) and
+parses `core.rs` (1.2 s), but runs out of store on the three sml97 files
+in one run under the worktree's 3 GB address-space limit (Poly/ML sizes
+its heap from the address space it may reserve), which is the limit's,
+not the parser's: the MLton build parses the three in 0.4 s and 300 MB.
+
 ## What changed in the tool
 
 `src/spec/rsparse.sml`: `syntaxClasses` and `isLexClass` (the classes a
