@@ -514,6 +514,20 @@ declares `convention effect eps : Effect union over premises`; the loader
 records it as text, and no engine expands it. A convention of any other
 kind is the warning `convention of an unknown kind`.
 
+    convention packets p : Pack  except rule 104 ; also over the pattern judgements atpat, patrow and pat, whose result is VE/p/FAIL under this layer
+
+A layer may extend the exception convention to judgements declared
+without it: after a `;`, the phrase classes named on the line (`atpat`,
+`patrow`, `pat`; the other words are prose) name judgements of the
+current semantics, which the loader marks as under the convention and
+whose result gains the packet (`VE/FAIL` becomes `VE/p/FAIL`); the
+addition is logged per judgement, and a class with no such judgement is
+a warning. `spec/ext/lazy.rs` declares it because its rule L5 evaluates
+a suspension's body while matching, so a packet from the body is the
+result of the match and, by the convention's extra rules, of rules
+109-113, 124-125 and 139-149, none of which is edited; the exempt rule
+is restated unchanged.
+
 ## `derived`
 
     derived exp    case exp of match                  ==> ( fn match ) ( exp )
@@ -537,6 +551,31 @@ Figure 21 with its note (the three clause heads) as productions, and a
 layer's form the parser has no rewriting for is reported when a program
 uses it. The lower bound of an iterated phrase is the note's `n >= K` (1
 when the note has none).
+
+    derived datbind  lazy tyvarseq tycon = conbind <and datbind>   ==> tyvarseq tycon' = conbind' <and datbind>   "tycon' new; ..."
+    derived dec context  ...                           (* val rec lazy, over valbind ::= rec valbind and the lazy valbind *)
+    derived atexp context  <op> longvid               ==> ( fn vid' => $ ( longvid' vid' ) )   "longvid a constructor ... of a lazy datatype"
+
+A form whose rewriting the parser applies in context, over productions
+the grammar already has, is marked `context` after its class
+(`spec/ext/lazy.rs`, M11): it is counted, typeset and reported as
+rewritten in context, and adds no production. The lazy layer's `val rec
+lazy` is such a form (a `val` whose `rec` chain has members of the
+layer's `valbind ::= lazy pat = exp <and valbind>`), and so are its four
+constructor forms, which the parser applies where a constructor of a
+`datatype lazy` is used: it keeps those constructors in scope as it
+rewrites, with the scopes of Sections 2.6 and 3.3 (a `let`, a `local`
+and a `struct` end one, a structure binding carries the body's under
+its name, `open` brings a structure's in, a functor's are those its
+body declares, carried by its applications), filled at the rewrite
+rather than by the elaboration of the datatype, since the uses inside a
+functor body or a `let` are converted before the declaration is
+elaborated. The layer's `fun lazy` is a multi-line `fvalbind` form like
+Figure 17's, from which the parser reads the member production
+`fvalbind ::= lazy fclauses <and fvalbind>` beside Figure 21's. The
+names the rewritings make (`tycon!`, `vid!` for a lazy datatype's strict
+twin and its constructors, `f!` for the forced clauses of `fun lazy`)
+are ones no program can write.
 
 ## `fixity`
 
@@ -703,7 +742,14 @@ in `core.rs` by 36 of the Basis Library's top-level environment that
 order, General's exceptions), marked as not the book's, and in
 `spec/rune/rune.rs` by what Rune's compiler has built in (`array`,
 `vector`, the primitive types, `!`, `<>`, the 64-bit types in the
-classes); a layer adds entries (M11's lazy). The APPLY implementations of
+classes); a layer adds entries (`spec/ext/lazy.rs`: the type name `susp`
+of arity 1 without equality and its empty type structure in both bases,
+with `define susp : TyName builtin` resolving, in a rule's `tau susp`,
+to that type name). Over an image written without the layer (`--image`,
+*The Basis Library*: the harness's image is of the sml97 files and the
+Rune layer), the entries the image's bases lack join them after the
+image is read, a type name made afresh after the image has restored the
+name counter (`basis.sml`, `supplement`). The APPLY implementations of
 the book's `=` and the overloaded identifiers are code in `basis.sml`;
 those of the primitives of `spec/prims.txt` are `src/spec/primimpl.sml`,
 one per name, dispatched by the generated table `src/spec/prims_apply.sml`

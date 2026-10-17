@@ -585,9 +585,10 @@ check-layouts:
 # parser generated from the spec (M6, the default); then the differential
 # of that parser against Rune's over every program (tests/spec/parse-compare.sh,
 # whose explained differences are tests/spec/parse-differences.txt), and the
-# or-pattern layer's programs through the oracle with the layer loaded
-# (tests/spec/ext/run-ext.sh); the loader check covers the Rune layer and
-# each extension over the sml97 files.
+# or-pattern layer's and the lazy layer's programs through the oracle with
+# the layer loaded (tests/spec/ext/run-ext.sh; the lazy layer's basis entries
+# join the image's bases when it is read); the loader check covers the Rune
+# layer and each extension over the sml97 files.
 # The census of the sml97 files runs on bin/runespec, the interpreter
 # compiled by the self-hosted compiler and run on runevm, so that make
 # check exercises that build; the five other censuses (the Rune layer and
@@ -660,6 +661,7 @@ check-spec: bin/runespec-mlton bin/runespec $(RUNESPEC) vm
 	  --expect tests/spec/expected-failures.txt
 	RUNESPEC=$(RUNESPEC) sh tests/spec/parse-compare.sh -j $(JOBS)
 	RUNESPEC=$(RUNESPEC) sh tests/spec/ext/run-ext.sh tests/spec/ext/orpat spec/ext/orpat.rs
+	RUNESPEC=$(RUNESPEC) sh tests/spec/ext/run-ext.sh tests/spec/ext/lazy spec/ext/lazy.rs
 
 # The primitives census of M1: tools/spec-prims compiles the description of
 # src/isa in and writes spec/prims.txt, the table of the reference

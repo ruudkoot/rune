@@ -704,7 +704,7 @@ struct
         | "atexp/longvid" => (case lazyLookup (List.hd args) of SOME (twin, hasArg) => lazyConExp (pos, List.hd args, twin, hasArg) | NONE => raw)
         | "atpat/longvid" => (case lazyLookup (List.hd args) of SOME (twin, _) => lazyConAtpat (pos, List.hd args, twin) | NONE => raw)
         | "pat/longvid atpat" => (case args of [id, a] => (case lazyLookup id of SOME (twin, _) => lazyConPat (pos, id, twin, a) | NONE => raw) | _ => raw)
-        | "dec/open longstrid1 ... longstridn" =>
+        | "dec/open longstrid ... longstridn" =>
             (List.app (fn id => case lazyStr (!lazyEnv, (case idParts id of (path, s) => path @ [s])) of SOME env => lazyOpen env | NONE => ()) (case args of [Con ("seq", ids)] => ids | _ => []); raw)
         | "spec/val valdesc" =>
             let val ds = valdescs (List.hd args)
@@ -1142,7 +1142,9 @@ struct
                 val body = suspExp (mpos, F.atexpOf call)
                 val body = (case resty of SOME t => withPos (mpos, con ("exp/exp : ty", [body, t])) | NONE => body)
                 val wrapper = List.foldr (fn (x, acc) => F.fnMatch (spanOfPos mpos, [(withPos (mpos, F.varPat x), acc)])) body xs
-            in [(withPos (mpos, F.varPat name), wrapper), fundef (twin, mpos, clauses, fn (bpos, e) => forceExp (bpos, e))] end
+                (* the forced clauses carry no `: ty`: ty is the wrapper's, the suspension's type *)
+                val forced = List.map (fn (n, cpos, pats, _, e) => (n, cpos, pats, NONE, e)) clauses
+            in [(withPos (mpos, F.varPat name), wrapper), fundef (twin, mpos, forced, fn (bpos, e) => forceExp (bpos, e))] end
     in
       withScope (tvs, occurring, pos, fn tvs' =>
         con ("dec/val tyvarseq valbind", [F.tyvarseq tvs', con ("valbind/rec valbind", [F.valbindOf (List.concat (List.map defs members))])]))

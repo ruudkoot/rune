@@ -13,3 +13,13 @@ dec.valrec_andrec READING: `val x = 10 and rec f = ... and g = ...` is one valbi
 err.overload_noprim EXTENSION: `_overload` is Rune's form, which the grammar does not have; the spec parser rejects it as a syntax error where Rune's parser accepts it and fromast.sml rejects it as unsupported (the program is on tests/spec-skip.txt, RUNE)
 pat.or_alternatives EXTENSION: the or-pattern layer's production ( pat | orpat ), which Rune's parser on this branch rejects
 pat.or_warnings EXTENSION: the same
+lazy.force_twice EXTENSION: the lazy layer's forms (datatype lazy, val lazy, fun lazy, val rec lazy and the kernel's $), productions of spec/ext/lazy.rs, which Rune's parser rejects (tests/spec/ext/lazy, M11)
+lazy.fun_mutual EXTENSION: the same
+lazy.functor_stream EXTENSION: the same
+lazy.need_vs_name EXTENSION: the same
+lazy.pattern_clause EXTENSION: the same
+lazy.raise_again EXTENSION: the same
+lazy.stream_ones EXTENSION: the same
+lazy.susp_in_ref EXTENSION: the same
+lazy.take_stream EXTENSION: the same
+lazy.val_pattern EXTENSION: the same

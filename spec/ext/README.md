@@ -7,7 +7,8 @@ sections that add to the base, composed by the loader (`docs/spec.md`,
 `orpat.rs`, is the or-pattern extension of branch xc2 as a layer (D12's
 acceptance test); the second, `lazy.rs`, is the lazy-evaluation layer of
 M11 (D13: SML/NJ's `lazy` keyword over the `$` kernel of Wadler, Taha and
-MacQueen 1998), complete as text and waiting for the engine; the other two
+MacQueen 1998), run end to end by the engine since M11 (its ten programs
+pass through the oracle: `spec/notes/M11-lazy.md`); the other two
 are the headroom specifications of M2, written in the H1 surface language
 from `H-rules-H1.md` and kept as measurements.  They all load in
 `--check-spec` mode with no loader warnings (`make check-spec` holds each
@@ -21,7 +22,7 @@ to that over the sml97 files):
 | file | rules | the measurement |
 |---|---|---|
 | `orpat.rs` | O1 O2 (static), O3-O7 (dynamic) | a grammar production, a phrase class, seven rules and two readings, nothing of the book's file changed |
-| `lazy.rs` | L1 L2 (static), L3 L4 L5 (dynamic) | the finished layer of M11: two kernel forms, a type, a thunk in the state's codomain, eight derived forms (SML/NJ's `lazy`), three basis entries, six readings, the exception convention extended over the pattern judgements; nothing of the book's file changed |
+| `lazy.rs` | L1 L2 (static), L3 L4 L5 (dynamic) | the finished layer of M11, run by the engine: two kernel forms, a type, a thunk in the state's codomain, eight derived forms (SML/NJ's `lazy`; three read as productions, five rewritten in context), three basis entries, six readings, the exception convention extended over the pattern judgements; nothing of the book's file changed; ten programs through the oracle |
 | `applicative.rs` | 54a (replaces 54 in intent: a new label, not `rule 54 replaces`), 86a, S1 | adding an Env component is the expensive part; the rule change is one rule |
 | `effects.rs` | 8e 11e 12e 14e (replace 8 11 12 14 in intent), 15e (restated) | an accumulating-output convention is the design question; the state convention is the precedent |
 
@@ -75,8 +76,12 @@ evaluated); `datatype lazy` renames the datatype and its constructors to
 strict twins joined by `withtype tycon = tycon' susp`, and every use of a
 lazy constructor is rewritten, `fn vid' => $ (longvid' vid')` in an
 expression and `$ (longvid' atpat)` in a pattern, which is context-sensitive
-(the constructor's declaration decides) and is the part of M11 that the
-engine's front end must know.  `force` is neither a reserved word nor a
+(the constructor's declaration decides): the reference parser keeps the
+lazy constructors in scope as it rewrites (`src/spec/specparse.sml`,
+`lazyEnv`, with the scopes of `let`, `local`, `struct`, structure bindings,
+`open` and functors), the forms being marked `context` in the layer and
+the `datbind` and `fvalbind` member forms read as productions
+(`docs/spec.md`, `derived`).  `force` is neither a reserved word nor a
 basis value (a program defines `fun force ($ x) = x` or matches a lazy
 constructor), and `$ atexp` is non-expansive iff `atexp` is (reading
 4.7.suspension).  Reading Lazy.rec names the paper's odd and even styles
@@ -104,8 +109,13 @@ has the invocation and the one behaviour in which SML/NJ and the rules
 part (its match compiler forces a stream in `cutoff 0 xs = [] | cutoff n
 Nil = [] | ...`, computing an element past the cut; the programs test the
 count before the stream so that neither side's output depends on it).  The
-oracle runs them when the engine has the kernel rules, the derived forms
-and packets through the pattern judgements (M11, "the engine's part").
+oracle runs them, with the layer loaded over the sml97 files, the Rune
+layer and the image of the library:
+
+    sh tests/spec/ext/run-ext.sh tests/spec/ext/lazy spec/ext/lazy.rs
+
+passes all ten (a step of `make check-spec` beside the or-pattern layer's;
+`spec/notes/M11-lazy.md` has what the engine needed and the results).
 
 ## What else must change, re-counted from the files
 
@@ -114,7 +124,9 @@ Counts are of the file's own sections (a `rule` item, an `objects` line, a
 edited.
 
 **Lazy (`lazy.rs`)**, the finished layer (`--check-spec` over the sml97
-files: adds 33, replaces 0; 0 loader warnings)
+files: adds 36, replaces 0; 0 loader warnings; the three additions beyond
+the layer's own lines are the exception convention over each of the three
+pattern judgements)
 - rules added: 5 (2 static, 3 dynamic); existing rules edited: 0 (rule 148,
   the match and binding rules, `Rec` and rule 126 are unchanged: a thunk is
   a value); existing rules replaced: 0.
@@ -127,13 +139,17 @@ files: adds 33, replaces 0; 0 loader warnings)
 - derived forms: 8 (`val lazy`, `fun lazy`, `val rec lazy`, `datatype lazy`
   and the four constructor rewrites of a lazy datatype), against the
   headroom's estimate of 2-3: the datatype form and its constructors are
-  the surplus.
+  the surplus.  The parser reads three as productions (`val lazy`, the
+  `datbind` form, the `fvalbind` member of `fun lazy`) and rewrites five
+  in context (`val rec lazy` and the four constructor forms, marked
+  `context`: `docs/spec.md`, `derived`).
 - basis entries: 3 (`tyname susp : 1`, static and dynamic `TE0 susp`);
   conventions: 1 line (the exception convention over the pattern
   judgements, `except rule 104` restated); execution: 1 premise kind
   (`fresh a`), 1 tail line (L4, L5); readings: 6 (Lazy.raise, Lazy.equality,
   Lazy.rec, Lazy.order, Lazy.kernel, 4.7.suspension).
-- programs: 10 under `tests/spec/ext/lazy/`, with SML/NJ's outputs.
+- programs: 10 under `tests/spec/ext/lazy/`, with SML/NJ's outputs; all
+  ten pass through the oracle (`tests/spec/ext/run-ext.sh`).
 
 **H-applicative (`applicative.rs`)**
 - rules added: 3 (54a, 86a, S1); existing rules replaced: 1 (54); the

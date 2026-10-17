@@ -291,5 +291,7 @@ reading 4.7.suspension "a suspension is non-expansive when its body is"
    8 derived forms; 3 basis entries (1 tyname, 2 TE0); 1 premise kind (fresh a) and 1 tail line; 6 readings; the
    exception convention extended to the three pattern judgements (1 convention line).  No rule of core.rs is edited:
    rule 148 and the match rules stand, Rec and rule 126 stand (a thunk is a value), and 4.7's nonexpansive gains a
-   clause by reading.  For the engine at M11: the derived forms of lazy datatypes are context-sensitive (above);
-   fromast.sml or the M6 parser must know the lazy constructors; the pattern judgements must carry packets. *)
+   clause by reading.  What the engine needed at M11 (spec/notes/M11-lazy.md): the convention line expanded over
+   the three pattern judgements, the class Thunk told from Val by the unifier's sorts (so that L4 takes a value and
+   L5 a thunk), the nonexpansive clause, susp resolved to the type name of its basis entry (and the entries joined to
+   the image's bases), and the parser's rewriting of the context-sensitive forms with the lazy constructors in scope. *)
