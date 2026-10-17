@@ -66,6 +66,7 @@ while [ $# -gt 0 ]; do
     --vm) vm=$2; shift 2 ;;
     --hamlet) hamlet=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
+    --write) write=1; shift ;;
     --only) only=$2; shift 2 ;;
     -j) jobs=$2; shift 2 ;;
     *) echo "usage: $0 [--runespec BIN] [--sml97 FILES] [--rune-layer FILES] [--rune BIN] [--vm BIN] [--hamlet CMD] [--out DIR] [--only SUBSTRING] [-j N]" >&2; exit 2 ;;
@@ -149,7 +150,11 @@ header() {
 }
 
 start=$(date +%s)
-results=$dir/results.md
+# The table goes to the output directory; `--write` puts it in the tree
+# (tests/spec/defects/results.md, committed; `make spec` writes it), so a
+# check run leaves the tree clean.
+results=$out/results.md
+[ "${write:-0}" = 1 ] && results=$dir/results.md
 {
   echo "# The defects corpus: results"
   echo

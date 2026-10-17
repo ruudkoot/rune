@@ -626,6 +626,7 @@ spec: bin/runespec-mlton
 	bin/runespec-mlton --gen-apply spec/prims.txt > src/spec/prims_apply.sml
 	@mkdir -p $(SPEC_GEN)
 	bin/runespec-mlton $(SPEC_SML97) $(SPEC_RUNE) --deviations --exhibits $(SPEC_EXHIBITS) --out $(SPEC_GEN)
+	RUNESPEC=bin/runespec-mlton sh tests/spec/defects/run.sh -j $(JOBS) --rune $(RUNE_STACK) --vm $(RUNEVM) --write
 
 # The document (M8, D9): spec/generated/doc/spec.tex, the specification typeset
 # in the shape of the Definition over the book's own mac.tex (read by path from
