@@ -29,3 +29,18 @@ unknown section keyword, on a `premise` line without a kind word and on a
 labelled rule (`54a`, `L4`) by its label; `tests/spec/core-programs.txt` and
 `tests/spec/core-expected-failures.txt` hold the gate's results under
 `make check-spec`.
+
+Host note (MLKit 4.7.23, after M10): `bin/runespec-mlkit` segfaulted on four
+of the cross check's inputs (`dec.datatype.poly_tree`, `ty.infer.letpoly_id`,
+`ty.exhaustive_warnings` and `--derive static` of the second) while the other
+hosts agreed.  MLKit's storage-mode analysis passes the regions of a call's
+own argument in the mode `atbot` when nothing uses it afterwards
+(`expand (simplify p)` in `specexhaust.sml`, checkMatch and checkBinding), and a
+`[]` of type `spat list` written in that mode inside `expand`'s product
+(`[[]]`) reset the region holding the spats' pairs and lists, freeing the
+sub-patterns being combined; the crash surfaced only once M10's allocations
+reused the freed page.  `expand`'s product now takes the empty list from the
+end of the list it expands and never builds one of its own (the comment at
+the site); `--disable_atbot_analysis` is MLKit's switch for the whole
+analysis, not used.  The two earlier MLKit workarounds are in `basis.sml`
+and `builtins.sml` (multiplicity inference, "Impossible: Mul: diffef failed").

@@ -135,17 +135,24 @@ struct
     @ (case kidWithKey (d, "static/orpat") of SOME k => alternatives k | NONE => [])
 
   (* a pattern with or-patterns as the patterns without them: every choice of alternatives (reading OrPat.variables: the
-     warnings of 4.11 count the alternatives of a rule together) *)
+     warnings of 4.11 count the alternatives of a rule together).
+     The product's base case is `[nilOf]`, the empty list taken from the end of the list being expanded, not a `[[]]` of
+     its own: MLKit 4.7.23's storage-mode analysis passes the regions of `simplify p` to `expand (simplify p)` (checkMatch,
+     checkBinding) in the mode `atbot`, as if nothing lived in them, and a `[]` of type `spat list` written in that mode
+     resets the region shared by the spats' pairs and lists, freeing the sub-patterns the product is combining (a
+     segfault of the MLKit build on `fn (x, true) => x | (y, false) => y`; spec/notes/README.md).  An existing nil is a
+     value and resets nothing. *)
   fun expand (p : spat) : spat list =
-    let fun product [] = [[]]
-          | product (ps :: rest) = List.concat (List.map (fn q => List.map (fn qs => q :: qs) (product rest)) ps)
+    let fun lastTail (l : spat list) : spat list = (case l of [] => l | _ :: r => lastTail r)
+        fun product (nilOf : spat list, []) = [nilOf]
+          | product (nilOf, ps :: rest) = List.concat (List.map (fn q => List.map (fn qs => q :: qs) (product (nilOf, rest))) ps)
     in
       case p of
         Or alts => List.concat (List.map expand alts)
-      | Cn (i, args) => List.map (fn args' => Cn (i, args')) (product (List.map expand args))
-      | Rec ps => List.map Rec (product (List.map expand ps))
+      | Cn (i, args) => List.map (fn args' => Cn (i, args')) (product (lastTail args, List.map expand args))
+      | Rec ps => List.map Rec (product (lastTail ps, List.map expand ps))
       | Ref a => List.map Ref (expand a)
-      | Exn (n, args) => List.map (fn args' => Exn (n, args')) (product (List.map expand args))
+      | Exn (n, args) => List.map (fn args' => Exn (n, args')) (product (lastTail args, List.map expand args))
       | _ => [p]
     end
 
