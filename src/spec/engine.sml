@@ -20,13 +20,15 @@ struct
 
   exception EngineError of string
 
-  datatype deriv = D of {rule : int, label : string, inst : int, key : string, ins : term list, phrase : term, outs : term list, kids : deriv list}
+  datatype deriv = D of {rule : int, label : string, inst : int, key : string, ins : term list, phrase : term, outs : term list, kids : deriv list,
+                         binds : (string * term) list}      (* the rule's metavariables and their terms, kept under keepBinds (the replay, replay.sml) *)
 
   val attempts = ref 0          (* rule applications tried *)
   val applied = ref 0           (* rule applications that completed *)
   val trace = ref false
   val keepDynDeriv = ref true   (* build the kids of dynamic derivations (off in the oracle: a loop of a million steps has none to keep) *)
   val keepProgDeriv = ref false (* keep the kids of the Programs rules 187-189 (the derivations of every topdec), for --derive *)
+  val keepBinds = ref false     (* record every rule application's metavariable bindings in its node (--replay: the witnesses of the side conditions) *)
 
   (* ---- the driver's hooks at the boundary of the Programs semantics ---- *)
   (* settleHook runs on the result of the strdec, sigdec or fundec premise of rules 87-89, the end of the top-level
@@ -121,6 +123,10 @@ struct
     let val slots = Array.tabulate (Array.length (#slots env), fn i => Array.sub (#slots env, i))
         val _ = List.app (fn n => let val i = slotOf (#info env, n) in if i >= 0 then Array.update (slots, i, NONE) else () end) names
     in {slots = slots, info = #info env, extra = ref (List.filter (fn (m, _) => not (List.exists (fn n => n = m) names)) (!(#extra env)))} end
+  (* every metavariable the application has bound, by name: the slots that were read and the extras (the replay's witnesses) *)
+  fun envBinds (env : env) : (string * term) list =
+    List.mapPartial (fn i => case Array.sub (#slots env, i) of SOME t => SOME (Vector.sub (#names (#info env), i), t) | NONE => NONE)
+                    (List.tabulate (Array.length (#slots env), fn i => i)) @ List.rev (!(#extra env))
   (* the metavariable of a rule-text occurrence "$name", without allocating the name unless the variable is new *)
   fun isMetaName (n : string) = String.size n > 1 andalso String.sub (n, 0) = #"$"
   fun isOpName (f : string) = String.size f > 0 andalso String.sub (f, 0) = #"@"
@@ -740,7 +746,8 @@ struct
       val r = #r m
       val kids = if isPrograms (#key (#concl r)) then (if !keepProgDeriv then #kids m else [])
                  else if !keepDynDeriv orelse not (isDynamic (#key (#concl r))) then #kids m else []
-      val d = D {rule = #number r, label = #label r, inst = #inst r, key = #key (#concl r), ins = #ins m, phrase = #phrase m, outs = outs, kids = kids}
+      val d = D {rule = #number r, label = #label r, inst = #inst r, key = #key (#concl r), ins = #ins m, phrase = #phrase m, outs = outs, kids = kids,
+                 binds = if !keepBinds then envBinds (#env m) else []}
     in retry (List.rev (!(#delayed m))) andalso (applied := !applied + 1; apply (k, (outs, sOut, d))) end
 
   and conclude (m : member, k : cont) : bool =
@@ -992,7 +999,7 @@ struct
       val (negs, poss) = List.partition (fn m => case #prems m of PJ {call = c, ...} :: _ => #neg c | _ => false) shared
       fun negate () =
         if List.null negs then false
-        else let val d = D {rule = 0, label = "=/=>", inst = 0, key = #key call, ins = insE, phrase = phraseE, outs = [], kids = []}
+        else let val d = D {rule = 0, label = "=/=>", inst = 0, key = #key call, ins = insE, phrase = phraseE, outs = [], kids = [], binds = []}
                  val _ = (!negatedHook) call
              in runGroup (List.map (fn m => advance (m, #state m, d)) negs, depth, k) end
     in

@@ -137,6 +137,7 @@ struct
   val specNames : string list ref = ref []                   (* spec headers, in load order *)
   val files : string list ref = ref []
   val textSections : (string * string) list ref = ref []     (* syntax/objects/define/derived/fixity bodies kept as text *)
+  val objectSections : (string * string) list ref = ref []   (* the objects sections with the semantics each is under, in order (the prover backends) *)
   val curRule = ref ""                                       (* the rule being parsed, for the warnings *)
 
   (* ---------- layers (D12) ---------- *)
@@ -1454,12 +1455,14 @@ struct
       val _ = if isMetavar "k" then () else declareClass ("k", "nat")
       val _ = if isMetavar "i" then () else declareClass ("i", "nat")
       (* pass 2: grammar, defines and the sections kept as text *)
+      val _ = curSem := "static"
       val _ = each (fn it =>
                 case #kw it of
-                  "grammar" => (parseGrammar (#body it); textSections := ("grammar", bodyText it) :: !textSections)
+                  "semantics" => curSem := (case String.tokens Char.isSpace (#header it) of [_, s] => s | _ => "static")
+                | "grammar" => (parseGrammar (#body it); textSections := ("grammar", bodyText it) :: !textSections)
                 | "define" => (parseDefine it; textSections := ("define", bodyText it) :: !textSections)
                 | "syntax" => textSections := ("syntax", bodyText it) :: !textSections
-                | "objects" => textSections := ("objects", bodyText it) :: !textSections
+                | "objects" => (textSections := ("objects", bodyText it) :: !textSections; objectSections := !objectSections @ [(!curSem, bodyText it)])
                 | "derived" => (parseDerived it; textSections := ("derived", bodyText it) :: !textSections)
                 | "fixity" => (fixityLines := !fixityLines @ List.filter (fn l => String.size (String.concat (String.tokens Char.isSpace l)) > 0) (#body it); textSections := ("fixity", bodyText it) :: !textSections)
                 | "restriction" => parseRestriction it

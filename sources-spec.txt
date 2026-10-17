@@ -4,7 +4,7 @@
 # that the AST names, then src/spec: the objects as terms, the unifier, the
 # rule language and its loader, the builtins, the engine, the derivations,
 # Rune's AST to phrase terms, the initial basis, the LaTeX and HOL4
-# backends, the image of the basis, the APPLY table generator and the
+# backends (pir.sml, prover.sml: HOL4, Rocq, Lean 4 and Isabelle; replay.sml: a derivation as a HOL4 proof), the image of the basis, the APPLY table generator and the
 # library's manifest (src/driver, shared with the compiler); the entry
 # points are src/main/runespec-*-main.sml.
 # scripts/gen-build-files.sh makes the build files of every host from this
@@ -40,7 +40,9 @@ src/spec/errors.sml
 src/spec/fromast.sml
 src/spec/basis.sml
 src/spec/latex.sml
-src/spec/hol.sml
+src/spec/pir.sml
+src/spec/prover.sml
+src/spec/replay.sml
 src/spec/image.sml
 src/spec/genapply.sml
 src/driver/basismanifest.sml

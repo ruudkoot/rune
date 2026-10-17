@@ -1,6 +1,7 @@
 (* specmain.sml -- runespec SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--latex N] [--count]
                                    [--trace] [--static-only] [--basis DIR] [--image FILE] [--write-image FILE]
-                                   [--prelude FILE] [--allow-prim] [--oracle [ARGS...]] [--hol RULES --out DIR]
+                                   [--prelude FILE] [--allow-prim] [--oracle [ARGS...]]
+                                   [--hol | --rocq | --lean | --isabelle [--rules RULES] --out DIR] [--replay hol --out DIR]
                                    [--gen-apply CENSUS]
    The command line of runespec (docs/spec.md, the sections Checking a specification and Running a program).  Every argument
    ending in .rs is a spec file; the sections of all of them accumulate (core.rs, then modules.rs and programs.rs, then
@@ -35,8 +36,10 @@ struct
   val oracle = ref false
   val allowPrim = ref false       (* --allow-prim: a program may use _prim "NAME" : ty (the prelude always may) *)
   val latexRules : int list ref = ref []
-  val holRules = ref ""                (* --hol RULES: the HOL4 export of hol.sml, written under --out DIR *)
-  val outDir = ref "spec/generated/hol"
+  val prover = ref ""                  (* --hol | --rocq | --lean | --isabelle: the prover backend (prover.sml), written under --out DIR *)
+  val ruleSet = ref ""                 (* --rules RULES: the rules the backend exports (`1-15,17,20`); every rule when absent *)
+  val replay = ref ""                  (* --replay hol: PROG.sml's static derivation as a HOL4 proof script under --out DIR (replay.sml) *)
+  val outDir = ref "spec/generated"
   val preludePath = ref ""             (* --prelude FILE: one file of SML run before the program *)
   val basisDir = ref ""                (* --basis DIR: the Basis Library, DIR/MANIFEST's files in order *)
   val imagePath = ref ""               (* --image FILE: the bases after the library, loaded instead *)
@@ -554,7 +557,12 @@ struct
         | parse ("--derive" :: "dyn" :: r, acc, oa) = (deriveDyn := true; parse (r, acc, oa))
         | parse ("--derive" :: "both" :: r, acc, oa) = (deriveStatic := true; deriveDyn := true; parse (r, acc, oa))
         | parse ("--latex" :: n :: r, acc, oa) = (latexRules := valOf (Int.fromString n) :: !latexRules; parse (r, acc, oa))
-        | parse ("--hol" :: rs :: r, acc, oa) = (holRules := rs; parse (r, acc, oa))
+        | parse ("--hol" :: r, acc, oa) = (prover := "hol"; parse (r, acc, oa))
+        | parse ("--rocq" :: r, acc, oa) = (prover := "rocq"; parse (r, acc, oa))
+        | parse ("--lean" :: r, acc, oa) = (prover := "lean"; parse (r, acc, oa))
+        | parse ("--isabelle" :: r, acc, oa) = (prover := "isabelle"; parse (r, acc, oa))
+        | parse ("--rules" :: rs :: r, acc, oa) = (ruleSet := rs; parse (r, acc, oa))
+        | parse ("--replay" :: p :: r, acc, oa) = (replay := p; parse (r, acc, oa))
         | parse ("--out" :: d :: r, acc, oa) = (outDir := d; parse (r, acc, oa))
         | parse ("--prelude" :: f :: r, acc, oa) = (preludePath := f; parse (r, acc, oa))
         | parse ("--basis" :: d :: r, acc, oa) = (basisDir := d; parse (r, acc, oa))
@@ -578,7 +586,7 @@ struct
                      handle IO.Io {name, ...} => die ("runespec: cannot read " ^ name ^ "\n") | Fail m => die (m ^ "\n"))
       val (specPaths, progs) = List.partition (fn f => String.isSuffix ".rs" f) files
       val progPath = (case progs of [pp] => SOME pp | [] => NONE
-                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--layers] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--basis DIR] [--image FILE] [--write-image FILE] [--prelude FILE] [--allow-prim] [--hol RULES --out DIR] [--gen-apply CENSUS] [--oracle [ARGS...]]\n")
+                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--layers] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--basis DIR] [--image FILE] [--write-image FILE] [--prelude FILE] [--allow-prim] [--hol|--rocq|--lean|--isabelle [--rules RULES] --out DIR] [--replay hol --out DIR] [--gen-apply CENSUS] [--oracle [ARGS...]]\n")
       val _ = if List.null specPaths then die "usage: runespec SPEC.rs ... [PROG.sml] [options]\n" else ()
       val timer = Timer.startRealTimer ()
       fun ms () = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal (Timer.checkRealTimer timer) * 1000.0)
@@ -591,9 +599,12 @@ struct
       val () = initLiteralForms ()
       val () = if !layersOnly then (layersReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
       val () = if !checkSpec then (checkSpecReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
-      val () = if !holRules = "" then ()
-               else (print (Hol.export (!holRules, !outDir) ^ "\n"); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success)
-                    handle Hol.Export m => die (m ^ "\n")
+      val () = if !prover = "" then ()
+               else (print (Prover.export ((case !prover of "hol" => PIR.HOL | "rocq" => PIR.Rocq | "lean" => PIR.Lean | _ => PIR.Isabelle), !ruleSet, !outDir) ^ "\n");
+                     TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success)
+                    handle Prover.Export m => die (m ^ "\n")
+      (* --replay: the static derivations are kept with every node's bindings and written as a proof script after the run *)
+      val () = if !replay = "" then () else (deriveStatic := true; E.keepBinds := true)
       val () = if !oracle then () else List.app (fn w => eprint ("spec-warning: " ^ w ^ "\n")) (List.rev (!RsParse.warnings))
       val () = if !oracle orelse List.null (!RsParse.modeViolations) then () else List.app (fn v => eprint ("mode: " ^ v ^ "\n")) (List.rev (!RsParse.modeViolations))
       val () = List.app (fn n => List.app (fn r => if #number r = n andalso #inst r = 0 then print (Latex.rule r) else ()) (!RsParse.rules)) (List.rev (!latexRules))
@@ -683,7 +694,9 @@ struct
                  val () = Errors.file := SOME file
                  val (bs, bd) = if List.null (!newPrims) then (bs, bd) else Basis.withPrims (bs, bd, !newPrims)
                  val result = program (bs, bd, s, tds @ finals)
-                 val () = if ds orelse dd then printDerivations () else ()
+                 val () = if !replay = "" then (if ds orelse dd then printDerivations () else ())
+                          else (Replay.write (!replay, !outDir, p, List.map #2 (List.filter (fn (k, _) => k = "static/topdec") (!derivs)))
+                                handle Replay.Fail m => die ("replay: " ^ m ^ "\n") | Prover.Export m => die ("replay: " ^ m ^ "\n"))
                in
                  (* under 8.interactive the program ran on after a failure it reported; the oracle's status is still that of
                     a rejected program (2), or of one that raised (1), since the contract of tests/spec/README.md asks for it *)
