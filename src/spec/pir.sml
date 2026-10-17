@@ -16,6 +16,7 @@ struct
     | TList of ty | TOpt of ty | TProd of ty list
     | TOut of ty                      (* 'a outcome: Out_val 'a | Out_pack pack | Out_fail (the unions v/p, v/p/FAIL, VE/FAIL of 6.7) *)
     | TVar of string                  (* a type variable of a polymorphic declaration ('a) *)
+    | TFun of ty list * ty            (* a function type: the result of a definition that binds a parameter in its body *)
 
   datatype pat =
       PV of string | PW
@@ -100,6 +101,8 @@ struct
     | _ => tyNameIn (p, n)
   fun isBase n = List.exists (fn b => b = n) ["nat", "int", "string", "bool", "atom"]
 
+  (* a type in a signature position: the arrow *)
+  fun arrow (p : prover) = (case p of HOL => " -> " | Rocq => " -> " | Lean => " \226\134\146 " | Isabelle => " \\<Rightarrow> ")
   fun ty (p : prover, t : ty) : string =
     case t of
       TName n => baseTy (p, n)
@@ -108,8 +111,7 @@ struct
     | TOpt a => (case p of HOL => "(" ^ ty (p, a) ^ " option)" | Rocq => "(option " ^ ty (p, a) ^ ")" | Lean => "(Option " ^ ty (p, a) ^ ")" | Isabelle => "(" ^ ty (p, a) ^ " option)")
     | TOut a => (case p of HOL => "(" ^ ty (p, a) ^ " outcome)" | Rocq => "(outcome " ^ ty (p, a) ^ ")" | Lean => "(outcome " ^ ty (p, a) ^ ")" | Isabelle => "(" ^ ty (p, a) ^ " outcome)")
     | TProd ts => "(" ^ String.concatWith (case p of HOL => " # " | Rocq => " * " | Lean => " \195\151 " | Isabelle => " \\<times> ") (List.map (fn a => ty (p, a)) ts) ^ ")"
-  (* a type in a signature position: the arrow *)
-  fun arrow (p : prover) = (case p of HOL => " -> " | Rocq => " -> " | Lean => " \226\134\146 " | Isabelle => " \\<Rightarrow> ")
+    | TFun (args, res) => "(" ^ String.concatWith (arrow p) (List.map (fn a => ty (p, a)) args @ [ty (p, res)]) ^ ")"
   fun sigTy (p : prover, args : ty list, res : ty) : string = String.concatWith (arrow p) (List.map (fn a => ty (p, a)) args @ [ty (p, res)])
   fun propTy (p : prover) = (case p of HOL => "bool" | Rocq => "Prop" | Lean => "Prop" | Isabelle => "bool")
 
@@ -168,6 +170,7 @@ struct
       | A ("length", [l]) => "(" ^ (case p of HOL => "LENGTH" | Rocq => "List.length" | Lean => "List.length" | Isabelle => "length") ^ " " ^ ex l ^ ")"
       | A ("append", [a, b]) => "(" ^ ex a ^ (case p of Isabelle => " @ " | _ => " ++ ") ^ ex b ^ ")"
       | A ("flat", [l]) => "(" ^ (case p of HOL => "FLAT" | Rocq => "List.concat" | Lean => "List.flatten" | Isabelle => "concat") ^ " " ^ ex l ^ ")"
+      | A ("rev", [l]) => "(" ^ (case p of HOL => "REVERSE" | Rocq => "rev" | Lean => "List.reverse" | Isabelle => "rev") ^ " " ^ ex l ^ ")"
       | A ("ltNat", [a, b]) => (case (p, prop) of (Rocq, false) => "(Nat.ltb " ^ ex a ^ " " ^ ex b ^ ")" | _ => "(" ^ ex a ^ " < " ^ ex b ^ ")")
       | A ("fst", [a]) => "(" ^ (case p of HOL => "FST" | Lean => "Prod.fst" | _ => "fst") ^ " " ^ ex a ^ ")"
       | A ("snd", [a]) => "(" ^ (case p of HOL => "SND" | Lean => "Prod.snd" | _ => "snd") ^ " " ^ ex a ^ ")"
@@ -296,14 +299,19 @@ struct
 
   fun params (p : prover, ps : (string * ty) list) : string =
     String.concat (List.map (fn (v, t) => case p of HOL => " " ^ v | Isabelle => " " ^ varOf (p, v) | _ => " (" ^ varOf (p, v) ^ " : " ^ ty (p, t) ^ ")") ps)
-  fun isBool (t : ty) = (case t of TName "bool" => true | _ => false)
-  fun resOf (p : prover, name : string, t : ty) : string = if isBool t andalso sortOf name = Prop then propTy p else ty (p, t)
+  fun finalRes (t : ty) = (case t of TFun (_, r) => finalRes r | _ => t)
+  fun isBool (t : ty) = (case finalRes t of TName "bool" => true | _ => false)
+  fun resOf (p : prover, name : string, t : ty) : string =
+    case t of
+      TFun (args, r) => "(" ^ String.concatWith (arrow p) (List.map (fn a => ty (p, a)) args @ [resOf (p, name, r)]) ^ ")"
+    | _ => if isBool t andalso sortOf name = Prop then propTy p else ty (p, t)
 
   fun defFun (p : prover, name, ps, res, body) : string =
     let val prop = isBool res andalso sortOf name = Prop
         val b = exp (p, prop, body)
     in case p of
-         HOL => "Definition " ^ name ^ "_def:\n  " ^ name ^ params (p, ps) ^ (if isBool res then " <=> " else " = ") ^ b ^ "\nEnd\n"
+         HOL => "Definition " ^ name ^ "_def:\n  " ^ name ^ params (p, ps) ^ (if isBool res andalso (case res of TFun _ => false | _ => true) then " <=> " else " = ") ^
+                (if List.null ps then "(" ^ b ^ " : " ^ ty (p, res) ^ ")" else b) ^ "\nEnd\n"
        | Rocq => "Definition " ^ name ^ params (p, ps) ^ " : " ^ resOf (p, name, res) ^ " := " ^ b ^ ".\n"
        | Lean => "def " ^ name ^ params (p, ps) ^ " : " ^ resOf (p, name, res) ^ " := " ^ b ^ "\n"
        | Isabelle => "definition " ^ name ^ " :: \"" ^ sigTy (p, List.map #2 ps, res) ^ "\" where\n  \"" ^ name ^ params (p, ps) ^ (if isBool res then " \\<longleftrightarrow> " else " = ") ^ b ^ "\"\n"
@@ -347,7 +355,7 @@ struct
     if (p = HOL orelse p = Isabelle) andalso List.length (sccs fs) > 1 then String.concat (List.map (fn c => recGroup (p, c)) (sccs fs)) else
     let
       fun propOf (f : fdef) = isBool (#res f) andalso sortOf (#name f) = Prop
-      fun eqn (f : fdef) (q, b) = eqnLhs (p, f, q) ^ (case p of HOL => (if isBool (#res f) then " <=> " else " = ") | _ => " = ") ^ exp (p, propOf f, b)
+      fun eqn (f : fdef) (q, b) = eqnLhs (p, f, q) ^ (case p of HOL => (if isBool (#res f) andalso (case #res f of TFun _ => false | _ => true) then " <=> " else " = ") | _ => " = ") ^ exp (p, propOf f, b)
       fun mainName (f : fdef) = varOf (p, #1 (List.nth (#params f, #main f)))
       fun matchBody (f : fdef) = "match " ^ mainName f ^ " with" ^ String.concat (List.map (fn (q, b) => " | " ^ pat (p, q) ^ " => " ^ exp (p, propOf f, b)) (#eqs f)) ^ (case p of Rocq => " end" | _ => "")
     in

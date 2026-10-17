@@ -126,6 +126,9 @@ struct
   (* ---------- the objects sections, parsed into class definitions ---------- *)
   fun isUpperId s = String.size s > 0 andalso Char.isUpper (String.sub (s, 0))
   fun isMetaName (s : string) = let val c = P.classOf s in c <> "" andalso c <> s end   (* T is a metavariable, TyName a class *)
+  (* a bare-metavariable alternative is the injection of its class; Type's two are the engine's heads tyvar and rec *)
+  fun injHead (from : string, into : string) : string =
+    case (from, into) of ("TyVar", "Type") => "tyvar" | ("RowType", "Type") => "rec" | _ => from
   fun capitalPhrase (s : string) : string option =    (* Match, StrExp: the book's capitalised name of a phrase class *)
     let val l = String.map Char.toLower s in if P.isPhraseClass l then SOME l else NONE end
   (* the classes of an objects line are kept raw here and resolved once, under the section's semantics (rcDef) *)
@@ -172,7 +175,7 @@ struct
     in
       case toks of
         [] => NONE
-      | [P.Id m] => if isMetaName m then SOME (P.classOf m, [htyOfRhsId m])     (* a bare metavariable: an injection, named by its class *)
+      | [P.Id m] => if isMetaName m then SOME (injHead (P.classOf m, cls), [htyOfRhsId m])     (* a bare metavariable: an injection, named by its class *)
                     else SOME (if String.isPrefix "#" m then String.extract (m, 1, NONE) else m, [])   (* #c: the constant c *)
       | [P.Sym s] => SOME (s, [])                                                          (* := , = : a constant *)
       | _ =>
@@ -428,7 +431,7 @@ struct
         else if n = "tys" orelse n = "tyvars" orelse n = "seq" orelse n = "set" then (case expandAlias exp of HC "Env" => emptyOf exp | HC "DEnv" => emptyOf exp | _ => L [])
         else (case n of
                 "<>" => NoneE
-              | "@exn" => A ("type_exn", [])
+              | "@exn" => coerceVal (exp, HC "Type", A ("type_exn", []))
               | "@Match" => coerceVal (exp, HC "ExName", A ("exname_Match", []))
               | "@Bind" => coerceVal (exp, HC "ExName", A ("exname_Bind", []))
               | "FAIL" => K ("Out_fail", [])
@@ -477,7 +480,7 @@ struct
         in if isMapClass ca orelse isSetClass ca then
              (case (cb, b) of
                 (HOut _, _) => A ("plusMapOut", [tr (ca, a), tr (cb, b)])          (* VE + VE/FAIL (6.7) *)
-              | _ => if isSetClass ca then A (unionName ca, [tr (ca, a), tr (ca, b)]) else A (plusName ca, [tr (ca, a), tr (ca, b)]))
+              | _ => coerceVal (exp, ca, if isSetClass ca then A (unionName ca, [tr (ca, a), tr (ca, b)]) else A (plusName ca, [tr (ca, a), tr (ca, b)])))
            else (case (ca, cb) of
                    (HC c, HOut _) => A ("plus_" ^ c ^ "_out", [tr (ca, a), tr (cb, b)])
                  | _ => A ("plus_" ^ clsName ca ^ "_" ^ clsName cb, [tr (ca, a), tr (cb, b)]))
@@ -510,11 +513,16 @@ struct
     | Con ("@Clos", [ve]) => A ("Clos_ValEnv", [tr (HC "ValEnv", ve)])
     | Con ("@Rec", [ve]) => A ("Rec_DValEnv", [tr (HC "DValEnv", ve)])
     | Con ("@Inter", [x]) => let val cx = clsOf x in A ("Inter_" ^ clsName cx, [tr (cx, x)]) end
-    | Con ("@cutdown", [e, i]) => let val ce = clsOf e in A ("cutdown_" ^ clsName ce, [tr (ce, e), tr (HC "Int", i)]) end
-    | Con ("@type", [s]) => A ("type_of_scon", [tr (HC "SCon", s)])
+    | Con ("@cutdown", [e, i]) =>
+        let val ce = clsOf e
+            val n = "cd" ^ Int.toString (List.length (!hoisted))
+            val _ = noteVar (n, tyNamed ce)
+            val _ = hoisted := !hoisted @ [A ("cutdown_" ^ clsName ce, [tr (ce, e), tr (HC "Int", i), V n])]
+        in V n end
+    | Con ("@type", [s]) => coerceVal (exp, HC "Type", A ("type_of_scon", [tr (HC "SCon", s)]))
     | Con ("@val", [s]) => coerceVal (exp, HC "Val", A ("val_of_scon", [tr (HC "SCon", s)]))
     | Con ("@arity", [x]) => (case clsOf x of HC "TypeFcn" => A ("arity_TypeFcn", [tr (HC "TypeFcn", x)]) | _ => A ("tyname_arity", [tr (HC "TyName", x)]))
-    | Con ("@tyapp", [tys, theta]) => A ("apply_TypeFcn", [tr (HC "TypeFcn", theta), tr (HL (HC "Type"), tys)])
+    | Con ("@tyapp", [tys, theta]) => coerceVal (exp, HC "Type", A ("apply_TypeFcn", [tr (HC "TypeFcn", theta), tr (HL (HC "Type"), tys)]))
     | Con ("@realise", [phi, x]) => let val cx = pick (exp, clsOf x) in A ("realise_" ^ clsName cx, [tr (HC "Realisation", phi), tr (cx, x)]) end
     | Con ("@Abs", [te, e]) => A ("Abs_Env", [tr (HC "TyEnv", te), tr (HC "Env", e)])
     | Con ("@APPLY", [b, v]) => A ("APPLY", [tr (HC "BasVal", b), tr (HC "Val", v)])
@@ -602,7 +610,7 @@ struct
     case expandAlias exp of
       HC c => (case defOf c of
                  SOME (DTuple cs) => K (ctorOfClass c, List.map emptyOf cs)
-               | SOME (DData _) => (case altIn (c, "RowType") of SOME _ => K ("Type_rec", [L []]) | NONE => (case altIn (c, "Record") of SOME _ => K (ctorOfAlt (c, "Record"), [L []]) | NONE => L []))
+               | SOME (DData _) => (case altIn (c, "rec") of SOME _ => K ("Type_rec", [L []]) | NONE => (case altIn (c, "Record") of SOME _ => K (ctorOfAlt (c, "Record"), [L []]) | NONE => L []))
                | _ => L [])
     | _ => L []
   and unionName (c : hty) : string =
@@ -649,6 +657,12 @@ struct
     | Con ("@APPLY", _) => tr (HU, t)
     | _ => K ("Out_val", [tr (a, t)])
 
+  (* the class an equation compares at: the larger of the two when one injects into the other (v = {} + r in Val) *)
+  fun injects (into : hty, from : hty) : bool = (case coerceVal (into, from, V "x_") of V "x_" => false | _ => true)
+  fun eqClass (cl : hty, cr : hty) : hty =
+    if not (known cl) then cr else if not (known cr) then cl
+    else if expandAlias cl = expandAlias cr then cl
+    else if injects (cl, cr) then cl else if injects (cr, cl) then cr else cl
   (* a side condition: a list of propositions *)
   fun cond (c : term) : exp list =
     case c of
@@ -666,8 +680,8 @@ struct
         (* is of C(vid) = #v: the status of the entry, when there is one *)
         let val ce = clsOf e
         in [Case (A (lookupName (kcls, ce), [tr (ce, e), tr (HC kcls, k)]), [(PSome (PT [PW, PV "is_"]), Eq (V "is_", tr (HC "IdStatus", r))), (PNone, B false)])] end
-    | Con ("@=", [l, r]) => let val cl = pick (clsOf l, clsOf r) in [Eq (tr (cl, l), tr (cl, r))] end
-    | Con ("@<>", [l, r]) => let val cl = pick (clsOf l, clsOf r) in [Ne (tr (cl, l), tr (cl, r))] end
+    | Con ("@=", [l, r]) => let val cl = eqClass (clsOf l, clsOf r) in [Eq (tr (cl, l), tr (cl, r))] end
+    | Con ("@<>", [l, r]) => let val cl = eqClass (clsOf l, clsOf r) in [Ne (tr (cl, l), tr (cl, r))] end
     | Con ("@notin", [x, Con ("@Dom", [m])]) =>
         let val cm = clsOf m val cx = clsOf x
         in case expandAlias cm of
@@ -1020,7 +1034,7 @@ struct
                  "respects_entry", "respects_TyStr", "respects_TyEnv", "maximises_TyEnv", "nonexpansive_exp", "nonexpansive_atexp", "nonexpansive_exprow", "conexp", "conexp_atexp",
                  "pat_binds", "atpat_binds", "patrow_binds", "val_is_con_app", "val_is_exn_app", "is_pack", "tyname_equality", "existsList", "is_tyname_fcn", "str_lt", "lab_lt",
                  "every_true", "is_fail", "is_val", "subsetSet", "memb", "tyvars_in"]
-  val propOps = ["generalises", "scheme_generalises", "enriches", "enriches_entry", "enriches_TyStr", "sig_instance", "funsig_instance", "sig_match", "funsig_match"]
+  val propOps = ["generalises", "scheme_generalises", "enriches", "enriches_StrEnv", "enriches_entry", "enriches_TyStr", "cutdown_DEnv", "cutdown_DStrEnv", "sig_instance", "funsig_instance", "sig_match", "funsig_match"]
 
   fun operations () : decl list =
     let
@@ -1105,52 +1119,34 @@ struct
                    [(PNil, SomeE nil'),
                     (PCons (PV "x", PV "xs"), caseOpt (app "lookup_LongTyCon_Env" [v "E", v "x"], PV "ts",
                                                        caseOpt (app "lookup_LongTyCon_Env_list" [v "E", v "xs"], PV "tss", SomeE (Cons (v "ts", v "tss")), NoneE), NoneE))])],
-       (* E + E', E + VE, C + U, C + VE, C (+) TE, C (+) E, C (+) (VE, TE); B + E, B + G, B + F, B + T, B + B'; B (+) E, G, F, SE, B' *)
-       recs [rec' ("plus_Env_Env", [("E", env), ("E'", env)], 0, env,
-                   [(envP ("SE", "TE", "VE"), Case (v "E'", [(envP ("SE'", "TE'", "VE'"), k "Env" [app "plusMap" [v "SE", v "SE'"], app "plusMap" [v "TE", v "TE'"], app "plusMap" [v "VE", v "VE'"]])]))])],
-       recs [rec' ("plus_Env_list", [("Es", lst env)], 0, env, [(PNil, k "Env" [nil', nil', nil']), (PCons (PV "E", PV "Es'"), app "plus_Env_acc" [v "E", v "Es'"])]),
-             aux' ("plus_Env_acc", [("E", env), ("Es", lst env)], 1, env, [(PNil, v "E"), (PCons (PV "E'", PV "Es'"), app "plus_Env_acc" [app "plus_Env_Env" [v "E", v "E'"], v "Es'"])])],
-       fn' ("plus_Env_ValEnv", [("E", env), ("VE", valenv)], env, app "plus_Env_Env" [v "E", k "Env" [nil', nil', v "VE"]]),
-       fn' ("plus_Env_StrEnv", [("E", env), ("SE", strenv)], env, app "plus_Env_Env" [v "E", k "Env" [v "SE", nil', nil']]),
-       recs [rec' ("plus_Context_ValEnv", [("C_", context), ("VE", valenv)], 0, context, [(ctxP ("T_", "U", "E"), k "Context" [v "T_", v "U", app "plus_Env_ValEnv" [v "E", v "VE"]])])],
-       recs [rec' ("plus_Context_TyVarSet", [("C_", context), ("U'", tyvarset)], 0, context, [(ctxP ("T_", "U", "E"), k "Context" [v "T_", app "unionSet" [v "U", v "U'"], v "E"])])],
-       recs [rec' ("oplus_Context_Env", [("C_", context), ("E'", env)], 0, context, [(ctxP ("T_", "U", "E"), k "Context" [app "unionSetT" [v "T_", app "tynames_Env" [v "E'"]], v "U", app "plus_Env_Env" [v "E", v "E'"]])])],
-       fn' ("oplus_Context_TyEnv", [("C_", context), ("TE", tyenv)], context, app "oplus_Context_Env" [v "C_", k "Env" [nil', v "TE", nil']]),
-       fn' ("oplus_Context_ValEnvTyEnv", [("C_", context), ("VETE", pr [valenv, tyenv])], context, app "oplus_Context_Env" [v "C_", k "Env" [nil', app "snd" [v "VETE"], app "fst" [v "VETE"]]]),
-       recs [rec' ("plus_Basis_Env", [("B", basis), ("E'", env)], 0, basis, [(basisP ("T_", "F_", "G", "E"), k "Basis" [v "T_", v "F_", v "G", app "plus_Env_Env" [v "E", v "E'"]])])],
-       fn' ("plus_Basis_StrEnv", [("B", basis), ("SE", strenv)], basis, app "plus_Basis_Env" [v "B", k "Env" [v "SE", nil', nil']]),
-       recs [rec' ("plus_Basis_SigEnv", [("B", basis), ("G'", sigenv)], 0, basis, [(basisP ("T_", "F_", "G", "E"), k "Basis" [v "T_", v "F_", app "plusMap" [v "G", v "G'"], v "E"])])],
-       recs [rec' ("plus_Basis_FunEnv", [("B", basis), ("F'", funenv)], 0, basis, [(basisP ("T_", "F_", "G", "E"), k "Basis" [v "T_", app "plusMap" [v "F_", v "F'"], v "G", v "E"])])],
-       recs [rec' ("plus_Basis_TyNameSet", [("B", basis), ("T'", tynameset)], 0, basis, [(basisP ("T_", "F_", "G", "E"), k "Basis" [app "unionSetT" [v "T_", v "T'"], v "F_", v "G", v "E"])])],
-       recs [rec' ("plus_Basis_Basis", [("B", basis), ("B'", basis)], 0, basis,
-                   [(basisP ("T_", "F_", "G", "E"), Case (v "B'", [(basisP ("T'", "F'", "G'", "E'"), k "Basis" [app "unionSetT" [v "T_", v "T'"], app "plusMap" [v "F_", v "F'"], app "plusMap" [v "G", v "G'"], app "plus_Env_Env" [v "E", v "E'"]])]))])],
-       fn' ("oplus_Basis_Env", [("B", basis), ("E", env)], basis, app "plus_Basis_Env" [app "plus_Basis_TyNameSet" [v "B", app "tynames_Env" [v "E"]], v "E"]),
-       fn' ("oplus_Basis_StrEnv", [("B", basis), ("SE", strenv)], basis, app "oplus_Basis_Env" [v "B", k "Env" [v "SE", nil', nil']]),
-       fn' ("oplus_Basis_SigEnv", [("B", basis), ("G", sigenv)], basis, app "plus_Basis_SigEnv" [app "plus_Basis_TyNameSet" [v "B", app "tynames_SigEnv" [v "G"]], v "G"]),
-       fn' ("oplus_Basis_FunEnv", [("B", basis), ("F_", funenv)], basis, app "plus_Basis_FunEnv" [app "plus_Basis_TyNameSet" [v "B", app "tynames_FunEnv" [v "F_"]], v "F_"]),
-       fn' ("oplus_Basis_Basis", [("B", basis), ("B'", basis)], basis, app "plus_Basis_Basis" [app "plus_Basis_TyNameSet" [v "B", app "tynames_Basis" [v "B'"]], v "B'"]),
        cm ["---- 4.2 tyvars A, tynames A: the type variables and type names free in A (forall, Lambda and (T) bind); the",
            "     accumulator walks as the engine does (the order of a closure's prefix, 4.8), the sets are sorted ----"],
-       recs [rec' ("tyvars_Type_acc", [("tau", semtype), ("acc", lst str)], 0, lst str,
-                   [(PC ("Type_tyvar", [PV "a"]), If (app "memb" [v "a", v "acc"], v "acc", Cons (v "a", v "acc"))),
-                    (PC ("Type_rec", [PV "row"]), app "tyvars_Row_acc" [v "row", v "acc"]),
-                    (PC ("Type_arrow", [PV "tau1", PV "tau2"]), app "tyvars_Type_acc" [v "tau2", app "tyvars_Type_acc" [v "tau1", v "acc"]]),
-                    (PC ("Type_con", [PV "taus", PV "t"]), app "tyvars_Types_acc" [v "taus", v "acc"])]),
-             aux' ("tyvars_Row_acc", [("row", lst (pr [str, semtype])), ("acc", lst str)], 0, lst str,
-                   [(PNil, v "acc"), (PCons (PT [PV "lab", PV "tau"], PV "row'"), app "tyvars_Row_acc" [v "row'", app "tyvars_Type_acc" [v "tau", v "acc"]])]),
-             aux' ("tyvars_Types_acc", [("taus", lst semtype), ("acc", lst str)], 0, lst str,
-                   [(PNil, v "acc"), (PCons (PV "tau", PV "taus'"), app "tyvars_Types_acc" [v "taus'", app "tyvars_Type_acc" [v "tau", v "acc"]])])],
-       fn' ("tyvars_Type", [("tau", semtype)], tyvarset, app "setOfList" [app "tyvars_Type_acc" [v "tau", nil']]),
-       recs [rec' ("tynames_Type_acc", [("tau", semtype), ("acc", lst tyname)], 0, lst tyname,
-                   [(PC ("Type_tyvar", [PV "a"]), v "acc"),
-                    (PC ("Type_rec", [PV "row"]), app "tynames_Row_acc" [v "row", v "acc"]),
-                    (PC ("Type_arrow", [PV "tau1", PV "tau2"]), app "tynames_Type_acc" [v "tau2", app "tynames_Type_acc" [v "tau1", v "acc"]]),
-                    (PC ("Type_con", [PV "taus", PV "t"]), app "insertSetT" [v "t", app "tynames_Types_acc" [v "taus", v "acc"]])]),
-             aux' ("tynames_Row_acc", [("row", lst (pr [str, semtype])), ("acc", lst tyname)], 0, lst tyname,
-                   [(PNil, v "acc"), (PCons (PT [PV "lab", PV "tau"], PV "row'"), app "tynames_Row_acc" [v "row'", app "tynames_Type_acc" [v "tau", v "acc"]])]),
-             aux' ("tynames_Types_acc", [("taus", lst semtype), ("acc", lst tyname)], 0, lst tyname,
-                   [(PNil, v "acc"), (PCons (PV "tau", PV "taus'"), app "tynames_Types_acc" [v "taus'", app "tynames_Type_acc" [v "tau", v "acc"]])])],
-       fn' ("tynames_Type", [("tau", semtype)], tynameset, app "tynames_Type_acc" [v "tau", nil']),
+       (* the occurrences of type variables and type names in a type, left to right; the engine's tyvars (the prefix
+          of a closure, 4.8) is the reverse of the first occurrences; the sets are sorted *)
+       recs [rec' ("tyvars_occ", [("tau", semtype)], 0, lst str,
+                   [(PC ("Type_tyvar", [PV "a"]), L [v "a"]),
+                    (PC ("Type_rec", [PV "row"]), app "tyvars_occ_Row" [v "row"]),
+                    (PC ("Type_arrow", [PV "tau1", PV "tau2"]), app "append" [app "tyvars_occ" [v "tau1"], app "tyvars_occ" [v "tau2"]]),
+                    (PC ("Type_con", [PV "taus", PV "t"]), app "tyvars_occ_Types" [v "taus"])]),
+             aux' ("tyvars_occ_Row", [("row", lst (pr [str, semtype]))], 0, lst str,
+                   [(PNil, nil'), (PCons (PT [PV "lab", PV "tau"], PV "row'"), app "append" [app "tyvars_occ" [v "tau"], app "tyvars_occ_Row" [v "row'"]])]),
+             aux' ("tyvars_occ_Types", [("taus", lst semtype)], 0, lst str,
+                   [(PNil, nil'), (PCons (PV "tau", PV "taus'"), app "append" [app "tyvars_occ" [v "tau"], app "tyvars_occ_Types" [v "taus'"]])])],
+       recs [rec' ("nub_acc", [("seen", lst str), ("xs", lst str)], 1, lst str,
+                   [(PNil, nil'), (PCons (PV "x", PV "xs'"), If (app "memb" [v "x", v "seen"], app "nub_acc" [v "seen", v "xs'"], Cons (v "x", app "nub_acc" [Cons (v "x", v "seen"), v "xs'"])))])],
+       fn' ("tyvars_Type_raw", [("tau", semtype)], lst str, app "rev" [app "nub_acc" [nil', app "tyvars_occ" [v "tau"]]]),
+       fn' ("tyvars_Type", [("tau", semtype)], tyvarset, app "setOfList" [app "tyvars_occ" [v "tau"]]),
+       recs [rec' ("tynames_occ", [("tau", semtype)], 0, lst tyname,
+                   [(PC ("Type_tyvar", [PV "a"]), nil'),
+                    (PC ("Type_rec", [PV "row"]), app "tynames_occ_Row" [v "row"]),
+                    (PC ("Type_arrow", [PV "tau1", PV "tau2"]), app "append" [app "tynames_occ" [v "tau1"], app "tynames_occ" [v "tau2"]]),
+                    (PC ("Type_con", [PV "taus", PV "t"]), Cons (v "t", app "tynames_occ_Types" [v "taus"]))]),
+             aux' ("tynames_occ_Row", [("row", lst (pr [str, semtype]))], 0, lst tyname,
+                   [(PNil, nil'), (PCons (PT [PV "lab", PV "tau"], PV "row'"), app "append" [app "tynames_occ" [v "tau"], app "tynames_occ_Row" [v "row'"]])]),
+             aux' ("tynames_occ_Types", [("taus", lst semtype)], 0, lst tyname,
+                   [(PNil, nil'), (PCons (PV "tau", PV "taus'"), app "append" [app "tynames_occ" [v "tau"], app "tynames_occ_Types" [v "taus'"]])])],
+       recs [rec' ("setOfListT", [("xs", lst tyname)], 0, lst tyname, [(PNil, nil'), (PCons (PV "x", PV "xs'"), app "insertSetT" [v "x", app "setOfListT" [v "xs'"]])])],
+       fn' ("tynames_Type", [("tau", semtype)], tynameset, app "setOfListT" [app "tynames_occ" [v "tau"]]),
        recs [rec' ("tyvars_TypeScheme", [("x", typescheme)], 0, tyvarset, [(PC ("TypeScheme_forall", [PV "alphas", PV "tau"]), app "diffSet" [app "tyvars_Type" [v "tau"], v "alphas"])])],
        recs [rec' ("tynames_TypeScheme", [("x", typescheme)], 0, tynameset, [(PC ("TypeScheme_forall", [PV "alphas", PV "tau"]), app "tynames_Type" [v "tau"])])],
        recs [rec' ("tyvars_TypeFcn", [("x", typefcn)], 0, tyvarset, [(PC ("TypeFcn_Lambda", [PV "alphas", PV "tau"]), app "diffSet" [app "tyvars_Type" [v "tau"], v "alphas"])])],
@@ -1180,6 +1176,30 @@ struct
             app "append" [app "mapList" [Lam ([PV "x"], T [S "s", v "x"]), app "Dom" [app "SE_of_Env" [v "E"]]],
                           app "append" [app "mapList" [Lam ([PV "x"], T [S "t", v "x"]), app "Dom" [app "TE_of_Env" [v "E"]]],
                                         app "mapList" [Lam ([PV "x"], T [S "v", v "x"]), app "Dom" [app "VE_of_Env" [v "E"]]]]]),
+       (* E + E', E + VE, C + U, C + VE, C (+) TE, C (+) E, C (+) (VE, TE); B + E, B + G, B + F, B + T, B + B'; B (+) E, G, F, SE, B' *)
+       recs [rec' ("plus_Env_Env", [("E", env), ("E'", env)], 0, env,
+                   [(envP ("SE", "TE", "VE"), Case (v "E'", [(envP ("SE'", "TE'", "VE'"), k "Env" [app "plusMap" [v "SE", v "SE'"], app "plusMap" [v "TE", v "TE'"], app "plusMap" [v "VE", v "VE'"]])]))])],
+       recs [rec' ("plus_Env_list", [("Es", lst env)], 0, env, [(PNil, k "Env" [nil', nil', nil']), (PCons (PV "E", PV "Es'"), app "plus_Env_acc" [v "E", v "Es'"])]),
+             aux' ("plus_Env_acc", [("E", env), ("Es", lst env)], 1, env, [(PNil, v "E"), (PCons (PV "E'", PV "Es'"), app "plus_Env_acc" [app "plus_Env_Env" [v "E", v "E'"], v "Es'"])])],
+       fn' ("plus_Env_ValEnv", [("E", env), ("VE", valenv)], env, app "plus_Env_Env" [v "E", k "Env" [nil', nil', v "VE"]]),
+       fn' ("plus_Env_StrEnv", [("E", env), ("SE", strenv)], env, app "plus_Env_Env" [v "E", k "Env" [v "SE", nil', nil']]),
+       recs [rec' ("plus_Context_ValEnv", [("C_", context), ("VE", valenv)], 0, context, [(ctxP ("T_", "U", "E"), k "Context" [v "T_", v "U", app "plus_Env_ValEnv" [v "E", v "VE"]])])],
+       recs [rec' ("plus_Context_TyVarSet", [("C_", context), ("U'", tyvarset)], 0, context, [(ctxP ("T_", "U", "E"), k "Context" [v "T_", app "unionSet" [v "U", v "U'"], v "E"])])],
+       recs [rec' ("oplus_Context_Env", [("C_", context), ("E'", env)], 0, context, [(ctxP ("T_", "U", "E"), k "Context" [app "unionSetT" [v "T_", app "tynames_Env" [v "E'"]], v "U", app "plus_Env_Env" [v "E", v "E'"]])])],
+       fn' ("oplus_Context_TyEnv", [("C_", context), ("TE", tyenv)], context, app "oplus_Context_Env" [v "C_", k "Env" [nil', v "TE", nil']]),
+       fn' ("oplus_Context_ValEnvTyEnv", [("C_", context), ("VETE", pr [valenv, tyenv])], context, app "oplus_Context_Env" [v "C_", k "Env" [nil', app "snd" [v "VETE"], app "fst" [v "VETE"]]]),
+       recs [rec' ("plus_Basis_Env", [("B", basis), ("E'", env)], 0, basis, [(basisP ("T_", "F_", "G", "E"), k "Basis" [v "T_", v "F_", v "G", app "plus_Env_Env" [v "E", v "E'"]])])],
+       fn' ("plus_Basis_StrEnv", [("B", basis), ("SE", strenv)], basis, app "plus_Basis_Env" [v "B", k "Env" [v "SE", nil', nil']]),
+       recs [rec' ("plus_Basis_SigEnv", [("B", basis), ("G'", sigenv)], 0, basis, [(basisP ("T_", "F_", "G", "E"), k "Basis" [v "T_", v "F_", app "plusMap" [v "G", v "G'"], v "E"])])],
+       recs [rec' ("plus_Basis_FunEnv", [("B", basis), ("F'", funenv)], 0, basis, [(basisP ("T_", "F_", "G", "E"), k "Basis" [v "T_", app "plusMap" [v "F_", v "F'"], v "G", v "E"])])],
+       recs [rec' ("plus_Basis_TyNameSet", [("B", basis), ("T'", tynameset)], 0, basis, [(basisP ("T_", "F_", "G", "E"), k "Basis" [app "unionSetT" [v "T_", v "T'"], v "F_", v "G", v "E"])])],
+       recs [rec' ("plus_Basis_Basis", [("B", basis), ("B'", basis)], 0, basis,
+                   [(basisP ("T_", "F_", "G", "E"), Case (v "B'", [(basisP ("T'", "F'", "G'", "E'"), k "Basis" [app "unionSetT" [v "T_", v "T'"], app "plusMap" [v "F_", v "F'"], app "plusMap" [v "G", v "G'"], app "plus_Env_Env" [v "E", v "E'"]])]))])],
+       fn' ("oplus_Basis_Env", [("B", basis), ("E", env)], basis, app "plus_Basis_Env" [app "plus_Basis_TyNameSet" [v "B", app "tynames_Env" [v "E"]], v "E"]),
+       fn' ("oplus_Basis_StrEnv", [("B", basis), ("SE", strenv)], basis, app "oplus_Basis_Env" [v "B", k "Env" [v "SE", nil', nil']]),
+       fn' ("oplus_Basis_SigEnv", [("B", basis), ("G", sigenv)], basis, app "plus_Basis_SigEnv" [app "plus_Basis_TyNameSet" [v "B", app "tynames_SigEnv" [v "G"]], v "G"]),
+       fn' ("oplus_Basis_FunEnv", [("B", basis), ("F_", funenv)], basis, app "plus_Basis_FunEnv" [app "plus_Basis_TyNameSet" [v "B", app "tynames_FunEnv" [v "F_"]], v "F_"]),
+       fn' ("oplus_Basis_Basis", [("B", basis), ("B'", basis)], basis, app "plus_Basis_Basis" [app "plus_Basis_TyNameSet" [v "B", app "tynames_Basis" [v "B'"]], v "B'"]),
        cm ["---- 4.4 equality types, type functions, substitution ----"],
        fn' ("tyvar_admits_eq", [("a", str)], bool, Eq (app "take2" [v "a"], S "''")),
        fn' ("eq_tyvar", [("a", str)], str, If (app "tyvar_admits_eq" [v "a"], v "a", app "strcat" [S "'", v "a"])),
@@ -1263,7 +1283,7 @@ struct
                     (PW, B false)])],
        cm ["---- 4.8 closure: Clos_A tau, Clos VE, Clos_{C,valbind} VE; the variables a pattern binds (2.9) ----"],
        fn' ("clos_scheme", [("U", tyvarset), ("sigma", typescheme)], typescheme,
-            Case (v "sigma", [(PC ("TypeScheme_forall", [PV "alphas", PV "tau"]), k "TypeScheme_forall" [app "filterList" [Lam ([PV "a"], Not (app "memb" [v "a", v "U"])), app "tyvars_Type_acc" [v "tau", nil']], v "tau"])])),
+            Case (v "sigma", [(PC ("TypeScheme_forall", [PV "alphas", PV "tau"]), k "TypeScheme_forall" [app "filterList" [Lam ([PV "a"], Not (app "memb" [v "a", v "U"])), app "tyvars_Type_raw" [v "tau"]], v "tau"])])),
        fn' ("Clos_ValEnv", [("VE", valenv)], valenv, app "mapList" [Lam ([PT [PV "vid", PT [PV "sigma", PV "is_"]]], T [v "vid", T [app "clos_scheme" [nil', v "sigma"], v "is_"]]), v "VE"]),
        recs [rec' ("pat_binds", [("p", tn "pat")], 0, lst str,
                    [(PC ("Pat_atpat", [PV "a"]), app "atpat_binds" [v "a"]),
@@ -1315,8 +1335,8 @@ struct
             And (app "respects_TyEnv" [v "TE"],
                  All (PV "ns", app "subsets" [app "filterList" [Lam ([PV "t"], Not (app "tyname_equality" [v "t"])), app "names_of_TyEnv" [v "TE"]]],
                       Or (Eq (v "ns", nil'), Not (app "respects_TyEnv" [app "with_equality" [v "ns", v "TE"]]))))),
-       fn' ("wellformed_TyStr", [("ts", tystr)], bool, Case (app "snd" [v "ts"], [(PNil, B true), (PW, app "is_tyname_fcn" [app "fst" [v "ts"]])])),
        fn' ("is_tyname_fcn", [("theta", typefcn)], bool, Case (app "tyname_of_TypeFcn" [v "theta"], [(PSome (PV "t"), B true), (PNone, B false)])),
+       fn' ("wellformed_TyStr", [("ts", tystr)], bool, Case (app "snd" [v "ts"], [(PNil, B true), (PW, app "is_tyname_fcn" [app "fst" [v "ts"]])])),
        recs [rec' ("wellformed_Env", [("E", env)], 0, bool, [(envP ("SE", "TE", "VE"), And (app "wellformed_StrEnv" [v "SE"], All (PT [PV "tycon", PV "ts"], v "TE", app "wellformed_TyStr" [v "ts"])))]),
              aux' ("wellformed_StrEnv", [("SE", strenv)], 0, bool, [(PNil, B true), (PCons (PT [PV "strid", PV "E"], PV "rest"), And (app "wellformed_Env" [v "E"], app "wellformed_StrEnv" [v "rest"]))])],
        cm ["---- 5.3-5.6 signature instantiation, enrichment and matching: phi(E) is the parameter realise_Env (5.2) ----"],
@@ -1326,12 +1346,22 @@ struct
             And (app "scheme_generalises" [app "fst" [v "x"], app "fst" [v "y"]], Or (Eq (app "snd" [v "x"], app "snd" [v "y"]), Eq (app "snd" [v "y"], k "IdStatus_v" [])))),
        fn' ("enriches_TyStr", [("x", tystr), ("y", tystr)], bool,
             And (Eq (app "fst" [v "x"], app "fst" [v "y"]), Or (Eq (app "snd" [v "x"], app "snd" [v "y"]), Eq (app "snd" [v "y"], nil')))),
-       recs [rec' ("enriches", [("E1", env), ("E2", env)], 0, bool,
-                   [(envP ("SE1", "TE1", "VE1"),
-                     Case (v "E2", [(envP ("SE2", "TE2", "VE2"),
-                                     And (All (PT [PV "strid", PV "E2'"], v "SE2", caseOpt (app "lookupMap" [v "SE1", v "strid"], PV "E1'", app "enriches" [v "E1'", v "E2'"], B false)),
-                                          And (All (PT [PV "tycon", PV "ts2"], v "TE2", caseOpt (app "lookupMap" [v "TE1", v "tycon"], PV "ts1", app "enriches_TyStr" [v "ts1", v "ts2"], B false)),
-                                               All (PT [PV "vid", PV "en2"], v "VE2", caseOpt (app "lookupMap" [v "VE1", v "vid"], PV "en1", app "enriches_entry" [v "en1", v "en2"], B false)))))]))])],
+       (* E1 > E2 (5.5), recursive on E2 (the first parameter of the recursive pair, as the termination provers want it) *)
+       (* E1 > E2 (5.5): a relation (its recursion follows both environments, which no prover's termination prover sees) *)
+       DInd {name = "enriches_rel",
+             rels = [("enriches", [env, env]), ("enriches_StrEnv", [strenv, strenv])],
+             clauses = [{name = "enriches_env", comment = ["5.5: E1 enriches E2 when each component of E2 is enriched by E1's"],
+                         vars = [("SE1", strenv), ("TE1", tyenv), ("VE1", valenv), ("SE2", strenv), ("TE2", tyenv), ("VE2", valenv)],
+                         prems = [A ("enriches_StrEnv", [v "SE1", v "SE2"]),
+                                  All (PT [PV "tycon", PV "ts2"], v "TE2", caseOpt (app "lookupMap" [v "TE1", v "tycon"], PV "ts1", app "enriches_TyStr" [v "ts1", v "ts2"], B false)),
+                                  All (PT [PV "vid", PV "en2"], v "VE2", caseOpt (app "lookupMap" [v "VE1", v "vid"], PV "en1", app "enriches_entry" [v "en1", v "en2"], B false))],
+                         concl = A ("enriches", [k "Env" [v "SE1", v "TE1", v "VE1"], k "Env" [v "SE2", v "TE2", v "VE2"]])},
+                        {name = "enriches_StrEnv_nil", comment = ["5.5: no structure of E2 remains"], vars = [("SE1", strenv)], prems = [],
+                         concl = A ("enriches_StrEnv", [v "SE1", nil'])},
+                        {name = "enriches_StrEnv_cons", comment = ["5.5: SE1(strid) enriches E2', and so for the rest"],
+                         vars = [("SE1", strenv), ("strid", str), ("E1'", env), ("E2'", env), ("rest", strenv)],
+                         prems = [Eq (app "lookupMap" [v "SE1", v "strid"], SomeE (v "E1'")), A ("enriches", [v "E1'", v "E2'"]), A ("enriches_StrEnv", [v "SE1", v "rest"])],
+                         concl = A ("enriches_StrEnv", [v "SE1", Cons (T [v "strid", v "E2'"], v "rest")])}]},
        fn' ("sig_match", [("Sigma", sigobj), ("E'", env), ("E", env)], bool, And (app "sig_instance" [v "Sigma", v "E'"], app "enriches" [v "E", v "E'"])),
        fn' ("funsig_instance", [("Phi", funsig), ("E''", env), ("T'", tynameset), ("E'", env)], bool,
             Case (v "Phi", [(PC ("FunSig", [PV "T1", PV "E1", PV "Sigma1"]),
@@ -1404,14 +1434,26 @@ struct
        recs [rec' ("Inter_DBasis", [("B", dbasis)], 0, intbasis, [(PC ("DBasis", [PV "F_", PV "G", PV "E"]), k "IntBasis" [v "G", app "Inter_DEnv" [v "E"]])])],
        fn' ("cutdown_DValEnv", [("VE", dvalenv), ("VI", valint)], dvalenv,
             app "flat" [app "mapList" [Lam ([PT [PV "vid", PT [PV "x", PV "is'"]]], caseOpt (app "lookupMap" [v "VI", v "vid"], PV "is_", L [T [v "vid", T [v "x", v "is_"]]], nil')), v "VE"]]),
-       recs [rec' ("cutdown_DEnv", [("E", denv), ("I_", intf)], 0, denv,
-                   [(PC ("DEnv", [PV "SE", PV "TE", PV "VE"]),
-                     Case (v "I_", [(PC ("Intf", [PV "SI", PV "TI", PV "VI"]),
-                                    k "DEnv" [app "cutdown_DStrEnv" [v "SE", v "SI"],
-                                              app "flat" [app "mapList" [Lam ([PT [PV "tycon", PV "VE'"]], caseOpt (app "lookupMap" [v "TI", v "tycon"], PV "VI'", L [T [v "tycon", app "cutdown_DValEnv" [v "VE'", v "VI'"]]], nil')), v "TE"]],
-                                              app "cutdown_DValEnv" [v "VE", v "VI"]])]))]),
-             aux' ("cutdown_DStrEnv", [("SE", dstrenv), ("SI", strint)], 0, dstrenv,
-                   [(PNil, nil'), (PCons (PT [PV "strid", PV "E"], PV "rest"), caseOpt (app "lookupMap" [v "SI", v "strid"], PV "I_'", Cons (T [v "strid", app "cutdown_DEnv" [v "E", v "I_'"]], app "cutdown_DStrEnv" [v "rest", v "SI"]), app "cutdown_DStrEnv" [v "rest", v "SI"]))])],
+       (* E |> I (7.2): a relation, as 5.5's enrichment; a rule's E |> I is a premise binding a fresh variable *)
+       DInd {name = "cutdown_rel",
+             rels = [("cutdown_DEnv", [denv, intf, denv]), ("cutdown_DStrEnv", [dstrenv, strint, dstrenv])],
+             clauses = [{name = "cutdown_DEnv_env", comment = ["7.2: (SE, TE, VE) |> (SI, TI, VI) = (SE |> SI, TE |> TI, VE |> VI)"],
+                         vars = [("SE", dstrenv), ("TE", dtyenv), ("VE", dvalenv), ("SI", strint), ("TI", tyint), ("VI", valint), ("SE'", dstrenv)],
+                         prems = [A ("cutdown_DStrEnv", [v "SE", v "SI", v "SE'"])],
+                         concl = A ("cutdown_DEnv", [k "DEnv" [v "SE", v "TE", v "VE"], k "Intf" [v "SI", v "TI", v "VI"],
+                                                     k "DEnv" [v "SE'",
+                                                               app "flat" [app "mapList" [Lam ([PT [PV "tycon", PV "VE'"]], caseOpt (app "lookupMap" [v "TI", v "tycon"], PV "VI'", L [T [v "tycon", app "cutdown_DValEnv" [v "VE'", v "VI'"]]], nil')), v "TE"]],
+                                                               app "cutdown_DValEnv" [v "VE", v "VI"]]])},
+                        {name = "cutdown_DStrEnv_nil", comment = ["7.2: no structure remains"], vars = [("SI", strint)], prems = [],
+                         concl = A ("cutdown_DStrEnv", [nil', v "SI", nil'])},
+                        {name = "cutdown_DStrEnv_cons_in", comment = ["7.2: a structure the interface has is cut down to its interface"],
+                         vars = [("strid", str), ("E", denv), ("rest", dstrenv), ("SI", strint), ("I_'", intf), ("E'", denv), ("rest'", dstrenv)],
+                         prems = [Eq (app "lookupMap" [v "SI", v "strid"], SomeE (v "I_'")), A ("cutdown_DEnv", [v "E", v "I_'", v "E'"]), A ("cutdown_DStrEnv", [v "rest", v "SI", v "rest'"])],
+                         concl = A ("cutdown_DStrEnv", [Cons (T [v "strid", v "E"], v "rest"), v "SI", Cons (T [v "strid", v "E'"], v "rest'")])},
+                        {name = "cutdown_DStrEnv_cons_out", comment = ["7.2: a structure the interface does not have is dropped"],
+                         vars = [("strid", str), ("E", denv), ("rest", dstrenv), ("SI", strint), ("rest'", dstrenv)],
+                         prems = [Eq (app "lookupMap" [v "SI", v "strid"], NoneE), A ("cutdown_DStrEnv", [v "rest", v "SI", v "rest'"])],
+                         concl = A ("cutdown_DStrEnv", [Cons (T [v "strid", v "E"], v "rest"), v "SI", v "rest'"])}]},
        cm ["---- Chapter 8: the pair of bases and its modification (the static one by (+) of 5.1, the dynamic one by + of 7.2) ----"],
        recs [rec' ("B_STAT_of_ProgBasis", [("x", progbasis)], 0, basis, [(PC ("ProgBasis", [PV "bs", PV "bd"]), v "bs")])],
        recs [rec' ("B_DYN_of_ProgBasis", [("x", progbasis)], 0, dbasis, [(PC ("ProgBasis", [PV "bs", PV "bd"]), v "bd")])],
