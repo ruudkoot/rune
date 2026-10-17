@@ -15,6 +15,10 @@ calibration engine `tools/spec-cal` is gone, its numbers in
 | `M3-STATUS.md` | the running status of M3's passes, with the counts and timings of each |
 | `M3-TODO.md` | the list M3 worked from, with what was left for M4 |
 | `engine.md` | the engine as M3 left it: what the oracle prints, the vocabulary of rejections and the kinds of `tests/spec/kinds.txt`, the engine's additions beyond the rule text, the Modules pass, the derivation format, the HOL4 export; still the reference for `runespec --oracle`, read with the paths above |
+| `M4-engine.md` | M4's third part: the engine's rule index, compiled instances and balanced maps, with every measurement |
+| `M6-parser.md` | M6: the reference parser generated from the spec (the `parsing` section, the lexer decision, the parse report on the eighteen known ambiguities, the differential against Rune's parser with every difference named, the numbers of M1's experiment beside the parser's) |
+| `M8-document.md` | the document backend (M8, D9): the score of `scripts/spec-doc-check.sh` against the book with every mismatch and its reason, the normaliser's two symmetric changes, the document against the book's 132 pages, `--book-prose` and the licence, `--errata`, the layers' chapters and page counts, what is open |
+| `M11-lazy.md` | the lazy layer run end to end (M11, D13): the layer's derived forms as productions of the reference parser (the `context` forms, the table of lazy constructors in scope), the five things the engine needed (packets over the pattern judgements, the Thunk sort, the update and Lazy.raise, 4.7's clause, the basis entries over the image), the ten programs' results, where SML/NJ and the rules part, the document, what is open for M9's provers |
 
 What M4's first part changed beside the paths: integers and words are `IntInf`
 under reading `int.width` (the prototype needed MLton's `-default-type int64`;

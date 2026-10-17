@@ -1,0 +1,43 @@
+\contentsline {section}{\numberline {1}Introduction}{3}{}%
+\contentsline {section}{\numberline {2}Syntax of the Core}{3}{}%
+\contentsline {subsection}{\numberline {2.1}Reserved Words}{3}{}%
+\contentsline {subsection}{\numberline {2.2}Special constants}{3}{}%
+\contentsline {subsection}{\numberline {2.3}Identifiers}{4}{}%
+\contentsline {subsection}{\numberline {2.4}Infixed operators}{4}{}%
+\contentsline {subsection}{\numberline {2.5}Derived Forms}{4}{}%
+\contentsline {subsection}{\numberline {2.6}Grammar}{5}{}%
+\contentsline {subsection}{\numberline {2.7}Syntactic Restrictions}{7}{}%
+\contentsline {section}{\numberline {3}Syntax of Modules}{8}{}%
+\contentsline {subsection}{\numberline {3.1}Reserved Words}{8}{}%
+\contentsline {subsection}{\numberline {3.2}Identifiers}{8}{}%
+\contentsline {subsection}{\numberline {3.3}Grammar for Modules}{8}{}%
+\contentsline {subsection}{\numberline {3.4}Syntactic Restrictions}{10}{}%
+\contentsline {section}{\numberline {4}Static Semantics for the Core}{11}{}%
+\contentsline {subsection}{\numberline {4.1}Simple Objects}{11}{}%
+\contentsline {subsection}{\numberline {4.2}Compound Objects}{11}{}%
+\contentsline {subsection}{\numberline {4.3}Operations on the static objects (Sections 4.2--4.9)}{12}{}%
+\contentsline {subsection}{\numberline {4.4}Readings of Sections 4.4--4.9}{15}{}%
+\contentsline {subsection}{\numberline {4.5}Inference Rules}{15}{}%
+\contentsline {subsection}{\numberline {4.6}Further Restrictions}{22}{}%
+\contentsline {section}{\numberline {5}Static Semantics for Modules}{23}{}%
+\contentsline {subsection}{\numberline {5.1}Compound Objects}{23}{}%
+\contentsline {subsection}{\numberline {5.2}Operations on the Modules objects (Sections 5.1--5.6)}{24}{}%
+\contentsline {subsection}{\numberline {5.3}Inference Rules}{25}{}%
+\contentsline {section}{\numberline {6}Dynamic Semantics for the Core}{33}{}%
+\contentsline {subsection}{\numberline {6.1}Simple Objects}{33}{}%
+\contentsline {subsection}{\numberline {6.2}Compound Objects}{34}{}%
+\contentsline {subsection}{\numberline {6.3}Operations on the dynamic objects (Sections 6.3--6.6)}{34}{}%
+\contentsline {subsection}{\numberline {6.4}The conventions of Section 6.7}{35}{}%
+\contentsline {subsection}{\numberline {6.5}Inference Rules}{35}{}%
+\contentsline {section}{\numberline {7}Dynamic Semantics for Modules}{43}{}%
+\contentsline {subsection}{\numberline {7.1}Compound Objects}{43}{}%
+\contentsline {subsection}{\numberline {7.2}Operations on the dynamic Modules objects (Section 7.2)}{44}{}%
+\contentsline {subsection}{\numberline {7.3}Inference Rules}{45}{}%
+\contentsline {section}{\numberline {8}Programs}{50}{}%
+\contentsline {subsection}{\numberline {8.1}Operations on the basis of programs}{51}{}%
+\contentsline {section}{\numberline {A}Appendix: Derived Forms}{52}{}%
+\contentsline {section}{\numberline {B}Appendix: Full Grammar}{54}{}%
+\contentsline {section}{\numberline {C}Appendix: The Initial Static Basis}{59}{}%
+\contentsline {section}{\numberline {D}Appendix: The Initial Dynamic Basis}{61}{}%
+\contentsline {section}{\numberline {E}Overloading}{63}{}%
+\contentsline {subsection}{\numberline {E.1}Overloaded value identifiers}{64}{}%

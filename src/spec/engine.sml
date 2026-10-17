@@ -52,6 +52,13 @@ struct
      identifiers as variables, so the valbind of rule 126 is evaluated in E + {vid |-> ((), v)} for every vid the patterns
      bind, as rule 26's C + VE gives them status v statically; under the book's form (`engine constructor`) E is as written *)
   val rebind = ref false
+  (* reading E.default in the sml97 layer's form (`engine declaration`, HaMLet's bound): an overloaded identifier or
+     constant is defaulted at the end of the innermost value declaration it occurs in; under `engine topdec` (reading
+     E.topdec of the Rune layer) the driver defaults at the end of the top-level declaration alone (specmain.sml, settle) *)
+  val ovlBound = ref ""
+  (* reading 8.batch (specmain.sml): the driver elaborates the whole program before any of it runs and hands the
+     Programs rules the derivation of each |-STAT topdec premise it already has, keyed by the phrase *)
+  val staticMemo : (string * term -> (term list * term option * deriv) option) ref = ref (fn _ => NONE)
 
   (* ---- the record of the last primitive failure (the oracle's error line) ---- *)
   type failure = {pos : int, rule : int, label : string, inst : int, text : string, reason : string, phrase : term}
@@ -838,6 +845,15 @@ struct
           of its class so that the Programs rules take it: no derivation, and the front end's message is the failure *)
        Con ("topdec/rejected", [Int p, Str m]) =>
          (lastFailure := SOME {pos = IntInf.toInt p, rule = 0, label = "", inst = 0, text = "", reason = m, phrase = phrase}; false)
+     | Con ("dec/val tyvarseq valbind", _) =>
+         if !ovlBound = "declaration" andalso key = "static/dec" then
+           (* reading E.default, HaMLet's bound: the overloaded identifiers and constants typed inside this value
+              declaration (the records since its start) are defaulted when it has elaborated; the binding is on the trail *)
+           let val (mo, ms) = (List.length (!B.ovlRecords), List.length (!B.sconRecords))
+           in solve1 (key, ins, phrase, sIn, depth, pos,
+                      K (fn r => (B.defaultRecordsSince (mo, ms); apply (k, r))))
+           end
+         else solve1 (key, ins, phrase, sIn, depth, pos, k)
      | _ => solve1 (key, ins, phrase, sIn, depth, pos, k))
   and solve1 (key : string, ins : term list, phrase : term, sIn : term option, depth : int, pos : int, k : cont) : bool =
     let
@@ -1009,7 +1025,10 @@ struct
           val _ = if entering then (dynamicPhase := true; dynCapped := false) else ()
           val _ = if crossing andalso not dyn then lastFailure := NONE else ()
           val (phraseE, sIn') = if entering then (!reduceHook) (insE, sIn', phraseE) else (phraseE, sIn')
-          val r = (solveFirst (#key call, insE, phraseE, sIn', depth + 1, #pos m1) handle SettleFailed => NONE)
+          val memo = if crossing andalso not dyn then (!staticMemo) (#key call, phraseE) else NONE
+          val r = (case memo of
+                     SOME r => SOME r
+                   | NONE => (solveFirst (#key call, insE, phraseE, sIn', depth + 1, #pos m1) handle SettleFailed => NONE))
                   handle e => (if entering then dynamicPhase := false else (); raise e)
           val _ = if entering then dynamicPhase := false else ()
           val _ = (case r of SOME (outs, _, d) => if crossing then (!crossingHook) (#key call, outs, d) else () | NONE => ())

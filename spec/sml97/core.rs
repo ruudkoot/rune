@@ -968,10 +968,12 @@ derived exp    case exp of match                  ==> ( fn match ) ( exp )
 derived exp    if exp1 then exp2 else exp3        ==> case exp1 of true => exp2 | false => exp3
 derived exp    exp1 orelse exp2                   ==> if exp1 then true else exp2
 derived exp    exp1 andalso exp2                  ==> if exp1 then exp2 else false
-derived exp    ( exp1 ; ... ; expn ; exp )        ==> case exp1 of ( _ ) => ... case expn of ( _ ) => exp   "n >= 1"
-derived exp    let dec in exp1 ; ... ; expn end   ==> let dec in ( exp1 ; ... ; expn ) end           "n >= 2"
+(* Figure 15 heads every row "Expressions exp"; the sequence, the local declaration with a sequence and the list are
+   atomic expressions in the full grammar (Appendix B, Figure 20), the class the reference parser needs *)
+derived atexp  ( exp1 ; ... ; expn ; exp )        ==> case exp1 of ( _ ) => ... case expn of ( _ ) => exp   "n >= 1"
+derived atexp  let dec in exp1 ; ... ; expn end   ==> let dec in ( exp1 ; ... ; expn ) end           "n >= 2"
 derived exp    while exp1 do exp2                 ==> let val rec vid = fn ( ) => if exp1 then ( exp2 ; vid ( ) ) else ( ) in vid ( ) end   "vid new"
-derived exp    [ exp1 , ... , expn ]              ==> exp1 :: ... :: expn :: nil                     "n >= 0"
+derived atexp  [ exp1 , ... , expn ]              ==> exp1 :: ... :: expn :: nil                     "n >= 0"
 derived atpat  ( )                                ==> { }
 derived atpat  ( pat1 , ... , patn )              ==> { 1 = pat1 , ... , n = patn }                "n >= 2"
 derived atpat  [ pat1 , ... , patn ]              ==> pat1 :: ... :: patn :: nil                     "n >= 0"
@@ -1006,7 +1008,40 @@ fixity                                            (* the initial infix status, A
   infixr 5 ::
   infix  4 =
   infix  3 :=
-  (* the Basis Library's directives, outside the book: infix 7 * / div mod; infix 6 + - ^; infixr 5 @; infix 4 <> < > <= >=; infix 3 o *)
+  (* the overloaded identifiers of Figure 27 carry theirs on their `basis overloading` lines (infix 7 * / div mod; infix 6 + -;
+     infix 4 < > <= >=); the Basis Library's others, outside the book (infix 6 ^; infixr 5 @; infix 4 <>; infix 3 o;
+     infix 0 before), are the directives at the head of prelude.sml.  The reference parser starts from these lines and the
+     basis entries, then parses the prelude, whose directives are in scope for the program (Section 2.6). *)
+
+(* --------------------------------------------------------------------- *)
+(* Appendix B  How the grammar is parsed: the notes of app2.tex:40-84 as   *)
+(* declarations the reference parser reads (docs/spec.md, `parsing`), and  *)
+(* the readings beyond them that give every program one tree               *)
+(* (spec/notes/M6-parser.md).  The Modules part is in modules.rs.          *)
+(* --------------------------------------------------------------------- *)
+
+parsing
+  (* app2.tex:44-69: "alternative forms for each phrase class are in order of decreasing precedence", and L (R) is left
+     (right) association (app2.tex:70); the subclasses AtExp, AppExp and InfExp of Exp (app2.tex:17-24): a form left of
+     >> takes no form right of it as an operand, which is how "2 + while ... do ..." is disallowed; andalso and orelse
+     carry no L or R in Figure 20 and are read left-associative, as Rune's parser reads them (HaMLet reads them to the
+     right; their derived forms make the two readings equal in meaning).  The infixed application is one form here, its
+     chain resolved after parsing by the precedences and associativities of Section 2.6. *)
+  precedence exp   exp atexp (L) > exp vid exp (L) >> exp : ty (L) > exp andalso exp (L) > exp orelse exp (L)
+                   > exp handle match > raise exp > if exp then exp else exp > while exp do exp > case exp of match > fn match
+  (* Figure 22's order: a constructed pattern, the infixed construction, the typed pattern, the layered one *)
+  precedence pat   longvid atpat > pat vid pat (L) > pat : ty (L) > vid <: ty> as pat
+  (* Figure 23's order (app2.tex:265-275): a type construction binds tighter than the tuple type, which binds tighter
+     than the function type (R); the singleton tyseq of a construction is its operand *)
+  precedence ty    tyseq longtycon (L) > ty * ... * tyn > ty -> ty (R)
+  (* app2.tex:80-83: "each iterated construct (e.g. match) extends as far right as possible": in mrule < | match> the
+     rule's expression does not end in a match, so the bar is the inner match's *)
+  longest match
+  (* dec1 <;> dec2 is associative (rules 24 and 123): the canonical tree is a list nested to the right, as Rune's parser
+     builds it, the empty declaration standing alone or beside a `;` *)
+  sequence dec (R)
+  (* the Xseq convention of 2.8 with n = 1, ( ty ), is the parenthesised type of Figure 23 *)
+  prefer ty/( ty )  over tyseq/( ty , ... , tyn )
 
 (* --------------------------------------------------------------------- *)
 (* execution  What the engine needs that the rules do not say.  Nothing   *)
@@ -1176,13 +1211,27 @@ reading 101.state "a basic value of the library that reads or writes the memory 
   them.  A pure primitive sees no state; an OS-bound one the oracle does
   not route to its host ends the run (an oracle gap, tests/spec/README.md).
 
-reading E.default "overloading is resolved at the end of the top-level declaration"
+reading E.default "overloading is resolved at the end of the innermost value declaration"
+  engine declaration
   (Appendix E: the surrounding text is no larger than the smallest enclosing
-  structure-level declaration; an implementation may require less.)  An
-  overloaded identifier whose class is not determined by the end of the
-  enclosing top-level declaration takes the default type of its class: int for
-  Int, WordInt, RealInt and Num; real for Real; word, string and char for
-  Word, String and Char; / defaults to real.
+  structure-level declaration; an implementation may require less, and the
+  book names no lower bound, which Rossberg's item asks for.)  HaMLet's
+  bound, which this layer takes where the book is silent: an overloaded
+  identifier or constant whose class is not determined by the end of the
+  innermost value declaration it occurs in (a val, fun or val rec, at any
+  depth) takes the default type of its class there: int for Int, WordInt,
+  RealInt and Num; real for Real; word, string and char for Word, String
+  and Char; / defaults to real.  So `fun double x = x + x` fixes + at int
+  when its declaration ends, and `val y = double 2.0` after it is rejected
+  inside a structure or a local as at top level (the corpus's
+  minor_strdec_overload_context and minor_local_overload_context, which
+  HaMLet rejects); what no value declaration encloses is defaulted at the
+  end of the top-level declaration.  The engine defaults the variables of
+  the identifiers and constants typed inside the declaration when its
+  judgement has concluded (engine.sml, solve; the bindings are on the
+  trail).  The other reading, Rune's: the whole top-level declaration is
+  the context, and nothing is defaulted before its end; the Rune layer
+  replaces this reading by E.topdec.
 
 reading E.scon "special constants are overloaded within their basic class"
   (Appendix E.1.)  An integer constant has a type of the class Int, a word
@@ -1210,19 +1259,42 @@ reading int.width "int and word are 63 bits wide"
   width of the host's int, so that every host build gives the same answer.
 
 reading 4.11.records "flexible records are closed at the end of the top-level declaration"
+  engine topdec
   (4.11 item 1 asks the program context to determine the domain; the book
-  leaves the extent of the context open.)  A row variable left by rule 38 is
+  leaves the extent of the context open, and Rossberg asks that it reach at
+  least the innermost value declaration.)  A row variable left by rule 38 is
   closed when the enclosing top-level declaration has elaborated; a row still
-  open then is an error, since rule 87's tyvars B'' = {} must see it closed.
-  The other reading, Rune's: a flexible record generalised by rule 15 is
-  resolved by the later uses of the binding (fun getX r = #x r may then be
-  applied at two record types); the Rune layer replaces this reading
-  (ty.record.flex_program).
+  open then is an error ("unresolved flexible record", restriction
+  4.11.flexible), since rule 87's tyvars B'' = {} must see it closed, and an
+  open row is never generalised by rule 15 (`fun getX r = #x r` is rejected
+  at the end of its declaration, as HaMLet rejects it; HaMLet closes a row
+  sooner, at an inner value declaration whose generalisation would quantify
+  a type the row holds, which this layer does not: ty.record.flex_resolved
+  is accepted here and rejected by HaMLet).  The other reading, Rune's: the
+  context is the whole program, and a flexible record generalised by rule 15
+  is resolved by the later uses of the binding (fun getX r = #x r may then
+  be applied at two record types with one label set); the Rune layer
+  replaces this reading by 4.11.program (ty.record.flex_program, the
+  corpus's minor_flexrecord_context).
 
 reading 4.11.warnings "irredundancy and exhaustiveness are warnings"
   (4.11 items 2 and 3.)  The checks of restrictions 4.11.match and 4.11.valbind
   are reported and the program is still compiled and run; a value binding at
   top level is not reported.
+
+reading 4.11.exn-syntactic "exception constructor patterns are compared by their long identifiers"
+  engine syntactic
+  (4.11 item 2 asks that the rules of a match be irredundant; Rossberg's
+  item, reason 2: the equality of exception constructors is not syntactic,
+  since they may be aliased, and the book should say that only syntactic
+  equivalence is required of the check.)  Two exception constructor
+  patterns are the same rule-for-rule when they are the same long
+  identifier, as HaMLet compares them: after `exception F = E` the match
+  `E => 1 | F => 2 | _ => 0` has no redundant rule, although rule 21 gives F
+  the exception name of E and the rule over F can never be taken (the
+  corpus's minor_warnings_exception_alias).  The other reading, Rune's: the
+  constructors are compared by the exception they denote, so the alias is
+  reported redundant; the Rune layer replaces this reading by 4.11.exn-names.
 
 reading 126.rebind "a val rec whose pattern is a constructor does not rebind it"
   engine constructor
@@ -1241,20 +1313,30 @@ reading 126.rebind "a val rec whose pattern is a constructor does not rebind it"
 
 reading E.negation "~ is overloaded on realint"
   (Figure 27: ~ : realint -> realint.)  ~ at type word is rejected
-  ("overloaded operator not defined at type word"), as HaMLet rejects it.
-  The other reading, Rune's and the Basis Library's (Word.~): the class of ~
-  extends to word, two's-complement negation; the Rune layer replaces the
-  basis overloading entry (ty.overload.default_wordneg).
+  ("overloaded operator not defined at type word"), the book's Figure 27 as
+  printed; HaMLet does not follow the figure here (its StaticLibrary gives ~
+  the scheme num -> num, tests/spec/hamlet-differential.md, the row
+  ty.overload.default_wordneg).  The other reading, Rune's, HaMLet's and the
+  Basis Library's (Word.~): the class of ~ extends to word, two's-complement
+  negation; the Rune layer replaces the basis overloading entry
+  (ty.overload.default_wordneg, the corpus's pedantic_rule187_extension).
 
-reading 4.4.closed "the type function of a typbind or datbind is closed"
+reading 4.4.closed "the type function of a typbind or datbind is closed over its tyvarseq"
+  engine tyvarseq
   (The 1990 Definition's sentence; the 1997 revision deleted it, statcor.tex,
   so the book as printed leaves a type variable free in the ty of a typbind to
   Section 4.6's implicit scoping at the enclosing value declaration, or to be
-  rejected by rule 87 at top level.)  Rune and HaMLet keep the sentence as
-  restriction 4.4.closed and reject the declaration ("unbound type variable
-  'a", err.tyvar_unbound_type); the oracle does the same, so here the reading
-  follows Rune rather than the 1997 text, and the Rune layer may declare it as
-  its own.
+  rejected by rule 87 at top level, and `datatype t = T of 'a` is unsound at
+  top level, Rossberg's Section 2.9 item.)  Rossberg's restriction, which
+  HaMLet implements and this layer takes: every type variable on the right
+  of a typbind or datbind occurs in its tyvarseq (restriction 4.4.closed), so
+  `type t = 'a list` is rejected ("unbound type variable 'a",
+  err.tyvar_unbound_type) and so is `datatype box = Box of 'a` inside a
+  function that scopes 'a (HaMLet: "free type variables in datatype
+  binding").  The other reading, Rune's: a variable scoped by an enclosing
+  value declaration (4.6) is admitted as well, as rule 20 admits it in an
+  exception binding; the Rune layer replaces this reading by 4.4.scoped
+  (dec.datatype_free-tyvar, ty.tyvar.explicit_scoping).
 
 (* --------------------------------------------------------------------- *)
 (* restriction  2.9 Syntactic restrictions and 4.11 Further restrictions:  *)
@@ -1272,11 +1354,12 @@ restriction 2.9.scoping "In val tyvarseq valbind, a val tyvarseq' valbind' insid
 restriction 4.11.flexible "For each record pattern with a wildcard ..., the program context must determine uniquely the domain of its row type (an explicit type constraint may be needed)."
 restriction 4.11.match warning "In a match the patterns must be irredundant (each matches a value no earlier one matches); in fn match the match must also be exhaustive; inherited by the derived forms, so each atpat of a one-clause fvalbind must be exhaustive by itself."
 restriction 4.11.valbind warning "For each value binding pat = exp the compiler reports a pat that is not exhaustive, except as a component of a top-level val declaration."
-restriction 4.4.closed "A type function Lambda alpha^(k). tau of a typbind or datbind is closed: tyvars tau subset alpha^(k), or a type variable scoped by an enclosing value declaration (4.6)."
+restriction 4.4.closed "Any tyvar occurring on the right side of a typbind or datbind of the form tyvarseq tycon = ... must occur in tyvarseq."
   (* The 1990 Definition required type functions to be closed; the 1997 revision deleted the sentence (statcor.tex, Section 4.4,
-     a \deletion), so by the book `type t = 'a list` elaborates with 'a free in the type function.  Rune and HaMLet both reject
-     it (Rune: "unbound type variable 'a"; HaMLet: "free type variables in"); the oracle follows them (M3, fromast.sml
-     checkClosed), as a reading the Rune layer of M4 should carry. *)
+     a \deletion), so by the book `type t = 'a list` elaborates with 'a free in the type function.  Rossberg's Section 2.9 item
+     restores it in the form of 3.5 item 4, which HaMLet checks and this layer takes (reading 4.4.closed; fromast.sml and
+     specparse.sml, checkClosed); the Rune layer's reading 4.4.scoped admits a type variable scoped by an enclosing value
+     declaration (4.6) as well, Rune's form. *)
 
 (* --------------------------------------------------------------------- *)
 (* basis  The initial bases, Appendices C and D, and the overloading of   *)

@@ -59,6 +59,8 @@ struct
          | ("pat/longvid atpat", [v, a]) => id v ^ " " ^ phrase a
          | ("pat/pat : ty", [p, ty]) => phrase p ^ " : " ^ phrase ty
          | ("pat/vid <: ty> as pat", [v, oty, p]) => id v ^ opt (oty, fn ty => " : " ^ phrase ty) ^ " as " ^ phrase p
+         | ("pat/$ atpat", [a]) => "$ " ^ phrase a
+         | ("exp/$ atexp", [a]) => "$ " ^ phrase a
          | ("ty/tyvar", [v]) => toString v
          | ("ty/tyseq longtycon", [ts, tc]) => (case deref ts of Con ("tys", []) => "" | Con ("tys", [x]) => phrase x ^ " " | Con ("tys", xs) => "(" ^ String.concatWith ", " (List.map phrase xs) ^ ") " | _ => "") ^ id tc
          | ("ty/{ <tyrow> }", [oo]) => "{" ^ opt (oo, phrase) ^ "}"

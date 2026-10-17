@@ -271,7 +271,11 @@ change (keep them in `D`).
 
 ## The HOL4 export (`--hol RULES --out DIR`, M3)
 
-`hol.sml` is the first prover backend of D8: it writes three HOL4 theory
+(Superseded in M9: `prover.sml` exports the whole specification for HOL4, Rocq, Lean 4 and Isabelle,
+`--hol | --rocq | --lean | --isabelle [--rules RULES] --out DIR`; spec/notes/M9-provers.md.  What follows is M3's
+state.)
+
+`hol.sml` was the first prover backend of D8: it writes three HOL4 theory
 scripts for the loaded spec and the chosen rules,
 
     tools/spec-proto/runespec-proto spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs \

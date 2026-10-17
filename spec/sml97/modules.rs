@@ -741,6 +741,34 @@ derived sigexp   sigexp where type tyvarseq1 longtycon1 = ty1 and type ... and t
 (* Appendix C and D: the initial bases bind no signatures and no functors, F0 = {} and G0 = {}; the lines are in core.rs's basis sections. *)
 
 (* --------------------------------------------------------------------- *)
+(* Appendix B  How the grammar of Modules is parsed (core.rs has the Core  *)
+(* part and docs/spec.md the line forms).                                  *)
+(* --------------------------------------------------------------------- *)
+
+parsing
+  (* strdec1 <;> strdec2 is associative (rules 60 and 162): a list nested to the right, as the Core's; spec1 <;> spec2
+     nests to the left, so that a sharing specification's spec is everything before it; topdec ::= strdec <topdec> is
+     a list already, whose members are not empty *)
+  sequence strdec (R), spec (L), topdec (R)
+  (* a core declaration at structure level is one strdec of its own, as HaMLet (Parser.grm) and Rune
+     (src/frontend/parser.sml) read it: the dec of strdec ::= dec is not a sequence, the empty declaration or local *)
+  level strdec/dec  excludes dec/dec <;> dec, dec/, dec/local dec in dec end
+  (* a strdec at top level is one topdec of its own (the same reading); with it no topdec holds a strdec followed by a
+     semicolon, which is restriction 3.4.topdec *)
+  level topdec/strdec <topdec>  excludes strdec/strdec <;> strdec
+  (* Rossberg's rule for Figure 7 (sml-defects, section 3): sequential and sharing specifications are left-associative
+     at one level, the sharing specification's spec is not empty; the same for Figure 19's sharing of structures *)
+  sharing spec/spec sharing type longtycon = ... = longtyconn
+  sharing spec/spec sharing longstrid = ... = longstridk
+  (* the two functor forms of Figure 18 over a spec accept one text when neither has its result signature *)
+  prefer funbind/funid ( spec ) <: sigexp> = strexp <and funbind>  over funbind/funid ( spec ) <:> sigexp> = strexp <and funbind>
+  (* where a derived form of Figure 19 and the grammar accept one text with one meaning, the grammar's reading is kept:
+     include sigid is include sigexp, and the single type abbreviation and the single where type are their base forms *)
+  prefer spec/include sigexp  over spec/include sigid ... sigidn
+  prefer spec/type tyvarseq tycon = ty  over spec/type tyvarseq tycon = ty and ... and tyvarseqn tyconn = tyn
+  prefer sigexp/sigexp where type tyvarseq longtycon = ty  over sigexp/sigexp where type tyvarseq longtycon = ty and type ... and type tyvarseqn longtyconn = tyn
+
+(* --------------------------------------------------------------------- *)
 (* execution  What the engine needs that the rules do not say; nothing   *)
 (* here changes what is typeset.                                           *)
 (* --------------------------------------------------------------------- *)
@@ -892,6 +920,17 @@ reading 87.free "a free type variable at top level is an error"
   condition, as does an explicit type variable rules 15 and 26 could not
   generalise (the calibration's err.toplevel_tyvar).  HaMLet refuses likewise
   and adds, as intended but not stated, that no undetermined type remains.
+  A functor's result is part of F: rule 89's tyvars B'' = {} reaches into
+  the result signature of a functor declaration, so `functor F () = struct
+  val id = (fn x => x) (fn x => x) end` is rejected at the declaration (its
+  id's type holds a type variable the value restriction left undetermined),
+  as Rune rejects it (ty.infer.valuerestriction, kind toplevel-free-tyvar);
+  the layer takes the rule's text, which Rune and the book agree on.  HaMLet
+  reads its undetermined-types check per top-level declaration without
+  looking into a functor's result, lets the declaration through and fails
+  at the second application (`B.id true`, type mismatch), Rossberg's
+  Section 5.7 principality item: the corpus's minor_functor_principal, a
+  difference of kind and place, not of verdict.
 
 (* --------------------------------------------------------------------- *)
 (* restriction  3.5 Syntactic restrictions of Modules and Figure 8's       *)

@@ -10,6 +10,12 @@
    directory of the first spec file, or from --prelude FILE; M7 grows it
    into the Basis Library proper. *)
 (* ---- the top-level environment (pervasive.sml) ---- *)
+(* the Basis Library's fixity directives beyond Appendix C's (core.rs, `fixity`): in scope for the program, Section 2.6 *)
+infix 6 ^
+infixr 5 @
+infix 4 <>
+infix 3 o
+infix 0 before
 fun not true = false | not false = true
 fun ignore _ = ()
 fun (f o g) x = f (g x)

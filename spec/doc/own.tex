@@ -104,3 +104,35 @@
 \else
   \newcommand{\readingmargin}[2]{\marginpar{\raggedright\scriptsize\textbf{#1}\\#2}}
 \fi
+%
+%            Rune's commentary and the readings in full (the document backend, latex.sml)
+%
+% \runenote{text}: the rule's own `comment' of the spec, after the rule; \readingpara{name}{title}{text}: a
+% reading in full, after its rule or beside its section (the margin note of \semrulenoted carries the name and
+% title only); \erratumnote{text}: an erratum that changes no text (rules 87 and 89), printed under \erratatrue.
+% The three are set flush left and narrower than the text, so that the lines of a note never reach the column
+% of an equation number (scripts/spec-doc-check.sh reads the page by columns); they stay under \SpecDocCheck.
+\newcommand{\runenote}[1]{\par\nopagebreak\noindent\parbox{0.85\textwidth}{\small\textit{Note (Rune).}\ #1}\par\medskip}
+\newcommand{\readingpara}[3]{\par\nopagebreak\noindent\parbox{0.85\textwidth}{\small\textbf{Reading #1} (#2).\ #3}\par\medskip}
+\newcommand{\erratumnote}[1]{\iferrata\par\nopagebreak\noindent\parbox{0.85\textwidth}{\small\textbf{Erratum.}\ #1}\par\medskip\fi}
+%
+%            Figures that stay where they are written
+%
+% The book's figures float; a run of the backend's figures that do not fit the page where they are written
+% would be deferred by LaTeX to the end of the document (the five tables of Appendix A at once), so the backend
+% sets each figure where it stands, numbered as a figure: \begin{specfigure} .. \speccaption{..} \end{specfigure}.
+\newenvironment{specfigure}{\par\medskip\noindent\ignorespaces}{\par\medskip}
+\newcommand{\speccaption}[1]{\par\refstepcounter{figure}\begin{center}Figure~\thefigure: #1\end{center}}
+%
+%            The classes of Appendix B the Core grammar lacks (the precedence of application and infixing)
+%
+\newcommand{\appexpc}{{\it appexp}}         % mac.tex's \appexp is the phrase exp atexp, not the class
+\newcommand{\infexpc}{{\it infexp}}
+%
+%            The symbols of the layers (spec/ext, names.txt's last block)
+%
+\newcommand{\LAZY}{{\tt lazy}}              % spec/ext/lazy.rs: the reserved word
+\newcommand{\SUSP}{\mbox{\tt susp}}         % the type name of suspensions
+\newcommand{\Thunk}{{\rm Thunk}}            % the class of unevaluated suspensions
+\newcommand{\thunk}{{\it th}}               % its metavariable
+\newcommand{\orpat}{{\it orpat}}            % spec/ext/orpat.rs: the alternatives of an or-pattern

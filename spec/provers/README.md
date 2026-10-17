@@ -211,7 +211,8 @@ Pitfalls met and their decisions:
   `admits_eq_Row`, `admits_eq_Types t` (and the well-founded fallback would too); Isabelle keeps HOL4's
   shape under `fun`, whose `size` measure is what HOL4 uses (unchecked). The backend therefore emits these
   operations from one description in three shapes, or (simpler, and recommended) keeps a hand-written
-  operations file per prover, as `hol.sml` already hand-writes the HOL4 operations.
+  operations file per prover, as `hol.sml` hand-wrote the HOL4 operations (M9 took the first way: one description
+  in the prover-independent form of `pir.sml`, section 5).
 * **Prop versus bool.** `generalises` quantifies (`exists taus`), so it is a `Prop`/`bool` predicate using
   the boolean `admits_eq_Type` with `= true` in Rocq and Lean; HOL4 and Isabelle do not distinguish.
   `EVERY`/`ZIP`/`LENGTH` are `Forall`/`combine`/`List.length` (Rocq), `∀ x ∈ l`/`zip`/`length` (Lean),
@@ -223,8 +224,8 @@ Pitfalls met and their decisions:
 
 ## 4. The conventions: what M9 must decide before the dynamic rules are exported
 
-The HOL4 backend refuses dynamic rules today (`hol.sml`: "the state and exception conventions are exported
-as M9 decides"). The two shapes, for rule 99 (`s, E |- exp => ref, s'    s', E |- atexp => v, s''    a ∉
+The HOL4 backend of M3 refused dynamic rules (`hol.sml`, replaced by `prover.sml` in M9: "the state and exception
+conventions are exported as M9 decides"; section 5 has what M9 decided, EXPANDED for both). The two shapes, for rule 99 (`s, E |- exp => ref, s'    s', E |- atexp => v, s''    a ∉
 Dom(mem of s'')  /  s, E |- exp atexp => a, s'' + {a |-> v}`), in Rocq syntax over a `state` with
 `mem_of_State`, a `val` with `Val_ref` and `Val_addr`, and an outcome `out := Out_val v | Out_pack p`:
 

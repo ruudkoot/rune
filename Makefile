@@ -22,6 +22,7 @@
 #   make check-docs verify docs/language.md, tests and .def files are in sync
 #   make spec       write the generated files of the specification again (spec/generated); make check-spec verifies them
 #                   and runs the Core programs through runespec, the reference interpreter
+#   make spec-pdf   write spec/generated/doc/spec.tex, the specification typeset as the Definition, and its PDF (latexmk)
 #   make test-basis run the Basis Library suite (tests/basis) with bin/rune
 #   make perf-check verify the instruction and allocation budgets (tests/perf)
 #   make test-stress  both suites with a collection before every GC_STRESS-th
@@ -142,7 +143,7 @@ BOOT_SRCS := build/config.sml $(SOURCES) src/main/rune-main.sml
 BOOTHOST ?= mlton
 RUNE_HEAP ?= 67108864
 
-.PHONY: spec spec-basis check-spec runespec runespec-host-builds spec-parse spec-prims check-spec-prims check-spec-harness isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
+.PHONY: spec spec-pdf spec-basis check-spec runespec runespec-host-builds spec-prims check-spec-prims check-spec-harness isa check-isa test-ir check-levels test-register test-register-jit test-register-asan vm-census test-census heapsim check-heapsim check-layouts templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall
 
 all: vm boot runedoc runeopt runespec
 
@@ -584,8 +585,19 @@ check-layouts:
 # (those on tests/spec-skip.txt left out, the failures the roadmap files
 # expected by tests/spec/expected-failures.txt), the oracle loading the
 # Rune layer spec/rune/rune.rs over the sml97 files and the image of the
-# library (tests/spec/oracle-runespec.sh); the loader check covers the Rune
-# layer and each extension over the sml97 files.
+# library (tests/spec/oracle-runespec.sh) and parsing with the reference
+# parser generated from the spec (M6, the default); then the differential
+# of that parser against Rune's over every program (tests/spec/parse-compare.sh,
+# whose explained differences are tests/spec/parse-differences.txt), and the
+# or-pattern layer's and the lazy layer's programs through the oracle with
+# the layer loaded (tests/spec/ext/run-ext.sh; the lazy layer's basis entries
+# join the image's bases when it is read), and the defects corpus
+# (tests/spec/defects/run.sh: Rossberg's items as programs through runespec
+# without and with the Rune layer, Rune, and HaMLet when it is installed, each
+# verdict of the +rune run held to tests/spec/defects/expected.txt); the loader
+# check covers the Rune layer and each extension over the sml97 files, and the
+# generated tables of docs/generated/spec are compared with what --deviations
+# gives.
 # The census of the sml97 files runs on bin/runespec, the interpreter
 # compiled by the self-hosted compiler and run on runevm, so that make
 # check exercises that build; the five other censuses (the Rune layer and
@@ -600,11 +612,31 @@ SPEC_RUNE := spec/rune/rune.rs
 SPEC_EXT := $(wildcard spec/ext/*.rs)
 SPEC_PROVERS := hol rocq lean isabelle
 SPEC_IMAGE := tests/out/spec/basis.img
+# The generated tables of M10 (docs/plans/specification.md; docs/spec.md, Layers): docs/generated/spec/deviations.md,
+# one row per reading the Rune layer replaces or adds, which scripts/check-docs.sh holds docs/language.md's
+# Deviations table to, and docs/generated/spec/appendix-b.md, the eighteen cases of Appendix B with the parsing
+# line that settles each and the programs that exhibit it, from tests/spec/appendix-b-exhibits.txt (what
+# tests/spec/parse-compare.sh found the parsers exhibit; check-spec refuses a stale file).
+SPEC_GEN := docs/generated/spec
+SPEC_EXHIBITS := tests/spec/appendix-b-exhibits.txt
 RUNESPEC ?= bin/runespec-mlton
 
 spec: bin/runespec-mlton
 	for p in $(SPEC_PROVERS); do bin/runespec-mlton $(SPEC_SML97) --$$p --out spec/generated/$$p || exit 1; done
+	bin/runespec-mlton $(SPEC_SML97) --latex --out spec/generated/doc
 	bin/runespec-mlton --gen-apply spec/prims.txt > src/spec/prims_apply.sml
+	@mkdir -p $(SPEC_GEN)
+	bin/runespec-mlton $(SPEC_SML97) $(SPEC_RUNE) --deviations --exhibits $(SPEC_EXHIBITS) --out $(SPEC_GEN)
+
+# The document (M8, D9): spec/generated/doc/spec.tex, the specification typeset
+# in the shape of the Definition over the book's own mac.tex (read by path from
+# the sources, never copied; spec/doc/README.md), is committed; the PDF is not.
+# scripts/spec-pdf.sh runs latexmk where it is installed, with the sources at
+# RUNESPEC_BOOK_SOURCES (default $HOME/The-Definition-of-Standard-ML-Revised),
+# and writes spec/generated/doc/spec.pdf (git-ignored) with its page count.
+spec-pdf: bin/runespec-mlton
+	bin/runespec-mlton $(SPEC_SML97) --latex --out spec/generated/doc
+	sh scripts/spec-pdf.sh spec/generated/doc/spec.tex
 
 # The image of the Basis Library (docs/plans/specification.md M7; docs/spec.md,
 # The Basis Library): lib/basis run through the rules once by the MLton
@@ -639,20 +671,25 @@ check-spec: bin/runespec-mlton bin/runespec $(RUNESPEC) vm
 	  done; \
 	done
 	@echo "check-spec: spec/generated/{hol,rocq,lean,isabelle} are what runespec gives"
+	@rm -rf tests/out/spec/doc-gen && mkdir -p tests/out/spec/doc-gen
+	@bin/runespec-mlton $(SPEC_SML97) --latex --out tests/out/spec/doc-gen > /dev/null
+	@cmp -s tests/out/spec/doc-gen/spec.tex spec/generated/doc/spec.tex || { echo "check-spec: spec/generated/doc/spec.tex is not what runespec --latex gives: run make spec"; exit 1; }
+	@echo "check-spec: spec/generated/doc/spec.tex is what runespec --latex gives"
+	sh scripts/spec-doc-check.sh --out tests/out/spec/doc spec/generated/doc/spec.tex
+	@rm -rf tests/out/spec/gen && mkdir -p tests/out/spec/gen
+	@bin/runespec-mlton $(SPEC_SML97) $(SPEC_RUNE) --deviations --exhibits $(SPEC_EXHIBITS) --out tests/out/spec/gen > /dev/null
+	@for f in deviations.md appendix-b.md; do \
+	  cmp -s tests/out/spec/gen/$$f $(SPEC_GEN)/$$f || { echo "check-spec: $(SPEC_GEN)/$$f is not what runespec --deviations gives: run make spec"; exit 1; }; \
+	done
+	@echo "check-spec: $(SPEC_GEN) is what runespec --deviations gives"
 	RUNESPEC=bin/runespec-mlton sh scripts/check-spec-provers.sh
 	$(MAKE) --no-print-directory spec-basis
 	RUNESPEC=$(RUNESPEC) sh tests/run-spec.sh --oracle "sh tests/spec/oracle-runespec.sh" -j $(JOBS) --out tests/out/spec/harness \
 	  --expect tests/spec/expected-failures.txt
-
-# The parser experiment of D5 (M1): an Earley parser over Appendix B's
-# grammar with the named filters, counting the parses of every program of
-# tests/lang and tests/errors (tools/spec-parse/REPORT.md); MLton only,
-# not part of `make check`.
-SOURCES_SPEC_PARSE := src/util/scon.sml src/util/ordmap.sml src/util/inttable.sml src/util/source.sml src/util/error.sml src/util/pass.sml src/frontend/token.sml src/frontend/lexer.sml tools/spec-parse/grammar.sml tools/spec-parse/earley.sml tools/spec-parse/main.sml
-tools/spec-parse/spec-parse: tools/spec-parse/spec-parse.mlb $(SOURCES_SPEC_PARSE)
-	MLTON=$(MLTON) sh tools/spec-parse/build.sh
-spec-parse: tools/spec-parse/spec-parse
-	sh tools/spec-parse/run-all.sh
+	RUNESPEC=$(RUNESPEC) sh tests/spec/parse-compare.sh -j $(JOBS) --exhibits $(SPEC_EXHIBITS)
+	RUNESPEC=$(RUNESPEC) sh tests/spec/ext/run-ext.sh tests/spec/ext/orpat spec/ext/orpat.rs
+	RUNESPEC=$(RUNESPEC) sh tests/spec/ext/run-ext.sh tests/spec/ext/lazy spec/ext/lazy.rs
+	RUNESPEC=$(RUNESPEC) sh tests/spec/defects/run.sh -j $(JOBS) --rune $(RUNE_STACK) --vm $(RUNEVM)
 
 # The primitives census of M1: tools/spec-prims compiles the description of
 # src/isa in and writes spec/prims.txt, the table of the reference

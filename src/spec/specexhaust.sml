@@ -22,6 +22,7 @@ struct
     | Rec of spat list
     | Ref of spat
     | Exn of string * spat list
+    | Or of spat list          (* the alternatives of an or-pattern (spec/ext/orpat.rs): a row of alternatives *)
 
   (* ---- the constructors of C ---- *)
   fun schemeBody sigma = (case deref sigma of Con ("forall", [_, b]) => deref b | b => b)
@@ -60,11 +61,24 @@ struct
                     | _ => NONE) (B.mapOfT ve)
                end)
     end
+  (* ---- reading 4.11.exn-names (spec/rune/rune.rs): an exception constructor is known by its exception name, so an
+     alias by rule 21 (exbind vid = longvid, rule 31) is the same constructor as the one it copies, and a rule over
+     the alias after one over the original is redundant.  The static objects carry no exception names (rule 21 gives
+     (sigma, e)), so the walk below keeps the aliases a program declares: an alias binding maps the vid to the root of
+     the longvid, a fresh declaration (rule 30) drops any alias of the vid.  Under reading 4.11.exn-syntactic (the sml97
+     layer, HaMLet's reading) constructors are compared by their long identifiers alone. ---- *)
+  val exnNames = ref false
+  val exnAliases : (string * string) list ref = ref []
+  fun exnRoot (n : string) : string =
+    let fun go (n, k) = if k > 100 then n else (case List.find (fn (a, _) => a = n) (!exnAliases) of SOME (_, r) => go (r, k + 1) | NONE => n)
+    in go (n, 0) end
+  fun exnName (longvid : term) : string = let val n = Pretty.id longvid in if !exnNames then exnRoot n else n end
+
   fun conInfo (c : term, longvid : term) : spat list -> spat =
     (case B.lookupVE (B.envOfAny c, longvid) of
        Con ("tuple", [sigma, is]) =>
          (case deref is of
-            Con ("e", []) => (fn args => Exn (Pretty.id longvid, args))
+            Con ("e", []) => (fn args => Exn (exnName longvid, args))
           | Con ("c", []) =>
               if (case resultTyName sigma of SOME t => isRefTyName t | NONE => false) then (fn args => Ref (case args of [a] => a | _ => Any))
               else let val sib = siblingsOf (c, longvid, sigma)
@@ -85,10 +99,12 @@ struct
       | Con ("pat/longvid atpat", [v, _]) => conInfo (c, v) [case kidWithKey (d, "static/atpat") of SOME k => simplify k | NONE => Any]
       | Con ("pat/pat : ty", _) => (case kidWithKey (d, "static/pat") of SOME k => simplify k | NONE => Any)
       | Con ("pat/vid <: ty> as pat", _) => (case kidWithKey (d, "static/pat") of SOME k => simplify k | NONE => Any)
+      | Con ("pat/$ atpat", _) => (case kidWithKey (d, "static/atpat") of SOME k => simplify k | NONE => Any)   (* the lazy layer: every suspension forces to a value of the pattern's type *)
       | Con ("atpat/_", []) => Any
       | Con ("atpat/scon", [s]) => Const (Pretty.scon s)
       | Con ("atpat/longvid", [v]) => if rule = 34 then Any else conInfo (c, v) []
       | Con ("atpat/( pat )", _) => (case kidWithKey (d, "static/pat") of SOME k => simplify k | NONE => Any)
+      | Con ("atpat/( pat | orpat )", _) => Or (alternatives d)
       | Con ("atpat/{ <patrow> }", _) =>
           let
             (* the judgement's output (VE, tau) is one tuple term (rsparse keeps the book's pair) *)
@@ -113,6 +129,26 @@ struct
       | _ => Any
     end
 
+  (* the alternatives of an or-pattern: the first pattern, then the rest (rules O1 and O2) *)
+  and alternatives (d : E.deriv) : spat list =
+    (case kidWithKey (d, "static/pat") of SOME k => [simplify k] | NONE => [Any])
+    @ (case kidWithKey (d, "static/orpat") of SOME k => alternatives k | NONE => [])
+
+  (* a pattern with or-patterns as the patterns without them: every choice of alternatives (reading OrPat.variables: the
+     warnings of 4.11 count the alternatives of a rule together) *)
+  fun expand (p : spat) : spat list =
+    let fun product [] = [[]]
+          | product (ps :: rest) = List.concat (List.map (fn q => List.map (fn qs => q :: qs) (product rest)) ps)
+    in
+      case p of
+        Or alts => List.concat (List.map expand alts)
+      | Cn (i, args) => List.map (fn args' => Cn (i, args')) (product (List.map expand args))
+      | Rec ps => List.map Rec (product (List.map expand ps))
+      | Ref a => List.map Ref (expand a)
+      | Exn (n, args) => List.map (fn args' => Exn (n, args')) (product (List.map expand args))
+      | _ => [p]
+    end
+
   (* --- heads (constructors) of the first column --- *)
   datatype head = HCon of {name : string, hasArg : bool, siblings : (string * bool) list} | HConst of string | HRec of int | HRef | HExn of string * bool
 
@@ -133,6 +169,7 @@ struct
     | Rec ps => SOME (HRec (List.length ps))
     | Ref _ => SOME HRef
     | Exn (n, args) => SOME (HExn (n, not (List.null args)))
+    | Or _ => NONE
 
   fun arity (h : head) : int =
     case h of
@@ -143,7 +180,7 @@ struct
     | HExn (_, hasArg) => if hasArg then 1 else 0
 
   fun subpats (p : spat) : spat list =
-    case p of Any => [] | Cn (_, args) => args | Const _ => [] | Rec ps => ps | Ref a => [a] | Exn (_, args) => args
+    case p of Any => [] | Cn (_, args) => args | Const _ => [] | Rec ps => ps | Ref a => [a] | Exn (_, args) => args | Or _ => []
 
   fun anys n = List.tabulate (n, fn _ => Any)
 
@@ -237,6 +274,7 @@ struct
     | Ref a => "ref " ^ atom a
     | Exn (n, []) => n
     | Exn (n, a :: _) => n ^ " " ^ atom a
+    | Or ps => "(" ^ String.concatWith " | " (List.map toString ps) ^ ")"
   and atom p =
     case p of
       Cn (_, _ :: _) => "(" ^ toString p ^ ")"
@@ -260,37 +298,90 @@ struct
   fun checkMatch (m : E.deriv, pos : int, exhaustive : bool) =
     let
       val rs = rulesOf m
-      val rows = List.map (fn (p, _) => [simplify p]) rs
+      (* a rule's rows: one per choice of its or-patterns' alternatives; a rule is redundant when none of its rows is useful
+         against the rows of the rules before it *)
+      val rows = List.map (fn (p, _) => List.map (fn q => [q]) (expand (simplify p))) rs
 
       fun redundant (_, []) = ()
-        | redundant (prev, (row, (_, rpos)) :: rest) =
-            (if useful (List.rev prev, row) then () else warn (rpos, "redundant match rule");
-             redundant (row :: prev, rest))
+        | redundant (prev, (rrows, (_, rpos)) :: rest) =
+            (if List.exists (fn row => useful (List.concat (List.rev prev), row)) rrows then () else warn (rpos, "redundant match rule");
+             redundant (rrows :: prev, rest))
     in
       redundant ([], ListPair.zip (rows, rs));
       if exhaustive then
-        (case missing (rows, 1) of
+        (case missing (List.concat rows, 1) of
            SOME v => warn (pos, "match is not exhaustive (missing case: " ^ witnessString v ^ ")")
          | NONE => ())
       else ()
     end
 
   fun checkBinding (p : E.deriv) =
-    (case missing ([[simplify p]], 1) of
+    (case missing (List.map (fn q => [q]) (expand (simplify p)), 1) of
        SOME v => warn (posOfD p, "binding is not exhaustive (missing case: " ^ witnessString v ^ ")")
      | NONE => ())
 
   (* walk the static derivation of a topdec; `top` holds through declarations (a top-level val is not reported) *)
-  fun walk (d as E.D {rule, key, kids, ...}, top : bool) =
+  fun walk (d as E.D {rule, key, kids, phrase, ...}, top : bool) =
     let
       val _ = (case (key, rule) of
                  ("static/exp", 12) => (case kidWithKey (d, "static/match") of SOME m => checkMatch (m, posOfD d, true) | NONE => ())
                | ("static/exp", 10) => (case kidWithKey (d, "static/match") of SOME m => checkMatch (m, posOfD d, false) | NONE => ())
                | ("static/valbind", 25) => if top then () else (case kidWithKey (d, "static/pat") of SOME p => checkBinding p | NONE => ())
+               | ("static/exbind", 30) => (case deref phrase of
+                                             Con (_, v :: _) => exnAliases := List.filter (fn (a, _) => a <> Pretty.id v) (!exnAliases)
+                                           | _ => ())
+               | ("static/exbind", 31) => (case deref phrase of
+                                             Con (_, v :: lv :: _) => exnAliases := (Pretty.id v, exnRoot (Pretty.id lv)) :: List.filter (fn (a, _) => a <> Pretty.id v) (!exnAliases)
+                                           | _ => ())
                | _ => ())
       val top' = top andalso key <> "static/exp"
     in List.app (fn k => walk (k, top')) kids end
 
   fun check (d : E.deriv) : (int * string) list =
     (warnings := []; walk (d, true); List.rev (!warnings))
+
+  (* ---- restriction 2.9.bindings over the derivation: no valbind binds the same identifier twice.  The check runs
+     where identifier status is known (the corpus's pedantic_valbind_status: `val C = C and C = C` with C a
+     constructor binds nothing twice): the VE of each pattern of rule 25's chain, whose domain holds the variables
+     alone (rule 35 gives a constructor pattern the empty VE), against the VE of the rest of the chain. ---- *)
+  fun veOfOuts (outs : term list) : term option =
+    (case outs of
+       [t] => (case deref t of Con ("tuple", [ve, _]) => SOME ve | Map _ => SOME t | _ => NONE)
+     | ve :: _ => SOME ve
+     | [] => NONE)
+  fun duplicateBinding (d : E.deriv) : (int * string) option =
+    let
+      fun dom (ve : term) = List.map (fn (k, _) => Pretty.id k) (B.mapOfT ve)
+      fun at (d as E.D {rule = 25, key = "static/valbind", phrase, ...}) =
+            (case (kidWithKey (d, "static/pat"), kidWithKey (d, "static/valbind")) of
+               (SOME (E.D {outs = po, ...}), SOME (E.D {outs = ro, ...})) =>
+                 (case (veOfOuts po, veOfOuts ro) of
+                    (SOME ve, SOME ve') =>
+                      (case List.find (fn x => List.exists (fn y => x = y) (dom ve')) (dom ve) of
+                         SOME x => SOME ((case posOf phrase of SOME p => p | NONE => 0), "duplicate variable '" ^ x ^ "' in val declaration")
+                       | NONE => NONE)
+                  | _ => NONE)
+             | _ => NONE)
+        | at _ = NONE
+      fun go (d as E.D {kids, ...}) =
+        (case at d of SOME r => SOME r | NONE => List.foldl (fn (k, acc) => case acc of SOME _ => acc | NONE => go k) NONE kids)
+    in go d end
+
+  (* ---- reading 4.11.program: the rows rule 38 left open in a topdec's derivation, with the position of the pattern
+     row, for the check at the end of the program (specmain.sml) ---- *)
+  fun openRows (d : E.deriv) : (int * term) list =
+    let
+      fun rowOfOuts (outs : term list) : term option =
+        (case outs of
+           [t] => (case deref t of Con ("tuple", [_, rho]) => SOME rho | _ => NONE)
+         | [_, rho] => SOME rho
+         | _ => NONE)
+      (* a pattern row carries no position of its own: the nearest positioned phrase above it (the record pattern) *)
+      fun go (pos : int) (d as E.D {rule, key, kids, phrase, outs, ...}, acc) =
+        let val pos' = (case posOf phrase of SOME p => p | NONE => pos)
+            val acc' = (case (key, rule, rowOfOuts outs) of
+                          ("static/patrow", 38, SOME rho) => (pos', rho) :: acc
+                        | _ => acc)
+        in List.foldl (go pos') acc' kids end
+    in List.rev (go 0 (d, [])) end
 end

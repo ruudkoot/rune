@@ -216,6 +216,20 @@ the two bases and the state that the wrapper loads for every program
 (`docs/spec.md`, *The Basis Library*; `spec/notes/M7-basis.md` has the
 costs).
 
+**The reference parser.** Since M6 runespec parses the programs with the
+reference parser it generates from the specification ([spec.md](spec.md),
+`parsing`), so that nothing of Rune's disambiguation reaches the oracle
+(the library's files are still Rune's parser's: they use `_overload`,
+Rune's form). Two further steps of `make check-spec` hold that parser:
+`tests/spec/parse-compare.sh` parses every program of `tests/lang`,
+`tests/errors` and `tests/spec/ext/*` both ways (`runespec
+--parse-compare`) and fails on a difference not explained in
+`tests/spec/parse-differences.txt` (or on a stale explanation), and
+`tests/spec/ext/run-ext.sh tests/spec/ext/orpat spec/ext/orpat.rs` runs
+the or-pattern layer's programs through the oracle with the layer loaded
+and judges them as `tests/lang` programs (`run-ext.sh DIR LAYER.rs...`
+serves any layer: the lazy layer's programs wait for M11's engine).
+
 **What is compared.** The same five things as `tests/run-tests.sh:4-14`,
 with the diagnostics normalised: a program of `tests/lang` passes when the
 oracle's standard output equals `.expected` byte for byte, its exit status
@@ -273,6 +287,24 @@ NAME: why` per program in file order, the `HOLE` lines, and `run-spec:
 passed N, failed M, skipped K, holes H`; it exits 0 only with no failure and
 no hole. With the stub, every program passes: 298 run, 40 skipped, no
 holes, in about 15 seconds at four jobs. With runespec and the image of
-the library (M7): 297 pass, 1 is the expected failure of
-`tests/spec/expected-failures.txt` (4.11.records, M10), 40 are skipped,
-in a few minutes at four jobs (`spec/notes/M7-basis.md`).
+the library (M7): every program passes since M10 (the one expected
+failure, `ty.record.flex_program`, passes under the Rune layer's reading
+`4.11.program`, and `tests/spec/expected-failures.txt` is empty), 40 are
+skipped, in a few minutes at four jobs (`spec/notes/M7-basis.md`).
+
+**The defects corpus.** `make check-spec` also runs `sh
+tests/spec/defects/run.sh -j N` (judge 5 of the roadmap's *Testing
+runespec*; `tests/spec/defects/README.md`): one program per item of
+Rossberg's *Defects in the Revised Definition of Standard ML* that a
+program can exhibit, 39 in all, each run through Rune, through HaMLet
+when it is installed (`~/.local/rune-hosts/hamlet-2.0.1`), and through
+runespec twice, over the sml97 files alone and with the Rune layer over
+them. It prints one line per program with the book's verdict, the fix's
+and the four oracles', writes the same table with the date and commit to
+`tests/spec/defects/results.md`, and exits 0 only when the Rune layer's
+verdict of every program is the one `tests/spec/defects/expected.txt`
+records with its rule (the book decides, the fix decides, or Rune's
+reading does); a difference is a `MISMATCH` line. About 25 seconds at
+four jobs with HaMLet, 80 at one. The readings the corpus found are the
+Rune layer's (`spec/rune/rune.rs`), and `docs/generated/spec/deviations.md`
+names the corpus program that shows each.

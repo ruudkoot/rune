@@ -47,7 +47,10 @@ struct
                info : rinfo option ref}          (* the numbering of the rule's metavariables, built on first use by the engine *)
 
   datatype sym = T of string | N of string | Opt of sym list
-  type production = {cls : string, syms : sym list, name : string, title : string}
+  (* ops: the indices of the symbols the text wrote with an optional `op` before them (`<op> longvid`), which the loader
+     drops from the production since the rules are written without op (2.6); the reference parser (specgrammar.sml)
+     puts the option back *)
+  type production = {cls : string, syms : sym list, name : string, title : string, ops : int list}
 
   fun symName (T s) = s
     | symName (N c) = c
@@ -90,9 +93,17 @@ struct
   (* the other sections, kept as data for the backends and the census *)
   type basisEntry = {sem : string, kind : string, name : string, value : term option, text : string}
   type restriction = {name : string, warning : bool, text : string}
-  type derivedForm = {cls : string, text : string}
+  (* a derived form (docs/spec.md, `derived`): its class, its text, and whether its header marks it `context`: a form the
+     reference parser rewrites in context, over productions the grammar has, adding no production of its own *)
+  type derivedForm = {cls : string, text : string, context : bool}
+  (* a line of the `parsing` section (docs/spec.md): its kind word (precedence, longest, sequence, level, sharing,
+     prefer), the rest of the line (continuation lines joined), and the file *)
+  type parsingLine = {kind : string, text : string, file : string}
   type reading = {name : string, title : string, text : string,
                   engine : string,                 (* the form the engine takes, from a first body line `engine WORD` ("" when none) *)
+                  section : string,                (* the book's section or rule it decides, from a body line `section TEXT` ("" when none) *)
+                  programs : string,               (* the programs that show it, from a body line `programs NAMES` ("" when none) *)
+                  book : string,                   (* for a reading a layer adds: the book's own position, from a body line `book TEXT` *)
                   layer : string}                  (* the layer that declared it (D12) *)
   type defineDecl = {head : string, builtin : bool, text : string}
 end

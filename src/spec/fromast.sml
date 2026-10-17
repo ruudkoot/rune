@@ -81,6 +81,10 @@ struct
   (* ---- the explicit type variables in scope (4.6, restriction 2.9.scoping) ---- *)
   val scope : string list ref = ref []
   fun inScope v = List.exists (fn w => w = v) (!scope)
+  (* the readings of the restrictions over the parse (specmain.sml sets them from the engine words in force): 4.4.scoped
+     admits a scoped type variable in a typbind or datbind; 2.9.exn-tyvars requires an exbind's type variables scoped *)
+  val closedScoped = ref true
+  val exnTyvarsBound = ref false
 
   (* ---- restriction 2.9: duplicates and reserved identifiers ---- *)
   fun dupOf (xs : string list) : string option =
@@ -215,10 +219,11 @@ struct
       val r = f tvs' handle ex => (scope := saved; raise ex)
     in scope := saved; r end
 
+  (* restriction 2.9.reserved over a valbind; 2.9.bindings (no identifier bound twice) is checked over the derivation,
+     where identifier status is known (specexhaust.sml, duplicateBinding: a constructor in a pattern binds nothing) *)
   and checkValBinds (sp, binds : (A.pat * A.exp) list) =
     let val vars = List.concat (List.map (fn (p, _) => patVarsAst p) binds)
-        val _ = List.app (fn (v, vsp) => if List.exists (fn r => r = v) reservedVids then reject (vsp, "'" ^ v ^ "' cannot be rebound") else ()) vars
-    in case dupOf (List.map #1 vars) of SOME v => reject (sp, "duplicate variable '" ^ v ^ "' in val declaration") | NONE => () end
+    in List.app (fn (v, vsp) => if List.exists (fn r => r = v) reservedVids then reject (vsp, "'" ^ v ^ "' cannot be rebound") else ()) vars end
 
   and dec (d : A.dec) : term = at (A.spanOfDec d, dec' d)
   and dec' (d : A.dec) : term =
@@ -269,11 +274,17 @@ struct
     | A.DSignature (_, sp) => unsupported (sp, "signature declaration")
     | A.DFunctor (_, sp) => unsupported (sp, "functor declaration inside a dec")
 
-  (* restriction 4.4.closed (Rune's and HaMLet's reading): the type variables of a type or datatype binding are its parameters
-     or in scope; 2.9.tyvarseq, 2.9.bindings, 2.9.reserved *)
+  (* restriction 4.4.closed: the type variables of a type or datatype binding are its parameters (Rossberg's and HaMLet's
+     form, reading 4.4.closed of the sml97 layer, `engine tyvarseq`) or, under reading 4.4.scoped of the Rune layer
+     (`engine scoped`), a variable scoped by an enclosing value declaration as well (4.6); 2.9.tyvarseq, 2.9.reserved *)
   and checkTyvarseq (sp, tvs) = (case dupOf tvs of SOME v => reject (sp, "duplicate type variable " ^ v) | NONE => ())
   and checkClosed (sp, tvs : string list, t : A.ty) =
-    List.app (fn v => if List.exists (fn w => w = v) tvs orelse inScope v then () else reject (A.spanOfTy t, "unbound type variable " ^ v)) (tyTyvars t)
+    List.app (fn v => if List.exists (fn w => w = v) tvs orelse (!closedScoped andalso inScope v) then () else reject (A.spanOfTy t, "unbound type variable " ^ v)) (tyTyvars t)
+  (* reading 2.9.exn-tyvars of the Rune layer (`engine bound`): the type variables of an exception binding are scoped by an
+     enclosing value declaration or the declaration is rejected; the book admits them (rule 20) and rule 87 rejects the
+     declaration at top level *)
+  and checkExbindTyvars (t : A.ty) =
+    if !exnTyvarsBound then List.app (fn v => if inScope v then () else reject (A.spanOfTy t, "unbound type variable " ^ v)) (tyTyvars t) else ()
   and checkTypbinds (sp, tbs : A.typbind list) =
     (List.app (fn {tyvars, ty = t, span, ...} => (checkTyvarseq (span, tyvars); checkClosed (span, tyvars, t))) tbs;
      case dupOf (List.map #name tbs) of SOME t => reject (sp, "duplicate type constructor '" ^ t ^ "'") | NONE => ())
@@ -289,6 +300,7 @@ struct
   and checkExbinds (sp, ebs : A.exbind list) =
     let val names = List.map (fn A.ExnDecl (n, _, _, esp) => (n, esp) | A.ExnRepl (n, _, _, esp) => (n, esp)) ebs
         val _ = List.app (fn (n, esp) => if List.exists (fn r => r = n) reservedVids orelse n = "it" then reject (esp, "'" ^ n ^ "' cannot be rebound") else ()) names
+        val _ = List.app (fn A.ExnDecl (_, SOME t, _, _) => checkExbindTyvars t | _ => ()) ebs
     in case dupOf (List.map #1 names) of SOME n => reject (sp, "duplicate exception constructor '" ^ n ^ "'") | NONE => () end
 
   (* the note of Appendix A: datbind' is datbind with every tyseq_i tycon_i replaced by ty_i {tyseq_i / tyvarseq_i} *)

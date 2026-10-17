@@ -146,6 +146,29 @@ struct
   val lastOvlVars : term list ref = ref []
   val ovlRecords : (int * string * term) list ref = ref []
   fun ovlVarOf (cls : string) = let val v = newOvlVar ("ov", classMembers cls) in lastOvlVars := v :: !lastOvlVars; v end
+  val sconRecords : (int * term * term) list ref = ref []     (* position, the constant, its type (sconOf, below) *)
+  (* reading E.default: an overloaded variable still undetermined takes the default type of its class, the first member
+     (int for Int, WordInt, RealInt and Num; real for Real; word, string and char for Word, String and Char) *)
+  fun defaultVar (r : mvar ref) : unit =
+    (case !r of
+       Free {ovl = SOME (c :: _), ...} => ignore (SpecUnify.bindVar (r, basic (case tyNameOfKey c of SOME t => t | NONE => tInt)))
+     | _ => ())
+  fun defaultOverloadedIn (t : term) : unit = List.app defaultVar (SpecUnify.freeVars t)
+  (* HaMLet's bound (`engine declaration`, engine.sml solve): the records made since a value declaration began *)
+  fun defaultRecordsSince (ovlMark : int, sconMark : int) : unit =
+    (List.app (fn (_, _, v) => defaultOverloadedIn v) (List.take (!ovlRecords, List.length (!ovlRecords) - ovlMark));
+     List.app (fn (_, _, ty) => defaultOverloadedIn ty) (List.take (!sconRecords, List.length (!sconRecords) - sconMark)))
+
+  (* the kind of a class's members when all are of one basic class (int for Int's members, real for Real's ...), for the
+     unifier's wording of a failed binding (specunify.sml, kindOfMembers): NONE when the members span the basic classes *)
+  fun kindOfMembers (ms : string list) : string option =
+    let val basics = [("Int", "int"), ("Word", "word"), ("Real", "real"), ("String", "string"), ("Char", "char")]
+        fun inClass c m = List.exists (fn x => x = m) (classMembers c)
+    in case List.filter (fn (c, _) => List.all (inClass c) ms) basics of
+         [(_, k)] => if List.null ms then NONE else SOME k
+       | _ => NONE
+    end
+  val () = SpecUnify.kindOfMembers := kindOfMembers
 
   (* instantiation sigma > tau: the bound variables become fresh unification variables *)
   fun instantiate (sigma : term) : term =
@@ -158,6 +181,9 @@ struct
                    else if String.isPrefix "''ov:" n then
                      let val v = ovlVarOf (String.extract (n, 5, NONE))
                      in SpecUnify.forceEq v; v end
+                   else if String.isPrefix "'row#" n then
+                     (* a generalised flexible row (reading 4.11.program): the instance joins the group of the row it came from *)
+                     newVar ("rho#" ^ (case String.fields (fn c => c = #".") (String.extract (n, 5, NONE)) of g :: _ => g | [] => "0"), SpecUnify.sortRowType)
                    else if String.isPrefix "'row" n then newVar ("rho", SpecUnify.sortRowType)
                    else if String.isPrefix "''" n then newEqVar ("tau", SpecUnify.sortType)     (* an equality type variable (4.4) *)
                    else newVar ("tau", SpecUnify.sortType)
@@ -174,7 +200,15 @@ struct
           case v of
             Var (r as ref (Free {ovl = SOME _, ...})) => NONE        (* overloaded: defaulted later (reading E.default) *)
           | Var (r as ref (Free {sorts, eq, ...})) =>
-              if List.exists (fn s => s = "RowType") (SpecUnify.sortNames sorts) then NONE      (* an open row stays open: restriction 4.11.flexible reports it *)
+              if List.exists (fn s => s = "RowType") (SpecUnify.sortNames sorts) then
+                (* an open row: under reading 4.11.records it stays open (restriction 4.11.flexible reports it at the end
+                   of the top-level declaration); under 4.11.program it is generalised with its group, whose label set the
+                   first use fixes for every instance (specunify.sml, the row groups) *)
+                if !SpecUnify.rowsSharedRef then
+                  let val g = SpecUnify.groupOfRow r
+                      val a = freshTyVarName ("'row#" ^ Int.toString (SpecUnify.idOf (SpecUnify.rootGroup g)) ^ ".")
+                  in if SpecUnify.bindVar (r, a) then SOME a else NONE end
+                else NONE
               else let val a = freshTyVarName (if eq then "''a" else "'a")
                    in if SpecUnify.bindVar (r, a) then SOME a else NONE end
           | Con ("tyvar", _) => SOME v
@@ -201,6 +235,7 @@ struct
     | Con ("exp/exp atexp", [f, a]) => isConExp (c, f) andalso nonexpAt (c, a)
     | Con ("exp/exp : ty", [e', _]) => nonexpansive (c, e')
     | Con ("exp/fn match", _) => true
+    | Con ("exp/$ atexp", [a]) => nonexpAt (c, a)      (* the lazy layer: a suspension is non-expansive iff its body is (reading 4.7.suspension) *)
     | _ => false
   and nonexpAt (c, a) =
     case deref a of
@@ -221,6 +256,7 @@ struct
     | Con ("pat/longvid atpat", [_, a]) => atpatVars (cOpt, a)
     | Con ("pat/pat : ty", [p', _]) => patVars (cOpt, p')
     | Con ("pat/vid <: ty> as pat", [v, _, p']) => deref v :: patVars (cOpt, p')
+    | Con ("pat/$ atpat", [a]) => atpatVars (cOpt, a)      (* the lazy layer's forcing pattern binds what its pattern binds *)
     | _ => []
   and atpatVars (cOpt, a) =
     case deref a of
@@ -273,6 +309,7 @@ struct
                         Con ("Env", _) => "SE"
                       | Con ("FunSig", _) => "F"
                       | Con ("Sig", _) => "G"
+                      | Con ("Int", _) => "G"                           (* a dynamic signature environment: sigid |-> I (7.2) *)
                       | Con ("tuple", [Con (":", _), _, _]) => "F"      (* a dynamic functor closure (strid : I, strexp, B) *)
                       | Con ("tuple", [_, is]) => (case deref is of Con ("v", []) => "VE" | Con ("c", []) => "VE" | Con ("e", []) => "VE" | _ => "TE")
                       | Map _ => "TE"
@@ -318,6 +355,7 @@ struct
     | (Con ("Basis", [tn, f, g, e]), Con ("tuple", [tn', e'])) =>     (* B + (T, X): X an Env, a component or a basis (5.1, Chapter 8) *)
         (case deref e' of
            Con ("Basis", _) => plus (Con ("Basis", [setUnion (tn, tn'), f, g, e]), e')
+         | Map _ => plus (Con ("Basis", [setUnion (tn, tn'), f, g, e]), e')     (* F or G of rules 88 and 89 (B (+) G in a chain), or an environment component *)
          | _ => Con ("Basis", [setUnion (tn, tn'), f, g, plus (e, e')]))
     | (Con ("Basis", _), Con ("tuple", [tn', f', g', e'])) => plus (a, Con ("Basis", [tn', f', g', e']))     (* a tuple written for a Basis *)
     | (Con ("State", [mem, ens]), Map m) => Con ("State", [Map (mapPlus (mapTreeOf mem, m)), ens])
@@ -331,7 +369,9 @@ struct
     | _ =>
     let val tn = setOf (tynamesOf b)
         val b' = (case deref b of
-                    Map m => (case classifyMap m of "TE" => envOf (Map ME, b, Map ME) | "SE" => envOf (b, Map ME, Map ME) | "F" => b | _ => envOf (Map ME, Map ME, b))
+                    (* a bare map: a type, structure or value environment into an Env; F and G of rules 88 and 89 (and 184
+                       and 185 in a chain `fundec <topdec>`) are the basis's own components, which plus places *)
+                    Map m => (case classifyMap m of "TE" => envOf (Map ME, b, Map ME) | "SE" => envOf (b, Map ME, Map ME) | "F" => b | "G" => b | _ => envOf (Map ME, Map ME, b))
                   | Con ("tuple", [x, y]) => (case (deref x, deref y) of (Map mx, Map my) => (case (classifyMap mx, classifyMap my) of ("VE", _) => envOf (Map ME, y, x) | (_, "VE") => envOf (Map ME, x, y) | _ => b) | _ => b)
                   | _ => b)
     in plus (plus (a, tn), b') end
@@ -366,7 +406,6 @@ struct
      constants: reading E.classes) and rewrite it for a type whose constants a function of the library reads (the `via`
      form); a wide string or character constant (a code point above 255, the kind wstring or wchar) is typed in the class
      of its 8-bit kind and rejected at an 8-bit type by that check. *)
-  val sconRecords : (int * term * term) list ref = ref []     (* position, the constant, its type *)
   fun sconKind sc = (case deref sc of Con ("scon", Str k :: _) => k | _ => raise Undefined "scon")
   fun sconClass k = (case k of "int" => "Int" | "word" => "Word" | "real" => "Real" | "string" => "String" | "wstring" => "String" | "char" => "Char" | "wchar" => "Char" | _ => raise Undefined "scon")
   fun sconType sc =
@@ -583,7 +622,12 @@ struct
       ("val", fn [sc] => sconVal sc | _ => raise Undefined "val"),
       ("Dom", fn [m] => domOf m | _ => raise Undefined "Dom"),
       ("Ran", fn [m] => ranOf m | _ => raise Undefined "Ran"),
-      ("tyvars", fn [x] => (case deref x of Con ("tys", xs) => setOf (List.map deref xs) | _ => setOf (tyvarsOf x)) | _ => raise Undefined "tyvars"),
+      ("tyvars", fn [x] => (case deref x of
+                              Con ("tys", xs) => setOf (List.map deref xs)
+                              (* reading 4.11.program: an open row is not a type variable of the basis (rules 87 and 89):
+                                 the end of the program closes it *)
+                            | _ => setOf (List.filter (fn v => not (!SpecUnify.rowsSharedRef) orelse (case v of Var r => not (SpecUnify.isRowVar r) | _ => true)) (tyvarsOf x)))
+                 | _ => raise Undefined "tyvars"),
       ("tynames", fn [x] => setOf (tynamesOf x) | _ => raise Undefined "tynames"),
       ("arity", fn [t] => ofInt (arityOf (need (t, "arity"))) | _ => raise Undefined "arity"),
       ("subst", fn [t, news, olds] =>      (* tau{tau^(k)/alpha^(k)}: the substitution of 4.4 *)
@@ -665,15 +709,18 @@ struct
 
   (* the operations the text defines by clauses: filled by Defines.install (defines.sml); tried before the table *)
   val textTable : (string * (term list -> term option)) list ref = ref []
+  (* the type names of the basis sections by name (basis.sml fills it): a `define NAME : TyName builtin` of a layer
+     (spec/ext/lazy.rs: susp, written postfix as tau susp) is the type name of its `tyname` entry *)
+  val tynamesByName : (string * term) list ref = ref []
 
   (* the implementation of an operation, resolved once when a rule is compiled (engine.sml, remedy (b)): the text's
-     clauses first, the builtin of the name as the base case *)
+     clauses first, the builtin of the name as the base case, then a type name of the basis *)
   fun resolve (name : string) : term list -> term =
     let val base = List.find (fn (n, _) => n = name) table
         val text = List.find (fn (n, _) => n = name) (!textTable)
     in case (text, base) of
          (NONE, SOME (_, f)) => f
-       | (NONE, NONE) => (fn _ => raise Undefined ("no builtin " ^ name))
+       | (NONE, NONE) => (fn _ => case List.find (fn (n, _) => n = name) (!tynamesByName) of SOME (_, t) => t | NONE => raise Undefined ("no builtin " ^ name))
        | (SOME (_, g), SOME (_, f)) => (fn args => case g args of SOME v => v | NONE => f args)
        | (SOME (_, g), NONE) => (fn args => case g args of SOME v => v | NONE => raise Undefined ("no clause of " ^ name ^ " applies to " ^ String.concatWith ", " (List.map toString args)))
     end

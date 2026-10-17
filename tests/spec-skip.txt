@@ -98,3 +98,4 @@ basis.real_stored TIME: three million iterations between the storing and the rea
 rt.gc_stress TIME: allocates far more than the heap in a loop; 300 seconds were not enough
 rt.deeprec_stack TIME: non-tail recursion 200,000 deep: 3 GB and four minutes at M7, the harness's limits
 rt.deeprec_closure TIME: non-tail recursion 200,000 deep through a closure: 3 GB and more than five minutes at M7
+rt.gc_astra-function-clause-tail TIME: 184 s alone on the reference interpreter (a loop of 100,000 calls through a closure), over the wrapper's 300 s under a parallel make check; the engine's constant, as the roadmap flags it

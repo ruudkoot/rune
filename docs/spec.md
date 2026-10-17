@@ -9,16 +9,17 @@ the book prints them, and beside them what the book leaves open (the
 built by every host and by Rune itself: `bin/runespec`, [building.md](building.md)):
 it loads the files, runs a program through the rules as the oracle of
 `tests/run-spec.sh` (`--oracle`), prints the census and the warnings of a
-specification (`--check-spec`), prints derivation trees (`--derive`), one
-rule in the book's LaTeX macros (`--latex N`, a printer, not the document
-backend), the prover exports (`--hol`, `--rocq`, `--lean`, `--isabelle`,
-into `spec/generated/`: *The provers*, below) and the replay of a
-program's derivation as a HOL4 proof (`--replay hol`), and composes the
-files it is given as layers (`--layers`: what each layer adds and
-replaces, the Deviations table of M10). The LaTeX document and the
-parser generator are planned
-([plans/specification.md](plans/specification.md), D5, D9). This
-page is the language as the loader accepts it after M4. Where
+specification (`--check-spec`), prints derivation trees (`--derive`,
+`--derive-full`), typesets the specification as a document in the shape
+of the Definition (`--latex`, into `spec/generated/doc`; *The document*,
+below), writes the prover exports (`--hol`, `--rocq`, `--lean`,
+`--isabelle`, into `spec/generated/`: *The provers*, below) and the replay
+of a program's derivation as a HOL4 proof (`--replay hol`), and composes
+the files it is given as layers (`--layers`: what each layer adds and
+replaces, the Deviations table of M10), and parses the programs it runs
+with the reference parser it generates from the loaded files (`parsing`,
+below; `--parse-report`, `--parse-compare`; M6). This
+page is the language as the loader accepts it after M9. Where
 `spec/sml97/README.md` and the loader `src/spec/rsparse.sml` disagree, the
 loader wins, and the page says so. `make check-spec` holds the files to the
 loader and the engine to the Core programs of `tests/lang`
@@ -43,8 +44,8 @@ how a file's sections compose with those before it: *Layers*, below.
 word is the keyword and the indented lines after it are its body
 (`rsparse.sml:90`). The keywords are `spec`, `syntax`, `grammar`,
 `objects`, `metavars`, `define`, `semantics`, `judgement`, `convention`,
-`rule`, `derived`, `fixity`, `execution`, `reading`, `restriction` and
-`basis`. A keyword the loader does not know opens a section it ignores,
+`rule`, `derived`, `fixity`, `parsing`, `execution`, `reading`,
+`restriction` and `basis`. A keyword the loader does not know opens a section it ignores,
 with the warning `unknown section keyword` (which is how a comment closed
 early by a `*)` in its text was found in `core.rs`). Sections may come in
 any order and as many times as
@@ -105,19 +106,33 @@ files load with no layer as before; `make check-spec` checks them alone,
 with the Rune layer, and with each extension of `spec/ext` over them.
 
 The layers today: `spec/sml97/` is the book; `spec/rune/rune.rs` replaces
-the readings Rune takes otherwise (8.batch for 8.interactive, 126.rebind,
-int.width restated, E.negation at num), declares E.classes (the Basis
-Library may extend an overloading class) and adds the `basis` entries of
-what Rune's compiler has built in beside the book's B0 (the type
-constructors `array` and `vector`, the primitive types of `_prim "int64"`
-and the others, the values `!` and `<>`, Int64.int and Word64.word in the
-classes Int and Word), and lists as comments the readings M10 brings
-(4.11.records, 4.4.closed); `spec/ext/orpat.rs` adds the or-patterns of
-branch xc2, and the three headroom files of `spec/ext` add their rules
-(`spec/ext/README.md`). The oracle harness loads the sml97 files and the
-Rune layer, and the image of the Basis Library over them
-(`tests/spec/oracle-runespec.sh`), so what it compares against Rune is the
-book under Rune's readings with Rune's library.
+the readings Rune takes otherwise and adds two (M10): `8.batch` for
+`8.interactive` (the whole program elaborated before any of it runs),
+`8.declarations` for `8.chain` (every declaration a topdec of its own,
+where Figure 8 chains those between two semicolons into one),
+`126.rebind` (a `val rec` rebinds a constructor), `int.width` restated,
+`E.topdec` for `E.default` (overloading resolved at the end of the
+top-level declaration, where the sml97 layer takes HaMLet's innermost
+value declaration), `E.negation` at `num`, `4.11.program` for
+`4.11.records` (flexible records closed by the program, a generalised one
+resolved by its uses), `4.4.scoped` for `4.4.closed` (a datbind may
+mention a scoped type variable), `4.11.exn-names` for `4.11.exn-syntactic`
+(an exception alias is redundant after the original), and the added
+`E.classes` (the Basis Library may extend an overloading class) and
+`2.9.exn-tyvars` (an exbind's type variables must be scoped); it adds the
+`basis` entries of what Rune's compiler has built in beside the book's B0
+(the type constructors `array` and `vector`, the primitive types of `_prim
+"int64"` and the others, the values `!` and `<>`, Int64.int and
+Word64.word in the classes Int and Word). `--deviations --out DIR` writes
+the table of these readings, `docs/generated/spec/deviations.md`, and the
+Appendix B checklist beside it (*Checking a specification*, below).
+`spec/ext/orpat.rs` adds the or-patterns of branch xc2, and the three
+headroom files of `spec/ext` add their rules (`spec/ext/README.md`). The
+oracle harness loads the sml97 files and the Rune layer, and the image of
+the Basis Library over them (`tests/spec/oracle-runespec.sh`), so what it
+compares against Rune is the book under Rune's readings with Rune's
+library; the defects corpus (`tests/spec/defects/run.sh`) runs its
+programs both without and with the Rune layer.
 
 **Comments** are `(* ... *)`, nested, and are removed before anything
 else is read, newlines kept (`rsparse.sml:13`). The one collision with
@@ -513,6 +528,20 @@ declares `convention effect eps : Effect union over premises`; the loader
 records it as text, and no engine expands it. A convention of any other
 kind is the warning `convention of an unknown kind`.
 
+    convention packets p : Pack  except rule 104 ; also over the pattern judgements atpat, patrow and pat, whose result is VE/p/FAIL under this layer
+
+A layer may extend the exception convention to judgements declared
+without it: after a `;`, the phrase classes named on the line (`atpat`,
+`patrow`, `pat`; the other words are prose) name judgements of the
+current semantics, which the loader marks as under the convention and
+whose result gains the packet (`VE/FAIL` becomes `VE/p/FAIL`); the
+addition is logged per judgement, and a class with no such judgement is
+a warning. `spec/ext/lazy.rs` declares it because its rule L5 evaluates
+a suspension's body while matching, so a packet from the body is the
+result of the match and, by the convention's extra rules, of rules
+109-113, 124-125 and 139-149, none of which is edited; the exempt rule
+is restated unchanged.
+
 ## `derived`
 
     derived exp    case exp of match                  ==> ( fn match ) ( exp )
@@ -523,10 +552,44 @@ kind is the warning `convention of an unknown kind`.
 Each line is `derived CLASS FORM ==> EQUIVALENT`, with a quoted note
 where the book has a side condition (`"n >= 2"`, `"vid new"`); the
 `fvalbind` form of Figure 17 runs over several indented lines. The
-loader keeps the class and the text (`rsparse.sml:1116`); the 33 forms
-are counted and nothing reads them. Today `src/spec/fromast.sml`
-applies the derived forms by hand over Rune's AST; the parser backend of
-D5 would read them as rewrites.
+loader keeps the class and the text (`rsparse.sml`, `parseDerived`); the
+33 forms are counted, and the reference parser (`src/spec/specgrammar.sml`)
+reads each `FORM` as a production of `CLASS` beside the grammar's, the
+class being the full grammar's (the sequence, the local declaration with
+a sequence and the list are `atexp`, as Figure 20 has them, where
+Figure 15 heads every row "Expressions"). A parse of a derived
+production is rewritten to its equivalent form by `src/spec/specparse.sml`
+with the term builders of `fromast.sml`, so that a program parsed either
+way gives the same phrase terms; the `fvalbind` form is Appendix B's
+Figure 21 with its note (the three clause heads) as productions, and a
+layer's form the parser has no rewriting for is reported when a program
+uses it. The lower bound of an iterated phrase is the note's `n >= K` (1
+when the note has none).
+
+    derived datbind  lazy tyvarseq tycon = conbind <and datbind>   ==> tyvarseq tycon' = conbind' <and datbind>   "tycon' new; ..."
+    derived dec context  ...                           (* val rec lazy, over valbind ::= rec valbind and the lazy valbind *)
+    derived atexp context  <op> longvid               ==> ( fn vid' => $ ( longvid' vid' ) )   "longvid a constructor ... of a lazy datatype"
+
+A form whose rewriting the parser applies in context, over productions
+the grammar already has, is marked `context` after its class
+(`spec/ext/lazy.rs`, M11): it is counted, typeset and reported as
+rewritten in context, and adds no production. The lazy layer's `val rec
+lazy` is such a form (a `val` whose `rec` chain has members of the
+layer's `valbind ::= lazy pat = exp <and valbind>`), and so are its four
+constructor forms, which the parser applies where a constructor of a
+`datatype lazy` is used: it keeps those constructors in scope as it
+rewrites, with the scopes of Sections 2.6 and 3.3 (a `let`, a `local`
+and a `struct` end one, a structure binding carries the body's under
+its name, `open` brings a structure's in, a functor's are those its
+body declares, carried by its applications), filled at the rewrite
+rather than by the elaboration of the datatype, since the uses inside a
+functor body or a `let` are converted before the declaration is
+elaborated. The layer's `fun lazy` is a multi-line `fvalbind` form like
+Figure 17's, from which the parser reads the member production
+`fvalbind ::= lazy fclauses <and fvalbind>` beside Figure 21's. The
+names the rewritings make (`tycon!`, `vid!` for a lazy datatype's strict
+twin and its constructors, `f!` for the forced clauses of `fun lazy`)
+are ones no program can write.
 
 ## `fixity`
 
@@ -535,9 +598,103 @@ D5 would read them as rewrites.
       infix  4 =
       infix  3 :=
 
-The initial infix status of Appendix C, one directive per line. Kept as
-text and counted; the oracle parses with Rune's parser, which has its
-own table, and the Basis Library's directives are in a comment.
+The initial infix status of Appendix C, one directive per line. The
+reference parser starts from these lines and from the `infix D` /
+`infixr D` annotations of the `basis` lines (Figure 27's overloaded
+identifiers), parses the prelude, whose first lines are the Basis
+Library's other directives (`infix 6 ^`, `infixr 5 @`, `infix 4 <>`,
+`infix 3 o`, `infix 0 before`), and parses the program in the environment
+the prelude leaves, as Section 2.6 scopes directives over "the ensuing
+text". Rune's parser (`--parser rune`) has its own table.
+
+## `parsing`
+
+    parsing
+      precedence exp   exp atexp (L) > exp vid exp (L) >> exp : ty (L) > exp andalso exp (R) > exp orelse exp (R)
+                       > exp handle match > raise exp > if exp then exp else exp > while exp do exp > case exp of match > fn match
+      precedence ty    tyseq longtycon (L) > ty * ... * tyn > ty -> ty (R)
+      longest match
+      sequence dec (R)
+      prefer ty/( ty )  over tyseq/( ty , ... , tyn )
+      level strdec/dec  excludes dec/dec <;> dec, dec/, dec/local dec in dec end
+      sharing spec/spec sharing type longtycon = ... = longtyconn
+
+What the reference parser needs beyond the productions: the notes of
+Appendix B (`app2.tex:40-84`) and the readings that give every program
+one tree, each a declaration naming the productions it filters
+(`spec/notes/M6-parser.md` has the numbers: without them the book's
+grammar gives infinitely many trees for every program). A production is
+named `class/text` as the engine names it (`dec/dec <;> dec`, `dec/` for
+the empty declaration, a derived form by its form with base names,
+`exp/exp andalso exp`), or by its text alone under the class a
+`precedence` line gives; a line that begins with none of the six kind
+words continues the line before it. The lines (`rsparse.sml`,
+`parseParsing`; `specgrammar.sml` compiles them):
+
+* **`precedence CLASS form > form > ...`** is the book's "alternative
+  forms for each phrase class are in order of decreasing precedence",
+  with `(L)` or `(R)` the association the book marks: the first operand
+  of a form has a level above the form's (not below with `L`) and does
+  not end in a form that extends as far right as possible; the last
+  operand of a binary form has a level not below the form's (not above
+  with `R`), or is a prefix form (`raise`, `if`, `fn`: these extend as far
+  right as possible, so `a andalso if b then c else d` parses). `>>`
+  separates Appendix B's subclasses (`AppExp` and `InfExp` from `Exp`): a
+  form left of it takes no form right of it as an operand, which is how
+  `2 + while ... do ...` is disallowed. The infixed application is one
+  form of the list; its chain is resolved after parsing by Section 2.6
+  (the fixity pass over the flat sequence, with the error of equal
+  precedence and mixed association).
+* **`longest CLASS`** is "each iterated construct extends as far right as
+  possible": in a production `X sep CLASS` of the class, `X` does not end
+  in a construct of the class (`fn x => x | y => y` is one match).
+* **`sequence CLASS (L|R), ...`** gives the canonical tree of an
+  associative sequence `X1 <;> X2`: the member on the fixed side is not a
+  sequence, no member of a juxtaposed sequence is empty, and a `;` beside
+  the empty declaration belongs to it (`dec (R)`: a list nested to the
+  right, as Rune's parser builds it; `spec (L)`, so that a sharing
+  specification's spec is everything before it; `topdec (R)`, the list
+  `strdec <topdec>`).
+* **`level PRODUCTION excludes PRODUCTION, ...`** is a reading of where
+  a declaration belongs: the first part of the named production is none
+  of the excluded ones (HaMLet's and Rune's: a core declaration at
+  structure level is one `strdec` of its own, a `strdec` at top level one
+  `topdec` of its own, which also keeps restriction 3.4.topdec).
+* **`sharing PRODUCTION`** is Rossberg's rule for Figure 7: the named
+  production is a member at its class's sequence level, not the rest of
+  a sequence, and its own spec is not empty.
+* **`prefer PRODUCTION over PRODUCTION`**: where the two accept one text
+  with one meaning, the first is kept (`( ty )` is a parenthesised type,
+  not the Xseq convention's sequence of one; `include sigid` is `include
+  sigexp`).
+
+A name no production has is a loader warning (`make check-spec` fails on
+it). `--check-spec` prints the parser's grammar (`parser: N productions
+over M nonterminals (33 derived forms read); parsing declarations K`),
+and `--parse-report PROG.sml` prints, for a program, the number of trees
+under the grammar and after each kind of declaration in turn (`inf`
+while the empty declaration cycles, then the powers of three of the
+top-level readings, then one), which applied, and which of the eighteen
+known ambiguities the tree exhibits with the declaration that resolves
+it; a program with more than one tree after every declaration is
+rejected with the first token at which two of its trees differ.
+
+The token level is Rune's lexer (`src/frontend/lexer.sml`): Section 2.2's
+constants and comments and the lexical errors of `tests/spec/kinds.txt`
+are its, and the `syntax` sections decide the reserved words (a word a
+layer reserves, `lazy`, is a terminal though Rune's lexer gives it as an
+identifier; `*` in a tuple type is an identifier token the grammar names).
+The identifier classes of 2.4 are decided by the position in the
+production, as the section says; an identifier is infixed in `exp1 vid
+exp2` and `pat1 vid pat2` and after `op` elsewhere, nonfix in the
+positions the book writes `<op>`, of any status where the constructor
+bindings are read as HaMLet reads them; `=` is a `vid` in expressions
+only. The parser's positions are the start of a phrase's first token,
+placed as `fromast.sml` places Rune's; the restrictions of 2.9 and 3.5
+and the scoping of 4.6 run over the parse (`specparse.sml`) with
+`fromast.sml`'s wording. One form of the tool's, not the spec's:
+`_prim "NAME" : ty`, the prelude's primitive form, is read as a typed
+expression.
 
 ## `restriction`
 
@@ -599,7 +756,14 @@ in `core.rs` by 36 of the Basis Library's top-level environment that
 order, General's exceptions), marked as not the book's, and in
 `spec/rune/rune.rs` by what Rune's compiler has built in (`array`,
 `vector`, the primitive types, `!`, `<>`, the 64-bit types in the
-classes); a layer adds entries (M11's lazy). The APPLY implementations of
+classes); a layer adds entries (`spec/ext/lazy.rs`: the type name `susp`
+of arity 1 without equality and its empty type structure in both bases,
+with `define susp : TyName builtin` resolving, in a rule's `tau susp`,
+to that type name). Over an image written without the layer (`--image`,
+*The Basis Library*: the harness's image is of the sml97 files and the
+Rune layer), the entries the image's bases lack join them after the
+image is read, a type name made afresh after the image has restored the
+name counter (`basis.sml`, `supplement`). The APPLY implementations of
 the book's `=` and the overloaded identifiers are code in `basis.sml`;
 those of the primitives of `spec/prims.txt` are `src/spec/primimpl.sml`,
 one per name, dispatched by the generated table `src/spec/prims_apply.sml`
@@ -713,19 +877,45 @@ as a tail call, and `--check-spec` says so.
 choice, named after the rule or section it decides (`2.instantiate`,
 `4.11.records`, `E.default`, `54.names`, `8.interactive`), stated in prose
 and in the form the engine takes. In a layer, `reading NAME replaces OLD
-"title"` replaces the reading `OLD` of an earlier layer, and `reading
-NAME` alone replaces an earlier reading of the same name (*Layers*). A
-first body line `engine WORD` names the form the engine takes, for the
-readings the engine switches on (`rsparse.sml`, `engineWord`): the
-reading of Chapter 8 in force is `engine continue` (8.interactive, the
-book's: a failing topdec is reported and the next executed) or `engine
-stop` (8.batch, Rune's: the program stops with the error, `spec/rune/rune.rs`);
+"title"` replaces the reading `OLD` of an earlier layer, and `reading NAME`
+alone replaces an earlier reading of the same name (*Layers*). The body
+may begin with up to four lines the loader reads before the prose, in any
+order: `engine WORD`, the form the engine takes; `section TEXT`, the
+book's section or rule (`4.11, item 1`, `rule 126 (rule 26)`; without it
+the name's prefix stands, `E` as Appendix E); `programs NAME, ...`, the
+programs that show the reading (`tests/lang` and `tests/errors` names, or
+`defects/NAME` for a corpus program); and `book TEXT`, for a reading a
+layer adds rather than replaces, the book's own position. The three
+feed `--deviations` (*Checking a specification*). The engine word is for
+the readings the engine switches on (`rsparse.sml`, `engineWord` and
+`engineWordOf`): the reading of Chapter 8 in force is `engine continue`
+(8.interactive, the book's: a failing topdec is reported and the next
+executed) or `engine stop` (8.batch, Rune's: the whole program is
+elaborated first, through the driver's memo of the static derivations,
+and a failure rejects it with nothing printed, `spec/rune/rune.rs`);
+`8.chain` is `engine chain` (Figure 8's chain of declarations without a
+semicolon is one topdec, which the driver nests) and `8.declarations`
+`engine single` (Rune's: each member a topdec of its own);
 `126.rebind` is `engine constructor` (rule 126 as written: a `val rec`
 pattern that names a constructor matches it) or `engine variable` (Rune's:
 the valbind is evaluated in `E + {vid |-> ((), v)}` for the identifiers
 its patterns bind, as rule 26's `C + VE` gives them status v); `int.width`
-is `engine 63`. A reading without the line is prose, and what it decides
-is code in the engine (2.instantiate, E.default, 4.11.records, the fresh
+is `engine 63`; `E.default` is `engine declaration` (HaMLet's bound: the
+overloaded identifiers and constants of a value declaration are defaulted
+when it has elaborated) and `E.topdec` `engine topdec` (Rune's: at the end
+of the top-level declaration alone); `4.11.records` is `engine topdec` (a
+row still open at the end of the top-level declaration is an error) and
+`4.11.program` `engine program` (an open row is generalised with its group
+and closed by any use, or by a later declaration, and checked at the end
+of the program); `4.4.closed` is `engine tyvarseq` (a typbind's or
+datbind's type variables are its parameters) and `4.4.scoped` `engine
+scoped` (or a variable scoped by an enclosing value declaration);
+`2.9.exn-tyvars` is `engine bound` (an exbind's type variables must be
+scoped); `4.11.exn-syntactic` is `engine syntactic` (exception constructor
+patterns compared by their long identifiers in the redundancy check) and
+`4.11.exn-names` `engine names` (by the exception they denote, through
+the aliases the program declares). A reading without the line is prose,
+and what it decides is code in the engine (2.instantiate, E.scon, the fresh
 names and the rest); `101.state` is `engine state` (a basic value of the
 library that reads or writes the memory does so on the state of rule 101:
 the engine hands the state convention's state to `APPLY` and takes the
@@ -734,10 +924,9 @@ state it leaves) and `E.classes` is `engine extend` (the library's
 class of its kind, with the form of its constants and the structure's
 own values as the meaning of the overloaded identifiers at it; without
 the reading a `_overload` is not supported). The loader keeps the name,
-title, engine word, text and layer; the document backend would print each
-as a note beside its rule. The readings Rune reads otherwise that M10
-brings (`4.11.records`, `4.4.closed`) stay the sml97 layer's, listed in
-`rune.rs` as comments.
+title, engine word, section, programs, book text, prose and layer; the
+document backend prints each as a note beside its rule, and the Rune
+layer's as the Deviations appendix.
 
 ## Checking a specification
 
@@ -754,7 +943,7 @@ execution counts; the conventions and exempt rules; the tail rules,
 with `WARNING: declared tail but not of the shape` and `of the shape but
 not declared` where the two sets differ; the define bodies the
 interpreter runs and those kept as text (*`define`*, above); the readings, restrictions,
-derived forms, fixity lines and basis entries parsed and built; then the warnings:
+derived forms, fixity lines, parsing lines and basis entries parsed and built, and the parser's grammar; then the warnings:
 the loader's (an undeclared identifier read as a literal, a dropped
 rule, an unread basis line, an unknown execution line), the mode
 warnings and the undetermined outputs; and the engine's own count of
@@ -766,7 +955,9 @@ restrictions (2 warnings), 33 derived forms, 129 basis entries parsed
 and built; 0 loader warnings, 8 mode warnings (rules 28 and 81: `t` is
 free at the conbind premise and `arity t = k` is delayed, as the
 recursion of rules 17 and 71 fixes it) and 8 undetermined outputs (11,
-32, 34, 38 and the same `t`); 31 builtins, 15 of them the text's. With `spec/rune/rune.rs` the
+32, 34, 38 and the same `t`); 31 builtins, 15 of them the text's; 13
+parsing lines, and the parser's grammar of 259 productions over 56
+nonterminals. With `spec/rune/rune.rs` the
 layers block reports three readings replaced; with `spec/ext/orpat.rs`
 over `core.rs`, 14 additions. `make check-spec` runs this on the sml97
 files, on the Rune layer over them and on each extension over them, and
@@ -774,6 +965,24 @@ fails on any loader warning (the sml97 census on `bin/runespec`, the
 self-hosted build, the five others on `$(RUNESPEC)`, the MLton build by
 default); `scripts/check-spec-cross.sh` (in `make
 check-cross`) holds every build of `runespec` to the same census.
+
+    bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs spec/rune/rune.rs --deviations --exhibits tests/spec/appendix-b-exhibits.txt --out docs/generated/spec
+
+writes the two generated tables of M10 (`specmain.sml`,
+`deviationsReport`; `make spec` writes them, `make check-spec` writes them
+again and compares): `deviations.md`, one row per reading a layer over the
+base replaces or adds, with the reading's name, the book's section, the
+reading replaced (the book's or the sml97 layer's, with its engine word),
+the layer's, and the programs that show it, from the readings' `section`,
+`programs` and `book` lines (*`reading`*); and `appendix-b.md`, the
+eighteen cases of Appendix B (`specparse.sml`, `cases`;
+`spec/notes/M6-parser.md`) with the `parsing` line of the loaded files
+that settles each and the programs whose tree exhibits it, from the
+exhibits file `tests/spec/parse-compare.sh` writes (`NAME CASE ...` per
+program; `--parse-compare` prints a second line `exhibits A1 ...` per
+program, and `check-spec` refuses a stale file). `scripts/check-docs.sh`
+holds the Deviations table of `docs/language.md` to the names of
+`deviations.md`.
 
 ## Running a program
 
@@ -821,10 +1030,100 @@ tail-calls= frames= stripped= rules= builtins= apply= ms-load= ms-prelude=
 ms-static= ms-dynamic= ms-total=` (`specmain.sml`), the counts exact and
 the times not. `--trace`, `--static-only`, `--no-prelude` and
 `--allow-prim` (a program may use `_prim "NAME" : ty`, as the prelude
-does) are the engine notes'. `make check-spec` runs the Core programs of
+does) are the engine notes'. `--parser spec|rune` chooses the front end:
+the reference parser generated from the spec (`parsing`, above; the
+default, and what the harness gets) or Rune's parser with `fromast.sml`'s
+conversion, kept for the comparison; `--parse-report` prints the parse
+report of `PROG.sml` and `--parse-compare` parses it both ways and prints
+one line, `identical`, `both reject`, `positions: ...` (the phrase terms
+agree once positions are ignored), `differ: ...` or `rune rejects, spec
+parses: ...` (and the converse), with the first difference
+(`tests/spec/parse-compare.sh` runs it over every program and holds the
+differences to `tests/spec/parse-differences.txt`). `make check-spec` runs the Core programs of
 `tests/lang` this way (`tests/spec/core-programs.txt`, with the expected
 failures of `tests/spec/core-expected-failures.txt`), and the integers it
 computes are 63 bits wide on every host (reading `int.width`).
+
+## The document
+
+    bin/runespec SPECS... --latex --out DIR [--book-sources DIR] [--book-prose] [--errata] [--names FILE]
+    make spec-pdf        # spec/generated/doc/spec.tex (committed) and spec.pdf (not), with latexmk where installed
+
+writes `DIR/spec.tex`, the loaded specification typeset as a document in
+the shape of *The Definition of Standard ML (Revised)* over the book's
+own macro file (`src/spec/latex.sml`, the document; `src/spec/texnames.sml`,
+the name map and the typesetters; `spec/doc/`, the data; D9 and M8 of the
+roadmap). The book's LaTeX sources are CC BY-NC-SA 3.0 and stay outside
+the repository (`spec/doc/README.md`): `mac.tex` is `\input` by path from
+`\BookSources`, which `--book-sources DIR` (or `RUNESPEC_BOOK_SOURCES`)
+sets, else from `TEXINPUTS`; `make spec-pdf` and `make check-spec` pass the
+path to `latexmk` themselves, so the committed `spec.tex` holds no path.
+The structure is the book's (`spec/doc/structure.txt`): a title page and
+notice of our own; Chapters 2 and 3 from the `syntax` and `grammar`
+sections (the reserved words, Figure 1, the phrase classes with the
+judgement titles as their descriptions, the grammar figures in the book's
+`halign` shape with the options and the production names in the right
+column, the restrictions of 2.9 and 3.5); Chapters 4 to 7 from `objects`
+(the object figures, the compound objects' tuples as products of their
+components' classes, a `::=` object as its alternatives), from `define`
+(each head with its result sort and its `where` clauses as a display),
+from `judgement` (one `\rulesec` per judgement, titled as the spec names
+it, the untitled second `sigexp` form as the book has it) and from `rule`
+(one `\semrule` per rule, numbered as the spec numbers it by the equation
+counter, the premises one array row per text line with `\qquad` between
+the premises of a line, the array shapes the book uses where they differ
+from the spec's lines (`structure.txt` section 6: rules 19, 54, 102, 103,
+144, 146, 188, 189; the broken conclusions of 27-30, 81-83, 86, 182), the
+book's `\label`s so that its comments' `\ref`s resolve); Chapter 8 from
+the Programs file; Appendix A from `derived` (the tables of Figures 15-19,
+the multi-line forms as the spec breaks them), Appendix B the bare
+grammar with the derived forms as further alternatives and the book's
+`appexp`/`infexp`, Appendices C and D from `basis static` and `basis
+dynamic` (T0, the figures of TE0 and VE0 with the NONFIX/INFIX columns,
+VE0, BasVal, BasExc, s0, the APPLY cases; the entries beyond the book's B0
+in tables of their own), Appendix E from `basis overloading`. The name
+map `spec/doc/names.txt` is read at run time (the file is the source; a
+symbol with no line is an error naming it, except in the prose contexts,
+the define bodies and the APPLY cases, where an unmapped word is set as
+text); `spec/doc/preamble.tex` and `own.tex` are inlined.
+
+**Commentary and readings.** A rule's `comment` is printed after the rule
+as a note marked Rune's (`\runenote`); a reading named after a rule
+(`15.close`, `99.fresh, 130.fresh`) is hung off the rule's number as a
+margin note with its name and title (`\semrulenoted`) and printed in full
+after the rule (`\readingpara`); a reading named after a section
+(`4.11.records`, `E.default`, `8.batch`, `int.width`) is printed in that
+section. Nothing of a reading or a comment enters a rule. The `execution`
+sections are never typeset.
+
+**The book's prose.** `--book-prose` pulls the book's comment paragraphs
+of every rule section from the sources by file and line (the lines of
+`structure.txt` section 3; the 1997 branch of the `\replacement` switches
+chosen as `spec/doc/book-live.pl` chooses it, reimplemented in
+`texnames.sml`) and sets each under `\ifbookprose ... \fi` (the book's comments use `\verb`, which no macro argument can hold); it needs the sources
+(`--book-sources` or the variable) and refuses an `--out` under
+`spec/generated`, since a document with the prose is a derived work under
+the book's licence and is never committed; `make check-spec` regenerates
+the committed `spec.tex` without the switch and compares. `--errata`
+marks Rossberg's errata at the sites the roadmap names as `\erratum{old}{new}`
+(the corrected text printed, the book's under `\erratafalse`): the `IB` of
+rule 182, the conclusions of rules 184-186 (`B' <+ B''>`), the result type
+of the comparisons in Figure 27, and a note under rules 87 and 89.
+
+**Layers.** With `spec/rune/rune.rs` loaded, the Rune layer's replaced
+readings are a Deviations appendix (the `--layers` table typeset, with
+the readings in full); with `spec/ext/lazy.rs` or `orpat.rs` loaded, the
+layer's reserved words, grammar, objects, defines, rules (numbered by
+their labels, L1-L5 and O1-O7), derived forms, basis entries and readings
+are a chapter of their own after Chapter 8, *Extensions*.
+
+**The check.** `make check-spec` regenerates `spec/generated/doc/spec.tex`
+and compares it with the committed one, then runs
+`scripts/spec-doc-check.sh` on it where `latexmk`, `pdftotext` and the
+book's sources are present (else it prints a skip message): the PDF is
+built, its text and the book's are extracted and normalised rule by rule,
+and at least 95% of rules 1-189 must match; `spec/notes/M8-document.md`
+lists every mismatch with its reason.
 
 ## The Basis Library
 
@@ -1039,8 +1338,9 @@ the book should know what the engine does beside it.
   see; the Basis Library (`lib/basis`, SML source) is elaborated through
   the rules once into an image that every run loads (*The Basis
   Library*); the restrictions of 2.9, 3.5 and 4.4.closed and the derived
-  forms of Appendix A are applied over Rune's AST in `fromast.sml`, the
-  warnings of 4.11 in `specexhaust.sml`; the initial basis is built from
+  forms of Appendix A are applied over the parse in `specparse.sml` (over
+  Rune's AST in `fromast.sml` under `--parser rune`, and for the
+  library's files), the warnings of 4.11 in `specexhaust.sml`; the initial basis is built from
   the `basis` sections (`basis.sml`, `build`), whose APPLY cases are code
   there and in `primimpl.sml`; reading E.scon takes the class of a
   constant from the overloading classes (`builtins.sml`, `sconType`),

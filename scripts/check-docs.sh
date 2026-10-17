@@ -9,7 +9,11 @@
 #  3. every opcode in runtime/stack/opcodes.def and primitive in runtime/prims.def is mentioned
 #     in docs/bytecode.md;
 #  4. every top-level structure in lib/basis/*.sml is mentioned in docs/language.md;
-#  5. every basis file listed in lib/basis/MANIFEST exists (and vice versa).
+#  5. every basis file listed in lib/basis/MANIFEST exists (and vice versa);
+#  9. the Deviations table of docs/language.md names, in its Reading column,
+#     every reading of the Rune layer that docs/generated/spec/deviations.md
+#     lists (written by `make spec` from spec/rune/rune.rs, held to the spec
+#     by `make check-spec`), and no reading the layer does not have.
 set -u
 cd "$(dirname "$0")/.."
 status=0
@@ -120,7 +124,26 @@ for p in $(awk '!/^#/ && NF && $1 != "poly_eq" && $1 != "imm_eq" && $1 != "ptr_e
     fail "primitive $p (runtime/prims.def) has no definition in tests/basis/host/rune-prim.sml, so the xc1 configurations will not compile"
 done
 
+# 9. the Deviations table of docs/language.md against the generated table of the Rune layer's readings
+# (docs/plans/specification.md M10). The hand-written table stays the contract: each of its rows names the readings
+# of spec/rune/rune.rs that state it (the Reading column, `name` in backticks, several per row, `--` for an
+# implementation fact that is no reading), and the two lists must be equal.
+gen=docs/generated/spec/deviations.md
+if [ -f "$gen" ]; then
+  generated=$(grep -E '^\| `' "$gen" | sed 's/^| `\([^`]*\)`.*/\1/' | sort -u)
+  documented=$(sed -n '/^## Deviations from the Definition/,/^## /p' "$doc" | grep -E '^\| ' | grep -v -E '^\| (Topic|---)' |
+               awk -F'|' '{ print $(NF-1) }' | grep -o '`[^`]*`' | tr -d '`' | sort -u)
+  for r in $generated; do
+    printf '%s\n' "$documented" | grep -qx "$r" || fail "reading $r of $gen (spec/rune/rune.rs) is not named in the Reading column of the Deviations table of $doc"
+  done
+  for r in $documented; do
+    printf '%s\n' "$generated" | grep -qx "$r" || fail "the Deviations table of $doc names a reading $r that $gen (the Rune layer, spec/rune/rune.rs) does not have"
+  done
+else
+  fail "$gen is missing: run make spec"
+fi
+
 if [ $status = 0 ]; then
-  echo "check-docs: OK ($(echo "$tested" | wc -l | tr -d ' ') documented features, $(ls tests/lang/*.sml | wc -l | tr -d ' ') tests, $basis_tests Basis Library suite files)"
+  echo "check-docs: OK ($(echo "$tested" | wc -l | tr -d ' ') documented features, $(ls tests/lang/*.sml | wc -l | tr -d ' ') tests, $basis_tests Basis Library suite files, $(printf '%s\n' "$generated" | grep -c . | tr -d ' ') readings of the Rune layer)"
 fi
 exit $status
