@@ -1,13 +1,15 @@
-# Holmakefile -- the HOL4 export of runespec (docs/plans/specification.md, D8; M3's 20-rule export).
+# Holmakefile -- the HOL4 export of runespec (docs/plans/specification.md, D8 and M9: the whole specification).
 # The three scripts are generated and committed; `make spec` writes them again and
 # `make check-spec` fails when they are not what the spec files give:
-#   bin/runespec-mlton spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs \
-#       --hol 1-15,17,20,26,28,29 --out spec/generated/hol
-# This file is written by hand. Build from this directory, under the worktree's machine rules:
+#   bin/runespec-mlton spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs --hol --out spec/generated/hol
+# (SpecPreludeScript.sml is copied from spec/provers/hol/, written by hand).  This file is written by hand.
+# Build in a copy of this directory (Holmake writes its products beside the sources), under the machine rules:
 #   ulimit -v 3000000; nice -n 19 timeout 900 Holmake -j 1
-# Requires HOL4 (trindemossen-2) with `Holmake` on PATH; the check runs only where it is installed.
+# which `make check-spec` does in tests/out/spec/provers/hol (scripts/check-spec-provers.sh), then builds the replay
+# of three derivations against it.  Requires HOL4 (Trindemossen 2) with `Holmake` on PATH; the check runs only
+# where it is installed.
 
-INCLUDES = $(dprot $(HOLDIR)/src/string)
+INCLUDES = $(dprot $(HOLDIR)/src/string) $(dprot $(HOLDIR)/src/integer)
 
 EXTRA_CLEANS = *Theory.sig *Theory.sml *Theory.dat *Theory.ui *Theory.uo \
                *Theory.sml.bak .HOLMK *Theory.lcomp

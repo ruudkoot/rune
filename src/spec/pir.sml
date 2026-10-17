@@ -311,8 +311,40 @@ struct
 
   (* the equations of a recursive function: the pattern at the main parameter, the names at the others *)
   fun eqnLhs (p : prover, f : fdef, q : pat) : string =
-    #name f ^ String.concat (List.map (fn (i, (v, _)) => " " ^ (if i = #main f then pat (p, q) else varOf (p, v))) (ListPair.zip (List.tabulate (List.length (#params f), fn i => i), #params f)))
+    #name f ^ String.concat (List.map (fn (i, (v, _)) => " " ^ (if i = #main f then (case q of PW => varOf (p, v) | _ => pat (p, q)) else varOf (p, v))) (ListPair.zip (List.tabulate (List.length (#params f), fn i => i), #params f)))
+  (* does the expression mention one of the names *)
+  fun mentions (names : string list, e : exp) : bool =
+    case e of
+      A (g, args) => List.exists (fn n => n = g) names orelse List.exists (fn a => mentions (names, a)) args
+    | K (_, args) => List.exists (fn a => mentions (names, a)) args
+    | T es => List.exists (fn a => mentions (names, a)) es | L es => List.exists (fn a => mentions (names, a)) es
+    | Cons (a, b) => mentions (names, a) orelse mentions (names, b) | SomeE a => mentions (names, a)
+    | Case (s, alts) => mentions (names, s) orelse List.exists (fn (_, b) => mentions (names, b)) alts
+    | If (c, a, b) => mentions (names, c) orelse mentions (names, a) orelse mentions (names, b)
+    | Let (_, a, b) => mentions (names, a) orelse mentions (names, b)
+    | Lam (_, b) => mentions (names, b)
+    | Eq (a, b) => mentions (names, a) orelse mentions (names, b) | Ne (a, b) => mentions (names, a) orelse mentions (names, b)
+    | And (a, b) => mentions (names, a) orelse mentions (names, b) | Or (a, b) => mentions (names, a) orelse mentions (names, b)
+    | Not a => mentions (names, a) | Imp (a, b) => mentions (names, a) orelse mentions (names, b)
+    | All (_, l, b) => mentions (names, l) orelse mentions (names, b) | Ex (_, b) => mentions (names, b)
+    | _ => false
+  (* the strongly connected components of a group's call graph, dependencies first: HOL4 and Isabelle define a
+     block of functions together only when they are mutually recursive *)
+  fun sccs (fs : fdef list) : fdef list list =
+    let fun calls (f : fdef, g : fdef) = List.exists (fn (_, b) => mentions ([#name g], b)) (#eqs f)
+        fun reach (f : fdef, g : fdef, seen : string list) : bool =
+          calls (f, g) orelse List.exists (fn h => not (List.exists (fn n => n = #name h) seen) andalso calls (f, h) andalso reach (h, g, #name h :: seen)) fs
+        fun same (f, g) = #name f = #name g orelse (reach (f, g, [#name f]) andalso reach (g, f, [#name g]))
+        val comps = List.foldl (fn (f, acc) => if List.exists (fn c => List.exists (fn g => same (f, g)) c) acc then acc else acc @ [List.filter (fn g => same (f, g)) fs]) [] fs
+        fun depends (c : fdef list, d : fdef list) = c <> d andalso List.exists (fn f => List.exists (fn g => reach (f, g, [#name f])) d) c
+        fun order ([], done) = done
+          | order (pending, done) =
+              (case List.find (fn c => List.all (fn d => not (depends (c, d))) (List.filter (fn d => d <> c) pending)) pending of
+                 SOME c => order (List.filter (fn d => d <> c) pending, done @ [c])
+               | NONE => done @ pending)
+    in order (comps, []) end
   fun recGroup (p : prover, fs : fdef list) : string =
+    if (p = HOL orelse p = Isabelle) andalso List.length (sccs fs) > 1 then String.concat (List.map (fn c => recGroup (p, c)) (sccs fs)) else
     let
       fun propOf (f : fdef) = isBool (#res f) andalso sortOf (#name f) = Prop
       fun eqn (f : fdef) (q, b) = eqnLhs (p, f, q) ^ (case p of HOL => (if isBool (#res f) then " <=> " else " = ") | _ => " = ") ^ exp (p, propOf f, b)
@@ -360,21 +392,6 @@ struct
             and innerFixExcept (except : string list, a : fdef) : string =
               "fix " ^ #name a ^ params (p, #params a) ^ " {struct " ^ mainName a ^ "} : " ^ resOf (p, #name a, #res a) ^ " := " ^
               "match " ^ mainName a ^ " with" ^ String.concat (List.map (fn (q, b) => " | " ^ pat (p, q) ^ " => " ^ exp (p, propOf a, inlineAuxExcept (#name a :: except, b))) (#eqs a)) ^ " end"
-            fun mentions (names : string list, e : exp) : bool =
-              case e of
-                A (g, args) => List.exists (fn n => n = g) names orelse List.exists (fn a => mentions (names, a)) args
-              | K (_, args) => List.exists (fn a => mentions (names, a)) args
-              | T es => List.exists (fn a => mentions (names, a)) es | L es => List.exists (fn a => mentions (names, a)) es
-              | Cons (a, b) => mentions (names, a) orelse mentions (names, b) | SomeE a => mentions (names, a)
-              | Case (s, alts) => mentions (names, s) orelse List.exists (fn (_, b) => mentions (names, b)) alts
-              | If (c, a, b) => mentions (names, c) orelse mentions (names, a) orelse mentions (names, b)
-              | Let (_, a, b) => mentions (names, a) orelse mentions (names, b)
-              | Lam (_, b) => mentions (names, b)
-              | Eq (a, b) => mentions (names, a) orelse mentions (names, b) | Ne (a, b) => mentions (names, a) orelse mentions (names, b)
-              | And (a, b) => mentions (names, a) orelse mentions (names, b) | Or (a, b) => mentions (names, a) orelse mentions (names, b)
-              | Not a => mentions (names, a) | Imp (a, b) => mentions (names, a) orelse mentions (names, b)
-              | All (_, l, b) => mentions (names, l) orelse mentions (names, b) | Ex (_, b) => mentions (names, b)
-              | _ => false
             val mainNames = List.map #name mains
             val recursive = List.exists (fn f => List.exists (fn (_, b) => mentions (mainNames, b)) (#eqs f)) mains
             fun mainDef (f : fdef) =

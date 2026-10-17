@@ -128,8 +128,9 @@ struct
   fun isMetaName (s : string) = let val c = P.classOf s in c <> "" andalso c <> s end   (* T is a metavariable, TyName a class *)
   fun capitalPhrase (s : string) : string option =    (* Match, StrExp: the book's capitalised name of a phrase class *)
     let val l = String.map Char.toLower s in if P.isPhraseClass l then SOME l else NONE end
+  (* the classes of an objects line are kept raw here and resolved once, under the section's semantics (rcDef) *)
   fun htyOfRhsId (s : string) : hty =
-    if isMetaName s then htyOfMeta ("static", s)
+    if isMetaName s then (if isVector s then HL (HC (P.classOf (baseName s))) else HC (P.classOf s))
     else if isVector s then HL (HC (baseName s))
     else if String.isSuffix "^(k)" s then HL (HC (String.substring (s, 0, String.size s - 4)))
     else (case capitalPhrase s of SOME c => HC c | NONE => HC s)
@@ -165,13 +166,13 @@ struct
     case t of
       Con ("Sig", _) => HC "Sig" | Con ("FunSig", _) => HC "FunSig" | Con ("forall", _) => HC "TypeScheme" | Con ("Lambda", _) => HC "TypeFcn"
     | Con ("tys", [x]) => HL (clsOfTermShape x)
-    | _ => if isMeta t then htyOfMeta ("static", metaName t) else HU
+    | _ => if isMeta t then (if isVector (metaName t) then HL (HC (P.classOf (baseName (metaName t)))) else HC (P.classOf (metaName t))) else HU
   fun altOfToks (cls : string, toks : P.tok list) : (string * hty list) option =
     let val toks = List.filter (fn P.Quote _ => false | _ => true) toks
     in
       case toks of
         [] => NONE
-      | [P.Id m] => if isMetaName m then SOME (P.classOf m, [htyOfMeta ("static", m)])     (* a bare metavariable: an injection, named by its class *)
+      | [P.Id m] => if isMetaName m then SOME (P.classOf m, [htyOfRhsId m])     (* a bare metavariable: an injection, named by its class *)
                     else SOME (if String.isPrefix "#" m then String.extract (m, 1, NONE) else m, [])   (* #c: the constant c *)
       | [P.Sym s] => SOME (s, [])                                                          (* := , = : a constant *)
       | _ =>
@@ -424,6 +425,7 @@ struct
            in if m = "k" andalso isSome (!kVector) then A ("length", [V (valOf (!kVector))])
               else coerceVal (exp, htyOfMeta (!curSem, m), metaVar m) end)
         else if List.exists (fn ch => ch = #"/") (String.explode n) then phraseCtor (n, [])
+        else if n = "tys" orelse n = "tyvars" orelse n = "seq" orelse n = "set" then (case expandAlias exp of HC "Env" => emptyOf exp | HC "DEnv" => emptyOf exp | _ => L [])
         else (case n of
                 "<>" => NoneE
               | "@exn" => A ("type_exn", [])
@@ -1050,6 +1052,8 @@ struct
        fn' ("exname_Match", [], TName "atom", N (atomOf B.enMatch)),
        fn' ("exname_Bind", [], TName "atom", N (atomOf B.enBind)),
        cm ["---- sets of type names and maps keyed by them, sorted by stamp (the prelude's variants over strings and numbers); the outcomes ----"],
+       fn' ("same_tyname", [("t", tyname), ("t'", tyname)], bool, Eq (app "tyname_stamp" [v "t"], app "tyname_stamp" [v "t'"])),
+
        recs [rec' ("insertSetT", [("x", tyname), ("s", lst tyname)], 1, lst tyname,
                    [(PNil, L [v "x"]), (PCons (PV "y", PV "s'"), If (app "same_tyname" [v "x", v "y"], Cons (v "y", v "s'"), If (app "ltNat" [app "tyname_stamp" [v "x"], app "tyname_stamp" [v "y"]], Cons (v "x", Cons (v "y", v "s'")), Cons (v "y", app "insertSetT" [v "x", v "s'"]))))])],
        recs [rec' ("unionSetT", [("s", lst tyname), ("t", lst tyname)], 0, lst tyname, [(PNil, v "t"), (PCons (PV "x", PV "s'"), app "unionSetT" [v "s'", app "insertSetT" [v "x", v "t"]])])],
@@ -1057,8 +1061,8 @@ struct
                    [(PNil, L [T [v "x", v "y"]]),
                     (PCons (PT [PV "k'", PV "v'"], PV "m'"), If (app "same_tyname" [v "x", v "k'"], Cons (T [v "x", v "y"], v "m'"), If (app "ltNat" [app "tyname_stamp" [v "x"], app "tyname_stamp" [v "k'"]], Cons (T [v "x", v "y"], Cons (T [v "k'", v "v'"], v "m'")), Cons (T [v "k'", v "v'"], app "insertMapT" [v "x", v "y", v "m'"]))))])],
        recs [rec' ("plusMapT", [("f", lst (pr [tyname, typefcn])), ("g", lst (pr [tyname, typefcn]))], 1, lst (pr [tyname, typefcn]), [(PNil, v "f"), (PCons (PT [PV "x", PV "y"], PV "g'"), app "plusMapT" [app "insertMapT" [v "x", v "y", v "f"], v "g'"])])],
-       recs [rec' ("is_pack", [("o", TOut (TVar "a"))], 0, bool, [(PC ("Out_pack", [PV "p"]), B true), (PW, B false)])],
-       recs [rec' ("plusMapOut", [("VE", dvalenv), ("o", TOut dvalenv)], 1, TOut dvalenv, [(PC ("Out_val", [PV "VE'"]), K ("Out_val", [app "plusMap" [v "VE", v "VE'"]])), (PW, v "o")])],
+       recs [rec' ("is_pack", [("oc", TOut (TVar "a"))], 0, bool, [(PC ("Out_pack", [PV "p"]), B true), (PW, B false)])],
+       recs [rec' ("plusMapOut", [("VE", dvalenv), ("oc", TOut dvalenv)], 1, TOut dvalenv, [(PC ("Out_val", [PV "VE'"]), K ("Out_val", [app "plusMap" [v "VE", v "VE'"]])), (PW, v "oc")])],
        cm ["---- 4.3 projection, injection and modification; the lookups of 4.3, 5.1, 6.3 and 7.2 ----"],
        recs [rec' ("T_of_Context", [("x", context)], 0, tynameset, [(ctxP ("T_", "U", "E"), v "T_")])],
        recs [rec' ("U_of_Context", [("x", context)], 0, tyvarset, [(ctxP ("T_", "U", "E"), v "U")])],
@@ -1072,7 +1076,6 @@ struct
        recs [rec' ("E_of_Basis", [("x", basis)], 0, env, [(basisP ("T_", "F_", "G", "E"), v "E")])],
        fn' ("C_of_Basis", [("B", basis)], context, k "Context" [app "T_of_Basis" [v "B"], nil', app "E_of_Basis" [v "B"]]),
        fn' ("scheme_of_Type", [("tau", semtype)], typescheme, k "TypeScheme_forall" [nil', v "tau"]),
-       fn' ("same_tyname", [("t", tyname), ("t'", tyname)], bool, Eq (app "tyname_stamp" [v "t"], app "tyname_stamp" [v "t'"])),
        (* E(strid1.....stridk.vid) = (VE of (SE of ... (SE of E)(strid1) ...)(stridk))(vid); C(x) = (E of C)(x) *)
        recs [rec' ("lookup_strpath", [("E", env), ("path", lst str)], 1, opt env,
                    [(PNil, SomeE (v "E")),
@@ -1373,27 +1376,27 @@ struct
        recs [rec' ("F_of_DBasis", [("x", dbasis)], 0, dfunenv, [(PC ("DBasis", [PV "F_", PV "G", PV "E"]), v "F_")])],
        recs [rec' ("G_of_DBasis", [("x", dbasis)], 0, dsigenv, [(PC ("DBasis", [PV "F_", PV "G", PV "E"]), v "G")])],
        recs [rec' ("E_of_DBasis", [("x", dbasis)], 0, denv, [(PC ("DBasis", [PV "F_", PV "G", PV "E"]), v "E")])],
-       recs [rec' ("G_of_IntBasis", [("x", intbasis)], 0, dsigenv, [(PC ("IntBasis", [PV "G", PV "I"]), v "G")])],
-       recs [rec' ("I_of_IntBasis", [("x", intbasis)], 0, intf, [(PC ("IntBasis", [PV "G", PV "I"]), v "I")])],
+       recs [rec' ("G_of_IntBasis", [("x", intbasis)], 0, dsigenv, [(PC ("IntBasis", [PV "G", PV "I_"]), v "G")])],
+       recs [rec' ("I_of_IntBasis", [("x", intbasis)], 0, intf, [(PC ("IntBasis", [PV "G", PV "I_"]), v "I_")])],
        recs [rec' ("SI_of_Int", [("x", intf)], 0, strint, [(PC ("Intf", [PV "SI", PV "TI", PV "VI"]), v "SI")])],
        recs [rec' ("TI_of_Int", [("x", intf)], 0, tyint, [(PC ("Intf", [PV "SI", PV "TI", PV "VI"]), v "TI")])],
        recs [rec' ("VI_of_Int", [("x", intf)], 0, valint, [(PC ("Intf", [PV "SI", PV "TI", PV "VI"]), v "VI")])],
        fn' ("lookup_LongStrId_DBasis", [("B", dbasis), ("ls", longvid)], opt denv, app "lookup_LongStrId_DEnv" [app "E_of_DBasis" [v "B"], v "ls"]),
        fn' ("lookup_FunId_DBasis", [("B", dbasis), ("funid", str)], opt (tn "FunctorClosure"), app "lookupMap" [app "F_of_DBasis" [v "B"], v "funid"]),
        fn' ("lookup_SigId_IntBasis", [("IB", intbasis), ("sigid", str)], opt intf, app "lookupMap" [app "G_of_IntBasis" [v "IB"], v "sigid"]),
-       recs [rec' ("lookup_intpath", [("I", intf), ("path", lst str)], 1, opt intf,
-                   [(PNil, SomeE (v "I")),
-                    (PCons (PV "strid", PV "path'"), caseOpt (app "lookupMap" [app "SI_of_Int" [v "I"], v "strid"], PV "I'", app "lookup_intpath" [v "I'", v "path'"], NoneE))])],
+       recs [rec' ("lookup_intpath", [("I_", intf), ("path", lst str)], 1, opt intf,
+                   [(PNil, SomeE (v "I_")),
+                    (PCons (PV "strid", PV "path'"), caseOpt (app "lookupMap" [app "SI_of_Int" [v "I_"], v "strid"], PV "I_'", app "lookup_intpath" [v "I_'", v "path'"], NoneE))])],
        fn' ("lookup_LongTyCon_IntBasis", [("IB", intbasis), ("lt", longvid)], opt valint,
-            caseOpt (app "lookup_intpath" [app "I_of_IntBasis" [v "IB"], app "fst" [v "lt"]], PV "I'", app "lookupMap" [app "TI_of_Int" [v "I'"], app "snd" [v "lt"]], NoneE)),
+            caseOpt (app "lookup_intpath" [app "I_of_IntBasis" [v "IB"], app "fst" [v "lt"]], PV "I_'", app "lookupMap" [app "TI_of_Int" [v "I_'"], app "snd" [v "lt"]], NoneE)),
        recs [rec' ("plus_DBasis_DEnv", [("B", dbasis), ("E'", denv)], 0, dbasis, [(PC ("DBasis", [PV "F_", PV "G", PV "E"]), k "DBasis" [v "F_", v "G", app "plus_DEnv_DEnv" [v "E", v "E'"]])])],
        fn' ("plus_DBasis_DStrEnv", [("B", dbasis), ("SE", dstrenv)], dbasis, app "plus_DBasis_DEnv" [v "B", k "DEnv" [v "SE", nil', nil']]),
        recs [rec' ("plus_DBasis_DBasis", [("B", dbasis), ("B'", dbasis)], 0, dbasis,
                    [(PC ("DBasis", [PV "F_", PV "G", PV "E"]), Case (v "B'", [(PC ("DBasis", [PV "F'", PV "G'", PV "E'"]), k "DBasis" [app "plusMap" [v "F_", v "F'"], app "plusMap" [v "G", v "G'"], app "plus_DEnv_DEnv" [v "E", v "E'"]])]))])],
-       recs [rec' ("plus_Int_Int", [("I", intf), ("I'", intf)], 0, intf,
-                   [(PC ("Intf", [PV "SI", PV "TI", PV "VI"]), Case (v "I'", [(PC ("Intf", [PV "SI'", PV "TI'", PV "VI'"]), k "Intf" [app "plusMap" [v "SI", v "SI'"], app "plusMap" [v "TI", v "TI'"], app "plusMap" [v "VI", v "VI'"]])]))])],
-       recs [rec' ("plus_IntBasis_Int", [("IB", intbasis), ("I'", intf)], 0, intbasis, [(PC ("IntBasis", [PV "G", PV "I"]), k "IntBasis" [v "G", app "plus_Int_Int" [v "I", v "I'"]])])],
-       recs [rec' ("plus_IntBasis_DSigEnv", [("IB", intbasis), ("G'", dsigenv)], 0, intbasis, [(PC ("IntBasis", [PV "G", PV "I"]), k "IntBasis" [app "plusMap" [v "G", v "G'"], v "I"])])],
+       recs [rec' ("plus_Int_Int", [("I_", intf), ("I_'", intf)], 0, intf,
+                   [(PC ("Intf", [PV "SI", PV "TI", PV "VI"]), Case (v "I_'", [(PC ("Intf", [PV "SI'", PV "TI'", PV "VI'"]), k "Intf" [app "plusMap" [v "SI", v "SI'"], app "plusMap" [v "TI", v "TI'"], app "plusMap" [v "VI", v "VI'"]])]))])],
+       recs [rec' ("plus_IntBasis_Int", [("IB", intbasis), ("I_'", intf)], 0, intbasis, [(PC ("IntBasis", [PV "G", PV "I_"]), k "IntBasis" [v "G", app "plus_Int_Int" [v "I_", v "I_'"]])])],
+       recs [rec' ("plus_IntBasis_DSigEnv", [("IB", intbasis), ("G'", dsigenv)], 0, intbasis, [(PC ("IntBasis", [PV "G", PV "I_"]), k "IntBasis" [app "plusMap" [v "G", v "G'"], v "I_"])])],
        fn' ("Inter_DValEnv", [("VE", dvalenv)], valint, app "mapList" [Lam ([PT [PV "vid", PT [PV "x", PV "is_"]]], T [v "vid", v "is_"]), v "VE"]),
        recs [rec' ("Inter_DEnv", [("E", denv)], 0, intf,
                    [(PC ("DEnv", [PV "SE", PV "TE", PV "VE"]), k "Intf" [app "Inter_DStrEnv" [v "SE"], app "mapList" [Lam ([PT [PV "tycon", PV "VE'"]], T [v "tycon", app "Inter_DValEnv" [v "VE'"]]), v "TE"], app "Inter_DValEnv" [v "VE"]])]),
@@ -1401,14 +1404,14 @@ struct
        recs [rec' ("Inter_DBasis", [("B", dbasis)], 0, intbasis, [(PC ("DBasis", [PV "F_", PV "G", PV "E"]), k "IntBasis" [v "G", app "Inter_DEnv" [v "E"]])])],
        fn' ("cutdown_DValEnv", [("VE", dvalenv), ("VI", valint)], dvalenv,
             app "flat" [app "mapList" [Lam ([PT [PV "vid", PT [PV "x", PV "is'"]]], caseOpt (app "lookupMap" [v "VI", v "vid"], PV "is_", L [T [v "vid", T [v "x", v "is_"]]], nil')), v "VE"]]),
-       recs [rec' ("cutdown_DEnv", [("E", denv), ("I", intf)], 0, denv,
+       recs [rec' ("cutdown_DEnv", [("E", denv), ("I_", intf)], 0, denv,
                    [(PC ("DEnv", [PV "SE", PV "TE", PV "VE"]),
-                     Case (v "I", [(PC ("Intf", [PV "SI", PV "TI", PV "VI"]),
+                     Case (v "I_", [(PC ("Intf", [PV "SI", PV "TI", PV "VI"]),
                                     k "DEnv" [app "cutdown_DStrEnv" [v "SE", v "SI"],
                                               app "flat" [app "mapList" [Lam ([PT [PV "tycon", PV "VE'"]], caseOpt (app "lookupMap" [v "TI", v "tycon"], PV "VI'", L [T [v "tycon", app "cutdown_DValEnv" [v "VE'", v "VI'"]]], nil')), v "TE"]],
                                               app "cutdown_DValEnv" [v "VE", v "VI"]])]))]),
              aux' ("cutdown_DStrEnv", [("SE", dstrenv), ("SI", strint)], 0, dstrenv,
-                   [(PNil, nil'), (PCons (PT [PV "strid", PV "E"], PV "rest"), caseOpt (app "lookupMap" [v "SI", v "strid"], PV "I'", Cons (T [v "strid", app "cutdown_DEnv" [v "E", v "I'"]], app "cutdown_DStrEnv" [v "rest", v "SI"]), app "cutdown_DStrEnv" [v "rest", v "SI"]))])],
+                   [(PNil, nil'), (PCons (PT [PV "strid", PV "E"], PV "rest"), caseOpt (app "lookupMap" [v "SI", v "strid"], PV "I_'", Cons (T [v "strid", app "cutdown_DEnv" [v "E", v "I_'"]], app "cutdown_DStrEnv" [v "rest", v "SI"]), app "cutdown_DStrEnv" [v "rest", v "SI"]))])],
        cm ["---- Chapter 8: the pair of bases and its modification (the static one by (+) of 5.1, the dynamic one by + of 7.2) ----"],
        recs [rec' ("B_STAT_of_ProgBasis", [("x", progbasis)], 0, basis, [(PC ("ProgBasis", [PV "bs", PV "bd"]), v "bs")])],
        recs [rec' ("B_DYN_of_ProgBasis", [("x", progbasis)], 0, dbasis, [(PC ("ProgBasis", [PV "bs", PV "bd"]), v "bd")])],

@@ -289,26 +289,52 @@ The one thing to decide with A is the outcome type: `out` as a sum `Out_val v | 
 (the book's `v/p`), with `FAIL` a third summand for the match judgements (`v'/p/FAIL`), rather than a
 separate relation per outcome, so that the packet constructor of a premise is one shape.
 
-## 5. What remains for the backend (the engine side of M9)
+## 5. The backends (M9, part 2): what they emit, and the per-prover times
 
-* **The per-prover name table** in `src/spec/`: the datatype and constructor names (HOL4's mangling is kept;
-  `match` becomes `match_`, `is` becomes `is_`, `context` becomes `context_` in Isabelle), the prelude names
-  of section 2 with their sorts, `SOME/NONE`, pairs, `MEM`/`EVERY`/`ZIP`/`LENGTH`/`MAP`, and the three
-  prover headers (`From Stdlib Require Import ...; From Spec Require Import SpecPrelude.`;
-  `import SpecPrelude` plus `set_option autoImplicit false` and the `open` line; `theory ... imports
-  SpecPrelude begin`). The rule emitter is one function over the rule instances with the table as its
-  parameter: the clause shapes of section 3 differ only in binders, implication arrows and the block syntax.
-* **The operations of 4.2-4.9**, hand-transcribed per prover as `hol.sml` does for HOL4 (about 40
-  definitions; the nested recursions in the three shapes of section 3), or written once in a small
-  first-order functional notation that the four emitters print; the samples give the three hardest.
-* **The conventions** as section 4 decides, with the dynamic objects (Val, State, Pack, FAIL) added to the
-  object emitter.
-* **The derivation replay in HOL4** of `judge` 4's trees: one `MATCH_MP`/`irule` of the rule's constructor
-  per node, the side conditions discharged by `EVAL`, for the three nucleus programs; the samples' last
-  lines are the Rocq, Lean and Isabelle shapes of a one-node replay.
-* **The Makefile wiring**: `check-spec` regenerates `spec/generated/{hol,rocq,lean,isabelle}` and diffs them;
-  runs `Holmake` (in a copy or with `.hol` ignored) and `coqc -Q spec/provers/rocq Spec` on the prelude
-  then the generated files, where `Holmake`/`coqc` are on PATH; runs `lean -j1 -s 1024 -o` with
-  `LEAN_PATH` and `isabelle build -D` where `lean`/`isabelle` are on PATH, each step printing "skipped: X
-  not installed" otherwise, so that `make check` stays honest on every machine (D8). The Isabelle step needs
-  the address-space note of 1.4 if the machine rules keep `ulimit -v`.
+The engine side of M9 is `src/spec/pir.sml` (the prover-independent form of the export: types, expressions,
+definitions, inductive blocks, and one printer per prover) and `src/spec/prover.sml` (the translator of the loaded
+specification into it: the objects of every section, the grammar, the outcome sum, the operations, and every rule
+instance with the conventions expanded); `src/spec/replay.sml` writes a program's static derivation as a HOL4 proof.
+`docs/spec.md`, *The provers*, is the user's page; `spec/notes/M9-provers.md` has the counts.  What changed here
+against sections 2-4:
+
+* **The preludes are the backend's own and copied.** `runespec --<prover>` copies `spec/provers/<prover>/SpecPrelude.*`
+  into the generated directory (HOL4's prelude moved here, `hol/SpecPreludeScript.sml`, and is copied too), so that
+  each generated directory is self-contained and the hand-written file is the one place to edit.  The preludes
+  changed in one way: **sets and maps are sorted lists** (`insertSetBy`, `plusMapBy` over an order: `str_lt` for
+  strings, `lab_lt` for record labels as the engine orders them, `<` for numbers; `SpecObj` adds the variants over
+  type names, by stamp).  The sorted list is the canonical form the engine prints, which is what lets the replay
+  fit a kid's theorem to the premise it discharges by evaluation alone (`EVAL` on `plusMap VE [...]` gives the list
+  the engine printed).  `memb` is the boolean membership the functions use (`memSet`/`notin` stay Props in Rocq and
+  Lean); `take2`, `strcat`, `fresh_tyvars`, `subsets` serve 4.4 and 4.9.
+* **The samples stay as written** (`SpecSample.*`): they still compile against the new preludes (Rocq checked),
+  and remain the record of the idiom; the generated `SpecObj`/`SpecRules` files are the backend's targets now.
+* **The conventions are expanded as section 4 recommends** (A): `rule_N` for the normal case, `rule_N_pk` for the
+  packet of judgement premise k, the state threaded as `s0, s1, ...`; the outcome is one polymorphic sum `'a outcome`
+  (the decision at the end of section 4), with a side condition `~(is_pack o)` where a rule writes the smaller
+  union (rule 111's `v'/FAIL`).
+* **Rocq's nested recursion**: the recommendation of section 3 is taken one step further.  The operations are
+  written once in the form with explicit list auxiliaries (`tyvars_Row_acc`, `admits_eq_Types`, ...: the shape Lean's
+  structural recursion and HOL4's and Isabelle's `fun`/`Definition` take as mutual groups), and the Rocq printer
+  inlines every auxiliary as an inner `fix` of the main `Fixpoint` at each call site, then defines it standalone
+  (section 3's idiom, mechanically); a mutual `Fixpoint` over the grammar's own mutual types (`nonexpansive_*`,
+  `pat_binds`) is printed as such, which Rocq accepts.
+* **Names**: a clause variable that collides with a type name or a reserved word gets `_v` in Rocq and Lean
+  (`exp_v`, `scon_v`, `is_v`); `is_v` in Isabelle; HOL4 keeps the metavariables (with the `_` of `C_`, `T_`, `F_`).
+  Classes: `Type` is `semtype`, `match` is `match_`, `Int` (the interface) is `intf`, `Val` is `dval`, `Record` is
+  `recval`, `Sig` is `sigobj`, `FunSig` is `funsig`, Chapter 8's pair of bases is `progbasis`; `context` is
+  `context_` in Isabelle, `state` is `state_` in Lean.  The constructors are `Class_head` (`Val_tuple2`,
+  `ExVal_ExName`), the injections two-level where the book nests them (`Val_ExVal (ExVal_ExName en)`).
+* **Parameters**: `val_of_scon`, `APPLY`, `Abs_Env`, `realise_Env`, `realise_Sig` (section 2's `type_of_scon`, `exn`
+  and `tyname_ref` are definitions now, over the type names of the initial basis with the engine's stamps).
+
+Check commands and times (one prover at a time, under `ulimit -v 3000000; nice -n 19 timeout 900`, from a copy of
+`spec/generated/<prover>` as `make check-spec` makes under `tests/out/spec/provers/`):
+
+| prover | files (lines) | command | time | result |
+|---|---|---|---|---|
+| HOL4 | HOL_LINES | `Holmake -j 1` | HOL_TIME | HOL_RESULT |
+| HOL4, the replay | REPLAY_LINES | `Holmake -j 1` in `tests/out/spec/provers/replay` (INCLUDES = ../hol) | REPLAY_TIME | REPLAY_RESULT |
+| Rocq | ROCQ_LINES | `coqc -Q . Spec SpecPrelude.v; SpecObj.v; SpecRules.v` | ROCQ_TIME | ROCQ_RESULT |
+| Lean 4 | LEAN_LINES | `lean -j1 -s 1024 -o X.olean X.lean` (LEAN_PATH=.) for the three files | LEAN_TIME | LEAN_RESULT |
+| Isabelle | ISA_LINES | `isabelle build -o threads=1 -D .` (RUNESPEC_ISABELLE=1) | ISA_TIME | ISA_RESULT |

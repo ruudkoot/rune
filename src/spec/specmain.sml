@@ -556,6 +556,7 @@ struct
         | parse ("--derive" :: "static" :: r, acc, oa) = (deriveStatic := true; parse (r, acc, oa))
         | parse ("--derive" :: "dyn" :: r, acc, oa) = (deriveDyn := true; parse (r, acc, oa))
         | parse ("--derive" :: "both" :: r, acc, oa) = (deriveStatic := true; deriveDyn := true; parse (r, acc, oa))
+        | parse ("--derive-full" :: r, acc, oa) = (Deriv.full := true; E.keepBinds := true; parse (r, acc, oa))
         | parse ("--latex" :: n :: r, acc, oa) = (latexRules := valOf (Int.fromString n) :: !latexRules; parse (r, acc, oa))
         | parse ("--hol" :: r, acc, oa) = (prover := "hol"; parse (r, acc, oa))
         | parse ("--rocq" :: r, acc, oa) = (prover := "rocq"; parse (r, acc, oa))
@@ -586,7 +587,7 @@ struct
                      handle IO.Io {name, ...} => die ("runespec: cannot read " ^ name ^ "\n") | Fail m => die (m ^ "\n"))
       val (specPaths, progs) = List.partition (fn f => String.isSuffix ".rs" f) files
       val progPath = (case progs of [pp] => SOME pp | [] => NONE
-                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--layers] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--basis DIR] [--image FILE] [--write-image FILE] [--prelude FILE] [--allow-prim] [--hol|--rocq|--lean|--isabelle [--rules RULES] --out DIR] [--replay hol --out DIR] [--gen-apply CENSUS] [--oracle [ARGS...]]\n")
+                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--layers] [--derive static|dyn|both] [--latex N] [--count] [--static-only] [--basis DIR] [--image FILE] [--write-image FILE] [--prelude FILE] [--allow-prim] [--hol|--rocq|--lean|--isabelle [--rules RULES] --out DIR] [--replay hol --out DIR] [--derive-full] [--gen-apply CENSUS] [--oracle [ARGS...]]\n")
       val _ = if List.null specPaths then die "usage: runespec SPEC.rs ... [PROG.sml] [options]\n" else ()
       val timer = Timer.startRealTimer ()
       fun ms () = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal (Timer.checkRealTimer timer) * 1000.0)

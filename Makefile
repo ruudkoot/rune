@@ -570,12 +570,16 @@ check-layouts:
 # The specification: spec/sml97/*.rs is the book, spec/ext/*.rs the
 # extensions, lib/basis the Basis Library the interpreter runs through the
 # rules once into an image (spec-basis). `make spec` writes the generated
-# files again with runespec built by MLton: the HOL4 export of M3's 20
-# rules, spec/generated/hol (committed, with its hand-written Holmakefile),
-# and the APPLY table of the primitives, src/spec/prims_apply.sml. `make
-# check-spec`, part of make check, holds the specification to the loader
-# (--check-spec on the sml97 files and on each extension over them, with no
-# loader warning), the generated files to the sources, and the engine to
+# files again with runespec built by MLton: the prover exports of M9,
+# spec/generated/{hol,rocq,lean,isabelle} (committed; hol's Holmakefile is
+# written by hand), and the APPLY table of the primitives,
+# src/spec/prims_apply.sml. `make check-spec`, part of make check, holds
+# the specification to the loader (--check-spec on the sml97 files and on
+# each extension over them, with no loader warning), the generated files
+# to the sources, the exports to the provers that are installed with the
+# replay of three derivations in HOL4 (scripts/check-spec-provers.sh: a
+# prover that is absent is a printed skip; Isabelle only under
+# RUNESPEC_ISABELLE=1), and the engine to
 # every program of tests/lang and tests/errors through the oracle harness
 # (those on tests/spec-skip.txt left out, the failures the roadmap files
 # expected by tests/spec/expected-failures.txt), the oracle loading the
@@ -594,12 +598,12 @@ check-layouts:
 SPEC_SML97 := spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs
 SPEC_RUNE := spec/rune/rune.rs
 SPEC_EXT := $(wildcard spec/ext/*.rs)
-SPEC_HOL_RULES := 1-15,17,20,26,28,29
+SPEC_PROVERS := hol rocq lean isabelle
 SPEC_IMAGE := tests/out/spec/basis.img
 RUNESPEC ?= bin/runespec-mlton
 
 spec: bin/runespec-mlton
-	bin/runespec-mlton $(SPEC_SML97) --hol $(SPEC_HOL_RULES) --out spec/generated/hol
+	for p in $(SPEC_PROVERS); do bin/runespec-mlton $(SPEC_SML97) --$$p --out spec/generated/$$p || exit 1; done
 	bin/runespec-mlton --gen-apply spec/prims.txt > src/spec/prims_apply.sml
 
 # The image of the Basis Library (docs/plans/specification.md M7; docs/spec.md,
@@ -627,12 +631,15 @@ check-spec: bin/runespec-mlton bin/runespec $(RUNESPEC) vm
 	    { echo "check-spec: loader warnings on $$files:"; grep '^  warning:' tests/out/spec/check-spec.out; exit 1; }; \
 	  echo "check-spec: $$files: $$(grep '^warnings:' tests/out/spec/check-spec.out)"; \
 	done
-	@rm -rf tests/out/spec/hol && mkdir -p tests/out/spec/hol
-	@bin/runespec-mlton $(SPEC_SML97) --hol $(SPEC_HOL_RULES) --out tests/out/spec/hol > /dev/null
-	@for f in SpecPreludeScript.sml SpecObjScript.sml SpecRulesScript.sml; do \
-	  cmp -s tests/out/spec/hol/$$f spec/generated/hol/$$f || { echo "check-spec: spec/generated/hol/$$f is not what runespec --hol gives: run make spec"; exit 1; }; \
+	@for p in $(SPEC_PROVERS); do \
+	  rm -rf tests/out/spec/gen/$$p && mkdir -p tests/out/spec/gen/$$p; \
+	  bin/runespec-mlton $(SPEC_SML97) --$$p --out tests/out/spec/gen/$$p > /dev/null || { echo "check-spec: runespec --$$p failed"; exit 1; }; \
+	  for f in tests/out/spec/gen/$$p/*; do b=$$(basename $$f); \
+	    cmp -s $$f spec/generated/$$p/$$b || { echo "check-spec: spec/generated/$$p/$$b is not what runespec --$$p gives: run make spec"; exit 1; }; \
+	  done; \
 	done
-	@echo "check-spec: spec/generated/hol is what runespec --hol gives"
+	@echo "check-spec: spec/generated/{hol,rocq,lean,isabelle} are what runespec gives"
+	RUNESPEC=bin/runespec-mlton sh scripts/check-spec-provers.sh
 	$(MAKE) --no-print-directory spec-basis
 	RUNESPEC=$(RUNESPEC) sh tests/run-spec.sh --oracle "sh tests/spec/oracle-runespec.sh" -j $(JOBS) --out tests/out/spec/harness \
 	  --expect tests/spec/expected-failures.txt
