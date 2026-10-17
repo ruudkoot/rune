@@ -64,7 +64,10 @@ struct
 
   (* ---- the identifier classes of the grammar ---- *)
   val idClasses = ["vid", "longvid", "tycon", "longtycon", "strid", "longstrid", "sigid", "funid", "lab", "tyvar", "scon"]
-  fun isIdClassName c = List.exists (fn x => x = c) idClasses
+  (* the book's identifier classes, whose tokens specparse.sml matches against Rune's lexer; a metavariable of any other
+     lexical class a `syntax` section declares (the self-specification's word, num, nl, ...; M12, selfparse.sml) is a
+     terminal class too, matched by the token level of the file it describes *)
+  fun isIdClassName c = List.exists (fn x => x = c) idClasses orelse (P.isMetavar c andalso not (P.isIdClass (P.classOf c)) andalso P.isLexClass (P.classOf c))
   fun isSeqClass c = c = "tyseq" orelse c = "tyvarseq"
 
   (* the terminal class of an identifier symbol, as specparse.sml reads it: i:CLASS:ROLE[:=] *)
@@ -120,6 +123,7 @@ struct
     List.map (fn R.T "d" => Cls ("d", "d", "")
                | R.T s => Kw s
                | R.N c => if isIdClassName c then Cls (c, c, "")
+                          else if P.isPhraseClass c then Ph (c, c)      (* a declared class is never an indexed name: the self-specification's anys is not any + s *)
                           else (case indexed c of SOME b => if isIdClassName b then Cls (b, c, "") else Ph (b, c) | NONE => Ph (c, c))
                | R.Opt inner => Opt (shapesOfSyms inner)) syms
 
@@ -470,12 +474,16 @@ struct
                 levels := []; sequences := []; levelPrunes := []; sharingProds := []; prefers := []; declsUsed := [])
       val () = bareProductions ()
       val () = derivedProductions ()
-      val () = clauseProductions ()
-      val () = primProduction ()
+      (* the function-clause productions and the tool's forms belong to the Core grammar; a grammar without the class
+         exp (the self-specification's, M12) has neither *)
+      val () = if P.isPhraseClass "exp" then (clauseProductions (); primProduction ()) else ()
       val () = helperProductions ()
-      (* the start symbol: program, when the Programs grammar is loaded; else topdec, strdec or dec *)
+      (* the start symbol: program, when the Programs grammar is loaded; else topdec, strdec or dec; in a grammar with
+         none of them, the class of the first production (the self-specification's file) *)
       val classes = List.foldl (fn (r : raw, acc) => if List.exists (fn c => c = #cls r) acc then acc else acc @ [#cls r]) [] (!raws)
-      val start = (case List.find (fn c => List.exists (fn x => x = c) classes) ["program", "topdec", "strdec", "dec"] of SOME c => c | NONE => "dec")
+      val start = (case List.find (fn c => List.exists (fn x => x = c) classes) ["program", "topdec", "strdec", "dec"] of
+                     SOME c => c
+                   | NONE => (case classes of c :: _ => c | [] => "dec"))
       val g = E.compile (List.map (fn r => (#name r, #cls r, rhsOf (#cls r, #pieces r))) (!raws), start)
       val rawV = Vector.fromList (!raws)
       val () = infos := Vector.map (fn r => {name = #name r, cls = #cls r, origin = #origin r, pieces = #pieces r, level = 0, assoc = "", stratum = 0,

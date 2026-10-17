@@ -114,6 +114,7 @@ struct
   val funNames : string list ref = ref ["Dom", "Ran", "tynames", "tyvars", "arity", "Rec", "Clos", "Inter", "type", "val", "APPLY", "nonexpansive", "skeleton"]
   val constNames : string list ref = ref []                  (* Match, Bind, exn *)
   val reservedWords : string list ref = ref []
+  val syntaxClasses : string list ref = ref []               (* the classes the `class` lines of the syntax sections declare: lexical classes (M12) *)
   val literalIds = ["ref", "nil", "true", "false", "it", "="]  (* identifiers of the language that rule text names *)
   val prods : production list ref = ref []
   val judgs : jdecl list ref = ref []
@@ -128,8 +129,9 @@ struct
   val conventions : string list ref = ref []
   val fixityLines : string list ref = ref []
   val modes : (string * string list) list ref = ref []
-  val premTable : (term * string * bool) list ref = ref []   (* pattern, kind text, after *)
-  val recursiveTable : (term * string * string) list ref = ref []   (* premise pattern, metavar, policy *)
+  val premTable : (term * string * bool * string) list ref = ref []   (* pattern, kind text, after, the pattern's text *)
+  val recursiveTable : (term * string * string * string) list ref = ref []   (* premise pattern, metavar, policy, the pattern's text *)
+  val equalityLines : string list ref = ref []                      (* execution: `equality CLASS by METHOD`, the text after the keyword; nothing reads them *)
   val stateClass = ref "State"
   val exempt : string list ref = ref []        (* convention packets ... except rule L: the rules' labels *)
   val tailDeclared : string list ref = ref []  (* execution: `tail rule L`, the rules run under the tail-call schema (D7), by label *)
@@ -176,6 +178,10 @@ struct
   fun isMetavar n = classOf n <> ""
   fun isPhraseClass c = List.exists (fn p => p = c) (!phraseClasses)
   fun isIdClass c = List.exists (fn x => x = c) ["VId", "LongVId", "Lab", "TyCon", "TyVar", "StrId", "FunId", "LongTyCon", "LongStrId", "SCon", "SigId"]
+  (* a lexical class: an identifier class of the book, or a class a `syntax` section declares with `class m : C` (the
+     self-specification's word, num, string, sym, kw and the layout tokens; M12); its metavariable is a terminal class
+     of a production, as vid or scon is *)
+  fun isLexClass c = isIdClass c orelse List.exists (fn x => x = c) (!syntaxClasses)
   fun isReserved s = List.exists (fn w => w = s) (!reservedWords)
   fun isLiteral s = isReserved s orelse List.exists (fn w => w = s) literalIds orelse String.isPrefix "'" s
   (* memoised: the engine asks for the sorts of a metavariable name at every rule application (the tables are fixed once loaded) *)
@@ -200,7 +206,10 @@ struct
             fun words rest = reservedWords := List.map (fn (t, _) => tokText t) rest @ !reservedWords
             fun go ((Id "class", _) :: rest) = (inReserved := false; go rest)
               | go ((Id "reserved", _) :: rest) = (inReserved := true; words rest)
-              | go ((Id m, _) :: (Sym ":", _) :: (Id c, _) :: rest) = (inReserved := false; declareClass (m, c); logAdd ("syntax " ^ m ^ " : " ^ c); go rest)
+              | go ((Id m, _) :: (Sym ":", _) :: (Id c, _) :: rest) =
+                  (inReserved := false; declareClass (m, c);
+                   if List.exists (fn x => x = c) (!syntaxClasses) then () else syntaxClasses := c :: !syntaxClasses;
+                   logAdd ("syntax " ^ m ^ " : " ^ c); go rest)
               | go (_ :: rest) = go rest
               | go [] = ()
         in
@@ -277,10 +286,10 @@ struct
                 in if inner = [T "op"] then (if depth = 0 then ops := List.length acc :: !ops else (); go (rest', acc, depth))
                    else go (rest', Opt inner :: acc, depth) end
             | go (Id s :: rest, acc, depth) =
-                if isMetavar s andalso (isPhraseClass (classOf s) orelse isIdClass (classOf s) orelse classOf s = "SCon")
+                if isMetavar s andalso (isPhraseClass (classOf s) orelse isLexClass (classOf s) orelse classOf s = "SCon")
                 then go (rest, N (baseName s) :: acc, depth)
                 else (case nthOf s of
-                        SOME b => if isPhraseClass b orelse isIdClass (classOf b) then go (rest, N b :: acc, depth) else go (rest, T s :: acc, depth)
+                        SOME b => if isPhraseClass b orelse isLexClass (classOf b) then go (rest, N b :: acc, depth) else go (rest, T s :: acc, depth)
                       | NONE =>
                           (if Char.isAlpha (String.sub (s, 0)) andalso not (isReserved s) andalso not (isMetavar s)
                            then warn ("grammar: undeclared symbol `" ^ s ^ "` in " ^ !cur ^ " read as a terminal") else ();
@@ -661,10 +670,10 @@ struct
             else if isMetavar s andalso baseName s = c then go (ss, ts, metaTerm s :: args)
             else if isMetavar s andalso (c = "long" ^ baseName s) then go (ss, ts, metaTerm s :: args)   (* vid for longvid *)
             else if (case nthOf s of SOME b => b = c | NONE => false) then go (ss, ts, metaTerm s :: args)   (* longstridn *)
-            else if isIdClass (classOf c) andalso not (isMetavar s) andalso not (isFunName s)
+            else if isLexClass (classOf c) andalso not (isMetavar s) andalso not (isFunName s)
             then (if isLiteral s then () else pendingWarns := ("undeclared identifier `" ^ s ^ "` read as a literal " ^ c) :: !pendingWarns; go (ss, ts, Str s :: args))
             else NONE
-        | go (N c :: ss, t :: ts, args) = (case t of Num n => if isIdClass (classOf c) then go (ss, ts, ofInt n :: args) else NONE | _ => NONE)
+        | go (N c :: ss, t :: ts, args) = (case t of Num n => if isLexClass (classOf c) then go (ss, ts, ofInt n :: args) else NONE | _ => NONE)
         | go (N _ :: _, [], _) = NONE
         | go (Opt inner :: ss, ts, args) =
             (* present: match inner then the rest; absent: skip *)
@@ -967,7 +976,7 @@ struct
     | _ => 1
   fun tableKind (cond : term) : (string * bool) option =
     (* the most specific matching entry wins, the first on a tie: `v = {} in Val` must not catch `T inter (T of B) = {}` *)
-    let val best = List.foldl (fn ((pat, k, after), best) =>
+    let val best = List.foldl (fn ((pat, k, after, _), best) =>
                                  if matchPattern (pat, cond) then
                                    (case best of
                                       SOME (sp, _, _) => if specificity pat > sp then SOME (specificity pat, k, after) else best
@@ -1001,8 +1010,8 @@ struct
                       val recVar = List.find (fn v => List.exists (fn x => x = v) inMetas) outMetas
                       val policy = (case recVar of
                                       NONE => NONE
-                                    | SOME v => (case List.find (fn (pat, v', _) => v' = v andalso matchPattern (pat, Con ("J", #ins call @ [#phrase call] @ #outs call))) (!recursiveTable) of
-                                                   SOME (_, _, pol) => SOME (v, pol)
+                                    | SOME v => (case List.find (fn (pat, v', _, _) => v' = v andalso matchPattern (pat, Con ("J", #ins call @ [#phrase call] @ #outs call))) (!recursiveTable) of
+                                                   SOME (_, _, pol, _) => SOME (v, pol)
                                                  | NONE => SOME (v, "equal")))
                   in PJ {call = call, after = false, text = text, recursive = policy} end
               end
@@ -1123,17 +1132,18 @@ struct
                     Id "recursive" :: Id v :: more =>
                       let val call = parseJudg (if List.exists (fn Id "C" => true | _ => false) pattern then "static" else "dynamic", pattern, false, false)
                           val pol = String.concatWith " " (List.map tokText more)
-                      in recursiveTable := !recursiveTable @ [(Con ("J", #ins call @ [#phrase call] @ #outs call), v, pol)];
+                      in recursiveTable := !recursiveTable @ [(Con ("J", #ins call @ [#phrase call] @ #outs call), v, pol, String.concatWith " " (List.map tokText pattern))];
                          logAdd ("execution premise " ^ String.concatWith " " (String.tokens Char.isSpace l)) end
                   | _ => warn ("execution: unknown judgement-premise annotation: " ^ l))
                else
-                 let val pattern = List.concat (List.map (fn (ts, f) => if f then familySubst ts else ts) (splitPrems (List.map (fn t => (t, false)) pattern)))
+                 let val text = String.concatWith " " (List.map tokText pattern)
+                     val pattern = List.concat (List.map (fn (ts, f) => if f then familySubst ts else ts) (splitPrems (List.map (fn t => (t, false)) pattern)))
                      val cond = parseCond (mk pattern)
                      val after = String.isSuffix "after" kindText orelse String.isSubstring ", after" kindText
                      val kind = String.concatWith " " (List.filter (fn w => w <> "after" andalso w <> ",") (String.tokens (fn c => Char.isSpace c orelse c = #",") kindText))
-                 in premTable := !premTable @ [(cond, kind, after)]; logAdd ("execution premise " ^ String.concatWith " " (String.tokens Char.isSpace l)) end
+                 in premTable := !premTable @ [(cond, kind, after, text)]; logAdd ("execution premise " ^ String.concatWith " " (String.tokens Char.isSpace l)) end
              end
-         | (Id "equality", _) :: _ => ()
+         | (Id "equality", _) :: rest => equalityLines := !equalityLines @ [String.concatWith " " (List.map (fn (t, _) => tokText t) rest)]
          | (Id "tail", _) :: (Id "rule", _) :: rest =>
              (* the rules by label: 93, or 54a and L3 of an extension *)
              let fun go ((Num n, _) :: (Id suffix, _) :: r) = (Int.toString n ^ suffix) :: go r   (* 54a lexes as 54 then a *)
@@ -1561,4 +1571,16 @@ struct
   fun load (path : string) = loadFiles [path]
 
   fun rulesFor (key : string) : rule list = List.filter (fn r => #key (#concl r) = key) (!rules)
+
+  (* the loader's state as before any file was read, so that a second specification can be loaded in one run: the
+     self-parse of M12 (selfparse.sml) loads spec/runespec/runespec.rs for its grammar, then the files it checks *)
+  fun reset () =
+    (classOfTbl := []; metaTbl := []; phraseClasses := [];
+     funNames := ["Dom", "Ran", "tynames", "tyvars", "arity", "Rec", "Clos", "Inter", "type", "val", "APPLY", "nonexpansive", "skeleton"];
+     constNames := []; reservedWords := []; syntaxClasses := []; prods := []; judgs := []; rules := []; readings := []; replaced := [];
+     restrictions := []; derived := []; parsing := []; defines := []; basis := []; conventions := []; fixityLines := [];
+     modes := []; premTable := []; recursiveTable := []; equalityLines := []; stateClass := "State"; exempt := [];
+     tailDeclared := []; curSem := "static"; warnings := []; modeViolations := []; specNames := []; files := [];
+     textSections := []; curRule := ""; layers := []; curLayer := ""; layerOfFile := []; ruleLayer := [];
+     droppedRules := 0; sortsMemo := StringMap.empty)
 end

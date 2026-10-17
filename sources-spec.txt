@@ -43,6 +43,7 @@ src/spec/fromast.sml
 src/spec/earley.sml
 src/spec/specgrammar.sml
 src/spec/specparse.sml
+src/spec/selfparse.sml
 src/spec/basis.sml
 src/spec/texnames.sml
 src/spec/latex.sml
