@@ -176,7 +176,32 @@ is open for M9.
 with the lazy layer's `run-ext` as a step beside the or-pattern layer's,
 and the ten lazy programs listed in `tests/spec/parse-differences.txt`
 (the spec parser accepts them, Rune's rejects them at `datatype lazy`: an
-extension, as the or-pattern programs are). The result is in the
-section below.
+extension, as the or-pattern programs are). On 2026-10-17, after the
+merge of `runespec` (M8's texnames fix), 135 s wall: the six loader
+censuses with 0 loader warnings (the sml97 files on the self-hosted
+`bin/runespec`, the Rune layer and the four extensions on the MLton
+build), `src/spec/prims_apply.sml`, `spec/generated/hol` and
+`spec/generated/doc/spec.tex` as the tool gives them, the document check,
+the image, the harness (`run-spec: passed 296, failed 0, expected failures
+1, skipped 41, holes 0`), the differential (`parse-compare: identical 334,
+explained 16, unexplained 0, stale 0`: the 6 of M6 and the 10 lazy
+programs), `run-ext: orpat: passed 2, failed 0` and `run-ext: lazy: passed
+10, failed 0`; exit 0.
 
-CHECK-SPEC-RESULT
+The three host builds of `runespec` beside MLton's, built once each after
+the merge (`make bin/runespec-smlnj-legacy`, 27 s with SML/NJ's usual
+polyEqual warnings; `make bin/runespec-polyml`, 9 s; `make
+bin/runespec-mlkit`, 210 s), each run `lazy.force_twice` over the image to
+its `.expected` and give the layer's census as the MLton build does (270
+productions, 36 derived forms read, 5 rewritten in context, 0 loader
+warnings).
+
+## What is open
+
+The HOL4 export of the layer under its labels (M9); `datatype lazy` in a
+signature and `abstype lazy`, which the layer does not give (the parser
+rejects the latter); a datatype replication of a lazy datatype, which
+copies the strict twin since the lazy name is a type abbreviation after
+the rewriting; the explicit type variables of a `val rec lazy`, which the
+rewriting scopes at the binding of the suspensions and at the strict
+members, not at the assignment (the form as written).
