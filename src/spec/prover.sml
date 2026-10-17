@@ -387,7 +387,9 @@ struct
     let val v = varName m in noteVar (v, tyNamed (htyOfMeta (!curSem, m))); V v end
   val kVector : string option ref = ref NONE       (* the vector whose length k is, in the rule being translated *)
   val hoisted : exp list ref = ref []              (* the lookups met inside a term, as premises *)
-  fun lookupName (kcls : string, ce : hty) = "lookup_" ^ kcls ^ "_" ^ (case expandAlias ce of HC c => c | h => "X")
+  fun lookupName (kcls : string, ce : hty) =
+    if isMapClass ce then "lookupMap"     (* a finite map applied (r(lab) of rules 141, 142): the prelude's lookup *)
+    else "lookup_" ^ kcls ^ "_" ^ (case expandAlias ce of HC c => c | h => "X")
 
   (* ---------- the translation of terms ---------- *)
   fun coerceVal (expected : hty, actual : hty, e : exp) : exp =
@@ -535,17 +537,6 @@ struct
     | Con ("->", [a, b]) => coerceVal (exp, HC "Type", K ("Type_arrow", [tr (HC "Type", a), tr (HC "Type", b)]))
     | Con ("rec", [row]) => coerceVal (exp, HC "Type", K ("Type_rec", [tr (HC "RowType", row)]))
     | Con (":", [a, b]) => T [tr (HU, a), tr (HU, b)]
-    | Con (n, args) =>
-        if List.exists (fn ch => ch = #"/") (String.explode n) then phraseCtor (n, args)
-        else (case altOf n of
-                SOME (c, cs) =>
-                  let val cs = if List.length cs = List.length args then cs else List.map (fn _ => HU) args
-                  in coerceVal (exp, HC c, K (ctorOfAlt (c, n), ListPair.map tr (cs, args))) end
-              | NONE =>
-                (case defOf (rc (!curSem, n)) of
-                   SOME (DTuple cs) => tupleCtor (rc (!curSem, n), cs, args)
-                 | SOME (DAttr attrs) => K (ctorOfClass n, List.map (fn a => tr (HU, a)) args)
-                 | _ => fail ("prover: no translation for " ^ toString t)))
     (* the ground forms of the engine's values (the replay, replay.sml): a free type variable, the engine's tyvar and
        tyvars, a row, a non-empty map, a set, a long identifier, a special constant, an environment constant *)
     | Var (ref (Free {id, ...})) =>
@@ -570,6 +561,17 @@ struct
     | Con ("scon", Str kind :: value :: _) =>
         T [S kind, S (case value of Int n => IntInf.toString n | Str s => s | _ => toString value)]
     | Con ("@envconst", [Int i]) => A ("env_" ^ IntInf.toString i, [])
+    | Con (n, args) =>
+        if List.exists (fn ch => ch = #"/") (String.explode n) then phraseCtor (n, args)
+        else (case altOf n of
+                SOME (c, cs) =>
+                  let val cs = if List.length cs = List.length args then cs else List.map (fn _ => HU) args
+                  in coerceVal (exp, HC c, K (ctorOfAlt (c, n), ListPair.map tr (cs, args))) end
+              | NONE =>
+                (case defOf (rc (!curSem, n)) of
+                   SOME (DTuple cs) => tupleCtor (rc (!curSem, n), cs, args)
+                 | SOME (DAttr attrs) => K (ctorOfClass n, List.map (fn a => tr (HU, a)) args)
+                 | _ => fail ("prover: no translation for " ^ toString t)))
     | Str s => (case exp of
                   HC c => if isLongClass c then T [L [], S s] else if c = "SCon" then T [S "op", S s]
                           else if isIdClass c orelse not (hasClass c) then S s
@@ -792,6 +794,7 @@ struct
           | Not a => go (a, bound, acc) | Imp (a, b) => go (b, bound, go (a, bound, acc))
           | All (q, l, b) => go (b, patVars q @ bound, go (l, bound, acc))
           | Ex (vs, b) => go (b, List.map #1 vs @ bound, acc)
+          | Ann (a, _) => go (a, bound, acc)
           | _ => acc
     in go (e, [], []) end
   fun typeOfVar (v : string) : ty =

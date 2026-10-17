@@ -81,7 +81,7 @@ struct
 
   (* ---------- the script ---------- *)
   fun quote (e : exp) : string = "``" ^ PIR.exp (HOL, true, e) ^ "``"
-  fun quoteTyped (e : exp, t : ty) : string = "``(" ^ PIR.exp (HOL, false, e) ^ " : " ^ PIR.ty (HOL, t) ^ ")``"
+  fun quoteTyped (e : exp, t : ty) : string = (case e of Ann _ => "``" ^ PIR.exp (HOL, false, e) ^ "``" | _ => "``(" ^ PIR.exp (HOL, false, e) ^ " : " ^ PIR.ty (HOL, t) ^ ")``")
 
   (* a clause's premise instantiated: the variables replaced by their terms *)
   fun subst (env : (string * exp) list, e : exp) : exp =
@@ -94,6 +94,7 @@ struct
           | If (c, a, b) => If (go c, go a, go b) | Let (x, a, b) => Let (x, go a, go b) | Lam (ps, b) => Lam (ps, go b)
           | Eq (a, b) => Eq (go a, go b) | Ne (a, b) => Ne (go a, go b) | And (a, b) => And (go a, go b) | Or (a, b) => Or (go a, go b)
           | Not a => Not (go a) | Imp (a, b) => Imp (go a, go b) | All (q, l, b) => All (q, go l, go b) | Ex (vs, b) => Ex (vs, go b)
+          | Ann (a, t) => Ann (go a, t)
           | _ => e
     in go e end
 
@@ -124,7 +125,8 @@ struct
         case List.find (fn (w, _) => w = v) bound of
           SOME (_, (m, t)) => (Pr.curSem := sem; value (Pr.htyOfMeta (sem, m), t))
         | NONE => fail ("rule " ^ label ^ ": no binding for the variable " ^ v)
-      val env = List.map (fn (v, ty) => (v, instOf (v, ty))) (#vars clause)
+      (* every instantiation carries its type: a value alone may be polymorphic (Dom [] of an empty binding) where the rule's is not *)
+      val env = List.map (fn (v, ty) => (v, Ann (instOf (v, ty), ty))) (#vars clause)
       (* the premises: a judgement premise takes the next kid, a side condition is evaluated *)
       val kidNames = ref (List.map node kids)
       fun nextKid () = (case !kidNames of k :: rest => (kidNames := rest; k) | [] => fail ("rule " ^ label ^ ": a premise without a derivation"))
@@ -195,7 +197,7 @@ struct
         "(* a side condition, evaluated; a kid's theorem fitted to the premise it discharges (both evaluated); a generator *)",
         "fun by_eval tm = EQT_ELIM (EVAL tm);",
         "fun fit tm th = EQ_MP (SYM (EVAL tm)) (CONV_RULE EVAL th);",
-        "fun gen tm taus = prove (tm, REWRITE_TAC [generalises_def] THEN EXISTS_TAC taus THEN EVAL_TAC);",
+        "fun gen tm taus = prove (tm, REWRITE_TAC [scheme_of_Type_def, generalises_def] THEN EXISTS_TAC taus THEN EVAL_TAC);",
         "",
         "(* the environment values of the derivation, each once *)",
         ""]

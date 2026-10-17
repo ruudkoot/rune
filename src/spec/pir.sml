@@ -37,6 +37,7 @@ struct
     | Eq of exp * exp | Ne of exp * exp | And of exp * exp | Or of exp * exp | Not of exp | Imp of exp * exp
     | All of pat * exp * exp          (* every element of a list satisfies: EVERY / forallb / Forall *)
     | Ex of (string * ty) list * exp  (* there exist (a proposition) *)
+    | Ann of exp * ty                 (* a term with its type (the replay's instantiations) *)
 
   datatype sort = Fun | Bool | Prop   (* of a defined operation: data, a computable boolean, a proposition *)
 
@@ -239,6 +240,7 @@ struct
            | (Lean, true) => "(List.Forall (fun " ^ pat (p, q) ^ " => " ^ pr b ^ ") " ^ ex l ^ ")"
            | (Lean, false) => "(List.all " ^ ex l ^ " (fun " ^ pat (p, q) ^ " => " ^ pr b ^ "))"
            | (Isabelle, _) => "(list_all (\\<lambda>" ^ pat (p, q) ^ ". " ^ pr b ^ ") " ^ ex l ^ ")")
+      | Ann (a, t) => "(" ^ pr a ^ " : " ^ ty (p, t) ^ ")"
       | Ex (vs, b) =>
           (case p of
              HOL => "(?" ^ String.concatWith " " (List.map (fn (v, _) => v) vs) ^ ". " ^ pr b ^ ")"
@@ -297,8 +299,9 @@ struct
     | Lean => "abbrev " ^ n ^ " : Type := " ^ ty (p, t) ^ "\n"
     | Isabelle => "type_synonym " ^ tyNameIn (p, n) ^ " = \"" ^ ty (p, t) ^ "\"\n"
 
+  (* HOL4 has no signature for a definition and generalises an unconstrained type, so every parameter is annotated *)
   fun params (p : prover, ps : (string * ty) list) : string =
-    String.concat (List.map (fn (v, t) => case p of HOL => " " ^ v | Isabelle => " " ^ varOf (p, v) | _ => " (" ^ varOf (p, v) ^ " : " ^ ty (p, t) ^ ")") ps)
+    String.concat (List.map (fn (v, t) => case p of Isabelle => " " ^ varOf (p, v) | _ => " (" ^ varOf (p, v) ^ " : " ^ ty (p, t) ^ ")") ps)
   fun finalRes (t : ty) = (case t of TFun (_, r) => finalRes r | _ => t)
   fun isBool (t : ty) = (case finalRes t of TName "bool" => true | _ => false)
   fun resOf (p : prover, name : string, t : ty) : string =
@@ -319,7 +322,9 @@ struct
 
   (* the equations of a recursive function: the pattern at the main parameter, the names at the others *)
   fun eqnLhs (p : prover, f : fdef, q : pat) : string =
-    #name f ^ String.concat (List.map (fn (i, (v, _)) => " " ^ (if i = #main f then (case q of PW => varOf (p, v) | _ => pat (p, q)) else varOf (p, v))) (ListPair.zip (List.tabulate (List.length (#params f), fn i => i), #params f)))
+    #name f ^ String.concat (List.map (fn (i, (v, t)) =>
+      let val x = if i = #main f then (case q of PW => varOf (p, v) | _ => pat (p, q)) else varOf (p, v)
+      in case p of HOL => " (" ^ x ^ " : " ^ ty (p, t) ^ ")" | _ => " " ^ x end) (ListPair.zip (List.tabulate (List.length (#params f), fn i => i), #params f)))
   (* does the expression mention one of the names *)
   fun mentions (names : string list, e : exp) : bool =
     case e of
@@ -335,6 +340,7 @@ struct
     | And (a, b) => mentions (names, a) orelse mentions (names, b) | Or (a, b) => mentions (names, a) orelse mentions (names, b)
     | Not a => mentions (names, a) | Imp (a, b) => mentions (names, a) orelse mentions (names, b)
     | All (_, l, b) => mentions (names, l) orelse mentions (names, b) | Ex (_, b) => mentions (names, b)
+    | Ann (a, _) => mentions (names, a)
     | _ => false
   (* the strongly connected components of a group's call graph, dependencies first: HOL4 and Isabelle define a
      block of functions together only when they are mutually recursive *)
@@ -394,6 +400,7 @@ struct
               | And (a, b) => And (inlineAux a, inlineAux b) | Or (a, b) => Or (inlineAux a, inlineAux b)
               | Not a => Not (inlineAux a) | Imp (a, b) => Imp (inlineAux a, inlineAux b)
               | All (q, l, b) => All (q, inlineAux l, inlineAux b) | Ex (vs, b) => Ex (vs, inlineAux b)
+              | Ann (a, t) => Ann (inlineAux a, t)
               | _ => e
               end
             and innerFix (a : fdef) : string = innerFixExcept ([], a)
