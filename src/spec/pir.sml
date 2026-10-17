@@ -169,7 +169,7 @@ struct
       | A ("existsList", [f, l]) => lifted (case p of HOL => "(EXISTS " ^ ex f ^ " " ^ ex l ^ ")" | Rocq => "(existsb " ^ ex f ^ " " ^ ex l ^ ")" | Lean => "(List.any " ^ ex l ^ " " ^ ex f ^ ")" | Isabelle => "(list_ex " ^ ex f ^ " " ^ ex l ^ ")")
       | A ("zip", [a, b]) => (case p of HOL => "(ZIP (" ^ ex a ^ ", " ^ ex b ^ "))" | Rocq => "(combine " ^ ex a ^ " " ^ ex b ^ ")" | Lean => "(List.zip " ^ ex a ^ " " ^ ex b ^ ")" | Isabelle => "(zip " ^ ex a ^ " " ^ ex b ^ ")")
       | A ("length", [l]) => "(" ^ (case p of HOL => "LENGTH" | Rocq => "List.length" | Lean => "List.length" | Isabelle => "length") ^ " " ^ ex l ^ ")"
-      | A ("append", [a, b]) => "(" ^ ex a ^ (case p of Isabelle => " @ " | _ => " ++ ") ^ ex b ^ ")"
+      | A ("append", [a, b]) => (case p of Isabelle => "(" ^ ex a ^ " @ " ^ ex b ^ ")" | Rocq => "(" ^ ex a ^ " ++ " ^ ex b ^ ")%list" | _ => "(" ^ ex a ^ " ++ " ^ ex b ^ ")")
       | A ("flat", [l]) => "(" ^ (case p of HOL => "FLAT" | Rocq => "List.concat" | Lean => "List.flatten" | Isabelle => "concat") ^ " " ^ ex l ^ ")"
       | A ("rev", [l]) => "(" ^ (case p of HOL => "REVERSE" | Rocq => "rev" | Lean => "List.reverse" | Isabelle => "rev") ^ " " ^ ex l ^ ")"
       | A ("ltNat", [a, b]) => (case (p, prop) of (Rocq, false) => "(Nat.ltb " ^ ex a ^ " " ^ ex b ^ ")" | _ => "(" ^ ex a ^ " < " ^ ex b ^ ")")
@@ -177,6 +177,7 @@ struct
       | A ("snd", [a]) => "(" ^ (case p of HOL => "SND" | Lean => "Prod.snd" | _ => "snd") ^ " " ^ ex a ^ ")"
       | A ("memSet", [x, s]) => (case p of HOL => "(MEM " ^ ex x ^ " " ^ ex s ^ ")" | _ => lifted' (p, prop, "memSet", [x, s]))
       | A ("notin", [x, s]) => (case p of HOL => "(~MEM " ^ ex x ^ " " ^ ex s ^ ")" | _ => lifted' (p, prop, "notin", [x, s]))
+      | A ("subsetSet", [a, b]) => (case p of HOL => "(subsetSet " ^ ex a ^ " " ^ ex b ^ ")" | _ => lifted' (p, prop, "subsetSet", [a, b]))
       | A (f, args) => (case sortOf f of Bool => lifted (app (f, args)) | _ => app (f, args))
       | S s => strLit (p, s)
       | N n => Int.toString n
@@ -237,7 +238,7 @@ struct
              (HOL, _) => "(EVERY (\\" ^ pat (p, q) ^ ". " ^ pr b ^ ") " ^ ex l ^ ")"
            | (Rocq, true) => "(Forall (fun " ^ lamPat (p, q) ^ " => " ^ pr b ^ ") " ^ ex l ^ ")"
            | (Rocq, false) => "(forallb (fun " ^ lamPat (p, q) ^ " => " ^ pr b ^ ") " ^ ex l ^ ")"
-           | (Lean, true) => "(List.Forall (fun " ^ pat (p, q) ^ " => " ^ pr b ^ ") " ^ ex l ^ ")"
+           | (Lean, true) => "(\226\136\128 x_ \226\136\136 " ^ ex l ^ ", (fun " ^ pat (p, q) ^ " => " ^ pr b ^ ") x_)"
            | (Lean, false) => "(List.all " ^ ex l ^ " (fun " ^ pat (p, q) ^ " => " ^ pr b ^ "))"
            | (Isabelle, _) => "(list_all (\\<lambda>" ^ pat (p, q) ^ ". " ^ pr b ^ ") " ^ ex l ^ ")")
       | Ann (a, t) => "(" ^ pr a ^ " : " ^ ty (p, t) ^ ")"
@@ -286,7 +287,8 @@ struct
         (if List.length ds > 1 then "mutual\n" else "") ^
         String.concat (List.map (fn d => "inductive " ^ tyNameIn (p, #name d) ^ (if List.null (#tyvars d) then "" else " (\206\177 : Type)") ^ " : Type\n  | " ^ String.concatWith "\n  | " (ctorsOf (p, d)) ^ "\n") ds) ^
         (if List.length ds > 1 then "end\n" else "") ^
-        "open " ^ String.concatWith " " (List.map (fn d => tyNameIn (p, #name d)) ds) ^ "\n"
+        (* the constructors unqualified, in this file and in the files importing it (open is file-local) *)
+        String.concat (List.map (fn d => "export " ^ tyNameIn (p, #name d) ^ " (" ^ String.concatWith " " (List.map #1 (#ctors d)) ^ ")\n") ds)
     | Isabelle =>
         String.concat (List.map (fn d => if #comment d = "" then "" else "text \\<open>" ^ #comment d ^ "\\<close>\n") ds) ^
         "datatype " ^ String.concatWith "\nand " (List.map (fn d => (if List.null (#tyvars d) then "" else "'a ") ^ tyNameIn (p, #name d) ^ " =\n    " ^ String.concatWith "\n  | " (ctorsOf (p, d))) ds) ^ "\n"
@@ -300,8 +302,23 @@ struct
     | Isabelle => "type_synonym " ^ tyNameIn (p, n) ^ " = \"" ^ ty (p, t) ^ "\"\n"
 
   (* HOL4 has no signature for a definition and generalises an unconstrained type, so every parameter is annotated *)
+  fun tyVarsOf (t : ty) : string list =
+    case t of
+      TVar a => [a]
+    | TList t => tyVarsOf t | TOpt t => tyVarsOf t | TOut t => tyVarsOf t
+    | TProd ts => List.concat (List.map tyVarsOf ts)
+    | TFun (ts, r) => List.concat (List.map tyVarsOf ts) @ tyVarsOf r
+    | TName _ => []
+  (* Rocq and Lean bind a type variable of a definition as an implicit argument before the parameters *)
+  fun tyBinders (p : prover, ps : (string * ty) list) : string =
+    let val vs = List.foldl (fn (a, acc) => if List.exists (fn b => b = a) acc then acc else acc @ [a]) [] (List.concat (List.map (fn (_, t) => tyVarsOf t) ps))
+    in case p of
+         Rocq => String.concat (List.map (fn a => " {" ^ ty (p, TVar a) ^ " : Type}") vs)
+       | Lean => String.concat (List.map (fn a => " {" ^ ty (p, TVar a) ^ " : Type}") vs)
+       | _ => ""
+    end
   fun params (p : prover, ps : (string * ty) list) : string =
-    String.concat (List.map (fn (v, t) => case p of Isabelle => " " ^ varOf (p, v) | _ => " (" ^ varOf (p, v) ^ " : " ^ ty (p, t) ^ ")") ps)
+    tyBinders (p, ps) ^ String.concat (List.map (fn (v, t) => case p of Isabelle => " " ^ varOf (p, v) | _ => " (" ^ varOf (p, v) ^ " : " ^ ty (p, t) ^ ")") ps)
   fun finalRes (t : ty) = (case t of TFun (_, r) => finalRes r | _ => t)
   fun isBool (t : ty) = (case finalRes t of TName "bool" => true | _ => false)
   fun resOf (p : prover, name : string, t : ty) : string =
@@ -408,7 +425,8 @@ struct
               "fix " ^ #name a ^ params (p, #params a) ^ " {struct " ^ mainName a ^ "} : " ^ resOf (p, #name a, #res a) ^ " := " ^
               "match " ^ mainName a ^ " with" ^ String.concat (List.map (fn (q, b) => " | " ^ pat (p, q) ^ " => " ^ exp (p, propOf a, inlineAuxExcept (#name a :: except, b))) (#eqs a)) ^ " end"
             val mainNames = List.map #name mains
-            val recursive = List.exists (fn f => List.exists (fn (_, b) => mentions (mainNames, b)) (#eqs f)) mains
+            (* recursive when a main function is called from the group, directly or from an inlined auxiliary *)
+            val recursive = List.exists (fn f => List.exists (fn (_, b) => mentions (mainNames, b)) (#eqs f)) fs
             fun mainDef (f : fdef) =
               #name f ^ params (p, #params f) ^ (if recursive then " {struct " ^ mainName f ^ "}" else "") ^ " : " ^ resOf (p, #name f, #res f) ^ " :=\n  match " ^ mainName f ^ " with" ^
               String.concat (List.map (fn (q, b) => "\n  | " ^ pat (p, q) ^ " => " ^ exp (p, propOf f, inlineAux b)) (#eqs f)) ^ "\n  end"
@@ -425,7 +443,7 @@ struct
     case p of
       HOL => "val _ = new_constant (\"" ^ name ^ "\", ``:" ^ sigTy (p, args, res) ^ "``);\n"
     | Rocq => "Parameter " ^ name ^ " : " ^ sigTy (p, args, res) ^ ".\n"
-    | Lean => "opaque " ^ name ^ " : " ^ sigTy (p, args, res) ^ "\n"
+    | Lean => "axiom " ^ name ^ " : " ^ sigTy (p, args, res) ^ "\n"
     | Isabelle => "consts " ^ name ^ " :: \"" ^ sigTy (p, args, res) ^ "\"\n"
 
   (* an inductive block: the clause names are the theorems of the replay (HOL4: rule_N saved from the conjuncts) *)

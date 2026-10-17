@@ -1036,7 +1036,7 @@ struct
   val boolOps = ["same_tyname", "tyvar_admits_eq", "admits_eq_Type", "admits_eq_Row", "admits_eq_Types", "admits_eq_TypeFcn", "wellformed_TyStr", "wellformed_TyEnv", "wellformed_Env", "wellformed_StrEnv",
                  "respects_entry", "respects_TyStr", "respects_TyEnv", "maximises_TyEnv", "nonexpansive_exp", "nonexpansive_atexp", "nonexpansive_exprow", "conexp", "conexp_atexp",
                  "pat_binds", "atpat_binds", "patrow_binds", "val_is_con_app", "val_is_exn_app", "is_pack", "tyname_equality", "existsList", "is_tyname_fcn", "str_lt", "lab_lt",
-                 "every_true", "is_fail", "is_val", "subsetSet", "memb", "tyvars_in"]
+                 "every_true", "is_fail", "is_val", "memb", "tyvars_in"]   (* subsetSet, memSet, notin: the prelude's (Props in Rocq and Lean) *)
   val propOps = ["generalises", "scheme_generalises", "enriches", "enriches_StrEnv", "enriches_entry", "enriches_TyStr", "cutdown_DEnv", "cutdown_DStrEnv", "sig_instance", "funsig_instance", "sig_match", "funsig_match"]
 
   fun operations () : decl list =
@@ -1293,8 +1293,7 @@ struct
                     (PC ("Pat_longvid_atpat", [PV "lv", PV "a"]), app "atpat_binds" [v "a"]),
                     (PC ("Pat_pat_vid_pat", [PV "p1", PV "vid", PV "p2"]), app "append" [app "pat_binds" [v "p1"], app "pat_binds" [v "p2"]]),
                     (PC ("Pat_pat_colon_ty", [PV "p'", PV "ty"]), app "pat_binds" [v "p'"]),
-                    (PC ("Pat_vid_colon_ty_as_pat", [PV "vid", PV "oty", PV "p'"]), Cons (v "vid", app "pat_binds" [v "p'"])),
-                    (PW, nil')]),
+                    (PC ("Pat_vid_colon_ty_as_pat", [PV "vid", PV "oty", PV "p'"]), Cons (v "vid", app "pat_binds" [v "p'"]))]),
              rec' ("atpat_binds", [("a", tn "atpat")], 0, lst str,
                    [(PC ("Atpat_longvid", [PV "lv"]), If (Eq (app "fst" [v "lv"], nil'), L [app "snd" [v "lv"]], nil')),
                     (PC ("Atpat_lb_patrow_rb", [PSome (PV "r")]), app "patrow_binds" [v "r"]),
@@ -1552,6 +1551,8 @@ struct
       val dblocks = datatypeBlocks (objectClasses @ phraseClasses)
       (* ---- SpecObj ---- *)
       val idDecls = List.map (fn c => DAbbrev (tyNameOf c, tyFull (HC c))) idClasses
+      (* the atom classes (ExName, Addr; TyVar a string) are abbreviations too: a clause's variable is typed by its class *)
+      val atomDecls = List.map (fn c => DAbbrev (tyNameOf c, tyFull (HC c))) (List.filter (fn c => defOf c = SOME DAtom) objectClasses)
       val outcomeDecl = DTypes [{name = "outcome", tyvars = ["a"], comment = "the outcomes of 6.7: a value, a packet (the exception convention), FAIL (a failing match)",
                                  ctors = [("Out_val", [TVar "a"]), ("Out_pack", [TName "pack"]), ("Out_fail", [])]}]
       val abbrevs = List.filter isAbbrev objectClasses
@@ -1560,7 +1561,7 @@ struct
       (* the abbreviations after the datatypes they stand on: emitted after every block that defines a datatype they reach *)
       val abbrevDecls = List.map (fn c => DAbbrev (tyNameOf c, tyFull (HC c))) abbrevs
       val objDecls =
-        idDecls @
+        idDecls @ atomDecls @
         (* the datatypes, the outcome sum once pack exists; the abbreviations after the datatypes *)
         List.concat (List.map (fn b => blockDecls b @ (if mem ("Pack", b) then [outcomeDecl] else [])) dblocks) @
         (if List.exists (fn b => mem ("Pack", b)) dblocks then [] else [outcomeDecl]) @

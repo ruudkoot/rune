@@ -65,9 +65,9 @@ def plusMapN {ν : Type} (f g : List (Nat × ν)) : List (Nat × ν) := plusMapB
 def inDom {κ ν : Type} (k : κ) (m : List (κ × ν)) : Prop := k ∈ Dom m
 
 /-! ## strings and the fresh type variables of 4.4's eta-conversion -/
-def take2 (s : String) : String := s.take 2
+def take2 (s : String) : String := String.ofList (s.toList.take 2)
 def strcat (a b : String) : String := a ++ b
-def fresh_tyvars (n : Nat) : List String := (List.range n).map (fun i => "'" ++ String.mk (List.replicate (i + 1) 'x'))
+def fresh_tyvars (n : Nat) : List String := (List.range n).map (fun i => "'" ++ String.ofList (List.replicate (i + 1) 'x'))
 
 /-! ## the shape of the sanity lemmas the backend may emit; the proofs are not part of the export -/
 theorem lookupMap_cons_same {κ ν : Type} [DecidableEq κ] (rest : List (κ × ν)) (k : κ) (v : ν) :
