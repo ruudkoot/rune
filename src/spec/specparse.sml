@@ -191,6 +191,7 @@ struct
   (* ---- positions ---- *)
   val curToks : toks ref = ref (Vector.fromList [])
   val curFile : Source.file option ref = ref NONE
+  val lastTree : E.tree option ref = ref NONE          (* the tree of the last parse (exhibits, below) *)
   fun tokAt i = #1 (Vector.sub (!curToks, i))
   fun spanAt i = #2 (Vector.sub (!curToks, i))
   fun offsetAt i = if i < Vector.length (!curToks) then #start (spanAt i) else (case !curFile of SOME f => String.size (#text f) | NONE => 0)
@@ -430,10 +431,11 @@ struct
       Con ("patrow/lab = pat <, patrow>", [_, p, oo]) => patVars p @ (case deref oo of Con ("<>", [r']) => rowVars r' | _ => [])
     | _ => []
 
+  (* restriction 2.9.reserved over a valbind; 2.9.bindings is checked over the derivation, where identifier status is known
+     (specexhaust.sml, duplicateBinding) *)
   fun checkValBinds (pos, binds : (term * term) list) =
     let val vars = List.concat (List.map (fn (p, _) => patVars p) binds)
-        val _ = List.app (fn (v, vpos) => if List.exists (fn r => r = v) F.reservedVids then reject (vpos, "'" ^ v ^ "' cannot be rebound") else ()) vars
-    in case F.dupOf (List.map #1 vars) of SOME v => reject (pos, "duplicate variable '" ^ v ^ "' in val declaration") | NONE => () end
+    in List.app (fn (v, vpos) => if List.exists (fn r => r = v) F.reservedVids then reject (vpos, "'" ^ v ^ "' cannot be rebound") else ()) vars end
 
   (* the type variables of a type term *)
   fun tyTyvars (t : term) : string list =
@@ -445,8 +447,12 @@ struct
     | Con (c, args) => if String.isPrefix "ty/" c orelse String.isPrefix "tyrow/" c orelse c = "tys" then List.concat (List.map tyTyvars args) else List.concat (List.map tyTyvars args)
     | _ => []
   fun checkTyvarseq (pos, tvs : string list) = (case F.dupOf tvs of SOME v => reject (pos, "duplicate type variable " ^ v) | NONE => ())
+  (* restriction 4.4.closed in the sml97 layer's form (the tyvarseq alone) or the Rune layer's 4.4.scoped (a scoped variable
+     too); reading 2.9.exn-tyvars for an exbind (fromast.sml has the readings' flags) *)
   fun checkClosed (tvs : string list, t : term) =
-    List.app (fn v => if List.exists (fn w => w = v) tvs orelse F.inScope v then () else reject (posOr (t, 0), "unbound type variable " ^ v)) (tyTyvars t)
+    List.app (fn v => if List.exists (fn w => w = v) tvs orelse (!F.closedScoped andalso F.inScope v) then () else reject (posOr (t, 0), "unbound type variable " ^ v)) (tyTyvars t)
+  fun checkExbindTyvars (t : term) =
+    if !F.exnTyvarsBound then List.app (fn v => if F.inScope v then () else reject (posOr (t, 0), "unbound type variable " ^ v)) (tyTyvars t) else ()
   fun tyvarNames (tvs : term) : string list = (case deref tvs of Con ("tys", vs) => List.map (fn v => (case deref v of Con ("tyvar", [Str s]) => s | _ => "")) vs | _ => [])
 
   (* the bindings of a typbind / datbind / exbind chain *)
@@ -473,6 +479,11 @@ struct
     case deref t of
       Con ("exbind/vid <of ty> <and exbind>", [v, _, oo]) => (Pretty.id v, posOr (t, 0)) :: (case deref oo of Con ("<>", [r]) => exbinds r | _ => [])
     | Con ("exbind/vid = longvid <and exbind>", [v, _, oo]) => (Pretty.id v, posOr (t, 0)) :: (case deref oo of Con ("<>", [r]) => exbinds r | _ => [])
+    | _ => []
+  fun exbindTys (t : term) : term list =       (* the `of ty` types of an exbind chain *)
+    case deref t of
+      Con ("exbind/vid <of ty> <and exbind>", [_, ot, oo]) => (case deref ot of Con ("<>", [ty]) => [ty] | _ => []) @ (case deref oo of Con ("<>", [r]) => exbindTys r | _ => [])
+    | Con ("exbind/vid = longvid <and exbind>", [_, _, oo]) => (case deref oo of Con ("<>", [r]) => exbindTys r | _ => [])
     | _ => []
 
   fun checkTypbinds (pos, tbs) =
@@ -699,7 +710,9 @@ struct
         | "dec/abstype datbind with dec end" =>
             (if List.null (!lazyPending) then () else (lazyPending := []; reject (pos, "not supported by the oracle: abstype lazy (spec/ext/lazy.rs gives no such form)"));
              checkDatbinds (pos, datbinds (List.hd args)); raw)
-        | "dec/exception exbind" => (checkExbinds (pos, exbinds (List.hd args)); List.app (fn (n, _) => lazyShadow n) (exbinds (List.hd args)); raw)
+        | "dec/exception exbind" =>
+            (checkExbinds (pos, exbinds (List.hd args)); List.app checkExbindTyvars (exbindTys (List.hd args));
+             List.app (fn (n, _) => lazyShadow n) (exbinds (List.hd args)); raw)
         (* the constructor forms of the lazy layer, rewritten where a lazy constructor is used *)
         | "atexp/longvid" => (case lazyLookup (List.hd args) of SOME (twin, hasArg) => lazyConExp (pos, List.hd args, twin, hasArg) | NONE => raw)
         | "atpat/longvid" => (case lazyLookup (List.hd args) of SOME (twin, _) => lazyConAtpat (pos, List.hd args, twin) | NONE => raw)
@@ -1214,22 +1227,25 @@ struct
     in if isPatTerm t then (if isPositioned t then t else withPos (posOfTree a, t)) else withPos (posOfTree a, con ("pat/atpat", [t])) end
 
   (* ---- the program: Chapter 8's topdecs, each converted on demand (the driver catches a rejection per topdec).
-     A topdec of the book is a chain, strdec <topdec>: the driver runs every declaration of the chain as a topdec of its
-     own, `topdec ;`, as it did with Rune's parser (every declaration settles on its own: readings E.default and
-     4.11.records, and 8.batch stops at the one that fails); the book's one topdec for a chain without `;` is the
-     interactive reading's line. ---- *)
+     A topdec of the book is a chain, strdec <topdec> (Figure 8), and the members of a chain are the declarations
+     between two semicolons: each member is converted as a topdec of its own (every member settles on its own: readings
+     E.default and 4.11.records at the end of the top-level declaration, as HaMLet and Rune read it under the `level`
+     line of the parsing section) and flagged when it continues the chain of the member before it, so that the driver
+     nests the chain back as the book's one topdec: rule 187 then fails the chain as a whole when a member does not
+     elaborate (the corpus's pedantic_rule187_extension), and rule 188 discards the chain's effect when one raises. ---- *)
   datatype topdecTree = TopStr of E.tree | TopSig of E.tree | TopFun of E.tree | TopExp of E.tree   (* a strdec, sigdec, fundec, or `exp ;` (Figure 18) *)
-  fun topdecsOf (t : E.tree) : topdecTree list =
+  fun topdecsOf (t : E.tree) : (bool * topdecTree) list =       (* each with whether it continues the chain before it *)
     let val ss = slots t
         fun rest cls = (case optSlot (ss, 0) of SOME (SOME inner) => topdecsOf (phrase (inner, cls)) | _ => [])
         fun isEmpty (E.Node (_, s, e, _)) = s = e | isEmpty _ = false
+        fun continuing ds = (case ds of (_, d) :: more => (true, d) :: more | [] => [])
     in
       case nameOf t of
         "program/topdec ; <program>" => topdecsOf (phrase (ss, "topdec")) @ rest "program"
-      | "program/exp ; <program>" => TopExp (phrase (ss, "exp")) :: rest "program"
-      | "topdec/strdec <topdec>" => let val sd = phrase (ss, "strdec") in (if isEmpty sd then [] else [TopStr sd]) @ rest "topdec" end
-      | "topdec/sigdec <topdec>" => TopSig (phrase (ss, "sigdec")) :: rest "topdec"
-      | "topdec/fundec <topdec>" => TopFun (phrase (ss, "fundec")) :: rest "topdec"
+      | "program/exp ; <program>" => (false, TopExp (phrase (ss, "exp"))) :: rest "program"
+      | "topdec/strdec <topdec>" => let val sd = phrase (ss, "strdec") in if isEmpty sd then rest "topdec" else (false, TopStr sd) :: continuing (rest "topdec") end
+      | "topdec/sigdec <topdec>" => (false, TopSig (phrase (ss, "sigdec"))) :: continuing (rest "topdec")
+      | "topdec/fundec <topdec>" => (false, TopFun (phrase (ss, "fundec"))) :: continuing (rest "topdec")
       | _ => raise Fail ("topdecsOf: " ^ nameOf t)
     end
 
@@ -1283,15 +1299,16 @@ struct
             val tok = if k < #n p then Token.toString (tokAt k) else "<eof>"
         in raise Syntax (offsetAt k, "syntax error: unexpected '" ^ tok ^ "'") end
       else if c <> 1 then let val (pos, msg) = ambiguity p in raise Syntax (pos, msg) end
-      else (case treeOf (p, 0) of SOME t => (t, toks, fix, fixAfter) | NONE => raise Syntax (0, "syntax error: no tree"))
+      else (case treeOf (p, 0) of SOME t => (lastTree := SOME t; (t, toks, fix, fixAfter)) | NONE => raise Syntax (0, "syntax error: no tree"))
     end
 
-  (* parse a file: the topdecs as thunks (each may raise Rejected), and the fixity environment after it *)
-  fun parseFile (file : Source.file, fix0 : fixenv) : (unit -> term) list * fixenv =
+  (* parse a file: the topdecs as thunks (each may raise Rejected), each flagged when it continues the chain of the
+     one before it (topdecsOf), and the fixity environment after the file *)
+  fun parseFile (file : Source.file, fix0 : fixenv) : (bool * (unit -> term)) list * fixenv =
     let
       val (tree, toks, fix, fixAfter) = parseTree (file, fix0)
       val tds = topdecsOf tree
-    in (List.map (fn td => fn () => (curToks := toks; curFile := SOME file; curFix := fix; topdecTerm td)) tds, fixAfter) end
+    in (List.map (fn (cont, td) => (cont, fn () => (curToks := toks; curFile := SOME file; curFix := fix; topdecTerm td))) tds, fixAfter) end
 
   (* ---- --parse-report: the counts under the grammar and after each declared filter; the known ambiguities ---- *)
   val cases : (string * string * string) list = [
@@ -1386,4 +1403,11 @@ struct
                                  | NONE => ())
                               else ()) detectors
     in ok end
+
+  (* the cases of Appendix B the last parsed program exhibits (--parse-compare prints them; tests/spec/parse-compare.sh
+     collects them into tests/spec/appendix-b-exhibits.txt, which --deviations reads for docs/generated/spec/appendix-b.md) *)
+  fun exhibits () : string list =
+    (case !lastTree of
+       SOME t => List.mapPartial (fn (code, d) => if d t then SOME code else NONE) detectors
+     | NONE => [])
 end

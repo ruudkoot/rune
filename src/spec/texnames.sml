@@ -36,7 +36,7 @@ struct
           | go (k :: ks) = (case List.find (fn e => #kind e = k andalso #name e = name) (!entries) of SOME e => SOME e | NONE => go ks)
     in go kinds end
 
-  (* an entry set as words (`text' in the map, or one of the \hbox{$X$ ...} shapes the backend lays out itself) *)
+  (* an entry set as words (`text` in the map, or one of the \hbox{$X$ ...} shapes the backend lays out itself) *)
   fun isText (e : entry) =
     (#where_ e = "text" andalso not (String.isPrefix "\\" (#latex e)) andalso not (String.isPrefix "{" (#latex e)))
     orelse String.isPrefix "\\hbox{$" (#latex e) orelse String.isPrefix "\\mbox{$" (#latex e)
@@ -50,8 +50,8 @@ struct
   val basisKinds = ["basis", "const", "status", "metavar", "rel", "op", "object", "idclass", "class", "idclassname", "glue", "symbol"]
 
   (* ---------- decorated names ---------- *)
-  (* tau' -> \tau', VE1 -> \VE_{1}, taui -> \tau_{i}, atpat1n -> \atpat_{1n}, tau^(k) -> \tau^{(k)}, B_STAT^(1) -> \Bstat^{(1)},
-     v'/p/FAIL -> \V'/\p/\FAIL: the map's `deco' lines.  NONE when no line of the map fits the base name. *)
+  (* tau' to \tau', VE1 -> \VE_{1}, taui -> \tau_{i}, atpat1n -> \atpat_{1n}, tau^(k) -> \tau^{(k)}, B_STAT^(1) -> \Bstat^{(1)},
+     v'/p/FAIL -> \V'/\p/\FAIL: the map's `deco` lines.  NONE when no line of the map fits the base name. *)
   fun stripSuffix (s, suf) = if String.isSuffix suf s andalso String.size s > String.size suf then SOME (String.substring (s, 0, String.size s - String.size suf)) else NONE
   fun decorateOpt (kinds : string list, n : string) : (string * entry) option =
     case find (kinds, n) of
@@ -86,8 +86,8 @@ struct
     case decorateOpt (kinds, n) of SOME x => x | NONE => fail ("latex: no line of " ^ !mapPath ^ " maps the symbol `" ^ n ^ "` (" ^ where_ ^ ")")
 
   (* ---------- options and premises ---------- *)
-  (* the book's option brackets kept as marks: <..> -> Sym "<opt" .. Sym ">opt", <<..>> -> "<<opt" .. ">>opt", <'> -> "'opt";
-     a `<' with no closing `>' is the relation \prec and a `>' not closing an option is \succ (rules 52, 53), as the loader reads them *)
+  (* the book's option brackets kept as marks: <..> -> Sym "<opt" .. Sym ">opt", <<..>> -> "<<opt" .. ">>opt", the primed option to "'opt";
+     a `<` with no closing `>` is the relation \prec and a `>` not closing an option is \succ (rules 52, 53), as the loader reads them *)
   type ltok = P.ltok
   fun bracket (toks : ltok list) : ltok list =
     let

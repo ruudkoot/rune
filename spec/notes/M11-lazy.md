@@ -196,6 +196,21 @@ its `.expected` and give the layer's census as the MLton build does (270
 productions, 36 derived forms read, 5 rewritten in context, 0 loader
 warnings).
 
+**The merge of M10** (`runespec` acb0e17c, Rune's deviations as a layer,
+the static pre-pass and the chain readings) conflicted in two places,
+both kept with both sides' intent: the Makefile's check-spec gains the
+lazy run-ext step and M10's defects-corpus step, and `specparse.sml`'s
+`exception exbind` case runs M10's `checkExbindTyvars` beside the layer's
+shadowing. M10's exhibits list (`tests/spec/appendix-b-exhibits.txt`, the
+Appendix B cases each program exhibits) gains the ten lazy programs, which
+now parse, and `docs/generated/spec/appendix-b.md` with it (343 programs;
+`lazy.val_pattern` among A16's). check-spec after the merge, 250 s wall,
+exit 0: `run-spec: passed 297, failed 0, expected failures 0, skipped 41,
+holes 0`; `parse-compare: identical 334, explained 16, unexplained 0,
+stale 0` (the exhibits list as the parsers exhibit); `run-ext: orpat:
+passed 2, failed 0`; `run-ext: lazy: passed 10, failed 0`; `defects: 39
+programs, 39 as expected, 0 not`.
+
 ## What is open
 
 The HOL4 export of the layer under its labels (M9); `datatype lazy` in a

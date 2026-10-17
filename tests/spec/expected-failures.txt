@@ -2,10 +2,10 @@
 # on (tests/run-spec.sh --expect, which make check-spec passes: a listed
 # program that fails is an expected failure, one that passes fails the run,
 # so that the list cannot rot), each for a reason docs/plans/specification.md
-# files: a reading the Rune layer (spec/rune/rune.rs) leaves to M10, or a gap
-# of the oracle. What is bound to the VM or the operating system by its
+# files: a reading the Rune layer (spec/rune/rune.rs) does not carry, or a
+# gap of the oracle. What is bound to the VM or the operating system by its
 # nature, or too slow for make check, is on tests/spec-skip.txt instead.
+# Empty since M10: ty.record.flex_program passes under the Rune layer's
+# reading 4.11.program.
 #
 #   NAME READING-OR-GAP: what runespec does, and why the book's text allows it
-
-ty.record.flex_program 4.11.records: unresolved flexible record at `fun getX r = #x r`; the book's program context read as the top-level declaration (HaMLet agrees); Rune resolves a generalised row by its later uses; the Rune layer's, M10
