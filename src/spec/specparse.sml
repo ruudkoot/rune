@@ -758,6 +758,8 @@ struct
   and lazyDatatype (pos, db : term, tbs0 : (string list * string * term * int) list, tb0 : term option, plain : term) : term =
     let val pend = !lazyPending
         val _ = lazyPending := []
+        (* the constructors of the strict members shadow lazy ones of their names *)
+        val _ = List.app (fn (_, tc, cs, _) => if List.exists (fn (_, t, _, _, _) => lazyTwin t = tc) pend then () else List.app (fn (c, _, _) => lazyShadow c) cs) (datbinds db)
     in
       if List.null pend then (checkDatbinds (pos, datbinds db); plain)
       else
