@@ -36,8 +36,6 @@ struct
   type stok = {kind : kind, text : string, line : int}
 
   fun isLayout k = (case k of Indent => true | Nl => true | Gap => true | Dashes => true | _ => false)
-  fun kindName k = (case k of Word => "Word" | Num => "Num" | Str => "String" | Sym => "Symbol" | Kw => "Keyword" | RSym => "Symbol" | Turn => "Turn"
-                            | Indent => "Indent" | Nl => "Newline" | Gap => "Gap" | Dashes => "Dashes")
 
   fun isDash l = String.isPrefix "--" (String.concat (String.tokens Char.isSpace l))
   fun isBlank l = String.size (String.concat (String.tokens Char.isSpace l)) = 0

@@ -1244,9 +1244,9 @@ a `.rs` file (a word, a number, a string, a symbol, a reserved word, the
 layout tokens `indent`, `nl`, `gap` and `dashes`, and five the loader
 reads by position or by one of its lists: `lt` and `gt` for the option
 brackets, which a production cannot name since the loader reads `< ... >`
-in a production as an option, `bar` for the alternative separator, which
-separates alternatives, `turn` for `STAT` and `DYN` after a turnstile,
-`inj` for the five words that inject); its
+in a production as an option, `bar` for the alternative separator, `turn`
+for `STAT` and `DYN` after a turnstile, `inj` for the five words that
+inject); its
 `grammar` is the file and every section kind's line forms as the loader
 accepts them, from `spec NAME [extends NAME]` to the three subsections of
 `basis`, with a rule's body as one line of premises separated by gaps,
@@ -1287,7 +1287,9 @@ self-grammar (the trees under the grammar and after each kind of
 declaration, and which of its eight known ambiguities the tree
 exhibits), `--count` the tokens and the time on standard error. Every
 `.rs` file in the tree agrees (`scripts/check-spec-self.sh` groups them
-as the loader loads them and refuses a file it did not check).
+as the loader loads them, skips the specimens of M1 under
+`spec/specimens`, which the loader no longer reads, and refuses any other
+file it did not check).
 
 **What the self-specification does not cover, and why.** The term
 language inside a premise: a premise is a sequence of tokens with
