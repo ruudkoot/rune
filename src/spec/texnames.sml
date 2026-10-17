@@ -115,7 +115,7 @@ struct
   fun isOptOpen t = t = Sym "<opt" orelse t = Sym "<<opt"
   fun isOptClose t = t = Sym ">opt" orelse t = Sym ">>opt"
 
-  (* a premise line into its premises: split at the gaps (two or more spaces), `(1 <= i <= k)' glued to the premise before it *)
+  (* a premise line into its premises: split at the gaps (two or more spaces), `(1 <= i <= k)` glued to the premise before it *)
   fun splitPremises (toks : ltok list) : tok list list =
     let
       fun go ([], cur, acc) = List.rev (if List.null cur then acc else List.rev cur :: acc)
@@ -143,9 +143,9 @@ struct
     | "{" => "\\ttlbrace" | "}" => "\\ttrbrace" | "..." => ml "..." | "->" => "\\boxml{->}"
     | _ => (case find (["keyword"], s) of SOME e => #latex e | NONE => ml s)
 
-  (* the tokens of a phrase, each as the map sets it; `...' between two metavariables is the ellipsis of a sequence *)
+  (* the tokens of a phrase, each as the map sets it; `...` between two metavariables is the ellipsis of a sequence *)
   fun phraseToks (toks : tok list, where_ : string) : string list =
-    let (* `...' is the wildcard of a record (alone, or before the closing brace); elsewhere the ellipsis of a sequence *)
+    let (* `...` is the wildcard of a record (alone, or before the closing brace); elsewhere the ellipsis of a sequence *)
         fun go [] = []
           | go (Sym "..." :: rest) = (case rest of Sym "}" :: _ => ml "..." | _ => "$\\cdots$") :: go rest
           | go (Id n :: rest) =
@@ -182,7 +182,7 @@ struct
     | "==>" => "\\Longrightarrow" | "#" => "\\ml{\\#}" | "_" => "\\ml{\\_}" | "$" => "\\ml{\\$}" | "~" => "\\NEG" | "!" => "\\,!\\,"
     | _ => fail ("latex: the symbol `" ^ s ^ "` has no rendering")
 
-  (* the pieces of an object expression; a word the map lacks is an error, or text when `lenient' (the prose contexts) *)
+  (* the pieces of an object expression; a word the map lacks is an error, or text when `lenient` (the prose contexts) *)
   fun objPieces (kinds : string list, lenient : bool, toks : tok list, where_ : string) : piece list =
     let
       fun ident (n, depth) : piece =
@@ -240,7 +240,7 @@ struct
         fun seg s = (case s of Tx _ :: _ => String.concatWith " " (List.map (fn Tx x => x | M x => x) s) | _ => "$" ^ math (List.map (fn M x => x | Tx x => x) s) ^ "$")
     in if hasText then "\\hbox{" ^ String.concatWith " " (List.map seg ss) ^ "}" else math (List.map (fn M x => x | Tx x => x) ps) end
 
-  (* a side condition: `= {}' at its end is the empty set, not the empty map *)
+  (* a side condition: `= {}` at its end is the empty set, not the empty map *)
   fun sideCondition (toks : tok list, where_ : string) : string =
     let fun rewrite (Sym "=" :: Sym "{" :: Sym "}" :: rest) = if List.null rest orelse isOptClose (List.hd rest) then Sym "=" :: Id "@emptyset" :: rewrite rest else Sym "=" :: Sym "{" :: Sym "}" :: rewrite rest
           | rewrite (t :: rest) = t :: rewrite rest
