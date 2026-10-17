@@ -7,7 +7,7 @@
 #
 #   sh tests/spec/defects/run.sh [--runespec BIN] [--sml97 "FILES"]
 #      [--rune-layer "FILES"] [--rune BIN] [--vm BIN] [--hamlet CMD]
-#      [--out DIR] [--only SUBSTRING]
+#      [--out DIR] [--only SUBSTRING] [-j N]
 #
 # or the same through the environment: RUNESPEC (default bin/runespec-mlton),
 # RUNESPEC_SML97 (spec/sml97/core.rs modules.rs programs.rs), RUNESPEC_RUNE
@@ -40,7 +40,11 @@
 # the runespec +rune run of every program equals the one recorded in
 # tests/spec/defects/expected.txt (NAME<TAB>VERDICT); each difference is a
 # MISMATCH line. POSIX sh, awk, sed, grep; every run under a 2 GB
-# address-space limit, nice 19 and a 120 s timeout, one at a time.
+# address-space limit, nice 19 and a 120 s timeout; the programs are run
+# N at a time with -j N (default 1: one at a time), the table is printed
+# in file order afterwards, so the output is the same at any N. `make
+# check-spec` runs it at its JOBS (about 25 s at four jobs with HaMLet,
+# 80 s at one).
 set -u
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 dir=$root/tests/spec/defects
@@ -52,6 +56,7 @@ vm=${RUNEVM:-$root/bin/runevm-stack}
 hamlet=${HAMLET_ORACLE:-"sh $root/tests/spec/oracle-hamlet.sh"}
 out=${SPEC_OUT:-$root/tests/out/spec/defects}
 only=
+jobs=1
 while [ $# -gt 0 ]; do
   case $1 in
     --runespec) runespec=$2; shift 2 ;;
@@ -62,9 +67,11 @@ while [ $# -gt 0 ]; do
     --hamlet) hamlet=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     --only) only=$2; shift 2 ;;
-    *) echo "usage: $0 [--runespec BIN] [--sml97 FILES] [--rune-layer FILES] [--rune BIN] [--vm BIN] [--hamlet CMD] [--out DIR] [--only SUBSTRING]" >&2; exit 2 ;;
+    -j) jobs=$2; shift 2 ;;
+    *) echo "usage: $0 [--runespec BIN] [--sml97 FILES] [--rune-layer FILES] [--rune BIN] [--vm BIN] [--hamlet CMD] [--out DIR] [--only SUBSTRING] [-j N]" >&2; exit 2 ;;
   esac
 done
+case $jobs in ''|*[!0-9]*|0) jobs=1 ;; esac
 normalise="sh $root/tests/spec/normalise.sh"
 mkdir -p "$out/raw"
 # shellcheck disable=SC3045
@@ -154,6 +161,28 @@ results=$dir/results.md
   echo "| Program | Item | Book | Fix | Rune | HaMLet | runespec sml97 | runespec +rune |"
   echo "|---|---|---|---|---|---|---|---|"
 } > "$results"
+# the four runs of one program, as a job
+run_all() {
+  run_rune "$1" "$2"
+  if [ $have_hamlet = 1 ]; then run_hamlet "$1" "$2"; fi
+  run_runespec "$1" "$2" sml97 "$sml97"
+  run_runespec "$1" "$2" layer "$sml97 $rune_layer"
+}
+# the runs, $jobs at a time (a batch of $jobs, then wait: the oracles' files are per program, so the order is free)
+running=0
+for prog in "$dir"/*.sml; do
+  name=$(basename "${prog%.sml}")
+  case $name in *"$only"*) ;; *) continue ;; esac
+  if [ "$jobs" -gt 1 ]; then
+    run_all "$name" "$prog" &
+    running=$((running + 1))
+    if [ $running -ge "$jobs" ]; then wait; running=0; fi
+  else
+    run_all "$name" "$prog"
+  fi
+done
+wait
+# the verdicts, in file order
 n=0
 agree=0
 differ=0
@@ -161,10 +190,6 @@ for prog in "$dir"/*.sml; do
   name=$(basename "${prog%.sml}")
   case $name in *"$only"*) ;; *) continue ;; esac
   n=$((n + 1))
-  run_rune "$name" "$prog"
-  if [ $have_hamlet = 1 ]; then run_hamlet "$name" "$prog"; fi
-  run_runespec "$name" "$prog" sml97 "$sml97"
-  run_runespec "$name" "$prog" layer "$sml97 $rune_layer"
   book=$(header "$name" Book)
   fix=$(header "$name" Fix)
   item=$(sed -n 's/^(\* Item: \(.*\) \[\([a-z]*\)\].*/\1 (\2)/p' "$prog" | head -1)

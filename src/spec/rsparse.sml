@@ -119,6 +119,7 @@ struct
   val judgs : jdecl list ref = ref []
   val rules : rule list ref = ref []
   val readings : reading list ref = ref []
+  val replaced : (string * reading * reading) list ref = ref []     (* a layer's replaced readings: the layer, the reading replaced, the one that replaces it (--deviations) *)
   val restrictions : restriction list ref = ref []
   val derived : derivedForm list ref = ref []
   val parsing : parsingLine list ref = ref []                (* the `parsing` section: what the reference parser reads beyond the grammar *)
@@ -1190,11 +1191,23 @@ struct
         val name = String.concatWith " " nameWords
         val title = quoted h
         val body = List.filter (fn l => String.size (String.concat (String.tokens Char.isSpace l)) > 0) (#body it)
-        val (engine, body) = (case body of
-                                l :: rest => (case String.tokens Char.isSpace l of ["engine", w] => (w, rest) | _ => ("", body))
-                              | [] => ("", body))
+        (* the leading lines `engine WORD`, `section TEXT`, `programs NAMES` and `book TEXT`, in any order, before the prose
+           (docs/spec.md, `reading`): the engine's form, the book's section or rule, the programs that show the reading
+           (the Deviations table of M10, --deviations), and, for a reading a layer adds, the book's own position *)
+        fun heads (ls, acc as (e, sc, pr, bk)) =
+          (case ls of
+             l :: rest =>
+               (case String.tokens Char.isSpace l of
+                  ["engine", w] => heads (rest, (w, sc, pr, bk))
+                | "section" :: ws => heads (rest, (e, String.concatWith " " ws, pr, bk))
+                | "programs" :: ws => heads (rest, (e, sc, String.concatWith " " ws, bk))
+                | "book" :: ws => heads (rest, (e, sc, pr, String.concatWith " " ws))
+                | _ => (acc, ls))
+           | [] => (acc, ls))
+        val ((engine, section, programs, book), body) = heads (body, ("", "", "", ""))
         fun show (r : reading) = #name r ^ " \"" ^ #title r ^ "\"" ^ (if #engine r = "" then "" else " (engine " ^ #engine r ^ ")")
-        val new = {name = name, title = title, text = String.concatWith "\n" body, engine = engine, layer = !curLayer}
+        val new = {name = name, title = title, text = String.concatWith "\n" body, engine = engine,
+                   section = section, programs = programs, book = book, layer = !curLayer}
         val oldName = (case old of SOME oldN => oldN | NONE => name)
         val existing = List.find (fn r => #name r = oldName) (!readings)
     in
@@ -1203,12 +1216,16 @@ struct
       | (_, SOME r) =>
           if #layer r = !curLayer then fail ("reading " ^ oldName ^ " is declared twice in layer " ^ !curLayer)
           else (readings := List.map (fn r' => if #name r' = oldName then new else r') (!readings);
+                replaced := !replaced @ [(!curLayer, r, new)];
                 logLayer ("reading", show r ^ " (" ^ #layer r ^ ")", show new))
       | (NONE, NONE) => (readings := !readings @ [new]; logAdd ("reading " ^ show new))
     end
   (* the engine word of the reading in force whose name begins with a prefix ("8." for 8.interactive / 8.batch) *)
   fun engineWord (prefix : string) : string =
     (case List.find (fn r => String.isPrefix prefix (#name r) andalso #engine r <> "") (!readings) of SOME r => #engine r | NONE => "")
+  (* the engine word of the reading in force among several names (E.default, which the Rune layer replaces by E.topdec) *)
+  fun engineWordOf (names : string list) : string =
+    (case List.find (fn r => List.exists (fn n => n = #name r) names andalso #engine r <> "") (!readings) of SOME r => #engine r | NONE => "")
 
   fun parseDerived (it : item) =
     let val words = String.tokens Char.isSpace (#header it)

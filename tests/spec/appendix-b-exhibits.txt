@@ -1,0 +1,337 @@
+# The cases of Appendix B (spec/notes/M6-parser.md; src/spec/specparse.sml, cases) that the reference parser's
+# tree of each program of tests/lang, tests/errors and tests/spec/ext exhibits: NAME CASE ..., written by
+# tests/spec/parse-compare.sh (runespec --parse-compare prints them); docs/generated/spec/appendix-b.md is
+# generated from this file by `make spec`, and `make check-spec` refuses a stale one.
+basis.array_ops A1 A7
+basis.binio_bytes A1 A7
+basis.bool_ops A1 A7
+basis.char_ops A1 A7 A15
+basis.commandline_args A1 A7
+basis.date_calendar A1 A7 A15
+basis.date_local_before_1970 A1 A7
+basis.date_year_of_c A1 A7
+basis.general_misc A1 A7
+basis.inet6sock A1 A7 A15
+basis.inetsock_addresses A1 A7
+basis.int64_ops A1 A7 A15
+basis.int_ops A1 A7 A15
+basis.intinf_arith A1 A7 A15
+basis.list_ops A1 A7 A15
+basis.listpair_ops A1 A7
+basis.math_funcs A1 A7
+basis.netdb_lookup A1 A7 A15
+basis.option_ops A1 A7
+basis.os.filesys_files A1 A7 A15
+basis.os.io_poll A1 A7 A15
+basis.os.path_rules A1 A7 A15
+basis.os.process_atexit A1 A7
+basis.os.process_status A1 A7
+basis.posix_files A1 A7
+basis.posix_fork A1 A7 A15
+basis.posix_process A1 A7
+basis.posix_seek A1 A7
+basis.real_ops A1 A7 A15
+basis.real_stored A1 A7
+basis.runtime A1 A2 A7
+basis.socket_loopback A1 A7 A15
+basis.string_ops A1 A7 A15
+basis.textio.files_roundtrip A1 A7 A15
+basis.textio_flush_at_exit A1 A7
+basis.textio_std A1 A7
+basis.time_arithmetic A1 A7 A15
+basis.timer_elapsed A1 A7
+basis.toplevel_aliases A1 A7
+basis.unix_pipes A1 A7 A15
+basis.vector_ops A1 A7 A15
+basis.windows_codes A1 A7
+basis.word64_ops A1 A7 A15
+basis.word_ops A1 A7 A15
+dec.abstype_basic A1 A2 A7 A15
+dec.datatype.mutual_exprs A1 A7
+dec.datatype.poly_astra-case A1 A15
+dec.datatype.poly_astra-case-coverage A1 A7 A15
+dec.datatype.poly_astra-case-nesting A1 A7 A15
+dec.datatype.poly_astra-case-order A1 A7 A15
+dec.datatype.poly_astra-case-warnings A1 A7 A15
+dec.datatype.poly_astra-datatype A1
+dec.datatype.poly_astra-datatype-equality A1 A7
+dec.datatype.poly_astra-datatype-types A1 A7 A15
+dec.datatype.poly_astra-int32-pattern A1 A7 A15
+dec.datatype.poly_astra-list-cons-limit A1 A7
+dec.datatype.poly_astra-list-coverage A1 A7 A15
+dec.datatype.poly_astra-list-equality A1 A7
+dec.datatype.poly_astra-list-evaluation A1 A7
+dec.datatype.poly_astra-list-literal-limit A1 A7
+dec.datatype.poly_astra-list-polymorphism A1 A7 A15
+dec.datatype.poly_astra-list-precedence A1 A7 A15
+dec.datatype.poly_astra-list-types A1 A2 A7
+dec.datatype.poly_astra-list-warnings A1 A7 A15
+dec.datatype.poly_astra-lists A1 A7
+dec.datatype.poly_tree A1 A7
+dec.datatype.repl_alias A1 A7
+dec.datatype.withtype_env A1 A7 A15
+dec.datatype_free-tyvar A1 A2 A7
+dec.datatype_simple A1 A7
+dec.exception.repl_alias A1 A7
+dec.exception_decl A1 A7
+dec.fun.clauses_astra-closure-transitive A1 A7
+dec.fun.clauses_astra-closures A1 A7
+dec.fun.clauses_astra-constructor-functions A1 A7 A15
+dec.fun.clauses_astra-datatypes A1 A7 A15
+dec.fun.clauses_astra-factorial A1 A7
+dec.fun.clauses_astra-fn-multiple-clauses A1 A7
+dec.fun.clauses_astra-fun-literal-pattern A1
+dec.fun.clauses_astra-fun-multiple-clauses A1 A7 A15
+dec.fun.clauses_astra-fun-parameter-limit A1
+dec.fun.clauses_astra-function-clause-capture A1 A7
+dec.fun.clauses_astra-function-clause-constructor-shadow A1 A7
+dec.fun.clauses_astra-function-clause-list-depth A1 A7
+dec.fun.clauses_astra-function-clause-many A1 A7
+dec.fun.clauses_astra-function-clause-matrix A1 A7
+dec.fun.clauses_astra-function-clause-nesting A1 A7 A15
+dec.fun.clauses_astra-function-clause-order A1 A7
+dec.fun.clauses_astra-function-clause-partial A1 A7
+dec.fun.clauses_astra-function-clause-patterns A1 A7
+dec.fun.clauses_astra-function-clause-poly-equality A1 A7
+dec.fun.clauses_astra-function-clause-scope A1 A7
+dec.fun.clauses_astra-function-clause-value-restriction A1 A7 A15
+dec.fun.clauses_astra-function-clause-warnings A1 A7
+dec.fun.clauses_astra-higher-order A1 A7
+dec.fun.clauses_astra-lists A1 A7 A15
+dec.fun.clauses_astra-multi-clause A1 A7
+dec.fun.clauses_astra-polymorphic-id A1 A7
+dec.fun.clauses_astra-recursive-curry A1 A7
+dec.fun.clauses_astra-recursive-nested A1 A7
+dec.fun.clauses_astra-recursive-shadow A1 A7
+dec.fun.clauses_astra-refutable-functions A1 A7
+dec.fun.clauses_astra-tail-builtin A1 A7
+dec.fun.clauses_astra-tail-loop A1 A7
+dec.fun.clauses_astra-tail-tuple A1 A7
+dec.fun.clauses_astra-tuple-patterns A1 A7
+dec.fun.clauses_multi A1 A7
+dec.fun.infix_defs A1 A7 A13
+dec.fun_curried A1 A7
+dec.infix_directives A1 A7 A13
+dec.local_scoping A1 A3 A4 A5 A7
+dec.open_structure A1 A3 A4 A7
+dec.structure_namespace A1 A3 A4 A7
+dec.toplevelexp_it A1 A18
+dec.toplevelexp_seq A1 A18
+dec.type_abbrev A1 A7
+dec.val_astra-alias A1 A7
+dec.val_astra-comments A1 A7
+dec.val_simple A1 A7
+dec.valrec_andrec A1 A7
+dec.valrec_fn A1 A7
+dec.valrec_patterns A1 A7 A16
+err.abstype_con_hidden A1 A7
+err.abstype_noeq A1 A7
+err.ascription_hidden A1 A3 A4 A7
+err.constructor_arity A1 A7 A15
+err.dup_datbind_withtype A1
+err.dup_exbind A1
+err.dup_typbind A1
+err.dup_tyvarseq A1
+err.duplicate_pattern_var A1
+err.eqtype_datatype A1 A7
+err.eqtype_exn A1
+err.eqtype_fn A1
+err.eqtype_opaque A1 A3 A4 A7
+err.eqtype_overload A1
+err.eqtype_real A1
+err.eqtype_spec A1
+err.eqtype_tyvar A1
+err.flex_unresolved A1
+err.functor_arg_mismatch A1
+err.functor_body_illtyped A1 A3
+err.functor_generative_types A1 A7
+err.include_second_unbound A1
+err.literal_range A1
+err.literal_wordrange A1
+err.opaque_abstract A1 A3 A4 A7
+err.overload_noprim A1 A7
+err.pat_astra-analysis-limit A1
+err.prim_forbidden A1
+err.rebind_cons_fun A1
+err.rebind_it_con A1
+err.rebind_nil A1 A16
+err.rebind_ref_exn A1
+err.rebind_true_con A1
+err.sharing_rigid A1 A3 A6
+err.sig_datatype_cons A1
+err.sig_exception_by_val A1
+err.sig_missing_val A1 A3
+err.sig_val_general A1
+err.sig_val_type A1
+err.spec_duplicate A1 A3
+err.spec_rebind_nil A1
+err.spec_tyvar_unbound A1
+err.toplevel_tyvar A1
+err.toplevel_tyvar_fn A1
+err.ty_astra-datatype-escape A1
+err.ty_astra-datatype-outer-escape A1
+err.ty_astra-inference-limit A1 A7
+err.ty_astra-list-type-escape A1
+err.ty_local-outer-variable A1
+err.type_mismatch A1
+err.tyvar_distinct A1
+err.tyvar_rescoped A1
+err.tyvar_rigid A1
+err.tyvar_unbound_type A1
+err.tyvar_ungeneralisable A1
+err.unbound_tycon A1
+err.unbound_variable A1
+err.valrec_not_fn A1
+err.wheretype_arity A1
+err.wheretype_rigid A1
+exp.annot_types A1 A7
+exp.app_order A1 A7
+exp.boolops_shortcircuit A1 A7
+exp.case_match A1 A7 A15
+exp.fn_astra-closure-shadow A1 A7
+exp.fn_astra-constructor-scope A1 A7 A15
+exp.fn_astra-fn-literal-pattern A1
+exp.fn_astra-function-order A1 A7
+exp.fn_astra-poly-local A1 A7
+exp.fn_astra-tuple-poly-bind A1 A7
+exp.fn_astra-value-restriction-later-use A1 A7
+exp.fn_lambda A1 A7
+exp.handle_rules A1 A7
+exp.if_astra-boolean-precedence A1 A7 A11
+exp.if_astra-short-circuit A1 A7
+exp.if_nested A1 A7
+exp.infix_astra-arithmetic A1 A7
+exp.infix_astra-comparison A1
+exp.infix_astra-int32 A1 A7
+exp.infix_astra-nul-string A1
+exp.infix_precedence A1 A7
+exp.let_astra-empty-let A1
+exp.let_astra-hello A1 A7
+exp.let_astra-sequence A1 A7
+exp.let_astra-shadowing A1 A7
+exp.let_local-datatype-scope A1 A7 A15
+exp.let_scoping A1 A2 A7
+exp.list_syntax A1 A7
+exp.literal_all A1
+exp.literal_astra-escapes A1 A7
+exp.op_prefix A1 A7
+exp.raise_types A1 A7
+exp.record.select_hash A1 A7
+exp.record_fields A1 A7
+exp.seq_astra-unit A1
+exp.seq_effects A1 A7
+exp.tuple_nested A1 A7
+exp.while_loop A1 A7
+lex.char_literals A1 A7
+lex.comments_nested A1 A7
+lex.ident_kinds A1 A7
+lex.int64_literals A1 A7 A15
+lex.int_literals A1 A7
+lex.real_literals A1
+lex.string_literals A1 A7
+lex.word_literals A1 A7
+mod.ascription.opaque_basic A1 A3 A4 A7
+mod.ascription_transparent A1 A3 A4 A7 A15
+mod.functor.generative_exn A1 A3 A4 A7 A15
+mod.functor.nested_apply A1 A3 A7
+mod.functor.result_ascription A1 A3 A4 A7
+mod.functor_basic A1 A3 A4 A7 A15
+mod.include_basic A1 A3 A4 A7
+mod.let_basic A1 A3 A7
+mod.sharing.structure_basic A1 A3 A4 A6 A7
+mod.sharing_types A1 A3 A4 A6 A7
+mod.signature_basic A1 A3 A4 A7 A15
+mod.spec_kinds A1 A3 A4 A7 A15
+mod.strdec.and_basic A1 A7
+mod.strdec.local_basic A1 A3 A4 A7
+mod.wheretype_basic A1 A3 A4 A7 A10
+pat.annot_typed A1 A7
+pat.con_datatype A1 A7
+pat.const_literals A1 A7
+pat.layered_as A1 A7 A16
+pat.list_forms A1 A7
+pat.or_alternatives A1 A7 A15 A16
+pat.or_warnings A1 A7
+pat.record.flex_dots A1 A7 A16
+pat.record_full A1 A7
+pat.ref_deref A1 A7
+pat.tuple_destructure A1 A7
+pat.var_binding A1 A7
+pat.wild_ignore A1 A7
+rt.args_commandline A1 A7
+rt.closure_capture A1 A2 A7
+rt.closure_switch-dead A1 A7 A15
+rt.closure_tuple-con A1 A7
+rt.closure_tuple-con-numbers A1 A2 A7
+rt.closure_tuple-nested A1 A7
+rt.closure_tuple-select A1 A7
+rt.deeprec_closure A1 A7
+rt.deeprec_stack A1 A7
+rt.div_semantics A1 A7
+rt.equality_deep-worklist A1 A7
+rt.equality_structural A1 A7
+rt.equality_work-limit A1 A7
+rt.exit_status A1 A7
+rt.exn.uncaught_astra-bind-constructor A1 A7
+rt.exn.uncaught_astra-bind-list A1
+rt.exn.uncaught_astra-bind-literal A1
+rt.exn.uncaught_astra-bind-nil A1
+rt.exn.uncaught_astra-function-clause-argument-failure A1 A7
+rt.exn.uncaught_astra-list-evaluation A1
+rt.exn.uncaught_astra-match-case A1 A15
+rt.exn.uncaught_astra-match-curried A1 A7
+rt.exn.uncaught_astra-match-fn A1 A7
+rt.exn.uncaught_astra-match-list A1 A15
+rt.exn.uncaught_astra-match-list-fn A1 A7
+rt.exn.uncaught_astra-match-multiple-correlated A1 A7
+rt.exn.uncaught_astra-match-multiple-curried A1 A7
+rt.exn.uncaught_astra-match-multiple-fn A1 A7
+rt.exn.uncaught_astra-match-multiple-fun A1 A7
+rt.exn.uncaught_astra-match-multiple-nested-fn A1 A7
+rt.exn.uncaught_astra-match-multiple-no-retry A1 A7
+rt.exn.uncaught_astra-zero-div A1
+rt.exn.uncaught_astra-zero-mod A1
+rt.exn.uncaught_exit1 A1 A7
+rt.fork_image A1 A7 A15
+rt.gc_astra-collection A1 A7
+rt.gc_astra-function-clause-gc-captures A1 A7
+rt.gc_astra-function-clause-tail A1 A7 A15
+rt.gc_astra-gc-closures A1 A7
+rt.gc_astra-gc-datatypes A1 A7 A15
+rt.gc_astra-gc-lists A1 A2 A7 A15
+rt.gc_astra-gc-roots A1 A2 A7
+rt.gc_astra-gc-tuples A1 A7
+rt.gc_astra-list-deep-equality A1 A7
+rt.gc_cap-image A1 A7
+rt.gc_dead-registers A1 A2 A7 A15
+rt.gc_heap-limit A1 A7
+rt.gc_stress A1 A7
+rt.int64_homes A1 A2 A7
+rt.int64_overflow A1 A7
+rt.overflow_checked A1 A7
+rt.restore_world A1 A2 A7 A15
+rt.save_first A1 A15
+rt.save_restore A1 A7 A15
+rt.save_restore_cross A1 A7 A15
+rt.stack_limit A1 A7
+rt.stdin_lines A1 A7 A15
+rt.tailcall_loop A1 A7 A15
+rt.trace_frames A1 A7
+rt.trace_inlined A1 A7
+ty.abbrev_expand A1 A7
+ty.annot_constraint A1 A7
+ty.eqtype_astra-tuple-equality A1 A7
+ty.eqtype_basic A1 A3 A4 A7
+ty.exhaustive_clean A1 A7
+ty.exhaustive_warnings A1 A7
+ty.infer.letpoly_id A1 A7
+ty.infer.valuerestriction_mono A1 A3 A4 A5 A7
+ty.overload.default_int A1 A7
+ty.overload.default_wordneg A1 A7
+ty.overload.literal_intinf A1 A7
+ty.overload.literal_real32 A1 A7
+ty.overload.literal_wide A1 A7
+ty.record.flex_program A1 A7
+ty.record.flex_resolved A1 A7
+ty.tyvar.explicit_scoped A1 A7
+ty.tyvar.explicit_scoping A1 A7 A15

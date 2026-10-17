@@ -61,11 +61,24 @@ struct
                     | _ => NONE) (B.mapOfT ve)
                end)
     end
+  (* ---- reading 4.11.exn-names (spec/rune/rune.rs): an exception constructor is known by its exception name, so an
+     alias by rule 21 (exbind vid = longvid, rule 31) is the same constructor as the one it copies, and a rule over
+     the alias after one over the original is redundant.  The static objects carry no exception names (rule 21 gives
+     (sigma, e)), so the walk below keeps the aliases a program declares: an alias binding maps the vid to the root of
+     the longvid, a fresh declaration (rule 30) drops any alias of the vid.  Under reading 4.11.exn-syntactic (the sml97
+     layer, HaMLet's reading) constructors are compared by their long identifiers alone. ---- *)
+  val exnNames = ref false
+  val exnAliases : (string * string) list ref = ref []
+  fun exnRoot (n : string) : string =
+    let fun go (n, k) = if k > 100 then n else (case List.find (fn (a, _) => a = n) (!exnAliases) of SOME (_, r) => go (r, k + 1) | NONE => n)
+    in go (n, 0) end
+  fun exnName (longvid : term) : string = let val n = Pretty.id longvid in if !exnNames then exnRoot n else n end
+
   fun conInfo (c : term, longvid : term) : spat list -> spat =
     (case B.lookupVE (B.envOfAny c, longvid) of
        Con ("tuple", [sigma, is]) =>
          (case deref is of
-            Con ("e", []) => (fn args => Exn (Pretty.id longvid, args))
+            Con ("e", []) => (fn args => Exn (exnName longvid, args))
           | Con ("c", []) =>
               if (case resultTyName sigma of SOME t => isRefTyName t | NONE => false) then (fn args => Ref (case args of [a] => a | _ => Any))
               else let val sib = siblingsOf (c, longvid, sigma)
@@ -307,16 +320,67 @@ struct
      | NONE => ())
 
   (* walk the static derivation of a topdec; `top` holds through declarations (a top-level val is not reported) *)
-  fun walk (d as E.D {rule, key, kids, ...}, top : bool) =
+  fun walk (d as E.D {rule, key, kids, phrase, ...}, top : bool) =
     let
       val _ = (case (key, rule) of
                  ("static/exp", 12) => (case kidWithKey (d, "static/match") of SOME m => checkMatch (m, posOfD d, true) | NONE => ())
                | ("static/exp", 10) => (case kidWithKey (d, "static/match") of SOME m => checkMatch (m, posOfD d, false) | NONE => ())
                | ("static/valbind", 25) => if top then () else (case kidWithKey (d, "static/pat") of SOME p => checkBinding p | NONE => ())
+               | ("static/exbind", 30) => (case deref phrase of
+                                             Con (_, v :: _) => exnAliases := List.filter (fn (a, _) => a <> Pretty.id v) (!exnAliases)
+                                           | _ => ())
+               | ("static/exbind", 31) => (case deref phrase of
+                                             Con (_, v :: lv :: _) => exnAliases := (Pretty.id v, exnRoot (Pretty.id lv)) :: List.filter (fn (a, _) => a <> Pretty.id v) (!exnAliases)
+                                           | _ => ())
                | _ => ())
       val top' = top andalso key <> "static/exp"
     in List.app (fn k => walk (k, top')) kids end
 
   fun check (d : E.deriv) : (int * string) list =
     (warnings := []; walk (d, true); List.rev (!warnings))
+
+  (* ---- restriction 2.9.bindings over the derivation: no valbind binds the same identifier twice.  The check runs
+     where identifier status is known (the corpus's pedantic_valbind_status: `val C = C and C = C` with C a
+     constructor binds nothing twice): the VE of each pattern of rule 25's chain, whose domain holds the variables
+     alone (rule 35 gives a constructor pattern the empty VE), against the VE of the rest of the chain. ---- *)
+  fun veOfOuts (outs : term list) : term option =
+    (case outs of
+       [t] => (case deref t of Con ("tuple", [ve, _]) => SOME ve | Map _ => SOME t | _ => NONE)
+     | ve :: _ => SOME ve
+     | [] => NONE)
+  fun duplicateBinding (d : E.deriv) : (int * string) option =
+    let
+      fun dom (ve : term) = List.map (fn (k, _) => Pretty.id k) (B.mapOfT ve)
+      fun at (d as E.D {rule = 25, key = "static/valbind", phrase, ...}) =
+            (case (kidWithKey (d, "static/pat"), kidWithKey (d, "static/valbind")) of
+               (SOME (E.D {outs = po, ...}), SOME (E.D {outs = ro, ...})) =>
+                 (case (veOfOuts po, veOfOuts ro) of
+                    (SOME ve, SOME ve') =>
+                      (case List.find (fn x => List.exists (fn y => x = y) (dom ve')) (dom ve) of
+                         SOME x => SOME ((case posOf phrase of SOME p => p | NONE => 0), "duplicate variable '" ^ x ^ "' in val declaration")
+                       | NONE => NONE)
+                  | _ => NONE)
+             | _ => NONE)
+        | at _ = NONE
+      fun go (d as E.D {kids, ...}) =
+        (case at d of SOME r => SOME r | NONE => List.foldl (fn (k, acc) => case acc of SOME _ => acc | NONE => go k) NONE kids)
+    in go d end
+
+  (* ---- reading 4.11.program: the rows rule 38 left open in a topdec's derivation, with the position of the pattern
+     row, for the check at the end of the program (specmain.sml) ---- *)
+  fun openRows (d : E.deriv) : (int * term) list =
+    let
+      fun rowOfOuts (outs : term list) : term option =
+        (case outs of
+           [t] => (case deref t of Con ("tuple", [_, rho]) => SOME rho | _ => NONE)
+         | [_, rho] => SOME rho
+         | _ => NONE)
+      (* a pattern row carries no position of its own: the nearest positioned phrase above it (the record pattern) *)
+      fun go (pos : int) (d as E.D {rule, key, kids, phrase, outs, ...}, acc) =
+        let val pos' = (case posOf phrase of SOME p => p | NONE => pos)
+            val acc' = (case (key, rule, rowOfOuts outs) of
+                          ("static/patrow", 38, SOME rho) => (pos', rho) :: acc
+                        | _ => acc)
+        in List.foldl (go pos') acc' kids end
+    in List.rev (go 0 (d, [])) end
 end

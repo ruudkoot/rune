@@ -1,12 +1,12 @@
 (* latex.sml -- the document backend (docs/plans/specification.md, D9 and M8): the loaded specification typeset
    as a document in the shape of The Definition of Standard ML (Revised), over the book's own macro file
    (mac.tex, read by path, never copied: spec/doc/README.md), in the book's order (spec/doc/structure.txt): the
-   grammar figures from `grammar', the object figures from `objects', the operations from `define', every rule
-   section with its rules numbered as the book numbers them, the tables of Appendices A-E from `derived' and
-   `basis', the readings as notes beside the rules, Rune's own commentary (the rules' `comment' fields) after
+   grammar figures from `grammar`, the object figures from `objects`, the operations from `define`, every rule
+   section with its rules numbered as the book numbers them, the tables of Appendices A-E from `derived` and
+   `basis`, the readings as notes beside the rules, Rune's own commentary (the rules' `comment` fields) after
    them, and, behind the switch --book-prose, the book's comment paragraphs pulled from the sources by line.
    A layer that adds rules is a chapter of its own (Extensions); a layer that replaces readings is the Deviations
-   appendix.  `runespec SPECS --latex --out DIR [--book-sources DIR] [--book-prose] [--errata]' writes DIR/spec.tex;
+   appendix.  `runespec SPECS --latex --out DIR [--book-sources DIR] [--book-prose] [--errata]` writes DIR/spec.tex;
    the name map is spec/doc/names.txt read at run time (TexNames), the preamble spec/doc/preamble.tex and the
    macros spec/doc/own.tex are inlined.  The output is deterministic: no date, no path unless --book-sources. *)
 structure Latex =
@@ -37,7 +37,7 @@ struct
   fun words (s : string) = String.tokens Char.isSpace s
   fun squash (s : string) = String.concatWith " " (words s)
   val esc = T.escapeText
-  (* a side note of the spec (`n >= 2', `vid new'): words, the comparisons as mathematics *)
+  (* a side note of the spec (`n >= 2`, `vid new`): words, the comparisons as mathematics *)
   fun noteText (s : string) : string =
     let fun go [] = []
           | go (">=" :: r) = "$\\geq$" :: go r
@@ -136,7 +136,7 @@ struct
      ("dynamic/strexp", ("dynmod.tex", 232, 240)), ("programs/program", ("prog.tex", 104, 113))]
   val prosePulled = ref 0
 
-  (* the readings attached to a rule number: `N.name' (several names, comma-separated); `8.x' is Chapter 8's *)
+  (* the readings attached to a rule number: `N.name` (several names, comma-separated); `8.x` is Chapter 8's *)
   fun readingNumbers (r : reading) : int list =
     List.mapPartial (fn part =>
       (case String.fields (fn c => c = #".") part of
@@ -210,7 +210,7 @@ struct
               else ()
     in () end
 
-  (* a rule section: \rulesec{title}{judgement}, the rules of the judgement declared by `layer', then the book's comments *)
+  (* a rule section: \rulesec{title}{judgement}, the rules of the judgement declared by `layer`, then the book's comments *)
   fun ruleSection (j : jdecl, header : string, layer : string, prevTitle : string) =
     let
       val jtoks = (case lex header of Id "judgement" :: r => r | r => r)

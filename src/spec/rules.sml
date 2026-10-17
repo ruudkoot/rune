@@ -99,6 +99,9 @@ struct
   type parsingLine = {kind : string, text : string, file : string}
   type reading = {name : string, title : string, text : string,
                   engine : string,                 (* the form the engine takes, from a first body line `engine WORD` ("" when none) *)
+                  section : string,                (* the book's section or rule it decides, from a body line `section TEXT` ("" when none) *)
+                  programs : string,               (* the programs that show it, from a body line `programs NAMES` ("" when none) *)
+                  book : string,                   (* for a reading a layer adds: the book's own position, from a body line `book TEXT` *)
                   layer : string}                  (* the layer that declared it (D12) *)
   type defineDecl = {head : string, builtin : bool, text : string}
 end

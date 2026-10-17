@@ -8,6 +8,6 @@
 # tests/spec/core-programs.txt --expect tests/spec/core-expected-failures.txt`,
 # the Core rows alone.
 #
+# Empty since M10: the Rune layer's reading 4.11.program closed the last entry.
+#
 #   NAME READING-OR-GAP: what runespec does, and why the book's text allows it
-
-ty.record.flex_program 4.11.records: unresolved flexible record at `fun getX r = #x r`; the book's program context read as the top-level declaration (HaMLet agrees); Rune resolves a generalised row by its later uses; the Rune layer's, M10

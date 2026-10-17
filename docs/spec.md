@@ -106,19 +106,33 @@ files load with no layer as before; `make check-spec` checks them alone,
 with the Rune layer, and with each extension of `spec/ext` over them.
 
 The layers today: `spec/sml97/` is the book; `spec/rune/rune.rs` replaces
-the readings Rune takes otherwise (8.batch for 8.interactive, 126.rebind,
-int.width restated, E.negation at num), declares E.classes (the Basis
-Library may extend an overloading class) and adds the `basis` entries of
-what Rune's compiler has built in beside the book's B0 (the type
-constructors `array` and `vector`, the primitive types of `_prim "int64"`
-and the others, the values `!` and `<>`, Int64.int and Word64.word in the
-classes Int and Word), and lists as comments the readings M10 brings
-(4.11.records, 4.4.closed); `spec/ext/orpat.rs` adds the or-patterns of
-branch xc2, and the three headroom files of `spec/ext` add their rules
-(`spec/ext/README.md`). The oracle harness loads the sml97 files and the
-Rune layer, and the image of the Basis Library over them
-(`tests/spec/oracle-runespec.sh`), so what it compares against Rune is the
-book under Rune's readings with Rune's library.
+the readings Rune takes otherwise and adds two (M10): `8.batch` for
+`8.interactive` (the whole program elaborated before any of it runs),
+`8.declarations` for `8.chain` (every declaration a topdec of its own,
+where Figure 8 chains those between two semicolons into one),
+`126.rebind` (a `val rec` rebinds a constructor), `int.width` restated,
+`E.topdec` for `E.default` (overloading resolved at the end of the
+top-level declaration, where the sml97 layer takes HaMLet's innermost
+value declaration), `E.negation` at `num`, `4.11.program` for
+`4.11.records` (flexible records closed by the program, a generalised one
+resolved by its uses), `4.4.scoped` for `4.4.closed` (a datbind may
+mention a scoped type variable), `4.11.exn-names` for `4.11.exn-syntactic`
+(an exception alias is redundant after the original), and the added
+`E.classes` (the Basis Library may extend an overloading class) and
+`2.9.exn-tyvars` (an exbind's type variables must be scoped); it adds the
+`basis` entries of what Rune's compiler has built in beside the book's B0
+(the type constructors `array` and `vector`, the primitive types of `_prim
+"int64"` and the others, the values `!` and `<>`, Int64.int and
+Word64.word in the classes Int and Word). `--deviations --out DIR` writes
+the table of these readings, `docs/generated/spec/deviations.md`, and the
+Appendix B checklist beside it (*Checking a specification*, below).
+`spec/ext/orpat.rs` adds the or-patterns of branch xc2, and the three
+headroom files of `spec/ext` add their rules (`spec/ext/README.md`). The
+oracle harness loads the sml97 files and the Rune layer, and the image of
+the Basis Library over them (`tests/spec/oracle-runespec.sh`), so what it
+compares against Rune is the book under Rune's readings with Rune's
+library; the defects corpus (`tests/spec/defects/run.sh`) runs its
+programs both without and with the Rune layer.
 
 **Comments** are `(* ... *)`, nested, and are removed before anything
 else is read, newlines kept (`rsparse.sml:13`). The one collision with
@@ -817,19 +831,45 @@ as a tail call, and `--check-spec` says so.
 choice, named after the rule or section it decides (`2.instantiate`,
 `4.11.records`, `E.default`, `54.names`, `8.interactive`), stated in prose
 and in the form the engine takes. In a layer, `reading NAME replaces OLD
-"title"` replaces the reading `OLD` of an earlier layer, and `reading
-NAME` alone replaces an earlier reading of the same name (*Layers*). A
-first body line `engine WORD` names the form the engine takes, for the
-readings the engine switches on (`rsparse.sml`, `engineWord`): the
-reading of Chapter 8 in force is `engine continue` (8.interactive, the
-book's: a failing topdec is reported and the next executed) or `engine
-stop` (8.batch, Rune's: the program stops with the error, `spec/rune/rune.rs`);
+"title"` replaces the reading `OLD` of an earlier layer, and `reading NAME`
+alone replaces an earlier reading of the same name (*Layers*). The body
+may begin with up to four lines the loader reads before the prose, in any
+order: `engine WORD`, the form the engine takes; `section TEXT`, the
+book's section or rule (`4.11, item 1`, `rule 126 (rule 26)`; without it
+the name's prefix stands, `E` as Appendix E); `programs NAME, ...`, the
+programs that show the reading (`tests/lang` and `tests/errors` names, or
+`defects/NAME` for a corpus program); and `book TEXT`, for a reading a
+layer adds rather than replaces, the book's own position. The three
+feed `--deviations` (*Checking a specification*). The engine word is for
+the readings the engine switches on (`rsparse.sml`, `engineWord` and
+`engineWordOf`): the reading of Chapter 8 in force is `engine continue`
+(8.interactive, the book's: a failing topdec is reported and the next
+executed) or `engine stop` (8.batch, Rune's: the whole program is
+elaborated first, through the driver's memo of the static derivations,
+and a failure rejects it with nothing printed, `spec/rune/rune.rs`);
+`8.chain` is `engine chain` (Figure 8's chain of declarations without a
+semicolon is one topdec, which the driver nests) and `8.declarations`
+`engine single` (Rune's: each member a topdec of its own);
 `126.rebind` is `engine constructor` (rule 126 as written: a `val rec`
 pattern that names a constructor matches it) or `engine variable` (Rune's:
 the valbind is evaluated in `E + {vid |-> ((), v)}` for the identifiers
 its patterns bind, as rule 26's `C + VE` gives them status v); `int.width`
-is `engine 63`. A reading without the line is prose, and what it decides
-is code in the engine (2.instantiate, E.default, 4.11.records, the fresh
+is `engine 63`; `E.default` is `engine declaration` (HaMLet's bound: the
+overloaded identifiers and constants of a value declaration are defaulted
+when it has elaborated) and `E.topdec` `engine topdec` (Rune's: at the end
+of the top-level declaration alone); `4.11.records` is `engine topdec` (a
+row still open at the end of the top-level declaration is an error) and
+`4.11.program` `engine program` (an open row is generalised with its group
+and closed by any use, or by a later declaration, and checked at the end
+of the program); `4.4.closed` is `engine tyvarseq` (a typbind's or
+datbind's type variables are its parameters) and `4.4.scoped` `engine
+scoped` (or a variable scoped by an enclosing value declaration);
+`2.9.exn-tyvars` is `engine bound` (an exbind's type variables must be
+scoped); `4.11.exn-syntactic` is `engine syntactic` (exception constructor
+patterns compared by their long identifiers in the redundancy check) and
+`4.11.exn-names` `engine names` (by the exception they denote, through
+the aliases the program declares). A reading without the line is prose,
+and what it decides is code in the engine (2.instantiate, E.scon, the fresh
 names and the rest); `101.state` is `engine state` (a basic value of the
 library that reads or writes the memory does so on the state of rule 101:
 the engine hands the state convention's state to `APPLY` and takes the
@@ -838,10 +878,9 @@ state it leaves) and `E.classes` is `engine extend` (the library's
 class of its kind, with the form of its constants and the structure's
 own values as the meaning of the overloaded identifiers at it; without
 the reading a `_overload` is not supported). The loader keeps the name,
-title, engine word, text and layer; the document backend would print each
-as a note beside its rule. The readings Rune reads otherwise that M10
-brings (`4.11.records`, `4.4.closed`) stay the sml97 layer's, listed in
-`rune.rs` as comments.
+title, engine word, section, programs, book text, prose and layer; the
+document backend prints each as a note beside its rule, and the Rune
+layer's as the Deviations appendix.
 
 ## Checking a specification
 
@@ -880,6 +919,24 @@ fails on any loader warning (the sml97 census on `bin/runespec`, the
 self-hosted build, the five others on `$(RUNESPEC)`, the MLton build by
 default); `scripts/check-spec-cross.sh` (in `make
 check-cross`) holds every build of `runespec` to the same census.
+
+    bin/runespec spec/sml97/core.rs spec/sml97/modules.rs spec/sml97/programs.rs spec/rune/rune.rs --deviations --exhibits tests/spec/appendix-b-exhibits.txt --out docs/generated/spec
+
+writes the two generated tables of M10 (`specmain.sml`,
+`deviationsReport`; `make spec` writes them, `make check-spec` writes them
+again and compares): `deviations.md`, one row per reading a layer over the
+base replaces or adds, with the reading's name, the book's section, the
+reading replaced (the book's or the sml97 layer's, with its engine word),
+the layer's, and the programs that show it, from the readings' `section`,
+`programs` and `book` lines (*`reading`*); and `appendix-b.md`, the
+eighteen cases of Appendix B (`specparse.sml`, `cases`;
+`spec/notes/M6-parser.md`) with the `parsing` line of the loaded files
+that settles each and the programs whose tree exhibits it, from the
+exhibits file `tests/spec/parse-compare.sh` writes (`NAME CASE ...` per
+program; `--parse-compare` prints a second line `exhibits A1 ...` per
+program, and `check-spec` refuses a stale file). `scripts/check-docs.sh`
+holds the Deviations table of `docs/language.md` to the names of
+`deviations.md`.
 
 ## Running a program
 
