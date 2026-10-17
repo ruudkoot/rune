@@ -936,17 +936,30 @@ What is emitted, in the idiom each prover fixes in `spec/provers/`
   for every judgement premise `under packets` whose result is not written
   as a packet, a constructor `rule_N_pk` concludes that premise's packet
   `p` with its state from the premises before it (rule 104 is exempt, as
-  the convention says). Rule 99 in HOL4:
+  the convention says). Rule 99 in HOL4 (`spec/generated/hol/SpecRulesScript.sml`):
 
-      (!s E exp atexp a s'' v s'.
-         eval_exp s E exp (Out_val (Val_VId "ref")) s' /         eval_atexp s' E atexp (Out_val v) s'' /         ~MEM a (Dom (mem_of_State s'')) ==>
-         eval_exp s E (Exp_exp_atexp exp atexp) (Out_val (Val_Addr a)) (plus_State_Mem s'' [(a, v)]))
-      (!s E exp atexp p s'.                 (* rule_99_p1: the packet of the first premise *)
-         eval_exp s E exp (Out_pack p) s' ==>
-         eval_exp s E (Exp_exp_atexp exp atexp) (Out_pack p) s')
-      (!s E exp atexp p s'' s'.             (* rule_99_p2: the packet of the second *)
-         eval_exp s E exp (Out_val (Val_VId "ref")) s' /         eval_atexp s' E atexp (Out_pack p) s'' ==>
-         eval_exp s E (Exp_exp_atexp exp atexp) (Out_pack p) s'')
+      (* rule 99 "reference application"
+             s, E |- exp => ref, s'      s', E |- atexp => v, s''      a notin Dom(mem of s'')
+             s, E |- exp atexp => a, s'' + {a |-> v} *)
+        (!s E exp atexp a s'' v s'.
+           (eval_exp s E exp (Out_val (Val_VId "ref")) s') /\
+           (eval_atexp s' E atexp (Out_val v) s'') /\
+           (~MEM a (Dom (mem_of_State s''))) ==>
+           (eval_exp s E (Exp_exp_atexp exp atexp) (Out_val (Val_Addr a)) (plus_State_Mem s'' [(a, v)]))) /\
+
+      (* rule 99: the exception convention (6.7) at judgement premise 1 *)
+        (!s E exp atexp p s'.
+           (eval_exp s E exp (Out_pack p) s') ==>
+           (eval_exp s E (Exp_exp_atexp exp atexp) (Out_pack p) s')) /\
+
+      (* rule 99: the exception convention (6.7) at judgement premise 2 *)
+        (!s E exp atexp p s'' s'.
+           (eval_exp s E exp (Out_val (Val_VId "ref")) s') /\
+           (eval_atexp s' E atexp (Out_pack p) s'') ==>
+           (eval_exp s E (Exp_exp_atexp exp atexp) (Out_pack p) s'')) /\
+
+  (saved as the theorems `rule_99`, `rule_99_p1`, `rule_99_p2`; in Rocq, Lean and
+  Isabelle the same three clauses of `eval_exp`, under the same names).
 
   An indexed family `C |- ty_i => tau_i (1 <= i <= k)` (rule 46) is the
   list relation `elab_ty_list` with its nil and cons constructors; the

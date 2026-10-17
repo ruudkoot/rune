@@ -15,26 +15,32 @@ src/spec/pir.sml):
 |---|---|
 | rule texts loaded | 189 (static Core 49, dynamic Core 60, static Modules 40, dynamic Modules 37, Programs 3) |
 | rule instances exported (after option expansion) | 259 (static 128, dynamic 125, programs 6) |
-| constructors after the conventions are expanded | 329: the 259 instances, plus 70 packet constructors `rule_N_pk` of the exception convention (one per judgement premise under `packets` whose result is not written as a packet; rule 104 exempt) |
+| constructors after the conventions are expanded | 329: the 259 instances, plus 70 packet constructors `rule_N_pk` (k the number of the premise) of the exception convention (one per judgement premise under `packets` whose result is not written as a packet; rule 104 exempt) |
 | relations | 64 (one per judgement: 16 + 14 static/dynamic Core, 17 + 16 Modules, 1 Programs) in 5 inductive blocks (`elab_core`, `eval_core`, `elab_modules`, `eval_modules`, `exec_programs`) |
 | list relations (indexed families) | 1 (`elab_ty_list`, rule 46) |
 | judgement parameters | 0 (every judgement has a rule; `--rules` makes the others parameters) |
 | object classes | 45 (39 datatype blocks; the rest abbreviations), 33 phrase classes, 11 identifier classes |
-| operations defined | OPS_COUNT definitions (4.2-4.9, 5.1-5.6, 6.3-6.7, 7.2) |
+| operations defined | 166 definitions (4.2-4.9, 5.1-5.6, 6.3-6.7, 7.2; two of them the inductive relations `enriches` of 5.5 and `cutdown_DEnv` of 7.2), after 24 for the objects (the type names of the initial basis with the engine's stamps, `type_of_scon`, the projections of the attribute classes) |
 | builtins left as parameters | 5: `val_of_scon` (6.2), `APPLY` (6.4), `Abs_Env` (4.9), `realise_Env` and `realise_Sig` (5.2, phi(E) with its renaming); `scoped` (4.6) and `reduced` (6.1) occur in no rule |
 
-Files and sizes: HOL4 HOL_SIZES; Rocq ROCQ_SIZES; Lean 4 LEAN_SIZES; Isabelle ISA_SIZES.
+Files and sizes (lines; the prelude is the hand-written one of spec/provers/<prover>, copied): HOL4 `SpecPreludeScript.sml`
+122, `SpecObjScript.sml` 1389, `SpecRulesScript.sml` 2816 (4327); Rocq `SpecPrelude.v` 114, `SpecObj.v` 1221, `SpecRules.v`
+2211 (3546); Lean 4 `SpecPrelude.lean` 78, `SpecObj.lean` 1055, `SpecRules.lean` 2219 (3352); Isabelle `SpecPrelude.thy` 115,
+`SpecObj.thy` 1072, `SpecRules.thy` 1314 and the session `ROOT` (2508).
 
 ## The checks (spec/provers/README.md section 5 has the commands)
 
 | prover | result | time |
 |---|---|---|
-| HOL4 (Trindemossen 2), `Holmake -j 1` | HOL_RESULT | HOL_TIME |
-| Rocq 9.3.0, `coqc` | ROCQ_RESULT | ROCQ_TIME |
-| Lean 4.34.1, `lean -j1 -s 1024` | LEAN_RESULT | LEAN_TIME |
-| Isabelle2026, `isabelle build` | ISA_RESULT | ISA_TIME |
+| HOL4 (Trindemossen 2), `Holmake -j 1` | builds (SpecPrelude 3.1 s, SpecObj 48.5 s, SpecRules 4.8 s; no generalised type variable in a definition) | 68 s |
+| HOL4, the replay of the three derivations below | builds (1m21s, 2m54s, 3m04s) | 455 s |
+| Rocq 9.3.0, `coqc` | compiles (a warning: `nonexpansive_exp` and `conexp` are not fully mutual) | 3 s |
+| Lean 4.34.1, `lean -j1 -s 1024` | compiles (240 linter warnings, unused pattern variables) | 35 s |
+| Isabelle2026, `isabelle build -o threads=1` | ISA_RESULT | ISA_TIME |
 
-`make check-spec`'s added time: CHECKSPEC_ADDED.
+`make check-spec`'s added time: about 9.5 minutes of its 11.75 (705 s on the MLton build with `JOBS=4`: the four
+exports and their comparison take a few seconds, HOL4 68 s, the replay 455 s, Rocq 4 s, Lean 33 s; the rest is the
+loader checks and the harness).  Under `ulimit -v 3000000`, `nice -n 19`, each prover step is under 900 s.
 
 ## The replay (judge 4)
 
@@ -43,9 +49,10 @@ Files and sizes: HOL4 HOL_SIZES; Rocq ROCQ_SIZES; Lean 4 LEAN_SIZES; Isabelle IS
 
 | program | top-level declarations | nodes | environment constants | Holmake |
 |---|---|---|---|---|
-| dec.valrec_fn | R1_TOPDECS | R1_NODES | R1_ENVS | R1_RESULT |
-| ty.infer.letpoly_id | R2_TOPDECS | R2_NODES | R2_ENVS | R2_RESULT |
-| exp.case_match | R3_TOPDECS | R3_NODES | R3_ENVS | R3_RESULT |
+| dec.valrec_fn | 3 | 170 | 18 | builds, 1m15s (418 lines) |
+| ty.infer.letpoly_id | 9 | 365 | 40 | builds, 3m04s (880 lines) |
+| exp.case_match | 7 | 428 | 19 | builds, 3m30s (941 lines) |
+| dec.val_simple (the fourth of the task's list, not a check-spec step) | 8 | 147 | 22 | builds, 1m04s (389 lines) |
 
 What the derivation dump needed beyond `--derive`'s lines, now behind `--derive-full` (deriv.sml) and used by the
 replay through the engine's `keepBinds` (engine.sml):

@@ -80,8 +80,28 @@ fi
 if [ "${RUNESPEC_ISABELLE:-0}" = 1 ]; then
   if command -v isabelle > /dev/null 2>&1; then
     prepare isabelle
+    # the small-heap settings of spec/provers/README.md (1.4), in a user home of the check's own: the components
+    # and the HOL and Pure images of ~/.isabelle linked, their build databases copied, so that the JVM and the ML
+    # process stay small (no address-space cap here: Poly/ML reserves 40 GB of it before it reads --maxheap)
+    U=$(pwd)/$OUT/isabelle/userhome
+    mkdir -p "$U/.isabelle/etc" "$U/.isabelle/heaps"
+    ln -sfn "$HOME/.isabelle/contrib" "$U/.isabelle/contrib"
+    for h in "$HOME"/.isabelle/heaps/*; do
+      d="$U/.isabelle/heaps/$(basename "$h")"; mkdir -p "$d/log"
+      for i in HOL Pure; do
+        [ -e "$h/$i" ] && ln -sfn "$h/$i" "$d/$i"
+        [ -e "$h/log/$i.db" ] && cp "$h/log/$i.db" "$d/log/"
+        [ -e "$h/log/$i.gz" ] && cp "$h/log/$i.gz" "$d/log/"
+      done
+    done
+    cat > "$U/.isabelle/etc/settings" <<'SETTINGS'
+init_components "${ISABELLE_COMPONENTS_BASE:-$USER_HOME/.isabelle/contrib}" "$ISABELLE_HOME/Admin/components/main"
+ISABELLE_TOOL_JAVA_OPTIONS="-Xms64m -Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m"
+export JAVA_TOOL_OPTIONS="$ISABELLE_TOOL_JAVA_OPTIONS"
+ML_OPTIONS="--minheap 300 --maxheap 1500 --enablegcsharing"
+SETTINGS
     t=$(now)
-    if isabelle build -o threads=1 -D "$OUT/isabelle" > "$OUT/isabelle/build.log" 2>&1; then
+    if USER_HOME=$U isabelle build -o threads=1 -D "$OUT/isabelle" > "$OUT/isabelle/build.log" 2>&1; then
       echo "check-spec: Isabelle: spec/generated/isabelle builds (isabelle build, $(elapsed $t))"
     else
       echo "check-spec: Isabelle: isabelle build FAILED on spec/generated/isabelle ($OUT/isabelle/build.log)"; tail -20 "$OUT/isabelle/build.log"; status=1
