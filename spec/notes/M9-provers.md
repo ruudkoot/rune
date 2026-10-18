@@ -36,9 +36,9 @@ Files and sizes (lines; the prelude is the hand-written one of spec/provers/<pro
 | HOL4, the replay of the three derivations below | builds (1m21s, 2m54s, 3m04s) | 455 s |
 | Rocq 9.3.0, `coqc` | compiles (a warning: `nonexpansive_exp` and `conexp` are not fully mutual) | 3 s |
 | Lean 4.34.1, `lean -j1 -s 1024` | compiles (240 linter warnings, unused pattern variables) | 35 s |
-| Isabelle2026, `isabelle build -o threads=1` | ISA_RESULT | ISA_TIME |
+| Isabelle2026, `isabelle build -o threads=1` (RUNESPEC_ISABELLE=1: the small-heap user home, no address-space cap) | builds (SpecPrelude 1.8 s, SpecObj 123 s, SpecRules 887 s, the inductive blocks the bulk) | 1024 s |
 
-`make check-spec`'s added time: about 9.5 minutes of its 11.75 (705 s on the MLton build with `JOBS=4`: the four
+`make check-spec`'s added time (Isabelle not run, as by default): about 9.5 minutes of its 11.75 (705 s on the MLton build with `JOBS=4`: the four
 exports and their comparison take a few seconds, HOL4 68 s, the replay 455 s, Rocq 4 s, Lean 33 s; the rest is the
 loader checks and the harness).  Under `ulimit -v 3000000`, `nice -n 19`, each prover step is under 900 s.
 

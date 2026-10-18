@@ -346,4 +346,4 @@ Check commands and times (one prover at a time, under `ulimit -v 3000000; nice -
 | HOL4, the replay | 418 + 880 + 941 (dec.valrec_fn, ty.infer.letpoly_id, exp.case_match) | `Holmake -j 1` in `tests/out/spec/provers/replay` (INCLUDES = ../hol) | 455 s (1m21s, 2m54s, 3m04s) | builds: 170, 365 and 428 nodes replayed |
 | Rocq | 114 + 1221 + 2211 | `coqc -Q . Spec SpecPrelude.v; SpecObj.v; SpecRules.v` | 3 s | compiles (one warning: `nonexpansive_exp`'s group is not fully mutual) |
 | Lean 4 | 78 + 1055 + 2219 | `lean -j1 -s 1024 -o X.olean X.lean` (LEAN_PATH=.) for the three files | 35 s | compiles (240 linter warnings: unused pattern variables) |
-| Isabelle | 115 + 1072 + 1314 + ROOT | `isabelle build -o threads=1 -D .` (RUNESPEC_ISABELLE=1, with the user home of 1.4) | ISA_TIME | ISA_RESULT |
+| Isabelle | 115 + 1072 + 1314 + ROOT | `isabelle build -o threads=1 -D .` (RUNESPEC_ISABELLE=1, with the user home of 1.4; no address-space cap) | 1024 s (SpecObj 123 s, SpecRules 887 s: the five `inductive` blocks take 190, 360, 160, 150 and 20 s) | builds |
