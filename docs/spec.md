@@ -9,17 +9,17 @@ the book prints them, and beside them what the book leaves open (the
 built by every host and by Rune itself: `bin/runespec`, [building.md](building.md)):
 it loads the files, runs a program through the rules as the oracle of
 `tests/run-spec.sh` (`--oracle`), prints the census and the warnings of a
-specification (`--check-spec`), prints derivation trees (`--derive`),
-typesets the specification as a document in the shape of the Definition
-(`--latex`, into `spec/generated/doc`; *The document*, below) and writes
-the HOL4 export of chosen rules (`--hol`, into
-`spec/generated/hol`), and composes the files it is given as layers
-(`--layers`: what each layer adds and replaces, the Deviations table of
-M10), and parses the programs it runs with the reference parser it
-generates from the loaded files (`parsing`, below; `--parse-report`,
-`--parse-compare`; M6). The Lean 4, Rocq and Isabelle exports are
-planned ([plans/specification.md](plans/specification.md), D8). This
-page is the language as the loader accepts it after M8. Where
+specification (`--check-spec`), prints derivation trees (`--derive`,
+`--derive-full`), typesets the specification as a document in the shape
+of the Definition (`--latex`, into `spec/generated/doc`; *The document*,
+below), writes the prover exports (`--hol`, `--rocq`, `--lean`,
+`--isabelle`, into `spec/generated/`: *The provers*, below) and the replay
+of a program's derivation as a HOL4 proof (`--replay hol`), and composes
+the files it is given as layers (`--layers`: what each layer adds and
+replaces, the Deviations table of M10), and parses the programs it runs
+with the reference parser it generates from the loaded files (`parsing`,
+below; `--parse-report`, `--parse-compare`; M6). This
+page is the language as the loader accepts it after M9. Where
 `spec/sml97/README.md` and the loader `src/spec/rsparse.sml` disagree, the
 loader wins, and the page says so. `make check-spec` holds the files to the
 loader and the engine to the Core programs of `tests/lang`
@@ -1022,7 +1022,12 @@ exception convention keeps the node of the premise that raised as its
 last kid. The static derivation is always built, the dynamic one only
 under `--derive dyn`, and only to the depth of `--derive-cap N` (default
 1000), below which the rules run as tail calls and the tree says so.
-`--count` prints one
+`--derive-full` prints the same tree with
+what the replay needs and the plain dump drops: nothing cut, every term
+resolved after the run (a free type variable as `'?N`), a type name with
+its stamp and attributes (`int#1/0=`), positions dropped, and under each
+node the bindings of the rule's metavariables (`where C = ...; tau = ...`),
+the witnesses of its side conditions. `--count` prints one
 line on standard error, `count: static-nodes= static-depth= dyn-nodes=
 dyn-depth= static-attempts= dyn-attempts= unifications= trail-max=
 tail-calls= frames= stripped= rules= builtins= apply= ms-load= ms-prelude=
@@ -1160,6 +1165,133 @@ evaluation, 660 MB), the image is 6 MB and loads in about half a second
 file of SML the same way, and `spec/sml97/prelude.sml`, the Core
 programs' part of the library of M3, is still read beside the first spec
 file when nothing else is named.
+
+## The provers
+
+    bin/runespec SPECS... --hol | --rocq | --lean | --isabelle [--rules RULES] --out DIR
+    bin/runespec SPECS... PROG.sml --replay hol --out DIR
+
+writes the loaded specification for one prover (D8 of the roadmap; M9):
+HOL4 (`DIR/SpecPreludeScript.sml`, `SpecObjScript.sml`,
+`SpecRulesScript.sml`), Rocq (`SpecPrelude.v`, `SpecObj.v`,
+`SpecRules.v`), Lean 4 (`.lean`) or Isabelle/HOL (`.thy` and a `ROOT`).
+`make spec` writes all four into `spec/generated/{hol,rocq,lean,isabelle}`,
+which are committed; `make check-spec` regenerates and compares them,
+then builds each with the prover that is installed
+(`scripts/check-spec-provers.sh`: a missing prover is a printed skip;
+Isabelle runs only under `RUNESPEC_ISABELLE=1`, since its Poly/ML
+reserves 40 GB of address space, more than a check may take). `--rules
+1-15,17` restricts the export to those rules (the judgements their
+premises mention and no chosen rule defines become parameters); without
+it every rule of the loaded layers is exported, an extension's under its
+labels.
+
+What is emitted, in the idiom each prover fixes in `spec/provers/`
+(`README.md` there has the name table and the pitfalls met):
+
+* **The prelude**, copied from `spec/provers/<prover>/`, hand-written:
+  finite sets as lists sorted by their elements' order, finite maps as
+  association lists sorted by key (string keys by byte order, record
+  labels as the engine orders them, numbers by `<`, type names by stamp),
+  atoms as numbers. The sorted lists are the canonical form the engine
+  prints, which is what lets the replay compare a value the rule computes
+  with the value the engine printed by evaluation alone.
+* **The objects**: every `objects` section as datatypes, under its
+  semantics (the dynamic Figures 13 and 14 as `denv`, `dvalenv`, `dbasis`,
+  ...; Chapter 8's pair of bases as `progbasis`), a type name as its
+  stamp with its attributes, the identifier classes as strings, the
+  grammar as one mutual datatype block per strongly connected set of
+  phrase classes (a production's constructor spells its symbols:
+  `Exp_exp_atexp`), and the outcomes of 6.7 as one sum `'a outcome =
+  Out_val | Out_pack | Out_fail` (the book's `v/p`, `v/p/FAIL`, `VE/FAIL`;
+  a summand a judgement's union does not name is excluded by a side
+  condition where a rule writes the smaller union). `match` is the type
+  `match_` and `Type` is `semtype` (reserved words); the special values
+  are the engine's five kinds of constant; the basic values are the
+  book's `=` and the library's by name.
+* **The operations** of 4.2-4.9, 5.1-5.6, 6.3-6.7 and 7.2 that the rules
+  use, one definition each, transcribed from the `define` bodies into the
+  backend's form (`src/spec/prover.sml`, `operations`) and printed per
+  prover: the projections, lookups and modifications of 4.3, 5.1 and
+  7.2, `tyvars` and `tynames` (the walk is the engine's, so that a
+  closure's prefix comes out in the engine's order), `admits equality`,
+  substitution and the application of a type function (4.4), `sigma >
+  tau` (4.5, a proposition: it quantifies), non-expansiveness (4.7),
+  `Clos` (4.8), `respects` and `maximises equality` (4.9, decided over the
+  finitely many larger subsets), signature instantiation, enrichment and
+  matching (5.3-5.6, propositions), `Rec` (6.6), `Inter` and the cut-down
+  (7.2). The builtins the book defines in prose stay parameters, listed
+  in a comment: `val(scon)`, `APPLY`, `Abs`, and `phi(E)`/`phi(Sigma)`
+  (the application of a realisation with its renaming). The type names of
+  the initial basis carry the engine's stamps, so `type(scon)` and `exn`
+  are definitions.
+* **The rules**: every rule instance (after option expansion) as a
+  constructor of the inductive relation of its judgement (`elab_exp`,
+  `eval_exp`, `exec_program`; a second judgement of a class by its
+  output class, `elab_sigexp_Sig`), in five blocks: static Core, dynamic
+  Core, static Modules, dynamic Modules, Programs. The book's text of the
+  rule is the comment above its clause; HOL4 saves each clause as the
+  theorem `rule_N`, `rule_N_i` (instance i), `rule_N_pk`. The two
+  conventions of 6.7 are expanded, as `spec/provers/README.md` section 4
+  decides: a judgement `under state` takes the state as its first and
+  last argument and the premises of a rule written without it thread it
+  left to right (`s0`, then `s1` after the first judgement premise, ...);
+  for every judgement premise `under packets` whose result is not written
+  as a packet, a constructor `rule_N_pk` concludes that premise's packet
+  `p` with its state from the premises before it (rule 104 is exempt, as
+  the convention says). Rule 99 in HOL4 (`spec/generated/hol/SpecRulesScript.sml`):
+
+      (* rule 99 "reference application"
+             s, E |- exp => ref, s'      s', E |- atexp => v, s''      a notin Dom(mem of s'')
+             s, E |- exp atexp => a, s'' + {a |-> v} *)
+        (!s E exp atexp a s'' v s'.
+           (eval_exp s E exp (Out_val (Val_VId "ref")) s') /\
+           (eval_atexp s' E atexp (Out_val v) s'') /\
+           (~MEM a (Dom (mem_of_State s''))) ==>
+           (eval_exp s E (Exp_exp_atexp exp atexp) (Out_val (Val_Addr a)) (plus_State_Mem s'' [(a, v)]))) /\
+
+      (* rule 99: the exception convention (6.7) at judgement premise 1 *)
+        (!s E exp atexp p s'.
+           (eval_exp s E exp (Out_pack p) s') ==>
+           (eval_exp s E (Exp_exp_atexp exp atexp) (Out_pack p) s')) /\
+
+      (* rule 99: the exception convention (6.7) at judgement premise 2 *)
+        (!s E exp atexp p s'' s'.
+           (eval_exp s E exp (Out_val (Val_VId "ref")) s') /\
+           (eval_atexp s' E atexp (Out_pack p) s'') ==>
+           (eval_exp s E (Exp_exp_atexp exp atexp) (Out_pack p) s'')) /\
+
+  (saved as the theorems `rule_99`, `rule_99_p1`, `rule_99_p2`; in Rocq, Lean and
+  Isabelle the same three clauses of `eval_exp`, under the same names).
+
+  An indexed family `C |- ty_i => tau_i (1 <= i <= k)` (rule 46) is the
+  list relation `elab_ty_list` with its nil and cons constructors; the
+  iterated lookups of rules 22, 78 and 121 are list lookups over the
+  vector of identifiers; rule 187's negated premise is `~(?B'.
+  elab_topdec ... B')`, which is monotone since `elab_topdec` is a
+  constant of an earlier block. Modes, readings and the premise kinds
+  are not exported: a prover sees a rule as the book writes it (D8).
+
+**The replay** (judge 4 of the roadmap's *Testing runespec*). `--replay
+hol` runs `PROG.sml` as `--oracle` does, keeps every node's bindings of
+the rule's metavariables (`engine.sml`, `keepBinds`: what the `--derive`
+dump does not carry, the witnesses of the side conditions), and writes
+`DIR/Replay_<program>Script.sml`, one theorem `topdec_k : elab_topdec B
+topdec B'` per top-level declaration, built forward, one step per node
+of the static derivation: `MATCH_MP (SPECL [the clause's variables under
+the node's bindings] rule_N) (LIST_CONJ premises)`, where a judgement
+premise is the kid's theorem fitted to it (both sides evaluated by
+`EVAL`, which is where the sorted maps matter), a side condition is
+`EQT_ELIM (EVAL ...)`, and `sigma > tau` is proved from the witness the
+generator chose (the instantiation of the scheme, recovered by matching
+its body against the type). The values are printed after the whole
+program ran (positions dropped, a free type variable as `'?N`, a type
+name as `TyName stamp arity equality`, a closed row as its sorted list),
+every environment value once as a constant `env_k`. `make check-spec`
+replays `dec.valrec_fn`, `ty.infer.letpoly_id` and `exp.case_match`
+against the generated theories where `Holmake` exists. The replay does
+not cover the dynamic semantics, rule 46's family, or the Modules rules
+whose witnesses are the engine's readings (54.names, 5.6.match).
 
 ## What is not in the language
 

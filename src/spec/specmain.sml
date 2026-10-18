@@ -1,6 +1,7 @@
 (* specmain.sml -- runespec SPEC.rs ... [PROG.sml] [--check-spec] [--derive static|dyn|both] [--count]
                                    [--trace] [--static-only] [--basis DIR] [--image FILE] [--write-image FILE]
-                                   [--prelude FILE] [--allow-prim] [--oracle [ARGS...]] [--hol RULES --out DIR]
+                                   [--prelude FILE] [--allow-prim] [--oracle [ARGS...]]
+                                   [--hol | --rocq | --lean | --isabelle [--rules RULES] --out DIR] [--replay hol --out DIR]
                                    [--gen-apply CENSUS]
                                    [--latex --out DIR [--book-sources DIR] [--book-prose] [--errata] [--names FILE]] [--parser spec|rune] [--parse-report] [--parse-compare]
    The command line of runespec (docs/spec.md, the sections Checking a specification and Running a program).  Every argument
@@ -40,6 +41,9 @@ struct
   val layersOnly = ref false           (* --layers: the layers and their table alone *)
   val oracle = ref false
   val allowPrim = ref false       (* --allow-prim: a program may use _prim "NAME" : ty (the prelude always may) *)
+  val prover = ref ""                  (* --hol | --rocq | --lean | --isabelle: the prover backend (prover.sml), written under --out DIR *)
+  val ruleSet = ref ""                 (* --rules RULES: the rules the backend exports (`1-15,17,20`); every rule when absent *)
+  val replay = ref ""                  (* --replay hol: PROG.sml's static derivation as a HOL4 proof script under --out DIR (replay.sml) *)
   val parser = ref "spec"              (* --parser spec|rune: the reference parser of the spec, or Rune's parser over fromast.sml *)
   val parseReport = ref false          (* --parse-report *)
   val parseCompare = ref false         (* --parse-compare *)
@@ -49,8 +53,7 @@ struct
   val bookProse = ref false            (* --book-prose: the book's comment paragraphs, pulled from the sources (never committed) *)
   val errata = ref false               (* --errata: Rossberg's errata as marked changes *)
   val namesPath = ref ""               (* --names FILE: the name map; "" is spec/doc/names.txt beside the spec files *)
-  val holRules = ref ""                (* --hol RULES: the HOL4 export of hol.sml, written under --out DIR *)
-  val outDir = ref ""                  (* --out DIR; "" is the backend's default (spec/generated/hol, spec/generated/doc) *)
+  val outDir = ref ""                  (* --out DIR; "" is the backend's default (spec/generated/<prover>, spec/generated/doc, spec/generated/replay) *)
   val preludePath = ref ""             (* --prelude FILE: one file of SML run before the program *)
   val basisDir = ref ""                (* --basis DIR: the Basis Library, DIR/MANIFEST's files in order *)
   val imagePath = ref ""               (* --image FILE: the bases after the library, loaded instead *)
@@ -846,12 +849,18 @@ struct
         | parse ("--derive" :: "static" :: r, acc, oa) = (deriveStatic := true; parse (r, acc, oa))
         | parse ("--derive" :: "dyn" :: r, acc, oa) = (deriveDyn := true; parse (r, acc, oa))
         | parse ("--derive" :: "both" :: r, acc, oa) = (deriveStatic := true; deriveDyn := true; parse (r, acc, oa))
+        | parse ("--derive-full" :: r, acc, oa) = (Deriv.full := true; E.keepBinds := true; parse (r, acc, oa))
+        | parse ("--hol" :: r, acc, oa) = (prover := "hol"; parse (r, acc, oa))
+        | parse ("--rocq" :: r, acc, oa) = (prover := "rocq"; parse (r, acc, oa))
+        | parse ("--lean" :: r, acc, oa) = (prover := "lean"; parse (r, acc, oa))
+        | parse ("--isabelle" :: r, acc, oa) = (prover := "isabelle"; parse (r, acc, oa))
+        | parse ("--rules" :: rs :: r, acc, oa) = (ruleSet := rs; parse (r, acc, oa))
+        | parse ("--replay" :: p :: r, acc, oa) = (replay := p; parse (r, acc, oa))
         | parse ("--latex" :: r, acc, oa) = (latexDoc := true; parse (r, acc, oa))
         | parse ("--book-sources" :: d :: r, acc, oa) = (bookSources := d; parse (r, acc, oa))
         | parse ("--book-prose" :: r, acc, oa) = (bookProse := true; parse (r, acc, oa))
         | parse ("--errata" :: r, acc, oa) = (errata := true; parse (r, acc, oa))
         | parse ("--names" :: f :: r, acc, oa) = (namesPath := f; parse (r, acc, oa))
-        | parse ("--hol" :: rs :: r, acc, oa) = (holRules := rs; parse (r, acc, oa))
         | parse ("--out" :: d :: r, acc, oa) = (outDir := d; parse (r, acc, oa))
         | parse ("--prelude" :: f :: r, acc, oa) = (preludePath := f; parse (r, acc, oa))
         | parse ("--basis" :: d :: r, acc, oa) = (basisDir := d; parse (r, acc, oa))
@@ -884,7 +893,7 @@ struct
                      handle IO.Io {name, ...} => die ("runespec: cannot read " ^ name ^ "\n") | Fail m => die (m ^ "\n"))
       val (specPaths, progs) = List.partition (fn f => String.isSuffix ".rs" f) files
       val progPath = (case progs of [pp] => SOME pp | [] => NONE
-                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--layers] [--deviations --out DIR [--exhibits FILE]] [--derive static|dyn|both] [--count] [--static-only] [--basis DIR] [--image FILE] [--write-image FILE] [--prelude FILE] [--allow-prim] [--hol RULES --out DIR] [--gen-apply CENSUS] [--latex --out DIR [--book-sources DIR] [--book-prose] [--errata] [--names FILE]] [--oracle [ARGS...]]\n")
+                      | _ => die "usage: runespec SPEC.rs ... [PROG.sml] [--check-spec] [--layers] [--deviations --out DIR [--exhibits FILE]] [--derive static|dyn|both] [--count] [--static-only] [--basis DIR] [--image FILE] [--write-image FILE] [--prelude FILE] [--allow-prim] [--hol|--rocq|--lean|--isabelle [--rules RULES] --out DIR] [--replay hol --out DIR] [--derive-full] [--gen-apply CENSUS] [--latex --out DIR [--book-sources DIR] [--book-prose] [--errata] [--names FILE]] [--oracle [ARGS...]]\n")
       val _ = if List.null specPaths then die "usage: runespec SPEC.rs ... [PROG.sml] [options]\n" else ()
       val timer = Timer.startRealTimer ()
       fun ms () = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal (Timer.checkRealTimer timer) * 1000.0)
@@ -913,9 +922,13 @@ struct
                  handle IO.Io {name, ...} => die ("runespec: cannot write " ^ name ^ " (--out DIR must exist)\n")
                else ()
       val () = if !checkSpec then (checkSpecReport (); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success) else ()
-      val () = if !holRules = "" then ()
-               else (print (Hol.export (!holRules, if !outDir = "" then "spec/generated/hol" else !outDir) ^ "\n"); TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success)
-                    handle Hol.Export m => die (m ^ "\n")
+      val () = if !prover = "" then ()
+               else (print (Prover.export ((case !prover of "hol" => PIR.HOL | "rocq" => PIR.Rocq | "lean" => PIR.Lean | _ => PIR.Isabelle), !ruleSet,
+                                           if !outDir = "" then "spec/generated/" ^ !prover else !outDir) ^ "\n");
+                     TextIO.flushOut TextIO.stdOut; OS.Process.exit OS.Process.success)
+                    handle Prover.Export m => die (m ^ "\n")
+      (* --replay: the static derivations are kept with every node's bindings and written as a proof script after the run *)
+      val () = if !replay = "" then () else (deriveStatic := true; E.keepBinds := true)
       (* the document (latex.sml): the name map and the preamble are read from spec/doc beside the spec files *)
       val () = if not (!latexDoc) then ()
                else let val docDir = dirOf (List.hd specPaths) ^ "../doc/"
@@ -1039,7 +1052,9 @@ struct
                  val () = Errors.file := SOME file
                  val (bs, bd) = if List.null (!newPrims) then (bs, bd) else Basis.withPrims (bs, bd, !newPrims)
                  val result = program (bs, bd, s, tds @ finals)
-                 val () = if ds orelse dd then printDerivations () else ()
+                 val () = if !replay = "" then (if ds orelse dd then printDerivations () else ())
+                          else (Replay.write (!replay, if !outDir = "" then "spec/generated/replay" else !outDir, p, List.map #2 (List.filter (fn (k, _) => k = "static/topdec") (!derivs)))
+                                handle Replay.Fail m => die ("replay: " ^ m ^ "\n") | Prover.Export m => die ("replay: " ^ m ^ "\n"))
                in
                  (* under 8.interactive the program ran on after a failure it reported; the oracle's status is still that of
                     a rejected program (2), or of one that raised (1), since the contract of tests/spec/README.md asks for it *)

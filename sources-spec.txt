@@ -6,8 +6,10 @@
 # Rune's AST to phrase terms, the reference parser (the Earley parser, the
 # grammar built from the spec, the parse to phrase terms), the initial
 # basis, the LaTeX (the name map and the typesetters, then the document)
-# and HOL4 backends, the image of the basis, the APPLY table generator and
-# the library's manifest (src/driver, shared with the compiler); the entry
+# and the prover backends (pir.sml, prover.sml: HOL4, Rocq, Lean 4 and
+# Isabelle; replay.sml: a derivation as a HOL4 proof), the image of the
+# basis, the APPLY table generator and the library's manifest (src/driver,
+# shared with the compiler); the entry
 # points are src/main/runespec-*-main.sml.
 # scripts/gen-build-files.sh makes the build files of every host from this
 # list -- edit only this file. The rules of sources.txt hold here too.
@@ -47,7 +49,9 @@ src/spec/selfparse.sml
 src/spec/basis.sml
 src/spec/texnames.sml
 src/spec/latex.sml
-src/spec/hol.sml
+src/spec/pir.sml
+src/spec/prover.sml
+src/spec/replay.sml
 src/spec/image.sml
 src/spec/genapply.sml
 src/driver/basismanifest.sml
