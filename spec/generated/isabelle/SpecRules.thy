@@ -16,310 +16,310 @@ theory SpecRules
   imports SpecObj
 begin
 
-inductive elab_atexp :: "context_ \<Rightarrow> atexp \<Rightarrow> semtype \<Rightarrow> bool"
-  and elab_exprow :: "context_ \<Rightarrow> exprow \<Rightarrow> rowtype \<Rightarrow> bool"
-  and elab_exp :: "context_ \<Rightarrow> exp \<Rightarrow> semtype \<Rightarrow> bool"
-  and elab_match :: "context_ \<Rightarrow> match_ \<Rightarrow> semtype \<Rightarrow> bool"
-  and elab_mrule :: "context_ \<Rightarrow> mrule \<Rightarrow> semtype \<Rightarrow> bool"
-  and elab_dec :: "context_ \<Rightarrow> dec \<Rightarrow> env \<Rightarrow> bool"
-  and elab_valbind :: "context_ \<Rightarrow> valbind \<Rightarrow> valenv \<Rightarrow> bool"
-  and elab_typbind :: "context_ \<Rightarrow> typbind \<Rightarrow> tyenv \<Rightarrow> bool"
-  and elab_datbind :: "context_ \<Rightarrow> datbind \<Rightarrow> valenv \<Rightarrow> tyenv \<Rightarrow> bool"
-  and elab_conbind :: "context_ \<Rightarrow> semtype \<Rightarrow> conbind \<Rightarrow> valenv \<Rightarrow> bool"
-  and elab_exbind :: "context_ \<Rightarrow> exbind \<Rightarrow> valenv \<Rightarrow> bool"
-  and elab_atpat :: "context_ \<Rightarrow> atpat \<Rightarrow> (valenv \<times> semtype) \<Rightarrow> bool"
-  and elab_patrow :: "context_ \<Rightarrow> patrow \<Rightarrow> (valenv \<times> rowtype) \<Rightarrow> bool"
-  and elab_pat :: "context_ \<Rightarrow> pat \<Rightarrow> (valenv \<times> semtype) \<Rightarrow> bool"
-  and elab_ty :: "context_ \<Rightarrow> ty \<Rightarrow> semtype \<Rightarrow> bool"
-  and elab_tyrow :: "context_ \<Rightarrow> tyrow \<Rightarrow> rowtype \<Rightarrow> bool"
-  and elab_ty_list :: "context_ \<Rightarrow> (ty list) \<Rightarrow> (semtype list) \<Rightarrow> bool" where
+inductive elab_atexp :: "ctxt \<Rightarrow> atexp \<Rightarrow> semtype \<Rightarrow> bool"
+  and elab_exprow :: "ctxt \<Rightarrow> exprow \<Rightarrow> rowtype \<Rightarrow> bool"
+  and elab_exp :: "ctxt \<Rightarrow> exp \<Rightarrow> semtype \<Rightarrow> bool"
+  and elab_match :: "ctxt \<Rightarrow> match \<Rightarrow> semtype \<Rightarrow> bool"
+  and elab_mrule :: "ctxt \<Rightarrow> mrule \<Rightarrow> semtype \<Rightarrow> bool"
+  and elab_dec :: "ctxt \<Rightarrow> dec \<Rightarrow> env \<Rightarrow> bool"
+  and elab_valbind :: "ctxt \<Rightarrow> valbind \<Rightarrow> valenv \<Rightarrow> bool"
+  and elab_typbind :: "ctxt \<Rightarrow> typbind \<Rightarrow> tyenv \<Rightarrow> bool"
+  and elab_datbind :: "ctxt \<Rightarrow> datbind \<Rightarrow> valenv \<Rightarrow> tyenv \<Rightarrow> bool"
+  and elab_conbind :: "ctxt \<Rightarrow> semtype \<Rightarrow> conbind \<Rightarrow> valenv \<Rightarrow> bool"
+  and elab_exbind :: "ctxt \<Rightarrow> exbind \<Rightarrow> valenv \<Rightarrow> bool"
+  and elab_atpat :: "ctxt \<Rightarrow> atpat \<Rightarrow> (valenv \<times> semtype) \<Rightarrow> bool"
+  and elab_patrow :: "ctxt \<Rightarrow> patrow \<Rightarrow> (valenv \<times> rowtype) \<Rightarrow> bool"
+  and elab_pat :: "ctxt \<Rightarrow> pat \<Rightarrow> (valenv \<times> semtype) \<Rightarrow> bool"
+  and elab_ty :: "ctxt \<Rightarrow> ty \<Rightarrow> semtype \<Rightarrow> bool"
+  and elab_tyrow :: "ctxt \<Rightarrow> tyrow \<Rightarrow> rowtype \<Rightarrow> bool"
+  and elab_ty_list :: "ctxt \<Rightarrow> (ty list) \<Rightarrow> (semtype list) \<Rightarrow> bool" where
   (* rule 1 "special constant"
        C |- scon => type(scon) *)
-  rule_1: "(elab_atexp C_ (Atexp_scon scon) (type_of_scon scon))"
+  rule_1: "(elab_atexp C_v (Atexp_scon scon) (type_of_scon scon))"
 | (* rule 2 "value identifier"
        C(longvid) = (sigma, is)      sigma > tau
        C |- longvid => tau *)
-  rule_2: "\<lbrakk> ((lookup_LongVId_Context C_ longvid) = (Some (sigma, is_v))); (generalises sigma tau) \<rbrakk> \<Longrightarrow> (elab_atexp C_ (Atexp_longvid longvid) tau)"
+  rule_2: "\<lbrakk> ((lookup_LongVId_Context C_v longvid) = (Some (sigma, is_v))); (generalises sigma tau) \<rbrakk> \<Longrightarrow> (elab_atexp C_v (Atexp_longvid longvid) tau)"
 | (* rule 3 "record"
        <C |- exprow => rho>
        C |- { <exprow> } => {} <+ rho> in Type *)
-  rule_3: "(elab_atexp C_ (Atexp_lb_exprow_rb None) (Type_rec []))"
+  rule_3: "(elab_atexp C_v (Atexp_lb_exprow_rb None) (Type_rec []))"
 | (* rule 3.1 "record" (the options as instance 1)
        <C |- exprow => rho>
        C |- { <exprow> } => {} <+ rho> in Type *)
-  rule_3_1: "\<lbrakk> (elab_exprow C_ exprow rho) \<rbrakk> \<Longrightarrow> (elab_atexp C_ (Atexp_lb_exprow_rb (Some exprow)) (Type_rec (plusMapL [] rho)))"
+  rule_3_1: "\<lbrakk> (elab_exprow C_v exprow rho) \<rbrakk> \<Longrightarrow> (elab_atexp C_v (Atexp_lb_exprow_rb (Some exprow)) (Type_rec (plusMapL [] rho)))"
 | (* rule 4 "local declaration"
        C |- dec => E      C (+) E |- exp => tau      tynames tau subset T of C
        C |- let dec in exp end => tau *)
-  rule_4: "\<lbrakk> (elab_dec C_ dec E); (elab_exp (oplus_Context_Env C_ E) exp_v tau); (subsetSet (tynames_Type tau) (T_of_Context C_)) \<rbrakk> \<Longrightarrow> (elab_atexp C_ (Atexp_let_dec_in_exp_end dec exp_v) tau)"
+  rule_4: "\<lbrakk> (elab_dec C_v dec E); (elab_exp (oplus_Context_Env C_v E) exp_v tau); (subsetSet (tynames_Type tau) (T_of_Context C_v)) \<rbrakk> \<Longrightarrow> (elab_atexp C_v (Atexp_let_dec_in_exp_end dec exp_v) tau)"
 | (* rule 5 "parenthesised expression"
        C |- exp => tau
        C |- ( exp ) => tau *)
-  rule_5: "\<lbrakk> (elab_exp C_ exp_v tau) \<rbrakk> \<Longrightarrow> (elab_atexp C_ (Atexp_lp_exp_rp exp_v) tau)"
+  rule_5: "\<lbrakk> (elab_exp C_v exp_v tau) \<rbrakk> \<Longrightarrow> (elab_atexp C_v (Atexp_lp_exp_rp exp_v) tau)"
 | (* rule 6 "expression row"
        C |- exp => tau      <C |- exprow => rho>
        C |- lab = exp <, exprow> => {lab |-> tau} <+ rho> *)
-  rule_6: "\<lbrakk> (elab_exp C_ exp_v tau) \<rbrakk> \<Longrightarrow> (elab_exprow C_ (Exprow_lab_eq_exp_comma_exprow lab exp_v None) [(lab, tau)])"
+  rule_6: "\<lbrakk> (elab_exp C_v exp_v tau) \<rbrakk> \<Longrightarrow> (elab_exprow C_v (Exprow_lab_eq_exp_comma_exprow lab exp_v None) [(lab, tau)])"
 | (* rule 6.1 "expression row" (the options as instance 1)
        C |- exp => tau      <C |- exprow => rho>
        C |- lab = exp <, exprow> => {lab |-> tau} <+ rho> *)
-  rule_6_1: "\<lbrakk> (elab_exp C_ exp_v tau); (elab_exprow C_ exprow rho) \<rbrakk> \<Longrightarrow> (elab_exprow C_ (Exprow_lab_eq_exp_comma_exprow lab exp_v (Some exprow)) (plusMapL [(lab, tau)] rho))"
+  rule_6_1: "\<lbrakk> (elab_exp C_v exp_v tau); (elab_exprow C_v exprow rho) \<rbrakk> \<Longrightarrow> (elab_exprow C_v (Exprow_lab_eq_exp_comma_exprow lab exp_v (Some exprow)) (plusMapL [(lab, tau)] rho))"
 | (* rule 7 "atomic expression"
        C |- atexp => tau
        C |- atexp => tau *)
-  rule_7: "\<lbrakk> (elab_atexp C_ atexp tau) \<rbrakk> \<Longrightarrow> (elab_exp C_ (Exp_atexp atexp) tau)"
+  rule_7: "\<lbrakk> (elab_atexp C_v atexp tau) \<rbrakk> \<Longrightarrow> (elab_exp C_v (Exp_atexp atexp) tau)"
 | (* rule 8 "application"
        C |- exp => tau' -> tau      C |- atexp => tau'
        C |- exp atexp => tau *)
-  rule_8: "\<lbrakk> (elab_exp C_ exp_v (Type_arrow tau' tau)); (elab_atexp C_ atexp tau') \<rbrakk> \<Longrightarrow> (elab_exp C_ (Exp_exp_atexp exp_v atexp) tau)"
+  rule_8: "\<lbrakk> (elab_exp C_v exp_v (Type_arrow tau' tau)); (elab_atexp C_v atexp tau') \<rbrakk> \<Longrightarrow> (elab_exp C_v (Exp_exp_atexp exp_v atexp) tau)"
 | (* rule 9 "typed expression"
        C |- exp => tau      C |- ty => tau
        C |- exp : ty => tau *)
-  rule_9: "\<lbrakk> (elab_exp C_ exp_v tau); (elab_ty C_ ty tau) \<rbrakk> \<Longrightarrow> (elab_exp C_ (Exp_exp_colon_ty exp_v ty) tau)"
+  rule_9: "\<lbrakk> (elab_exp C_v exp_v tau); (elab_ty C_v ty tau) \<rbrakk> \<Longrightarrow> (elab_exp C_v (Exp_exp_colon_ty exp_v ty) tau)"
 | (* rule 10 "handle exception"
        C |- exp => tau      C |- match => exn -> tau
        C |- exp handle match => tau *)
-  rule_10: "\<lbrakk> (elab_exp C_ exp_v tau); (elab_match C_ match (Type_arrow type_exn tau)) \<rbrakk> \<Longrightarrow> (elab_exp C_ (Exp_exp_handle_match exp_v match) tau)"
+  rule_10: "\<lbrakk> (elab_exp C_v exp_v tau); (elab_match C_v match (Type_arrow type_exn tau)) \<rbrakk> \<Longrightarrow> (elab_exp C_v (Exp_exp_handle_match exp_v match) tau)"
 | (* rule 11 "raise exception"
        C |- exp => exn
        C |- raise exp => tau *)
-  rule_11: "\<lbrakk> (elab_exp C_ exp_v type_exn) \<rbrakk> \<Longrightarrow> (elab_exp C_ (Exp_raise_exp exp_v) tau)"
+  rule_11: "\<lbrakk> (elab_exp C_v exp_v type_exn) \<rbrakk> \<Longrightarrow> (elab_exp C_v (Exp_raise_exp exp_v) tau)"
 | (* rule 12 "function"
        C |- match => tau
        C |- fn match => tau *)
-  rule_12: "\<lbrakk> (elab_match C_ match tau) \<rbrakk> \<Longrightarrow> (elab_exp C_ (Exp_fn_match match) tau)"
+  rule_12: "\<lbrakk> (elab_match C_v match tau) \<rbrakk> \<Longrightarrow> (elab_exp C_v (Exp_fn_match match) tau)"
 | (* rule 13 "match"
        C |- mrule => tau      <C |- match => tau>
        C |- mrule < | match> => tau *)
-  rule_13: "\<lbrakk> (elab_mrule C_ mrule tau) \<rbrakk> \<Longrightarrow> (elab_match C_ (Match_mrule_bar_match mrule None) tau)"
+  rule_13: "\<lbrakk> (elab_mrule C_v mrule tau) \<rbrakk> \<Longrightarrow> (elab_match C_v (Match_mrule_bar_match mrule None) tau)"
 | (* rule 13.1 "match" (the options as instance 1)
        C |- mrule => tau      <C |- match => tau>
        C |- mrule < | match> => tau *)
-  rule_13_1: "\<lbrakk> (elab_mrule C_ mrule tau); (elab_match C_ match tau) \<rbrakk> \<Longrightarrow> (elab_match C_ (Match_mrule_bar_match mrule (Some match)) tau)"
+  rule_13_1: "\<lbrakk> (elab_mrule C_v mrule tau); (elab_match C_v match tau) \<rbrakk> \<Longrightarrow> (elab_match C_v (Match_mrule_bar_match mrule (Some match)) tau)"
 | (* rule 14 "match rule"
        C |- pat => (VE, tau)      C + VE |- exp => tau'      tynames VE subset T of C
        C |- pat => exp => tau -> tau' *)
-  rule_14: "\<lbrakk> (elab_pat C_ pat (VE, tau)); (elab_exp (plus_Context_ValEnv C_ VE) exp_v tau'); (subsetSet (tynames_ValEnv VE) (T_of_Context C_)) \<rbrakk> \<Longrightarrow> (elab_mrule C_ (Mrule_pat_darrow_exp pat exp_v) (Type_arrow tau tau'))"
+  rule_14: "\<lbrakk> (elab_pat C_v pat (VE, tau)); (elab_exp (plus_Context_ValEnv C_v VE) exp_v tau'); (subsetSet (tynames_ValEnv VE) (T_of_Context C_v)) \<rbrakk> \<Longrightarrow> (elab_mrule C_v (Mrule_pat_darrow_exp pat exp_v) (Type_arrow tau tau'))"
 | (* rule 15 "value declaration"
        U = tyvars(tyvarseq)
        C + U |- valbind => VE      VE' = Clos_{C,valbind} VE      U inter tyvars VE' = {}
        C |- val tyvarseq valbind => VE' in Env *)
-  rule_15: "\<lbrakk> (U = (tyvars_tyvarseq tyvarseq)); (elab_valbind (plus_Context_TyVarSet C_ U) valbind VE); (VE' = (Clos_C_valbind C_ valbind VE)); ((interSet U (tyvars_ValEnv VE')) = []) \<rbrakk> \<Longrightarrow> (elab_dec C_ (Dec_val_tyvarseq_valbind tyvarseq valbind) (Env [] [] VE'))"
+  rule_15: "\<lbrakk> (U = (tyvars_tyvarseq tyvarseq)); (elab_valbind (plus_Context_TyVarSet C_v U) valbind VE); (VE' = (Clos_C_valbind C_v valbind VE)); ((interSet U (tyvars_ValEnv VE')) = []) \<rbrakk> \<Longrightarrow> (elab_dec C_v (Dec_val_tyvarseq_valbind tyvarseq valbind) (Env [] [] VE'))"
 | (* rule 16 "type declaration"
        C |- typbind => TE
        C |- type typbind => TE in Env *)
-  rule_16: "\<lbrakk> (elab_typbind C_ typbind TE) \<rbrakk> \<Longrightarrow> (elab_dec C_ (Dec_type_typbind typbind) (Env [] TE []))"
+  rule_16: "\<lbrakk> (elab_typbind C_v typbind TE) \<rbrakk> \<Longrightarrow> (elab_dec C_v (Dec_type_typbind typbind) (Env [] TE []))"
 | (* rule 17 "datatype declaration"
        C (+) TE |- datbind => VE, TE      forall (t, VE') in Ran TE, t notin (T of C)
        TE maximises equality
        C |- datatype datbind => (VE, TE) in Env *)
-  rule_17: "\<lbrakk> (elab_datbind (oplus_Context_TyEnv C_ TE) datbind VE TE); (list_all (\<lambda>(t_theta, VE'). (case (tyname_of_TypeFcn t_theta) of (Some t) \<Rightarrow> (notin t (T_of_Context C_)) | None \<Rightarrow> True)) (Ran TE)); (maximises_TyEnv TE) \<rbrakk> \<Longrightarrow> (elab_dec C_ (Dec_datatype_datbind datbind) (Env [] TE VE))"
+  rule_17: "\<lbrakk> (elab_datbind (oplus_Context_TyEnv C_v TE) datbind VE TE); (list_all (\<lambda>(t_theta, VE'). (case (tyname_of_TypeFcn t_theta) of (Some t) \<Rightarrow> (notin t (T_of_Context C_v)) | None \<Rightarrow> True)) (Ran TE)); (maximises_TyEnv TE) \<rbrakk> \<Longrightarrow> (elab_dec C_v (Dec_datatype_datbind datbind) (Env [] TE VE))"
 | (* rule 18 "datatype replication"
        C(longtycon) = (theta, VE)      TE = {tycon |-> (theta, VE)}
        C |- datatype tycon = datatype longtycon => (VE, TE) in Env *)
-  rule_18: "\<lbrakk> ((lookup_LongTyCon_Context C_ longtycon) = (Some (theta, VE))); (TE = [(tycon, (theta, VE))]) \<rbrakk> \<Longrightarrow> (elab_dec C_ (Dec_datatype_tycon_eq_datatype_longtycon tycon longtycon) (Env [] TE VE))"
+  rule_18: "\<lbrakk> ((lookup_LongTyCon_Context C_v longtycon) = (Some (theta, VE))); (TE = [(tycon, (theta, VE))]) \<rbrakk> \<Longrightarrow> (elab_dec C_v (Dec_datatype_tycon_eq_datatype_longtycon tycon longtycon) (Env [] TE VE))"
 | (* rule 19 "abstype declaration"
        C (+) TE |- datbind => VE, TE      forall (t, VE') in Ran TE, t notin (T of C)
        C (+) (VE, TE) |- dec => E      TE maximises equality
        C |- abstype datbind with dec end => Abs(TE, E) *)
-  rule_19: "\<lbrakk> (elab_datbind (oplus_Context_TyEnv C_ TE) datbind VE TE); (elab_dec (oplus_Context_ValEnvTyEnv C_ (VE, TE)) dec E); (list_all (\<lambda>(t_theta, VE'). (case (tyname_of_TypeFcn t_theta) of (Some t) \<Rightarrow> (notin t (T_of_Context C_)) | None \<Rightarrow> True)) (Ran TE)); (maximises_TyEnv TE) \<rbrakk> \<Longrightarrow> (elab_dec C_ (Dec_abstype_datbind_with_dec_end datbind dec) (Abs_Env TE E))"
+  rule_19: "\<lbrakk> (elab_datbind (oplus_Context_TyEnv C_v TE) datbind VE TE); (elab_dec (oplus_Context_ValEnvTyEnv C_v (VE, TE)) dec E); (list_all (\<lambda>(t_theta, VE'). (case (tyname_of_TypeFcn t_theta) of (Some t) \<Rightarrow> (notin t (T_of_Context C_v)) | None \<Rightarrow> True)) (Ran TE)); (maximises_TyEnv TE) \<rbrakk> \<Longrightarrow> (elab_dec C_v (Dec_abstype_datbind_with_dec_end datbind dec) (Abs_Env TE E))"
 | (* rule 20 "exception declaration"
        C |- exbind => VE
        C |- exception exbind => VE in Env *)
-  rule_20: "\<lbrakk> (elab_exbind C_ exbind VE) \<rbrakk> \<Longrightarrow> (elab_dec C_ (Dec_exception_exbind exbind) (Env [] [] VE))"
+  rule_20: "\<lbrakk> (elab_exbind C_v exbind VE) \<rbrakk> \<Longrightarrow> (elab_dec C_v (Dec_exception_exbind exbind) (Env [] [] VE))"
 | (* rule 21 "local declaration"
        C |- dec1 => E1      C (+) E1 |- dec2 => E2
        C |- local dec1 in dec2 end => E2 *)
-  rule_21: "\<lbrakk> (elab_dec C_ dec1 E1); (elab_dec (oplus_Context_Env C_ E1) dec2 E2) \<rbrakk> \<Longrightarrow> (elab_dec C_ (Dec_local_dec_in_dec_end dec1 dec2) E2)"
+  rule_21: "\<lbrakk> (elab_dec C_v dec1 E1); (elab_dec (oplus_Context_Env C_v E1) dec2 E2) \<rbrakk> \<Longrightarrow> (elab_dec C_v (Dec_local_dec_in_dec_end dec1 dec2) E2)"
 | (* rule 22 "open declaration"
        C(longstrid1) = E1      ...      C(longstridn) = En
        C |- open longstrid1 ... longstridn => E1 + ... + En *)
-  rule_22: "\<lbrakk> ((lookup_LongStrId_Context_list C_ longstrid_k) = (Some E_k)) \<rbrakk> \<Longrightarrow> (elab_dec C_ (Dec_open_longstrid_dots_longstridn longstrid_k) (plus_Env_list E_k))"
+  rule_22: "\<lbrakk> ((lookup_LongStrId_Context_list C_v longstrid_k) = (Some E_k)) \<rbrakk> \<Longrightarrow> (elab_dec C_v (Dec_open_longstrid_dots_longstridn longstrid_k) (plus_Env_list E_k))"
 | (* rule 23 "empty declaration"
        C |-  => {} in Env *)
-  rule_23: "(elab_dec C_ Dec_empty (Env [] [] []))"
+  rule_23: "(elab_dec C_v Dec_empty (Env [] [] []))"
 | (* rule 24 "sequential declaration"
        C |- dec1 => E1      C (+) E1 |- dec2 => E2
        C |- dec1 <;> dec2 => E1 + E2 *)
-  rule_24: "\<lbrakk> (elab_dec C_ dec1 E1); (elab_dec (oplus_Context_Env C_ E1) dec2 E2) \<rbrakk> \<Longrightarrow> (elab_dec C_ (Dec_dec_semi_dec dec1 dec2) (plus_Env_Env E1 E2))"
+  rule_24: "\<lbrakk> (elab_dec C_v dec1 E1); (elab_dec (oplus_Context_Env C_v E1) dec2 E2) \<rbrakk> \<Longrightarrow> (elab_dec C_v (Dec_dec_semi_dec dec1 dec2) (plus_Env_Env E1 E2))"
 | (* rule 24.1 "sequential declaration" (the options as instance 1)
        C |- dec1 => E1      C (+) E1 |- dec2 => E2
        C |- dec1 <;> dec2 => E1 + E2 *)
-  rule_24_1: "\<lbrakk> (elab_dec C_ dec1 E1); (elab_dec (oplus_Context_Env C_ E1) dec2 E2) \<rbrakk> \<Longrightarrow> (elab_dec C_ (Dec_dec_semi_dec dec1 dec2) (plus_Env_Env E1 E2))"
+  rule_24_1: "\<lbrakk> (elab_dec C_v dec1 E1); (elab_dec (oplus_Context_Env C_v E1) dec2 E2) \<rbrakk> \<Longrightarrow> (elab_dec C_v (Dec_dec_semi_dec dec1 dec2) (plus_Env_Env E1 E2))"
 | (* rule 25 "value binding"
        C |- pat => (VE, tau)      C |- exp => tau      <C |- valbind => VE'>
        C |- pat = exp <and valbind> => VE <+ VE'> *)
-  rule_25: "\<lbrakk> (elab_pat C_ pat (VE, tau)); (elab_exp C_ exp_v tau) \<rbrakk> \<Longrightarrow> (elab_valbind C_ (Valbind_pat_eq_exp_and_valbind pat exp_v None) VE)"
+  rule_25: "\<lbrakk> (elab_pat C_v pat (VE, tau)); (elab_exp C_v exp_v tau) \<rbrakk> \<Longrightarrow> (elab_valbind C_v (Valbind_pat_eq_exp_and_valbind pat exp_v None) VE)"
 | (* rule 25.1 "value binding" (the options as instance 1)
        C |- pat => (VE, tau)      C |- exp => tau      <C |- valbind => VE'>
        C |- pat = exp <and valbind> => VE <+ VE'> *)
-  rule_25_1: "\<lbrakk> (elab_pat C_ pat (VE, tau)); (elab_exp C_ exp_v tau); (elab_valbind C_ valbind VE') \<rbrakk> \<Longrightarrow> (elab_valbind C_ (Valbind_pat_eq_exp_and_valbind pat exp_v (Some valbind)) (plusMap VE VE'))"
+  rule_25_1: "\<lbrakk> (elab_pat C_v pat (VE, tau)); (elab_exp C_v exp_v tau); (elab_valbind C_v valbind VE') \<rbrakk> \<Longrightarrow> (elab_valbind C_v (Valbind_pat_eq_exp_and_valbind pat exp_v (Some valbind)) (plusMap VE VE'))"
 | (* rule 26 "recursive value binding"
        C + VE |- valbind => VE      tynames VE subset T of C
        C |- rec valbind => VE *)
-  rule_26: "\<lbrakk> (elab_valbind (plus_Context_ValEnv C_ VE) valbind VE); (subsetSet (tynames_ValEnv VE) (T_of_Context C_)) \<rbrakk> \<Longrightarrow> (elab_valbind C_ (Valbind_rec_valbind valbind) VE)"
+  rule_26: "\<lbrakk> (elab_valbind (plus_Context_ValEnv C_v VE) valbind VE); (subsetSet (tynames_ValEnv VE) (T_of_Context C_v)) \<rbrakk> \<Longrightarrow> (elab_valbind C_v (Valbind_rec_valbind valbind) VE)"
 | (* rule 27 "type binding"
        tyvarseq = alpha^(k)      C |- ty => tau      <C |- typbind => TE>
        C |- tyvarseq tycon = ty <and typbind> => {tycon |-> (Lambda alpha^(k). tau, {})} <+ TE> *)
-  rule_27: "\<lbrakk> (tyvarseq = alpha_k); (elab_ty C_ ty tau) \<rbrakk> \<Longrightarrow> (elab_typbind C_ (Typbind_tyvarseq_tycon_eq_ty_and_typbind tyvarseq tycon ty None) [(tycon, ((TypeFcn_Lambda alpha_k tau), []))])"
+  rule_27: "\<lbrakk> (tyvarseq = alpha_k); (elab_ty C_v ty tau) \<rbrakk> \<Longrightarrow> (elab_typbind C_v (Typbind_tyvarseq_tycon_eq_ty_and_typbind tyvarseq tycon ty None) [(tycon, ((TypeFcn_Lambda alpha_k tau), []))])"
 | (* rule 27.1 "type binding" (the options as instance 1)
        tyvarseq = alpha^(k)      C |- ty => tau      <C |- typbind => TE>
        C |- tyvarseq tycon = ty <and typbind> => {tycon |-> (Lambda alpha^(k). tau, {})} <+ TE> *)
-  rule_27_1: "\<lbrakk> (tyvarseq = alpha_k); (elab_ty C_ ty tau); (elab_typbind C_ typbind TE) \<rbrakk> \<Longrightarrow> (elab_typbind C_ (Typbind_tyvarseq_tycon_eq_ty_and_typbind tyvarseq tycon ty (Some typbind)) (plusMap [(tycon, ((TypeFcn_Lambda alpha_k tau), []))] TE))"
+  rule_27_1: "\<lbrakk> (tyvarseq = alpha_k); (elab_ty C_v ty tau); (elab_typbind C_v typbind TE) \<rbrakk> \<Longrightarrow> (elab_typbind C_v (Typbind_tyvarseq_tycon_eq_ty_and_typbind tyvarseq tycon ty (Some typbind)) (plusMap [(tycon, ((TypeFcn_Lambda alpha_k tau), []))] TE))"
 | (* rule 28 "datatype binding"
        tyvarseq = alpha^(k)      C, alpha^(k) t |- conbind => VE      arity t = k
        <C |- datbind' => VE', TE'      forall (t', VE'') in Ran TE', t <> t'>
        C |- tyvarseq tycon = conbind <and datbind'> =>
              (Clos VE <+ VE'>, {tycon |-> (t, Clos VE)} <+ TE'>) *)
-  rule_28: "\<lbrakk> (tyvarseq = alpha_k); (elab_conbind C_ (Type_con (map (\<lambda>x_. (Type_tyvar x_)) alpha_k) t) conbind VE); ((tyname_arity t) = (length alpha_k)) \<rbrakk> \<Longrightarrow> (elab_datbind C_ (Datbind_tyvarseq_tycon_eq_conbind_and_datbind tyvarseq tycon conbind None) (Clos_ValEnv VE) [(tycon, ((TypeFcn_of_TyName t), (Clos_ValEnv VE)))])"
+  rule_28: "\<lbrakk> (tyvarseq = alpha_k); (elab_conbind C_v (Type_con (map (\<lambda>x_v. (Type_tyvar x_v)) alpha_k) t) conbind VE); ((tyname_arity t) = (length alpha_k)) \<rbrakk> \<Longrightarrow> (elab_datbind C_v (Datbind_tyvarseq_tycon_eq_conbind_and_datbind tyvarseq tycon conbind None) (Clos_ValEnv VE) [(tycon, ((TypeFcn_of_TyName t), (Clos_ValEnv VE)))])"
 | (* rule 28.1 "datatype binding" (the options as instance 1)
        tyvarseq = alpha^(k)      C, alpha^(k) t |- conbind => VE      arity t = k
        <C |- datbind' => VE', TE'      forall (t', VE'') in Ran TE', t <> t'>
        C |- tyvarseq tycon = conbind <and datbind'> =>
              (Clos VE <+ VE'>, {tycon |-> (t, Clos VE)} <+ TE'>) *)
-  rule_28_1: "\<lbrakk> (tyvarseq = alpha_k); (elab_conbind C_ (Type_con (map (\<lambda>x_. (Type_tyvar x_)) alpha_k) t) conbind VE); ((tyname_arity t) = (length alpha_k)); (elab_datbind C_ datbind' VE' TE'); (list_all (\<lambda>(t'_theta, VE''). (case (tyname_of_TypeFcn t'_theta) of (Some t') \<Rightarrow> (t \<noteq> t') | None \<Rightarrow> True)) (Ran TE')) \<rbrakk> \<Longrightarrow> (elab_datbind C_ (Datbind_tyvarseq_tycon_eq_conbind_and_datbind tyvarseq tycon conbind (Some datbind')) (plusMap (Clos_ValEnv VE) VE') (plusMap [(tycon, ((TypeFcn_of_TyName t), (Clos_ValEnv VE)))] TE'))"
+  rule_28_1: "\<lbrakk> (tyvarseq = alpha_k); (elab_conbind C_v (Type_con (map (\<lambda>x_v. (Type_tyvar x_v)) alpha_k) t) conbind VE); ((tyname_arity t) = (length alpha_k)); (elab_datbind C_v datbind' VE' TE'); (list_all (\<lambda>(t'_theta, VE''). (case (tyname_of_TypeFcn t'_theta) of (Some t') \<Rightarrow> (t \<noteq> t') | None \<Rightarrow> True)) (Ran TE')) \<rbrakk> \<Longrightarrow> (elab_datbind C_v (Datbind_tyvarseq_tycon_eq_conbind_and_datbind tyvarseq tycon conbind (Some datbind')) (plusMap (Clos_ValEnv VE) VE') (plusMap [(tycon, ((TypeFcn_of_TyName t), (Clos_ValEnv VE)))] TE'))"
 | (* rule 29 "constructor binding"
        <C |- ty => tau'>      <<C, tau |- conbind => VE>>
        C, tau |- vid <of ty> << | conbind>> =>
              {vid |-> (tau, #c)} <+ {vid |-> (tau' -> tau, #c)}> <<+ VE>> *)
-  rule_29: "(elab_conbind C_ tau (Conbind_vid_of_ty_bar_conbind vid None None) [(vid, ((scheme_of_Type tau), IdStatus_c))])"
+  rule_29: "(elab_conbind C_v tau (Conbind_vid_of_ty_bar_conbind vid None None) [(vid, ((scheme_of_Type tau), IdStatus_c))])"
 | (* rule 29.1 "constructor binding" (the options as instance 1)
        <C |- ty => tau'>      <<C, tau |- conbind => VE>>
        C, tau |- vid <of ty> << | conbind>> =>
              {vid |-> (tau, #c)} <+ {vid |-> (tau' -> tau, #c)}> <<+ VE>> *)
-  rule_29_1: "\<lbrakk> (elab_ty C_ ty tau') \<rbrakk> \<Longrightarrow> (elab_conbind C_ tau (Conbind_vid_of_ty_bar_conbind vid (Some ty) None) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] [(vid, ((scheme_of_Type (Type_arrow tau' tau)), IdStatus_c))]))"
+  rule_29_1: "\<lbrakk> (elab_ty C_v ty tau') \<rbrakk> \<Longrightarrow> (elab_conbind C_v tau (Conbind_vid_of_ty_bar_conbind vid (Some ty) None) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] [(vid, ((scheme_of_Type (Type_arrow tau' tau)), IdStatus_c))]))"
 | (* rule 29.2 "constructor binding" (the options as instance 2)
        <C |- ty => tau'>      <<C, tau |- conbind => VE>>
        C, tau |- vid <of ty> << | conbind>> =>
              {vid |-> (tau, #c)} <+ {vid |-> (tau' -> tau, #c)}> <<+ VE>> *)
-  rule_29_2: "\<lbrakk> (elab_conbind C_ tau conbind VE) \<rbrakk> \<Longrightarrow> (elab_conbind C_ tau (Conbind_vid_of_ty_bar_conbind vid None (Some conbind)) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] VE))"
+  rule_29_2: "\<lbrakk> (elab_conbind C_v tau conbind VE) \<rbrakk> \<Longrightarrow> (elab_conbind C_v tau (Conbind_vid_of_ty_bar_conbind vid None (Some conbind)) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] VE))"
 | (* rule 29.3 "constructor binding" (the options as instance 3)
        <C |- ty => tau'>      <<C, tau |- conbind => VE>>
        C, tau |- vid <of ty> << | conbind>> =>
              {vid |-> (tau, #c)} <+ {vid |-> (tau' -> tau, #c)}> <<+ VE>> *)
-  rule_29_3: "\<lbrakk> (elab_ty C_ ty tau'); (elab_conbind C_ tau conbind VE) \<rbrakk> \<Longrightarrow> (elab_conbind C_ tau (Conbind_vid_of_ty_bar_conbind vid (Some ty) (Some conbind)) (plusMap (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] [(vid, ((scheme_of_Type (Type_arrow tau' tau)), IdStatus_c))]) VE))"
+  rule_29_3: "\<lbrakk> (elab_ty C_v ty tau'); (elab_conbind C_v tau conbind VE) \<rbrakk> \<Longrightarrow> (elab_conbind C_v tau (Conbind_vid_of_ty_bar_conbind vid (Some ty) (Some conbind)) (plusMap (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] [(vid, ((scheme_of_Type (Type_arrow tau' tau)), IdStatus_c))]) VE))"
 | (* rule 30 "exception binding"
        <C |- ty => tau>      <<C |- exbind => VE>>
        C |- vid <of ty> <<and exbind>> =>
              {vid |-> (exn, #e)} <+ {vid |-> (tau -> exn, #e)}> <<+ VE>> *)
-  rule_30: "(elab_exbind C_ (Exbind_vid_of_ty_and_exbind vid None None) [(vid, ((scheme_of_Type type_exn), IdStatus_e))])"
+  rule_30: "(elab_exbind C_v (Exbind_vid_of_ty_and_exbind vid None None) [(vid, ((scheme_of_Type type_exn), IdStatus_e))])"
 | (* rule 30.1 "exception binding" (the options as instance 1)
        <C |- ty => tau>      <<C |- exbind => VE>>
        C |- vid <of ty> <<and exbind>> =>
              {vid |-> (exn, #e)} <+ {vid |-> (tau -> exn, #e)}> <<+ VE>> *)
-  rule_30_1: "\<lbrakk> (elab_ty C_ ty tau) \<rbrakk> \<Longrightarrow> (elab_exbind C_ (Exbind_vid_of_ty_and_exbind vid (Some ty) None) (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] [(vid, ((scheme_of_Type (Type_arrow tau type_exn)), IdStatus_e))]))"
+  rule_30_1: "\<lbrakk> (elab_ty C_v ty tau) \<rbrakk> \<Longrightarrow> (elab_exbind C_v (Exbind_vid_of_ty_and_exbind vid (Some ty) None) (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] [(vid, ((scheme_of_Type (Type_arrow tau type_exn)), IdStatus_e))]))"
 | (* rule 30.2 "exception binding" (the options as instance 2)
        <C |- ty => tau>      <<C |- exbind => VE>>
        C |- vid <of ty> <<and exbind>> =>
              {vid |-> (exn, #e)} <+ {vid |-> (tau -> exn, #e)}> <<+ VE>> *)
-  rule_30_2: "\<lbrakk> (elab_exbind C_ exbind VE) \<rbrakk> \<Longrightarrow> (elab_exbind C_ (Exbind_vid_of_ty_and_exbind vid None (Some exbind)) (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] VE))"
+  rule_30_2: "\<lbrakk> (elab_exbind C_v exbind VE) \<rbrakk> \<Longrightarrow> (elab_exbind C_v (Exbind_vid_of_ty_and_exbind vid None (Some exbind)) (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] VE))"
 | (* rule 30.3 "exception binding" (the options as instance 3)
        <C |- ty => tau>      <<C |- exbind => VE>>
        C |- vid <of ty> <<and exbind>> =>
              {vid |-> (exn, #e)} <+ {vid |-> (tau -> exn, #e)}> <<+ VE>> *)
-  rule_30_3: "\<lbrakk> (elab_ty C_ ty tau); (elab_exbind C_ exbind VE) \<rbrakk> \<Longrightarrow> (elab_exbind C_ (Exbind_vid_of_ty_and_exbind vid (Some ty) (Some exbind)) (plusMap (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] [(vid, ((scheme_of_Type (Type_arrow tau type_exn)), IdStatus_e))]) VE))"
+  rule_30_3: "\<lbrakk> (elab_ty C_v ty tau); (elab_exbind C_v exbind VE) \<rbrakk> \<Longrightarrow> (elab_exbind C_v (Exbind_vid_of_ty_and_exbind vid (Some ty) (Some exbind)) (plusMap (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] [(vid, ((scheme_of_Type (Type_arrow tau type_exn)), IdStatus_e))]) VE))"
 | (* rule 31 "exception replication"
        C(longvid) = (tau, #e)      <C |- exbind => VE>
        C |- vid = longvid <and exbind> => {vid |-> (tau, #e)} <+ VE> *)
-  rule_31: "\<lbrakk> ((lookup_LongVId_Context C_ longvid) = (Some ((scheme_of_Type tau), IdStatus_e))) \<rbrakk> \<Longrightarrow> (elab_exbind C_ (Exbind_vid_eq_longvid_and_exbind vid longvid None) [(vid, ((scheme_of_Type tau), IdStatus_e))])"
+  rule_31: "\<lbrakk> ((lookup_LongVId_Context C_v longvid) = (Some ((scheme_of_Type tau), IdStatus_e))) \<rbrakk> \<Longrightarrow> (elab_exbind C_v (Exbind_vid_eq_longvid_and_exbind vid longvid None) [(vid, ((scheme_of_Type tau), IdStatus_e))])"
 | (* rule 31.1 "exception replication" (the options as instance 1)
        C(longvid) = (tau, #e)      <C |- exbind => VE>
        C |- vid = longvid <and exbind> => {vid |-> (tau, #e)} <+ VE> *)
-  rule_31_1: "\<lbrakk> ((lookup_LongVId_Context C_ longvid) = (Some ((scheme_of_Type tau), IdStatus_e))); (elab_exbind C_ exbind VE) \<rbrakk> \<Longrightarrow> (elab_exbind C_ (Exbind_vid_eq_longvid_and_exbind vid longvid (Some exbind)) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_e))] VE))"
+  rule_31_1: "\<lbrakk> ((lookup_LongVId_Context C_v longvid) = (Some ((scheme_of_Type tau), IdStatus_e))); (elab_exbind C_v exbind VE) \<rbrakk> \<Longrightarrow> (elab_exbind C_v (Exbind_vid_eq_longvid_and_exbind vid longvid (Some exbind)) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_e))] VE))"
 | (* rule 32 "wildcard pattern"
        C |- _ => ({}, tau) *)
-  rule_32: "(elab_atpat C_ Atpat_wildcard ([], tau))"
+  rule_32: "(elab_atpat C_v Atpat_wildcard ([], tau))"
 | (* rule 33 "special constant pattern"
        C |- scon => ({}, type(scon)) *)
-  rule_33: "(elab_atpat C_ (Atpat_scon scon) ([], (type_of_scon scon)))"
+  rule_33: "(elab_atpat C_v (Atpat_scon scon) ([], (type_of_scon scon)))"
 | (* rule 34 "variable pattern"
        vid notin Dom(C) or is of C(vid) = #v
        C |- vid => ({vid |-> (tau, #v)}, tau) *)
-  rule_34: "\<lbrakk> (((lookup_VId_Context C_ vid) = None) \<or> (case (lookup_VId_Context C_ vid) of (Some (_, is_)) \<Rightarrow> (is_ = IdStatus_v) | None \<Rightarrow> False)) \<rbrakk> \<Longrightarrow> (elab_atpat C_ (Atpat_longvid ([], vid)) ([(vid, ((scheme_of_Type tau), IdStatus_v))], tau))"
+  rule_34: "\<lbrakk> (((lookup_VId_Context C_v vid) = None) \<or> (case (lookup_VId_Context C_v vid) of (Some (_, is_v)) \<Rightarrow> (is_v = IdStatus_v) | None \<Rightarrow> False)) \<rbrakk> \<Longrightarrow> (elab_atpat C_v (Atpat_longvid ([], vid)) ([(vid, ((scheme_of_Type tau), IdStatus_v))], tau))"
 | (* rule 35 "constant pattern"
        C(longvid) = (sigma, is)      is <> #v      sigma > tau^(k) t
        C |- longvid => ({}, tau^(k) t) *)
-  rule_35: "\<lbrakk> ((lookup_LongVId_Context C_ longvid) = (Some (sigma, is_v))); (is_v \<noteq> IdStatus_v); (generalises sigma (Type_con tau_k t)) \<rbrakk> \<Longrightarrow> (elab_atpat C_ (Atpat_longvid longvid) ([], (Type_con tau_k t)))"
+  rule_35: "\<lbrakk> ((lookup_LongVId_Context C_v longvid) = (Some (sigma, is_v))); (is_v \<noteq> IdStatus_v); (generalises sigma (Type_con tau_k t)) \<rbrakk> \<Longrightarrow> (elab_atpat C_v (Atpat_longvid longvid) ([], (Type_con tau_k t)))"
 | (* rule 36 "record pattern"
        <C |- patrow => (VE, rho)>
        C |- { <patrow> } => ({} <+ VE>, {} <+ rho> in Type) *)
-  rule_36: "(elab_atpat C_ (Atpat_lb_patrow_rb None) ([], (Type_rec [])))"
+  rule_36: "(elab_atpat C_v (Atpat_lb_patrow_rb None) ([], (Type_rec [])))"
 | (* rule 36.1 "record pattern" (the options as instance 1)
        <C |- patrow => (VE, rho)>
        C |- { <patrow> } => ({} <+ VE>, {} <+ rho> in Type) *)
-  rule_36_1: "\<lbrakk> (elab_patrow C_ patrow (VE, rho)) \<rbrakk> \<Longrightarrow> (elab_atpat C_ (Atpat_lb_patrow_rb (Some patrow)) ((plusMap [] VE), (Type_rec (plusMapL [] rho))))"
+  rule_36_1: "\<lbrakk> (elab_patrow C_v patrow (VE, rho)) \<rbrakk> \<Longrightarrow> (elab_atpat C_v (Atpat_lb_patrow_rb (Some patrow)) ((plusMap [] VE), (Type_rec (plusMapL [] rho))))"
 | (* rule 37 "parenthesised pattern"
        C |- pat => (VE, tau)
        C |- ( pat ) => (VE, tau) *)
-  rule_37: "\<lbrakk> (elab_pat C_ pat (VE, tau)) \<rbrakk> \<Longrightarrow> (elab_atpat C_ (Atpat_lp_pat_rp pat) (VE, tau))"
+  rule_37: "\<lbrakk> (elab_pat C_v pat (VE, tau)) \<rbrakk> \<Longrightarrow> (elab_atpat C_v (Atpat_lp_pat_rp pat) (VE, tau))"
 | (* rule 38 "wildcard pattern row"
        C |- ... => ({}, rho) *)
-  rule_38: "(elab_patrow C_ Patrow_dots ([], rho))"
+  rule_38: "(elab_patrow C_v Patrow_dots ([], rho))"
 | (* rule 39 "pattern row"
        C |- pat => (VE, tau)
        <C |- patrow => (VE', rho)      Dom VE inter Dom VE' = {}>
        C |- lab = pat <, patrow> => (VE <+ VE'>, {lab |-> tau} <+ rho>) *)
-  rule_39: "\<lbrakk> (elab_pat C_ pat (VE, tau)) \<rbrakk> \<Longrightarrow> (elab_patrow C_ (Patrow_lab_eq_pat_comma_patrow lab pat None) (VE, [(lab, tau)]))"
+  rule_39: "\<lbrakk> (elab_pat C_v pat (VE, tau)) \<rbrakk> \<Longrightarrow> (elab_patrow C_v (Patrow_lab_eq_pat_comma_patrow lab pat None) (VE, [(lab, tau)]))"
 | (* rule 39.1 "pattern row" (the options as instance 1)
        C |- pat => (VE, tau)
        <C |- patrow => (VE', rho)      Dom VE inter Dom VE' = {}>
        C |- lab = pat <, patrow> => (VE <+ VE'>, {lab |-> tau} <+ rho>) *)
-  rule_39_1: "\<lbrakk> (elab_pat C_ pat (VE, tau)); (elab_patrow C_ patrow (VE', rho)); ((interSet (Dom VE) (Dom VE')) = []) \<rbrakk> \<Longrightarrow> (elab_patrow C_ (Patrow_lab_eq_pat_comma_patrow lab pat (Some patrow)) ((plusMap VE VE'), (plusMapL [(lab, tau)] rho)))"
+  rule_39_1: "\<lbrakk> (elab_pat C_v pat (VE, tau)); (elab_patrow C_v patrow (VE', rho)); ((interSet (Dom VE) (Dom VE')) = []) \<rbrakk> \<Longrightarrow> (elab_patrow C_v (Patrow_lab_eq_pat_comma_patrow lab pat (Some patrow)) ((plusMap VE VE'), (plusMapL [(lab, tau)] rho)))"
 | (* rule 40 "atomic pattern"
        C |- atpat => (VE, tau)
        C |- atpat => (VE, tau) *)
-  rule_40: "\<lbrakk> (elab_atpat C_ atpat (VE, tau)) \<rbrakk> \<Longrightarrow> (elab_pat C_ (Pat_atpat atpat) (VE, tau))"
+  rule_40: "\<lbrakk> (elab_atpat C_v atpat (VE, tau)) \<rbrakk> \<Longrightarrow> (elab_pat C_v (Pat_atpat atpat) (VE, tau))"
 | (* rule 41 "constructed pattern"
        C(longvid) = (sigma, is)      is <> #v      sigma > tau' -> tau      C |- atpat => (VE, tau')
        C |- longvid atpat => (VE, tau) *)
-  rule_41: "\<lbrakk> ((lookup_LongVId_Context C_ longvid) = (Some (sigma, is_v))); (is_v \<noteq> IdStatus_v); (generalises sigma (Type_arrow tau' tau)); (elab_atpat C_ atpat (VE, tau')) \<rbrakk> \<Longrightarrow> (elab_pat C_ (Pat_longvid_atpat longvid atpat) (VE, tau))"
+  rule_41: "\<lbrakk> ((lookup_LongVId_Context C_v longvid) = (Some (sigma, is_v))); (is_v \<noteq> IdStatus_v); (generalises sigma (Type_arrow tau' tau)); (elab_atpat C_v atpat (VE, tau')) \<rbrakk> \<Longrightarrow> (elab_pat C_v (Pat_longvid_atpat longvid atpat) (VE, tau))"
 | (* rule 42 "typed pattern"
        C |- pat => (VE, tau)      C |- ty => tau
        C |- pat : ty => (VE, tau) *)
-  rule_42: "\<lbrakk> (elab_pat C_ pat (VE, tau)); (elab_ty C_ ty tau) \<rbrakk> \<Longrightarrow> (elab_pat C_ (Pat_pat_colon_ty pat ty) (VE, tau))"
+  rule_42: "\<lbrakk> (elab_pat C_v pat (VE, tau)); (elab_ty C_v ty tau) \<rbrakk> \<Longrightarrow> (elab_pat C_v (Pat_pat_colon_ty pat ty) (VE, tau))"
 | (* rule 43 "layered pattern"
        vid notin Dom(C) or is of C(vid) = #v
        <C |- ty => tau>      C |- pat => (VE, tau)      vid notin Dom VE
        C |- vid <: ty> as pat => ({vid |-> (tau, #v)} + VE, tau) *)
-  rule_43: "\<lbrakk> (((lookup_VId_Context C_ vid) = None) \<or> (case (lookup_VId_Context C_ vid) of (Some (_, is_)) \<Rightarrow> (is_ = IdStatus_v) | None \<Rightarrow> False)); (elab_pat C_ pat (VE, tau)); (notin vid (Dom VE)) \<rbrakk> \<Longrightarrow> (elab_pat C_ (Pat_vid_colon_ty_as_pat vid None pat) ((plusMap [(vid, ((scheme_of_Type tau), IdStatus_v))] VE), tau))"
+  rule_43: "\<lbrakk> (((lookup_VId_Context C_v vid) = None) \<or> (case (lookup_VId_Context C_v vid) of (Some (_, is_v)) \<Rightarrow> (is_v = IdStatus_v) | None \<Rightarrow> False)); (elab_pat C_v pat (VE, tau)); (notin vid (Dom VE)) \<rbrakk> \<Longrightarrow> (elab_pat C_v (Pat_vid_colon_ty_as_pat vid None pat) ((plusMap [(vid, ((scheme_of_Type tau), IdStatus_v))] VE), tau))"
 | (* rule 43.1 "layered pattern" (the options as instance 1)
        vid notin Dom(C) or is of C(vid) = #v
        <C |- ty => tau>      C |- pat => (VE, tau)      vid notin Dom VE
        C |- vid <: ty> as pat => ({vid |-> (tau, #v)} + VE, tau) *)
-  rule_43_1: "\<lbrakk> (((lookup_VId_Context C_ vid) = None) \<or> (case (lookup_VId_Context C_ vid) of (Some (_, is_)) \<Rightarrow> (is_ = IdStatus_v) | None \<Rightarrow> False)); (elab_ty C_ ty tau); (elab_pat C_ pat (VE, tau)); (notin vid (Dom VE)) \<rbrakk> \<Longrightarrow> (elab_pat C_ (Pat_vid_colon_ty_as_pat vid (Some ty) pat) ((plusMap [(vid, ((scheme_of_Type tau), IdStatus_v))] VE), tau))"
+  rule_43_1: "\<lbrakk> (((lookup_VId_Context C_v vid) = None) \<or> (case (lookup_VId_Context C_v vid) of (Some (_, is_v)) \<Rightarrow> (is_v = IdStatus_v) | None \<Rightarrow> False)); (elab_ty C_v ty tau); (elab_pat C_v pat (VE, tau)); (notin vid (Dom VE)) \<rbrakk> \<Longrightarrow> (elab_pat C_v (Pat_vid_colon_ty_as_pat vid (Some ty) pat) ((plusMap [(vid, ((scheme_of_Type tau), IdStatus_v))] VE), tau))"
 | (* rule 44 "type variable"
        tyvar = alpha
        C |- tyvar => alpha *)
-  rule_44: "\<lbrakk> (tyvar = alpha) \<rbrakk> \<Longrightarrow> (elab_ty C_ (Ty_tyvar tyvar) (Type_tyvar alpha))"
+  rule_44: "\<lbrakk> (tyvar = alpha) \<rbrakk> \<Longrightarrow> (elab_ty C_v (Ty_tyvar tyvar) (Type_tyvar alpha))"
 | (* rule 45 "record type expression"
        <C |- tyrow => rho>
        C |- { <tyrow> } => {} <+ rho> in Type *)
-  rule_45: "(elab_ty C_ (Ty_lb_tyrow_rb None) (Type_rec []))"
+  rule_45: "(elab_ty C_v (Ty_lb_tyrow_rb None) (Type_rec []))"
 | (* rule 45.1 "record type expression" (the options as instance 1)
        <C |- tyrow => rho>
        C |- { <tyrow> } => {} <+ rho> in Type *)
-  rule_45_1: "\<lbrakk> (elab_tyrow C_ tyrow rho) \<rbrakk> \<Longrightarrow> (elab_ty C_ (Ty_lb_tyrow_rb (Some tyrow)) (Type_rec (plusMapL [] rho)))"
+  rule_45_1: "\<lbrakk> (elab_tyrow C_v tyrow rho) \<rbrakk> \<Longrightarrow> (elab_ty C_v (Ty_lb_tyrow_rb (Some tyrow)) (Type_rec (plusMapL [] rho)))"
 | (* rule 46 "type construction"
        tyseq = ty1 ... tyk      C |- tyi => taui  (1 <= i <= k)
        C(longtycon) = (theta, VE)
        C |- tyseq longtycon => tau^(k) theta *)
-  rule_46: "\<lbrakk> (tyseq = ty_k); (elab_ty_list C_ ty_k tau_k); ((lookup_LongTyCon_Context C_ longtycon) = (Some (theta, VE))) \<rbrakk> \<Longrightarrow> (elab_ty C_ (Ty_tyseq_longtycon tyseq longtycon) (apply_TypeFcn theta tau_k))"
+  rule_46: "\<lbrakk> (tyseq = ty_k); (elab_ty_list C_v ty_k tau_k); ((lookup_LongTyCon_Context C_v longtycon) = (Some (theta, VE))) \<rbrakk> \<Longrightarrow> (elab_ty C_v (Ty_tyseq_longtycon tyseq longtycon) (apply_TypeFcn theta tau_k))"
 | (* rule 47 "function type expression"
        C |- ty => tau      C |- ty' => tau'
        C |- ty -> ty' => tau -> tau' *)
-  rule_47: "\<lbrakk> (elab_ty C_ ty tau); (elab_ty C_ ty' tau') \<rbrakk> \<Longrightarrow> (elab_ty C_ (Ty_ty_arrow_ty ty ty') (Type_arrow tau tau'))"
+  rule_47: "\<lbrakk> (elab_ty C_v ty tau); (elab_ty C_v ty' tau') \<rbrakk> \<Longrightarrow> (elab_ty C_v (Ty_ty_arrow_ty ty ty') (Type_arrow tau tau'))"
 | (* rule 48 "parenthesised type expression"
        C |- ty => tau
        C |- ( ty ) => tau *)
-  rule_48: "\<lbrakk> (elab_ty C_ ty tau) \<rbrakk> \<Longrightarrow> (elab_ty C_ (Ty_lp_ty_rp ty) tau)"
+  rule_48: "\<lbrakk> (elab_ty C_v ty tau) \<rbrakk> \<Longrightarrow> (elab_ty C_v (Ty_lp_ty_rp ty) tau)"
 | (* rule 49 "type-expression row"
        C |- ty => tau      <C |- tyrow => rho>
        C |- lab : ty <, tyrow> => {lab |-> tau} <+ rho> *)
-  rule_49: "\<lbrakk> (elab_ty C_ ty tau) \<rbrakk> \<Longrightarrow> (elab_tyrow C_ (Tyrow_lab_colon_ty_comma_tyrow lab ty None) [(lab, tau)])"
+  rule_49: "\<lbrakk> (elab_ty C_v ty tau) \<rbrakk> \<Longrightarrow> (elab_tyrow C_v (Tyrow_lab_colon_ty_comma_tyrow lab ty None) [(lab, tau)])"
 | (* rule 49.1 "type-expression row" (the options as instance 1)
        C |- ty => tau      <C |- tyrow => rho>
        C |- lab : ty <, tyrow> => {lab |-> tau} <+ rho> *)
-  rule_49_1: "\<lbrakk> (elab_ty C_ ty tau); (elab_tyrow C_ tyrow rho) \<rbrakk> \<Longrightarrow> (elab_tyrow C_ (Tyrow_lab_colon_ty_comma_tyrow lab ty (Some tyrow)) (plusMapL [(lab, tau)] rho))"
+  rule_49_1: "\<lbrakk> (elab_ty C_v ty tau); (elab_tyrow C_v tyrow rho) \<rbrakk> \<Longrightarrow> (elab_tyrow C_v (Tyrow_lab_colon_ty_comma_tyrow lab ty (Some tyrow)) (plusMapL [(lab, tau)] rho))"
 | (* the indexed family (1 <= i <= k) over an empty sequence *)
   elab_ty_list_nil: "(elab_ty_list i0 [] [])"
 | (* the indexed family: the first member and the rest *)
@@ -328,7 +328,7 @@ inductive elab_atexp :: "context_ \<Rightarrow> atexp \<Rightarrow> semtype \<Ri
 inductive eval_atexp :: "state \<Rightarrow> denv \<Rightarrow> atexp \<Rightarrow> (dval outcome) \<Rightarrow> state \<Rightarrow> bool"
   and eval_exprow :: "state \<Rightarrow> denv \<Rightarrow> exprow \<Rightarrow> (recval outcome) \<Rightarrow> state \<Rightarrow> bool"
   and eval_exp :: "state \<Rightarrow> denv \<Rightarrow> exp \<Rightarrow> (dval outcome) \<Rightarrow> state \<Rightarrow> bool"
-  and eval_match :: "state \<Rightarrow> denv \<Rightarrow> dval \<Rightarrow> match_ \<Rightarrow> (dval outcome) \<Rightarrow> state \<Rightarrow> bool"
+  and eval_match :: "state \<Rightarrow> denv \<Rightarrow> dval \<Rightarrow> match \<Rightarrow> (dval outcome) \<Rightarrow> state \<Rightarrow> bool"
   and eval_mrule :: "state \<Rightarrow> denv \<Rightarrow> dval \<Rightarrow> mrule \<Rightarrow> (dval outcome) \<Rightarrow> state \<Rightarrow> bool"
   and eval_dec :: "state \<Rightarrow> denv \<Rightarrow> dec \<Rightarrow> (denv outcome) \<Rightarrow> state \<Rightarrow> bool"
   and eval_valbind :: "state \<Rightarrow> denv \<Rightarrow> valbind \<Rightarrow> (dvalenv outcome) \<Rightarrow> state \<Rightarrow> bool"
@@ -656,7 +656,7 @@ inductive eval_atexp :: "state \<Rightarrow> denv \<Rightarrow> atexp \<Rightarr
 | (* rule 135 "variable pattern"
        vid notin Dom(E) or is of E(vid) = #v
        E, v |- vid => {vid |-> (v, #v)} *)
-  rule_135: "\<lbrakk> (((lookup_VId_DEnv E vid) = None) \<or> (case (lookup_VId_DEnv E vid) of (Some (_, is_)) \<Rightarrow> (is_ = IdStatus_v) | None \<Rightarrow> False)) \<rbrakk> \<Longrightarrow> (eval_atpat s0 E v (Atpat_longvid ([], vid)) (Out_val [(vid, (v, IdStatus_v))]) s0)"
+  rule_135: "\<lbrakk> (((lookup_VId_DEnv E vid) = None) \<or> (case (lookup_VId_DEnv E vid) of (Some (_, is_v)) \<Rightarrow> (is_v = IdStatus_v) | None \<Rightarrow> False)) \<rbrakk> \<Longrightarrow> (eval_atpat s0 E v (Atpat_longvid ([], vid)) (Out_val [(vid, (v, IdStatus_v))]) s0)"
 | (* rule 136 "constant pattern"
        E(longvid) = (v, is)      is <> #v
        E, v |- longvid => {} *)
@@ -732,12 +732,12 @@ inductive elab_strexp :: "basis \<Rightarrow> strexp \<Rightarrow> env \<Rightar
   and elab_sigexp_Sig :: "basis \<Rightarrow> sigexp \<Rightarrow> sigobj \<Rightarrow> bool"
   and elab_sigdec :: "basis \<Rightarrow> sigdec \<Rightarrow> sigenv \<Rightarrow> bool"
   and elab_sigbind :: "basis \<Rightarrow> sigbind \<Rightarrow> sigenv \<Rightarrow> bool"
-  and elab_spec :: "basis \<Rightarrow> spec_ \<Rightarrow> env \<Rightarrow> bool"
-  and elab_valdesc :: "context_ \<Rightarrow> valdesc \<Rightarrow> valenv \<Rightarrow> bool"
-  and elab_typdesc :: "context_ \<Rightarrow> typdesc \<Rightarrow> tyenv \<Rightarrow> bool"
-  and elab_datdesc :: "context_ \<Rightarrow> datdesc \<Rightarrow> valenv \<Rightarrow> tyenv \<Rightarrow> bool"
-  and elab_condesc :: "context_ \<Rightarrow> semtype \<Rightarrow> condesc \<Rightarrow> valenv \<Rightarrow> bool"
-  and elab_exdesc :: "context_ \<Rightarrow> exdesc \<Rightarrow> valenv \<Rightarrow> bool"
+  and elab_spec :: "basis \<Rightarrow> sigspec \<Rightarrow> env \<Rightarrow> bool"
+  and elab_valdesc :: "ctxt \<Rightarrow> valdesc \<Rightarrow> valenv \<Rightarrow> bool"
+  and elab_typdesc :: "ctxt \<Rightarrow> typdesc \<Rightarrow> tyenv \<Rightarrow> bool"
+  and elab_datdesc :: "ctxt \<Rightarrow> datdesc \<Rightarrow> valenv \<Rightarrow> tyenv \<Rightarrow> bool"
+  and elab_condesc :: "ctxt \<Rightarrow> semtype \<Rightarrow> condesc \<Rightarrow> valenv \<Rightarrow> bool"
+  and elab_exdesc :: "ctxt \<Rightarrow> exdesc \<Rightarrow> valenv \<Rightarrow> bool"
   and elab_strdesc :: "basis \<Rightarrow> strdesc \<Rightarrow> strenv \<Rightarrow> bool"
   and elab_fundec :: "basis \<Rightarrow> fundec \<Rightarrow> funenv \<Rightarrow> bool"
   and elab_funbind :: "basis \<Rightarrow> funbind \<Rightarrow> funenv \<Rightarrow> bool"
@@ -815,7 +815,7 @@ inductive elab_strexp :: "basis \<Rightarrow> strexp \<Rightarrow> env \<Rightar
 | (* rule 63 "signature identifier"
        B(sigid) = (T) E      T inter (T of B) = {}
        B |- sigid => E *)
-  rule_63: "\<lbrakk> ((lookup_SigId_Basis B sigid) = (Some (Sig T_ E))); ((interSet T_ (T_of_Basis B)) = []) \<rbrakk> \<Longrightarrow> (elab_sigexp B (Sigexp_sigid sigid) E)"
+  rule_63: "\<lbrakk> ((lookup_SigId_Basis B sigid) = (Some (Sig T_v E))); ((interSet T_v (T_of_Basis B)) = []) \<rbrakk> \<Longrightarrow> (elab_sigexp B (Sigexp_sigid sigid) E)"
 | (* rule 64 "type realisation"
        B |- sigexp => E      tyvarseq = alpha^(k)      C of B |- ty => tau
        E(longtycon) = (t, VE)      t notin T of B
@@ -825,7 +825,7 @@ inductive elab_strexp :: "basis \<Rightarrow> strexp \<Rightarrow> env \<Rightar
 | (* rule 65 "signature expression"
        B |- sigexp => E      T = tynames E \ (T of B)
        B |- sigexp => (T) E *)
-  rule_65: "\<lbrakk> (elab_sigexp B sigexp E); (T_ = (diffSet (tynames_Env E) (T_of_Basis B))) \<rbrakk> \<Longrightarrow> (elab_sigexp_Sig B sigexp (Sig T_ E))"
+  rule_65: "\<lbrakk> (elab_sigexp B sigexp E); (T_v = (diffSet (tynames_Env E) (T_of_Basis B))) \<rbrakk> \<Longrightarrow> (elab_sigexp_Sig B sigexp (Sig T_v E))"
 | (* rule 66 "signature declaration"
        B |- sigbind => G
        B |- signature sigbind => G *)
@@ -887,77 +887,77 @@ inductive elab_strexp :: "basis \<Rightarrow> strexp \<Rightarrow> env \<Rightar
        t in {t1, ..., tn}      t admits equality, if some ti does
        {t1, ..., tn} inter T of B = {}      phi = {t1 |-> t, ..., tn |-> t}
        B |- spec sharing type longtycon1 = ... = longtyconn => phi(E) *)
-  rule_78: "\<lbrakk> (elab_spec B spec E); ((lookup_LongTyCon_Env_list E longtycon_k) = (Some (zip (map (\<lambda>x_. (TypeFcn_of_TyName x_)) t_k) VE_k))); (memSet t t_k); ((list_ex (\<lambda>t_i. (tyname_equality t_i)) t_k) \<longrightarrow> (tyname_equality t)); ((interSet t_k (T_of_Basis B)) = []); (phi = (map (\<lambda>t_i. (t_i, (TypeFcn_of_TyName t))) t_k)) \<rbrakk> \<Longrightarrow> (elab_spec B (Spec_spec_sharing_type_longtycon_eq_dots_eq_longtyconn spec longtycon1 longtyconn) (realise_Env phi E))"
+  rule_78: "\<lbrakk> (elab_spec B spec E); ((lookup_LongTyCon_Env_list E longtycon_k) = (Some (zip (map (\<lambda>x_v. (TypeFcn_of_TyName x_v)) t_k) VE_k))); (memSet t t_k); ((list_ex (\<lambda>t_i. (tyname_equality t_i)) t_k) \<longrightarrow> (tyname_equality t)); ((interSet t_k (T_of_Basis B)) = []); (phi = (map (\<lambda>t_i. (t_i, (TypeFcn_of_TyName t))) t_k)) \<rbrakk> \<Longrightarrow> (elab_spec B (Spec_spec_sharing_type_longtycon_eq_dots_eq_longtyconn spec longtycon1 longtyconn) (realise_Env phi E))"
 | (* rule 79 "value description"
        C |- ty => tau      <C |- valdesc => VE>
        C |- vid : ty <and valdesc> => {vid |-> (tau, #v)} <+ VE> *)
-  rule_79: "\<lbrakk> (elab_ty C_ ty tau) \<rbrakk> \<Longrightarrow> (elab_valdesc C_ (Valdesc_vid_colon_ty_and_valdesc vid ty None) [(vid, ((scheme_of_Type tau), IdStatus_v))])"
+  rule_79: "\<lbrakk> (elab_ty C_v ty tau) \<rbrakk> \<Longrightarrow> (elab_valdesc C_v (Valdesc_vid_colon_ty_and_valdesc vid ty None) [(vid, ((scheme_of_Type tau), IdStatus_v))])"
 | (* rule 79.1 "value description" (the options as instance 1)
        C |- ty => tau      <C |- valdesc => VE>
        C |- vid : ty <and valdesc> => {vid |-> (tau, #v)} <+ VE> *)
-  rule_79_1: "\<lbrakk> (elab_ty C_ ty tau); (elab_valdesc C_ valdesc VE) \<rbrakk> \<Longrightarrow> (elab_valdesc C_ (Valdesc_vid_colon_ty_and_valdesc vid ty (Some valdesc)) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_v))] VE))"
+  rule_79_1: "\<lbrakk> (elab_ty C_v ty tau); (elab_valdesc C_v valdesc VE) \<rbrakk> \<Longrightarrow> (elab_valdesc C_v (Valdesc_vid_colon_ty_and_valdesc vid ty (Some valdesc)) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_v))] VE))"
 | (* rule 80 "type description"
        tyvarseq = alpha^(k)      t notin T of C      arity t = k
        <C |- typdesc => TE      t notin tynames TE>
        C |- tyvarseq tycon <and typdesc> => {tycon |-> (t, {})} <+ TE> *)
-  rule_80: "\<lbrakk> (tyvarseq = alpha_k); (notin t (T_of_Context C_)); ((tyname_arity t) = (length alpha_k)) \<rbrakk> \<Longrightarrow> (elab_typdesc C_ (Typdesc_tyvarseq_tycon_and_typdesc tyvarseq tycon None) [(tycon, ((TypeFcn_of_TyName t), []))])"
+  rule_80: "\<lbrakk> (tyvarseq = alpha_k); (notin t (T_of_Context C_v)); ((tyname_arity t) = (length alpha_k)) \<rbrakk> \<Longrightarrow> (elab_typdesc C_v (Typdesc_tyvarseq_tycon_and_typdesc tyvarseq tycon None) [(tycon, ((TypeFcn_of_TyName t), []))])"
 | (* rule 80.1 "type description" (the options as instance 1)
        tyvarseq = alpha^(k)      t notin T of C      arity t = k
        <C |- typdesc => TE      t notin tynames TE>
        C |- tyvarseq tycon <and typdesc> => {tycon |-> (t, {})} <+ TE> *)
-  rule_80_1: "\<lbrakk> (tyvarseq = alpha_k); (notin t (T_of_Context C_)); ((tyname_arity t) = (length alpha_k)); (elab_typdesc C_ typdesc TE); (notin t (tynames_TyEnv TE)) \<rbrakk> \<Longrightarrow> (elab_typdesc C_ (Typdesc_tyvarseq_tycon_and_typdesc tyvarseq tycon (Some typdesc)) (plusMap [(tycon, ((TypeFcn_of_TyName t), []))] TE))"
+  rule_80_1: "\<lbrakk> (tyvarseq = alpha_k); (notin t (T_of_Context C_v)); ((tyname_arity t) = (length alpha_k)); (elab_typdesc C_v typdesc TE); (notin t (tynames_TyEnv TE)) \<rbrakk> \<Longrightarrow> (elab_typdesc C_v (Typdesc_tyvarseq_tycon_and_typdesc tyvarseq tycon (Some typdesc)) (plusMap [(tycon, ((TypeFcn_of_TyName t), []))] TE))"
 | (* rule 81 "datatype description"
        tyvarseq = alpha^(k)      C, alpha^(k) t |- condesc => VE      arity t = k
        <C |- datdesc' => VE', TE'      forall (t', VE'') in Ran TE', t <> t'>
        C |- tyvarseq tycon = condesc <and datdesc'> =>
              (Clos VE <+ VE'>, {tycon |-> (t, Clos VE)} <+ TE'>) *)
-  rule_81: "\<lbrakk> (tyvarseq = alpha_k); (elab_condesc C_ (Type_con (map (\<lambda>x_. (Type_tyvar x_)) alpha_k) t) condesc VE); ((tyname_arity t) = (length alpha_k)) \<rbrakk> \<Longrightarrow> (elab_datdesc C_ (Datdesc_tyvarseq_tycon_eq_condesc_and_datdesc tyvarseq tycon condesc None) (Clos_ValEnv VE) [(tycon, ((TypeFcn_of_TyName t), (Clos_ValEnv VE)))])"
+  rule_81: "\<lbrakk> (tyvarseq = alpha_k); (elab_condesc C_v (Type_con (map (\<lambda>x_v. (Type_tyvar x_v)) alpha_k) t) condesc VE); ((tyname_arity t) = (length alpha_k)) \<rbrakk> \<Longrightarrow> (elab_datdesc C_v (Datdesc_tyvarseq_tycon_eq_condesc_and_datdesc tyvarseq tycon condesc None) (Clos_ValEnv VE) [(tycon, ((TypeFcn_of_TyName t), (Clos_ValEnv VE)))])"
 | (* rule 81.1 "datatype description" (the options as instance 1)
        tyvarseq = alpha^(k)      C, alpha^(k) t |- condesc => VE      arity t = k
        <C |- datdesc' => VE', TE'      forall (t', VE'') in Ran TE', t <> t'>
        C |- tyvarseq tycon = condesc <and datdesc'> =>
              (Clos VE <+ VE'>, {tycon |-> (t, Clos VE)} <+ TE'>) *)
-  rule_81_1: "\<lbrakk> (tyvarseq = alpha_k); (elab_condesc C_ (Type_con (map (\<lambda>x_. (Type_tyvar x_)) alpha_k) t) condesc VE); ((tyname_arity t) = (length alpha_k)); (elab_datdesc C_ datdesc' VE' TE'); (list_all (\<lambda>(t'_theta, VE''). (case (tyname_of_TypeFcn t'_theta) of (Some t') \<Rightarrow> (t \<noteq> t') | None \<Rightarrow> True)) (Ran TE')) \<rbrakk> \<Longrightarrow> (elab_datdesc C_ (Datdesc_tyvarseq_tycon_eq_condesc_and_datdesc tyvarseq tycon condesc (Some datdesc')) (plusMap (Clos_ValEnv VE) VE') (plusMap [(tycon, ((TypeFcn_of_TyName t), (Clos_ValEnv VE)))] TE'))"
+  rule_81_1: "\<lbrakk> (tyvarseq = alpha_k); (elab_condesc C_v (Type_con (map (\<lambda>x_v. (Type_tyvar x_v)) alpha_k) t) condesc VE); ((tyname_arity t) = (length alpha_k)); (elab_datdesc C_v datdesc' VE' TE'); (list_all (\<lambda>(t'_theta, VE''). (case (tyname_of_TypeFcn t'_theta) of (Some t') \<Rightarrow> (t \<noteq> t') | None \<Rightarrow> True)) (Ran TE')) \<rbrakk> \<Longrightarrow> (elab_datdesc C_v (Datdesc_tyvarseq_tycon_eq_condesc_and_datdesc tyvarseq tycon condesc (Some datdesc')) (plusMap (Clos_ValEnv VE) VE') (plusMap [(tycon, ((TypeFcn_of_TyName t), (Clos_ValEnv VE)))] TE'))"
 | (* rule 82 "constructor description"
        <C |- ty => tau'>      <<C, tau |- condesc => VE>>
        C, tau |- vid <of ty> << | condesc>> =>
              {vid |-> (tau, #c)} <+ {vid |-> (tau' -> tau, #c)}> <<+ VE>> *)
-  rule_82: "(elab_condesc C_ tau (Condesc_vid_of_ty_bar_condesc vid None None) [(vid, ((scheme_of_Type tau), IdStatus_c))])"
+  rule_82: "(elab_condesc C_v tau (Condesc_vid_of_ty_bar_condesc vid None None) [(vid, ((scheme_of_Type tau), IdStatus_c))])"
 | (* rule 82.1 "constructor description" (the options as instance 1)
        <C |- ty => tau'>      <<C, tau |- condesc => VE>>
        C, tau |- vid <of ty> << | condesc>> =>
              {vid |-> (tau, #c)} <+ {vid |-> (tau' -> tau, #c)}> <<+ VE>> *)
-  rule_82_1: "\<lbrakk> (elab_ty C_ ty tau') \<rbrakk> \<Longrightarrow> (elab_condesc C_ tau (Condesc_vid_of_ty_bar_condesc vid (Some ty) None) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] [(vid, ((scheme_of_Type (Type_arrow tau' tau)), IdStatus_c))]))"
+  rule_82_1: "\<lbrakk> (elab_ty C_v ty tau') \<rbrakk> \<Longrightarrow> (elab_condesc C_v tau (Condesc_vid_of_ty_bar_condesc vid (Some ty) None) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] [(vid, ((scheme_of_Type (Type_arrow tau' tau)), IdStatus_c))]))"
 | (* rule 82.2 "constructor description" (the options as instance 2)
        <C |- ty => tau'>      <<C, tau |- condesc => VE>>
        C, tau |- vid <of ty> << | condesc>> =>
              {vid |-> (tau, #c)} <+ {vid |-> (tau' -> tau, #c)}> <<+ VE>> *)
-  rule_82_2: "\<lbrakk> (elab_condesc C_ tau condesc VE) \<rbrakk> \<Longrightarrow> (elab_condesc C_ tau (Condesc_vid_of_ty_bar_condesc vid None (Some condesc)) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] VE))"
+  rule_82_2: "\<lbrakk> (elab_condesc C_v tau condesc VE) \<rbrakk> \<Longrightarrow> (elab_condesc C_v tau (Condesc_vid_of_ty_bar_condesc vid None (Some condesc)) (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] VE))"
 | (* rule 82.3 "constructor description" (the options as instance 3)
        <C |- ty => tau'>      <<C, tau |- condesc => VE>>
        C, tau |- vid <of ty> << | condesc>> =>
              {vid |-> (tau, #c)} <+ {vid |-> (tau' -> tau, #c)}> <<+ VE>> *)
-  rule_82_3: "\<lbrakk> (elab_ty C_ ty tau'); (elab_condesc C_ tau condesc VE) \<rbrakk> \<Longrightarrow> (elab_condesc C_ tau (Condesc_vid_of_ty_bar_condesc vid (Some ty) (Some condesc)) (plusMap (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] [(vid, ((scheme_of_Type (Type_arrow tau' tau)), IdStatus_c))]) VE))"
+  rule_82_3: "\<lbrakk> (elab_ty C_v ty tau'); (elab_condesc C_v tau condesc VE) \<rbrakk> \<Longrightarrow> (elab_condesc C_v tau (Condesc_vid_of_ty_bar_condesc vid (Some ty) (Some condesc)) (plusMap (plusMap [(vid, ((scheme_of_Type tau), IdStatus_c))] [(vid, ((scheme_of_Type (Type_arrow tau' tau)), IdStatus_c))]) VE))"
 | (* rule 83 "exception description"
        <C |- ty => tau      tyvars(tau) = {}>      <<C |- exdesc => VE>>
        C |- vid <of ty> <<and exdesc>> =>
              {vid |-> (exn, #e)} <+ {vid |-> (tau -> exn, #e)}> <<+ VE>> *)
-  rule_83: "(elab_exdesc C_ (Exdesc_vid_of_ty_and_exdesc vid None None) [(vid, ((scheme_of_Type type_exn), IdStatus_e))])"
+  rule_83: "(elab_exdesc C_v (Exdesc_vid_of_ty_and_exdesc vid None None) [(vid, ((scheme_of_Type type_exn), IdStatus_e))])"
 | (* rule 83.1 "exception description" (the options as instance 1)
        <C |- ty => tau      tyvars(tau) = {}>      <<C |- exdesc => VE>>
        C |- vid <of ty> <<and exdesc>> =>
              {vid |-> (exn, #e)} <+ {vid |-> (tau -> exn, #e)}> <<+ VE>> *)
-  rule_83_1: "\<lbrakk> (elab_ty C_ ty tau); ((tyvars_Type tau) = []) \<rbrakk> \<Longrightarrow> (elab_exdesc C_ (Exdesc_vid_of_ty_and_exdesc vid (Some ty) None) (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] [(vid, ((scheme_of_Type (Type_arrow tau type_exn)), IdStatus_e))]))"
+  rule_83_1: "\<lbrakk> (elab_ty C_v ty tau); ((tyvars_Type tau) = []) \<rbrakk> \<Longrightarrow> (elab_exdesc C_v (Exdesc_vid_of_ty_and_exdesc vid (Some ty) None) (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] [(vid, ((scheme_of_Type (Type_arrow tau type_exn)), IdStatus_e))]))"
 | (* rule 83.2 "exception description" (the options as instance 2)
        <C |- ty => tau      tyvars(tau) = {}>      <<C |- exdesc => VE>>
        C |- vid <of ty> <<and exdesc>> =>
              {vid |-> (exn, #e)} <+ {vid |-> (tau -> exn, #e)}> <<+ VE>> *)
-  rule_83_2: "\<lbrakk> (elab_exdesc C_ exdesc VE) \<rbrakk> \<Longrightarrow> (elab_exdesc C_ (Exdesc_vid_of_ty_and_exdesc vid None (Some exdesc)) (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] VE))"
+  rule_83_2: "\<lbrakk> (elab_exdesc C_v exdesc VE) \<rbrakk> \<Longrightarrow> (elab_exdesc C_v (Exdesc_vid_of_ty_and_exdesc vid None (Some exdesc)) (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] VE))"
 | (* rule 83.3 "exception description" (the options as instance 3)
        <C |- ty => tau      tyvars(tau) = {}>      <<C |- exdesc => VE>>
        C |- vid <of ty> <<and exdesc>> =>
              {vid |-> (exn, #e)} <+ {vid |-> (tau -> exn, #e)}> <<+ VE>> *)
-  rule_83_3: "\<lbrakk> (elab_ty C_ ty tau); ((tyvars_Type tau) = []); (elab_exdesc C_ exdesc VE) \<rbrakk> \<Longrightarrow> (elab_exdesc C_ (Exdesc_vid_of_ty_and_exdesc vid (Some ty) (Some exdesc)) (plusMap (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] [(vid, ((scheme_of_Type (Type_arrow tau type_exn)), IdStatus_e))]) VE))"
+  rule_83_3: "\<lbrakk> (elab_ty C_v ty tau); ((tyvars_Type tau) = []); (elab_exdesc C_v exdesc VE) \<rbrakk> \<Longrightarrow> (elab_exdesc C_v (Exdesc_vid_of_ty_and_exdesc vid (Some ty) (Some exdesc)) (plusMap (plusMap [(vid, ((scheme_of_Type type_exn), IdStatus_e))] [(vid, ((scheme_of_Type (Type_arrow tau type_exn)), IdStatus_e))]) VE))"
 | (* rule 84 "structure description"
        B |- sigexp => E      <B + tynames E |- strdesc => SE>
        B |- strid : sigexp <and strdesc> => {strid |-> E} <+ SE> *)
@@ -969,21 +969,21 @@ inductive elab_strexp :: "basis \<Rightarrow> strexp \<Rightarrow> env \<Rightar
 | (* rule 85 "functor declaration"
        B |- funbind => F
        B |- functor funbind => F *)
-  rule_85: "\<lbrakk> (elab_funbind B funbind F_) \<rbrakk> \<Longrightarrow> (elab_fundec B (Fundec_functor_funbind funbind) F_)"
+  rule_85: "\<lbrakk> (elab_funbind B funbind F_v) \<rbrakk> \<Longrightarrow> (elab_fundec B (Fundec_functor_funbind funbind) F_v)"
 | (* rule 86 "functor binding"
        B |- sigexp => (T) E      B (+) {strid |-> E} |- strexp => E'
        T inter (T of B) = {}      T' = tynames E' \ ((T of B) union T)
        <B |- funbind => F>
        B |- funid ( strid : sigexp ) = strexp <and funbind> =>
              {funid |-> (T)(E, (T') E')} <+ F> *)
-  rule_86: "\<lbrakk> (elab_sigexp_Sig B sigexp (Sig T_ E)); (elab_strexp (oplus_Basis_StrEnv B [(strid, E)]) strexp E'); ((interSet T_ (T_of_Basis B)) = []); (T_' = (diffSet (tynames_Env E') (unionSetT (T_of_Basis B) T_))) \<rbrakk> \<Longrightarrow> (elab_funbind B (Funbind_funid_lp_strid_colon_sigexp_rp_eq_strexp_and_funbind funid strid sigexp strexp None) [(funid, (FunSig T_ E (Sig T_' E')))])"
+  rule_86: "\<lbrakk> (elab_sigexp_Sig B sigexp (Sig T_v E)); (elab_strexp (oplus_Basis_StrEnv B [(strid, E)]) strexp E'); ((interSet T_v (T_of_Basis B)) = []); (T_' = (diffSet (tynames_Env E') (unionSetT (T_of_Basis B) T_v))) \<rbrakk> \<Longrightarrow> (elab_funbind B (Funbind_funid_lp_strid_colon_sigexp_rp_eq_strexp_and_funbind funid strid sigexp strexp None) [(funid, (FunSig T_v E (Sig T_' E')))])"
 | (* rule 86.1 "functor binding" (the options as instance 1)
        B |- sigexp => (T) E      B (+) {strid |-> E} |- strexp => E'
        T inter (T of B) = {}      T' = tynames E' \ ((T of B) union T)
        <B |- funbind => F>
        B |- funid ( strid : sigexp ) = strexp <and funbind> =>
              {funid |-> (T)(E, (T') E')} <+ F> *)
-  rule_86_1: "\<lbrakk> (elab_sigexp_Sig B sigexp (Sig T_ E)); (elab_strexp (oplus_Basis_StrEnv B [(strid, E)]) strexp E'); (elab_funbind B funbind F_); ((interSet T_ (T_of_Basis B)) = []); (T_' = (diffSet (tynames_Env E') (unionSetT (T_of_Basis B) T_))) \<rbrakk> \<Longrightarrow> (elab_funbind B (Funbind_funid_lp_strid_colon_sigexp_rp_eq_strexp_and_funbind funid strid sigexp strexp (Some funbind)) (plusMap [(funid, (FunSig T_ E (Sig T_' E')))] F_))"
+  rule_86_1: "\<lbrakk> (elab_sigexp_Sig B sigexp (Sig T_v E)); (elab_strexp (oplus_Basis_StrEnv B [(strid, E)]) strexp E'); (elab_funbind B funbind F_v); ((interSet T_v (T_of_Basis B)) = []); (T_' = (diffSet (tynames_Env E') (unionSetT (T_of_Basis B) T_v))) \<rbrakk> \<Longrightarrow> (elab_funbind B (Funbind_funid_lp_strid_colon_sigexp_rp_eq_strexp_and_funbind funid strid sigexp strexp (Some funbind)) (plusMap [(funid, (FunSig T_v E (Sig T_' E')))] F_v))"
 | (* rule 87 "structure-level declaration"
        B |- strdec => E      <B (+) E |- topdec => B'>
        B'' = (tynames E, E) in Basis <+ B'>      tyvars B'' = {}
@@ -1008,12 +1008,12 @@ inductive elab_strexp :: "basis \<Rightarrow> strexp \<Rightarrow> env \<Rightar
        B |- fundec => F      <B (+) F |- topdec => B'>
        B'' = (tynames F, F) in Basis <+ B'>      tyvars B'' = {}
        B |- fundec <topdec> => B'' *)
-  rule_89: "\<lbrakk> (elab_fundec B fundec F_); (B'' = (Basis (tynames_FunEnv F_) F_ [] (Env [] [] []))); ((tyvars_Basis B'') = []) \<rbrakk> \<Longrightarrow> (elab_topdec B (Topdec_fundec_topdec fundec None) B'')"
+  rule_89: "\<lbrakk> (elab_fundec B fundec F_v); (B'' = (Basis (tynames_FunEnv F_v) F_v [] (Env [] [] []))); ((tyvars_Basis B'') = []) \<rbrakk> \<Longrightarrow> (elab_topdec B (Topdec_fundec_topdec fundec None) B'')"
 | (* rule 89.1 "functor declaration" (the options as instance 1)
        B |- fundec => F      <B (+) F |- topdec => B'>
        B'' = (tynames F, F) in Basis <+ B'>      tyvars B'' = {}
        B |- fundec <topdec> => B'' *)
-  rule_89_1: "\<lbrakk> (elab_fundec B fundec F_); (elab_topdec (oplus_Basis_FunEnv B F_) topdec B'); (B'' = (plus_Basis_Basis (Basis (tynames_FunEnv F_) F_ [] (Env [] [] [])) B')); ((tyvars_Basis B'') = []) \<rbrakk> \<Longrightarrow> (elab_topdec B (Topdec_fundec_topdec fundec (Some topdec)) B'')"
+  rule_89_1: "\<lbrakk> (elab_fundec B fundec F_v); (elab_topdec (oplus_Basis_FunEnv B F_v) topdec B'); (B'' = (plus_Basis_Basis (Basis (tynames_FunEnv F_v) F_v [] (Env [] [] [])) B')); ((tyvars_Basis B'') = []) \<rbrakk> \<Longrightarrow> (elab_topdec B (Topdec_fundec_topdec fundec (Some topdec)) B'')"
 
 inductive eval_strexp :: "state \<Rightarrow> dbasis \<Rightarrow> strexp \<Rightarrow> (denv outcome) \<Rightarrow> state \<Rightarrow> bool"
   and eval_strdec :: "state \<Rightarrow> dbasis \<Rightarrow> strdec \<Rightarrow> (denv outcome) \<Rightarrow> state \<Rightarrow> bool"
@@ -1021,7 +1021,7 @@ inductive eval_strexp :: "state \<Rightarrow> dbasis \<Rightarrow> strexp \<Righ
   and eval_sigexp :: "intbasis \<Rightarrow> sigexp \<Rightarrow> intf \<Rightarrow> bool"
   and eval_sigdec :: "intbasis \<Rightarrow> sigdec \<Rightarrow> dsigenv \<Rightarrow> bool"
   and eval_sigbind :: "intbasis \<Rightarrow> sigbind \<Rightarrow> dsigenv \<Rightarrow> bool"
-  and eval_spec :: "intbasis \<Rightarrow> spec_ \<Rightarrow> intf \<Rightarrow> bool"
+  and eval_spec :: "intbasis \<Rightarrow> sigspec \<Rightarrow> intf \<Rightarrow> bool"
   and eval_valdesc :: "valdesc \<Rightarrow> valint \<Rightarrow> bool"
   and eval_typdesc :: "typdesc \<Rightarrow> tyint \<Rightarrow> bool"
   and eval_datdesc :: "datdesc \<Rightarrow> valint \<Rightarrow> tyint \<Rightarrow> bool"
@@ -1044,24 +1044,24 @@ inductive eval_strexp :: "state \<Rightarrow> dbasis \<Rightarrow> strexp \<Righ
 | (* rule 152 "transparent constraint"
        B |- strexp => E      Inter B |- sigexp => I
        B |- strexp : sigexp => E |> I *)
-  rule_152: "\<lbrakk> (cutdown_DEnv E I_ cd0); (eval_strexp s0 B strexp (Out_val E) s1); (eval_sigexp (Inter_DBasis B) sigexp I_) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_strexp_colon_sigexp strexp sigexp) (Out_val cd0) s1)"
+  rule_152: "\<lbrakk> (cutdown_DEnv E I_v cd0); (eval_strexp s0 B strexp (Out_val E) s1); (eval_sigexp (Inter_DBasis B) sigexp I_v) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_strexp_colon_sigexp strexp sigexp) (Out_val cd0) s1)"
 | (* rule 152: the exception convention (6.7) at judgement premise 1 *)
-  rule_152_p1: "\<lbrakk> (cutdown_DEnv E I_ cd0); (eval_strexp s0 B strexp (Out_pack p) s1) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_strexp_colon_sigexp strexp sigexp) (Out_pack p) s1)"
+  rule_152_p1: "\<lbrakk> (cutdown_DEnv E I_v cd0); (eval_strexp s0 B strexp (Out_pack p) s1) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_strexp_colon_sigexp strexp sigexp) (Out_pack p) s1)"
 | (* rule 153 "opaque constraint"
        B |- strexp => E      Inter B |- sigexp => I
        B |- strexp :> sigexp => E |> I *)
-  rule_153: "\<lbrakk> (cutdown_DEnv E I_ cd0); (eval_strexp s0 B strexp (Out_val E) s1); (eval_sigexp (Inter_DBasis B) sigexp I_) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_strexp_opaque_sigexp strexp sigexp) (Out_val cd0) s1)"
+  rule_153: "\<lbrakk> (cutdown_DEnv E I_v cd0); (eval_strexp s0 B strexp (Out_val E) s1); (eval_sigexp (Inter_DBasis B) sigexp I_v) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_strexp_opaque_sigexp strexp sigexp) (Out_val cd0) s1)"
 | (* rule 153: the exception convention (6.7) at judgement premise 1 *)
-  rule_153_p1: "\<lbrakk> (cutdown_DEnv E I_ cd0); (eval_strexp s0 B strexp (Out_pack p) s1) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_strexp_opaque_sigexp strexp sigexp) (Out_pack p) s1)"
+  rule_153_p1: "\<lbrakk> (cutdown_DEnv E I_v cd0); (eval_strexp s0 B strexp (Out_pack p) s1) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_strexp_opaque_sigexp strexp sigexp) (Out_pack p) s1)"
 | (* rule 154 "functor application"
        B(funid) = (strid : I, strexp', B')
        B |- strexp => E      B' + {strid |-> E |> I} |- strexp' => E'
        B |- funid ( strexp ) => E' *)
-  rule_154: "\<lbrakk> ((lookup_FunId_DBasis B funid) = (Some (FunctorClosure strid I_ strexp' B'))); (eval_strexp s0 B strexp (Out_val E) s1); (cutdown_DEnv E I_ cd0); (eval_strexp s1 (plus_DBasis_DStrEnv B' [(strid, cd0)]) strexp' (Out_val E') s2) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_funid_lp_strexp_rp funid strexp) (Out_val E') s2)"
+  rule_154: "\<lbrakk> ((lookup_FunId_DBasis B funid) = (Some (FunctorClosure strid I_v strexp' B'))); (eval_strexp s0 B strexp (Out_val E) s1); (cutdown_DEnv E I_v cd0); (eval_strexp s1 (plus_DBasis_DStrEnv B' [(strid, cd0)]) strexp' (Out_val E') s2) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_funid_lp_strexp_rp funid strexp) (Out_val E') s2)"
 | (* rule 154: the exception convention (6.7) at judgement premise 1 *)
-  rule_154_p1: "\<lbrakk> ((lookup_FunId_DBasis B funid) = (Some (FunctorClosure strid I_ strexp' B'))); (eval_strexp s0 B strexp (Out_pack p) s1) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_funid_lp_strexp_rp funid strexp) (Out_pack p) s1)"
+  rule_154_p1: "\<lbrakk> ((lookup_FunId_DBasis B funid) = (Some (FunctorClosure strid I_v strexp' B'))); (eval_strexp s0 B strexp (Out_pack p) s1) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_funid_lp_strexp_rp funid strexp) (Out_pack p) s1)"
 | (* rule 154: the exception convention (6.7) at judgement premise 2 *)
-  rule_154_p2: "\<lbrakk> ((lookup_FunId_DBasis B funid) = (Some (FunctorClosure strid I_ strexp' B'))); (eval_strexp s0 B strexp (Out_val E) s1); (cutdown_DEnv E I_ cd0); (eval_strexp s1 (plus_DBasis_DStrEnv B' [(strid, cd0)]) strexp' (Out_pack p) s2) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_funid_lp_strexp_rp funid strexp) (Out_pack p) s2)"
+  rule_154_p2: "\<lbrakk> ((lookup_FunId_DBasis B funid) = (Some (FunctorClosure strid I_v strexp' B'))); (eval_strexp s0 B strexp (Out_val E) s1); (cutdown_DEnv E I_v cd0); (eval_strexp s1 (plus_DBasis_DStrEnv B' [(strid, cd0)]) strexp' (Out_pack p) s2) \<rbrakk> \<Longrightarrow> (eval_strexp s0 B (Strexp_funid_lp_strexp_rp funid strexp) (Out_pack p) s2)"
 | (* rule 155 "local declaration"
        B |- strdec => E      B + E |- strexp => E'
        B |- let strdec in strexp end => E' *)
@@ -1126,11 +1126,11 @@ inductive eval_strexp :: "state \<Rightarrow> dbasis \<Rightarrow> strexp \<Righ
 | (* rule 162 "basic signature expression"
        IB |- spec => I
        IB |- sig spec end => I *)
-  rule_162: "\<lbrakk> (eval_spec IB spec I_) \<rbrakk> \<Longrightarrow> (eval_sigexp IB (Sigexp_sig_spec_end spec) I_)"
+  rule_162: "\<lbrakk> (eval_spec IB spec I_v) \<rbrakk> \<Longrightarrow> (eval_sigexp IB (Sigexp_sig_spec_end spec) I_v)"
 | (* rule 163 "signature identifier"
        IB(sigid) = I
        IB |- sigid => I *)
-  rule_163: "\<lbrakk> ((lookup_SigId_IntBasis IB sigid) = (Some I_)) \<rbrakk> \<Longrightarrow> (eval_sigexp IB (Sigexp_sigid sigid) I_)"
+  rule_163: "\<lbrakk> ((lookup_SigId_IntBasis IB sigid) = (Some I_v)) \<rbrakk> \<Longrightarrow> (eval_sigexp IB (Sigexp_sigid sigid) I_v)"
 | (* rule 164 "signature declaration"
        IB |- sigbind => G
        IB |- signature sigbind => G *)
@@ -1138,11 +1138,11 @@ inductive eval_strexp :: "state \<Rightarrow> dbasis \<Rightarrow> strexp \<Righ
 | (* rule 165 "signature binding"
        IB |- sigexp => I      <IB |- sigbind => G>
        IB |- sigid = sigexp <and sigbind> => {sigid |-> I} <+ G> *)
-  rule_165: "\<lbrakk> (eval_sigexp IB sigexp I_) \<rbrakk> \<Longrightarrow> (eval_sigbind IB (Sigbind_sigid_eq_sigexp_and_sigbind sigid sigexp None) [(sigid, I_)])"
+  rule_165: "\<lbrakk> (eval_sigexp IB sigexp I_v) \<rbrakk> \<Longrightarrow> (eval_sigbind IB (Sigbind_sigid_eq_sigexp_and_sigbind sigid sigexp None) [(sigid, I_v)])"
 | (* rule 165.1 "signature binding" (the options as instance 1)
        IB |- sigexp => I      <IB |- sigbind => G>
        IB |- sigid = sigexp <and sigbind> => {sigid |-> I} <+ G> *)
-  rule_165_1: "\<lbrakk> (eval_sigexp IB sigexp I_); (eval_sigbind IB sigbind G) \<rbrakk> \<Longrightarrow> (eval_sigbind IB (Sigbind_sigid_eq_sigexp_and_sigbind sigid sigexp (Some sigbind)) (plusMap [(sigid, I_)] G))"
+  rule_165_1: "\<lbrakk> (eval_sigexp IB sigexp I_v); (eval_sigbind IB sigbind G) \<rbrakk> \<Longrightarrow> (eval_sigbind IB (Sigbind_sigid_eq_sigexp_and_sigbind sigid sigexp (Some sigbind)) (plusMap [(sigid, I_v)] G))"
 | (* rule 166 "value specification"
        |- valdesc => VI
        IB |- val valdesc => VI in Int *)
@@ -1174,7 +1174,7 @@ inductive eval_strexp :: "state \<Rightarrow> dbasis \<Rightarrow> strexp \<Righ
 | (* rule 173 "include specification"
        IB |- sigexp => I
        IB |- include sigexp => I *)
-  rule_173: "\<lbrakk> (eval_sigexp IB sigexp I_) \<rbrakk> \<Longrightarrow> (eval_spec IB (Spec_include_sigexp sigexp) I_)"
+  rule_173: "\<lbrakk> (eval_sigexp IB sigexp I_v) \<rbrakk> \<Longrightarrow> (eval_spec IB (Spec_include_sigexp sigexp) I_v)"
 | (* rule 174 "empty specification"
        IB |-  => {} in Int *)
   rule_174: "(eval_spec IB Spec_empty (Intf [] [] []))"
@@ -1229,25 +1229,25 @@ inductive eval_strexp :: "state \<Rightarrow> dbasis \<Rightarrow> strexp \<Righ
 | (* rule 181 "structure description"
        IB |- sigexp => I      <IB |- strdesc => SI>
        IB |- strid : sigexp <and strdesc> => {strid |-> I} <+ SI> *)
-  rule_181: "\<lbrakk> (eval_sigexp IB sigexp I_) \<rbrakk> \<Longrightarrow> (eval_strdesc IB (Strdesc_strid_colon_sigexp_and_strdesc strid sigexp None) [(strid, I_)])"
+  rule_181: "\<lbrakk> (eval_sigexp IB sigexp I_v) \<rbrakk> \<Longrightarrow> (eval_strdesc IB (Strdesc_strid_colon_sigexp_and_strdesc strid sigexp None) [(strid, I_v)])"
 | (* rule 181.1 "structure description" (the options as instance 1)
        IB |- sigexp => I      <IB |- strdesc => SI>
        IB |- strid : sigexp <and strdesc> => {strid |-> I} <+ SI> *)
-  rule_181_1: "\<lbrakk> (eval_sigexp IB sigexp I_); (eval_strdesc IB strdesc SI) \<rbrakk> \<Longrightarrow> (eval_strdesc IB (Strdesc_strid_colon_sigexp_and_strdesc strid sigexp (Some strdesc)) (plusMap [(strid, I_)] SI))"
+  rule_181_1: "\<lbrakk> (eval_sigexp IB sigexp I_v); (eval_strdesc IB strdesc SI) \<rbrakk> \<Longrightarrow> (eval_strdesc IB (Strdesc_strid_colon_sigexp_and_strdesc strid sigexp (Some strdesc)) (plusMap [(strid, I_v)] SI))"
 | (* rule 182 "functor binding"
        Inter B |- sigexp => I      <B |- funbind => F>
        B |- funid ( strid : sigexp ) = strexp <and funbind> =>
              {funid |-> (strid : I, strexp, B)} <+ F> *)
-  rule_182: "\<lbrakk> (eval_sigexp (Inter_DBasis B) sigexp I_) \<rbrakk> \<Longrightarrow> (eval_funbind B (Funbind_funid_lp_strid_colon_sigexp_rp_eq_strexp_and_funbind funid strid sigexp strexp None) [(funid, (FunctorClosure strid I_ strexp B))])"
+  rule_182: "\<lbrakk> (eval_sigexp (Inter_DBasis B) sigexp I_v) \<rbrakk> \<Longrightarrow> (eval_funbind B (Funbind_funid_lp_strid_colon_sigexp_rp_eq_strexp_and_funbind funid strid sigexp strexp None) [(funid, (FunctorClosure strid I_v strexp B))])"
 | (* rule 182.1 "functor binding" (the options as instance 1)
        Inter B |- sigexp => I      <B |- funbind => F>
        B |- funid ( strid : sigexp ) = strexp <and funbind> =>
              {funid |-> (strid : I, strexp, B)} <+ F> *)
-  rule_182_1: "\<lbrakk> (eval_sigexp (Inter_DBasis B) sigexp I_); (eval_funbind B funbind F_) \<rbrakk> \<Longrightarrow> (eval_funbind B (Funbind_funid_lp_strid_colon_sigexp_rp_eq_strexp_and_funbind funid strid sigexp strexp (Some funbind)) (plusMap [(funid, (FunctorClosure strid I_ strexp B))] F_))"
+  rule_182_1: "\<lbrakk> (eval_sigexp (Inter_DBasis B) sigexp I_v); (eval_funbind B funbind F_v) \<rbrakk> \<Longrightarrow> (eval_funbind B (Funbind_funid_lp_strid_colon_sigexp_rp_eq_strexp_and_funbind funid strid sigexp strexp (Some funbind)) (plusMap [(funid, (FunctorClosure strid I_v strexp B))] F_v))"
 | (* rule 183 "functor declaration"
        B |- funbind => F
        B |- functor funbind => F *)
-  rule_183: "\<lbrakk> (eval_funbind B funbind F_) \<rbrakk> \<Longrightarrow> (eval_fundec B (Fundec_functor_funbind funbind) F_)"
+  rule_183: "\<lbrakk> (eval_funbind B funbind F_v) \<rbrakk> \<Longrightarrow> (eval_fundec B (Fundec_functor_funbind funbind) F_v)"
 | (* rule 184 "structure-level declaration"
        B |- strdec => E      B' = E in Basis      <B + B' |- topdec => B''>
        B |- strdec <topdec> => B' <'> *)
@@ -1275,13 +1275,13 @@ inductive eval_strexp :: "state \<Rightarrow> dbasis \<Rightarrow> strexp \<Righ
 | (* rule 186 "functor declaration"
        B |- fundec => F      B' = F in Basis      <B + B' |- topdec => B''>
        B |- fundec <topdec> => B' <'> *)
-  rule_186: "\<lbrakk> (eval_fundec B fundec F_); (B' = (DBasis F_ [] (DEnv [] [] []))) \<rbrakk> \<Longrightarrow> (eval_topdec s0 B (Topdec_fundec_topdec fundec None) (Out_val B') s0)"
+  rule_186: "\<lbrakk> (eval_fundec B fundec F_v); (B' = (DBasis F_v [] (DEnv [] [] []))) \<rbrakk> \<Longrightarrow> (eval_topdec s0 B (Topdec_fundec_topdec fundec None) (Out_val B') s0)"
 | (* rule 186.1 "functor declaration" (the options as instance 1)
        B |- fundec => F      B' = F in Basis      <B + B' |- topdec => B''>
        B |- fundec <topdec> => B' <'> *)
-  rule_186_1: "\<lbrakk> (eval_fundec B fundec F_); (B' = (DBasis F_ [] (DEnv [] [] []))); (eval_topdec s0 (plus_DBasis_DBasis B B') topdec (Out_val B'') s1) \<rbrakk> \<Longrightarrow> (eval_topdec s0 B (Topdec_fundec_topdec fundec (Some topdec)) (Out_val B'') s1)"
+  rule_186_1: "\<lbrakk> (eval_fundec B fundec F_v); (B' = (DBasis F_v [] (DEnv [] [] []))); (eval_topdec s0 (plus_DBasis_DBasis B B') topdec (Out_val B'') s1) \<rbrakk> \<Longrightarrow> (eval_topdec s0 B (Topdec_fundec_topdec fundec (Some topdec)) (Out_val B'') s1)"
 | (* rule 186.1: the exception convention (6.7) at judgement premise 2 *)
-  rule_186_1_p2: "\<lbrakk> (eval_fundec B fundec F_); (B' = (DBasis F_ [] (DEnv [] [] []))); (eval_topdec s0 (plus_DBasis_DBasis B B') topdec (Out_pack p) s1) \<rbrakk> \<Longrightarrow> (eval_topdec s0 B (Topdec_fundec_topdec fundec (Some topdec)) (Out_pack p) s1)"
+  rule_186_1_p2: "\<lbrakk> (eval_fundec B fundec F_v); (B' = (DBasis F_v [] (DEnv [] [] []))); (eval_topdec s0 (plus_DBasis_DBasis B B') topdec (Out_pack p) s1) \<rbrakk> \<Longrightarrow> (eval_topdec s0 B (Topdec_fundec_topdec fundec (Some topdec)) (Out_pack p) s1)"
 
 inductive exec_program :: "state \<Rightarrow> progbasis \<Rightarrow> program \<Rightarrow> progbasis \<Rightarrow> state \<Rightarrow> bool" where
   (* rule 187 "failing elaboration"

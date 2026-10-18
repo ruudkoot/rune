@@ -97,7 +97,7 @@ datatype env =
     Env "((string \<times> env) list)" "((string \<times> (typefcn \<times> ((string \<times> (typescheme \<times> idstatus)) list))) list)" "((string \<times> (typescheme \<times> idstatus)) list)"
 
 text \<open>Context C = T, U, E\<close>
-datatype context_ =
+datatype ctxt =
     Context "(tyname list)" "(string list)" env
 
 text \<open>Sig Sigma ::= (T) E "signature: the prefix (T) binds type names in E"\<close>
@@ -164,11 +164,11 @@ and exp =
   | Exp_exp_atexp exp atexp
   | Exp_exp_vid_exp exp string exp
   | Exp_exp_colon_ty exp ty
-  | Exp_exp_handle_match exp match_
+  | Exp_exp_handle_match exp match
   | Exp_raise_exp exp
-  | Exp_fn_match match_
-and match_ =
-    Match_mrule_bar_match mrule "(match_ option)"
+  | Exp_fn_match match
+and match =
+    Match_mrule_bar_match mrule "(match option)"
 and mrule =
     Mrule_pat_darrow_exp pat exp
 and dec =
@@ -203,7 +203,7 @@ and dval =
   | Val_ExVal exval
   | Val_Record "((string \<times> dval) list)"
   | Val_Addr atom
-  | Val_tuple3 match_ denv "((string \<times> (dval \<times> idstatus)) list)"
+  | Val_tuple3 match denv "((string \<times> (dval \<times> idstatus)) list)"
 and exval =
     ExVal_ExName atom
   | ExVal_tuple2 atom dval
@@ -238,10 +238,10 @@ datatype exdesc =
     Exdesc_vid_of_ty_and_exdesc string "(ty option)" "(exdesc option)"
 
 datatype sigexp =
-    Sigexp_sig_spec_end spec_
+    Sigexp_sig_spec_end sigspec
   | Sigexp_sigid string
   | Sigexp_sigexp_where_type_tyvarseq_longtycon_eq_ty sigexp "(string list)" "((string list) \<times> string)" ty
-and spec_ =
+and sigspec =
     Spec_val_valdesc valdesc
   | Spec_type_typdesc typdesc
   | Spec_eqtype_typdesc typdesc
@@ -251,8 +251,8 @@ and spec_ =
   | Spec_structure_strdesc strdesc
   | Spec_include_sigexp sigexp
   | Spec_empty
-  | Spec_spec_semi_spec spec_ spec_
-  | Spec_spec_sharing_type_longtycon_eq_dots_eq_longtyconn spec_ "((string list) \<times> string)" "((string list) \<times> string)"
+  | Spec_spec_semi_spec sigspec sigspec
+  | Spec_spec_sharing_type_longtycon_eq_dots_eq_longtyconn sigspec "((string list) \<times> string)" "((string list) \<times> string)"
 and strdesc =
     Strdesc_strid_colon_sigexp_and_strdesc string sigexp "(strdesc option)"
 
@@ -443,14 +443,14 @@ fun plusMapOut :: "dvalenv \<Rightarrow> (dvalenv outcome) \<Rightarrow> (dvalen
 
 (* ---- 4.3 projection, injection and modification; the lookups of 4.3, 5.1, 6.3 and 7.2 ---- *)
 
-fun T_of_Context :: "context_ \<Rightarrow> tynameset" where
-  "T_of_Context (Context T_ U E) = T_"
+fun T_of_Context :: "ctxt \<Rightarrow> tynameset" where
+  "T_of_Context (Context T_v U E) = T_v"
 
-fun U_of_Context :: "context_ \<Rightarrow> tyvarset" where
-  "U_of_Context (Context T_ U E) = U"
+fun U_of_Context :: "ctxt \<Rightarrow> tyvarset" where
+  "U_of_Context (Context T_v U E) = U"
 
-fun E_of_Context :: "context_ \<Rightarrow> env" where
-  "E_of_Context (Context T_ U E) = E"
+fun E_of_Context :: "ctxt \<Rightarrow> env" where
+  "E_of_Context (Context T_v U E) = E"
 
 fun SE_of_Env :: "env \<Rightarrow> strenv" where
   "SE_of_Env (Env SE TE VE) = SE"
@@ -462,18 +462,18 @@ fun VE_of_Env :: "env \<Rightarrow> valenv" where
   "VE_of_Env (Env SE TE VE) = VE"
 
 fun T_of_Basis :: "basis \<Rightarrow> tynameset" where
-  "T_of_Basis (Basis T_ F_ G E) = T_"
+  "T_of_Basis (Basis T_v F_v G E) = T_v"
 
 fun F_of_Basis :: "basis \<Rightarrow> funenv" where
-  "F_of_Basis (Basis T_ F_ G E) = F_"
+  "F_of_Basis (Basis T_v F_v G E) = F_v"
 
 fun G_of_Basis :: "basis \<Rightarrow> sigenv" where
-  "G_of_Basis (Basis T_ F_ G E) = G"
+  "G_of_Basis (Basis T_v F_v G E) = G"
 
 fun E_of_Basis :: "basis \<Rightarrow> env" where
-  "E_of_Basis (Basis T_ F_ G E) = E"
+  "E_of_Basis (Basis T_v F_v G E) = E"
 
-definition C_of_Basis :: "basis \<Rightarrow> context_" where
+definition C_of_Basis :: "basis \<Rightarrow> ctxt" where
   "C_of_Basis B = (Context (T_of_Basis B) [] (E_of_Basis B))"
 
 definition scheme_of_Type :: "semtype \<Rightarrow> typescheme" where
@@ -498,20 +498,20 @@ definition lookup_VId_Env :: "env \<Rightarrow> string \<Rightarrow> ((typeschem
 definition lookup_TyCon_Env :: "env \<Rightarrow> string \<Rightarrow> (tystr option)" where
   "lookup_TyCon_Env E tycon = (lookupMap (TE_of_Env E) tycon)"
 
-definition lookup_LongVId_Context :: "context_ \<Rightarrow> ((string list) \<times> string) \<Rightarrow> ((typescheme \<times> idstatus) option)" where
-  "lookup_LongVId_Context C_ lv = (lookup_LongVId_Env (E_of_Context C_) lv)"
+definition lookup_LongVId_Context :: "ctxt \<Rightarrow> ((string list) \<times> string) \<Rightarrow> ((typescheme \<times> idstatus) option)" where
+  "lookup_LongVId_Context C_v lv = (lookup_LongVId_Env (E_of_Context C_v) lv)"
 
-definition lookup_VId_Context :: "context_ \<Rightarrow> string \<Rightarrow> ((typescheme \<times> idstatus) option)" where
-  "lookup_VId_Context C_ vid = (lookup_VId_Env (E_of_Context C_) vid)"
+definition lookup_VId_Context :: "ctxt \<Rightarrow> string \<Rightarrow> ((typescheme \<times> idstatus) option)" where
+  "lookup_VId_Context C_v vid = (lookup_VId_Env (E_of_Context C_v) vid)"
 
-definition lookup_LongTyCon_Context :: "context_ \<Rightarrow> ((string list) \<times> string) \<Rightarrow> (tystr option)" where
-  "lookup_LongTyCon_Context C_ lt = (lookup_LongTyCon_Env (E_of_Context C_) lt)"
+definition lookup_LongTyCon_Context :: "ctxt \<Rightarrow> ((string list) \<times> string) \<Rightarrow> (tystr option)" where
+  "lookup_LongTyCon_Context C_v lt = (lookup_LongTyCon_Env (E_of_Context C_v) lt)"
 
-definition lookup_TyCon_Context :: "context_ \<Rightarrow> string \<Rightarrow> (tystr option)" where
-  "lookup_TyCon_Context C_ tycon = (lookup_TyCon_Env (E_of_Context C_) tycon)"
+definition lookup_TyCon_Context :: "ctxt \<Rightarrow> string \<Rightarrow> (tystr option)" where
+  "lookup_TyCon_Context C_v tycon = (lookup_TyCon_Env (E_of_Context C_v) tycon)"
 
-definition lookup_LongStrId_Context :: "context_ \<Rightarrow> ((string list) \<times> string) \<Rightarrow> (env option)" where
-  "lookup_LongStrId_Context C_ ls = (lookup_LongStrId_Env (E_of_Context C_) ls)"
+definition lookup_LongStrId_Context :: "ctxt \<Rightarrow> ((string list) \<times> string) \<Rightarrow> (env option)" where
+  "lookup_LongStrId_Context C_v ls = (lookup_LongStrId_Env (E_of_Context C_v) ls)"
 
 definition lookup_LongStrId_Basis :: "basis \<Rightarrow> ((string list) \<times> string) \<Rightarrow> (env option)" where
   "lookup_LongStrId_Basis B ls = (lookup_LongStrId_Env (E_of_Basis B) ls)"
@@ -525,9 +525,9 @@ definition lookup_SigId_Basis :: "basis \<Rightarrow> string \<Rightarrow> (sigo
 definition lookup_FunId_Basis :: "basis \<Rightarrow> string \<Rightarrow> (funsig option)" where
   "lookup_FunId_Basis B funid = (lookupMap (F_of_Basis B) funid)"
 
-fun lookup_LongStrId_Context_list :: "context_ \<Rightarrow> (((string list) \<times> string) list) \<Rightarrow> ((env list) option)" where
-  "lookup_LongStrId_Context_list C_ [] = (Some [])"
-| "lookup_LongStrId_Context_list C_ (x # xs) = (case (lookup_LongStrId_Context C_ x) of (Some E) \<Rightarrow> (case (lookup_LongStrId_Context_list C_ xs) of (Some Es) \<Rightarrow> (Some (E # Es)) | None \<Rightarrow> None) | None \<Rightarrow> None)"
+fun lookup_LongStrId_Context_list :: "ctxt \<Rightarrow> (((string list) \<times> string) list) \<Rightarrow> ((env list) option)" where
+  "lookup_LongStrId_Context_list C_v [] = (Some [])"
+| "lookup_LongStrId_Context_list C_v (x # xs) = (case (lookup_LongStrId_Context C_v x) of (Some E) \<Rightarrow> (case (lookup_LongStrId_Context_list C_v xs) of (Some Es) \<Rightarrow> (Some (E # Es)) | None \<Rightarrow> None) | None \<Rightarrow> None)"
 
 fun lookup_LongTyCon_Env_list :: "env \<Rightarrow> (((string list) \<times> string) list) \<Rightarrow> ((tystr list) option)" where
   "lookup_LongTyCon_Env_list E [] = (Some [])"
@@ -587,11 +587,11 @@ fun tynames_TypeFcn :: "typefcn \<Rightarrow> tynameset" where
 
 fun tyvars_ValEnv :: "valenv \<Rightarrow> tyvarset" where
   "tyvars_ValEnv [] = []"
-| "tyvars_ValEnv ((vid, (sigma, is_)) # rest) = (unionSet (tyvars_TypeScheme sigma) (tyvars_ValEnv rest))"
+| "tyvars_ValEnv ((vid, (sigma, is_v)) # rest) = (unionSet (tyvars_TypeScheme sigma) (tyvars_ValEnv rest))"
 
 fun tynames_ValEnv :: "valenv \<Rightarrow> tynameset" where
   "tynames_ValEnv [] = []"
-| "tynames_ValEnv ((vid, (sigma, is_)) # rest) = (unionSetT (tynames_TypeScheme sigma) (tynames_ValEnv rest))"
+| "tynames_ValEnv ((vid, (sigma, is_v)) # rest) = (unionSetT (tynames_TypeScheme sigma) (tynames_ValEnv rest))"
 
 fun tyvars_TyEnv :: "tyenv \<Rightarrow> tyvarset" where
   "tyvars_TyEnv [] = []"
@@ -611,20 +611,20 @@ fun tynames_Env :: "env \<Rightarrow> tynameset" and tynames_StrEnv :: "strenv \
 | "tynames_StrEnv [] = []"
 | "tynames_StrEnv ((strid, E) # rest) = (unionSetT (tynames_Env E) (tynames_StrEnv rest))"
 
-fun tyvars_Context :: "context_ \<Rightarrow> tyvarset" where
-  "tyvars_Context (Context T_ U E) = (unionSet U (tyvars_Env E))"
+fun tyvars_Context :: "ctxt \<Rightarrow> tyvarset" where
+  "tyvars_Context (Context T_v U E) = (unionSet U (tyvars_Env E))"
 
-fun tynames_Context :: "context_ \<Rightarrow> tynameset" where
-  "tynames_Context (Context T_ U E) = (unionSetT T_ (tynames_Env E))"
+fun tynames_Context :: "ctxt \<Rightarrow> tynameset" where
+  "tynames_Context (Context T_v U E) = (unionSetT T_v (tynames_Env E))"
 
 definition tyvars_tyvarseq :: "(string list) \<Rightarrow> tyvarset" where
   "tyvars_tyvarseq tyvarseq = (setOfList tyvarseq)"
 
 fun tynames_Sig :: "sigobj \<Rightarrow> tynameset" where
-  "tynames_Sig (Sig T_ E) = (diffSet (tynames_Env E) T_)"
+  "tynames_Sig (Sig T_v E) = (diffSet (tynames_Env E) T_v)"
 
 fun tynames_FunSig :: "funsig \<Rightarrow> tynameset" where
-  "tynames_FunSig (FunSig T_ E Sigma_v) = (diffSet (unionSetT (tynames_Env E) (tynames_Sig Sigma_v)) T_)"
+  "tynames_FunSig (FunSig T_v E Sigma_v) = (diffSet (unionSetT (tynames_Env E) (tynames_Sig Sigma_v)) T_v)"
 
 fun tynames_SigEnv :: "sigenv \<Rightarrow> tynameset" where
   "tynames_SigEnv [] = []"
@@ -635,13 +635,13 @@ fun tynames_FunEnv :: "funenv \<Rightarrow> tynameset" where
 | "tynames_FunEnv ((funid, Phi) # rest) = (unionSetT (tynames_FunSig Phi) (tynames_FunEnv rest))"
 
 fun tynames_Basis :: "basis \<Rightarrow> tynameset" where
-  "tynames_Basis (Basis T_ F_ G E) = (unionSetT (tynames_FunEnv F_) (unionSetT (tynames_SigEnv G) (tynames_Env E)))"
+  "tynames_Basis (Basis T_v F_v G E) = (unionSetT (tynames_FunEnv F_v) (unionSetT (tynames_SigEnv G) (tynames_Env E)))"
 
 fun tyvars_Sig :: "sigobj \<Rightarrow> tyvarset" where
-  "tyvars_Sig (Sig T_ E) = (tyvars_Env E)"
+  "tyvars_Sig (Sig T_v E) = (tyvars_Env E)"
 
 fun tyvars_FunSig :: "funsig \<Rightarrow> tyvarset" where
-  "tyvars_FunSig (FunSig T_ E Sigma_v) = (unionSet (tyvars_Env E) (tyvars_Sig Sigma_v))"
+  "tyvars_FunSig (FunSig T_v E Sigma_v) = (unionSet (tyvars_Env E) (tyvars_Sig Sigma_v))"
 
 fun tyvars_SigEnv :: "sigenv \<Rightarrow> tyvarset" where
   "tyvars_SigEnv [] = []"
@@ -652,7 +652,7 @@ fun tyvars_FunEnv :: "funenv \<Rightarrow> tyvarset" where
 | "tyvars_FunEnv ((funid, Phi) # rest) = (unionSet (tyvars_FunSig Phi) (tyvars_FunEnv rest))"
 
 fun tyvars_Basis :: "basis \<Rightarrow> tyvarset" where
-  "tyvars_Basis (Basis T_ F_ G E) = (unionSet (tyvars_FunEnv F_) (unionSet (tyvars_SigEnv G) (tyvars_Env E)))"
+  "tyvars_Basis (Basis T_v F_v G E) = (unionSet (tyvars_FunEnv F_v) (unionSet (tyvars_SigEnv G) (tyvars_Env E)))"
 
 definition Dom_Env :: "env \<Rightarrow> ((string \<times> string) list)" where
   "Dom_Env E = ((map (\<lambda>x. (''s'', x)) (Dom (SE_of_Env E))) @ ((map (\<lambda>x. (''t'', x)) (Dom (TE_of_Env E))) @ (map (\<lambda>x. (''v'', x)) (Dom (VE_of_Env E)))))"
@@ -673,38 +673,38 @@ definition plus_Env_ValEnv :: "env \<Rightarrow> valenv \<Rightarrow> env" where
 definition plus_Env_StrEnv :: "env \<Rightarrow> strenv \<Rightarrow> env" where
   "plus_Env_StrEnv E SE = (plus_Env_Env E (Env SE [] []))"
 
-fun plus_Context_ValEnv :: "context_ \<Rightarrow> valenv \<Rightarrow> context_" where
-  "plus_Context_ValEnv (Context T_ U E) VE = (Context T_ U (plus_Env_ValEnv E VE))"
+fun plus_Context_ValEnv :: "ctxt \<Rightarrow> valenv \<Rightarrow> ctxt" where
+  "plus_Context_ValEnv (Context T_v U E) VE = (Context T_v U (plus_Env_ValEnv E VE))"
 
-fun plus_Context_TyVarSet :: "context_ \<Rightarrow> tyvarset \<Rightarrow> context_" where
-  "plus_Context_TyVarSet (Context T_ U E) U' = (Context T_ (unionSet U U') E)"
+fun plus_Context_TyVarSet :: "ctxt \<Rightarrow> tyvarset \<Rightarrow> ctxt" where
+  "plus_Context_TyVarSet (Context T_v U E) U' = (Context T_v (unionSet U U') E)"
 
-fun oplus_Context_Env :: "context_ \<Rightarrow> env \<Rightarrow> context_" where
-  "oplus_Context_Env (Context T_ U E) E' = (Context (unionSetT T_ (tynames_Env E')) U (plus_Env_Env E E'))"
+fun oplus_Context_Env :: "ctxt \<Rightarrow> env \<Rightarrow> ctxt" where
+  "oplus_Context_Env (Context T_v U E) E' = (Context (unionSetT T_v (tynames_Env E')) U (plus_Env_Env E E'))"
 
-definition oplus_Context_TyEnv :: "context_ \<Rightarrow> tyenv \<Rightarrow> context_" where
-  "oplus_Context_TyEnv C_ TE = (oplus_Context_Env C_ (Env [] TE []))"
+definition oplus_Context_TyEnv :: "ctxt \<Rightarrow> tyenv \<Rightarrow> ctxt" where
+  "oplus_Context_TyEnv C_v TE = (oplus_Context_Env C_v (Env [] TE []))"
 
-definition oplus_Context_ValEnvTyEnv :: "context_ \<Rightarrow> (valenv \<times> tyenv) \<Rightarrow> context_" where
-  "oplus_Context_ValEnvTyEnv C_ VETE = (oplus_Context_Env C_ (Env [] (snd VETE) (fst VETE)))"
+definition oplus_Context_ValEnvTyEnv :: "ctxt \<Rightarrow> (valenv \<times> tyenv) \<Rightarrow> ctxt" where
+  "oplus_Context_ValEnvTyEnv C_v VETE = (oplus_Context_Env C_v (Env [] (snd VETE) (fst VETE)))"
 
 fun plus_Basis_Env :: "basis \<Rightarrow> env \<Rightarrow> basis" where
-  "plus_Basis_Env (Basis T_ F_ G E) E' = (Basis T_ F_ G (plus_Env_Env E E'))"
+  "plus_Basis_Env (Basis T_v F_v G E) E' = (Basis T_v F_v G (plus_Env_Env E E'))"
 
 definition plus_Basis_StrEnv :: "basis \<Rightarrow> strenv \<Rightarrow> basis" where
   "plus_Basis_StrEnv B SE = (plus_Basis_Env B (Env SE [] []))"
 
 fun plus_Basis_SigEnv :: "basis \<Rightarrow> sigenv \<Rightarrow> basis" where
-  "plus_Basis_SigEnv (Basis T_ F_ G E) G' = (Basis T_ F_ (plusMap G G') E)"
+  "plus_Basis_SigEnv (Basis T_v F_v G E) G' = (Basis T_v F_v (plusMap G G') E)"
 
 fun plus_Basis_FunEnv :: "basis \<Rightarrow> funenv \<Rightarrow> basis" where
-  "plus_Basis_FunEnv (Basis T_ F_ G E) F' = (Basis T_ (plusMap F_ F') G E)"
+  "plus_Basis_FunEnv (Basis T_v F_v G E) F' = (Basis T_v (plusMap F_v F') G E)"
 
 fun plus_Basis_TyNameSet :: "basis \<Rightarrow> tynameset \<Rightarrow> basis" where
-  "plus_Basis_TyNameSet (Basis T_ F_ G E) T' = (Basis (unionSetT T_ T') F_ G E)"
+  "plus_Basis_TyNameSet (Basis T_v F_v G E) T' = (Basis (unionSetT T_v T') F_v G E)"
 
 fun plus_Basis_Basis :: "basis \<Rightarrow> basis \<Rightarrow> basis" where
-  "plus_Basis_Basis (Basis T_ F_ G E) B' = (case B' of (Basis T' F' G' E') \<Rightarrow> (Basis (unionSetT T_ T') (plusMap F_ F') (plusMap G G') (plus_Env_Env E E')))"
+  "plus_Basis_Basis (Basis T_v F_v G E) B' = (case B' of (Basis T' F' G' E') \<Rightarrow> (Basis (unionSetT T_v T') (plusMap F_v F') (plusMap G G') (plus_Env_Env E E')))"
 
 definition oplus_Basis_Env :: "basis \<Rightarrow> env \<Rightarrow> basis" where
   "oplus_Basis_Env B E = (plus_Basis_Env (plus_Basis_TyNameSet B (tynames_Env E)) E)"
@@ -716,7 +716,7 @@ definition oplus_Basis_SigEnv :: "basis \<Rightarrow> sigenv \<Rightarrow> basis
   "oplus_Basis_SigEnv B G = (plus_Basis_SigEnv (plus_Basis_TyNameSet B (tynames_SigEnv G)) G)"
 
 definition oplus_Basis_FunEnv :: "basis \<Rightarrow> funenv \<Rightarrow> basis" where
-  "oplus_Basis_FunEnv B F_ = (plus_Basis_FunEnv (plus_Basis_TyNameSet B (tynames_FunEnv F_)) F_)"
+  "oplus_Basis_FunEnv B F_v = (plus_Basis_FunEnv (plus_Basis_TyNameSet B (tynames_FunEnv F_v)) F_v)"
 
 definition oplus_Basis_Basis :: "basis \<Rightarrow> basis \<Rightarrow> basis" where
   "oplus_Basis_Basis B B' = (plus_Basis_Basis (plus_Basis_TyNameSet B (tynames_Basis B')) B')"
@@ -793,27 +793,27 @@ fun scheme_generalises :: "typescheme \<Rightarrow> typescheme \<Rightarrow> boo
 (* ---- 4.7 non-expansive expressions: nexp ::= scon | <op> longvid | { <nexprow> } | ( nexp ) | conexp nexp
            | nexp : ty | fn match;  conexp ::= ( conexp <: ty> ) | <op> longvid, longvid <> ref, is of C(longvid) in {c, e} ---- *)
 
-fun conexp :: "context_ \<Rightarrow> exp \<Rightarrow> bool" and conexp_atexp :: "context_ \<Rightarrow> atexp \<Rightarrow> bool" where
-  "conexp C_ (Exp_atexp a) = (conexp_atexp C_ a)"
-| "conexp C_ (Exp_exp_colon_ty e' ty) = (conexp C_ e')"
-| "conexp C_ e = False"
-| "conexp_atexp C_ (Atexp_longvid lv) = ((lv \<noteq> ([], ''ref'')) \<and> (case (lookup_LongVId_Context C_ lv) of (Some (sigma, is_)) \<Rightarrow> (is_ \<noteq> IdStatus_v) | None \<Rightarrow> False))"
-| "conexp_atexp C_ (Atexp_lp_exp_rp e) = (conexp C_ e)"
-| "conexp_atexp C_ a = False"
-fun nonexpansive_exp :: "context_ \<Rightarrow> exp \<Rightarrow> bool" and nonexpansive_atexp :: "context_ \<Rightarrow> atexp \<Rightarrow> bool" and nonexpansive_exprow :: "context_ \<Rightarrow> exprow \<Rightarrow> bool" where
-  "nonexpansive_exp C_ (Exp_atexp a) = (nonexpansive_atexp C_ a)"
-| "nonexpansive_exp C_ (Exp_exp_atexp e' a) = ((conexp C_ e') \<and> (nonexpansive_atexp C_ a))"
-| "nonexpansive_exp C_ (Exp_exp_colon_ty e' ty) = (nonexpansive_exp C_ e')"
-| "nonexpansive_exp C_ (Exp_fn_match m) = True"
-| "nonexpansive_exp C_ e = False"
-| "nonexpansive_atexp C_ (Atexp_scon sc) = True"
-| "nonexpansive_atexp C_ (Atexp_longvid lv) = True"
-| "nonexpansive_atexp C_ (Atexp_lb_exprow_rb None) = True"
-| "nonexpansive_atexp C_ (Atexp_lb_exprow_rb (Some r)) = (nonexpansive_exprow C_ r)"
-| "nonexpansive_atexp C_ (Atexp_lp_exp_rp e) = (nonexpansive_exp C_ e)"
-| "nonexpansive_atexp C_ a = False"
-| "nonexpansive_exprow C_ (Exprow_lab_eq_exp_comma_exprow lab e None) = (nonexpansive_exp C_ e)"
-| "nonexpansive_exprow C_ (Exprow_lab_eq_exp_comma_exprow lab e (Some r')) = ((nonexpansive_exp C_ e) \<and> (nonexpansive_exprow C_ r'))"
+fun conexp :: "ctxt \<Rightarrow> exp \<Rightarrow> bool" and conexp_atexp :: "ctxt \<Rightarrow> atexp \<Rightarrow> bool" where
+  "conexp C_v (Exp_atexp a) = (conexp_atexp C_v a)"
+| "conexp C_v (Exp_exp_colon_ty e' ty) = (conexp C_v e')"
+| "conexp C_v e = False"
+| "conexp_atexp C_v (Atexp_longvid lv) = ((lv \<noteq> ([], ''ref'')) \<and> (case (lookup_LongVId_Context C_v lv) of (Some (sigma, is_v)) \<Rightarrow> (is_v \<noteq> IdStatus_v) | None \<Rightarrow> False))"
+| "conexp_atexp C_v (Atexp_lp_exp_rp e) = (conexp C_v e)"
+| "conexp_atexp C_v a = False"
+fun nonexpansive_exp :: "ctxt \<Rightarrow> exp \<Rightarrow> bool" and nonexpansive_atexp :: "ctxt \<Rightarrow> atexp \<Rightarrow> bool" and nonexpansive_exprow :: "ctxt \<Rightarrow> exprow \<Rightarrow> bool" where
+  "nonexpansive_exp C_v (Exp_atexp a) = (nonexpansive_atexp C_v a)"
+| "nonexpansive_exp C_v (Exp_exp_atexp e' a) = ((conexp C_v e') \<and> (nonexpansive_atexp C_v a))"
+| "nonexpansive_exp C_v (Exp_exp_colon_ty e' ty) = (nonexpansive_exp C_v e')"
+| "nonexpansive_exp C_v (Exp_fn_match m) = True"
+| "nonexpansive_exp C_v e = False"
+| "nonexpansive_atexp C_v (Atexp_scon sc) = True"
+| "nonexpansive_atexp C_v (Atexp_longvid lv) = True"
+| "nonexpansive_atexp C_v (Atexp_lb_exprow_rb None) = True"
+| "nonexpansive_atexp C_v (Atexp_lb_exprow_rb (Some r)) = (nonexpansive_exprow C_v r)"
+| "nonexpansive_atexp C_v (Atexp_lp_exp_rp e) = (nonexpansive_exp C_v e)"
+| "nonexpansive_atexp C_v a = False"
+| "nonexpansive_exprow C_v (Exprow_lab_eq_exp_comma_exprow lab e None) = (nonexpansive_exp C_v e)"
+| "nonexpansive_exprow C_v (Exprow_lab_eq_exp_comma_exprow lab e (Some r')) = ((nonexpansive_exp C_v e) \<and> (nonexpansive_exprow C_v r'))"
 
 (* ---- 4.8 closure: Clos_A tau, Clos VE, Clos_{C,valbind} VE; the variables a pattern binds (2.9) ---- *)
 
@@ -821,7 +821,7 @@ definition clos_scheme :: "tyvarset \<Rightarrow> typescheme \<Rightarrow> types
   "clos_scheme U sigma = (case sigma of (TypeScheme_forall alphas tau) \<Rightarrow> (TypeScheme_forall (filter (\<lambda>a. (\<not> (memb a U))) (tyvars_Type_raw tau)) tau))"
 
 definition Clos_ValEnv :: "valenv \<Rightarrow> valenv" where
-  "Clos_ValEnv VE = (map (\<lambda>(vid, (sigma, is_)). (vid, ((clos_scheme [] sigma), is_))) VE)"
+  "Clos_ValEnv VE = (map (\<lambda>(vid, (sigma, is_v)). (vid, ((clos_scheme [] sigma), is_v))) VE)"
 
 fun pat_binds :: "pat \<Rightarrow> (string list)" and atpat_binds :: "atpat \<Rightarrow> (string list)" and patrow_binds :: "patrow \<Rightarrow> (string list)" where
   "pat_binds (Pat_atpat a) = (atpat_binds a)"
@@ -837,12 +837,12 @@ fun pat_binds :: "pat \<Rightarrow> (string list)" and atpat_binds :: "atpat \<R
 | "patrow_binds (Patrow_lab_eq_pat_comma_patrow lab p (Some r')) = ((pat_binds p) @ (patrow_binds r'))"
 | "patrow_binds r = []"
 
-fun binding_exp :: "context_ \<Rightarrow> valbind \<Rightarrow> string \<Rightarrow> (exp option)" where
-  "binding_exp C_ (Valbind_pat_eq_exp_and_valbind p e rest) vid = (if (memb vid (filter (\<lambda>x. (case (lookup_VId_Context C_ x) of (Some (sigma, is_)) \<Rightarrow> (is_ = IdStatus_v) | None \<Rightarrow> True)) (pat_binds p))) then (Some e) else (case rest of (Some vb') \<Rightarrow> (binding_exp C_ vb' vid) | None \<Rightarrow> None))"
-| "binding_exp C_ (Valbind_rec_valbind vb') vid = (binding_exp C_ vb' vid)"
+fun binding_exp :: "ctxt \<Rightarrow> valbind \<Rightarrow> string \<Rightarrow> (exp option)" where
+  "binding_exp C_v (Valbind_pat_eq_exp_and_valbind p e rest) vid = (if (memb vid (filter (\<lambda>x. (case (lookup_VId_Context C_v x) of (Some (sigma, is_v)) \<Rightarrow> (is_v = IdStatus_v) | None \<Rightarrow> True)) (pat_binds p))) then (Some e) else (case rest of (Some vb') \<Rightarrow> (binding_exp C_v vb' vid) | None \<Rightarrow> None))"
+| "binding_exp C_v (Valbind_rec_valbind vb') vid = (binding_exp C_v vb' vid)"
 
-definition Clos_C_valbind :: "context_ \<Rightarrow> valbind \<Rightarrow> valenv \<Rightarrow> valenv" where
-  "Clos_C_valbind C_ vb VE = (map (\<lambda>(vid, (sigma, is_)). (vid, ((if (case (binding_exp C_ vb vid) of (Some e) \<Rightarrow> (nonexpansive_exp C_ e) | None \<Rightarrow> True) then (clos_scheme (tyvars_Context C_) sigma) else sigma), is_))) VE)"
+definition Clos_C_valbind :: "ctxt \<Rightarrow> valbind \<Rightarrow> valenv \<Rightarrow> valenv" where
+  "Clos_C_valbind C_v vb VE = (map (\<lambda>(vid, (sigma, is_v)). (vid, ((if (case (binding_exp C_v vb vid) of (Some e) \<Rightarrow> (nonexpansive_exp C_v e) | None \<Rightarrow> True) then (clos_scheme (tyvars_Context C_v) sigma) else sigma), is_v))) VE)"
 
 (* ---- 4.9 type structures: (t, VE) respects equality; TE maximises equality (over the finitely many larger subsets);
         (theta, VE) well-formed ---- *)
@@ -851,7 +851,7 @@ definition respects_entry :: "tyname \<Rightarrow> typescheme \<Rightarrow> bool
   "respects_entry t sigma \<longleftrightarrow> (case sigma of (TypeScheme_forall alphas body) \<Rightarrow> (case body of (Type_arrow tau (Type_con taus t')) \<Rightarrow> (if ((same_tyname t t') \<and> (are_tyvars taus alphas)) then (admits_eq_TypeFcn (TypeFcn_Lambda alphas tau)) else True) | _ \<Rightarrow> True))"
 
 definition respects_TyStr :: "tystr \<Rightarrow> bool" where
-  "respects_TyStr ts \<longleftrightarrow> (case (tyname_of_TypeFcn (fst ts)) of (Some t) \<Rightarrow> ((\<not> (tyname_equality t)) \<or> ((same_tyname t tyname_ref) \<or> (list_all (\<lambda>(vid, (sigma, is_)). (respects_entry t sigma)) (snd ts)))) | None \<Rightarrow> True)"
+  "respects_TyStr ts \<longleftrightarrow> (case (tyname_of_TypeFcn (fst ts)) of (Some t) \<Rightarrow> ((\<not> (tyname_equality t)) \<or> ((same_tyname t tyname_ref) \<or> (list_all (\<lambda>(vid, (sigma, is_v)). (respects_entry t sigma)) (snd ts)))) | None \<Rightarrow> True)"
 
 definition respects_TyEnv :: "tyenv \<Rightarrow> bool" where
   "respects_TyEnv TE \<longleftrightarrow> (list_all (\<lambda>(tycon, ts). (respects_TyStr ts)) TE)"
@@ -860,7 +860,7 @@ definition names_of_TyEnv :: "tyenv \<Rightarrow> (tyname list)" where
   "names_of_TyEnv TE = (concat (map (\<lambda>(tycon, (theta, VE)). (case (tyname_of_TypeFcn theta) of (Some t) \<Rightarrow> (case VE of [] \<Rightarrow> [] | _ \<Rightarrow> [t]) | None \<Rightarrow> [])) TE))"
 
 definition with_equality :: "(tyname list) \<Rightarrow> tyenv \<Rightarrow> tyenv" where
-  "with_equality ns TE = (map (\<lambda>(tycon, (theta, VE)). (tycon, ((case theta of (TypeFcn_Lambda alphas tau) \<Rightarrow> (TypeFcn_Lambda alphas (map_tynames_Type ns tau))), (map (\<lambda>(vid, (sigma, is_)). (vid, ((case sigma of (TypeScheme_forall alphas tau) \<Rightarrow> (TypeScheme_forall alphas (map_tynames_Type ns tau))), is_))) VE)))) TE)"
+  "with_equality ns TE = (map (\<lambda>(tycon, (theta, VE)). (tycon, ((case theta of (TypeFcn_Lambda alphas tau) \<Rightarrow> (TypeFcn_Lambda alphas (map_tynames_Type ns tau))), (map (\<lambda>(vid, (sigma, is_v)). (vid, ((case sigma of (TypeScheme_forall alphas tau) \<Rightarrow> (TypeScheme_forall alphas (map_tynames_Type ns tau))), is_v))) VE)))) TE)"
 
 definition maximises_TyEnv :: "tyenv \<Rightarrow> bool" where
   "maximises_TyEnv TE \<longleftrightarrow> ((respects_TyEnv TE) \<and> (list_all (\<lambda>ns. ((ns = []) \<or> (\<not> (respects_TyEnv (with_equality ns TE))))) (subsets (filter (\<lambda>t. (\<not> (tyname_equality t))) (names_of_TyEnv TE)))))"
@@ -879,7 +879,7 @@ fun wellformed_Env :: "env \<Rightarrow> bool" and wellformed_StrEnv :: "strenv 
 (* ---- 5.3-5.6 signature instantiation, enrichment and matching: phi(E) is the parameter realise_Env (5.2) ---- *)
 
 definition sig_instance :: "sigobj \<Rightarrow> env \<Rightarrow> bool" where
-  "sig_instance Sigma_v E' \<longleftrightarrow> (case Sigma_v of (Sig T_ E) \<Rightarrow> (\<exists>phi. ((subsetSet (Dom phi) T_) \<and> ((realise_Env phi E) = E'))))"
+  "sig_instance Sigma_v E' \<longleftrightarrow> (case Sigma_v of (Sig T_v E) \<Rightarrow> (\<exists>phi. ((subsetSet (Dom phi) T_v) \<and> ((realise_Env phi E) = E'))))"
 
 definition enriches_entry :: "(typescheme \<times> idstatus) \<Rightarrow> (typescheme \<times> idstatus) \<Rightarrow> bool" where
   "enriches_entry x y \<longleftrightarrow> ((scheme_generalises (fst x) (fst y)) \<and> (((snd x) = (snd y)) \<or> ((snd y) = IdStatus_v)))"
@@ -965,7 +965,7 @@ definition plus_DEnv_DValEnv :: "denv \<Rightarrow> dvalenv \<Rightarrow> denv" 
   "plus_DEnv_DValEnv E VE = (plus_DEnv_DEnv E (DEnv [] [] VE))"
 
 definition Rec_DValEnv :: "dvalenv \<Rightarrow> dvalenv" where
-  "Rec_DValEnv VE = (map (\<lambda>(vid, (x, is_)). (vid, (case x of (Val_tuple3 m E VE') \<Rightarrow> (if (is_ = IdStatus_v) then ((Val_tuple3 m E VE), is_) else (x, is_)) | _ \<Rightarrow> (x, is_)))) VE)"
+  "Rec_DValEnv VE = (map (\<lambda>(vid, (x, is_v)). (vid, (case x of (Val_tuple3 m E VE') \<Rightarrow> (if (is_v = IdStatus_v) then ((Val_tuple3 m E VE), is_v) else (x, is_v)) | _ \<Rightarrow> (x, is_v)))) VE)"
 
 definition val_is_con_app :: "string \<Rightarrow> dval \<Rightarrow> bool" where
   "val_is_con_app vid x \<longleftrightarrow> (case x of (Val_tuple2 vid' y) \<Rightarrow> (vid = vid') | _ \<Rightarrow> False)"
@@ -976,19 +976,19 @@ definition val_is_exn_app :: "atom \<Rightarrow> dval \<Rightarrow> bool" where
 (* ---- 7.2 the dynamic bases, interfaces, Inter and the cut-down E |> I ---- *)
 
 fun F_of_DBasis :: "dbasis \<Rightarrow> dfunenv" where
-  "F_of_DBasis (DBasis F_ G E) = F_"
+  "F_of_DBasis (DBasis F_v G E) = F_v"
 
 fun G_of_DBasis :: "dbasis \<Rightarrow> dsigenv" where
-  "G_of_DBasis (DBasis F_ G E) = G"
+  "G_of_DBasis (DBasis F_v G E) = G"
 
 fun E_of_DBasis :: "dbasis \<Rightarrow> denv" where
-  "E_of_DBasis (DBasis F_ G E) = E"
+  "E_of_DBasis (DBasis F_v G E) = E"
 
 fun G_of_IntBasis :: "intbasis \<Rightarrow> dsigenv" where
-  "G_of_IntBasis (IntBasis G I_) = G"
+  "G_of_IntBasis (IntBasis G I_v) = G"
 
 fun I_of_IntBasis :: "intbasis \<Rightarrow> intf" where
-  "I_of_IntBasis (IntBasis G I_) = I_"
+  "I_of_IntBasis (IntBasis G I_v) = I_v"
 
 fun SI_of_Int :: "intf \<Rightarrow> strint" where
   "SI_of_Int (Intf SI TI VI) = SI"
@@ -1009,32 +1009,32 @@ definition lookup_SigId_IntBasis :: "intbasis \<Rightarrow> string \<Rightarrow>
   "lookup_SigId_IntBasis IB sigid = (lookupMap (G_of_IntBasis IB) sigid)"
 
 fun lookup_intpath :: "intf \<Rightarrow> (string list) \<Rightarrow> (intf option)" where
-  "lookup_intpath I_ [] = (Some I_)"
-| "lookup_intpath I_ (strid # path') = (case (lookupMap (SI_of_Int I_) strid) of (Some I_') \<Rightarrow> (lookup_intpath I_' path') | None \<Rightarrow> None)"
+  "lookup_intpath I_v [] = (Some I_v)"
+| "lookup_intpath I_v (strid # path') = (case (lookupMap (SI_of_Int I_v) strid) of (Some I_') \<Rightarrow> (lookup_intpath I_' path') | None \<Rightarrow> None)"
 
 definition lookup_LongTyCon_IntBasis :: "intbasis \<Rightarrow> ((string list) \<times> string) \<Rightarrow> (valint option)" where
   "lookup_LongTyCon_IntBasis IB lt = (case (lookup_intpath (I_of_IntBasis IB) (fst lt)) of (Some I_') \<Rightarrow> (lookupMap (TI_of_Int I_') (snd lt)) | None \<Rightarrow> None)"
 
 fun plus_DBasis_DEnv :: "dbasis \<Rightarrow> denv \<Rightarrow> dbasis" where
-  "plus_DBasis_DEnv (DBasis F_ G E) E' = (DBasis F_ G (plus_DEnv_DEnv E E'))"
+  "plus_DBasis_DEnv (DBasis F_v G E) E' = (DBasis F_v G (plus_DEnv_DEnv E E'))"
 
 definition plus_DBasis_DStrEnv :: "dbasis \<Rightarrow> dstrenv \<Rightarrow> dbasis" where
   "plus_DBasis_DStrEnv B SE = (plus_DBasis_DEnv B (DEnv SE [] []))"
 
 fun plus_DBasis_DBasis :: "dbasis \<Rightarrow> dbasis \<Rightarrow> dbasis" where
-  "plus_DBasis_DBasis (DBasis F_ G E) B' = (case B' of (DBasis F' G' E') \<Rightarrow> (DBasis (plusMap F_ F') (plusMap G G') (plus_DEnv_DEnv E E')))"
+  "plus_DBasis_DBasis (DBasis F_v G E) B' = (case B' of (DBasis F' G' E') \<Rightarrow> (DBasis (plusMap F_v F') (plusMap G G') (plus_DEnv_DEnv E E')))"
 
 fun plus_Int_Int :: "intf \<Rightarrow> intf \<Rightarrow> intf" where
   "plus_Int_Int (Intf SI TI VI) I_' = (case I_' of (Intf SI' TI' VI') \<Rightarrow> (Intf (plusMap SI SI') (plusMap TI TI') (plusMap VI VI')))"
 
 fun plus_IntBasis_Int :: "intbasis \<Rightarrow> intf \<Rightarrow> intbasis" where
-  "plus_IntBasis_Int (IntBasis G I_) I_' = (IntBasis G (plus_Int_Int I_ I_'))"
+  "plus_IntBasis_Int (IntBasis G I_v) I_' = (IntBasis G (plus_Int_Int I_v I_'))"
 
 fun plus_IntBasis_DSigEnv :: "intbasis \<Rightarrow> dsigenv \<Rightarrow> intbasis" where
-  "plus_IntBasis_DSigEnv (IntBasis G I_) G' = (IntBasis (plusMap G G') I_)"
+  "plus_IntBasis_DSigEnv (IntBasis G I_v) G' = (IntBasis (plusMap G G') I_v)"
 
 definition Inter_DValEnv :: "dvalenv \<Rightarrow> valint" where
-  "Inter_DValEnv VE = (map (\<lambda>(vid, (x, is_)). (vid, is_)) VE)"
+  "Inter_DValEnv VE = (map (\<lambda>(vid, (x, is_v)). (vid, is_v)) VE)"
 
 fun Inter_DEnv :: "denv \<Rightarrow> intf" and Inter_DStrEnv :: "dstrenv \<Rightarrow> strint" where
   "Inter_DEnv (DEnv SE TE VE) = (Intf (Inter_DStrEnv SE) (map (\<lambda>(tycon, VE'). (tycon, (Inter_DValEnv VE'))) TE) (Inter_DValEnv VE))"
@@ -1042,10 +1042,10 @@ fun Inter_DEnv :: "denv \<Rightarrow> intf" and Inter_DStrEnv :: "dstrenv \<Righ
 | "Inter_DStrEnv ((strid, E) # rest) = ((strid, (Inter_DEnv E)) # (Inter_DStrEnv rest))"
 
 fun Inter_DBasis :: "dbasis \<Rightarrow> intbasis" where
-  "Inter_DBasis (DBasis F_ G E) = (IntBasis G (Inter_DEnv E))"
+  "Inter_DBasis (DBasis F_v G E) = (IntBasis G (Inter_DEnv E))"
 
 definition cutdown_DValEnv :: "dvalenv \<Rightarrow> valint \<Rightarrow> dvalenv" where
-  "cutdown_DValEnv VE VI = (concat (map (\<lambda>(vid, (x, is')). (case (lookupMap VI vid) of (Some is_) \<Rightarrow> [(vid, (x, is_))] | None \<Rightarrow> [])) VE))"
+  "cutdown_DValEnv VE VI = (concat (map (\<lambda>(vid, (x, is')). (case (lookupMap VI vid) of (Some is_v) \<Rightarrow> [(vid, (x, is_v))] | None \<Rightarrow> [])) VE))"
 
 inductive cutdown_DEnv :: "denv \<Rightarrow> intf \<Rightarrow> denv \<Rightarrow> bool"
   and cutdown_DStrEnv :: "dstrenv \<Rightarrow> strint \<Rightarrow> dstrenv \<Rightarrow> bool" where

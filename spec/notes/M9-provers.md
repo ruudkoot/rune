@@ -42,6 +42,18 @@ Files and sizes (lines; the prelude is the hand-written one of spec/provers/<pro
 exports and their comparison take a few seconds, HOL4 68 s, the replay 455 s, Rocq 4 s, Lean 33 s; the rest is the
 loader checks and the harness).  Under `ulimit -v 3000000`, `nice -n 19`, each prover step is under 900 s.
 
+## The host builds
+
+`make bin/runespec-mlton`, `bin/runespec-smlnj-legacy` and `bin/runespec-polyml` build (SML/NJ reserves `funsig`, which
+the translator used as a variable, refuses a flex record it cannot resolve and a redundant match alternative, all
+corrected).  `make bin/runespec-mlkit` does not: MLKit 4.7.23's region inference stops in `prover.sml` with "cannot
+subtract effects / Impossible: Mul: diffef failed" (the failure basis.sml met in M7, in another shape).  Bisected to
+`export`'s `objDecls`, the one list of SpecObj's declarations: every part of it compiles alone (the identifier and
+atom abbreviations, the datatype blocks, the outcome sum, the operations, the Lean instances), and so does the
+datatype-block part once `datadefOf` and `attrDefs` copy their class name and walk the lists by plain recursion
+(`datadefsOf`, `attrDefsOf`, kept), but their concatenation into one `decl list` does not.  Open: the MLKit build of
+runespec after M9 (`make check-cross` cannot include it).
+
 ## The replay (judge 4)
 
 `--replay hol` on the three nucleus programs, each static derivation as one HOL4 theory of forward proofs (one

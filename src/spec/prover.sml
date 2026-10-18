@@ -31,6 +31,21 @@ struct
 
   (* ---------- the classes of the objects sections ---------- *)
   datatype hty = HC of string | HT of hty list | HL of hty | HO of hty | HOut of hty | HU
+  (* the equality of two class types, spelt out (one function for every host; see htyEq's uses) *)
+  fun htyEq (a : hty, b : hty) : bool =
+    case (a, b) of
+      (HC x, HC y) => x = y
+    | (HT xs, HT ys) => htyEqs (xs, ys)
+    | (HL x, HL y) => htyEq (x, y)
+    | (HO x, HO y) => htyEq (x, y)
+    | (HOut x, HOut y) => htyEq (x, y)
+    | (HU, HU) => true
+    | _ => false
+  and htyEqs (xs : hty list, ys : hty list) : bool =
+    case (xs, ys) of
+      ([], []) => true
+    | (x :: xs', y :: ys') => htyEq (x, y) andalso htyEqs (xs', ys')
+    | _ => false
   datatype cdef =
       DAtom                                 (* Addr, ExName: an atom; TyVar: a string *)
     | DAttr of (string * hty) list          (* TyName with arity : nat, equality : bool *)
@@ -290,7 +305,7 @@ struct
        SOME e => SOME (#cls e) | NONE => NONE)
   fun altOf (h : string) : (string * hty list) option =   (* the class and argument classes of an alternative head *)
     let fun find [] = NONE
-          | find (e :: rest) = (case #def e of DData alts => (case List.find (fn (hd, _) => hd = h) alts of SOME (_, args) => SOME (#cls e, args) | NONE => find rest) | _ => find rest)
+          | find ((e : centry) :: rest) = (case #def e of DData alts => (case List.find (fn (hd, _) => hd = h) alts of SOME (_, args) => SOME (#cls e, args) | NONE => find rest) | _ => find rest)
     in find (!classes) end
   fun altIn (cls : string, h : string) : hty list option =
     (case defOf cls of SOME (DData alts) => Option.map #2 (List.find (fn (hd, _) => hd = h) alts) | _ => NONE)
@@ -378,7 +393,7 @@ struct
           | HT hs => List.concat (List.map mapsOf hs)
           | _ => []
         val base = if isLongClass kcls then String.extract (kcls, 4, NONE) else kcls
-    in case List.find (fn (k, _) => k = HC base) (mapsOf ecls) of SOME (_, v) => v | NONE => HU end
+    in case List.find (fn (k, _) => htyEq (k, HC base)) (mapsOf ecls) of SOME (_, v) => v | NONE => HU end
 
   (* ---------- the variables of the clause being built ---------- *)
   val varTypes : (string * ty) list ref = ref []
@@ -415,7 +430,7 @@ struct
                              SOME (h, [HC c']) => K (ctorOfAlt (ec, h), [K (ctorOfAlt (c', ac), [e])])
                            | _ => e)
                       | _ => e))
-    | (HL ex, HL ac) => if ex = ac then e else (case coerceVal (ex, ac, V "x_") of V "x_" => e | body => A ("mapList", [Lam ([PV "x_"], body), e]))
+    | (HL ex, HL ac) => if htyEq (ex, ac) then e else (case coerceVal (ex, ac, V "x_") of V "x_" => e | body => A ("mapList", [Lam ([PV "x_"], body), e]))
     | _ => e
 
   fun tr (exp0 : hty, t : term) : exp =
@@ -489,7 +504,7 @@ struct
         end
     | Con ("@(+)", [a, b]) =>
         let val ca = pick (exp, clsOf a) val cb = clsOf b
-        in if ca = HC "ProgBasis" then A ("oplus_ProgBasis_ProgBasis", [tr (ca, a), tr (ca, b)])
+        in if htyEq (ca, HC "ProgBasis") then A ("oplus_ProgBasis_ProgBasis", [tr (ca, a), tr (ca, b)])
            else A ("oplus_" ^ clsName ca ^ "_" ^ clsName cb, [tr (ca, a), tr (cb, b)]) end
     | Con ("@of", [Str comp, x]) =>
         let val cx = clsOf x
@@ -581,14 +596,13 @@ struct
     | Atom ("t", i) => let val (_, k, eq) = tyNameInfo i in coerceVal (exp, HC "TyName", K ("TyName", [N i, N k, B eq])) end
     | Atom ("en", i) => coerceVal (exp, HC "ExName", N i)
     | Atom (_, i) => coerceVal (exp, HC "Addr", N i)
-    | _ => fail ("prover: no translation for " ^ toString t)
     end
   (* a tuple alternative of a datatype class fitting the components' classes (Val's (vid, v') or, through its ExVal
      alternative, (en, v)): the wrapping, the class whose alternative it is, and the component classes *)
   and tupleAlt (c : string, xs : term list) : ((exp -> exp) * string * hty list) option =
     let val n = "tuple" ^ Int.toString (List.length xs)
         fun fits (cs : hty list) = List.length cs = List.length xs andalso
-                                   ListPair.all (fn (cl, x) => let val cx = clsOf x in not (known cx) orelse expandAlias cx = expandAlias cl orelse
+                                   ListPair.all (fn (cl, x) => let val cx = clsOf x in not (known cx) orelse htyEq (expandAlias cx, expandAlias cl) orelse
                                                                                        (case (expandAlias cl, expandAlias cx) of (HC a, HC b) => isSome (altIn (a, b)) | _ => false) end) (cs, xs)
         fun viaAlt () =
           (case defOf c of
@@ -651,7 +665,7 @@ struct
     case t of
       Con (n, []) =>
         if isMeta t andalso isUnion (metaName t) then metaVar (metaName t)
-        else if isMeta t andalso expandAlias (htyOfMeta (!curSem, metaName t)) = HC "Pack" then K ("Out_pack", [metaVar (metaName t)])
+        else if isMeta t andalso htyEq (expandAlias (htyOfMeta (!curSem, metaName t)), HC "Pack") then K ("Out_pack", [metaVar (metaName t)])
         else if n = "FAIL" then K ("Out_fail", [])
         else K ("Out_val", [tr (a, t)])
     | Con ("Pack", [e]) => K ("Out_pack", [K ("Pack", [tr (HC "ExVal", e)])])
@@ -663,7 +677,7 @@ struct
   fun injects (into : hty, from : hty) : bool = (case coerceVal (into, from, V "x_") of V "x_" => false | _ => true)
   fun eqClass (cl : hty, cr : hty) : hty =
     if not (known cl) then cr else if not (known cr) then cl
-    else if expandAlias cl = expandAlias cr then cl
+    else if htyEq (expandAlias cl, expandAlias cr) then cl
     else if injects (cl, cr) then cl else if injects (cr, cl) then cr else cl
   (* a side condition: a list of propositions *)
   fun cond (c : term) : exp list =
@@ -729,7 +743,7 @@ struct
             val elems = (case elem of HT cs => if List.length cs = List.length pats then cs else List.map (fn _ => HU) pats | h => [h])
             val binds = ListPair.map (fn (p, e) =>
                           let val m = metaName p val v = varName m val cp = expandAlias (htyOfMeta (!curSem, m))
-                          in if e = HC "TypeFcn" andalso cp = HC "TyName" then (PV (v ^ "_theta"), SOME (v, v ^ "_theta")) else (PV v, NONE) end) (pats, elems)
+                          in if htyEq (e, HC "TypeFcn") andalso htyEq (cp, HC "TyName") then (PV (v ^ "_theta"), SOME (v, v ^ "_theta")) else (PV v, NONE) end) (pats, elems)
             val lamPat = (case binds of [(q, _)] => q | _ => PT (List.map #1 binds))
             val inner = conj (cond body)
             val guarded = List.foldr (fn ((_, SOME (v, theta)), b) => Case (A ("tyname_of_TypeFcn", [V theta]), [(PSome (PV v), b), (PNone, B true)]) | (_, b) => b) inner binds
@@ -970,7 +984,10 @@ struct
                  SOME b => order (List.filter (fn b' => b' <> b) pending, done @ [b])
                | NONE => done @ pending)
     in order (blocks, []) end
-  fun datadefOf (c : string) : datadef =
+  fun datadefOf (c0 : string) : datadef =
+    (* the class name copied (c0 ^ ""): with the argument's own string in the result, MLKit's region inference fails
+       to instantiate datadefOf under a DTypes ("cannot subtract effects"), as it did on basis.sml's walks (M7) *)
+    let val c = c0 ^ "" in
     if isPhrase c then
       {name = tyNameOf c, tyvars = [], comment = "",
        ctors = List.map (fn pr => (ctorOfProd pr, List.map tyFull (argClasses (#syms pr)))) (List.filter (fn pr => #cls pr = c) (!P.prods)) @
@@ -983,7 +1000,11 @@ struct
       | SOME (DTuple hs) => {name = tyNameOf c, tyvars = [], comment = line, ctors = [(ctorOfClass c, List.map tyFull hs)]}
       | _ => fail ("prover: not a datatype: " ^ c)
       end
-  fun attrDefs (c : string) : decl list =
+    end
+  fun datadefsOf (cs : string list) : datadef list =
+    case cs of [] => [] | c :: rest => datadefOf c :: datadefsOf rest
+  fun attrDefs (c0 : string) : decl list =
+    let val c = c0 ^ "" in       (* copied, as in datadefOf *)
     case defOf c of
       SOME (DAttr attrs) =>
         let val vars = "s" :: List.tabulate (List.length attrs, fn i => "a" ^ Int.toString i)
@@ -994,6 +1015,9 @@ struct
                     (ListPair.zip (attrs, List.tabulate (List.length attrs, fn i => i)))
         end
     | _ => []
+    end
+  fun attrDefsOf (cs : string list) : decl list =
+    case cs of [] => [] | c :: rest => attrDefs c @ attrDefsOf rest
 
   (* ---------- the operations ---------- *)
   (* the operations of 4.2-4.9, 5.1-5.6, 6.3-6.7 and 7.2 in the form of pir.sml, one per name the translation above
@@ -1006,7 +1030,7 @@ struct
   val tyname = tn "TyName" val semtype = tn "Type" val typescheme = tn "TypeScheme" val typefcn = tn "TypeFcn" val idstatus = tn "IdStatus"
   val env = tn "Env" val context = tn "Context" val basis = tn "Basis" val valenv = tn "ValEnv" val tyenv = tn "TyEnv" val strenv = tn "StrEnv"
   val tystr = tn "TyStr" val tynameset = tn "TyNameSet" val tyvarset = tn "TyVarSet" val rowtype = tn "RowType" val sigenv = tn "SigEnv" val funenv = tn "FunEnv"
-  val sigobj = tn "Sig" val funsig = tn "FunSig" val realisation = tn "Realisation"
+  val sigobj = tn "Sig" val funsigT = tn "FunSig" val realisation = tn "Realisation"
   val dval = tn "Val" val exval = tn "ExVal" val pack = tn "Pack" val recval = tn "Record" val mem' = tn "Mem" val state = tn "State" val exnameset = tn "ExNameSet"
   val denv = tn "DEnv" val dvalenv = tn "DValEnv" val dtyenv = tn "DTyEnv" val dstrenv = tn "DStrEnv" val dbasis = tn "DBasis" val dsigenv = tn "DSigEnv" val dfunenv = tn "DFunEnv"
   val intf = tn "Int" val strint = tn "StrInt" val tyint = tn "TyInt" val valint = tn "ValInt" val intbasis = tn "IntBasis" val progbasis = tn "ProgBasis"
@@ -1113,7 +1137,7 @@ struct
        fn' ("lookup_LongStrId_Basis", [("B", basis), ("ls", longvid)], opt env, app "lookup_LongStrId_Env" [app "E_of_Basis" [v "B"], v "ls"]),
        fn' ("lookup_LongTyCon_Basis", [("B", basis), ("lt", longvid)], opt tystr, app "lookup_LongTyCon_Env" [app "E_of_Basis" [v "B"], v "lt"]),
        fn' ("lookup_SigId_Basis", [("B", basis), ("sigid", str)], opt sigobj, app "lookupMap" [app "G_of_Basis" [v "B"], v "sigid"]),
-       fn' ("lookup_FunId_Basis", [("B", basis), ("funid", str)], opt funsig, app "lookupMap" [app "F_of_Basis" [v "B"], v "funid"]),
+       fn' ("lookup_FunId_Basis", [("B", basis), ("funid", str)], opt funsigT, app "lookupMap" [app "F_of_Basis" [v "B"], v "funid"]),
        recs [rec' ("lookup_LongStrId_Context_list", [("C_", context), ("ls", lst longvid)], 1, opt (lst env),
                    [(PNil, SomeE nil'),
                     (PCons (PV "x", PV "xs"), caseOpt (app "lookup_LongStrId_Context" [v "C_", v "x"], PV "E",
@@ -1166,12 +1190,12 @@ struct
        recs [rec' ("tynames_Context", [("C_", context)], 0, tynameset, [(ctxP ("T_", "U", "E"), app "unionSetT" [v "T_", app "tynames_Env" [v "E"]])])],
        fn' ("tyvars_tyvarseq", [("tyvarseq", lst str)], tyvarset, app "setOfList" [v "tyvarseq"]),
        recs [rec' ("tynames_Sig", [("x", sigobj)], 0, tynameset, [(PC ("Sig", [PV "T_", PV "E"]), app "diffSet" [app "tynames_Env" [v "E"], v "T_"])])],
-       recs [rec' ("tynames_FunSig", [("x", funsig)], 0, tynameset, [(PC ("FunSig", [PV "T_", PV "E", PV "Sigma"]), app "diffSet" [app "unionSetT" [app "tynames_Env" [v "E"], app "tynames_Sig" [v "Sigma"]], v "T_"])])],
+       recs [rec' ("tynames_FunSig", [("x", funsigT)], 0, tynameset, [(PC ("FunSig", [PV "T_", PV "E", PV "Sigma"]), app "diffSet" [app "unionSetT" [app "tynames_Env" [v "E"], app "tynames_Sig" [v "Sigma"]], v "T_"])])],
        recs [rec' ("tynames_SigEnv", [("G", sigenv)], 0, tynameset, [(PNil, nil'), (PCons (PT [PV "sigid", PV "Sigma"], PV "rest"), app "unionSetT" [app "tynames_Sig" [v "Sigma"], app "tynames_SigEnv" [v "rest"]])])],
        recs [rec' ("tynames_FunEnv", [("F_", funenv)], 0, tynameset, [(PNil, nil'), (PCons (PT [PV "funid", PV "Phi"], PV "rest"), app "unionSetT" [app "tynames_FunSig" [v "Phi"], app "tynames_FunEnv" [v "rest"]])])],
        recs [rec' ("tynames_Basis", [("B", basis)], 0, tynameset, [(basisP ("T_", "F_", "G", "E"), app "unionSetT" [app "tynames_FunEnv" [v "F_"], app "unionSetT" [app "tynames_SigEnv" [v "G"], app "tynames_Env" [v "E"]]])])],
        recs [rec' ("tyvars_Sig", [("x", sigobj)], 0, tyvarset, [(PC ("Sig", [PV "T_", PV "E"]), app "tyvars_Env" [v "E"])])],
-       recs [rec' ("tyvars_FunSig", [("x", funsig)], 0, tyvarset, [(PC ("FunSig", [PV "T_", PV "E", PV "Sigma"]), app "unionSet" [app "tyvars_Env" [v "E"], app "tyvars_Sig" [v "Sigma"]])])],
+       recs [rec' ("tyvars_FunSig", [("x", funsigT)], 0, tyvarset, [(PC ("FunSig", [PV "T_", PV "E", PV "Sigma"]), app "unionSet" [app "tyvars_Env" [v "E"], app "tyvars_Sig" [v "Sigma"]])])],
        recs [rec' ("tyvars_SigEnv", [("G", sigenv)], 0, tyvarset, [(PNil, nil'), (PCons (PT [PV "sigid", PV "Sigma"], PV "rest"), app "unionSet" [app "tyvars_Sig" [v "Sigma"], app "tyvars_SigEnv" [v "rest"]])])],
        recs [rec' ("tyvars_FunEnv", [("F_", funenv)], 0, tyvarset, [(PNil, nil'), (PCons (PT [PV "funid", PV "Phi"], PV "rest"), app "unionSet" [app "tyvars_FunSig" [v "Phi"], app "tyvars_FunEnv" [v "rest"]])])],
        recs [rec' ("tyvars_Basis", [("B", basis)], 0, tyvarset, [(basisP ("T_", "F_", "G", "E"), app "unionSet" [app "tyvars_FunEnv" [v "F_"], app "unionSet" [app "tyvars_SigEnv" [v "G"], app "tyvars_Env" [v "E"]]])])],
@@ -1365,11 +1389,11 @@ struct
                          prems = [Eq (app "lookupMap" [v "SE1", v "strid"], SomeE (v "E1'")), A ("enriches", [v "E1'", v "E2'"]), A ("enriches_StrEnv", [v "SE1", v "rest"])],
                          concl = A ("enriches_StrEnv", [v "SE1", Cons (T [v "strid", v "E2'"], v "rest")])}]},
        fn' ("sig_match", [("Sigma", sigobj), ("E'", env), ("E", env)], bool, And (app "sig_instance" [v "Sigma", v "E'"], app "enriches" [v "E", v "E'"])),
-       fn' ("funsig_instance", [("Phi", funsig), ("E''", env), ("T'", tynameset), ("E'", env)], bool,
+       fn' ("funsig_instance", [("Phi", funsigT), ("E''", env), ("T'", tynameset), ("E'", env)], bool,
             Case (v "Phi", [(PC ("FunSig", [PV "T1", PV "E1", PV "Sigma1"]),
                              Ex ([("phi", realisation)], And (app "subsetSet" [app "Dom" [v "phi"], v "T1"],
                                                               And (Eq (app "realise_Env" [v "phi", v "E1"], v "E''"), Eq (app "realise_Sig" [v "phi", v "Sigma1"], k "Sig" [v "T'", v "E'"])))))])),
-       fn' ("funsig_match", [("Phi", funsig), ("E''", env), ("T'", tynameset), ("E'", env), ("E", env)], bool,
+       fn' ("funsig_match", [("Phi", funsigT), ("E''", env), ("T'", tynameset), ("E'", env), ("E", env)], bool,
             And (app "funsig_instance" [v "Phi", v "E''", v "T'", v "E'"], app "enriches" [v "E", v "E''"])),
        cm ["---- 6.3, 6.6, 6.7: the state, the dynamic environments, Rec, the outcomes ----"],
        recs [rec' ("mem_of_State", [("s", state)], 0, mem', [(PC ("State", [PV "mem", PV "ens"]), v "mem")])],
@@ -1552,12 +1576,12 @@ struct
       (* ---- SpecObj ---- *)
       val idDecls = List.map (fn c => DAbbrev (tyNameOf c, tyFull (HC c))) idClasses
       (* the atom classes (ExName, Addr; TyVar a string) are abbreviations too: a clause's variable is typed by its class *)
-      val atomDecls = List.map (fn c => DAbbrev (tyNameOf c, tyFull (HC c))) (List.filter (fn c => defOf c = SOME DAtom) objectClasses)
+      val atomDecls = List.map (fn c => DAbbrev (tyNameOf c, tyFull (HC c))) (List.filter (fn c => case defOf c of SOME DAtom => true | _ => false) objectClasses)
       val outcomeDecl = DTypes [{name = "outcome", tyvars = ["a"], comment = "the outcomes of 6.7: a value, a packet (the exception convention), FAIL (a failing match)",
                                  ctors = [("Out_val", [TVar "a"]), ("Out_pack", [TName "pack"]), ("Out_fail", [])]}]
       val abbrevs = List.filter isAbbrev objectClasses
       fun blockDecls (b : string list) : decl list =
-        DTypes (List.map datadefOf b) :: List.concat (List.map attrDefs b)
+        DTypes (datadefsOf b) :: attrDefsOf b
       (* the abbreviations after the datatypes they stand on: emitted after every block that defines a datatype they reach *)
       val abbrevDecls = List.map (fn c => DAbbrev (tyNameOf c, tyFull (HC c))) abbrevs
       val objDecls =

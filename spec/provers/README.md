@@ -109,6 +109,12 @@ spec/provers/
   (`ML_OPTIONS="--minheap 300 --maxheap 1500 --enablegcsharing"` in the override settings bounds the ML
   heap; `-Xmx640m` the JVM's). The two theories were written against the HOL4 scripts with the pitfalls of
   section 3 in mind, but a definition or a proof in them may still fail at that first run.
+* **M9's check writes that user home itself.** `RUNESPEC_ISABELLE=1 make check-spec` (scripts/check-spec-provers.sh)
+  makes `tests/out/spec/provers/isabelle/userhome/.isabelle/` with `etc/settings` (`-Xmx640m`, a 128 MB class
+  space, a 64 MB code cache, exported as `JAVA_TOOL_OPTIONS` too; `ML_OPTIONS` as above; the launcher's own
+  collector, since naming a second one makes the JVM refuse to start), `contrib` linked to `~/.isabelle/contrib`,
+  the HOL and Pure images linked and their build databases copied, and runs `isabelle build -o threads=1 -D` on the
+  copy of `spec/generated/isabelle` with no address-space cap.  Section 5 has the result.
 
 ## 2. The preludes: one name table
 
@@ -193,7 +199,7 @@ Pitfalls met and their decisions:
 
 * **Reserved words.** `match` (Rocq, Lean) is the class `match_` in all four provers from here on (the HOL4
   export keeps `match`; the name table maps it); `is` (Rocq) is the metavariable `is_`; `context` (Isabelle:
-  an outer-syntax keyword) is the type `context_` there (Rocq accepts `Context` as a constructor and
+  an outer-syntax keyword) is the type `ctxt` there (Rocq accepts `Context` as a constructor and
   `context` as a type; Lean both). `Type` was already `semtype` in HOL4. `String.length` shadows
   `List.length` in Rocq once `String` is imported after `List`: the backend qualifies `List.length`.
 * **Binders named like their type.** HOL4 separates types from terms, so the generated rules bind `exp :
@@ -321,10 +327,12 @@ against sections 2-4:
   (section 3's idiom, mechanically); a mutual `Fixpoint` over the grammar's own mutual types (`nonexpansive_*`,
   `pat_binds`) is printed as such, which Rocq accepts.
 * **Names**: a clause variable that collides with a type name or a reserved word gets `_v` in Rocq and Lean
-  (`exp_v`, `scon_v`, `is_v`); `is_v` in Isabelle; HOL4 keeps the metavariables (with the `_` of `C_`, `T_`, `F_`).
+  (`exp_v`, `scon_v`, `is_v`); `is_v` in Isabelle, where a trailing underscore (`C_`, `T_`, `F_`, `I_`, `is_`) gets a
+  `v` as well (`C_v`: a bad name otherwise); HOL4 keeps the metavariables (with the `_` of `C_`, `T_`, `F_`).
   Classes: `Type` is `semtype`, `match` is `match_`, `Int` (the interface) is `intf`, `Val` is `dval`, `Record` is
   `recval`, `Sig` is `sigobj`, `FunSig` is `funsig`, Chapter 8's pair of bases is `progbasis`; `context` is
-  `context_` in Isabelle, `state` is `state_` in Lean.  The constructors are `Class_head` (`Val_tuple2`,
+  `ctxt`, `spec` is `sigspec` and `match` keeps its name in Isabelle (a keyword and a theorem's name; a trailing
+  underscore, `context_`, `match_`, is a bad name for its datatype package), `state` is `state_` in Lean.  The constructors are `Class_head` (`Val_tuple2`,
   `ExVal_ExName`), the injections two-level where the book nests them (`Val_ExVal (ExVal_ExName en)`).
 * **Parameters**: `val_of_scon`, `APPLY`, `Abs_Env`, `realise_Env`, `realise_Sig` (section 2's `type_of_scon`, `exn`
   and `tyname_ref` are definitions now, over the type names of the initial basis with the engine's stamps).

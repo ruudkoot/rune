@@ -82,13 +82,15 @@ struct
          HOL => v
        | Rocq => if clash rocqReserved then v ^ "_v" else v
        | Lean => if clash leanReserved then v ^ "_v" else v
-       | Isabelle => if List.exists (fn r => r = v) isabelleReserved then v ^ "_v" else v
+       | Isabelle => if String.isSuffix "_" v then v ^ "v"       (* C_, T_, F_, I_, is_: a trailing underscore is a bad name *)
+                     else if List.exists (fn r => r = v) isabelleReserved then v ^ "_v" else v
     end
   (* the name of a declared type in one prover *)
   fun tyNameIn (p : prover, n : string) : string =
     case (p, n) of
-      (Isabelle, "context") => "context_"
-    | (Isabelle, "spec") => "spec_"
+      (Isabelle, "context") => "ctxt"        (* context is a keyword; a trailing underscore is a bad name for the datatype package *)
+    | (Isabelle, "spec") => "sigspec"
+    | (Isabelle, "match_") => "match"        (* match_ (Rocq's and Lean's keyword avoided) is a bad name there too *)
     | (Lean, "state") => "state_"
     | _ => n
 

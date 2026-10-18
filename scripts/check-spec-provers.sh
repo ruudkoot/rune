@@ -82,7 +82,8 @@ if [ "${RUNESPEC_ISABELLE:-0}" = 1 ]; then
     prepare isabelle
     # the small-heap settings of spec/provers/README.md (1.4), in a user home of the check's own: the components
     # and the HOL and Pure images of ~/.isabelle linked, their build databases copied, so that the JVM and the ML
-    # process stay small (no address-space cap here: Poly/ML reserves 40 GB of it before it reads --maxheap)
+    # process stay small (no address-space cap here: Poly/ML reserves 40 GB of it before it reads --maxheap; the
+    # collector is the launcher's own, a second one makes the JVM refuse to start)
     U=$(pwd)/$OUT/isabelle/userhome
     mkdir -p "$U/.isabelle/etc" "$U/.isabelle/heaps"
     ln -sfn "$HOME/.isabelle/contrib" "$U/.isabelle/contrib"
@@ -96,7 +97,7 @@ if [ "${RUNESPEC_ISABELLE:-0}" = 1 ]; then
     done
     cat > "$U/.isabelle/etc/settings" <<'SETTINGS'
 init_components "${ISABELLE_COMPONENTS_BASE:-$USER_HOME/.isabelle/contrib}" "$ISABELLE_HOME/Admin/components/main"
-ISABELLE_TOOL_JAVA_OPTIONS="-Xms64m -Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m"
+ISABELLE_TOOL_JAVA_OPTIONS="-Djava.awt.headless=true -Xms64m -Xmx640m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m"
 export JAVA_TOOL_OPTIONS="$ISABELLE_TOOL_JAVA_OPTIONS"
 ML_OPTIONS="--minheap 300 --maxheap 1500 --enablegcsharing"
 SETTINGS
