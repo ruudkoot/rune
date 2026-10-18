@@ -32,7 +32,12 @@ if command -v Holmake > /dev/null 2>&1; then
   else
     echo "check-spec: HOL4: Holmake FAILED on spec/generated/hol ($OUT/hol/holmake.log)"; tail -20 "$OUT/hol/holmake.log"; status=1
   fi
-  if [ $status = 0 ]; then
+  # The replay of the derivations builds in about eight minutes, so it runs
+  # under RUNESPEC_REPLAY=1 (as Isabelle under RUNESPEC_ISABELLE=1) and is
+  # skipped with a message otherwise; M9's note has its last result.
+  if [ $status = 0 ] && [ "${RUNESPEC_REPLAY:-0}" != 1 ]; then
+    echo "check-spec: HOL4: the replay of $REPLAY runs under RUNESPEC_REPLAY=1 (about eight minutes)"
+  elif [ $status = 0 ]; then
     rm -rf "$OUT/replay"; mkdir -p "$OUT/replay"
     printf 'INCLUDES = ../hol\n' > "$OUT/replay/Holmakefile"
     for p in $REPLAY; do

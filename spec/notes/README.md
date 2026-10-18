@@ -45,3 +45,9 @@ end of the list it expands and never builds one of its own (the comment at
 the site); `--disable_atbot_analysis` is MLKit's switch for the whole
 analysis, not used.  The two earlier MLKit workarounds are in `basis.sml`
 and `builtins.sml` (multiplicity inference, "Impossible: Mul: diffef failed").
+After M9 the same multiplicity failure stopped `prover.sml` at `inhabitant`
+(the Lean inhabitants): the recursive function passed itself to `List.map`
+inside its own body (`List.map inhabitant ts`); its walks over the component
+types are now top-level mutual recursions (the comment at the site; M9's note
+bisected the failure to `export`'s `objDecls`, whose Lean part is the only
+caller).

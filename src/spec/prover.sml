@@ -1529,25 +1529,42 @@ struct
   fun footer (p : prover) : string =
     case p of HOL => "\nval _ = export_theory();\n" | Isabelle => "\nend\n" | _ => ""
 
-  (* the Lean inhabitants a parameter's result type needs *)
+  (* the Lean inhabitants a parameter's result type needs.  The walks over the component types are top-level mutual
+     recursions (inhabitants, inhabitantsOf, inhabitedAlt, allInhabited, inhabitantValues), not List.map, List.all and
+     List.find over inhabitant: MLKit 4.7.23's region inference fails on `List.map inhabitant ts` (the TProd case), the
+     recursive function itself passed as the library map's function inside its own body ("cannot subtract effects /
+     Impossible: Mul: diffef failed" at the instantiation of map, the failure basis.sml and builtins.sml met in other
+     shapes); the closures `inhabitant o tyFull` of the other three walks compiled, and are plain recursions for
+     uniformity.  Each walk calls inhabitant in the map's order (left to right), short-circuiting where List.all and
+     List.find do. *)
   fun inhabitant (t : ty) : exp option =
     case t of
       TName "nat" => SOME (N 0) | TName "int" => SOME (N 0) | TName "string" => SOME (S "") | TName "bool" => SOME (B false) | TName "atom" => SOME (N 0)
-    | TList _ => SOME (L []) | TOpt _ => SOME NoneE | TProd ts => let val is = List.map inhabitant ts in if List.all isSome is then SOME (T (List.map valOf is)) else NONE end
+    | TList _ => SOME (L []) | TOpt _ => SOME NoneE | TProd ts => let val is = inhabitants ts in if List.all isSome is then SOME (T (List.map valOf is)) else NONE end
     | TOut _ => SOME (K ("Out_fail", []))
     | TName n =>
         (case List.find (fn e => tyNameOf (#cls e) = n) (!classes) of
            SOME e => (case #def e of
-                        DTuple hs => let val is = List.map (inhabitant o tyFull) hs in if List.all isSome is then SOME (K (ctorOfClass (#cls e), List.map valOf is)) else NONE end
+                        DTuple hs => let val is = inhabitantsOf hs in if List.all isSome is then SOME (K (ctorOfClass (#cls e), List.map valOf is)) else NONE end
                       | DData alts => (case List.find (fn (_, args) => List.null args) alts of
                                          SOME (h, _) => SOME (K (ctorOfAlt (#cls e, h), []))
-                                       | NONE => (case List.find (fn (_, args) => List.all (isSome o inhabitant o tyFull) args) alts of
-                                                    SOME (h, args) => SOME (K (ctorOfAlt (#cls e, h), List.map (valOf o inhabitant o tyFull) args))
+                                       | NONE => (case inhabitedAlt alts of
+                                                    SOME (h, args) => SOME (K (ctorOfAlt (#cls e, h), inhabitantValues args))
                                                   | NONE => NONE))
-                      | DAttr attrs => SOME (K (ctorOfClass (#cls e), N 0 :: List.map (fn (_, h) => valOf (inhabitant (tyFull h))) attrs))
+                      | DAttr attrs => SOME (K (ctorOfClass (#cls e), N 0 :: inhabitantValues (List.map (fn (_, h) => h) attrs)))
                       | DMap _ => SOME (L []) | DSet _ => SOME (L []) | DVec _ => SOME (L []) | DAlias a => inhabitant (tyFull a) | DAtom => SOME (N 0))
          | NONE => NONE)
     | TVar _ => NONE
+  and inhabitants (ts : ty list) : exp option list =                 (* List.map inhabitant *)
+    case ts of [] => [] | t :: rest => inhabitant t :: inhabitants rest
+  and inhabitantsOf (hs : hty list) : exp option list =              (* List.map (inhabitant o tyFull) *)
+    case hs of [] => [] | h :: rest => inhabitant (tyFull h) :: inhabitantsOf rest
+  and inhabitedAlt (alts : (string * hty list) list) : (string * hty list) option =   (* the first alternative whose arguments are all inhabited *)
+    case alts of [] => NONE | (h, args) :: rest => if allInhabited args then SOME (h, args) else inhabitedAlt rest
+  and allInhabited (hs : hty list) : bool =                          (* List.all (isSome o inhabitant o tyFull) *)
+    case hs of [] => true | h :: rest => isSome (inhabitant (tyFull h)) andalso allInhabited rest
+  and inhabitantValues (hs : hty list) : exp list =                  (* List.map (valOf o inhabitant o tyFull) *)
+    case hs of [] => [] | h :: rest => valOf (inhabitant (tyFull h)) :: inhabitantValues rest
 
   fun export (p : prover, ruleSet : string, dir : string) : string =
     let

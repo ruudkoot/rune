@@ -29,15 +29,15 @@ What it rests on:
 | M1 | Measure in the tree: specimens, calibration, parser experiment, the oracle contract | done 2026-10-08 |
 | M2 | The specimen extended to S, with the headroom rules, in the finalists | done 2026-10-08: the whole book's text, 189 rules, in H1 |
 | M3 | The gate: two full prototypes on the Core, the owner chooses | done 2026-10-08: H1 alone, 157 of 167 Core programs, feasible; two loops flagged |
-| M4 | The tool proper, the Core spec migrated, layers | |
+| M4 | The tool proper, the Core spec migrated, layers | done 2026-10-10: `bin/runespec` on six hosts and Rune, `make check-spec`, layers; the or-pattern program waits for M6 |
 | M5 | Modules and Programs | |
-| M6 | The grammar and the reference parser | |
-| M7 | The oracle on all of `tests/lang` | |
-| M8 | The document | |
-| M9 | The prover backends | |
-| M10 | Rune's deviations as a layer; `docs/plans/sml97.md` M5 closed | |
-| M11 | Lazy evaluation, end to end | |
-| M12 | Self-specification | |
+| M6 | The grammar and the reference parser | done 2026-10-11: Earley from the spec's grammar, a 15-line `parsing` section, one tree on 331 of 331, the oracle's parser |
+| M7 | The oracle on all of `tests/lang` | done 2026-10-11: `lib/basis` through the rules, cached as an image; 297 pass, 1 expected failure, 40 skipped |
+| M8 | The document | done 2026-10-11: `make spec-pdf`, 181 of 189 rules match the book's text, 65 pages |
+| M9 | The prover backends | done 2026-10-18: all 189 rules in HOL4, Rocq, Lean 4 and Isabelle from one translation; four derivations replay in HOL4 |
+| M10 | Rune's deviations as a layer; `docs/plans/sml97.md` M5 closed | done 2026-10-17: eleven readings in `spec/rune/rune.rs`, the corpus 39 of 39, the Deviations table generated and checked |
+| M11 | Lazy evaluation, end to end | done 2026-10-17: SML/NJ's design as a layer of 36 additions; ten programs pass; HOL4 export of the layer waits for M9 |
+| M12 | Self-specification | done 2026-10-18: `spec/runespec/runespec.rs`; the generated parser agrees with the loader on every spec file |
 
 On 2026-10-08 the owner took every recommendation of *Decisions* as
 written, D1 to D16, and decided D1 finally: H1. M3 therefore builds H1
@@ -45,7 +45,10 @@ alone, out to the whole Core, and its gate question is only whether H1 is
 computationally feasible at that scale (the condition is stated under M3);
 the roadmap halts there if it is not, and otherwise M4 to M12 follow
 without a further gate. The sizes given for M4 onward are estimates made
-when the roadmap was written.
+when the roadmap was written. **All twelve milestones were done between
+2026-10-07 and 2026-10-18**; each milestone's entry below ends with a
+*Result* paragraph saying what it delivered, measured, and left open,
+and *Prerequisites and flags* ends with what the owner decides now.
 
 
 ## The request
@@ -2245,7 +2248,8 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
   programs; its numbers, against the feasibility condition above, are in
   a gate report; D2, D3, D6 and D7 are confirmed with those numbers; the
   H2 specimen stays archived under `spec/specimens/` with its numbers.
-* **Result (2026-10-08, `spec/notes/GATE-REPORT.md`, written as `tools/spec-proto/GATE-REPORT.md` and moved at M4):** H1 built out
+* **Result (2026-10-08, `spec/notes/GATE-REPORT.md`, written as
+  `tools/spec-proto/GATE-REPORT.md` and moved at M4):** H1 built out
   in three passes to the Core, Modules and Programs as the book writes
   them (no rule text changed; 33 `tail rule` lines and four readings added
   to the `execution` and `reading` sections). Of the 167 Core programs 157
@@ -2289,6 +2293,26 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
   generated from. The gate also leaves M4 the engine's constant (the two
   loops of a million iterations, M3's result) with its three named
   remedies.
+* **Result (2026-10-10, `spec/notes/M4-engine.md`, `docs/spec.md`):**
+  runespec is a tool of the tree (`src/spec`, `sources-spec.txt`, the
+  runeisa pattern), built by MLton, the three SML/NJ builds, Poly/ML,
+  MLKit and by Rune, the seven builds byte-identical on 31 inputs
+  (`scripts/check-spec-cross.sh`, in `check-cross`); `make check-spec`
+  (in `check`, about 40 s) checks every spec file, the generated HOL4
+  files and the 167 Core programs through the oracle. Layers compose
+  as D12 says and `--layers` prints what each replaced; `spec/rune/
+  rune.rs` carries three readings and `spec/ext/orpat.rs` is the
+  or-pattern extension in 7 rules, composed and checked, its programs
+  under `tests/spec/ext/orpat` until M6's parser. Rules 187-189 run
+  from their text; the initial basis is built from the `basis` section;
+  the define bodies of the text run for 50 of 93 clauses, so the engine
+  keeps 31 builtins of which 15 are the text's. Under the Rune layer
+  158 of 167 Core programs pass with 7 expected failures (five Basis
+  gaps for M7, Figure 27's `~`, 4.11.records). The engine's constant
+  fell from 8 to 4.9 µs a judgement (rules indexed by phrase
+  constructor, compiled rule instances, balanced maps), the Core harness
+  from 97 to 65 s of CPU; the two million-iteration loops still take 3
+  to 4 minutes and stay on the skip list under `TIME` for the owner.
 
 ### M5. Modules and Programs (L, about 1,500 spec + 800 tool)
 
@@ -2314,6 +2338,30 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
 * **Done when:** the same AST as Rune's parser on all 338 programs, with
   every difference named; the `err.syntax_*` and lexical programs pass;
   the eighteen cases are each reported with their filter.
+* **Result (2026-10-11, `spec/notes/M6-parser.md`):** the parser is
+  built at load time from the spec's `syntax`, `grammar`, `derived` and
+  `fixity` sections (262 productions over 56 nonterminals; 268 with the
+  lazy layer) and a new `parsing` section of 15 lines that declares
+  Appendix B's notes and Rossberg's readings as `precedence`, `longest`,
+  `sequence`, `level`, `sharing` and `prefer` lines, each citing the
+  note it states (`src/spec/specparse.sml`, `specgrammar.sml`,
+  `earley.sml`); fixity is resolved after parsing over the flat infix
+  sequences with the scoped environment of Section 2.6; the lexer is
+  Rune's with the spec's reserved words. `--parse-report` counts the
+  trees before and after each declaration: of the 338 programs 331
+  parse and every one of them has exactly one tree after the
+  declarations (`sequence` applied to 331, `level` to 259, `sharing` to
+  3, `prefer` to 16); the eighteen cases of the inventory are reported
+  with what resolves each, four of them being no parsing ambiguity.
+  `--parse-compare` holds the parser to Rune's on 350 programs: 344
+  identical phrase terms with positions, 6 explained in the committed
+  `tests/spec/parse-differences.txt` (three readings of where `local`
+  and `rec` sit, three extensions), none unexplained; the oracle parses
+  with it by default and `make check-spec` runs the comparison. The
+  or-pattern programs pass under their layer through
+  `tests/spec/ext/run-ext.sh` and are rejected as syntax errors without
+  it; the lazy programs stop at `datatype lazy`, whose derived form is
+  M11's. The largest program (6,601 tokens) parses in 3.3 s and 1 GB.
 
 ### M7. The oracle on all of `tests/lang` (L, about 2,000 tool)
 
@@ -2328,6 +2376,25 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
 * **Done when:** `tests/run-spec.sh` passes every program not on the skip
   list, which has at most 20 entries, each with its reason; `tests/errors`
   fail with the same kind of error; the run fits `make check`'s budget.
+* **Result (2026-10-11, `spec/notes/M7-basis.md`):** the reference
+  interpreter elaborates and evaluates `lib/basis` (252 files, 23,585
+  lines) through the rules in 37 s (646 lines a second) and writes a text
+  image of the two bases, 6 MB, deterministic and byte-identical across
+  writes, loaded in 0.65 s by every program (`make spec-basis`); the
+  `APPLY` cases for all 353 primitives are generated from `spec/prims.txt`
+  (`src/spec/prims_apply.sml`, checked), the pure ones exact, the twelve
+  state ones threaded by reading 101.state, 39 OS-bound ones routed to
+  deterministic host behaviour, the rest reported as an oracle gap;
+  `_overload` is the Rune layer's extension of Appendix E's classes
+  (reading E.classes). The whole suite runs in `make check-spec`: 297
+  programs pass, one expected failure (4.11.records, M10), 40 skipped.
+  The skip list is twice the estimate above: 33 of the 40 are bound to
+  images, VM options, traces, the runtime, files, sockets, forks, dates
+  or the clock, which the routing does not reach, and 7 to time (the
+  engine's constant on loops of a million iterations and deep
+  recursion). Routing files, sockets and dates to the host would shorten
+  it; that is the owner's call. The suite takes about 190 s at `-j 8`,
+  the longest program 52 s.
 
 ### M8. The document (M, about 900 tool)
 
@@ -2341,6 +2408,24 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
 * **Done when:** at least 95% of rules 1-189 match the book's normalised
   text and the rest are explained; the PDF builds where `latexmk` is
   installed and the check is skipped with a message where it is not.
+* **Result (2026-10-11, `spec/notes/M8-document.md`, `spec/doc/`):**
+  `bin/runespec --latex` typesets the specification over the book's
+  `mac.tex` by a name map of 473 lines (`spec/doc/names.txt`, zero
+  symbols unmapped) in the book's order (`spec/doc/structure.txt`): the
+  grammar and object figures, the operations as displayed definitions,
+  the 73 rule sections with every rule numbered as the book numbers it,
+  the readings hung off the equation numbers, Appendices A to E from the
+  `derived` and `basis` sections; 65 pages, 7 s with `latexmk`
+  (`make spec-pdf`; `spec/generated/doc/spec.tex` committed and checked).
+  `scripts/spec-doc-check.sh` scores 181 of 189 rules identical to the
+  book's text after `pdftotext`: the eight others are four book defects
+  the spec corrects (`-=-` for `=` in 18, 72, 117 and 170), 182's `IB`,
+  28's unclosed parenthesis, 81's tuple, and 65's untitled section box.
+  The book's comment paragraphs are pulled from the sources only with
+  `--book-prose`, which refuses to write under `spec/generated`, so no
+  committed file carries them; `--errata` marks Rossberg's items at 182,
+  184-186, Figure 27 and 87/89. The Rune layer typesets as an appendix
+  of deviations, an extension layer as a chapter of its own.
 
 ### M9. The prover backends (L, about 1,500 tool)
 
@@ -2354,6 +2439,32 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
 * **Done when:** `Holmake` and `rocq compile` succeed on the generated
   files; three derivations replay in HOL4; the Lean 4 and Isabelle files
   load where their provers exist.
+* **Result (2026-10-18, `spec/notes/M9-provers.md`, `spec/provers/`):**
+  one translation of the loaded specification (`src/spec/prover.sml`
+  over a prover-independent form) prints the four provers' files from
+  the same data: 189 rule texts, 259 instances after option expansion,
+  329 constructors once the two conventions are expanded as
+  `spec/provers/README.md` recommended (one packet constructor per
+  judgement premise under the packets convention, rule 104 exempt; the
+  state threaded), 64 relations in five mutual blocks, rule 46's family
+  as a list relation, rule 187's negated premise as a negation, 45
+  object classes, 166 operation definitions from the define bodies and
+  five builtins left as parameters (`val_of_scon`, `APPLY`, `Abs`, the
+  realisations). HOL4 builds the three theories in about 70 s, Rocq
+  9.3.0 compiles its files in 4 s, Lean 4.34.1 in 35 s, and Isabelle2026
+  builds its session once in 17 minutes outside the memory cap
+  (`RUNESPEC_ISABELLE=1`); `make spec` writes all four and `make
+  check-spec` regenerates and compares them and builds the first three
+  where installed. Judge 4 is met: `--replay hol` turns the engine's
+  static derivation of a program (`--derive-full`: every node's
+  bindings and witnesses, stable variable numbering) into a forward HOL4
+  proof, one rule instantiation per node, and the derivations of
+  `dec.val_simple`, `dec.valrec_fn`, `ty.infer.letpoly_id` and
+  `exp.case_match` (147 to 428 nodes) build; at eight minutes the replay
+  runs under `RUNESPEC_REPLAY=1` rather than in every check. The
+  replay covers static derivations only. MLKit's region inference
+  rejected the translator's shape once more; the rewrite is in the
+  same commit series.
 
 ### M10. Rune's deviations as a layer; `docs/plans/sml97.md` M5 closed (M, about 600 spec + 300 tool + 30 programs)
 
@@ -2369,6 +2480,31 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
   `~/notes/grok/ambiguities.md` has a reading in the layer or a test in the
   corpus;
   `docs/plans/sml97.md`'s M5 items are marked done.
+* **Result (2026-10-17, `spec/notes/M10-deviations.md`):** the Rune
+  layer names eleven readings, each with its engine word, the book's
+  section and the programs that show it: the batch reading refined (the
+  whole program elaborated before anything runs), every declaration its
+  own top-level declaration against Figure 8's chaining, Appendix E's
+  resolution at the end of the top-level declaration against HaMLet's
+  innermost value declaration, flexible records resolved by their uses
+  to the end of the program, type variables of datatype and exception
+  bindings scoped by an enclosing value declaration, exception aliases
+  followed in the redundancy check, `val rec` over a constructor, the
+  63-bit width, the library's overloading classes and `~` at `num`; the
+  base layer takes HaMLet's reading wherever the book is silent, so the
+  two executable readings of the book now agree on the corpus except
+  where Rune decides. The corpus found two engine defects (identifier
+  status in Section 2.9's duplicate check; a failing declaration inside
+  a chained top-level declaration), both fixed; it runs in
+  `make check-spec` at 39 of 39 as expected, and the suite has no
+  expected failure left. `--deviations` writes
+  `docs/generated/spec/deviations.md` and `appendix-b.md`; `check-docs`
+  holds the Reading column of `docs/language.md`'s hand-written table
+  to the generated one both ways. Of `~/notes/grok/ambiguities.md`'s
+  sections 1-13 every row is a reading or a corpus program, and four of
+  its claims were stale. `docs/plans/sml97.md`'s M5 is closed for the
+  differential, Rossberg's decisions, the Appendix B checklist and the
+  class of `~`; its per-rule census of `tests/errors` stays open.
 
 ### M11. Lazy evaluation, end to end (M, about 500 spec + 200 tool + 10 programs)
 
@@ -2384,6 +2520,25 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
 * **Done when:** the lazy programs run on the reference interpreter with
   the expected outputs; the chapter is in the PDF and the HOL4 export
   loads.
+* **Result (2026-10-17, `spec/notes/M11-lazy.md`, `spec/ext/lazy.rs`):**
+  the layer is SML/NJ's design: the kernel suspension `$` in expressions
+  and patterns, a thunk in the state, two static and three dynamic rules
+  (L1 to L5: force once, update after evaluation, a raising body not
+  memoised), the derived forms `val lazy`, `fun lazy`, `val rec lazy`
+  and `datatype lazy` as the 1998 paper gives them, three basis entries
+  and six readings; 36 additions and no rule of the base edited. D13's
+  guess that `datatype lazy` was unneeded was wrong: SML/NJ binds no
+  user-level `$`, so the datatype form is the surface. The parser takes
+  the layer's productions from the text, the context-sensitive rewrites
+  of lazy constructors by a scope table at parse time, and a `derived
+  ... context` form marks a rewrite over existing productions; the
+  engine needed the packets convention extended over the pattern
+  judgements (a layer may add a convention clause), the thunk as a sort
+  the unifier tells from a value, 4.7's clause for `$ atexp`, and a
+  layer's basis entries added over an image. The ten programs of
+  `tests/spec/ext/lazy` (outputs from SML/NJ 110.99.9's lazy mode) pass
+  byte for byte; the document typesets the layer as its own section; the
+  HOL4 export of a layer is M9's backend's.
 
 ### M12. Self-specification (S-M, about 600 spec)
 
@@ -2395,6 +2550,26 @@ are sized from *The experiments*; M4 onward is planned again at the gate.
   once the language is fixed.
 * **Done when:** the generated parser agrees with the hand-written one on
   every spec file in the tree.
+* **Result (2026-10-18, `spec/notes/M12-self.md`):**
+  `spec/runespec/runespec.rs` (829 lines) specifies the language in
+  itself: fifteen lexical classes and the line grammar of every section
+  kind as the loader reads it (72 phrase classes, 255 productions, with
+  a `parsing` section of 22 lines for its own eight ambiguities), the
+  mode analysis as 29 rules of a static semantics over a loaded
+  specification's data, and the engine's search as 17 rules of a dynamic
+  semantics under the two conventions with six readings naming what the
+  engine does beside the text (rule order, first derivation, prefix
+  sharing, the tail schema, indexing, pending checks); it mode-checks
+  with no warning. `--self-parse` parses a spec file with the parser
+  generated from runespec.rs and compares the result with the loader's
+  on the sections, rules, premises, productions, defines, judgements,
+  execution and parsing lines: every spec file of the tree agrees,
+  runespec.rs itself included (core.rs's 12,160 tokens in 0.3 s), as a
+  `make check-spec` step. What the self-specification leaves out is
+  listed in the note: the term language inside a premise, option
+  expansion, the layer composition and the engine's own data structures
+  and builtins. Poly/ML's build runs out of store on the three sml97
+  files together under the 3 GB cap; the other builds agree.
 
 ### Why this order
 
@@ -2460,6 +2635,40 @@ changes documentation and tests, not code. In the other direction:
   whether M4 must bring them under the minute before M5, or whether they
   join `tests/spec-skip.txt` as HaMLet's own memory exhaustion would put
   them.
+
+**Flags at the end (2026-10-18),** for the owner to decide:
+
+* **Seven programs are skipped by time** (`tests/spec-skip.txt`, `TIME`):
+  the two loops of a million iterations, a loop of a hundred thousand
+  calls through a closure, ten million tail calls, three million stored
+  reals, a GC stress loop, and two deep non-tail recursions. The engine's
+  constant is 4.9 µs a judgement after M4; the remedies the notes name
+  (`spec/notes/M4-engine.md`: the judgement key and rule index resolved
+  into the compiled call, mutable member records in the dynamic phase)
+  are engine work without a milestone. The other 34 skipped programs are
+  bound to images, VM options, traces, the runtime, files, sockets,
+  forks, dates or the clock; routing files, sockets and dates to the
+  host would run most of them.
+* **`make check` grew by `check-spec`:** about five minutes at `-j 8`
+  (the image, the suite, the corpus, the self-parse, the HOL4 build, the
+  Rocq and Lean checks); the HOL4 replay (eight minutes) and the Isabelle
+  build (seventeen, outside the memory cap) run only under
+  `RUNESPEC_REPLAY=1` and `RUNESPEC_ISABELLE=1`.
+* **MLKit 4.7.23 needed four rewrites** of runespec's SML (region
+  inference three times, a storage-mode miscompile once; each site has
+  a comment and `spec/notes/README.md` the list); Poly/ML runs out of
+  store on the self-parse of the three `sml97` files together under
+  the 3 GB cap. Both are the hosts', not the tool's.
+* **The document** reproduces 181 of the 189 rules' text; the eight
+  are listed in `spec/notes/M8-document.md`, four of them the book's own
+  `-=-` for `=`. The book's prose stays behind `--book-prose`, which
+  refuses to write under `spec/generated`.
+* **`docs/plans/sml97.md`'s M5** is closed except its per-rule census
+  of `tests/errors` and its README line.
+* **The brief's bonus** is met: `spec/runespec/runespec.rs` specifies
+  the language in itself and the parser generated from it agrees with
+  the loader on every spec file; what it does not cover is listed in
+  `spec/notes/M12-self.md`.
 
 ## Relation to the other plans
 
