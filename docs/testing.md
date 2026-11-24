@@ -921,8 +921,9 @@ entry of `overlay.tsv`, every module the Report prints no code for a row of
 `provenance.tsv` (where its code comes from: 98's library, `base` 4.3 or
 rhc), whose rows name modules of the directory with a known licence, and
 every correction a ground of `overlay.tsv` names a row of `corrections.tsv`
-(the four corrections of the Report's sources the owner had the text read
-with, and 98's errata), each applied one naming its entry; and `pristine`,
+(the corrections in the Report's sources after its publication, four of
+which the owner had the text read with, and 98's errata), each applied one
+naming its entry; and `pristine`,
 the transcription byte for byte as `pristine/MANIFEST.tsv` records it. No
 compile reads the directory yet.
 
