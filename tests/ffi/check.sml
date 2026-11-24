@@ -48,7 +48,7 @@ struct
        say ("PASS ffi/requirements: " ^ Int.toString (length ids) ^ " delivery/test owners\n") end
   val directory = run ^ "/ffi/" ^ SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
   val commandNumber = ref 0
-  fun command name args =
+  fun execute name args =
     let val () = mkdirs directory
         val n = !commandNumber val () = commandNumber := n + 1
         val prefix = directory ^ "/" ^ name ^ "-" ^ Int.toString n
@@ -58,9 +58,19 @@ struct
         val start = Runtime.clock ()
         val status = Children.exec Subprocess.unlimited (fn e => e)
           {cmd = args, dir = SOME root, stdin = "", stdout = output, stderr = errors, timeout = 600}
-        val seconds = Time.toString (Time.- (Runtime.clock (), start))
-        val () = need (status = 0, name ^ " exited " ^ Int.toString status ^ ": " ^ read errors ^ read output)
-    in say ("PASS ffi/" ^ name ^ " (" ^ seconds ^ "s)\n"); read output end
+    in (status, read output, read errors, Time.toString (Time.- (Runtime.clock (), start))) end
+  fun command name args =
+    let val (status, output, errors, seconds) = execute name args
+        val () = need (status = 0, name ^ " exited " ^ Int.toString status ^ ": " ^ errors ^ output)
+    in say ("PASS ffi/" ^ name ^ " (" ^ seconds ^ "s)\n"); output end
+  (* A program that ends as at an uncaught exception escaping a callback,
+     having printed nothing (tests/ffi/escape.sml). *)
+  fun escapes name args =
+    let val (status, output, errors, seconds) = execute name args
+        val () = need (status = 1 andalso output = "" andalso
+          String.isSubstring "in a foreign callback" errors,
+          name ^ " exited " ^ Int.toString status ^ ", not 1 at an escaping exception: " ^ errors ^ output)
+    in say ("PASS ffi/" ^ name ^ " (" ^ seconds ^ "s)\n") end
   fun compiler name = String.tokens Char.isSpace (env (name, if name = "CC" then "cc" else
     if name = "WINCC" then "x86_64-w64-mingw32-gcc" else "i686-w64-mingw32-gcc"))
   val flags = ["-std=c17", "-Wall", "-Wextra", "-Werror", "-pedantic", "-Itests/ffi"]
@@ -111,7 +121,8 @@ struct
         val library = directory ^ "/subject.so"
         val bytecode = directory ^ "/calls"
         fun compile target source output = ignore(command ("compile-" ^ target ^ "-" ^ OS.Path.file source)
-          ([compilerRune,"--target=" ^ target] @ (if (source="tests/ffi/memory.sml" orelse source="tests/ffi/owner.sml") then ["--library","ffi/runtime"] else []) @ [source,"-o",output]))
+          ([compilerRune,"--target=" ^ target] @ (if (source="tests/ffi/memory.sml" orelse source="tests/ffi/owner.sml") then ["--library","ffi/runtime"] else []) @
+           (if source="tests/ffi/escape.sml" then ["--allow-prim"] else []) @ [source,"-o",output]))
         fun calls vm options output subject =
           need(String.isSubstring "PASS foreign calls:" (command (OS.Path.file vm ^ "-calls")
             (vm :: options @ [output,subject])),"foreign call fixture did not finish")
@@ -157,6 +168,9 @@ struct
                    val ()=compile target "tests/ffi/owner.sml" ownerOutput
                    val callbackOutput=bytecode ^ target ^ "-callbacks.rbc"
                    val ()=compile target "tests/ffi/callbacks.sml" callbackOutput
+                   val escapeOutput=bytecode ^ target ^ "-escape.rbc"
+                   val ()=compile target "tests/ffi/escape.sml" escapeOutput
+                   val ()=escapes ("windows-escape-" ^ target) [vm,winpath escapeOutput,subject]
                    val staleOutput=bytecode ^ target ^ "-stale.rbc"
                    val ()=compile target "tests/ffi/stale-image.sml" staleOutput
                    val ()=staleImage vm (winpath staleOutput) subject (winpath(staleOutput ^ ".image"))
@@ -215,6 +229,9 @@ struct
                    val callbackOutput=bytecode ^ target ^ "-callbacks.rbc"
                    val ()=compile target "tests/ffi/callbacks.sml" callbackOutput
                    val ()=callbacks vm (options @ ["--gc-stress","7","--gc-verify"]) callbackOutput library
+                   val escapeOutput=bytecode ^ target ^ "-escape.rbc"
+                   val ()=compile target "tests/ffi/escape.sml" escapeOutput
+                   val ()=escapes ("escape-" ^ target) ([vm] @ options @ [escapeOutput,library])
                    val life=bytecode ^ target ^ "-life.rbc"
                in if mode="asan" then () else
                     (compile target "tests/ffi/lifecycle.sml" life;lifecycle vm life;
@@ -234,11 +251,15 @@ struct
                     (bytecode ^ "registers-owner.rbc") library) [["--jit=all"],["--jit=all","--jit-tier=2"]];
                   List.app(fn options=>callbacks "bin/runevm" (options @ ["--gc-stress","7","--gc-verify"])
                     (bytecode ^ "registers-callbacks.rbc") library) [["--jit=all"],["--jit=all","--jit-tier=2"]];
+                  List.app(fn options=>escapes "escape-jit" (["bin/runevm"] @ options @ [bytecode ^ "registers-escape.rbc",library]))
+                    [["--jit=all"],["--jit=all","--jit-tier=2"]];
                   ignore(command "shutdown-exit-jit" ["bin/runevm","--jit=all","--jit-tier=2",bytecode ^ "registers-shutdown.rbc",shutdownLibrary]);
                   ignore(command "compile-native-shutdown" ["bin/runeopt",bytecode ^ "stack-shutdown.rbc","-o",bytecode ^ "-native-shutdown"]);
                   ignore(command "native-shutdown" [bytecode ^ "-native-shutdown",shutdownLibrary]);
                   ignore(command "compile-native-stale" ["bin/runeopt",bytecode ^ "stack-stale.rbc","-o",bytecode ^ "-native-stale"]);
                   staleImage (bytecode ^ "-native-stale") "" library (bytecode ^ "-native-stale.image");
+                  ignore(command "compile-native-escape" ["bin/runeopt",bytecode ^ "stack-escape.rbc","-o",bytecode ^ "-native-escape"]);
+                  escapes "native-escape" [bytecode ^ "-native-escape",library];
                   ignore(command "compile-native-callbacks" ["bin/runeopt",bytecode ^ "stack-callbacks.rbc","-o",bytecode ^ "-native-callbacks"]);
                   need(String.isSubstring "PASS foreign callbacks:" (command "native-callbacks" [bytecode ^ "-native-callbacks",library]),"native callback fixture");
                   ignore(command "compile-native-calls" ["bin/runeopt",bytecode ^ "stack.rbc","-o",bytecode ^ "-native"]);

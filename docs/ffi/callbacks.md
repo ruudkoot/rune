@@ -79,6 +79,15 @@ alone; so is the pointer native code returns for it. Such a call is a native
 call like any other: the callback runs inside it, in its bounded scope, and
 its exceptions come back through the trusted wrapper as above.
 
+The VM itself never lets an exception leave a callback's scope. Every
+handler below the delimiter belongs to frames parked under native code, so
+`vm_raise` refuses to take one: an exception that a closure rooted by
+`foreign_callback` lets escape, with no trusted wrapper to keep it, ends the
+program as an uncaught exception does, its message saying "in a foreign
+callback" (`tests/ffi/escape.sml`). The wrappers, RuneForeign's and rhc's
+trampoline, keep every exception, so this is a guard for a wrapper that
+forgets, not a way to deliver one (the haskell2010 roadmap's D31, G09).
+
 `aliasHandle` adopts an opaque pointer into a canonical handle identity that
 retains its native library. Creation-time window callbacks may therefore
 adopt a window before its creation call returns; adopting the returned
