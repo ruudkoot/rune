@@ -20,8 +20,11 @@
    type variable applied to types (App: Haskell's `m a`), whose variable
    stands for a type name not yet given its last arguments (a Con with
    fewer arguments than its datatype's parameters: `maybe`, of `'a maybe`);
-   and a forall in a field (Forall: a dictionary's polymorphic method),
-   which binds its own generic variables. A forall is the same type as
+   and a forall (Forall), which binds its own generic variables: a field's
+   (a dictionary's polymorphic method), and, Mid's types being of rank N
+   (D37 (b) of docs/plans/language/haskell2010.md), a parameter's, a
+   binder's or a result's, on either side of an arrow; a type variable
+   never stands for one (Mid is predicative). A forall is the same type as
    another that differs from it only in the names of the variables it
    binds, so that two foralls are equal where they are the same node or
    are so (equal), though only the same node is one.
@@ -59,7 +62,7 @@ struct
       | Arrow of ty * ty
       | ExnCon                            (* an exception constructor *)
       | App of ty * ty list               (* a type variable, Gen or Var, applied to types *)
-      | Forall of int list * ty           (* a field's polymorphic type: the generic variables it binds, its body *)
+      | Forall of int list * ty           (* a polymorphic type: the generic variables it binds, its body *)
     (* the node of each view, made where there is none yet; app of a type
        name is the type name given more arguments, of an application the
        application given more, and of no arguments its head; forall of no
@@ -778,7 +781,7 @@ struct
     end
 
   (* A forall's body at the types given for the variables it binds: what a
-     polymorphic field is at an instance (MidLint) *)
+     variable whose type is a forall is at an instance (MidLint) *)
   fun instantiate (t : ty, args : ty list) : ty option =
     case view t of
       Forall (vs, b) =>

@@ -1,0 +1,32 @@
+(* after workers *)
+(funs
+  (fn g1 ((v1 : int)) : string
+    (return (prim int_to_string v1 : int -> string))))
+(funs
+  (fn g2 ((v2 : bool)) : string
+    (if v2
+      (return "true")
+      (return "false"))))
+(funs
+  (fn g3 ['a] ((v3 : 'a -> string)) : 'a -> string
+    (return v3)))
+(funs
+  (fn g4 ((v4 : (forall ['b] ('b -> string) -> 'b -> string)) (v5 : int)) : string
+    (let (v6 : (int -> string) -> int -> string) v4[int]
+    (let (v7 : int -> string) (app v6 g1)
+    (return (app v7 v5))))))
+(funs
+  (fn g5 ((v8 : (forall ['b] ('b -> string) -> 'b -> string)) (v9 : int)) : string
+    (let (v10 : string) (app g4 v8 v9)
+    (let (v11 : int) (prim int_add v9 1 : (int * int) -> int)
+    (let (v12 : string) (app g4 v8 v11)
+    (return (prim string_concat v10 v12 : (string * string) -> string)))))))
+(funs
+  (fn g6 ((v13 : (forall ['b] ('b -> string) -> 'b -> string)) (v14 : bool)) : string
+    (let (v15 : bool -> string) (app v13[bool] g2)
+    (return (app v15 v14)))))
+(val g7 : unit
+  (let (v16 : string) (app g5 g3 1)
+  (let (v17 : string) (app g6 g3 (con0 1 : bool))
+  (let (v18 : string) (prim string_concat v16 v17 : (string * string) -> string)
+  (return (prim print v18 : string -> unit))))))

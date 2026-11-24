@@ -1,0 +1,103 @@
+(* run: alone *)
+(* Rank-N types in Mid (D37 (b) of the haskell2010 roadmap): a forall as
+   the type of a parameter, of a Let's binder, of a join point's parameter
+   and of a function's result, and on the left of an arrow in a
+   parameter's type. A polymorphic parameter is used at its types, and
+   given on as it is; a polymorphic function, given where a forall is
+   wanted at no types, is its forall. What moves parameters about keeps
+   them so: Lift gives a local function the polymorphic parameter it
+   captures as a parameter of its own, Workers makes a worker of a curried
+   function of one, and Simplify puts a function in place with its
+   parameter the polymorphic argument, at each use's types.
+
+   brackets, plain :: forall a. (a -> string) -> a -> string
+   both  :: (forall a. (a -> string) -> a -> string) -> int -> bool -> string
+   pick  :: bool -> forall a. (a -> string) -> a -> string
+   twice :: (forall a. (a -> string) -> a -> string) -> int -> string
+   apply :: ((forall a. (a -> string) -> a -> string) -> string) -> string *)
+(funs
+  (fn gshowInt ((vi : int)) : string
+    (return (prim int_to_string vi : int -> string))))
+(funs
+  (fn gshowBool ((vb : bool)) : string
+    (if vb (return "true") (return "false"))))
+(funs
+  (fn gputs ((vs : string)) : unit
+    (let (vt : string) (prim string_concat vs "\n" : (string * string) -> string)
+    (return (prim print vt : string -> unit)))))
+(funs
+  (fn gbrackets ['a] ((vsh : 'a -> string)) : 'a -> string
+    (fun
+      (fn vbr ((vx : 'a)) : string
+        (let (vs1 : string) (app vsh vx)
+        (let (vs2 : string) (prim string_concat "<" vs1 : (string * string) -> string)
+        (return (prim string_concat vs2 ">" : (string * string) -> string)))))
+      (return vbr))))
+(funs
+  (fn gplain ['a] ((vsh2 : 'a -> string)) : 'a -> string
+    (return vsh2)))
+(* its parameter used at int and at bool *)
+(funs
+  (fn gboth ((vf : (forall ['b] ('b -> string) -> 'b -> string)) (vn : int) (vc : bool)) : string
+    (let (vfi : (int -> string) -> int -> string) vf[int]
+    (let (vfi1 : int -> string) (app vfi gshowInt)
+    (let (vsi : string) (app vfi1 vn)
+    (let (vfb1 : bool -> string) (app vf[bool] gshowBool)
+    (let (vsb : string) (app vfb1 vc)
+    (let (vsp : string) (prim string_concat vsi " " : (string * string) -> string)
+    (return (prim string_concat vsp vsb : (string * string) -> string))))))))))
+(* a result of the forall's type, from a join point whose parameter is one,
+   given a global function and a local one at no types *)
+(funs
+  (fn gpick ((vc2 : bool)) : (forall ['b] ('b -> string) -> 'b -> string)
+    (join j1 ((vp : (forall ['b] ('b -> string) -> 'b -> string)))
+      (return vp)
+      (if vc2
+        (jump j1 gbrackets)
+        (fun
+          (fn vplain ['c] ((vsh3 : 'c -> string)) : 'c -> string
+            (return (app gplain['c] vsh3)))
+          (jump j1 vplain))))))
+(* a local function that captures the polymorphic parameter, which Lift
+   gives it as a parameter of its own *)
+(funs
+  (fn gtwice ((vf2 : (forall ['b] ('b -> string) -> 'b -> string)) (vn2 : int)) : string
+    (fun
+      (fn vonce ((vm : int)) : string
+        (let (vg : (int -> string) -> int -> string) vf2[int]
+        (let (vg1 : int -> string) (app vg gshowInt)
+        (return (app vg1 vm)))))
+      (let (va : string) (app vonce vn2)
+      (let (vm2 : int) (prim int_add vn2 1 : (int * int) -> int)
+      (let (vb2 : string) (app vonce vm2)
+      (return (prim string_concat va vb2 : (string * string) -> string))))))))
+(* a forall on the left of the arrow of a parameter's type *)
+(funs
+  (fn gapply ((vh : (forall ['b] ('b -> string) -> 'b -> string) -> string)) : string
+    (return (app vh gbrackets))))
+(* curried, of a polymorphic parameter: Workers gives it a worker of both *)
+(funs
+  (fn guse ((vf3 : (forall ['b] ('b -> string) -> 'b -> string))) : bool -> string
+    (fun
+      (fn vuse ((vc3 : bool)) : string
+        (let (vu : bool -> string) (app vf3[bool] gshowBool)
+        (return (app vu vc3))))
+      (return vuse))))
+(funs
+  (fn guseFalse ((vf4 : (forall ['b] ('b -> string) -> 'b -> string))) : string
+    (let (vuf : bool -> string) (app guse vf4)
+    (return (app vuf (con0 0 : bool))))))
+(val gmain : unit
+  (let (v1 : string) (app gboth gbrackets 7 (con0 0 : bool))
+  (let (vu1 : unit) (app gputs v1)
+  (let (vq : (forall ['b] ('b -> string) -> 'b -> string)) (app gpick (con0 0 : bool))
+  (let (v2 : string) (app gboth vq 8 (con0 1 : bool))
+  (let (vu2 : unit) (app gputs v2)
+  (let (v3 : string) (app gtwice gbrackets 1)
+  (let (vu3 : unit) (app gputs v3)
+  (let (v4 : string) (app gapply guseFalse)
+  (let (vu4 : unit) (app gputs v4)
+  (let (vq2 : (forall ['b] ('b -> string) -> 'b -> string)) (app gpick (con0 1 : bool))
+  (let (vq3 : (forall ['b] ('b -> string) -> 'b -> string)) vq2
+  (let (v5 : string) (app gtwice vq3 41)
+  (return (app gputs v5)))))))))))))))
