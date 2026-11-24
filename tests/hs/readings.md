@@ -569,3 +569,22 @@ discards what a file's handle has read ahead (its bytes and any character `hLook
 under NoBuffering such a handle reads a byte at a time, so that nothing is ahead; the runtime's buffer of the
 standard input, which `getChar` and `getContents` share, is the runtime's and not discarded. On the owner's list
 (15). Rows: `lib.r.io.hsetbuffering.discard` (`lang/lib.r.io.hsetbuffering.discard_lost`).
+
+## The owner's reading of 2026-11-24 (the haskell2010 roadmap, D26)
+
+### R159. `uniWhite` is Unicode's White_Space; `isSpace` stays Latin-1's
+> uniWhite -> any Unicode character defined as whitespace (2.2)
+> The isSpace function recognizes only white characters in the Latin-1 range. (19)
+
+**The owner's call.** "Defined as whitespace" names no general category, and Unicode's own definition of white space
+is its property White_Space (PropList.txt): `uniWhite` is a character of it above ASCII, as `lib/unicode` gives it at
+Rune's version, 18.0.0 (`CodePoint.isWhiteSpace`). That is the space separators (Zs), which rhc read as `uniWhite`
+before, and next line, U+0085, the line separator, U+2028, and the paragraph separator, U+2029, which it refused
+outside a comment or a literal until then. None of the three is a `newline`, which 2.2 makes a return, a line feed or
+a form feed: each moves the column by one and ends no line for layout (9.3). A string gap's white characters are the
+lexer's, so the three close a gap too; in a comment or a literal any character is read, as before (R5). `isSpace`
+keeps 19's sentence, the seven white characters of Latin-1, so the lexer and `isSpace` part where the text parts
+them: `isSpace` of each of the three is False. The 2010 Report keeps 2.2's text, and rhc's lexer reads it so in both
+editions. **GHC** reads `uniWhite` as the space separators and refuses the three ("lexical error at character
+'\133'"); **Hugs** refuses every white character above ASCII, U+3000 too ("Unrecognised character"). Rows:
+`lex.white.uniwhite` (`accept/lex.white.uniwhite_separators`, `lang/lex.white.uniwhite_isspace`).
