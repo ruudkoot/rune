@@ -74,6 +74,11 @@ Native callback pointer arguments have temporary registry identities. They
 may be used during the callback and expire on return. A native closure's
 result is converted before temporary argument identities are retired.
 
+A callback is also a function `prepare` takes, called by its own signature
+alone; so is the pointer native code returns for it. Such a call is a native
+call like any other: the callback runs inside it, in its bounded scope, and
+its exceptions come back through the trusted wrapper as above.
+
 `aliasHandle` adopts an opaque pointer into a canonical handle identity that
 retains its native library. Creation-time window callbacks may therefore
 adopt a window before its creation call returns; adopting the returned

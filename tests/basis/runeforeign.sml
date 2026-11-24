@@ -16,6 +16,14 @@ struct
     let val windows = List.exists (fn (key,value) => key="sysname" andalso value="Windows") (Posix.ProcEnv.uname ())
         val library = RuneForeign.openLibrary (if windows then "msvcrt.dll" else "libc.so.6")
         val () = T.check ("RuneForeign.openLibrary/live-resource", fn () => RuneForeign.live () > 0w0)
+        val program = RuneForeign.openProgram ()
+        val () = T.check ("RuneForeign.openProgram/resolves-the-c-library", fn () =>
+          let val absolute = RuneForeign.symbol (program, "abs")
+              val call = RuneForeign.prepare {symbol=absolute,abi=0,result=RuneForeign.SInt32,arguments=[RuneForeign.SInt32]}
+              val result = RuneForeign.invoke (call,[RuneForeign.Signed(Int64.fromInt ~7)])
+          in RuneForeign.release call; RuneForeign.release absolute;
+             PackWord64Little.subVec(Byte.stringToBytes(#bytes result),0)=0w7 end)
+        val () = RuneForeign.release program
         val symbol = RuneForeign.symbol (library,"abs")
         val () = T.check ("RuneForeign.symbol/retains-library", fn () =>
           (RuneForeign.release library;false) handle RuneForeign.Error _ => true)

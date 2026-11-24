@@ -169,6 +169,39 @@ val () = withCall "rf_copy" RuneForeign.Pointer [RuneForeign.Pointer] (fn copyCa
         check("native allocation failure",not(Option.isSome(#pointer(RuneForeign.invoke(copyCall,[RuneForeign.Address(SOME memory)])))));
         ignore(RuneForeign.invoke(failCall,[RuneForeign.Signed(Int64.fromInt 0)]))))
   end)))
+(* The program's own namespace, a C variable through its symbol, and a
+   function pointer native code returned (haskell2010 M15: G02, G06, G07). *)
+val () =
+  let val program=RuneForeign.openProgram()
+      val absSymbol=RuneForeign.symbol(program,"abs")
+      val absCall=RuneForeign.prepare{symbol=absSymbol,abi=0,result=RuneForeign.SInt32,arguments=[RuneForeign.SInt32]}
+      val ()=check("program namespace",Word64.toLargeIntX(word(RuneForeign.invoke(absCall,[RuneForeign.Signed ~42])))=42)
+      val ()=check("program namespace retained",rejected(fn()=>RuneForeign.release program))
+      val ()=check("missing program symbol",rejected(fn()=>ignore(RuneForeign.symbol(program,"rf_missing_everywhere"))))
+  in List.app RuneForeign.release[absCall,absSymbol,program] end
+val () =
+  let val global=RuneForeign.symbol(library,"rf_global")
+      fun bytes32 n=
+        let val low=List.map(fn shift=>Char.chr((n div shift) mod 256))[1,256,65536,16777216]
+        in String.implode(if #littleEndian target then low else List.rev low) end
+      val ()=check("C variable read through its symbol",RuneForeign.read(global,0w0,4)=bytes32 41)
+      val ()=RuneForeign.write(global,0w0,bytes32 99)
+      val ()=withCall "rf_global_bump" RuneForeign.SInt32 [] (fn call=>
+        check("C variable written through its symbol",word(RuneForeign.invoke(call,[]))=0w100))
+      val view=RuneForeign.view(global,0w0,0w4)
+      val ()=check("C variable viewed",RuneForeign.read(view,0w0,4)=bytes32 100)
+      val ()=check("C variable view bounded",rejected(fn()=>ignore(RuneForeign.read(view,0w0,5))))
+      val ()=check("symbol retained by its view",rejected(fn()=>RuneForeign.release global))
+  in RuneForeign.release view;RuneForeign.release global end
+val () = withCall "rf_negation" RuneForeign.Pointer [] (fn call=>
+  let val function=valOf(#pointer(RuneForeign.invoke(call,[])))
+      val negate=RuneForeign.prepare{symbol=function,abi=0,result=RuneForeign.SInt32,arguments=[RuneForeign.SInt32]}
+      val ()=check("returned function pointer called",
+        Word64.toLargeIntX(word(RuneForeign.invoke(negate,[RuneForeign.Signed(Int64.fromInt 5)])))= ~5)
+      val ()=check("returned function retained by its call",rejected(fn()=>RuneForeign.release function))
+      val ()=check("memory is no function",rejected(fn()=>ignore(RuneForeign.prepare{symbol=memory,abi=0,
+        result=RuneForeign.SInt32,arguments=[RuneForeign.SInt32]})))
+  in RuneForeign.release negate;RuneForeign.release function end)
 val () = check ("parent retained", ((RuneForeign.release memory;false) handle RuneForeign.Error _ => true))
 val () = RuneForeign.release view
 val () = RuneForeign.release memory
@@ -178,4 +211,4 @@ val () = RuneForeign.release call
 val () = RuneForeign.release symbol
 val () = RuneForeign.release library
 val () = check ("empty registry", RuneForeign.live()=0w0)
-val () = print "PASS foreign calls: scalars, conventions, bounds, aliasing, errors, ownership, failures, lifetimes\n"
+val () = print "PASS foreign calls: scalars, conventions, bounds, aliasing, errors, ownership, failures, lifetimes, namespaces\n"

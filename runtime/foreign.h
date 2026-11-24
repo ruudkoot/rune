@@ -14,6 +14,8 @@ typedef struct {
     int (*close)(void *library);
     void (*error)(int *error_number, uint32_t *native_error, char *message, size_t capacity);
     void (*capture)(int *error_number, uint32_t *native_error);
+    /* The program's own namespace, a library the hooks above take. */
+    void *(*program)(void);
 } ForeignSystem;
 typedef enum {
     FOREIGN_VOID, FOREIGN_I8, FOREIGN_U8, FOREIGN_I16, FOREIGN_U16,
@@ -63,14 +65,21 @@ int foreign_alive(const Foreign *foreign, ForeignId resource);
 /* -1 on invalid/non-pointer resources; otherwise native address equality. */
 int foreign_same(Foreign *foreign, ForeignId left, ForeignId right);
 ForeignId foreign_library(Foreign *foreign, const char *path, size_t length);
+/* The program's own namespace as a library: its symbols are those the
+   executable and the libraries of global scope define (sys_library_program). */
+ForeignId foreign_program(Foreign *foreign);
+/* A symbol is also memory of unknown extent, read and written as a native
+   pointer result is: a C variable's storage, bounded by nothing here. */
 ForeignId foreign_symbol(Foreign *foreign, ForeignId library, const char *name, size_t length);
 ForeignId foreign_memory(Foreign *foreign, size_t length);
 int foreign_read(Foreign *foreign, ForeignId memory, size_t offset, void *data, size_t length);
 int foreign_write(Foreign *foreign, ForeignId memory, size_t offset, const void *data, size_t length);
 ForeignId foreign_view(Foreign *foreign, ForeignId memory, size_t offset, size_t length);
-ForeignId foreign_prepare(Foreign *foreign, ForeignId symbol, int abi, ForeignType result, const ForeignType *arguments, size_t count);
+/* The function is a symbol, a native pointer or a callback's thunk; the
+   prepared call retains it, so it cannot be released while the call lives. */
+ForeignId foreign_prepare(Foreign *foreign, ForeignId function, int abi, ForeignType result, const ForeignType *arguments, size_t count);
 /* Tail types must already satisfy the C default argument promotions. */
-ForeignId foreign_prepare_variadic(Foreign *foreign, ForeignId symbol, int abi, ForeignType result,
+ForeignId foreign_prepare_variadic(Foreign *foreign, ForeignId function, int abi, ForeignType result,
                                   const ForeignType *arguments, size_t count, size_t fixed_count);
 ForeignId foreign_callback(Foreign *foreign, int abi, ForeignType result, const ForeignType *arguments, size_t count,
                           ForeignValue failure, const ForeignCallbackFailure *cases, size_t ncases, ForeignCallback callback, ForeignCallbackFree release, void *state);
