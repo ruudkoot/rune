@@ -205,6 +205,47 @@ static int p_int_from_string(VM *vm) {
 static int p_int_to_char(VM *vm) { INT1("int_to_char"); if (x < 0 || x > 255) return raise_with(vm, 1, EXN_CHR); return ret(vm, 1, mk_char(x)); }
 static int p_int_to_real(VM *vm) { INT1("int_to_real"); return ret(vm, 1, mk_real((double)x)); }
 
+/* ---- an int modulo its bits, and its bits (Haskell's Int: the haskell2010
+   roadmap's D21 and D22): the arithmetic done on the 64 bits without a
+   sign, where it wraps, and the low bits kept (int_wrap, runtime/value.h);
+   no overflow, and a division by 0 Div. A shift's count is an int, read
+   without a sign: one of 64 or more, which a negative count is, shifts
+   every bit out, as one of the int's width does. */
+static int p_int_add_wrap(VM *vm) { INT2("int_add_wrap"); return ret(vm, 2, mk_int(int_wrap((uint64_t)x + (uint64_t)y))); }
+static int p_int_sub_wrap(VM *vm) { INT2("int_sub_wrap"); return ret(vm, 2, mk_int(int_wrap((uint64_t)x - (uint64_t)y))); }
+static int p_int_mul_wrap(VM *vm) { INT2("int_mul_wrap"); return ret(vm, 2, mk_int(int_wrap((uint64_t)x * (uint64_t)y))); }
+static int p_int_neg_wrap(VM *vm) { INT1("int_neg_wrap"); return ret(vm, 1, mk_int(int_wrap(0 - (uint64_t)x))); }
+static int p_int_abs_wrap(VM *vm) { INT1("int_abs_wrap"); return ret(vm, 1, mk_int(int_wrap(x < 0 ? 0 - (uint64_t)x : (uint64_t)x))); }
+/* by ~1, the negation, which the least int's quotient wraps to: C's
+   division would overflow there */
+static int p_int_quot_wrap(VM *vm) {
+    INT2("int_quot_wrap");
+    if (y == 0) return raise_with(vm, 2, EXN_DIV);
+    if (y == -1) return ret(vm, 2, mk_int(int_wrap(0 - (uint64_t)x)));
+    return ret(vm, 2, mk_int(x / y));
+}
+static int p_int_div_wrap(VM *vm) {
+    INT2("int_div_wrap");
+    if (y == 0) return raise_with(vm, 2, EXN_DIV);
+    if (y == -1) return ret(vm, 2, mk_int(int_wrap(0 - (uint64_t)x)));
+    int64_t q = x / y;
+    if ((x % y != 0) && ((x < 0) != (y < 0))) q--;
+    return ret(vm, 2, mk_int(q));
+}
+static int p_int_andb(VM *vm) { INT2("int_andb"); return ret(vm, 2, mk_int(x & y)); }
+static int p_int_orb(VM *vm) { INT2("int_orb"); return ret(vm, 2, mk_int(x | y)); }
+static int p_int_xorb(VM *vm) { INT2("int_xorb"); return ret(vm, 2, mk_int(x ^ y)); }
+static int p_int_notb(VM *vm) { INT1("int_notb"); return ret(vm, 1, mk_int(~x)); }
+static int p_int_lsl(VM *vm) { INT2("int_lsl"); return ret(vm, 2, mk_int(int_wrap((uint64_t)y >= 64 ? 0 : (uint64_t)x << y))); }
+static int p_int_lsr(VM *vm) { INT2("int_lsr"); return ret(vm, 2, mk_int(int_wrap((uint64_t)y >= 64 ? 0 : int_unsigned(x) >> y))); }
+/* the sign's mask around a shift without one, so that no right shift of a
+   negative number, which C leaves to the implementation, is asked for */
+static int p_int_asr(VM *vm) {
+    INT2("int_asr");
+    uint64_t sign = x < 0 ? UINT64_MAX : 0;
+    return ret(vm, 2, mk_int((int64_t)((((uint64_t)x ^ sign) >> ((uint64_t)y >= 64 ? 63 : y)) ^ sign)));
+}
+
 /* ================================================================ word */
 #define WORD2(name) uint64_t x = val_word(ARG(1)), y = val_word(ARG(0)); check_tag(vm, ARG(1), T_WORD, name); check_tag(vm, ARG(0), T_WORD, name)
 #define WORD1(name) uint64_t x = val_word(ARG(0)); check_tag(vm, ARG(0), T_WORD, name)
@@ -3335,6 +3376,9 @@ static int p_intinf_to_int(VM *vm) {
     if (!vm_intinf_to_int64(vm, ARG(0), &i, "intinf_to_int") || !int_fits_lang(i)) return raise_with(vm, 1, EXN_OVERFLOW);
     return ret(vm, 1, mk_int(i));
 }
+/* modulo the int's bits (the haskell2010 roadmap's D21): Haskell's
+   fromInteger at Int */
+static int p_intinf_to_int_wrap(VM *vm) { return ret(vm, 1, mk_int(int_wrap(vm_intinf_low64(vm, ARG(0), "intinf_to_int_wrap")))); }
 static int p_intinf_is_small(VM *vm) { return ret(vm, 1, mk_bool(vm_intinf_check_value(vm, ARG(0), "intinf_is_small"))); }
 /* (negative, magnitude): a large value's own pair, or one made of an immediate */
 static int p_intinf_parts(VM *vm) {

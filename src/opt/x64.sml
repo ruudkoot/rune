@@ -143,6 +143,13 @@ struct
            line "cmp $-1, %rcx"; line ("je " ^ slow);
            L.untagInt line L.RAX; line "cqo"; line "idiv %rcx";
            finish slow))
+      (* floor: one less where there is a remainder and the signs differ *)
+      fun floorDivide () =
+        intDivide (fn slow =>
+          (line "test %rdx, %rdx"; line ("jz " ^ l ^ "_f");
+           line "xor %rcx, %rdx"; line ("jns " ^ l ^ "_f");
+           line "dec %rax";
+           put (l ^ "_f:\n"); L.setPayInt line (sd x, L.RAX, slow)))
       (* the quotient in %rax; the remainder moved there from %rdx, which
          giving a slot its word uses *)
       fun wordDivide remainder =
@@ -163,6 +170,23 @@ struct
            line "xor %eax, %eax"; line ("jmp " ^ l ^ "_t");
            put (l ^ "_s:\n"); line (ins ^ " %cl, %rax");
            put (l ^ "_t:\n"); L.setPayWord line (sd x, L.RAX, slow)))
+      (* an int's shift by an int (the haskell2010 roadmap's D22), on the
+         payloads: a count of 64 or more, which a negative one is unsigned,
+         shifts every bit out, as one of the int's width does; the logical
+         shift shifts the int's bits read without a sign (untagWord), and
+         the arithmetic one is a logical shift inside the sign's mask; the
+         result's word keeps the int's bits *)
+      fun intShift (ins, arithmetic) =
+        SOME (fn slow =>
+          (two INT slow;
+           L.untagInt line L.RCX;
+           if ins = "shl" orelse arithmetic then L.untagInt line L.RAX else L.untagWord line L.RAX;
+           if arithmetic then (line "mov %rax, %rdx"; line "sar $63, %rdx"; line "xor %rdx, %rax") else ();
+           line "cmp $64, %rcx"; line ("jb " ^ l ^ "_s");
+           if arithmetic then line "mov $63, %ecx" else (line "xor %eax, %eax"; line ("jmp " ^ l ^ "_t"));
+           put (l ^ "_s:\n"); line (ins ^ " %cl, %rax");
+           if arithmetic then line "xor %rdx, %rax" else ();
+           put (l ^ "_t:\n"); L.setPayInt line (sd x, L.RAX, slow)))
       fun length kind =
         SOME (fn slow =>
           (obj (y, kind) slow;
@@ -176,13 +200,7 @@ struct
       | "int_neg" => unary (INT, L.intNeg, INT)
       | "int_quot" => intDivide (fn slow => L.setPayInt line (sd x, L.RAX, slow))
       | "int_rem" => intDivide (fn slow => (line "mov %rdx, %rax"; L.setPayInt line (sd x, L.RAX, slow)))
-      | "int_div" =>
-          (* floor: one less where there is a remainder and the signs differ *)
-          intDivide (fn slow =>
-            (line "test %rdx, %rdx"; line ("jz " ^ l ^ "_f");
-             line "xor %rcx, %rdx"; line ("jns " ^ l ^ "_f");
-             line "dec %rax";
-             put (l ^ "_f:\n"); L.setPayInt line (sd x, L.RAX, slow)))
+      | "int_div" => floorDivide ()
       | "int_mod" =>
           (* the sign of the divisor: the divisor added where they differ *)
           intDivide (fn slow =>
@@ -190,6 +208,22 @@ struct
              line "mov %rdx, %r8"; line "xor %rcx, %r8"; line ("jns " ^ l ^ "_f");
              line "add %rcx, %rdx";
              put (l ^ "_f:\n"); line "mov %rdx, %rax"; L.setPayInt line (sd x, L.RAX, slow)))
+        (* an int modulo its bits, and its bits (the haskell2010 roadmap's D21
+           and D22); a quotient's divisor of ~1 is the primitive's, as the
+           checked one's is *)
+      | "int_add_wrap" => arith (INT, L.intWrapAdd)
+      | "int_sub_wrap" => arith (INT, L.intWrapSub)
+      | "int_mul_wrap" => arith (INT, L.intWrapMul)
+      | "int_neg_wrap" => unary (INT, L.intWrapNeg, INT)
+      | "int_quot_wrap" => intDivide (fn slow => L.setPayInt line (sd x, L.RAX, slow))
+      | "int_div_wrap" => floorDivide ()
+      | "int_andb" => arith (INT, L.intAnd)
+      | "int_orb" => arith (INT, L.intOr)
+      | "int_xorb" => arith (INT, L.intXor)
+      | "int_notb" => unary (INT, L.intNot, INT)
+      | "int_lsl" => intShift ("shl", false)
+      | "int_lsr" => intShift ("shr", false)
+      | "int_asr" => intShift ("shr", true)
       | "int_lt" => compare (INT, "setl")
       | "int_le" => compare (INT, "setle")
       | "int_gt" => compare (INT, "setg")

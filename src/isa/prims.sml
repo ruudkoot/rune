@@ -925,7 +925,41 @@ struct
          {name = "any_check", arity = 1, ty = "'a -> 'a", effects = anything,
           doc = "Its argument, which a fatal error stops where it is a suspension or an indirection: what a compile with --check-casts puts after each cast whose result is no suspension, which says that the value is evaluated (docs/ir.md, Suspensions)."},
          {name = "thunk_selector", arity = 3, ty = "'a susp * 'b susp * int -> unit", effects = anything,
-          doc = "Wadler's rule (the haskell98 roadmap's D17, C): the first, the suspension of a selector a pattern binding of a lazy front end made, of field i, the third, of the tuple the second holds, marked a selector (THUNK_SELECTOR + i, runtime/value.h), which a collection gives that field of the tuple once the tuple is evaluated; nothing where the suspension is not unevaluated or its first capture is not the tuple. SML makes none; last, so that no other primitive's number moves."}]]
+          doc = "Wadler's rule (the haskell98 roadmap's D17, C): the first, the suspension of a selector a pattern binding of a lazy front end made, of field i, the third, of the tuple the second holds, marked a selector (THUNK_SELECTOR + i, runtime/value.h), which a collection gives that field of the tuple once the tuple is evaluated; nothing where the suspension is not unevaluated or its first capture is not the tuple. SML makes none; appended, so that no other primitive's number moved."}],
+       (* Haskell's Int (the haskell2010 roadmap's D21, C with B2, and D22, B):
+          appended together, so that the fingerprint moved once for both;
+          SML makes none of them *)
+       group "int, wrapping, and its bits (Haskell's Int: the haskell2010 roadmap's D21 and D22; modulo 2^63, the int's bits, or 2^64 under RUNE_INT64)"
+        [{name = "int_add_wrap", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Addition modulo the int's bits: the low bits of the sum, in two's complement; never raises."},
+         {name = "int_sub_wrap", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Subtraction modulo the int's bits."},
+         {name = "int_mul_wrap", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Multiplication modulo the int's bits: the low bits of the product."},
+         {name = "int_neg_wrap", arity = 1, ty = "int -> int", effects = [],
+          doc = "Negation modulo the int's bits: the least int is its own negation."},
+         {name = "int_abs_wrap", arity = 1, ty = "int -> int", effects = [],
+          doc = "Absolute value modulo the int's bits: the least int's is the least int."},
+         {name = "int_quot_wrap", arity = 2, ty = "int * int -> int", effects = [Raises],
+          doc = "Truncating division; raises Div; the least int by ~1 is the least int."},
+         {name = "int_div_wrap", arity = 2, ty = "int * int -> int", effects = [Raises],
+          doc = "Floor division; raises Div; the least int by ~1 is the least int."},
+         {name = "intinf_to_int_wrap", arity = 1, ty = "IntInf.int -> int", effects = [],
+          doc = "An IntInf.int modulo the int's bits: the int of its low bits, in two's complement."},
+         {name = "int_andb", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Bitwise and of the two's complement bits."},
+         {name = "int_orb", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Bitwise or."},
+         {name = "int_xorb", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Bitwise exclusive or."},
+         {name = "int_notb", arity = 1, ty = "int -> int", effects = [],
+          doc = "Bitwise complement: ~1 - i."},
+         {name = "int_lsl", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Shift left by the count, modulo the int's bits; 0 for a count of the int's width or more, a negative count read as one (unsigned)."},
+         {name = "int_lsr", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Logical shift right of the int's bits: zeros fill; 0 for a count of the width or more, or a negative one."},
+         {name = "int_asr", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Arithmetic shift right: the sign fills; 0 or ~1, by the sign, for a count of the width or more, or a negative one."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

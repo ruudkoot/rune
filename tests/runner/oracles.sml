@@ -253,7 +253,7 @@ struct
     let
       val out = run ^ "/register"
       val () = mkdirs out
-      fun c (target, rbc) = exec {cmd = ["bin/rune", target, "tests/opt/prims.sml", "-o", rbc], dir = NONE, stdin = "",
+      fun c (target, rbc) = exec {cmd = ["bin/rune", target] @ sib ("tests/opt/prims", ".cargs") @ ["tests/opt/prims.sml", "-o", rbc], dir = NONE, stdin = "",
                                   stdout = out ^ "/prims.cerr", stderr = out ^ "/prims.cerr", timeout = 0} = 0
     in
       if not (c ("--target=stack", out ^ "/prims.rbc") andalso c ("--target=registers", out ^ "/prims.new.rbc"))
