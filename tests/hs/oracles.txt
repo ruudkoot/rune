@@ -504,6 +504,12 @@ ghc | hs/lang/lib.r.directory.renamefile.nodir::run | HOST-BUG | diff: GHC's ren
 nhc98 | hs/lang/lib.r.directory.renamefile.nodir::run | HOST-BUG | exit: nhc98's renameFile of a directory is no permission error, and its getPermissions fails (22)
 mhs | hs/lang/lib.r.directory.renamefile.nodir::run | HOST-BUG | reject: MicroHs's Directory does not export removeDirectory (22)
 
+# H's programs for the haskell2010 roadmap's M18 (98 mode: D13a's genericLength), 2026-11-24
+hugs | hs/lang/lib.r.list.generic.length_num::run | SPEC-AMBIGUOUS | reject: R48: Hugs's List gives genericLength chapter 17's Integral a => [b] -> a, so it is no Rational, Double or Float; rhc takes 4.5.5's Num a => [b] -> a (the haskell2010 roadmap's D13a), as GHC and MicroHs do
+nhc98 | hs/lang/lib.r.list.generic.length_num::run | SPEC-AMBIGUOUS | reject: R48: nhc98's List gives genericLength chapter 17's Integral a => [b] -> a; rhc takes 4.5.5's Num a => [b] -> a (D13a), as GHC and MicroHs do
+hugs | hs/accept/mr.rule2.laterdecl_list::judge | SPEC-AMBIGUOUS | reject: R48: Hugs's List gives genericLength chapter 17's Integral a => [b] -> a, at which 4.5.5's own example is a type error; rhc takes 4.5.5's type (D13a)
+nhc98 | hs/accept/mr.rule2.laterdecl_list::judge | SPEC-AMBIGUOUS | reject: R48: nhc98's List gives genericLength chapter 17's Integral a => [b] -> a, at which 4.5.5's own example is a type error; rhc takes 4.5.5's type (D13a)
+
 # rhc on E7's conformance tests (hs-oracles/rhc/conformance; G2's line "conformance98 green, or each failure a recorded
 # reading"): each test rhc does not take as the suite expects, with what records it (2026-11-13)
 rhc | conformance98/Directory/getDirContents::conformance | FAILS | diff: lists the working directory, which each judge leaves with other files

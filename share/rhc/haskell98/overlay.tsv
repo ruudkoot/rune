@@ -1,11 +1,12 @@
 # The overlay: every place where rhc's Prelude and libraries are to differ from the Report's code, each with its
 # ground (D37, code B, of docs/plans/language/haskell98.md, the haskell98 roadmap). The ground is a published erratum
 # (errata.tsv), a reading of the Report (R1 to R54: the roadmap's What the Report says, and its drafts'
-# results/E9/readings.md), a section of the Report, or a decision of the roadmap (D20 to D38). The modules of this
-# directory are the code as printed (pristine/) with the entries marked applied, and two files of rhc's own (`new:`
-# in the column lines). An entry marked listed is decided and not yet written; open is a choice not taken; none is a
-# place where the text and the code disagree and the code stands, which a test pins. A module, or a line of one, that
-# no applied entry names is the Report's, token for token (hs/library/overlay).
+# results/E9/readings.md), a section of the Report, a decision of the roadmap (D20 to D38), or one of the haskell2010
+# roadmap's for 98 mode (D13a, docs/plans/language/haskell2010.md). The modules of this directory are the code as
+# printed (pristine/) with the entries marked applied, and two files of rhc's own (`new:` in the column lines). An
+# entry marked listed is decided and not yet written; open is a choice not taken; none is a place where the text and
+# the code disagree and the code stands, which a test pins. A module, or a line of one, that no applied entry names
+# is the Report's, token for token (hs/library/overlay).
 # Columns: id; module (each one the entry touches); where (the definitions, in Haskell's words); lines (in pristine/,
 # which never changes); kind; ground; status (applied, listed, open, none); change.
 # Kinds: erratum (an erratum changes the code); reading (the code departs from the Report's own text, or a misprint);
@@ -63,7 +64,7 @@ ov.preludeio.readioerror	PreludeIO	IOError has no Read	PreludeIO.hs:16-21	nochan
 ov.ratio.messages	Ratio	reduce; (%)	Ratio.hs:23-26,30	nochange	12; R44	none	The comment's 12 `reduce` (-8) == 3 :% (-2) holds of reduce, while (%) moves the sign first, as 12's text says ((-3)/2); the message "Ratio.% : zero denominator" stands.
 ov.numeric.showffloat	Numeric	showFFloat	Numeric.hs:139,144,192-197	nochange	14; R49	none	14 says showFFloat uses standard decimal notation, "e.g. 245000, 0.0015", and the code always prints a decimal point, 245000.0: the code stands.
 ov.array.functorcontext	Array	instance Functor (Array a)	Array.hs:63	nochange	16; R49	none	The synopsis gives the instance no context, and the code (Ix a): the code stands.
-ov.list.genericlength	List	genericLength	List.hs:180-182	nochange	4.5.5; 17; R48	none	4.5.5 types genericLength Num a => [b] -> a, which its example len2 = (2*len1) :: Rational needs, and 17 and its code have Integral a: the code stands, and both examples are tests.
+ov.list.genericlength	List	genericLength	List.hs:180	reading	4.5.5; 17; R48; D13a	applied	genericLength :: (Num a) => [b] -> a, 4.5.5's type, over the printed (Integral a): 98 contradicts itself, 4.5.5 giving Num a, which its example len2 = (2*len1) :: Rational needs, and 17's list, its prose and its code Integral a. The haskell2010 roadmap's D13a (the owner, 2026-11-24) takes 4.5.5's, as 2010's Data.List settles it (genericLength :: Num i => [b] -> i); the definition, 1 + genericLength xs, needs only Num. Both examples are tests (R48).
 ov.char.isalpha	Char	isAlpha	Char.hs:37	nochange	19; R38; D38	none	isAlpha c = isUpper c || isLower c stands as printed, and holds since isUpper follows 19 (ov.char.prims); GHC and Hugs break it.
 ov.directory.doesfileexist	Directory	doesFileExist	Directory.hs:35	nochange	22; R49	none	22 says doesFileExist "returns True" for an existing file "and False otherwise", and that it may fail with isDoesNotExistError: no code; the primitive's answer is pinned by a test.
 ov.time.calendartimetostring	Time	calendarTimeToString	Time.hs:69-70	nochange	24; R49	none	24 says "using local conventions and a formatting string", and the code takes neither, formatting with defaultTimeLocale "%c": the code stands.
