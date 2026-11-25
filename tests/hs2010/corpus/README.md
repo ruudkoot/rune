@@ -37,6 +37,7 @@ are: `tests/hs/corpus/README.md`) and, for Hackage, `RUNE_HS_HACKAGE`.
 | `licences.tsv` | the survey of the run tier: each program's licence, where it is stated, and whether it is vendored or why it stays outside |
 | `hackage.tsv` | the Hackage set's recipe: each of the 392 packages its components name, its tarball's URL and sha256 |
 | `vendored/` | the 25 run programs new to 2010, under their trees' licences |
+| `cpp-samples.tsv`, `cppcheck.sml` | E3's sixteen samples of CPP from the corpora (the path under `RUNE_HS_CORPUS`, the start of the file's sha256), with the lines at which rhc's CPP differs from `ghc -cpp -E` and why; and the program that gives rhc's text of each (M20, below) |
 
 The data is E8's (the haskell2010 drafts' `results/E8/`), each path made relative to its root and the oracles' second
 and later complaints left out of `judged.tsv`; nothing else is changed. Its counts are in the roadmap's E8.
@@ -61,6 +62,17 @@ candidates, 37 include a file (ghc-h2010 2, h98-accept 18, nofib-2025 17) and 92
 graphula's README, staying out for its cabal file's `-pgmL`. E8's `untrusted` column says `CPP#include` of 19 only,
 since it names a module with a LANGUAGE CPP pragma `CPP` whatever it includes, so the roadmap's "110 without
 `#include`, 63 of nofib's 64" is 92 and 47.
+
+## CPP (M20)
+
+rhc's CPP (`HsCpp` in lib/language/haskell, over lib/language/cpp) is held to GHC's on E3's sixteen samples of CPP in
+the corpora, none of which includes a file: `hs2010-corpus/cpp-samples` (nightly, with GHC 9.4.7 and the trees) runs
+`ghc -cpp -E` on each, places each line of its output at the line of the source its markers say it comes from, and
+compares that with rhc's text, which keeps every line where it stood. The two agree on every line of 13 samples. They
+differ where `cpp-samples.tsv` says: in s10 and s15 at the branches of tests of `__GLASGOW_HASKELL__`, which rhc does not
+define (against GHC's C preprocessor with GHC's other flags and no version macros, `gcc -E -undef -traditional -x
+assembler-with-cpp`, they agree on every line), and in s08 at one comment, whose macro GHC's C preprocessor expands and
+rhc's CPP, which leaves a Haskell comment as it stands, does not. The samples are read from the trees, never vendored.
 
 ## The licences
 

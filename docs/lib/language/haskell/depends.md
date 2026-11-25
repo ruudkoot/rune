@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 264 requirements between the 88 files become 120 arrows.
+library and not a wall of lines: the 265 requirements between the 90 files become 121 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Languages<br>(86)"]
+  a0["Languages<br>(88)"]
   a1["Collections<br>(2)"]
   a0 -- 5 --> a1
 ```
@@ -40,84 +40,86 @@ flowchart TD
   n5["HsToken"]
   n6(["HS_LITERATE"])
   n7["HsLiterate"]
-  n8(["HS_LANGUAGE"])
-  n9["HsLanguage"]
-  n10(["HS_LIBRARY_NAMES"])
-  n11["HsLibraryNames"]
-  n12(["HS_HEADER"])
-  n13["HsHeader"]
-  n14(["HS_LEXER"])
-  n15["HsLexer"]
-  n16(["HS_LAYOUT"])
-  n17["HsLayout"]
-  n18(["HS_AST"])
-  n19["HsAst"]
-  n20(["HS_PARSER"])
-  n21["HsParser"]
-  n22(["HS_PRINT"])
-  n23["HsPrint"]
-  n24(["HS_DUMP"])
-  n25["HsDump"]
-  n26(["HS_USAGE"])
-  n27["HsUsage"]
-  n30(["HS_MODULES"])
-  n31["HsModules"]
-  n32(["HS_FIXITY"])
-  n33["HsFixity"]
-  n34(["HS_RENAME"])
-  n35["HsRename"]
-  n36(["HS_SCC"])
-  n37["HsScc"]
-  n38(["HS_TYPES"])
-  n39["HsTypes"]
-  n40(["HS_CLASSES"])
-  n41["HsClasses"]
-  n42(["HS_EVIDENCE"])
-  n43["HsEvidence"]
-  n44(["HS_KINDS"])
-  n45["HsKinds"]
-  n46(["HS_DERIVE"])
-  n47["HsDerive"]
-  n48(["HS_INFER"])
-  n49["HsInfer"]
-  n50(["HS_MOD_IFACE"])
-  n51["HsModIface"]
-  n52(["HS_IFACE"])
-  n53["HsIface"]
-  n54(["CORE"])
-  n55["Core"]
-  n56(["CORE_TEXT"])
-  n57["CoreText"]
-  n58(["CORE_UNITS"])
-  n59["CoreUnits"]
-  n60(["CORE_PRIM_FAMILY"])
-  n61["CorePrimFamily"]
-  n62(["CORE_PRIM"])
-  n63["CorePrim"]
-  n64(["CORE_RUNTIME"])
-  n65["CoreRuntime"]
-  n66(["CORE_LINT"])
-  n67["CoreLint"]
-  n68(["CORE_INTERP"])
-  n69["CoreInterp"]
-  n70(["CORE_GEN"])
-  n71["CoreGen"]
-  n72(["CORE_TO_MID"])
-  n73["CoreToMid"]
-  n74(["CORE_STRICT"])
-  n75["CoreStrict"]
-  n76(["CORE_SIMPLIFY"])
-  n77["CoreSimplify"]
-  n78(["HS_LINT"])
-  n79["HsLint"]
-  n80(["HS_DS_CORE"])
-  n81["HsDsCore"]
-  n82(["HS_DS_ENV"])
-  n83["HsDsEnv"]
-  n84(["HS_MATCH"])
-  n85["HsMatch"]
-  n86(["HS_DESUGAR"])
-  n87["HsDesugar"]
+  n8(["HS_CPP"])
+  n9["HsCpp"]
+  n10(["HS_LANGUAGE"])
+  n11["HsLanguage"]
+  n12(["HS_LIBRARY_NAMES"])
+  n13["HsLibraryNames"]
+  n14(["HS_HEADER"])
+  n15["HsHeader"]
+  n16(["HS_LEXER"])
+  n17["HsLexer"]
+  n18(["HS_LAYOUT"])
+  n19["HsLayout"]
+  n20(["HS_AST"])
+  n21["HsAst"]
+  n22(["HS_PARSER"])
+  n23["HsParser"]
+  n24(["HS_PRINT"])
+  n25["HsPrint"]
+  n26(["HS_DUMP"])
+  n27["HsDump"]
+  n28(["HS_USAGE"])
+  n29["HsUsage"]
+  n32(["HS_MODULES"])
+  n33["HsModules"]
+  n34(["HS_FIXITY"])
+  n35["HsFixity"]
+  n36(["HS_RENAME"])
+  n37["HsRename"]
+  n38(["HS_SCC"])
+  n39["HsScc"]
+  n40(["HS_TYPES"])
+  n41["HsTypes"]
+  n42(["HS_CLASSES"])
+  n43["HsClasses"]
+  n44(["HS_EVIDENCE"])
+  n45["HsEvidence"]
+  n46(["HS_KINDS"])
+  n47["HsKinds"]
+  n48(["HS_DERIVE"])
+  n49["HsDerive"]
+  n50(["HS_INFER"])
+  n51["HsInfer"]
+  n52(["HS_MOD_IFACE"])
+  n53["HsModIface"]
+  n54(["HS_IFACE"])
+  n55["HsIface"]
+  n56(["CORE"])
+  n57["Core"]
+  n58(["CORE_TEXT"])
+  n59["CoreText"]
+  n60(["CORE_UNITS"])
+  n61["CoreUnits"]
+  n62(["CORE_PRIM_FAMILY"])
+  n63["CorePrimFamily"]
+  n64(["CORE_PRIM"])
+  n65["CorePrim"]
+  n66(["CORE_RUNTIME"])
+  n67["CoreRuntime"]
+  n68(["CORE_LINT"])
+  n69["CoreLint"]
+  n70(["CORE_INTERP"])
+  n71["CoreInterp"]
+  n72(["CORE_GEN"])
+  n73["CoreGen"]
+  n74(["CORE_TO_MID"])
+  n75["CoreToMid"]
+  n76(["CORE_STRICT"])
+  n77["CoreStrict"]
+  n78(["CORE_SIMPLIFY"])
+  n79["CoreSimplify"]
+  n80(["HS_LINT"])
+  n81["HsLint"]
+  n82(["HS_DS_CORE"])
+  n83["HsDsCore"]
+  n84(["HS_DS_ENV"])
+  n85["HsDsEnv"]
+  n86(["HS_MATCH"])
+  n87["HsMatch"]
+  n88(["HS_DESUGAR"])
+  n89["HsDesugar"]
   n1 --> n0
   n3 --> n2
   n5 --> n4
@@ -126,112 +128,113 @@ flowchart TD
   n9 --> n8
   n11 --> n10
   n13 --> n12
-  n13 --> n3
-  n14 --> n9
-  n14 --> n5
   n15 --> n14
   n15 --> n3
-  n15 --> n1
-  n16 --> n1
+  n16 --> n11
   n16 --> n5
   n17 --> n16
+  n17 --> n3
+  n17 --> n1
   n18 --> n1
   n18 --> n5
   n19 --> n18
-  n19 --> n3
-  n20 --> n19
-  n20 --> n15
+  n20 --> n1
+  n20 --> n5
   n21 --> n20
-  n21 --> n17
-  n21 --> n7
-  n22 --> n19
+  n21 --> n3
+  n22 --> n21
+  n22 --> n17
   n23 --> n22
-  n24 --> n19
+  n23 --> n19
+  n23 --> n7
+  n24 --> n21
   n25 --> n24
+  n26 --> n21
   n27 --> n26
-  n30 --> n19
-  n31 --> n30
-  n31 --> n27
-  n32 --> n19
+  n29 --> n28
+  n32 --> n21
   n33 --> n32
-  n34 --> n31
+  n33 --> n29
+  n34 --> n21
   n35 --> n34
+  n36 --> n33
   n37 --> n36
   n39 --> n38
-  n40 --> n39
   n41 --> n40
-  n41 --> n27
-  n42 --> n1
-  n42 --> n39
+  n42 --> n41
   n43 --> n42
-  n43 --> n41
-  n44 --> n19
-  n44 --> n39
+  n43 --> n29
+  n44 --> n1
+  n44 --> n41
   n45 --> n44
-  n45 --> n31
-  n45 --> n37
-  n46 --> n19
+  n45 --> n43
+  n46 --> n21
+  n46 --> n41
   n47 --> n46
-  n48 --> n43
-  n48 --> n45
-  n48 --> n9
+  n47 --> n33
+  n47 --> n39
+  n48 --> n21
   n49 --> n48
-  n49 --> n47
-  n50 --> n49
+  n50 --> n45
+  n50 --> n47
+  n50 --> n11
   n51 --> n50
+  n51 --> n49
   n52 --> n51
   n53 --> n52
+  n54 --> n53
   n55 --> n54
-  n56 --> n55
   n57 --> n56
-  n58 --> n55
+  n58 --> n57
   n59 --> n58
-  n59 --> n57
+  n60 --> n57
   n61 --> n60
-  n62 --> n55
-  n62 --> n61
+  n61 --> n59
   n63 --> n62
-  n63 --> n57
-  n64 --> n55
+  n64 --> n57
+  n64 --> n63
   n65 --> n64
-  n65 --> n57
-  n66 --> n55
+  n65 --> n59
+  n66 --> n57
   n67 --> n66
-  n67 --> n63
-  n68 --> n55
+  n67 --> n59
+  n68 --> n57
   n69 --> n68
-  n69 --> n63
-  n70 --> n55
+  n69 --> n65
+  n70 --> n57
   n71 --> n70
-  n71 --> n57
-  n72 --> n55
+  n71 --> n65
+  n72 --> n57
   n73 --> n72
-  n73 --> n63
-  n74 --> n55
+  n73 --> n59
+  n74 --> n57
   n75 --> n74
-  n75 --> n63
-  n75 --> n11
-  n76 --> n55
-  n76 --> n11
+  n75 --> n65
+  n76 --> n57
   n77 --> n76
-  n77 --> n75
-  n78 --> n55
-  n78 --> n49
-  n78 --> n11
+  n77 --> n65
+  n77 --> n13
+  n78 --> n57
+  n78 --> n13
   n79 --> n78
-  n80 --> n55
-  n81 --> n57
+  n79 --> n77
+  n80 --> n57
+  n80 --> n51
+  n80 --> n13
   n81 --> n80
-  n82 --> n81
-  n82 --> n49
+  n82 --> n57
+  n83 --> n59
   n83 --> n82
   n84 --> n83
+  n84 --> n51
   n85 --> n84
-  n86 --> n55
-  n86 --> n49
-  n87 --> n63
+  n86 --> n85
   n87 --> n86
-  n87 --> n85
+  n88 --> n57
+  n88 --> n51
+  n89 --> n65
+  n89 --> n88
+  n89 --> n87
 ```
 
 It also needs Collections (5).
@@ -240,9 +243,9 @@ It also needs Collections (5).
 
 ```mermaid
 flowchart TD
-  n28(["HS_STRING_MAP"])
-  n29["HsStringMap"]
-  n29 --> n28
+  n30(["HS_STRING_MAP"])
+  n31["HsStringMap"]
+  n31 --> n30
 ```
 
 ---

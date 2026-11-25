@@ -468,7 +468,9 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   E8 recorded on a probe among them. `hs2010-corpus/faults` (in `check`): the filter on planted text, the switch's
   two ways and a cabal file's `-optP` flags, and the filter before a fake GHC, which must see no Template Haskell, no
   `#include` and no ANN pragma. Nightly, `hs2010-corpus/filter` runs the filter over the trees and holds it to E8's
-  167, and `hs2010-corpus/vendored` holds the vendored programs to the trees' bytes.
+  167, `hs2010-corpus/vendored` holds the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples`
+  holds rhc's CPP to `ghc -cpp -E` line by line on E3's sixteen samples, but at the lines
+  `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
 
 A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 probes hugs`,
 `hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`;

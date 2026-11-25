@@ -646,6 +646,11 @@ struct
       val () = need (List.map (fn r => field r "package") hk = pkgs
                      andalso List.all (fn r => size (field r "sha256") = 64 andalso CharVector.all Char.isHexDigit (field r "sha256")) hk,
                      "hackage.tsv is not the Hackage components' packages, each with its tarball's sha256")
+      (* E3's sixteen samples of CPP, each in a tree of trees.tsv *)
+      val samples = table "cpp-samples.tsv"
+      val () = need (length samples = 16 andalso distinct (ids samples), "cpp-samples.tsv is not E3's sixteen samples")
+      val () = List.app (fn r => need (List.exists (fn t => String.isPrefix (field t "tree" ^ "/") (field r "path")) trees,
+                                       "cpp-samples.tsv: " ^ field r "id" ^ " is in no tree of trees.tsv")) samples
       (* the survey: a row a program of the run tier; vendored, the new 2010
          programs (g10, right, at most 1 s, not nofib's), under the LICENSE
          it names, the nearest above each of its files *)
@@ -672,7 +677,8 @@ struct
       (* nothing lands here but this data, the probes and the vendored
          programs with their notices *)
       val own = ["README.md", "trees.tsv", "candidates.tsv", "judged.tsv", "accept.tsv", "reject.tsv", "run.tsv", "filtered.tsv",
-                 "extcorpus.tsv", "limits.tsv", "licences.tsv", "hackage.tsv"] @ List.map (fn n => "limits/" ^ n ^ ".hs") probeNames
+                 "extcorpus.tsv", "limits.tsv", "licences.tsv", "hackage.tsv", "cpp-samples.tsv", "cppcheck.sml"]
+                @ List.map (fn n => "limits/" ^ n ^ ".hs") probeNames
       val () = List.app (fn p => let val r = relative (data (), p)
                                  in need (member r own orelse member r expected,
                                           r ^ " is under tests/hs2010/corpus, and is neither its data, a probe nor a vendored program's file or notice") end)
@@ -748,6 +754,95 @@ struct
     in finish "tests/hs2010/corpus/vendored against the trees" end
     handle Bad m => (need (false, m); finish "tests/hs2010/corpus/vendored against the trees")
          | HsOracles.Failed m => (need (false, m); finish "tests/hs2010/corpus/vendored against the trees")
+
+  (* ---- rhc's CPP against GHC's on E3's samples (M20) ---- *)
+
+  (* the lines of `ghc -cpp -E`'s output that come from the source `name`,
+     each at its line, as the output's line markers (`# N "F"`) and LINE
+     pragmas place them; a line of the source no output line comes from is
+     empty *)
+  fun placed (output, name, n) =
+    let
+      val res = Array.array (n, "")
+      fun marker l =
+        let
+          val i = if String.isPrefix "# " l then SOME 2 else if String.isPrefix "{-# LINE " l then SOME 9 else NONE
+          fun quotedAt j = if j < size l andalso String.sub (l, j) = #"\"" then
+                             case CharVector.findi (fn (k, c) => k > j andalso c = #"\"") l of
+                               SOME (e, _) => SOME (String.substring (l, j + 1, e - j - 1))
+                             | NONE => NONE
+                           else NONE
+        in
+          case i of
+            NONE => NONE
+          | SOME i =>
+              let val e = HsSource.skip Char.isDigit l i
+              in if e = i then NONE
+                 else case quotedAt (e + 1) of
+                        SOME f => SOME (valOf (Int.fromString (String.substring (l, i, e - i))), f)
+                      | NONE => NONE
+              end
+        end
+      fun go ([], _) = ()
+        | go (l :: ls, at) =
+            case marker l of
+              SOME (k, f) => go (ls, if OS.Path.file f = name then SOME k else NONE)
+            | NONE =>
+                (case at of
+                   SOME k => (if k >= 1 andalso k <= n then Array.update (res, k - 1, l) else (); go (ls, SOME (k + 1)))
+                 | NONE => go (ls, NONE))
+    in go (String.fields (fn c => c = #"\n") output, NONE); List.tabulate (n, fn k => Array.sub (res, k)) end
+
+  (* hs2010-corpus/cpp-samples (nightly, with GHC and the trees): each of
+     E3's sixteen samples through rhc's CPP (tests/hs2010/corpus/cppcheck.sml)
+     and through `ghc -cpp -E`, the two texts compared line by line; the
+     lines they differ at are what cpp-samples.tsv says, and why *)
+  fun cppSamples () =
+    let
+      val rows = table "cpp-samples.tsv"
+      val () = pinned (List.map (fn r => candidate [("id", field r "id"), ("set", "cpp"), ("root", OS.Path.dir (field r "path")),
+                                                    ("main", OS.Path.file (field r "path")), ("tflags", ""), ("args", ""),
+                                                    ("stdin", ""), ("stdout", ""), ("parent", "-"), ("expect", "")]) rows)
+      val d = out () ^ "/cpp"
+      val () = (rmTree d; mkdirs d)
+      val rbc = d ^ "/cppcheck.rbc"
+      val built = HsOracles.call (d ^ "/build") {cmd = [fromRoot "bin/rune", "--library", "language/haskell", "--library", "language/cpp",
+                                                       fromRoot "tests/hs2010/corpus/cppcheck.sml", "-o", rbc],
+                                                dir = d, stdin = "", timeout = 1200, changes = []}
+      val () = if HsOracles.ok built then () else raise HsOracles.Failed ("the checker does not compile: " ^ firstNonEmpty (d ^ "/build.err"))
+      fun base r = OS.Path.file (field r "path")
+      fun work r = d ^ "/" ^ field r "id"
+      val () = List.app (fn r =>
+                 let
+                   val src = place (field r "path")
+                   val text = read src
+                   val hash = Hex.fromBytes (Sha256.digest text)
+                   val () = need (String.isPrefix (field r "sha256") hash, field r "id" ^ ": " ^ field r "path" ^ " is not the file E3 sampled")
+                   val () = mkdirs (work r)
+                   val () = HsCorpus.copyFile (src, work r ^ "/" ^ base r)
+                   val g = HsOracles.call (work r ^ "/ghc") {cmd = [HsOracles.ghc (), "-cpp", "-E", base r, "-o", base r ^ ".hspp"],
+                                                            dir = work r, stdin = "", timeout = 300, changes = cLocale}
+                 in need (HsOracles.ok g, field r "id" ^ ": ghc -cpp -E fails: " ^ firstNonEmpty (work r ^ "/ghc.err")) end) rows
+      val _ = HsOracles.call (d ^ "/check") {cmd = [fromRoot "bin/runevm", rbc]
+                                                    @ List.concat (List.map (fn r => [work r ^ "/" ^ base r, work r ^ "/" ^ base r ^ ".rhc"]) rows),
+                                             dir = d, stdin = "", timeout = 600, changes = []}
+      fun one r =
+        let
+          val src = read (work r ^ "/" ^ base r)
+          val n = length (String.fields (fn c => c = #"\n") src) - (if String.isSuffix "\n" src then 1 else 0)
+          val ghc = placed (read (work r ^ "/" ^ base r ^ ".hspp"), base r, n)
+          val rhcText = read (work r ^ "/" ^ base r ^ ".rhc")
+          val rhc = String.fields (fn c => c = #"\n") rhcText
+          val got = if String.isPrefix "ERROR" rhcText then hd rhc
+                    else case List.mapPartial (fn (k, g) => if k < length rhc andalso List.nth (rhc, k) = g then NONE else SOME (Int.toString (k + 1)))
+                                              (ListPair.zip (List.tabulate (n, fn k => k), ghc)) of
+                           [] => "-"
+                         | ks => String.concatWith "," ks
+        in need (got = field r "differs", field r "id" ^ ": rhc's CPP differs from ghc -cpp -E at " ^ got ^ ", where cpp-samples.tsv says "
+                                          ^ field r "differs") end
+    in List.app one rows; finish "rhc's CPP against ghc -cpp -E on E3's samples" end
+    handle Bad m => (need (false, m); finish "rhc's CPP against ghc -cpp -E on E3's samples")
+         | HsOracles.Failed m => (need (false, m); finish "rhc's CPP against ghc -cpp -E on E3's samples")
 
   (* ---- The filter on planted text, and before a fake oracle ---- *)
 
@@ -945,7 +1040,8 @@ struct
            [inProcess ("data", ["hs2010-corpus-data"], ["check", "quick"]),
             inProcess ("faults", ["hs2010-faults"], ["check"]),
             Test.requires ["hs2010-corpus", "hs-corpus", "hs-hackage"] (inProcess ("filter", ["hs2010-filter"], ["nightly"])),
-            Test.requires ["hs2010-corpus"] (inProcess ("vendored", ["hs2010-vendored"], ["nightly"]))]])))
+            Test.requires ["hs2010-corpus"] (inProcess ("vendored", ["hs2010-vendored"], ["nightly"])),
+            Test.requires ["hs-ghc", "hs-corpus", "hs2010-corpus"] (inProcess ("cpp-samples", ["hs2010-cpp-samples"], ["nightly"]))]])))
 
   val capabilities =
     [{name = "hs2010-corpus",
@@ -965,5 +1061,6 @@ struct
     | command ["hs2010-faults"] = SOME (fn () => (source (); faults ()))
     | command ["hs2010-filter"] = SOME (fn () => withOut filterTrees)
     | command ["hs2010-vendored"] = SOME (fn () => withOut vendoredUpstream)
+    | command ["hs2010-cpp-samples"] = SOME (fn () => withOut cppSamples)
     | command _ = NONE
 end
