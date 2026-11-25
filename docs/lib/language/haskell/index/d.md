@@ -28,6 +28,7 @@
 - `defaultName` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-defaultname)
 - `defaults` (val): [HS_LEXER](../sig/HS_LEXER.md#val-defaults), [HS_PARSER](../sig/HS_PARSER.md#val-defaults)
 - `defs` (val): [HS_MODULES](../sig/HS_MODULES.md#val-defs)
+- `deprecation` (val): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-deprecation)
 - `Deriv` (con): [HS_AST](../sig/HS_AST.md#con-deriv)
 - `deriv` (type): [HS_AST](../sig/HS_AST.md#type-deriv)
 - `derived` (type): [HS_LINT](../sig/HS_LINT.md#type-derived)

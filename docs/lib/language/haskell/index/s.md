@@ -78,6 +78,7 @@
 - `superDict` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-superdict)
 - `superName` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-supername)
 - `superPath` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-superpath)
+- `Supported` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-supported)
 - `Suspension` (con): [CORE_TO_MID](../sig/CORE_TO_MID.md#con-suspension)
 - `SuspTypeArg` (con): [CORE_TO_MID](../sig/CORE_TO_MID.md#con-susptypearg)
 - `Symbol` (con): [HS_CHAR](../sig/HS_CHAR.md#con-symbol)

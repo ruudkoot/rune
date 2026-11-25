@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 2 of 2 entries documented |
+| Documentation | 6 of 6 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/header\_sig.sml](../../../../../lib/language/haskell/header_sig.sml) |
 
@@ -31,8 +31,10 @@ literate file's unlit text keeps too, so that a diagnostic of a name is
 said where the name is written.
 
 A pragma's keyword is read in any case, as GHC reads it; the names it
-writes are case-sensitive, separated by commas. A pragma after the first
-token is not the header's.
+writes are case-sensitive, separated by commas. Of OPTIONS\_GHC and
+OPTIONS, a flag `-XNAME` is the name `NAME` and `-cpp` is `CPP`, as GHC
+reads them, and any other flag is one rhc does not read. A pragma after
+the first token is not the header's.
 
 ## Interface
 
@@ -40,7 +42,13 @@ token is not the header's.
 signature HS_HEADER =
 sig
   type <a href="#type-name">name</a> = {<a href="#fld-name.name">name</a> : string, <a href="#fld-name.at">at</a> : int}
+  datatype <a href="#type-item">item</a> =
+      <a href="#con-name">Name</a> of name
+    | <a href="#con-flag">Flag</a> of name
+  val <a href="#val-items">items</a> : string -&gt; item list
   val <a href="#val-languages">languages</a> : string -&gt; name list
+  val <a href="#val-texts">texts</a> : string -&gt; string list
+  val <a href="#val-islanguage">isLanguage</a> : string -&gt; bool
 end
 </pre>
 
@@ -50,12 +58,39 @@ end
 type name = {name : string, at : int}
 ```
 
-A name a pragma writes, and its offset in the text.
+A word a pragma writes, and its offset in the text.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-name.name"></a>`name` | `string` |  |
 | <a name="fld-name.at"></a>`at` | `int` |  |
+
+### <a name="type-item"></a>`item`
+
+```sml
+datatype item =
+    Name of name
+  | Flag of name
+```
+
+What the header says of the module's language.
+
+It is a name of a LANGUAGE pragma, or of a flag of OPTIONS\_GHC or
+OPTIONS that names one; or a flag of those that rhc does not read.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-name"></a>`Name` | `name` |  |
+| <a name="con-flag"></a>`Flag` | `name` |  |
+
+### <a name="val-items"></a>`items`
+
+```sml
+val items : string -> item list
+```
+
+`items text` is what the pragmas of the header of the program text
+`text` say, in the order of the text.
 
 ### <a name="val-languages"></a>`languages`
 
@@ -63,8 +98,27 @@ A name a pragma writes, and its offset in the text.
 val languages : string -> name list
 ```
 
-`languages text` is the names the LANGUAGE pragmas of the header of
-the program text `text` write, in the order of the text.
+`languages text` is the names of `items text`.
+
+### <a name="val-texts"></a>`texts`
+
+```sml
+val texts : string -> string list
+```
+
+`texts text` is the header's LANGUAGE, OPTIONS\_GHC and OPTIONS
+pragmas of the program text `text`, each as written, in order.
+
+They are what the printers print before the module (D6).
+
+### <a name="val-islanguage"></a>`isLanguage`
+
+```sml
+val isLanguage : string -> bool
+```
+
+`isLanguage text` is whether the text of a pragma, `{-#` to `#-}`, is
+a LANGUAGE pragma's: one after the header, which rhc does not read.
 
 ---
 

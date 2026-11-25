@@ -16,6 +16,7 @@
 - `reading` (type): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#type-reading)
 - `record` (type): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#type-record)
 - `records` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-records)
+- `refusal` (val): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-refusal)
 - `Refused` (exn): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#exn-refused), [HS_LINT](../sig/HS_LINT.md#exn-refused)
 - `RelaxedPolyRec` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-relaxedpolyrec)
 - `rename` (val): [HS_RENAME](../sig/HS_RENAME.md#val-rename)

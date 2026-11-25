@@ -24,6 +24,7 @@
 - `fingerprints` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-fingerprints), [HS_MOD_IFACE](../sig/HS_MOD_IFACE.md#val-fingerprints)
 - `fixity` (type): [HS_AST](../sig/HS_AST.md#type-fixity), [HS_FIXITY](../sig/HS_FIXITY.md#type-fixity), [HS_RENAME](../sig/HS_RENAME.md#type-fixity)
 - `fixpoint` (type): [HS_MODULES](../sig/HS_MODULES.md#type-fixpoint)
+- `Flag` (con): [HS_HEADER](../sig/HS_HEADER.md#con-flag)
 - `FLOAT` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-float)
 - `fn_` (val): [HS_TYPES](../sig/HS_TYPES.md#val-fn_)
 - `foldl` (val): [HS_STRING_MAP](../sig/HS_STRING_MAP.md#val-foldl)

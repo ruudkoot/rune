@@ -1,0 +1,2 @@
+Main.hs:1:27: error: Safe Haskell's mode `Safe`, in the module's header, whose checks rhc does not make: a file that asks for it is refused (12.3)
+status 1

@@ -16,5 +16,12 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `unknown-*` | a name rhc does not know, at the name in a module of 2010, and on the command line |
 | `shape-*` | the header's shapes: a lower-case keyword, comments, a pragma over lines, several pragmas, the last edition named, a pragma after `module` (not the header's) |
 | `dotted-*` | an import of `Data.Thing` in a module of 2010, refused in one of 98, and read under `--dotted-names` |
+| `table-*` | the closed table (M5): a name not supported, refused in a module of 2010 and unread in one of 98; an unknown name with the nearest rhc knows; inert names, deprecated ones warned of; the Report's rules on in rhc's editions and their `No` forms; `NoRelaxedPolyRec` inert with GHC's warning (C8); GHC2021 and GHC2024 refused, by pragma and by `-X`; Safe refused |
+| `safe-*` | Trustworthy and Unsafe, markers rhc accepts, two unlike ones refused (C1), by pragma and by `-X` |
+| `options-*` | `OPTIONS_GHC` and `OPTIONS`: `-X` read in order among the LANGUAGE pragmas, an edition among them; `-cpp` as CPP; other flags warned of in a module of 2010 and unread in one of 98 |
+| `misplaced-2010` | a LANGUAGE pragma after the header, warned of in a module of 2010 |
+| `dump-mixed` | `--dump-language` of a program of both editions |
 
-The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`).
+The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`). `names.tsv` is the closed table
+as rhc classes it, which `hs/language/names` holds rhc to, name by name; `prints/NAME` a module whose `--print` and
+`--print-layout` must compile to its bytes.

@@ -24,7 +24,19 @@
      whose reads of it give what they gave), and every unit of the library
      is taken from the snapshot. Two spellings of one set share a unit
      (p10), and a setting no key held would let a unit made under one
-     setting serve another, where the cold compile refuses (p04, p05, p06). *)
+     setting serve another, where the cold compile refuses (p04, p05, p06).
+   - `hs/language/names`: every name of tests/hs/language/names.tsv, GHC
+     9.14.1's 148 and the No form of each of its extensions, given as
+     `-XNAME` to `bin/rhc --dump-ast` of a module of Haskell 2010: a name
+     supported or inert is taken, turning its canonical name on, or a
+     supported No form off; one not supported is refused as such; an
+     edition and a marker of Safe Haskell are taken; and a name of no row is
+     refused as unknown (D4, D7).
+   - `hs/language/prints/NAME`: each module of tests/hs/language/prints,
+     whose language its header's pragmas give, printed by `--print` and by
+     `--print-layout`, each print compiled to the bytes the module compiles
+     to, at level 2: the printers keep the header's pragmas, and with them
+     the module's language (D6), which without them would be another. *)
 structure HsLanguageJobs =
 struct
   open Sh
@@ -189,6 +201,9 @@ struct
 
   fun programNames () = List.map #1 programs
 
+  (* what a name gives a module: its names, or its refusal *)
+  datatype outcome = Names of string list | Error of string
+
   (* the index of `old` in `t`, if it is there *)
   fun indexOf (t, old) =
     let fun go i = if i + size old > size t then NONE else if String.substring (t, i, size old) = old then SOME i else go (i + 1)
@@ -285,6 +300,95 @@ struct
           ListPair.app step (List.tabulate (length steps, fn i => i), steps)
         end
 
+  (* ---- the closed table (D4, D7) ---- *)
+
+  fun namesJob () =
+    let
+      val d = out ^ "/names"
+      val () = (rmTree d; mkdirs d)
+      val () = write (d ^ "/Main.hs", "{-# LANGUAGE Haskell2010 #-}\nmodule Main (main) where\nmain :: IO ()\nmain = return ()\n")
+      fun no why = fail ("hs/language/names: " ^ why)
+      (* the names the module has under -XNAME, or its refusal *)
+      fun under name =
+        let
+          val log = d ^ "/" ^ name
+          val status = rhcIn (d, ["-X" ^ name, "--dump-ast", "--no-spans", "Main.hs"], log)
+        in
+          if status <> 0 then Error (read (log ^ ".err"))
+          else
+            case List.find (fn l => String.isPrefix "language " l) (lines (read (log ^ ".out"))) of
+              SOME l => (case String.tokens Char.isSpace l of
+                           [_, _, ns] => Names (String.fields (fn c => c = #",") ns)
+                         | _ => Error ("its dump's language line is `" ^ l ^ "`"))
+            | NONE => Error "its dump has no language line"
+        end
+      fun refused (name, what) =
+        case under name of
+          Error e => if String.isSubstring what e then () else no ("-X" ^ name ^ " is refused otherwise: " ^ e)
+        | Names _ => no ("-X" ^ name ^ " is taken, where it is " ^ what)
+      fun taken (name, check) =
+        case under name of
+          Error e => no ("-X" ^ name ^ " is refused: " ^ e)
+        | Names ns => check ns
+      fun has (name, c) ns = if List.exists (fn n => n = c) ns then () else no ("-X" ^ name ^ " leaves `" ^ c ^ "` off")
+      fun lacks (name, c) ns = if List.exists (fn n => n = c) ns then no ("-X" ^ name ^ " leaves `" ^ c ^ "` on") else ()
+      fun one l =
+        case String.fields (fn c => c = #"\t") l of
+          [name, _, canonical, on, off] =>
+            ((case on of
+                "S" => taken (name, has (name, canonical))
+              | "I" => taken (name, has (name, canonical))
+              | "U" => refused (name, if name = "Safe" then "whose checks rhc does not make" else "which rhc does not support")
+              | _ => taken (name, fn _ => ()));
+             (case off of
+                "S" => taken ("No" ^ name, lacks ("No" ^ name, canonical))
+              | "I" => taken ("No" ^ name, fn _ => ())
+              | "U" => refused ("No" ^ name, "which rhc does not support")
+              | _ => refused ("No" ^ name, "which rhc does not know")))
+        | _ => no ("a row of names.tsv is not five fields: " ^ l)
+      val rows = List.filter (fn l => not (String.isPrefix "#" l) andalso not (String.isPrefix "name\t" l))
+                   (lines (read (fromRoot (dir ^ "/names.tsv"))))
+    in
+      if length rows <> 148 then no ("names.tsv has " ^ Int.toString (length rows) ^ " rows, not GHC 9.14.1's 148") else ();
+      List.app one rows;
+      refused ("NoSuchExtension", "which rhc does not know")
+    end
+
+  (* ---- the printers (D6) ---- *)
+
+  fun printNames () =
+    let val d = fromRoot (dir ^ "/prints")
+    in List.filter (fn c => isDir (d ^ "/" ^ c)) (sort (entries d)) end
+
+  fun printOne name =
+    let
+      val src = fromRoot (dir ^ "/prints/" ^ name)
+      val d = out ^ "/prints/" ^ name
+      val () = (rmTree d; mkdirs (d ^ "/module"); mkdirs (d ^ "/print"); mkdirs (d ^ "/print-layout"))
+      val file = if exists (src ^ "/Main.lhs") then "Main.lhs" else "Main.hs"
+      val () = write (d ^ "/module/" ^ file, read (src ^ "/" ^ file))
+      fun no why = fail ("hs/language/prints/" ^ name ^ ": " ^ why)
+      fun compile (w, f) =
+        rhcIn (d ^ "/" ^ w, ["--no-store", f, "-o", "../" ^ w ^ ".rbc"], d ^ "/" ^ w ^ ".compile") = 0
+      fun printed view =
+        let val status = rhcIn (d ^ "/module", ["--" ^ view, file], d ^ "/" ^ view ^ ".view")
+        in
+          if status <> 0 then (no ("--" ^ view ^ " fails: " ^ firstLine (d ^ "/" ^ view ^ ".view.err")); false)
+          else (write (d ^ "/" ^ view ^ "/Main.hs", read (d ^ "/" ^ view ^ ".view.out")); true)
+        end
+    in
+      if not (compile ("module", file)) then no ("does not compile: " ^ firstLine (d ^ "/module.compile.err"))
+      else
+        List.app (fn view =>
+                    if not (printed view) then ()
+                    else if not (compile (view, "Main.hs")) then
+                      no ("its --" ^ view ^ " does not compile: " ^ firstLine (d ^ "/" ^ view ^ ".compile.err"))
+                    else if bytesOf (d ^ "/" ^ view ^ ".rbc") <> bytesOf (d ^ "/module.rbc") then
+                      no ("its --" ^ view ^ " compiles to other bytes than the module")
+                    else ())
+          ["print", "print-layout"]
+    end
+
   (* ---- the tree ---- *)
 
   val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*", "covers:tests/hs/language/*",
@@ -295,13 +399,19 @@ struct
       fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
       val cases = List.map (fn c => Tools.job ("cases/" ^ c, ["hs-language-case", c], [], 500, 900)) (caseNames ())
       val edits = List.map (fn p => Tools.job ("edits/" ^ p, ["hs-language-edits", p], [], 600, 1800)) (programNames ())
+      val prints = List.map (fn p => Tools.job ("prints/" ^ p, ["hs-language-print", p], [], 500, 900)) (printNames ())
+      val names = [Tools.job ("names", ["hs-language-names"], [], 500, 1800)]
     in
-      tagged (["hs"] @ covers) (Test.requires ["rhc"] (Test.describe "hs/language" (List.map (tagged ["check"]) (cases @ edits))))
+      tagged (["hs"] @ covers)
+        (Test.requires ["rhc"]
+           (Test.describe "hs/language" (List.map (tagged ["check"]) (cases @ edits @ prints @ names))))
     end
 
   fun command args =
     case args of
       ["hs-language-case", name] => SOME (fn () => caseOne name)
     | ["hs-language-edits", name] => SOME (fn () => editsOne name)
+    | ["hs-language-print", name] => SOME (fn () => printOne name)
+    | ["hs-language-names"] => SOME namesJob
     | _ => NONE
 end

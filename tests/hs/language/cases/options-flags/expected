@@ -1,0 +1,4 @@
+1
+Main.hs:2:17: warning: the flag `-Wall` of an OPTIONS pragma, which rhc does not read: of OPTIONS_GHC and OPTIONS it reads -X and -cpp alone
+Main.hs:2:23: warning: the flag `-fno-warn-tabs` of an OPTIONS pragma, which rhc does not read: of OPTIONS_GHC and OPTIONS it reads -X and -cpp alone
+status 0

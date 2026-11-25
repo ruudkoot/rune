@@ -144,6 +144,7 @@ How a unit is kept, what its usages hold and what its compile costs are in
 | `--dump-hslint` | the type HsLint's second inference gives each binding of the top level, and the defaults it chose; `--dump-hslint=library` the library's unsigned ones too |
 | `--dump-iface` | each module's interface: its items' text and fingerprints |
 | `--dump-usages` | what each unit reads of its imports |
+| `--dump-language` | each module of the program, its edition and the names of its language, a line each (*A module's language*) |
 | `--dump-after=STAGE` | what a stage makes: `read`, `desugar` (the program's Core), `coretomid` (Mid's text), `mid`, a pass on Mid, `lower`, `registers` or `stack`, or `all` |
 | `--pass-stats` | the time and size of every stage, on standard error |
 
@@ -275,22 +276,39 @@ belongs to. It is resolved once, as GHC resolves a module's, from
 2. the command line's steps in order: `-XNAME` and `-XNoNAME`, and rhc's
    own options of the language, `--dotted-names`, `--names=` and
    `--cycle-default=`; `-XHaskell2010` names an edition;
-3. the module's header: the `LANGUAGE` pragmas before its first token, a
-   literate file's once unlit, in the order of the text, their keyword in
-   any case and their names as written.
+3. the module's header, the pragmas before its first token, a literate
+   file's once unlit, in the order of the text, their keyword in any case and
+   their names as written: a `LANGUAGE` pragma's names, and of
+   `OPTIONS_GHC` and `OPTIONS` the flags `-XNAME`, and `-cpp` as `CPP`.
 
 The last edition named is the base; the steps are replayed over its own
-set, the command line's first. In a module whose edition is Haskell 98 the
-header's names other than the editions are not read at all, as rhc read no
-pragma before (D6): only `-X` gives such a module a feature. In any other a
-name rhc does not know is an error at the name (12.3). Haskell 98's own set
-has n+k patterns; Haskell 2010's has DoAndIfThenElse, EmptyDataDecls,
-ForeignFunctionInterface, HierarchicalModules, PatternGuards and
-RelaxedPolyRec, of which rhc so far reads HierarchicalModules and
-RelaxedPolyRec (a signature cuts a dependency, 4.5.1), and n+k patterns are
-off. The two settings of a cycle, `--names=greatest` and
-`--cycle-default=scc`, are features too, and a cycle's modules must agree
-on them.
+names, the command line's first, a name turned on at once with what GHC
+says it implies, one turned off leaving what it implied on (D5). In a module
+whose edition is Haskell 98 the header's names other than the editions are
+not read at all, as rhc read no pragma before (D6): only `-X` gives such a
+module a feature. Haskell 98's own set has n+k patterns; Haskell 2010's has
+DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface,
+HierarchicalModules, PatternGuards and RelaxedPolyRec, of which rhc so far
+reads HierarchicalModules and RelaxedPolyRec (a signature cuts a
+dependency, 4.5.1), and n+k patterns are off; both have the Report's rules
+that GHC names (ImplicitPrelude, MonomorphismRestriction, DatatypeContexts,
+TraditionalRecordSyntax, FieldSelectors, StarIsType). The two settings of a
+cycle, `--names=greatest` and `--cycle-default=scc`, are features too, and a
+cycle's modules must agree on them.
+
+The names are GHC 9.14.1's, a closed table (D4, D7;
+`tests/hs/language/names.tsv`): a name, or its `No` form, is supported, inert
+(accepted, setting nothing of its own: ParallelArrays, TypeInType,
+AutoDeriveTypeable, ImplicitStagePersistence, NoJavaScriptFFI, and
+NoRelaxedPolyRec, which leaves a module of 2010 its dependency analysis, as
+GHC does), or not supported, an error at the name, "which rhc does not
+support"; a name of no row is an error too, with the nearest names rhc knows
+(12.3). The editions GHC2021 and GHC2024 are refused wherever they are
+written (D5), and so is Safe; Trustworthy and Unsafe are markers rhc
+accepts, two unlike ones an error (C1). In a module whose edition is not
+Haskell 98 rhc warns of a name GHC deprecates, of a flag of `OPTIONS_GHC` or
+`OPTIONS` it does not read, and of a `LANGUAGE` pragma after the header,
+which it does not read; on the command line, of a deprecated `-X`.
 
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of
@@ -302,6 +320,12 @@ descriptor's, whatever the program's (`src/rhc/library.sml`): the
 descriptor names the library's modules of the roles the stages name (the
 Prelude, `Ratio`, `Ix` and the rest), its sources under `--share`, its
 hidden modules and the modules it offers.
+
+`--print` and `--print-layout` print the header's `LANGUAGE`, `OPTIONS_GHC`
+and `OPTIONS` pragmas as written before the module, so that a print keeps
+its language (D6), and `--dump-ast` begins with the module's language
+where it is not Haskell 98's own; `--dump-language` prints each module of
+the program, its edition and its names.
 
 ## The library
 
@@ -358,6 +382,10 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   lex or parse gives one such line. Errors in the library are not shown.
 - A command line rhc does not take is `rhc: MESSAGE` and `rhc --help says
   what rhc takes`, status 1.
+- A warning is a line `FILE:LINE:COL: warning: MESSAGE`, or `rhc: warning:
+  MESSAGE` of the command line, on standard error, before the errors; rhc
+  gives them of a module's header alone, in a module whose edition is not
+  Haskell 98 (*A module's language*).
 - A bug of rhc's, a check that refuses what the compile made, is `rhc: lint
   after STAGE: ...` (HsLint's with `[RULE]`), or `rhc: error: ...` from a
   compile in units, status 1. A program the checker accepts and HsLint

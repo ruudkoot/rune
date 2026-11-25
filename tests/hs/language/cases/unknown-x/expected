@@ -1,3 +1,3 @@
-rhc: -XFooBar: no language or extension FooBar that rhc knows
+rhc: -XFooBar: the language `FooBar`, in -X, which rhc does not know: a command line that asks for it is refused (12.3)
 rhc --help says what rhc takes
 status 1
