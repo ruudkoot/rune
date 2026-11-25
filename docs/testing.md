@@ -742,7 +742,7 @@ differences in `tests/hs/syntax/ghc-dump.tsv`.
 [tests/hs/names/README.md](../tests/hs/names/README.md)). `--typecheck-only`,
 which judges an accept program, and a compile, which judges an error program,
 check as far as rhc goes: the program's modules, found from the file given and
-in `share/rhc/haskell98` (the wrapper `bin/rhc` passes `--share`), their
+in `share/rhc/haskell98` and `share/rhc/runtime` (the wrapper `bin/rhc` passes `--share`), their
 exports and scopes, every name, fixity, and (M13) kinds, types and classes. `tests/runner/hsnames.sml`'s jobs
 `hs/names/*` compare `bin/rhc --dump-names` of each fixture of
 `tests/hs/names` with its expected files: the Report's 20 modules whole,

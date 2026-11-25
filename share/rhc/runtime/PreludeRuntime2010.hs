@@ -2,8 +2,7 @@
 -- runtime layer that the 2010 library alone has (the haskell2010 roadmap's
 -- D25, split where the editions differ: PreludeRuntime is the part both
 -- libraries share, 98's file as it is). It is in the Prelude's unit, and a
--- program cannot import it. A draft here until M12 moves the layer to the
--- directory both libraries name (overlay ov.prelude.imports).
+-- program cannot import it (2010's overlay ov.prelude.imports).
 --
 -- What 2010's PreludeIO needs of System.IO (D23's cycle): interact's and
 -- getLine's names, which System.IO re-exports, so that System.IO, and
