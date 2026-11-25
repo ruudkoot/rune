@@ -47,6 +47,7 @@ struct
        ("language.c.frontend", ["language/c"], "language/c/frontend"),
        ("language.c.target", ["language/c"], "language/c/target"),
        ("language.c.analysis", ["language/c"], "language/c/analysis"),
+       ("language.cpp.cpp", ["language/c", "language/cpp"], "language/cpp/cpp"),
        ("ffi.marshal.core", ["unicode", "ffi/marshal"], "ffi/marshal/core"),
        ("ffi.model.shim", ["unicode", "json", "language/c", "ffi/model"], "ffi/model/shim"),
        ("ffi.model.target", ["unicode", "json", "language/c", "ffi/model"], "ffi/model/target"),

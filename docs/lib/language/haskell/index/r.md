@@ -12,10 +12,13 @@
 - `Reaches` (con): [HS_USAGE](../sig/HS_USAGE.md#con-reaches)
 - `reachIndexed` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-reachindexed)
 - `read` (type): [HS_USAGE](../sig/HS_USAGE.md#type-read)
-- `read` (val): [CORE_STRICT](../sig/CORE_STRICT.md#val-read), [HS_USAGE](../sig/HS_USAGE.md#val-read)
+- `read` (val): [CORE_STRICT](../sig/CORE_STRICT.md#val-read), [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-read), [HS_USAGE](../sig/HS_USAGE.md#val-read)
+- `reader` (val): [HS_CPP](../sig/HS_CPP.md#val-reader)
+- `reading` (type): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#type-reading)
 - `record` (type): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#type-record)
 - `records` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-records)
-- `Refused` (exn): [HS_LINT](../sig/HS_LINT.md#exn-refused)
+- `Refused` (exn): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#exn-refused), [HS_LINT](../sig/HS_LINT.md#exn-refused)
+- `RelaxedPolyRec` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-relaxedpolyrec)
 - `rename` (val): [HS_RENAME](../sig/HS_RENAME.md#val-rename)
 - `renamed` (type): [HS_RENAME](../sig/HS_RENAME.md#type-renamed)
 - `renumber` (val): [HS_INFER](../sig/HS_INFER.md#val-renumber), [HS_TYPES](../sig/HS_TYPES.md#val-renumber)
@@ -28,7 +31,7 @@
 - `reservedOp` (val): [HS_TOKEN](../sig/HS_TOKEN.md#val-reservedop)
 - `reset` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-reset)
 - `resetCounts` (val): [CORE_SIMPLIFY](../sig/CORE_SIMPLIFY.md#val-resetcounts)
-- `resolve` (val): [HS_FIXITY](../sig/HS_FIXITY.md#val-resolve)
+- `resolve` (val): [HS_FIXITY](../sig/HS_FIXITY.md#val-resolve), [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-resolve)
 - `restore` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-restore), [HS_DS_ENV](../sig/HS_DS_ENV.md#val-restore), [HS_LAYOUT](../sig/HS_LAYOUT.md#val-restore)
 - `Rhs` (con): [HS_AST](../sig/HS_AST.md#con-rhs)
 - `rhs` (type): [HS_AST](../sig/HS_AST.md#type-rhs)
@@ -36,7 +39,7 @@
 - `rigid` (type): [HS_TYPES](../sig/HS_TYPES.md#type-rigid)
 - `RPAREN` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-rparen)
 - `rules` (val): [CORE_LINT](../sig/CORE_LINT.md#val-rules), [HS_LINT](../sig/HS_LINT.md#val-rules)
-- `run` (val): [CORE_INTERP](../sig/CORE_INTERP.md#val-run)
+- `run` (val): [CORE_INTERP](../sig/CORE_INTERP.md#val-run), [HS_CPP](../sig/HS_CPP.md#val-run)
 
 ---
 
