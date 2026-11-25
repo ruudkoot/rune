@@ -1,0 +1,2 @@
+Main.hs:2:14: error: the language `FooBar`, in the module's header, which rhc does not know: a file that asks for it is refused (12.3)
+status 1

@@ -1433,7 +1433,10 @@ unknown. `hs/language/resolution` compiles HsLanguage alone with
 `tests/hs/language/resolution.sml` on lib/test/unit and holds its
 resolution, GHC's replay of names over an edition's, to E13's 18 captures
 of GHC 9.4.7's `:show language` (the modifiers a command line shows against
-the edition it names, implications and a later `No` among them). The cases
+the edition it names, implications and a later `No` among them), and to E5's
+76 probes of resolution alone, each a file of `tests/hs/language/probes`
+whose header HsHeader reads after the probe's flags: the edition and the
+names of E13's 25 that GHC turned on. The cases
 `hint98-*` and `hint2010-*` hold D11's hints, a line after the refusal,
 naming `-X` or the edition in a module of 98. `hs/language/prints/NAME` compiles each module of
 `tests/hs/language/prints`, whose language its pragmas give, and its

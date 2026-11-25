@@ -32,10 +32,12 @@
      supported No form off; one not supported is refused as such; an
      edition and a marker of Safe Haskell are taken; and a name of no row is
      refused as unknown (D4, D7).
-   - `hs/language/resolution`: HsLanguage's resolution, compiled alone
-     with tests/hs/language/resolution.sml on lib/test/unit, held to E13's
-     captures of GHC's `:show language`: the modifiers of a command line
-     against the edition it names (D5).
+   - `hs/language/resolution`: HsLanguage's resolution and HsHeader,
+     compiled alone with tests/hs/language/resolution.sml on lib/test/unit,
+     held to GHC's: E13's captures of `:show language`, the modifiers of a
+     command line against the edition it names, and E5's probes of
+     resolution, each a file of tests/hs/language/probes read after its
+     flags (D5).
    - `hs/language/prints/NAME`: each module of tests/hs/language/prints,
      whose language its header's pragmas give, printed by `--print` and by
      `--print-layout`, each print compiled to the bytes the module compiles
@@ -364,13 +366,15 @@ struct
     let
       val d = out ^ "/resolution"
       val () = (rmTree d; mkdirs d)
-      val sources = ["lib/language/haskell/language_sig.sml", "lib/language/haskell/language.sml",
+      val sources = ["lib/language/haskell/char_sig.sml", "lib/language/haskell/char.sml",
+                     "lib/language/haskell/language_sig.sml", "lib/language/haskell/language.sml",
+                     "lib/language/haskell/header_sig.sml", "lib/language/haskell/header.sml",
                      "tests/hs/language/resolution.sml"]
       val rbc = d ^ "/resolution.rbc"
       val log = d ^ "/resolution.compile"
       val ran = d ^ "/resolution.out"
     in
-      if exec {cmd = [fromRoot "bin/rune", "--library", "test/unit"] @ List.map fromRoot sources @ ["-o", rbc],
+      if exec {cmd = [fromRoot "bin/rune", "--library", "test/unit", "--library", "unicode"] @ List.map fromRoot sources @ ["-o", rbc],
                dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 600} <> 0
       then fail ("hs/language/resolution: the test does not compile: " ^ firstLine log)
       else if exec {cmd = [fromRoot "bin/runevm", rbc], dir = NONE, stdin = "", stdout = ran, stderr = ran, timeout = 300} = 0

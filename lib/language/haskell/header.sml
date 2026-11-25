@@ -40,8 +40,13 @@ struct
           then go (lineEnd i, acc)
           else List.rev acc
         end
+      (* where the header begins: past a byte order mark, and past a first
+         line `#!`, which a module of Haskell 2010 may have (and the lexer
+         refuses in one of 98) *)
+      val head = if byte 0 = 239 andalso byte 1 = 187 andalso byte 2 = 191 then 3 else 0
+      val start = if byte head = 35 andalso byte (head + 1) = 33 then lineEnd head else 0
     in
-      go (0, [])
+      go (start, [])
     end
 
   fun sep c = Char.isSpace c orelse c = #","

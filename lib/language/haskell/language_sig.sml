@@ -49,6 +49,7 @@ sig
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
+    | ShebangLine                (* a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not *)
 
   (* A step of a setting.
 

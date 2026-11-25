@@ -288,7 +288,8 @@ whose edition is Haskell 98 the header's names other than the editions are
 not read at all, as rhc read no pragma before (D6): only `-X` gives such a
 module a feature. Haskell 98's own set has n+k patterns; Haskell 2010's has
 DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface,
-HierarchicalModules, PatternGuards and RelaxedPolyRec, of which rhc so far
+HierarchicalModules, PatternGuards and RelaxedPolyRec, and a first line
+`#!` as GHC allows one (ShebangLine, rhc's own name), of which rhc so far
 reads HierarchicalModules and RelaxedPolyRec (a signature cuts a
 dependency, 4.5.1), and n+k patterns are off; both have the Report's rules
 that GHC names (ImplicitPrelude, MonomorphismRestriction, DatatypeContexts,

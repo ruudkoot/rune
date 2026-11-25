@@ -72,6 +72,7 @@ sig
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-relaxedpolyrec">RelaxedPolyRec</a>
+    | <a href="#con-shebangline">ShebangLine</a>
   datatype <a href="#type-step">step</a> =
       <a href="#con-on">On</a> of feature
     | <a href="#con-off">Off</a> of feature
@@ -144,6 +145,7 @@ datatype feature =
   | NPlusKPatterns
   | PatternGuards
   | RelaxedPolyRec
+  | ShebangLine
 ```
 
 A rule a stage of rhc tests, which a module's language has or not.
@@ -164,6 +166,7 @@ agree on them.
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-relaxedpolyrec"></a>`RelaxedPolyRec` |  | a signature cuts a dependency between bindings (2010's 4.5.1) |
+| <a name="con-shebangline"></a>`ShebangLine` |  | a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not |
 
 ### <a name="type-step"></a>`step`
 

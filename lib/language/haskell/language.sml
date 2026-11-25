@@ -13,6 +13,7 @@ struct
     | NPlusKPatterns
     | PatternGuards
     | RelaxedPolyRec
+    | ShebangLine
 
   datatype step = On of feature | Off of feature | Written of bool * string
 
@@ -36,6 +37,7 @@ struct
     | NPlusKPatterns => "NPlusKPatterns"
     | PatternGuards => "PatternGuards"
     | RelaxedPolyRec => "RelaxedPolyRec"
+    | ShebangLine => "ShebangLine"
 
   fun editionName Haskell98 = "Haskell98"
     | editionName Haskell2010 = "Haskell2010"
@@ -55,7 +57,7 @@ struct
   val all =
     let
       val fs = [CycleDefaultScc, DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface, GreatestFixpointNames,
-                HierarchicalModules, NPlusKPatterns, PatternGuards, RelaxedPolyRec]
+                HierarchicalModules, NPlusKPatterns, PatternGuards, RelaxedPolyRec, ShebangLine]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -246,7 +248,7 @@ struct
      what GHC adds to the Reports *)
   fun own Haskell98 = reportRules @ ["NPlusKPatterns"]
     | own Haskell2010 = reportRules @ ["DoAndIfThenElse", "EmptyDataDecls", "ForeignFunctionInterface",
-                                       "HierarchicalModules", "PatternGuards", "RelaxedPolyRec"]
+                                       "HierarchicalModules", "PatternGuards", "RelaxedPolyRec", "ShebangLine"]
 
   type t = {edition : edition, names : string list}
 

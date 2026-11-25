@@ -24,7 +24,10 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `implications` | inert names implying names rhc does not support, which stand in the set and set no feature (C4) |
 | `hint98-*` | D11's hint in a module of Haskell 98, naming `-X` or the edition, at each 2010 construct it refuses, and at contexts, instance heads and instances at a synonym |
 | `hint2010-*` | D11's hint in a module of Haskell 2010: n+k patterns, and E5's probes of extensions rhc does not support |
+| `unknown-view`, `unsupported-view`, `unknown-literate` | a name refused at its line and column in a view and in a literate file |
+| `shebang-*` | a first line `#!`, which a module of Haskell 2010 may have and one of 98 not |
 
 The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`). `names.tsv` is the closed table
 as rhc classes it, which `hs/language/names` holds rhc to, name by name; `prints/NAME` a module whose `--print` and
-`--print-layout` must compile to its bytes.
+`--print-layout` must compile to its bytes. `probes/` are E5's probe files (results/E5/probes/cases of the haskell2010
+drafts) whose resolution `resolution.sml` holds to GHC's.

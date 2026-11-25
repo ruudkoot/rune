@@ -26,6 +26,7 @@
 - `SExp` (con): [HS_AST](../sig/HS_AST.md#con-sexp)
 - `shape` (type): [HS_DS_CORE](../sig/HS_DS_CORE.md#type-shape)
 - `shared` (val): [CORE_TO_MID](../sig/CORE_TO_MID.md#val-shared)
+- `ShebangLine` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-shebangline)
 - `show` (val): [CORE_STRICT](../sig/CORE_STRICT.md#val-show), [CORE_TEXT](../sig/CORE_TEXT.md#val-show), [HS_FIXITY](../sig/HS_FIXITY.md#val-show), [HS_TOKEN](../sig/HS_TOKEN.md#val-show), [HS_TYPES](../sig/HS_TYPES.md#val-show)
 - `showDict` (val): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#val-showdict)
 - `showExp` (val): [CORE_TEXT](../sig/CORE_TEXT.md#val-showexp)
