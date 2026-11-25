@@ -119,7 +119,8 @@ struct
       old = "        case fixpoint of\n          Least =>", new = "        case (ignore fixpoint; Greatest) of\n          Least =>",
       count = 1},
      {name = "a hidden module importable", file = "src/library.sml",
-      old = "fun isHidden m = List.exists (fn h => h = m) hidden", new = "fun isHidden (_ : string) = false", count = 1},
+      old = "fun isHidden m = List.exists (fn h => h = m) (#hidden (!current))", new = "fun isHidden (_ : string) = false",
+      count = 1},
      {name = "fixity read before names", file = "src/names.sml",
       old = "HsFixity.resolve {fixityOf = fixityOf} (#module r)",
       new = "HsFixity.resolve {fixityOf = fn {name, ...} : A.qname => Option.map #2 (List.find (fn (k, _) => " ^
