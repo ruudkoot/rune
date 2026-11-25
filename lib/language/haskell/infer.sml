@@ -1815,12 +1815,33 @@ struct
                                                         in List.map (K.convert (#tycons (!genv), varIndex names)) tys end) cs)
             val enumeration = List.all (fn k => let val (_, tys, _) = constrParts k in null tys end) cs
             val derivable = List.mapPartial (fn n => prelude ("t", n)) ["Eq", "Ord", "Enum", "Bounded", "Show", "Read", "Ix"]
+            (* DeriveAnyClass: an instance of the class with no method of its
+               own, at the type less the parameters the class's argument
+               takes; its context is found with the others' (deriveContexts) *)
+            fun anyclass (cn, cls) =
+              if not (isSome (C.findClass (#classes (!genv), cls))) then
+                (err (nameSpan cn, "`" ^ nameText cn ^ "` is no class, and only a class is derived"); NONE)
+              else
+                let val vars = length names - classArity cls
+                in
+                  if vars < 0 then
+                    (err (nameSpan cn, "`" ^ nameText cn ^ "` cannot be derived for `" ^ nameText c ^ "`: its argument takes more " ^
+                                       "parameters than the type has (DeriveAnyClass)");
+                     NONE)
+                  else
+                    (addInstance ({id = C.instanceId (cls, tc), cls = cls, tycon = tc, vars = vars, ctx = [], derived = true, home = h},
+                                  nameSpan cn);
+                     SOME {id = C.instanceId (cls, tc), cls = cls, vars = vars, fields = [], dataCtx = [], span = nameSpan cn, home = h,
+                           tycon = tc, constrs = List.map derivedConstr cs, anyclass = true})
+                end
           in
             List.mapPartial
               (fn cn =>
                  let val cls = K.keyOf cn
                  in
                    if not (List.exists (fn d => d = cls) derivable) then
+                     if HsLanguage.has (languageOf h, HsLanguage.DeriveAnyClass) then anyclass (cn, cls)
+                     else
                      (err (nameSpan cn, "the class `" ^ nameText cn ^ "` cannot be derived: only Eq, Ord, Enum, Bounded, Show, " ^
                                         "Read and Ix can (10)");
                       NONE)
@@ -1832,11 +1853,19 @@ struct
                      (addInstance ({id = C.instanceId (cls, tc), cls = cls, tycon = tc, vars = length names, ctx = [], derived = true,
                                     home = h}, nameSpan cn);
                       SOME {id = C.instanceId (cls, tc), cls = cls, vars = length names, fields = fields, dataCtx = dataCtx, span = nameSpan cn,
-                            home = h, tycon = tc, constrs = List.map derivedConstr cs})
+                            home = h, tycon = tc, constrs = List.map derivedConstr cs, anyclass = false})
                  end)
               classes
           end
     end
+
+  (* the number of parameters a class's argument takes: 0 for a class of
+     types, 1 for one of type constructors as Functor *)
+  and classArity cls =
+    case C.findClass (#classes (!genv), cls) of
+      SOME {kind, ...} =>
+        let fun go k = case T.kindRepr k of T.KFun (_, r) => 1 + go r | _ => 0 in go kind end
+    | NONE => 0
 
   (* 10.1: the derived instances' contexts, the least that make every
      field's type an instance, by a fixpoint *)
@@ -1869,15 +1898,23 @@ struct
             let
               val changed =
                 List.foldl
-                  (fn ({id, cls, vars, fields, span, dataCtx, home = h, ...}, changed) =>
+                  (fn ({id, cls, vars, fields, span, dataCtx, home = h, anyclass, tycon, ...}, changed) =>
                      if List.exists (fn f => f = id) (!failed) then changed
                      else
                        let
-                         val ctx = simplify (dataCtx @ List.concat (List.map (fn f => reduce h {cls = cls, ty = f}) fields))
+                         (* DeriveAnyClass's: what the class's superclasses need at the
+                            instance's head, as GHC infers it where no method has a
+                            default signature of its own *)
+                         val supers = case C.findClass (#classes (!genv), cls) of SOME {supers, ...} => supers | NONE => []
+                         val headTy = T.apply (T.TCon tycon, List.tabulate (vars, fn i => T.TGen i))
+                         val wanted = if anyclass then List.map (fn s => {cls = s, ty = headTy}) supers
+                                      else List.map (fn f => {cls = cls, ty = f}) fields
+                         val ctx = simplify (dataCtx @ List.concat (List.map (reduce h) wanted))
                                    handle NoInstance p =>
                                      (failed := id :: !failed;
                                       err (span, "`" ^ T.nameOfKey cls ^ "` cannot be derived: no instance for `" ^
-                                                 T.showPred p ^ "`, which a field's type needs" ^
+                                                 T.showPred p ^ (if anyclass then "`, which its superclasses need at the type"
+                                                                 else "`, which a field's type needs") ^
                                                  (case T.spine (#ty p) of (T.TGen _, _ :: _) => ", a context that is not simple (R23)"
                                                                          | _ => ""));
                                       [])
@@ -2103,7 +2140,7 @@ struct
          HsDerive (D33's C) and checked as a user's (M14) *)
       val generated =
         List.mapPartial
-          (fn {id, cls, vars, span, home = h, tycon, constrs, ...} =>
+          (fn {id, cls, vars, span, home = h, tycon, constrs, anyclass, ...} =>
              if List.exists (fn f => f = id) underived then NONE      (* an instance that cannot be derived, said *)
              else
              case C.instanceById (#classes (!genv), id) of
@@ -2112,7 +2149,7 @@ struct
                    val (rigids, params) = instanceEvidence (span, i, List.tabulate (vars, fn k => "a" ^ Int.toString (k + 1)))
                    val file = "derived " ^ C.showInstance id ^ " in " ^ h
                  in
-                   case HsDerive.methods {cls = cls, constrs = constrs, entity = !preludeKey, file = file} of
+                   case (if anyclass then SOME [] else HsDerive.methods {cls = cls, constrs = constrs, entity = !preludeKey, file = file}) of
                      SOME ds => (home := h; checkMethods (h, span, cls, T.apply (T.TCon tycon, rigids), params, ds); SOME (h, id, ds))
                    | NONE => NONE
                  end

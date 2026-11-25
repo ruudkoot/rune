@@ -153,6 +153,29 @@ struct
                  | NONE => false,
                sharedTiers)
 
+  (* ---- the extensions' programs (the haskell2010 roadmap's track X):
+     tests/hs/ext, a suite of rhc's of the same kind, each program with the
+     names it asks for in its `.cargs` (-XNAME), in 98 mode until a 2010
+     program compiles (M12); no row of a table names them, so none is
+     pending, and all are make check's *)
+  val coversExt = ["covers:tests/hs/ext/*", "covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:rhc.build",
+                   "covers:rhc.plan"]
+  val rhcExt : Lang.suite =
+    {group = "hs/ext", lang = "tests/hs/ext/lang", errors = "tests/hs/ext/errors", accept = SOME "tests/hs/ext/accept",
+     suffixes = suffixes, mains = mains,
+     compilers = [("stack", "bin/rhc" ^ rhcFlags ^ " --target=stack", "hs"), ("register", "bin/rhc" ^ rhcFlags, "hs")],
+     errorCompilers = [("register", "bin/rhc", "hs")],
+     ways = rhcWays,
+     out = fn compiler => "\"$RUNE_TEST_RUN\"/hs-ext/c/" ^ compiler,
+     binary = fn name => name ^ "/prog.rbc", scratch = "hs-ext/",
+     writer = "register", writerWay = "register",
+     typecheck = SOME "bin/rhc --typecheck-only", stackDone = false, covers = coversExt,
+     compileTags = ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
+     wayTags = fn (w : Lang.way) => ["hs"],
+     needs = fn (_ : string) => Test.requires ["rhc"],
+     wayNeeds = fn _ => fn t => t,
+     selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = fn _ => fn _ => ["check"]}
+
   val capabilities =
     [{name = "rhc", probe = "test -x bin/rhc", hint = "run: make bin/rhc (rhc.build; docs/testing.md, rhc's tests)"},
      {name = "unprivileged", probe = "test \"$(id -u)\" -ne 0",
@@ -454,6 +477,7 @@ struct
       [Lang.tree rhc,
        Lang.tree rhcOwn2010,
        Lang.tree rhcShared2010,
+       Lang.tree rhcExt,
        Test.requires ["rhc"] (tagged (["nightly", "hs"] @ covers)
                                 (Test.describe "hs/jit" (List.map jit (Lang.programsOf (#lang rhc, suffixes, mains))))),
        Test.requires ["rhc", "jit"]

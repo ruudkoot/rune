@@ -806,19 +806,34 @@ struct
 
   val derivable = ["Eq", "Ord", "Enum", "Bounded", "Show", "Read", "Ix"]
 
+  (* the parameters a class's argument takes, by its kind: 0 for a class of
+     types, 1 for one of type constructors *)
+  fun classTakes (cls : T.id) =
+    case M.find (!classKinds, T.idKey cls) of
+      SOME k => let fun go (T.KFun (_, r)) = 1 + go r | go _ = 0 in go k end
+    | NONE => 0
+
   fun derived (ds : tdecl list) =
     let
       (* what is to be derived: the class, the type constructor, its
          arity and constructors, where *)
-      fun wanted (TData {id, deriv = SOME (A.Deriv (_, _, cs)), params, cons = cs', cx, span, ...}) =
+      fun wanted (TData {id, deriv = SOME (A.Deriv (_, _, cs)), params, cons = cs', cx, span, module, ...}) =
             List.map
               (fn c =>
                  let
                    val cls = nameOf c
+                   val stock = C.isStd cls andalso List.exists (fn n => n = plain cls) derivable
+                   (* DeriveAnyClass: any other class, at the type less the
+                      parameters its argument takes, with no method of its own *)
+                   val anyclass = not stock andalso HsLanguage.has (languageOf module, HsLanguage.DeriveAnyClass)
                    val () =
-                     if C.isStd cls andalso List.exists (fn n => n = plain cls) derivable then ()
+                     if stock orelse anyclass then ()
                      else refuse (spanOfName c, "the class `" ^ text c ^ "` cannot be derived: only Eq, Ord, Enum, Bounded, " ^
                                                 "Show, Read and Ix can (cls.derive.user)")
+                   val takes = if anyclass then classTakes cls else 0
+                   val () = if takes <= length params then ()
+                            else refuse (spanOfName c, "`" ^ text c ^ "` takes a type of more parameters than `" ^ plain id ^
+                                                       "` has (cls.derive.anyclass)")
                    val arities = List.map (fn k => #arity (valOf (M.find (!cons, T.idKey (nameOf (#1 (conArgs k)))))))
                                    cs'
                    val enumeration = List.all (fn a => a = 0) arities
@@ -834,8 +849,8 @@ struct
                                                           "(cls.derive.impossible)")
                      | _ => ()
                  in
-                   {cls = cls, tycon = id, arity = length params, cx = cx, params = params,
-                    cons = List.map (fn k => nameOf (#1 (conArgs k))) cs', span = spanOfName c}
+                   {cls = cls, tycon = id, arity = length params - takes, cx = cx, params = params,
+                    cons = List.map (fn k => nameOf (#1 (conArgs k))) cs', span = spanOfName c, anyclass = anyclass}
                  end)
               cs
         | wanted _ = []
@@ -859,12 +874,17 @@ struct
       (* the least context: each field's type in the class, with the data
          type's own context (10.1's cx), reduced to predicates on the
          type's variables (dec.ctx.derive.simple) *)
-      fun contextOf {cls, tycon, arity, cons = ks, span, cx, params} =
+      fun contextOf {cls, tycon, arity, cons = ks, span, cx, params, anyclass} =
         let
           val kinds = List.take (argKinds (getOpt (tyconKind tycon, T.Star)), arity)
           val vs = List.map T.newTVar kinds
           val ts = Vector.fromList vs
-          val fieldTys = List.concat (List.map (fn k => List.map (T.inst ts) (#args (valOf (M.find (!cons, T.idKey k))))) ks)
+          (* the fields' types, at the variables; none for DeriveAnyClass,
+             whose head may take fewer variables than the fields name *)
+          val fieldTys = if anyclass then []
+                         else List.concat (List.map (fn k => List.map (T.inst ts) (#args (valOf (M.find (!cons, T.idKey k))))) ks)
+          (* the instance's head at the fresh variables *)
+          val head = List.foldl (fn (v, f) => T.TAp (f, v)) (T.TCon {id = tycon, kind = getOpt (tyconKind tycon, T.Star)}) vs
           (* a predicate with the type's variables as its parameters, a, b *)
           fun shown (T.IsIn (d, t)) =
             T.showPred (T.IsIn (d, abstract (List.mapPartial (fn T.TVar v => SOME v | _ => NONE) vs) t))
@@ -877,7 +897,12 @@ struct
             | NONE => refuse (span, "the type variable `" ^ name ^ "` is not a parameter of the declaration " ^
                                     "(dec.data.vars.ctx)")
           val dataCtx = List.map (fn (c, t) => T.IsIn (nameOf c, convert var t)) (predsOf cx)
-          val reduced = C.reduce (List.map (fn t => T.IsIn (cls, t)) fieldTys @ dataCtx)
+          (* what must hold: each field's type in the class (10.1), or, for
+             DeriveAnyClass, the class's superclasses at the head, as GHC
+             infers it where no method has a default signature *)
+          val needed = if anyclass then List.map (fn s => T.IsIn (s, head)) (C.supers cls)
+                       else List.map (fn t => T.IsIn (cls, t)) fieldTys @ dataCtx
+          val reduced = C.reduce needed
                         handle C.NoInstance p =>
                           refuse (span, "`" ^ plain cls ^ "` cannot be derived for `" ^ plain tycon ^ "`: no instance " ^
                                         shown p ^ " (cls.derive.impossible)")

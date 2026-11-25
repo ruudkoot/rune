@@ -37,14 +37,19 @@ sig
      agree on them. *)
   datatype feature =
       CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
+    | DeriveAnyClass             (* `deriving` of a class chapter 11 does not name, as an instance of no method *)
+    | DeriveFunctor              (* `deriving Functor`, `fmap` over a type's last parameter *)
+    | DerivingStrategies         (* `deriving stock`, `anyclass` or `newtype`, and several `deriving` clauses *)
     | DoAndIfThenElse            (* `then` and `else` after a semicolon (2010's 3.14) *)
     | EmptyDataDecls             (* a data declaration without constructors (2010's 4.2.1) *)
+    | EmptyDataDeriving          (* Eq, Ord, Read and Show derived for a type without constructors *)
     | ForeignFunctionInterface   (* `foreign` declarations (2010's chapter 8) *)
     | GreatestFixpointNames      (* a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
+    | StandaloneDeriving         (* `deriving instance cx => C t`, a derived instance apart from its type *)
 
   (* A step of a setting: a feature turned on, or off. *)
   datatype step =

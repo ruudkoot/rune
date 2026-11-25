@@ -5,14 +5,19 @@ struct
 
   datatype feature =
       CycleDefaultScc
+    | DeriveAnyClass
+    | DeriveFunctor
+    | DerivingStrategies
     | DoAndIfThenElse
     | EmptyDataDecls
+    | EmptyDataDeriving
     | ForeignFunctionInterface
     | GreatestFixpointNames
     | HierarchicalModules
     | NPlusKPatterns
     | PatternGuards
     | RelaxedPolyRec
+    | StandaloneDeriving
 
   datatype step = On of feature | Off of feature
 
@@ -25,14 +30,19 @@ struct
   fun featureName f =
     case f of
       CycleDefaultScc => "--cycle-default=scc"
+    | DeriveAnyClass => "DeriveAnyClass"
+    | DeriveFunctor => "DeriveFunctor"
+    | DerivingStrategies => "DerivingStrategies"
     | DoAndIfThenElse => "DoAndIfThenElse"
     | EmptyDataDecls => "EmptyDataDecls"
+    | EmptyDataDeriving => "EmptyDataDeriving"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | NPlusKPatterns => "NPlusKPatterns"
     | PatternGuards => "PatternGuards"
     | RelaxedPolyRec => "RelaxedPolyRec"
+    | StandaloneDeriving => "StandaloneDeriving"
 
   fun editionName Haskell98 = "Haskell98"
     | editionName Haskell2010 = "Haskell2010"
@@ -40,8 +50,9 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [CycleDefaultScc, DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface, GreatestFixpointNames,
-                HierarchicalModules, NPlusKPatterns, PatternGuards, RelaxedPolyRec]
+      val fs = [CycleDefaultScc, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DoAndIfThenElse, EmptyDataDecls,
+                EmptyDataDeriving, ForeignFunctionInterface, GreatestFixpointNames, HierarchicalModules, NPlusKPatterns,
+                PatternGuards, RelaxedPolyRec, StandaloneDeriving]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -84,7 +95,8 @@ struct
   (* the features a name of GHC's that rhc implements names; rhc's own
      have no name a pragma writes (D8), nor has HierarchicalModules, which
      is no name of GHC's (D4) *)
-  val named = [DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface, NPlusKPatterns, PatternGuards, RelaxedPolyRec]
+  val named = [DeriveAnyClass, DeriveFunctor, DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving,
+               ForeignFunctionInterface, NPlusKPatterns, PatternGuards, RelaxedPolyRec, StandaloneDeriving]
 
   fun read name =
     case List.find (fn e => editionName e = name) [Haskell98, Haskell2010] of
