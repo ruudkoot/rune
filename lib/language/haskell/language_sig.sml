@@ -137,6 +137,16 @@ sig
      case-sensitive. *)
   val read : string -> reading
 
+  (* `replay (base, written)` is GHC's resolution of the names `written`,
+     in order, over the names `base`, whatever rhc makes of them.
+
+     A name or its `No` form is its canonical name turned on, at once with
+     what it implies, or off, what it implied staying; an edition, a mode of
+     Safe Haskell or a name rhc does not know is no step. It is what
+     `resolve` does over an edition's own names, and what E13's model of GHC
+     does, which hs/language/resolution holds to GHC's answers. *)
+  val replay : string list * string list -> string list
+
   (* `deprecation name` is the warning GHC gives where `name` is written,
      where GHC deprecates its form. *)
   val deprecation : string -> string option

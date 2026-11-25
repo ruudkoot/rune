@@ -382,6 +382,20 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   lex or parse gives one such line. Errors in the library are not shown.
 - A command line rhc does not take is `rhc: MESSAGE` and `rhc --help says
   what rhc takes`, status 1.
+- A refusal of a construct that a feature or an extension would allow is
+  followed by a hint line, `hint: ...`, in every module (the haskell2010
+  roadmap's D11): what would allow it, GHC's name, one, any of several or
+  all of several, which rhc does not support where it does not, and how to
+  turn it on: in a module of Haskell 2010 a `LANGUAGE` pragma or `-X`, in
+  one of Haskell 98 `-X` on the command line or `-XHaskell2010`, never a
+  pragma, which such a module's header does not read. The first line is
+  what it was; a hint is given only where rhc refuses already. rhc hints at
+  n+k patterns, pattern guards, `then` and `else` after a semicolon, a data
+  declaration with no constructors, `foreign import`, dotted module names
+  and 4.5.1's signatures (R21), and at tuple sections, `\case`, an
+  existential's `forall`, GADT syntax, record wildcards, deriving
+  strategies, standalone deriving, `via`, the classes only an extension
+  derives, and contexts and instance heads of other forms.
 - A warning is a line `FILE:LINE:COL: warning: MESSAGE`, or `rhc: warning:
   MESSAGE` of the command line, on standard error, before the errors; rhc
   gives them of a module's header alone, in a module whose edition is not

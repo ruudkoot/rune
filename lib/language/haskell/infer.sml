@@ -149,6 +149,9 @@ struct
      its own module's *)
   val languages : HsLanguage.t M.map ref = ref M.empty
   fun languageOf h = getOpt (M.find (!languages, h), HsLanguage.ofEdition HsLanguage.Haskell98)
+  (* a refusal of a construct that `wants` would allow in the module `h`:
+     its message, and the hint after it (the haskell2010 roadmap's D11) *)
+  fun hinted (h, msg, wants) = msg ^ "\n" ^ HsLanguage.hint (languageOf h, wants)
   val defaultsOf : (T.ty list * bool) M.map ref = ref M.empty   (* a module's default list, and whether written *)
   val fixityOfKey : (string -> (A.fixity * int) option) ref = ref (fn _ => NONE)
   val crossFixings : (string * string * HsSource.span * int) list ref = ref []   (* home, fixing module, where, variable *)
@@ -1246,9 +1249,11 @@ struct
                ((s0, _, sp0), b0) :: rest =>
                  List.app (fn ((s, _, _), b) =>
                              if sameContext (#ctx s0, #ctx s) then ()
-                             else once (sp0, "the signatures of `" ^ nameText (bname b0) ^ "` and `" ^
-                                             nameText (bname b) ^ "`, one declaration group, have contexts that differ, which " ^
-                                             "4.5.2 requires to be identical up to renaming (R21)"))
+                             else once (sp0, hinted (bhome b0,
+                                                     "the signatures of `" ^ nameText (bname b0) ^ "` and `" ^
+                                                     nameText (bname b) ^ "`, one declaration group, have contexts that " ^
+                                                     "differ, which 4.5.2 requires to be identical up to renaming (R21)",
+                                                     HsLanguage.One "RelaxedPolyRec")))
                    rest
              | [] => ())
           (HsScc.sccs (keys, deps))
@@ -1743,8 +1748,8 @@ struct
           SOME n =>
             (case K.find (#tycons (!genv), K.keyOf n) of
                SOME {synonym = SOME _, ...} =>
-                 raise Fail (span, "an instance at the type synonym `" ^ nameText n ^ "`, where an instance is at a data type " ^
-                                   "or a newtype (4.3.2)")
+                 raise Fail (span, hinted (!home, "an instance at the type synonym `" ^ nameText n ^ "`, where an instance " ^
+                                                  "is at a data type or a newtype (4.3.2)", HsLanguage.One "TypeSynonymInstances"))
              | _ => ())
         | NONE => ()
       val names = K.tyVars t
@@ -1756,8 +1761,10 @@ struct
       case h of
         T.TCon tc =>
           if distinct andalso length args = length names then (tc, names)
-          else raise Fail (span, "an instance's type is a type constructor applied to distinct type variables (4.3.2)")
-      | _ => raise Fail (span, "an instance's type is a type constructor applied to distinct type variables (4.3.2)")
+          else raise Fail (span, hinted (!home, "an instance's type is a type constructor applied to distinct type " ^
+                                                "variables (4.3.2)", HsLanguage.One "FlexibleInstances"))
+      | _ => raise Fail (span, hinted (!home, "an instance's type is a type constructor applied to distinct type variables " ^
+                                              "(4.3.2)", HsLanguage.One "FlexibleInstances"))
     end
 
   fun writtenInstance (h, A.D ({span, ...}, A.DInstance (cx, c, t, _))) =
@@ -1765,8 +1772,10 @@ struct
            val cls = K.keyOf c
            val (tc, names) = instanceHead (span, t)
            val () = case K.find (#tycons (!genv), tc) of
-                      SOME {synonym = SOME _, ...} => raise Fail (span, "an instance at the type synonym `" ^ T.nameOfKey tc ^
-                                                                         "`, where an instance is at a data type or newtype (4.3.2)")
+                      SOME {synonym = SOME _, ...} =>
+                        raise Fail (span, hinted (h, "an instance at the type synonym `" ^ T.nameOfKey tc ^ "`, where an " ^
+                                                     "instance is at a data type or newtype (4.3.2)",
+                                                  HsLanguage.One "TypeSynonymInstances"))
                     | _ => ()
            val vars = ref M.empty
            val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = vars}
@@ -1795,6 +1804,19 @@ struct
       {name = n, arity = arity, fields = fields, isInfix = isInf, fixity = getOpt (!fixityOfKey (nameKey n), (A.Infixl, 9))}
     end
 
+  (* what would derive a class rhc does not: GHC's deriving extensions,
+     and for any other class DeriveAnyClass or a newtype's
+     GeneralizedNewtypeDeriving *)
+  fun derivers cls =
+    case cls of
+      "Functor" => HsLanguage.One "DeriveFunctor"
+    | "Foldable" => HsLanguage.One "DeriveFoldable"
+    | "Traversable" => HsLanguage.AllOf ["DeriveTraversable", "DeriveFunctor", "DeriveFoldable"]
+    | "Data" => HsLanguage.One "DeriveDataTypeable"
+    | "Generic" => HsLanguage.One "DeriveGeneric"
+    | "Lift" => HsLanguage.One "DeriveLift"
+    | _ => HsLanguage.AnyOf ["DeriveAnyClass", "GeneralizedNewtypeDeriving"]
+
   fun derivedInstances (h, A.D ({span, ...}, x)) =
     let
       val parts =
@@ -1821,8 +1843,8 @@ struct
                  let val cls = K.keyOf cn
                  in
                    if not (List.exists (fn d => d = cls) derivable) then
-                     (err (nameSpan cn, "the class `" ^ nameText cn ^ "` cannot be derived: only Eq, Ord, Enum, Bounded, Show, " ^
-                                        "Read and Ix can (10)");
+                     (err (nameSpan cn, hinted (h, "the class `" ^ nameText cn ^ "` cannot be derived: only Eq, Ord, Enum, " ^
+                                                   "Bounded, Show, Read and Ix can (10)", derivers (nameText cn)));
                       NONE)
                    else if (cls = preludeClass "Enum") andalso not enumeration then
                      (err (nameSpan cn, "`Enum` is derived only for an enumeration, a type whose constructors take no field (10.2)"); NONE)

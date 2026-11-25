@@ -1,0 +1,3 @@
+Main.hs:2:10: error: expected `=` in a `data` declaration, found `where`
+hint: `GADTs` would allow it, which rhc does not support
+status 1

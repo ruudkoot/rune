@@ -1429,7 +1429,13 @@ names of `tests/hs/language/names.tsv`, and the `No` form of each
 extension, as `-X` to `bin/rhc --dump-ast` of a module of 2010: what is
 supported or inert is taken, with its canonical name on (a supported `No`
 form's off), what is not supported is refused so, and a name of no row as
-unknown. `hs/language/prints/NAME` compiles each module of
+unknown. `hs/language/resolution` compiles HsLanguage alone with
+`tests/hs/language/resolution.sml` on lib/test/unit and holds its
+resolution, GHC's replay of names over an edition's, to E13's 18 captures
+of GHC 9.4.7's `:show language` (the modifiers a command line shows against
+the edition it names, implications and a later `No` among them). The cases
+`hint98-*` and `hint2010-*` hold D11's hints, a line after the refusal,
+naming `-X` or the edition in a module of 98. `hs/language/prints/NAME` compiles each module of
 `tests/hs/language/prints`, whose language its pragmas give, and its
 `--print` and `--print-layout`, to the same bytes, at level 2: the
 printers keep the header's pragmas (D6).

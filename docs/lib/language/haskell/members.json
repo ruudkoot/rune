@@ -2612,6 +2612,13 @@
     },
     {
      "kind": "val",
+     "name": "replay",
+     "spec": "val replay : string list * string list -> string list",
+     "doc": "`replay (base, written)` is GHC's resolution of the names `written`,\nin order, over the names `base`, whatever rhc makes of them.\n\nA name or its `No` form is its canonical name turned on, at once with\nwhat it implies, or off, what it implied staying; an edition, a mode of\nSafe Haskell or a name rhc does not know is no step. It is what\n`resolve` does over an edition's own names, and what E13's model of GHC\ndoes, which hs/language/resolution holds to GHC's answers.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-replay"
+    },
+    {
+     "kind": "val",
      "name": "deprecation",
      "spec": "val deprecation : string -> string option",
      "doc": "`deprecation name` is the warning GHC gives where `name` is written,\nwhere GHC deprecates its form.\n\n",

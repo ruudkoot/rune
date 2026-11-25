@@ -32,7 +32,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_IFACE`](sig/HS_IFACE.md) | 6 | 6 | 100% | 4 | 4 |
 | [`HS_INFER`](sig/HS_INFER.md) | 13 | 13 | 100% | 9 | 9 |
 | [`HS_KINDS`](sig/HS_KINDS.md) | 10 | 10 | 100% | 8 | 8 |
-| [`HS_LANGUAGE`](sig/HS_LANGUAGE.md) | 28 | 28 | 100% | 19 | 19 |
+| [`HS_LANGUAGE`](sig/HS_LANGUAGE.md) | 29 | 29 | 100% | 20 | 20 |
 | [`HS_LAYOUT`](sig/HS_LAYOUT.md) | 13 | 13 | 100% | 11 | 11 |
 | [`HS_LEXER`](sig/HS_LEXER.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_LIBRARY_NAMES`](sig/HS_LIBRARY_NAMES.md) | 5 | 5 | 100% | 3 | 3 |
@@ -50,7 +50,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_TOKEN`](sig/HS_TOKEN.md) | 9 | 9 | 100% | 5 | 5 |
 | [`HS_TYPES`](sig/HS_TYPES.md) | 43 | 43 | 100% | 29 | 29 |
 | [`HS_USAGE`](sig/HS_USAGE.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 535 | 535 | 100% | 348 | 348 |
+| **all** | 536 | 536 | 100% | 349 | 349 |
 
 ## Members a signature describes
 
@@ -59,7 +59,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-44 structures have a page, with 535 members, of which 535 (100%) are described by a signature.
+44 structures have a page, with 536 members, of which 536 (100%) are described by a signature.
 
 ## Examples that are run
 

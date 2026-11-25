@@ -279,8 +279,8 @@ struct
      (* a module's language (the haskell2010 roadmap's M4; tests/hs/language) *)
      one ("HG01", "language", "the 98 rule dropped: a module of Haskell 98 reads every name of its header, and refuses one " ^
                    "rhc does not know, which it must leave unread (the haskell2010 roadmap's D6)",
-          "language.sml", "val header = if e = Haskell98 then [] else List.foldl one [] names",
-          "val header = List.foldl one [] names", ["hs/language/cases/npk-98rule"]),
+          "language.sml", "if e = Haskell98 then ([], NONE, []) else List.foldl one ([], NONE, []) names",
+          "List.foldl one ([], NONE, []) names", ["hs/language/cases/npk-98rule"]),
      rhc ("HG02", "units", "a unit's key without its members' languages: a unit made under one setting is taken under " ^
                    "another of the same texts (the haskell2010 roadmap's D9)",
           "driver.sml", ", HsLanguage.key (#language f))", ", \"\")", ["hs/language/edits/p09-cmdline"])]

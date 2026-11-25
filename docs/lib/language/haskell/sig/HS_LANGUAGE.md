@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 28 of 28 entries documented |
+| Documentation | 29 of 29 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/language\_sig.sml](../../../../../lib/language/haskell/language_sig.sml) |
 
@@ -100,6 +100,7 @@ sig
     | <a href="#con-notsupported">NotSupported</a> of string * string
     | <a href="#con-unknown">Unknown</a> of string list
   val <a href="#val-read">read</a> : string -&gt; reading
+  val <a href="#val-replay">replay</a> : string list * string list -&gt; string list
   val <a href="#val-deprecation">deprecation</a> : string -&gt; string option
   val <a href="#val-refusal">refusal</a> : string * string -&gt; string option
   datatype <a href="#type-wants">wants</a> =
@@ -355,6 +356,21 @@ val read : string -> reading
 
 `read name` is what `name` means, as it is written: names are
 case-sensitive.
+
+### <a name="val-replay"></a>`replay`
+
+```sml
+val replay : string list * string list -> string list
+```
+
+`replay (base, written)` is GHC's resolution of the names `written`,
+in order, over the names `base`, whatever rhc makes of them.
+
+A name or its `No` form is its canonical name turned on, at once with
+what it implies, or off, what it implied staying; an edition, a mode of
+Safe Haskell or a name rhc does not know is no step. It is what
+[`resolve`](#val-resolve) does over an edition's own names, and what E13's model of GHC
+does, which hs/language/resolution holds to GHC's answers.
 
 ### <a name="val-deprecation"></a>`deprecation`
 

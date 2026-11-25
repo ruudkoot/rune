@@ -22,6 +22,7 @@
 - `rename` (val): [HS_RENAME](../sig/HS_RENAME.md#val-rename)
 - `renamed` (type): [HS_RENAME](../sig/HS_RENAME.md#type-renamed)
 - `renumber` (val): [HS_INFER](../sig/HS_INFER.md#val-renumber), [HS_TYPES](../sig/HS_TYPES.md#val-renumber)
+- `replay` (val): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-replay)
 - `replayRules` (val): [HS_LINT](../sig/HS_LINT.md#val-replayrules)
 - `Report` (con): [HS_MATCH](../sig/HS_MATCH.md#con-report)
 - `report` (type): [HS_LINT](../sig/HS_LINT.md#type-report)

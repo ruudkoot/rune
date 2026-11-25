@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_LANGUAGE`](../sig/HS_LANGUAGE.md) |
 | Status | required |
-| Members | 28 |
+| Members | 29 |
 | Tests | not listed |
 | Source | [lib/language/haskell/language.sml](../../../../../lib/language/haskell/language.sml) |
 
@@ -46,6 +46,7 @@ What each means is on [`HS_LANGUAGE`](../sig/HS_LANGUAGE.md); the types are this
 | val | [`ofSetting`](../sig/HS_LANGUAGE.md#val-ofsetting) | `setting -> t` |
 | val | [`read`](../sig/HS_LANGUAGE.md#val-read) | `string -> reading` |
 | val | [`refusal`](../sig/HS_LANGUAGE.md#val-refusal) | `string * string -> string option` |
+| val | [`replay`](../sig/HS_LANGUAGE.md#val-replay) | `string list * string list -> string list` |
 | val | [`resolve`](../sig/HS_LANGUAGE.md#val-resolve) | `edition * step list -> t` |
 | val | [`same`](../sig/HS_LANGUAGE.md#val-same) | `t * t -> bool` |
 | val | [`settingKey`](../sig/HS_LANGUAGE.md#val-settingkey) | `setting -> string` |

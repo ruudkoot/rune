@@ -253,10 +253,11 @@ struct
   (* GHC's replay of steps (flattenExtensionFlags, setExtensionFlag'): a
      name turned on is in the set, and then each it implies, at that point,
      recursively; one turned off is out, and what it implied stays *)
+  fun turn ((true, n), s) = List.foldl turn (if member (n, s) then s else n :: s) (impliedBy n)
+    | turn ((false, n), s) = List.filter (fn m => m <> n) s
+
   fun resolve (e, steps) =
     let
-      fun turn ((true, n), s) = List.foldl turn (if member (n, s) then s else n :: s) (impliedBy n)
-        | turn ((false, n), s) = List.filter (fn m => m <> n) s
       fun step (On f, s) = turn ((true, featureName f), s)
         | step (Off f, s) = turn ((false, featureName f), s)
         | step (Written w, s) = turn (w, s)
@@ -286,6 +287,9 @@ struct
         else NONE
 
   fun useOf name = Option.map (fn (on, r : row) => if on then #on r else #off r) (formOf name)
+
+  fun replay (base, written) =
+    sorted (List.foldl (fn (n, s) => case formOf n of SOME (on, r) => turn ((on, #canonical r), s) | NONE => s) base written)
 
   val ghcEditions = ["GHC2021", "GHC2024"]
   val markers = ["Trustworthy", "Unsafe"]

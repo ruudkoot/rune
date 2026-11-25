@@ -1,0 +1,3 @@
+Main.hs:2:9: error: a class assertion on a type that is neither a type variable nor one applied, in parentheses (`Eq`)
+hint: `FlexibleContexts` would allow it, which rhc does not support
+status 1

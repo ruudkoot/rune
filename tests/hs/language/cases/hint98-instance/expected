@@ -1,0 +1,3 @@
+Main.hs:3:13: error: an instance head whose arguments are not type variables
+hint: `FlexibleInstances` would allow it, which rhc does not support
+status 1

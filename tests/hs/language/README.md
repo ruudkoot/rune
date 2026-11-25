@@ -21,6 +21,9 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `options-*` | `OPTIONS_GHC` and `OPTIONS`: `-X` read in order among the LANGUAGE pragmas, an edition among them; `-cpp` as CPP; other flags warned of in a module of 2010 and unread in one of 98 |
 | `misplaced-2010` | a LANGUAGE pragma after the header, warned of in a module of 2010 |
 | `dump-mixed` | `--dump-language` of a program of both editions |
+| `implications` | inert names implying names rhc does not support, which stand in the set and set no feature (C4) |
+| `hint98-*` | D11's hint in a module of Haskell 98, naming `-X` or the edition, at each 2010 construct it refuses, and at contexts, instance heads and instances at a synonym |
+| `hint2010-*` | D11's hint in a module of Haskell 2010: n+k patterns, and E5's probes of extensions rhc does not support |
 
 The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`). `names.tsv` is the closed table
 as rhc classes it, which `hs/language/names` holds rhc to, name by name; `prints/NAME` a module whose `--print` and

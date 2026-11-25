@@ -32,6 +32,10 @@
      supported No form off; one not supported is refused as such; an
      edition and a marker of Safe Haskell are taken; and a name of no row is
      refused as unknown (D4, D7).
+   - `hs/language/resolution`: HsLanguage's resolution, compiled alone
+     with tests/hs/language/resolution.sml on lib/test/unit, held to E13's
+     captures of GHC's `:show language`: the modifiers of a command line
+     against the edition it names (D5).
    - `hs/language/prints/NAME`: each module of tests/hs/language/prints,
      whose language its header's pragmas give, printed by `--print` and by
      `--print-layout`, each print compiled to the bytes the module compiles
@@ -354,6 +358,27 @@ struct
       refused ("NoSuchExtension", "which rhc does not know")
     end
 
+  (* ---- resolution against GHC's (D5) ---- *)
+
+  fun resolution () =
+    let
+      val d = out ^ "/resolution"
+      val () = (rmTree d; mkdirs d)
+      val sources = ["lib/language/haskell/language_sig.sml", "lib/language/haskell/language.sml",
+                     "tests/hs/language/resolution.sml"]
+      val rbc = d ^ "/resolution.rbc"
+      val log = d ^ "/resolution.compile"
+      val ran = d ^ "/resolution.out"
+    in
+      if exec {cmd = [fromRoot "bin/rune", "--library", "test/unit"] @ List.map fromRoot sources @ ["-o", rbc],
+               dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 600} <> 0
+      then fail ("hs/language/resolution: the test does not compile: " ^ firstLine log)
+      else if exec {cmd = [fromRoot "bin/runevm", rbc], dir = NONE, stdin = "", stdout = ran, stderr = ran, timeout = 300} = 0
+      then ()
+      else fail ("hs/language/resolution: " ^ String.concatWith "; " (List.filter (fn l => not (String.isPrefix "PASS " l))
+                                                                                  (lines (read ran))))
+    end
+
   (* ---- the printers (D6) ---- *)
 
   fun printNames () =
@@ -392,6 +417,7 @@ struct
   (* ---- the tree ---- *)
 
   val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*", "covers:tests/hs/language/*",
+                "covers:lib/test/unit/*",
                 "covers:tests/runner/hslanguage.sml", "covers:rhc.build", "covers:rhc.plan"]
 
   fun tree () =
@@ -400,7 +426,8 @@ struct
       val cases = List.map (fn c => Tools.job ("cases/" ^ c, ["hs-language-case", c], [], 500, 900)) (caseNames ())
       val edits = List.map (fn p => Tools.job ("edits/" ^ p, ["hs-language-edits", p], [], 600, 1800)) (programNames ())
       val prints = List.map (fn p => Tools.job ("prints/" ^ p, ["hs-language-print", p], [], 500, 900)) (printNames ())
-      val names = [Tools.job ("names", ["hs-language-names"], [], 500, 1800)]
+      val names = [Tools.job ("names", ["hs-language-names"], [], 500, 1800),
+                   Tools.job ("resolution", ["hs-language-resolution"], [], 500, 900)]
     in
       tagged (["hs"] @ covers)
         (Test.requires ["rhc"]
@@ -413,5 +440,6 @@ struct
     | ["hs-language-edits", name] => SOME (fn () => editsOne name)
     | ["hs-language-print", name] => SOME (fn () => printOne name)
     | ["hs-language-names"] => SOME namesJob
+    | ["hs-language-resolution"] => SOME resolution
     | _ => NONE
 end
