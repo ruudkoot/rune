@@ -256,9 +256,19 @@ void ms_int_arith(Masm *m, int op, AsmLabel *slow);                /* R_S0 := R_
 /* R(d) := R(x) op R(y) for MS_ADD and MS_SUB of ints whose words the
    section vouches for in their homes (ms_imm_trusted), to slow on overflow:
    x and y read where they are and d written there, R_S0 the one scratch
-   (M6); x and y unchanged on the way to slow */
+   (M6); x and y unchanged on the way to slow. With slow NULL, modulo the
+   int's bits and no test (int_add_wrap, int_sub_wrap). */
 void ms_int_addsub_homes(Masm *m, int op, int32_t d, int32_t x, int32_t y, AsmLabel *slow);
 void ms_int_neg(Masm *m, AsmLabel *slow);                          /* R_S0 := ~R_S0, to slow on overflow */
+#ifndef RUNE_INT64
+/* An int modulo its bits, 63 of them (the haskell2010 roadmap's D21 and
+   D22): R_S0 := R_S0 op R_S1 for MS_ADD, MS_SUB, MS_MUL, MS_AND, MS_OR and
+   MS_XOR, with no test; the negation, and the complement. (Where an int
+   keeps 64 bits, RUNE_INT64, the primitives' C does them.) */
+void ms_int_wrap_arith(Masm *m, int op);
+void ms_int_wrap_neg(Masm *m);
+void ms_int_not(Masm *m);
+#endif
 void ms_int_to_char(Masm *m, AsmLabel *slow);                      /* the int in R_S0 as a char: to slow where it is not 0 to 255 */
 void ms_word_arith(Masm *m, int op, AsmLabel *slow);               /* R_S0 := R_S0 op R_S1 for words: modulo the word size, or to slow where the result is no immediate */
 void ms_word_not(Masm *m, AsmLabel *slow);                         /* R_S0 := notb R_S0 */

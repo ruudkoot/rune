@@ -691,6 +691,18 @@ int vm_intinf_to_int64(VM *vm, Value x, int64_t *out, const char *prim) {
     big_free(&a);
     return fits;
 }
+uint64_t vm_intinf_low64(VM *vm, Value x, const char *prim) {
+    if (val_is_imm(x)) return (uint64_t)val_imm(x);
+    int neg;
+    uint64_t bits;
+    Obj *pair = large_pair(vm, x, &neg, &bits, prim);
+    Obj *s = val_ptr(obj_field(pair, 1));
+    const unsigned char *bytes = (const unsigned char *)obj_bytes(s);
+    uint32_t length = obj_len(s);
+    uint64_t m = 0;
+    for (uint32_t i = 0; i < length && i < 8; i++) m |= (uint64_t)bytes[i] << (8 * i);
+    return neg ? 0 - m : m;
+}
 int vm_intinf_is_zero(VM *vm, Value x, const char *prim) {
     if (val_is_imm(x)) return val_imm(x) == 0;
     int neg;

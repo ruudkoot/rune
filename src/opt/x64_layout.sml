@@ -195,6 +195,29 @@ struct
   fun intToChar line slow =
     (line ("cmp $511, %rax");
      line ("ja " ^ slow))
+  fun intWrapAdd line slow =
+    (line ("lea -1(%rax), %rax");
+     line ("add %rcx, %rax"))
+  fun intWrapSub line slow =
+    (line ("sub %rcx, %rax");
+     line ("lea 1(%rax), %rax"))
+  fun intWrapMul line slow =
+    (line ("shr $1, %rcx");
+     line ("lea -1(%rax), %rax");
+     line ("imul %rcx, %rax");
+     line ("lea 1(%rax), %rax"))
+  fun intWrapNeg line slow =
+    (line ("neg %rax");
+     line ("add $2, %rax"))
+  fun intAnd line slow =
+    (line ("and %rcx, %rax"))
+  fun intOr line slow =
+    (line ("or %rcx, %rax"))
+  fun intXor line slow =
+    (line ("xor %rcx, %rax");
+     line ("lea 1(%rax), %rax"))
+  fun intNot line slow =
+    (line ("neg %rax"))
   fun wordAdd line slow =
     (line ("lea -1(%rax), %rax");
      line ("add %rcx, %rax"))

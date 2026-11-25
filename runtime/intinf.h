@@ -43,6 +43,8 @@ Value vm_intinf_negate(VM *vm, Value a, const char *prim);
 Value vm_intinf_of_int64(VM *vm, int64_t i);
 /* 1 and *out where the number fits 64 bits */
 int vm_intinf_to_int64(VM *vm, Value a, int64_t *out, const char *prim);
+/* the number modulo 2^64, its low bits in two's complement */
+uint64_t vm_intinf_low64(VM *vm, Value a, const char *prim);
 int vm_intinf_is_zero(VM *vm, Value a, const char *prim);
 /* whether a valid value is an immediate */
 int vm_intinf_check_value(VM *vm, Value a, const char *prim);

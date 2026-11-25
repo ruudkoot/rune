@@ -203,11 +203,12 @@ over their argument, are not in the list.
 
 ## Primitives done inline
 
-`fastPrim` in `x64.sml` (`runeopt --inlined`) does the common case of 59
+`fastPrim` in `x64.sml` (`runeopt --inlined`) does the common case of 73
 primitives:
 
 * the arithmetic and comparisons of ints, words, reals and chars, and the
-  conversions between them;
+  conversions between them, and an int's arithmetic modulo its bits and its
+  bit operations (Haskell's `Int`);
 * `=` on two values that are neither pointers nor reals;
 * `!` and `:=`;
 * the length and elements of strings, vectors and arrays.

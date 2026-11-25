@@ -440,7 +440,22 @@ struct
     ("thunk_blackhole", 434, 1),
     ("thunk_self_update", 435, 1),
     ("any_check", 436, 1),
-    ("thunk_selector", 437, 3)
+    ("thunk_selector", 437, 3),
+    ("int_add_wrap", 438, 2),
+    ("int_sub_wrap", 439, 2),
+    ("int_mul_wrap", 440, 2),
+    ("int_neg_wrap", 441, 1),
+    ("int_abs_wrap", 442, 1),
+    ("int_quot_wrap", 443, 2),
+    ("int_div_wrap", 444, 2),
+    ("intinf_to_int_wrap", 445, 1),
+    ("int_andb", 446, 2),
+    ("int_orb", 447, 2),
+    ("int_xorb", 448, 2),
+    ("int_notb", 449, 1),
+    ("int_lsl", 450, 2),
+    ("int_lsr", 451, 2),
+    ("int_asr", 452, 2)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -595,6 +610,19 @@ struct
     "intinf_parts",
     "intinf_make",
     "thunk_make",
+    "int_add_wrap",
+    "int_sub_wrap",
+    "int_mul_wrap",
+    "int_neg_wrap",
+    "int_abs_wrap",
+    "intinf_to_int_wrap",
+    "int_andb",
+    "int_orb",
+    "int_xorb",
+    "int_notb",
+    "int_lsl",
+    "int_lsr",
+    "int_asr",
     (* the compiler's own (PrimIsa.compilerOwn), which Lower makes others of *)
     "functor_cast",
     "functor_marker",
@@ -1053,7 +1081,22 @@ struct
             (* thunk_blackhole *) ([8], 8),
             (* thunk_self_update *) ([0], 8),
             (* any_check *) ([0], 0),
-            (* thunk_selector *) ([0, 0, 1], 8)]);
+            (* thunk_selector *) ([0, 0, 1], 8),
+            (* int_add_wrap *) ([1, 1], 1),
+            (* int_sub_wrap *) ([1, 1], 1),
+            (* int_mul_wrap *) ([1, 1], 1),
+            (* int_neg_wrap *) ([1], 1),
+            (* int_abs_wrap *) ([1], 1),
+            (* int_quot_wrap *) ([1, 1], 1),
+            (* int_div_wrap *) ([1, 1], 1),
+            (* intinf_to_int_wrap *) ([0], 1),
+            (* int_andb *) ([1, 1], 1),
+            (* int_orb *) ([1, 1], 1),
+            (* int_xorb *) ([1, 1], 1),
+            (* int_notb *) ([1], 1),
+            (* int_lsl *) ([1, 1], 1),
+            (* int_lsr *) ([1, 1], 1),
+            (* int_asr *) ([1, 1], 1)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
 end
@@ -1515,7 +1558,22 @@ struct
              (* thunk_blackhole *) ([Con ("unit", [])], Con ("unit", [])),
              (* thunk_self_update *) ([Var 0], Con ("unit", [])),
              (* any_check *) ([Var 0], Var 0),
-             (* thunk_selector *) ([Con ("susp", [Var 0]), Con ("susp", [Var 1]), Con ("int", [])], Con ("unit", []))]
+             (* thunk_selector *) ([Con ("susp", [Var 0]), Con ("susp", [Var 1]), Con ("int", [])], Con ("unit", [])),
+             (* int_add_wrap *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_sub_wrap *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_mul_wrap *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_neg_wrap *) ([Con ("int", [])], Con ("int", [])),
+             (* int_abs_wrap *) ([Con ("int", [])], Con ("int", [])),
+             (* int_quot_wrap *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_div_wrap *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* intinf_to_int_wrap *) ([Con ("IntInf.int", [])], Con ("int", [])),
+             (* int_andb *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_orb *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_xorb *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_notb *) ([Con ("int", [])], Con ("int", [])),
+             (* int_lsl *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_lsr *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_asr *) ([Con ("int", []), Con ("int", [])], Con ("int", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE
