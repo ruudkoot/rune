@@ -3,7 +3,9 @@ structure HsDerive :> HS_DERIVE =
 struct
   structure A = HsAst
 
-  type constr = {name : A.name, arity : int, fields : A.name list, isInfix : bool, fixity : A.fixity * int}
+  datatype shape = Other | Last | Apply of shape | Tuple of shape list | Result of shape
+
+  type constr = {name : A.name, arity : int, fields : A.name list, isInfix : bool, fixity : A.fixity * int, shapes : shape list}
 
   exception Missing of string
 
@@ -273,6 +275,32 @@ struct
              val (infixes, others) = List.partition (fn (c : constr) => #isInfix c andalso #arity c = 2) constrs
            in
              [clause ("readsPrec", [pvar "d", pvar "r"], appendAll (List.map one (infixes @ others)))]
+           end
+         else if is "Functor" then
+           (* DeriveFunctor: fmap f maps each field by how it holds the last
+              parameter; a type of no constructor maps nothing *)
+           let
+             val k = ref 0
+             fun fresh () = (k := !k + 1; "y" ^ Int.toString (!k))
+             fun mapped (s, x) =
+               case s of
+                 Other => x
+               | Last => app (lvar "f", [x])
+               | Apply s' => app (var "fmap", [mapper s', x])
+               | Tuple ss =>
+                   let val ys = List.map (fn _ => fresh ()) ss
+                   in ecase (x, [alt (ptuple (List.map pvar ys), e (A.ETuple (ListPair.map (fn (s, y) => mapped (s, lvar y)) (ss, ys))))])
+                   end
+               | Result s' => let val z = fresh () in e (A.ELam ([pvar z], mapped (s', app (x, [lvar z])))) end
+             and mapper s = case s of Last => lvar "f" | _ => let val y = fresh () in e (A.ELam ([pvar y], mapped (s, lvar y))) end
+           in
+             if null constrs then [clause ("fmap", [pwild (), pvar "z"], binop (lvar "z", "seq", var "undefined"))]
+             else
+               List.map (fn c =>
+                           let val xs = names ("a", #arity c)
+                           in clause ("fmap", [pvar "f", pcon (c, List.map pvar xs)],
+                                      app (econ c, ListPair.map (fn (s, x) => mapped (s, lvar x)) (#shapes c, xs)))
+                           end) constrs
            end
          else raise Missing cls)
     end

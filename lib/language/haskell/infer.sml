@@ -1792,8 +1792,11 @@ struct
         | A.CInfix (_, n, _) => (n, 2, [], true)
         | A.CRec (n, fs) => let val vs = List.concat (List.map (fn A.Field (_, vs, _, _) => vs) fs) in (n, length vs, vs, false) end
     in
-      {name = n, arity = arity, fields = fields, isInfix = isInf, fixity = getOpt (!fixityOfKey (nameKey n), (A.Infixl, 9))}
+      {name = n, arity = arity, fields = fields, isInfix = isInf, fixity = getOpt (!fixityOfKey (nameKey n), (A.Infixl, 9)),
+       shapes = []}
     end
+  fun withShapes ({name, arity, fields, isInfix, fixity, ...} : HsDerive.constr, shapes) : HsDerive.constr =
+    {name = name, arity = arity, fields = fields, isInfix = isInfix, fixity = fixity, shapes = shapes}
 
   fun derivedInstances (h, A.D ({span, ...}, x)) =
     let
@@ -1832,14 +1835,66 @@ struct
                     (addInstance ({id = C.instanceId (cls, tc), cls = cls, tycon = tc, vars = vars, ctx = [], derived = true, home = h},
                                   nameSpan cn);
                      SOME {id = C.instanceId (cls, tc), cls = cls, vars = vars, fields = [], dataCtx = [], span = nameSpan cn, home = h,
-                           tycon = tc, constrs = List.map derivedConstr cs, anyclass = true})
+                           tycon = tc, constrs = List.map derivedConstr cs, anyclass = true, needs = NONE})
                 end
+            (* DeriveFunctor: Functor at the type less its last parameter,
+               fmap made by how each field holds that parameter; its context
+               Functor of what applies to it, found with the others' *)
+            fun stockFunctor (cn, cls) =
+              let
+                val last = length names - 1
+                exception Unreachable
+                fun occurs t = case T.repr t of T.TGen i => i = last | T.TAp (a, b) => occurs a orelse occurs b | _ => false
+                fun init xs = List.take (xs, length xs - 1)
+                fun walk t : HsDerive.shape * T.pred list =
+                  if not (occurs t) then (HsDerive.Other, [])
+                  else
+                    case T.spine t of
+                      (T.TGen _, []) => (HsDerive.Last, [])
+                    | (hd as T.TCon c, args as _ :: _) =>
+                        if c = T.arrowCon andalso length args = 2 then
+                          if occurs (List.hd args) then raise Unreachable
+                          else let val (sh, ps) = walk (List.last args) in (HsDerive.Result sh, ps) end
+                        else if String.isPrefix "(," c then
+                          let val ws = List.map walk args in (HsDerive.Tuple (List.map #1 ws), List.concat (List.map #2 ws)) end
+                        else applied (hd, args)
+                    | (hd as T.TGen _, args as _ :: _) => applied (hd, args)
+                    | _ => raise Unreachable
+                and applied (hd, args) =
+                  if List.exists occurs (init args) then raise Unreachable
+                  else let val (sh, ps) = walk (List.last args) in (HsDerive.Apply sh, {cls = cls, ty = T.apply (hd, init args)} :: ps) end
+                fun typesOf k = let val (_, tys, _) = constrParts k in List.map (K.convert (#tycons (!genv), varIndex names)) tys end
+                val ctx = List.filter (fn {ty, ...} => not (occurs ty)) dataCtx
+              in
+                if null names then
+                  (err (nameSpan cn, "`Functor` cannot be derived for `" ^ nameText c ^ "`, a type of no parameter (DeriveFunctor)"); NONE)
+                else if length ctx <> length dataCtx then
+                  (err (nameSpan cn, "`Functor` cannot be derived for `" ^ nameText c ^ "`, whose context constrains its last " ^
+                                     "parameter (DeriveFunctor)"); NONE)
+                else
+                  let
+                    val shaped = List.map (fn k => (k, List.map walk (typesOf k))) cs
+                  in
+                    addInstance ({id = C.instanceId (cls, tc), cls = cls, tycon = tc, vars = last, ctx = [], derived = true, home = h},
+                                 nameSpan cn);
+                    SOME {id = C.instanceId (cls, tc), cls = cls, vars = last, fields = [], dataCtx = ctx, span = nameSpan cn, home = h,
+                          tycon = tc, constrs = List.map (fn (k, ws) => withShapes (derivedConstr k, List.map #1 ws)) shaped,
+                          anyclass = false, needs = SOME (List.concat (List.map (fn (_, ws) => List.concat (List.map #2 ws)) shaped))}
+                  end
+                  handle Unreachable =>
+                    (err (nameSpan cn, "`Functor` cannot be derived for `" ^ nameText c ^ "`: its last parameter stands in a " ^
+                                       "field where fmap cannot reach it, an argument of a type but its last, or a function's " ^
+                                       "argument (DeriveFunctor)");
+                     NONE)
+              end
+            val functorClass = prelude ("t", "Functor")
           in
             List.mapPartial
               (fn cn =>
                  let val cls = K.keyOf cn
                  in
-                   if not (List.exists (fn d => d = cls) derivable) then
+                   if SOME cls = functorClass andalso HsLanguage.has (languageOf h, HsLanguage.DeriveFunctor) then stockFunctor (cn, cls)
+                   else if not (List.exists (fn d => d = cls) derivable) then
                      if HsLanguage.has (languageOf h, HsLanguage.DeriveAnyClass) then anyclass (cn, cls)
                      else
                      (err (nameSpan cn, "the class `" ^ nameText cn ^ "` cannot be derived: only Eq, Ord, Enum, Bounded, Show, " ^
@@ -1853,7 +1908,7 @@ struct
                      (addInstance ({id = C.instanceId (cls, tc), cls = cls, tycon = tc, vars = length names, ctx = [], derived = true,
                                     home = h}, nameSpan cn);
                       SOME {id = C.instanceId (cls, tc), cls = cls, vars = length names, fields = fields, dataCtx = dataCtx, span = nameSpan cn,
-                            home = h, tycon = tc, constrs = List.map derivedConstr cs, anyclass = false})
+                            home = h, tycon = tc, constrs = List.map derivedConstr cs, anyclass = false, needs = NONE})
                  end)
               classes
           end
@@ -1898,7 +1953,7 @@ struct
             let
               val changed =
                 List.foldl
-                  (fn ({id, cls, vars, fields, span, dataCtx, home = h, anyclass, tycon, ...}, changed) =>
+                  (fn ({id, cls, vars, fields, span, dataCtx, home = h, anyclass, tycon, needs, ...}, changed) =>
                      if List.exists (fn f => f = id) (!failed) then changed
                      else
                        let
@@ -1907,8 +1962,10 @@ struct
                             default signature of its own *)
                          val supers = case C.findClass (#classes (!genv), cls) of SOME {supers, ...} => supers | NONE => []
                          val headTy = T.apply (T.TCon tycon, List.tabulate (vars, fn i => T.TGen i))
-                         val wanted = if anyclass then List.map (fn s => {cls = s, ty = headTy}) supers
-                                      else List.map (fn f => {cls = cls, ty = f}) fields
+                         val wanted = case needs of
+                                        SOME ps => ps
+                                      | NONE => if anyclass then List.map (fn s => {cls = s, ty = headTy}) supers
+                                                else List.map (fn f => {cls = cls, ty = f}) fields
                          val ctx = simplify (dataCtx @ List.concat (List.map (reduce h) wanted))
                                    handle NoInstance p =>
                                      (failed := id :: !failed;

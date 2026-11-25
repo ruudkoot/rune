@@ -822,7 +822,9 @@ struct
               (fn c =>
                  let
                    val cls = nameOf c
-                   val stock = C.isStd cls andalso List.exists (fn n => n = plain cls) derivable
+                   (* DeriveFunctor: Functor, at the type less its last parameter *)
+                   val functor_ = C.isStd cls andalso plain cls = "Functor" andalso HsLanguage.has (languageOf module, HsLanguage.DeriveFunctor)
+                   val stock = functor_ orelse (C.isStd cls andalso List.exists (fn n => n = plain cls) derivable)
                    (* DeriveAnyClass: any other class, at the type less the
                       parameters its argument takes, with no method of its own *)
                    val anyclass = not stock andalso HsLanguage.has (languageOf module, HsLanguage.DeriveAnyClass)
@@ -830,7 +832,7 @@ struct
                      if stock orelse anyclass then ()
                      else refuse (spanOfName c, "the class `" ^ text c ^ "` cannot be derived: only Eq, Ord, Enum, Bounded, " ^
                                                 "Show, Read and Ix can (cls.derive.user)")
-                   val takes = if anyclass then classTakes cls else 0
+                   val takes = if anyclass then classTakes cls else if functor_ then 1 else 0
                    val () = if takes <= length params then ()
                             else refuse (spanOfName c, "`" ^ text c ^ "` takes a type of more parameters than `" ^ plain id ^
                                                        "` has (cls.derive.anyclass)")
@@ -850,7 +852,8 @@ struct
                      | _ => ()
                  in
                    {cls = cls, tycon = id, arity = length params - takes, cx = cx, params = params,
-                    cons = List.map (fn k => nameOf (#1 (conArgs k))) cs', span = spanOfName c, anyclass = anyclass}
+                    cons = List.map (fn k => nameOf (#1 (conArgs k))) cs', span = spanOfName c, anyclass = anyclass,
+                    functor_ = functor_}
                  end)
               cs
         | wanted _ = []
@@ -874,15 +877,49 @@ struct
       (* the least context: each field's type in the class, with the data
          type's own context (10.1's cx), reduced to predicates on the
          type's variables (dec.ctx.derive.simple) *)
-      fun contextOf {cls, tycon, arity, cons = ks, span, cx, params, anyclass} =
+      fun contextOf {cls, tycon, arity, cons = ks, span, cx, params, anyclass, functor_} =
         let
           val kinds = List.take (argKinds (getOpt (tyconKind tycon, T.Star)), arity)
           val vs = List.map T.newTVar kinds
           val ts = Vector.fromList vs
           (* the fields' types, at the variables; none for DeriveAnyClass,
              whose head may take fewer variables than the fields name *)
-          val fieldTys = if anyclass then []
+          val fieldTys = if anyclass orelse functor_ then []
                          else List.concat (List.map (fn k => List.map (T.inst ts) (#args (valOf (M.find (!cons, T.idKey k))))) ks)
+          (* Functor's: each field at the variables and the last parameter,
+             and Functor of each type whose last argument holds it, where fmap
+             reaches it: no argument but the last, no function's argument *)
+          val functorNeeds =
+            if not functor_ then []
+            else
+              let
+                val lastVar = T.newTVar T.Star
+                val all = Vector.fromList (vs @ [lastVar])
+                fun isLast t = case (T.prune t, T.prune lastVar) of (T.TVar v, T.TVar w) => T.tvEq (v, w) | _ => false
+                fun occ t = isLast t orelse (case T.prune t of T.TAp (a, b) => occ a orelse occ b | _ => false)
+                fun spine (t, args) = case T.prune t of T.TAp (f, a) => spine (f, a :: args) | h => (h, args)
+                fun unreachable () =
+                  refuse (span, "`Functor` cannot be derived for `" ^ plain tycon ^ "`: its last parameter stands where fmap " ^
+                                "cannot reach it (cls.derive.functor)")
+                fun walk t =
+                  if not (occ t) orelse isLast t then []
+                  else
+                    case spine (t, []) of
+                      (T.TCon {id = {qual = "", name = "(->)"}, ...}, [a, b]) => if occ a then unreachable () else walk b
+                    | (h as T.TCon {id = {qual = "", name}, ...}, args) =>
+                        if String.isPrefix "(," name then List.concat (List.map walk args) else applied (h, args)
+                    | (h, args as _ :: _) => applied (h, args)
+                    | _ => unreachable ()
+                and applied (h, args) =
+                  let val init = List.take (args, length args - 1)
+                  in
+                    if List.exists occ init then unreachable ()
+                    else T.IsIn (cls, List.foldl (fn (a, f) => T.TAp (f, a)) h init) :: walk (List.last args)
+                  end
+              in
+                List.concat (List.map (fn k => List.concat (List.map (walk o T.inst all) (#args (valOf (M.find (!cons, T.idKey k))))))
+                                      ks)
+              end
           (* the instance's head at the fresh variables *)
           val head = List.foldl (fn (v, f) => T.TAp (f, v)) (T.TCon {id = tycon, kind = getOpt (tyconKind tycon, T.Star)}) vs
           (* a predicate with the type's variables as its parameters, a, b *)
@@ -901,6 +938,7 @@ struct
              DeriveAnyClass, the class's superclasses at the head, as GHC
              infers it where no method has a default signature *)
           val needed = if anyclass then List.map (fn s => T.IsIn (s, head)) (C.supers cls)
+                       else if functor_ then functorNeeds @ dataCtx
                        else List.map (fn t => T.IsIn (cls, t)) fieldTys @ dataCtx
           val reduced = C.reduce needed
                         handle C.NoInstance p =>
