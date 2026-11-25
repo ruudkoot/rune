@@ -31,17 +31,8 @@ import PreludeRuntime                      -- Handle, HandlePosn, IOError's deta
 import PreludeRuntime2010                  -- interact's and getLine's names (rhc's: D23)
 import System.IO.Error (try)
 
--- Handle and HandlePosn are PreludeRuntime's (98's overlay ov.io.handles);
--- the two Show instances are 98's (ov.io.misprints there)
-instance Eq Handle where
-    h == h'          =  primHandleEq h h'
-instance Show Handle where
-    showsPrec _ h    =  showString (primHandleShow h)
-
-instance Eq HandlePosn where
-    HandlePosn h p == HandlePosn h' p' = h == h' && p == p'
-instance Show HandlePosn where
-    showsPrec _ (HandlePosn h p) = showString (primHandleShow h) . showString " at position " . shows p
+-- Handle and HandlePosn are PreludeRuntime's (98's overlay ov.io.handles),
+-- and their Eq and Show PreludeRuntime2010's
 
 
 data IOMode      =  ReadMode | WriteMode | AppendMode | ReadWriteMode

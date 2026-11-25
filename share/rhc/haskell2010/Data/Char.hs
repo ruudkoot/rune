@@ -36,8 +36,7 @@ import UnicodePrims (primUnicodeGeneralCategory, primUnicodeIsWhiteSpace,
 -- Unicode standard" (16.2), which is lib/unicode's and the runtime's
 -- numbering, 0 for Lu to 29 for Cn. Its Ix instance is Data.Ix's, so that
 -- Data.Ix stays out of the Prelude's unit (D23).
-data GeneralCategory
-   = UppercaseLetter       -- Lu: Letter, Uppercase
+data GeneralCategory = UppercaseLetter    -- Lu: Letter, Uppercase
    | LowercaseLetter       -- Ll: Letter, Lowercase
    | TitlecaseLetter       -- Lt: Letter, Titlecase
    | ModifierLetter        -- Lm: Letter, Modifier
