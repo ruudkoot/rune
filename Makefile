@@ -292,7 +292,7 @@ RUNE_HEAP ?= 67108864
 # bin/rune-repl (docs/repl.md), with ARGS
 RUNE_I = [ "$$1" = -i ] && shift && exec "$$d/rune-repl" "$$@"\n
 
-.PHONY: check-docs-generated test-mutants test-compiler-mutants test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts
+.PHONY: check-docs-generated test-mutants test-compiler-mutants test-cache-mutants test-rhc-mutants check-hs98 hs-manifest test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts
 
 all: vm boot runedoc runeopt runeffi basis-cache
 
@@ -818,11 +818,14 @@ bin/rhc.rbc: $(RUNE) rhc.build $(SOURCES_RHC) src/main/rhc-main.sml
 # and after each make holds the configurations of the rhc that made it
 # alone (--prune-store drops the others, file by file as the store's trim
 # drops what it drops).
+# The modules Main imports are those the library's descriptor lists
+# (src/rhc/library.sml, `rhc --library-modules`; the haskell2010 roadmap's
+# M4).
 RHC_SHARE := $(shell find share/rhc -type f 2>/dev/null)
-RHC_LIBRARY_MODULES := Array Char Complex CPUTime Directory IO Ix List Locale Maybe Monad Numeric Random Ratio System Time
 bin/rhc.layer: bin/rhc.rbc bin/runevm $(RHC_SHARE)
 	mkdir -p build/rhc-layer
-	{ for m in $(RHC_LIBRARY_MODULES); do echo "import $$m"; done; printf 'main :: IO ()\nmain = return ()\n'; } > build/rhc-layer/Main.hs
+	ms=$$(bin/runevm bin/rhc.rbc --library-modules) && \
+	  { for m in $$ms; do echo "import $$m"; done; printf 'main :: IO ()\nmain = return ()\n'; } > build/rhc-layer/Main.hs
 	RUNE_LINT=2 bin/runevm bin/rhc.rbc --share "$(CURDIR)/bin/../share/rhc" --store $@ --match=report build/rhc-layer/Main.hs -o build/rhc-layer/main.rbc < /dev/null
 	RUNE_LINT=2 bin/runevm bin/rhc.rbc --share "$(CURDIR)/bin/../share/rhc" --store $@ --match=sestoft build/rhc-layer/Main.hs -o build/rhc-layer/main.rbc < /dev/null
 	bin/runevm bin/rhc.rbc --prune-store $@
@@ -1727,7 +1730,7 @@ check-docs: check-docs-generated bin/rune-test bin/rune-doc-check
 
 check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNE_STACK) --basis-check
-	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/haskell/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
+	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
 	$(RUNEDOC) $(DOCS_BASIS) --check
 	$(RUNEDOC) $(DOCS_RANDOM) --check
 	$(RUNEDOC) $(DOCS_PROPERTY) --check
@@ -1735,6 +1738,7 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_UNIT) --check
 	$(RUNEDOC) $(DOCS_RUNNER) --check
 	$(RUNEDOC) $(DOCS_C) --check
+	$(RUNEDOC) $(DOCS_CPP) --check
 	$(RUNEDOC) $(DOCS_HASKELL) --check
 	$(RUNEDOC) $(DOCS_FFI_MODEL) --check
 	$(RUNEDOC) $(DOCS_FFI_MARSHAL) --check
@@ -1799,8 +1803,13 @@ DOCS_FFI_MODEL := --lib lib --library ffi/model --out docs/lib/ffi/model --basis
                   --conventions ../../conventions.md
 DOCS_C := --lib lib --library language/c --out docs/lib/language/c --basis-docs ../../basis \
           --conventions ../../conventions.md
+# traditional C preprocessing of another language's text (the haskell2010
+# roadmap's M20)
+DOCS_CPP := --lib lib --library language/cpp --out docs/lib/language/cpp --basis-docs ../../basis \
+            --library-docs language/c ../c --conventions ../../conventions.md
 # rhc's front end and Core (docs/plans/language/haskell98.md, M8)
 DOCS_HASKELL := --lib lib --library language/haskell --out docs/lib/language/haskell --basis-docs ../../basis \
+                --library-docs language/cpp ../cpp \
                 --conventions ../../conventions.md
 # the libraries of docs/plans/repl.md (The libraries), each in
 # docs/lib/NAME (DOC_LIBS). The heading of the library's
@@ -1832,6 +1841,7 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page jupyter \
 	--library-page digest \
 	--library-page language/c \
+	--library-page language/cpp \
 	--library-page language/haskell \
 	--library-page ffi/model \
 	--library-page ffi/marshal \
@@ -1851,6 +1861,7 @@ docs: $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_UNIT)
 	$(RUNEDOC) $(DOCS_RUNNER)
 	$(RUNEDOC) $(DOCS_C)
+	$(RUNEDOC) $(DOCS_CPP)
 	$(RUNEDOC) $(DOCS_HASKELL)
 	$(RUNEDOC) $(DOCS_FFI_MODEL)
 	$(RUNEDOC) $(DOCS_FFI_MARSHAL)
@@ -2228,7 +2239,8 @@ RUNNER_SRCS := tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/
                tests/runner/hsconformance.sml tests/runner/hslang.sml tests/runner/hsroundtrip.sml \
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \
                tests/runner/hsmeta.sml tests/runner/hsgen.sml tests/runner/hsreduce.sml tests/runner/hsinterp.sml tests/runner/hsdesugar.sml tests/runner/hssimplify.sml tests/runner/hsperf.sml tests/runner/hslint.sml tests/runner/hssource.sml tests/runner/hscorpus.sml \
-               tests/runner/hsoracles.sml tests/runner/hsrhccorpus.sml tests/runner/hslazyports.sml tests/runner/hscorpusrun.sml tests/runner/hssimplifyfigures.sml tests/runner/hssnapshot.sml tests/runner/hsiface.sml tests/runner/hschecks.sml tests/runner/hsunits.sml \
+               tests/runner/hsoracles.sml tests/runner/hsfilter.sml tests/runner/hsoracles2010.sml tests/runner/hsrhccorpus.sml tests/runner/hslazyports.sml tests/runner/hscorpusrun.sml tests/runner/hssimplifyfigures.sml tests/runner/hssnapshot.sml tests/runner/hsiface.sml tests/runner/hschecks.sml tests/runner/hsunits.sml tests/runner/hsstanding.sml \
+               tests/runner/hslanguage.sml \
                tests/runner/main.sml
 bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
                    $(wildcard lib/test/runner/*.sml lib/test/unit/*.sml lib/test/property/*.sml lib/random/*.sml lib/terminal/*.sml lib/json/*.sml lib/digest/*.sml)
@@ -2306,6 +2318,22 @@ test-compiler-mutants: $(RUNE) vm basis-cache bin/rune-test bin/rune-incremental
 # runs those alone; make check only builds them.
 test-rhc-mutants: $(RUNE) vm bin/rune-test bin/rhc
 	$(RUNE_TEST) --tier test-rhc-mutants
+
+# 98 mode held (the haskell2010 roadmap's M3; tests/runner/hsstanding.sml;
+# docs/testing.md, 98 mode held): this tree's rhc, or NEW's, against OLD's, each a
+# tree or a commit, on tests/hs/lang, errors and accept, their views, D56's run set,
+# the snapshot and the vendored files with pragmas; EXPECT names the moves the
+# decided exceptions make. Not part of make check.
+check-hs98: $(RUNE) vm bin/rune-test bin/rhc
+	@test -n "$(OLD)" || { echo "usage: make check-hs98 OLD=TREE-OR-COMMIT [NEW=TREE-OR-COMMIT] [EXPECT=FILE]" >&2; exit 2; }
+	RUNE_HS_OLD='$(OLD)' $(if $(NEW),RUNE_HS_NEW='$(NEW)') $(if $(EXPECT),RUNE_HS_EXPECT='$(EXPECT)') $(RUNE_TEST) --tier check-hs98
+
+# 98 mode's manifest (tests/hs/manifest.tsv; docs/testing.md, 98 mode held): what this
+# tree's rhc says of each item, its hashes, written again for a commit that moves one by a
+# decision: the nightly shards, whose failures say what moved, then the join of their lines.
+hs-manifest: bin/rune-test bin/rhc
+	-RUNE_HS_STANDING_OUT=$(CURDIR)/tests/out/hs-manifest $(RUNE_TEST) 'hs-standing/manifest/*-of-*'
+	RUNE_HS_STANDING_OUT=$(CURDIR)/tests/out/hs-manifest bin/rune-test hs-standing manifest-write
 
 # Those of the cache alone (tests/runner/cachemutantlist.sml; docs/testing.md, The
 # checks of the cache), each against the checks that must see it: minutes
@@ -2738,7 +2766,7 @@ GENERATE_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/comm
                  tools/generate/xc2-nj.sml tools/generate/structures.sml tools/generate/inventory-base.sml \
                  tools/generate/inventory-discover.sml tools/generate/inventory-classify.sml \
                  tools/generate/inventory-credits.sml tools/generate/inventory-build.sml tools/generate/inventory.sml \
-                 tools/generate/main.sml
+                 tools/generate/hs2010.sml tools/generate/main.sml
 bin/rune-generate.rbc: $(RUNE) $(GENERATE_SRCS) $(wildcard tools/generate/data/*) FORCE
 	$(RUNE) --library test/runner --library json --library digest --library unicode $(GENERATE_SRCS) -o $@
 bin/rune-generate bin/rune-inventory: bin/rune-generate.rbc bin/runevm Makefile

@@ -260,7 +260,8 @@ elsewhere, and with `-DRUNE_SWITCH`, a `switch`.
 `PRIM p d a...` first asks `prim_fast` (`runtime/register/fastprim.h`) to do the
 primitive from the registers: the common case of the primitives `runeopt`
 does in line -- the arithmetic and comparisons of ints, words, reals and
-chars, `=` on values not in the heap, `!` and `:=`, the length and elements
+chars (an int's arithmetic modulo its bits and its bit operations, Haskell's
+`Int`, among them), `=` on values not in the heap, `!` and `:=`, the length and elements
 of strings, vectors and arrays. It gives the result `runtime/prims.c` gives or
 declines (an overflow, a divisor of zero or of `~1`, an index out of
 bounds, an argument of the wrong kind), and then the arguments are pushed,

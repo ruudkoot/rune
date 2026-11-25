@@ -860,12 +860,12 @@ void ms_int_addsub_homes(Masm *m, int op, int32_t d, int32_t x, int32_t y, AsmLa
     if (op == MS_ADD) {
         as_lea(&m->a, R_S0, hx->reg, -1, 1, -1);
         as_add_rr(&m->a, R_S0, ry);
-        as_jcc(&m->a, CC_O, slow);
+        if (slow) as_jcc(&m->a, CC_O, slow);
         if (hd) as_mov_rr(&m->a, hd->reg, R_S0); else ms_set_bits(m, d, R_S0);
     } else {
         as_mov_rr(&m->a, R_S0, hx->reg);
         as_sub_rr(&m->a, R_S0, ry);
-        as_jcc(&m->a, CC_O, slow);
+        if (slow) as_jcc(&m->a, CC_O, slow);
         if (hd) as_lea(&m->a, hd->reg, R_S0, -1, 1, 1);
         else { as_lea(&m->a, R_S0, R_S0, -1, 1, 1); ms_set_bits(m, d, R_S0); }
     }
@@ -880,6 +880,18 @@ void ms_int_to_char(Masm *m, AsmLabel *slow) {
     as_cmp_ri(&m->a, R_S0, (int32_t)IMM(255));
     as_jcc(&m->a, CC_A, slow);   /* unsigned: negative is out too */
 }
+#ifndef RUNE_INT64
+/* An int modulo its 63 bits: the words' arithmetic modulo 2^64 is the
+   ints' modulo 2^63, as it is the words' (ms_word_arith), and so are and,
+   or and xor of the words and the complement; the negation is
+   2 - (2n+1) = 2(-n)+1 */
+void ms_int_wrap_arith(Masm *m, int op) { ms_word_arith(m, op, NULL); }
+void ms_int_wrap_neg(Masm *m) {
+    as_neg(&m->a, R_S0);
+    as_add_ri(&m->a, R_S0, 2);
+}
+void ms_int_not(Masm *m) { ms_word_not(m, NULL); }
+#endif
 /* A word is 63 bits (RUNE_INT63) and arithmetic is modulo 2^63, which the
    words' own arithmetic modulo 2^64 gives; or 64 (RUNE_INT64), where a
    result past 63 bits is a box, which the primitive's C makes. */

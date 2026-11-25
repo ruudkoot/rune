@@ -442,6 +442,40 @@ rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.s
   `hs-rhc-corpus stale`, `hs-lazy-ports calendar-lazy`; `RUNE_HS_RHC`, `RUNE_HS_RUNEVM`, `RUNE_HS_RHC_TXT` and
   `RUNE_HS_LAZY_PORTS` stand in other tools and files.
 
+### rhc's Haskell 2010 oracles and corpus
+
+The judges of rhc's 2010 mode and their corpus (the haskell2010 roadmap's M2, D39, D40): GHC 9.4.7 over a shim of the
+2010 Report's library (g10), GHC's own Haskell2010 over base (gbase), GHC's default language with each file's
+pragmas (gext), MicroHs, Hugs and nhc98, as E8 asked them, on E8's 3,217 candidates in seven sets
+(`tests/hs/oracles/README.md`, *The 2010 oracles*; `tests/hs2010/corpus/README.md`). The candidates are read through
+`RUNE_HS_CORPUS` (the 98 corpus's trees, with GHC's nofib submodule and MicroHs's tree) and `RUNE_HS_HACKAGE` (the
+unpacked packages of `tests/hs2010/corpus/hackage.tsv`), and pass the untrusted-code filter before any compiler sees
+them (`tests/runner/hsfilter.sml`: Template Haskell, quasi-quotes, CPP, `capi` and options that name a
+preprocessor, a plugin or an option file keep a candidate out; ANN, INCLUDE and OPTIONS pragmas are blanked in every
+copy; by D40's B the CPP rule is a switch, `HsFilter.cppAdmitted`, which M20 turns to admit CPP without `#include`).
+The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
+
+- `hs-oracles2010/ORACLE/judge-SET`, `probes`, `run` and `@stale`, with `@ghc2010-shim` and `@mhs2010-cache` first,
+  in the tier `nightly`, each needing its oracle's capability and its set's trees (`hs2010-corpus`, `hs-corpus`,
+  `hs-hackage`): they reproduce E8's verdict of each candidate in each oracle it asked (label `h10`, gext's `h10ext`),
+  the 23 probes of g10's limits held to the Report (`h10probe`), and the run tier held to E8's record (`h10run`). A
+  difference is a failure unless a line of `tests/hs/oracles.txt` explains it, its reason beginning with the outcome
+  (`g10 | limits/L04_show_record::h10probe | HOST-BUG | output: ...`); `@stale` fails a line that explains no failure
+  of a job that ran. Their output is under `RUNE_HS2010_OUT` (the run's `hs-oracles2010/` if unset).
+- `hs2010-corpus/data` (in `check` and `quick`): the data is whole and agrees with itself, the run tier's licences
+  are surveyed and only its 25 new 2010 programs are vendored, under their trees' `LICENSE` files, nothing else lands
+  under `tests/hs2010/corpus/`, and the 2010 lines of `tests/hs/oracles.txt` agree with the record, every departure
+  E8 recorded on a probe among them. `hs2010-corpus/faults` (in `check`): the filter on planted text, the switch's
+  two ways and a cabal file's `-optP` flags, and the filter before a fake GHC, which must see no Template Haskell, no
+  `#include` and no ANN pragma. Nightly, `hs2010-corpus/filter` runs the filter over the trees and holds it to E8's
+  167, `hs2010-corpus/vendored` holds the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples`
+  holds rhc's CPP to `ghc -cpp -E` line by line on E3's sixteen samples, but at the lines
+  `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
+
+A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 probes hugs`,
+`hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`;
+`RUNE_HS_ONLY` narrows a job to the candidates its glob names.
+
 ## Generated functor programs
 
 `bin/rune-functor-gen` (`tests/runner/functorgen.sml`) draws programs of
@@ -910,6 +944,22 @@ then a bottom by `writeFile`, `appendFile` and `hPutStr` under each buffering
 mode: it ends with the bottom's error, and the file holds exactly `"abc"`
 (after what `appendFile`'s held), on both.
 
+**rhc's library of Haskell 2010** (`share/rhc/haskell2010`, the haskell2010
+roadmap's M12 and M13: the code the 2010 Report prints, the Prelude's four
+modules and Data.Array, Data.Complex, Data.Maybe and Data.Ratio, as its
+sources give it in `pristine/`, with rhc's overlay applied; D23, D24, D38).
+The same file's jobs `hs2010/library/*` hold it as `hs/library/*` hold
+98's, the hierarchy's directories (`Data/Array.hs`) included: `overlay`,
+each module against `pristine/`, every line where they differ an applied
+entry of `overlay.tsv`, every module the Report prints no code for a row of
+`provenance.tsv` (where its code comes from: 98's library, `base` 4.3 or
+rhc), whose rows name modules of the directory with a known licence, and
+every correction a ground of `overlay.tsv` names a row of `corrections.tsv`
+(the four corrections of the Report's sources the owner had the text read
+with, and 98's errata), each applied one naming its entry; and `pristine`,
+the transcription byte for byte as `pristine/MANIFEST.tsv` records it. No
+compile reads the directory yet.
+
 **rhc's mutants** (D55; `tests/runner/hsmutants.sml`, the list in
 `tests/runner/hsmutantlist.sml`). The machinery of the compiler's mutants
 with rhc in Rune's place: a mutant is exact edits of a file of `rhc.plan`,
@@ -935,7 +985,10 @@ Core's interpreter and Core's text reader, these last seen by `hs/core`'s
 jobs; HK01 to HK05 the checker, seen by `hs/hslint`'s; HD01 to HD03
 deriving; HM01 to HM03 desugaring, seen by `hs/desugar`'s; HU01 to HU29
 the holes of rhc's units, seen by `hs/units/holes` (*rhc in units*); HW01 and
-HW02 strictness, its workers and wrappers, seen at -O2. F's parser
+HW02 strictness, its workers and wrappers, seen at -O2; HG01 and HG02 a
+module's language, its header read past the 98 rule and a unit's key
+without its members' languages, seen by `hs/language`'s (*A module's
+language*). F's parser
 mutants (`tests/runner/hssyntax.sml`) are the in-process kind.
 
 **rhc's metamorphic relations** (D55; `tests/runner/hsmeta.sml`). Pairs of
@@ -1134,6 +1187,163 @@ held to the meaning of the Report's top-to-bottom rules (`tr.case.obligation`).
 `bin/rune-test hs-generate SEED` prints a program and its output;
 `hs-generated FIRST COUNT` runs a range, and `hs-generated-orders FIRST
 COUNT` the same with Sestoft's trees.
+
+### 98 mode held
+
+The haskell2010 roadmap's standing check (its M3, *Holding 98 mode
+byte-identical*; `tests/runner/hsstanding.sml`): one rhc against another,
+both in Haskell 98 mode, on the same inputs. The suites above hold what a
+98 program prints; this holds what rhc makes of it too, its bytecode, its
+messages and its views, so that a change that moves 98 mode's code is seen
+where no output moves. It is each change's, not `make check`'s:
+
+    make check-hs98 OLD=TREE-OR-COMMIT [NEW=TREE-OR-COMMIT] [EXPECT=FILE] [JOBS=3]
+
+runs the tier `check-hs98` (`bin/rune-test run --tier check-hs98` with
+`RUNE_HS_OLD`, `RUNE_HS_NEW` and `RUNE_HS_EXPECT` set). A side is a tree, a
+directory whose `bin/rhc.rbc`, `bin/runevm` and `share/rhc` are taken as
+they stand (so make `bin/rhc` there first), or else a commit, anything git
+names one by (`HEAD~1`, `haskell2010`, a hash), whose rhc this tree's
+`bin/rune` builds from the commit's own sources as make builds
+`bin/rhc.rbc`, to run on this tree's VM; it is kept in
+`build/hs-standing/COMMIT` for the next check. NEW is this tree where it is
+not given, and `RUNE_HS_VM` puts both sides on one VM. So a change in the
+working tree is held to the commit it is made on by `make check-hs98
+OLD=HEAD`, a commit to its parent by `OLD=HEAD~1`, and a merge to the branch
+it was made from by `OLD=haskell2010`.
+
+`hs-standing/@prepare` copies each side, its VM, `rhc.rbc` and library,
+into `OUT/old` and `OUT/new` (`OUT` is `RUNE_HS_STANDING_OUT`, or
+`hs-standing` in the run's directory), and makes each its snapshot there as
+make makes `bin/rhc.layer`, from the modules its rhc lists (`--library-modules`), or, for an rhc before the
+roadmap's M4, its own Makefile names. Each
+side's rhc then runs as `bin/rhc` runs it, cold (`RHC_STORE` empty), at
+`RUNE_LINT=2`, from this tree's root, on this tree's programs. An item is
+one run of rhc on both sides, and it differs by the parts that do:
+`status`, `stdout`, `stderr` (each side's own directory read as one),
+`bytes`, or `fingerprint` where two bytecode files differ in the
+instruction set's fingerprint alone ([bytecode.md](bytecode.md)). The sets,
+each a family of jobs:
+
+| Set | Jobs | Items |
+|---|---|---|
+| `lang` | `hs-standing/lang/K-of-24` | each program of `tests/hs/lang` compiled as `hs/compile` compiles it, to register and stack bytecode, at `-O1` (the default) and `-O2`: `lang/NAME/TARGET-LEVEL` |
+| `run-set` | `hs-standing/run-set/K-of-8` | the 188 of D56's run set through their own harness (`HsCorpusRun.runWith`: its preparation, its tries, its targets), compiled and run in no way: each bytecode it makes, `run-set/ID/TARGET`, and its compiles' logs, `run-set/ID/logs` (`status` where the tries made differ) |
+| `errors`, `accept` | `hs-standing/errors/K-of-4`, `accept/K-of-2` | each program of `tests/hs/errors` compiled as `hs/errors` compiles it, and of `tests/hs/accept` checked as `hs/accept` checks it: `errors/NAME`, `accept/NAME` |
+| `views` | `hs-standing/views/K-of-6` | `--dump-ast`, `--print`, `--print-layout` and `--print-exact` of each file of `tests/hs/lang` and `tests/hs/accept`: `views/DIR/FILE/VIEW` |
+| `snapshot` | `hs-standing/snapshot` | the snapshots' configurations, paired by their settings but rhc's identity and the fingerprint, entry by entry, key and bytes (`entries`), their settings (`settings`, or `fingerprint`), and one on one side alone (`config`); not `units/`, a memo of the sources' times |
+| `pragmas` | `hs-standing/pragmas` | each vendored file of the corpus whose `LANGUAGE` or `OPTIONS` pragmas the corpus's copy blanks (`HsSource.blankPragmas`; 11 files), in a program of the run set that holds it, prepared as the harness prepares it but with its pragmas as written (`HsCorpus.keepPragmas`), in each try the harness makes: the file checked and its program compiled to both targets, old against new (`pragmas/FILE/TRY/KIND`), and on each side against the copy with them blanked (`.../blanked-SIDE`), which D6's rule holds it to: a 98 module reads no name of a pragma but an edition's |
+
+A difference fails its job unless a line of the file `EXPECT`
+(`RUNE_HS_EXPECT`) explains it. A line is
+
+    DECISION | ITEM-GLOB | PARTS | reason
+
+DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`, `D13a`,
+`D21`, `D22`, `D26`, `D29`, and `M18` for the two checker defects of the
+owner's answer 2), ITEM-GLOB a glob of *Expectations* over the items, and
+PARTS those the line lets move, by commas, or `*`. Each decision may move
+only its own parts at all: D11 `stderr` alone, its hint line, never a
+verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
+`fingerprint` alone, their primitives; a line that asks more is refused, and
+a decision not in the list is refused too, since a move no decision names
+is the owner's. So the D11 change of M5 runs with a file of one line,
+
+    D11 | errors/* | stderr | the hint line in 98's refusals
+
+`hs-standing/@summary` counts each set's items, the same, moved as decided
+and moved otherwise (`OUT/summary.tsv`), and fails a line that explained no
+difference. Each job writes `OUT/results/JOB.tsv`, an item a line with the
+parts that differ, its verdict and the line that explained it; what differs
+is kept in `OUT/items/{old,new}/ITEM.*` (the run set's in
+`OUT/{old,new}/run-set`), and what is the same is not. A job is also a
+command, against sides already prepared: `bin/rune-test hs-standing
+prepare`, `hs-standing SET K N`, `hs-standing snapshot`, `pragmas` and
+`summary`. Without `RUNE_HS_OLD` the jobs are listed and pending.
+
+The check is held to its work by `hs-standing/@faults` (nightly, and the
+tier `check-hs98-faults`): it builds rhc from this tree's sources with a 98
+change planted, as `hs-mutants` builds one, and wants each caught by the
+items that meet it: `foreign` reserved (Haskell 2010's 8.3), by
+`accept/lex.reserved.notspecial` and its tree; an n+k pattern refused, by
+the three programs of `tests/hs/lang` E3 found using one; a `LANGUAGE` or
+`OPTIONS` pragma refused in a 98 module (E4's prototype's, which D6
+forbids), by the pragmas of two vendored files. rhc built so from the
+sources unedited must move none of those items.
+
+**The manifest** (nightly; the roadmap's M3, its standing part). `tests/hs/manifest.tsv` holds a line an item of
+what this tree's rhc says in 98 mode: each program of `tests/hs/lang` and `accept`'s canonical Core
+(`--desugar-only --dump-after=desugar --canonical-core`, `core/DIR/NAME`; of a module of `accept` that is no
+Main, six of them, its refusal), each refusal of `tests/hs/errors`
+(`errors/NAME`) and each of the four views of each file of `lang` and `accept` (`views/DIR/FILE/VIEW`), by its
+status and the hashes of its standard output and error (SHA-256, 16 hex digits, the tree's root read as `<root>`).
+The texts themselves, 180 MB of Core alone, are not kept (the lead's ruling of 2026-11-25). Core is rhc's own, so
+a change to Rune moves none of it [inferred]. `hs-standing/manifest/K-of-8` fails an item whose line is no longer
+the manifest's, naming the parts that moved and the commit that last wrote the manifest, so that `make check-hs98
+OLD=THAT` shows the texts; `hs-standing/manifest/@stale` fails a line that names no item. A commit that moves an
+item by a decision writes the manifest again, `make hs-manifest` (the shards, then `bin/rune-test hs-standing
+manifest-write`, which joins their lines), and names the decision. `hs-standing/manifest/@faults` holds the job to
+its work: rhc built with the mutant HM01 (a match's clauses tried last first) moves items of Core, and this tree's
+rhc none.
+
+### Haskell 2010's table and suites
+
+The haskell2010 roadmap's second table (its M1 and D38; `tests/runner/hsconformance.sml`, `tests/runner/hslang.sml`):
+`tests/hs2010/conformance.tsv` has a row for each clause of the Haskell 2010 Report, read with the four corrections
+of its sources that were never published, and is held to rhc's programs by the five rules of 98's table, each
+program by its own table. Its rows are E1's 5,259 (98's columns, and two more: `map98`, the rows of 98's a row comes
+from, and `delta`, `same`, `changed`, `new` or `removed-in-2010`), every one `Planned` as it lands, with these
+corrections: `lay.parseerror.doif` and `lay.parseerror.thensamecol` become `changed`, since DoAndIfThenElse accepts
+them (W8); `lex.qual.modname` is `removed-in-2010`, since 2010's modid is dotted; the four rows E1 made `changed` for
+an erratum of 98's alone are 98's again (`same`), since 98's errata are read onto 2010's identical text, the reading
+N18 on the 13 rows they touch; `dec.gen.sig.identical` has no test, since no function binding reaches 4.5.2's rule
+under relaxed groups; and the five rows of 98's chapter 23 leave the table (N21), each named in
+`HsConformance.edition2010`, so that it holds 5,254. Its errata are none, and its readings R1 to R54 and 98's later
+ones on the rows whose text 2010 keeps, and N1 to N25 of `tests/hs2010/readings.md`: E1's N1 to N21 and the
+sources' corrections N22 to N25. `tests/hs2010/deviations.tsv` holds 98's six deviations on rows 2010 keeps (98's
+two others, R1's and R9's, are 2010's text) and IEEE's `0 ** (-1)` against the corrected 6.4.3, pinned by
+`tests/hs2010/lang/std.pow.undefined.h2010_ieee`.
+
+The table also holds each row against 98's (`hs2010/conformance/table`): its delta is one of the four, each of
+its 98 rows is one of 98's, a `same` row is the 98 row of its id, and every row of 98's is some row's `map98` or
+one of a row that left. Its programs are those of `tests/hs2010/{lang,accept,errors}`, paths `lang/NAME`, and the
+programs of `tests/hs/{lang,accept,errors}` it shares, paths `hs/lang/NAME`: a program of `tests/hs` serves the
+2010 table when every row it names is a row of 2010's that its text keeps (not `removed-in-2010`), it imports no
+module of 98's library that 2010's renames or drops (all but Numeric: D38's (e)), and `tests/hs2010/unshared.tsv`
+does not name it; a line there says why a program stays 98's (one that 2010 refuses elsewhere, or no longer reaches
+its clause), and fails where its program would not be shared anyway. So E3's 21 programs that 2010 flips are all 98's: 19 name a row 2010 changes or removes, and two
+are named there, beside `errors/dec.gen.sig.identical`, which 2010 refuses for another clause. `hs2010/conformance/faults` plants each of the five rules' breaches in a private tree as 98's
+faults do, and those of a table beside 98's: a delta of no kind, a row from no row of 98's, a 98 row unmapped, a
+`same` row from another, a row that left back in it, a shared program of a row of another class, and stale and
+missing lines of `unshared.tsv`.
+
+The suites: `hs2010/...` compiles, runs and checks the programs of `tests/hs2010` with `bin/rhc
+--language=haskell2010` in the tiers of 98's, and `hs2010/shared/...` the programs of `tests/hs` the table shares,
+under the same flag, to the same siblings, their checks (`--typecheck-only`) in `make check` and their compiles and
+runs nightly, since `make check` runs them in 98 mode (D41). Every job of both is listed and pending until `bin/rhc
+--language=haskell2010 --typecheck-only` accepts a Main of `main` alone, which it does once the roadmap's M10 and M12
+give it a 2010 Prelude (M4 gave it the flag; the probe's answer is kept in `tests/out/hs2010-probe` while
+`bin/rhc.rbc` and `share/rhc/haskell2010` are as they were), and then while every row it names is `Planned` in the
+2010 table, as every row is until its program has run under 2010.
+
+**The generator** (`tools/generate/hs2010.sml`; `bin/rune-generate hs2010-programs --out DIR [--root ROOT]`). A 98
+program that imports a module of 98's library, or names a row that 2010 keeps under a renamed module (812 of the
+table's 905 changed rows: List's under Data.List and the like), is written again for `tests/hs2010`. Its imports
+are rewritten by the table's import map, the notes `rename A -> B` of its `how` column: `import A (xs)` becomes
+`import B as A (xs)`, so that the program's names, qualified or not, stay what they were; IO and System, which two
+notes each split, become an import of each of their 2010 modules, a list or a hiding list parted by what each
+exports by the table's rows `module M exports x`, side by side on the declaration's line, so that no later line of
+the program moves; CPUTime, Directory, Locale, Random and Time, which 2010 drops, leave the program out. Its rows
+become 2010's: the row of the same id where 2010 keeps it, else the renamed row that comes from it; a reading it
+pins stays where a row it names carries it, and `deviation` goes. Its siblings are copied with its path made the
+one it would have. A program that names a row 2010 removes, or changes beyond a rename, is left out, for its 2010
+program is written by hand; `DIR/skipped.tsv` says why of each, and `DIR/generated.tsv` what was written. Over this
+tree it writes 238 programs and leaves out 65. Its output runs only once the 2010 library has the modules (the
+roadmap's M12 and M13), so none of it lands yet; `hs2010/generate/tree` holds what it writes over this tree to the
+2010 table's rules where it would land, with no import left of a module 2010 renames or drops, and
+`hs2010/generate/faults` holds it to planted programs: a multi-line import list, a qualified import with an alias, a
+literate module, a split import with a list, with a hiding list and qualified, a dropped module, a removed row, a
+row changed beyond a rename, a name no 2010 module exports, and a program that needs nothing of 2010.
 
 ## rhc's Core
 
@@ -1393,6 +1603,35 @@ a copy of its declaration, the units joined (`CoreUnits.join`) and run; an
 import no unit defines, a type two units declare apart and an import at
 another type than its definition's, each refused; an import printed and
 read back, in a unit checked alone (`--typecheck-only`).
+
+## A module's language
+
+rhc's record of each module's edition and features (the haskell2010
+roadmap's M4; [rhc.md](rhc.md), *A module's language*) has the family
+`hs/language/*` (`tests/runner/hslanguage.sml`, tier `check`).
+`hs/language/cases/NAME` runs each case of `tests/hs/language/cases`, a
+directory with the program and `cmd`, the arguments of `bin/rhc`, a unit at
+a time into a store of its own and `--whole`, at level 2: what it prints,
+standard output, then standard error, then `status N`, is the case's
+`expected` (written again with `--accept`), and the two ways print the
+same. The cases are E4's per-module ones with the features in modules of
+Haskell 2010, since a module of 98 reads only the editions its header
+names: n+k patterns by the edition, by pragma and by `-X`; 4.5.1's example
+refused in 98 and accepted under 2010 or `-XRelaxedPolyRec`; a 98 program
+with a module of 2010; one cycle whose modules differ on RelaxedPolyRec,
+only the 98 module's bindings refused; a literate file's pragma, and one in
+its commentary; an unknown name in a module of 2010, at the name, and in
+one of 98, unread; the header's shapes; and dotted imports by edition and
+by `--dotted-names`. `hs/language/edits/PROGRAM` is E13's edit test:
+ten programs edited step by step, a pragma added, dropped or changed, an
+edition by pragma, an ordinary edit, the command line changed, each step
+compiled against a store kept from step to step and with `--no-store`, at
+level 2: the same bytecode, or the same refusal; the program's units the
+warm compile makes are those the step names, the edited module's and no
+importer whose reads give what they gave; and the library's units are
+taken from the snapshot at every step. Two spellings of one set share a
+unit, and a feature turned on against a store made with it off is refused
+as without the store.
 
 ## The three oracles
 

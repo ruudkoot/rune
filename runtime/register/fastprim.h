@@ -159,6 +159,40 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
     case PRIM_int_order: INT2; r = fast_order(val_imm(*x) < val_imm(*y), val_imm(*x) > val_imm(*y)); break;
     case PRIM_int_to_char: if (!val_is(*x, T_INT) || val_imm(*x) < 0 || val_imm(*x) > 255) return 0; r = mk_char(val_imm(*x)); break;
 
+    /* an int modulo its bits, and its bits (the haskell2010 roadmap's D21
+       and D22; runtime/prims.c): what the int's word holds, which under
+       RUNE_INT64 a result past 63 bits is not (a box, the primitive's); a
+       divisor of 0 the primitive's, and of ~1 the negation */
+    case PRIM_int_add_wrap: INT2; FAST_INT(int_wrap((uint64_t)val_imm(*x) + (uint64_t)val_imm(*y))); break;
+    case PRIM_int_sub_wrap: INT2; FAST_INT(int_wrap((uint64_t)val_imm(*x) - (uint64_t)val_imm(*y))); break;
+    case PRIM_int_mul_wrap: INT2; FAST_INT(int_wrap((uint64_t)val_imm(*x) * (uint64_t)val_imm(*y))); break;
+    case PRIM_int_neg_wrap: if (!val_is(*x, T_INT)) return 0; FAST_INT(int_wrap(0 - (uint64_t)val_imm(*x))); break;
+    case PRIM_int_abs_wrap:
+        if (!val_is(*x, T_INT)) return 0;
+        FAST_INT(int_wrap(val_imm(*x) < 0 ? 0 - (uint64_t)val_imm(*x) : (uint64_t)val_imm(*x))); break;
+    case PRIM_int_quot_wrap:
+        INT2; if (val_imm(*y) == 0) return 0;
+        if (val_imm(*y) == -1) { FAST_INT(int_wrap(0 - (uint64_t)val_imm(*x))); break; }
+        FAST_INT(val_imm(*x) / val_imm(*y)); break;
+    case PRIM_int_div_wrap: {
+        INT2; if (val_imm(*y) == 0) return 0;
+        if (val_imm(*y) == -1) { FAST_INT(int_wrap(0 - (uint64_t)val_imm(*x))); break; }
+        int64_t q = val_imm(*x) / val_imm(*y);
+        if ((val_imm(*x) % val_imm(*y) != 0) && ((val_imm(*x) < 0) != (val_imm(*y) < 0))) q--;
+        FAST_INT(q); break;
+    }
+    case PRIM_int_andb: INT2; FAST_INT(val_imm(*x) & val_imm(*y)); break;
+    case PRIM_int_orb: INT2; FAST_INT(val_imm(*x) | val_imm(*y)); break;
+    case PRIM_int_xorb: INT2; FAST_INT(val_imm(*x) ^ val_imm(*y)); break;
+    case PRIM_int_notb: if (!val_is(*x, T_INT)) return 0; FAST_INT(~val_imm(*x)); break;
+    case PRIM_int_lsl: INT2; FAST_INT(int_wrap((uint64_t)val_imm(*y) >= 64 ? 0 : (uint64_t)val_imm(*x) << val_imm(*y))); break;
+    case PRIM_int_lsr: INT2; FAST_INT(int_wrap((uint64_t)val_imm(*y) >= 64 ? 0 : int_unsigned(val_imm(*x)) >> val_imm(*y))); break;
+    case PRIM_int_asr: {
+        INT2;
+        uint64_t sign = val_imm(*x) < 0 ? UINT64_MAX : 0;
+        FAST_INT((int64_t)((((uint64_t)val_imm(*x) ^ sign) >> ((uint64_t)val_imm(*y) >= 64 ? 63 : val_imm(*y))) ^ sign)); break;
+    }
+
     /* IntInf.int (haskell98 M31): two immediates, as an int's are; a large
        operand, a result past 63 bits, or a divisor of 0 or ~1 the
        primitive's (p_intinf_add and the rest), which makes a large value.
@@ -189,7 +223,7 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
     case PRIM_intinf_ge: IMM2; r = mk_bool(val_imm(*x) >= val_imm(*y)); break;
     case PRIM_intinf_order: IMM2; r = fast_order(val_imm(*x) < val_imm(*y), val_imm(*x) > val_imm(*y)); break;
     /* an immediate is the same word as an int and as an IntInf.int */
-    case PRIM_intinf_from_int: case PRIM_intinf_to_int: if (!val_is_imm(*x)) return 0; r = *x; break;
+    case PRIM_intinf_from_int: case PRIM_intinf_to_int: case PRIM_intinf_to_int_wrap: if (!val_is_imm(*x)) return 0; r = *x; break;
 #undef IMM2
 
     case PRIM_word_add: WORD2; FAST_WORD(val_word(*x) + val_word(*y)); break;

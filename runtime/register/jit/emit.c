@@ -465,6 +465,14 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_int_add: case PRIM_int_sub: case PRIM_int_mul: case PRIM_int_div: case PRIM_int_mod:
     case PRIM_int_quot: case PRIM_int_rem: case PRIM_int_neg: case PRIM_int_lt: case PRIM_int_le:
     case PRIM_int_gt: case PRIM_int_ge: case PRIM_int_order: case PRIM_int_to_char:
+    case PRIM_int_quot_wrap: case PRIM_int_div_wrap: case PRIM_intinf_to_int_wrap:
+#ifndef RUNE_INT64
+    /* an int modulo its bits, and its bits: where an int keeps 64 bits
+       (RUNE_INT64) the primitive's C does them */
+    case PRIM_int_add_wrap: case PRIM_int_sub_wrap: case PRIM_int_mul_wrap: case PRIM_int_neg_wrap:
+    case PRIM_int_andb: case PRIM_int_orb: case PRIM_int_xorb: case PRIM_int_notb:
+    case PRIM_int_lsl: case PRIM_int_lsr: case PRIM_int_asr:
+#endif
     case PRIM_intinf_add: case PRIM_intinf_sub: case PRIM_intinf_mul: case PRIM_intinf_div: case PRIM_intinf_mod:
     case PRIM_intinf_quot: case PRIM_intinf_rem: case PRIM_intinf_neg: case PRIM_intinf_lt: case PRIM_intinf_le:
     case PRIM_intinf_gt: case PRIM_intinf_ge: case PRIM_intinf_order: case PRIM_intinf_from_int: case PRIM_intinf_to_int:
@@ -505,6 +513,15 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
        slow path, which no code would jump to (its stub was 165 bytes of
        x86-64 at every mark: gap 4's tuning) */
     if (p == PRIM_thunk_selector && n == 3 && ms_imm_trusted(M, z, T_INT)) { mark_selector(j, d, x, y, z, NULL); return 1; }
+#ifndef RUNE_INT64
+    /* the same for an int's sum or difference modulo its bits of ints in
+       tier 2's homes, which cannot overflow (the haskell2010 roadmap's D21) */
+    if ((p == PRIM_int_add_wrap || p == PRIM_int_sub_wrap) && n == 2
+        && ms_imm_trusted(M, x, T_INT) && ms_imm_trusted(M, y, T_INT)) {
+        ms_int_addsub_homes(M, p == PRIM_int_add_wrap ? MS_ADD : MS_SUB, d, x, y, NULL);
+        return 1;
+    }
+#endif
     /* the slow path: the helper; its index, since nothing here adds another */
     Slow *s = ms_slow(M, SLOW_PRIM, j->next);
     if (!s) return 1;
@@ -530,6 +547,13 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_intinf_gt: p = PRIM_int_gt; break;
     case PRIM_intinf_ge: p = PRIM_int_ge; break;
     case PRIM_intinf_order: p = PRIM_int_order; break;
+    /* an int's quotient modulo its bits (the haskell2010 roadmap's D21), and
+       an IntInf.int's low bits as an int: the checked one's code, whose slow
+       path, at a divisor of ~1 or a large number, is the wrapping
+       primitive's own (set above) */
+    case PRIM_int_quot_wrap: p = PRIM_int_quot; break;
+    case PRIM_int_div_wrap: p = PRIM_int_div; break;
+    case PRIM_intinf_to_int_wrap: p = PRIM_intinf_to_int; break;
     default: break;
     }
     switch (p) {
@@ -597,6 +621,47 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_int_ge: compare(j, d, x, y, T_INT, CC_GE, slow); break;
     case PRIM_int_order: two(j, x, y, T_INT, slow); as_cmp_rr(A, R_S0, R_S1); set_order(j, d, CC_GE, CC_G); break;
     case PRIM_int_to_char: ms_one_imm(M, x, T_INT, slow); ms_int_to_char(M, slow); ms_set_num(M, d, T_CHAR, R_S0, slow); break;
+#ifndef RUNE_INT64
+    /* an int modulo its bits, and its bits (the haskell2010 roadmap's D21
+       and D22): the checked ones' code with no test of overflow
+       (ms_int_wrap_arith) */
+    case PRIM_int_add_wrap: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_ADD); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_sub_wrap: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_SUB); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_mul_wrap: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_MUL); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_andb: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_AND); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_orb: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_OR); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_xorb: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_XOR); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_neg_wrap: ms_one_imm(M, x, T_INT, slow); ms_int_wrap_neg(M); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_notb: ms_one_imm(M, x, T_INT, slow); ms_int_not(M); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    /* a shift of the payloads, whose result's word keeps the low 63 bits: a
+       count of 64 or more, which a negative one is unsigned, shifts every bit
+       out, as one of 63 does; the logical shift shifts the int's bits read
+       without a sign (as a word's payload), and the arithmetic one is a
+       logical shift inside the sign's mask, which a count past the bits
+       leaves every bit of */
+    case PRIM_int_lsl: case PRIM_int_lsr: case PRIM_int_asr: {
+        AsmLabel ok, done; as_label_init(&ok); as_label_init(&done);
+        two(j, x, y, T_INT, slow);
+        ms_untag(M, R_S0, p == PRIM_int_lsr ? T_WORD : T_INT);
+        ms_untag(M, R_S1, T_INT);
+        if (p == PRIM_int_asr) {
+            as_mov_rr(A, R_S2, R_S0);
+            as_sar_ri(A, R_S2, 63);
+            as_xor_rr(A, R_S0, R_S2);
+        }
+        as_cmp_ri(A, R_S1, 64);
+        as_jcc(A, CC_B, &ok);
+        if (p == PRIM_int_asr) as_mov_ri(A, R_S1, 63);
+        else { as_xor_rr(A, R_S0, R_S0); as_jmp(A, &done); }
+        as_bind(A, &ok);
+        if (p == PRIM_int_lsl) as_shl_rr(A, R_S0); else as_shr_rr(A, R_S0);
+        if (p == PRIM_int_asr) as_xor_rr(A, R_S0, R_S2);
+        as_bind(A, &done);
+        ms_set_payload(M, d, T_INT, R_S0, slow);
+        as_label_free(&ok); as_label_free(&done);
+        break;
+    }
+#endif
     /* an immediate is the same word as an int and as an IntInf.int: under
        RUNE_INT64 ms_one_imm sends a box to the primitive */
     case PRIM_intinf_from_int: case PRIM_intinf_to_int: ms_one_imm(M, x, T_INT, slow); ms_set_num(M, d, T_INT, R_S0, slow); break;

@@ -128,7 +128,8 @@ struct
   fun primitives () =
     let val dir = directory "primitives"
         val rbc = dir ^ "/prims.rbc"
-        val () = require (call dir "compile" [rune, "tests/opt/prims.sml", "-o", rbc] = 0, "cannot compile primitives")
+        val () = require (call dir "compile" ([rune] @ words "tests/opt/prims.cargs" @ ["tests/opt/prims.sml", "-o", rbc]) = 0,
+                          "cannot compile primitives")
         val () = require (call dir "disasm" [opt, "--disasm", rbc] = 0, "cannot disassemble primitives")
         val () = require (call dir "inlined" [opt, "--inlined"] = 0, "cannot list inlined primitives")
         val used = List.mapPartial (fn line => case String.tokens Char.isSpace line of

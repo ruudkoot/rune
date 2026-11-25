@@ -248,6 +248,19 @@ static inline int64_t word_as_int(uint64_t w) {
     return (int64_t)(w << 1) >> 1;
 #endif
 }
+/* the int of a number's low bits, in two's complement: the number modulo
+   2^63, the int's bits (2^64 under RUNE_INT64) -- what the wrapping
+   primitives of an int give (the haskell2010 roadmap's D21) */
+static inline int64_t int_wrap(uint64_t u) { return word_as_int(u); }
+/* an int's bits read without a sign, below 2^63 (2^64 under RUNE_INT64):
+   what int_lsr shifts */
+static inline uint64_t int_unsigned(int64_t i) {
+#ifdef RUNE_INT64
+    return (uint64_t)i;
+#else
+    return (uint64_t)i & (UINT64_MAX >> 1);
+#endif
+}
 static inline double val_real(Value v) { return val_is_imm(v) ? real_decode(v) : real_of_bits(box_bits(v)); }
 /* the word itself: for an image, a hash, the census */
 static inline uint64_t val_bits(Value v) { return v; }
