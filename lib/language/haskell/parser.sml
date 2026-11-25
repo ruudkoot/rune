@@ -1284,23 +1284,50 @@ struct
       | _ => expected ("a class", ctx)
     end
 
+  (* a deriving strategy after `deriving` (DerivingStrategies): `stock`,
+     `anyclass` or `newtype`; `stock` and `anyclass` stay variables
+     elsewhere. Without DerivingStrategies none is read, and the clause
+     fails as 98's does *)
+  fun strategy () =
+    let fun named st = (advance (); SOME st)
+    in
+      if not (on HsLanguage.DerivingStrategies) then NONE
+      else
+        case !cur of
+          T.NEWTYPE => named A.Newtype
+        | T.VARID "stock" => named A.Stock
+        | T.VARID "anyclass" => named A.Anyclass
+        | _ => NONE
+    end
+
+  (* the deriving clauses of a data type: one, or with DerivingStrategies
+     several, each with its strategy *)
   fun deriving () =
     case !cur of
       T.DERIVING =>
-        let val m = mark ()
+        let
+          val m = mark ()
+          val () = advance ()
+          val st = strategy ()
+          val d =
+            case !cur of
+              T.LPAREN =>
+                (advance ();
+                 case !cur of
+                   T.RPAREN => (advance (); A.Deriv (ann m, st, true, []))
+                 | _ =>
+                     let val cs = commaList (fn () => qtycls "in a `deriving` clause", T.RPAREN, "in a `deriving` clause")
+                     in A.Deriv (ann m, st, true, cs) end)
+            | _ => let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [c]) end
+          (* a second clause with DerivingStrategies; without, the
+             declaration ends, as 98's does *)
+          val rest = case !cur of
+                       T.DERIVING => if on HsLanguage.DerivingStrategies then deriving () else []
+                     | _ => []
         in
-          advance ();
-          case !cur of
-            T.LPAREN =>
-              (advance ();
-               case !cur of
-                 T.RPAREN => (advance (); SOME (A.Deriv (ann m, true, [])))
-               | _ =>
-                   let val cs = commaList (fn () => qtycls "in a `deriving` clause", T.RPAREN, "in a `deriving` clause")
-                   in SOME (A.Deriv (ann m, true, cs)) end)
-          | _ => let val c = qtycls "after `deriving`" in SOME (A.Deriv (ann m, false, [c])) end
+          d :: rest
         end
-    | _ => NONE
+    | _ => []
 
   (* [context =>] and what `head` reads, by reading a type and looking at
      the token after it *)
@@ -1419,6 +1446,25 @@ struct
            in
              mkD s (A.DClass (cx, c, v, body))
            end)
+      | T.DERIVING =>
+          if not (on HsLanguage.StandaloneDeriving) then decl ()
+          else
+          (* StandaloneDeriving: `deriving [strategy] instance [cx =>] C t` *)
+          let
+            val () = advance ()
+            val st = strategy ()
+            val () = expect (T.INSTANCE, "in a `deriving` declaration")
+            val (cx, (c, t)) =
+              contextThen true (fn () =>
+                let
+                  val c = qtycls "in a `deriving` declaration"
+                  val t = atype ()
+                in
+                  checkInst t; (c, t)
+                end)
+          in
+            mkD s (A.DDeriving (st, cx, c, t))
+          end
       | T.INSTANCE =>
           (advance ();
            let
@@ -1550,7 +1596,7 @@ struct
     startsDecl t orelse
     (case t of
        T.IMPORT => true | T.TYPE => true | T.DATA => true | T.NEWTYPE => true
-     | T.CLASS => true | T.INSTANCE => true | T.DEFAULT => true
+     | T.CLASS => true | T.INSTANCE => true | T.DEFAULT => true | T.DERIVING => on HsLanguage.StandaloneDeriving
      | _ => false)
 
   fun body () : A.import list * A.decl list =

@@ -1798,129 +1798,213 @@ struct
   fun withShapes ({name, arity, fields, isInfix, fixity, ...} : HsDerive.constr, shapes) : HsDerive.constr =
     {name = name, arity = arity, fields = fields, isInfix = isInfix, fixity = fixity, shapes = shapes}
 
-  fun derivedInstances (h, A.D ({span, ...}, x)) =
-    let
-      val parts =
-        case x of
-          A.DData (cx, c, vs, cs, SOME (A.Deriv (_, _, classes))) => SOME (cx, c, vs, cs, classes)
-        | A.DNewtype (cx, c, vs, k, SOME (A.Deriv (_, _, classes))) => SOME (cx, c, vs, [k], classes)
-        | _ => NONE
-    in
-      case parts of
-        NONE => []
-      | SOME (cx, c, vs, cs, classes) =>
-          let
-            val names = typeVarNames vs
-            (* 4.3.3: a derived instance's context has the data type's *)
-            val dataCtx = K.contextPreds (#tycons (!genv), varIndex names) cx
-            val tc = K.keyOf c
-            val fields = List.concat (List.map (fn k => let val (_, tys, _) = constrParts k
-                                                        in List.map (K.convert (#tycons (!genv), varIndex names)) tys end) cs)
-            val enumeration = List.all (fn k => let val (_, tys, _) = constrParts k in null tys end) cs
-            val derivable = List.mapPartial (fn n => prelude ("t", n)) ["Eq", "Ord", "Enum", "Bounded", "Show", "Read", "Ix"]
-            (* DeriveAnyClass: an instance of the class with no method of its
-               own, at the type less the parameters the class's argument
-               takes; its context is found with the others' (deriveContexts) *)
-            fun anyclass (cn, cls) =
-              if not (isSome (C.findClass (#classes (!genv), cls))) then
-                (err (nameSpan cn, "`" ^ nameText cn ^ "` is no class, and only a class is derived"); NONE)
-              else
-                let val vars = length names - classArity cls
-                in
-                  if vars < 0 then
-                    (err (nameSpan cn, "`" ^ nameText cn ^ "` cannot be derived for `" ^ nameText c ^ "`: its argument takes more " ^
-                                       "parameters than the type has (DeriveAnyClass)");
-                     NONE)
-                  else
-                    (addInstance ({id = C.instanceId (cls, tc), cls = cls, tycon = tc, vars = vars, ctx = [], derived = true, home = h},
-                                  nameSpan cn);
-                     SOME {id = C.instanceId (cls, tc), cls = cls, vars = vars, fields = [], dataCtx = [], span = nameSpan cn, home = h,
-                           tycon = tc, constrs = List.map derivedConstr cs, anyclass = true, needs = NONE})
-                end
-            (* DeriveFunctor: Functor at the type less its last parameter,
-               fmap made by how each field holds that parameter; its context
-               Functor of what applies to it, found with the others' *)
-            fun stockFunctor (cn, cls) =
-              let
-                val last = length names - 1
-                exception Unreachable
-                fun occurs t = case T.repr t of T.TGen i => i = last | T.TAp (a, b) => occurs a orelse occurs b | _ => false
-                fun init xs = List.take (xs, length xs - 1)
-                fun walk t : HsDerive.shape * T.pred list =
-                  if not (occurs t) then (HsDerive.Other, [])
-                  else
-                    case T.spine t of
-                      (T.TGen _, []) => (HsDerive.Last, [])
-                    | (hd as T.TCon c, args as _ :: _) =>
-                        if c = T.arrowCon andalso length args = 2 then
-                          if occurs (List.hd args) then raise Unreachable
-                          else let val (sh, ps) = walk (List.last args) in (HsDerive.Result sh, ps) end
-                        else if String.isPrefix "(," c then
-                          let val ws = List.map walk args in (HsDerive.Tuple (List.map #1 ws), List.concat (List.map #2 ws)) end
-                        else applied (hd, args)
-                    | (hd as T.TGen _, args as _ :: _) => applied (hd, args)
-                    | _ => raise Unreachable
-                and applied (hd, args) =
-                  if List.exists occurs (init args) then raise Unreachable
-                  else let val (sh, ps) = walk (List.last args) in (HsDerive.Apply sh, {cls = cls, ty = T.apply (hd, init args)} :: ps) end
-                fun typesOf k = let val (_, tys, _) = constrParts k in List.map (K.convert (#tycons (!genv), varIndex names)) tys end
-                val ctx = List.filter (fn {ty, ...} => not (occurs ty)) dataCtx
-              in
-                if null names then
-                  (err (nameSpan cn, "`Functor` cannot be derived for `" ^ nameText c ^ "`, a type of no parameter (DeriveFunctor)"); NONE)
-                else if length ctx <> length dataCtx then
-                  (err (nameSpan cn, "`Functor` cannot be derived for `" ^ nameText c ^ "`, whose context constrains its last " ^
-                                     "parameter (DeriveFunctor)"); NONE)
-                else
-                  let
-                    val shaped = List.map (fn k => (k, List.map walk (typesOf k))) cs
-                  in
-                    addInstance ({id = C.instanceId (cls, tc), cls = cls, tycon = tc, vars = last, ctx = [], derived = true, home = h},
-                                 nameSpan cn);
-                    SOME {id = C.instanceId (cls, tc), cls = cls, vars = last, fields = [], dataCtx = ctx, span = nameSpan cn, home = h,
-                          tycon = tc, constrs = List.map (fn (k, ws) => withShapes (derivedConstr k, List.map #1 ws)) shaped,
-                          anyclass = false, needs = SOME (List.concat (List.map (fn (_, ws) => List.concat (List.map #2 ws)) shaped))}
-                  end
-                  handle Unreachable =>
-                    (err (nameSpan cn, "`Functor` cannot be derived for `" ^ nameText c ^ "`: its last parameter stands in a " ^
-                                       "field where fmap cannot reach it, an argument of a type but its last, or a function's " ^
-                                       "argument (DeriveFunctor)");
-                     NONE)
-              end
-            val functorClass = prelude ("t", "Functor")
-          in
-            List.mapPartial
-              (fn cn =>
-                 let val cls = K.keyOf cn
-                 in
-                   if SOME cls = functorClass andalso HsLanguage.has (languageOf h, HsLanguage.DeriveFunctor) then stockFunctor (cn, cls)
-                   else if not (List.exists (fn d => d = cls) derivable) then
-                     if HsLanguage.has (languageOf h, HsLanguage.DeriveAnyClass) then anyclass (cn, cls)
-                     else
-                     (err (nameSpan cn, "the class `" ^ nameText cn ^ "` cannot be derived: only Eq, Ord, Enum, Bounded, Show, " ^
-                                        "Read and Ix can (10)");
-                      NONE)
-                   else if (cls = preludeClass "Enum") andalso not enumeration then
-                     (err (nameSpan cn, "`Enum` is derived only for an enumeration, a type whose constructors take no field (10.2)"); NONE)
-                   else if (cls = preludeClass "Bounded" orelse cls = preludeClass "Ix") andalso not enumeration andalso length cs <> 1 then
-                     (err (nameSpan cn, "`" ^ nameText cn ^ "` is derived only for an enumeration or a type of one constructor (10)"); NONE)
-                   else
-                     (addInstance ({id = C.instanceId (cls, tc), cls = cls, tycon = tc, vars = length names, ctx = [], derived = true,
-                                    home = h}, nameSpan cn);
-                      SOME {id = C.instanceId (cls, tc), cls = cls, vars = length names, fields = fields, dataCtx = dataCtx, span = nameSpan cn,
-                            home = h, tycon = tc, constrs = List.map derivedConstr cs, anyclass = false, needs = NONE})
-                 end)
-              classes
-          end
-    end
-
   (* the number of parameters a class's argument takes: 0 for a class of
      types, 1 for one of type constructors as Functor *)
-  and classArity cls =
+  fun classArity cls =
     case C.findClass (#classes (!genv), cls) of
       SOME {kind, ...} =>
         let fun go k = case T.kindRepr k of T.KFun (_, r) => 1 + go r | _ => 0 in go kind end
     | NONE => 0
+
+  (* a data type's declaration as deriving reads it: its context, name,
+     parameters, constructors and deriving clauses *)
+  fun dataParts x =
+    case x of
+      A.DData (cx, c, vs, cs, ds) => SOME ((cx, c, vs, cs), ds)
+    | A.DNewtype (cx, c, vs, k, ds) => SOME ((cx, c, vs, [k]), ds)
+    | _ => NONE
+
+  (* how a class is derived (DerivingStrategies): by the scheme, chapter
+     10's and DeriveFunctor's (stock), as an instance of no method of its
+     own (DeriveAnyClass), or not, and why. With no strategy named, stock
+     where the scheme has the class, else anyclass where DeriveAnyClass is
+     on, as GHC chooses; never Functor's without DeriveFunctor *)
+  datatype how = ByStock | ByAnyclass | Refused of string
+
+  fun howDerived (h, strategy, cn, tyName) =
+    let
+      val cls = K.keyOf cn
+      val lang = languageOf h
+      val isFunctor = SOME cls = prelude ("t", "Functor")
+      val functorOn = HsLanguage.has (lang, HsLanguage.DeriveFunctor)
+      val stock = (isFunctor andalso functorOn) orelse
+                  List.exists (fn n => prelude ("t", n) = SOME cls) ["Eq", "Ord", "Enum", "Bounded", "Show", "Read", "Ix"]
+      val anyOn = HsLanguage.has (lang, HsLanguage.DeriveAnyClass)
+      val only = "only Eq, Ord, Enum, Bounded, Show, Read and Ix can" ^ (if functorOn then ", and Functor under DeriveFunctor" else "")
+    in
+      case strategy of
+        SOME A.Stock =>
+          if stock then ByStock
+          else Refused ("the class `" ^ nameText cn ^ "` cannot be derived by the stock strategy: " ^ only ^ " (DerivingStrategies)")
+      | SOME A.Anyclass =>
+          if anyOn then ByAnyclass
+          else Refused ("`" ^ nameText cn ^ "` is derived by the anyclass strategy, which needs DeriveAnyClass")
+      | SOME A.Newtype =>
+          Refused ("`" ^ nameText cn ^ "` cannot be derived for `" ^ tyName ^ "` by the newtype strategy, " ^
+                   "GeneralizedNewtypeDeriving's, which rhc does not have")
+      | NONE =>
+          if stock then ByStock
+          else if anyOn andalso not isFunctor then ByAnyclass
+          else Refused ("the class `" ^ nameText cn ^ "` cannot be derived: " ^ only ^ " (10)")
+    end
+
+  (* the derived instances' records, their contexts empty until the
+     fixpoint (deriveContexts) but a deriving declaration's, as written;
+     `written` is that context with the number of its type's variables *)
+  fun derivedRecord {h, cls, tc, vars, written, rest} =
+    let val id = C.instanceId (cls, tc)
+    in
+      addInstance ({id = id, cls = cls, tycon = tc, vars = vars, ctx = case written of SOME (ps, _) => ps | NONE => [],
+                    derived = true, home = h}, #span rest);
+      {id = id, cls = cls, vars = vars, fields = #fields rest, dataCtx = #dataCtx rest, span = #span rest, home = h, tycon = tc,
+       constrs = #constrs rest, anyclass = #anyclass rest, needs = #needs rest, standalone = isSome written}
+    end
+
+  (* DeriveAnyClass: an instance of the class with no method of its own, at
+     the type less the parameters the class's argument takes; its context
+     what its superclasses need, found with the others' (deriveContexts) *)
+  fun anyclassInstance {h, tc, tyName, vars, written} cn =
+    let val cls = K.keyOf cn
+    in
+      if not (isSome (C.findClass (#classes (!genv), cls))) then
+        (err (nameSpan cn, "`" ^ nameText cn ^ "` is no class, and only a class is derived"); NONE)
+      else if vars < 0 then
+        (err (nameSpan cn, "`" ^ nameText cn ^ "` cannot be derived for `" ^ tyName ^ "`: its argument takes more " ^
+                           "parameters than the type has (DeriveAnyClass)");
+         NONE)
+      else
+        SOME (derivedRecord {h = h, cls = cls, tc = tc, vars = vars, written = written,
+                             rest = {fields = [], dataCtx = [], span = nameSpan cn, constrs = [], anyclass = true, needs = NONE}})
+    end
+
+  (* a derived instance by the scheme, of the data type of the parts given:
+     its record, or NONE when it cannot be derived, said *)
+  fun stockInstance {h, parts = (cx, c, vs, cs), written} cn =
+    let
+      val cls = K.keyOf cn
+      val names = typeVarNames vs
+      (* 4.3.3: a derived instance's context has the data type's *)
+      val dataCtx = K.contextPreds (#tycons (!genv), varIndex names) cx
+      val tc = K.keyOf c
+      val fields = List.concat (List.map (fn k => let val (_, tys, _) = constrParts k
+                                                  in List.map (K.convert (#tycons (!genv), varIndex names)) tys end) cs)
+      val enumeration = not (null cs) andalso List.all (fn k => let val (_, tys, _) = constrParts k in null tys end) cs
+      (* a deriving declaration's type takes the variables the class leaves *)
+      fun record (vars, rest) =
+        case written of
+          SOME (_, n) =>
+            if n = vars then SOME (derivedRecord {h = h, cls = cls, tc = tc, vars = vars, written = written, rest = rest})
+            else (err (nameSpan cn, "`" ^ nameText cn ^ "` is derived at `" ^ nameText c ^ "` applied to " ^ Int.toString n ^
+                                    " type variables, where its scheme takes " ^ Int.toString vars ^ " (StandaloneDeriving)");
+                  NONE)
+        | NONE => SOME (derivedRecord {h = h, cls = cls, tc = tc, vars = vars, written = written, rest = rest})
+      (* DeriveFunctor: Functor at the type less its last parameter, fmap
+         made by how each field holds that parameter; its context Functor of
+         what applies to it, found with the others' *)
+      fun stockFunctor () =
+        let
+          val last = length names - 1
+          exception Unreachable
+          fun occurs t = case T.repr t of T.TGen i => i = last | T.TAp (a, b) => occurs a orelse occurs b | _ => false
+          fun init xs = List.take (xs, length xs - 1)
+          fun walk t : HsDerive.shape * T.pred list =
+            if not (occurs t) then (HsDerive.Other, [])
+            else
+              case T.spine t of
+                (T.TGen _, []) => (HsDerive.Last, [])
+              | (hd as T.TCon c, args as _ :: _) =>
+                  if c = T.arrowCon andalso length args = 2 then
+                    if occurs (List.hd args) then raise Unreachable
+                    else let val (sh, ps) = walk (List.last args) in (HsDerive.Result sh, ps) end
+                  else if String.isPrefix "(," c then
+                    let val ws = List.map walk args in (HsDerive.Tuple (List.map #1 ws), List.concat (List.map #2 ws)) end
+                  else applied (hd, args)
+              | (hd as T.TGen _, args as _ :: _) => applied (hd, args)
+              | _ => raise Unreachable
+          and applied (hd, args) =
+            if List.exists occurs (init args) then raise Unreachable
+            else let val (sh, ps) = walk (List.last args) in (HsDerive.Apply sh, {cls = cls, ty = T.apply (hd, init args)} :: ps) end
+          fun typesOf k = let val (_, tys, _) = constrParts k in List.map (K.convert (#tycons (!genv), varIndex names)) tys end
+          val ctx = List.filter (fn {ty, ...} => not (occurs ty)) dataCtx
+        in
+          if null names then
+            (err (nameSpan cn, "`Functor` cannot be derived for `" ^ nameText c ^ "`, a type of no parameter (DeriveFunctor)"); NONE)
+          else if length ctx <> length dataCtx then
+            (err (nameSpan cn, "`Functor` cannot be derived for `" ^ nameText c ^ "`, whose context constrains its last " ^
+                               "parameter (DeriveFunctor)"); NONE)
+          else
+            let
+              val shaped = List.map (fn k => (k, List.map walk (typesOf k))) cs
+            in
+              record (last, {fields = [], dataCtx = ctx, span = nameSpan cn,
+                             constrs = List.map (fn (k, ws) => withShapes (derivedConstr k, List.map #1 ws)) shaped, anyclass = false,
+                             needs = SOME (List.concat (List.map (fn (_, ws) => List.concat (List.map #2 ws)) shaped))})
+            end
+            handle Unreachable =>
+              (err (nameSpan cn, "`Functor` cannot be derived for `" ^ nameText c ^ "`: its last parameter stands in a " ^
+                                 "field where fmap cannot reach it, an argument of a type but its last, or a function's " ^
+                                 "argument (DeriveFunctor)");
+               NONE)
+        end
+    in
+      if SOME cls = prelude ("t", "Functor") then stockFunctor ()
+      (* EmptyDataDeriving: a deriving clause derives for a type of no
+         constructor under it; a deriving declaration, always *)
+      else if null cs andalso not (isSome written) andalso not (HsLanguage.has (languageOf h, HsLanguage.EmptyDataDeriving)) then
+        (err (nameSpan cn, "`" ^ nameText cn ^ "` cannot be derived for `" ^ nameText c ^ "`, a type of no constructor, " ^
+                           "but under EmptyDataDeriving"); NONE)
+      else if (cls = preludeClass "Enum") andalso not enumeration then
+        (err (nameSpan cn, "`Enum` is derived only for an enumeration, a type whose constructors take no field (10.2)"); NONE)
+      else if (cls = preludeClass "Bounded" orelse cls = preludeClass "Ix") andalso not enumeration andalso length cs <> 1 then
+        (err (nameSpan cn, "`" ^ nameText cn ^ "` is derived only for an enumeration or a type of one constructor (10)"); NONE)
+      else
+        record (length names, {fields = fields, dataCtx = dataCtx, span = nameSpan cn, constrs = List.map derivedConstr cs,
+                               anyclass = false, needs = NONE})
+    end
+
+  (* a data type's deriving clauses' instances, and a deriving
+     declaration's (StandaloneDeriving): its context as written, its type a
+     data type of the unit's for the scheme, any type for anyclass *)
+  fun derivedInstances declOf (h, A.D ({span, ...}, x)) =
+    case x of
+      A.DDeriving (strategy, cx, cn, t) =>
+        (let
+           val cls = K.keyOf cn
+           val (tc, names) = instanceHead (span, t)
+           val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = ref M.empty}
+           val () = (K.checkContext kenv cx; case classKindOf cls of SOME k => K.checkType kenv (t, k) | NONE => ())
+           val written = SOME (K.contextPreds (#tycons (!genv), varIndex names) cx, length names)
+           val tyName = T.nameOfKey tc
+         in
+           case howDerived (h, strategy, cn, tyName) of
+             Refused m => (err (nameSpan cn, m); [])
+           | ByAnyclass => Option.getOpt (Option.map (fn r => [r]) (anyclassInstance {h = h, tc = tc, tyName = tyName,
+                                                                                     vars = length names, written = written} cn), [])
+           | ByStock =>
+               case declOf tc of
+                 SOME parts => Option.getOpt (Option.map (fn r => [r]) (stockInstance {h = h, parts = parts, written = written} cn), [])
+               | NONE =>
+                   (err (nameSpan cn, "`" ^ nameText cn ^ "` is derived for `" ^ tyName ^ "` by a deriving declaration, which " ^
+                                      "rhc derives by the scheme for a type of the modules compiled with it alone (StandaloneDeriving)");
+                    [])
+         end
+         handle Fail e => (err e; []) | HsSource.Error e => (err e; []))
+    | _ =>
+        case dataParts x of
+          NONE => []
+        | SOME (parts as (_, c, vs, _), ds) =>
+            List.concat
+              (List.map
+                 (fn A.Deriv (_, strategy, _, classes) =>
+                    List.mapPartial
+                      (fn cn =>
+                         case howDerived (h, strategy, cn, nameText c) of
+                           ByStock => stockInstance {h = h, parts = parts, written = NONE} cn
+                         | ByAnyclass => anyclassInstance {h = h, tc = K.keyOf c, tyName = nameText c,
+                                                         vars = length (typeVarNames vs) - classArity (K.keyOf cn), written = NONE} cn
+                         | Refused m => (err (nameSpan cn, m); NONE))
+                      classes)
+                 ds)
 
   (* 10.1: the derived instances' contexts, the least that make every
      field's type an instance, by a fixpoint *)
@@ -1953,8 +2037,9 @@ struct
             let
               val changed =
                 List.foldl
-                  (fn ({id, cls, vars, fields, span, dataCtx, home = h, anyclass, tycon, needs, ...}, changed) =>
-                     if List.exists (fn f => f = id) (!failed) then changed
+                  (fn ({id, cls, vars, fields, span, dataCtx, home = h, anyclass, tycon, needs, standalone, ...}, changed) =>
+                     (* a deriving declaration's context is as written *)
+                     if standalone orelse List.exists (fn f => f = id) (!failed) then changed
                      else
                        let
                          (* DeriveAnyClass's: what the class's superclasses need at the
@@ -1990,8 +2075,33 @@ struct
             in
               if changed then round (n - 1) else ()
             end
+      (* a deriving declaration's context, as written, gives what the
+         scheme's would: each predicate of the least, by itself or a class
+         under it (StandaloneDeriving) *)
+      fun gives {id, cls, fields, span, dataCtx, home = h, anyclass, needs, standalone, ...} =
+        if not standalone orelse anyclass then ()
+        else
+          let
+            val written = case C.instanceById (#classes (!genv), id) of SOME i => #ctx i | NONE => []
+            val wanted = case needs of SOME ps => ps | NONE => List.map (fn f => {cls = cls, ty = f}) fields
+            fun given p = List.exists (fn q => eqTy (#ty q, #ty p) andalso
+                                               (#cls q = #cls p orelse isSome (C.superPath (#classes (!genv), #cls q, #cls p))))
+                            written
+          in
+            case List.filter (not o given) (simplify (dataCtx @ List.concat (List.map (reduce h) wanted))) of
+              [] => ()
+            | p :: _ =>
+                (failed := id :: !failed;
+                 err (span, "the deriving declaration's context does not give `" ^ T.showPred p ^ "`, which a field's type " ^
+                            "needs (StandaloneDeriving)"))
+          end
+          handle NoInstance p =>
+            (failed := id :: !failed;
+             err (span, "`" ^ T.nameOfKey cls ^ "` cannot be derived: no instance for `" ^ T.showPred p ^ "`, which a field's " ^
+                        "type needs"))
     in
       round 50;
+      List.app gives derived;
       !failed
     end
 
@@ -2184,7 +2294,14 @@ struct
                                                     | _ => ()) decls
       (* instances, written and derived *)
       val () = List.app writtenInstance decls
-      val derived = List.concat (List.map (fn d => (derivedInstances d handle Fail e => (err e; []) | HsSource.Error e => (err e; []))) decls)
+      (* a data type of the unit by its key, for a deriving declaration *)
+      fun declOf tc =
+        List.foldl (fn ((_, A.D (_, x)), NONE) =>
+                         (case dataParts x of SOME (parts as (_, c, _, _), _) => if K.keyOf c = tc then SOME parts else NONE | NONE => NONE)
+                     | (_, found) => found)
+          NONE decls
+      val derived = List.concat (List.map (fn d => (derivedInstances declOf d handle Fail e => (err e; []) | HsSource.Error e => (err e; [])))
+                                           decls)
       val underived = deriveContexts derived
       val () = List.app defaultDecl decls
       (* the values of the unit, joined *)

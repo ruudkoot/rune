@@ -70,13 +70,17 @@ struct
 
   type t = {edition : edition, set : feature list}
 
+  (* a set in the canonical order, by inserting each feature by its name as
+     `all` is made: its cost a set's, not every feature's *)
   fun resolve (e, steps) =
     let
       fun step (On f, s) = if member (f, s) then s else f :: s
         | step (Off f, s) = List.filter (fn g => g <> f) s
       val s = List.foldl step (own e) steps
+      fun insert (f, []) = [f]
+        | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
-      {edition = e, set = List.filter (fn f => member (f, s)) all}
+      {edition = e, set = List.foldl insert [] s}
     end
 
   fun ofEdition e = resolve (e, [])

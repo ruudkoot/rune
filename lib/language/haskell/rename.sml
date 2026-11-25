@@ -418,7 +418,7 @@ struct
       | A.CInfix (l, k, r) => A.CInfix (strict l, topName k, strict r)
       | A.CRec (k, fs) => A.CRec (topName k, List.map (fn A.Field (fa, vs, b, t) => A.Field (fa, List.map topName vs, b, ty t)) fs))
 
-  fun deriving d = Option.map (fn A.Deriv (a, p, cs) => A.Deriv (a, p, List.map tyName cs)) d
+  fun deriving ds = List.map (fn A.Deriv (a, st, p, cs) => A.Deriv (a, st, p, List.map tyName cs)) ds
 
   (* the methods of a class, by its entity *)
   fun methodOf (cls : Mo.entity option, n) =
@@ -496,7 +496,10 @@ struct
       | A.DInstance (cx, c, t, body) =>
           let val (c', cls) = resolve (Mo.Type, M.empty, c)
           in A.DInstance (context cx, c', ty t, Option.map (fn ds => instanceBody (cls, ds)) body) end
-      | A.DDefault ts => A.DDefault (List.map ty ts))
+      | A.DDefault ts => A.DDefault (List.map ty ts)
+      | A.DDeriving (st, cx, c, t) =>
+          let val (c', _) = resolve (Mo.Type, M.empty, c)
+          in A.DDeriving (st, context cx, c', ty t) end)
 
   (* two top-level definitions of a name, in its space *)
   fun checkTop (decls : A.decl list) =
