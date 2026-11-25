@@ -1106,11 +1106,10 @@ struct
           val flat =
             case params of
               [(p, t)] =>
-                (* not one with a polymorphic field, though a parameter may
-                   be a forall (rank-N types), so that the code of rhc's
-                   dictionaries is what it was *)
+                (* a polymorphic field a parameter of its forall's type
+                   (rank-N types) *)
                 (case Ty.view t of
-                   Ty.Tuple (ts as _ :: _ :: _) => if not (Ty.hasForall t) andalso selectedOnly (p, body) then SOME (p, ts) else NONE
+                   Ty.Tuple (ts as _ :: _ :: _) => if selectedOnly (p, body) then SOME (p, ts) else NONE
                  | _ => NONE)
             | _ => NONE
           val ps' =
@@ -1802,11 +1801,9 @@ struct
         List.mapPartial (fn (k, (x, t)) =>
                            case Ty.view t of
                              Ty.Tuple (ts as _ :: _) =>
-                               (* one with a polymorphic field stays whole,
-                                  though a join point's parameter may be a
-                                  forall (rank-N types), so that the code of
-                                  rhc's dictionaries is what it was *)
-                               if not (Ty.hasForall t) andalso onlySelected (x, jbody)
+                               (* a polymorphic field a parameter of its
+                                  forall's type (rank-N types) *)
+                               if onlySelected (x, jbody)
                                   andalso List.exists (isSome o madeOf) (argsAt (k, scope))
                                then SOME (k, ts) else NONE
                            | _ => NONE) indexed

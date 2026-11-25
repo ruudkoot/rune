@@ -25,8 +25,20 @@
   (fn g6 ((v13 : (forall ['b] ('b -> string) -> 'b -> string)) (v14 : bool)) : string
     (let (v15 : bool -> string) (app v13[bool] g2)
     (return (app v15 v14)))))
-(val g7 : unit
-  (let (v16 : string) (app g5 g3 1)
-  (let (v17 : string) (app g6 g3 (con0 1 : bool))
-  (let (v18 : string) (prim string_concat v16 v17 : (string * string) -> string)
-  (return (prim print v18 : string -> unit))))))
+(funs
+  (fn g7 ((v16 : (forall ['b] ('b -> string) -> 'b -> string)) (v17 : int)) : string
+    (let (v18 : ['c] ('c -> string) -> 'c -> string) v16
+    (let (v19 : int) v17
+    (let (v20 : (int -> string) -> int -> string) v18[int]
+    (let (v21 : int -> string) (app v20 g1)
+    (return (app v21 v19))))))))
+(val g8 : unit
+  (let (v22 : string) (app g5 g3 1)
+  (let (v23 : string) (app g6 g3 (con0 1 : bool))
+  (let (v24 : (forall ['b] ('b -> string) -> 'b -> string) * int) (tuple g3 3)
+  (let (v25 : (forall ['b] ('b -> string) -> 'b -> string)) (select 0 v24)
+  (let (v26 : int) (select 1 v24)
+  (let (v27 : string) (app g7 v25 v26)
+  (let (v28 : string) (prim string_concat v22 v23 : (string * string) -> string)
+  (let (v29 : string) (prim string_concat v28 v27 : (string * string) -> string)
+  (return (prim print v29 : string -> unit)))))))))))

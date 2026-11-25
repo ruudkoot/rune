@@ -3,10 +3,13 @@
    passes that move parameters about: Lift makes the local function of
    twice, which captures the polymorphic parameter f, a function of the top
    level given f as a parameter of the forall's type, which it uses at int;
-   Workers makes a worker of the curried use, of f and the bool both.
+   Workers makes a worker of the curried use, of f and the bool both, and
+   one of pair, whose tuple it takes apart into a parameter of the forall's
+   type and an int.
 
    twice :: (forall a. (a -> string) -> a -> string) -> int -> string
-   use   :: (forall a. (a -> string) -> a -> string) -> bool -> string *)
+   use   :: (forall a. (a -> string) -> a -> string) -> bool -> string
+   pair  :: ((forall a. (a -> string) -> a -> string), int) -> string *)
 (funs
   (fn gshowInt ((vi : int)) : string
     (return (prim int_to_string vi : int -> string))))
@@ -34,9 +37,19 @@
         (let (vu : bool -> string) (app vf2[bool] gshowBool)
         (return (app vu vc))))
       (return vuse))))
+(funs
+  (fn gpair ((vd : (forall ['b] ('b -> string) -> 'b -> string) * int)) : string
+    (let (vdf : ['c] ('c -> string) -> 'c -> string) (select 0 vd)
+    (let (vdn : int) (select 1 vd)
+    (let (vdg : (int -> string) -> int -> string) vdf[int]
+    (let (vdg1 : int -> string) (app vdg gshowInt)
+    (return (app vdg1 vdn))))))))
 (val gmain : unit
   (let (v1 : string) (app gtwice gplain 1)
   (let (vk : bool -> string) (app guse gplain)
   (let (v2 : string) (app vk (con0 1 : bool))
+  (let (vtp : (forall ['b] ('b -> string) -> 'b -> string) * int) (tuple gplain 3)
+  (let (v4 : string) (app gpair vtp)
   (let (v3 : string) (prim string_concat v1 v2 : (string * string) -> string)
-  (return (prim print v3 : string -> unit)))))))
+  (let (v5 : string) (prim string_concat v3 v4 : (string * string) -> string)
+  (return (prim print v5 : string -> unit))))))))))

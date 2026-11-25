@@ -719,13 +719,13 @@ inference stays decidable "because we still admit only types and not type
 schemes in the range of substitutions"; Serrano et al. 2020's base system
 instantiates at monotypes alike): a type variable stands for a type with no forall in
 it, so no use is given one, nor a type name or a type variable applied, a
-field's included (no `((forall ['b] 'b -> 'b) * int) list`). A tuple
-with a polymorphic field is still kept whole where `Workers`,
-`flattenJoin` and the function of the top level `specialise` makes of a
-local function would take it apart into parameters, one of them of a
-forall's type, so that the code of rhc's dictionaries is what it was;
-`Lower` takes an application as `RAny` and a forall as its body: no type
-is passed.
+field's included (no `((forall ['b] 'b -> 'b) * int) list`). So a tuple
+with a polymorphic field is taken apart where `Workers`, `flattenJoin`
+and the function of the top level `specialise` makes of a local function
+take a tuple apart, its field a parameter of the forall's type, and a
+function that captures a variable whose type is a forall is lifted as
+another (`Lift`); `Lower` takes an application as `RAny` and a forall as
+its body: no type is passed.
 
 ### What a `Mid` keeps
 

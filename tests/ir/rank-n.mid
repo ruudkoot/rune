@@ -7,14 +7,16 @@
    wanted at no types, is its forall. What moves parameters about keeps
    them so: Lift gives a local function the polymorphic parameter it
    captures as a parameter of its own, Workers makes a worker of a curried
-   function of one, and Simplify puts a function in place with its
+   function of one, and of a function whose tuple has a polymorphic field,
+   which it takes apart, and Simplify puts a function in place with its
    parameter the polymorphic argument, at each use's types.
 
    brackets, plain :: forall a. (a -> string) -> a -> string
    both  :: (forall a. (a -> string) -> a -> string) -> int -> bool -> string
    pick  :: bool -> forall a. (a -> string) -> a -> string
    twice :: (forall a. (a -> string) -> a -> string) -> int -> string
-   apply :: ((forall a. (a -> string) -> a -> string) -> string) -> string *)
+   apply :: ((forall a. (a -> string) -> a -> string) -> string) -> string
+   pair  :: ((forall a. (a -> string) -> a -> string), int) -> string *)
 (funs
   (fn gshowInt ((vi : int)) : string
     (return (prim int_to_string vi : int -> string))))
@@ -87,7 +89,18 @@
   (fn guseFalse ((vf4 : (forall ['b] ('b -> string) -> 'b -> string))) : string
     (let (vuf : bool -> string) (app guse vf4)
     (return (app vuf (con0 0 : bool))))))
+(* a tuple with a polymorphic field, which Workers takes apart *)
+(funs
+  (fn gpair ((vd : (forall ['b] ('b -> string) -> 'b -> string) * int)) : string
+    (let (vdf : ['c] ('c -> string) -> 'c -> string) (select 0 vd)
+    (let (vdn : int) (select 1 vd)
+    (let (vdg : (int -> string) -> int -> string) vdf[int]
+    (let (vdg1 : int -> string) (app vdg gshowInt)
+    (return (app vdg1 vdn))))))))
 (val gmain : unit
+  (let (vtp : (forall ['b] ('b -> string) -> 'b -> string) * int) (tuple gbrackets 3)
+  (let (v0 : string) (app gpair vtp)
+  (let (vu0 : unit) (app gputs v0)
   (let (v1 : string) (app gboth gbrackets 7 (con0 0 : bool))
   (let (vu1 : unit) (app gputs v1)
   (let (vq : (forall ['b] ('b -> string) -> 'b -> string)) (app gpick (con0 0 : bool))
@@ -100,4 +113,4 @@
   (let (vq2 : (forall ['b] ('b -> string) -> 'b -> string)) (app gpick (con0 1 : bool))
   (let (vq3 : (forall ['b] ('b -> string) -> 'b -> string)) vq2
   (let (v5 : string) (app gtwice vq3 41)
-  (return (app gputs v5)))))))))))))))
+  (return (app gputs v5))))))))))))))))))
