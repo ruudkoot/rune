@@ -504,7 +504,7 @@ ghc | hs/lang/lib.r.directory.renamefile.nodir::run | HOST-BUG | diff: GHC's ren
 nhc98 | hs/lang/lib.r.directory.renamefile.nodir::run | HOST-BUG | exit: nhc98's renameFile of a directory is no permission error, and its getPermissions fails (22)
 mhs | hs/lang/lib.r.directory.renamefile.nodir::run | HOST-BUG | reject: MicroHs's Directory does not export removeDirectory (22)
 
-# H's programs for the haskell2010 roadmap's M18 (98 mode: D13a's genericLength; the Rule 1 defect), 2026-11-24
+# H's programs for the haskell2010 roadmap's M18 (98 mode: D13a's genericLength; the two checker defects), 2026-11-24
 hugs | hs/lang/lib.r.list.generic.length_num::run | SPEC-AMBIGUOUS | reject: R48: Hugs's List gives genericLength chapter 17's Integral a => [b] -> a, so it is no Rational, Double or Float; rhc takes 4.5.5's Num a => [b] -> a (the haskell2010 roadmap's D13a), as GHC and MicroHs do
 nhc98 | hs/lang/lib.r.list.generic.length_num::run | SPEC-AMBIGUOUS | reject: R48: nhc98's List gives genericLength chapter 17's Integral a => [b] -> a; rhc takes 4.5.5's Num a => [b] -> a (D13a), as GHC and MicroHs do
 hugs | hs/accept/mr.rule2.laterdecl_list::judge | SPEC-AMBIGUOUS | reject: R48: Hugs's List gives genericLength chapter 17's Integral a => [b] -> a, at which 4.5.5's own example is a type error; rhc takes 4.5.5's type (D13a)
@@ -517,6 +517,8 @@ nhc98 | hs/errors/mr.rule1.both_signed::judge | HOST-BUG | accept: nhc98 does no
 mhs | hs/errors/mr.rule1.both_signed::judge | SPEC-AMBIGUOUS | accept: R21: MicroHs takes Haskell 2010's declaration groups, which f's signature cuts from xs's
 ghc | hs/errors/mr.rule1.def.nonsimple_signed::judge | SPEC-AMBIGUOUS | accept: R21: GHC takes Haskell 2010's declaration groups, which f's signature cuts from the pattern binding's; Haskell 98's 4.5.1 makes them one restricted group, as Hugs refuses it
 mhs | hs/errors/mr.rule1.def.nonsimple_signed::judge | SPEC-AMBIGUOUS | accept: R21: MicroHs takes Haskell 2010's declaration groups, which f's signature cuts from the pattern binding's
+nhc98 | hs/errors/dec.sig.defined_pattern::judge | HOST-BUG | accept: nhc98 does not hold a variable of a pattern binding that is not simple to its signature (4.4.1), which GHC, Hugs and MicroHs refuse as more general than the binding
+nhc98 | hs/errors/dec.sig.scope.local_pattern::judge | HOST-BUG | accept: nhc98 does not hold a variable of a pattern binding that is not simple to its signature (4.4.1), which GHC, Hugs and MicroHs refuse as more general than the binding
 
 # rhc on E7's conformance tests (hs-oracles/rhc/conformance; G2's line "conformance98 green, or each failure a recorded
 # reading"): each test rhc does not take as the suite expects, with what records it (2026-11-13)
