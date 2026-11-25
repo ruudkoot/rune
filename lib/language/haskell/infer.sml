@@ -1220,6 +1220,8 @@ struct
         case M.find (byKey, k) of
           SOME b => List.mapPartial (fn v => Option.map bkey (M.find (byKey, v))) (freeVars b)
         | NONE => []
+      (* the declaration groups, dependencies first (4.5.1) *)
+      val sccs = HsScc.sccs (keys, deps)
       (* R21(b): the signatures of one declaration group, made by binding
          alone, have contexts identical up to renaming *)
       val () =
@@ -1236,7 +1238,13 @@ struct
                                              "4.5.2 requires to be identical up to renaming (R21)"))
                    rest
              | [] => ())
-          (HsScc.sccs (keys, deps))
+          sccs
+      (* Rule 1 (4.5.5): a declaration group that holds a pattern binding
+         not simple, or a simple one with no signature, is restricted, and
+         none of its constrained type variables is generalised, so that no
+         explicitly typed binding of the group has a signature with a
+         context *)
+      val () = List.app (fn group => restrictedGroup (List.mapPartial (fn k => M.find (byKey, k)) group, explicit, sigs)) sccs
       fun bindVar (k, b) = if top then unitValues := M.insert (!unitValues, k, b) else locals := M.insert (!locals, k, b)
       val () =
         List.app (fn b => if explicit b then
@@ -1251,10 +1259,53 @@ struct
       val implicitKeys = List.map bkey (List.filter (not o explicit) bs)
       val groups =
         List.filter (not o null)
-          (List.map (List.filter (fn k => List.exists (fn w => w = k) implicitKeys)) (HsScc.sccs (keys, deps)))
+          (List.map (List.filter (fn k => List.exists (fn w => w = k) implicitKeys)) sccs)
     in
       List.app (fn g => implicitGroup (List.map (fn k => valOf (M.find (byKey, k))) g, bindVar, sigOf)) groups;
       List.app (fn b => if explicit b then explicitBinding (b, valOf (M.find (sigs, bkey b))) else ()) bs
+    end
+
+  (* Rule 1 on a declaration group `bs` (4.5.5): where a binding of it
+     restricts it, a pattern binding not simple or a simple one with no
+     signature, the signature of each of its explicitly typed bindings
+     (`explicit`, of `sigs`) is refused if it has a context, since none of
+     the group's constrained type variables may be generalised *)
+  and restrictedGroup (bs : binding list, explicit : binding -> bool,
+                       sigs : (T.scheme * string list * HsSource.span) M.map) =
+    case List.find (fn b as PatB _ => not (explicit b) | FunB _ => false) bs of
+      NONE => ()
+    | SOME r =>
+        let
+          val by =
+            case r of
+              PatB {pat = A.P (_, A.PVar v), ...} => "`" ^ nameText v ^ "`, a simple pattern binding with no signature"
+            | PatB {vars = [], ...} => "a pattern binding that is not simple"
+            | PatB {vars, ...} =>
+                "the pattern binding of " ^ String.concatWith " and " (List.map (fn v => "`" ^ nameText v ^ "`") vars) ^
+                ", which is not simple"
+            | FunB _ => ""
+        in
+          List.app
+            (fn b =>
+               if explicit b then
+                 case M.find (sigs, bkey b) of
+                   SOME (s, names, span) =>
+                     if null (#ctx s) then ()
+                     else err (span, "the signature of `" ^ nameText (bname b) ^ "`, `" ^ sigText (s, names) ^
+                                     "`, has a context, where its declaration group (4.5.1) is restricted by " ^ by ^
+                                     ": Rule 1 generalises no constrained type variable of a restricted group (4.5.5)")
+                 | NONE => ()
+               else ())
+            bs
+        end
+
+  (* a signature `s` as written, its variables by their names `names` *)
+  and sigText (s : T.scheme, names : string list) =
+    let
+      val vs = List.map (fn n => T.TRigid {id = 0, name = n ^ "_0"}) names
+    in
+      T.showScheme {vars = 0, ctx = List.map (fn {cls, ty} => {cls = cls, ty = T.substGen (vs, ty)}) (#ctx s),
+                    ty = T.substGen (vs, #ty s)}
     end
 
   (* contexts identical up to renaming: the same predicates, once each
