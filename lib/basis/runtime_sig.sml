@@ -303,12 +303,12 @@ sig
      Example: `maskInterrupt (maskInterrupt true) = true` *)
   val maskInterrupt : bool -> bool
 
-  (* `catchStackLimit e` makes the stack's passing its limit --
-     `runevm --stack-size`, 1 GiB by default -- raise `e` in the program,
-     once, rather than end the run, and is true; it is false in a program
-     `runeopt` made, where the limit ends the run as before.
+  (* `catchStackLimit e` makes the stack's passing its limit raise `e`
+     in the program, once, rather than end the run.
 
-     The stack may then take a reserve past the limit, an eighth of it and
+     The limit is `runevm --stack-size`, 1 GiB by default. The call is true;
+     it is false in a program `runeopt` made, where the limit ends the run
+     as before. The stack may then take a reserve past the limit, an eighth of it and
      at least 256 KiB, in which what passed the limit finishes and the
      handler runs; `e` is raised at the next call, once the room for the
      callee's frame is claimed and before the callee runs, as a `raise`
@@ -328,21 +328,21 @@ sig
      Interrupts). *)
   val catchStackLimit : exn -> bool
 
-  (* `catchHeapLimit (n, e)` makes the heap raise `e` in the program, once,
-     at the next call after a full collection leaves more than `n` bytes
-     live, and is true. It is false, and nothing changes, where `n` is not
-     positive, where `runevm --heap-limit` is given and `n` is not below
-     it, and in a program `runeopt` made.
+  (* `catchHeapLimit (n, e)` makes a full collection that leaves more
+     than `n` bytes live raise `e` in the program, once.
 
-     `n` is the program's own number: the heap has no limit of its own
-     unless `--heap-limit` gives one. Until the limit is passed the heap
-     grows no further than `n` while what lives fits under it, so that a
-     full collection comes as the live data reaches it; once it is passed,
-     the heap may grow past `n` -- to `--heap-limit`, which is the
-     handler's room, where it is given -- and the program, which may drop
-     what it holds in the handler, calls `catchHeapLimit` again to catch
-     the next. `maskInterrupt true` holds the exception as it holds the
-     interrupt, and an image keeps the limit.
+     It is raised at the next call, and the call is true. It is false, and
+     nothing changes, where `n` is not positive, where `runevm
+     --heap-limit` is given and `n` is not below it, and in a program
+     `runeopt` made. `n` is the program's own number: the heap has no
+     limit unless `--heap-limit` gives one. While the limit is caught and
+     what lives fits under `n`, the heap's size is `n`, so that a full
+     collection comes as the live data reaches it; once it is passed, the
+     heap may grow past `n` -- to `--heap-limit`, the handler's room, where
+     it is given -- and the program, which may drop what it holds in the
+     handler, calls `catchHeapLimit` again to catch the next.
+     `maskInterrupt true` holds the exception as it holds the interrupt,
+     and an image keeps the limit.
 
      Implementation: `RUNTIME.catchHeapLimit/polled`. Raised at a call's
      poll, as `catchStackLimit`'s is, in the interpreters and the code the

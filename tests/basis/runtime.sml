@@ -319,6 +319,19 @@ struct
   val () = T.check ("Runtime.maskInterrupt/with-nothing-waiting-raises-nothing",
                     fn () => (ignore (Runtime.maskInterrupt true); Runtime.maskInterrupt false))
 
+  (* ---- the limits a program catches
+
+     Only what holds on every engine, runeopt's among them, where neither is
+     caught: tests/lang/rt.limit_stack and rt.limit_heap pass the limits. *)
+
+  val () = T.check ("Runtime.catchStackLimit/a-stack-within-the-limit-raises-nothing",
+                    fn () =>
+                      let val _ = Runtime.catchStackLimit (Fail "stack")
+                          fun deep n = if n = 0 then 0 else 1 + deep (n - 1)
+                      in deep 1000 = 1000 end)
+  val () = T.check ("Runtime.catchHeapLimit/a-limit-not-positive-is-refused",
+                    fn () => not (Runtime.catchHeapLimit (0, Fail "heap")) andalso not (Runtime.catchHeapLimit (~1, Fail "heap")))
+
   (* ---- version *)
 
   val () = T.check ("Runtime.version/is-a-word",
