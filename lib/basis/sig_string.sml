@@ -43,12 +43,17 @@ sig
 
   (* The greatest length a string may have.
 
-     Implementation: `String.maxSize/value`. 1073741823, which is 2^30 - 1.
+     Implementation: `String.maxSize/value`. 1014845432, the longest string the
+     heap's largest object holds (1,014,845,440 bytes with its header, on
+     every width), so that a length the bound lets through is one the VM can
+     make. A shorter one the heap cannot hold, under `runevm --heap-limit` or
+     where the system refuses the memory, raises `Size` too
+     (docs/runtime.md, What a program may have).
 
      Pinned by: `String.maxSize/positive`, `String.maxSize/holds-a-long-string`
 
-     Implementation: `String.maxSize/Size-is-not-pinned`. With a bound of 2^30
-     - 1 no check of the suite makes a string that is too long: `Size` from
+     Implementation: `String.maxSize/Size-is-not-pinned`. With a bound near
+     2^30 no check of the suite makes a string that is too long: `Size` from
      `^`, `concat`, `implode` and `translate` is raised by the VM when the
      bound is passed, and the suite checks it only on a system whose `maxSize`
      is at most 2^26. The same holds for `StringCvt.padLeft` and `padRight`,

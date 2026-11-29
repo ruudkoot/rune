@@ -16,27 +16,53 @@ static void out_of_memory(void) {
    into a later chunk. Keep the barrier's cards and dirty bytes in front;
    put the other tables after the usable payload in those mappings. The
    barrier's fixed card offset and dirty_at stay the same. */
+/* (0 where the front tables would pass the first CHUNK_SIZE bytes: no
+   chunk of that size can be laid out, chunk_size_for) */
 static size_t payload_start(size_t size) {
     if (CHUNK_PAYLOAD(size) < CHUNK_SIZE) return CHUNK_PAYLOAD(size);
     size_t prefix = (GC_CARDS + (size >> GC_CARD_SHIFT) + (size >> GC_BLOCK_SHIFT) + 4095) & ~(size_t)4095;
-    if (prefix >= CHUNK_SIZE) out_of_memory();
-    return prefix;
+    return prefix < CHUNK_SIZE ? prefix : 0;
 }
 
+/* (0 where a chunk of that size has no room: its prefix does not fit, or
+   its tables at the end leave none) */
 static size_t payload_room(size_t size) {
     size_t prefix = payload_start(size);
+    if (!prefix) return 0;
     if (CHUNK_PAYLOAD(size) < CHUNK_SIZE) return size - prefix;
     /* Eight bytes cover the alignment before the object-start bitmap. */
     size_t tail = 2 * (size >> GC_CARD_SHIFT) + 3 * (size >> GC_UNIT_SHIFT) + 8
                 + 2 * (size >> 6) + 8 * (size >> IX_BLOCK_SHIFT);
-    if (tail > size || ((size - tail) & ~(size_t)4095) < prefix) out_of_memory();
+    if (tail > size || ((size - tail) & ~(size_t)4095) < prefix) return 0;
     return ((size - tail) & ~(size_t)4095) - prefix;
 }
 
+/* The size of the chunk an object of bytes is put in: CHUNK_SIZE, or, for
+   one of more than half a chunk, a mapping of its own as large as it and
+   its tables need, by 64 KiB (Windows' granule), aligned as a chunk is so
+   that its pointer masks to it -- an object of more than half a chunk would
+   leave the rest of a whole one unused (D5). 0 where no chunk can hold it:
+   its tables would pass the first CHUNK_SIZE bytes, which a header's
+   address is masked to (chunk_of), or a table's offset 32 bits (Chunk) --
+   the largest object, 1,014,845,440 bytes with its header on every width.
+   Worked out from the size alone, so that a request can be refused before
+   anything is done (vm_try_alloc). */
+size_t chunk_size_for(size_t bytes) {
+    if (bytes <= CHUNK_ROOM / 2) return CHUNK_SIZE;
+    const size_t grain = (size_t)64 << 10;
+    if (bytes > SIZE_MAX / 2) return 0;
+    size_t size = (bytes + CHUNK_PAYLOAD(CHUNK_SIZE) + grain - 1) & ~(grain - 1);
+    while (payload_room(size) < bytes) {
+        if (!payload_start(size) || size > UINT32_MAX - grain) return 0;
+        size += grain;
+    }
+    return size > UINT32_MAX ? 0 : size;
+}
+
 /* the header and tables of a chunk of size bytes, for its first use (the
-   system's memory is zero, so its tables are clear) */
+   system's memory is zero, so its tables are clear); a size chunk_size_for
+   gave */
 static void chunk_layout(Chunk *c, size_t size) {
-    if (size > UINT32_MAX) out_of_memory();   /* table offsets have 32 bits */
     c->size = size;
     c->payload = (uint32_t)payload_start(size);
     c->capacity = payload_room(size);
@@ -50,7 +76,10 @@ static void chunk_layout(Chunk *c, size_t size) {
     c->blocks_at = (uint32_t)(c->lines_at + (size >> IX_LINE_SHIFT));
 }
 
-Chunk *chunk_take(VM *vm, size_t bytes, int kind) {
+/* chunk_take's, NULL where there is none: an object too large for any
+   chunk, or a mapping the system refuses -- nothing taken from the pool,
+   nothing mapped (a request's, vm_try_alloc) */
+Chunk *chunk_try(VM *vm, size_t bytes, int kind) {
     Chunk *c;
     if (bytes <= CHUNK_ROOM / 2 && vm->gc.pool) {
         c = vm->gc.pool;
@@ -61,22 +90,10 @@ Chunk *chunk_take(VM *vm, size_t bytes, int kind) {
            user's, mark.c) */
         memset((char *)c + GC_CARDS, 0, c->bits_at - GC_CARDS);
     } else {
-        size_t size = CHUNK_SIZE;
-        if (bytes > CHUNK_ROOM / 2) {
-            /* one object's own: as large as it and its tables need, by 64 KiB
-               (Windows' granule), aligned as a chunk is so that its pointer
-               masks to it -- an object of more than half a chunk would leave
-               the rest of a whole one unused (D5) */
-            const size_t grain = (size_t)64 << 10;
-            if (bytes > SIZE_MAX / 2) out_of_memory();
-            size = (bytes + CHUNK_PAYLOAD(CHUNK_SIZE) + grain - 1) & ~(grain - 1);
-            while (payload_room(size) < bytes) {
-                if (size > UINT32_MAX - grain) out_of_memory();
-                size += grain;
-            }
-        }
+        size_t size = chunk_size_for(bytes);
+        if (!size) return NULL;
         c = sys_mem_reserve(size, CHUNK_SIZE, vm->gc.hint);
-        if (!c) out_of_memory();
+        if (!c) return NULL;
         vm->gc.hint = (char *)c + size;
         chunk_layout(c, size);
     }
@@ -88,6 +105,12 @@ Chunk *chunk_take(VM *vm, size_t bytes, int kind) {
     c->base = 0;
     c->kind = (uint32_t)kind;
     c->units_free = 0;
+    return c;
+}
+
+Chunk *chunk_take(VM *vm, size_t bytes, int kind) {
+    Chunk *c = chunk_try(vm, bytes, kind);
+    if (!c) out_of_memory();
     return c;
 }
 
@@ -215,13 +238,18 @@ void alloc_view(VM *vm) {
     vm_alloc_limit(vm);
 }
 
-Obj *alloc_next(VM *vm, size_t size) {
+Obj *alloc_next(VM *vm, size_t size, int may_fail) {
+    /* the run first, so that a refusal (vm_try_alloc's) changes nothing */
+    Chunk *run = NULL;
+    if (size > CHUNK_ROOM) {
+        run = may_fail ? chunk_try(vm, size, CHUNK_OLD) : chunk_take(vm, size, CHUNK_OLD);
+        if (!run) return NULL;
+    }
     vm->gc.last->used = vm->alloc.used;
     vm->gc.closed += vm->alloc.used;
-    if (size > CHUNK_ROOM) {
+    if (run) {
         /* a run of its own, closed as soon as it holds the object, and a
            chunk after it for the objects that follow */
-        Chunk *run = chunk_take(vm, size, CHUNK_OLD);
         run->used = size;
         chunk_append(vm, run);
         vm->gc.closed += size;

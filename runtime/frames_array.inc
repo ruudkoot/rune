@@ -55,7 +55,7 @@ size_t vm_frames_from(VM *vm, size_t low, FrameRef **out) {
         size_t cap = vm->frame_buf_cap ? vm->frame_buf_cap : 64;
         while (cap < n) cap *= 2;
         FrameRef *b = realloc(vm->frame_buf, cap * sizeof *b);
-        if (!b) vm_fatal(vm, "out of memory (the frames walked)");
+        if (!b) vm_limit(vm, "out of memory (the frames walked)");
         vm->frame_buf = b;
         vm->frame_buf_cap = cap;
     }

@@ -9694,7 +9694,7 @@
      "kind": "val",
      "name": "maxSize",
      "spec": "val maxSize : int",
-     "doc": "The greatest length a string may have.\n\n> **Implementation** `String.maxSize/value`. 1073741823, which is 2^30 - 1.\n\n> **Implementation** `String.maxSize/Size-is-not-pinned`. With a bound of 2^30\n\\- 1 no check of the suite makes a string that is too long: `Size` from\n`^`, `concat`, `implode` and `translate` is raised by the VM when the\nbound is passed, and the suite checks it only on a system whose `maxSize`\nis at most 2^26. The same holds for `StringCvt.padLeft` and `padRight`,\nfor `Substring.concat` and `concatWith`, and with `Vector.maxLen` for\n`Vector.concat` and `VectorSlice.concat`.\n\n",
+     "doc": "The greatest length a string may have.\n\n> **Implementation** `String.maxSize/value`. 1014845432, the longest string the\nheap's largest object holds (1,014,845,440 bytes with its header, on\nevery width), so that a length the bound lets through is one the VM can\nmake. A shorter one the heap cannot hold, under `runevm --heap-limit` or\nwhere the system refuses the memory, raises `Size` too\n(docs/runtime.md, What a program may have).\n\n> **Implementation** `String.maxSize/Size-is-not-pinned`. With a bound near\n2^30 no check of the suite makes a string that is too long: `Size` from\n`^`, `concat`, `implode` and `translate` is raised by the VM when the\nbound is passed, and the suite checks it only on a system whose `maxSize`\nis at most 2^26. The same holds for `StringCvt.padLeft` and `padRight`,\nfor `Substring.concat` and `concatWith`, and with `Vector.maxLen` for\n`Vector.concat` and `VectorSlice.concat`.\n\n",
      "page": "sig/STRING.md#val-maxsize"
     },
     {

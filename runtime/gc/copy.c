@@ -533,7 +533,11 @@ void vm_collect(VM *vm) {
     vm->gc.full_wanted = 0;
 }
 
-void vm_gc(VM *vm, size_t needed) {
+/* (where may_fail, a heap limit that leaves no room for needed after the
+   collection is 0, not the end of the run: vm_gc_try, for a request that
+   is refused with Size) */
+static int collect_for(VM *vm, size_t needed, int may_fail) {
+    int room = 1;
     /* The processor time of a collection, for Timer.checkCPUTimes and
        checkGCTime: read once around the whole of it, so that growing the
        heap counts as one collection and not two. */
@@ -578,7 +582,10 @@ void vm_gc(VM *vm, size_t needed) {
         size_t want = grown(vm, vm->gc.size, with_stack(vm, USED_STOCK(vm)), needed);
         if (want != vm->gc.size) collect_pass(vm, want);
     }
-    if (USED_STOCK(vm) > vm->gc.size || needed > vm->gc.size - USED_STOCK(vm)) vm_limit(vm, "heap limit exceeded");
+    if (USED_STOCK(vm) > vm->gc.size || needed > vm->gc.size - USED_STOCK(vm)) {
+        if (!may_fail) vm_limit(vm, "heap limit exceeded");
+        room = 0;
+    }
     vm->live_before = vm->live_last;
     vm->live_last = USED_STOCK(vm);
     nursery_adapt(vm);
@@ -588,4 +595,7 @@ void vm_gc(VM *vm, size_t needed) {
     vm->gc_sys_us += sys;
     if (user + sys > vm->gc_longest_us) vm->gc_longest_us = user + sys;
     if (vm->gc_ns - ns0 > vm->gc_longest_ns) vm->gc_longest_ns = vm->gc_ns - ns0;
+    return room;
 }
+void vm_gc(VM *vm, size_t needed) { (void)collect_for(vm, needed, 0); }
+int vm_gc_try(VM *vm, size_t needed) { return collect_for(vm, needed, 1); }

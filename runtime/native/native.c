@@ -318,6 +318,7 @@ void native_fatal(VM *vm, int what, int32_t a) {
 
 typedef struct Options {
     size_t heap, gc_stress, heap_fill, heap_limit, equality_work, nursery, nursery_max;
+    size_t stack;   /* --stack-size: 0, the default */
     int old_kind;
     int stats, count, emulate_fork, checked, gc_verify, gc_compact, gc_stress_cycles, low_pause, nursery_max_set;
     int gc_stress_full, caf_mode, heap_stack;
@@ -372,6 +373,8 @@ static void options(const char *text, const char *where, Options *o) {
             i++;
         } else if (strcmp(w, "--heap-limit") == 0 && i + 1 < n && size_arg(words[i + 1], &o->heap_limit) && o->heap_limit >= 4096)
             i++;
+        else if (strcmp(w, "--stack-size") == 0 && i + 1 < n && size_arg(words[i + 1], &o->stack) && o->stack >= 65536)
+            i++;
         else if (strcmp(w, "--equality-work") == 0 && i + 1 < n && size_arg(words[i + 1], &o->equality_work) && o->equality_work > 0)
             i++;
         else if (strncmp(w, "--intinf=", 9) == 0 && vm_intinf_mode(w + 9, &o->intinf_mode)) o->intinf_given = 1;
@@ -409,7 +412,7 @@ static void options(const char *text, const char *where, Options *o) {
             strcpy(*to, words[++i]);
         } else {
             fprintf(stderr, "runevm: %s: %s is not an option of a native program "
-                    "(--count, --stats, --heap-size N, --heap-limit N, --equality-work N, --heap-fill P, --gc-stress N, --nursery N, --nursery-max N, --gc G, --old-space S, --gc-verify, --gc-compact, --gc-stress-cycles, --gc-stress-full, --caf-tables M, --heap-stack M, --checked, --emulate-fork, "
+                    "(--count, --stats, --heap-size N, --heap-limit N, --stack-size N, --equality-work N, --heap-fill P, --gc-stress N, --nursery N, --nursery-max N, --gc G, --old-space S, --gc-verify, --gc-compact, --gc-stress-cycles, --gc-stress-full, --caf-tables M, --heap-stack M, --checked, --emulate-fork, "
                     "--restore FILE, --gc-log FILE, --intinf=MODE, --intinf-max-bits N, --intinf-gmp-memory N, --intinf-stats)\n", where, w);
             exit(2);
         }
@@ -446,6 +449,7 @@ int main(int argc, char **argv) {
         VM *vm = calloc(1, sizeof(VM));
         char err[256];
         if (!vm) { fprintf(stderr, "runevm: out of memory\n"); return 2; }
+        vm->stack_limit = o.stack;   /* before the image's stack is made */
         vm->heap_limit = o.heap_limit;
         vm->equality_work = o.equality_work;
         vm->gc.nursery_size = vm->gc.nursery_min = o.nursery;
@@ -517,6 +521,7 @@ int main(int argc, char **argv) {
     vm->progname = program_name ? program_name : argv[0];
     vm->argc = argc - 1;
     vm->argv = argv + 1;
+    vm->stack_limit = o.stack;
     vm->heap_limit = o.heap_limit;
     vm->equality_work = o.equality_work;
     vm->intinf_max_bits = o.intinf_bits; vm->intinf_gmp_memory = o.intinf_memory;

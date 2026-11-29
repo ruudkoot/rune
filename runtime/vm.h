@@ -454,6 +454,13 @@ typedef struct VM {
     size_t hp, handlers_cap;
 
     Obj *builtin_exns[NUM_BUILTIN_EXNS];
+    /* the built-in exceptions as raised, each its constructor applied to
+       unit: made once as a program begins and when an image is read
+       (vm_builtin_packets), so that a primitive that raises one allocates
+       nothing -- Size where the heap has no room (vm_raise_builtin). An
+       exception is immutable and no equality type, so one serves every
+       raise. Roots; no image keeps them. */
+    Obj *builtin_packets[NUM_BUILTIN_EXNS];
     /* Loop, the exception ENTER raises of a suspension under evaluation (a
        loop: docs/bytecode.md, ENTER; the haskell98 roadmap's D12 and ruling
        58), which rhc's top level takes for NonTermination: a constructor of
@@ -698,10 +705,24 @@ Obj *vm_alloc(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t payloa
 Obj *vm_alloc_fields(VM *vm, uint8_t kind, uint16_t contag, uint32_t nfields);
 Obj *vm_alloc_string(VM *vm, uint32_t len);
 Obj *vm_string_from(VM *vm, const char *s, uint32_t len);
+/* A request that may be refused (docs/runtime.md, What a program may have):
+   an object of kind and len, or NULL with nothing changed but what its
+   collection did, where it is larger than any chunk holds, does not fit
+   under --heap-limit after a collection, or is refused a mapping. Its
+   fields, if any, are unit. For a primitive that raises Size where it is
+   NULL, before it has done anything else; everything else allocates with
+   vm_alloc, which ends the run instead. */
+Obj *vm_try_alloc(VM *vm, uint8_t kind, uint16_t contag, uint64_t len);
+/* whether an object of kind and len could be made now, the heap collected
+   first where its allocation would collect it; nothing made: for a read of
+   a file that tells how many bytes it has left (file_read_vec, read_all in
+   runtime/prims.c), so that it refuses them before the read */
+int vm_try_room(VM *vm, uint8_t kind, uint64_t len);
 /* header and payload, rounded as the heap lays it out: inline, being asked
    of every object every collection visits */
 static inline size_t obj_size(const Obj *o) { return obj_size_of(obj_kind(o), obj_len(o)); }
 void vm_gc(VM *vm, size_t needed);
+int vm_gc_try(VM *vm, size_t needed);   /* the same, 0 where --heap-limit leaves no room for needed after it */
 /* a selector whose tuple is evaluated: the field the collector would give
    for it, where FORCE would ENTER it (D17's count); else v */
 Value vm_selected(const VM *vm, Value v);
@@ -904,7 +925,8 @@ void vm_frames_to_interpreter(VM *vm);
    goes through vm_exit, which flushes and prints what --count and --stats ask for. */
 VM_NORETURN void vm_exit(VM *vm, int status);
 int vm_raise(VM *vm, Value exn);            /* unwinds; returns 1 (never returns on uncaught) */
-int vm_raise_builtin(VM *vm, int k);
+int vm_raise_builtin(VM *vm, int k);        /* k's packet raised: allocates nothing */
+void vm_builtin_packets(VM *vm);            /* the built-in exceptions' packets made, where they are not (VM.builtin_packets) */
 int vm_raise_loop(VM *vm);
 int vm_interrupt(VM *vm);                   /* the interrupt waiting raised, the VM exact (VM.interrupt) */
 /* whether a poll raises the interrupt: one waits, and the mask lets it */

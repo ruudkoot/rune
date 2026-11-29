@@ -223,9 +223,13 @@ the program's code are not in the heap.
   for the two collectors, which hold the old space once; the rest goes
   back to the system, as does a large object's mapping when it dies.
 * `runevm --heap-limit N` caps the heap's size (at least 4096 bytes; no cap
-  by default). At the cap the heap may be fuller than `--heap-fill` asks; what
-  is live and one more allocation not fitting ends the run with `runevm:
-  heap limit exceeded`, a trace and status 2.
+  by default). At the cap the heap may be fuller than `--heap-fill` asks.
+  What is live and one more object a primitive asks for not fitting -- an
+  array, a string, a vector, the bytes a read got -- raises `Size` from that
+  primitive (*What a program may have*); what is live and one more of the
+  objects no primitive asks for -- a tuple, a list's cell, a closure, the
+  pieces an operation makes as it goes -- not fitting ends the run with
+  `runevm: heap limit exceeded`, a trace and status 2.
 
 ## The garbage collector
 
@@ -736,8 +740,14 @@ The value stack, the frames and the handlers are three arrays that start at
 recursion is bounded by memory rather than by the C stack: the interpreter
 loop does not call itself. `runevm`'s frames are in the value stack itself,
 three words of each below its registers (docs/plans/native-frames.md, M4),
-so there it is two arrays. A call that cannot grow them ends the run with
-`runevm: out of memory (stack)`.
+so there it is two arrays. `--stack-size N` (1 GiB by default; native
+programs take it too) bounds the bytes of the three together, so that a
+runaway recursion of `runevm-stack`, whose frames are 40 bytes beside the
+values, holds no more than N: past it the run ends with `runevm: stack
+overflow: the stack would exceed N bytes (--stack-size N raises the limit)`
+and status 2 (`tests/lang/rt.stack_limit`). Where the system refuses the
+memory for an array below that, the run ends with `runevm: out of memory
+(stack)` (or `(frames)`, `(handlers)`).
 
 Tail calls do not grow the frame stack, so a tail-recursive loop runs in
 constant space -- except in the body of a `handle`, where the handler has to
@@ -768,9 +778,18 @@ The exit statuses of the VM itself:
 | Status | When |
 |---|---|
 | 0 | the program ran to its end, or called `OS.Process.exit 0` |
-| 1 | an uncaught exception |
-| 2 | a bad command line, a `.rbc` the loader refuses, or a fatal error of the VM |
+| 1 | an uncaught exception, `Size` from a request the heap could not hold among them |
+| 2 | a bad command line, a `.rbc` the loader refuses, a limit passed where no handler can run (below), or a fatal error of the VM |
+| SIGABRT (134 from a shell) | the JIT's emitter found its own mistake (`runevm: jit: internal error`, `runtime/register/jit/masm.c`), or GMP allocated outside an IntInf primitive (`runtime/intinf.c`): a VM bug, never the program's |
 | the program's own | `OS.Process.exit n` and `Posix.Process.exit n` |
+
+A limit passed where no handler can run -- the stack past `--stack-size`,
+the heap past `--heap-limit` by an object no primitive asked for, the
+memory the system will not give the collector's tables, the JIT's or a
+primitive's small buffer, the equality budget, IntInf's -- prints the
+limit and a trace (`runevm: heap limit exceeded`, `runevm: out of memory`,
+...) and exits with 2. A request a primitive can refuse before it acts
+raises `Size` instead (*What a program may have*).
 
 `OS.Process.exit` flushes the streams and runs what `OS.Process.atExit`
 registered; `Posix.Process.exit` ends the process at once and flushes
@@ -778,7 +797,8 @@ nothing, as POSIX's `_exit` does. A fatal error of the VM -- a stack
 underflow, a bad opcode, an argument of the wrong kind -- prints
 `runevm: fatal error at pc N in FUNC: ...` and exits with 2, where FUNC is
 what the source called the function, qualified by the structures it is in.
-It means the bytecode or the VM is wrong, never the program's input.
+It means the bytecode or the VM is wrong, never the program's input, nor a
+limit: those print what they are, without `fatal error`.
 
 ## Interrupts
 
@@ -1012,7 +1032,8 @@ The Basis Library suite records such a difference as a `WIDTH` line of
 
 | Limit | Value | Where |
 |---|---|---|
-| A string | 1,073,741,823 bytes | `String.maxSize`; longer raises `Size` |
+| A string | 1,014,845,432 bytes | `String.maxSize`; longer raises `Size`. The longest the heap's largest object holds |
+| An object | 1,014,845,440 bytes with its header | the largest a chunk's tables allow (`runtime/gc/chunk.c`, `chunk_size_for`), on every width |
 | An array or a vector | 100,000,000 elements | `Array.maxLen`, `Vector.maxLen` |
 | A file position | 64 bits | on every platform, including 32-bit Windows |
 | Live data, 64-bit VM | the machine's memory | a collection holds the heap's chunks and its own at once |
@@ -1024,6 +1045,44 @@ copier (`--nursery 0`) holds the heap's chunks and the chunks it copies
 into at once, and stops at about 512 MiB, as the semispaces did
 ([plans/garbage-collector-v2.md](plans/garbage-collector-v2.md), M5).
 Running out is a clean `runevm: out of memory`, not a hang.
+
+A primitive that makes an object of the size its arguments ask for -- an
+array, a vector, a string, a byte or real array, the result of
+concatenation -- refuses it before it does anything else and raises
+`Size`, the Basis's exception for "an aggregate whose size is too large",
+where the heap cannot hold it: past the largest object, past
+`--heap-limit` once a collection has made what room it could, or where the
+system refuses the mapping. The raise allocates nothing (the built-in
+exceptions are made once as a program begins) and comes from the
+primitive's `PRIM`, where every engine can raise, so a handler sees what
+the program had made before the request. Everything else -- a tuple, a
+closure, a list's cells -- has no such point to raise at, and the heap's
+limit passed by it ends the run (*Stacks, calls and exceptions*, the exit
+statuses).
+
+A read is not such a request. Its count -- of `inputN`, a reader's
+`readVec`, `Posix.IO.readVec`, a socket's `recvVec` -- is the most the
+caller will take, and a short file gives what it has whatever the count,
+under `--heap-limit` or not. A read raises `Size` before it reads only
+for a count past `String.maxSize`, or where a file tells how many bytes it
+has left and those (no more than the count) cannot be held. Otherwise it
+reads into a buffer outside the heap, grown as the bytes come where it
+can read again, and raises `Size` only where what came cannot be held: a
+line or a file's rest longer than a string may be, past `--heap-limit`
+after a collection, or a mapping the system refuses. That is after the
+read. A file, or a descriptor, that can seek is put back where it was
+before the read, so nothing of it is consumed; what came from a pipe, a
+terminal or a socket cannot be given back and is lost with the raise. A
+buffer the system will not give ends the read short, as any read may be.
+
+There is no default `--heap-limit` (the lifting-limits roadmap's D8). Without
+one, on Linux, the heap's chunks are mapped without reserving the memory
+(`MAP_NORESERVE`), so a request larger than the machine is not refused: the
+kernel's out-of-memory killer ends the process while it fills the memory --
+and, on a machine shared with other work, may end another process instead.
+`Size` for a request the machine cannot hold needs `--heap-limit`, or an
+address-space limit (`ulimit -v`) under which the system refuses the
+mapping.
 
 ## The same run twice
 
@@ -1170,7 +1229,7 @@ that the one writes what the other reads.
 What differs:
 
 * The options of `runevm` (`--count`, `--stats`, `--heap-size`,
-  `--heap-limit`, `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--equality-work`, `--gc-stress`, `--gc-stress-cycles`,
+  `--heap-limit`, `--stack-size`, `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--equality-work`, `--gc-stress`, `--gc-stress-cycles`,
   `--gc-stress-full`, `--caf-tables`, `--gc-verify`, `--gc-log`, `--checked`) come from the environment
   variable `RUNEVM_OPTIONS`, after
   those the program was made with (`runeopt --options`), and the program takes

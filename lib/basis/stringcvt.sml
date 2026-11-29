@@ -23,8 +23,9 @@ struct
     fun isSpace c =
       c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\v" orelse c = #"\f"
   in
-    (* String.maxSize: "raise Size if the size of the resulting string would be greater" *)
-    val maxSize = 1073741823
+    (* String.maxSize, which comes later in the library: "raise Size if the
+       size of the resulting string would be greater" *)
+    val maxSize = 1014845432
     fun padLeft c i s =
       if size s >= i then s else if i > maxSize then raise Size else copies (c, i - size s) ^ s
     fun padRight c i s =
