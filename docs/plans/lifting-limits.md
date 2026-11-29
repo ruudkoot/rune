@@ -14,15 +14,15 @@
 - **Equality with no budget** (M1, D1): the walk unchanged for its first 2^20 steps, then union-find, so that shared
   values cost what their distinct objects cost. Nothing measurable on the bootstrap.
 - **The compile-time budgets set so nothing overrides them** (M2, D2): `--type-work` is already high enough, but
-  `--match-work` refuses a `case` over 535 constructors and a fixed depth refuses a 171-element list pattern.
+  `--match-work` refuses a `case` over 535 constructors and a fixed depth refuses a 171-element list pattern; its
+  budget grows, the depth goes, and its redundancy check becomes linear in the rules.
 - **A refused request raises `Size`** (M3, D6), exactly, on every engine: past the object cap, past `--heap-limit`
   after a collection, when the system refuses a mapping.
 - **Huge objects** (M4-M6, D3, D4, D7): their own chunks with tables reached from the chunk's header, 4 GiB strings and
   32 GiB arrays at no cost to lengths, then a 64-bit length escape for objects to half the address space: 64 TiB on
   x86-64 Linux. 2 GB objects on 32-bit machines while the address space allows.
 - **`maxLen` from the runtime** (M5, D5), per width, at load.
-- **Asynchronous exceptions by the program's own call** (M7), IntInf's budgets as `Size` (M8), a default heap limit
-  (M10).
+- **Asynchronous exceptions by the program's own call** (M7), and IntInf's budgets as `Size` (M8).
 - **A kit for the owner's 1.5 TB machine** (M9): one tarball, one script, one line of output to retype.
 
 **It objects to the brief in five places** (*What the brief gets wrong*): a budget of 1G only moves the abort, and one
@@ -34,7 +34,9 @@ Writing it found 26 defects (*Appendix: defects*), 25 on master and one in HOL4'
 `String.maxSize` abort, a whole-file read that returns 10 bytes of a 4 GiB file, and `--stack-size` letting a runaway
 recursion reach 3.5 GiB.
 
-It was written on 2026-11-28 against master `50dc48a43`, on branch `lifting-limits`. Nothing in it is decided.
+It was written on 2026-11-28 against master `50dc48a43`, on branch `lifting-limits`, and decided on 2026-11-29. The
+owner took every recommendation but three: D2 adds the linear redundancy check to the raised budget; D8 keeps no
+default heap limit, so M10 is dropped; D9 raises `Size` from IntInf's budgets but keeps their values.
 
 What it rests on:
 - **The code:** a reading of the equality walk, the compiler's budgets, the heap's chunks and cards, the Basis's caps
@@ -48,7 +50,7 @@ What it rests on:
 
 ## Status
 
-Written 2026-11-28 against master `50dc48a43`; the decisions are the owner's to take. Nothing is built.
+Written 2026-11-28 against master `50dc48a43`; decided by the owner on 2026-11-29 (*Decisions*). Nothing is built.
 
 | Milestone | Decision | State |
 |---|---|---|
@@ -61,9 +63,9 @@ Written 2026-11-28 against master `50dc48a43`; the decisions are the owner's to 
 | M7. Asynchronous exceptions by the program's call | D6 | not started |
 | M8. IntInf's budgets as `Size` | D9 | not started |
 | M9. The air-gap kit | | not started |
-| M10. A default heap limit | D8 | not started |
+| M10. A default heap limit | D8 | dropped: D8 decided A |
 
-**Open with the owner.** D1 to D10 (*Decisions*). The kit's first run on the 1.5 TB machine follows M9; until then
+**Open with the owner.** Nothing. The kit's first run on the 1.5 TB machine follows M9; until then
 every claim about an object larger than 10 GB, or a run of more than about 13 GB in all, is [inferred].
 
 ## Found while writing this roadmap
@@ -168,7 +170,8 @@ pattern of 171 elements (E3; D2).
   size the program asked for (D1 removes the budget instead).
 - **Real memory exhaustion is not a limit the VM sees.** Linux grants reservations of 64 TiB on a 31 GB machine (E5);
   without a limit of the VM's own, an over-large program is killed by the kernel while filling its memory, and may
-  take another process with it [inferred, not provoked]. An exception for it needs a default heap limit (D8).
+  take another process with it [inferred, not provoked]. An exception for it needs a limit of the VM's own,
+  `--heap-limit` (D8: the owner keeps no default).
 - **Asynchronous exceptions by default would be dangerous:** `handle _ =>` swallows them, and rhc's catch-all would turn
   ruling 58's status 2 into a bottom (E7 provoked exactly that). They are the program's choice, by its own call (D6).
 
@@ -1893,29 +1896,34 @@ names, at the next poll, with room left for its handler. rhc never asks, so ruli
 
 ### What stays as it is
 
-`--type-work` and `--functor-budget` keep their defaults; `--match-work` grows and loses its fixed depth (D2). IntInf's
-budgets raise `Size` where they are checked before computing; GMP's own memory limit stays an abort (D9). A default
-heap limit, derived from the machine, gives D6 something that refuses (D8).
+`--type-work` and `--functor-budget` keep their defaults; `--match-work` grows, loses its fixed depth, and its
+redundancy check becomes linear in the rules (D2). IntInf's budgets keep their values and raise `Size` where they are
+checked before computing; GMP's own memory limit stays an abort (D9). There is no
+default heap limit (D8 A): a `Size` for a request the heap cannot hold needs `--heap-limit`, or a mapping the system
+refuses.
 
 ## Decisions
 
-Ten decisions, each with its options, the evidence and a recommendation. None is taken: the owner decides. Grades
-say how much of Rune changes: none, small, medium, large.
+Ten decisions, each with its options, the evidence and a recommendation. The owner decided them on 2026-11-29: every
+one as recommended but D2, D8 and D9, as each says under its heading. Grades say how much of Rune changes: none,
+small, medium, large.
 
-| | Decision | Recommended | Rests on |
-|---|---|---|---|
-| D1 | Polymorphic equality without a budget | C: no budget by default; union-find past 2^20 steps; `--equality-work` an optional cap; -O2's functions left | E1, E2, S |
-| D2 | The compile-time budgets | B: keep `--type-work` at 50M; `--match-work` to 1e8; no fixed depth of 512; remove the overrides | E3 |
-| D3 | How long an object's length may be | B, in two steps: 32 bits with D4 first; then a saturating escape to 64 bits | E4, E5, E6 |
-| D4 | Cards for a huge array of pointers | A: tables reached from the chunk's header; none for pointer-free objects; a summary byte | E4, E5 |
-| D5 | What `maxLen` and `maxSize` say | B: a value per width from a primitive at load | E5, E6, S |
-| D6 | Which limit becomes which exception | B with C: synchronous `Size` by default; asynchronous exceptions only by the program's own call | E7, S |
-| D7 | The largest object on a 32-bit machine | B: up to 0x7fff0000 bytes, `Size` on a refused mapping | E5 |
-| D8 | A default heap limit | B: derived from the machine's memory, overridable | E5, S |
-| D9 | IntInf's budgets | C with B: `Size` where the budget is checked first; defaults raised with the caps | E7, S |
-| D10 | Huge objects on Windows | A: commit all, `Size` on refusal | E5 (reading) |
+| | Decision | Recommended | Decided (2026-11-29) | Rests on |
+|---|---|---|---|---|
+| D1 | Polymorphic equality without a budget | C: no budget by default; union-find past 2^20 steps; `--equality-work` an optional cap; -O2's functions left | C, as recommended | E1, E2, S |
+| D2 | The compile-time budgets | B: keep `--type-work` at 50M; `--match-work` to 1e8; no fixed depth of 512; remove the overrides | **B and D:** the linear redundancy check as well | E3 |
+| D3 | How long an object's length may be | B, in two steps: 32 bits with D4 first; then a saturating escape to 64 bits | B, as recommended | E4, E5, E6 |
+| D4 | Cards for a huge array of pointers | A: tables reached from the chunk's header; none for pointer-free objects; a summary byte | A, as recommended | E4, E5 |
+| D5 | What `maxLen` and `maxSize` say | B: a value per width from a primitive at load | B, as recommended | E5, E6, S |
+| D6 | Which limit becomes which exception | B with C: synchronous `Size` by default; asynchronous exceptions only by the program's own call | B with C, as recommended | E7, S |
+| D7 | The largest object on a 32-bit machine | B: up to 0x7fff0000 bytes, `Size` on a refused mapping | B, as recommended | E5 |
+| D8 | A default heap limit | B: derived from the machine's memory, overridable | **A: no default limit**, against the recommendation | E5, S |
+| D9 | IntInf's budgets | C with B: `Size` where the budget is checked first; defaults raised with the caps | **C without B:** the budgets keep their values | E7, S |
+| D10 | Huge objects on Windows | A: commit all, `Size` on refusal | A, as recommended | E5 (reading) |
 
 ### D1. Polymorphic equality without a budget
+
+**Decided (the owner, 2026-11-29):** C, as recommended.
 
 **The question.** What should bound one `=` that the runtime's walk does, if anything?
 
@@ -1996,6 +2004,9 @@ Lands in M1.
 
 ### D2. The compile-time budgets
 
+**Decided (the owner, 2026-11-29):** B and D, against the recommendation of B alone: the budget raised to 1e8 and the
+fixed depth removed, and the redundancy check made linear in the rules as well (M2).
+
 **The question.** Are `--type-work`, `--match-work` and `--functor-budget` set so that nothing in the repository needs
 to override them, and is anything else in the compiler's analyses a limit that real programs meet?
 
@@ -2016,11 +2027,10 @@ to override them, and is anything else in the compiler's analyses a limit that r
   over 535 is refused (`synth/refuse.txt`); a `fun` of about 800 integer clauses is refused; MLton's
   `lib/mlton/basic/dot-color.sml:172` already uses 77%. A step costs about 36 ns, so 1e8 is at most about 4 s before a
   refusal [timed, load 11; estimate].
-- *The depth of 512 refuses ordinary patterns.* A list pattern costs three levels an element and a tuple or record
-  one a component: a 171-element list pattern, a 512-tuple and a 600-field record are refused (`synth/depth.txt`; 512 fields
-  [inferred]);
-  `tests/lang` already reaches 386. With the cap removed a 5,000-element list pattern, a 20,000-tuple and a
-  5,000-field record compile and run, at five steps an element (`synth/depth-nocap.txt`).
+- *The depth of 512 refuses ordinary patterns.* A list pattern costs three levels an element and a tuple or record one
+  a component: a 171-element list pattern, a 512-tuple and a 600-field record are refused (`synth/depth.txt`; 512
+  fields [inferred]); `tests/lang` already reaches 386. With the cap removed a 5,000-element list pattern, a
+  20,000-tuple and a 5,000-field record compile and run, at five steps an element (`synth/depth-nocap.txt`).
 - *`--functor-budget` is high enough:* MLton's largest application copies 486,385 nodes of 1M.
 - *What a budget buys when it fires* (E3's `timing/`): on `tests/errors/err.ty_astra-inference-limit`, 10M refuses in
   3.6 s and 591 MiB, 50M in 18.2 s and 2,285 MiB; at 1e9 the declaration grows past a 4 GiB heap before the budget
@@ -2040,14 +2050,16 @@ a pathological declaration is refused, which a 32-bit compiler cannot hold.
 *Rune.* The budgets are in the unit cache's key (`lib/compiler/driver/unitcache.sml:164-167`): changing
 `--match-work`'s default changes every key once. The deliberately low settings in the tests stay
 (`tests/errors/err.ty_astra-inference-limit.cargs`, `tests/runner/tools.sml:603-630`,
-`tests/runner/incremental.sml:258-259`, `tests/runner/cacheflags.sml:79-83`), `cacheflags.sml:84`, which pins today's `--match-work` default, changes with
-it, and `err.pat_astra-analysis-limit` gets a `.cargs` of `--match-work=1000000`.
+`tests/runner/incremental.sml:258-259`, `tests/runner/cacheflags.sml:79-83`), `cacheflags.sml:84`, which pins today's
+`--match-work` default, changes with it, and `err.pat_astra-analysis-limit` gets a `.cargs` of `--match-work=1000000`.
 
 **What would reopen it.** A program in the repository past 50M of type work, or a match that 1e8 refuses.
 
 Lands in M2.
 
 ### D3. How long an object's length may be
+
+**Decided (the owner, 2026-11-29):** B, as recommended, in two milestones.
 
 **The question.** `len` is 32 bits (`runtime/value.h:111-120`): 4 GiB - 1 bytes, or 2^32 - 1 fields. The brief asks for
 at least 1 TB. How does a length grow past 32 bits without taking the header's spare bits, which the heap-layout
@@ -2104,6 +2116,8 @@ Lands in M4 and M5 (A), M6 (B).
 
 ### D4. Cards for a huge array of pointers
 
+**Decided (the owner, 2026-11-29):** A, as recommended.
+
 **The question.** The card table must sit before the object in its first 2 MiB, which caps an object at
 1,014,845,440 bytes (*Where we are*). Where do a huge array's cards go, and what do minor collections do with them?
 
@@ -2122,7 +2136,8 @@ Lands in M4 and M5 (A), M6 (B).
 - *Its cost:* the bootstrap -0.20% at the default tiering, -0.16% under the baseline JIT, -0.34% under the low-pause
   collector, +0.40% with the JIT off (instructions [counted]). The barrier's card path is two instructions longer in
   C, the JIT and runeopt, and rare: 5,268,311 card stores in the whole bootstrap with the JIT off, about 10.5M
-  instructions, at most 0.04% [inferred: the default tiering itself makes 4,572 card stores]. A saves up to 1.09% on `hashtbl_add_resizing`.
+  instructions, at most 0.04% [inferred: the default tiering itself makes 4,572 card stores]. A saves up to 1.09% on
+  `hashtbl_add_resizing`.
 - *Minor collections do not grow with an array's size:* pointer arrays of 0.8, 2, 4, 8 and 10 GB, with young values
   stored at high indices across 81 minor and 8 full collections, all correct; the median minor pause 4.2-5.0 ms at
   every size, 74 cards scanned a minor [timed, load 8-11; counted]. On master the first minor after a 0.8 GB array is
@@ -2144,6 +2159,8 @@ at that size; the owner's run (B07) is the first that can show it.
 Lands in M4.
 
 ### D5. What `maxLen` and `maxSize` say
+
+**Decided (the owner, 2026-11-29):** B, as recommended.
 
 **The question.** The Basis's caps are literals today, 100,000,000 for arrays and vectors and 2^30 - 1 for strings,
 the same on every machine. What should they be, and where should the value come from?
@@ -2195,6 +2212,9 @@ that cannot be met raises `Size` too, which `General.Size`'s words allow [inferr
 Lands in M5 (to the 32-bit length) and M6 (to the address space).
 
 ### D6. Which limit becomes which exception
+
+**Decided (the owner, 2026-11-29):** B with C, as recommended (confirmed by the owner the same day): synchronous
+`Size` by default, and asynchronous exceptions only by the program's own call.
 
 **The question.** The brief asks that a resource limit become an SML exception the program may catch, where that is
 sound and safe, and that only bugs and malformed bytecode end the VM. Which limits, which exception, raised where,
@@ -2272,6 +2292,8 @@ Lands in M3 (synchronous) and M7 (the opt-in).
 
 ### D7. The largest object on a 32-bit machine
 
+**Decided (the owner, 2026-11-29):** B, as recommended.
+
 **The question.** The brief says 1 GB is reasonable on 32-bit machines, and asks for 2-3 GB if nearly free.
 
 - **A. None: keep about 1 GiB.**
@@ -2295,6 +2317,10 @@ be had.
 Lands in M4.
 
 ### D8. A default heap limit
+
+**Decided (the owner, 2026-11-29):** A, against the recommendation: no default limit. `Size` for a request the heap
+cannot hold comes from `--heap-limit` when one is given, or from a mapping the system refuses; without either, on
+Linux, an over-large program is still killed by the kernel. M10 is dropped, and `docs/runtime.md` says this (M3).
 
 **The question.** Without `--heap-limit` the heap may grow to the machine's memory (`runtime/gc/copy.c:461-464`).
 Should there be a default limit?
@@ -2323,9 +2349,13 @@ program near the limit collects; images keep their own limit as today (`runtime/
 **What would reopen it.** Users who run Rune under a container's limit, where the control group already bounds memory
 and a fraction of the host's would be wrong.
 
-Lands in M10.
+Lands nowhere: M10 is dropped (decided A).
 
 ### D9. IntInf's budgets
+
+**Decided (the owner, 2026-11-29):** C without B, against the recommendation of both: `Size` where the budget is
+checked first, and the budgets keep their values and bounds. The owner's reason: IntInf's limits are there to avoid
+soundness issues of the kind Lean has had, so they are not raised with the caps.
 
 **The question.** `--intinf-max-bits` (128M bits) and `--intinf-gmp-memory` (256 MiB) end the VM today, by design
 (`docs/language.md:308`, `7a3b49db2`). Should they raise?
@@ -2358,6 +2388,8 @@ Lands in M8.
 
 ### D10. Huge objects on Windows
 
+**Decided (the owner, 2026-11-29):** A, as recommended.
+
 **The question.** Windows commits a whole mapping when it is made (`runtime/sys/sys_win.c:4172-4186`), where Linux
 reserves it and touches pages as they are used. How should a huge object be mapped there?
 
@@ -2388,21 +2420,21 @@ The sizes are lines of code and tests [estimate], from the prototypes where ther
 
 **Order.** M1 and M2 stand alone and can go first, side by side. M3 comes before everything that raises `Size` or
 lifts a cap. M4, M5 and M6 follow one another: chunks, then the 32-bit length's full reach, then the escape. M7 and
-M10 need only M3; M8 needs M5's sizes too. M9 needs M6 for its full run, and can deliver its kit, with the cases that
+M8 need only M3. M10 was dropped by D8. M9 needs M6 for its full run, and can deliver its kit, with the cases that
 pass by then, after M5.
 
 | Milestone | Rests on | After | Size [estimate] |
 |---|---|---|---|
 | M1. Equality without a budget | D1 | none | 450 |
-| M2. The compile-time budgets | D2 | none | 150 |
+| M2. The compile-time budgets | D2 | none | 350 |
 | M3. Refusing a request: synchronous `Size` | D6 B | none | 900 |
 | M4. Huge-object chunks | D4, D7, D10 | M3 | 900 |
 | M5. The Basis's caps to the 32-bit length | D5, D3 A | M4 | 500 |
 | M6. The length escape | D3 B, D5 | M5 | 1,500 |
 | M7. Asynchronous exceptions by the program's call | D6 C | M3 | 700 |
-| M8. IntInf's budgets as `Size` | D9 | M3, M5 | 250 |
+| M8. IntInf's budgets as `Size` | D9 | M3 | 200 |
 | M9. The air-gap kit | the owner's request | M5 (part), M6 (all) | 1,000 |
-| M10. A default heap limit | D8 | M3 | 250 |
+| M10. A default heap limit (dropped: D8 decided A) | D8 | | |
 
 ### M1. Equality without a budget (D1; size, about 450 lines [estimate]; after none)
 
@@ -2442,7 +2474,7 @@ pass by then, after M5.
   `runtime/register/isa_regs.c`, `runtime/stack/isa_stack.c`, `Makefile`, `tests/lang/rt.equality_*`,
   `tests/runner/tools.sml`, `tests/runner/hssyntax.sml`, docs.
 
-### M2. The compile-time budgets (D2; size, about 150 lines [estimate]; after none)
+### M2. The compile-time budgets (D2; size, about 350 lines [estimate]; after none)
 
 * **What:**
   - The four `--type-work=1000000000` overrides go (`scripts/gc-eval.tsv:100`, `tools/measure/perf-units.sml:40`,
@@ -2450,14 +2482,23 @@ pass by then, after M5.
     `docs/performance.md:495,599`; `--type-work` stays at 50M.
   - `--match-work`'s default becomes 100,000,000 (`lib/compiler/elab/exhaust.sml:11`); the fixed depth of 512 goes
     (`:22-23`); `err.pat_astra-analysis-limit` gets a `.cargs` of `--match-work=1000000`.
+  - **The redundancy check made linear in the rules** (D2 D): beside the pattern matrix, a table from the first
+    column's head to its rows and a list of the rows that begin with a wildcard, both in the rules' order;
+    `specialize` reads the head's rows and the wildcard rows instead of filtering every row
+    (`lib/compiler/elab/exhaust.sml:149-158`); `heads` is the table's keys in order of first appearance (`:129-136`),
+    so that the warnings name the same missing case as today; `checkRedundant` adds each rule to the index as it goes
+    instead of reversing the prefix for every rule (`:257-265`).
   - The stale reasons are corrected: `docs/plans/type-checker.md:86-91`, `tests/basis/xc2/README.md:60-62`.
-* **What does not land:** "0 = unlimited"; a redundancy check linear in the rules (D2 D, a later change if a match
-  that 1e8 refuses appears).
-* **Starts from:** `results/E3/worktrace-nodepth.patch` (the depth cap's removal).
-* **Rests on:** D2.
-* **Done when:** E3's `synth/cons535.sml`, `cons1000.sml`, `depth-list-171.sml`, `depth-tuple-512.sml` and a
-  512-field record compile and run as `tests/lang` programs; MLton's 606 files compile with no override at every
-  level the runners use; `tests/runner/cacheflags.sml` passes with the new default in the key; the host builds pass.
+* **What does not land:** "0 = unlimited"; a choice of column other than the first (a first column of wildcards gains
+  nothing from the index; usefulness stays NP-complete in general, which is why the budget stays).
+* **Starts from:** `results/E3/worktrace-nodepth.patch` (the depth cap's removal); no prototype of the index.
+* **Rests on:** D2 B and D.
+* **Done when:** E3's `synth/cons535.sml`, `cons1000.sml`, `depth-list-171.sml`, `depth-tuple-512.sml` and a 512-field
+  record compile and run as `tests/lang` programs; a `case` over 10,000 constructors takes steps in proportion to its
+  rules, not their square (`RUNE_WORK_TRACE`, E3's patch); every warning of `tests/` (redundant rules, missing cases
+  and their witnesses) is the same as before, byte for byte; `err.pat_astra-analysis-limit` still exceeds its budget,
+  with a pattern that is hard for the indexed check too; MLton's 606 files compile with no override at every level the
+  runners use; `tests/runner/cacheflags.sml` passes with the new default in the key; the host builds pass.
 * **Touches:** `lib/compiler/elab/exhaust.sml`, the four files above, `tests/runner/cacheflags.sml`, `tests/errors/`,
   `tests/lang/`, docs.
 
@@ -2475,8 +2516,8 @@ pass by then, after M5.
   - **`Size` from every primitive that sizes an object by its argument,** checked before any side effect: E7's eleven
     (`array_new`, `bytes_new`, the list conversions, vector and string concatenation, `implode`, `array_to_vector` and
     the rest of `results/E7/catalogue.md`'s 23 that can raise synchronously) and the buffers sized by the request
-    (`posix_read`, `file_read_vec`, socket receive, `term_read`, `rt_random_bytes`, `rt_link`, `date_format`'s buffer at `prims.c:893-895`); `prims.c:1485`'s
-    `vm_fatal` becomes `Size`.
+    (`posix_read`, `file_read_vec`, socket receive, `term_read`, `rt_random_bytes`, `rt_link`, `date_format`'s buffer
+    at `prims.c:893-895`); `prims.c:1485`'s `vm_fatal` becomes `Size`.
   - **Primitives that raise `Size` for a length past `maxLen`** are marked `Raises` (`src/isa/prims.sml`); those that
     raise it only for a resource stay removable (D6).
   - **Truthful caps until M4:** `MAX_STRING` and `String.maxSize` no larger than the object cap
@@ -2485,6 +2526,8 @@ pass by then, after M5.
   - **Honest stops:** the 34 resource stops that report through `vm_fatal` report as limits; the three `abort()`
     calls are given a status in `docs/runtime.md:766-781`; `--stack-size` bounds the sum of values, frames and
     handlers, not each (E7: 3.5 GiB resident at the 1 GiB default), and native programs accept it.
+  - `docs/runtime.md` says that with no `--heap-limit` (there is no default, D8 A) an over-large program on Linux meets
+    the kernel's OOM killer, not `Size`.
   - `examples/benchmarks/count-budgets.tsv` updated (+144 bytes, +6 objects for most programs, E7).
 * **What does not land:** asynchronous exceptions (M7); any cap above today's (M4, M5).
 * **Starts from:** `results/E7/e7-prototypes.patch` (prototype 1: `chunk.c`, `copy.c`, `heap.c`, `los.c`, `prims.c`,
@@ -2573,8 +2616,8 @@ pass by then, after M5.
   - runeopt's inline `String.size` and `length` read the escape (`src/opt/x64.sml:166-170`): on E4's prototype the
     native program read 4,294,967,295 for a string of 4,294,967,312 bytes (E8: B05 at full size, engine n).
   - Images store escaped objects (a new format) or refuse them with a message (E4's prototype raises `OS.SysErr` from
-    `Runtime.save`); runeopt's `--from-image` lifts its 134,217,727 cap (`src/opt/rbcimage.sml:85`); `Runtime.share`'s object numbers
-    widen to 64 bits (`runtime/gc/share.c:32,85,92`).
+    `Runtime.save`); runeopt's `--from-image` lifts its 134,217,727 cap (`src/opt/rbcimage.sml:85`); `Runtime.share`'s
+    object numbers widen to 64 bits (`runtime/gc/share.c:32,85,92`).
   - `MAX_STRING` and the field cap, and with them D5's values, to half the user address space (2^46 bytes on x86-64
     Linux).
   - A test VM whose escape threshold is 2 MiB, run in `make check` on every engine and collector (E4 found a real
@@ -2611,15 +2654,15 @@ pass by then, after M5.
 * **Touches:** `runtime/runtime.c`, `runtime/prims.c`, `runtime/register/interp.c`, `runtime/register/jit/compile.c`,
   `runtime/stack/interp.c`, `lib/basis/runtime.sml`, `docs/runtime.md`, `tests/lang/`.
 
-### M8. IntInf's budgets as `Size` (D9; size, about 250 lines [estimate]; after M3 and M5)
+### M8. IntInf's budgets as `Size` (D9; size, about 200 lines [estimate]; after M3)
 
 * **What:** the seven `intinf_*` primitives marked `Raises` (`src/isa/prims.sml:880-914`); `vm_intinf_check`
   (`runtime/intinf.c:289-292`) and the size checks before GMP (`:122,426,554`) raise `Size`; GMP's hooks keep their
-  aborts (`docs/runtime.md:54-59`); `--intinf-max-bits`'s upper bound re-derived from M5's string and array sizes;
-  `docs/language.md:308` rewritten.
-* **What does not land:** a `Size` from inside GMP; `Overflow` from `IntInf`.
+  aborts (`docs/runtime.md:54-59`); `docs/language.md:308` rewritten.
+* **What does not land:** a `Size` from inside GMP; `Overflow` from `IntInf`; any change to the budgets' defaults or
+  bounds (D9: they stay, against soundness issues of the kind Lean has had).
 * **Starts from:** E7's `d9/d9-removables.diff` (the cost measurement).
-* **Rests on:** D9 C and B.
+* **Rests on:** D9 C.
 * **Done when:** `tests/runner/intinfbackends.sml:32-68` and `intinfhardening.sml:88-89` expect `Size` where they
   expected status 2; the 115 IntInf benchmarks within 0.01% of instructions (E7: +0.00018%).
 * **Touches:** `src/isa/prims.sml`, `runtime/intinf.c`, `runtime/main.c`, `tests/runner/`, docs.
@@ -2641,7 +2684,10 @@ pass by then, after M5.
   binary in the kit needs at most `GLIBC_2.34`; the owner's run is recorded in *At the close*.
 * **Touches:** `tools/airgap/`, `runtime/sys/glibc_floor.h`, `runtime/value.h`, `Makefile`, `docs/testing.md`.
 
-### M10. A default heap limit (D8; size, about 250 lines [estimate]; after M3)
+### M10. A default heap limit (D8): dropped
+
+The owner decided D8 A on 2026-11-29: no default heap limit. What follows is kept as it was planned, in case D8 is
+reopened.
 
 * **What:** without `--heap-limit` (or an image's), the limit is a fraction of physical memory, or of the control
   group's limit where one is set; `--heap-limit 0` means unlimited; the collector's tables and the stack count
@@ -2861,6 +2907,12 @@ message, if the lead asks: the three lines of one case from the log, `grep -A3 '
   on reading.
 - **A resource `Size` swallowed.** `handle _ =>` turns a refused request into a program that carries on (D6). The
   documentation says so; a program that wants today's abort raises `--heap-limit` or does not catch.
+- **No default heap limit** (D8 A). On Linux, with `MAP_NORESERVE` and no `--heap-limit`, a request larger than the
+  machine is neither refused nor raised: the kernel kills the process while it fills the memory, and on a shared
+  machine may kill another. `Size` covers it only for programs run with `--heap-limit`.
+- **The linear redundancy check** (D2 D) is more code in a checker whose mistakes are silent: a missed "not
+  exhaustive" warning, or a false "redundant" one. It changes no code the compiler makes; M2 holds every warning of
+  the suites byte for byte.
 - **The address-keyed union-find table assumes nothing moves during one comparison** (D1 C). A concurrent collector
   that moves objects while a primitive runs breaks it; the concurrent runtime's roadmap must keep a primitive's objects
   still, or key the table differently.
