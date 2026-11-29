@@ -490,15 +490,18 @@ and the program goes on as before. The exception is raised where the
 program next jumps back, as a loop does, or calls a function, or in a
 read from a terminal that the interrupt cuts short, as a `raise` there
 would raise it: the handlers, the frames and [`trace`](#val-trace) are what they
-would be. A primitive that is running finishes first. The interrupt is
-caught even where the program was started with it ignored, as a shell
-starts one in the background, and a world started from an image that
-[`save`](#val-save) wrote catches it as the program that saved it did.
+would be. A primitive that is running finishes first, but `=`, which
+looks at the interrupt as it walks two values and raises it there. The
+interrupt is caught even where the program was started with it
+ignored, as a shell starts one in the background, and a world started
+from an image that [`save`](#val-save) wrote catches it as the program that saved it
+did.
 
 > **Implementation** `RUNTIME.catchInterrupt/polled`. The VM looks at the
 > interrupt at a jump back and at a call, in the interpreters and in the
 > code the JIT makes; the code of `runeopt` does not, and an interrupt
-> never comes to it.
+> comes to it only where the runtime raises it: in `=`, in a read from a
+> terminal, and as the mask goes.
 
 <details><summary>Tests (1)</summary>
 

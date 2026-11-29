@@ -103,7 +103,13 @@ static int sub_ov(int64_t a, int64_t b, int64_t *r) { return sub_ov64(a, b, r) |
 static int mul_ov(int64_t a, int64_t b, int64_t *r) { return mul_ov64(a, b, r) || !int_fits_lang(*r); }
 
 /* ================================================================ poly */
-static int p_poly_eq(VM *vm) { return ret(vm, 2, mk_bool(values_equal(vm, ARG(1), ARG(0)))); }
+/* = (values_equal); where the walk gave up for the user's interrupt, that
+   raised, as a read from a terminal it cut short raises it (read_fd) */
+static int p_poly_eq(VM *vm) {
+    int equal = values_equal(vm, ARG(1), ARG(0));
+    if (equal < 0) { vm->sp -= 2; return vm_interrupt(vm); }
+    return ret(vm, 2, mk_bool(equal));
+}
 /* `=` where the compiler knows the type's values are never in the heap
    (middle-end M11): their tags and bits. */
 static int p_imm_eq(VM *vm) {

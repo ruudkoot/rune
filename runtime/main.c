@@ -14,7 +14,7 @@ static void usage(void) {
         "usage: runevm [options] file.rbc [args ...]\n"
         "  --heap-size N   initial semispace size in bytes (default 4194304)\n"
         "  --heap-limit N  maximum semispace size in bytes, at least 4096 (unlimited by default)\n"
-        "  --equality-work N  maximum steps per structural comparison (default 1000000)\n"
+        "  --equality-work N  maximum steps per structural comparison (no limit by default)\n"
         "  --stack-size N  the most bytes the stack may grow to (default 1073741824): a\n"
         "                  recursion without end stops here, not at the machine's memory\n"
         "  --disasm        print the bytecode and exit\n"

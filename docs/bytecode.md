@@ -862,12 +862,23 @@ and stacks, code, host allocation overhead and the comparison worklist are
 outside this cap. Native programs take the same option
 from `RUNEVM_OPTIONS` or `runeopt --options`.
 
-`--equality-work N` bounds a structural comparison to N visited value pairs
-(1000000 by default). At most 65536 aggregate continuations may be pending;
-unary chains and list tails are traversed without C recursion. A comparison
-that exceeds these limits fails with status 2. Native programs accept the same
-option, and the JIT synchronizes the VM before calling the comparison helper so
-its error trace is current.
+A structural comparison (`poly_eq`, `values_equal` in `runtime/runtime.c`)
+walks the two values in step, its worklist growing as they nest in their
+first fields; unary chains and list tails are traversed without an entry. It
+has no budget: what it follows is immutable and so acyclic, so it ends. Past
+its first 2^20 steps it remembers the pairs of objects whose fields it
+compares, by union-find (Adams and Dybvig, ICFP 2008), and does not walk a
+pair of one class again, on a fixed schedule (20 merges remembered, then 4,000
+steps that remember nothing), so that a value whose parts are shared costs about
+what its objects cost; the answer is the one a walk of every pair would give.
+It reads the user's interrupt every 2^16 steps, and where the program asked
+for it (*Interrupts* of [runtime.md](runtime.md)) the primitive raises it.
+`--equality-work N` caps a comparison at N steps, and one that passes the cap
+fails with status 2 (`equality work limit exceeded`); a worklist or table that
+cannot grow fails so too. The worklist and the table live outside
+`--heap-limit`. Native programs accept the same option, and the JIT
+synchronizes the VM before calling the comparison helper so its error trace
+is current.
 
 Image version 7 records both limits. Emulated fork inherits them; restore uses
 the stricter of saved and explicitly requested process limits. A restore that
@@ -881,6 +892,14 @@ each constant of the program with what the bytecode said it is (an int, a
 word, a real, a string, a char) and its 64 bits as the bytecode has them,
 beside the value as the VM lays it out: a value that is one word does not
 say which it is, and `runeopt --from-image` and `--disasm` need to know.
+
+Image format 17 writes 0 for an equality budget where the run gave none,
+and a restore reads 0 as none: the restore keeps the smaller of the image's
+cap and its own, and none only where both are none. Format 16 wrote 1000000
+for none, which cannot be told from that cap given, so a VM of format 17
+refuses an image of 16 with a message that says which format it is
+(`an image of format 16, which this runevm (format 17) does not read`): it is
+saved again by the program that made it.
 
 `os_getenv` keeps its `string -> string option` type: `NONE` with `sys_errno`
 cleared means that the variable is absent, while `NONE` with an error means

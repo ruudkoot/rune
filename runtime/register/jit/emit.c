@@ -310,8 +310,10 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         /* one at least in the heap: decided in line where no walk is
            needed (ms_equal_heap, M5) -- identity, kinds, refs and arrays,
            boxes of numbers, strings -- else walked by values_equal, which
-           may stop at its work limit, and so needs the exact VM for the
-           fatal error and its trace */
+           may stop at a cap given it, and so needs the exact VM for the
+           message and its trace; where the walk gave up for the user's
+           interrupt (-1), the primitive's slow path, whose C walks again
+           and raises it (runtime/runtime.c, values_equal) */
         AsmLabel yes, no, store, walk;
         as_label_init(&yes); as_label_init(&no); as_label_init(&store); as_label_init(&walk);
         as_jmp(A, &done);
@@ -336,6 +338,8 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         ms_slot_addr(M, ms_arg(M, 2), y);
         ms_call(M, (MsHelper)jit_h_values_equal);
         ms_reload(M);
+        as_test_rr(A, R_S0, R_S0);
+        as_jcc(A, CC_S, slow);
         ms_set_reg(M, d, T_CON0, R_S0);
         ms_bool_flags(M, R_S0);
         as_label_free(&yes); as_label_free(&no); as_label_free(&store); as_label_free(&walk);

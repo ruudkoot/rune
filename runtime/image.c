@@ -48,8 +48,20 @@
 
 /* The format of an image, and the instruction set of the program in it
    (src/isa): a VM refuses the image of another. Each VM's instruction set
-   says it (runtime/stack/isa_stack.c, runtime/register/isa_regs.c). */
+   says it (runtime/stack/isa_stack.c, runtime/register/isa_regs.c), as
+   "runevm image F isa X": format 17 since an equality budget of 0 means
+   none (docs/plans/lifting-limits.md, D1), where format 16 wrote 1000000
+   for an image saved without one. */
 #define IMAGE_MAGIC isa_image_magic
+/* the format a magic says, or -1 where it is no runevm's */
+static int image_format(const char *magic, size_t n) {
+    static const char prefix[] = "runevm image ";
+    size_t i = sizeof prefix - 1;
+    if (n < i || memcmp(magic, prefix, i) != 0) return -1;
+    int format = 0, digits = 0;
+    for (; i < n && magic[i] >= '0' && magic[i] <= '9' && digits < 6; i++, digits++) format = format * 10 + (magic[i] - '0');
+    return digits && i < n && magic[i] == ' ' ? format : -1;
+}
 
 /* What a world that starts again from an image should do: a fork gives 0 to
    the child, a save gives `Restored` to the program that wrote it. */
@@ -198,7 +210,7 @@ static void write_image(VM *vm, Stream *s, int kind) {
     put_u32(s, kind == IMAGE_FORK ? (uint32_t)vm->intinf_mode : INTINF_AUTO);
     put_u32(s, kind == IMAGE_FORK ? (uint32_t)vm->intinf_stats : 0);
     put_u64(s, (uint64_t)vm->heap_limit);
-    put_u64(s, (uint64_t)(vm->equality_work ? vm->equality_work : 1000000));
+    put_u64(s, (uint64_t)vm->equality_work);   /* 0: none */
     put_u64(s, (uint64_t)vm_intinf_max_bits(vm));
     put_u64(s, (uint64_t)vm_intinf_gmp_memory(vm));
     put_u64(s, (uint64_t)vm->gc_stress);
@@ -583,8 +595,17 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
 
     char magic[ISA_IMAGE_MAGIC_SIZE];
     get(&s, magic, sizeof magic);
-    if (!s.ok || memcmp(magic, IMAGE_MAGIC, sizeof magic) != 0)
+    if (!s.ok || memcmp(magic, IMAGE_MAGIC, sizeof magic) != 0) {
+        /* an image of an older or newer runevm says so: saved again by
+           this one, it is read */
+        int got = s.ok ? image_format(magic, sizeof magic) : -1, have = image_format(IMAGE_MAGIC, sizeof magic);
+        if (got >= 0 && got != have) {
+            char why[128];
+            snprintf(why, sizeof why, "an image of format %d, which this runevm (format %d) does not read: save it again", got, have);
+            return failed(&s, err, errlen, why);
+        }
         return failed(&s, err, errlen, "not an image of this runevm");
+    }
     int kind = (int)get_u32(&s);
     if (!s.ok || kind != want)
         return failed(&s, err, errlen,
@@ -613,14 +634,13 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
             return failed(&s, err, errlen, "requested GMP backend unavailable in resumed VM");
     }
     uint64_t heap_limit = get_u64(&s), equality_work = get_u64(&s);
-    if (!s.ok || heap_limit > SIZE_MAX || (heap_limit && heap_limit < 4096) ||
-        equality_work == 0 || equality_work > SIZE_MAX)
+    if (!s.ok || heap_limit > SIZE_MAX || (heap_limit && heap_limit < 4096) || equality_work > SIZE_MAX)
         return failed(&s, err, errlen, "bad resource limits in the image");
     /* A child inherits the limits; a restore cannot relax a limit supplied
-       by this process. Zero denotes an unlimited heap, or an unspecified
-       equality budget supplied by the caller. */
+       by this process. Zero denotes an unlimited heap, or no equality
+       budget, in the image and in the caller alike. */
     if (heap_limit && (!vm->heap_limit || heap_limit < vm->heap_limit)) vm->heap_limit = (size_t)heap_limit;
-    if (!vm->equality_work || equality_work < vm->equality_work) vm->equality_work = (size_t)equality_work;
+    if (equality_work && (!vm->equality_work || equality_work < vm->equality_work)) vm->equality_work = (size_t)equality_work;
     uint64_t intinf_bits = get_u64(&s), intinf_memory = get_u64(&s);
     if (!s.ok || intinf_bits < 64 || intinf_bits > INTINF_MAX_BITS || intinf_memory == 0)
         return failed(&s, err, errlen, "bad IntInf limits in the image");

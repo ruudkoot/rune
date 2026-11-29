@@ -721,7 +721,9 @@ around it (`ms_save_volatile`), and its arguments come from scratch
 registers, never from homes, which the arguments' registers may be.
 Else `poly_eq` on a pointer
 or a real calls `jit_h_values_equal` with the VM exact and reloaded after:
-structural equality can end the process at its work limit. `ref_new` is an allocation
+structural equality can end the process at a cap `--equality-work` gives it,
+and where its walk gives up for the user's interrupt (-1) the code goes to
+the primitive's slow path, whose C walks again and raises it. `ref_new` is an allocation
 in line. **A primitive not in line is called as the loop calls it:** its
 arguments pushed above the registers, the VM exact, the primitive's own
 C, the result it left on the stack taken; after a raise, on in the

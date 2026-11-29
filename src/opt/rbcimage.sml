@@ -20,7 +20,22 @@ struct
   fun fail msg = raise Bad msg
 
   (* IMAGE_MAGIC of runtime/image.c, with the fingerprint of the instruction set *)
-  val magic = "runevm image 16 isa " ^ Opcodes.fingerprintHex ^ "\000"
+  val format = 17
+  val magic = "runevm image " ^ Int.toString format ^ " isa " ^ Opcodes.fingerprintHex ^ "\000"
+
+  (* the format an image of another runevm says it is, as runtime/image.c
+     reads it (image_format) *)
+  fun formatOf (data : string) : int option =
+    let
+      val prefix = "runevm image "
+      fun digits (i, n) =
+        if i < String.size data andalso Char.isDigit (String.sub (data, i)) andalso i - String.size prefix < 6
+        then digits (i + 1, 10 * n + (Char.ord (String.sub (data, i)) - Char.ord #"0"))
+        else if i > String.size prefix andalso i < String.size data andalso String.sub (data, i) = #" " then SOME n
+        else NONE
+    in
+      if String.isPrefix prefix data then digits (String.size prefix, 0) else NONE
+    end
   val big = Rbc.big
 
   type reader = {data : string, pos : int ref}
@@ -122,7 +137,13 @@ struct
     let
       val r = {data = data, pos = ref 0} : reader
       val () = if String.size data >= String.size magic andalso String.substring (data, 0, String.size magic) = magic
-               then #pos r := String.size magic else fail "not an image of this runevm-stack"
+               then #pos r := String.size magic
+               else case formatOf data of
+                      SOME f => if f <> format
+                                then fail ("an image of format " ^ Int.toString f ^ ", which this runevm (format "
+                                           ^ Int.toString format ^ ") does not read: save it again")
+                                else fail "not an image of this runevm-stack"
+                    | NONE => fail "not an image of this runevm-stack"
       val _ = u32 r                                   (* the kind *)
       val () = if uN(r,8)>0 then () else fail "bad foreign identity floor in the image"
       val () = List.app (fn _ => ignore (u32 r)) [1, 2, 3, 4, 5, 6, 7, 8]

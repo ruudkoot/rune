@@ -811,7 +811,9 @@ D11):
   it raises it the same way, so that a program that waits for several
   descriptors can be interrupted. Every other call into the system is begun again,
   as before, and the interrupt waits for the next poll; a primitive that is
-  running finishes first;
+  running finishes first, but `=`, whose walk is one primitive and may be long:
+  it reads the flag every 2^16 steps and, finding it set and not masked, gives
+  up, and the primitive raises it (`values_equal`, [bytecode.md](bytecode.md));
 * `Runtime.maskInterrupt true` defers it: the flag stays set and the polls
   leave it, until `Runtime.maskInterrupt false`, which raises it as it
   returns. A section that an interrupt must not cut in two -- what HOL4's
@@ -836,7 +838,8 @@ Uncaught, it ends the program as any exception does:
 `runevm: uncaught exception Interrupt`, status 1. A process started with
 the interrupt ignored, as a shell without job control starts one in the
 background, catches it all the same, since the program asked. The code of
-`runeopt` does not poll, and an interrupt never comes to it.
+`runeopt` does not poll, and an interrupt comes to it only where the runtime
+raises it in a primitive ([native.md](native.md), *Interrupts*).
 
 The REPL catches it ([repl.md](repl.md), *Interrupts*). `tests/lang`'s
 `rt.interrupt_self` and `rt.save_interrupt` interrupt themselves with
