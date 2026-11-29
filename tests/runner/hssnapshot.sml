@@ -17,8 +17,9 @@
      snapshot each unit after the parts of those before. A program's own
      options that shape the library's reading (`--cycle-default=scc`)
      send both ways whole. A program of tests/hs/lang is also run both
-     ways on Core's interpreter, its `.stdin` its standard input, in a
-     directory of its own, to the same output and status, and every
+     ways on Core's interpreter, its `.stdin` its standard input, as deep
+     as its `.vmargs` let the VM go (HsLang.depthOf), in a directory of its
+     own, to the same output and status, and every
      eighth of a shard has its Core compared too (`--desugar-only
      --dump-after=desugar --canonical-core`): what main reaches of the
      units, the library's taken from the snapshot, is what main reaches of
@@ -113,11 +114,12 @@ struct
     compareStage way ("core", ["--desugar-only", "--dump-after=desugar", "--canonical-core"], "") (kind, p)
 
   (* a run program of tests/hs/lang run both ways, on Core's interpreter,
-     its `.stdin` file its standard input; with `core`, its Core too *)
+     its `.stdin` file its standard input, as deep as its `.vmargs` let the
+     VM go; with `core`, its Core too *)
   fun compareRun way core (kind, p : Lang.program) =
     let val stdin = if exists (#base p ^ ".stdin") then #base p ^ ".stdin" else ""
     in
-      compareStage way ("run", [], stdin) (kind, p);
+      compareStage way ("run", HsLang.depthOf p, stdin) (kind, p);
       if core then compareCore way (kind, p) else ()
     end
 
