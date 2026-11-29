@@ -91,9 +91,11 @@ struct
         let val e = setEnv ("RUNEVM_OPTIONS", env ("RUNEVM_OPTIONS", "") ^ options) (Posix.ProcEnv.environ ())
             val e = case name of NONE => e | SOME name => setEnv ("RUNEVM_NAME", name) e
         in Posix.Process.exece (exe, exe :: args, e) end
-      val unary = ["--count", "--stats", "--emulate-fork", "--checked", "--gc-verify", "--gc-compact", "--gc-stress-cycles"]
+      (* the options a native program takes in RUNEVM_OPTIONS (runtime/native/native.c), as runevm-stack takes them *)
+      val unary = ["--count", "--stats", "--emulate-fork", "--checked", "--gc-verify", "--gc-compact", "--gc-stress-cycles",
+                   "--intinf-stats"]
       val binary = ["--heap-size", "--heap-limit", "--stack-size", "--equality-work", "--heap-fill", "--heap-stack", "--gc-stress", "--gc-log",
-                    "--nursery", "--nursery-max", "--gc", "--old-space"]
+                    "--nursery", "--nursery-max", "--gc", "--old-space", "--intinf-max-bits", "--intinf-gmp-memory"]
       fun parse ([], _, _) = delegate []
         | parse ("--name" :: name :: rest, options, _) = parse (rest, options, if name = "" then NONE else SOME name)
         | parse ("--restore" :: image :: rest, options, name) =
@@ -105,11 +107,11 @@ struct
                  then execute exe (options ^ " --restore " ^ image) name rest
                  else Posix.Process.exit 0w2 end
         | parse (arg :: rest, options, name) =
-            if List.exists (fn flag => flag = arg) unary then parse (rest, options ^ " " ^ arg, name)
+            if List.exists (fn flag => flag = arg) unary orelse String.isPrefix "--intinf=" arg then parse (rest, options ^ " " ^ arg, name)
             else if List.exists (fn flag => flag = arg) binary then
               (case rest of value :: tail => parse (tail, options ^ " " ^ arg ^ " " ^ value, name)
                           | [] => delegate [arg])
-            else if String.isPrefix "-" arg then delegate (arg :: rest)
+            else if String.isPrefix "-" arg then delegate (String.tokens Char.isSpace options @ (arg :: rest))
             else if not (regular arg) then delegate (String.tokens Char.isSpace options @ (arg :: rest))
             else
               let
