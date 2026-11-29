@@ -13,7 +13,15 @@
    allocated in the heap and freed before the primitive returns, so no
    heap pointer is held across an allocation and no byte order of the
    machine is part of a value. GMP's multiplication and division are used
-   where the VM selects GMP and an operand is large (gmp_arith below). */
+   where the VM selects GMP and an operand is large (gmp_arith below).
+
+   The budget (--intinf-max-bits, vm_intinf_within): a primitive that would
+   make a number past it, or that is given one where it computes, makes
+   nothing and raises Size (docs/plans/lifting-limits.md, D9). It is
+   checked before the number is made: before any GMP call where the size
+   is known first (a product, a shift, a power), else on the digits worked
+   out in C memory, before anything is allocated in the heap. A comparison
+   reads a number's form alone, so it stays a primitive that cannot raise. */
 typedef struct Big {
     uint32_t *d;           /* the digits, least significant first; d[n - 1] != 0 */
     size_t n;
@@ -58,8 +66,9 @@ static int fits_immediate(int neg, const unsigned char *bytes, uint32_t length, 
 }
 
 /* The bits of a magnitude string, checked: a string with no high zero
-   byte, within the budget. What is wrong is a bytecode error. */
-static uint64_t magnitude_bits(VM *vm, Value value, const char *prim) {
+   byte, and, where budget is asked, within the budget (else -1). What is
+   wrong is a bytecode error. */
+static int64_t magnitude_bits(VM *vm, Value value, int budget, const char *prim) {
     if (!val_is(value, T_PTR) || obj_kind(val_ptr(value)) != K_STRING)
         vm_fatal(vm, "primitive %s: wrong magnitude type", prim);
     Obj *s = val_ptr(value);
@@ -68,13 +77,14 @@ static uint64_t magnitude_bits(VM *vm, Value value, const char *prim) {
     if (!length) return 0;
     if (bytes[length - 1] == 0) vm_fatal(vm, "primitive %s: noncanonical magnitude", prim);
     uint64_t bits = ((uint64_t)length - 1) * 8 + bit_length32(bytes[length - 1]);
-    vm_intinf_check(vm, bits);
-    return bits;
+    if (budget && !vm_intinf_within(vm, bits)) return -1;
+    return (int64_t)bits;
 }
 
-/* The pair of a large value, its sign read; a bytecode error where v is
-   no IntInf.int, or a pair an immediate would hold. */
-static Obj *large_pair(VM *vm, Value v, int *neg, uint64_t *bits, const char *prim) {
+/* The pair of a large value, its sign read, or NULL where budget is asked
+   and its number passes the budget; a bytecode error where v is no
+   IntInf.int, or a pair an immediate would hold. */
+static Obj *large_pair(VM *vm, Value v, int *neg, uint64_t *bits, int budget, const char *prim) {
     if (!val_is_ptr(v) || obj_kind(val_ptr(v)) != K_TUPLE || obj_len(val_ptr(v)) != 2)
         vm_fatal(vm, "primitive %s: wrong argument type", prim);
     Obj *pair = val_ptr(v);
@@ -82,19 +92,24 @@ static Obj *large_pair(VM *vm, Value v, int *neg, uint64_t *bits, const char *pr
     if (!val_is_imm(sign) || (val_imm(sign) != 0 && val_imm(sign) != 1))
         vm_fatal(vm, "primitive %s: wrong argument type", prim);
     *neg = (int)val_imm(sign);
-    *bits = magnitude_bits(vm, obj_field(pair, 1), prim);
+    int64_t b = magnitude_bits(vm, obj_field(pair, 1), budget, prim);
+    if (b < 0) return NULL;
+    *bits = (uint64_t)b;
     Obj *s = val_ptr(obj_field(pair, 1));
     if (fits_immediate(*neg, (const unsigned char *)obj_bytes(s), obj_len(s), *bits))
         vm_fatal(vm, "primitive %s: a large IntInf.int that an immediate holds", prim);
     return pair;
 }
 
-/* An IntInf.int's number as digits. */
-static void big_of_value(VM *vm, Big *b, Value v, const char *prim) {
-    if (val_is_imm(v)) { big_of_int64(b, val_imm(v)); return; }
+/* An IntInf.int's number as digits: 1, or 0 (b empty) where budget is
+   asked and the number passes it. */
+static int big_of_value(VM *vm, Big *b, Value v, int budget, const char *prim) {
+    if (val_is_imm(v)) { big_of_int64(b, val_imm(v)); return 1; }
     int neg;
     uint64_t bits;
-    Obj *pair = large_pair(vm, v, &neg, &bits, prim);
+    big_init(b);
+    Obj *pair = large_pair(vm, v, &neg, &bits, budget, prim);
+    if (!pair) return 0;
     Obj *s = val_ptr(obj_field(pair, 1));
     const unsigned char *bytes = (const unsigned char *)obj_bytes(s);
     uint32_t length = obj_len(s);
@@ -105,21 +120,23 @@ static void big_of_value(VM *vm, Big *b, Value v, const char *prim) {
     b->n = n;
     b->neg = neg;
     big_trim(b);
+    return 1;
 }
 
-/* The IntInf.int of a number: an immediate where it fits, else a pair
-   made within the budget. */
-static Value big_value(VM *vm, Big *b) {
+/* The IntInf.int of a number, in *out: an immediate where it fits, else a
+   pair; 0, with nothing allocated, where the number passes the budget
+   (or, which the budget's upper bound rules out, a string's length). */
+static int big_value(VM *vm, Big *b, Value *out) {
     big_trim(b);
     if (b->n <= 2) {
         uint64_t m = (b->n > 0 ? (uint64_t)b->d[0] : 0) | (b->n > 1 ? (uint64_t)b->d[1] << 32 : 0);
-        if (!b->neg && m <= (uint64_t)IMM_MAX) return mk_imm((int64_t)m);
-        if (b->neg && m <= (uint64_t)IMM_MAX + 1) return mk_imm(-(int64_t)m);
+        if (!b->neg && m <= (uint64_t)IMM_MAX) { *out = mk_imm((int64_t)m); return 1; }
+        if (b->neg && m <= (uint64_t)IMM_MAX + 1) { *out = mk_imm(-(int64_t)m); return 1; }
     }
     uint64_t bits = big_bits(b);
-    vm_intinf_check(vm, bits);
+    if (!vm_intinf_within(vm, bits)) return 0;
     uint64_t length = (bits + 7) / 8;
-    if (length > UINT32_C(0x3fffffff)) vm_limit(vm, "intinf magnitude exceeds string representation");
+    if (length > UINT32_C(0x3fffffff)) return 0;
     Obj *s = vm_alloc_string(vm, (uint32_t)length);
     unsigned char *bytes = (unsigned char *)obj_bytes(s);
     for (uint64_t i = 0; i < length; i++) bytes[i] = (unsigned char)(b->d[i / 4] >> (8 * (i % 4)));
@@ -127,7 +144,8 @@ static Value big_value(VM *vm, Big *b) {
     Obj *pair = vm_alloc_fields(vm, K_TUPLE, 0, 2);
     obj_fill_field(pair, 0, mk_bool(b->neg));
     obj_fill_field(pair, 1, vm_pop(vm));
-    return mk_ptr(pair);
+    *out = mk_ptr(pair);
+    return 1;
 }
 
 static int mag_cmp(const Big *a, const Big *b) {
@@ -168,11 +186,11 @@ static void big_addsub(VM *vm, Big *r, const Big *a, const Big *b, int negate) {
     else { mag_sub(vm, r, b, a); r->neg = bneg; }
     big_trim(r);
 }
-/* r := a * b, schoolbook; the budget is checked first, by the least size
-   of the product */
-static void big_mul(VM *vm, Big *r, const Big *a, const Big *b) {
-    if (!a->n || !b->n) { big_free(r); r->neg = 0; return; }
-    vm_intinf_check(vm, big_bits(a) + big_bits(b) - 1);
+/* r := a * b, schoolbook: 1, or 0 where the least size of the product
+   passes the budget, which is checked first */
+static int big_mul(VM *vm, Big *r, const Big *a, const Big *b) {
+    if (!a->n || !b->n) { big_free(r); r->neg = 0; return 1; }
+    if (!vm_intinf_within(vm, big_bits(a) + big_bits(b) - 1)) return 0;
     uint32_t *d = big_room(vm, r, a->n + b->n);
     for (size_t i = 0; i < a->n; i++) {
         uint64_t k = 0;
@@ -186,6 +204,7 @@ static void big_mul(VM *vm, Big *r, const Big *a, const Big *b) {
     r->n = a->n + b->n;
     r->neg = a->neg ^ b->neg;
     big_trim(r);
+    return 1;
 }
 /* q := |a| / |b| and r := |a| mod |b|, for b nonzero: Knuth's algorithm D
    (The Art of Computer Programming, 4.3.1), as Warren's Hacker's Delight
@@ -286,9 +305,8 @@ size_t vm_intinf_max_bits(const VM *vm) {
 size_t vm_intinf_gmp_memory(const VM *vm) {
     return vm->intinf_gmp_memory ? vm->intinf_gmp_memory : INTINF_DEFAULT_GMP_MEMORY;
 }
-void vm_intinf_check(VM *vm, uint64_t bits) {
-    if (bits > vm_intinf_max_bits(vm))
-        vm_limit(vm, "intinf magnitude limit exceeded (--intinf-max-bits)");
+int vm_intinf_within(const VM *vm, uint64_t bits) {
+    return bits <= vm_intinf_max_bits(vm);
 }
 int vm_intinf_mode(const char *text, int *mode) {
     if (strcmp(text, "auto") == 0) *mode = INTINF_AUTO;
@@ -298,7 +316,7 @@ int vm_intinf_mode(const char *text, int *mode) {
     return 1;
 }
 
-uint64_t vm_intinf_validate(VM *vm, Value value, int negative) {
+int64_t vm_intinf_validate(VM *vm, Value value, int negative) {
     if (!val_is(value, T_PTR) || obj_kind(val_ptr(value)) != K_STRING)
         vm_fatal(vm, "intinf GMP primitive: wrong magnitude type");
     Obj *s = val_ptr(value);
@@ -313,8 +331,7 @@ uint64_t vm_intinf_validate(VM *vm, Value value, int negative) {
         while (top) { top >>= 1; top_bits++; }
         bits = ((uint64_t)length - 1) * 8 + top_bits;
     }
-    vm_intinf_check(vm, bits);
-    return bits;
+    return vm_intinf_within(vm, bits) ? (int64_t)bits : -1;
 }
 
 #if defined(RUNE_HAVE_GMP) && RUNE_HAVE_GMP
@@ -407,23 +424,34 @@ typedef struct Magnitude {
     int negative;
 } Magnitude;
 
-static Magnitude magnitude(VM *vm, Value value, int negative) {
-    uint64_t bits = vm_intinf_validate(vm, value, negative);
+/* An argument's magnitude: 1, or 0 where it passes the budget. */
+static int magnitude(VM *vm, Value value, int negative, Magnitude *m) {
+    int64_t bits = vm_intinf_validate(vm, value, negative);
+    if (bits < 0) return 0;
     Obj *s = val_ptr(value);
-    Magnitude m = { (const unsigned char *)obj_bytes(s), obj_len(s), bits, negative };
-    return m;
+    m->bytes = (const unsigned char *)obj_bytes(s);
+    m->length = obj_len(s);
+    m->bits = (uint64_t)bits;
+    m->negative = negative;
+    return 1;
 }
 static void import(mpz_t value, Magnitude m) {
     mpz_init(value);
     mpz_import(value, m.length, -1, 1, 1, 0, m.bytes);
     if (m.negative) mpz_neg(value, value);
 }
+/* Whether a result may be made: within the budget (and so a string's
+   length, which the budget's upper bound keeps). Asked of every result
+   before export makes any. */
+static int exportable(VM *vm, const mpz_t value) {
+    size_t bits = mpz_sgn(value) ? mpz_sizeinbase(value, 2) : 0;
+    return vm_intinf_within(vm, bits) && ((uint64_t)bits + 7) / 8 <= UINT32_C(0x3fffffff);
+}
+/* The pair of an exportable result. */
 static Value export(VM *vm, const mpz_t value) {
     int sign = mpz_sgn(value);
     size_t bits = sign ? mpz_sizeinbase(value, 2) : 0;
-    vm_intinf_check(vm, bits);
     uint64_t length = ((uint64_t)bits + 7) / 8;
-    if (length > UINT32_C(0x3fffffff)) vm_limit(vm, "intinf magnitude exceeds string representation");
     Obj *s = vm_alloc_string(vm, (uint32_t)length);
     size_t written = 0;
     mpz_export(obj_bytes(s), &written, -1, 1, 1, 0, value);
@@ -444,7 +472,6 @@ static void import_big(mpz_t value, const Big *b) {
 }
 static void export_big(VM *vm, Big *b, const mpz_t value) {
     size_t bits = mpz_sgn(value) ? mpz_sizeinbase(value, 2) : 0;
-    vm_intinf_check(vm, bits);
     size_t n = (bits + 31) / 32, written = 0;
     uint32_t *d = big_room(vm, b, n ? n : 1);
     if (n) mpz_export(d, &written, -1, sizeof(uint32_t), 0, 0, value);
@@ -454,24 +481,28 @@ static void export_big(VM *vm, Big *b, const mpz_t value) {
 }
 static int gmp_arith(VM *vm, unsigned op, const Big *a, const Big *b, Big *q, Big *r) {
     if (!vm_intinf_available(vm)) return 0;
-    if (op == INTINF_MUL && a->n && b->n) vm_intinf_check(vm, big_bits(a) + big_bits(b) - 1);
+    if (op == INTINF_MUL && a->n && b->n && !vm_intinf_within(vm, big_bits(a) + big_bits(b) - 1))
+        return INTINF_REFUSED;
     enter(vm);
     mpz_t x, y, z, w;
     import_big(x, a); import_big(y, b); mpz_init(z); mpz_init(w);
     if (op == INTINF_MUL) mpz_mul(z, x, y);
     else if (op == INTINF_DIV || op == INTINF_MOD) mpz_fdiv_qr(z, w, x, y);
     else mpz_tdiv_qr(z, w, x, y);
-    export_big(vm, q, z);
-    export_big(vm, r, w);
+    /* a quotient and a remainder are no larger than the dividend, and a
+       product's size was checked: within the budget, as exportable asks */
+    int done = exportable(vm, z) && exportable(vm, w);
+    if (done) { export_big(vm, q, z); export_big(vm, r, w); }
     mpz_clear(w); mpz_clear(z); mpz_clear(y); mpz_clear(x);
     leave(vm);
-    return 1;
+    return done ? 1 : INTINF_REFUSED;
 }
 
-Value vm_intinf_binary(VM *vm, unsigned op, int na, Value a, int nb, Value b) {
-    Magnitude ma = magnitude(vm, a, na), mb = magnitude(vm, b, nb);
+int vm_intinf_binary(VM *vm, unsigned op, int na, Value a, int nb, Value b, Value *out) {
+    Magnitude ma, mb;
+    if (!magnitude(vm, a, na, &ma) || !magnitude(vm, b, nb, &mb)) return 0;
     if (op > 5) vm_fatal(vm, "intinf GMP primitive: invalid operation");
-    if (op == 2 && ma.bits && mb.bits) vm_intinf_check(vm, ma.bits + mb.bits - 1);
+    if (op == 2 && ma.bits && mb.bits && !vm_intinf_within(vm, ma.bits + mb.bits - 1)) return 0;
     enter(vm);
     mpz_t x, y, z;
     import(x, ma); import(y, mb); mpz_init(z);
@@ -483,65 +514,75 @@ Value vm_intinf_binary(VM *vm, unsigned op, int na, Value a, int nb, Value b) {
     case 4: mpz_ior(z, x, y); break;
     case 5: mpz_xor(z, x, y); break;
     }
-    Value result = export(vm, z);
+    int done = exportable(vm, z);
+    if (done) *out = export(vm, z);
     mpz_clear(z); mpz_clear(y); mpz_clear(x);
     leave(vm);
-    return result;
+    return done;
 }
-Value vm_intinf_divmod(VM *vm, int floor, int na, Value a, int nb, Value b) {
-    Magnitude ma = magnitude(vm, a, na), mb = magnitude(vm, b, nb);
+int vm_intinf_divmod(VM *vm, int floor, int na, Value a, int nb, Value b, Value *out) {
+    Magnitude ma, mb;
+    if (!magnitude(vm, a, na, &ma) || !magnitude(vm, b, nb, &mb)) return 0;
     /* The primitive wrapper raises SML Div before importing either argument. */
     if (!mb.length) vm_fatal(vm, "intinf GMP primitive: unchecked zero divisor");
     enter(vm);
     mpz_t x, y, q, r;
     import(x, ma); import(y, mb); mpz_init(q); mpz_init(r);
     if (floor) mpz_fdiv_qr(q, r, x, y); else mpz_tdiv_qr(q, r, x, y);
-    vm_push(vm, export(vm, q));
-    vm_push(vm, export(vm, r));
-    Obj *pair = vm_alloc_fields(vm, K_TUPLE, 0, 2);
-    obj_fill_field(pair, 1, vm_pop(vm));
-    obj_fill_field(pair, 0, vm_pop(vm));
+    int done = exportable(vm, q) && exportable(vm, r);
+    if (done) {
+        vm_push(vm, export(vm, q));
+        vm_push(vm, export(vm, r));
+        Obj *pair = vm_alloc_fields(vm, K_TUPLE, 0, 2);
+        obj_fill_field(pair, 1, vm_pop(vm));
+        obj_fill_field(pair, 0, vm_pop(vm));
+        *out = mk_ptr(pair);
+    }
     mpz_clear(r); mpz_clear(q); mpz_clear(y); mpz_clear(x);
     leave(vm);
-    return mk_ptr(pair);
+    return done;
 }
-Value vm_intinf_shift(VM *vm, int left, int negative, Value a, uint64_t count) {
-    Magnitude m = magnitude(vm, a, negative);
-    if (left && m.bits && count > vm_intinf_max_bits(vm) - m.bits)
-        vm_limit(vm, "intinf magnitude limit exceeded (--intinf-max-bits)");
+int vm_intinf_shift(VM *vm, int left, int negative, Value a, uint64_t count, Value *out) {
+    Magnitude m;
+    if (!magnitude(vm, a, negative, &m)) return 0;
+    if (left && m.bits && count > vm_intinf_max_bits(vm) - m.bits) return 0;
+    /* a count GMP's type cannot hold, which the budget rules out where an
+       unsigned long has 32 bits or more */
+    int shifted = m.bits && (left || count < m.bits);
+    if (shifted && count > ULONG_MAX) return 0;
     enter(vm);
     mpz_t x, z;
     import(x, m); mpz_init(z);
     if (!m.bits) mpz_set_ui(z, 0);
-    else if (!left && count >= m.bits) mpz_set_si(z, negative ? -1 : 0);
-    else {
-        if (count > ULONG_MAX) vm_limit(vm, "intinf shift count exceeds GMP range");
-        if (left) mpz_mul_2exp(z, x, (mp_bitcnt_t)count);
-        else mpz_fdiv_q_2exp(z, x, (mp_bitcnt_t)count);
-    }
-    Value result = export(vm, z);
+    else if (!shifted) mpz_set_si(z, negative ? -1 : 0);
+    else if (left) mpz_mul_2exp(z, x, (mp_bitcnt_t)count);
+    else mpz_fdiv_q_2exp(z, x, (mp_bitcnt_t)count);
+    int done = exportable(vm, z);
+    if (done) *out = export(vm, z);
     mpz_clear(z); mpz_clear(x);
     leave(vm);
-    return result;
+    return done;
 }
-Value vm_intinf_power(VM *vm, int negative, Value a, uint64_t exponent) {
-    Magnitude m = magnitude(vm, a, negative);
-    if (m.bits > 1 && exponent > (vm_intinf_max_bits(vm) - 1) / (m.bits - 1))
-        vm_limit(vm, "intinf magnitude limit exceeded (--intinf-max-bits)");
+int vm_intinf_power(VM *vm, int negative, Value a, uint64_t exponent, Value *out) {
+    Magnitude m;
+    if (!magnitude(vm, a, negative, &m)) return 0;
+    if (m.bits > 1 && exponent > (vm_intinf_max_bits(vm) - 1) / (m.bits - 1)) return 0;
     /* Zero and unit values do not require converting an enormous exponent. */
     if (m.bits <= 1) exponent = exponent ? 2 + (exponent & 1) : 0;
-    if (exponent > ULONG_MAX) vm_limit(vm, "intinf exponent exceeds GMP range");
+    if (exponent > ULONG_MAX) return 0;   /* ruled out by the budget where an unsigned long has 32 bits */
     enter(vm);
     mpz_t x, z;
     import(x, m); mpz_init(z);
     mpz_pow_ui(z, x, (unsigned long)exponent);
-    Value result = export(vm, z);
+    int done = exportable(vm, z);
+    if (done) *out = export(vm, z);
     mpz_clear(z); mpz_clear(x);
     leave(vm);
-    return result;
+    return done;
 }
-Value vm_intinf_decimal(VM *vm, Value a) {
-    Magnitude m = magnitude(vm, a, 0);
+int vm_intinf_decimal(VM *vm, Value a, Value *out) {
+    Magnitude m;
+    if (!magnitude(vm, a, 0, &m)) return 0;
     enter(vm);
     mpz_t x;
     import(x, m);
@@ -550,15 +591,21 @@ Value vm_intinf_decimal(VM *vm, Value a) {
     char *text = mpz_get_str(NULL, 10, x);
     size_t length = strlen(text);
     mpz_clear(x);
-    if (length > UINT32_C(0x3fffffff))
-        vm_limit(vm, "intinf decimal text exceeds string representation");
+    /* the decimal text of a number within the budget's upper bound always
+       fits a string; this refuses it otherwise */
+    if (length > UINT32_C(0x3fffffff)) {
+        release(text, length + 1);
+        leave(vm);
+        return 0;
+    }
     /* No borrowed Rune pointer is used after this allocation. The input
        remains on the primitive's argument stack; text is independent. */
     Obj *result = vm_alloc_string(vm, (uint32_t)length);
     memcpy(obj_bytes(result), text, length);
     release(text, length + 1);
     leave(vm);
-    return mk_ptr(result);
+    *out = mk_ptr(result);
+    return 1;
 }
 #else
 static int supported(void) { return 0; }
@@ -566,29 +613,30 @@ static int gmp_arith(VM *vm, unsigned op, const Big *a, const Big *b, Big *q, Bi
     (void)vm; (void)op; (void)a; (void)b; (void)q; (void)r;
     return 0;
 }
-static Value unavailable(VM *vm) {
+static int unavailable(VM *vm, Value *out) {
     vm_fatal(vm, "intinf GMP backend is unavailable");
-    return mk_unit();
+    *out = mk_unit();
+    return 0;
 }
-Value vm_intinf_binary(VM *vm, unsigned op, int na, Value a, int nb, Value b) {
+int vm_intinf_binary(VM *vm, unsigned op, int na, Value a, int nb, Value b, Value *out) {
     (void)op; (void)na; (void)a; (void)nb; (void)b;
-    return unavailable(vm);
+    return unavailable(vm, out);
 }
-Value vm_intinf_divmod(VM *vm, int floor, int na, Value a, int nb, Value b) {
+int vm_intinf_divmod(VM *vm, int floor, int na, Value a, int nb, Value b, Value *out) {
     (void)floor; (void)na; (void)a; (void)nb; (void)b;
-    return unavailable(vm);
+    return unavailable(vm, out);
 }
-Value vm_intinf_shift(VM *vm, int left, int negative, Value a, uint64_t count) {
+int vm_intinf_shift(VM *vm, int left, int negative, Value a, uint64_t count, Value *out) {
     (void)left; (void)negative; (void)a; (void)count;
-    return unavailable(vm);
+    return unavailable(vm, out);
 }
-Value vm_intinf_power(VM *vm, int negative, Value a, uint64_t exponent) {
+int vm_intinf_power(VM *vm, int negative, Value a, uint64_t exponent, Value *out) {
     (void)negative; (void)a; (void)exponent;
-    return unavailable(vm);
+    return unavailable(vm, out);
 }
-Value vm_intinf_decimal(VM *vm, Value a) {
+int vm_intinf_decimal(VM *vm, Value a, Value *out) {
     (void)a;
-    return unavailable(vm);
+    return unavailable(vm, out);
 }
 #endif
 
@@ -623,65 +671,71 @@ void vm_intinf_report(const VM *vm, FILE *out) {
 }
 
 /* ---- the entry points of IntInf.int's primitives (intinf.h) ---- */
-Value vm_intinf_arith(VM *vm, unsigned op, Value x, Value y, const char *prim) {
+int vm_intinf_arith(VM *vm, unsigned op, Value x, Value y, const char *prim, Value *out) {
     Big a, b, q, r;
-    big_of_value(vm, &a, x, prim);
-    big_of_value(vm, &b, y, prim);
-    big_init(&q); big_init(&r);
+    big_init(&b); big_init(&q); big_init(&r);
+    int made = big_of_value(vm, &a, x, 1, prim) && big_of_value(vm, &b, y, 1, prim);
     int large = !val_is_imm(x) || !val_is_imm(y);
     Big *result = &q;
-    switch (op) {
-    case INTINF_ADD: big_addsub(vm, &q, &a, &b, 0); break;
-    case INTINF_SUB: big_addsub(vm, &q, &a, &b, 1); break;
-    case INTINF_MUL:
-        if (!(large && gmp_arith(vm, op, &a, &b, &q, &r))) big_mul(vm, &q, &a, &b);
-        break;
-    case INTINF_QUOT: case INTINF_REM: case INTINF_DIV: case INTINF_MOD:
-        if (!b.n) vm_fatal(vm, "primitive %s: unchecked zero divisor", prim);
-        if (!(large && gmp_arith(vm, op, &a, &b, &q, &r)))
-            big_divmod(vm, &q, &r, &a, &b, op == INTINF_DIV || op == INTINF_MOD);
-        if (op == INTINF_REM || op == INTINF_MOD) result = &r;
-        break;
-    default:
-        vm_fatal(vm, "primitive %s: invalid operation", prim);
+    if (made) {
+        int g;
+        switch (op) {
+        case INTINF_ADD: big_addsub(vm, &q, &a, &b, 0); break;
+        case INTINF_SUB: big_addsub(vm, &q, &a, &b, 1); break;
+        case INTINF_MUL:
+            g = large ? gmp_arith(vm, op, &a, &b, &q, &r) : 0;
+            made = g == INTINF_REFUSED ? 0 : g ? 1 : big_mul(vm, &q, &a, &b);
+            break;
+        case INTINF_QUOT: case INTINF_REM: case INTINF_DIV: case INTINF_MOD:
+            if (!b.n) vm_fatal(vm, "primitive %s: unchecked zero divisor", prim);
+            g = large ? gmp_arith(vm, op, &a, &b, &q, &r) : 0;
+            if (g == INTINF_REFUSED) made = 0;
+            else if (!g) big_divmod(vm, &q, &r, &a, &b, op == INTINF_DIV || op == INTINF_MOD);
+            if (op == INTINF_REM || op == INTINF_MOD) result = &r;
+            break;
+        default:
+            vm_fatal(vm, "primitive %s: invalid operation", prim);
+        }
     }
     big_free(&a); big_free(&b);
     Big *other = result == &q ? &r : &q;
     big_free(other);
-    Value v = big_value(vm, result);
+    if (made) made = big_value(vm, result, out);
     big_free(result);
-    return v;
+    return made;
 }
 int vm_intinf_compare(VM *vm, Value x, Value y, const char *prim) {
     if (val_is_imm(x) && val_is_imm(y)) return val_imm(x) < val_imm(y) ? -1 : val_imm(x) > val_imm(y);
     Big a, b;
-    big_of_value(vm, &a, x, prim);
-    big_of_value(vm, &b, y, prim);
+    big_of_value(vm, &a, x, 0, prim);
+    big_of_value(vm, &b, y, 0, prim);
     int c = a.neg != b.neg ? (a.neg ? -1 : 1) : a.neg ? -mag_cmp(&a, &b) : mag_cmp(&a, &b);
     big_free(&a); big_free(&b);
     return c;
 }
-Value vm_intinf_negate(VM *vm, Value x, const char *prim) {
-    if (val_is_imm(x) && val_imm(x) != IMM_MIN) return mk_imm(-val_imm(x));
+int vm_intinf_negate(VM *vm, Value x, const char *prim, Value *out) {
+    if (val_is_imm(x) && val_imm(x) != IMM_MIN) { *out = mk_imm(-val_imm(x)); return 1; }
     Big a;
-    big_of_value(vm, &a, x, prim);
-    if (a.n) a.neg = !a.neg;
-    Value v = big_value(vm, &a);
+    int made = big_of_value(vm, &a, x, 1, prim);
+    if (made) {
+        if (a.n) a.neg = !a.neg;
+        made = big_value(vm, &a, out);
+    }
     big_free(&a);
-    return v;
+    return made;
 }
-Value vm_intinf_of_int64(VM *vm, int64_t i) {
-    if (int_fits(i)) return mk_imm(i);
+int vm_intinf_of_int64(VM *vm, int64_t i, Value *out) {
+    if (int_fits(i)) { *out = mk_imm(i); return 1; }
     Big a;
     big_of_int64(&a, i);
-    Value v = big_value(vm, &a);
+    int made = big_value(vm, &a, out);
     big_free(&a);
-    return v;
+    return made;
 }
 int vm_intinf_to_int64(VM *vm, Value x, int64_t *out, const char *prim) {
     if (val_is_imm(x)) { *out = val_imm(x); return 1; }
     Big a;
-    big_of_value(vm, &a, x, prim);
+    if (!big_of_value(vm, &a, x, 1, prim)) return INTINF_REFUSED;
     int fits = 0;
     if (a.n <= 2) {
         uint64_t m = (uint64_t)a.d[0] | (a.n > 1 ? (uint64_t)a.d[1] << 32 : 0);
@@ -695,15 +749,13 @@ int vm_intinf_is_zero(VM *vm, Value x, const char *prim) {
     if (val_is_imm(x)) return val_imm(x) == 0;
     int neg;
     uint64_t bits;
-    large_pair(vm, x, &neg, &bits, prim);
-    return 0;
+    return large_pair(vm, x, &neg, &bits, 1, prim) ? 0 : INTINF_REFUSED;
 }
-int vm_intinf_check_value(VM *vm, Value x, const char *prim) {
+int vm_intinf_check_value(VM *vm, Value x, int budget, const char *prim) {
     if (val_is_imm(x)) return 1;
     int neg;
     uint64_t bits;
-    large_pair(vm, x, &neg, &bits, prim);
-    return 0;
+    return large_pair(vm, x, &neg, &bits, budget, prim) ? 0 : INTINF_REFUSED;
 }
 Value vm_intinf_magnitude_of_small(VM *vm, int64_t i) {
     uint64_t m = i < 0 ? (uint64_t)0 - (uint64_t)i : (uint64_t)i;
@@ -715,7 +767,9 @@ Value vm_intinf_magnitude_of_small(VM *vm, int64_t i) {
     return mk_ptr(s);
 }
 int vm_intinf_fits(VM *vm, int neg, Value magnitude, int64_t *small, const char *prim) {
-    uint64_t bits = magnitude_bits(vm, magnitude, prim);
+    int64_t b = magnitude_bits(vm, magnitude, 1, prim);
+    if (b < 0) return INTINF_REFUSED;
+    uint64_t bits = (uint64_t)b;
     Obj *s = val_ptr(magnitude);
     const unsigned char *bytes = (const unsigned char *)obj_bytes(s);
     uint32_t length = obj_len(s);

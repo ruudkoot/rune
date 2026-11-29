@@ -3378,15 +3378,19 @@ static int p_intinf_check_bits(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "intinf_check_bits");
     int64_t bits = val_int(ARG(0));
     if (bits < 0) vm_fatal(vm, "intinf primitive: negative bit count");
-    vm_intinf_check(vm, (uint64_t)bits);
+    if (!vm_intinf_within(vm, (uint64_t)bits)) return raise_with(vm, 1, EXN_SIZE);
     return ret(vm, 1, mk_unit());
 }
+/* The GMP primitives raise Size where a number they are given or would
+   make passes --intinf-max-bits (runtime/intinf.h), before GMP is asked
+   anything or, for a result whose size GMP alone knows, before it is made. */
 static int p_intinf_binary(VM *vm) {
     check_tag(vm, ARG(4), T_INT, "intinf_binary");
     int64_t op = val_int(ARG(4));
     if (op < 0 || op > 5) vm_fatal(vm, "intinf primitive: invalid operation");
     int na = intinf_boolean(vm, ARG(3)), nb = intinf_boolean(vm, ARG(1));
-    Value v = vm_intinf_binary(vm, (unsigned)op, na, ARG(2), nb, ARG(0));
+    Value v;
+    if (!vm_intinf_binary(vm, (unsigned)op, na, ARG(2), nb, ARG(0), &v)) return raise_with(vm, 5, EXN_SIZE);
     return ret(vm, 5, v);
 }
 static int p_intinf_divmod(VM *vm) {
@@ -3394,18 +3398,20 @@ static int p_intinf_divmod(VM *vm) {
     int na = intinf_boolean(vm, ARG(3)), nb = intinf_boolean(vm, ARG(1));
     Obj *divisor = check_obj(vm, ARG(0), K_STRING, "intinf_divmod");
     if (obj_len(divisor) == 0) {
-        vm_intinf_validate(vm, ARG(2), na);
-        vm_intinf_validate(vm, ARG(0), nb);
+        if (vm_intinf_validate(vm, ARG(2), na) < 0 || vm_intinf_validate(vm, ARG(0), nb) < 0)
+            return raise_with(vm, 5, EXN_SIZE);
         return raise_with(vm, 5, EXN_DIV);
     }
     /* The nonzero path validates both operands in the shared binding. */
-    Value v = vm_intinf_divmod(vm, floor, na, ARG(2), nb, ARG(0));
+    Value v;
+    if (!vm_intinf_divmod(vm, floor, na, ARG(2), nb, ARG(0), &v)) return raise_with(vm, 5, EXN_SIZE);
     return ret(vm, 5, v);
 }
 static int p_intinf_shift(VM *vm) {
     int left = intinf_boolean(vm, ARG(3)), neg = intinf_boolean(vm, ARG(2));
     check_tag(vm, ARG(0), T_WORD, "intinf_shift");
-    Value v = vm_intinf_shift(vm, left, neg, ARG(1), val_word(ARG(0)));
+    Value v;
+    if (!vm_intinf_shift(vm, left, neg, ARG(1), val_word(ARG(0)), &v)) return raise_with(vm, 4, EXN_SIZE);
     return ret(vm, 4, v);
 }
 static int p_intinf_power(VM *vm) {
@@ -3413,18 +3419,23 @@ static int p_intinf_power(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "intinf_power");
     int64_t exponent = val_int(ARG(0));
     if (exponent < 0) vm_fatal(vm, "intinf primitive: negative exponent");
-    Value v = vm_intinf_power(vm, neg, ARG(1), (uint64_t)exponent);
+    Value v;
+    if (!vm_intinf_power(vm, neg, ARG(1), (uint64_t)exponent, &v)) return raise_with(vm, 3, EXN_SIZE);
     return ret(vm, 3, v);
 }
 static int p_intinf_decimal(VM *vm) {
-    Value v = vm_intinf_decimal(vm, ARG(0));
+    Value v;
+    if (!vm_intinf_decimal(vm, ARG(0), &v)) return raise_with(vm, 1, EXN_SIZE);
     return ret(vm, 1, v);
 }
 
 /* IntInf.int (haskell98 M31, D20 D): an immediate where the number fits
    63 bits, else a pair of its sign and magnitude (runtime/intinf.h). Two
    immediates are worked on here, as runtime/register/fastprim.h and the
-   JIT do in line; the rest is runtime/intinf.c's. */
+   JIT do in line; the rest is runtime/intinf.c's. A primitive that would
+   make a number past --intinf-max-bits, or computes with one, raises Size
+   before it has made anything; the comparisons read a number's form alone
+   and raise nothing. */
 static int intinf_arith(VM *vm, unsigned op, const char *name) {
     Value x = ARG(1), y = ARG(0);
     if (val_is_imm(x) && val_is_imm(y)) {
@@ -3441,11 +3452,17 @@ static int intinf_arith(VM *vm, unsigned op, const char *name) {
                 return ret(vm, 2, mk_imm(op == INTINF_QUOT || op == INTINF_DIV ? q : m));
             }
         }
-    } else if (op != INTINF_ADD && op != INTINF_SUB && op != INTINF_MUL && vm_intinf_is_zero(vm, y, name)) {
-        vm_intinf_check_value(vm, x, name);
-        return raise_with(vm, 2, EXN_DIV);
+    } else if (op != INTINF_ADD && op != INTINF_SUB && op != INTINF_MUL) {
+        int zero = vm_intinf_is_zero(vm, y, name);
+        if (zero == INTINF_REFUSED) return raise_with(vm, 2, EXN_SIZE);
+        if (zero) {
+            if (vm_intinf_check_value(vm, x, 1, name) == INTINF_REFUSED) return raise_with(vm, 2, EXN_SIZE);
+            return raise_with(vm, 2, EXN_DIV);
+        }
     }
-    return ret(vm, 2, vm_intinf_arith(vm, op, x, y, name));
+    Value v;
+    if (!vm_intinf_arith(vm, op, x, y, name, &v)) return raise_with(vm, 2, EXN_SIZE);
+    return ret(vm, 2, v);
 }
 static int p_intinf_add(VM *vm) { return intinf_arith(vm, INTINF_ADD, "intinf_add"); }
 static int p_intinf_sub(VM *vm) { return intinf_arith(vm, INTINF_SUB, "intinf_sub"); }
@@ -3454,7 +3471,11 @@ static int p_intinf_div(VM *vm) { return intinf_arith(vm, INTINF_DIV, "intinf_di
 static int p_intinf_mod(VM *vm) { return intinf_arith(vm, INTINF_MOD, "intinf_mod"); }
 static int p_intinf_quot(VM *vm) { return intinf_arith(vm, INTINF_QUOT, "intinf_quot"); }
 static int p_intinf_rem(VM *vm) { return intinf_arith(vm, INTINF_REM, "intinf_rem"); }
-static int p_intinf_neg(VM *vm) { return ret(vm, 1, vm_intinf_negate(vm, ARG(0), "intinf_neg")); }
+static int p_intinf_neg(VM *vm) {
+    Value v;
+    if (!vm_intinf_negate(vm, ARG(0), "intinf_neg", &v)) return raise_with(vm, 1, EXN_SIZE);
+    return ret(vm, 1, v);
+}
 static int p_intinf_lt(VM *vm) { return ret(vm, 2, mk_bool(vm_intinf_compare(vm, ARG(1), ARG(0), "intinf_lt") < 0)); }
 static int p_intinf_le(VM *vm) { return ret(vm, 2, mk_bool(vm_intinf_compare(vm, ARG(1), ARG(0), "intinf_le") <= 0)); }
 static int p_intinf_gt(VM *vm) { return ret(vm, 2, mk_bool(vm_intinf_compare(vm, ARG(1), ARG(0), "intinf_gt") > 0)); }
@@ -3465,17 +3486,23 @@ static int p_intinf_order(VM *vm) { return ret(vm, 2, mk_con0(1 + vm_intinf_comp
 static int p_intinf_from_int(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "intinf_from_int");
     if (val_is_imm(ARG(0))) return ret(vm, 1, ARG(0));
-    return ret(vm, 1, vm_intinf_of_int64(vm, val_int(ARG(0))));
+    Value v;
+    if (!vm_intinf_of_int64(vm, val_int(ARG(0)), &v)) return raise_with(vm, 1, EXN_SIZE);
+    return ret(vm, 1, v);
 }
 static int p_intinf_to_int(VM *vm) {
     int64_t i;
-    if (!vm_intinf_to_int64(vm, ARG(0), &i, "intinf_to_int") || !int_fits_lang(i)) return raise_with(vm, 1, EXN_OVERFLOW);
+    int fits = vm_intinf_to_int64(vm, ARG(0), &i, "intinf_to_int");
+    if (fits == INTINF_REFUSED) return raise_with(vm, 1, EXN_SIZE);
+    if (!fits || !int_fits_lang(i)) return raise_with(vm, 1, EXN_OVERFLOW);
     return ret(vm, 1, mk_int(i));
 }
-static int p_intinf_is_small(VM *vm) { return ret(vm, 1, mk_bool(vm_intinf_check_value(vm, ARG(0), "intinf_is_small"))); }
+static int p_intinf_is_small(VM *vm) { return ret(vm, 1, mk_bool(vm_intinf_check_value(vm, ARG(0), 0, "intinf_is_small"))); }
 /* (negative, magnitude): a large value's own pair, or one made of an immediate */
 static int p_intinf_parts(VM *vm) {
-    if (!vm_intinf_check_value(vm, ARG(0), "intinf_parts")) return ret(vm, 1, ARG(0));
+    int small = vm_intinf_check_value(vm, ARG(0), 1, "intinf_parts");
+    if (small == INTINF_REFUSED) return raise_with(vm, 1, EXN_SIZE);
+    if (!small) return ret(vm, 1, ARG(0));
     int64_t i = val_imm(ARG(0));
     vm_push(vm, vm_intinf_magnitude_of_small(vm, i));
     Obj *pair = vm_alloc_fields(vm, K_TUPLE, 0, 2);
@@ -3486,7 +3513,9 @@ static int p_intinf_parts(VM *vm) {
 static int p_intinf_make(VM *vm) {
     int neg = intinf_boolean(vm, ARG(1));
     int64_t small;
-    if (vm_intinf_fits(vm, neg, ARG(0), &small, "intinf_make")) return ret(vm, 2, mk_imm(small));
+    int fits = vm_intinf_fits(vm, neg, ARG(0), &small, "intinf_make");
+    if (fits == INTINF_REFUSED) return raise_with(vm, 2, EXN_SIZE);
+    if (fits) return ret(vm, 2, mk_imm(small));
     Obj *pair = vm_alloc_fields(vm, K_TUPLE, 0, 2);
     obj_fill_field(pair, 0, mk_bool(neg));
     obj_fill_field(pair, 1, ARG(0));   /* the magnitude, rooted as an argument across the allocation */

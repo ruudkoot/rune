@@ -83,10 +83,11 @@ struct
                     val ()=output result "0 18446744073709551615\n"
                     val ()=need (String.isSubstring "0 GMP live" (#errors result),"decimal primitive leaked GMP memory")
                     val large=compile "decimal-limits" "registers"
-                    fun limit (flags,message)=let val result=invoke "decimal-limit" [] ([#vm c,"--intinf=gmp"] @ flags @ [large])
-                                               in rejected result message; need (#output result="","decimal limit printed output") end
-                in List.app limit [(["--intinf-max-bits","128"],"intinf magnitude limit exceeded"),
-                                   (["--intinf-gmp-memory","256"],"intinf GMP memory limit exceeded")] end
+                    fun decimalLimit flags=invoke "decimal-limit" [] ([#vm c,"--intinf=gmp"] @ flags @ [large])
+                    (* the magnitude budget raises Size; GMP's memory budget, met inside GMP, ends the run *)
+                    val ()=sized (decimalLimit ["--intinf-max-bits","128"])
+                    val result=decimalLimit ["--intinf-gmp-memory","256"]
+                in rejected result "intinf GMP memory limit exceeded"; need (#output result="","decimal limit printed output") end
               val result=invoke "decimal-unavailable" [] [#vm c,"--intinf=sml",decimal]
               val ()=rejected result "GMP backend is unavailable"
               val ()=need (#output result="","unavailable decimal backend printed output")

@@ -35,7 +35,14 @@ is selected.
 
 `--intinf-max-bits N` sets the finite magnitude budget (default 134217728;
 range 64 through 1073741822). This is an operational limit, not a mathematical
-precision bound. The minimum keeps machine integers within the budget; the
+precision bound. An operation that would make a number past it -- `+`, `*`,
+`pow`, `<<`, `fromString` and the rest -- raises `Size` before it makes
+anything, as does one that computes with a number past it (one an image saved
+under a larger budget brings back); a comparison reads a number's form alone,
+so the budget does not stop it. The check comes before GMP is asked for a
+product, a shift or a power, and otherwise on the digits worked out in C
+memory before the heap is touched (`runtime/intinf.c`;
+`docs/plans/lifting-limits.md`, D9). The minimum keeps machine integers within the budget; the
 upper bound keeps binary formatting (including its sign) within a Rune
 string and geometric scanner scratch growth below Array.maxLen.
 Very low limits can reject Basis initialization itself: Word64 constructs
@@ -51,9 +58,9 @@ in C. The C bindings use documented `mpz` import/export with one-byte words in
 little-endian order (32-bit native words, least significant first, for the
 digits of `IntInf.int`'s primitives), floor division for `div`/`mod`, and
 truncation for `quot`/`rem`. Zero divisors are rejected before entering GMP. Each returning
-primitive clears all its GMP objects; allocation hooks enforce the budget
-and terminate through the runtime-limit path on exhaustion or allocation
-failure. They never return NULL or unwind through `longjmp`. Hooks are
+primitive clears all its GMP objects, a refusal with `Size` included; allocation hooks enforce
+`--intinf-gmp-memory` and terminate through the runtime-limit path (status 2) on its exhaustion
+or an allocation failure, since a hook cannot unwind GMP. They never return NULL or unwind through `longjmp`. Hooks are
 process-global, installed before any arithmetic object; the current runtime
 has one executing VM and no concurrent native arithmetic. Future embedding
 with other GMP users needs an allocator ownership protocol.
@@ -62,7 +69,7 @@ Decimal conversion uses the selected arithmetic backend too: GMP supplies
 unsigned decimal digits and SML supplies the sign. The independent SML
 formatter reuses a private quotient array. Formatting large values checks
 the magnitude budget, including after an image is restored with a stricter
-limit; GMP conversion buffers count against the tracked allocation limit.
+limit, with `Size`; GMP conversion buffers count against the tracked allocation limit.
 
 `--intinf-stats` reports selection, limits, GMP calls (including decimal conversion), cumulative requested
 bytes, peak live requested bytes, and live bytes at exit. `--version` reports
@@ -784,7 +791,7 @@ The exit statuses of the VM itself:
 | Status | When |
 |---|---|
 | 0 | the program ran to its end, or called `OS.Process.exit 0` |
-| 1 | an uncaught exception, `Size` from a request the heap could not hold among them |
+| 1 | an uncaught exception, `Size` from a request the heap could not hold or from an `IntInf.int` past `--intinf-max-bits` among them |
 | 2 | a bad command line, a `.rbc` the loader refuses, a limit passed where no handler can run (below), or a fatal error of the VM |
 | SIGABRT (134 from a shell) | the JIT's emitter found its own mistake (`runevm: jit: internal error`, `runtime/register/jit/masm.c`), or GMP allocated outside an IntInf primitive (`runtime/intinf.c`): a VM bug, never the program's |
 | the program's own | `OS.Process.exit n` and `Posix.Process.exit n` |
@@ -792,7 +799,8 @@ The exit statuses of the VM itself:
 A limit passed where no handler can run -- the stack past `--stack-size`,
 the heap past `--heap-limit` by an object no primitive asked for, the
 memory the system will not give the collector's tables, the JIT's or a
-primitive's small buffer, the equality budget, IntInf's -- prints the
+primitive's small buffer, the equality budget, GMP's memory budget
+(`--intinf-gmp-memory`, met inside GMP) -- prints the
 limit and a trace (`runevm: heap limit exceeded`, `runevm: out of memory`,
 ...) and exits with 2. A request a primitive can refuse before it acts
 raises `Size` instead (*What a program may have*).
