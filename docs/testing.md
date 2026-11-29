@@ -67,9 +67,13 @@ compiled by `bin/rune` from its inventory, `tests/runner/*.sml`, and run on
 `bin/runevm`. Its tests are trees of commands: each runs as a process in a
 group of its own, in a directory of its own under the run's directory
 `tests/out/r/STAMP` or in the one it names, with its output and errors in
-files, its signals at their defaults, a timeout (TERM, then KILL) and a cap
-on its output. A test that ends and leaves processes behind fails with
-`LEAK`. The scheduler starts the jobs whose critical path is longest first,
+files, its signals at their defaults, a timeout (TERM, then KILL), a cap
+on its output and 16 GiB of address space, so that a test that grows
+without end stops there and not at the machine's memory (a soft limit,
+which a child may lower; none for a sanitizer's job, which reserves
+terabytes for its shadow and names `asan`, `msan`, `tsan` or `sanitize`
+in its command or environment; `lib/test/runner/supervisor.sml`). A test
+that ends and leaves processes behind fails with `LEAK`. The scheduler starts the jobs whose critical path is longest first,
 and the ones that failed last time before those; it fits them to the CPUs
 and memory of the machine (`-j`, `--mem`; by default its processors less
 its load, but at least half of them, and its available memory), keeps
@@ -1399,7 +1403,13 @@ read back, in a unit checked alone (`--typecheck-only`).
 **The output.** A program under `tests/` runs with `--checked` and its
 standard output is compared with its `.expected` sibling; `.args`,
 `.vmargs`, `.stdin` and `.exitcode` siblings fix the rest of the run
-(`tests/runner/langchecks.sml`, shared by local and Windows ways). This is the ordinary test. Each program is compiled
+(`tests/runner/langchecks.sml`, shared by local and Windows ways). A
+program's `.vmargs` may make it fail or stop early, but is never the only
+thing that bounds it: run without them (by a harness that does not read
+them, by hand), it still ends in modest memory -- `rt.gc_heap-exhausted`
+grows a list of 300,000 cells, which 1 MiB of heap does not hold,
+`rt.stack_limit` a recursion a million deep, which 1 MiB of stack does
+not. This is the ordinary test. Each program is compiled
 once by each compiler and run in every way (a VM and its options) that
 `make check` has, each run in a directory of its own; `bin/rune-test run
 --accept FILTER` writes what the selected tests printed into their

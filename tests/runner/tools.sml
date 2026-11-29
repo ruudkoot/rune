@@ -1175,9 +1175,8 @@ struct
          check ("heap limit restored", vmRun ["--restore", img] = 0 andalso read (f "out") = "limited:100\n");
          check ("heap limit stricter", vmRun ["--heap-limit", "4096", "--restore", img] = 2 andalso contains (f "err", "heap limit exceeded")));
       (* --stack-size as the heap limit (format 17): a recursion 100,000 deep, which 1 MiB of stack does not hold and
-         64 MiB does, after a restore; native programs take no --stack-size until M3 *)
-      if String.isSuffix "runevm-native" vm then ()
-      else if not (compile (String.concatWith "\n"
+         64 MiB does, after a restore; native programs take --stack-size as runevm does (M3) *)
+      if not (compile (String.concatWith "\n"
                               ["fun deep 0 = 0 | deep n = 1 + deep (n - 1)",
                                "val phase = Runtime.save \"" ^ img ^ "\"",
                                "val () = case phase of Runtime.Saved => print \"saved\\n\"",
