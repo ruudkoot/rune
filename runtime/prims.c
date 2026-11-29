@@ -52,10 +52,11 @@ static Obj *check_obj(VM *vm, Value v, int kind, const char *prim) {
     return val_ptr(v);
 }
 
-/* String.maxSize: a longer result raises Size. The longest string the
-   heap's largest object holds, 1,014,845,440 bytes with its header on every
-   width (runtime/gc/chunk.c, chunk_size_for), so that a length the check
-   lets through is one the heap can make; lib/basis/string.sml says the same.
+/* String.maxSize: a longer result raises Size. The bound lib/basis/string.sml
+   states, on every width: what the heap's largest object held before an
+   object of more than half a chunk had a huge chunk of its own
+   (runtime/gc/chunk.c, chunk_size_for), so that a length the check lets
+   through is one the heap can make; it rises with the Basis's caps.
 
    A primitive that makes an object of a size its arguments ask for refuses
    it before it does anything else: past its cap, or where the heap cannot
@@ -1816,10 +1817,8 @@ static int p_ref_set(VM *vm) { Obj *r = check_obj(vm, ARG(1), K_REF, "ref_set");
 static int p_array_new(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "array_new");
     int64_t n = val_imm(ARG(1));
-    Obj *a = n < 0 || n > 100000000 ? NULL : vm_try_alloc(vm, K_ARRAY, 0, (uint64_t)n);
+    Obj *a = n < 0 || n > 100000000 ? NULL : vm_try_array(vm, (uint64_t)n, vm->sp - 1);   /* ARG(0), the value */
     if (!a) return raise_with(vm, 2, EXN_SIZE);
-    Value init = ARG(0);
-    for (int64_t i = 0; i < n; i++) obj_fill_field(a, i, init);
     return ret(vm, 2, mk_ptr(a));
 }
 static int p_array_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_ARRAY, "array_length"); return ret(vm, 1, mk_int(obj_len(a))); }

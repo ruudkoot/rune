@@ -23,19 +23,22 @@
 #endif
 
 /* A chunk: CHUNK_SIZE bytes aligned to CHUNK_SIZE, its header and tables
-   first and its objects after them, from its payload; or a run of whole
-   chunks, for a nursery or for an object too large for one. An object
-   begins in the first CHUNK_SIZE bytes of its chunk (but in a nursery's),
-   so the chunk of any pointer to an object is the pointer masked
-   (chunk_of), with no table. A chunk aligned to 2 MiB is one that a huge
-   page can back (D10, D11).
+   first and its objects after them, from its payload; or a huge chunk, a
+   mapping of its own for a nursery or for one object of more than half a
+   chunk. An object begins in the first CHUNK_SIZE bytes of its chunk (but
+   in a nursery's), so the chunk of any pointer to an object is the pointer
+   masked (chunk_of), with no table. A chunk aligned to 2 MiB is one that a
+   huge page can back (D10, D11).
 
    The tables, at offsets from the chunk that its size gives:
    - the cards (D6), a byte for every 512 bytes of the chunk, by the
-     offset from the chunk, at GC_CARDS: 1 where a field there was given a
-     pointer into the nursery since the last minor collection;
+     offset from the chunk, at cards_at (GC_CARDS but in a huge chunk): 1
+     where a field there was given a pointer into the nursery since the
+     last minor collection;
    - the dirty bytes, one for every 32 KiB, at dirty_at: 1 where one of
-     its cards is, so that a minor collection visits only those;
+     its cards is, so that a minor collection visits only those; and in the
+     header, dirty_any, 1 where any is, so that it visits no chunk where
+     none is, whatever the chunk's size;
    - the crossing map, for an old chunk, an entry for every card: the
      words back from the card's first byte to the start of the object that
      covers it (objects of an old chunk are smaller than los_min, so an
@@ -47,12 +50,19 @@
      placed, cleared by a full collection, which sets them again for what it
      reaches -- so that they are its marks, its objects' starts and what a
      walk of it visits.
-   Very large mappings keep the cards and dirty bytes before the payload
-   and the remaining tables after it, so object headers still begin in
-   the first CHUNK_SIZE bytes. capacity excludes those trailing tables.
-   Every chunk has them all, so that one goes from the pool to any use; the
-   bits are cleared by their user alone, so that a chunk of another use
-   never touches their pages. */
+   Every chunk of CHUNK_SIZE has them all, so that one goes from the pool to
+   any use; the bits are cleared by their user alone, so that a chunk of
+   another use never touches their pages.
+
+   A huge chunk (the lifting-limits roadmap's D4) has nothing in front of
+   its object whose size grows with it, so that the object's header is in
+   the first CHUNK_SIZE bytes at any size: its first HUGE_PAYLOAD bytes hold
+   the header, a unit map of one entry and its mark (los.c), and the object
+   follows; after it, for an object with fields alone, its cards and its
+   dirty bytes, at 64-bit offsets the header holds, so that the barrier
+   reaches them as it reaches a shared chunk's. A string, a byte array or a
+   real array has no tables at all, and a nursery none: nothing marks a
+   card there. No chunk of another use is huge, nor goes to the pool. */
 #define CHUNK_SIZE ((size_t)2 << 20)
 #define GC_CARD_SHIFT 9
 #define GC_BLOCK_SHIFT 15
@@ -66,36 +76,58 @@
 #define SF_BLOCK_SHIFT 15
 enum { CHUNK_OLD, CHUNK_LOS, CHUNK_NURSERY, CHUNK_MARK };
 struct Chunk {
-    uint32_t dirty_at;   /* the dirty bytes' offset from the chunk: first, for compiled code's barrier (masm.c) */
-    uint32_t payload;    /* the payload's */
+    uint64_t dirty_at;   /* the dirty bytes' offset from the chunk: first, for compiled code's barrier (masm.c) */
+    uint64_t cards_at;   /* the cards': GC_CARDS, or after a huge chunk's object; the barrier's too */
     Chunk *next;     /* in the heap's list, the large-object space's, or the pool */
-    size_t size;     /* the bytes of the mapping: CHUNK_SIZE, or a multiple of it */
+    size_t size;     /* the bytes of the mapping: CHUNK_SIZE, or a huge chunk's, a multiple of 64 KiB */
     size_t used;     /* the bytes of objects in it (the last chunk's is alloc.used while alloc fills it) */
     uint64_t base;   /* an image's: the offset of its first object (runtime/image.c) */
+    uint32_t payload;    /* the payload's */
     uint32_t cross_at, units_at, marks_at, bits_at;
     uint32_t lines_at, blocks_at;   /* the non-moving spaces': a byte a line (immix.c), a descriptor a block (immix.c, segfit.c) */
-    uint32_t kind;
+    uint8_t kind;
+    uint8_t dirty_any;   /* the barrier's summary: 1 where a card was marked since the cards were last cleared */
+    uint8_t huge;        /* a mapping of its own: a nursery's, or one object's after a header page (above) */
     size_t units_free;   /* a large-object chunk's free units */
     size_t top;          /* a non-moving chunk's: where the next object goes, from the payload (used is what it holds) */
     uint32_t *lines;     /* a non-moving chunk's, while an image is written: the offset from base of the first object at or after each 64 bytes (heap_number) */
     size_t marked;       /* while a cycle of the low-pause collector marks: the bytes of its objects marked (cycle.c) */
-    size_t capacity;     /* usable payload; very large mappings keep some tables after it */
+    size_t capacity;     /* the payload's bytes */
 };
 typedef char chunk_header_fits[sizeof(Chunk) <= GC_CARDS ? 1 : -1];
 
-/* The ordinary prefix layout. Very large mappings split these tables at
-   cross_at (chunk.c), retaining a 4 KiB-aligned payload and capacity. */
+/* The tables of a chunk of CHUNK_SIZE, in front of its payload */
 #define CHUNK_TABLES(size) (GC_CARDS + ((size) >> GC_CARD_SHIFT) + ((size) >> GC_BLOCK_SHIFT) \
                             + 2 * ((size) >> GC_CARD_SHIFT) + 3 * ((size) >> GC_UNIT_SHIFT) + 8 + ((size) >> 6) \
                             + ((size) >> IX_LINE_SHIFT) + 8 * ((size) >> IX_BLOCK_SHIFT))
 #define CHUNK_PAYLOAD(size) ((CHUNK_TABLES(size) + 4095) & ~(size_t)4095)
-/* the largest object a chunk holds; one larger gets a run of its own */
+/* the largest object a chunk holds; one larger gets a huge chunk of its own */
 #define CHUNK_ROOM (CHUNK_SIZE - CHUNK_PAYLOAD(CHUNK_SIZE))
-
+/* A huge chunk's header page, its object's offset, and where in the page its
+   one-entry unit map and its mark are (los.c) */
+#define HUGE_PAYLOAD ((size_t)4096)
+#define HUGE_UNITS_AT ((uint32_t)GC_CARDS)
+#define HUGE_MARKS_AT ((uint32_t)GC_CARDS + 8)
+/* The largest object, its header included, that a huge chunk holds: on a
+   32-bit machine 0x7fff0000 bytes, 2^31 less 64 KiB, so that a pointer's
+   difference within it is a ptrdiff_t (the lifting-limits roadmap's D7);
+   on a 64-bit one half the address space. A request for more is refused
+   (chunk_size_for, vm_try_alloc). */
+#define HUGE_MOST (SIZE_MAX > UINT32_MAX ? SIZE_MAX / 2 : (size_t)0x7fff0000)
+typedef char chunk_huge_header_fits[sizeof(Chunk) <= HUGE_UNITS_AT && HUGE_MARKS_AT + 1 <= HUGE_PAYLOAD ? 1 : -1];
+/* A shared chunk's unit map never holds LOS_FREE as a unit's number, nor
+   does a huge chunk's, of one unit */
+typedef char chunk_units_fit[(CHUNK_ROOM >> GC_UNIT_SHIFT) < 0xFFFFu ? 1 : -1];
+/* An object of a shared chunk is shorter than the longest length a header
+   holds: an object whose length takes all of its 32 bits is only ever a
+   huge chunk's, alone in it (value.h) */
+typedef char chunk_shared_short[CHUNK_ROOM < UINT32_MAX ? 1 : -1];
+/* the units of the large-object space's chunk c: a huge chunk's one */
+static inline size_t los_units(const Chunk *c) { return c->huge ? 1 : c->capacity >> GC_UNIT_SHIFT; }
 static inline Chunk *chunk_of(const void *p) { return (Chunk *)((uintptr_t)p & ~(uintptr_t)(CHUNK_SIZE - 1)); }
 static inline char *chunk_payload(Chunk *c) { return (char *)c + c->payload; }
 static inline size_t chunk_room(const Chunk *c) { return c->capacity; }
-static inline uint8_t *chunk_cards(Chunk *c) { return (uint8_t *)c + GC_CARDS; }
+static inline uint8_t *chunk_cards(Chunk *c) { return (uint8_t *)c + c->cards_at; }
 static inline uint8_t *chunk_dirty(Chunk *c) { return (uint8_t *)c + c->dirty_at; }
 static inline uint16_t *chunk_cross(Chunk *c) { return (uint16_t *)(void *)((char *)c + c->cross_at); }
 static inline uint16_t *chunk_units(Chunk *c) { return (uint16_t *)(void *)((char *)c + c->units_at); }
@@ -106,9 +138,14 @@ static inline int chunk_bit(Chunk *c, size_t at) { return (int)(chunk_bits(c)[at
 static inline void chunk_bit_set(Chunk *c, size_t at) { chunk_bits(c)[at >> 9] |= (uint64_t)1 << (at >> 3 & 63); }
 
 /* chunk.c: chunks from the system and back; the heap's list */
-Chunk *chunk_take(VM *vm, size_t bytes, int kind);   /* a chunk whose payload holds bytes, empty, its tables clear */
-Chunk *chunk_try(VM *vm, size_t bytes, int kind);    /* the same, NULL where none can be had: too large, or not mapped */
-size_t chunk_size_for(size_t bytes);         /* the size of the chunk an object of bytes takes; 0: none can hold it */
+/* A chunk whose payload holds bytes, empty, its tables clear: of CHUNK_SIZE
+   for bytes of at most CHUNK_ROOM / 2, else a huge one of its own, with a
+   card table where fields (an object with fields: an array, a vector, a
+   record), none else; chunk_try's NULL where none can be had (too large, or
+   not mapped), and nothing taken */
+Chunk *chunk_take(VM *vm, size_t bytes, int kind, int fields);
+Chunk *chunk_try(VM *vm, size_t bytes, int kind, int fields);
+size_t chunk_size_for(size_t bytes, int fields);   /* the size of the chunk an object of bytes takes; 0: none can hold it */
 void chunk_give(VM *vm, Chunk *c);          /* to the pool, or back to the system */
 void chunk_give_later(VM *vm, Chunk *c);    /* to the pool, to go back to the system in pool_trim */
 void pool_trim(VM *vm, size_t most);        /* at most that many chunks the pool holds past what it keeps given back */
@@ -121,7 +158,7 @@ void alloc_view(VM *vm);
 /* with no nursery: the heap's last chunk is full; the next, or a run of its
    own for an object larger than a chunk; the object's place, or NULL and
    nothing changed where may_fail and the run cannot be had (vm_try_alloc) */
-Obj *alloc_next(VM *vm, size_t size, int may_fail);
+Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail);
 /* an object of size bytes placed at offset at of an old chunk: its cards'
    entries in the crossing map (inline: every object a collection copies) */
 static inline void chunk_note(Chunk *c, size_t at, size_t size) {
@@ -238,22 +275,27 @@ static void gc_shortcut_walk(const VM *vm, Value *v, int inds, int young, int gu
         if (++lam == power) { tortoise = *v; power <<= 1; lam = 0; }
     }
 }
-/* the card of field f of the old object o, and its block's dirty byte (D6) */
+/* the card of field f of the old object o, its block's dirty byte (D6) and its chunk's summary */
 static inline void gc_remember(Obj *o, Value *f) {
     Chunk *c = chunk_of(o);
     uintptr_t at = (uintptr_t)((char *)f - (char *)c);
     chunk_cards(c)[at >> GC_CARD_SHIFT] = 1;
     chunk_dirty(c)[at >> GC_BLOCK_SHIFT] = 1;
+    c->dirty_any = 1;
 }
+/* a chunk's cards and dirty bytes cleared, where its summary says any is
+   set, and the summary: no young object is left to need one (a full
+   collection's end, chunk.c) */
+void chunk_cards_clear(Chunk *c);
 
 /* los.c: the large-object space (D5): objects of los_min bytes or more, in
-   runs of 4 KiB units of its chunks (a chunk run of their own when larger
-   than a chunk holds), never moved; marked by a full collection, which
+   runs of 4 KiB units of its chunks (a huge chunk of its own for one of more
+   than half a chunk), never moved; marked by a full collection, which
    frees the runs it did not mark. One with fields made since the last
    minor collection is remembered whole, its fill having no barrier. */
 #define LOS_FREE 0xFFFFu
-Obj *los_alloc(VM *vm, size_t size);        /* the place of an object of size bytes */
-Obj *los_try(VM *vm, size_t size);          /* the same, NULL and nothing changed where its chunk cannot be had */
+Obj *los_alloc(VM *vm, size_t size, int fields);   /* the place of an object of size bytes (fields: it has, chunk_take) */
+Obj *los_try(VM *vm, size_t size, int fields);     /* the same, NULL and nothing changed where its chunk cannot be had */
 void los_mark(VM *vm, Obj *o);              /* a full collection reached it: marked, its fields to scan */
 void los_sweep(VM *vm);                     /* after a full collection: the runs not marked freed */
 void los_release(VM *vm);
@@ -271,7 +313,7 @@ Obj *los_next(VM *vm, Obj *o);
 void heap_number(VM *vm);
 uint64_t heap_offset_of(VM *vm, const void *p);
 void heap_read_begin(VM *vm, size_t size);
-Obj *heap_read_take(VM *vm, size_t bytes);
+Obj *heap_read_take(VM *vm, size_t bytes, int fields);
 
 /* copy.c: the copier: with no nursery the collector; with one, the full
    collection of the old space and the nursery */

@@ -54,7 +54,7 @@ static void bits_clear(Chunk *c) { memset(chunk_bits(c), 0, c->size >> 6); }
 /* ---- placement ---- */
 
 static Chunk *mark_chunk(VM *vm) {
-    Chunk *c = chunk_take(vm, 0, CHUNK_MARK);
+    Chunk *c = chunk_take(vm, 0, CHUNK_MARK, 1);
     bits_clear(c);
     c->top = 0;
     chunk_append(vm, c);
@@ -88,6 +88,10 @@ Obj *old_place(VM *vm, size_t size) {
 void mark_adopt(VM *vm) {
     for (Chunk *c = vm->gc.first; c; c = c->next) {
         if (c->kind == CHUNK_MARK) continue;
+        /* a huge chunk has no bits: a run is made only where there is no
+           nursery, and the objects heap_init and an image's first make,
+           before one, are small */
+        if (c->huge) vm_fatal(vm, "a huge chunk in front of a nursery");
         bits_clear(c);
         c->kind = CHUNK_MARK;
         c->top = c->used;
@@ -107,7 +111,7 @@ static Obj *mark_obj(VM *vm, Obj *o) {
         size_t size = obj_size(o);
         Obj *n;
         if (size >= vm->gc.los_min) {
-            n = los_alloc(vm, size);
+            n = los_alloc(vm, size, obj_has_fields(o));
             memcpy(n, o, size);
             los_mark(vm, n);
         } else {
@@ -315,10 +319,7 @@ void mark_full(VM *vm) {
     case OLD_COMPACT: compact_old(vm); break;
     default: mark_sweep(vm); break;
     }
-    for (Chunk *c = vm->gc.first; c; c = c->next) {
-        memset(chunk_cards(c), 0, c->size >> GC_CARD_SHIFT);
-        memset(chunk_dirty(c), 0, c->size >> GC_BLOCK_SHIFT);
-    }
+    for (Chunk *c = vm->gc.first; c; c = c->next) chunk_cards_clear(c);
     los_sweep(vm);
     vm->alloc.used = 0;
     vm->gc.nborn = 0;

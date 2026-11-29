@@ -77,7 +77,7 @@ void heap_init(VM *vm, size_t size) {
     vm->gc.pooled = 0;
     vm->gc.closed = 0;
     vm->gc.size = size;
-    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD));
+    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
     alloc_view(vm);
 #ifdef RUNE_CENSUS
     vm->census_used_stock = 0;
@@ -124,7 +124,7 @@ static int full_for(VM *vm, size_t needed, int may_fail) {
     vm_gc(vm, needed);
     return 1;
 }
-static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, int may_fail) {
+static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, uint8_t kind, int may_fail) {
     /* --gc-stress-cycles: the collection --gc-stress makes a minor one,
        which begins the low-pause collector's cycle or marks a slice of it */
     int minor = stress && vm->gc.stress_cycles;
@@ -134,7 +134,8 @@ static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, int may_fai
         if (stress || USED_STOCK(vm) > vm->gc.size || STOCK(size) > vm->gc.size - USED_STOCK(vm))
             if (!full_for(vm, STOCK(size), may_fail)) return NULL;
         *large = 1;
-        return may_fail ? los_try(vm, size) : los_alloc(vm, size);
+        int fields = kind_has_fields(kind);
+        return may_fail ? los_try(vm, size, fields) : los_alloc(vm, size, fields);
     }
     if (minor || stress || size > vm->alloc.size - vm->alloc.used) {
         /* a slice point of the low-pause collector's cycle, where the object
@@ -152,19 +153,22 @@ static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, int may_fai
     return o;
 }
 
-static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t payload_bytes, int may_fail) {
+/* (remember: a large object with fields is scanned whole by the next minor
+   collection, its fill having no barrier, minor.c's born; 0 where the
+   caller fills it with no young pointer, vm_try_array) */
+static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t payload_bytes, int remember, int may_fail) {
     size_t size = obj_alloc_size(payload_bytes);
     CENSUS_FLUSH();
     int stress = vm->gc_stress && (vm->objects_allocated + vm->boxes_allocated) % vm->gc_stress == 0, large = 0;
     Obj *o;
-    if (vm->gc.nursery) o = alloc_young(vm, size, stress, &large, may_fail);
+    if (vm->gc.nursery) o = alloc_young(vm, size, stress, &large, kind, may_fail);
     else {
         if (STOCK(size) > vm->gc.size - USED_STOCK(vm) || stress || CENSUS_FORCED())
             if (!full_for(vm, STOCK(size), may_fail)) return NULL;
         if (size <= vm->alloc.size - vm->alloc.used) {
             o = (Obj *)(vm->alloc.from + vm->alloc.used);
             vm->alloc.used += size;
-        } else o = alloc_next(vm, size, may_fail);
+        } else o = alloc_next(vm, size, kind_has_fields(kind), may_fail);
     }
     if (!o) return NULL;
     ADD_STOCK(vm, size);
@@ -174,14 +178,14 @@ static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t
     if (large) {
         vm->gc.large_objects++;
         vm->gc.large_bytes += size;
-        if (obj_has_fields(o)) gc_born(vm, o);
+        if (remember && obj_has_fields(o)) gc_born(vm, o);
     }
     CENSUS_ALLOC(vm, o, size);
     return o;
 }
 
 Obj *vm_alloc(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t payload_bytes) {
-    return allocate(vm, kind, contag, len, payload_bytes, 0);
+    return allocate(vm, kind, contag, len, payload_bytes, 1, 0);
 }
 
 void heap_nursery(VM *vm, size_t bytes) { vm->gc.nursery_min = bytes; nursery_start(vm, bytes); }
@@ -197,12 +201,12 @@ void heap_nursery(VM *vm, size_t bytes) { vm->gc.nursery_min = bytes; nursery_st
 static size_t request_size(uint8_t kind, uint64_t len) {
     if (len > UINT32_MAX) return SIZE_MAX;
     size_t size = obj_alloc_size(obj_payload_bytes(kind, (uint32_t)len));
-    return size == SIZE_MAX || !chunk_size_for(size) ? SIZE_MAX : size;
+    return size == SIZE_MAX || !chunk_size_for(size, kind_has_fields(kind)) ? SIZE_MAX : size;
 }
 
 Obj *vm_try_alloc(VM *vm, uint8_t kind, uint16_t contag, uint64_t len) {
     if (request_size(kind, len) == SIZE_MAX) return NULL;
-    Obj *o = allocate(vm, kind, contag, (uint32_t)len, obj_payload_bytes(kind, (uint32_t)len), 1);
+    Obj *o = allocate(vm, kind, contag, (uint32_t)len, obj_payload_bytes(kind, (uint32_t)len), 1, 1);
     if (o && obj_has_fields(o)) {
         Value *f = obj_fields(o);
         for (uint32_t i = 0; i < (uint32_t)len; i++) f[i] = mk_unit();
@@ -223,6 +227,22 @@ Obj *vm_alloc_fields(VM *vm, uint8_t kind, uint16_t contag, uint32_t nfields) {
     Value *f = obj_fields(o);
     for (uint32_t i = 0; i < nfields; i++) f[i] = mk_unit();
     return o;
+}
+
+Obj *vm_try_array(VM *vm, uint64_t n, size_t slot) {
+    if (request_size(K_ARRAY, n) == SIZE_MAX) return NULL;
+    /* a value that is old, or no pointer, stays so through the collections
+       the allocation makes: the array then holds no young pointer, and the
+       next minor collection need not scan it (the lifting-limits roadmap's
+       D4: 100M fields, 167 ms, at a 0.8 GB array's first minor) */
+    Value v = vm->stack[slot];
+    int young = val_is_ptr(v) && heap_is_young(vm, val_ptr(v));
+    Obj *a = allocate(vm, K_ARRAY, 0, (uint32_t)n, obj_payload_bytes(K_ARRAY, (uint32_t)n), young, 1);
+    if (!a) return NULL;
+    v = vm->stack[slot];   /* where a collection moved it */
+    Value *f = obj_fields(a);
+    for (uint32_t i = 0; i < (uint32_t)n; i++) f[i] = v;
+    return a;
 }
 
 Obj *vm_alloc_string(VM *vm, uint32_t len) {

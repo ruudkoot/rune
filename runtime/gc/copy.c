@@ -8,9 +8,10 @@
 #include <string.h>
 
 /* The heap's last chunk during a collection is the one copied into; one an
-   object does not fit is followed by another, or by a run of its own. */
-static Chunk *copy_next(VM *vm, size_t size) {
-    Chunk *c = chunk_take(vm, size > CHUNK_ROOM ? size : 0, CHUNK_OLD);
+   object does not fit is followed by another, or by a run of its own (a
+   huge chunk, with cards where the object has fields). */
+static Chunk *copy_next(VM *vm, size_t size, int fields) {
+    Chunk *c = chunk_take(vm, size > CHUNK_ROOM ? size : 0, CHUNK_OLD, fields);
     chunk_append(vm, c);
     return c;
 }
@@ -29,7 +30,7 @@ static Obj *copy_obj(VM *vm, Obj *o) {
     if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) vm->gc.to_boxes += size;
     if (vm->gc.nursery && size >= vm->gc.los_min) {
         /* a large one of the nursery (compiled code made it) goes there now */
-        Obj *n = los_alloc(vm, size);
+        Obj *n = los_alloc(vm, size, obj_has_fields(o));
         memcpy(n, o, size);
         los_mark(vm, n);
         vm->copied += size;
@@ -37,7 +38,7 @@ static Obj *copy_obj(VM *vm, Obj *o) {
         return n;
     }
     Chunk *to = vm->gc.last;
-    if (size > chunk_room(to) - to->used) to = copy_next(vm, size);
+    if (size > chunk_room(to) - to->used) to = copy_next(vm, size, obj_has_fields(o));
     Obj *n = (Obj *)(chunk_payload(to) + to->used);
     /* Most objects have one to three fields: a copy of a size the compiler
        knows is a few moves, where one of any size is a call of memcpy, which
@@ -346,7 +347,7 @@ static void collect_into(VM *vm, size_t new_size) {
     vm->gc.to_used = 0;
     vm->gc.to_boxes = 0;
     vm->gc.nqueue = 0;
-    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD));
+    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
 #ifdef RUNE_CENSUS
     vm->gc.to_used_stock = 0;
     census_collect_begin();

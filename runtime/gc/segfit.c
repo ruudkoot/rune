@@ -74,7 +74,7 @@ static SfBlock *descriptor(char *block) {
 
 /* A chunk new to the space: its tables clear, every block free */
 static void new_chunk(VM *vm) {
-    Chunk *c = chunk_take(vm, 0, CHUNK_MARK);
+    Chunk *c = chunk_take(vm, 0, CHUNK_MARK, 1);
     memset(chunk_bits(c), 0, c->size >> 6);
     memset(chunk_cmarks(c), 0, c->size >> 6);   /* a cycle's marks (cycle.c), clear but while one marks */
     c->marked = 0;

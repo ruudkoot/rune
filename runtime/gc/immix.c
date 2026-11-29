@@ -73,7 +73,7 @@ static void reset_holes(VM *vm) {
 
 /* A chunk new to the space: its tables clear, every block free */
 static void new_chunk(VM *vm) {
-    Chunk *c = chunk_take(vm, 0, CHUNK_MARK);
+    Chunk *c = chunk_take(vm, 0, CHUNK_MARK, 1);
     memset(chunk_bits(c), 0, c->size >> 6);
     memset(chunk_lines(c), 0, c->size >> IX_LINE_SHIFT);
     memset(chunk_blocks(c), 0, (c->size >> IX_BLOCK_SHIFT) * sizeof(IxBlock));

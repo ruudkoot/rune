@@ -7,8 +7,8 @@ struct
   type string = string
   type char = char
 
-  (* the longest string the heap's largest object holds (runtime/prims.c,
-     MAX_STRING): a length the bound lets through is one the VM can make *)
+  (* the bound of the primitives (runtime/prims.c, MAX_STRING): a length it
+     lets through is one the VM can make *)
   val maxSize = 1014845432
   val size = size
   val sub = _prim "string_sub" : string * int -> char

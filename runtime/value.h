@@ -351,11 +351,11 @@ static inline void obj_set_field(struct VM *vm, Obj *o, uint32_t i, Value v) {
     gc_barrier(vm, o, f, v);
     *f = v;
 }
-/* whether the object's payload holds values the collector follows */
-static inline int obj_has_fields(const Obj *o) {
-    int k = obj_kind(o);
+/* whether the payload of an object of kind k, or of o, holds values the collector follows */
+static inline int kind_has_fields(int k) {
     return k != K_STRING && k != K_REAL && k != K_BOX && k != K_BYTES && k != K_REALS;
 }
+static inline int obj_has_fields(const Obj *o) { return kind_has_fields(obj_kind(o)); }
 /* how many of them it follows, from the first: every field; an
    indirection's one; none of a suspension under evaluation. The kinds
    below K_THUNK, every one a program of SML makes, take one comparison. */
