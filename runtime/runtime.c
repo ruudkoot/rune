@@ -62,10 +62,28 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
 }
 
 /* A stack that would exceed --stack-size: a recursion without end, most
-   likely, which is stopped here rather than at the machine's memory. A VM
-   made without vm_init (one an image is read into) has the default. */
-#define STACK_LIMIT_DEFAULT ((size_t)1 << 30)   /* 1 GiB: 67 million values, or 26 million frames */
+   likely, which is stopped here rather than at the machine's memory. The
+   limit bounds the bytes of the stack's three arrays together -- its
+   values, and the frames and handlers beside them (runevm-stack's and
+   runeopt's frames; runevm's are in the values) -- not each. A VM made
+   without vm_init (one an image is read into) has the default. */
+#define STACK_LIMIT_DEFAULT ((size_t)1 << 30)   /* 1 GiB: 134 million values, the frames and handlers among them */
 static size_t stack_limit(const VM *vm) { return vm->stack_limit ? vm->stack_limit : STACK_LIMIT_DEFAULT; }
+static size_t stack_bytes(const VM *vm) {
+    return vm->stack_cap * sizeof(Value) + vm->frames_cap * sizeof(Frame) + vm->handlers_cap * sizeof(Handler);
+}
+/* The capacity one of the three may grow to, from cap, of elements of size
+   bytes, to hold need of them: doubled from cap (first where it has none)
+   until it holds them, and no further than the limit leaves beside the
+   other two; 0 where even need is past it, a stack overflow */
+static size_t stack_grown(const VM *vm, size_t cap, size_t first, size_t need, size_t size) {
+    size_t ncap = cap ? cap : first;
+    while (ncap < need) ncap *= 2;
+    size_t others = stack_bytes(vm) - cap * size, limit = stack_limit(vm);
+    if (others > limit || need > (limit - others) / size) return 0;
+    size_t most = (limit - others) / size;
+    return ncap < most ? ncap : most;
+}
 void vm_limit(VM *vm, const char *message) {
     fflush(stdout);
     fprintf(stderr, "runevm: %s\n", message);
@@ -78,10 +96,9 @@ static void stack_overflow(VM *vm) {
 }
 
 void vm_grow_stack(VM *vm, size_t need) {
-    size_t ncap = vm->stack_cap ? vm->stack_cap : 1024;
-    while (ncap < need) ncap *= 2;
-    if (ncap == vm->stack_cap) return;
-    if (ncap > stack_limit(vm) / sizeof(Value)) stack_overflow(vm);
+    if (need <= vm->stack_cap) return;
+    size_t ncap = stack_grown(vm, vm->stack_cap, 1024, need, sizeof(Value));
+    if (!ncap) stack_overflow(vm);
     Value *ns = realloc(vm->stack, ncap * sizeof(Value));
     if (!ns) { fprintf(stderr, "runevm: out of memory (stack)\n"); exit(2); }
     vm->stack = ns;
@@ -89,13 +106,9 @@ void vm_grow_stack(VM *vm, size_t need) {
     if (vm->stack_room) vm->stack_room = vm_room(vm, vm->stack_clean);   /* where the clean part ends now */
 }
 
-/* (frames as many as the stack's slots may be: a frame has a slot at least,
-   and the frames keep pace with the stack's clean part, VM.stack_clean) */
 void vm_grow_frames(VM *vm) {
-    size_t most = stack_limit(vm) / sizeof(Value) + 256;
-    size_t ncap = vm->frames_cap ? vm->frames_cap * 2 : 256;
-    if (ncap > most) ncap = most;
-    if (ncap <= vm->frames_cap) stack_overflow(vm);
+    size_t ncap = stack_grown(vm, vm->frames_cap, 256, vm->frames_cap + 1, sizeof(Frame));
+    if (!ncap) stack_overflow(vm);
     Frame *nf = realloc(vm->frames, ncap * sizeof(Frame));
     if (!nf) { fprintf(stderr, "runevm: out of memory (frames)\n"); exit(2); }
     vm->frames = nf;
@@ -141,8 +154,8 @@ void vm_clean_stack(VM *vm) {
 
 void vm_push_handler(VM *vm, uint32_t pc) {
     if (vm->hp >= vm->handlers_cap) {
-        size_t ncap = vm->handlers_cap ? vm->handlers_cap * 2 : 64;
-        if (ncap > stack_limit(vm) / sizeof(Handler)) stack_overflow(vm);
+        size_t ncap = stack_grown(vm, vm->handlers_cap, 64, vm->handlers_cap + 1, sizeof(Handler));
+        if (!ncap) stack_overflow(vm);
         Handler *nh = realloc(vm->handlers, ncap * sizeof(Handler));
         if (!nh) { fprintf(stderr, "runevm: out of memory (handlers)\n"); exit(2); }
         vm->handlers = nh;
@@ -306,13 +319,23 @@ int vm_raise(VM *vm, Value exn) {
     return 1;
 }
 
-int vm_raise_builtin(VM *vm, int k) {
+/* The built-in exceptions' packets (VM.builtin_packets), counted as the
+   constructors are: eight objects of 24 bytes as a program begins, which
+   each raise of one no longer makes. */
+void vm_builtin_packets(VM *vm) {
     CENSUS_RUNTIME_BEGIN();
-    Obj *e = vm_alloc_fields(vm, K_EXN, 0, 2);
-    obj_fill_field(e, 0, mk_ptr(vm->builtin_exns[k]));
-    obj_fill_field(e, 1, mk_unit());
+    for (int i = 0; i < NUM_BUILTIN_EXNS; i++) {
+        if (vm->builtin_packets[i]) continue;
+        Obj *e = vm_alloc_fields(vm, K_EXN, 0, 2);
+        obj_fill_field(e, 0, mk_ptr(vm->builtin_exns[i]));
+        obj_fill_field(e, 1, mk_unit());
+        vm->builtin_packets[i] = e;
+    }
     CENSUS_RUNTIME_END();
-    return vm_raise(vm, mk_ptr(e));
+}
+
+int vm_raise_builtin(VM *vm, int k) {
+    return vm_raise(vm, mk_ptr(vm->builtin_packets[k]));
 }
 
 /* ENTER of a suspension under evaluation: Loop raised (vm.h, loop_exn) */
@@ -358,6 +381,7 @@ void vm_start(VM *vm) {
         obj_fill_field(con, 0, vm_pop(vm));
         vm->builtin_exns[i] = con;
     }
+    vm_builtin_packets(vm);
 
     /* toplevel frame: function 0 applied to unit */
     vm_frame_top_level(vm);

@@ -107,6 +107,8 @@ static inline void chunk_bit_set(Chunk *c, size_t at) { chunk_bits(c)[at >> 9] |
 
 /* chunk.c: chunks from the system and back; the heap's list */
 Chunk *chunk_take(VM *vm, size_t bytes, int kind);   /* a chunk whose payload holds bytes, empty, its tables clear */
+Chunk *chunk_try(VM *vm, size_t bytes, int kind);    /* the same, NULL where none can be had: too large, or not mapped */
+size_t chunk_size_for(size_t bytes);         /* the size of the chunk an object of bytes takes; 0: none can hold it */
 void chunk_give(VM *vm, Chunk *c);          /* to the pool, or back to the system */
 void chunk_give_later(VM *vm, Chunk *c);    /* to the pool, to go back to the system in pool_trim */
 void pool_trim(VM *vm, size_t most);        /* at most that many chunks the pool holds past what it keeps given back */
@@ -117,8 +119,9 @@ void heap_chunks_release(VM *vm);           /* every chunk the VM has, at its en
    heap's size allows */
 void alloc_view(VM *vm);
 /* with no nursery: the heap's last chunk is full; the next, or a run of its
-   own for an object larger than a chunk; the object's place */
-Obj *alloc_next(VM *vm, size_t size);
+   own for an object larger than a chunk; the object's place, or NULL and
+   nothing changed where may_fail and the run cannot be had (vm_try_alloc) */
+Obj *alloc_next(VM *vm, size_t size, int may_fail);
 /* an object of size bytes placed at offset at of an old chunk: its cards'
    entries in the crossing map (inline: every object a collection copies) */
 static inline void chunk_note(Chunk *c, size_t at, size_t size) {
@@ -250,6 +253,7 @@ static inline void gc_remember(Obj *o, Value *f) {
    minor collection is remembered whole, its fill having no barrier. */
 #define LOS_FREE 0xFFFFu
 Obj *los_alloc(VM *vm, size_t size);        /* the place of an object of size bytes */
+Obj *los_try(VM *vm, size_t size);          /* the same, NULL and nothing changed where its chunk cannot be had */
 void los_mark(VM *vm, Obj *o);              /* a full collection reached it: marked, its fields to scan */
 void los_sweep(VM *vm);                     /* after a full collection: the runs not marked freed */
 void los_release(VM *vm);
@@ -536,8 +540,9 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
           FrameRef *f_; size_t n_ = vm_frames_from((vm), (frame0), &f_); \
           for (size_t i_ = 0; i_ < n_; i_++) \
               if (f_[i_].closure_root && *f_[i_].closure_root) O(f_[i_].closure_root); } \
-        for (int i_ = 0; i_ < NUM_BUILTIN_EXNS; i_++) \
+        for (int i_ = 0; i_ < NUM_BUILTIN_EXNS; i_++) { \
             if ((vm)->builtin_exns[i_]) O(&(vm)->builtin_exns[i_]); \
+            if ((vm)->builtin_packets[i_]) O(&(vm)->builtin_packets[i_]); } \
         for (int i_ = 0; i_ < REAL_BOXES; i_++) \
             if ((vm)->real_boxes[i_]) O(&(vm)->real_boxes[i_]); \
         if ((vm)->interrupt_exn) O(&(vm)->interrupt_exn); \
@@ -558,8 +563,9 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
           FrameRef *f_; size_t n_ = vm_frames_from((vm), (frame0), &f_); \
           for (size_t i_ = 0; i_ < n_; i_++) \
               if (f_[i_].closure_root && *f_[i_].closure_root) O(f_[i_].closure_root); } \
-        for (int i_ = 0; i_ < NUM_BUILTIN_EXNS; i_++) \
+        for (int i_ = 0; i_ < NUM_BUILTIN_EXNS; i_++) { \
             if ((vm)->builtin_exns[i_]) O(&(vm)->builtin_exns[i_]); \
+            if ((vm)->builtin_packets[i_]) O(&(vm)->builtin_packets[i_]); } \
         for (int i_ = 0; i_ < REAL_BOXES; i_++) \
             if ((vm)->real_boxes[i_]) O(&(vm)->real_boxes[i_]); \
         if ((vm)->interrupt_exn) O(&(vm)->interrupt_exn); \

@@ -797,6 +797,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     vm->interrupt_mask = (int)get_u32(&s);
     vm->interrupt_exn = get_obj(&s);
     vm->loop_exn = NULL;   /* (vm.h) made again at the next loop */
+    for (int i = 0; i < NUM_BUILTIN_EXNS; i++) vm->builtin_packets[i] = NULL;   /* (vm.h) made again once the heap is whole */
 
     uint64_t sp = get_u64(&s);
     if (!s.ok || !fits(sp, sizeof(Value))) return failed(&s, err, errlen, "the image is cut short");
@@ -930,6 +931,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     if (vm->sp == 0) { snprintf(err, errlen, "the image has nothing on its stack"); return 0; }
     vm->sp--;
     vm_push(vm, mk_int(kind == IMAGE_FORK ? 0 : 1));
+    vm_builtin_packets(vm);   /* the world whole: what raises a built-in exception made (vm.h) */
     *foreign_floor = floor;
     return 1;
 }

@@ -14,9 +14,12 @@
 static size_t units_of(size_t bytes) { return (bytes + ((size_t)1 << GC_UNIT_SHIFT) - 1) >> GC_UNIT_SHIFT; }
 static size_t unit_of(Chunk *c, const Obj *o) { return (size_t)((const char *)o - chunk_payload(c)) >> GC_UNIT_SHIFT; }
 
-/* a chunk of the space, its units all free */
-static Chunk *los_chunk(VM *vm, size_t bytes) {
-    Chunk *c = chunk_take(vm, bytes > CHUNK_ROOM / 2 ? bytes : 0, CHUNK_LOS);
+/* a chunk of the space, its units all free; NULL where may_fail and none
+   can be had (chunk_try) */
+static Chunk *los_chunk(VM *vm, size_t bytes, int may_fail) {
+    size_t want = bytes > CHUNK_ROOM / 2 ? bytes : 0;
+    Chunk *c = may_fail ? chunk_try(vm, want, CHUNK_LOS) : chunk_take(vm, want, CHUNK_LOS);
+    if (!c) return NULL;
     size_t n = chunk_room(c) >> GC_UNIT_SHIFT;
     memset(chunk_units(c), 0xFF, n * sizeof(uint16_t));
     c->units_free = n;
@@ -42,11 +45,12 @@ static long take_run(Chunk *c, size_t want) {
 
 /* the place of an object of size bytes: the first run of units that holds
    it, in a chunk of the space or a new one */
-static Obj *los_place(VM *vm, size_t size) {
+static Obj *los_place(VM *vm, size_t size, int may_fail) {
     size_t want = units_of(size);
     if (size > CHUNK_ROOM / 2) {
         /* more than half a chunk: a chunk of its own, of its size (D5) */
-        Chunk *c = los_chunk(vm, size);
+        Chunk *c = los_chunk(vm, size, may_fail);
+        if (!c) return NULL;
         long first = take_run(c, want);
         (void)first;
         return (Obj *)chunk_payload(c);
@@ -56,22 +60,28 @@ static Obj *los_place(VM *vm, size_t size) {
         long first = take_run(c, want);
         if (first >= 0) return (Obj *)(chunk_payload(c) + ((size_t)first << GC_UNIT_SHIFT));
     }
-    Chunk *c = los_chunk(vm, 0);
+    Chunk *c = los_chunk(vm, 0, may_fail);
+    if (!c) return NULL;
     long first = take_run(c, want);
     return (Obj *)(chunk_payload(c) + ((size_t)first << GC_UNIT_SHIFT));
 }
 
 /* ... marked where the low-pause collector's cycle marks: newer than its
    snapshot (cycle.c) */
-Obj *los_alloc(VM *vm, size_t size) {
+static Obj *los_make(VM *vm, size_t size, int may_fail) {
+    Obj *o = los_place(vm, size, may_fail);
+    if (!o) return NULL;
     vm->gc.los_bytes += size;
-    Obj *o = los_place(vm, size);
     if (vm->gc.marking) {
         Chunk *c = chunk_of(o);
         chunk_marks(c)[unit_of(c, o)] = 1;
     }
     return o;
 }
+Obj *los_alloc(VM *vm, size_t size) { return los_make(vm, size, 0); }
+/* a request's (vm_try_alloc): NULL, and nothing counted, where its chunk
+   cannot be had */
+Obj *los_try(VM *vm, size_t size) { return los_make(vm, size, 1); }
 
 void los_mark(VM *vm, Obj *o) {
     Chunk *c = chunk_of(o);

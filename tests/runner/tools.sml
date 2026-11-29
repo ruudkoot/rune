@@ -1199,6 +1199,55 @@ struct
         end
     end
 
+  (* ---- tests/runtime: Size where the system refuses the memory, and from
+     a whole-file read too long for a string (docs/runtime.md, What a
+     program may have; the lifting-limits roadmap's M3). A string of
+     String.maxSize bytes, whose mapping is a little more than 1 GB, asked
+     for five times under an address-space limit of 900 MB, is refused each
+     time, and the program carries on; a sparse file of 2^32 + 10 bytes read
+     whole raises Size before a byte of it is read, where the read's length
+     once wrapped to 32 bits and gave 10 bytes. A native program is run once
+     unlimited first, so that its translation is not made under the limit. *)
+  fun sizes (rune, vm) =
+    let
+      val dir = run ^ "/sizes/" ^ String.translate (fn #"/" => "_" | c => str c) vm
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun compile (name, flags, src) =
+        (write (f (name ^ ".sml"), src);
+         exec {cmd = [fromRoot rune] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir, stdin = "",
+               stdout = f "cerr", stderr = f "cerr", timeout = 120} = 0)
+      fun vmRun (limits, args) =
+        execLimited limits (fn e => e) {cmd = [vm] @ args, dir = NONE, stdin = "", stdout = f "out", stderr = f "err", timeout = 120}
+      val limited = {addressSpace = SOME (900 * 1024 * 1024), cpuTime = SOME 120, fileSize = NONE, core = SOME 0}
+      fun check (what, ok) = if ok then () else fail ("sizes " ^ vm ^ ": " ^ what ^ ": " ^ firstLine (f "err"))
+      val mapping = String.concatWith "\n"
+        ["fun try k = (ignore (CharVector.tabulate (String.maxSize, fn _ => #\"a\")); \"made\") handle Size => \"Size \" ^ Int.toString k",
+         "val kept = List.tabulate (1000, fn i => i)",
+         "val results = List.tabulate (if CommandLine.arguments () = [] then 0 else 5, try)",
+         "val after = Array.foldl op+ 0 (Array.array (250000, 1))",
+         "val () = print (String.concatWith \",\" results ^ \" \" ^ Int.toString after ^ \" \" ^ Int.toString (List.foldl op+ 0 kept) ^ \"\\n\")", ""]
+      val whole = String.concatWith "\n"
+        ["val fileOpen = _prim \"file_open\" : string * int -> int option",
+         "val readAll = _prim \"file_read_all\" : int -> string",
+         "val () = case fileOpen (hd (CommandLine.arguments ()), 0) of",
+         "    NONE => print \"no file\\n\"",
+         "  | SOME h => print ((Int.toString (size (readAll h)) handle Size => \"Size\") ^ \"\\n\")", ""]
+    in
+      if not (compile ("mapping", [], mapping)) then fail ("sizes: does not compile: " ^ firstLine (f "cerr"))
+      else if not (compile ("whole", ["--allow-prim"], whole)) then fail ("sizes: the second does not compile: " ^ firstLine (f "cerr"))
+      else
+        (check ("unlimited, no request", vmRun (Subprocess.unlimited, [f "mapping.rbc"]) = 0
+                                         andalso read (f "out") = " 250000 499500\n");
+         check ("a mapping refused", vmRun (limited, [f "mapping.rbc", "ask"]) = 0
+                                     andalso read (f "out") = "Size 0,Size 1,Size 2,Size 3,Size 4 250000 499500\n");
+         if exec {cmd = ["truncate", "-s", "4294967306", f "sparse"], dir = NONE, stdin = "", stdout = "", stderr = "", timeout = 60} <> 0
+         then fail "sizes: cannot make a sparse file of 4294967306 bytes"
+         else (check ("a whole read past a string", vmRun (Subprocess.unlimited, [f "whole.rbc", f "sparse"]) = 0
+                                                    andalso read (f "out") = "Size\n");
+               OS.FileSys.remove (f "sparse")))
+    end
+
   (* ---- tests/runtime: the collector's log, a line for each collection *)
   val gcColumns = String.tokens Char.isSpace
     "seq kind vmgc bytes objects instrs boxes box_bytes used_before copied copied_objs promoted slots live_slots frames other_roots cards_dirty cards_scanned remembered live_after heap_size pause_ns cpu_ns rss_bytes t_ns cards_young fields_scanned"
@@ -1445,6 +1494,7 @@ struct
     | ["limits", rune, vm] => SOME (fn () => limits (rune, vm))
     | ["gc-log", rune, vm] => SOME (fn () => gcLog (rune, vm))
     | ["heap-stack", rune, vm] => SOME (fn () => heapStack (rune, vm))
+    | ["sizes", rune, vm] => SOME (fn () => sizes (rune, vm))
     | ["colour-contrast"] => SOME (fn () => contrast false)
     | ["colour-contrast-fault"] => SOME (fn () => contrast true)
     | ["build-generators"] => SOME (fn () => generators "scripts/gen-build-files.sh")
@@ -1555,6 +1605,12 @@ struct
             ([tagged ["test"] (job ("stack", ["heap-stack", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["heap-stack", "bin/rune", "bin/runevm"], [], 300, 600))]
              @ (if native then [tagged ["test-native"] (job ("native", ["heap-stack", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
+                else []))),
+       tagged ["check", "covers:tests/runtime/*"]
+         (Test.describe "sizes"
+            ([tagged ["test"] (job ("stack", ["sizes", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
+              tagged ["test-register"] (job ("register", ["sizes", "bin/rune", "bin/runevm"], [], 300, 600))]
+             @ (if native then [tagged ["test-native"] (job ("native", ["sizes", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
        tagged ["check", "covers:tests/runtime/*"]
          (Test.describe "gc-log"

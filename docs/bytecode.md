@@ -797,9 +797,9 @@ raised as noted.
   suites run so (`bin/rune-suite`, `make check-levels`);
 * `runevm-stack --heap-size N file.rbc` sets the heap's first size in bytes;
 * `runevm-stack --stack-size N file.rbc` sets the most bytes the stack (its
-  values, frames or handlers) may grow to, 1 GiB by default: a recursion
-  without end ends with `stack overflow` and status 2, not with the
-  machine's memory gone (`tests/lang/rt.stack_limit`);
+  values, frames and handlers together) may grow to, 1 GiB by default: a
+  recursion without end ends with `stack overflow` and status 2, not with
+  the machine's memory gone (`tests/lang/rt.stack_limit`);
 * `runevm-stack --heap-fill P file.rbc` grows the heap after a collection until at
   most P percent of it is in use (1 to 100, 50 by default);
 * `runevm-stack --nursery N file.rbc` makes the nursery, where objects are
