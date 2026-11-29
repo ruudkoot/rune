@@ -472,7 +472,25 @@ static size_t with_stack(const VM *vm, size_t used) {
     return used > SIZE_MAX - s ? SIZE_MAX : used + s;
 }
 
+static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed);
+/* The soft heap limit a program catches (VM.heap_soft; rt_limit_heap,
+   docs/runtime.md, Limits a program catches): while it is armed and what
+   lives and what is asked fit under it, the heap's size is the soft limit
+   -- grown to it and no further, or brought back to it from a size the
+   heap took past it before the program armed it again -- so that a full
+   collection comes as the live data reaches it (heap_soft_passed); past
+   it, as it would. */
 static size_t grown(const VM *vm, size_t size, size_t used, size_t needed) {
+    size_t soft = vm->heap_soft;
+    if ((vm->limit_armed & (1 << LIMIT_HEAP)) && used <= soft && needed <= soft - used) return soft;
+    return grown_to(vm, size, used, needed);
+}
+/* a full collection that leaves more than the soft limit live passes it:
+   its exception pending, for the next call's poll (vm_limit_passed) */
+static void heap_soft_passed(VM *vm) {
+    if ((vm->limit_armed & (1 << LIMIT_HEAP)) && USED_STOCK(vm) > vm->heap_soft) vm_limit_passed(vm, LIMIT_HEAP);
+}
+static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
     size_t want = size;
     if (vm->gc.old_kind != OLD_COPY && vm->gc.nursery) {
         /* a non-moving old space is not copied into a heap of a new size, so
@@ -521,6 +539,7 @@ static void nursery_adapt(VM *vm) {
    pause (cycle.c): the heap's size and the nursery's made again from what
    it left, as after a full collection */
 void gc_after_cycle(VM *vm) {
+    heap_soft_passed(vm);
     vm->gc.size = grown(vm, vm->gc.size, with_stack(vm, USED_STOCK(vm)), 0);
     vm->live_before = vm->live_last;
     vm->live_last = USED_STOCK(vm);
@@ -583,6 +602,7 @@ static int collect_for(VM *vm, size_t needed, int may_fail) {
         size_t want = grown(vm, vm->gc.size, with_stack(vm, USED_STOCK(vm)), needed);
         if (want != vm->gc.size) collect_pass(vm, want);
     }
+    heap_soft_passed(vm);
     if (USED_STOCK(vm) > vm->gc.size || needed > vm->gc.size - USED_STOCK(vm)) {
         if (!may_fail) vm_limit(vm, "heap limit exceeded");
         room = 0;

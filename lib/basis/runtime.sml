@@ -27,6 +27,8 @@ struct
     val linkedUnits' = _prim "rt_linked_units" : unit -> string list
     val catchInterrupt' = _prim "rt_interrupt_catch" : exn -> bool
     val maskInterrupt' = _prim "rt_interrupt_mask" : bool -> bool
+    val catchStackLimit' = _prim "rt_limit_stack" : exn -> bool
+    val catchHeapLimit' = _prim "rt_limit_heap" : int * exn -> bool
     val raiseMark' = _prim "rt_raise_mark" : int -> int
     val raiseTrace' = _prim "rt_raise_trace" : unit -> (string * string * int * int) list
     val debugHook' = _prim "rt_debug_hook" : (int -> unit) -> bool
@@ -169,6 +171,10 @@ struct
     fun catchInterrupt () = catchInterrupt' SML90.Interrupt
 
     fun maskInterrupt b = maskInterrupt' b
+
+    fun catchStackLimit e = catchStackLimit' e
+
+    fun catchHeapLimit (n, e) = catchHeapLimit' (n, e)
 
     (* The REPL's: `raiseMark ~1` makes the handler pushed last the one whose
        raises -- those that leave the code the REPL runs -- record the

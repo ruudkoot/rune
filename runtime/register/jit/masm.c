@@ -1222,8 +1222,13 @@ void ms_room_shared(Masm *m, int r, int above, AsmLabel *slow) {
     as_cmp_rm(&m->a, R_S0, VMR, OFF(stack_room));
     as_jcc(&m->a, CC_A, slow);
 }
+/* (the frame's need itself, less the slack, not clamped at the frame's
+   base as ms_room's compare is: jit_h_grow claims the need, as the
+   interpreter's ROOM does, rather than ROOM_SLACK values, so that the
+   stack grows, and passes its limit, at the same calls -- lifting-limits
+   M7) */
 void ms_room_compared(Masm *m, int r, uint32_t need) {
-    as_lea(&m->a, r, BASER, -1, 1, need <= ROOM_SLACK ? 0 : VALUE_SIZE * (int32_t)(need - ROOM_SLACK));
+    as_lea(&m->a, r, BASER, -1, 1, VALUE_SIZE * ((int32_t)need - ROOM_SLACK));
 }
 void ms_slot_end(Masm *m, int r, uint32_t k) { as_lea(&m->a, r, BASER, -1, 1, VALUE_SIZE * (int32_t)k); }
 void ms_base_index(Masm *m, int r, uint32_t k) {

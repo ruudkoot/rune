@@ -6,8 +6,8 @@
 | --- | --- |
 | Status | extension |
 | Implementations | 1 |
-| Documentation | 20 of 20 entries documented |
-| Tests | 51 checks of 17 entries |
+| Documentation | 22 of 22 entries documented |
+| Tests | 53 checks of 19 entries |
 | Source | [lib/basis/runtime\_sig.sml](../../../../lib/basis/runtime_sig.sml) |
 
 ## Synopsis
@@ -66,6 +66,8 @@ sig
   val <a href="#val-linkedunits">linkedUnits</a> : unit -&gt; string list
   val <a href="#val-catchinterrupt">catchInterrupt</a> : unit -&gt; bool
   val <a href="#val-maskinterrupt">maskInterrupt</a> : bool -&gt; bool
+  val <a href="#val-catchstacklimit">catchStackLimit</a> : exn -&gt; bool
+  val <a href="#val-catchheaplimit">catchHeapLimit</a> : int * exn -&gt; bool
   val <a href="#val-version">version</a> : string
   val <a href="#val-clock">clock</a> : unit -&gt; Time.time
   val <a href="#val-processors">processors</a> : unit -&gt; int
@@ -519,8 +521,9 @@ val maskInterrupt : bool -> bool
 raised, and is what it said before.
 
 From `maskInterrupt true` on, one waits until `maskInterrupt false`,
-which raises it, if one came, as it returns. A section that an
-interrupt must not cut in two is
+which raises it, if one came, as it returns; so does the exception of
+a limit the program catches ([`catchStackLimit`](#val-catchstacklimit), [`catchHeapLimit`](#val-catchheaplimit)),
+first. A section that an interrupt must not cut in two is
 
 ```sml
 let val was = maskInterrupt true
@@ -540,6 +543,75 @@ waited.
 <details><summary>Tests (2)</summary>
 
 For `Runtime`, in [tests/basis/runtime.sml](../../../../tests/basis/runtime.sml): `gives-back-what-it-was` &middot; `with-nothing-waiting-raises-nothing`
+
+</details>
+
+### <a name="val-catchstacklimit"></a>`catchStackLimit`
+
+```sml
+val catchStackLimit : exn -> bool
+```
+
+`catchStackLimit e` makes the stack's passing its limit raise `e`
+in the program, once, rather than end the run.
+
+The limit is `runevm --stack-size`, 1 GiB by default. The call is true;
+it is false in a program `runeopt` made, where the limit ends the run
+as before. The stack may then take a reserve past the limit, an eighth of it and
+at least 256 KiB, in which what passed the limit finishes and the
+handler runs; `e` is raised at the next call, once the room for the
+callee's frame is claimed and before the callee runs, as a `raise`
+there would raise it -- never at a jump back. The limit is caught once:
+a program that wants the next too calls [`catchStackLimit`](#val-catchstacklimit) again, in
+the handler, say, once the stack is below the limit. A stack that also
+passes the reserve, or passes the limit while it is not caught, ends
+the run with "stack overflow" and status 2. `maskInterrupt true`
+holds the exception as it holds the interrupt. A world started from an
+image that [`save`](#val-save) wrote catches what the program that saved it
+caught.
+
+> **Implementation** `RUNTIME.catchStackLimit/polled`. The interpreters
+> and the code the JIT makes look at the limit at the same calls, so a
+> run counts the same instructions under every engine; the code of
+> `runeopt` has no poll, and catches nothing (docs/native.md,
+> Interrupts).
+
+<details><summary>Tests (1)</summary>
+
+For `Runtime`, in [tests/basis/runtime.sml](../../../../tests/basis/runtime.sml): `a-stack-within-the-limit-raises-nothing`
+
+</details>
+
+### <a name="val-catchheaplimit"></a>`catchHeapLimit`
+
+```sml
+val catchHeapLimit : int * exn -> bool
+```
+
+`catchHeapLimit (n, e)` makes a full collection that leaves more
+than `n` bytes live raise `e` in the program, once.
+
+It is raised at the next call, and the call is true. It is false, and
+nothing changes, where `n` is not positive, where `runevm --heap-limit` is given and `n` is not below it, and in a program
+`runeopt` made. `n` is the program's own number: the heap has no
+limit unless `--heap-limit` gives one. While the limit is caught and
+what lives fits under `n`, the heap's size is `n`, so that a full
+collection comes as the live data reaches it; once it is passed, the
+heap may grow past `n` \-- to `--heap-limit`, the handler's room, where
+it is given -- and the program, which may drop what it holds in the
+handler, calls [`catchHeapLimit`](#val-catchheaplimit) again to catch the next.
+`maskInterrupt true` holds the exception as it holds the interrupt,
+and an image keeps the limit.
+
+> **Implementation** `RUNTIME.catchHeapLimit/polled`. Raised at a call's
+> poll, as [`catchStackLimit`](#val-catchstacklimit)'s is, in the interpreters and the code the
+> JIT makes, and never in a program `runeopt` made.
+
+**Example** `catchHeapLimit (0, Fail "heap") = false`
+
+<details><summary>Tests (1)</summary>
+
+For `Runtime`, in [tests/basis/runtime.sml](../../../../tests/basis/runtime.sml): `a-limit-not-positive-is-refused`
 
 </details>
 

@@ -6,8 +6,8 @@
 | --- | --- |
 | Signature | [`RUNTIME`](../sig/RUNTIME.md) |
 | Status | extension |
-| Members | 20 |
-| Tests | 51 checks |
+| Members | 22 |
+| Tests | 53 checks |
 | Source | [lib/basis/runtime.sml](../../../../lib/basis/runtime.sml) |
 
 ## Synopsis
@@ -30,7 +30,9 @@ What each means is on [`RUNTIME`](../sig/RUNTIME.md); the types are this structu
 | type | [`frame`](../sig/RUNTIME.md#type-frame) | `{column : int, file : string, function : string, line : int}` |
 | type | [`stats`](../sig/RUNTIME.md#type-stats) | `{bytes : int, collections : int, heapSize : int, instructions : int, live : int, majorCollections : int, minorCollections : int, objects : int, promoted : int}` |
 | datatype | [`world`](../sig/RUNTIME.md#type-world) | `Saved` &#124; `Restored` |
+| val | [`catchHeapLimit`](../sig/RUNTIME.md#val-catchheaplimit) | `int * exn -> bool` |
 | val | [`catchInterrupt`](../sig/RUNTIME.md#val-catchinterrupt) | `unit -> bool` |
+| val | [`catchStackLimit`](../sig/RUNTIME.md#val-catchstacklimit) | `exn -> bool` |
 | val | [`clock`](../sig/RUNTIME.md#val-clock) | `unit -> Time.time` |
 | val | [`collect`](../sig/RUNTIME.md#val-collect) | `unit -> unit` |
 | val | [`link`](../sig/RUNTIME.md#val-link) | `Word8Vector.vector -> unit -> unit` |

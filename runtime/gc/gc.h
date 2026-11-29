@@ -588,6 +588,8 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
         for (int i_ = 0; i_ < REAL_BOXES; i_++) \
             if ((vm)->real_boxes[i_]) O(&(vm)->real_boxes[i_]); \
         if ((vm)->interrupt_exn) O(&(vm)->interrupt_exn); \
+        for (int i_ = 0; i_ < 2; i_++) \
+            if ((vm)->limit_exn[i_]) O(&(vm)->limit_exn[i_]); \
         if ((vm)->loop_exn) O(&(vm)->loop_exn); \
         for (size_t i_ = 0; i_ < (vm)->nhandles; i_++) V(&(vm)->handles[i_]); \
     } while (0)
@@ -611,6 +613,8 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
         for (int i_ = 0; i_ < REAL_BOXES; i_++) \
             if ((vm)->real_boxes[i_]) O(&(vm)->real_boxes[i_]); \
         if ((vm)->interrupt_exn) O(&(vm)->interrupt_exn); \
+        for (int i_ = 0; i_ < 2; i_++) \
+            if ((vm)->limit_exn[i_]) O(&(vm)->limit_exn[i_]); \
         if ((vm)->loop_exn) O(&(vm)->loop_exn); \
         for (size_t i_ = 0; i_ < (vm)->nhandles; i_++) V(&(vm)->handles[i_]); \
     } while (0)
