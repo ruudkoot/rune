@@ -310,7 +310,12 @@ static int eq_same(EqClasses *c, Obj *x, Obj *y, int *ok) {
     return 0;
 }
 
-typedef struct { Obj *x, *y; size_t next; } EqPending;
+/* a pair waiting for its fields after the first, and the index of its
+   next: 32 bits, as a length is (obj_len, obj_field), which it never
+   passes. It widens with them (docs/plans/lifting-limits.md, M6): 64 bits
+   now, or pointers to the fields, would cost the walk four instructions a
+   comparison, 1.2% of a benchmark that compares much, and buy nothing. */
+typedef struct { Obj *x, *y; uint32_t next; } EqPending;
 /* the worklist doubled, or NULL where it cannot be */
 static EqPending *eq_grown(EqPending *pending, EqPending *local, size_t count, size_t capacity) {
     size_t cap = capacity * 2;
@@ -424,18 +429,23 @@ done:
 }
 int values_equal(VM *vm, Value a, Value b) {
     EqPending local[32], *pending = local;
-    size_t count = 0, capacity = 32, steps = 0;
+    size_t count = 0, capacity = 32;
     size_t limit = vm->equality_work ? vm->equality_work : SIZE_MAX;
-    size_t stop = eq_next_stop(0, limit);   /* the step at which the walk next stops to look */
+    /* the step at which the walk next stops to look, and the steps left
+       until then: one register counts down, so that a step costs what it
+       did with a budget */
+    size_t mark = eq_next_stop(0, limit), left = mark;
     int equal = 0;
     for (;;) {
-        if (steps == stop) {
-            if (steps == limit) eq_stop(vm, pending, local, NULL, EQ_WORK_LIMIT);
+        if (left == 0) {
+            if (mark == limit) eq_stop(vm, pending, local, NULL, EQ_WORK_LIMIT);
             if (vm_interrupted(vm)) { equal = -1; goto done; }
-            if (steps == EQ_PLAIN) return eq_remembering(vm, a, b, pending, local, count, capacity, steps, limit);
-            stop = eq_next_stop(steps, limit);
+            if (mark == EQ_PLAIN) return eq_remembering(vm, a, b, pending, local, count, capacity, mark, limit);
+            size_t next = eq_next_stop(mark, limit);
+            left = next - mark;
+            mark = next;
         }
-        steps++;
+        left--;
         if (val_tag(a) != val_tag(b)) break;
         switch (val_tag(a)) {
         case T_UNIT: goto matched;
