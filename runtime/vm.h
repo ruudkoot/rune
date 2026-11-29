@@ -718,6 +718,11 @@ Obj *vm_try_alloc(VM *vm, uint8_t kind, uint16_t contag, uint64_t len);
    a file that tells how many bytes it has left (file_read_vec, read_all in
    runtime/prims.c), so that it refuses them before the read */
 int vm_try_room(VM *vm, uint8_t kind, uint64_t len);
+/* An array of n fields, each the value the stack slot holds, which a
+   collection keeps current: vm_try_alloc's, NULL as it is; filled once,
+   and, where the value is not young, not scanned whole by the next minor
+   collection (runtime/gc/minor.c's born) */
+Obj *vm_try_array(VM *vm, uint64_t n, size_t slot);
 /* header and payload, rounded as the heap lays it out: inline, being asked
    of every object every collection visits */
 static inline size_t obj_size(const Obj *o) { return obj_size_of(obj_kind(o), obj_len(o)); }

@@ -1816,10 +1816,8 @@ static int p_ref_set(VM *vm) { Obj *r = check_obj(vm, ARG(1), K_REF, "ref_set");
 static int p_array_new(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "array_new");
     int64_t n = val_imm(ARG(1));
-    Obj *a = n < 0 || n > 100000000 ? NULL : vm_try_alloc(vm, K_ARRAY, 0, (uint64_t)n);
+    Obj *a = n < 0 || n > 100000000 ? NULL : vm_try_array(vm, (uint64_t)n, vm->sp - 1);   /* ARG(0), the value */
     if (!a) return raise_with(vm, 2, EXN_SIZE);
-    Value init = ARG(0);
-    for (int64_t i = 0; i < n; i++) obj_fill_field(a, i, init);
     return ret(vm, 2, mk_ptr(a));
 }
 static int p_array_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_ARRAY, "array_length"); return ret(vm, 1, mk_int(obj_len(a))); }

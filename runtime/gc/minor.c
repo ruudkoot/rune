@@ -56,8 +56,8 @@ void nursery_start(VM *vm, size_t bytes) {
             vm->gc.old_boxes = vm->box_bytes_live;
             if (vm->gc.old_kind != OLD_COPY) mark_adopt(vm);
             else
-                for (Chunk *k = vm->gc.first; k; k = k->next)
-                    for (size_t at = 0; at < k->used; at += obj_size((Obj *)(chunk_payload(k) + at)))
+                for (Chunk *k = vm->gc.first; k; k = k->next)   /* (a huge run's object needs none: scan_card) */
+                    for (size_t at = 0; !k->huge && at < k->used; at += obj_size((Obj *)(chunk_payload(k) + at)))
                         chunk_note(k, at, obj_size((Obj *)(chunk_payload(k) + at)));
         }
     }
@@ -65,7 +65,7 @@ void nursery_start(VM *vm, size_t bytes) {
     if (!bytes) vm->gc.old_kind = OLD_COPY;   /* a non-moving old space is behind a nursery alone */
     vm->gc.los_min = bytes / 4 < 8192 ? bytes / 4 : 8192;
     if (bytes) {
-        Chunk *c = chunk_take(vm, bytes > CHUNK_ROOM ? bytes : 0, CHUNK_NURSERY);
+        Chunk *c = chunk_take(vm, bytes > CHUNK_ROOM ? bytes : 0, CHUNK_NURSERY, 0);   /* (no tables: nothing in it is old) */
         vm->gc.nursery = c;
         vm->alloc.used = 0;
     }
@@ -98,7 +98,7 @@ static Obj *promote(VM *vm, Obj *o) {
         /* a large object made in the nursery (by compiled code, which knows
            no large-object space) goes there now, and is scanned with the
            objects promoted */
-        n = los_alloc(vm, size);
+        n = los_alloc(vm, size, obj_has_fields(o));
         memcpy(n, o, size);
         gc_queue(vm, n);
     } else if (vm->gc.old_kind == OLD_IMMIX) {
@@ -123,7 +123,7 @@ static Obj *promote(VM *vm, Obj *o) {
     } else {
         Chunk *to = vm->gc.last;
         if (size > chunk_room(to) - to->used) {
-            to = chunk_take(vm, 0, CHUNK_OLD);
+            to = chunk_take(vm, 0, CHUNK_OLD, 1);
             chunk_append(vm, to);
         }
         n = (Obj *)(chunk_payload(to) + to->used);
@@ -300,7 +300,12 @@ static void scan_card(VM *vm, Chunk *c, size_t k) {
     if (hi <= c->payload) return;
     const char *base = (const char *)c;
     int young = 0;
-    if (c->kind == CHUNK_LOS) {
+    if (c->huge) {
+        /* a huge chunk's one object, at its payload: a run's, or a large
+           object's (a huge chunk of the large-object space whose object is
+           freed is given back at once, los_sweep) */
+        young = scan_range(vm, (Obj *)chunk_payload(c), base + lo, base + hi);
+    } else if (c->kind == CHUNK_LOS) {
         size_t u = (lo - c->payload) >> GC_UNIT_SHIFT;
         uint16_t start = chunk_units(c)[u];
         if (start != LOS_FREE) young = scan_range(vm, (Obj *)(chunk_payload(c) + ((size_t)start << GC_UNIT_SHIFT)), base + lo, base + hi);
@@ -326,6 +331,10 @@ static void scan_card(VM *vm, Chunk *c, size_t k) {
 /* The dirty blocks of a chunk, and their dirty cards, cleared as they are
    scanned: no young object is left after a minor collection to need them */
 static void scan_dirty(VM *vm, Chunk *c) {
+    /* the barrier's summary: a chunk none of whose cards it marked is not
+       looked at, whatever its size (gc.h) */
+    if (!c->dirty_any) return;
+    c->dirty_any = 0;
     uint8_t *dirty = chunk_dirty(c), *cards = chunk_cards(c);
     size_t blocks = c->size >> GC_BLOCK_SHIFT, per = (size_t)1 << (GC_BLOCK_SHIFT - GC_CARD_SHIFT);
     for (size_t b = 0; b < blocks; b++) {

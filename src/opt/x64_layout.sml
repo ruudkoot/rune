@@ -284,13 +284,15 @@ struct
      line ("sub %r8, %rdx");
      line ("mov %rdx, %r11");
      line ("shr $9, %r11");
-     line ("lea 128(%r8,%r11,1), %r11");
+     line ("add CHUNK_CARDS_AT(%r8), %r11");
+     line ("add %r8, %r11");
      line ("movb $1, (%r11)");
      line ("shr $15, %rdx");
-     line ("mov (%r8), %r11d");
+     line ("mov CHUNK_DIRTY_AT(%r8), %r11");
      line ("add %r8, %r11");
      line ("add %rdx, %r11");
      line ("movb $1, (%r11)");
+     line ("movb $1, CHUNK_DIRTY_ANY(%r8)");
      line (l ^ "_a:"))
   fun setElement line (s, l) =
     (line ("shl $3, %rcx");
@@ -316,13 +318,15 @@ struct
      line ("sub %r8, %rdx");
      line ("mov %rdx, %r11");
      line ("shr $9, %r11");
-     line ("lea 128(%r8,%r11,1), %r11");
+     line ("add CHUNK_CARDS_AT(%r8), %r11");
+     line ("add %r8, %r11");
      line ("movb $1, (%r11)");
      line ("shr $15, %rdx");
-     line ("mov (%r8), %r11d");
+     line ("mov CHUNK_DIRTY_AT(%r8), %r11");
      line ("add %r8, %r11");
      line ("add %rdx, %r11");
      line ("movb $1, (%r11)");
+     line ("movb $1, CHUNK_DIRTY_ANY(%r8)");
      line (l ^ "_a:"))
   fun loadField line (d, b, i) =
     (line ("movsd OBJ_FIELDS+" ^ num (IntInf.* (IntInf.fromInt 8, IntInf.fromInt i)) ^ "(" ^ reg64 b ^ "), %xmm0");

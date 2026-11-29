@@ -442,8 +442,10 @@ contract (docs/native.md) for the register bytecode, at run time, in C.
   kept beside its element's address, since a barrier finds what it marks
   from the object), and emits the store, then the barrier: where the value
   stored is a pointer into alloc's room and the object is not in it, and
-  there is a nursery, the card of the field in the object's chunk and the
-  card's block are marked (R_S2, R_S3 and R_S6 clobbered); a fill of a
+  there is a nursery, the card of the field in the object's chunk, the
+  card's block and the chunk's summary are marked, the tables at the
+  offsets the chunk's header holds (a huge chunk's follow its object,
+  `runtime/gc/gc.h`; R_S2, R_S3 and R_S6 clobbered); a fill of a
   fresh object is `ms_store_field` alone. A kind is tested by `kind_is`: the
   header's first byte compared whole, as `obj_kind` reads it in C, since
   the four bits it shares with the kind are the collector's and zero;

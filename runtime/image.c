@@ -534,7 +534,7 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         if (!s->ok || kind < K_TUPLE || kind > K_LAST || kind == K_FORWARD) return 0;
         size_t size = obj_size_of(kind, len);
         if (size < OBJ_HEADER_SIZE || size > used - scan) return 0;
-        Obj *o = heap_read_take(vm, size);
+        Obj *o = heap_read_take(vm, size, kind_has_fields(kind));
         obj_init(o, kind, contag, len);
         if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) {
             uint64_t bits = get_u64(s);

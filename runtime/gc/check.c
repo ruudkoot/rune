@@ -67,7 +67,7 @@ static void check_ptr(Check *c, const void *p, const char *what) {
     }
     if (k->kind == CHUNK_LOS) {
         size_t u = in >> GC_UNIT_SHIFT;
-        if (in % ((size_t)1 << GC_UNIT_SHIFT) != 0 || u >= chunk_room(k) >> GC_UNIT_SHIFT || chunk_units(k)[u] != u)
+        if (in % ((size_t)1 << GC_UNIT_SHIFT) != 0 || u >= los_units(k) || chunk_units(k)[u] != u)
             check_fail(c, what, p);
         return;
     }
@@ -89,7 +89,7 @@ static void check_old(Check *c, Obj *o, int born) {
         check_value(c, &f[i], "a field that is no object's");
         if (!born && val_is_ptr(f[i]) && gc_in_nursery(c->vm, val_ptr(f[i]))) {
             uintptr_t at = (uintptr_t)((char *)&f[i] - (char *)k);
-            if (!chunk_cards(k)[at >> GC_CARD_SHIFT] || !chunk_dirty(k)[at >> GC_BLOCK_SHIFT])
+            if (!chunk_cards(k)[at >> GC_CARD_SHIFT] || !chunk_dirty(k)[at >> GC_BLOCK_SHIFT] || !k->dirty_any)
                 check_fail(c, "an old object's field that holds a young pointer, not remembered", &f[i]);
         }
     }

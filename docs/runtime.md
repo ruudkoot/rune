@@ -145,15 +145,17 @@ closures, strings, refs, arrays, exceptions, and the boxes of the numbers
 that have no immediate (*Values and objects*). It is made of chunks of 2
 MiB, each aligned to its size, with the objects side by side after the
 chunk's header and tables (the barrier's cards, below); a large object of
-more than half a chunk has a mapping of its own, as large as it needs, so
+more than half a chunk has a huge chunk of its own, as large as it needs, so
 that the rest of a chunk is not left unused (`runtime/gc/`).
 
 An object's header stays within the first 2 MiB of its mapping, so masking
-its address finds the chunk header. When a very large mapping's tables
-would push the object beyond that boundary, its cards and dirty bytes stay
-in front and the other tables follow the usable payload. The allocation
-limit excludes those trailing tables; compiled write barriers keep the
-same card offset.
+its address finds the chunk header. A huge chunk keeps nothing in front of
+its object that grows with it, so that this holds at any size: a page of 4
+KiB holds its header, and its object follows; after the object come its
+cards and dirty bytes, at offsets the chunk's header holds, which the
+barrier reads in C and in compiled code alike -- for an array, a vector or a
+record alone: a string, a byte array or a real array has no tables, since
+no store into it is a pointer.
 
 It has three spaces:
 
@@ -380,15 +382,19 @@ What it is and is not:
   (`SETENV`) -- in C and in compiled code. Where the value is a pointer
   into the nursery and the object is not in it, the barrier marks the card
   the field is in, 512 bytes of the object's chunk, and the card's block of
-  32 KiB, in the chunk's tables; a minor collection takes the fields of the
-  marked cards as roots and clears them, visiting the blocks marked alone,
-  and finds the objects of a card by a crossing map of each old chunk.
+  32 KiB, in the chunk's tables, and a byte of the chunk's header that says
+  some card is marked; a minor collection passes over a chunk where that
+  byte is clear, whatever its size, takes the fields of the marked cards as
+  roots and clears them, visiting the blocks marked alone, and finds the
+  objects of a card by a crossing map of each old chunk.
   While the low-pause collector's cycle marks, the barrier marks the value
   the store overwrites, where the object is old, before the store (the
   snapshot's barrier, D7): C tests a flag of the VM, and compiled code the
   same flag before its store, taking the store to C while it is set. A
   large object is filled without the barrier, so one made since the last
-  minor collection is a root of the next one whole.
+  minor collection is a root of the next one whole -- but an array that
+  `Array.array` fills with a value that is not young holds no young
+  pointer, and is not.
 * **No finalisers, no weak references, no pinning.** An object cannot ask to
   be told when it dies or to stay where it is; a file is closed by the
   program or when the process ends, not by the collector.
@@ -1032,8 +1038,8 @@ The Basis Library suite records such a difference as a `WIDTH` line of
 
 | Limit | Value | Where |
 |---|---|---|
-| A string | 1,014,845,432 bytes | `String.maxSize`; longer raises `Size`. The longest the heap's largest object holds |
-| An object | 1,014,845,440 bytes with its header | the largest a chunk's tables allow (`runtime/gc/chunk.c`, `chunk_size_for`), on every width |
+| A string | 1,014,845,432 bytes | `String.maxSize`; longer raises `Size`. The Basis's bound and the primitives' (`runtime/prims.c`, `MAX_STRING`), below what the heap holds |
+| An object | a length of 32 bits; on a 32-bit VM at most 0x7fff0000 bytes with its header | a huge chunk of its own holds it, as the address space and `--heap-limit` allow (`runtime/gc/chunk.c`, `chunk_size_for`); a larger request raises `Size` |
 | An array or a vector | 100,000,000 elements | `Array.maxLen`, `Vector.maxLen` |
 | A file position | 64 bits | on every platform, including 32-bit Windows |
 | Live data, 64-bit VM | the machine's memory | a collection holds the heap's chunks and its own at once |
