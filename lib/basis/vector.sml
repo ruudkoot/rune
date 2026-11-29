@@ -4,7 +4,8 @@
 structure Vector =
 struct
   type 'a vector = 'a vector
-  val maxLen = 100000000
+  (* the heap's longest vector, as Array.maxLen (array.sml) *)
+  val maxLen = (_prim "rt_max_length" : int -> int) 8
 
   val fromList = vector
   val length = _prim "vector_length" : 'a vector -> int

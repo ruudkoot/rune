@@ -96,8 +96,9 @@ val maxLen : int
 
 The greatest length a vector may have.
 
-> **Implementation** `Vector.maxLen/value`. 100000000; an array has the same
-> bound.
+> **Implementation** `Vector.maxLen/value`. The heap's longest vector, read
+> when the library is loaded: 2^32 - 2 on a 64-bit VM, 268,427,263 on a
+> 32-bit one; an array has the same bound.
 
 <details><summary>Tests (1)</summary>
 

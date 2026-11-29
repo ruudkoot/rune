@@ -114,6 +114,21 @@ typedef char chunk_header_fits[sizeof(Chunk) <= GC_CARDS ? 1 : -1];
    on a 64-bit one half the address space. A request for more is refused
    (chunk_size_for, vm_try_alloc). */
 #define HUGE_MOST (SIZE_MAX > UINT32_MAX ? SIZE_MAX / 2 : (size_t)0x7fff0000)
+/* The longest object the heap makes of elements of e bytes each, as a length
+   (the lifting-limits roadmap's D5 B): what HUGE_MOST holds with the header,
+   and no more than 2^32 - 2, for a length has 32 bits and 0xFFFFFFFF is kept
+   for the length escape (D3 B, M6). On a 64-bit machine 2^32 - 2 for every e
+   up to 8; on a 32-bit one 2,147,418,104 bytes (LONGEST_BYTES: a string, a
+   byte array) and 268,427,263 elements of 8 bytes (LONGEST_WORDS: an array,
+   a vector, an array of reals). The primitives check these (runtime/prims.c),
+   and the Basis's maxLen and maxSize are these (rt_max_length), so that the
+   two agree. A shorter request may still be refused: under --heap-limit, or
+   a mapping the system will not give (Size, vm_try_alloc). */
+#define LONGEST_LEN ((int64_t)UINT32_MAX - 1)
+#define LONGEST(e) ((int64_t)((uint64_t)(HUGE_MOST - sizeof(Obj)) / (e) < (uint64_t)LONGEST_LEN \
+                              ? (uint64_t)(HUGE_MOST - sizeof(Obj)) / (e) : (uint64_t)LONGEST_LEN))
+#define LONGEST_BYTES LONGEST(1)
+#define LONGEST_WORDS LONGEST(8)
 typedef char chunk_huge_header_fits[sizeof(Chunk) <= HUGE_UNITS_AT && HUGE_MARKS_AT + 1 <= HUGE_PAYLOAD ? 1 : -1];
 /* A shared chunk's unit map never holds LOS_FREE as a unit's number, nor
    does a huge chunk's, of one unit */

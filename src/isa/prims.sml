@@ -169,7 +169,7 @@ struct
          {name = "string_sub", arity = 2, ty = "string * int -> char", effects = [Raises],
           doc = "Indexing; raises Subscript."},
          {name = "string_concat", arity = 2, ty = "string * string -> string", effects = [Raises, Allocates],
-          doc = "Concatenation; raises Size above 1073741823 characters (String.maxSize)."},
+          doc = "Concatenation; raises Size above String.maxSize characters (rt_max_length)."},
          {name = "string_extract", arity = 3, ty = "string * int * int -> string", effects = [Raises, Allocates],
           doc = "extract(s, i, n): substring of length n; raises Subscript."},
          {name = "string_lt", arity = 2, ty = "string * string -> bool", effects = [],
@@ -185,11 +185,11 @@ struct
          {name = "string_from_char", arity = 1, ty = "char -> string", effects = [Allocates],
           doc = "One character string."},
          {name = "string_implode", arity = 1, ty = "char list -> string", effects = [Raises, Allocates],
-          doc = "Build a string from a list; raises Size above 1073741823 characters."},
+          doc = "Build a string from a list; raises Size above String.maxSize characters."},
          {name = "string_explode", arity = 1, ty = "string -> char list", effects = [Allocates],
           doc = "List of characters."},
          {name = "string_concat_list", arity = 1, ty = "string list -> string", effects = [Raises, Allocates],
-          doc = "Concatenate a list of strings; raises Size above 1073741823 characters."}],
+          doc = "Concatenate a list of strings; raises Size above String.maxSize characters."}],
        group "ref / array / vector"
         [{name = "ref_new", arity = 1, ty = "'a -> 'a ref", effects = [Allocates],
           doc = "Allocate a reference cell."},
@@ -198,7 +198,7 @@ struct
          {name = "ref_set", arity = 2, ty = "'a ref * 'a -> unit", effects = [WritesHeap],
           doc = "Assignment."},
          {name = "array_new", arity = 2, ty = "int * 'a -> 'a array", effects = [Raises, Allocates],
-          doc = "Allocate; raises Size if the length is negative or above 100000000."},
+          doc = "Allocate; raises Size if the length is negative or above Array.maxLen (rt_max_length)."},
          {name = "array_length", arity = 1, ty = "'a array -> int", effects = [],
           doc = "Length."},
          {name = "array_sub", arity = 2, ty = "'a array * int -> 'a", effects = [Raises, ReadsHeap],
@@ -206,9 +206,9 @@ struct
          {name = "array_update", arity = 3, ty = "'a array * int * 'a -> unit", effects = [Raises, WritesHeap],
           doc = "Update; raises Subscript."},
          {name = "array_from_list", arity = 1, ty = "'a list -> 'a array", effects = [Raises, Allocates],
-          doc = "Build from a list; raises Size above 100000000 elements."},
+          doc = "Build from a list; raises Size above Array.maxLen elements."},
          {name = "vector_from_list", arity = 1, ty = "'a list -> 'a vector", effects = [Raises, Allocates],
-          doc = "Build from a list; raises Size above 100000000 elements."},
+          doc = "Build from a list; raises Size above Vector.maxLen elements."},
          {name = "vector_length", arity = 1, ty = "'a vector -> int", effects = [],
           doc = "Length."},
          {name = "vector_sub", arity = 2, ty = "'a vector * int -> 'a", effects = [Raises],
@@ -771,7 +771,7 @@ struct
           doc = "The same 64 bits as an unsigned number."}],
        group "arrays of bytes (a byte an element, C's layout behind the header; heap-layout M8)"
         [{name = "bytes_new", arity = 2, ty = "int * int -> bytearray", effects = [Raises, Allocates],
-          doc = "An array of the length, every byte the low eight bits of the second argument; raises Size if the length is negative or above a string's largest."},
+          doc = "An array of the length, every byte the low eight bits of the second argument; raises Size if the length is negative or above String.maxSize, which Word8Array.maxLen and CharArray.maxLen are."},
          {name = "bytes_length", arity = 1, ty = "bytearray -> int", effects = [],
           doc = "Length."},
          {name = "bytes_sub", arity = 2, ty = "bytearray * int -> char", effects = [Raises, ReadsHeap],
@@ -786,7 +786,7 @@ struct
           doc = "A run of the bytes (start, count) as a new string; raises Subscript."}],
        group "arrays of reals (the doubles themselves side by side; heap-layout M8)"
         [{name = "reals_new", arity = 2, ty = "int * real -> realarray", effects = [Raises, Allocates],
-          doc = "An array of the length, every element the real; raises Size if the length is negative or above 100000000."},
+          doc = "An array of the length, every element the real; raises Size if the length is negative or above RealArray.maxLen (rt_max_length)."},
          {name = "reals_length", arity = 1, ty = "realarray -> int", effects = [],
           doc = "Length."},
          {name = "reals_sub", arity = 2, ty = "realarray * int -> real", effects = [Raises, ReadsHeap],
@@ -848,13 +848,13 @@ struct
           doc = "GMP decimal digits of a canonical unsigned little-endian magnitude, empty for zero; returns 0 for zero. SML supplies the sign. Raises Size where the magnitude passes its budget; GMP's allocation budget ends the run; no native state escapes."}],
        group "vectors copied in C, and UTF-8 decoded into one (Vector.concat, VectorSlice.vector, WideString.^, WideTextIO; docs/plans/utf8.md, M8)"
         [{name = "vector_concat", arity = 2, ty = "'a vector * 'a vector -> 'a vector", effects = [Raises, Allocates],
-          doc = "The elements of the first vector, then those of the second; raises Size above 100000000 elements."},
+          doc = "The elements of the first vector, then those of the second; raises Size above Vector.maxLen elements."},
          {name = "vector_concat_list", arity = 1, ty = "'a vector list -> 'a vector", effects = [Raises, Allocates],
-          doc = "The elements of the vectors of a list, one vector after another; raises Size above 100000000 elements."},
+          doc = "The elements of the vectors of a list, one vector after another; raises Size above Vector.maxLen elements."},
          {name = "vector_extract", arity = 3, ty = "'a vector * int * int -> 'a vector", effects = [Raises, Allocates],
           doc = "The n elements of a vector from index i (vector, i, n); raises Subscript when i < 0, n < 0 or i + n is past its end."},
          {name = "utf8_decode", arity = 3, ty = "string * int * int -> int vector * int * int", effects = [Raises, Allocates],
-          doc = "The code points of the UTF-8 of a string from byte i, at most n of them, n capped at 100000000 (string, i, n): (vector, j, status), j the byte after the last decoded, status 0 when it stopped at n or at the end, 1 when a sequence that is not UTF-8 (the Unicode Standard's Table 3-7) begins at j, 2 when the bytes from j to the end begin a sequence the end cuts short; raises Subscript when i is outside 0..size or n < 0."}],
+          doc = "The code points of the UTF-8 of a string from byte i, at most n of them, n capped at Vector.maxLen (string, i, n): (vector, j, status), j the byte after the last decoded, status 0 when it stopped at n or at the end, 1 when a sequence that is not UTF-8 (the Unicode Standard's Table 3-7) begins at j, 2 when the bytes from j to the end begin a sequence the end cuts short; raises Subscript when i is outside 0..size or n < 0."}],
        group "equality by type, of strings (performance M5, D7 B)"
         [{name = "string_eq", arity = 2, ty = "string * string -> bool", effects = [],
           doc = "Whether two strings are the same: their lengths, then their bytes. `=` where the compiler knows the type is string; it walks nothing else, so it never stops at the work limit of structural equality."}],
@@ -925,7 +925,10 @@ struct
          {name = "any_check", arity = 1, ty = "'a -> 'a", effects = anything,
           doc = "Its argument, which a fatal error stops where it is a suspension or an indirection: what a compile with --check-casts puts after each cast whose result is no suspension, which says that the value is evaluated (docs/ir.md, Suspensions)."},
          {name = "thunk_selector", arity = 3, ty = "'a susp * 'b susp * int -> unit", effects = anything,
-          doc = "Wadler's rule (the haskell98 roadmap's D17, C): the first, the suspension of a selector a pattern binding of a lazy front end made, of field i, the third, of the tuple the second holds, marked a selector (THUNK_SELECTOR + i, runtime/value.h), which a collection gives that field of the tuple once the tuple is evaluated; nothing where the suspension is not unevaluated or its first capture is not the tuple. SML makes none; last, so that no other primitive's number moves."}]]
+          doc = "Wadler's rule (the haskell98 roadmap's D17, C): the first, the suspension of a selector a pattern binding of a lazy front end made, of field i, the third, of the tuple the second holds, marked a selector (THUNK_SELECTOR + i, runtime/value.h), which a collection gives that field of the tuple once the tuple is evaluated; nothing where the suspension is not unevaluated or its first capture is not the tuple. SML makes none; last, so that no other primitive's number moves."}],
+       group "the longest objects (the lifting-limits roadmap's M5, D5 B; docs/runtime.md, What a program may have)"
+        [{name = "rt_max_length", arity = 1, ty = "int -> int", effects = anything,
+          doc = "The longest length the heap makes of an object whose elements take n bytes each: n = 1 for a string or a byte array, 8 for an array, a vector or an array of reals; 0 for an n below 1. 2^32 - 2 on a 64-bit machine (a length has 32 bits, and 0xFFFFFFFF is kept for the length escape); on a 32-bit one what the largest huge chunk holds with the header, 2,147,418,104 bytes and 268,427,263 elements of 8 bytes. The Basis's maxLen and maxSize are these, read at load, and the primitives check them, so that the two agree. A shorter object may still be refused: Size under --heap-limit, or where the system refuses the mapping."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

@@ -86,7 +86,7 @@ char_ge          2  char * char -> bool      Greater or equal.
 # --- string (8-bit byte strings) ---
 string_size      1  string -> int            Length in bytes.
 string_sub       2  string * int -> char     Indexing; raises Subscript.
-string_concat    2  string * string -> string   Concatenation; raises Size above 1073741823 characters (String.maxSize).
+string_concat    2  string * string -> string   Concatenation; raises Size above String.maxSize characters (rt_max_length).
 string_extract   3  string * int * int -> string   extract(s, i, n): substring of length n; raises Subscript.
 string_lt        2  string * string -> bool   Lexicographic less than.
 string_le        2  string * string -> bool   Lexicographic less or equal.
@@ -94,20 +94,20 @@ string_gt        2  string * string -> bool   Lexicographic greater than.
 string_ge        2  string * string -> bool   Lexicographic greater or equal.
 string_compare   2  string * string -> int   Returns ~1, 0 or 1.
 string_from_char 1  char -> string           One character string.
-string_implode   1  char list -> string      Build a string from a list; raises Size above 1073741823 characters.
+string_implode   1  char list -> string      Build a string from a list; raises Size above String.maxSize characters.
 string_explode   1  string -> char list      List of characters.
-string_concat_list 1  string list -> string    Concatenate a list of strings; raises Size above 1073741823 characters.
+string_concat_list 1  string list -> string    Concatenate a list of strings; raises Size above String.maxSize characters.
 
 # --- ref / array / vector ---
 ref_new          1  'a -> 'a ref             Allocate a reference cell.
 ref_get          1  'a ref -> 'a             Dereference.
 ref_set          2  'a ref * 'a -> unit      Assignment.
-array_new        2  int * 'a -> 'a array     Allocate; raises Size if the length is negative or above 100000000.
+array_new        2  int * 'a -> 'a array     Allocate; raises Size if the length is negative or above Array.maxLen (rt_max_length).
 array_length     1  'a array -> int          Length.
 array_sub        2  'a array * int -> 'a     Indexing; raises Subscript.
 array_update     3  'a array * int * 'a -> unit   Update; raises Subscript.
-array_from_list  1  'a list -> 'a array      Build from a list; raises Size above 100000000 elements.
-vector_from_list 1  'a list -> 'a vector     Build from a list; raises Size above 100000000 elements.
+array_from_list  1  'a list -> 'a array      Build from a list; raises Size above Array.maxLen elements.
+vector_from_list 1  'a list -> 'a vector     Build from a list; raises Size above Vector.maxLen elements.
 vector_length    1  'a vector -> int         Length.
 vector_sub       2  'a vector * int -> 'a    Indexing; raises Subscript.
 
@@ -401,7 +401,7 @@ word64_to_int64  1  Word64.word -> Int64.int   The same 64 bits as a signed numb
 word64_from_int64 1  Int64.int -> Word64.word   The same 64 bits as an unsigned number.
 
 # --- arrays of bytes (a byte an element, C's layout behind the header; heap-layout M8) ---
-bytes_new        2  int * int -> bytearray   An array of the length, every byte the low eight bits of the second argument; raises Size if the length is negative or above a string's largest.
+bytes_new        2  int * int -> bytearray   An array of the length, every byte the low eight bits of the second argument; raises Size if the length is negative or above String.maxSize, which Word8Array.maxLen and CharArray.maxLen are.
 bytes_length     1  bytearray -> int         Length.
 bytes_sub        2  bytearray * int -> char   The byte at an index, as a character; raises Subscript.
 bytes_update     3  bytearray * int * char -> unit   Store a character; raises Subscript.
@@ -410,7 +410,7 @@ bytes_blit_string 5  string * int * bytearray * int * int -> unit   The same fro
 bytes_extract    3  bytearray * int * int -> string   A run of the bytes (start, count) as a new string; raises Subscript.
 
 # --- arrays of reals (the doubles themselves side by side; heap-layout M8) ---
-reals_new        2  int * real -> realarray   An array of the length, every element the real; raises Size if the length is negative or above 100000000.
+reals_new        2  int * real -> realarray   An array of the length, every element the real; raises Size if the length is negative or above RealArray.maxLen (rt_max_length).
 reals_length     1  realarray -> int         Length.
 reals_sub        2  realarray * int -> real   The element at an index; raises Subscript.
 reals_update     3  realarray * int * real -> unit   Store an element; raises Subscript.
@@ -450,10 +450,10 @@ intinf_power     3  bool * string * int -> bool * string   GMP power with nonneg
 intinf_decimal   1  string -> string         GMP decimal digits of a canonical unsigned little-endian magnitude, empty for zero; returns 0 for zero. SML supplies the sign. Raises Size where the magnitude passes its budget; GMP's allocation budget ends the run; no native state escapes.
 
 # --- vectors copied in C, and UTF-8 decoded into one (Vector.concat, VectorSlice.vector, WideString.^, WideTextIO; docs/plans/utf8.md, M8) ---
-vector_concat    2  'a vector * 'a vector -> 'a vector   The elements of the first vector, then those of the second; raises Size above 100000000 elements.
-vector_concat_list 1  'a vector list -> 'a vector   The elements of the vectors of a list, one vector after another; raises Size above 100000000 elements.
+vector_concat    2  'a vector * 'a vector -> 'a vector   The elements of the first vector, then those of the second; raises Size above Vector.maxLen elements.
+vector_concat_list 1  'a vector list -> 'a vector   The elements of the vectors of a list, one vector after another; raises Size above Vector.maxLen elements.
 vector_extract   3  'a vector * int * int -> 'a vector   The n elements of a vector from index i (vector, i, n); raises Subscript when i < 0, n < 0 or i + n is past its end.
-utf8_decode      3  string * int * int -> int vector * int * int   The code points of the UTF-8 of a string from byte i, at most n of them, n capped at 100000000 (string, i, n): (vector, j, status), j the byte after the last decoded, status 0 when it stopped at n or at the end, 1 when a sequence that is not UTF-8 (the Unicode Standard's Table 3-7) begins at j, 2 when the bytes from j to the end begin a sequence the end cuts short; raises Subscript when i is outside 0..size or n < 0.
+utf8_decode      3  string * int * int -> int vector * int * int   The code points of the UTF-8 of a string from byte i, at most n of them, n capped at Vector.maxLen (string, i, n): (vector, j, status), j the byte after the last decoded, status 0 when it stopped at n or at the end, 1 when a sequence that is not UTF-8 (the Unicode Standard's Table 3-7) begins at j, 2 when the bytes from j to the end begin a sequence the end cuts short; raises Subscript when i is outside 0..size or n < 0.
 
 # --- equality by type, of strings (performance M5, D7 B) ---
 string_eq        2  string * string -> bool   Whether two strings are the same: their lengths, then their bytes. `=` where the compiler knows the type is string; it walks nothing else, so it never stops at the work limit of structural equality.
@@ -500,3 +500,6 @@ thunk_blackhole  1  unit -> unit             In a suspension's code, after what 
 thunk_self_update 1  'a -> unit               In a suspension's code: the suspension running becomes an indirection to the value. Each target makes it UPDATE; no primitive runs.
 any_check        1  'a -> 'a                 Its argument, which a fatal error stops where it is a suspension or an indirection: what a compile with --check-casts puts after each cast whose result is no suspension, which says that the value is evaluated (docs/ir.md, Suspensions).
 thunk_selector   3  'a susp * 'b susp * int -> unit   Wadler's rule (the haskell98 roadmap's D17, C): the first, the suspension of a selector a pattern binding of a lazy front end made, of field i, the third, of the tuple the second holds, marked a selector (THUNK_SELECTOR + i, runtime/value.h), which a collection gives that field of the tuple once the tuple is evaluated; nothing where the suspension is not unevaluated or its first capture is not the tuple. SML makes none; last, so that no other primitive's number moves.
+
+# --- the longest objects (the lifting-limits roadmap's M5, D5 B; docs/runtime.md, What a program may have) ---
+rt_max_length    1  int -> int               The longest length the heap makes of an object whose elements take n bytes each: n = 1 for a string or a byte array, 8 for an array, a vector or an array of reals; 0 for an n below 1. 2^32 - 2 on a 64-bit machine (a length has 32 bits, and 0xFFFFFFFF is kept for the length escape); on a 32-bit one what the largest huge chunk holds with the header, 2,147,418,104 bytes and 268,427,263 elements of 8 bytes. The Basis's maxLen and maxSize are these, read at load, and the primitives check them, so that the two agree. A shorter object may still be refused: Size under --heap-limit, or where the system refuses the mapping.

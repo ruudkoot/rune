@@ -54,8 +54,12 @@ What each means is on [`ARRAY`](../sig/ARRAY.md); the types are this structure's
 
 ### maxLen
 
-> **Implementation** `Array.maxLen/value`. 100000000, the same as
-> [`Vector.maxLen`](../sig/VECTOR.md#val-maxlen).
+> **Implementation** `Array.maxLen/value`. The heap's longest array, read
+> when the library is loaded: 2^32 - 2 on a 64-bit VM, 268,427,263 on a
+> 32-bit one, the same as [`Vector.maxLen`](../sig/VECTOR.md#val-maxlen). A shorter array the heap
+> cannot hold, under `runevm --heap-limit` or where the system refuses
+> the memory, raises [`Size`](../sig/GENERAL.md#exn-size) too (docs/runtime.md, What a program may
+> have).
 
 ### tabulate
 

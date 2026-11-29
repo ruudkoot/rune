@@ -25,7 +25,7 @@ struct
   in
     (* String.maxSize, which comes later in the library: "raise Size if the
        size of the resulting string would be greater" *)
-    val maxSize = 1014845432
+    val maxSize = (_prim "rt_max_length" : int -> int) 1
     fun padLeft c i s =
       if size s >= i then s else if i > maxSize then raise Size else copies (c, i - size s) ^ s
     fun padRight c i s =

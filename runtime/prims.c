@@ -6,6 +6,7 @@
 #include "vm.h"
 #include "intinf.h"
 #include "foreign.h"
+#include "gc/gc.h"
 #include <math.h>
 #include <errno.h>
 #include <fenv.h>
@@ -52,11 +53,13 @@ static Obj *check_obj(VM *vm, Value v, int kind, const char *prim) {
     return val_ptr(v);
 }
 
-/* String.maxSize: a longer result raises Size. The bound lib/basis/string.sml
-   states, on every width: what the heap's largest object held before an
-   object of more than half a chunk had a huge chunk of its own
-   (runtime/gc/chunk.c, chunk_size_for), so that a length the check lets
-   through is one the heap can make; it rises with the Basis's caps.
+/* String.maxSize and the Basis's other caps: a longer result raises Size.
+   They are the longest objects the heap makes (LONGEST_BYTES for a string
+   or a byte array, LONGEST_WORDS for an array, a vector or an array of
+   reals: runtime/gc/gc.h), which the Basis reads at load (rt_max_length),
+   so that a length the check lets through is one the heap can make and the
+   Basis and the primitives agree on every width (the lifting-limits
+   roadmap's D5 B).
 
    A primitive that makes an object of a size its arguments ask for refuses
    it before it does anything else: past its cap, or where the heap cannot
@@ -78,7 +81,7 @@ static Obj *check_obj(VM *vm, Value v, int kind, const char *prim) {
    from a pipe, a terminal or a socket is lost, for it cannot be given
    back. A buffer the system will not give or grow ends the read short,
    which a read may be. */
-#define MAX_STRING 1014845432
+#define MAX_STRING LONGEST_BYTES
 
 enum { EXN_MATCH = 0, EXN_BIND, EXN_OVERFLOW, EXN_DIV, EXN_SUBSCRIPT, EXN_SIZE, EXN_CHR, EXN_DOMAIN };
 
@@ -1817,7 +1820,7 @@ static int p_ref_set(VM *vm) { Obj *r = check_obj(vm, ARG(1), K_REF, "ref_set");
 static int p_array_new(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "array_new");
     int64_t n = val_imm(ARG(1));
-    Obj *a = n < 0 || n > 100000000 ? NULL : vm_try_array(vm, (uint64_t)n, vm->sp - 1);   /* ARG(0), the value */
+    Obj *a = n < 0 || n > LONGEST_WORDS ? NULL : vm_try_array(vm, (uint64_t)n, vm->sp - 1);   /* ARG(0), the value */
     if (!a) return raise_with(vm, 2, EXN_SIZE);
     return ret(vm, 2, mk_ptr(a));
 }
@@ -1841,7 +1844,7 @@ static int p_array_update(VM *vm) {
 static int from_list(VM *vm, int kind, const char *name) {
     int64_t n = list_length(ARG(0));
     if (n < 0) vm_fatal(vm, "%s: malformed list", name);
-    Obj *a = n > 100000000 ? NULL : vm_try_alloc(vm, (uint8_t)kind, 0, (uint64_t)n);
+    Obj *a = n > LONGEST_WORDS ? NULL : vm_try_alloc(vm, (uint8_t)kind, 0, (uint64_t)n);
     if (!a) return raise_with(vm, 1, EXN_SIZE);
     Value l = ARG(0);
     for (int64_t i = 0; i < n; i++) { obj_fill_field(a, i, list_head(l)); l = list_tail(l); }
@@ -1875,7 +1878,7 @@ static int p_vector_sub(VM *vm) {
    would go through lists (Vector.concat, VectorSlice.vector, WideString.^).
    The new vector is filled as a fresh object is, after its allocation, which
    may move the sources: they are read again from the stack. */
-#define MAX_VECTOR 100000000
+#define MAX_VECTOR LONGEST_WORDS
 static int p_vector_concat(VM *vm) {
     Obj *a = check_obj(vm, ARG(1), K_TUPLE, "vector_concat");
     Obj *b = check_obj(vm, ARG(0), K_TUPLE, "vector_concat");
@@ -3082,7 +3085,7 @@ static int p_rt_version(VM *vm) {
    K_REALS: len doubles, raw (RealArray, RealVector). Neither has fields
    the collector follows, and each is what C has for the same thing, which
    is what the FFI's objects are (docs/plans/heap-layout.md, M8). */
-#define MAX_REALS 100000000
+#define MAX_REALS LONGEST_WORDS
 /* the run [i, i + n) lies in [0, len) */
 static int run_ok(int64_t i, int64_t n, uint32_t len) { return i >= 0 && n >= 0 && (uint64_t)i + (uint64_t)n <= len; }
 
@@ -3227,6 +3230,14 @@ static int p_term_read(VM *vm) {
 static int p_rt_clock_ns(VM *vm) { return ret(vm, 1, mk_int(sys_clock_ns())); }
 static int p_rt_processors(VM *vm) { return ret(vm, 1, mk_int(sys_processors())); }
 
+/* rt_max_length n: the longest object of elements of n bytes each the heap
+   makes (LONGEST, runtime/gc/gc.h), which the Basis's maxLen and maxSize
+   are; 0 for an n below 1 */
+static int p_rt_max_length(VM *vm) {
+    INT1("rt_max_length");
+    return ret(vm, 1, mk_int(x < 1 ? 0 : LONGEST((uint64_t)x)));
+}
+
 /* the ints of a list of at most n, into out; its length, or -1 */
 static int int64_list(Value l, int64_t *out, int n) {
     int64_t len = list_length(l);
@@ -3293,8 +3304,9 @@ static int p_intinf_unpack(VM *vm) {
     unsigned width = intinf_width(vm, ARG(0), "intinf_unpack");
     uint32_t len = obj_len(s);
     uint64_t count = ((uint64_t)len * 8 + width - 1) / width;
-    if (count > 100000000) return raise_with(vm, 2, EXN_SIZE);
-    Obj *a = vm_alloc_fields(vm, K_ARRAY, 0, (uint32_t)count);
+    /* past Array.maxLen, or what the heap cannot hold: Size */
+    Obj *a = count > (uint64_t)LONGEST_WORDS ? NULL : vm_try_alloc(vm, K_ARRAY, 0, count);
+    if (!a) return raise_with(vm, 2, EXN_SIZE);
     s = val_ptr(ARG(1)); /* allocation may have moved the input */
     const unsigned char *p = (const unsigned char *)obj_bytes(s);
     uint64_t acc = 0, mask = (UINT64_C(1) << width) - 1;
@@ -3336,8 +3348,8 @@ static int p_intinf_pack(VM *vm) {
         while (top) { top_bits++; top >>= 1; }
     }
     uint64_t length = n ? (((uint64_t)n - 1) * width + top_bits + 7) / 8 : 0;
-    if (length > MAX_STRING) return raise_with(vm, 3, EXN_SIZE);
-    Obj *s = vm_alloc_string(vm, (uint32_t)length);
+    Obj *s = length > (uint64_t)MAX_STRING ? NULL : vm_try_alloc(vm, K_STRING, 0, length);
+    if (!s) return raise_with(vm, 3, EXN_SIZE);
     a = val_ptr(ARG(2)); /* allocation may have moved the input */
     unsigned char *p = (unsigned char *)obj_bytes(s);
     uint64_t acc = 0;
