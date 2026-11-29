@@ -1,0 +1,14 @@
+# What `make test-airgap-kit` expects of `run.sh --scale 1024 --mem-gb 4` (docs/testing.md, *The air-gap kit*): the
+# summary line without its commit and check characters. The first line that is not a comment is the expectation.
+# A commit that changes what a case gives changes it here too, and says which cases moved.
+#
+# Today (master with the air-gap kit, lifting-limits M9 part 1) the cases that fail are today's limits:
+#   B02i:m       an object of String.maxSize ends the VM, out of memory: defect 1 of the lifting-limits roadmap;
+#                M3 raises Size there (then z), M5 makes the maxLens what the runtime makes (then a pass, or S:B02i:P
+#                once they are above the 1.8 GiB the case is given)
+#   B03*:h       --heap-limit ends the VM where it should raise Size: M3
+#   B04*:m       a mapping the system refuses ends the VM: M3
+#   B05*:c ... B12i:c   a maxLen is below the full-size target of the case: M5 (strings, byte arrays and arrays to
+#                the 32-bit length), M6 (the length escape past it); B11 also needs M1 (no equality budget)
+# With the roadmap implemented the line is: s1024 m4 49/49 F:- S:B02i:P
+s1024 m4 11/50 F:B02i:m,B03*:h,B04*:m,B05*:c,B06*:c,B07*:c,B08*:c,B09i:c,B10*:c,B11*:c,B12i:c S:-

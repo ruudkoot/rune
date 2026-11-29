@@ -178,7 +178,7 @@ FFI_INPUTS := $(if $(and $(filter 1,$(FFI_ENABLED)),$(FFI_PREFIX)),$(wildcard $(
 build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-stack-asan: $(FFI_INPUTS)
 RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(RT_SRCS) runtime/sys/sys_$(SYS).c
-VM_HDRS := runtime/callback.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/sys/sys.h runtime/version.h $(GEN_C)
+VM_HDRS := runtime/callback.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/sys/sys.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 RT_OBJS := $(patsubst runtime/%.c,build/librune/%.o,$(RT_SRCS) runtime/sys/sys_$(SYS).c)
 AR      ?= ar
 
@@ -2408,6 +2408,35 @@ dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.im
 	  --linux x86_64=bin/dist/runevm --linux i686=bin/dist/runevm32 \
 	  --linux aarch64=bin/dist/runevm-aarch64 --linux ppc64=bin/dist/runevm-ppc64 \
 	  --windows x86_64=bin/dist/runevm.exe --windows i686=bin/dist/runevm32.exe
+
+# The air-gap kit (docs/testing.md, The air-gap kit): the Linux x86-64 part of
+# the archive above, with the stack VM and the case program compiled for both
+# bytecodes and by runeopt, as dist/rune-big-VERSION.tar.gz. It needs only the
+# x86-64 VMs, not dist's cross-builds; AIRGAP_VM=bin/dist/runevm takes dist's
+# VM, with GMP linked in. make-kit.sh refuses a binary that needs a glibc newer
+# than AIRGAP_GLIBC_MAX (RHEL 9's; runtime/sys/glibc_floor.h).
+.PHONY: airgap-kit test-airgap-kit
+AIRGAP_VM ?= bin/runevm
+AIRGAP_VMSTACK ?= bin/runevm-stack
+AIRGAP_GLIBC_MAX ?= 2.34
+AIRGAP_VERSION = $$(sed -n 's/^\#define RUNE_VERSION "\(.*\)"$$/\1/p' runtime/version.h)
+build/airgap/big.rbc: tools/airgap/big.sml $(RUNE)
+	@mkdir -p build/airgap
+	$(RUNE) tools/airgap/big.sml -o $@
+build/airgap/big-stack.rbc: tools/airgap/big.sml $(RUNE)
+	@mkdir -p build/airgap
+	$(RUNE) --target=stack tools/airgap/big.sml -o $@
+build/airgap/big-native: build/airgap/big-stack.rbc $(RUNEOPT) build/librune.a
+	$(RUNEOPT) build/airgap/big-stack.rbc -o $@
+airgap-kit: $(AIRGAP_VM) $(AIRGAP_VMSTACK) bin/rune.rbc runtime/version.h build/airgap/big.rbc build/airgap/big-stack.rbc \
+            build/airgap/big-native tools/airgap/make-kit.sh tools/airgap/run.sh tools/airgap/check-line.sh tools/airgap/README.md
+	sh tools/airgap/make-kit.sh --out dist --version "$(AIRGAP_VERSION)" \
+	  --vm $(AIRGAP_VM) --vm-stack $(AIRGAP_VMSTACK) --compiler bin/rune.rbc --lib lib \
+	  --rbc build/airgap/big.rbc --stack-rbc build/airgap/big-stack.rbc --native build/airgap/big-native \
+	  --glibc-max $(AIRGAP_GLIBC_MAX)
+# the kit made, then run here at 1/1024 of its sizes, its line held to tools/airgap/expected
+test-airgap-kit: airgap-kit tools/airgap/test-kit.sh tools/airgap/expected
+	sh tools/airgap/test-kit.sh "dist/rune-big-$(AIRGAP_VERSION).tar.gz" tools/airgap/expected build/airgap/test
 
 # VS Code uses copies of these runtimes, never a development/installed VM.
 NODE ?= node
