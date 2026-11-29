@@ -8,6 +8,8 @@ val () = print (String.toString "tab\there \"quoted\" \\ \001" ^ "\n")
 val () = print (valOf (String.fromString "a\\tb\\065") ^ Bool.toString (isSome (String.fromString "bad\\q")) ^ "\n")
 val () = print ((String.substring ("abc", 2, 5)) handle Subscript => "Subscript\n")
 val () = print ((str (String.sub ("abc", 3))) handle Subscript => "Subscript\n")
-(* String.maxSize is the heap's longest string: 2^32 - 2 on a 64-bit VM, 2,147,418,104 on a 32-bit one (rt.size_caps) *)
+(* String.maxSize is the heap's longest string: 2^32 - 2 on a 64-bit VM, 2,147,418,104 on a 32-bit one
+   (rt.size_caps). The product is 0 on both, and computing it takes no branch that depends on the width, for
+   test-portability counts this program's instructions on every VM and holds them equal. *)
 val () = print (String.concatWith "," (map Int.toString (map size ["", "a", "ab"]))
-                ^ " " ^ Bool.toString (String.maxSize = 4294967294 orelse String.maxSize = 2147418104) ^ "\n")
+                ^ " " ^ Bool.toString ((String.maxSize - 4294967294) * (String.maxSize - 2147418104) = 0) ^ "\n")
