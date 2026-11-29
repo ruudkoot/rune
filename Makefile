@@ -473,7 +473,7 @@ bin/rune-lsp-contexts.rbc: $(RUNE) tools/lsp/seconds.sml tools/lsp/contexts.sml 
 	$(RUNE) --build tools/lsp/contexts.build -o $@
 bin/rune-lsp-replay.rbc: $(RUNE) tests/lsp/client.sml tools/lsp/seconds.sml tools/lsp/replay.sml tools/lsp/replay.build FORCE
 	$(RUNE) --build tools/lsp/replay.build -o $@
-ORACLE = bin/runevm --jit=opt --equality-work 1000000000 --heap-limit
+ORACLE = bin/runevm --jit=opt --heap-limit
 ORACLE_PATHS = placed,walked,rebound,loaded,cutoff,broken,failed,cancelled,query
 # The oracle on the compiler's own build, in three runs that are three targets,
 # so that make check runs them as three jobs of one CPU each: as one job they
@@ -2250,7 +2250,7 @@ check-tools: bin/rune-hs-syntax
 bin/rune-hs-syntax.rbc: $(RUNE) $(HS_SYNTAX_SRCS) FORCE
 	$(RUNE) -O2 --build tests/hs/syntax/driver.build -o $@
 bin/rune-hs-syntax: bin/rune-hs-syntax.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" --equality-work 2000000000 "$$d/rune-hs-syntax.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-hs-syntax.rbc" "$$@"\n' > $@
 	chmod +x $@
 .PHONY: test-hs-syntax
 test-hs-syntax: $(RUNE) vm bin/rune-hs-syntax bin/rune-test
