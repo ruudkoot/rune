@@ -147,7 +147,7 @@ struct
       val _ = u32 r                                   (* the kind *)
       val () = if uN(r,8)>0 then () else fail "bad foreign identity floor in the image"
       val () = List.app (fn _ => ignore (u32 r)) [1, 2, 3, 4, 5, 6, 7, 8]
-      val () = List.app (fn _ => ignore (uN (r, 8))) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+      val () = List.app (fn _ => ignore (uN (r, 8))) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
       val _ = u32 r                                   (* pc *)
       val _ = u32 r                                   (* io_errno *)
       val _ = str r                                   (* progname *)

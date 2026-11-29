@@ -899,7 +899,9 @@ cap and its own, and none only where both are none. Format 16 wrote 1000000
 for none, which cannot be told from that cap given, so a VM of format 17
 refuses an image of 16 with a message that says which format it is
 (`an image of format 16, which this runevm (format 17) does not read`): it is
-saved again by the program that made it.
+saved again by the program that made it. Format 17 keeps `--stack-size` too,
+which format 16 did not: 0 for the default, and a restore, or
+`Runtime.restore`, keeps the smaller of the image's and the one given to it.
 
 `os_getenv` keeps its `string -> string option` type: `NONE` with `sys_errno`
 cleared means that the variable is absent, while `NONE` with an error means

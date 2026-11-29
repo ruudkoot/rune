@@ -746,6 +746,9 @@ void heap_cards(VM *vm);
 void vm_init(VM *vm, size_t heap);           /* the standard files and the heap */
 VM_NORETURN void vm_fatal(VM *vm, const char *fmt, ...);
 VM_NORETURN void vm_limit(VM *vm, const char *message);
+/* --stack-size where none is given (runtime/runtime.c, which defines it the
+   same), and what an image records as 0 */
+#define STACK_LIMIT_DEFAULT ((size_t)1 << 30)
 void vm_grow_stack(VM *vm, size_t need);     /* make room for `need` values in total */
 void vm_grow_frames(VM *vm);                 /* make room for another frame */
 /* The stack's clean part (VM.stack_clean, performance M6): claimed to

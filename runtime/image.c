@@ -51,7 +51,7 @@
    says it (runtime/stack/isa_stack.c, runtime/register/isa_regs.c), as
    "runevm image F isa X": format 17 since an equality budget of 0 means
    none (docs/plans/lifting-limits.md, D1), where format 16 wrote 1000000
-   for an image saved without one. */
+   for an image saved without one, and since --stack-size is kept. */
 #define IMAGE_MAGIC isa_image_magic
 /* the format a magic says, or -1 where it is no runevm's */
 static int image_format(const char *magic, size_t n) {
@@ -213,6 +213,7 @@ static void write_image(VM *vm, Stream *s, int kind) {
     put_u64(s, (uint64_t)vm->equality_work);   /* 0: none */
     put_u64(s, (uint64_t)vm_intinf_max_bits(vm));
     put_u64(s, (uint64_t)vm_intinf_gmp_memory(vm));
+    put_u64(s, (uint64_t)(vm->stack_limit == STACK_LIMIT_DEFAULT ? 0 : vm->stack_limit));   /* 0: the default */
     put_u64(s, (uint64_t)vm->gc_stress);
     put_u64(s, (uint64_t)vm->gc_count);
     put_u64(s, (uint64_t)vm->gc_user_us);
@@ -648,6 +649,14 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     /* A saved 64-bit cap may exceed this machine's size_t. Taking the
        smaller current cap first makes the narrowing conversion safe. */
     if (intinf_memory < vm_intinf_gmp_memory(vm)) vm->intinf_gmp_memory = (size_t)intinf_memory;
+    /* --stack-size as the heap limit: the smaller of the image's and this
+       process's, 0 in either the default, read before the image's stack is
+       made */
+    uint64_t stack_limit = get_u64(&s);
+    if (!s.ok || stack_limit > SIZE_MAX || (stack_limit && stack_limit < 65536))
+        return failed(&s, err, errlen, "bad stack limit in the image");
+    if (stack_limit && (!vm->stack_limit || stack_limit < vm->stack_limit)) vm->stack_limit = (size_t)stack_limit;
+    if (!vm->stack_limit) vm->stack_limit = STACK_LIMIT_DEFAULT;
     vm->gc_stress = (size_t)get_u64(&s);
     vm_alloc_limit(vm);
     vm->gc_count = (size_t)get_u64(&s);
@@ -994,6 +1003,7 @@ int vm_become(VM *vm, const char *path) {
     if (!next) { vm->io_errno = ENOMEM; return 0; }
     next->heap_limit = vm->heap_limit;
     next->equality_work = vm->equality_work;
+    next->stack_limit = vm->stack_limit == STACK_LIMIT_DEFAULT ? 0 : vm->stack_limit;   /* the default the image's to set */
     next->gc.nursery_size = vm->gc.nursery_size;
     next->gc.nursery_min = vm->gc.nursery_min;
     next->gc.nursery_max = vm->gc.nursery_max;

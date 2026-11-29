@@ -116,6 +116,7 @@ int main(int argc, char **argv) {
     int disasm = 0, trace = 0, stats = 0, count = 0, emulate_fork = 0, checked = 0, gc_verify = 0;
     size_t intinf_bits = 0, intinf_memory = 0;
     int intinf_mode = INTINF_AUTO, intinf_given = 0, intinf_stats = 0;
+    int stack_given = 0;   /* --stack-size given: an image restored keeps the smaller of it and its own, else its own */
     int jit_check = 0, jit_given = 0;
     JitOptions jit;
     memset(&jit, 0, sizeof jit);
@@ -145,6 +146,7 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--intinf-stats") == 0) intinf_stats = 1;
         else if (strcmp(argv[i], "--stack-size") == 0 && i + 1 < argc) {
             if (!size_arg(argv[++i], &stack) || stack < 65536) { usage(); return 2; }
+            stack_given = 1;
         } else if (strcmp(argv[i], "--disasm") == 0) disasm = 1;
         else if (strcmp(argv[i], "--trace") == 0) trace = 1;
         else if (strcmp(argv[i], "--stats") == 0) stats = 1;
@@ -256,7 +258,7 @@ int main(int argc, char **argv) {
            gives it `Restored` */
         VM *vm = calloc(1, sizeof(VM));
         char err[256];
-        if (vm) vm->stack_limit = stack;   /* before the image's stack is made */
+        if (vm) vm->stack_limit = stack_given ? stack : 0;   /* before the image's stack is made; 0: the image's */
         if (vm) { vm->heap_limit = heap_limit; vm->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->caf_mode = caf_mode; }
         if (vm) {
             vm->intinf_max_bits = intinf_bits; vm->intinf_gmp_memory = intinf_memory;
@@ -308,7 +310,7 @@ int main(int argc, char **argv) {
            the parent's, and it carries on where the parent forked */
         VM *vm = calloc(1, sizeof(VM));
         char err[256];
-        if (vm) vm->stack_limit = stack;
+        if (vm) vm->stack_limit = stack_given ? stack : 0;
         if (vm) { vm->heap_limit = heap_limit; vm->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->caf_mode = caf_mode; }
         if (vm) {
             vm->intinf_max_bits = intinf_bits; vm->intinf_gmp_memory = intinf_memory;

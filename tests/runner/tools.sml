@@ -1111,7 +1111,7 @@ struct
      that = of a shared value of 2^22 - 1 pairs as a tree, four times the
      million that was once the default, answers. An image of format 16,
      which wrote a million where no cap was given, is refused with a message
-     saying so. *)
+     saying so. --stack-size is kept the same way, 0 for the default. *)
   fun limits (rune, vm) =
     let
       val dir = run ^ "/limits/" ^ String.translate (fn #"/" => "_" | c => str c) vm
@@ -1173,7 +1173,32 @@ struct
         (check ("heap limit kept", vmRun ["--heap-limit", "65536", "--heap-fill", "1", f "limits.rbc"] = 0
                                    andalso read (f "out") = "limited:100\n");
          check ("heap limit restored", vmRun ["--restore", img] = 0 andalso read (f "out") = "limited:100\n");
-         check ("heap limit stricter", vmRun ["--heap-limit", "4096", "--restore", img] = 2 andalso contains (f "err", "heap limit exceeded")))
+         check ("heap limit stricter", vmRun ["--heap-limit", "4096", "--restore", img] = 2 andalso contains (f "err", "heap limit exceeded")));
+      (* --stack-size as the heap limit (format 17): a recursion 100,000 deep, which 1 MiB of stack does not hold and
+         64 MiB does, after a restore; native programs take no --stack-size until M3 *)
+      if String.isSuffix "runevm-native" vm then ()
+      else if not (compile (String.concatWith "\n"
+                              ["fun deep 0 = 0 | deep n = 1 + deep (n - 1)",
+                               "val phase = Runtime.save \"" ^ img ^ "\"",
+                               "val () = case phase of Runtime.Saved => print \"saved\\n\"",
+                               "                    | Runtime.Restored => print (Int.toString (deep 100000) ^ \"\\n\")", ""]))
+      then fail ("limits: the recursion does not compile: " ^ firstLine (f "cerr"))
+      else
+        let
+          fun ran args = vmRun args = 0 andalso read (f "out") = "100000\n"
+          fun overflowed args = vmRun args = 2 andalso contains (f "err", "stack overflow")
+          val small = "1048576" and large = "67108864"
+        in
+          check ("save with a small stack", saved ["--stack-size", small]);
+          check ("small stack kept", overflowed ["--restore", img]);
+          check ("small stack kept against a larger flag", overflowed ["--stack-size", large, "--restore", img]);
+          check ("save with a large stack", saved ["--stack-size", large]);
+          check ("large stack restored", ran ["--restore", img]);
+          check ("large stack, a smaller flag", overflowed ["--stack-size", small, "--restore", img]);
+          check ("save with the default stack", saved []);
+          check ("default stack restored", ran ["--restore", img]);
+          check ("default stack, a smaller flag", overflowed ["--stack-size", small, "--restore", img])
+        end
     end
 
   (* ---- tests/runtime: = at the sizes tests/lang cannot take in all its
