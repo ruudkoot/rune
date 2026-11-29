@@ -2441,6 +2441,20 @@ airgap-kit: $(AIRGAP_VM) $(AIRGAP_VMSTACK) bin/runevm bin/rune.rbc runtime/versi
 test-airgap-kit: airgap-kit tools/airgap/expected
 	bin/runevm build/airgap/kit.rbc test "dist/rune-big-$(AIRGAP_VERSION).tar.gz" tools/airgap/expected build/airgap/test
 
+# Huge objects at the largest scale this machine holds (tests/big/check-big.sml; the
+# lifting-limits roadmap's M5; docs/testing.md, Huge objects): the kit's cases with
+# objects of about 8 GiB each, B01 on every engine, and the 32-bit VMs' longest
+# object. Not part of make check: it wants CHECK_BIG_MEM_GB (14) GiB free and most
+# of an hour. Every case runs alone under ulimit -v, --heap-limit and a timeout of
+# its own (run.sh), not under the test runner, whose address space is too small.
+.PHONY: check-big
+CHECK_BIG_MEM_GB ?= 14
+build/check-big.rbc: tests/big/check-big.sml $(RUNE)
+	@mkdir -p build
+	$(RUNE) tests/big/check-big.sml -o $@
+check-big: airgap-kit build/check-big.rbc bin/runevm32 bin/runevm-stack32 $(RUNE) tests/big/longest32.sml
+	bin/runevm build/check-big.rbc "dist/rune-big-$(AIRGAP_VERSION).tar.gz" build/check-big $(RUNE) $(CHECK_BIG_MEM_GB)
+
 # VS Code uses copies of these runtimes, never a development/installed VM.
 NODE ?= node
 NPM ?= npm
