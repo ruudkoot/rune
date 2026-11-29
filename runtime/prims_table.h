@@ -441,7 +441,9 @@ enum Prim {
   PRIM_thunk_self_update = 435,
   PRIM_any_check = 436,
   PRIM_thunk_selector = 437,
-  PRIM_rt_max_length = 438,
+  PRIM_rt_limit_stack = 438,
+  PRIM_rt_limit_heap = 439,
+  PRIM_rt_max_length = 440,
   PRIM__COUNT
 };
 
@@ -884,6 +886,8 @@ static const char *const prim_names[] = {
   "thunk_self_update",
   "any_check",
   "thunk_selector",
+  "rt_limit_stack",
+  "rt_limit_heap",
   "rt_max_length",
 };
 
@@ -1326,6 +1330,8 @@ static const unsigned char prim_arity[] = {
   1,
   1,
   3,
+  1,
+  2,
   1,
 };
 
@@ -1771,6 +1777,8 @@ static const unsigned char prim_result[] = {
   8,
   0,
   8,
+  5,
+  5,
   1,
 };
 
@@ -2213,6 +2221,8 @@ static const unsigned char prim_result[] = {
   X(thunk_self_update) \
   X(any_check) \
   X(thunk_selector) \
+  X(rt_limit_stack) \
+  X(rt_limit_heap) \
   X(rt_max_length)
 
 #endif

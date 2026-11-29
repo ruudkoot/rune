@@ -3062,6 +3062,9 @@ static int p_rt_interrupt_mask(VM *vm) {
     check_tag(vm, ARG(0), T_CON0, "rt_interrupt_mask");
     int was = vm->interrupt_mask;
     vm->interrupt_mask = val_imm(ARG(0)) != 0;
+    vm_limit_mask(vm, vm->interrupt_mask);
+    /* a limit's exception that waited for the mask first, then the user's interrupt */
+    if (vm_limit_due(vm)) { vm->sp -= 1; return vm_limit_raise(vm); }
     if (vm_interrupted(vm)) { vm->sp -= 1; return vm_interrupt(vm); }
     return ret(vm, 1, mk_bool(was));
 }
@@ -3072,6 +3075,34 @@ static int p_rt_interrupt_is(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_is");
     int is = vm->interrupt_exn && val_bits(obj_field(e, 0)) == val_bits(obj_field(vm->interrupt_exn, 0));
     return ret(vm, 1, mk_bool(is));
+}
+
+/* The limits a program catches (docs/runtime.md, Limits a program catches;
+   the lifting-limits roadmap's M7, D6 C). rt_limit_stack e: the next time
+   the stack passes --stack-size, e is raised at the next call rather than
+   the run ending, once; false in a program runeopt made, whose code has no
+   poll to raise it at (docs/native.md), where the limit ends the run as
+   before. */
+static int p_rt_limit_stack(VM *vm) {
+    Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_limit_stack");
+    if (vm->native) return ret(vm, 1, mk_bool(0));
+    vm_limit_rearm(vm, LIMIT_STACK, e);
+    return ret(vm, 1, mk_bool(1));
+}
+/* rt_limit_heap (n, e): the next time a full collection leaves more than n
+   bytes live, e is raised at the next call, once; the heap may then grow
+   past n, to --heap-limit where one is given. false, and nothing armed,
+   where n is not positive or not below --heap-limit, and in a program
+   runeopt made. */
+static int p_rt_limit_heap(VM *vm) {
+    check_tag(vm, ARG(1), T_INT, "rt_limit_heap");
+    Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_limit_heap");
+    int64_t n = val_imm(ARG(1));
+    if (vm->native || n <= 0 || (uint64_t)n > SIZE_MAX || (vm->heap_limit && (size_t)n >= vm->heap_limit))
+        return ret(vm, 2, mk_bool(0));
+    vm->heap_soft = (size_t)n;
+    vm_limit_rearm(vm, LIMIT_HEAP, e);
+    return ret(vm, 2, mk_bool(1));
 }
 
 static int p_rt_version(VM *vm) {

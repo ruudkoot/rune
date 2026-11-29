@@ -538,6 +538,13 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   and `.typecheck-ok` beside a refused program that `--typecheck-only`
   accepts: a check takes a file as the module it holds, and only a compile
   asks that it be `Main` (the roadmap's D53; `prog.main.name`).
+  Every family that runs a program gives each of its runs on a VM its
+  `.vmargs`, and each on Core's interpreter, which takes no option of the
+  VM's, the depth they give: where they bound the VM's stack
+  (`--stack-size BYTES`), `--depth=` a twenty-fourth of BYTES, as deep as
+  the register VM's stack could go, a frame taking at least its header's
+  three words (`HsLang.depthOf`). So `std.eq.neither_loops`, an endless recursion its
+  `.vmargs` stop on the VM, stops on the interpreter too.
   Two programs of one name in a directory (a `.hs` beside a `.lhs`) are a
   failure of `hs/runner/programs`.
 * **Three directories.** `tests/hs/lang` holds the programs compiled and

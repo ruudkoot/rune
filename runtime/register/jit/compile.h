@@ -142,6 +142,7 @@ const void *jit_h_loop(VM *vm);
 #define JIT_LEAVE ((const void *)1)
 #define JIT_BACK ((const void *)2)
 const void *jit_h_interrupt(VM *vm);
+const void *jit_h_call_interrupt(VM *vm);   /* a call's: a limit the program catches too (vm_limit_due) */
 int jit_h_primpush(VM *vm, int prim, uint32_t at);
 /* helpers that touch no state of the VM (no allocation, no raise, nothing
    moved), so that the code calls them with nothing synced or reloaded
