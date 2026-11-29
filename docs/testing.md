@@ -1761,10 +1761,9 @@ run there with one command, and reports one line that the owner retypes. Its sou
 | File | What it is |
 |---|---|
 | `big.sml` | the cases: one program, `big CASE SIZES`, which prints one line (`OK`, `SKIP`, `NO`, `EXN`) |
-| `run.sh` | the runner, POSIX sh: each case on each engine as its own process, under `ulimit -v`, `--heap-limit` and `timeout`, then the summary line |
-| `make-kit.sh` | the tarball: the Linux x86-64 part of `make dist`'s archive (`runtime/x86_64/runevm`, `lib/rune/rune.rbc`, `lib/basis`), `runevm-stack`, the case program in both bytecodes and as runeopt's native program, its source, and the manifest `KIT` (the digest of every file) |
-| `check-line.sh` | whether a retyped summary line's two check characters match it |
-| `test-kit.sh`, `expected` | `make test-airgap-kit`, and the line it expects |
+| `run.sh` | the runner, POSIX sh, since the machine the kit goes to has `/bin/sh` and nothing of Rune's but the kit (the shell scripts' inventory, `tests/runner/migration.tsv`, keeps it as an installer under test): each case on each engine as its own process, under `ulimit -v`, `--heap-limit` and `timeout`, then the summary line |
+| `kit.sml` | the kit's tool, which the Makefile compiles into `build/airgap/kit.rbc`: `make` lays out the tarball, the Linux x86-64 part of `make dist`'s archive (`runtime/x86_64/runevm`, `lib/rune/rune.rbc`, `lib/basis`), `runevm-stack`, the case program in both bytecodes and as runeopt's native program, its source, and the manifest `KIT` (the digest of every file); `test` is `make test-airgap-kit`; `check-line` says whether a retyped summary line's two check characters match it |
+| `expected` | the line `make test-airgap-kit` expects |
 | `README.md` | the kit's instructions, shipped in it: the cases, the options, the codes of the summary |
 
 `make airgap-kit` writes `dist/rune-big-<version>.tar.gz` (about 3 MB), and `make test-airgap-kit` makes it, runs it
@@ -1785,7 +1784,7 @@ elements needs 40 GiB, so B07 and B11 run past 2^32 only on the owner's machine.
 The engines: `i` the register VM's interpreter (`runevm --jit=off`), `j` and `o` its JIT's tiers (`--jit=all`, every
 function compiled at load, and `--jit-tier=2`), `s` the stack VM, `n` runeopt's native program, made when the kit
 is made, since the machine it goes to has no C compiler. Every binary in the kit needs at most glibc 2.34
-(`runtime/sys/glibc_floor.h`; [building.md](building.md), *Distribution*): `make-kit.sh` refuses one that needs
+(`runtime/sys/glibc_floor.h`; [building.md](building.md), *Distribution*): `kit.sml` refuses one that needs
 more and names the symbols. The VMs link `libgmp.so.10` (`AIRGAP_VM=bin/dist/runevm` links GMP in) and
 `libffi.so.8`, as the native program does; RHEL 9 has both.
 
@@ -1866,8 +1865,9 @@ It is 45 characters when everything passes (`50/50 F:- S:-`) and grows by about 
 second message, if asked: the three lines of one case from the log, `grep -A3 '== B07n' work/run.log`.
 
 **How it is read:**
-1. Check the line: `sh tools/airgap/check-line.sh 'THE LINE'` (the two characters after `#` are each byte times its
-   place, mod 1296, in base 36). A mismatch means a slip in copying: ask again before reading anything.
+1. Check the line: `bin/runevm build/airgap/kit.rbc check-line 'THE LINE'` after `make airgap-kit` (the two
+   characters after `#` are each byte times its place, mod 1296, in base 36). A mismatch means a slip in copying:
+   ask again before reading anything.
 2. Check the run: the version is the kit's; `s1`, a full-scale run; `m` at least 1,211 for B09 to have run; no `K:`
    (no file of the kit changed).
 3. Read the failures (`F:case engines:code`; `*` is every engine the case ran on):

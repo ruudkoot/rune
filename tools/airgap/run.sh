@@ -261,7 +261,7 @@ case_body() {
          go "$e" inall "$f" "$N" "$TGT" ;;
     B13) HL=$(( 4 * GIB )) UL=$(( 12 * GIB / 1024 )) T=$(( 900 * TMULT ))
          OUT=$WORK/$id$e.out ERR=$WORK/$id$e.err; rm -f "$WORK/big.rbc"
-         cp "$KIT/src/big.sml" "$WORK/big.sml"   # compiled by its own name, as make-kit.sh did: the name is in the line table
+         cp "$KIT/src/big.sml" "$WORK/big.sml"   # compiled by its own name, as the kit was made: the name is in the line table
          t0=$(date +%s)
          CMD="$VM --heap-size 67108864 --heap-limit $HL $KIT/rune/lib/rune/rune.rbc --lib $KIT/rune/lib big.sml -o big.rbc"
          limited "$VM" --heap-size 67108864 --heap-limit "$HL" "$KIT/rune/lib/rune/rune.rbc" --lib "$KIT/rune/lib" \

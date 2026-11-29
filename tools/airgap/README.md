@@ -66,7 +66,8 @@ timeout (5 minutes and 4 to 12 seconds per GiB).
 - `N:` passes worth a note: `r` for B10, which passed by refusing the image cleanly;
 - `K:n` when n files of the kit differ from its manifest;
 - `#` two characters computed from the rest of the line (each byte times its place, mod 1296, in base 36), so
-  that a wrong or swapped character in copying it shows (`sh check-line.sh 'THE LINE'` checks one).
+  that a wrong or swapped character in copying it shows (Rune's tree checks a line it is sent:
+  `bin/runevm build/airgap/kit.rbc check-line 'THE LINE'`).
 
 Failure codes: `c` a maxLen is below the size the case is about (today's caps); `w` a wrong answer; `z` `Size`
 where none was expected, or not the exception expected; `e` another exception; `h` the VM stopped at the heap
@@ -77,6 +78,7 @@ not start, `P` the program found nothing it could try.
 
 ## In Rune's tree
 
-`make airgap-kit` writes `dist/rune-big-VERSION.tar.gz` (`make-kit.sh`, from the VMs, the compiler and the case
-program as built), and `make test-airgap-kit` makes it, runs it here with `--scale 1024 --mem-gb 4` and compares
-its line with `expected` (`test-kit.sh`). A change that moves a case changes `expected` with it.
+`make airgap-kit` writes `dist/rune-big-VERSION.tar.gz` (`kit.sml`'s `make`, from the VMs, the compiler and the
+case program as built), and `make test-airgap-kit` makes it, runs it here with `--scale 1024 --mem-gb 4` and
+compares its line with `expected` (`kit.sml`'s `test`). A change that moves a case changes `expected` with it.
+`run.sh` is the one shell script: the machine the kit goes to has `/bin/sh` and nothing of Rune's but the kit.
