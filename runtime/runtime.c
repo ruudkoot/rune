@@ -209,9 +209,11 @@ static void *stack_shrunk(void *a, size_t *capp, size_t used, size_t first, size
 /* The stack's reserve given back (VM.stack_lent) where what is in use --
    the values to the running frame's end (its registers or locals and its
    deepest stack: sp alone may lag behind a frame compiled code runs) and
-   the largest frame of the program past it; the frames; the handlers --
-   is below the limit again: the three arrays made no larger than that, so
-   that the next to pass the limit is seen there, where they grow again. */
+   the largest frame of the program past it; the frames; the handlers, and
+   the one a raise has just popped, whose native code the loop reads after
+   it (RAISED, handler_native) -- is below the limit again: the three
+   arrays made no larger than that, so that the next to pass the limit is
+   seen there, where they grow again. */
 static void stack_give_back(VM *vm) {
     if (!vm->stack_lent) return;
     size_t end = vm->sp;
@@ -226,14 +228,15 @@ static void stack_give_back(VM *vm) {
     }
     size_t values = end + largest_frame(vm) + ROOM_SLACK;
     size_t frames = vm->frames_cap ? (vm->frames_active ? vm->fp + 1 : 0) : 0;
+    size_t handlers = vm->hp + 1;
     size_t limit = stack_limit(vm);
-    if (values > limit / sizeof(Value) || frames > limit / sizeof(Frame) || vm->hp > limit / sizeof(Handler)
-        || values * sizeof(Value) + frames * sizeof(Frame) + vm->hp * sizeof(Handler) > limit) return;
+    if (values > limit / sizeof(Value) || frames > limit / sizeof(Frame) || handlers > limit / sizeof(Handler)
+        || values * sizeof(Value) + frames * sizeof(Frame) + handlers * sizeof(Handler) > limit) return;
     vm->stack = stack_shrunk(vm->stack, &vm->stack_cap, values, 1024, sizeof(Value));
     if (vm->stack_clean > vm->stack_cap) vm->stack_clean = vm->stack_cap;
     if (vm->stack_room) vm->stack_room = vm_room(vm, vm->stack_clean);   /* the stack may have moved */
     if (vm->frames_cap) vm->frames = stack_shrunk(vm->frames, &vm->frames_cap, frames, 256, sizeof(Frame));
-    if (vm->handlers_cap) vm->handlers = stack_shrunk(vm->handlers, &vm->handlers_cap, vm->hp, 64, sizeof(Handler));
+    if (vm->handlers_cap) vm->handlers = stack_shrunk(vm->handlers, &vm->handlers_cap, handlers, 64, sizeof(Handler));
     vm->stack_lent = stack_bytes(vm) > limit;   /* (an array realloc would not shrink) */
 }
 /* The pending limit's exception raised at a call's poll (vm_limit_due), as
