@@ -84,7 +84,7 @@ struct
         in read (log ^ ".out") end
       val vm = fromRoot "bin/runevm"
       val heap = ["--heap-size", "67108864", "--heap-limit", "12000000000"]
-      val () = ignore (run ("batch", false, [vm] @ heap @ [fromRoot "bin/rune.rbc", "--lib", fromRoot "lib", "--type-work=1000000000",
+      val () = ignore (run ("batch", false, [vm] @ heap @ [fromRoot "bin/rune.rbc", "--lib", fromRoot "lib",
                                                            "--units", "--no-cache", "--no-warnings", "--build", file, "-o", out ^ "/p.rbc"]))
       val analysis = [vm, "--jit=opt"] @ heap @ [tool, fromRoot "lib", file]
       val full = run ("analysis", false, analysis)

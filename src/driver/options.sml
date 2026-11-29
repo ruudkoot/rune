@@ -155,7 +155,7 @@ struct
     \                    provide and require, made again from DIR/library.build\n\
     \  --typecheck-only  stop after type checking\n\
     \  --type-work=N     type traversal budget per top-level declaration (50000000)\n\
-    \  --match-work=N    pattern-analysis budget per match (1000000)\n\
+    \  --match-work=N    pattern-analysis budget per match (100000000)\n\
     \  --no-warnings     do not print warnings (nonexhaustive or redundant matches)\n\
     \  --color=WHEN      colour the diagnostics: auto (the default: on a terminal,\n\
     \                    as NO_COLOR, FORCE_COLOR and TERM say), always or never\n\

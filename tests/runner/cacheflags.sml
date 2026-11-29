@@ -81,7 +81,7 @@ struct
      free ("type-work-default", "--type-work", ["--type-work=50000000"]),
      key ("match-work-1", "--match-work", ["--match-work=1"]),
      key ("match-work-more", "--match-work", ["--match-work=1000000000"]),
-     free ("match-work-default", "--match-work", ["--match-work=1000000"]),
+     free ("match-work-default", "--match-work", ["--match-work=100000000"]),
      key ("no-inline-functors", "--no-inline-functors", ["--no-inline-functors"]),
      key ("check-casts", "--check-casts", ["--check-casts"]),
      key ("target-stack", "--target", ["--target=stack"]), free ("target-registers", "--target", ["--target=registers"]),
