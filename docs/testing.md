@@ -1905,9 +1905,11 @@ second message, if asked: the three lines of one case from the log, `grep -A3 '=
 `make check-big` (`tests/big/check-big.sml`; the lifting-limits roadmap's M5) runs the kit's cases at the largest
 scale this machine holds, outside `make check`: it wants 14 GiB free (`CHECK_BIG_MEM_GB`) and most of an hour. It
 makes the kit, unpacks it under `build/check-big`, and runs `run.sh` in rounds, each case at a scale that makes its
-object about 8 GiB: B05's string at 1/2, B06's byte array and B08's reals at 1/8, B07's pointer array (young
-values stored at high indices across minor and major collections) at 1/4, B09 at 1/128, B10's image and B12's
-file at 1/2, B11's vectors at 1/16, every engine each case has. Their full sizes are past 2^32, which waits for the
+object about 8 GiB, or just under `Word8Array.maxLen` for a byte array: B05's string at 1/2, B06's byte array at
+1/17, B07's pointer array (young values stored at high indices across minor and major collections) at 1/4, B08's
+reals at 1/8, B09's byte array at 1/257, B10's image and B12's file at 1/2 (B10 under a heap limit of 6 GB:
+run.sh plans 1.2 times its string, and the restored program makes a second to compare), B11's vectors at 1/16,
+every engine each case has. Their full sizes are past 2^32, which waits for the
 length escape (M6), so those rounds are `--ignore-caps`; B00, B01 (every `maxLen + 1` raises `Size`), B03, B04
 and B13 run at full scale with their caps checked, and B02 makes objects of exactly a maxLen where they fit (the
 string of 2^32 - 2 bytes among them). Then the 32-bit VMs, `bin/runevm32` and `bin/runevm-stack32`, run

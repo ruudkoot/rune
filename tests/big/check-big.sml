@@ -27,16 +27,19 @@ struct
   fun lines s = List.filter (fn l => l <> "") (String.fields (fn c => c = #"\n") s)
   fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
 
-  (* the rounds: a name, run.sh's --only, its --scale, and more of its options *)
+  (* the rounds: a name, run.sh's --only, its --scale, and more of its options. B06's and B09's byte arrays at
+     the scale that makes them just under Word8Array.maxLen (2^36 / 17 and 2^40 / 257 bytes, 3.8 and 4.0 GiB),
+     the rest at about 8 GiB. B10 with a heap limit of its own: run.sh plans it at 1.2 times its string, but the
+     restored program makes a second string to compare (tools/airgap/big.sml, image), which needs two *)
   val rounds =
     [("small", "B00,B01,B03,B04,B13", 1, ""),
      ("atmax", "B02", 1, ""),
      ("string", "B05", 2, "--ignore-caps"),
-     ("bytes", "B06", 8, "--ignore-caps"),
+     ("bytes", "B06", 17, "--ignore-caps"),
      ("array", "B07", 4, "--ignore-caps"),
      ("reals", "B08", 8, "--ignore-caps"),
-     ("tera", "B09", 128, "--ignore-caps"),
-     ("image", "B10", 2, "--ignore-caps"),
+     ("tera", "B09", 257, "--ignore-caps"),
+     ("image", "B10", 2, "--ignore-caps --heap-limit 6000000000"),
      ("vector", "B11", 16, "--ignore-caps"),
      ("input", "B12", 2, "--ignore-caps")]
 
