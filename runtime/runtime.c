@@ -207,13 +207,24 @@ static void *stack_shrunk(void *a, size_t *capp, size_t used, size_t first, size
     return n;
 }
 /* The stack's reserve given back (VM.stack_lent) where what is in use --
-   the values to sp and the largest frame of the program past it, which no
-   running function's pushes pass; the frames; the handlers -- is below
-   the limit again: the three arrays made no larger than that, so that the
-   next to pass the limit is seen there, where they grow again. */
+   the values to the running frame's end (its registers or locals and its
+   deepest stack: sp alone may lag behind a frame compiled code runs) and
+   the largest frame of the program past it; the frames; the handlers --
+   is below the limit again: the three arrays made no larger than that, so
+   that the next to pass the limit is seen there, where they grow again. */
 static void stack_give_back(VM *vm) {
     if (!vm->stack_lent) return;
-    size_t values = vm->sp + largest_frame(vm) + ROOM_SLACK;
+    size_t end = vm->sp;
+    if (vm->frames_active) {
+        /* the running frame: runevm-stack's record, runtime/register's base */
+        size_t base = vm->frames_cap ? vm->frames[vm->fp].base : vm->fp;
+        uint32_t f = vm->frames_cap ? vm->frames[vm->fp].func : vm->func;
+        if (f < vm->prog.nfuncs) {
+            size_t top = base + vm->prog.funcs[f].nlocals + vm->prog.funcs[f].maxstack;
+            if (top > end) end = top;
+        }
+    }
+    size_t values = end + largest_frame(vm) + ROOM_SLACK;
     size_t frames = vm->frames_cap ? (vm->frames_active ? vm->fp + 1 : 0) : 0;
     size_t limit = stack_limit(vm);
     if (values > limit / sizeof(Value) || frames > limit / sizeof(Frame) || vm->hp > limit / sizeof(Handler)
