@@ -52,10 +52,11 @@ static Obj *check_obj(VM *vm, Value v, int kind, const char *prim) {
     return val_ptr(v);
 }
 
-/* String.maxSize: a longer result raises Size. The longest string the
-   heap's largest object holds, 1,014,845,440 bytes with its header on every
-   width (runtime/gc/chunk.c, chunk_size_for), so that a length the check
-   lets through is one the heap can make; lib/basis/string.sml says the same.
+/* String.maxSize: a longer result raises Size. The bound lib/basis/string.sml
+   states, on every width: what the heap's largest object held before an
+   object of more than half a chunk had a huge chunk of its own
+   (runtime/gc/chunk.c, chunk_size_for), so that a length the check lets
+   through is one the heap can make; it rises with the Basis's caps.
 
    A primitive that makes an object of a size its arguments ask for refuses
    it before it does anything else: past its cap, or where the heap cannot

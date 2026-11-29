@@ -43,12 +43,12 @@ sig
 
   (* The greatest length a string may have.
 
-     Implementation: `String.maxSize/value`. 1014845432, the longest string the
-     heap's largest object holds (1,014,845,440 bytes with its header, on
-     every width), so that a length the bound lets through is one the VM can
-     make. A shorter one the heap cannot hold, under `runevm --heap-limit` or
-     where the system refuses the memory, raises `Size` too
-     (docs/runtime.md, What a program may have).
+     Implementation: `String.maxSize/value`. 1014845432, on every width, so
+     that a length the bound lets through is one the VM can make: the heap
+     holds a string of that length, and longer, in a chunk of its own
+     (docs/runtime.md, The heap). A shorter one the heap cannot hold, under
+     `runevm --heap-limit` or where the system refuses the memory, raises
+     `Size` too (docs/runtime.md, What a program may have).
 
      Pinned by: `String.maxSize/positive`, `String.maxSize/holds-a-long-string`
 
