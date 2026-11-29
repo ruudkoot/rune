@@ -47,16 +47,24 @@
      vm->stack[(top) - 1] = vm->ret_word)
 #define CLOSURE() (base[-2])
 /* room on the stack for a frame of fn whose registers begin at top: its
-   registers and its deepest stack above them; growing the stack moves it */
+   registers and its deepest stack above them; growing the stack moves it,
+   and may pass a limit the program catches, raised here (LIMIT_AT_CALL).
+   Not a do-while, for that NEXT. */
 #define ROOM(top, fn) \
-    do { \
-        if ((top) + (fn)->nlocals + (fn)->maxstack > vm->stack_cap) { \
-            SYNC(); \
-            vm_grow_stack(vm, (top) + (fn)->nlocals + (fn)->maxstack); \
-            base = vm->stack + vm->fp; \
-            sp = vm->stack + vm->sp; \
-        } \
-    } while (0)
+    if ((top) + (fn)->nlocals + (fn)->maxstack > vm->stack_cap) { \
+        SYNC(); \
+        vm_grow_stack(vm, (top) + (fn)->nlocals + (fn)->maxstack); \
+        base = vm->stack + vm->fp; \
+        sp = vm->stack + vm->sp; \
+        LIMIT_AT_CALL(); \
+    } else (void)0
+/* a limit the program catches that a call's claim of its callee's room has
+   just passed (vm_grow_stack), raised at the call, before the callee's
+   frame: where compiled code's call polls, after its room check's claim
+   (vm.h, INTERRUPT_LIMIT). Not a do-while: NEXT is `continue` in the
+   switch's loop. */
+#define LIMIT_AT_CALL() \
+    if (vm_limit_due(vm)) { SYNC(); vm_limit_raise(vm); RELOAD(); RAISED(); NEXT; } else (void)0
 /* D15 C: the closure fv applied to n arguments the general way
    (reg_apply, isa_regs.c), for a closure of another arity or a partial
    application: fv and the arguments above the frame's registers, where

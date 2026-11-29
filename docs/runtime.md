@@ -745,9 +745,11 @@ programs take it too) bounds the bytes of the three together, so that a
 runaway recursion of `runevm-stack`, whose frames are 40 bytes beside the
 values, holds no more than N: past it the run ends with `runevm: stack
 overflow: the stack would exceed N bytes (--stack-size N raises the limit)`
-and status 2 (`tests/lang/rt.stack_limit`). Where the system refuses the
-memory for an array below that, the run ends with `runevm: out of memory
-(stack)` (or `(frames)`, `(handlers)`).
+and status 2 (`tests/lang/rt.stack_limit`), unless the program caught the
+limit, which then raises its exception instead (*Limits a program
+catches*). Where the system refuses the memory for an array below that, the
+run ends with `runevm: out of memory (stack)` (or `(frames)`,
+`(handlers)`).
 
 Tail calls do not grow the frame stack, so a tail-recursive loop runs in
 constant space -- except in the body of a `handle`, where the handler has to
@@ -867,10 +869,75 @@ The REPL catches it ([repl.md](repl.md), *Interrupts*). `tests/lang`'s
 catches the interrupt, as Ctrl-C does; `tests/repl/interrupt.in` sends the
 REPL `SIGINT` while a declaration loops.
 
-The flag has two bits: 1 the user's interrupt, which the system layer's
-handler writes and the reads of a terminal look at, and 2 the debugger's
+The flag has three bits: 1 the user's interrupt, which the system layer's
+handler writes and the reads of a terminal look at; 2 the debugger's
 (*The debugger*), which only makes compiled code leave for the interpreter
-at its next poll.
+at its next poll; and 4, a limit the program catches waiting (*Limits a
+program catches*), which makes the polls go to their slow paths.
+
+## Limits a program catches
+
+A program may ask that two of the run's limits raise an exception of its
+own rather than end it (the lifting-limits roadmap's D6 C and M7). It asks
+by its own call, never by an option or the environment, so that a program
+that does not ask -- every program rhc makes among them, which keeps
+ruling 58 (`tests/hs/readings.md`) -- is as before:
+
+* `Runtime.catchStackLimit e`: the next time the stack passes its limit
+  (`--stack-size`, *Stacks, calls and exceptions*), `e` is raised;
+* `Runtime.catchHeapLimit (n, e)`: the next time a full collection leaves
+  more than `n` bytes live, `e` is raised. `n` is the program's own number
+  -- there is no default heap limit (D8) -- and must be below
+  `--heap-limit` where one is given; the call is false, and nothing armed,
+  where it is not, or where `n` is not positive.
+
+Each is true where the limit is caught, and:
+
+* **once**: the call arms the limit and passing it disarms it; a program
+  that wants the next calls again, in its handler, say;
+* **at a call**: the exception is raised at the next call, once the room
+  for the callee's frame is claimed and before the callee runs, as a
+  `raise` at the call would raise it -- the handlers, the frames and
+  `Runtime.trace` are that `raise`'s -- and never at a jump back. The
+  interpreters raise one that waits at a call's poll, and one that the
+  call's own claim of room passed right after the claim (`ROOM`,
+  `LIMIT_AT_CALL`); the code the JIT makes raises both at its call's room
+  check, whose slow path claims the room and then polls
+  (`jit_h_call_interrupt`), and claims a frame's own need there, as the
+  interpreter does (`ms_room_compared`), so that the stack grows, and
+  passes its limit, at the same call compiled and interpreted. A run counts
+  the same instructions under every engine (the JIT's oracle);
+* **with room for the handler**: a stack that passes its limit while it
+  is caught may take a reserve past it, an eighth of the limit and at least
+  256 KiB, in which what passed the limit finishes and the handler runs;
+  the reserve is given back -- the stack's three arrays shrunk to what is
+  in use -- where the raise lands below the limit, and at the call that
+  arms the limit again. A stack that passes the reserve too, or passes the
+  limit while it is not caught, ends the run with `stack overflow` and
+  status 2. While the soft heap limit is armed and what lives fits under
+  it, the heap's size is the soft limit -- grown to it and no further, or
+  brought back to it from a size it took past it before -- so that a full
+  collection comes as the live data reaches it; once it is passed the heap
+  grows as it would, to `--heap-limit`, which is the handler's room where
+  it is given;
+* **masked** as the user's interrupt is: under `Runtime.maskInterrupt
+  true` the exception waits, and `maskInterrupt false` raises it, before
+  an interrupt that waits too;
+* **kept by an image**: which limits are armed and which pending, the
+  stack's reserve, the soft limit and the two exceptions are in the image
+  (format 17), and the world started from it catches what its program
+  caught.
+
+The code of `runeopt` does not poll, so both calls are false in a program
+it made and the limits end its run as before ([native.md](native.md),
+*Interrupts*). Without the call nothing changes: a stack past its limit
+ends the run with `stack overflow`, a heap past `--heap-limit` with
+`heap limit exceeded`, status 2 both. `tests/lang`'s `rt.limit_stack`
+catches the stack's limit ten times, the last through a handler of `Div`
+at every level; `rt.limit_stack-once` ends with status 2 at a second
+overflow it did not arm the limit for; `rt.limit_heap` catches a soft heap
+limit seven times, once under the mask, and goes past it where it is not
+armed.
 
 ## The debugger
 

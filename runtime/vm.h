@@ -609,9 +609,24 @@ typedef struct VM {
        interrupt_mask is not 0, the polls leave it waiting. An image keeps
        the exception and the mask, and its world catches the interrupt
        again. */
-    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at */
+    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at; INTERRUPT_LIMIT */
     int interrupt_mask;
     Obj *interrupt_exn;
+    /* The limits a program catches (docs/runtime.md, Limits a program
+       catches; the lifting-limits roadmap's M7, D6 C): the stack's
+       (LIMIT_STACK, --stack-size) and a soft heap limit of its own
+       (LIMIT_HEAP, heap_soft bytes live after a full collection), each
+       armed by the program's call with the exception to raise
+       (rt_limit_stack, rt_limit_heap) and disarmed when it is passed, its
+       exception then pending until the next call's poll (vm_limit_raise),
+       the mask holding it as it holds the interrupt. limit_exn are roots;
+       an image keeps them, the bits and heap_soft. While the stack's is
+       pending or being handled, stack_lent: the stack may take a reserve
+       past --stack-size, given back once it is below the limit again. */
+    Obj *limit_exn[2];
+    int limit_armed, limit_pending;
+    size_t heap_soft;
+    int stack_lent;
     /* The raises that leave the code a REPL runs, for its :bt (the REPL
        roadmap's D22, its first stage): raise_mark is the number of
        handlers there were when the REPL marked its own (rt_raise_mark), 0
@@ -931,6 +946,20 @@ int vm_raise_loop(VM *vm);
 int vm_interrupt(VM *vm);                   /* the interrupt waiting raised, the VM exact (VM.interrupt) */
 /* whether a poll raises the interrupt: one waits, and the mask lets it */
 static inline int vm_interrupted(const VM *vm) { return (vm->interrupt & 1) && !vm->interrupt_mask; }
+/* The limits a program catches (VM.limit_exn): bit 4 of VM.interrupt says
+   that one is pending and not masked, so that the polls go to their slow
+   paths; VM.limit_pending says which. Only a call's poll raises one
+   (vm_limit_due), at the call once the callee's room is claimed and before
+   the callee runs -- where compiled code's call polls -- never a jump
+   back's. */
+#define INTERRUPT_LIMIT 4
+#define LIMIT_STACK 0
+#define LIMIT_HEAP 1
+static inline int vm_limit_due(const VM *vm) { return vm->limit_pending && !vm->interrupt_mask; }
+void vm_limit_passed(VM *vm, int k);         /* limit k passed: its exception pending, where the program armed it */
+int vm_limit_raise(VM *vm);                  /* the pending limit's exception raised (vm_limit_due), as RAISE raises */
+void vm_limit_rearm(VM *vm, int k, Obj *exn);   /* the program's call: limit k armed with exn (and the stack's reserve given back where it can be) */
+void vm_limit_mask(VM *vm, int masked);      /* the mask set: INTERRUPT_LIMIT cleared, or set again where a limit is pending */
 void vm_push_handler(VM *vm, uint32_t pc);
 void vm_start(VM *vm);                       /* the builtin exceptions, and function 0 called with () */
 void vm_cons(VM *vm);                        /* stack: ..., hd, tl  ->  ..., hd :: tl */

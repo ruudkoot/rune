@@ -925,7 +925,12 @@ struct
          {name = "any_check", arity = 1, ty = "'a -> 'a", effects = anything,
           doc = "Its argument, which a fatal error stops where it is a suspension or an indirection: what a compile with --check-casts puts after each cast whose result is no suspension, which says that the value is evaluated (docs/ir.md, Suspensions)."},
          {name = "thunk_selector", arity = 3, ty = "'a susp * 'b susp * int -> unit", effects = anything,
-          doc = "Wadler's rule (the haskell98 roadmap's D17, C): the first, the suspension of a selector a pattern binding of a lazy front end made, of field i, the third, of the tuple the second holds, marked a selector (THUNK_SELECTOR + i, runtime/value.h), which a collection gives that field of the tuple once the tuple is evaluated; nothing where the suspension is not unevaluated or its first capture is not the tuple. SML makes none; last, so that no other primitive's number moves."}]]
+          doc = "Wadler's rule (the haskell98 roadmap's D17, C): the first, the suspension of a selector a pattern binding of a lazy front end made, of field i, the third, of the tuple the second holds, marked a selector (THUNK_SELECTOR + i, runtime/value.h), which a collection gives that field of the tuple once the tuple is evaluated; nothing where the suspension is not unevaluated or its first capture is not the tuple. SML makes none; last, so that no other primitive's number moves."}],
+       group "the limits a program catches (the lifting-limits roadmap's M7, D6 C; docs/runtime.md, Limits a program catches)"
+        [{name = "rt_limit_stack", arity = 1, ty = "exn -> bool", effects = anything,
+          doc = "The next time the stack passes --stack-size, the exception given is raised at the next call, once its frame's room is claimed, rather than the run ending; once, the program arming it again; masked as the interrupt is. false in a program runeopt made, whose code does not poll."},
+         {name = "rt_limit_heap", arity = 2, ty = "int * exn -> bool", effects = anything,
+          doc = "The next time a full collection leaves more than n bytes live, the exception given is raised at the next call, once; the heap may grow past n, to --heap-limit. false, nothing armed, where n is not positive or not below --heap-limit, and in a program runeopt made."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

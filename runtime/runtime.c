@@ -69,6 +69,14 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
    without vm_init (one an image is read into) has the default. */
 #define STACK_LIMIT_DEFAULT ((size_t)1 << 30)   /* 1 GiB: 134 million values, the frames and handlers among them */
 static size_t stack_limit(const VM *vm) { return vm->stack_limit ? vm->stack_limit : STACK_LIMIT_DEFAULT; }
+/* The reserve a stack that passed its limit has while the program's
+   exception for it is pending and handled (VM.stack_lent): an eighth of
+   the limit, at least 256 KiB; and the bound with it */
+static size_t stack_reserve(const VM *vm) {
+    size_t r = stack_limit(vm) / 8;
+    return r < ((size_t)256 << 10) ? (size_t)256 << 10 : r;
+}
+static size_t stack_bound(const VM *vm) { return stack_limit(vm) + (vm->stack_lent ? stack_reserve(vm) : 0); }
 static size_t stack_bytes(const VM *vm) {
     return vm->stack_cap * sizeof(Value) + vm->frames_cap * sizeof(Frame) + vm->handlers_cap * sizeof(Handler);
 }
@@ -79,7 +87,7 @@ static size_t stack_bytes(const VM *vm) {
 static size_t stack_grown(const VM *vm, size_t cap, size_t first, size_t need, size_t size) {
     size_t ncap = cap ? cap : first;
     while (ncap < need) ncap *= 2;
-    size_t others = stack_bytes(vm) - cap * size, limit = stack_limit(vm);
+    size_t others = stack_bytes(vm) - cap * size, limit = stack_bound(vm);
     if (others > limit || need > (limit - others) / size) return 0;
     size_t most = (limit - others) / size;
     return ncap < most ? ncap : most;
@@ -91,14 +99,33 @@ void vm_limit(VM *vm, const char *message) {
     exit(2);
 }
 static void stack_overflow(VM *vm) {
-    fprintf(stderr, "runevm: stack overflow: the stack would exceed %zu bytes (--stack-size N raises the limit)\n", stack_limit(vm));
+    if (vm->stack_lent)
+        fprintf(stderr, "runevm: stack overflow: the stack would exceed %zu bytes and the reserve of %zu lent to its handler "
+                "(--stack-size N raises the limit)\n", stack_limit(vm), stack_bound(vm) - stack_limit(vm));
+    else
+        fprintf(stderr, "runevm: stack overflow: the stack would exceed %zu bytes (--stack-size N raises the limit)\n", stack_limit(vm));
     exit(2);
+}
+/* The capacity for need elements (stack_grown); where that passes the
+   limit and the program armed the stack's limit (rt_limit_stack), its
+   exception pending for the next call's poll and the reserve lent, in
+   which what passed the limit finishes and the handler runs (VM.stack_lent;
+   docs/runtime.md, Limits a program catches); else, or past the reserve
+   too, the end of the run as before. */
+static size_t stack_capacity(VM *vm, size_t cap, size_t first, size_t need, size_t size) {
+    size_t ncap = stack_grown(vm, cap, first, need, size);
+    if (!ncap && !vm->stack_lent && (vm->limit_armed & (1 << LIMIT_STACK))) {
+        vm->stack_lent = 1;
+        vm_limit_passed(vm, LIMIT_STACK);
+        ncap = stack_grown(vm, cap, first, need, size);
+    }
+    if (!ncap) stack_overflow(vm);
+    return ncap;
 }
 
 void vm_grow_stack(VM *vm, size_t need) {
     if (need <= vm->stack_cap) return;
-    size_t ncap = stack_grown(vm, vm->stack_cap, 1024, need, sizeof(Value));
-    if (!ncap) stack_overflow(vm);
+    size_t ncap = stack_capacity(vm, vm->stack_cap, 1024, need, sizeof(Value));
     Value *ns = realloc(vm->stack, ncap * sizeof(Value));
     if (!ns) { fprintf(stderr, "runevm: out of memory (stack)\n"); exit(2); }
     vm->stack = ns;
@@ -107,8 +134,7 @@ void vm_grow_stack(VM *vm, size_t need) {
 }
 
 void vm_grow_frames(VM *vm) {
-    size_t ncap = stack_grown(vm, vm->frames_cap, 256, vm->frames_cap + 1, sizeof(Frame));
-    if (!ncap) stack_overflow(vm);
+    size_t ncap = stack_capacity(vm, vm->frames_cap, 256, vm->frames_cap + 1, sizeof(Frame));
     Frame *nf = realloc(vm->frames, ncap * sizeof(Frame));
     if (!nf) { fprintf(stderr, "runevm: out of memory (frames)\n"); exit(2); }
     vm->frames = nf;
@@ -127,6 +153,112 @@ static void clean_written(VM *vm) {
 void vm_poll_soon(VM *vm) {
     if (!(vm->interrupt & 2) && vm->interrupt_mask) return;   /* held by the mask, which raises it as it goes */
     vm->stack_room = 0;
+}
+
+/* --- the limits a program catches (vm.h, VM.limit_exn; docs/runtime.md,
+   Limits a program catches; the lifting-limits roadmap's M7) --- */
+/* VM.interrupt's bits set and cleared beside the system's handler, which
+   writes the user's bit from a signal or a thread */
+static void interrupt_or(VM *vm, int bits) {
+#if defined(__GNUC__)
+    __atomic_fetch_or(&vm->interrupt, bits, __ATOMIC_SEQ_CST);
+#else
+    vm->interrupt |= bits;
+#endif
+}
+static void interrupt_and(VM *vm, int bits) {
+#if defined(__GNUC__)
+    __atomic_fetch_and(&vm->interrupt, bits, __ATOMIC_SEQ_CST);
+#else
+    vm->interrupt &= bits;
+#endif
+}
+/* limit k passed: where the program armed it, disarmed and its exception
+   pending, the polls of calls looking at it from now on unless the mask
+   holds it */
+void vm_limit_passed(VM *vm, int k) {
+    if (!(vm->limit_armed & (1 << k))) return;
+    vm->limit_armed &= ~(1 << k);
+    vm->limit_pending |= 1 << k;
+    if (!vm->interrupt_mask) {
+        interrupt_or(vm, INTERRUPT_LIMIT);
+        vm->stack_room = 0;   /* compiled code's calls see it at their room checks (vm.h, M6) */
+    }
+}
+/* the largest frame a function of the program makes, its registers or
+   locals and its deepest stack, with a header's words */
+static size_t largest_frame(const VM *vm) {
+    size_t most = 0;
+    for (uint32_t i = 0; i < vm->prog.nfuncs; i++) {
+        size_t f = (size_t)vm->prog.funcs[i].nlocals + vm->prog.funcs[i].maxstack;
+        if (f > most) most = f;
+    }
+    return most + 8;
+}
+/* an array of the stack made of cap elements of size bytes, at least
+   first, where it holds more and is not in use past that: the reserve's
+   memory given back */
+static void *stack_shrunk(void *a, size_t *capp, size_t used, size_t first, size_t size) {
+    size_t cap = used < first ? first : used;
+    if (cap >= *capp) return a;
+    void *n = realloc(a, cap * size);
+    if (!n) return a;   /* kept as it is: it is no larger than before */
+    *capp = cap;
+    return n;
+}
+/* The stack's reserve given back (VM.stack_lent) where what is in use --
+   the values to sp and the largest frame of the program past it, which no
+   running function's pushes pass; the frames; the handlers -- is below
+   the limit again: the three arrays made no larger than that, so that the
+   next to pass the limit is seen there, where they grow again. */
+static void stack_give_back(VM *vm) {
+    if (!vm->stack_lent) return;
+    size_t values = vm->sp + largest_frame(vm) + ROOM_SLACK;
+    size_t frames = vm->frames_cap ? (vm->frames_active ? vm->fp + 1 : 0) : 0;
+    size_t limit = stack_limit(vm);
+    if (values > limit / sizeof(Value) || frames > limit / sizeof(Frame) || vm->hp > limit / sizeof(Handler)
+        || values * sizeof(Value) + frames * sizeof(Frame) + vm->hp * sizeof(Handler) > limit) return;
+    vm->stack = stack_shrunk(vm->stack, &vm->stack_cap, values, 1024, sizeof(Value));
+    if (vm->stack_clean > vm->stack_cap) vm->stack_clean = vm->stack_cap;
+    if (vm->stack_room) vm->stack_room = vm_room(vm, vm->stack_clean);   /* the stack may have moved */
+    if (vm->frames_cap) vm->frames = stack_shrunk(vm->frames, &vm->frames_cap, frames, 256, sizeof(Frame));
+    if (vm->handlers_cap) vm->handlers = stack_shrunk(vm->handlers, &vm->handlers_cap, vm->hp, 64, sizeof(Handler));
+    vm->stack_lent = stack_bytes(vm) > limit;   /* (an array realloc would not shrink) */
+}
+/* The pending limit's exception raised at a call's poll (vm_limit_due), as
+   RAISE raises it: the stack's first; the stack's reserve given back where
+   the raise lands below the limit */
+int vm_limit_raise(VM *vm) {
+    int k = (vm->limit_pending & (1 << LIMIT_STACK)) ? LIMIT_STACK : LIMIT_HEAP;
+    vm->limit_pending &= ~(1 << k);
+    if (!vm->limit_pending) interrupt_and(vm, ~INTERRUPT_LIMIT);
+    Obj *e = vm->limit_exn[k];
+    if (!e) vm_fatal(vm, "a limit's exception with none to raise");
+    int r = vm_raise(vm, mk_ptr(e));
+    if (k == LIMIT_STACK) stack_give_back(vm);
+    return r;
+}
+/* the program's call (rt_limit_stack, rt_limit_heap): limit k armed with
+   exn, once; the stack's reserve given back where it can be */
+void vm_limit_rearm(VM *vm, int k, Obj *exn) {
+    vm->limit_exn[k] = exn;
+    vm->limit_armed |= 1 << k;
+    if (k == LIMIT_STACK) stack_give_back(vm);
+    else {
+        /* the heap's size brought back to the soft limit, or to what it
+           holds where that is more, so that the next full collection comes
+           there rather than where the heap grew to past the limit before
+           (runtime/gc/copy.c, grown): its size is the threshold of a
+           collection, and the copier's room, never less than what it holds */
+        size_t at = USED_STOCK(vm) > vm->heap_soft ? USED_STOCK(vm) : vm->heap_soft;
+        if (vm->gc.size > at) vm->gc.size = at;
+    }
+}
+/* the mask set (rt_interrupt_mask): a pending limit no longer makes the
+   polls slow while it holds it, and does again once it goes */
+void vm_limit_mask(VM *vm, int masked) {
+    if (masked) interrupt_and(vm, ~INTERRUPT_LIMIT);
+    else if (vm->limit_pending) { interrupt_or(vm, INTERRUPT_LIMIT); vm->stack_room = 0; }
 }
 void vm_claim_stack(VM *vm, size_t need) {
     vm_grow_stack(vm, need);
@@ -154,8 +286,7 @@ void vm_clean_stack(VM *vm) {
 
 void vm_push_handler(VM *vm, uint32_t pc) {
     if (vm->hp >= vm->handlers_cap) {
-        size_t ncap = stack_grown(vm, vm->handlers_cap, 64, vm->handlers_cap + 1, sizeof(Handler));
-        if (!ncap) stack_overflow(vm);
+        size_t ncap = stack_capacity(vm, vm->handlers_cap, 64, vm->handlers_cap + 1, sizeof(Handler));
         Handler *nh = realloc(vm->handlers, ncap * sizeof(Handler));
         if (!nh) { fprintf(stderr, "runevm: out of memory (handlers)\n"); exit(2); }
         vm->handlers = nh;
@@ -616,7 +747,8 @@ int vm_raise_loop(VM *vm) {
    raises it, from the instruction the VM is at. The flag is set by no
    handler but the one installed with the exception, so there is one. */
 int vm_interrupt(VM *vm) {
-    vm->interrupt = vm->dbg && vm->dbg->on ? 2 : 0;   /* the debugger's bit stays */
+    /* the debugger's bit stays, and a pending limit's (vm_limit_passed) */
+    vm->interrupt = (vm->dbg && vm->dbg->on ? 2 : 0) | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0);
     if (!vm->interrupt_exn) vm_fatal(vm, "an interrupt with no exception to raise");
     return vm_raise(vm, mk_ptr(vm->interrupt_exn));
 }

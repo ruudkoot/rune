@@ -308,6 +308,14 @@ engines poll at and native code does not. A program that loops without
 end in native code ends at Ctrl-C only as the system ends it, where it did
 not ask. `rt.interrupt_self` is left out of `make test-native` for it.
 
+The limits a program catches (`Runtime.catchStackLimit`,
+`Runtime.catchHeapLimit`; docs/runtime.md, *Limits a program catches*)
+are raised at a call's poll, which native code has none of: in a program
+`runeopt` made both calls are false, and the stack's limit ends the run
+with `stack overflow`, `--heap-limit` with `heap limit exceeded`, status 2,
+as where nothing was asked. `rt.limit_stack` and `rt.limit_heap` are left
+out of `make test-native` for it.
+
 ## Debug information
 
 A `.file` for each file of the `.rbc`, a `.loc` where each entry of its line

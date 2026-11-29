@@ -1604,6 +1604,9 @@ struct
   fun rt_interrupt_catch (_ : exn) = false
   fun rt_interrupt_mask (_ : bool) = false
   fun rt_interrupt_is (_ : exn) = false
+  (* a host's limits are its own: none is caught as an exception of the program's *)
+  fun rt_limit_stack (_ : exn) = false
+  fun rt_limit_heap (_ : int, _ : exn) = false
   (* a host has no debugger of Rune's VM *)
   fun rt_debug_hook (_ : int -> unit) = false
   fun rt_debug_mode (_ : int) = 0

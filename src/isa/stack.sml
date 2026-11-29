@@ -26,7 +26,9 @@ struct
        collector, a raise, a primitive, a frame pushed -- and RELOAD() takes
        it back after what may have changed it;
      * POLL() raises the user's interrupt where one waits (VM.interrupt),
-       at a jump back and a call, before either does anything;
+       at a call before it does anything, and a limit the program catches
+       that waits (vm_limit_due); POLL_BACK() the user's interrupt alone, at
+       a jump back;
      * FATAL(...) and EXPECT(v, kind, what) stop the program where it is.
      A shared body (sharedBody) is a function of runtime/stack/ops.h, which runeopt's
      code calls too, and is written against the VM itself (vm_push, vm_pop,
@@ -163,7 +165,7 @@ struct
         "PUSH(v);",
         "RETURN_TO(back);"],
      inst ("JUMP", [("o", Label)], (Fixed 0, 0), Jump, "Jump to absolute code offset o.")
-       ["if ((uint32_t)a < PC) { POLL(); }   /* a jump back is a loop's */",
+       ["if ((uint32_t)a < PC) { POLL_BACK(); }   /* a jump back is a loop's */",
         "JUMP_TO(a);"],
      inst ("JUMPIFNOT", [("o", Label)], (Fixed 1, 0), Branch, "Pop a bool; jump to o if it is false.")
        ["Value v = POP();",

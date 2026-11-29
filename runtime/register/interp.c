@@ -54,34 +54,43 @@
     } while (0)
 /* the user's interrupt, where one waits and the mask lets it, raised at
    this instruction as RAISE raises (VM.interrupt; D11): at a jump back and
-   at a call, before either does anything. The test is of the flag whole,
+   at a call, before either does anything -- and, at a call alone, a limit
+   the program catches (vm.h, INTERRUPT_LIMIT). The test is of the flag whole,
    as it was before the debugger, and what it found is the cold path's to
    tell (poll_slow): the interrupt raised, the mask's wait, or -- where the
    debugger makes the interrupt a pause, or has put debug mode on -- the
    instruction, len bytes back, left to the debug loop, uncounted. Not a
    do-while: NEXT is `continue` in the switch's loop. */
-#define POLL(len) \
+#define POLL_AT(len, call) \
     if (vm->interrupt) { \
         SYNC(); \
-        switch (poll_slow(vm, (len))) { \
+        switch (poll_slow(vm, (len), (call))) { \
         case 1: RELOAD(); RAISED(); NEXT; \
         case 2: return RUN_INTERP; \
         default: break; \
         } \
     } else (void)0
-/* 0: on (the mask holds the interrupt); 1: raised; 2: the VM at the
-   instruction's start for the debug loop (runtime/debug.c). Out of the
-   loops' way, so that their code is what it was. */
+/* a call's poll, which raises a limit the program catches too (vm_limit_due),
+   and a jump back's, which does not */
+#define POLL(len) POLL_AT((len), 1)
+#define POLL_BACK(len) POLL_AT((len), 0)
+/* 0: on (the mask holds the interrupt, or nothing a jump back raises
+   waits); 1: raised; 2: the VM at the instruction's start for the debug
+   loop (runtime/debug.c). Out of the loops' way, so that their code is
+   what it was. */
 #if defined(__GNUC__)
 __attribute__((noinline, cold))
 #endif
-static int poll_slow(VM *vm, uint32_t len) {
+static int poll_slow(VM *vm, uint32_t len, int call) {
     if (!(vm->interrupt & 2) && vm->interrupt_mask) return 0;
-    if ((vm->interrupt & 2) || (vm->dbg && vm->dbg->pauses && dbg_pause(vm))) {
+    if ((vm->interrupt & 2) || ((vm->interrupt & 1) && vm->dbg && vm->dbg->pauses && dbg_pause(vm))) {
         vm->pc -= len;
         vm->instructions--;
         return 2;
     }
+    /* a limit the program catches, at a call alone (vm_limit_due), first */
+    if (call && vm_limit_due(vm)) { vm_limit_raise(vm); return 1; }
+    if (!(vm->interrupt & 1)) return 0;
     vm_interrupt(vm);
     return 1;
 }

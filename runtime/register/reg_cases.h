@@ -419,7 +419,7 @@ CASE(JUMP) {
     count++;
     /* a jump back is a loop's: a poll, counted, and where the
        function has code, gone on in it (M6) */
-    if ((uint32_t)a < pc) { POLL(5); BACKWARD((uint32_t)a); }
+    if ((uint32_t)a < pc) { POLL_BACK(5); BACKWARD((uint32_t)a); }
     pc = (uint32_t)a;
     NEXT;
 }
@@ -536,7 +536,7 @@ CASE(TAILCALLK) {
     size_t top = vm->fp;
     size_t need = (size_t)(sp - vm->stack) + n;
     if (top + fn->nlocals + fn->maxstack > need) need = top + fn->nlocals + fn->maxstack;
-    if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); }
+    if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); LIMIT_AT_CALL(); }
     /* the arguments above the frame first, since they are its registers */
     Value *tmp = sp;
     for (uint32_t i = 0; i < n; i++) tmp[i] = R(LIST(i));
@@ -736,7 +736,7 @@ CASE(TAILCALLN) {
     size_t top = vm->fp;
     size_t need = (size_t)(sp - vm->stack) + n;
     if (top + fn->nlocals + fn->maxstack > need) need = top + fn->nlocals + fn->maxstack;
-    if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); c = val_ptr(R(a)); }
+    if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); c = val_ptr(R(a)); LIMIT_AT_CALL(); }
     /* the arguments above the frame first, since they are its registers */
     Value *tmp = sp;
     for (uint32_t i = 0; i < n; i++) tmp[i] = R(LIST(i));
