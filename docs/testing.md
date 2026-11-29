@@ -1751,6 +1751,145 @@ without one, and reports the most live data a collection completed with
 `--latency` adds the latency window at its 32-bit size, 50,000 messages.
 About half a minute.
 
+## The air-gap kit
+
+The kit is the test of what this machine cannot hold: strings past 4 GiB, arrays past 2^32 elements, byte arrays of
+a terabyte, and `Size` at those sizes ([plans/lifting-limits.md](plans/lifting-limits.md), E8 and M9). It is
+carried to the owner's air-gapped machine (Linux x86-64, 1.5 TB of RAM, RHEL 9.8 with glibc 2.34) as one tarball,
+run there with one command, and reports one line that the owner retypes. Its sources are `tools/airgap/`:
+
+| File | What it is |
+|---|---|
+| `big.sml` | the cases: one program, `big CASE SIZES`, which prints one line (`OK`, `SKIP`, `NO`, `EXN`) |
+| `run.sh` | the runner, POSIX sh: each case on each engine as its own process, under `ulimit -v`, `--heap-limit` and `timeout`, then the summary line |
+| `make-kit.sh` | the tarball: the Linux x86-64 part of `make dist`'s archive (`runtime/x86_64/runevm`, `lib/rune/rune.rbc`, `lib/basis`), `runevm-stack`, the case program in both bytecodes and as runeopt's native program, its source, and the manifest `KIT` (the digest of every file) |
+| `check-line.sh` | whether a retyped summary line's two check characters match it |
+| `test-kit.sh`, `expected` | `make test-airgap-kit`, and the line it expects |
+| `README.md` | the kit's instructions, shipped in it: the cases, the options, the codes of the summary |
+
+`make airgap-kit` writes `dist/rune-big-<version>.tar.gz` (about 3 MB), and `make test-airgap-kit` makes it, runs it
+here at 1/1024 of its sizes believing 4 GiB free (`run.sh --scale 1024 --mem-gb 4`), and holds its summary line,
+without the commit and the check characters, to the first line of `tools/airgap/expected` that is not a comment.
+That line is what the tree gives today: the cases that fail at today's limits are expected to fail, each with the
+milestone that changes it written above the line. A change that moves a case changes the line in the same commit,
+and says which cases moved; with the lifting-limits roadmap implemented it is `s1024 m4 49/49 F:- S:B02i:P` (B02
+tries each maxLen itself, above the 1.8 GiB it is given at that scale, and skips).
+
+Each case checks the maxLen it is about against its full-size target before it makes anything (`NO cap`, code `c`),
+so its verdict is the same at every scale: a build whose caps are below the targets fails there here, and one that
+lifted them can be tried at 1/1024. `run.sh --ignore-caps` drops that check, to try the cases themselves on
+today's caps. The cases write and read at the indices around 2^32 with values that differ between i and i mod 2^32,
+so a length or an index narrowed to 32 bits gives a wrong answer (`w`) rather than a pass. A pointer array past 2^32
+elements needs 40 GiB, so B07 and B11 run past 2^32 only on the owner's machine.
+
+The engines: `i` the register VM's interpreter (`runevm --jit=off`), `j` and `o` its JIT's tiers (`--jit=all`, every
+function compiled at load, and `--jit-tier=2`), `s` the stack VM, `n` runeopt's native program, made when the kit
+is made, since the machine it goes to has no C compiler. Every binary in the kit needs at most glibc 2.34
+(`runtime/sys/glibc_floor.h`; [building.md](building.md), *Distribution*): `make-kit.sh` refuses one that needs
+more and names the symbols. The VMs link `libgmp.so.10` (`AIRGAP_VM=bin/dist/runevm` links GMP in) and
+`libffi.so.8`, as the native program does; RHEL 9 has both.
+
+### Validating on the 1.5 TB machine
+
+Everything the lifting-limits roadmap says about objects larger than this machine holds stays unmeasured until the
+kit has run on the owner's machine. It is run once the milestones it tests have landed (M3 to M6, and M1 for B11),
+from the master they landed on, and again whenever a later change touches them.
+
+**Before it is carried.**
+1. Make the kit from that master: `make airgap-kit`. It stops if a binary needs a glibc newer than 2.34.
+2. Run it here first: `make test-airgap-kit`, which must pass with the line of `tools/airgap/expected` (all pass but
+   `S:B02i:P` with the roadmap implemented). Any other line is a bug to fix before the trip: the kit cannot be
+   debugged there.
+3. Check `KIT` in the tarball: its line `glibc-needs` says 2.34 or less.
+
+**What to carry:** one file, `rune-big-<version>.tar.gz`, on any medium. Nothing is built or installed there, and
+nothing needs the network or root.
+
+**What the owner checks first, on the machine:**
+
+```
+ldd --version | head -n 1                          # ldd (GNU libc) 2.34: at least KIT's glibc-needs
+grep -E '^(MemTotal|MemAvailable|SwapTotal):' /proc/meminfo
+df -h ~                                            # at least 10 GB free where the kit is unpacked
+ulimit -v                                          # unlimited
+cat /proc/sys/vm/overcommit_memory                 # 0 (the default) or 1
+cat /sys/kernel/mm/transparent_hugepage/enabled    # whatever it is: written down, not changed
+cat /proc/sys/vm/max_map_count
+ls /usr/lib64/libffi.so.8 /usr/lib64/libgmp.so.10 /usr/bin/timeout /usr/bin/sha256sum
+```
+
+- `MemAvailable` with the machine idle decides what runs: B09 (1 TiB) needs a heap limit of 1.30e12 bytes, so at
+  least 1,211 GiB available; B11 113.5 GiB; the rest less than 80 GiB. A case whose heap limit exceeds it is
+  skipped (`M`).
+- The disk: B10 writes a 4 GiB image and B12 a 4 GiB sparse file in `work/`.
+- `ulimit -v` must be `unlimited` or large: run.sh never asks for more than the shell has, so a limit of, say,
+  100 GB refuses B09's and B11's mappings (`m`, or `z` once a refused mapping raises `Size`).
+- `vm.overcommit_memory`: Rune reserves its mappings with `MAP_NORESERVE` (`runtime/sys/sys_posix.c`, `map_rw`),
+  which mode 2 (strict) ignores: then every mapping counts against `CommitLimit` (swap and half the RAM by default),
+  and B09 is refused. Mode 2 needs root to change (`sysctl vm.overcommit_memory=0`); if it stays, B09 fails with
+  `m` or `z`, and is read so.
+- Transparent huge pages change how fast the first touch of a huge object is, not what the cases compute; the
+  setting is recorded, not changed.
+- `vm.max_map_count` (65530 by default): each chunk is a mapping of its own, and the kernel merges neighbours only
+  where it can; a run with hundreds of thousands of chunks might reach it. B07 and B11 make the most; a failure
+  there with `m` and this count at its default is the first suspect.
+
+run.sh writes all of these into `work/run.log` itself.
+
+**The commands there:**
+
+```
+mkdir -p ~/rune-big && cd ~/rune-big
+tar xzf /media/usb/rune-big-VERSION.tar.gz
+cd rune-big-VERSION
+sed -n 's/^glibc-needs //p' KIT                    # 2.34 or less
+sh run.sh --only B00,B01                           # a few seconds: every engine starts and B01 passes
+sh run.sh 2>&1 | tee screen.txt                    # the run: one to two hours
+```
+
+Run it on an otherwise idle machine, as an ordinary user. An abort, a crash or a hang ends one case and the run
+goes on; nothing needs watching. If B09 is skipped with `M`, free memory and run `sh run.sh --only B09` alone.
+
+**How long it takes,** from the kit's runs here at 860 MB (at most 7 s each) scaled by size: B05 about 30 s an
+engine, B06 and B08 1 to 1.5 min, B07 1 to 2 min, B10 under a minute with the disk's speed, B11 about 2 min, B12
+30 s, B09 15 to 25 min, B02 up to 20 min where a maxLen of a terabyte fits; B01, B03, B04 and B13 seconds. About one
+to two hours in all for the 50 runs. The timeouts allow about four times these (B09 4,600 s, B07 640 s, B11
+1,300 s); every case at its timeout would be about ten hours.
+
+**What to send back:** the last line, retyped exactly, for example
+
+```
+RUNE-BIG 3f9c2e1a7 s1 m1348 49/50 F:B07n:w S:- #ka
+```
+
+It is 45 characters when everything passes (`50/50 F:- S:-`) and grows by about 9 for each failing group. On a
+second message, if asked: the three lines of one case from the log, `grep -A3 '== B07n' work/run.log`.
+
+**How it is read:**
+1. Check the line: `sh tools/airgap/check-line.sh 'THE LINE'` (the two characters after `#` are each byte times its
+   place, mod 1296, in base 36). A mismatch means a slip in copying: ask again before reading anything.
+2. Check the run: the version is the kit's; `s1`, a full-scale run; `m` at least 1,211 for B09 to have run; no `K:`
+   (no file of the kit changed).
+3. Read the failures (`F:case engines:code`; `*` is every engine the case ran on):
+
+| Code | Means | Where to look |
+|---|---|---|
+| `c` | a maxLen is below the case's target | the Basis's caps (lifting-limits D5, M5) |
+| `w` | a wrong answer: an index or offset past 2^32 wrapped, an equality wrong, a value lost | B05, B11: a length narrowed to 32 bits (lifting-limits E6, M6); B07: the cards of high indices (D4, M4); B10: the image format (M6) |
+| `z` | `Size` where none was expected, or not `Size` where it was | B05-B12: a cap below the maxLen (a primitive's literal left behind); B03, B04: lifting-limits M3 |
+| `e` | another exception | the log's stdout line names it |
+| `h`, `m` | the VM stopped at the heap limit, or out of memory (status 2) | B03, B04: M3; elsewhere a heap limit too small for the case, or a table that grew with the object |
+| `q` | the equality budget (status 2) | lifting-limits D1, M1 |
+| `o`, `f`, `a` | stack overflow, a fatal error (a VM bug), another status 2 | the log's stderr lines |
+| `k` | killed by a signal: a crash, or the kernel's OOM killer | a heap or address-space limit too high for the machine, or a crash past 2^32 |
+| `t` | the timeout | a pass in proportion to an object's size where there should be none |
+
+   Skips (`S:`): `M` memory, `D` disk, `E` an engine that cannot start there (glibc, libffi), `P` nothing the case
+   could try. `N:B10*:r`: B10 passed by refusing the image cleanly.
+4. Each case that passed turns the claims it covers from inferred into measured, with the kit's version; each
+   failure is a defect against the milestone the table names, and the kit is run there again after its fix. The
+   line is recorded in the roadmap's *At the close*.
+
 ## Windows text boundaries
 
 `make test-windows-text` is the focused Unicode and long-path suite, included
