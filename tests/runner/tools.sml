@@ -1233,14 +1233,27 @@ struct
          "val () = case fileOpen (hd (CommandLine.arguments ()), 0) of",
          "    NONE => print \"no file\\n\"",
          "  | SOME h => print ((Int.toString (size (readAll h)) handle Size => \"Size\") ^ \"\\n\")", ""]
+      (* /dev/zero tells no length (its end is 0), so a reader's readVec reads
+         it into a buffer grown as the bytes come: as many as asked, Size
+         where they cannot be held (under the 4 MiB limit), and then again *)
+      val zero = String.concatWith "\n"
+        ["val f = BinIO.openIn \"/dev/zero\"",
+         "fun try readVec n = Int.toString (Word8Vector.length (readVec n)) handle Size => \"Size\"",
+         "val () = case BinIO.StreamIO.getReader (BinIO.getInstream f) of",
+         "    (BinPrimIO.RD {readVec = SOME readVec, ...}, _) =>",
+         "      print (String.concatWith \" \" (map (try readVec) [100000, 6000000, 300000]) ^ \"\\n\")",
+         "  | _ => print \"no readVec\\n\"", ""]
     in
       if not (compile ("mapping", [], mapping)) then fail ("sizes: does not compile: " ^ firstLine (f "cerr"))
       else if not (compile ("whole", ["--allow-prim"], whole)) then fail ("sizes: the second does not compile: " ^ firstLine (f "cerr"))
+      else if not (compile ("zero", [], zero)) then fail ("sizes: the third does not compile: " ^ firstLine (f "cerr"))
       else
         (check ("unlimited, no request", vmRun (Subprocess.unlimited, [f "mapping.rbc"]) = 0
                                          andalso read (f "out") = " 250000 499500\n");
          check ("a mapping refused", vmRun (limited, [f "mapping.rbc", "ask"]) = 0
                                      andalso read (f "out") = "Size 0,Size 1,Size 2,Size 3,Size 4 250000 499500\n");
+         check ("a device read as it comes", vmRun (Subprocess.unlimited, ["--heap-limit", "4194304", f "zero.rbc"]) = 0
+                                             andalso read (f "out") = "100000 Size 300000\n");
          if exec {cmd = ["truncate", "-s", "4294967306", f "sparse"], dir = NONE, stdin = "", stdout = "", stderr = "", timeout = 60} <> 0
          then fail "sizes: cannot make a sparse file of 4294967306 bytes"
          else (check ("a whole read past a string", vmRun (Subprocess.unlimited, [f "whole.rbc", f "sparse"]) = 0

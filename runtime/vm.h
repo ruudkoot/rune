@@ -714,9 +714,9 @@ Obj *vm_string_from(VM *vm, const char *s, uint32_t len);
    vm_alloc, which ends the run instead. */
 Obj *vm_try_alloc(VM *vm, uint8_t kind, uint16_t contag, uint64_t len);
 /* whether an object of kind and len could be made now, the heap collected
-   first where its allocation would collect it; nothing made: for a
-   primitive that reads before it makes its string (posix_read), so that it
-   refuses before the read */
+   first where its allocation would collect it; nothing made: for a read of
+   a file that tells how many bytes it has left (file_read_vec, read_all in
+   runtime/prims.c), so that it refuses them before the read */
 int vm_try_room(VM *vm, uint8_t kind, uint64_t len);
 /* header and payload, rounded as the heap lays it out: inline, being asked
    of every object every collection visits */

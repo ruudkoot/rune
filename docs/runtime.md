@@ -225,7 +225,7 @@ the program's code are not in the heap.
 * `runevm --heap-limit N` caps the heap's size (at least 4096 bytes; no cap
   by default). At the cap the heap may be fuller than `--heap-fill` asks.
   What is live and one more object a primitive asks for not fitting -- an
-  array, a string, a vector, a read's buffer -- raises `Size` from that
+  array, a string, a vector, the bytes a read got -- raises `Size` from that
   primitive (*What a program may have*); what is live and one more of the
   objects no primitive asks for -- a tuple, a list's cell, a closure, the
   pieces an operation makes as it goes -- not fitting ends the run with
@@ -1044,21 +1044,33 @@ into at once, and stops at about 512 MiB, as the semispaces did
 Running out is a clean `runevm: out of memory`, not a hang.
 
 A primitive that makes an object of the size its arguments ask for -- an
-array, a vector, a string, a byte or real array, the result of a read or
-of concatenation -- refuses it before it does anything else and raises
+array, a vector, a string, a byte or real array, the result of
+concatenation -- refuses it before it does anything else and raises
 `Size`, the Basis's exception for "an aggregate whose size is too large",
 where the heap cannot hold it: past the largest object, past
 `--heap-limit` once a collection has made what room it could, or where the
-system refuses the mapping. A read asks before it reads (so the input is
-not consumed) where it knows how much it reads; a line, or a stream whose
-length cannot be told, that turns out longer than a string may be raises
-`Size` with what was read of it lost. The raise allocates nothing (the
-built-in exceptions are made once as a program begins) and comes from the
+system refuses the mapping. The raise allocates nothing (the built-in
+exceptions are made once as a program begins) and comes from the
 primitive's `PRIM`, where every engine can raise, so a handler sees what
 the program had made before the request. Everything else -- a tuple, a
 closure, a list's cells -- has no such point to raise at, and the heap's
 limit passed by it ends the run (*Stacks, calls and exceptions*, the exit
 statuses).
+
+A read is not such a request. Its count -- of `inputN`, a reader's
+`readVec`, `Posix.IO.readVec`, a socket's `recvVec` -- is the most the
+caller will take, and a short file gives what it has whatever the count,
+under `--heap-limit` or not. A read raises `Size` before it reads only
+for a count past `String.maxSize`, or where a file tells how many bytes it
+has left and those (no more than the count) cannot be held. Otherwise it
+reads into a buffer outside the heap, grown as the bytes come where it
+can read again, and raises `Size` only where what came cannot be held: a
+line or a file's rest longer than a string may be, past `--heap-limit`
+after a collection, or a mapping the system refuses. That is after the
+read. A file, or a descriptor, that can seek is put back where it was
+before the read, so nothing of it is consumed; what came from a pipe, a
+terminal or a socket cannot be given back and is lost with the raise. A
+buffer the system will not give ends the read short, as any read may be.
 
 There is no default `--heap-limit` (the lifting-limits roadmap's D8). Without
 one, on Linux, the heap's chunks are mapped without reserving the memory

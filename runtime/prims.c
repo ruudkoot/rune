@@ -61,10 +61,22 @@ static Obj *check_obj(VM *vm, Value v, int kind, const char *prim) {
    it before it does anything else: past its cap, or where the heap cannot
    hold it -- past the largest object, under --heap-limit after a
    collection, or a mapping the system refuses (vm_try_alloc) -- it raises
-   Size, from a PRIM, which every engine raises at, with nothing done. One
-   that reads first (posix_read, file_read_vec, term_read, a socket's
-   receive) asks the heap before the read (vm_try_room), and refuses a buffer
-   the system will not give the same way. */
+   Size, from a PRIM, which every engine raises at, with nothing done.
+
+   A read is not such a request: its n is the most the caller will take
+   (PrimIO's readVec, Posix.IO.readVec, inputN), not what it asks the heap
+   for, and a short file gives what it has whatever n is. So a read refuses
+   before it reads only an n past a string's longest (the Basis's Size),
+   and a file's bytes that cannot be held where it can tell how many there
+   are (file_read_vec, read_all: vm_try_room). Else it reads into a buffer
+   outside the heap (read_buffer, or one grown as the bytes come) and
+   raises Size only where the bytes that came cannot be held: past a
+   string's longest, under --heap-limit after a collection, or a mapping
+   the system refuses. That is after the read: a file or a descriptor that
+   seeks is put back where it was (read_undone, posix_read), and what came
+   from a pipe, a terminal or a socket is lost, for it cannot be given
+   back. A buffer the system will not give or grow ends the read short,
+   which a read may be. */
 #define MAX_STRING 1014845432
 
 enum { EXN_MATCH = 0, EXN_BIND, EXN_OVERFLOW, EXN_DIV, EXN_SUBSCRIPT, EXN_SIZE, EXN_CHR, EXN_DOMAIN };
@@ -88,6 +100,27 @@ static Obj *read_string(VM *vm, char *buf, size_t n) {
     if (s && n) memcpy(obj_bytes(s), buf, n);
     free(buf);
     return s;
+}
+/* A read's first buffer, where it does not know how much will come, and
+   what one read of a descriptor, a terminal or a socket gives where the
+   system will not give the n it asks for: it holds any datagram of IP. */
+#define READ_FIRST 65536
+/* The buffer of one read of at most *n bytes: a descriptor's, a
+   terminal's, a socket's, which one call of the system has to fill, for a
+   second may wait and a datagram's rest is lost. It is malloc's, not the
+   heap's, and the system commits its pages as the read fills them, so n
+   asks nothing of the heap and a short read costs what came. Where the
+   system will not give n bytes, a smaller buffer, *n lowered to it, as
+   small as READ_FIRST: a read may give fewer bytes than it asks. NULL where
+   not even that. */
+static char *read_buffer(int64_t *n) {
+    size_t want = *n ? (size_t)*n : 1;
+    for (;;) {
+        char *buf = malloc(want);
+        if (buf) { if ((int64_t)want < *n) *n = (int64_t)want; return buf; }
+        if (want <= READ_FIRST) return NULL;
+        want = want / 2 < READ_FIRST ? READ_FIRST : want / 2;
+    }
 }
 /* SOME v (allocates) */
 static Value mk_some(VM *vm, Value v) {
@@ -1080,14 +1113,20 @@ static int p_posix_read(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "posix_read");
     check_tag(vm, ARG(0), T_INT, "posix_read");
     int64_t n = val_imm(ARG(0));
-    if (n < 0 || n > MAX_STRING || !vm_try_room(vm, K_STRING, (uint64_t)n)) return raise_with(vm, 2, EXN_SIZE);
-    char *buf = malloc((size_t)n ? (size_t)n : 1);
+    if (n < 0 || n > MAX_STRING) return raise_with(vm, 2, EXN_SIZE);
+    char *buf = read_buffer(&n);
     if (!buf) return raise_with(vm, 2, EXN_SIZE);
-    int raised;
-    int64_t got = read_fd(vm, (int)val_imm(ARG(1)), buf, n, 2, &raised);
+    int fd = (int)val_imm(ARG(1)), raised;
+    int64_t got = read_fd(vm, fd, buf, n, 2, &raised);
     if (raised) { free(buf); return 1; }
-    Obj *s = vm_string_from(vm, buf, got < 0 ? 0 : (uint32_t)got);
-    free(buf);
+    if (got < 0) got = 0;
+    Obj *s = read_string(vm, buf, (size_t)got);
+    if (!s) {
+        /* what came is more than the heap holds: a descriptor that seeks
+           is put back before it, the bytes of one that does not are lost */
+        if (got) sys_lseek_fd(fd, -got, SEEK_CUR);
+        return raise_with(vm, 2, EXN_SIZE);
+    }
     return ret(vm, 2, mk_ptr(s));
 }
 
@@ -1513,11 +1552,13 @@ static int p_socket_sendto(VM *vm) {
     return ret(vm, 4, mk_int(k));
 }
 
-/* the buffer of a receive of n bytes; NULL, for Size before the receive,
-   where the string of them cannot be made or the buffer had */
-static char *receive_buffer(VM *vm, int64_t n) {
-    if (n < 0 || n > MAX_STRING || !vm_try_room(vm, K_STRING, (uint64_t)n)) return NULL;
-    return malloc((size_t)n ? (size_t)n : 1);
+/* the buffer of a receive of at most *n bytes (read_buffer); NULL, for
+   Size before the receive, where n is past a string's longest or not even
+   a small buffer can be had. What came and the heap cannot hold is Size
+   after it, the bytes lost. */
+static char *receive_buffer(int64_t *n) {
+    if (*n < 0 || *n > MAX_STRING) return NULL;
+    return read_buffer(n);
 }
 
 static int p_socket_recv(VM *vm) {
@@ -1525,11 +1566,11 @@ static int p_socket_recv(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "socket_recv");
     check_tag(vm, ARG(0), T_INT, "socket_recv");
     int64_t n = val_imm(ARG(1));
-    char *buf = receive_buffer(vm, n);
+    char *buf = receive_buffer(&n);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
     int64_t got = sys_recv((int)val_imm(ARG(2)), buf, n, (int)val_imm(ARG(0)));
-    Obj *s = vm_string_from(vm, buf, got < 0 ? 0 : (uint32_t)got);
-    free(buf);
+    Obj *s = read_string(vm, buf, got < 0 ? 0 : (size_t)got);
+    if (!s) return raise_with(vm, 3, EXN_SIZE);
     return ret(vm, 3, mk_ptr(s));
 }
 
@@ -1538,7 +1579,7 @@ static int p_socket_recvfrom(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "socket_recvfrom");
     check_tag(vm, ARG(0), T_INT, "socket_recvfrom");
     int64_t n = val_imm(ARG(1));
-    char *buf = receive_buffer(vm, n);
+    char *buf = receive_buffer(&n);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
     int64_t got = sys_recvfrom((int)val_imm(ARG(2)), buf, n, (int)val_imm(ARG(0)));
     if (got < 0) { free(buf); return push_int_list(vm, NULL, 0, 3); }
@@ -1546,9 +1587,10 @@ static int p_socket_recvfrom(VM *vm) {
     vm_push(vm, mk_nil());
     vm_push(vm, mk_ptr(vm_string_from(vm, sys_last_addr(), (uint32_t)sys_last_addr_len())));
     vm_cons(vm);
-    vm_push(vm, mk_ptr(vm_string_from(vm, buf, (uint32_t)got)));
+    Obj *s = read_string(vm, buf, (size_t)got);
+    if (!s) { vm_pop(vm); return raise_with(vm, 3, EXN_SIZE); }
+    vm_push(vm, mk_ptr(s));
     vm_cons(vm);
-    free(buf);
     Value l = vm_pop(vm);
     return ret(vm, 3, l);
 }
@@ -1957,23 +1999,34 @@ static int p_print_err(VM *vm) {
 }
 static int p_flush_out(VM *vm) { fflush(stdout); return ret(vm, 1, mk_unit()); }
 
+/* f put back by the n bytes a read took, where it seeks, before the read
+   raises Size: what came is more than the heap holds, or than a string
+   may. Where f does not seek (a pipe, a terminal), the bytes are lost. */
+static int read_undone(VM *vm, FILE *f, size_t n, int arity) {
+    int64_t at = n ? sys_ftell(f) : -1;
+    if (at >= (int64_t)n) sys_fseek(f, at - (int64_t)n, SEEK_SET);
+    return raise_with(vm, arity, EXN_SIZE);
+}
+
 /* Read one line (including its newline) from f; a final line without a
    newline gets one (Basis). Pops `arity` arguments, pushes string option.
-   A line longer than a string may be is Size, what was read of it lost. */
+   A line longer than a string may be, or than the heap holds, is Size
+   (read_undone). */
 static int read_line(VM *vm, FILE *f, int arity) {
     size_t cap = 128, n = 0;
     char *buf = malloc(cap);
     if (!buf) return raise_with(vm, arity, EXN_SIZE);
     int c;
     while ((c = fgetc(f)) != EOF) {
-        if (n + 1 >= cap && !(buf = read_grown(buf, &cap))) return raise_with(vm, arity, EXN_SIZE);
+        if (n + 1 >= cap && !(buf = read_grown(buf, &cap))) return read_undone(vm, f, n + 1, arity);
         buf[n++] = (char)c;
         if (c == '\n') break;
     }
     if (n == 0) { free(buf); return ret(vm, arity, mk_con0(0)); }
+    size_t took = n;
     if (buf[n - 1] != '\n') buf[n++] = '\n';
     Obj *s = read_string(vm, buf, n);
-    if (!s) return raise_with(vm, arity, EXN_SIZE);
+    if (!s) return read_undone(vm, f, took, arity);
     Value r = mk_some(vm, mk_ptr(s));
     return ret(vm, arity, r);
 }
@@ -1988,8 +2041,7 @@ static int64_t file_left(FILE *f) {
 }
 /* Read the rest of f into a string. More than a string may hold, or than
    the heap can make, is Size: before anything is read where f is a file
-   whose length can be told, else once the string is passed, what was read
-   lost. */
+   whose length can be told, else once the bytes are read (read_undone). */
 static int read_all(VM *vm, FILE *f, int arity) {
     int64_t left = file_left(f);
     if (left > MAX_STRING || (left > 0 && !vm_try_room(vm, K_STRING, (uint64_t)left))) return raise_with(vm, arity, EXN_SIZE);
@@ -1999,10 +2051,10 @@ static int read_all(VM *vm, FILE *f, int arity) {
     size_t k;
     while ((k = fread(buf + n, 1, cap - n, f)) > 0) {
         n += k;
-        if (n == cap && !(buf = read_grown(buf, &cap))) return raise_with(vm, arity, EXN_SIZE);
+        if (n == cap && !(buf = read_grown(buf, &cap))) return read_undone(vm, f, n, arity);
     }
     Obj *s = read_string(vm, buf, n);
-    if (!s) return raise_with(vm, arity, EXN_SIZE);
+    if (!s) return read_undone(vm, f, n, arity);
     return ret(vm, arity, mk_ptr(s));
 }
 static int p_input_line(VM *vm) { return read_line(vm, stdin, 1); }
@@ -2108,9 +2160,6 @@ static int p_file_read_vec(VM *vm) {
     int64_t n = val_imm(ARG(0));
     if (n < 0 || n > MAX_STRING) return raise_with(vm, 2, EXN_SIZE);
     if (!f) return ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
-    if (!vm_try_room(vm, K_STRING, (uint64_t)n)) return raise_with(vm, 2, EXN_SIZE);
-    char *buf = malloc((size_t)n ? (size_t)n : 1);
-    if (!buf) return raise_with(vm, 2, EXN_SIZE);
     file_turn(vm, ARG(1), FILE_READ);
     /* at most n bytes, waiting for one (PrimIO's readVec): a file's from
        its buffer; a pipe's or a terminal's -- no position -- by one read of
@@ -2119,15 +2168,46 @@ static int p_file_read_vec(VM *vm) {
        (the library reads with this alone), whose buffer stays empty. A
        Windows console tells a position (its C runtime's ftell answers 0),
        so a terminal is asked for by name. */
-    size_t got;
-    if (n > 0 && (sys_ftell(f) < 0 || sys_isatty(sys_fileno(f)))) {
+    int64_t here = sys_ftell(f);
+    if (n > 0 && (here < 0 || sys_isatty(sys_fileno(f)))) {
+        char *buf = read_buffer(&n);
+        if (!buf) return raise_with(vm, 2, EXN_SIZE);
         int raised;
         int64_t k = read_fd(vm, sys_fileno(f), buf, n, 2, &raised);
         if (raised) { free(buf); return 1; }
-        got = k < 0 ? 0 : (size_t)k;
-    } else got = fread(buf, 1, (size_t)n, f);
-    Obj *s = vm_string_from(vm, buf, (uint32_t)got);
-    free(buf);
+        /* what came and the heap cannot hold is lost: a pipe cannot be
+           put back (read_undone) */
+        Obj *s = read_string(vm, buf, k < 0 ? 0 : (size_t)k);
+        if (!s) return raise_with(vm, 2, EXN_SIZE);
+        return ret(vm, 2, mk_ptr(s));
+    }
+    /* A file: n is what the caller will take, not what the file has, so
+       the heap is asked for the bytes there are. Where n is more than a
+       first buffer and the file tells what it has left, n comes down to
+       that -- a file that grows gives the rest to the next read -- and the
+       heap is asked for it before the read. Else (a device, the end of the
+       file) the buffer grows as the bytes come. A buffer the system will
+       not give or grow ends the read short. Bytes read that the heap then
+       cannot hold are Size, the file put back (read_undone). */
+    int64_t left = n > READ_FIRST ? file_left(f) : -1;
+    if (left > 0 && left < n) n = left;
+    if (left > 0 && !vm_try_room(vm, K_STRING, (uint64_t)n)) return raise_with(vm, 2, EXN_SIZE);
+    size_t want = (size_t)n, cap = left > 0 || want < READ_FIRST ? want : READ_FIRST, got = 0, k;
+    char *buf = malloc(cap ? cap : 1);
+    if (!buf && cap > READ_FIRST) buf = malloc(cap = READ_FIRST);
+    if (!buf) return raise_with(vm, 2, EXN_SIZE);
+    while (got < want && (k = fread(buf + got, 1, cap - got, f)) > 0) {
+        got += k;
+        if (got == cap && got < want) {
+            size_t more = cap > want / 2 ? want : cap * 2;
+            char *grown = realloc(buf, more);
+            if (!grown) break;
+            buf = grown;
+            cap = more;
+        }
+    }
+    Obj *s = read_string(vm, buf, got);
+    if (!s) return read_undone(vm, f, got, 2);
     return ret(vm, 2, mk_ptr(s));
 }
 
@@ -3118,8 +3198,8 @@ static int p_term_read(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "term_read");
     check_tag(vm, ARG(0), T_INT, "term_read");
     int64_t n = val_imm(ARG(1));
-    if (n < 0 || n > MAX_STRING || !vm_try_room(vm, K_STRING, (uint64_t)n)) return raise_with(vm, 3, EXN_SIZE);
-    char *buf = malloc((size_t)n ? (size_t)n : 1);
+    if (n < 0 || n > MAX_STRING) return raise_with(vm, 3, EXN_SIZE);
+    char *buf = read_buffer(&n);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
     int64_t got = n == 0 ? 0 : sys_term_read((int)val_imm(ARG(2)), buf, n, val_imm(ARG(0)));
     if (got == 0 && vm_interrupted(vm)) {
@@ -3132,8 +3212,9 @@ static int p_term_read(VM *vm) {
         if (got == -2) sys_set_errno(0);
         return ret(vm, 3, mk_con0(0));
     }
-    Obj *str = vm_string_from(vm, buf, (uint32_t)got);
-    free(buf);
+    /* what was typed and the heap cannot hold is lost */
+    Obj *str = read_string(vm, buf, (size_t)got);
+    if (!str) return raise_with(vm, 3, EXN_SIZE);
     return ret(vm, 3, mk_some(vm, mk_ptr(str)));
 }
 

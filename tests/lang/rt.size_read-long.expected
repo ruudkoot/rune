@@ -1,0 +1,8 @@
+readVec 50000000: Size
+readVec 6000000: Size
+readVec past maxSize: Size
+readVec, then: true
+Posix.IO.readVec 50000000: Size
+at: 0
+Posix.IO.readVec, then: true
+in pieces: 6 of 6000000
