@@ -492,7 +492,7 @@ sample of five. The phase where a collection occurs includes its time.
 ### MLton's compiler compiled by Rune
 
 MLton `5fe943391`, prepared with `bin/rune-build setup-mlton`
-(606 files), compiled with `--type-work=1000000000 --pass-stats`.
+(606 files), compiled with `--pass-stats`.
 Rune runs at tier 2. The second column runs the same Rune compiler
 sources built by MLton. Each measurement is one run. The unit
 compilation uses `--units --no-cache`.
@@ -596,7 +596,7 @@ Build `bin/rune.stack.rbc`, `bin/runedoc.stack.rbc`, `bin/rune-measure`,
 | Rune’s benchmark suite | `bin/rune-measure benchmarks time --profile normal --samples 3 --configs rune,native:mlton,native:smlnj-legacy,native:polyml --filter =NAME`, for each of the first 258 normal-profile workloads |
 | The compiler’s builds | `bin/rune-measure perf-cycles --runs 5 --configs rune,jit-baseline,jit-off,stack,opt,mlton,polyml,mlkit,smlnj-legacy,smlnj32,smlnj-dev WORKLOAD`, with `compile-hello`, `compile-sigs`, or `bootstrap` |
 | Compiler phases | `bin/rune-measure perf-units --runs 5 --configs tier2,mlton,polyml phases` |
-| Rune compiling MLton | `bin/rune-build setup-mlton DIR` prepares the pinned source list. The whole and unit runs use that list and `--type-work=1000000000 --pass-stats`. |
+| Rune compiling MLton | `bin/rune-build setup-mlton DIR` prepares the pinned source list. The whole and unit runs use that list and `--pass-stats`. |
 | HOL4 theories | `bin/rune-measure hol-theory HOL THEORY --runs 3`, for each build and theory |
 | HOL4 kernel | `perf stat -e cycles:u,instructions:u -- bin/rune-measure hol-kernel HOL`, five times for each build |
 | HOL4 kernel profile | Run `perf record -e cycles:u` with `RUNEVM_OPTS=--jit-perf-map` over the kernel command, then pass `perf script -F period,ip,sym,dso` output to `bin/rune-measure perf-groups`. |
