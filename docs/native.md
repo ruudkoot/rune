@@ -302,8 +302,8 @@ order.
 
 Native code does not look at the user's interrupt: a program that asked
 for it with `Runtime.catchInterrupt` (docs/runtime.md, *Interrupts*) gets
-it where it masks and unmasks it, and in a read from a terminal, which are
-the runtime's own, and not at a jump back or a call, which the VM's
+it where it masks and unmasks it, in a read from a terminal and in the walk
+of `=`, which are the runtime's own, and not at a jump back or a call, which the VM's
 engines poll at and native code does not. A program that loops without
 end in native code ends at Ctrl-C only as the system ends it, where it did
 not ask. `rt.interrupt_self` is left out of `make test-native` for it.

@@ -1193,8 +1193,10 @@ does.
   them: identity first, in a wrapper small enough to be put where it is
   called, then in a worker the tags, then each field by its own type --
   `imm_eq`, `ptr_eq`, `string_eq`, the function of its type, or `poly_eq`
-  where the type is not known. Such a comparison is compiled code: the
-  limit of `--equality-work` on the runtime's walk does not stop it. A type
+  where the type is not known. Such a comparison is compiled code: the cap
+  of `--equality-work` on the runtime's walk does not stop it, and it walks
+  every path of a value whose parts are shared, which the runtime's walk does
+  not (docs/bytecode.md). A type
   of more than 256 nodes as a tree (`Simplify.eqBound`) has no function,
   and its `=` is `poly_eq`: a datatype whose constructor takes it at a
   bigger type, a non-uniform one, has a new type at each level, and

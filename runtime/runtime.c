@@ -168,16 +168,198 @@ void vm_cons(VM *vm) {
 }
 
 /* --- structural equality --- */
-int values_equal(VM *vm, Value a, Value b) {
-    typedef struct { Obj *x, *y; uint32_t next; } Pending;
-    Pending local[32], *pending = local;
-    size_t count = 0, capacity = 32, steps = 0;
-    size_t limit = vm->equality_work ? vm->equality_work : 1000000;
+/* `=` where the program cannot decide it in line (docs/bytecode.md,
+   poly_eq): a walk of the two values in step, depth first. Of a pair of
+   objects whose fields it compares, the first fields are next and the pair
+   waits on a worklist (`pending`) for the others, so that a list's tail, or
+   a chain through last fields, costs no entry. It ends: what it follows is
+   immutable and so acyclic -- a cycle passes through a ref, an array or a
+   closure, which compare by address -- and it follows nothing else (a
+   suspension or an indirection is equal to itself alone). It has no budget
+   unless --equality-work gives one (VM.equality_work, 0 for none). The
+   worklist grows as the values nest in their first fields (a list built by
+   snoc, a left-nested application), on the C heap, outside --heap-limit; a
+   worklist or a table that cannot grow ends the run as a limit (vm_limit),
+   not as a VM in the wrong.
+
+   A tree takes the walk time in its size, but values that share take it
+   time in their size as trees, which may be exponential in their size in
+   the heap (Node (t, t), n deep: 2^n pairs). So past its first EQ_PLAIN
+   steps the walk remembers the pairs of objects it compares, as Adams and
+   Dybvig's union-find (Efficient nondestructive equality checking for trees
+   and graphs, ICFP 2008; Chez Scheme's equal?): the two objects of a pair
+   whose fields it is to compare are made one class, and a pair already of
+   one class is taken as equal and not walked again. A lookup costs more
+   than a step, so the walk alternates: EQ_MERGES merges remembered, then
+   EQ_FAST steps that remember nothing, and again; a pair found of one class
+   begins the merges again. Chez draws the second stretch at random; a fixed
+   schedule keeps the work, and --count, the same from run to run. The steps
+   that remember nothing are at most EQ_FAST for every EQ_MERGES merges, and
+   the merges at most the objects reached, so a comparison takes time about
+   linear in the objects of its values in the heap; it also ends on a cyclic
+   value, which only an unsafe cast can make.
+
+   The answer is the plain walk's. A pair the walk reaches, it reaches by
+   one path in both values, so a pair that differs is a difference, and
+   false is right whatever was skipped; union-find only ever skips. Where
+   the answer is true, take the equivalence that every pair whose fields
+   the walk compared generates, merged or not: each pair in it was compared
+   field by field, or is in a class with pairs that were (a skipped pair's
+   class is made of merged pairs, and a merged pair is compared), and each
+   field pair of a compared pair matched -- as immediates, as strings, by
+   identity -- or is in the equivalence itself. Matching in kind,
+   constructor and length is transitive, so the equivalence is a
+   bisimulation; on acyclic values bisimilar is equal, by induction on
+   their height, and the two values are in it.
+
+   Every EQ_POLL steps the walk reads the user's interrupt: where the
+   program asked for it to be raised (Runtime.catchInterrupt) and the mask
+   does not hold it, the walk gives up, -1, and the primitive raises it
+   (p_poly_eq; compiled code calls the primitive for it, jit/emit.c), as a
+   read from a terminal that the interrupt cut short does. Nothing here
+   allocates on the heap, so no collection moves an object while the table
+   keys on its address (docs/plans/lifting-limits.md, D1). */
+#define EQ_PLAIN ((size_t)1 << 20)   /* steps before the walk remembers: every comparison of E1's workloads ends in them */
+#define EQ_MERGES 20                 /* merges remembered in a stretch */
+#define EQ_FAST 4000                 /* steps that remember nothing between those stretches */
+#define EQ_POLL ((size_t)1 << 16)    /* steps between reads of the user's interrupt; EQ_PLAIN is a multiple */
+_Static_assert(EQ_PLAIN % EQ_POLL == 0, "the plain walk ends at a step it reads the interrupt at");
+
+typedef struct { Obj *key; uint32_t node; } EqSlot;
+typedef struct { uint32_t parent, size; } EqNode;
+/* the classes of the objects remembered: an object's node by its address
+   (open addressing, at most half full), and the nodes as a forest */
+typedef struct {
+    EqSlot *slots; size_t mask, used;
+    EqNode *nodes; size_t nnodes, nodecap;
+    int merges;   /* merges left before the next stretch that remembers nothing */
+} EqClasses;
+static size_t eq_hash(const Obj *o, size_t mask) {
+    uint64_t h = (uint64_t)(uintptr_t)o * 0x9E3779B97F4A7C15ull;
+    return (size_t)(h >> 29) & mask;
+}
+static void eq_free(EqClasses *c) { if (c->slots) { free(c->slots); free(c->nodes); } }   /* the nodes come after the slots */
+/* the slot of o, empty where o has none */
+static EqSlot *eq_slot(EqClasses *c, const Obj *o) {
+    size_t i = eq_hash(o, c->mask);
+    while (c->slots[i].key && c->slots[i].key != o) i = (i + 1) & c->mask;
+    return &c->slots[i];
+}
+static int eq_grow(EqClasses *c) {
+    size_t cap = c->slots ? 2 * (c->mask + 1) : 1024;
+    EqSlot *old = c->slots, *grown = cap <= SIZE_MAX / sizeof(EqSlot) ? calloc(cap, sizeof(EqSlot)) : NULL;
+    if (!grown) return 0;
+    size_t oldcap = old ? c->mask + 1 : 0;
+    c->slots = grown;
+    c->mask = cap - 1;
+    for (size_t i = 0; i < oldcap; i++)
+        if (old[i].key) *eq_slot(c, old[i].key) = old[i];
+    free(old);
+    return 1;
+}
+static uint32_t eq_new_node(EqClasses *c, int *ok) {
+    if (c->nnodes == c->nodecap) {
+        size_t cap = c->nodecap ? 2 * c->nodecap : 1024;
+        EqNode *grown = cap <= UINT32_MAX ? realloc(c->nodes, cap * sizeof(EqNode)) : NULL;
+        if (!grown) { *ok = 0; return 0; }
+        c->nodes = grown;
+        c->nodecap = cap;
+    }
+    uint32_t n = (uint32_t)c->nnodes++;
+    c->nodes[n] = (EqNode){ n, 1 };
+    return n;
+}
+/* the root of n's class, the path to it split on the way */
+static uint32_t eq_find(EqClasses *c, uint32_t n) {
+    while (c->nodes[n].parent != n) {
+        uint32_t next = c->nodes[n].parent;
+        c->nodes[n].parent = c->nodes[next].parent;
+        n = next;
+    }
+    return n;
+}
+/* the node of o; where o has none, made one of the class whose root is
+   join, or of a class of its own where join is UINT32_MAX: *fresh says
+   which */
+static uint32_t eq_node_of(EqClasses *c, Obj *o, uint32_t join, int *fresh, int *ok) {
+    if (2 * (c->used + 1) > c->mask + 1 && !eq_grow(c)) { *ok = 0; return 0; }
+    EqSlot *s = eq_slot(c, o);
+    if (s->key) { *fresh = 0; return s->node; }
+    *fresh = 1;
+    uint32_t n = join != UINT32_MAX ? join : eq_new_node(c, ok);
+    if (!*ok) return 0;
+    if (join != UINT32_MAX) c->nodes[join].size++;
+    s->key = o;
+    s->node = n;
+    c->used++;
+    return n;
+}
+/* whether x and y were of one class already (1), or are made one now (0) */
+static int eq_same(EqClasses *c, Obj *x, Obj *y, int *ok) {
+    int fx, fy;
+    uint32_t nx = eq_node_of(c, x, UINT32_MAX, &fx, ok);
+    if (!*ok) return 0;
+    uint32_t rx = eq_find(c, nx);
+    uint32_t ny = eq_node_of(c, y, rx, &fy, ok);
+    if (!*ok || fy) return 0;   /* y joined x's class */
+    uint32_t ry = eq_find(c, ny);
+    if (rx == ry) return !fx;
+    if (c->nodes[rx].size < c->nodes[ry].size) { uint32_t t = rx; rx = ry; ry = t; }
+    c->nodes[ry].parent = rx;
+    c->nodes[rx].size += c->nodes[ry].size;
+    return 0;
+}
+
+/* a pair waiting for its fields after the first, and the index of its
+   next: 32 bits, as a length is (obj_len, obj_field), which it never
+   passes. It widens with them (docs/plans/lifting-limits.md, M6): 64 bits
+   now, or pointers to the fields, would cost the walk four instructions a
+   comparison, 1.2% of a benchmark that compares much, and buy nothing. */
+typedef struct { Obj *x, *y; uint32_t next; } EqPending;
+/* the worklist doubled, or NULL where it cannot be */
+static EqPending *eq_grown(EqPending *pending, EqPending *local, size_t count, size_t capacity) {
+    size_t cap = capacity * 2;
+    EqPending *grown = cap <= SIZE_MAX / sizeof(EqPending) ? malloc(cap * sizeof(EqPending)) : NULL;
+    if (!grown) return NULL;
+    memcpy(grown, pending, count * sizeof(EqPending));
+    if (pending != local) free(pending);
+    return grown;
+}
+static void eq_stop(VM *vm, EqPending *pending, EqPending *local, EqClasses *classes, const char *message) {
+    if (pending != local) free(pending);
+    if (classes) eq_free(classes);
+    vm_limit(vm, message);
+}
+#define EQ_WORK_LIMIT "equality work limit exceeded"
+#define EQ_NESTED "out of memory for the worklist of an equality (values nested too deep)"
+#define EQ_SHARED "out of memory for the table of an equality (values that share too much)"
+/* the step at which the walk next stops to look: its next read of the
+   interrupt, or the cap where that comes first */
+static size_t eq_next_stop(size_t steps, size_t limit) {
+    size_t poll = steps + EQ_POLL;
+    return poll < limit ? poll : limit;
+}
+
+/* The walk past its first EQ_PLAIN steps, from where it stopped (a and b
+   next, the worklist as it was): values_equal's loop, but that at a pair of
+   objects whose fields it is to compare it asks the schedule, and, where
+   the schedule remembers, the classes. Out of line, so that the plain walk
+   keeps its registers (E2: inlined, it cost a benchmark 0.555%). */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static int eq_remembering(VM *vm, Value a, Value b, EqPending *pending, EqPending *local, size_t count,
+                          size_t capacity, size_t steps, size_t limit) {
+    EqClasses classes = { 0 };
+    size_t turn = steps;   /* the step at which the schedule is next asked: remembering from here */
+    size_t stop = eq_next_stop(steps, limit);
+    classes.merges = EQ_MERGES;
     int equal = 0;
     for (;;) {
-        if (steps == limit) {
-            if (pending != local) free(pending);
-            vm_limit(vm, "equality work limit exceeded");
+        if (steps == stop) {
+            if (steps == limit) eq_stop(vm, pending, local, &classes, EQ_WORK_LIMIT);
+            if (vm_interrupted(vm)) { equal = -1; goto done; }
+            stop = eq_next_stop(steps, limit);
         }
         steps++;
         if (val_tag(a) != val_tag(b)) break;
@@ -208,24 +390,21 @@ int values_equal(VM *vm, Value a, Value b) {
             case K_TUPLE: case K_EXN:
                 if (obj_len(x) != obj_len(y)) goto done;
                 if (obj_len(x) == 0) goto matched;
+                if (steps >= turn) {   /* remembering: a stretch of EQ_MERGES merges */
+                    int ok = 1, same = eq_same(&classes, x, y, &ok);
+                    if (!ok) eq_stop(vm, pending, local, &classes, EQ_SHARED);
+                    if (same) { classes.merges = EQ_MERGES; goto matched; }
+                    if (--classes.merges == 0) { classes.merges = EQ_MERGES; turn = steps + EQ_FAST; }
+                    else turn = steps;
+                }
                 if (obj_len(x) > 1) {
-                    if (count == 65536) {
-                        if (pending != local) free(pending);
-                        vm_limit(vm, "equality exceeds 65536 pending comparisons");
-                    }
                     if (count == capacity) {
-                        size_t cap = capacity * 2;
-                        Pending *grown = malloc(cap * sizeof(Pending));
-                        if (!grown) {
-                            if (pending != local) free(pending);
-                            vm_fatal(vm, "out of memory comparing values");
-                        }
-                        memcpy(grown, pending, count * sizeof(Pending));
-                        if (pending != local) free(pending);
+                        EqPending *grown = eq_grown(pending, local, count, capacity);
+                        if (!grown) eq_stop(vm, pending, local, &classes, EQ_NESTED);
                         pending = grown;
-                        capacity = cap;
+                        capacity *= 2;
                     }
-                    pending[count++] = (Pending){ x, y, 1 };
+                    pending[count++] = (EqPending){ x, y, 1 };
                 }
                 a = obj_field(x, 0);
                 b = obj_field(y, 0);
@@ -237,7 +416,84 @@ int values_equal(VM *vm, Value a, Value b) {
         }
 matched:
         if (count == 0) { equal = 1; break; }
-        Pending *p = &pending[count - 1];
+        EqPending *p = &pending[count - 1];
+        a = obj_field(p->x, p->next);
+        b = obj_field(p->y, p->next);
+        p->next++;
+        if (p->next == obj_len(p->x)) count--;
+    }
+done:
+    if (pending != local) free(pending);
+    eq_free(&classes);
+    return equal;
+}
+int values_equal(VM *vm, Value a, Value b) {
+    EqPending local[32], *pending = local;
+    size_t count = 0, capacity = 32;
+    size_t limit = vm->equality_work ? vm->equality_work : SIZE_MAX;
+    /* the step at which the walk next stops to look, and the steps left
+       until then: one register counts down, so that a step costs what it
+       did with a budget */
+    size_t mark = eq_next_stop(0, limit), left = mark;
+    int equal = 0;
+    for (;;) {
+        if (left == 0) {
+            if (mark == limit) eq_stop(vm, pending, local, NULL, EQ_WORK_LIMIT);
+            if (vm_interrupted(vm)) { equal = -1; goto done; }
+            if (mark == EQ_PLAIN) return eq_remembering(vm, a, b, pending, local, count, capacity, mark, limit);
+            size_t next = eq_next_stop(mark, limit);
+            left = next - mark;
+            mark = next;
+        }
+        left--;
+        if (val_tag(a) != val_tag(b)) break;
+        switch (val_tag(a)) {
+        case T_UNIT: goto matched;
+        case T_INT: case T_CHAR: case T_CON0:
+            if (!val_same_imm(a, b)) goto done;
+            goto matched;
+        case T_WORD:
+            if (val_word(a) != val_word(b)) goto done;
+            goto matched;
+        case T_REAL:
+            if (val_real(a) != val_real(b)) goto done;
+            goto matched;
+        case T_PTR: {
+            Obj *x = val_ptr(a), *y = val_ptr(b);
+            if (x == y) goto matched;
+            if (obj_kind(x) != obj_kind(y)) goto done;
+            switch (obj_kind(x)) {
+            case K_STRING:
+                if (obj_len(x) != obj_len(y) || memcmp(obj_bytes(x), obj_bytes(y), obj_len(x)) != 0) goto done;
+                goto matched;
+            case K_REF: case K_ARRAY: case K_BYTES: case K_REALS: case K_CLOSURE: case K_EXNCON:
+                goto done;
+            case K_CON:
+                if (obj_contag(x) != obj_contag(y)) goto done;
+                /* fall through */
+            case K_TUPLE: case K_EXN:
+                if (obj_len(x) != obj_len(y)) goto done;
+                if (obj_len(x) == 0) goto matched;
+                if (obj_len(x) > 1) {
+                    if (count == capacity) {
+                        EqPending *grown = eq_grown(pending, local, count, capacity);
+                        if (!grown) eq_stop(vm, pending, local, NULL, EQ_NESTED);
+                        pending = grown;
+                        capacity *= 2;
+                    }
+                    pending[count++] = (EqPending){ x, y, 1 };
+                }
+                a = obj_field(x, 0);
+                b = obj_field(y, 0);
+                continue;
+            default: goto done;
+            }
+        }
+        default: goto done;
+        }
+matched:
+        if (count == 0) { equal = 1; break; }
+        EqPending *p = &pending[count - 1];
         a = obj_field(p->x, p->next);
         b = obj_field(p->y, p->next);
         p->next++;

@@ -511,7 +511,7 @@ typedef struct VM {
     unsigned heap_fill;      /* --heap-fill P: the heap grows until at most P% of it is in use
                                 after a collection; 50 unless the option says otherwise */
     size_t heap_limit;       /* maximum semispace size; 0 = unlimited */
-    size_t equality_work;    /* comparison steps; 0 = the default 1000000 */
+    size_t equality_work;    /* comparison steps; 0 = no limit (the default) */
 
     size_t intinf_max_bits, intinf_gmp_memory; /* zero selects finite defaults */
     int intinf_mode, intinf_stats; /* resolved from this VM, never from an image */
@@ -746,6 +746,9 @@ void heap_cards(VM *vm);
 void vm_init(VM *vm, size_t heap);           /* the standard files and the heap */
 VM_NORETURN void vm_fatal(VM *vm, const char *fmt, ...);
 VM_NORETURN void vm_limit(VM *vm, const char *message);
+/* --stack-size where none is given (runtime/runtime.c, which defines it the
+   same), and what an image records as 0 */
+#define STACK_LIMIT_DEFAULT ((size_t)1 << 30)
 void vm_grow_stack(VM *vm, size_t need);     /* make room for `need` values in total */
 void vm_grow_frames(VM *vm);                 /* make room for another frame */
 /* The stack's clean part (VM.stack_clean, performance M6): claimed to
@@ -909,7 +912,7 @@ static inline int vm_interrupted(const VM *vm) { return (vm->interrupt & 1) && !
 void vm_push_handler(VM *vm, uint32_t pc);
 void vm_start(VM *vm);                       /* the builtin exceptions, and function 0 called with () */
 void vm_cons(VM *vm);                        /* stack: ..., hd, tl  ->  ..., hd :: tl */
-int values_equal(VM *vm, Value a, Value b);
+int values_equal(VM *vm, Value a, Value b);  /* 1 or 0; -1 where it gave up for the user's interrupt (vm_interrupted), which the caller raises */
 void vm_print_trace(VM *vm, FILE *out);
 int vm_release(VM *vm);                      /* -1 preserves VM roots on active/failed FFI teardown */
 int vm_destroy(VM *vm);                      /* frees VM only after successful release */
@@ -1075,7 +1078,7 @@ int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc, const void *back)
 
 /* What each VM's instruction set gives (runtime/stack/isa_stack.c, runtime/register/isa_regs.c):
    the fingerprint an .rbc must carry, and the first bytes of an image. */
-#define ISA_IMAGE_MAGIC_SIZE sizeof("runevm image 16 isa 00000000")
+#define ISA_IMAGE_MAGIC_SIZE sizeof("runevm image 17 isa 00000000")
 extern const uint32_t isa_fingerprint;
 extern const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE];
 const LineEntry *line_at(const Program *p, uint32_t pc);

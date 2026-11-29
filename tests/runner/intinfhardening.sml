@@ -3,16 +3,16 @@
 structure IntInfHardening =
 struct
   open IntInfChecks
-  (* Independent image-16 prefix reader. Keep the named field sequence beside
+  (* Independent image-17 prefix reader. Keep the named field sequence beside
      the format guard: a new image version must be reviewed, not patched at
      offsets inherited from an older layout. Fields use little-endian bytes. *)
   fun savedPolicyLayout bytes =
     let val start=case CharVector.findi(fn(_,ch)=>ch= #"\000")bytes of
             SOME(i,_)=>i+1 | NONE=>raise Failed "image header is not terminated"
         val magic=String.substring(bytes,0,start-1)
-        val magicPrefix="runevm image 16 isa "
+        val magicPrefix="runevm image 17 isa "
         val ()=need(size magic=size magicPrefix+8 andalso String.isPrefix magicPrefix magic,
-                    "saved policy fixture requires image format 16")
+                    "saved policy fixture requires image format 17")
         val ()=need(CharVector.all Char.isHexDigit(String.extract(magic,size magicPrefix,NONE)),
                     "unsupported saved policy image fingerprint")
         val cursor=ref 0
