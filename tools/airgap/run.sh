@@ -235,12 +235,18 @@ case_body() {
          if [ "${kb:-0}" -eq 0 ]; then R=SKIP C=P; return; fi
          HL=$(( 2 * GIB )) UL=$(( kb + 49152 )) T=$(( 300 * TMULT ))
          go "$e" refused Size "$GIB" ;;
+    # Each plan's factor (hundredths of N) is what the case's program holds at its peak (big.sml), the slack
+    # beside it: B05 three strings of N bytes; B06, B09 one array of N bytes; B07, B08 one array of N fields or
+    # reals (8 bytes each), with the young values B07 makes; B10 two strings of N bytes, since the restored world
+    # compares the string it was given with one it builds again (the saving one holds one); B11 three vectors of
+    # N elements; B12 the 4 KiB chunks StreamIO reads, the list of them and the string they are concatenated into
+    # (two strings' worth). The heap limit is NEED, an eighth more and a GiB (plan).
     B05) plan 4294967312 320 4; fits && go "$e" str "$N" "$TGT" ;;
     B06) plan 68719476736 105 4; fits && go "$e" w8a "$N" "$TGT" ;;
     B07) plan 4294967306 860 10; fits && go "$e" arr "$N" "$TGT" ;;
     B08) plan 8589934592 860 4; fits && go "$e" reals "$N" "$TGT" ;;
     B09) plan 1099511627776 105 4; fits && go "$e" w8a "$N" "$TGT" ;;
-    B10) plan 4294967312 120 12; fits || return
+    B10) plan 4294967312 210 12; fits || return
          if [ "$(disk_free)" -lt $(( N + N / 4 + 67108864 )) ]; then R=SKIP C=D; return; fi
          img=$WORK/$id$e.img; rm -f "$img"
          go "$e" image "$N" "$TGT" "$img"
