@@ -749,16 +749,18 @@ raised as noted.
 | Real (IEEE double) | `real_add real_sub real_mul real_div real_neg real_abs real_lt real_le real_gt real_ge real_eq real_floor real_ceil real_round real_trunc real_to_string real_from_string real_sqrt real_exp real_ln real_sin real_cos real_tan real_atan real_atan2 real_pow real_is_nan` — conversions to int raise `Overflow`/`Domain`; `real_round` is the nearest int, a tie to the even one, in every rounding mode (as `real_round_r`, whose rounding it shares); `real_to_string` prints SML syntax (`~`, `E`) with 12 significant digits |
 | Char | `char_ord char_lt char_le char_gt char_ge char_order` |
 | String (8-bit) | `string_size string_sub string_concat string_extract string_lt string_le string_gt string_ge string_compare string_order string_from_char string_implode string_explode string_concat_list string_eq` — `string_sub`/`string_extract` raise `Subscript`; `string_compare` returns −1/0/1; `string_eq` is what the compiler makes of `poly_eq` where it knows the type is `string` (performance M5): the lengths, then the bytes |
-| Ref / array / vector | `ref_new ref_get ref_set array_new array_length array_sub array_update array_from_list vector_from_list vector_length vector_sub array_to_vector` — `array_new`, `array_from_list` and `vector_from_list` raise `Size` for a length that is negative or above 100000000 (`Array.maxLen`, `Vector.maxLen`); indexing raises `Subscript`; `array_to_vector` copies an array into a new vector, which `Vector.tabulate` and `Array.vector` make so instead of through a list (performance M8) |
-| Vectors copied in C (`Vector.concat`, `VectorSlice.vector`, `WideString.^`), and UTF-8 decoded into one | `vector_concat vector_concat_list vector_extract utf8_decode` — `vector_concat` gives the elements of two vectors one after the other and `vector_concat_list` those of the vectors of a list, both raising `Size` above 100000000 elements; `vector_extract (v, i, n)` gives the `n` elements from index `i`, and raises `Subscript` when `i` or `n` is negative or `i + n` is past the end. `utf8_decode (s, i, n)` gives the code points of the UTF-8 of `s` from byte `i`, at most `n` (and at most 100000000), with the byte after the last and a status: 0 when it stopped at `n` or at the end, 1 when a sequence that is not UTF-8 begins there (the well-formed sequences are those of the Unicode Standard's Table 3-7), 2 when the bytes left begin a sequence that the end cuts short (`WideTextIO`'s reader) |
+| Ref / array / vector | `ref_new ref_get ref_set array_new array_length array_sub array_update array_from_list vector_from_list vector_length vector_sub array_to_vector` — `array_new`, `array_from_list` and `vector_from_list` raise `Size` for a length that is negative or above `Array.maxLen` (`Vector.maxLen`, the same: the primitive `rt_max_length`); indexing raises `Subscript`; `array_to_vector` copies an array into a new vector, which `Vector.tabulate` and `Array.vector` make so instead of through a list (performance M8) |
+| Vectors copied in C (`Vector.concat`, `VectorSlice.vector`, `WideString.^`), and UTF-8 decoded into one | `vector_concat vector_concat_list vector_extract utf8_decode` — `vector_concat` gives the elements of two vectors one after the other and `vector_concat_list` those of the vectors of a list, both raising `Size` above `Vector.maxLen` elements; `vector_extract (v, i, n)` gives the `n` elements from index `i`, and raises `Subscript` when `i` or `n` is negative or `i + n` is past the end. `utf8_decode (s, i, n)` gives the code points of the UTF-8 of `s` from byte `i`, at most `n` (and at most `Vector.maxLen`), with the byte after the last and a status: 0 when it stopped at `n` or at the end, 1 when a sequence that is not UTF-8 begins there (the well-formed sequences are those of the Unicode Standard's Table 3-7), 2 when the bytes left begin a sequence that the end cuts short (`WideTextIO`'s reader) |
 | Arrays of bytes (`Word8Array`, `CharArray`; a byte an element, C's layout behind the header) | `bytes_new bytes_length bytes_sub bytes_update bytes_blit bytes_blit_string bytes_extract` — `bytes_new` raises `Size` for a length that is negative or above a string's largest; indexing and a run that leaves the array raise `Subscript`; a blit is right where source and destination overlap; `bytes_extract` gives a run as a new string |
 | Packed integer storage | `intinf_unpack intinf_pack` convert between little-endian magnitude bytes and arrays of 15- or 30-bit digits; arithmetic remains in SML. Unpack returns enough digits for all input bytes, including high zeros. Pack takes an array, its used length, and the width, and strips high zeros. Both raise `Size` for a result beyond the array/string limit. Invalid widths, counts, or digit values are bytecode errors. |
 | IntInf runtime policy | `intinf_gmp_available intinf_max_bits intinf_check_bits` read the current VM capability and finite magnitude budget, including after restoration. |
 | IntInf GMP arithmetic | `intinf_binary intinf_divmod intinf_shift intinf_power` use transient GMP objects and signed canonical little-endian magnitude strings. Primitive identities and bytecode fingerprints are identical in GMP-enabled and GMP-free builds; SML owns normalization and public exception rules. Magnitudes remain byte-ordered Rune strings across platform and backend image round trips. |
 | IntInf decimal conversion | `intinf_decimal : string -> string` converts a canonical unsigned little-endian magnitude to decimal digits with GMP; the empty magnitude returns `"0"`. SML adds any `~` sign. Magnitude and tracked GMP allocation limits apply. The argument stays rooted through the Rune result allocation, all native buffers are freed before returning, and a VM without the selected GMP backend rejects a direct call. SML selects its independent formatter when GMP is unavailable. Adding this primitive changes the fingerprint in every backend build; bytecode and saved images must be rebuilt together. |
 | `IntInf.int` (haskell98 M31: an immediate where the number fits 63 bits, else a `K_TUPLE` of a bool, whether it is negative, and a canonical little-endian magnitude string larger than any immediate's) | `intinf_add intinf_sub intinf_mul intinf_div intinf_mod intinf_quot intinf_rem intinf_neg intinf_lt intinf_le intinf_gt intinf_ge intinf_order intinf_from_int intinf_to_int intinf_is_small intinf_parts intinf_make` — `intinf_div/intinf_mod` floor, `intinf_quot/intinf_rem` truncate, all four raise `Div` on zero; `intinf_to_int` raises `Overflow` for a number an int does not hold; `intinf_parts` gives a number's sign and magnitude (a large one's own pair), and `intinf_make` the number of a sign and a canonical magnitude, an immediate where it fits. Two immediates are worked on in line by `runtime/register/fastprim.h` and the JIT as an `int`'s are; the rest is `runtime/intinf.c`'s, which multiplies and divides a large operand with GMP where the register VM selects it, and otherwise works in 32-bit digits in C memory freed before the primitive returns. The magnitude budget applies to every result; a malformed value is a bytecode error. A register of the type is of no representation (`0`) |
-| Arrays of reals (`RealArray`, `RealVector`; the doubles themselves side by side) | `reals_new reals_length reals_sub reals_update reals_blit` — `reals_new` raises `Size` for a length that is negative or above 100000000; indexing and a run that leaves the array raise `Subscript` |
+| Arrays of reals (`RealArray`, `RealVector`; the doubles themselves side by side) | `reals_new reals_length reals_sub reals_update reals_blit` — `reals_new` raises `Size` for a length that is negative or above `RealArray.maxLen`; indexing and a run that leaves the array raise `Subscript` |
 | Suspensions of a lazy front end ([ir.md](ir.md), *Suspensions*) | `thunk_make` makes a suspension of a fresh closure, the closure itself retagged in place (a copy of one that captures nothing, which may be shared), and is done in the register loop and by the JIT in line; `thunk_force`, `thunk_blackhole` and `thunk_self_update` are what each target makes `FORCE` with `ENTER`, `BLACKHOLE` and `UPDATE` of, and as primitives stop the program; `any_check` gives its argument, and stops the program where it is a suspension or an indirection (`rune --check-casts`); `thunk_selector` marks a selector's suspension that a pattern binding made, or one whose code takes a field of a value of a data type of one constructor, a CAF's of another CAF among them (s, its tuple t, the field i: a state of `THUNK`'s, above), where s is unevaluated and its first capture is t, and does nothing otherwise, which the register loop and the JIT do in line; appended last, it moved both fingerprints (stack `0x0018209c` to `0x0045a9e1`, register `0x00c6cb0f` to `0x00ae541f`) |
+| The limits a program catches ([runtime.md](runtime.md), *Limits a program catches*) | `rt_limit_stack` arms the stack's limit with the exception it is given, and `rt_limit_heap` a soft heap limit of the program's own, in bytes live after a full collection, with one: each raised once, at the next call's poll, false in a program runeopt made (and the heap's where its limit is not positive or not below `--heap-limit`). Appended last, with the polls of the loops' jumps back, which raise no limit (`POLL_BACK`), and the tail calls' growth, which raises one (`LIMIT_AT_CALL`), they moved both fingerprints (stack `0x0045a9e1` to `0x00b2fa83`, register `0x00ae541f` to `0x00fe4475`) |
+| The longest objects ([runtime.md](runtime.md), *What a program may have*) | `rt_max_length n` gives the longest length the heap makes of an object whose elements take `n` bytes each (1: a string or a byte array; 8: an array, a vector, an array of reals): 70,368,744,177,656 bytes and 8,796,093,022,207 elements on a 64-bit VM, 2,147,418,104 bytes and 268,427,263 elements on a 32-bit one; the Basis's `maxLen` and `maxSize` are what it gives, read when the library is loaded, and the primitives check the same bounds, so that the two agree (the lifting-limits roadmap's D5 B); appended last, after M7's two, it moved both fingerprints (stack `0x00b2fa83` to `0x00b83124`, register `0x00fe4475` to `0x002a62f3`) |
 | I/O and system | `print print_err flush_out input_line input_all exit command_args command_name` — `input_line` returns `string option`; `exit` terminates the process |
 | Files | `file_open file_close file_write file_flush file_read_line file_read_all file_error` — handles are ints: 0 stdin, 1 stdout, 2 stderr, others from `file_open (path, mode)` (mode 0 read, 1 write/truncate, 2 append, 3 read and write -- the file made where it is not there and kept where it is, a stream that a read after a write, or a write after a read, turns with a seek to where it is; returns `int option`). `file_write` returns `false` when the handle is invalid or the write fails, and flushes stdout before writing to handle 2; `file_flush` and `file_close` return `false` when the system's flush or close fails (the last of a buffer not written, as on a full device), `true` otherwise, a closed handle or none included; `file_read_line`/`file_read_all` behave like `input_line`/`input_all` (`NONE`/`""` for an invalid handle); `file_read_vec (h, n)` reads at most `n` bytes (`""` at end of file, `Size` for a negative `n`); `file_avail` is what a seekable file has left, `~1` for anything else; `file_error` and `file_errno` are the text and the number of the last failure, of these four and of `file_open`; `file_tell` and `file_seek` are `ftell` and `fseek` from the start (`~1` for a file without positions, a pipe or a terminal); `file_descriptor` is the descriptor of the system under a handle, which is what an `OS.IO.iodesc` holds and what `os_poll`, `os_desc_kind`, `posix_isatty` and `posix_ttyname` take |
 
@@ -797,9 +799,9 @@ raised as noted.
   suites run so (`bin/rune-suite`, `make check-levels`);
 * `runevm-stack --heap-size N file.rbc` sets the heap's first size in bytes;
 * `runevm-stack --stack-size N file.rbc` sets the most bytes the stack (its
-  values, frames or handlers) may grow to, 1 GiB by default: a recursion
-  without end ends with `stack overflow` and status 2, not with the
-  machine's memory gone (`tests/lang/rt.stack_limit`);
+  values, frames and handlers together) may grow to, 1 GiB by default: a
+  recursion without end ends with `stack overflow` and status 2, not with
+  the machine's memory gone (`tests/lang/rt.stack_limit`);
 * `runevm-stack --heap-fill P file.rbc` grows the heap after a collection until at
   most P percent of it is in use (1 to 100, 50 by default);
 * `runevm-stack --nursery N file.rbc` makes the nursery, where objects are
@@ -862,12 +864,23 @@ and stacks, code, host allocation overhead and the comparison worklist are
 outside this cap. Native programs take the same option
 from `RUNEVM_OPTIONS` or `runeopt --options`.
 
-`--equality-work N` bounds a structural comparison to N visited value pairs
-(1000000 by default). At most 65536 aggregate continuations may be pending;
-unary chains and list tails are traversed without C recursion. A comparison
-that exceeds these limits fails with status 2. Native programs accept the same
-option, and the JIT synchronizes the VM before calling the comparison helper so
-its error trace is current.
+A structural comparison (`poly_eq`, `values_equal` in `runtime/runtime.c`)
+walks the two values in step, its worklist growing as they nest in their
+first fields; unary chains and list tails are traversed without an entry. It
+has no budget: what it follows is immutable and so acyclic, so it ends. Past
+its first 2^20 steps it remembers the pairs of objects whose fields it
+compares, by union-find (Adams and Dybvig, ICFP 2008), and does not walk a
+pair of one class again, on a fixed schedule (20 merges remembered, then 4,000
+steps that remember nothing), so that a value whose parts are shared costs about
+what its objects cost; the answer is the one a walk of every pair would give.
+It reads the user's interrupt every 2^16 steps, and where the program asked
+for it (*Interrupts* of [runtime.md](runtime.md)) the primitive raises it.
+`--equality-work N` caps a comparison at N steps, and one that passes the cap
+fails with status 2 (`equality work limit exceeded`); a worklist or table that
+cannot grow fails so too. The worklist and the table live outside
+`--heap-limit`. Native programs accept the same option, and the JIT
+synchronizes the VM before calling the comparison helper so its error trace
+is current.
 
 Image version 7 records both limits. Emulated fork inherits them; restore uses
 the stricter of saved and explicitly requested process limits. A restore that
@@ -881,6 +894,16 @@ each constant of the program with what the bytecode said it is (an int, a
 word, a real, a string, a char) and its 64 bits as the bytecode has them,
 beside the value as the VM lays it out: a value that is one word does not
 say which it is, and `runeopt --from-image` and `--disasm` need to know.
+
+Image format 17 writes 0 for an equality budget where the run gave none,
+and a restore reads 0 as none: the restore keeps the smaller of the image's
+cap and its own, and none only where both are none. Format 16 wrote 1000000
+for none, which cannot be told from that cap given, so a VM of format 17
+refuses an image of 16 with a message that says which format it is
+(`an image of format 16, which this runevm (format 17) does not read`): it is
+saved again by the program that made it. Format 17 keeps `--stack-size` too,
+which format 16 did not: 0 for the default, and a restore, or
+`Runtime.restore`, keeps the smaller of the image's and the one given to it.
 
 `os_getenv` keeps its `string -> string option` type: `NONE` with `sys_errno`
 cleared means that the variable is absent, while `NONE` with an error means

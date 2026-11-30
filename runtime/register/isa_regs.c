@@ -6,7 +6,7 @@
 #include "jit.h"
 
 const uint32_t isa_fingerprint = REG_ISA_FINGERPRINT;
-const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 16 isa " REG_ISA_FINGERPRINT_HEX;
+const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 17 isa " REG_ISA_FINGERPRINT_HEX;
 
 static int fail(char *err, size_t errlen, const char *msg) {
     snprintf(err, errlen, "%s", msg);
@@ -558,7 +558,7 @@ size_t vm_frames_from(VM *vm, size_t low, FrameRef **out) {
         size_t cap = vm->frame_buf_cap ? vm->frame_buf_cap : 64;
         while (cap < most) cap *= 2;
         FrameRef *b = realloc(vm->frame_buf, cap * sizeof *b);
-        if (!b) vm_fatal(vm, "out of memory (the frames walked)");
+        if (!b) vm_limit(vm, "out of memory (the frames walked)");
         vm->frame_buf = b;
         vm->frame_buf_cap = cap;
     }
@@ -876,7 +876,7 @@ static void apply_table(VM *vm) {
     vm->apply_return = UINT32_MAX;
     if (kmax && rmax) {
         vm->apply_stubs = malloc((size_t)kmax * rmax * sizeof(uint32_t));
-        if (!vm->apply_stubs) vm_fatal(vm, "out of memory");
+        if (!vm->apply_stubs) vm_limit(vm, "out of memory (apply stubs)");
         for (size_t i = 0; i < (size_t)kmax * rmax; i++) vm->apply_stubs[i] = UINT32_MAX;
     }
     for (uint32_t f = 0; f < p->nfuncs; f++) {

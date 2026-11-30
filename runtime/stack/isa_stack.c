@@ -8,7 +8,7 @@
 #include "opcodes.h"
 
 const uint32_t isa_fingerprint = STACK_ISA_FINGERPRINT;
-const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 16 isa " STACK_ISA_FINGERPRINT_HEX;
+const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 17 isa " STACK_ISA_FINGERPRINT_HEX;
 
 /* byte length of an instruction, or 0 for an invalid opcode */
 static inline int instr_length(uint8_t op) {
@@ -373,7 +373,7 @@ static void apply_table(VM *vm) {
     vm->apply_return = UINT32_MAX;
     if (kmax && rmax) {
         vm->apply_stubs = malloc((size_t)kmax * rmax * sizeof(uint32_t));
-        if (!vm->apply_stubs) vm_fatal(vm, "out of memory");
+        if (!vm->apply_stubs) vm_limit(vm, "out of memory (apply stubs)");
         for (size_t i = 0; i < (size_t)kmax * rmax; i++) vm->apply_stubs[i] = UINT32_MAX;
     }
     for (uint32_t f = 0; f < p->nfuncs; f++) {

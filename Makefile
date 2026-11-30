@@ -178,7 +178,7 @@ FFI_INPUTS := $(if $(and $(filter 1,$(FFI_ENABLED)),$(FFI_PREFIX)),$(wildcard $(
 build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-stack-asan: $(FFI_INPUTS)
 RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(RT_SRCS) runtime/sys/sys_$(SYS).c
-VM_HDRS := runtime/callback.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/sys/sys.h runtime/version.h $(GEN_C)
+VM_HDRS := runtime/callback.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/sys/sys.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 RT_OBJS := $(patsubst runtime/%.c,build/librune/%.o,$(RT_SRCS) runtime/sys/sys_$(SYS).c)
 AR      ?= ar
 
@@ -473,7 +473,7 @@ bin/rune-lsp-contexts.rbc: $(RUNE) tools/lsp/seconds.sml tools/lsp/contexts.sml 
 	$(RUNE) --build tools/lsp/contexts.build -o $@
 bin/rune-lsp-replay.rbc: $(RUNE) tests/lsp/client.sml tools/lsp/seconds.sml tools/lsp/replay.sml tools/lsp/replay.build FORCE
 	$(RUNE) --build tools/lsp/replay.build -o $@
-ORACLE = bin/runevm --jit=opt --equality-work 1000000000 --heap-limit
+ORACLE = bin/runevm --jit=opt --heap-limit
 ORACLE_PATHS = placed,walked,rebound,loaded,cutoff,broken,failed,cancelled,query
 # The oracle on the compiler's own build, in three runs that are three targets,
 # so that make check runs them as three jobs of one CPU each: as one job they
@@ -1125,6 +1125,17 @@ bin/runevm-gcbits: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(J
 bin/runevm-cards: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_BARRIER_CARDS $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
+# The length escape's test (the lifting-limits roadmap's M6; runtime/value.h,
+# LEN_ESCAPE): every object of 2^21 elements or bytes or more takes the escape,
+# its length in its huge chunk's header, so that tests/lang's ways of these VMs
+# (tests/runner/lang.sml, test-heap) reach every site that reads a length past
+# 32 bits at 2 MiB, on every engine and collector.
+bin/runevm-escape: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DLEN_ESCAPE=0x200000 $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
+bin/runevm-stack-escape: build/foreign-selected $(VM_SRCS) $(VM_HDRS) | build/.doctor-vm
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DLEN_ESCAPE=0x200000 $(RT_INC) $(FFI_FLAGS) -o $@ $(VM_SRCS) $(VM_LIBS)
 # The instrument of docs/plans/performance-64bit.md's experiments 1 and 5
 # (x86-64): compiled code counts every conversion between a raw number in a
 # home and its word, by the instruction that makes it; runevm-conv
@@ -1558,7 +1569,7 @@ test: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test | build/.doctor-
 # the barrier's cards with it. Part of make check.
 test-heap-steps: bin/rune-test build/heap_test build/heap_test-gcbits build/heap_test-cards | build/.doctor-check
 	$(RUNE_TEST) --tier test-heap-hooks
-test-heap: build/heap_test build/heap_test-gcbits build/heap_test-cards bin/runevm-gcbits bin/runevm-cards $(RUNE) vm bin/rune-test
+test-heap: build/heap_test build/heap_test-gcbits build/heap_test-cards bin/runevm-gcbits bin/runevm-cards bin/runevm-escape bin/runevm-stack-escape $(RUNE) vm bin/rune-test
 	$(RUNE_TEST) --tier test-heap
 
 # The two collectors (docs/runtime.md, *The garbage collector*;
@@ -2250,7 +2261,7 @@ check-tools: bin/rune-hs-syntax
 bin/rune-hs-syntax.rbc: $(RUNE) $(HS_SYNTAX_SRCS) FORCE
 	$(RUNE) -O2 --build tests/hs/syntax/driver.build -o $@
 bin/rune-hs-syntax: bin/rune-hs-syntax.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" --equality-work 2000000000 "$$d/rune-hs-syntax.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/rune-hs-syntax.rbc" "$$@"\n' > $@
 	chmod +x $@
 .PHONY: test-hs-syntax
 test-hs-syntax: $(RUNE) vm bin/rune-hs-syntax bin/rune-test
@@ -2334,7 +2345,7 @@ CHECK_TOOLS := host-builds vm boot runedoc runeopt basis-cache all repl dap kern
                bin/rune-compiler-witness-tests.rbc bin/rune-compiler-store-tests.rbc bin/rune-migrate \
                bin/rune-boot bin/rune.rbc bin/rune.stack.rbc bin/runedoc.rbc bin/runedoc.stack.rbc bin/runeopt.stack.rbc \
                bin/runedoc-mlton bin/runeopt-mlton bin/runedoc-smlnj-legacy bin/runeopt-smlnj-legacy \
-               build/librune.a bin/runevm-gcbits bin/runevm-cards \
+               build/librune.a bin/runevm-gcbits bin/runevm-cards bin/runevm-escape bin/runevm-stack-escape \
                bin/runevm-census heapsim bin/runeisa-mlton bin/runeisa.rbc build/bench-catalog.rbc \
                build/.doctor-check bin/rune-test build/basis-examples/.done build/laws/.done \
                $(if $(filter yes,$(NATIVE_HOST)),bin/runevm-native bin/runeopt-templates build/.doctor-native)
@@ -2408,6 +2419,52 @@ dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.im
 	  --linux x86_64=bin/dist/runevm --linux i686=bin/dist/runevm32 \
 	  --linux aarch64=bin/dist/runevm-aarch64 --linux ppc64=bin/dist/runevm-ppc64 \
 	  --windows x86_64=bin/dist/runevm.exe --windows i686=bin/dist/runevm32.exe
+
+# The air-gap kit (docs/testing.md, The air-gap kit): the Linux x86-64 part of
+# the archive above, with the stack VM and the case program compiled for both
+# bytecodes and by runeopt, as dist/rune-big-VERSION.tar.gz. It needs only the
+# x86-64 VMs, not dist's cross-builds; AIRGAP_VM=bin/dist/runevm takes dist's
+# VM, with GMP linked in. The kit's tool (tools/airgap/kit.sml) refuses a binary
+# that needs a glibc newer than AIRGAP_GLIBC_MAX (RHEL 9's; runtime/sys/glibc_floor.h).
+.PHONY: airgap-kit test-airgap-kit
+AIRGAP_VM ?= bin/runevm
+AIRGAP_VMSTACK ?= bin/runevm-stack
+AIRGAP_GLIBC_MAX ?= 2.34
+AIRGAP_VERSION = $$(sed -n 's/^\#define RUNE_VERSION "\(.*\)"$$/\1/p' runtime/version.h)
+build/airgap/kit.rbc: tools/airgap/kit.sml $(RUNE)
+	@mkdir -p build/airgap
+	$(RUNE) --library digest tools/airgap/kit.sml -o $@
+build/airgap/big.rbc: tools/airgap/big.sml $(RUNE)
+	@mkdir -p build/airgap
+	$(RUNE) tools/airgap/big.sml -o $@
+build/airgap/big-stack.rbc: tools/airgap/big.sml $(RUNE)
+	@mkdir -p build/airgap
+	$(RUNE) --target=stack tools/airgap/big.sml -o $@
+build/airgap/big-native: build/airgap/big-stack.rbc $(RUNEOPT) build/librune.a
+	$(RUNEOPT) build/airgap/big-stack.rbc -o $@
+airgap-kit: $(AIRGAP_VM) $(AIRGAP_VMSTACK) bin/runevm bin/rune.rbc runtime/version.h build/airgap/kit.rbc build/airgap/big.rbc \
+            build/airgap/big-stack.rbc build/airgap/big-native tools/airgap/run.sh tools/airgap/README.md
+	bin/runevm build/airgap/kit.rbc make --out dist --version "$(AIRGAP_VERSION)" \
+	  --vm $(AIRGAP_VM) --vm-stack $(AIRGAP_VMSTACK) --compiler bin/rune.rbc --lib lib \
+	  --rbc build/airgap/big.rbc --stack-rbc build/airgap/big-stack.rbc --native build/airgap/big-native \
+	  --glibc-max $(AIRGAP_GLIBC_MAX) --source tools/airgap
+# the kit made, then run here at 1/1024 of its sizes, its line held to tools/airgap/expected
+test-airgap-kit: airgap-kit tools/airgap/expected
+	bin/runevm build/airgap/kit.rbc test "dist/rune-big-$(AIRGAP_VERSION).tar.gz" tools/airgap/expected build/airgap/test
+
+# Huge objects at the largest scale this machine holds (tests/big/check-big.sml; the
+# lifting-limits roadmap's M5, M6; docs/testing.md, Huge objects): the kit's cases
+# at the largest scale this machine holds (strings and byte arrays past 2^32, of the
+# length escape), B01 on every engine, and the 32-bit VMs' longest object. Not part of make check: it wants CHECK_BIG_MEM_GB (16) GiB free and most
+# of an hour. Every case runs alone under ulimit -v, --heap-limit and a timeout of
+# its own (run.sh), not under the test runner, whose address space is too small.
+.PHONY: check-big
+CHECK_BIG_MEM_GB ?= 16
+build/check-big.rbc: tests/big/check-big.sml $(RUNE)
+	@mkdir -p build
+	$(RUNE) tests/big/check-big.sml -o $@
+check-big: airgap-kit build/check-big.rbc bin/runevm32 bin/runevm-stack32 $(RUNE) tests/big/longest32.sml
+	bin/runevm build/check-big.rbc "dist/rune-big-$(AIRGAP_VERSION).tar.gz" build/check-big $(RUNE) $(CHECK_BIG_MEM_GB)
 
 # VS Code uses copies of these runtimes, never a development/installed VM.
 NODE ?= node

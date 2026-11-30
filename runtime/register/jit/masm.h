@@ -419,7 +419,7 @@ void ms_equal_heap(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabel 
    their lengths, then their bytes a word at a time, any length; R_S2,
    R_S3 and R_S6 are clobbered too (what ms_equal_heap does with two
    strings, and string_eq's emitter, M5) */
-void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no);
+void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabel *escape);   /* escape: lengths of 2^31 or more, the escape's among them (value.h, LEN_ESCAPE) */
 /* the order of the strings at R_S0 and R_S2, as the flags of an unsigned
    compare -- below LESS, equal EQUAL, above GREATER -- where the shorter
    is at most 8 bytes: its bytes against as many of the other's, a word of

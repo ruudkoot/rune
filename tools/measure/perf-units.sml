@@ -37,7 +37,7 @@ struct
           in result end
         fun program name=case name of "hello" => ["examples/hello.sml"] | "two" => [output ^ "/two.sml"] | "basis" => ["--basis","all","examples/hello.sml"]
              | "compiler" => boot | "corpus" => List.map (fn f => !corpus ^ "/" ^ f) (words (!corpus ^ "/sources.txt")) @ [!corpus ^ "/src/main.sml"]
-             | "mlton" => "--type-work=1000000000"::List.map (fn f => !mlton ^ "/mlton/" ^ f) (lines (read (!mlton ^ "/mlton/mlton-rune.txt"))) | _ => raise Failed "unknown phase workload"
+             | "mlton" => List.map (fn f => !mlton ^ "/mlton/" ^ f) (lines (read (!mlton ^ "/mlton/mlton-rune.txt"))) | _ => raise Failed "unknown phase workload"
         fun linesRead args =
           let val deps=successful (execute root (output ^ "/basis-deps") ([fromRoot "bin/rune-mlton","--basis-deps"] @ args))
               val deps=List.map (fn f => if OS.Path.isAbsolute f then f else fromRoot ("lib/basis/" ^ f)) (lines deps)

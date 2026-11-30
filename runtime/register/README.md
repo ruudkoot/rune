@@ -442,8 +442,10 @@ contract (docs/native.md) for the register bytecode, at run time, in C.
   kept beside its element's address, since a barrier finds what it marks
   from the object), and emits the store, then the barrier: where the value
   stored is a pointer into alloc's room and the object is not in it, and
-  there is a nursery, the card of the field in the object's chunk and the
-  card's block are marked (R_S2, R_S3 and R_S6 clobbered); a fill of a
+  there is a nursery, the card of the field in the object's chunk, the
+  card's block and the chunk's summary are marked, the tables at the
+  offsets the chunk's header holds (a huge chunk's follow its object,
+  `runtime/gc/gc.h`; R_S2, R_S3 and R_S6 clobbered); a fill of a
   fresh object is `ms_store_field` alone. A kind is tested by `kind_is`: the
   header's first byte compared whole, as `obj_kind` reads it in C, since
   the four bits it shares with the kind are the collector's and zero;
@@ -721,7 +723,9 @@ around it (`ms_save_volatile`), and its arguments come from scratch
 registers, never from homes, which the arguments' registers may be.
 Else `poly_eq` on a pointer
 or a real calls `jit_h_values_equal` with the VM exact and reloaded after:
-structural equality can end the process at its work limit. `ref_new` is an allocation
+structural equality can end the process at a cap `--equality-work` gives it,
+and where its walk gives up for the user's interrupt (-1) the code goes to
+the primitive's slow path, whose C walks again and raises it. `ref_new` is an allocation
 in line. **A primitive not in line is called as the loop calls it:** its
 arguments pushed above the registers, the VM exact, the primitive's own
 C, the result it left on the stack taken; after a raise, on in the

@@ -142,13 +142,16 @@ const void *jit_h_loop(VM *vm);
 #define JIT_LEAVE ((const void *)1)
 #define JIT_BACK ((const void *)2)
 const void *jit_h_interrupt(VM *vm);
+const void *jit_h_call_interrupt(VM *vm);   /* a call's: a limit the program catches too (vm_limit_due) */
 int jit_h_primpush(VM *vm, int prim, uint32_t at);
 /* helpers that touch no state of the VM (no allocation, no raise, nothing
    moved), so that the code calls them with nothing synced or reloaded
    (M7): the VM is their first argument all the same, unused */
 int64_t jit_h_string_order(VM *vm, const Obj *a, const Obj *b);
 Value jit_h_selected(VM *vm, Value v);   /* vm_selected of a program that does not rerun (D17's C) */
-/* Needs the exact VM: comparison can end the process at its work limit. */
+/* Needs the exact VM: a comparison can end the process at a cap given it.
+   1 or 0, or -1 where it gave up for the user's interrupt (values_equal),
+   which the code raises by the primitive's slow path (emit.c, equal). */
 int64_t jit_h_values_equal(VM *vm, const Value *x, const Value *y);
 void jit_h_box_real(VM *vm, int32_t slot, uint64_t bits);
 void jit_h_box_num(VM *vm, int32_t slot, uint64_t bits);

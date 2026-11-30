@@ -266,6 +266,8 @@ name the tools to check.
 | `make uninstall` | remove them again |
 | `make dist` | write the Linux archive, Windows archive and VS Code VSIX ([Distribution](#distribution)) |
 | `make test-dist` | check those archives with stand-in binaries; part of `make check` |
+| `make airgap-kit` | write `dist/rune-big-<version>.tar.gz`, the air-gap kit ([testing.md](testing.md), *The air-gap kit*): the Linux x86-64 part of the archive with `runevm-stack` and the kit's case program in both bytecodes and as a native program; it refuses a binary that needs a glibc newer than 2.34 (`AIRGAP_GLIBC_MAX`); `AIRGAP_VM=bin/dist/runevm` ships the distribution's VM; not part of `make check` |
+| `make test-airgap-kit` | make the kit, run it here at `--scale 1024 --mem-gb 4` and hold its summary line to `tools/airgap/expected`; Linux x86-64 only, and 4.5 GiB free; not part of `make check` |
 | `make clean` | remove `bin/`, `build/`, generated files and test output |
 
 `bin/rune` runs on the VM and is about 35× slower than a host build, which
@@ -608,6 +610,13 @@ machines are `x86_64` and `i686`.
 The ARM and PowerPC VMs in the archive are linked with
 `/lib/ld-linux-aarch64.so.1` and `/lib64/ld64.so.1`. The qemu builds from
 `make portability` keep the sysroot interpreter and are not the ones shipped.
+
+The VMs built on x86-64 glibc are meant to start on glibc 2.34 (RHEL 9's). A
+binary asks for the newest version of each symbol it uses, and glibc 2.38 gave
+`fmod` a new one, so `runtime/sys/glibc_floor.h` binds it to the older one, which
+computes the same remainder (`-DRUNE_NEWEST_GLIBC` leaves it alone). `make
+airgap-kit` checks every binary it ships against that bound and names any symbol
+past it.
 
 Each of those VMs is linked to the pinned static GMP, under
 `build/deps/gmp/{native-dist,linux32,ppc64,aarch64,windows64,windows32}`.

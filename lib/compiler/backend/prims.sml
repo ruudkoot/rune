@@ -440,7 +440,10 @@ struct
     ("thunk_blackhole", 434, 1),
     ("thunk_self_update", 435, 1),
     ("any_check", 436, 1),
-    ("thunk_selector", 437, 3)
+    ("thunk_selector", 437, 3),
+    ("rt_limit_stack", 438, 1),
+    ("rt_limit_heap", 439, 2),
+    ("rt_max_length", 440, 1)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -581,19 +584,12 @@ struct
     "string_eq",
     "array_to_vector",
     "rt_linked_units",
-    "intinf_add",
-    "intinf_sub",
-    "intinf_mul",
-    "intinf_neg",
     "intinf_lt",
     "intinf_le",
     "intinf_gt",
     "intinf_ge",
     "intinf_order",
-    "intinf_from_int",
     "intinf_is_small",
-    "intinf_parts",
-    "intinf_make",
     "thunk_make",
     (* the compiler's own (PrimIsa.compilerOwn), which Lower makes others of *)
     "functor_cast",
@@ -1053,7 +1049,10 @@ struct
             (* thunk_blackhole *) ([8], 8),
             (* thunk_self_update *) ([0], 8),
             (* any_check *) ([0], 0),
-            (* thunk_selector *) ([0, 0, 1], 8)]);
+            (* thunk_selector *) ([0, 0, 1], 8),
+            (* rt_limit_stack *) ([6], 5),
+            (* rt_limit_heap *) ([1, 6], 5),
+            (* rt_max_length *) ([1], 1)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
 end
@@ -1515,7 +1514,10 @@ struct
              (* thunk_blackhole *) ([Con ("unit", [])], Con ("unit", [])),
              (* thunk_self_update *) ([Var 0], Con ("unit", [])),
              (* any_check *) ([Var 0], Var 0),
-             (* thunk_selector *) ([Con ("susp", [Var 0]), Con ("susp", [Var 1]), Con ("int", [])], Con ("unit", []))]
+             (* thunk_selector *) ([Con ("susp", [Var 0]), Con ("susp", [Var 1]), Con ("int", [])], Con ("unit", [])),
+             (* rt_limit_stack *) ([Con ("exn", [])], Con ("bool", [])),
+             (* rt_limit_heap *) ([Con ("int", []), Con ("exn", [])], Con ("bool", [])),
+             (* rt_max_length *) ([Con ("int", [])], Con ("int", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

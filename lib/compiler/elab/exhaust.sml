@@ -3,12 +3,20 @@
    pattern matching"): a rule is redundant when its patterns are not useful
    with respect to the rules before it, and a match is not exhaustive when a
    row of wildcards is useful with respect to all rules. Reports are
-   warnings; the match compiler still emits the Match/Bind tests. *)
+   warnings; the match compiler still emits the Match/Bind tests.
+
+   The first column of a matrix is indexed by its heads (an index, below),
+   so that a specialisation costs the rows it keeps rather than every row:
+   a match whose rules name N constructors or constants in their first
+   column is checked in steps that grow with N, not N^2. A match is bounded
+   by --match-work steps of the work done (a step a call, a row indexed, a
+   row made and a pattern reduced), since usefulness is still exponential in
+   the columns at worst. *)
 structure Exhaust =
 struct
   open Ast
 
-  val workLimit = ref 1000000
+  val workLimit = ref 100000000
   val () = CompilerState.cellRoot ("Exhaust.workLimit", workLimit)
   val workLeft = ref 0
   val () = CompilerState.cellRoot ("Exhaust.workLeft", workLeft)
@@ -19,8 +27,6 @@ struct
     if !workLeft = 0 then
       Error.error (!workSpan, "match analysis exceeds " ^ Int.toString (!workLimit) ^ " steps")
     else workLeft := !workLeft - 1
-  fun enter depth =
-    (step (); if depth > 512 then Error.error (!workSpan, "match analysis exceeds depth 512") else ())
 
   (* Patterns reduced to what matters for coverage. Records and tuples are
      single constructors whose arity is the number of fields (in sorted label
@@ -90,13 +96,23 @@ struct
   fun exnKey (i : exninfo) = case #builtin i of SOME k => ~(k + 1) | NONE => #stamp i
 
   fun sameHead (h1, h2) =
-    (step (); case (h1, h2) of
+    case (h1, h2) of
       (HCon a, HCon b) => #tag a = #tag b
     | (HConst a, HConst b) => sconToString a = sconToString b
     | (HRec _, HRec _) => true
     | (HRef, HRef) => true
     | (HExn a, HExn b) => exnKey a = exnKey b
-    | _ => false)
+    | _ => false
+
+  (* A head as a key: two heads are the same head (sameHead) exactly when
+     their keys are equal. *)
+  fun headKey (h : head) : string =
+    case h of
+      HCon i => "c" ^ Int.toString (#tag i)
+    | HConst sc => "k" ^ sconToString sc
+    | HRec _ => "r"
+    | HRef => "f"
+    | HExn i => "e" ^ Int.toString (exnKey i)
 
   fun headOf (p : spat) : head option =
     case p of
@@ -126,15 +142,6 @@ struct
 
   fun anys n = List.tabulate (n, fn _ => (step (); Any))
 
-  (* Distinct heads of the first column, in order of first appearance. *)
-  fun heads (rows : spat list list) : head list =
-    List.foldl (fn (row, acc) =>
-                   (step (); case row of
-                     p :: _ => (case headOf p of
-                                  SOME h => if List.exists (fn h' => sameHead (h, h')) acc then acc else acc @ [h]
-                                | NONE => acc)
-                   | [] => acc)) [] rows
-
   (* Does the set of heads cover the whole type? *)
   fun complete (hs : head list) : bool =
     case hs of
@@ -145,7 +152,10 @@ struct
     | HConst _ :: _ => false
     | HExn _ :: _ => false
 
-  (* Specialisation by a head, and the default matrix. *)
+  (* Specialisation by a head: the rows of the head, its patterns' arguments
+     in its place, and the rows that begin with a wildcard, as many wildcards
+     in its place; in the rows' order. For one specialisation, a pass over
+     the rows. *)
   fun specialize (h : head, rows : spat list list) : spat list list =
     List.mapPartial (fn row =>
                         (step (); case row of
@@ -155,47 +165,121 @@ struct
                              | SOME h' => if sameHead (h, h') then SOME (subpats p @ rest) else NONE)
                         | [] => NONE)) rows
 
-  fun default (rows : spat list list) : spat list list =
-    List.mapPartial (fn row => (step (); case row of Any :: rest => SOME rest | _ => NONE)) rows
+  (* A matrix's first column indexed: the rows of each head (by headKey) and
+     the rows that begin with a wildcard, each row numbered in the matrix's
+     order and each list latest first, and the distinct heads latest first.
+     It makes the specialisations by every head of a column (a complete
+     signature, or the search for a missing case) cost the rows they keep,
+     and makes them the lists `specialize` would make; the heads come out in
+     the order of their first appearance, as the rows give them, so that a
+     missing case and its witness are the ones the rows name first. A row
+     indexed is a step. *)
+  type index = {rows : (int * spat list) list StringMap.map, wild : (int * spat list) list,
+                heads : head list, next : int}
+
+  val emptyIndex : index = {rows = StringMap.empty, wild = [], heads = [], next = 0}
+
+  fun addRow (row : spat list, {rows, wild, heads, next} : index) : index =
+    (step ();
+     case row of
+       p :: _ =>
+         (case headOf p of
+            NONE => {rows = rows, wild = (next, row) :: wild, heads = heads, next = next + 1}
+          | SOME h =>
+              let val key = headKey h
+              in
+                case StringMap.find (rows, key) of
+                  SOME own => {rows = StringMap.insert (rows, key, (next, row) :: own), wild = wild, heads = heads,
+                               next = next + 1}
+                | NONE => {rows = StringMap.insert (rows, key, [(next, row)]), wild = wild, heads = h :: heads,
+                           next = next + 1}
+              end)
+     | [] => {rows = rows, wild = wild, heads = heads, next = next + 1})
+
+  fun indexOf (rows : spat list list) : index = List.foldl addRow emptyIndex rows
+
+  (* The distinct heads of the first column, in order of first appearance. *)
+  fun headsOf ({heads, ...} : index) : head list = List.rev heads
+
+  (* specialize (h, rows) of the rows indexed: the head's rows and the
+     wildcard rows merged back into the rows' order, a step a row made *)
+  fun specializeIn (h : head, {rows, wild, ...} : index) : spat list list =
+    let
+      fun own (p :: rest) = subpats p @ rest
+        | own [] = Error.bug "exhaust: an indexed row without a column"
+      fun wildcard (_ :: rest) = anys (arity h) @ rest
+        | wildcard [] = Error.bug "exhaust: an indexed row without a column"
+      (* both lists latest first, so the merge makes the result earliest first *)
+      fun merge ([], [], acc) = acc
+        | merge ((_, r) :: rs, [], acc) = merge (rs, [], (step (); own r) :: acc)
+        | merge ([], (_, w) :: ws, acc) = merge ([], ws, (step (); wildcard w) :: acc)
+        | merge (rs as (i, r) :: rs', ws as (j, w) :: ws', acc) =
+          if i > j then merge (rs', ws, (step (); own r) :: acc)
+          else merge (rs, ws', (step (); wildcard w) :: acc)
+    in merge (getOpt (StringMap.find (rows, headKey h), []), wild, []) end
+
+  (* The default matrix of the rows indexed: the wildcard rows without their
+     first column, in the rows' order, a step a row. *)
+  fun defaultIn ({wild, ...} : index) : spat list list =
+    List.foldl (fn ((_, _ :: rest), acc) => (step (); rest :: acc)
+                 | ((_, []), acc) => acc) [] wild
 
   (* Is the vector q useful with respect to the rows (can it match a value none of them matches)? *)
-  fun useful (depth : int, rows : spat list list, q : spat list) : bool =
-    (enter depth; case q of
+  fun useful (rows : spat list list, q : spat list) : bool =
+    (step (); case q of
       [] => List.null rows
     | q1 :: qs =>
         (case headOf q1 of
-           SOME h => useful (depth + 1, specialize (h, rows), subpats q1 @ qs)
-         | NONE =>
-             let val hs = heads rows
-             in
-               if complete hs then List.exists (fn h => useful (depth + 1, specialize (h, rows), anys (arity h) @ qs)) hs
-               else useful (depth + 1, default rows, qs)
-             end))
+           SOME h => useful (specialize (h, rows), subpats q1 @ qs)
+         | NONE => usefulWildcard (indexOf rows, qs)))
 
-  (* A constructor of the same datatype that does not occur among the heads. *)
+  (* Is a wildcard followed by qs useful with respect to the rows indexed:
+     under some head, where the heads are the whole signature, or else in the
+     default matrix. *)
+  and usefulWildcard (index : index, qs : spat list) : bool =
+    let val hs = headsOf index
+    in
+      if complete hs then List.exists (fn h => useful (specializeIn (h, index), anys (arity h) @ qs)) hs
+      else useful (defaultIn index, qs)
+    end
+
+  (* useful of the rows indexed (the rules before a rule, in checkRedundant) *)
+  fun usefulIn (index : index, q : spat list) : bool =
+    (step (); case q of
+      [] => #next index = 0
+    | q1 :: qs =>
+        (case headOf q1 of
+           SOME h => useful (specializeIn (h, index), subpats q1 @ qs)
+         | NONE => usefulWildcard (index, qs)))
+
+  (* A constructor of the same datatype that does not occur among the heads:
+     the first in the order of the datatype's constructors. *)
   fun missingCon (hs : head list) : spat =
     case hs of
       HCon i :: _ =>
         let
+          val present =
+            List.foldl (fn (HCon j, tags) => IntMap.insert (tags, #tag j, ()) | (_, tags) => tags) IntMap.empty hs
           fun find (_, []) = Any
             | find (t, (name, hasArg) :: rest) =
-              if List.exists (fn HCon j => #tag j = t | _ => false) hs then find (t + 1, rest)
+              if IntMap.member (present, t) then find (t + 1, rest)
               else Con ({name = name, tag = t, hasArg = hasArg, ncons = #ncons i, isRef = false, siblings = #siblings i},
                         if hasArg then [Any] else [])
         in find (0, #siblings i) end
     | _ => Any
 
   (* A vector of n patterns matched by none of the rows, if any. *)
-  fun missing (depth : int, rows : spat list list, n : int) : spat list option =
-    (enter depth; if n = 0 then (if List.null rows then SOME [] else NONE)
+  fun missing (rows : spat list list, n : int) : spat list option =
+    (step (); if n = 0 then (if List.null rows then SOME [] else NONE)
     else
-      let val hs = heads rows
+      let val index = indexOf rows
+          val hs = headsOf index
       in
         if complete hs then
           let
             fun try [] = NONE
               | try (h :: rest) =
-                case missing (depth + 1, specialize (h, rows), arity h + n - 1) of
+                case missing (specializeIn (h, index), arity h + n - 1) of
                   SOME v =>
                     let val k = arity h
                         val args = List.take (v, k)
@@ -210,7 +294,7 @@ struct
                 | NONE => try rest
           in try hs end
         else
-          case missing (depth + 1, default rows, n - 1) of
+          case missing (defaultIn index, n - 1) of
             NONE => NONE
           | SOME rest => SOME (missingCon hs :: rest)
       end)
@@ -253,15 +337,16 @@ struct
     in List.map (List.map simplify) (choices (List.map alternatives pats)) end
 
   (* A rule is redundant when none of its rows is useful with respect to the
-     rows of the rules before it. *)
+     rows of the rules before it, which an index holds, a rule added after it
+     is checked. *)
   fun checkRedundant (rules : spat list list list, spans : Source.span list) : unit =
     let
       fun go (_, [], _) = ()
-        | go (prev, rows :: rest, sp :: sps) =
-          (if List.exists (fn row => useful (0, List.rev prev, row)) rows then () else Error.warn (sp, "redundant match rule");
-           go (List.revAppend (rows, prev), rest, sps))
+        | go (index, rows :: rest, sp :: sps) =
+          (if List.exists (fn row => usefulIn (index, row)) rows then () else Error.warn (sp, "redundant match rule");
+           go (List.foldl addRow index rows, rest, sps))
         | go _ = ()
-    in go ([], rules, spans) end
+    in go (emptyIndex, rules, spans) end
 
   (* A match of rules (fn, case: exhaustive and irredundant; handle: irredundant only). *)
   fun checkMatch (pats : pat list, sp : Source.span, exhaustive : bool) : unit =
@@ -270,7 +355,7 @@ struct
     in
       checkRedundant (rules, List.map spanOfPat pats);
       if exhaustive then
-        case missing (0, List.concat rules, 1) of
+        case missing (List.concat rules, 1) of
           SOME v => Error.warn (sp, "match is not exhaustive (missing case: " ^ witnessString v ^ ")")
         | NONE => ()
       else ()
@@ -285,14 +370,14 @@ struct
             val rules = List.map rowsOf clauses
         in
           checkRedundant (rules, spans);
-          case missing (0, List.concat rules, List.length first) of
+          case missing (List.concat rules, List.length first) of
             SOME v => Error.warn (sp, "match is not exhaustive (missing case: " ^ witnessString v ^ ")")
           | NONE => ()
         end
 
   (* A value binding pat = exp. *)
   fun checkBinding (p : pat, sp : Source.span) : unit =
-    (startWork sp; case missing (0, rowsOf [p], 1) of
+    (startWork sp; case missing (rowsOf [p], 1) of
       SOME v => Error.warn (sp, "binding is not exhaustive (missing case: " ^ witnessString v ^ ")")
     | NONE => ())
 end

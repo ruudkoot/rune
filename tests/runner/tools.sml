@@ -1104,7 +1104,14 @@ struct
           else fail ("faults." ^ spec ^ ": refused otherwise: " ^ refusal)
         end
 
-  (* ---- tests/runtime: limits saved with an image and stricter on restore *)
+  (* ---- tests/runtime: limits saved with an image and stricter on restore.
+     The equality budget is a cap a run may give (--equality-work; none by
+     default): an image keeps the cap it was saved with, a restore takes the
+     smaller of that and its own, and an image saved with none has none, so
+     that = of a shared value of 2^22 - 1 pairs as a tree, four times the
+     million that was once the default, answers. An image of format 16,
+     which wrote a million where no cap was given, is refused with a message
+     saying so. --stack-size is kept the same way, 0 for the default. *)
   fun limits (rune, vm) =
     let
       val dir = run ^ "/limits/" ^ String.translate (fn #"/" => "_" | c => str c) vm
@@ -1116,29 +1123,45 @@ struct
                                stdout = f "cerr", stderr = f "cerr", timeout = 60} = 0)
       fun check (what, ok) = if ok then () else fail ("limits." ^ what ^ ": " ^ firstLine (f "err"))
       val img = f "limits.img"
-      val prog1 = String.concatWith "\n"
+      (* a value shared n deep, Node (t, t): 2^(n+1) - 1 steps for = *)
+      fun shared n = String.concatWith "\n"
         ["datatype tree = Leaf | Node of tree * tree",
          "fun make 0 = Leaf | make n = let val t = make (n - 1) in Node (t, t) end",
-         "val left = make 4",
-         "val right = make 4",
+         "val left = make " ^ Int.toString n,
+         "val right = make " ^ Int.toString n,
          "val phase = Runtime.save \"" ^ img ^ "\"",
          "val () = case phase of Runtime.Saved => print \"saved\\n\"",
          "                    | Runtime.Restored => print (Bool.toString (left = right) ^ \"\\n\")", ""]
+      fun stopped () = String.isPrefix "runevm: equality work limit exceeded\n" (read (f "err"))
+      fun saved args = vmRun (args @ [f "limits.rbc"]) = 0 andalso read (f "out") = "saved\n"
     in
-      if not (compile prog1) then fail ("limits: does not compile: " ^ firstLine (f "cerr"))
+      if not (compile (shared 4)) then fail ("limits: does not compile: " ^ firstLine (f "cerr"))
       else
         List.app (fn (budget, status) =>
-                    (check ("save at " ^ Int.toString budget, vmRun ["--equality-work", Int.toString budget, f "limits.rbc"] = 0
-                                                             andalso read (f "out") = "saved\n");
+                    (check ("save at " ^ Int.toString budget, saved ["--equality-work", Int.toString budget]);
                      let val code = vmRun ["--restore", img]
                      in
-                       if status = 2 then check ("restore at " ^ Int.toString budget,
-                                                 code = 2 andalso String.isPrefix "runevm: equality work limit exceeded\n" (read (f "err")))
+                       if status = 2 then check ("restore at " ^ Int.toString budget, code = 2 andalso stopped ())
                        else (check ("restore at " ^ Int.toString budget, code = 0 andalso read (f "out") = "true\n");
-                             check ("restore, stricter", vmRun ["--equality-work", "1", "--restore", img] = 2
-                                                         andalso contains (f "err", "equality work limit exceeded")))
+                             check ("restore, stricter", vmRun ["--equality-work", "1", "--restore", img] = 2 andalso stopped ()))
                      end))
                  [(10, 2), (1000, 0)];
+      if not (compile (shared 21)) then fail ("limits: the shared value of 2^22 steps does not compile: " ^ firstLine (f "cerr"))
+      else
+        (check ("save with no cap", saved []);
+         check ("restore with no cap", vmRun ["--restore", img] = 0 andalso read (f "out") = "true\n");
+         check ("restore with a cap of its own", vmRun ["--equality-work", "100", "--restore", img] = 2 andalso stopped ());
+         let
+           (* the image as format 16 wrote it, but for its magic *)
+           val bytes = read img
+           val old = f "format16.img"
+           val () = if String.isPrefix "runevm image 17 isa " bytes
+                    then write (old, "runevm image 16" ^ String.extract (bytes, size "runevm image 17", NONE)) else ()
+         in
+           check ("an image of format 17", String.isPrefix "runevm image 17 isa " bytes);
+           check ("format 16 refused", vmRun ["--restore", old] = 2
+                                       andalso contains (f "err", "an image of format 16, which this runevm (format 17) does not read"))
+         end);
       if not (compile (String.concatWith "\n"
                          ["val phase = Runtime.save \"" ^ img ^ "\"",
                           "val xs = List.tabulate (100, fn i => i)",
@@ -1150,7 +1173,116 @@ struct
         (check ("heap limit kept", vmRun ["--heap-limit", "65536", "--heap-fill", "1", f "limits.rbc"] = 0
                                    andalso read (f "out") = "limited:100\n");
          check ("heap limit restored", vmRun ["--restore", img] = 0 andalso read (f "out") = "limited:100\n");
-         check ("heap limit stricter", vmRun ["--heap-limit", "4096", "--restore", img] = 2 andalso contains (f "err", "heap limit exceeded")))
+         check ("heap limit stricter", vmRun ["--heap-limit", "4096", "--restore", img] = 2 andalso contains (f "err", "heap limit exceeded")));
+      (* --stack-size as the heap limit (format 17): a recursion 100,000 deep, which 1 MiB of stack does not hold and
+         64 MiB does, after a restore; native programs take --stack-size as runevm does (M3) *)
+      if not (compile (String.concatWith "\n"
+                              ["fun deep 0 = 0 | deep n = 1 + deep (n - 1)",
+                               "val phase = Runtime.save \"" ^ img ^ "\"",
+                               "val () = case phase of Runtime.Saved => print \"saved\\n\"",
+                               "                    | Runtime.Restored => print (Int.toString (deep 100000) ^ \"\\n\")", ""]))
+      then fail ("limits: the recursion does not compile: " ^ firstLine (f "cerr"))
+      else
+        let
+          fun ran args = vmRun args = 0 andalso read (f "out") = "100000\n"
+          fun overflowed args = vmRun args = 2 andalso contains (f "err", "stack overflow")
+          val small = "1048576" and large = "67108864"
+        in
+          check ("save with a small stack", saved ["--stack-size", small]);
+          check ("small stack kept", overflowed ["--restore", img]);
+          check ("small stack kept against a larger flag", overflowed ["--stack-size", large, "--restore", img]);
+          check ("save with a large stack", saved ["--stack-size", large]);
+          check ("large stack restored", ran ["--restore", img]);
+          check ("large stack, a smaller flag", overflowed ["--stack-size", small, "--restore", img]);
+          check ("save with the default stack", saved []);
+          check ("default stack restored", ran ["--restore", img]);
+          check ("default stack, a smaller flag", overflowed ["--stack-size", small, "--restore", img])
+        end
+    end
+
+  (* ---- tests/runtime: = at the sizes tests/lang cannot take in all its
+     ways (docs/plans/lifting-limits.md, M1): a value nested 10^6 deep
+     through first fields, past the 65,536 pending comparisons the walk once
+     refused; lists of 10^7 elements, 20,000,001 steps, past the walk's
+     first 2^20 into union-find, equal and unequal at the last; and a value
+     whose tail is itself, which a suspension, an unsafe cast and a
+     collection make, on which union-find ends. Each is run by vm in each of
+     the modes: the register VM's are the JIT oracle's (Oracles.jitModes),
+     every one of which must print what it should and count as the others
+     do. *)
+  fun equality (rune, vm, modes) =
+    let
+      val dir = run ^ "/equality/" ^ String.translate (fn #"/" => "_" | c => str c) vm
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      val programs =
+        [("deep", [], "true false\n",
+          ["datatype t = Leaf | Leaf' | Node of t * unit",
+           "fun make (0, acc) = acc | make (n, acc) = make (n - 1, Node (acc, ()))",
+           "val left = make (1000000, Leaf)",
+           "val () = print (Bool.toString (left = make (1000000, Leaf)) ^ \" \" ^ Bool.toString (left = make (1000000, Leaf')) ^ \"\\n\")"]),
+         ("list", [], "true false\n",
+          ["(* [1, ..., n - 1, last] *)",
+           "fun upTo (0, acc) = acc | upTo (k, acc) = upTo (k - 1, k :: acc)",
+           "fun check last = upTo (9999999, [10000000]) = upTo (9999999, [last])",
+           "val () = print (Bool.toString (check 10000000) ^ \" \" ^ Bool.toString (check 10000001) ^ \"\\n\")"]),
+         ("cyclic", ["--allow-prim"], "a's tail is a: true\na = b: true\na = c: false\n",
+          ["structure Susp =",
+           "struct",
+           "  type 'a susp = 'a _prim \"susp\"",
+           "  val make = _prim \"thunk_make\" : (unit -> 'a) -> 'a susp",
+           "  val force = _prim \"thunk_force\" : 'a susp -> 'a",
+           "  val blackhole = _prim \"thunk_blackhole\" : unit -> unit",
+           "  val update = _prim \"thunk_self_update\" : 'a -> unit",
+           "  fun delay f = make (fn () => let val () = blackhole () val v = f () val () = update v in v end)",
+           "end",
+           "datatype stream = Cons of int * stream | Nil",
+           "(* Cons (k, s) where s is the suspension of it, which the collection makes Cons (k, itself): the",
+           "   suspension read as a stream through the cell's cast, since the lint refuses a cast of one *)",
+           "fun knot k =",
+           "  let",
+           "    val cell = ref (Susp.delay (fn () => Nil))",
+           "    val view : stream ref = RuneDynamic.cast cell",
+           "    val s = Susp.delay (fn () => Cons (k, !view))",
+           "    val () = cell := s",
+           "  in Susp.force s end",
+           "val a = knot 1",
+           "val b = knot 1",
+           "val c = knot 2",
+           "val () = Runtime.collect ()",
+           "val same = _prim \"ptr_eq\" : stream * stream -> bool",
+           "fun tl (Cons (_, t)) = t | tl Nil = Nil",
+           "val () = print (\"a's tail is a: \" ^ Bool.toString (same (tl a, a)) ^ \"\\n\")",
+           "val () = print (\"a = b: \" ^ Bool.toString (a = b) ^ \"\\n\")",
+           "val () = print (\"a = c: \" ^ Bool.toString (a = c) ^ \"\\n\")"])]
+      fun one (name, flags, expected, src) =
+        let
+          val () = write (f (name ^ ".sml"), String.concatWith "\n" src ^ "\n")
+          val compiled = exec {cmd = [fromRoot rune, "-O1"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
+                               stdin = "", stdout = f "cerr", stderr = f "cerr", timeout = 120} = 0
+          fun runIn (mode, args) =
+            let
+              val out = f (name ^ "." ^ mode)
+              val status = exec {cmd = [vm, "--count", "--heap-limit", "4000000000"] @ args @ [f (name ^ ".rbc")], dir = SOME dir,
+                                 stdin = "", stdout = out ^ ".out", stderr = out ^ ".err", timeout = 300}
+            in
+              if status = 0 andalso read (out ^ ".out") = expected then SOME (countOf (out ^ ".err"))
+              else (fail ("equality." ^ name ^ " (" ^ mode ^ "): status " ^ Int.toString status ^ ", printed "
+                          ^ firstLine (out ^ ".out") ^ ": " ^ firstLine (out ^ ".err"));
+                    NONE)
+            end
+          val counts = if compiled then List.map (fn (mode, args, _) => (mode, runIn (mode, args))) modes
+                       else (fail ("equality." ^ name ^ ": does not compile: " ^ firstLine (f "cerr")); [])
+        in
+          case List.mapPartial (fn (mode, SOME c) => SOME (mode, c) | _ => NONE) counts of
+            (first, c) :: rest =>
+              List.app (fn (mode, c') => if c' = c then ()
+                                         else fail ("equality." ^ name ^ ": counts " ^ c' ^ " (" ^ mode ^ ") against " ^ c ^ " (" ^ first ^ ")"))
+                       rest
+          | [] => ()
+        end
+    in
+      List.app one programs
     end
 
   (* ---- tests/runtime: --heap-stack, what of the stack the heap's sizing
@@ -1197,6 +1329,70 @@ struct
                check ("all fewer full collections than off: " ^ Int.toString all ^ " against " ^ Int.toString off, all < off))
           | _ => check ("--stats gives the full collections", false)
         end
+    end
+
+  (* ---- tests/runtime: Size where the system refuses the memory, and from
+     a whole-file read too long for a string (docs/runtime.md, What a
+     program may have; the lifting-limits roadmap's M3). A string of
+     String.maxSize bytes, whose mapping is far more than 900 MB, asked for
+     five times under an address-space limit of 900 MB, is refused each
+     time, and the program carries on; a sparse file of 2^32 + 10 bytes read
+     whole under a heap limit of 4 MiB raises Size before a byte of it is
+     read (a string of it is no longer past String.maxSize, M6, but past
+     what the heap may hold), where the read's length once wrapped to 32
+     bits and gave 10 bytes. A native program is run once
+     unlimited first, so that its translation is not made under the limit. *)
+  fun sizes (rune, vm) =
+    let
+      val dir = run ^ "/sizes/" ^ String.translate (fn #"/" => "_" | c => str c) vm
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun compile (name, flags, src) =
+        (write (f (name ^ ".sml"), src);
+         exec {cmd = [fromRoot rune] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir, stdin = "",
+               stdout = f "cerr", stderr = f "cerr", timeout = 120} = 0)
+      fun vmRun (limits, args) =
+        execLimited limits (fn e => e) {cmd = [vm] @ args, dir = NONE, stdin = "", stdout = f "out", stderr = f "err", timeout = 120}
+      val limited = {addressSpace = SOME (900 * 1024 * 1024), cpuTime = SOME 120, fileSize = NONE, core = SOME 0}
+      fun check (what, ok) = if ok then () else fail ("sizes " ^ vm ^ ": " ^ what ^ ": " ^ firstLine (f "err"))
+      val mapping = String.concatWith "\n"
+        ["fun try k = (ignore (CharVector.tabulate (String.maxSize, fn _ => #\"a\")); \"made\") handle Size => \"Size \" ^ Int.toString k",
+         "val kept = List.tabulate (1000, fn i => i)",
+         "val results = List.tabulate (if CommandLine.arguments () = [] then 0 else 5, try)",
+         "val after = Array.foldl op+ 0 (Array.array (250000, 1))",
+         "val () = print (String.concatWith \",\" results ^ \" \" ^ Int.toString after ^ \" \" ^ Int.toString (List.foldl op+ 0 kept) ^ \"\\n\")", ""]
+      val whole = String.concatWith "\n"
+        ["val fileOpen = _prim \"file_open\" : string * int -> int option",
+         "val readAll = _prim \"file_read_all\" : int -> string",
+         "val () = case fileOpen (hd (CommandLine.arguments ()), 0) of",
+         "    NONE => print \"no file\\n\"",
+         "  | SOME h => print ((Int.toString (size (readAll h)) handle Size => \"Size\") ^ \"\\n\")", ""]
+      (* /dev/zero tells no length (its end is 0), so a reader's readVec reads
+         it into a buffer grown as the bytes come: as many as asked, Size
+         where they cannot be held (under the 4 MiB limit), and then again *)
+      val zero = String.concatWith "\n"
+        ["val f = BinIO.openIn \"/dev/zero\"",
+         "fun try readVec n = Int.toString (Word8Vector.length (readVec n)) handle Size => \"Size\"",
+         "val () = case BinIO.StreamIO.getReader (BinIO.getInstream f) of",
+         "    (BinPrimIO.RD {readVec = SOME readVec, ...}, _) =>",
+         "      print (String.concatWith \" \" (map (try readVec) [100000, 6000000, 300000]) ^ \"\\n\")",
+         "  | _ => print \"no readVec\\n\"", ""]
+    in
+      if not (compile ("mapping", [], mapping)) then fail ("sizes: does not compile: " ^ firstLine (f "cerr"))
+      else if not (compile ("whole", ["--allow-prim"], whole)) then fail ("sizes: the second does not compile: " ^ firstLine (f "cerr"))
+      else if not (compile ("zero", [], zero)) then fail ("sizes: the third does not compile: " ^ firstLine (f "cerr"))
+      else
+        (check ("unlimited, no request", vmRun (Subprocess.unlimited, [f "mapping.rbc"]) = 0
+                                         andalso read (f "out") = " 250000 499500\n");
+         check ("a mapping refused", vmRun (limited, [f "mapping.rbc", "ask"]) = 0
+                                     andalso read (f "out") = "Size 0,Size 1,Size 2,Size 3,Size 4 250000 499500\n");
+         check ("a device read as it comes", vmRun (Subprocess.unlimited, ["--heap-limit", "4194304", f "zero.rbc"]) = 0
+                                             andalso read (f "out") = "100000 Size 300000\n");
+         if exec {cmd = ["truncate", "-s", "4294967306", f "sparse"], dir = NONE, stdin = "", stdout = "", stderr = "", timeout = 60} <> 0
+         then fail "sizes: cannot make a sparse file of 4294967306 bytes"
+         else (check ("a whole read past the heap", vmRun (Subprocess.unlimited, ["--heap-limit", "4194304", f "whole.rbc", f "sparse"]) = 0
+                                                    andalso read (f "out") = "Size\n");
+               OS.FileSys.remove (f "sparse")))
     end
 
   (* ---- tests/runtime: the collector's log, a line for each collection *)
@@ -1443,8 +1639,11 @@ struct
     | ["fault-one", spec] => SOME (fn () => faultOne spec)
     | ["compiler-astlint-faults"] => SOME astlintFaultTests
     | ["limits", rune, vm] => SOME (fn () => limits (rune, vm))
+    | ["equality", "stack"] => SOME (fn () => equality ("bin/rune-stack", "bin/runevm-stack", [("stack", [], "")]))
+    | ["equality", "register"] => SOME (fn () => equality ("bin/rune", "bin/runevm", Oracles.jitModes))
     | ["gc-log", rune, vm] => SOME (fn () => gcLog (rune, vm))
     | ["heap-stack", rune, vm] => SOME (fn () => heapStack (rune, vm))
+    | ["sizes", rune, vm] => SOME (fn () => sizes (rune, vm))
     | ["colour-contrast"] => SOME (fn () => contrast false)
     | ["colour-contrast-fault"] => SOME (fn () => contrast true)
     | ["build-generators"] => SOME (fn () => generators "scripts/gen-build-files.sh")
@@ -1551,10 +1750,20 @@ struct
              @ (if native then [tagged ["test-native"] (job ("native", ["limits", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
        tagged ["check", "covers:tests/runtime/*"]
+         (Test.describe "equality"
+            [tagged ["test"] (job ("stack", ["equality", "stack"], [], 1200, 900)),
+             tagged ["test-register-jit"] (job ("register", ["equality", "register"], [], 1200, 1800))]),
+       tagged ["check", "covers:tests/runtime/*"]
          (Test.describe "heap-stack"
             ([tagged ["test"] (job ("stack", ["heap-stack", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["heap-stack", "bin/rune", "bin/runevm"], [], 300, 600))]
              @ (if native then [tagged ["test-native"] (job ("native", ["heap-stack", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
+                else []))),
+       tagged ["check", "covers:tests/runtime/*"]
+         (Test.describe "sizes"
+            ([tagged ["test"] (job ("stack", ["sizes", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
+              tagged ["test-register"] (job ("register", ["sizes", "bin/rune", "bin/runevm"], [], 300, 600))]
+             @ (if native then [tagged ["test-native"] (job ("native", ["sizes", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
        tagged ["check", "covers:tests/runtime/*"]
          (Test.describe "gc-log"

@@ -42,7 +42,7 @@ struct
               val status = Children.exec {addressSpace=SOME (12*1024*1024*1024), cpuTime=SOME 7200,
                                          fileSize=SOME (1024*1024*1024),core=SOME 0} (unsetEnv ["FORCE_COLOR","CLICOLOR_FORCE"])
                 {cmd=[fromRoot "bin/runevm","--heap-size","67108864","--heap-limit","5368709120",fromRoot "bin/rune.rbc","--lib",fromRoot "lib",
-                      "--units","--type-work=1000000000"] @ flags @ files @ ["-o",output ^ "/" ^ name ^ ".rbc"],
+                      "--units"] @ flags @ files @ ["-o",output ^ "/" ^ name ^ ".rbc"],
                  dir=SOME work, stdin="",stdout=output ^ "/" ^ name ^ ".out",stderr=output ^ "/" ^ name ^ ".err",timeout=7200}
               val count = length (List.filter (fn line => String.isPrefix "rune: compiled " line andalso not (String.isSubstring "lib/basis/" line))
                                             (lines (read (output ^ "/" ^ name ^ ".err"))))

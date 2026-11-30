@@ -240,7 +240,7 @@ CASE(JUMP) {
     TRACE(OP_JUMP, a, 0);
     pc += 5;
     count++;
-    if ((uint32_t)a < PC) { POLL(); }   /* a jump back is a loop's */
+    if ((uint32_t)a < PC) { POLL_BACK(); }   /* a jump back is a loop's */
     JUMP_TO(a);
     NEXT;
 }
