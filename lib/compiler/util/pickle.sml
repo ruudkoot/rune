@@ -18,9 +18,11 @@ struct
 
   fun writer () : writer = {bytes = ref (CharArray.array (64, #"\000")), used = ref 0}
   (* doubling, but no further than the host's longest array: on Rune
-     CharArray.maxLen is 100,000,000, which a unit's Mid of a million copied
-     nodes and a big environment reaches (functors-units M8: funnest at depth
-     14 in --units --whole, where 2 * 67,108,864 raised Size) *)
+     CharArray.maxLen is the heap's longest (2^32 - 2 on a 64-bit VM, read
+     at load: the lifting-limits roadmap's D5 B), where it was 100,000,000,
+     which a unit's Mid of a million copied nodes and a big environment
+     reached (functors-units M8: funnest at depth 14 in --units --whole,
+     where 2 * 67,108,864 raised Size) *)
   fun room ({bytes, used} : writer, n : int) : unit =
     if !used + n <= CharArray.length (!bytes) then ()
     else if !used + n > CharArray.maxLen then raise TooLong (!used + n)

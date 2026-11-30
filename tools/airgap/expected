@@ -8,5 +8,8 @@
 # M3 moved three: B02i (an object of String.maxSize, which ended the VM out of memory, defect 1) passes, since
 # String.maxSize is now the largest object (M5 makes the maxLens what the runtime makes, then S:B02i:P once they are
 # above the 1.8 GiB the case is given); B03* (--heap-limit) and B04* (a mapping the system refuses) raise Size and pass.
+# M5 moved one: B02i skips (P), for every maxLen is now the heap's longest, 2^32 - 2, above the 1.8 GiB the case is
+# given here (make check-big makes those objects at full size). B05-B12 keep failing with c: their full-size targets
+# are past 2^32, which is M6's.
 # With the roadmap implemented the line is: s1024 m4 49/49 F:- S:B02i:P
-s1024 m4 22/50 F:B05*:c,B06*:c,B07*:c,B08*:c,B09i:c,B10*:c,B11*:c,B12i:c S:-
+s1024 m4 21/49 F:B05*:c,B06*:c,B07*:c,B08*:c,B09i:c,B10*:c,B11*:c,B12i:c S:B02i:P

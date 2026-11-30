@@ -1,5 +1,11 @@
-1014845432
+true
+true
 CharVector.tabulate: Size
 StringCvt.padLeft: Size
 Word8Vector.tabulate: Size
+Word8Array.array: Size
+Array.array: Size
+Vector.tabulate: Size
+RealArray.array: Size
+true
 true

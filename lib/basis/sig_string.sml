@@ -43,22 +43,24 @@ sig
 
   (* The greatest length a string may have.
 
-     Implementation: `String.maxSize/value`. 1014845432, on every width, so
+     Implementation: `String.maxSize/value`. The heap's longest string, read
+     when the library is loaded, which the primitives check: 2^32 - 2 on a
+     64-bit VM (a length has 32 bits), 2,147,418,104 on a 32-bit one, so
      that a length the bound lets through is one the VM can make: the heap
-     holds a string of that length, and longer, in a chunk of its own
+     holds a string longer than half a chunk in a chunk of its own
      (docs/runtime.md, The heap). A shorter one the heap cannot hold, under
      `runevm --heap-limit` or where the system refuses the memory, raises
      `Size` too (docs/runtime.md, What a program may have).
 
      Pinned by: `String.maxSize/positive`, `String.maxSize/holds-a-long-string`
 
-     Implementation: `String.maxSize/Size-is-not-pinned`. With a bound near
-     2^30 no check of the suite makes a string that is too long: `Size` from
-     `^`, `concat`, `implode` and `translate` is raised by the VM when the
-     bound is passed, and the suite checks it only on a system whose `maxSize`
-     is at most 2^26. The same holds for `StringCvt.padLeft` and `padRight`,
-     for `Substring.concat` and `concatWith`, and with `Vector.maxLen` for
-     `Vector.concat` and `VectorSlice.concat`. *)
+     Implementation: `String.maxSize/Size-is-not-pinned`. With a bound of
+     2^31 or more no check of the suite makes a string that is too long:
+     `Size` from `^`, `concat`, `implode` and `translate` is raised by the VM
+     when the bound is passed, and the suite checks it only on a system whose
+     `maxSize` is at most 2^26. The same holds for `StringCvt.padLeft` and
+     `padRight`, for `Substring.concat` and `concatWith`, and with
+     `Vector.maxLen` for `Vector.concat` and `VectorSlice.concat`. *)
   val maxSize : int
 
   (* ---- Taking a string apart ---- *)

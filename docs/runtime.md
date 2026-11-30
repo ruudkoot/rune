@@ -1113,9 +1113,9 @@ The Basis Library suite records such a difference as a `WIDTH` line of
 
 | Limit | Value | Where |
 |---|---|---|
-| A string | 1,014,845,432 bytes | `String.maxSize`; longer raises `Size`. The Basis's bound and the primitives' (`runtime/prims.c`, `MAX_STRING`), below what the heap holds |
+| A string, an array of bytes | 2^32 - 2 bytes; on a 32-bit VM 2,147,418,104 | `String.maxSize`, `Word8Array.maxLen`, `CharArray.maxLen`; longer raises `Size`. The heap's longest (`runtime/gc/gc.h`, `LONGEST`), which the primitives check and the Basis reads when it is loaded (the primitive `rt_max_length`), so that the two agree |
 | An object | a length of 32 bits; on a 32-bit VM at most 0x7fff0000 bytes with its header | a huge chunk of its own holds it, as the address space and `--heap-limit` allow (`runtime/gc/chunk.c`, `chunk_size_for`); a larger request raises `Size` |
-| An array or a vector | 100,000,000 elements | `Array.maxLen`, `Vector.maxLen` |
+| An array, a vector, an array of reals | 2^32 - 2 elements; on a 32-bit VM 268,427,263 | `Array.maxLen`, `Vector.maxLen`, `RealArray.maxLen` and the other monomorphic ones, from the same primitive; 0xFFFFFFFF, the last length, is kept for a longer length's escape |
 | A file position | 64 bits | on every platform, including 32-bit Windows |
 | Live data, 64-bit VM | the machine's memory | a collection holds the heap's chunks and its own at once |
 | Live data, 32-bit VM | about 3 GiB; 1 to 1.25 GiB under a 2 GiB limit | `bin/runevm32.exe` is linked large-address-aware, which gives it 4 GiB of address space; without that it would be about half. Measured by `bin/rune-measure gc-probe32` on Linux: under either collector the most live data a full collection completed with was 3079 MiB of small objects with the whole address space, and 1023 MiB of small objects and 1278 MiB of arrays of 1 MiB under a 2 GiB limit |

@@ -7,9 +7,12 @@ struct
   type string = string
   type char = char
 
-  (* the bound of the primitives (runtime/prims.c, MAX_STRING): a length it
-     lets through is one the VM can make *)
-  val maxSize = 1014845432
+  (* the heap's longest string, read at load as Int.precision is, which
+     the primitives check (runtime/prims.c, MAX_STRING): 2^32 - 2 on a
+     64-bit VM, 2,147,418,104 on a 32-bit one (runtime/gc/gc.h, LONGEST),
+     the host's own under tests/basis's xc1 (the lifting-limits roadmap's
+     D5 B) *)
+  val maxSize = (_prim "rt_max_length" : int -> int) 1
   val size = size
   val sub = _prim "string_sub" : string * int -> char
   val op ^ = op ^

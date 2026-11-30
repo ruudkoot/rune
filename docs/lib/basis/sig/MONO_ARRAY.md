@@ -144,10 +144,13 @@ val maxLen : int
 
 The greatest length such an array may have.
 
-> **Implementation** `MONO_ARRAY.maxLen/value`. [`Array.maxLen`](../sig/ARRAY.md#val-maxlen), 100,000,000,
-> for every instance, those of characters and of bytes too.
+> **Implementation** `MONO_ARRAY.maxLen/value`. The heap's longest, read
+> when the library is loaded: [`String.maxSize`](../sig/STRING.md#val-maxsize) for the arrays of
+> characters and of bytes ([`CharArray`](../str/CharArray.md), [`Word8Array`](../str/Word8Array.md)), whose elements take
+> a byte each, and [`Array.maxLen`](../sig/ARRAY.md#val-maxlen) for every other instance, those of
+> reals too.
 
-**Example** `maxLen = 100000000`
+**Example** `maxLen = String.maxSize`
 
 <details><summary>Tests (2)</summary>
 
