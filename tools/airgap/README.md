@@ -57,19 +57,20 @@ timeout (5 minutes and 4 to 12 seconds per GiB).
 
 ## Reading the summary
 
-`RUNE-BIG 50dc48a43 s1 m1450 31/44 F:B05*:c,B07ij:k S:B09i:M #pr`, of which
+`RUNE-BIG f86b0468f s1 m1100 47/48 F:B07n:w S:B02i:P,B09i:M N:B10*:r #qi`, of which
 
 - the version the kit was made from (`runtime/version.h`'s: a commit, `-dirty` after it for uncommitted changes);
 - `s` the scale (`u` after it: `--ignore-caps`, no maxLen checked against the full sizes), `m` the GiB the kit took as free;
 - passed / run (skips not counted);
 - `F:` the failures, `S:` the skips: a case, the engines (`*` for every engine it ran on), a code;
-- `N:` passes worth a note: `r` for B10, which passed by refusing the image cleanly;
+- `N:` passes worth a note: `r` for B10, which passed by refusing the image cleanly (at full scale, where its
+  string takes the length escape, an image refuses it: expected);
 - `K:n` when n files of the kit differ from its manifest;
 - `#` two characters computed from the rest of the line (each byte times its place, mod 1296, in base 36), so
   that a wrong or swapped character in copying it shows (Rune's tree checks a line it is sent:
   `bin/runevm build/airgap/kit.rbc check-line 'THE LINE'`).
 
-Failure codes: `c` a maxLen is below the size the case is about (today's caps); `w` a wrong answer; `z` `Size`
+Failure codes: `c` a maxLen is below the size the case is about; `w` a wrong answer; `z` `Size`
 where none was expected, or not the exception expected; `e` another exception; `h` the VM stopped at the heap
 limit; `m` the VM stopped, out of memory; `q` the VM stopped at the equality limit; `o` stack overflow; `f` a
 fatal error (a VM bug or bad bytecode); `a` another exit 2; `k` killed by a signal (a crash, or the kernel's OOM
