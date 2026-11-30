@@ -945,9 +945,13 @@ Each is true where the limit is caught, and:
   status 2. While the soft heap limit is armed and what lives fits under
   it, the heap's size is the soft limit -- grown to it and no further, or
   brought back to it from a size it took past it before -- so that a full
-  collection comes as the live data reaches it; once it is passed the heap
-  grows as it would, to `--heap-limit`, which is the handler's room where
-  it is given;
+  collection comes as the live data reaches it; where what lives fits and
+  what is being made does not, the heap takes that and an eighth of the
+  limit more, no further, so that the next full collection comes soon after
+  the live data passes the limit (the copier of `--nursery 0` would double
+  its heap there, and the live data could reach `--heap-limit` before a
+  full collection saw it); once it is passed the heap grows as it would, to
+  `--heap-limit`, which is the handler's room where it is given;
 * **masked** as the user's interrupt is: under `Runtime.maskInterrupt
   true` the exception waits, and `maskInterrupt false` raises it, before
   an interrupt that waits too;
