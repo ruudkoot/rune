@@ -1808,13 +1808,17 @@ more and names the symbols. The VMs link `libgmp.so.10` (`AIRGAP_VM=bin/dist/run
 ### Validating on the 1.5 TB machine
 
 Everything the lifting-limits roadmap says about objects larger than this machine holds stays unmeasured until the
-kit has run on the owner's machine. It is run once the milestones it tests have landed (M3 to M6, and M1 for B11),
-from the master they landed on, and again whenever a later change touches them.
+kit has run on the owner's machine. The kit tests objects to 2^46 bytes: `String.maxSize` and the byte arrays'
+`maxLen` are 2^46 - 8, `Array.maxLen`, `Vector.maxLen` and `RealArray.maxLen` 2^43 - 1 (B00 prints them), lengths past
+2^32 - 1 take the escape, and an image refuses an object that took it. It is run once from the master the
+roadmap's milestones landed on, and again whenever a later change touches them.
 
 **Before it is carried.**
-1. Make the kit from that master: `make airgap-kit`. It stops if a binary needs a glibc newer than 2.34.
-2. Run it here first: `make test-airgap-kit`, which must pass with the line of `tools/airgap/expected` (all pass but
-   `S:B02i:P` with the roadmap implemented). Any other line is a bug to fix before the trip: the kit cannot be
+1. Make the kit from that master: `make airgap-kit` (about 3 MB). It stops if a binary needs a glibc newer than 2.34
+   and names the symbols.
+2. Run it here first: `make test-airgap-kit`, which must pass with the line of `tools/airgap/expected`,
+   `s1024 m4 49/49 F:- S:B02i:P`. B10's string does not take the escape at 1/1024, so it is saved and restored
+   there; `N:B10*:r` appears at full scale. Any other line is a bug to fix before the trip: the kit cannot be
    debugged there.
 3. Check `KIT` in the tarball: its line `glibc-needs` says 2.34 or less.
 
@@ -1831,24 +1835,34 @@ ulimit -v                                          # unlimited
 cat /proc/sys/vm/overcommit_memory                 # 0 (the default) or 1
 cat /sys/kernel/mm/transparent_hugepage/enabled    # whatever it is: written down, not changed
 cat /proc/sys/vm/max_map_count
-ls /usr/lib64/libffi.so.8 /usr/lib64/libgmp.so.10 /usr/bin/timeout /usr/bin/sha256sum
+ls /usr/bin/timeout /usr/bin/sha256sum
 ```
 
-- `MemAvailable` with the machine idle decides what runs: B09 (1 TiB) needs a heap limit of 1.30e12 bytes, so at
-  least 1,211 GiB available; B11 113.5 GiB; the rest less than 80 GiB. A case whose heap limit exceeds it is
-  skipped (`M`).
-- The disk: B10 writes a 4 GiB image and B12 a 4 GiB sparse file in `work/`.
+and, once the kit is unpacked (below), in its directory:
+
+```
+ldd rune/runtime/x86_64/runevm rune/runtime/x86_64/runevm-stack progs/big-native | grep 'not found'   # prints nothing
+```
+
+- `MemAvailable` with the machine idle decides what runs. Each case's heap limit is what its program holds at its
+  peak, an eighth more and a GiB (`run.sh`, `plan`), and a case whose limit exceeds `MemAvailable` is skipped (`M`):
+  B09 (1 TiB) needs 1,299,871,852,133 bytes, so `m` of 1,211 or more in the line; B11 113.5 GiB; B08 and B06 78 and
+  76.6 GiB; B07 39.7 GiB; B05 15.4 GiB; B12 12.7 GiB; B10 10.5 GiB.
+- The disk: B10 asks for 5.4 GB free in `work/` before it saves (its image is then refused at full scale, so
+  nothing is written), and B12 makes a 4 GiB sparse file there.
 - `ulimit -v` must be `unlimited` or large: run.sh never asks for more than the shell has, so a limit of, say,
-  100 GB refuses B09's and B11's mappings (`m`, or `z` once a refused mapping raises `Size`).
+  100 GB refuses B09's and B11's mappings, which raise `Size` (`z`).
 - `vm.overcommit_memory`: Rune reserves its mappings with `MAP_NORESERVE` (`runtime/sys/sys_posix.c`, `map_rw`),
   which mode 2 (strict) ignores: then every mapping counts against `CommitLimit` (swap and half the RAM by default),
-  and B09 is refused. Mode 2 needs root to change (`sysctl vm.overcommit_memory=0`); if it stays, B09 fails with
-  `m` or `z`, and is read so.
+  and B09 is refused (`z`). Mode 2 needs root to change (`sysctl vm.overcommit_memory=0`); if it stays, B09's `z` is
+  read so.
 - Transparent huge pages change how fast the first touch of a huge object is, not what the cases compute; the
   setting is recorded, not changed.
 - `vm.max_map_count` (65530 by default): each chunk is a mapping of its own, and the kernel merges neighbours only
   where it can; a run with hundreds of thousands of chunks might reach it. B07 and B11 make the most; a failure
-  there with `m` and this count at its default is the first suspect.
+  there with `m` or `z` and this count at its default is the first suspect.
+- No compiler, no network, no root: `timeout` and `sha256sum` are coreutils, which RHEL 9 installs; the `ldd` line
+  shows that every binary of the kit finds its libraries.
 
 run.sh writes all of these into `work/run.log` itself.
 
@@ -1860,49 +1874,54 @@ tar xzf /media/usb/rune-big-VERSION.tar.gz
 cd rune-big-VERSION
 sed -n 's/^glibc-needs //p' KIT                    # 2.34 or less
 sh run.sh --only B00,B01                           # a few seconds: every engine starts and B01 passes
-sh run.sh 2>&1 | tee screen.txt                    # the run: one to two hours
+sh run.sh 2>&1 | tee screen.txt                    # the run: about an hour
 ```
 
 Run it on an otherwise idle machine, as an ordinary user. An abort, a crash or a hang ends one case and the run
 goes on; nothing needs watching. If B09 is skipped with `M`, free memory and run `sh run.sh --only B09` alone.
 
-**How long it takes,** from the kit's runs here at 860 MB (at most 7 s each) scaled by size: B05 about 30 s an
-engine, B06 and B08 1 to 1.5 min, B07 1 to 2 min, B10 under a minute with the disk's speed, B11 about 2 min, B12
-30 s, B09 15 to 25 min, B02 up to 20 min where a maxLen of a terabyte fits; B01, B03, B04 and B13 seconds. About one
-to two hours in all for the 50 runs. The timeouts allow about four times these (B09 4,600 s, B07 640 s, B11
-1,300 s); every case at its timeout would be about ten hours.
+**How long it takes:** the whole kit at 1/94 of its sizes (`--scale 94`, the largest at which B09 fits 14 GiB) took
+39 s on the development machine, B09's 11.7 GB byte array the longest at 17 s. Scaled to full size that is about an
+hour: B09 about 27 minutes, B11 about 5, B07 and B08 2 to 3 an engine, the rest under a minute; B02 skips at once,
+every maxLen being far above 70% of memory. The timeouts allow about four times these (B09 4,600 s, B11 1,300 s,
+B07 640 s, B10 396 s); every case at its timeout would be about ten hours.
 
-**What to send back:** the last line, retyped exactly, for example
+**What to send back:** the last line, retyped exactly. With every case passing and B09 run it is
 
 ```
-RUNE-BIG 3f9c2e1a7 s1 m1348 49/50 F:B07n:w S:- #ka
+RUNE-BIG VERSION s1 mNNNN 49/49 F:- S:B02i:P N:B10*:r #cc
 ```
 
-It is 45 characters when everything passes (`50/50 F:- S:-`) and grows by about 9 for each failing group. On a
-second message, if asked: the three lines of one case from the log, `grep -A3 '== B07n' work/run.log`.
+for example `RUNE-BIG f86b0468f s1 m1348 49/49 F:- S:B02i:P N:B10*:r #n6`: 59 characters. B02 skips (`P`) at full
+scale, and B10 passes by refusing its image cleanly (`r`). With less than 1,211 GiB available B09 is skipped too:
+`RUNE-BIG f86b0468f s1 m1100 48/48 F:- S:B02i:P,B09i:M N:B10*:r #wy`. Each failing group adds about 9 characters, as
+in `RUNE-BIG f86b0468f s1 m1348 48/49 F:B07n:w S:B02i:P N:B10*:r #pj`. On a second message, if asked: the three
+lines of one case from the log, `grep -A3 '== B07n' work/run.log`.
 
 **How it is read:**
-1. Check the line: `bin/runevm build/airgap/kit.rbc check-line 'THE LINE'` after `make airgap-kit` (the two
-   characters after `#` are each byte times its place, mod 1296, in base 36). A mismatch means a slip in copying:
-   ask again before reading anything.
-2. Check the run: the version is the kit's; `s1`, a full-scale run; `m` at least 1,211 for B09 to have run; no `K:`
-   (no file of the kit changed).
-3. Read the failures (`F:case engines:code`; `*` is every engine the case ran on):
+1. Check the line, in the tree after `make airgap-kit`: `bin/runevm build/airgap/kit.rbc check-line 'THE LINE'`
+   (`check ok: n6`, or `check differs: ...`; the two characters after `#` are each byte times its place, mod 1296,
+   in base 36). A mismatch means a slip in copying: ask again before reading anything.
+2. Check the run: the version is the kit's; `s1`, a full-scale run; `m` 1,211 or more for B09 to have run (1,210
+   may or may not); no `K:` (no file of the kit changed); `N:B10*:r` present.
+3. Read the failures (`F:case engines:code`; `*` is every engine the case ran on). Each is a regression in the
+   milestone of the lifting-limits roadmap named:
 
 | Code | Means | Where to look |
 |---|---|---|
-| `c` | a maxLen is below the case's target | the Basis's caps (lifting-limits D5, M5) |
-| `w` | a wrong answer: an index or offset past 2^32 wrapped, an equality wrong, a value lost | B05, B11: a length narrowed to 32 bits (lifting-limits E6, M6); B07: the cards of high indices (D4, M4); B10: the image format (M6) |
-| `z` | `Size` where none was expected, or not `Size` where it was | B05-B12: a cap below the maxLen (a primitive's literal left behind); B03, B04: lifting-limits M3 |
+| `c` | a maxLen is below the case's full-size target | the caps: `rt_max_length` (M5), the escape's 2^46 (M6) |
+| `w` | a wrong answer: an index or offset past 2^32 wrapped, an equality wrong, a value lost | B05, B11, B12: a length narrowed to 32 bits (M6); B07: the cards of high indices (M4) or a field index (M6); B10: an image that took an escaped object (M6) |
+| `z` | `Size` where none was expected, or not `Size` where it was | B05-B12: a cap below the maxLen, or a mapping the system refused (`ulimit -v`, overcommit mode 2); B03, B04: the synchronous `Size` (M3) |
 | `e` | another exception | the log's stdout line names it |
-| `h`, `m` | the VM stopped at the heap limit, or out of memory (status 2) | B03, B04: M3; elsewhere a heap limit too small for the case, or a table that grew with the object |
-| `q` | the equality budget (status 2) | lifting-limits D1, M1 |
+| `h`, `m` | the VM stopped at the heap limit, or out of memory (status 2) | a request the synchronous `Size` does not cover: a collector's table, a table that grew with the object (M4) |
+| `q` | the equality budget or worklist (status 2) | removed by M1: a regression |
 | `o`, `f`, `a` | stack overflow, a fatal error (a VM bug), another status 2 | the log's stderr lines |
 | `k` | killed by a signal: a crash, or the kernel's OOM killer | a heap or address-space limit too high for the machine, or a crash past 2^32 |
 | `t` | the timeout | a pass in proportion to an object's size where there should be none |
 
-   Skips (`S:`): `M` memory, `D` disk, `E` an engine that cannot start there (glibc, libffi), `P` nothing the case
-   could try. `N:B10*:r`: B10 passed by refusing the image cleanly.
+   Skips (`S:`): `M` memory (B09 below 1,211 GiB), `D` disk, `E` an engine that cannot start there (glibc, a missing
+   library: the `ldd` line above), `P` nothing the case could try (B02 at full scale, always). Notes (`N:`):
+   `B10*:r`, B10 passed by refusing the image cleanly.
 4. Each case that passed turns the claims it covers from inferred into measured, with the kit's version; each
    failure is a defect against the milestone the table names, and the kit is run there again after its fix. The
    line is recorded in the roadmap's *At the close*.
