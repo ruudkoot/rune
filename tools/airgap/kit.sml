@@ -48,8 +48,10 @@ struct
     else ()
   fun chmod (f, mode) = Posix.FileSys.chmod (f, Posix.FileSys.S.fromWord mode)
   fun copyFile (src, dst) = writeBytes (dst, readBytes src)
+  fun ignoredDir n = String.isPrefix "." n orelse n = "MLB" orelse n = "__pycache__" orelse n = "node_modules"
   fun copyTree (src, dst) =
-    if isDir src then (mkdirs dst; List.app (fn n => copyTree (src ^ "/" ^ n, dst ^ "/" ^ n)) (entries src))
+    if isDir src then
+      (mkdirs dst; List.app (fn n => if ignoredDir n then () else copyTree (src ^ "/" ^ n, dst ^ "/" ^ n)) (entries src))
     else copyFile (src, dst)
   (* every file under dir, as "./a/b" from it, in byte order *)
   fun files dir =

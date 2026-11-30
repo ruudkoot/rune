@@ -587,7 +587,7 @@ lib/cache/made: bin/rune bin/rune.rbc bin/runevm $(wildcard lib/basis/*.sml lib/
 	bin/rune --units --lint --basis all --library compiler --cache-dir lib/cache examples/hello.sml -o build/basis-cache.rbc
 	bin/rune --units --lint --basis all --library compiler --target=stack --cache-dir lib/cache examples/hello.sml -o build/basis-cache.stack.rbc
 	touch $@
-LIBRARY_SOURCES := $(shell find lib -path lib/cache -prune -o \( -name '*.sml' -o -name '*.build' \) -print)
+LIBRARY_SOURCES := $(shell find lib \( -path lib/cache -o -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o \( -name '*.sml' -o -name '*.build' \) -print)
 lib/cache/indexes: lib/cache/made $(LIBRARY_SOURCES)
 	for d in $(patsubst %/library.build,%,$(filter %/library.build,$(LIBRARY_SOURCES))); do \
 	  bin/rune --no-warnings --cache-dir lib/cache --basis-index $$d > /dev/null || exit 1; done
@@ -818,7 +818,7 @@ bin/rhc.rbc: $(RUNE) rhc.build $(SOURCES_RHC) src/main/rhc-main.sml
 # and after each make holds the configurations of the rhc that made it
 # alone (--prune-store drops the others, file by file as the store's trim
 # drops what it drops).
-RHC_SHARE := $(shell find share/rhc -type f 2>/dev/null)
+RHC_SHARE := $(shell find share/rhc \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f -print 2>/dev/null)
 RHC_LIBRARY_MODULES := Array Char Complex CPUTime Directory IO Ix List Locale Maybe Monad Numeric Random Ratio System Time
 bin/rhc.layer: bin/rhc.rbc bin/runevm $(RHC_SHARE)
 	mkdir -p build/rhc-layer
@@ -828,7 +828,7 @@ bin/rhc.layer: bin/rhc.rbc bin/runevm $(RHC_SHARE)
 	bin/runevm bin/rhc.rbc --prune-store $@
 	touch $@
 bin/rhc: bin/rhc.rbc bin/rhc.layer bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nl=; [ -d "$$d/rhc.layer" ] && l="--snapshot $$d/rhc.layer"\nexec "$$d/runevm" "$$d/rhc.rbc" --share "$$d/../share/rhc" $$l "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nif [ -d "$$d/rhc.layer" ]; then exec "$$d/runevm" "$$d/rhc.rbc" --share "$$d/../share/rhc" --snapshot "$$d/rhc.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rhc.rbc" --share "$$d/../share/rhc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rhc
 
@@ -1707,7 +1707,7 @@ test-install: all repl dap kernel mlton smlnj-legacy bin/runedoc-mlton bin/runeo
 
 # the distribution archives, with stand-in binaries (bin/rune-scenarios dist),
 # and one with the compiler and its frozen layer, installed and compiling
-test-dist: $(RUNE) vm basis-cache bin/rune-scenarios bin/rune-windows bin/rune-test
+test-dist: $(RUNE) vm basis-cache bin/rhc bin/rune-scenarios bin/rune-windows bin/rune-test
 	$(RUNE_TEST) --tier test-dist
 
 # the compiler as a service, a prototype (src/driver/serve.sml)
@@ -2377,7 +2377,7 @@ check: check-tools
 clean:
 	rm -rf bin build tests/out dist
 	find . \( -path ./corpus -o -path ./.worktrees \) -prune -o \
-	  -type d \( -name .cm -o -name MLB -o -name .rune \) -prune -exec rm -rf {} +
+	  -type d \( -name .cm -o -name MLB -o -name .rune -o -name .rhc \) -prune -exec rm -rf {} +
 
 .PHONY: test-intinf
 test-intinf: $(RUNE) bin/runevm bin/runevm-stack bin/runevm-sml bin/rune-intinf bin/rune-test
@@ -2408,14 +2408,16 @@ uninstall:
 # Distribution archives (docs/building.md, Distribution). The version is
 # git's, the one runtime/version.h already carries. Phony: the archives
 # land in the dist/ directory, whose stamp is not the archives'.
-dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc basis-cache \
+dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc bin/rhc.rbc bin/rhc.layer basis-cache \
       bin/dist/runevm bin/dist/runevm32 bin/dist/runevm-aarch64 bin/dist/runevm-ppc64 \
       bin/dist/runevm.exe bin/dist/runevm32.exe
 	@mkdir -p dist
 	bin/rune-build make-dist --out dist \
 	  --version "$$(sed -n 's/^#define RUNE_VERSION "\(.*\)"$$/\1/p' runtime/version.h)" \
 	  --lib lib --compiler bin/rune.rbc --repl bin/rune-repl.img \
-	  --ffi bin/runeffi.rbc --ffi-assets ffi --cache lib/cache \
+	  --ffi bin/runeffi.rbc --ffi-assets ffi \
+	  --rhc bin/rhc.rbc --rhc-share share/rhc --rhc-snapshot bin/rhc.layer \
+	  --cache lib/cache \
 	  --linux x86_64=bin/dist/runevm --linux i686=bin/dist/runevm32 \
 	  --linux aarch64=bin/dist/runevm-aarch64 --linux ppc64=bin/dist/runevm-ppc64 \
 	  --windows x86_64=bin/dist/runevm.exe --windows i686=bin/dist/runevm32.exe
