@@ -78,6 +78,8 @@ enum { CHUNK_OLD, CHUNK_LOS, CHUNK_NURSERY, CHUNK_MARK };
 struct Chunk {
     uint64_t dirty_at;   /* the dirty bytes' offset from the chunk: first, for compiled code's barrier (masm.c) */
     uint64_t cards_at;   /* the cards': GC_CARDS, or after a huge chunk's object; the barrier's too */
+    uint64_t len64;      /* a huge chunk's object's length, where its header's saturates (LEN_ESCAPE, value.h):
+                            at CHUNK_LEN64_AT, which value.h, the JIT and runeopt read */
     Chunk *next;     /* in the heap's list, the large-object space's, or the pool */
     size_t size;     /* the bytes of the mapping: CHUNK_SIZE, or a huge chunk's, a multiple of 64 KiB */
     size_t used;     /* the bytes of objects in it (the last chunk's is alloc.used while alloc fills it) */
@@ -114,21 +116,28 @@ typedef char chunk_header_fits[sizeof(Chunk) <= GC_CARDS ? 1 : -1];
    on a 64-bit one half the address space. A request for more is refused
    (chunk_size_for, vm_try_alloc). */
 #define HUGE_MOST (SIZE_MAX > UINT32_MAX ? SIZE_MAX / 2 : (size_t)0x7fff0000)
+/* The most an object takes with its header, which the longest objects are
+   computed from: on a 64-bit machine half of a user address space of 47
+   bits, x86-64's (2^46 bytes; the lifting-limits roadmap's D5, M6), where a
+   length past 2^32 - 1 takes the escape (value.h); on a 32-bit one
+   HUGE_MOST. A kernel of fewer bits (a 39-bit aarch64's) refuses the
+   mapping of more, and the request raises Size (vm_try_alloc). */
+#define OBJ_MOST (SIZE_MAX > UINT32_MAX ? (uint64_t)1 << 46 : (uint64_t)HUGE_MOST)
 /* The longest object the heap makes of elements of e bytes each, as a length
-   (the lifting-limits roadmap's D5 B): what HUGE_MOST holds with the header,
-   and no more than 2^32 - 2, for a length has 32 bits and 0xFFFFFFFF is kept
-   for the length escape (D3 B, M6). On a 64-bit machine 2^32 - 2 for every e
-   up to 8; on a 32-bit one 2,147,418,104 bytes (LONGEST_BYTES: a string, a
-   byte array) and 268,427,263 elements of 8 bytes (LONGEST_WORDS: an array,
-   a vector, an array of reals). The primitives check these (runtime/prims.c),
-   and the Basis's maxLen and maxSize are these (rt_max_length), so that the
-   two agree. A shorter request may still be refused: under --heap-limit, or
-   a mapping the system will not give (Size, vm_try_alloc). */
-#define LONGEST_LEN ((int64_t)UINT32_MAX - 1)
-#define LONGEST(e) ((int64_t)((uint64_t)(HUGE_MOST - sizeof(Obj)) / (e) < (uint64_t)LONGEST_LEN \
-                              ? (uint64_t)(HUGE_MOST - sizeof(Obj)) / (e) : (uint64_t)LONGEST_LEN))
+   (D5 B): what OBJ_MOST holds with the header. On a 64-bit machine
+   70,368,744,177,656 bytes (LONGEST_BYTES: a string, a byte array) and
+   8,796,093,022,207 elements of 8 bytes (LONGEST_WORDS: an array, a vector,
+   an array of reals); on a 32-bit one 2,147,418,104 bytes and 268,427,263
+   elements. The primitives check these (runtime/prims.c), and the Basis's
+   maxLen and maxSize are these (rt_max_length), so that the two agree. A
+   shorter request may still be refused: under --heap-limit, or a mapping the
+   system will not give (Size, vm_try_alloc). */
+#define LONGEST(e) ((int64_t)(((uint64_t)OBJ_MOST - sizeof(Obj)) / (e)))
 #define LONGEST_BYTES LONGEST(1)
 #define LONGEST_WORDS LONGEST(8)
+_Static_assert(offsetof(Chunk, len64) == CHUNK_LEN64_AT, "value.h reads an escaped object's length at CHUNK_LEN64_AT");
+_Static_assert(CHUNK_SIZE == OBJ_CHUNK_MASK + 1, "value.h masks an object to its chunk as chunk_of does");
+_Static_assert((uint64_t)LEN_ESCAPE > CHUNK_ROOM, "an object of LEN_ESCAPE bytes is larger than a chunk holds: it has a huge chunk of its own, and the copier meets it where an object does not fit (value.h, copy.c)");
 typedef char chunk_huge_header_fits[sizeof(Chunk) <= HUGE_UNITS_AT && HUGE_MARKS_AT + 1 <= HUGE_PAYLOAD ? 1 : -1];
 /* A shared chunk's unit map never holds LOS_FREE as a unit's number, nor
    does a huge chunk's, of one unit */
@@ -210,6 +219,9 @@ static inline size_t chunk_extent(const VM *vm, const Chunk *c) { return c->kind
 void nursery_start(VM *vm, size_t bytes);   /* the nursery made, of bytes; 0: none */
 void collect_minor(VM *vm);
 void gc_queue(VM *vm, Obj *o);              /* an old object whose fields a collection is to scan */
+void gc_queue_huge(VM *vm, Obj *o);         /* ... one of the length escape (value.h): the huge queue, which a full collection's
+                                               scan takes when the queue is empty, so that the queue's objects are counted by
+                                               their headers alone */
 /* an indirection (K_IND) is shortcut where a minor collection copies it or
    a full one marks it -- the field that pointed to it given what it holds
    -- along a chain of at most IND_HOPS of them (D18); the copier of

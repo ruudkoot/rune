@@ -1362,10 +1362,10 @@ void ms_equal_heap(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabel 
     as_jcc(&m->a, CC_E, yes);
     as_jmp(&m->a, no);
     as_bind(&m->a, &strings);
-    ms_string_equal(m, a, b, yes, no);
+    ms_string_equal(m, a, b, yes, no, walk);
     as_label_free(&differ); as_label_free(&strings);
 }
-void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no) {
+void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabel *escape) {
     enum { KA = R_S2, KB = R_S3, T = R_S6 };
     if (a != R_S0 || b != R_S1) bug("ms_string_equal: the strings are not in R_S0 and R_S1", a, b);
     AsmLabel loop, last;
@@ -1376,6 +1376,8 @@ void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no) {
     as_jcc(&m->a, CC_NE, no);
     as_test_rr(&m->a, KA, KA);
     as_jcc(&m->a, CC_E, yes);                    /* two empty strings */
+    as_cmp32_mi(&m->a, a, (int32_t)offsetof(Obj, len), (int32_t)LEN_ESCAPE);
+    as_jcc(&m->a, CC_E, escape);                 /* lengths of the escape (value.h): C compares them */
     as_bind(&m->a, &loop);
     as_ld64(&m->a, KB, a, (int32_t)sizeof(Obj));
     as_ld64(&m->a, T, b, (int32_t)sizeof(Obj));

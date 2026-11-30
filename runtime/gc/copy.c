@@ -38,7 +38,13 @@ static Obj *copy_obj(VM *vm, Obj *o) {
         return n;
     }
     Chunk *to = vm->gc.last;
-    if (size > chunk_room(to) - to->used) to = copy_next(vm, size, obj_has_fields(o));
+    if (size > chunk_room(to) - to->used) {
+        /* a huge run's object may be of the length escape, whose header's
+           size is a bound below its own (value.h): tested here alone, where
+           an object does not fit the chunk it is copied into */
+        size = obj_size_huge(o);
+        to = copy_next(vm, size, obj_has_fields(o));
+    }
     Obj *n = (Obj *)(chunk_payload(to) + to->used);
     /* Most objects have one to three fields: a copy of a size the compiler
        knows is a few moves, where one of any size is a call of memcpy, which
@@ -50,7 +56,10 @@ static Obj *copy_obj(VM *vm, Obj *o) {
     case OBJ_SIZE_FIELDS(4): memcpy(n, o, OBJ_SIZE_FIELDS(4)); break;
     case OBJ_SIZE_FIELDS(5): memcpy(n, o, OBJ_SIZE_FIELDS(5)); break;
     case OBJ_SIZE_FIELDS(6): memcpy(n, o, OBJ_SIZE_FIELDS(6)); break;
-    default: memcpy(n, o, size); break;
+    default:
+        memcpy(n, o, size);
+        if (o->len == LEN_ESCAPE) *obj_len64_at(n) = obj_length(o);   /* a huge run's length, into its new chunk */
+        break;
     }
 #ifdef RUNE_GC_BITS
     /* The stress of the header's bits (value.h): every copy is a collection
@@ -107,9 +116,19 @@ static inline void copy_late_value(VM *vm, Value *v) {
     }
 }
 static void copy_late_global(VM *vm, Value *v) { copy_late_value(vm, v); }
+static inline void copy_fields_n(VM *vm, Obj *o, int mode, uint64_t n) {
+    Value *f = obj_fields(o);
+    if (mode == 1 && caf_runs(o) && caf_code_due(o)) caf_code(vm, o, copy_value);
+    if (mode == 2) {
+        if (caf_runs(o) && !caf_only_has(o) && caf_code_due(o)) caf_code(vm, o, copy_late_global);
+        for (uint64_t i = 0; i < n; i++) copy_late_value(vm, &f[i]);
+    } else
+        for (uint64_t i = 0; i < n; i++) copy_value(vm, &f[i]);
+}
+/* every field; of an indirection, the first */
 static inline void copy_fields(VM *vm, Obj *o, int mode) {
     Value *f = obj_fields(o);
-    uint32_t n = obj_scanned_fields(o);   /* every field; of an indirection, the first */
+    uint32_t n = obj_scanned_fields(o);
     if (mode == 1 && caf_runs(o) && caf_code_due(o)) caf_code(vm, o, copy_value);
     if (mode == 2) {
         if (caf_runs(o) && !caf_only_has(o) && caf_code_due(o)) caf_code(vm, o, copy_late_global);
@@ -117,6 +136,12 @@ static inline void copy_fields(VM *vm, Obj *o, int mode) {
     } else
         for (uint32_t i = 0; i < n; i++) copy_value(vm, &f[i]);
 }
+/* a large object of the length escape (value.h), from the huge queue, out
+   of line */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void copy_huge(VM *vm, int mode) { Obj *o = vm->gc_huge[--vm->gc_nhuge]; copy_fields_n(vm, o, mode, obj_scanned_fields_huge(o)); }
 /* the scan, chunk by chunk in the order they were filled (the last grows,
    and others are added after it, while it is scanned), and the large
    objects marked, from where it stopped (*cp, *atp) until neither has more;
@@ -130,6 +155,12 @@ static inline void copy_scan(VM *vm, Chunk **cp, size_t *atp, int mode) {
     size_t at = *atp;
     for (;;) {
         while (c) {
+            if (c->huge && at < c->used) {
+                /* a run's one object, which may be of the length escape */
+                Obj *o = (Obj *)chunk_payload(c);
+                if (obj_has_fields(o)) copy_fields_n(vm, o, mode, obj_scanned_fields_huge(o));
+                at = c->used;
+            }
             while (at < c->used) {
                 Obj *o = (Obj *)(chunk_payload(c) + at);
                 if (obj_has_fields(o)) copy_fields(vm, o, mode);
@@ -139,8 +170,9 @@ static inline void copy_scan(VM *vm, Chunk **cp, size_t *atp, int mode) {
             c = c->next;
             at = 0;
         }
-        if (!vm->gc.nqueue) break;
-        copy_fields(vm, vm->gc.queue[--vm->gc.nqueue], mode);
+        if (vm->gc.nqueue) copy_fields(vm, vm->gc.queue[--vm->gc.nqueue], mode);
+        else if (vm->gc_nhuge) copy_huge(vm, mode);
+        else break;
     }
     *cp = c;
     *atp = at;

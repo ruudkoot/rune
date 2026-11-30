@@ -37,6 +37,10 @@ struct
       if String.isPrefix prefix data then digits (String.size prefix, 0) else NONE
     end
   val big = Rbc.big
+  (* an object's length, which an image holds to 2^32 - 2 (runtime/image.c,
+     has_escaped): as far as the host's int goes (the lifting-limits
+     roadmap's M6; Rbc.big, 2^30 - 1, is what every host has) *)
+  val most = case Int.maxInt of SOME m => m | NONE => big
 
   type reader = {data : string, pos : int ref}
 
@@ -96,8 +100,9 @@ struct
           let
             val kind = u8 r
             val _ = u16 r
-            val len = u32 r
-            val () = if len > big div X64Layout.valueSize then fail "an object of the image is too large" else ()
+            val len = let val v = uN (r, 4)
+                      in if IntInf.> (v, IntInf.fromInt most) then fail "an object of the image is too large" else IntInf.toInt v end
+            val () = if len > most div 9 then fail "an object of the image is too large" else ()   (* 9 bytes a field *)
             (* a string's bytes; a box's 64 bits (a real or a number the
                word has no immediate for); else the fields, 9 bytes each *)
             val (acc, payload) =

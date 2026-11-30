@@ -210,8 +210,8 @@ static int same_program(const VM *world) {
         Value x = a->consts[i], y = b->consts[i];
         if (a->const_kinds[i] != b->const_kinds[i] || val_tag(x) != val_tag(y)) same = 0;
         else if (val_is(x, T_PTR))
-            same = obj_kind(val_ptr(x)) == K_STRING && obj_kind(val_ptr(y)) == K_STRING && obj_len(val_ptr(x)) == obj_len(val_ptr(y))
-                && memcmp(obj_bytes(val_ptr(x)), obj_bytes(val_ptr(y)), obj_len(val_ptr(x))) == 0;
+            same = obj_kind(val_ptr(x)) == K_STRING && obj_kind(val_ptr(y)) == K_STRING && obj_length(val_ptr(x)) == obj_length(val_ptr(y))
+                && memcmp(obj_bytes(val_ptr(x)), obj_bytes(val_ptr(y)), obj_length(val_ptr(x))) == 0;
         /* a number by what it is, not by its word: a box is another address in each VM */
         else if (a->const_kinds[i] == CONST_REAL) same = real_bits(val_real(x)) == real_bits(val_real(y));
         else if (a->const_kinds[i] == CONST_INT64 || a->const_kinds[i] == CONST_WORD64) same = val_word64(x) == val_word64(y);

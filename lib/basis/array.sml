@@ -5,8 +5,8 @@ structure Array =
 struct
   type 'a array = 'a array
   type 'a vector = 'a vector
-  (* the heap's longest array, read at load as Int.precision is: 2^32 - 2
-     on a 64-bit VM, 268,427,263 on a 32-bit one (runtime/gc/gc.h, LONGEST),
+  (* the heap's longest array, read at load as Int.precision is:
+     8,796,093,022,207 on a 64-bit VM, 268,427,263 on a 32-bit one (runtime/gc/gc.h, LONGEST),
      and the host's own under tests/basis's xc1 (the lifting-limits
      roadmap's D5 B) *)
   val maxLen = (_prim "rt_max_length" : int -> int) 8

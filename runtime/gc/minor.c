@@ -27,6 +27,17 @@ void gc_queue(VM *vm, Obj *o) {
     vm->gc.queue[vm->gc.nqueue++] = o;
 }
 
+void gc_queue_huge(VM *vm, Obj *o) {
+    if (vm->gc_nhuge == vm->gc_huge_cap) {
+        size_t cap = vm->gc_huge_cap ? 2 * vm->gc_huge_cap : 16;
+        Obj **q = realloc(vm->gc_huge, cap * sizeof *q);
+        if (!q) out_of_memory();
+        vm->gc_huge = q;
+        vm->gc_huge_cap = cap;
+    }
+    vm->gc_huge[vm->gc_nhuge++] = o;
+}
+
 void gc_born(VM *vm, Obj *o) {
     if (vm->gc.nborn == vm->gc.born_cap) {
         size_t cap = vm->gc.born_cap ? 2 * vm->gc.born_cap : 64;
@@ -275,7 +286,7 @@ static void minor_stack(VM *vm, size_t low) {
 static int scan_range(VM *vm, Obj *o, const char *lo, const char *hi) {
     if (!obj_has_fields(o)) return 0;
     Value *f = obj_fields(o);
-    size_t n = obj_scanned_fields(o);
+    size_t n = obj_scanned_fields_huge(o);   /* a dirty card's object may be a huge one's */
     size_t first = (const char *)f < lo ? (size_t)(lo - (const char *)f) / sizeof(Value) : 0;
     size_t end = (const char *)(f + n) > hi ? (size_t)(hi - (const char *)f) / sizeof(Value) : n;
     int young = 0;
@@ -365,6 +376,16 @@ static void scan_object(VM *vm, Obj *o) {
     else for (uint32_t i = 0; i < n; i++) promote_field(vm, &f[i], 0);
 }
 
+/* a born object's fields, which may be of the length escape (value.h) */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void scan_huge(VM *vm, Obj *o, uint64_t n) {
+    Value *f = obj_fields(o);
+    if (vm->prog.reruns) for (uint64_t i = 0; i < n; i++) promote_field(vm, &f[i], 1);
+    else for (uint64_t i = 0; i < n; i++) promote_field(vm, &f[i], 0);
+}
+
 static void minor_into(VM *vm) {
     Chunk *start = vm->gc.last;
     size_t start_at = start->used;
@@ -383,8 +404,10 @@ static void minor_into(VM *vm) {
     for (Chunk *c = vm->gc.los; c; c = c->next) scan_dirty(vm, c);
     for (size_t i = 0; i < vm->gc.nborn; i++) {
         vm->gc_counts.remembered++;
-        vm->gc_counts.fields += obj_has_fields(vm->gc.born[i]) ? obj_scanned_fields(vm->gc.born[i]) : 0;
-        scan_object(vm, vm->gc.born[i]);
+        /* a born object may be a huge one's, of the length escape */
+        uint64_t n = obj_has_fields(vm->gc.born[i]) ? obj_scanned_fields_huge(vm->gc.born[i]) : 0;
+        vm->gc_counts.fields += n;
+        if (n) scan_huge(vm, vm->gc.born[i], n);
     }
     vm->gc.nborn = 0;
     /* Cheney's scan of what was promoted: the copying old space from where

@@ -50,6 +50,7 @@
     X("CHUNK_DIRTY_AT", offsetof(Chunk, dirty_at)) \
     X("CHUNK_CARDS_AT", offsetof(Chunk, cards_at)) \
     X("CHUNK_DIRTY_ANY", offsetof(Chunk, dirty_any)) \
+    X("LEN_ESCAPE", LEN_ESCAPE) \
     X("VALUE_SIZE", sizeof(Value)) \
     X("T_UNIT", T_UNIT) \
     X("T_INT", T_INT) \

@@ -163,10 +163,13 @@ struct
            line "xor %eax, %eax"; line ("jmp " ^ l ^ "_t");
            put (l ^ "_s:\n"); line (ins ^ " %cl, %rax");
            put (l ^ "_t:\n"); L.setPayWord line (sd x, L.RAX, slow)))
+      (* a length of the escape (runtime/value.h, LEN_ESCAPE: rune-offsets.s)
+         is the primitive's, which reads the real one from the object's chunk *)
       fun length kind =
         SOME (fn slow =>
           (obj (y, kind) slow;
            L.loadLen line (L.RAX, L.RAX);
+           line "cmpl $LEN_ESCAPE, %eax"; line ("je " ^ slow);
            L.setImm line (sd y, L.RAX)))
     in
       case name of

@@ -156,7 +156,13 @@ static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, uint8_t kin
 /* (remember: a large object with fields is scanned whole by the next minor
    collection, its fill having no barrier, minor.c's born; 0 where the
    caller fills it with no young pointer, vm_try_array) */
-static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t payload_bytes, int remember, int may_fail) {
+/* the header of a fresh object, the escape's test out of line: a length of
+   the escape is only ever a huge chunk's object's (value.h) */
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+static void init_long(Obj *o, uint8_t kind, uint16_t contag, uint64_t len) { obj_init_long(o, kind, contag, len); }
+static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint64_t len, size_t payload_bytes, int remember, int may_fail) {
     size_t size = obj_alloc_size(payload_bytes);
     CENSUS_FLUSH();
     int stress = vm->gc_stress && (vm->objects_allocated + vm->boxes_allocated) % vm->gc_stress == 0, large = 0;
@@ -174,7 +180,8 @@ static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t
     ADD_STOCK(vm, size);
     if (kind == K_REAL || kind == K_BOX) { vm->box_bytes_allocated += STOCK(size); vm->boxes_allocated++; vm->box_bytes_live += size; }
     else { vm->bytes_allocated += STOCK(size); vm->objects_allocated++; }
-    obj_init(o, kind, contag, len);
+    if (len >= LEN_ESCAPE) init_long(o, kind, contag, len);
+    else obj_init(o, kind, contag, (uint32_t)len);
     if (large) {
         vm->gc.large_objects++;
         vm->gc.large_bytes += size;
@@ -184,32 +191,33 @@ static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t
     return o;
 }
 
-Obj *vm_alloc(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t payload_bytes) {
+Obj *vm_alloc(VM *vm, uint8_t kind, uint16_t contag, uint64_t len, size_t payload_bytes) {
     return allocate(vm, kind, contag, len, payload_bytes, 1, 0);
 }
 
 void heap_nursery(VM *vm, size_t bytes) { vm->gc.nursery_min = bytes; nursery_start(vm, bytes); }
 
 /* A request (the lifting-limits roadmap's allocation contract, M3): first
-   refused by its size alone -- a length past a header's 32 bits, bytes past
-   a size_t, an object larger than any chunk holds (chunk_size_for), before
+   refused by its size alone -- a length past the longest object's
+   (LONGEST, gc.h), bytes past a size_t, an object larger than any chunk
+   holds (chunk_size_for), before
    anything is done -- then by the allocation itself, where the collection
    it makes leaves no room under --heap-limit, or the system will not map
    its chunk: NULL then, with the heap as that collection left it and no
    count moved. A collection's own failures (a table it grows, a chunk it
    copies into) still end the run, as they do for vm_alloc. */
 static size_t request_size(uint8_t kind, uint64_t len) {
-    if (len > UINT32_MAX) return SIZE_MAX;
-    size_t size = obj_alloc_size(obj_payload_bytes(kind, (uint32_t)len));
+    if (len > (uint64_t)LONGEST(1)) return SIZE_MAX;   /* so that no product below wraps */
+    size_t size = obj_alloc_size(obj_payload_bytes(kind, len));
     return size == SIZE_MAX || !chunk_size_for(size, kind_has_fields(kind)) ? SIZE_MAX : size;
 }
 
 Obj *vm_try_alloc(VM *vm, uint8_t kind, uint16_t contag, uint64_t len) {
     if (request_size(kind, len) == SIZE_MAX) return NULL;
-    Obj *o = allocate(vm, kind, contag, (uint32_t)len, obj_payload_bytes(kind, (uint32_t)len), 1, 1);
+    Obj *o = allocate(vm, kind, contag, len, obj_payload_bytes(kind, len), 1, 1);
     if (o && obj_has_fields(o)) {
         Value *f = obj_fields(o);
-        for (uint32_t i = 0; i < (uint32_t)len; i++) f[i] = mk_unit();
+        for (uint64_t i = 0; i < len; i++) f[i] = mk_unit();
     }
     return o;
 }
@@ -222,10 +230,10 @@ int vm_try_room(VM *vm, uint8_t kind, uint64_t len) {
     return 1;
 }
 
-Obj *vm_alloc_fields(VM *vm, uint8_t kind, uint16_t contag, uint32_t nfields) {
+Obj *vm_alloc_fields(VM *vm, uint8_t kind, uint16_t contag, uint64_t nfields) {
     Obj *o = vm_alloc(vm, kind, contag, nfields, obj_payload_bytes(kind, nfields));
     Value *f = obj_fields(o);
-    for (uint32_t i = 0; i < nfields; i++) f[i] = mk_unit();
+    for (uint64_t i = 0; i < nfields; i++) f[i] = mk_unit();
     return o;
 }
 
@@ -237,19 +245,19 @@ Obj *vm_try_array(VM *vm, uint64_t n, size_t slot) {
        D4: 100M fields, 167 ms, at a 0.8 GB array's first minor) */
     Value v = vm->stack[slot];
     int young = val_is_ptr(v) && heap_is_young(vm, val_ptr(v));
-    Obj *a = allocate(vm, K_ARRAY, 0, (uint32_t)n, obj_payload_bytes(K_ARRAY, (uint32_t)n), young, 1);
+    Obj *a = allocate(vm, K_ARRAY, 0, n, obj_payload_bytes(K_ARRAY, n), young, 1);
     if (!a) return NULL;
     v = vm->stack[slot];   /* where a collection moved it */
     Value *f = obj_fields(a);
-    for (uint32_t i = 0; i < (uint32_t)n; i++) f[i] = v;
+    for (uint64_t i = 0; i < n; i++) f[i] = v;
     return a;
 }
 
-Obj *vm_alloc_string(VM *vm, uint32_t len) {
+Obj *vm_alloc_string(VM *vm, uint64_t len) {
     return vm_alloc(vm, K_STRING, 0, len, len);
 }
 
-Obj *vm_string_from(VM *vm, const char *s, uint32_t len) {
+Obj *vm_string_from(VM *vm, const char *s, uint64_t len) {
     Obj *o = vm_alloc_string(vm, len);
     if (len) memcpy(obj_bytes(o), s, len);
     return o;
@@ -294,7 +302,7 @@ static int in_place(const VM *vm, const Obj *o) {
 void *vm_pin(VM *vm, size_t h, size_t *bytes) {
     Obj *o = raw_array(vm, h);
     if (!o) return NULL;
-    size_t n = obj_payload_bytes(obj_kind(o), obj_len(o));
+    size_t n = obj_payload_bytes(obj_kind(o), obj_length(o));
     if (in_place(vm, o)) {
         /* a large object never moves: C has the object itself (D17) */
         if (bytes) *bytes = n;
@@ -309,7 +317,7 @@ void *vm_pin(VM *vm, size_t h, size_t *bytes) {
 void vm_unpin(VM *vm, size_t h, void *copy) {
     Obj *o = raw_array(vm, h);
     if (o && copy == (void *)obj_bytes(o) && in_place(vm, o)) return;   /* pinned in place */
-    if (o && copy) memcpy(obj_bytes(o), copy, obj_payload_bytes(obj_kind(o), obj_len(o)));
+    if (o && copy) memcpy(obj_bytes(o), copy, obj_payload_bytes(obj_kind(o), obj_length(o)));
     free(copy);
 }
 

@@ -81,8 +81,8 @@ static void forward_obj(VM *vm, Obj **o) {
 static void forward_fields(VM *vm, Obj *o) {
     if (!obj_has_fields(o)) return;
     Value *f = obj_fields(o);
-    uint32_t n = obj_scanned_fields(o);
-    for (uint32_t i = 0; i < n; i++) forward_value(vm, &f[i]);
+    uint64_t n = obj_scanned_fields_huge(o);   /* a large object's may be of the length escape */
+    for (uint64_t i = 0; i < n; i++) forward_value(vm, &f[i]);
 }
 #define FORWARD_VALUE(v) forward_value(vm, (v))
 #define FORWARD_OBJ(o) forward_obj(vm, (o))

@@ -253,7 +253,7 @@ static int p_int_to_string(VM *vm) {
 static int p_int_from_string(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "int_from_string");
     const char *b = obj_bytes(s);
-    uint32_t n = obj_len(s), i = 0;
+    uint64_t n = obj_length(s), i = 0;
     while (i < n && (b[i] == ' ' || b[i] == '\t' || b[i] == '\n' || b[i] == '\r')) i++;
     int neg = 0;
     if (i < n && (b[i] == '~' || b[i] == '-')) { neg = 1; i++; }
@@ -582,11 +582,11 @@ static double parse_rounded(const char *buf, char **end, int single) {
 
 static int real_parse(VM *vm, const char *name, int single) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, name);
-    uint32_t n = obj_len(s);
+    uint64_t n = obj_length(s);
     const char *b = obj_bytes(s);
     char *buf = malloc((size_t)n + 1);   /* a numeral may have any number of digits */
     if (!buf) vm_limit(vm, "out of memory");
-    uint32_t i = 0, o = 0;
+    uint64_t i = 0, o = 0;
     while (i < n && (b[i] == ' ' || b[i] == '\t' || b[i] == '\n')) i++;
     for (; i < n; i++) buf[o++] = b[i] == '~' ? '-' : b[i];
     buf[o] = 0;
@@ -701,30 +701,30 @@ static int p_char_ge(VM *vm) { CHAR2("char_ge"); return ret(vm, 2, mk_bool(x >= 
 
 /* ================================================================ string */
 static int str_cmp(Obj *a, Obj *b) {
-    uint32_t n = obj_len(a) < obj_len(b) ? obj_len(a) : obj_len(b);
+    uint64_t n = obj_length(a) < obj_length(b) ? obj_length(a) : obj_length(b);
     int c = n ? memcmp(obj_bytes(a), obj_bytes(b), n) : 0;
     if (c != 0) return c < 0 ? -1 : 1;
-    if (obj_len(a) == obj_len(b)) return 0;
-    return obj_len(a) < obj_len(b) ? -1 : 1;
+    if (obj_length(a) == obj_length(b)) return 0;
+    return obj_length(a) < obj_length(b) ? -1 : 1;
 }
 #define STR2(name) Obj *a = check_obj(vm, ARG(1), K_STRING, name); Obj *b = check_obj(vm, ARG(0), K_STRING, name)
 
-static int p_string_size(VM *vm) { Obj *s = check_obj(vm, ARG(0), K_STRING, "string_size"); return ret(vm, 1, mk_int(obj_len(s))); }
+static int p_string_size(VM *vm) { Obj *s = check_obj(vm, ARG(0), K_STRING, "string_size"); return ret(vm, 1, mk_int(obj_length(s))); }
 static int p_string_sub(VM *vm) {
     Obj *s = check_obj(vm, ARG(1), K_STRING, "string_sub");
     check_tag(vm, ARG(0), T_INT, "string_sub");
     int64_t i = val_imm(ARG(0));
-    if (i < 0 || (uint64_t)i >= obj_len(s)) return raise_with(vm, 2, EXN_SUBSCRIPT);
+    if (i < 0 || (uint64_t)i >= obj_length(s)) return raise_with(vm, 2, EXN_SUBSCRIPT);
     return ret(vm, 2, mk_char((unsigned char)obj_bytes(s)[i]));
 }
 static int p_string_concat(VM *vm) {
     STR2("string_concat");
-    uint64_t n = (uint64_t)obj_len(a) + obj_len(b);
+    uint64_t n = (uint64_t)obj_length(a) + obj_length(b);
     Obj *r = n > MAX_STRING ? NULL : vm_try_alloc(vm, K_STRING, 0, n);
     if (!r) return raise_with(vm, 2, EXN_SIZE);
     a = val_ptr(ARG(1)); b = val_ptr(ARG(0));   /* may have moved */
-    memcpy(obj_bytes(r), obj_bytes(a), obj_len(a));
-    memcpy(obj_bytes(r) + obj_len(a), obj_bytes(b), obj_len(b));
+    memcpy(obj_bytes(r), obj_bytes(a), obj_length(a));
+    memcpy(obj_bytes(r) + obj_length(a), obj_bytes(b), obj_length(b));
     return ret(vm, 2, mk_ptr(r));
 }
 static int p_string_extract(VM *vm) {
@@ -732,7 +732,7 @@ static int p_string_extract(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "string_extract");
     check_tag(vm, ARG(0), T_INT, "string_extract");
     int64_t i = val_imm(ARG(1)), n = val_imm(ARG(0));
-    if (i < 0 || n < 0 || (uint64_t)i + (uint64_t)n > obj_len(s)) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    if (i < 0 || n < 0 || (uint64_t)i + (uint64_t)n > obj_length(s)) return raise_with(vm, 3, EXN_SUBSCRIPT);
     Obj *r = vm_try_alloc(vm, K_STRING, 0, (uint64_t)n);
     if (!r) return raise_with(vm, 3, EXN_SIZE);
     s = val_ptr(ARG(2));
@@ -756,7 +756,7 @@ static int p_string_order(VM *vm) { STR2("string_order"); return ret(vm, 2, mk_o
    the lengths, then the bytes -- values_equal's case for two strings. */
 static int p_string_eq(VM *vm) {
     STR2("string_eq");
-    return ret(vm, 2, mk_bool(a == b || (obj_len(a) == obj_len(b) && memcmp(obj_bytes(a), obj_bytes(b), obj_len(a)) == 0)));
+    return ret(vm, 2, mk_bool(a == b || (obj_length(a) == obj_length(b) && memcmp(obj_bytes(a), obj_bytes(b), obj_length(a)) == 0)));
 }
 static int p_string_from_char(VM *vm) {
     check_tag(vm, ARG(0), T_CHAR, "string_from_char");
@@ -770,7 +770,7 @@ static int64_t list_length(Value l) {
     int64_t n = 0;
     for (;;) {
         if (val_is(l, T_CON0)) return n;
-        if (!val_is(l, T_PTR) || obj_kind(val_ptr(l)) != K_CON || obj_len(val_ptr(l)) != 2) return -1;
+        if (!val_is(l, T_PTR) || obj_kind(val_ptr(l)) != K_CON || obj_length(val_ptr(l)) != 2) return -1;
         l = obj_field(val_ptr(l), 1);
         n++;
     }
@@ -789,10 +789,10 @@ static int p_sys_error_msg(VM *vm) { INT1("sys_error_msg"); return push_string_v
 static int p_sys_error_name(VM *vm) { INT1("sys_error_name"); return push_string_value(vm, sys_error_name((int)x)); }
 static int p_sys_error_of_name(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "sys_error_of_name");
-    char *name = malloc((size_t)obj_len(s) + 1);
+    char *name = malloc((size_t)obj_length(s) + 1);
     if (!name) vm_limit(vm, "out of memory");
-    memcpy(name, obj_bytes(s), obj_len(s));
-    name[obj_len(s)] = 0;
+    memcpy(name, obj_bytes(s), obj_length(s));
+    name[obj_length(s)] = 0;
     int e = sys_error_of_name(name);
     free(name);
     return ret(vm, 1, mk_int(e));
@@ -959,15 +959,15 @@ static int p_date_format(VM *vm) {
     if (int_list(ARG(1), parts, 9) < 0) vm_fatal(vm, "primitive date_format: malformed list");
     /* a buffer as long as the longest a format of that length gives, sized
        by the argument: Size where it cannot be had, or the string made */
-    size_t cap = (size_t)obj_len(f) * 16 + 256;
-    char *format = malloc((size_t)obj_len(f) + 1);
+    size_t cap = (size_t)obj_length(f) * 16 + 256;
+    char *format = malloc((size_t)obj_length(f) + 1);
 #if SIZE_MAX < UINT64_MAX
-    if ((uint64_t)obj_len(f) * 16 + 256 > SIZE_MAX) return raise_with(vm, 3, EXN_SIZE);
+    if ((uint64_t)obj_length(f) * 16 + 256 > SIZE_MAX) return raise_with(vm, 3, EXN_SIZE);
 #endif
     char *out = malloc(cap);
     if (!format || !out) { free(format); free(out); return raise_with(vm, 3, EXN_SIZE); }
-    memcpy(format, obj_bytes(f), obj_len(f));
-    format[obj_len(f)] = 0;
+    memcpy(format, obj_bytes(f), obj_length(f));
+    format[obj_length(f)] = 0;
     Text t = { out, 0, cap };
     format_date(&t, format, parts, (int)val_imm(ARG(0)));
     free(format);
@@ -979,10 +979,10 @@ static int p_date_format(VM *vm) {
 /* The string of a K_STRING argument, as a C string the caller frees. */
 static char *c_string(VM *vm, Value v, const char *prim) {
     Obj *s = check_obj(vm, v, K_STRING, prim);
-    char *out = malloc((size_t)obj_len(s) + 1);
+    char *out = malloc((size_t)obj_length(s) + 1);
     if (!out) vm_limit(vm, "out of memory");
-    memcpy(out, obj_bytes(s), obj_len(s));
-    out[obj_len(s)] = 0;
+    memcpy(out, obj_bytes(s), obj_length(s));
+    out[obj_length(s)] = 0;
     return out;
 }
 
@@ -1143,7 +1143,7 @@ static int p_posix_read(VM *vm) {
 static int p_posix_write(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "posix_write");
     Obj *s = check_obj(vm, ARG(0), K_STRING, "posix_write");
-    int64_t k = sys_write_fd((int)val_imm(ARG(1)), obj_bytes(s), obj_len(s));
+    int64_t k = sys_write_fd((int)val_imm(ARG(1)), obj_bytes(s), obj_length(s));
     return ret(vm, 2, mk_int(k));
 }
 
@@ -1420,7 +1420,7 @@ static int p_win_reg_set(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "win_reg_set");
     char *name = c_string(vm, ARG(2), "win_reg_set");
     Obj *data = check_obj(vm, ARG(0), K_STRING, "win_reg_set");
-    int r = sys_win_reg_set((int)val_imm(ARG(3)), name, (int)val_imm(ARG(1)), obj_bytes(data), (int64_t)obj_len(data));
+    int r = sys_win_reg_set((int)val_imm(ARG(3)), name, (int)val_imm(ARG(1)), obj_bytes(data), (int64_t)obj_length(data));
     free(name);
     return ret(vm, 4, mk_int(r));
 }
@@ -1531,7 +1531,7 @@ static int p_socket_pair(VM *vm) {
     static int p_##name(VM *vm) {                                           \
         check_tag(vm, ARG(1), T_INT, #name);                                \
         Obj *a = check_obj(vm, ARG(0), K_STRING, #name);                    \
-        int r = call((int)val_imm(ARG(1)), obj_bytes(a), (int)obj_len(a));           \
+        int r = call((int)val_imm(ARG(1)), obj_bytes(a), (int)obj_length(a));           \
         return ret(vm, 2, mk_int(r));                                       \
     }
 SOCK_ADDR(socket_bind, sys_bind)
@@ -1549,7 +1549,7 @@ static int p_socket_send(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "socket_send");
     Obj *b = check_obj(vm, ARG(1), K_STRING, "socket_send");
     check_tag(vm, ARG(0), T_INT, "socket_send");
-    return ret(vm, 3, mk_int(sys_send((int)val_imm(ARG(2)), obj_bytes(b), obj_len(b), (int)val_imm(ARG(0)))));
+    return ret(vm, 3, mk_int(sys_send((int)val_imm(ARG(2)), obj_bytes(b), obj_length(b), (int)val_imm(ARG(0)))));
 }
 
 static int p_socket_sendto(VM *vm) {
@@ -1557,8 +1557,8 @@ static int p_socket_sendto(VM *vm) {
     Obj *b = check_obj(vm, ARG(2), K_STRING, "socket_sendto");
     check_tag(vm, ARG(1), T_INT, "socket_sendto");
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_sendto");
-    int64_t k = sys_sendto((int)val_imm(ARG(3)), obj_bytes(b), obj_len(b), (int)val_imm(ARG(1)),
-                           obj_bytes(a), (int)obj_len(a));
+    int64_t k = sys_sendto((int)val_imm(ARG(3)), obj_bytes(b), obj_length(b), (int)val_imm(ARG(1)),
+                           obj_bytes(a), (int)obj_length(a));
     return ret(vm, 4, mk_int(k));
 }
 
@@ -1655,13 +1655,13 @@ static int p_socket_unix_addr(VM *vm) {
 
 static int p_socket_addr_family(VM *vm) {
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_addr_family");
-    return ret(vm, 1, mk_int(sys_addr_family(obj_bytes(a), (int)obj_len(a))));
+    return ret(vm, 1, mk_int(sys_addr_family(obj_bytes(a), (int)obj_length(a))));
 }
 
 static int p_socket_inet_parts(VM *vm) {
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_inet_parts");
     int port = 0;
-    const char *host = sys_inet_parts(obj_bytes(a), (int)obj_len(a), &port);
+    const char *host = sys_inet_parts(obj_bytes(a), (int)obj_length(a), &port);
     if (!host) return push_int_list(vm, NULL, 0, 1);
     char buffer[32];
     snprintf(buffer, sizeof buffer, "%d", port);
@@ -1677,7 +1677,7 @@ static int p_socket_inet_parts(VM *vm) {
 static int p_socket_inet6_parts(VM *vm) {
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_inet6_parts");
     int port = 0;
-    const char *host = sys_inet6_parts(obj_bytes(a), (int)obj_len(a), &port);
+    const char *host = sys_inet6_parts(obj_bytes(a), (int)obj_length(a), &port);
     if (!host) return push_int_list(vm, NULL, 0, 1);
     char buffer[32];
     snprintf(buffer, sizeof buffer, "%d", port);
@@ -1692,7 +1692,7 @@ static int p_socket_inet6_parts(VM *vm) {
 
 static int p_socket_unix_path(VM *vm) {
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_unix_path");
-    const char *path = sys_unix_path(obj_bytes(a), (int)obj_len(a));
+    const char *path = sys_unix_path(obj_bytes(a), (int)obj_length(a));
     return push_string_value(vm, path ? path : "");
 }
 
@@ -1737,10 +1737,10 @@ static int p_netdb_serv_byport(VM *vm) {
 
 static int p_os_system(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "os_system");
-    char *command = malloc((size_t)obj_len(s) + 1);
+    char *command = malloc((size_t)obj_length(s) + 1);
     if (!command) vm_limit(vm, "out of memory");
-    memcpy(command, obj_bytes(s), obj_len(s));
-    command[obj_len(s)] = 0;
+    memcpy(command, obj_bytes(s), obj_length(s));
+    command[obj_length(s)] = 0;
     fflush(stdout);
     int status = sys_system(command);
     free(command);
@@ -1749,10 +1749,10 @@ static int p_os_system(VM *vm) {
 
 static int p_os_getenv(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "os_getenv");
-    char *name = malloc((size_t)obj_len(s) + 1);
+    char *name = malloc((size_t)obj_length(s) + 1);
     if (!name) vm_limit(vm, "out of memory");
-    memcpy(name, obj_bytes(s), obj_len(s));
-    name[obj_len(s)] = 0;
+    memcpy(name, obj_bytes(s), obj_length(s));
+    name[obj_length(s)] = 0;
     const char *value = sys_getenv(name);
     free(name);
     if (!value) return ret(vm, 1, mk_con0(0));
@@ -1777,9 +1777,9 @@ static int p_string_implode(VM *vm) {
 }
 static int p_string_explode(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "string_explode");
-    uint32_t n = obj_len(s);
+    uint64_t n = obj_length(s);
     vm_push(vm, mk_nil());
-    for (uint32_t i = n; i > 0; i--) {
+    for (uint64_t i = n; i > 0; i--) {
         s = val_ptr(vm->stack[vm->sp - 2]);
         vm_push(vm, mk_char((unsigned char)obj_bytes(s)[i - 1]));
         vm_cons(vm);
@@ -1795,15 +1795,15 @@ static int p_string_concat_list(VM *vm) {
     for (Value x = l; val_is(x, T_PTR); x = list_tail(x)) {
         Value s = list_head(x);
         if (!val_is(s, T_PTR) || obj_kind(val_ptr(s)) != K_STRING) vm_fatal(vm, "string_concat_list: non-string element");
-        total += obj_len(val_ptr(s));
+        total += obj_length(val_ptr(s));
     }
     Obj *r = total > MAX_STRING ? NULL : vm_try_alloc(vm, K_STRING, 0, total);
     if (!r) return raise_with(vm, 1, EXN_SIZE);
-    uint32_t o = 0;
+    uint64_t o = 0;
     for (Value x = ARG(0); val_is(x, T_PTR); x = list_tail(x)) {
         Obj *s = val_ptr(list_head(x));
-        memcpy(obj_bytes(r) + o, obj_bytes(s), obj_len(s));
-        o += obj_len(s);
+        memcpy(obj_bytes(r) + o, obj_bytes(s), obj_length(s));
+        o += obj_length(s);
     }
     return ret(vm, 1, mk_ptr(r));
 }
@@ -1824,19 +1824,19 @@ static int p_array_new(VM *vm) {
     if (!a) return raise_with(vm, 2, EXN_SIZE);
     return ret(vm, 2, mk_ptr(a));
 }
-static int p_array_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_ARRAY, "array_length"); return ret(vm, 1, mk_int(obj_len(a))); }
+static int p_array_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_ARRAY, "array_length"); return ret(vm, 1, mk_int(obj_length(a))); }
 static int p_array_sub(VM *vm) {
     Obj *a = check_obj(vm, ARG(1), K_ARRAY, "array_sub");
     check_tag(vm, ARG(0), T_INT, "array_sub");
     int64_t i = val_imm(ARG(0));
-    if (i < 0 || (uint64_t)i >= obj_len(a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
+    if (i < 0 || (uint64_t)i >= obj_length(a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
     return ret(vm, 2, obj_field(a, i));
 }
 static int p_array_update(VM *vm) {
     Obj *a = check_obj(vm, ARG(2), K_ARRAY, "array_update");
     check_tag(vm, ARG(1), T_INT, "array_update");
     int64_t i = val_imm(ARG(1));
-    if (i < 0 || (uint64_t)i >= obj_len(a)) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    if (i < 0 || (uint64_t)i >= obj_length(a)) return raise_with(vm, 3, EXN_SUBSCRIPT);
     CENSUS_STORE(a, i, ARG(0), 2, 15);
     obj_set_field(vm, a, i, ARG(0));
     return ret(vm, 3, mk_unit());
@@ -1858,19 +1858,19 @@ static int p_vector_from_list(VM *vm) { return from_list(vm, K_TUPLE, "vector_fr
    primitive stays removable, D6; a call nothing uses is dropped with its
    demand) */
 static int p_array_to_vector(VM *vm) {
-    uint32_t n = obj_len(check_obj(vm, ARG(0), K_ARRAY, "array_to_vector"));
+    uint64_t n = obj_length(check_obj(vm, ARG(0), K_ARRAY, "array_to_vector"));
     Obj *v = vm_try_alloc(vm, K_TUPLE, 0, n);
     if (!v) return raise_with(vm, 1, EXN_SIZE);
     Obj *a = val_ptr(ARG(0));   /* may have moved */
-    for (uint32_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field(a, i));
+    for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field(a, i));
     return ret(vm, 1, mk_ptr(v));
 }
-static int p_vector_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_TUPLE, "vector_length"); return ret(vm, 1, mk_int(obj_len(a))); }
+static int p_vector_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_TUPLE, "vector_length"); return ret(vm, 1, mk_int(obj_length(a))); }
 static int p_vector_sub(VM *vm) {
     Obj *a = check_obj(vm, ARG(1), K_TUPLE, "vector_sub");
     check_tag(vm, ARG(0), T_INT, "vector_sub");
     int64_t i = val_imm(ARG(0));
-    if (i < 0 || (uint64_t)i >= obj_len(a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
+    if (i < 0 || (uint64_t)i >= obj_length(a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
     return ret(vm, 2, obj_field(a, i));
 }
 
@@ -1882,13 +1882,13 @@ static int p_vector_sub(VM *vm) {
 static int p_vector_concat(VM *vm) {
     Obj *a = check_obj(vm, ARG(1), K_TUPLE, "vector_concat");
     Obj *b = check_obj(vm, ARG(0), K_TUPLE, "vector_concat");
-    uint64_t n = (uint64_t)obj_len(a) + obj_len(b);
+    uint64_t n = (uint64_t)obj_length(a) + obj_length(b);
     Obj *r = n > MAX_VECTOR ? NULL : vm_try_alloc(vm, K_TUPLE, 0, n);
     if (!r) return raise_with(vm, 2, EXN_SIZE);
     a = val_ptr(ARG(1)); b = val_ptr(ARG(0));   /* may have moved */
-    uint32_t na = obj_len(a), nb = obj_len(b);
-    for (uint32_t i = 0; i < na; i++) obj_fill_field(r, i, obj_field(a, i));
-    for (uint32_t i = 0; i < nb; i++) obj_fill_field(r, na + i, obj_field(b, i));
+    uint64_t na = obj_length(a), nb = obj_length(b);
+    for (uint64_t i = 0; i < na; i++) obj_fill_field(r, i, obj_field(a, i));
+    for (uint64_t i = 0; i < nb; i++) obj_fill_field(r, na + i, obj_field(b, i));
     return ret(vm, 2, mk_ptr(r));
 }
 static int p_vector_concat_list(VM *vm) {
@@ -1897,16 +1897,16 @@ static int p_vector_concat_list(VM *vm) {
     for (Value x = ARG(0); val_is(x, T_PTR); x = list_tail(x)) {
         Value v = list_head(x);
         if (!val_is(v, T_PTR) || obj_kind(val_ptr(v)) != K_TUPLE) vm_fatal(vm, "vector_concat_list: non-vector element");
-        total += obj_len(val_ptr(v));
+        total += obj_length(val_ptr(v));
         if (total > MAX_VECTOR) return raise_with(vm, 1, EXN_SIZE);
     }
     Obj *r = vm_try_alloc(vm, K_TUPLE, 0, total);
     if (!r) return raise_with(vm, 1, EXN_SIZE);
-    uint32_t o = 0;
+    uint64_t o = 0;
     for (Value x = ARG(0); val_is(x, T_PTR); x = list_tail(x)) {   /* the list may have moved */
         Obj *v = val_ptr(list_head(x));
-        uint32_t n = obj_len(v);
-        for (uint32_t i = 0; i < n; i++) obj_fill_field(r, o + i, obj_field(v, i));
+        uint64_t n = obj_length(v);
+        for (uint64_t i = 0; i < n; i++) obj_fill_field(r, o + i, obj_field(v, i));
         o += n;
     }
     return ret(vm, 1, mk_ptr(r));
@@ -1916,11 +1916,11 @@ static int p_vector_extract(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "vector_extract");
     check_tag(vm, ARG(0), T_INT, "vector_extract");
     int64_t i = val_imm(ARG(1)), n = val_imm(ARG(0));
-    if (i < 0 || n < 0 || (uint64_t)i + (uint64_t)n > obj_len(v)) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    if (i < 0 || n < 0 || (uint64_t)i + (uint64_t)n > obj_length(v)) return raise_with(vm, 3, EXN_SUBSCRIPT);
     Obj *r = vm_try_alloc(vm, K_TUPLE, 0, (uint64_t)n);
     if (!r) return raise_with(vm, 3, EXN_SIZE);
     v = val_ptr(ARG(2));   /* may have moved */
-    for (int64_t k = 0; k < n; k++) obj_fill_field(r, (uint32_t)k, obj_field(v, (uint32_t)(i + k)));
+    for (int64_t k = 0; k < n; k++) obj_fill_field(r, (uint64_t)k, obj_field(v, (uint64_t)(i + k)));
     return ret(vm, 3, mk_ptr(r));
 }
 
@@ -1954,7 +1954,7 @@ static int p_utf8_decode(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "utf8_decode");
     check_tag(vm, ARG(0), T_INT, "utf8_decode");
     int64_t i = val_imm(ARG(1)), n = val_imm(ARG(0));
-    size_t len = obj_len(s);
+    size_t len = obj_length(s);
     if (i < 0 || (uint64_t)i > len || n < 0) return raise_with(vm, 3, EXN_SUBSCRIPT);
     /* how many there are and where they stop, then the vector */
     const unsigned char *b = (const unsigned char *)obj_bytes(s);
@@ -1975,7 +1975,7 @@ static int p_utf8_decode(VM *vm) {
     size_t at = (size_t)i;
     for (int64_t c = 0; c < count; c++) {
         at += (size_t)utf8_sequence(b + at, len - at, &cp);
-        obj_fill_field(v, (uint32_t)c, mk_int((int64_t)cp));
+        obj_fill_field(v, (uint64_t)c, mk_int((int64_t)cp));
     }
     vm_push(vm, mk_ptr(v));
     Obj *t = vm_alloc_fields(vm, K_TUPLE, 0, 3);
@@ -1996,13 +1996,13 @@ static FILE *std_slot(VM *vm, int fd) {
 }
 static int p_print(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "print");
-    fwrite(obj_bytes(s), 1, obj_len(s), std_slot(vm, 1));
+    fwrite(obj_bytes(s), 1, obj_length(s), std_slot(vm, 1));
     return ret(vm, 1, mk_unit());
 }
 static int p_print_err(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "print_err");
     fflush(std_slot(vm, 1));
-    fwrite(obj_bytes(s), 1, obj_len(s), std_slot(vm, 2));
+    fwrite(obj_bytes(s), 1, obj_length(s), std_slot(vm, 2));
     return ret(vm, 1, mk_unit());
 }
 static int p_flush_out(VM *vm) { fflush(stdout); return ret(vm, 1, mk_unit()); }
@@ -2094,12 +2094,12 @@ static int p_file_open(VM *vm) {
     /* 3: to read and to write, the file kept (sys_fopen_rw) */
     const char *m = mode == 0 ? "rb" : mode == 1 ? "wb" : mode == 2 ? "ab" : mode == 3 ? "r+b" : NULL;
     if (!m) vm_fatal(vm, "primitive file_open: bad mode");
-    char *path = malloc((size_t)obj_len(s) + 1);
+    char *path = malloc((size_t)obj_length(s) + 1);
     if (!path) vm_limit(vm, "out of memory");
-    memcpy(path, obj_bytes(s), obj_len(s));
-    path[obj_len(s)] = 0;
+    memcpy(path, obj_bytes(s), obj_length(s));
+    path[obj_length(s)] = 0;
     FILE *f = NULL;
-    if (strlen(path) != obj_len(s)) vm->io_errno = EINVAL;   /* embedded NUL */
+    if (strlen(path) != obj_length(s)) vm->io_errno = EINVAL;   /* embedded NUL */
     else { f = mode == 3 ? sys_fopen_rw(path) : sys_fopen(path, m); if (!f) vm->io_errno = errno; }
     if (!f) { free(path); return ret(vm, 2, mk_con0(0)); }
     char *kept = path;
@@ -2139,7 +2139,7 @@ static int p_file_write(VM *vm) {
     if (!f) { vm->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
     file_turn(vm, ARG(1), FILE_WROTE);
     if (f == stderr) fflush(stdout);
-    if (fwrite(obj_bytes(s), 1, obj_len(s), f) != obj_len(s)) { vm->io_errno = errno; return ret(vm, 2, mk_bool(0)); }
+    if (fwrite(obj_bytes(s), 1, obj_length(s), f) != obj_length(s)) { vm->io_errno = errno; return ret(vm, 2, mk_bool(0)); }
     return ret(vm, 2, mk_bool(1));
 }
 /* false where fflush fails (a full device), io_errno saying why; true for
@@ -2280,10 +2280,10 @@ static char **string_array(VM *vm, Value l, const char *prim, const char *first)
     }
     for (int64_t i = 0; i < n; i++) {
         Obj *s = check_obj(vm, list_head(l), K_STRING, prim);
-        out[i + extra] = malloc((size_t)obj_len(s) + 1);
+        out[i + extra] = malloc((size_t)obj_length(s) + 1);
         if (!out[i + extra]) vm_limit(vm, "out of memory");
-        memcpy(out[i + extra], obj_bytes(s), obj_len(s));
-        out[i + extra][obj_len(s)] = 0;
+        memcpy(out[i + extra], obj_bytes(s), obj_length(s));
+        out[i + extra][obj_length(s)] = 0;
         l = list_tail(l);
     }
     return out;
@@ -2539,7 +2539,7 @@ static int p_unsafe_cast(VM *vm) { return ret(vm, 1, ARG(0)); }
    (emit.c) do the first in line. */
 static int p_thunk_make(VM *vm) {
     Obj *c = check_obj(vm, ARG(0), K_CLOSURE, "thunk_make");
-    if (obj_len(c) >= 2) { obj_become_thunk(c); return ret(vm, 1, ARG(0)); }
+    if (obj_length(c) >= 2) { obj_become_thunk(c); return ret(vm, 1, ARG(0)); }
     Obj *t = vm_alloc_fields(vm, K_THUNK, THUNK_UNEVALUATED, 1);
     obj_fill_field(t, 0, obj_field(val_ptr(ARG(0)), 0));   /* the closure read again: the allocation may have moved it */
     return ret(vm, 1, mk_ptr(t));
@@ -2569,7 +2569,7 @@ static int p_thunk_selector(VM *vm) {
     Value s = ARG(2), t = ARG(1);
     int64_t i = val_imm(ARG(0));
     if (val_is_ptr(s) && obj_kind(val_ptr(s)) == K_THUNK && obj_contag(val_ptr(s)) == THUNK_UNEVALUATED
-        && obj_len(val_ptr(s)) >= 2 && obj_field(val_ptr(s), 1) == t && i >= 0 && THUNK_SELECTOR + i < 256)
+        && obj_length(val_ptr(s)) >= 2 && obj_field(val_ptr(s), 1) == t && i >= 0 && THUNK_SELECTOR + i < 256)
         val_ptr(s)->contag = (uint16_t)(THUNK_SELECTOR + i);
     return ret(vm, 3, mk_unit());
 }
@@ -2761,11 +2761,11 @@ static int p_rt_debug_break(VM *vm) {
     Debugger *d = dbg_get(vm);
     if (!d) return ret(vm, 3, mk_int(0));
     const Program *p = &vm->prog;
-    if (obj_len(f) == 0 && !set) { d->nbreaks = 0; dbg_update(d); return ret(vm, 3, mk_int(0)); }
+    if (obj_length(f) == 0 && !set) { d->nbreaks = 0; dbg_update(d); return ret(vm, 3, mk_int(0)); }
     int64_t n = 0;
     if (line > 0 && line < 0x100000)
         for (uint32_t i = 0; i < p->nfiles; i++) {
-            if (strlen(p->files[i]) != obj_len(f) || memcmp(p->files[i], obj_bytes(f), obj_len(f)) != 0) continue;
+            if (strlen(p->files[i]) != obj_length(f) || memcmp(p->files[i], obj_bytes(f), obj_length(f)) != 0) continue;
             if (!break_set(d, ((i + 1) << 20) | (uint32_t)line, set)) vm_limit(vm, "out of memory");
             for (uint32_t k = 0; k < p->nlines; k++)
                 if (p->lines[k].file == i && p->lines[k].line == (uint32_t)line
@@ -2892,7 +2892,7 @@ static int p_rt_debug_env(VM *vm) {
     int found = stop_frame(vm, val_imm(ARG(1)), &fr);
     int64_t e = val_imm(ARG(0));
     Obj *c = found ? fr.closure : NULL;
-    if (!c || e < 0 || (uint64_t)e + 1 >= obj_len(c)) return ret(vm, 2, mk_unit());
+    if (!c || e < 0 || (uint64_t)e + 1 >= obj_length(c)) return ret(vm, 2, mk_unit());
     return ret(vm, 2, obj_field(c, (uint32_t)e + 1));
 }
 
@@ -2959,11 +2959,11 @@ static int p_win_event_set(VM *vm) {
    this call's argument. ~1 says the image could not be written. */
 static int p_rt_save(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "rt_save");
-    char *path = malloc((size_t)obj_len(s) + 1);
+    char *path = malloc((size_t)obj_length(s) + 1);
     if (!path) vm_limit(vm, "out of memory");
-    memcpy(path, obj_bytes(s), obj_len(s));
-    path[obj_len(s)] = 0;
-    int ok = strlen(path) == obj_len(s) && vm_save(vm, path);
+    memcpy(path, obj_bytes(s), obj_length(s));
+    path[obj_length(s)] = 0;
+    int ok = strlen(path) == obj_length(s) && vm_save(vm, path);
     free(path);
     return ret(vm, 1, mk_int(ok ? 0 : -1));
 }
@@ -2974,11 +2974,11 @@ static int p_rt_save(VM *vm) {
    old world on failure. */
 static int p_rt_restore(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "rt_restore");
-    char *path = malloc((size_t)obj_len(s) + 1);
+    char *path = malloc((size_t)obj_length(s) + 1);
     if (!path) vm_limit(vm, "out of memory");
-    memcpy(path, obj_bytes(s), obj_len(s));
-    path[obj_len(s)] = 0;
-    int ok = strlen(path) == obj_len(s) && vm_become(vm, path);
+    memcpy(path, obj_bytes(s), obj_length(s));
+    path[obj_length(s)] = 0;
+    int ok = strlen(path) == obj_length(s) && vm_become(vm, path);
     free(path);
     if (ok) return PRIM_NEW_WORLD;
     return ret(vm, 1, mk_int(-1));
@@ -2992,7 +2992,7 @@ static int p_rt_restore(VM *vm) {
    JIT's view of it again (runtime/register/jit.c, jit_make). */
 static int p_rt_link(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "rt_link");
-    size_t n = obj_len(s);
+    size_t n = obj_length(s);
     uint8_t *data = malloc(n ? n : 1);
     if (!data) return raise_with(vm, 1, EXN_SIZE);   /* before anything is linked */
     memcpy(data, obj_bytes(s), n);
@@ -3118,7 +3118,7 @@ static int p_rt_version(VM *vm) {
    is what the FFI's objects are (docs/plans/heap-layout.md, M8). */
 #define MAX_REALS LONGEST_WORDS
 /* the run [i, i + n) lies in [0, len) */
-static int run_ok(int64_t i, int64_t n, uint32_t len) { return i >= 0 && n >= 0 && (uint64_t)i + (uint64_t)n <= len; }
+static int run_ok(int64_t i, int64_t n, uint64_t len) { return i >= 0 && n >= 0 && (uint64_t)i + (uint64_t)n <= len; }
 
 static int p_bytes_new(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "bytes_new");
@@ -3130,12 +3130,12 @@ static int p_bytes_new(VM *vm) {
     if (n) memset(obj_bytes(a), byte, (size_t)n);
     return ret(vm, 2, mk_ptr(a));
 }
-static int p_bytes_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_BYTES, "bytes_length"); return ret(vm, 1, mk_int(obj_len(a))); }
+static int p_bytes_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_BYTES, "bytes_length"); return ret(vm, 1, mk_int(obj_length(a))); }
 static int p_bytes_sub(VM *vm) {
     Obj *a = check_obj(vm, ARG(1), K_BYTES, "bytes_sub");
     check_tag(vm, ARG(0), T_INT, "bytes_sub");
     int64_t i = val_imm(ARG(0));
-    if (i < 0 || (uint64_t)i >= obj_len(a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
+    if (i < 0 || (uint64_t)i >= obj_length(a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
     return ret(vm, 2, mk_char((unsigned char)obj_bytes(a)[i]));
 }
 static int p_bytes_update(VM *vm) {
@@ -3143,7 +3143,7 @@ static int p_bytes_update(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "bytes_update");
     check_tag(vm, ARG(0), T_CHAR, "bytes_update");
     int64_t i = val_imm(ARG(1));
-    if (i < 0 || (uint64_t)i >= obj_len(a)) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    if (i < 0 || (uint64_t)i >= obj_length(a)) return raise_with(vm, 3, EXN_SUBSCRIPT);
     obj_bytes(a)[i] = (char)(val_imm(ARG(0)) & 255);
     return ret(vm, 3, mk_unit());
 }
@@ -3151,7 +3151,7 @@ static int bytes_copy(VM *vm, int from, const char *name) {
     Obj *src = check_obj(vm, ARG(4), from, name), *dst = check_obj(vm, ARG(2), K_BYTES, name);
     check_tag(vm, ARG(3), T_INT, name); check_tag(vm, ARG(1), T_INT, name); check_tag(vm, ARG(0), T_INT, name);
     int64_t si = val_imm(ARG(3)), di = val_imm(ARG(1)), n = val_imm(ARG(0));
-    if (!run_ok(si, n, obj_len(src)) || !run_ok(di, n, obj_len(dst))) return raise_with(vm, 5, EXN_SUBSCRIPT);
+    if (!run_ok(si, n, obj_length(src)) || !run_ok(di, n, obj_length(dst))) return raise_with(vm, 5, EXN_SUBSCRIPT);
     if (n) memmove(obj_bytes(dst) + di, obj_bytes(src) + si, (size_t)n);
     return ret(vm, 5, mk_unit());
 }
@@ -3161,7 +3161,7 @@ static int p_bytes_extract(VM *vm) {
     Obj *a = check_obj(vm, ARG(2), K_BYTES, "bytes_extract");
     check_tag(vm, ARG(1), T_INT, "bytes_extract"); check_tag(vm, ARG(0), T_INT, "bytes_extract");
     int64_t i = val_imm(ARG(1)), n = val_imm(ARG(0));
-    if (!run_ok(i, n, obj_len(a))) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    if (!run_ok(i, n, obj_length(a))) return raise_with(vm, 3, EXN_SUBSCRIPT);
     Obj *r = vm_try_alloc(vm, K_STRING, 0, (uint64_t)n);
     if (!r) return raise_with(vm, 3, EXN_SIZE);
     a = val_ptr(ARG(2));   /* may have moved */
@@ -3180,12 +3180,12 @@ static int p_reals_new(VM *vm) {
     for (int64_t i = 0; i < n; i++) d[i] = x;
     return ret(vm, 2, mk_ptr(a));
 }
-static int p_reals_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_REALS, "reals_length"); return ret(vm, 1, mk_int(obj_len(a))); }
+static int p_reals_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_REALS, "reals_length"); return ret(vm, 1, mk_int(obj_length(a))); }
 static int p_reals_sub(VM *vm) {
     Obj *a = check_obj(vm, ARG(1), K_REALS, "reals_sub");
     check_tag(vm, ARG(0), T_INT, "reals_sub");
     int64_t i = val_imm(ARG(0));
-    if (i < 0 || (uint64_t)i >= obj_len(a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
+    if (i < 0 || (uint64_t)i >= obj_length(a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
     double x; memcpy(&x, obj_bytes(a) + 8 * (size_t)i, 8);
     return ret(vm, 2, mk_real(x));
 }
@@ -3194,7 +3194,7 @@ static int p_reals_update(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "reals_update");
     check_tag(vm, ARG(0), T_REAL, "reals_update");
     int64_t i = val_imm(ARG(1));
-    if (i < 0 || (uint64_t)i >= obj_len(a)) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    if (i < 0 || (uint64_t)i >= obj_length(a)) return raise_with(vm, 3, EXN_SUBSCRIPT);
     double x = val_real(ARG(0));
     memcpy(obj_bytes(a) + 8 * (size_t)i, &x, 8);
     return ret(vm, 3, mk_unit());
@@ -3203,7 +3203,7 @@ static int p_reals_blit(VM *vm) {
     Obj *src = check_obj(vm, ARG(4), K_REALS, "reals_blit"), *dst = check_obj(vm, ARG(2), K_REALS, "reals_blit");
     check_tag(vm, ARG(3), T_INT, "reals_blit"); check_tag(vm, ARG(1), T_INT, "reals_blit"); check_tag(vm, ARG(0), T_INT, "reals_blit");
     int64_t si = val_imm(ARG(3)), di = val_imm(ARG(1)), n = val_imm(ARG(0));
-    if (!run_ok(si, n, obj_len(src)) || !run_ok(di, n, obj_len(dst))) return raise_with(vm, 5, EXN_SUBSCRIPT);
+    if (!run_ok(si, n, obj_length(src)) || !run_ok(di, n, obj_length(dst))) return raise_with(vm, 5, EXN_SUBSCRIPT);
     if (n) memmove(obj_bytes(dst) + 8 * (size_t)di, obj_bytes(src) + 8 * (size_t)si, (size_t)n * 8);
     return ret(vm, 5, mk_unit());
 }
@@ -3225,7 +3225,7 @@ static int p_term_enter(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "term_enter");
     Obj *undo = check_obj(vm, ARG(1), K_STRING, "term_enter");
     check_tag(vm, ARG(0), T_INT, "term_enter");
-    int r = sys_term_enter((int)val_imm(ARG(3)), (int)val_imm(ARG(2)), obj_bytes(undo), obj_len(undo),
+    int r = sys_term_enter((int)val_imm(ARG(3)), (int)val_imm(ARG(2)), obj_bytes(undo), obj_length(undo),
                            val_imm(ARG(0)) != 0);
     return ret(vm, 4, mk_int(r));
 }
@@ -3333,7 +3333,7 @@ static unsigned intinf_width(VM *vm, Value v, const char *name) {
 static int p_intinf_unpack(VM *vm) {
     Obj *s = check_obj(vm, ARG(1), K_STRING, "intinf_unpack");
     unsigned width = intinf_width(vm, ARG(0), "intinf_unpack");
-    uint32_t len = obj_len(s);
+    uint64_t len = obj_length(s);
     uint64_t count = ((uint64_t)len * 8 + width - 1) / width;
     /* past Array.maxLen, or what the heap cannot hold: Size */
     Obj *a = count > (uint64_t)LONGEST_WORDS ? NULL : vm_try_alloc(vm, K_ARRAY, 0, count);
@@ -3342,8 +3342,8 @@ static int p_intinf_unpack(VM *vm) {
     const unsigned char *p = (const unsigned char *)obj_bytes(s);
     uint64_t acc = 0, mask = (UINT64_C(1) << width) - 1;
     unsigned bits = 0;
-    uint32_t at = 0;
-    for (uint32_t i = 0; i < len; i++) {
+    uint64_t at = 0;
+    for (uint64_t i = 0; i < len; i++) {
         acc |= (uint64_t)p[i] << bits;
         bits += 8;
         if (bits >= width) {
@@ -3362,11 +3362,11 @@ static int p_intinf_pack(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "intinf_pack");
     unsigned width = intinf_width(vm, ARG(0), "intinf_pack");
     int64_t requested = val_int(ARG(1));
-    if (requested < 0 || (uint64_t)requested > obj_len(a))
+    if (requested < 0 || (uint64_t)requested > obj_length(a))
         vm_fatal(vm, "primitive intinf_pack: invalid limb count");
-    uint32_t n = (uint32_t)requested;
+    uint64_t n = (uint64_t)requested;
     uint64_t base = UINT64_C(1) << width;
-    for (uint32_t i = 0; i < n; i++) {
+    for (uint64_t i = 0; i < n; i++) {
         Value d = obj_field(a, i);
         check_tag(vm, d, T_INT, "intinf_pack");
         if (val_int(d) < 0 || (uint64_t)val_int(d) >= base)
@@ -3385,8 +3385,8 @@ static int p_intinf_pack(VM *vm) {
     unsigned char *p = (unsigned char *)obj_bytes(s);
     uint64_t acc = 0;
     unsigned bits = 0;
-    uint32_t at = 0;
-    for (uint32_t i = 0; i < n; i++) {
+    uint64_t at = 0;
+    for (uint64_t i = 0; i < n; i++) {
         acc |= (uint64_t)val_int(obj_field(a, i)) << bits;
         bits += width;
         while (bits >= 8) {
@@ -3441,7 +3441,7 @@ static int p_intinf_divmod(VM *vm) {
     int floor = intinf_boolean(vm, ARG(4));
     int na = intinf_boolean(vm, ARG(3)), nb = intinf_boolean(vm, ARG(1));
     Obj *divisor = check_obj(vm, ARG(0), K_STRING, "intinf_divmod");
-    if (obj_len(divisor) == 0) {
+    if (obj_length(divisor) == 0) {
         if (vm_intinf_validate(vm, ARG(2), na) < 0 || vm_intinf_validate(vm, ARG(0), nb) < 0)
             return raise_with(vm, 5, EXN_SIZE);
         return raise_with(vm, 5, EXN_DIV);
