@@ -187,6 +187,8 @@ static void index_of(Jit *j, int32_t y, AsmLabel *slow) {
 /* the length of the object of kind k in x, as an int, into d */
 static void length_of(Jit *j, int32_t d, int32_t x, int k, AsmLabel *slow) {
     ms_load_obj(M, R_S0, x, k, slow);
+    as_cmp32_mi(A, R_S0, (int32_t)offsetof(Obj, len), (int32_t)LEN_ESCAPE);
+    as_jcc(A, CC_E, slow);   /* a length of the escape (value.h): the primitive's */
     ms_load_len(M, R_S1, R_S0);
     ms_set_payload(M, d, T_INT, R_S1, slow);
 }
@@ -379,7 +381,7 @@ static void string_equal(Jit *j, int32_t d, int32_t x, int32_t y, AsmLabel *slow
     ms_load_obj(M, R_S1, y, K_STRING, slow);
     as_cmp_rr(A, R_S0, R_S1);
     as_jcc(A, CC_E, &yes);
-    ms_string_equal(M, R_S0, R_S1, &yes, &no);
+    ms_string_equal(M, R_S0, R_S1, &yes, &no, slow);
     as_bind(A, &yes);
     as_mov_ri(A, R_S0, 1);
     as_jmp(A, &done);

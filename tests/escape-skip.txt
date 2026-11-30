@@ -1,0 +1,7 @@
+# Programs that the length escape's ways of tests/lang leave out (tests/runner/lang.sml, the register-escape and
+# stack-escape ways; the lifting-limits roadmap's M6), an expectation to a line in the one format (docs/testing.md,
+# Expectations):
+#
+#   WAY-GLOB | PROGRAM | CATEGORY | reason
+#
+register-escape-nursery0 | rt.limit_heap | UNTESTED | its soft heap limit is drawn for a VM with a nursery: without one (--nursery 0, the copier) the program meets its .vmargs' --heap-limit first, on bin/runevm as on bin/runevm-escape

@@ -27,8 +27,9 @@ sig
   (* The greatest length a vector may have.
 
      Implementation: `Vector.maxLen/value`. The heap's longest vector, read
-     when the library is loaded: 2^32 - 2 on a 64-bit VM, 268,427,263 on a
-     32-bit one; an array has the same bound. *)
+     when the library is loaded: 8,796,093,022,207 on a 64-bit VM, what 2^46
+     bytes hold with the header, 268,427,263 on a 32-bit one; an array has
+     the same bound. *)
   val maxLen : int
 
   (* ---- Making a vector ---- *)

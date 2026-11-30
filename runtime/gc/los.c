@@ -90,7 +90,7 @@ void los_mark(VM *vm, Obj *o) {
     size_t u = unit_of(c, o);
     if (chunk_marks(c)[u]) return;
     chunk_marks(c)[u] = 1;
-    if (obj_has_fields(o)) gc_queue(vm, o);
+    if (obj_has_fields(o)) { if (obj_len(o) == LEN_ESCAPE) gc_queue_huge(vm, o); else gc_queue(vm, o); }
 }
 
 /* ---- walking ---- */
@@ -105,7 +105,7 @@ static Obj *first_in(Chunk *c, size_t u) {
 Obj *los_next(VM *vm, Obj *o) {
     (void)vm;
     Chunk *c = chunk_of(o);
-    Obj *n = c->huge ? NULL : first_in(c, unit_of(c, o) + units_of(obj_size(o)));   /* a huge chunk's is its only */
+    Obj *n = c->huge ? NULL : first_in(c, unit_of(c, o) + units_of(obj_size_huge(o)));   /* a huge chunk's is its only */
     for (c = c->next; !n && c; c = c->next) n = first_in(c, 0);
     return n;
 }
@@ -130,7 +130,7 @@ void los_sweep(VM *vm) {
         for (size_t u = 0; u < n; ) {
             if (units[u] != u) { u++; continue; }
             Obj *o = (Obj *)(chunk_payload(c) + (u << GC_UNIT_SHIFT));
-            size_t size = obj_size(o), k = c->huge ? 1 : units_of(size);
+            size_t size = obj_size_huge(o), k = c->huge ? 1 : units_of(size);
             if (!marks[u]) {
                 for (size_t v = u; v < u + k && v < n; v++) units[v] = LOS_FREE;
                 c->units_free += k;

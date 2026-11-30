@@ -153,6 +153,9 @@ static void put_string(Stream *s, const char *text) {
    are: a header of its own width, then the fields, or the bytes of a
    string. */
 static void put_object(Stream *s, Obj *o, VM *vm) {
+        /* an object of the length escape (value.h) is not written: an
+           image's header has 32 bits of length (refused before, has_escaped) */
+        if (obj_len(o) == LEN_ESCAPE) { s->ok = 0; return; }
         put_u8(s, obj_kind(o));
         put_u16(s, obj_contag(o));
         put_u32(s, obj_len(o));
@@ -401,8 +404,19 @@ static void write_image(VM *vm, Stream *s, int kind) {
    the child reads on from. What a pipe has buffered cannot follow. A child
    that dies before it has read the image is still a child, whose status
    says so: the pid comes back all the same. */
+/* Whether the heap holds an object of the length escape (value.h), which
+   no image holds: its length is past an image's 32 bits (the lifting-limits
+   roadmap's M6). Only a huge chunk's one object can be. */
+static int has_escaped(VM *vm) {
+    for (Chunk *c = heap_first(vm); c; c = c->next)
+        if (c->huge && c->used && obj_len((Obj *)chunk_payload(c)) == LEN_ESCAPE) return 1;
+    for (Obj *o = los_first(vm); o; o = los_next(vm, o))
+        if (obj_len(o) == LEN_ESCAPE) return 1;
+    return 0;
+}
 int64_t vm_fork(VM *vm) {
     if (foreign_live(vm->foreign)) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
+    if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
     fflush(NULL);
     for (size_t i = 0; i < vm->nfiles; i++) {
         FILE *f = vm->files[i];
@@ -421,6 +435,9 @@ int64_t vm_fork(VM *vm) {
    in the image, and the files that are come back by their path. */
 int vm_save(VM *vm, const char *path) {
     if (foreign_live(vm->foreign)) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    /* an object past an image's 32 bits of length: OS.SysErr, "Value too
+       large", before the file is made */
+    if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; return 0; }
     FILE *f = sys_fopen(path, "wb");
     if (!f) { vm->io_errno = errno; return 0; }
     fflush(NULL);
@@ -539,6 +556,7 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         uint32_t len = get_u32(s);
         /* the byte is a kind and nothing else: an image has none of the collector's bits */
         if (!s->ok || kind < K_TUPLE || kind > K_LAST || kind == K_FORWARD) return 0;
+        if (len >= LEN_ESCAPE) return 0;   /* the escape's, which no image holds (has_escaped) */
         size_t size = obj_size_of(kind, len);
         if (size < OBJ_HEADER_SIZE || size > used - scan) return 0;
         Obj *o = heap_read_take(vm, size, kind_has_fields(kind));

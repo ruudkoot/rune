@@ -1,13 +1,13 @@
 (* The Basis's caps are the heap's longest objects (runtime/gc/gc.h, LONGEST),
-   read when the library is loaded (rt_max_length): 2^32 - 2 on a 64-bit VM,
-   a length of 32 bits with its last value kept, for strings, byte arrays,
-   arrays and vectors alike; on a 32-bit one what the largest huge chunk
-   holds with the header, 2,147,418,104 bytes and 268,427,263 elements of 8
-   bytes. A request past one raises Size before anything is made, and a
+   read when the library is loaded (rt_max_length): on a 64-bit VM what 2^46
+   bytes hold with the header, 70,368,744,177,656 bytes and 8,796,093,022,207
+   elements of 8 bytes, a length past 2^32 - 1 taking the escape; on a 32-bit
+   one what the largest huge chunk holds with the header, 2,147,418,104 bytes
+   and 268,427,263 elements. A request past one raises Size before anything is made, and a
    length a bound lets through is one the VM can make, memory allowing.
    What is printed is the same on both widths (test-portability). *)
-val () = print (Bool.toString (String.maxSize = 4294967294 orelse String.maxSize = 2147418104) ^ "\n")
-val () = print (Bool.toString (Array.maxLen = 4294967294 orelse Array.maxLen = 268427263) ^ "\n")
+val () = print (Bool.toString (String.maxSize = 70368744177656 orelse String.maxSize = 2147418104) ^ "\n")
+val () = print (Bool.toString (Array.maxLen = 8796093022207 orelse Array.maxLen = 268427263) ^ "\n")
 fun try name f = print (name ^ ": " ^ ((ignore (f ()); "made") handle Size => "Size") ^ "\n")
 val () = try "CharVector.tabulate" (fn () => CharVector.tabulate (String.maxSize + 1, fn _ => #"a"))
 val () = try "StringCvt.padLeft" (fn () => StringCvt.padLeft #" " (String.maxSize + 1) "")

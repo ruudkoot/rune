@@ -1362,20 +1362,28 @@ void ms_equal_heap(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabel 
     as_jcc(&m->a, CC_E, yes);
     as_jmp(&m->a, no);
     as_bind(&m->a, &strings);
-    ms_string_equal(m, a, b, yes, no);
+    ms_string_equal(m, a, b, yes, no, walk);
     as_label_free(&differ); as_label_free(&strings);
 }
-void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no) {
+void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabel *escape) {
     enum { KA = R_S2, KB = R_S3, T = R_S6 };
     if (a != R_S0 || b != R_S1) bug("ms_string_equal: the strings are not in R_S0 and R_S1", a, b);
-    AsmLabel loop, last;
-    as_label_init(&loop); as_label_init(&last);
-    as_ld32(&m->a, KA, a, (int32_t)offsetof(Obj, len));
-    as_ld32(&m->a, KB, b, (int32_t)offsetof(Obj, len));
+    AsmLabel loop, last, rare;
+    as_label_init(&loop); as_label_init(&last); as_label_init(&rare);
+    /* the lengths sign-extended: one test then finds two empty strings and
+       lengths of 2^31 or more, among them the escape's (value.h), which C
+       compares, in as many instructions as the empty strings' alone */
+    as_ld32s(&m->a, KA, a, (int32_t)offsetof(Obj, len));
+    as_ld32s(&m->a, KB, b, (int32_t)offsetof(Obj, len));
     as_cmp_rr(&m->a, KA, KB);
     as_jcc(&m->a, CC_NE, no);
     as_test_rr(&m->a, KA, KA);
-    as_jcc(&m->a, CC_E, yes);                    /* two empty strings */
+    as_jcc(&m->a, CC_LE, &rare);
+#if LEN_ESCAPE != UINT32_C(0xFFFFFFFF)
+    /* the escape's test VMs (value.h), where it is below 2^31 */
+    as_cmp_ri(&m->a, KA, (int32_t)LEN_ESCAPE);
+    as_jcc(&m->a, CC_AE, escape);
+#endif
     as_bind(&m->a, &loop);
     as_ld64(&m->a, KB, a, (int32_t)sizeof(Obj));
     as_ld64(&m->a, T, b, (int32_t)sizeof(Obj));
@@ -1398,7 +1406,11 @@ void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no) {
     as_test_rr(&m->a, KB, KB);
     as_jcc(&m->a, CC_E, yes);
     as_jmp(&m->a, no);
-    as_label_free(&loop); as_label_free(&last);
+    as_bind(&m->a, &rare);
+    as_test_rr(&m->a, KA, KA);
+    as_jcc(&m->a, CC_E, yes);                    /* two empty strings */
+    as_jmp(&m->a, escape);
+    as_label_free(&loop); as_label_free(&last); as_label_free(&rare);
 }
 /* the order of two short strings in line (masm.h): str_cmp's, on the
    bytes as unsigned (runtime/prims.c) */

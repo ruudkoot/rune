@@ -1125,6 +1125,17 @@ bin/runevm-gcbits: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(J
 bin/runevm-cards: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_BARRIER_CARDS $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
+# The length escape's test (the lifting-limits roadmap's M6; runtime/value.h,
+# LEN_ESCAPE): every object of 2^21 elements or bytes or more takes the escape,
+# its length in its huge chunk's header, so that tests/lang's ways of these VMs
+# (tests/runner/lang.sml, test-heap) reach every site that reads a length past
+# 32 bits at 2 MiB, on every engine and collector.
+bin/runevm-escape: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DLEN_ESCAPE=0x200000 $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
+bin/runevm-stack-escape: build/foreign-selected $(VM_SRCS) $(VM_HDRS) | build/.doctor-vm
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DLEN_ESCAPE=0x200000 $(RT_INC) $(FFI_FLAGS) -o $@ $(VM_SRCS) $(VM_LIBS)
 # The instrument of docs/plans/performance-64bit.md's experiments 1 and 5
 # (x86-64): compiled code counts every conversion between a raw number in a
 # home and its word, by the instruction that makes it; runevm-conv
@@ -1558,7 +1569,7 @@ test: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test | build/.doctor-
 # the barrier's cards with it. Part of make check.
 test-heap-steps: bin/rune-test build/heap_test build/heap_test-gcbits build/heap_test-cards | build/.doctor-check
 	$(RUNE_TEST) --tier test-heap-hooks
-test-heap: build/heap_test build/heap_test-gcbits build/heap_test-cards bin/runevm-gcbits bin/runevm-cards $(RUNE) vm bin/rune-test
+test-heap: build/heap_test build/heap_test-gcbits build/heap_test-cards bin/runevm-gcbits bin/runevm-cards bin/runevm-escape bin/runevm-stack-escape $(RUNE) vm bin/rune-test
 	$(RUNE_TEST) --tier test-heap
 
 # The two collectors (docs/runtime.md, *The garbage collector*;
@@ -2442,13 +2453,13 @@ test-airgap-kit: airgap-kit tools/airgap/expected
 	bin/runevm build/airgap/kit.rbc test "dist/rune-big-$(AIRGAP_VERSION).tar.gz" tools/airgap/expected build/airgap/test
 
 # Huge objects at the largest scale this machine holds (tests/big/check-big.sml; the
-# lifting-limits roadmap's M5; docs/testing.md, Huge objects): the kit's cases with
-# objects of about 8 GiB each, B01 on every engine, and the 32-bit VMs' longest
-# object. Not part of make check: it wants CHECK_BIG_MEM_GB (14) GiB free and most
+# lifting-limits roadmap's M5, M6; docs/testing.md, Huge objects): the kit's cases
+# at the largest scale this machine holds (strings and byte arrays past 2^32, of the
+# length escape), B01 on every engine, and the 32-bit VMs' longest object. Not part of make check: it wants CHECK_BIG_MEM_GB (16) GiB free and most
 # of an hour. Every case runs alone under ulimit -v, --heap-limit and a timeout of
 # its own (run.sh), not under the test runner, whose address space is too small.
 .PHONY: check-big
-CHECK_BIG_MEM_GB ?= 14
+CHECK_BIG_MEM_GB ?= 16
 build/check-big.rbc: tests/big/check-big.sml $(RUNE)
 	@mkdir -p build
 	$(RUNE) tests/big/check-big.sml -o $@

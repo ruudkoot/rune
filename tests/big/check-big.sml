@@ -1,14 +1,15 @@
-(* make check-big (the lifting-limits roadmap's M5; docs/testing.md, Huge objects here): huge objects at the
-   largest scale this machine holds. Not part of make check: it wants about 14 GiB free and most of an hour.
+(* make check-big (the lifting-limits roadmap's M5, M6; docs/testing.md, Huge objects here): huge objects at the
+   largest scale this machine holds. Not part of make check: it wants about 16 GiB free and most of an hour.
 
      check-big KIT.tar.gz WORKDIR RUNE MEMGB
 
-   - The air-gap kit's cases (tools/airgap/README.md), in rounds of its run.sh, each case at a scale that makes its
-     object about 8 GiB: a string, a byte array, a pointer array with young values stored at high indices across
-     minor and major collections, an array of reals, an image, a vector, a file read whole; and B02's objects of
-     exactly a maxLen where they fit, the string of 2^32 - 2 bytes among them. Their full sizes are past 2^32,
-     which waits for the length escape (M6), so those rounds are --ignore-caps: the case itself, not its cap. B01
-     (every maxLen + 1 raises Size, before anything is made), B03, B04 and B13 at full scale on every engine.
+   - The air-gap kit's cases (tools/airgap/README.md), in rounds of its run.sh, each case at the largest scale this
+     machine holds, its caps checked: at full size the string of 2^32 + 16 bytes (B05), the image of one, refused
+     (B10), and the file of 2^32 + 10 bytes read whole (B12), all of the length escape; the byte arrays of 2^33
+     bytes (B06 at 1/8, B09 at 1/128), the escape's too; a pointer array of 2^30 elements with young values stored
+     at high indices across minor and major collections (B07 at 1/4), an array of 2^30 reals (B08 at 1/8), vectors
+     of 2^28 elements (B11 at 1/16). B01 (every maxLen + 1 raises Size, before anything is made), B03, B04 and B13
+     at full scale on every engine. B02, objects of exactly a maxLen, is for a machine that holds 2^46 bytes.
    - The 32-bit VMs' longest object (tests/big/longest32.sml), on bin/runevm32 and bin/runevm-stack32.
 
    Every case runs alone, under ulimit -v, --heap-limit and a timeout of its own (run.sh plans them; MEMGB is the
@@ -27,21 +28,18 @@ struct
   fun lines s = List.filter (fn l => l <> "") (String.fields (fn c => c = #"\n") s)
   fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
 
-  (* the rounds: a name, run.sh's --only, its --scale, and more of its options. B06's and B09's byte arrays at
-     the scale that makes them just under Word8Array.maxLen (2^36 / 17 and 2^40 / 257 bytes, 3.8 and 4.0 GiB),
-     the rest at about 8 GiB. B10 with a heap limit of its own: run.sh plans it at 1.2 times its string, but the
-     restored program makes a second string to compare (tools/airgap/big.sml, image), which needs two *)
+  (* the rounds: a name, run.sh's --only, its --scale, and more of its options; each case under run.sh's own plan
+     (B05 at full size plans 15.4 GiB, hence MEMGB 16) *)
   val rounds =
     [("small", "B00,B01,B03,B04,B13", 1, ""),
-     ("atmax", "B02", 1, ""),
-     ("string", "B05", 2, "--ignore-caps"),
-     ("bytes", "B06", 17, "--ignore-caps"),
-     ("array", "B07", 4, "--ignore-caps"),
-     ("reals", "B08", 8, "--ignore-caps"),
-     ("tera", "B09", 257, "--ignore-caps"),
-     ("image", "B10", 2, "--ignore-caps --heap-limit 6000000000"),
-     ("vector", "B11", 16, "--ignore-caps"),
-     ("input", "B12", 2, "--ignore-caps")]
+     ("string", "B05", 1, ""),
+     ("bytes", "B06", 8, ""),
+     ("array", "B07", 4, ""),
+     ("reals", "B08", 8, ""),
+     ("tera", "B09", 128, ""),
+     ("image", "B10", 1, ""),
+     ("vector", "B11", 16, ""),
+     ("input", "B12", 1, "")]
 
   (* one round of run.sh: its lines shown, and whether it passed *)
   fun round (dir, work, memgb) (name, cases, scale, opts) =

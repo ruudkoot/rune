@@ -401,7 +401,7 @@ void census_alloc(VM *vm, Obj *o, size_t size) {
     else if (census_runtime || census_site == UINT32_MAX) { site_kind = 2; site = UINT32_MAX; func = UINT32_MAX; }
     else { site_kind = census_prim >= 0 ? 1 : 0; site = census_site; func = census_func; }
     /* the stock VM's size (W8): what vm_alloc took, less the id word */
-    size_t l0 = w8_obj_size(obj_kind(o), obj_len(o));
+    size_t l0 = w8_obj_size(obj_kind(o), obj_length(o));
     if (l0 != size - 8) { fprintf(stderr, "runevm-census: size %zu of kind %u len %u is not w8 %zu + 8\n", size, obj_kind(o), obj_len(o), l0); exit(2); }
     if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) { box_objs++; box_bytes += l0; }
     if (!summary) {
@@ -422,7 +422,7 @@ void census_alloc(VM *vm, Obj *o, size_t size) {
     HEnt *e = htab_get(&shapes, ((uint64_t)obj_kind(o) << 48) | ((uint64_t)obj_contag(o) << 32) | obj_len(o));
     e->objects++; e->bytes += l0;
     e = htab_get(&sites, ((uint64_t)site << 8) | ((uint64_t)obj_kind(o)) | ((uint64_t)site_kind << 4));
-    e->objects++; e->bytes += l0; e->sum += obj_len(o); e->aux = func;
+    e->objects++; e->bytes += l0; e->sum += obj_length(o); e->aux = func;
     if (func_objs) {
         uint64_t fi = func == UINT32_MAX ? func_objs_cap - 1 : (func < func_objs_cap - 1 ? func : func_objs_cap - 1);
         func_objs[fi]++; func_bytes[fi] += l0;
@@ -487,7 +487,7 @@ void census_flush(void) {
     Obj *o = census_pending;
     census_pending = NULL;
     if (!o || !census_on) return;
-    uint32_t len = obj_len(o);
+    uint64_t len = obj_length(o);
     uint8_t kind = obj_kind(o);
     size_t l0 = w8_obj_size(kind, len);
     static uint8_t *reps; static size_t reps_cap;

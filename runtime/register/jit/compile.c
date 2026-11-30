@@ -479,12 +479,25 @@ const void *jit_h_call_interrupt(VM *vm) {
    else what the driver is to do -- after a raise, or where the primitive
    has made the program another (Runtime.restore), which the interpreter
    takes up at its RESULT */
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+static int64_t jit_h_string_order_long(const Obj *a, const Obj *b) {
+    uint64_t la = obj_length(a), lb = obj_length(b), n = la < lb ? la : lb;
+    int c = memcmp(obj_bytes_c(a) + LEN_ESCAPE, obj_bytes_c(b) + LEN_ESCAPE, n - LEN_ESCAPE);
+    if (c != 0) return c < 0 ? 0 : 2;
+    if (la == lb) return 1;
+    return la < lb ? 0 : 2;
+}
 int64_t jit_h_string_order(VM *vm, const Obj *a, const Obj *b) {
     (void)vm;
+    /* by the headers' lengths: a bound below each length, so that their
+       bytes up to the shorter's compare as they are; where the two are the
+       escape's (value.h) their lengths and tails are read (str_cmp) */
     uint32_t n = obj_len(a) < obj_len(b) ? obj_len(a) : obj_len(b);
     int c = n ? memcmp(obj_bytes_c(a), obj_bytes_c(b), n) : 0;
     if (c != 0) return c < 0 ? 0 : 2;
-    if (obj_len(a) == obj_len(b)) return 1;
+    if (obj_len(a) == obj_len(b)) return obj_len(a) == LEN_ESCAPE ? jit_h_string_order_long(a, b) : 1;
     return obj_len(a) < obj_len(b) ? 0 : 2;
 }
 int64_t jit_h_values_equal(VM *vm, const Value *x, const Value *y) { return values_equal(vm, *x, *y); }

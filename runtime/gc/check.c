@@ -85,7 +85,7 @@ static void check_old(Check *c, Obj *o, int born) {
     if (!obj_has_fields(o)) return;
     Value *f = obj_fields(o);
     Chunk *k = chunk_of(o);
-    for (uint32_t i = 0; i < obj_scanned_fields(o) && !c->failed; i++) {
+    for (uint64_t i = 0; i < obj_scanned_fields_huge(o) && !c->failed; i++) {
         check_value(c, &f[i], "a field that is no object's");
         if (!born && val_is_ptr(f[i]) && gc_in_nursery(c->vm, val_ptr(f[i]))) {
             uintptr_t at = (uintptr_t)((char *)&f[i] - (char *)k);
@@ -103,7 +103,7 @@ static size_t check_parse(Check *c, char *from, size_t used, uint8_t *bits, uint
         size_t size = 0;
         if (used - at < OBJ_HEADER_SIZE) check_fail(c, "a header cut off at the end of a chunk", o);
         else if (obj_kind(o) < K_TUPLE || obj_kind(o) > K_LAST || obj_kind(o) == K_FORWARD) check_fail(c, "a header of no kind", o);
-        else if ((size = obj_size(o)) < OBJ_HEADER_SIZE || size > used - at) check_fail(c, "an object past the end of its chunk", o);
+        else if ((size = obj_size_huge(o)) < OBJ_HEADER_SIZE || size > used - at) check_fail(c, "an object past the end of its chunk", o);
         else {
             if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) boxes += size;
             set_bit(bits, base + at);
@@ -122,7 +122,7 @@ static size_t check_marked(Check *c, Chunk *k) {
         Obj *o = (Obj *)(chunk_payload(k) + at);
         size_t size, next;
         if (obj_kind(o) < K_TUPLE || obj_kind(o) > K_LAST || obj_kind(o) == K_FORWARD) { check_fail(c, "a header of no kind", o); break; }
-        size = obj_size(o);
+        size = obj_size_huge(o);
         next = chunk_bits_next(k, at + 8);
         if (size < OBJ_HEADER_SIZE || at + size > k->top || (next != CHUNK_END && at + size > next)) { check_fail(c, "an object past the next one's start", o); break; }
         if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) boxes += size;
@@ -168,7 +168,7 @@ const char *heap_check(VM *vm, const void **at) {
         boxes += k->kind == CHUNK_MARK ? check_marked(&c, k) : check_parse(&c, chunk_payload(k), chunk_used(vm, k), c.starts, k->base);
     for (Obj *o = los_first(vm); o && !c.failed; o = los_next(vm, o)) {
         if (obj_kind(o) < K_TUPLE || obj_kind(o) > K_LAST || obj_kind(o) == K_FORWARD) check_fail(&c, "a large object of no kind", o);
-        else los += obj_size(o);
+        else los += obj_size_huge(o);
     }
     if (!c.failed && los != vm->gc.los_bytes) check_fail(&c, "large objects other than the space counts", NULL);
     if (vm->gc.nursery && !c.failed) boxes += check_parse(&c, vm->alloc.from, vm->alloc.used, c.young, 0);
@@ -180,9 +180,9 @@ const char *heap_check(VM *vm, const void **at) {
             if (vm->gc.nursery) check_old(&c, o, 0);
             else if (obj_has_fields(o)) {
                 const Value *f = obj_fields(o);
-                for (uint32_t i = 0; i < obj_scanned_fields(o); i++) check_value(&c, &f[i], "a field that is no object's");
+                for (uint64_t i = 0; i < obj_scanned_fields_huge(o); i++) check_value(&c, &f[i], "a field that is no object's");
             }
-            a = chunk_object(vm, k, a + obj_size(o));
+            a = chunk_object(vm, k, a + obj_size_huge(o));
         }
     for (Obj *o = los_first(vm); o && !c.failed; o = los_next(vm, o)) check_old(&c, o, is_born(vm, o));
     if (vm->gc.nursery)
@@ -190,9 +190,9 @@ const char *heap_check(VM *vm, const void **at) {
             Obj *o = (Obj *)(vm->alloc.from + a);
             if (obj_has_fields(o)) {
                 const Value *f = obj_fields(o);
-                for (uint32_t i = 0; i < obj_scanned_fields(o); i++) check_value(&c, &f[i], "a field that is no object's");
+                for (uint64_t i = 0; i < obj_scanned_fields_huge(o); i++) check_value(&c, &f[i], "a field that is no object's");
             }
-            a += obj_size(o);
+            a += obj_size_huge(o);
         }
     for (size_t i = 0; i < vm->sp && !c.failed; i++) check_value(&c, &vm->stack[i], "a slot of the stack that is no object's");
     /* compiled code's limit of allocation where alloc's room ends (vm.h, vm_alloc_limit; native-frames.md, M8) */

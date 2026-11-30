@@ -304,7 +304,26 @@ static inline void obj_set_gc_bits(Obj *o, int bits) { o->kind = (uint8_t)((o->k
 #else
 static inline int obj_kind(const Obj *o) { return o->kind; }
 #endif
+/* The header's len: the length below LEN_ESCAPE, else LEN_ESCAPE -- a
+   bound, which is all a check of an index needs (a bound below the length is
+   sound). The length itself is obj_length's. */
 static inline uint32_t obj_len(const Obj *o) { return o->len; }
+/* The length escape (the lifting-limits roadmap's D3 B, M6): an object whose
+   length is LEN_ESCAPE or more -- only ever the one object of a huge chunk
+   (runtime/gc/gc.h), more than half a chunk -- has LEN_ESCAPE in its header
+   and its length in its chunk's header, at CHUNK_LEN64_AT from the object's
+   address masked to OBJ_CHUNK_MASK. A build of -DLEN_ESCAPE=N, N at least
+   2^21 (bin/runevm-escape, make check), takes the escape at objects of N
+   elements or bytes: one of N bytes is past half a chunk, so it is alone in
+   a huge chunk of its own, with a nursery or without. */
+#ifndef LEN_ESCAPE
+#define LEN_ESCAPE UINT32_C(0xFFFFFFFF)
+#endif
+_Static_assert(LEN_ESCAPE >= (UINT32_C(1) << 21), "an escaped object must be alone in a huge chunk: at least 2 MiB");
+#define OBJ_CHUNK_MASK ((((uintptr_t)2) << 20) - 1)
+#define CHUNK_LEN64_AT 16
+static inline uint64_t *obj_len64_at(const Obj *o) { return (uint64_t *)(void *)(((uintptr_t)o & ~OBJ_CHUNK_MASK) + CHUNK_LEN64_AT); }
+static inline uint64_t obj_length(const Obj *o) { return o->len < LEN_ESCAPE ? o->len : *obj_len64_at(o); }
 static inline uint16_t obj_contag(const Obj *o) { return o->contag; }
 static inline void obj_set_contag(Obj *o, uint16_t c) { o->contag = c; }
 /* the header of a fresh object; the fields are the caller's to fill */
@@ -314,13 +333,19 @@ static inline void obj_init(Obj *o, int kind, uint16_t contag, uint32_t len) {
     o->contag = contag;
     o->len = len;
 }
+/* ... of any length: one of the escape's in its huge chunk's header */
+static inline void obj_init_long(Obj *o, int kind, uint16_t contag, uint64_t len) {
+    obj_init(o, kind, contag, len < LEN_ESCAPE ? (uint32_t)len : LEN_ESCAPE);
+    if (len >= LEN_ESCAPE) *obj_len64_at(o) = len;
+}
 static inline Value *obj_fields(Obj *o) { return OBJ_FIELDS(o); }
 static inline const Value *obj_fields_c(const Obj *o) { return (const Value *)((const char *)(o) + sizeof(Obj)); }
 static inline char *obj_bytes(Obj *o) { return OBJ_BYTES(o); }
 static inline const char *obj_bytes_c(const Obj *o) { return (const char *)(o) + sizeof(Obj); }
-static inline Value obj_field(const Obj *o, uint32_t i) { return obj_fields_c(o)[i]; }
+/* a field's index has 64 bits: an array of the length escape has more than 2^32 */
+static inline Value obj_field(const Obj *o, uint64_t i) { return obj_fields_c(o)[i]; }
 /* a field of a fresh object, being filled: no barrier */
-static inline void obj_fill_field(Obj *o, uint32_t i, Value v) { OBJ_FIELDS(o)[i] = v; }
+static inline void obj_fill_field(Obj *o, uint64_t i, Value v) { OBJ_FIELDS(o)[i] = v; }
 /* THE BARRIER: what a store into an object that exists does beside the
    store. Nothing today: the copier needs none. It is one operation, here
    for C and ms_set_field and ms_set_element for compiled code
@@ -346,7 +371,7 @@ static inline void gc_barrier(struct VM *vm, Obj *o, Value *f, Value v);
 static inline void gc_barrier_code(struct VM *vm, Obj *o);
 /* a store into an object that exists (ref_set, array_update, SETENV),
    through the barrier */
-static inline void obj_set_field(struct VM *vm, Obj *o, uint32_t i, Value v) {
+static inline void obj_set_field(struct VM *vm, Obj *o, uint64_t i, Value v) {
     Value *f = &OBJ_FIELDS(o)[i];
     gc_barrier(vm, o, f, v);
     *f = v;
@@ -362,6 +387,13 @@ static inline int obj_has_fields(const Obj *o) { return kind_has_fields(obj_kind
 static inline uint32_t obj_scanned_fields(const Obj *o) {
     int k = obj_kind(o);
     if (k < K_THUNK) return o->len;
+    return k == K_IND ? 1 : o->contag == THUNK_BLACKHOLE ? 0 : o->len;
+}
+/* ... of any object, one of the length escape too (obj_size_huge,
+   runtime/vm.h, says where) */
+static inline uint64_t obj_scanned_fields_huge(const Obj *o) {
+    int k = obj_kind(o);
+    if (k < K_THUNK) return obj_length(o);
     return k == K_IND ? 1 : o->contag == THUNK_BLACKHOLE ? 0 : o->len;
 }
 /* whether a frame's closure has the environment its code reads (ENV): a
@@ -426,7 +458,20 @@ static inline size_t payload_size(size_t bytes) {
 /* the payload a new object of kind and len needs, before rounding: worked
    out in 64 bits, and SIZE_MAX where it does not fit a size_t -- on a 32-bit
    machine, 2^29 fields or more -- which no allocation grants (vm_alloc,
-   vm_try_alloc). The one computation of an object's bytes from its length. */
+   vm_try_alloc). Of a length of 64 bits, the escape's (_long), and of a
+   header's 32, which every object's size in a collection is: the same
+   computation, written twice so that the 32-bit one compiles as it did
+   (an allocation's code moved by the one written in terms of the other). */
+static inline size_t obj_payload_bytes_long(int kind, uint64_t len) {
+    uint64_t b = kind == K_STRING || kind == K_BYTES ? len
+               : kind == K_REAL || kind == K_BOX ? 8
+               : kind == K_REALS ? len * 8
+               : len * sizeof(Value);
+#if SIZE_MAX < UINT64_MAX
+    if (b > SIZE_MAX) return SIZE_MAX;
+#endif
+    return (size_t)b;
+}
 static inline size_t obj_payload_bytes(int kind, uint32_t len) {
     uint64_t b = kind == K_STRING || kind == K_BYTES ? (uint64_t)len
                : kind == K_REAL || kind == K_BOX ? 8
@@ -438,6 +483,7 @@ static inline size_t obj_payload_bytes(int kind, uint32_t len) {
     return (size_t)b;
 }
 static inline size_t obj_size_of(int kind, uint32_t len) { return sizeof(Obj) + payload_size(obj_payload_bytes(kind, len)); }
+static inline size_t obj_size_of_long(int kind, uint64_t len) { return sizeof(Obj) + payload_size(obj_payload_bytes_long(kind, len)); }
 /* what the heap gives an object of that payload: the header and the rounded
    payload, or SIZE_MAX where that does not fit a size_t (no object of an
    existing heap comes near: this is for a request) */

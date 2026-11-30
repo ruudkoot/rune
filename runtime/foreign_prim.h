@@ -44,7 +44,7 @@ static int p_foreign_callback(VM *vm) {
     Obj *meta = check_obj(vm, ARG(2), K_STRING, "foreign_callback");
     Obj *failures = check_obj(vm, ARG(1), K_STRING, "foreign_callback");
     (void)check_obj(vm, ARG(0), K_CLOSURE, "foreign_callback");
-    size_t nmeta = obj_len(meta), nfailures = obj_len(failures);
+    size_t nmeta = obj_length(meta), nfailures = obj_length(failures);
     const unsigned char *metadata = (const unsigned char *)obj_bytes(meta);
     const unsigned char *data = (const unsigned char *)obj_bytes(failures);
     ForeignId id = 0; ForeignError error; memset(&error, 0, sizeof error);
@@ -92,7 +92,7 @@ static int p_foreign(VM *vm) {
     Obj *input = check_obj(vm, ARG(0), K_STRING, "foreign");
     int64_t operation = val_imm(ARG(4));
     uint64_t id = val_word64(ARG(3)), auxiliary = val_word64(ARG(2)), result_id = 0;
-    size_t nmeta = obj_len(meta), ninput = obj_len(input), noutput = 0;
+    size_t nmeta = obj_length(meta), ninput = obj_length(input), noutput = 0;
     const unsigned char *metadata = (const unsigned char *)obj_bytes(meta);
     const unsigned char *data = (const unsigned char *)obj_bytes(input);
     unsigned char scalar[FOREIGN_FACTS_BYTES] = {0}, *output = scalar;

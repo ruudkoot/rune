@@ -214,6 +214,12 @@ void heap_chunks_release(VM *vm) {
     vm->gc.stack_roots = vm->gc.stack_aside = NULL;
     vm->gc.stack_words = vm->gc.stack_valid = vm->gc.stack_aside_valid = vm->gc.stack_low = 0;
     vm->gc.born = vm->gc.queue = NULL;
+    free(vm->gc_huge);
+    vm->gc_huge = NULL;
+    vm->gc_nhuge = vm->gc_huge_cap = 0;
+    free(vm->eq_tails);   /* equality's (runtime.c) */
+    vm->eq_tails = NULL;
+    vm->eq_ntails = vm->eq_tails_cap = 0;
     vm->gc.segs = NULL;
     vm->gc.nborn = vm->gc.born_cap = vm->gc.nqueue = vm->gc.queue_cap = vm->gc.nsegs = vm->gc.segs_cap = 0;
     /* the mark-region space's lists of blocks (immix.c) */
@@ -324,7 +330,7 @@ void heap_number(VM *vm) {
     Chunk *last_los = NULL;
     for (Obj *o = los_first(vm); o; o = los_next(vm, o)) {
         if (chunk_of(o) != last_los) { last_los = chunk_of(o); last_los->base = base; }
-        base += obj_size(o);
+        base += obj_size_huge(o);
     }
     if (vm->gc.nursery) vm->gc.nursery->base = base;
 }
@@ -349,7 +355,7 @@ uint64_t heap_offset_of(VM *vm, const void *p) {
     const uint16_t *units = chunk_units(c);
     size_t u = (size_t)((const char *)p - chunk_payload(c)) >> GC_UNIT_SHIFT;
     for (size_t v = 0; v < u; v++)
-        if (units[v] == v) at += obj_size((Obj *)(chunk_payload(c) + (v << GC_UNIT_SHIFT)));
+        if (units[v] == v) at += obj_size_huge((Obj *)(chunk_payload(c) + (v << GC_UNIT_SHIFT)));
     return at;
 }
 
@@ -459,11 +465,11 @@ static void relocate_value(Reloc *r, Value *v) {
 /* the fields of one object, which must be one */
 static int relocate_fields(Reloc *r, Obj *o, size_t room) {
     if (room < OBJ_HEADER_SIZE || obj_kind(o) < K_TUPLE || obj_kind(o) > K_LAST || obj_kind(o) == K_FORWARD) return 0;
-    size_t size = obj_size(o);
+    size_t size = obj_size_huge(o);
     if (size > room) return 0;
     if (obj_has_fields(o)) {
         Value *f = obj_fields(o);
-        for (uint32_t i = 0; i < obj_len(o); i++) relocate_value(r, &f[i]);
+        for (uint64_t i = 0, n = obj_length(o); i < n; i++) relocate_value(r, &f[i]);
     }
     return 1;
 }
@@ -477,7 +483,7 @@ int heap_relocate(VM *vm, uintptr_t old_base) {
         for (size_t at = 0; vm->gc.reloc_ok && at < s->len; ) {
             Obj *o = (Obj *)(s->at + at);
             if (!relocate_fields(&r, o, s->len - at)) return 0;
-            at += obj_size(o);
+            at += obj_size_huge(o);
         }
     }
     /* every slot of the stack, dead registers too: they are values still */

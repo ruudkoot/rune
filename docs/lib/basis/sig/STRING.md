@@ -130,8 +130,9 @@ val maxSize : int
 The greatest length a string may have.
 
 > **Implementation** `String.maxSize/value`. The heap's longest string, read
-> when the library is loaded, which the primitives check: 2^32 - 2 on a
-> 64-bit VM (a length has 32 bits), 2,147,418,104 on a 32-bit one, so
+> when the library is loaded, which the primitives check:
+> 70,368,744,177,656 on a 64-bit VM (2^46 bytes less the header),
+> 2,147,418,104 on a 32-bit one, so
 > that a length the bound lets through is one the VM can make: the heap
 > holds a string longer than half a chunk in a chunk of its own
 > (docs/runtime.md, The heap). A shorter one the heap cannot hold, under

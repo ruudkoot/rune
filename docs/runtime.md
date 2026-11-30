@@ -164,6 +164,20 @@ barrier reads in C and in compiled code alike -- for an array, a vector or a
 record alone: a string, a byte array or a real array has no tables, since
 no store into it is a pointer.
 
+An object's header holds its length in 32 bits. A length of 2^32 - 1 or more
+-- only ever a huge chunk's one object -- takes the escape: the header holds
+0xFFFFFFFF, a bound below the length, which is all a check of an index needs,
+and the length itself is in the huge chunk's header (`runtime/value.h`,
+`LEN_ESCAPE`, `obj_length`; the lifting-limits roadmap's D3 B). What uses a
+length as a size reads the escape: the primitives, the collector where a huge
+chunk's object can be met, structural equality, the inline lengths of the JIT
+and of runeopt, which go to the primitive at 0xFFFFFFFF, and the JIT's inline
+string equality, which leaves lengths of 2^31 or more to C (one test of the
+sign, the empty strings' test as it was). `bin/runevm-escape`
+and `bin/runevm-stack-escape` take the escape at 2^21 instead, and run
+`tests/lang` on every engine and collector (`make test-heap`), so that it is
+tested at 2 MiB.
+
 It has three spaces:
 
 * **The nursery,** 1 to 8 MiB as the heap's room allows, where every
@@ -1113,9 +1127,9 @@ The Basis Library suite records such a difference as a `WIDTH` line of
 
 | Limit | Value | Where |
 |---|---|---|
-| A string, an array of bytes | 2^32 - 2 bytes; on a 32-bit VM 2,147,418,104 | `String.maxSize`, `Word8Array.maxLen`, `CharArray.maxLen`; longer raises `Size`. The heap's longest (`runtime/gc/gc.h`, `LONGEST`), which the primitives check and the Basis reads when it is loaded (the primitive `rt_max_length`), so that the two agree |
-| An object | a length of 32 bits; on a 32-bit VM at most 0x7fff0000 bytes with its header | a huge chunk of its own holds it, as the address space and `--heap-limit` allow (`runtime/gc/chunk.c`, `chunk_size_for`); a larger request raises `Size` |
-| An array, a vector, an array of reals | 2^32 - 2 elements; on a 32-bit VM 268,427,263 | `Array.maxLen`, `Vector.maxLen`, `RealArray.maxLen` and the other monomorphic ones, from the same primitive; 0xFFFFFFFF, the last length, is kept for a longer length's escape |
+| A string, an array of bytes | 70,368,744,177,656 bytes (2^46 less the header); on a 32-bit VM 2,147,418,104 | `String.maxSize`, `Word8Array.maxLen`, `CharArray.maxLen`; longer raises `Size`. The heap's longest (`runtime/gc/gc.h`, `LONGEST`), which the primitives check and the Basis reads when it is loaded (the primitive `rt_max_length`), so that the two agree |
+| An object | 2^46 bytes with its header; on a 32-bit VM 0x7fff0000 | a huge chunk of its own holds it, as the address space and `--heap-limit` allow (`runtime/gc/chunk.c`, `chunk_size_for`); a larger request raises `Size`. A length of 2^32 - 1 or more takes the escape: the header's 32 bits hold 0xFFFFFFFF and the length is in the huge chunk's header (`runtime/value.h`, `LEN_ESCAPE`, `obj_length`). An image holds no such object: `Runtime.save` (and a fork) raises `OS.SysErr` (`EOVERFLOW`) before anything is written |
+| An array, a vector, an array of reals | 8,796,093,022,207 elements; on a 32-bit VM 268,427,263 | `Array.maxLen`, `Vector.maxLen`, `RealArray.maxLen` and the other monomorphic ones, from the same primitive |
 | A file position | 64 bits | on every platform, including 32-bit Windows |
 | Live data, 64-bit VM | the machine's memory | a collection holds the heap's chunks and its own at once |
 | Live data, 32-bit VM | about 3 GiB; 1 to 1.25 GiB under a 2 GiB limit | `bin/runevm32.exe` is linked large-address-aware, which gives it 4 GiB of address space; without that it would be about half. Measured by `bin/rune-measure gc-probe32` on Linux: under either collector the most live data a full collection completed with was 3079 MiB of small objects with the whole address space, and 1023 MiB of small objects and 1278 MiB of arrays of 1 MiB under a 2 GiB limit |
