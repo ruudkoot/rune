@@ -4,4 +4,3 @@
 #
 #   WAY-GLOB | PROGRAM | CATEGORY | reason
 #
-register-escape-nursery0 | rt.limit_heap | UNTESTED | its soft heap limit is drawn for a VM with a nursery: without one (--nursery 0, the copier) the program meets its .vmargs' --heap-limit first, on bin/runevm as on bin/runevm-escape

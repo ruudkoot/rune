@@ -529,10 +529,21 @@ static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed);
    -- grown to it and no further, or brought back to it from a size the
    heap took past it before the program armed it again -- so that a full
    collection comes as the live data reaches it (heap_soft_passed); past
-   it, as it would. */
+   it, as it would. Where what lives fits under it and what is asked does
+   not, the live data is about to pass it: the size is what lives, what is
+   asked and an eighth of the limit more, no further, so that the next full
+   collection comes soon after the live data passes it, and passes it.
+   (Grown as it would there, the copier's heap doubles, to --heap-limit
+   for rt.limit_heap under --nursery 0, and the live data reached that
+   before a full collection saw it pass the soft limit.) */
 static size_t grown(const VM *vm, size_t size, size_t used, size_t needed) {
     size_t soft = vm->heap_soft;
-    if ((vm->limit_armed & (1 << LIMIT_HEAP)) && used <= soft && needed <= soft - used) return soft;
+    if ((vm->limit_armed & (1 << LIMIT_HEAP)) && used <= soft) {
+        if (needed <= soft - used) return soft;
+        size_t step = soft / 8, want = used + needed;
+        if (want >= used && want <= SIZE_MAX - step && (!vm->heap_limit || want + step <= vm->heap_limit))
+            return want + step;
+    }
     return grown_to(vm, size, used, needed);
 }
 /* a full collection that leaves more than the soft limit live passes it:
