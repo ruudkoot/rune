@@ -659,6 +659,10 @@ typedef struct VM {
        apart (gc_queue_huge): last, so that no field before moves */
     Obj **gc_huge;
     size_t gc_nhuge, gc_huge_cap;
+    /* an equality's pairs of the length escape, their fields past the first
+       LEN_ESCAPE, which the walk takes when nothing else waits (runtime.c) */
+    struct EqTail *eq_tails;
+    size_t eq_ntails, eq_tails_cap;
 } VM;
 
 /* Whether p points into the room objects are made in (alloc). Young and
@@ -720,10 +724,11 @@ static inline void vm_blackhole(VM *vm, Obj *o) {
 /* heap.c */
 void heap_init(VM *vm, size_t size);   /* a heap of that size (runtime/gc/) */
 void heap_nursery(VM *vm, size_t bytes);   /* --nursery: a nursery of bytes before the heap (0: none) */
-Obj *vm_alloc(VM *vm, uint8_t kind, uint16_t contag, uint64_t len, size_t payload_bytes);
-Obj *vm_alloc_fields(VM *vm, uint8_t kind, uint16_t contag, uint64_t nfields);
-Obj *vm_alloc_string(VM *vm, uint64_t len);
-Obj *vm_string_from(VM *vm, const char *s, uint64_t len);
+/* (a length below LEN_ESCAPE, value.h: a longer object is a request's, vm_try_alloc) */
+Obj *vm_alloc(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t payload_bytes);
+Obj *vm_alloc_fields(VM *vm, uint8_t kind, uint16_t contag, uint32_t nfields);
+Obj *vm_alloc_string(VM *vm, uint32_t len);
+Obj *vm_string_from(VM *vm, const char *s, uint32_t len);
 /* A request that may be refused (docs/runtime.md, What a program may have):
    an object of kind and len, or NULL with nothing changed but what its
    collection did, where it is larger than any chunk holds, does not fit
@@ -749,7 +754,7 @@ static inline size_t obj_size(const Obj *o) { return obj_size_of(obj_kind(o), ob
    collector may meet the one object of a huge chunk -- the large objects, a
    run of the copier's, the born, the huge queue. Everywhere else (the
    nursery's objects, a shared chunk's) obj_size's, which tests nothing more. */
-static inline size_t obj_size_huge(const Obj *o) { return obj_size_of(obj_kind(o), obj_length(o)); }
+static inline size_t obj_size_huge(const Obj *o) { return obj_size_of_long(obj_kind(o), obj_length(o)); }
 void vm_gc(VM *vm, size_t needed);
 int vm_gc_try(VM *vm, size_t needed);   /* the same, 0 where --heap-limit leaves no room for needed after it */
 /* a selector whose tuple is evaluated: the field the collector would give

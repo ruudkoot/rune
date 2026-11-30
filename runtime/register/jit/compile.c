@@ -494,11 +494,11 @@ int64_t jit_h_string_order(VM *vm, const Obj *a, const Obj *b) {
     /* by the headers' lengths: a bound below each length, so that their
        bytes up to the shorter's compare as they are; where the two are the
        escape's (value.h) their lengths and tails are read (str_cmp) */
-    uint32_t la = obj_len(a), lb = obj_len(b), n = la < lb ? la : lb;
+    uint32_t n = obj_len(a) < obj_len(b) ? obj_len(a) : obj_len(b);
     int c = n ? memcmp(obj_bytes_c(a), obj_bytes_c(b), n) : 0;
     if (c != 0) return c < 0 ? 0 : 2;
-    if (la == lb) return la == LEN_ESCAPE ? jit_h_string_order_long(a, b) : 1;
-    return la < lb ? 0 : 2;
+    if (obj_len(a) == obj_len(b)) return obj_len(a) == LEN_ESCAPE ? jit_h_string_order_long(a, b) : 1;
+    return obj_len(a) < obj_len(b) ? 0 : 2;
 }
 int64_t jit_h_values_equal(VM *vm, const Value *x, const Value *y) { return values_equal(vm, *x, *y); }
 /* a real of tier 2 that has no immediate, boxed into its register's slot

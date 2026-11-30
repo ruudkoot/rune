@@ -468,17 +468,17 @@ static int eq_same(EqClasses *c, Obj *x, Obj *y, int *ok) {
     return 0;
 }
 
-/* a pair waiting for its fields after the first: the index of its next
-   and of its end, 32 bits each, in the padding of the pair's two words. A
-   pair of the length escape (value.h), of more than 2^32 - 1 fields, waits
-   as several, each a stretch of at most EQ_STRETCH fields of the one walk
-   (eq_push_long): its x and y the fields' address less a header's, as an
-   object's would be, so that the walk reads them by obj_field as it does
-   every pair's and pays nothing for the escape (64-bit indices would cost
-   it four instructions a comparison, 1.2% of a benchmark that compares
-   much: the lifting-limits roadmap's defect 12, M6). */
-typedef struct { Obj *x, *y; uint32_t next, end; } EqPending;
-#define EQ_STRETCH ((uint64_t)1 << 31)
+/* a pair waiting for its fields after the first, and the index of its
+   next: 32 bits, as the header's length is (obj_len, obj_field), which it
+   never passes. A pair of the length escape (value.h) waits as any pair
+   for its fields below LEN_ESCAPE, and for the rest as a tail of VM's
+   eq_tails, which the walk takes when nothing else waits (eq_tail), so that
+   the one walk compares every field and the plain step pays nothing for
+   the escape (64-bit indices would cost it four instructions a comparison,
+   1.2% of a benchmark that compares much: the lifting-limits roadmap's
+   defect 12, M6). */
+typedef struct { Obj *x, *y; uint32_t next; } EqPending;
+typedef struct EqTail { Obj *x, *y; uint64_t next, end; } EqTail;
 /* the worklist doubled, or NULL where it cannot be */
 static EqPending *eq_grown(EqPending *pending, EqPending *local, size_t count, size_t capacity) {
     size_t cap = capacity * 2;
@@ -493,29 +493,25 @@ static void eq_stop(VM *vm, EqPending *pending, EqPending *local, EqClasses *cla
     if (classes) eq_free(classes);
     vm_limit(vm, message);
 }
-/* the fields i and on of o as an object's from 0, for the worklist */
-static Obj *eq_from(Obj *o, uint64_t i) { return (Obj *)(void *)((char *)o + i * sizeof(Value)); }
-/* Two tuples of the length escape, whose first fields the walk compares
-   next: 0 where their lengths differ; else the rest of their fields
-   waiting as stretches, the first on top, and 1 -- the worklist grown as it
-   must be, *pending and *capacity with it, or 2 where it cannot be. */
+/* Two tuples of the length escape, whose fields below LEN_ESCAPE the walk
+   compares as any pair's: 0 where their lengths differ; else the rest of
+   their fields, where there is a rest (a length of LEN_ESCAPE exactly has
+   none), a tail of the VM's eq_tails, and 1; 2 where that cannot grow. */
 #if defined(__GNUC__)
 __attribute__((noinline, cold))
 #endif
-static int eq_push_long(EqPending **pending, EqPending *local, size_t *count, size_t *capacity, Obj *x, Obj *y) {
+static int eq_tail(VM *vm, Obj *x, Obj *y) {
     uint64_t n = obj_length(x);
     if (n != obj_length(y)) return 0;
-    uint64_t stretches = (n + EQ_STRETCH - 1) / EQ_STRETCH;
-    for (uint64_t k = stretches; k-- > 0; ) {
-        if (*count == *capacity) {
-            EqPending *grown = eq_grown(*pending, local, *count, *capacity);
-            if (!grown) return 2;
-            *pending = grown;
-            *capacity *= 2;
-        }
-        uint64_t from = k * EQ_STRETCH, end = n - from < EQ_STRETCH ? n - from : EQ_STRETCH;
-        (*pending)[(*count)++] = (EqPending){ eq_from(x, from), eq_from(y, from), k == 0, (uint32_t)end };
+    if (n == LEN_ESCAPE) return 1;
+    if (vm->eq_ntails == vm->eq_tails_cap) {
+        size_t cap = vm->eq_tails_cap ? 2 * vm->eq_tails_cap : 8;
+        EqTail *grown = realloc(vm->eq_tails, cap * sizeof(EqTail));
+        if (!grown) return 2;
+        vm->eq_tails = grown;
+        vm->eq_tails_cap = cap;
     }
+    vm->eq_tails[vm->eq_ntails++] = (EqTail){ x, y, LEN_ESCAPE, n };
     return 1;
 }
 /* two strings of the length escape, their first LEN_ESCAPE bytes equal */
@@ -594,19 +590,24 @@ static int eq_remembering(VM *vm, Value a, Value b, EqPending *pending, EqPendin
                     if (--classes.merges == 0) { classes.merges = EQ_MERGES; turn = steps + EQ_FAST; }
                     else turn = steps;
                 }
-                if (obj_len(x) == LEN_ESCAPE) {
-                    int pushed = eq_push_long(&pending, local, &count, &capacity, x, y);
-                    if (pushed == 0) goto done;
-                    if (pushed == 2) eq_stop(vm, pending, local, &classes, EQ_NESTED);
-                } else if (obj_len(x) > 1) {
+                /* more than one field, and fewer than the escape's: one test;
+                   the escape's pairs wait the same, with a tail (eq_tail) */
+                if ((uint32_t)(obj_len(x) - 2) >= LEN_ESCAPE - 2) {
+                    if (obj_len(x) != LEN_ESCAPE) goto first;
+                    int tail = eq_tail(vm, x, y);
+                    if (tail == 0) goto done;
+                    if (tail == 2) eq_stop(vm, pending, local, &classes, EQ_NESTED);
+                }
+                {
                     if (count == capacity) {
                         EqPending *grown = eq_grown(pending, local, count, capacity);
                         if (!grown) eq_stop(vm, pending, local, &classes, EQ_NESTED);
                         pending = grown;
                         capacity *= 2;
                     }
-                    pending[count++] = (EqPending){ x, y, 1, obj_len(x) };
+                    pending[count++] = (EqPending){ x, y, 1 };
                 }
+            first:
                 a = obj_field(x, 0);
                 b = obj_field(y, 0);
                 continue;
@@ -616,12 +617,19 @@ static int eq_remembering(VM *vm, Value a, Value b, EqPending *pending, EqPendin
         default: goto done;
         }
 matched:
-        if (count == 0) { equal = 1; break; }
+        if (count == 0) {
+            if (vm->eq_ntails == 0) { equal = 1; break; }
+            EqTail *t = &vm->eq_tails[vm->eq_ntails - 1];   /* a field past LEN_ESCAPE (eq_tail) */
+            a = obj_field(t->x, t->next);
+            b = obj_field(t->y, t->next);
+            if (++t->next == t->end) vm->eq_ntails--;
+            continue;
+        }
         EqPending *p = &pending[count - 1];
         a = obj_field(p->x, p->next);
         b = obj_field(p->y, p->next);
         p->next++;
-        if (p->next == p->end) count--;
+        if (p->next == obj_len(p->x)) count--;
     }
 done:
     if (pending != local) free(pending);
@@ -630,6 +638,7 @@ done:
 }
 int values_equal(VM *vm, Value a, Value b) {
     EqPending local[32], *pending = local;
+    vm->eq_ntails = 0;   /* what a walk a limit stopped left */
     size_t count = 0, capacity = 32;
     size_t limit = vm->equality_work ? vm->equality_work : SIZE_MAX;
     /* the step at which the walk next stops to look, and the steps left
@@ -675,20 +684,26 @@ int values_equal(VM *vm, Value a, Value b) {
                 /* fall through */
             case K_TUPLE: case K_EXN:
                 if (obj_len(x) != obj_len(y)) goto done;
-                if (obj_len(x) == 0) goto matched;
-                if (obj_len(x) == LEN_ESCAPE) {
-                    int pushed = eq_push_long(&pending, local, &count, &capacity, x, y);
-                    if (pushed == 0) goto done;
-                    if (pushed == 2) eq_stop(vm, pending, local, NULL, EQ_NESTED);
-                } else if (obj_len(x) > 1) {
+                /* two fields or more and fewer than the escape's: one test; else
+                   none, one, or the escape's, whose pairs wait the same with a
+                   tail (eq_tail) */
+                if ((uint32_t)(obj_len(x) - 2) >= LEN_ESCAPE - 2) {
+                    if (obj_len(x) == 0) goto matched;
+                    if (obj_len(x) == 1) goto first;
+                    int tail = eq_tail(vm, x, y);
+                    if (tail == 0) goto done;
+                    if (tail == 2) eq_stop(vm, pending, local, NULL, EQ_NESTED);
+                }
+                {
                     if (count == capacity) {
                         EqPending *grown = eq_grown(pending, local, count, capacity);
                         if (!grown) eq_stop(vm, pending, local, NULL, EQ_NESTED);
                         pending = grown;
                         capacity *= 2;
                     }
-                    pending[count++] = (EqPending){ x, y, 1, obj_len(x) };
+                    pending[count++] = (EqPending){ x, y, 1 };
                 }
+            first:
                 a = obj_field(x, 0);
                 b = obj_field(y, 0);
                 continue;
@@ -698,12 +713,19 @@ int values_equal(VM *vm, Value a, Value b) {
         default: goto done;
         }
 matched:
-        if (count == 0) { equal = 1; break; }
+        if (count == 0) {
+            if (vm->eq_ntails == 0) { equal = 1; break; }
+            EqTail *t = &vm->eq_tails[vm->eq_ntails - 1];   /* a field past LEN_ESCAPE (eq_tail) */
+            a = obj_field(t->x, t->next);
+            b = obj_field(t->y, t->next);
+            if (++t->next == t->end) vm->eq_ntails--;
+            continue;
+        }
         EqPending *p = &pending[count - 1];
         a = obj_field(p->x, p->next);
         b = obj_field(p->y, p->next);
         p->next++;
-        if (p->next == p->end) count--;
+        if (p->next == obj_len(p->x)) count--;
     }
 done:
     if (pending != local) free(pending);

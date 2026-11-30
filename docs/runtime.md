@@ -164,6 +164,20 @@ barrier reads in C and in compiled code alike -- for an array, a vector or a
 record alone: a string, a byte array or a real array has no tables, since
 no store into it is a pointer.
 
+An object's header holds its length in 32 bits. A length of 2^32 - 1 or more
+-- only ever a huge chunk's one object -- takes the escape: the header holds
+0xFFFFFFFF, a bound below the length, which is all a check of an index needs,
+and the length itself is in the huge chunk's header (`runtime/value.h`,
+`LEN_ESCAPE`, `obj_length`; the lifting-limits roadmap's D3 B). What uses a
+length as a size reads the escape: the primitives, the collector where a huge
+chunk's object can be met, structural equality, the inline lengths of the JIT
+and of runeopt, which go to the primitive at 0xFFFFFFFF, and the JIT's inline
+string equality, which leaves lengths of 2^31 or more to C (one test of the
+sign, the empty strings' test as it was). `bin/runevm-escape`
+and `bin/runevm-stack-escape` take the escape at 2^21 instead, and run
+`tests/lang` on every engine and collector (`make test-heap`), so that it is
+tested at 2 MiB.
+
 It has three spaces:
 
 * **The nursery,** 1 to 8 MiB as the heap's room allows, where every

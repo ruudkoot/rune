@@ -1334,11 +1334,13 @@ struct
   (* ---- tests/runtime: Size where the system refuses the memory, and from
      a whole-file read too long for a string (docs/runtime.md, What a
      program may have; the lifting-limits roadmap's M3). A string of
-     String.maxSize bytes, whose mapping is a little more than 1 GB, asked
-     for five times under an address-space limit of 900 MB, is refused each
+     String.maxSize bytes, whose mapping is far more than 900 MB, asked for
+     five times under an address-space limit of 900 MB, is refused each
      time, and the program carries on; a sparse file of 2^32 + 10 bytes read
-     whole raises Size before a byte of it is read, where the read's length
-     once wrapped to 32 bits and gave 10 bytes. A native program is run once
+     whole under a heap limit of 4 MiB raises Size before a byte of it is
+     read (a string of it is no longer past String.maxSize, M6, but past
+     what the heap may hold), where the read's length once wrapped to 32
+     bits and gave 10 bytes. A native program is run once
      unlimited first, so that its translation is not made under the limit. *)
   fun sizes (rune, vm) =
     let
@@ -1388,7 +1390,7 @@ struct
                                              andalso read (f "out") = "100000 Size 300000\n");
          if exec {cmd = ["truncate", "-s", "4294967306", f "sparse"], dir = NONE, stdin = "", stdout = "", stderr = "", timeout = 60} <> 0
          then fail "sizes: cannot make a sparse file of 4294967306 bytes"
-         else (check ("a whole read past a string", vmRun (Subprocess.unlimited, [f "whole.rbc", f "sparse"]) = 0
+         else (check ("a whole read past the heap", vmRun (Subprocess.unlimited, ["--heap-limit", "4194304", f "whole.rbc", f "sparse"]) = 0
                                                     andalso read (f "out") = "Size\n");
                OS.FileSys.remove (f "sparse")))
     end

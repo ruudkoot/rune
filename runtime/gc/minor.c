@@ -283,10 +283,11 @@ static void minor_stack(VM *vm, size_t low) {
 
 /* The fields of o that lie in [lo, hi), promoted: from the first in the
    card, not from the object's first (a large array has many cards) */
-static int scan_range(VM *vm, Obj *o, const char *lo, const char *hi) {
-    if (!obj_has_fields(o)) return 0;
+#if defined(__GNUC__)
+__attribute__((always_inline))   /* a copy in each of the two below, as scan_range alone was */
+#endif
+static inline int scan_fields_in(VM *vm, Obj *o, size_t n, const char *lo, const char *hi) {
     Value *f = obj_fields(o);
-    size_t n = obj_scanned_fields_huge(o);   /* a dirty card's object may be a huge one's */
     size_t first = (const char *)f < lo ? (size_t)(lo - (const char *)f) / sizeof(Value) : 0;
     size_t end = (const char *)(f + n) > hi ? (size_t)(hi - (const char *)f) / sizeof(Value) : n;
     int young = 0;
@@ -302,6 +303,13 @@ static int scan_range(VM *vm, Obj *o, const char *lo, const char *hi) {
         }
     return young;
 }
+static int scan_range(VM *vm, Obj *o, const char *lo, const char *hi) {
+    return obj_has_fields(o) ? scan_fields_in(vm, o, obj_scanned_fields(o), lo, hi) : 0;
+}
+/* ... of a huge chunk's one object, which may be of the length escape (value.h) */
+static int scan_range_huge(VM *vm, Obj *o, const char *lo, const char *hi) {
+    return obj_has_fields(o) ? scan_fields_in(vm, o, obj_scanned_fields_huge(o), lo, hi) : 0;
+}
 
 /* A dirty card: the objects of it, from the one that covers its first byte
    (the crossing map, or the unit map of a large object's chunk), their
@@ -315,7 +323,7 @@ static void scan_card(VM *vm, Chunk *c, size_t k) {
         /* a huge chunk's one object, at its payload: a run's, or a large
            object's (a huge chunk of the large-object space whose object is
            freed is given back at once, los_sweep) */
-        young = scan_range(vm, (Obj *)chunk_payload(c), base + lo, base + hi);
+        young = scan_range_huge(vm, (Obj *)chunk_payload(c), base + lo, base + hi);
     } else if (c->kind == CHUNK_LOS) {
         size_t u = (lo - c->payload) >> GC_UNIT_SHIFT;
         uint16_t start = chunk_units(c)[u];
@@ -376,7 +384,8 @@ static void scan_object(VM *vm, Obj *o) {
     else for (uint32_t i = 0; i < n; i++) promote_field(vm, &f[i], 0);
 }
 
-/* a born object's fields, which may be of the length escape (value.h) */
+/* a born object's fields (a large object's), which may be of the length
+   escape (value.h): out of line, so that minor_into stays as it was */
 #if defined(__GNUC__)
 __attribute__((noinline))
 #endif

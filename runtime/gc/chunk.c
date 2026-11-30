@@ -217,6 +217,9 @@ void heap_chunks_release(VM *vm) {
     free(vm->gc_huge);
     vm->gc_huge = NULL;
     vm->gc_nhuge = vm->gc_huge_cap = 0;
+    free(vm->eq_tails);   /* equality's (runtime.c) */
+    vm->eq_tails = NULL;
+    vm->eq_ntails = vm->eq_tails_cap = 0;
     vm->gc.segs = NULL;
     vm->gc.nborn = vm->gc.born_cap = vm->gc.nqueue = vm->gc.queue_cap = vm->gc.nsegs = vm->gc.segs_cap = 0;
     /* the mark-region space's lists of blocks (immix.c) */

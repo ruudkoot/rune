@@ -458,8 +458,21 @@ static inline size_t payload_size(size_t bytes) {
 /* the payload a new object of kind and len needs, before rounding: worked
    out in 64 bits, and SIZE_MAX where it does not fit a size_t -- on a 32-bit
    machine, 2^29 fields or more -- which no allocation grants (vm_alloc,
-   vm_try_alloc). The one computation of an object's bytes from its length. */
-static inline size_t obj_payload_bytes(int kind, uint64_t len) {
+   vm_try_alloc). Of a length of 64 bits, the escape's (_long), and of a
+   header's 32, which every object's size in a collection is: the same
+   computation, written twice so that the 32-bit one compiles as it did
+   (an allocation's code moved by the one written in terms of the other). */
+static inline size_t obj_payload_bytes_long(int kind, uint64_t len) {
+    uint64_t b = kind == K_STRING || kind == K_BYTES ? len
+               : kind == K_REAL || kind == K_BOX ? 8
+               : kind == K_REALS ? len * 8
+               : len * sizeof(Value);
+#if SIZE_MAX < UINT64_MAX
+    if (b > SIZE_MAX) return SIZE_MAX;
+#endif
+    return (size_t)b;
+}
+static inline size_t obj_payload_bytes(int kind, uint32_t len) {
     uint64_t b = kind == K_STRING || kind == K_BYTES ? (uint64_t)len
                : kind == K_REAL || kind == K_BOX ? 8
                : kind == K_REALS ? (uint64_t)len * 8
@@ -469,7 +482,8 @@ static inline size_t obj_payload_bytes(int kind, uint64_t len) {
 #endif
     return (size_t)b;
 }
-static inline size_t obj_size_of(int kind, uint64_t len) { return sizeof(Obj) + payload_size(obj_payload_bytes(kind, len)); }
+static inline size_t obj_size_of(int kind, uint32_t len) { return sizeof(Obj) + payload_size(obj_payload_bytes(kind, len)); }
+static inline size_t obj_size_of_long(int kind, uint64_t len) { return sizeof(Obj) + payload_size(obj_payload_bytes_long(kind, len)); }
 /* what the heap gives an object of that payload: the header and the rounded
    payload, or SIZE_MAX where that does not fit a size_t (no object of an
    existing heap comes near: this is for a request) */
