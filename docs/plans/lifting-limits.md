@@ -50,23 +50,26 @@ What it rests on:
 
 ## Status
 
-Written 2026-11-28 against master `50dc48a43`; decided by the owner on 2026-11-29 (*Decisions*). Nothing is built.
+Written 2026-11-28 against master `50dc48a43`; decided by the owner on 2026-11-29 (*Decisions*); implemented on
+2026-11-29 and 2026-11-30 on branch `lifting-limits`, each milestone merged there and pushed once `make check`,
+`test-portability` and `test-windows` passed on the merged tip in a fresh worktree (*At the close*).
 
 | Milestone | Decision | State |
 |---|---|---|
-| M1. Equality without a budget | D1 | not started |
-| M2. The compile-time budgets | D2 | not started |
-| M3. Refusing a request: synchronous `Size` | D6 | not started |
-| M4. Huge-object chunks | D4, D7, D10 | not started |
-| M5. The Basis's caps to the 32-bit length | D5, D3 | not started |
-| M6. The length escape | D3, D5 | not started |
-| M7. Asynchronous exceptions by the program's call | D6 | not started |
-| M8. IntInf's budgets as `Size` | D9 | not started |
-| M9. The air-gap kit | | not started |
+| M1. Equality without a budget | D1 | done: `6e83451bd` |
+| M2. The compile-time budgets | D2 | done: `232c5cfc3` |
+| M3. Refusing a request: synchronous `Size` | D6 | done: `63c502e78`; `e0340a7cf` (tests bounded without their `.vmargs`), `8313af9f9` (the perf budgets), `871989016` (the hs runners' `.vmargs`) |
+| M4. Huge-object chunks | D4, D7, D10 | done: `4d7dfde2d`; `0dd7d6b80` (its test made cheap) |
+| M5. The Basis's caps to the 32-bit length | D5, D3 | done: `f925056c1` |
+| M6. The length escape | D3, D5 | done: `f86b0468f`; `7f8cfcac8` (its VMs built for `make check`) |
+| M7. Asynchronous exceptions by the program's call | D6 | done: `c8f26c9c2`; `153049d13` (the soft heap limit with no nursery) |
+| M8. IntInf's budgets as `Size` | D9 | done: `7626d7993` |
+| M9. The air-gap kit | | done: `cdda3d65a`, `8e7708dab`, `9ebe3ebbc`, `91196e3ba`; the owner's run waits |
 | M10. A default heap limit | D8 | dropped: D8 decided A |
 
-**Open with the owner.** Nothing. The kit's first run on the 1.5 TB machine follows M9; until then
-every claim about an object larger than 10 GB, or a run of more than about 13 GB in all, is [inferred].
+**Open with the owner.** The kit's run on the 1.5 TB machine (*Validating on the 1.5 TB machine*), and what *At the
+close* puts to the owner. Until the run, every claim about an object larger than 12 GB, or a run of more than about
+14 GB in all, is [inferred].
 
 ## Found while writing this roadmap
 
@@ -2021,7 +2024,8 @@ to override them, and is anything else in the compiler's analyses a limit that r
 - *`--type-work` is high enough.* MLton's 606 files peak at 16,066,398 steps in one declaration
   (`codegen/x86-codegen/x86-codegen.fun:10`), a margin of 3.1 over 50M; every other workload in the repository, at
   most 563,067, a margin of 89. `BASIS_EXTRA`, whose 21M steps were the reason for 50M in `423057479`, now takes
-  130,740 after the performance roadmap's hash-consing. The 1e9 overrides predate the 50M default and are not needed.
+  130,740 after the performance roadmap's M2 (sharing by union-find). The 1e9 overrides predate the 50M default and
+  are not needed.
 - *`--match-work` is too low.* Its steps are quadratic in the rules, about 3.5 N^2 for a `fn` over N constructors
   (`lib/compiler/elab/exhaust.sml:149-158,257-265`). At the default, a `case` over 534 constructors compiles and one
   over 535 is refused (`synth/refuse.txt`); a `fun` of about 800 integer clauses is refused; MLton's
@@ -2670,11 +2674,12 @@ pass by then, after M5.
 ### M9. The air-gap kit (the owner's request; size, about 1,000 lines [estimate]; after M5 for part, M6 for all)
 
 * **What:**
-  - The kit of E8 in the tree: `tools/airgap/` (or `tests/huge/`) with `big.sml`, `run.sh`, `make-kit.sh` and
-    `check-line.sh`; `make airgap-kit` builds it from `make dist`'s Linux x86-64 layout, adding `runevm-stack` and
-    the native program; `make test-airgap-kit` runs it here at `--scale 1024` and checks its summary line.
+  - The kit of E8 in the tree: `tools/airgap/` (or `tests/huge/`) with `big.sml`, `run.sh` and the kit's tool `kit.sml`
+    (which replaced E8's `make-kit.sh` and `check-line.sh`); `make airgap-kit` builds it from `make dist`'s Linux x86-64
+    layout, adding `runevm-stack` and the native program; `make test-airgap-kit` runs it here at `--scale 1024` and
+    checks its summary line.
   - The glibc floor: `runtime/sys/glibc_floor.h` pins `fmod` to `GLIBC_2.2.5` on x86-64 glibc
-    (`results/E8/glibc-floor.patch`), in `VM_HDRS`; `make-kit.sh` refuses a binary that needs a glibc newer than 2.34
+    (`results/E8/glibc-floor.patch`), in `VM_HDRS`; the kit's tool refuses a binary that needs a glibc newer than 2.34
     (RHEL 9) and names the symbols.
   - *Validating on the 1.5 TB machine* moved into `docs/testing.md`.
 * **What does not land:** a kit for Windows or aarch64; a run on the owner's machine (the owner's, after M9).
@@ -2739,38 +2744,39 @@ Every milestone keeps `make check` green at each commit. What this roadmap adds 
 
 ## Validating on the 1.5 TB machine
 
-This machine has 31 GB under WSL2, and no run here passed about 14 GB in all (single objects to 10 GB). Everything
+This machine has 31 GB under WSL2, and no run here passed about 14 GB in all (single objects to 12 GB). Everything
 this roadmap says about strings past 4 GiB, pointer arrays past 2^32 elements, byte arrays of a terabyte, and `Size`
-at those sizes is [inferred] until the kit of E8 has run on the owner's air-gapped machine (Linux x86-64, 1.5 TB of
-RAM, RHEL 9.8 with glibc 2.34, by the owner's answer of 2026-11-28). This section is what to do there and how to read
-what comes back. It is done once, after the milestones it tests have landed (M3 to M6, and M1 for B11), from the
-master they landed on; and again whenever a later change touches them.
+at those sizes is [inferred] until the air-gap kit (M9; `docs/testing.md`, *The air-gap kit*) has run on the owner's
+air-gapped machine (Linux x86-64, 1.5 TB of RAM, RHEL 9.8 with glibc 2.34, by the owner's answer of 2026-11-28). With
+M1 to M8 landed, the kit tests objects to 2^46 bytes: `String.maxSize` and the byte arrays' `maxLen` are 2^46 - 8,
+`Array.maxLen`, `Vector.maxLen` and `RealArray.maxLen` 2^43 - 1, lengths past 2^32 - 1 take the escape, and an image
+refuses an object that took it [counted: the kit's B00 at f86b0468f prints these maxLens]. This section is what to do
+there and how to read what comes back. It is done once, from the master the milestones landed on, and again whenever a
+later change touches them.
 
 ### Before it is carried
 
-1. **Make the kit** from the merged master: `make airgap-kit` (M9), which writes `dist/rune-big-COMMIT.tar.gz`.
-   (Until M9 lands, the prototype does the same from any built tree: `sh $D/airgap/make-kit.sh TREE OUTDIR`.) The
-   kit is about 3 MB: the x86-64 register VM, `runevm-stack`, the compiler, `lib/basis`, the case program in three
-   forms, `run.sh`, `README.md` and the manifest `KIT`. make-kit refuses a binary that asks for a `GLIBC_` symbol
-   version above 2.34 and names the symbols (`--glibc-max V` changes the bound). On this machine (glibc 2.39) the
-   only such symbol is `fmod@GLIBC_2.38`, in `runevm`, `runevm-stack` and every native program. The VMs are kept
-   to 2.34 by `runtime/sys/glibc_floor.h`, included from `runtime/value.h`, which binds `fmod` to its older version
-   (`__asm__(".symver fmod,fmod@GLIBC_2.2.5")`; E8 `glibc-floor.patch`). With it, `objdump -T` shows nothing above
-   `GLIBC_2.34` in either VM or in a native program linked against the rebuilt `librune.a`, and the older `fmod`
-   gives bit-identical `Real.rem` on 256 special pairs and 200,000 random ones (E8 `glibc/rem.out`) [counted].
-   Both VMs link `libgmp.so.10` (the dist VM links GMP statically) and `libffi.so.8`; native programs link
-   `libffi.so.8`, `libm.so.6` and `libc.so.6`. RHEL 9 has all of them.
-2. **Run it here first:** `sh run.sh --scale 1024 --mem-gb 4` in the unpacked kit, under `ulimit -v 6000000`. With the
-   roadmap implemented the line must be `RUNE-BIG COMMIT s1024 m4 49/49 F:- S:B02i:P #cc` (B02 tries each maxLen
-   itself, which at 1/1024 is above the 1.8 GiB it is given, so it skips). B10's 4 MiB string does not escape at
-   1/1024, so `N:B10*:r`, the clean refusal of an image, cannot appear at that scale; at full scale it appears if M6
-   chose to refuse images of escaped objects. Any other line is a bug to fix before the trip: the kit cannot be
-   debugged there.
-3. **Check `KIT`:** its line `glibc-needs` must say 2.34 or less.
+1. **Make the kit** from that master: `make airgap-kit`, which writes `dist/rune-big-VERSION.tar.gz` (3.1 MB at
+   f86b0468f), `VERSION` being `runtime/version.h`'s. It holds the x86-64 register VM, `runevm-stack`, the compiler,
+   `lib/basis`, the case program as register bytecode, stack bytecode and runeopt's native program, its source,
+   `run.sh`, `README.md` and the manifest `KIT`. The kit's tool (`tools/airgap/kit.sml`, run as
+   `bin/runevm build/airgap/kit.rbc make`) refuses a binary that asks for a `GLIBC_` symbol version above 2.34 and
+   names the symbols (`AIRGAP_GLIBC_MAX` changes the bound). On this machine (glibc 2.39) the only such symbol would be
+   `fmod@GLIBC_2.38`; `runtime/sys/glibc_floor.h` binds it to `GLIBC_2.2.5`, so `objdump -T` shows nothing above
+   `GLIBC_2.34` in either VM or in the native program, and the older `fmod` gives bit-identical `Real.rem` (E8
+   `glibc/rem.out`) [counted]. The VMs link `libgmp.so.10` (`AIRGAP_VM=bin/dist/runevm` links GMP in) and
+   `libffi.so.8`; the native program `libffi.so.8`, `libm.so.6` and `libc.so.6`. RHEL 9 has all of them.
+2. **Run it here first:** `make test-airgap-kit`, which unpacks the kit, runs `run.sh --scale 1024 --mem-gb 4` under
+   `ulimit -v 6000000`, and holds the line to `tools/airgap/expected`. The line is
+   `RUNE-BIG VERSION s1024 m4 49/49 F:- S:B02i:P #cc` (`RUNE-BIG f86b0468f s1024 m4 49/49 F:- S:B02i:P #03` at
+   f86b0468f [counted]): B02 tries each maxLen itself, above the 1.8 GiB it is given at that scale, and skips. B10's
+   4 MiB string does not take the escape at 1/1024, so it is saved and restored there; `N:B10*:r` appears at full
+   scale. Any other line is a bug to fix before the trip: the kit cannot be debugged there.
+3. **Check `KIT`:** its line `glibc-needs` says 2.34 or less (2.34 at f86b0468f).
 
 ### What to carry
 
-One file, `rune-big-COMMIT.tar.gz`, on any medium. Nothing is built or installed there, and nothing needs the
+One file, `rune-big-VERSION.tar.gz`, on any medium. Nothing is built or installed there, and nothing needs the
 network or root.
 
 ### What the owner checks first, on the machine
@@ -2783,87 +2789,111 @@ ulimit -v                                          # unlimited
 cat /proc/sys/vm/overcommit_memory                 # 0 (the default) or 1
 cat /sys/kernel/mm/transparent_hugepage/enabled    # whatever it is: written down, not changed
 cat /proc/sys/vm/max_map_count
-ls /usr/lib64/libffi.so.8 /usr/lib64/libgmp.so.10 /usr/bin/timeout /usr/bin/sha256sum
+ls /usr/bin/timeout /usr/bin/sha256sum
 ```
 
-- `MemAvailable` with the machine idle decides what runs: B09 (1 TiB) needs a heap limit of 1.30e12 bytes, so at
-  least 1,211 GiB available; B11 113.5 GiB; the rest less than 80 GiB.
-- The disk: B10 writes a 4 GiB image and B12 a 4 GiB sparse file in `work/`.
+and, once the kit is unpacked (below), in its directory:
+
+```
+ldd rune/runtime/x86_64/runevm rune/runtime/x86_64/runevm-stack progs/big-native | grep 'not found'   # prints nothing
+```
+
+- `MemAvailable` with the machine idle decides what runs. Each case's heap limit is what its program holds at its
+  peak, an eighth more and a GiB (`tools/airgap/run.sh`, `plan`), and a case whose limit exceeds `MemAvailable` is
+  skipped (`M`): B09 (1 TiB) needs 1,299,871,852,133 bytes, so `m` of 1,211 or more in the line; B11 113.5 GiB; B08
+  and B06 78 and 76.6 GiB; B07 39.7 GiB; B05 15.4 GiB; B12 12.7 GiB; B10 10.5 GiB [counted: run.sh's arithmetic].
+- The disk: B10 asks for 5.4 GB free in `work/` before it saves (its image is then refused, so nothing is written at
+  full scale), and B12 makes a 4 GiB sparse file there.
 - `ulimit -v` must be `unlimited` or large: run.sh never asks for more than the shell has, so a limit of, say,
-  100 GB refuses B09 and B11's mappings (code `m`, or `z` once D6's `Size` is in).
-- `vm.overcommit_memory`: Rune reserves its mappings with `MAP_NORESERVE` (runtime/sys/sys_posix.c:1741), which mode 2
-  (strict) ignores: then every mapping counts against `CommitLimit` (swap plus `overcommit_ratio`, 50% by default, of
-  RAM: about 750 GB here [inferred from the kernel's documented rule]), and B09 is refused. Mode 2 needs root to
-  change (`sysctl vm.overcommit_memory=0`); if it stays, expect B09 to fail with `m` or `z` and read it so.
+  100 GB refuses B09's and B11's mappings, which now raise `Size` (code `z`).
+- `vm.overcommit_memory`: Rune reserves its mappings with `MAP_NORESERVE` (`runtime/sys/sys_posix.c`, `map_rw`),
+  which mode 2 (strict) ignores: then every mapping counts against `CommitLimit` (swap and `overcommit_ratio`, 50% by
+  default, of RAM: about 750 GB there [inferred from the kernel's documented rule]), and B09 is refused (`z`). Mode 2
+  needs root to change (`sysctl vm.overcommit_memory=0`); if it stays, read B09's `z` so.
 - Transparent huge pages change how fast the first touch of a huge object is, not what the cases compute
   [inferred]; the setting is recorded, not changed.
-- `vm.max_map_count` (65530 by default): each chunk is a mapping of its own, and the kernel merges neighbours
-  only when it can; a run with hundreds of thousands of 2 MiB chunks could reach it [inferred]. B07 and B11 are
-  the cases that make many; a failure there with `m` and this count at its default is the first suspect.
-- No compiler, no network, no root: `timeout` and `sha256sum` are coreutils, which RHEL 9 installs.
+- `vm.max_map_count` (65530 by default): each chunk is a mapping of its own, and the kernel merges neighbours only
+  where it can; a run with hundreds of thousands of chunks might reach it [inferred]. B07 and B11 make the most; a
+  failure there with `m` or `z` and this count at its default is the first suspect.
+- No compiler, no network, no root: `timeout` and `sha256sum` are coreutils, which RHEL 9 installs; the `ldd` line
+  shows that every binary of the kit finds its libraries.
 
-run.sh writes all of these into `work/run.log` itself.
+run.sh writes all of these into `work/run.log` itself (the system, glibc, `ulimit -v`, overcommit, THP,
+`max_map_count`, CPUs, NUMA nodes, `CommitLimit`, free disk, and whether every file matches `KIT`).
 
 ### The commands there
 
 ```
 mkdir -p ~/rune-big && cd ~/rune-big
-tar xzf /media/usb/rune-big-COMMIT.tar.gz
-cd rune-big-COMMIT
+tar xzf /media/usb/rune-big-VERSION.tar.gz
+cd rune-big-VERSION
 sed -n 's/^glibc-needs //p' KIT                    # 2.34 or less
 sh run.sh --only B00,B01                           # a few seconds: every engine starts and B01 passes
-sh run.sh 2>&1 | tee screen.txt                    # the run: one to two hours
+sh run.sh 2>&1 | tee screen.txt                    # the run: about an hour
 ```
+
+These are the commands this machine ran, in a fresh directory outside the tree, under
+`env -i HOME=... PATH=/usr/bin:/bin` so that nothing of the tree could be reached (the drafts' `impl/m9c/owner/`): the
+`--only B00,B01` line `RUNE-BIG f86b0468f s1 m22 10/10 F:- S:- #v9`, then the whole kit at the largest scale this
+machine holds, `sh run.sh --scale 94 --mem-gb 14` (B09's 1 TiB / 94 = 11.7 GB, the largest single case), through
+`mem.sh`: `RUNE-BIG f86b0468f s94 m14 49/49 F:- S:B02i:P #7a`, and B10 and B12 at full size,
+`sh run.sh --only B10,B12 --mem-gb 14`: `RUNE-BIG f86b0468f s1 m14 5/5 F:- S:- N:B10*:r #z9` (each B10 "OK refused
+SysErr"; B12 "OK 4294967306 bytes") [counted]. No run's log names a path of the tree.
 
 Run it on an otherwise idle machine, as an ordinary user. Each case is its own process under `ulimit -v`,
 `--heap-limit` and a timeout, so an abort, a crash or a hang ends that case only and the run goes on; nothing needs
-watching. If B09 (the 1 TiB byte array) is skipped with `M`, it needed a heap limit of 1.30e12 bytes (1,211 GiB)
-and `MemAvailable` was lower: free memory and run `sh run.sh --only B09` alone.
+watching. If B09 is skipped with `M`, free memory and run `sh run.sh --only B09` alone.
 
 ### How long it takes [estimate]
 
-From V4's rates at 860 MB (E8, `raw/master-V4-*.txt`: at most 7 s for each run) scaled linearly by size, per
-engine: B05 about 30 s, B06 and B08 about 1-1.5 min, B07 1-2 min, B10 under 1 min with the disk's speed, B11 about
-2 min, B12 30 s, B09 15-25 min, B02 up to 20 min where a maxLen of a terabyte fits; B01, B03, B04, B13 seconds.
-In all about one to two hours for 50 runs. Page faults on a 1.5 TB NUMA machine may be slower than here; the
-timeouts allow about four times these figures (B09 4,600 s, B07 640 s, B11 1,300 s), and every case at its
-timeout would be about 10 hours (9.7, at a `MemAvailable` of 1.45e12 bytes).
+The whole kit at 1/94 took 39 s here, 38 s of it in cases, B09's 11.7 GB byte array the longest at 17 s (the drafts'
+`impl/m9c/owner/step-full-94.txt`) [timed, load 7.2]. Scaled linearly to full size that is about an hour: B09 about 27
+minutes, B11 about 5, B07 and B08 2 to 3 an engine, the rest under a minute; B02 skips at once (every maxLen is far
+above 70% of memory). Page faults on a 1.5 TB NUMA machine may be slower than here; the timeouts allow about four times
+these (B09 4,600 s, B11 1,300 s, B07 640 s, B10 396 s), and every case at its timeout would be about ten hours.
 
 ### What to send back
 
-The last line, retyped exactly, for example
+The last line, retyped exactly. With every case passing and B09 run it is
 
 ```
-RUNE-BIG 3f9c2e1a7 s1 m1348 49/50 F:B07n:w S:- #ka
+RUNE-BIG VERSION s1 mNNNN 49/49 F:- S:B02i:P N:B10*:r #cc
 ```
 
-It is 45 characters when everything passes (`50/50 F:- S:-`) and grows by about 9 for each failing group. On a second
-message, if the lead asks: the three lines of one case from the log, `grep -A3 '== B07n' work/run.log`.
+for example `RUNE-BIG f86b0468f s1 m1348 49/49 F:- S:B02i:P N:B10*:r #n6`: 59 characters. B02 skips (`P`) at full
+scale, every maxLen being above 70% of memory, and B10 passes by refusing its image cleanly (`r`), as M6 decided for an
+escaped object. With less than 1,211 GiB available, B09 is skipped too:
+`RUNE-BIG f86b0468f s1 m1100 48/48 F:- S:B02i:P,B09i:M N:B10*:r #wy`. Each failing group adds about 9 characters, as
+in `RUNE-BIG f86b0468f s1 m1348 48/49 F:B07n:w S:B02i:P N:B10*:r #pj`. On a second message, if the lead asks: the
+three lines of one case from the log, `grep -A3 '== B07n' work/run.log`.
 
 ### How the lead reads it
 
-1. **Check the line:** `sh $D/airgap/check-line.sh 'THE LINE'` (the two characters after `#` are each byte times
-   its place, mod 1296, in base 36). A mismatch means a slip in copying: ask again before reading anything.
-2. **Check the run:** the commit is the kit's; `s1` (a full-scale run); `m` at least 1,211 for B09 to have run;
-   no `K:` (no file of the kit was changed).
-3. **Read the failures** (`F:case engines:code`; `*` is every engine the case ran on):
+1. **Check the line**, in the tree after `make airgap-kit`: `bin/runevm build/airgap/kit.rbc check-line 'THE LINE'`
+   (`check ok: n6`, or `check differs: ...`; the two characters after `#` are each byte times its place, mod 1296,
+   in base 36). A mismatch means a slip in copying: ask again before reading anything.
+2. **Check the run:** the version is the kit's; `s1`, a full-scale run; `m` 1,211 or more for B09 to have run (1,210
+   may or may not); no `K:` (no file of the kit changed); `N:B10*:r` present.
+3. **Read the failures** (`F:case engines:code`; `*` is every engine the case ran on). With the roadmap implemented,
+   each is a regression in the milestone named:
 
 | Code | Means | Where to look |
 |---|---|---|
-| `c` | a maxLen is below the case's target | D5's values; M5 |
-| `w` | a wrong answer: an index or offset past 2^32 wrapped, equality wrong, a value lost | B05, B11: E6's S32 and field-index sites, M6; B07: the cards of high indices, D4 and M4; B10: the image format, M6 |
-| `z` | `Size` where none was expected, or not `Size` where it was | B05-B12: a cap below the maxLen (a prim's literal left behind, E6 section H); B03, B04: D6's exception, M3 |
+| `c` | a maxLen is below the case's full-size target | the caps: `rt_max_length` (M5), the escape's 2^46 (M6) |
+| `w` | a wrong answer: an index or offset past 2^32 wrapped, an equality wrong, a value lost | B05, B11, B12: a length narrowed to 32 bits (E6's S32 and field-index sites; M6); B07: the cards of high indices (M4) or a field index (M6); B10: an image that took an escaped object (M6) |
+| `z` | `Size` where none was expected, or not `Size` where it was | B05-B12: a cap below the maxLen, or a mapping the system refused (`ulimit -v`, overcommit mode 2); B03, B04: M3's synchronous `Size` |
 | `e` | another exception | the log's stdout line names it |
-| `h`, `m` | the VM stopped at the heap limit, or out of memory (exit 2) | B03, B04: M3 not done; elsewhere a heap limit too small for the case (the kit's factor) or a table that grew with the object (E4) |
-| `q` | the equality budget (exit 2) | D1, M1 |
-| `o`, `f`, `a` | stack overflow, a fatal error (a VM bug), another exit 2 | the log's stderr lines |
-| `k` | killed by a signal: a crash, or the kernel's OOM killer | a heap limit or address-space limit the kit set too high for the machine, or a VM crash past 2^32 |
-| `t` | the timeout | a pass proportional to the object where it should not be (E4: dirty-byte scans, the LOS map, the second fill of `array_new`) |
+| `h`, `m` | the VM stopped at the heap limit, or out of memory (status 2) | a request M3's `Size` does not cover: a collector's table, a table that grew with the object (M4) |
+| `q` | the equality budget or worklist (status 2) | M1 removed it: a regression |
+| `o`, `f`, `a` | stack overflow, a fatal error (a VM bug), another status 2 | the log's stderr lines |
+| `k` | killed by a signal: a crash, or the kernel's OOM killer | a heap or address-space limit too high for the machine, or a crash past 2^32 |
+| `t` | the timeout | a pass in proportion to an object's size where there should be none (E4: dirty-byte scans, the LOS map, a second fill) |
 
-   Skips (`S:`): `M` memory, `D` disk, `E` an engine that cannot start there (glibc, libffi), `P` nothing the case
-   could try. `N:B10*:r`: B10 passed by refusing the image cleanly.
+   Skips (`S:`): `M` memory (B09 below 1,211 GiB), `D` disk, `E` an engine that cannot start there (glibc, a missing
+   library: the `ldd` line above), `P` nothing the case could try (B02 at full scale, always). Notes (`N:`): `B10*:r`,
+   B10 passed by refusing the image cleanly, which is what M6 decided.
 4. **What it changes in this roadmap:** each case that passed turns the claims it covers from [inferred] into
-   [counted] (an outcome) with the kit's commit; each failure is a defect against the milestone the table names, and
+   [counted] (an outcome) with the kit's version; each failure is a defect against the milestone the table names, and
    the kit is run there again after its fix. The line is recorded in *At the close*.
 
 ## Relation to the other plans
@@ -2949,9 +2979,58 @@ message, if the lead asks: the three lines of one case from the log, `grep -A3 '
 
 ## At the close
 
-Empty until the milestones are done. It will record what was built against what was planned, the decisions as
-taken, and the owner's run of the kit on the 1.5 TB machine: its summary line, read back as *Validating on the 1.5 TB
-machine* describes, and what it changed.
+The milestones were built on 2026-11-29 and 2026-11-30 by five agents in worktrees of their own. Each milestone's
+branch was merged into `lifting-limits`, and the merged tip was checked in a fresh worktree (`make check`, `check-isa`,
+`check-templates`, `check-docs`, `test-portability`, `test-windows`) before it was pushed. Implementing it found four
+more defects (27 to 30, *Appendix: defects*).
+
+### What was built against what was planned
+
+- **M1** (D1 C), as planned. Defect 12, the worklist's 32-bit field index, was fixed in M6 with the escape. The big
+  equality cases run in `tests/runner/tools.sml` (every oracle mode and the stack VM), not in `tests/lang`. FuhMishra at
+  -O1 costs +0.357% in instructions, over the 0.3% bar (-O2 +0.235%, the bootstrap -0.004%): the per-call test of the
+  interrupt that D1's *Interrupts* asks for; accepted.
+- **M2** (D2 B and D), as planned. A datatype of 10,000 constructors now takes about 10 s to compile (39 s at 20,000),
+  from quadratic costs in simplification, translation and elaboration, now that match analysis is linear: outside this
+  roadmap.
+- **M3** (D6 B), as planned. The built-in exception packets made once at start cost every program 6 objects and 144
+  bytes (fib: 408 to 552 bytes); the perf budgets were re-based. `tests/runner/thunks.sml` (haskell98's CAF check)
+  allows less than a byte an element of floating garbage under `--gc low-pause` (`34e673c98`). Two crashes of the
+  machine on 2026-11-29 came from M3's `rt.gc_heap-exhausted`, which only its `.vmargs` stopped, run without them
+  (defect 28): every test is now bounded without its `.vmargs`, the runners give them (defects 28 and 29), and the
+  runner gives its children other than sanitizer jobs a 16 GiB address-space limit.
+- **M4** (D4 A, D7, D10), as planned: the bootstrap +0.03%, a benchmark at most +0.22% (+0.48% with the JIT off).
+- **M5** (D5 B). The 32-bit byte bound is 2,147,418,104, not D5's 0x7fff0000: the bound holds the object with its
+  8-byte header. `Word8Array.maxLen` and `CharArray.maxLen` are `String.maxSize` (they were `Array.maxLen`; the two
+  differ on 32-bit machines). `make check-big` is an SML program, `tests/big/check-big.sml`. The bootstrap +0.07% to
+  +0.17%.
+- **M6** (D3 B). Objects to 2^46 bytes on 64-bit machines: `String.maxSize` 2^46 - 8, `Array.maxLen` 2^43 - 1. An
+  image refuses an object that took the escape, with `OS.SysErr` (EOVERFLOW) before anything is written, rather than
+  storing it: no new image format. The bootstrap +0.18% (E4 measured +0.18%), a benchmark at most +0.29%.
+- **M7** (D6 C), as planned: the bootstrap +0.17%, a benchmark at most +1.4% with the JIT off. A soft heap limit with
+  no nursery let the copier's heap double past it to `--heap-limit` (`153049d13`).
+- **M8** (D9 C without B), as planned. IntInf's comparisons read a number's form only and no longer stop on the
+  budget; the compiler's bytecode grew by 108 bytes.
+- **M9.** `tools/airgap/kit.sml` replaced E8's `make-kit.sh` and `check-line.sh`; `run.sh` stays (retained in
+  `tests/runner/migration.tsv` as an installer under test). The kit ran here as the owner receives it, to 1/94 scale and
+  with B10 and B12 at full size; `make test-airgap-kit` prints `s1024 m4 49/49 F:- S:B02i:P`.
+
+### For the owner
+
+1. **The HOL4 fork.** Branch `lifting-limits-m1` (`0c8554fe5`, in `.worktrees/hol4-lli`) carries M1's change to
+   `tools-rune/configure.sh`. It is not pushed, and rune's `corpus/hol4/HOL` pointer is unchanged: push the branch and
+   bump the pointer.
+2. **Defect 27.** HOL4's Holmake does not compile on Rune, so `configure.sh` cannot run to the end and HOL4's
+   `milawa_coreTheory`, E1's workload, was not run on M1.
+3. **Departures to confirm:** M5's 32-bit byte bound and byte arrays' `maxLen`, M6's refused images, M3's looser CAF
+   check in `thunks.sml` (all above). `std.eq.neither_loops` stays in `tests/hs/lang-nightly.txt`, though its runs now
+   take 7 to 23 s.
+4. **The kit's run.** `make airgap-kit` from the master these land on, then *Validating on the 1.5 TB machine*.
+
+### The owner's run of the kit
+
+Not yet run. Its summary line goes here, read back as *Validating on the 1.5 TB machine* describes, with what it
+changed in this roadmap.
 
 ## References
 
@@ -3018,7 +3097,7 @@ means no Basis function reaches it today. The reproducers are under the drafts' 
 | 9 | `obj_payload_bytes` multiplies a 32-bit length by eight in a 32-bit `size_t`: wraps at 2^29 fields on 32-bit machines (latent at today's caps) | `runtime/value.h:426-431` | E6 [read] | M3 |
 | 10 | `Runtime.share` numbers objects in `uint32_t`, with `UINT32_MAX` as the empty mark (latent: about 100 GB of heap) | `runtime/gc/share.c:32,85,92` | E6 [read] | M6 |
 | 11 | runeopt's `--from-image` refuses objects above 134,217,727 | `src/opt/rbcimage.sml:85` | E6 [read] | M6 |
-| 12 | The equality worklist's field index is 32 bits (latent) | `runtime/runtime.c:172` | E2 [read] | M1 |
+| 12 | The equality worklist's field index is 32 bits (latent) | `runtime/runtime.c:172` | E2 [read] | M6 |
 | 13 | A long equality walk cannot be interrupted: the handler sets a flag the walk never reads | `runtime/sys/sys_posix.c:1465-1467`, `runtime.c:171-250` | E2 [read] | M1 |
 | 14 | An image records 1,000,000 for "no budget given" and a restore keeps the stricter: no saved world can be without the equality budget, which is why HOL4's fork patches its image | `runtime/image.c:201,615-623` | E2 | M1 |
 | 15 | A worklist that cannot grow is reported as a VM bug | `runtime.c:219-223` | E1, E7 | M1 |
@@ -3033,6 +3112,15 @@ means no Basis function reaches it today. The reproducers are under the drafts' 
 | 24 | Stale reasons for the budgets: the compiler's "about 58000" steps (now 441,609) and `BASIS_EXTRA`'s "21 million" (now 130,740) | `docs/plans/type-checker.md:86-91`, `tests/basis/xc2/README.md:60-62` | E3 | M2 |
 | 25 | Overrides no longer needed: `--equality-work` at `Makefile:476`, `Makefile:2253` and `tests/runner/hssyntax.sml:108`; four `--type-work=1000000000` | see M1, M2 | E1, E3 | M1, M2 |
 | 26 | HOL4's fork cannot configure against master: `tools-rune/configure.sh:157-158` requires an image header of format 15 (`runevm image 15 isa`), and master writes 16 since `7d780d714` (`runtime/vm.h:1078`) | `corpus/hol4/HOL/tools-rune/configure.sh` (the fork, 65ab0d8e6) | V2 [read] | M1 |
+
+Found while implementing it, on master or in HOL4's fork:
+
+| | Defect | Where | Found by | Fixed in |
+|---|---|---|---|---|
+| 27 | HOL4's Holmake does not compile on Rune, on master too: an `int` where `LargeInt.int` is wanted, so the fork's `tools-rune/configure.sh` cannot run to the end | `corpus/hol4/HOL/tools/Holmake/poly/MB_Monitor.sml:49` (the fork) | M1 | open: the fork's |
+| 28 | The native counts job ran every `tests/out/*.rbc` without its `.vmargs`: a test that only they bound grows without end (two crashes of the machine on 2026-11-29, with M3's `rt.gc_heap-exhausted`) | `tests/runner/nativechecks.sml` | M3 | M3 (`e0340a7cf`) |
+| 29 | Four hs runners ran `std.eq.neither_loops` without its `.vmargs`: 6.7 GB a run | `tests/runner/hsinterp.sml`, `hsdesugar.sml`, `hssnapshot.sml`, `hssimplify.sml` | M7 | M3 (`871989016`) |
+| 30 | `VectorSlice.concat` and the monomorphic slices' `concat` copy every slice before refusing with `Size` | `lib/basis/vectorslice.sml`, `lib/basis/mono_vector_slice_fn.sml` | M5 | M5 |
 
 ## Appendix: prototypes
 
