@@ -186,17 +186,35 @@ struct
      rule on names alone, never on a type's identity, so that a
      specification and the datatype that matches it number alike. *)
 
+  (* xs sorted by less, by a merge sort: stable (of two neither of which is
+     less than the other, the first stays first, as an insertion after its
+     equals keeps it), in n log n steps, each loop a tail call. What sorts a
+     datatype's constructors, by name or by tag, so that a datatype of N
+     costs N log N and not N^2 (docs/plans/performance/big-adts.md) *)
+  fun sortBy (less : 'a * 'a -> bool) (xs : 'a list) : 'a list =
+    let
+      fun merge (x :: xs, y :: ys, acc) =
+            if less (y, x) then merge (x :: xs, ys, y :: acc) else merge (xs, y :: ys, x :: acc)
+        | merge (xs, [], acc) = List.revAppend (acc, xs)
+        | merge ([], ys, acc) = List.revAppend (acc, ys)
+      (* the runs merged two by two, in their order *)
+      fun pairs (a :: b :: rest, acc) = pairs (rest, merge (a, b, []) :: acc)
+        | pairs ([a], acc) = List.rev (a :: acc)
+        | pairs ([], acc) = List.rev acc
+      fun all [] = []
+        | all [l] = l
+        | all ls = all (pairs (ls, []))
+    in all (List.map (fn x => [x]) xs) end
+
   (* the names of a datatype's constructors, given in their declaration's
      order, in the order of their tags *)
   fun tagNames (names : string list) : string list =
     let
-      fun ins (n, []) = [n]
-        | ins (n, m :: rest) = if String.< (m, n) then m :: ins (n, rest) else n :: m :: rest
       fun exactly set = List.length set = List.length names andalso List.all (fn n => List.exists (fn m => m = n) names) set
     in
       if exactly ["nil", "::"] then ["nil", "::"]
       else if exactly ["LESS", "EQUAL", "GREATER"] then ["LESS", "EQUAL", "GREATER"]
-      else List.foldl ins [] names
+      else sortBy String.< names
     end
   (* the tag of a constructor among names, the order tagNames gives *)
   fun tagIn (names : string list, c : string) : int =
