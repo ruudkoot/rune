@@ -17,15 +17,17 @@ figures are the experiments', marked there).
 **What it plans** (the figures are the prototypes', marked in the experiments):
 - **A guard** (M1, D1): every shape at N and 4N on every path, per stage, counts not times; the shapes and paths
   already linear in `make check`, the rest and 100,000 nightly.
-- **Every stage linear** (M2-M8, D2, D3, D6, D7, D9), each with a change of a few dozen to 250 lines with its tests
-  that changes no output (D2 B aside, which moves every pinned bytecode once): maps and merge sorts in the elaborator,
-  one pass to split a match's column, one walk over a chain of joins in Simplify, per-datatype facts kept once, linear
-  loop heads in Registers, the unit basis shared by a datatype's stamp, linear lints. E2's prototypes compile every
+- **Every stage linear** (M2-M8, D2, D3, D6, D7, D9), each with a change of a few dozen to 300 lines with its tests:
+  maps and merge sorts in the elaborator, one pass to split a match's column, no chain of joins for Simplify, a
+  datatype's constructors kept as a vector in `Ty`, linear loop heads in Registers, the unit basis shared by a stamp
+  each constructor carries, linear lints. Most change no output; M6 moves every pinned bytecode once (D2 B), and M5
+  and M7 the unit format's version (D3 B, D6 C). E2's prototypes compile every
   shape at 100,000 at -O0, -O1 and -O2, and five of them under `--units` and both lint levels, with exponents of at
   most 1.07, and the bootstrap's compile (*Measuring*) takes 7.4% fewer instructions.
-- **Dispatch by halving or a table with holes** (M9, D4, D5) for 32 or more int or char constants or sparse
-  constructor arms: 220 times fewer bytecode instructions a call at 10,000 constants; at a threshold of 32 the
-  compiler it builds is byte for byte the same (the table with holes not yet measured there).
+- **Dispatch by a table or by halving** (M9, D4, D5) for 32 or more int or char constants or sparse constructor
+  arms: a `SWITCH` that takes an int for dense runs of constants, a table with holes for sparse tags, a halving for
+  the rest; halving alone is 220 times fewer bytecode instructions a call at 10,000 constants; at a threshold of 32 the
+  compiler it builds is byte for byte the same (the table with holes and the int switch not yet measured there).
 - **Datatypes past 65,536 constructors** (M10, D10), as long as at most 65,536 of them carry an argument (the nullary
   ones to 2^30 - 1, and 1,000,000 in one match until Lower splits a `SWITCH`): 43 lines in the prototype, no cost at
   run time, no change of format.
@@ -40,8 +42,9 @@ compiler cannot make alone.
 Writing it found seven defects (*Appendix: defects*), and that one of the sites, Registers' search for loop heads, costs
 every compile: 5.3% of the bootstrap's compile (E2) [counted].
 
-It was written on 2026-12-01 against master `fb0af07f2`, on branch `big-adts`. No decision is taken: each is
-recommended, for the owner to decide.
+It was written on 2026-12-01 against master `fb0af07f2`, on branch `big-adts`, and decided the same day. The owner
+took every recommendation but three: D3 B keeps a datatype's constructors as a vector in `Ty`'s own representation
+(M5); D4 C adds a `SWITCH` on ints to the halving (M9); D6 C carries the stamp in each constructor's information (M7).
 
 What it rests on:
 - **The code:** a reading of every pass that sees a datatype or a match, in Rune and in rhc (the exploration, *Where
@@ -54,19 +57,19 @@ What it rests on:
 
 ## Status
 
-Written 2026-12-01 against master `fb0af07f2`. No decision taken (*Decisions*); no milestone started.
+Written 2026-12-01 against master `fb0af07f2`; decided by the owner the same day (*Decisions*); no milestone started.
 
 | Milestone | Decision | State |
 |---|---|---|
 | M1. The guard | D1, D8 | not started |
 | M2. Registers: loop heads and switch tables | | not started |
 | M3. Elaborating datatypes, specifications and tuple matches | D9 | not started |
-| M4. Match compilation | D4 (the compile, common to A and B) | not started |
+| M4. Match compilation | D4 (the compile) | not started |
 | M5. Datatype facts in the middle and back end | D3 | not started |
 | M6. Simplify | D2 | not started |
 | M7. The unit basis, the REPL and the language server | D6, D7 | not started |
 | M8. The lints | D7 | not started |
-| M9. Dispatch at run time | D4 B, D5 | not started |
+| M9. Dispatch at run time | D4 C, D5 | not started |
 | M10. Past 65,536 constructors | D10 | not started |
 | M11. rhc on the shared passes, and the hand-over | | not started |
 
@@ -1991,8 +1994,10 @@ by every host, and its literal 1073741824 (2^30, `val immediateTags`) is past wh
   and their witnesses byte for byte as they were, over `tests/` and the bootstrap, on every path (whole program,
   `--units`, the REPL, the language server). E2's gates held this for whole programs and `--units` (tests, 86 programs
   in units, the bootstrap) for every site but D2's variant B, which changes closures' capture order [counted]; the
-  REPL's and the language server's outputs were not gated. Only the run-time decisions (D4, D5, D10) change code, and
-  only for matches and datatypes past their thresholds.
+  REPL's and the language server's outputs were not gated. The decisions change output in four places, each once and
+  in its own milestone: D2 B the order of closures' captures (M6, every pinned bytecode re-recorded), D3 B and D6 C the
+  unit format (M5, M7: one move of its version), and the run-time decisions (D4, D5, D10) the code of matches and
+  datatypes past their thresholds (M9, M10).
 - **Tags by name.** A constructor's tag is its rank among its datatype's names (`lib/compiler/elab/types.sml:191-200`;
   list's and order's constructors keep their declaration's order, `:197-198`) [read], so that a specification and the
   datatype that matches it, compiled apart, number alike. The fixes keep the order; D10's options must keep a rule on
@@ -2006,7 +2011,7 @@ by every host, and its literal 1073741824 (2^30, `val immediateTags`) is past wh
   at most 0.3% (E3: at a threshold of 32 the compiler a build of `rune.build` makes is byte for byte the same).
 - **The unit format and the codecs.** The unit basis writer is generated from `tools/codecs/compiler.sml`; a hand edit
   of `lib/compiler/driver/unitbasis.sml` fails `make check-codecs`. A change to what a unit file holds bumps its
-  version; D6's recommendation needs none [read].
+  version: D6 C does (M7), D3 B may (M5) [read].
 - **The budgets stay.** `--type-work` and `--match-work` keep their defaults and their purpose (inference and
   usefulness are exponential in general; lifting-limits D2). No shape of this roadmap may come near them once fixed: a
   budget that a linear compile reaches is a site, not a limit.
@@ -2045,16 +2050,16 @@ amount of work for each, not a walk of the others. Concretely:
 
 The elaborator makes a datatype's tags, its siblings list and its arguments by tag from one sorted array of its names
 and a map from name to tag (E2's F-ddatatype). The middle and back end ask `Ty.datatypeOf`, `Lower.repOfTy`,
-`Rep.fields` and `Ty.conArg` through one table per stamp of the constructors as a vector and their representation,
-filled on first use and dropped when the datatypes it was made from change (D3 A).
+`Rep.fields` and `Ty.conArg` through `Ty`'s own representation of a datatype, which holds its constructors as a vector
+by tag with their count and representation (D3 B): there is no second copy to go stale.
 
 ### Match compilation (M3, M4, M6, M9; D2, D4)
 
 MatchComp splits a column in one pass: a table from each constructor's tag, or each constant, to its rows in the
 rules' order, wildcard rows going into every branch; constants grouped and dispatched by halving from 32 arms (D4).
-What MatchComp hands Simplify, a chain of one join per rule, is either kept and placed in one walk (D2 A) or not made
-for a rule that has one leaf (D2 B). The redundancy check spreads a tuple's first column into its fields once, so that
-lifting-limits' index applies to every column (M3).
+MatchComp makes no join for a rule that has one leaf, so that no chain of joins reaches Simplify (D2 B). The
+redundancy check spreads a tuple's first column into its fields once, so that lifting-limits' index applies to every
+column (M3).
 
 ### The unit basis (M7; D6)
 
@@ -2075,23 +2080,29 @@ and the default stack (D8); a dense `SWITCH`'s table on every engine; rhc's fron
 
 ## Decisions
 
-Ten decisions, each recommended from the evidence and none taken: the owner decides. D1 and D10 set the bar; D2 to D7
-choose how the milestones fix what E1 found; D8 says what is left alone, D9 what is fixed only where cheap.
+Ten decisions, each with its options, the evidence and a recommendation. The owner decided them on 2026-12-01: every
+one as recommended but D3, D4 and D6, as each says under its heading. D1 and D10 set the bar; D2 to D7 choose how the
+milestones fix what E1 found; D8 says what is left alone, D9 what is fixed only where cheap.
 
-| Decision | Recommended | Lands in |
-|---|---|---|
-| D1. The target and its guard | B: per-stage counts at N and 4N, the linear shapes and paths in `make check`, the rest and 100,000 nightly | M1 |
-| D2. What MatchComp hands Simplify | B if the owner accepts one change of code, else A | M6 |
-| D3. Datatype facts in the middle and back end | A: a table per stamp | M5 |
-| D4. Matches on constants | B: grouped in one pass, halving from 32 arms | M4, M9 |
-| D5. Sparse tags at run time | B: from 32 arms a table with holes, halving beyond | M9 |
-| D6. The unit basis's sharing key | A: the datatype's stamp | M7 |
-| D7. The lints and the language server | A: linear with the rest | M7, M8 |
-| D8. Deep recursion | A: keep it, guard the stack | M1 |
-| D9. Costs in the number of datatypes and specifications | A: the cheap ones with M3 | M3 |
-| D10. Datatypes past 65,536 constructors | B: boxed tags below 65,536, nullary below 2^30 | M10 |
+| Decision | Recommended | Decided (2026-12-01) | Lands in |
+|---|---|---|---|
+| D1. The target and its guard | B: per-stage counts at N and 4N, the linear shapes and paths in `make check`, the rest and 100,000 nightly | B, as recommended | M1 |
+| D2. What MatchComp hands Simplify | B if the owner accepts one change of code, else A | B, as recommended: the change of code accepted | M6 |
+| D3. Datatype facts in the middle and back end | A: a table per stamp | **B: vectors in `Ty`'s representation**, against the recommendation | M5 |
+| D4. Matches on constants | B: grouped in one pass, halving from 32 arms | **C: B and a `SWITCH` on ints**, against the recommendation | M4, M9 |
+| D5. Sparse tags at run time | B: from 32 arms a table with holes, halving beyond | B, as recommended | M9 |
+| D6. The unit basis's sharing key | A: the datatype's stamp | **C: the stamp carried in `Ast.coninfo`**, against the recommendation | M7 |
+| D7. The lints and the language server | A: linear with the rest | A, as recommended | M7, M8 |
+| D8. Deep recursion | A: keep it, guard the stack | A, as recommended | M1 |
+| D9. Costs in the number of datatypes and specifications | A: the cheap ones with M3 | A, as recommended | M3 |
+| D10. Datatypes past 65,536 constructors | B: boxed tags below 65,536, nullary below 2^30 | B, as recommended | M10 |
+
+D3 B and D6 C each change what a unit file holds, and D4 C what the engines accept: *The milestones* say where (M5,
+M7, M9), and *Constraints* what that changes.
 
 ### D1. The target and its guard
+
+**Decided (the owner, 2026-12-01):** B, as recommended.
 
 What "linear" means, and what holds it.
 - **A. Small: fix the sites, add no guard.** The next quadratic site is found by the next user.
@@ -2121,6 +2132,9 @@ shape (N log N with a large log, or worse). Lands in M1.
 
 ### D2. What MatchComp hands Simplify
 
+**Decided (the owner, 2026-12-01):** B, as recommended: no join for a rule of one leaf, and the one change of
+code it makes to every pinned bytecode accepted (M6).
+
 MatchComp wraps the tree in one join per rule, nested N deep (`lib/compiler/core/matchcomp.sml:683`), and Simplify
 places each once-jumped join with a walk of the rest of the chain [read].
 - **A. Medium: one walk over the chain in Simplify (E2's V1, +121/-12).** Simplify gathers the once-jumped joins of
@@ -2141,14 +2155,19 @@ datatypes. Neither reaches rhc's chain of nested functions; that is M6's `simpfu
 
 ### D3. Datatype facts in the middle and back end
 
+**Decided (the owner, 2026-12-01):** B, against the recommendation of A: a datatype's constructors kept as a vector by
+tag in `Ty`'s own representation, with their count and representation, so that no side table can go stale (M5).
+
 `Ty.datatypeOf` rebuilds a datatype's constructor list at each call, and `Lower.repOfTy`, `Rep.fields`,
 `Results.sumWidth`, `Ty.conArg` and Simplify's equality helpers ask it, or scan it, for each use [read].
 - **A. Medium: a table per stamp (E2's `Ty.factsOf`, +49/-16). Recommended.** The constructors as a vector by tag, their
   count and their representation, kept per stamp with a generation counter, and forgotten when the tables they are
   made from change.
 - **B. Large: vectors in `Ty`'s representation of a datatype.** Removes the invalidation hazard but touches
-  `datatypeInfo` and its fifteen readers, MidText, the unit basis's codec (a format bump) and the elaborator's direct
-  writes.
+  `datatypeInfo` and its about fifteen readers (Lower, Results, LowShapes, MidCanon, Expand, Simplify, MidLint,
+  MidText), the unit basis's writer and reader of `Ty.datatypes` (`lib/compiler/driver/unitbasis.sml:2698,4242`), and
+  the elaborator's direct writes (E2) [read]; about 300 lines [estimate: not prototyped]. The unit files change unless
+  the vector is written as the list was, element by element in the same order [inferred].
 
 **The evidence.** E2: A is byte-identical and makes Lower on a list of every constructor linear (1.93e9 to 19.7M);
 Lower's facts alone save 1.67% of the bootstrap's compile [counted]. Strongest argument against A: `Ty.datatypes` is
@@ -2159,6 +2178,10 @@ M5 routes those writes through `Ty`'s binders so that the generation moves with 
 a stale fact found by `--lint=2` (then B). Lands in M5.
 
 ### D4. Matches on constants
+
+**Decided (the owner, 2026-12-01):** C, against the recommendation of B: a column of constants grouped in one pass
+(M4), a dense run of 32 or more int or char constants dispatched through a `SWITCH` that takes an int, and a halving
+for the rest (M9).
 
 - **A. Small: the compile only.** MatchComp groups a column's int and char constants in one pass (word constants too:
   not prototyped); the code stays a chain of N tests.
@@ -2178,6 +2201,8 @@ compile) and M9 (the dispatch).
 
 ### D5. Sparse constructor tags at run time
 
+**Decided (the owner, 2026-12-01):** B, as recommended.
+
 A match that names a few of a big datatype's constructors and has a default compiles to a chain of tag tests when the
 tags are sparse (`lib/compiler/backend/lower.sml:704-736`) [read].
 - **A. Small: keep the chain**, made linear to compile (E2's `M-lowercase`, +6/-3).
@@ -2195,14 +2220,23 @@ of more than a few dozen arms (E1) [estimate]. **What would reopen it:** code si
 
 ### D6. The unit basis's sharing key
 
+**Decided (the owner, 2026-12-01):** C, against the recommendation of A: each constructor's information carries its
+datatype's stamp, and the unit basis shares the sibling list by it (M7).
+
 - **A. Small: share a constructor's information by its datatype's stamp. Recommended.** The sibling list is found once
   per datatype; the codec description gains a form of `Shared` keyed by a function of the value (`tools/codecs/`, 40-60
   lines [estimate]), so that the writer stays generated.
 - **B. Small: a hash of the content.** Still reads the whole list once per constructor: linear in bytes hashed per
   constructor, quadratic in all.
-- **C. Medium: carry the stamp in `Ast.coninfo`.** A states an invariant (a datatype's stamp determines its siblings)
-  that C would make structural, at the price of a field in every constructor's information and its pickles (a format
-  bump).
+- **C. Medium: carry the stamp in `Ast.coninfo`.** A derives each constructor's stamp from the type its scheme makes;
+  C carries it as a field, set where a constructor's information is made (eleven places in `elaborate.sml`, `env.sml`,
+  `exhaust.sml`, `astlint.sml` and `unitbasis.sml`) [read]. A stamp is valid only within one compile, and a unit file
+  names a type by its anchor, never by stamp (`lib/compiler/driver/unitbasis.sml:591-601`), so the field is written as
+  an anchor and mapped back when a unit is read: the unit format's version moves
+  (`lib/compiler/driver/unitbasis.sml:78`), and every unit file, the cached basis and every store are written again
+  once. C still needs A's keyed form of `Shared`, keyed by the field, and still rests on one stamp having one sibling
+  list, which M7 checks at `--lint=2` either way: it removes A's derivation of the stamp, not the invariant. About
+  100-150 lines more than A [estimate: not prototyped].
 
 **The evidence.** E2: A keeps every unit file byte-identical (86 programs and the bootstrap in units) and takes
 `unit-export` on `fn` at 2,000 from 483,895,914 to 10,595,803 instructions; with M3's DDatatype and `layoutOf` the units
@@ -2212,6 +2246,8 @@ today; the prototype checks only the list's length and first name [read]. M7 sta
 siblings differ under one stamp (a realisation, a functor's copy): then C. Lands in M7.
 
 ### D7. The lints and the language server
+
+**Decided (the owner, 2026-12-01):** A, as recommended.
 
 - **A. Medium: linear with the rest. Recommended.** MidLint, LowShapes and LowLint (binary lifting for dominance, the
   one fix that is not a look-up), LambdaLint and AstLint's sort.
@@ -2226,6 +2262,8 @@ measured. Lands in M7 (the language server) and M8 (the lints).
 
 ### D8. Deep recursion
 
+**Decided (the owner, 2026-12-01):** A, as recommended.
+
 - **A. None: keep the recursion and the default stack, and guard it. Recommended.** M1's nightly compiles 100,000 under
   `--stack-size 67108864` (64 MiB; runevm takes a count of bytes, `runtime/main.c:97-104,147-148`).
 - **B. Medium: make the passes that recurse once per element iterative**: the seven the exploration listed (*Where we
@@ -2238,6 +2276,8 @@ constructors. Lands in M1.
 
 ### D9. Costs in the number of datatypes and specifications
 
+**Decided (the owner, 2026-12-01):** A, as recommended.
+
 - **A. Small: fix the cheap ones with M3. Recommended.** The duplicate check of a `datatype ... and` group
   (`lib/compiler/elab/elaborate.sml:2027-2033`, 9 lines) and the bound names copied per specification (`:2679`, 2
   lines).
@@ -2247,6 +2287,8 @@ constructors. Lands in M1.
 program has thousands of datatypes in one group or specifications in one signature [inferred]. Lands in M3.
 
 ### D10. Datatypes past 65,536 constructors
+
+**Decided (the owner, 2026-12-01):** B, as recommended.
 
 A constructor with an argument keeps its tag in the object's 16-bit `contag` (`runtime/value.h:115`); a nullary one is
 an immediate with 63 bits to spare (`runtime/value.h:29`). The bytecode's operands are 32 bits; only the loaders' check
@@ -2298,22 +2340,25 @@ those shapes and paths and its ratio stays under M1's bound. The sizes are each 
 tests [estimate], from E2's and E3's patches where there is one.
 
 **Order.** M1 comes first, so that each later milestone turns its stages in the guard from listed to held. M2 to M5
-stand alone and can go side by side; M2 first, since it is the bootstrap's largest gain. M6 needs M5's facts; M7 needs
-M3's elaboration for its paths to be linear end to end; M8 needs M5; M9 needs M4 and M5, whose code its prototype also
-rewrites (it is rebased onto them); M10 waits for D10 and needs M3, since E6's prototype of the tags was made on E2's
-elaboration fixes; M11 needs M2, M5 and M6, and comes last.
+stand alone and can go side by side; M2 first, since it is the bootstrap's largest gain. M6 needs M4's MatchComp
+(D2 B changes it) and M5's vectors; M7 needs M3's elaboration for its paths to be linear end to end, and comes after M5
+so that one move of the unit format's version covers both (D3 B, D6 C); M8 needs M5; M9 needs M4 and M5, whose code
+its prototype also rewrites (it is rebased onto them); M10 needs M3, since E6's prototype of the tags was made on E2's
+elaboration fixes; M11 needs M2, M5 and M6, and comes last. Four milestones change more than the compiler's speed, and
+each says so: M6 moves every pinned bytecode once (D2 B), M5 and M7 the unit format (D3 B, D6 C), M9 what the engines
+accept, and perhaps the ISA's fingerprint (D4 C).
 
 | Milestone | Rests on | After | Size [estimate] |
 |---|---|---|---|
 | M1. The guard | D1, D8 | none | 550 |
 | M2. Registers: loop heads and switch tables | | M1 | 60 |
 | M3. Elaborating datatypes, specifications and tuple matches | D9 | M1 | 250 |
-| M4. Match compilation | D4 (the compile, common to A and B) | M1 | 250 |
-| M5. Datatype facts in the middle and back end | D3 | M1 | 200 |
-| M6. Simplify | D2 | M4 (if D2 B), M5 | 100-200 |
-| M7. The unit basis, the REPL and the language server | D6, D7 | M3 | 200 |
+| M4. Match compilation | D4 (the compile) | M1 | 250 |
+| M5. Datatype facts in the middle and back end | D3 B | M1 | 300 |
+| M6. Simplify | D2 B | M4, M5 | 100 |
+| M7. The unit basis, the REPL and the language server | D6 C, D7 | M3, M5 | 300 |
 | M8. The lints | D7 | M5 | 150 |
-| M9. Dispatch at run time | D4 B, D5 | M4, M5 | 250 |
+| M9. Dispatch at run time | D4 C, D5 | M4, M5 | 550 |
 | M10. Past 65,536 constructors | D10 | M1, M3 | 100 |
 | M11. rhc on the shared passes, and the hand-over | the brief | M2, M5, M6 | 50 |
 
@@ -2399,63 +2444,86 @@ elaboration fixes; M11 needs M2, M5 and M6, and comes last.
   `ofstring` at 10,000 compile at -O1.
 * **Touches:** `lib/compiler/core/matchcomp.sml`, `tests/scale/expected.tsv`.
 
-### M5. Datatype facts in the middle and back end (D3; size, about 200 lines [estimate]; after M1)
+### M5. Datatype facts in the middle and back end (D3 B; size, about 300 lines [estimate]; after M1)
 
 * **What:**
-  - `Ty.factsOf`: per stamp, the constructors as a vector by tag, their count, whether some have arguments and some
-    none, their representation, kept with a generation that every write of `Ty.datatypes` and `Ty.realizations` moves
-    (the direct writes, `lib/compiler/driver/unitbasis.sml:1815,1838,1840,4242-4243`,
-    `lib/compiler/core/midtext.sml:812`, `lib/compiler/elab/elaborate.sml:1276,2782`, go through `Ty`'s binders).
-  - Its users: `Ty.conArg` (`lib/compiler/core/ty.sml:793-812`), ToMid's fold with a table of tags seen
-    (`lib/compiler/core/tomid.sml:244-254`), `Lower.repOfTy` (`lib/compiler/backend/lower.sml:208-249`), `Rep.fields`
-    by a vector (`lib/compiler/backend/rep.sml:29-35`), `Results.sumWidth`
-    (`lib/compiler/backend/results.sml:155-165`), and Lower's sparse fallback's bookkeeping
-    (`lib/compiler/backend/lower.sml:704-736`).
-  - A check at `--lint=2` that each fact read agrees with `Ty.datatypes` (none exists today; E2's prototype has none).
-* **Starts from:** `results/E2/M-tyfacts.patch`, `M-tomid.patch`, the part of `M-lowerfacts.patch` not in
-  `M-tyfacts.patch` (its lower, rep and results hunks), `M-lowercase.patch`.
-* **Done when:** byte-identical; `list`, `args`, `sparse` held in mid and lower; `--lint=2` reports no stale fact on
-  the gates; the bootstrap's compile about 1.7% fewer instructions (E2).
-* **Touches:** `lib/compiler/core/ty.sml` (the facts and their check), `tomid.sml`, `lib/compiler/backend/lower.sml`,
-  `rep.sml`, `results.sml`, the direct writers above.
+  - `Ty.datatypes` holds each datatype's constructors as a vector by tag, with their count, whether some have
+    arguments and some none, and their representation, in place of a list (`lib/compiler/core/ty.sml:524-531`);
+    `Ty.datatypeOf` hands them out without rebuilding them. Every writer builds the new form: `Ty`'s binders and the
+    direct writes (`lib/compiler/driver/unitbasis.sml:1815,1838,1840,4242-4243`, `lib/compiler/core/midtext.sml:812`,
+    `lib/compiler/elab/elaborate.sml:1276,2782`), so that no copy of the facts can go stale (D3 B).
+  - Its readers by index or by the counts kept: `Ty.conArg` (`lib/compiler/core/ty.sml:793-812`), ToMid's fold with a
+    table of tags seen (`lib/compiler/core/tomid.sml:244-254`), `Lower.repOfTy`
+    (`lib/compiler/backend/lower.sml:208-249`), `Rep.fields` by index (`lib/compiler/backend/rep.sml:29-35`),
+    `Results.sumWidth` (`lib/compiler/backend/results.sml:155-165`), Lower's sparse fallback's bookkeeping
+    (`lib/compiler/backend/lower.sml:704-736`), and the other readers of `datatypeInfo` (LowShapes, MidCanon, Expand,
+    Simplify, MidLint, MidText) [read].
+  - The unit basis writes `Ty.datatypes` (`lib/compiler/driver/unitbasis.sml:2698`) as it wrote the list, element by
+    element in the same order, so that unit files do not change if it can [inferred]; otherwise the unit format's
+    version moves once, with M7's.
+* **What does not land:** a side table of facts with a generation (D3 A).
+* **Starts from:** the users' halves of `results/E2/M-tomid.patch`, of `M-lowerfacts.patch` (its lower, rep and
+  results hunks) and `M-lowercase.patch`; `M-tyfacts.patch` shows what each user needs, not where it now lives.
+* **Done when:** byte-identical, unit files included (or their version moved with M7's, and every unit file the same
+  from one compile to the next); `list`, `args`, `sparse` held in mid and lower; the bootstrap's compile about 1.7%
+  fewer instructions (E2: the side table's gain; the vectors' measured here).
+* **Touches:** `lib/compiler/core/ty.sml`, `tomid.sml`, `midtext.sml`, `midcanon.sml`, `expand.sml`, `simplify.sml`,
+  `midlint.sml`, `lib/compiler/backend/lower.sml`, `rep.sml`, `results.sml`, `lowshapes.sml`,
+  `lib/compiler/driver/unitbasis.sml` (and `tools/codecs/` if the codec changes), `lib/compiler/elab/elaborate.sml`.
 
-### M6. Simplify (D2; size, 100 to 200 lines [estimate]; after M4 if D2 B, M5)
+### M6. Simplify (D2 B; size, about 100 lines [estimate]; after M4, M5)
 
 * **What:**
-  - D2's choice for MatchComp's chain of joins: A, one walk over the chain in `simpJoin`/`placeJump`
-    (`lib/compiler/core/simplify.sml:1515,1732,1889-1901,1952-1982`); or B, no join for a rule of one leaf
-    (`lib/compiler/core/matchcomp.sml:683`), with every pinned bytecode and count re-recorded in the same commit.
-  - rhc's chain of nested functions: `callOnce` asks `calledHere` before taking a census of the body (`:1586,1589`),
-    and `keepFun` weighs by `sizeAtMost` (`:1546`) (E2's `simpfun`, +2/-2).
-  - The equality helpers and the known-tag test through M5's facts (`:244-251,324-334,358,968-987`); the off-path
+  - D2 B: MatchComp puts the body of a rule that the tree reaches once in its leaf, so that no chain of joins reaches
+    Simplify (`lib/compiler/core/matchcomp.sml:683`), with every pinned bytecode and count re-recorded in the same
+    commit (the order of a closure's captures changes in 80 of 401 `tests/lang` programs, 188 of 240 `tests/basis`
+    programs and every benchmark, E2).
+  - rhc's chain of nested functions: `callOnce` asks `calledHere` before taking a census of the body
+    (`lib/compiler/core/simplify.sml:1586,1589`), and `keepFun` weighs by `sizeAtMost` (`:1546`) (E2's `simpfun`,
+    +2/-2).
+  - The equality helpers and the known-tag test through M5's vectors (`:244-251,324-334,358,968-987`); the off-path
     cubic, `TagNot` as a set and the merge of cases (`:1412,1437,1442`; 30-50 lines, not prototyped).
   - `flattenJoin`'s walk of the scope for each tuple parameter (`:1794`, `:1804`; not prototyped); the census after an
     inlined call (`:1357`), checked with a chain of local functions each called once.
   - rhc's shared terms at -O2 that E2's fixes leave (E5): Simplify 1.38 on `fn` and `case` and 1.30 on all seven
     classes, Lower 1.35 on `ofint`, and Simplify's jump from 9.7e6 to 3.9e8 instructions on `ofint` between 5,000
     and 10,000 constants, before and after the fixes; their cause is not found.
-* **Starts from:** `results/E2/M-simpchain.patch` (A) or the part of `M-v2.patch` not in `M-matchcomp.patch` (B);
-  `M-simpfun.patch`; the part of `M-simpfacts.patch` not in `M-tyfacts.patch`.
-* **Done when:** byte-identical under A (under B: the re-recorded pins, `tests/perf` run counts unchanged, the
-  compiler's run within 0.1%); `fn`, `args`, `mixed` held in simplify; -O1 without `trees` held in simplify; rhc's
-  `case` and `decl` deriving Ord (E2's rhc programs) held in simplify; the cause of rhc's -O2 shared terms found, and
-  each held or left in `expected.tsv` with its cause.
-* **Touches:** `lib/compiler/core/simplify.sml` (and `matchcomp.sml` under B), pinned files under B.
+* **What does not land:** D2 A's one walk over a chain of joins in Simplify; a chain of joins that inlining or another
+  front end makes stays quadratic there (D2's C, if one is ever found).
+* **Starts from:** the part of `results/E2/M-v2.patch` not in `M-matchcomp.patch`; `M-simpfun.patch`; the part of
+  `M-simpfacts.patch` not in `M-tyfacts.patch`, moved onto M5's vectors.
+* **Done when:** the pins re-recorded in the commit that changes them, and nothing else moved: `tests/perf`'s run
+  counts unchanged, the compiler's run within 0.1% of instructions (E2: 0.05%); `fn`, `args`, `mixed` held in
+  simplify; -O1 without `trees` held in simplify; rhc's `case` and `decl` deriving Ord (E2's rhc programs) held in
+  simplify; the cause of rhc's -O2 shared terms found, and each held or left in `expected.tsv` with its cause.
+* **Touches:** `lib/compiler/core/matchcomp.sml`, `lib/compiler/core/simplify.sml`, every pinned bytecode and count
+  (`tests/`, `examples/benchmarks/count-budgets.tsv`).
 
-### M7. The unit basis, the REPL and the language server (D6, D7; size, about 200 lines [estimate]; after M3)
+### M7. The unit basis, the REPL and the language server (D6 C, D7; size, about 300 lines [estimate]; after M3, M5)
 
-* **What:** a constructor's information shared by its datatype's stamp, through a keyed form of `Shared` in the codec
-  description (`tools/codecs/compiler.sml:41,364`, the emitter), the writer regenerated
-  (`lib/compiler/driver/unitbasis.sml:2032,2070-2089,2110,2116`); the invariant stated where `siblings` is made
-  (`lib/compiler/elab/elaborate.sml:2051`) and checked at `--lint=2`; `layoutOf` by merge sort
-  (`lib/compiler/driver/unitbasis.sml:525-536`); the analysis engine's `origin` by a map
-  (`lib/compiler/api/analysis-engine.sml:676`).
-* **Starts from:** `results/E2/F-unitkey.patch` (hand-edited writer), the part of `F-layoutof.patch` that is not its
-  own copy of `Types.sortBy` (M3's), `F-analysis.patch`.
-* **Done when:** every unit file byte-identical (E2's 86 programs in units, the bootstrap in units); `make
-  check-codecs`; `decl`, `sig` and `fn` held on `--units`, the REPL and the language server (with M3).
-* **Touches:** `tools/codecs/`, `lib/compiler/driver/unitbasis.sml`, `lib/compiler/elab/elaborate.sml`,
-  `lib/compiler/api/analysis-engine.sml`.
+* **What:**
+  - D6 C: `Ast.coninfo` carries its datatype's stamp (`lib/compiler/frontend/ast.sml:56`), set in the eleven places
+    that make a constructor's information (in `lib/compiler/elab/elaborate.sml`, `env.sml`, `exhaust.sml`,
+    `astlint.sml` and `lib/compiler/driver/unitbasis.sml`) [read]; written in unit files as its type's anchor and
+    mapped back when a unit is read, as type names are (`lib/compiler/driver/unitbasis.sml:591-601`); left out of the
+    fingerprints (`fpConinfo`, `:716-720`, writes the name and the tag only).
+  - The sibling list shared by that stamp, through a keyed form of `Shared` in the codec description
+    (`tools/codecs/compiler.sml:41,364`, the emitter), the writer regenerated
+    (`lib/compiler/driver/unitbasis.sml:2032,2070-2089,2110,2116`).
+  - The unit format's version moves (`lib/compiler/driver/unitbasis.sml:78`), once with M5's if M5 changes the format.
+  - The invariant, one stamp one sibling list, stated where `siblings` is made (`lib/compiler/elab/elaborate.sml:2051`)
+    and checked at `--lint=2`.
+  - `layoutOf` by merge sort (`lib/compiler/driver/unitbasis.sml:525-536`); the analysis engine's `origin` by a map
+    (`lib/compiler/api/analysis-engine.sml:676`).
+* **What does not land:** the stamp derived from a constructor's scheme (D6 A).
+* **Starts from:** `results/E2/F-unitkey.patch` (the sharing by a derived stamp, in a hand-edited writer), the part of
+  `F-layoutof.patch` that is not its own copy of `Types.sortBy` (M3's), `F-analysis.patch`.
+* **Done when:** unit files written again once under the new version, and from then on every unit file the same from
+  one compile to the next (E2's 86 programs in units, the bootstrap in units); a unit written before the change refused
+  by its version, not misread; `make check-codecs`; the nightly cache tiers (`make test-cache-mutants`) pass;
+  `decl`, `sig` and `fn` held on `--units`, the REPL and the language server (with M3).
+* **Touches:** `lib/compiler/frontend/ast.sml`, `tools/codecs/`, `lib/compiler/driver/unitbasis.sml`,
+  `lib/compiler/elab/elaborate.sml`, `env.sml`, `exhaust.sml`, `astlint.sml`, `lib/compiler/api/analysis-engine.sml`.
 
 ### M8. The lints (D7; size, about 150 lines [estimate]; after M5)
 
@@ -2472,20 +2540,36 @@ elaboration fixes; M11 needs M2, M5 and M6, and comes last.
 * **Touches:** `lib/compiler/core/midlint.sml`, `lib/compiler/backend/lowshapes.sml`,
   `lib/compiler/backend/lowlint.sml`, `lib/compiler/core/lambdalint.sml`, `lib/compiler/elab/astlint.sml`.
 
-### M9. Dispatch at run time (D4 B, D5; size, about 250 lines [estimate]; after M4, M5)
+### M9. Dispatch at run time (D4 C, D5; size, about 550 lines [estimate]; after M4, M5)
 
-* **What:** a column of 32 or more int or char constants (word constants too: not prototyped) dispatched by halving
-  on the sorted constants (`int_lt`, `char_lt`), as `stringSwitch` does for strings; a sparse `Case` keeps today's
-  density below 32 arms, and from 32 arms uses a table with holes up to 8 slots an arm, a halving beyond
-  (`lib/compiler/backend/lower.sml:704-736`). The thresholds are named constants.
-* **Starts from:** `results/E3/E3-dispatch-min32.patch` and the table test of `E3-dispatch-holes8.patch`
-  (`top < 8n+8`), restricted here to 32 arms or more, which no prototype does; both against `fb0af07f2`: the
-  MatchComp half rebased on M4's one-pass grouping, which it duplicates, and the Lower half on M5's `caseOf`.
+* **What:**
+  - A column of 32 or more int or char constants (word constants too: not prototyped) sorted once and split into dense
+    runs, with the density Lower uses for tags; each run of 32 or more through a `SWITCH` that takes an int, a halving
+    on the sorted constants between runs and for the rest (`int_lt`, `char_lt`), as `stringSwitch` halves strings
+    (D4 C; E4: the common design, a jump table per dense chunk and a binary search between them).
+  - The `SWITCH` on an int: today it stops the VM on anything but a constructor (`runtime/register/reg_cases.h:552-566`,
+    "SWITCH on non-constructor"). Either `SWITCH` takes an int or a char as its index, with Lower first subtracting
+    the run's lowest constant by an operation that cannot raise, or a new opcode carries that base as an operand;
+    M9 chooses, on the stack VM (`runtime/stack/interp_cases.h:395-407`), the register VM, both JIT tiers
+    (`runtime/register/jit/emit.c:1132-1153`), runeopt (`src/opt/x64.sml:701-716`) and the loaders. A new opcode, or
+    a change of an operand kind, moves the ISA's fingerprint (`src/isa/isagen.sml:53-74`): every `.rbc` and image is
+    made again once [read].
+  - D5: a sparse `Case` keeps today's density below 32 arms, and from 32 arms uses a table with holes up to 8 slots an
+    arm, a halving beyond (`lib/compiler/backend/lower.sml:704-736`). The thresholds are named constants.
+* **Starts from:** `results/E3/E3-dispatch-min32.patch` (the halving) and the table test of
+  `E3-dispatch-holes8.patch` (`top < 8n+8`), restricted here to 32 arms or more, which no prototype does; both
+  against `fb0af07f2`: the MatchComp half rebased on M4's one-pass grouping, which it duplicates, and the Lower half
+  on M5's `caseOf`. No prototype has the `SWITCH` on ints.
 * **Done when:** the compiler a build of `rune.build` makes byte-identical, measured (E3 measured it at a threshold of
-  32 without the holes only); E3's drivers: `ofint` at 10,000 at most 100 bytecode instructions a call, `sparse` at
-  most 30; every driver prints the same sum on every engine (stack VM, register VM with the JIT off and on, runeopt);
-  the drivers added to `tests/perf` with their counts.
-* **Touches:** `lib/compiler/core/matchcomp.sml`, `lib/compiler/backend/lower.sml`, `tests/perf/`.
+  32 without the holes or the int switch); E3's drivers: `ofint` at 10,000 at most 35 bytecode instructions a call
+  (E3: a constructor `SWITCH` costs 27, the halving 64), `ofchar` at 256 at most 35, `sparse` at most 30; every
+  driver prints the same sum on every engine (stack VM, register VM with the JIT off and on and at tier 2, runeopt);
+  the drivers added to `tests/perf` with their counts; `make test-portability` and `make test-windows` (the runtime
+  changes).
+* **Touches:** `lib/compiler/core/matchcomp.sml`, `lib/compiler/backend/lower.sml`, `low.sml`, `regs.sml`, `stack.sml`,
+  `src/isa/` (if the ISA changes), `runtime/stack/interp_cases.h`, `runtime/register/reg_cases.h`,
+  `runtime/register/isa_regs.c`, `runtime/stack/isa_stack.c`, `runtime/register/jit/emit.c`, `src/opt/x64.sml`,
+  `src/opt/rbc.sml`, `tests/perf/`.
 
 ### M10. Past 65,536 constructors (D10; size, about 100 lines [estimate]; after M1, M3)
 
@@ -2541,8 +2625,11 @@ elaboration fixes; M11 needs M2, M5 and M6, and comes last.
   parent commit.
 - **Warnings and witnesses** are part of the gate: M3's redundancy check on tuples and M4's split must name the same
   missing case as before (E2's gates compare stderr).
-- **The lints check the fixes.** `make check` compiles at `--lint=2`; M5 adds a check there that the facts are not
-  stale, and M7 one of its invariant (a datatype's stamp determines its siblings).
+- **The lints check the fixes.** `make check` compiles at `--lint=2`; M7 adds a check there of its invariant (one
+  stamp, one sibling list).
+- **Where output changes on purpose** (M6, M5, M7, M9, M10), the milestone re-records what moves in the same commit and
+  shows that nothing else did: `tests/perf`'s run counts, the compiler's run, and, for the unit format, every unit file
+  the same from one compile to the next.
 - **Run-time dispatch (M9)** is held by E3's drivers on every engine (stack VM, register VM with the JIT off and on,
   runeopt), each printing the same sum, and by their counts in `tests/perf`.
 - **rhc (M11)**: E5's Haskell shapes, held on the shared stages at -O1 (at -O2 listed until M6 finds why); `make
@@ -2562,8 +2649,10 @@ elaboration fixes; M11 needs M2, M5 and M6, and comes last.
 - **The IR roadmap** (`docs/plans/performance/ir-and-optimization.md`, a brief): whatever it makes of Mid and Low, M1's
   guard is the constraint it inherits, and M4 to M6's rule (no walk of the rest per element) applies to its passes.
 - **haskell2010** (`docs/plans/language/haskell2010.md`, its integration branch): owns rhc's front end and receives
-  *Appendix: rhc's front end*. It changes `lib/compiler/backend/prims.sml`, `opcodes.sml` and `regcodes.sml`, which no
-  milestone here touches; M2, M5, M8, M9 and M10 touch other files of `lib/compiler/backend` [read].
+  *Appendix: rhc's front end*. It changes `lib/compiler/backend/prims.sml`, `opcodes.sml` and `regcodes.sml`, the
+  register VM's fast primitives, both JIT tiers and runeopt; M9's `SWITCH` on ints (D4 C) touches the JIT, runeopt and
+  perhaps the opcodes too, so whichever of the two merges second resolves the other's edits. M2, M5, M8 and M10 touch
+  other files of `lib/compiler/backend` [read].
 - **Heap layout** (`docs/plans/heap-layout.md`): keeps the header's `pad` byte for a descriptor of raw fields (its D1
   B's second half, undecided; `runtime/value.h:114`); D10's option C would take it [read].
 - **Compiler determinism** (`docs/plans/compiler-determinism.md`): the guard's counts rest on it.
@@ -2575,13 +2664,16 @@ elaboration fixes; M11 needs M2, M5 and M6, and comes last.
 - **A fix that changes output silently.** Every site's linear form must reproduce the old order exactly: tags, sibling
   lists, the arms' order, the rows' order in each branch, the warnings' witnesses. E2's gates found none [counted]; the
   gates stay in each milestone.
-- **Stale facts (D3 A).** A per-stamp table read after its datatypes changed gives a wrong representation, which is a
-  miscompile. M5 moves the generation with every write and adds a check at `--lint=2`; D3 B removes the hazard at a
-  larger price [read].
-- **The unit basis's invariant (D6 A).** Sharing by stamp is wrong if two constructors of one stamp ever have
-  different sibling lists. M7 states and checks it [read].
-- **D2 A drifting from Simplify.** One walk that predicts what four rewrites would do must change when they do.
-  D2 B avoids it at the price of one change of code [read].
+- **The vectors' writers (D3 B).** Every writer of `Ty.datatypes`, the five direct ones included, must build the new
+  form; one missed is a type error in the compiler's own build, not a miscompile [read].
+- **The unit basis's invariant (D6 C).** Sharing by stamp is wrong if two constructors of one stamp ever have
+  different sibling lists; carrying the stamp does not change that. M7 states and checks it; a stamp pickled wrongly
+  across units is caught by the version's move and the units gate [read].
+- **Format and ISA moves.** M5 and M7 change the unit format and M9 perhaps the ISA's fingerprint: every store, cached
+  basis, `.rbc` and image is made again once, and an old one must be refused by its version, not misread [read].
+- **Merges with haskell2010.** M9 changes the JIT, runeopt and perhaps `lib/compiler/backend/opcodes.sml` and
+  `regcodes.sml`, which the haskell2010 branch also changes (`dd262a7ab`..): whichever merges second resolves the
+  other's edits [read].
 - **The guard's constant.** A ratio bound catches growth, not a large constant (a site that is linear but slow passes
   it; none was measured in Rune) [inferred]; the nightly's 100,000 runs give the absolute check.
 - **Hosts.** The fixes were built only by Rune; a host that lacks a structure they use breaks `check-cross`
@@ -3099,15 +3191,15 @@ hold, and its size is of its own lines [estimate].
 | `E2/F-specdatatypes.patch`, `F-descriptors.patch`, `F-s3.patch` | specifications, `identify`, the descriptors | F-s3 +66/-30, with the helper | M3 |
 | `E2/F-exhaust.patch` | the redundancy check spreads a tuple's first column | +28/-6 | M3 |
 | `E2/F-conslayout.patch`, `F-dupcheck.patch`, `F-specbound.patch` | `_export` layouts; D9's two | +17/-3 with the helper (+1/-3 without), +9/-7, +2/-1 | M3 |
-| `E2/F-unitkey.patch`, `F-layoutof.patch`, `F-analysis.patch` | the unit basis's key by stamp (writer edited by hand), `layoutOf`, the analysis engine | +52/-3, +17/-3 with the helper (+1/-3 without), +3/-1 | M7 |
+| `E2/F-unitkey.patch`, `F-layoutof.patch`, `F-analysis.patch` | the unit basis's key by a derived stamp (D6 A; the decided C carries it), writer edited by hand; `layoutOf`; the analysis engine | +52/-3, +17/-3 with the helper (+1/-3 without), +3/-1 | M7 |
 | `E2/F-astlint.patch` | AstLint's sort | +17/-4 with the helper (+1/-4 without) | M8 |
 | `E2/F-all.patch` | every F patch | +163/-58 | |
 | `E2/M-regsloops.patch`, `M-switch.patch` | Registers' loop heads; switch tables | +14/-9, +8/-2 | M2 |
 | `E2/M-matchcomp.patch` | MatchComp's split, constants, strings | +153/-21 | M4 |
-| `E2/M-tyfacts.patch`, `M-tomid.patch`, `M-lowerfacts.patch`, `M-lowercase.patch` | `Ty.factsOf`, ToMid, Lower, Rep, Results | +49/-16, +5/-3, +28/-10 over M-tyfacts, +6/-3 | M5 |
-| `E2/M-simpchain.patch` (D2 A), `M-v2.patch` (D2 B), `M-simpfun.patch`, `M-simpfacts.patch` | Simplify | +121/-12, +24/-1 over M-matchcomp, +2/-2, +25/-8 over M-tyfacts | M6 |
+| `E2/M-tyfacts.patch`, `M-tomid.patch`, `M-lowerfacts.patch`, `M-lowercase.patch` | `Ty.factsOf` (D3 A, not the decided B: it shows what each user needs), ToMid, Lower, Rep, Results | +49/-16, +5/-3, +28/-10 over M-tyfacts, +6/-3 | M5 |
+| `E2/M-simpchain.patch` (D2 A, not decided), `M-v2.patch` (D2 B, decided), `M-simpfun.patch`, `M-simpfacts.patch` | Simplify | +121/-12, +24/-1 over M-matchcomp, +2/-2, +25/-8 over M-tyfacts | M6 |
 | `E2/M-lints.patch` | MidLint, LowShapes, LowLint, LambdaLint | +94/-15 over M-tyfacts | M8 |
 | `E2/M-all.patch`, `M-all2.patch`, `M-allv2.patch`, `FM-all.patch`, `FM-all2.patch` | the combinations E2 measured (`FM-all2` = FM-all + M-simpfun, E6's base) | | |
-| `E3/E3-dispatch.patch`, `E3-dispatch-holes8.patch`, `E3-dispatch-min32.patch` | halving for constants and sparse tags; holes for every case of 3 or more arms; threshold 32 | +120/-1, +121/-2, +120/-1 | M9 |
+| `E3/E3-dispatch.patch`, `E3-dispatch-holes8.patch`, `E3-dispatch-min32.patch` | halving for constants and sparse tags; holes for every case of 3 or more arms; threshold 32 (no prototype of D4 C's `SWITCH` on ints) | +120/-1, +121/-2, +120/-1 | M9 |
 | `E6/E6-B.patch` (= `E6-runtime.patch` +18/-6 and `E6-tags.patch` +25/-2, the latter against E2's `pfm-all2` tree's `types.sml` and `elaborate.sml`) | D10 B: the loaders, boxed-first numbering, the refusal | +43/-8 | M10 |
 | `E1/stage-instructions.patch`, `E5/pass-instructions.patch` | per-stage instruction counts in `--pass-stats` (measuring only) | +7/-1, +16/-2 | M1 |
