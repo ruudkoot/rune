@@ -2787,7 +2787,7 @@ bin/rune-measure: bin/rune-measure.rbc bin/runevm Makefile bin/rune-generate bin
 # Post-bootstrap generators (P2.15); pre-host build-list/version adapters stay independent.
 GENERATE_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/commandwords.sml \
                  tests/runner/terminalpattern.sml tests/runner/smlscan.sml tools/measure/common.sml \
-                 tools/generate/text.sml tools/generate/perf.sml tools/generate/fxp.sml tools/generate/fixtures.sml \
+                 tools/generate/text.sml tools/generate/perf.sml tools/generate/adt.sml tools/generate/fxp.sml tools/generate/fixtures.sml \
                  tools/generate/annotations.sml tools/generate/host-basis.sml tools/generate/mlb.sml \
                  tools/generate/flatten.sml tools/generate/toposort.sml tools/generate/signatures.sml \
                  tools/generate/unicode-base.sml tools/generate/unicode-normal.sml tools/generate/unicode-render.sml \
