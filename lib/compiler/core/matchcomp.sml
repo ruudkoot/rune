@@ -60,54 +60,64 @@ struct
      evaluated. *)
   val immMin = IntInf.~ (IntInf.pow (IntInf.fromInt 2, 62))
   val immMax = IntInf.- (IntInf.pow (IntInf.fromInt 2, 62), IntInf.fromInt 1)
-  fun smallIntInf (c : Types.tycon, sc, ty) : lexp option =
+  fun smallIntInf (c : Types.tycon, sc) : IntInf.int option =
     case sc of
       SInt i =>
         if Types.sameTycon (c, Types.intinfTycon) andalso IntInf.>= (i, immMin) andalso IntInf.<= (i, immMax)
-        then SOME (Prim ("intinf_from_int", SOME (Ty.arrow (Ty.int, ty)), [Const (CInt i, Ty.int)]))
+        then SOME i
         else NONE
     | _ => NONE
 
-  (* A special constant at the type elaboration found for it: a constant, or
-     for a type registered with `_overload ... via f` the application of f to
-     the digits (the text, for a real constant), but for an IntInf.int that
-     an immediate holds (smallIntInf): a global, made once, for a character
-     or string constant (hoisted). *)
-  fun sconExp (sc, slot : Types.ty option ref) : lexp =
+  (* What a special constant is made from at the type elaboration found for
+     it: itself, a constant; for an IntInf.int that an immediate holds
+     (smallIntInf), the int of the same digits; or for a type registered with
+     `_overload ... via f`, f (and the type), applied to the digits. *)
+  datatype making = Itself | FromInt of IntInf.int | Through of int * Types.ty
+
+  fun making (sc, slot : Types.ty option ref) : making =
+    case !slot of
+      SOME t =>
+        (case Types.resolve t of
+           rt as Types.TCon (c, _) =>
+             (case (Overload.literalOf c, smallIntInf (c, sc)) of
+                (_, SOME i) => FromInt i
+              | (SOME (Overload.Via f), NONE) => Through (f, rt)
+              | _ => Itself)
+         | _ => Itself)
+    | NONE => Itself
+
+  (* A special constant at the type elaboration found for it, ty: a constant,
+     or for a type registered with `_overload ... via f` the application of f
+     to the digits (the text, for a real constant), but for an IntInf.int
+     that an immediate holds (smallIntInf): a global, made once, for a
+     character or string constant (hoisted). *)
+  fun sconExpAt (sc, slot : Types.ty option ref, ty : Ty.ty) : lexp =
     let
-      val ty = sconTy (sc, slot)
       val once = case sc of SString _ => true | SWideString _ => true | SChar _ => true | _ => false
-      fun via digits =
-        case !slot of
-          SOME t =>
-            (case Types.resolve t of
-               rt as Types.TCon (c, _) =>
-                 (case (Overload.literalOf c, smallIntInf (c, sc, ty)) of
-                    (_, SOME e) => SOME e
-                  | (SOME (Overload.Via f), NONE) =>
-                      let val make = App (Inst (Global f, Ty.arrow (Ty.string, ty)), Const (CString digits, Ty.string))
-                      in
-                        if not once then SOME make
-                        else
-                          let val g = Stamp.fresh ()
-                          in Ty.bindVar (g, rt); hoisted := (g, make) :: !hoisted; SOME (Global g) end
-                      end
-                  | _ => NONE)
-             | _ => NONE)
-        | NONE => NONE
       fun digits i = if IntInf.< (i, IntInf.fromInt 0) then "~" ^ IntInf.toString (IntInf.~ i) else IntInf.toString i
-      fun const () = Const (constAt (sconConst sc, ty), ty)
+      fun text () =
+        case sc of
+          SInt i => digits i
+        | SWord w => digits w
+        | SReal r => r
+        | SChar (c, _) => Scon.escape c
+        | SString s => Scon.text (List.map Char.ord (String.explode s))
+        | SWideString (s, _) => Scon.text s
     in
-      case sc of
-        SInt i => (case via (digits i) of SOME e => e | NONE => const ())
-      | SWord w => (case via (digits w) of SOME e => e | NONE => const ())
-      | SReal text => (case via text of SOME e => e | NONE => const ())
-      | SChar (c, _) => (case via (Scon.escape c) of SOME e => e | NONE => const ())
-      | SString s => (case via (Scon.text (List.map Char.ord (String.explode s))) of
-                        SOME e => e
-                      | NONE => const ())
-      | SWideString (s, _) => (case via (Scon.text s) of SOME e => e | NONE => const ())
+      case making (sc, slot) of
+        Itself => Const (constAt (sconConst sc, ty), ty)
+      | FromInt i => Prim ("intinf_from_int", SOME (Ty.arrow (Ty.int, ty)), [Const (CInt i, Ty.int)])
+      | Through (f, rt) =>
+          let val make = App (Inst (Global f, Ty.arrow (Ty.string, ty)), Const (CString (text ()), Ty.string))
+          in
+            if not once then make
+            else
+              let val g = Stamp.fresh ()
+              in Ty.bindVar (g, rt); hoisted := (g, make) :: !hoisted; Global g end
+          end
     end
+
+  fun sconExp (sc, slot : Types.ty option ref) : lexp = sconExpAt (sc, slot, sconTy (sc, slot))
 
   fun info (slot : patinfo option ref, sp) =
     case !slot of
@@ -342,27 +352,24 @@ struct
   datatype kind =
       KProd of int                        (* a tuple or record of so many fields: no test *)
     | KRef                                (* ref p: no test *)
-    | KCon of int * (string * bool) list  (* a datatype: its constructors, (name, has an argument) by tag *)
+    | KCon of int                         (* a datatype of so many constructors *)
     | KExn
     | KConst
-
-  (* the list's constructors by tag, as Types.tagNames numbers them *)
-  fun listCons () = List.map (fn n => (n, n = "::")) (Types.listTagNames ())
 
   fun kind (p : pat) : kind =
     case p of
       PTuple (ps, _, _) => KProd (List.length ps)
     | PRecord (_, _, _, _, _) => KProd (List.length (fieldsOf p))
-    | PList _ => KCon (2, listCons ())
+    | PList _ => KCon 2
     | PScon _ => KConst
     | PVar (_, slot, sp, _) =>
         (case info (slot, sp) of
-           PICon i => KCon (#ncons i, #siblings i)
+           PICon i => KCon (#ncons i)
          | PIExn _ => KExn
          | PIVar _ => Error.bug "a variable where a test is")
     | PApp (_, slot, _, sp, _) =>
         (case info (slot, sp) of
-           PICon i => if #isRef i then KRef else KCon (#ncons i, #siblings i)
+           PICon i => if #isRef i then KRef else KCon (#ncons i)
          | PIExn _ => KExn
          | PIVar _ => Error.bug "constructor application pattern annotated as variable")
     | _ => Error.bug "a wild pattern where a test is"
@@ -377,14 +384,14 @@ struct
         in List.map (fn l => case List.find (fn (l', _) => l' = l) fields of SOME (_, q) => q | NONE => PWild (sp, noId)) labels end
     | _ => Error.bug "fields of what is no record pattern"
 
-  (* The constructor a pattern tests for, by tag, and its argument's
-     pattern; NONE for a wild one. *)
-  fun conOf (p : pat) : (int * pat option) option =
+  (* The constructor a pattern tests for, by tag, whether it has an
+     argument, and its argument's pattern; NONE for a wild one. *)
+  fun conOf (p : pat) : (int * bool * pat option) option =
     case p of
-      PList ([], _, _) => SOME (Types.nilTag (), NONE)
-    | PList (q :: rest, sp, _) => SOME (Types.consTag (), SOME (PTuple ([q, PList (rest, sp, noId)], sp, noId)))
-    | PVar (_, slot, sp, _) => (case info (slot, sp) of PICon i => SOME (#tag i, NONE) | _ => NONE)
-    | PApp (_, slot, arg, sp, _) => (case info (slot, sp) of PICon i => SOME (#tag i, SOME arg) | _ => NONE)
+      PList ([], _, _) => SOME (Types.nilTag (), false, NONE)
+    | PList (q :: rest, sp, _) => SOME (Types.consTag (), true, SOME (PTuple ([q, PList (rest, sp, noId)], sp, noId)))
+    | PVar (_, slot, sp, _) => (case info (slot, sp) of PICon i => SOME (#tag i, #hasArg i, NONE) | _ => NONE)
+    | PApp (_, slot, arg, sp, _) => (case info (slot, sp) of PICon i => SOME (#tag i, #hasArg i, SOME arg) | _ => NONE)
     | _ => NONE
 
   fun exnOf (p : pat) : (exninfo * pat option) option =
@@ -399,6 +406,81 @@ struct
      a value; one of a type whose literals go through a function (_overload
      ... via) is only known to match where it is the same one. *)
   fun literal (sc, slot) = case sconExp (sc, slot) of Const _ => true | _ => false
+
+  (* Whether a constant is literal, told without making it, which for a
+     wide one makes a global (sconExp): false for a wide string, which is
+     made only through a function. *)
+  fun itself (sc, slot) =
+    case (sc, making (sc, slot)) of
+      (SWideString _, _) => false
+    | (_, Itself) => true
+    | _ => false
+
+  (* A column of constants that are each written as one (itself), split in
+     one walk over its cells (big-adts M4): the constants in the order the
+     cells first name them, each with its first cell's constant, type and
+     span and the places of its cells in order; the constant of each cell,
+     by its place in that order, NONE for a wild one; and the places of the
+     wild cells. Two cells name one constant where sconConst makes them
+     equal. NONE where a cell is another pattern or another constant. *)
+  type constGroup = {scon : scon, slot : Types.ty option ref, span : Source.span, places : int list}
+  type constants = {groups : constGroup vector, groupOf : int option vector, wilds : int list}
+
+  (* a constant as a key, one for each constant *)
+  fun constKey (k : const) : string =
+    case k of
+      CInt i => "i" ^ IntInf.toString i
+    | CWord w => "w" ^ IntInf.toString w
+    | CInt64 i => "I" ^ IntInf.toString i
+    | CWord64 w => "W" ^ IntInf.toString w
+    | CReal r => "r" ^ r
+    | CString s => "s" ^ s
+    | CChar c => "c" ^ Int.toString c
+
+  fun groupConstants (cells : pat list) : constants option =
+    let
+      (* the first cell of each constant and the constant of each cell,
+         reversed; n constants so far, found by their keys *)
+      fun walk ([], _, _, firsts, ofs) = SOME (List.rev firsts, List.rev ofs)
+        | walk (q :: more, n, keys, firsts, ofs) =
+            case q of
+              PWild _ => walk (more, n, keys, firsts, NONE :: ofs)
+            | PScon (sc, slot, sp, _) =>
+                if not (itself (sc, slot)) then NONE
+                else
+                  let val k = constKey (sconConst sc)
+                  in
+                    case StringMap.find (keys, k) of
+                      SOME g => walk (more, n, keys, firsts, SOME g :: ofs)
+                    | NONE => walk (more, n + 1, StringMap.insert (keys, k, n), (sc, slot, sp) :: firsts, SOME n :: ofs)
+                  end
+            | _ => NONE
+    in
+      case walk (cells, 0, StringMap.empty, [], []) of
+        NONE => NONE
+      | SOME (firsts, ofs) =>
+          let
+            val groupOf = Vector.fromList ofs
+            val places = Array.array (List.length firsts, [])
+            val wilds = Vector.foldri (fn (i, SOME g, ws) => (Array.update (places, g, i :: Array.sub (places, g)); ws)
+                                        | (i, NONE, ws) => i :: ws)
+                                      [] groupOf
+            val groups = Vector.mapi (fn (g, (sc, slot, sp)) => {scon = sc, slot = slot, span = sp, places = Array.sub (places, g)})
+                                     (Vector.fromList firsts)
+          in
+            SOME {groups = groups, groupOf = groupOf, wilds = wilds}
+          end
+    end
+
+  (* Two lists of rows, each in the order of their places, as one list in
+     that order, each made a row by its list's function. *)
+  fun merge (f : 'a -> row, g : 'b -> row) (xs : (int * 'a) list, ys : (int * 'b) list) : row list =
+    let
+      fun go ([], ys, acc) = List.revAppend (acc, List.map (g o #2) ys)
+        | go (xs, [], acc) = List.revAppend (acc, List.map (f o #2) xs)
+        | go (xs as (i, x) :: xs', ys as (k, y) :: ys', acc) =
+            if i < k then go (xs', ys, f x :: acc) else go (xs, ys', g y :: acc)
+    in go (xs, ys, []) end
 
   fun replace (xs : 'a list, c : int, new : 'a list) : 'a list = List.take (xs, c) @ new @ List.drop (xs, c + 1)
 
@@ -429,15 +511,14 @@ struct
       fun prim (p, dom, r, args) = Prim (p, SOME (Ty.arrow (dom, r)), args)
       fun pair t = Ty.tuple [t, t]
       fun sameString s = prim ("poly_eq", pair Ty.string, Ty.bool, [Var v, Const (CString s, Ty.string)])
-      (* the groups of xs by key, in the order of their keys *)
+      (* the groups of xs by key, in the order of their keys, each in the
+         order of xs: in one walk, each group grown at its head and reversed
+         once (big-adts M4) *)
       fun groupBy (key : 'a -> int) (xs : 'a list) : (int * 'a list) list =
         let
-          fun insert (k, x, []) = [(k, [x])]
-            | insert (k, x, (g as (k', ys)) :: rest) =
-                if k = k' then (k', ys @ [x]) :: rest
-                else if k < k' then (k, [x]) :: g :: rest
-                else g :: insert (k, x, rest)
-        in List.foldl (fn (x, gs) => insert (key x, x, gs)) [] xs end
+          val groups = List.foldl (fn (x, m) => let val k = key x in IntMap.insert (m, k, x :: getOpt (IntMap.find (m, k), [])) end)
+                                  IntMap.empty xs
+        in List.map (fn (k, ys) => (k, List.rev ys)) (IntMap.listItemsi groups) end
       (* the code of each group by the key in w, of type ty: a test of
          equality for each of a few, else a halving by lt *)
       fun dispatch (w : int, ty : Ty.ty, lt : string, const : int -> lexp, groups : (int * lexp) list) : lexp =
@@ -557,23 +638,30 @@ struct
               in
                 Let (w, Prim ("ref_get", NONE, [Var v]), tree (replace (cols, c, [w]), List.map (fn r => put (r, [inner (cell r)])) rows))
               end
-          | KCon (ncons, cons) =>
+          | KCon ncons =>
               let
-                (* the constructors the column names, in the order it first does *)
-                val tags = List.foldl (fn (r, ts) => case conOf (cell r) of
-                                                       SOME (t, _) => if List.exists (fn t' => t' = t) ts then ts else ts @ [t]
-                                                     | NONE => ts) [] rows
-                fun branch t =
-                  let
-                    val hasArg = #2 (List.nth (cons, t))
-                    val w = freshVar ()
-                    fun rowFor r =
+                (* the constructors the column names, in the order it first
+                   does, each with whether it has an argument, and the rows
+                   that name none, with their places: one walk (big-adts
+                   M4), which keeps each constructor's rows, with their
+                   places and arguments, by its tag, reversed *)
+                val named : (int * (row * pat option)) list IntTable.table = IntTable.table 16
+                fun walk ([], _, tags, wilds) = (List.rev tags, List.rev wilds)
+                  | walk (r :: more, i, tags, wilds) =
                       case conOf (cell r) of
-                        NONE => SOME (put (r, if hasArg then [PWild (sp, noId)] else []))
-                      | SOME (t', arg) =>
-                          if t' <> t then NONE
-                          else SOME (put (r, if hasArg then [case arg of SOME a => a | NONE => PWild (sp, noId)] else []))
-                    val sub = tree (replace (cols, c, if hasArg then [w] else []), List.mapPartial rowFor rows)
+                        NONE => walk (more, i + 1, tags, (i, r) :: wilds)
+                      | SOME (t, hasArg, arg) =>
+                          (case IntTable.find (named, t) of
+                             NONE => (IntTable.insert (named, t, [(i, (r, arg))]); walk (more, i + 1, (t, hasArg) :: tags, wilds))
+                           | SOME mine => (IntTable.insert (named, t, (i, (r, arg)) :: mine); walk (more, i + 1, tags, wilds)))
+                val (tags, wilds) = walk (rows, 0, [], [])
+                fun branch (t, hasArg) =
+                  let
+                    val w = freshVar ()
+                    fun namedRow (r, arg) = put (r, if hasArg then [case arg of SOME a => a | NONE => PWild (sp, noId)] else [])
+                    fun wildRow r = put (r, if hasArg then [PWild (sp, noId)] else [])
+                    val mine = List.rev (valOf (IntTable.find (named, t)))
+                    val sub = tree (replace (cols, c, if hasArg then [w] else []), merge (namedRow, wildRow) (mine, wilds))
                   in
                     if hasArg then Let (w, Decon (t, Var v), sub) else sub
                   end
@@ -581,10 +669,10 @@ struct
                 val default =
                   if List.length tags >= ncons then NONE
                   else SOME (tree (replace (cols, c, []),
-                                   List.mapPartial (fn r => if isWild (cell r) then SOME (put (r, [])) else NONE) rows))
+                                   List.mapPartial (fn (_, r) => if isWild (cell r) then SOME (put (r, [])) else NONE) wilds))
                 fun chain [] = Error.bug "a test of no constructor"
-                  | chain [t] = (case default of NONE => branch t | SOME d => ifTag (v, t, branch t, d))
-                  | chain (t :: rest) = ifTag (v, t, branch t, chain rest)
+                  | chain [(t, a)] = (case default of NONE => branch (t, a) | SOME d => ifTag (v, t, branch (t, a), d))
+                  | chain ((t, a) :: rest) = ifTag (v, t, branch (t, a), chain rest)
               in
                 chain tags
               end
@@ -613,6 +701,71 @@ struct
           | KConst =>
               let
                 val (sc, slot) = case p of PScon (sc, slot, _, _) => (sc, slot) | _ => Error.bug "a constant pattern"
+                val rowsV = Vector.fromList rows
+                fun placed (places : int list) : (int * row) list = List.map (fn i => (i, Vector.sub (rowsV, i))) places
+                (* Where every constant of the column is written as one,
+                   its rows are split once (groupConstants; big-adts M4). A
+                   column of strings, where it names many: split by every
+                   one at once, the value found among them by stringSwitch,
+                   and the rows of none a join point it jumps to
+                   (performance M5) *)
+                fun manyStrings ({groups, ...} : constants) =
+                  Vector.length groups >= stringSwitchMin andalso Ty.equal (sconTy (sc, slot), Ty.string)
+                  andalso Vector.all (fn {scon = SString _, ...} => true | _ => false) groups
+                fun stringCases ({groups, wilds, ...} : constants) =
+                  let
+                    val rest = replace (cols, c, [])
+                    fun drop r = put (r, [])
+                    val wilds = placed wilds
+                    val none = tree (rest, List.map (drop o #2) wilds)
+                    val j = freshVar ()
+                    fun branch ({scon, places, ...} : constGroup) =
+                      case scon of
+                        SString s => (s, tree (rest, merge (drop, drop) (placed places, wilds)))
+                      | _ => Error.bug "a string constant"
+                  in
+                    Join (j, [], none, stringSwitch (v, List.map branch (Vector.foldr (op ::) [] groups), Jump (j, [])))
+                  end
+                (* Else the value is tested for one constant at a time: the
+                   first row's, where it is its rows and the wild ones, where
+                   it is not the rest, again while the first row of the rest
+                   tests this column. Each constant's rows found by its
+                   place, and its type and expression made once. *)
+                fun oneByOne ({groups, groupOf, wilds} : constants) =
+                  let
+                    val n = Vector.length rowsV
+                    val tested = Array.array (Vector.length groups, false)
+                    fun out i = case Vector.sub (groupOf, i) of SOME g => Array.sub (tested, g) | NONE => false
+                    fun next i = if i < n andalso out i then next (i + 1) else i
+                    val wilds = placed wilds
+                    (* the tests from the one of the row at first, each its
+                       constant and where it is, reversed; and where the
+                       value is none of them *)
+                    fun tests (first, made) =
+                      let
+                        val g = valOf (Vector.sub (groupOf, first))
+                        val {scon, slot, span, places} = Vector.sub (groups, g)
+                        val yes = tree (cols, merge (fn r => put (r, [PWild (span, noId)]), fn r => r) (placed places, wilds))
+                        val () = Array.update (tested, g, true)
+                        val made = (scon, slot, yes) :: made
+                        val first = next first
+                      in
+                        if first >= n then (made, failure)
+                        else if firstIndex (not o isWild) (#pats (Vector.sub (rowsV, first))) = SOME c
+                        then (spend (); tests (first, made))
+                        else (made, tree (cols, Vector.foldri (fn (i, r, rs) => if out i then rs else r :: rs) [] rowsV))
+                      end
+                    val (made, none) = tests (0, [])
+                  in
+                    List.foldl (fn ((sc, slot, yes), no) =>
+                                  let val t = sconTy (sc, slot)
+                                  in If (Prim ("poly_eq", SOME (eqTy t), [Var v, sconExpAt (sc, slot, t)]), yes, no) end)
+                               none made
+                  end
+                (* A column with a constant made through a function
+                   (`_overload ... via`, an IntInf.int) is split one constant
+                   at a time, by its rows: two such constants that differ may
+                   still be one value. *)
                 fun same q =
                   case q of
                     PScon (sc', slot', _, _) =>
@@ -645,11 +798,7 @@ struct
                   case q of
                     PScon (sc' as SString s, slot', _, _) => if literal (sc', slot') then SOME s else NONE
                   | _ => NONE
-                val strings =
-                  List.foldl (fn (r, acc) => case stringOf (cell r) of
-                                               SOME s => if List.exists (fn s' => s' = s) acc then acc else acc @ [s]
-                                             | NONE => acc) [] rows
-                fun everyString () =
+                fun everyString strings =
                   let
                     val rest = replace (cols, c, [])
                     fun branch s =
@@ -661,11 +810,22 @@ struct
                   in
                     Join (j, [], none, stringSwitch (v, List.map (fn s => (s, branch s)) strings, Jump (j, [])))
                   end
+                fun throughFunctions () =
+                  let
+                    val strings =
+                      List.foldl (fn (r, acc) => case stringOf (cell r) of
+                                                   SOME s => if List.exists (fn s' => s' = s) acc then acc else acc @ [s]
+                                                 | NONE => acc) [] rows
+                  in
+                    if List.length strings >= stringSwitchMin andalso Ty.equal (sconTy (sc, slot), Ty.string)
+                       andalso List.all (fn r => isWild (cell r) orelse isSome (stringOf (cell r))) rows
+                    then everyString strings
+                    else oneConstant ()
+                  end
               in
-                if List.length strings >= stringSwitchMin andalso Ty.equal (sconTy (sc, slot), Ty.string)
-                   andalso List.all (fn r => isWild (cell r) orelse isSome (stringOf (cell r))) rows
-                then everyString ()
-                else oneConstant ()
+                case groupConstants (List.map cell rows) of
+                  SOME cs => if manyStrings cs then stringCases cs else oneByOne cs
+                | NONE => throughFunctions ()
               end
         end
 
@@ -678,7 +838,9 @@ struct
         if List.exists hasOr pats then
           List.map (fn alt => {pats = alt, binds = [], rule = i}) (choices (List.map alternatives pats))
         else [{pats = pats, binds = [], rule = i}]
-      val tree = tree (vars, List.concat (List.tabulate (Vector.length joins, fn i => rowsOf (i, List.nth (rules, i)))))
+      (* the rows of the rules in their order, each rule's with its index *)
+      val tree = tree (vars, List.concat (List.rev (#2 (List.foldl (fn (rule, (i, made)) => (i + 1, rowsOf (i, rule) :: made))
+                                                                    (0, []) rules))))
     in
       Vector.foldr (fn ((j, params, body, _, _), k) => Join (j, params, body, k)) tree joins
     end
