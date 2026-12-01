@@ -8,7 +8,9 @@
    The first column of a matrix is indexed by its heads (an index, below),
    so that a specialisation costs the rows it keeps rather than every row:
    a match whose rules name N constructors or constants in their first
-   column is checked in steps that grow with N, not N^2. A match is bounded
+   column is checked in steps that grow with N, not N^2; a first column of
+   a tuple or a record is spread into its fields first (spread, below), so
+   that the index is of the first field's heads. A match is bounded
    by --match-work steps of the work done (a step a call, a row indexed, a
    row made and a pattern reduced), since usefulness is still exponential in
    the columns at worst. *)
@@ -336,6 +338,36 @@ struct
           in List.concat (List.map (fn x => List.map (fn t => x :: t) tails) xs) end
     in List.map (List.map simplify) (choices (List.map alternatives pats)) end
 
+  (* The rules' first column spread into its fields while it is a tuple's
+     or a record's (its one head HRec, a whole signature): each row's first
+     pattern replaced by its fields, or a wildcard by as many wildcards, as
+     the specialisation by HRec makes every row, in the rows' order. Done
+     once for the match, where usefulness would specialise every row
+     before a rule by HRec for each rule checked, so that the index is of a
+     column whose heads tell the rows apart (a match on pairs of
+     constructors: each rule checked in steps that grow with the rows of
+     its own heads). The arities spread, the first first, which unspread
+     makes a missing case whole again with, so that every warning and
+     witness is the one the unspread rules give. A row spread is a step. *)
+  fun spread (rules : spat list list list) : int list * spat list list list =
+    let
+      fun firstHead [] = NONE
+        | firstHead ((p :: _) :: rows) = (case headOf p of SOME h => SOME h | NONE => firstHead rows)
+        | firstHead ([] :: rows) = firstHead rows
+      fun row k (p :: rest) = (step (); (case p of Any => anys k | _ => subpats p) @ rest)
+        | row _ [] = []
+      fun go (rules, ks) =
+        case firstHead (List.concat rules) of
+          SOME (HRec k) => go (List.map (List.map (row k)) rules, k :: ks)
+        | _ => (List.rev ks, rules)
+    in go (rules, []) end
+  (* a vector of the spread columns made one of the columns before (the
+     fields of each spread put back into its record, the last spread first),
+     and the number of columns the spread makes of n *)
+  fun unspread (ks : int list, v : spat list) : spat list =
+    List.foldr (fn (k, v) => Rec (List.take (v, k)) :: List.drop (v, k)) v ks
+  fun columns (ks : int list, n : int) : int = List.foldl (fn (k, n) => n + k - 1) n ks
+
   (* A rule is redundant when none of its rows is useful with respect to the
      rows of the rules before it, which an index holds, a rule added after it
      is checked. *)
@@ -351,12 +383,12 @@ struct
   (* A match of rules (fn, case: exhaustive and irredundant; handle: irredundant only). *)
   fun checkMatch (pats : pat list, sp : Source.span, exhaustive : bool) : unit =
     let val () = startWork sp
-        val rules = List.map (fn p => rowsOf [p]) pats
+        val (ks, rules) = spread (List.map (fn p => rowsOf [p]) pats)
     in
       checkRedundant (rules, List.map spanOfPat pats);
       if exhaustive then
-        case missing (List.concat rules, 1) of
-          SOME v => Error.warn (sp, "match is not exhaustive (missing case: " ^ witnessString v ^ ")")
+        case missing (List.concat rules, columns (ks, 1)) of
+          SOME v => Error.warn (sp, "match is not exhaustive (missing case: " ^ witnessString (unspread (ks, v)) ^ ")")
         | NONE => ()
       else ()
     end
@@ -367,11 +399,11 @@ struct
       [] => ()
     | first :: _ =>
         let val () = startWork sp
-            val rules = List.map rowsOf clauses
+            val (ks, rules) = spread (List.map rowsOf clauses)
         in
           checkRedundant (rules, spans);
-          case missing (List.concat rules, List.length first) of
-            SOME v => Error.warn (sp, "match is not exhaustive (missing case: " ^ witnessString v ^ ")")
+          case missing (List.concat rules, columns (ks, List.length first)) of
+            SOME v => Error.warn (sp, "match is not exhaustive (missing case: " ^ witnessString (unspread (ks, v)) ^ ")")
           | NONE => ()
         end
 
