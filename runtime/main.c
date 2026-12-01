@@ -272,6 +272,9 @@ int main(int argc, char **argv) {
         vm->checked = checked;
         vm->jit = jit;
         vm->gc_verify = gc_verify;
+        /* --count as without --restore: the command line's, not the
+           image's; the counts go on from those the image was saved with */
+        vm->count = count;
         if (gc_log) heap_log_open(vm, gc_log);
         /* arguments after the file take the place of those the world was
            saved with (CommandLine.arguments), and after `--` even none: a

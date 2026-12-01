@@ -500,6 +500,9 @@ int main(int argc, char **argv) {
             vm->progname = n;
         }
         vm->gc_verify = o.gc_verify;
+        /* --count is the command line's on a restore, as runevm's
+           (runtime/main.c); a fork's child keeps its parent's */
+        if (!child) vm->count = o.count;
         if (o.gc_log && !child) heap_log_open(vm, o.gc_log);
         vm->callback_loop = vm_callback_loop;
         rune_enter(vm, code);
