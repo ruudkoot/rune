@@ -1951,7 +1951,6 @@ check-scale: $(SCALE_TOOLS)
 	$(RUNE_TEST) --tier check-scale
 scale-nightly: $(SCALE_TOOLS)
 	$(RUNE_TEST) --tier scale-nightly
-check-tools: bin/rune-lsp-oracle.rbc
 
 # Deterministic budgets on what `runevm --count` reports, for benchmark
 # programs, the compiler's compiles (hello, the bootstrap, programs that

@@ -21,14 +21,14 @@
    whole count held too; the rest are nightly (`make scale-nightly`), where
    their other stages are held, and where a listed stage that no longer
    grows fails, so that the list shrinks as the milestones land. A row
-   `SHAPE PATH fails MILESTONE` says the compile at 8,000 stops on a budget
-   until then. The nightly also compiles every shape at 100,000 under a
-   stack of 64 MiB, and runs it (`SHAPE big all MILESTONE` lists the shapes
-   expected to fail there; they are not run). The shapes all of whose
-   constructors carry an argument go to 65,536 there, the most the
-   bytecode's tags hold for them (D10). `make check` also compiles every
-   shape at 50 on every path and runs what it makes: the guard's own
-   machinery, held to work. *)
+   `SHAPE PATH fails MILESTONE` says the compile at 8,000 stops on a budget,
+   or takes more than 900 s, until then. The nightly also compiles every
+   shape at 100,000 under a stack of 64 MiB, and runs it (`SHAPE big all
+   MILESTONE` lists the shapes expected to fail there; they are not run).
+   The shapes all of whose constructors carry an argument go to 65,536
+   there, the most the bytecode's tags hold for them (D10). `make check`
+   also compiles every shape at 50 on every path and runs what it makes:
+   the guard's own machinery, held to work. *)
 structure Scale =
 struct
   open Sh
@@ -56,6 +56,10 @@ struct
      constructors that carry an argument (D10) *)
   fun bigN shape = if List.exists (fn s => s = shape) ["args", "eqargs", "sigopen"] then 65536 else 100000
   val bigStack = "67108864"
+  (* the seconds a compile may take: one that is listed to stop at 8,000
+     stops there, or by then, and one that no longer stops takes seconds *)
+  val slow = 7200
+  val stops = 900
   val heapLimit = "6000000000"
 
   fun fail s = say ("FAIL " ^ s ^ "\n")
@@ -213,7 +217,7 @@ struct
 
   (* a compile of SHAPE at N on a path, in dir: its stages' counts, and the
      bytecode it made, if any. A failure raises Stop with what it said *)
-  fun measure {dir, shape, path, n, stack} : (string * (int * int)) list * string option =
+  fun measure {dir, shape, path, n, stack, limit} : (string * (int * int)) list * string option =
     let
       val prog = generate (dir, shape, n)
       val stem = dir ^ "/" ^ path ^ "-" ^ Int.toString n
@@ -234,7 +238,7 @@ struct
         Compile flags =>
           let
             val status = run ([vm, "--count", "--heap-limit", heapLimit] @ stackArgs
-                              @ ["bin/rune.rbc", "--lib", "lib", "--pass-stats=count"] @ flags @ ["-o", stem ^ ".rbc", prog], 7200)
+                              @ ["bin/rune.rbc", "--lib", "lib", "--pass-stats=count"] @ flags @ ["-o", stem ^ ".rbc", prog], limit)
           in
             if status <> 0 then failed ("the compile", status) else (stagesOf (stem ^ ".err"), SOME (stem ^ ".rbc"))
           end
@@ -242,7 +246,7 @@ struct
           let
             fun session files =
               run ([vm, "--count", "--heap-limit", heapLimit, "--heap-size", "67108864", "--restore", "bin/rune-repl.img", "--",
-                    "-q", "--no-init"] @ files @ ["-e", "val () = ()"], 7200)
+                    "-q", "--no-init"] @ files @ ["-e", "val () = ()"], limit)
             val status = session []
             val () = if status <> 0 then failed ("the empty session", status) else ()
             val (i0, b0) = countLine (stem ^ ".err")
@@ -263,7 +267,7 @@ struct
             val () = write (d ^ "/one.tsv", "leaf-comment\t1\tLAST\tappend\n")
             val status = run ([vm, "--count", "--heap-limit", heapLimit, "bin/rune-lsp-oracle.rbc", "--lib", fromRoot "lib",
                                "--build", d ^ "/prog.build", "--scenarios", d ^ "/one.tsv", "--out", d ^ "/out.jsonl", "--no-fresh"],
-                              7200)
+                              limit)
             val () = if status <> 0 then failed ("the oracle", status) else ()
             val checks = checksOf (d ^ "/out.jsonl")
           in
@@ -304,10 +308,11 @@ struct
       val dir = run ^ "/scale/" ^ shape ^ "-" ^ path
       val () = (rmTree dir; mkdirs dir)
       val fails = List.find (fn r => #stage r = "fails") mine
-      val (s1, _) = measure {dir = dir, shape = shape, path = path, n = small, stack = NONE}
+      val (s1, _) = measure {dir = dir, shape = shape, path = path, n = small, stack = NONE, limit = slow}
       (* the stages at 8,000, or NONE where the compile stops as listed *)
       val at8 =
-        SOME (#1 (measure {dir = dir, shape = shape, path = path, n = large, stack = NONE}))
+        SOME (#1 (measure {dir = dir, shape = shape, path = path, n = large, stack = NONE,
+                       limit = if isSome fails then stops else slow}))
         handle Stop msg =>
           case fails of
             SOME r => (say ("ok   " ^ shape ^ " " ^ path ^ ": the compile at " ^ Int.toString large ^ " stops, as listed until "
@@ -322,8 +327,10 @@ struct
                 ^ "): take its line fails out of " ^ expectedFile ^ ", and list what grows")
       | (SOME s4, NONE) =>
           let
-            (* the whole count is held where no stage is listed *)
-            val held = List.filter (fn (name, _) => name <> "total" orelse null mine) s4
+            (* a compile's whole count is held where no stage is listed;
+               the REPL's is its stage *)
+            val compiles = case wayOf path of Compile _ => true | _ => false
+            val held = List.filter (fn (name, _) => name <> "total" orelse null mine orelse not compiles) s4
             fun one (name, (i4, b4)) =
               let
                 val (i1, b1) = case List.find (fn (s, _) => s = name) s1 of SOME (_, c) => c | NONE => (0, 0)
@@ -364,7 +371,7 @@ struct
       | NONE =>
           let
             val () = (rmTree dir; mkdirs dir)
-            val (_, rbc) = measure {dir = dir, shape = shape, path = "O1", n = n, stack = SOME bigStack}
+            val (_, rbc) = measure {dir = dir, shape = shape, path = "O1", n = n, stack = SOME bigStack, limit = slow}
           in
             runs {dir = dir, shape = shape, n = n, rbc = valOf rbc, stack = SOME bigStack};
             say ("ok   " ^ shape ^ " at " ^ Int.toString n ^ "\n")
@@ -379,7 +386,7 @@ struct
       val dir = run ^ "/scale/" ^ shape ^ "-smoke"
       val () = (rmTree dir; mkdirs dir)
       fun one (path, _) =
-        let val (stages, rbc) = measure {dir = dir, shape = shape, path = path, n = tiny, stack = NONE}
+        let val (stages, rbc) = measure {dir = dir, shape = shape, path = path, n = tiny, stack = NONE, limit = 600}
         in
           if null stages then fail (shape ^ " on " ^ path ^ ": no stage counted") else ();
           case rbc of SOME f => runs {dir = dir, shape = shape, n = tiny, rbc = f, stack = NONE} | NONE => ()

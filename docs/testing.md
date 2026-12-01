@@ -1677,7 +1677,8 @@ stage of less than a million instructions and bytes at 8,000 is not held.
 
 `tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
 path, stage and the milestone of the roadmap that fixes it -- and, as the
-stage `fails`, a path whose compile at 8,000 stops on a budget. A shape
+stage `fails`, a path whose compile at 8,000 stops on a budget (given 900
+seconds, past which it counts as stopped). A shape
 and path none of whose stages is listed is in `make check`, its whole
 count held too; the rest are in the tier `nightly`, which holds their
 other stages and fails where a listed stage no longer grows, so that a
