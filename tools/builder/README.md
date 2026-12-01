@@ -35,7 +35,7 @@ host observations, builds, transport and compression.
 | `check-windows-imports` | Shared system-DLL admission for the stack and register VMs |
 | `record-vm-build` | Selected VM, source/flags/dependency identities needed for relinking |
 | `package-runtime` | Verified runtime material, dependency notices/source archive and SML relinking entrypoints |
-| `make-dist` | Linux/Windows archives, bounded ELF/PE admission, canonical icon and standalone format self-test |
+| `make-dist` | Linux/Windows archives (including `rhc`, its Haskell 98 library and snapshot), build-artifact exclusion, bounded ELF/PE admission, canonical icon and standalone format self-test |
 | `package-lsp` | Private VS Code server/Basis staging, Git-derived manifest version and VSIX publication to disk |
 | `setup-mlton` | Pinned MLton source preparation and its checked 606-file compiler source list |
 | `relink` | Reconfigure and rebuild the retained runtime material in a writable location |
