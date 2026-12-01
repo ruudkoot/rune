@@ -1691,6 +1691,16 @@ there until then, and is not run. `make check` also compiles every shape
 at 50 on every path, and runs what it makes, which holds the guard's
 machinery to working (`scale/SHAPE/smoke`).
 
+A change that must leave what the compiler makes as it was -- each fix of
+the roadmap's milestones but those that change it on purpose -- holds it so
+with `scripts/gate.sh`: run with the parent commit's compiler and with the
+changed one, in the same tree, it records the bytecode, exit status and
+diagnostics of every compile of `tests/lang`, `tests/errors`, the Basis
+Library suite, `tests/ir` (at `--lint=3`) and the other directories of
+programs, the unit files of the programs with a datatype compiled in units,
+and the bootstrap's, at lint 0 and 2 and in units; the two files must be
+the same (`cmp`).
+
 ## An instrumented VM
 
 A build that changes what the VM does per object, for an experiment, keeps
