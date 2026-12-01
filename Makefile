@@ -1939,6 +1939,20 @@ test-laws-hosts: $(RUNEDOC) FORCE bin/rune-test bin/rune-laws-hosts
 test-opt: $(RUNEOPT) $(RUNE) vm build/librune.a bin/rune.stack.rbc bin/runedoc.stack.rbc bin/rune-native-check bin/rune-test
 	RUNEOPT=$(RUNEOPT) $(RUNE_TEST) --tier test-opt
 
+# The scaling guard (tests/runner/scale.sml; docs/testing.md, The scaling
+# guard): each shape of big datatype and match compiled at 2,000 and 8,000
+# on each path, each stage's instructions and bytes held to growing less
+# than six times. check-scale, part of make check, takes the shapes and
+# paths tests/scale/expected.tsv lists no stage of, and the guard's own
+# machinery at 50; scale-nightly the rest, and every shape at 100,000.
+.PHONY: check-scale scale-nightly
+SCALE_TOOLS := $(RUNE) vm bin/rune-test bin/rune-generate bin/rune-repl.img bin/rune-lsp-oracle.rbc
+check-scale: $(SCALE_TOOLS)
+	$(RUNE_TEST) --tier check-scale
+scale-nightly: $(SCALE_TOOLS)
+	$(RUNE_TEST) --tier scale-nightly
+check-tools: bin/rune-lsp-oracle.rbc
+
 # Deterministic budgets on what `runevm --count` reports, for benchmark
 # programs, the compiler's compiles (hello, the bootstrap, programs that
 # scale the module language) and runedoc (bin/rune-budget; --update
@@ -2240,7 +2254,7 @@ RUNNER_SRCS := tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \
                tests/runner/hsmeta.sml tests/runner/hsgen.sml tests/runner/hsreduce.sml tests/runner/hsinterp.sml tests/runner/hsdesugar.sml tests/runner/hssimplify.sml tests/runner/hsperf.sml tests/runner/hslint.sml tests/runner/hssource.sml tests/runner/hscorpus.sml \
                tests/runner/hsoracles.sml tests/runner/hsrhccorpus.sml tests/runner/hslazyports.sml tests/runner/hscorpusrun.sml tests/runner/hssimplifyfigures.sml tests/runner/hssnapshot.sml tests/runner/hsiface.sml tests/runner/hschecks.sml tests/runner/hsunits.sml \
-               tests/runner/main.sml
+               tests/runner/scale.sml tests/runner/main.sml
 bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
                    $(wildcard lib/test/runner/*.sml lib/test/unit/*.sml lib/test/property/*.sml lib/random/*.sml lib/terminal/*.sml lib/json/*.sml lib/digest/*.sml)
 	$(RUNE) --library test/runner --library json --library digest --library test/unit $(RUNNER_SRCS) -o $@
