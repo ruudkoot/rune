@@ -102,9 +102,17 @@ src=$root/runtime/$arch/runevm
 
 bindir=$prefix/bin
 libdir=$prefix/lib/rune
+rhclibdir=$prefix/lib/rhc
+[ -d "$libdir" ] && chmod -R u+w "$libdir"
 rm -rf "$libdir"
+[ -d "$rhclibdir" ] && chmod -R u+w "$rhclibdir"
+rm -rf "$rhclibdir"
 mkdir -p "$bindir" "$libdir"
 cp -R "$root/lib/rune/." "$libdir/"
+if [ -d "$root/lib/rhc" ]; then
+  mkdir -p "$rhclibdir"
+  cp -R "$root/lib/rhc/." "$rhclibdir/"
+fi
 cp "$src" "$bindir/runevm"
 chmod 755 "$bindir/runevm"
 
@@ -124,9 +132,20 @@ if [ -f "$libdir/runeffi.rbc" ]; then
     'exec "$d/runevm" "$d/../lib/rune/runeffi.rbc" "$@"' > "$bindir/runeffi"
   chmod 755 "$bindir/runeffi"
 fi
+if [ -f "$rhclibdir/rhc.rbc" ]; then
+  printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
+    'if [ -d "$d/../lib/rhc/rhc.layer" ]; then' \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" --snapshot \"\$d/../lib/rhc/rhc.layer\" \"\$@\"" \
+    'fi' \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" \"\$@\"" \
+    > "$bindir/rhc"
+  chmod 755 "$bindir/rhc"
+fi
 
 tmp=$(mktemp)
-find "$bindir" "$libdir" -type f ! -name DISTMANIFEST | while IFS= read -r file; do
+set -- "$bindir" "$libdir"
+[ -d "$rhclibdir" ] && set -- "$@" "$rhclibdir"
+find "$@" -type f ! -name DISTMANIFEST | while IFS= read -r file; do
   case "$file" in
     "$prefix"/*) printf '%s\n' "${file#"$prefix"/}" ;;
   esac
