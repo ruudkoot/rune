@@ -556,7 +556,7 @@ struct
                   Ty.Con (s, _, _) => if isSome (Ty.datatypeOf s) then s else bug ("a case of what has type " ^ Ty.toString t)
                 | _ => bug ("a case of what has type " ^ Ty.toString t)
               val tags = case Ty.datatypeOf stamp of
-                           SOME {cons, ...} => List.tabulate (Vector.length cons, fn tag => tag)
+                           SOME (info as {cons, ...}) => List.tabulate (Vector.length cons, fn i => Ty.tagAt (info, i))
                          | NONE => []
               fun arm (tag, e) =
                 (if List.exists (fn u => u = tag) tags then ()

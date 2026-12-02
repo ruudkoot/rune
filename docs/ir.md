@@ -985,8 +985,10 @@ program written by hand. The grammar is at the head of
   datatype, or a type without constructors, that is not built in is
   declared at the head, with the arguments it takes, and the reader refuses
   a type given another number of them. A datatype's constructors are
-  written by tag, from 0 in order, `(datatype t () (0 "A") (1 "B" : int))`,
-  and the reader refuses them otherwise, since `Ty` keeps them by tag.
+  written in the order of their tags, `(datatype t () (0 "A") (1 "B" : int))`,
+  and the reader refuses them out of order, since `Ty` keeps them by tag; a
+  tag may be left out (a test of a tag past what the bytecode holds), and
+  `Ty` then keeps each one's tag beside them and finds one by halving.
 * A constant of the type its kind gives it is written bare; others as
   `(0w5 : word8)`.
 * A type of more than `MidText.bigType` (1000) nodes as a tree is declared
