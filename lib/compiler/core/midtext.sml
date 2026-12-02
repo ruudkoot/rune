@@ -407,6 +407,16 @@ struct
           NUM s => (case Int.fromString s of SOME i => i | NONE => fail "a number")
         | _ => fail "a number"
       fun str () = case next () of STR s => s | _ => fail "a string"
+      (* a constructor's tag, of one with an argument (boxed) or not: one
+         the loaders take, whatever front end numbered it (big-adts D10:
+         rhc numbers in the declaration's order) *)
+      fun tagUpTo (most : int, what : string) : int =
+        let val t = int ()
+        in
+          if t >= 0 andalso t <= most then t
+          else raise Syntax ("expected a tag of " ^ what ^ ", 0 to " ^ Int.toString most ^ ", not " ^ Int.toString t ^ where' ())
+        end
+      fun boxedTag () = tagUpTo (Types.maxBoxedTag, "a constructor with an argument")
 
       (* names to stamps *)
       val names : int StringMap.map ref = ref StringMap.empty
@@ -606,7 +616,9 @@ struct
         | LP =>
             (case next () of
                RP => Unit
-             | ID "con0" => let val tag = int () val () = eat COLON val t = valueTy () in eat RP; Con0 (tag, t) end
+             | ID "con0" =>
+                 let val tag = tagUpTo (Types.maxImmediateTag, "a nullary constructor") val () = eat COLON val t = valueTy ()
+                 in eat RP; Con0 (tag, t) end
              | t =>
                  let
                    val c = case t of
@@ -637,8 +649,8 @@ struct
                       let val p = id () val xs = atomsUntil COLON val () = eat COLON in Prim (p, valueTy (), xs) end
                   | "tuple" => Tuple (atomsUntil RP)
                   | "select" => let val i = int () in Select (i, atom ()) end
-                  | "con" => let val tag = int () val a = atom () val () = eat COLON in Con (tag, valueTy (), a) end
-                  | "decon" => let val tag = int () val a = atom () val () = eat COLON in Decon (tag, valueTy (), a) end
+                  | "con" => let val tag = boxedTag () val a = atom () val () = eat COLON in Con (tag, valueTy (), a) end
+                  | "decon" => let val tag = boxedTag () val a = atom () val () = eat COLON in Decon (tag, valueTy (), a) end
                   | "tag" => ConTag (atom ())
                   | "newexn" => NewExn (str ())
                   | "builtinexn" => BuiltinExn (int ())
