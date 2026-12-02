@@ -1091,8 +1091,15 @@ inlined function frames agree across optimization levels.
   -- and the first row whose patterns are all wild matches. No value is
   tested twice on a way through, and where the rows name every
   constructor of a datatype the last one is what is left, untested
-  (decision D14). A column of strings written as constants, where it
-  names six or more, is split by all of them at once: the value is found
+  (decision D14). A column is split in one walk over its rows, each
+  constructor's or constant's rows found by its tag or value, the wild
+  rows going into every branch
+  ([plans/performance/big-adts.md](plans/performance/big-adts.md), M4); a
+  column with a constant made through a function (`_overload ... via`, an
+  `IntInf.int`) is split one constant at a time, by every row, since two
+  such constants that differ may still be one value. A column of strings
+  written as constants, where it names six or more, is split by all of
+  them at once: the value is found
   by its length (`string_size`, tests of `imm_eq`, halved by `int_lt` where
   there are many lengths), then compared with each string of that length,
   or, where they are eight or more, told apart by the character at the
