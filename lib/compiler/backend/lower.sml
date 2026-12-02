@@ -98,6 +98,15 @@ struct
   val () = CompilerState.refRoot ("Lower.virtuals", virtuals, IntTable.copy)
 
   val int32Max : IntInf.int = IntInf.fromInt 1073741823
+
+  (* A test of many tags (D5 B; big-adts M9): from caseTableMin arms a
+     Switch whose table has up to caseHoles slots an arm, the holes the
+     default's; where none fits, a halving of the tags down to caseLeafMax
+     arms (searchOf). Below caseTableMin, a Switch of about four slots an
+     arm, or a test of each arm in turn, as before. *)
+  val caseTableMin = 32
+  val caseHoles = 8
+  val caseLeafMax = 4
   val int32Min : IntInf.int = IntInf.fromInt ~1073741824
 
   (* The free variables of e, those in bound left out, added to acc; each
@@ -806,7 +815,7 @@ struct
         let
           val top = hd tops
         in
-          if n >= 3 andalso top < 4 * n + 8 then
+          if n >= 3 andalso top < 4 * n + 8 orelse n >= caseTableMin andalso top < caseHoles * n + 8 then
             let
               val (tested, default) =
                 case d of
@@ -819,6 +828,7 @@ struct
               List.app (fn ((_, e), l) => (start (b, l, []); exp (b, e, cx))) ls;
               start (b, ld, []); exp (b, default, cx)
             end
+          else if n >= caseTableMin then searchOf (b, cx, v, arms, n, d)
           else
             let
               val lt = newLabel b
@@ -829,6 +839,51 @@ struct
               start (b, lf, []); caseFrom (b, cx, v, rest, n - 1, tl tops, d)
             end
         end
+
+  (* The tags of many arms that no table fits (D5 B): found by halving on
+     the tag (ConTag, int_lt), the arms sorted by it, down to caseLeafMax,
+     each tested then (IfTag); the default once, in a block each leaf goes
+     to. With no default every tag is an arm's: a leaf's last arm is where
+     its others are not, since the halving has left it no other tag. *)
+  and searchOf (b, cx, v : L.var, arms : (int * M.exp) list, n : int, d : M.exp option) =
+    let
+      val sorted = Types.sortBy (fn ((s, _), (t, _)) => s < t) arms
+      val tag = defAs (b, L.ConTag v, L.RInt)
+      val ld = newLabel b
+      fun leaf arms =
+        case (arms, d) of
+          ([(_, e)], NONE) => exp (b, e, cx)
+        | ([], _) => finish (b, L.Goto (ld, []))
+        | ((t, e) :: rest, _) =>
+            let
+              val lt = newLabel b
+              val lf = newLabel b
+            in
+              finish (b, L.IfTag (v, t, lt, lf));
+              start (b, lt, []); exp (b, e, cx);
+              start (b, lf, []); leaf rest
+            end
+      fun halve (arms, n) =
+        if n <= caseLeafMax then leaf arms
+        else
+          let
+            val h = n div 2
+            val (low, high) = (List.take (arms, h), List.drop (arms, h))
+            val k = defAs (b, L.Const (Literal.CInt (IntInf.fromInt (#1 (hd high)))), L.RInt)
+            val c = defAs (b, L.Prim ("int_lt", [tag, k]), repOfTy Ty.bool)
+            val l1 = newLabel b
+            val l2 = newLabel b
+          in
+            finish (b, L.If (c, l1, l2));
+            start (b, l1, []); halve (low, h);
+            start (b, l2, []); halve (high, n - h)
+          end
+    in
+      halve (sorted, n);
+      case d of
+        SOME e => (start (b, ld, []); exp (b, e, cx))
+      | NONE => ()
+    end
 
   (* a return of a function that returns its datatype in globals: the
      constructor's tag, its argument in the globals *)

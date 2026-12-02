@@ -1335,7 +1335,12 @@ leaves implicit is explicit.
   point's; an `If` two blocks; a `Case` an `IfTag` for each arm, each in
   the else of the one before, but that three arms or more -- from the
   first, or from one after it -- are one `Switch` where the highest of
-  their tags is no more than about four times their number. A `Case` with
+  their tags is no more than about four times their number; from 32 arms,
+  one where it is no more than about eight times (its holes the
+  default's), and else a halving on the tag (`ConTag`, `int_lt`) down to
+  four tested in turn, the default one block the misses go to
+  ([plans/performance/big-adts.md](plans/performance/big-adts.md), M9,
+  decision D5 B). A `Case` with
   no default is where the value has its last arm's tag, where the others
   are not. A `Case` of an int or a char (its variable's type, as `Lower`
   meets its binder, or a global's) is a `SwitchInt` where three values or
