@@ -1274,13 +1274,8 @@ struct
      name's realisation, realised *)
   fun instance (phi : realisation, c : tycon, c' : tycon) : unit =
     ((case IntMap.find (!Ty.datatypes, #stamp c) of
-        SOME {params, cons} =>
-          (Ty.extras := Ty.Unknown;
-           Ty.datatypes := IntMap.insert (!Ty.datatypes, #stamp c',
-                                          {params = params,
-                                           cons = List.map (fn (t, n, a) =>
-                                                               (t, n, Option.map (fn Ty.FromElab x => Ty.FromElab (realize (phi, x))
-                                                                                   | d => d) a)) cons});
+        SOME info =>
+          (Ty.bindInfo (#stamp c', Ty.mapArgs (fn Ty.FromElab x => Ty.FromElab (realize (phi, x)) | d => d) info);
            Ty.pinLayout (#stamp c', Ty.elabLayout (#stamp c)))
       | NONE =>
           (* all a static layer read alone says of how it lies *)

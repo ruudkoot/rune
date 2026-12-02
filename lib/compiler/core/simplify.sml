@@ -246,8 +246,8 @@ struct
       Ty.Con (stamp, _, _) =>
         List.exists (fn c => stamp = #stamp c) [Types.intTycon, Types.wordTycon, Types.charTycon, Types.boolTycon]
         orelse (case Ty.datatypeOf stamp of
-                  SOME {cons = cons as _ :: _, ...} => List.all (fn (_, _, arg) => not (isSome arg)) cons
-                | _ => false)
+                  SOME {cons, withArg, ...} => Vector.length cons > 0 andalso not withArg
+                | NONE => false)
     | _ => false
 
   (* Whether a type's values are compared by identity: a ref, an array,
@@ -325,12 +325,12 @@ struct
     case Ty.view t of
       Ty.Con (stamp, _, args) =>
         (case Ty.datatypeOf stamp of
-           SOME {params, cons = cons as _ :: _} =>
-             if List.length params <> List.length args then NONE
+           SOME (info as {params, cons, ...}) =>
+             if Vector.length cons = 0 orelse List.length params <> List.length args then NONE
              else
                let val s = ListPair.foldl (fn (p, a, m) => IntMap.insert (m, p, a)) IntMap.empty (params, args)
-               in SOME (List.map (fn (tag, _, arg) => (tag, Option.map (Ty.subst s) arg)) cons) end
-         | _ => NONE)
+               in SOME (List.map (fn (tag, _, arg) => (tag, Option.map (Ty.subst s) arg)) (Ty.consOf info)) end
+         | NONE => NONE)
     | _ => NONE
 
   datatype eqKind = EqPrim of string | EqTrue | EqFun | EqTuple of Ty.ty list
@@ -979,8 +979,9 @@ struct
                  else
                    (case Ty.datatypeOf stamp of
                       SOME {cons, ...} =>
-                        (case List.filter (fn (tag, _, _) => not (List.exists (fn u => u = tag) ts)) cons of
-                           [(tag, _, _)] => SOME tag
+                        (case Vector.foldri (fn (tag, _, left) =>
+                                                if List.exists (fn u => u = tag) ts then left else tag :: left) [] cons of
+                           [tag] => SOME tag
                          | _ => NONE)
                     | NONE => NONE)
              | _ => NONE)

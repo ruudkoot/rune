@@ -1,0 +1,7 @@
+(* fail: expected the constructor of tag 1 *)
+(* A datatype's constructors are written by tag, from 0 in order, which is
+   how Ty keeps them (a vector by tag, big-adts D3 B): the reader refuses
+   them otherwise. *)
+(datatype shape () (0 "Dot") (2 "Box" : int * int))
+(val g1 : shape
+  (return (con0 0 : shape)))

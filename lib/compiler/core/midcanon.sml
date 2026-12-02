@@ -126,8 +126,12 @@ struct
         else
           (IntTable.insert (seen, s, ());
            case Ty.datatypeOf s of
-             SOME info => (found := (s, info) :: !found;
-                           List.app (fn (_, _, a) => Option.app (ignore o visitTy) a) (#cons info))
+             SOME (info as {params, ...}) =>
+               let val cons = Ty.consOf info
+               in
+                 found := (s, {params = params, cons = cons}) :: !found;
+                 List.app (fn (_, _, a) => Option.app (ignore o visitTy) a) cons
+               end
            | NONE => ())
       (* visit is called again for a node met again, and does nothing *)
       and visitTy t = renameTy {tycon = fn c => (visit c; c), tvar = fn v => v} t
@@ -212,10 +216,10 @@ struct
         | (s, y) :: rest =>
             (met := rest;
              case Ty.datatypeOf s of
-               SOME {params = ps, cons} =>
+               SOME (info as {params = ps, ...}) =>
                  let
                    val ps' = List.map tvar ps
-                   val cons' = List.map (fn (tag, n, a) => (tag, n, Option.map ty a)) cons
+                   val cons' = List.map (fn (tag, n, a) => (tag, n, Option.map ty a)) (Ty.consOf info)
                  in entered := (y, {params = ps', cons = cons'}) :: !entered end
              | NONE => ();
              (* its fixed layout, and whether it is open *)
@@ -346,14 +350,14 @@ struct
         | (s, s') :: rest =>
             (met := rest;
              case (Ty.datatypeOf s, Ty.datatypeOf s') of
-               (SOME {params = ps, cons}, SOME {params = ps', cons = cons'}) =>
+               (SOME (info as {params = ps, ...}), SOME (info' as {params = ps', ...})) =>
                  (lists tvar (ps, ps');
                   lists (fn ((tag, n, a), (tag', n', a')) =>
                            (same (tag, tag') "a constructor's tag changed"; same (n, n') "a constructor's name changed";
                             case (a, a') of
                               (SOME t, SOME t') => ty (t, t')
                             | (NONE, NONE) => ()
-                            | _ => bug ("constructor " ^ n ^ "'s argument came or went"))) (cons, cons'))
+                            | _ => bug ("constructor " ^ n ^ "'s argument came or went"))) (Ty.consOf info, Ty.consOf info'))
              | (NONE, NONE) => ()
              | _ => bug ("the datatype of type name " ^ Int.toString s ^ " not entered again as " ^ Int.toString s');
              if IntMap.find (!Ty.pinned, s) = IntMap.find (!Ty.pinned, s') then ()
