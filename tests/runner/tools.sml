@@ -1368,9 +1368,9 @@ struct
          (0, _) => fail "tags: a datatype of 65,537 constructors with an argument was taken"
        | (_, [l]) => if String.isSubstring refused l then () else fail ("tags: refused otherwise: " ^ l)
        | (_, ls) => fail ("tags: refused with " ^ Int.toString (List.length ls) ^ " lines, not one: " ^ String.concatWith " / " ls));
-      mid ("boxed", "(datatype big () (65536 \"Big\" : int))\n(val gmain : big (return (con 65536 1 : big)))\n",
+      mid ("boxed", "(datatype big () (0 \"A\") (1 \"B\" : int))\n(val gmain : big (return (con 65536 1 : big)))\n",
            "a tag of a constructor with an argument, 0 to 65535, not 65536");
-      mid ("nullary", "(datatype big () (1073741824 \"Big\"))\n(val gmain : big (return (con0 1073741824 : big)))\n",
+      mid ("nullary", "(datatype big () (0 \"A\") (1 \"B\" : int))\n(val gmain : big (return (con0 1073741824 : big)))\n",
            "a tag of a nullary constructor, 0 to 1073741823, not 1073741824")
     end
 
