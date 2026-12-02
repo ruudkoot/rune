@@ -1079,9 +1079,56 @@ struct
 
   (* ---- the program ---- *)
 
-  (* The ids of the functions known calls call, now that each has one. *)
+  (* A tag the loaders take (big-adts, defect 1): an operand of the
+     bytecode holds a constructor's tag in 16 bits, and an object's header a
+     boxed one (runtime/value.h), and a SWITCH's table has at most 1,000,000
+     entries, so a program that names a constructor past the 65,536th of a
+     datatype would be refused where it is loaded. It is refused here, where
+     its code is made: resolve, which sees every instruction, notes a tag
+     past them, and checkTags says where, at the place that names it. *)
+  val maxTag = 65535
+  val maxSwitch = 1000000
+  fun checkTags (f : L.func) : L.func =
+    let
+      fun refuse (sp, msg) = Error.error (getOpt (sp, Source.noSpan), msg)
+      fun tag (sp, t) =
+        if t <= maxTag then ()
+        else refuse (sp, "constructor tag " ^ Int.toString t ^ " is past " ^ Int.toString maxTag
+                         ^ ", the largest the bytecode holds: a datatype of more than 65,536 constructors cannot name this one")
+      fun instr (L.At ((sp, _) : L.pos), _) = SOME sp
+        | instr (L.Def (_, oper), sp) =
+            ((case oper of
+                L.Con0 t => tag (sp, t)
+              | L.Con (t, _) => tag (sp, t)
+              | L.Decon (t, _) => tag (sp, t)
+              | L.Field (t, _, _) => tag (sp, t)
+              | _ => ());
+             sp)
+        | instr (_, sp) = sp
+      fun block ({instrs, transfer, ...} : L.block, sp) =
+        let val sp = List.foldl instr sp instrs
+        in
+          (case transfer of
+             L.IfTag (_, t, _, _) => tag (sp, t)
+           | L.Switch (_, cases, _) =>
+               List.app (fn (t, _) =>
+                           if t < maxSwitch then ()
+                           else refuse (sp, "a case on constructor tag " ^ Int.toString t ^ " is past the bytecode's table of "
+                                            ^ Int.toString maxSwitch ^ " cases")) cases
+           | _ => ());
+          sp
+        end
+    in
+      ignore (List.foldl block (#pos f) (#blocks f));
+      f
+    end
+
+  (* The ids of the functions known calls call, now that each has one; and
+     the tags f names held to the loaders' (checkTags) *)
   fun resolve (f : L.func) : L.func =
     let
+      val past = ref false
+      fun tag t = if t > maxTag then past := true else ()
       fun fid g =
         case IntMap.find (!globalFids, g) of
           SOME i => i
@@ -1094,14 +1141,23 @@ struct
                   let val i = !nextFuncId + IntMap.numItems (!imported)
                   in imported := IntMap.insert (!imported, g, i); i end
       fun instr (L.Def (x, L.CallK (g, vs))) = L.Def (x, L.CallK (fid g, vs))
+        | instr (i as L.Def (_, L.Con0 t)) = (tag t; i)
+        | instr (i as L.Def (_, L.Con (t, _))) = (tag t; i)
+        | instr (i as L.Def (_, L.Decon (t, _))) = (tag t; i)
+        | instr (i as L.Def (_, L.Field (t, _, _))) = (tag t; i)
         | instr i = i
       fun block ({label, params, instrs, transfer} : L.block) : L.block =
         {label = label, params = params, instrs = List.map instr instrs,
-         transfer = case transfer of L.TailCallK (g, vs) => L.TailCallK (fid g, vs) | t => t}
+         transfer = case transfer of
+                      L.TailCallK (g, vs) => L.TailCallK (fid g, vs)
+                    | t as L.IfTag (_, k, _, _) => (tag k; t)
+                    | t as L.Switch (_, cases, _) => (List.app (fn (k, _) => if k >= maxSwitch then past := true else ()) cases; t)
+                    | t => t}
       val {id, name, params, ncaptured, nvars, blocks, pos, reps, result, captures} = f
+      val f' = {id = id, name = name, params = params, ncaptured = ncaptured, nvars = nvars, blocks = List.map block blocks,
+                pos = pos, reps = reps, result = result, captures = captures}
     in
-      {id = id, name = name, params = params, ncaptured = ncaptured, nvars = nvars, blocks = List.map block blocks,
-       pos = pos, reps = reps, result = result, captures = captures}
+      if !past then checkTags f' else f'
     end
 
   (* What each closure of f captures holds: what the function that makes it

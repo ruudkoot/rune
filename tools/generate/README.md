@@ -21,6 +21,7 @@ version, host provisioning and installation adapters remain independent.
 | `rewrite-HOST [SETTINGS] FILE` | Standalone source rewriting; settings: --table, --typed, --consts, --ctypes, --ambiguous |
 | `mlton-prims [SETTINGS] TABLE` / `polyml-order BUILD.sml` | Primitive families / Poly/ML library source order |
 | `perf KIND PARAMS...` | Module-language performance inputs, including signatures, sharing and nested functors |
+| `adt SHAPE N [live] [--lang haskell [--deriving CLASSES] [--ghc]]` / `adt drive-KIND N` | Programs of big datatypes and matches for the scaling guard (`tests/scale`): the shapes, their live forms, the dispatch drivers, and the Haskell forms for rhc |
 | `fxp` | The fixed XML input, preserving the original binary64 LCG and recursive length output |
 | `entities` / `digest-vectors` | Named HTML references / independently established cryptographic vectors |
 | `unicode [UCD_DIR] [--out-root DIR]` | Six Unicode tables and ten conformance datasets from pinned sources |
