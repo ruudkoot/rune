@@ -347,12 +347,13 @@ struct
          | L.Switch (v, cases, d) =>
              let
                val n = 1 + List.foldl (fn ((t, _), m) => Int.max (t, m)) 0 cases
-               fun labelFor t = case List.find (fn (t', _) => t' = t) cases of SOME (_, l) => l | NONE => d
+               (* each tag's block: its first case's, or the rest's *)
+               val table = Array.array (n, d)
+               val () = List.app (fn (t, l) => Array.update (table, t, l)) (List.rev cases)
                val di = target (blockIndex d)
              in
                op' (R.SWITCH, [reg v, n]);
-               List.app (fn t => emit (C.Ops (R.JUMP, [C.L (labelOf (target (blockIndex (labelFor t))))])))
-                        (List.tabulate (n, fn t => t));
+               Array.app (fn l => emit (C.Ops (R.JUMP, [C.L (labelOf (target (blockIndex l)))]))) table;
                if di = i + 1 then () else emit (C.Ops (R.JUMP, [C.L (labelOf di)]))
              end
          | L.Return v => op' (R.RET, [reg v])
@@ -383,15 +384,17 @@ struct
                     (* the registers' representations, then the scratch, which holds anything *)
                     reps = List.map L.repCode (List.rev (!regReps)) @ [L.repCode L.RAny],
                     blocks = List.tabulate (nblocks, fn i => (labelOf i, List.map reg (#params (Vector.sub (blocks, i))))),
-                    (* a loop head: a block some block at or after it jumps to *)
-                    loops = List.filter (fn l => l >= 0)
-                              (List.tabulate (nblocks, fn i =>
-                                 if Vector.exists (fn (bl : L.block) =>
-                                                     List.exists (fn t => blockIndex t = i)
-                                                                 (L.succs (#transfer bl))
-                                                     andalso blockIndex (#label bl) >= i)
-                                                  blocks
-                                 then labelOf i else ~1)),
+                    (* a loop head: a block some block at or after it jumps to,
+                       marked in one walk over the jumps *)
+                    loops =
+                      let
+                        val head = Array.array (nblocks, false)
+                        val () = Vector.appi (fn (i, {transfer, ...} : L.block) =>
+                                                List.app (fn l => let val j = blockIndex l
+                                                                  in if j <= i then Array.update (head, j, true) else () end)
+                                                         (L.succs transfer))
+                                             blocks
+                      in Array.foldri (fn (i, h, ls) => if h then labelOf i :: ls else ls) [] head end,
                     (* what Lower declares it returns and its closures capture *)
                     result = L.repCode (#result f),
                     captures = List.map L.repCode (#captures f)}}
