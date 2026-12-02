@@ -778,7 +778,9 @@ raised as noted.
 * `runevm-stack --count file.rbc` prints the instructions executed and the bytes and
   objects allocated at exit (also after the `exit` primitive and an uncaught
   exception). The numbers depend on the program and its input only, not on
-  the machine or the heap size, so they serve as performance budgets;
+  the machine or the heap size, so they serve as performance budgets. With
+  `--restore` the command line says whether to print them, as without it,
+  and they go on from those the image was saved with;
 * `runevm-stack --gc-stress N file.rbc` collects before every Nth allocation. With
   N = 1 every allocation moves every live object, which exposes a primitive
   that keeps a heap pointer in a C variable across an allocation

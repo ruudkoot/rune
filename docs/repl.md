@@ -48,6 +48,9 @@ rune-repl [-q] [-e DECLARATIONS]... [--no-init] [--color=WHEN] [--basic] [--unic
 * `-e TEXT`: the declarations of `TEXT` run, after the init file and the
   files, and the REPL ends, with a failure status where one of them did not
   compile or raised. A `;` is added where `TEXT` has none at its end.
+* `FILE`: used, in order, before the prompt or `-e`'s text. Where one does
+  not compile or raises, the others are used still, and the REPL ends with
+  a failure status, after `-e`'s text or at the end of its input.
 * `--no-init`: the init file is not used. It is
   `$XDG_CONFIG_HOME/rune/init.sml`, `%APPDATA%\rune\init.sml` on Windows,
   or `~/.config/rune/init.sml`, by the first of those variables that is

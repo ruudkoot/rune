@@ -1111,7 +1111,8 @@ struct
      that = of a shared value of 2^22 - 1 pairs as a tree, four times the
      million that was once the default, answers. An image of format 16,
      which wrote a million where no cap was given, is refused with a message
-     saying so. --stack-size is kept the same way, 0 for the default. *)
+     saying so. --stack-size is kept the same way, 0 for the default.
+     --count is not kept: a restore prints the counts where it is given it. *)
   fun limits (rune, vm) =
     let
       val dir = run ^ "/limits/" ^ String.translate (fn #"/" => "_" | c => str c) vm
@@ -1173,7 +1174,12 @@ struct
         (check ("heap limit kept", vmRun ["--heap-limit", "65536", "--heap-fill", "1", f "limits.rbc"] = 0
                                    andalso read (f "out") = "limited:100\n");
          check ("heap limit restored", vmRun ["--restore", img] = 0 andalso read (f "out") = "limited:100\n");
-         check ("heap limit stricter", vmRun ["--heap-limit", "4096", "--restore", img] = 2 andalso contains (f "err", "heap limit exceeded")));
+         check ("heap limit stricter", vmRun ["--heap-limit", "4096", "--restore", img] = 2 andalso contains (f "err", "heap limit exceeded"));
+         (* --count is the command line's, with --restore as without
+            (big-adts, defect 6: it was the image's) *)
+         check ("count on restore", vmRun ["--count", "--restore", img] = 0 andalso contains (f "err", "runevm: count: "));
+         check ("saved with a count", vmRun ["--count", "--heap-limit", "65536", "--heap-fill", "1", f "limits.rbc"] = 0);
+         check ("no count on restore unasked", vmRun ["--restore", img] = 0 andalso not (contains (f "err", "runevm: count: "))));
       (* --stack-size as the heap limit (format 17): a recursion 100,000 deep, which 1 MiB of stack does not hold and
          64 MiB does, after a restore; native programs take --stack-size as runevm does (M3) *)
       if not (compile (String.concatWith "\n"
