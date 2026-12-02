@@ -169,7 +169,7 @@ sig	O2	elaborate	M3
 sig	notrees	elaborate	M3
 sig	units	elaborate	M3
 sig	units	unit-export	M7
-sig	lint2	elaborate	M3
+sig	lint2	elaborate	M8
 sig	lint2	check:astlint	M8
 sig	repl	total	M7
 sig	lsp	cold	M7
@@ -181,7 +181,7 @@ sigopen	O2	elaborate	M3
 sigopen	notrees	elaborate	M3
 sigopen	units	elaborate	M3
 sigopen	units	unit-export	M7
-sigopen	lint2	elaborate	M3
+sigopen	lint2	elaborate	M8
 sigopen	lint2	check:astlint	M8
 sigopen	repl	total	M7
 sigopen	lsp	cold	M7
