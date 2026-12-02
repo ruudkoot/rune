@@ -48,7 +48,7 @@ struct
   val fatalTuple = 0 val fatalCon = 1 val fatalExn = 2 val fatalEnv = 3 val fatalSelf = 4
   val fatalGlobal = 5 val fatalSelect = 6 val fatalContag = 7 val fatalJumpIfNot = 8
   val fatalJumpIf = 9 val fatalPopHandler = 10 val fatalJumpIfNotTag = 11 val fatalSwitch = 12
-  val fatalDecon = 13 val fatalFields = 14 val fatalField = 15 val fatalFieldTag = 16
+  val fatalDecon = 13 val fatalFields = 14 val fatalField = 15 val fatalFieldTag = 16 val fatalSwitchInt = 17
 
   val primNames : string vector = Vector.fromList (List.map #1 Prims.table)
   (* The description of each primitive (src/isa/prims.sml), by its number. *)
@@ -403,7 +403,7 @@ struct
             opc = Opcodes.SETLOCAL orelse opc = Opcodes.SETGLOBAL orelse opc = Opcodes.SELECT
             orelse opc = Opcodes.DECON orelse opc = Opcodes.EXNCON orelse opc = Opcodes.EXNARG
             orelse opc = Opcodes.JUMPIFNOT orelse opc = Opcodes.JUMPIF orelse opc = Opcodes.JUMPIFNOTTAG
-            orelse opc = Opcodes.SWITCH
+            orelse opc = Opcodes.SWITCH orelse opc = Opcodes.SWITCHINT
             orelse opc = Opcodes.CALL orelse opc = Opcodes.TAILCALL orelse opc = Opcodes.RET
             orelse (opc = Opcodes.TUPLE andalso a > 0) orelse opc = Opcodes.CON orelse opc = Opcodes.MKEXN
             orelse (opc = Opcodes.CLOSURE andalso b > 0)
@@ -707,6 +707,26 @@ struct
                      val past = next + 5 * a
                    in
                      L.loadTagOfCon line (L.RAX, rsd (h - 1), check (pc, next, fatalSwitch, 0), lab pc);
+                     line ("cmp $" ^ num a ^ ", %rax");
+                     line ("jae " ^ lab past);
+                     line ("lea " ^ table ^ "(%rip), %rcx");
+                     line "movslq (%rcx,%rax,4), %rax";
+                     line "add %rcx, %rax";
+                     line "jmp *%rax";
+                     put (table ^ ":\n");
+                     List.app (fn k => line (".long " ^ lab (#a (ins (i + 1 + k))) ^ " - " ^ table)) (List.tabulate (a, fn k => k))
+                   end
+                 | Opcode.SWITCHINT =>
+                   (* the int or char less b (big-adts M9), and a jump through
+                      the table as SWITCH's; past it where that is not below
+                      a, unsigned, so that a value below b is too *)
+                   let
+                     val table = lab pc ^ "_table"
+                     val past = next + 5 * a
+                   in
+                     L.checkImm line (rsd (h - 1), check (pc, next, fatalSwitchInt, 0));
+                     L.loadPayload line (L.RAX, rsd (h - 1));
+                     if b = 0 then () else line ("sub $" ^ num b ^ ", %rax");
                      line ("cmp $" ^ num a ^ ", %rax");
                      line ("jae " ^ lab past);
                      line ("lea " ^ table ^ "(%rip), %rcx");

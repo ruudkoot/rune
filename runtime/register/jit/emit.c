@@ -1152,6 +1152,33 @@ void emit_SWITCH(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     as_label_free(&past); as_label_free(&tbl);
     (void)pc;
 }
+/* SWITCHINT (big-adts M9): the int or char less the base c, through the
+   table as SWITCH's; a value below c is past it, unsigned */
+void emit_SWITCHINT(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
+    const uint8_t *code = j->vm->prog.code;
+    uint32_t table = j->next;
+    AsmLabel past, tbl; as_label_init(&past); as_label_init(&tbl);
+    ms_check_tag(M, a, T_INT, jit_fatal(j, FATAL_SWITCHINT, 0, 0, 0));
+    ms_load_payload(M, R_S0, a);
+    if (c != 0) as_sub_ri(A, R_S0, c);
+    as_cmp_ri(A, R_S0, b);
+    as_jcc(A, CC_AE, &past);
+    as_lea_label(A, R_S1, &tbl);
+    as_ld32sx(A, R_S2, R_S1, R_S0);
+    as_add_rr(A, R_S1, R_S2);
+    as_jmp_r(A, R_S1);
+    as_bind(A, &tbl);
+    size_t table_at = A->n;
+    for (int32_t k = 0; k < b; k++) {
+        size_t at = A->n;
+        as_u32(A, 0);
+        as_offset32_at(A, at, table_at, jit_label(j, (uint32_t)read_i32(code + table + 5 * (uint32_t)k + 1)));
+    }
+    as_bind(A, &past);
+    as_jmp(A, jit_label(j, table + 5 * (uint32_t)b));
+    as_label_free(&past); as_label_free(&tbl);
+    (void)pc;
+}
 void emit_CONN(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c, const uint8_t *L, uint32_t n) {
     (void)pc; (void)c;
     alloc(j, K_CON, b, n, FILL_LIST, a, 0, 0, L);

@@ -131,7 +131,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         const uint8_t *at = p->code + pc;
         uint8_t op = at[0];
         uint32_t from = p->funcs[fi].code_offset, to = p->funcs[fi].code_end;
-        if (op == ROP_SWITCH) {
+        if (rop_flow[op] == FLOW_SWITCH) {
             uint32_t n = (uint32_t)read_i32(at + 5);
             uint64_t table = (uint64_t)pc + rop_length(at);
             uint64_t end = table + 5 * (uint64_t)n;
@@ -140,7 +140,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
                 uint64_t e = table + 5 * (uint64_t)k;
                 bad = !starts[e - base] || p->code[e] != ROP_JUMP;
             }
-            if (bad || !starts[end - base]) { free(starts); snprintf(err, errlen, "bad SWITCH table at %u", pc); return NULL; }
+            if (bad || !starts[end - base]) { free(starts); snprintf(err, errlen, "bad %s table at %u", rop_names[op], pc); return NULL; }
         }
         for (int k = 0; k < rop_nfixed[op]; k++)
             if (rop_kinds[op][k] == RK_LABEL || rop_kinds[op][k] == RK_HANDLER_LABEL) {
@@ -212,7 +212,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
                     return NULL;
                 }
             }
-            if (op == ROP_SWITCH) at += l + 5 * (uint32_t)read_i32(p->code + at + 5);
+            if (rop_flow[op] == FLOW_SWITCH) at += l + 5 * (uint32_t)read_i32(p->code + at + 5);
             else at += l;
         }
     }

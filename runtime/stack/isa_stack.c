@@ -210,7 +210,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
                 uint32_t e = pc + (uint32_t)len + 5 * k;
                 bad = !starts[e - base] || p->code[e] != OP_JUMP;
             }
-            if (bad || !starts[end - base]) { free(starts); snprintf(err, errlen, "bad SWITCH table at %u", pc); return NULL; }
+            if (bad || !starts[end - base]) { free(starts); snprintf(err, errlen, "bad %s table at %u", op_names[op], pc); return NULL; }
         }
         for (int k = 0; k < op_nargs[op]; k++)
             if (op_kinds[op][k] == OPND_LABEL || op_kinds[op][k] == OPND_HANDLER_LABEL) {

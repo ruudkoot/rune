@@ -28,7 +28,7 @@ static const char *const fatal_text[] = {
     "a primitive that changes the world in PRIM",
     "--gc-verify/--gc-stress: the home of register %d is not what its slot holds",
     "expected suspension", "<<loop>>: a suspension forced while it is evaluated", "BLACKHOLE outside a suspension",
-    "UPDATE outside a suspension"
+    "UPDATE outside a suspension", "SWITCHINT on non-int"
 };
 
 void jit_h_fatal(VM *vm, int what, int32_t a, int32_t b) {
@@ -89,7 +89,7 @@ uint32_t jit_fill_from(VM *vm, JitProgram *jit, uint32_t f) {
                 int32_t t = read_i32(code + pc + 1 + 4 * k);
                 if (t >= (int32_t)fn->code_offset && (uint32_t)t < fn->code_end) target[t - fn->code_offset] = 1;
             }
-        if (op == ROP_SWITCH) {
+        if (rop_flow[op] == FLOW_SWITCH) {
             uint32_t n = (uint32_t)read_i32(code + pc + 5);
             for (uint32_t k = 0; k < n; k++) {
                 int32_t t = read_i32(code + pc + l + 5 * k + 1);
@@ -638,7 +638,7 @@ static int choose_homes(Jit *j) {
         if (code[q] == ROP_JUMP)
             for (uint32_t k = 0; k < fn->nloops; k++)
                 if ((uint32_t)read_i32(code + q + 1) == fn->loops[k]) last[k] = q;
-        if (code[q] == ROP_SWITCH) l += 5 * (uint32_t)read_i32(code + q + 5);
+        if (rop_flow[code[q]] == FLOW_SWITCH) l += 5 * (uint32_t)read_i32(code + q + 5);
         q += l;
     }
     for (uint32_t pc = j->from; pc < j->to; ) {
@@ -661,7 +661,7 @@ static int choose_homes(Jit *j) {
             for (uint32_t r = 0; r < n; r++)
                 if ((after >> r) & 1) calls[r] += in_loop ? 8 : 1;
         }
-        if (op == ROP_SWITCH) l += 5 * (uint32_t)read_i32(code + pc + 5);
+        if (rop_flow[op] == FLOW_SWITCH) l += 5 * (uint32_t)read_i32(code + pc + 5);
         pc += l;
     }
     free(last);
@@ -1031,7 +1031,7 @@ static int scan(Jit *j, Scan *sc) {
         for (int k = 0; k < rop_nfixed[op]; k++)
             if (rop_kinds[op][k] == RK_LABEL || rop_kinds[op][k] == RK_HANDLER_LABEL)
                 sc->target[(uint32_t)read_i32(code + pc + 1 + 4 * k) - j->from] = 1;
-        if (op == ROP_SWITCH) {
+        if (rop_flow[op] == FLOW_SWITCH) {
             uint32_t n = (uint32_t)read_i32(code + pc + 5);
             uint32_t table = pc + l;
             for (uint32_t k = 0; k < n; k++) sc->target[(uint32_t)read_i32(code + table + 5 * k + 1) - j->from] = 1;
@@ -1167,7 +1167,7 @@ static int emit_function(Jit *j, Scan *sc) {
                 as_jcc(&m->a, CC_AE, &s->here);
             }
         }
-        if (op == ROP_SWITCH) {
+        if (rop_flow[op] == FLOW_SWITCH) {
             uint32_t n = (uint32_t)read_i32(code + pc + 5);
             pc += l + 5 * n;
         } else pc += l;

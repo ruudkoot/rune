@@ -750,3 +750,20 @@ CASE(TAILCALLN) {
     HANDOVER((uint32_t)fidx);
     NEXT;
 }
+CASE(SWITCHINT) {
+    int32_t a = read_i32(code + pc + 1);
+    int32_t b = read_i32(code + pc + 5);
+    int32_t c = read_i32(code + pc + 9);
+    TRACE(ROP_SWITCHINT, a, b, c);
+    pc += 13;
+    count++;
+    /* the JUMPs are a table, which the loader has checked; each is
+       5 bytes, its target after its opcode; a value below b is far
+       above n, unsigned */
+    Value v = R(a);
+    if (!val_is(v, T_INT)) FATAL("SWITCHINT on non-int");
+    uint64_t i = (uint64_t)val_int(v) - (uint64_t)(int64_t)c;
+    if (i < (uint64_t)(uint32_t)b) pc = (uint32_t)read_i32(code + pc + 5 * (uint32_t)i + 1);
+    else pc += 5 * (uint32_t)b;
+    NEXT;
+}

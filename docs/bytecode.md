@@ -532,6 +532,7 @@ Opcode numbers are assigned in the order of `src/isa/stack.sml`.
 | `JUMPIFNOT o` / `JUMPIF o` | offset | Pop a bool, jump if false / true. |
 | `JUMPIFNOTTAG o, t` | offset, tag | Pop a constructor value (nullary or not), jump unless its tag is `t`: what `CONTAG; INT t; PRIM poly_eq; JUMPIFNOT o` does, in one instruction, which is how the compiler tests a constructor in a match. |
 | `SWITCH n` | count | Pop a constructor value; where its tag `t` is below `n`, jump to the target of the `t`-th of the `n` `JUMP`s that follow it (a table, never run itself), else go on after them. The loader checks that they are `JUMP`s of the same function. |
+| `SWITCHINT n b` | count, immediate | Pop an int or a char `x`; where `x - b` is from 0 to below `n`, jump to the target of the `(x - b)`-th of the `n` `JUMP`s that follow it, as `SWITCH` does, else go on after them, as for an `x` below `b`: a dense run of a match's int or char constants ([plans/performance/big-adts.md](plans/performance/big-adts.md), M9); appended last in both sets, it moved both fingerprints (stack `0x00b83124` to `0x00f9a5a6`, register `0x002a62f3` to `0x00c8d2a8`). |
 | `PUSHHANDLER o` / `POPHANDLER` | offset | Install / remove an exception handler. |
 | `RAISE` | | Pop an exception value and raise it. |
 | `NEWEXN k` | string constant | Create a fresh exception constructor named `k`. |
@@ -677,6 +678,7 @@ refuses the other's file and image.
 | `JUMPIF s o` / `JUMPIFNOT s o` | register, offset | Jump if `s` is true / false. |
 | `JUMPIFNOTTAG s o t` | register, offset, tag | Jump unless the constructor value in `s` has tag `t`. |
 | `SWITCH s n` | register, count | As the stack bytecode's `SWITCH`, on the constructor value in `s`. |
+| `SWITCHINT s n b` | register, count, immediate | As the stack bytecode's `SWITCHINT`, on the int or char in `s`. |
 | `PUSHHANDLER o` / `POPHANDLER` | offset | Install / remove an exception handler. |
 | `CATCH d` | register | `d :=` the exception a raise left for the handler this begins. |
 | `RAISE s` | register | Raise the exception in `s`. |
