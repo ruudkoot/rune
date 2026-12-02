@@ -743,7 +743,28 @@ struct
             "with no default has no arm of every tag");
       midP ("a case whose arm has another type than wanted",
             fnP (byTag ([(consTag, M.Return (M.Atom (M.Const (Literal.CString "x", Ty.string))))], SOME zero)),
-            "has type string where int is wanted")
+            "has type string where int is wanted");
+      bigCases ()
+    end
+
+  (* the same of a datatype of 40 constructors, whose arms MidLint counts
+     in a table (big-adts, M8) *)
+  and bigCases () =
+    let
+      val zero = M.Return (M.Atom (M.Const (Literal.CInt (IntInf.fromInt 0), Ty.int)))
+      fun byTag (tags, d) =
+        [M.Funs [{name = 94, label = NONE, tyvars = [], params = [(95, bigTy)], result = Ty.int,
+                  body = M.Case (M.Var (95, []), List.map (fn t => (t, zero)) tags, d)}]]
+      val upTo = List.tabulate
+    in
+      midP ("a case of every tag of 40, no default", byTag (upTo (40, fn t => 39 - t), NONE), "");
+      midP ("a case of 10 tags of 40 and a default", byTag (upTo (10, fn t => t), SOME zero), "");
+      midP ("a case of 40 with an arm of a tag it has not", byTag (upTo (10, fn t => t) @ [40], SOME zero), "an arm of tag 40");
+      midP ("a case of 40 with two arms of a tag", byTag (upTo (10, fn t => t) @ [3], SOME zero), "two arms of tag 3");
+      midP ("a case of 40 with no default and no arm of a tag", byTag (upTo (39, fn t => t), NONE),
+            "with no default has no arm of every tag");
+      midP ("a case of 40 with no default, every tag but one, one twice", byTag (upTo (39, fn t => t) @ [0], NONE),
+            "two arms of tag 0")
     end
 
   (* ---- the levels (M3): a check runs from its level up; one that is

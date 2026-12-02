@@ -253,13 +253,31 @@ struct
          flat; one, its argument, for one boxed *)
       (* by stamp, then tag: no int need hold the two together *)
       val declMemo : shape list option IntMap.map IntTable.table = IntTable.table 64
+      (* each datatype's layout by tag, the first of a tag in Ty.layoutOf's
+         list, made once (big-adts, M8: a search of the list for each tag
+         was quadratic in a datatype's constructors) *)
+      val layoutMemo : (int * int option) option vector IntTable.table = IntTable.table 64
+      fun layoutAt (stamp : int, tag : int) : (int * int option) option =
+        let
+          val v =
+            case IntTable.find (layoutMemo, stamp) of
+              SOME v => v
+            | NONE =>
+                let
+                  val l = Ty.layoutOf stamp
+                  val a = Array.array (List.foldl (fn ((t, _), m) => Int.max (t + 1, m)) 0 l, NONE)
+                  val () = List.app (fn (x as (t, _)) => if t >= 0 andalso not (isSome (Array.sub (a, t))) then Array.update (a, t, SOME x)
+                                                         else ()) l
+                  val v = Array.vector a
+                in IntTable.insert (layoutMemo, stamp, v); v end
+        in if tag >= 0 andalso tag < Vector.length v then Vector.sub (v, tag) else NONE end
       fun declared (stamp : int, tag : int) : shape list option =
         case Option.mapPartial (fn m => IntMap.find (m, tag)) (IntTable.find (declMemo, stamp)) of
           SOME d => d
         | NONE =>
             let
               val d =
-                case (Ty.datatypeOf stamp, List.find (fn (t, _) => t = tag) (Ty.layoutOf stamp)) of
+                case (Ty.datatypeOf stamp, layoutAt (stamp, tag)) of
                   (SOME info, SOME (_, lay)) =>
                     (case (Ty.conOfTag (info, tag), lay) of
                        (SOME (_, SOME arg), SOME n) =>
