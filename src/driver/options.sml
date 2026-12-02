@@ -190,6 +190,8 @@ struct
     \                    the place, and the fingerprints' memo's hits\n\
     \  --pass-stats=expand  and the functors' applications the expansion copied,\n\
     \                    those it left calls, and the most it copied for one\n\
+    \  --pass-stats=count  and the instructions each stage and check ran and the\n\
+    \                    bytes it allocated, where the runtime counts them\n\
     \  --read-mid FILE   read a Mid program as --dump-after=mid prints it, and\n\
     \                    make and check it as the pass mid would; with -o, its\n\
     \                    bytecode too, as a whole program's\n\
@@ -363,7 +365,8 @@ struct
          | SOME ("--pass-stats", "elab") => (Pass.stats := true; ElabStats.enable (); parse rest)
          | SOME ("--pass-stats", "hash") => (Pass.stats := true; Pickle.counting := true; parse rest)
          | SOME ("--pass-stats", "expand") => (Pass.stats := true; Expand.stats := true; parse rest)
-         | SOME ("--pass-stats", _) => raise Usage "--pass-stats= requires elab, hash or expand"
+         | SOME ("--pass-stats", "count") => (Pass.stats := true; Pass.counting := true; parse rest)
+         | SOME ("--pass-stats", _) => raise Usage "--pass-stats= requires elab, hash, expand or count"
          | SOME ("--lint", v) =>
              if List.exists (fn l => l = v) ["off", "0", "1", "2", "3"] then (Pass.lintGiven := Pass.levelOf v; parse rest)
              else raise Usage "--lint= requires off, 0, 1, 2 or 3"

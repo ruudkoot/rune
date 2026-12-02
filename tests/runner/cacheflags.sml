@@ -134,6 +134,7 @@ struct
      chatty (free ("dump-after", "--dump-after", ["--dump-after=simplify"])),
      chatty (free ("pass-stats", "--pass-stats", ["--pass-stats"])),
      chatty (free ("pass-stats-hash", "--pass-stats", ["--pass-stats=hash"])),
+     chatty (free ("pass-stats-count", "--pass-stats", ["--pass-stats=count"])),
      variable ("RUNE_SHAPES", "RUNE_SHAPES", "0", Free),
      variable ("RUNE_REGVERIFY", "RUNE_REGVERIFY", "0", Free),
      variable ("RUNE_REGVERIFY_LINK", "RUNE_REGVERIFY_LINK", "1", Free),
