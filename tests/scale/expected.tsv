@@ -397,6 +397,8 @@ mixed	lsp	restore	M7
 decl	big	all	M3
 fn	big	all	M6
 args	big	all	M6
+ofint	big	all	M6
+ofstring	big	all	M6
 eqargs	big	all	M3
 sigopen	big	all	M3
 pair	big	all	M6
