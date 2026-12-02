@@ -156,7 +156,8 @@ struct
       val status = exec {cmd = ["bin/rune-generate", "adt", shape, Int.toString n, "live"], dir = NONE, stdin = "",
                          stdout = prog, stderr = prog ^ ".err", timeout = 300}
     in
-      if status = 0 then prog else raise Stop ("the generator: " ^ firstLine (prog ^ ".err"))
+      if status = 0 then prog
+      else raise Stop ("the generator exited " ^ Int.toString status ^ ": " ^ firstLine (prog ^ ".err"))
     end
 
   (* a number of a line's words, as the compiler prints it *)
