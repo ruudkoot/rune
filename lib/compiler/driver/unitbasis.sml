@@ -2686,15 +2686,19 @@ struct
   fun abiTycon (e : enc, v : int) : unit =
     let val w = #w e
     in
-      P.option (fn (w, {params, cons} : Ty.datatypeInfo) =>
+      (* the constructors, each with its tag, in the order of their tags:
+         the bytes of the list Ty kept before it kept them by tag (big-adts
+         D3 B), so that a unit file is what it was *)
+      P.option (fn (w, {params, cons, ...} : Ty.datatypeInfo) =>
                   (P.list (fn (_, i) => name (e, kTvar, i)) (w, params);
-                   P.list (fn (w, (tag, n, a)) =>
-                             (P.nat (w, tag); P.string (w, n);
-                              P.option (fn (w, arg) =>
-                                          case arg of
-                                            Ty.FromElab t => (P.byte (w, 0); ty (e, t))
-                                          | Ty.Direct t => (P.byte (w, 1); irTy (e, t))) (w, a)))
-                          (w, cons)))
+                   P.nat (w, Vector.length cons);
+                   Vector.appi (fn (tag, (n, a)) =>
+                                  (P.nat (w, tag); P.string (w, n);
+                                   P.option (fn (w, arg) =>
+                                               case arg of
+                                                 Ty.FromElab t => (P.byte (w, 0); ty (e, t))
+                                               | Ty.Direct t => (P.byte (w, 1); irTy (e, t))) (w, a)))
+                               cons))
                (w, IntMap.find (!Ty.datatypes, v));
       P.option (fn (_, f) => tyfcn (e, f)) (w, IntTable.find (Ty.realizations, v));
       (* the layout a body gave an instance of its datatype (Ty.pinned) *)
@@ -4232,14 +4236,18 @@ struct
                                                                                        | 1 => Ty.Direct (rirTy da)
                                                                                        | _ => raise P.Bad "not an argument") a
                                                         in (tag, n, arg) end) a
-                                in {params = params, cons = cons} : Ty.datatypeInfo end) a
+                                in
+                                  case Ty.makeDatatype (params, cons) of
+                                    SOME info => info
+                                  | NONE => raise P.Bad "a constructor's tag out of order"
+                                end) a
           val real = P.roption (fn _ => rtyfcn da) a
           val pin = P.roption (P.rlist (fn a => let val t = P.rnat a in (t, P.roption P.rnat a) end)) a
         in
           if blank then ()
           else
             (Option.app (fn l => Ty.pinLayout (c, l)) pin;
-             Option.app (fn i => (Ty.extras := Ty.Unknown; Ty.datatypes := IntMap.insert (!Ty.datatypes, c, i))) dt;
+             Option.app (fn i => Ty.bindInfo (c, i)) dt;
              Option.app (fn f => IntTable.insert (Ty.realizations, c, f)) real)
         end
       (* the tables *)

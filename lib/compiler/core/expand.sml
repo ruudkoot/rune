@@ -300,7 +300,8 @@ struct
           val l = case Ty.datatypeOf s of
                     NONE => []
                   | SOME {cons, ...} =>
-                      IntMap.listKeys (List.foldl (fn ((_, _, SOME a), acc) => namesIn (a, acc) | (_, acc) => acc) IntMap.empty cons)
+                      IntMap.listKeys (Vector.foldl (fn ((_, SOME a), acc) => namesIn (Ty.argOf a, acc) | (_, acc) => acc)
+                                                    IntMap.empty cons)
         in IntTable.insert (!datatypeNames, s, l); l end
 
   (* e0 with fresh names for what it binds, the variables given (each
@@ -415,7 +416,8 @@ struct
                 val () = sigma := IntMap.insert (!sigma, s, Name s')
                 val () = Option.app (fn k => #dcopies st := StringMap.insert (!(#dcopies st), k, s')) key
                 val info = case Ty.datatypeOf s of
-                             SOME {params, cons} => {params = params, cons = List.map (fn (t, n, a) => (t, n, Option.map ty a)) cons}
+                             SOME (info as {params, ...}) =>
+                               {params = params, cons = List.map (fn (t, n, a) => (t, n, Option.map ty a)) (Ty.consOf info)}
                            | NONE => bug "a datatype without constructors"
               in #copied st := (s, s', info) :: !(#copied st); Name s' end
         end
@@ -523,8 +525,9 @@ struct
       val () =
         List.app (fn (c, c') =>
                     case Ty.datatypeOf c of
-                      SOME {params, cons} =>
-                        #rebound st := (c', {params = params, cons = List.map (fn (t, n, a) => (t, n, Option.map ty a)) cons})
+                      SOME (info as {params, ...}) =>
+                        #rebound st := (c', {params = params,
+                                             cons = List.map (fn (t, n, a) => (t, n, Option.map ty a)) (Ty.consOf info)})
                                        :: !(#rebound st)
                     | NONE => ()) made
     in (e, ()) end

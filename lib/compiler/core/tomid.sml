@@ -245,16 +245,18 @@ struct
                     out, since the else of its first test is where v has
                     another (D8) *)
                  let
-                   fun tests (e, arms) =
+                   (* the tags armed so far in a map, not searched for *)
+                   fun tests (e, arms, seen) =
                      case e of
                        L.If (c', yes, no) =>
                          (case tagTest c' of
                             SOME (v', tag) =>
                               if v' <> v then (List.rev arms, e)
-                              else tests (no, if List.exists (fn (k, _) => k = tag) arms then arms else (tag, yes) :: arms)
+                              else if IntMap.member (seen, tag) then tests (no, arms, seen)
+                              else tests (no, (tag, yes) :: arms, IntMap.insert (seen, tag, ()))
                           | NONE => (List.rev arms, e))
                      | _ => (List.rev arms, e)
-                   val (arms, rest) = tests (e, [])
+                   val (arms, rest) = tests (e, [], IntMap.empty)
                  in
                    atom (L.Var v, st, fn (va, _) =>
                      branch (ctx, fn ctx =>

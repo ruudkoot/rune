@@ -230,16 +230,11 @@ struct
         else if stamp = #stamp Types.exnTycon then L.RPtr
         else
           case Ty.datatypeOf stamp of
-            SOME {cons, ...} =>
-              let
-                val nullary = List.exists (fn (_, _, NONE) => true | _ => false) cons
-                val withArg = List.exists (fn (_, _, SOME _) => true | _ => false) cons
-              in
-                if nullary andalso withArg then L.RCon
-                else if nullary then L.RCon0
-                else if withArg then L.RPtr
-                else L.RAny
-              end
+            SOME {nullary, withArg, ...} =>
+              if nullary andalso withArg then L.RCon
+              else if nullary then L.RCon0
+              else if withArg then L.RPtr
+              else L.RAny
           | NONE =>
               (* a type name of the basis the elaborator made no datatype of:
                  array, vector, ref, and the abstract ones, are in the heap;
@@ -702,14 +697,21 @@ struct
      it, as from a test of the first (SWITCH, IFTAG). Where the arms are
      every tag (no default), the last is where the others are not. *)
   and caseOf (b, cx, v : L.var, arms : (int * M.exp) list, d : M.exp option) =
+    let
+      (* the largest tag of each rest of the arms, 0 at least, found once
+         for the chain of tests, as is how many arms are left *)
+      val tops = List.foldr (fn ((t, _), []) => [Int.max (t, 0)]
+                              | ((t, _), tops as m :: _) => Int.max (t, m) :: tops) [] arms
+    in caseFrom (b, cx, v, arms, List.length arms, tops, d) end
+
+  and caseFrom (b, cx, v : L.var, arms : (int * M.exp) list, n : int, tops : int list, d : M.exp option) =
     case (arms, d) of
       ([], SOME e) => exp (b, e, cx)
     | ([(_, e)], NONE) => exp (b, e, cx)
     | ([], NONE) => bug "a case of no arm"
     | ((tag, e) :: rest, _) =>
         let
-          val n = List.length arms
-          val top = List.foldl (fn ((t, _), m) => Int.max (t, m)) 0 arms
+          val top = hd tops
         in
           if n >= 3 andalso top < 4 * n + 8 then
             let
@@ -731,7 +733,7 @@ struct
             in
               finish (b, L.IfTag (v, tag, lt, lf));
               start (b, lt, []); exp (b, e, cx);
-              start (b, lf, []); caseOf (b, cx, v, rest, d)
+              start (b, lf, []); caseFrom (b, cx, v, rest, n - 1, tl tops, d)
             end
         end
 

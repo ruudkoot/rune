@@ -396,8 +396,14 @@ compiler shows as a node whose parts do not fit. The types are `Ty.ty`
 The elaborator fills four tables as it goes (`Ty.binders`, `Ty.exnArgs`,
 `Ty.datatypes`, `Ty.realizations`): the scheme of every variable, the
 argument of every exception, the constructors of every datatype, and what
-each opaque type stands for. A node carries a type only where its parts do
-not give it:
+each opaque type stands for. A datatype's constructors are kept by tag, a
+vector whose index is the tag, with whether some has no argument and some
+one (which give `Lower.repOfTy`'s representation), so that a pass finds a
+constructor, or those facts, without a walk of the others, and no copy of
+them is kept elsewhere (big-adts D3 B); a constructor's argument is made a
+type of Mid where a pass asks for it (`Ty.argOf`), all of them only by a
+pass that takes the datatype whole (`Ty.consOf`). A node carries a type
+only where its parts do not give it:
 
 | Node | Carries | Checked |
 |---|---|---|
@@ -986,7 +992,9 @@ program written by hand. The grammar is at the head of
 * A type name is written as it is, with `/N` where two would clash; a
   datatype, or a type without constructors, that is not built in is
   declared at the head, with the arguments it takes, and the reader refuses
-  a type given another number of them.
+  a type given another number of them. A datatype's constructors are
+  written by tag, from 0 in order, `(datatype t () (0 "A") (1 "B" : int))`,
+  and the reader refuses them otherwise, since `Ty` keeps them by tag.
 * A constant of the type its kind gives it is written bare; others as
   `(0w5 : word8)`.
 * A type of more than `MidText.bigType` (1000) nodes as a tree is declared

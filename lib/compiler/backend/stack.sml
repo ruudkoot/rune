@@ -380,13 +380,14 @@ struct
                  tested, to its block or to the rest's; then the rest *)
               let
                 val n = 1 + List.foldl (fn ((t, _), m) => Int.max (t, m)) 0 cases
-                fun labelFor t = case List.find (fn (t', _) => t' = t) cases of SOME (_, l) => l | NONE => d
+                (* each tag's block: its first case's, or the rest's *)
+                val table = Array.array (n, d)
+                val () = List.app (fn (t, l) => Array.update (table, t, l)) (List.rev cases)
                 val di = target (blockIndex d)
               in
                 load v;
                 op' (Opcodes.SWITCH, [n]);
-                List.app (fn t => emit (C.OpLab (Opcodes.JUMP, labelOf (target (blockIndex (labelFor t))))))
-                         (List.tabulate (n, fn t => t));
+                Array.app (fn l => emit (C.OpLab (Opcodes.JUMP, labelOf (target (blockIndex l))))) table;
                 if di = i + 1 then () else emit (C.OpLab (Opcodes.JUMP, labelOf di))
               end
           | L.Return v => (load v; op' (Opcodes.RET, []))
