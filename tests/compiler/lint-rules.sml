@@ -103,6 +103,9 @@ struct
   val () = Ty.bindDatatypeDirect (oneDt, {params = [], cons = [(0, "C", SOME (Ty.tuple [Ty.int, Ty.int]))]})
   val oty = Ty.con (oneDt, "u", [])
   val pair = Ty.tuple [Ty.int, Ty.int]
+  val bigDt = 900013
+  val () = Ty.bindDatatypeDirect (bigDt, {params = [], cons = List.tabulate (40, fn t => (t, "C" ^ Int.toString t, SOME Ty.int))})
+  val bigTy = Ty.con (bigDt, "big", [])
   fun funcP (id, params, ncaptured, blocks) : func =
     {id = id, name = "f" ^ Int.toString id, params = params, ncaptured = ncaptured, nvars = 20, blocks = blocks, pos = NONE,
      reps = Vector.tabulate (20, fn _ => RAny), result = RAny, captures = []}
@@ -241,7 +244,45 @@ struct
      shapes ("a field of a tuple made here read as another shape",
              [(funcP (0, [0], 0, [block (0, [Def (1, Unit), Def (2, Tuple [0, 1]), Def (3, Select (0, 2))], Return 3)]),
                [(0, pair), (3, sty)])],
-             "where field 0 of v2 is a tuple of 2"))
+             "where field 0 of v2 is a tuple of 2");
+     bigRules ())
+
+  (* the same rules on a datatype of 40 constructors, each of an int,
+     boxed, whose tags LowShapes keeps as all but some (big-adts, M8) *)
+  and bigRules () =
+    let
+      fun on (what, blocks, wanted) = shapes (what, [(funcP (0, [0], 0, blocks), [(0, bigTy)])], wanted)
+      (* a chain of tests of n values, each the first field of v0, a pair of
+         them, as a match of two columns makes at -O0: each way of a test
+         goes on to the next; then last *)
+      fun chain (what, n, last, wanted) =
+        let
+          fun row k = [block (3 * k, [Def (k + 1, Select (0, 0))], IfTag (k + 1, k, 3 * k + 1, 3 * k + 2)),
+                       block (3 * k + 1, [Def (n + k + 1, Decon (k, k + 1))], Goto (3 * k + 3, [])),
+                       block (3 * k + 2, [], Goto (3 * k + 3, []))]
+          val blocks = List.concat (List.tabulate (n, row)) @ [block (3 * n, last, Return 0)]
+          val f = {id = 0, name = "f0", params = [0], ncaptured = 0, nvars = 2 * n + 64, blocks = blocks, pos = NONE,
+                   reps = Vector.tabulate (2 * n + 64, fn _ => RAny), result = RAny, captures = []} : func
+        in shapes (what, [(f, (0, Ty.tuple [bigTy, bigTy]) :: List.tabulate (n, fn k => (k + 1, bigTy)))], wanted) end
+    in
+      on ("a Decon in a Switch's case, of 40", [block (0, [], Switch (0, [(7, 1)], 2)), block (1, [Def (1, Decon (7, 0))], Return 1),
+                                                block (2, [], Return 0)], "");
+      on ("a Decon in a Switch's default of the one tag left, of 40",
+          [block (0, [], Switch (0, List.tabulate (39, fn t => (t, 1)), 2)), block (1, [], Return 0),
+           block (2, [Def (1, Decon (39, 0))], Return 1)], "");
+      on ("a Decon of another tag in a Switch's default of the one tag left, of 40",
+          [block (0, [], Switch (0, List.tabulate (39, fn t => (t, 1)), 2)), block (1, [], Return 0),
+           block (2, [Def (1, Decon (5, 0))], Return 1)], "a Decon of constructor 5 of v0, whose tag is 39");
+      on ("a Decon after a join of the ways of either tag, of 40",
+          [block (0, [], IfTag (0, 31, 1, 2)), block (1, [], Goto (3, [])), block (2, [], Goto (3, [])),
+           block (3, [Def (1, Decon (0, 0))], Return 1)], "whose tag may be any of 0, 1, 2, 3");
+      on ("a Decon where every tag has been tested away, of 40",
+          [block (0, [], Switch (0, List.tabulate (40, fn t => (t, 1)), 2)), block (1, [], Return 0),
+           block (2, [Def (1, Decon (5, 0))], Return 1)], "");
+      chain ("a chain of 40 tests, then nothing read", 40, [], "");
+      chain ("a chain of 40 tests, then the first tested read", 40, [Def (99, Decon (0, 1))],
+             "a Decon of constructor 0 of v1, whose tag may be any of 0, 1, 2")
+    end
 
   (* ---- midcanon's renaming (M2): what midcanon made of a program taken,
      and every way of renaming otherwise refused *)
