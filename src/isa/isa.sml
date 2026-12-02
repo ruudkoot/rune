@@ -15,7 +15,8 @@ struct
       Constant              (* an index of the constants *)
     | StringConstant        (* an index of a constant that is a string *)
     | Immediate             (* any number an operand holds *)
-    | Tag                   (* the tag of a constructor, 0 to 65535 *)
+    | Tag                   (* the tag of a constructor, 0 to 65535; CON0's and JUMPIFNOTTAG's,
+                               which may be a nullary constructor's, 0 to 2^30 - 1 *)
     | Local                 (* a slot of the frame, below its number of locals *)
     | EnvSlot               (* a slot of the closure's environment, from 0 *)
     | Global                (* below the number of globals *)
