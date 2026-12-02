@@ -505,6 +505,29 @@ struct
   val stringSwitchMin = 6
   val charSwitchMin = 8
 
+  (* A column of int or char constants written as themselves, where it names
+     valueSwitchMin or more (big-adts M9; D4 C): split by every one at once,
+     as strings are, and the value found among them by a halving with `<`
+     (int_lt, char_lt) down to three tests of a constant or of a dense run
+     of valueRunMin constants or more, each run a Switch (Lambda), the
+     SWITCHINT of its table. A run is dense as Lower takes a datatype's
+     tags to be for a SWITCH: its values from the lowest span fewer than
+     four times as many as it has, and eight; and they are from 0 to
+     2^30 - 1, as a Case's arms are in a unit's Mid (naturals) and a
+     SWITCHINT's operands on every host. Below the thresholds the column is
+     tested for one constant at a time; at 32 the compiler builds itself
+     byte for byte as before (E3). *)
+  val valueSwitchMin = 32
+  val valueRunMin = 32
+  (* the most values a run's table spans: a count a SWITCHINT takes *)
+  val valueRunMax = 1000000
+  fun denseRun (span : IntInf.int, n : int) : bool = IntInf.< (span, IntInf.fromInt (4 * n + 8))
+  val keyMin = IntInf.fromInt 0
+  val keyMax = IntInf.fromInt 1073741823
+  (* what a value is tested for, in order: a constant, and its code; or a
+     dense run, from its lowest value, and each value's code *)
+  datatype segment = One of IntInf.int * lexp | Run of IntInf.int * (int * lexp) list
+
   fun stringSwitch (v : int, cases : (string * lexp) list, deflt : lexp) : lexp =
     let
       val charTy = Ty.con (#stamp Types.charTycon, "char", [])
@@ -726,6 +749,67 @@ struct
                   in
                     Join (j, [], none, stringSwitch (v, List.map branch (Vector.foldr (op ::) [] groups), Jump (j, [])))
                   end
+                (* a column of many ints or chars (valueSwitchMin) *)
+                val charTy = Ty.con (#stamp Types.charTycon, "char", [])
+                fun manyValues ({groups, ...} : constants) =
+                  Vector.length groups >= valueSwitchMin
+                  andalso (Ty.equal (sconTy (sc, slot), Ty.int) orelse Ty.equal (sconTy (sc, slot), charTy))
+                  andalso Vector.all (fn {scon = SInt _, ...} => true | {scon = SChar _, ...} => true | _ => false) groups
+                fun valueCases ({groups, wilds, ...} : constants) =
+                  let
+                    val rest = replace (cols, c, [])
+                    fun drop r = put (r, [])
+                    val wilds = placed wilds
+                    val none = tree (rest, List.map (drop o #2) wilds)
+                    val j = freshVar ()
+                    val ty = sconTy (sc, slot)
+                    val (lt, constOf) =
+                      if Ty.equal (ty, charTy) then ("char_lt", fn k => CChar (IntInf.toInt k))
+                      else ("int_lt", fn k => CInt k)
+                    fun keyOf sc' = case sc' of SInt i => i | SChar (k, _) => IntInf.fromInt k | _ => Error.bug "an int constant"
+                    (* each constant's code, in the order the rows first name
+                       it, then by its value *)
+                    val coded = List.map (fn ({scon, places, ...} : constGroup) =>
+                                            (keyOf scon, tree (rest, merge (drop, drop) (placed places, wilds))))
+                                         (Vector.foldr (op ::) [] groups)
+                    val sorted = Types.sortBy (fn ((a, _), (b, _)) => IntInf.< (a, b)) coded
+                    (* the dense runs, each as long as it stays dense, in order *)
+                    fun runs ([], acc) = List.rev acc
+                      | runs ((k, e) :: more, acc) =
+                          let
+                            fun grow ((k', e') :: more', n, members) =
+                                  if IntInf.<= (k', keyMax) andalso denseRun (IntInf.- (k', k), n + 1)
+                                     andalso IntInf.< (IntInf.- (k', k), IntInf.fromInt valueRunMax)
+                                  then grow (more', n + 1, (k', e') :: members)
+                                  else (List.rev members, n, (k', e') :: more')
+                              | grow ([], n, members) = (List.rev members, n, [])
+                            val (members, n, after) =
+                              if IntInf.>= (k, keyMin) andalso IntInf.<= (k, keyMax) then grow (more, 1, [(k, e)])
+                              else ([(k, e)], 1, more)
+                          in
+                            if n >= valueRunMin
+                            then runs (after, Run (k, List.map (fn (k', e') => (IntInf.toInt k', e')) members) :: acc)
+                            else runs (after, List.revAppend (List.map One members, acc))
+                          end
+                    val segments = runs (sorted, [])
+                    fun prim (p, ty', args) = Prim (p, SOME (Ty.arrow (Ty.tuple [ty, ty], ty')), args)
+                    fun const k = Const (constAt (constOf k, ty), ty)
+                    fun firstKey (One (k, _)) = k
+                      | firstKey (Run (k, _)) = k
+                    fun test (One (k, e), no) = If (prim ("poly_eq", Ty.bool, [Var v, const k]), e, no)
+                      | test (Run (_, arms), no) = Switch (Var v, arms, no)
+                    fun dispatch (segs, n) =
+                      if n <= 3 then List.foldr test (Jump (j, [])) segs
+                      else
+                        let
+                          val h = n div 2
+                          val (low, high) = (List.take (segs, h), List.drop (segs, h))
+                        in
+                          If (prim (lt, Ty.bool, [Var v, const (firstKey (hd high))]), dispatch (low, h), dispatch (high, n - h))
+                        end
+                  in
+                    Join (j, [], none, dispatch (segments, List.length segments))
+                  end
                 (* Else the value is tested for one constant at a time: the
                    first row's, where it is its rows and the wild ones, where
                    it is not the rest, again while the first row of the rest
@@ -824,7 +908,10 @@ struct
                   end
               in
                 case groupConstants (List.map cell rows) of
-                  SOME cs => if manyStrings cs then stringCases cs else oneByOne cs
+                  SOME cs =>
+                    if manyStrings cs then stringCases cs
+                    else if manyValues cs then valueCases cs
+                    else oneByOne cs
                 | NONE => throughFunctions ()
               end
         end

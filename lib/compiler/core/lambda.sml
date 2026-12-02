@@ -28,6 +28,9 @@ struct
     | Decon of int * lexp                 (* the argument of a value made by the constructor with the tag *)
     | ConTag of lexp
     | If of lexp * lexp * lexp
+    | Switch of lexp * (int * lexp) list * lexp
+                                          (* a test of an int's or a char's value (big-adts M9): the
+                                             code of the arm of its value, else the default *)
     | Join of int * (int * Ty.ty) list * lexp * lexp  (* a join point: its label, its parameters, its body,
                                                           and the scope that jumps to it (a match's rule) *)
     | Jump of int * lexp list             (* to a join point, in tail position of its scope *)
@@ -84,6 +87,9 @@ struct
         | Decon (_, a) => "decon " ^ go a
         | ConTag a => "tag " ^ go a
         | If (c, t, f) => "(if " ^ go c ^ " then " ^ go t ^ " else " ^ go f ^ ")"
+        | Switch (s, arms, d) =>
+            "(switch " ^ go s ^ String.concat (List.map (fn (k, a) => " | " ^ Int.toString k ^ " => " ^ go a) arms)
+            ^ " | _ => " ^ go d ^ ")"
         | Join (j, ps, b, sc) =>
             "(join j" ^ Int.toString j ^ " (" ^ String.concatWith " " (List.map (v o #1) ps) ^ ") = " ^ go b
             ^ " in " ^ go sc ^ ")"
@@ -187,6 +193,14 @@ struct
               | Decon (t, a) => node (fn () => "decon " ^ Int.toString t, [a])
               | ConTag a => node (fn () => "tag", [a])
               | If (c, t, f) => node (fn () => "if", [c, t, f])
+              | Switch (s, arms, d) =>
+                  let
+                    val head = indent n ^ "(switch"
+                    fun arm (k, a) = (indent (n + 2) ^ "(" ^ k) :: closeLast (lines (n + 4, a))
+                  in
+                    head :: closeLast (lines (n + 2, s) @ List.concat (List.map (fn (k, a) => arm (Int.toString k, a)) arms)
+                                       @ arm ("else", d))
+                  end
               | Join (j, ps, b, sc) =>
                   node (fn () => let val j = lab j
                                  in "join " ^ j ^ " (" ^ String.concatWith " " (List.map (fn (x, t) => "(" ^ v x ^ " : " ^ ty t ^ ")") ps) ^ ")" end,
@@ -224,6 +238,7 @@ struct
     | Decon (_, a) => 1 + size a
     | ConTag a => 1 + size a
     | If (c, t, f) => 1 + size c + size t + size f
+    | Switch (s, arms, d) => List.foldl (fn ((_, a), n) => n + size a) (1 + size s + size d) arms
     | Join (_, _, b, sc) => 1 + size b + size sc
     | Jump (_, args) => List.foldl (fn (e, n) => n + size e) 1 args
     | Raise a => 1 + size a

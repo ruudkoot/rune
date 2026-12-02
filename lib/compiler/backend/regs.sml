@@ -356,6 +356,21 @@ struct
                Array.app (fn l => emit (C.Ops (R.JUMP, [C.L (labelOf (target (blockIndex l)))]))) table;
                if di = i + 1 then () else emit (C.Ops (R.JUMP, [C.L (labelOf di)]))
              end
+         | L.SwitchInt (v, cases, d) =>
+             (* SWITCHINT from the lowest value, and its table, a JUMP for each
+                value up to the highest, to its block or to the rest's
+                (big-adts M9) *)
+             let
+               val lo = List.foldl (fn ((k, _), m) => Int.min (k, m)) (#1 (hd cases)) cases
+               val n = 1 + List.foldl (fn ((k, _), m) => Int.max (k, m)) lo cases - lo
+               val table = Array.array (n, d)
+               val () = List.app (fn (k, l) => Array.update (table, k - lo, l)) (List.rev cases)
+               val di = target (blockIndex d)
+             in
+               op' (R.SWITCHINT, [reg v, n, lo]);
+               Array.app (fn l => emit (C.Ops (R.JUMP, [C.L (labelOf (target (blockIndex l)))]))) table;
+               if di = i + 1 then () else emit (C.Ops (R.JUMP, [C.L (labelOf di)]))
+             end
          | L.Return v => op' (R.RET, [reg v])
          | L.TailCall (fv, a) => op' (R.TAILCALL, [reg fv, reg a])
          | L.TailCallN (fv, vs) => op' (R.TAILCALLN, reg fv :: List.length vs :: List.map reg vs)

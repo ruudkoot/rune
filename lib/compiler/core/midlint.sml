@@ -547,14 +547,31 @@ struct
         | Return r => expect (the "a result", rhs r, want)
         | Mark (_, a) => exp (labels, a, want)
         (* a test of the tag of a datatype's value: each arm a constructor of
-           it, once, and a default unless the arms are every constructor *)
+           it, once, and a default unless the arms are every constructor; of
+           an int's or a char's value, each arm a value, once, and a default
+           (big-adts M9) *)
         | Case (a, arms, d) =>
             let
               val t = atom a
               val stamp =
                 case Ty.view t of
-                  Ty.Con (s, _, _) => if isSome (Ty.datatypeOf s) then s else bug ("a case of what has type " ^ Ty.toString t)
+                  Ty.Con (s, _, _) =>
+                    if isSome (Ty.datatypeOf s) orelse s = #stamp Types.intTycon orelse s = #stamp Types.charTycon then s
+                    else bug ("a case of what has type " ^ Ty.toString t)
                 | _ => bug ("a case of what has type " ^ Ty.toString t)
+            in
+              if stamp = #stamp Types.intTycon orelse stamp = #stamp Types.charTycon then
+                (List.foldl (fn ((v, e), seen) =>
+                               (if IntMap.member (seen, v) then bug ("a case of " ^ Ty.toString t ^ " has two arms of " ^ Int.toString v)
+                                else ();
+                                exp (labels, e, want);
+                                IntMap.insert (seen, v, ())))
+                            IntMap.empty arms;
+                 case d of
+                   SOME e => exp (labels, e, want)
+                 | NONE => bug ("a case of " ^ Ty.toString t ^ " with no default"))
+              else
+              let
               val tags = case Ty.datatypeOf stamp of
                            SOME {cons, ...} => List.tabulate (Vector.length cons, fn tag => tag)
                          | NONE => []
@@ -571,6 +588,7 @@ struct
               | NONE =>
                   if List.all (fn u => List.exists (fn (v, _) => v = u) arms) tags then ()
                   else bug ("a case of " ^ Ty.toString t ^ " with no default has no arm of every tag")
+            end
             end
 
       and fundef (f as {tyvars, params, result, body, ...} : fundef) =

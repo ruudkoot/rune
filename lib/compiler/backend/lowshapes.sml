@@ -534,6 +534,9 @@ struct
                   (subject (here, fn () => "a Switch", y, isData);
                    List.app (fn (t, l) => edge (l, narrow (facts, y, fn ts => List.filter (fn u => u = t) ts))) cases;
                    edge (d, narrow (facts, y, fn ts => without (ts, List.map #1 cases))))
+              | SwitchInt (y, cases, d) =>
+                  (subject (here, fn () => "a SwitchInt", y, fn Imm => true | _ => false);
+                   List.app (fn (_, l) => edge (l, facts)) cases; edge (d, facts))
               | TailCallK (g, xs) => callee (here, g, xs)
               | TailCall (fv, _) => subject (here, fn () => "a TailCall", fv, fn Clo => true | _ => false)
               | TailCallN (fv, _) => subject (here, fn () => "a TailCallN", fv, fn Clo => true | _ => false)

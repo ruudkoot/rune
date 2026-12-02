@@ -652,7 +652,10 @@ top level a list of definitions (decision D1 of the plan).
   `Expand`'s copies) weigh a `Case` as the tests it stands for, three nodes
   a tag (a `ConTag`, an equality and an `If`: `Mid.weight`), so that code is
   as big to them as it was before Mid had one; `--pass-stats` counts its
-  nodes.
+  nodes. A `Case` may test an int's or a char's value too, an arm for each
+  value and a default: `ToMid` makes one of `Lambda`'s `Switch`, a dense
+  run of a match's constants
+  ([plans/performance/big-adts.md](plans/performance/big-adts.md), M9).
 
 **Positions.** A `Mark` gives the place in the source of what follows it,
 and the functions it was inlined from on the way (decision D7), innermost
@@ -751,7 +754,8 @@ function would take it apart, since a parameter's type is no forall;
   an])`, is checked against `f`'s type taken n times (`Uncurry` makes them).
 * **Cases:** the value a `Case` tests is a datatype's; each arm is a
   constructor of it, once; and one with no default has an arm of every
-  constructor.
+  constructor. Or it is an int or a char; each arm is a value, once; and
+  it has a default.
 * **What its types alone do not say:** constants, primitives, exceptions'
   payloads and the casts the compiler makes, as in `Lambda` (`IrRules`;
   above). An exception's copies keep their argument's type through every
@@ -1105,7 +1109,15 @@ inlined function frames agree across optimization levels.
   or, where they are eight or more, told apart by the character at the
   place they differ most (`string_sub`), and compared with the one left;
   the rows that name none are a join point the misses jump to
-  ([plans/performance.md](plans/performance.md), M5). Each rule's body is a `Join` whose parameters are its
+  ([plans/performance.md](plans/performance.md), M5). A column of ints or
+  chars written as constants, where it names 32 or more, is split by all
+  of them at once too: the value is found among them, sorted, by halving
+  with `int_lt` or `char_lt` down to three tests, each of a constant
+  (`poly_eq`) or of a dense run of 32 or more -- as dense as `Lower` takes
+  a `Switch`'s tags to be, from 0 to 2^30 - 1 -- which is a `Switch` of
+  `Lambda`, a `Case` of the value in Mid and `SWITCHINT` in the code
+  ([plans/performance/big-adts.md](plans/performance/big-adts.md), M9,
+  decision D4 C). Each rule's body is a `Join` whose parameters are its
   variables, so that a body reached on several ways is not copied; the
   leaves `Jump` to it. An exception's constructor may be another's under
   another name, so a row of another constructor is still tested where
@@ -1325,7 +1337,10 @@ leaves implicit is explicit.
   first, or from one after it -- are one `Switch` where the highest of
   their tags is no more than about four times their number. A `Case` with
   no default is where the value has its last arm's tag, where the others
-  are not.
+  are not. A `Case` of an int or a char (its variable's type, as `Lower`
+  meets its binder, or a global's) is a `SwitchInt` where three values or
+  more span less than about four times their number from the lowest, else
+  a test of each value in turn (`imm_eq`).
   Every edge goes forward in the order of the blocks, but one: a function
   that calls itself in tail position, where no handler is pushed, is a
   loop -- its entry jumps to a head block whose parameters are the
@@ -1473,7 +1488,9 @@ middle end may ask of it):
   last use in the order of the blocks. An argument of a jump already in
   its parameter's local is not moved. The parameters are locals 0 to n-1;
   a known call is its arguments pushed and `CALLK`; a `Switch` is `SWITCH`
-  and its table of `JUMP`s, one for each tag below the highest it tests.
+  and its table of `JUMP`s, one for each tag below the highest it tests; a
+  `SwitchInt` is `SWITCHINT`, from the lowest value it tests, and its table,
+  one for each value up to the highest.
 * **Jumps:** the arguments of a jump are pushed and stored into the block's
   parameters from the last, so they move in parallel; a jump to the next
   block falls through, one to a block that only jumps on goes on, and one

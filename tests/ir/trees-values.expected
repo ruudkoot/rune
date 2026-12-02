@@ -1,0 +1,175 @@
+(* after translate *)
+(seq
+  (set g1
+    (fn (v1 : int) : int
+      (let v2
+        v1
+        (let v3
+          v2
+          (join j1 ()
+            0
+            (join j2 ()
+              1
+              (join j3 ()
+                2
+                (join j4 ()
+                  3
+                  (join j5 ()
+                    4
+                    (join j6 ()
+                      5
+                      (join j7 ()
+                        6
+                        (join j8 ()
+                          8
+                          (join j9 ()
+                            9
+                            (join j10 ()
+                              10
+                              (join j11 ()
+                                11
+                                (join j12 ()
+                                  12
+                                  (join j13 ()
+                                    13
+                                    (join j14 ()
+                                      14
+                                      (join j15 ()
+                                        15
+                                        (join j16 ()
+                                          16
+                                          (join j17 ()
+                                            17
+                                            (join j18 ()
+                                              18
+                                              (join j19 ()
+                                                19
+                                                (join j20 ()
+                                                  20
+                                                  (join j21 ()
+                                                    21
+                                                    (join j22 ()
+                                                      22
+                                                      (join j23 ()
+                                                        23
+                                                        (join j24 ()
+                                                          24
+                                                          (join j25 ()
+                                                            25
+                                                            (join j26 ()
+                                                              26
+                                                              (join j27 ()
+                                                                27
+                                                                (join j28 ()
+                                                                  28
+                                                                  (join j29 ()
+                                                                    29
+                                                                    (join j30 ()
+                                                                      30
+                                                                      (join j31 ()
+                                                                        31
+                                                                        (join j32 ()
+                                                                          32
+                                                                          (join j33 ()
+                                                                            33
+                                                                            (join j34 ()
+                                                                              1
+                                                                              (join j35 ()
+                                                                                2
+                                                                                (join j36 ()
+                                                                                  3
+                                                                                  (join j37 ()
+                                                                                    4
+                                                                                    (join j38 ()
+                                                                                      5
+                                                                                      (join j39 ()
+                                                                                        (jump j38)
+                                                                                        (if
+                                                                                          (prim int_lt v3 1000)
+                                                                                          (if
+                                                                                            (prim poly_eq v3 ~1000)
+                                                                                            (jump j37)
+                                                                                            (switch
+                                                                                              v3
+                                                                                              (0
+                                                                                                (jump j1))
+                                                                                              (1
+                                                                                                (jump j2))
+                                                                                              (2
+                                                                                                (jump j3))
+                                                                                              (3
+                                                                                                (jump j4))
+                                                                                              (4
+                                                                                                (jump j5))
+                                                                                              (5
+                                                                                                (jump j6))
+                                                                                              (6
+                                                                                                (jump j7))
+                                                                                              (8
+                                                                                                (jump j8))
+                                                                                              (9
+                                                                                                (jump j9))
+                                                                                              (10
+                                                                                                (jump j10))
+                                                                                              (11
+                                                                                                (jump j11))
+                                                                                              (12
+                                                                                                (jump j12))
+                                                                                              (13
+                                                                                                (jump j13))
+                                                                                              (14
+                                                                                                (jump j14))
+                                                                                              (15
+                                                                                                (jump j15))
+                                                                                              (16
+                                                                                                (jump j16))
+                                                                                              (17
+                                                                                                (jump j17))
+                                                                                              (18
+                                                                                                (jump j18))
+                                                                                              (19
+                                                                                                (jump j19))
+                                                                                              (20
+                                                                                                (jump j20))
+                                                                                              (21
+                                                                                                (jump j21))
+                                                                                              (22
+                                                                                                (jump j22))
+                                                                                              (23
+                                                                                                (jump j23))
+                                                                                              (24
+                                                                                                (jump j24))
+                                                                                              (25
+                                                                                                (jump j25))
+                                                                                              (26
+                                                                                                (jump j26))
+                                                                                              (27
+                                                                                                (jump j27))
+                                                                                              (28
+                                                                                                (jump j28))
+                                                                                              (29
+                                                                                                (jump j29))
+                                                                                              (30
+                                                                                                (jump j30))
+                                                                                              (31
+                                                                                                (jump j31))
+                                                                                              (32
+                                                                                                (jump j32))
+                                                                                              (33
+                                                                                                (jump j33))
+                                                                                              (else
+                                                                                                (jump j39))))
+                                                                                          (if
+                                                                                            (prim poly_eq v3 1000)
+                                                                                            (jump j34)
+                                                                                            (if
+                                                                                              (prim poly_eq v3 2000)
+                                                                                              (jump j35)
+                                                                                              (if
+                                                                                                (prim poly_eq v3 3000)
+                                                                                                (jump j36)
+                                                                                                (jump j39))))))))))))))))))))))))))))))))))))))))))))))))
+  (seq
+    (set g2
+      (app g1 7))
+    ()))

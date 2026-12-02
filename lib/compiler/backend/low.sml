@@ -82,6 +82,9 @@ struct
     | IfTag of var * int * label * label  (* whether var's constructor has the tag *)
     | Switch of var * (int * label) list * label  (* by var's constructor's tag: the block of each tag,
                                                      and the one for the rest *)
+    | SwitchInt of var * (int * label) list * label  (* by var's value, an int's or a char's: the block
+                                                        of each value, and the one for the rest
+                                                        (big-adts M9) *)
     | Return of var
     | TailCall of var * var
     | TailCallN of var * var list          (* closure, two or more arguments (D15 C) *)
@@ -111,6 +114,7 @@ struct
     | If (_, a, b) => [a, b]
     | IfTag (_, _, a, b) => [a, b]
     | Switch (_, cases, d) => List.map #2 cases @ [d]
+    | SwitchInt (_, cases, d) => List.map #2 cases @ [d]
     | _ => []
 
   (* The variables an operation reads. *)
@@ -140,6 +144,7 @@ struct
     | If (v, _, _) => [v]
     | IfTag (v, _, _, _) => [v]
     | Switch (v, _, _) => [v]
+    | SwitchInt (v, _, _) => [v]
     | Return v => [v]
     | TailCall (f, a) => [f, a]
     | TailCallN (f, xs) => f :: xs
@@ -180,6 +185,7 @@ struct
     | If (v, a, b) => If (f v, a, b)
     | IfTag (v, tag, a, b) => IfTag (f v, tag, a, b)
     | Switch (v, cases, d) => Switch (f v, cases, d)
+    | SwitchInt (v, cases, d) => SwitchInt (f v, cases, d)
     | Return v => Return (f v)
     | TailCall (c, a) => TailCall (f c, f a)
     | TailCallN (c, xs) => TailCallN (f c, List.map f xs)
@@ -306,6 +312,8 @@ struct
         | IfTag (x, tag, a, b) => "    iftag " ^ v x ^ " " ^ Int.toString tag ^ " " ^ l a ^ " " ^ l b
         | Switch (x, cases, d) =>
             "    switch " ^ v x ^ String.concat (List.map (fn (t, b) => " " ^ Int.toString t ^ ":" ^ l b) cases) ^ " else " ^ l d
+        | SwitchInt (x, cases, d) =>
+            "    switchint " ^ v x ^ String.concat (List.map (fn (k, b) => " " ^ Int.toString k ^ ":" ^ l b) cases) ^ " else " ^ l d
         | Return x => "    return " ^ v x
         | TailCall (f, a) => "    tailcall " ^ vs [f, a]
         | TailCallN (f, xs) => "    tailcalln " ^ vs (f :: xs)
