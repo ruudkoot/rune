@@ -226,7 +226,8 @@ struct
         case IntTable.find (consMemo, stamp) of
           SOME c => c
         | NONE =>
-            let val c = Option.map (fn {cons, ...} => List.map #1 cons) (Ty.datatypeOf stamp)
+            let
+              val c = Option.map (fn {cons, ...} => List.tabulate (Vector.length cons, fn tag => tag)) (Ty.datatypeOf stamp)
             in IntTable.insert (consMemo, stamp, c); c end
       (* the tags of a datatype's constructors, where it has more than one
          and its layout is its own *)
@@ -259,13 +260,13 @@ struct
             let
               val d =
                 case (Ty.datatypeOf stamp, List.find (fn (t, _) => t = tag) (Ty.layoutOf stamp)) of
-                  (SOME {cons, ...}, SOME (_, lay)) =>
-                    (case (List.find (fn (t, _, _) => t = tag) cons, lay) of
-                       (SOME (_, _, SOME arg), SOME n) =>
-                         (case Ty.view arg of
+                  (SOME info, SOME (_, lay)) =>
+                    (case (Ty.conOfTag (info, tag), lay) of
+                       (SOME (_, SOME arg), SOME n) =>
+                         (case Ty.view (Ty.argOf arg) of
                             Ty.Tuple ts => if List.length ts = n then SOME (List.map ofTy ts) else NONE
                           | _ => NONE)
-                     | (SOME (_, _, SOME arg), NONE) => SOME [ofTy arg]
+                     | (SOME (_, SOME arg), NONE) => SOME [ofTy (Ty.argOf arg)]
                      | _ => NONE)
                 | _ => NONE
             in
