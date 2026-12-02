@@ -1,10 +1,11 @@
-(* fail: constructor tag 70000 is past 65535, the largest the bytecode holds *)
-(* A constructor whose tag is past what the bytecode holds (big-adts, defect 1): an operand holds a tag in 16 bits, and
-   an object's header a boxed one, so a datatype of more than 65,536 constructors whose program names one past them was
-   refused where it was loaded; it is refused where Lower makes the code that names it. Of the datatype, Mid's text
-   declares the two constructors the program names. g5 calls itself, so that no pass folds the constructor it makes
-   into the test of g1. *)
-(datatype big () (0 "A") (70000 "B" : int))
+(* fail: expected a tag of a constructor with an argument, 0 to 65535, not 70000 *)
+(* A constructor with an argument whose tag is past what an object's header holds (big-adts, defect 1 and D10): its
+   tag is 16 bits in the header, so a program that names one past 65,535 would be refused where it is loaded. Mid's
+   reader refuses it, whatever front end numbered it (rhc numbers in the declaration's order); an SML datatype of more
+   than 65,536 constructors numbers those with an argument first, and elaboration refuses more than 65,536 of them.
+   Lower's check of the tags it makes (checkTags) stays behind both. g5 calls itself, so that no pass folds the
+   constructor it makes into the test of g1. *)
+(datatype big () (0 "A") (1 "B" : int))
 (funs
   (fn g5 ((v1 : int)) : big
     (let (v2 : bool) (prim int_lt v1 1 : (int * int) -> bool)
@@ -15,5 +16,5 @@
 (val g1 : unit
   (let (v4 : big) (app g5 3)
   (case v4
-    (70000 (let (v5 : int) (decon 70000 v4 : big) (return (prim print "B\n" : string -> unit))))
+    (1 (let (v5 : int) (decon 1 v4 : big) (return (prim print "B\n" : string -> unit))))
     (else (return (prim print "A\n" : string -> unit))))))

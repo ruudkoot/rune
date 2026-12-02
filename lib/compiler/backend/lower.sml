@@ -920,29 +920,37 @@ struct
 
   (* ---- the program ---- *)
 
-  (* A tag the loaders take (big-adts, defect 1): an operand of the
-     bytecode holds a constructor's tag in 16 bits, and an object's header a
-     boxed one (runtime/value.h), and a SWITCH's table has at most 1,000,000
-     entries, so a program that names a constructor past the 65,536th of a
-     datatype would be refused where it is loaded. It is refused here, where
-     its code is made: resolve, which sees every instruction, notes a tag
-     past them, and checkTags says where, at the place that names it. *)
-  val maxTag = 65535
+  (* A tag the loaders take (big-adts, defect 1 and D10): an object's
+     header holds a boxed constructor's tag in 16 bits, a nullary one is an
+     immediate the loaders take below 2^30 (runtime/value.h, TAG_BOXED_MAX
+     and TAG_IMM_MAX: Types.maxBoxedTag and maxImmediateTag), and a SWITCH's
+     table has at most 1,000,000 entries, so a program that names a
+     constructor past them would be refused where it is loaded. It is
+     refused here, where its code is made: resolve, which sees every
+     instruction, notes a tag past them, and checkTags says where, at the
+     place that names it. CON0 and a test of a tag (JUMPIFNOTTAG) may name a
+     nullary constructor; CON, DECON and FIELD name one with an argument,
+     which elaboration and Mid's reader hold below 65,536 already *)
   val maxSwitch = 1000000
   fun checkTags (f : L.func) : L.func =
     let
       fun refuse (sp, msg) = Error.error (getOpt (sp, Source.noSpan), msg)
       fun tag (sp, t) =
-        if t <= maxTag then ()
-        else refuse (sp, "constructor tag " ^ Int.toString t ^ " is past " ^ Int.toString maxTag
-                         ^ ", the largest the bytecode holds: a datatype of more than 65,536 constructors cannot name this one")
+        if t <= Types.maxImmediateTag then ()
+        else refuse (sp, "constructor tag " ^ Int.toString t ^ " is past " ^ Int.toString Types.maxImmediateTag
+                         ^ ", the largest the bytecode holds of a nullary constructor")
+      fun boxed (sp, t) =
+        if t <= Types.maxBoxedTag then ()
+        else refuse (sp, "constructor tag " ^ Int.toString t ^ " is past " ^ Int.toString Types.maxBoxedTag
+                         ^ ", the largest an object's header holds: a datatype of more than 65,536 constructors with an "
+                         ^ "argument cannot name this one")
       fun instr (L.At ((sp, _) : L.pos), _) = SOME sp
         | instr (L.Def (_, oper), sp) =
             ((case oper of
                 L.Con0 t => tag (sp, t)
-              | L.Con (t, _) => tag (sp, t)
-              | L.Decon (t, _) => tag (sp, t)
-              | L.Field (t, _, _) => tag (sp, t)
+              | L.Con (t, _) => boxed (sp, t)
+              | L.Decon (t, _) => boxed (sp, t)
+              | L.Field (t, _, _) => boxed (sp, t)
               | _ => ());
              sp)
         | instr (_, sp) = sp
@@ -969,7 +977,8 @@ struct
   fun resolve (f : L.func) : L.func =
     let
       val past = ref false
-      fun tag t = if t > maxTag then past := true else ()
+      fun tag t = if t > Types.maxImmediateTag then past := true else ()
+      fun boxed t = if t > Types.maxBoxedTag then past := true else ()
       fun fid g =
         case IntMap.find (!globalFids, g) of
           SOME i => i
@@ -983,9 +992,9 @@ struct
                   in imported := IntMap.insert (!imported, g, i); i end
       fun instr (L.Def (x, L.CallK (g, vs))) = L.Def (x, L.CallK (fid g, vs))
         | instr (i as L.Def (_, L.Con0 t)) = (tag t; i)
-        | instr (i as L.Def (_, L.Con (t, _))) = (tag t; i)
-        | instr (i as L.Def (_, L.Decon (t, _))) = (tag t; i)
-        | instr (i as L.Def (_, L.Field (t, _, _))) = (tag t; i)
+        | instr (i as L.Def (_, L.Con (t, _))) = (boxed t; i)
+        | instr (i as L.Def (_, L.Decon (t, _))) = (boxed t; i)
+        | instr (i as L.Def (_, L.Field (t, _, _))) = (boxed t; i)
         | instr i = i
       fun block ({label, params, instrs, transfer} : L.block) : L.block =
         {label = label, params = params, instrs = List.map instr instrs,

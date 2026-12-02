@@ -494,7 +494,9 @@ gives one is refused as for any option it does not know.
   is still a specification's. Elaboration refuses a datatype of more
   than 65,536 constructors with an argument, and binds them all the same;
   Mid's reader refuses a tag past those bounds in `con`, `decon` and
-  `con0`, whatever numbered it (rhc numbers in the declaration's order).
+  `con0`, whatever numbered it (rhc numbers in the declaration's order);
+  Lower refuses where it makes the code (`checkTags`) a tag past them, and
+  a `SWITCH` of a case past its table's 1,000,000.
 * **Open constructors** (D4). A constructor of a parameter's datatype whose
   argument is one of the parameter's abstract types may be laid out flat
   in the argument where the specification reads it boxed. Its descriptor,

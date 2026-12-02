@@ -1299,10 +1299,12 @@ struct
      loaders take to 2^30 - 1 in CON0 and JUMPIFNOTTAG, and to 65,535
      elsewhere. Its run in each of the modes prints what it should and
      counts as the others do, and its image, saved and restored, holds the
-     same. A datatype of 65,537 constructors with an argument is refused
-     once, and its constructors are bound all the same, so that no use of
-     one errs again; Mid given as text that names a boxed tag past 65,535,
-     or a nullary one past 2^30 - 1, is refused where it is read. *)
+     same; so does a program of Mid's text that names the last of 65,600
+     nullary constructors (tests/ir's programs refuse a tag past what the
+     loaders take where Mid's text is read: one past 65,535 there is a
+     datatype of as many constructors). A datatype of 65,537 constructors
+     with an argument is refused once, and its constructors are bound all
+     the same, so that no use of one errs again. *)
   fun tags (rune, vm, modes) =
     let
       val dir = run ^ "/tags/" ^ String.translate (fn #"/" => "_" | c => str c) vm
@@ -1349,13 +1351,34 @@ struct
                      ^ firstLine (f "restore.err"))
         end
       val refused = "datatype t has 65537 constructors with an argument: at most 65536 can be told apart"
-      fun mid (name, text, message) =
-        (write (f (name ^ ".mid"), text);
-         if exec {cmd = [fromRoot rune, "--read-mid", f (name ^ ".mid"), "-o", f (name ^ ".rbc")], dir = SOME dir, stdin = "",
-                  stdout = f (name ^ ".cerr"), stderr = f (name ^ ".cerr"), timeout = 60} <> 0
-            andalso contains (f (name ^ ".cerr"), message)
-         then ()
-         else fail ("tags: Mid's reader took " ^ name ^ ".mid: " ^ firstLine (f (name ^ ".cerr"))))
+      (* g5 calls itself, so that no pass folds the constructor it makes
+         into the test of g1 *)
+      val midProgram =
+        String.concat ["(datatype big ()", String.concat (List.tabulate (65600, fn i => " (" ^ Int.toString i ^ " \"C" ^ Int.toString i ^ "\")")),
+                       ")\n(funs\n  (fn g5 ((v1 : int)) : big\n    (let (v2 : bool) (prim int_lt v1 1 : (int * int) -> bool)\n",
+                       "    (if v2\n      (return (con0 65599 : big))\n",
+                       "      (let (v3 : int) (prim int_sub v1 1 : (int * int) -> int)\n      (return (app g5 v3)))))))\n",
+                       "(val g1 : unit\n  (let (v4 : big) (app g5 3)\n  (case v4\n",
+                       "    (65599 (return (prim print \"C65599\\n\" : string -> unit)))\n",
+                       "    (else (return (prim print \"other\\n\" : string -> unit))))))\n"]
+      fun midRuns () =
+        let
+          val () = write (f "tags.mid", midProgram)
+          fun runIn (mode, args) =
+            let val out = f ("mid." ^ mode)
+            in
+              if exec {cmd = [vm] @ args @ [f "mid.rbc"], dir = SOME dir, stdin = "", stdout = out ^ ".out", stderr = out ^ ".err",
+                       timeout = 300} = 0
+                 andalso read (out ^ ".out") = "C65599\n"
+              then ()
+              else fail ("tags: Mid's text (" ^ mode ^ ") printed " ^ firstLine (out ^ ".out") ^ ": " ^ firstLine (out ^ ".err"))
+            end
+        in
+          if exec {cmd = [fromRoot rune, "--lint=3", "--read-mid", f "tags.mid", "-o", f "mid.rbc"], dir = SOME dir, stdin = "",
+                   stdout = f "mid.cerr", stderr = f "mid.cerr", timeout = 300} <> 0
+          then fail ("tags: Mid's text does not compile: " ^ firstLine (f "mid.cerr"))
+          else List.app (fn (mode, args, _) => runIn (mode, args)) modes
+        end
     in
       if compile ("tags", [], program) <> 0 then fail ("tags: does not compile: " ^ firstLine (f "tags.cerr"))
       else
@@ -1374,10 +1397,7 @@ struct
          (0, _) => fail "tags: a datatype of 65,537 constructors with an argument was taken"
        | (_, [l]) => if String.isSubstring refused l then () else fail ("tags: refused otherwise: " ^ l)
        | (_, ls) => fail ("tags: refused with " ^ Int.toString (List.length ls) ^ " lines, not one: " ^ String.concatWith " / " ls));
-      mid ("boxed", "(datatype big () (0 \"A\") (1 \"B\" : int))\n(val gmain : big (return (con 65536 1 : big)))\n",
-           "a tag of a constructor with an argument, 0 to 65535, not 65536");
-      mid ("nullary", "(datatype big () (0 \"A\") (1 \"B\" : int))\n(val gmain : big (return (con0 1073741824 : big)))\n",
-           "a tag of a nullary constructor, 0 to 1073741823, not 1073741824")
+      midRuns ()
     end
 
   (* ---- tests/runtime: --heap-stack, what of the stack the heap's sizing
