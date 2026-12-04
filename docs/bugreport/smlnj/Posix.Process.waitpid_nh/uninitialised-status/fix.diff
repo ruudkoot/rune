@@ -1,0 +1,16 @@
+--- a/base/runtime/c-libs/posix-process/waitpid.c
++++ b/base/runtime/c-libs/posix-process/waitpid.c
+@@ -29,7 +29,12 @@
+ 	return RAISE_SYSERR(msp, pid);
+     }
+ 
+-    if (WIFEXITED(status)) {
++    if (pid == 0) {
++	/* WNOHANG found no child ready. The status word is untouched,
++	 * and the Basis uses only the PID in this case. */
++	how = 0;
++	val = 0;
++    } else if (WIFEXITED(status)) {
+ 	how = 0;
+ 	val = WEXITSTATUS(status);
+     }
