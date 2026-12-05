@@ -7,81 +7,13 @@
 # compiled and run. A milestone takes out the lines of what it fixes: bin/rune-test run 'scale/SHAPE/PATH' prints
 # each stage's counts at 8,000 and ratios, and fails where a listed stage no longer grows or an unlisted one does.
 # Where several milestones' sites make one stage (the REPL's total, the oracle's checks, unit-passes, big, elaborate
-# at lint 2, which holds AstLint's check), the last of them by number is given. rhc's shapes (hs-*, on its levels O1
-# and O2: M11) are compiled at 500 and 2,000, fn and case on O2 at 5,000 and 20,000 (scale.sml, sizes).
-decl	units	unit-export	M7
-decl	repl	total	M7
-decl	lsp	cold	M7
-decl	lsp	edit	M7
-decl	lsp	restore	M7
-fn	units	unit-export	M7
-fn	repl	total	M7
-fn	lsp	cold	M7
-fn	lsp	edit	M7
-fn	lsp	restore	M7
-args	units	unit-export	M7
-args	repl	total	M7
-args	lsp	cold	M7
-args	lsp	edit	M7
-args	lsp	restore	M7
-ofint	units	unit-export	M7
-ofint	repl	total	M7
-ofint	lsp	cold	M7
-ofint	lsp	edit	M7
-ofint	lsp	restore	M7
-ofstring	units	unit-export	M7
-ofstring	repl	total	M7
-ofstring	lsp	cold	M7
-ofstring	lsp	edit	M7
-ofstring	lsp	restore	M7
+# at lint 2, which holds AstLint's check), the last of them by number is given. M7, merged last, took out the
+# oracle's rows, unit-export's and the REPL's totals (whose printer of N arms, compiled with a value it shows, held
+# once M6 and M8 were in): every SML shape holds on every path at 2,000 and 8,000. rhc's shapes (hs-*, on its levels
+# O1 and O2: M11) are compiled at 500 and 2,000, fn and case on O2 at 5,000 and 20,000 (scale.sml, sizes).
 # ofstring at 100,000: the registers stage needs 64-80 MiB of stack (700-840 bytes a constructor, against E1's 470); no
 # milestone plans it (D8 A keeps the recursion); the owner's call at the close.
 ofstring	big	all	M11
-eq	units	unit-export	M7
-eq	repl	total	M7
-eq	lsp	cold	M7
-eq	lsp	edit	M7
-eq	lsp	restore	M7
-eqargs	units	unit-export	M7
-eqargs	repl	total	M7
-eqargs	lsp	cold	M7
-eqargs	lsp	edit	M7
-eqargs	lsp	restore	M7
-sig	units	unit-export	M7
-sig	repl	total	M7
-sig	lsp	cold	M7
-sig	lsp	edit	M7
-sig	lsp	restore	M7
-sigopen	units	unit-export	M7
-sigopen	repl	total	M7
-sigopen	lsp	cold	M7
-sigopen	lsp	edit	M7
-sigopen	lsp	restore	M7
-pair	units	unit-export	M7
-pair	repl	total	M7
-pair	lsp	cold	M7
-pair	lsp	edit	M7
-pair	lsp	restore	M7
-list	units	unit-export	M7
-list	repl	total	M7
-list	lsp	cold	M7
-list	lsp	edit	M7
-list	lsp	restore	M7
-missing	units	unit-export	M7
-missing	repl	total	M7
-missing	lsp	cold	M7
-missing	lsp	edit	M7
-missing	lsp	restore	M7
-sparse	units	unit-export	M7
-sparse	repl	total	M7
-sparse	lsp	cold	M7
-sparse	lsp	edit	M7
-sparse	lsp	restore	M7
-mixed	units	unit-export	M7
-mixed	repl	total	M7
-mixed	lsp	cold	M7
-mixed	lsp	edit	M7
-mixed	lsp	restore	M7
 # rhc's shared stages on -O2 (M11 lists them, and hands their cause over): rhc's own Core simplifier inlines at most
 # 400 times in a value declaration (maxInlines, lib/language/haskell/coresimplify_simp.sml:81), so past about 5,000
 # arms the Core it gives Core to Mid mixes inlined arms with calls, a mix that differs at each size; Simplify, linear

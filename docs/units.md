@@ -234,8 +234,12 @@ types, which of its fields its fingerprint holds, by what canonical bytes and
 in which layers' (an anchor and a fact of the tables are the full
 fingerprint's), and which its sameness compares (`envDelta`). From it
 `bin/rune-codecs` writes each type's writer, reader, sameness and fingerprint,
-the key a value written once is kept by, and the names a function of Mid
-binds, into the parts of `lib/compiler/driver/unitbasis.sml`,
+the key a value written once is kept by (a key of the value's text, or, for
+a constructor's list of siblings, the stamp of its datatype that another
+field of its record carries: `SharedBy`, big-adts D6 C, which keeps the key
+as short as a stamp where the text was as long as the datatype, for each of
+its constructors, and which `--lint=2` holds to one list under one stamp),
+and the names a function of Mid binds, into the parts of `lib/compiler/driver/unitbasis.sml`,
 `lib/compiler/core/midcodec.sml` and `lib/compiler/driver/unitmid.sml` marked
 as generated, which are committed (`make codecs`; `make check-codecs` fails
 where they are stale). So a fingerprint is no traversal of its own: it is the
