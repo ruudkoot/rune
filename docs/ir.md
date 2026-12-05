@@ -485,7 +485,18 @@ gives one is refused as for any option it does not know.
   numbered by their names sorted (`Types.tagNames`), so that a
   specification and the datatype that matches it agree on every tag; but
   `nil, ::` and `LESS, EQUAL, GREATER` keep their declarations' order, by
-  their names, for the VM's C (`runtime/value.h`).
+  their names, for the VM's C (`runtime/value.h`). A datatype of more
+  than 65,536 constructors numbers those with an argument first, by their
+  names, then the nullary ones, by theirs (`Types.tagNamesWith`;
+  docs/plans/performance/big-adts.md, D10): an object's header holds a
+  tag in 16 bits, a nullary constructor's immediate below 2^30
+  (`TAG_BOXED_MAX`, `TAG_IMM_MAX`), and the rule, on names and arities,
+  is still a specification's. Elaboration refuses a datatype of more
+  than 65,536 constructors with an argument, and binds them all the same;
+  Mid's reader refuses a tag past those bounds in `con`, `decon` and
+  `con0`, whatever numbered it (rhc numbers in the declaration's order);
+  Lower refuses where it makes the code (`checkTags`) a tag past them, and
+  a `SWITCH` of a case past its table's 1,000,000.
 * **Open constructors** (D4). A constructor of a parameter's datatype whose
   argument is one of the parameter's abstract types may be laid out flat
   in the argument where the specification reads it boxed. Its descriptor,

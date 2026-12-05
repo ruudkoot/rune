@@ -1691,10 +1691,12 @@ runs it; a shape listed as `SHAPE big all MILESTONE` is expected to fail
 there until then, and is not run. `make check` also compiles every shape
 at 50 on every path, and runs what it makes, which holds the guard's
 machinery to working (`scale/SHAPE/smoke`), and `scale/tags` compiles `fn`
-and `args` at 70,001 at `-O0`, which name a nullary and a boxed
-constructor's tag past 65,535, and wants Lower to refuse each at the place
-in the source that names it, where the loaders would refuse the program
-([plans/performance/big-adts.md](plans/performance/big-adts.md), defect 1).
+and `args` at 70,001 at `-O0`: `fn`, whose nullary constructors' tags pass
+65,535, compiles and runs, and `args`, of more constructors with an
+argument than an object's header tells apart, is refused once, where its
+datatype is declared, where the loaders would refuse the program
+([plans/performance/big-adts.md](plans/performance/big-adts.md), defect 1
+and D10).
 
 A change that must leave what the compiler makes as it was -- each fix of
 the roadmap's milestones but those that change it on purpose -- holds it so

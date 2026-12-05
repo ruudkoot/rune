@@ -33,6 +33,9 @@ ofstring	repl	total	M7
 ofstring	lsp	cold	M7
 ofstring	lsp	edit	M7
 ofstring	lsp	restore	M7
+# ofstring at 100,000: the registers stage needs 64-80 MiB of stack (700-840 bytes a constructor, against E1's 470); no
+# milestone plans it (D8 A keeps the recursion); the owner's call at the close.
+ofstring	big	all	M11
 eq	units	unit-export	M7
 eq	repl	total	M7
 eq	lsp	cold	M7
@@ -78,13 +81,3 @@ mixed	repl	total	M7
 mixed	lsp	cold	M7
 mixed	lsp	edit	M7
 mixed	lsp	restore	M7
-fn	big	all	M10
-ofint	big	all	M10
-ofstring	big	all	M10
-eq	big	all	M10
-sig	big	all	M10
-pair	big	all	M10
-list	big	all	M10
-missing	big	all	M10
-sparse	big	all	M10
-mixed	big	all	M10

@@ -156,7 +156,11 @@ entry point: the VM calls it with argument `()` and halts when it returns.
 
 The loader rejects files with unknown opcodes, truncated instructions, jump
 targets that are not instruction boundaries, and out-of-range constant, global,
-function, local, primitive or builtin-exception operands.
+function, local, primitive or builtin-exception operands. A tag operand is
+at most 65,535, what an object's header holds, but `CON0`'s and
+`JUMPIFNOTTAG`'s, which may be a nullary constructor's, an immediate, are
+at most 2^30 - 1 (`TAG_BOXED_MAX`, `TAG_IMM_MAX` in `runtime/value.h`;
+[ir.md](ir.md), *Tags by name*).
 
 ### Units (`.rbu`)
 
