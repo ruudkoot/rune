@@ -1106,9 +1106,11 @@ inlined function frames agree across optimization levels.
   or, where they are eight or more, told apart by the character at the
   place they differ most (`string_sub`), and compared with the one left;
   the rows that name none are a join point the misses jump to
-  ([plans/performance.md](plans/performance.md), M5). Each rule's body is a `Join` whose parameters are its
-  variables, so that a body reached on several ways is not copied; the
-  leaves `Jump` to it. An exception's constructor may be another's under
+  ([plans/performance.md](plans/performance.md), M5). A rule's body that several leaves reach is a `Join` whose
+  parameters are its variables, so that it is not copied, and those leaves
+  `Jump` to it; one that a single leaf reaches is in that leaf, its
+  variables bound there, so that no chain of a join point for each rule
+  reaches Simplify (big-adts D2 B). An exception's constructor may be another's under
   another name, so a row of another constructor is still tested where
   one matched.
 
