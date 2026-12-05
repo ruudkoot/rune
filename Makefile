@@ -1946,7 +1946,7 @@ test-opt: $(RUNEOPT) $(RUNE) vm build/librune.a bin/rune.stack.rbc bin/runedoc.s
 # paths tests/scale/expected.tsv lists no stage of, and the guard's own
 # machinery at 50; scale-nightly the rest, and every shape at 100,000.
 .PHONY: check-scale scale-nightly
-SCALE_TOOLS := $(RUNE) vm bin/rune-test bin/rune-generate bin/rune-repl.img bin/rune-lsp-oracle.rbc
+SCALE_TOOLS := $(RUNE) vm bin/rune-test bin/rune-generate bin/rune-repl.img bin/rune-lsp-oracle.rbc bin/rhc
 check-scale: $(SCALE_TOOLS)
 	$(RUNE_TEST) --tier check-scale
 scale-nightly: $(SCALE_TOOLS)
