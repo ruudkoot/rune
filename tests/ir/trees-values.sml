@@ -1,7 +1,8 @@
 (* dump: --passes=trees --dump-after=translate *)
 (* A column of many int constants (big-adts M9): split by every one at
-   once, as strings are -- the rows of none a join point (j39), each
-   constant's rows a branch -- and the value found among them, sorted, by
+   once, as strings are -- the rows of none a join point (j1), which
+   leaves reach, each constant's rows a branch, its body in the one leaf
+   that reaches it (M6) -- and the value found among them, sorted, by
    halving with int_lt down to three tests, each of a constant (poly_eq)
    or of a dense run of 32 or more (a switch: SWITCHINT and its table,
    whose default is the test after it). Here 0 to 33 but 7 are a run, its
