@@ -1291,6 +1291,115 @@ struct
       List.app one programs
     end
 
+  (* ---- tests/runtime: constructor tags past 65,535 (docs/ir.md, Tags by
+     name; docs/plans/performance/big-adts.md, D10). A datatype of 65,600
+     constructors, ten of them with an argument, numbers those first, by
+     their names (Z0 to Z9, the last by name), then the nullary ones, by
+     theirs, to 65,599: what makes, matches and compares them names tags the
+     loaders take to 2^30 - 1 in CON0 and JUMPIFNOTTAG, and to 65,535
+     elsewhere. Its run in each of the modes prints what it should and
+     counts as the others do, and its image, saved and restored, holds the
+     same; so does a program of Mid's text that names the last of 65,600
+     nullary constructors (tests/ir's programs refuse a tag past what the
+     loaders take where Mid's text is read: one past 65,535 there is a
+     datatype of as many constructors). A datatype of 65,537 constructors
+     with an argument is refused once, and its constructors are bound all
+     the same, so that no use of one errs again. *)
+  fun tags (rune, vm, modes) =
+    let
+      val dir = run ^ "/tags/" ^ String.translate (fn #"/" => "_" | c => str c) vm
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun padded i = StringCvt.padLeft #"0" 5 (Int.toString i)
+      val img = f "tags.img"
+      val program =
+        ["datatype t = " ^ String.concatWith " | " (List.tabulate (65590, fn i => "C" ^ padded i)
+                                                   @ List.tabulate (10, fn i => "Z" ^ Int.toString i ^ " of int")),
+         "fun name (Z3 n) = \"Z3 \" ^ Int.toString n | name C65589 = \"C65589\" | name C65530 = \"C65530\"",
+         "  | name C00000 = \"C00000\" | name _ = \"other\"",
+         "val live = null (CommandLine.arguments ())",
+         "val x = if live then C65589 else C00000",
+         "val y = if live then Z3 7 else C00001",
+         "fun line () = name x ^ \" \" ^ name y ^ \" \" ^ name C65530 ^ \" \" ^ Bool.toString (x = C65589) ^ \" \"",
+         "              ^ Bool.toString (y = Z3 7) ^ \"\\n\"",
+         "val () = print (line ())",
+         "val phase = Runtime.save \"" ^ img ^ "\"",
+         "val () = case phase of Runtime.Saved => () | Runtime.Restored => print (\"restored \" ^ line ())"]
+      val expected = "C65589 Z3 7 C65530 true true\n"
+      fun compile (name, flags, src) =
+        (write (f (name ^ ".sml"), String.concatWith "\n" src ^ "\n");
+         exec {cmd = [fromRoot rune, "-O1"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
+               stdin = "", stdout = f (name ^ ".cerr"), stderr = f (name ^ ".cerr"), timeout = 300})
+      fun runIn (mode, args) =
+        let
+          val out = f ("tags." ^ mode)
+          val status = exec {cmd = [vm, "--count"] @ args @ [f "tags.rbc"], dir = SOME dir, stdin = "", stdout = out ^ ".out",
+                             stderr = out ^ ".err", timeout = 300}
+        in
+          if status = 0 andalso read (out ^ ".out") = expected then SOME (mode, countOf (out ^ ".err"))
+          else (fail ("tags (" ^ mode ^ "): status " ^ Int.toString status ^ ", printed " ^ firstLine (out ^ ".out") ^ ": "
+                      ^ firstLine (out ^ ".err"));
+                NONE)
+        end
+      fun restored () =
+        let
+          val status = exec {cmd = [vm, "--restore", img], dir = SOME dir, stdin = "", stdout = f "restore.out",
+                             stderr = f "restore.err", timeout = 300}
+        in
+          if status = 0 andalso read (f "restore.out") = "restored " ^ expected then ()
+          else fail ("tags: restored, status " ^ Int.toString status ^ ", printed " ^ firstLine (f "restore.out") ^ ": "
+                     ^ firstLine (f "restore.err"))
+        end
+      val refused = "datatype t has 65537 constructors with an argument: at most 65536 can be told apart"
+      (* g5 calls itself, so that no pass folds the constructor it makes
+         into the test of g1 *)
+      val midProgram =
+        String.concat ["(datatype big ()", String.concat (List.tabulate (65600, fn i => " (" ^ Int.toString i ^ " \"C" ^ Int.toString i ^ "\")")),
+                       ")\n(funs\n  (fn g5 ((v1 : int)) : big\n    (let (v2 : bool) (prim int_lt v1 1 : (int * int) -> bool)\n",
+                       "    (if v2\n      (return (con0 65599 : big))\n",
+                       "      (let (v3 : int) (prim int_sub v1 1 : (int * int) -> int)\n      (return (app g5 v3)))))))\n",
+                       "(val g1 : unit\n  (let (v4 : big) (app g5 3)\n  (case v4\n",
+                       "    (65599 (return (prim print \"C65599\\n\" : string -> unit)))\n",
+                       "    (else (return (prim print \"other\\n\" : string -> unit))))))\n"]
+      fun midRuns () =
+        let
+          val () = write (f "tags.mid", midProgram)
+          fun runIn (mode, args) =
+            let val out = f ("mid." ^ mode)
+            in
+              if exec {cmd = [vm] @ args @ [f "mid.rbc"], dir = SOME dir, stdin = "", stdout = out ^ ".out", stderr = out ^ ".err",
+                       timeout = 300} = 0
+                 andalso read (out ^ ".out") = "C65599\n"
+              then ()
+              else fail ("tags: Mid's text (" ^ mode ^ ") printed " ^ firstLine (out ^ ".out") ^ ": " ^ firstLine (out ^ ".err"))
+            end
+        in
+          if exec {cmd = [fromRoot rune, "--lint=3", "--read-mid", f "tags.mid", "-o", f "mid.rbc"], dir = SOME dir, stdin = "",
+                   stdout = f "mid.cerr", stderr = f "mid.cerr", timeout = 300} <> 0
+          then fail ("tags: Mid's text does not compile: " ^ firstLine (f "mid.cerr"))
+          else List.app (fn (mode, args, _) => runIn (mode, args)) modes
+        end
+    in
+      if compile ("tags", [], program) <> 0 then fail ("tags: does not compile: " ^ firstLine (f "tags.cerr"))
+      else
+        (case List.mapPartial runIn (List.map (fn (mode, args, _) => (mode, args)) modes) of
+           (first, c) :: rest =>
+             List.app (fn (mode, c') => if c' = c then () else fail ("tags: counts " ^ c' ^ " (" ^ mode ^ ") against " ^ c ^ " (" ^ first ^ ")"))
+                      rest
+         | [] => ();
+         restored ());
+      (case (compile ("refused", ["--typecheck-only"],
+                      ["datatype t = " ^ String.concatWith " | " (List.tabulate (65537, fn i => "A" ^ padded i ^ " of int")),
+                       "val v = A00001 5",
+                       "fun f (A00002 k) = k | f _ = 0",
+                       "val () = print (Int.toString (f v) ^ \"\\n\")"]),
+             lines (read (f "refused.cerr"))) of
+         (0, _) => fail "tags: a datatype of 65,537 constructors with an argument was taken"
+       | (_, [l]) => if String.isSubstring refused l then () else fail ("tags: refused otherwise: " ^ l)
+       | (_, ls) => fail ("tags: refused with " ^ Int.toString (List.length ls) ^ " lines, not one: " ^ String.concatWith " / " ls));
+      midRuns ()
+    end
+
   (* ---- tests/runtime: --heap-stack, what of the stack the heap's sizing
      counts as live data (docs/runtime.md, The heap): taken, refused where
      it names no way, and on a recursion 100,000 deep that makes lists live a
@@ -1647,6 +1756,9 @@ struct
     | ["limits", rune, vm] => SOME (fn () => limits (rune, vm))
     | ["equality", "stack"] => SOME (fn () => equality ("bin/rune-stack", "bin/runevm-stack", [("stack", [], "")]))
     | ["equality", "register"] => SOME (fn () => equality ("bin/rune", "bin/runevm", Oracles.jitModes))
+    | ["tags", "stack"] => SOME (fn () => tags ("bin/rune-stack", "bin/runevm-stack", [("stack", [], "")]))
+    | ["tags", "register"] => SOME (fn () => tags ("bin/rune", "bin/runevm", Oracles.jitModes))
+    | ["tags", "native"] => SOME (fn () => tags ("bin/rune-stack", "bin/runevm-native", [("native", [], "")]))
     | ["gc-log", rune, vm] => SOME (fn () => gcLog (rune, vm))
     | ["heap-stack", rune, vm] => SOME (fn () => heapStack (rune, vm))
     | ["sizes", rune, vm] => SOME (fn () => sizes (rune, vm))
@@ -1759,6 +1871,11 @@ struct
          (Test.describe "equality"
             [tagged ["test"] (job ("stack", ["equality", "stack"], [], 1200, 900)),
              tagged ["test-register-jit"] (job ("register", ["equality", "register"], [], 1200, 1800))]),
+       tagged ["check", "covers:tests/runtime/*"]
+         (Test.describe "tags"
+            ([tagged ["test"] (job ("stack", ["tags", "stack"], [], 1200, 900)),
+              tagged ["test-register-jit"] (job ("register", ["tags", "register"], [], 1200, 1800))]
+             @ (if native then [tagged ["test-native"] (job ("native", ["tags", "native"], [], 1200, 900))] else []))),
        tagged ["check", "covers:tests/runtime/*"]
          (Test.describe "heap-stack"
             ([tagged ["test"] (job ("stack", ["heap-stack", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),

@@ -34,6 +34,9 @@ ofstring	repl	total	M7
 ofstring	lsp	cold	M7
 ofstring	lsp	edit	M7
 ofstring	lsp	restore	M7
+# ofstring at 100,000: the registers stage needs 64-80 MiB of stack (700-840 bytes a constructor, against E1's 470); no
+# milestone plans it (D8 A keeps the recursion); the owner's call at the close.
+ofstring	big	all	M11
 eq	units	unit-export	M7
 eq	repl	total	M7
 eq	lsp	cold	M7
@@ -79,16 +82,6 @@ mixed	repl	total	M7
 mixed	lsp	cold	M7
 mixed	lsp	edit	M7
 mixed	lsp	restore	M7
-fn	big	all	M10
-ofint	big	all	M10
-ofstring	big	all	M10
-eq	big	all	M10
-sig	big	all	M10
-pair	big	all	M10
-list	big	all	M10
-missing	big	all	M10
-sparse	big	all	M10
-mixed	big	all	M10
 # rhc's shared stages on -O2 (M11 lists them, and hands their cause over): rhc's own Core simplifier inlines at most
 # 400 times in a value declaration (maxInlines, lib/language/haskell/coresimplify_simp.sml:81), so past about 5,000
 # arms the Core it gives Core to Mid mixes inlined arms with calls, a mix that differs at each size; Simplify, linear

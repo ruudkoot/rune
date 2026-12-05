@@ -131,6 +131,13 @@ struct
   val makesCode = ref true
   val () = CompilerState.cellRoot ("Elaborate.makesCode", makesCode)
 
+  (* Whether a top-level declaration that fails to elaborate is reported
+     (Error.report), undone and skipped, and the next one elaborated, so
+     that a compile reports every independent error before it fails; the
+     driver turns it on for the program, and the REPL will. *)
+  val recover = ref false
+  val () = CompilerState.cellRoot ("Elaborate.recover", recover)
+
   (* Dynamic modules (docs/units.md, Dynamic modules; the incremental
      roadmap's M9, D17 and D18): the fingerprint of a signature's ABI, which
      UnitBasis gives (the hash of UnitBasis.fpSigma) *)
@@ -242,6 +249,11 @@ struct
   fun deferCheck (f : unit -> unit) = if !reportMatches then pendingChecks := f :: !pendingChecks else ()
 
   fun err (sp, msg) = Error.error (sp, msg)
+  (* An error after which the declaration is elaborated all the same, so
+     that what it binds is bound and no use of it errs again: reported
+     where errors are (recover), and the compile fails once the front end
+     is done; else raised, as any error *)
+  fun errOn (sp, msg) = if !recover then Error.report (sp, msg) else err (sp, msg)
 
   fun unifyAt (sp, t1, t2, context) =
     Unify.unify (t1, t2)
@@ -2057,10 +2069,24 @@ struct
               val resTy = TCon (tc, List.map #2 params)
               val ncons = List.length (#cons db)
               (* the tags: by the constructors' names (Types.tagNames), as
-                 every specification numbers them, a name's tag its first
+                 every specification numbers them, past 65,536 those with an
+                 argument first (Types.tagNamesWith), a name's tag its first
                  place among them; the siblings, in that order, each with
-                 whether a constructor of its name has an argument *)
-              val order = Types.tagNames (List.map #1 (#cons db))
+                 whether a constructor of its name has an argument. No more
+                 constructors with an argument than an object's header tells
+                 apart, nor nullary ones than an immediate's tag: refused,
+                 the constructors bound all the same (errOn) *)
+              val nboxed = List.foldl (fn ((_, a, _), n) => if isSome a then n + 1 else n) 0 (#cons db)
+              val () =
+                if nboxed > Types.maxBoxedTag + 1 then
+                  errOn (#span db, "datatype " ^ #name db ^ " has " ^ Int.toString nboxed ^ " constructors with an argument: at most "
+                                   ^ Int.toString (Types.maxBoxedTag + 1)
+                                   ^ " can be told apart (a constructor's tag is 16 bits in its object)")
+                else if ncons - 1 > Types.maxImmediateTag then
+                  errOn (#span db, "datatype " ^ #name db ^ " has " ^ Int.toString ncons ^ " constructors: a constructor's tag is at most "
+                                   ^ Int.toString Types.maxImmediateTag)
+                else ()
+              val order = Types.tagNamesWith (List.map (fn (c, a, _) => (c, isSome a)) (#cons db))
               val tags = #1 (List.foldl (fn (n, (m, i)) => (if StringMap.member (m, n) then m else StringMap.insert (m, n, i), i + 1))
                                         (StringMap.empty, 0) order)
               fun tagOf c = getOpt (StringMap.find (tags, c), 0)
@@ -2805,13 +2831,6 @@ struct
     (sigs := s; funs := f; Ty.datatypes := d; Ty.extras := Ty.Unknown; Overload.table := ov; dataCons := dc;
      pendingOverloads := po; pendingLiterals := pl; pendingFlex := pf; pendingChecks := pc; pendingClosed := pcl;
      Witness.dropSince w)
-
-  (* Whether a top-level declaration that fails to elaborate is reported
-     (Error.report), undone and skipped, and the next one elaborated, so
-     that a compile reports every independent error before it fails; the
-     driver turns it on for the program, and the REPL will. *)
-  val recover = ref false
-  val () = CompilerState.cellRoot ("Elaborate.recover", recover)
 
   (* What the last elabTop added to the environment, its declarations' in
      one: what the REPL echoes of a declaration (src/repl/session.sml). *)
