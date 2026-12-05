@@ -1118,9 +1118,11 @@ inlined function frames agree across optimization levels.
   a `Switch`'s tags to be, from 0 to 2^30 - 1 -- which is a `Switch` of
   `Lambda`, a `Case` of the value in Mid and `SWITCHINT` in the code
   ([plans/performance/big-adts.md](plans/performance/big-adts.md), M9,
-  decision D4 C). Each rule's body is a `Join` whose parameters are its
-  variables, so that a body reached on several ways is not copied; the
-  leaves `Jump` to it. An exception's constructor may be another's under
+  decision D4 C). A rule's body that several leaves reach is a `Join` whose
+  parameters are its variables, so that it is not copied, and those leaves
+  `Jump` to it; one that a single leaf reaches is in that leaf, its
+  variables bound there, so that no chain of a join point for each rule
+  reaches Simplify (big-adts D2 B). An exception's constructor may be another's under
   another name, so a row of another constructor is still tested where
   one matched.
 

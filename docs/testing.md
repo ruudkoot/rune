@@ -1689,12 +1689,17 @@ the bytecode's tags hold -- with a stack of 64 MiB (`--stack-size`), and
 runs it; a shape listed as `SHAPE big all MILESTONE` is expected to fail
 there until then, and is not run. `make check` also compiles every shape
 at 50 on every path, and runs what it makes, which holds the guard's
-machinery to working (`scale/SHAPE/smoke`).
+machinery to working (`scale/SHAPE/smoke`), and `scale/tags` compiles `fn`
+and `args` at 70,001 at `-O0`, which name a nullary and a boxed
+constructor's tag past 65,535, and wants Lower to refuse each at the place
+in the source that names it, where the loaders would refuse the program
+([plans/performance/big-adts.md](plans/performance/big-adts.md), defect 1).
 
 A change that must leave what the compiler makes as it was -- each fix of
 the roadmap's milestones but those that change it on purpose -- holds it so
-with `scripts/gate.sh`: run with the parent commit's compiler and with the
-changed one, in the same tree, it records the bytecode, exit status and
+with `bin/rune-test gate COMPILER.rbc OUT` (`tests/runner/gate.sml`): run
+with the parent commit's compiler and with the changed one, in the same
+tree, it records the bytecode, exit status and
 diagnostics of every compile of `tests/lang`, `tests/errors`, the Basis
 Library suite, `tests/ir` (at `--lint=3`) and the other directories of
 programs, the unit files of the programs with a datatype compiled in units,

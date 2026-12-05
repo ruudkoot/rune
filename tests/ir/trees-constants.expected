@@ -3,43 +3,35 @@
   (set g1
     (fn (v1 : int * int) : int
       (join j1 ()
-        0
+        2
         (join j2 ()
-          1
-          (join j3 ()
-            2
-            (join j4 ()
-              3
-              (join j5 ()
-                4
-                (join j6 ()
-                  5
-                  (let v2
-                    (select 0 v1)
-                    (let v3
-                      (select 1 v1)
+          5
+          (let v2
+            (select 0 v1)
+            (let v3
+              (select 1 v1)
+              (if
+                (prim poly_eq v2 1)
+                0
+                (if
+                  (prim poly_eq v2 2)
+                  (if
+                    (prim poly_eq v3 0)
+                    1
+                    (if
+                      (prim poly_eq v3 7)
+                      (jump j1)
                       (if
-                        (prim poly_eq v2 1)
-                        (jump j1)
-                        (if
-                          (prim poly_eq v2 2)
-                          (if
-                            (prim poly_eq v3 0)
-                            (jump j2)
-                            (if
-                              (prim poly_eq v3 7)
-                              (jump j3)
-                              (if
-                                (prim poly_eq v3 9)
-                                (jump j4)
-                                (jump j6))))
-                          (if
-                            (prim poly_eq v3 7)
-                            (jump j3)
-                            (if
-                              (prim poly_eq v2 3)
-                              (jump j5)
-                              (jump j6)))))))))))))))
+                        (prim poly_eq v3 9)
+                        3
+                        (jump j2))))
+                  (if
+                    (prim poly_eq v3 7)
+                    (jump j1)
+                    (if
+                      (prim poly_eq v2 3)
+                      4
+                      (jump j2)))))))))))
   (seq
     (set g2
       (app
