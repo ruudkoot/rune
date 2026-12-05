@@ -672,8 +672,12 @@ struct
                 | NONE => if not (isSome (!(#live k))) then NONE else
                     let val holding=hold (priorOf,name)
                         val pairs=loadedDefinitions' (k,true)
+                        (* each key's first origin, found by a map made once,
+                           not by a walk of the pairs for each key (big-adts M7) *)
+                        val byKey=List.foldl (fn ((key,origin),m) => if StringMap.member (m,key) then m else StringMap.insert (m,key,origin))
+                                             StringMap.empty pairs
                     in SOME {targets=foreignTargets name (fn f => fn init => List.foldl (fn ((key,origin),all) => f (key,holding origin,all)) init pairs),
-                        origin=fn key => Option.map (holding o #2) (List.find (fn (other,_) => other=key) pairs)} end
+                        origin=fn key => Option.map holding (StringMap.find (byKey,key))} end
           in priorMemo:=StringMap.insert (!priorMemo,name,found);found end
         (* The keys a unit elaborated again defines through another
            definition than before: one it defined before and defines now,

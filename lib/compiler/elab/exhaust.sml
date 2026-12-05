@@ -43,8 +43,10 @@ struct
 
   (* the list's constructors, their tags as Types.tagNames numbers them *)
   fun listSiblings () = List.map (fn n => (n, n = "::")) (Types.listTagNames ())
-  fun nilInfo () : coninfo = {name = "nil", tag = Types.nilTag (), hasArg = false, ncons = 2, isRef = false, siblings = listSiblings ()}
-  fun consInfo () : coninfo = {name = "::", tag = Types.consTag (), hasArg = true, ncons = 2, isRef = false, siblings = listSiblings ()}
+  fun nilInfo () : coninfo = {name = "nil", tag = Types.nilTag (), hasArg = false, ncons = 2, isRef = false,
+                              stamp = #stamp Types.listTycon, siblings = listSiblings ()}
+  fun consInfo () : coninfo = {name = "::", tag = Types.consTag (), hasArg = true, ncons = 2, isRef = false,
+                               stamp = #stamp Types.listTycon, siblings = listSiblings ()}
 
   fun info (slot : patinfo option ref, sp) =
     case !slot of
@@ -265,7 +267,8 @@ struct
           fun find (_, []) = Any
             | find (t, (name, hasArg) :: rest) =
               if IntMap.member (present, t) then find (t + 1, rest)
-              else Con ({name = name, tag = t, hasArg = hasArg, ncons = #ncons i, isRef = false, siblings = #siblings i},
+              else Con ({name = name, tag = t, hasArg = hasArg, ncons = #ncons i, isRef = false, stamp = #stamp i,
+                         siblings = #siblings i},
                         if hasArg then [Any] else [])
         in find (0, #siblings i) end
     | _ => Any

@@ -275,7 +275,7 @@ struct
                \val () = print (Int.toString (A.inc 1 + A.aliased 2 + A.len \"abc\") ^ \"\\n\")\n")]
   val oracleLabels =
     ["Env.Val.scheme", "Env.Val.stamp", "Env.Val.global", "Env.Con.scheme", "Env.Con.info.name", "Env.Con.info.tag",
-     "Env.Con.info.hasArg", "Env.Con.info.ncons", "Env.Con.info.isRef", "Env.Con.info.siblings", "Env.Exn.ty", "Env.Exn.info.name",
+     "Env.Con.info.hasArg", "Env.Con.info.ncons", "Env.Con.info.isRef", "Env.Con.info.stamp", "Env.Con.info.siblings", "Env.Exn.ty", "Env.Exn.info.name",
      "Env.Exn.info.hasArg", "Env.Exn.info.stamp", "Env.Exn.info.isGlobal", "Env.ConAsVal.scheme", "Env.ConAsVal.info.tag",
      "Env.ExnAsVal.ty", "Env.ExnAsVal.info.stamp", "Env.TyStr.fcn.T.TName.c", "Env.TyStr.fcn.T.TAbbrev.ids",
      "Env.TyStr.fcn.T.TAbbrev.t", "Env.TyStr.cons", "Env.Env.vals", "Env.Env.tys", "Env.Env.strs",

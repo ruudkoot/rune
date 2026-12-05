@@ -1381,7 +1381,7 @@ struct
                                        val k = List.length cons
                                        val cs = List.map (fn (cn, a, scheme) =>
                                                              (cn, LCon {scheme = scheme, info = {name = cn, tag = ~1, hasArg = isSome a, ncons = k,
-                                                                                                 isRef = false, siblings = []}})) cons
+                                                                                                 isRef = false, stamp = #stamp tc, siblings = []}})) cons
                                      in (#name db, TS {fcn = FName {stamp = #stamp tc, name = #name tc, arity = #arity tc, eq = #eq tc}, cons = cs}, cs) end)
                                  groups
             in plus (abbrevs, plus (ownTys (List.map (fn (n, ts, _) => (n, ts)) tys), ownVals (List.concat (List.map #3 tys)))) end
