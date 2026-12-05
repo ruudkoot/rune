@@ -265,7 +265,11 @@ struct
                                  andalso (case Vector.sub (#consts p, c) of CString _ => true | _ => false)
                        | _ => false)
                   | Isa.Immediate => true
-                  | Isa.Tag => within (x, 0, 65535)
+                  (* one an object's header holds, but CON0's and
+                     JUMPIFNOTTAG's, which may be a nullary constructor's,
+                     an immediate (runtime/value.h, TAG_BOXED_MAX and
+                     TAG_IMM_MAX, 2^30 - 1) *)
+                  | Isa.Tag => within (x, 0, if opc = Opcodes.CON0 orelse opc = Opcodes.JUMPIFNOTTAG then 1073741823 else 65535)
                   | Isa.Local => within (x, 0, #nlocals (Vector.sub (funcs, fi)) - 1)
                   | Isa.EnvSlot => nonneg x
                   | Isa.Global => within (x, 0, #nglobals p - 1)

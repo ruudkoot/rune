@@ -1663,17 +1663,18 @@ before Lower and Registers.
 
 Each shape is compiled at 2,000 and at 8,000 on each path: the whole
 program at `-O0`, `-O1`, `-O2` and `-O1` without the decision trees
-(`notrees`), in units, at `--lint=2`, loaded by the REPL (`repl`), and
-analysed by the language server's oracle (`lsp`: `tools/lsp/oracle.sml`,
-a cold check, a comment appended and its check, the comment taken away
-and its check), always without a store (`RUNE_CACHE` empty) and with no
-`RUNE_LINT` but the path's. A stage's instructions and bytes allocated
-come from `rune --pass-stats=count` ([ir.md](ir.md), *Options*), summed
-over the units where there are several; the REPL's from `runevm --count`,
-less an empty session's; the oracle's from each check's record. Each
-stage's two ratios, from 2,000 to 8,000, must stay under 6: a linear
-stage gives 3.2 to 4.6, an N log N one 4.73, a quadratic one 7 to 16. A
-stage of less than a million instructions and bytes at 8,000 is not held.
+(`notrees`), in units, at `--lint=2` at `-O1` and at `-O0` (`lint2`,
+`O0lint2`), loaded by the REPL (`repl`), and analysed by the language
+server's oracle (`lsp`: `tools/lsp/oracle.sml`, a cold check, a comment
+appended and its check, the comment taken away and its check), always
+without a store (`RUNE_CACHE` empty) and with no `RUNE_LINT` but the
+path's. A stage's instructions and bytes allocated come from
+`rune --pass-stats=count` ([ir.md](ir.md), *Options*), summed over the units
+where there are several; the REPL's from `runevm --count`, less an empty
+session's; the oracle's from each check's record. Each stage's two ratios,
+from 2,000 to 8,000, must stay under 6: a linear stage gives 3.2 to 4.6,
+an N log N one 4.73, a quadratic one 7 to 16. A stage of less than a
+million instructions and bytes at 8,000 is not held.
 
 `tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
 path, stage and the milestone of the roadmap that fixes it -- and, as the
@@ -1690,10 +1691,12 @@ runs it; a shape listed as `SHAPE big all MILESTONE` is expected to fail
 there until then, and is not run. `make check` also compiles every shape
 at 50 on every path, and runs what it makes, which holds the guard's
 machinery to working (`scale/SHAPE/smoke`), and `scale/tags` compiles `fn`
-and `args` at 70,001 at `-O0`, which name a nullary and a boxed
-constructor's tag past 65,535, and wants Lower to refuse each at the place
-in the source that names it, where the loaders would refuse the program
-([plans/performance/big-adts.md](plans/performance/big-adts.md), defect 1).
+and `args` at 70,001 at `-O0`: `fn`, whose nullary constructors' tags pass
+65,535, compiles and runs, and `args`, of more constructors with an
+argument than an object's header tells apart, is refused once, where its
+datatype is declared, where the loaders would refuse the program
+([plans/performance/big-adts.md](plans/performance/big-adts.md), defect 1
+and D10).
 
 A change that must leave what the compiler makes as it was -- each fix of
 the roadmap's milestones but those that change it on purpose -- holds it so

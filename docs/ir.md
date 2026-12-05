@@ -485,7 +485,18 @@ gives one is refused as for any option it does not know.
   numbered by their names sorted (`Types.tagNames`), so that a
   specification and the datatype that matches it agree on every tag; but
   `nil, ::` and `LESS, EQUAL, GREATER` keep their declarations' order, by
-  their names, for the VM's C (`runtime/value.h`).
+  their names, for the VM's C (`runtime/value.h`). A datatype of more
+  than 65,536 constructors numbers those with an argument first, by their
+  names, then the nullary ones, by theirs (`Types.tagNamesWith`;
+  docs/plans/performance/big-adts.md, D10): an object's header holds a
+  tag in 16 bits, a nullary constructor's immediate below 2^30
+  (`TAG_BOXED_MAX`, `TAG_IMM_MAX`), and the rule, on names and arities,
+  is still a specification's. Elaboration refuses a datatype of more
+  than 65,536 constructors with an argument, and binds them all the same;
+  Mid's reader refuses a tag past those bounds in `con`, `decon` and
+  `con0`, whatever numbered it (rhc numbers in the declaration's order);
+  Lower refuses where it makes the code (`checkTags`) a tag past them, and
+  a `SWITCH` of a case past its table's 1,000,000.
 * **Open constructors** (D4). A constructor of a parameter's datatype whose
   argument is one of the parameter's abstract types may be laid out flat
   in the argument where the specification reads it boxed. Its descriptor,
@@ -1106,9 +1117,11 @@ inlined function frames agree across optimization levels.
   or, where they are eight or more, told apart by the character at the
   place they differ most (`string_sub`), and compared with the one left;
   the rows that name none are a join point the misses jump to
-  ([plans/performance.md](plans/performance.md), M5). Each rule's body is a `Join` whose parameters are its
-  variables, so that a body reached on several ways is not copied; the
-  leaves `Jump` to it. An exception's constructor may be another's under
+  ([plans/performance.md](plans/performance.md), M5). A rule's body that several leaves reach is a `Join` whose
+  parameters are its variables, so that it is not copied, and those leaves
+  `Jump` to it; one that a single leaf reaches is in that leaf, its
+  variables bound there, so that no chain of a join point for each rule
+  reaches Simplify (big-adts D2 B). An exception's constructor may be another's under
   another name, so a row of another constructor is still tested where
   one matched.
 
@@ -1379,10 +1392,12 @@ only another of n, never through a closure. It costs 0.1 to 0.6% of a
 compile (plans/correctness/linting.md, E9).
 
 `LowLint` checks, after `lower` (what is defined on every way to a use by
-dominance, over a function's blocks cut at each push, a walk up the tree
-of dominators from each use, where a map of what is available, filtered at
-every join, cost blocks times variables: 26M instructions on HaMLet's Low
-against 234M; plans/correctness/linting.md, M2):
+dominance, over a function's blocks cut at each push, a climb of the tree
+of dominators from each use by jump pointers, in log n steps where a chain
+of n tests makes the tree n deep (plans/performance/big-adts.md, M8),
+where a map of what is available, filtered at every join, cost blocks
+times variables: 26M instructions on HaMLet's Low against 234M;
+plans/correctness/linting.md, M2):
 
 * **SSA:** every variable is defined once in its function and on every way
   to each of its uses; a handler's block sees only what was defined where
@@ -1446,6 +1461,14 @@ makes it says:
   such a value -- the ways into a handler's block being those to where it
   was pushed; a datatype whose layout a functor's argument gives is left
   out.
+
+What it knows of the tags a value may have is a set -- of tags below 30,
+the bits of a word; else all of its datatype's but some, or some -- so
+that a test of one tag among n costs log n and not a copy of the rest,
+and a join keeps it only of the values read after the join, once a
+function has tested many (plans/performance/big-adts.md, M8: a chain of
+n tests, as a match of two columns makes at `-O0`, cost n^3 in time and
+memory).
 
 `--pass-stats` counts what it checked against a known shape and what it
 did not (`, N shaped, M unshaped`); `RUNE_SHAPES=1` runs it at every

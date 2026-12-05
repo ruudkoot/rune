@@ -583,6 +583,9 @@ struct
           in (freshVar (), locals @ fresh, body, List.map #1 (locals @ globals), false) end
         else let val params = varsOf pats in (freshVar (), params, body, List.map #1 params, true) end
       val joins = Vector.fromList (List.map join rules)
+      (* the leaves made of each rule: one reached by a single leaf has its
+         body there (below), no join point *)
+      val leaves = Array.array (Vector.length joins, 0)
       val budget = ref (64 + 16 * List.length rules)
       fun spend () = if limit then (budget := !budget - 1; if !budget < 0 then raise TooBig else ()) else ()
 
@@ -591,6 +594,7 @@ struct
       fun leaf ({binds, rule, ...} : row) : lexp =
         let
           val (j, _, _, args, setGlobals) = Vector.sub (joins, rule)
+          val () = Array.update (leaves, rule, Array.sub (leaves, rule) + 1)
           fun valueOf s =
             case List.find (fn (s', _, _) => s' = s) binds of
               SOME (_, _, w) => Var w
@@ -841,8 +845,33 @@ struct
       (* the rows of the rules in their order, each rule's with its index *)
       val tree = tree (vars, List.concat (List.rev (#2 (List.foldl (fn (rule, (i, made)) => (i + 1, rowsOf (i, rule) :: made))
                                                                     (0, []) rules))))
+      (* A rule the tree reaches by one leaf has its body in that leaf, its
+         parameters bound to what the jump gives, and no join point: so no
+         chain of a join point for each rule reaches Simplify, which would
+         place each in a walk of the rest (big-adts D2 B). A leaf is in the
+         tree's If, Let, Seq and Join, which is all the tree makes around
+         one. *)
+      val placed : ((int * Ty.ty) list * lexp) IntTable.table = IntTable.table 16
+      val () = Vector.appi (fn (i, (j, params, body, _, _)) =>
+                              if Array.sub (leaves, i) = 1 then IntTable.insert (placed, j, (params, body)) else ()) joins
+      val nplaced = Array.foldl (fn (n, k) => if n = 1 then k + 1 else k) 0 leaves
+      val found = ref 0
+      fun place e =
+        case e of
+          Jump (j, xs) =>
+            (case IntTable.find (placed, j) of
+               SOME (params, body) => (found := !found + 1; ListPair.foldr (fn ((p, _), x, k) => Let (p, x, k)) body (params, xs))
+             | NONE => e)
+        | If (c, t, f) => If (c, place t, place f)
+        | Let (x, v, k) => Let (x, v, place k)
+        | Seq (a, k) => Seq (a, place k)
+        | Join (j, ps, b, s) => Join (j, ps, place b, place s)
+        | _ => e
+      val tree = if nplaced = 0 then tree else place tree
+      val () = if !found = nplaced then () else Error.bug "a rule's one leaf not found in its tree"
     in
-      Vector.foldr (fn ((j, params, body, _, _), k) => Join (j, params, body, k)) tree joins
+      Vector.foldr (fn ((j, params, body, _, _), k) => if isSome (IntTable.find (placed, j)) then k else Join (j, params, body, k))
+                   tree joins
     end
 
   fun useTrees rules = List.length rules >= 2 andalso Pass.enabled ("trees", 1)

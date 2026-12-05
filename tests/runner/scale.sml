@@ -6,14 +6,14 @@
    Each shape of `rune-generate adt` (its live form, which keeps the match
    alive to the back end) is compiled at 2,000 and at 8,000 on each path:
    the whole program at -O0, -O1, -O2 and -O1 without decision trees, in
-   units, at --lint=2, loaded by the REPL, and analysed by the language
-   server's oracle (a cold check, a comment appended, the comment taken
-   away), always without a store (RUNE_CACHE empty). Each stage's
-   instructions and bytes allocated come from `--pass-stats=count` (the
-   REPL's from `runevm --count`, less an empty session's; the oracle's from
-   each check's record), and the ratio of each between the two sizes must
-   stay under 6: a linear stage gives 3.2 to 4.6, an N log N one 4.73, a
-   quadratic one 7 to 16 (D1).
+   units, at --lint=2 at -O1 and at -O0, loaded by the REPL, and analysed
+   by the language server's oracle (a cold check, a comment appended, the
+   comment taken away), always without a store (RUNE_CACHE empty). Each
+   stage's instructions and bytes allocated come from `--pass-stats=count`
+   (the REPL's from `runevm --count`, less an empty session's; the oracle's
+   from each check's record), and the ratio of each between the two sizes
+   must stay under 6: a linear stage gives 3.2 to 4.6, an N log N one 4.73,
+   a quadratic one 7 to 16 (D1).
 
    tests/scale/expected.tsv lists each (shape, path, stage) still
    quadratic, with the milestone that fixes it. A shape and path none of
@@ -29,7 +29,7 @@
    there, the most the bytecode's tags hold for them (D10). `make check`
    also compiles every shape at 50 on every path and runs what it makes:
    the guard's own machinery, held to work; and the two programs of tags
-   (defect 1). *)
+   past 65,535 (defect 1, D10). *)
 structure Scale =
 struct
   open Sh
@@ -43,7 +43,10 @@ struct
     [("O0", Compile ["-O0"]), ("O1", Compile []), ("O2", Compile ["-O2"]),
      (* -O1's optional passes, but trees: MatchComp by backtracking *)
      ("notrees", Compile ["--passes=expand,shake,lift,workers,simplify,inline,specialise,refs,uncurry,results"]),
-     ("units", Compile ["--units"]), ("lint2", Compile ["--lint=2"]), ("repl", Repl), ("lsp", Lsp)]
+     ("units", Compile ["--units"]), ("lint2", Compile ["--lint=2"]),
+     (* the lints at -O0, where no Simplify takes away the chains of tests
+        a match makes (big-adts M8: LowShapes, n^3 there) *)
+     ("O0lint2", Compile ["-O0", "--lint=2"]), ("repl", Repl), ("lsp", Lsp)]
   fun wayOf path = case List.find (fn (p, _) => p = path) paths of SOME (_, w) => w | NONE => raise Fail ("scale: no path " ^ path)
 
   val small = 2000
@@ -401,32 +404,52 @@ struct
   (* the expectations parse, and each names a shape and path there are *)
   fun check () = (ignore (expected ()); say "ok   expected.tsv\n") handle Stop msg => fail msg
 
-  (* big-adts, defect 1: a program that names a constructor past the
-     65,536th of its datatype is refused where Lower makes its code, at the
-     place in the source that names it, not where it is loaded: fn (a
-     nullary constructor's tag) and args (a boxed one's) at 70,001, at -O0,
-     which the elaborator and the back end now compile in seconds *)
+  (* big-adts, defect 1 and D10: fn at 70,001, at -O0, names nullary
+     constructors' tags past 65,535, which an immediate holds and the
+     loaders take to 2^30 - 1: it compiles and runs. args at 70,001 has
+     more constructors with an argument than an object's header tells
+     apart: elaboration refuses its datatype, at the place in the source
+     that declares it, once (its constructors bound all the same, so that no
+     use of one errs again), where the loaders would refuse the program.
+     The elaborator and the back end compile both in seconds *)
   fun tags () =
     let
       val dir = run ^ "/scale/tags"
       val () = (rmTree dir; mkdirs dir)
-      fun one shape =
+      fun compile shape =
         let
           val prog = generate (dir, shape, 70001)
           val stem = dir ^ "/" ^ shape
           val status = execEnv envf {cmd = [vm, "--heap-limit", heapLimit, "bin/rune.rbc", "--lib", "lib", "-O0", "-o",
                                              stem ^ ".rbc", prog],
                                      dir = NONE, stdin = "", stdout = stem ^ ".out", stderr = stem ^ ".err", timeout = 900}
-          val said = firstLine (stem ^ ".err")
+        in (prog, stem, status) end
+      fun nullary () =
+        let val (_, stem, status) = compile "fn"
         in
-          if status = 0 then fail (shape ^ " at 70001: compiled, though it names a tag past 65535")
-          else if String.isSubstring "is past 65535, the largest the bytecode holds" said
-                  andalso String.isSubstring (OS.Path.file prog ^ ":") said then say ("ok   " ^ shape ^ " at 70001: " ^ said ^ "\n")
-          else fail (shape ^ " at 70001: stopped otherwise: " ^ said)
+          if status <> 0 then fail ("fn at 70001: does not compile: " ^ firstLine (stem ^ ".err"))
+          else (runs {dir = dir, shape = "fn", n = 70001, rbc = stem ^ ".rbc", stack = NONE};
+                say "ok   fn at 70001: compiled and run\n")
+        end
+        handle Stop msg => fail msg
+      fun boxed () =
+        let
+          val (prog, stem, status) = compile "args"
+          val said = lines (read (stem ^ ".err"))
+        in
+          case (status, said) of
+            (0, _) => fail "args at 70001: compiled, though it has more constructors with an argument than a header tells apart"
+          | (_, [l]) =>
+              if String.isSubstring "has 70001 constructors with an argument: at most 65536 can be told apart" l
+                 andalso String.isSubstring (OS.Path.file prog ^ ":") l
+              then say ("ok   args at 70001: " ^ l ^ "\n")
+              else fail ("args at 70001: stopped otherwise: " ^ l)
+          | (_, ls) => fail ("args at 70001: " ^ Int.toString (List.length ls) ^ " lines, not one: " ^ String.concatWith " / " ls)
         end
         handle Stop msg => fail msg
     in
-      List.app one ["fn", "args"]
+      nullary ();
+      boxed ()
     end
 
   fun command args =

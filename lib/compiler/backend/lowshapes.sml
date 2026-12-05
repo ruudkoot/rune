@@ -104,31 +104,110 @@ struct
     | _ => Unknown
 
 
-  (* the tags a value may have, as a sorted list; a variable not in a map
-     of them may have any *)
-  fun union (a : int list, b : int list) : int list =
+  (* A set of tags, with how many there are. *)
+  type set = int * unit IntMap.map
+  val empty : set = (0, IntMap.empty)
+  fun member ((_, m) : set, t) = IntMap.member (m, t)
+  fun add (s as (n, m) : set, t) = if IntMap.member (m, t) then s else (n + 1, IntMap.insert (m, t, ()))
+  fun drop (s as (n, m) : set, t) = if IntMap.member (m, t) then (n - 1, IntMap.remove (m, t)) else s
+  fun ofList ts = List.foldl (fn (t, s) => add (s, t)) empty ts
+  fun keys ((_, m) : set) = IntMap.listKeys m
+  fun foldSet f acc ((_, m) : set) = IntMap.foldli (fn (t, (), acc) => f (t, acc)) acc m
+  (* each of these walks the smaller set, and finds in the larger *)
+  fun setUnion (a : set, b : set) = if #1 a < #1 b then foldSet (fn (t, s) => add (s, t)) b a else foldSet (fn (t, s) => add (s, t)) a b
+  fun setInter (a : set, b : set) =
+    if #1 a > #1 b then setInter (b, a) else foldSet (fn (t, s) => if member (b, t) then add (s, t) else s) empty a
+  fun setDiff (a : set, b : set) =
+    if #1 a <= #1 b then foldSet (fn (t, s) => if member (b, t) then s else add (s, t)) empty a
+    else foldSet (fn (t, s) => drop (s, t)) a b
+  fun subset (a : set, b : set) = #1 a <= #1 b andalso foldSet (fn (t, ok) => ok andalso member (b, t)) true a
+
+  (* The tags a value may have: a set's, or all of its datatype's (by its
+     stamp) but a set's, which holds only tags of the datatype; so that a
+     test of one tag among n is not a copy of the other n - 1, as a list
+     of them was (big-adts, M8); or, of tags below 30, bits of a word, as
+     cheap as the list of a datatype of a few. A variable not in a map of
+     them may have any. *)
+  datatype tags = Bits of word | Only of set | AllBut of (int * set) * set
+  val bitTags = 30
+  fun bit t = Word.<< (0w1, Word.fromInt t)
+  fun bitHas (w, t) = t >= 0 andalso t < bitTags andalso Word.andb (w, bit t) <> 0w0
+  fun bitList w = List.filter (fn t => bitHas (w, t)) (List.tabulate (bitTags, fn t => t))
+  fun bitCount w = if w = 0w0 then 0 else 1 + bitCount (Word.andb (w, w - 0w1))
+  (* tags of t alone *)
+  fun one t = if t >= 0 andalso t < bitTags then Bits (bit t) else Only (add (empty, t))
+  fun has (Bits w, t) = bitHas (w, t)
+    | has (Only s, t) = member (s, t)
+    | has (AllBut ((_, all), out), t) = member (all, t) andalso not (member (out, t))
+  fun count (Bits w) = bitCount w
+    | count (Only s) = #1 s
+    | count (AllBut ((_, all), out)) = #1 all - #1 out
+  fun listed (Bits w) = bitList w
+    | listed (Only s) = keys s
+    | listed (AllBut ((_, all), out)) = List.filter (fn t => not (member (out, t))) (keys all)
+  fun only' ts = case ts of Bits w => ofList (bitList w) | Only s => s | AllBut ((_, all), out) => setDiff (all, out)
+  (* of ts, the tag t alone, or none *)
+  fun just (ts, t) =
+    case ts of
+      Bits w => Bits (if bitHas (w, t) then bit t else 0w0)
+    | _ => Only (if has (ts, t) then add (empty, t) else empty)
+  (* of ts, those not in out *)
+  fun without (ts, out : set) =
+    case ts of
+      Bits w => Bits (foldSet (fn (t, w) => if bitHas (w, t) then Word.andb (w, Word.notb (bit t)) else w) w out)
+    | Only s => Only (setDiff (s, out))
+    | AllBut (u as (_, all), out') => AllBut (u, setUnion (out', setInter (out, all)))
+  (* of ts, those but t *)
+  fun but (ts, t) =
+    case ts of
+      Bits w => if bitHas (w, t) then Bits (Word.andb (w, Word.notb (bit t))) else ts
+    | Only s => Only (drop (s, t))
+    | AllBut (u as (_, all), out) => if member (all, t) then AllBut (u, add (out, t)) else ts
+  fun union (a, b) =
     case (a, b) of
-      ([], _) => b
-    | (_, []) => a
-    | (x :: xs, y :: ys) => if x = y then x :: union (xs, ys) else if x < y then x :: union (xs, b) else y :: union (a, ys)
-  fun without (a : int list, ts : int list) = List.filter (fn x => not (List.exists (fn t => t = x) ts)) a
-  fun sort (ts : int list) = List.foldl (fn (t, acc) => union ([t], acc)) [] ts
+      (Bits w, Bits w') => Bits (Word.orb (w, w'))
+    | (Bits _, _) => union (Only (only' a), b)
+    | (_, Bits _) => union (a, Only (only' b))
+    | (Only s, Only s') => Only (setUnion (s, s'))
+    | (AllBut (u as (st, _), out), AllBut ((st', _), out')) =>
+        if st = st' then AllBut (u, setInter (out, out')) else Only (setUnion (only' a, only' b))
+    | (Only s, AllBut (u as (_, all), out)) => if subset (s, all) then AllBut (u, setDiff (out, s)) else Only (setUnion (s, only' b))
+    | (AllBut _, Only _) => union (b, a)
+  fun inter (a, b) =
+    case (a, b) of
+      (Bits w, Bits w') => Bits (Word.andb (w, w'))
+    | (AllBut (u as (st, _), out), AllBut ((st', _), out')) =>
+        if st = st' then AllBut (u, setUnion (out, out')) else Only (setInter (only' a, only' b))
+    | (AllBut _, _) => inter (b, a)
+    | _ => Only (List.foldl (fn (t, s') => if has (b, t) then add (s', t) else s') empty (listed a))
+
   (* What is known of tags where a block begins: the tags each variable may
      have, and the variables whose tags are each one's, as a test of the
      two said (imm_eq of their ConTags) *)
-  type facts = {tags : int list IntMap.map, eqs : int list IntMap.map}
+  type facts = {tags : tags IntMap.map, eqs : int list IntMap.map}
   val nothing : facts = {tags = IntMap.empty, eqs = IntMap.empty}
-  (* what holds on every way of two: what each knows, the tags of either *)
-  fun meet ({tags = a, eqs = ea} : facts, {tags = b, eqs = eb} : facts) : facts =
-    {tags = IntMap.foldli (fn (x, ts, m) => case IntMap.find (b, x) of SOME us => IntMap.insert (m, x, union (ts, us)) | NONE => m)
-                          IntMap.empty a,
-     eqs = IntMap.foldli (fn (x, ys, m) =>
-                            case IntMap.find (eb, x) of
-                              SOME zs => (case List.filter (fn y => List.exists (fn z => z = y) zs) ys of
-                                            [] => m
-                                          | both => IntMap.insert (m, x, both))
-                            | NONE => m)
-                         IntMap.empty ea}
+  (* what holds on every way of two: what each knows, the tags of either;
+     of the variables keep says are still read where it holds, where it
+     says (what is known of one never read again is never asked, and kept,
+     every join of a chain of n tests would be a walk of the n variables it
+     tested; big-adts, M8) *)
+  fun meet (keep : (var -> bool) option) ({tags = a, eqs = ea} : facts, {tags = b, eqs = eb} : facts) : facts =
+    let val keep = case keep of SOME k => k | NONE => (fn _ => true)
+    in
+      {tags = IntMap.foldli (fn (x, ts, m) =>
+                               if not (keep x) then m
+                               else case IntMap.find (b, x) of SOME us => IntMap.insert (m, x, union (ts, us)) | NONE => m)
+                            IntMap.empty a,
+       eqs = IntMap.foldli (fn (x, ys, m) =>
+                              if not (keep x) then m
+                              else
+                                case IntMap.find (eb, x) of
+                                  SOME zs => (case List.filter (fn y => List.exists (fn z => z = y) zs) ys of
+                                                [] => m
+                                              | both => IntMap.insert (m, x, both))
+                                | NONE => m)
+                           IntMap.empty ea}
+    end
 
   fun setting () = case OS.Process.getEnv "RUNE_SHAPES" of SOME s => s | NONE => ""
   (* the level of lint it runs from: LowLint's, 1, unless RUNE_SHAPES says
@@ -158,19 +237,47 @@ struct
         | NONE =>
             if Ty.isOpen stamp then NONE
             else case consOf stamp of SOME (ts as _ :: _ :: _) => SOME ts | _ => NONE
+      (* tagsOf's, as tags a value may have, once *)
+      val universes : tags option IntTable.table = IntTable.table 64
+      fun universe (stamp : int) : tags option =
+        case IntTable.find (universes, stamp) of
+          SOME u => u
+        | NONE => let val u = Option.map (fn ts => if List.all (fn t => t >= 0 andalso t < bitTags) ts
+                                                   then Bits (List.foldl (fn (t, w) => Word.orb (w, bit t)) 0w0 ts)
+                                                   else AllBut ((stamp, ofList ts), empty))
+                                         (tagsOf stamp)
+                  in IntTable.insert (universes, stamp, u); u end
       val ofTy = ofTy consOf
       (* the shapes of a constructor's fields as its datatype declares them,
          where its layout is the declaration's: n of them, for one laid out
          flat; one, its argument, for one boxed *)
       (* by stamp, then tag: no int need hold the two together *)
       val declMemo : shape list option IntMap.map IntTable.table = IntTable.table 64
+      (* each datatype's layout by tag, the first of a tag in Ty.layoutOf's
+         list, made once (big-adts, M8: a search of the list for each tag
+         was quadratic in a datatype's constructors) *)
+      val layoutMemo : (int * int option) option vector IntTable.table = IntTable.table 64
+      fun layoutAt (stamp : int, tag : int) : (int * int option) option =
+        let
+          val v =
+            case IntTable.find (layoutMemo, stamp) of
+              SOME v => v
+            | NONE =>
+                let
+                  val l = Ty.layoutOf stamp
+                  val a = Array.array (List.foldl (fn ((t, _), m) => Int.max (t + 1, m)) 0 l, NONE)
+                  val () = List.app (fn (x as (t, _)) => if t >= 0 andalso not (isSome (Array.sub (a, t))) then Array.update (a, t, SOME x)
+                                                         else ()) l
+                  val v = Array.vector a
+                in IntTable.insert (layoutMemo, stamp, v); v end
+        in if tag >= 0 andalso tag < Vector.length v then Vector.sub (v, tag) else NONE end
       fun declared (stamp : int, tag : int) : shape list option =
         case Option.mapPartial (fn m => IntMap.find (m, tag)) (IntTable.find (declMemo, stamp)) of
           SOME d => d
         | NONE =>
             let
               val d =
-                case (Ty.datatypeOf stamp, List.find (fn (t, _) => t = tag) (Ty.layoutOf stamp)) of
+                case (Ty.datatypeOf stamp, layoutAt (stamp, tag)) of
                   (SOME info, SOME (_, lay)) =>
                     (case (Ty.conOfTag (info, tag), lay) of
                        (SOME (_, SOME arg), SOME n) =>
@@ -331,14 +438,63 @@ struct
           val () = if nb > 0 then Array.update (reached, 0, true) else ()
           (* the jumps into each block's parameters so far: the tags of each
              argument, or NONE where one may have any *)
-          val paramTags : int list option list option array = Array.array (Int.max (nb, 1), NONE)
-          fun tagsOfShape x = case sh x of Data st => tagsOf st | _ => NONE
+          val paramTags : tags option list option array = Array.array (Int.max (nb, 1), NONE)
+          fun tagsOfShape x = case sh x of Data st => universe st | _ => NONE
+          (* a test of tags: If on imm_eq of a ConTag of y and a constant,
+             or of the ConTags of two values *)
+          fun tagTest c =
+            case makesOf (c) of
+              SOME (Prim (eq, [a, b])) =>
+                if eq = "imm_eq" orelse eq = "poly_eq" orelse eq = "int_eq" then
+                  let
+                    fun parts (t, k) =
+                      case (makesOf (t), makesOf (k)) of
+                        (SOME (ConTag y), SOME (Const (Literal.CInt n))) =>
+                          if IntInf.>= (n, IntInf.fromInt 0) andalso IntInf.< (n, IntInf.fromInt 65536)
+                          then SOME (OfTag (y, IntInf.toInt n)) else NONE
+                      | (SOME (ConTag y), SOME (ConTag z)) => SOME (Same (y, z))
+                      | _ => NONE
+                  in case parts (a, b) of SOME r => SOME r | NONE => parts (b, a) end
+                else NONE
+            | _ => NONE
+          (* the last block each variable is read in, as a test of tags reads
+             what it tests: past it, nothing known of it is asked. Worked
+             out where a join first meets many (meet) *)
+          val lastRead : int array option ref = ref NONE
+          fun lastReads () =
+            case !lastRead of
+              SOME a => a
+            | NONE =>
+                let
+                  val a = Array.array (Int.max (#nvars f, 1), ~1)
+                  fun read i x = if x >= 0 andalso x < Array.length a then Array.update (a, x, i) else ()
+                in
+                  Vector.appi (fn (i, {instrs, transfer, ...} : block) =>
+                                 (List.app (fn Def (_, oper) => List.app (read i) (uses oper) | _ => ()) instrs;
+                                  List.app (read i) (transferUses transfer);
+                                  case transfer of
+                                    If (c, _, _) => (case tagTest c of
+                                                       SOME (OfTag (y, _)) => read i y
+                                                     | SOME (Same (y, z)) => (read i y; read i z)
+                                                     | NONE => ())
+                                  | _ => ()))
+                              bv;
+                  lastRead := SOME a;
+                  a
+                end
+          (* how many variables have been said to have tags in the function:
+             past a few, a join keeps only those still read *)
+          val said = ref 0
+          fun say () = said := !said + 1
+          fun keepAt j =
+            if !said <= 32 then NONE
+            else let val a = lastReads () in SOME (fn x => x < 0 orelse x >= Array.length a orelse Array.sub (a, x) >= j) end
           fun arrive (from, j, facts, argTags) =
             if j <= from then ()
             else if not (Array.sub (reached, from)) then ()
             else
               (Array.update (reached, j, true);
-               Array.update (entries, j, SOME (case Array.sub (entries, j) of NONE => facts | SOME m => meet (m, facts)));
+               Array.update (entries, j, SOME (case Array.sub (entries, j) of NONE => facts | SOME m => meet (keepAt j) (m, facts)));
                case argTags of
                  NONE => ()
                | SOME ts =>
@@ -352,15 +508,15 @@ struct
               SOME ts => SOME ts
             | NONE =>
                 case makesOf (x) of
-                  SOME (Con (tag, _)) => SOME [tag]
-                | SOME (Con0 tag) => SOME [tag]
+                  SOME (Con (tag, _)) => SOME (one tag)
+                | SOME (Con0 tag) => SOME (one tag)
                 | _ => NONE
           fun possible (facts, x) = case known (facts, x) of SOME ts => SOME ts | NONE => tagsOfShape x
           fun equals ({eqs, ...} : facts, x) = case IntMap.find (eqs, x) of SOME ys => ys | NONE => []
           (* x's tags, and those of the variables whose tags are its, as f
              says of each *)
-          fun narrow (facts as {tags, eqs} : facts, x, f : int list -> int list) : facts =
-            {tags = List.foldl (fn (z, m) => case possible (facts, z) of SOME ts => IntMap.insert (m, z, f ts) | NONE => m)
+          fun narrow (facts as {tags, eqs} : facts, x, f : tags -> tags) : facts =
+            {tags = List.foldl (fn (z, m) => case possible (facts, z) of SOME ts => (say (); IntMap.insert (m, z, f ts)) | NONE => m)
                                tags (x :: equals (facts, x)),
              eqs = eqs}
           (* a and b have one tag: each knows what the other does *)
@@ -368,15 +524,15 @@ struct
             let
               val both =
                 case (possible (facts, a), possible (facts, b)) of
-                  (SOME ta, SOME tb) => SOME (List.filter (fn t => List.exists (fn u => u = t) tb) ta)
+                  (SOME ta, SOME tb) => SOME (inter (ta, tb))
                 | (SOME ta, NONE) => SOME ta
                 | (NONE, SOME tb) => SOME tb
                 | (NONE, NONE) => NONE
               val group = a :: b :: equals (facts, a) @ equals (facts, b)
               fun others x = List.filter (fn y => y <> x) group
             in
-              {tags = case both of SOME ts => List.foldl (fn (z, m) => IntMap.insert (m, z, ts)) tags group | NONE => tags,
-               eqs = List.foldl (fn (z, m) => IntMap.insert (m, z, others z)) eqs group}
+              {tags = case both of SOME ts => List.foldl (fn (z, m) => (say (); IntMap.insert (m, z, ts))) tags group | NONE => tags,
+               eqs = List.foldl (fn (z, m) => (say (); IntMap.insert (m, z, others z))) eqs group}
             end
           (* where a Field's or a Decon's tag is known to be the one *)
           fun tagged (here, live, what, x, tag, facts) =
@@ -386,11 +542,13 @@ struct
                    NONE => ()
                  | SOME _ =>
                      case known (facts, x) of
-                       SOME [] => ()          (* no value has a tag here: a way no value takes *)
-                     | SOME [t] => if t = tag then ()
-                                   else bug (here () ^ ": " ^ what () ^ " of " ^ v x ^ ", whose tag is " ^ Int.toString t)
-                     | SOME ts => bug (here () ^ ": " ^ what () ^ " of " ^ v x ^ ", whose tag may be any of "
-                                       ^ String.concatWith ", " (List.map Int.toString ts) ^ " here")
+                       SOME ts =>
+                         (case count ts of
+                            0 => ()          (* no value has a tag here: a way no value takes *)
+                          | 1 => if has (ts, tag) then ()
+                                 else bug (here () ^ ": " ^ what () ^ " of " ^ v x ^ ", whose tag is " ^ Int.toString (hd (listed ts)))
+                          | _ => bug (here () ^ ": " ^ what () ^ " of " ^ v x ^ ", whose tag may be any of "
+                                      ^ String.concatWith ", " (List.map Int.toString (listed ts)) ^ " here"))
                      | NONE => bug (here () ^ ": " ^ what () ^ " of " ^ v x ^ ", where no test of its tag comes first"))
             | _ => ()
 
@@ -486,7 +644,7 @@ struct
                 case Array.sub (paramTags, i) of
                   SOME ts =>
                     if Array.sub (backInto, i) then facts
-                    else {tags = ListPair.foldl (fn (p, SOME t, m) => IntMap.insert (m, p, t) | (_, NONE, m) => m) (#tags facts) (params, ts),
+                    else {tags = ListPair.foldl (fn (p, SOME t, m) => (say (); IntMap.insert (m, p, t)) | (_, NONE, m) => m) (#tags facts) (params, ts),
                           eqs = #eqs facts}
                 | NONE => facts
               val live = Array.sub (reached, i)
@@ -495,23 +653,6 @@ struct
               fun goto (l, xs, facts') = case blockOf l of SOME j => arrive (i, j, facts', argTags xs) | NONE => ()
               fun edge (l, facts') = case blockOf l of SOME j => arrive (i, j, facts', NONE) | NONE => ()
               val () = List.app (fn Push h => edge (h, facts) | _ => ()) instrs
-              (* a test of tags: If on imm_eq of a ConTag of y and a constant,
-                 or of the ConTags of two values *)
-              fun tagTest c =
-                case makesOf (c) of
-                  SOME (Prim (eq, [a, b])) =>
-                    if eq = "imm_eq" orelse eq = "poly_eq" orelse eq = "int_eq" then
-                      let
-                        fun parts (t, k) =
-                          case (makesOf (t), makesOf (k)) of
-                            (SOME (ConTag y), SOME (Const (Literal.CInt n))) =>
-                              if IntInf.>= (n, IntInf.fromInt 0) andalso IntInf.< (n, IntInf.fromInt 65536)
-                              then SOME (OfTag (y, IntInf.toInt n)) else NONE
-                          | (SOME (ConTag y), SOME (ConTag z)) => SOME (Same (y, z))
-                          | _ => NONE
-                      in case parts (a, b) of SOME r => SOME r | NONE => parts (b, a) end
-                    else NONE
-                | _ => NONE
             in
               case transfer of
                 Goto (l, xs) =>
@@ -522,18 +663,18 @@ struct
                    | NONE => ())
               | If (c, a, b) =>
                   (case tagTest c of
-                     SOME (OfTag (y, t)) => (edge (a, narrow (facts, y, fn ts => List.filter (fn u => u = t) ts));
-                                             edge (b, narrow (facts, y, fn ts => without (ts, [t]))))
+                     SOME (OfTag (y, t)) => (edge (a, narrow (facts, y, fn ts => just (ts, t)));
+                                             edge (b, narrow (facts, y, fn ts => but (ts, t))))
                    | SOME (Same (y, z)) => (edge (a, equate (facts, y, z)); edge (b, facts))
                    | NONE => (edge (a, facts); edge (b, facts)))
               | IfTag (y, t, a, b) =>
                   (subject (here, fn () => "an IfTag", y, isData);
-                   edge (a, narrow (facts, y, fn ts => List.filter (fn u => u = t) ts));
-                   edge (b, narrow (facts, y, fn ts => without (ts, [t]))))
+                   edge (a, narrow (facts, y, fn ts => just (ts, t)));
+                   edge (b, narrow (facts, y, fn ts => but (ts, t))))
               | Switch (y, cases, d) =>
                   (subject (here, fn () => "a Switch", y, isData);
-                   List.app (fn (t, l) => edge (l, narrow (facts, y, fn ts => List.filter (fn u => u = t) ts))) cases;
-                   edge (d, narrow (facts, y, fn ts => without (ts, List.map #1 cases))))
+                   List.app (fn (t, l) => edge (l, narrow (facts, y, fn ts => just (ts, t)))) cases;
+                   edge (d, narrow (facts, y, fn ts => without (ts, ofList (List.map #1 cases)))))
               | TailCallK (g, xs) => callee (here, g, xs)
               | TailCall (fv, _) => subject (here, fn () => "a TailCall", fv, fn Clo => true | _ => false)
               | TailCallN (fv, _) => subject (here, fn () => "a TailCallN", fv, fn Clo => true | _ => false)
