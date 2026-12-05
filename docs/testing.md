@@ -1676,6 +1676,21 @@ from 2,000 to 8,000, must stay under 6: a linear stage gives 3.2 to 4.6,
 an N log N one 4.73, a quadratic one 7 to 16. A stage of less than a
 million instructions and bytes at 8,000 is not held.
 
+rhc's shapes (`hs-fn`, `hs-case`, `hs-record` and `hs-eq`: E5's `fn`,
+`case`, `record` and `decl` deriving `Eq`, from `bin/rune-generate adt
+SHAPE N live --lang haskell`) are held on the stages rhc shares with rune,
+from Mid on ([plans/performance/big-adts.md](plans/performance/big-adts.md),
+M11): rhc's front end, which the haskell2010 campaign owns, gives the
+program's Mid (`rhc --dump-after=coretomid`), and `rune --read-mid
+--pass-stats=count` compiles it with the same passes at the same level,
+on the paths `O1` and `O2`, at 500 and 2,000, since rhc's front end takes
+minutes at 8,000 on -O1; `hs-fn` and `hs-case` on `O2` at 5,000 and
+20,000, where rhc's own Core simplifier stops inlining past its cap
+(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`) and the
+shared Simplify grows by 9.6, listed until the haskell2010 campaign takes
+the cap's term out. Their smoke compiles each at 50 and holds rune's
+bytecode of the Mid to printing what rhc's own bytecode prints.
+
 `tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
 path, stage and the milestone of the roadmap that fixes it -- and, as the
 stage `fails`, a path whose compile at 8,000 stops on a budget (given 900
