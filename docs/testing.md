@@ -1663,17 +1663,18 @@ before Lower and Registers.
 
 Each shape is compiled at 2,000 and at 8,000 on each path: the whole
 program at `-O0`, `-O1`, `-O2` and `-O1` without the decision trees
-(`notrees`), in units, at `--lint=2`, loaded by the REPL (`repl`), and
-analysed by the language server's oracle (`lsp`: `tools/lsp/oracle.sml`,
-a cold check, a comment appended and its check, the comment taken away
-and its check), always without a store (`RUNE_CACHE` empty) and with no
-`RUNE_LINT` but the path's. A stage's instructions and bytes allocated
-come from `rune --pass-stats=count` ([ir.md](ir.md), *Options*), summed
-over the units where there are several; the REPL's from `runevm --count`,
-less an empty session's; the oracle's from each check's record. Each
-stage's two ratios, from 2,000 to 8,000, must stay under 6: a linear
-stage gives 3.2 to 4.6, an N log N one 4.73, a quadratic one 7 to 16. A
-stage of less than a million instructions and bytes at 8,000 is not held.
+(`notrees`), in units, at `--lint=2` at `-O1` and at `-O0` (`lint2`,
+`O0lint2`), loaded by the REPL (`repl`), and analysed by the language
+server's oracle (`lsp`: `tools/lsp/oracle.sml`, a cold check, a comment
+appended and its check, the comment taken away and its check), always
+without a store (`RUNE_CACHE` empty) and with no `RUNE_LINT` but the
+path's. A stage's instructions and bytes allocated come from
+`rune --pass-stats=count` ([ir.md](ir.md), *Options*), summed over the units
+where there are several; the REPL's from `runevm --count`, less an empty
+session's; the oracle's from each check's record. Each stage's two ratios,
+from 2,000 to 8,000, must stay under 6: a linear stage gives 3.2 to 4.6,
+an N log N one 4.73, a quadratic one 7 to 16. A stage of less than a
+million instructions and bytes at 8,000 is not held.
 
 `tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
 path, stage and the milestone of the roadmap that fixes it -- and, as the

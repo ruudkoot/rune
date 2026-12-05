@@ -547,21 +547,29 @@ struct
         | Return r => expect (the "a result", rhs r, want)
         | Mark (_, a) => exp (labels, a, want)
         (* a test of the tag of a datatype's value: each arm a constructor of
-           it, once, and a default unless the arms are every constructor *)
+           it, once, and a default unless the arms are every constructor;
+           its constructors are its tags 0 to n - 1, and each tag's arms
+           are counted once (big-adts, M8: a search of the others' for
+           each was quadratic in the arms) *)
         | Case (a, arms, d) =>
             let
               val t = atom a
-              val stamp =
+              val n =
                 case Ty.view t of
-                  Ty.Con (s, _, _) => if isSome (Ty.datatypeOf s) then s else bug ("a case of what has type " ^ Ty.toString t)
+                  Ty.Con (s, _, _) =>
+                    (case Ty.datatypeOf s of SOME {cons, ...} => Vector.length cons | NONE => bug ("a case of what has type " ^ Ty.toString t))
                 | _ => bug ("a case of what has type " ^ Ty.toString t)
-              val tags = case Ty.datatypeOf stamp of
-                           SOME {cons, ...} => List.tabulate (Vector.length cons, fn tag => tag)
-                         | NONE => []
+              (* how many arms are of a tag: counted in a table where they
+                 are many *)
+              val countOf =
+                if List.length arms <= 8 then (fn tag => List.foldl (fn ((u, _), k) => if u = tag then k + 1 else k) 0 arms)
+                else
+                  let val counts : int IntTable.table = IntTable.table 16
+                  in List.app (fn (tag, _) => IntTable.bump (counts, tag)) arms; fn tag => getOpt (IntTable.find (counts, tag), 0) end
               fun arm (tag, e) =
-                (if List.exists (fn u => u = tag) tags then ()
+                (if tag >= 0 andalso tag < n then ()
                  else bug ("a case of " ^ Ty.toString t ^ " has an arm of tag " ^ Int.toString tag ^ ", which it has not");
-                 if List.length (List.filter (fn (u, _) => u = tag) arms) > 1
+                 if countOf tag > 1
                  then bug ("a case of " ^ Ty.toString t ^ " has two arms of tag " ^ Int.toString tag) else ();
                  exp (labels, e, want))
             in
@@ -569,7 +577,9 @@ struct
               case d of
                 SOME e => exp (labels, e, want)
               | NONE =>
-                  if List.all (fn u => List.exists (fn (v, _) => v = u) arms) tags then ()
+                  (* every arm of a tag of it, and none twice: every tag has
+                     one where there are n *)
+                  if List.length arms = n then ()
                   else bug ("a case of " ^ Ty.toString t ^ " with no default has no arm of every tag")
             end
 
