@@ -125,6 +125,8 @@ struct
               | L.Decon (tag, a) => L.Decon (tag, go a)
               | L.ConTag a => L.ConTag (go a)
               | L.If (c, t, f) => let val c = go c val t = go t in L.If (c, t, go f) end
+              | L.Switch (x, arms, d) =>
+                  let val x = go x val arms = List.map (fn (k, a) => (k, go a)) arms in L.Switch (x, arms, go d) end
               | L.Join (j, ps, b, s) => let val b = go b in L.Join (j, ps, b, go s) end
               | L.Raise a => L.Raise (go a)
               | L.Handle (a, x, h) => let val a = go a in L.Handle (a, x, go h) end

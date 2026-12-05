@@ -56,6 +56,23 @@ ok1:
   JUMP @sw3
   JUMP @bad
 sw3:
+  # SWITCHINT: 12 less 10 is 2, the third JUMP of its table (12); -6 is
+  # below -5, past its table of 2 (-6)
+  INT 1 12
+  SWITCHINT 1 3 10
+  JUMP @bad
+  JUMP @bad
+  JUMP @si2
+  JUMP @bad
+si2:
+  CALLK &show 1 1
+  RESULT 8
+  INT 1 -6
+  SWITCHINT 1 2 -5
+  JUMP @bad
+  JUMP @bad
+  CALLK &show 1 1
+  RESULT 8
   # CONN, FIELD: a constructor of two fields
   INT 1 8
   INT 2 9

@@ -716,6 +716,10 @@ struct
       fun byTag (arms, d) : M.fundef =
         {name = 90, label = NONE, tyvars = [], params = [(91, intList)], result = Ty.int,
          body = M.Case (M.Var (91, []), arms, d)}
+      (* fn (x : int) : int, by x's value *)
+      fun byValue (arms, d) : M.fundef =
+        {name = 90, label = NONE, tyvars = [], params = [(91, Ty.int)], result = Ty.int,
+         body = M.Case (M.Var (91, []), arms, d)}
       val zero = M.Return (M.Atom (M.Const (Literal.CInt (IntInf.fromInt 0), Ty.int)))
       val oneRet = M.Return (M.Atom one)
       fun fnP f = [M.Funs [f]]
@@ -737,9 +741,14 @@ struct
               MidText.show [M.Funs [codec both]]);
       report ("cases: a case and its default through the codec",
               MidText.show [M.Funs [codec withDefault]] = MidText.show [M.Funs [withDefault]], MidText.show [M.Funs [codec withDefault]]);
-      midP ("a case of what is no datatype",
-            [M.Funs [{name = 90, label = NONE, tyvars = [], params = [(91, Ty.int)], result = Ty.int,
-                      body = M.Case (M.Var (91, []), [(0, zero)], SOME oneRet)}]], "a case of what has type int");
+      midP ("a case of what is no datatype, int or char",
+            [M.Funs [{name = 90, label = NONE, tyvars = [], params = [(91, Ty.string)], result = Ty.int,
+                      body = M.Case (M.Var (91, []), [(0, zero)], SOME oneRet)}]], "a case of what has type string");
+      (* of an int's value (big-adts M9): each arm a value, once, and a
+         default *)
+      midP ("a case of an int's values and a default", fnP (byValue ([(0, zero), (7, oneRet)], SOME zero)), "");
+      midP ("a case with two arms of an int's value", fnP (byValue ([(7, zero), (7, oneRet)], SOME zero)), "two arms of 7");
+      midP ("a case of an int's values with no default", fnP (byValue ([(0, zero), (7, oneRet)], NONE)), "with no default");
       midP ("a case with an arm of a tag its datatype has not", fnP (byTag ([(7, zero)], SOME oneRet)), "an arm of tag 7");
       midP ("a case with two arms of a tag", fnP (byTag ([(consTag, zero), (consTag, oneRet)], SOME zero)), "two arms of tag");
       midP ("a case with no default and no arm of a tag", fnP (byTag ([(consTag, oneRet)], NONE)),

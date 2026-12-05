@@ -265,6 +265,13 @@ struct
                        in M.Case (va, arms, SOME (exp (rest, st, ctx))) end))
                  end
              | NONE => atom (c, st, fn (ca, _) => branch (ctx, fn ctx => M.If (ca, exp (t, st, ctx), exp (f, st, ctx)))))
+        | L.Switch (x, arms, d) =>
+            (* a test of an int's or a char's value (MatchComp, big-adts M9):
+               a Case of it, its arms the values', with a default *)
+            atom (x, st, fn (xa, _) =>
+              branch (ctx, fn ctx =>
+                let val arms = List.map (fn (k, e) => (k, exp (e, st, ctx))) arms
+                in M.Case (xa, arms, SOME (exp (d, st, ctx))) end))
         | L.Join (j, ps, b, sc) =>
             branch (ctx, fn ctx =>
                            M.Join (j, ps, exp (b, List.foldl (fn ((x, t), st) => bindLocal (st, x, ([], t))) st ps, ctx),
@@ -376,6 +383,14 @@ struct
             (case split t of
                (t', SOME r) => (L.If (c, t', f), SOME r)
              | (_, NONE) => let val (f', r) = split f in (L.If (c, t, f'), r) end)
+        | L.Switch (x, arms, d) =>
+            let
+              fun inArms ([], done) = let val (d', r) = split d in (L.Switch (x, List.rev done, d'), r) end
+                | inArms ((k, a) :: more, done) =
+                    case split a of
+                      (a', SOME r) => (L.Switch (x, List.revAppend (done, (k, a') :: more), d), SOME r)
+                    | (_, NONE) => inArms (more, (k, a) :: done)
+            in inArms (arms, []) end
         | L.Join (j, ps, b, sc) =>
             (case split sc of
                (sc', SOME r) => (L.Join (j, ps, b, sc'), SOME r)
@@ -403,6 +418,7 @@ struct
           | L.Decon (_, a) => sets (a, acc)
           | L.ConTag a => sets (a, acc)
           | L.If (c, t, f) => all ([c, t, f], acc)
+          | L.Switch (x, arms, d) => all (x :: d :: List.map #2 arms, acc)
           | L.Join (_, _, b, sc) => all ([b, sc], acc)
           | L.Jump (_, es) => all (es, acc)
           | L.Raise a => sets (a, acc)
