@@ -166,7 +166,9 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             case OPND_CONSTANT: bad = v < 0 || (uint32_t)v >= p->nconsts; break;
             case OPND_STRING_CONSTANT: bad = v < 0 || (uint32_t)v >= p->nconsts || !val_is(p->consts[v], T_PTR); break;
             case OPND_IMMEDIATE: break;
-            case OPND_TAG: bad = v < 0 || v > 65535; break;
+            /* one an object's header holds, but a nullary constructor's,
+               an immediate, in CON0 and JUMPIFNOTTAG (runtime/value.h) */
+            case OPND_TAG: bad = v < 0 || v > (op == OP_CON0 || op == OP_JUMPIFNOTTAG ? TAG_IMM_MAX : TAG_BOXED_MAX); break;
             case OPND_LOCAL: bad = v < 0 || (uint32_t)v >= p->funcs[fi].nlocals; break;
             case OPND_ENV_SLOT: bad = v < 0; break;
             case OPND_GLOBAL: bad = v < 0 || (uint32_t)v >= p->nglobals; break;

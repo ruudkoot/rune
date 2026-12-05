@@ -184,7 +184,18 @@ struct
      whose order the runtime's C knows, nil and :: and LESS, EQUAL and
      GREATER, which keep their declarations' (docs/ir.md, Tags by name): a
      rule on names alone, never on a type's identity, so that a
-     specification and the datatype that matches it number alike. *)
+     specification and the datatype that matches it number alike. A
+     datatype of more constructors than an object's header tells apart
+     numbers those with an argument first, then the nullary ones, each by
+     their names (big-adts D10): a rule on names and arities, which a
+     specification gives as its datatype does. *)
+
+  (* The largest tag of a constructor with an argument, which its object's
+     header holds in 16 bits, and of a nullary one, an immediate, which the
+     loaders take below 2^30 (runtime/value.h, TAG_BOXED_MAX and
+     TAG_IMM_MAX): 2^30 - 1, which a 31-bit int holds *)
+  val maxBoxedTag = 65535
+  val maxImmediateTag = 1073741823
 
   (* xs sorted by less, by a merge sort: stable (of two neither of which is
      less than the other, the first stays first, as an insertion after its
@@ -216,6 +227,15 @@ struct
       else if exactly ["LESS", "EQUAL", "GREATER"] then ["LESS", "EQUAL", "GREATER"]
       else sortBy String.< names
     end
+  (* the names of a datatype's constructors, given in their declaration's
+     order each with whether it has an argument, in the order of their
+     tags: tagNames' where there are at most 65,536, else those with an
+     argument first, then the nullary ones, each by name *)
+  fun tagNamesWith (cons : (string * bool) list) : string list =
+    if List.length cons <= maxBoxedTag + 1 then tagNames (List.map #1 cons)
+    else
+      let val (boxed, nullary) = List.partition #2 cons
+      in sortBy String.< (List.map #1 boxed) @ sortBy String.< (List.map #1 nullary) end
   (* the tag of a constructor among names, the order tagNames gives *)
   fun tagIn (names : string list, c : string) : int =
     let fun go (_, []) = 0 | go (i, n :: rest) = if n = c then i else go (i + 1, rest)
