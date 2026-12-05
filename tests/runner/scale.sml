@@ -28,7 +28,8 @@
    The shapes all of whose constructors carry an argument go to 65,536
    there, the most the bytecode's tags hold for them (D10). `make check`
    also compiles every shape at 50 on every path and runs what it makes:
-   the guard's own machinery, held to work. *)
+   the guard's own machinery, held to work; and the two programs of tags
+   (defect 1). *)
 structure Scale =
 struct
   open Sh
@@ -400,12 +401,41 @@ struct
   (* the expectations parse, and each names a shape and path there are *)
   fun check () = (ignore (expected ()); say "ok   expected.tsv\n") handle Stop msg => fail msg
 
+  (* big-adts, defect 1: a program that names a constructor past the
+     65,536th of its datatype is refused where Lower makes its code, at the
+     place in the source that names it, not where it is loaded: fn (a
+     nullary constructor's tag) and args (a boxed one's) at 70,001, at -O0,
+     which the elaborator and the back end now compile in seconds *)
+  fun tags () =
+    let
+      val dir = run ^ "/scale/tags"
+      val () = (rmTree dir; mkdirs dir)
+      fun one shape =
+        let
+          val prog = generate (dir, shape, 70001)
+          val stem = dir ^ "/" ^ shape
+          val status = execEnv envf {cmd = [vm, "--heap-limit", heapLimit, "bin/rune.rbc", "--lib", "lib", "-O0", "-o",
+                                             stem ^ ".rbc", prog],
+                                     dir = NONE, stdin = "", stdout = stem ^ ".out", stderr = stem ^ ".err", timeout = 900}
+          val said = firstLine (stem ^ ".err")
+        in
+          if status = 0 then fail (shape ^ " at 70001: compiled, though it names a tag past 65535")
+          else if String.isSubstring "is past 65535, the largest the bytecode holds" said
+                  andalso String.isSubstring (OS.Path.file prog ^ ":") said then say ("ok   " ^ shape ^ " at 70001: " ^ said ^ "\n")
+          else fail (shape ^ " at 70001: stopped otherwise: " ^ said)
+        end
+        handle Stop msg => fail msg
+    in
+      List.app one ["fn", "args"]
+    end
+
   fun command args =
     case args of
       ["scale-one", shape, "big"] => SOME (fn () => big shape)
     | ["scale-one", shape, path] => SOME (fn () => pair (shape, path))
     | ["scale-smoke", shape] => SOME (fn () => smoke shape)
     | ["scale-expected"] => SOME check
+    | ["scale-tags"] => SOME tags
     | _ => NONE
 
   fun job (name, args, memory, timeout, tags) =
@@ -432,7 +462,8 @@ struct
     in
       Test.tag "covers:tests/scale/*"
         (Test.describe "scale"
-           ([job ("expected", ["scale-expected"], 100, 60, checkTags)]
+           ([job ("expected", ["scale-expected"], 100, 60, checkTags),
+             job ("tags", ["scale-tags"], 2000, 1800, checkTags)]
             @ List.map (fn shape =>
                           Test.describe shape
                             (List.map (pairJob shape) paths
