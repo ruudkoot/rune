@@ -109,10 +109,45 @@ struct
           val idom = Array.array (Int.max (nsegs, 1), 0)
           val defines = Array.array (Int.max (nsegs, 1), ~1)   (* a variable the segment defines, or ~1 *)
           val segs = ref 0
-          fun segment (up : int) = let val s = !segs in segs := s + 1; Array.update (idom, s, up); s end
-          fun dominates (a, s) = s = a orelse (s > a andalso dominates (a, Array.sub (idom, s)))
+          (* each segment's depth in the tree, and one above it to jump to,
+             as far as its depth alone says (skew-binary jump pointers,
+             Myers 1983), so that whether one segment dominates another, and
+             where two meet, take log n steps, not a walk up the tree, which a
+             chain of n tests makes n deep (big-adts, M8) *)
+          val treeDepth = Array.array (Int.max (nsegs, 1), 0)
+          val jump = Array.array (Int.max (nsegs, 1), 0)
+          fun depthOf s = Array.sub (treeDepth, s)
+          fun segment (up : int) =
+            let
+              val s = !segs
+              val () = segs := s + 1
+              val () = Array.update (idom, s, up)
+            in
+              if s = 0 then ()
+              else
+                let val j = Array.sub (jump, up)
+                in
+                  Array.update (treeDepth, s, depthOf up + 1);
+                  Array.update (jump, s, if depthOf up - depthOf j = depthOf j - depthOf (Array.sub (jump, j)) then Array.sub (jump, j) else up)
+                end;
+              s
+            end
+          (* s's ancestor of depth d, or s where it is no deeper *)
+          fun upTo (s, d) =
+            if depthOf s <= d then s
+            else if depthOf (Array.sub (jump, s)) >= d then upTo (Array.sub (jump, s), d)
+            else upTo (Array.sub (idom, s), d)
+          (* every segment is below the first *)
+          fun dominates (a, s) = s = a orelse (s > a andalso (a = 0 orelse upTo (s, depthOf a) = a))
+          (* the deepest segment above both: two of one depth jump alike *)
           fun meet (a, b) =
-            if a = b then a else if a > b then meet (Array.sub (idom, a), b) else meet (a, Array.sub (idom, b))
+            let
+              fun same (a, b) =
+                if a = b then a
+                else if Array.sub (jump, a) <> Array.sub (jump, b) then same (Array.sub (jump, a), Array.sub (jump, b))
+                else same (Array.sub (idom, a), Array.sub (idom, b))
+              val d = Int.min (depthOf a, depthOf b)
+            in if a = b then a else same (upTo (a, d), upTo (b, d)) end
           val defSeg = Array.array (Int.max (nvars, 1), ~1)
           fun defineIn (s, x) =
             (define x; Array.update (defSeg, x, s); if Array.sub (defines, s) < 0 then Array.update (defines, s, x) else ())
