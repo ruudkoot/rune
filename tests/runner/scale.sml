@@ -6,14 +6,14 @@
    Each shape of `rune-generate adt` (its live form, which keeps the match
    alive to the back end) is compiled at 2,000 and at 8,000 on each path:
    the whole program at -O0, -O1, -O2 and -O1 without decision trees, in
-   units, at --lint=2, loaded by the REPL, and analysed by the language
-   server's oracle (a cold check, a comment appended, the comment taken
-   away), always without a store (RUNE_CACHE empty). Each stage's
-   instructions and bytes allocated come from `--pass-stats=count` (the
-   REPL's from `runevm --count`, less an empty session's; the oracle's from
-   each check's record), and the ratio of each between the two sizes must
-   stay under 6: a linear stage gives 3.2 to 4.6, an N log N one 4.73, a
-   quadratic one 7 to 16 (D1).
+   units, at --lint=2 at -O1 and at -O0, loaded by the REPL, and analysed
+   by the language server's oracle (a cold check, a comment appended, the
+   comment taken away), always without a store (RUNE_CACHE empty). Each
+   stage's instructions and bytes allocated come from `--pass-stats=count`
+   (the REPL's from `runevm --count`, less an empty session's; the oracle's
+   from each check's record), and the ratio of each between the two sizes
+   must stay under 6: a linear stage gives 3.2 to 4.6, an N log N one 4.73,
+   a quadratic one 7 to 16 (D1).
 
    tests/scale/expected.tsv lists each (shape, path, stage) still
    quadratic, with the milestone that fixes it. A shape and path none of
@@ -43,7 +43,10 @@ struct
     [("O0", Compile ["-O0"]), ("O1", Compile []), ("O2", Compile ["-O2"]),
      (* -O1's optional passes, but trees: MatchComp by backtracking *)
      ("notrees", Compile ["--passes=expand,shake,lift,workers,simplify,inline,specialise,refs,uncurry,results"]),
-     ("units", Compile ["--units"]), ("lint2", Compile ["--lint=2"]), ("repl", Repl), ("lsp", Lsp)]
+     ("units", Compile ["--units"]), ("lint2", Compile ["--lint=2"]),
+     (* the lints at -O0, where no Simplify takes away the chains of tests
+        a match makes (big-adts M8: LowShapes, n^3 there) *)
+     ("O0lint2", Compile ["-O0", "--lint=2"]), ("repl", Repl), ("lsp", Lsp)]
   fun wayOf path = case List.find (fn (p, _) => p = path) paths of SOME (_, w) => w | NONE => raise Fail ("scale: no path " ^ path)
 
   val small = 2000
