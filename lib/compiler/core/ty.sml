@@ -300,13 +300,9 @@ struct
      bound, so that a pass finds a constructor by its tag, and those facts,
      without a walk of the others, and keeps no copy of them that could go
      stale (big-adts D3 B). The vector's length is the number of
-     constructors. A datatype Mid's text declares may leave tags out (a
-     test of a tag past what the bytecode holds): its constructors are then
-     in the order of their tags, and tags holds each one's (empty where
-     they are 0, 1, ...), by which a tag is found by halving. *)
+     constructors. *)
   datatype argTy = FromElab of Types.ty | Direct of ty
-  type datatypeInfo = {params : int list, cons : (string * argTy option) vector, tags : int vector, nullary : bool,
-                       withArg : bool}
+  type datatypeInfo = {params : int list, cons : (string * argTy option) vector, nullary : bool, withArg : bool}
   val datatypes : datatypeInfo IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Ty.datatypes", datatypes)
   (* what each type made abstract by an opaque signature stands for, by the
@@ -340,42 +336,26 @@ struct
   fun bindExn (stamp : int, arg : Types.ty option) = IntTable.insert (exnArgs, stamp, arg)
 
   (* A datatype's information, of its parameters and of its constructors
-     each with its tag: NONE where the tags do not rise from 0 or more
-     (a unit's basis or Mid's text read). *)
+     each with its tag: NONE where the tags are not 0, 1, ... in that
+     order, which a vector by tag does not hold as given (a unit's basis
+     or Mid's text read). *)
   fun makeDatatype (params : int list, cons : (int * string * argTy option) list) : datatypeInfo option =
     let
-      fun rising (_, []) = true
-        | rising (i, (tag, _, _) :: rest) = tag >= i andalso rising (tag + 1, rest)
-      fun dense (_, []) = true
-        | dense (i, (tag, _, _) :: rest) = tag = i andalso dense (i + 1, rest)
+      fun byTag (_, []) = true
+        | byTag (i, (tag, _, _) :: rest) = tag = i andalso byTag (i + 1, rest)
     in
-      if not (rising (0, cons)) then NONE
+      if not (byTag (0, cons)) then NONE
       else
         let val v = Vector.fromList (List.map (fn (_, n, a) => (n, a)) cons)
         in
-          SOME {params = params, cons = v,
-                tags = if dense (0, cons) then Vector.fromList [] else Vector.fromList (List.map #1 cons),
-                nullary = Vector.exists (fn (_, a) => not (isSome a)) v, withArg = Vector.exists (fn (_, a) => isSome a) v}
+          SOME {params = params, cons = v, nullary = Vector.exists (fn (_, a) => not (isSome a)) v,
+                withArg = Vector.exists (fn (_, a) => isSome a) v}
         end
     end
   (* the same with each argument made another, as an application's instance
      of a body's datatype has it (Elaborate.instance) *)
-  fun mapArgs (f : argTy -> argTy) ({params, cons, tags, nullary, withArg} : datatypeInfo) : datatypeInfo =
-    {params = params, cons = Vector.map (fn (n, a) => (n, Option.map f a)) cons, tags = tags, nullary = nullary,
-     withArg = withArg}
-  (* the tag of the i-th constructor *)
-  fun tagAt ({tags, ...} : datatypeInfo, i : int) : int = if Vector.length tags = 0 then i else Vector.sub (tags, i)
-  (* the place of the constructor of a tag, where there is one *)
-  fun indexOf ({cons, tags, ...} : datatypeInfo, tag : int) : int option =
-    if Vector.length tags = 0 then (if tag >= 0 andalso tag < Vector.length cons then SOME tag else NONE)
-    else
-      let
-        fun halve (lo, hi) =
-          if lo >= hi then NONE
-          else
-            let val mid = lo + (hi - lo) div 2 val t = Vector.sub (tags, mid)
-            in if t = tag then SOME mid else if t < tag then halve (mid + 1, hi) else halve (lo, mid) end
-      in halve (0, Vector.length tags) end
+  fun mapArgs (f : argTy -> argTy) ({params, cons, nullary, withArg} : datatypeInfo) : datatypeInfo =
+    {params = params, cons = Vector.map (fn (n, a) => (n, Option.map f a)) cons, nullary = nullary, withArg = withArg}
   (* the datatype of a stamp entered, every datatype's extra parameters to
      be worked out again *)
   fun bindInfo (stamp : int, info : datatypeInfo) =
@@ -383,7 +363,7 @@ struct
   fun bindCons (stamp : int, params : int list, cons : (int * string * argTy option) list) =
     case makeDatatype (params, cons) of
       SOME info => bindInfo (stamp, info)
-    | NONE => Error.bug ("the constructors of type name " ^ Int.toString stamp ^ " are not in the order of their tags")
+    | NONE => Error.bug ("the constructors of type name " ^ Int.toString stamp ^ " are not by tag from 0")
   fun bindDatatype (stamp : int, {params, cons} : {params : int list, cons : (int * string * Types.ty option) list}) =
     bindCons (stamp, params, List.map (fn (t, n, a) => (t, n, Option.map FromElab a)) cons)
   fun bindDatatypeDirect (stamp : int, {params, cons} : {params : int list, cons : (int * string * ty option) list}) =
@@ -585,28 +565,28 @@ struct
       SOME n =>
         let val arg = SOME (Direct (flatArg n))
         in
-          SOME {params = [], cons = Vector.tabulate (flatTags, fn t => ("C" ^ Int.toString t, arg)), tags = Vector.fromList [],
-                nullary = false, withArg = true}
+          SOME {params = [], cons = Vector.tabulate (flatTags, fn t => ("C" ^ Int.toString t, arg)), nullary = false,
+                withArg = true}
         end
     | NONE =>
     case IntMap.find (!datatypes, stamp) of
       NONE => NONE
-    | SOME (info as {params, cons, tags, nullary, withArg}) =>
+    | SOME (info as {params, cons, nullary, withArg}) =>
         (* as it was bound, where it has no extra parameter (most do) *)
         (case (case !extras of NoExtras => [] | _ => extrasOf stamp) of
            [] => SOME info
-         | extra => SOME {params = params @ extra, cons = cons, tags = tags, nullary = nullary, withArg = withArg})
+         | extra => SOME {params = params @ extra, cons = cons, nullary = nullary, withArg = withArg})
 
   (* The constructor of a tag, its name and its argument, where the
      datatype has one of that tag. *)
-  fun conOfTag (info as {cons, ...} : datatypeInfo, tag : int) : (string * argTy option) option =
-    Option.map (fn i => Vector.sub (cons, i)) (indexOf (info, tag))
+  fun conOfTag ({cons, ...} : datatypeInfo, tag : int) : (string * argTy option) option =
+    if tag >= 0 andalso tag < Vector.length cons then SOME (Vector.sub (cons, tag)) else NONE
 
   (* A datatype's constructors, each its tag, its name and its argument as
      a type here, in the order of their tags: for a pass that takes the
      datatype whole (a copy of it, its text). *)
-  fun consOf (info as {cons, ...} : datatypeInfo) : (int * string * ty option) list =
-    List.rev (Vector.foldli (fn (i, (n, a), acc) => (tagAt (info, i), n, Option.map argOf a) :: acc) [] cons)
+  fun consOf ({cons, ...} : datatypeInfo) : (int * string * ty option) list =
+    List.rev (Vector.foldli (fn (tag, (n, a), acc) => (tag, n, Option.map argOf a) :: acc) [] cons)
 
   (* ---- layouts (functors-units.md, D5) ---- *)
 
@@ -629,12 +609,12 @@ struct
   fun isOpen (stamp : int) : bool = IntMap.member (!openTypes, stamp)
   fun declaredLayout (stamp : int) : (int * int option) list =
     case datatypeOf stamp of
-      SOME (info as {cons, ...}) =>
-        List.rev (Vector.foldli (fn (i, (_, SOME a), acc) =>
+      SOME {cons, ...} =>
+        List.rev (Vector.foldli (fn (tag, (_, SOME a), acc) =>
                                       (case view (argOf a) of
-                                         Tuple xs => (tagAt (info, i), if List.length xs >= 2 then SOME (List.length xs) else NONE)
-                                       | _ => (tagAt (info, i), NONE)) :: acc
-                                  | (i, (_, NONE), acc) => (tagAt (info, i), NONE) :: acc) [] cons)
+                                         Tuple xs => (tag, if List.length xs >= 2 then SOME (List.length xs) else NONE)
+                                       | _ => (tag, NONE)) :: acc
+                                  | (tag, (_, NONE), acc) => (tag, NONE) :: acc) [] cons)
     | NONE => []
   fun layoutOf (stamp : int) : (int * int option) list =
     case IntMap.find (!pinned, stamp) of
@@ -663,13 +643,13 @@ struct
           SOME _ => declaredLayout stamp
         | NONE =>
             case IntMap.find (!datatypes, stamp) of
-              SOME (info as {cons, ...}) =>
-                List.rev (Vector.foldli (fn (i, (_, SOME (FromElab a)), acc) => (tagAt (info, i), shapeOf a) :: acc
-                                          | (i, (_, SOME (Direct a)), acc) =>
-                                              (tagAt (info, i),
-                                               case view a of Tuple xs => if List.length xs >= 2 then SOME (List.length xs) else NONE
-                                                            | _ => NONE) :: acc
-                                          | (i, (_, NONE), acc) => (tagAt (info, i), NONE) :: acc) [] cons)
+              SOME {cons, ...} =>
+                List.rev (Vector.foldli (fn (tag, (_, SOME (FromElab a)), acc) => (tag, shapeOf a) :: acc
+                                          | (tag, (_, SOME (Direct a)), acc) =>
+                                              (tag, case view a of Tuple xs => if List.length xs >= 2 then SOME (List.length xs)
+                                                                               else NONE
+                                                                 | _ => NONE) :: acc
+                                          | (tag, (_, NONE), acc) => (tag, NONE) :: acc) [] cons)
             | NONE => []
 
   (* ---- the types the translation makes ---- *)

@@ -12,7 +12,7 @@
      (X ... : zero or more X; [X] : X or nothing)
      program := decl ... def ...
      decl    := (type %N TYPE) | (datatype NAME (TYVAR ...) (TAG STRING [: TYPE]) ...) | (abstract NAME ARITY)
-                                             TAG: rising
+                                             TAG: 0, 1, ... in order
      def     := (val GLOBAL : SCHEME EXP) | (funs FUNDEF FUNDEF ...)
               | (do ((GLOBAL : SCHEME) ...) EXP)
      fundef  := (fn VAR [TYVARS] ((VAR : TYPE) ...) : TYPE [STRING] EXP)
@@ -738,17 +738,17 @@ struct
               fun params acc = if peek () = SOME RP then (eat RP; List.rev acc) else params (tyvar () :: acc)
               val ps = params []
               val stamp = case StringMap.find (!tycons, n) of SOME (stamp, _, _) => stamp | NONE => fail "a declared type"
-              (* in the order of their tags, as Ty keeps them *)
+              (* by tag from 0, as Ty keeps them *)
               fun cons (i, acc) =
                 if peek () = SOME RP then (eat RP; List.rev acc)
                 else
                   let
                     val () = eat LP
                     val tag = int ()
-                    val () = if tag >= i then () else fail ("a tag of " ^ Int.toString i ^ " or more")
+                    val () = if tag = i then () else fail ("the constructor of tag " ^ Int.toString i)
                     val cname = str ()
                     val arg = if peek () = SOME COLON then (eat COLON; SOME (valueTy ())) else NONE
-                  in eat RP; cons (tag + 1, (tag, cname, arg) :: acc) end
+                  in eat RP; cons (i + 1, (tag, cname, arg) :: acc) end
             in Ty.bindDatatypeDirect (stamp, {params = ps, cons = cons (0, [])}); top acc end
         | (SOME LP, SOME (ID "abstract")) =>
             let val () = (eat LP; ignore (next ())) val _ = id () val _ = int ()

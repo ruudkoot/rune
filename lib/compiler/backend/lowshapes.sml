@@ -148,8 +148,7 @@ struct
           SOME c => c
         | NONE =>
             let
-              val c = Option.map (fn info as {cons, ...} => List.tabulate (Vector.length cons, fn i => Ty.tagAt (info, i)))
-                                 (Ty.datatypeOf stamp)
+              val c = Option.map (fn {cons, ...} => List.tabulate (Vector.length cons, fn tag => tag)) (Ty.datatypeOf stamp)
             in IntTable.insert (consMemo, stamp, c); c end
       (* the tags of a datatype's constructors, where it has more than one
          and its layout is its own *)

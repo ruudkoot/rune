@@ -1016,13 +1016,7 @@ struct
                  if isSome (Ty.flatOf stamp) orelse Ty.isOpen stamp then NONE
                  else
                    (case Ty.datatypeOf stamp of
-                      SOME {cons, tags = sparse, ...} =>
-                        if Vector.length sparse > 0 then
-                          (* one Mid's text declares with tags left out *)
-                          (case Vector.foldr (fn (tag, left) => if hasTag (ts, tag) then left else tag :: left) [] sparse of
-                             [tag] => SOME tag
-                           | _ => NONE)
-                        else
+                      SOME {cons, ...} =>
                         (* how many of its tags ts has, by its size where
                            they are all tags of the datatype; the one left
                            looked for only where there is one (big-adts) *)

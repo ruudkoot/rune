@@ -2689,11 +2689,11 @@ struct
       (* the constructors, each with its tag, in the order of their tags:
          the bytes of the list Ty kept before it kept them by tag (big-adts
          D3 B), so that a unit file is what it was *)
-      P.option (fn (w, info as {params, cons, ...} : Ty.datatypeInfo) =>
+      P.option (fn (w, {params, cons, ...} : Ty.datatypeInfo) =>
                   (P.list (fn (_, i) => name (e, kTvar, i)) (w, params);
                    P.nat (w, Vector.length cons);
-                   Vector.appi (fn (i, (n, a)) =>
-                                  (P.nat (w, Ty.tagAt (info, i)); P.string (w, n);
+                   Vector.appi (fn (tag, (n, a)) =>
+                                  (P.nat (w, tag); P.string (w, n);
                                    P.option (fn (w, arg) =>
                                                case arg of
                                                  Ty.FromElab t => (P.byte (w, 0); ty (e, t))
