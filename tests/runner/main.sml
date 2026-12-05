@@ -234,6 +234,7 @@ val () =
   | args =>
       case BuildChecks.command args of SOME action => action () | NONE =>
       case Scale.command args of SOME action => action () | NONE =>
+      case Gate.command args of SOME action => action () | NONE =>
       case HsOracles.command args of SOME action => action () | NONE =>
       case HsRhcCorpus.command args of SOME action => action () | NONE =>
       case HsLazyPorts.command args of SOME action => action () | NONE =>
