@@ -2092,6 +2092,10 @@ struct
               fun tagOf c = getOpt (StringMap.find (tags, c), 0)
               val withArg = List.foldl (fn ((c, a, _), s) => if isSome a then StringMap.insert (s, c, ()) else s)
                                        StringMap.empty (#cons db)
+              (* one list for the datatype, which each of its constructors
+                 shares, and which they alone carry with its stamp: one stamp,
+                 one list of siblings, which a unit's basis writes the list
+                 once by and --lint=2 checks there (Ast.coninfo; big-adts D6 C) *)
               val siblings = List.map (fn n => (n, StringMap.member (withArg, n))) order
               val conArgs : (int * string * ty option) list ref = ref []
               val cons =
@@ -2107,7 +2111,7 @@ struct
                                    | SOME t => let val ta = elabTy (env2, scope, level, t)
                                                in conArgs := (tag, cname, SOME ta) :: !conArgs; (TArrow (ta, resTy), ta :: args) end
                                  val info = {name = cname, tag = tag, hasArg = isSome argOpt, ncons = ncons, isRef = false,
-                                             siblings = siblings}
+                                             stamp = #stamp tc, siblings = siblings}
                                in ((cname, Con {scheme = scheme, info = info}) :: acc, StringMap.insert (seen, cname, ()), args) end)
                            ([], StringMap.empty, []) (#cons db)
               val args = #3 cons

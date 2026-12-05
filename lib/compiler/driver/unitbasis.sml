@@ -74,8 +74,10 @@ struct
      reference's stamps and flags as runs; 22: a reference's unit by its place
      among those the static layer refers to; the origins of a reference only
      where they are not its structure's; 23: a reference's stamps that an
-     earlier reference of the unit has by the place of that one's *)
-  val version = 23
+     earlier reference of the unit has by the place of that one's; 24: a
+     constructor's information with its datatype's stamp, a type name by its
+     anchor, which its list of siblings is written once by (big-adts D6 C) *)
+  val version = 24
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)
@@ -532,9 +534,9 @@ struct
           val all = List.mapPartial (fn (_, Env.Con {scheme, info}) => SOME (shape (#tag info, scheme))
                                       | (_, Env.ConAsVal {scheme, info}) => SOME (shape (#tag info, scheme))
                                       | _ => NONE) cs
-          fun insert (x as (t, _), []) = [x]
-            | insert (x as (t, _), (y as (u, _)) :: rest) = if t < u then x :: y :: rest else y :: insert (x, rest)
-        in List.foldl insert [] all end
+        (* by tag: a merge sort, stable as the insertion it replaces was
+           (big-adts M7) *)
+        in T.sortBy (fn ((t, _), (u, _)) => t < u) all end
 
   (* What a fingerprint says of a value (fpVal, generated from the description
      of the codecs, tools/codecs/compiler.sml) that its fields do not: which
@@ -715,7 +717,7 @@ struct
 
   and fpConinfo (w : P.writer, local' : int IntMap.map, v : Ast.coninfo) : unit =
     case v of
-      {name = name', tag = tag', hasArg = _, ncons = _, isRef = _, siblings = _} =>
+      {name = name', tag = tag', hasArg = _, ncons = _, isRef = _, stamp = _, siblings = _} =>
         (P.string (w, name');
          P.int (w, tag'))
 
@@ -1882,7 +1884,9 @@ struct
               nkeys : int ref,
               types : int IntMap.map ref, ntypes : int ref,    (* the types written, by their key *)
               cons : int StringMap.map ref, ncons : int ref,   (* the constructors written, by their key *)
-              sibs : int StringMap.map ref, nsibs : int ref,   (* their lists of siblings, the same *)
+              sibs : (int * (string * bool) list) StringMap.map ref,  (* their lists of siblings, by their datatype's
+                                                                         stamp (onceBy): the place, the list first met *)
+              nsibs : int ref,
               funsDone : unit IntTable.table,          (* own functors written, by their functions *)
               bodies : (int * SigMatch.sigma) list ref,  (* the same with their parameters, newest first *)
               sTycons : int list ref,                  (* own type names the static layer entered, newest first *)
@@ -2034,6 +2038,27 @@ struct
       SOME i => (P.byte (w, 1); P.nat (w, i))
     | NONE => (P.byte (w, 0); write (); table := StringMap.insert (!table, key, !count); count := !count + 1)
 
+  (* whether the writing checks what onceBy rests on, at --lint=2 (set where
+     a unit's writing begins) *)
+  val checkSharing = ref false
+  val () = CompilerState.cellRoot ("UnitBasis.checkSharing", checkSharing)
+  (* A value written once, found by a key that other fields make: a
+     constructor's list of siblings by its datatype's stamp, so that the key
+     is not as long as the datatype (big-adts D6 C). It rests on one stamp
+     having one list of siblings (Ast.coninfo); at --lint=2 each value found
+     so is held to the one first written under its key, which the
+     elaborator's sharing of one list makes a comparison of one object *)
+  fun onceBy (table : (int * ''a) StringMap.map ref, count : int ref, w : P.writer, key : string, x : ''a, write : unit -> unit)
+      : unit =
+    case StringMap.find (!table, key) of
+      SOME (i, first) =>
+        (if !checkSharing andalso x <> first
+         then raise Error.Bug ("lint after unit-export: internal compiler error: two lists of siblings under the stamp "
+                               ^ key ^ " (Ast.coninfo: one stamp, one list)")
+         else ();
+         P.byte (w, 1); P.nat (w, i))
+    | NONE => (P.byte (w, 0); write (); table := StringMap.insert (!table, key, (!count, x)); count := !count + 1)
+
   (* a type function; the types of the IRs (Ty); a constructor's
      information, its key a shared one is kept by; an exception's; a value's
      status; a type's (tools/codecs/compiler.sml) *)
@@ -2069,24 +2094,26 @@ struct
 
   and coninfo (e : enc, v : Ast.coninfo) : unit =
     case v of
-      {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', siblings = siblings'} =>
+      {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', stamp = stamp', siblings = siblings'} =>
         (P.string (#w e, name');
          P.nat (#w e, tag');
          P.bool (#w e, hasArg');
          P.nat (#w e, ncons');
          P.bool (#w e, isRef');
-         once (#sibs e, #nsibs e, #w e, (Int.toString (List.length siblings') ^ ";" ^ String.concat (List.map (fn x_1 => (case x_1 of (x_2, x_3) => String.concat [Int.toString (size x_2) ^ ":" ^ x_2, (if x_3 then "+" else "-")])) siblings')), fn () => P.list (fn (_, x_4) => (case x_4 of (x_5, x_6) => (P.string (#w e, x_5); P.bool (#w e, x_6)))) (#w e, siblings')))
+         nameTo (#w e, e, kTycon, stamp');
+         onceBy (#sibs e, #nsibs e, #w e, Int.toString stamp', siblings', fn () => P.list (fn (_, x_1) => (case x_1 of (x_2, x_3) => (P.string (#w e, x_2); P.bool (#w e, x_3)))) (#w e, siblings')))
 
   and keyConinfo (v : Ast.coninfo) : string =
     case v of
-      {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', siblings = siblings'} =>
+      {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', stamp = stamp', siblings = siblings'} =>
         String.concat
          [Int.toString (size name') ^ ":" ^ name',
           Int.toString tag' ^ ";",
           (if hasArg' then "+" else "-"),
           Int.toString ncons' ^ ";",
           (if isRef' then "+" else "-"),
-          (Int.toString (List.length siblings') ^ ";" ^ String.concat (List.map (fn x_1 => (case x_1 of (x_2, x_3) => String.concat [Int.toString (size x_2) ^ ":" ^ x_2, (if x_3 then "+" else "-")])) siblings'))]
+          Int.toString stamp' ^ ";",
+          (Int.toString stamp' ^ ";")]
 
   and exninfo (e : enc, v : Ast.exninfo) : unit =
     case v of
@@ -2425,7 +2452,7 @@ struct
 
   and sameConinfo (x : Ast.coninfo, y : Ast.coninfo) : bool =
     case (x, y) of
-      ({name = name'1, tag = tag'1, hasArg = _, ncons = _, isRef = _, siblings = _}, {name = name'2, tag = tag'2, hasArg = _, ncons = _, isRef = _, siblings = _}) =>
+      ({name = name'1, tag = tag'1, hasArg = _, ncons = _, isRef = _, stamp = _, siblings = _}, {name = name'2, tag = tag'2, hasArg = _, ncons = _, isRef = _, stamp = _, siblings = _}) =>
         tag'1 = tag'2
          andalso name'1 = name'2
 
@@ -2836,6 +2863,7 @@ struct
   fun write (k : writing, {start : start, name = uname : string, file : string, text : unit -> string, mode : Source.mode,
                            delta : Env.env, fixity : Fixity.env}) : exported = during "export" (fn () =>
     let
+      val () = checkSharing := Pass.linting' 2
       val w = P.writer ()
       val a = P.writer ()
       val e : enc = {w = w, a = a, side = P.writer (), spans = ref false, start = #counters start,
@@ -3171,8 +3199,9 @@ struct
       val hasArg' = P.rbool (#r d)
       val ncons' = P.rnat (#r d)
       val isRef' = P.rbool (#r d)
+      val stamp' = rnameAt (#r d, d, kTycon)
       val siblings' = ronce (#r d, #sibs d, #nsibs d, fn () => P.rlist (fn _ => let val x_1 = P.rstring (#r d) val x_2 = P.rbool (#r d) in (x_1, x_2) end) (#r d))
-    in {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', siblings = siblings'} end
+    in {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', stamp = stamp', siblings = siblings'} end
 
   and rexninfo (d : dec) : Ast.exninfo =
     let
@@ -3554,14 +3583,15 @@ struct
 
   and perturbConinfo (v : Ast.coninfo) : (string * int * int * Ast.coninfo) list =
     case v of
-      {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', siblings = siblings'} =>
+      {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', stamp = stamp', siblings = siblings'} =>
         List.concat
-         [List.map (fn (l_1, f_2, s_3, z_4) => ("name" ^ l_1, Int.min (2, f_2), Int.min (2, s_3), {name = z_4, tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', siblings = siblings'})) (List.map (fn y_5 => ("", 2, 2, y_5)) ([name' ^ "'"])),
-          List.map (fn (l_6, f_7, s_8, z_9) => ("tag" ^ l_6, Int.min (2, f_7), Int.min (2, s_8), {name = name', tag = z_9, hasArg = hasArg', ncons = ncons', isRef = isRef', siblings = siblings'})) (List.map (fn y_10 => ("", 2, 2, y_10)) ([tag' + 1])),
-          List.map (fn (l_11, f_12, s_13, z_14) => ("hasArg" ^ l_11, Int.min (0, f_12), Int.min (0, s_13), {name = name', tag = tag', hasArg = z_14, ncons = ncons', isRef = isRef', siblings = siblings'})) (List.map (fn y_15 => ("", 2, 2, y_15)) ([not hasArg'])),
-          List.map (fn (l_16, f_17, s_18, z_19) => ("ncons" ^ l_16, Int.min (0, f_17), Int.min (0, s_18), {name = name', tag = tag', hasArg = hasArg', ncons = z_19, isRef = isRef', siblings = siblings'})) (List.map (fn y_20 => ("", 2, 2, y_20)) ([ncons' + 1])),
-          List.map (fn (l_21, f_22, s_23, z_24) => ("isRef" ^ l_21, Int.min (0, f_22), Int.min (0, s_23), {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = z_24, siblings = siblings'})) (List.map (fn y_25 => ("", 2, 2, y_25)) ([not isRef'])),
-          List.map (fn (l_26, f_27, s_28, z_29) => ("siblings" ^ l_26, Int.min (0, f_27), Int.min (0, s_28), {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', siblings = z_29})) ((case List.rev siblings' of _ :: r => [("[-1]", 2, 2, List.rev r)] | [] => []))]
+         [List.map (fn (l_1, f_2, s_3, z_4) => ("name" ^ l_1, Int.min (2, f_2), Int.min (2, s_3), {name = z_4, tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', stamp = stamp', siblings = siblings'})) (List.map (fn y_5 => ("", 2, 2, y_5)) ([name' ^ "'"])),
+          List.map (fn (l_6, f_7, s_8, z_9) => ("tag" ^ l_6, Int.min (2, f_7), Int.min (2, s_8), {name = name', tag = z_9, hasArg = hasArg', ncons = ncons', isRef = isRef', stamp = stamp', siblings = siblings'})) (List.map (fn y_10 => ("", 2, 2, y_10)) ([tag' + 1])),
+          List.map (fn (l_11, f_12, s_13, z_14) => ("hasArg" ^ l_11, Int.min (0, f_12), Int.min (0, s_13), {name = name', tag = tag', hasArg = z_14, ncons = ncons', isRef = isRef', stamp = stamp', siblings = siblings'})) (List.map (fn y_15 => ("", 2, 2, y_15)) ([not hasArg'])),
+          List.map (fn (l_16, f_17, s_18, z_19) => ("ncons" ^ l_16, Int.min (0, f_17), Int.min (0, s_18), {name = name', tag = tag', hasArg = hasArg', ncons = z_19, isRef = isRef', stamp = stamp', siblings = siblings'})) (List.map (fn y_20 => ("", 2, 2, y_20)) ([ncons' + 1])),
+          List.map (fn (l_21, f_22, s_23, z_24) => ("isRef" ^ l_21, Int.min (0, f_22), Int.min (0, s_23), {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = z_24, stamp = stamp', siblings = siblings'})) (List.map (fn y_25 => ("", 2, 2, y_25)) ([not isRef'])),
+          List.map (fn (l_26, f_27, s_28, z_29) => ("stamp" ^ l_26, Int.min (0, f_27), Int.min (0, s_28), {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', stamp = z_29, siblings = siblings'})) (List.map (fn y_30 => ("", 2, 2, y_30)) ([stamp' + 1])),
+          List.map (fn (l_31, f_32, s_33, z_34) => ("siblings" ^ l_31, Int.min (0, f_32), Int.min (0, s_33), {name = name', tag = tag', hasArg = hasArg', ncons = ncons', isRef = isRef', stamp = stamp', siblings = z_34})) ((case List.rev siblings' of _ :: r => [("[-1]", 2, 2, List.rev r)] | [] => []))]
 
   and perturbExninfo (v : Ast.exninfo) : (string * int * int * Ast.exninfo) list =
     case v of

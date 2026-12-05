@@ -12,6 +12,9 @@
    * LowLint's rule of what is defined on every way to a use, by dominance,
      and midcanon's renaming (MidCanon.checkRenaming; linting roadmap, M2);
    * every rule of LowShapes (M6), the review's second finding among them;
+   * a unit basis's sharing of a constructor's list of siblings by its
+     datatype's stamp (UnitBasis.onceBy; big-adts D6 C): one list under one
+     stamp written once, and at --lint=2 a second list under it refused;
    * the invariant of results in globals (LowLint.results; docs/ir.md, What
      a Low keeps), on Low made by hand: what Lower makes of results is
      taken, and every breach of each of its rules is refused. The facts: f1
@@ -927,8 +930,32 @@ struct
              funcR (5, [0], 4, 1, [block (0, [Def (1, Env 0)], Return 1)], [(1, RPtr)])], "env 0 of f5")
     end
 
+  (* the sharing of siblings by stamp: the same list twice under one key is
+     written once and taken; another list under it is refused where the
+     check is on (--lint=2), and taken where it is off *)
+  fun siblingsSharing () =
+    let
+      val table = ref StringMap.empty
+      val count = ref 0
+      val w = Pickle.writer ()
+      val ab = [("A", false), ("B", true)]
+      fun put x = UnitBasis.onceBy (table, count, w, "7", x, fn () => ())
+      fun case' (what, checking, f, wanted) =
+        (UnitBasis.checkSharing := checking;
+         (f (); UnitBasis.checkSharing := false; report (what, wanted = "", "accepted"))
+         handle Error.Bug m => (UnitBasis.checkSharing := false;
+                                report (what, wanted <> "" andalso String.isSubstring wanted m, "refused: " ^ m)))
+    in
+      case' ("siblings: one list under one stamp, taken", true, fn () => (put ab; put ab), "");
+      report ("siblings: one list under one stamp, written once", !count = 1, Int.toString (!count) ^ " times");
+      case' ("siblings: another list under the stamp, refused at lint 2", true, fn () => put [("A", false), ("C", true)],
+             "two lists of siblings under the stamp 7");
+      case' ("siblings: another list under the stamp, not checked below lint 2", false, fn () => put [("A", false), ("C", true)], "")
+    end
+
   fun main () =
     (parts ();
+     siblingsSharing ();
      renamings2 ();
      lambdaRules ();
      midRules ();
