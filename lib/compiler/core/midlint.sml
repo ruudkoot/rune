@@ -555,14 +555,19 @@ struct
         | Case (a, arms, d) =>
             let
               val t = atom a
-              val stamp =
+              (* a datatype's number of tags, ~1 of an int or a char: its
+                 datatype found once *)
+              val n =
                 case Ty.view t of
                   Ty.Con (s, _, _) =>
-                    if isSome (Ty.datatypeOf s) orelse s = #stamp Types.intTycon orelse s = #stamp Types.charTycon then s
-                    else bug ("a case of what has type " ^ Ty.toString t)
+                    (case Ty.datatypeOf s of
+                       SOME {cons, ...} => Vector.length cons
+                     | NONE =>
+                         if s = #stamp Types.intTycon orelse s = #stamp Types.charTycon then ~1
+                         else bug ("a case of what has type " ^ Ty.toString t))
                 | _ => bug ("a case of what has type " ^ Ty.toString t)
             in
-              if stamp = #stamp Types.intTycon orelse stamp = #stamp Types.charTycon then
+              if n < 0 then
                 (List.foldl (fn ((v, e), seen) =>
                                (if IntMap.member (seen, v) then bug ("a case of " ^ Ty.toString t ^ " has two arms of " ^ Int.toString v)
                                 else ();
@@ -574,9 +579,6 @@ struct
                  | NONE => bug ("a case of " ^ Ty.toString t ^ " with no default"))
               else
               let
-              val n = case Ty.datatypeOf stamp of
-                        SOME {cons, ...} => Vector.length cons
-                      | NONE => bug ("a case of what has type " ^ Ty.toString t)
               (* how many arms are of a tag: counted in a table where they
                  are many *)
               val countOf =
