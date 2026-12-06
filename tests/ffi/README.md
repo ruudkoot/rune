@@ -7,6 +7,15 @@ callbacks, nested native calls, default variadic promotions and stdcall.
 `oracle.c` calls it directly and optionally through libffi. The subject
 contains no Rune runtime code. Later SML bindings must match these results.
 
+`namespace.c` joins every subject library with a C variable and a function
+pointer C returns: `calls.sml` reads and writes the variable through its
+symbol and calls the pointer, and resolves `abs` in the program's own
+namespace; `callbacks.sml` calls a callback directly and through the pointer
+C returns for it (the haskell2010 roadmap's G02, G06, G07). `escape.sml`,
+compiled with `--allow-prim`, roots a closure that raises with no trusted
+wrapper: the runtime checks expect it to end as an uncaught exception "in a
+foreign callback", printing nothing (G09).
+
 `win32_oracle.c` checks actual Windows creation-time callbacks, synchronous
 nested sends, UTF-16 titles, resource/timer cleanup and destruction on both
 Windows widths. It creates a hidden window; it does not replace interactive

@@ -32,10 +32,10 @@ What was changed:
 
 PreludeBuiltin and UnicodePrims, the modules of primitives the Report's code
 names and does not define, are no files here: they are rhc's runtime,
-lib/language/haskell/coreruntime.sml. PreludeRuntime and PreludeEnum, rhc's
-modules of what the library builds on, are a layer this library shares with
-share/rhc/haskell98 (the haskell2010 roadmap's D25), not files of this
-directory.
+lib/language/haskell/coreruntime.sml. PreludeRuntime, PreludeEnum and
+PreludeRuntime2010, rhc's modules of what the library builds on, are in
+share/rhc/runtime, the layer this library shares with share/rhc/haskell98
+(the haskell2010 roadmap's D25), under its own LICENSE.
 
 Each file of this directory is distributed under the Haskell 2010 Report's
 notice, whose code or chapter it carries, and also under the Haskell 98

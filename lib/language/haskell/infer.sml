@@ -1182,7 +1182,7 @@ struct
                                               | NONE => ()) vars
                    | _ => ())
           bs
-      fun sigOf k = Option.map #1 (M.find (sigs, k))
+      fun sigOf k = M.find (sigs, k)
       val byKey = List.foldl (fn (b, m) => List.foldl (fn (k, m) => M.insert (m, k, b)) m (bkeys b)) M.empty bs
       fun freeVars b =
         let
@@ -1235,6 +1235,8 @@ struct
                 (freeVars b)
             end
         | NONE => []
+      (* the declaration groups, dependencies first (4.5.1) *)
+      val sccs = HsScc.sccs (keys, deps)
       (* R21(b): the signatures of one declaration group, made by binding
          alone, have contexts identical up to renaming *)
       val () =
@@ -1251,7 +1253,13 @@ struct
                                              "4.5.2 requires to be identical up to renaming (R21)"))
                    rest
              | [] => ())
-          (HsScc.sccs (keys, deps))
+          sccs
+      (* Rule 1 (4.5.5): a declaration group that holds a pattern binding
+         not simple, or a simple one with no signature, is restricted, and
+         none of its constrained type variables is generalised, so that no
+         explicitly typed binding of the group has a signature with a
+         context *)
+      val () = List.app (fn group => restrictedGroup (List.mapPartial (fn k => M.find (byKey, k)) group, explicit, sigs)) sccs
       fun bindVar (k, b) = if top then unitValues := M.insert (!unitValues, k, b) else locals := M.insert (!locals, k, b)
       val () =
         List.app (fn b => if explicit b then
@@ -1266,10 +1274,53 @@ struct
       val implicitKeys = List.map bkey (List.filter (not o explicit) bs)
       val groups =
         List.filter (not o null)
-          (List.map (List.filter (fn k => List.exists (fn w => w = k) implicitKeys)) (HsScc.sccs (keys, deps)))
+          (List.map (List.filter (fn k => List.exists (fn w => w = k) implicitKeys)) sccs)
     in
       List.app (fn g => implicitGroup (List.map (fn k => valOf (M.find (byKey, k))) g, bindVar, sigOf)) groups;
       List.app (fn b => if explicit b then explicitBinding (b, valOf (M.find (sigs, bkey b))) else ()) bs
+    end
+
+  (* Rule 1 on a declaration group `bs` (4.5.5): where a binding of it
+     restricts it, a pattern binding not simple or a simple one with no
+     signature, the signature of each of its explicitly typed bindings
+     (`explicit`, of `sigs`) is refused if it has a context, since none of
+     the group's constrained type variables may be generalised *)
+  and restrictedGroup (bs : binding list, explicit : binding -> bool,
+                       sigs : (T.scheme * string list * HsSource.span) M.map) =
+    case List.find (fn b as PatB _ => not (explicit b) | FunB _ => false) bs of
+      NONE => ()
+    | SOME r =>
+        let
+          val by =
+            case r of
+              PatB {pat = A.P (_, A.PVar v), ...} => "`" ^ nameText v ^ "`, a simple pattern binding with no signature"
+            | PatB {vars = [], ...} => "a pattern binding that is not simple"
+            | PatB {vars, ...} =>
+                "the pattern binding of " ^ String.concatWith " and " (List.map (fn v => "`" ^ nameText v ^ "`") vars) ^
+                ", which is not simple"
+            | FunB _ => ""
+        in
+          List.app
+            (fn b =>
+               if explicit b then
+                 case M.find (sigs, bkey b) of
+                   SOME (s, names, span) =>
+                     if null (#ctx s) then ()
+                     else err (span, "the signature of `" ^ nameText (bname b) ^ "`, `" ^ sigText (s, names) ^
+                                     "`, has a context, where its declaration group (4.5.1) is restricted by " ^ by ^
+                                     ": Rule 1 generalises no constrained type variable of a restricted group (4.5.5)")
+                 | NONE => ()
+               else ())
+            bs
+        end
+
+  (* a signature `s` as written, its variables by their names `names` *)
+  and sigText (s : T.scheme, names : string list) =
+    let
+      val vs = List.map (fn n => T.TRigid {id = 0, name = n ^ "_0"}) names
+    in
+      T.showScheme {vars = 0, ctx = List.map (fn {cls, ty} => {cls = cls, ty = T.substGen (vs, ty)}) (#ctx s),
+                    ty = T.substGen (vs, #ty s)}
     end
 
   (* contexts identical up to renaming: the same predicates, once each
@@ -1359,8 +1410,9 @@ struct
 
   (* An implicitly typed group: inferred, then generalised, its
      constrained variables left open where Rule 1 restricts it. *)
-  and implicitGroup (bs : binding list, bindVar, sigOf : string -> T.scheme option) =
+  and implicitGroup (bs : binding list, bindVar, sigOf : string -> (T.scheme * string list * HsSource.span) option) =
     let
+      val errorsBefore = length (!errors)
       val outerBinding = !curBinding
       val outer = !level
       val () = level := outer + 1
@@ -1389,11 +1441,11 @@ struct
                                                          handle Fail e => err e)));
                    (* a signature without a context: the variable's type *)
                    List.app (fn v => case sigOf (nameKey v) of
-                                       SOME s => if null (#ctx s) then
-                                                   (unifyAt (nameSpan v, "the signature of `" ^ nameText v ^ "`")
-                                                      (typeOf v, #3 (T.instantiate (s, !level, !home)))
-                                                    handle Fail e => err e)
-                                                 else ()
+                                       SOME (s, _, _) => if null (#ctx s) then
+                                                           (unifyAt (nameSpan v, "the signature of `" ^ nameText v ^ "`")
+                                                              (typeOf v, #3 (T.instantiate (s, !level, !home)))
+                                                            handle Fail e => err e)
+                                                         else ()
                                      | NONE => ()) vars)))
           bs
       val ws = solve (!wanted)
@@ -1492,6 +1544,12 @@ struct
                            ty = abstract vars tz}
            in
              bindVar (nameKey n, Poly scheme);
+             (* a signed variable here is one of a pattern binding that is
+                not simple (an explicitly typed binding is not in an
+                implicit group), held to its signature unless the group
+                failed, whose type is then most often that error's *)
+             if length (!errors) = errorsBefore then Option.app (fn sg => patternSignature (n, sg, scheme)) (sigOf (nameKey n))
+             else ();
              List.app (fn (_, tys, cells) =>
                          (tys := List.map T.TRigid vars;
                           cells := List.map (fn p => ref (Solved (IParam p))) paramNames))
@@ -1503,6 +1561,55 @@ struct
            end)
         binders;
       wanted := deferred @ savedW
+    end
+
+  (* `patternSignature (v, (s, names, span), inferred)`: the variable `v`
+     of a pattern binding that is not simple, with its signature `s` and
+     the scheme `inferred` that its declaration group generalised for it,
+     held to the signature rigidly, as `explicitBinding` holds a function:
+     the declared type must be one the binding gives (4.4.1), so `s` must
+     be an instance of `inferred`, its variables rigid, and is refused
+     where it is more general. `inferred` is an instance of `s` already
+     where the group unified the variable with one (`implicitGroup`), so
+     the two are then one up to renaming. The match makes no variable, so
+     that what follows is numbered as before. A signature with a context
+     is R19's refusal (`groupsOf`), not this. 98's groups call it from
+     `implicitGroup`; 2010's, which cut the edge to `v` (D16's (i)), are
+     to call it too *)
+  and patternSignature (v : A.name, (s : T.scheme, names : string list, _ : HsSource.span), inferred : T.scheme) : unit =
+    let
+      (* `inferred`'s variables to the parts of `s` they stand for *)
+      fun match (m, a, b) =
+        case (T.repr a, T.repr b) of
+          (T.TGen i, _) =>
+            (case List.find (fn (j, _) => j = i) m of
+               SOME (_, t) => if eqTy (t, b) then SOME m else NONE
+             | NONE => SOME ((i, b) :: m))
+        | (T.TAp (f, x), T.TAp (g, y)) => (case match (m, f, g) of SOME m' => match (m', x, y) | NONE => NONE)
+        | (T.TCon c, T.TCon d) => if c = d then SOME m else NONE
+        | _ => NONE
+      (* the type as a message shows it: its variables a, b and on, and
+         those its group did not generalise t, t1 and on *)
+      val ty = T.zonk (#ty inferred)
+      val monos = ListPair.zip (T.metas ty, List.tabulate (length (T.metas ty), fn k => if k = 0 then "t" else "t" ^ Int.toString k))
+      fun shown t =
+        case T.repr t of
+          T.TMeta r =>
+            (case List.find (fn (r', _) => r' = r) monos of
+               SOME (_, name) => T.TRigid {id = 0, name = name ^ "_0"}
+             | NONE => t)
+        | T.TAp (a, b) => T.TAp (shown a, shown b)
+        | t' => t'
+      val given = T.showScheme {vars = #vars inferred, ctx = [], ty = shown ty}
+      val nogen = List.map (fn (_, name) => "`" ^ name ^ "`") monos
+    in
+      if not (null (#ctx s)) orelse isSome (match ([], ty, #ty s)) then ()
+      else
+        err (nameSpan v, "`" ^ nameText v ^ "`: its signature, `" ^ sigText (s, names) ^ "`, is more general than the " ^
+                         "type its pattern binding gives it, `" ^ given ^ "`" ^
+                         (if null nogen then " (4.4.1)"
+                          else ", in which its declaration group generalises no " ^ String.concatWith " or " nogen ^
+                               " (4.4.1; 4.5.2, and Rule 1 of 4.5.5)"))
     end
 
   and occursRigid (id, t) =
