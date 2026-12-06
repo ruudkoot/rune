@@ -787,7 +787,7 @@ differences in `tests/hs/syntax/ghc-dump.tsv`.
 [tests/hs/names/README.md](../tests/hs/names/README.md)). `--typecheck-only`,
 which judges an accept program, and a compile, which judges an error program,
 check as far as rhc goes: the program's modules, found from the file given and
-in `share/rhc/haskell98` (the wrapper `bin/rhc` passes `--share`), their
+in `share/rhc/haskell98` and `share/rhc/runtime` (the wrapper `bin/rhc` passes `--share`), their
 exports and scopes, every name, fixity, and (M13) kinds, types and classes. `tests/runner/hsnames.sml`'s jobs
 `hs/names/*` compare `bin/rhc --dump-names` of each fixture of
 `tests/hs/names` with its expected files: the Report's 20 modules whole,
@@ -966,8 +966,9 @@ entry of `overlay.tsv`, every module the Report prints no code for a row of
 `provenance.tsv` (where its code comes from: 98's library, `base` 4.3 or
 rhc), whose rows name modules of the directory with a known licence, and
 every correction a ground of `overlay.tsv` names a row of `corrections.tsv`
-(the four corrections of the Report's sources the owner had the text read
-with, and 98's errata), each applied one naming its entry; and `pristine`,
+(the corrections in the Report's sources after its publication, four of
+which the owner had the text read with, and 98's errata), each applied one
+naming its entry; and `pristine`,
 the transcription byte for byte as `pristine/MANIFEST.tsv` records it. No
 compile reads the directory yet.
 

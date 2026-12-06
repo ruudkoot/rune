@@ -4210,12 +4210,37 @@ void *sys_library_open(const char *path, size_t n) {
     if (!library) { last = errno_of_win(error); SetLastError(error); }
     return library;
 }
+/* The program's namespace is this marker, no module: a name is looked up in
+   the executable, then in each module loaded at that moment, in load order. */
+static char program_namespace;
+void *sys_library_program(void) { return &program_namespace; }
+static FARPROC program_symbol(const char *name) {
+    HMODULE local[256], *modules = local;
+    DWORD size = sizeof local, needed = 0;
+    FARPROC procedure = NULL;
+    for (;;) {
+        if (!EnumProcessModules(GetCurrentProcess(), modules, size, &needed)) {
+            DWORD error = GetLastError();
+            if (modules != local) free(modules);
+            SetLastError(error); return NULL;
+        }
+        if (needed <= size) break;
+        if (modules != local) free(modules);
+        size = needed;
+        modules = malloc(size);
+        if (!modules) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
+    }
+    for (DWORD i = 0; i < needed / sizeof *modules && !procedure; i++) procedure = GetProcAddress(modules[i], name);
+    if (modules != local) free(modules);
+    if (!procedure) SetLastError(ERROR_PROC_NOT_FOUND);
+    return procedure;
+}
 void *sys_library_symbol(void *library, const char *symbol, size_t n) {
     if (n == SIZE_MAX || memchr(symbol, 0, n)) { last = EINVAL; SetLastError(ERROR_INVALID_NAME); return NULL; }
     char *name = malloc(n + 1);
     if (!name) { last = ENOMEM; SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
     memcpy(name, symbol, n); name[n] = 0;
-    FARPROC procedure = GetProcAddress((HMODULE)library, name);
+    FARPROC procedure = library == &program_namespace ? program_symbol(name) : GetProcAddress((HMODULE)library, name);
     DWORD error = GetLastError();
     free(name);
     void *address = NULL;
@@ -4225,7 +4250,7 @@ void *sys_library_symbol(void *library, const char *symbol, size_t n) {
     return address;
 }
 int sys_library_close(void *library) {
-    if (FreeLibrary((HMODULE)library)) return 0;
+    if (library == &program_namespace || FreeLibrary((HMODULE)library)) return 0;
     DWORD error = GetLastError(); last = errno_of_win(error); SetLastError(error); return -1;
 }
 void sys_library_error(int *number, uint32_t *native, char *message, size_t capacity) {
