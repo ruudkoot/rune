@@ -28,7 +28,7 @@ static const char *const fatal_text[] = {
     "a primitive that changes the world in PRIM",
     "--gc-verify/--gc-stress: the home of register %d is not what its slot holds",
     "expected suspension", "<<loop>>: a suspension forced while it is evaluated", "BLACKHOLE outside a suspension",
-    "UPDATE outside a suspension", "SWITCHINT on non-int"
+    "UPDATE outside a suspension", "SWITCHINT on non-int", "SWITCHWORD on non-word"
 };
 
 void jit_h_fatal(VM *vm, int what, int32_t a, int32_t b) {

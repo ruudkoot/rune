@@ -414,6 +414,20 @@ struct
         "if (!val_is(v, T_INT)) FATAL(\"SWITCHINT on non-int\");",
         "uint64_t i = (uint64_t)val_int(v) - (uint64_t)(int64_t)b;",
         "if (i < (uint64_t)(uint32_t)a) JUMP_TO(read_i32(code + PC + 5 * (uint32_t)i + 1));",
+        "else JUMP_TO(PC + 5 * (uint32_t)a);"],
+     (* A switch on a word (big-adts F3): a dense run of a match's word
+        constants, from the constant b, through the table of n JUMPs after
+        it; a word below b, or n or more above it, unsigned, goes past
+        them. *)
+     inst ("SWITCHWORD", [("n", Count), ("b", Immediate)], (Fixed 1, 0), Switch,
+           "Pop a word; where it less b, unsigned, is below n, jump to the target of that JUMP among the n that follow, or past them.")
+       ["/* the JUMPs are a table, which the loader has checked; each is",
+        "   5 bytes, its target after its opcode; a word below b is far",
+        "   above n */",
+        "Value v = POP();",
+        "if (!val_is(v, T_WORD)) FATAL(\"SWITCHWORD on non-word\");",
+        "uint64_t i = val_word(v) - (uint64_t)(int64_t)b;",
+        "if (i < (uint64_t)(uint32_t)a) JUMP_TO(read_i32(code + PC + 5 * (uint32_t)i + 1));",
         "else JUMP_TO(PC + 5 * (uint32_t)a);"]]
 
   (* The same by opcode number. *)

@@ -678,6 +678,9 @@ struct
               | SwitchInt (y, cases, d) =>
                   (subject (here, fn () => "a SwitchInt", y, fn Imm => true | _ => false);
                    List.app (fn (_, l) => edge (l, facts)) cases; edge (d, facts))
+              | SwitchWord (y, cases, d) =>
+                  (subject (here, fn () => "a SwitchWord", y, fn Imm => true | _ => false);
+                   List.app (fn (_, l) => edge (l, facts)) cases; edge (d, facts))
               | TailCallK (g, xs) => callee (here, g, xs)
               | TailCall (fv, _) => subject (here, fn () => "a TailCall", fv, fn Clo => true | _ => false)
               | TailCallN (fv, _) => subject (here, fn () => "a TailCallN", fv, fn Clo => true | _ => false)

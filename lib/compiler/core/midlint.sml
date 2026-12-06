@@ -550,13 +550,14 @@ struct
            it, once, and a default unless the arms are every constructor;
            its constructors are its tags 0 to n - 1, and each tag's arms
            are counted once (big-adts, M8: a search of the others' for
-           each was quadratic in the arms); of an int's or a char's value,
-           each arm a value, once, and a default (big-adts M9) *)
+           each was quadratic in the arms); of an int's, a char's or a
+           word's value, each arm a value, once, a word's not below 0, and a
+           default (big-adts M9, F3) *)
         | Case (a, arms, d) =>
             let
               val t = atom a
-              (* a datatype's number of tags, ~1 of an int or a char: its
-                 datatype found once *)
+              (* a datatype's number of tags, ~1 of an int or a char, ~2 of
+                 a word: its datatype found once *)
               val n =
                 case Ty.view t of
                   Ty.Con (s, _, _) =>
@@ -564,12 +565,16 @@ struct
                        SOME {cons, ...} => Vector.length cons
                      | NONE =>
                          if s = #stamp Types.intTycon orelse s = #stamp Types.charTycon then ~1
+                         else if s = #stamp Types.wordTycon then ~2
                          else bug ("a case of what has type " ^ Ty.toString t))
                 | _ => bug ("a case of what has type " ^ Ty.toString t)
             in
               if n < 0 then
                 (List.foldl (fn ((v, e), seen) =>
                                (if IntMap.member (seen, v) then bug ("a case of " ^ Ty.toString t ^ " has two arms of " ^ Int.toString v)
+                                else ();
+                                if n = ~2 andalso v < 0
+                                then bug ("a case of " ^ Ty.toString t ^ " has an arm of " ^ Int.toString v ^ ", which no word is")
                                 else ();
                                 exp (labels, e, want);
                                 IntMap.insert (seen, v, ())))

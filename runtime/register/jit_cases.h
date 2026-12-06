@@ -314,3 +314,10 @@ case ROP_SWITCHINT: {
     emit_SWITCHINT(j, pc, a, b, c);
     break;
 }
+case ROP_SWITCHWORD: {
+    int32_t a = read_i32(code + pc + 1);
+    int32_t b = read_i32(code + pc + 5);
+    int32_t c = read_i32(code + pc + 9);
+    emit_SWITCHWORD(j, pc, a, b, c);
+    break;
+}

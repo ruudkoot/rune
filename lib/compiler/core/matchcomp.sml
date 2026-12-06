@@ -504,24 +504,28 @@ struct
   val stringSwitchMin = 6
   val charSwitchMin = 8
 
-  (* A column of int or char constants written as themselves, where it names
-     valueSwitchMin or more (big-adts M9; D4 C): split by every one at once,
-     as strings are, and the value found among them by a halving with `<`
-     (int_lt, char_lt) down to three tests of a constant or of a dense run
-     of valueRunMin constants or more, each run a Switch (Lambda), the
-     SWITCHINT of its table. A run is dense as Lower takes a datatype's
+  (* A column of int, char or word constants written as themselves, where it
+     names valueSwitchMin or more (big-adts M9; D4 C; F3 the words): split
+     by every one at once, as strings are, and the value found among them by
+     a halving with `<` (int_lt, char_lt, word_lt, a word's unsigned) down
+     to three tests of a constant or of a dense run of valueRunMin constants
+     or more, each run a Switch (Lambda), the SWITCHINT (a word's:
+     SWITCHWORD) of its table. A run is dense as Lower takes a datatype's
      tags to be for a SWITCH: its values from the lowest span fewer than
-     four times as many as it has, and eight; and they are from 0 to
-     2^30 - 1, as a Case's arms are in a unit's Mid (naturals) and a
-     SWITCHINT's operands on every host. Below the thresholds the column is
-     tested for one constant at a time; at 32 the compiler builds itself
-     byte for byte as before (E3). *)
+     four times as many as it has, and eight; and they are from -2^30 to
+     2^30 - 1 (a word's from 0), the keys a Case holds on every host the
+     compiler runs on and a switch's base as an immediate operand. A word
+     of 2^30 or more is a constant of its own, found by halving, and so is
+     every constant of a Word64.word, which is a box past 63 bits (no
+     immediate a switch takes); word, Word8, Word16 and Word32 are words
+     here. Below the thresholds the column is tested for one constant at a
+     time; at 32 the compiler builds itself byte for byte as before (E3). *)
   val valueSwitchMin = 32
   val valueRunMin = 32
   (* the most values a run's table spans: a count a SWITCHINT takes *)
   val valueRunMax = 1000000
   fun denseRun (span : IntInf.int, n : int) : bool = IntInf.< (span, IntInf.fromInt (4 * n + 8))
-  val keyMin = IntInf.fromInt 0
+  val keyMin = IntInf.fromInt ~1073741824
   val keyMax = IntInf.fromInt 1073741823
   (* what a value is tested for, in order: a constant, and its code; or a
      dense run, from its lowest value, and each value's code *)
@@ -752,12 +756,17 @@ struct
                   in
                     Join (j, [], none, stringSwitch (v, List.map branch (Vector.foldr (op ::) [] groups), Jump (j, [])))
                   end
-                (* a column of many ints or chars (valueSwitchMin) *)
+                (* a column of many ints, chars or words (valueSwitchMin);
+                   a Word64.word's by halving only *)
                 val charTy = Ty.con (#stamp Types.charTycon, "char", [])
+                val wordTy = Ty.con (#stamp Types.wordTycon, "word", [])
+                val word64Ty = Ty.con (#stamp Types.word64Tycon, "Word64.word", [])
                 fun manyValues ({groups, ...} : constants) =
                   Vector.length groups >= valueSwitchMin
-                  andalso (Ty.equal (sconTy (sc, slot), Ty.int) orelse Ty.equal (sconTy (sc, slot), charTy))
-                  andalso Vector.all (fn {scon = SInt _, ...} => true | {scon = SChar _, ...} => true | _ => false) groups
+                  andalso (let val t = sconTy (sc, slot)
+                           in Ty.equal (t, Ty.int) orelse Ty.equal (t, charTy) orelse Ty.equal (t, wordTy) orelse Ty.equal (t, word64Ty) end)
+                  andalso Vector.all (fn {scon = SInt _, ...} => true | {scon = SChar _, ...} => true | {scon = SWord _, ...} => true
+                                       | _ => false) groups
                 fun valueCases ({groups, wilds, ...} : constants) =
                   let
                     val rest = replace (cols, c, [])
@@ -768,8 +777,17 @@ struct
                     val ty = sconTy (sc, slot)
                     val (lt, constOf) =
                       if Ty.equal (ty, charTy) then ("char_lt", fn k => CChar (IntInf.toInt k))
+                      else if Ty.equal (ty, wordTy) then ("word_lt", fn k => CWord k)
+                      else if Ty.equal (ty, word64Ty) then ("word64_lt", fn k => CWord k)
                       else ("int_lt", fn k => CInt k)
-                    fun keyOf sc' = case sc' of SInt i => i | SChar (k, _) => IntInf.fromInt k | _ => Error.bug "an int constant"
+                    (* a run's table: of a value an immediate always is *)
+                    val tables = not (Ty.equal (ty, word64Ty))
+                    fun keyOf sc' =
+                      case sc' of
+                        SInt i => i
+                      | SChar (k, _) => IntInf.fromInt k
+                      | SWord w => w
+                      | _ => Error.bug "an int constant"
                     (* each constant's code, in the order the rows first name
                        it, then by its value *)
                     val coded = List.map (fn ({scon, places, ...} : constGroup) =>
@@ -787,7 +805,7 @@ struct
                                   else (List.rev members, n, (k', e') :: more')
                               | grow ([], n, members) = (List.rev members, n, [])
                             val (members, n, after) =
-                              if IntInf.>= (k, keyMin) andalso IntInf.<= (k, keyMax) then grow (more, 1, [(k, e)])
+                              if tables andalso IntInf.>= (k, keyMin) andalso IntInf.<= (k, keyMax) then grow (more, 1, [(k, e)])
                               else ([(k, e)], 1, more)
                           in
                             if n >= valueRunMin

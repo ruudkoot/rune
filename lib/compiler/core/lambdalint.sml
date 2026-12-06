@@ -182,7 +182,9 @@ struct
         | Switch (x, arms, d) =>
             ((case go (x, scope, no) of
                 T t =>
-                  if Ty.equal (t, Ty.int) orelse Ty.equal (t, Ty.con (#stamp Types.charTycon, "char", [])) then ()
+                  if Ty.equal (t, Ty.int) orelse Ty.equal (t, Ty.con (#stamp Types.charTycon, "char", []))
+                     orelse Ty.equal (t, Ty.con (#stamp Types.wordTycon, "word", []))
+                  then ()
                   else Error.bug ("a switch on what has type " ^ Ty.toString t)
               | Never => ());
              #2 (List.foldl (fn ((k, a), (seen, found)) =>

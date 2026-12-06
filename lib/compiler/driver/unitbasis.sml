@@ -76,8 +76,10 @@ struct
      where they are not its structure's; 23: a reference's stamps that an
      earlier reference of the unit has by the place of that one's; 24: a
      constructor's information with its datatype's stamp, a type name by its
-     anchor, which its list of siblings is written once by (big-adts D6 C) *)
-  val version = 24
+     anchor, which its list of siblings is written once by (big-adts D6 C);
+     25: a Case's keys signed (zigzag), as an int's value may be below 0
+     (big-adts F3) *)
+  val version = 25
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)

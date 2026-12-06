@@ -269,6 +269,47 @@ jdone:
   CONST %nl
   PRIM print
   POP
+  # SWITCHWORD: the word 12 less 10 is 2, the third JUMP of its table: 7;
+  # and the word of the bits of -6 is far above 0, unsigned, so past its
+  # table of 3: 3
+  INT 12
+  SWITCHWORD 3 10
+  JUMP @sw0
+  JUMP @sw0
+  JUMP @sw2
+  CONST %bad
+  PRIM print
+  POP
+  JUMP @swdone
+sw0:
+  CONST %bad
+  PRIM print
+  POP
+  JUMP @swdone
+sw2:
+  INT 7
+  PRIM int_to_string
+  PRIM print
+  POP
+swdone:
+  INT -6
+  SWITCHWORD 3 0
+  JUMP @sx0
+  JUMP @sx0
+  JUMP @sx0
+  INT 3
+  PRIM int_to_string
+  PRIM print
+  POP
+  JUMP @sxdone
+sx0:
+  CONST %bad
+  PRIM print
+  POP
+sxdone:
+  CONST %nl
+  PRIM print
+  POP
   # JUMPIF, JUMPIFNOT, JUMP
   CON0 1
   JUMPIF @t

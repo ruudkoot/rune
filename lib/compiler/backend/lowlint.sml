@@ -238,6 +238,7 @@ struct
                   | IfTag (_, _, a, b) => (goto (a, []); goto (b, []))
                   | Switch (_, cases, d) => (List.app (fn (_, l) => goto (l, [])) cases; goto (d, []))
                   | SwitchInt (_, cases, d) => (List.app (fn (_, l) => goto (l, [])) cases; goto (d, []))
+                  | SwitchWord (_, cases, d) => (List.app (fn (_, l) => goto (l, [])) cases; goto (d, []))
                   | Return _ => if depth = 0 then () else bug (here ^ ": a return with a handler pushed")
                   | TailCall _ => if depth = 0 then () else bug (here ^ ": a tail call with a handler pushed")
                   | TailCallN _ => if depth = 0 then () else bug (here ^ ": a tail call with a handler pushed")

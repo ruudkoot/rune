@@ -54,6 +54,7 @@ enum RegOpcode {
   ROP_CALLN = 46,  /* Call the closure in register f with the n registers of args (2 or more), as many calls of one argument would; RESULT takes what it returns. */
   ROP_TAILCALLN = 47,  /* Like CALLN, but the current frame is replaced. */
   ROP_SWITCHINT = 48,  /* Jump to the target of the JUMP of the int or char in register s less b among the n that follow, or past them. */
+  ROP_SWITCHWORD = 49,  /* Jump to the target of the JUMP of the word in register s less b, unsigned, among the n that follow, or past them. */
   ROP__COUNT
 };
 
@@ -107,6 +108,7 @@ static const char *const rop_names[] = {
   "CALLN",
   "TAILCALLN",
   "SWITCHINT",
+  "SWITCHWORD",
 };
 
 /* how many operands come before the list, if there is one */
@@ -159,6 +161,7 @@ static const unsigned char rop_nfixed[] = {
   4,
   2,
   2,
+  3,
   3,
 };
 
@@ -214,6 +217,7 @@ static const signed char rop_list_at[] = {
   1,
   1,
   -1,
+  -1,
 };
 static const unsigned char rop_list_prim[] = {
   0,
@@ -232,6 +236,7 @@ static const unsigned char rop_list_prim[] = {
   0,
   1,
   1,
+  0,
   0,
   0,
   0,
@@ -339,6 +344,7 @@ static const unsigned char rop_kinds[][4] = {
   {14, 11, 0, 0},  /* CALLN */
   {14, 11, 0, 0},  /* TAILCALLN */
   {14, 11, 2, 0},  /* SWITCHINT */
+  {14, 11, 2, 0},  /* SWITCHWORD */
 };
 
 /* Where control goes after each, whether it may raise, and what it does
@@ -394,6 +400,7 @@ static const unsigned char rop_flow[] = {
   FLOW_CALL,
   FLOW_TAILCALL,
   FLOW_SWITCH,
+  FLOW_SWITCH,
 };
 static const unsigned char rop_raises[] = {
   0,
@@ -445,6 +452,7 @@ static const unsigned char rop_raises[] = {
   0,
   0,
   0,
+  0,
 };
 /* 0 keeps the handlers, 1 installs one, 2 removes one */
 static const unsigned char rop_handlers[] = {
@@ -482,6 +490,7 @@ static const unsigned char rop_handlers[] = {
   0,
   1,
   2,
+  0,
   0,
   0,
   0,
@@ -548,6 +557,7 @@ static const signed char rop_dest[] = {
   -1,
   -1,
   0,
+  -1,
   -1,
   -1,
   -1,

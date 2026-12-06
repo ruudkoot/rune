@@ -237,8 +237,10 @@ struct
           args ("Mid.Raise", [field ("a", Type "atom")]),
           args ("Mid.Return", [field ("r", Type "rhs")]),
           args ("Mid.Mark", [field ("pos", Tuple [Type "span", List (Type "frame")]), field ("b", Type "exp")]),
-          (* a test of a tag (D8 of the haskell98 roadmap) *)
-          args ("Mid.Case", [field ("a", Type "atom"), field ("arms", List (Tuple [Leaf "nat", Type "exp"])),
+          (* a test of a tag (D8 of the haskell98 roadmap), or of a value
+             (big-adts M9): its keys signed, as an int's may be below 0
+             (F3), a tag's zigzagged too *)
+          args ("Mid.Case", [field ("a", Type "atom"), field ("arms", List (Tuple [Leaf "int", Type "exp"])),
                              field ("d", Option (Type "exp"))])])
 
   (* label: the name a person knows the function by (Mid.fundef) *)

@@ -50,8 +50,11 @@ struct
   val globalReps : L.rep IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Lower.globalReps", globalReps)
 
-  (* Whether a Case tests an int's or a char's value (Mid.Case; big-adts
-     M9), by what its atom holds: 1 an int, 2 a char. A variable's Low
+  (* Whether a Case tests an int's, a char's or a word's value (Mid.Case;
+     big-adts M9, F3), by what its atom holds: 1 an int, 2 a char, 3 a word
+     (word, and Word8, Word16 and Word32, which are words here; a
+     Word64.word's constants are tested by halving in MatchComp, never by a
+     Case). A variable's Low
      representation says, where its binder in the function gave it one (a
      Let, a parameter); one the function captures, a join point's parameter
      and the part of a sum it names have none, and are kept here, by their
@@ -63,9 +66,12 @@ struct
   fun kindOfTy (t : Ty.ty) : int option =
     case Ty.view t of
       Ty.Con (stamp, _, _) =>
-        if stamp = #stamp Types.intTycon then SOME 1 else if stamp = #stamp Types.charTycon then SOME 2 else NONE
+        if stamp = #stamp Types.intTycon then SOME 1
+        else if stamp = #stamp Types.charTycon then SOME 2
+        else if stamp = #stamp Types.wordTycon then SOME 3
+        else NONE
     | _ => NONE
-  fun kindOfRep (r : L.rep) : int option = case r of L.RInt => SOME 1 | L.RChar => SOME 2 | _ => NONE
+  fun kindOfRep (r : L.rep) : int option = case r of L.RInt => SOME 1 | L.RChar => SOME 2 | L.RWord => SOME 3 | _ => NONE
   fun noteKind (x : int, t : Ty.ty) : unit =
     case kindOfTy t of SOME k => IntTable.insert (!valueKinds, x, k) | NONE => ()
   fun kindOfAtom (reps : L.rep IntTable.table, a : M.atom, v : L.var) : int option =
@@ -76,9 +82,7 @@ struct
          | NONE => IntTable.find (!valueKinds, x))
     | M.Global (g, _) =>
         (case IntMap.find (!globalReps, g) of
-           SOME L.RInt => SOME 1
-         | SOME L.RChar => SOME 2
-         | SOME _ => NONE
+           SOME r => kindOfRep r
          | NONE => (case !MidLint.importedScheme g of SOME (_, t) => kindOfTy t | NONE => NONE))
     | M.Const (_, t) => kindOfTy t
     | _ => NONE
@@ -744,21 +748,34 @@ struct
      four times their number, else a test of the first and the rest after
      it, as from a test of the first (SWITCH, IFTAG). Where the arms are
      every tag (no default), the last is where the others are not. *)
-  (* A test of an int's or a char's value (big-adts M9; MatchComp makes one
-     of a dense run of a match's constants): a constant's arm, or the
-     default; a SwitchInt where three values or more fit a table about four
-     times their number, from the lowest, and of fewer than 1,000,000
-     entries (a SWITCHINT's count); else a test of each in turn. *)
+  (* A test of an int's, a char's or a word's value (big-adts M9, F3;
+     MatchComp makes one of a dense run of a match's constants): a
+     constant's arm, or the default; a SwitchInt (a word's: SwitchWord) where
+     three values or more fit a table about four times their number, from
+     the lowest, of fewer than 1,000,000 entries (a count the opcode takes)
+     and of keys from -2^30 to 2^30 - 1 (a word's from 0), which an
+     immediate operand holds on every host; else a test of each in turn. *)
   and valueCaseOf (b, cx, kind : int, a : M.atom, v : L.var, arms : (int * M.exp) list, d : M.exp option) =
     let
       val default = case d of SOME e => e | NONE => bug "a case of a value with no default"
-      fun constOf k = if kind = 2 then Literal.CChar k else Literal.CInt (IntInf.fromInt k)
-      val rep = if kind = 2 then L.RChar else L.RInt
+      fun constOf k =
+        case kind of
+          2 => Literal.CChar k
+        | 3 => Literal.CWord (IntInf.fromInt k)
+        | _ => Literal.CInt (IntInf.fromInt k)
+      val rep = case kind of 2 => L.RChar | 3 => L.RWord | _ => L.RInt
+      val keyMin = if kind = 1 then ~1073741824 else 0
+      val keyMax = 1073741823
     in
       case (a, arms) of
         (M.Const (c, _), _) =>
           let
-            val value = case c of Literal.CInt i => SOME i | Literal.CChar k => SOME (IntInf.fromInt k) | _ => NONE
+            val value =
+              case c of
+                Literal.CInt i => SOME i
+              | Literal.CChar k => SOME (IntInf.fromInt k)
+              | Literal.CWord w => SOME w
+              | _ => NONE
           in
             case List.find (fn (k, _) => SOME (IntInf.fromInt k) = value) arms of
               SOME (_, e) => exp (b, e, cx)
@@ -772,12 +789,14 @@ struct
             val hi = List.foldl (fn ((k, _), m) => Int.max (k, m)) k0 arms
             val span = IntInf.- (IntInf.fromInt hi, IntInf.fromInt lo)
           in
-            if n >= 3 andalso IntInf.< (span, IntInf.fromInt (4 * n + 8)) andalso IntInf.< (span, IntInf.fromInt 1000000) then
+            if n >= 3 andalso IntInf.< (span, IntInf.fromInt (4 * n + 8)) andalso IntInf.< (span, IntInf.fromInt 1000000)
+               andalso lo >= keyMin andalso hi <= keyMax then
               let
                 val ls = List.map (fn arm => (arm, newLabel b)) arms
                 val ld = newLabel b
+                val cases = List.map (fn ((k, _), l) => (k, l)) ls
               in
-                finish (b, L.SwitchInt (v, List.map (fn ((k, _), l) => (k, l)) ls, ld));
+                finish (b, if kind = 3 then L.SwitchWord (v, cases, ld) else L.SwitchInt (v, cases, ld));
                 List.app (fn ((_, e), l) => (start (b, l, []); exp (b, e, cx))) ls;
                 start (b, ld, []); exp (b, default, cx)
               end

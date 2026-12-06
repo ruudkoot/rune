@@ -311,6 +311,7 @@ void native_fatal(VM *vm, int what, int32_t a) {
     case 15: vm_fatal(vm, "constructor field %d out of range", a); break;
     case 16: vm_fatal(vm, "FIELD of a constructor of tag %d where %d is wanted", a >> 16, a & 0xffff); break;
     case 17: vm_fatal(vm, "SWITCHINT on non-int"); break;
+    case 18: vm_fatal(vm, "SWITCHWORD on non-word"); break;
     default: vm_fatal(vm, "unknown check %d", what);
     }
 }
