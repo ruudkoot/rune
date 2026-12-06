@@ -1,0 +1,2 @@
+Main.hs:5:10: error: expected `=` in a `data` declaration, found `where`
+status 1

@@ -10,6 +10,7 @@ struct
     | DoAndIfThenElse
     | EmptyDataDecls
     | ForeignFunctionInterface
+    | GADTSyntax
     | GreatestFixpointNames
     | HierarchicalModules
     | ImportQualifiedPost
@@ -39,6 +40,7 @@ struct
     | DoAndIfThenElse => "DoAndIfThenElse"
     | EmptyDataDecls => "EmptyDataDecls"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
+    | GADTSyntax => "GADTSyntax"
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | ImportQualifiedPost => "ImportQualifiedPost"
@@ -59,9 +61,9 @@ struct
   val all =
     let
       val fs = [BlockArguments, CycleDefaultScc, DatatypeContexts, DoAndIfThenElse, EmptyDataDecls,
-                ForeignFunctionInterface, GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, LambdaCase,
-                NamedFieldPuns, NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
-                TraditionalRecordSyntax, TupleSections]
+                ForeignFunctionInterface, GADTSyntax, GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost,
+                LambdaCase, NamedFieldPuns, NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators,
+                RelaxedPolyRec, TraditionalRecordSyntax, TupleSections]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -113,8 +115,8 @@ struct
      have no name a pragma writes (D8), nor has HierarchicalModules, which
      is no name of GHC's (D4) *)
   val named = [BlockArguments, DatatypeContexts, DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface,
-               ImportQualifiedPost, LambdaCase, NamedFieldPuns, NPlusKPatterns, ParallelListComp, PatternGuards,
-               PostfixOperators, RelaxedPolyRec, TraditionalRecordSyntax, TupleSections]
+               GADTSyntax, ImportQualifiedPost, LambdaCase, NamedFieldPuns, NPlusKPatterns, ParallelListComp,
+               PatternGuards, PostfixOperators, RelaxedPolyRec, TraditionalRecordSyntax, TupleSections]
 
   fun read name =
     case List.find (fn e => editionName e = name) [Haskell98, Haskell2010] of

@@ -1395,6 +1395,157 @@ struct
         end
     end
 
+  (* ---- GADT syntax for the Report's constructors (GADTSyntax) ---- *)
+
+  (* What a constructor's signature in GADT syntax gives its constructors:
+     their fields, each strict or not, or their record's fields. *)
+  datatype gadtFields = GadtArgs of (bool * A.ty) list | GadtRecord of A.field list
+
+  (* the names of the constructors of GADT syntax with two fields that are
+     operators: infix where the module declares their fixity, as GHC has
+     them (`infixGadt`) *)
+  val gadtOps : string list ref = ref []
+
+  fun startsGadtSig t = case t of T.CONID _ => true | T.LPAREN => true | _ => false
+
+  (* `C1, ..., Cn :: t1 -> ... -> tk -> T a1 ... am`, or `:: {fields} ->
+     T a1 ... am`: its constructors, their fields and its result *)
+  fun gadtSig () =
+    let
+      fun more acc =
+        case !cur of
+          T.COMMA => (advance (); more (con "in a constructor's signature" :: acc))
+        | _ => List.rev acc
+      val cs = more [con "in a constructor's signature"]
+      val () = expect (T.DCOLON, "after the constructors of a signature in GADT syntax")
+      val () =
+        case !cur of
+          T.VARID "forall" =>
+            fail "a `forall` in a constructor's signature in GADT syntax, which rhc reads for the Report's constructors alone"
+        | _ => ()
+      val st = save ()
+      val context = ((ignore (btype ()); !cur = T.DARROW) handle HsSource.Error _ => false)
+      val () =
+        if context then
+          fail ("a context in a constructor's signature in GADT syntax, which rhc reads for the Report's " ^
+                "constructors alone")
+        else restore st
+    in
+      case !cur of
+        T.LBRACE =>
+          let
+            val () = if on HsLanguage.TraditionalRecordSyntax then () else noRecords "a record declaration"
+            val () = advance ()
+            val fs =
+              case !cur of
+                T.RBRACE => (advance (); [])
+              | _ => commaList (fielddecl, T.RBRACE, "in a record declaration")
+            val () = expect (T.RARROW, "after the fields of a constructor's signature in GADT syntax")
+          in
+            (cs, GadtRecord fs, btype ())
+          end
+      | _ =>
+          let
+            fun args acc =
+              let val a = if isBang (!cur) then (advance (); (true, atype ())) else (false, btype ())
+              in
+                case (!cur, a) of
+                  (T.RARROW, _) => (advance (); args (a :: acc))
+                | (_, (true, A.T (ta, _))) => failAt (ta, "a strict result of a constructor's signature in GADT syntax")
+                | (_, (false, r)) => (cs, GadtArgs (List.rev acc), r)
+              end
+          in
+            args []
+          end
+    end
+
+  (* The Report's constructors of a signature in GADT syntax of the type
+     `c` of the parameters `vs`: its result is `c` applied to as many
+     distinct type variables, each the parameter in its place, and its
+     fields name no other (no existential constructor). *)
+  fun gadtConstrs (A.Name (_, {name = tycon, ...}), vs) (cs, fields, r as A.T (ra, _)) : A.constr list =
+    let
+      fun spine (A.T (_, x), acc) =
+        case x of
+          A.TParen t => spine (t, acc)
+        | A.TApp (f, a) => spine (f, a :: acc)
+        | A.TCon (A.Name (_, {qual = "", name})) => if name = tycon then SOME acc else NONE
+        | _ => NONE
+      fun var (A.T (_, x)) =
+        case x of
+          A.TVar (A.Name (_, {name, ...})) => SOME name
+        | A.TParen t => var t
+        | _ => NONE
+      fun notOurs () =
+        failAt (ra, "a constructor's signature in GADT syntax whose result is `" ^ tycon ^ "` of other than a " ^
+                    "distinct type variable for each of its parameters: a GADT's, which rhc does not have")
+      val args =
+        case spine (r, []) of
+          SOME args => args
+        | NONE => failAt (ra, "a constructor's signature in GADT syntax whose result is not the type `" ^ tycon ^
+                              "` it declares")
+      val names = List.map (fn a => case var a of SOME n => n | NONE => notOurs ()) args
+      fun distinct [] = true
+        | distinct (n :: ns) = not (List.exists (fn m => m = n) ns) andalso distinct ns
+      val () = if length names = length vs andalso distinct names then () else notOurs ()
+      val sigma = ListPair.zip (names, vs)
+      fun conName (A.Name (_, {name, ...})) = name
+      fun go c (A.T (a, x)) =
+        A.T (a,
+          case x of
+            A.TVar (A.Name (na, {name, ...})) =>
+              (case List.find (fn (n, _) => n = name) sigma of
+                 SOME (_, A.Name (_, q)) => A.TVar (A.Name (na, q))
+               | NONE =>
+                   failAt (a, "the type variable `" ^ name ^ "` in the fields of `" ^ conName c ^ "` and not in its " ^
+                              "result: an existential constructor, which rhc does not read in GADT syntax"))
+          | A.TCon _ => x
+          | A.TApp (f, b) => A.TApp (go c f, go c b)
+          | A.TFun (f, b) => A.TFun (go c f, go c b)
+          | A.TList t => A.TList (go c t)
+          | A.TTuple ts => A.TTuple (List.map (go c) ts)
+          | A.TParen t => A.TParen (go c t))
+      fun one (c as A.Name (ca, {name, ...})) =
+        case fields of
+          GadtArgs fs =>
+            (if length fs = 2 andalso String.isPrefix ":" name then gadtOps := name :: !gadtOps else ();
+             A.C (ca, A.CPlain (c, List.map (fn (s, t) => (s, go c t)) fs)))
+        | GadtRecord fs => A.C (ca, A.CRec (c, List.map (fn A.Field (fa, ns, s, t) => A.Field (fa, ns, s, go c t)) fs))
+    in
+      List.map one cs
+    end
+
+  (* the constructors of `data` or `newtype` in GADT syntax, at its
+     `where` *)
+  fun gadtDecl (c, vs) =
+    (advance ();
+     List.concat
+       (List.map (gadtConstrs (c, vs))
+          (block ("a constructor's signature", "the constructors of a declaration in GADT syntax", startsGadtSig,
+                  gadtSig))))
+
+  (* A constructor of two fields of GADT syntax that is an operator, its
+     fixity declared, made infix, as GHC makes it. *)
+  fun infixGadt (ds : A.decl list) =
+    case !gadtOps of
+      [] => ds
+    | ops =>
+        let
+          fun opName (A.VarOp (A.Name (_, {name, ...}))) = name
+            | opName (A.ConOp (A.Name (_, {name, ...}))) = name
+          val fixed = List.concat (List.map (fn A.D (_, A.DFixity (_, _, qs)) => List.map opName qs | _ => []) ds)
+          fun has (xs, n) = List.exists (fn x => x = n) xs
+          fun infixed (k as A.C (ka, x)) =
+            case x of
+              A.CPlain (n as A.Name (_, {name, ...}), [l, r]) =>
+                if has (ops, name) andalso has (fixed, name) then A.C (ka, A.CInfix (l, n, r)) else k
+            | _ => k
+        in
+          List.map (fn A.D (a, A.DData (cx, c, vs, ks, dv)) => A.D (a, A.DData (cx, c, vs, List.map infixed ks, dv))
+                     | d => d)
+                   ds
+        end
+
   fun qtycls ctx =
     let val m = mark ()
     in
@@ -1513,12 +1664,16 @@ struct
            let
              val (cx, (c, vs)) = contextThen false (fn () => simpletype "in a `data` declaration")
              val () = datatypeContext cx
-             val () = expect (T.EQUALS, "in a `data` declaration")
              fun more acc =
                case !cur of
                  T.BAR => (advance (); more (constr () :: acc))
                | _ => List.rev acc
-             val cs = more [constr ()]
+             val cs =
+               if !cur = T.WHERE andalso on HsLanguage.GADTSyntax then
+                 case gadtDecl (c, vs) of
+                   [] => failFrom (s, "a `data` declaration in GADT syntax with no constructors")
+                 | cs => cs
+               else (expect (T.EQUALS, "in a `data` declaration"); more [constr ()])
              val d = deriving ()
            in
              mkD s (A.DData (cx, c, vs, cs, d))
@@ -1528,8 +1683,12 @@ struct
            let
              val (cx, (c, vs)) = contextThen false (fn () => simpletype "in a `newtype` declaration")
              val () = datatypeContext cx
-             val () = expect (T.EQUALS, "in a `newtype` declaration")
-             val k = constr ()
+             val k =
+               if !cur = T.WHERE andalso on HsLanguage.GADTSyntax then
+                 case gadtDecl (c, vs) of
+                   [k] => k
+                 | _ => failFrom (s, "a `newtype` in GADT syntax with other than one constructor")
+               else (expect (T.EQUALS, "in a `newtype` declaration"); constr ())
              val () =
                case k of
                  A.C (_, A.CPlain (_, [(false, _)])) => ()
@@ -1700,8 +1859,9 @@ struct
         | split (TImp i :: r, is, []) = split (r, i :: is, [])
         | split (TImp (A.Import (a, _)) :: _, _, _ :: _) = failAt (a, "an import after a declaration of the module")
         | split (TDec d :: r, is, ds) = split (r, is, d :: ds)
+      val (is, ds) = split (tops, [], [])
     in
-      split (tops, [], [])
+      (is, infixGadt ds)
     end
 
   (* the end of the input, whose trivia the module's last token holds *)
@@ -1735,7 +1895,7 @@ struct
   fun run ({lexer = {language = lang}, annotations} : options, f, items, traced) =
     (mode := annotations; file := (if f = "" then "<input>" else f);
      language := lang; dotted := HsLanguage.has (lang, HsLanguage.HierarchicalModules);
-     seq := 0; pending := []; tracing := traced; trace := []; stopArrow := false;
+     seq := 0; pending := []; tracing := traced; trace := []; stopArrow := false; gadtOps := [];
      starts := (case annotations of Bare => Array.array (0, 0) | _ => Array.array (2 * Vector.length items + 64, 0));
      L.start (!file, items, lang);
      let val m = moduleTop ()

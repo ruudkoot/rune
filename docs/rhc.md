@@ -331,6 +331,16 @@ desugarer see Haskell 2010 alone:
   is `f = f` in a pattern, a construction and an update.
 - ImportQualifiedPost: `import M qualified as N` is `import qualified M
   as N`.
+- GADTSyntax, for the Report's constructors, which the parser itself
+  writes as the Report's declaration: `data T a where { C :: t1 -> ... ->
+  tn -> T a; ... }`, and a `newtype` so, each signature the constructors
+  it names, whose result is the type declared of distinct type variables,
+  named as it likes; its fields strict with `!`, or a record's, `C :: {f
+  :: t} -> T a`; a constructor operator of two fields infix where the
+  module declares its fixity, as GHC has it. A constructor with a
+  context, a `forall`, an existential type variable or a result of other
+  types is refused: GADTs and ExistentialQuantification are the roadmap's
+  M25.
 
 Two of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
