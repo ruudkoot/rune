@@ -35,6 +35,12 @@ struct
   fun output (result : result) expected = (success result; need (#output result=expected,"IntInf output differs: " ^ String.toString (#output result)))
   fun rejected (result : result) message = need (#status result=2 andalso String.isSubstring message (#errors result),
           "expected IntInf refusal " ^ message ^ "; exit " ^ Int.toString (#status result) ^ ": " ^ #errors result)
+  (* a number past --intinf-max-bits refused with Size (docs/runtime.md),
+     which these programs do not handle: the uncaught exception's status 1,
+     before anything was printed *)
+  fun sized (result : result) =
+    need (#status result=1 andalso String.isSubstring "uncaught exception Size" (#errors result) andalso #output result="",
+          "expected Size past the IntInf budget; exit " ^ Int.toString (#status result) ^ ": " ^ #errors result)
   (* compileWith overrides: the compiler run with the environment's
      overrides, as execute takes them *)
   fun compileWith overrides (c : context) name source target extra =

@@ -39,7 +39,7 @@ void reg_uses_defs(const Program *p, uint32_t pc, uint64_t *uses, uint64_t *def)
 
 static uint32_t length_at(const uint8_t *code, uint32_t pc) {
     uint32_t l = rop_length(code + pc);   /* before the table of a SWITCH is passed over */
-    if (code[pc] == ROP_SWITCH) l += 5 * (uint32_t)read_i32(code + pc + 5);
+    if (rop_flow[code[pc]] == FLOW_SWITCH) l += 5 * (uint32_t)read_i32(code + pc + 5);
     return l;
 }
 
@@ -81,7 +81,7 @@ uint64_t *reg_liveness(const Program *p, uint32_t from, uint32_t to, const uint8
             /* the successors */
             if (flow == FLOW_NEXT || flow == FLOW_BRANCH || flow == FLOW_CALL) {
                 uint32_t nx = pc + l;
-                if (op == ROP_SWITCH) nx += 5 * (uint32_t)read_i32(code + pc + 5);
+                if (rop_flow[op] == FLOW_SWITCH) nx += 5 * (uint32_t)read_i32(code + pc + 5);
                 if (nx < to) out |= live[nx - from];
             }
             for (int q = 0; q < rop_nfixed[op]; q++)
@@ -89,7 +89,7 @@ uint64_t *reg_liveness(const Program *p, uint32_t from, uint32_t to, const uint8
                     int32_t t = read_i32(code + pc + 1 + 4 * q);
                     if (t >= (int32_t)from && (uint32_t)t < to) out |= live[(uint32_t)t - from];
                 }
-            if (op == ROP_SWITCH) {
+            if (flow == FLOW_SWITCH) {
                 uint32_t n = (uint32_t)read_i32(code + pc + 5);
                 for (uint32_t e = 0; e < n; e++) {
                     int32_t t = read_i32(code + pc + l + 5 * e + 1);

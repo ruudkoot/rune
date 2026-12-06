@@ -12,10 +12,9 @@ struct
   type elem = V.elem
   type vector = V.vector
   type array = RuneBytes.bytes
-  (* An array's largest length is Array.maxLen, as it was when an array of
-     bytes was an array of words, and as MONO_ARRAY documents it; the VM
-     would hold more (a string's largest size). *)
-  val maxLen = 100000000
+  (* the heap's longest array of bytes, read at load: String.maxSize's
+     bound (runtime/gc/gc.h, LONGEST_BYTES), which the primitive checks *)
+  val maxLen = (_prim "rt_max_length" : int -> int) 1
   fun length (a : array) : int = RuneBytes.length a
   fun sub (a : array, i) : elem = fromChar (RuneBytes.sub (a, i))
   fun update (a : array, i, x : elem) = RuneBytes.update (a, i, toChar x)

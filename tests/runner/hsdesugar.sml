@@ -19,7 +19,9 @@
    Over the run programs of tests/hs/lang, the two orders agree: what one
    prints the other prints, and both end in a value or both in a bottom
    (hs/desugar/orders/NAME), held while every row a program tests is
-   Planned (HsConformance). *)
+   Planned (HsConformance). Each run takes the program's .vmargs on the VM
+   and the depth they give on the interpreter (HsLang.vmargsOf,
+   HsLang.depthOf). *)
 structure HsDesugarJobs =
 struct
   open Sh
@@ -37,12 +39,13 @@ struct
     let val w = run ^ "/hs-desugar/" ^ kind ^ "/" ^ name
     in rmTree w; mkdirs w; w end
 
-  (* p run on Core's interpreter with `flags`: stdout and status *)
+  (* p run on Core's interpreter with `flags` and the depth its .vmargs
+     give: stdout and status *)
   fun interpret (p : Lang.program, flags, w, tag) =
     let
       fun f x = w ^ "/" ^ x
-      val c = exec {cmd = [fromRoot rhc, "--lint=3"] @ flags @ [fromRoot (#src p)], dir = SOME w, stdin = stdinOf p,
-                    stdout = f (tag ^ ".out"), stderr = f (tag ^ ".err"), timeout = 600}
+      val c = exec {cmd = [fromRoot rhc, "--lint=3"] @ flags @ HsLang.depthOf p @ [fromRoot (#src p)], dir = SOME w,
+                    stdin = stdinOf p, stdout = f (tag ^ ".out"), stderr = f (tag ^ ".err"), timeout = 600}
     in
       (read (f (tag ^ ".out")), c)
     end
@@ -79,8 +82,8 @@ struct
       if cc <> 0 then fail ("hs/desugar/vm/" ^ #name p ^ ": rhc does not compile it: " ^ firstNonEmpty (f "c.err"))
       else
         let
-          val c = exec {cmd = [fromRoot "bin/runevm", f "prog.rbc"], dir = SOME w, stdin = stdinOf p, stdout = f "vm.out",
-                        stderr = f "vm.err", timeout = 600}
+          val c = exec {cmd = [fromRoot "bin/runevm"] @ HsLang.vmargsOf p @ [f "prog.rbc"], dir = SOME w, stdin = stdinOf p,
+                        stdout = f "vm.out", stderr = f "vm.err", timeout = 600}
         in
           judge ("vm", p, w, (read (f "vm.out"), c))
         end

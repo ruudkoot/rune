@@ -4165,14 +4165,25 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms) {
     }
 }
 
-/* The heap's memory. A reservation cannot be trimmed here: where the
-   bytes at the hint are taken, the room for the alignment is reserved,
-   given back and the aligned part of it reserved again, which something
-   else may take meanwhile, so it is tried again (Go's sysReserveAligned). */
+/* The heap's memory, committed whole as it is reserved, a huge object's
+   too (the lifting-limits roadmap's D10): it costs its size in commit
+   charge at once, as its fill would. A commit the system refuses -- past
+   the commit limit, the memory and the page file -- is a refused mapping,
+   NULL at once, which a request raises as Size (runtime/heap.c,
+   vm_try_alloc); only bytes that another mapping took are tried again. A
+   reservation cannot be trimmed here: where the bytes at the hint are
+   taken, the room for the alignment is reserved, given back and the
+   aligned part of it reserved again, which something else may take
+   meanwhile, so it is tried again (Go's sysReserveAligned). */
+static int commit_refused(void) {
+    DWORD e = GetLastError();
+    return e == ERROR_COMMITMENT_LIMIT || e == ERROR_NOT_ENOUGH_MEMORY || e == ERROR_OUTOFMEMORY;
+}
 void *sys_mem_reserve(size_t size, size_t align, void *hint) {
     char *p = VirtualAlloc(hint, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (p && ((uintptr_t)p & (align - 1)) == 0) return p;
     if (p) VirtualFree(p, 0, MEM_RELEASE);
+    else if (commit_refused()) return NULL;
     if (size + align < size) return NULL;
     for (int tries = 0; tries < 100; tries++) {
         char *room = VirtualAlloc(NULL, size + align, MEM_RESERVE, PAGE_NOACCESS);
@@ -4182,6 +4193,7 @@ void *sys_mem_reserve(size_t size, size_t align, void *hint) {
         p = VirtualAlloc(at, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
         if (p == at) return p;
         if (p) VirtualFree(p, 0, MEM_RELEASE);
+        else if (commit_refused()) return NULL;
     }
     return NULL;
 }

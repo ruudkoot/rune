@@ -1,0 +1,9 @@
+BinIO.inputN: 10000 true
+TextIO.inputN: 10000 true
+TextIO.inputAll: 10000 true
+BinPrimIO readVec: 10000 true
+TextPrimIO readVec: 10000 true
+Posix.IO.readVec: 10000 true
+a pipe: 1000 true
+Socket.recvVec: 1000 true
+Socket.recvVecFrom: 1000 true

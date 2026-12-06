@@ -24,6 +24,8 @@ static void store_top_live(Masm *m);
 _Static_assert(sizeof(Value) == 8, "masm.c writes 8-byte values");
 _Static_assert((1 << VALUE_SHIFT) == sizeof(Value), "masm.c scales an index by 8");
 _Static_assert(offsetof(Chunk, dirty_at) == 0, "the barrier reads a chunk's dirty_at as its first word");
+_Static_assert(sizeof(((Chunk *)0)->dirty_at) == 8 && sizeof(((Chunk *)0)->cards_at) == 8 && sizeof(((Chunk *)0)->dirty_any) == 1,
+               "the barrier reads a chunk's table offsets as 64 bits and stores a byte into its summary");
 /* raw homes for ints and words: only where they are 64 bits, and asked for */
 #if defined(RUNE_INT64) && defined(RUNE_RAW_HOMES)
 #define RUNE_RAW_NUMS 1
@@ -1232,8 +1234,13 @@ void ms_room_shared(Masm *m, int r, int above, AsmLabel *slow) {
     as_cmp_rm(&m->a, R_S0, VMR, OFF(stack_room));
     as_jcc(&m->a, CC_A, slow);
 }
+/* (the frame's need itself, less the slack, not clamped at the frame's
+   base as ms_room's compare is: jit_h_grow claims the need, as the
+   interpreter's ROOM does, rather than ROOM_SLACK values, so that the
+   stack grows, and passes its limit, at the same calls -- lifting-limits
+   M7) */
 void ms_room_compared(Masm *m, int r, uint32_t need) {
-    as_lea(&m->a, r, BASER, -1, 1, need <= ROOM_SLACK ? 0 : VALUE_SIZE * (int32_t)(need - ROOM_SLACK));
+    as_lea(&m->a, r, BASER, -1, 1, VALUE_SIZE * ((int32_t)need - ROOM_SLACK));
 }
 void ms_slot_end(Masm *m, int r, uint32_t k) { as_lea(&m->a, r, BASER, -1, 1, VALUE_SIZE * (int32_t)k); }
 void ms_base_index(Masm *m, int r, uint32_t k) {
@@ -1367,20 +1374,28 @@ void ms_equal_heap(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabel 
     as_jcc(&m->a, CC_E, yes);
     as_jmp(&m->a, no);
     as_bind(&m->a, &strings);
-    ms_string_equal(m, a, b, yes, no);
+    ms_string_equal(m, a, b, yes, no, walk);
     as_label_free(&differ); as_label_free(&strings);
 }
-void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no) {
+void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabel *escape) {
     enum { KA = R_S2, KB = R_S3, T = R_S6 };
     if (a != R_S0 || b != R_S1) bug("ms_string_equal: the strings are not in R_S0 and R_S1", a, b);
-    AsmLabel loop, last;
-    as_label_init(&loop); as_label_init(&last);
-    as_ld32(&m->a, KA, a, (int32_t)offsetof(Obj, len));
-    as_ld32(&m->a, KB, b, (int32_t)offsetof(Obj, len));
+    AsmLabel loop, last, rare;
+    as_label_init(&loop); as_label_init(&last); as_label_init(&rare);
+    /* the lengths sign-extended: one test then finds two empty strings and
+       lengths of 2^31 or more, among them the escape's (value.h), which C
+       compares, in as many instructions as the empty strings' alone */
+    as_ld32s(&m->a, KA, a, (int32_t)offsetof(Obj, len));
+    as_ld32s(&m->a, KB, b, (int32_t)offsetof(Obj, len));
     as_cmp_rr(&m->a, KA, KB);
     as_jcc(&m->a, CC_NE, no);
     as_test_rr(&m->a, KA, KA);
-    as_jcc(&m->a, CC_E, yes);                    /* two empty strings */
+    as_jcc(&m->a, CC_LE, &rare);
+#if LEN_ESCAPE != UINT32_C(0xFFFFFFFF)
+    /* the escape's test VMs (value.h), where it is below 2^31 */
+    as_cmp_ri(&m->a, KA, (int32_t)LEN_ESCAPE);
+    as_jcc(&m->a, CC_AE, escape);
+#endif
     as_bind(&m->a, &loop);
     as_ld64(&m->a, KB, a, (int32_t)sizeof(Obj));
     as_ld64(&m->a, T, b, (int32_t)sizeof(Obj));
@@ -1403,7 +1418,11 @@ void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no) {
     as_test_rr(&m->a, KB, KB);
     as_jcc(&m->a, CC_E, yes);
     as_jmp(&m->a, no);
-    as_label_free(&loop); as_label_free(&last);
+    as_bind(&m->a, &rare);
+    as_test_rr(&m->a, KA, KA);
+    as_jcc(&m->a, CC_E, yes);                    /* two empty strings */
+    as_jmp(&m->a, escape);
+    as_label_free(&loop); as_label_free(&last); as_label_free(&rare);
 }
 /* the order of two short strings in line (masm.h): str_cmp's, on the
    bytes as unsigned (runtime/prims.c) */
@@ -1797,10 +1816,12 @@ void ms_need_len(Masm *m, int obj, uint32_t n, AsmLabel *unless) {
    BARRIER), so that the barrier has what C's has -- the object, the field
    and the value. After the store, as vm.h's gc_barrier: where the value is
    a pointer into the nursery (alloc's room) and the object is not in it,
-   the field's card in the object's chunk is marked, and the card's block
-   dirty (runtime/gc/gc.h, gc_remember). The chunk is the object's address
-   masked; its cards are at GC_CARDS from it, and its dirty bytes at the
-   offset its first word holds. Under RUNE_BARRIER_CARDS the measuring
+   the field's card in the object's chunk is marked, the card's block
+   dirty, and the chunk's summary set (runtime/gc/gc.h, gc_remember). The
+   chunk is the object's address masked; its cards are at the offset its
+   header's cards_at holds, its dirty bytes at the one its first word holds
+   (64 bits each: a huge chunk's tables follow its object, at any size).
+   Under RUNE_BARRIER_CARDS the measuring
    table's card is marked too. R_S2, R_S3 and R_S6 are clobbered. runeopt's
    `:=` is its template (setField). */
 static void barrier(Masm *m, int obj, int at, int32_t off) {
@@ -1828,17 +1849,27 @@ static void barrier(Masm *m, int obj, int at, int32_t off) {
     as_jcc(&m->a, CC_E, &done);                  /* no nursery: alloc is the heap's last chunk */
     as_mov_rr(&m->a, T, obj);
     as_and_ri(&m->a, T, -(int32_t)CHUNK_SIZE);
+#ifdef RUNE_ASM_TEXT
+    tx_chunk(&m->a, T);                          /* runeopt's template names the chunk's fields (asm_text.h) */
+#endif
     as_lea(&m->a, S, at, -1, 1, off);
     as_sub_rr(&m->a, S, T);                      /* the field's offset in the chunk */
     as_mov_rr(&m->a, U, S);
     as_shr_ri(&m->a, U, GC_CARD_SHIFT);
-    as_lea(&m->a, U, T, U, 1, (int32_t)GC_CARDS);
+    /* the cards at the offset the chunk's header holds: a huge chunk's
+       follow its object (runtime/gc/gc.h) */
+    as_add_rm(&m->a, U, T, (int32_t)offsetof(Chunk, cards_at));
+    as_add_rr(&m->a, U, T);
     as_st8i(&m->a, U, 0, 1);
     as_shr_ri(&m->a, S, GC_BLOCK_SHIFT);
-    as_ld32(&m->a, U, T, (int32_t)offsetof(Chunk, dirty_at));
+    as_ld64(&m->a, U, T, (int32_t)offsetof(Chunk, dirty_at));
     as_add_rr(&m->a, U, T);
     as_add_rr(&m->a, U, S);
     as_st8i(&m->a, U, 0, 1);
+    as_st8i(&m->a, T, (int32_t)offsetof(Chunk, dirty_any), 1);   /* the chunk's summary */
+#ifdef RUNE_ASM_TEXT
+    tx_chunk(&m->a, -1);
+#endif
     as_bind(&m->a, &done);
     as_label_free(&done);
 }

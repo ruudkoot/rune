@@ -79,11 +79,17 @@ struct
          unexpected extra diagnostic rather than silently dropping it. *)
       val () = require (read (dir ^ "/vm.err") = "", "VM disassembly printed a diagnostic")
     in sameFiles ("disasm " ^ rbc, dir ^ "/normalized", dir ^ "/vm.out") end
+  (* The program as tests/lang runs it, under the VM's options of its
+     .vmargs (which runevm-native takes as runevm-stack does), so that a
+     test whose limit (--heap-limit, --stack-size) ends it is run with that
+     limit here too: the same counts, statuses and outputs from the VM and
+     the native program, where the program is meant to run. *)
   fun counts rbc =
     let
       val dir = directory ("counts-" ^ rbc)
       val name = OS.Path.base (OS.Path.file rbc)
       val args = words ("tests/lang/" ^ name ^ ".args")
+      val vmargs = words ("tests/lang/" ^ name ^ ".vmargs")
       val input = if exists ("tests/lang/" ^ name ^ ".stdin") then fromRoot ("tests/lang/" ^ name ^ ".stdin") else ""
       val () = scratch dir
       val cwd = if String.isPrefix "tests/out/matrix/" rbc then OS.Path.dir (fromRoot rbc) else dir
@@ -91,9 +97,15 @@ struct
          environments through the same adapter, including PWD and export
          order: environ() allocates its strings and the program may stop
          walking them as soon as it finds PATH. *)
-      fun runOne (name, program) = Children.exec limits
+      (* and 16 GiB of address space, as the supervisor gives a job that is
+         no sanitizer's (lib/test/runner/supervisor.sml), where this job is
+         run by hand: a program that grows without end stops there *)
+      val bounded = {addressSpace = SOME (16 * 1024 * 1024 * 1024), cpuTime = #cpuTime limits,
+                     fileSize = #fileSize limits, core = #core limits}
+      fun runOne (name, program) = Children.exec bounded
         (setEnv ("PWD", cwd) o unsetEnv ["FORCE_COLOR", "CLICOLOR_FORCE"])
-        {cmd = ["/bin/sh", "-c", "exec \"$@\"", "native-counts", program, "--count", fromRoot rbc] @ args, dir = SOME cwd, stdin = input,
+        {cmd = ["/bin/sh", "-c", "exec \"$@\"", "native-counts", program, "--count"] @ vmargs @ [fromRoot rbc] @ args,
+         dir = SOME cwd, stdin = input,
          stdout = dir ^ "/" ^ name ^ ".out", stderr = dir ^ "/" ^ name ^ ".err", timeout = 900}
       val vcode = runOne ("vm", fromRoot vm)
       val ncode = runOne ("native", fromRoot "bin/runevm-native")

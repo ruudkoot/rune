@@ -76,7 +76,7 @@ int dbg_pause(VM *vm) {
     if (d->in_hook || !dbg_in_user(vm)) return 0;
     d->pending = 1;
     dbg_set_on(vm, 1);
-    vm->interrupt = 2;   /* the user's taken */
+    vm->interrupt = 2 | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0);   /* the user's taken; a pending limit's stays */
     vm_poll_soon(vm);
     return 1;
 }

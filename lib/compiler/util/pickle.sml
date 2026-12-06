@@ -3,7 +3,9 @@
    apart, of numbers, strings, lists and options; and the hash that names a
    content. A number is a varint, a natural one as itself and any other
    zigzagged, so that it costs a byte below 128 or 64; every number written
-   is far below 2^29, which every host's int holds doubled. *)
+   is far below 2^29, which every host's int holds doubled, but a Case's
+   keys, from -2^30 to 2^30 - 1 (big-adts F3), which int and rint zigzag
+   without the double, so that a host of 31 bits holds them. *)
 structure Pickle =
 struct
   exception Bad of string
@@ -18,9 +20,11 @@ struct
 
   fun writer () : writer = {bytes = ref (CharArray.array (64, #"\000")), used = ref 0}
   (* doubling, but no further than the host's longest array: on Rune
-     CharArray.maxLen is 100,000,000, which a unit's Mid of a million copied
-     nodes and a big environment reaches (functors-units M8: funnest at depth
-     14 in --units --whole, where 2 * 67,108,864 raised Size) *)
+     CharArray.maxLen is the heap's longest (2^46 - 8 on a 64-bit VM, read
+     at load: the lifting-limits roadmap's D5 B), where it was 100,000,000,
+     which a unit's Mid of a million copied nodes and a big environment
+     reached (functors-units M8: funnest at depth 14 in --units --whole,
+     where 2 * 67,108,864 raised Size) *)
   fun room ({bytes, used} : writer, n : int) : unit =
     if !used + n <= CharArray.length (!bytes) then ()
     else if !used + n > CharArray.maxLen then raise TooLong (!used + n)
@@ -41,7 +45,15 @@ struct
     else if n < 128 then byte (w, n)
     else (byte (w, 128 + n mod 128); nat (w, n div 128))
 
-  fun int (w : writer, n : int) = nat (w, if n >= 0 then 2 * n else ~2 * n - 1)
+  (* n zigzagged, 2n or -2n - 1, as a varint: its first byte holds the
+     sign and the low 6 bits of n or of -n - 1, the rest is that div 64,
+     so that the double is never made *)
+  fun int (w : writer, n : int) =
+    let val (m, sign) = if n >= 0 then (n, 0) else (~(n + 1), 1)
+    in
+      if m < 64 then byte (w, 2 * m + sign)
+      else (byte (w, 128 + 2 * (m mod 64) + sign); nat (w, m div 64))
+    end
 
   fun bool (w : writer, b : bool) = byte (w, if b then 1 else 0)
 
@@ -78,7 +90,11 @@ struct
     in go (1, 0, 0) handle Overflow => raise Bad "a number out of range" end
 
   fun rint (r : reader) : int =
-    let val n = rnat r in if n mod 2 = 0 then n div 2 else ~(n div 2) - 1 end
+    let
+      val b = rbyte r
+      val low = (b mod 128) div 2
+      val m = if b < 128 then low else (low + 64 * rnat r handle Overflow => raise Bad "a number out of range")
+    in if b mod 2 = 0 then m else ~m - 1 end
 
   fun rbool (r : reader) : bool =
     case rbyte r of 0 => false | 1 => true | _ => raise Bad "not a bool"
