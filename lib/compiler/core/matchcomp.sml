@@ -402,14 +402,13 @@ struct
 
   fun sameExn (a : exninfo, b : exninfo) = #stamp a = #stamp b andalso #builtin a = #builtin b
 
-  (* A constant written as one, where two different ones cannot both match
-     a value; one of a type whose literals go through a function (_overload
-     ... via) is only known to match where it is the same one. *)
-  fun literal (sc, slot) = case sconExp (sc, slot) of Const _ => true | _ => false
-
-  (* Whether a constant is literal, told without making it, which for a
-     wide one makes a global (sconExp): false for a wide string, which is
-     made only through a function. *)
+  (* Whether a constant is written as one, where two different ones cannot
+     both match a value: one sconExp makes a Const of. One of a type whose
+     literals go through a function (_overload ... via), or an IntInf.int
+     made from an int, is only known to match where it is the same one. Told
+     without making the constant, which for a wide one sets a global each
+     time sconExp is asked (big-adts defect 8); a wide string, made only
+     through a function, is not. *)
   fun itself (sc, slot) =
     case (sc, making (sc, slot)) of
       (SWideString _, _) => false
@@ -857,11 +856,11 @@ struct
                 fun same q =
                   case q of
                     PScon (sc', slot', _, _) =>
-                      if literal (sc, slot) andalso literal (sc', slot') then sconConst sc = sconConst sc' else sc = sc'
+                      if itself (sc, slot) andalso itself (sc', slot') then sconConst sc = sconConst sc' else sc = sc'
                   | _ => false
                 fun other q =
                   case q of
-                    PScon (sc', slot', _, _) => literal (sc, slot) andalso literal (sc', slot') andalso sconConst sc <> sconConst sc'
+                    PScon (sc', slot', _, _) => itself (sc, slot) andalso itself (sc', slot') andalso sconConst sc <> sconConst sc'
                   | _ => false
                 (* where the value is the constant, a row of another literal
                    cannot match; one of another constant is still tested *)
@@ -884,7 +883,7 @@ struct
                    it jumps to (performance M5) *)
                 fun stringOf q =
                   case q of
-                    PScon (sc' as SString s, slot', _, _) => if literal (sc', slot') then SOME s else NONE
+                    PScon (sc' as SString s, slot', _, _) => if itself (sc', slot') then SOME s else NONE
                   | _ => NONE
                 fun everyString strings =
                   let
