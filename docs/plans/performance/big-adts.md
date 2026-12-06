@@ -2787,13 +2787,31 @@ defects (8 to 12, *Appendix: defects*) and three more sites (*Appendix: every si
   term (`calledHere`); the rest is rhc's inline cap (`lib/language/haskell/coresimplify_simp.sml:81`), handed over
   (*Appendix: rhc's front end*, *After big-adts*).
 
+### Gaps
+
+What this roadmap leaves quadratic on purpose, as the owner decided.
+
+- **A column of constants made through a function** (the owner, 2026-12-06). A type registered with `_overload ...
+  via f` makes each of its literals by applying f to the literal's text (once, at the program's start, for a wide
+  string or character; where it is used, for the others): `IntInf` (through f past the immediates, through a
+  conversion from `int` within them), `Position`, `SysWord`, `WideString` and `WideChar` in the Basis (`Real32` too,
+  which no pattern names), and any type of a program's own. The compiler does not know f, so two
+  constants written differently may be one value: MatchComp cannot group such a column, and splits it one constant at
+  a time, keeping every row of another constant in both branches (`lib/compiler/core/matchcomp.sml:853-880,901-919` at
+  `245afcdca`). A match on N such constants is quadratic to compile and tests them one after another at run time. It
+  stays: such matches are rare, and generated code matches on `int`, `char`, `string` and `word`, which are linear.
+  What would close it: for the Basis's own types, whose literals are equal exactly where their values are (digits for
+  `IntInf`, `Position` and `SysWord`; code points for `WideString` and `WideChar`), group by that value as M4 groups
+  ints and dispatch by halving with the type's comparison; a type of a program's own would stay as it is. No shape of
+  the guard holds it.
+
 ### For the owner
 
 1. **The merge.** `big-adts` merges into master as it stands; the brief, untracked in the main tree at
    `docs/plans/performance/big-adts.md`, is in the way and must be set aside first (it is quoted in *The request*).
 2. **Registers' stack at 100,000 string constants (D8).** `ofstring` at 100,000 compiles under runevm's default 1 GiB
    stack and runs, but needs 64 to 80 MiB in Registers, past the guard's 64 MiB: `List.tabulate` at
-   `lib/compiler/backend/regs.sml:386` recurses once per block, 144 bytes a frame, and `ofString` has 498,764 blocks,
+   `lib/compiler/backend/regs.sml:401` recurses once per block, 144 bytes a frame, and `ofString` has 498,764 blocks,
    149,382 of them copies of `stringSwitch`'s one-jump default block (defect 10). Options: a tabulate that does not
    recurse (D8 B for one pass); the guard's bound raised; or the row left listed. Fewer copies of the default block
    would also shrink the code.
@@ -2801,7 +2819,8 @@ defects (8 to 12, *Appendix: defects*) and three more sites (*Appendix: every si
    the fix changes such programs' output.
 4. **Two sites left** (*Appendix: every site*, the last rows): a first column that is a variable in every rule, which
    lifting-limits' M2 left out (a choice of column other than the first); and a column of constants through a
-   function. Neither is in the guard's shapes.
+   function. The owner asked on 2026-12-06 for the first to be fixed after the close, and the second recorded as a gap
+   (*Gaps*).
 5. **Departures to confirm:** M2's bool a block, M4's arguments from `coninfo`, M5's reader refusing tags out of order
    (or pick `b3490798b`), M9's negative runs, M10's stated `SWITCH` limit, M11's -O2 sizes; the files M3, M7 and M9
    touched beyond their Touches.
@@ -3479,7 +3498,7 @@ were found while building it; their citations are at `54513adec`.
 | LambdaLint's `conArg` | `lib/compiler/core/lambdalint.sml:55` | tag per use | lint 2 | X | M8 (through M5) |
 | Tags above 65,535 | `runtime/value.h:115`, `runtime/register/isa_regs.c:24`, `runtime/stack/isa_stack.c:169`, `src/opt/rbc.sml:268` | refused at load | run time | E2 | M1 (a compile-time error), M10 (D10) |
 | A first column that is a variable in every rule (`fun f (x, C0) = ... \| f (x, C1) = ...`) | `lib/compiler/elab/exhaust.sml:227,247` (the default matrix, rule by rule) at `54513adec` | R^2; refused at 10,000 | P1 | M3 | open: the owner's (*At the close*) |
-| A column of constants through a function (`_overload ... via`: `WideString`, `WideChar`, `IntInf`, `Position`, `SysWord`) | `lib/compiler/core/matchcomp.sml:94-120,408` (`sconExp`, `literal`) at `54513adec` | R^2 to split, R^2 globals (defect 8) | P1, -O2 | M4 | open: the owner's |
+| A column of constants through a function (`_overload ... via`: `WideString`, `WideChar`, `IntInf`, `Position`, `SysWord`) | `lib/compiler/core/matchcomp.sml:94-120,408` (`sconExp`, `literal`) at `54513adec` | R^2 to split, R^2 globals (defect 8) | P1, -O2 | M4 | a gap (*At the close*, *Gaps*) |
 | Registers' list of blocks (depth, not time) | `lib/compiler/backend/regs.sml:401` (`List.tabulate`, `lib/basis/list.sml:89-91`) at `54513adec` | 144 bytes of stack a block | 100,000 string constants | M10 | open: the owner's (D8) |
 
 rhc's front end's sites are in *Appendix: rhc's front end*.
