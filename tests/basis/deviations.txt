@@ -482,6 +482,11 @@ native:polyml@* | Unix.fromStatus/failure | HOST-BUG | fromStatus OS.Process.fai
 native:smlnj*@* | Unix.execute*/no-such-program | HOST-BUG | a child that cannot execute the command exits with 1 (after reporting an uncaught SysErr), not 126
 native:smlnj*@* | Unix.exit/flushes | HOST-BUG | Unix.exit does not flush the output streams that are open
 native:smlnj-legacy@110.99.9 | Unix.exit/status | HOST-FLAKY | raised an exception once in a full matrix run (in the parent, which forks the child and waits for it with waitpid_nh and sleep); not seen in 54 runs of the test since, six at a time beside a matrix of the xc1 configurations, nor in 300 rounds of fork, waitpid_nh and sleep
+xc1:smlnj-legacy@110.99.9 | Unix.exit/status | HOST-FLAKY | the host's waitpid_nh can raise while the child is still running (docs/bugreport/smlnj/Posix.Process.waitpid_nh/uninitialised-status)
+xc1:smlnj-legacy@110.99.9 | Unix.exit/flushes | HOST-FLAKY | as Unix.exit/status, the parent can read the child's output before it flushes
+xc1:smlnj-legacy@110.99.9 | Unix.exit/runs-atExit | HOST-FLAKY | as Unix.exit/status, the parent can look for the child's atExit file before it is written
+xc1:smlnj-legacy@110.99.9 | OS.Process.exit/keeps-the-exit-code-of-a-command | HOST-FLAKY | as Unix.exit/status
+xc1:smlnj-legacy@110.99.9 | OS.Process.exit/signal-status-is-failure | HOST-FLAKY | as Unix.exit/status
 xc1:smlnj32@* | Unix.execute*/[aed]* | WIDTH | the parent reads the child's output with a stream that Posix.IO.mkTextReader makes, which asks fstat whether the descriptor is a regular file; fstat makes the times of the pipe Time.time values, microseconds in an int, and the int of the host has 31 bits: Overflow
 xc1:smlnj32@* | Unix.*streamOf/* | WIDTH | the streams on the child's pipes are made by Posix.IO.mkTextReader and the like, which ask fstat whether the descriptor is a regular file; fstat makes the times of the pipe Time.time values, microseconds in an int, and the int of the host has 31 bits: Overflow
 xc1:smlnj32@* | Unix.streamsOf/* | WIDTH | the streams on the child's pipes are made by Posix.IO.mkTextReader and the like, which ask fstat whether the descriptor is a regular file; fstat makes the times of the pipe Time.time values, microseconds in an int, and the int of the host has 31 bits: Overflow

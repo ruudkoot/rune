@@ -121,19 +121,21 @@ struct
   val boolStamp = #stamp Types.boolTycon
 
   (* labels in the order Types keeps a record's (numeric labels first, by
-     length, then by text), AstLint's own *)
+     length, then by text), AstLint's own: by a merge sort, each label's
+     key made once, where an insertion sort that explodes both labels at
+     every comparison was 87% of a lint-2 compile of a signature of 10,000
+     constructors (big-adts, M8); of two equal labels the later comes first,
+     as an insertion put it *)
   fun numeric s = String.size s > 0 andalso String.sub (s, 0) <> #"0" andalso List.all Char.isDigit (String.explode s)
-  fun labelAfter (a, b) =
-    case (numeric a, numeric b) of
-      (true, true) => if String.size a <> String.size b then String.size a > String.size b else String.> (a, b)
-    | (true, false) => false
-    | (false, true) => true
-    | (false, false) => String.> (a, b)
   fun sortLabels (fs : (string * 'a) list) : (string * 'a) list =
     let
-      fun ins (f, []) = [f]
-        | ins (f as (l, _), (g as (l', _)) :: rest) = if labelAfter (l, l') then g :: ins (f, rest) else f :: g :: rest
-    in List.foldl ins [] fs end
+      fun less ((na, a, _), (nb, b, _)) =
+        case (na, nb) of
+          (true, true) => if String.size a <> String.size b then String.size a < String.size b else String.< (a, b)
+        | (true, false) => true
+        | (false, true) => false
+        | (false, false) => String.< (a, b)
+    in List.map #3 (Types.sortBy less (List.rev (List.map (fn f as (l, _) => (numeric l, l, f)) fs))) end
 
   fun member (x : int, xs) = List.exists (fn y => y = x) xs
   fun sameSet (a : int list, b : int list) = List.all (fn x => member (x, b)) a andalso List.all (fn x => member (x, a)) b
@@ -1381,7 +1383,7 @@ struct
                                        val k = List.length cons
                                        val cs = List.map (fn (cn, a, scheme) =>
                                                              (cn, LCon {scheme = scheme, info = {name = cn, tag = ~1, hasArg = isSome a, ncons = k,
-                                                                                                 isRef = false, siblings = []}})) cons
+                                                                                                 isRef = false, stamp = #stamp tc, siblings = []}})) cons
                                      in (#name db, TS {fcn = FName {stamp = #stamp tc, name = #name tc, arity = #arity tc, eq = #eq tc}, cons = cs}, cs) end)
                                  groups
             in plus (abbrevs, plus (ownTys (List.map (fn (n, ts, _) => (n, ts)) tys), ownVals (List.concat (List.map #3 tys)))) end

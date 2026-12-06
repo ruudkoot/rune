@@ -49,6 +49,43 @@ struct
      whose representations there are what the closure's slots hold. *)
   val globalReps : L.rep IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Lower.globalReps", globalReps)
+
+  (* Whether a Case tests an int's, a char's or a word's value (Mid.Case;
+     big-adts M9, F3), by what its atom holds: 1 an int, 2 a char, 3 a word
+     (word, and Word8, Word16 and Word32, which are words here; a
+     Word64.word's constants are tested by halving in MatchComp, never by a
+     Case). A variable's Low
+     representation says, where its binder in the function gave it one (a
+     Let, a parameter); one the function captures, a join point's parameter
+     and the part of a sum it names have none, and are kept here, by their
+     Mid stamps, where Lower binds them (valueKinds); a global's type says
+     too, by its representation, or an earlier unit's by its scheme
+     (MidLint.importedScheme). *)
+  val valueKinds : int IntTable.table ref = ref (IntTable.table 1)
+  val () = CompilerState.refRoot ("Lower.valueKinds", valueKinds, IntTable.copy)
+  fun kindOfTy (t : Ty.ty) : int option =
+    case Ty.view t of
+      Ty.Con (stamp, _, _) =>
+        if stamp = #stamp Types.intTycon then SOME 1
+        else if stamp = #stamp Types.charTycon then SOME 2
+        else if stamp = #stamp Types.wordTycon then SOME 3
+        else NONE
+    | _ => NONE
+  fun kindOfRep (r : L.rep) : int option = case r of L.RInt => SOME 1 | L.RChar => SOME 2 | L.RWord => SOME 3 | _ => NONE
+  fun noteKind (x : int, t : Ty.ty) : unit =
+    case kindOfTy t of SOME k => IntTable.insert (!valueKinds, x, k) | NONE => ()
+  fun kindOfAtom (reps : L.rep IntTable.table, a : M.atom, v : L.var) : int option =
+    case a of
+      M.Var (x, _) =>
+        (case IntTable.find (reps, v) of
+           SOME r => kindOfRep r
+         | NONE => IntTable.find (!valueKinds, x))
+    | M.Global (g, _) =>
+        (case IntMap.find (!globalReps, g) of
+           SOME r => kindOfRep r
+         | NONE => (case !MidLint.importedScheme g of SOME (_, t) => kindOfTy t | NONE => NONE))
+    | M.Const (_, t) => kindOfTy t
+    | _ => NONE
   val closureSites : (int * L.var option list) IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Lower.closureSites", closureSites)
 
@@ -65,6 +102,15 @@ struct
   val () = CompilerState.refRoot ("Lower.virtuals", virtuals, IntTable.copy)
 
   val int32Max : IntInf.int = IntInf.fromInt 1073741823
+
+  (* A test of many tags (D5 B; big-adts M9): from caseTableMin arms a
+     Switch whose table has up to caseHoles slots an arm, the holes the
+     default's; where none fits, a halving of the tags down to caseLeafMax
+     arms (searchOf). Below caseTableMin, a Switch of about four slots an
+     arm, or a test of each arm in turn, as before. *)
+  val caseTableMin = 32
+  val caseHoles = 8
+  val caseLeafMax = 4
   val int32Min : IntInf.int = IntInf.fromInt ~1073741824
 
   (* The free variables of e, those in bound left out, added to acc; each
@@ -230,16 +276,11 @@ struct
         else if stamp = #stamp Types.exnTycon then L.RPtr
         else
           case Ty.datatypeOf stamp of
-            SOME {cons, ...} =>
-              let
-                val nullary = List.exists (fn (_, _, NONE) => true | _ => false) cons
-                val withArg = List.exists (fn (_, _, SOME _) => true | _ => false) cons
-              in
-                if nullary andalso withArg then L.RCon
-                else if nullary then L.RCon0
-                else if withArg then L.RPtr
-                else L.RAny
-              end
+            SOME {nullary, withArg, ...} =>
+              if nullary andalso withArg then L.RCon
+              else if nullary then L.RCon0
+              else if withArg then L.RPtr
+              else L.RAny
           | NONE =>
               (* a type name of the basis the elaborator made no datatype of:
                  array, vector, ref, and the abstract ones, are in the heap;
@@ -675,7 +716,7 @@ struct
              (case virtualOf (b, a) of
                 SOME (Sum (_, vs)) =>
                   (case Rep.fields (t, tag) of
-                     NONE => exp (b, body, bindAs (cx, x, hd vs))
+                     NONE => (noteKind (x, #2 scheme); exp (b, body, bindAs (cx, x, hd vs)))
                    | SOME n => (setVirtual (b, x, Parts (List.take (vs, n))); exp (b, body, cx)))
               | _ => letRest (b, cx, x, scheme, r, body))
          | _ => letRest (b, cx, x, scheme, r, body))
@@ -695,23 +736,105 @@ struct
            (SOME (_, e), _) => exp (b, e, cx)
          | (NONE, SOME e) => exp (b, e, cx)
          | (NONE, NONE) => bug ("a case of constant constructor " ^ Int.toString tag ^ " with no arm of its tag"))
-    | M.Case (a, arms, d) => caseOf (b, cx, atom (b, cx, a), arms, d)
+    | M.Case (a, arms, d) =>
+        let val v = atom (b, cx, a)
+        in
+          case kindOfAtom (#reps b, a, v) of
+            SOME kind => valueCaseOf (b, cx, kind, a, v, arms, d)
+          | NONE => caseOf (b, cx, v, arms, d)
+        end
 
   (* A test of a tag: a Switch where three tags or more fit a table about
      four times their number, else a test of the first and the rest after
      it, as from a test of the first (SWITCH, IFTAG). Where the arms are
      every tag (no default), the last is where the others are not. *)
+  (* A test of an int's, a char's or a word's value (big-adts M9, F3;
+     MatchComp makes one of a dense run of a match's constants): a
+     constant's arm, or the default; a SwitchInt (a word's: SwitchWord) where
+     three values or more fit a table about four times their number, from
+     the lowest, of fewer than 1,000,000 entries (a count the opcode takes)
+     and of keys from -2^30 to 2^30 - 1 (a word's from 0), which an
+     immediate operand holds on every host; else a test of each in turn. *)
+  and valueCaseOf (b, cx, kind : int, a : M.atom, v : L.var, arms : (int * M.exp) list, d : M.exp option) =
+    let
+      val default = case d of SOME e => e | NONE => bug "a case of a value with no default"
+      fun constOf k =
+        case kind of
+          2 => Literal.CChar k
+        | 3 => Literal.CWord (IntInf.fromInt k)
+        | _ => Literal.CInt (IntInf.fromInt k)
+      val rep = case kind of 2 => L.RChar | 3 => L.RWord | _ => L.RInt
+      val keyMin = if kind = 1 then ~1073741824 else 0
+      val keyMax = 1073741823
+    in
+      case (a, arms) of
+        (M.Const (c, _), _) =>
+          let
+            val value =
+              case c of
+                Literal.CInt i => SOME i
+              | Literal.CChar k => SOME (IntInf.fromInt k)
+              | Literal.CWord w => SOME w
+              | _ => NONE
+          in
+            case List.find (fn (k, _) => SOME (IntInf.fromInt k) = value) arms of
+              SOME (_, e) => exp (b, e, cx)
+            | NONE => exp (b, default, cx)
+          end
+      | (_, []) => exp (b, default, cx)
+      | (_, (k0, _) :: _) =>
+          let
+            val n = List.length arms
+            val lo = List.foldl (fn ((k, _), m) => Int.min (k, m)) k0 arms
+            val hi = List.foldl (fn ((k, _), m) => Int.max (k, m)) k0 arms
+            val span = IntInf.- (IntInf.fromInt hi, IntInf.fromInt lo)
+          in
+            if n >= 3 andalso IntInf.< (span, IntInf.fromInt (4 * n + 8)) andalso IntInf.< (span, IntInf.fromInt 1000000)
+               andalso lo >= keyMin andalso hi <= keyMax then
+              let
+                val ls = List.map (fn arm => (arm, newLabel b)) arms
+                val ld = newLabel b
+                val cases = List.map (fn ((k, _), l) => (k, l)) ls
+              in
+                finish (b, if kind = 3 then L.SwitchWord (v, cases, ld) else L.SwitchInt (v, cases, ld));
+                List.app (fn ((_, e), l) => (start (b, l, []); exp (b, e, cx))) ls;
+                start (b, ld, []); exp (b, default, cx)
+              end
+            else
+              let
+                fun tests [] = exp (b, default, cx)
+                  | tests ((k, e) :: rest) =
+                      let
+                        val c = defAs (b, L.Prim ("imm_eq", [v, defAs (b, L.Const (constOf k), rep)]), repOfTy Ty.bool)
+                        val lt = newLabel b
+                        val lf = newLabel b
+                      in
+                        finish (b, L.If (c, lt, lf));
+                        start (b, lt, []); exp (b, e, cx);
+                        start (b, lf, []); tests rest
+                      end
+              in tests arms end
+          end
+    end
+
   and caseOf (b, cx, v : L.var, arms : (int * M.exp) list, d : M.exp option) =
+    let
+      (* the largest tag of each rest of the arms, 0 at least, found once
+         for the chain of tests, as is how many arms are left *)
+      val tops = List.foldr (fn ((t, _), []) => [Int.max (t, 0)]
+                              | ((t, _), tops as m :: _) => Int.max (t, m) :: tops) [] arms
+    in caseFrom (b, cx, v, arms, List.length arms, tops, d) end
+
+  and caseFrom (b, cx, v : L.var, arms : (int * M.exp) list, n : int, tops : int list, d : M.exp option) =
     case (arms, d) of
       ([], SOME e) => exp (b, e, cx)
     | ([(_, e)], NONE) => exp (b, e, cx)
     | ([], NONE) => bug "a case of no arm"
     | ((tag, e) :: rest, _) =>
         let
-          val n = List.length arms
-          val top = List.foldl (fn ((t, _), m) => Int.max (t, m)) 0 arms
+          val top = hd tops
         in
-          if n >= 3 andalso top < 4 * n + 8 then
+          if n >= 3 andalso top < 4 * n + 8 orelse n >= caseTableMin andalso top < caseHoles * n + 8 then
             let
               val (tested, default) =
                 case d of
@@ -724,6 +847,7 @@ struct
               List.app (fn ((_, e), l) => (start (b, l, []); exp (b, e, cx))) ls;
               start (b, ld, []); exp (b, default, cx)
             end
+          else if n >= caseTableMin then searchOf (b, cx, v, arms, n, d)
           else
             let
               val lt = newLabel b
@@ -731,9 +855,54 @@ struct
             in
               finish (b, L.IfTag (v, tag, lt, lf));
               start (b, lt, []); exp (b, e, cx);
-              start (b, lf, []); caseOf (b, cx, v, rest, d)
+              start (b, lf, []); caseFrom (b, cx, v, rest, n - 1, tl tops, d)
             end
         end
+
+  (* The tags of many arms that no table fits (D5 B): found by halving on
+     the tag (ConTag, int_lt), the arms sorted by it, down to caseLeafMax,
+     each tested then (IfTag); the default once, in a block each leaf goes
+     to. With no default every tag is an arm's: a leaf's last arm is where
+     its others are not, since the halving has left it no other tag. *)
+  and searchOf (b, cx, v : L.var, arms : (int * M.exp) list, n : int, d : M.exp option) =
+    let
+      val sorted = Types.sortBy (fn ((s, _), (t, _)) => s < t) arms
+      val tag = defAs (b, L.ConTag v, L.RInt)
+      val ld = newLabel b
+      fun leaf arms =
+        case (arms, d) of
+          ([(_, e)], NONE) => exp (b, e, cx)
+        | ([], _) => finish (b, L.Goto (ld, []))
+        | ((t, e) :: rest, _) =>
+            let
+              val lt = newLabel b
+              val lf = newLabel b
+            in
+              finish (b, L.IfTag (v, t, lt, lf));
+              start (b, lt, []); exp (b, e, cx);
+              start (b, lf, []); leaf rest
+            end
+      fun halve (arms, n) =
+        if n <= caseLeafMax then leaf arms
+        else
+          let
+            val h = n div 2
+            val (low, high) = (List.take (arms, h), List.drop (arms, h))
+            val k = defAs (b, L.Const (Literal.CInt (IntInf.fromInt (#1 (hd high)))), L.RInt)
+            val c = defAs (b, L.Prim ("int_lt", [tag, k]), repOfTy Ty.bool)
+            val l1 = newLabel b
+            val l2 = newLabel b
+          in
+            finish (b, L.If (c, l1, l2));
+            start (b, l1, []); halve (low, h);
+            start (b, l2, []); halve (high, n - h)
+          end
+    in
+      halve (sorted, n);
+      case d of
+        SOME e => (start (b, ld, []); exp (b, e, cx))
+      | NONE => ()
+    end
 
   (* a return of a function that returns its datatype in globals: the
      constructor's tag, its argument in the globals *)
@@ -791,7 +960,8 @@ struct
         in
           exp (b, scope, {ret = #ret cx, depth = #depth cx, labels = IntMap.insert (#labels cx, j, (l, #depth cx)),
                           subst = #subst cx});
-          let val vs = List.map (fn (_, t) => let val v = newVar b in setTy (b, v, t); v end) ps
+          let val () = List.app noteKind ps
+              val vs = List.map (fn (_, t) => let val v = newVar b in setTy (b, v, t); v end) ps
           in
             start (b, l, vs);
             exp (b, jbody, ListPair.foldl (fn ((x, _), v, cx) => bindAs (cx, x, v)) cx (ps, vs))
@@ -896,9 +1066,19 @@ struct
       (* a function begins where it is made, so that what comes before the
          first position of its body is not put down to what was made before *)
       val pos = !(#span b)
+      (* what a captured int or char is, for the Cases of it in the
+         function's body (valueKinds), by its representation here; one this
+         function captured itself was kept when its closure was made *)
+      fun noteCaptured c =
+        case IntTable.find (#subst cx, c) of
+          SOME v => (case Option.mapPartial kindOfRep (IntTable.find (#reps b, v)) of
+                       SOME k => IntTable.insert (!valueKinds, c, k)
+                     | NONE => ())
+        | NONE => ()
       fun go ([], cx, patches) = (cx, patches)
         | go (f :: rest, cx, patches) =
             let
+              val () = List.app noteCaptured (capturesOf f)
               val fid = function (f, pos, List.length fs)
               val later = List.map #name rest
               val cs = capturesOf f
@@ -918,9 +1098,65 @@ struct
 
   (* ---- the program ---- *)
 
-  (* The ids of the functions known calls call, now that each has one. *)
+  (* A tag the loaders take (big-adts, defect 1 and D10): an object's
+     header holds a boxed constructor's tag in 16 bits, a nullary one is an
+     immediate the loaders take below 2^30 (runtime/value.h, TAG_BOXED_MAX
+     and TAG_IMM_MAX: Types.maxBoxedTag and maxImmediateTag), and a SWITCH's
+     table has at most 1,000,000 entries, so a program that names a
+     constructor past them would be refused where it is loaded. It is
+     refused here, where its code is made: resolve, which sees every
+     instruction, notes a tag past them, and checkTags says where, at the
+     place that names it. CON0 and a test of a tag (JUMPIFNOTTAG) may name a
+     nullary constructor; CON, DECON and FIELD name one with an argument,
+     which elaboration and Mid's reader hold below 65,536 already *)
+  val maxSwitch = 1000000
+  fun checkTags (f : L.func) : L.func =
+    let
+      fun refuse (sp, msg) = Error.error (getOpt (sp, Source.noSpan), msg)
+      fun tag (sp, t) =
+        if t <= Types.maxImmediateTag then ()
+        else refuse (sp, "constructor tag " ^ Int.toString t ^ " is past " ^ Int.toString Types.maxImmediateTag
+                         ^ ", the largest the bytecode holds of a nullary constructor")
+      fun boxed (sp, t) =
+        if t <= Types.maxBoxedTag then ()
+        else refuse (sp, "constructor tag " ^ Int.toString t ^ " is past " ^ Int.toString Types.maxBoxedTag
+                         ^ ", the largest an object's header holds: a datatype of more than 65,536 constructors with an "
+                         ^ "argument cannot name this one")
+      fun instr (L.At ((sp, _) : L.pos), _) = SOME sp
+        | instr (L.Def (_, oper), sp) =
+            ((case oper of
+                L.Con0 t => tag (sp, t)
+              | L.Con (t, _) => boxed (sp, t)
+              | L.Decon (t, _) => boxed (sp, t)
+              | L.Field (t, _, _) => boxed (sp, t)
+              | _ => ());
+             sp)
+        | instr (_, sp) = sp
+      fun block ({instrs, transfer, ...} : L.block, sp) =
+        let val sp = List.foldl instr sp instrs
+        in
+          (case transfer of
+             L.IfTag (_, t, _, _) => tag (sp, t)
+           | L.Switch (_, cases, _) =>
+               List.app (fn (t, _) =>
+                           if t < maxSwitch then ()
+                           else refuse (sp, "a case on constructor tag " ^ Int.toString t ^ " is past the bytecode's table of "
+                                            ^ Int.toString maxSwitch ^ " cases")) cases
+           | _ => ());
+          sp
+        end
+    in
+      ignore (List.foldl block (#pos f) (#blocks f));
+      f
+    end
+
+  (* The ids of the functions known calls call, now that each has one; and
+     the tags f names held to the loaders' (checkTags) *)
   fun resolve (f : L.func) : L.func =
     let
+      val past = ref false
+      fun tag t = if t > Types.maxImmediateTag then past := true else ()
+      fun boxed t = if t > Types.maxBoxedTag then past := true else ()
       fun fid g =
         case IntMap.find (!globalFids, g) of
           SOME i => i
@@ -933,14 +1169,23 @@ struct
                   let val i = !nextFuncId + IntMap.numItems (!imported)
                   in imported := IntMap.insert (!imported, g, i); i end
       fun instr (L.Def (x, L.CallK (g, vs))) = L.Def (x, L.CallK (fid g, vs))
+        | instr (i as L.Def (_, L.Con0 t)) = (tag t; i)
+        | instr (i as L.Def (_, L.Con (t, _))) = (boxed t; i)
+        | instr (i as L.Def (_, L.Decon (t, _))) = (boxed t; i)
+        | instr (i as L.Def (_, L.Field (t, _, _))) = (boxed t; i)
         | instr i = i
       fun block ({label, params, instrs, transfer} : L.block) : L.block =
         {label = label, params = params, instrs = List.map instr instrs,
-         transfer = case transfer of L.TailCallK (g, vs) => L.TailCallK (fid g, vs) | t => t}
+         transfer = case transfer of
+                      L.TailCallK (g, vs) => L.TailCallK (fid g, vs)
+                    | t as L.IfTag (_, k, _, _) => (tag k; t)
+                    | t as L.Switch (_, cases, _) => (List.app (fn (k, _) => if k >= maxSwitch then past := true else ()) cases; t)
+                    | t => t}
       val {id, name, params, ncaptured, nvars, blocks, pos, reps, result, captures} = f
+      val f' = {id = id, name = name, params = params, ncaptured = ncaptured, nvars = nvars, blocks = List.map block blocks,
+                pos = pos, reps = reps, result = result, captures = captures}
     in
-      {id = id, name = name, params = params, ncaptured = ncaptured, nvars = nvars, blocks = List.map block blocks,
-       pos = pos, reps = reps, result = result, captures = captures}
+      if !past then checkTags f' else f'
     end
 
   (* What each closure of f captures holds: what the function that makes it
@@ -998,6 +1243,7 @@ struct
       (* the types of the variables, kept where their shapes are checked *)
       val () = (keepTys := !shapesChecked (); lastTys := IntTable.table (if !keepTys then 256 else 1))
       val () = (useCounts := IntTable.table 4096; captures := IntMap.empty; selfRefs := IntMap.empty; funcs := [];
+                valueKinds := IntTable.table 64;
                 closureSites := IntMap.empty;
                 globalReps :=
                   List.foldl (fn (M.Val (g, (_, t), _), m) => IntMap.insert (m, g, repOfTy t)

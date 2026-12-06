@@ -719,17 +719,21 @@ struct
           fun hint f = if (f = "utf8" orelse f = "latin1") andalso not (OS.FileSys.access (f, []) handle OS.SysErr _ => false)
                        then err ("rune-repl: cannot read " ^ f ^ " (did you mean --unicode=" ^ f ^ "?)\n")
                        else ()
-          val () = List.app (fn f => use f handle e => (hint f; uncaught e)) files
+          (* a file of the command line that does not compile, or
+             raises, ends the session with a failure status, after -e's
+             text or at the end of the input, so that a script that
+             loads one can tell (big-adts, defect 7) *)
+          val filesOk = List.foldl (fn (f, ok) => (use f; ok) handle e => (hint f; uncaught e; false)) true files
         in
           case (engine, exprs) of
             (SOME how, _) => !engineHook how
-          | (NONE, []) => loop ()
+          | (NONE, []) => (loop (); if filesOk then () else OS.Process.exit OS.Process.failure)
           | (NONE, _) =>
               let
                 fun whole t = if ReplScan.complete (ReplScan.ofText t) then t else t ^ "\n;"
                 val ok = List.foldl (fn (t, ok) => #2 (step (whole t, true)) andalso ok) true exprs
               in
-                OS.Process.exit (if ok then OS.Process.success else OS.Process.failure)
+                OS.Process.exit (if ok andalso filesOk then OS.Process.success else OS.Process.failure)
               end
         end
     in

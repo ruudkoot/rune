@@ -95,7 +95,7 @@ static void shade(VM *vm, Obj *o) {
         uint8_t *m = &chunk_marks(c)[(size_t)((char *)o - chunk_payload(c)) >> GC_UNIT_SHIFT];
         if (*m) return;
         *m = 1;
-        size = obj_size(o);
+        size = obj_size_huge(o);
     } else {
         size_t off = (size_t)((char *)o - (char *)c);
         uint64_t *w = &chunk_cmarks(c)[off >> 9], bit = (uint64_t)1 << (off >> 3 & 63);
@@ -152,7 +152,7 @@ static inline size_t mark_some_as(VM *vm, size_t want, size_t most, int cafs) {
     uint64_t objects0 = vm->gc_counts.objects;
     while (vm->gc.cycle_marked - marked0 < want && done < most) {
         Obj *o;
-        uint32_t i = 0;
+        uint64_t i = 0;
         if (vm->gc.gray_part) { o = vm->gc.gray_part; i = vm->gc.gray_at; vm->gc.gray_part = NULL; }
         else if (vm->gc.ngray) o = vm->gc.gray[--vm->gc.ngray];
         else break;
@@ -160,10 +160,10 @@ static inline size_t mark_some_as(VM *vm, size_t want, size_t most, int cafs) {
            whose code may run takes its function's table (caf.c) */
         if (cafs && i == 0 && caf_runs(o) && caf_code_due(o)) caf_code(vm, o, shade_value);
         Value *f = obj_fields(o);
-        uint32_t n = obj_scanned_fields(o);   /* of one made an indirection since, the first */
+        uint64_t n = obj_scanned_fields_huge(o);   /* of one made an indirection since, the first (of any length: value.h) */
         if (i >= n) continue;
-        uint32_t end = n - i > CYCLE_PART ? i + CYCLE_PART : n;
-        for (uint32_t k = i; k < end; k++) shade_value(vm, &f[k]);
+        uint64_t end = n - i > CYCLE_PART ? i + CYCLE_PART : n;
+        for (uint64_t k = i; k < end; k++) shade_value(vm, &f[k]);
         vm->gc_counts.fields += end - i;
         done += (size_t)(end - i) * CYCLE_FIELD_WORK + (size_t)(vm->gc_counts.objects - objects0) * CYCLE_OBJECT_WORK;
         objects0 = vm->gc_counts.objects;

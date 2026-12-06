@@ -162,7 +162,9 @@ struct
      ("D22", ["fingerprint"], "the int bit primitives in Rune, with D21's (M11)"),
      ("D26", allParts, "98 mode's lexer reads White_Space: U+0085, U+2028 and U+2029 separate tokens (M7)"),
      ("D29", ["fingerprint"], "Ptr's address primitives in Rune (M16)"),
-     ("M18", allParts, "the two checker defects fixed, their programs refused in 98 mode (the owner's answer 2)")]
+     ("M18", allParts, "the two checker defects fixed, their programs refused in 98 mode (the owner's answer 2)"),
+     ("M31a", ["bytes", "fingerprint", "entries"],
+      "master merged, big-adts' shared Mid and back end with it: rhc's bytecode moves in both modes, its output and Core not")]
 
   type line = {decision : string, glob : string, parts : string list, reason : string, place : string}
   fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))

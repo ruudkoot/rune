@@ -13,6 +13,12 @@ struct
        let val path = directory ^ "/" ^ name
        in if isDir path andalso not (OS.FileSys.isLink path) then files path else [path] end)
          (if exists directory then entriesStrict directory else []))
+  fun ignoredDir name = String.isPrefix "." name orelse name = "MLB" orelse name = "__pycache__" orelse name = "node_modules"
+  fun sourceFiles directory = List.concat (List.map (fn name =>
+       if ignoredDir name then [] else
+         let val path = directory ^ "/" ^ name
+         in if isDir path andalso not (OS.FileSys.isLink path) then sourceFiles path else [path] end)
+         (if exists directory then entriesStrict directory else []))
   fun openTree path =
     if not (exists path) then () else if isDir path andalso not (OS.FileSys.isLink path) then
       (Posix.FileSys.chmod (path, Posix.FileSys.S.flags [Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr, Posix.FileSys.S.ixusr]);
@@ -45,18 +51,22 @@ struct
         (* each library of the tree, by its library.build: every build file
            and source under it, and its README, installed as they are; and
            the Basis Library among them, which install.sh never does without *)
-        val builds = List.filter (fn path => OS.Path.file path = "library.build") (files (fromRoot "lib"))
+        val builds = List.filter (fn path => OS.Path.file path = "library.build") (sourceFiles (fromRoot "lib"))
         val () = need (List.exists (fn path => path = fromRoot "lib/basis/library.build") builds, "the tree has no Basis Library build")
         fun library path =
           let val library = String.extract (OS.Path.dir path, size (fromRoot "lib") + 1, NONE)
               val source = fromRoot ("lib/" ^ library)
               val names = List.mapPartial (fn file => if String.isSuffix ".sml" file orelse String.isSuffix ".build" file
                                                       then SOME (String.extract (file, size source + 1, NONE)) else NONE)
-                                          (files source)
+                                          (sourceFiles source)
               val names = names @ (if exists (source ^ "/README.md") then ["README.md"] else [])
           in List.app (fn name => need (same (source ^ "/" ^ name, lib ^ "/" ^ library ^ "/" ^ name),
                                     "installed library differs: " ^ library ^ "/" ^ name)) names end
         val () = List.app library builds
+        val () = need (not (List.exists (fn path =>
+          String.isSubstring "/.cm/" path orelse String.isSubstring "/.rune/" path orelse String.isSubstring "/.rhc/" path
+          orelse String.isSubstring "/MLB/" path orelse String.isSubstring "/__pycache__/" path) (files (prefix ^ "/lib"))),
+          "installed libraries contain build or cache artifacts")
         val versionLine = valOf (List.find (String.isPrefix "#define RUNE_VERSION ") (lines (read (fromRoot "runtime/version.h"))))
         val version = List.nth (String.fields (fn c => c = #"\"") versionLine, 1)
         val () = List.app (fn name => need (String.isSubstring ("\"" ^ name ^ " " ^ version ^ "\"")
