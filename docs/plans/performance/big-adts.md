@@ -46,7 +46,7 @@ It was written on 2026-12-01 against master `fb0af07f2`, on branch `big-adts`, a
 took every recommendation but three: D3 B keeps a datatype's constructors as a vector in `Ty`'s own representation
 (M5); D4 C adds a `SWITCH` on ints to the halving (M9); D6 C carries the stamp in each constructor's information (M7).
 It was built on branch `big-adts` from 2026-12-01 to 2026-12-06: *At the close* says what was built against what was
-planned, and what is left to the owner.
+planned, and what is left to the owner; *After the close*, the three fixes the owner then asked.
 
 What it rests on:
 - **The code:** a reading of every pass that sees a datatype or a match, in Rune and in rhc (the exploration, *Where
@@ -62,6 +62,7 @@ What it rests on:
 Written 2026-12-01 against master `fb0af07f2`; decided by the owner the same day (*Decisions*); implemented from
 2026-12-01 to 2026-12-06 on branch `big-adts`, each milestone built in a worktree of its own, merged there, and pushed
 once `make check` and the targets its change asks for passed on the merged tip in a fresh worktree (*At the close*).
+The owner asked for three fixes after the close, built the same way on 2026-12-06 (F1 to F3, *After the close*).
 
 | Milestone | Decision | State |
 |---|---|---|
@@ -76,9 +77,12 @@ once `make check` and the targets its change asks for passed on the merged tip i
 | M9. Dispatch at run time | D4 C, D5 | done: `54513adec`; `655feb5b1` (its drivers under the units oracle's loader) |
 | M10. Past 65,536 constructors | D10 | done: `ea22fc90f` |
 | M11. rhc on the shared passes, and the hand-over | | done: `db9d03309` |
+| F1. Wide constants made once each (defect 8) | | done: `df419909e` |
+| F2. A first column that is a variable in every rule | | done: `1d5db3bf5`, `2bea5ba86` |
+| F3. `SWITCHWORD`, and `SWITCHINT` below 0 | | done: `11b324493`, `438d2ac28` |
 
 **Open with the owner.** What *At the close* puts to the owner: Registers' stack at 100,000 string constants (D8),
-matches on wide constants, the departures; *Appendix: rhc's front end* to the haskell2010 campaign.
+the departures; *Appendix: rhc's front end* to the haskell2010 campaign.
 
 ## Found while writing this roadmap
 
@@ -2755,10 +2759,11 @@ defects (8 to 12, *Appendix: defects*) and three more sites (*Appendix: every si
 - **M2**, as planned, except that `low.sml` is unchanged: Registers keeps a bool a block for its loop heads. The
   bootstrap -5.38% (E2 said 5.3%); `tests/perf/bootstrap.budget` re-based.
 - **M3** (D9), as planned; the bootstrap -0.018%. Its Touches missed `tests/runner/cachemutantlist.sml` (mutant A4).
-  It found the site of a first column that is a variable in every rule (below).
+  It found the site of a first column that is a variable in every rule (below; F2 after the close).
 - **M4** (D4, the compile), as planned, except that whether a constructor has an argument comes from the rows'
   `coninfo`, not from a vector built at each split (which made `pair` quadratic). A column of constants that go through
-  a function (`_overload ... via`) is split as before (defect 8). The bootstrap -0.68%.
+  a function (`_overload ... via`) is split as before (*Gaps*), and wide ones made about 2N^2 globals (defect 8, F1
+  after the close). The bootstrap -0.68%.
 - **M5** (D3 B), as planned; the unit format did not change. The bootstrap -1.31% (the roadmap said about 1.7%: that
   was D3 A's side table). MidText now refuses a datatype's constructors not written in the order of their tags
   (`tests/ir/mid-read-tags.mid`); a commit that let it read sparse tags in order (`b3490798b`, on `bai-m6`) was
@@ -2774,9 +2779,9 @@ defects (8 to 12, *Appendix: defects*) and three more sites (*Appendix: every si
 - **M9** (D4 C, D5), as planned: a new opcode `SWITCHINT` (the ISA's fingerprints move: stack `00b83124` to
   `00f9a5a6`, register `002a62f3` to `00c8d2a8`), runs of 32 or more int or char constants from 0 to 2^30 - 1 by
   table, sparse constructors by a table with holes or by halving from 32 arms. Negative runs are left to halving (a
-  unit's Mid keeps a `Case`'s keys as naturals). It had to touch `lambda.sml`, `lambdalint.sml`, `tomid.sml`, `mid.sml`,
-  `midlint.sml`, `regverify.sml`, `lowlint.sml` and `lowshapes.sml` (a `Switch` on values in Lambda and Low), which its
-  Touches did not list. What moved, on purpose: `exp.case_int_switch`, `exp.case_sparse_tags`,
+  unit's Mid keeps a `Case`'s keys as naturals; F3 after the close). It had to touch `lambda.sml`, `lambdalint.sml`,
+  `tomid.sml`, `mid.sml`, `midlint.sml`, `regverify.sml`, `lowlint.sml` and `lowshapes.sml` (a `Switch` on values in
+  Lambda and Low), which its Touches did not list. What moved, on purpose: `exp.case_int_switch`, `exp.case_sparse_tags`,
   `ty.exhaustive_constructors-1000`, `dec.fun.clauses_astra-function-clause-many` at -O1 and -O2, the three dispatch
   budgets in `tests/perf`, `tests/ir/trees-values`, five benchmarks' bytecode. The bootstrap +0.046% (lint 2 +0.026%).
 - **M10** (D10 B), as planned, except that the limit of 1,000,000 arms of one `SWITCH` is stated, not split (a
@@ -2786,6 +2791,60 @@ defects (8 to 12, *Appendix: defects*) and three more sites (*Appendix: every si
   500 and 2,000, so `fn` and `case` are measured at 5,000 and 20,000, nightly. M6 had already found half of rhc's -O2
   term (`calledHere`); the rest is rhc's inline cap (`lib/language/haskell/coresimplify_simp.sml:81`), handed over
   (*Appendix: rhc's front end*, *After big-adts*).
+
+### After the close: three fixes the owner asked (F1 to F3)
+
+The owner read *At the close* on 2026-12-06 and asked for three fixes, and for the column of constants made through a
+function to be recorded as a gap (*Gaps*, `e42cfe20a`). Each fix was built in a worktree of its own from `245afcdca`
+(`bai-f1` to `bai-f3`), merged into `big-adts`, and the merged tip `f58a19c05` checked in a fresh worktree as before:
+`make check` (33,616 tests) and `check-codecs`, `check-isa`, `check-templates`, `test-incremental`,
+`test-cache-mutants`, `test-rhc`, `check-cross`, `test-register-jit`, `test-opt`, `test-native`, `test-stress`,
+`test-register-asan`, `test-portability`, `test-windows` and `scale-nightly` (22 of 22, `wildfirst` at 100,000 in
+10.7 s) passed the first time; `test-int64` failed only defect 14's three runs [counted].
+
+- **F1, wide constants** (defect 8; `df419909e`, merged as `5d6175801`). MatchComp asked whether a row's constant is
+  written as itself by making it (`literal`, through `sconExp`), which for a `WideString` or `WideChar` hoists a new
+  global each time; `same`, `other` and `stringOf` now ask `itself`, which makes nothing and gives the same answer for
+  every constant [read]. A match on N such constants makes N globals: at N = 256, -O1, the compile takes 7.79e7
+  instructions (4.32e9 before), the bytecode 81,552 bytes (23,195,280), and the program's run 193,126 instructions and
+  0.43 MB (95.8M and 210 MB); -O0 is unchanged [counted]. The decision tree is the same (the same tests in the translate
+  dumps). Output moved only where a program has such a match: `tests/lang/lex.string_wide_ddd` and
+  `ty.overload.literal_wide` (smaller bytecode, the same printed output) and the new `tests/perf/dispatch_wide` (64 wide
+  strings, budgets on both engines, which the old compiler's 4,519,860 instructions break). The bootstrap's compile is
+  the same to the instruction. The column is still split one constant at a time (*Gaps*).
+- **F2, a first column that is a variable in every rule** (`1d5db3bf5`, the guard's shape `2bea5ba86`, merged as
+  `b58c6c651`). The redundancy check (`lib/compiler/elab/exhaust.sml`) made the default matrix of every earlier rule
+  again, and scanned it, for each rule whose first pattern is a variable or `_`: R^2. It now keeps that matrix beside
+  the first column's index, as an index of its own, given the wildcard rows added since it was last asked; the default's
+  default is kept the same way. Rows are given only when a rule asks, so a match that never asks counts the same steps
+  as before. A late rule with a constructor or constant in the first column is handled; a first column whose
+  constructors come to cover the whole datatype after many wildcard rows is not (from then on each wildcard rule is
+  checked under every constructor, as before). `--typecheck-only` at 1,000, 2,000, 4,000 and 8,000 rules: 2.47e7,
+  4.35e7, 8.17e7, 1.60e8 instructions (6.00e7, 1.86e8, 6.54e8, 2.46e9 before); at 100,000, -O1, under the guard's 64 MiB
+  stack, 3.25e9 instructions (refused before: "match analysis exceeds 100000000 steps") [counted]. The guard has a new
+  shape, `wildfirst` (`rune-generate adt wildfirst`), on every path, none of its stages listed; the largest exponent of
+  a stage from 2,000 to 8,000 is 1.09, from 8,000 to 100,000 at -O1 1.05 [counted]. Every warning and witness is the
+  same byte for byte (the gates, a new test of 1,000 rules under `--match-work=40000` that the base refused, and 6,000
+  random matches checked by both compilers); `--match-work` counts differ in 376 of 1,071,878 matches of the gates'
+  compiles (358 fewer steps, 18 one more). The bootstrap +0.027%.
+- **F3, `SWITCHWORD`, and `SWITCHINT` below 0** (`11b324493`; `Pickle.int` `438d2ac28`; merged as `f58a19c05`). A new
+  opcode, `SWITCHWORD` (stack `SWITCHWORD n b`, register `SWITCHWORD s n b`: the word less b, unsigned, through the
+  table of n JUMPs after it, or past them), on both VMs, both JIT tiers, runeopt and the loaders' checks; the ISA's
+  fingerprints move once more (stack `00f9a5a6` to `005813cf`, register `00c8d2a8` to `007de7ab`). MatchComp groups a
+  column of 32 or more word constants as M9 groups ints, and dispatches dense runs by table, halving between them with
+  the word compare: `word`, `Word8`, `Word16` and `Word32` (which are `word` in Lambda and Mid, and immediates on every
+  host the VM runs on), from 0 to 2^30 - 1; `Word64` and words of 2^30 or more by halving only. Runs of ints now go by
+  table from -2^30 to 2^30 - 1, runs that span 0 included: a value `Case`'s keys are signed in Mid, its text and the
+  unit's Mid (zigzag), so the unit format's version moves from 24 to 25; the unit files are the same length (no `Case` a
+  unit file carries has a key of 64 or more). `Pickle.int` now zigzags without making the number's double, which a key
+  of -2^30 or 2^30 - 1 would overflow on a host of 31-bit ints (SML/NJ's 32-bit build); it writes the same bytes. A call
+  of `tests/perf/dispatch_negint` (1,000 ints from -500 to 499) takes 26.0 instructions on the register VM (53.25
+  before), of `dispatch_word` (1,000 words) 32.5 (1,660.4) [counted]; every engine prints the same sums. Bytecode moved
+  only where a program has such a column: `exp.case_int_switch` (its run from -20 is one table now), the new
+  `exp.case_negint_switch`, `exp.case_word_switch`, `dispatch_negint`, `dispatch_word`, `tests/register/int64-switch`,
+  and the DLX simulator's decode in `examples/benchmarks` (44 `Word32` opcodes, one `SWITCHWORD`). The bootstrap
+  +0.0036% (lint 2 +0.026%), and the compiler it builds is the same byte for byte (the compiler has no such column). It
+  fixed a defect of M9's on the way (13) and found one older than big-adts (14).
 
 ### Gaps
 
@@ -2811,22 +2870,27 @@ What this roadmap leaves quadratic on purpose, as the owner decided.
    `docs/plans/performance/big-adts.md`, is in the way and must be set aside first (it is quoted in *The request*).
 2. **Registers' stack at 100,000 string constants (D8).** `ofstring` at 100,000 compiles under runevm's default 1 GiB
    stack and runs, but needs 64 to 80 MiB in Registers, past the guard's 64 MiB: `List.tabulate` at
-   `lib/compiler/backend/regs.sml:401` recurses once per block, 144 bytes a frame, and `ofString` has 498,764 blocks,
+   `lib/compiler/backend/regs.sml:405` recurses once per block, 144 bytes a frame, and `ofString` has 498,764 blocks,
    149,382 of them copies of `stringSwitch`'s one-jump default block (defect 10). Options: a tabulate that does not
    recurse (D8 B for one pass); the guard's bound raised; or the row left listed. Fewer copies of the default block
    would also shrink the code.
-3. **Wide constants** (defect 8): a match on N `WideString` or `WideChar` constants makes about 2N^2 globals at -O1;
-   the fix changes such programs' output.
+3. **Wide constants** (defect 8): a match on N `WideString` or `WideChar` constants made about 2N^2 globals at -O1;
+   fixed after the close (F1), which changed such programs' bytecode, not what they print.
 4. **Two sites left** (*Appendix: every site*, the last rows): a first column that is a variable in every rule, which
    lifting-limits' M2 left out (a choice of column other than the first); and a column of constants through a
-   function. The owner asked on 2026-12-06 for the first to be fixed after the close, and the second recorded as a gap
-   (*Gaps*).
+   function. The owner asked on 2026-12-06 for the first to be fixed after the close (F2), and the second recorded as
+   a gap (*Gaps*). F2 leaves one case of the first as it was: a first column whose constructors come to cover the
+   whole datatype after many wildcard rows.
 5. **Departures to confirm:** M2's bool a block, M4's arguments from `coninfo`, M5's reader refusing tags out of order
-   (or pick `b3490798b`), M9's negative runs, M10's stated `SWITCH` limit, M11's -O2 sizes; the files M3, M7 and M9
-   touched beyond their Touches.
-6. ***Appendix: rhc's front end*** goes to the haskell2010 campaign; its site 12 is the cap behind the guard's two hs
+   (or pick `b3490798b`), M10's stated `SWITCH` limit, M11's -O2 sizes; the files M3, M7 and M9 touched beyond their
+   Touches; F3's MidLint, which checks no range on an int's or a char's keys (MatchComp's bounds and Lower's guard
+   hold it, and rhc makes no value `Case`), and its rewrite of `Pickle.int` (the same bytes), which its brief did not
+   list.
+6. **An older failure** (defect 14): `make test-int64` fails `rt.div_constant` on `runevm-rawhomes` with the JIT on,
+   as it did at the campaign's base `bc1c224e9`; F3 left it.
+7. ***Appendix: rhc's front end*** goes to the haskell2010 campaign; its site 12 is the cap behind the guard's two hs
    rows, which fail with "take it out" once the cap's term is gone.
-7. **Clean-up,** once merged: the worktrees `.worktrees/ba-*`, `bai-*` and `bac-*`, the local branches `bai-*` (never
+8. **Clean-up,** once merged: the worktrees `.worktrees/ba-*`, `bai-*` and `bac-*`, the local branches `bai-*` (never
    pushed), the user slice `~/.config/systemd/user/ba.slice`, and the drafts under
    `~/.cache/claude-rune-drafts/big-adts/`.
 
@@ -3497,7 +3561,7 @@ were found while building it; their citations are at `54513adec`.
 | LowLint's dominance | `lib/compiler/backend/lowlint.sml:113` | N^2 on chains | lint 2 | X | M8 |
 | LambdaLint's `conArg` | `lib/compiler/core/lambdalint.sml:55` | tag per use | lint 2 | X | M8 (through M5) |
 | Tags above 65,535 | `runtime/value.h:115`, `runtime/register/isa_regs.c:24`, `runtime/stack/isa_stack.c:169`, `src/opt/rbc.sml:268` | refused at load | run time | E2 | M1 (a compile-time error), M10 (D10) |
-| A first column that is a variable in every rule (`fun f (x, C0) = ... \| f (x, C1) = ...`) | `lib/compiler/elab/exhaust.sml:227,247` (the default matrix, rule by rule) at `54513adec` | R^2; refused at 10,000 | P1 | M3 | open: the owner's (*At the close*) |
+| A first column that is a variable in every rule (`fun f (x, C0) = ... \| f (x, C1) = ...`) | `lib/compiler/elab/exhaust.sml:227,247` (the default matrix, rule by rule) at `54513adec` | R^2; refused at 10,000 | P1 | M3 | F2 (*After the close*) |
 | A column of constants through a function (`_overload ... via`: `WideString`, `WideChar`, `IntInf`, `Position`, `SysWord`) | `lib/compiler/core/matchcomp.sml:94-120,408` (`sconExp`, `literal`) at `54513adec` | R^2 to split, R^2 globals (defect 8) | P1, -O2 | M4 | a gap (*At the close*, *Gaps*) |
 | Registers' list of blocks (depth, not time) | `lib/compiler/backend/regs.sml:401` (`List.tabulate`, `lib/basis/list.sml:89-91`) at `54513adec` | 144 bytes of stack a block | 100,000 string constants | M10 | open: the owner's (D8) |
 
@@ -3507,8 +3571,8 @@ rhc's front end's sites are in *Appendix: rhc's front end*.
 
 Found while writing this roadmap, on `fb0af07f2`; reproducers use
 `~/.cache/claude-rune-drafts/big-adts/results/gen/gen-adt.py`. Each failure was met in an experiment's run, its file
-named in the experiment [counted]. Defects 8 to 12 were found while building it; their reproducers are under
-`~/.cache/claude-rune-drafts/big-adts/impl/`.
+named in the experiment [counted]. Defects 8 to 12 were found while building it, 13 and 14 after the close (F3);
+their reproducers are under `~/.cache/claude-rune-drafts/big-adts/impl/`.
 
 | # | Defect | Where | Reproducer | Fixed in |
 |---|---|---|---|---|
@@ -3519,11 +3583,13 @@ named in the experiment [counted]. Defects 8 to 12 were found while building it;
 | 5 | `--lint=2` on a signature of 10,000 constructors takes 529 s, 87% in AstLint's sort | `lib/compiler/elab/astlint.sml:125-136,665,672` | `gen-adt.py sig 10000 live`, `--lint=2` | M8 |
 | 6 | `runevm --count` is silently ignored with `--restore` | the restore path, `runtime/main.c:256-307`, never applies `--count`; `runtime/image.c:647` takes the image's flag | `bin/runevm --count --restore bin/rune-repl.img -- -q -e 'val () = ()'` | M1 |
 | 7 | Given a file that fails to compile, the REPL prints `uncaught exception Fail: use: ... has errors` and exits with status 0 | `src/repl/repl.sml:275-277` | `gen-adt.py ofint 5000`, loaded with `results/E1/scripts/run-repl.sh` (`results/E1/raw-repl/ofint/P7-5000.txt`) | M1 |
-| 8 | A match on N `WideString` or `WideChar` constants makes about 2N^2 hoisted globals at -O1 (40, 144, 544 at N = 4, 8, 16), N of them used: `literal` asks `sconExp`, which makes one each time | `lib/compiler/core/matchcomp.sml:94-120,408` at `54513adec` | `impl/m4/defects/wide{4,8,16}.sml`, `--dump-after=translate` | open: the fix changes such programs' output |
+| 8 | A match on N `WideString` or `WideChar` constants makes about 2N^2 hoisted globals at -O1 (40, 144, 544 at N = 4, 8, 16), N of them used: `literal` asks `sconExp`, which makes one each time | `lib/compiler/core/matchcomp.sml:94-120,408` at `54513adec` | `impl/m4/defects/wide{4,8,16}.sml`, `--dump-after=translate` | F1 |
 | 9 | LowShapes at -O0 with the lints, on a two-column match with a catch-all: memory faster than N^2 (143 MB at 200 rules, 831 MB at 400, out of memory at 1,000 under 3 GB) | `lib/compiler/backend/lowshapes.sml` (`Switch`, `meet`, `declared`) | `impl/m3/defects/shapes-pairs-{200,400,1000}.sml`, `-O0 --lint=2` | M8 |
 | 10 | `ofstring` at 100,000 overflows a 64 MiB stack in Registers (needs 64 to 80 MiB; 498,764 blocks in one function, 149,382 of them copies of `stringSwitch`'s one-jump default block) | `lib/compiler/backend/regs.sml:401` at `54513adec` | `impl/m10/defects/ofstring-stack.md` (`gen-adt.py ofstring 100000 live`, `--stack-size 67108864`) | open: the owner's (D8) |
 | 11 | `bin/rune-test gate` runs in a fixed `run/gate` (two gates in one tree collide unless `RUNE_TEST_RUN` differs) and compares whole `.rbc` files, ISA fingerprint included, so a milestone that moves the ISA cannot use it as it is | `tests/runner/gate.sml` | M9's gates (zeroing the fingerprint by hand) | open |
 | 12 | `make codecs` builds the compiler before regenerating the unit basis's codec, so it fails while the compiler's sources are half changed, waiting on the codec | `Makefile` (`codecs`) | M7's first codec change | open |
+| 13 | The register JIT's `SWITCHINT` (M9) stops the program, "SWITCHINT on non-int", on an int past 63 bits under `RUNE_INT64` (a box), where the C engines go past the table | `runtime/register/jit/emit.c` (`emit_SWITCHINT`) at `245afcdca` | `impl/f3/defects/int64-switch-jit/repro.sh` | F3 |
+| 14 | `make test-int64` fails `tests/lang/rt.div_constant.sml` at `--int-bits=64` on `runevm-rawhomes` with the JIT on ("primitive intinf_sub: wrong argument type" at baseline and opt, `intinf_ge` at all); the JIT off and `runevm-int64` pass. Older than big-adts: the same at `bc1c224e9` | the JIT on `runevm-rawhomes` (not found) | `impl/f3/defects/rawhomes-div-constant/repro.sh` | open |
 
 ## Appendix: prototypes
 
