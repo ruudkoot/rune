@@ -1651,13 +1651,14 @@ scale-nightly`) holds the compiler to time linear in a datatype's
 constructors and a match's arms, stage by stage, by counts rather than
 times ([plans/performance/big-adts.md](plans/performance/big-adts.md), M1
 and D1). Its programs are `bin/rune-generate adt SHAPE N live`
-(`tools/generate/adt.sml`): fourteen shapes of a datatype of N
+(`tools/generate/adt.sml`): fifteen shapes of a datatype of N
 constructors -- the declaration alone, a function naming each, the same of
 constructors of `int`, the inverses on N int and string constants,
 polymorphic `=`, the datatype in a signature and a functor, a two-column
 match, a list literal, a match missing its last arm, one naming every
-fifth, half nullary and half not, and a functor's parameter with
-constructors of an abstract type -- each in its live form, whose value
+fifth, half nullary and half not, a functor's parameter with
+constructors of an abstract type, and a function of pairs whose first is a
+variable in every clause (`wildfirst`) -- each in its live form, whose value
 comes from the command line, so that no optimisation folds the match away
 before Lower and Registers.
 

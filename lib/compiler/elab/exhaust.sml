@@ -10,10 +10,13 @@
    a match whose rules name N constructors or constants in their first
    column is checked in steps that grow with N, not N^2; a first column of
    a tuple or a record is spread into its fields first (spread, below), so
-   that the index is of the first field's heads. A match is bounded
-   by --match-work steps of the work done (a step a call, a row indexed, a
-   row made and a pattern reduced), since usefulness is still exponential in
-   the columns at worst. *)
+   that the index is of the first field's heads. Where that column is a
+   wildcard or a variable in the rules before a rule, the rule is checked
+   in their default matrix, whose index is kept as rules are added (a
+   column of variables in every rule: steps that grow with the rules, not
+   their square). A match is bounded by --match-work steps of the work done
+   (a step a call, a row indexed, a row made and a pattern reduced), since
+   usefulness is still exponential in the columns at worst. *)
 structure Exhaust =
 struct
   open Ast
@@ -235,26 +238,53 @@ struct
     | q1 :: qs =>
         (case headOf q1 of
            SOME h => useful (specialize (h, rows), subpats q1 @ qs)
-         | NONE => usefulWildcard (indexOf rows, qs)))
+         | NONE => let val index = indexOf rows in usefulWildcard (index, qs, fn qs => useful (defaultIn index, qs)) end))
 
   (* Is a wildcard followed by qs useful with respect to the rows indexed:
      under some head, where the heads are the whole signature, or else in the
-     default matrix. *)
-  and usefulWildcard (index : index, qs : spat list) : bool =
+     default matrix, which inDefault asks. *)
+  and usefulWildcard (index : index, qs : spat list, inDefault : spat list -> bool) : bool =
     let val hs = headsOf index
     in
       if complete hs then List.exists (fn h => useful (specializeIn (h, index), anys (arity h) @ qs)) hs
-      else useful (defaultIn index, qs)
+      else inDefault qs
     end
 
-  (* useful of the rows indexed (the rules before a rule, in checkRedundant) *)
-  fun usefulIn (index : index, q : spat list) : bool =
+  (* The rows of the rules before a rule (checkRedundant): their index, and
+     the same of their default matrix -- the rows that begin with a
+     wildcard, without it -- given the wildcard rows indexed since a rule
+     was last checked in it (`given`, the number of rows indexed then), so
+     that a rule checked there costs the rows of its own heads in the next
+     column and the rows added since, not a default matrix made again of
+     every row before it (big-adts F2). A row given is a row made and a
+     row indexed, as defaultIn's and indexOf's are. *)
+  datatype earlier = Earlier of {index : index ref, default : earlier option ref, given : int ref}
+
+  fun noRows () : earlier = Earlier {index = ref emptyIndex, default = ref NONE, given = ref 0}
+
+  fun addEarlier (Earlier {index, ...} : earlier, row : spat list) : unit = index := addRow (row, !index)
+
+  fun defaultOf (Earlier {index, default, given} : earlier) : earlier =
+    let
+      val d = case !default of SOME d => d | NONE => let val d = noRows () in default := SOME d; d end
+      (* the wildcard rows indexed since, earliest first *)
+      fun since ((i, row) :: rest, acc) = if i >= !given then since (rest, row :: acc) else acc
+        | since ([], acc) = acc
+    in
+      List.app (fn _ :: rest => (step (); addEarlier (d, rest)) | [] => Error.bug "exhaust: an indexed row without a column")
+               (since (#wild (!index), []));
+      given := #next (!index);
+      d
+    end
+
+  (* useful of the rows of the rules before a rule *)
+  fun usefulIn (e as Earlier {index, ...} : earlier, q : spat list) : bool =
     (step (); case q of
-      [] => #next index = 0
+      [] => #next (!index) = 0
     | q1 :: qs =>
         (case headOf q1 of
-           SOME h => useful (specializeIn (h, index), subpats q1 @ qs)
-         | NONE => usefulWildcard (index, qs)))
+           SOME h => useful (specializeIn (h, !index), subpats q1 @ qs)
+         | NONE => usefulWildcard (!index, qs, fn qs => usefulIn (defaultOf e, qs))))
 
   (* A constructor of the same datatype that does not occur among the heads:
      the first in the order of the datatype's constructors. *)
@@ -372,16 +402,18 @@ struct
   fun columns (ks : int list, n : int) : int = List.foldl (fn (k, n) => n + k - 1) n ks
 
   (* A rule is redundant when none of its rows is useful with respect to the
-     rows of the rules before it, which an index holds, a rule added after it
-     is checked. *)
+     rows of the rules before it (earlier), a rule added after it is
+     checked. *)
   fun checkRedundant (rules : spat list list list, spans : Source.span list) : unit =
     let
-      fun go (_, [], _) = ()
-        | go (index, rows :: rest, sp :: sps) =
-          (if List.exists (fn row => usefulIn (index, row)) rows then () else Error.warn (sp, "redundant match rule");
-           go (List.foldl addRow index rows, rest, sps))
+      val prior = noRows ()
+      fun go ([], _) = ()
+        | go (rows :: rest, sp :: sps) =
+          (if List.exists (fn row => usefulIn (prior, row)) rows then () else Error.warn (sp, "redundant match rule");
+           List.app (fn row => addEarlier (prior, row)) rows;
+           go (rest, sps))
         | go _ = ()
-    in go (emptyIndex, rules, spans) end
+    in go (rules, spans) end
 
   (* A match of rules (fn, case: exhaustive and irredundant; handle: irredundant only). *)
   fun checkMatch (pats : pat list, sp : Source.span, exhaustive : bool) : unit =

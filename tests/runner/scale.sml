@@ -44,7 +44,7 @@ struct
   open Sh
 
   val shapes = ["decl", "fn", "args", "ofint", "ofstring", "eq", "eqargs", "sig", "sigopen", "pair", "list", "missing",
-                "sparse", "mixed"]
+                "sparse", "mixed", "wildfirst"]
 
   (* rhc's shapes, each the generator's shape and options for it, and its
      paths: rhc's levels *)
@@ -155,6 +155,7 @@ struct
       | "missing" => "C0C0"
       | "sparse" => i (2 * k5)
       | "mixed" => i (2 * (1 + last))
+      | "wildfirst" => i (2 * (1 + last))
       | _ => raise Fail ("scale: no shape " ^ shape)
     end
   (* and run with arguments, as in the REPL, whose arguments the program
@@ -175,6 +176,7 @@ struct
     | "missing" => "C1C1"
     | "sparse" => "0"
     | "mixed" => "0"
+    | "wildfirst" => "2"
     | _ => raise Fail ("scale: no shape " ^ shape)
 
   (* ---- one compile, measured ---- *)
