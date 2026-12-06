@@ -25,8 +25,8 @@ the two checker defects found at the pin, by the owner's word. Six change Rune: 
 D26's White_Space table, D27's three FFI changes, D29's address family and D37's rank-N types in Mid. On 2026-12-06
 the owner added the big-adts roadmap's hand-over of rhc's front end, which is linear neither in a datatype's
 constructors nor in a function's clauses: M31, on master merged into this branch. Its fixes that keep every output
-need no decision; the three that move bytecode, with rhc's own bar on constructor tags, are D42, recommended and
-waiting for the owner's word, the one thing open with the owner.**
+need no decision; the three that move bytecode, with rhc's own bar on constructor tags, are D42, which the owner
+took as recommended the same day. Nothing is open with the owner.**
 
 - **The 2010 language is front-end work.** Pattern guards, empty data declarations, DoAndIfThenElse, n+k removed,
   relaxed dependency analysis, `foreign` reserved, hierarchical names and the LANGUAGE pre-scan were prototyped in 350
@@ -104,7 +104,8 @@ and D13b, D23, D32 and D38, whose records take what the Report's sources show, a
 2. **The big-adts hand-over.** The big-adts roadmap (`docs/plans/performance/big-adts.md`), merged into master by PR
    #100 at `778e32b69`, made the shared Mid and back end linear and left rhc's front end to this campaign: its
    *Appendix: rhc's front end*, brought up to date in *After big-adts: the hand-over to the haskell2010 campaign*,
-   twelve sites, each with a fix. M31 does that work once master is merged into `haskell2010`; D42 holds its choices.
+   twelve sites, each with a fix. M31 does that work once master is merged into `haskell2010`; D42 holds its choices,
+   which the owner took as recommended the same day ("d42 as recommended, go").
 
 **Where it departs from the brief** (*What the brief gets wrong*): the library is per program and an edition pragma
 sets one module's rules (D1, D2); the default flips at G3, on the 2010 Report's exit, not when the extensions are done
@@ -141,7 +142,7 @@ What it rests on:
 
 Decided on 2026-11-24; G0 passed; no milestone started. The decisions are in the table at the head of *Decisions*,
 every one taken, and the owner answered the questions they left the same day (above). Amended on 2026-12-06 (above):
-D8 re-decided, M30 and M31 added, and D42, M31's choices, waiting for the owner's word.
+D8 re-decided, M30 and M31 added, and D42, M31's choices, decided as recommended the same day.
 
 | Milestone | Track | Size | Rests on | Status |
 |---|---|---|---|---|
@@ -175,7 +176,7 @@ D8 re-decided, M30 and M31 added, and D42, M31's choices, waiting for the owner'
 | M28. The default flip | D | S | D3 | not started |
 | M29. Retire | D | S | | not started |
 | M30. `--names` removed; the least fixpoint recorded as rhc's reading | M | S | D8 (re-decided 2026-12-06) | not started |
-| M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 (open) | not started |
+| M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | not started |
 
 Gates: G0, the owner's decisions; G1, a 2010 hello with a pattern guard on the interpreter and the VM from the 2010
 snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; and the standing gate on 98 mode's
@@ -426,6 +427,10 @@ The owner amended the roadmap on 2026-12-06, before the implementation went on, 
 > before we proceed we need to amend/extend the roadmap with two items: 1) as --names=greatest leaks names into libraries it is unsound. record our reading as the least fixpoint and remove --name=greatest option from rhc completely (both for haskell98 and haskell2010) 2) the big-adts roadmap has been merged into master. it left you the work to do on the rhc front in the appendix of the docs/plans/performance/big-adts.md roadmap
 
 The first is D8's re-decision and M30; the second is M31 and D42 (*Amended by the owner*, at the head).
+
+The owner took D42 the same day, and the implementation went on, in this message:
+
+> d42 as recommended, go
 
 ## What the brief gets wrong, leaves open, or makes dangerous
 
@@ -6504,7 +6509,7 @@ two checker defects are fixed, so their programs are refused in 98 mode (M18). T
 D21's and D22's primitives, D26's table and D37's rank-N Mid, hold SML's bytes and budgets but for the fingerprint's
 word. By the owner's items of 2026-12-06: D8 removes `--names` from rhc in both modes, which moves no program compiled
 without it (M30); master's big-adts work, merged in M31's first part, moves rhc's bytecode in both modes by its shared
-passes, and neither its output nor its Core; and D42, once the owner takes it, moves the Core and bytecode of the
+passes, and neither its output nor its Core; and D42, decided as recommended, moves the Core and bytecode of the
 matches and derived instances its record names, never an output (M31).
 
 **From the tree.** This roadmap was written against `haskell98` at `75ed95861`, and its citations stay there. The
@@ -6612,9 +6617,8 @@ so marked leaves `--language=haskell98` as it is at `75ed95861`, held by M3. "Th
 needed a judgement rather than evidence: a reading of a text, a change to 98 mode, a departure from the brief, Rune's
 model, or a choice its section left to the owner. The columns Rune and Changes 98 mode are of the decided option. On
 2026-12-06 the owner re-decided D8, removing `--names=greatest` from rhc (its row and the end of its section), and
-added the big-adts hand-over, whose choices are D42, a forty-second decision, recommended and waiting for the owner's
-word: its row gives the recommendation where the others give the decision, and its Changes 98 mode is the
-recommendation's.
+added the big-adts hand-over, whose choices are D42, a forty-second decision, which the owner took as recommended the
+same day.
 
 | | Decision | Group | Recommended | Decided (2026-11-24) | Rune | Changes 98 mode | The owner's call |
 |---|---|---|---|---|---|---|---|
@@ -6662,7 +6666,7 @@ recommendation's.
 | D39 | Oracle policy | Testing | GHC 9.14.1's source the record; 9.4.7 with E8's shim; MicroHs for acceptance only | A, as recommended | none | no | no |
 | D40 | Corpus and filter | Testing | E8's filter as built; Hackage compile-only | **B: CPP without `#include` admitted to the oracles once M20 lands** | none | no | no |
 | D41 | Budget, HsLint parity | Testing | rows shared by clause id in `make check`, the rest nightly; HsLint budgeted at the checker's cost per type feature | A, with (i), as recommended; T5's HsLint after Serrano et al. 2020 section 4 | none | no | no |
-| D42 | rhc's front end on big datatypes (big-adts' hand-over) | Performance | A in all four: (a) at `-O1` a run of constructor clauses one case (site 2); (b) an enumeration's Eq, Ord, Enum and Ix by tags (site 9); (c) the inline cap bounded per body or by size (site 12); (d) a boxed constructor past position 65,535 refused by rhc | **open: the owner's word** (added 2026-12-06) | none | yes: the Core, `--dump-derived` and bytecode of the matches and derived instances it reaches, in both modes; no output | yes: it moves 98 mode's bytes |
+| D42 | rhc's front end on big datatypes (big-adts' hand-over) | Performance | A in all four: (a) at `-O1` a run of constructor clauses one case (site 2); (b) an enumeration's Eq, Ord, Enum and Ix by tags (site 9); (c) the inline cap bounded per body or by size (site 12); (d) a boxed constructor past position 65,535 refused by rhc | A in all four, as recommended (2026-12-06) | none | yes: the Core, `--dump-derived` and bytecode of the matches and derived instances it reaches, in both modes; no output | yes: it moves 98 mode's bytes |
 
 ### Modes
 
@@ -9712,8 +9716,10 @@ long, which the run time pays and, once site 1 is linear, the compile hardly doe
 **What would reopen it.** A program whose output moves under (a) or (b), which is a defect; a 98 program past the cap
 of (c) whose output moves; a real datatype with more than 65,535 constructors with fields, for (d).
 
-**Open: the owner's word** (added 2026-12-06). M31's first two parts, the merge and the sites that keep every output,
-do not wait for it.
+**Decided (owner, 2026-12-06).** A in all four, as recommended: "d42 as recommended, go". At `-O1` a run of
+constructor clauses is one case; an enumeration's derived Eq, Ord, Enum and Ix go by tags; the inline cap is bounded
+per inlined body or by the declaration's size, whichever M31 measures better; and rhc refuses a constructor with fields
+past position 65,535. Each moves 98 mode's Core and bytecode as its option says and never an output (M31c).
 
 ## The milestones
 
@@ -9782,7 +9788,7 @@ G2   the 2010 Report (M1 to M16)
 
 added on 2026-12-06, gating neither G2 nor G3
   M    after M5: M30 --names removed, the least fixpoint a reading
-  B    M31a master merged into haskell2010 -> M31b the sites that keep every output -> M31c D42's, on the owner's word
+  B    M31a master merged into haskell2010 -> M31b the sites that keep every output -> M31c D42's
 ```
 
 **G0 passed on 2026-11-24** (*Gates*): every decision is taken, and the owner answered the same day the eight questions
@@ -9847,8 +9853,9 @@ below T6, whatever its recommendation, at most 42.6%, through T6 59.2%, T7 85.2%
 **The owner's two items of 2026-12-06.** M30 is small and follows M5, which holds the same files (`src/rhc/syntax.sml`,
 `language.sml`); it may land any time after. M31 starts with master merged into `haskell2010` (M31a), the lead's merge,
 after which every branch of the campaign merges `haskell2010` once: Z's M26, on Mid, Lower and MidLint, meets big-adts'
-datatype facts (its M5) and lints (its M8) there. M31b's sites keep every output and wait for nothing else; M31c waits
-for D42. Neither milestone gates G2 or G3, and both pass the standing gate.
+datatype facts (its M5) and lints (its M8) there. M31b's sites keep every output and wait for nothing else; M31c, D42's
+moves, follows M31b, so that each part's moves are measured on their own. Neither milestone gates G2 or G3, and both
+pass the standing gate.
 
 ### M1. The 2010 clause table and its enforcement per edition (T; M, 5,259 rows of data and about 300 lines [estimate]; at once)
 
@@ -9978,7 +9985,7 @@ for D42. Neither milestone gates G2 or G3, and both pass the standing gate.
     program meets (M7); D13a's `genericLength` and the two checker defects' fixes, which refuse their programs (both
     M18); D6's printed pragmas. Added on 2026-12-06: D8's removal of `--names`, whose fixtures' `greatest.names` and
     jobs go (M30); master's shared passes, merged in M31a, which move bytes and fingerprints in both modes and no
-    output or Core; and D42's moves, once the owner takes it (M31c).
+    output or Core; and D42's moves (M31c).
   - E3's six scripts (131 lines of shell) and E4's `dualrhc.sh` do not land (`tests/runner/migration.sml:2,10`).
 * **Starts from:** `results/E3/scripts/` (`sweep-lang.sh`, `compare.sh`, `corpus-run.sh`, `rhc-capture.sh`,
   `errors98.sh`, `views.sh`), `results/E4/lang_bytes.sh`, `dualrhc.sh`.
@@ -10988,7 +10995,7 @@ for D42. Neither milestone gates G2 or G3, and both pass the standing gate.
   - M3's check holds, nothing moved but the removed fixtures' jobs and D8's settings line, and M3b's manifest holds.
 * **Size:** about 100 lines of SML removed and 20 written [estimate]; a reading, a row in each table, a program.
 
-### M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over (B; M, about 500 to 700 lines [estimate]; M31a at once, M31b after it, M31c on the owner's word)
+### M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over (B; M, about 500 to 700 lines [estimate]; M31a at once, M31b after it, M31c after M31b)
 
 * **Why:** the owner, 2026-12-06: "the big-adts roadmap has been merged into master. it left you the work to do on the
   rhc front in the appendix of the docs/plans/performance/big-adts.md roadmap". After big-adts, rhc's front end is
@@ -11011,7 +11018,7 @@ for D42. Neither milestone gates G2 or G3, and both pass the standing gate.
     ones, each to the hand-over's fix on the tree of the day; rhc takes `--pass-stats=count`, with `Pass.allocated`
     set in `src/main/rhc-main.sml` (the hand-over's `rhc-count.patch`, made permanent); and CoreLint a stage of its own
     in `--pass-stats`, or a `Pass.checkAt` check, so that its count is no remainder.
-  - **M31c, D42 as the owner takes it:** (a) a run of constructor clauses one case at `-O1`; (b) an enumeration's
+  - **M31c, D42's A in all four:** (a) a run of constructor clauses one case at `-O1`; (b) an enumeration's
     derived Eq, Ord, Enum and Ix by tags, the two Core primitives in Core, CoreLint, Core's interpreter, Core to Mid
     and HsLint; (c) the cap's bound; (d) rhc's refusal past 65,535, with a generated program in `tests/hs/errors`.
     None touches a clause of either table: these are an implementation's choices [read].
@@ -11023,7 +11030,7 @@ for D42. Neither milestone gates G2 or G3, and both pass the standing gate.
 * **Starts from:** big-adts' *Appendix: rhc's front end* and *After big-adts* on master, with the reproducers and
   `rhc-count.patch` in `~/.cache/claude-rune-drafts/big-adts/impl/m11/rhc/` and E5's scripts in `results/E5/` of the
   same drafts. Their `file:line` are of `9c6e065e2` and are read again on the tree of the day.
-* **Rests on:** M31a and M31b, the standing gate alone; M31c, D42 (open: the owner's word).
+* **Rests on:** M31a and M31b, the standing gate alone; M31c, D42, decided as recommended (2026-12-06).
 * **Done when:**
   - M31a: `make check` on the merge; M3's check against its first parent with only the bytes' and fingerprints'
     lines; the scaling guard as master has it;
@@ -11038,8 +11045,8 @@ for D42. Neither milestone gates G2 or G3, and both pass the standing gate.
 
 **G0: the owner's decisions.** Passed on 2026-11-24 (*The request*): every decision D1 to D41 is taken and recorded
 in its section and in the table at the head of *Decisions*, and no milestone's **Rests on** names an item still open.
-On 2026-12-06 the owner re-decided D8 (M30) and added the big-adts hand-over, whose D42 is open: G0 holds for every
-milestone but M31c, which waits for D42.
+On 2026-12-06 the owner re-decided D8 (M30) and added the big-adts hand-over, taking its D42 as recommended the same
+day: G0 holds for every milestone.
 What the owner decided against the recommendation, with the milestone each changes:
 - D11's B, hints in 98 modules too (M5);
 - D14's C, the guard's test in the tree at `-O2`, A the oracle (M8);
@@ -11127,7 +11134,7 @@ a decision says otherwise, and that decision says by how much.
   arithmetic, and its `-O2` bytes where cheap eagerness newly applies; and D6's printed pragmas. D25's move of the
   runtime layer, split where the editions differ, moves no 98 byte (M12). Added on 2026-12-06: M30's removal of
   `--names` under D8, which moves no program compiled without it; M31a's merge of master, big-adts' shared passes
-  moving bytes and fingerprints in both modes and no output or Core; and M31c's moves under D42, once decided.
+  moving bytes and fingerprints in both modes and no output or Core; and M31c's moves under D42.
 - **Budgets:** `make perf-check`'s SML budgets and `tests/hs/perf`'s ratio budgets; none is re-based to let a change of
   this roadmap pass unless a decision gives the figure.
 - **SML's bytes:** a change to Rune (M11's `int` primitives, D21's and D22's, M7's White_Space table, M15's G02, G06 and
@@ -11379,8 +11386,8 @@ otherwise, and that decision says by how much. As the 98 roadmap's gate does for
   byte (M12). The pre-scan reads only edition names in a 98 module (D6), and a file that names `Haskell2010` is read as
   2010; no test or run-set program names it (E3). By the owner's items of 2026-12-06: D8's removal of `--names`, whose
   `greatest.names` fixtures go and which moves no program compiled without it (M30); master's shared passes, merged
-  in M31a, moving bytecode in both modes and no output or Core; and D42's moves of Core and bytecode, once the owner
-  takes it, by output held (M31c).
+  in M31a, moving bytecode in both modes and no output or Core; and D42's moves of Core and bytecode, by output held
+  (M31c).
 - **Scaling** (M31): the scaling guard of the big-adts roadmap (`tests/scale/`, `docs/testing.md`'s *The scaling
   guard*) holds rhc's front end as it holds the shared stages, from the front end's first stage at `-O1` and `-O2`,
   CoreLint included, on the hand-over's shapes; rhc takes `--pass-stats=count` for it.
@@ -11615,7 +11622,7 @@ row: SML's bytes and budgets hold unless the row's decision says by how much.
   lines, D21's wrapping `Int` and D8's re-pinned test, and D25 shares 98's runtime layer with 2010's, split where the
   editions differ; by the owner's answers of 2026-11-24, D26's lexer reads White_Space in 98 modules too (M7), and M18
   fixes the two checker defects. Each moves only what its record names, and a change that moves more has a defect behind
-  it. By the owner's items of 2026-12-06, D8 removes `--names` (M30), and D42, if taken, moves the Core and bytecode
+  it. By the owner's items of 2026-12-06, D8 removes `--names` (M30), and D42 moves the Core and bytecode
   of most 98 programs that match on constructors or derive, by output alone (M31c).
 - **Master merged mid-campaign (M31a).** Big-adts' 176 commits conflict with this branch in 14 files, the instruction
   set's among them, where M11a's primitives meet big-adts' M9; its shared passes move every rhc bytecode, so M3's
