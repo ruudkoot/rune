@@ -1072,8 +1072,7 @@ struct
                       case M.find (!E.methods, T.idKey (hd (bound b))) of
                         SOME (m as {class = c, ...}) =>
                           if T.idEq (c, class) then
-                            method (module, b, methodInInstance (m, heads, context, arity, kinds,
-                                                                 C.isMatching class orelse deferringIn module))
+                            method (module, b, methodInInstance (m, heads, context, arity, kinds, C.isMatching class))
                           else refuse (bindSpan b, "`" ^ plain (hd (bound b)) ^ "` is not a method of `" ^
                                                    plain class ^ "`")
                       | NONE => refuse (bindSpan b, "`" ^ plain (hd (bound b)) ^ "` is not a method of `" ^

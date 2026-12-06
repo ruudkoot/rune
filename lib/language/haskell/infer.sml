@@ -2460,7 +2460,12 @@ struct
                    val (rigids, params) = instanceEvidence (span, i, names)
                    val headTys = List.map (fn t => T.substGen (rigids, t)) (#head i)
                  in
-                   selfGivens := (if byMatching (h, cls) then
+                   (* GHC's Note [Subtle interaction of recursion and overlap]
+                      (tc176): where the class's instances may overlap, the
+                      instance's own head is given in its methods; not where
+                      the module's features alone match them, so that a
+                      program of Haskell 98 keeps its code under them *)
+                   selfGivens := (if C.byMatching (#classes (!genv), cls) then
                                     [({cls = cls, tys = headTys},
                                       IInst (#id i, rigids, List.map (fn (n, _) => ref (Solved (IParam n))) params))]
                                   else []);
