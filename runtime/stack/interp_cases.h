@@ -240,7 +240,7 @@ CASE(JUMP) {
     TRACE(OP_JUMP, a, 0);
     pc += 5;
     count++;
-    if ((uint32_t)a < PC) { POLL(); }   /* a jump back is a loop's */
+    if ((uint32_t)a < PC) { POLL_BACK(); }   /* a jump back is a loop's */
     JUMP_TO(a);
     NEXT;
 }
@@ -575,5 +575,37 @@ CASE(TAILCALLN) {
     memmove(slot, from, (size_t)n * sizeof(Value));
     for (uint32_t i = (uint32_t)n; i < fn->nlocals; i++) slot[i] = mk_unit();
     ENTER(slot, fn);
+    NEXT;
+}
+CASE(SWITCHINT) {
+    int32_t a = read_i32(code + pc + 1);
+    int32_t b = read_i32(code + pc + 5);
+    TRACE(OP_SWITCHINT, a, b);
+    pc += 9;
+    count++;
+    /* the JUMPs are a table, which the loader has checked; each is
+       5 bytes, its target after its opcode; a value below b is far
+       above n, unsigned */
+    Value v = POP();
+    if (!val_is(v, T_INT)) FATAL("SWITCHINT on non-int");
+    uint64_t i = (uint64_t)val_int(v) - (uint64_t)(int64_t)b;
+    if (i < (uint64_t)(uint32_t)a) JUMP_TO(read_i32(code + PC + 5 * (uint32_t)i + 1));
+    else JUMP_TO(PC + 5 * (uint32_t)a);
+    NEXT;
+}
+CASE(SWITCHWORD) {
+    int32_t a = read_i32(code + pc + 1);
+    int32_t b = read_i32(code + pc + 5);
+    TRACE(OP_SWITCHWORD, a, b);
+    pc += 9;
+    count++;
+    /* the JUMPs are a table, which the loader has checked; each is
+       5 bytes, its target after its opcode; a word below b is far
+       above n */
+    Value v = POP();
+    if (!val_is(v, T_WORD)) FATAL("SWITCHWORD on non-word");
+    uint64_t i = val_word(v) - (uint64_t)(int64_t)b;
+    if (i < (uint64_t)(uint32_t)a) JUMP_TO(read_i32(code + PC + 5 * (uint32_t)i + 1));
+    else JUMP_TO(PC + 5 * (uint32_t)a);
     NEXT;
 }

@@ -83,12 +83,16 @@ translation of each top-level declaration's types (`Types.startWorkOn`,
 around each declaration in `Translate.transTopDecs`): `Types.prune`,
 which the conversion calls on every node, spends a step, and running out is
 the compile error `type translation exceeds N steps` at the declaration.
-The compiler's own sources need at most about 58000 steps for a
-declaration's inference, and no more for its translation. The largest
-declaration met so far is the signature `BASIS_EXTRA` of MLton's Basis
-Library, which `xc2:mlton` compiles (`tests/basis/xc2`): some 21 million
-steps of inference. The default of 50000000 leaves it a margin of about 2.4
-times, which is why the default was raised from 10000000. An exponential
+On 2026-10-09 the compiler's own sources needed at most about 58000 steps
+for a declaration's inference, and the largest declaration met was the
+signature `BASIS_EXTRA` of MLton's Basis Library, which `xc2:mlton`
+compiles (`tests/basis/xc2`): some 21 million steps of inference, which is
+why the default was raised from 10000000. Since performance M2 (sharing and
+`where` in one realisation) `BASIS_EXTRA` takes 130,740 steps; on 2026-11-28
+the largest declaration in the repository was MLton's
+`codegen/x86-codegen/x86-codegen.fun` (one of its 606 files) at 16,066,398,
+a margin of 3.1, and the compiler's at most 441,609 (lifting-limits.md, E3),
+so nothing passes `--type-work` any more. An exponential
 program then compiles up to 22 applications (5 s, 350 MB) and is refused
 from 23 (in about 9 s, at 690 MB); with 10000000 it was refused from 21
 (measured on 2026-10-09 on a loaded machine: 2 to 3 s, 150 MB).

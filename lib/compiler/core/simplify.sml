@@ -54,12 +54,18 @@ struct
      What a rewrite makes is added to the census of the round (censusInto),
      rather than a census taken again of all around it, which is quadratic
      where a function has many calls inlined: a use counted more than there
-     is only keeps what could go, but every one there is must be counted. *)
-  type census = {vars : int IntTable.table, labels : int IntTable.table}
+     is only keeps what could go, but every one there is must be counted.
+     Its counts of what is still to be simplified are exact (exact) until a
+     rewrite counts a part of it again (knownBool, knownCon, flattenJoin):
+     while they are, a function put where it is called once (inlineCall) is
+     simplified with this census, what it adds counted in it, not with a
+     census of all after the call, which a chain of such functions would
+     take again at each (big-adts). *)
+  type census = {vars : int IntTable.table, labels : int IntTable.table, exact : bool ref}
 
   fun bump (t, k) = IntTable.bump (t, k)
 
-  fun censusInto (c as {vars, labels} : census, e : exp) : unit =
+  fun censusInto (c as {vars, labels, ...} : census, e : exp) : unit =
     let
       fun atom a = case a of Var (x, _) => bump (vars, x) | _ => ()
       fun rhs r = appAtomsOfRhs atom r
@@ -80,7 +86,7 @@ struct
     end
 
   fun census (e : exp) : census =
-    let val c = {vars = IntTable.table 64, labels = IntTable.table 16}
+    let val c = {vars = IntTable.table 64, labels = IntTable.table 16, exact = ref true}
     in censusInto (c, e); c end
 
   (* The uses of atoms that are no longer there. *)
@@ -205,8 +211,22 @@ struct
      datatype's (tagLeft). A Case is the one test that sets a fact: an If
      tests a bool, and ToMid and rhc make a test of a tag a Case. A
      variable is a stamp, bound once, so a fact holds wherever it is set,
-     and is taken away after (knowing). *)
-  datatype tagFact = TagIs of int | TagNot of int list
+     and is taken away after (knowing). The tags it has not are a set, with
+     their number, made where a Case of it asks (whenAsked): along a chain
+     of Cases of it, a tag each (MatchComp by backtracking), each Case asks
+     it and adds to it in the set's height, not in the length of a list; a
+     default in which no Case of it asks makes none (big-adts). *)
+  type tagSet = {tags : unit IntMap.map, size : int}
+  val noTags : tagSet = {tags = IntMap.empty, size = 0}
+  fun hasTag ({tags, ...} : tagSet, t : int) : bool = IntMap.member (tags, t)
+  fun addTag (t : int, s as {tags, size} : tagSet) : tagSet =
+    if IntMap.member (tags, t) then s else {tags = IntMap.insert (tags, t, ()), size = size + 1}
+  fun tagSetOf (ts : int list) : tagSet = List.foldl addTag noTags ts
+  (* what f gives, worked out the first time it is asked *)
+  fun whenAsked (f : unit -> 'a) : unit -> 'a =
+    let val r = ref NONE
+    in fn () => case !r of SOME v => v | NONE => let val v = f () in r := SOME v; v end end
+  datatype tagFact = TagIs of int | TagNot of unit -> tagSet
   val tagFacts : tagFact IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Simplify.tagFacts", tagFacts)
   fun knowing (key : var option, fact : tagFact) (f : unit -> 'a) : 'a =
@@ -215,6 +235,14 @@ struct
     | SOME x =>
         let val saved = !tagFacts
         in tagFacts := IntMap.insert (saved, x, fact); (f () before tagFacts := saved) handle e => (tagFacts := saved; raise e) end
+  (* The tags of the arms of the last Case of a variable simp made (kept,
+     the one place that makes one), worked out where asked, once: a Case
+     whose default's simp just gave a Case of the same variable, past
+     Marks, takes that one's arms without a search of them (big-adts). It
+     is that Case: each branch of simp that gives what another simp gives
+     does nothing after it. *)
+  val lastCase : (unit -> tagSet) option ref = ref NONE
+  val () = CompilerState.cellRoot ("Simplify.lastCase", lastCase)
 
   (* ---- the rewriting ---- *)
 
@@ -246,8 +274,8 @@ struct
       Ty.Con (stamp, _, _) =>
         List.exists (fn c => stamp = #stamp c) [Types.intTycon, Types.wordTycon, Types.charTycon, Types.boolTycon]
         orelse (case Ty.datatypeOf stamp of
-                  SOME {cons = cons as _ :: _, ...} => List.all (fn (_, _, arg) => not (isSome arg)) cons
-                | _ => false)
+                  SOME {cons, withArg, ...} => Vector.length cons > 0 andalso not withArg
+                | NONE => false)
     | _ => false
 
   (* Whether a type's values are compared by identity: a ref, an array,
@@ -325,13 +353,23 @@ struct
     case Ty.view t of
       Ty.Con (stamp, _, args) =>
         (case Ty.datatypeOf stamp of
-           SOME {params, cons = cons as _ :: _} =>
-             if List.length params <> List.length args then NONE
+           SOME (info as {params, cons, ...}) =>
+             if Vector.length cons = 0 orelse List.length params <> List.length args then NONE
              else
                let val s = ListPair.foldl (fn (p, a, m) => IntMap.insert (m, p, a)) IntMap.empty (params, args)
-               in SOME (List.map (fn (tag, _, arg) => (tag, Option.map (Ty.subst s) arg)) cons) end
-         | _ => NONE)
+               in SOME (List.map (fn (tag, _, arg) => (tag, Option.map (Ty.subst s) arg)) (Ty.consOf info)) end
+         | NONE => NONE)
     | _ => NONE
+
+  (* Whether consAt gives the constructors of t, without making them: what
+     eqKindOf asks at each `=` *)
+  fun hasConsAt (t : Ty.ty) : bool =
+    case Ty.view t of
+      Ty.Con (stamp, _, args) =>
+        (case Ty.datatypeOf stamp of
+           SOME {params, cons, ...} => Vector.length cons > 0 andalso List.length params = List.length args
+         | NONE => false)
+    | _ => false
 
   datatype eqKind = EqPrim of string | EqTrue | EqFun | EqTuple of Ty.ty list
 
@@ -355,7 +393,7 @@ struct
          (* a function of = for each type: past eqBound, the runtime's walk,
             since a datatype whose constructors name it at a bigger type
             (a non-uniform one) gives a type at each level, without end *)
-         | _ => if groundTy t andalso Ty.size t <= eqBound andalso isSome (consAt t) andalso not (openLayout t) then EqFun
+         | _ => if groundTy t andalso Ty.size t <= eqBound andalso hasConsAt t andalso not (openLayout t) then EqFun
                 else EqPrim "poly_eq")
 
   fun eqTy t = Ty.arrow (Ty.tuple [t, t], Ty.bool)
@@ -965,7 +1003,7 @@ struct
      datatype's -- an exception, a type variable -- or one whose
      constructors' layouts an argument gives (Ty.isOpen, Ty.flatOf), which
      the shapes lint leaves out too. *)
-  fun tagLeft (x : var, ts : int list, live : int list, d : exp option) : int option =
+  fun tagLeft (x : var, ts : tagSet, live : int list, d : exp option) : int option =
     case (d, live) of
       (NONE, [t]) => SOME t
     | (NONE, _) => NONE
@@ -979,9 +1017,22 @@ struct
                  else
                    (case Ty.datatypeOf stamp of
                       SOME {cons, ...} =>
-                        (case List.filter (fn (tag, _, _) => not (List.exists (fn u => u = tag) ts)) cons of
-                           [(tag, _, _)] => SOME tag
-                         | _ => NONE)
+                        (* how many of its tags ts has, by its size where
+                           they are all tags of the datatype; the one left
+                           looked for only where there is one (big-adts) *)
+                        let
+                          val n = Vector.length cons
+                          val {tags, size} = ts
+                          val inside =
+                            case (IntMap.firsti tags, IntMap.lastWhere (fn _ => true) tags) of
+                              (SOME (lo, ()), SOME hi) =>
+                                if lo >= 0 andalso hi < n then size
+                                else IntMap.foldRange (fn (_, (), k) => k + 1) 0 (0, n) tags
+                            | _ => 0
+                          fun left tag = if tag >= n then NONE else if hasTag (ts, tag) then left (tag + 1) else SOME tag
+                        in
+                          if n - inside = 1 then left 0 else NONE
+                        end
                     | NONE => NONE)
              | _ => NONE)
         | NONE => NONE
@@ -1354,7 +1405,7 @@ struct
                else keepFun (c, env, fs, body)
            | ([f], NONE, true) =>
                (case inlineCall (c, env, f, body) of
-                  SOME e => simp (census e, env, e)
+                  SOME e => simp (if !(#exact c) then c else census e, env, e)
                 | NONE => keepFun (c, env, fs, body))
            | _ => keepFun (c, env, fs, body))
     | Join (j, ps, jbody, scope) =>
@@ -1408,8 +1459,8 @@ struct
           val a = substAtom (env, a)
           val key = case a of Var (x, []) => SOME x | _ => NONE
           val fact = case key of SOME x => IntMap.find (!tagFacts, x) | NONE => NONE
-          val not' = case fact of SOME (TagNot ts) => ts | _ => []
-          val live = List.filter (fn (t, _) => not (List.exists (fn u => u = t) not')) arms
+          val not' = case fact of SOME (TagNot ts) => ts () | _ => noTags
+          val live = List.filter (fn (t, _) => not (hasTag (not', t))) arms
           val tag =
             case a of
               Con0 (tag, _) => SOME tag
@@ -1417,7 +1468,7 @@ struct
                 (case (IntTable.find (#known env, x), fact) of
                    (SOME (Made (Con (tag, _, _))), _) => SOME tag
                  | (_, SOME (TagIs tag)) => SOME tag
-                 | (_, SOME (TagNot ts)) => tagLeft (x, ts, List.map #1 live, d)
+                 | (_, SOME (TagNot _)) => tagLeft (x, not', List.map #1 live, d)
                  | _ => NONE)
             | _ => NONE
           val taken =
@@ -1428,20 +1479,42 @@ struct
              this one's arms (as Lower made one SWITCH of the tests of a
              value each in the else of the one before): its arms of tags
              this one has go, as the else of their first test is where the
-             value has another *)
+             value has another -- none, mostly, which the set of its tags
+             (lastCase) says without a search of its arms *)
           fun peel (Mark (_, e)) = peel e
             | peel e = e
           fun kept (arms, d) =
             let
               val arms = List.map (fn (t, e) => (t, knowing (key, TagIs t) (fn () => simp (c, env, e)))) arms
-              val d = Option.map (fn e => knowing (key, TagNot (not' @ List.map #1 arms)) (fn () => simp (c, env, e))) d
+              val d =
+                Option.map (fn e => knowing (key, TagNot (whenAsked (fn () => List.foldl addTag not' (List.map #1 arms))))
+                                            (fn () => simp (c, env, e))) d
+              val inner = !lastCase
+              fun made (arms, tags) =
+                (case key of SOME _ => lastCase := SOME (whenAsked tags) | NONE => ();
+                 Case (a, arms, d))
             in
               case (key, Option.map peel d) of
                 (SOME x, SOME (Case (Var (y, []), more, d'))) =>
                   if x = y andalso spend () then
-                    Case (a, arms @ List.filter (fn (t, _) => not (List.exists (fn (u, _) => u = t) arms)) more, d')
-                  else Case (a, arms, d)
-              | _ => Case (a, arms, d)
+                    let
+                      val inner = Option.map (fn tags => tags ()) inner
+                      fun others () =
+                        let val these = tagSetOf (List.map #1 arms)
+                        in List.filter (fn (t, _) => not (hasTag (these, t))) more end
+                      val arms' =
+                        case inner of
+                          SOME s =>
+                            if List.exists (fn (t, _) => hasTag (s, t)) arms then arms @ others () else arms @ more
+                        | NONE => arms @ others ()
+                    in
+                      lastCase := SOME (whenAsked (fn () => case inner of
+                                                             SOME s => List.foldl addTag s (List.map #1 arms)
+                                                           | NONE => tagSetOf (List.map #1 arms')));
+                      Case (a, arms', d')
+                    end
+                  else made (arms, fn () => tagSetOf (List.map #1 arms))
+              | _ => made (arms, fn () => tagSetOf (List.map #1 arms))
             end
         in
           case taken of
@@ -1543,7 +1616,7 @@ struct
          (M12) *)
       val () =
         if !inlining then
-          List.app (fn f => if size (#body f) <= inlineSize andalso not (usesItself f) andalso not (raises (#body f))
+          List.app (fn f => if sizeAtMost (#body f, inlineSize) andalso not (usesItself f) andalso not (raises (#body f))
                             then IntTable.insert (!inlinable, #name f, f) else ()) fs
         else ()
     in
@@ -1583,33 +1656,45 @@ struct
      then be another's. *)
   and callOnce (c : census, fs : fundef list, body : exp) : bool =
     case fs of
-      [f] => uses (c, #name f) = 1 andalso not (usesItself f) andalso calledHere (#name f, body)
+      [f] => uses (c, #name f) = 1 andalso calledHere (#name f, body) andalso not (usesItself f)
     | _ => false
 
   and usesItself (f : fundef) : bool = uses (census (#body f), #name f) > 0
 
-  (* The call of f in body: in body's own code, not a nested function's. *)
+  (* The call of f in body: in body's own code, not a nested function's.
+     callOnce asks it of an f used once, so a use of f in that code that is
+     no call is the one use, and the walk stops there: an f put in place of
+     a join point's parameter (placeJump), before the rest of a function --
+     an inlined `(==) x` before each of a chain of tests -- is not walked
+     past to the end. *)
   and calledHere (f : int, e : exp) : bool =
-    case e of
-      Let (_, _, App (Var (g, _), [_]), b) => g = f orelse calledHere (f, b)
-    | Let (_, _, _, b) => calledHere (f, b)
-    | Fun (_, b) => calledHere (f, b)
-    | Join (_, _, body, s) => calledHere (f, body) orelse calledHere (f, s)
-    | If (_, t, e) => calledHere (f, t) orelse calledHere (f, e)
-    | Handle (a, _, h) => calledHere (f, a) orelse calledHere (f, h)
-    | Return (App (Var (g, _), [_])) => g = f
-    | Mark (_, a) => calledHere (f, a)
-    | Case (_, arms, d) => List.exists (fn e => calledHere (f, e)) (caseExps (arms, d))
-    | Jump _ => false
-    | Raise _ => false
-    | Return _ => false
+    let
+      exception Other
+      fun other a = case a of Var (g, _) => g = f | _ => false
+      fun check a = if other a then raise Other else ()
+      fun go e =
+        case e of
+          Let (_, _, r as App (Var (g, _), [_]), b) => g = f orelse (appAtomsOfRhs check r; go b)
+        | Let (_, _, r, b) => (appAtomsOfRhs check r; go b)
+        | Fun (_, b) => go b
+        | Join (_, _, body, s) => go body orelse go s
+        | If (a, t, e) => (check a; go t orelse go e)
+        | Handle (a, _, h) => go a orelse go h
+        | Return (r as App (Var (g, _), [_])) => g = f orelse (appAtomsOfRhs check r; false)
+        | Mark (_, a) => go a
+        | Case (a, arms, d) => (check a; List.exists go (caseExps (arms, d)))
+        | Jump (_, xs) => (List.app check xs; false)
+        | Raise a => (check a; false)
+        | Return r => (appAtomsOfRhs check r; false)
+    in go e handle Other => false end
 
   (* The function f put where body calls it once: a call whose value goes
      on (Let) becomes a join point for what follows, which each return of f
      jumps to; a call in tail position becomes f's body. What is put in
-     place has join points and variables the census of the round does not
-     know of, so it is simplified after a census of its own -- which is
-     whole: nothing it binds is used outside it. *)
+     place has join points and variables the census c does not know of,
+     which are counted in it as they are made: it is simplified with c
+     where c's counts are exact (census), else after a census of its own --
+     which is whole: nothing it binds is used outside it. *)
   and inlineCall (c : census, env : env, f : fundef, body : exp) : exp option =
     let
       val param = case #params f of [(p, _)] => p | _ => bug "a function of other than one parameter"
@@ -1640,11 +1725,13 @@ struct
                 let
                   val j = freshStamp ()
                   val b = framed (nameOf f, p, region, false) (retyped (instance ts) (#body f))
-                  fun give r = let val v = freshStamp () in Let (v, ([], t), r, Jump (j, [Var (v, [])])) end
+                  (* the jumps and variables made here counted in c *)
+                  fun jump a = (bump (#labels c, j); Jump (j, [a]))
+                  fun give r = let val v = freshStamp () in bump (#vars c, v); Let (v, ([], t), r, jump (Var (v, []))) end
                 in
                   SOME (Join (j, [(x, t)], Mark (p, rest),
                               Let (param, ([], paramTy ts), Atom arg,
-                                   returnsTo (b, fn (Atom a) => Jump (j, [a]) | r => give r))))
+                                   returnsTo (b, fn (Atom a) => jump a | r => give r))))
                 end
             else Option.map (fn rest' => Let (x, s, App (Var (g, ts), [arg]), rest')) (place (rest, p, region))
         | Let (x, s, r, rest) => Option.map (fn rest' => Let (x, s, r, rest')) (place (rest, p, region))
@@ -1713,7 +1800,7 @@ struct
             val scope = redirect scope
             val test = If (Var (x, []), Jump (jt, []), Jump (jf, []))
           in
-            censusInto (c, scope); censusInto (c, test);
+            #exact c := false; censusInto (c, scope); censusInto (c, test);
             SOME (Join (jt, [], substVar (x, boolAtom true) t,
                         Join (jf, [], substVar (x, boolAtom false) f, Join (j, ps, test, scope))))
           end
@@ -1745,7 +1832,7 @@ struct
               | Raise _ => e
               | Return _ => e
             val scope = redirect scope
-          in censusInto (c, scope); SOME (Join (j, ps, jbody, scope)) end
+          in #exact c := false; censusInto (c, scope); SOME (Join (j, ps, jbody, scope)) end
         else NONE
     | _ => NONE
 
@@ -1760,6 +1847,22 @@ struct
     let
       (* the tuples made in scope, by their variables *)
       val made : atom list IntTable.table = IntTable.table 16
+      fun madeOf (Var (x, [])) = IntTable.find (made, x)
+        | madeOf _ = NONE
+      (* the parameters that are tuples whose fields jbody only takes, each
+         with what the jumps to j give it *)
+      val tuples = List.exists (fn (_, t) => case Ty.view t of Ty.Tuple (_ :: _) => true | _ => false) ps
+      val indexed = if tuples then ListPair.zip (List.tabulate (List.length ps, fn k => k), ps) else []
+      val candidates =
+        List.mapPartial (fn (k, (x, t)) =>
+                           case Ty.view t of
+                             Ty.Tuple (ts as _ :: _) =>
+                               (* one with a polymorphic field stays whole: a
+                                  join point's parameter is no forall *)
+                               if not (Ty.hasForall t) andalso onlySelected (x, jbody) then SOME (k, ts, ref []) else NONE
+                           | _ => NONE) indexed
+      (* one walk of scope for all of them, not one for each (big-adts):
+         the tuples made in it, and the arguments the jumps to j give each *)
       fun collect e =
         case e of
           Let (x, _, Tuple xs, b) => (IntTable.insert (made, x, xs); collect b)
@@ -1770,40 +1873,13 @@ struct
         | Handle (a, _, h) => (collect a; collect h)
         | Mark (_, a) => collect a
         | Case (_, arms, d) => List.app collect (caseExps (arms, d))
-        | Jump _ => ()
+        | Jump (j', xs) =>
+            if j' = j then List.app (fn (k, _, given) => given := List.nth (xs, k) :: !given) candidates else ()
         | Raise _ => ()
         | Return _ => ()
-      fun madeOf (Var (x, [])) = IntTable.find (made, x)
-        | madeOf _ = NONE
-      (* the arguments the jumps to j give the parameter at k *)
-      fun argsAt (k, e) : atom list =
-        case e of
-          Jump (j', xs) => if j' = j then [List.nth (xs, k)] else []
-        | Let (_, _, _, b) => argsAt (k, b)
-        | Fun (_, b) => argsAt (k, b)
-        | Join (_, _, jb, sc) => argsAt (k, jb) @ argsAt (k, sc)
-        | If (_, t, f) => argsAt (k, t) @ argsAt (k, f)
-        | Handle (a, _, h) => argsAt (k, a) @ argsAt (k, h)
-        | Mark (_, a) => argsAt (k, a)
-        | Case (_, arms, d) => List.concat (List.map (fn e => argsAt (k, e)) (caseExps (arms, d)))
-        | Raise _ => []
-        | Return _ => []
-      (* the walks only where some parameter is a tuple *)
-      val tuples = List.exists (fn (_, t) => case Ty.view t of Ty.Tuple (_ :: _) => true | _ => false) ps
-      val indexed = if tuples then ListPair.zip (List.tabulate (List.length ps, fn k => k), ps) else []
-      val () = if tuples then collect scope else ()
-      val flat =
-        if not tuples then []
-        else
-        List.mapPartial (fn (k, (x, t)) =>
-                           case Ty.view t of
-                             Ty.Tuple (ts as _ :: _) =>
-                               (* one with a polymorphic field stays whole: a
-                                  join point's parameter is no forall *)
-                               if not (Ty.hasForall t) andalso onlySelected (x, jbody)
-                                  andalso List.exists (isSome o madeOf) (argsAt (k, scope))
-                               then SOME (k, ts) else NONE
-                           | _ => NONE) indexed
+      val () = if null candidates then () else collect scope
+      val flat = List.mapPartial (fn (k, ts, given) => if List.exists (isSome o madeOf) (!given) then SOME (k, ts) else NONE)
+                                 candidates
     in
       if null flat orelse not (spend ()) then NONE
       else
@@ -1857,7 +1933,7 @@ struct
             | Return _ => e
           val scope' = redirect scope
         in
-          censusInto (c, jbody'); censusInto (c, scope');
+          #exact c := false; censusInto (c, jbody'); censusInto (c, scope');
           SOME (Join (j, ps', jbody', scope'))
         end
     end

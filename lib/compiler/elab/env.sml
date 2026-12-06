@@ -359,21 +359,22 @@ struct
   val b = generic (~2, false)
   val eqa = generic (~3, true)          (* ''a: the type of = and <> (Appendix C) *)
 
-  fun conInfo (name, tag, hasArg, siblings) : Ast.coninfo =
-    {name = name, tag = tag, hasArg = hasArg, ncons = List.length siblings, isRef = false, siblings = siblings}
+  fun conInfo (name, tag, hasArg, stamp, siblings) : Ast.coninfo =
+    {name = name, tag = tag, hasArg = hasArg, ncons = List.length siblings, isRef = false, stamp = stamp, siblings = siblings}
 
   val boolSiblings = [("false", false), ("true", false)]
   (* the list's constructors, their tags as Types.tagNames numbers them *)
   fun listSiblings () = List.map (fn n => (n, n = "::")) (listTagNames ())
   val boolCons =
-    [("false", Con {scheme = boolTy, info = conInfo ("false", 0, false, boolSiblings)}),
-     ("true", Con {scheme = boolTy, info = conInfo ("true", 1, false, boolSiblings)})]
+    [("false", Con {scheme = boolTy, info = conInfo ("false", 0, false, #stamp boolTycon, boolSiblings)}),
+     ("true", Con {scheme = boolTy, info = conInfo ("true", 1, false, #stamp boolTycon, boolSiblings)})]
   fun listConsNow () =
-    [("nil", Con {scheme = listTy a, info = conInfo ("nil", nilTag (), false, listSiblings ())}),
-     ("::", Con {scheme = TArrow (tupleTy [a, listTy a], listTy a), info = conInfo ("::", consTag (), true, listSiblings ())})]
+    [("nil", Con {scheme = listTy a, info = conInfo ("nil", nilTag (), false, #stamp listTycon, listSiblings ())}),
+     ("::", Con {scheme = TArrow (tupleTy [a, listTy a], listTy a), info = conInfo ("::", consTag (), true, #stamp listTycon, listSiblings ())})]
   val refCons =
     [("ref", Con {scheme = TArrow (a, refTy a),
-                  info = {name = "ref", tag = 0, hasArg = true, ncons = 1, isRef = true, siblings = [("ref", true)]}})]
+                  info = {name = "ref", tag = 0, hasArg = true, ncons = 1, isRef = true, stamp = #stamp refTycon,
+                          siblings = [("ref", true)]}})]
 
   val builtinExns = ["Match", "Bind", "Overflow", "Div", "Subscript", "Size", "Chr", "Domain"]
 

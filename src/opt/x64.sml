@@ -48,7 +48,8 @@ struct
   val fatalTuple = 0 val fatalCon = 1 val fatalExn = 2 val fatalEnv = 3 val fatalSelf = 4
   val fatalGlobal = 5 val fatalSelect = 6 val fatalContag = 7 val fatalJumpIfNot = 8
   val fatalJumpIf = 9 val fatalPopHandler = 10 val fatalJumpIfNotTag = 11 val fatalSwitch = 12
-  val fatalDecon = 13 val fatalFields = 14 val fatalField = 15 val fatalFieldTag = 16
+  val fatalDecon = 13 val fatalFields = 14 val fatalField = 15 val fatalFieldTag = 16 val fatalSwitchInt = 17
+  val fatalSwitchWord = 18
 
   val primNames : string vector = Vector.fromList (List.map #1 Prims.table)
   (* The description of each primitive (src/isa/prims.sml), by its number. *)
@@ -143,6 +144,13 @@ struct
            line "cmp $-1, %rcx"; line ("je " ^ slow);
            L.untagInt line L.RAX; line "cqo"; line "idiv %rcx";
            finish slow))
+      (* floor: one less where there is a remainder and the signs differ *)
+      fun floorDivide () =
+        intDivide (fn slow =>
+          (line "test %rdx, %rdx"; line ("jz " ^ l ^ "_f");
+           line "xor %rcx, %rdx"; line ("jns " ^ l ^ "_f");
+           line "dec %rax";
+           put (l ^ "_f:\n"); L.setPayInt line (sd x, L.RAX, slow)))
       (* the quotient in %rax; the remainder moved there from %rdx, which
          giving a slot its word uses *)
       fun wordDivide remainder =
@@ -163,10 +171,30 @@ struct
            line "xor %eax, %eax"; line ("jmp " ^ l ^ "_t");
            put (l ^ "_s:\n"); line (ins ^ " %cl, %rax");
            put (l ^ "_t:\n"); L.setPayWord line (sd x, L.RAX, slow)))
+      (* an int's shift by an int (the haskell2010 roadmap's D22), on the
+         payloads: a count of 64 or more, which a negative one is unsigned,
+         shifts every bit out, as one of the int's width does; the logical
+         shift shifts the int's bits read without a sign (untagWord), and
+         the arithmetic one is a logical shift inside the sign's mask; the
+         result's word keeps the int's bits *)
+      fun intShift (ins, arithmetic) =
+        SOME (fn slow =>
+          (two INT slow;
+           L.untagInt line L.RCX;
+           if ins = "shl" orelse arithmetic then L.untagInt line L.RAX else L.untagWord line L.RAX;
+           if arithmetic then (line "mov %rax, %rdx"; line "sar $63, %rdx"; line "xor %rdx, %rax") else ();
+           line "cmp $64, %rcx"; line ("jb " ^ l ^ "_s");
+           if arithmetic then line "mov $63, %ecx" else (line "xor %eax, %eax"; line ("jmp " ^ l ^ "_t"));
+           put (l ^ "_s:\n"); line (ins ^ " %cl, %rax");
+           if arithmetic then line "xor %rdx, %rax" else ();
+           put (l ^ "_t:\n"); L.setPayInt line (sd x, L.RAX, slow)))
+      (* a length of the escape (runtime/value.h, LEN_ESCAPE: rune-offsets.s)
+         is the primitive's, which reads the real one from the object's chunk *)
       fun length kind =
         SOME (fn slow =>
           (obj (y, kind) slow;
            L.loadLen line (L.RAX, L.RAX);
+           line "cmpl $LEN_ESCAPE, %eax"; line ("je " ^ slow);
            L.setImm line (sd y, L.RAX)))
     in
       case name of
@@ -176,13 +204,7 @@ struct
       | "int_neg" => unary (INT, L.intNeg, INT)
       | "int_quot" => intDivide (fn slow => L.setPayInt line (sd x, L.RAX, slow))
       | "int_rem" => intDivide (fn slow => (line "mov %rdx, %rax"; L.setPayInt line (sd x, L.RAX, slow)))
-      | "int_div" =>
-          (* floor: one less where there is a remainder and the signs differ *)
-          intDivide (fn slow =>
-            (line "test %rdx, %rdx"; line ("jz " ^ l ^ "_f");
-             line "xor %rcx, %rdx"; line ("jns " ^ l ^ "_f");
-             line "dec %rax";
-             put (l ^ "_f:\n"); L.setPayInt line (sd x, L.RAX, slow)))
+      | "int_div" => floorDivide ()
       | "int_mod" =>
           (* the sign of the divisor: the divisor added where they differ *)
           intDivide (fn slow =>
@@ -190,6 +212,22 @@ struct
              line "mov %rdx, %r8"; line "xor %rcx, %r8"; line ("jns " ^ l ^ "_f");
              line "add %rcx, %rdx";
              put (l ^ "_f:\n"); line "mov %rdx, %rax"; L.setPayInt line (sd x, L.RAX, slow)))
+        (* an int modulo its bits, and its bits (the haskell2010 roadmap's D21
+           and D22); a quotient's divisor of ~1 is the primitive's, as the
+           checked one's is *)
+      | "int_add_wrap" => arith (INT, L.intWrapAdd)
+      | "int_sub_wrap" => arith (INT, L.intWrapSub)
+      | "int_mul_wrap" => arith (INT, L.intWrapMul)
+      | "int_neg_wrap" => unary (INT, L.intWrapNeg, INT)
+      | "int_quot_wrap" => intDivide (fn slow => L.setPayInt line (sd x, L.RAX, slow))
+      | "int_div_wrap" => floorDivide ()
+      | "int_andb" => arith (INT, L.intAnd)
+      | "int_orb" => arith (INT, L.intOr)
+      | "int_xorb" => arith (INT, L.intXor)
+      | "int_notb" => unary (INT, L.intNot, INT)
+      | "int_lsl" => intShift ("shl", false)
+      | "int_lsr" => intShift ("shr", false)
+      | "int_asr" => intShift ("shr", true)
       | "int_lt" => compare (INT, "setl")
       | "int_le" => compare (INT, "setle")
       | "int_gt" => compare (INT, "setg")
@@ -400,7 +438,7 @@ struct
             opc = Opcodes.SETLOCAL orelse opc = Opcodes.SETGLOBAL orelse opc = Opcodes.SELECT
             orelse opc = Opcodes.DECON orelse opc = Opcodes.EXNCON orelse opc = Opcodes.EXNARG
             orelse opc = Opcodes.JUMPIFNOT orelse opc = Opcodes.JUMPIF orelse opc = Opcodes.JUMPIFNOTTAG
-            orelse opc = Opcodes.SWITCH
+            orelse opc = Opcodes.SWITCH orelse opc = Opcodes.SWITCHINT orelse opc = Opcodes.SWITCHWORD
             orelse opc = Opcodes.CALL orelse opc = Opcodes.TAILCALL orelse opc = Opcodes.RET
             orelse (opc = Opcodes.TUPLE andalso a > 0) orelse opc = Opcodes.CON orelse opc = Opcodes.MKEXN
             orelse (opc = Opcodes.CLOSURE andalso b > 0)
@@ -509,6 +547,29 @@ struct
                                if tail then callC ("native_tailcall", [])
                                else callC ("native_call", ["lea " ^ lab next ^ "(%rip), %rsi"]);
                                line "jmp *%rax")) :: !slows
+                end
+              (* SWITCHINT (big-adts M9) and SWITCHWORD (F3): the int, char
+                 or word less b, and a jump through the table as SWITCH's;
+                 past it where that is not below a, unsigned, so that a
+                 value below b is too. A word's payload is read as an int's:
+                 one of 2^62 or more is negative there, and as far past the
+                 table, whose keys are below 2^30. *)
+              fun switchValue fatal =
+                let
+                  val table = lab pc ^ "_table"
+                  val past = next + 5 * a
+                in
+                  L.checkImm line (rsd (h - 1), check (pc, next, fatal, 0));
+                  L.loadPayload line (L.RAX, rsd (h - 1));
+                  if b = 0 then () else line ("sub $" ^ num b ^ ", %rax");
+                  line ("cmp $" ^ num a ^ ", %rax");
+                  line ("jae " ^ lab past);
+                  line ("lea " ^ table ^ "(%rip), %rcx");
+                  line "movslq (%rcx,%rax,4), %rax";
+                  line "add %rcx, %rax";
+                  line "jmp *%rax";
+                  put (table ^ ":\n");
+                  List.app (fn k => line (".long " ^ lab (#a (ins (i + 1 + k))) ^ " - " ^ table)) (List.tabulate (a, fn k => k))
                 end
               (* M8: a known call (CALLK) pushes the frame here, with no
                  closure and its base at the first argument, and jumps
@@ -713,6 +774,8 @@ struct
                      put (table ^ ":\n");
                      List.app (fn k => line (".long " ^ lab (#a (ins (i + 1 + k))) ^ " - " ^ table)) (List.tabulate (a, fn k => k))
                    end
+                 | Opcode.SWITCHINT => switchValue fatalSwitchInt
+                 | Opcode.SWITCHWORD => switchValue fatalSwitchWord
                  | Opcode.CALLK => callKTemplate ()
                  | Opcode.TAILCALLK => callKTemplate ()
                  | Opcode.RET =>

@@ -43,11 +43,12 @@ struct
     | main ("host-basis"::args)=GenerateHostBasis.main args
     | main ("annotations"::args)=GenerateAnnotations.main args
     | main ("perf"::args)=GeneratePerf.main args
+    | main ("adt"::args)=GenerateAdt.main args
     | main ("fxp"::args)=GenerateFXP.main args
     | main ("entities"::args)=GenerateFixtures.entities args
     | main ("digest-vectors"::args)=GenerateFixtures.digest args
     | main ("hs2010-programs"::args)=GenerateHs2010.main args
-    | main _=raise MeasureCommon.Usage "rune-generate perf|fxp|entities|digest-vectors [ARGS]"
+    | main _=raise MeasureCommon.Usage "rune-generate perf|adt|fxp|entities|digest-vectors [ARGS]"
 end
 val ()=let val status=GenerateMain.main (CommandLine.arguments ())
        in if status=0 then () else Posix.Process.exit (Word8.fromInt status) end

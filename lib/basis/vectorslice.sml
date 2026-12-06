@@ -37,7 +37,12 @@ struct
   fun foldr f init sl = foldri (fn (_, x, acc) => f (x, acc)) init sl
 
   fun vector (Slice (v, i, n)) = Vector.extract (v, i, n)
-  fun concat l = Vector.concat (List.map vector l)
+  (* "Size if the sum of the lengths is greater than maxLen": the lengths
+     summed first, so that nothing is copied for a result too long *)
+  fun concat l =
+    let fun check ([], _) = ()
+          | check (Slice (_, _, k) :: rest, n) = if k > Vector.maxLen - n then raise Size else check (rest, n + k)
+    in check (l, 0); Vector.concat (List.map vector l) end
 
   fun appi f sl = foldli (fn (k, x, ()) => f (k, x)) () sl
   fun app f sl = foldli (fn (_, x, ()) => f x) () sl

@@ -184,20 +184,58 @@ struct
      whose order the runtime's C knows, nil and :: and LESS, EQUAL and
      GREATER, which keep their declarations' (docs/ir.md, Tags by name): a
      rule on names alone, never on a type's identity, so that a
-     specification and the datatype that matches it number alike. *)
+     specification and the datatype that matches it number alike. A
+     datatype of more constructors than an object's header tells apart
+     numbers those with an argument first, then the nullary ones, each by
+     their names (big-adts D10): a rule on names and arities, which a
+     specification gives as its datatype does. *)
+
+  (* The largest tag of a constructor with an argument, which its object's
+     header holds in 16 bits, and of a nullary one, an immediate, which the
+     loaders take below 2^30 (runtime/value.h, TAG_BOXED_MAX and
+     TAG_IMM_MAX): 2^30 - 1, which a 31-bit int holds *)
+  val maxBoxedTag = 65535
+  val maxImmediateTag = 1073741823
+
+  (* xs sorted by less, by a merge sort: stable (of two neither of which is
+     less than the other, the first stays first, as an insertion after its
+     equals keeps it), in n log n steps, each loop a tail call. What sorts a
+     datatype's constructors, by name or by tag, so that a datatype of N
+     costs N log N and not N^2 (docs/plans/performance/big-adts.md) *)
+  fun sortBy (less : 'a * 'a -> bool) (xs : 'a list) : 'a list =
+    let
+      fun merge (x :: xs, y :: ys, acc) =
+            if less (y, x) then merge (x :: xs, ys, y :: acc) else merge (xs, y :: ys, x :: acc)
+        | merge (xs, [], acc) = List.revAppend (acc, xs)
+        | merge ([], ys, acc) = List.revAppend (acc, ys)
+      (* the runs merged two by two, in their order *)
+      fun pairs (a :: b :: rest, acc) = pairs (rest, merge (a, b, []) :: acc)
+        | pairs ([a], acc) = List.rev (a :: acc)
+        | pairs ([], acc) = List.rev acc
+      fun all [] = []
+        | all [l] = l
+        | all ls = all (pairs (ls, []))
+    in all (List.map (fn x => [x]) xs) end
 
   (* the names of a datatype's constructors, given in their declaration's
      order, in the order of their tags *)
   fun tagNames (names : string list) : string list =
     let
-      fun ins (n, []) = [n]
-        | ins (n, m :: rest) = if String.< (m, n) then m :: ins (n, rest) else n :: m :: rest
       fun exactly set = List.length set = List.length names andalso List.all (fn n => List.exists (fn m => m = n) names) set
     in
       if exactly ["nil", "::"] then ["nil", "::"]
       else if exactly ["LESS", "EQUAL", "GREATER"] then ["LESS", "EQUAL", "GREATER"]
-      else List.foldl ins [] names
+      else sortBy String.< names
     end
+  (* the names of a datatype's constructors, given in their declaration's
+     order each with whether it has an argument, in the order of their
+     tags: tagNames' where there are at most 65,536, else those with an
+     argument first, then the nullary ones, each by name *)
+  fun tagNamesWith (cons : (string * bool) list) : string list =
+    if List.length cons <= maxBoxedTag + 1 then tagNames (List.map #1 cons)
+    else
+      let val (boxed, nullary) = List.partition #2 cons
+      in sortBy String.< (List.map #1 boxed) @ sortBy String.< (List.map #1 nullary) end
   (* the tag of a constructor among names, the order tagNames gives *)
   fun tagIn (names : string list, c : string) : int =
     let fun go (_, []) = 0 | go (i, n :: rest) = if n = c then i else go (i + 1, rest)

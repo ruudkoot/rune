@@ -32,7 +32,7 @@ said where the name is written.
 
 A pragma's keyword is read in any case, as GHC reads it; the names it
 writes are case-sensitive, separated by commas. Of OPTIONS\_GHC and
-OPTIONS, a flag `-XNAME` is the name `NAME` and `-cpp` is `CPP`, as GHC
+OPTIONS, a flag `-XNAME` is the name `NAME` and `-cpp` is [`CPP`](../../cpp/sig/CPP.md), as GHC
 reads them, and any other flag is one rhc does not read. A pragma after
 the first token is not the header's.
 

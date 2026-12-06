@@ -50,8 +50,10 @@ What each means is on [`VECTOR`](../sig/VECTOR.md); the types are this structure
 
 ### maxLen
 
-> **Implementation** `Vector.maxLen/value`. 100000000; an array has the same
-> bound.
+> **Implementation** `Vector.maxLen/value`. The heap's longest vector, read
+> when the library is loaded: 8,796,093,022,207 on a 64-bit VM, what 2^46
+> bytes hold with the header, 268,427,263 on a 32-bit one; an array has
+> the same bound.
 
 <details><summary>Other implementations (1)</summary>
 

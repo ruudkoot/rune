@@ -29,12 +29,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { Obj *o; uint32_t id; uint8_t state; } Node;   /* state: 0 new, 1 open, 2 numbered */
+typedef struct { Obj *o; uint64_t id; uint8_t state; } Node;   /* state: 0 new, 1 open, 2 numbered */
 enum { PINNED = 4 };
 
 typedef struct {
     Node *nodes; size_t ncap;            /* every object, by address */
-    uint32_t *classes; size_t ccap;      /* the numbers of the immutable objects, by their contents */
+    uint64_t *classes; size_t ccap;      /* the numbers of the immutable objects, by their contents */
     Obj **reps; size_t nreps, repcap;    /* each number's first object */
     uint64_t saved;                      /* the bytes of the objects made one with another */
 } Share;
@@ -47,7 +47,7 @@ static Node *node(Share *s, const Obj *o) {
 }
 static int is_ptr(Value v) { return !val_is_imm(v) && v != 0; }
 static int mergeable(int k) { return k == K_TUPLE || k == K_CON || k == K_STRING || k == K_REAL || k == K_BOX || k == K_EXN; }
-static size_t raw_len(const Obj *o) { return obj_kind(o) == K_STRING ? obj_len(o) : 8; }
+static size_t raw_len(const Obj *o) { return obj_kind(o) == K_STRING ? obj_length(o) : 8; }
 
 static uint64_t mix(uint64_t h, uint64_t x) { return (h ^ x) * 0x100000001B3ull + (h >> 29); }
 static uint64_t contents_hash(Share *s, const Obj *o) {
@@ -57,16 +57,16 @@ static uint64_t contents_hash(Share *s, const Obj *o) {
         for (size_t i = 0; i < raw_len(o); i++) h = mix(h, b[i]);
         return h;
     }
-    for (uint32_t i = 0; i < obj_scanned_fields(o); i++) {
+    for (uint64_t i = 0; i < obj_scanned_fields_huge(o); i++) {
         Value f = obj_field(o, i);
         h = mix(h, is_ptr(f) ? ((uint64_t)node(s, val_ptr(f))->id << 1) : (uint64_t)f);
     }
     return h;
 }
 static int same_contents(Share *s, const Obj *a, const Obj *b) {
-    if (obj_kind(a) != obj_kind(b) || obj_contag(a) != obj_contag(b) || obj_len(a) != obj_len(b)) return 0;
+    if (obj_kind(a) != obj_kind(b) || obj_contag(a) != obj_contag(b) || obj_length(a) != obj_length(b)) return 0;
     if (!obj_has_fields(a)) return memcmp(obj_bytes_c(a), obj_bytes_c(b), raw_len(a)) == 0;
-    for (uint32_t i = 0; i < obj_scanned_fields(a); i++) {
+    for (uint64_t i = 0; i < obj_scanned_fields_huge(a); i++) {
         Value x = obj_field(a, i), y = obj_field(b, i);
         if (is_ptr(x) != is_ptr(y)) return 0;
         if (is_ptr(x) ? node(s, val_ptr(x))->id != node(s, val_ptr(y))->id : x != y) return 0;
@@ -74,7 +74,7 @@ static int same_contents(Share *s, const Obj *a, const Obj *b) {
     return 1;
 }
 /* a number of its own, the object its first */
-static int fresh(Share *s, Obj *o, uint32_t *id) {
+static int fresh(Share *s, Obj *o, uint64_t *id) {
     if (s->nreps == s->repcap) {
         size_t cap = s->repcap ? s->repcap * 2 : 1u << 16;
         Obj **r = realloc(s->reps, cap * sizeof *r);
@@ -82,16 +82,16 @@ static int fresh(Share *s, Obj *o, uint32_t *id) {
         s->reps = r; s->repcap = cap;
     }
     s->reps[s->nreps] = o;
-    *id = (uint32_t)s->nreps++;
+    *id = (uint64_t)s->nreps++;
     return 1;
 }
 /* the number of an immutable object: that of the first object equal to it */
-static int number(Share *s, Obj *o, uint32_t *id) {
+static int number(Share *s, Obj *o, uint64_t *id) {
     uint64_t h = contents_hash(s, o);
     size_t j = h & (s->ccap - 1);
-    for (; s->classes[j] != UINT32_MAX; j = (j + 1) & (s->ccap - 1)) {
+    for (; s->classes[j] != UINT64_MAX; j = (j + 1) & (s->ccap - 1)) {
         Obj *r = s->reps[s->classes[j]];
-        if (same_contents(s, r, o)) { *id = s->classes[j]; s->saved += obj_size(o); return 1; }
+        if (same_contents(s, r, o)) { *id = s->classes[j]; s->saved += obj_size_huge(o); return 1; }
     }
     if (!fresh(s, o, id)) return 0;
     s->classes[j] = *id;
@@ -99,7 +99,7 @@ static int number(Share *s, Obj *o, uint32_t *id) {
 }
 
 /* every object numbered, children first; 0 where memory ran out */
-typedef struct { Obj *o; uint32_t i; } ShareFrame;
+typedef struct { Obj *o; uint64_t i; } ShareFrame;
 static int number_all(Share *s, Obj *root) {
     Node *n = node(s, root);
     if (n->state & 3) return 1;
@@ -111,7 +111,7 @@ static int number_all(Share *s, Obj *root) {
     while (sp) {
         ShareFrame *f = &st[sp - 1];
         Obj *o = f->o;
-        if (obj_has_fields(o) && f->i < obj_scanned_fields(o)) {
+        if (obj_has_fields(o) && f->i < obj_scanned_fields_huge(o)) {
             Value v = obj_field(o, f->i++);
             if (!is_ptr(v)) continue;
             Node *c = node(s, val_ptr(v));
@@ -131,11 +131,11 @@ static int number_all(Share *s, Obj *root) {
         /* a field whose object is still open is a cycle, which only a
            mutable object closes: the object keeps its identity */
         if (merge && obj_has_fields(o))
-            for (uint32_t i = 0; i < obj_scanned_fields(o); i++) {
+            for (uint64_t i = 0; i < obj_scanned_fields_huge(o); i++) {
                 Value v = obj_field(o, i);
                 if (is_ptr(v) && (node(s, val_ptr(v))->state & 3) == 1) { merge = 0; break; }
             }
-        uint32_t id;
+        uint64_t id;
         if (!(merge ? number(s, o, &id) : fresh(s, o, &id))) { free(st); return 0; }
         me->id = id;
         me->state = (uint8_t)((me->state & PINNED) | 2);
@@ -163,11 +163,11 @@ uint64_t vm_share(VM *vm) {
     /* every object, the large ones and any the nursery still has too */
     size_t count = 0;
     for (Chunk *c = heap_first(vm); c; c = c->next)
-        for (size_t at = chunk_object(vm, c, 0); at != CHUNK_END; at = chunk_object(vm, c, at + obj_size((Obj *)(chunk_payload(c) + at))))
+        for (size_t at = chunk_object(vm, c, 0); at != CHUNK_END; at = chunk_object(vm, c, at + obj_size_huge((Obj *)(chunk_payload(c) + at))))
             count++;
     for (Obj *o = los_first(vm); o; o = los_next(vm, o)) count++;
     size_t young = vm->gc.nursery ? vm->alloc.used : 0;
-    for (size_t at = 0; at < young; at += obj_size((Obj *)(vm->alloc.from + at))) count++;
+    for (size_t at = 0; at < young; at += obj_size_huge((Obj *)(vm->alloc.from + at))) count++;
 
     Share s;
     memset(&s, 0, sizeof s);
@@ -179,12 +179,12 @@ uint64_t vm_share(VM *vm) {
     memset(s.classes, 0xff, s.ccap * sizeof *s.classes);
     the_share = &s;
     for (Chunk *c = heap_first(vm); c; c = c->next)
-        for (size_t at = chunk_object(vm, c, 0); at != CHUNK_END; at = chunk_object(vm, c, at + obj_size((Obj *)(chunk_payload(c) + at))))
+        for (size_t at = chunk_object(vm, c, 0); at != CHUNK_END; at = chunk_object(vm, c, at + obj_size_huge((Obj *)(chunk_payload(c) + at))))
             add_node(&s, (Obj *)(chunk_payload(c) + at));
     for (Obj *o = los_first(vm); o; o = los_next(vm, o)) add_node(&s, o);
     /* what the nursery has keeps its identity: an old object made to point
        at it would want the barrier */
-    for (size_t at = 0; at < young; at += obj_size((Obj *)(vm->alloc.from + at))) {
+    for (size_t at = 0; at < young; at += obj_size_huge((Obj *)(vm->alloc.from + at))) {
         add_node(&s, (Obj *)(vm->alloc.from + at));
         node(&s, (Obj *)(vm->alloc.from + at))->state = PINNED;
     }
@@ -196,7 +196,7 @@ uint64_t vm_share(VM *vm) {
         for (size_t j = 0; j < s.ncap; j++) {
             Obj *o = s.nodes[j].o;
             if (!o || !obj_has_fields(o)) continue;
-            for (uint32_t i = 0; i < obj_scanned_fields(o); i++) redirect_value(vm, &obj_fields(o)[i]);
+            for (uint64_t i = 0; i < obj_scanned_fields_huge(o); i++) redirect_value(vm, &obj_fields(o)[i]);
         }
         gc_stack_roots(vm, redirect_value);
         OTHER_ROOTS(vm, SHARE_VALUE, SHARE_OBJ);

@@ -1,0 +1,3 @@
+tests/lang/ty.exhaustive_wildfirst-1000.sml:1072:7: warning: redundant match rule
+tests/lang/ty.exhaustive_wildfirst-1000.sml:1074:7: warning: redundant match rule
+tests/lang/ty.exhaustive_wildfirst-1000.sml:73:5: warning: match is not exhaustive (missing case: (_, C999))

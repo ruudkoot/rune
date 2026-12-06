@@ -1161,6 +1161,26 @@
     }
    ]
   },
+  "HS_CPP": {
+   "doc": "CPP for Haskell (the haskell2010 roadmap's D12 and M20): lib/language/cpp's\ntraditional preprocessor over lines of Haskell, read as Haskell reads\nthem, so that Haskell's own tokens pass.\n\nA line of code is cut where Haskell cuts it: a string literal (a gap in\nit going on over lines), a character literal, a `--` comment and a\nnested `{-` comment pass as they stand, and macros are expanded in the\nrest, a pragma `{-# ... #-}` among it. A name is Haskell's: a letter or\nan underscore, then letters, digits, underscores and primes, so that\n`x'` is no use of a macro `x`. In this it departs from `ghc -cpp`, whose\nC preprocessor reads `'` as the start of a character literal, expands\nmacros in comments, joins a line that ends in a backslash to the next,\nand drops C's comments from code; a directive line is C's in both.\n\n",
+   "page": "sig/HS_CPP.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "reader",
+     "spec": "val reader : unit -> Cpp.reader",
+     "doc": "`reader ()` reads lines of Haskell from the start of a file, what a\nline leaves open (a nested comment, a string gap) carried to the next.\n\n",
+     "page": "sig/HS_CPP.md#val-reader"
+    },
+    {
+     "kind": "val",
+     "name": "run",
+     "spec": "val run : {file : string, text : string, predefined : (string * string) list, resolve : Cpp.resolver} ->\n          {text : string, lines : Cpp.location vector, warnings : (Cpp.location * string) list, macros : string list}",
+     "doc": "`run {file, text, predefined, resolve}` preprocesses the text of the\nmodule `file` as rhc does, giving `Cpp.run`'s result.\n\n`predefined` are the macros defined first, as for `Cpp.run`; no\ncondition is wider than 64 bits; and `MIN_VERSION_p (a, b, c)` is 0\nfor every `p`, since rhc offers no package.\n\n**Raises** `Cpp.Error` as `Cpp.run` raises it.\n\n",
+     "page": "sig/HS_CPP.md#val-run"
+    }
+   ]
+  },
   "HS_DERIVE": {
    "doc": "Haskell 98's derived instances (the Report's chapter 10; the haskell98\nroadmap's M14, D33's C): the methods of a derived `Eq`, `Ord`, `Enum`,\n`Bounded`, `Ix`, `Show` or `Read` instance, made as the renamed tree a\nuser would write, with chapter 10's text as the specification, so that\nthe checker elaborates them as it does a user's instance and HsLint\nchecks them as any instance (D54).\n\nThe checker infers the instance's context (10.1, HsInfer) and checks\nwhat this makes. The tree names entities, not text: a derived `Ix` in\nTime uses methods Time does not import (E16). Records are shown and\nread as `C {f = v}` at precedence 11 (R41, GHC's row, which Haskell\n2010 took); an infix constructor by its fixity (10.4).\n\n",
    "page": "sig/HS_DERIVE.md",
@@ -4033,6 +4053,7 @@
   "HsAst": "HS_AST",
   "HsChar": "HS_CHAR",
   "HsClasses": "HS_CLASSES",
+  "HsCpp": "HS_CPP",
   "HsDerive": "HS_DERIVE",
   "HsDesugar": "HS_DESUGAR",
   "HsDsCore": "HS_DS_CORE",
