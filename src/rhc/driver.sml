@@ -19,6 +19,44 @@ struct
 
   exception Failed of string
 
+  (* ---- the library's errors (the haskell2010 roadmap's M12c) ----
+     A library that does not compile, a module of it missing or a name of it
+     that does not resolve, is a fault of rhc's library and not of the
+     program's: nothing is checked against it, and rhc says so, status 1,
+     where it once went on with the library's errors left out.
+     `libraryErrors (files, diags)` raises Failed where a diagnostic of
+     diags is the library's: a line naming the library, its directories and
+     the modules at fault, and each error as FILE:LINE:COL: error: MESSAGE,
+     with files each library file's module identity *)
+  fun libraryErrors (files : (string * string) list, diags : G.diag list) : unit =
+    case List.filter #library diags of
+      [] => ()
+    | errs =>
+        let
+          fun moduleOf file =
+            case List.find (fn (f, _) => f = file) files of
+              SOME (_, id) => (case String.fields (fn c => c = #":") id of [_, m] => m | _ => id)
+            | NONE => file
+          fun add (x, xs) = if List.exists (fn y => y = x) xs then xs else xs @ [x]
+          val modules = List.foldl (fn ({span, ...} : G.diag, ms) => add (moduleOf (#file span), ms)) [] errs
+          (* --share's DIR as bin/rhc gives it, bin/../share/rhc, as the
+             directories it names *)
+          fun canonical p = OS.Path.mkCanonical p handle OS.Path.Path => p
+          fun line ({span, msg, ...} : G.diag) =
+            case G.textOf (#file span) of
+              SOME t => let val {line, column} = HsSource.position (t, #start span)
+                        in canonical (#file span) ^ ":" ^ Int.toString line ^ ":" ^ Int.toString column ^ ": error: " ^ msg end
+            | NONE => canonical (#file span) ^ ": error: " ^ msg
+          fun count (n, what) = Int.toString n ^ " " ^ what ^ (if n = 1 then "" else "s")
+        in
+          raise Failed ("the library " ^ RhcLibrary.name () ^ " ("
+                        ^ String.concatWith ", " (List.map (canonical o #1) (RhcLibrary.sources ()))
+                        ^ ") does not compile, and no program is checked against it: "
+                        ^ count (length errs, "error") ^ " in its "
+                        ^ (if length modules = 1 then "module " else "modules ") ^ String.concatWith ", " modules ^ "\n"
+                        ^ String.concatWith "\n" (List.map line errs))
+        end
+
   (* ---- the desugaring's interface as text (D's HsDesugar.interface) ---- *)
 
   fun put (w : string list ref, s : string) = w := (Int.toString (size s) ^ ":" ^ s ^ " ") :: !w
@@ -558,6 +596,10 @@ struct
                              keep = fn (k, sections) => if isSome store then ignore (keepUnit (k, [], "", sections)) else ()}
       val plan = G.scan {roots = roots, setting = setting, known = M.empty, library = false, reader = reader}
       val () = if show then TextIO.output (TextIO.stdErr, "rhc: " ^ counted "the graph read" ^ "\n") else ()
+      (* the library's errors stop the compile: of its graph here, of a
+         unit of it as the unit is made (M12c) *)
+      val libraryFiles = List.map (fn (f : G.found) => (#file f, #id f)) (List.concat (#groups plan))
+      val () = libraryErrors (libraryFiles, #diags plan)
       (* the interfaces of the units before a unit installed once, as each
          is done, and not again from all of them for each unit, which made
          a build of n modules cost as n * n installs, a warm build's too
@@ -664,6 +706,7 @@ struct
               val r : N.result = {modules = List.rev (#modules s), exports = #exports s, diags = #diags s,
                                   types = if failed orelse not check then NONE else SOME (#types s),
                                   evidence = #evidence s, derived = #derived s}
+              val () = libraryErrors (libraryFiles, #diags s)
               val ds = List.filter (fn d => not (#library d)) (#diags s)
               val mods = RhcIface.ofModules (s, ids)
               val own' = printsFor (mods, prints)

@@ -257,9 +257,11 @@ struct
      where it is in scope, so neither need forget. *)
   type env = {subst : atom IntTable.table, known : known IntTable.table}
 
+  (* a variable dropped is its atom, at the types it is used at where its
+     type is a forall (Mid.instAtom) *)
   fun substAtom (env : env, a : atom) : atom =
     case a of
-      Var (x, []) => (case IntTable.find (#subst env, x) of SOME b => b | NONE => a)
+      Var (x, ts) => (case IntTable.find (#subst env, x) of SOME b => instAtom (b, ts) | NONE => a)
     | _ => a
 
   fun substRhs (env, r : rhs) : rhs = mapRhs (fn a => substAtom (env, a)) r
@@ -637,9 +639,10 @@ struct
           | Case (_, arms, d) => List.app go (caseExps (arms, d))
       in if Pass.linting' 1 then go e else (); substTypes s e end
 
-  (* e with the variable x, which abstracts over no type, replaced by b. *)
+  (* e with the variable x, which abstracts over no type, replaced by b:
+     at the types it is used at where its type is a forall (Mid.instAtom). *)
   fun substVar (x : var, b : atom) (e : exp) : exp =
-    mapExp (fn a as Var (y, []) => if y = x then b else a | a => a, fn t => t) e
+    mapExp (fn a as Var (y, ts) => if y = x then instAtom (b, ts) else a | a => a, fn t => t) e
 
   (* ---- inlining (M10) ---- *)
 
@@ -1154,10 +1157,10 @@ struct
           val flat =
             case params of
               [(p, t)] =>
-                (* not one with a polymorphic field, which no parameter may be
-                   (Ty.Forall) *)
+                (* a polymorphic field a parameter of its forall's type
+                   (rank-N types) *)
                 (case Ty.view t of
-                   Ty.Tuple (ts as _ :: _ :: _) => if not (Ty.hasForall t) andalso selectedOnly (p, body) then SOME (p, ts) else NONE
+                   Ty.Tuple (ts as _ :: _ :: _) => if selectedOnly (p, body) then SOME (p, ts) else NONE
                  | _ => NONE)
             | _ => NONE
           val ps' =
@@ -1857,9 +1860,9 @@ struct
         List.mapPartial (fn (k, (x, t)) =>
                            case Ty.view t of
                              Ty.Tuple (ts as _ :: _) =>
-                               (* one with a polymorphic field stays whole: a
-                                  join point's parameter is no forall *)
-                               if not (Ty.hasForall t) andalso onlySelected (x, jbody) then SOME (k, ts, ref []) else NONE
+                               (* a polymorphic field a parameter of its
+                                  forall's type (rank-N types) *)
+                               if onlySelected (x, jbody) then SOME (k, ts, ref []) else NONE
                            | _ => NONE) indexed
       (* one walk of scope for all of them, not one for each (big-adts):
          the tuples made in it, and the arguments the jumps to j give each *)

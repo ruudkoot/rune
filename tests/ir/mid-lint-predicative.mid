@@ -1,0 +1,11 @@
+(* fail: a type with a forall in it, where a type variable or a type name's parameter stands for a type: Mid is predicative *)
+(* Mid is predicative (D37 (b) of the haskell2010 roadmap): a forall may be
+   a parameter's type, but no type variable stands for one, so a use of the
+   identity at the type of the identity is refused, though its parameter
+   could be the polymorphic identity. *)
+(funs
+  (fn g1 ['a] ((v1 : 'a)) : 'a
+    (return v1)))
+(val g2 : int
+  (let (v2 : (forall ['b] 'b -> 'b)) (app g1[(forall ['b] 'b -> 'b)] g1)
+  (return (app v2[int] 5))))

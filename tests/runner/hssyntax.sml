@@ -96,7 +96,7 @@ struct
         let
           val () = write (lib ^ "/" ^ file, replaceAll (text, old, new))
           val () = write (out ^ "/driver.build",
-                          "libraries unicode language/cpp end\nuse lib/syntax.build\nfiles " ^ fromRoot (dir ^ "/generate.sml") ^ " " ^
+                          "libraries unicode language/c language/cpp end\nuse lib/syntax.build\nfiles " ^ fromRoot (dir ^ "/generate.sml") ^ " " ^
                           fromRoot (dir ^ "/driver.sml") ^ " end\n")
           val built = exec {cmd = [fromRoot "bin/rune", "-O2", "--build", out ^ "/driver.build", "-o", out ^ "/driver.rbc"],
                             dir = NONE, stdin = "", stdout = out ^ "/build.out", stderr = out ^ "/build.err", timeout = 600}
@@ -329,7 +329,8 @@ struct
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
   val covers = ["covers:lib/language/haskell/*", "covers:tests/hs/syntax/*", "covers:tests/hs/roundtrip/*",
-                "covers:tests/runner/hssyntax.sml", "covers:lib/unicode/*", "covers:src/rhc/*"]
+                "covers:tests/runner/hssyntax.sml", "covers:lib/unicode/*", "covers:lib/language/c/*",
+                "covers:lib/language/cpp/*", "covers:src/rhc/*"]
 
   fun tree () =
     Test.describe "hs/syntax"
