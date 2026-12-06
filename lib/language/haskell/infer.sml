@@ -1821,15 +1821,21 @@ struct
      on, as GHC chooses; never Functor's without DeriveFunctor *)
   datatype how = ByStock | ByAnyclass | Refused of string
 
-  fun howDerived (h, strategy, cn, tyName) =
+  (* the classes chapter 10's scheme derives, looked up once for each
+     declaration that derives and before any of its instances, in this
+     order, as a unit's entry records its reads; Functor looked up only
+     where DeriveFunctor or DeriveAnyClass is on *)
+  fun derivable () = List.mapPartial (fn n => prelude ("t", n)) ["Eq", "Ord", "Enum", "Bounded", "Show", "Read", "Ix"]
+
+  fun howDerived (h, derivable, strategy, cn, tyName) =
     let
       val cls = K.keyOf cn
       val lang = languageOf h
-      val isFunctor = SOME cls = prelude ("t", "Functor")
       val functorOn = HsLanguage.has (lang, HsLanguage.DeriveFunctor)
-      val stock = (isFunctor andalso functorOn) orelse
-                  List.exists (fn n => prelude ("t", n) = SOME cls) ["Eq", "Ord", "Enum", "Bounded", "Show", "Read", "Ix"]
       val anyOn = HsLanguage.has (lang, HsLanguage.DeriveAnyClass)
+      val scheme = List.exists (fn d => d = cls) derivable
+      val isFunctor = not scheme andalso (functorOn orelse anyOn) andalso SOME cls = prelude ("t", "Functor")
+      val stock = scheme orelse (isFunctor andalso functorOn)
       val only = "only Eq, Ord, Enum, Bounded, Show, Read and Ix can" ^ (if functorOn then ", and Functor under DeriveFunctor" else "")
     in
       case strategy of
@@ -1947,7 +1953,7 @@ struct
                NONE)
         end
     in
-      if SOME cls = prelude ("t", "Functor") then stockFunctor ()
+      if HsLanguage.has (languageOf h, HsLanguage.DeriveFunctor) andalso SOME cls = prelude ("t", "Functor") then stockFunctor ()
       (* EmptyDataDeriving: a deriving clause derives for a type of no
          constructor under it; a deriving declaration, always *)
       else if null cs andalso not (isSome written) andalso not (HsLanguage.has (languageOf h, HsLanguage.EmptyDataDeriving)) then
@@ -1976,7 +1982,7 @@ struct
            val written = SOME (K.contextPreds (#tycons (!genv), varIndex names) cx, length names)
            val tyName = T.nameOfKey tc
          in
-           case howDerived (h, strategy, cn, tyName) of
+           case howDerived (h, derivable (), strategy, cn, tyName) of
              Refused m => (err (nameSpan cn, m); [])
            | ByAnyclass => Option.getOpt (Option.map (fn r => [r]) (anyclassInstance {h = h, tc = tc, tyName = tyName,
                                                                                      vars = length names, written = written} cn), [])
@@ -1992,19 +1998,23 @@ struct
     | _ =>
         case dataParts x of
           NONE => []
+        | SOME (_, []) => []
         | SOME (parts as (_, c, vs, _), ds) =>
-            List.concat
-              (List.map
-                 (fn A.Deriv (_, strategy, _, classes) =>
-                    List.mapPartial
-                      (fn cn =>
-                         case howDerived (h, strategy, cn, nameText c) of
-                           ByStock => stockInstance {h = h, parts = parts, written = NONE} cn
-                         | ByAnyclass => anyclassInstance {h = h, tc = K.keyOf c, tyName = nameText c,
-                                                         vars = length (typeVarNames vs) - classArity (K.keyOf cn), written = NONE} cn
-                         | Refused m => (err (nameSpan cn, m); NONE))
-                      classes)
-                 ds)
+            let val scheme = derivable ()
+            in
+              List.concat
+                (List.map
+                   (fn A.Deriv (_, strategy, _, classes) =>
+                      List.mapPartial
+                        (fn cn =>
+                           case howDerived (h, scheme, strategy, cn, nameText c) of
+                             ByStock => stockInstance {h = h, parts = parts, written = NONE} cn
+                           | ByAnyclass => anyclassInstance {h = h, tc = K.keyOf c, tyName = nameText c,
+                                                           vars = length (typeVarNames vs) - classArity (K.keyOf cn), written = NONE} cn
+                           | Refused m => (err (nameSpan cn, m); NONE))
+                        classes)
+                   ds)
+            end
 
   (* 10.1: the derived instances' contexts, the least that make every
      field's type an instance, by a fixpoint *)
