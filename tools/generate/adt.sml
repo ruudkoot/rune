@@ -23,6 +23,9 @@
      missing   fn without its last arm (a warning naming it)
      sparse    decl and a fn naming every fifth constructor and a wildcard
      mixed     half nullary, half of int, a fn naming each
+     wildfirst decl and a fun on pairs whose first is a variable in every
+               clause, the second naming each constructor (the redundancy
+               check's default matrix, big-adts F2)
    `live` takes the value the shape's function is applied to from
    CommandLine.arguments and applies the function twice, so that no
    optimisation folds the match away before Lower and Registers see it;
@@ -86,6 +89,7 @@ struct
         | "missing" => "val x = if live then C0 else C1\nval _ = print (toString x ^ toString x ^ \"\\n\")\n"
         | "sparse" => "val x = if live then C" ^ n2s (sparseLast n) ^ " else C0\nval _ = print (Int.toString (pick x + pick x) ^ \"\\n\")\n"
         | "mixed" => "val x = if live then C" ^ last ^ " 1 else C0\nval _ = print (Int.toString (get x + get x) ^ \"\\n\")\n"
+        | "wildfirst" => "val x = if live then C" ^ last ^ " else C0\nval _ = print (Int.toString (f (1, x) + f (1, x)) ^ \"\\n\")\n"
         | _ => raise Usage ("adt: " ^ shape ^ " has no live form")
     in
       sel ^ line
@@ -139,6 +143,10 @@ struct
             "val get = fn " ^ join "\n  | " (List.map (fn i => "C" ^ n2s i ^ " => " ^ n2s i) (range (0, h))
                                              @ List.map (fn i => "C" ^ n2s i ^ " x => x + " ^ n2s i) (range (h, n))) ^ "\n"],
            "val _ = print (Int.toString (get (C" ^ last ^ " 1)) ^ \"\\n\")\n")
+      | "wildfirst" =>
+          ([decl n,
+            "fun f (x : int, C0) = x\n" ^ String.concat (List.map (fn i => "  | f (x, C" ^ n2s i ^ ") = x + " ^ n2s i ^ "\n") (range (1, n)))],
+           "val _ = print (Int.toString (f (1, C" ^ last ^ ")) ^ \"\\n\")\n")
       | "sigopen" =>
           let
             (* the first min (200, N) of the signature's abstract type, named
