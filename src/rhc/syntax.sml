@@ -321,7 +321,7 @@ struct
      `--lint[=N]` sets the level of the checks, as for Core (HsLint runs
      at 2). The compiler's own options that a compile of a file may have,
      `-o` and its file, `--target=`, `-O`, `--thunks=`, `--dump-after=`,
-     `--pass-stats`, `--strings=`, `--steps=`, `--depth=`, `--match=`,
+     `--pass-stats[=count]`, `--strings=`, `--steps=`, `--depth=`, `--match=`,
      `--desugar-only`, `--desugar-units` and `--canonical-core`, are taken
      and given to `compile`. *)
   fun command (args : string list) : (unit -> OS.Process.status) option =
@@ -362,6 +362,7 @@ struct
               isSource a orelse isSome (modeOf a) orelse a = "--no-spans" orelse a = "--typecheck-only"
               orelse String.isPrefix "--target=" a orelse String.isPrefix "-O" a
               orelse String.isPrefix "--thunks=" a orelse String.isPrefix "--dump-after=" a orelse a = "--pass-stats"
+              orelse a = "--pass-stats=count"
               orelse String.isPrefix "--strings=" a orelse String.isPrefix "--steps=" a orelse String.isPrefix "--depth=" a
               orelse a = "--selectors=generalised" orelse a = "--selectors=monomorphic"
               orelse a = "--selector-shapes=on" orelse a = "--selector-shapes=off"

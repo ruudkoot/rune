@@ -148,7 +148,8 @@ How a unit is kept, what its usages hold and what its compile costs are in
 | `--dump-iface` | each module's interface: its items' text and fingerprints |
 | `--dump-usages` | what each unit reads of its imports |
 | `--dump-after=STAGE` | what a stage makes: `read`, `desugar` (the program's Core), `coretomid` (Mid's text), `mid`, a pass on Mid, `lower`, `registers` or `stack`, or `all` |
-| `--pass-stats` | the time and size of every stage, on standard error |
+| `--pass-stats` | the time and size of every stage, and of every check at the end (`check corelint`: CoreLint on the program's Core, after `desugar`), on standard error |
+| `--pass-stats=count` | and the instructions each stage and check ran and the bytes it allocated, where the runtime counts them (`runevm` does), as rune's does |
 
 **The language, names and modules.** Each but `--by-interface` is a step
 of the program's setting, which every module of the program starts from

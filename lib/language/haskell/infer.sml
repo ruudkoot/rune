@@ -773,7 +773,11 @@ struct
   (* the bindings of declarations, the clauses of a function together *)
   fun collect ds =
     let
-      fun go ([], acc) = List.rev acc
+      (* a function's clauses kept last first, and put in order at the end *)
+      fun go ([], acc) =
+            List.rev (List.map (fn FunB {name, clauses, home} => FunB {name = name, clauses = List.rev clauses, home = home}
+                                 | b => b)
+                               acc)
         | go ((h, A.D (_, x)) :: rest, acc) =
             case x of
               A.DFun (f, r) =>
@@ -781,7 +785,7 @@ struct
                 in
                   case acc of
                     FunB {name, clauses, home = h'} :: more =>
-                      if nameKey name = nameKey n then go (rest, FunB {name = name, clauses = clauses @ [(f, r)], home = h'} :: more)
+                      if nameKey name = nameKey n then go (rest, FunB {name = name, clauses = (f, r) :: clauses, home = h'} :: more)
                       else go (rest, FunB {name = n, clauses = [(f, r)], home = h} :: acc)
                   | _ => go (rest, FunB {name = n, clauses = [(f, r)], home = h} :: acc)
                 end
@@ -1728,6 +1732,10 @@ struct
       val result = T.apply (T.TCon tycon, List.tabulate (length names, T.TGen))
       val tenv = #tycons (!genv)
       val ctx = K.contextPreds (tenv, varIndex names) cx
+      (* a field's constructors are kept in order; those of this
+         declaration are put first, last first, and counted here, then
+         turned around once at the end *)
+      val added : int M.map ref = ref M.empty
       fun one k =
         let
           val (n, tys, fieldNames) = constrParts k
@@ -1749,7 +1757,7 @@ struct
                            else err (nameSpan f, "the field `" ^ nameText f ^ "` has two types in the constructors of `" ^
                                                  nameText c ^ "`, `" ^ T.show ty ^ "` and `" ^ T.show ft ^
                                                  "`, where a field shared by constructors has one (4.2.1)");
-                           M.insert (m, fk, {tycon = tycon, ty = ty, cons = cons @ [(ckey, 0)]}))
+                           M.insert (m, fk, {tycon = tycon, ty = ty, cons = (ckey, 0) :: cons}))
                       | NONE => M.insert (m, fk, {tycon = tycon, ty = ft, cons = [(ckey, 0)]})
                     end
                 | (NONE, _, m) => m)
@@ -1762,10 +1770,25 @@ struct
         in
           genv := {values = values', tycons = tycons, classes = classes,
                    cons = M.insert (cons, ckey, {tycon = tycon, arity = length fts, fields = fields, strict = constrStrict k}),
-                   fields = fs', methods = methods}
+                   fields = fs', methods = methods};
+          List.app (fn SOME f => let val fk = nameKey f in added := M.insert (!added, fk, getOpt (M.find (!added, fk), 0) + 1) end
+                     | NONE => ())
+                   fieldNames
         end
+      fun inOrder () =
+        let
+          val {values, tycons, classes, cons, fields, methods} = !genv
+          val fields' =
+            M.foldl (fn (fk, n, m) =>
+                       case M.find (m, fk) of
+                         SOME {tycon, ty, cons} =>
+                           M.insert (m, fk, {tycon = tycon, ty = ty, cons = List.revAppend (List.take (cons, n), List.drop (cons, n))})
+                       | NONE => m)
+                    fields (!added)
+        in genv := {values = values, tycons = tycons, classes = classes, cons = cons, fields = fields', methods = methods} end
     in
-      List.app one cs
+      (List.app one cs handle e => (inOrder (); raise e));
+      inOrder ()
     end
   and gens t =
     case T.repr t of

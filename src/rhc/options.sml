@@ -115,6 +115,8 @@ struct
     \                        coretomid (Mid's text), mid, a pass on Mid, lower, registers\n\
     \                        or stack, or all\n\
     \  --pass-stats          the time and size of every stage, on standard error\n\
+    \  --pass-stats=count    and the instructions each stage and check ran and the\n\
+    \                        bytes it allocated, where the runtime counts them\n\
     \  --steps=N             stop the interpreter after N steps, a bottom (default: none)\n\
     \  --depth=N             the deepest the interpreter's stack may go, a bottom past it\n\
     \                        (default: 10000000)\n\
@@ -218,6 +220,7 @@ struct
         | go ("--typecheck-only" :: rest) = (typecheckOnly := true; go rest)
         | go ("--lint" :: rest) = (Pass.lintGiven := SOME 2; go rest)
         | go ("--pass-stats" :: rest) = (Pass.stats := true; go rest)
+        | go ("--pass-stats=count" :: rest) = (Pass.stats := true; Pass.counting := true; go rest)
         | go ("--lint-rules" :: rest) = (lintRules := true; go rest)
         | go ("--help" :: rest) = (help := true; go rest)
         | go ("--version" :: rest) = (version := true; go rest)
