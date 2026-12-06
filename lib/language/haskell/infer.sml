@@ -709,7 +709,8 @@ struct
          in litPred (span, "npk", t, [preludeClass "Integral"]); bind (v, t); t end
      | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => conPat (bind, span, c, [l, r])
      | A.PSeq items => (List.app (fn A.PA q => ignore (pat bind q) | _ => ()) items; newMeta ())
-     | A.PJux ps => (List.app (fn q => ignore (pat bind q)) ps; newMeta ()))
+     | A.PJux ps => (List.app (fn q => ignore (pat bind q)) ps; newMeta ())
+     | A.PPun => raise General.Fail "HsInfer: a field's pun, which the renamer rewrites (HsRename)")
 
   and conPat (bind, span, c, ps) =
     let
@@ -1094,7 +1095,8 @@ struct
            explicitExp (span, e, s, names, case e of A.E (_, A.EVar n) => "the signature on `" ^ nameText n ^ "`"
                                                    | _ => "the expression's signature");
            useScheme (span, s, "the expression's signature")
-         end)
+         end
+     | _ => raise General.Fail "HsInfer: an extension's form, which the renamer rewrites (HsRename)")
     handle Fail e => (err e; newMeta ())
 
   and qop q =

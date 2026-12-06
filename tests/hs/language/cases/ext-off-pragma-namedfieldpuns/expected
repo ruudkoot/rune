@@ -1,0 +1,2 @@
+Main.hs:8:24: error: expected `=` after a field of a record pattern, found `}`
+status 1

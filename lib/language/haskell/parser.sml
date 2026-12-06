@@ -162,6 +162,9 @@ struct
   val language = ref (HsLanguage.ofEdition HsLanguage.Haskell98)
   fun on f = HsLanguage.has (!language, f)
 
+  (* the record syntax at the current token refused (NoTraditionalRecordSyntax) *)
+  fun noRecords what = fail (what ^ ", with TraditionalRecordSyntax turned off")
+
   fun modid ctx =
     case !cur of
       T.CONID s => let val m = mark () in advance (); mkName m (q0 s) end
@@ -433,10 +436,14 @@ struct
   fun fieldPats s q =
     (* at its { *)
     let
+      val () = if on HsLanguage.TraditionalRecordSyntax then () else noRecords "a record pattern"
       val () = advance ()
       fun fld () =
         let val f = qvar "as a field of a record pattern"
-        in expect (T.EQUALS, "after a field of a record pattern"); (f, toPat true (lseq ())) end
+        in
+          if on HsLanguage.NamedFieldPuns andalso (!cur = T.COMMA orelse !cur = T.RBRACE) then (f, mkP (mark ()) A.PPun)
+          else (expect (T.EQUALS, "after a field of a record pattern"); (f, toPat true (lseq ())))
+        end
       val fs =
         case !cur of
           T.RBRACE => (advance (); [])
@@ -644,6 +651,9 @@ struct
 
   fun startsAlt t = startsApat t orelse isMinus t
 
+  (* an alternative of `\cases`, which may have no pattern (LambdaCase) *)
+  fun startsCasesAlt t = startsApat t orelse t = T.RARROW orelse t = T.BAR
+
   fun startsStmt t = startsExp t orelse (case t of T.UNDERSCORE => true | T.TILDE => true | _ => false)
 
   (* A block, its items each read by `item` once the next token can begin
@@ -737,14 +747,35 @@ struct
       case !cur of
         T.BACKSLASH =>
           (advance ();
-           let
-             fun pats acc = if startsApat (!cur) then pats (toPat false (apat ()) :: acc) else List.rev acc
-             val ps = pats []
-           in
-             if null ps then expected ("a pattern", "after the `\\` of a lambda") else ();
-             expect (T.RARROW, "after the patterns of a lambda");
-             let val b = exp () in mkE s (A.ELam (ps, b)) end
-           end)
+           case !cur of
+             T.CASE =>
+               if on HsLanguage.LambdaCase then
+                 (advance ();
+                  let val alts = block ("an alternative", "the alternatives of `\\case`", startsAlt, alt)
+                  in
+                    if null alts then failFrom (s, "a `\\case` with no alternatives") else ();
+                    mkE s (A.ELamCase alts)
+                  end)
+               else lambda s
+           | T.VARID "cases" =>
+               if on HsLanguage.LambdaCase then
+                 (advance ();
+                  let
+                    val alts = block ("an alternative", "the alternatives of `\\cases`", startsCasesAlt, casesAlt)
+                    fun arity (A.Alt (_, A.P (_, A.PJux ps), _)) = length ps
+                      | arity _ = 0
+                  in
+                    case alts of
+                      [] => failFrom (s, "a `\\cases` with no alternatives")
+                    | first :: rest =>
+                        case List.find (fn b => arity b <> arity first) rest of
+                          SOME (b as A.Alt (ba, _, _)) =>
+                            failAt (ba, "the alternatives of a `\\cases` have different numbers of patterns: " ^
+                                        Int.toString (arity first) ^ " and " ^ Int.toString (arity b))
+                        | NONE => mkE s (A.ELamCases alts)
+                  end)
+               else lambda s
+           | _ => lambda s)
       | T.LET =>
           (advance ();
            let val ds = decls ("a declaration", "a `let` block")
@@ -787,6 +818,30 @@ struct
       | _ => fexp ()
     end
 
+  (* a lambda, after its `\` *)
+  and lambda s =
+    let
+      fun pats acc = if startsApat (!cur) then pats (toPat false (apat ()) :: acc) else List.rev acc
+      val ps = pats []
+    in
+      if null ps then expected ("a pattern", "after the `\\` of a lambda") else ();
+      expect (T.RARROW, "after the patterns of a lambda");
+      let val b = exp () in mkE s (A.ELam (ps, b)) end
+    end
+
+  (* an alternative of `\cases`: its patterns, as one `PJux`, and its
+     right-hand side (LambdaCase) *)
+  and casesAlt () : A.alt =
+    let
+      val s = mark ()
+      val ps = mark ()
+      fun pats acc = if startsApat (!cur) then pats (toPat false (apat ()) :: acc) else List.rev acc
+      val p = mkP ps (A.PJux (pats []))
+      val r = rhsWith (T.RARROW, "an alternative")
+    in
+      A.Alt (ann s, p, r)
+    end
+
   and fexp () =
     let
       val s = mark ()
@@ -800,7 +855,9 @@ struct
         if startsAexp (!cur) then let val a = aexp () in loop (mkE s (A.EApp (acc, a))) end
         else
           case open' (!cur) of
-            SOME what => fail (what ^ " as the argument of an application: Haskell 98 wants it in parentheses")
+            SOME what =>
+              if on HsLanguage.BlockArguments then let val a = exp10 () in loop (mkE s (A.EApp (acc, a))) end
+              else fail (what ^ " as the argument of an application: Haskell 98 wants it in parentheses")
           | NONE => acc
     in
       loop (aexp ())
@@ -809,10 +866,14 @@ struct
   and fbinds () =
     (* at its { *)
     let
+      val () = if on HsLanguage.TraditionalRecordSyntax then () else noRecords "a record construction or update"
       val () = advance ()
       fun fld () =
         let val f = qvar "as a field"
-        in expect (T.EQUALS, "after a field"); (f, exp ()) end
+        in
+          if on HsLanguage.NamedFieldPuns andalso (!cur = T.COMMA orelse !cur = T.RBRACE) then (f, mkE (mark ()) A.EPun)
+          else (expect (T.EQUALS, "after a field"); (f, exp ()))
+        end
     in
       case !cur of
         T.RBRACE => (advance (); [])
@@ -858,7 +919,9 @@ struct
   and parenExp s =
     case !cur of
       T.RPAREN => (advance (); mkE s (A.ECon (mkName s (q0 "()"))))
-    | T.COMMA => let val n = commaTuple () in mkE s (A.ECon (mkName s (q0 n))) end
+    | T.COMMA =>
+        if on HsLanguage.TupleSections andalso not (onlyCommas 0) then tupleSection (s, [NONE])
+        else let val n = commaTuple () in mkE s (A.ECon (mkName s (q0 n))) end
     | t =>
         if isOpTok t andalso not (isMinus t andalso (case L.peek 0 of T.RPAREN => false | _ => true)) then
           (* (op), or (op e) *)
@@ -899,7 +962,8 @@ struct
                           A.E (annUpTo (s2, stop), A.ESeq items)
                         end
                 in
-                  expect (T.RPAREN, "to close a left section"); mkE s (A.ELeftSec (inner, oper))
+                  expect (T.RPAREN, "to close a left section");
+                  mkE s (if on HsLanguage.PostfixOperators then A.EPostfixSec (inner, oper) else A.ELeftSec (inner, oper))
                 end
             | NONE =>
                 let
@@ -912,18 +976,52 @@ struct
                   case !cur of
                     T.RPAREN => (advance (); mkE s (A.EParen e))
                   | T.COMMA =>
-                      let
-                        fun more acc =
-                          case !cur of
-                            T.COMMA => (advance (); more (exp () :: acc))
-                          | T.RPAREN => (advance (); List.rev acc)
-                          | _ => expected ("`,` or `)`", "in a tuple")
-                      in
-                        mkE s (A.ETuple (more [e]))
-                      end
+                      if on HsLanguage.TupleSections then tupleSection (s, [SOME e])
+                      else
+                        let
+                          fun more acc =
+                            case !cur of
+                              T.COMMA => (advance (); more (exp () :: acc))
+                            | T.RPAREN => (advance (); List.rev acc)
+                            | _ => expected ("`,` or `)`", "in a tuple")
+                        in
+                          mkE s (A.ETuple (more [e]))
+                        end
                   | _ => expected ("`)`", "to close an expression in parentheses")
                 end
           end
+
+  (* whether the tokens from the `k`th after the current one are commas
+     up to a `)`: a tuple's constructor, `(,,)` *)
+  and onlyCommas k =
+    case L.peek k of
+      T.COMMA => onlyCommas (k + 1)
+    | T.RPAREN => true
+    | _ => false
+
+  (* A tuple whose components may be missing, at a comma after the
+     components `given`, the last first (TupleSections): a tuple where none
+     is missing. *)
+  and tupleSection (s, given : A.exp option list) =
+    let
+      fun comps acc =
+        (* at a comma *)
+        (advance ();
+         case !cur of
+           T.COMMA => comps (NONE :: acc)
+         | T.RPAREN => (advance (); List.rev (NONE :: acc))
+         | _ =>
+             let val e = exp ()
+             in
+               case !cur of
+                 T.COMMA => comps (SOME e :: acc)
+               | T.RPAREN => (advance (); List.rev (SOME e :: acc))
+               | _ => expected ("`,` or `)`", "in a tuple")
+             end)
+      val cs = comps given
+    in
+      if List.all isSome cs then mkE s (A.ETuple (List.map valOf cs)) else mkE s (A.ETupleSec cs)
+    end
 
   and rightSection s =
     let val oper = case takeQop () of SOME x => x | NONE => expected ("an operator", "in a section")
@@ -955,7 +1053,28 @@ struct
           | T.DOTDOT => enumEnd NONE
           | T.BAR =>
               (advance ();
-               mkE s (A.EComp (e1, commaList (stmt, T.RBRACKET, "in the qualifiers of a list comprehension"))))
+               if on HsLanguage.ParallelListComp then
+                 let
+                   (* the branches, each its qualifiers *)
+                   fun branches acc =
+                     let
+                       fun quals qs =
+                         case !cur of
+                           T.COMMA => (advance (); quals (stmt () :: qs))
+                         | _ => List.rev qs
+                       val qs = quals [stmt ()]
+                     in
+                       case !cur of
+                         T.BAR => (advance (); branches (qs :: acc))
+                       | T.RBRACKET => (advance (); List.rev (qs :: acc))
+                       | _ => expected ("`,`, `|` or `]`", "in the qualifiers of a list comprehension")
+                     end
+                 in
+                   case branches [] of
+                     [qs] => mkE s (A.EComp (e1, qs))
+                   | bs => mkE s (A.EParComp (e1, bs))
+                 end
+               else mkE s (A.EComp (e1, commaList (stmt, T.RBRACKET, "in the qualifiers of a list comprehension"))))
           | T.COMMA =>
               let
                 val () = advance ()
@@ -1224,6 +1343,7 @@ struct
   fun recordCon c =
     (* at its { *)
     let
+      val () = if on HsLanguage.TraditionalRecordSyntax then () else noRecords "a record declaration"
       val () = advance ()
       val fs =
         case !cur of
@@ -1366,6 +1486,15 @@ struct
       T.WHERE => (advance (); SOME (block ("a declaration", what, startsDecl, decl)))
     | _ => NONE
 
+  (* a context of `data` or `newtype`, refused where DatatypeContexts is
+     off (NoDatatypeContexts) *)
+  fun datatypeContext cx =
+    case cx of
+      SOME (A.T (a, _)) =>
+        if on HsLanguage.DatatypeContexts then ()
+        else failAt (a, "a context on a data type, with DatatypeContexts turned off")
+    | NONE => ()
+
   fun topdecl () : A.decl =
     let val s = mark ()
     in
@@ -1383,6 +1512,7 @@ struct
           (advance ();
            let
              val (cx, (c, vs)) = contextThen false (fn () => simpletype "in a `data` declaration")
+             val () = datatypeContext cx
              val () = expect (T.EQUALS, "in a `data` declaration")
              fun more acc =
                case !cur of
@@ -1397,6 +1527,7 @@ struct
           (advance ();
            let
              val (cx, (c, vs)) = contextThen false (fn () => simpletype "in a `newtype` declaration")
+             val () = datatypeContext cx
              val () = expect (T.EQUALS, "in a `newtype` declaration")
              val k = constr ()
              val () =
@@ -1534,6 +1665,14 @@ struct
       val () = expect (T.IMPORT, "")
       val qualified = case !cur of T.VARID "qualified" => (advance (); true) | _ => false
       val name = modid "after `import`"
+      (* `import M qualified` (ImportQualifiedPost) *)
+      val qualified =
+        case !cur of
+          T.VARID "qualified" =>
+            if not (on HsLanguage.ImportQualifiedPost) then qualified
+            else if qualified then fail "`qualified` twice in an import"
+            else (advance (); true)
+        | _ => qualified
       val as_ = case !cur of T.VARID "as" => (advance (); SOME (modid "after `as`")) | _ => NONE
       val hiding = case !cur of T.VARID "hiding" => (advance (); true) | _ => false
       val spec =
@@ -1598,7 +1737,7 @@ struct
      language := lang; dotted := HsLanguage.has (lang, HsLanguage.HierarchicalModules);
      seq := 0; pending := []; tracing := traced; trace := []; stopArrow := false;
      starts := (case annotations of Bare => Array.array (0, 0) | _ => Array.array (2 * Vector.length items + 64, 0));
-     L.start (!file, items);
+     L.start (!file, items, lang);
      let val m = moduleTop ()
      in
        pending := []; starts := Array.array (0, 0);

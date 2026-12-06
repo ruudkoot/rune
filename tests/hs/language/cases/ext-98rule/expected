@@ -1,0 +1,2 @@
+Main.hs:7:17: error: expected a pattern after the `\` of a lambda, found `case`
+status 1

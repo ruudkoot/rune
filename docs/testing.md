@@ -1633,8 +1633,12 @@ refused in 98 and accepted under 2010 or `-XRelaxedPolyRec`; a 98 program
 with a module of 2010; one cycle whose modules differ on RelaxedPolyRec,
 only the 98 module's bindings refused; a literate file's pragma, and one in
 its commentary; an unknown name in a module of 2010, at the name, and in
-one of 98, unread; the header's shapes; and dotted imports by edition and
-by `--dotted-names`. `hs/language/edits/PROGRAM` is E13's edit test:
+one of 98, unread; the header's shapes; dotted imports by edition and
+by `--dotted-names`; and the names of GHC's of the haskell2010 roadmap's
+M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
+of 98, each on by `-X` and off by the header after it, one on and off by
+`-X`, NoTraditionalRecordSyntax and NoDatatypeContexts by pragma, and
+TraditionalRecordSyntax off and on again by `-X`. `hs/language/edits/PROGRAM` is E13's edit test:
 ten programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at
