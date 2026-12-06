@@ -795,10 +795,10 @@ struct
           val m = ref CoreMap.empty
           fun note x = m := CoreMap.insert (!m, x, 1 + getOpt (CoreMap.find (!m, x), 0))
         in walk (fn e => List.app note (namedBy e)) e; !m end
-      (* whether e names x *)
-      exception Named
-      fun named (x, e) = (walk (fn e => if List.exists (fn y => y = x) (namedBy e) then raise Named else ()) e; false)
-                         handle Named => true
+      (* the names e names, a set *)
+      fun namesOf (e : exp, s : unit CoreMap.map) : unit CoreMap.map =
+        let val m = ref s
+        in walk (fn e => List.app (fn x => m := CoreMap.insert (!m, x, ())) (namedBy e)) e; !m end
       (* the globals of the program *)
       val globalNames =
         List.foldl (fn (Val (x, _, _), m) => CoreMap.insert (m, x, ()) | (Import (x, _), m) => CoreMap.insert (m, x, ())
@@ -833,22 +833,38 @@ struct
             andalso (case tyconInfo tycon of SOME {shape = DataT [_], ...} => true | _ => false)
         | _ => false
       (* `case p of K x1 ... xn -> xi`, where K is the one constructor of its
-         data type, maybe after a let the rest does not name (a failed
-         match's): SOME (p, i) *)
+         data type, maybe after lets the rest does not name (a failed
+         match's): SOME (p, i). The case is found first, under the lets, and
+         only then each let's name looked for in what follows it, the names
+         of the rest gathered once from the inside out *)
       fun projection (e : exp) : (string * int) option =
-        case e of
-          Case (Atom (Var p), b, AltCon (k, xs, Atom (Var x)) :: rest) =>
-            let
-              fun index (_, []) = NONE
-                | index (i, y :: ys) = if y = x then SOME i else index (i + 1, ys)
-            in
-              if (case rest of [] => true | [AltDefault _] => true | _ => false) andalso onlyConstructor k
-                 andalso x <> "_" andalso x <> b andalso p <> b
-              then Option.map (fn i => (p, i)) (index (0, xs))
-              else NONE
-            end
-        | Let (y, _, _, body) => if named (y, body) then NONE else projection body
-        | _ => NONE
+        let
+          fun lets (Let (y, _, r, body), acc) = lets (body, (y, r) :: acc)
+            | lets (e, acc) = (e, acc)
+          val (inner, ls) = lets (e, [])
+          val found =
+            case inner of
+              Case (Atom (Var p), b, AltCon (k, xs, Atom (Var x)) :: rest) =>
+                let
+                  fun index (_, []) = NONE
+                    | index (i, y :: ys) = if y = x then SOME i else index (i + 1, ys)
+                in
+                  if (case rest of [] => true | [AltDefault _] => true | _ => false) andalso onlyConstructor k
+                     andalso x <> "_" andalso x <> b andalso p <> b
+                  then Option.map (fn i => (p, i)) (index (0, xs))
+                  else NONE
+                end
+            | _ => NONE
+          (* the lets, innermost first, each against the names after it *)
+          fun unnamed ([], _) = true
+            | unnamed ((y, r) :: rest, names) =
+                not (CoreMap.member (names, y)) andalso unnamed (rest, namesOf (r, names))
+        in
+          case (found, ls) of
+            (NONE, _) => NONE
+          | (_, []) => found
+          | (_, _) => if unnamed (ls, namesOf (inner, CoreMap.empty)) then found else NONE
+        end
       (* the functions of the program that give a field of their argument,
          as `fst` and a record's field do: each with the field's index *)
       val fieldFunctions : int CoreMap.map =
