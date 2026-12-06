@@ -11,8 +11,11 @@
 
    * What a group is given is what is free in it, but that a function of
      another group lifted is what that one is given: a call of it must pass
-     that on. Every one must abstract over no type variables, since a
-     parameter cannot.
+     that on. Every one must abstract over no type variables; one whose
+     type is a forall (rank-N types: D37 (b) of the haskell2010 roadmap)
+     is given as a parameter of that type. One at a scheme could be given
+     so too, as a forall, but is not: its group stays where it is, as
+     before Mid had rank-N types.
    * A lifted function abstracts over the type variables of the functions
      around it that its definition names free -- not those a scheme or a
      function inside it binds -- and those of a lifted function it calls,

@@ -172,19 +172,19 @@ wrong or did not know.
 | M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | not started |
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests come with M7's White_Space (F) |
-| M19. Front-end and T0 extensions | X | L | D35, D36, D7 | not started |
+| M19. Front-end and T0 extensions | X | L | D35, D36, D7 | in progress (Z): the groups that need neither M5's lexing nor M8 first |
 | M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; two failing jobs being fixed (O) |
 | M21. Deriving | X | L | D35, D37 | in progress (T): the T0 names |
 | M22. A+ and T1 | X | L | D34, D35, D7 | in progress (H): predicates of n parameters first, 98's bytes held |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | not started |
 | M24. T3 | X | M to L | D34, D9, D36 | not started |
 | M25. T4a, existentials | X | L | D34, D37 | not started |
-| M26. Rank-N types in Mid, then T5, RankNTypes | X | L to XL | D34, D37 | in progress (Z): rank-N types in Mid, merging big-adts' Mid |
+| M26. Rank-N types in Mid, then T5, RankNTypes | X | L to XL | D34, D37 | M26a merged (`10d6f2439`): rank-N types in Mid, predicative, SML's bytes held; T5 waits for M24 |
 | M27. T8 | X | S | D35, D36, D10 | not started |
 | M28. The default flip | D | S | D3 | not started |
 | M29. Retire | D | S | | not started |
 | M30. `--names` removed; the least fixpoint recorded as rhc's reading | M | S | D8 (re-decided 2026-12-06) | after M5 (A) |
-| M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | first part merged (`eb77d3518`, `4a01a9509`), its check running; M31b in progress (B) |
+| M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | M31a merged (`eb77d3518`, `4a01a9509`); M31b merged (`8b54ff48e`): every output held, rhc's shapes in the scaling guard; M31c, D42's three, in progress (B) |
 
 Gates: G0, the owner's decisions; G1, a 2010 hello with a pattern guard on the interpreter and the VM from the 2010
 snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; and the standing gate on 98 mode's
@@ -228,6 +228,12 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **HsLint accepted a pattern binding's variable signed more generally than its group allows** (M18, H): `tiGroup`
   assumed the signed variable at its signature before the group was inferred, so the group's free variables were not
   fixed (R19); the checker had the same gap. Both refuse it now (`errors/mr.ex.nonsimple.sig_nocontext`).
+- **Two of rhc's -O2 stages stay quadratic on long matches** (M31b, B): Core simplify's case-merge (a function of
+  5,000 to 20,000 clauses: 1.56e9 to 2.33e10 instructions) and `core-cheap` (1.49e8 to 2.23e9, 15 times for 4). The
+  scaling guard holds only the stages shared with `rune` for them at -O2 until M31c.
+- **`make -j basis-cache perf-check` is not safe** (M26a, Z): `perf-check` does not depend on `basis-cache`, so run side
+  by side four runedoc budgets ran while `lib/cache` was remade and failed by 23M to 36M instructions; run one after
+  the other, all 60 pass. V met the other half on 2026-11-25: a stale `lib/cache` failed 21 compile budgets.
 - **`hShow` waits for M14 too** (M12b, L): base's answer names the handle's state ("writable (append)"), which rhc
   does not expose; M14's list in *Milestones* lacks it.
 - **The tree moved twice under the roadmap:** M4 landed pieces of M5 (the pre-scan, `--language`), M7 (n+k off) and M9
