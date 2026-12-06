@@ -258,7 +258,7 @@ struct
   fun turn ((true, n), s) = List.foldl turn (if member (n, s) then s else n :: s) (impliedBy n)
     | turn ((false, n), s) = List.filter (fn m => m <> n) s
 
-  fun resolve (e, steps) =
+  fun replayed (e, steps) =
     let
       fun step (On f, s) = turn ((true, featureName f), s)
         | step (Off f, s) = turn ((false, featureName f), s)
@@ -267,7 +267,15 @@ struct
       {edition = e, names = sorted (List.foldl step (own e) steps)}
     end
 
-  fun ofEdition e = resolve (e, [])
+  (* each edition's language, resolved once: a file is read under one far
+     more often than under steps of its own *)
+  val haskell98 = replayed (Haskell98, [])
+  val haskell2010 = replayed (Haskell2010, [])
+  fun ofEdition Haskell98 = haskell98
+    | ofEdition Haskell2010 = haskell2010
+
+  fun resolve (e, []) = ofEdition e
+    | resolve (e, steps) = replayed (e, steps)
   fun edition ({edition, ...} : t) = edition
   fun names ({names, ...} : t) = names
   fun has ({names, ...} : t, f) = member (featureName f, names)
