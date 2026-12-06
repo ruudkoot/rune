@@ -158,7 +158,7 @@ struct
               val work =
                 if isJump opc then target (a, h', d', pc, work)
                 else if installs opc then target (a, h + 1, d, pc, work)
-                else if opc = Opcodes.SWITCH orelse opc = Opcodes.SWITCHINT then
+                else if opc = Opcodes.SWITCH orelse opc = Opcodes.SWITCHINT orelse opc = Opcodes.SWITCHWORD then
                   (* its table: a JUMP each, whose targets it goes to, and
                      past them *)
                   let

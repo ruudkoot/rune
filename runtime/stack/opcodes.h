@@ -54,6 +54,7 @@ enum Opcode {
   OP_CALLN = 46,  /* Call the closure m - 1 below the top with the m - 1 values above it, m from 3, which become its locals 0 to m - 2; a closure of another number of parameters, or a partial application, is the general path's. */
   OP_TAILCALLN = 47,  /* Like CALLN but the current frame is replaced. */
   OP_SWITCHINT = 48,  /* Pop an int or a char; where it less b is below n, jump to the target of that JUMP among the n that follow, or past them. */
+  OP_SWITCHWORD = 49,  /* Pop a word; where it less b, unsigned, is below n, jump to the target of that JUMP among the n that follow, or past them. */
   OP__COUNT
 };
 
@@ -107,6 +108,7 @@ static const char *const op_names[] = {
   "CALLN",
   "TAILCALLN",
   "SWITCHINT",
+  "SWITCHWORD",
 };
 
 static const unsigned char op_nargs[] = {
@@ -158,6 +160,7 @@ static const unsigned char op_nargs[] = {
   1,
   1,
   1,
+  2,
   2,
 };
 
@@ -216,6 +219,7 @@ static const signed char op_pops_fixed[] = {
   -1,
   -1,
   1,
+  1,
 };
 static const signed char op_pops_operand[] = {
   -1,
@@ -267,6 +271,7 @@ static const signed char op_pops_operand[] = {
   0,
   0,
   -1,
+  -1,
 };
 static const signed char op_pops_arity[] = {
   -1,
@@ -303,6 +308,7 @@ static const signed char op_pops_arity[] = {
   -1,
   -1,
   0,
+  -1,
   -1,
   -1,
   -1,
@@ -369,6 +375,7 @@ static const unsigned char op_pushes[] = {
   1,
   0,
   0,
+  0,
 };
 
 /* Where control goes after each (src/isa/isa.sml, flow; the enum is
@@ -422,6 +429,7 @@ static const unsigned char op_flow[] = {
   FLOW_NEXT,
   FLOW_CALL,
   FLOW_TAILCALL,
+  FLOW_SWITCH,
   FLOW_SWITCH,
 };
 
@@ -495,6 +503,7 @@ static const unsigned char op_kinds[][2] = {
   {11, 0},  /* CALLN */
   {11, 0},  /* TAILCALLN */
   {11, 2},  /* SWITCHINT */
+  {11, 2},  /* SWITCHWORD */
 };
 
 #endif

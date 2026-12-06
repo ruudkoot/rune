@@ -350,6 +350,23 @@ struct
         Vector.app (fn ({instrs, ...} : L.block) =>
                       List.app (fn L.Push l => Array.update (handlers, blockIndex l, true) | _ => ()) instrs)
                    blocks
+      (* SWITCHINT or SWITCHWORD from the lowest value, and its table, a
+         JUMP for each value up to the highest, to its block or to the
+         rest's (big-adts M9, F3); the lowest an immediate, below 0 for an
+         int's run that starts there *)
+      fun valueSwitch (i, opc, v, cases, d) =
+        let
+          val lo = List.foldl (fn ((k, _), m) => Int.min (k, m)) (#1 (hd cases)) cases
+          val n = 1 + List.foldl (fn ((k, _), m) => Int.max (k, m)) lo cases - lo
+          val table = Array.array (n, d)
+          val () = List.app (fn (k, l) => Array.update (table, k - lo, l)) (List.rev cases)
+          val di = target (blockIndex d)
+        in
+          load v;
+          op' (opc, [n, lo]);
+          Array.app (fn l => emit (C.OpLab (Opcodes.JUMP, labelOf (target (blockIndex l))))) table;
+          if di = i + 1 then () else emit (C.OpLab (Opcodes.JUMP, labelOf di))
+        end
       fun block (i, {params, instrs, transfer, ...} : L.block) =
         let
           val handler = Array.sub (handlers, i)
@@ -390,22 +407,8 @@ struct
                 Array.app (fn l => emit (C.OpLab (Opcodes.JUMP, labelOf (target (blockIndex l))))) table;
                 if di = i + 1 then () else emit (C.OpLab (Opcodes.JUMP, labelOf di))
               end
-          | L.SwitchInt (v, cases, d) =>
-              (* SWITCHINT from the lowest value, and its table, a JUMP for
-                 each value up to the highest, to its block or to the rest's
-                 (big-adts M9) *)
-              let
-                val lo = List.foldl (fn ((k, _), m) => Int.min (k, m)) (#1 (hd cases)) cases
-                val n = 1 + List.foldl (fn ((k, _), m) => Int.max (k, m)) lo cases - lo
-                val table = Array.array (n, d)
-                val () = List.app (fn (k, l) => Array.update (table, k - lo, l)) (List.rev cases)
-                val di = target (blockIndex d)
-              in
-                load v;
-                op' (Opcodes.SWITCHINT, [n, lo]);
-                Array.app (fn l => emit (C.OpLab (Opcodes.JUMP, labelOf (target (blockIndex l))))) table;
-                if di = i + 1 then () else emit (C.OpLab (Opcodes.JUMP, labelOf di))
-              end
+          | L.SwitchInt (v, cases, d) => valueSwitch (i, Opcodes.SWITCHINT, v, cases, d)
+          | L.SwitchWord (v, cases, d) => valueSwitch (i, Opcodes.SWITCHWORD, v, cases, d)
           | L.Return v => (load v; op' (Opcodes.RET, []))
           | L.TailCall (fv, a) => (load fv; load a; op' (Opcodes.TAILCALL, []))
           | L.TailCallN (fv, xs) => (load fv; List.app load xs; op' (Opcodes.TAILCALLN, [1 + List.length xs]))

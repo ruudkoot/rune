@@ -726,8 +726,8 @@ struct
               | R.Halt => stop ()
               | R.Switch =>
                   if #table info < 0 then ()
-                  else if opc = R.SWITCHINT then
-                    (* a value's table (big-adts M9): no tag is known of it *)
+                  else if opc = R.SWITCHINT orelse opc = R.SWITCHWORD then
+                    (* a value's table (big-adts M9, F3): no tag is known of it *)
                     (table := nth (ops, #table info); tableSubject := ~1; tableTag := 0; tableKnown := ~1)
                   else (table := nth (ops, #table info); tableSubject := nth (ops, 0); tableTag := 0;
                         tableKnown := tagOf (nth (ops, 0)))

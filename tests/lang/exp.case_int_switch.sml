@@ -1,9 +1,10 @@
 (* Matches on many int and char constants (big-adts M9): the column's
    constants sorted, found by halving with int_lt or char_lt, and a dense
-   run of 32 or more, from 0, by a switch on the value (SWITCHINT) -- here
-   0 to 39 but 11, the printable characters, and a column of 39 beside
-   another; ~20 to ~1 but ~3, and the constants beyond 31 bits, at the
-   ends of int's range, are tested apart, by the halving. Each arm k gives
+   run of 32 or more by a switch on the value (SWITCHINT) -- here ~20 to 39
+   but ~3 and 11, one run across 0 (F3; until then a run was from 0 and
+   ~20 to ~1 went by the halving), the printable characters, and a column
+   of 39 beside another; the constants beyond 31 bits, at the ends of
+   int's range, are tested apart, by the halving. Each arm k gives
    10 k + 1, but those of the largest and the smallest int, which give 1;
    none 0. *)
 fun f x =

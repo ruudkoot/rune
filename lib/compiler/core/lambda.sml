@@ -29,8 +29,9 @@ struct
     | ConTag of lexp
     | If of lexp * lexp * lexp
     | Switch of lexp * (int * lexp) list * lexp
-                                          (* a test of an int's or a char's value (big-adts M9): the
-                                             code of the arm of its value, else the default *)
+                                          (* a test of an int's, a char's or a word's value (big-adts
+                                             M9, F3): the code of the arm of its value, else the
+                                             default *)
     | Join of int * (int * Ty.ty) list * lexp * lexp  (* a join point: its label, its parameters, its body,
                                                           and the scope that jumps to it (a match's rule) *)
     | Jump of int * lexp list             (* to a join point, in tail position of its scope *)

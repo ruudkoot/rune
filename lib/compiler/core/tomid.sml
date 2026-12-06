@@ -266,8 +266,9 @@ struct
                  end
              | NONE => atom (c, st, fn (ca, _) => branch (ctx, fn ctx => M.If (ca, exp (t, st, ctx), exp (f, st, ctx)))))
         | L.Switch (x, arms, d) =>
-            (* a test of an int's or a char's value (MatchComp, big-adts M9):
-               a Case of it, its arms the values', with a default *)
+            (* a test of an int's, a char's or a word's value (MatchComp,
+               big-adts M9, F3): a Case of it, its arms the values', with a
+               default *)
             atom (x, st, fn (xa, _) =>
               branch (ctx, fn ctx =>
                 let val arms = List.map (fn (k, e) => (k, exp (e, st, ctx))) arms

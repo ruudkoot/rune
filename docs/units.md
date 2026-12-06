@@ -250,7 +250,10 @@ with a reason, that the traversal leaves it out; and every generated pattern
 names every field, so a field added to a type and not to its description is a
 compile error, and one added to both is written, read, compared and
 fingerprinted (`rune-codecs --test`, `--toy`). MidCodec and UnitMid write one
-encoding of Mid by one codec, each with its own hooks for names.
+encoding of Mid by one codec, each with its own hooks for names. A `Case`'s
+keys are signed, written as an int is (zigzag): a datatype's tags are from 0,
+but an int's value it tests may be below 0 (big-adts F3, `UnitBasis.version`
+25; until then they were naturals).
 
 What stays by hand, and why: a type of the elaborator (`ty`, `keyedTy`, `rty`,
 `fpTy`, `sameType`), whose parts are written once by a key of their structure
