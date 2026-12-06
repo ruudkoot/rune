@@ -28,8 +28,8 @@
    The shapes all of whose constructors carry an argument go to 65,536
    there, the most the bytecode's tags hold for them (D10). `make check`
    also compiles every shape at 50 on every path and runs what it makes:
-   the guard's own machinery, held to work; and the two programs of tags
-   past 65,535 (defect 1, D10).
+   the guard's own machinery, held to work; and the programs of tags past
+   65,535 (defect 1, D10; rhc's, the haskell2010 roadmap's D42).
 
    rhc's shapes (big-adts M11: E5's fn, case, record and decl deriving Eq;
    the haskell2010 roadmap's M31: ofint, pair, list and decl deriving Ix,
@@ -484,7 +484,11 @@ struct
      apart: elaboration refuses its datatype, at the place in the source
      that declares it, once (its constructors bound all the same, so that no
      use of one errs again), where the loaders would refuse the program.
-     The elaborator and the back end compile both in seconds *)
+     The elaborator and the back end compile both in seconds. And rhc's
+     (the haskell2010 roadmap's D42, A of (d)): args at 65,537 in Haskell,
+     whose constructor at position 65,536 has a field, which rhc's tags,
+     the constructor's position, cannot tell apart in 16 bits: rhc refuses
+     that constructor, once, where it is declared, in half a minute *)
   fun tags () =
     let
       val dir = run ^ "/scale/tags"
@@ -520,9 +524,34 @@ struct
           | (_, ls) => fail ("args at 70001: " ^ Int.toString (List.length ls) ^ " lines, not one: " ^ String.concatWith " / " ls)
         end
         handle Stop msg => fail msg
+      fun hsBoxed () =
+        let
+          val n = 65537
+          val prog = dir ^ "/hs-args-" ^ Int.toString n ^ ".hs"
+          val stem = dir ^ "/hs-args"
+          val status = exec {cmd = ["bin/rune-generate", "adt", "args", Int.toString n, "--lang", "haskell"], dir = NONE,
+                             stdin = "", stdout = prog, stderr = prog ^ ".err", timeout = 300}
+          val () = if status = 0 then () else raise Stop ("the generator exited " ^ Int.toString status ^ ": " ^ firstLine (prog ^ ".err"))
+          val snapshot = if isDir "bin/rhc.layer" then ["--snapshot", "bin/rhc.layer"] else []
+          val status = execEnv envf {cmd = [vm, "--heap-limit", heapLimit, "bin/rhc.rbc", "--share", "share/rhc"] @ snapshot
+                                           @ ["--no-store", "-o", stem ^ ".rbc", prog],
+                                     dir = NONE, stdin = "", stdout = stem ^ ".out", stderr = stem ^ ".err", timeout = 900}
+          val said = lines (read (stem ^ ".err"))
+        in
+          case (status, said) of
+            (0, _) => fail "rhc's args at 65537: compiled, though its constructor at 65536 has a field"
+          | (_, [l]) =>
+              if String.isSubstring "the constructor `C65536` of `T` has fields and is at position 65536" l
+                 andalso String.isSubstring (OS.Path.file prog ^ ":3:") l
+              then say ("ok   rhc's args at 65537: " ^ l ^ "\n")
+              else fail ("rhc's args at 65537: stopped otherwise: " ^ l)
+          | (_, ls) => fail ("rhc's args at 65537: " ^ Int.toString (List.length ls) ^ " lines, not one: " ^ String.concatWith " / " ls)
+        end
+        handle Stop msg => fail msg
     in
       nullary ();
-      boxed ()
+      boxed ();
+      hsBoxed ()
     end
 
   fun command args =

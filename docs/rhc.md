@@ -400,3 +400,7 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   `S(..)`; nor give chapter 21's I/O errors of a full device, a failed
   `hClose` and block buffering.
 - Read a dump against the snapshot or the store: the dumps read whole.
+- Take a constructor with fields past position 65,535 of its type: its
+  tag, its position among the type's constructors, is 16 bits in its
+  object, so rhc refuses it where it is declared (the haskell2010
+  roadmap's D42). A nullary constructor's tag may pass it.
