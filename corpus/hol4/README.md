@@ -224,14 +224,16 @@ that commit is one of the three groups below.
 
 ### 1. Rune bugs, and workarounds for them
 
-Rune stops one polymorphic `=` after one million steps. The budget is
-stored in the image, and restore keeps the stricter of that budget and
-`--equality-work`, so a later flag cannot raise it. `Term.identical`
-compares a whole term with one `=`. The Milawa core term is larger than
-a million steps, and `milawa_coreTheory` died with `equality work limit
-exceeded`. `tools-rune/configure.sh` writes a budget of one billion into
-`tools-rune/bin/buildheap.img` after the image is saved. Heaps saved from
-that image keep the larger budget.
+Rune stopped one polymorphic `=` after one million steps, a budget the
+image stored and a restore could not raise. `Term.identical` compares a
+whole term with one `=`; the Milawa core term is larger than a million
+steps, and `milawa_coreTheory` died with `equality work limit exceeded`,
+so `tools-rune/configure.sh` wrote a budget of one billion into
+`tools-rune/bin/buildheap.img`, at an offset of the image's format 15.
+Since the lifting-limits roadmap's M1 the walk has no budget, an image
+saved without one has none (format 17, which refuses an image of an older
+format), and the script writes nothing into the image (the fork's branch
+`lifting-limits-m1`).
 
 Poly/ML extends `loadPath` and then `loadState` replaces the process, so
 the extension remains only for `--poly`. Rune has already restored the

@@ -23,6 +23,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "sys/glibc_floor.h"
 
 
 enum Tag { T_UNIT = 0, T_INT, T_WORD, T_REAL, T_CHAR, T_CON0, T_PTR,
@@ -134,6 +135,15 @@ static inline Value mk_unit(void) { return 1; }
 static inline Value mk_int(int64_t i) { return mk_imm(i); }
 static inline Value mk_char(int64_t c) { return mk_imm(c); }
 static inline Value mk_con0(int64_t t) { return mk_imm(t); }
+/* The largest tag of a constructor: of one with an argument, which its
+   object's header holds (contag, 16 bits), and of a nullary one, an
+   immediate, which a test compares as the word 2t+1 in a 32-bit immediate
+   (the JIT's, runeopt's): below 2^30. A bytecode's tag operands are held
+   to the first, but CON0's and JUMPIFNOTTAG's, which may name a nullary
+   constructor, to the second: a datatype of more than 65,536 constructors
+   numbers those with an argument first (docs/ir.md, Tags by name) */
+#define TAG_BOXED_MAX 65535
+#define TAG_IMM_MAX ((INT32_C(1) << 30) - 1)
 /* The tags of the list's constructors and of the order's, as the compiler
    numbers them: a datatype's constructors are numbered by their names,
    sorted, but for these two sets, which keep the order of their
@@ -248,6 +258,19 @@ static inline int64_t word_as_int(uint64_t w) {
     return (int64_t)(w << 1) >> 1;
 #endif
 }
+/* the int of a number's low bits, in two's complement: the number modulo
+   2^63, the int's bits (2^64 under RUNE_INT64) -- what the wrapping
+   primitives of an int give (the haskell2010 roadmap's D21) */
+static inline int64_t int_wrap(uint64_t u) { return word_as_int(u); }
+/* an int's bits read without a sign, below 2^63 (2^64 under RUNE_INT64):
+   what int_lsr shifts */
+static inline uint64_t int_unsigned(int64_t i) {
+#ifdef RUNE_INT64
+    return (uint64_t)i;
+#else
+    return (uint64_t)i & (UINT64_MAX >> 1);
+#endif
+}
 static inline double val_real(Value v) { return val_is_imm(v) ? real_decode(v) : real_of_bits(box_bits(v)); }
 /* the word itself: for an image, a hash, the census */
 static inline uint64_t val_bits(Value v) { return v; }
@@ -303,7 +326,26 @@ static inline void obj_set_gc_bits(Obj *o, int bits) { o->kind = (uint8_t)((o->k
 #else
 static inline int obj_kind(const Obj *o) { return o->kind; }
 #endif
+/* The header's len: the length below LEN_ESCAPE, else LEN_ESCAPE -- a
+   bound, which is all a check of an index needs (a bound below the length is
+   sound). The length itself is obj_length's. */
 static inline uint32_t obj_len(const Obj *o) { return o->len; }
+/* The length escape (the lifting-limits roadmap's D3 B, M6): an object whose
+   length is LEN_ESCAPE or more -- only ever the one object of a huge chunk
+   (runtime/gc/gc.h), more than half a chunk -- has LEN_ESCAPE in its header
+   and its length in its chunk's header, at CHUNK_LEN64_AT from the object's
+   address masked to OBJ_CHUNK_MASK. A build of -DLEN_ESCAPE=N, N at least
+   2^21 (bin/runevm-escape, make check), takes the escape at objects of N
+   elements or bytes: one of N bytes is past half a chunk, so it is alone in
+   a huge chunk of its own, with a nursery or without. */
+#ifndef LEN_ESCAPE
+#define LEN_ESCAPE UINT32_C(0xFFFFFFFF)
+#endif
+_Static_assert(LEN_ESCAPE >= (UINT32_C(1) << 21), "an escaped object must be alone in a huge chunk: at least 2 MiB");
+#define OBJ_CHUNK_MASK ((((uintptr_t)2) << 20) - 1)
+#define CHUNK_LEN64_AT 16
+static inline uint64_t *obj_len64_at(const Obj *o) { return (uint64_t *)(void *)(((uintptr_t)o & ~OBJ_CHUNK_MASK) + CHUNK_LEN64_AT); }
+static inline uint64_t obj_length(const Obj *o) { return o->len < LEN_ESCAPE ? o->len : *obj_len64_at(o); }
 static inline uint16_t obj_contag(const Obj *o) { return o->contag; }
 static inline void obj_set_contag(Obj *o, uint16_t c) { o->contag = c; }
 /* the header of a fresh object; the fields are the caller's to fill */
@@ -313,13 +355,19 @@ static inline void obj_init(Obj *o, int kind, uint16_t contag, uint32_t len) {
     o->contag = contag;
     o->len = len;
 }
+/* ... of any length: one of the escape's in its huge chunk's header */
+static inline void obj_init_long(Obj *o, int kind, uint16_t contag, uint64_t len) {
+    obj_init(o, kind, contag, len < LEN_ESCAPE ? (uint32_t)len : LEN_ESCAPE);
+    if (len >= LEN_ESCAPE) *obj_len64_at(o) = len;
+}
 static inline Value *obj_fields(Obj *o) { return OBJ_FIELDS(o); }
 static inline const Value *obj_fields_c(const Obj *o) { return (const Value *)((const char *)(o) + sizeof(Obj)); }
 static inline char *obj_bytes(Obj *o) { return OBJ_BYTES(o); }
 static inline const char *obj_bytes_c(const Obj *o) { return (const char *)(o) + sizeof(Obj); }
-static inline Value obj_field(const Obj *o, uint32_t i) { return obj_fields_c(o)[i]; }
+/* a field's index has 64 bits: an array of the length escape has more than 2^32 */
+static inline Value obj_field(const Obj *o, uint64_t i) { return obj_fields_c(o)[i]; }
 /* a field of a fresh object, being filled: no barrier */
-static inline void obj_fill_field(Obj *o, uint32_t i, Value v) { OBJ_FIELDS(o)[i] = v; }
+static inline void obj_fill_field(Obj *o, uint64_t i, Value v) { OBJ_FIELDS(o)[i] = v; }
 /* THE BARRIER: what a store into an object that exists does beside the
    store. Nothing today: the copier needs none. It is one operation, here
    for C and ms_set_field and ms_set_element for compiled code
@@ -345,22 +393,29 @@ static inline void gc_barrier(struct VM *vm, Obj *o, Value *f, Value v);
 static inline void gc_barrier_code(struct VM *vm, Obj *o);
 /* a store into an object that exists (ref_set, array_update, SETENV),
    through the barrier */
-static inline void obj_set_field(struct VM *vm, Obj *o, uint32_t i, Value v) {
+static inline void obj_set_field(struct VM *vm, Obj *o, uint64_t i, Value v) {
     Value *f = &OBJ_FIELDS(o)[i];
     gc_barrier(vm, o, f, v);
     *f = v;
 }
-/* whether the object's payload holds values the collector follows */
-static inline int obj_has_fields(const Obj *o) {
-    int k = obj_kind(o);
+/* whether the payload of an object of kind k, or of o, holds values the collector follows */
+static inline int kind_has_fields(int k) {
     return k != K_STRING && k != K_REAL && k != K_BOX && k != K_BYTES && k != K_REALS;
 }
+static inline int obj_has_fields(const Obj *o) { return kind_has_fields(obj_kind(o)); }
 /* how many of them it follows, from the first: every field; an
    indirection's one; none of a suspension under evaluation. The kinds
    below K_THUNK, every one a program of SML makes, take one comparison. */
 static inline uint32_t obj_scanned_fields(const Obj *o) {
     int k = obj_kind(o);
     if (k < K_THUNK) return o->len;
+    return k == K_IND ? 1 : o->contag == THUNK_BLACKHOLE ? 0 : o->len;
+}
+/* ... of any object, one of the length escape too (obj_size_huge,
+   runtime/vm.h, says where) */
+static inline uint64_t obj_scanned_fields_huge(const Obj *o) {
+    int k = obj_kind(o);
+    if (k < K_THUNK) return obj_length(o);
     return k == K_IND ? 1 : o->contag == THUNK_BLACKHOLE ? 0 : o->len;
 }
 /* whether a frame's closure has the environment its code reads (ENV): a
@@ -422,16 +477,42 @@ static inline size_t payload_size(size_t bytes) {
     size_t r = (bytes + PAYLOAD_ALIGN - 1) & ~(size_t)(PAYLOAD_ALIGN - 1);
     return r < PAYLOAD_MIN ? PAYLOAD_MIN : r;
 }
-/* the payload a new object of kind and len needs, before rounding */
+/* the payload a new object of kind and len needs, before rounding: worked
+   out in 64 bits, and SIZE_MAX where it does not fit a size_t -- on a 32-bit
+   machine, 2^29 fields or more -- which no allocation grants (vm_alloc,
+   vm_try_alloc). Of a length of 64 bits, the escape's (_long), and of a
+   header's 32, which every object's size in a collection is: the same
+   computation, written twice so that the 32-bit one compiles as it did
+   (an allocation's code moved by the one written in terms of the other). */
+static inline size_t obj_payload_bytes_long(int kind, uint64_t len) {
+    uint64_t b = kind == K_STRING || kind == K_BYTES ? len
+               : kind == K_REAL || kind == K_BOX ? 8
+               : kind == K_REALS ? len * 8
+               : len * sizeof(Value);
+#if SIZE_MAX < UINT64_MAX
+    if (b > SIZE_MAX) return SIZE_MAX;
+#endif
+    return (size_t)b;
+}
 static inline size_t obj_payload_bytes(int kind, uint32_t len) {
-    return kind == K_STRING || kind == K_BYTES ? (size_t)len
-         : kind == K_REAL || kind == K_BOX ? 8
-         : kind == K_REALS ? (size_t)len * 8
-         : (size_t)len * sizeof(Value);
+    uint64_t b = kind == K_STRING || kind == K_BYTES ? (uint64_t)len
+               : kind == K_REAL || kind == K_BOX ? 8
+               : kind == K_REALS ? (uint64_t)len * 8
+               : (uint64_t)len * sizeof(Value);
+#if SIZE_MAX < UINT64_MAX
+    if (b > SIZE_MAX) return SIZE_MAX;
+#endif
+    return (size_t)b;
 }
 static inline size_t obj_size_of(int kind, uint32_t len) { return sizeof(Obj) + payload_size(obj_payload_bytes(kind, len)); }
-/* what the heap gives an object of that payload: the header and the rounded payload */
-static inline size_t obj_alloc_size(size_t payload_bytes) { return sizeof(Obj) + payload_size(payload_bytes); }
+static inline size_t obj_size_of_long(int kind, uint64_t len) { return sizeof(Obj) + payload_size(obj_payload_bytes_long(kind, len)); }
+/* what the heap gives an object of that payload: the header and the rounded
+   payload, or SIZE_MAX where that does not fit a size_t (no object of an
+   existing heap comes near: this is for a request) */
+static inline size_t obj_alloc_size(size_t payload_bytes) {
+    if (payload_bytes > SIZE_MAX - sizeof(Obj) - PAYLOAD_ALIGN - PAYLOAD_MIN) return SIZE_MAX;
+    return sizeof(Obj) + payload_size(payload_bytes);
+}
 /* the same as constant expressions (a case label): the size of an object of n fields */
 #define PAYLOAD_SIZE_CONST(b) (((b) + PAYLOAD_ALIGN - 1) / PAYLOAD_ALIGN * PAYLOAD_ALIGN < PAYLOAD_MIN ? PAYLOAD_MIN : ((b) + PAYLOAD_ALIGN - 1) / PAYLOAD_ALIGN * PAYLOAD_ALIGN)
 #define OBJ_SIZE_FIELDS(n) (sizeof(Obj) + PAYLOAD_SIZE_CONST((n) * sizeof(Value)))

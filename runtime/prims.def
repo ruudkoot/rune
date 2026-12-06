@@ -86,7 +86,7 @@ char_ge          2  char * char -> bool      Greater or equal.
 # --- string (8-bit byte strings) ---
 string_size      1  string -> int            Length in bytes.
 string_sub       2  string * int -> char     Indexing; raises Subscript.
-string_concat    2  string * string -> string   Concatenation; raises Size above 1073741823 characters (String.maxSize).
+string_concat    2  string * string -> string   Concatenation; raises Size above String.maxSize characters (rt_max_length).
 string_extract   3  string * int * int -> string   extract(s, i, n): substring of length n; raises Subscript.
 string_lt        2  string * string -> bool   Lexicographic less than.
 string_le        2  string * string -> bool   Lexicographic less or equal.
@@ -94,20 +94,20 @@ string_gt        2  string * string -> bool   Lexicographic greater than.
 string_ge        2  string * string -> bool   Lexicographic greater or equal.
 string_compare   2  string * string -> int   Returns ~1, 0 or 1.
 string_from_char 1  char -> string           One character string.
-string_implode   1  char list -> string      Build a string from a list; raises Size above 1073741823 characters.
+string_implode   1  char list -> string      Build a string from a list; raises Size above String.maxSize characters.
 string_explode   1  string -> char list      List of characters.
-string_concat_list 1  string list -> string    Concatenate a list of strings; raises Size above 1073741823 characters.
+string_concat_list 1  string list -> string    Concatenate a list of strings; raises Size above String.maxSize characters.
 
 # --- ref / array / vector ---
 ref_new          1  'a -> 'a ref             Allocate a reference cell.
 ref_get          1  'a ref -> 'a             Dereference.
 ref_set          2  'a ref * 'a -> unit      Assignment.
-array_new        2  int * 'a -> 'a array     Allocate; raises Size if the length is negative or above 100000000.
+array_new        2  int * 'a -> 'a array     Allocate; raises Size if the length is negative or above Array.maxLen (rt_max_length).
 array_length     1  'a array -> int          Length.
 array_sub        2  'a array * int -> 'a     Indexing; raises Subscript.
 array_update     3  'a array * int * 'a -> unit   Update; raises Subscript.
-array_from_list  1  'a list -> 'a array      Build from a list; raises Size above 100000000 elements.
-vector_from_list 1  'a list -> 'a vector     Build from a list; raises Size above 100000000 elements.
+array_from_list  1  'a list -> 'a array      Build from a list; raises Size above Array.maxLen elements.
+vector_from_list 1  'a list -> 'a vector     Build from a list; raises Size above Vector.maxLen elements.
 vector_length    1  'a vector -> int         Length.
 vector_sub       2  'a vector * int -> 'a    Indexing; raises Subscript.
 
@@ -401,7 +401,7 @@ word64_to_int64  1  Word64.word -> Int64.int   The same 64 bits as a signed numb
 word64_from_int64 1  Int64.int -> Word64.word   The same 64 bits as an unsigned number.
 
 # --- arrays of bytes (a byte an element, C's layout behind the header; heap-layout M8) ---
-bytes_new        2  int * int -> bytearray   An array of the length, every byte the low eight bits of the second argument; raises Size if the length is negative or above a string's largest.
+bytes_new        2  int * int -> bytearray   An array of the length, every byte the low eight bits of the second argument; raises Size if the length is negative or above String.maxSize, which Word8Array.maxLen and CharArray.maxLen are.
 bytes_length     1  bytearray -> int         Length.
 bytes_sub        2  bytearray * int -> char   The byte at an index, as a character; raises Subscript.
 bytes_update     3  bytearray * int * char -> unit   Store a character; raises Subscript.
@@ -410,7 +410,7 @@ bytes_blit_string 5  string * int * bytearray * int * int -> unit   The same fro
 bytes_extract    3  bytearray * int * int -> string   A run of the bytes (start, count) as a new string; raises Subscript.
 
 # --- arrays of reals (the doubles themselves side by side; heap-layout M8) ---
-reals_new        2  int * real -> realarray   An array of the length, every element the real; raises Size if the length is negative or above 100000000.
+reals_new        2  int * real -> realarray   An array of the length, every element the real; raises Size if the length is negative or above RealArray.maxLen (rt_max_length).
 reals_length     1  realarray -> int         Length.
 reals_sub        2  realarray * int -> real   The element at an index; raises Subscript.
 reals_update     3  realarray * int * real -> unit   Store an element; raises Subscript.
@@ -442,18 +442,18 @@ intinf_pack      3  int array * int * int -> string   Encode the first n 15- or 
 # --- IntInf runtime policy and optional GMP arithmetic ---
 intinf_gmp_available 1  unit -> bool             Whether this VM currently selects a supported GMP backend; never cache across image restoration.
 intinf_max_bits  1  unit -> int              Current finite arithmetic magnitude budget in bits.
-intinf_check_bits 1  int -> unit              Fail with a runtime limit when a nonnegative bit count exceeds the current budget.
-intinf_binary    5  int * bool * string * bool * string -> bool * string   Transient GMP add, subtract, multiply, and, or, xor (op 0..5) of canonical signed magnitudes; little-endian bytes.
-intinf_divmod    5  bool * bool * string * bool * string -> (bool * string) * (bool * string)   GMP quotient/remainder; first bool chooses floor rather than truncation. Check zero divisor before GMP and raise Div.
-intinf_shift     4  bool * bool * string * word -> bool * string   GMP signed-magnitude shift, first bool true for left; right shifts round down.
-intinf_power     3  bool * string * int -> bool * string   GMP power with nonnegative exponent; negative-exponent semantics remain in SML.
-intinf_decimal   1  string -> string         GMP decimal digits of a canonical unsigned little-endian magnitude, empty for zero; returns 0 for zero. SML supplies the sign. Magnitude and GMP allocation budgets apply; no native state escapes.
+intinf_check_bits 1  int -> unit              Raise Size when a nonnegative bit count exceeds the current budget.
+intinf_binary    5  int * bool * string * bool * string -> bool * string   Transient GMP add, subtract, multiply, and, or, xor (op 0..5) of canonical signed magnitudes; little-endian bytes. Raises Size where an operand or the result passes the magnitude budget, before the result is made.
+intinf_divmod    5  bool * bool * string * bool * string -> (bool * string) * (bool * string)   GMP quotient/remainder; first bool chooses floor rather than truncation. Check zero divisor before GMP and raise Div; Size where an operand passes the magnitude budget.
+intinf_shift     4  bool * bool * string * word -> bool * string   GMP signed-magnitude shift, first bool true for left; right shifts round down. Raises Size before GMP where the operand or the result passes the magnitude budget.
+intinf_power     3  bool * string * int -> bool * string   GMP power with nonnegative exponent; negative-exponent semantics remain in SML. Raises Size before GMP where the base or the power passes the magnitude budget.
+intinf_decimal   1  string -> string         GMP decimal digits of a canonical unsigned little-endian magnitude, empty for zero; returns 0 for zero. SML supplies the sign. Raises Size where the magnitude passes its budget; GMP's allocation budget ends the run; no native state escapes.
 
 # --- vectors copied in C, and UTF-8 decoded into one (Vector.concat, VectorSlice.vector, WideString.^, WideTextIO; docs/plans/utf8.md, M8) ---
-vector_concat    2  'a vector * 'a vector -> 'a vector   The elements of the first vector, then those of the second; raises Size above 100000000 elements.
-vector_concat_list 1  'a vector list -> 'a vector   The elements of the vectors of a list, one vector after another; raises Size above 100000000 elements.
+vector_concat    2  'a vector * 'a vector -> 'a vector   The elements of the first vector, then those of the second; raises Size above Vector.maxLen elements.
+vector_concat_list 1  'a vector list -> 'a vector   The elements of the vectors of a list, one vector after another; raises Size above Vector.maxLen elements.
 vector_extract   3  'a vector * int * int -> 'a vector   The n elements of a vector from index i (vector, i, n); raises Subscript when i < 0, n < 0 or i + n is past its end.
-utf8_decode      3  string * int * int -> int vector * int * int   The code points of the UTF-8 of a string from byte i, at most n of them, n capped at 100000000 (string, i, n): (vector, j, status), j the byte after the last decoded, status 0 when it stopped at n or at the end, 1 when a sequence that is not UTF-8 (the Unicode Standard's Table 3-7) begins at j, 2 when the bytes from j to the end begin a sequence the end cuts short; raises Subscript when i is outside 0..size or n < 0.
+utf8_decode      3  string * int * int -> int vector * int * int   The code points of the UTF-8 of a string from byte i, at most n of them, n capped at Vector.maxLen (string, i, n): (vector, j, status), j the byte after the last decoded, status 0 when it stopped at n or at the end, 1 when a sequence that is not UTF-8 (the Unicode Standard's Table 3-7) begins at j, 2 when the bytes from j to the end begin a sequence the end cuts short; raises Subscript when i is outside 0..size or n < 0.
 
 # --- equality by type, of strings (performance M5, D7 B) ---
 string_eq        2  string * string -> bool   Whether two strings are the same: their lengths, then their bytes. `=` where the compiler knows the type is string; it walks nothing else, so it never stops at the work limit of structural equality.
@@ -474,24 +474,24 @@ foreign_callback 3  string * string * (string -> string) -> bool * Word64.word *
 rt_linked_units  1  unit -> string list      Identities of successfully linked units in first-link order, each once; the reserved top-level export is the marker. Does not imply execution of initializers.
 
 # --- IntInf.int (an immediate where the number fits 63 bits, else a sign and a canonical magnitude; haskell98 M31) ---
-intinf_add       2  IntInf.int * IntInf.int -> IntInf.int   Addition. Two immediates whose sum fits are added in line; the rest is the primitive's, which makes a large result as large as the magnitude budget allows.
+intinf_add       2  IntInf.int * IntInf.int -> IntInf.int   Addition. Two immediates whose sum fits are added in line; the rest is the primitive's, which makes a large result as large as the magnitude budget allows and raises Size, having made nothing, for one past it.
 intinf_sub       2  IntInf.int * IntInf.int -> IntInf.int   Subtraction, as intinf_add.
-intinf_mul       2  IntInf.int * IntInf.int -> IntInf.int   Multiplication, as intinf_add; GMP's when this VM selects it and an operand is large.
-intinf_div       2  IntInf.int * IntInf.int -> IntInf.int   Floor division; raises Div on zero.
-intinf_mod       2  IntInf.int * IntInf.int -> IntInf.int   Floor modulus, of the divisor's sign; raises Div on zero.
-intinf_quot      2  IntInf.int * IntInf.int -> IntInf.int   Truncating division; raises Div on zero.
-intinf_rem       2  IntInf.int * IntInf.int -> IntInf.int   Truncating remainder, of the dividend's sign; raises Div on zero.
-intinf_neg       1  IntInf.int -> IntInf.int   Negation.
+intinf_mul       2  IntInf.int * IntInf.int -> IntInf.int   Multiplication, as intinf_add, the budget checked before the product is worked out; GMP's when this VM selects it and an operand is large.
+intinf_div       2  IntInf.int * IntInf.int -> IntInf.int   Floor division; raises Div on zero, and Size for an operand past the magnitude budget.
+intinf_mod       2  IntInf.int * IntInf.int -> IntInf.int   Floor modulus, of the divisor's sign; raises Div on zero, and Size for an operand past the magnitude budget.
+intinf_quot      2  IntInf.int * IntInf.int -> IntInf.int   Truncating division; raises Div on zero, and Size for an operand past the magnitude budget.
+intinf_rem       2  IntInf.int * IntInf.int -> IntInf.int   Truncating remainder, of the dividend's sign; raises Div on zero, and Size for an operand past the magnitude budget.
+intinf_neg       1  IntInf.int -> IntInf.int   Negation; raises Size for an operand past the magnitude budget.
 intinf_lt        2  IntInf.int * IntInf.int -> bool   Less than.
 intinf_le        2  IntInf.int * IntInf.int -> bool   Less or equal.
 intinf_gt        2  IntInf.int * IntInf.int -> bool   Greater than.
 intinf_ge        2  IntInf.int * IntInf.int -> bool   Greater or equal.
 intinf_order     2  IntInf.int * IntInf.int -> order   LESS, EQUAL or GREATER.
-intinf_from_int  1  int -> IntInf.int        An int as an IntInf.int: the immediate itself, or a large value for an int past 63 bits under RUNE_INT64.
-intinf_to_int    1  IntInf.int -> int        An IntInf.int as an int; raises Overflow for one an int does not hold.
+intinf_from_int  1  int -> IntInf.int        An int as an IntInf.int: the immediate itself, or a large value for an int past 63 bits under RUNE_INT64 (within the least budget, 64 bits, so Size is never raised).
+intinf_to_int    1  IntInf.int -> int        An IntInf.int as an int; raises Overflow for one an int does not hold, and Size for one past the magnitude budget.
 intinf_is_small  1  IntInf.int -> bool       Whether the number is an immediate, which intinf_to_int gives without Overflow.
-intinf_parts     1  IntInf.int -> bool * string   Whether the number is negative, and its canonical little-endian magnitude: a large value's own pair, a new one for an immediate. The magnitude budget applies.
-intinf_make      2  bool * string -> IntInf.int   The number of a sign and a canonical magnitude, an immediate where it fits; the empty magnitude is 0. The magnitude budget applies; a magnitude with a high zero byte is a bytecode error.
+intinf_parts     1  IntInf.int -> bool * string   Whether the number is negative, and its canonical little-endian magnitude: a large value's own pair, a new one for an immediate. Raises Size for a number past the magnitude budget.
+intinf_make      2  bool * string -> IntInf.int   The number of a sign and a canonical magnitude, an immediate where it fits; the empty magnitude is 0. Raises Size for a magnitude past the budget; a magnitude with a high zero byte is a bytecode error.
 
 # --- suspensions of a lazy front end (docs/plans/language/haskell98.md, D3, D11, D13; docs/ir.md, Suspensions) ---
 thunk_make       1  (unit -> 'a) -> 'a susp   A suspension of the closure, unevaluated: the closure itself made a K_THUNK in place, which must be fresh and named by nothing else; a copy where it captures nothing. The closure's code says thunk_blackhole first and thunk_self_update last.
@@ -500,3 +500,27 @@ thunk_blackhole  1  unit -> unit             In a suspension's code, after what 
 thunk_self_update 1  'a -> unit               In a suspension's code: the suspension running becomes an indirection to the value. Each target makes it UPDATE; no primitive runs.
 any_check        1  'a -> 'a                 Its argument, which a fatal error stops where it is a suspension or an indirection: what a compile with --check-casts puts after each cast whose result is no suspension, which says that the value is evaluated (docs/ir.md, Suspensions).
 thunk_selector   3  'a susp * 'b susp * int -> unit   Wadler's rule (the haskell98 roadmap's D17, C): the first, the suspension of a selector a pattern binding of a lazy front end made, of field i, the third, of the tuple the second holds, marked a selector (THUNK_SELECTOR + i, runtime/value.h), which a collection gives that field of the tuple once the tuple is evaluated; nothing where the suspension is not unevaluated or its first capture is not the tuple. SML makes none; last, so that no other primitive's number moves.
+
+# --- the limits a program catches (the lifting-limits roadmap's M7, D6 C; docs/runtime.md, Limits a program catches) ---
+rt_limit_stack   1  exn -> bool              The next time the stack passes --stack-size, the exception given is raised at the next call, once its frame's room is claimed, rather than the run ending; once, the program arming it again; masked as the interrupt is. false in a program runeopt made, whose code does not poll.
+rt_limit_heap    2  int * exn -> bool        The next time a full collection leaves more than n bytes live, the exception given is raised at the next call, once; the heap may grow past n, to --heap-limit. false, nothing armed, where n is not positive or not below --heap-limit, and in a program runeopt made.
+
+# --- the longest objects (the lifting-limits roadmap's M5, D5 B; docs/runtime.md, What a program may have) ---
+rt_max_length    1  int -> int               The longest length the heap makes of an object whose elements take n bytes each: n = 1 for a string or a byte array, 8 for an array, a vector or an array of reals; 0 for an n below 1. 70,368,744,177,656 bytes and 8,796,093,022,207 elements of 8 bytes on a 64-bit machine (what 2^46 bytes hold with the header; a length past 2^32 - 2 takes the escape, runtime/value.h); on a 32-bit one what the largest huge chunk holds with the header, 2,147,418,104 bytes and 268,427,263 elements of 8 bytes. The Basis's maxLen and maxSize are these, read at load, and the primitives check them, so that the two agree. A shorter object may still be refused: Size under --heap-limit, or where the system refuses the mapping.
+
+# --- int, wrapping, and its bits (Haskell's Int: the haskell2010 roadmap's D21 and D22; modulo 2^63, the int's bits, or 2^64 under RUNE_INT64) ---
+int_add_wrap     2  int * int -> int         Addition modulo the int's bits: the low bits of the sum, in two's complement; never raises.
+int_sub_wrap     2  int * int -> int         Subtraction modulo the int's bits.
+int_mul_wrap     2  int * int -> int         Multiplication modulo the int's bits: the low bits of the product.
+int_neg_wrap     1  int -> int               Negation modulo the int's bits: the least int is its own negation.
+int_abs_wrap     1  int -> int               Absolute value modulo the int's bits: the least int's is the least int.
+int_quot_wrap    2  int * int -> int         Truncating division; raises Div; the least int by ~1 is the least int.
+int_div_wrap     2  int * int -> int         Floor division; raises Div; the least int by ~1 is the least int.
+intinf_to_int_wrap 1  IntInf.int -> int        An IntInf.int modulo the int's bits: the int of its low bits, in two's complement.
+int_andb         2  int * int -> int         Bitwise and of the two's complement bits.
+int_orb          2  int * int -> int         Bitwise or.
+int_xorb         2  int * int -> int         Bitwise exclusive or.
+int_notb         1  int -> int               Bitwise complement: ~1 - i.
+int_lsl          2  int * int -> int         Shift left by the count, modulo the int's bits; 0 for a count of the int's width or more, a negative count read as one (unsigned).
+int_lsr          2  int * int -> int         Logical shift right of the int's bits: zeros fill; 0 for a count of the width or more, or a negative one.
+int_asr          2  int * int -> int         Arithmetic shift right: the sign fills; 0 or ~1, by the sign, for a count of the width or more, or a negative one.

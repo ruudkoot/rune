@@ -53,8 +53,16 @@ struct
     | PICon of coninfo
     | PIExn of exninfo
 
-  withtype coninfo = {name : string, tag : int, hasArg : bool, ncons : int, isRef : bool,
-                      siblings : (string * bool) list}   (* all constructors of the datatype (name, has argument), by tag *)
+  (* a constructor's information: siblings, every constructor of its
+     datatype (its name, whether it has an argument) by tag, made once for
+     the datatype and shared by its constructors; stamp, the type name the
+     datatype was declared (or specified) as, which every constructor made
+     with that list carries and no other does: one stamp, one list of
+     siblings, which the unit basis shares a list by (big-adts D6 C) and
+     --lint=2 checks there. A copy of a constructor (a realisation, a
+     replication, an instance of a signature) keeps its stamp and its list *)
+  withtype coninfo = {name : string, tag : int, hasArg : bool, ncons : int, isRef : bool, stamp : int,
+                      siblings : (string * bool) list}
        and exninfo = {name : string, stamp : int, isGlobal : bool, hasArg : bool, builtin : int option}
 
   (* where a dynamic structure comes from: the unit in a file, loaded when

@@ -74,7 +74,7 @@ static inline size_t layout_roundup(size_t x, size_t a) { return (x + a - 1) & ~
    double each for REALS, a word each for the others. The census VM checks
    it against the VM at every allocation; the sizes of a trace of format 2
    (docs/census.md) are these. */
-static inline size_t w8_obj_size(uint8_t kind, uint32_t len) {
+static inline size_t w8_obj_size(uint8_t kind, uint64_t len) {
     size_t pay = (kind == LK_STRING || kind == LK_BYTES) ? (size_t)len
                : (kind == LK_REAL || kind == LK_BOX) ? 8
                : (size_t)len * 8;

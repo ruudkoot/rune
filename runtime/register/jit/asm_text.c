@@ -67,6 +67,14 @@ static const char *mem(Asm *a, int base, int32_t disp) {
         snprintf(b, 96, "%d(%%r12)", (int)disp);
         return b;
     }
+    if (a->chunk_reg && base == a->chunk_reg - 1) {
+#define CHUNKNAME(name, value) if (strncmp(name, "CHUNK_", 6) == 0 && (int32_t)(value) == disp) { snprintf(b, 96, "%s(%s)", name, r64(a, base)); return b; }
+        NATIVE_OFFSETS(CHUNKNAME)
+#undef CHUNKNAME
+        fail(a, "a field of a chunk that runtime/native/native_offsets.h does not name");
+        snprintf(b, 96, "%d(%s)", (int)disp, r64(a, base));
+        return b;
+    }
     if (disp == 0) snprintf(b, 96, "(%s)", r64(a, base));
     else if (disp == (int32_t)offsetof(Obj, contag)) snprintf(b, 96, "OBJ_CONTAG(%s)", r64(a, base));
     else if (disp == (int32_t)offsetof(Obj, len)) snprintf(b, 96, "OBJ_LEN(%s)", r64(a, base));
@@ -118,6 +126,7 @@ void tx_reg(Asm *a, int reg, const char *name) { if (a->nregs < 8) { a->regs[a->
 void tx_kind_name(Asm *a, int value, const char *name) { if (a->nkinds < 16) { a->kinds[a->nkinds].value = value; a->kinds[a->nkinds++].name = name; } }
 void tx_clear(Asm *a) { for (int i = 0; i < a->n; i++) free(a->lines[i]); a->n = 0; a->failed = 0; a->nlabels = 0; }
 void tx_label_name(AsmTextLabel *l, const char *name) { l->name = name; }
+void tx_chunk(Asm *a, int reg) { a->chunk_reg = reg + 1; }
 
 /* ---- asm.h ---- */
 void as_init(Asm *a) { memset(a, 0, sizeof *a); }

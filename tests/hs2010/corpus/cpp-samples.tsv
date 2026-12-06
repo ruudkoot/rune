@@ -1,0 +1,17 @@
+id	path	sha256	differs	why
+s01	nhc98/tests/conformance98/hmake/Main.hs	ca71fc08f5c2f534	-	
+s02	ghc/testsuite/tests/parser/should_compile/read039.hs	657146207c27b36f	-	
+s03	jhc/regress/tests/2_language/CPP.hs	502a78eef1f69930	-	
+s04	nhc98/tests/nofib/spectral/calendar/Main.hs	aa122d36ea743d15	-	
+s05	nhc98/tests/nofib/spectral/knights/Main.lhs	90ea4271147a6e8f	-	
+s06	nhc98/tests/nofib/spectral/secretary/Main.lhs	8e37e7473ef858c0	-	
+s07	nofib/parallel/transclos/Main.hs	7f493b9072d3a9bf	-	
+s08	ghc/nofib/real/compress/Lzw.hs	b63cf124f16c6ddd	128	a macro in a comment, {- CBOX(c) == CBOX(k) -}: GHC's C preprocessor expands it, rhc's CPP leaves a comment as it stands
+s09	ghc/nofib/real/ben-raytrace/RandomDist.hs	06db7ae5491901d6	-	
+s10	ghc/nofib/gc/hash/HashTable.hs	d5c8e28ce427a714	40,42,51,52,53,54,56,57,58,60,61,62,63	the two branches of each test of __GLASGOW_HASKELL__, which rhc does not define
+s11	ghc/nofib/parallel/linsolv/Matrix.hs	834de91dfebb2934	-	
+s12	ghc/nofib/nofib-analyse/GenUtils.lhs	0ebe673d585e6393	-	
+s13	haskell-src-exts/tests/examples/CStyleLinePragmas.hs	6da2ef658d64b101	-	
+s14	ghc/testsuite/tests/safeHaskell/safeLanguage/SafeLang18.hs	57f0ec1fdd699297	-	
+s15	ghc/nofib/common/NofibUtils.hs	bf55e18a08c6bbeb	42,43,44,46,47,48,49,50,51,52,53	the two branches of a test of __GLASGOW_HASKELL__, which rhc does not define
+s16	ghc/nofib/real/ben-raytrace/Random.hs	98736ea3f3e29661	-	

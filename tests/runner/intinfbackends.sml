@@ -27,10 +27,8 @@ struct
         val () = List.app (fn (mode,vm) => List.app (fn level => output (invoke c vm mode pairs (tier level) 1) "rooted pairs pass\n") ["off","1","2"]) backends
         val special = compile "special"
         val failures = List.map (fn name => (name,compile name)) ["shift","power","multiply","carry","parse"]
-        fun magnitude flags program (mode,vm) =
-          let val result = invoke c vm mode program flags 1
-          in rejected result "intinf magnitude limit exceeded";
-             need (#output result="" andalso not (String.isSubstring "uncaught exception Overflow" (#errors result)),"IntInf magnitude refusal became output or an SML exception") end
+        (* a number past the budget refused with Size, before anything was printed *)
+        fun magnitude flags program (mode,vm) = sized (invoke c vm mode program flags 1)
         val () = List.app (fn (mode,vm) =>
             (output (invoke c vm mode special ["--intinf-max-bits","128"] 1) "special cases pass\n";
              List.app (fn (_,program) => magnitude ["--intinf-max-bits","128"] program (mode,vm)) failures)) backends
@@ -42,6 +40,11 @@ struct
         val () = List.app (fn (mode,vm) =>
              (output (invoke c vm mode paths ["--intinf-max-bits","65"] 1) "65-bit paths pass\n";
               List.app (fn program => magnitude ["--intinf-max-bits","65"] program (mode,vm)) budgetFailures)) backends
+        (* the same refusals caught: tests/lang/rt.size_intinf on every backend and tier *)
+        val caught = IntInfChecks.compile c "size-caught" (read (fromRoot "tests/lang/rt.size_intinf.sml")) "registers" []
+        val caughtOutput = read (fromRoot "tests/lang/rt.size_intinf.expected")
+        val () = List.app (fn (mode,vm) => List.app (fn level =>
+             output (invoke c vm mode caught (["--intinf-max-bits","128"] @ tier level) 1) caughtOutput) ["off","1","2"]) backends
         val image = path c "world.img"
         val world = compile "world"
         val writers = (if gmp then [("gmp",#vm c)] else []) @ [("sml",#smlVM c)]
@@ -52,8 +55,8 @@ struct
                     val () = if limit=1024 then (output result "restored\n";
                               let val calls = Option.mapPartial IntInf.fromString (#1 (stats result))
                               in need (case calls of SOME n => (n>0)=(mode="gmp") | NONE => false,"restored image selected wrong arithmetic backend") end)
-                             else rejected result "intinf magnitude limit exceeded"
-                in rejected (invoke c vm mode image ["--intinf-max-bits","64","--restore"] 1) "intinf magnitude limit exceeded" end
+                             else sized result
+                in sized (invoke c vm mode image ["--intinf-max-bits","64","--restore"] 1) end
           in List.app reader backends end
         val () = List.app (fn writerMode => List.app (writer writerMode) [1024,256]) writers
         val formatted = compile "format-world"
@@ -65,7 +68,7 @@ struct
                 in if limit=512 then
                      (output result "formatted\n"; let val calls=Option.mapPartial IntInf.fromString (#1 (stats result))
                       in need (case calls of SOME n => (n>0)=(mode="gmp") | NONE => false,"formatting selected the writer's backend") end)
-                   else (rejected result "intinf magnitude limit exceeded"; need (#output result="","restored formatting ignored stricter limit")) end
+                   else sized result end
           in List.app (fn backend => List.app (reader backend) [512,128]) backends end
         val ()=List.app formatting writers
         val report=Json.Object [("checks",Json.String "pass"),("subprocesses",Json.Number (Int.toString (!(#sequence c)))),

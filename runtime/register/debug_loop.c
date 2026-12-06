@@ -20,13 +20,17 @@
 #define RETURN_LANDING(w, v) ((void)(w), (void)(v))
 #define RAISED() NEXT
 #define NEW_PROGRAM() ((void)jit)
-#define POLL(len) \
+#define POLL_BACK(len) \
     if (vm->interrupt & 1) { \
         if (!vm->interrupt_mask) { \
             if (vm->dbg->pauses && dbg_pause(vm)) { pc -= (len); count--; NEXT; } \
             SYNC(); vm_interrupt(vm); RELOAD(); RAISED(); \
         } \
     } else (void)0
+/* a call's: a limit the program catches first (vm_limit_due) */
+#define POLL(len) \
+    if (vm_limit_due(vm)) { SYNC(); vm_limit_raise(vm); RELOAD(); RAISED(); } \
+    else POLL_BACK(len)
 #define DBG_CHECK() \
     do { \
         Debugger *d_ = vm->dbg; \

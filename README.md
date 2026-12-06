@@ -1,89 +1,119 @@
 # Rune
 
-Rune is a compiler and runtime for Standard ML '97, written in Standard ML
-and C. The compiler is portable Standard ML: it builds unchanged with
-**MLton**, **SML/NJ**, **Poly/ML** and **MLKit**, all of which produce
-byte-identical bytecode, and it compiles itself. The bytecode runs on a C
-virtual machine with a copying garbage collector, which compiles the code
-that gets hot to machine code as the program runs.
+**Rune** compiles two languages to one bytecode:
 
-## The language and the Basis Library
+* **Standard ML '97**, as defined by
+  [*The Definition of Standard ML (Revised)*](https://smlfamily.github.io/sml97-defn.pdf),
+  with the [Standard ML Basis Library](https://smlfamily.github.io/Basis/);
+* **Haskell 98**, as defined by
+  [*Haskell 98 Language and Libraries: The Revised Report*](https://www.haskell.org/onlinereport/),
+  with **rhc**.
 
-* **The language.** The full Core and Modules languages of *The Definition
-  of Standard ML (Revised)*, including equality types, the exhaustiveness
-  and redundancy reports of Section 4.11 and `abstype`. What differs from
-  the Definition are implementation-defined choices, listed in
-  [docs/language.md](docs/language.md). Every feature row there names a test
-  in `tests/lang/`, and `make check-docs` fails when the two drift apart.
-* **The Basis Library.** The required structures, and of the optional ones
-  everything that makes sense on Linux: `IntInf`, `Array2`, the monomorphic
-  vectors and arrays, `Posix`, `Unix`, sockets, the fixed-width `IntN` and
-  `WordN`, `Real32`, wide characters. Rune adds `Runtime` (counters,
-  profiling, stack traces, and `save`, which writes a running program to a
-  file) and `INet6Sock`. The Basis suite also runs against MLton, SML/NJ,
-  Poly/ML and MLKit, and where each of them differs from the specification,
-  Rune included, is documented per member in
-  [docs/lib/basis](docs/lib/basis/README.md).
+Both compilers are written in Standard ML. Rune builds unchanged with **MLton**, **Poly/ML**, **SML/NJ** and **MLKit**, and compiles itself. The bytecode runs on a virtual
+machine in C, which compiles the code that gets hot to machine code as the
+program runs. Its generational garbage collector comes in two kinds, chosen
+per run: a throughput collector, the default, and a low-pause collector that
+marks incrementally and keeps pauses to a few milliseconds
+([the runtime](docs/runtime.md#the-garbage-collector)).
+
+## Building
+
+```
+make doctor   # what the machine lacks, and the command that installs it
+make hosts    # once: the SML systems that build Rune, under ~/.local/rune-hosts
+make          # the compiler bin/rune and the VM bin/runevm
+make repl     # the REPL, bin/rune-repl
+make rhc      # the Haskell 98 compiler, bin/rhc
+make check    # every test
+```
+
+Prerequisites, every `make` target, Windows, installing and the distribution
+archives are in the [build guide](docs/building.md).
 
 ## Hello world
 
+Standard ML, compiled and run:
+
 ```
-make hosts    # once: MLton and the other SML systems, under ~/.local/rune-hosts
-make          # the compiler, bin/rune, and the VM, bin/runevm
-bin/rune examples/hello.sml -o hello.rbc
-bin/runevm hello.rbc
+$ bin/rune examples/hello.sml -o hello.rbc
+$ bin/runevm hello.rbc
 Hello, world!
 ```
 
-`make repl` builds the REPL, `bin/rune-repl`: entries edited and coloured as
-they are typed, completion, history, commands such as `:type`, `:doc` and
-`:search`, reload, and a debugger ([docs/repl.md](docs/repl.md)). `make
-kernel` builds a Jupyter kernel ([docs/kernel.md](docs/kernel.md)), and
-`bin/rune-repl --dap` debugs SML from an editor ([docs/dap.md](docs/dap.md)).
+In the REPL, with editing, completion, history, commands such as `:type`,
+`:doc` and `:search`, reload, and a debugger ([REPL manual](docs/repl.md)):
 
-`make doctor` reports what the machine lacks, and the command that installs
-it. `make check` runs every test. Prerequisites, every `make` target and
-installing are in [docs/building.md](docs/building.md).
+```
+$ bin/rune-repl
+- print "Hello, world!\n";
+Hello, world!
+val it = () : unit
+```
 
-## Performance
+Haskell 98, run on rhc's interpreter or compiled to the same bytecode:
 
-Against MLton on the programs of `tests/perf`, compiled Rune is as fast on a
-floating-point loop and 3.6 to 4.7 times slower on calls, arithmetic and
-arrays, 1.4 to 3.7 times on library-heavy code, and orders of magnitude
-slower on `IntInf`. The compiler compiles itself in 3.0 s, MLton's build in
-1.1 s. The figures are in [docs/performance.md](docs/performance.md).
+```
+$ bin/rhc examples/hello.hs
+Hello, world!
+$ bin/rhc examples/hello.hs -o hello.rbc
+$ bin/runevm hello.rbc
+Hello, world!
+```
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `src/` | the compiler: frontend, elaboration, intermediate representations, backend, driver; `src/isa/` describes the instruction set and the primitives |
-| `runtime/` | the runtime in C, shared by both VMs; `runtime/register/` is the register VM and its JIT, `runtime/stack/` the stack VM |
-| `lib/` | the Basis Library in `lib/basis/`, and libraries beside it |
-| `tests/` | `lang/` run tests, `errors/` compile-error tests, `basis/` the Basis Library suite, `perf/` benchmarks with budgets; `hs/` rhc's tests, among them `hs/corpus/vendored/`, the 188 corpus programs `make check` runs: 45 of GHC's testsuite and jhc's tests under their trees' licences (each tree's `LICENSE` beside them), and 143 of nofib, nhc98's, yhc's and jhc's tests that state no licence, each tree or origin with a `PROVENANCE` beside it (`hs/corpus/README.md`) |
-| `docs/` | the documentation; `docs/lib/` is generated from the libraries in `lib/` |
-| `examples/` | small programs and benchmarks |
-| `scripts/` | generators, consistency checks, `doctor.sh`, `install.sh` |
-| `share/` | man pages and shell completions; `share/rhc/haskell98/`, the code of the Haskell 98 Report's Prelude and libraries, under the Report's own notice (its `LICENSE`) |
+| `src/` | the programs built on it: `rune`, the REPL, rhc's driver, `runedoc`, `runeopt`, `runeffi`, the language server, the Jupyter kernel and the debug adapter; `src/isa/` describes the instruction sets and the primitives |
+| `lib/` | the Basis Library (`lib/basis/`) and the other libraries, among them rhc's front end (`lib/language/haskell/`) |
+| `lib/compiler/` | the compiler as a library: front end, elaboration, the intermediate representations and their passes, the back ends, units and builds |
+| `runtime/` | the VM in C: the shared runtime and its collector (`gc/`), the register VM and its JIT (`register/`), the stack VM (`stack/`), and what native programs link (`native/`) |
+| `share/` | man pages, shell completions, and the Haskell 98 Report's Prelude and libraries (`share/rhc/haskell98/`, under the Report's notice) |
+| `tests/` | the suites, run by `bin/rune-test`: `lang/` and `errors/` the language, `basis/` the Basis Library, `hs/` rhc (its third-party corpus under its own licences, `hs/corpus/README.md`), `perf/` benchmarks with budgets |
+| `examples/` | small programs, and `benchmarks/`, the benchmark catalogue |
+| `ffi/` | original C headers, target ABI profiles and binding policy for Runeffi |
+| `editors/vscode/` | the VS Code extension of the language server |
+| `corpus/` | large outside programs built with Rune: HOL4 and MLton |
+| `tools/`, `scripts/` | generators, measurements and the build's scripts |
+| `docs/` | the documentation; `docs/lib/` is generated from `lib/`, `docs/plans/` holds the roadmaps |
+| `*.build`, `*.plan` | what each program is built from, and the host build lists generated from them |
 
 ## Documentation
 
-* [language.md](docs/language.md): what Rune accepts, feature by feature.
-* [lib](docs/lib/README.md): the libraries.
-* [lib/basis](docs/lib/basis/README.md): the Basis Library, a page per signature.
-* [building.md](docs/building.md): prerequisites, every `make` target, installing.
-* [architecture.md](docs/architecture.md): how the compiler is organised.
-* [ir.md](docs/ir.md): the intermediate representations.
-* [rhc.md](docs/rhc.md): rhc, the Haskell 98 compiler built on Rune's.
-* [bytecode.md](docs/bytecode.md): the instruction sets and the file format.
-* [runtime.md](docs/runtime.md): what a running program can count on.
-* [repl.md](docs/repl.md): the REPL's manual.
-* [diagnostics.md](docs/diagnostics.md): how errors are shown, colours and `RUNE_COLORS`.
-* [repl-protocol.md](docs/repl-protocol.md): the REPL's engine, for editors and other fronts.
-* [kernel.md](docs/kernel.md): the Jupyter kernel.
-* [dap.md](docs/dap.md): the debug adapter for editors.
-* [native.md](docs/native.md): translating bytecode to machine code.
-* [performance.md](docs/performance.md): timings against the SML systems, and why.
-* [basis-compat.md](docs/basis-compat.md): running Rune's Basis Library on the other SML systems.
-* [unicode.md](docs/unicode.md): Unicode, wide characters, and the Basis Library's wide text specification.
-* [doc-comments.md](docs/doc-comments.md): the language of the comments that generate the library's documentation.
+**Using Rune**
+
+* [The Standard ML that Rune accepts](docs/language.md), feature by feature
+* [The libraries](docs/lib/README.md), and the [Basis Library](docs/lib/basis/README.md), a page per signature
+* [Rune's Basis Library on the other SML systems](docs/basis-compat.md)
+* [Unicode and wide text](docs/unicode.md)
+* [The REPL manual](docs/repl.md)
+* [Build files: programs and libraries in several files](docs/build.md)
+* [Compiling in units, the cache and incremental builds](docs/units.md)
+* [Error messages and colours](docs/diagnostics.md)
+* [The runtime: what a running program can count on](docs/runtime.md)
+* [Native executables with runeopt](docs/native.md)
+* [Calling C: generating foreign bindings](docs/ffi/generation.md), and [installing Runeffi](docs/ffi/release.md)
+* [Performance against the other SML systems](docs/performance.md)
+* [rhc, the Haskell 98 compiler](docs/rhc.md)
+
+**Editors and other front ends**
+
+* [The language server](docs/language-server.md) and [its protocol](docs/lsp-protocol.md)
+* [The debug adapter for editors](docs/dap.md)
+* [The Jupyter kernel](docs/kernel.md)
+* [The REPL engine's protocol](docs/repl-protocol.md)
+* [Static analysis through the compiler library](docs/compiler-analysis.md)
+
+**Working on Rune**
+
+* [Building: prerequisites, every make target, installing](docs/building.md)
+* [Testing: the suites, the runner and the oracles](docs/testing.md)
+* [How the compiler is organised](docs/architecture.md)
+* [The intermediate representations and the passes](docs/ir.md)
+* [The bytecode, the instruction sets and the file format](docs/bytecode.md)
+* [The register VM and its JIT](runtime/register/README.md)
+* [The census VM: an instrumented build for heap studies](docs/census.md)
+* [Writing doc comments](docs/doc-comments.md)
+* [Checking a machine with envcheck](docs/envcheck.md)
+* [Rules for contributors and coding agents](AGENTS.md)
+* [Roadmaps and design plans](docs/plans)

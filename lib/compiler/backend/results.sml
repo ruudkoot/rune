@@ -156,10 +156,10 @@ struct
     case Ty.view t of
       Ty.Con (stamp, _, _) =>
         (case Ty.datatypeOf stamp of
-           SOME {cons, ...} =>
-             if List.exists (fn (_, _, a) => isSome a) cons then
-               SOME (List.foldl (fn ((tag, _, SOME _), w) => Int.max (w, case Rep.fields (t, tag) of SOME n => n | NONE => 1)
-                                  | (_, w) => w) 0 cons)
+           SOME {cons, withArg, ...} =>
+             if withArg then
+               SOME (Vector.foldli (fn (tag, (_, SOME _), w) => Int.max (w, case Rep.fields (t, tag) of SOME n => n | NONE => 1)
+                                     | (_, _, w) => w) 0 cons)
              else NONE
          | NONE => NONE)
     | _ => NONE

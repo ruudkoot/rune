@@ -54,7 +54,7 @@ static void bits_clear(Chunk *c) { memset(chunk_bits(c), 0, c->size >> 6); }
 /* ---- placement ---- */
 
 static Chunk *mark_chunk(VM *vm) {
-    Chunk *c = chunk_take(vm, 0, CHUNK_MARK);
+    Chunk *c = chunk_take(vm, 0, CHUNK_MARK, 1);
     bits_clear(c);
     c->top = 0;
     chunk_append(vm, c);
@@ -88,6 +88,10 @@ Obj *old_place(VM *vm, size_t size) {
 void mark_adopt(VM *vm) {
     for (Chunk *c = vm->gc.first; c; c = c->next) {
         if (c->kind == CHUNK_MARK) continue;
+        /* a huge chunk has no bits: a run is made only where there is no
+           nursery, and the objects heap_init and an image's first make,
+           before one, are small */
+        if (c->huge) vm_fatal(vm, "a huge chunk in front of a nursery");
         bits_clear(c);
         c->kind = CHUNK_MARK;
         c->top = c->used;
@@ -107,7 +111,7 @@ static Obj *mark_obj(VM *vm, Obj *o) {
         size_t size = obj_size(o);
         Obj *n;
         if (size >= vm->gc.los_min) {
-            n = los_alloc(vm, size);
+            n = los_alloc(vm, size, obj_has_fields(o));
             memcpy(n, o, size);
             los_mark(vm, n);
         } else {
@@ -187,6 +191,31 @@ static inline void caf_late_value(VM *vm, Value *v, int guard) {
         if (caf_only_take(o) && caf_code_due(o)) caf_code(vm, o, caf_late_global);
     }
 }
+/* The large objects of the length escape (value.h), from the huge queue,
+   and what they reach, after the queue's loop has emptied the queue: as
+   mark_with_tables_as's first loop (mode 0), its second (1), or
+   mark_full's (2). Out of line, called after the loop, so that the loops
+   are compiled as they were (a call in them cost a register). */
+static inline void mark_fields_of(VM *vm, Obj *o, uint64_t n, int mode, int guard) {
+    if (mode == 0 && caf_runs(o) && caf_code_due(o)) caf_code(vm, o, mark_value);
+    if (mode == 1 && caf_runs(o) && !caf_only_has(o) && caf_code_due(o)) caf_code(vm, o, caf_late_global);
+    Value *f = obj_fields(o);
+    for (uint64_t i = 0; i < n; i++)
+        if (mode == 1) caf_late_value(vm, &f[i], guard); else mark_field(vm, &f[i], guard);
+}
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+static void mark_huge(VM *vm, int mode, int guard) {
+    while (vm->gc_nhuge) {
+        Obj *o = vm->gc_huge[--vm->gc_nhuge];
+        mark_fields_of(vm, o, obj_scanned_fields_huge(o), mode, guard);
+        while (vm->gc.nqueue) {
+            o = vm->gc.queue[--vm->gc.nqueue];
+            mark_fields_of(vm, o, obj_scanned_fields(o), mode, guard);
+        }
+    }
+}
 #if defined(__GNUC__)
 __attribute__((always_inline))
 #endif
@@ -198,6 +227,7 @@ static inline void mark_with_tables_as(VM *vm, int guard) {
         uint32_t n = obj_scanned_fields(o);
         for (uint32_t i = 0; i < n; i++) mark_field(vm, &f[i], guard);
     }
+    if (vm->gc_nhuge) mark_huge(vm, 0, guard);   /* large objects of the length escape */
     CafAside *a;
     size_t na = caf_aside(&a);
     for (size_t i = 0; i < na; i++) {
@@ -214,6 +244,7 @@ static inline void mark_with_tables_as(VM *vm, int guard) {
         uint32_t n = obj_scanned_fields(o);
         for (uint32_t i = 0; i < n; i++) caf_late_value(vm, &f[i], guard);
     }
+    if (vm->gc_nhuge) mark_huge(vm, 1, guard);   /* of the length escape */
     caf_end(vm);
 }
 /* a loop of its own for each guard, as mark_full's (reruns: lazy ML's) */
@@ -292,6 +323,7 @@ void mark_full(VM *vm) {
             if (vm->prog.reruns) for (uint32_t i = 0; i < n; i++) mark_field(vm, &f[i], 1);
             else for (uint32_t i = 0; i < n; i++) mark_field(vm, &f[i], 0);
         }
+        if (vm->gc_nhuge) mark_huge(vm, 2, vm->prog.reruns);   /* of the length escape */
     }
 
     switch (vm->gc.old_kind) {
@@ -315,10 +347,7 @@ void mark_full(VM *vm) {
     case OLD_COMPACT: compact_old(vm); break;
     default: mark_sweep(vm); break;
     }
-    for (Chunk *c = vm->gc.first; c; c = c->next) {
-        memset(chunk_cards(c), 0, c->size >> GC_CARD_SHIFT);
-        memset(chunk_dirty(c), 0, c->size >> GC_BLOCK_SHIFT);
-    }
+    for (Chunk *c = vm->gc.first; c; c = c->next) chunk_cards_clear(c);
     los_sweep(vm);
     vm->alloc.used = 0;
     vm->gc.nborn = 0;
