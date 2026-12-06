@@ -184,7 +184,7 @@ wrong or did not know.
 | M28. The default flip | D | S | D3 | not started |
 | M29. Retire | D | S | | not started |
 | M30. `--names` removed; the least fixpoint recorded as rhc's reading | M | S | D8 (re-decided 2026-12-06) | after M5 (A) |
-| M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | first part merged (`eb77d3518`, `4a01a9509`), its check running; M31b in progress (B) |
+| M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | M31a merged (`eb77d3518`, `4a01a9509`); M31b merged (`8b54ff48e`): every output held, rhc's shapes in the scaling guard; M31c, D42's three, in progress (B) |
 
 Gates: G0, the owner's decisions; G1, a 2010 hello with a pattern guard on the interpreter and the VM from the 2010
 snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; and the standing gate on 98 mode's
@@ -228,6 +228,9 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **HsLint accepted a pattern binding's variable signed more generally than its group allows** (M18, H): `tiGroup`
   assumed the signed variable at its signature before the group was inferred, so the group's free variables were not
   fixed (R19); the checker had the same gap. Both refuse it now (`errors/mr.ex.nonsimple.sig_nocontext`).
+- **Two of rhc's -O2 stages stay quadratic on long matches** (M31b, B): Core simplify's case-merge (a function of
+  5,000 to 20,000 clauses: 1.56e9 to 2.33e10 instructions) and `core-cheap` (1.49e8 to 2.23e9, 15 times for 4). The
+  scaling guard holds only the stages shared with `rune` for them at -O2 until M31c.
 - **`hShow` waits for M14 too** (M12b, L): base's answer names the handle's state ("writable (append)"), which rhc
   does not expose; M14's list in *Milestones* lacks it.
 - **The tree moved twice under the roadmap:** M4 landed pieces of M5 (the pre-scan, `--language`), M7 (n+k off) and M9
