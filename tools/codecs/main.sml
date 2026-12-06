@@ -204,7 +204,7 @@ struct
         {name = "toy", wparam = "e : enc", warg = "e", wstream = fn Abi => "#a e" | _ => "#w e",
          rparam = "d : dec", rarg = "d", rstream = fn Abi => "#a d" | _ => "#r d",
          fpparam = "w : P.writer, local' : int", fparg = "w, local'", static = "!staticLayer", side = "NONE",
-         once = "", ronce = "", bad = "P.Bad", binder = NONE,
+         once = "", ronce = "", onceBy = "", bad = "P.Bad", binder = NONE,
          leaves = [("int", pickled ("int", "rint")), ("bool", pickled ("bool", "rbool")), ("string", pickled ("string", "rstring"))],
          notes = []}
       fun t parts = sum ("t", "t", parts)

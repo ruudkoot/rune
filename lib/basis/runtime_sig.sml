@@ -267,23 +267,27 @@ sig
      program next jumps back, as a loop does, or calls a function, or in a
      read from a terminal that the interrupt cuts short, as a `raise` there
      would raise it: the handlers, the frames and `trace` are what they
-     would be. A primitive that is running finishes first. The interrupt is
-     caught even where the program was started with it ignored, as a shell
-     starts one in the background, and a world started from an image that
-     `save` wrote catches it as the program that saved it did.
+     would be. A primitive that is running finishes first, but `=`, which
+     looks at the interrupt as it walks two values and raises it there. The
+     interrupt is caught even where the program was started with it
+     ignored, as a shell starts one in the background, and a world started
+     from an image that `save` wrote catches it as the program that saved it
+     did.
 
      Implementation: `RUNTIME.catchInterrupt/polled`. The VM looks at the
      interrupt at a jump back and at a call, in the interpreters and in the
      code the JIT makes; the code of `runeopt` does not, and an interrupt
-     never comes to it. *)
+     comes to it only where the runtime raises it: in `=`, in a read from a
+     terminal, and as the mask goes. *)
   val catchInterrupt : unit -> bool
 
   (* `maskInterrupt b` says whether an interrupt waits rather than being
      raised, and is what it said before.
 
      From `maskInterrupt true` on, one waits until `maskInterrupt false`,
-     which raises it, if one came, as it returns. A section that an
-     interrupt must not cut in two is
+     which raises it, if one came, as it returns; so does the exception of
+     a limit the program catches (`catchStackLimit`, `catchHeapLimit`),
+     first. A section that an interrupt must not cut in two is
 
          let val was = maskInterrupt true
          in (f () before ignore (maskInterrupt was))
@@ -298,6 +302,54 @@ sig
 
      Example: `maskInterrupt (maskInterrupt true) = true` *)
   val maskInterrupt : bool -> bool
+
+  (* `catchStackLimit e` makes the stack's passing its limit raise `e`
+     in the program, once, rather than end the run.
+
+     The limit is `runevm --stack-size`, 1 GiB by default. The call is true;
+     it is false in a program `runeopt` made, where the limit ends the run
+     as before. The stack may then take a reserve past the limit, an eighth of it and
+     at least 256 KiB, in which what passed the limit finishes and the
+     handler runs; `e` is raised at the next call, once the room for the
+     callee's frame is claimed and before the callee runs, as a `raise`
+     there would raise it -- never at a jump back. The limit is caught once:
+     a program that wants the next too calls `catchStackLimit` again, in
+     the handler, say, once the stack is below the limit. A stack that also
+     passes the reserve, or passes the limit while it is not caught, ends
+     the run with "stack overflow" and status 2. `maskInterrupt true`
+     holds the exception as it holds the interrupt. A world started from an
+     image that `save` wrote catches what the program that saved it
+     caught.
+
+     Implementation: `RUNTIME.catchStackLimit/polled`. The interpreters
+     and the code the JIT makes look at the limit at the same calls, so a
+     run counts the same instructions under every engine; the code of
+     `runeopt` has no poll, and catches nothing (docs/native.md,
+     Interrupts). *)
+  val catchStackLimit : exn -> bool
+
+  (* `catchHeapLimit (n, e)` makes a full collection that leaves more
+     than `n` bytes live raise `e` in the program, once.
+
+     It is raised at the next call, and the call is true. It is false, and
+     nothing changes, where `n` is not positive, where `runevm
+     --heap-limit` is given and `n` is not below it, and in a program
+     `runeopt` made. `n` is the program's own number: the heap has no
+     limit unless `--heap-limit` gives one. While the limit is caught and
+     what lives fits under `n`, the heap's size is `n`, so that a full
+     collection comes as the live data reaches it; once it is passed, the
+     heap may grow past `n` -- to `--heap-limit`, the handler's room, where
+     it is given -- and the program, which may drop what it holds in the
+     handler, calls `catchHeapLimit` again to catch the next.
+     `maskInterrupt true` holds the exception as it holds the interrupt,
+     and an image keeps the limit.
+
+     Implementation: `RUNTIME.catchHeapLimit/polled`. Raised at a call's
+     poll, as `catchStackLimit`'s is, in the interpreters and the code the
+     JIT makes, and never in a program `runeopt` made.
+
+     Example: `catchHeapLimit (0, Fail "heap") = false` *)
+  val catchHeapLimit : int * exn -> bool
 
   (* The version of Rune that this program is running on, as
      `runevm --version` prints it.

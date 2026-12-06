@@ -6,22 +6,25 @@
 #include "jit.h"
 
 const uint32_t isa_fingerprint = REG_ISA_FINGERPRINT;
-const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 16 isa " REG_ISA_FINGERPRINT_HEX;
+const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 17 isa " REG_ISA_FINGERPRINT_HEX;
 
 static int fail(char *err, size_t errlen, const char *msg) {
     snprintf(err, errlen, "%s", msg);
     return 0;
 }
 
-/* Is v, an operand of this kind, one the program allows? A register is
-   one of the frame's; the rest are as in the stack bytecode. */
-static int operand_ok(const Program *p, uint32_t fi, int kind, int32_t v) {
+/* Is v, an operand of this kind of instruction op, one the program
+   allows? A register is one of the frame's; the rest are as in the stack
+   bytecode: a tag one an object's header holds, but CON0's and
+   JUMPIFNOTTAG's, which may be a nullary constructor's, an immediate
+   (runtime/value.h, TAG_BOXED_MAX and TAG_IMM_MAX). */
+static int operand_ok(const Program *p, uint32_t fi, int op, int kind, int32_t v) {
     switch ((enum RegOperandKind)kind) {
     case RK_REGISTER: return v >= 0 && (uint32_t)v < p->funcs[fi].nlocals;
     case RK_CONSTANT: return v >= 0 && (uint32_t)v < p->nconsts;
     case RK_STRING_CONSTANT: return v >= 0 && (uint32_t)v < p->nconsts && val_is(p->consts[v], T_PTR);
     case RK_IMMEDIATE: return 1;
-    case RK_TAG: return v >= 0 && v <= 65535;
+    case RK_TAG: return v >= 0 && v <= (op == ROP_CON0 || op == ROP_JUMPIFNOTTAG ? TAG_IMM_MAX : TAG_BOXED_MAX);
     case RK_ENV_SLOT: return v >= 0;
     case RK_GLOBAL: return v >= 0 && (uint32_t)v < p->nglobals;
     case RK_FUNCTION: return v >= 0 && (uint32_t)v < p->nfuncs;
@@ -90,7 +93,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         if (pc + 1 + 4 * (uint32_t)rop_nfixed[op] > p->code_len) { free(starts); fail(err, errlen, "truncated instruction"); return NULL; }
         int bad = 0;
         for (int k = 0; k < rop_nfixed[op] && !bad; k++)
-            bad = !operand_ok(p, fi, rop_kinds[op][k], read_i32(at + 1 + 4 * k));
+            bad = !operand_ok(p, fi, op, rop_kinds[op][k], read_i32(at + 1 + 4 * k));
         /* a known call gives no more arguments than its function has registers */
         if ((op == ROP_CALLK || op == ROP_TAILCALLK) && !bad)
             bad = read_i32(at + 5) > (int32_t)p->funcs[read_i32(at + 1)].nlocals;
@@ -99,7 +102,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         if (pc + len > p->code_len || (uint64_t)pc + len > p->code_len) { free(starts); fail(err, errlen, "truncated instruction"); return NULL; }
         uint32_t n = rop_list_length(at);
         for (uint32_t i = 0; i < n && !bad; i++)
-            bad = !operand_ok(p, fi, RK_REGISTER, read_i32(at + 1 + 4 * (rop_nfixed[op] + i)));
+            bad = !operand_ok(p, fi, op, RK_REGISTER, read_i32(at + 1 + 4 * (rop_nfixed[op] + i)));
         if (bad) { free(starts); snprintf(err, errlen, "bad register for %s at %u", rop_names[op], pc); return NULL; }
         if ((op == ROP_PRIM || op == ROP_PRIMPUSH) && n > p->funcs[fi].maxstack) p->funcs[fi].maxstack = n;
         /* a call through a closure puts the closure and its arguments above
@@ -131,7 +134,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         const uint8_t *at = p->code + pc;
         uint8_t op = at[0];
         uint32_t from = p->funcs[fi].code_offset, to = p->funcs[fi].code_end;
-        if (op == ROP_SWITCH) {
+        if (rop_flow[op] == FLOW_SWITCH) {
             uint32_t n = (uint32_t)read_i32(at + 5);
             uint64_t table = (uint64_t)pc + rop_length(at);
             uint64_t end = table + 5 * (uint64_t)n;
@@ -140,7 +143,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
                 uint64_t e = table + 5 * (uint64_t)k;
                 bad = !starts[e - base] || p->code[e] != ROP_JUMP;
             }
-            if (bad || !starts[end - base]) { free(starts); snprintf(err, errlen, "bad SWITCH table at %u", pc); return NULL; }
+            if (bad || !starts[end - base]) { free(starts); snprintf(err, errlen, "bad %s table at %u", rop_names[op], pc); return NULL; }
         }
         for (int k = 0; k < rop_nfixed[op]; k++)
             if (rop_kinds[op][k] == RK_LABEL || rop_kinds[op][k] == RK_HANDLER_LABEL) {
@@ -212,7 +215,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
                     return NULL;
                 }
             }
-            if (op == ROP_SWITCH) at += l + 5 * (uint32_t)read_i32(p->code + at + 5);
+            if (rop_flow[op] == FLOW_SWITCH) at += l + 5 * (uint32_t)read_i32(p->code + at + 5);
             else at += l;
         }
     }
@@ -558,7 +561,7 @@ size_t vm_frames_from(VM *vm, size_t low, FrameRef **out) {
         size_t cap = vm->frame_buf_cap ? vm->frame_buf_cap : 64;
         while (cap < most) cap *= 2;
         FrameRef *b = realloc(vm->frame_buf, cap * sizeof *b);
-        if (!b) vm_fatal(vm, "out of memory (the frames walked)");
+        if (!b) vm_limit(vm, "out of memory (the frames walked)");
         vm->frame_buf = b;
         vm->frame_buf_cap = cap;
     }
@@ -876,7 +879,7 @@ static void apply_table(VM *vm) {
     vm->apply_return = UINT32_MAX;
     if (kmax && rmax) {
         vm->apply_stubs = malloc((size_t)kmax * rmax * sizeof(uint32_t));
-        if (!vm->apply_stubs) vm_fatal(vm, "out of memory");
+        if (!vm->apply_stubs) vm_limit(vm, "out of memory (apply stubs)");
         for (size_t i = 0; i < (size_t)kmax * rmax; i++) vm->apply_stubs[i] = UINT32_MAX;
     }
     for (uint32_t f = 0; f < p->nfuncs; f++) {

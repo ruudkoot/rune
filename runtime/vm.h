@@ -302,7 +302,7 @@ typedef struct GcState {
     size_t slice_every;    /* the bytes allocated between two slices, less where they fall behind */
     uint64_t cycle_alloc;  /* the bytes the program had allocated at the last minor collection */
     Obj *gray_part;        /* an object of many fields scanned in part, from field gray_at */
-    uint32_t gray_at;
+    uint64_t gray_at;
     uint64_t cycles, slices;
     int stress_cycles;     /* --gc-stress-cycles: --gc-stress's collection a minor one, which begins a cycle where none marks, each slice marking little */
     int stress_full;       /* --gc-stress-full: --gc-stress's collection a full one */
@@ -454,6 +454,13 @@ typedef struct VM {
     size_t hp, handlers_cap;
 
     Obj *builtin_exns[NUM_BUILTIN_EXNS];
+    /* the built-in exceptions as raised, each its constructor applied to
+       unit: made once as a program begins and when an image is read
+       (vm_builtin_packets), so that a primitive that raises one allocates
+       nothing -- Size where the heap has no room (vm_raise_builtin). An
+       exception is immutable and no equality type, so one serves every
+       raise. Roots; no image keeps them. */
+    Obj *builtin_packets[NUM_BUILTIN_EXNS];
     /* Loop, the exception ENTER raises of a suspension under evaluation (a
        loop: docs/bytecode.md, ENTER; the haskell98 roadmap's D12 and ruling
        58), which rhc's top level takes for NonTermination: a constructor of
@@ -511,7 +518,7 @@ typedef struct VM {
     unsigned heap_fill;      /* --heap-fill P: the heap grows until at most P% of it is in use
                                 after a collection; 50 unless the option says otherwise */
     size_t heap_limit;       /* maximum semispace size; 0 = unlimited */
-    size_t equality_work;    /* comparison steps; 0 = the default 1000000 */
+    size_t equality_work;    /* comparison steps; 0 = no limit (the default) */
 
     size_t intinf_max_bits, intinf_gmp_memory; /* zero selects finite defaults */
     int intinf_mode, intinf_stats; /* resolved from this VM, never from an image */
@@ -602,9 +609,24 @@ typedef struct VM {
        interrupt_mask is not 0, the polls leave it waiting. An image keeps
        the exception and the mask, and its world catches the interrupt
        again. */
-    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at */
+    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at; INTERRUPT_LIMIT */
     int interrupt_mask;
     Obj *interrupt_exn;
+    /* The limits a program catches (docs/runtime.md, Limits a program
+       catches; the lifting-limits roadmap's M7, D6 C): the stack's
+       (LIMIT_STACK, --stack-size) and a soft heap limit of its own
+       (LIMIT_HEAP, heap_soft bytes live after a full collection), each
+       armed by the program's call with the exception to raise
+       (rt_limit_stack, rt_limit_heap) and disarmed when it is passed, its
+       exception then pending until the next call's poll (vm_limit_raise),
+       the mask holding it as it holds the interrupt. limit_exn are roots;
+       an image keeps them, the bits and heap_soft. While the stack's is
+       pending or being handled, stack_lent: the stack may take a reserve
+       past --stack-size, given back once it is below the limit again. */
+    Obj *limit_exn[2];
+    int limit_armed, limit_pending;
+    size_t heap_soft;
+    int stack_lent;
     /* The raises that leave the code a REPL runs, for its :bt (the REPL
        roadmap's D22, its first stage): raise_mark is the number of
        handlers there were when the REPL marked its own (rt_raise_mark), 0
@@ -633,6 +655,14 @@ typedef struct VM {
        read at once by code that calls nothing and collects nothing, so no
        root. */
     Value apply_args[VM_APPLY_ARGS];
+    /* a full collection's objects of the length escape (value.h), scanned
+       apart (gc_queue_huge): last, so that no field before moves */
+    Obj **gc_huge;
+    size_t gc_nhuge, gc_huge_cap;
+    /* an equality's pairs of the length escape, their fields past the first
+       LEN_ESCAPE, which the walk takes when nothing else waits (runtime.c) */
+    struct EqTail *eq_tails;
+    size_t eq_ntails, eq_tails_cap;
 } VM;
 
 /* Whether p points into the room objects are made in (alloc). Young and
@@ -694,14 +724,39 @@ static inline void vm_blackhole(VM *vm, Obj *o) {
 /* heap.c */
 void heap_init(VM *vm, size_t size);   /* a heap of that size (runtime/gc/) */
 void heap_nursery(VM *vm, size_t bytes);   /* --nursery: a nursery of bytes before the heap (0: none) */
+/* (a length below LEN_ESCAPE, value.h: a longer object is a request's, vm_try_alloc) */
 Obj *vm_alloc(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t payload_bytes);
 Obj *vm_alloc_fields(VM *vm, uint8_t kind, uint16_t contag, uint32_t nfields);
 Obj *vm_alloc_string(VM *vm, uint32_t len);
 Obj *vm_string_from(VM *vm, const char *s, uint32_t len);
+/* A request that may be refused (docs/runtime.md, What a program may have):
+   an object of kind and len, or NULL with nothing changed but what its
+   collection did, where it is larger than any chunk holds, does not fit
+   under --heap-limit after a collection, or is refused a mapping. Its
+   fields, if any, are unit. For a primitive that raises Size where it is
+   NULL, before it has done anything else; everything else allocates with
+   vm_alloc, which ends the run instead. */
+Obj *vm_try_alloc(VM *vm, uint8_t kind, uint16_t contag, uint64_t len);
+/* whether an object of kind and len could be made now, the heap collected
+   first where its allocation would collect it; nothing made: for a read of
+   a file that tells how many bytes it has left (file_read_vec, read_all in
+   runtime/prims.c), so that it refuses them before the read */
+int vm_try_room(VM *vm, uint8_t kind, uint64_t len);
+/* An array of n fields, each the value the stack slot holds, which a
+   collection keeps current: vm_try_alloc's, NULL as it is; filled once,
+   and, where the value is not young, not scanned whole by the next minor
+   collection (runtime/gc/minor.c's born) */
+Obj *vm_try_array(VM *vm, uint64_t n, size_t slot);
 /* header and payload, rounded as the heap lays it out: inline, being asked
    of every object every collection visits */
 static inline size_t obj_size(const Obj *o) { return obj_size_of(obj_kind(o), obj_len(o)); }
+/* ... of any object, one of the length escape too (value.h): where the
+   collector may meet the one object of a huge chunk -- the large objects, a
+   run of the copier's, the born, the huge queue. Everywhere else (the
+   nursery's objects, a shared chunk's) obj_size's, which tests nothing more. */
+static inline size_t obj_size_huge(const Obj *o) { return obj_size_of_long(obj_kind(o), obj_length(o)); }
 void vm_gc(VM *vm, size_t needed);
+int vm_gc_try(VM *vm, size_t needed);   /* the same, 0 where --heap-limit leaves no room for needed after it */
 /* a selector whose tuple is evaluated: the field the collector would give
    for it, where FORCE would ENTER it (D17's count); else v */
 Value vm_selected(const VM *vm, Value v);
@@ -746,6 +801,9 @@ void heap_cards(VM *vm);
 void vm_init(VM *vm, size_t heap);           /* the standard files and the heap */
 VM_NORETURN void vm_fatal(VM *vm, const char *fmt, ...);
 VM_NORETURN void vm_limit(VM *vm, const char *message);
+/* --stack-size where none is given (runtime/runtime.c, which defines it the
+   same), and what an image records as 0 */
+#define STACK_LIMIT_DEFAULT ((size_t)1 << 30)
 void vm_grow_stack(VM *vm, size_t need);     /* make room for `need` values in total */
 void vm_grow_frames(VM *vm);                 /* make room for another frame */
 /* The stack's clean part (VM.stack_clean, performance M6): claimed to
@@ -901,15 +959,30 @@ void vm_frames_to_interpreter(VM *vm);
    goes through vm_exit, which flushes and prints what --count and --stats ask for. */
 VM_NORETURN void vm_exit(VM *vm, int status);
 int vm_raise(VM *vm, Value exn);            /* unwinds; returns 1 (never returns on uncaught) */
-int vm_raise_builtin(VM *vm, int k);
+int vm_raise_builtin(VM *vm, int k);        /* k's packet raised: allocates nothing */
+void vm_builtin_packets(VM *vm);            /* the built-in exceptions' packets made, where they are not (VM.builtin_packets) */
 int vm_raise_loop(VM *vm);
 int vm_interrupt(VM *vm);                   /* the interrupt waiting raised, the VM exact (VM.interrupt) */
 /* whether a poll raises the interrupt: one waits, and the mask lets it */
 static inline int vm_interrupted(const VM *vm) { return (vm->interrupt & 1) && !vm->interrupt_mask; }
+/* The limits a program catches (VM.limit_exn): bit 4 of VM.interrupt says
+   that one is pending and not masked, so that the polls go to their slow
+   paths; VM.limit_pending says which. Only a call's poll raises one
+   (vm_limit_due), at the call once the callee's room is claimed and before
+   the callee runs -- where compiled code's call polls -- never a jump
+   back's. */
+#define INTERRUPT_LIMIT 4
+#define LIMIT_STACK 0
+#define LIMIT_HEAP 1
+static inline int vm_limit_due(const VM *vm) { return vm->limit_pending && !vm->interrupt_mask; }
+void vm_limit_passed(VM *vm, int k);         /* limit k passed: its exception pending, where the program armed it */
+int vm_limit_raise(VM *vm);                  /* the pending limit's exception raised (vm_limit_due), as RAISE raises */
+void vm_limit_rearm(VM *vm, int k, Obj *exn);   /* the program's call: limit k armed with exn (and the stack's reserve given back where it can be) */
+void vm_limit_mask(VM *vm, int masked);      /* the mask set: INTERRUPT_LIMIT cleared, or set again where a limit is pending */
 void vm_push_handler(VM *vm, uint32_t pc);
 void vm_start(VM *vm);                       /* the builtin exceptions, and function 0 called with () */
 void vm_cons(VM *vm);                        /* stack: ..., hd, tl  ->  ..., hd :: tl */
-int values_equal(VM *vm, Value a, Value b);
+int values_equal(VM *vm, Value a, Value b);  /* 1 or 0; -1 where it gave up for the user's interrupt (vm_interrupted), which the caller raises */
 void vm_print_trace(VM *vm, FILE *out);
 int vm_release(VM *vm);                      /* -1 preserves VM roots on active/failed FFI teardown */
 int vm_destroy(VM *vm);                      /* frees VM only after successful release */
@@ -1075,7 +1148,7 @@ int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc, const void *back)
 
 /* What each VM's instruction set gives (runtime/stack/isa_stack.c, runtime/register/isa_regs.c):
    the fingerprint an .rbc must carry, and the first bytes of an image. */
-#define ISA_IMAGE_MAGIC_SIZE sizeof("runevm image 16 isa 00000000")
+#define ISA_IMAGE_MAGIC_SIZE sizeof("runevm image 17 isa 00000000")
 extern const uint32_t isa_fingerprint;
 extern const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE];
 const LineEntry *line_at(const Program *p, uint32_t pc);

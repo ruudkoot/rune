@@ -8,9 +8,10 @@
 #include <string.h>
 
 /* The heap's last chunk during a collection is the one copied into; one an
-   object does not fit is followed by another, or by a run of its own. */
-static Chunk *copy_next(VM *vm, size_t size) {
-    Chunk *c = chunk_take(vm, size > CHUNK_ROOM ? size : 0, CHUNK_OLD);
+   object does not fit is followed by another, or by a run of its own (a
+   huge chunk, with cards where the object has fields). */
+static Chunk *copy_next(VM *vm, size_t size, int fields) {
+    Chunk *c = chunk_take(vm, size > CHUNK_ROOM ? size : 0, CHUNK_OLD, fields);
     chunk_append(vm, c);
     return c;
 }
@@ -29,7 +30,7 @@ static Obj *copy_obj(VM *vm, Obj *o) {
     if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) vm->gc.to_boxes += size;
     if (vm->gc.nursery && size >= vm->gc.los_min) {
         /* a large one of the nursery (compiled code made it) goes there now */
-        Obj *n = los_alloc(vm, size);
+        Obj *n = los_alloc(vm, size, obj_has_fields(o));
         memcpy(n, o, size);
         los_mark(vm, n);
         vm->copied += size;
@@ -37,7 +38,16 @@ static Obj *copy_obj(VM *vm, Obj *o) {
         return n;
     }
     Chunk *to = vm->gc.last;
-    if (size > chunk_room(to) - to->used) to = copy_next(vm, size);
+    if (size > chunk_room(to) - to->used) {
+        /* a huge run's object may be of the length escape, whose header's
+           size is a bound below its own (value.h): tested here alone, where
+           an object does not fit the chunk it is copied into */
+        size = obj_size_huge(o);
+        to = copy_next(vm, size, obj_has_fields(o));
+        /* the length into its new chunk's header, before the copy (which
+           copies the object alone): here, so that no other copy pays */
+        if (o->len == LEN_ESCAPE) *obj_len64_at((Obj *)(chunk_payload(to) + to->used)) = obj_length(o);
+    }
     Obj *n = (Obj *)(chunk_payload(to) + to->used);
     /* Most objects have one to three fields: a copy of a size the compiler
        knows is a few moves, where one of any size is a call of memcpy, which
@@ -106,6 +116,22 @@ static inline void copy_late_value(VM *vm, Value *v) {
     }
 }
 static void copy_late_global(VM *vm, Value *v) { copy_late_value(vm, v); }
+/* the fields of a huge run's one object, which may be of the length escape
+   (value.h): out of line and cold, so that copy_fields and copy_obj, which
+   every other object takes, are compiled as they were */
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+static void copy_fields_long(VM *vm, Obj *o, int mode) {
+    uint64_t n = obj_scanned_fields_huge(o);
+    Value *f = obj_fields(o);
+    if (mode == 1 && caf_runs(o) && caf_code_due(o)) caf_code(vm, o, copy_value);
+    if (mode == 2) {
+        if (caf_runs(o) && !caf_only_has(o) && caf_code_due(o)) caf_code(vm, o, copy_late_global);
+        for (uint64_t i = 0; i < n; i++) copy_late_value(vm, &f[i]);
+    } else
+        for (uint64_t i = 0; i < n; i++) copy_value(vm, &f[i]);
+}
 static inline void copy_fields(VM *vm, Obj *o, int mode) {
     Value *f = obj_fields(o);
     uint32_t n = obj_scanned_fields(o);   /* every field; of an indirection, the first */
@@ -124,11 +150,17 @@ static inline void copy_fields(VM *vm, Obj *o, int mode) {
 #if defined(__GNUC__)
 __attribute__((always_inline))
 #endif
-static inline void copy_scan(VM *vm, Chunk **cp, size_t *atp, int mode) {
+static inline void copy_scan_short(VM *vm, Chunk **cp, size_t *atp, int mode) {
     Chunk *c = *cp;
     size_t at = *atp;
     for (;;) {
         while (c) {
+            if (c->huge && at < c->used) {
+                /* a run's one object, which may be of the length escape */
+                Obj *o = (Obj *)chunk_payload(c);
+                if (obj_has_fields(o)) copy_fields_long(vm, o, mode);
+                at = c->used;
+            }
             while (at < c->used) {
                 Obj *o = (Obj *)(chunk_payload(c) + at);
                 if (obj_has_fields(o)) copy_fields(vm, o, mode);
@@ -143,6 +175,25 @@ static inline void copy_scan(VM *vm, Chunk **cp, size_t *atp, int mode) {
     }
     *cp = c;
     *atp = at;
+}
+/* ... then the large objects of the length escape (value.h), from the huge
+   queue, and what they reach: out of line, after the scan, so that the
+   scan's loops are compiled as they were (a call in them cost a register) */
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+static void copy_scan_huge(VM *vm, Chunk **cp, size_t *atp, int mode) {
+    while (vm->gc_nhuge) {
+        copy_fields_long(vm, vm->gc_huge[--vm->gc_nhuge], mode);
+        copy_scan_short(vm, cp, atp, mode);
+    }
+}
+#if defined(__GNUC__)
+__attribute__((always_inline))
+#endif
+static inline void copy_scan(VM *vm, Chunk **cp, size_t *atp, int mode) {
+    copy_scan_short(vm, cp, atp, mode);
+    if (vm->gc_nhuge) copy_scan_huge(vm, cp, atp, mode);
 }
 
 /* The value stack as roots. Every slot, where the engine does not say what
@@ -346,7 +397,7 @@ static void collect_into(VM *vm, size_t new_size) {
     vm->gc.to_used = 0;
     vm->gc.to_boxes = 0;
     vm->gc.nqueue = 0;
-    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD));
+    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
 #ifdef RUNE_CENSUS
     vm->gc.to_used_stock = 0;
     census_collect_begin();
@@ -471,7 +522,36 @@ static size_t with_stack(const VM *vm, size_t used) {
     return used > SIZE_MAX - s ? SIZE_MAX : used + s;
 }
 
+static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed);
+/* The soft heap limit a program catches (VM.heap_soft; rt_limit_heap,
+   docs/runtime.md, Limits a program catches): while it is armed and what
+   lives and what is asked fit under it, the heap's size is the soft limit
+   -- grown to it and no further, or brought back to it from a size the
+   heap took past it before the program armed it again -- so that a full
+   collection comes as the live data reaches it (heap_soft_passed); past
+   it, as it would. Where what lives fits under it and what is asked does
+   not, the live data is about to pass it: the size is what lives, what is
+   asked and an eighth of the limit more, no further, so that the next full
+   collection comes soon after the live data passes it, and passes it.
+   (Grown as it would there, the copier's heap doubles, to --heap-limit
+   for rt.limit_heap under --nursery 0, and the live data reached that
+   before a full collection saw it pass the soft limit.) */
 static size_t grown(const VM *vm, size_t size, size_t used, size_t needed) {
+    size_t soft = vm->heap_soft;
+    if ((vm->limit_armed & (1 << LIMIT_HEAP)) && used <= soft) {
+        if (needed <= soft - used) return soft;
+        size_t step = soft / 8, want = used + needed;
+        if (want >= used && want <= SIZE_MAX - step && (!vm->heap_limit || want + step <= vm->heap_limit))
+            return want + step;
+    }
+    return grown_to(vm, size, used, needed);
+}
+/* a full collection that leaves more than the soft limit live passes it:
+   its exception pending, for the next call's poll (vm_limit_passed) */
+static void heap_soft_passed(VM *vm) {
+    if ((vm->limit_armed & (1 << LIMIT_HEAP)) && USED_STOCK(vm) > vm->heap_soft) vm_limit_passed(vm, LIMIT_HEAP);
+}
+static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
     size_t want = size;
     if (vm->gc.old_kind != OLD_COPY && vm->gc.nursery) {
         /* a non-moving old space is not copied into a heap of a new size, so
@@ -520,6 +600,7 @@ static void nursery_adapt(VM *vm) {
    pause (cycle.c): the heap's size and the nursery's made again from what
    it left, as after a full collection */
 void gc_after_cycle(VM *vm) {
+    heap_soft_passed(vm);
     vm->gc.size = grown(vm, vm->gc.size, with_stack(vm, USED_STOCK(vm)), 0);
     vm->live_before = vm->live_last;
     vm->live_last = USED_STOCK(vm);
@@ -533,7 +614,11 @@ void vm_collect(VM *vm) {
     vm->gc.full_wanted = 0;
 }
 
-void vm_gc(VM *vm, size_t needed) {
+/* (where may_fail, a heap limit that leaves no room for needed after the
+   collection is 0, not the end of the run: vm_gc_try, for a request that
+   is refused with Size) */
+static int collect_for(VM *vm, size_t needed, int may_fail) {
+    int room = 1;
     /* The processor time of a collection, for Timer.checkCPUTimes and
        checkGCTime: read once around the whole of it, so that growing the
        heap counts as one collection and not two. */
@@ -578,7 +663,11 @@ void vm_gc(VM *vm, size_t needed) {
         size_t want = grown(vm, vm->gc.size, with_stack(vm, USED_STOCK(vm)), needed);
         if (want != vm->gc.size) collect_pass(vm, want);
     }
-    if (USED_STOCK(vm) > vm->gc.size || needed > vm->gc.size - USED_STOCK(vm)) vm_limit(vm, "heap limit exceeded");
+    heap_soft_passed(vm);
+    if (USED_STOCK(vm) > vm->gc.size || needed > vm->gc.size - USED_STOCK(vm)) {
+        if (!may_fail) vm_limit(vm, "heap limit exceeded");
+        room = 0;
+    }
     vm->live_before = vm->live_last;
     vm->live_last = USED_STOCK(vm);
     nursery_adapt(vm);
@@ -588,4 +677,7 @@ void vm_gc(VM *vm, size_t needed) {
     vm->gc_sys_us += sys;
     if (user + sys > vm->gc_longest_us) vm->gc_longest_us = user + sys;
     if (vm->gc_ns - ns0 > vm->gc_longest_ns) vm->gc_longest_ns = vm->gc_ns - ns0;
+    return room;
 }
+void vm_gc(VM *vm, size_t needed) { (void)collect_for(vm, needed, 0); }
+int vm_gc_try(VM *vm, size_t needed) { return collect_for(vm, needed, 1); }

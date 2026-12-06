@@ -67,6 +67,16 @@ struct
      runtime (Rune's own main sets it): --pass-stats counts each check's *)
   val instructions : (unit -> int) ref = ref (fn () => ~1)
   val () = CompilerState.cellRoot ("Pass.instructions", instructions)
+  (* the bytes the process has allocated, where it can ask its runtime
+     (Rune's own main sets it) *)
+  val allocated : (unit -> int) ref = ref (fn () => ~1)
+  val () = CompilerState.cellRoot ("Pass.allocated", allocated)
+  (* --pass-stats=count: each stage's line, and each check's, gives the
+     instructions it ran and the bytes it allocated too, where the runtime
+     counts them: what the scaling guard holds a stage to (tests/scale,
+     docs/plans/performance/big-adts.md, D1) *)
+  val counting = ref false
+  val () = CompilerState.cellRoot ("Pass.counting", counting)
   (* the compiler's counters of names -- stamps, type names, functions,
      labels -- which no check may move (each module that keeps one says so,
      `counter`): a check that took a fresh name would make the names after
@@ -126,7 +136,8 @@ struct
      -- by its key (checkAt), in the order they first ran: how many times
      it ran, the processor time and the instructions it took, and what it
      counted (tally) *)
-  type checkCount = {runs : int ref, time : Time.time ref, instructions : int ref, tallies : (string * int ref) list ref}
+  type checkCount = {runs : int ref, time : Time.time ref, instructions : int ref, bytes : int ref,
+                     tallies : (string * int ref) list ref}
   val checked : (string * checkCount) list ref = ref []
   val () = CompilerState.cellRoot ("Pass.checked", checked)
   (* the check running now, where --pass-stats counts *)
@@ -153,6 +164,20 @@ struct
   fun line (name : string, size : int, t : Time.time) : unit =
     eprint ("pass " ^ name ^ ": " ^ Int.toString size ^ " nodes, " ^ Time.toString t ^ " s\n")
 
+  (* the process's counts now, instructions and bytes allocated, where
+     --pass-stats=count asks for them and the runtime keeps them *)
+  fun countsNow () : (int * int) option =
+    if !counting andalso !instructions () >= 0 then SOME (!instructions (), !allocated ()) else NONE
+  fun countsSince (c0 : (int * int) option) : (int * int) option =
+    Option.map (fn (i0, b0) => (!instructions () - i0, !allocated () - b0)) c0
+  (* a stage's line, with its counts where they were taken *)
+  fun lineCounted (name : string, size : int, t : Time.time, counts : (int * int) option) : unit =
+    case counts of
+      NONE => line (name, size, t)
+    | SOME (i, b) =>
+        eprint ("pass " ^ name ^ ": " ^ Int.toString size ^ " nodes, " ^ Time.toString t ^ " s, "
+                ^ Int.toString i ^ " instructions, " ^ Int.toString b ^ " bytes\n")
+
   (* The last check that found a breach, by its key and level, for the
      driver: a breach found at level 1 is diagnosed by compiling again at 2,
      which says which pass made it (Main) *)
@@ -176,20 +201,22 @@ struct
             SOME (case List.find (fn (k, _) => k = key) (!checked) of
                     SOME (_, c) => c
                   | NONE =>
-                      let val c = {runs = ref 0, time = ref Time.zeroTime, instructions = ref 0, tallies = ref []}
+                      let val c = {runs = ref 0, time = ref Time.zeroTime, instructions = ref 0, bytes = ref 0, tallies = ref []}
                       in checked := !checked @ [(key, c)]; c end)
           else NONE
         val outer = !current
         val () = current := entry
         val t0 = if !stats then used () else Time.zeroTime
         val i0 = if !stats then !instructions () else 0
+        val b0 = if !stats andalso !counting then !allocated () else 0
         fun count () =
           (current := outer;
            case entry of
-             SOME {runs, time, instructions = n, ...} =>
+             SOME {runs, time, instructions = n, bytes, ...} =>
                (runs := !runs + 1;
                 time := Time.+ (!time, Time.- (used (), t0));
-                n := !n + (!instructions () - i0))
+                n := !n + (!instructions () - i0);
+                if !counting then bytes := !bytes + (!allocated () - b0) else ())
            | NONE => ())
         fun found msg =
           (breach := SOME (key, level);
@@ -230,13 +257,15 @@ struct
         | NONE => ()
       val dumped = since start
       val t0 = now ()
+      val c0 = if measuring then countsNow () else NONE
       val () = if measuring then depth := !depth + 1 else ()
       fun leave () = if measuring then depth := !depth - 1 else ()
       val y = f x handle e => (leave (); raise e)
       val () = leave ()
       val t = since t0
+      val counts = countsSince c0
       val counted = now ()
-      val () = if measuring then line (name, size y, t) else ()
+      val () = if measuring then lineCounted (name, size y, t, counts) else ()
       val after = now ()
       val () = if asked (dumpAfter, name) then print ("(* after " ^ name ^ " *)\n" ^ show y ^ "\n") else ()
       val () = check y
@@ -259,7 +288,8 @@ struct
      shown as the stage `startup`; and at the end the time of the sizes it
      counted as the stage `stats`, that of --lint and the dumps as `checks`,
      then each check at every depth, `check KEY: N runs, T s` (and `, I
-     instructions` where the runtime counts them), which those times hold
+     instructions` where the runtime counts them, and `, B bytes` with
+     --pass-stats=count), which those times hold
      already, and last the total beside the sum of the outermost stages,
      which tests/compiler holds to it *)
   (* where the process's processor time starts: 0, or below it where a host
@@ -274,7 +304,7 @@ struct
         val t = used ()
         val () = if Time.< (t, Time.zeroTime) then origin := t else ()
         val t = Time.- (t, !origin)
-      in outer := Time.+ (!outer, t); line ("startup", 0, t) end
+      in outer := Time.+ (!outer, t); lineCounted ("startup", 0, t, countsNow ()) end
     else ()
 
   fun finish () : unit =
@@ -285,10 +315,11 @@ struct
                  then (outer := Time.+ (!outer, !checks); line ("checks", 0, !checks))
                  else ()
         val () =
-          List.app (fn (name, {runs, time, instructions = n, tallies}) =>
+          List.app (fn (name, {runs, time, instructions = n, bytes, tallies}) =>
                       eprint ("check " ^ name ^ ": " ^ Int.toString (!runs) ^ (if !runs = 1 then " run, " else " runs, ")
                               ^ Time.toString (!time) ^ " s"
                               ^ (if !instructions () < 0 then "" else ", " ^ Int.toString (!n) ^ " instructions")
+                              ^ (if !counting andalso !instructions () >= 0 then ", " ^ Int.toString (!bytes) ^ " bytes" else "")
                               ^ String.concat (List.map (fn (w, k) => ", " ^ Int.toString (!k) ^ " " ^ w) (!tallies)) ^ "\n"))
                    (!checked)
         val total = Time.- (used (), !origin)

@@ -1,6 +1,7 @@
 (* Entry point for the self-hosted build: compiled by rune after the sources of rune.build. *)
 val () = Pass.liveBytes := (fn () => (Runtime.collect (); #live (Runtime.stats ())))
 val () = Pass.instructions := (fn () => #instructions (Runtime.stats ()))
+val () = Pass.allocated := (fn () => #bytes (Runtime.stats ()))
 (* a file's stat, for the memos of a warm build (UnitStore.stat) *)
 val () = UnitStore.stat := (fn p =>
   (let val st = Posix.FileSys.stat p

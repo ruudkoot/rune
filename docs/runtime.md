@@ -35,7 +35,14 @@ is selected.
 
 `--intinf-max-bits N` sets the finite magnitude budget (default 134217728;
 range 64 through 1073741822). This is an operational limit, not a mathematical
-precision bound. The minimum keeps machine integers within the budget; the
+precision bound. An operation that would make a number past it -- `+`, `*`,
+`pow`, `<<`, `fromString` and the rest -- raises `Size` before it makes
+anything, as does one that computes with a number past it (one an image saved
+under a larger budget brings back); a comparison reads a number's form alone,
+so the budget does not stop it. The check comes before GMP is asked for a
+product, a shift or a power, and otherwise on the digits worked out in C
+memory before the heap is touched (`runtime/intinf.c`;
+`docs/plans/lifting-limits.md`, D9). The minimum keeps machine integers within the budget; the
 upper bound keeps binary formatting (including its sign) within a Rune
 string and geometric scanner scratch growth below Array.maxLen.
 Very low limits can reject Basis initialization itself: Word64 constructs
@@ -51,9 +58,9 @@ in C. The C bindings use documented `mpz` import/export with one-byte words in
 little-endian order (32-bit native words, least significant first, for the
 digits of `IntInf.int`'s primitives), floor division for `div`/`mod`, and
 truncation for `quot`/`rem`. Zero divisors are rejected before entering GMP. Each returning
-primitive clears all its GMP objects; allocation hooks enforce the budget
-and terminate through the runtime-limit path on exhaustion or allocation
-failure. They never return NULL or unwind through `longjmp`. Hooks are
+primitive clears all its GMP objects, a refusal with `Size` included; allocation hooks enforce
+`--intinf-gmp-memory` and terminate through the runtime-limit path (status 2) on its exhaustion
+or an allocation failure, since a hook cannot unwind GMP. They never return NULL or unwind through `longjmp`. Hooks are
 process-global, installed before any arithmetic object; the current runtime
 has one executing VM and no concurrent native arithmetic. Future embedding
 with other GMP users needs an allocator ownership protocol.
@@ -62,7 +69,7 @@ Decimal conversion uses the selected arithmetic backend too: GMP supplies
 unsigned decimal digits and SML supplies the sign. The independent SML
 formatter reuses a private quotient array. Formatting large values checks
 the magnitude budget, including after an image is restored with a stricter
-limit; GMP conversion buffers count against the tracked allocation limit.
+limit, with `Size`; GMP conversion buffers count against the tracked allocation limit.
 
 `--intinf-stats` reports selection, limits, GMP calls (including decimal conversion), cumulative requested
 bytes, peak live requested bytes, and live bytes at exit. `--version` reports
@@ -145,15 +152,31 @@ closures, strings, refs, arrays, exceptions, and the boxes of the numbers
 that have no immediate (*Values and objects*). It is made of chunks of 2
 MiB, each aligned to its size, with the objects side by side after the
 chunk's header and tables (the barrier's cards, below); a large object of
-more than half a chunk has a mapping of its own, as large as it needs, so
+more than half a chunk has a huge chunk of its own, as large as it needs, so
 that the rest of a chunk is not left unused (`runtime/gc/`).
 
 An object's header stays within the first 2 MiB of its mapping, so masking
-its address finds the chunk header. When a very large mapping's tables
-would push the object beyond that boundary, its cards and dirty bytes stay
-in front and the other tables follow the usable payload. The allocation
-limit excludes those trailing tables; compiled write barriers keep the
-same card offset.
+its address finds the chunk header. A huge chunk keeps nothing in front of
+its object that grows with it, so that this holds at any size: a page of 4
+KiB holds its header, and its object follows; after the object come its
+cards and dirty bytes, at offsets the chunk's header holds, which the
+barrier reads in C and in compiled code alike -- for an array, a vector or a
+record alone: a string, a byte array or a real array has no tables, since
+no store into it is a pointer.
+
+An object's header holds its length in 32 bits. A length of 2^32 - 1 or more
+-- only ever a huge chunk's one object -- takes the escape: the header holds
+0xFFFFFFFF, a bound below the length, which is all a check of an index needs,
+and the length itself is in the huge chunk's header (`runtime/value.h`,
+`LEN_ESCAPE`, `obj_length`; the lifting-limits roadmap's D3 B). What uses a
+length as a size reads the escape: the primitives, the collector where a huge
+chunk's object can be met, structural equality, the inline lengths of the JIT
+and of runeopt, which go to the primitive at 0xFFFFFFFF, and the JIT's inline
+string equality, which leaves lengths of 2^31 or more to C (one test of the
+sign, the empty strings' test as it was). `bin/runevm-escape`
+and `bin/runevm-stack-escape` take the escape at 2^21 instead, and run
+`tests/lang` on every engine and collector (`make test-heap`), so that it is
+tested at 2 MiB.
 
 It has three spaces:
 
@@ -223,9 +246,13 @@ the program's code are not in the heap.
   for the two collectors, which hold the old space once; the rest goes
   back to the system, as does a large object's mapping when it dies.
 * `runevm --heap-limit N` caps the heap's size (at least 4096 bytes; no cap
-  by default). At the cap the heap may be fuller than `--heap-fill` asks; what
-  is live and one more allocation not fitting ends the run with `runevm:
-  heap limit exceeded`, a trace and status 2.
+  by default). At the cap the heap may be fuller than `--heap-fill` asks.
+  What is live and one more object a primitive asks for not fitting -- an
+  array, a string, a vector, the bytes a read got -- raises `Size` from that
+  primitive (*What a program may have*); what is live and one more of the
+  objects no primitive asks for -- a tuple, a list's cell, a closure, the
+  pieces an operation makes as it goes -- not fitting ends the run with
+  `runevm: heap limit exceeded`, a trace and status 2.
 
 ## The garbage collector
 
@@ -376,15 +403,19 @@ What it is and is not:
   (`SETENV`) -- in C and in compiled code. Where the value is a pointer
   into the nursery and the object is not in it, the barrier marks the card
   the field is in, 512 bytes of the object's chunk, and the card's block of
-  32 KiB, in the chunk's tables; a minor collection takes the fields of the
-  marked cards as roots and clears them, visiting the blocks marked alone,
-  and finds the objects of a card by a crossing map of each old chunk.
+  32 KiB, in the chunk's tables, and a byte of the chunk's header that says
+  some card is marked; a minor collection passes over a chunk where that
+  byte is clear, whatever its size, takes the fields of the marked cards as
+  roots and clears them, visiting the blocks marked alone, and finds the
+  objects of a card by a crossing map of each old chunk.
   While the low-pause collector's cycle marks, the barrier marks the value
   the store overwrites, where the object is old, before the store (the
   snapshot's barrier, D7): C tests a flag of the VM, and compiled code the
   same flag before its store, taking the store to C while it is set. A
   large object is filled without the barrier, so one made since the last
-  minor collection is a root of the next one whole.
+  minor collection is a root of the next one whole -- but an array that
+  `Array.array` fills with a value that is not young holds no young
+  pointer, and is not.
 * **No finalisers, no weak references, no pinning.** An object cannot ask to
   be told when it dies or to stay where it is; a file is closed by the
   program or when the process ends, not by the collector.
@@ -736,8 +767,16 @@ The value stack, the frames and the handlers are three arrays that start at
 recursion is bounded by memory rather than by the C stack: the interpreter
 loop does not call itself. `runevm`'s frames are in the value stack itself,
 three words of each below its registers (docs/plans/native-frames.md, M4),
-so there it is two arrays. A call that cannot grow them ends the run with
-`runevm: out of memory (stack)`.
+so there it is two arrays. `--stack-size N` (1 GiB by default; native
+programs take it too) bounds the bytes of the three together, so that a
+runaway recursion of `runevm-stack`, whose frames are 40 bytes beside the
+values, holds no more than N: past it the run ends with `runevm: stack
+overflow: the stack would exceed N bytes (--stack-size N raises the limit)`
+and status 2 (`tests/lang/rt.stack_limit`), unless the program caught the
+limit, which then raises its exception instead (*Limits a program
+catches*). Where the system refuses the memory for an array below that, the
+run ends with `runevm: out of memory (stack)` (or `(frames)`,
+`(handlers)`).
 
 Tail calls do not grow the frame stack, so a tail-recursive loop runs in
 constant space -- except in the body of a `handle`, where the handler has to
@@ -768,9 +807,19 @@ The exit statuses of the VM itself:
 | Status | When |
 |---|---|
 | 0 | the program ran to its end, or called `OS.Process.exit 0` |
-| 1 | an uncaught exception |
-| 2 | a bad command line, a `.rbc` the loader refuses, or a fatal error of the VM |
+| 1 | an uncaught exception, `Size` from a request the heap could not hold or from an `IntInf.int` past `--intinf-max-bits` among them |
+| 2 | a bad command line, a `.rbc` the loader refuses, a limit passed where no handler can run (below), or a fatal error of the VM |
+| SIGABRT (134 from a shell) | the JIT's emitter found its own mistake (`runevm: jit: internal error`, `runtime/register/jit/masm.c`), or GMP allocated outside an IntInf primitive (`runtime/intinf.c`): a VM bug, never the program's |
 | the program's own | `OS.Process.exit n` and `Posix.Process.exit n` |
+
+A limit passed where no handler can run -- the stack past `--stack-size`,
+the heap past `--heap-limit` by an object no primitive asked for, the
+memory the system will not give the collector's tables, the JIT's or a
+primitive's small buffer, the equality budget, GMP's memory budget
+(`--intinf-gmp-memory`, met inside GMP) -- prints the
+limit and a trace (`runevm: heap limit exceeded`, `runevm: out of memory`,
+...) and exits with 2. A request a primitive can refuse before it acts
+raises `Size` instead (*What a program may have*).
 
 `OS.Process.exit` flushes the streams and runs what `OS.Process.atExit`
 registered; `Posix.Process.exit` ends the process at once and flushes
@@ -778,7 +827,8 @@ nothing, as POSIX's `_exit` does. A fatal error of the VM -- a stack
 underflow, a bad opcode, an argument of the wrong kind -- prints
 `runevm: fatal error at pc N in FUNC: ...` and exits with 2, where FUNC is
 what the source called the function, qualified by the structures it is in.
-It means the bytecode or the VM is wrong, never the program's input.
+It means the bytecode or the VM is wrong, never the program's input, nor a
+limit: those print what they are, without `fatal error`.
 
 ## Interrupts
 
@@ -811,7 +861,9 @@ D11):
   it raises it the same way, so that a program that waits for several
   descriptors can be interrupted. Every other call into the system is begun again,
   as before, and the interrupt waits for the next poll; a primitive that is
-  running finishes first;
+  running finishes first, but `=`, whose walk is one primitive and may be long:
+  it reads the flag every 2^16 steps and, finding it set and not masked, gives
+  up, and the primitive raises it (`values_equal`, [bytecode.md](bytecode.md));
 * `Runtime.maskInterrupt true` defers it: the flag stays set and the polls
   leave it, until `Runtime.maskInterrupt false`, which raises it as it
   returns. A section that an interrupt must not cut in two -- what HOL4's
@@ -836,7 +888,8 @@ Uncaught, it ends the program as any exception does:
 `runevm: uncaught exception Interrupt`, status 1. A process started with
 the interrupt ignored, as a shell without job control starts one in the
 background, catches it all the same, since the program asked. The code of
-`runeopt` does not poll, and an interrupt never comes to it.
+`runeopt` does not poll, and an interrupt comes to it only where the runtime
+raises it in a primitive ([native.md](native.md), *Interrupts*).
 
 The REPL catches it ([repl.md](repl.md), *Interrupts*). `tests/lang`'s
 `rt.interrupt_self` and `rt.save_interrupt` interrupt themselves with
@@ -844,10 +897,79 @@ The REPL catches it ([repl.md](repl.md), *Interrupts*). `tests/lang`'s
 catches the interrupt, as Ctrl-C does; `tests/repl/interrupt.in` sends the
 REPL `SIGINT` while a declaration loops.
 
-The flag has two bits: 1 the user's interrupt, which the system layer's
-handler writes and the reads of a terminal look at, and 2 the debugger's
+The flag has three bits: 1 the user's interrupt, which the system layer's
+handler writes and the reads of a terminal look at; 2 the debugger's
 (*The debugger*), which only makes compiled code leave for the interpreter
-at its next poll.
+at its next poll; and 4, a limit the program catches waiting (*Limits a
+program catches*), which makes the polls go to their slow paths.
+
+## Limits a program catches
+
+A program may ask that two of the run's limits raise an exception of its
+own rather than end it (the lifting-limits roadmap's D6 C and M7). It asks
+by its own call, never by an option or the environment, so that a program
+that does not ask -- every program rhc makes among them, which keeps
+ruling 58 (`tests/hs/readings.md`) -- is as before:
+
+* `Runtime.catchStackLimit e`: the next time the stack passes its limit
+  (`--stack-size`, *Stacks, calls and exceptions*), `e` is raised;
+* `Runtime.catchHeapLimit (n, e)`: the next time a full collection leaves
+  more than `n` bytes live, `e` is raised. `n` is the program's own number
+  -- there is no default heap limit (D8) -- and must be below
+  `--heap-limit` where one is given; the call is false, and nothing armed,
+  where it is not, or where `n` is not positive.
+
+Each is true where the limit is caught, and:
+
+* **once**: the call arms the limit and passing it disarms it; a program
+  that wants the next calls again, in its handler, say;
+* **at a call**: the exception is raised at the next call, once the room
+  for the callee's frame is claimed and before the callee runs, as a
+  `raise` at the call would raise it -- the handlers, the frames and
+  `Runtime.trace` are that `raise`'s -- and never at a jump back. The
+  interpreters raise one that waits at a call's poll, and one that the
+  call's own claim of room passed right after the claim (`ROOM`,
+  `LIMIT_AT_CALL`); the code the JIT makes raises both at its call's room
+  check, whose slow path claims the room and then polls
+  (`jit_h_call_interrupt`), and claims a frame's own need there, as the
+  interpreter does (`ms_room_compared`), so that the stack grows, and
+  passes its limit, at the same call compiled and interpreted. A run counts
+  the same instructions under every engine (the JIT's oracle);
+* **with room for the handler**: a stack that passes its limit while it
+  is caught may take a reserve past it, an eighth of the limit and at least
+  256 KiB, in which what passed the limit finishes and the handler runs;
+  the reserve is given back -- the stack's three arrays shrunk to what is
+  in use -- where the raise lands below the limit, and at the call that
+  arms the limit again. A stack that passes the reserve too, or passes the
+  limit while it is not caught, ends the run with `stack overflow` and
+  status 2. While the soft heap limit is armed and what lives fits under
+  it, the heap's size is the soft limit -- grown to it and no further, or
+  brought back to it from a size it took past it before -- so that a full
+  collection comes as the live data reaches it; where what lives fits and
+  what is being made does not, the heap takes that and an eighth of the
+  limit more, no further, so that the next full collection comes soon after
+  the live data passes the limit (the copier of `--nursery 0` would double
+  its heap there, and the live data could reach `--heap-limit` before a
+  full collection saw it); once it is passed the heap grows as it would, to
+  `--heap-limit`, which is the handler's room where it is given;
+* **masked** as the user's interrupt is: under `Runtime.maskInterrupt
+  true` the exception waits, and `maskInterrupt false` raises it, before
+  an interrupt that waits too;
+* **kept by an image**: which limits are armed and which pending, the
+  stack's reserve, the soft limit and the two exceptions are in the image
+  (format 17), and the world started from it catches what its program
+  caught.
+
+The code of `runeopt` does not poll, so both calls are false in a program
+it made and the limits end its run as before ([native.md](native.md),
+*Interrupts*). Without the call nothing changes: a stack past its limit
+ends the run with `stack overflow`, a heap past `--heap-limit` with
+`heap limit exceeded`, status 2 both. `tests/lang`'s `rt.limit_stack`
+catches the stack's limit ten times, the last through a handler of `Div`
+at every level; `rt.limit_stack-once` ends with status 2 at a second
+overflow it did not arm the limit for; `rt.limit_heap` catches a soft heap
+limit seven times, once under the mask, and goes past it where it is not
+armed.
 
 ## The debugger
 
@@ -1009,8 +1131,9 @@ The Basis Library suite records such a difference as a `WIDTH` line of
 
 | Limit | Value | Where |
 |---|---|---|
-| A string | 1,073,741,823 bytes | `String.maxSize`; longer raises `Size` |
-| An array or a vector | 100,000,000 elements | `Array.maxLen`, `Vector.maxLen` |
+| A string, an array of bytes | 70,368,744,177,656 bytes (2^46 less the header); on a 32-bit VM 2,147,418,104 | `String.maxSize`, `Word8Array.maxLen`, `CharArray.maxLen`; longer raises `Size`. The heap's longest (`runtime/gc/gc.h`, `LONGEST`), which the primitives check and the Basis reads when it is loaded (the primitive `rt_max_length`), so that the two agree |
+| An object | 2^46 bytes with its header; on a 32-bit VM 0x7fff0000 | a huge chunk of its own holds it, as the address space and `--heap-limit` allow (`runtime/gc/chunk.c`, `chunk_size_for`); a larger request raises `Size`. A length of 2^32 - 1 or more takes the escape: the header's 32 bits hold 0xFFFFFFFF and the length is in the huge chunk's header (`runtime/value.h`, `LEN_ESCAPE`, `obj_length`). An image holds no such object: `Runtime.save` (and a fork) raises `OS.SysErr` (`EOVERFLOW`) before anything is written |
+| An array, a vector, an array of reals | 8,796,093,022,207 elements; on a 32-bit VM 268,427,263 | `Array.maxLen`, `Vector.maxLen`, `RealArray.maxLen` and the other monomorphic ones, from the same primitive |
 | A file position | 64 bits | on every platform, including 32-bit Windows |
 | Live data, 64-bit VM | the machine's memory | a collection holds the heap's chunks and its own at once |
 | Live data, 32-bit VM | about 3 GiB; 1 to 1.25 GiB under a 2 GiB limit | `bin/runevm32.exe` is linked large-address-aware, which gives it 4 GiB of address space; without that it would be about half. Measured by `bin/rune-measure gc-probe32` on Linux: under either collector the most live data a full collection completed with was 3079 MiB of small objects with the whole address space, and 1023 MiB of small objects and 1278 MiB of arrays of 1 MiB under a 2 GiB limit |
@@ -1021,6 +1144,44 @@ copier (`--nursery 0`) holds the heap's chunks and the chunks it copies
 into at once, and stops at about 512 MiB, as the semispaces did
 ([plans/garbage-collector-v2.md](plans/garbage-collector-v2.md), M5).
 Running out is a clean `runevm: out of memory`, not a hang.
+
+A primitive that makes an object of the size its arguments ask for -- an
+array, a vector, a string, a byte or real array, the result of
+concatenation -- refuses it before it does anything else and raises
+`Size`, the Basis's exception for "an aggregate whose size is too large",
+where the heap cannot hold it: past the largest object, past
+`--heap-limit` once a collection has made what room it could, or where the
+system refuses the mapping. The raise allocates nothing (the built-in
+exceptions are made once as a program begins) and comes from the
+primitive's `PRIM`, where every engine can raise, so a handler sees what
+the program had made before the request. Everything else -- a tuple, a
+closure, a list's cells -- has no such point to raise at, and the heap's
+limit passed by it ends the run (*Stacks, calls and exceptions*, the exit
+statuses).
+
+A read is not such a request. Its count -- of `inputN`, a reader's
+`readVec`, `Posix.IO.readVec`, a socket's `recvVec` -- is the most the
+caller will take, and a short file gives what it has whatever the count,
+under `--heap-limit` or not. A read raises `Size` before it reads only
+for a count past `String.maxSize`, or where a file tells how many bytes it
+has left and those (no more than the count) cannot be held. Otherwise it
+reads into a buffer outside the heap, grown as the bytes come where it
+can read again, and raises `Size` only where what came cannot be held: a
+line or a file's rest longer than a string may be, past `--heap-limit`
+after a collection, or a mapping the system refuses. That is after the
+read. A file, or a descriptor, that can seek is put back where it was
+before the read, so nothing of it is consumed; what came from a pipe, a
+terminal or a socket cannot be given back and is lost with the raise. A
+buffer the system will not give ends the read short, as any read may be.
+
+There is no default `--heap-limit` (the lifting-limits roadmap's D8). Without
+one, on Linux, the heap's chunks are mapped without reserving the memory
+(`MAP_NORESERVE`), so a request larger than the machine is not refused: the
+kernel's out-of-memory killer ends the process while it fills the memory --
+and, on a machine shared with other work, may end another process instead.
+`Size` for a request the machine cannot hold needs `--heap-limit`, or an
+address-space limit (`ulimit -v`) under which the system refuses the
+mapping.
 
 ## The same run twice
 
@@ -1167,7 +1328,7 @@ that the one writes what the other reads.
 What differs:
 
 * The options of `runevm` (`--count`, `--stats`, `--heap-size`,
-  `--heap-limit`, `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--equality-work`, `--gc-stress`, `--gc-stress-cycles`,
+  `--heap-limit`, `--stack-size`, `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--equality-work`, `--gc-stress`, `--gc-stress-cycles`,
   `--gc-stress-full`, `--caf-tables`, `--gc-verify`, `--gc-log`, `--checked`) come from the environment
   variable `RUNEVM_OPTIONS`, after
   those the program was made with (`runeopt --options`), and the program takes

@@ -148,7 +148,7 @@ struct
     | Mid.Case (a', arms', d') =>
         (P.byte (#w c, 9);
          atom (c, a');
-         P.list (fn (_, x_12) => (case x_12 of (x_13, x_14) => (P.nat (#w c, x_13); exp (c, x_14)))) (#w c, arms');
+         P.list (fn (_, x_12) => (case x_12 of (x_13, x_14) => (P.int (#w c, x_13); exp (c, x_14)))) (#w c, arms');
          P.option (fn (_, x_15) => exp (c, x_15)) (#w c, d'))
 
   and fundef (c : wctx, v : Mid.fundef) : unit =
@@ -288,7 +288,7 @@ struct
     | 9 =>
         let
           val a' = ratom c
-          val arms' = P.rlist (fn _ => let val x_7 = P.rnat (#r c) val x_8 = rexp c in (x_7, x_8) end) (#r c)
+          val arms' = P.rlist (fn _ => let val x_7 = P.rint (#r c) val x_8 = rexp c in (x_7, x_8) end) (#r c)
           val d' = P.roption (fn _ => rexp c) (#r c)
         in Mid.Case (a', arms', d') end
     | _ => raise Bad "not an expression"

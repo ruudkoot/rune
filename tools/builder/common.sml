@@ -45,6 +45,22 @@ struct
   fun sorted (xs : string list)=sort (op <) xs
   fun unique xs=List.foldl (fn (v,old) => if List.exists (fn x => x=v) old then old else old @ [v]) [] xs
   fun tree path=if isDir path andalso not (isLink path) then List.concat (List.map (fn name => tree (OS.Path.concat (path,name))) (sorted (entries path))) else [path]
+  val ignoredDirs=["MLB","__pycache__","node_modules"]
+  val ignoredArtifactSuffixes=[".rbc",".o",".a",".so",".dll",".exe",".pyc",".pyo"]
+  fun ignoredDir name=String.isPrefix "." name orelse List.exists (fn d => d=name) ignoredDirs
+  fun ignoredArtifactFile name=String.isPrefix "." name orelse String.isSubstring ".tmp-" name orelse
+    List.exists (fn suffix => String.isSuffix suffix name) ignoredArtifactSuffixes
+  fun cleanTree root =
+    let fun walk path =
+          if isDir path andalso not (isLink path) then
+            List.concat (List.map (fn name => if ignoredDir name then [] else walk (OS.Path.concat (path,name))) (sorted (entries path)))
+          else [path]
+    in if isDir root then
+         List.concat (List.map (fn name => if ignoredDir name then [] else walk (OS.Path.concat (root,name))) (sorted (entries root)))
+       else [root] end
+  fun sourceTree root =
+    List.filter (fn path => not (isDir path) andalso not (isLink path) andalso not (ignoredArtifactFile (OS.Path.file path)))
+      (cleanTree root)
   fun hash file=
     let val input=BinIO.openIn file
         fun loop state=let val block=BinIO.inputN (input,65536) in if Word8Vector.length block=0 then Hex.fromBytes (Sha256.finish state)

@@ -187,6 +187,8 @@ static void index_of(Jit *j, int32_t y, AsmLabel *slow) {
 /* the length of the object of kind k in x, as an int, into d */
 static void length_of(Jit *j, int32_t d, int32_t x, int k, AsmLabel *slow) {
     ms_load_obj(M, R_S0, x, k, slow);
+    as_cmp32_mi(A, R_S0, (int32_t)offsetof(Obj, len), (int32_t)LEN_ESCAPE);
+    as_jcc(A, CC_E, slow);   /* a length of the escape (value.h): the primitive's */
     ms_load_len(M, R_S1, R_S0);
     ms_set_payload(M, d, T_INT, R_S1, slow);
 }
@@ -310,8 +312,10 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         /* one at least in the heap: decided in line where no walk is
            needed (ms_equal_heap, M5) -- identity, kinds, refs and arrays,
            boxes of numbers, strings -- else walked by values_equal, which
-           may stop at its work limit, and so needs the exact VM for the
-           fatal error and its trace */
+           may stop at a cap given it, and so needs the exact VM for the
+           message and its trace; where the walk gave up for the user's
+           interrupt (-1), the primitive's slow path, whose C walks again
+           and raises it (runtime/runtime.c, values_equal) */
         AsmLabel yes, no, store, walk;
         as_label_init(&yes); as_label_init(&no); as_label_init(&store); as_label_init(&walk);
         as_jmp(A, &done);
@@ -336,6 +340,8 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         ms_slot_addr(M, ms_arg(M, 2), y);
         ms_call(M, (MsHelper)jit_h_values_equal);
         ms_reload(M);
+        as_test_rr(A, R_S0, R_S0);
+        as_jcc(A, CC_S, slow);
         ms_set_reg(M, d, T_CON0, R_S0);
         ms_bool_flags(M, R_S0);
         as_label_free(&yes); as_label_free(&no); as_label_free(&store); as_label_free(&walk);
@@ -375,7 +381,7 @@ static void string_equal(Jit *j, int32_t d, int32_t x, int32_t y, AsmLabel *slow
     ms_load_obj(M, R_S1, y, K_STRING, slow);
     as_cmp_rr(A, R_S0, R_S1);
     as_jcc(A, CC_E, &yes);
-    ms_string_equal(M, R_S0, R_S1, &yes, &no);
+    ms_string_equal(M, R_S0, R_S1, &yes, &no, slow);
     as_bind(A, &yes);
     as_mov_ri(A, R_S0, 1);
     as_jmp(A, &done);
@@ -1210,6 +1216,49 @@ void emit_SWITCH(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     as_jmp(A, jit_label(j, table + 5 * (uint32_t)b));
     as_label_free(&past); as_label_free(&tbl);
     (void)pc;
+}
+/* SWITCHINT (big-adts M9) and SWITCHWORD (F3): the int, char or word less
+   the base c, through the table as SWITCH's; a value below c is past it,
+   unsigned. A word's payload is read as an int's: one of 2^62 or more is
+   negative there, and as far past the table, whose keys are below 2^30.
+   With 64 bits kept (RUNE_INT64, D2 A) a value past 63 bits is a box, never
+   in a table: past it, as the C engines go (F3; it was the fatal error). */
+static void emit_switch_value(Jit *j, int32_t a, int32_t b, int32_t c, int tag, int fatal) {
+    const uint8_t *code = j->vm->prog.code;
+    uint32_t table = j->next;
+    AsmLabel past, tbl; as_label_init(&past); as_label_init(&tbl);
+#ifdef RUNE_INT64
+    (void)fatal;
+    ms_check_tag(M, a, tag, &past);
+#else
+    ms_check_tag(M, a, tag, jit_fatal(j, fatal, 0, 0, 0));
+#endif
+    ms_load_payload(M, R_S0, a);
+    if (c != 0) as_sub_ri(A, R_S0, c);
+    as_cmp_ri(A, R_S0, b);
+    as_jcc(A, CC_AE, &past);
+    as_lea_label(A, R_S1, &tbl);
+    as_ld32sx(A, R_S2, R_S1, R_S0);
+    as_add_rr(A, R_S1, R_S2);
+    as_jmp_r(A, R_S1);
+    as_bind(A, &tbl);
+    size_t table_at = A->n;
+    for (int32_t k = 0; k < b; k++) {
+        size_t at = A->n;
+        as_u32(A, 0);
+        as_offset32_at(A, at, table_at, jit_label(j, (uint32_t)read_i32(code + table + 5 * (uint32_t)k + 1)));
+    }
+    as_bind(A, &past);
+    as_jmp(A, jit_label(j, table + 5 * (uint32_t)b));
+    as_label_free(&past); as_label_free(&tbl);
+}
+void emit_SWITCHINT(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
+    (void)pc;
+    emit_switch_value(j, a, b, c, T_INT, FATAL_SWITCHINT);
+}
+void emit_SWITCHWORD(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
+    (void)pc;
+    emit_switch_value(j, a, b, c, T_WORD, FATAL_SWITCHWORD);
 }
 void emit_CONN(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c, const uint8_t *L, uint32_t n) {
     (void)pc; (void)c;

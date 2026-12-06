@@ -12,25 +12,32 @@
    pinned). *)
 structure Rep =
 struct
-  (* the number of fields of each constructor of a datatype, by its stamp:
-     NONE for one that boxes its argument or has none *)
-  val known : (int * int option) list IntTable.table = IntTable.table 64
+  (* the number of fields of each constructor of a datatype, by its stamp,
+     then by tag (the first the layout gives of a tag, as a search of it
+     would find): NONE for one that boxes its argument or has none, or that
+     the layout does not give *)
+  val known : int option vector IntTable.table = IntTable.table 64
   val () = CompilerState.tableRoot ("Rep.known", known)
 
-  fun ofDatatype (stamp : int) : (int * int option) list =
+  fun ofDatatype (stamp : int) : int option vector =
     case IntTable.find (known, stamp) of
-      SOME cs => cs
+      SOME v => v
     | NONE =>
-        let val cs = Ty.layoutOf stamp
-        in IntTable.insert (known, stamp, cs); cs end
+        let
+          val cs = Ty.layoutOf stamp
+          val top = List.foldl (fn ((t, _), m) => Int.max (t, m)) ~1 cs
+          val a = Array.array (top + 1, NONE)
+          (* from the last, so that the first of a tag is what is left *)
+          val () = List.app (fn (t, n) => if t >= 0 then Array.update (a, t, n) else ()) (List.rev cs)
+          val v = Array.vector a
+        in IntTable.insert (known, stamp, v); v end
 
   (* SOME n where the constructor with the tag of the datatype t is made of
      the n fields of its argument; NONE where it boxes it. *)
   fun fields (t : Ty.ty, tag : int) : int option =
     case Ty.view t of
       Ty.Con (stamp, _, _) =>
-        (case List.find (fn (tag', _) => tag' = tag) (ofDatatype stamp) of
-           SOME (_, n) => n
-         | NONE => NONE)
+        let val v = ofDatatype stamp
+        in if tag >= 0 andalso tag < Vector.length v then Vector.sub (v, tag) else NONE end
     | _ => NONE
 end
