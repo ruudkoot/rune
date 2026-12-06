@@ -45,6 +45,8 @@ every compile: 5.3% of the bootstrap's compile (E2) [counted].
 It was written on 2026-12-01 against master `fb0af07f2`, on branch `big-adts`, and decided the same day. The owner
 took every recommendation but three: D3 B keeps a datatype's constructors as a vector in `Ty`'s own representation
 (M5); D4 C adds a `SWITCH` on ints to the halving (M9); D6 C carries the stamp in each constructor's information (M7).
+It was built on branch `big-adts` from 2026-12-01 to 2026-12-06: *At the close* says what was built against what was
+planned, and what is left to the owner.
 
 What it rests on:
 - **The code:** a reading of every pass that sees a datatype or a match, in Rune and in rhc (the exploration, *Where
@@ -57,23 +59,26 @@ What it rests on:
 
 ## Status
 
-Written 2026-12-01 against master `fb0af07f2`; decided by the owner the same day (*Decisions*); no milestone started.
+Written 2026-12-01 against master `fb0af07f2`; decided by the owner the same day (*Decisions*); implemented from
+2026-12-01 to 2026-12-06 on branch `big-adts`, each milestone built in a worktree of its own, merged there, and pushed
+once `make check` and the targets its change asks for passed on the merged tip in a fresh worktree (*At the close*).
 
 | Milestone | Decision | State |
 |---|---|---|
-| M1. The guard | D1, D8 | not started |
-| M2. Registers: loop heads and switch tables | | not started |
-| M3. Elaborating datatypes, specifications and tuple matches | D9 | not started |
-| M4. Match compilation | D4 (the compile) | not started |
-| M5. Datatype facts in the middle and back end | D3 | not started |
-| M6. Simplify | D2 | not started |
-| M7. The unit basis, the REPL and the language server | D6, D7 | not started |
-| M8. The lints | D7 | not started |
-| M9. Dispatch at run time | D4 C, D5 | not started |
-| M10. Past 65,536 constructors | D10 | not started |
-| M11. rhc on the shared passes, and the hand-over | | not started |
+| M1. The guard | D1, D8 | done: `e28389885`; `ebccb877d` (M1b: the guard's list measured again after M2 to M5, four breaks of the merge fixed) |
+| M2. Registers: loop heads and switch tables | | done: `3613a1b05` |
+| M3. Elaborating datatypes, specifications and tuple matches | D9 | done: `7732ed489` |
+| M4. Match compilation | D4 (the compile) | done: `9ae8e3f78` |
+| M5. Datatype facts in the middle and back end | D3 | done: `29e303c00` |
+| M6. Simplify | D2 | done: `9c6e065e2` |
+| M7. The unit basis, the REPL and the language server | D6, D7 | done: `3b6e9ba1b` |
+| M8. The lints | D7 | done: `c4f7f1f24` |
+| M9. Dispatch at run time | D4 C, D5 | done: `54513adec`; `655feb5b1` (its drivers under the units oracle's loader) |
+| M10. Past 65,536 constructors | D10 | done: `ea22fc90f` |
+| M11. rhc on the shared passes, and the hand-over | | done: `db9d03309` |
 
-**Open with the owner.** D1 to D10; whether *Appendix: rhc's front end* goes to the haskell2010 campaign now.
+**Open with the owner.** What *At the close* puts to the owner: Registers' stack at 100,000 string constants (D8),
+matches on wide constants, the departures; *Appendix: rhc's front end* to the haskell2010 campaign.
 
 ## Found while writing this roadmap
 
@@ -2705,8 +2710,106 @@ accept, and perhaps the ISA's fingerprint (D4 C).
 
 ## At the close
 
-Empty until the milestones are built: what was built against what was planned, what the owner must do, and the
-nightly's 100,000 runs.
+The milestones were built from 2026-12-01 to 2026-12-06 by five agents, each in worktrees of its own (a usage limit
+stopped them from 2026-12-02 to 2026-12-05). Each milestone's branch was merged into `big-adts` as it became ready
+(M3, M4, M2, M5, M1, M1b, M6, M8, M10, M11, M7, M9), the later ones after merging `big-adts` into themselves, and a
+merged tip was checked in a fresh worktree before it was pushed: `make check`, and the targets its changes ask for
+(`check-cross`, `test-portability`, `test-windows`; at the last tip also `check-codecs`, `check-isa`,
+`test-incremental`, `test-cache-mutants`, `test-rhc`, `test-register-jit`, `test-opt`, `test-native`, `test-stress`,
+`test-register-asan`). Apart from load (the two `err.ty_astra-inference-limit` timeouts of SML/NJ's error tests, and
+WSL's interop timing out on `test-windows`, `UtilAcceptVsock: accept4 failed 110`, each passing run again alone), the
+gates failed twice: on M1's merge, where four tests met M2 to M5 (fixed in M1b), and on the last merge, where M9's
+three dispatch drivers read the units loader's arguments as their count (`655feb5b1`). Implementing it found five more
+defects (8 to 12, *Appendix: defects*) and three more sites (*Appendix: every site*, the last rows).
+
+### What it gives
+
+- **The guard's list** held 401 (shape, path, stage) rows when M1 landed and holds 3 at the close
+  (`tests/scale/expected.tsv`); none is a site of Rune's passes that this roadmap plans: `ofstring` at 100,000
+  (Registers' stack, the owner's, below) and Simplify on rhc's `fn` and `case` at -O2 (rhc's inline cap, *Appendix:
+  rhc's front end*, site 12). Every other shape and path holds its ratio under 6, per stage, in `make check` or the
+  nightly [counted].
+- **At 100,000** constructors (65,536 for `args`, `eqargs` and `sigopen`, whose every constructor carries an argument)
+  every shape but `ofstring` compiles at -O1 under the guard's 64 MiB stack and runs, each in 1 to 8 s at load 2
+  (`make scale-nightly` on `54513adec`, whose compiler `655feb5b1` keeps: 21 of 21) [timed, load 2]. `fn` compiles in
+  1.91e9 instructions (10.9e9 at 10,000 before), the declaration alone in 6.47e8 (390 s at 50,000 before), `ofint` in
+  3.02e9 (a compile error at 3,000 before), `mixed` in 2.65e9 (`~/.cache/claude-rune-drafts/big-adts/close/big/`)
+  [counted].
+- **The bootstrap's compile** (*Measuring*: `fb0af07f2`'s sources, `--target=registers`, no cache) takes
+  2,458,355,699 instructions by the last tip's compiler against 2,680,232,824 by the base's (`bc1c224e9`): 8.28% fewer
+  (E2's prototypes: 7.4%), and 5.77% fewer bytes allocated; at lint 2, 5.97% fewer (5,743,130,970 to 5,400,194,348).
+  The compiler it makes is 4,274 bytes smaller (5,576,143 to 5,571,869) [counted] (D2 B's captures and M9's dispatch
+  [inferred]).
+- **Dispatch** (M9; instructions a call on the register VM, against the base): a match on 10,000 int constants 24
+  (14,101), on 256 chars 26 (410), on 1,000 sparse constructors 25.2 (204), every 20th of 1,000 or 10,000 constructors
+  by halving 40.2 or 49.9 (72.8 or 510.8); every engine prints the base's sums [counted].
+
+### What was built against what was planned
+
+- **M1** (D1 B, D8 A), as planned, with three additions: a `SWITCH` of more than 1,000,000 arms refused at code
+  generation; defect 6's other half, in the native runtime's restore; and a compile of every shape at 50 in `make
+  check`. The gate scripts became `bin/rune-test gate` (`tests/runner/gate.sml`). The list was first measured on M1's
+  base; M1b measured it again once M2 to M5 had merged, and held defect 1 by `scale/tags` (70,001 generated
+  constructors) in place of two `.mid` tests that M5's reader refused. The bootstrap +0.018% (the tag check in
+  `resolve`). The REPL path measures the compile only.
+- **M2**, as planned, except that `low.sml` is unchanged: Registers keeps a bool a block for its loop heads. The
+  bootstrap -5.38% (E2 said 5.3%); `tests/perf/bootstrap.budget` re-based.
+- **M3** (D9), as planned; the bootstrap -0.018%. Its Touches missed `tests/runner/cachemutantlist.sml` (mutant A4).
+  It found the site of a first column that is a variable in every rule (below).
+- **M4** (D4, the compile), as planned, except that whether a constructor has an argument comes from the rows'
+  `coninfo`, not from a vector built at each split (which made `pair` quadratic). A column of constants that go through
+  a function (`_overload ... via`) is split as before (defect 8). The bootstrap -0.68%.
+- **M5** (D3 B), as planned; the unit format did not change. The bootstrap -1.31% (the roadmap said about 1.7%: that
+  was D3 A's side table). MidText now refuses a datatype's constructors not written in the order of their tags
+  (`tests/ir/mid-read-tags.mid`); a commit that let it read sparse tags in order (`b3490798b`, on `bai-m6`) was
+  reverted and can be picked.
+- **M6** (D2 B), as planned, and one site more: `calledHere` now stops at a use that is not a call (the term of
+  rhc's -O2 `ofint`). D2 B moved the pinned bytecode once (80 of 401 `tests/lang` programs, 188 of 240 basis,
+  8 misc, 3 `tests/ir` dumps), no run count. The bootstrap -1.04%.
+- **M7** (D6 C, D7), as planned: the stamp in each constructor's information, `SharedBy` in the codecs, the unit
+  format's version 23 to 24, its invariant checked at lint 2. It touched one line of `astlint.sml` (M8's file). The
+  REPL's totals, which also compile a printer of N arms at lint 1, held only once M6 and M8 had merged.
+- **M8** (D7), as planned, and LowShapes' memory at -O0 with the lints on a two-column match (defect 9), held by a
+  new path of the guard, `O0lint2`. The bootstrap at lint 2 -0.28%.
+- **M9** (D4 C, D5), as planned: a new opcode `SWITCHINT` (the ISA's fingerprints move: stack `00b83124` to
+  `00f9a5a6`, register `002a62f3` to `00c8d2a8`), runs of 32 or more int or char constants from 0 to 2^30 - 1 by
+  table, sparse constructors by a table with holes or by halving from 32 arms. Negative runs are left to halving (a
+  unit's Mid keeps a `Case`'s keys as naturals). It had to touch `lambda.sml`, `lambdalint.sml`, `tomid.sml`, `mid.sml`,
+  `midlint.sml`, `regverify.sml`, `lowlint.sml` and `lowshapes.sml` (a `Switch` on values in Lambda and Low), which its
+  Touches did not list. What moved, on purpose: `exp.case_int_switch`, `exp.case_sparse_tags`,
+  `ty.exhaustive_constructors-1000`, `dec.fun.clauses_astra-function-clause-many` at -O1 and -O2, the three dispatch
+  budgets in `tests/perf`, `tests/ir/trees-values`, five benchmarks' bytecode. The bootstrap +0.046% (lint 2 +0.026%).
+- **M10** (D10 B), as planned, except that the limit of 1,000,000 arms of one `SWITCH` is stated, not split (a
+  `SWITCH` has no base to offset by). The bootstrap +0.0015%.
+- **M11**, as planned, measured through rhc's Mid (`rhc --dump-after=coretomid`, then `rune --pass-stats=count
+  --read-mid`; rhc has no counts per stage): within 0.21% in instructions of a counting rhc. At -O2 nothing grows at
+  500 and 2,000, so `fn` and `case` are measured at 5,000 and 20,000, nightly. M6 had already found half of rhc's -O2
+  term (`calledHere`); the rest is rhc's inline cap (`lib/language/haskell/coresimplify_simp.sml:81`), handed over
+  (*Appendix: rhc's front end*, *After big-adts*).
+
+### For the owner
+
+1. **The merge.** `big-adts` merges into master as it stands; the brief, untracked in the main tree at
+   `docs/plans/performance/big-adts.md`, is in the way and must be set aside first (it is quoted in *The request*).
+2. **Registers' stack at 100,000 string constants (D8).** `ofstring` at 100,000 compiles under runevm's default 1 GiB
+   stack and runs, but needs 64 to 80 MiB in Registers, past the guard's 64 MiB: `List.tabulate` at
+   `lib/compiler/backend/regs.sml:386` recurses once per block, 144 bytes a frame, and `ofString` has 498,764 blocks,
+   149,382 of them copies of `stringSwitch`'s one-jump default block (defect 10). Options: a tabulate that does not
+   recurse (D8 B for one pass); the guard's bound raised; or the row left listed. Fewer copies of the default block
+   would also shrink the code.
+3. **Wide constants** (defect 8): a match on N `WideString` or `WideChar` constants makes about 2N^2 globals at -O1;
+   the fix changes such programs' output.
+4. **Two sites left** (*Appendix: every site*, the last rows): a first column that is a variable in every rule, which
+   lifting-limits' M2 left out (a choice of column other than the first); and a column of constants through a
+   function. Neither is in the guard's shapes.
+5. **Departures to confirm:** M2's bool a block, M4's arguments from `coninfo`, M5's reader refusing tags out of order
+   (or pick `b3490798b`), M9's negative runs, M10's stated `SWITCH` limit, M11's -O2 sizes; the files M3, M7 and M9
+   touched beyond their Touches.
+6. ***Appendix: rhc's front end*** goes to the haskell2010 campaign; its site 12 is the cap behind the guard's two hs
+   rows, which fail with "take it out" once the cap's term is gone.
+7. **Clean-up,** once merged: the worktrees `.worktrees/ba-*`, `bai-*` and `bac-*`, the local branches `bai-*` (never
+   pushed), the user slice `~/.config/systemd/user/ba.slice`, and the drafts under
+   `~/.cache/claude-rune-drafts/big-adts/`.
 
 ## References
 
@@ -3094,13 +3197,237 @@ and `:1589`), against ba-base's sources built the same way, on the same programs
 So, after the shared fixes, the order of your sites by weight is: 1 (coretomid's text), 2 (the Report's chain), 4 and 5
 (CoreLint, `caseCon`), 9 (derived instances), 7 (clauses appended) [inferred].
 
+### After big-adts: the hand-over to the haskell2010 campaign
+
+This is for the haskell2010 campaign, which owns rhc's front end (`lib/language/haskell/`, `src/rhc/`). It brings the
+big-adts roadmap's *Appendix: rhc's front end* (E5, measured at `fb0af07f2`) up to date at branch `big-adts`
+`9c6e065e2`, where milestones M1 to M6 are merged: the guard, Registers, elaboration, match compilation, datatype facts
+in the middle and back end, and Simplify. The site numbers are the appendix's, so the two can be read side by side;
+each site's suggested fix there still stands. Paths without a directory are under `lib/language/haskell/`. Markers:
+`[counted]` bytecode instructions or bytes allocated (`runevm --count`, per stage `--pass-stats` with counts;
+deterministic); `[timed, load L]` processor or wall seconds at 1-minute load L (indications only); `[read]` read in the
+code; `[inferred]` concluded, not run.
+
+The front end is the same code at `9c6e065e2` as at `fb0af07f2`: `git diff fb0af07f2 9c6e065e2 -- lib/language/haskell
+src/rhc rhc.build share/rhc src/main/rhc-main.sml` is empty, so every `file:line` below holds at both [read]. Its
+counts are E5's (E5's before and after builds, compiled by the same compiler as here) plus a fixed 106,000 to 108,000
+instructions at every N, nearly all in `startup` (a larger rhc to load), and 40 bytes in `coretomid` [counted, 31
+runs]. What changed is everything around it.
+
+#### The state after M1-M6
+
+- **The shared stages are linear at -O1.** On every program measured, `mid` and every pass after it grow with a net
+  exponent of 1.01 to 1.06 between the two sizes, and `simplify`, `lower` and `registers` each with 1.00 to 1.05
+  [counted]. On every program but the plain declaration (which they never weighed on), their instructions fell 1.7 to
+  25 times against E5's before-build at the same N (`fn` at 2,000: 4.56e9 to 2.68e8; `record` at 10,000: 1.37e10 to
+  5.54e8).
+- **What remains is rhc's front end.** Startup (reading, renaming, types, classes, deriving), `desugar`, CoreLint and
+  `coretomid` are now 44 to 65% of the instructions of an -O1 compile of the match shapes and `list` (5 to 51% before
+  the shared fixes), 92% of `record`'s and 97% of a plain declaration's. They are 87 to 99% of the bytes and 84
+  to 98% of the processor time. On every match shape `coretomid` alone takes 92 to 96% of the processor time
+  (table below) [counted; timed, load 23-25]. The front end grows with a net exponent of 1.58 to 1.88, so it is all
+  of the growth.
+- **-O2.** The front end, with rhc's Core passes, is 89 to 99% of the instructions. The shared stages are linear but
+  for a mix that rhc's own Core simplifier makes: it inlines at most 400 times per value declaration per round (site
+  12). With that cap lifted in a measuring copy, every shared stage is linear (1.00 to 1.05) [counted]. On `fn` the
+  cap changes nothing up to 5,000 (every shared stage's count the same with and without it) and acts between 5,000
+  and 10,000 [counted].
+
+Per program at its larger N (-O1, `--no-store`) [counted; times timed]. "Front" is a share of the instructions,
+bytes and processor seconds. "Net exponents" are of the total, front and shared, from N/2 (N/2 = 500 for Ix and Read,
+5,000 for record, 10,000 for decl), net of the N = 10 compile. "Before" is E5's before-build (`fb0af07f2`) at the same
+N, total and shared:
+
+| Program | N | total instr / bytes | front: instr, bytes, processor | net exponents | before: total / shared | wall s (load) |
+|---|---:|---|---|---|---|---|
+| fn | 2,000 | 6.29e8 / 1.89e10 | 57%, 98%, 95% | 1.36, 1.63, 1.03 | 4.93e9 / 4.56e9 | 52.5 (23.0) |
+| case | 2,000 | 6.01e8 / 1.88e10 | 55%, 98%, 97% | 1.34, 1.62, 1.03 | 4.90e9 / 4.56e9 | 48.7 (24.9) |
+| decl, deriving Eq | 2,000 | 8.37e8 / 2.39e10 | 65%, 99%, 96% | 1.47, 1.73, 1.02 | 3.59e9 / 3.04e9 | 72.8 (25.2) |
+| decl, deriving Ix | 1,000 | 2.48e9 / 8.15e10 | 44%, 98%, 96% | 1.26, 1.64, 1.02 | 1.81e10 / 1.70e10 | 249.9 (24.4) |
+| decl, deriving Read | 1,000 | 2.54e9 / 5.81e10 | 56%, 98%, 95% | 1.38, 1.71, 1.04 | 3.29e9 / 1.88e9 | 191.0 (25.4) |
+| ofint | 2,000 | 9.99e8 / 4.03e10 | 49%, 99%, 98% | 1.27, 1.58, 1.02 | 1.06e10 / 1.01e10 | 123.6 (23.0) |
+| list | 2,000 | 6.18e8 / 1.65e10 | 64%, 99%, 97% | 1.44, 1.69, 1.03 | 7.71e8 / 3.75e8 | 36.7 (25.2) |
+| record | 10,000 | 7.11e9 / 6.33e9 | 92%, 91%, 84% | 1.80, 1.88, 1.01 | 2.02e10 / 1.37e10 | 29.7 (25.2) |
+| decl | 20,000 | 3.58e9 / 1.13e9 | 97%, 87%, 90% | 1.77, 1.78, 1.06 | 3.57e9 / 1.01e8 | 10.8 (25.2) |
+
+At -O2: `fn` at 20,000 takes 5.43e10 instructions, 99% of them front (before: 7.23e10, of which 1.86e10 shared). The
+same holds for `ofint` at 10,000 (1.95e10, 96%), `pair` at 2,000 (5.19e9, 99%), `record` at 10,000 (8.81e9, 94%) and
+`decl` deriving all seven classes at 1,000 (1.42e10, 89%) [counted].
+
+#### The sites, in order of weight
+
+Weight is at -O1, the default, unless the site is -O2's. "Now" is the share of a compile at the sizes above.
+
+| # | Site (`file:line` at `9c6e065e2`) | What is quadratic, and why | Weight now [counted; seconds timed] |
+|---|---|---|---|
+| 1 | Mid's text by nested `^`: `coretomid.sml:1052-1061` `thunk`, `:1097-1102` `thunkCode`, `:496-497` `letv`, `:483` `makeSusp`, `:491-492`, `:728-737` `branching`; the literal chain `:1336-1340` | each binder's text is built around the text of its whole scope, so an expression nested N deep (the chain of site 2, derived Read's `++`, a list literal, ofint's `if`s) copies N^2 bytes. The copying is the VM's string primitive, which an instruction count hardly sees | 98-99% of the bytes and 92-96% of the processor time of every -O1 match compile (`fn` 2,000: 1.82e10 bytes, 39 of 43 s; Ix 1,000: 7.88e10 bytes, 191 of 202 s) |
+| 2 | The Report's order: `match.sml:342-358` `report`, through `C.caseCon` at `:245`, `:268` | a match of N clauses becomes N nested two-way cases, each behind a suspension: the shape that sites 1, 4, 5 and 6 multiply by N | `fn` 2,000 at -O1 against -O2: 1.89e10 against 1.07e9 bytes, 42.7 against 3.4 s processor; instructions now 6.29e8 against 9.09e8 |
+| 4 | CoreLint's case check: `corelint.sml:352-389` `caseOf` (`:370`, `:375`, `:384`); on literals `dups`, `:411-414` | each alternative is searched for among the type's constructors and the alternatives seen; `missing` filters every constructor | 17% of `fn`'s -O1 instructions at 2,000 (1.09e8); 32% of `record`'s at 10,000 (2.25e9); 17% of `fn`'s -O2 at 20,000 (9.27e9) |
+| 5 | Every two-way test lists every constructor: `desugar_core.sml:488-511` `caseCon` (`:493`, `:504`), called from `match.sml:245`, `:268`, `:479` | `covered` checks every constructor of the type against the alternatives, per test | `desugar` 17% of `fn`'s -O1 at 2,000 (1.09e8), 25% of `record`'s at 10,000 (1.78e9) |
+| 9 | Derived instances as N clauses: `derive.sml` (Eq, Ord, Enum, Ix; `bin/rhc --dump-derived`) | each derived method is a match of N clauses, so sites 1-6 times the number of methods | Ix at 1,000: 2.48e9 instructions, 8.15e10 bytes, 202 s processor; all seven classes at -O2, 1,000: 1.42e10, 8.83e10, 319 s |
+| 10 | -O2: Sestoft's order `match.sml:389-490` (`:430`, `:477`, `:483`, `:493`, `:529`, `:542`, `:544`); the Core simplifier's case-merge `coresimplify_simp.sml:888-902`, `:906-915`, `pickCon` `:436-439`, `coresimplify_base.sml:88-100`, `coresimplify_cheap.sml:85-91` | negative facts kept in a list grown per test; each leaf's clause found by `List.nth`; the tree built twice; the case-merge filters by `List.exists`; constructors found in lists per use | `fn` at 20,000: `desugar` 1.58e10 (29%), the Core passes 2.40e10 (44%); `pair` at 2,000: `desugar` 4.32e9 of 5.19e9 |
+| 8 | Records: `infer.sml:1630`; the selector `desugar.sml:1584-1595`; the update `:682-690` | the field's constructors appended one at a time; the selector and the update test every constructor (site 5) | `record` at 10,000: front 6.55e9 of 7.11e9 (`startup` 1.79e9, `desugar` 1.78e9, CoreLint 2.25e9) |
+| 7 | A function's clauses appended one at a time: `infer.sml:770-787` (`:780`), `desugar.sml:69-87` (`:79`) | `clauses @ [(f, r)]` per clause, in the checker and in the desugarer | checking `fn` less checking `case`, at 20,000: 1.24e9 instructions, 4.84e9 bytes |
+| 3 | `length cs` per constructor: `coretomid.sml:382-384` | the constructor table counts the type's constructors once for each constructor | `decl` at 20,000: `coretomid` 2.83e9 of 3.58e9 (79%) |
+| 11 | Interfaces and the store (only with a store): `coreunits.sml:65-66` `distinct` (from `:236-243`); `modiface.sml:139-145`, `:205`; `src/rhc/iface.sml:35-41`, `:106`; `src/rhc/driver.sml:488` | `distinct` by `member`; insertion sorts of names; the unit's text hashed per declaration [inferred: not placed line by line] | `fn` at 1,000 into a new store: +1.20e9 instructions (the compile 4.9 times `--no-store`'s); from the store again: +1.11e9 |
+| 6 | `length cs` per case: `coretomid.sml:1302` | the constructor count taken per case, N cases deep | `coretomid`'s instructions: 6.96e7 at `fn` 2,000, -O1 (11%); 2.87e9 at `fn` 20,000, -O2 (5%) |
+| 12 | **New: rhc's inline cap.** `coresimplify_simp.sml:81` `maxInlines = 400`, spent by `inlining ()` (`:85`) at `:560` (a known local lambda), `:564` (a cast), `:571` (a global); reset per value declaration (`:950`) and per instantiation (`:977`); `maxRounds = 6` at `coresimplify.sml:14` | past the cap, the Core that Core to Mid gets mixes inlined arms with calls, and the mix differs at each N. So the Mid the shared passes get is not one shape grown. Simplify and Lower are linear on each shape but grow faster than linearly across the mix | the shared Simplify at -O2: `ofint` 6.62e7 at 10,000, `fn` 4.65e7 at 20,000 (under 0.5% of the compile). The cap also moves the front end: `ofint` at 10,000 allocates 7.23e10 bytes with it, 4.22e10 without (308 s and 176 s processor) |
+
+Not a growth site, for the same campaign: rhc numbers its constructors in declaration order
+(`coretomid.sml:1660-1667`). Under the roadmap's D10 (M10, not merged at `9c6e065e2`), Mid's reader refuses a boxed
+tag above 65,535 in Mid's text. rhc may refuse a boxed constructor past position 65,535 itself [read].
+
+#### Reproducers and counts now
+
+Each line runs from a checkout of `big-adts` set up as in *How to reproduce* (`gen` and `$R` are defined there). Then
+the stage named on the `pass` line. Counts are at the two sizes, with the net exponent (net of the N = 10 compile)
+[counted]. "Since E5" compares with E5's runs of the same program.
+
+- **1.** `gen fn 1000 && $R --no-store -O1 -o out.rbc Main.hs`, then 2000. `coretomid`'s bytes go from 4.51e9 to
+  1.82e10 (2.01). Also `gen decl 500 Read` and 1000: 1.43e10 to 5.65e10 (1.99). `gen list 1000` and 2000: 3.99e9 to
+  1.61e10 (2.01). `gen ofint 1000` and 2000: 9.74e9 to 3.91e10 (2.01). Since E5: the same bytes. Its share of the
+  processor time of `fn` at 2,000 grew from about half (42 of 82 s in E5's before-build, load 23) to 92% (39 of 43 s,
+  load 23), because the shared Simplify, which took 36 s of the rest, is gone [timed].
+- **2.** `gen fn 2000 && $R --no-store -O1 -o out.rbc Main.hs`, then the same with `-O2`. -O1 takes 6.29e8
+  instructions, 1.89e10 bytes and 42.7 s; -O2 takes 9.09e8, 1.07e9 and 3.4 s [counted; timed, load 23]. Since E5: -O1
+  took 4.93e9 instructions before the shared fixes, 4.56e9 of them shared (Simplify on the chain). Now -O1 runs fewer
+  instructions than -O2, but still allocates 18 times the bytes and takes 13 times the time: the chain's cost is
+  wholly the front end's.
+- **4.** `gen fn 5000 && $R --no-store --desugar-only Main.hs`, then 10000. The remainder after the stages (CoreLint)
+  goes from 5.88e8 to 2.32e9 (1.99). In full compiles: `fn` 1,000 to 2,000, 3.33e7 to 1.09e8 (1.82); `record` 5,000
+  to 10,000, 5.74e8 to 2.25e9 (1.97). Since E5: the same.
+- **5.** The same two runs: `desugar` goes from 4.39e8 to 1.54e9 (1.87). In full compiles: `fn` 1,000 to 2,000,
+  5.41e7 to 1.09e8 (1.64); `record` 5,000 to 10,000, 5.19e8 to 1.78e9 (1.83). Since E5: the same.
+- **9.** `gen decl 500 Ix && $R --no-store -O1 -o out.rbc Main.hs`, then 1000. The front end goes from 3.88e8 to
+  1.10e9 instructions (1.64), and the bytes from 2.08e10 to 8.15e10 (1.98). `gen decl 1000 Eq` and 2000: the front end
+  from 1.97e8 to 5.47e8 (1.73). `gen decl 500 Eq,Ord,Enum,Bounded,Show,Read,Ix` and 1000 at `-O2`: the total from
+  4.99e9 to 1.42e10 (1.57), the front end 1.64. Since E5: the same front end. Ix's total fell from 1.81e10 to 2.48e9 as
+  the shared part went.
+- **10.** `gen fn 10000 && $R --no-store -O2 -o out.rbc Main.hs`, then 20000. `desugar` goes from 4.03e9 to 1.58e10
+  (1.97), the `core-*` passes from 6.45e9 to 2.40e10 (1.90), CoreLint from 2.34e9 to 9.27e9 (1.99). `gen pair 1000`
+  and 2000 at `-O2`: `desugar` from 1.10e9 to 4.32e9 (2.00). Since E5: the same. The shared `registers`, quadratic
+  before (1.99-2.00 at -O2), is now 1.01-1.16, so these are 99% of `fn`'s -O2 compile.
+- **8.** `gen record 5000 && $R --no-store -O1 -o out.rbc Main.hs`, then 10000. `startup` goes from 5.19e8 to 1.79e9
+  (1.81), `desugar` from 5.19e8 to 1.78e9 (1.83), CoreLint from 5.74e8 to 2.25e9 (1.97), `coretomid` from 1.96e8 to
+  7.40e8 (1.93). Since E5: the shared `lower` and `registers` on the selector's and update's N-way switch (1.99, 2.00
+  before) are now 1.01 and 1.00. The total at 10,000 fell from 2.02e10 to 7.11e9, and the front end is now 92% of it.
+- **7.** `gen fn 10000 && $R --no-store --typecheck-only Main.hs`, the same with `gen case 10000`, then both at 20000.
+  `fn` less `case` goes from 3.19e8 to 1.24e9 instructions (1.96) and from 1.22e9 to 4.84e9 bytes (1.99). Checking
+  `case` alone is linear (1.08). Since E5: the same (E5: 3.2e8 and 1.24e9).
+- **3.** `gen decl 10000 && $R --no-store -O1 -o out.rbc Main.hs`, then 20000. `coretomid` goes from 7.14e8 to 2.83e9
+  instructions (1.99); every other stage grows 1.00-1.09. Since E5: the same.
+- **11.** `gen fn 500 && $R --store st -O1 -o out.rbc Main.hs`, run twice (into a new store, then again from it),
+  then the same with 1000 in a new `st`. What the store adds over `--no-store`: keeping the unit goes from 3.10e8 to
+  1.20e9 instructions (1.95), reading it back from 2.63e8 to 1.11e9 (2.08), in `desugar` and `startup`. Since E5: the
+  same exponents; 1.20e9 against E5's 1.28e9, which an earlier build of rhc counted [counted].
+- **6.** In the runs of sites 1 and 10: `coretomid`'s instructions go from 2.22e7 to 6.96e7 (1.80) on `fn` at -O1,
+  1,000 to 2,000, and from 7.43e8 to 2.87e9 (1.95) on `fn` at -O2, 10,000 to 20,000. Since E5: the same.
+- **12.** `gen ofint 5000 && $R --no-store -O2 -o out.rbc Main.hs`, then 10000. Do the same for `gen fn 10000` and
+  20000, and for `gen decl 500 Eq,Ord,Enum,Bounded,Show,Read,Ix` and 1000. Then do it all again with
+  `coresimplify_simp.sml:81` set to `val maxInlines = 1000000000` (measuring copy). Shared stages, with the cap
+  against without it:
+
+  | Program (N1 to N2), -O2 | cap: `simplify` | cap: `lower` | cap: `registers`, `mid` | no cap: `simplify`, `lower`, `registers`, `mid` | at N2, cap against no cap: total instr / bytes / processor s |
+  |---|---|---|---|---|---|
+  | fn (10,000 to 20,000) | 1.82e7 to 4.65e7 (1.38) | 3.48e7 to 7.51e7 (1.12) | 1.16, 0.23 | 1.00, 1.02, 1.03, 1.02 | 5.43e10 / 5.69e10 / 233 against 6.60e10 / 5.77e10 / 283 |
+  | ofint (5,000 to 10,000) | 9.67e6 to 6.62e7 (2.84) | 2.85e7 to 7.10e7 (1.34) | 1.08, 0.95 | 1.00, 1.02, 1.02, 1.01 | 1.95e10 / 7.23e10 / 308 against 2.15e10 / 4.22e10 / 176 |
+  | decl, all seven classes (500 to 1,000) | 3.67e7 to 8.54e7 (1.30) | 7.08e7 to 1.52e8 (1.16) | 1.14, 1.05 | 1.03, 1.05, 1.04, 1.03 | 1.42e10 / 8.83e10 / 319 against 1.25e10 / 7.22e10 / 239 |
+
+  With the cap, `coretomid`'s text barely grows on `fn` (bytes 0.39, `mid` 0.23: more arms stay calls at 20,000)
+  and grows faster than quadratically on `ofint` (bytes 3.18: 5.75e9 to 5.21e10). Without the cap: 1.01 and 1.99.
+  `case` at -O2 is the same Core as `fn` and grew alike in E5's runs (Simplify 1.38); in the guard below its shared
+  stages count the same as `fn`'s at 5,000 and 20,000 [counted]. Since
+  E5: E5 left `ofint`'s Simplify jump unexplained (9.7e6 to 3.9e8, 5.41). It was two things. M6 fixed one in the
+  shared Simplify (`calledHere` walked the rest of the chain; 3.9e8 to 6.6e7 at 10,000). The rest, and every other
+  -O2 term above, is this cap: the roadmap's M6 helper found it, re-measured here at `9c6e065e2`. Removing the cap is
+  not free: it bounds code size, and without it the Core passes run 47% more instructions on `fn` at 20,000 (3.53e10
+  against 2.40e10). A budget that scales with the declaration, or a cap per inlined body rather than per declaration,
+  would keep the bound and give every N one shape [inferred]. Run-time quality: past the cap the rest stay calls
+  [read]. In the guard: `bin/rune-test run scale/hs-fn/O2` (fn on -O2 at 5,000 and 20,000; listed, see below).
+
+#### In the scaling guard (big-adts M11)
+
+The scaling guard holds rhc's shared stages (`tests/runner/scale.sml`, `tests/scale/expected.tsv`; docs/testing.md,
+*The scaling guard*). Its shapes `hs-fn`, `hs-case`, `hs-record` and `hs-eq` are E5's `fn`, `case`, `record` and
+`decl` deriving `Eq`, from `bin/rune-generate adt SHAPE N live --lang haskell` (the same programs as E5's
+`gen-adt.py`). rhc takes no `--pass-stats=count` (`src/rhc/options.sml:214`), so the guard has rhc's front end write
+the program's Mid (`bin/rhc -O1|-O2 --no-store --dump-after=coretomid`), then compiles that Mid with `bin/rune
+--pass-stats=count -O1|-O2 --read-mid`. That runs the same passes at the same level. Against a counting rhc (the
+measuring copy above), every shared stage has the same node count, its instructions within 0.21% and its bytes within
+1.3% (`fn`, `case` and `decl` deriving `Eq` at 2,000 on -O1, `fn` at 500 on -O1 and at 2,000 on -O2) [counted]. The
+guard also runs rhc's bytecode and rune's bytecode of the same Mid at 50, and requires that they print the same.
+
+| Shape, path | sizes | largest ratio of a shared stage, instructions / bytes [counted] | held |
+|---|---|---|---|
+| `hs-fn`, `hs-case` on O1 | 500 to 2,000 | `registers` 2.84 / `registers` 2.81 | yes, in `make check` |
+| `hs-record` on O1 | 500 to 2,000 | `mid` 2.07 / `workers` 2.11 | yes |
+| `hs-eq` on O1 | 500 to 2,000 | `lift` 2.93 / `lift` 2.88 | yes |
+| `hs-record` on O2 | 500 to 2,000 | `midcanon` 3.46 / `midcanon` 3.38 | yes |
+| `hs-eq` on O2 | 500 to 2,000 | `registers` 2.78 / `registers` 2.69 | yes |
+| `hs-fn`, `hs-case` on O2 | 5,000 to 20,000 | `simplify` 9.60 / 14.96 (3.71 without the cap); the rest at most `uncurry` 4.84 | `simplify` listed (M11), nightly |
+
+Shared stages here are `mid` on, without rune's own `expand` and `emit`. From 500 to 2,000 `fn` on -O2 grows by at
+most 3.64 (`workers`), its Simplify by 2.44: the cap does not act there (at 5,000 every shared stage counts the same
+with and without it). So the guard compiles `fn` and `case` on -O2 at 5,000 and 20,000. When the haskell2010
+campaign removes the cap's term, `bin/rune-test run scale/hs-fn/O2` fails with "take it out of
+tests/scale/expected.tsv": the two rows go, and the pairs are held from then on.
+
+#### How to reproduce
+
+In a checkout of branch `big-adts` at `9c6e065e2` or later (on this machine, through your campaign's job wrapper;
+the largest runs above take 4 to 7 minutes at load 25):
+
+    patch -p1 < ~/.cache/claude-rune-drafts/big-adts/impl/m11/rhc/rhc-count.patch   # per-stage counts (measuring)
+    make bin/rhc                                                                      # rhc.rbc, bin/rhc.layer
+    gen () { python3 ~/.cache/claude-rune-drafts/big-adts/results/gen/gen-adt.py "$1" "$2" live --lang haskell \
+               ${3:+--deriving "$3"} > Main.hs; }
+    R="env PASS_INSTRUCTIONS=1 timeout 600 bin/runevm --count --heap-limit 6000000000 bin/rhc.rbc --share share/rhc \
+       --snapshot bin/rhc.layer --pass-stats"
+    gen fn 2000 && $R --no-store -O1 -o out.rbc Main.hs && bin/runevm out.rbc        # prints C1999C1999
+
+- **Per-stage counts need a measuring edit.** rhc takes no `--pass-stats=count`: `src/rhc/options.sml:214` knows only
+  `--pass-stats`. Its main sets `Pass.instructions` but not `Pass.allocated` (`src/main/rhc-main.sml:4`). So
+  `--pass-stats` alone gives each stage's seconds, and `runevm --count` the whole compile's instructions and bytes.
+  `rhc-count.patch` adds two lines after `rhc-main.sml:4`: `Pass.allocated` from `Runtime.stats`, and `Pass.counting`
+  when `PASS_INSTRUCTIONS` is set. Every `pass` line then ends `, I instructions, B bytes`, as rune's does with
+  `--pass-stats=count` (`src/driver/options.sml:368`, `src/main/rune-main.sml:4`). Taking `--pass-stats=count` in
+  `src/rhc/options.sml` and keeping the `Pass.allocated` line would make this permanent (three lines) [inferred].
+- **The stages.** `startup` is everything before the stage `desugar`: loading rhc and the snapshot, reading, renaming,
+  kinds, types, classes, deriving. CoreLint runs between `desugar` and `coretomid` (`src/rhc/main.sml:80-83`, called
+  at `:415`; on unless `--lint=off`) and is in no stage: it is most of the remainder, the count less the stages' sum
+  (with `--desugar-only`, nearly all of it). At -O2 the Core passes are `core-*`. The shared part is `mid` and every
+  stage after it. `--typecheck-only` prints no stage, so the count is the whole.
+- **Without make**, as measured here (no make in this campaign's trees): the sources by `git archive 9c6e065e2
+  rune.build rhc.build lib src`, the patch applied, built by `ba-base`'s `runevm` and `rune.rbc` with
+  `--lib TREE/lib --build rhc.build --whole --no-cache`. Copy `src/rhc/config.sml` (rhc's identity) and
+  `bin/rhc.layer` from a tree that make built (here `.worktrees/bai-m11`, at `a307e1ccd`), so that the snapshot layer
+  serves the build. A make build counts somewhat more: `bai-m11`'s `bin/rhc` (make, at `a307e1ccd`, M6's last commit
+  before its merges) takes 7.25e8 instructions for `fn` at 2,000 against 6.29e8 here, and 3.60e9 against 3.58e9 for
+  `decl` at 20,000 [counted]. Exponents are the same [inferred].
+- **Scripts and data**, in `~/.cache/claude-rune-drafts/big-adts/impl/m11/rhc/`:
+  - `build-rhc.sh` builds as above.
+  - `rhc-one.sh SHAPE DERIV N OPT MODE` runs one compile. It is E5's `rhc-one.sh` with this directory's paths:
+    modes `full`, `tc`, `ds`, `store`, `store2`; the output checked; `RHC=m11` or `m11nocap` picks the build.
+  - `batch.sh` and `list1` to `list3` are the runs made.
+  - `report.py` makes the tables: `python3 report.py runs`, `growth TAG:SHAPE:DERIV:OPT:MODE:N1:N2`, and `compare`
+    (beside E5's before and after runs).
+  - Raw data: `raw/rhc-m11.tsv`, `raw/rhc-m11nocap.tsv`, `raw/stats-m11/`, `raw/stats-m11nocap/`.
+  - E5's scripts, profiles and before/after data are in `~/.cache/claude-rune-drafts/big-adts/results/E5/`.
+
+#### What would hold them
+
+M11 puts rhc's `fn`, `case`, `record` and derived Eq into the scaling guard (`tests/scale/`), judged at -O1 only from
+the `mid` stage on, so a fix of any site above can be held by extending those rows to the front end's stages (and to
+CoreLint once it is a stage or a `Pass.checkAt` check).
+
 ## Appendix: every site
 
 Every place found to cost more than linear time in a datatype's constructors (N), a match's rules (R) or a switch's
 arms, on `fb0af07f2`, and one constant factor that M3 removes (the descriptors). "Path" is where a compile meets it:
 P1 the default compile, -O0, -O2, `--units`, lint levels, the REPL, the language server (LSP). "Found" names the
 exploration (X, *Where we are*), or the experiment that found it. The last column is the milestone that fixes it. The
-costs and paths are read in the code [read]; the refusals were met in the experiments [counted].
+costs and paths are read in the code [read]; the refusals were met in the experiments [counted]. The last three rows
+were found while building it; their citations are at `54513adec`.
 
 | Site | Where | Cost | Path | Found | Fixed in |
 |---|---|---|---|---|---|
@@ -3151,6 +3478,9 @@ costs and paths are read in the code [read]; the refusals were met in the experi
 | LowLint's dominance | `lib/compiler/backend/lowlint.sml:113` | N^2 on chains | lint 2 | X | M8 |
 | LambdaLint's `conArg` | `lib/compiler/core/lambdalint.sml:55` | tag per use | lint 2 | X | M8 (through M5) |
 | Tags above 65,535 | `runtime/value.h:115`, `runtime/register/isa_regs.c:24`, `runtime/stack/isa_stack.c:169`, `src/opt/rbc.sml:268` | refused at load | run time | E2 | M1 (a compile-time error), M10 (D10) |
+| A first column that is a variable in every rule (`fun f (x, C0) = ... \| f (x, C1) = ...`) | `lib/compiler/elab/exhaust.sml:227,247` (the default matrix, rule by rule) at `54513adec` | R^2; refused at 10,000 | P1 | M3 | open: the owner's (*At the close*) |
+| A column of constants through a function (`_overload ... via`: `WideString`, `WideChar`, `IntInf`, `Position`, `SysWord`) | `lib/compiler/core/matchcomp.sml:94-120,408` (`sconExp`, `literal`) at `54513adec` | R^2 to split, R^2 globals (defect 8) | P1, -O2 | M4 | open: the owner's |
+| Registers' list of blocks (depth, not time) | `lib/compiler/backend/regs.sml:401` (`List.tabulate`, `lib/basis/list.sml:89-91`) at `54513adec` | 144 bytes of stack a block | 100,000 string constants | M10 | open: the owner's (D8) |
 
 rhc's front end's sites are in *Appendix: rhc's front end*.
 
@@ -3158,7 +3488,8 @@ rhc's front end's sites are in *Appendix: rhc's front end*.
 
 Found while writing this roadmap, on `fb0af07f2`; reproducers use
 `~/.cache/claude-rune-drafts/big-adts/results/gen/gen-adt.py`. Each failure was met in an experiment's run, its file
-named in the experiment [counted].
+named in the experiment [counted]. Defects 8 to 12 were found while building it; their reproducers are under
+`~/.cache/claude-rune-drafts/big-adts/impl/`.
 
 | # | Defect | Where | Reproducer | Fixed in |
 |---|---|---|---|---|
@@ -3169,6 +3500,11 @@ named in the experiment [counted].
 | 5 | `--lint=2` on a signature of 10,000 constructors takes 529 s, 87% in AstLint's sort | `lib/compiler/elab/astlint.sml:125-136,665,672` | `gen-adt.py sig 10000 live`, `--lint=2` | M8 |
 | 6 | `runevm --count` is silently ignored with `--restore` | the restore path, `runtime/main.c:256-307`, never applies `--count`; `runtime/image.c:647` takes the image's flag | `bin/runevm --count --restore bin/rune-repl.img -- -q -e 'val () = ()'` | M1 |
 | 7 | Given a file that fails to compile, the REPL prints `uncaught exception Fail: use: ... has errors` and exits with status 0 | `src/repl/repl.sml:275-277` | `gen-adt.py ofint 5000`, loaded with `results/E1/scripts/run-repl.sh` (`results/E1/raw-repl/ofint/P7-5000.txt`) | M1 |
+| 8 | A match on N `WideString` or `WideChar` constants makes about 2N^2 hoisted globals at -O1 (40, 144, 544 at N = 4, 8, 16), N of them used: `literal` asks `sconExp`, which makes one each time | `lib/compiler/core/matchcomp.sml:94-120,408` at `54513adec` | `impl/m4/defects/wide{4,8,16}.sml`, `--dump-after=translate` | open: the fix changes such programs' output |
+| 9 | LowShapes at -O0 with the lints, on a two-column match with a catch-all: memory faster than N^2 (143 MB at 200 rules, 831 MB at 400, out of memory at 1,000 under 3 GB) | `lib/compiler/backend/lowshapes.sml` (`Switch`, `meet`, `declared`) | `impl/m3/defects/shapes-pairs-{200,400,1000}.sml`, `-O0 --lint=2` | M8 |
+| 10 | `ofstring` at 100,000 overflows a 64 MiB stack in Registers (needs 64 to 80 MiB; 498,764 blocks in one function, 149,382 of them copies of `stringSwitch`'s one-jump default block) | `lib/compiler/backend/regs.sml:401` at `54513adec` | `impl/m10/defects/ofstring-stack.md` (`gen-adt.py ofstring 100000 live`, `--stack-size 67108864`) | open: the owner's (D8) |
+| 11 | `bin/rune-test gate` runs in a fixed `run/gate` (two gates in one tree collide unless `RUNE_TEST_RUN` differs) and compares whole `.rbc` files, ISA fingerprint included, so a milestone that moves the ISA cannot use it as it is | `tests/runner/gate.sml` | M9's gates (zeroing the fingerprint by hand) | open |
+| 12 | `make codecs` builds the compiler before regenerating the unit basis's codec, so it fails while the compiler's sources are half changed, waiting on the codec | `Makefile` (`codecs`) | M7's first codec change | open |
 
 ## Appendix: prototypes
 
