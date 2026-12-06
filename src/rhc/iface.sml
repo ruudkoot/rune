@@ -32,13 +32,18 @@ struct
   (* --by-interface *)
   val byInterface = ref false
 
-  fun sortStrings xs =
-    let
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) = if String.< (x, y) then x :: y :: ys else y :: insert (x, ys)
-    in
-      List.foldl insert [] xs
-    end
+  (* strings in order, by merging *)
+  fun sortStrings [] = []
+    | sortStrings [x] = [x]
+    | sortStrings xs =
+        let
+          fun merge ([], ys) = ys
+            | merge (xs, []) = xs
+            | merge (x :: xs, y :: ys) = if String.<= (x, y) then x :: merge (xs, y :: ys) else y :: merge (x :: xs, ys)
+          val half = length xs div 2
+        in
+          merge (sortStrings (List.take (xs, half)), sortStrings (List.drop (xs, half)))
+        end
 
   (* the interfaces of the modules `ids` from a state after their unit *)
   (* each module's definitions by their keys, `t` or `v` and its identity
