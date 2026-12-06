@@ -169,6 +169,28 @@ val destroying=RuneForeign.callback{abi=0,result=RuneForeign.SInt32,arguments=[R
     in callbackCheck("destruction while native caller is suspended",#disposed result);RuneForeign.Signed 42 end}
 val ()=callbackCheck("nested opaque destruction",callbackSigned(RuneForeign.invoke(applyCallback,callbackArguments destroying(SOME opaque)2))=42)
 val ()=callbackCheck("all aliases retired",not(RuneForeign.isLive opaque) andalso not(RuneForeign.isLive alias) andalso not(RuneForeign.isLive created))
+(* A callback called as a function, directly and through the pointer native
+   code returned for it; each prepared call retains it (haskell2010 M15: G07). *)
+val directEntries=ref 0
+val directCallback=RuneForeign.callback{abi=0,result=RuneForeign.SInt32,arguments=[RuneForeign.Pointer,RuneForeign.SInt32],
+  failure=RuneForeign.Default(RuneForeign.Signed ~1),function=fn [_,RuneForeign.Signed n]=>
+    (directEntries:= !directEntries+1;Runtime.collect();RuneForeign.Signed(Int64.+(n,1))) | _=>raise Fail "direct callback arguments"}
+val directTypes=[RuneForeign.Pointer,RuneForeign.SInt32]
+val directCall=RuneForeign.prepare{symbol=directCallback,abi=0,result=RuneForeign.SInt32,arguments=directTypes}
+val ()=callbackCheck("callback called as a function",callbackSigned(RuneForeign.invoke(directCall,
+  [RuneForeign.Address NONE,RuneForeign.Signed 41]))=42 andalso !directEntries=1)
+val ()=callbackCheck("callback called by its own signature alone",callbackRejected(fn()=>ignore(RuneForeign.prepare{
+  symbol=directCallback,abi=0,result=RuneForeign.SInt64,arguments=directTypes})))
+val ()=callbackCheck("callback retained by its call",callbackRejected(fn()=>RuneForeign.release directCallback))
+val directFailing=RuneForeign.prepare{symbol=failingCallback,abi=0,result=RuneForeign.SInt32,arguments=directTypes}
+val ()=callbackCheck("exception of a callback called as a function",(ignore(RuneForeign.invoke(directFailing,
+  [RuneForeign.Address NONE,RuneForeign.Signed 3]));false)handle CallbackFailure=>true)
+val offsetCall=callbackCall "rf_offset" RuneForeign.Pointer [RuneForeign.Pointer,callbackSizeType]
+val returnedFunction=valOf(#pointer(RuneForeign.invoke(offsetCall,[RuneForeign.Address(SOME directCallback),RuneForeign.Unsigned 0w0])))
+val returnedCall=RuneForeign.prepare{symbol=returnedFunction,abi=0,result=RuneForeign.SInt32,arguments=directTypes}
+val ()=callbackCheck("callback called through the pointer native code returned",callbackSigned(RuneForeign.invoke(returnedCall,
+  [RuneForeign.Address NONE,RuneForeign.Signed 7]))=8 andalso !directEntries=2)
+val ()=List.app RuneForeign.release[returnedCall,returnedFunction,directCall,directFailing,directCallback]
 val ()=List.app RuneForeign.release [callback,failingCallback,handledNested,depthCallback,realCallback,narrowCallback,overflowCallback,currentPointerCallback,stalePointerCallback,releasedPointerCallback,handleResultCallback,messageCallback,createCallback,destroyNotification,destroying,marker]
 val ()=List.app RuneForeign.release(!callbackOwned)
 val ()=RuneForeign.release callbackLibrary

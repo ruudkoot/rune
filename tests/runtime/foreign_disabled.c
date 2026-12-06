@@ -5,6 +5,7 @@ int main(void) {
     Foreign *f = foreign_create(NULL);
     if (!f || foreign_available() || foreign_live(f) != 0) return 1;
     if (foreign_library(f, "missing", 7) != 0 || foreign_error(f)->error_number != ENOSYS) return 1;
+    if (foreign_program(f) != 0 || foreign_error(f)->error_number != ENOSYS) return 1;
     if (foreign_memory(f, 1) != 0 || foreign_error(f)->error_number != ENOSYS) return 1;
     if (foreign_prepare_variadic(f, 0, 0, FOREIGN_VOID, NULL, 0, 0) != 0 || foreign_error(f)->error_number != ENOSYS) return 1;
     uint64_t rejected; ForeignCallbackFault first;
