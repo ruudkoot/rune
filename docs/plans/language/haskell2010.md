@@ -173,7 +173,7 @@ wrong or did not know.
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests come with M7's White_Space (F) |
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | in progress (Z): the groups that need neither M5's lexing nor M8 first |
-| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; two failing jobs being fixed (O) |
+| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b, rhc's switch, after M5 (O) |
 | M21. Deriving | X | L | D35, D37 | in progress (T): the T0 names |
 | M22. A+ and T1 | X | L | D34, D35, D7 | in progress (H): predicates of n parameters first, 98's bytes held |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | not started |
@@ -214,8 +214,9 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **Every library unit of 2010's `Data.*` took one slot** (M7, F): `librarySlot` numbers library units by their place
   in `libraryFiles`, which reads one directory; M10's recursive `libraryFiles` fixes it.
 - **`hs/names/mutants` failed from M4 on** (A): `isHidden` moved; the mutant follows it (A's `3cca76595`).
-- **M20a's two failing jobs** (the lead's `make check` of `e7faecea6`): the host adapter's library inventory lacks
-  `lib/language/cpp`, and the parser's mutants build rhc's front end without `lib/language/c`; O fixes both.
+- **M20a's two failing jobs** (the lead's `make check` of `e7faecea6`): the host adapter's library inventory lacked
+  `lib/language/cpp`, and the parser's mutants built rhc's front end without `lib/language/c`; O fixed both, and the
+  names mutants (nightly) the same way (`98f4fb402`).
 - **Rune's foreign identities are no boundary** (M16, V): any SML program reads and writes any address of the
   process through `RuneForeign` by declaring an integer where C returns or takes a pointer; `strchr`, `memset` and
   `memcpy` so prepared read the eight bytes past an allocation that `RuneForeign.read` refuses
