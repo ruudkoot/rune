@@ -76,10 +76,25 @@ struct
      once *)
   val caseCopySize = 60
   (* how deep inlining goes inside what was inlined, and how many bodies
-     are inlined into one declaration in a round *)
+     are inlined into one declaration in a round: maxInlines, or one for
+     every nodesPerInline nodes of the declaration as the simplifier first
+     met it where that is more (the haskell2010 roadmap's D42, A of (c): by
+     the declaration's size, which moved fewer programs' code than a bound
+     per inlined body). So a match of N arms is inlined alike at every N,
+     and a round adds to a declaration at most a share of what it was at
+     first, not of what earlier rounds made it, which would compound *)
   val maxDepth = 8
   val maxInlines = 400
+  val nodesPerInline = 4
   val inlines = ref 0
+  val budgets = ref (CoreMap.empty : int CoreMap.map)
+  fun resetBudgets () = budgets := CoreMap.empty
+  fun budget (x, e) =
+    case CoreMap.find (!budgets, x) of
+      SOME n => n
+    | NONE =>
+        let val n = Int.max (maxInlines, B.sizeUpTo (valOf Int.maxInt) e div nodesPerInline)
+        in budgets := CoreMap.insert (!budgets, x, n); n end
 
   (* whether a body may be inlined, the declaration's budget spent *)
   fun inlining () = !inlines > 0 andalso (inlines := !inlines - 1; true)
@@ -964,7 +979,7 @@ struct
         let
           val env = {sub = CoreMap.empty, tys = [], inl = CoreMap.empty, known = CoreMap.empty, types = CoreMap.empty,
                      rename = false, stack = [x]}
-          val () = inlines := maxInlines
+          val () = inlines := budget (x, e)
           val e' = exp env e
         in
           case (t, B.peelLets e') of

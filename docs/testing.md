@@ -1930,10 +1930,12 @@ end's from the first (`startup`, which reads, checks and derives;
 from Mid on; on `O2` the shared stages alone, since the front end's Core
 passes there (the Core simplifier's merge of the cases a match leaves, and
 `core-cheap`) still grow faster than linearly. On `O2`, `hs-fn` and
-`hs-case` at 20,000 are past rhc's own Core simplifier's cap on inlining
-(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`), so the
-shared Simplify grows by 9.6, listed until the haskell2010 campaign takes
-the cap's term out. Their smoke compiles each at 50, and runs it.
+`hs-case` at 20,000 are past the 400 inlinings rhc's own Core simplifier
+allowed a declaration before the haskell2010 roadmap's D42, which made a
+declaration's budget grow with its size (`budget`,
+`lib/language/haskell/coresimplify_simp.sml`): the shared Simplify, which
+grew by 9.8 across the cap, grows by 3.7. Their smoke compiles each at 50,
+and runs it.
 
 `tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
 path, stage and the milestone of the roadmap that fixes it -- and, as the

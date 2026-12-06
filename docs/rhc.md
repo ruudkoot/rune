@@ -239,7 +239,9 @@ clauses whose first patterns are each another constructor applied to
 variables is one case, which forces what the clauses would (the
 haskell2010 roadmap's D42). At `-O2` five passes rewrite it
 before Core to Mid (M23; [ir.md](ir.md), *Above Mid*): `core-simplify`
-(inlining, case of a known constructor, case of case, let floating, and
+(inlining, at most 400 bodies into a declaration in a round, or one for
+every four nodes it had when the simplifier first met it where that is
+more, D42; case of a known constructor, case of case, let floating, and
 literals folded, `fromInteger` and `fromRational` at a known type among
 them), `core-specialise` (an overloaded function copied at the dictionaries
 a call gives it, the instance's methods then selected), `core-eta`,

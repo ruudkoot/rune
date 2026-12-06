@@ -27,8 +27,11 @@ struct
         val p' = S.round p
       in if total () = start then p' else rounds (p', n - 1) end
 
+  (* a program's first pass: the budgets of inlining of the program before
+     forgotten, each declaration's taken from its size as the simplifier
+     first meets it, in this pass or a later one (CoreSimplifySimp.budget) *)
   fun simplify (opts : options) (p : program) : program =
-    (setup opts; rounds (B.distinct p, maxRounds))
+    (setup opts; S.resetBudgets (); rounds (B.distinct p, maxRounds))
 
   fun specialise (opts : options) (p : program) : program =
     let

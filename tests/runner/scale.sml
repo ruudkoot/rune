@@ -38,8 +38,8 @@
    on every stage, its front end's from the first (startup: reading,
    checking, deriving; desugar, CoreLint's check, coretomid), and at -O2 on
    the stages it shares with rune, from Mid on (hsHeld). They are compiled
-   at 500 and 2,000; fn and case at -O2 at 5,000 and 20,000, where rhc's
-   inline cap acts on them (sizes). *)
+   at 500 and 2,000; fn and case at -O2 at 5,000 and 20,000, past the
+   cap rhc's Core simplifier had on inlining before D42 (sizes). *)
 structure Scale =
 struct
   open Sh
@@ -83,9 +83,9 @@ struct
   val large = 8000
   (* the two sizes a shape is compiled at on a path: rhc's at 500 and
      2,000, since its front end takes minutes at 8,000 on -O1; fn and case
-     on -O2 at 5,000 and 20,000, since rhc's inline cap
-     (lib/language/haskell/coresimplify_simp.sml, maxInlines) acts on
-     them only past 5,000 *)
+     on -O2 at 5,000 and 20,000, past the 400 inlinings a declaration had
+     before D42 bounded them by its size
+     (lib/language/haskell/coresimplify_simp.sml, budget) *)
   fun sizes (shape, path) =
     if not (isHs shape) then (small, large)
     else if path = "O2" andalso (shape = "hs-fn" orelse shape = "hs-case") then (5000, 20000)
