@@ -234,7 +234,10 @@ took on standard error. `RHC_STORE` names the store a program's units are
 kept in, in place of `.rhc`; empty, none (above).
 
 **The Core simplifier.** At `-O0` and `-O1` the Core is the desugaring's,
-the Report's translation taken literally. At `-O2` five passes rewrite it
+the Report's translation taken literally but in one thing: a run of
+clauses whose first patterns are each another constructor applied to
+variables is one case, which forces what the clauses would (the
+haskell2010 roadmap's D42). At `-O2` five passes rewrite it
 before Core to Mid (M23; [ir.md](ir.md), *Above Mid*): `core-simplify`
 (inlining, case of a known constructor, case of case, let floating, and
 literals folded, `fromInteger` and `fromRational` at a known type among

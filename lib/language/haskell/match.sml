@@ -334,27 +334,85 @@ struct
     | (oc :: ocs, p :: rest) => pattern (env, oc, p, fn env' => patterns (env', ocs, rest, success, failure), failure)
     | _ => raise Fail "HsMatch: patterns and what they match differ in number"
 
+  (* the constructor a clause's first pattern tests, and its patterns of
+     the fields, where it is a data type's constructor applied to variables
+     and `_` alone (no literal, lazy or nested pattern there) *)
+  fun plainCon (A.P (_, x)) =
+    let
+      fun plain (A.P (_, y)) = case y of A.PVar _ => true | A.PWild => true | A.PParen p => plain p | _ => false
+      fun con (c, ps) = if not (newtypeOf (V.valueKey c)) andalso List.all plain ps then SOME (c, ps) else NONE
+    in
+      case x of
+        A.PParen p => plainCon p
+      | A.PCon (c, ps) => con (c, ps)
+      | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => con (c, [l, r])
+      | A.PList [] => con (builtinName "[]", [])
+      | _ => NONE
+    end
+
+  (* the run of clauses at the head of rows whose first patterns are each
+     plainCon, each constructor once, and the clauses after it *)
+  fun runOf rows =
+    let
+      fun go ([], _, acc) = (List.rev acc, [])
+        | go (all as (r as (p :: _, _)) :: more, seen, acc) =
+            (case plainCon p of
+               SOME (c, _) =>
+                 let val k = V.conName (V.valueKey c)
+                 in if HsStringMap.member (seen, k) then (List.rev acc, all) else go (more, HsStringMap.insert (seen, k, ()), r :: acc) end
+             | NONE => (List.rev acc, all))
+        | go (all, _, acc) = (List.rev acc, all)
+    in go (rows, HsStringMap.empty, []) end
+
   (* Each clause is made before what follows it, so that the type of the
      match is its right-hand side's; what follows is bound by a lazy `let`
      to the variable the clause falls to, and left out where the clause
      cannot fall. The variable's type is not read while the clause is
-     made: a test's first alternative is the one that matches. *)
+     made: a test's first alternative is the one that matches.
+
+     A run of two clauses or more whose first patterns are constructors
+     applied to variables, each constructor once (runOf), is one case of an
+     alternative a clause (D42, A of (a)): each matches the rest of its
+     clause as the clause does, and falls to what follows the run. So the
+     Report's order holds: a clause of the run fails where its constructor
+     is not the value's, and every other clause of the run then fails on
+     the value its first pattern already forced, forcing nothing more. *)
   fun report (env, occs, rows, failure) =
     let
-      fun row ((ps, rhs), rest) =
+      fun first rows =
+        case (runOf rows, occs) of
+          ((run as _ :: _ :: _, after), occ :: rest) => group (occ, rest, run, after)
+        | _ => (case rows of
+                  [] => raise Fail "HsMatch: a match of no clause"
+                | r :: more => row (r, more))
+      and next (rows, t) = case rows of [] => failure t | _ => first rows
+      and row ((ps, rhs), rest) =
         let
           val f = C.fresh "fail"
           val fl = (Core.Atom (Core.Var f), C.unitTy)
           val (e, t) = patterns (env, occs, ps, fn env' => rhs (env', fl), fl)
         in
-          if C.mentions (f, e) then
-            C.let_ (f, t, case rest of [] => failure t | r :: more => row (r, more), (e, t))
-          else (e, t)
+          if C.mentions (f, e) then C.let_ (f, t, next (rest, t), (e, t)) else (e, t)
+        end
+      and group ((a, t), occs', run, after) =
+        let
+          val f = C.fresh "fail"
+          val fl = (Core.Atom (Core.Var f), C.unitTy)
+          val alts =
+            List.map (fn (p :: ps, rhs) =>
+                        let val (c, fs) = valOf (plainCon p)
+                        in
+                          (V.conName (V.valueKey c),
+                           fn fields => patterns (env, occurrences fields @ occs', fs @ ps, fn env' => rhs (env', fl), fl))
+                        end
+                       | ([], _) => raise Fail "HsMatch: a clause of no pattern in a run")
+                     run
+          val (e, t') = C.caseCon (a, t, alts, SOME fl)
+        in
+          if C.mentions (f, e) then C.let_ (f, t', next (after, t'), (e, t')) else (e, t')
         end
     in
-      case rows of
-        [] => raise Fail "HsMatch: a match of no clause"
-      | r :: more => row (r, more)
+      first rows
     end
 
   (* ---- Sestoft's order ---- *)
