@@ -754,15 +754,15 @@ struct
       midP ("a case with two arms of an int's value", fnP (byValue ([(7, zero), (7, oneRet)], SOME zero)), "two arms of 7");
       midP ("a case of an int's values with no default", fnP (byValue ([(0, zero), (7, oneRet)], NONE)), "with no default");
       (* an int's values below 0, and a word's (big-adts F3): a Case's keys
-         are signed, through Mid's text and the codec (zigzag), and a word's
-         are not below 0 *)
+         are signed, through Mid's text and the codec (zigzag, the ends of
+         the keys a Case holds on every host), and a word's are not below 0 *)
       midP ("a case of an int's values below 0", fnP (byValue ([(~1073741824, zero), (~1, oneRet)], SOME zero)), "");
       checked ("cases: an int's values below 0 through Mid's text",
-               fn () => MidText.roundTrip (fnP (byValue ([(~1073741824, zero), (~1, oneRet), (5, zero)], SOME oneRet))), "");
+               fn () => MidText.roundTrip (fnP (byValue ([(~1073741824, zero), (~1, oneRet), (5, zero), (1073741823, oneRet)], SOME oneRet))), "");
       report ("cases: an int's values below 0 through the codec",
-              MidText.show [M.Funs [codec (byValue ([(~1073741824, zero), (~1, oneRet), (5, zero)], SOME oneRet))]]
-              = MidText.show [M.Funs [byValue ([(~1073741824, zero), (~1, oneRet), (5, zero)], SOME oneRet)]],
-              MidText.show [M.Funs [codec (byValue ([(~1073741824, zero), (~1, oneRet), (5, zero)], SOME oneRet))]]);
+              MidText.show [M.Funs [codec (byValue ([(~1073741824, zero), (~1, oneRet), (5, zero), (1073741823, oneRet)], SOME oneRet))]]
+              = MidText.show [M.Funs [byValue ([(~1073741824, zero), (~1, oneRet), (5, zero), (1073741823, oneRet)], SOME oneRet)]],
+              MidText.show [M.Funs [codec (byValue ([(~1073741824, zero), (~1, oneRet), (5, zero), (1073741823, oneRet)], SOME oneRet))]]);
       midP ("a case of a word's values and a default", fnP (byWord ([(0, zero), (1073741823, oneRet)], SOME zero)), "");
       midP ("a case of a word with an arm below 0", fnP (byWord ([(~1, zero), (7, oneRet)], SOME zero)), "an arm of ~1, which no word is");
       midP ("a case with two arms of a word's value", fnP (byWord ([(7, zero), (7, oneRet)], SOME zero)), "two arms of 7");
