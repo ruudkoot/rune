@@ -203,11 +203,12 @@ over their argument, are not in the list.
 
 ## Primitives done inline
 
-`fastPrim` in `x64.sml` (`runeopt --inlined`) does the common case of 59
+`fastPrim` in `x64.sml` (`runeopt --inlined`) does the common case of 73
 primitives:
 
 * the arithmetic and comparisons of ints, words, reals and chars, and the
-  conversions between them;
+  conversions between them, and an int's arithmetic modulo its bits and its
+  bit operations (Haskell's `Int`);
 * `=` on two values that are neither pointers nor reals;
 * `!` and `:=`;
 * the length and elements of strings, vectors and arrays.
@@ -302,11 +303,19 @@ order.
 
 Native code does not look at the user's interrupt: a program that asked
 for it with `Runtime.catchInterrupt` (docs/runtime.md, *Interrupts*) gets
-it where it masks and unmasks it, and in a read from a terminal, which are
-the runtime's own, and not at a jump back or a call, which the VM's
+it where it masks and unmasks it, in a read from a terminal and in the walk
+of `=`, which are the runtime's own, and not at a jump back or a call, which the VM's
 engines poll at and native code does not. A program that loops without
 end in native code ends at Ctrl-C only as the system ends it, where it did
 not ask. `rt.interrupt_self` is left out of `make test-native` for it.
+
+The limits a program catches (`Runtime.catchStackLimit`,
+`Runtime.catchHeapLimit`; docs/runtime.md, *Limits a program catches*)
+are raised at a call's poll, which native code has none of: in a program
+`runeopt` made both calls are false, and the stack's limit ends the run
+with `stack overflow`, `--heap-limit` with `heap limit exceeded`, status 2,
+as where nothing was asked. `rt.limit_stack` and `rt.limit_heap` are left
+out of `make test-native` for it.
 
 ## Debug information
 
@@ -339,7 +348,7 @@ Its limits:
 ## The command line and the environment
 
 * **The options of `runevm-stack`** (`--count`, `--stats`, `--heap-size`,
-  `--heap-fill`, `--heap-stack`, `--nursery`, `--nursery-max`, `--gc`, `--old-space`, `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--caf-tables`, `--gc-verify`, `--gc-compact`, `--gc-log`, `--checked`, `--emulate-fork`,
+  `--heap-limit`, `--stack-size`, `--heap-fill`, `--heap-stack`, `--nursery`, `--nursery-max`, `--gc`, `--old-space`, `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--caf-tables`, `--gc-verify`, `--gc-compact`, `--gc-log`, `--checked`, `--emulate-fork`,
   `--restore`)
   come from `runeopt --options` and then the environment variable
   `RUNEVM_OPTIONS`.

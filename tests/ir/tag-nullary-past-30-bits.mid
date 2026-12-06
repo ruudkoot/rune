@@ -1,0 +1,19 @@
+(* fail: expected a tag of a nullary constructor, 0 to 1073741823, not 1073741824 *)
+(* A nullary constructor whose tag is past what the loaders take of one (big-adts, D10): an immediate, its tag below
+   2^30 so that a test compares the word 2t+1 as a 32-bit immediate. Mid's reader refuses it; a tag past 65,535 and
+   below 2^30 compiles and runs on every engine (tests/runner/tools.sml, the tags check, which runs a datatype of 65,600
+   constructors from SML and from Mid's text: one past 65,535 here would be a datatype of as many in the text). g5
+   calls itself, so that no pass folds the constructor it makes into the test of g1. *)
+(datatype big () (0 "A") (1 "B"))
+(funs
+  (fn g5 ((v1 : int)) : big
+    (let (v2 : bool) (prim int_lt v1 1 : (int * int) -> bool)
+    (if v2
+      (return (con0 1073741824 : big))
+      (let (v3 : int) (prim int_sub v1 1 : (int * int) -> int)
+      (return (app g5 v3)))))))
+(val g1 : unit
+  (let (v4 : big) (app g5 3)
+  (case v4
+    (1 (return (prim print "B\n" : string -> unit)))
+    (else (return (prim print "A\n" : string -> unit))))))

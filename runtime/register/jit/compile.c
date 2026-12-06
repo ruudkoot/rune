@@ -28,7 +28,7 @@ static const char *const fatal_text[] = {
     "a primitive that changes the world in PRIM",
     "--gc-verify/--gc-stress: the home of register %d is not what its slot holds",
     "expected suspension", "<<loop>>: a suspension forced while it is evaluated", "BLACKHOLE outside a suspension",
-    "UPDATE outside a suspension"
+    "UPDATE outside a suspension", "SWITCHINT on non-int", "SWITCHWORD on non-word"
 };
 
 void jit_h_fatal(VM *vm, int what, int32_t a, int32_t b) {
@@ -89,7 +89,7 @@ uint32_t jit_fill_from(VM *vm, JitProgram *jit, uint32_t f) {
                 int32_t t = read_i32(code + pc + 1 + 4 * k);
                 if (t >= (int32_t)fn->code_offset && (uint32_t)t < fn->code_end) target[t - fn->code_offset] = 1;
             }
-        if (op == ROP_SWITCH) {
+        if (rop_flow[op] == FLOW_SWITCH) {
             uint32_t n = (uint32_t)read_i32(code + pc + 5);
             for (uint32_t k = 0; k < n; k++) {
                 int32_t t = read_i32(code + pc + l + 5 * k + 1);
@@ -238,7 +238,16 @@ Site *jit_site(Jit *j, int kind, uint32_t pc) {
    isa_regs.c): the frame it makes, or the value the RESULT after it takes
    from the stack, given to the interpreter. The closure and the arguments
    are read by their registers' places, since a push may move the stack. */
+static const void *handler_native(VM *vm);
+static int after_raise(VM *vm, const void *native);
 static int jit_h_apply(VM *vm) {
+    /* a limit the program catches that waits, raised at the call, as the
+       interpreter's call raises it before its general path */
+    if (vm_limit_due(vm)) {
+        const void *native = handler_native(vm);
+        vm_limit_raise(vm);
+        return after_raise(vm, native);
+    }
     const uint8_t *at = vm->prog.code + vm->pc;
     uint8_t op = at[0];
     int tail = op == ROP_TAILCALL || op == ROP_TAILCALLN;
@@ -393,8 +402,14 @@ int jit_h_enter_interp(VM *vm) {
 
 /* room claimed in the stack's clean part to ROOM_SLACK values past at,
    the address in the stack as it is that a room check compared with
-   VM.stack_room (M6; native-frames.md, M4) */
+   VM.stack_room (M6; native-frames.md, M4): the frame's need itself, as
+   the interpreter's ROOM claims it (ms_room_compared), so that the stack
+   grows at the same calls compiled and interpreted, and passes its limit
+   at the same one (lifting-limits M7). Nothing claimed where a limit the
+   program catches waits to be raised: the call's poll after this raises
+   it, where the interpreter's poll before its room does (vm_limit_due). */
 void jit_h_grow(VM *vm, const Value *at) {
+    if (vm_limit_due(vm)) { vm_limit_mask(vm, 0); return; }   /* (the flag's bit set, which the poll after looks at) */
     /* (at may be below the stack's start, by less than the slack: as numbers) */
     intptr_t k = (intptr_t)((uintptr_t)at - (uintptr_t)vm->stack) / (intptr_t)sizeof(Value) + ROOM_SLACK;
     vm_claim_stack(vm, k > 0 ? (size_t)k : 0);
@@ -448,16 +463,41 @@ const void *jit_h_interrupt(VM *vm) {
     vm_interrupt(vm);
     return native;
 }
+/* the same at a call's poll (its room check's slow path, SLOW_GROW), which
+   raises a limit the program catches first, as the interpreter's call
+   does; a jump back's poll does not (vm.h, INTERRUPT_LIMIT) */
+const void *jit_h_call_interrupt(VM *vm) {
+    if (vm_debug_leaves(vm)) return JIT_LEAVE;
+    if (vm_limit_due(vm)) {
+        const void *native = handler_native(vm);
+        vm_limit_raise(vm);
+        return native;
+    }
+    return jit_h_interrupt(vm);
+}
 /* PRIMPUSH p args: the result left on the stack for RESULT; 0 when done,
    else what the driver is to do -- after a raise, or where the primitive
    has made the program another (Runtime.restore), which the interpreter
    takes up at its RESULT */
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+static int64_t jit_h_string_order_long(const Obj *a, const Obj *b) {
+    uint64_t la = obj_length(a), lb = obj_length(b), n = la < lb ? la : lb;
+    int c = memcmp(obj_bytes_c(a) + LEN_ESCAPE, obj_bytes_c(b) + LEN_ESCAPE, n - LEN_ESCAPE);
+    if (c != 0) return c < 0 ? 0 : 2;
+    if (la == lb) return 1;
+    return la < lb ? 0 : 2;
+}
 int64_t jit_h_string_order(VM *vm, const Obj *a, const Obj *b) {
     (void)vm;
+    /* by the headers' lengths: a bound below each length, so that their
+       bytes up to the shorter's compare as they are; where the two are the
+       escape's (value.h) their lengths and tails are read (str_cmp) */
     uint32_t n = obj_len(a) < obj_len(b) ? obj_len(a) : obj_len(b);
     int c = n ? memcmp(obj_bytes_c(a), obj_bytes_c(b), n) : 0;
     if (c != 0) return c < 0 ? 0 : 2;
-    if (obj_len(a) == obj_len(b)) return 1;
+    if (obj_len(a) == obj_len(b)) return obj_len(a) == LEN_ESCAPE ? jit_h_string_order_long(a, b) : 1;
     return obj_len(a) < obj_len(b) ? 0 : 2;
 }
 int64_t jit_h_values_equal(VM *vm, const Value *x, const Value *y) { return values_equal(vm, *x, *y); }
@@ -598,7 +638,7 @@ static int choose_homes(Jit *j) {
         if (code[q] == ROP_JUMP)
             for (uint32_t k = 0; k < fn->nloops; k++)
                 if ((uint32_t)read_i32(code + q + 1) == fn->loops[k]) last[k] = q;
-        if (code[q] == ROP_SWITCH) l += 5 * (uint32_t)read_i32(code + q + 5);
+        if (rop_flow[code[q]] == FLOW_SWITCH) l += 5 * (uint32_t)read_i32(code + q + 5);
         q += l;
     }
     for (uint32_t pc = j->from; pc < j->to; ) {
@@ -621,7 +661,7 @@ static int choose_homes(Jit *j) {
             for (uint32_t r = 0; r < n; r++)
                 if ((after >> r) & 1) calls[r] += in_loop ? 8 : 1;
         }
-        if (op == ROP_SWITCH) l += 5 * (uint32_t)read_i32(code + pc + 5);
+        if (rop_flow[op] == FLOW_SWITCH) l += 5 * (uint32_t)read_i32(code + pc + 5);
         pc += l;
     }
     free(last);
@@ -770,10 +810,11 @@ static void begin(Jit *j, uint32_t pc) {
    interrupt raised from the instruction, the VM exact, as RAISE raises it,
    and on in the handler's code where it has some, else in the
    interpreter. A jump back polls so (SLOW_INTERRUPT), and a call at its
-   room check's slow path (M6). */
-static void emit_poll(Masm *m, const Slow *s, uint32_t uncounted) {
+   room check's slow path (M6), with jit_h_call_interrupt, which raises a
+   limit the program catches too (lifting-limits M7). */
+static void emit_poll(Masm *m, const Slow *s, uint32_t uncounted, MsHelper helper) {
     ms_sync(m, s->pc, 0);
-    ms_call(m, (MsHelper)jit_h_interrupt);
+    ms_call(m, helper);
     AsmLabel other, leave, hand;
     as_label_init(&other); as_label_init(&leave); as_label_init(&hand);
     as_cmp_ri(&m->a, R_S0, (int32_t)(intptr_t)JIT_BACK);
@@ -845,7 +886,7 @@ static void emit_slow(Masm *m, Slow *sp) {
         ms_reload(m);
         as_cmp32_mi(&m->a, VMR, (int32_t)offsetof(VM, interrupt), 0);
         as_jcc(&m->a, CC_E, &s.back);
-        emit_poll(m, &s, (uint32_t)s.d);
+        emit_poll(m, &s, (uint32_t)s.d, (MsHelper)jit_h_call_interrupt);
     } else if (s.kind == SLOW_TAKEN) {
         /* the way taken of a branch counted (--jit-profile), then on to
            its target */
@@ -920,7 +961,7 @@ static void emit_slow(Masm *m, Slow *sp) {
         as_jmp_r(&m->a, R_S0);
 
     } else if (s.kind == SLOW_INTERRUPT) {
-        emit_poll(m, &s, s.n);
+        emit_poll(m, &s, s.n, (MsHelper)jit_h_interrupt);
     } else if (s.kind == SLOW_DEOPT) {
         /* --deopt-stress: the Nth boundary reached (r11 is the counter's
            address): the count begun again, the exit counted, and out
@@ -990,7 +1031,7 @@ static int scan(Jit *j, Scan *sc) {
         for (int k = 0; k < rop_nfixed[op]; k++)
             if (rop_kinds[op][k] == RK_LABEL || rop_kinds[op][k] == RK_HANDLER_LABEL)
                 sc->target[(uint32_t)read_i32(code + pc + 1 + 4 * k) - j->from] = 1;
-        if (op == ROP_SWITCH) {
+        if (rop_flow[op] == FLOW_SWITCH) {
             uint32_t n = (uint32_t)read_i32(code + pc + 5);
             uint32_t table = pc + l;
             for (uint32_t k = 0; k < n; k++) sc->target[(uint32_t)read_i32(code + table + 5 * k + 1) - j->from] = 1;
@@ -1126,7 +1167,7 @@ static int emit_function(Jit *j, Scan *sc) {
                 as_jcc(&m->a, CC_AE, &s->here);
             }
         }
-        if (op == ROP_SWITCH) {
+        if (rop_flow[op] == FLOW_SWITCH) {
             uint32_t n = (uint32_t)read_i32(code + pc + 5);
             pc += l + 5 * n;
         } else pc += l;
