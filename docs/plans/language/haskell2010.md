@@ -165,7 +165,7 @@ wrong or did not know.
 | M9. Relaxed dependency analysis | F | S | D16, D10, D7 | not started |
 | M10. Hierarchical names in 2010 | F | S | D18, D8 | not started |
 | M11. Defaulting per edition; `Int` wrapping in both modes, cheap eagerness; Rune's `int` primitives | F | S to M | D20, D21, D22 | first part merged (`ce75486ba`): Rune's 15 wrapping and bit `int` primitives, the fingerprint moved once |
-| M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; the Prelude read by the driver waits for M10 |
+| M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; a library that does not compile stops rhc (`fab265b8c`); the Prelude read by the driver waits for M10 |
 | M13. The nine continuing modules | L | L | D24, D26 | drafted (L): the modules resolve and run on Core's interpreter with three Unicode names stubbed |
 | M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21 | not started |
 | M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
@@ -235,6 +235,9 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **`make -j basis-cache perf-check` is not safe** (M26a, Z): `perf-check` does not depend on `basis-cache`, so run side
   by side four runedoc budgets ran while `lib/cache` was remade and failed by 23M to 36M instructions; run one after
   the other, all 60 pass. V met the other half on 2026-11-25: a stale `lib/cache` failed 21 compile budgets.
+- **rhc hid a library's errors and exited 0** (M12, L): a check or a compile went on without the modules that failed,
+  and `--whole` ran the program; a fault of the 2010 library looked like the checker's acceptance. It stops now, status
+  1, naming the library and the modules at fault (M12c).
 - **`hShow` waits for M14 too** (M12b, L): base's answer names the handle's state ("writable (append)"), which rhc
   does not expose; M14's list in *Milestones* lacks it.
 - **The tree moved twice under the roadmap:** M4 landed pieces of M5 (the pre-scan, `--language`), M7 (n+k off) and M9
