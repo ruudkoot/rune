@@ -145,6 +145,44 @@ struct
         | Cast (e, _) => go e
     in go e; List.rev (!order) end
 
+  (* ---- Merging a chain of cases ---- *)
+
+  (* A case of a variable whose default is a case of it again, N deep, as
+     the clauses of a match leave it, is merged from the bottom up, each
+     case with the one in its default. So that a case takes time in its own
+     alternatives and not in all those it merged (which would be N^2 for
+     the chain: the haskell2010 roadmap's M31), the case below tells the
+     case above it what its alternatives hold: each variable's mentions,
+     as `mentions` finds them, each head's alternatives, its defaults and
+     the rest, and the first of the rest. general makes it where the case
+     above asks for it by a token, and leaves it in `made` *)
+  type summary = {binder : string, vars : int CoreMap.map, heads : int CoreMap.map,
+                  defaults : int, others : int, first : alt option}
+  val made = ref (NONE : (unit ref * summary) option)
+
+  fun countOf (m, x) = getOpt (CoreMap.find (m, x), 0)
+  fun addCount (m, x, d) = CoreMap.insert (m, x, countOf (m, x) + d)
+
+  (* m with d added for each mention of a variable in e, as `mentions`
+     finds them *)
+  fun countVars (d : int) (e : exp, m : int CoreMap.map) : int CoreMap.map =
+    let
+      fun atom (Var x, m) = addCount (m, x, d)
+        | atom (Lit _, m) = m
+      fun go (e, m) =
+        case e of
+          Atom a => atom (a, m)
+        | App (f, args) => List.foldl (fn (ValArg a, m) => atom (a, m) | (TyArg _, m) => m) (go (f, m)) args
+        | Lam (_, b) => go (b, m)
+        | Let (_, _, r, b) => go (b, go (r, m))
+        | LetRec (bs, b) => go (b, List.foldl (fn ((_, _, r), m) => go (r, m)) m bs)
+        | Case (s, _, alts) => List.foldl (fn (a, m) => go (B.altRhs a, m)) (go (s, m)) alts
+        | Con (_, _, xs) => List.foldl atom m xs
+        | Prim (_, _, xs) => List.foldl atom m xs
+        | UTuple xs => List.foldl atom m xs
+        | Cast (e, _) => go (e, m)
+    in go (e, m) end
+
   (* the strongly connected groups of nodes, by Tarjan: each group after
      every group it reaches *)
   fun sccs (nodes : string list, edges : string -> string list) : string list list =
@@ -519,25 +557,7 @@ struct
     | Lam (bs, b) => let val (bs', env') = binders (env, bs) in mkLam (bs', exp env' b) end
     | Let (x, t, r, b) => letE (env, x, t, r, b)
     | LetRec (bs, b) => letRec (env, bs, b)
-    | Case (s, b, alts) =>
-        let
-          val s' = exp env s
-          (* the scrutinee's type, where it is known: a polymorphic case
-             given a newtype, by an inlining or a specialisation, is a case
-             on that newtype, which Core has as a case on what it wraps *)
-          val st =
-            case (s, s') of
-              (_, Cast (_, t)) => SOME t
-            | (Atom (Var _), Atom (Var v)) => typeOfVar (env, v)
-            | (Atom (Var x), _) => if CoreMap.member (#inl env, x) then typeOfVar (env, x) else NONE
-            | _ => NONE
-        in
-          case Option.mapPartial (fn t => B.unfold (!dt) (stripEval t)) st of
-            SOME u =>
-              if List.all (fn AltDefault _ => true | _ => false) alts then newtypeCase (env, s', b, alts, stripEval (valOf st), u)
-              else caseE (env, s', b, alts)
-          | NONE => caseE (env, s', b, alts)
-        end
+    | Case (s, b, alts) => expCase (env, s, b, alts, NONE)
     | Con (c, tys, xs) => Con (c, List.map (ty env) tys, List.map (atom env) xs)
     | Prim (p, tys, xs) =>
         let val xs' = List.map (atom env) xs
@@ -550,6 +570,28 @@ struct
         end
     | UTuple xs => UTuple (List.map (atom env) xs)
     | Cast (e, t) => cast (env, exp env e, ty env t)
+
+  (* a case of the input; req, the token of the case whose default it is,
+     where general is to summarise the case it makes *)
+  and expCase (env : env, s : exp, b : string, alts : alt list, req : unit ref option) : exp =
+    let
+      val s' = exp env s
+      (* the scrutinee's type, where it is known: a polymorphic case
+         given a newtype, by an inlining or a specialisation, is a case
+         on that newtype, which Core has as a case on what it wraps *)
+      val st =
+        case (s, s') of
+          (_, Cast (_, t)) => SOME t
+        | (Atom (Var _), Atom (Var v)) => typeOfVar (env, v)
+        | (Atom (Var x), _) => if CoreMap.member (#inl env, x) then typeOfVar (env, x) else NONE
+        | _ => NONE
+    in
+      case Option.mapPartial (fn t => B.unfold (!dt) (stripEval t)) st of
+        SOME u =>
+          if List.all (fn AltDefault _ => true | _ => false) alts then newtypeCase (env, s', b, alts, stripEval (valOf st), u, req)
+          else caseE (env, s', b, alts, req)
+      | NONE => caseE (env, s', b, alts, req)
+    end
 
   (* a variable where an expression may stand *)
   and var (env : env, x : string) : exp =
@@ -755,28 +797,29 @@ struct
      are a default: a case of s cast to u, its binder, where it is used, t's
      value. The rewrite is what keeps the Core valid after a substitution,
      and asks for no fuel *)
-  and newtypeCase (env : env, s : exp, b : string, alts : alt list, t : ty, u : ty) : exp =
+  and newtypeCase (env : env, s : exp, b : string, alts : alt list, t : ty, u : ty, req : unit ref option) : exp =
     let
       val () = B.count "case-newtype"
       val s'' = cast (env, s, u)
     in
-      if not (used b) then caseE (env, s'', b, alts)
+      if not (used b) then caseE (env, s'', b, alts, req)
       else
         case s of
-          Atom (Var v) => caseE (setSub (env, b, Var v), s'', "_", alts)
+          Atom (Var v) => caseE (setSub (env, b, Var v), s'', "_", alts, req)
         | _ =>
             let val b2 = B.fresh b
-            in caseE (env, s'', b2, List.map (fn AltDefault r => AltDefault (Let (b, t, Cast (Atom (Var b2), t), r)) | a => a) alts) end
+            in caseE (env, s'', b2, List.map (fn AltDefault r => AltDefault (Let (b, t, Cast (Atom (Var b2), t), r)) | a => a) alts, req) end
     end
 
   (* case s of alts, binding b, s of the output and the rest of the input *)
-  and caseE (env : env, s : exp, b : string, alts : alt list) : exp =
+  and caseE (env : env, s : exp, b : string, alts : alt list, req : unit ref option) : exp =
     case B.peelLets s of
       (ls as _ :: _, c) =>
-        if B.tick "case-let" then B.wrapLets (ls, caseCore (knownOfLets (env, ls), c, b, alts)) else caseCore (env, s, b, alts)
-    | _ => caseCore (env, s, b, alts)
+        if B.tick "case-let" then B.wrapLets (ls, caseCore (knownOfLets (env, ls), c, b, alts, req))
+        else caseCore (env, s, b, alts, req)
+    | _ => caseCore (env, s, b, alts, req)
 
-  and caseCore (env : env, s : exp, b : string, alts : alt list) : exp =
+  and caseCore (env : env, s : exp, b : string, alts : alt list, req : unit ref option) : exp =
     let
       (* the alternative chosen, its fields the atoms xs; the binder, where
          it is used, bound by a case of s's value alone, or held by holder *)
@@ -820,7 +863,7 @@ struct
                 let val (b', env'') = bindVar (env', b)
                 in Case (s, b', [AltDefault (wrap (exp (setKnown (env'', b', fact b')) r))]) end
         end
-      fun gen () = general (env, s, b, alts)
+      fun gen () = general (env, s, b, alts, req)
     in
       case s of
         Con (c, tys, xs) =>
@@ -867,7 +910,7 @@ struct
                 let val env' = if !first then (first := false; env2)
                                else {sub = #sub env2, tys = #tys env2, inl = #inl env2, known = #known env2,
                                      types = #types env2, rename = true, stack = #stack env2}
-                in caseE (env', r2, b, alts) end
+                in caseE (env', r2, b, alts, NONE) end
               val sv = case s2 of Atom (Var v) => SOME v | _ => NONE
               fun know (env, fact) =
                 let val env = setKnown (env, b2, fact)
@@ -924,8 +967,9 @@ struct
       length alts2 <= 8 andalso (size <= caseSize orelse unknown <= 1 andalso size <= caseKnownSize andalso copies - size <= caseCopySize)
     end
 
-  (* a case kept: its alternatives with what each tells of the scrutinee *)
-  and general (env : env, s : exp, b : string, alts : alt list) : exp =
+  (* a case kept: its alternatives with what each tells of the scrutinee;
+     where req is a token, summarised in `made` for the case that gave it *)
+  and general (env : env, s : exp, b : string, alts : alt list, req : unit ref option) : exp =
     let
       val (b', env1) = bindVar (env, b)
       val sv = case s of Atom (Var v) => SOME v | _ => NONE
@@ -935,6 +979,8 @@ struct
       (* a field that binds nothing is given a name, so that what the case
          tells of the scrutinee holds each field *)
       fun named xs = List.map (fn "_" => B.fresh "%u" | y => y) xs
+      (* the token this case gives a case of a variable in its default *)
+      val token = ref ()
       fun alt a =
         case a of
           AltCon (c, xs, r) =>
@@ -946,8 +992,16 @@ struct
             let val (xs', env2) = bindVars (env1, xs)
                 val xs' = named xs'
             in AltUTuple (xs', exp (setKnown (env2, b', KUTuple (List.map Var xs'))) r) end
+        | AltDefault (Case (s2 as Atom (Var _), b2, alts2)) => AltDefault (expCase (know (env1, KEval b'), s2, b2, alts2, SOME token))
         | AltDefault r => AltDefault (exp (know (env1, KEval b')) r)
       val alts' = List.map alt alts
+      (* the case in the last alternative, a default, summarised for this
+         case: made by general for this case's token, and nothing made
+         after it *)
+      val below =
+        case (List.rev alts', !made) of
+          (AltDefault (Case (Atom (Var _), b2, _)) :: _, SOME (t, sum)) => if t = token andalso #binder sum = b2 then SOME sum else NONE
+        | _ => NONE
       (* a case on the same variable in the default joins this one: its
          alternatives this one has are not reached there (case merging; the
          repeated tests a match in the Report's order leaves, D34) *)
@@ -965,38 +1019,93 @@ struct
         | _ => NONE
       fun heads alts = List.foldl (fn (a, m) => case headOf a of SOME h => CoreMap.insert (m, h, ()) | NONE => m) CoreMap.empty alts
       fun covered (hs, a) = case headOf a of SOME h => CoreMap.member (hs, h) | NONE => false
-      val merged =
+      fun isDefault (AltDefault _) = true
+        | isDefault _ = false
+      (* what is known of the alternatives merged, where the case below was
+         summarised: the alternatives of this case before its default, and
+         those of the case below that went *)
+      val (merged, known) =
         case (sv, List.rev alts') of
           (SOME x, AltDefault (Case (Atom (Var y), b2, alts2)) :: restRev) =>
-            if (y = x orelse y = b') andalso (b2 = "_" orelse null (mentions (fn z => z = b2) (Case (Atom (Var y), "_", alts2))))
-               andalso B.tick "case-merge"
-            then
-              let val hs = heads restRev
-              in List.rev restRev @ List.filter (fn a => not (covered (hs, a))) alts2 end
-            else alts'
-        | _ => alts'
+            let
+              fun mentioned () =
+                case below of
+                  SOME sum => y = b2 orelse countOf (#vars sum, b2) > 0
+                | NONE => not (null (mentions (fn z => z = b2) (Case (Atom (Var y), "_", alts2))))
+            in
+              if (y = x orelse y = b') andalso (b2 = "_" orelse not (mentioned ())) andalso B.tick "case-merge" then
+                let
+                  val own = List.rev restRev
+                  val hs = heads restRev
+                in
+                  case below of
+                    SOME sum =>
+                      if List.exists (fn a => case headOf a of SOME h => countOf (#heads sum, h) > 0 | NONE => false) restRev then
+                        let val (gone, kept) = List.partition (fn a => covered (hs, a)) alts2
+                        in (own @ kept, SOME (own, sum, gone, List.find (not o isDefault) kept)) end
+                      else (own @ alts2, SOME (own, sum, [], #first sum))
+                  | NONE => (own @ List.filter (fn a => not (covered (hs, a))) alts2, NONE)
+                end
+              else (alts', NONE)
+            end
+        | _ => (alts', NONE)
+      (* the heads, defaults and the rest of merged, and the first of the
+         rest: from the summary below and this case's own, or counted *)
+      fun headCounts (m, alts, d) = List.foldl (fn (a, m) => case headOf a of SOME h => addCount (m, h, d) | NONE => m) m alts
+      fun defaultsOf alts = List.length (List.filter isDefault alts)
+      val (hcount, defaults, others, first) =
+        case known of
+          SOME (own, sum, gone, first) =>
+            let val od = defaultsOf own
+            in
+              (headCounts (headCounts (#heads sum, own, 1), gone, ~1), od + #defaults sum,
+               length own - od + #others sum - length gone,
+               case List.find (not o isDefault) own of SOME a => SOME a | NONE => first)
+            end
+        | NONE =>
+            let val d = defaultsOf merged
+            in (headCounts (CoreMap.empty, merged, 1), d, length merged - d, List.find (not o isDefault) merged) end
+      (* the number of constructors of a data type *)
+      fun conCount t = Option.map (fn (_, names) => Vector.length names) (tagTable t)
       (* a default no constructor reaches goes: where there are as many
          alternatives as constructors, and each constructor has one *)
-      fun atLeast (_, []) = true
-        | atLeast ([], _ :: _) = false
-        | atLeast (_ :: xs, _ :: ys) = atLeast (xs, ys)
-      fun every (cons, cs) =
-        atLeast (cons, cs)
-        andalso let val given = heads cons in List.all (fn (k, _) => CoreMap.member (given, "k" ^ k)) cs end
-      val final =
-        case List.partition (fn AltDefault _ => true | _ => false) merged of
-          ([_], cons as AltCon (c, _, _) :: _) =>
+      fun every (n, cs) = others >= n andalso List.all (fn (k, _) => countOf (hcount, "k" ^ k) > 0) cs
+      val (final, deadDefault) =
+        case (defaults, first) of
+          (1, SOME (AltCon (c, _, _))) =>
             (case CoreMap.find (#cons (!dt), c) of
                SOME t =>
-                 (case CoreMap.find (#datas (!dt), t) of
-                    SOME (_, cs) =>
-                      if every (cons, cs)
+                 (case (CoreMap.find (#datas (!dt), t), conCount t) of
+                    (SOME (_, cs), SOME n) =>
+                      if every (n, cs)
                          andalso B.tick "dead-default"
-                      then cons
-                      else merged
-                  | NONE => merged)
-             | NONE => merged)
-        | _ => merged
+                      then (List.filter (not o isDefault) merged, true)
+                      else (merged, false)
+                  | _ => (merged, false))
+             | NONE => (merged, false))
+        | _ => (merged, false)
+      (* this case summarised, where the case above asked for it *)
+      val () =
+        case req of
+          NONE => ()
+        | SOME t =>
+            let
+              fun rhsVars (alts, d, m) = List.foldl (fn (a, m) => countVars d (B.altRhs a, m)) m alts
+              val vars =
+                case known of
+                  SOME (own, sum, gone, _) => rhsVars (gone, ~1, rhsVars (own, 1, #vars sum))
+                | NONE =>
+                    (* this case's own alternatives: the case below, a
+                       default's, by its summary *)
+                    case (List.rev merged, below) of
+                      (AltDefault (Case (Atom (Var y), _, _)) :: restRev, SOME sum) =>
+                        rhsVars (restRev, 1, addCount (#vars sum, y, 1))
+                    | _ => rhsVars (merged, 1, CoreMap.empty)
+              val vars = if deadDefault then rhsVars (List.filter isDefault merged, ~1, vars) else vars
+            in
+              made := SOME (t, {binder = b', vars = vars, heads = hcount, defaults = if deadDefault then 0 else defaults,
+                                others = others, first = first})
+            end
     in Case (s, b', final) end
 
   (* ---- A round ---- *)
