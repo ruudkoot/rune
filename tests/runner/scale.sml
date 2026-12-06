@@ -34,12 +34,13 @@
    rhc's shapes (big-adts M11: E5's fn, case, record and decl deriving Eq;
    the haskell2010 roadmap's M31: ofint, pair, list and decl deriving Ix,
    Read and Show; `rune-generate adt SHAPE N live --lang haskell`) are
-   compiled by rhc, counted by its own --pass-stats=count, and held at -O1
-   on every stage, its front end's from the first (startup: reading,
-   checking, deriving; desugar, CoreLint's check, coretomid), and at -O2 on
-   the stages it shares with rune, from Mid on (hsHeld). They are compiled
-   at 500 and 2,000; fn and case at -O2 at 5,000 and 20,000, past the
-   cap rhc's Core simplifier had on inlining before D42 (sizes). *)
+   compiled by rhc, counted by its own --pass-stats=count, and held on
+   every stage, its front end's from the first (startup: reading,
+   checking, deriving; desugar, CoreLint's check, at -O2 the Core passes
+   and their checks, coretomid) and those it shares with rune, from Mid
+   on, at -O2 but core-cheap (hsHeld). They are compiled at 500 and 2,000;
+   fn and case at -O2 at 5,000 and 20,000, past the cap rhc's Core
+   simplifier had on inlining before D42 (sizes). *)
 structure Scale =
 struct
   open Sh
@@ -57,15 +58,11 @@ struct
   val hsPaths = [("O1", "-O1"), ("O2", "-O2")]
   fun hsLevel path =
     case List.find (fn (p, _) => p = path) hsPaths of SOME (_, l) => l | NONE => raise Fail ("scale: no rhc path " ^ path)
-  (* a stage of rhc's held on a path: at -O1 all; at -O2 those from Mid on,
-     not the front end's (its stages, Core's passes and their checks, and
-     the whole), whose Core passes are quadratic still: the Core
-     simplifier's merge of the cases a match leaves, and core-cheap *)
-  fun hsHeld (path, name) =
-    path <> "O2"
-    orelse not (List.exists (fn s => s = name) ["startup", "desugar", "coretomid", "total"]
-                orelse String.isPrefix "core-" name orelse String.isPrefix "check:core" name
-                orelse name = "check:desugar" orelse name = "check:read")
+  (* a stage of rhc's held on a path: every stage, but at -O2 core-cheap,
+     quadratic still in a case's alternatives, each of which looks for its
+     constructor among its type's (the haskell2010 roadmap's M31, after
+     M11b) *)
+  fun hsHeld (path, name) = path <> "O2" orelse name <> "core-cheap"
 
   (* how a path compiles: rune with these options, the REPL, the oracle *)
   datatype way = Compile of string list | Repl | Lsp

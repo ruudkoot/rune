@@ -1927,12 +1927,16 @@ haskell`) are compiled by rhc, with its library's snapshot, and counted
 by its own `--pass-stats=count` ([rhc.md](rhc.md)), on the paths `O1` and
 `O2`, at 500 and 2,000; `hs-fn` and `hs-case` on `O2` at 5,000 and 20,000
 ([plans/performance/big-adts.md](plans/performance/big-adts.md), M11, and
-the haskell2010 roadmap's M31). On `O1` every stage is held, rhc's front
-end's from the first (`startup`, which reads, checks and derives;
-`desugar`; CoreLint's check; `coretomid`) and those it shares with rune
-from Mid on; on `O2` the shared stages alone, since the front end's Core
-passes there (the Core simplifier's merge of the cases a match leaves, and
-`core-cheap`) still grow faster than linearly. On `O2`, `hs-fn` and
+the haskell2010 roadmap's M31). Every stage is held, rhc's front end's
+from the first (`startup`, which reads, checks and derives; `desugar`;
+CoreLint's check; on `O2` the Core passes and their checks; `coretomid`)
+and those it shares with rune from Mid on, but on `O2` `core-cheap`, which
+still grows faster than linearly in a case's alternatives (M31, after
+M11b). On `O2` the Core simplifier merges the cases a match leaves from
+the innermost out, each told what the one below it holds, and floats the
+lets nested in a let's expression one by one, and Sestoft's order passes
+over the clauses whose first column the tree has refuted at once (M31).
+On `O2`, `hs-fn` and
 `hs-case` at 20,000 are past the 400 inlinings rhc's own Core simplifier
 allowed a declaration before the haskell2010 roadmap's D42, which made a
 declaration's budget grow with its size (`budget`,
