@@ -447,23 +447,72 @@ struct
   fun sestoft (env, occs, rows, failure) =
     let
       val indexed = ListPair.zip (List.tabulate (length rows, fn i => i), rows)
+      (* the constructor at the head of a pattern, where it has one the
+         tree tests (a data type's, a newtype's not) *)
+      fun headCon (A.P (_, x)) =
+        case x of
+          A.PParen q => headCon q
+        | A.PAs (_, q) => headCon q
+        | A.PTuple ps => headCon (conPat (builtinName (HsTypes.tupleCon (length ps)), ps))
+        | A.PList ps => headCon (listPat ps)
+        | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => headCon (conPat (c, [l, r]))
+        | A.PLit (A.Lit (_, A.LString (cs, _))) => headCon (listPat (List.map charPat cs))
+        | A.PCon (c, _) => if newtypeOf (V.valueKey c) then NONE else SOME (V.conName (V.valueKey c))
+        | _ => NONE
+      (* A row whose first pattern has a constructor other than the one the
+         tree knows the first occurrence to be is passed over at once, by
+         `work` where the tree takes the row apart and by `refuted` where it
+         does not, which look at that column first. So that N rows of N
+         constructors in the first column are not each passed over again
+         on each constructor's path (N^2: the haskell2010 roadmap's M31),
+         the rows are found by their first column's constructor: each row's
+         suffix of the rows, the rows of each constructor and the next row
+         of none, made once *)
+      val nrows = length rows
+      val firstKey = case occs of (a, _) :: _ => SOME (varName a) | [] => NONE
+      val heads =
+        Vector.fromList (List.map (fn (p :: _, _) => if lazy p then NONE else headCon p | ([], _) => NONE) rows)
+      val suffixAt =
+        let fun go (l, acc) = case l of [] => Vector.fromList (List.rev ([] :: acc)) | _ :: r => go (r, l :: acc)
+        in go (indexed, []) end
+      val rowsOf =
+        HsStringMap.foldl (fn (k, is, m) => HsStringMap.insert (m, k, Vector.fromList is)) HsStringMap.empty
+          (Vector.foldri (fn (i, SOME k, m) => HsStringMap.insert (m, k, i :: getOpt (HsStringMap.find (m, k), []))
+                           | (_, NONE, m) => m)
+                         HsStringMap.empty heads)
+      val nextNone =
+        let val a = Array.array (nrows + 1, nrows)
+        in
+          Vector.foldri (fn (i, h, next) => let val next = case h of NONE => i | SOME _ => next
+                                            in Array.update (a, i, next); next end) nrows heads;
+          a
+        end
+      (* the first of the sorted v past i, or nrows *)
+      fun after (v, i) =
+        let
+          fun go (lo, hi) =
+            if lo >= hi then (if lo < Vector.length v then Vector.sub (v, lo) else nrows)
+            else let val mid = (lo + hi) div 2 in if Vector.sub (v, mid) > i then go (lo, mid) else go (mid + 1, hi) end
+        in go (0, Vector.length v) end
+      (* where the rows from row i on go on, the first known to be k' and
+         row i's first column another constructor: the next row whose first
+         column is k' or none *)
+      fun passed (know, i) =
+        case (firstKey, Vector.sub (heads, i)) of
+          (SOME key, SOME k) =>
+            (case HsStringMap.find (know, key) of
+               SOME (Pos (k', _)) =>
+                 if k = k' then NONE
+                 else
+                   let val same = case HsStringMap.find (rowsOf, k') of SOME v => after (v, i) | NONE => nrows
+                   in SOME (Int.min (same, Array.sub (nextNone, i + 1))) end
+             | _ => NONE)
+        | _ => NONE
       (* `tree (leaf, fails)`: the tree, a clause `i` matched being
          `leaf (i, var, rest)`, `var` what each variable is bound to and
          `rest` what follows the clause, and a match that fails `fails ()` *)
       fun tree (leaf, fails) =
         let
-          (* the constructor at the head of a pattern, where it has one the
-             tree tests (a data type's, a newtype's not) *)
-          fun headCon (A.P (_, x)) =
-            case x of
-              A.PParen q => headCon q
-            | A.PAs (_, q) => headCon q
-            | A.PTuple ps => headCon (conPat (builtinName (HsTypes.tupleCon (length ps)), ps))
-            | A.PList ps => headCon (listPat ps)
-            | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => headCon (conPat (c, [l, r]))
-            | A.PLit (A.Lit (_, A.LString (cs, _))) => headCon (listPat (List.map charPat cs))
-            | A.PCon (c, _) => if newtypeOf (V.valueKey c) then NONE else SOME (V.conName (V.valueKey c))
-            | _ => NONE
           (* a clause the tests made already refute: left to right, the
              columns before are variables, and the first that is not has a
              constructor the tree knows its occurrence not to be, so that
@@ -489,6 +538,13 @@ struct
                           | NONE => false
             in go (occs, ps) end
           fun compile (know, rows) =
+            case rows of
+              (i, _) :: _ =>
+                (case passed (know, i) of
+                   SOME j => clause (know, Vector.sub (suffixAt, j))
+                 | NONE => clause (know, rows))
+            | [] => fails ()
+          and clause (know, rows) =
             case rows of
               [] => fails ()
             | (i, (ps, _)) :: rest =>
