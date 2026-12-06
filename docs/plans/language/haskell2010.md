@@ -171,11 +171,11 @@ wrong or did not know.
 | M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
 | M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | not started |
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
-| M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | in progress (H): its gate run again after M31a |
+| M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests come with M7's White_Space (F) |
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | not started |
 | M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; two failing jobs being fixed (O) |
 | M21. Deriving | X | L | D35, D37 | in progress (T): the T0 names |
-| M22. A+ and T1 | X | L | D34, D35, D7 | not started |
+| M22. A+ and T1 | X | L | D34, D35, D7 | in progress (H): predicates of n parameters first, 98's bytes held |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | not started |
 | M24. T3 | X | M to L | D34, D9, D36 | not started |
 | M25. T4a, existentials | X | L | D34, D37 | not started |
@@ -225,6 +225,9 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   repository passed 2^18 objects during the check, `4a01a9509` became `4a01a9509c`, `build/config.sml` changed, and
   `make/test-lsp-scale` rebuilt the compiler under the running jobs: it and `native/code/bootstrap` failed. A defect of
   Rune on master, for the owner; a check started after the change is not touched.
+- **HsLint accepted a pattern binding's variable signed more generally than its group allows** (M18, H): `tiGroup`
+  assumed the signed variable at its signature before the group was inferred, so the group's free variables were not
+  fixed (R19); the checker had the same gap. Both refuse it now (`errors/mr.ex.nonsimple.sig_nocontext`).
 - **`hShow` waits for M14 too** (M12b, L): base's answer names the handle's state ("writable (append)"), which rhc
   does not expose; M14's list in *Milestones* lacks it.
 - **The tree moved twice under the roadmap:** M4 landed pieces of M5 (the pre-scan, `--language`), M7 (n+k off) and M9
