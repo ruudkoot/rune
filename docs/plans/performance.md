@@ -2264,6 +2264,13 @@ memory, as MLton's, SML/NJ's and Moscow ML's are.
   that limit is compiled at `-O1`. tests/ir/equality-functions shows the
   functions made, and `check-levels` runs the tests of the language at
   `-O2` with them.
+* Revisited (the owner, 2026-11-29; `docs/plans/lifting-limits.md`, D1 and
+  M1): the runtime's walk has no budget unless `--equality-work` gives one,
+  and past its first 2^20 steps it remembers the pairs it compared
+  (union-find), so that it no longer walks every path of a value whose parts
+  are shared. The functions of `equality` stay as they are and do walk every
+  path; the test of the cap names it in its `.vmargs` and is compiled at
+  `-O1`, as is `rt.equality_shared-dag`.
 
 ### M6. The call (M-L)
 

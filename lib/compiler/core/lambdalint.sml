@@ -179,6 +179,18 @@ struct
         | If (c, t, f) =>
             (expect ("a condition", go (c, scope, no), Ty.bool);
              join ("the branches of an if", go (t, scope, tail), go (f, scope, tail)))
+        | Switch (x, arms, d) =>
+            ((case go (x, scope, no) of
+                T t =>
+                  if Ty.equal (t, Ty.int) orelse Ty.equal (t, Ty.con (#stamp Types.charTycon, "char", []))
+                     orelse Ty.equal (t, Ty.con (#stamp Types.wordTycon, "word", []))
+                  then ()
+                  else Error.bug ("a switch on what has type " ^ Ty.toString t)
+              | Never => ());
+             #2 (List.foldl (fn ((k, a), (seen, found)) =>
+                               (if IntMap.member (seen, k) then Error.bug ("a switch with two arms of " ^ Int.toString k) else ();
+                                (IntMap.insert (seen, k, ()), join ("the arms of a switch", found, go (a, scope, tail)))))
+                            (IntMap.empty, go (d, scope, tail)) arms))
         | Join (j, ps, b, sc) =>
             (bind j;
              List.app (fn (x, _) => bind x) ps;

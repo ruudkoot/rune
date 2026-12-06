@@ -8,8 +8,9 @@
    object marks the card of its field; heap_check finds a heap that is not
    sound; and with a nursery, the minor collection, the barrier's cards,
    the large-object space and the stack's watermark
-   (docs/plans/garbage-collector-v2.md, M3). Built by make test, and by
-   make test-heap with each switch. */
+   (docs/plans/garbage-collector-v2.md, M3), and huge chunks (the
+   lifting-limits roadmap's D4). Built by make test, and by make test-heap
+   with each switch. */
 #include "vm.h"
 #include "gc/gc.h"
 
@@ -488,6 +489,109 @@ int main(void) {
         obj_become_ind(iv, old, iv->stack[1]);
         vm_gc(iv, 0);
         CHECK("and a full one an old one", iv->stack[0] == iv->stack[1] && heap_check(iv, NULL) == NULL);
+    }
+
+    /* Huge chunks (the lifting-limits roadmap's D4, M4): an object of more
+       than half a chunk has a mapping of its own, its header page first and
+       nothing in front of it that grows with it; an array's cards and dirty
+       bytes follow it, at the offsets its header holds, and the barrier
+       marks them and the chunk's summary; a string's chunk has no tables; a
+       minor collection passes over a chunk whose summary is clear; a huge
+       chunk of exactly CHUNK_SIZE goes back to the system, never to the
+       pool; an array filled with a value that is not young is not scanned
+       whole by the next minor collection; and a request larger than any
+       chunk holds is refused before anything is done. */
+    {
+        CHECK("an object of half a chunk takes a shared chunk",
+              chunk_size_for(CHUNK_ROOM / 2, 1) == CHUNK_SIZE && chunk_size_for(CHUNK_ROOM / 2, 0) == CHUNK_SIZE);
+        size_t big = (size_t)3 << 20, sz = chunk_size_for(big, 1), sr = chunk_size_for(big, 0);
+        CHECK("a huge chunk holds its header page, its object and, with fields, its tables",
+              sz >= HUGE_PAYLOAD + big + (sz >> GC_CARD_SHIFT) + (sz >> GC_BLOCK_SHIFT) && sz % ((size_t)64 << 10) == 0
+              && sr >= HUGE_PAYLOAD + big && sr <= sz && sr % ((size_t)64 << 10) == 0);
+        CHECK("an object larger than any chunk holds has no chunk", chunk_size_for(HUGE_MOST + 1, 0) == 0);
+#if SIZE_MAX <= UINT32_MAX
+        CHECK("a 32-bit VM's huge chunk holds 0x7fff0000 bytes at most",
+              chunk_size_for(0x7fff0000, 0) != 0 && chunk_size_for(0x7fff0001, 0) == 0);
+#endif
+
+        VM *hv = new_vm(64 << 20);
+        heap_nursery(hv, 1 << 16);
+        uint32_t n = 300000;   /* 2.4 MB of fields */
+        vm_push(hv, mk_imm(5));
+        Obj *arr = vm_try_array(hv, n, hv->sp - 1);
+        Chunk *c = chunk_of(arr);
+        CHECK("a large array has a huge chunk of its own, its object after the header page",
+              arr && c->huge && c->kind == CHUNK_LOS && (char *)arr == (char *)c + HUGE_PAYLOAD && obj_len(arr) == n
+              && obj_field(arr, n - 1) == mk_imm(5));
+        CHECK("its cards and dirty bytes follow it",
+              c->cards_at >= HUGE_PAYLOAD + obj_size(arr) && c->dirty_at == c->cards_at + (c->size >> GC_CARD_SHIFT)
+              && c->dirty_at + (c->size >> GC_BLOCK_SHIFT) <= c->size && !c->dirty_any);
+        CHECK("filled with an immediate it is not remembered whole", hv->gc.nborn == 0);
+        vm_push(hv, mk_ptr(arr));
+        size_t arr_slot = hv->sp - 1;
+        collect_minor(hv);
+        Value v300 = tuple(hv, 1, 300);
+        arr = val_ptr(hv->stack[arr_slot]);   /* (a large object is never moved: read again all the same) */
+        obj_set_field(hv, arr, n - 1, v300);
+        uintptr_t at = (uintptr_t)((char *)&obj_fields(arr)[n - 1] - (char *)c);
+        CHECK("a young pointer stored at its end marks its card, its block and the chunk's summary",
+              chunk_cards(c)[at >> GC_CARD_SHIFT] == 1 && chunk_dirty(c)[at >> GC_BLOCK_SHIFT] == 1 && c->dirty_any == 1
+              && heap_check(hv, NULL) == NULL);
+        collect_minor(hv);
+        Obj *t = val_ptr(obj_field(arr, n - 1));
+        CHECK("the card is a root, scanned alone, and cleared with the summary",
+              !heap_is_young(hv, t) && obj_field(t, 0) == mk_imm(300) && hv->gc_counts.fields <= 512 / sizeof(Value)
+              && chunk_cards(c)[at >> GC_CARD_SHIFT] == 0 && chunk_dirty(c)[at >> GC_BLOCK_SHIFT] == 0 && !c->dirty_any);
+        vm_push(hv, tuple(hv, 1, 310));
+        Obj *arr2 = vm_try_array(hv, n, hv->sp - 1);
+        CHECK("filled with a young value it is remembered whole", arr2 && hv->gc.nborn == 1);
+        vm_push(hv, mk_ptr(arr2));
+        collect_minor(hv);
+        arr2 = val_ptr(hv->stack[hv->sp - 1]);
+        CHECK("and its fields follow the value", !heap_is_young(hv, val_ptr(obj_field(arr2, 0)))
+              && obj_field(arr2, 0) == obj_field(arr2, n - 1) && obj_field(val_ptr(obj_field(arr2, n - 1)), 0) == mk_imm(310));
+
+        Obj *str = vm_try_alloc(hv, K_STRING, 0, (uint64_t)3 << 20);
+        Chunk *sc = chunk_of(str);
+        CHECK("a large string's huge chunk has no tables", str && sc->huge && sc->cards_at == 0 && sc->dirty_at == 0
+              && sc->size == chunk_size_for(obj_size(str), 0));
+
+        /* a byte array whose huge chunk is exactly CHUNK_SIZE: freed, it goes
+           back to the system, not to the pool, which keeps shared chunks */
+        size_t exact = CHUNK_SIZE - HUGE_PAYLOAD - 64;
+        CHECK("an object of CHUNK_SIZE less its header page has a huge chunk of CHUNK_SIZE", chunk_size_for(exact, 0) == CHUNK_SIZE);
+        Obj *eb = vm_try_alloc(hv, K_BYTES, 0, exact - sizeof(Obj));
+        CHECK("it is made so", eb && chunk_of(eb)->huge && chunk_of(eb)->size == CHUNK_SIZE);
+        vm_gc(hv, 0);
+        int huge_pooled = 0;
+        for (Chunk *k = hv->gc.pool; k; k = k->next) huge_pooled |= k->huge;
+        CHECK("and freed, it is not pooled", !huge_pooled && heap_check(hv, NULL) == NULL);
+        CHECK("what was reached is still there", obj_field(val_ptr(obj_field(val_ptr(hv->stack[arr_slot]), n - 1)), 0) == mk_imm(300));
+#if SIZE_MAX <= UINT32_MAX
+        uint64_t made = hv->objects_allocated;
+        CHECK("a request larger than any chunk holds is refused, nothing made",
+              vm_try_alloc(hv, K_BYTES, 0, 0x7fff0001) == NULL && hv->objects_allocated == made);
+#endif
+    }
+
+    /* Without a nursery a large object is a run of the copier's, a huge
+       chunk too: copied whole by a full collection into another */
+    {
+        VM *cv = new_vm(64 << 20);
+        heap_nursery(cv, 0);
+        uint32_t n = 400000;
+        vm_push(cv, mk_imm(9));
+        Obj *run = vm_try_array(cv, n, cv->sp - 1);
+        vm_push(cv, mk_ptr(run));
+        Value v400 = tuple(cv, 1, 400);
+        run = val_ptr(cv->stack[cv->sp - 1]);
+        obj_set_field(cv, run, n - 1, v400);
+        CHECK("a run is a huge chunk of the old space", chunk_of(run)->huge && chunk_of(run)->kind == CHUNK_OLD);
+        vm_gc(cv, 0);
+        Obj *moved = val_ptr(cv->stack[cv->sp - 1]);
+        CHECK("a full collection copies it into another, whole", moved != run && chunk_of(moved)->huge && obj_len(moved) == n
+              && obj_field(moved, 0) == mk_imm(9) && obj_field(val_ptr(obj_field(moved, n - 1)), 0) == mk_imm(400)
+              && heap_check(cv, NULL) == NULL);
     }
 
     /* The adaptive nursery (docs/plans/garbage-collector-v2.md, D2): after a

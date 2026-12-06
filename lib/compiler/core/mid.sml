@@ -76,7 +76,10 @@ struct
     | Case of atom * (int * exp) list * exp option
                                           (* a test of a datatype's value: its tag's arm, each a tag and
                                              the code where the value has it, and the code where it has
-                                             none of theirs -- NONE where the arms are every tag *)
+                                             none of theirs -- NONE where the arms are every tag; or of
+                                             an int's, a char's or a word's value, each arm a value,
+                                             signed (an int's may be below 0), with a default
+                                             (big-adts M9, F3) *)
   withtype fundef = {name : var, label : string option, tyvars : int list, params : (var * Ty.ty) list, result : Ty.ty,
                      body : exp}
 

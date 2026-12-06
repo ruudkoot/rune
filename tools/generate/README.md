@@ -21,10 +21,12 @@ version, host provisioning and installation adapters remain independent.
 | `rewrite-HOST [SETTINGS] FILE` | Standalone source rewriting; settings: --table, --typed, --consts, --ctypes, --ambiguous |
 | `mlton-prims [SETTINGS] TABLE` / `polyml-order BUILD.sml` | Primitive families / Poly/ML library source order |
 | `perf KIND PARAMS...` | Module-language performance inputs, including signatures, sharing and nested functors |
+| `adt SHAPE N [live] [--lang haskell [--deriving CLASSES] [--ghc]]` / `adt drive-KIND N` | Programs of big datatypes and matches for the scaling guard (`tests/scale`): the shapes, their live forms, the dispatch drivers, and the Haskell forms for rhc |
 | `fxp` | The fixed XML input, preserving the original binary64 LCG and recursive length output |
 | `entities` / `digest-vectors` | Named HTML references / independently established cryptographic vectors |
 | `unicode [UCD_DIR] [--out-root DIR]` | Six Unicode tables and ten conformance datasets from pinned sources |
 | `inventory [OPTIONS]` | Pinned benchmark discovery, classification, provenance and TSV publication |
+| `hs2010-programs --out DIR [--root ROOT]` | rhc's 98 programs that import a module Haskell 2010 renames or drops, or name a row it renames, written for `tests/hs2010` by the 2010 table's import map and rows (`hs2010.sml`); `generated.tsv` and `skipped.tsv` say what was written and what was left out, and why |
 
 Run `bin/rune-inventory` for the inventory mode directly. Its `--query` interface
 retains the JSON operations used by the independent handwritten regressions.

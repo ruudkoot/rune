@@ -9,6 +9,7 @@
 #ifndef RUNE_NATIVE_OFFSETS_H
 #define RUNE_NATIVE_OFFSETS_H
 #include "vm.h"
+#include "gc/gc.h"
 #include <stddef.h>
 
 #define NATIVE_OFFSETS(X) \
@@ -46,6 +47,10 @@
     X("OBJ_CONTAG", offsetof(Obj, contag)) \
     X("OBJ_LEN", offsetof(Obj, len)) \
     X("OBJ_FIELDS", sizeof(Obj)) \
+    X("CHUNK_DIRTY_AT", offsetof(Chunk, dirty_at)) \
+    X("CHUNK_CARDS_AT", offsetof(Chunk, cards_at)) \
+    X("CHUNK_DIRTY_ANY", offsetof(Chunk, dirty_any)) \
+    X("LEN_ESCAPE", LEN_ESCAPE) \
     X("VALUE_SIZE", sizeof(Value)) \
     X("T_UNIT", T_UNIT) \
     X("T_INT", T_INT) \

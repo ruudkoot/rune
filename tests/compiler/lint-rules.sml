@@ -12,6 +12,9 @@
    * LowLint's rule of what is defined on every way to a use, by dominance,
      and midcanon's renaming (MidCanon.checkRenaming; linting roadmap, M2);
    * every rule of LowShapes (M6), the review's second finding among them;
+   * a unit basis's sharing of a constructor's list of siblings by its
+     datatype's stamp (UnitBasis.onceBy; big-adts D6 C): one list under one
+     stamp written once, and at --lint=2 a second list under it refused;
    * the invariant of results in globals (LowLint.results; docs/ir.md, What
      a Low keeps), on Low made by hand: what Lower makes of results is
      taken, and every breach of each of its rules is refused. The facts: f1
@@ -103,6 +106,9 @@ struct
   val () = Ty.bindDatatypeDirect (oneDt, {params = [], cons = [(0, "C", SOME (Ty.tuple [Ty.int, Ty.int]))]})
   val oty = Ty.con (oneDt, "u", [])
   val pair = Ty.tuple [Ty.int, Ty.int]
+  val bigDt = 900013
+  val () = Ty.bindDatatypeDirect (bigDt, {params = [], cons = List.tabulate (40, fn t => (t, "C" ^ Int.toString t, SOME Ty.int))})
+  val bigTy = Ty.con (bigDt, "big", [])
   fun funcP (id, params, ncaptured, blocks) : func =
     {id = id, name = "f" ^ Int.toString id, params = params, ncaptured = ncaptured, nvars = 20, blocks = blocks, pos = NONE,
      reps = Vector.tabulate (20, fn _ => RAny), result = RAny, captures = []}
@@ -241,7 +247,45 @@ struct
      shapes ("a field of a tuple made here read as another shape",
              [(funcP (0, [0], 0, [block (0, [Def (1, Unit), Def (2, Tuple [0, 1]), Def (3, Select (0, 2))], Return 3)]),
                [(0, pair), (3, sty)])],
-             "where field 0 of v2 is a tuple of 2"))
+             "where field 0 of v2 is a tuple of 2");
+     bigRules ())
+
+  (* the same rules on a datatype of 40 constructors, each of an int,
+     boxed, whose tags LowShapes keeps as all but some (big-adts, M8) *)
+  and bigRules () =
+    let
+      fun on (what, blocks, wanted) = shapes (what, [(funcP (0, [0], 0, blocks), [(0, bigTy)])], wanted)
+      (* a chain of tests of n values, each the first field of v0, a pair of
+         them, as a match of two columns makes at -O0: each way of a test
+         goes on to the next; then last *)
+      fun chain (what, n, last, wanted) =
+        let
+          fun row k = [block (3 * k, [Def (k + 1, Select (0, 0))], IfTag (k + 1, k, 3 * k + 1, 3 * k + 2)),
+                       block (3 * k + 1, [Def (n + k + 1, Decon (k, k + 1))], Goto (3 * k + 3, [])),
+                       block (3 * k + 2, [], Goto (3 * k + 3, []))]
+          val blocks = List.concat (List.tabulate (n, row)) @ [block (3 * n, last, Return 0)]
+          val f = {id = 0, name = "f0", params = [0], ncaptured = 0, nvars = 2 * n + 64, blocks = blocks, pos = NONE,
+                   reps = Vector.tabulate (2 * n + 64, fn _ => RAny), result = RAny, captures = []} : func
+        in shapes (what, [(f, (0, Ty.tuple [bigTy, bigTy]) :: List.tabulate (n, fn k => (k + 1, bigTy)))], wanted) end
+    in
+      on ("a Decon in a Switch's case, of 40", [block (0, [], Switch (0, [(7, 1)], 2)), block (1, [Def (1, Decon (7, 0))], Return 1),
+                                                block (2, [], Return 0)], "");
+      on ("a Decon in a Switch's default of the one tag left, of 40",
+          [block (0, [], Switch (0, List.tabulate (39, fn t => (t, 1)), 2)), block (1, [], Return 0),
+           block (2, [Def (1, Decon (39, 0))], Return 1)], "");
+      on ("a Decon of another tag in a Switch's default of the one tag left, of 40",
+          [block (0, [], Switch (0, List.tabulate (39, fn t => (t, 1)), 2)), block (1, [], Return 0),
+           block (2, [Def (1, Decon (5, 0))], Return 1)], "a Decon of constructor 5 of v0, whose tag is 39");
+      on ("a Decon after a join of the ways of either tag, of 40",
+          [block (0, [], IfTag (0, 31, 1, 2)), block (1, [], Goto (3, [])), block (2, [], Goto (3, [])),
+           block (3, [Def (1, Decon (0, 0))], Return 1)], "whose tag may be any of 0, 1, 2, 3");
+      on ("a Decon where every tag has been tested away, of 40",
+          [block (0, [], Switch (0, List.tabulate (40, fn t => (t, 1)), 2)), block (1, [], Return 0),
+           block (2, [Def (1, Decon (5, 0))], Return 1)], "");
+      chain ("a chain of 40 tests, then nothing read", 40, [], "");
+      chain ("a chain of 40 tests, then the first tested read", 40, [Def (99, Decon (0, 1))],
+             "a Decon of constructor 0 of v1, whose tag may be any of 0, 1, 2")
+    end
 
   (* ---- midcanon's renaming (M2): what midcanon made of a program taken,
      and every way of renaming otherwise refused *)
@@ -697,6 +741,14 @@ struct
       fun byTag (arms, d) : M.fundef =
         {name = 90, label = NONE, tyvars = [], params = [(91, intList)], result = Ty.int,
          body = M.Case (M.Var (91, []), arms, d)}
+      (* fn (x : int) : int, by x's value *)
+      fun byValue (arms, d) : M.fundef =
+        {name = 90, label = NONE, tyvars = [], params = [(91, Ty.int)], result = Ty.int,
+         body = M.Case (M.Var (91, []), arms, d)}
+      (* fn (x : word) : int, by x's value (big-adts F3) *)
+      fun byWord (arms, d) : M.fundef =
+        {name = 90, label = NONE, tyvars = [], params = [(91, Ty.con (#stamp Types.wordTycon, "word", []))], result = Ty.int,
+         body = M.Case (M.Var (91, []), arms, d)}
       val zero = M.Return (M.Atom (M.Const (Literal.CInt (IntInf.fromInt 0), Ty.int)))
       val oneRet = M.Return (M.Atom one)
       fun fnP f = [M.Funs [f]]
@@ -718,16 +770,55 @@ struct
               MidText.show [M.Funs [codec both]]);
       report ("cases: a case and its default through the codec",
               MidText.show [M.Funs [codec withDefault]] = MidText.show [M.Funs [withDefault]], MidText.show [M.Funs [codec withDefault]]);
-      midP ("a case of what is no datatype",
-            [M.Funs [{name = 90, label = NONE, tyvars = [], params = [(91, Ty.int)], result = Ty.int,
-                      body = M.Case (M.Var (91, []), [(0, zero)], SOME oneRet)}]], "a case of what has type int");
+      midP ("a case of what is no datatype, int or char",
+            [M.Funs [{name = 90, label = NONE, tyvars = [], params = [(91, Ty.string)], result = Ty.int,
+                      body = M.Case (M.Var (91, []), [(0, zero)], SOME oneRet)}]], "a case of what has type string");
+      (* of an int's value (big-adts M9): each arm a value, once, and a
+         default *)
+      midP ("a case of an int's values and a default", fnP (byValue ([(0, zero), (7, oneRet)], SOME zero)), "");
+      midP ("a case with two arms of an int's value", fnP (byValue ([(7, zero), (7, oneRet)], SOME zero)), "two arms of 7");
+      midP ("a case of an int's values with no default", fnP (byValue ([(0, zero), (7, oneRet)], NONE)), "with no default");
+      (* an int's values below 0, and a word's (big-adts F3): a Case's keys
+         are signed, through Mid's text and the codec (zigzag, the ends of
+         the keys a Case holds on every host), and a word's are not below 0 *)
+      midP ("a case of an int's values below 0", fnP (byValue ([(~1073741824, zero), (~1, oneRet)], SOME zero)), "");
+      checked ("cases: an int's values below 0 through Mid's text",
+               fn () => MidText.roundTrip (fnP (byValue ([(~1073741824, zero), (~1, oneRet), (5, zero), (1073741823, oneRet)], SOME oneRet))), "");
+      report ("cases: an int's values below 0 through the codec",
+              MidText.show [M.Funs [codec (byValue ([(~1073741824, zero), (~1, oneRet), (5, zero), (1073741823, oneRet)], SOME oneRet))]]
+              = MidText.show [M.Funs [byValue ([(~1073741824, zero), (~1, oneRet), (5, zero), (1073741823, oneRet)], SOME oneRet)]],
+              MidText.show [M.Funs [codec (byValue ([(~1073741824, zero), (~1, oneRet), (5, zero), (1073741823, oneRet)], SOME oneRet))]]);
+      midP ("a case of a word's values and a default", fnP (byWord ([(0, zero), (1073741823, oneRet)], SOME zero)), "");
+      midP ("a case of a word with an arm below 0", fnP (byWord ([(~1, zero), (7, oneRet)], SOME zero)), "an arm of ~1, which no word is");
+      midP ("a case with two arms of a word's value", fnP (byWord ([(7, zero), (7, oneRet)], SOME zero)), "two arms of 7");
       midP ("a case with an arm of a tag its datatype has not", fnP (byTag ([(7, zero)], SOME oneRet)), "an arm of tag 7");
       midP ("a case with two arms of a tag", fnP (byTag ([(consTag, zero), (consTag, oneRet)], SOME zero)), "two arms of tag");
       midP ("a case with no default and no arm of a tag", fnP (byTag ([(consTag, oneRet)], NONE)),
             "with no default has no arm of every tag");
       midP ("a case whose arm has another type than wanted",
             fnP (byTag ([(consTag, M.Return (M.Atom (M.Const (Literal.CString "x", Ty.string))))], SOME zero)),
-            "has type string where int is wanted")
+            "has type string where int is wanted");
+      bigCases ()
+    end
+
+  (* the same of a datatype of 40 constructors, whose arms MidLint counts
+     in a table (big-adts, M8) *)
+  and bigCases () =
+    let
+      val zero = M.Return (M.Atom (M.Const (Literal.CInt (IntInf.fromInt 0), Ty.int)))
+      fun byTag (tags, d) =
+        [M.Funs [{name = 94, label = NONE, tyvars = [], params = [(95, bigTy)], result = Ty.int,
+                  body = M.Case (M.Var (95, []), List.map (fn t => (t, zero)) tags, d)}]]
+      val upTo = List.tabulate
+    in
+      midP ("a case of every tag of 40, no default", byTag (upTo (40, fn t => 39 - t), NONE), "");
+      midP ("a case of 10 tags of 40 and a default", byTag (upTo (10, fn t => t), SOME zero), "");
+      midP ("a case of 40 with an arm of a tag it has not", byTag (upTo (10, fn t => t) @ [40], SOME zero), "an arm of tag 40");
+      midP ("a case of 40 with two arms of a tag", byTag (upTo (10, fn t => t) @ [3], SOME zero), "two arms of tag 3");
+      midP ("a case of 40 with no default and no arm of a tag", byTag (upTo (39, fn t => t), NONE),
+            "with no default has no arm of every tag");
+      midP ("a case of 40 with no default, every tag but one, one twice", byTag (upTo (39, fn t => t) @ [0], NONE),
+            "two arms of tag 0")
     end
 
   (* ---- the levels (M3): a check runs from its level up; one that is
@@ -890,8 +981,32 @@ struct
              funcR (5, [0], 4, 1, [block (0, [Def (1, Env 0)], Return 1)], [(1, RPtr)])], "env 0 of f5")
     end
 
+  (* the sharing of siblings by stamp: the same list twice under one key is
+     written once and taken; another list under it is refused where the
+     check is on (--lint=2), and taken where it is off *)
+  fun siblingsSharing () =
+    let
+      val table = ref StringMap.empty
+      val count = ref 0
+      val w = Pickle.writer ()
+      val ab = [("A", false), ("B", true)]
+      fun put x = UnitBasis.onceBy (table, count, w, "7", x, fn () => ())
+      fun case' (what, checking, f, wanted) =
+        (UnitBasis.checkSharing := checking;
+         (f (); UnitBasis.checkSharing := false; report (what, wanted = "", "accepted"))
+         handle Error.Bug m => (UnitBasis.checkSharing := false;
+                                report (what, wanted <> "" andalso String.isSubstring wanted m, "refused: " ^ m)))
+    in
+      case' ("siblings: one list under one stamp, taken", true, fn () => (put ab; put ab), "");
+      report ("siblings: one list under one stamp, written once", !count = 1, Int.toString (!count) ^ " times");
+      case' ("siblings: another list under the stamp, refused at lint 2", true, fn () => put [("A", false), ("C", true)],
+             "two lists of siblings under the stamp 7");
+      case' ("siblings: another list under the stamp, not checked below lint 2", false, fn () => put [("A", false), ("C", true)], "")
+    end
+
   fun main () =
     (parts ();
+     siblingsSharing ();
      renamings2 ();
      lambdaRules ();
      midRules ();

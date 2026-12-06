@@ -187,6 +187,8 @@ static void index_of(Jit *j, int32_t y, AsmLabel *slow) {
 /* the length of the object of kind k in x, as an int, into d */
 static void length_of(Jit *j, int32_t d, int32_t x, int k, AsmLabel *slow) {
     ms_load_obj(M, R_S0, x, k, slow);
+    as_cmp32_mi(A, R_S0, (int32_t)offsetof(Obj, len), (int32_t)LEN_ESCAPE);
+    as_jcc(A, CC_E, slow);   /* a length of the escape (value.h): the primitive's */
     ms_load_len(M, R_S1, R_S0);
     ms_set_payload(M, d, T_INT, R_S1, slow);
 }
@@ -310,8 +312,10 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         /* one at least in the heap: decided in line where no walk is
            needed (ms_equal_heap, M5) -- identity, kinds, refs and arrays,
            boxes of numbers, strings -- else walked by values_equal, which
-           may stop at its work limit, and so needs the exact VM for the
-           fatal error and its trace */
+           may stop at a cap given it, and so needs the exact VM for the
+           message and its trace; where the walk gave up for the user's
+           interrupt (-1), the primitive's slow path, whose C walks again
+           and raises it (runtime/runtime.c, values_equal) */
         AsmLabel yes, no, store, walk;
         as_label_init(&yes); as_label_init(&no); as_label_init(&store); as_label_init(&walk);
         as_jmp(A, &done);
@@ -336,6 +340,8 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         ms_slot_addr(M, ms_arg(M, 2), y);
         ms_call(M, (MsHelper)jit_h_values_equal);
         ms_reload(M);
+        as_test_rr(A, R_S0, R_S0);
+        as_jcc(A, CC_S, slow);
         ms_set_reg(M, d, T_CON0, R_S0);
         ms_bool_flags(M, R_S0);
         as_label_free(&yes); as_label_free(&no); as_label_free(&store); as_label_free(&walk);
@@ -375,7 +381,7 @@ static void string_equal(Jit *j, int32_t d, int32_t x, int32_t y, AsmLabel *slow
     ms_load_obj(M, R_S1, y, K_STRING, slow);
     as_cmp_rr(A, R_S0, R_S1);
     as_jcc(A, CC_E, &yes);
-    ms_string_equal(M, R_S0, R_S1, &yes, &no);
+    ms_string_equal(M, R_S0, R_S1, &yes, &no, slow);
     as_bind(A, &yes);
     as_mov_ri(A, R_S0, 1);
     as_jmp(A, &done);
@@ -465,6 +471,14 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_int_add: case PRIM_int_sub: case PRIM_int_mul: case PRIM_int_div: case PRIM_int_mod:
     case PRIM_int_quot: case PRIM_int_rem: case PRIM_int_neg: case PRIM_int_lt: case PRIM_int_le:
     case PRIM_int_gt: case PRIM_int_ge: case PRIM_int_order: case PRIM_int_to_char:
+    case PRIM_int_quot_wrap: case PRIM_int_div_wrap: case PRIM_intinf_to_int_wrap:
+#ifndef RUNE_INT64
+    /* an int modulo its bits, and its bits: where an int keeps 64 bits
+       (RUNE_INT64) the primitive's C does them */
+    case PRIM_int_add_wrap: case PRIM_int_sub_wrap: case PRIM_int_mul_wrap: case PRIM_int_neg_wrap:
+    case PRIM_int_andb: case PRIM_int_orb: case PRIM_int_xorb: case PRIM_int_notb:
+    case PRIM_int_lsl: case PRIM_int_lsr: case PRIM_int_asr:
+#endif
     case PRIM_intinf_add: case PRIM_intinf_sub: case PRIM_intinf_mul: case PRIM_intinf_div: case PRIM_intinf_mod:
     case PRIM_intinf_quot: case PRIM_intinf_rem: case PRIM_intinf_neg: case PRIM_intinf_lt: case PRIM_intinf_le:
     case PRIM_intinf_gt: case PRIM_intinf_ge: case PRIM_intinf_order: case PRIM_intinf_from_int: case PRIM_intinf_to_int:
@@ -505,6 +519,15 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
        slow path, which no code would jump to (its stub was 165 bytes of
        x86-64 at every mark: gap 4's tuning) */
     if (p == PRIM_thunk_selector && n == 3 && ms_imm_trusted(M, z, T_INT)) { mark_selector(j, d, x, y, z, NULL); return 1; }
+#ifndef RUNE_INT64
+    /* the same for an int's sum or difference modulo its bits of ints in
+       tier 2's homes, which cannot overflow (the haskell2010 roadmap's D21) */
+    if ((p == PRIM_int_add_wrap || p == PRIM_int_sub_wrap) && n == 2
+        && ms_imm_trusted(M, x, T_INT) && ms_imm_trusted(M, y, T_INT)) {
+        ms_int_addsub_homes(M, p == PRIM_int_add_wrap ? MS_ADD : MS_SUB, d, x, y, NULL);
+        return 1;
+    }
+#endif
     /* the slow path: the helper; its index, since nothing here adds another */
     Slow *s = ms_slow(M, SLOW_PRIM, j->next);
     if (!s) return 1;
@@ -530,6 +553,13 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_intinf_gt: p = PRIM_int_gt; break;
     case PRIM_intinf_ge: p = PRIM_int_ge; break;
     case PRIM_intinf_order: p = PRIM_int_order; break;
+    /* an int's quotient modulo its bits (the haskell2010 roadmap's D21), and
+       an IntInf.int's low bits as an int: the checked one's code, whose slow
+       path, at a divisor of ~1 or a large number, is the wrapping
+       primitive's own (set above) */
+    case PRIM_int_quot_wrap: p = PRIM_int_quot; break;
+    case PRIM_int_div_wrap: p = PRIM_int_div; break;
+    case PRIM_intinf_to_int_wrap: p = PRIM_intinf_to_int; break;
     default: break;
     }
     switch (p) {
@@ -597,6 +627,47 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_int_ge: compare(j, d, x, y, T_INT, CC_GE, slow); break;
     case PRIM_int_order: two(j, x, y, T_INT, slow); as_cmp_rr(A, R_S0, R_S1); set_order(j, d, CC_GE, CC_G); break;
     case PRIM_int_to_char: ms_one_imm(M, x, T_INT, slow); ms_int_to_char(M, slow); ms_set_num(M, d, T_CHAR, R_S0, slow); break;
+#ifndef RUNE_INT64
+    /* an int modulo its bits, and its bits (the haskell2010 roadmap's D21
+       and D22): the checked ones' code with no test of overflow
+       (ms_int_wrap_arith) */
+    case PRIM_int_add_wrap: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_ADD); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_sub_wrap: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_SUB); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_mul_wrap: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_MUL); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_andb: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_AND); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_orb: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_OR); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_xorb: two(j, x, y, T_INT, slow); ms_int_wrap_arith(M, MS_XOR); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_neg_wrap: ms_one_imm(M, x, T_INT, slow); ms_int_wrap_neg(M); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    case PRIM_int_notb: ms_one_imm(M, x, T_INT, slow); ms_int_not(M); ms_set_num(M, d, T_INT, R_S0, slow); break;
+    /* a shift of the payloads, whose result's word keeps the low 63 bits: a
+       count of 64 or more, which a negative one is unsigned, shifts every bit
+       out, as one of 63 does; the logical shift shifts the int's bits read
+       without a sign (as a word's payload), and the arithmetic one is a
+       logical shift inside the sign's mask, which a count past the bits
+       leaves every bit of */
+    case PRIM_int_lsl: case PRIM_int_lsr: case PRIM_int_asr: {
+        AsmLabel ok, done; as_label_init(&ok); as_label_init(&done);
+        two(j, x, y, T_INT, slow);
+        ms_untag(M, R_S0, p == PRIM_int_lsr ? T_WORD : T_INT);
+        ms_untag(M, R_S1, T_INT);
+        if (p == PRIM_int_asr) {
+            as_mov_rr(A, R_S2, R_S0);
+            as_sar_ri(A, R_S2, 63);
+            as_xor_rr(A, R_S0, R_S2);
+        }
+        as_cmp_ri(A, R_S1, 64);
+        as_jcc(A, CC_B, &ok);
+        if (p == PRIM_int_asr) as_mov_ri(A, R_S1, 63);
+        else { as_xor_rr(A, R_S0, R_S0); as_jmp(A, &done); }
+        as_bind(A, &ok);
+        if (p == PRIM_int_lsl) as_shl_rr(A, R_S0); else as_shr_rr(A, R_S0);
+        if (p == PRIM_int_asr) as_xor_rr(A, R_S0, R_S2);
+        as_bind(A, &done);
+        ms_set_payload(M, d, T_INT, R_S0, slow);
+        as_label_free(&ok); as_label_free(&done);
+        break;
+    }
+#endif
     /* an immediate is the same word as an int and as an IntInf.int: under
        RUNE_INT64 ms_one_imm sends a box to the primitive */
     case PRIM_intinf_from_int: case PRIM_intinf_to_int: ms_one_imm(M, x, T_INT, slow); ms_set_num(M, d, T_INT, R_S0, slow); break;
@@ -1145,6 +1216,49 @@ void emit_SWITCH(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     as_jmp(A, jit_label(j, table + 5 * (uint32_t)b));
     as_label_free(&past); as_label_free(&tbl);
     (void)pc;
+}
+/* SWITCHINT (big-adts M9) and SWITCHWORD (F3): the int, char or word less
+   the base c, through the table as SWITCH's; a value below c is past it,
+   unsigned. A word's payload is read as an int's: one of 2^62 or more is
+   negative there, and as far past the table, whose keys are below 2^30.
+   With 64 bits kept (RUNE_INT64, D2 A) a value past 63 bits is a box, never
+   in a table: past it, as the C engines go (F3; it was the fatal error). */
+static void emit_switch_value(Jit *j, int32_t a, int32_t b, int32_t c, int tag, int fatal) {
+    const uint8_t *code = j->vm->prog.code;
+    uint32_t table = j->next;
+    AsmLabel past, tbl; as_label_init(&past); as_label_init(&tbl);
+#ifdef RUNE_INT64
+    (void)fatal;
+    ms_check_tag(M, a, tag, &past);
+#else
+    ms_check_tag(M, a, tag, jit_fatal(j, fatal, 0, 0, 0));
+#endif
+    ms_load_payload(M, R_S0, a);
+    if (c != 0) as_sub_ri(A, R_S0, c);
+    as_cmp_ri(A, R_S0, b);
+    as_jcc(A, CC_AE, &past);
+    as_lea_label(A, R_S1, &tbl);
+    as_ld32sx(A, R_S2, R_S1, R_S0);
+    as_add_rr(A, R_S1, R_S2);
+    as_jmp_r(A, R_S1);
+    as_bind(A, &tbl);
+    size_t table_at = A->n;
+    for (int32_t k = 0; k < b; k++) {
+        size_t at = A->n;
+        as_u32(A, 0);
+        as_offset32_at(A, at, table_at, jit_label(j, (uint32_t)read_i32(code + table + 5 * (uint32_t)k + 1)));
+    }
+    as_bind(A, &past);
+    as_jmp(A, jit_label(j, table + 5 * (uint32_t)b));
+    as_label_free(&past); as_label_free(&tbl);
+}
+void emit_SWITCHINT(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
+    (void)pc;
+    emit_switch_value(j, a, b, c, T_INT, FATAL_SWITCHINT);
+}
+void emit_SWITCHWORD(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
+    (void)pc;
+    emit_switch_value(j, a, b, c, T_WORD, FATAL_SWITCHWORD);
 }
 void emit_CONN(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c, const uint8_t *L, uint32_t n) {
     (void)pc; (void)c;

@@ -195,6 +195,29 @@ struct
   fun intToChar line slow =
     (line ("cmp $511, %rax");
      line ("ja " ^ slow))
+  fun intWrapAdd line slow =
+    (line ("lea -1(%rax), %rax");
+     line ("add %rcx, %rax"))
+  fun intWrapSub line slow =
+    (line ("sub %rcx, %rax");
+     line ("lea 1(%rax), %rax"))
+  fun intWrapMul line slow =
+    (line ("shr $1, %rcx");
+     line ("lea -1(%rax), %rax");
+     line ("imul %rcx, %rax");
+     line ("lea 1(%rax), %rax"))
+  fun intWrapNeg line slow =
+    (line ("neg %rax");
+     line ("add $2, %rax"))
+  fun intAnd line slow =
+    (line ("and %rcx, %rax"))
+  fun intOr line slow =
+    (line ("or %rcx, %rax"))
+  fun intXor line slow =
+    (line ("xor %rcx, %rax");
+     line ("lea 1(%rax), %rax"))
+  fun intNot line slow =
+    (line ("neg %rax"))
   fun wordAdd line slow =
     (line ("lea -1(%rax), %rax");
      line ("add %rcx, %rax"))
@@ -284,13 +307,15 @@ struct
      line ("sub %r8, %rdx");
      line ("mov %rdx, %r11");
      line ("shr $9, %r11");
-     line ("lea 128(%r8,%r11,1), %r11");
+     line ("add CHUNK_CARDS_AT(%r8), %r11");
+     line ("add %r8, %r11");
      line ("movb $1, (%r11)");
      line ("shr $15, %rdx");
-     line ("mov (%r8), %r11d");
+     line ("mov CHUNK_DIRTY_AT(%r8), %r11");
      line ("add %r8, %r11");
      line ("add %rdx, %r11");
      line ("movb $1, (%r11)");
+     line ("movb $1, CHUNK_DIRTY_ANY(%r8)");
      line (l ^ "_a:"))
   fun setElement line (s, l) =
     (line ("shl $3, %rcx");
@@ -316,13 +341,15 @@ struct
      line ("sub %r8, %rdx");
      line ("mov %rdx, %r11");
      line ("shr $9, %r11");
-     line ("lea 128(%r8,%r11,1), %r11");
+     line ("add CHUNK_CARDS_AT(%r8), %r11");
+     line ("add %r8, %r11");
      line ("movb $1, (%r11)");
      line ("shr $15, %rdx");
-     line ("mov (%r8), %r11d");
+     line ("mov CHUNK_DIRTY_AT(%r8), %r11");
      line ("add %r8, %r11");
      line ("add %rdx, %r11");
      line ("movb $1, (%r11)");
+     line ("movb $1, CHUNK_DIRTY_ANY(%r8)");
      line (l ^ "_a:"))
   fun loadField line (d, b, i) =
     (line ("movsd OBJ_FIELDS+" ^ num (IntInf.* (IntInf.fromInt 8, IntInf.fromInt i)) ^ "(" ^ reg64 b ^ "), %xmm0");

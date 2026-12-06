@@ -71,6 +71,7 @@ list in another order is a compiler no test has seen.
 | `--pass-stats` | the size of what every stage makes and its processor time, on standard error, as `pass NAME: N nodes, T s`; then each check, at every depth, as `check KEY: N runs, T s, I instructions` (the instructions where the runtime counts them, as Rune's own build does); then `total: T s processor time, S s in the stages (P%)` (below) |
 | `--pass-stats=elab` | `--pass-stats`, and a line for each top-level declaration elaborated: where its processor time went, by context and operation, and what the elaborator counted (*The elaborator's counters* below) |
 | `--pass-stats=expand` | `--pass-stats`, and after the expansion a line `expand: N applications expanded, M left calls (B past the budget), P copies not all definitions; at most S nodes copied for a top-level application` (*Functors compiled once* below) |
+| `--pass-stats=count` | `--pass-stats`, and on each stage's line the instructions it ran and the bytes it allocated, `pass NAME: N nodes, T s, I instructions, B bytes` (`startup`'s: the process's until then), and on each check's the bytes after its instructions, where the runtime counts them, as Rune's own build does: what the scaling guard holds each stage to (*Tests* below) |
 | `--pass-stats=hash` | `--pass-stats`, and at the end what the compile hashed: a line `hash PHASE:SITE: B bytes, N hashes` for each part of a compile in units (`usages`, `find`, `export`, `load`, `cache`) and place that hashed, and `memo PHASE: H hits, M misses` for the memo of fingerprints (*What a compile in units hashes* below) |
 | `--units` | run the pipeline on one unit, a file, at a time, and link them ([units.md](units.md)): the passes see a unit, with `Pass.whole` false, and `--pass-stats` names each unit before its passes |
 | `--read-mid FILE` | read a Mid program in the text a dump prints, and make and check it as the pass `mid` would; with `-o`, make its code too, as a whole program's: the passes on Mid, `Lower` and the target, as from `Lambda` |
@@ -396,8 +397,14 @@ compiler shows as a node whose parts do not fit. The types are `Ty.ty`
 The elaborator fills four tables as it goes (`Ty.binders`, `Ty.exnArgs`,
 `Ty.datatypes`, `Ty.realizations`): the scheme of every variable, the
 argument of every exception, the constructors of every datatype, and what
-each opaque type stands for. A node carries a type only where its parts do
-not give it:
+each opaque type stands for. A datatype's constructors are kept by tag, a
+vector whose index is the tag, with whether some has no argument and some
+one (which give `Lower.repOfTy`'s representation), so that a pass finds a
+constructor, or those facts, without a walk of the others, and no copy of
+them is kept elsewhere (big-adts D3 B); a constructor's argument is made a
+type of Mid where a pass asks for it (`Ty.argOf`), all of them only by a
+pass that takes the datatype whole (`Ty.consOf`). A node carries a type
+only where its parts do not give it:
 
 | Node | Carries | Checked |
 |---|---|---|
@@ -478,7 +485,18 @@ gives one is refused as for any option it does not know.
   numbered by their names sorted (`Types.tagNames`), so that a
   specification and the datatype that matches it agree on every tag; but
   `nil, ::` and `LESS, EQUAL, GREATER` keep their declarations' order, by
-  their names, for the VM's C (`runtime/value.h`).
+  their names, for the VM's C (`runtime/value.h`). A datatype of more
+  than 65,536 constructors numbers those with an argument first, by their
+  names, then the nullary ones, by theirs (`Types.tagNamesWith`;
+  docs/plans/performance/big-adts.md, D10): an object's header holds a
+  tag in 16 bits, a nullary constructor's immediate below 2^30
+  (`TAG_BOXED_MAX`, `TAG_IMM_MAX`), and the rule, on names and arities,
+  is still a specification's. Elaboration refuses a datatype of more
+  than 65,536 constructors with an argument, and binds them all the same;
+  Mid's reader refuses a tag past those bounds in `con`, `decon` and
+  `con0`, whatever numbered it (rhc numbers in the declaration's order);
+  Lower refuses where it makes the code (`checkTags`) a tag past them, and
+  a `SWITCH` of a case past its table's 1,000,000.
 * **Open constructors** (D4). A constructor of a parameter's datatype whose
   argument is one of the parameter's abstract types may be laid out flat
   in the argument where the specification reads it boxed. Its descriptor,
@@ -646,7 +664,13 @@ top level a list of definitions (decision D1 of the plan).
   `Expand`'s copies) weigh a `Case` as the tests it stands for, three nodes
   a tag (a `ConTag`, an equality and an `If`: `Mid.weight`), so that code is
   as big to them as it was before Mid had one; `--pass-stats` counts its
-  nodes.
+  nodes. A `Case` may test an int's, a char's or a word's value too, an
+  arm for each value and a default: `ToMid` makes one of `Lambda`'s
+  `Switch`, a dense run of a match's constants
+  ([plans/performance/big-adts.md](plans/performance/big-adts.md), M9; a
+  word's, and an int's below 0, F3). Its keys are signed: a datatype's
+  tags are from 0, an int's value may be below it (a unit's Mid writes
+  them so, [units.md](units.md), *Codecs*).
 
 **Positions.** A `Mark` gives the place in the source of what follows it,
 and the functions it was inlined from on the way (decision D7), innermost
@@ -771,7 +795,8 @@ its body: no type is passed.
   an])`, is checked against `f`'s type taken n times (`Uncurry` makes them).
 * **Cases:** the value a `Case` tests is a datatype's; each arm is a
   constructor of it, once; and one with no default has an arm of every
-  constructor.
+  constructor. Or it is an int, a char or a word; each arm is a value,
+  once (none below 0 for a char or a word); and it has a default.
 * **What its types alone do not say:** constants, primitives, exceptions'
   payloads and the casts the compiler makes, as in `Lambda` (`IrRules`;
   above). An exception's copies keep their argument's type through every
@@ -1003,7 +1028,9 @@ program written by hand. The grammar is at the head of
 * A type name is written as it is, with `/N` where two would clash; a
   datatype, or a type without constructors, that is not built in is
   declared at the head, with the arguments it takes, and the reader refuses
-  a type given another number of them.
+  a type given another number of them. A datatype's constructors are
+  written by tag, from 0 in order, `(datatype t () (0 "A") (1 "B" : int))`,
+  and the reader refuses them otherwise, since `Ty` keeps them by tag.
 * A constant of the type its kind gives it is written bare; others as
   `(0w5 : word8)`.
 * A type of more than `MidText.bigType` (1000) nodes as a tree is declared
@@ -1110,16 +1137,38 @@ inlined function frames agree across optimization levels.
   -- and the first row whose patterns are all wild matches. No value is
   tested twice on a way through, and where the rows name every
   constructor of a datatype the last one is what is left, untested
-  (decision D14). A column of strings written as constants, where it
-  names six or more, is split by all of them at once: the value is found
+  (decision D14). A column is split in one walk over its rows, each
+  constructor's or constant's rows found by its tag or value, the wild
+  rows going into every branch
+  ([plans/performance/big-adts.md](plans/performance/big-adts.md), M4); a
+  column with a constant made through a function (`_overload ... via`, an
+  `IntInf.int`) is split one constant at a time, by every row, since two
+  such constants that differ may still be one value. A column of strings
+  written as constants, where it names six or more, is split by all of
+  them at once: the value is found
   by its length (`string_size`, tests of `imm_eq`, halved by `int_lt` where
   there are many lengths), then compared with each string of that length,
   or, where they are eight or more, told apart by the character at the
   place they differ most (`string_sub`), and compared with the one left;
   the rows that name none are a join point the misses jump to
-  ([plans/performance.md](plans/performance.md), M5). Each rule's body is a `Join` whose parameters are its
-  variables, so that a body reached on several ways is not copied; the
-  leaves `Jump` to it. An exception's constructor may be another's under
+  ([plans/performance.md](plans/performance.md), M5). A column of ints,
+  chars or words written as constants, where it names 32 or more, is split
+  by all of them at once too: the value is found among them, sorted, by
+  halving with `int_lt`, `char_lt` or `word_lt` (unsigned) down to three
+  tests, each of a constant (`poly_eq`) or of a dense run of 32 or more --
+  as dense as `Lower` takes a `Switch`'s tags to be, from -2^30 to 2^30 - 1
+  (a word's from 0), what an immediate operand holds on every host --
+  which is a `Switch` of `Lambda`, a `Case` of the value in Mid and
+  `SWITCHINT` (a word's: `SWITCHWORD`) in the code
+  ([plans/performance/big-adts.md](plans/performance/big-adts.md), M9,
+  decision D4 C; F3 the words and the runs below 0). `word`, `Word8.word`,
+  `Word16.word` and `Word32.word` are words there; a word of 2^30 or more
+  is a constant of its own, and a `Word64.word`'s every constant (a box past
+  63 bits, which no table takes): they are found by halving only. A rule's body that several leaves reach is a `Join` whose
+  parameters are its variables, so that it is not copied, and those leaves
+  `Jump` to it; one that a single leaf reaches is in that leaf, its
+  variables bound there, so that no chain of a join point for each rule
+  reaches Simplify (big-adts D2 B). An exception's constructor may be another's under
   another name, so a row of another constructor is still tested where
   one matched.
 
@@ -1221,8 +1270,10 @@ does.
   them: identity first, in a wrapper small enough to be put where it is
   called, then in a worker the tags, then each field by its own type --
   `imm_eq`, `ptr_eq`, `string_eq`, the function of its type, or `poly_eq`
-  where the type is not known. Such a comparison is compiled code: the
-  limit of `--equality-work` on the runtime's walk does not stop it. A type
+  where the type is not known. Such a comparison is compiled code: the cap
+  of `--equality-work` on the runtime's walk does not stop it, and it walks
+  every path of a value whose parts are shared, which the runtime's walk does
+  not (docs/bytecode.md). A type
   of more than 256 nodes as a tree (`Simplify.eqBound`) has no function,
   and its `=` is `poly_eq`: a datatype whose constructor takes it at a
   bigger type, a non-uniform one, has a new type at each level, and
@@ -1334,9 +1385,18 @@ leaves implicit is explicit.
   point's; an `If` two blocks; a `Case` an `IfTag` for each arm, each in
   the else of the one before, but that three arms or more -- from the
   first, or from one after it -- are one `Switch` where the highest of
-  their tags is no more than about four times their number. A `Case` with
+  their tags is no more than about four times their number; from 32 arms,
+  one where it is no more than about eight times (its holes the
+  default's), and else a halving on the tag (`ConTag`, `int_lt`) down to
+  four tested in turn, the default one block the misses go to
+  ([plans/performance/big-adts.md](plans/performance/big-adts.md), M9,
+  decision D5 B). A `Case` with
   no default is where the value has its last arm's tag, where the others
-  are not.
+  are not. A `Case` of an int, a char or a word (its variable's type, as
+  `Lower` meets its binder, or a global's) is a `SwitchInt` (a word's: a
+  `SwitchWord`) where three values or more span less than about four times
+  their number from the lowest, from -2^30 (a char's and a word's from 0)
+  to 2^30 - 1, else a test of each value in turn (`imm_eq`).
   Every edge goes forward in the order of the blocks, but one: a function
   that calls itself in tail position, where no handler is pushed, is a
   loop -- its entry jumps to a head block whose parameters are the
@@ -1389,10 +1449,12 @@ only another of n, never through a closure. It costs 0.1 to 0.6% of a
 compile (plans/correctness/linting.md, E9).
 
 `LowLint` checks, after `lower` (what is defined on every way to a use by
-dominance, over a function's blocks cut at each push, a walk up the tree
-of dominators from each use, where a map of what is available, filtered at
-every join, cost blocks times variables: 26M instructions on HaMLet's Low
-against 234M; plans/correctness/linting.md, M2):
+dominance, over a function's blocks cut at each push, a climb of the tree
+of dominators from each use by jump pointers, in log n steps where a chain
+of n tests makes the tree n deep (plans/performance/big-adts.md, M8),
+where a map of what is available, filtered at every join, cost blocks
+times variables: 26M instructions on HaMLet's Low against 234M;
+plans/correctness/linting.md, M2):
 
 * **SSA:** every variable is defined once in its function and on every way
   to each of its uses; a handler's block sees only what was defined where
@@ -1457,6 +1519,14 @@ makes it says:
   was pushed; a datatype whose layout a functor's argument gives is left
   out.
 
+What it knows of the tags a value may have is a set -- of tags below 30,
+the bits of a word; else all of its datatype's but some, or some -- so
+that a test of one tag among n costs log n and not a copy of the rest,
+and a join keeps it only of the values read after the join, once a
+function has tested many (plans/performance/big-adts.md, M8: a chain of
+n tests, as a match of two columns makes at `-O0`, cost n^3 in time and
+memory).
+
 `--pass-stats` counts what it checked against a known shape and what it
 did not (`, N shaped, M unshaped`); `RUNE_SHAPES=1` runs it at every
 level, `0` at none.
@@ -1484,7 +1554,10 @@ middle end may ask of it):
   last use in the order of the blocks. An argument of a jump already in
   its parameter's local is not moved. The parameters are locals 0 to n-1;
   a known call is its arguments pushed and `CALLK`; a `Switch` is `SWITCH`
-  and its table of `JUMP`s, one for each tag below the highest it tests.
+  and its table of `JUMP`s, one for each tag below the highest it tests; a
+  `SwitchInt` is `SWITCHINT` (a `SwitchWord` `SWITCHWORD`), from the lowest
+  value it tests, an immediate that may be below 0, and its table, one for
+  each value up to the highest.
 * **Jumps:** the arguments of a jump are pushed and stored into the block's
   parameters from the last, so they move in parallel; a jump to the next
   block falls through, one to a block that only jumps on goes on, and one

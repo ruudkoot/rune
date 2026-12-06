@@ -1,0 +1,9 @@
+string 2097152 sizes 2097152 2097153 4194305 2097152 last ! tail pqr eq true false false cmp > true false poly true false sub pqr hash 598641394
+bytes 2097152 len 2097152 2097152 2097157 last 9 9 9 slice 7,7,7,7,7,7,9 chars 2097152 z eq true hash 58542300
+reals 2097152 len 2097152 ends 2 0.5 sum 524290.00
+pointers 2097152 len 2097152 2097155 sum 382612698 tail 2097148,2097149,2097150,2097151 last 3 3 0 veq false true found 2097151
+string 2097153 sizes 2097153 2097154 4194307 2097153 last ! tail qrs eq true false false cmp > true false poly true false sub qrs hash 557885632
+bytes 2097153 len 2097153 2097153 2097158 last 9 9 9 slice 7,7,7,7,7,7,9 chars 2097153 z eq true hash 814811240
+reals 2097153 len 2097153 ends 2 0.5 sum 524290.25
+pointers 2097153 len 2097153 2097156 sum 382612698 tail 2097149,2097150,2097151,2097152 last 3 3 0 veq false true found 2097152
+done

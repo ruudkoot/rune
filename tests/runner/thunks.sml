@@ -282,8 +282,12 @@ struct
 
   (* caf's top-level list let go: the live at the end (--stats), a
      collection at every allocation, the same at 1000 and 2000 under each
-     collector where the tables are taken, and more at 2000 where every
-     global is a root *)
+     collector where the tables are taken -- within less than a byte an
+     element, since the low-pause collector's live at the end holds what its
+     last cycle left floating, which moves by an object with what was
+     allocated before (24 bytes between the two since the built-in
+     exceptions are made as a program begins), where a CAF kept is a word an
+     element -- and more at 2000 where every global is a root *)
   fun cafLive (dir, name, vm, opts, rbc, n) =
     let
       val d = dir ^ "/live-" ^ name
@@ -308,8 +312,8 @@ struct
         in
           case (live "on" "auto" "1000", live "on" "auto" "2000", live "off" "off" "1000", live "off" "off" "2000") of
             (SOME x, SOME y, SOME u, SOME v) =>
-              (if x = y then ()
-               else fail (k, b ^ " " ^ w ^ ": keeps " ^ Int.toString ((y - x) div 1000) ^ " bytes an element of the CAF (live at the end "
+              (if Int.quot (y - x, 1000) = 0 then ()
+               else fail (k, b ^ " " ^ w ^ ": keeps " ^ Int.toString (Int.quot (y - x, 1000)) ^ " bytes an element of the CAF (live at the end "
                              ^ Int.toString x ^ " at 1000, " ^ Int.toString y ^ " at 2000)");
                if v > u then () else fail (k, b ^ " " ^ w ^ ": with every global a root, the live at the end grows no more ("
                                                ^ Int.toString u ^ " at 1000, " ^ Int.toString v ^ " at 2000): the test sees nothing"))

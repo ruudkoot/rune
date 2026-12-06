@@ -23,9 +23,69 @@ library unicode lib/unicode
   unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
   unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
 end
+library language/c lib/language/c
+  form header
+  export signature C_ANALYSIS
+  export signature C_CONST
+  export signature C_DECLARATOR
+  export signature C_ENUM_CONST
+  export signature C_EXPRESSION
+  export signature C_FILES
+  export signature C_INTEGER
+  export signature C_LAYOUT
+  export signature C_LEX
+  export signature C_PARSE
+  export signature C_PREPROCESS
+  export signature C_TYPE
+  export structure CAnalysis
+  export structure CConst
+  export structure CDeclarator
+  export structure CEnumConst
+  export structure CExpression
+  export structure CFiles
+  export structure CInteger
+  export structure CLayout
+  export structure CLex
+  export structure CParse
+  export structure CPreprocess
+  export structure CType
+  unit language/c:lex_sig.sml lib/language/c/lex_sig.sml ascii demand
+  unit language/c:lex.sml lib/language/c/lex.sml ascii demand
+  unit language/c:const_sig.sml lib/language/c/const_sig.sml ascii demand
+  unit language/c:const.sml lib/language/c/const.sml ascii demand
+  unit language/c:integer_sig.sml lib/language/c/integer_sig.sml ascii demand
+  unit language/c:integer.sml lib/language/c/integer.sml ascii demand
+  unit language/c:preprocess_sig.sml lib/language/c/preprocess_sig.sml ascii demand
+  unit language/c:preprocess.sml lib/language/c/preprocess.sml ascii demand
+  unit language/c:parse_sig.sml lib/language/c/parse_sig.sml ascii demand
+  unit language/c:parse.sml lib/language/c/parse.sml ascii demand
+  unit language/c:type_sig.sml lib/language/c/type_sig.sml ascii demand
+  unit language/c:type.sml lib/language/c/type.sml ascii demand
+  unit language/c:declarator_sig.sml lib/language/c/declarator_sig.sml ascii demand
+  unit language/c:declarator.sml lib/language/c/declarator.sml ascii demand
+  unit language/c:expression_sig.sml lib/language/c/expression_sig.sml ascii demand
+  unit language/c:expression.sml lib/language/c/expression.sml ascii demand
+  unit language/c:enum_const_sig.sml lib/language/c/enum_const_sig.sml ascii demand
+  unit language/c:enum_const.sml lib/language/c/enum_const.sml ascii demand
+  unit language/c:layout_sig.sml lib/language/c/layout_sig.sml ascii demand
+  unit language/c:layout.sml lib/language/c/layout.sml ascii demand
+  unit language/c:analysis_sig.sml lib/language/c/analysis_sig.sml ascii demand
+  unit language/c:analysis.sml lib/language/c/analysis.sml ascii demand
+  unit language/c:files_sig.sml lib/language/c/files_sig.sml ascii demand
+  unit language/c:files.sml lib/language/c/files.sml ascii demand
+end
+library language/cpp lib/language/cpp
+  form header
+  requires language/c
+  export signature CPP
+  export structure Cpp
+  unit language/cpp:cpp_sig.sml lib/language/cpp/cpp_sig.sml ascii demand
+  unit language/cpp:cpp.sml lib/language/cpp/cpp.sml ascii demand
+end
 library language/haskell lib/language/haskell
   form header
   requires unicode
+  requires language/cpp
   export signature CORE
   export signature CORE_GEN
   export signature CORE_INTERP
@@ -41,6 +101,7 @@ library language/haskell lib/language/haskell
   export signature HS_AST
   export signature HS_CHAR
   export signature HS_CLASSES
+  export signature HS_CPP
   export signature HS_DERIVE
   export signature HS_DESUGAR
   export signature HS_DS_CORE
@@ -85,6 +146,7 @@ library language/haskell lib/language/haskell
   export structure HsAst
   export structure HsChar
   export structure HsClasses
+  export structure HsCpp
   export structure HsDerive
   export structure HsDesugar
   export structure HsDsCore
@@ -124,6 +186,8 @@ library language/haskell lib/language/haskell
     unit language/haskell:token.sml lib/language/haskell/token.sml ascii demand
     unit language/haskell:literate_sig.sml lib/language/haskell/literate_sig.sml ascii demand
     unit language/haskell:literate.sml lib/language/haskell/literate.sml ascii demand
+    unit language/haskell:cpp_sig.sml lib/language/haskell/cpp_sig.sml ascii demand
+    unit language/haskell:cpp.sml lib/language/haskell/cpp.sml ascii demand
     unit language/haskell:language_sig.sml lib/language/haskell/language_sig.sml ascii demand
     unit language/haskell:language.sml lib/language/haskell/language.sml ascii demand
     unit language/haskell:library_names_sig.sml lib/language/haskell/library_names_sig.sml ascii demand
@@ -329,8 +393,10 @@ provenance
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
   input lib/unicode/library.build 339b3ce2dbb3bff56f65814d0445946d858df37560b70c03d028015893b75b8f
-  input lib/language/haskell/library.build b0226d15e8743016fbf9aa70fa49af855b914b12b46cb8538e8e550d6b35b627
-  input lib/language/haskell/syntax.build 9616676d266f71a6ace872361b0a6fea846ee57e41344d4dcdc5fb89c35837f5
+  input lib/language/c/library.build 6b927a80ff4aada901205fdfc956451c94a808e602ef286566038b7ea09040d8
+  input lib/language/cpp/library.build 73a89a55c18589750eaefa5c24d395ceeea79d1b722b27fe8a6041277ef344d4
+  input lib/language/haskell/library.build 6c75fbc542191e3c905922b3f56ad78bae1c2fdc8d964edef49869dbf6d1a6b2
+  input lib/language/haskell/syntax.build c11a7f04518bcfa1bfdbfb2fc7304eb765a9ba268008cfbee37e6c1cf6829e7f
   input lib/language/haskell/names.build 865f359abc0c0d488bf56afea3d97d8ed86edc3c53b7c39997433996a9119960
   input lib/language/haskell/types.build 13df92c0a6b5c865dcaa065fb1b66bfaa90fb492b51b563dc4b7648d0bdd5826
   input lib/language/haskell/core.build af9419b8663fcd975e48babc55f1620ab8ba15d2766b50c395429795d7d03eaf

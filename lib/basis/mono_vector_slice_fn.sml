@@ -55,7 +55,14 @@ struct
     in go 0 end
 
   fun vector (s : slice) = V.tabulate (length s, fn k => sub (s, k))
-  fun concat l = V.concat (List.map vector l)
+  (* "Size if the sum of the lengths is greater than maxLen": the lengths
+     summed first, so that nothing is copied for a result too long (with a
+     host's small maxLen, tests/basis copies 2^24 elements one at a time
+     otherwise) *)
+  fun concat l =
+    let fun check ([], _) = ()
+          | check (s :: rest, n) = if length s > V.maxLen - n then raise Size else check (rest, n + length s)
+    in check (l, 0); V.concat (List.map vector l) end
   fun mapi f (s : slice) = V.tabulate (length s, fn k => f (k, sub (s, k)))
   fun map f s = mapi (fn (_, x) => f x) s
 end

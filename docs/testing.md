@@ -67,9 +67,13 @@ compiled by `bin/rune` from its inventory, `tests/runner/*.sml`, and run on
 `bin/runevm`. Its tests are trees of commands: each runs as a process in a
 group of its own, in a directory of its own under the run's directory
 `tests/out/r/STAMP` or in the one it names, with its output and errors in
-files, its signals at their defaults, a timeout (TERM, then KILL) and a cap
-on its output. A test that ends and leaves processes behind fails with
-`LEAK`. The scheduler starts the jobs whose critical path is longest first,
+files, its signals at their defaults, a timeout (TERM, then KILL), a cap
+on its output and 16 GiB of address space, so that a test that grows
+without end stops there and not at the machine's memory (a soft limit,
+which a child may lower; none for a sanitizer's job, which reserves
+terabytes for its shadow and names `asan`, `msan`, `tsan` or `sanitize`
+in its command or environment; `lib/test/runner/supervisor.sml`). A test
+that ends and leaves processes behind fails with `LEAK`. The scheduler starts the jobs whose critical path is longest first,
 and the ones that failed last time before those; it fits them to the CPUs
 and memory of the machine (`-j`, `--mem`; by default its processors less
 its load, but at least half of them, and its available memory), keeps
@@ -341,7 +345,7 @@ A category means one of four things:
 | quarantine | `QUARANTINE`, with `until YYYY-MM-DD:` | the test runs, and its failure fails nothing until the date; after it the line is stale |
 
 The files stay where they are: `tests/opt-skip.txt`, `tests/windows-skip.txt`,
-`tests/portability-skip.txt`, `tests/external/mlton-skip.txt`,
+`tests/portability-skip.txt`, `tests/escape-skip.txt`, `tests/external/mlton-skip.txt`,
 `tests/lib/deviations.txt` and `tests/cross/deviations.txt` are in this
 format, and `make check` holds each to parse and to name programs that
 exist (`expectations/*`). `tests/cross/deviations.txt` is check-cross's
@@ -468,7 +472,9 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   E8 recorded on a probe among them. `hs2010-corpus/faults` (in `check`): the filter on planted text, the switch's
   two ways and a cabal file's `-optP` flags, and the filter before a fake GHC, which must see no Template Haskell, no
   `#include` and no ANN pragma. Nightly, `hs2010-corpus/filter` runs the filter over the trees and holds it to E8's
-  167, and `hs2010-corpus/vendored` holds the vendored programs to the trees' bytes.
+  167, `hs2010-corpus/vendored` holds the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples`
+  holds rhc's CPP to `ghc -cpp -E` line by line on E3's sixteen samples, but at the lines
+  `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
 
 A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 probes hugs`,
 `hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`;
@@ -566,6 +572,13 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   and `.typecheck-ok` beside a refused program that `--typecheck-only`
   accepts: a check takes a file as the module it holds, and only a compile
   asks that it be `Main` (the roadmap's D53; `prog.main.name`).
+  Every family that runs a program gives each of its runs on a VM its
+  `.vmargs`, and each on Core's interpreter, which takes no option of the
+  VM's, the depth they give: where they bound the VM's stack
+  (`--stack-size BYTES`), `--depth=` a twenty-fourth of BYTES, as deep as
+  the register VM's stack could go, a frame taking at least its header's
+  three words (`HsLang.depthOf`). So `std.eq.neither_loops`, an endless recursion its
+  `.vmargs` stop on the VM, stops on the interpreter too.
   Two programs of one name in a directory (a `.hs` beside a `.lhs`) are a
   failure of `hs/runner/programs`.
 * **Three directories.** `tests/hs/lang` holds the programs compiled and
@@ -1269,6 +1282,80 @@ the three programs of `tests/hs/lang` E3 found using one; a `LANGUAGE` or
 forbids), by the pragmas of two vendored files. rhc built so from the
 sources unedited must move none of those items.
 
+**The manifest** (nightly; the roadmap's M3, its standing part). `tests/hs/manifest.tsv` holds a line an item of
+what this tree's rhc says in 98 mode: each program of `tests/hs/lang` and `accept`'s canonical Core
+(`--desugar-only --dump-after=desugar --canonical-core`, `core/DIR/NAME`; of a module of `accept` that is no
+Main, six of them, its refusal), each refusal of `tests/hs/errors`
+(`errors/NAME`) and each of the four views of each file of `lang` and `accept` (`views/DIR/FILE/VIEW`), by its
+status and the hashes of its standard output and error (SHA-256, 16 hex digits, the tree's root read as `<root>`).
+The texts themselves, 180 MB of Core alone, are not kept (the lead's ruling of 2026-11-25). Core is rhc's own, so
+a change to Rune moves none of it [inferred]. `hs-standing/manifest/K-of-8` fails an item whose line is no longer
+the manifest's, naming the parts that moved and the commit that last wrote the manifest, so that `make check-hs98
+OLD=THAT` shows the texts; `hs-standing/manifest/@stale` fails a line that names no item. A commit that moves an
+item by a decision writes the manifest again, `make hs-manifest` (the shards, then `bin/rune-test hs-standing
+manifest-write`, which joins their lines), and names the decision. `hs-standing/manifest/@faults` holds the job to
+its work: rhc built with the mutant HM01 (a match's clauses tried last first) moves items of Core, and this tree's
+rhc none.
+
+### Haskell 2010's table and suites
+
+The haskell2010 roadmap's second table (its M1 and D38; `tests/runner/hsconformance.sml`, `tests/runner/hslang.sml`):
+`tests/hs2010/conformance.tsv` has a row for each clause of the Haskell 2010 Report, read with the four corrections
+of its sources that were never published, and is held to rhc's programs by the five rules of 98's table, each
+program by its own table. Its rows are E1's 5,259 (98's columns, and two more: `map98`, the rows of 98's a row comes
+from, and `delta`, `same`, `changed`, `new` or `removed-in-2010`), every one `Planned` as it lands, with these
+corrections: `lay.parseerror.doif` and `lay.parseerror.thensamecol` become `changed`, since DoAndIfThenElse accepts
+them (W8); `lex.qual.modname` is `removed-in-2010`, since 2010's modid is dotted; the four rows E1 made `changed` for
+an erratum of 98's alone are 98's again (`same`), since 98's errata are read onto 2010's identical text, the reading
+N18 on the 13 rows they touch; `dec.gen.sig.identical` has no test, since no function binding reaches 4.5.2's rule
+under relaxed groups; and the five rows of 98's chapter 23 leave the table (N21), each named in
+`HsConformance.edition2010`, so that it holds 5,254. Its errata are none, and its readings R1 to R54 and 98's later
+ones on the rows whose text 2010 keeps, and N1 to N25 of `tests/hs2010/readings.md`: E1's N1 to N21 and the
+sources' corrections N22 to N25. `tests/hs2010/deviations.tsv` holds 98's six deviations on rows 2010 keeps (98's
+two others, R1's and R9's, are 2010's text) and IEEE's `0 ** (-1)` against the corrected 6.4.3, pinned by
+`tests/hs2010/lang/std.pow.undefined.h2010_ieee`.
+
+The table also holds each row against 98's (`hs2010/conformance/table`): its delta is one of the four, each of
+its 98 rows is one of 98's, a `same` row is the 98 row of its id, and every row of 98's is some row's `map98` or
+one of a row that left. Its programs are those of `tests/hs2010/{lang,accept,errors}`, paths `lang/NAME`, and the
+programs of `tests/hs/{lang,accept,errors}` it shares, paths `hs/lang/NAME`: a program of `tests/hs` serves the
+2010 table when every row it names is a row of 2010's that its text keeps (not `removed-in-2010`), it imports no
+module of 98's library that 2010's renames or drops (all but Numeric: D38's (e)), and `tests/hs2010/unshared.tsv`
+does not name it; a line there says why a program stays 98's (one that 2010 refuses elsewhere, or no longer reaches
+its clause), and fails where its program would not be shared anyway. So E3's 21 programs that 2010 flips are all 98's: 19 name a row 2010 changes or removes, and two
+are named there, beside `errors/dec.gen.sig.identical`, which 2010 refuses for another clause. `hs2010/conformance/faults` plants each of the five rules' breaches in a private tree as 98's
+faults do, and those of a table beside 98's: a delta of no kind, a row from no row of 98's, a 98 row unmapped, a
+`same` row from another, a row that left back in it, a shared program of a row of another class, and stale and
+missing lines of `unshared.tsv`.
+
+The suites: `hs2010/...` compiles, runs and checks the programs of `tests/hs2010` with `bin/rhc
+--language=haskell2010` in the tiers of 98's, and `hs2010/shared/...` the programs of `tests/hs` the table shares,
+under the same flag, to the same siblings, their checks (`--typecheck-only`) in `make check` and their compiles and
+runs nightly, since `make check` runs them in 98 mode (D41). Every job of both is listed and pending until `bin/rhc
+--language=haskell2010 --typecheck-only` accepts a Main of `main` alone, which it does once the roadmap's M10 and M12
+give it a 2010 Prelude (M4 gave it the flag; the probe's answer is kept in `tests/out/hs2010-probe` while
+`bin/rhc.rbc` and `share/rhc/haskell2010` are as they were), and then while every row it names is `Planned` in the
+2010 table, as every row is until its program has run under 2010.
+
+**The generator** (`tools/generate/hs2010.sml`; `bin/rune-generate hs2010-programs --out DIR [--root ROOT]`). A 98
+program that imports a module of 98's library, or names a row that 2010 keeps under a renamed module (812 of the
+table's 905 changed rows: List's under Data.List and the like), is written again for `tests/hs2010`. Its imports
+are rewritten by the table's import map, the notes `rename A -> B` of its `how` column: `import A (xs)` becomes
+`import B as A (xs)`, so that the program's names, qualified or not, stay what they were; IO and System, which two
+notes each split, become an import of each of their 2010 modules, a list or a hiding list parted by what each
+exports by the table's rows `module M exports x`, side by side on the declaration's line, so that no later line of
+the program moves; CPUTime, Directory, Locale, Random and Time, which 2010 drops, leave the program out. Its rows
+become 2010's: the row of the same id where 2010 keeps it, else the renamed row that comes from it; a reading it
+pins stays where a row it names carries it, and `deviation` goes. Its siblings are copied with its path made the
+one it would have. A program that names a row 2010 removes, or changes beyond a rename, is left out, for its 2010
+program is written by hand; `DIR/skipped.tsv` says why of each, and `DIR/generated.tsv` what was written. Over this
+tree it writes 238 programs and leaves out 65. Its output runs only once the 2010 library has the modules (the
+roadmap's M12 and M13), so none of it lands yet; `hs2010/generate/tree` holds what it writes over this tree to the
+2010 table's rules where it would land, with no import left of a module 2010 renames or drops, and
+`hs2010/generate/faults` holds it to planted programs: a multi-line import list, a qualified import with an alias, a
+literate module, a split import with a list, with a hiding list and qualified, a dropped module, a removed row, a
+row changed beyond a rename, a name no 2010 module exports, and a program that needs nothing of 2010.
+
 ## rhc's Core
 
 rhc, the Haskell 98 compiler of the haskell98 roadmap
@@ -1562,7 +1649,13 @@ as without the store.
 **The output.** A program under `tests/` runs with `--checked` and its
 standard output is compared with its `.expected` sibling; `.args`,
 `.vmargs`, `.stdin` and `.exitcode` siblings fix the rest of the run
-(`tests/runner/langchecks.sml`, shared by local and Windows ways). This is the ordinary test. Each program is compiled
+(`tests/runner/langchecks.sml`, shared by local and Windows ways). A
+program's `.vmargs` may make it fail or stop early, but is never the only
+thing that bounds it: run without them (by a harness that does not read
+them, by hand), it still ends in modest memory -- `rt.gc_heap-exhausted`
+grows a list of 300,000 cells, which 1 MiB of heap does not hold,
+`rt.stack_limit` a recursion a million deep, which 1 MiB of stack does
+not. This is the ordinary test. Each program is compiled
 once by each compiler and run in every way (a VM and its options) that
 `make check` has, each run in a directory of its own; `bin/rune-test run
 --accept FILTER` writes what the selected tests printed into their
@@ -1790,6 +1883,87 @@ Their timed runs are each directory's `measure.sh`, alone on an idle
 machine and pinned to one core ([performance.md](performance.md); the
 READMEs of the two directories).
 
+## The scaling guard
+
+`scale/*` (`tests/runner/scale.sml`; `make check-scale` and `make
+scale-nightly`) holds the compiler to time linear in a datatype's
+constructors and a match's arms, stage by stage, by counts rather than
+times ([plans/performance/big-adts.md](plans/performance/big-adts.md), M1
+and D1). Its programs are `bin/rune-generate adt SHAPE N live`
+(`tools/generate/adt.sml`): fifteen shapes of a datatype of N
+constructors -- the declaration alone, a function naming each, the same of
+constructors of `int`, the inverses on N int and string constants,
+polymorphic `=`, the datatype in a signature and a functor, a two-column
+match, a list literal, a match missing its last arm, one naming every
+fifth, half nullary and half not, a functor's parameter with
+constructors of an abstract type, and a function of pairs whose first is a
+variable in every clause (`wildfirst`) -- each in its live form, whose value
+comes from the command line, so that no optimisation folds the match away
+before Lower and Registers.
+
+Each shape is compiled at 2,000 and at 8,000 on each path: the whole
+program at `-O0`, `-O1`, `-O2` and `-O1` without the decision trees
+(`notrees`), in units, at `--lint=2` at `-O1` and at `-O0` (`lint2`,
+`O0lint2`), loaded by the REPL (`repl`), and analysed by the language
+server's oracle (`lsp`: `tools/lsp/oracle.sml`, a cold check, a comment
+appended and its check, the comment taken away and its check), always
+without a store (`RUNE_CACHE` empty) and with no `RUNE_LINT` but the
+path's. A stage's instructions and bytes allocated come from
+`rune --pass-stats=count` ([ir.md](ir.md), *Options*), summed over the units
+where there are several; the REPL's from `runevm --count`, less an empty
+session's; the oracle's from each check's record. Each stage's two ratios,
+from 2,000 to 8,000, must stay under 6: a linear stage gives 3.2 to 4.6,
+an N log N one 4.73, a quadratic one 7 to 16. A stage of less than a
+million instructions and bytes at 8,000 is not held.
+
+rhc's shapes (`hs-fn`, `hs-case`, `hs-record` and `hs-eq`: E5's `fn`,
+`case`, `record` and `decl` deriving `Eq`, from `bin/rune-generate adt
+SHAPE N live --lang haskell`) are held on the stages rhc shares with rune,
+from Mid on ([plans/performance/big-adts.md](plans/performance/big-adts.md),
+M11): rhc's front end, which the haskell2010 campaign owns, gives the
+program's Mid (`rhc --dump-after=coretomid`), and `rune --read-mid
+--pass-stats=count` compiles it with the same passes at the same level,
+on the paths `O1` and `O2`, at 500 and 2,000, since rhc's front end takes
+minutes at 8,000 on -O1; `hs-fn` and `hs-case` on `O2` at 5,000 and
+20,000, where rhc's own Core simplifier stops inlining past its cap
+(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`) and the
+shared Simplify grows by 9.6, listed until the haskell2010 campaign takes
+the cap's term out. Their smoke compiles each at 50 and holds rune's
+bytecode of the Mid to printing what rhc's own bytecode prints.
+
+`tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
+path, stage and the milestone of the roadmap that fixes it -- and, as the
+stage `fails`, a path whose compile at 8,000 stops on a budget (given 900
+seconds, past which it counts as stopped). A shape
+and path none of whose stages is listed is in `make check`, its whole
+count held too; the rest are in the tier `nightly`, which holds their
+other stages and fails where a listed stage no longer grows, so that a
+milestone takes out the lines of what it fixed. A job prints each stage's
+counts at 8,000 and its ratios. The nightly also compiles every shape at
+100,000 -- 65,536 where every constructor carries an argument, as many as
+the bytecode's tags hold -- with a stack of 64 MiB (`--stack-size`), and
+runs it; a shape listed as `SHAPE big all MILESTONE` is expected to fail
+there until then, and is not run. `make check` also compiles every shape
+at 50 on every path, and runs what it makes, which holds the guard's
+machinery to working (`scale/SHAPE/smoke`), and `scale/tags` compiles `fn`
+and `args` at 70,001 at `-O0`: `fn`, whose nullary constructors' tags pass
+65,535, compiles and runs, and `args`, of more constructors with an
+argument than an object's header tells apart, is refused once, where its
+datatype is declared, where the loaders would refuse the program
+([plans/performance/big-adts.md](plans/performance/big-adts.md), defect 1
+and D10).
+
+A change that must leave what the compiler makes as it was -- each fix of
+the roadmap's milestones but those that change it on purpose -- holds it so
+with `bin/rune-test gate COMPILER.rbc OUT` (`tests/runner/gate.sml`): run
+with the parent commit's compiler and with the changed one, in the same
+tree, it records the bytecode, exit status and
+diagnostics of every compile of `tests/lang`, `tests/errors`, the Basis
+Library suite, `tests/ir` (at `--lint=3`) and the other directories of
+programs, the unit files of the programs with a datatype compiled in units,
+and the bootstrap's, at lint 0 and 2 and in units; the two files must be
+the same (`cmp`).
+
 ## An instrumented VM
 
 A build that changes what the VM does per object, for an experiment, keeps
@@ -1913,6 +2087,181 @@ without one, and reports the most live data a collection completed with
 (the copier: 255 and 512 MiB, where D1 asks for 768 MiB and 1.5 GiB);
 `--latency` adds the latency window at its 32-bit size, 50,000 messages.
 About half a minute.
+
+## The air-gap kit
+
+The kit is the test of what this machine cannot hold: strings past 4 GiB, arrays past 2^32 elements, byte arrays of
+a terabyte, and `Size` at those sizes ([plans/lifting-limits.md](plans/lifting-limits.md), E8 and M9). It is
+carried to the owner's air-gapped machine (Linux x86-64, 1.5 TB of RAM, RHEL 9.8 with glibc 2.34) as one tarball,
+run there with one command, and reports one line that the owner retypes. Its sources are `tools/airgap/`:
+
+| File | What it is |
+|---|---|
+| `big.sml` | the cases: one program, `big CASE SIZES`, which prints one line (`OK`, `SKIP`, `NO`, `EXN`) |
+| `run.sh` | the runner, POSIX sh, since the machine the kit goes to has `/bin/sh` and nothing of Rune's but the kit (the shell scripts' inventory, `tests/runner/migration.tsv`, keeps it as an installer under test): each case on each engine as its own process, under `ulimit -v`, `--heap-limit` and `timeout`, then the summary line |
+| `kit.sml` | the kit's tool, which the Makefile compiles into `build/airgap/kit.rbc`: `make` lays out the tarball, the Linux x86-64 part of `make dist`'s archive (`runtime/x86_64/runevm`, `lib/rune/rune.rbc`, `lib/basis`), `runevm-stack`, the case program in both bytecodes and as runeopt's native program, its source, and the manifest `KIT` (the digest of every file); `test` is `make test-airgap-kit`; `check-line` says whether a retyped summary line's two check characters match it |
+| `expected` | the line `make test-airgap-kit` expects |
+| `README.md` | the kit's instructions, shipped in it: the cases, the options, the codes of the summary |
+
+`make airgap-kit` writes `dist/rune-big-<version>.tar.gz` (about 3 MB), and `make test-airgap-kit` makes it, runs it
+here at 1/1024 of its sizes believing 4 GiB free (`run.sh --scale 1024 --mem-gb 4`), and holds its summary line,
+without the commit and the check characters, to the first line of `tools/airgap/expected` that is not a comment.
+That line is what the tree gives today: the cases that fail at today's limits are expected to fail, each with the
+milestone that changes it written above the line. A change that moves a case changes the line in the same commit,
+and says which cases moved; with the lifting-limits roadmap implemented it is `s1024 m4 49/49 F:- S:B02i:P` (B02
+tries each maxLen itself, above the 1.8 GiB it is given at that scale, and skips).
+
+Each case checks the maxLen it is about against its full-size target before it makes anything (`NO cap`, code `c`),
+so its verdict is the same at every scale: a build whose caps are below the targets fails there here, and one that
+lifted them can be tried at 1/1024. `run.sh --ignore-caps` drops that check, to try the cases themselves on
+today's caps. The cases write and read at the indices around 2^32 with values that differ between i and i mod 2^32,
+so a length or an index narrowed to 32 bits gives a wrong answer (`w`) rather than a pass. A pointer array past 2^32
+elements needs 40 GiB, so B07 and B11 run past 2^32 only on the owner's machine.
+
+The engines: `i` the register VM's interpreter (`runevm --jit=off`), `j` and `o` its JIT's tiers (`--jit=all`, every
+function compiled at load, and `--jit-tier=2`), `s` the stack VM, `n` runeopt's native program, made when the kit
+is made, since the machine it goes to has no C compiler. Every binary in the kit needs at most glibc 2.34
+(`runtime/sys/glibc_floor.h`; [building.md](building.md), *Distribution*): `kit.sml` refuses one that needs
+more and names the symbols. The VMs link `libgmp.so.10` (`AIRGAP_VM=bin/dist/runevm` links GMP in) and
+`libffi.so.8`, as the native program does; RHEL 9 has both.
+
+### Validating on the 1.5 TB machine
+
+Everything the lifting-limits roadmap says about objects larger than this machine holds stays unmeasured until the
+kit has run on the owner's machine. The kit tests objects to 2^46 bytes: `String.maxSize` and the byte arrays'
+`maxLen` are 2^46 - 8, `Array.maxLen`, `Vector.maxLen` and `RealArray.maxLen` 2^43 - 1 (B00 prints them), lengths past
+2^32 - 1 take the escape, and an image refuses an object that took it. It is run once from the master the
+roadmap's milestones landed on, and again whenever a later change touches them.
+
+**Before it is carried.**
+1. Make the kit from that master: `make airgap-kit` (about 3 MB). It stops if a binary needs a glibc newer than 2.34
+   and names the symbols.
+2. Run it here first: `make test-airgap-kit`, which must pass with the line of `tools/airgap/expected`,
+   `s1024 m4 49/49 F:- S:B02i:P`. B10's string does not take the escape at 1/1024, so it is saved and restored
+   there; `N:B10*:r` appears at full scale. Any other line is a bug to fix before the trip: the kit cannot be
+   debugged there.
+3. Check `KIT` in the tarball: its line `glibc-needs` says 2.34 or less.
+
+**What to carry:** one file, `rune-big-<version>.tar.gz`, on any medium. Nothing is built or installed there, and
+nothing needs the network or root.
+
+**What the owner checks first, on the machine:**
+
+```
+ldd --version | head -n 1                          # ldd (GNU libc) 2.34: at least KIT's glibc-needs
+grep -E '^(MemTotal|MemAvailable|SwapTotal):' /proc/meminfo
+df -h ~                                            # at least 10 GB free where the kit is unpacked
+ulimit -v                                          # unlimited
+cat /proc/sys/vm/overcommit_memory                 # 0 (the default) or 1
+cat /sys/kernel/mm/transparent_hugepage/enabled    # whatever it is: written down, not changed
+cat /proc/sys/vm/max_map_count
+ls /usr/bin/timeout /usr/bin/sha256sum
+```
+
+and, once the kit is unpacked (below), in its directory:
+
+```
+ldd rune/runtime/x86_64/runevm rune/runtime/x86_64/runevm-stack progs/big-native | grep 'not found'   # prints nothing
+```
+
+- `MemAvailable` with the machine idle decides what runs. Each case's heap limit is what its program holds at its
+  peak, an eighth more and a GiB (`run.sh`, `plan`), and a case whose limit exceeds `MemAvailable` is skipped (`M`):
+  B09 (1 TiB) needs 1,299,871,852,133 bytes, so `m` of 1,211 or more in the line; B11 113.5 GiB; B08 and B06 78 and
+  76.6 GiB; B07 39.7 GiB; B05 15.4 GiB; B12 12.7 GiB; B10 10.5 GiB.
+- The disk: B10 asks for 5.4 GB free in `work/` before it saves (its image is then refused at full scale, so
+  nothing is written), and B12 makes a 4 GiB sparse file there.
+- `ulimit -v` must be `unlimited` or large: run.sh never asks for more than the shell has, so a limit of, say,
+  100 GB refuses B09's and B11's mappings, which raise `Size` (`z`).
+- `vm.overcommit_memory`: Rune reserves its mappings with `MAP_NORESERVE` (`runtime/sys/sys_posix.c`, `map_rw`),
+  which mode 2 (strict) ignores: then every mapping counts against `CommitLimit` (swap and half the RAM by default),
+  and B09 is refused (`z`). Mode 2 needs root to change (`sysctl vm.overcommit_memory=0`); if it stays, B09's `z` is
+  read so.
+- Transparent huge pages change how fast the first touch of a huge object is, not what the cases compute; the
+  setting is recorded, not changed.
+- `vm.max_map_count` (65530 by default): each chunk is a mapping of its own, and the kernel merges neighbours only
+  where it can; a run with hundreds of thousands of chunks might reach it. B07 and B11 make the most; a failure
+  there with `m` or `z` and this count at its default is the first suspect.
+- No compiler, no network, no root: `timeout` and `sha256sum` are coreutils, which RHEL 9 installs; the `ldd` line
+  shows that every binary of the kit finds its libraries.
+
+run.sh writes all of these into `work/run.log` itself.
+
+**The commands there:**
+
+```
+mkdir -p ~/rune-big && cd ~/rune-big
+tar xzf /media/usb/rune-big-VERSION.tar.gz
+cd rune-big-VERSION
+sed -n 's/^glibc-needs //p' KIT                    # 2.34 or less
+sh run.sh --only B00,B01                           # a few seconds: every engine starts and B01 passes
+sh run.sh 2>&1 | tee screen.txt                    # the run: about an hour
+```
+
+Run it on an otherwise idle machine, as an ordinary user. An abort, a crash or a hang ends one case and the run
+goes on; nothing needs watching. If B09 is skipped with `M`, free memory and run `sh run.sh --only B09` alone.
+
+**How long it takes:** the whole kit at 1/94 of its sizes (`--scale 94`, the largest at which B09 fits 14 GiB) took
+39 s on the development machine, B09's 11.7 GB byte array the longest at 17 s. Scaled to full size that is about an
+hour: B09 about 27 minutes, B11 about 5, B07 and B08 2 to 3 an engine, the rest under a minute; B02 skips at once,
+every maxLen being far above 70% of memory. The timeouts allow about four times these (B09 4,600 s, B11 1,300 s,
+B07 640 s, B10 396 s); every case at its timeout would be about ten hours.
+
+**What to send back:** the last line, retyped exactly. With every case passing and B09 run it is
+
+```
+RUNE-BIG VERSION s1 mNNNN 49/49 F:- S:B02i:P N:B10*:r #cc
+```
+
+for example `RUNE-BIG f86b0468f s1 m1348 49/49 F:- S:B02i:P N:B10*:r #n6`: 59 characters. B02 skips (`P`) at full
+scale, and B10 passes by refusing its image cleanly (`r`). With less than 1,211 GiB available B09 is skipped too:
+`RUNE-BIG f86b0468f s1 m1100 48/48 F:- S:B02i:P,B09i:M N:B10*:r #wy`. Each failing group adds about 9 characters, as
+in `RUNE-BIG f86b0468f s1 m1348 48/49 F:B07n:w S:B02i:P N:B10*:r #pj`. On a second message, if asked: the three
+lines of one case from the log, `grep -A3 '== B07n' work/run.log`.
+
+**How it is read:**
+1. Check the line, in the tree after `make airgap-kit`: `bin/runevm build/airgap/kit.rbc check-line 'THE LINE'`
+   (`check ok: n6`, or `check differs: ...`; the two characters after `#` are each byte times its place, mod 1296,
+   in base 36). A mismatch means a slip in copying: ask again before reading anything.
+2. Check the run: the version is the kit's; `s1`, a full-scale run; `m` 1,211 or more for B09 to have run (1,210
+   may or may not); no `K:` (no file of the kit changed); `N:B10*:r` present.
+3. Read the failures (`F:case engines:code`; `*` is every engine the case ran on). Each is a regression in the
+   milestone of the lifting-limits roadmap named:
+
+| Code | Means | Where to look |
+|---|---|---|
+| `c` | a maxLen is below the case's full-size target | the caps: `rt_max_length` (M5), the escape's 2^46 (M6) |
+| `w` | a wrong answer: an index or offset past 2^32 wrapped, an equality wrong, a value lost | B05, B11, B12: a length narrowed to 32 bits (M6); B07: the cards of high indices (M4) or a field index (M6); B10: an image that took an escaped object (M6) |
+| `z` | `Size` where none was expected, or not `Size` where it was | B05-B12: a cap below the maxLen, or a mapping the system refused (`ulimit -v`, overcommit mode 2); B03, B04: the synchronous `Size` (M3) |
+| `e` | another exception | the log's stdout line names it |
+| `h`, `m` | the VM stopped at the heap limit, or out of memory (status 2) | a request the synchronous `Size` does not cover: a collector's table, a table that grew with the object (M4) |
+| `q` | the equality budget or worklist (status 2) | removed by M1: a regression |
+| `o`, `f`, `a` | stack overflow, a fatal error (a VM bug), another status 2 | the log's stderr lines |
+| `k` | killed by a signal: a crash, or the kernel's OOM killer | a heap or address-space limit too high for the machine, or a crash past 2^32 |
+| `t` | the timeout | a pass in proportion to an object's size where there should be none |
+
+   Skips (`S:`): `M` memory (B09 below 1,211 GiB), `D` disk, `E` an engine that cannot start there (glibc, a missing
+   library: the `ldd` line above), `P` nothing the case could try (B02 at full scale, always). Notes (`N:`):
+   `B10*:r`, B10 passed by refusing the image cleanly.
+4. Each case that passed turns the claims it covers from inferred into measured, with the kit's version; each
+   failure is a defect against the milestone the table names, and the kit is run there again after its fix. The
+   line is recorded in the roadmap's *At the close*.
+
+### Huge objects here: `make check-big`
+
+`make check-big` (`tests/big/check-big.sml`; the lifting-limits roadmap's M5, M6) runs the kit's cases at the
+largest scale this machine holds, outside `make check`: it wants 16 GiB free (`CHECK_BIG_MEM_GB`) and most of an
+hour. It makes the kit, unpacks it under `build/check-big`, and runs `run.sh` in rounds, every case under its own
+plan and with its caps checked: at full size B05's string of 2^32 + 16 bytes, B10's image of one (refused: an image
+holds no object of the length escape) and B12's file of 2^32 + 10 bytes read whole; B06's and B09's byte arrays of
+2^33 bytes (1/8, 1/128), the escape's too; B07's pointer array (young values stored at high indices across minor
+and major collections) at 1/4, B08's reals at 1/8, B11's vectors at 1/16, every engine each case has. B00, B01
+(every `maxLen + 1` raises `Size`), B03, B04 and B13 run at full scale; B02, objects of exactly a maxLen, wants a
+machine of 2^46 bytes. Then the 32-bit VMs, `bin/runevm32` and `bin/runevm-stack32`, run
+`tests/big/longest32.sml`: a byte array of `Word8Array.maxLen` (2,147,418,104 bytes) at start, and `Size` for a
+second while it lives, which no 32-bit address space holds. Each case runs alone under `ulimit -v`,
+`--heap-limit` and a timeout of its own, as `run.sh` plans them, and not under the test runner, whose address-space
+limit would refuse these sizes. A round passes with no failure (`F:-`) and at least one case run; a case the
+machine's memory or disk cannot hold is skipped and said. The summary is `build/check-big/summary.txt`.
 
 ## Windows text boundaries
 

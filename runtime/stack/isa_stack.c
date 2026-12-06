@@ -8,7 +8,7 @@
 #include "opcodes.h"
 
 const uint32_t isa_fingerprint = STACK_ISA_FINGERPRINT;
-const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 16 isa " STACK_ISA_FINGERPRINT_HEX;
+const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 17 isa " STACK_ISA_FINGERPRINT_HEX;
 
 /* byte length of an instruction, or 0 for an invalid opcode */
 static inline int instr_length(uint8_t op) {
@@ -166,7 +166,9 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
             case OPND_CONSTANT: bad = v < 0 || (uint32_t)v >= p->nconsts; break;
             case OPND_STRING_CONSTANT: bad = v < 0 || (uint32_t)v >= p->nconsts || !val_is(p->consts[v], T_PTR); break;
             case OPND_IMMEDIATE: break;
-            case OPND_TAG: bad = v < 0 || v > 65535; break;
+            /* one an object's header holds, but a nullary constructor's,
+               an immediate, in CON0 and JUMPIFNOTTAG (runtime/value.h) */
+            case OPND_TAG: bad = v < 0 || v > (op == OP_CON0 || op == OP_JUMPIFNOTTAG ? TAG_IMM_MAX : TAG_BOXED_MAX); break;
             case OPND_LOCAL: bad = v < 0 || (uint32_t)v >= p->funcs[fi].nlocals; break;
             case OPND_ENV_SLOT: bad = v < 0; break;
             case OPND_GLOBAL: bad = v < 0 || (uint32_t)v >= p->nglobals; break;
@@ -210,7 +212,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
                 uint32_t e = pc + (uint32_t)len + 5 * k;
                 bad = !starts[e - base] || p->code[e] != OP_JUMP;
             }
-            if (bad || !starts[end - base]) { free(starts); snprintf(err, errlen, "bad SWITCH table at %u", pc); return NULL; }
+            if (bad || !starts[end - base]) { free(starts); snprintf(err, errlen, "bad %s table at %u", op_names[op], pc); return NULL; }
         }
         for (int k = 0; k < op_nargs[op]; k++)
             if (op_kinds[op][k] == OPND_LABEL || op_kinds[op][k] == OPND_HANDLER_LABEL) {
@@ -373,7 +375,7 @@ static void apply_table(VM *vm) {
     vm->apply_return = UINT32_MAX;
     if (kmax && rmax) {
         vm->apply_stubs = malloc((size_t)kmax * rmax * sizeof(uint32_t));
-        if (!vm->apply_stubs) vm_fatal(vm, "out of memory");
+        if (!vm->apply_stubs) vm_limit(vm, "out of memory (apply stubs)");
         for (size_t i = 0; i < (size_t)kmax * rmax; i++) vm->apply_stubs[i] = UINT32_MAX;
     }
     for (uint32_t f = 0; f < p->nfuncs; f++) {

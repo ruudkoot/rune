@@ -86,6 +86,34 @@ struct
         else if late (#name p) then ["nightly"]
         else ["check"] @ (if kind = "lang/register" then ["quick"] else [])
 
+  (* A program's .vmargs, its words (Lang's header): the options of each
+     of its runs on a VM, in every family that runs it *)
+  fun vmargsOf (p : Lang.program) =
+    let val file = fromRoot (#base p ^ ".vmargs")
+    in if exists file then String.tokens Char.isSpace (read file) else [] end
+
+  (* The bound they give its runs on Core's interpreter, `bin/rhc FILE`,
+     which takes no option of the VM's: where they bound the VM's stack
+     (`--stack-size BYTES`, the last of them), `--depth=` BYTES / 24, the
+     interpreter's stack no deeper than the register VM's could go, a frame
+     taking at least its header's three words (runtime/register/regvm.h,
+     REG_HEADER); where they do not, nothing, and rhc's own bound of
+     10,000,000. So a program its .vmargs alone stop on the VM,
+     tests/hs/lang/std.eq.neither_loops (ruling 58's endless recursion, a
+     stack overflow at its 16 MiB), stops on the interpreter too, a bottom
+     past the depth (699,050) in 7 s and 500 MiB, where rhc's own bound took
+     80 s and 6.4 GiB *)
+  fun depthOf (p : Lang.program) =
+    let
+      fun last (_, "--stack-size" :: n :: rest) = last (Int.fromString n, rest)
+        | last (prev, _ :: rest) = last (prev, rest)
+        | last (prev, []) = prev
+    in
+      case last (NONE, vmargsOf p) of
+        SOME bytes => ["--depth=" ^ Int.toString (Int.max (1, bytes div 24))]
+      | NONE => []
+    end
+
   (* RUNE_HS_RHC_FLAGS: options every compile of the suite takes, before
      its own, none where it is unset: `-O2` runs the suite at the level of
      the Core simplifier and Sestoft's trees (D34) on both bytecodes *)
@@ -112,6 +140,46 @@ struct
      needs = fn (n : string) => Test.requires (["rhc"] @ (if String.isSubstring ".err.perm" n then ["unprivileged"] else [])),
      wayNeeds = fn _ => fn t => t,
      selected = fn _ => fn _ => true, pending = HsConformance.pending, programTags = tiers}
+
+  (* ---- the 2010 suites (the haskell2010 roadmap's M1, D38 and D41): the
+     programs of tests/hs2010, group hs2010, and those of tests/hs that the
+     2010 table shares by clause id (HsConformance.shared2010), group
+     hs2010/shared, each compiled, checked and run by rhc with
+     --language=haskell2010 to the same siblings. Every job is listed and
+     pending until bin/rhc checks a 2010 Main (M10 and M12 give it a 2010
+     Prelude), and then while the rows it tests are Planned in
+     tests/hs2010/conformance.tsv
+     (HsConformance.pending2010). tests/hs2010's programs take the tiers of
+     98's; a shared program is checked (--typecheck-only) in make check and
+     compiled and run nightly, since make check runs it in 98 mode (D41) *)
+  val rhc2010 = "bin/rhc --language=haskell2010"
+  val covers2010 = ["covers:tests/hs2010/*", "covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*",
+                    "covers:rhc.build", "covers:rhc.plan"]
+  fun sharedTiers kind (_ : Lang.program) =
+    if kind = "accept" orelse String.isSuffix "/typecheck" kind then ["check"] else ["nightly"]
+  fun suite2010 (group, base, covers, selected, programTags) : Lang.suite =
+    {group = group, lang = base ^ "/lang", errors = base ^ "/errors", accept = SOME (base ^ "/accept"),
+     suffixes = suffixes, mains = mains,
+     compilers = [("stack", rhc2010 ^ rhcFlags ^ " --target=stack", "hs"), ("register", rhc2010 ^ rhcFlags, "hs")],
+     errorCompilers = [("register", rhc2010, "hs")],
+     ways = rhcWays,
+     out = fn compiler => "\"$RUNE_TEST_RUN\"/" ^ group ^ "/c/" ^ compiler,
+     binary = fn name => name ^ "/prog.rbc", scratch = group ^ "/",
+     writer = "register", writerWay = "register",
+     typecheck = SOME (rhc2010 ^ " --typecheck-only"), stackDone = false, covers = covers,
+     compileTags = ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
+     wayTags = fn (w : Lang.way) => ["hs"],
+     needs = fn (n : string) => Test.requires (["rhc"] @ (if String.isSubstring ".err.perm" n then ["unprivileged"] else [])),
+     wayNeeds = fn _ => fn t => t,
+     selected = selected, pending = HsConformance.pending2010, programTags = programTags}
+  val rhcOwn2010 = suite2010 ("hs2010", "tests/hs2010", covers2010, fn _ => fn _ => true, tiers)
+  val rhcShared2010 =
+    suite2010 ("hs2010/shared", "tests/hs", covers @ covers2010,
+               fn kind => fn name =>
+                 case List.find (fn (p : Lang.program) => #name p = name) (HsConformance.programsIn ("tests/hs/" ^ kind)) of
+                   SOME p => HsConformance.shared2010 kind p
+                 | NONE => false,
+               sharedTiers)
 
   val capabilities =
     [{name = "rhc", probe = "test -x bin/rhc", hint = "run: make bin/rhc (rhc.build; docs/testing.md, rhc's tests)"},
@@ -412,6 +480,8 @@ struct
   fun tree () =
     Test.describe ""
       [Lang.tree rhc,
+       Lang.tree rhcOwn2010,
+       Lang.tree rhcShared2010,
        Test.requires ["rhc"] (tagged (["nightly", "hs"] @ covers)
                                 (Test.describe "hs/jit" (List.map jit (Lang.programsOf (#lang rhc, suffixes, mains))))),
        Test.requires ["rhc", "jit"]

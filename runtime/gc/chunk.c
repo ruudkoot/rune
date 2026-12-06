@@ -11,46 +11,73 @@ static void out_of_memory(void) {
     exit(2);
 }
 
-/* Object ownership is recovered by masking its header to CHUNK_SIZE.
-   Tables proportional to a very large mapping must not push that header
-   into a later chunk. Keep the barrier's cards and dirty bytes in front;
-   put the other tables after the usable payload in those mappings. The
-   barrier's fixed card offset and dirty_at stay the same. */
-static size_t payload_start(size_t size) {
-    if (CHUNK_PAYLOAD(size) < CHUNK_SIZE) return CHUNK_PAYLOAD(size);
-    size_t prefix = (GC_CARDS + (size >> GC_CARD_SHIFT) + (size >> GC_BLOCK_SHIFT) + 4095) & ~(size_t)4095;
-    if (prefix >= CHUNK_SIZE) out_of_memory();
-    return prefix;
+/* A chunk of CHUNK_SIZE, its tables in front of its payload (gc.h), for
+   its first use: the system's memory is zero, so its tables are clear */
+static void chunk_layout(Chunk *c) {
+    c->size = CHUNK_SIZE;
+    c->huge = 0;
+    c->dirty_any = 0;
+    c->payload = (uint32_t)CHUNK_PAYLOAD(CHUNK_SIZE);
+    c->capacity = CHUNK_ROOM;
+    c->cards_at = GC_CARDS;
+    c->dirty_at = GC_CARDS + (CHUNK_SIZE >> GC_CARD_SHIFT);
+    c->cross_at = (uint32_t)(c->dirty_at + (CHUNK_SIZE >> GC_BLOCK_SHIFT));
+    c->units_at = (uint32_t)(c->cross_at + 2 * (CHUNK_SIZE >> GC_CARD_SHIFT));
+    c->marks_at = (uint32_t)(c->units_at + 2 * (CHUNK_SIZE >> GC_UNIT_SHIFT));
+    c->bits_at = (uint32_t)((c->marks_at + (CHUNK_SIZE >> GC_UNIT_SHIFT) + 7) & ~(size_t)7);
+    c->lines_at = (uint32_t)(c->bits_at + (CHUNK_SIZE >> 6));
+    c->blocks_at = (uint32_t)(c->lines_at + (CHUNK_SIZE >> IX_LINE_SHIFT));
 }
 
-static size_t payload_room(size_t size) {
-    size_t prefix = payload_start(size);
-    if (CHUNK_PAYLOAD(size) < CHUNK_SIZE) return size - prefix;
-    /* Eight bytes cover the alignment before the object-start bitmap. */
-    size_t tail = 2 * (size >> GC_CARD_SHIFT) + 3 * (size >> GC_UNIT_SHIFT) + 8
-                + 2 * (size >> 6) + 8 * (size >> IX_BLOCK_SHIFT);
-    if (tail > size || ((size - tail) & ~(size_t)4095) < prefix) out_of_memory();
-    return ((size - tail) & ~(size_t)4095) - prefix;
+/* A huge chunk's tables after its object, 4 KiB-rounded: a card for every
+   512 bytes of the mapping and a dirty byte for every 32 KiB, where its
+   object has fields; none where it has not */
+static size_t huge_tables(size_t size, int fields) {
+    return fields ? ((size >> GC_CARD_SHIFT) + (size >> GC_BLOCK_SHIFT) + 4095) & ~(size_t)4095 : 0;
 }
 
-/* the header and tables of a chunk of size bytes, for its first use (the
-   system's memory is zero, so its tables are clear) */
-static void chunk_layout(Chunk *c, size_t size) {
-    if (size > UINT32_MAX) out_of_memory();   /* table offsets have 32 bits */
+/* The size of the chunk an object of bytes is put in: CHUNK_SIZE, or, for
+   one of more than half a chunk, a huge chunk of its own (gc.h), as large
+   as its header page, the object and its tables need, by 64 KiB (Windows'
+   granule), aligned as a chunk is so that its pointer masks to it -- an
+   object of more than half a chunk would leave the rest of a whole one
+   unused (D5). 0 where it is larger than HUGE_MOST, which no chunk holds.
+   Worked out from the size alone, so that a request can be refused before
+   anything is done (vm_try_alloc). */
+size_t chunk_size_for(size_t bytes, int fields) {
+    if (bytes <= CHUNK_ROOM / 2) return CHUNK_SIZE;
+    if (bytes > HUGE_MOST) return 0;
+    const size_t grain = (size_t)64 << 10;
+    size_t least = HUGE_PAYLOAD + ((bytes + 4095) & ~(size_t)4095);
+    /* the tables take 65 parts in 32768 of the whole, and their rounding;
+       from a little above that, so that the search is a step or two */
+    size_t size = (least + (fields ? least / 503 + 4096 : 0) + grain - 1) & ~(grain - 1);
+    while (least + huge_tables(size, fields) > size) size += grain;
+    return size;
+}
+
+/* A huge chunk of size bytes, for its first use: its header page, with a
+   unit map of one entry and its mark (los.c); its object's room; and after
+   it, where fields, its cards and dirty bytes */
+static void huge_layout(Chunk *c, size_t size, int fields) {
     c->size = size;
-    c->payload = (uint32_t)payload_start(size);
-    c->capacity = payload_room(size);
-    c->dirty_at = (uint32_t)(GC_CARDS + (size >> GC_CARD_SHIFT));
-    c->cross_at = (uint32_t)(CHUNK_PAYLOAD(size) < CHUNK_SIZE
-        ? c->dirty_at + (size >> GC_BLOCK_SHIFT) : c->payload + c->capacity);
-    c->units_at = (uint32_t)(c->cross_at + 2 * (size >> GC_CARD_SHIFT));
-    c->marks_at = (uint32_t)(c->units_at + 2 * (size >> GC_UNIT_SHIFT));
-    c->bits_at = (uint32_t)((c->marks_at + (size >> GC_UNIT_SHIFT) + 7) & ~(size_t)7);
-    c->lines_at = (uint32_t)(c->bits_at + (size >> 6));
-    c->blocks_at = (uint32_t)(c->lines_at + (size >> IX_LINE_SHIFT));
+    c->huge = 1;
+    c->dirty_any = 0;
+    c->payload = (uint32_t)HUGE_PAYLOAD;
+    c->capacity = size - HUGE_PAYLOAD - huge_tables(size, fields);
+    /* no barrier marks a card of a chunk whose object has no fields, nor of
+       a nursery: its tables' offsets are never read */
+    c->cards_at = fields ? HUGE_PAYLOAD + c->capacity : 0;
+    c->dirty_at = fields ? c->cards_at + (size >> GC_CARD_SHIFT) : 0;
+    c->units_at = HUGE_UNITS_AT;
+    c->marks_at = HUGE_MARKS_AT;
+    c->cross_at = c->bits_at = c->lines_at = c->blocks_at = 0;
 }
 
-Chunk *chunk_take(VM *vm, size_t bytes, int kind) {
+/* chunk_take's, NULL where there is none: an object too large for any
+   chunk, or a mapping the system refuses -- nothing taken from the pool,
+   nothing mapped (a request's, vm_try_alloc) */
+Chunk *chunk_try(VM *vm, size_t bytes, int kind, int fields) {
     Chunk *c;
     if (bytes <= CHUNK_ROOM / 2 && vm->gc.pool) {
         c = vm->gc.pool;
@@ -60,35 +87,58 @@ Chunk *chunk_take(VM *vm, size_t bytes, int kind) {
            the crossing map, the units and their marks (the bits are their
            user's, mark.c) */
         memset((char *)c + GC_CARDS, 0, c->bits_at - GC_CARDS);
+        c->dirty_any = 0;
     } else {
-        size_t size = CHUNK_SIZE;
-        if (bytes > CHUNK_ROOM / 2) {
-            /* one object's own: as large as it and its tables need, by 64 KiB
-               (Windows' granule), aligned as a chunk is so that its pointer
-               masks to it -- an object of more than half a chunk would leave
-               the rest of a whole one unused (D5) */
-            const size_t grain = (size_t)64 << 10;
-            if (bytes > SIZE_MAX / 2) out_of_memory();
-            size = (bytes + CHUNK_PAYLOAD(CHUNK_SIZE) + grain - 1) & ~(grain - 1);
-            while (payload_room(size) < bytes) {
-                if (size > UINT32_MAX - grain) out_of_memory();
-                size += grain;
-            }
-        }
+        size_t size = chunk_size_for(bytes, fields);
+        if (!size) return NULL;
         c = sys_mem_reserve(size, CHUNK_SIZE, vm->gc.hint);
-        if (!c) out_of_memory();
+        if (!c) return NULL;
         vm->gc.hint = (char *)c + size;
-        chunk_layout(c, size);
+        if (bytes <= CHUNK_ROOM / 2) chunk_layout(c);
+        else huge_layout(c, size, fields);
     }
-    /* A copying-space run holds one object. Its alignment slack must not
-       accept another header beyond the first CHUNK_SIZE bytes. */
-    if (kind == CHUNK_OLD && bytes > CHUNK_ROOM) c->capacity = bytes;
+    /* A copying-space run holds one object: its room no more, so that no
+       other header is put after it, past the first CHUNK_SIZE bytes. */
+    if (kind == CHUNK_OLD && c->huge) c->capacity = bytes;
     c->next = NULL;
     c->used = 0;
     c->base = 0;
-    c->kind = (uint32_t)kind;
+    c->kind = (uint8_t)kind;
     c->units_free = 0;
     return c;
+}
+
+Chunk *chunk_take(VM *vm, size_t bytes, int kind, int fields) {
+    Chunk *c = chunk_try(vm, bytes, kind, fields);
+    if (!c) out_of_memory();
+    return c;
+}
+
+/* After a full collection, which leaves no young object, or as a pool's
+   chunk is taken: the cards and dirty bytes cleared where the summary says
+   any is set -- a huge chunk's of its dirty blocks alone, so that the work
+   does not grow with its object */
+void chunk_cards_clear(Chunk *c) {
+    if (!c->dirty_any) return;
+    c->dirty_any = 0;
+    uint8_t *dirty = chunk_dirty(c), *cards = chunk_cards(c);
+    size_t blocks = c->size >> GC_BLOCK_SHIFT, per = (size_t)1 << (GC_BLOCK_SHIFT - GC_CARD_SHIFT);
+    if (!c->huge) {
+        memset(cards, 0, c->size >> GC_CARD_SHIFT);
+        memset(dirty, 0, blocks);
+        return;
+    }
+    for (size_t b = 0; b < blocks; b++) {
+        /* eight dirty bytes at a time where they are clear, as scan_dirty */
+        if (!(b & 7) && blocks - b >= 8) {
+            uint64_t eight;
+            memcpy(&eight, dirty + b, 8);
+            if (!eight) { b += 7; continue; }
+        }
+        if (!dirty[b]) continue;
+        dirty[b] = 0;
+        memset(cards + b * per, 0, per);
+    }
 }
 
 /* What the pool keeps: a copying old space a heap's worth for its next
@@ -103,12 +153,13 @@ static size_t pool_keep(const VM *vm) {
 }
 
 /* A pool of chunks, as many as pool_keep says and one more: what the
-   semispace kept between collections held. A run of chunks goes back to
-   the system, being of a size the next may not want. */
+   semispace kept between collections held. A huge chunk goes back to the
+   system, being of a size and a layout the next may not want -- whatever its
+   size, CHUNK_SIZE too. */
 void chunk_give(VM *vm, Chunk *c) {
     free(c->lines);
     c->lines = NULL;
-    if (c->size == CHUNK_SIZE && vm->gc.pooled <= pool_keep(vm)) {
+    if (!c->huge && vm->gc.pooled <= pool_keep(vm)) {
         c->next = vm->gc.pool;
         vm->gc.pool = c;
         vm->gc.pooled++;
@@ -120,7 +171,7 @@ void chunk_give(VM *vm, Chunk *c) {
    chunks empty, and giving each back is a call to the system that would
    lengthen that pause by hundreds of them (cycle.c) */
 void chunk_give_later(VM *vm, Chunk *c) {
-    if (c->size != CHUNK_SIZE) { chunk_give(vm, c); return; }
+    if (c->huge) { chunk_give(vm, c); return; }
     free(c->lines);
     c->lines = NULL;
     c->next = vm->gc.pool;
@@ -163,6 +214,12 @@ void heap_chunks_release(VM *vm) {
     vm->gc.stack_roots = vm->gc.stack_aside = NULL;
     vm->gc.stack_words = vm->gc.stack_valid = vm->gc.stack_aside_valid = vm->gc.stack_low = 0;
     vm->gc.born = vm->gc.queue = NULL;
+    free(vm->gc_huge);
+    vm->gc_huge = NULL;
+    vm->gc_nhuge = vm->gc_huge_cap = 0;
+    free(vm->eq_tails);   /* equality's (runtime.c) */
+    vm->eq_tails = NULL;
+    vm->eq_ntails = vm->eq_tails_cap = 0;
     vm->gc.segs = NULL;
     vm->gc.nborn = vm->gc.born_cap = vm->gc.nqueue = vm->gc.queue_cap = vm->gc.nsegs = vm->gc.segs_cap = 0;
     /* the mark-region space's lists of blocks (immix.c) */
@@ -215,21 +272,26 @@ void alloc_view(VM *vm) {
     vm_alloc_limit(vm);
 }
 
-Obj *alloc_next(VM *vm, size_t size) {
+Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {
+    /* the run first, so that a refusal (vm_try_alloc's) changes nothing */
+    Chunk *run = NULL;
+    if (size > CHUNK_ROOM) {
+        run = may_fail ? chunk_try(vm, size, CHUNK_OLD, fields) : chunk_take(vm, size, CHUNK_OLD, fields);
+        if (!run) return NULL;
+    }
     vm->gc.last->used = vm->alloc.used;
     vm->gc.closed += vm->alloc.used;
-    if (size > CHUNK_ROOM) {
+    if (run) {
         /* a run of its own, closed as soon as it holds the object, and a
            chunk after it for the objects that follow */
-        Chunk *run = chunk_take(vm, size, CHUNK_OLD);
         run->used = size;
         chunk_append(vm, run);
         vm->gc.closed += size;
-        chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD));
+        chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
         alloc_view(vm);
         return (Obj *)chunk_payload(run);
     }
-    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD));
+    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
     alloc_view(vm);
     Obj *o = (Obj *)vm->alloc.from;
     vm->alloc.used = size;
@@ -268,7 +330,7 @@ void heap_number(VM *vm) {
     Chunk *last_los = NULL;
     for (Obj *o = los_first(vm); o; o = los_next(vm, o)) {
         if (chunk_of(o) != last_los) { last_los = chunk_of(o); last_los->base = base; }
-        base += obj_size(o);
+        base += obj_size_huge(o);
     }
     if (vm->gc.nursery) vm->gc.nursery->base = base;
 }
@@ -293,7 +355,7 @@ uint64_t heap_offset_of(VM *vm, const void *p) {
     const uint16_t *units = chunk_units(c);
     size_t u = (size_t)((const char *)p - chunk_payload(c)) >> GC_UNIT_SHIFT;
     for (size_t v = 0; v < u; v++)
-        if (units[v] == v) at += obj_size((Obj *)(chunk_payload(c) + (v << GC_UNIT_SHIFT)));
+        if (units[v] == v) at += obj_size_huge((Obj *)(chunk_payload(c) + (v << GC_UNIT_SHIFT)));
     return at;
 }
 
@@ -306,7 +368,7 @@ void heap_read_begin(VM *vm, size_t size) {
     vm->gc.closed = 0;
     vm->gc.los_bytes = 0;
     vm_frames_mark_low(vm, 0);   /* the frames read after it are scanned whole by the first minor collection */
-    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD));
+    chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
     nursery_start(vm, nursery);
     vm->alloc.used = 0;
 }
@@ -327,16 +389,16 @@ static void read_segment(VM *vm, uint64_t base, char *at) {
     vm->gc.nsegs++;
 }
 
-/* The next object of the image's run, of bytes, all of them old: after the
-   last, or in a chunk of its own where it does not fit, or, where there is
-   a nursery, in the large-object space when it is large. Each takes its
-   segment of the run. */
-Obj *heap_read_take(VM *vm, size_t bytes) {
+/* The next object of the image's run, of bytes, all of them old, with
+   fields or not: after the last, or in a chunk of its own where it does not
+   fit, or, where there is a nursery, in the large-object space when it is
+   large. Each takes its segment of the run. */
+Obj *heap_read_take(VM *vm, size_t bytes, int fields) {
     HeapSeg *s = vm->gc.nsegs ? &vm->gc.segs[vm->gc.nsegs - 1] : NULL;
     uint64_t base = s ? s->base + s->len : 0;
     Obj *o;
     if (vm->gc.nursery && bytes >= vm->gc.los_min) {
-        o = los_alloc(vm, bytes);
+        o = los_alloc(vm, bytes, fields);
         read_segment(vm, base, (char *)o);
     } else if (vm->gc.old_kind != OLD_COPY) {
         o = vm->gc.old_kind == OLD_SEGFIT ? segfit_bump(vm, bytes) : old_place(vm, bytes);
@@ -345,13 +407,13 @@ Obj *heap_read_take(VM *vm, size_t bytes) {
         Chunk *c = vm->gc.last;
         if (bytes > chunk_room(c) - c->used) {
             if (!vm->gc.nursery) vm->gc.closed += c->used;
-            c = chunk_take(vm, bytes > CHUNK_ROOM ? bytes : 0, CHUNK_OLD);
+            c = chunk_take(vm, bytes > CHUNK_ROOM ? bytes : 0, CHUNK_OLD, fields);
             chunk_append(vm, c);
             if (bytes > CHUNK_ROOM) {
                 /* a run holds one object: the next goes into a chunk after it */
                 c->used = bytes;
                 vm->gc.closed += bytes;
-                chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD));
+                chunk_append(vm, chunk_take(vm, 0, CHUNK_OLD, 1));
                 read_segment(vm, base, chunk_payload(c));
                 vm->gc.segs[vm->gc.nsegs - 1].len = bytes;
                 return (Obj *)chunk_payload(c);
@@ -403,11 +465,11 @@ static void relocate_value(Reloc *r, Value *v) {
 /* the fields of one object, which must be one */
 static int relocate_fields(Reloc *r, Obj *o, size_t room) {
     if (room < OBJ_HEADER_SIZE || obj_kind(o) < K_TUPLE || obj_kind(o) > K_LAST || obj_kind(o) == K_FORWARD) return 0;
-    size_t size = obj_size(o);
+    size_t size = obj_size_huge(o);
     if (size > room) return 0;
     if (obj_has_fields(o)) {
         Value *f = obj_fields(o);
-        for (uint32_t i = 0; i < obj_len(o); i++) relocate_value(r, &f[i]);
+        for (uint64_t i = 0, n = obj_length(o); i < n; i++) relocate_value(r, &f[i]);
     }
     return 1;
 }
@@ -421,7 +483,7 @@ int heap_relocate(VM *vm, uintptr_t old_base) {
         for (size_t at = 0; vm->gc.reloc_ok && at < s->len; ) {
             Obj *o = (Obj *)(s->at + at);
             if (!relocate_fields(&r, o, s->len - at)) return 0;
-            at += obj_size(o);
+            at += obj_size_huge(o);
         }
     }
     /* every slot of the stack, dead registers too: they are values still */
