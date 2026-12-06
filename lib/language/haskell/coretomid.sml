@@ -56,13 +56,34 @@ struct
   datatype shape = DataT of (string * ty list) list | NewT of ty | BoxT of string * ty | Builtin
   type tycon = {name : string, params : (string * kind) list, shape : shape}
 
+  (* ---- Mid's text, as it is made ---- *)
+
+  (* Mid's text: its pieces in order, copied once, into one string, where
+     the whole is flattened (`flatten`). The text of a binder is written
+     around the text of its scope, which a match of N clauses nests N deep,
+     and `^` would copy each level's inside again at every level around
+     it: N^2 bytes (the big-adts roadmap's hand-over, site 1) *)
+  datatype text = Str of string | Join of text list
+
+  fun flatten (t : text) : string =
+    let
+      fun go ([], acc) = String.concat (List.rev acc)
+        | go (Str s :: rest, acc) = go (rest, s :: acc)
+        | go (Join ts :: rest, acc) = go (ts @ rest, acc)
+    in go ([t], []) end
+
+  (* the texts ts, sep between each and the next *)
+  fun joinWith (sep : string) (ts : text list) : text =
+    case ts of
+      [] => Str ""
+    | t :: rest => Join (t :: List.foldr (fn (u, acc) => Str sep :: u :: acc) [] rest)
+
   (* what is done with a value: the Core type it is wanted at, whether the
      continuation may be copied into each branch, and the Mid it makes of an
      atom of that type *)
-  type cont = {dup : bool, tail : bool, want : ty, k : string -> string}
+  type cont = {dup : bool, tail : bool, want : ty, k : string -> text}
 
   fun member (x, xs) = List.exists (fn y => y = x) xs
-  fun concat xs = String.concat xs
   fun commas xs = String.concatWith ", " xs
 
   (* the type arguments of a use, each a value's type: at lint level 2 one
@@ -488,13 +509,15 @@ struct
         | _ => "(prim thunk_force " ^ s ^ " : (" ^ V ^ " susp) -> " ^ V ^ ")"
       fun valueToSusp (V, a) = "(prim unsafe_cast " ^ a ^ " : " ^ V ^ " -> (" ^ V ^ " susp))"
       (* the code of a suspension: what it does first, and with its value *)
-      fun thunkEntry body = "(let (" ^ freshVar () ^ " : unit) (prim thunk_blackhole () : unit -> unit) " ^ body ^ ")"
-      fun thunkExit (V, a) = "(let (" ^ freshVar () ^ " : unit) (prim thunk_self_update " ^ a ^ " : " ^ V ^ " -> unit) (return " ^ a ^ "))"
+      fun thunkEntry (body : text) : text =
+        Join [Str ("(let (" ^ freshVar () ^ " : unit) (prim thunk_blackhole () : unit -> unit) "), body, Str ")"]
+      fun thunkExit (V, a) : text =
+        Str ("(let (" ^ freshVar () ^ " : unit) (prim thunk_self_update " ^ a ^ " : " ^ V ^ " -> unit) (return " ^ a ^ "))")
 
       (* ---- Mid helpers ---- *)
 
-      fun letv (ty, rhs, body : string -> string) =
-        let val v = freshVar () in "(let (" ^ v ^ " : " ^ ty ^ ") " ^ rhs ^ " " ^ body v ^ ")" end
+      fun letv (ty, rhs, body : string -> text) : text =
+        let val v = freshVar () in Join [Str ("(let (" ^ v ^ " : " ^ ty ^ ") " ^ rhs ^ " "), body v, Str ")"] end
 
       (* the families of primitives a program names (CorePrimFamily), whose
          Mid text it has once *)
@@ -530,7 +553,7 @@ struct
         | LInteger i => integerGlobal i
 
       fun raiseBuiltin k = letv ("exncon", "(builtinexn " ^ Int.toString k ^ ")", fn c =>
-                             letv ("exn", "(mkexn " ^ c ^ " ())", fn e => "(raise " ^ e ^ ")"))
+                             letv ("exn", "(mkexn " ^ c ^ " ())", fn e => Str ("(raise " ^ e ^ ")")))
 
       (* ---- Environments ---- *)
 
@@ -606,7 +629,7 @@ struct
                                                                    ^ slotTy env (stripEval t) ^ ")", k)
 
       (* the value of atom a, evaluated, and its Core type *)
-      fun atomValue (env : env, a : atom, k : string * ty -> string) : string =
+      fun atomValue (env : env, a : atom, k : string * ty -> text) : text =
         case a of
           Lit l => k (constText l, litTy' l)
         | Var x =>
@@ -624,7 +647,7 @@ struct
 
       (* atom a in a slot of type p: its value where p is evaluated or
          unlifted, a suspension where p is lazy *)
-      fun atomSlot (env : env, a : atom, p : ty, k : string -> string) : string =
+      fun atomSlot (env : env, a : atom, p : ty, k : string -> text) : text =
         if isWorld p then k "()"
         else if (case (a, stripEval p) of (Var _, TForall _) => true | _ => false) then
           polySlot (env, case a of Var x => x | _ => "", p, k)
@@ -650,7 +673,7 @@ struct
       (* the polymorphic x in a slot of a forall: as it is where it is held
          as the slot holds it, and otherwise a suspension at every type of
          the slot's variables *)
-      and polySlot (env : env, x : string, p : ty, k : string -> string) : string =
+      and polySlot (env : env, x : string, p : ty, k : string -> text) : text =
         let
           val {rep, arity, ...} = lookup (env, x)
           val (ms, env', body) = forallOf (env, p)
@@ -670,7 +693,7 @@ struct
             | _ => raise Unsupported ("the polymorphic " ^ x ^ " in a strict slot of " ^ CoreText.showTy p)
         end
 
-      fun atomSlots (env, atoms, ps, k : string list -> string) =
+      fun atomSlots (env, atoms, ps, k : string list -> text) : text =
         let
           fun go ([], [], acc) = k (List.rev acc)
             | go (a :: rest, p :: ps, acc) = atomSlot (env, a, p, fn s => go (rest, ps, s :: acc))
@@ -682,11 +705,11 @@ struct
       (* a continuation that returns what it is given, as it is (tail): a
          call given to it is a tail call, `(return (app ...))`, which Mid
          makes a tail call at every level, -O0 among them *)
-      fun returning t : cont = {dup = true, tail = true, want = stripEval t, k = fn a => "(return " ^ a ^ ")"}
+      fun returning t : cont = {dup = true, tail = true, want = stripEval t, k = fn a => Str ("(return " ^ a ^ ")")}
 
       (* a value of type from, where the continuation wants its type: an
          evaluated component of an unboxed tuple cast into its lazy slot *)
-      fun deliver (env : env, c : cont, a : string, from : ty) : string =
+      fun deliver (env : env, c : cont, a : string, from : ty) : text =
         let val to = #want c
         in
           if valTy env from = valTy env to then #k c a
@@ -718,22 +741,22 @@ struct
                   val body = letv (valTy env r, "(app " ^ a ^ " " ^ x ^ ")",
                                    fn y => deliver (env, returning r', y, r))
                 in
-                  "(fun (fn " ^ w ^ " ((" ^ x ^ " : " ^ slotTy env p ^ ")) : " ^ valTy env r' ^ " \"fn\" " ^ body ^ ") "
-                  ^ #k c w ^ ")"
+                  Join [Str ("(fun (fn " ^ w ^ " ((" ^ x ^ " : " ^ slotTy env p ^ ")) : " ^ valTy env r' ^ " \"fn\" "), body,
+                        Str ") ", #k c w, Str ")"]
                 end
             | _ => raise Fail ("CoreToMid: a value of " ^ valTy env from ^ " where " ^ valTy env to ^ " is wanted")
         end
 
       (* f, given a continuation it may copy into each branch *)
-      fun branching (env : env, c : cont, f : cont -> string) : string =
+      fun branching (env : env, c : cont, f : cont -> text) : text =
         if #dup c then f c
         else
           let
             val j = fresh "j"
             val v = freshVar ()
           in
-            "(join " ^ j ^ " ((" ^ v ^ " : " ^ valTy env (#want c) ^ ")) " ^ #k c v ^ " "
-            ^ f {dup = true, tail = false, want = #want c, k = fn a => "(jump " ^ j ^ " " ^ a ^ ")"} ^ ")"
+            Join [Str ("(join " ^ j ^ " ((" ^ v ^ " : " ^ valTy env (#want c) ^ ")) "), #k c v, Str " ",
+                  f {dup = true, tail = false, want = #want c, k = fn a => Str ("(jump " ^ j ^ " " ^ a ^ ")")}, Str ")"]
           end
 
       (* ---- Selectors by their shape (the roadmap's D17, C) ---- *)
@@ -884,13 +907,13 @@ struct
 
       (* ---- Expressions ---- *)
 
-      fun exp (env : env, e : exp, c : cont) : string =
+      fun exp (env : env, e : exp, c : cont) : text =
         case e of
           Atom a => atomValue (env, a, fn (v, t) => deliver (env, c, v, t))
         | App (f, args) => app (env, f, args, c)
         | Lam (bs, body) =>
             let val (def, name) = fundef (env, NONE, "fn", bs, body, #want c)
-            in "(fun " ^ def ^ " " ^ deliver (env, c, name, #want c) ^ ")" end
+            in Join [Str "(fun ", def, Str " ", deliver (env, c, name, #want c), Str ")"] end
         | Let (x, t, rhs, body) => bind (env, x, t, rhs, fn env' => exp (env', body, c))
         | LetRec (bs, body) => bindRec (env, bs, fn env' => exp (env', body, c))
         | Case (scrut, b, alts) => caseOf (env, scrut, b, alts, c)
@@ -940,7 +963,7 @@ struct
                    TFun (p, r) =>
                      atomSlot (env, a, p, fn av =>
                        if null rest andalso #tail c andalso valTy env r = valTy env (#want c)
-                       then "(return (app " ^ fv ^ " " ^ av ^ "))"
+                       then Str ("(return (app " ^ fv ^ " " ^ av ^ "))")
                        else letv (valTy env r, "(app " ^ fv ^ " " ^ av ^ ")", fn rv => applyArgs (rv, r, rest, c)))
                  | TForall _ => unlowered "a function polymorphic in a type after a value argument"
                  | t => raise Fail ("CoreToMid: " ^ CoreText.showTy t ^ " applied"))
@@ -990,7 +1013,7 @@ struct
          name. Type binders come first, each a type variable of the function;
          a lambda of several value binders is curried, each function
          returning the next *)
-      and fundef (env : env, name : string option, label : string, bs : binder list, body : exp, want : ty) : string * string =
+      and fundef (env : env, name : string option, label : string, bs : binder list, body : exp, want : ty) : text * string =
         let
           val name = case name of SOME n => n | NONE => freshVar ()
           fun tyPrefix (TyBinder (a, _) :: rest, env, want, tvs) =
@@ -1010,14 +1033,16 @@ struct
                    let
                      val p = freshVar ()
                      val env'' = bindVal (env', x, slotBinding (t, p))
-                     val text =
+                     val code =
                        case rest of
                          [] => exp (env'', body, returning r)
                        | _ => let val (def, inner) = fundef (env'', NONE, label, rest, body, r)
-                              in "(fun " ^ def ^ " (return " ^ inner ^ "))" end
+                              in Join [Str "(fun ", def, Str (" (return " ^ inner ^ "))")] end
                    in
-                     ("(fn " ^ name ^ tyvars ^ " ((" ^ p ^ " : " ^ slotTy env'' t ^ ")) : " ^ valTy env'' r ^ " " ^ quote label
-                      ^ " " ^ text ^ ")", name)
+                     (Join [Str ("(fn " ^ name ^ tyvars ^ " ((" ^ p ^ " : " ^ slotTy env'' t ^ ")) : " ^ valTy env'' r ^ " "
+                                 ^ quote label ^ " "),
+                            code, Str ")"],
+                      name)
                    end
                | _ => raise Fail "CoreToMid: a value binder where no function is wanted")
           | TyBinder _ :: _ => unlowered "a lambda that binds a type after a value"
@@ -1025,13 +1050,13 @@ struct
         end
 
       (* let x : t = rhs, then k in the environment with x *)
-      and bind (env : env, x : string, t : ty, rhs : exp, k : env -> string) : string =
+      and bind (env : env, x : string, t : ty, rhs : exp, k : env -> text) : text =
         case (t, rhs) of
           (TForall _, _) => polyBind (env, x, t, rhs, k)
         | (_, Lam (bs, body)) =>
             if List.exists (fn ValBinder _ => true | _ => false) bs then
               let val (def, name) = fundef (env, NONE, x, bs, body, t)
-              in "(fun " ^ def ^ " " ^ k (bindVal (env, x, {rep = Value name, ty = t, arity = 0})) ^ ")" end
+              in Join [Str "(fun ", def, Str " ", k (bindVal (env, x, {rep = Value name, ty = t, arity = 0})), Str ")"] end
             else thunk (env, x, t, rhs, k)
         | (_, Atom (Var y)) => let val b = lookup (env, y) in k (bindVal (env, x, {rep = #rep b, ty = t, arity = #arity b})) end
         | (_, Atom (Lit l)) => k (bindVal (env, x, {rep = Value (constText l), ty = t, arity = 0}))
@@ -1056,8 +1081,8 @@ struct
           val s = freshVar ()
           val rest = k (bindVal (env, x, {rep = Lazy s, ty = t, arity = 0}))
         in
-          "(fun " ^ def ^ " (let (" ^ s ^ " : (" ^ V ^ " susp)) " ^ makeSusp (V, code) ^ " "
-          ^ markSelector (env, x, rhs, s, V, rest) ^ "))"
+          Join [Str "(fun ", def, Str (" (let (" ^ s ^ " : (" ^ V ^ " susp)) " ^ makeSusp (V, code) ^ " "),
+                markSelector (env, x, rhs, s, V, rest), Str "))"]
         end
 
       (* rest, after the suspension s (of type V susp) of x, whose code is
@@ -1067,7 +1092,7 @@ struct
          whose value the program may evaluate elsewhere, so not a suspension
          a let made that this code alone names; and x not a selector the
          desugaring marked already, nor one nothing names *)
-      and markSelector (env, x, rhs, s, V, rest) =
+      and markSelector (env, x, rhs, s, V, rest : text) : text =
         case (if !selectorShapes then selected rhs else NONE) of
           NONE => rest
         | SOME (p, i) =>
@@ -1089,17 +1114,21 @@ struct
               then rest
               else
                 atomSlot (env, Var p, stripEval pty, fn tp =>
-                  "(let (" ^ freshVar () ^ " : unit) (prim thunk_selector " ^ s ^ " " ^ tp ^ " " ^ Int.toString i ^ " : ((" ^ V
-                  ^ " susp) * " ^ slotTy env (stripEval pty) ^ " * int) -> unit) " ^ rest ^ ")")
+                  Join [Str ("(let (" ^ freshVar () ^ " : unit) (prim thunk_selector " ^ s ^ " " ^ tp ^ " " ^ Int.toString i
+                             ^ " : ((" ^ V ^ " susp) * " ^ slotTy env (stripEval pty) ^ " * int) -> unit) "),
+                        rest, Str ")"])
             end
 
       (* the code of a suspension of rhs, of type t: a function of unit *)
-      and thunkCode (env, label, t, rhs, tyvars) : string * string =
+      and thunkCode (env, label, t, rhs, tyvars) : text * string =
         let
           val code = freshVar ()
           val V = valTy env t
           val body = thunkEntry (exp (env, rhs, {dup = true, tail = false, want = stripEval t, k = fn a => thunkExit (V, a)}))
-        in ("(fn " ^ code ^ tyvars ^ " ((" ^ freshVar () ^ " : unit)) : " ^ V ^ " " ^ quote label ^ " " ^ body ^ ")", code) end
+        in
+          (Join [Str ("(fn " ^ code ^ tyvars ^ " ((" ^ freshVar () ^ " : unit)) : " ^ V ^ " " ^ quote label ^ " "), body, Str ")"],
+           code)
+        end
 
       (* a binding of a polymorphic type: a polymorphic function, or a
          polymorphic suspension, one at every type *)
@@ -1114,7 +1143,7 @@ struct
             in
               if List.exists (fn ValBinder _ => true | _ => false) bs then
                 let val (def, name) = fundef (env, NONE, x, bs, body, t)
-                in "(fun " ^ def ^ " " ^ k (bindVal (env, x, {rep = Value name, ty = t, arity = n})) ^ ")" end
+                in Join [Str "(fun ", def, Str " ", k (bindVal (env, x, {rep = Value name, ty = t, arity = n})), Str ")"] end
               else if n <> tyBinders then raise Fail "CoreToMid: type binders apart"
               else
                 let
@@ -1130,9 +1159,9 @@ struct
                   val V = valTy env' t'
                   val s = freshVar ()
                 in
-                  "(fun " ^ def ^ " (let (" ^ s ^ " :" ^ tyvars ^ " (" ^ V ^ " susp)) "
-                  ^ makeSusp (V, code ^ "[" ^ commas tvs ^ "]") ^ " "
-                  ^ k (bindVal (env, x, {rep = Lazy s, ty = t, arity = n})) ^ "))"
+                  Join [Str "(fun ", def,
+                        Str (" (let (" ^ s ^ " :" ^ tyvars ^ " (" ^ V ^ " susp)) " ^ makeSusp (V, code ^ "[" ^ commas tvs ^ "]") ^ " "),
+                        k (bindVal (env, x, {rep = Lazy s, ty = t, arity = n})), Str "))"]
                 end
             end
         | App (Atom (Var y), args) =>
@@ -1168,10 +1197,11 @@ struct
                                            | (_, _, env) => env)
                                           env (funs, names)
           fun group env =
-            String.concatWith " " (ListPair.map (fn ((x, t, Lam (lbs, body)), (_, n)) => #1 (fundef (env, SOME n, x, lbs, body, t))
-                                                  | _ => raise Fail "CoreToMid: no lambda")
-                                                (funs, names))
-          fun withFuns (env, rest) = if null funs then rest env else "(fun " ^ group env ^ " " ^ rest env ^ ")"
+            joinWith " " (ListPair.map (fn ((x, t, Lam (lbs, body)), (_, n)) => #1 (fundef (env, SOME n, x, lbs, body, t))
+                                         | _ => raise Fail "CoreToMid: no lambda")
+                                       (funs, names))
+          fun withFuns (env, rest : env -> text) : text =
+            if null funs then rest env else Join [Str "(fun ", group env, Str " ", rest env, Str ")"]
         in
           if null vals then withFuns (funEnv env, k)
           else
@@ -1209,8 +1239,8 @@ struct
                           val V = valTy cellEnv t
                           val s = freshVar ()
                         in
-                          "(fun " ^ def ^ " (let (" ^ s ^ " : (" ^ V ^ " susp)) " ^ makeSusp (V, code) ^ " "
-                          ^ susps (rest, (x, t, c, s) :: acc) ^ "))"
+                          Join [Str "(fun ", def, Str (" (let (" ^ s ^ " : (" ^ V ^ " susp)) " ^ makeSusp (V, code) ^ " "),
+                                susps (rest, (x, t, c, s) :: acc), Str "))"]
                         end
                   and sets made =
                     let
@@ -1241,7 +1271,7 @@ struct
             case List.find (fn AltDefault _ => true | _ => false) alts of
               SOME (AltDefault rhs) => SOME rhs
             | _ => NONE
-          fun bindFields (env, xs, fs, field : int -> (string -> string) -> string, k) =
+          fun bindFields (env, xs, fs, field : int -> (string -> text) -> text, k : env -> text) : text =
             let
               fun go (_, [], [], env) = k env
                 | go (i, x :: xs, f :: fs, env) =
@@ -1274,7 +1304,10 @@ struct
                     fun rhsOf name = case List.find (fn AltCon (k, _, _) => k = name | _ => false) alts of
                                        SOME (AltCon (_, _, rhs)) => rhs
                                      | _ => valOf (default ())
-                  in branching (env, c, fn c => "(if " ^ v ^ " " ^ exp (env, rhsOf "True", c) ^ " " ^ exp (env, rhsOf "False", c) ^ ")") end
+                  in
+                    branching (env, c, fn c => Join [Str ("(if " ^ v ^ " "), exp (env, rhsOf "True", c), Str " ",
+                                                     exp (env, rhsOf "False", c), Str ")"])
+                  end
               | ((TCon tc, args), _) =>
                   (case tyconInfo tc of
                      SOME {shape = DataT cs, params, name} =>
@@ -1319,12 +1352,14 @@ struct
                                 where the arms are not every constructor *)
                              branching (env, c, fn c =>
                                let
-                                 val arms = List.map (fn (k, xs, rhs) => "(" ^ Int.toString (#tag (conInfo k)) ^ " "
-                                                                          ^ conBranch (env, k, xs, rhs, c) ^ ")") conAlts
+                                 val arms = List.map (fn (k, xs, rhs) => Join [Str ("(" ^ Int.toString (#tag (conInfo k)) ^ " "),
+                                                                               conBranch (env, k, xs, rhs, c), Str ")"])
+                                                     conAlts
                                  val otherwise =
                                    if exhaustive then []
-                                   else ["(else " ^ (case default () of SOME rhs => exp (env, rhs, c) | NONE => raiseBuiltin 0) ^ ")"]
-                               in "(case " ^ v ^ " " ^ String.concatWith " " (arms @ otherwise) ^ ")" end)
+                                   else [Join [Str "(else ", case default () of SOME rhs => exp (env, rhs, c) | NONE => raiseBuiltin 0,
+                                               Str ")"]]
+                               in Join [Str ("(case " ^ v ^ " "), joinWith " " (arms @ otherwise), Str ")"] end)
                        end
                    | _ =>
                        (case (tc, List.filter (fn AltLit _ => true | _ => false) alts) of
@@ -1336,7 +1371,7 @@ struct
                                 fun chain [] = exp (env, valOf (default ()), c)
                                   | chain (AltLit (l, rhs) :: rest) =
                                       letv ("bool", "(prim poly_eq " ^ v ^ " " ^ constText l ^ " : " ^ eqTy ^ " -> bool)",
-                                            fn bv => "(if " ^ bv ^ " " ^ exp (env, rhs, c) ^ " " ^ chain rest ^ ")")
+                                            fn bv => Join [Str ("(if " ^ bv ^ " "), exp (env, rhs, c), Str " ", chain rest, Str ")"])
                                   | chain (_ :: rest) = chain rest
                               in chain lits end)))
               | _ => (case default () of SOME rhs => exp (env, rhs, c) | NONE => raise Fail "CoreToMid: no alternative")
@@ -1344,7 +1379,7 @@ struct
 
       (* ---- Constructors ---- *)
 
-      and con (env, k, tys, atoms, kk : string * ty -> string) : string =
+      and con (env, k, tys, atoms, kk : string * ty -> text) : text =
         let
           val {tycon, tag, params, fields, ...} = conInfo k
           val t = apply (TCon tycon, tys)
@@ -1360,7 +1395,7 @@ struct
 
       (* ---- Primitives ---- *)
 
-      and prim (env, p, tys, atoms, c) : string =
+      and prim (env, p, tys, atoms, c) : text =
         let
           val {ty = pty, ...} = case CorePrim.find p of SOME x => x | NONE => raise Fail ("CoreToMid: no primitive " ^ p)
           val inst = List.foldl (fn (t, TForall (a, _, b)) => substTy ([(a, t)], b) | (_, t) => t) pty tys
@@ -1394,8 +1429,8 @@ struct
           fun notOf (name, ty) =
             atomSlots (env, atoms, ps, fn xs =>
               letv ("bool", "(prim " ^ name ^ " " ^ String.concatWith " " xs ^ " : " ^ ty ^ ")", fn b =>
-                branching (env, c, fn c => "(if " ^ b ^ " " ^ deliver (env, c, "(con0 0 : bool)", res) ^ " "
-                                           ^ deliver (env, c, "(con0 1 : bool)", res) ^ ")")))
+                branching (env, c, fn c => Join [Str ("(if " ^ b ^ " "), deliver (env, c, "(con0 0 : bool)", res), Str " ",
+                                                 deliver (env, c, "(con0 1 : bool)", res), Str ")"])))
           (* a generalised binding's selector and its tuple (D17's C), each one
              suspension at every type: marked at unit's, as the same object;
              where either is held otherwise, no mark *)
@@ -1489,8 +1524,8 @@ struct
                | ([_, TForall _], _) => polyMark ()
                | ([a, b], _) => midAs ("thunk_selector", "(" ^ slotTy env a ^ " * " ^ slotTy env b ^ " * int) -> unit", "unit")
                | _ => raise Fail "CoreToMid: sel_mark's types")
-          | "raise" => atomSlots (env, atoms, ps, fn [e] => "(raise " ^ e ^ ")" | _ => raise Fail "raise")
-          | "raise_io" => atomSlots (env, atoms, ps, fn (e :: _) => "(raise " ^ e ^ ")" | _ => raise Fail "raise_io")
+          | "raise" => atomSlots (env, atoms, ps, fn [e] => Str ("(raise " ^ e ^ ")") | _ => raise Fail "raise")
+          | "raise_io" => atomSlots (env, atoms, ps, fn (e :: _) => Str ("(raise " ^ e ^ ")") | _ => raise Fail "raise_io")
           | "exn_error" => atomSlots (env, atoms, ps, fn [s] => out ("exn", "(mkexn grtErrorCall " ^ s ^ ")") | _ => raise Fail "exn_error")
           | "exn_io" =>
               atomSlots (env, atoms, ps, fn [s] =>
@@ -1531,12 +1566,13 @@ struct
                          branching (env, c, fn c =>
                            let val x = freshVar ()
                            in
-                             "(handle " ^ x ^ " "
-                             ^ letv (actTy, forceSusp (actTy, sAct), fn f => letv (R, "(app " ^ f ^ " ())", fn r => deliver (env, c, r, res)))
-                             ^ " "
-                             ^ letv ("(exn -> " ^ actTy ^ ")", forceSusp ("(exn -> " ^ actTy ^ ")", sH), fn g =>
-                                 letv (actTy, "(app " ^ g ^ " " ^ x ^ ")", fn f => letv (R, "(app " ^ f ^ " ())", fn r => deliver (env, c, r, res))))
-                             ^ ")"
+                             Join [Str ("(handle " ^ x ^ " "),
+                                   letv (actTy, forceSusp (actTy, sAct), fn f => letv (R, "(app " ^ f ^ " ())", fn r => deliver (env, c, r, res))),
+                                   Str " ",
+                                   letv ("(exn -> " ^ actTy ^ ")", forceSusp ("(exn -> " ^ actTy ^ ")", sH), fn g =>
+                                     letv (actTy, "(app " ^ g ^ " " ^ x ^ ")", fn f =>
+                                       letv (R, "(app " ^ f ^ " ())", fn r => deliver (env, c, r, res)))),
+                                   Str ")"]
                            end)))
                    end
                | _ => raise Fail "catch")
@@ -1723,7 +1759,7 @@ struct
         if isFunction e then NONE
         else
           case e of
-            Atom (Lit l) => SOME ("(val " ^ g ^ " : " ^ valTy genv t ^ " (return " ^ constText l ^ "))\n")
+            Atom (Lit l) => SOME (Str ("(val " ^ g ^ " : " ^ valTy genv t ^ " (return " ^ constText l ^ "))\n"))
           | _ =>
               let
                 val () = current := (e, NONE)
@@ -1755,14 +1791,16 @@ struct
                       val (def, code) = thunkCode (bindVal (env, p, {rep = Lazy tv, ty = pty, arity = 0}), x, t', rhs, "")
                       val s = freshVar ()
                     in
-                      SOME ("(val " ^ g ^ " : " ^ scheme ^ " (let (" ^ tv ^ " : (" ^ P ^ " susp)) (prim unsafe_cast " ^ gp ^ " : ("
-                            ^ P ^ " susp) -> (" ^ P ^ " susp)) (fun " ^ def ^ " (let (" ^ s ^ " : (" ^ V ^ " susp)) "
-                            ^ makeSusp (V, code) ^ " (let (" ^ freshVar () ^ " : unit) (prim thunk_selector " ^ s ^ " " ^ tv ^ " "
-                            ^ Int.toString i ^ " : ((" ^ V ^ " susp) * (" ^ P ^ " susp) * int) -> unit) (return " ^ s ^ "))))))\n")
+                      SOME (Join [Str ("(val " ^ g ^ " : " ^ scheme ^ " (let (" ^ tv ^ " : (" ^ P ^ " susp)) (prim unsafe_cast " ^ gp
+                                       ^ " : (" ^ P ^ " susp) -> (" ^ P ^ " susp)) (fun "),
+                                  def,
+                                  Str (" (let (" ^ s ^ " : (" ^ V ^ " susp)) " ^ makeSusp (V, code) ^ " (let (" ^ freshVar ()
+                                       ^ " : unit) (prim thunk_selector " ^ s ^ " " ^ tv ^ " " ^ Int.toString i ^ " : ((" ^ V
+                                       ^ " susp) * (" ^ P ^ " susp) * int) -> unit) (return " ^ s ^ "))))))\n")])
                     end
                 | _ =>
                     let val (def, code) = thunkCode (env, x, t', rhs, "")
-                    in SOME ("(val " ^ g ^ " : " ^ scheme ^ " (fun " ^ def ^ " (return " ^ makeSusp (V, code) ^ ")))\n") end
+                    in SOME (Join [Str ("(val " ^ g ^ " : " ^ scheme ^ " (fun "), def, Str (" (return " ^ makeSusp (V, code) ^ ")))\n")]) end
               end
 
       val cafs = List.mapPartial cafText globals
@@ -1771,13 +1809,13 @@ struct
          with status 1, as Core's interpreter does *)
       val main =
         case List.find (fn (x, _, _, _) => x = "main") globals of
-          NONE => ""
+          NONE => Str ""
         | SOME (_, t, _, _) =>
             let
               val R = case stripEval t of TFun (_, r) => valTy genv r | _ => raise Fail "CoreToMid: main is no function"
               val x = freshVar ()
               val run =
-                atomValue (genv, Var "main", fn (m, _) => letv (R, "(app " ^ m ^ " ())", fn _ => "(return ())"))
+                atomValue (genv, Var "main", fn (m, _) => letv (R, "(app " ^ m ^ " ())", fn _ => Str "(return ())"))
               val handler =
                 letv ("string", "(app grtExnName " ^ x ^ ")", fn n =>
                   letv ("string", "(app grtEndText " ^ x ^ ")", fn msg =>
@@ -1786,17 +1824,17 @@ struct
                         letv ("string", "(prim string_concat " ^ b ^ " " ^ msg ^ " : (string * string) -> string)", fn d =>
                           letv ("string", "(prim string_concat " ^ d ^ " \"\\n\" : (string * string) -> string)", fn e =>
                             letv ("unit", "(prim print_err " ^ e ^ " : string -> unit)", fn _ =>
-                              letv ("unit", "(prim exit 1 : int -> unit)", fn _ => "(return ())"))))))))
-            in "(do () (handle " ^ x ^ " " ^ run ^ " " ^ handler ^ "))\n" end
+                              letv ("unit", "(prim exit 1 : int -> unit)", fn _ => Str "(return ())"))))))))
+            in Join [Str ("(do () (handle " ^ x ^ " "), run, Str " ", handler, Str "))\n"] end
     in
-      {text = concat (datatypes @ [prelude]
-              @ List.mapPartial (fn {name, midText, ...} : CorePrimFamily.family =>
-                                   if member (name, !familiesUsed) then SOME midText else NONE)
-                                CorePrim.families
-              @ List.map integerDef (List.rev (!integerLits))
-              @ List.map importText importGlobals
-              @ (if null functions then [] else ["(funs\n  " ^ String.concatWith "\n  " functions ^ ")\n"])
-              @ cafs @ [main]),
+      {text = flatten (Join (List.map Str (datatypes @ [prelude]
+                                           @ List.mapPartial (fn {name, midText, ...} : CorePrimFamily.family =>
+                                                                if member (name, !familiesUsed) then SOME midText else NONE)
+                                                             CorePrim.families
+                                           @ List.map integerDef (List.rev (!integerLits))
+                                           @ List.map importText importGlobals)
+                             @ (if null functions then [] else [Join [Str "(funs\n  ", joinWith "\n  " functions, Str ")\n"]])
+                             @ cafs @ [main])),
        names = List.map (fn (x, _, _, g) => (x, g)) globals @ List.map (fn (x, _, g, _) => (x, g)) importGlobals
                @ List.map (fn g => (g, g)) shared,
        abi = List.map (fn (x, _, e, _) => (x, if isFunction e then Function
