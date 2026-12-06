@@ -1,0 +1,10 @@
+(* Traditional C preprocessing of the text of another language (the
+   haskell2010 roadmap's D12 and M20): the directives of a C preprocessor
+   run over lines, what each line holds read by its language, the
+   conditions C's integer expressions of lib/language/c. *)
+requires language/c end
+exports (structure Cpp, signature CPP)
+annotate "demand" in
+  cpp_sig.sml
+  cpp.sml
+end

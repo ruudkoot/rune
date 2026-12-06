@@ -33,6 +33,40 @@ struct
   val int_to_char = Char.chr
   val int_to_real = Real.fromInt
 
+  (* ---- an int modulo its bits, and its bits (Haskell's Int: the haskell2010
+     roadmap's D21 and D22), which no file of lib/basis binds: the bits are the
+     host int's precision, 63 where it has none, and the arithmetic is done
+     in the host's IntInf, which a host whose int is 31 bits reads large
+     numbers in ---- *)
+  local
+    val bits = getOpt (Int.precision, 63)
+    val two = IntInf.fromInt 2
+    val modulus = IntInf.pow (two, bits)
+    val half = IntInf.pow (two, bits - 1)
+    fun wrap (i : IntInf.int) =
+      let val r = IntInf.mod (i, modulus)
+      in IntInf.toInt (if IntInf.>= (r, half) then IntInf.- (r, modulus) else r) end
+    val big = IntInf.fromInt
+    (* a count of the width or more, or a negative one, shifts every bit out *)
+    fun out (n : int) = n < 0 orelse n >= bits
+  in
+    fun int_add_wrap (a, b) = wrap (IntInf.+ (big a, big b))
+    fun int_sub_wrap (a, b) = wrap (IntInf.- (big a, big b))
+    fun int_mul_wrap (a, b) = wrap (IntInf.* (big a, big b))
+    fun int_neg_wrap a = wrap (IntInf.~ (big a))
+    fun int_abs_wrap a = wrap (IntInf.abs (big a))
+    fun int_quot_wrap (a, b) = wrap (IntInf.quot (big a, big b))
+    fun int_div_wrap (a, b) = wrap (IntInf.div (big a, big b))
+    fun intinf_to_int_wrap (i : IntInf.int) = wrap i
+    fun int_andb (a, b) = IntInf.toInt (IntInf.andb (big a, big b))
+    fun int_orb (a, b) = IntInf.toInt (IntInf.orb (big a, big b))
+    fun int_xorb (a, b) = IntInf.toInt (IntInf.xorb (big a, big b))
+    fun int_notb a = IntInf.toInt (IntInf.notb (big a))
+    fun int_lsl (a, n) = if out n then 0 else wrap (IntInf.<< (big a, Word.fromInt n))
+    fun int_lsr (a, n) = if out n then 0 else wrap (IntInf.~>> (IntInf.mod (big a, modulus), Word.fromInt n))
+    fun int_asr (a, n) = if out n then (if a < 0 then ~1 else 0) else IntInf.toInt (IntInf.~>> (big a, Word.fromInt n))
+  end
+
   (* ---- word ---- *)
   val word_add = Word.+
   val word_sub = Word.-
@@ -394,9 +428,16 @@ struct
   val char_order = Char.compare
   val string_size = String.size
   val string_sub = String.sub
-  (* the VM's limit (String.maxSize of lib/basis), not the host's *)
-  val maxString = 1073741823
-  fun string_concat (a, b) = if String.size a + String.size b > maxString then raise Size else a ^ b
+  (* the longest objects, which lib/basis's maxLen and maxSize are: here the
+     host's own (the lifting-limits roadmap's D5 B), a string's or a byte
+     array's for n = 1, an array's or a vector's for more; the VM's are the
+     heap's (runtime/gc/gc.h, LONGEST) *)
+  fun rt_max_length n =
+    if n < 1 then 0
+    else if n = 1 then Int.min (String.maxSize, Word8Array.maxLen)
+    else Int.min (Array.maxLen, Vector.maxLen)
+  val maxString = rt_max_length 1
+  fun string_concat (a, b) = if String.size a > maxString - String.size b then raise Size else a ^ b
   fun string_extract (s, i, n) = String.substring (s, i, n)
   val string_lt = String.<
   val string_le = String.<=
@@ -417,8 +458,7 @@ struct
   fun ref_new x = ref x
   fun ref_get r = !r
   fun ref_set (r, x) = r := x
-  (* The VM's limit, not the host's. *)
-  val maxLen = 100000000
+  val maxLen = rt_max_length 8
   fun longer (l, n) =
     case l of [] => false | _ :: rest => n = 0 orelse longer (rest, n - 1)
   fun array_new (n, x) = if n > maxLen then raise Size else Array.array (n, x)
@@ -429,14 +469,13 @@ struct
 
   (* ---- arrays of bytes and of reals: the host's Word8Array and an array of
      reals, which `_prim "bytearray"` and `_prim "realarray"` in a type are
-     here (gen-host-basis.sh). The limits are the VM's; a host with a smaller
-     one raises Size itself. ---- *)
+     here (gen-host-basis.sh). The limits are the host's (rt_max_length). ---- *)
   type bytearray = Word8Array.array
   type realarray = real Array.array
   (* the run [i, i + n) lies in [0, len) *)
   fun runOk (i, n, len) = i >= 0 andalso n >= 0 andalso n <= len andalso i <= len - n
   fun bytes_new (n, b) =
-    if n < 0 orelse n > 1073741823 then raise Size else Word8Array.array (n, Word8.fromInt b)
+    if n < 0 orelse n > maxString then raise Size else Word8Array.array (n, Word8.fromInt b)
   val bytes_length = Word8Array.length
   fun bytes_sub (a, i) = Char.chr (Word8.toInt (Word8Array.sub (a, i)))
   fun bytes_update (a, i, c) = Word8Array.update (a, i, Word8.fromInt (Char.ord c))
@@ -1604,6 +1643,9 @@ struct
   fun rt_interrupt_catch (_ : exn) = false
   fun rt_interrupt_mask (_ : bool) = false
   fun rt_interrupt_is (_ : exn) = false
+  (* a host's limits are its own: none is caught as an exception of the program's *)
+  fun rt_limit_stack (_ : exn) = false
+  fun rt_limit_heap (_ : int, _ : exn) = false
   (* a host has no debugger of Rune's VM *)
   fun rt_debug_hook (_ : int -> unit) = false
   fun rt_debug_mode (_ : int) = 0

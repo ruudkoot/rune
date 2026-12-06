@@ -13,6 +13,7 @@
 - `reachIndexed` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-reachindexed)
 - `read` (type): [HS_USAGE](../sig/HS_USAGE.md#type-read)
 - `read` (val): [CORE_STRICT](../sig/CORE_STRICT.md#val-read), [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-read), [HS_USAGE](../sig/HS_USAGE.md#val-read)
+- `reader` (val): [HS_CPP](../sig/HS_CPP.md#val-reader)
 - `reading` (type): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#type-reading)
 - `record` (type): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#type-record)
 - `records` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-records)
@@ -38,7 +39,7 @@
 - `rigid` (type): [HS_TYPES](../sig/HS_TYPES.md#type-rigid)
 - `RPAREN` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-rparen)
 - `rules` (val): [CORE_LINT](../sig/CORE_LINT.md#val-rules), [HS_LINT](../sig/HS_LINT.md#val-rules)
-- `run` (val): [CORE_INTERP](../sig/CORE_INTERP.md#val-run)
+- `run` (val): [CORE_INTERP](../sig/CORE_INTERP.md#val-run), [HS_CPP](../sig/HS_CPP.md#val-run)
 
 ---
 

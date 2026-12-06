@@ -48,8 +48,20 @@
 
 /* The format of an image, and the instruction set of the program in it
    (src/isa): a VM refuses the image of another. Each VM's instruction set
-   says it (runtime/stack/isa_stack.c, runtime/register/isa_regs.c). */
+   says it (runtime/stack/isa_stack.c, runtime/register/isa_regs.c), as
+   "runevm image F isa X": format 17 since an equality budget of 0 means
+   none (docs/plans/lifting-limits.md, D1), where format 16 wrote 1000000
+   for an image saved without one, and since --stack-size is kept. */
 #define IMAGE_MAGIC isa_image_magic
+/* the format a magic says, or -1 where it is no runevm's */
+static int image_format(const char *magic, size_t n) {
+    static const char prefix[] = "runevm image ";
+    size_t i = sizeof prefix - 1;
+    if (n < i || memcmp(magic, prefix, i) != 0) return -1;
+    int format = 0, digits = 0;
+    for (; i < n && magic[i] >= '0' && magic[i] <= '9' && digits < 6; i++, digits++) format = format * 10 + (magic[i] - '0');
+    return digits && i < n && magic[i] == ' ' ? format : -1;
+}
 
 /* What a world that starts again from an image should do: a fork gives 0 to
    the child, a save gives `Restored` to the program that wrote it. */
@@ -141,6 +153,9 @@ static void put_string(Stream *s, const char *text) {
    are: a header of its own width, then the fields, or the bytes of a
    string. */
 static void put_object(Stream *s, Obj *o, VM *vm) {
+        /* an object of the length escape (value.h) is not written: an
+           image's header has 32 bits of length (refused before, has_escaped) */
+        if (obj_len(o) == LEN_ESCAPE) { s->ok = 0; return; }
         put_u8(s, obj_kind(o));
         put_u16(s, obj_contag(o));
         put_u32(s, obj_len(o));
@@ -198,9 +213,10 @@ static void write_image(VM *vm, Stream *s, int kind) {
     put_u32(s, kind == IMAGE_FORK ? (uint32_t)vm->intinf_mode : INTINF_AUTO);
     put_u32(s, kind == IMAGE_FORK ? (uint32_t)vm->intinf_stats : 0);
     put_u64(s, (uint64_t)vm->heap_limit);
-    put_u64(s, (uint64_t)(vm->equality_work ? vm->equality_work : 1000000));
+    put_u64(s, (uint64_t)vm->equality_work);   /* 0: none */
     put_u64(s, (uint64_t)vm_intinf_max_bits(vm));
     put_u64(s, (uint64_t)vm_intinf_gmp_memory(vm));
+    put_u64(s, (uint64_t)(vm->stack_limit == STACK_LIMIT_DEFAULT ? 0 : vm->stack_limit));   /* 0: the default */
     put_u64(s, (uint64_t)vm->gc_stress);
     put_u64(s, (uint64_t)vm->gc_count);
     put_u64(s, (uint64_t)vm->gc_user_us);
@@ -312,6 +328,13 @@ static void write_image(VM *vm, Stream *s, int kind) {
        starts again catches it again (interrupt_again) */
     put_u32(s, (uint32_t)vm->interrupt_mask);
     put_obj(s, vm->interrupt_exn, vm);
+    /* the limits the program catches (VM.limit_exn, docs/runtime.md, Limits
+       a program catches): armed, pending and the stack's reserve lent, the
+       soft heap limit, the two exceptions; format 17, added by M7 */
+    put_u32(s, (uint32_t)(vm->limit_armed | vm->limit_pending << 2 | vm->stack_lent << 4));
+    put_u64(s, (uint64_t)vm->heap_soft);
+    put_obj(s, vm->limit_exn[LIMIT_STACK], vm);
+    put_obj(s, vm->limit_exn[LIMIT_HEAP], vm);
     {
         /* The stack, the frames and the handlers as the runtime walks them
            (vm.h; native-frames.md, M3), in the layout of every instruction
@@ -381,8 +404,19 @@ static void write_image(VM *vm, Stream *s, int kind) {
    the child reads on from. What a pipe has buffered cannot follow. A child
    that dies before it has read the image is still a child, whose status
    says so: the pid comes back all the same. */
+/* Whether the heap holds an object of the length escape (value.h), which
+   no image holds: its length is past an image's 32 bits (the lifting-limits
+   roadmap's M6). Only a huge chunk's one object can be. */
+static int has_escaped(VM *vm) {
+    for (Chunk *c = heap_first(vm); c; c = c->next)
+        if (c->huge && c->used && obj_len((Obj *)chunk_payload(c)) == LEN_ESCAPE) return 1;
+    for (Obj *o = los_first(vm); o; o = los_next(vm, o))
+        if (obj_len(o) == LEN_ESCAPE) return 1;
+    return 0;
+}
 int64_t vm_fork(VM *vm) {
     if (foreign_live(vm->foreign)) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
+    if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
     fflush(NULL);
     for (size_t i = 0; i < vm->nfiles; i++) {
         FILE *f = vm->files[i];
@@ -401,6 +435,9 @@ int64_t vm_fork(VM *vm) {
    in the image, and the files that are come back by their path. */
 int vm_save(VM *vm, const char *path) {
     if (foreign_live(vm->foreign)) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    /* an object past an image's 32 bits of length: OS.SysErr, "Value too
+       large", before the file is made */
+    if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; return 0; }
     FILE *f = sys_fopen(path, "wb");
     if (!f) { vm->io_errno = errno; return 0; }
     fflush(NULL);
@@ -519,9 +556,10 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         uint32_t len = get_u32(s);
         /* the byte is a kind and nothing else: an image has none of the collector's bits */
         if (!s->ok || kind < K_TUPLE || kind > K_LAST || kind == K_FORWARD) return 0;
+        if (len >= LEN_ESCAPE) return 0;   /* the escape's, which no image holds (has_escaped) */
         size_t size = obj_size_of(kind, len);
         if (size < OBJ_HEADER_SIZE || size > used - scan) return 0;
-        Obj *o = heap_read_take(vm, size);
+        Obj *o = heap_read_take(vm, size, kind_has_fields(kind));
         obj_init(o, kind, contag, len);
         if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) {
             uint64_t bits = get_u64(s);
@@ -583,8 +621,17 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
 
     char magic[ISA_IMAGE_MAGIC_SIZE];
     get(&s, magic, sizeof magic);
-    if (!s.ok || memcmp(magic, IMAGE_MAGIC, sizeof magic) != 0)
+    if (!s.ok || memcmp(magic, IMAGE_MAGIC, sizeof magic) != 0) {
+        /* an image of an older or newer runevm says so: saved again by
+           this one, it is read */
+        int got = s.ok ? image_format(magic, sizeof magic) : -1, have = image_format(IMAGE_MAGIC, sizeof magic);
+        if (got >= 0 && got != have) {
+            char why[128];
+            snprintf(why, sizeof why, "an image of format %d, which this runevm (format %d) does not read: save it again", got, have);
+            return failed(&s, err, errlen, why);
+        }
         return failed(&s, err, errlen, "not an image of this runevm");
+    }
     int kind = (int)get_u32(&s);
     if (!s.ok || kind != want)
         return failed(&s, err, errlen,
@@ -613,14 +660,13 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
             return failed(&s, err, errlen, "requested GMP backend unavailable in resumed VM");
     }
     uint64_t heap_limit = get_u64(&s), equality_work = get_u64(&s);
-    if (!s.ok || heap_limit > SIZE_MAX || (heap_limit && heap_limit < 4096) ||
-        equality_work == 0 || equality_work > SIZE_MAX)
+    if (!s.ok || heap_limit > SIZE_MAX || (heap_limit && heap_limit < 4096) || equality_work > SIZE_MAX)
         return failed(&s, err, errlen, "bad resource limits in the image");
     /* A child inherits the limits; a restore cannot relax a limit supplied
-       by this process. Zero denotes an unlimited heap, or an unspecified
-       equality budget supplied by the caller. */
+       by this process. Zero denotes an unlimited heap, or no equality
+       budget, in the image and in the caller alike. */
     if (heap_limit && (!vm->heap_limit || heap_limit < vm->heap_limit)) vm->heap_limit = (size_t)heap_limit;
-    if (!vm->equality_work || equality_work < vm->equality_work) vm->equality_work = (size_t)equality_work;
+    if (equality_work && (!vm->equality_work || equality_work < vm->equality_work)) vm->equality_work = (size_t)equality_work;
     uint64_t intinf_bits = get_u64(&s), intinf_memory = get_u64(&s);
     if (!s.ok || intinf_bits < 64 || intinf_bits > INTINF_MAX_BITS || intinf_memory == 0)
         return failed(&s, err, errlen, "bad IntInf limits in the image");
@@ -628,6 +674,14 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     /* A saved 64-bit cap may exceed this machine's size_t. Taking the
        smaller current cap first makes the narrowing conversion safe. */
     if (intinf_memory < vm_intinf_gmp_memory(vm)) vm->intinf_gmp_memory = (size_t)intinf_memory;
+    /* --stack-size as the heap limit: the smaller of the image's and this
+       process's, 0 in either the default, read before the image's stack is
+       made */
+    uint64_t stack_limit = get_u64(&s);
+    if (!s.ok || stack_limit > SIZE_MAX || (stack_limit && stack_limit < 65536))
+        return failed(&s, err, errlen, "bad stack limit in the image");
+    if (stack_limit && (!vm->stack_limit || stack_limit < vm->stack_limit)) vm->stack_limit = (size_t)stack_limit;
+    if (!vm->stack_limit) vm->stack_limit = STACK_LIMIT_DEFAULT;
     vm->gc_stress = (size_t)get_u64(&s);
     vm_alloc_limit(vm);
     vm->gc_count = (size_t)get_u64(&s);
@@ -796,7 +850,17 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     for (int i = 0; i < REAL_BOXES; i++) vm->real_boxes[i] = get_obj(&s);
     vm->interrupt_mask = (int)get_u32(&s);
     vm->interrupt_exn = get_obj(&s);
+    uint32_t limits = get_u32(&s);
+    uint64_t heap_soft = get_u64(&s);
+    if (!s.ok || limits > 31 || heap_soft > SIZE_MAX) return failed(&s, err, errlen, "bad limits in the image");
+    vm->limit_armed = (int)(limits & 3);
+    vm->limit_pending = (int)(limits >> 2 & 3);
+    vm->stack_lent = (int)(limits >> 4 & 1);
+    vm->heap_soft = (size_t)heap_soft;
+    vm->limit_exn[LIMIT_STACK] = get_obj(&s);
+    vm->limit_exn[LIMIT_HEAP] = get_obj(&s);
     vm->loop_exn = NULL;   /* (vm.h) made again at the next loop */
+    for (int i = 0; i < NUM_BUILTIN_EXNS; i++) vm->builtin_packets[i] = NULL;   /* (vm.h) made again once the heap is whole */
 
     uint64_t sp = get_u64(&s);
     if (!s.ok || !fits(sp, sizeof(Value))) return failed(&s, err, errlen, "the image is cut short");
@@ -930,6 +994,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     if (vm->sp == 0) { snprintf(err, errlen, "the image has nothing on its stack"); return 0; }
     vm->sp--;
     vm_push(vm, mk_int(kind == IMAGE_FORK ? 0 : 1));
+    vm_builtin_packets(vm);   /* the world whole: what raises a built-in exception made (vm.h) */
     *foreign_floor = floor;
     return 1;
 }
@@ -939,7 +1004,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
    read into a world of its own is moved, vm_become), with none waiting;
    and given back to the system where it did not */
 static void interrupt_again(VM *vm) {
-    vm->interrupt = 0;
+    vm->interrupt = vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0;   /* a limit pending at the save (vm_limit_passed) */
     sys_interrupt_limit(vm->interrupt_exn ? &vm->stack_room : NULL);   /* the calls' poll (vm.h, M6) */
     sys_interrupt_catch(vm->interrupt_exn ? &vm->interrupt : NULL);
 }
@@ -974,6 +1039,7 @@ int vm_become(VM *vm, const char *path) {
     if (!next) { vm->io_errno = ENOMEM; return 0; }
     next->heap_limit = vm->heap_limit;
     next->equality_work = vm->equality_work;
+    next->stack_limit = vm->stack_limit == STACK_LIMIT_DEFAULT ? 0 : vm->stack_limit;   /* the default the image's to set */
     next->gc.nursery_size = vm->gc.nursery_size;
     next->gc.nursery_min = vm->gc.nursery_min;
     next->gc.nursery_max = vm->gc.nursery_max;

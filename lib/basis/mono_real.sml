@@ -7,7 +7,8 @@ sig
   structure A : MONO_ARRAY where type elem = real where type vector = V.vector
 end =
 struct
-  val maxLen = 100000000
+  (* the heap's longest array of reals, as Array.maxLen (array.sml) *)
+  val maxLen = (_prim "rt_max_length" : int -> int) 8
   fun tabulate (n, f : int -> real) : RuneReals.reals =
     if n < 0 orelse n > maxLen then raise Size
     else

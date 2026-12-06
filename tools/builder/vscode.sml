@@ -77,7 +77,7 @@ struct
                 val ()=need(exists(library ^ "/library.build"),"no Basis Library build: " ^ library ^ "/library.build")
                 val names=List.map(fn file=>String.extract(file,size library+1,NONE))
                   (List.filter(fn file=>not(isDir file) andalso List.exists(fn suffix=>String.isSuffix suffix file)[".sml",".build"])
-                    (tree library))
+                    (cleanTree library))
                 val ()=List.app(fn name=>
                   (need(safe name andalso not(isLink(library ^ "/" ^ name)),"unsafe Basis source: " ^ name);
                    copyFile("server/lib/basis/" ^ name,library ^ "/" ^ name,420)))names

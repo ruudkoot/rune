@@ -363,3 +363,10 @@ The spill rewrite (`MLRISC/amd64/ra/amd64SpillInstr.sml`) moves a 64-bit
 immediate straight into the spill slot, which x86-64 cannot encode. Found
 choosing a hash for Rune's unit cache ([functors-units.md](../../plans/functors-units.md),
 E6); that hash builds its constants at start-up to avoid it.
+
+## Nonblocking process wait, 2026-12-03
+
+[Posix.Process.waitpid_nh/uninitialised-status](Posix.Process.waitpid_nh/uninitialised-status/BUGREPORT.md)
+can raise `SysErr` while a child is still running. The native reproducer
+shows the defect on 64-bit Linux in 110.99.9 and 2026.2. The Rune nightly
+observed the five affected checks only on `xc1:smlnj-legacy@110.99.9`.

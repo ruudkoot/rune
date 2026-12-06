@@ -8,7 +8,7 @@ struct
     let fun loop ([],[])=false | loop ([],_)=true | loop (_,[])=false | loop (a::ar,b::br)=if a=b then loop (ar,br) else a<b
     in loop (fields #"/" a,fields #"/" b) end
   fun libraryFiles library =
-    let val builds=sort pathLess (List.filter (fn file => OS.Path.file file="library.build" andalso not (isDir file)) (tree library))
+    let val builds=sort pathLess (List.filter (fn file => OS.Path.file file="library.build") (sourceTree library))
         val ()=need (not (null builds),"no library.build under " ^ library)
         fun relative file=String.extract (file,size library+1,NONE)
         (* A library is its directory, but for the libraries nested in it:
@@ -20,27 +20,29 @@ struct
           let val parent=OS.Path.dir build
               fun nested file=List.exists (fn dir => dir<>parent andalso String.isPrefix (parent ^ "/") dir
                                                      andalso String.isPrefix (dir ^ "/") file) dirs
-              fun kept file=not (isDir file) andalso not (isLink file) andalso not (nested file) andalso
+              fun kept file=not (nested file) andalso
                 (OS.Path.file file="README.md" andalso OS.Path.dir file=parent orelse
                  List.exists (fn suffix => String.isSuffix suffix file) [".sml",".build"])
-          in List.map relative (List.filter kept (tree parent)) end
+          in List.map relative (List.filter kept (sourceTree parent)) end
         (* Complete immutable FFI sets include non-SML outputs and pointers
            beside their sources. Keep the same source tree as the source
            installer, including future regenerated set identities. *)
         val assets=List.concat(List.map(fn name=>
           let val generated=library ^ "/" ^ name
-          in if isDir generated then List.map relative
-            (List.filter(fn file=>not(isDir file) andalso not(isLink file))(tree generated)) else [] end)
+          in if isDir generated then List.map relative (sourceTree generated) else [] end)
           ["ffi/sdl","ffi/win32/generated"])
     in sort pathLess(unique(List.concat(List.map one builds) @ assets)) end
-  (* The frozen layer of the store (docs/units.md, The store): each
-     configuration's entries and what is kept beside them, under lib/rune/cache,
-     which every compile in units reads after its own store and never writes,
-     so that a first compile builds no Basis Library. Not the memos of the
-     build that made it, nor a mark of make's *)
-  fun cacheFiles cache =
-    let val configs=List.filter (fn name => isDir (cache ^ "/" ^ name) andalso name<>"memo" andalso name<>"steps") (sorted (entries cache))
-        val ()=need (not (null configs),"no configuration in the store " ^ cache ^ " (make basis-cache)")
+  (* A frozen layer of a unit store (docs/units.md, The store; docs/rhc.md,
+     The snapshot): each configuration's entries and what is kept beside
+     them, which every compile in units reads after its own store and never
+     writes, so that a first compile builds neither the Basis Library nor
+     rhc's Haskell 98 library. Not the memos of the build that made it, nor
+     a mark of make's *)
+  fun storeFiles hint cache =
+    let val configs=List.filter (fn name => isDir (cache ^ "/" ^ name) andalso not (isLink (cache ^ "/" ^ name))
+                                            andalso name<>"memo" andalso name<>"steps" andalso not (String.isPrefix "." name))
+                                (sorted (entries cache))
+        val ()=need (not (null configs),"no configuration in the store " ^ cache ^ " (" ^ hint ^ ")")
     in sort pathLess (List.concat (List.map (fn config =>
          List.map (fn path => String.extract (path,size cache+1,NONE))
                   (List.filter (fn path => not (isDir path) andalso not (isLink path) andalso not (String.isSubstring ".tmp-" path))
@@ -74,7 +76,7 @@ struct
                | (true,SOME why) => raise Failed ("format self-test rejected valid " ^ arch ^ ": " ^ why) | _ => raise Failed ("format self-test accepted invalid " ^ arch) end
     in List.app one (array (field "cases" fixtures)) end
   fun main args =
-    let val specifications=[("--self-test",O.Flag),("--write-ico",O.Value),("--version",O.Value),("--out",O.Value),("--lib",O.Value),("--license",O.Value),("--compiler",O.Value),("--repl",O.Value),("--ffi",O.Value),("--ffi-assets",O.Value),("--cache",O.Value),("--fixture",O.Flag)]
+    let val specifications=[("--self-test",O.Flag),("--write-ico",O.Value),("--version",O.Value),("--out",O.Value),("--lib",O.Value),("--license",O.Value),("--compiler",O.Value),("--repl",O.Value),("--ffi",O.Value),("--ffi-assets",O.Value),("--rhc",O.Value),("--rhc-share",O.Value),("--rhc-snapshot",O.Value),("--cache",O.Value),("--fixture",O.Flag)]
         (* Repeated runtime maps have append semantics. *)
         fun separate [] regular linux windows=(List.rev regular,List.rev linux,List.rev windows)
           | separate ("--linux"::value::rest) regular linux windows=separate rest regular (value::linux) windows
@@ -97,21 +99,32 @@ struct
             val ffiFiles=if ffi="" then [] else [entry "lib/rune/runeffi.rbc" (read ffi) 420]
             val ffiFiles=ffiFiles @ (if assets="" then [] else
               List.map(fn file=>entry("lib/rune/ffi-assets/" ^ String.extract(file,size assets+1,NONE))(read file)420)
-                (List.filter(fn file=>not(isDir file) andalso not(isLink file))(tree assets)))
+                (sort pathLess (sourceTree assets)))
+            val rhc=O.get options "--rhc" "" val rhcShare=O.get options "--rhc-share" "" val rhcSnapshot=O.get options "--rhc-snapshot" ""
+            val ()=need (rhc="" orelse rhcShare<>"","--rhc requires --rhc-share")
+            val ()=need (rhc<>"" orelse (rhcShare="" andalso rhcSnapshot=""),"--rhc-share and --rhc-snapshot require --rhc")
+            val rhcFiles=if rhc="" then [] else
+              let val ()=need (exists (rhcShare ^ "/haskell98/Prelude.hs"),"no Haskell 98 Prelude under " ^ rhcShare)
+                  val shareEntries=List.map (fn file => entry ("lib/rhc/" ^ String.extract (file,size rhcShare+1,NONE)) (read file) 420)
+                    (sort pathLess (sourceTree rhcShare))
+              in entry "lib/rhc/rhc.rbc" (read rhc) 420 :: shareEntries end
+            val rhcFrozen=if rhcSnapshot="" then [] else List.map (fn name => (name,read (rhcSnapshot ^ "/" ^ name))) (storeFiles "make bin/rhc.layer" rhcSnapshot)
+            fun rhcFrozenAs mode=List.map (fn (name,data) => entry ("lib/rhc/rhc.layer/" ^ name) data mode) rhcFrozen
             (* read-only where the archive says modes (the tar), as an install makes it *)
             val cache=O.get options "--cache" ""
-            val frozen=if cache="" then [] else List.map (fn name => (name,read (cache ^ "/" ^ name))) (cacheFiles cache)
+            val frozen=if cache="" then [] else List.map (fn name => (name,read (cache ^ "/" ^ name))) (storeFiles "make basis-cache" cache)
             fun frozenAs mode=List.map (fn (name,data) => entry ("lib/rune/cache/" ^ name) data mode) frozen
             val common=List.map (fn name => entry ("lib/rune/" ^ name) (read (library ^ "/" ^ name)) 420) libs @
-                 [entry "lib/rune/rune.rbc" (read compiler) 420,entry "lib/rune/rune-repl.img" (read repl) 420,entry "LICENSE" (read license) 420,entry "VERSION" (version ^ "\n") 420] @ ffiFiles
+                 [entry "lib/rune/rune.rbc" (read compiler) 420,entry "lib/rune/rune-repl.img" (read repl) 420,entry "LICENSE" (read license) 420,entry "VERSION" (version ^ "\n") 420] @ ffiFiles @ rhcFiles
             fun runtimes system vms =List.map (fn (arch,path) =>
               let val data=read path val ()=if O.flag options "--fixture" then () else if system="linux" then BuildFormats.linux data arch else BuildFormats.windows data arch
               in entry ("runtime/" ^ arch ^ "/" ^ (if system="windows" then "runevm.exe" else "runevm")) data 493 end) (sort (fn ((a,_),(b,_)) => a<b) vms)
-            val linuxFiles=common @ frozenAs 292 @ runtimes "linux" linux @ [entry "install.sh" (read (fromRoot "scripts/dist-install.sh")) 493]
-            val windowsFiles=common @ frozenAs 420 @ runtimes "windows" windows @
+            val linuxFiles=common @ frozenAs 292 @ rhcFrozenAs 292 @ runtimes "linux" linux @ [entry "install.sh" (read (fromRoot "scripts/dist-install.sh")) 493]
+            val windowsFiles=common @ frozenAs 420 @ rhcFrozenAs 420 @ runtimes "windows" windows @
                   List.map (fn name => entry name (crlf (read (fromRoot ("scripts/dist-" ^ name)))) 420) ["install.bat","uninstall.bat"] @
                   [entry "register.ps1" (read (fromRoot "scripts/dist-register.ps1")) 420,entry "share/rune.ico" (icon ()) 420] @
-                  List.map (fn name => entry ("wrappers/" ^ name) (crlf (read (fromRoot ("scripts/dist-" ^ name)))) 420) (["rune.cmd","rune-repl.cmd"] @ (if ffi="" then [] else ["runeffi.cmd"]))
+                  List.map (fn name => entry ("wrappers/" ^ name) (crlf (read (fromRoot ("scripts/dist-" ^ name)))) 420)
+                    (["rune.cmd","rune-repl.cmd"] @ (if ffi="" then [] else ["runeffi.cmd"]) @ (if rhc="" then [] else ["rhc.cmd"]))
             val ()=mkdirs out val linuxName="rune-" ^ version ^ "-linux" val windowsName="rune-" ^ version ^ "-windows"
             val ()=BuildArchive.tar (out ^ "/" ^ linuxName ^ ".tar.gz") linuxName linuxFiles
             val ()=BuildArchive.zip (out ^ "/" ^ windowsName ^ ".zip") windowsName windowsFiles

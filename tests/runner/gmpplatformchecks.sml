@@ -85,7 +85,7 @@ struct
                     val ()=List.app tier tierInfo
                     val ()=need (not (null (!tierCounts)) andalso List.all (fn count => count=hd (!tierCounts)) (!tierCounts),"cross JIT tiers disagree")
                     val ()=counts:=((if label="gmp" then "gmp" else "sml"),hd (!tierCounts)) :: !counts
-                    val ()=rejected (run (name ^ "-" ^ label ^ "-limit") directory (common @ ["--intinf-max-bits","1024","limit.rbc"])) "intinf magnitude limit exceeded"
+                    val ()=sized (run (name ^ "-" ^ label ^ "-limit") directory (common @ ["--intinf-max-bits","1024","limit.rbc"]))
                     val ()=List.app (fn emulated => output (run (name ^ "-" ^ label ^ "-fork") directory
                          (common @ (if emulated then ["--emulate-fork"] else []) @ ["fork.rbc"])) "child pass\nparent pass\n") [false,true]
                     val ()=if label="sml" then () else

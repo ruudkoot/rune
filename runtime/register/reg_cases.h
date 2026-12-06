@@ -419,7 +419,7 @@ CASE(JUMP) {
     count++;
     /* a jump back is a loop's: a poll, counted, and where the
        function has code, gone on in it (M6) */
-    if ((uint32_t)a < pc) { POLL(5); BACKWARD((uint32_t)a); }
+    if ((uint32_t)a < pc) { POLL_BACK(5); BACKWARD((uint32_t)a); }
     pc = (uint32_t)a;
     NEXT;
 }
@@ -536,7 +536,7 @@ CASE(TAILCALLK) {
     size_t top = vm->fp;
     size_t need = (size_t)(sp - vm->stack) + n;
     if (top + fn->nlocals + fn->maxstack > need) need = top + fn->nlocals + fn->maxstack;
-    if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); }
+    if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); LIMIT_AT_CALL(); }
     /* the arguments above the frame first, since they are its registers */
     Value *tmp = sp;
     for (uint32_t i = 0; i < n; i++) tmp[i] = R(LIST(i));
@@ -736,7 +736,7 @@ CASE(TAILCALLN) {
     size_t top = vm->fp;
     size_t need = (size_t)(sp - vm->stack) + n;
     if (top + fn->nlocals + fn->maxstack > need) need = top + fn->nlocals + fn->maxstack;
-    if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); c = val_ptr(R(a)); }
+    if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); c = val_ptr(R(a)); LIMIT_AT_CALL(); }
     /* the arguments above the frame first, since they are its registers */
     Value *tmp = sp;
     for (uint32_t i = 0; i < n; i++) tmp[i] = R(LIST(i));
@@ -748,5 +748,39 @@ CASE(TAILCALLN) {
     vm->func = (uint32_t)fidx;
     ENTER(slot, fn);
     HANDOVER((uint32_t)fidx);
+    NEXT;
+}
+CASE(SWITCHINT) {
+    int32_t a = read_i32(code + pc + 1);
+    int32_t b = read_i32(code + pc + 5);
+    int32_t c = read_i32(code + pc + 9);
+    TRACE(ROP_SWITCHINT, a, b, c);
+    pc += 13;
+    count++;
+    /* the JUMPs are a table, which the loader has checked; each is
+       5 bytes, its target after its opcode; a value below b is far
+       above n, unsigned */
+    Value v = R(a);
+    if (!val_is(v, T_INT)) FATAL("SWITCHINT on non-int");
+    uint64_t i = (uint64_t)val_int(v) - (uint64_t)(int64_t)c;
+    if (i < (uint64_t)(uint32_t)b) pc = (uint32_t)read_i32(code + pc + 5 * (uint32_t)i + 1);
+    else pc += 5 * (uint32_t)b;
+    NEXT;
+}
+CASE(SWITCHWORD) {
+    int32_t a = read_i32(code + pc + 1);
+    int32_t b = read_i32(code + pc + 5);
+    int32_t c = read_i32(code + pc + 9);
+    TRACE(ROP_SWITCHWORD, a, b, c);
+    pc += 13;
+    count++;
+    /* the JUMPs are a table, which the loader has checked; each is
+       5 bytes, its target after its opcode; a word below b is far
+       above n */
+    Value v = R(a);
+    if (!val_is(v, T_WORD)) FATAL("SWITCHWORD on non-word");
+    uint64_t i = val_word(v) - (uint64_t)(int64_t)c;
+    if (i < (uint64_t)(uint32_t)b) pc = (uint32_t)read_i32(code + pc + 5 * (uint32_t)i + 1);
+    else pc += 5 * (uint32_t)b;
     NEXT;
 }

@@ -81,15 +81,23 @@ What each means is on [`STRING`](../sig/STRING.md); the types are this structure
 
 ### maxSize
 
-> **Implementation** `String.maxSize/value`. 1073741823, which is 2^30 - 1.
+> **Implementation** `String.maxSize/value`. The heap's longest string, read
+> when the library is loaded, which the primitives check:
+> 70,368,744,177,656 on a 64-bit VM (2^46 bytes less the header),
+> 2,147,418,104 on a 32-bit one, so
+> that a length the bound lets through is one the VM can make: the heap
+> holds a string longer than half a chunk in a chunk of its own
+> (docs/runtime.md, The heap). A shorter one the heap cannot hold, under
+> `runevm --heap-limit` or where the system refuses the memory, raises
+> [`Size`](../sig/GENERAL.md#exn-size) too (docs/runtime.md, What a program may have).
 
-> **Implementation** `String.maxSize/Size-is-not-pinned`. With a bound of 2^30
-> \- 1 no check of the suite makes a string that is too long: [`Size`](../sig/GENERAL.md#exn-size) from
-> [`^`](../sig/STRING.md#val-op-caret), [`concat`](../sig/STRING.md#val-concat), [`implode`](../sig/STRING.md#val-implode) and [`translate`](../sig/STRING.md#val-translate) is raised by the VM when the
-> bound is passed, and the suite checks it only on a system whose [`maxSize`](../sig/STRING.md#val-maxsize)
-> is at most 2^26. The same holds for [`StringCvt.padLeft`](../sig/STRING_CVT.md#val-padleft) and `padRight`,
-> for [`Substring.concat`](../sig/SUBSTRING.md#val-concat) and [`concatWith`](../sig/STRING.md#val-concatwith), and with [`Vector.maxLen`](../sig/VECTOR.md#val-maxlen) for
-> [`Vector.concat`](../sig/VECTOR.md#val-concat) and [`VectorSlice.concat`](../sig/VECTOR_SLICE.md#val-concat).
+> **Implementation** `String.maxSize/Size-is-not-pinned`. With a bound of
+> 2^31 or more no check of the suite makes a string that is too long:
+> [`Size`](../sig/GENERAL.md#exn-size) from [`^`](../sig/STRING.md#val-op-caret), [`concat`](../sig/STRING.md#val-concat), [`implode`](../sig/STRING.md#val-implode) and [`translate`](../sig/STRING.md#val-translate) is raised by the VM
+> when the bound is passed, and the suite checks it only on a system whose
+> [`maxSize`](../sig/STRING.md#val-maxsize) is at most 2^26. The same holds for [`StringCvt.padLeft`](../sig/STRING_CVT.md#val-padleft) and
+> `padRight`, for [`Substring.concat`](../sig/SUBSTRING.md#val-concat) and [`concatWith`](../sig/STRING.md#val-concatwith), and with
+> [`Vector.maxLen`](../sig/VECTOR.md#val-maxlen) for [`Vector.concat`](../sig/VECTOR.md#val-concat) and [`VectorSlice.concat`](../sig/VECTOR_SLICE.md#val-concat).
 
 ### scan
 

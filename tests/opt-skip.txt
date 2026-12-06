@@ -12,3 +12,6 @@
 # image (the .restore tests) included, since M9. A category is here only
 # with a program to go under it.
 native* | rt.interrupt_self | UNSUPPORTED | interrupt: native code does not poll for the user's interrupt (docs/native.md, Interrupts)
+native* | rt.limit_stack | UNSUPPORTED | limits: native code does not poll, so it catches no limit (docs/native.md, Interrupts)
+native* | rt.limit_heap | UNSUPPORTED | limits: native code does not poll, so it catches no limit (docs/native.md, Interrupts)
+native* | rt.limit_stack-once | UNSUPPORTED | limits: native code does not poll, so it catches no limit (docs/native.md, Interrupts)

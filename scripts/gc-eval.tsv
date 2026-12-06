@@ -97,7 +97,7 @@ latency	0	10	40	lat-map-100000	bench	latency-map 100000 3000000 1024 1	100000 30
 latency	0	10	40	lat-ring-900000	bench	latency-ring 900000 3000000 1024 1	900000 3000000 1024 5146371	1	12582912	900
 latency	0	10	40	lat-map-900000	bench	latency-map 900000 3000000 1024 1	900000 3000000 1024 5146371	1	12582912	900
 latency	0	10	40	static-1300000	bench	latency-static-map 1300000 100 1000000 8 25 1	1300000 1000000 13178327	-	6291456	900
-Rune compiling MLton	15	20	5	mlton-compile	mlton-compile	--heap-size 67108864 --heap-limit 5368709120 @root/bin/rune.rbc --lib @root/lib --type-work=1000000000 --pass-stats -o @out @mlton	-	1	12582912	1500
+Rune compiling MLton	15	20	5	mlton-compile	mlton-compile	--heap-size 67108864 --heap-limit 5368709120 @root/bin/rune.rbc --lib @root/lib --pass-stats -o @out @mlton	-	1	12582912	1500
 extra: the compiler from 4 MiB	0	0	0	boot4m-default	compiler	bin/rune.rbc --lib lib -o @out @boot	-	-	6291456	900
 extra: the compiler from 4 MiB	0	0	0	sigs4m-default	compiler	bin/rune.rbc --lib lib -o @out tests/perf/compile-sigs.sml	-	-	6291456	900
 extra: the compiler from 4 MiB	0	0	0	runedoc4m-default	compiler	bin/runedoc.rbc --lib lib --page tests/basis/spec-sigs/*.sml	-	-	6291456	900

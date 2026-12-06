@@ -101,6 +101,7 @@ struct
     | Tuple cs => List.app (fn c => checkLayer (cx, where', c, l)) cs
     | Map c => checkLayer (cx, where', c, l)
     | Shared (_, c) => checkLayer (cx, where', c, l)
+    | SharedBy (_, _, c) => checkLayer (cx, where', c, l)
 
   (* what a reader takes for a field of the sidecar where there is none *)
   fun default (cx : cx, where' : string, cd : codec) : string =
@@ -110,6 +111,7 @@ struct
     | Option _ => "NONE"
     | Map _ => "StringMap.empty"
     | Shared (_, c) => default (cx, where', c)
+    | SharedBy (_, _, c) => default (cx, where', c)
     | _ => refuse (where' ^ ": a field of the sidecar with no value without one")
 
   (* ---- expressions, by codec ---- *)
@@ -134,7 +136,13 @@ struct
              ^ s ^ ", StringMap.listItemsi " ^ x ^ ")" end
       | Shared (t, c) =>
           subst (#once fam, [("t", t), ("e", #warg fam), ("w", s), ("key", keyExp (cx, c, x)), ("body", wexp (cx, c, l, x))])
+      | SharedBy (t, k, c) =>
+          subst (#onceBy fam, [("t", t), ("e", #warg fam), ("w", s), ("key", keyBy k), ("x", x), ("body", wexp (cx, c, l, x))])
     end
+
+  (* the key of a value found by other fields of its record: the text over
+     them, each by its variable in the part's writer *)
+  and keyBy (k : string) : string = subst (k, List.map (fn f => (f, var f)) (placeholders k))
 
   (* A value's key, by which a value written once is found again: a text of
      every field, prefix-free -- a string by its length, a number ended by
@@ -158,6 +166,7 @@ struct
         in "(Int.toString (StringMap.numItems " ^ x ^ ") ^ \";\" ^ String.concat (List.map (fn (" ^ n ^ ", " ^ y ^ ") => Int.toString (size "
            ^ n ^ ") ^ \":\" ^ " ^ n ^ " ^ " ^ keyExp (cx, c, y) ^ ") (StringMap.listItemsi " ^ x ^ ")))" end
     | Shared (_, c) => keyExp (cx, c, x)
+    | SharedBy (_, k, _) => "(" ^ keyBy k ^ " ^ \";\")"
 
   fun rexp (cx : cx, cd : codec, r : string) : string =
     let val fam = #fam cx
@@ -176,6 +185,7 @@ struct
           in "StringMap.fromList (P.rlist (fn _ => let val " ^ n ^ " = P.rstring " ^ atomic r ^ " in (" ^ n ^ ", "
              ^ rexp (cx, c, r) ^ ") end) " ^ atomic r ^ ")" end
       | Shared (t, c) => subst (#ronce fam, [("t", t), ("d", #rarg fam), ("r", r), ("body", rexp (cx, c, r))])
+      | SharedBy (t, _, c) => subst (#ronce fam, [("t", t), ("d", #rarg fam), ("r", r), ("body", rexp (cx, c, r))])
     end
 
   fun sexp (cx : cx, cd : codec, x : string, y : string) : string =
@@ -196,6 +206,7 @@ struct
     | Map c => let val a = fresh "x" val b = fresh "y"
                in "sameMap (fn (" ^ a ^ ", " ^ b ^ ") => " ^ sexp (cx, c, a, b) ^ ") (" ^ x ^ ", " ^ y ^ ")" end
     | Shared (_, c) => sexp (cx, c, x, y)
+    | SharedBy (_, _, c) => sexp (cx, c, x, y)
 
   fun fexp (cx : cx, cd : codec, x : string) : string =
     case cd of
@@ -213,6 +224,7 @@ struct
         in "(P.nat (w, StringMap.numItems " ^ x ^ "); StringMap.appi (fn (" ^ n ^ ", " ^ y ^ ") => (P.string (w, " ^ n ^ "); "
            ^ fexp (cx, c, y) ^ ")) " ^ x ^ ")" end
     | Shared (_, c) => fexp (cx, c, x)
+    | SharedBy (_, _, c) => fexp (cx, c, x)
 
   (* ---- the names a function binds ---- *)
 
@@ -231,6 +243,7 @@ struct
         | Tuple cs => List.exists go cs
         | Map c => go c
         | Shared (_, c) => go c
+        | SharedBy (_, _, c) => go c
     in go cd end
 
   fun bexp (cx : cx, cd : codec, x : string) : string =
@@ -245,6 +258,7 @@ struct
            ^ seq (List.mapPartial (fn (c, y) => if y = "_" then NONE else SOME (bexp (cx, c, y))) (ListPair.zip (cs, ys))) ^ ")" end
     | Map c => let val y = fresh "x" in "StringMap.app (fn " ^ y ^ " => " ^ bexp (cx, c, y) ^ ") " ^ x end
     | Shared (_, c) => bexp (cx, c, x)
+    | SharedBy (_, _, c) => bexp (cx, c, x)
 
   (* ---- patterns ---- *)
 
@@ -565,6 +579,7 @@ struct
           ^ String.concatWith ", " (List.tabulate (n, fn i => one (i, List.nth (cs, i), List.nth (ys, i)))) ^ "])"
         end
     | Shared (_, c) => pexp (cx, c, x)
+    | SharedBy (_, _, c) => pexp (cx, c, x)
 
   fun perturb (cx : cx, kw : string, t : ty, i : instance) : string =
     let

@@ -34,6 +34,7 @@ struct
         fun put (name,text)=(mkdirs(OS.Path.dir(dir ^ "/" ^ name));write(dir ^ "/" ^ name,text))
         val ()=List.app put [("lib/basis/library.build","annotate \"always\" in one.sml end\n"),
           ("lib/basis/one.sml","structure One=struct end\n"),("lib/basis/stray.txt","exclude\n"),
+          ("lib/basis/.cm/amd64-unix/one.sml","binary cm\n"),("lib/basis/.rune/stale","cache\n"),
           ("lib/other/library.build","exclude\n"),("lib/other/other.sml","exclude\n"),("server.rbc","bytecode\n"),
           ("client/extension.js","client\n"),("client/ThirdPartyNotices.txt","licenses\n")]
         val ()=BinaryFixtures.write(dir ^ "/linux") (BinaryFixtures.elf "x86_64" "/lib64/ld-linux-x86-64.so.2" ["libc.so.6"])

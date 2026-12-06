@@ -34,6 +34,8 @@ struct
     | Tuple of codec list
     | Map of codec                      (* a StringMap.map, its entries in the order of their names *)
     | Shared of string * codec          (* written once and then by its number: the table's name *)
+    | SharedBy of string * string * codec  (* the same, found by a key that other fields of the record make: a
+                                              text over them ({f}), which names one value only (big-adts D6) *)
 
   type field = {name : string, layer : layer, codec : codec}
 
@@ -138,6 +140,7 @@ struct
                  static : string,               (* true where the static layer's fingerprint is being made *)
                  side : string,                 (* the sidecar's reader, an option *)
                  once : string, ronce : string, (* a shared value: {t} its table, {key}, {body} *)
+                 onceBy : string,               (* one found by a key of other fields: and {x}, the value *)
                  bad : string,                  (* the exception a reader raises *)
                  binder : string option,        (* the leaf whose values a function binds *)
                  leaves : (string * leaf) list,

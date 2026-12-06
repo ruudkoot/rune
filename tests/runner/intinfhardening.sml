@@ -3,16 +3,16 @@
 structure IntInfHardening =
 struct
   open IntInfChecks
-  (* Independent image-16 prefix reader. Keep the named field sequence beside
+  (* Independent image-17 prefix reader. Keep the named field sequence beside
      the format guard: a new image version must be reviewed, not patched at
      offsets inherited from an older layout. Fields use little-endian bytes. *)
   fun savedPolicyLayout bytes =
     let val start=case CharVector.findi(fn(_,ch)=>ch= #"\000")bytes of
             SOME(i,_)=>i+1 | NONE=>raise Failed "image header is not terminated"
         val magic=String.substring(bytes,0,start-1)
-        val magicPrefix="runevm image 16 isa "
+        val magicPrefix="runevm image 17 isa "
         val ()=need(size magic=size magicPrefix+8 andalso String.isPrefix magicPrefix magic,
-                    "saved policy fixture requires image format 16")
+                    "saved policy fixture requires image format 17")
         val ()=need(CharVector.all Char.isHexDigit(String.extract(magic,size magicPrefix,NONE)),
                     "unsupported saved policy image fingerprint")
         val cursor=ref 0
@@ -83,10 +83,11 @@ struct
                     val ()=output result "0 18446744073709551615\n"
                     val ()=need (String.isSubstring "0 GMP live" (#errors result),"decimal primitive leaked GMP memory")
                     val large=compile "decimal-limits" "registers"
-                    fun limit (flags,message)=let val result=invoke "decimal-limit" [] ([#vm c,"--intinf=gmp"] @ flags @ [large])
-                                               in rejected result message; need (#output result="","decimal limit printed output") end
-                in List.app limit [(["--intinf-max-bits","128"],"intinf magnitude limit exceeded"),
-                                   (["--intinf-gmp-memory","256"],"intinf GMP memory limit exceeded")] end
+                    fun decimalLimit flags=invoke "decimal-limit" [] ([#vm c,"--intinf=gmp"] @ flags @ [large])
+                    (* the magnitude budget raises Size; GMP's memory budget, met inside GMP, ends the run *)
+                    val ()=sized (decimalLimit ["--intinf-max-bits","128"])
+                    val result=decimalLimit ["--intinf-gmp-memory","256"]
+                in rejected result "intinf GMP memory limit exceeded"; need (#output result="","decimal limit printed output") end
               val result=invoke "decimal-unavailable" [] [#vm c,"--intinf=sml",decimal]
               val ()=rejected result "GMP backend is unavailable"
               val ()=need (#output result="","unavailable decimal backend printed output")

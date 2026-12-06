@@ -105,7 +105,7 @@ struct
           else
             let
               val files = corpus ()
-              val _ = exec {cmd = [fromRoot "bin/runevm", "--equality-work", "2000000000", out ^ "/driver.rbc", "roundtrip"] @ files,
+              val _ = exec {cmd = [fromRoot "bin/runevm", out ^ "/driver.rbc", "roundtrip"] @ files,
                             dir = NONE, stdin = "", stdout = out ^ "/roundtrip.tsv", stderr = out ^ "/roundtrip.err", timeout = 600}
               val rows = lines (read (out ^ "/roundtrip.tsv"))
               fun failing test = List.length (List.filter (fn r => String.isSubstring (test ^ "-DIFF") r) rows)
