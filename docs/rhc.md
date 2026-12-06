@@ -237,7 +237,11 @@ kept in, in place of `.rhc`; empty, none (above).
 the Report's translation taken literally but in one thing: a run of
 clauses whose first patterns are each another constructor applied to
 variables is one case, which forces what the clauses would (the
-haskell2010 roadmap's D42). At `-O2` five passes rewrite it
+haskell2010 roadmap's D42). At every level an enumeration's derived
+`Eq`, `Ord`, `Enum` and `Ix` go by its constructors' tags (Core's
+`con_tag` and `tag_con`), each method of one size whatever the number
+of constructors, as GHC derives them (D42 too). At `-O2`
+five passes rewrite it
 before Core to Mid (M23; [ir.md](ir.md), *Above Mid*): `core-simplify`
 (inlining, at most 400 bodies into a declaration in a round, or one for
 every four nodes it had when the simplifier first met it where that is

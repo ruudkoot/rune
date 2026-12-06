@@ -80,6 +80,9 @@ struct
        ("arr_read", "(forall (a) (-> !(Arr a) !Int " ^ io "a" ^ "))", "what a cell holds; Subscript outside"),
        ("arr_get", "(forall (a) (-> !(Arr a) !Int a))", "what a cell of an array no one writes again holds; Subscript outside"),
        ("arr_size", "(forall (a) (-> !(Arr a) Int))", "the number of cells")]
+    @ [("con_tag", "(forall (a) (-> !a Int))", "the tag of a value of a data type: its constructor's position among the type's, from 0"),
+       ("tag_con", "(forall (a) (-> !Int a))",
+        "the constructor of a tag, of a data type whose constructors take no field; a tag of none a case's fault, which no alternative takes")]
     @ [("print_str", "(-> !Str World World)", "writes the bytes to standard output"),
        ("print_err", "(-> !Str World World)", "writes the bytes to standard error"),
        ("exit", "(-> !Int World World)", "ends the program with a status, standard output written"),

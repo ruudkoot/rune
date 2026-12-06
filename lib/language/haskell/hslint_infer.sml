@@ -174,6 +174,17 @@ struct
      is `forall a. a` *)
   val anything = T.Forall ([T.Star], ([], T.TGen 0))
 
+  (* PreludeRuntime's primitives of a data type's tags, which an
+     enumeration's derived instances name (D42), at their own types:
+     `con_tag :: a -> Int` and `tag_con :: Int -> a` *)
+  fun tagPrimitive ({qual, name} : T.id) =
+    if qual <> E.libraryId "PreludeRuntime" then NONE
+    else
+      case name of
+        "con_tag" => SOME (T.Forall ([T.Star], ([], T.fn_ (T.TGen 0, E.preludeTy "Int"))))
+      | "tag_con" => SOME (T.Forall ([T.Star], ([], T.fn_ (E.preludeTy "Int", T.TGen 0))))
+      | _ => NONE
+
   fun lookup (env : env, n as A.Name ({span, ...}, q)) : T.scheme =
     let val k = T.idKey q
     in
@@ -189,9 +200,12 @@ struct
                   case M.find (!E.fields, k) of
                     SOME {scheme, ...} => scheme
                   | NONE =>
-                      if #qual q <> "" andalso not (M.member (!E.programModules, #qual q)) then anything
-                      else if !inLibrary then anything
-                      else refuse (span, "hslint has no type for `" ^ A.nameText q ^ "`")
+                      case tagPrimitive q of
+                        SOME sc => sc
+                      | NONE =>
+                          if #qual q <> "" andalso not (M.member (!E.programModules, #qual q)) then anything
+                          else if !inLibrary then anything
+                          else refuse (span, "hslint has no type for `" ^ A.nameText q ^ "`")
     end
 
   (* a constructor's instance: its arguments, its result and its context,

@@ -107,6 +107,22 @@ struct
 
   fun occ x = B.occOf (!occs, x)
 
+  (* a data type's tags, by which con_tag and tag_con fold: each
+     constructor's position among its type's, and the constructors by
+     position, made the first time a round asks of the type *)
+  val tagTables = ref (CoreMap.empty : (int CoreMap.map * string vector) CoreMap.map)
+  fun tagTable t =
+    case CoreMap.find (!tagTables, t) of
+      SOME tb => SOME tb
+    | NONE =>
+        case CoreMap.find (#datas (!dt), t) of
+          SOME (_, cs) =>
+            let
+              val names = Vector.fromList (List.map #1 cs)
+              val tb = (Vector.foldli (fn (i, c, m) => CoreMap.insert (m, c, i)) CoreMap.empty names, names)
+            in tagTables := CoreMap.insert (!tagTables, t, tb); SOME tb end
+        | NONE => NONE
+
   (* the globals each expression mentions *)
   fun mentions (isGlobal : string -> bool) (e : exp) : string list =
     let
@@ -174,6 +190,7 @@ struct
   fun prepare (p : program) : unit =
     let
       val () = dt := B.datatypes p
+      val () = tagTables := CoreMap.empty
       val () = occs := B.occurrences p
       val vals = List.mapPartial (fn Val (x, t, e) => SOME (x, t, e) | _ => NONE) p
       val bodies = List.foldl (fn ((x, t, e), m) => CoreMap.insert (m, x, e)) CoreMap.empty vals
@@ -353,6 +370,33 @@ struct
   fun inlinableLam (env : env, bs, body) =
     List.exists (fn ValBinder _ => true | _ => false) bs orelse B.isValue body orelse isPartial (env, body)
 
+  (* con_tag of a value whose constructor is known, its tag, and tag_con
+     of a literal at a data type, the constructor at it: so that an
+     enumeration's methods derived by its tags (D42) decide at a known
+     value as its clauses would *)
+  fun tagFold (env : env, p : string, tys : ty list, xs : atom list) : exp option =
+    case (p, tys, xs) of
+      ("con_tag", _, [Var x]) =>
+        let
+          val c = case knownOf (env, x) of SOME (KCon (c, _, _)) => SOME c | SOME (KIs (c, _, _)) => SOME c | _ => NONE
+          fun tagIn c t = Option.mapPartial (fn (tags, _) => CoreMap.find (tags, c)) (tagTable t)
+        in
+          case Option.mapPartial (fn c => Option.mapPartial (tagIn c) (CoreMap.find (#cons (!dt), c))) c of
+            SOME i => SOME (Atom (Lit (LInt (IntInf.fromInt i))))
+          | NONE => NONE
+        end
+    | ("tag_con", [t], [Lit (LInt i)]) =>
+        (case spine (stripEval t) of
+           (TCon tc, targs) =>
+             (case tagTable tc of
+                SOME (_, names) =>
+                  if IntInf.>= (i, IntInf.fromInt 0) andalso IntInf.< (i, IntInf.fromInt (Vector.length names))
+                  then SOME (Con (Vector.sub (names, IntInf.toInt i), targs, []))
+                  else NONE
+              | NONE => NONE)
+         | _ => NONE)
+    | _ => NONE
+
   fun knownOfExp (env : env, e : exp) : known option =
     case e of
       Con (c, tys, xs) => SOME (KCon (c, tys, xs))
@@ -497,8 +541,13 @@ struct
     | Con (c, tys, xs) => Con (c, List.map (ty env) tys, List.map (atom env) xs)
     | Prim (p, tys, xs) =>
         let val xs' = List.map (atom env) xs
-            val e' = Prim (p, List.map (ty env) tys, xs')
-        in case F.prim (p, xs') of SOME v => if B.tick "fold" then v else e' | NONE => e' end
+            val tys' = List.map (ty env) tys
+            val e' = Prim (p, tys', xs')
+        in
+          case tagFold (env, p, tys', xs') of
+            SOME v => if B.tick "fold-tag" then v else e'
+          | NONE => (case F.prim (p, xs') of SOME v => if B.tick "fold" then v else e' | NONE => e')
+        end
     | UTuple xs => UTuple (List.map (atom env) xs)
     | Cast (e, t) => cast (env, exp env e, ty env t)
 
