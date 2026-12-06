@@ -1786,6 +1786,12 @@ void *sys_library_open(const char *path, size_t n) {
     int saved = errno; free(name); errno = saved;
     return library;
 }
+void *sys_library_program(void) {
+    dlerror();
+    void *program = dlopen(NULL, RTLD_NOW | RTLD_LOCAL);
+    if (!program) library_failure();
+    return program;
+}
 void *sys_library_symbol(void *library, const char *symbol, size_t n) {
     char *name = library_name(symbol, n);
     if (!name) return NULL;
@@ -1809,6 +1815,7 @@ void sys_library_error(int *number, uint32_t *native, char *message, size_t capa
 }
 #else
 void *sys_library_open(const char *p,size_t n) { (void)p;(void)n;errno=ENOSYS;return NULL; }
+void *sys_library_program(void) { errno=ENOSYS;return NULL; }
 void *sys_library_symbol(void *l,const char *p,size_t n) { (void)l;(void)p;(void)n;errno=ENOSYS;return NULL; }
 int sys_library_close(void *l) { (void)l;errno=ENOSYS;return -1; }
 void sys_library_error(int *e,uint32_t *n,char *p,size_t c) { *e=ENOSYS;*n=0;if(c)p[0]=0; }

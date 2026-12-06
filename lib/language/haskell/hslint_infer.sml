@@ -812,14 +812,16 @@ struct
                 | Pat _ => [])
              expls)
       (* a signed variable of a pattern binding that is not simple: its
-         signature against what the pattern gave it *)
+         signature against what the pattern gave it, the variables that
+         the group left free in it, a restricted group's constrained ones
+         among them, fixed (4.5.5, R19) *)
       val ds3 =
         List.concat
           (List.mapPartial
              (fn (id, sc) =>
                 case List.find (fn (id', _) => T.idEq (id, id')) inferred of
                   SOME (_, inf) =>
-                    SOME (checkExpl (env'', sc, restricted, span, "`" ^ plain id ^ "`",
+                    SOME (checkExpl (extend (env'', [(T.idKey id, inf)]), sc, restricted, span, "`" ^ plain id ^ "`",
                                      fn t => unify (span, "`" ^ plain id ^ "`'s signature", instantiate inf, t)))
                 | NONE => NONE)
              declared)

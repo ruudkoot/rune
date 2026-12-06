@@ -49,7 +49,8 @@ static int p_foreign_callback(VM *vm) {
     const unsigned char *data = (const unsigned char *)obj_bytes(failures);
     ForeignId id = 0; ForeignError error; memset(&error, 0, sizeof error);
     if (!vm->foreign) {
-        ForeignSystem system = {sys_library_open, sys_library_symbol, sys_library_close, sys_library_error, sys_foreign_capture};
+        ForeignSystem system = {sys_library_open, sys_library_symbol, sys_library_close, sys_library_error, sys_foreign_capture,
+                                sys_library_program};
         vm->foreign = foreign_create(&system);
     }
     if (!vm->foreign) { error.error_number = ENOMEM; strcpy(error.message, "foreign context allocation failed"); }
@@ -105,7 +106,7 @@ static int p_foreign(VM *vm) {
     else {
         if (!vm->foreign) {
             ForeignSystem system = {sys_library_open, sys_library_symbol, sys_library_close,
-                                    sys_library_error, sys_foreign_capture};
+                                    sys_library_error, sys_foreign_capture, sys_library_program};
             vm->foreign = foreign_create(&system);
             if (!vm->foreign) { error.error_number = ENOMEM; strcpy(error.message, "foreign context allocation failed"); ok = 0; }
         }
@@ -187,6 +188,9 @@ static int p_foreign(VM *vm) {
             ok = same >= 0; if (ok) result_id = (uint64_t)same; break;
         }
         case 15: result_id = foreign_alias_handle(vm->foreign, id); ok = result_id != 0; break;
+        case 20:
+            if (id || auxiliary || nmeta || ninput) { ok = 0; error.error_number = EINVAL; break; }
+            result_id = foreign_program(vm->foreign); ok = result_id != 0; break;
         case 14: result_id = (uint64_t)foreign_alive(vm->foreign, id); break;
         default: ok = 0; error.error_number = EINVAL; strcpy(error.message, "unknown foreign operation"); break;
         }
