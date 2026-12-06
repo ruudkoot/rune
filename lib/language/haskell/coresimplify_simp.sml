@@ -726,37 +726,78 @@ struct
     end
 
   (* let x : t = r in body, of the input *)
-  and letE (env : env, x, t, r, body) : exp =
+  and letE (env : env, x, t, r, body) : exp = letK (env, x, t, r, fn (env, _) => exp env body)
+
+  (* let x : t = r of the input, and what `under` makes under it, given the
+     environment there and whether a let of the output was made on the way
+     (x's, or one floated out of r) *)
+  and letK (env : env, x, t, r, under : env * bool -> exp) : exp =
     let val oc = occ x
     in
-      if #n oc = 0 andalso B.tick "dead" then exp env body
+      if #n oc = 0 andalso B.tick "dead" then under (env, false)
       else
-        let
-          val t' = ty env t
-          val r' = exp env r
-        in
-          case B.peelLets r' of
-            (ls as _ :: _, c) =>
-              if B.isValue c andalso B.tick "let-let" then B.wrapLets (ls, letCore (knownOfLets (env, ls), x, t', c, body, oc))
-              else letCore (env, x, t', r', body, oc)
-          | _ => letCore (env, x, t', r', body, oc)
-        end
+        case r of
+          Let (y, yt, ry, by) =>
+            if conSpine by then letK (env, y, yt, ry, fn (env', lets) => floated (env', x, t, by, under, oc, lets))
+            else letPlain (env, x, t, r, under, oc)
+        | _ => letPlain (env, x, t, r, under, oc)
     end
 
-  and letCore (env : env, x, t', r', body, oc : B.occ) : exp =
+  (* the rest r of the lets of x's expression, which end in a constructor,
+     each floated out of x as it is made, and x then bound to what they end
+     in, where letPlain would make them all and then take them apart again:
+     so that N lets each nested in the other's expression, as a list's
+     literal leaves them, are made in time linear in N (the haskell2010
+     roadmap's M31), with the lets, names and rewrites of letPlain's
+     let-let. x is bound in the environment the lets leave, which holds
+     what letPlain's knownOfLets does and, besides, what the input's names
+     of the lets were made, which nothing under x names, the binders being
+     distinct. lets: whether a let of the output was made so far *)
+  and floated (env : env, x, t, r, under, oc : B.occ, lets : bool) : exp =
+    case r of
+      Let (y, yt, ry, by) =>
+        letK (env, y, yt, ry, fn (env', lets') => floated (env', x, t, by, under, oc, lets orelse lets'))
+    | _ =>
+        let
+          val t' = ty env t
+          val c = exp env r
+          val _ = lets andalso B.tick "let-let"
+        in letCore (env, x, t', c, fn (env', lets') => under (env', lets orelse lets'), oc) end
+
+  (* whether e is lets, not recursive, around a constructor *)
+  and conSpine (e : exp) : bool =
+    case e of
+      Let (_, _, _, b) => conSpine b
+    | Con _ => true
+    | _ => false
+
+  and letPlain (env : env, x, t, r, under, oc : B.occ) : exp =
+    let
+      val t' = ty env t
+      val r' = exp env r
+    in
+      case B.peelLets r' of
+        (ls as _ :: _, c) =>
+          if B.isValue c andalso B.tick "let-let"
+          then B.wrapLets (ls, letCore (knownOfLets (env, ls), x, t', c, fn (env', _) => under (env', true), oc))
+          else letCore (env, x, t', r', under, oc)
+      | _ => letCore (env, x, t', r', under, oc)
+    end
+
+  and letCore (env : env, x, t', r', under : env * bool -> exp, oc : B.occ) : exp =
     let
       fun keep () =
         let
           val (x', env1) = bindVar (env, x)
           val env2 = setType (env1, x', t')
           val env3 = case knownOfExp (env2, r') of SOME k => setKnown (env2, x', k) | NONE => env2
-        in Let (x', t', r', exp env3 body) end
+        in Let (x', t', r', under (env3, true)) end
     in
       case r' of
-        Atom a => if canSubst (env, x, t', a) andalso B.tick "let-atom" then exp (setSub (env, x, a)) body else keep ()
+        Atom a => if canSubst (env, x, t', a) andalso B.tick "let-atom" then under (setSub (env, x, a), false) else keep ()
       | _ =>
           if #n oc = 1 andalso not (#arg oc) andalso (not (#lam oc) orelse B.isValue r') andalso B.tick "inline-once"
-          then exp (setType (setInl (env, x, r'), x, t')) body
+          then under (setType (setInl (env, x, r'), x, t'), false)
           else keep ()
     end
 
