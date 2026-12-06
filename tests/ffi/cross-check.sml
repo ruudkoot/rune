@@ -47,7 +47,7 @@ struct
         val ()=say("PASS cross target profile: " ^ profile ^ "\n")
         val oracle=c "direct-libffi-oracle" ["-DRUNEFFI_TEST_LIBFFI","tests/ffi/fixture.c","tests/ffi/variadic.c","tests/ffi/oracle.c"] ffi
         val ()=say(command "direct-libffi-oracle"(runner @ [oracle]))
-        val subject=c "subject.so" ["-shared","-fPIC","tests/ffi/fixture.c","tests/ffi/variadic.c","tests/ffi/ownership.c","tests/ffi/callback-fixture.c"] ["-pthread"]
+        val subject=c "subject.so" ["-shared","-fPIC","tests/ffi/fixture.c","tests/ffi/variadic.c","tests/ffi/ownership.c","tests/ffi/callback-fixture.c","tests/ffi/namespace.c"] ["-pthread"]
         val rune=env("RUNE","bin/rune")
         fun compile bytecode source output libraries=ignore(command("compile-" ^ bytecode ^ "-" ^ OS.Path.file source)
           ([rune,"--target=" ^ bytecode] @ List.concat(List.map(fn library=>["--library",library])libraries) @ [source,"-o",output]))

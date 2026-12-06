@@ -947,6 +947,12 @@ Operation 19 observes a callback's atomic rejection count and first reason;
 auxiliary 1 resets both together after returning their old snapshot. Its
 result identity carries the reason code and eight output bytes carry the
 count. Only the owning VM thread may inspect or reset a live callback.
+Operation 20 opens the program's own namespace as a library identity
+(`sys_library_program`); its identity, auxiliary word, metadata and bytes are
+zero and empty. Reads, writes and views take a symbol as storage of no known
+extent, and preparation (operations 8 and 18) takes a symbol, a native
+pointer result or a callback as the function, a callback with its own
+signature alone ([the runtime](ffi/runtime.md)).
 Metadata/result words use explicit
 little-endian 64-bit encoding; native calling conventions and scalar
 representations belong to libffi. Disabled builds preserve the primitive

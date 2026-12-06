@@ -74,7 +74,7 @@ static ForeignId prepare(ForeignId library,const char *name,ForeignType result,c
 }
 int main(int argc,char **argv) {
  if (argc!=2) return 2;
- ForeignSystem system={sys_library_open,symbol,sys_library_close,sys_library_error,sys_foreign_capture};
+ ForeignSystem system={sys_library_open,symbol,sys_library_close,sys_library_error,sys_foreign_capture,sys_library_program};
  context=foreign_create(&system);
  CHECK(context!=NULL);
  ForeignId library=foreign_library(context,argv[1],strlen(argv[1]));

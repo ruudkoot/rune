@@ -7,7 +7,9 @@ struct
 
   datatype shape = DataS of (string * Core.ty list) list | NewS of string * Core.ty | PrimS
 
-  type tyconInfo = {params : (string * Core.kind) list, shape : shape, kind : Core.kind}
+  (* a type constructor; a data type's constructors also as a set, and
+     their number, for `caseCon` *)
+  type tyconInfo = {params : (string * Core.kind) list, shape : shape, kind : Core.kind, names : unit M.map, count : int}
   type conInfo_ = {tycon : string, params : (string * Core.kind) list, fields : Core.ty list}
 
   val counter = ref 0
@@ -136,10 +138,15 @@ struct
   fun declare d =
     case d of
       Core.Data (t, ps, cs) =>
-        (tycons := M.insert (!tycons, t, {params = ps, shape = DataS cs, kind = kindOfParams ps});
-         List.app (fn (c, fs) => cons := M.insert (!cons, c, {tycon = t, params = ps, fields = fs})) cs)
+        let val names = List.foldl (fn ((c, _), s) => M.insert (s, c, ())) M.empty cs
+        in
+          tycons := M.insert (!tycons, t, {params = ps, shape = DataS cs, kind = kindOfParams ps, names = names,
+                                           count = M.size names});
+          List.app (fn (c, fs) => cons := M.insert (!cons, c, {tycon = t, params = ps, fields = fs})) cs
+        end
     | Core.Newtype (t, ps, c, f) =>
-        (tycons := M.insert (!tycons, t, {params = ps, shape = NewS (c, f), kind = kindOfParams ps});
+        (tycons := M.insert (!tycons, t, {params = ps, shape = NewS (c, f), kind = kindOfParams ps, names = M.empty,
+                                          count = 0});
          cons := M.insert (!cons, c, {tycon = t, params = ps, fields = [f]}))
     | Core.Val (x, t, _) => values := M.insert (!values, x, t)
     | Core.Import (x, t) => values := M.insert (!values, x, t)
@@ -195,7 +202,7 @@ struct
                    (* Core's built-in types: Ref's parameter, the others none *)
                    val ps = case k of Core.Arrow (Core.Star, Core.Star) => [("a", Core.Star)] | _ => []
                  in
-                   tycons := M.insert (!tycons, c, {params = ps, shape = PrimS, kind = k})
+                   tycons := M.insert (!tycons, c, {params = ps, shape = PrimS, kind = k, names = M.empty, count = 0})
                  end)
        Core.builtinTypes;
      List.app declare Core.builtinData;
@@ -490,7 +497,11 @@ struct
       NONE => raise Fail ("HsDsCore: a case on " ^ CoreText.showTy ty ^ ", which is no data type")
     | SOME (c, args) =>
         let
-          val all = case tycon c of SOME (_, DataS cs) => List.map #1 cs | _ => raise Fail ("HsDsCore: " ^ c ^ " is no data type")
+          (* the type's constructors, a set kept when it was declared *)
+          val (ofType, count) =
+            case findTycon c of
+              SOME {shape = DataS _, names, count, ...} => (names, count)
+            | _ => raise Fail ("HsDsCore: " ^ c ^ " is no data type")
           val made =
             List.map (fn (k, mk) =>
                         let
@@ -501,7 +512,10 @@ struct
                           (Core.AltCon (k, names, body), t)
                         end)
               alts
-          val covered = List.all (fn k => List.exists (fn (k', _) => k' = k) alts) all
+          (* every constructor of the type an alternative's *)
+          val covered = M.size (List.foldl (fn ((k, _), s) => if M.member (ofType, k) then M.insert (s, k, ()) else s)
+                                           M.empty alts)
+                        = count
           val dflt =
             case (covered, default) of
               (true, _) => []

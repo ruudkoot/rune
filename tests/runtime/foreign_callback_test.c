@@ -36,7 +36,7 @@ static ForeignId prepare(Foreign *f, ForeignId library, const char *name) {
 }
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
-    ForeignSystem system = {sys_library_open,sys_library_symbol,sys_library_close,sys_library_error,sys_foreign_capture};
+    ForeignSystem system = {sys_library_open,sys_library_symbol,sys_library_close,sys_library_error,sys_foreign_capture,sys_library_program};
     Foreign *f = foreign_create(&system);
     CHECK(f != NULL);
     ForeignId library = foreign_library(f, argv[1], strlen(argv[1]));
@@ -87,6 +87,18 @@ int main(int argc, char **argv) {
     CHECK(foreign_callback_status(f,callback,1,&rejected,&first)==0 && rejected==1 && first==FOREIGN_CALLBACK_NO_ACTIVATION);
     CHECK(system.close(native)==0);
     CHECK(foreign_callback_status(f,apply,0,&rejected,&first)!=0);
+    /* A callback's thunk is a function (G07), entered during the call made to
+       it, and called by its own signature alone; the call retains it. */
+    ForeignId direct = foreign_prepare(f,callback,0,FOREIGN_I32,types,2);
+    CHECK(direct != 0);
+    ForeignType wider[] = {FOREIGN_POINTER, FOREIGN_I64};
+    CHECK(foreign_prepare(f,callback,0,FOREIGN_I32,wider,2) == 0 && foreign_error(f)->error_number == EINVAL);
+    CHECK(foreign_prepare(f,callback,0,FOREIGN_I64,types,2) == 0 && foreign_prepare(f,callback,0,FOREIGN_I32,types,1) == 0);
+    CHECK(foreign_prepare_variadic(f,callback,0,FOREIGN_I32,types,2,1) == 0);
+    ForeignValue direct_args[] = {{FOREIGN_POINTER,{.pointer=0}},{FOREIGN_I32,{.integer=7}}};
+    CHECK(foreign_call(f,direct,direct_args,2,&result,&captured) == 0 && result.value.integer == 8 && entries == 2);
+    CHECK(foreign_release(f,callback) == -1 && frees == 0);
+    CHECK(foreign_release(f,direct) == 0);
     CHECK(foreign_release(f,callback) == 0 && frees == 1);
     CHECK(foreign_callback_status(f,callback,0,&rejected,&first)!=0);
     CHECK(foreign_release(f,callback) != 0 && frees == 1);

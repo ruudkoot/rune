@@ -7,6 +7,7 @@
 #include "sys/sys.h"
 #include "intinf.h"
 #include "foreign.h"
+#include "callback.h"
 #include <stdarg.h>
 
 /* Where a frame is stopped: the instruction being executed in the innermost
@@ -752,7 +753,11 @@ static void print_exn_payload(FILE *out, Value v) {
 int vm_raise(VM *vm, Value exn) {
     /* the debugger's stop at a raise, before anything unwinds (runtime/debug.c) */
     if (vm->dbg && vm->dbg->raise_mode && dbg_raise(vm, exn)) return 1;
-    if (vm->hp == 0) {
+    /* A handler below a foreign callback's delimiter belongs to the frames
+       parked under native code: a raise never unwinds into them, and the
+       program ends as at an uncaught exception (docs/ffi/callbacks.md). */
+    int escapes = vm->callback_scope && vm->hp <= vm->callback_scope->hp;
+    if (vm->hp == 0 || escapes) {
         fflush(stdout);
         fprintf(stderr, "runevm: uncaught exception ");
         if (val_is(exn, T_PTR) && obj_kind(val_ptr(exn)) == K_EXN) {
@@ -766,7 +771,7 @@ int vm_raise(VM *vm, Value exn) {
         } else {
             fprintf(stderr, "<invalid exception value>");
         }
-        fprintf(stderr, "\n");
+        fprintf(stderr, escapes ? " in a foreign callback\n" : "\n");
         vm_print_trace(vm, stderr);
         vm_exit(vm, 1);
     }

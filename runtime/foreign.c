@@ -244,7 +244,7 @@ static int string_ok(Foreign *f, const char *s, size_t n) {
     return 1;
 }
 Foreign *foreign_create(const ForeignSystem *system) {
-    if (!system || !system->open || !system->symbol || !system->close || !system->error || !system->capture) return NULL;
+    if (!system || !system->open || !system->symbol || !system->close || !system->error || !system->capture || !system->program) return NULL;
     Foreign *f = calloc(1, sizeof *f);
     if (f) { f->system = *system; f->owner_thread = &thread_marker; }
     return f;
@@ -274,6 +274,14 @@ ForeignId foreign_library(Foreign *f, const char *path, size_t length) {
     r->kind = LIBRARY; r->address = library; f->live++;
     return r->id;
 }
+ForeignId foreign_program(Foreign *f) {
+    Resource *r = reserve(f);
+    if (!r) return 0;
+    void *program = f->system.program();
+    if (!program) { r->kind = FREE; native_error(f); return 0; }
+    r->kind = LIBRARY; r->address = program; f->live++;
+    return r->id;
+}
 ForeignId foreign_symbol(Foreign *f, ForeignId library, const char *name, size_t length) {
     Resource *owner = find(f, library);
     if (!owner || owner->kind != LIBRARY) { fail(f, EINVAL, "symbol owner is not a library"); return 0; }
@@ -283,7 +291,8 @@ ForeignId foreign_symbol(Foreign *f, ForeignId library, const char *name, size_t
     if (!r) return 0;
     void *address = f->system.symbol(handle, name, length);
     if (!address) { r->kind = FREE; native_error(f); return 0; }
-    r->kind = SYMBOL; r->parent = library; r->address = address; f->live++;
+    /* A C variable's storage has no extent the loader knows. */
+    r->kind = SYMBOL; r->parent = library; r->address = address; r->length = SIZE_MAX; f->live++;
     return r->id;
 }
 ForeignId foreign_memory(Foreign *f, size_t length) {
@@ -300,7 +309,7 @@ static int opaque_address(Foreign *f, const void *address) {
 }
 static int region(Foreign *f, ForeignId id, size_t offset, size_t length, void **address) {
     Resource *r = find(f, id);
-    if (!r || (r->kind != MEMORY && r->kind != VIEW && r->kind != POINTER)) {
+    if (!r || (r->kind != MEMORY && r->kind != VIEW && r->kind != POINTER && r->kind != SYMBOL)) {
         fail(f, EINVAL, "resource is not foreign memory"); return 0;
     }
     if (r->retiring) { fail(f, EBUSY, "foreign resource is being destroyed"); return 0; }
@@ -343,13 +352,18 @@ static ffi_type *type(ForeignType t) {
     default: return NULL;
     }
 }
-static ForeignId prepare(Foreign *f, ForeignId symbol, int abi, ForeignType result,
+static void drop_call(Resource *r) {
+    free(r->call->types); free(r->call->arguments); free(r->call); r->call = NULL;
+}
+static ForeignId prepare(Foreign *f, ForeignId function, int abi, ForeignType result,
                          const ForeignType *arguments, size_t count, size_t fixed_count, int variadic) {
-    Resource *s = find(f, symbol);
-    if (!s || s->kind != SYMBOL || !type(result) || count > 1024 || (count && !arguments) ||
-        (variadic && (!fixed_count || fixed_count > count))) {
+    Resource *s = find(f, function);
+    if (!s || (s->kind != SYMBOL && s->kind != POINTER && s->kind != CALLBACK) || !type(result) || count > 1024 ||
+        (count && !arguments) || (variadic && (!fixed_count || fixed_count > count))) {
         fail(f, EINVAL, "invalid foreign call specification"); return 0;
     }
+    if (s->retiring) { fail(f, EBUSY, "foreign resource is being destroyed"); return 0; }
+    if (s->kind == POINTER && opaque_address(f, s->address)) { fail(f, EINVAL, "opaque handle aliases are not functions"); return 0; }
     if (variadic && abi) { fail(f, ENOTSUP, "variadic calls require the target default ABI"); return 0; }
     if (variadic) for (size_t i = fixed_count; i < count; i++) {
         ffi_type *t = type(arguments[i]);
@@ -364,6 +378,13 @@ static ForeignId prepare(Foreign *f, ForeignId symbol, int abi, ForeignType resu
         if (abi == 1) convention = FFI_STDCALL; else
 #endif
         { fail(f, ENOTSUP, "calling convention unavailable on this target"); return 0; }
+    }
+    /* A callback's thunk reads its arguments by its own interface. */
+    if (s->kind == CALLBACK) {
+        const Prepared *own = &s->callback->signature;
+        int same = !variadic && own->cif.abi == convention && own->result == result && own->count == count;
+        for (size_t i = 0; same && i < count; i++) same = own->arguments[i] == arguments[i];
+        if (!same) { fail(f, EINVAL, "a callback is called by its own signature"); return 0; }
     }
     void *address = s->address;
     Prepared *p = calloc(1, sizeof *p);
@@ -386,15 +407,15 @@ static ForeignId prepare(Foreign *f, ForeignId symbol, int abi, ForeignType resu
     Resource *r = reserve(f);
     if (!r) { free(p->types); free(p->arguments); free(p); return 0; }
     p->address = address; p->count = count; p->result = result;
-    r->kind = CALL; r->parent = symbol; r->call = p; f->live++;
+    r->kind = CALL; r->parent = function; r->call = p; f->live++;
     return r->id;
 }
-ForeignId foreign_prepare(Foreign *f, ForeignId symbol, int abi, ForeignType result, const ForeignType *arguments, size_t count) {
-    return prepare(f, symbol, abi, result, arguments, count, 0, 0);
+ForeignId foreign_prepare(Foreign *f, ForeignId function, int abi, ForeignType result, const ForeignType *arguments, size_t count) {
+    return prepare(f, function, abi, result, arguments, count, 0, 0);
 }
-ForeignId foreign_prepare_variadic(Foreign *f, ForeignId symbol, int abi, ForeignType result,
+ForeignId foreign_prepare_variadic(Foreign *f, ForeignId function, int abi, ForeignType result,
                                   const ForeignType *arguments, size_t count, size_t fixed_count) {
-    return prepare(f, symbol, abi, result, arguments, count, fixed_count, 1);
+    return prepare(f, function, abi, result, arguments, count, fixed_count, 1);
 }
 
 typedef union { int8_t i8; uint8_t u8; int16_t i16; uint16_t u16; int32_t i32; uint32_t u32;
@@ -546,6 +567,9 @@ static void callback_entry(ffi_cif *cif, void *out, void **input, void *opaque) 
                 Resource *parent = leased_resource(f, r->parent);
                 if (r->kind != FREE && r->kind != RESERVED && r->kind != RETIRED &&
                     (r->parent == borrowed[i] || (parent && parent->kind == RETIRED))) {
+                    /* A call prepared on a borrowed pointer ran, if at all, inside
+                       this callback, so none is active. */
+                    if (r->kind == CALL) drop_call(r);
                     r->kind = RETIRED; f->live--; changed = 1;
                 }
             }
@@ -632,10 +656,12 @@ static int call_checked(Foreign *f, ForeignId call, const ForeignValue *argument
     for (size_t i = 0; i < count; i++) if (!argument(f, p->arguments[i], &arguments[i], &storage[i], &addresses[i], permit_retiring)) {
         free(storage); free(addresses); return -1;
     }
+    /* The function's library, where it has one: a callback's thunk and a
+       pointer into Rune's storage have none. Each link retains the next. */
     ForeignId library = r->parent;
-    Resource *parent;
-    while ((parent = find(f, library)) && parent->kind != LIBRARY) library = parent->parent;
-    if (!parent) { free(storage); free(addresses); return -1; }
+    Resource *parent = NULL;
+    while (library && (parent = find(f, library)) && parent->kind != LIBRARY) library = parent->parent;
+    if (library && !parent) { free(storage); free(addresses); return -1; }
     Resource *pointer = p->result == FOREIGN_POINTER ? reserve(f) : NULL;
     if (p->result == FOREIGN_POINTER && !pointer) { free(storage); free(addresses); return -1; }
     ForeignId pointer_id = pointer ? pointer->id : 0;
@@ -814,7 +840,7 @@ int foreign_release(Foreign *f, ForeignId id) {
     }
     if (r->kind == LIBRARY && f->system.close(r->address) != 0) { native_error(f); return -1; }
     if (r->kind == MEMORY) free(r->address);
-    if (r->kind == CALL) { free(r->call->types); free(r->call->arguments); free(r->call); }
+    if (r->kind == CALL) drop_call(r);
     if (r->kind == CALLBACK) {
         Callback *c = r->callback;
         if (callback_disable(c) & ~UINT64_C(1)) {
@@ -861,7 +887,7 @@ int foreign_destroy(Foreign *f) {
         Resource *r = &f->resources[i];
         if (r->kind == CALLBACK) callback_quarantine(r->callback);
         if (r->kind == MEMORY) free(r->address);
-        if (r->kind == CALL) { free(r->call->types); free(r->call->arguments); free(r->call); }
+        if (r->kind == CALL) drop_call(r);
     }
     free(f->resources); free(f); return 0;
 }
@@ -900,6 +926,7 @@ size_t foreign_live(const Foreign *f) { (void)f; return 0; }
 int foreign_alive(const Foreign *f,ForeignId r) { (void)f;(void)r;return 0; }
 int foreign_same(Foreign *f,ForeignId l,ForeignId r) { (void)l;(void)r;return unavailable(f); }
 ForeignId foreign_library(Foreign *f,const char *p,size_t n) { (void)p;(void)n;unavailable(f);return 0; }
+ForeignId foreign_program(Foreign *f) { unavailable(f);return 0; }
 ForeignId foreign_symbol(Foreign *f,ForeignId l,const char *p,size_t n) { (void)l;(void)p;(void)n;unavailable(f);return 0; }
 ForeignId foreign_memory(Foreign *f,size_t n) { (void)n;unavailable(f);return 0; }
 int foreign_read(Foreign *f,ForeignId r,size_t o,void *p,size_t n) { (void)r;(void)o;(void)p;(void)n;return unavailable(f); }
