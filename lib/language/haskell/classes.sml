@@ -3,9 +3,13 @@ structure HsClasses :> HS_CLASSES =
 struct
   structure M = HsStringMap
 
-  type class = {key : string, supers : string list, methods : string list, kind : HsTypes.kind, defaults : string list}
-  type instance = {id : string, cls : string, tycon : string, vars : int, ctx : HsTypes.pred list,
-                   derived : bool, home : string}
+  type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,
+                defaults : string list}
+  type instance = {id : string, cls : string, tycon : string, vars : int, head : HsTypes.ty list,
+                   ctx : HsTypes.pred list, derived : bool, home : string}
+
+  fun simpleHead (tycon, vars) = [HsTypes.apply (HsTypes.TCon tycon, List.tabulate (vars, HsTypes.TGen))]
+  fun superNames ({supers, ...} : class) = List.map #cls supers
 
   (* with the instances' identities by their modules: what a unit finds
      of its own, beside the instances of every unit before it
@@ -29,10 +33,10 @@ struct
 
   fun withContext (env as {classes, instances, byHome} : env, id, ctx) =
     case M.find (instances, id) of
-      SOME {id, cls, tycon, vars, derived, home, ...} =>
+      SOME {id, cls, tycon, vars, head, derived, home, ...} =>
         {classes = classes,
-         instances = M.insert (instances, id, {id = id, cls = cls, tycon = tycon, vars = vars, ctx = ctx, derived = derived,
-                                               home = home}),
+         instances = M.insert (instances, id, {id = id, cls = cls, tycon = tycon, vars = vars, head = head, ctx = ctx,
+                                               derived = derived, home = home}),
          byHome = byHome}
     | NONE => env
 
@@ -59,18 +63,18 @@ struct
     else
       case findClass (env, c) of
         NONE => NONE
-      | SOME {supers, ...} =>
+      | SOME k =>
           List.foldl (fn (d, SOME p) => SOME p
                        | (d, NONE) => Option.map (fn p => c :: p) (superPath (env, d, s)))
-            NONE supers
+            NONE (superNames k)
 
   fun superclasses (env, c) =
     let
       fun go ([], acc) = List.rev acc
         | go (d :: rest, acc) =
             if List.exists (fn x => x = d) acc then go (rest, acc)
-            else go (rest @ (case findClass (env, d) of SOME {supers, ...} => supers | NONE => []), d :: acc)
+            else go (rest @ (case findClass (env, d) of SOME k => superNames k | NONE => []), d :: acc)
     in
-      go (case findClass (env, c) of SOME {supers, ...} => supers | NONE => [], [])
+      go (case findClass (env, c) of SOME k => superNames k | NONE => [], [])
     end
 end

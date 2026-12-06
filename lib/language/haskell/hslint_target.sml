@@ -85,7 +85,7 @@ struct
     | T.TAp (f, a) => K.TApp (ty gens f, ty gens a)
     | T.TCon {id, ...} => K.TCon (tycon id)
 
-  fun predTy gens (T.IsIn (c, t)) = K.TApp (K.TCon (coreName c), ty gens t)
+  fun predTy gens (T.IsIn (c, ts)) = List.foldl (fn (t, f) => K.TApp (f, ty gens t)) (K.TCon (coreName c)) ts
 
   (* a scheme, its variables `g1` on, and how many dictionaries it takes;
      those of `fixed` are given, not bound *)
@@ -248,13 +248,14 @@ struct
         M.foldl
           (fn (_, is, acc) =>
              List.mapPartial
-               (fn i as {head = T.IsIn (cls, h), context, arity, ...} : C.inst =>
-                  case E.headTycon (T.IsIn (cls, h)) of
+               (fn i as {head = p as T.IsIn (cls, hs), context, arity, ...} : C.inst =>
+                  case E.headTycon p of
                     SOME tc =>
                       let
                         val ks = List.take (E.argKinds (getOpt (E.tyconKind tc, T.Star)), arity) handle Subscript => []
                         (* the class at its head, `C h`, the dictionary's type *)
-                        val (t, n) = schemeTy [] (T.Forall (ks, (context, T.TAp (T.TCon {id = cls, kind = T.Star}, h))))
+                        val (t, n) = schemeTy [] (T.Forall (ks, (context, List.foldl (fn (h, f) => T.TAp (f, h))
+                                                                             (T.TCon {id = cls, kind = T.Star}) hs)))
                       in
                         SOME ("%inst:" ^ coreName cls ^ "@" ^ coreName tc, t, n)
                       end
