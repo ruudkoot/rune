@@ -1,0 +1,1 @@
+`f`, `Num a => a -> a`, has a context, where its declaration group (4.5.1) is restricted by `xs`
