@@ -401,9 +401,11 @@ struct
       (* each constructor: its type, its tag, the types of its fields *)
       val cons : {tycon : string, tag : int, params : (string * kind) list, fields : ty list, count : int} CoreMap.map =
         List.foldl (fn (Data (t, ps, cs), m) =>
-                         #2 (List.foldl (fn ((c, fs), (i, m)) =>
-                                           (i + 1, CoreMap.insert (m, c, {tycon = t, tag = i, params = ps, fields = fs, count = length cs})))
-                                        (0, m) cs)
+                         let val count = length cs
+                         in #2 (List.foldl (fn ((c, fs), (i, m)) =>
+                                              (i + 1, CoreMap.insert (m, c, {tycon = t, tag = i, params = ps, fields = fs, count = count})))
+                                           (0, m) cs)
+                         end
                      | (_, m) => m)
                    CoreMap.empty decls
       fun conInfo c = case CoreMap.find (cons, c) of SOME i => i | NONE => raise Fail ("CoreToMid: no constructor " ^ c)
@@ -1332,7 +1334,11 @@ struct
                              else withArg (fn field => bindFields (env, xs, fs, field, fn env' => exp (env', rhs, c)))
                            end
                          val conAlts = List.mapPartial (fn AltCon (k, xs, rhs) => SOME (k, xs, rhs) | _ => NONE) alts
-                         val exhaustive = length conAlts = length cs
+                         (* every constructor an arm: the count of the
+                            type's constructors, kept once a type *)
+                         val exhaustive = case conAlts of
+                                            [] => null cs
+                                          | (k, _, _) :: _ => length conAlts = #count (conInfo k)
                          (* the tag of a constructor of no field, written as
                             Mid's constant: its arm alone, since Lower, at
                             -O0, would take the constant apart in the others
