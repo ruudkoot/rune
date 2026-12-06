@@ -3619,7 +3619,7 @@
     {
      "kind": "datatype",
      "name": "trivia",
-     "spec": "datatype trivia =\n    Whitespace\n  | LineComment\n  | BlockComment\n  | Pragma\n  | OverlapPragma of string\n  | ByteOrderMark",
+     "spec": "datatype trivia =\n    Whitespace\n  | LineComment\n  | BlockComment\n  | Pragma\n  | OverlappingPragma\n  | OverlappablePragma\n  | OverlapsPragma\n  | IncoherentPragma\n  | ByteOrderMark",
      "doc": "What a stretch of trivia is.\n\n",
      "page": "sig/HS_TOKEN.md#type-trivia"
     },

@@ -45,7 +45,7 @@ struct
         classes = [{key = "t M C", supers = [{cls = "t Prelude Eq", tys = [a]}], methods = ["v M m"], kinds = [T.KStar],
                     defaults = ["v M m"]}],
         instances = [{id = "t M C@t M T", cls = "t M C", tycon = "t M T", vars = 1, head = HsClasses.simpleHead ("t M T", 1),
-                      ctx = [{cls = "t M C", tys = [a]}], derived = false, home = "M"}],
+                      ctx = [{cls = "t M C", tys = [a]}], derived = false, home = "M", overlap = HsClasses.Exclusive}],
         cons = [("v M MkT", {tycon = "t M T", arity = 1, fields = ["v M unT"], strict = [false]}),
                 ("v M MkU", {tycon = "t M U", arity = 2, fields = ["", ""], strict = [true, false]})],
         fields = [("v M unT", {tycon = "t M T", ty = a, cons = [("v M MkT", 0)]})],
@@ -56,7 +56,8 @@ struct
   fun hex s = String.concat (List.map (fn c => StringCvt.padLeft #"0" 2 (Int.fmt StringCvt.HEX (Char.ord c))) (String.explode s))
 
   (* a class of two parameters, `class (C a, Monad m) => D a m`, a value
-     constrained by it, and an instance at a head of two arguments, `D Int []` *)
+     constrained by it, and an instance at a head of two arguments, `D Int []`,
+     OVERLAPPING (M22b) *)
   val ifaceN : HsModIface.t =
     {id = "N", exports = [], defs = [], fixities = [],
      checked =
@@ -65,7 +66,8 @@ struct
         classes = [{key = "t N D", supers = [{cls = "t M C", tys = [a]}, {cls = "t Prelude Monad", tys = [T.TGen 1]}],
                     methods = [], kinds = [T.KStar, starToStar], defaults = []}],
         instances = [{id = "t N D@{Int,[]}", cls = "t N D", tycon = "", vars = 0, head = [T.TCon "Int", T.TCon "[]"],
-                      ctx = [{cls = "t M C", tys = [T.TCon "Int"]}], derived = false, home = "N"}],
+                      ctx = [{cls = "t M C", tys = [T.TCon "Int"]}], derived = false, home = "N",
+                      overlap = HsClasses.Overlapping}],
         cons = [], fields = [], methods = []}}
 
   fun roundTrip () =

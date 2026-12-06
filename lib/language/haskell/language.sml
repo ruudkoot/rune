@@ -63,7 +63,10 @@ struct
       List.foldl insert [] fs
     end
 
-  fun member (f, fs) = List.exists (fn g => g = f) fs
+  (* by its own recursion, so that a test of a feature, which the lexer
+     and parser make often, builds no closure *)
+  fun member (_, []) = false
+    | member (f, g :: gs) = g = f orelse member (f, gs)
 
   (* an edition's own set: the Report's rules that rhc tests by a feature
      (GHC's languageExtensions of the edition, but for what GHC adds to

@@ -19,10 +19,12 @@
 - `OutOfSteps` (con): [CORE_INTERP](../sig/CORE_INTERP.md#con-outofsteps)
 - `overlap` (type): [HS_AST](../sig/HS_AST.md#type-overlap), [HS_CLASSES](../sig/HS_CLASSES.md#type-overlap)
 - `Overlappable` (con): [HS_AST](../sig/HS_AST.md#con-overlappable), [HS_CLASSES](../sig/HS_CLASSES.md#con-overlappable)
+- `OverlappablePragma` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-overlappablepragma)
 - `Overlapping` (con): [HS_AST](../sig/HS_AST.md#con-overlapping), [HS_CLASSES](../sig/HS_CLASSES.md#con-overlapping)
 - `OverlappingInstances` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-overlappinginstances)
-- `OverlapPragma` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-overlappragma)
+- `OverlappingPragma` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-overlappingpragma)
 - `Overlaps` (con): [HS_AST](../sig/HS_AST.md#con-overlaps), [HS_CLASSES](../sig/HS_CLASSES.md#con-overlaps)
+- `OverlapsPragma` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-overlapspragma)
 - `Overloaded` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-overloaded)
 - `overloadedOf` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-overloadedof)
 

@@ -356,35 +356,38 @@ struct
   (* Is the type a class assertion? The Report's `class` is `qtycls tyvar`
      or `qtycls (tyvar atype ...)`; `simpleclass` the first alone, in the
      context of a class or an instance declaration. *)
+  (* the number of types a class assertion applies its class to, ~1 where
+     it is no class applied; and those types *)
+  fun classArgs (A.T (_, A.TApp (f, _))) = (case classArgs f of ~1 => ~1 | n => n + 1)
+    | classArgs (A.T (_, A.TCon _)) = 0
+    | classArgs _ = ~1
+  fun argsOf (A.T (_, A.TApp (f, arg)), acc) = argsOf (f, arg :: acc)
+    | argsOf (_, acc) = acc
+  fun headVar (A.T (_, A.TVar _)) = true
+    | headVar (A.T (_, A.TApp (h, _))) = headVar h
+    | headVar _ = false
+  (* an argument Haskell 98 allows: a variable, or outside a class's and an
+     instance's context a variable applied, in parentheses *)
+  fun plainArg simple (A.T (_, A.TVar _)) = true
+    | plainArg simple (A.T (_, A.TParen (t as A.T (_, A.TApp _)))) = not simple andalso headVar t
+    | plainArg _ _ = false
+
   fun checkClass simple (t0 as A.T (a, x)) =
     let
       val cls = case x of A.TApp (A.T (_, A.TCon (A.Name (_, q))), _) => " (`" ^ A.nameText q ^ "`)" | _ => ""
-      (* the types a class is applied to, where the assertion is a class
-         applied *)
-      fun split (A.T (_, A.TApp (f, arg)), acc) = split (f, arg :: acc)
-        | split (A.T (_, A.TCon _), acc) = SOME acc
-        | split _ = NONE
-      fun headVar (A.T (_, A.TVar _)) = true
-        | headVar (A.T (_, A.TApp (h, _))) = headVar h
-        | headVar _ = false
-      (* an argument Haskell 98 allows: a variable, or outside a class's
-         and an instance's context a variable applied, in parentheses *)
-      fun plainArg (A.T (_, A.TVar _)) = true
-        | plainArg (A.T (_, A.TParen (t as A.T (_, A.TApp _)))) = not simple andalso headVar t
-        | plainArg _ = false
+      val n = classArgs t0
     in
-    case split (t0, []) of
       (* MultiParamTypeClasses: a class of several types, each a
          variable's, or any under FlexibleContexts *)
-      SOME (args as _ :: _ :: _) =>
+      if n >= 2 then
         if not (on HsLanguage.MultiParamTypeClasses) then
           failAt (a, "a context that is not class assertions, a class applied to a type variable")
-        else if on HsLanguage.FlexibleContexts orelse List.all plainArg args then ()
+        else if on HsLanguage.FlexibleContexts orelse List.all (plainArg simple) (argsOf (t0, [])) then ()
         else
           failAt (a, "a class assertion on types other than type variables" ^ cls ^ ", which FlexibleContexts allows")
       (* FlexibleContexts: a class at any type *)
-    | SOME [_] => if on HsLanguage.FlexibleContexts then () else checkClass98 simple (a, x, cls)
-    | _ => checkClass98 simple (a, x, cls)
+      else if n = 1 andalso on HsLanguage.FlexibleContexts then ()
+      else checkClass98 simple (a, x, cls)
     end
 
   and checkClass98 simple (a, x, cls) =
@@ -1398,13 +1401,13 @@ struct
   fun overlapPragma () =
     if HsLanguage.edition (!language) = HsLanguage.Haskell98 then NONE
     else
-      List.foldl (fn ({kind = T.OverlapPragma w, ...} : T.trivium, _) =>
-                       SOME (case w of
-                               "OVERLAPPING" => A.Overlapping
-                             | "OVERLAPPABLE" => A.Overlappable
-                             | "OVERLAPS" => A.Overlaps
-                             | _ => A.Incoherent)
-                   | (_, acc) => acc)
+      List.foldl (fn ({kind, ...} : T.trivium, acc) =>
+                    case kind of
+                      T.OverlappingPragma => SOME A.Overlapping
+                    | T.OverlappablePragma => SOME A.Overlappable
+                    | T.OverlapsPragma => SOME A.Overlaps
+                    | T.IncoherentPragma => SOME A.Incoherent
+                    | _ => acc)
         NONE (L.trivia ())
 
   fun classBody what =

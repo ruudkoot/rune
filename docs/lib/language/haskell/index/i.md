@@ -11,6 +11,7 @@
 - `import` (type): [HS_AST](../sig/HS_AST.md#type-import)
 - `IN` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-in)
 - `Incoherent` (con): [HS_AST](../sig/HS_AST.md#con-incoherent), [HS_CLASSES](../sig/HS_CLASSES.md#con-incoherent)
+- `IncoherentPragma` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-incoherentpragma)
 - `index` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-index)
 - `Indexed` (con): [CORE_UNITS](../sig/CORE_UNITS.md#con-indexed)
 - `infer` (val): [HS_KINDS](../sig/HS_KINDS.md#val-infer), [HS_LINT](../sig/HS_LINT.md#val-infer)

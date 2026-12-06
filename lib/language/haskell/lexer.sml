@@ -130,9 +130,14 @@ struct
               val w1 = upper w0
               val word = String.substring (src, w0, w1 - w0)
             in
-              if List.exists (fn x => x = word) ["OVERLAPPING", "OVERLAPPABLE", "OVERLAPS", "INCOHERENT"] andalso
-                 skip w1 = !i - 3 then T.OverlapPragma word
-              else T.Pragma
+              if skip w1 <> !i - 3 then T.Pragma
+              else
+                case word of
+                  "OVERLAPPING" => T.OverlappingPragma
+                | "OVERLAPPABLE" => T.OverlappablePragma
+                | "OVERLAPS" => T.OverlapsPragma
+                | "INCOHERENT" => T.IncoherentPragma
+                | _ => T.Pragma
             end
         in
           i := !i + 2; col := !col + 2; loop 1; trivium (if kind = T.Pragma then overlap () else kind, a)
