@@ -787,7 +787,7 @@ differences in `tests/hs/syntax/ghc-dump.tsv`.
 [tests/hs/names/README.md](../tests/hs/names/README.md)). `--typecheck-only`,
 which judges an accept program, and a compile, which judges an error program,
 check as far as rhc goes: the program's modules, found from the file given and
-in `share/rhc/haskell98` (the wrapper `bin/rhc` passes `--share`), their
+in `share/rhc/haskell98` and `share/rhc/runtime` (the wrapper `bin/rhc` passes `--share`), their
 exports and scopes, every name, fixity, and (M13) kinds, types and classes. `tests/runner/hsnames.sml`'s jobs
 `hs/names/*` compare `bin/rhc --dump-names` of each fixture of
 `tests/hs/names` with its expected files: the Report's 20 modules whole,
@@ -966,8 +966,9 @@ entry of `overlay.tsv`, every module the Report prints no code for a row of
 `provenance.tsv` (where its code comes from: 98's library, `base` 4.3 or
 rhc), whose rows name modules of the directory with a known licence, and
 every correction a ground of `overlay.tsv` names a row of `corrections.tsv`
-(the four corrections of the Report's sources the owner had the text read
-with, and 98's errata), each applied one naming its entry; and `pristine`,
+(the corrections in the Report's sources after its publication, four of
+which the owner had the text read with, and 98's errata), each applied one
+naming its entry; and `pristine`,
 the transcription byte for byte as `pristine/MANIFEST.tsv` records it. No
 compile reads the directory yet.
 
@@ -1917,19 +1918,23 @@ an N log N one 4.73, a quadratic one 7 to 16. A stage of less than a
 million instructions and bytes at 8,000 is not held.
 
 rhc's shapes (`hs-fn`, `hs-case`, `hs-record` and `hs-eq`: E5's `fn`,
-`case`, `record` and `decl` deriving `Eq`, from `bin/rune-generate adt
-SHAPE N live --lang haskell`) are held on the stages rhc shares with rune,
-from Mid on ([plans/performance/big-adts.md](plans/performance/big-adts.md),
-M11): rhc's front end, which the haskell2010 campaign owns, gives the
-program's Mid (`rhc --dump-after=coretomid`), and `rune --read-mid
---pass-stats=count` compiles it with the same passes at the same level,
-on the paths `O1` and `O2`, at 500 and 2,000, since rhc's front end takes
-minutes at 8,000 on -O1; `hs-fn` and `hs-case` on `O2` at 5,000 and
-20,000, where rhc's own Core simplifier stops inlining past its cap
-(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`) and the
+`case`, `record` and `decl` deriving `Eq`; and `hs-ofint`, `hs-pair`,
+`hs-list`, and `decl` deriving `Ix`, `Read` and `Show` as `hs-ix`,
+`hs-read` and `hs-show`; from `bin/rune-generate adt SHAPE N live --lang
+haskell`) are compiled by rhc, with its library's snapshot, and counted
+by its own `--pass-stats=count` ([rhc.md](rhc.md)), on the paths `O1` and
+`O2`, at 500 and 2,000; `hs-fn` and `hs-case` on `O2` at 5,000 and 20,000
+([plans/performance/big-adts.md](plans/performance/big-adts.md), M11, and
+the haskell2010 roadmap's M31). On `O1` every stage is held, rhc's front
+end's from the first (`startup`, which reads, checks and derives;
+`desugar`; CoreLint's check; `coretomid`) and those it shares with rune
+from Mid on; on `O2` the shared stages alone, since the front end's Core
+passes there (the Core simplifier's merge of the cases a match leaves, and
+`core-cheap`) still grow faster than linearly. On `O2`, `hs-fn` and
+`hs-case` at 20,000 are past rhc's own Core simplifier's cap on inlining
+(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`), so the
 shared Simplify grows by 9.6, listed until the haskell2010 campaign takes
-the cap's term out. Their smoke compiles each at 50 and holds rune's
-bytecode of the Mid to printing what rhc's own bytecode prints.
+the cap's term out. Their smoke compiles each at 50, and runs it.
 
 `tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
 path, stage and the milestone of the roadmap that fixes it -- and, as the

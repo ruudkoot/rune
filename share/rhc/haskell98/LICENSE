@@ -20,12 +20,14 @@ What was changed:
     https://www.haskell.org/definition/haskell98-revised-bugs.html
   * overlay.tsv lists every change made to the Report's code, or to be made
     to it, each with its reason.
-  * PreludeEnum.hs holds 14 lines of the Report's Prelude, moved there.
+  * PreludeEnum.hs holds 14 lines of the Report's Prelude, moved there; it
+    is in share/rhc/runtime, the layer this library shares with Haskell
+    2010's, under its LICENSE.
 
-PreludeRuntime.hs is rhc's own, not the Report's (the primitives the library
-builds on, and in Haskell over them IOError's details, IO's handles and the
-system's calls), and is under the CC0 1.0 Universal dedication of the rest of
-the Rune repository. PreludeBuiltin and UnicodePrims, the modules of
+PreludeRuntime.hs, in share/rhc/runtime too, is rhc's own, not the Report's
+(the primitives the library builds on, and in Haskell over them IOError's
+details, IO's handles and the system's calls), and is under the CC0 1.0
+Universal dedication of the rest of the Rune repository. PreludeBuiltin and UnicodePrims, the modules of
 primitives the Report's code names and does not define, are no files here:
 they are rhc's runtime, lib/language/haskell/coreruntime.sml.
 

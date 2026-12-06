@@ -148,7 +148,8 @@ How a unit is kept, what its usages hold and what its compile costs are in
 | `--dump-iface` | each module's interface: its items' text and fingerprints |
 | `--dump-usages` | what each unit reads of its imports |
 | `--dump-after=STAGE` | what a stage makes: `read`, `desugar` (the program's Core), `coretomid` (Mid's text), `mid`, a pass on Mid, `lower`, `registers` or `stack`, or `all` |
-| `--pass-stats` | the time and size of every stage, on standard error |
+| `--pass-stats` | the time and size of every stage, and of every check at the end (`check corelint`: CoreLint on the program's Core, after `desugar`), on standard error |
+| `--pass-stats=count` | and the instructions each stage and check ran and the bytes it allocated, where the runtime counts them (`runevm` does), as rune's does |
 
 **The language, names and modules.** Each but `--by-interface` is a step
 of the program's setting, which every module of the program starts from
@@ -218,7 +219,7 @@ of them is a bug of rhc's.
 
 | Option | What it does |
 |---|---|
-| `--share DIR` | where the libraries are, `DIR/haskell98` and `DIR/haskell2010` (`bin/rhc` gives it) |
+| `--share DIR` | where the libraries are, `DIR/haskell98` and `DIR/haskell2010`, and the runtime layer both take, `DIR/runtime` (`bin/rhc` gives it) |
 | `--library-modules` | print the modules a program may import of the library `--language` selects, which make's snapshot imports |
 | `--snapshot DIR` | the store the library's units are taken from, read only (`bin/rhc` gives it) |
 | `--whole` | read, check and desugar the library too, not take it from the snapshot |
@@ -314,7 +315,11 @@ into `Prelude`, `PreludeList`, `PreludeText` and `PreludeIO`, and the
 modules of chapters 12 to 27. Two modules are rhc's: `PreludeRuntime`, the
 primitives the Report leaves to the implementation, and `PreludeEnum`, the
 numeric enumerations the Prelude defines and Ratio uses, which chapter 5
-does not let Ratio see where the Report puts them.
+does not let Ratio see where the Report puts them. They are in
+`share/rhc/runtime`, the runtime layer the 2010 library takes too, with
+`PreludeRuntime2010`, what 2010's alone has (the haskell2010 roadmap's
+D25): each library's descriptor names the modules it takes of it, and a
+module there has the identity of the library that reads it.
 `pristine/` holds the code as the Report prints it; every place where rhc's
 differs is an entry of `overlay.tsv`, with its ground: an erratum
 (`errata.tsv`, all eighteen, each applied or said to be about prose), a
