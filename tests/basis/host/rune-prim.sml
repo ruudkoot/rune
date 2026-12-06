@@ -1701,5 +1701,19 @@ struct
      queries, have no implementation on a host's portable primitive shim. *)
   fun foreign_callback _ = unsupported (false, (0w0 : Word64.word), "host has no Rune VM foreign callback bridge", 38, (0w0 : Word32.word))
   fun foreign _ = unsupported (false, (0w0 : Word64.word), "", "host has no Rune VM foreign bridge", 38, (0w0 : Word32.word))
+  (* The raw-address family (docs/ffi/addresses.md) is rhc's Core's alone,
+     which the elaborator refuses to SML: no host runs it. *)
+  fun address_peek_int (_ : int, _ : Word64.word) : int = raise Fail "address_peek_int: rhc's Core's alone"
+  fun address_peek_word64 (_ : int, _ : Word64.word) : Word64.word = raise Fail "address_peek_word64: rhc's Core's alone"
+  fun address_peek_real (_ : int, _ : Word64.word) : real = raise Fail "address_peek_real: rhc's Core's alone"
+  fun address_poke_int (_ : int, _ : Word64.word, _ : int) : unit = raise Fail "address_poke_int: rhc's Core's alone"
+  fun address_poke_word64 (_ : int, _ : Word64.word, _ : Word64.word) : unit = raise Fail "address_poke_word64: rhc's Core's alone"
+  fun address_poke_real (_ : int, _ : Word64.word, _ : real) : unit = raise Fail "address_poke_real: rhc's Core's alone"
+  fun address_peek_bytes (_ : Word64.word, _ : int) : string = raise Fail "address_peek_bytes: rhc's Core's alone"
+  fun address_poke_bytes (_ : Word64.word, _ : string) : unit = raise Fail "address_poke_bytes: rhc's Core's alone"
+  fun address_of (_ : Word64.word) : Word64.word = raise Fail "address_of: rhc's Core's alone"
+  fun address_adopt (_ : Word64.word) : Word64.word = raise Fail "address_adopt: rhc's Core's alone"
+  fun address_call (_ : Word64.word, _ : string) : bool * Word64.word * string * string * int * Word32.word =
+    raise Fail "address_call: rhc's Core's alone"
 
 end

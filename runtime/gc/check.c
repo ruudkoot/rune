@@ -230,6 +230,30 @@ const char *heap_check(VM *vm, const void **at) {
     return c.failed;
 }
 
+/* What of the VM's own memory [at, at + length) overlaps, or NULL: a chunk
+   of the heap (the old space's, the nursery's, the large objects', the
+   pool's), the value stack or the frames. The raw-address family asks it
+   of each access under --gc-verify and in the sanitiser builds
+   (runtime/address_prim.h; docs/ffi/addresses.md, What can go wrong, 2);
+   at + length - 1 does not wrap (address_at checks it first). */
+static int overlaps(uintptr_t at, uint64_t length, const void *base, uint64_t size) {
+    uintptr_t from = (uintptr_t)base;
+    return base && size && at <= from + (size - 1) && from <= at + (length - 1);
+}
+const char *heap_overlap(const VM *vm, uintptr_t at, uint64_t length) {
+    if (!length) return NULL;
+    for (const Chunk *c = vm->gc.first; c; c = c->next)
+        if (overlaps(at, length, c, c->size)) return "a chunk of the heap";
+    if (vm->gc.nursery && overlaps(at, length, vm->gc.nursery, vm->gc.nursery->size)) return "the nursery";
+    for (const Chunk *c = vm->gc.los; c; c = c->next)
+        if (overlaps(at, length, c, c->size)) return "a chunk of the large objects";
+    for (const Chunk *c = vm->gc.pool; c; c = c->next)
+        if (overlaps(at, length, c, c->size)) return "a chunk of the heap's pool";
+    if (overlaps(at, length, vm->stack, (uint64_t)vm->stack_cap * sizeof(Value))) return "the value stack";
+    if (overlaps(at, length, vm->frames, (uint64_t)vm->frames_cap * sizeof(Frame))) return "the frames";
+    return NULL;
+}
+
 void heap_verify(VM *vm, const char *when) {
     const void *at;
     const char *failed = heap_check(vm, &at);

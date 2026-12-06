@@ -1101,13 +1101,24 @@ struct
       val inputSettings = [if !Options.defaultInt64 then "int64" else "", if !Options.defaultWord64 then "word64" else ""]
       val fileSettings = [if !Options.orPatterns then "or-patterns" else "", if !Lexer.lints then "" else "no-unicode-lints"]
       val userNames = List.foldl (fn ((_, _, _, ident, _), m) => StringMap.insert (m, ident, ())) StringMap.empty userPart
+      (* the units a build file annotates allowAddress, which may name the
+         raw-address family (docs/ffi/addresses.md, The interpreter's door):
+         elaborated so, and keyed so, that a unit compiled with the
+         annotation is not taken for one without it *)
+      val addressPaths =
+        List.map #1 (List.filter (fn (_, anns) => List.exists (fn a => a = "allowAddress") anns) (CompilerProject.units (!buildPlan)))
+      val addressNames =
+        List.foldl (fn ((name, _, _, ident, _), m) => if List.exists (fn p => p = name) addressPaths then StringMap.insert (m, ident, ()) else m)
+                   StringMap.empty userPart
+      fun addressUnit ident = isSome (StringMap.find (addressNames, ident))
       (* and the unit's mode, where it is not the default: a unit read in
          one mode is not taken for one read in another (docs/plans/utf8.md,
          D1) *)
       fun settingsOf (ident, mode) =
         String.concatWith " " (List.filter (fn s => s <> "")
                                  ((if isSome (StringMap.find (userNames, ident)) then inputSettings else [])
-                                  @ fileSettings @ [if mode = Source.Ascii then "" else Source.modeName mode]))
+                                  @ fileSettings @ [if mode = Source.Ascii then "" else Source.modeName mode,
+                                                    if addressUnit ident then "allow-address" else ""]))
       (* --default-type holds for the input files, not for the libraries *)
       fun withDefaults f x =
         let
@@ -1351,7 +1362,7 @@ struct
                    (* a unit's flexible records are settled at its end, and its
                       matches reported (docs/units.md) *)
                    frontStage "elaborate"
-                              (fn () => (Elaborate.allowPrim := allow; lintWanted (); Elaborate.elabTop (env, decs);
+                              (fn () => (Elaborate.allowPrim := allow; Elaborate.allowAddress := addressUnit ident; lintWanted (); Elaborate.elabTop (env, decs);
                                          Elaborate.finish (); dumpWitnesses (); astlint (); decs))
                               ()
                  end)

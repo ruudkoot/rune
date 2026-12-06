@@ -347,7 +347,7 @@ CASE(PRIM) {
        here (Runtime.restore); RELOAD takes its code again, and the
        pc with it. */
     (void)prim_table[a](vm);
-    if (a == PRIM_foreign) count = vm->instructions; /* bounded callbacks executed instructions */
+    if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */
     RELOAD();
     NEXT;
 }
