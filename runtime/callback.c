@@ -16,7 +16,7 @@ int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
     if (f >= vm->prog.nfuncs) return -1;
     FrameRef parked;
     if (!vm_frame_top(vm, &parked)) return -1;
-    CallbackScope scope = {vm->callback_scope, parked.id, vm->top_live, vm_frame_top_live(vm, &parked)};
+    CallbackScope scope = {vm->callback_scope, parked.id, vm->top_live, vm_frame_top_live(vm, &parked), vm->hp};
     size_t old_sp = vm->sp, old_hp = vm->hp, old_boundary = vm->callback_frame;
     uint32_t old_pc = vm->pc;
     NativeSafepoints saved;
