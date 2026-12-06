@@ -863,7 +863,7 @@
     {
      "kind": "datatype",
      "name": "decl_",
-     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * name list * ty\n  | DData of ty option * name * name list * constr list * deriv option\n  | DNewtype of ty option * name * name list * constr * deriv option\n  | DClass of ty option * name * name * decl list option\n  | DInstance of ty option * name * ty * decl list option\n  | DDefault of ty list",
+     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * name list * ty\n  | DData of ty option * name * name list * constr list * deriv option\n  | DNewtype of ty option * name * name list * constr * deriv option\n  | DClass of ty option * name * name list * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list",
      "doc": "The forms of a declaration.\n\n",
      "page": "sig/HS_AST.md#type-decl_"
     },
@@ -873,6 +873,13 @@
      "spec": "datatype fixity = Infix | Infixl | Infixr",
      "doc": "The associativity of a fixity declaration.\n\n",
      "page": "sig/HS_AST.md#type-fixity"
+    },
+    {
+     "kind": "datatype",
+     "name": "overlap",
+     "spec": "datatype overlap = Overlappable | Overlapping | Overlaps | Incoherent",
+     "doc": "The pragma of an instance that may overlap another: `{-# OVERLAPPABLE #-}`\nand the rest, GHC's.\n\n",
+     "page": "sig/HS_AST.md#type-overlap"
     },
     {
      "kind": "datatype",
@@ -1041,10 +1048,17 @@
      "page": "sig/HS_CLASSES.md#type-class"
     },
     {
+     "kind": "datatype",
+     "name": "overlap",
+     "spec": "datatype overlap = Exclusive | Overlappable | Overlapping | Overlaps | Incoherent",
+     "doc": "How an instance may overlap another, by GHC's pragmas (the roadmap's\nM22).\n\nNot at all, as Haskell 98's; a more specific one may take its place\n(OVERLAPPABLE); it may take a less specific one's (OVERLAPPING); both\n(OVERLAPS, and every instance of a module under OverlappingInstances);\nor both, and chosen whatever another that is not chosen could match\nonce a type is known (INCOHERENT).\n\n",
+     "page": "sig/HS_CLASSES.md#type-overlap"
+    },
+    {
      "kind": "type",
      "name": "instance",
-     "spec": "type instance = {id : string, cls : string, tycon : string, vars : int, head : HsTypes.ty list,\n                 ctx : HsTypes.pred list, derived : bool, home : string}",
-     "doc": "An instance `C t1 ... tn`: its identity, class, type constructor,\nnumber of variables, and head over `TGen 0` to `TGen (vars - 1)`.\n\nWith them, its context over the same variables, whether it is\nderived, and the module that declares it. The type constructor is\nthat of a head of Haskell 98's shape, `C (T a1 ... ak)`, by which\n`findInstance` finds it; \"\" for a head of another shape.\n\n",
+     "spec": "type instance = {id : string, cls : string, tycon : string, vars : int, head : HsTypes.ty list,\n                 ctx : HsTypes.pred list, derived : bool, home : string, overlap : overlap}",
+     "doc": "An instance `C t1 ... tn`: its identity, class, type constructor,\nnumber of variables, and head over `TGen 0` to `TGen (vars - 1)`.\n\nWith them, its context over the same variables, whether it is\nderived, the module that declares it, and how it may overlap another.\nThe type constructor is that of a head of Haskell 98's shape,\n`C (T a1 ... ak)`, by which `findInstance` finds it, where the\ninstance overlaps none; \"\" for any other, found by matching its head\n(`ofClass`), whose identity is its head written flat (`flexId`).\n\n",
      "page": "sig/HS_CLASSES.md#type-instance"
     },
     {
@@ -1053,6 +1067,27 @@
      "spec": "val simpleHead : string * int -> HsTypes.ty list",
      "doc": "`simpleHead (tycon, vars)` is the head of Haskell 98's shape at\n`tycon`, of `vars` variables: `[T a1 ... ak]`.\n\n",
      "page": "sig/HS_CLASSES.md#val-simplehead"
+    },
+    {
+     "kind": "val",
+     "name": "flexId",
+     "spec": "val flexId : string * HsTypes.ty list -> string",
+     "doc": "`flexId (cls, head)` is the identity of an instance found by\nmatching: its class and its head written flat, as Core reads one\nname, `C@{Prelude.Int,g0}`.\n\n",
+     "page": "sig/HS_CLASSES.md#val-flexid"
+    },
+    {
+     "kind": "val",
+     "name": "isSimple",
+     "spec": "val isSimple : class -> bool",
+     "doc": "`isSimple c` is whether `c` is of Haskell 98's shape: one parameter,\neach superclass's assertion at it.\n\nIts superclasses' dictionaries are named by their classes; another\nclass's by `superTag`.\n\n",
+     "page": "sig/HS_CLASSES.md#val-issimple"
+    },
+    {
+     "kind": "val",
+     "name": "superTag",
+     "spec": "val superTag : class * (int * HsTypes.pred) -> string",
+     "doc": "`superTag (c, (i, s))` names the field of `c`'s dictionary of its\n`i`th superclass assertion `s`: the class of `s` where `c` is simple,\nelse that and `i`, `S/i`.\n\n",
+     "page": "sig/HS_CLASSES.md#val-supertag"
     },
     {
      "kind": "val",
@@ -1123,6 +1158,20 @@
      "spec": "val instanceById : env * string -> instance option",
      "doc": "`instanceById (env, id)` is the instance `id`, a read of nothing.\n\n",
      "page": "sig/HS_CLASSES.md#val-instancebyid"
+    },
+    {
+     "kind": "val",
+     "name": "ofClass",
+     "spec": "val ofClass : env * string -> instance list",
+     "doc": "`ofClass (env, cls)` is every instance of the class `cls`, by their\nidentities, a read of them all (HsUsage's instance of `cls` at \"\",\nthe roadmap's M22).\n\n",
+     "page": "sig/HS_CLASSES.md#val-ofclass"
+    },
+    {
+     "kind": "val",
+     "name": "byMatching",
+     "spec": "val byMatching : env * string -> bool",
+     "doc": "`byMatching (env, cls)` is whether the instances of `cls` are found by\nmatching their heads.\n\nThey are where the class has several parameters, or an instance of it\nis not of Haskell 98's shape or may overlap.\n\n",
+     "page": "sig/HS_CLASSES.md#val-bymatching"
     },
     {
      "kind": "val",
@@ -2500,8 +2549,8 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    CycleDefaultScc\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | ForeignFunctionInterface\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | NPlusKPatterns\n  | PatternGuards\n  | RelaxedPolyRec",
-     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's; the two settings of a cycle are rhc's own options, set\nfrom the command line alone (the roadmap's D8), and a cycle's modules\nagree on them.\n\n",
+     "spec": "datatype feature =\n    ConstrainedClassMethods\n  | CycleDefaultScc\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | MultiParamTypeClasses\n  | NPlusKPatterns\n  | OverlappingInstances\n  | PatternGuards\n  | RelaxedPolyRec\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's; the two settings of a cycle are rhc's own options, set\nfrom the command line alone (the roadmap's D8), and a cycle's modules\nagree on them. The extensions past the Reports are GHC's names, off in\nboth editions (the roadmap's D35); turning on MultiParamTypeClasses\nturns on ConstrainedClassMethods, and FlexibleInstances\nTypeSynonymInstances, as GHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {
@@ -3570,7 +3619,7 @@
     {
      "kind": "datatype",
      "name": "trivia",
-     "spec": "datatype trivia =\n    Whitespace\n  | LineComment\n  | BlockComment\n  | Pragma\n  | ByteOrderMark",
+     "spec": "datatype trivia =\n    Whitespace\n  | LineComment\n  | BlockComment\n  | Pragma\n  | OverlapPragma of string\n  | ByteOrderMark",
      "doc": "What a stretch of trivia is.\n\n",
      "page": "sig/HS_TOKEN.md#type-trivia"
     },

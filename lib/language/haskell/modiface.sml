@@ -131,7 +131,13 @@ struct
                     {key = #id i, members = [],
                      text = "instance " ^ #id i ^ " " ^ #cls i ^ " " ^ #tycon i ^ " " ^ Int.toString (#vars i) ^ " " ^
                             (if #tycon i = "" then "[" ^ String.concatWith ", " (List.map ty (#head i)) ^ "] " else "") ^
-                            context (#ctx i) ^ (if #derived i then " derived" else ""),
+                            context (#ctx i) ^ (if #derived i then " derived" else "") ^
+                            (case #overlap i of
+                               HsClasses.Exclusive => ""
+                             | HsClasses.Overlappable => " overlappable"
+                             | HsClasses.Overlapping => " overlapping"
+                             | HsClasses.Overlaps => " overlaps"
+                             | HsClasses.Incoherent => " incoherent"),
                      mentions = #cls i :: (if #tycon i = "" then List.concat (List.map mentionsTy (#head i)) else [#tycon i]) @
                                 mentionsPreds (#ctx i)})
           (#instances checked)

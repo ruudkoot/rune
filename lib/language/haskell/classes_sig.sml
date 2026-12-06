@@ -19,19 +19,48 @@ sig
   type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,
                 defaults : string list}
 
+  (* How an instance may overlap another, by GHC's pragmas (the roadmap's
+     M22).
+
+     Not at all, as Haskell 98's; a more specific one may take its place
+     (OVERLAPPABLE); it may take a less specific one's (OVERLAPPING); both
+     (OVERLAPS, and every instance of a module under OverlappingInstances);
+     or both, and chosen whatever another that is not chosen could match
+     once a type is known (INCOHERENT). *)
+  datatype overlap = Exclusive | Overlappable | Overlapping | Overlaps | Incoherent
+
   (* An instance `C t1 ... tn`: its identity, class, type constructor,
      number of variables, and head over `TGen 0` to `TGen (vars - 1)`.
 
      With them, its context over the same variables, whether it is
-     derived, and the module that declares it. The type constructor is
-     that of a head of Haskell 98's shape, `C (T a1 ... ak)`, by which
-     `findInstance` finds it; "" for a head of another shape. *)
+     derived, the module that declares it, and how it may overlap another.
+     The type constructor is that of a head of Haskell 98's shape,
+     `C (T a1 ... ak)`, by which `findInstance` finds it, where the
+     instance overlaps none; "" for any other, found by matching its head
+     (`ofClass`), whose identity is its head written flat (`flexId`). *)
   type instance = {id : string, cls : string, tycon : string, vars : int, head : HsTypes.ty list,
-                   ctx : HsTypes.pred list, derived : bool, home : string}
+                   ctx : HsTypes.pred list, derived : bool, home : string, overlap : overlap}
 
   (* `simpleHead (tycon, vars)` is the head of Haskell 98's shape at
      `tycon`, of `vars` variables: `[T a1 ... ak]`. *)
   val simpleHead : string * int -> HsTypes.ty list
+
+  (* `flexId (cls, head)` is the identity of an instance found by
+     matching: its class and its head written flat, as Core reads one
+     name, `C@{Prelude.Int,g0}`. *)
+  val flexId : string * HsTypes.ty list -> string
+
+  (* `isSimple c` is whether `c` is of Haskell 98's shape: one parameter,
+     each superclass's assertion at it.
+
+     Its superclasses' dictionaries are named by their classes; another
+     class's by `superTag`. *)
+  val isSimple : class -> bool
+
+  (* `superTag (c, (i, s))` names the field of `c`'s dictionary of its
+     `i`th superclass assertion `s`: the class of `s` where `c` is simple,
+     else that and `i`, `S/i`. *)
+  val superTag : class * (int * HsTypes.pred) -> string
 
   (* `superNames c` is the classes of `c`'s superclasses' assertions, in
      order. *)
@@ -61,6 +90,18 @@ sig
 
   (* `instanceById (env, id)` is the instance `id`, a read of nothing. *)
   val instanceById : env * string -> instance option
+
+  (* `ofClass (env, cls)` is every instance of the class `cls`, by their
+     identities, a read of them all (HsUsage's instance of `cls` at "",
+     the roadmap's M22). *)
+  val ofClass : env * string -> instance list
+
+  (* `byMatching (env, cls)` is whether the instances of `cls` are found by
+     matching their heads.
+
+     They are where the class has several parameters, or an instance of it
+     is not of Haskell 98's shape or may overlap. *)
+  val byMatching : env * string -> bool
 
   (* `instancesOf (env, homes)` is every instance of `env` that a module of
      `homes` declares, in the order of `instances env`.

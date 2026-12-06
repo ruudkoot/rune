@@ -294,8 +294,9 @@ struct
       fun line (cls : A.qname, ty, how) = "INSTANCE\t" ^ #id n ^ "\t" ^ typeText cls ^ "\t" ^ ty ^ "\t" ^ how
       fun one (A.D (_, x)) =
         case x of
-          A.DInstance (_, A.Name (_, cls), t, _) =>
-            [line (cls, case headOf t of SOME q => typeText q | NONE => "?", "written")]
+          A.DInstance (_, _, A.Name (_, cls), ts, _) =>
+            [line (cls, String.concatWith " " (List.map (fn t => case headOf t of SOME q => typeText q | NONE => "?") ts),
+                   "written")]
         | A.DData (_, A.Name (_, tq), _, _, SOME (A.Deriv (_, _, cs))) =>
             List.map (fn A.Name (_, c) => line (c, typeText tq, "derived")) cs
         | A.DNewtype (_, A.Name (_, tq), _, _, SOME (A.Deriv (_, _, cs))) =>

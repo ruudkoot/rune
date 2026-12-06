@@ -120,8 +120,22 @@ struct
                 else if c = 45 andalso byte (!i + 1) = 125 then (i := !i + 2; col := !col + 2; loop (depth - 1))
                 else (step (); loop depth)
               end
+          (* a pragma of overlap: its one word, between white space *)
+          fun overlap () =
+            let
+              fun white k = k < !i andalso (byte k = 32 orelse byte k = 9 orelse byte k = 10 orelse byte k = 13)
+              fun skip k = if white k then skip (k + 1) else k
+              fun upper k = if k < !i andalso byte k >= 65 andalso byte k <= 90 then upper (k + 1) else k
+              val w0 = skip (a + 3)
+              val w1 = upper w0
+              val word = String.substring (src, w0, w1 - w0)
+            in
+              if List.exists (fn x => x = word) ["OVERLAPPING", "OVERLAPPABLE", "OVERLAPS", "INCOHERENT"] andalso
+                 skip w1 = !i - 3 then T.OverlapPragma word
+              else T.Pragma
+            end
         in
-          i := !i + 2; col := !col + 2; loop 1; trivium (kind, a)
+          i := !i + 2; col := !col + 2; loop 1; trivium (if kind = T.Pragma then overlap () else kind, a)
         end
 
       (* from its dashes, which are read, to the end of the line *)

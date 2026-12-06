@@ -148,11 +148,17 @@ sig
     | DType of name * name list * ty (* `type T a = t` *)
     | DData of ty option * name * name list * constr list * deriv option (* `data` *)
     | DNewtype of ty option * name * name list * constr * deriv option (* `newtype` *)
-    | DClass of ty option * name * name * decl list option (* `class context => C a where ds` *)
-    | DInstance of ty option * name * ty * decl list option (* `instance context => C t where ds` *)
+    | DClass of ty option * name * name list * decl list option
+                                     (* `class context => C a where ds`; `C a b` under MultiParamTypeClasses *)
+    | DInstance of overlap option * ty option * name * ty list * decl list option
+                                     (* `instance context => C t where ds`; `C t u` under MultiParamTypeClasses,
+                                        and a pragma of overlap after `instance` *)
     | DDefault of ty list            (* `default (t1, ..., tn)` *)
   (* The associativity of a fixity declaration. *)
   and fixity = Infix | Infixl | Infixr
+  (* The pragma of an instance that may overlap another: `{-# OVERLAPPABLE #-}`
+     and the rest, GHC's. *)
+  and overlap = Overlappable | Overlapping | Overlaps | Incoherent
   (* A constructor of `data` or `newtype`. *)
   and constr = C of ann * constr_
   (* The forms of a constructor. *)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_CLASSES`](../sig/HS_CLASSES.md) |
 | Status | required |
-| Members | 20 |
+| Members | 26 |
 | Tests | not listed |
 | Source | [lib/language/haskell/classes.sml](../../../../../lib/language/haskell/classes.sml) |
 
@@ -24,22 +24,28 @@ What each means is on [`HS_CLASSES`](../sig/HS_CLASSES.md); the types are this s
 | --- | --- | --- |
 | type | [`class`](../sig/HS_CLASSES.md#type-class) | `{defaults : string list, key : string, kinds : HsTypes.kind list, methods : string list, supers : {cls : string, tys : HsTypes.ty list} list}` |
 | type | [`env`](../sig/HS_CLASSES.md#type-env) | *a type of its own* |
-| type | [`instance`](../sig/HS_CLASSES.md#type-instance) | `{cls : string, ctx : {cls : string, tys : HsTypes.ty list} list, derived : bool, head : HsTypes.ty list, home : string, id : string, tycon : string, vars : int}` |
+| type | [`instance`](../sig/HS_CLASSES.md#type-instance) | `{cls : string, ctx : {cls : string, tys : HsTypes.ty list} list, derived : bool, head : HsTypes.ty list, home : string, id : string, overlap : overlap, tycon : string, vars : int}` |
+| datatype | [`overlap`](../sig/HS_CLASSES.md#type-overlap) | `Exclusive` &#124; `Overlappable` &#124; `Overlapping` &#124; `Overlaps` &#124; `Incoherent` |
 | val | [`addClass`](../sig/HS_CLASSES.md#val-addclass) | `env * class -> env` |
 | val | [`addInstance`](../sig/HS_CLASSES.md#val-addinstance) | `env * instance -> env` |
+| val | [`byMatching`](../sig/HS_CLASSES.md#val-bymatching) | `env * string -> bool` |
 | val | [`classList`](../sig/HS_CLASSES.md#val-classlist) | `env -> class list` |
 | val | [`classesAt`](../sig/HS_CLASSES.md#val-classesat) | `env * string list -> class list` |
 | val | [`empty`](../sig/HS_CLASSES.md#val-empty) | `env` |
 | val | [`findClass`](../sig/HS_CLASSES.md#val-findclass) | `env * string -> class option` |
 | val | [`findInstance`](../sig/HS_CLASSES.md#val-findinstance) | `env * string * string -> instance option` |
+| val | [`flexId`](../sig/HS_CLASSES.md#val-flexid) | `string * HsTypes.ty list -> string` |
 | val | [`instanceById`](../sig/HS_CLASSES.md#val-instancebyid) | `env * string -> instance option` |
 | val | [`instanceId`](../sig/HS_CLASSES.md#val-instanceid) | `string * string -> string` |
 | val | [`instances`](../sig/HS_CLASSES.md#val-instances) | `env -> instance list` |
 | val | [`instancesOf`](../sig/HS_CLASSES.md#val-instancesof) | `env * string list -> instance list` |
+| val | [`isSimple`](../sig/HS_CLASSES.md#val-issimple) | `class -> bool` |
+| val | [`ofClass`](../sig/HS_CLASSES.md#val-ofclass) | `env * string -> instance list` |
 | val | [`showInstance`](../sig/HS_CLASSES.md#val-showinstance) | `string -> string` |
 | val | [`simpleHead`](../sig/HS_CLASSES.md#val-simplehead) | `string * int -> HsTypes.ty list` |
 | val | [`superNames`](../sig/HS_CLASSES.md#val-supernames) | `class -> string list` |
 | val | [`superPath`](../sig/HS_CLASSES.md#val-superpath) | `env * string * string -> string list option` |
+| val | [`superTag`](../sig/HS_CLASSES.md#val-supertag) | `class * (int * {cls : string, tys : HsTypes.ty list}) -> string` |
 | val | [`superclasses`](../sig/HS_CLASSES.md#val-superclasses) | `env * string -> string list` |
 | val | [`withContext`](../sig/HS_CLASSES.md#val-withcontext) | `env * string * {cls : string, tys : HsTypes.ty list} list -> env` |
 

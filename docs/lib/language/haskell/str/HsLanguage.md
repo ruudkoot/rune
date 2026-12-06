@@ -23,7 +23,7 @@ What each means is on [`HS_LANGUAGE`](../sig/HS_LANGUAGE.md); the types are this
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`edition`](../sig/HS_LANGUAGE.md#type-edition) | `Haskell98` &#124; `Haskell2010` |
-| datatype | [`feature`](../sig/HS_LANGUAGE.md#type-feature) | `CycleDefaultScc` &#124; `DoAndIfThenElse` &#124; `EmptyDataDecls` &#124; `ForeignFunctionInterface` &#124; `GreatestFixpointNames` &#124; `HierarchicalModules` &#124; `NPlusKPatterns` &#124; `PatternGuards` &#124; `RelaxedPolyRec` |
+| datatype | [`feature`](../sig/HS_LANGUAGE.md#type-feature) | `ConstrainedClassMethods` &#124; `CycleDefaultScc` &#124; `DoAndIfThenElse` &#124; `EmptyDataDecls` &#124; `FlexibleContexts` &#124; `FlexibleInstances` &#124; `ForeignFunctionInterface` &#124; `GreatestFixpointNames` &#124; `HierarchicalModules` &#124; `MultiParamTypeClasses` &#124; `NPlusKPatterns` &#124; `OverlappingInstances` &#124; `PatternGuards` &#124; `RelaxedPolyRec` &#124; `TypeSynonymInstances` &#124; `UndecidableInstances` |
 | datatype | [`reading`](../sig/HS_LANGUAGE.md#type-reading) | `Edition` &#124; `Steps` &#124; `Unknown` |
 | type | [`setting`](../sig/HS_LANGUAGE.md#type-setting) | `{edition : edition, steps : step list}` |
 | datatype | [`step`](../sig/HS_LANGUAGE.md#type-step) | `On` &#124; `Off` |

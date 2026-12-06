@@ -44,6 +44,9 @@ sig
     | LineComment    (* `--` to the end of the line *)
     | BlockComment   (* `{-` to its `-}` *)
     | Pragma         (* `{-#` to its `#-}`, which the Report's chapter 11 reads as a comment *)
+    | OverlapPragma of string
+                     (* `{-# OVERLAPPING #-}`, `OVERLAPPABLE`, `OVERLAPS` or `INCOHERENT`, GHC's pragmas of an
+                        instance that overlaps another: its word, which an instance reads after `instance` *)
     | ByteOrderMark  (* the bytes EF BB BF at the head of the file *)
 
   (* A stretch of trivia, by the bytes of the file it covers. *)

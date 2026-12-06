@@ -62,6 +62,29 @@ struct
 
   val idOfKey = E.idOfKey
 
+  (* M22: an instance's identity of the checker's that is found by
+     matching, `CLS@{HEAD}` (HsClasses.flexId) *)
+  fun isFlex (inst : string) =
+    case CharVector.findi (fn (_, ch) => ch = #"@") inst of
+      SOME (i, _) => i + 1 < size inst andalso String.sub (inst, i + 1) = #"{"
+    | NONE => false
+
+  (* M22: a superclass's name in a dictionary of a class of another form
+     than Haskell 98's, `KEY/i` (HsClasses.superTag): the key and `i` *)
+  fun splitTag (super : string) =
+    let
+      val n = size super
+      fun digitsFrom i = i < n andalso CharVector.all Char.isDigit (String.extract (super, i, NONE))
+      fun go i = if i < 0 then NONE
+                 else if String.sub (super, i) = #"/" then (if digitsFrom (i + 1) then SOME i else NONE)
+                 else if Char.isDigit (String.sub (super, i)) then go (i - 1)
+                 else NONE
+    in
+      case go (n - 1) of
+        SOME i => Option.map (fn k => (String.substring (super, 0, i), k)) (Int.fromString (String.extract (super, i + 1, NONE)))
+      | NONE => NONE
+    end
+
   (* a rigid variable's name, unique to the program: the checker's names
      carry their numbers already *)
   fun rigidName ({id, name} : H.rigid) =
@@ -179,7 +202,7 @@ struct
           A.DFun (A.F (_, l), r) => (lhs l; rhs r)
         | A.DPat (p, r) => (pat p; rhs r)
         | A.DClass (_, _, _, SOME body) => List.app decl body
-        | A.DInstance (_, _, _, SOME body) => List.app decl body
+        | A.DInstance (_, _, _, _, SOME body) => List.app decl body
         | _ => ()
       and lhs l =
         case l of
@@ -195,7 +218,7 @@ struct
   fun walk (mid, A.Module (_, {decls, ...}), src : source) =
     (#decls src := (mid, decls) :: !(#decls src);
      walkDecls (mid, decls, src);
-     List.app (fn A.D ({span, ...}, A.DInstance (_, c, _, body)) =>
+     List.app (fn A.D ({span, ...}, A.DInstance (_, _, c, _, body)) =>
                     #instances src := (span, #name (nameOf c), getOpt (body, [])) :: !(#instances src)
                 | _ => ())
        decls)
@@ -329,15 +352,25 @@ struct
           val keys = case CharVector.findi (fn (_, ch) => ch = #"@") inst of
                        SOME (i, _) => SOME (String.substring (inst, 0, i), String.extract (inst, i + 1, NONE))
                      | NONE => NONE
+          (* M22: an instance found by matching, `CLS@{HEAD}`, by its head *)
+          val flex = isFlex inst
         in
-          case M.find (!C.heads, C.headKey (cls, tc)) of
+          case (if flex then List.find (fn i => not (C.simpleInst i) andalso SOME (E.flexKey (#head i)) = Option.map #2 keys)
+                               (C.instsOf cls)
+                else M.find (!C.heads, C.headKey (cls, tc))) of
             SOME (i as {context = mine, ...}) =>
               let
                 val theirs =
                   case keys of
-                    SOME (c, t) => (case HsClasses.findInstance (HsInfer.classes env, c, t) of
-                                      SOME {ctx, ...} => List.map convPred ctx
-                                    | NONE => mine)
+                    SOME (c, t) =>
+                      if flex then
+                        (case HsClasses.instanceById (HsInfer.classes env, inst) of
+                           SOME {ctx, ...} => List.map convPred ctx
+                         | NONE => mine)
+                      else
+                      (case HsClasses.findInstance (HsInfer.classes env, c, t) of
+                         SOME {ctx, ...} => List.map convPred ctx
+                       | NONE => mine)
                   | NONE => mine
                 fun within (a, b) = List.all (fn p => List.exists (fn q => T.predEq (p, q)) b) a
               in
@@ -386,6 +419,25 @@ struct
           all
       val paramOf = fn p => List.find (fn (q, _) => q = p) (!params)
 
+      (* M22: a superclass's name in a dictionary, `KEY/i`, as HsLint's
+          classes have it, `QUAL NAME/i`; Haskell 98's, its class's key *)
+      fun tagOf super =
+        case splitTag super of
+          SOME (k, i) => T.idKey (idOfKey k) ^ "/" ^ Int.toString i
+        | NONE => T.idKey (idOfKey super)
+      (* the predicate a dictionary proves, where it can be read off *)
+      fun provedBy d =
+        case d of
+          V.DParam n => (case paramOf n of SOME (_, SOME q) => SOME q | _ => NONE)
+        | V.DInst {inst, tys, ...} =>
+            (case instanceContext (HsSource.noSpan, inst) of
+               SOME ({head, ...}, _) => SOME (T.instPred (Vector.fromList (List.map conv tys)) head)
+             | NONE => NONE)
+        | V.DSuper {dict, super, ...} =>
+            (case provedBy dict of
+               SOME q => Option.map #1 (List.find (fn (_, tag) => tag = tagOf super) (C.superPreds q))
+             | NONE => NONE)
+
       (* `proves (span, d, p)`: the dictionary `d` proves the predicate `p` *)
       fun proves (span, d, p as T.IsIn (c, ts)) =
         case d of
@@ -402,6 +454,29 @@ struct
                                                   "abstraction (" ^ T.showPred p ^ " is wanted)")
             end
         | V.DInst {inst, tys, args} =>
+            if isFlex inst then
+              (* M22: an instance found by matching: its head at its types is
+                 the predicate *)
+              let
+                val inst = if faulty "dict inst" then inst ^ "Fault" else inst
+                val cls = #1 (E.ofInstanceId inst)
+              in
+                case instanceContext (span, inst) of
+                  SOME ({head = T.IsIn (_, hs), arity, ...}, context) =>
+                    let
+                      val g = Vector.fromList (List.map conv tys)
+                    in
+                      if arity <> Vector.length g then breach (span, "dict inst", "the instance " ^ inst ^ " has another arity")
+                      else if not (T.idEq (cls, c) andalso ListPair.allEq T.same (List.map (T.inst g) hs, ts)) then
+                        breach (span, "dict inst", "the instance " ^ inst ^ " is given where " ^ T.showPred p ^ " is wanted")
+                      else if length args <> length context then
+                        breach (span, "dict tuple", "the instance " ^ inst ^ " is given " ^ Int.toString (length args) ^
+                                                    " dictionaries for a context of " ^ Int.toString (length context))
+                      else ListPair.app (fn (a, q) => proves (span, a, T.instPred g q)) (args, context)
+                    end
+                | NONE => breach (span, "dict inst", "no instance " ^ inst ^ " is declared")
+              end
+            else
             let
               val inst = if faulty "dict inst" then inst ^ "Fault" else inst
               val (cls, tc) = case CharVector.findi (fn (_, ch) => ch = #"@") inst of
@@ -432,6 +507,30 @@ struct
                                                Int.toString (length ctx))
             end
         | V.DSuper {dict, cls, super} =>
+            if isSome (splitTag super) then
+              (* M22: the `i`th superclass of a class of several parameters,
+                 or of one on a type of its parameter: what the subclass's
+                 dictionary proves, then its superclass *)
+              (case provedBy dict of
+                 SOME q =>
+                   (case List.find (fn (_, tag) => tag = tagOf super) (C.superPreds q) of
+                      SOME (sp, _) =>
+                        if T.predEq (sp, p) andalso not (faulty "dict super") then proves (span, dict, q)
+                        else breach (span, "dict super", "the superclass " ^ T.showPred sp ^ " is given where " ^
+                                                         T.showPred p ^ " is wanted")
+                    | NONE => breach (span, "dict super", super ^ " is no superclass of " ^ T.showPred q))
+               | NONE =>
+                   (* the class's own dictionary, in a default method: by its
+                      class alone *)
+                   (case (dict, C.moreOf (idOfKey cls)) of
+                      (V.DParam n, SOME {supers, ...}) =>
+                        (case (paramOf n, List.find (fn (_, tag) => tag = tagOf super) supers) of
+                           (SOME (_, NONE), SOME (T.IsIn (s, _), _)) =>
+                             if T.idEq (s, c) andalso not (faulty "dict super") then ()
+                             else breach (span, "dict super", super ^ " is given where " ^ T.showPred p ^ " is wanted")
+                         | _ => breach (span, "dict super", "a superclass of a dictionary whose predicate is not known"))
+                    | _ => breach (span, "dict super", "a superclass of a dictionary whose predicate is not known")))
+            else
             let
               val super = if faulty "dict super" then cls else super
               val sub = idOfKey cls
@@ -511,6 +610,37 @@ struct
                                                         String.concatWith ", " classes)
                      end
                  | ("instance", V.Instance {inst, vars, supers, ...}) =>
+                     if isFlex inst orelse isSome (C.moreOf (#1 (E.ofInstanceId inst))) then
+                       (* M22: an instance found by matching, or of a class of
+                          several parameters: its superclasses' predicates at
+                          its head *)
+                       (case instanceContext (span, inst) of
+                          SOME ({head, ...}, _) =>
+                            let
+                              val wanted = C.superPreds (T.instPred (Vector.fromList (List.map rigid vars)) head)
+                              val supers = if length supers >= 2 andalso faulty "super" then List.rev supers else supers
+                              (* the class a dictionary is of, where it can be read off *)
+                              fun classOf d =
+                                case d of
+                                  V.DInst {inst, ...} => SOME (#1 (E.ofInstanceId inst))
+                                | V.DSuper {super, ...} => SOME (idOfKey (case splitTag super of SOME (k, _) => k | NONE => super))
+                                | V.DParam n => (case paramOf n of SOME (_, SOME (T.IsIn (c, _))) => SOME c | _ => NONE)
+                            in
+                              if length supers <> length wanted then
+                                breach (span, "super", "the instance " ^ inst ^ " has " ^ Int.toString (length supers) ^
+                                                       " superclass dictionaries, and its class " ^ Int.toString (length wanted))
+                              else
+                                ListPair.app (fn (d, (sp as T.IsIn (s, _), _)) =>
+                                                case classOf d of
+                                                  SOME c => if T.idEq (c, s) then proves (span, d, sp)
+                                                            else breach (span, "super", "the instance " ^ inst ^ " has a dictionary of " ^
+                                                                                        #name c ^ " in the place of " ^ #name s ^
+                                                                                        "'s (a superclass path wrong)")
+                                                | NONE => proves (span, d, sp))
+                                  (supers, wanted)
+                            end
+                        | NONE => breach (span, "super", "no instance " ^ inst ^ " is declared"))
+                     else
                      let
                        val (cls, tc) = E.ofInstanceId inst
                        val kind = getOpt (E.tyconKind tc, T.Star)
@@ -665,6 +795,13 @@ struct
                 val tc = #2 (E.ofInstanceId inst)
                 val kind = getOpt (E.tyconKind tc, T.Star)
                 val head = List.foldl (fn (v, f) => T.TAp (f, rigid v)) (T.TCon {id = tc, kind = kind}) vars
+                (* M22: the types of an instance found by matching *)
+                val heads =
+                  if isFlex inst then
+                    case instanceContext (span, inst) of
+                      SOME ({head = T.IsIn (_, hs), ...}, _) => List.map (T.inst (Vector.fromList (List.map rigid vars))) hs
+                    | NONE => [head]
+                  else [head]
                 val binds = HsLintInfer.bindsOf body
                 val found =
                   List.mapPartial
@@ -689,7 +826,8 @@ struct
                 ListPair.app
                   (fn ((id, {scheme = T.Forall (ks, (ps, t)), ...} : E.method, _, s), r) =>
                      let
-                       val gens = Vector.fromList (head :: List.tabulate (length ks - 1, fn i => T.TGen (i + 1)))
+                       val n = length heads
+                       val gens = Vector.fromList (heads @ List.tabulate (length ks - n, fn i => T.TGen (i + n)))
                        val mine = T.inst gens t
                        val theirs = case r of
                                       V.Binding {scheme = {ty, ...}, ...} => SOME (conv ty)

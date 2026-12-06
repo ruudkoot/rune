@@ -41,10 +41,11 @@ struct
   (* a class's method: its type, the class's predicate first *)
   type method = {id : T.id, class : T.id, scheme : T.scheme}
 
-  (* a written instance, for its methods: the class, the instance's type
-     and context over generic variables, its bindings and module *)
-  type instance = {class : T.id, head : T.ty, context : T.pred list, arity : int, decls : A.decl list,
-                   module : string, span : HsSource.span}
+  (* a written instance, for its methods: the class, the instance's types
+     (one in Haskell 98) and context over generic variables, their kinds,
+     its bindings and module *)
+  type instance = {class : T.id, heads : T.ty list, kinds : T.kind list, context : T.pred list, arity : int,
+                   decls : A.decl list, module : string, span : HsSource.span}
 
   (* a class declaration, for its default methods *)
   type classDecl = {class : T.id, decls : A.decl list, module : string}
@@ -54,6 +55,10 @@ struct
   val fields : field M.map ref = ref M.empty
   val methods : method M.map ref = ref M.empty
   val classKinds : T.kind M.map ref = ref M.empty
+  (* the number of parameters of a class of several (M22), by its
+     declaration, while the modules declaring it are read; a class of a
+     unit before them has it in its `more` *)
+  val classArity : int M.map ref = ref M.empty
   val defaults : T.ty list M.map ref = ref M.empty
   val instances : instance list ref = ref []
   val classDecls : classDecl list ref = ref []
@@ -76,8 +81,8 @@ struct
 
   fun reset () =
     (tydefs := M.empty; cons := M.empty; fields := M.empty; methods := M.empty; classKinds := M.empty;
-     defaults := M.empty; instances := []; classDecls := []; prelude := ""; programModules := M.empty;
-     languages := M.empty; imports := M.empty; fileModule := M.empty; closures := M.empty;
+     classArity := M.empty; defaults := M.empty; instances := []; classDecls := []; prelude := "";
+     programModules := M.empty; languages := M.empty; imports := M.empty; fileModule := M.empty; closures := M.empty;
      C.reset ())
 
   fun refuse (span, msg) = raise T.Refuse (span, msg)
@@ -171,12 +176,13 @@ struct
     | A.TParen t => tyNames (t, acc)
     | A.TVar _ => acc
 
-  (* a context's predicates: each class with its type *)
-  fun predsOf (cx : A.ty option) : (A.name * A.ty) list =
+  (* a context's predicates: each class with its types, one in Haskell
+     98 *)
+  fun predsOf (cx : A.ty option) : (A.name * A.ty list) list =
     let
       fun one t =
         case tySpine t of
-          (A.T (_, A.TCon c), [arg]) => (c, arg)
+          (A.T (_, A.TCon c), args as _ :: _) => (c, args)
         | _ => refuse (A.spanOfTy t, "a context holds class assertions, each a class and a type")
     in
       case cx of
@@ -241,6 +247,29 @@ struct
       SOME k => k
     | NONE => refuse (span, "`" ^ text n ^ "` is not a class")
 
+  fun argKinds (T.KFun (a, b)) = a :: argKinds b
+    | argKinds T.Star = []
+
+  (* M22: the number of a class's parameters, and their kinds: a class of
+     several has the kind of its pseudo-tuple, k1 -> ... -> kn -> * *)
+  fun arityOf (q : T.id) =
+    case M.find (!classArity, T.idKey q) of
+      SOME n => n
+    | NONE => case C.moreOf q of SOME {kinds, ...} => length kinds | NONE => 1
+  fun paramKindsOf (q : T.id) =
+    case C.moreOf q of
+      SOME {kinds, ...} => kinds
+    | NONE =>
+        let val k = getOpt (M.find (!classKinds, T.idKey q), T.Star)
+        in if arityOf q = 1 then [k] else List.take (argKinds k, arityOf q) handle Subscript => [] end
+  fun paramKinds (n as A.Name (_, q)) = (ignore (classKind n); paramKindsOf q)
+
+  (* an assertion's class is given as many types as it has parameters *)
+  fun arityCheck (c as A.Name ({span, ...}, q), ts : A.ty list) =
+    if length ts = arityOf q then ()
+    else refuse (span, "the class `" ^ text c ^ "` has " ^ Int.toString (arityOf q) ^ " parameters, and is given " ^
+                       Int.toString (length ts) ^ " types (MultiParamTypeClasses)")
+
   (* `typeSig {fixed, context, ty, span}`: a type signature's variables,
      each with a fresh variable of the kind its use gives it, those of
      `fixed` (a class's variable) as given, then its predicates and type.
@@ -263,10 +292,13 @@ struct
                                                             K.show (infer ty) ^ " (kind.sig.star)")
       val preds = predsOf context
       val () =
-        List.app (fn (c, t) =>
-                    K.unify (infer t, K.fromKind (classKind c))
-                    handle K.Mismatch => refuse (A.spanOfTy t, "the class `" ^ text c ^ "` is of types of kind " ^
-                                                               T.showKind (classKind c) ^ " (kind.checked)"))
+        List.app (fn (c, ts) =>
+                    (arityCheck (c, ts);
+                     ListPair.app (fn (t, k) =>
+                                     K.unify (infer t, K.fromKind k)
+                                     handle K.Mismatch => refuse (A.spanOfTy t, "the class `" ^ text c ^ "` is of types of kind " ^
+                                                                                T.showKind k ^ " (kind.checked)"))
+                       (ts, paramKinds c)))
           preds
       val vars =
         List.map (fn (n, k) =>
@@ -278,7 +310,7 @@ struct
         case List.find (fn (n, _) => n = name) vars of
           SOME (_, t) => t
         | NONE => refuse (sp, "the type variable `" ^ name ^ "` is not in scope")
-      val ps = List.map (fn (c, t) => T.IsIn (nameOf c, [convert look t])) preds
+      val ps = List.map (fn (c, ts) => T.IsIn (nameOf c, List.map (convert look) ts)) preds
       val t = convert look ty
       (* a variable of the context that the type does not mention makes the
          type ambiguous (4.1.4, 4.3.4) *)
@@ -304,7 +336,7 @@ struct
       TData of {id : T.id, cx : A.ty option, params : A.name list, cons : A.constr list, deriv : A.deriv option,
                 newtype : bool, module : string, span : HsSource.span}
     | TSyn of {id : T.id, params : A.name list, rhs : A.ty, module : string, span : HsSource.span}
-    | TClass of {id : T.id, cx : A.ty option, var : A.name, decls : A.decl list, module : string, span : HsSource.span}
+    | TClass of {id : T.id, cx : A.ty option, vars : A.name list, decls : A.decl list, module : string, span : HsSource.span}
 
   fun tdeclId (TData {id, ...}) = id
     | tdeclId (TSyn {id, ...}) = id
@@ -345,8 +377,8 @@ struct
                      SOME (TData {id = nameOf n, cx = cx, params = ps, cons = [c], deriv = d, newtype = true,
                                   module = mid, span = span})
                  | A.DType (n, ps, t) => SOME (TSyn {id = nameOf n, params = ps, rhs = t, module = mid, span = span})
-                 | A.DClass (cx, n, v, body) =>
-                     SOME (TClass {id = nameOf n, cx = cx, var = v, decls = getOpt (body, []), module = mid, span = span})
+                 | A.DClass (cx, n, vs, body) =>
+                     SOME (TClass {id = nameOf n, cx = cx, vars = vs, decls = getOpt (body, []), module = mid, span = span})
                  | _ => NONE)
               decls)
          modules)
@@ -368,6 +400,10 @@ struct
 
   fun inferKinds (ds : tdecl vector) =
     let
+      val () = Vector.app (fn TClass {id, vars, ...} =>
+                                if length vars = 1 then () else classArity := M.insert (!classArity, T.idKey id, length vars)
+                            | _ => ())
+                 ds
       val n = Vector.length ds
       val index = Vector.foldli (fn (i, d, m) => M.insert (m, T.idKey (tdeclId d), i)) M.empty ds
       fun succs i =
@@ -405,8 +441,15 @@ struct
           fun want (infer, t, k, msg) =
             K.unify (infer t, k) handle K.Mismatch => refuse (A.spanOfTy t, msg)
           fun context (infer, cx) =
-            List.app (fn (c, t) => want (infer, t, clsKind c, "the class `" ^ text c ^ "` is of types of another kind " ^
-                                                             "(kind.checked)"))
+            List.app (fn (c, [t]) =>
+                         (arityCheck (c, [t]);
+                          want (infer, t, clsKind c, "the class `" ^ text c ^ "` is of types of another kind (kind.checked)"))
+                       | (c as A.Name ({span, ...}, _), ts) =>
+                           (* M22: a class of several parameters, of its pseudo-tuple's kind *)
+                           (arityCheck (c, ts);
+                            K.unify (List.foldr (fn (t, r) => K.KArr (infer t, r)) K.KStar ts, clsKind c)
+                            handle K.Mismatch => refuse (span, "the class `" ^ text c ^ "` is of types of another kind " ^
+                                                               "(kind.checked)")))
               (predsOf cx)
           fun one (i, k) =
             case Vector.sub (ds, i) of
@@ -433,17 +476,30 @@ struct
                   K.unify (k, List.foldr (fn ((_, a), r) => K.KArr (a, r)) kr ks)
                   handle K.Mismatch => refuse (span, "a type synonym of one kind is used at another (kind.consistent)")
                 end
-            | TClass {var = v, cx, decls, ...} =>
+            | TClass {vars, cx, decls, span, ...} =>
                 let
-                  val name = plain (nameOf v)
+                  (* M22: a class of several parameters has the kind of its
+                     pseudo-tuple *)
+                  val () = distinct ("MultiParamTypeClasses", vars)
+                  val own =
+                    case vars of
+                      [v] => [(plain (nameOf v), k)]
+                    | _ => let val ks = List.map (fn v => (plain (nameOf v), K.fresh ())) vars
+                           in
+                             K.unify (k, List.foldr (fn ((_, a), r) => K.KArr (a, r)) K.KStar ks)
+                             handle K.Mismatch => refuse (span, "a class of one kind is used at another (kind.consistent)");
+                             ks
+                           end
                   fun var (A.Name ({span, ...}, {name = m, ...})) =
-                    if m = name then k else refuse (span, "the type variable `" ^ m ^ "` is not the class's (cls.class.super.onlyvar)")
+                    case List.find (fn (x, _) => x = m) own of
+                      SOME (_, kk) => kk
+                    | NONE => refuse (span, "the type variable `" ^ m ^ "` is not the class's (cls.class.super.onlyvar)")
                   val () = context (K.infer {con = con, var = var}, cx)
                 in
                   List.app
                     (fn (_, c, t, _) =>
                        let
-                         val ks = ref [(name, k)]
+                         val ks = ref own
                          fun var' (A.Name (_, {name = m, ...})) =
                            case List.find (fn (x, _) => x = m) (!ks) of
                              SOME (_, kk) => kk
@@ -531,9 +587,6 @@ struct
       go t
     end
 
-  fun argKinds (T.KFun (a, b)) = a :: argKinds b
-    | argKinds T.Star = []
-
   fun datatypes (ds : tdecl list) =
     List.app
       (fn TData {id, cx, params, cons = cs, newtype, span, ...} =>
@@ -547,7 +600,7 @@ struct
                                         "(dec.data.vars.rhs, dec.data.vars.ctx)")
               val tvs = List.mapPartial (fn (_, t) => case t of T.TVar v => SOME v | _ => NONE) vs
               val result = List.foldl (fn ((_, t), f) => T.TAp (f, t)) (T.TCon {id = id, kind = kind}) vs
-              val context = List.map (fn (c, t) => T.IsIn (nameOf c, [convert var t])) (predsOf cx)
+              val context = List.map (fn (c, ts) => T.IsIn (nameOf c, List.map (convert var) ts)) (predsOf cx)
               val fieldTypes : (T.id * T.ty * T.id * int * T.pred list) list ref = ref []
               fun con c =
                 let
@@ -613,19 +666,58 @@ struct
     let
       val cls = List.mapPartial (fn TClass r => SOME r | _ => NONE) ds
       fun std ({qual, ...} : T.id) = HsLibraryNames.isLibrary (!names, qual)
-      fun head {id, cx, var, span, ...} =
+      (* Haskell 98's form: one parameter, each superclass on it alone *)
+      fun simple ({cx, vars, ...} : {id : T.id, cx : A.ty option, vars : A.name list, decls : A.decl list,
+                                     module : string, span : HsSource.span}) =
+        case vars of
+          [v] => List.all (fn (_, [t]) => (case strip t of A.T (_, A.TVar w) => plain (nameOf w) = plain (nameOf v) | _ => false)
+                            | _ => false)
+                   (predsOf cx)
+        | _ => false
+      fun head (r as {id, cx, vars, module, ...}) =
+        if not (simple r) andalso
+           (length vars > 1 orelse HsLanguage.has (languageOf module, HsLanguage.FlexibleContexts))
+        then headMore r
+        else head98 r
+      (* M22: a class of several parameters, or whose superclasses are on
+         types of its parameters (FlexibleContexts): its superclasses'
+         predicates, each once, over its parameters, tagged by their
+         places (HsClasses.superTag) *)
+      and headMore {id, cx, vars, ...} =
         let
+          val names = List.map (plain o nameOf) vars
+          fun index (A.Name ({span = sp, ...}, {name = m, ...})) =
+            let fun go (_, []) = refuse (sp, "the type variable `" ^ m ^ "` is not the class's (cls.class.super.onlyvar)")
+                  | go (i, n :: ns) = if n = m then T.TGen i else go (i + 1, ns)
+            in go (0, names) end
+          val sups = List.foldl (fn (p, acc) => if List.exists (fn q => T.predEq (p, q)) acc then acc else acc @ [p]) []
+                       (List.map (fn (c, ts) => T.IsIn (nameOf c, List.map (convert index) ts)) (predsOf cx))
+          val tagged = ListPair.map (fn (sp as T.IsIn (c, _), i) => (sp, T.idKey c ^ "/" ^ Int.toString i))
+                         (sups, List.tabulate (length sups, fn i => i))
+          val kind = getOpt (M.find (!classKinds, T.idKey id), T.Star)
+          val kinds = if length vars = 1 then [kind] else List.take (argKinds kind, length vars) handle Subscript => []
+        in
+          C.classes := M.insert (!C.classes, T.idKey id,
+                                 {id = id, kind = kind, std = std id, more = SOME {kinds = kinds, supers = tagged},
+                                  supers = List.foldl (fn (T.IsIn (s, _), acc) => if List.exists (fn x => T.idEq (x, s)) acc then acc
+                                                                                  else acc @ [s])
+                                             [] sups})
+        end
+      and head98 {id, cx, vars, span, ...} =
+        let
+          val var = case vars of [v] => v | _ => refuse (span, "a class of several parameters (MultiParamTypeClasses)")
           val name = plain (nameOf var)
-          fun super (c, t) =
-            case strip t of
-              A.T (_, A.TVar v) =>
-                if plain (nameOf v) = name then nameOf c
-                else refuse (spanOfName v, "a superclass context constrains the class's variable alone (cls.class.super.onlyvar)")
-            | t' => refuse (A.spanOfTy t', "a superclass context constrains the class's variable alone (cls.class.super.onlyvar)")
+          fun super (c, [t]) =
+                (case strip t of
+                   A.T (_, A.TVar v) =>
+                     if plain (nameOf v) = name then nameOf c
+                     else refuse (spanOfName v, "a superclass context constrains the class's variable alone (cls.class.super.onlyvar)")
+                 | t' => refuse (A.spanOfTy t', "a superclass context constrains the class's variable alone (cls.class.super.onlyvar)"))
+            | super (c, _) = refuse (spanOfName c, "a superclass context constrains the class's variable alone (cls.class.super.onlyvar)")
           val kind = getOpt (M.find (!classKinds, T.idKey id), T.Star)
         in
           C.classes := M.insert (!C.classes, T.idKey id,
-                                 {id = id, kind = kind, std = std id,
+                                 {id = id, kind = kind, std = std id, more = NONE,
                                   (* each class the context names once: the
                                      context is a set of assertions (4.1.3) *)
                                   supers = List.foldl (fn (s, acc) => if List.exists (fn x => T.idEq (x, s)) acc then acc
@@ -637,23 +729,33 @@ struct
           refuse (span, "the class `" ^ plain id ^ "` is its own superclass: the superclass relation is cyclic " ^
                         "(cls.class.super.acyclic)")
         else ()
-      fun body {id, var, decls, module, ...} =
+      fun body {id, vars = params, decls, module, span, ...} =
         let
-          val kind = getOpt (M.find (!classKinds, T.idKey id), T.Star)
-          val a = T.newTVar kind
-          val av = case a of T.TVar v => v | _ => raise Fail "a class's variable"
-          val name = plain (nameOf var)
+          (* M22: a class of several parameters; ConstrainedClassMethods *)
+          val kinds = paramKindsOf id
+          val as_ = List.map T.newTVar kinds
+          val avs = List.map (fn T.TVar v => v | _ => raise Fail "a class's variable") as_
+          val names = List.map (plain o nameOf) params
+          val constrained = HsLanguage.has (languageOf module, HsLanguage.ConstrainedClassMethods)
           fun method (vs, c, t, sp) =
             let
-              val {vars, preds, ty} = typeSig {fixed = [(name, a)], context = c, ty = t, span = sp}
+              val {vars, preds, ty} = typeSig {fixed = ListPair.zip (names, as_), context = c, ty = t, span = sp}
               val () =
-                if List.exists (fn v => T.tvEq (v, av)) (T.predTvs preds) then
-                  refuse (sp, "a method's own context may not constrain the class's variable `" ^ name ^ "` (cls.method.ctx.notu)")
-                else ()
+                case List.find (fn (av, _) => List.exists (fn v => T.tvEq (v, av)) (T.predTvs preds)) (ListPair.zip (avs, names)) of
+                  SOME (_, name) =>
+                    if constrained then ()
+                    else refuse (sp, "a method's own context may not constrain the class's variable `" ^ name ^
+                                     "` (cls.method.ctx.notu)")
+                | NONE => ()
               val () =
-                if T.occurs (av, ty) then ()
-                else refuse (sp, "a method's type mentions the class's variable `" ^ name ^ "` (cls.method.mentions)")
-              val scheme = T.quantify (av :: vars, (T.IsIn (id, [a]) :: preds, ty))
+                List.app (fn (av, name) =>
+                            if T.occurs (av, ty) then ()
+                            else if length names = 1 then
+                              refuse (sp, "a method's type mentions the class's variable `" ^ name ^ "` (cls.method.mentions)")
+                            else refuse (sp, "a method's type mentions every parameter of its class, and not `" ^ name ^
+                                             "`: its uses would be ambiguous (MultiParamTypeClasses)"))
+                  (ListPair.zip (avs, names))
+              val scheme = T.quantify (avs @ vars, (T.IsIn (id, as_) :: preds, ty))
             in
               List.app (fn v => methods := M.insert (!methods, T.idKey (nameOf v), {id = nameOf v, class = id, scheme = scheme}))
                 vs
@@ -701,9 +803,183 @@ struct
                               "class once in a program (" ^ row ^ ")")
     | NONE => ()
 
+  (* M22: an instance of the same head as another, their variables apart:
+     the head of each matches the other's *)
+  fun twin (span, cls, hs : T.ty list, arity) =
+    let val mine = {head = T.IsIn (cls, hs), context = [], arity = arity, span = span, derived = false, overlap = C.Exclusive}
+    in
+      case List.find (fn i as {head = T.IsIn (_, hs'), ...} : C.inst =>
+                        isSome (C.matching (i, hs)) andalso isSome (C.matching (mine, hs')))
+             (C.instsOf cls) of
+        SOME _ => refuse (span, "a second instance of `" ^ plain cls ^ "` at " ^
+                                String.concatWith " " (List.map (fn t => T.showTyAt (2, t)) hs) ^
+                                ": an instance of a class at a head is once in a program (cls.inst.once)")
+      | NONE => ()
+    end
+
+  (* the identity the checker gives an instance found by matching,
+     `CLS@{HEAD}` (HsClasses.flexId), its types as Core writes them *)
+  fun coreText ({qual, name} : T.id) =
+    if qual = "" then (if name = "(->)" then "->" else name) else qual ^ "." ^ name
+  fun flexText t =
+    case T.spine t of
+      (T.TCon {id, ...}, []) => coreText id
+    | (T.TCon {id, ...}, args) => coreText id ^ "{" ^ String.concatWith "," (List.map flexText args) ^ "}"
+    | (T.TGen i, []) => "g" ^ Int.toString i
+    | (T.TGen i, args) => "g" ^ Int.toString i ^ "{" ^ String.concatWith "," (List.map flexText args) ^ "}"
+    | _ => "?"
+  fun flexKey (T.IsIn (_, hs)) = "{" ^ String.concatWith "," (List.map flexText hs) ^ "}"
+
+  (* the variables of types, each once, in order (HsKinds.tyVars) *)
+  fun tyVarsOf ts =
+    let
+      fun go (A.T (_, x), acc) =
+        case x of
+          A.TVar v => if List.exists (fn w => plain (nameOf w) = plain (nameOf v)) acc then acc else acc @ [v]
+        | A.TCon _ => acc
+        | A.TApp (f, a) => go (a, go (f, acc))
+        | A.TFun (a, b) => go (b, go (a, acc))
+        | A.TList t => go (t, acc)
+        | A.TTuple ts => List.foldl go acc ts
+        | A.TParen t => go (t, acc)
+    in
+      List.foldl go [] ts
+    end
+
+  (* the features under which an instance is read as M22 reads it *)
+  val instanceFeatures =
+    [HsLanguage.MultiParamTypeClasses, HsLanguage.FlexibleInstances, HsLanguage.FlexibleContexts,
+     HsLanguage.TypeSynonymInstances, HsLanguage.OverlappingInstances, HsLanguage.UndecidableInstances]
+
+  (* M22: an instance of a class of several parameters, of a head other
+     than Haskell 98's, that may overlap another, or of a module with one
+     of `instanceFeatures`: its types' variables in the order they first
+     occur (HsInfer's headNames), their kinds inferred; a head of Haskell
+     98's shape unless FlexibleInstances, a synonym expanded under
+     TypeSynonymInstances; a context on variables unless FlexibleContexts,
+     under the Paterson conditions unless UndecidableInstances *)
+  fun writtenMore (mid, span, cx, c, tys, overlap, body) =
+    let
+      fun has f = HsLanguage.has (languageOf mid, f)
+      val cls = nameOf c
+      val n = arityOf cls
+      val () = if length tys = n then ()
+               else refuse (span, "the instance gives the class `" ^ text c ^ "` " ^ Int.toString (length tys) ^
+                                  (if length tys = 1 then " type" else " types") ^ ", where it has " ^ Int.toString n ^
+                                  (if n = 1 then " parameter" else " parameters") ^ " (MultiParamTypeClasses)")
+      val names = tyVarsOf tys
+      val kvs = List.map (fn v => (plain (nameOf v), K.fresh ())) names
+      fun kvar (A.Name ({span = sp, ...}, {name, ...})) =
+        case List.find (fn (m, _) => m = name) kvs of
+          SOME (_, k) => k
+        | NONE => refuse (sp, "an instance's context constrains the variables of its type alone (cls.inst.ctx.vars)")
+      fun kcon q =
+        case tyconKind q of
+          SOME k => K.fromKind k
+        | NONE => refuse (span, "the type constructor `" ^ A.nameText q ^ "` is not defined")
+      val infer = K.infer {con = kcon, var = kvar}
+      val () = ListPair.app (fn (t, k) => K.unify (infer t, K.fromKind k)
+                                          handle K.Mismatch => refuse (A.spanOfTy t, "the class `" ^ text c ^ "` is of types of " ^
+                                                                                     "kind " ^ T.showKind k ^ ", and the " ^
+                                                                                     "instance's type is not (cls.inst.kind)"))
+                 (tys, paramKinds c)
+      val preds = predsOf cx
+      val () = List.app (fn (d, us) =>
+                           (arityCheck (d, us);
+                            ListPair.app (fn (u, k) => K.unify (infer u, K.fromKind k)
+                                                       handle K.Mismatch => refuse (A.spanOfTy u, "the class `" ^ text d ^ "` is of " ^
+                                                                                                  "types of another kind (kind.checked)"))
+                              (us, paramKinds d)))
+                 preds
+      val kinds = List.map (fn (_, k) => K.toKind k) kvs
+      fun index (A.Name ({span = sp, ...}, {name, ...})) =
+        let fun go (_, []) = refuse (sp, "an instance's context constrains the variables of its type alone (cls.inst.ctx.vars)")
+              | go (i, (m, _) :: rest) = if m = name then T.TGen i else go (i + 1, rest)
+        in go (0, kvs) end
+      (* Haskell 98's shape: a type constructor applied to distinct
+         variables, all of the instance's types' distinct *)
+      fun synonymHead t =
+        case tySpine t of
+          (A.T ({span = sp, ...}, A.TCon n), _) =>
+            (case M.find (!tydefs, T.idKey (nameOf n)) of SOME (Synonym _) => SOME (sp, n) | _ => NONE)
+        | _ => NONE
+      val () =
+        if has HsLanguage.TypeSynonymInstances orelse has HsLanguage.FlexibleInstances then ()
+        else List.app (fn t => case synonymHead t of
+                                 SOME (sp, n) => refuse (sp, "an instance's type may not be the type synonym `" ^ text n ^
+                                                             "` (cls.inst.reject.synonym)")
+                               | NONE => ())
+               tys
+      val heads = List.map (convert index) tys
+      fun shape98 t =
+        case T.spine t of
+          (T.TCon _, args) => List.all (fn a => case a of T.TGen _ => true | _ => false) args
+        | _ => false
+      val gens = List.concat (List.map (fn t => List.filter (fn T.TGen _ => true | _ => false) (#2 (T.spine t))) heads)
+      val () =
+        if has HsLanguage.FlexibleInstances then ()
+        else if List.all shape98 heads andalso length gens = length kvs then ()
+        else refuse (span, "an instance's types are each a type constructor applied to distinct type variables, all of " ^
+                           "them distinct, which FlexibleInstances lifts (cls.inst.reject.nested)")
+      val context =
+        List.map (fn (d, us) =>
+                    if has HsLanguage.FlexibleContexts then T.IsIn (nameOf d, List.map (convert index) us)
+                    else T.IsIn (nameOf d, List.map (fn u => case strip u of
+                                                               A.T (_, A.TVar v) => index v
+                                                             | u' => refuse (A.spanOfTy u', "an instance's context constrains " ^
+                                                                                            "type variables alone " ^
+                                                                                            "(cls.inst.ctx.simple)"))
+                                            us))
+          preds
+      (* the Paterson conditions (GHC's, "Instance termination rules"):
+         no variable more often in an assertion than in the head, and an
+         assertion smaller than the head *)
+      val () =
+        if has HsLanguage.UndecidableInstances then ()
+        else
+          let
+            fun leaves t = case T.prune t of T.TAp (a, b) => leaves a @ leaves b | t' => [t']
+            fun all ts = List.concat (List.map leaves ts)
+            fun occ (i, ts) = length (List.filter (fn T.TGen j => i = j | _ => false) (all ts))
+            val hs = all heads
+          in
+            List.app (fn p as T.IsIn (_, us) =>
+                        let val gs = List.mapPartial (fn T.TGen i => SOME i | _ => NONE) (all us)
+                        in
+                          if List.exists (fn i => occ (i, us) > occ (i, heads)) gs orelse length (all us) >= length hs then
+                            refuse (span, "the instance's context " ^ T.showPred p ^ " is no smaller than its head, so " ^
+                                          "solving it may not end (the Paterson conditions), which UndecidableInstances lifts")
+                          else ()
+                        end)
+              context
+          end
+      val () = twin (span, cls, heads, length kvs)
+    in
+      C.addInst {head = T.IsIn (cls, heads), context = context, arity = length kvs, span = span, derived = false,
+                 overlap = overlap};
+      instances := !instances @ [{class = cls, heads = heads, kinds = kinds, context = context, arity = length kvs,
+                                  decls = getOpt (body, []), module = mid, span = span}]
+    end
+
   fun written (modules : module list) =
     let
-      fun one mid (A.D ({span, ...}, A.DInstance (cx, c, ty, body))) =
+      fun one mid (A.D ({span, ...}, A.DInstance (ov, cx, c, tys, body))) =
+            let
+              fun has f = HsLanguage.has (languageOf mid, f)
+              val overlap =
+                case ov of
+                  SOME A.Overlappable => C.Overlappable
+                | SOME A.Overlapping => C.Overlapping
+                | SOME A.Overlaps => C.Overlaps
+                | SOME A.Incoherent => C.Incoherent
+                | NONE => if has HsLanguage.OverlappingInstances then C.Overlaps else C.Exclusive
+            in
+              if overlap <> C.Exclusive orelse length tys <> 1 orelse List.exists has instanceFeatures
+              then writtenMore (mid, span, cx, c, tys, overlap, body)
+              else written98 (mid, span, cx, c, hd tys, body)
+            end
+        | one _ _ = ()
+      and written98 (mid, span, cx, c, ty, body) =
             let
               val cls = nameOf c
               val ckind = classKind c
@@ -750,25 +1026,27 @@ struct
                   go (0, vs)
                 end
               val context =
-                List.map (fn (d, t) =>
-                            case strip t of
-                              A.T (_, A.TVar v) =>
-                                let val i = position v
-                                in
-                                  if classKind d = List.nth (ks, i) then T.IsIn (nameOf d, [T.TGen i])
-                                  else refuse (A.spanOfTy t, "the class `" ^ text d ^ "` is of types of another kind " ^
-                                                             "(kind.checked)")
-                                end
-                            | t' => refuse (A.spanOfTy t', "an instance's context constrains type variables alone " ^
-                                                           "(cls.inst.ctx.simple)"))
+                List.map (fn (d, [t]) =>
+                            (case strip t of
+                               A.T (_, A.TVar v) =>
+                                 let val i = position v
+                                 in
+                                   if classKind d = List.nth (ks, i) then T.IsIn (nameOf d, [T.TGen i])
+                                   else refuse (A.spanOfTy t, "the class `" ^ text d ^ "` is of types of another kind " ^
+                                                              "(kind.checked)")
+                                 end
+                             | t' => refuse (A.spanOfTy t', "an instance's context constrains type variables alone " ^
+                                                            "(cls.inst.ctx.simple)"))
+                           | (d, ts) => (arityCheck (d, ts); raise Fail "HsLint: an assertion of several types"))
                   (predsOf cx)
             in
               duplicate (span, cls, tc, "cls.inst.once");
-              C.addInst {head = T.IsIn (cls, [head]), context = context, arity = length vs, span = span, derived = false};
-              instances := !instances @ [{class = cls, head = head, context = context, arity = length vs,
-                                          decls = getOpt (body, []), module = mid, span = span}]
+              if C.isMatching cls then twin (span, cls, [head], length vs) else ();
+              C.addInst {head = T.IsIn (cls, [head]), context = context, arity = length vs, span = span, derived = false,
+                         overlap = C.Exclusive};
+              instances := !instances @ [{class = cls, heads = [head], kinds = List.take (ks, length vs), context = context,
+                                          arity = length vs, decls = getOpt (body, []), module = mid, span = span}]
             end
-        | one _ _ = ()
     in
       List.app (fn {id, ast = A.Module (_, {decls, ...}), ...} => List.app (one id) decls) modules
     end
@@ -796,7 +1074,7 @@ struct
           case existing (cls, tc) of
             SOME _ => ()
           | NONE => C.addInst {head = T.IsIn (cls, [head]), context = List.tabulate (n, fn i => T.IsIn (cls, [T.TGen i])),
-                               arity = n, span = HsSource.noSpan, derived = true}
+                               arity = n, span = HsSource.noSpan, derived = true, overlap = C.Exclusive}
         end
     in
       List.app (fn c => List.app (fn n => one (c, n)) (List.tabulate (14, fn i => i + 2))) classes
@@ -854,7 +1132,7 @@ struct
          C.heads := writtenHeads;
          Vector.appi (fn (i, d as {cls, arity, span, ...}) =>
                         C.addInst {head = T.IsIn (cls, [headOf d]), context = Array.sub (contexts, i), arity = arity,
-                                   span = span, derived = true})
+                                   span = span, derived = true, overlap = C.Exclusive})
            todo)
       (* the least context: each field's type in the class, with the data
          type's own context (10.1's cx), reduced to predicates on the
@@ -876,11 +1154,17 @@ struct
               SOME (_, t) => t
             | NONE => refuse (span, "the type variable `" ^ name ^ "` is not a parameter of the declaration " ^
                                     "(dec.data.vars.ctx)")
-          val dataCtx = List.map (fn (c, t) => T.IsIn (nameOf c, [convert var t])) (predsOf cx)
+          val dataCtx = List.map (fn (c, ts) => T.IsIn (nameOf c, List.map (convert var) ts)) (predsOf cx)
           val reduced = C.reduce (List.map (fn t => T.IsIn (cls, [t])) fieldTys @ dataCtx)
                         handle C.NoInstance p =>
-                          refuse (span, "`" ^ plain cls ^ "` cannot be derived for `" ^ plain tycon ^ "`: no instance " ^
-                                        shown p ^ " (cls.derive.impossible)")
+                                 refuse (span, "`" ^ plain cls ^ "` cannot be derived for `" ^ plain tycon ^ "`: no instance " ^
+                                               shown p ^ " (cls.derive.impossible)")
+                             | C.Overlap (p, _) =>
+                                 refuse (span, "`" ^ plain cls ^ "` cannot be derived for `" ^ plain tycon ^ "`: instances overlap at " ^
+                                               shown p)
+                             | C.Deep p =>
+                                 refuse (span, "`" ^ plain cls ^ "` cannot be derived for `" ^ plain tycon ^ "`: the instances' " ^
+                                               "contexts do not end at " ^ shown p)
           fun position (v, i, []) = NONE
             | position (v, i, t :: rest) =
                 (case T.prune t of T.TVar w => if T.tvEq (v, w) then SOME i else position (v, i + 1, rest) | _ => position (v, i + 1, rest))
@@ -920,7 +1204,7 @@ struct
       Vector.app (fn {cls, tycon, span, ...} =>
                     (duplicate (span, cls, tycon, "cls.derive.explicit.also");
                      C.addInst {head = T.IsIn (cls, [T.TCon {id = tycon, kind = T.Star}]), context = [], arity = 0,
-                                span = span, derived = true}))
+                                span = span, derived = true, overlap = C.Exclusive}))
         todo;
       loop ()
     end
@@ -931,24 +1215,26 @@ struct
     M.foldl
       (fn (_, is, ()) =>
          List.app
-           (fn i as {head = p as T.IsIn (cls, _), context, arity, span, derived} =>
+           (fn i as {head = p as T.IsIn (cls, hs), context, arity, span, derived, ...} =>
               if not (checked i) then ()
               else
               let
-                val h = T.oneArg p
                 val kinds = case headTycon p of
                               SOME tc => (List.take (argKinds (getOpt (tyconKind tc, T.Star)), arity) handle Subscript => [])
                             | NONE => []
                 val ts = Vector.fromList (List.map T.newTVar (kinds @ List.tabulate (arity - length kinds, fn _ => T.Star)))
-                val h' = T.inst ts h
+                val p' = T.instPred ts p
                 val ctx = List.map (T.instPred ts) context
               in
-                List.app (fn s =>
-                            if C.entail ctx (T.IsIn (s, [h'])) then ()
+                (* M22: each superclass's predicate, of a class of several
+                   parameters too *)
+                List.app (fn (sp as T.IsIn (s, _), _) =>
+                            if C.entail ctx sp then ()
                             else refuse (span, "the " ^ (if derived then "derived " else "") ^ "instance of `" ^ plain cls ^
-                                               "` for " ^ T.showTy h ^ " needs an instance of its superclass `" ^ plain s ^
+                                               "` for " ^ String.concatWith " " (List.map T.showTy hs) ^
+                                               " needs an instance of its superclass `" ^ plain s ^
                                                "` whose context its own implies (cls.inst.super)"))
-                  (C.supers cls)
+                  (C.superPreds p')
               end)
            is)
       () (C.addedBy checked)

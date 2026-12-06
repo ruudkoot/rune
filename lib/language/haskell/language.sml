@@ -4,15 +4,22 @@ struct
   datatype edition = Haskell98 | Haskell2010
 
   datatype feature =
-      CycleDefaultScc
+      ConstrainedClassMethods
+    | CycleDefaultScc
     | DoAndIfThenElse
     | EmptyDataDecls
+    | FlexibleContexts
+    | FlexibleInstances
     | ForeignFunctionInterface
     | GreatestFixpointNames
     | HierarchicalModules
+    | MultiParamTypeClasses
     | NPlusKPatterns
+    | OverlappingInstances
     | PatternGuards
     | RelaxedPolyRec
+    | TypeSynonymInstances
+    | UndecidableInstances
 
   datatype step = On of feature | Off of feature
 
@@ -24,15 +31,22 @@ struct
 
   fun featureName f =
     case f of
-      CycleDefaultScc => "--cycle-default=scc"
+      ConstrainedClassMethods => "ConstrainedClassMethods"
+    | CycleDefaultScc => "--cycle-default=scc"
     | DoAndIfThenElse => "DoAndIfThenElse"
     | EmptyDataDecls => "EmptyDataDecls"
+    | FlexibleContexts => "FlexibleContexts"
+    | FlexibleInstances => "FlexibleInstances"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
+    | MultiParamTypeClasses => "MultiParamTypeClasses"
     | NPlusKPatterns => "NPlusKPatterns"
+    | OverlappingInstances => "OverlappingInstances"
     | PatternGuards => "PatternGuards"
     | RelaxedPolyRec => "RelaxedPolyRec"
+    | TypeSynonymInstances => "TypeSynonymInstances"
+    | UndecidableInstances => "UndecidableInstances"
 
   fun editionName Haskell98 = "Haskell98"
     | editionName Haskell2010 = "Haskell2010"
@@ -40,8 +54,9 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [CycleDefaultScc, DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface, GreatestFixpointNames,
-                HierarchicalModules, NPlusKPatterns, PatternGuards, RelaxedPolyRec]
+      val fs = [ConstrainedClassMethods, CycleDefaultScc, DoAndIfThenElse, EmptyDataDecls, FlexibleContexts, FlexibleInstances,
+                ForeignFunctionInterface, GreatestFixpointNames, HierarchicalModules, MultiParamTypeClasses, NPlusKPatterns,
+                OverlappingInstances, PatternGuards, RelaxedPolyRec, TypeSynonymInstances, UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -84,14 +99,24 @@ struct
   (* the features a name of GHC's that rhc implements names; rhc's own
      have no name a pragma writes (D8), nor has HierarchicalModules, which
      is no name of GHC's (D4) *)
-  val named = [DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface, NPlusKPatterns, PatternGuards, RelaxedPolyRec]
+  val named = [ConstrainedClassMethods, DoAndIfThenElse, EmptyDataDecls, FlexibleContexts, FlexibleInstances,
+               ForeignFunctionInterface, MultiParamTypeClasses, NPlusKPatterns, OverlappingInstances, PatternGuards,
+               RelaxedPolyRec, TypeSynonymInstances, UndecidableInstances]
+
+  (* the features a feature turns on with it, as GHC's implications do
+     (`Flags.hs`): MultiParamTypeClasses ConstrainedClassMethods, and
+     FlexibleInstances TypeSynonymInstances; a `No` form turns off the
+     feature alone *)
+  fun implied MultiParamTypeClasses = [ConstrainedClassMethods]
+    | implied FlexibleInstances = [TypeSynonymInstances]
+    | implied _ = []
 
   fun read name =
     case List.find (fn e => editionName e = name) [Haskell98, Haskell2010] of
       SOME e => Edition e
     | NONE =>
         case List.find (fn f => featureName f = name) named of
-          SOME f => Steps [On f]
+          SOME f => Steps (On f :: List.map On (implied f))
         | NONE =>
             if String.isPrefix "No" name then
               case List.find (fn f => featureName f = String.extract (name, 2, NONE)) named of

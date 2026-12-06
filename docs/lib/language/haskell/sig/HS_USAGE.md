@@ -82,7 +82,7 @@ and entities, classes and type constructors are by their keys
 | <a name="con-instance"></a>`Instance` | `{cls : string, tycon : string}` | every export of the module of that identity, as `module M` in an export list reads them (H7) |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-instance.cls"></a>`cls` | `string` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-instance.tycon"></a>`tycon` | `string` |  |
-| <a name="con-standard"></a>`Standard` | `{space : string, name : string}` | the instance of a class at a type constructor, looked up by the checker or by deriving's fixpoint, found or not (H2) |
+| <a name="con-standard"></a>`Standard` | `{space : string, name : string}` | the instance of a class at a type constructor, looked up by the checker or by deriving's fixpoint, found or not (H2); at "", every instance of the class, which the checker matches (the haskell2010 roadmap's M22) |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-standard.space"></a>`space` | `string` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-standard.name"></a>`name` | `string` |  |
 | <a name="con-entity"></a>`Entity` | `string` | what the Prelude exports under a name the translations of the Report name, `Bool` or `>>=` (H9) |

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 44 of 44 entries documented |
+| Documentation | 45 of 45 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/ast\_sig.sml](../../../../../lib/language/haskell/ast_sig.sml) |
 
@@ -129,10 +129,11 @@ sig
     | <a href="#con-dtype">DType</a> of name * name list * ty
     | <a href="#con-ddata">DData</a> of ty option * name * name list * constr list * deriv option
     | <a href="#con-dnewtype">DNewtype</a> of ty option * name * name list * constr * deriv option
-    | <a href="#con-dclass">DClass</a> of ty option * name * name * decl list option
-    | <a href="#con-dinstance">DInstance</a> of ty option * name * ty * decl list option
+    | <a href="#con-dclass">DClass</a> of ty option * name * name list * decl list option
+    | <a href="#con-dinstance">DInstance</a> of overlap option * ty option * name * ty list * decl list option
     | <a href="#con-ddefault">DDefault</a> of ty list
   and <a href="#type-fixity">fixity</a> = <a href="#con-infix">Infix</a> | <a href="#con-infixl">Infixl</a> | <a href="#con-infixr">Infixr</a>
+  and <a href="#type-overlap">overlap</a> = <a href="#con-overlappable">Overlappable</a> | <a href="#con-overlapping">Overlapping</a> | <a href="#con-overlaps">Overlaps</a> | <a href="#con-incoherent">Incoherent</a>
   and <a href="#type-constr">constr</a> = <a href="#con-c">C</a> of ann * constr_
   and <a href="#type-constr_">constr_</a> =
       <a href="#con-cplain">CPlain</a> of name * (bool * ty) list
@@ -584,8 +585,8 @@ datatype decl_ =
   | DType of name * name list * ty
   | DData of ty option * name * name list * constr list * deriv option
   | DNewtype of ty option * name * name list * constr * deriv option
-  | DClass of ty option * name * name * decl list option
-  | DInstance of ty option * name * ty * decl list option
+  | DClass of ty option * name * name list * decl list option
+  | DInstance of overlap option * ty option * name * ty list * decl list option
   | DDefault of ty list
 ```
 
@@ -600,9 +601,9 @@ The forms of a declaration.
 | <a name="con-dtype"></a>`DType` | `name * name list * ty` | `type T a = t` |
 | <a name="con-ddata"></a>`DData` | `ty option * name * name list * constr list * deriv option` | `data` |
 | <a name="con-dnewtype"></a>`DNewtype` | `ty option * name * name list * constr * deriv option` | `newtype` |
-| <a name="con-dclass"></a>`DClass` | `ty option * name * name * decl list option` | `class context => C a where ds` |
-| <a name="con-dinstance"></a>`DInstance` | `ty option * name * ty * decl list option` | `instance context => C t where ds` |
-| <a name="con-ddefault"></a>`DDefault` | `ty list` | `default (t1, ..., tn)` |
+| <a name="con-dclass"></a>`DClass` | `ty option * name * name list * decl list option` |  |
+| <a name="con-dinstance"></a>`DInstance` | `overlap option * ty option * name * ty list * decl list option` | `class context => C a where ds`; `C a b` under MultiParamTypeClasses |
+| <a name="con-ddefault"></a>`DDefault` | `ty list` | `instance context => C t where ds`; `C t u` under MultiParamTypeClasses, and a pragma of overlap after `instance`<br><br>`default (t1, ..., tn)` |
 
 ### <a name="type-fixity"></a>`fixity`
 
@@ -617,6 +618,22 @@ The associativity of a fixity declaration.
 | <a name="con-infix"></a>`Infix` |  |  |
 | <a name="con-infixl"></a>`Infixl` |  |  |
 | <a name="con-infixr"></a>`Infixr` |  |  |
+
+### <a name="type-overlap"></a>`overlap`
+
+```sml
+datatype overlap = Overlappable | Overlapping | Overlaps | Incoherent
+```
+
+The pragma of an instance that may overlap another: `{-# OVERLAPPABLE #-}`
+and the rest, GHC's.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-overlappable"></a>`Overlappable` |  |  |
+| <a name="con-overlapping"></a>`Overlapping` |  |  |
+| <a name="con-overlaps"></a>`Overlaps` |  |  |
+| <a name="con-incoherent"></a>`Incoherent` |  |  |
 
 ### <a name="type-constr"></a>`constr`
 

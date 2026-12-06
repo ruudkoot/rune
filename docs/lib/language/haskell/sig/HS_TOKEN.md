@@ -65,6 +65,7 @@ sig
     | <a href="#con-linecomment">LineComment</a>
     | <a href="#con-blockcomment">BlockComment</a>
     | <a href="#con-pragma">Pragma</a>
+    | <a href="#con-overlappragma">OverlapPragma</a> of string
     | <a href="#con-byteordermark">ByteOrderMark</a>
   type <a href="#type-trivium">trivium</a> = {<a href="#fld-trivium.kind">kind</a> : trivia, <a href="#fld-trivium.start">start</a> : int, <a href="#fld-trivium.stop">stop</a> : int}
   type <a href="#type-item">item</a> = {<a href="#fld-item.token">token</a> : token, <a href="#fld-item.start">start</a> : int, <a href="#fld-item.stop">stop</a> : int, <a href="#fld-item.line">line</a> : int, <a href="#fld-item.column">column</a> : int, <a href="#fld-item.first">first</a> : bool,
@@ -178,6 +179,7 @@ datatype trivia =
   | LineComment
   | BlockComment
   | Pragma
+  | OverlapPragma of string
   | ByteOrderMark
 ```
 
@@ -189,7 +191,8 @@ What a stretch of trivia is.
 | <a name="con-linecomment"></a>`LineComment` |  | `--` to the end of the line |
 | <a name="con-blockcomment"></a>`BlockComment` |  | `{-` to its `-}` |
 | <a name="con-pragma"></a>`Pragma` |  | `{-#` to its `#-}`, which the Report's chapter 11 reads as a comment |
-| <a name="con-byteordermark"></a>`ByteOrderMark` |  | the bytes EF BB BF at the head of the file |
+| <a name="con-overlappragma"></a>`OverlapPragma` | `string` |  |
+| <a name="con-byteordermark"></a>`ByteOrderMark` |  | `{-# OVERLAPPING #-}`, `OVERLAPPABLE`, `OVERLAPS` or `INCOHERENT`, GHC's pragmas of an instance that overlaps another: its word, which an instance reads after `instance`<br><br>the bytes EF BB BF at the head of the file |
 
 ### <a name="type-trivium"></a>`trivium`
 

@@ -85,6 +85,15 @@ struct
         case CharVector.findi (fn (_, c) => c = #" ") k of
           SOME (i, _) => {qual = String.substring (k, 0, i), name = String.extract (k, i + 1, NONE)}
         | NONE => {qual = "", name = k}
+      (* a class's kind: its parameter's; of several parameters (M22),
+         GHC's, k1 -> ... -> kn -> Constraint *)
+      fun classKind (kind, more : HsLintClasses.more option) =
+        case more of
+          SOME {kinds = ks as (_ :: _ :: _), ...} =>
+            String.concatWith " -> "
+              (List.map (fn k => case k of T.KFun _ => "(" ^ T.showKind k ^ ")" | _ => T.showKind k) ks @ ["Constraint"])
+        | SOME {kinds = [k], ...} => T.showKind k
+        | _ => T.showKind kind
       val kinds =
         ownFold
           (fn (k, d, acc) =>
@@ -93,9 +102,9 @@ struct
                let val kind = case d of HsLintEnv.Data {kind, ...} => kind | HsLintEnv.Synonym {kind, ...} => kind
                in {module = #qual (ofKey k), name = #name (ofKey k), kind = T.showKind kind} :: acc end)
           [] (!HsLintEnv.tydefs)
-        @ ownFold (fn (_, {id, kind, ...} : HsLintClasses.class, acc) =>
+        @ ownFold (fn (_, {id, kind, more, ...} : HsLintClasses.class, acc) =>
                                if not (mine (#qual id)) then acc
-                               else {module = #qual id, name = #name id, kind = T.showKind kind} :: acc)
+                               else {module = #qual id, name = #name id, kind = classKind (kind, more)} :: acc)
             [] (!HsLintClasses.classes)
       fun instanceText (head, context) =
         (case T.sortStrings (List.map T.showPred context) of

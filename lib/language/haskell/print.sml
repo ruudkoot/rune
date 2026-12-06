@@ -346,8 +346,17 @@ struct
           (kw "data"; context cx; simple (c, vs); kw "="; sepBy (constr, fn () => kw "|") cs; deriving d)
       | A.DNewtype (cx, c, vs, k, d) =>
           (kw "newtype"; context cx; simple (c, vs); kw "="; constr k; deriving d)
-      | A.DClass (cx, c, v, b) => (kw "class"; context cx; plain c; plain v; body "class" b)
-      | A.DInstance (cx, c, t, b) => (kw "instance"; context cx; plain c; ty t; body "instance" b)
+      | A.DClass (cx, c, vs, b) => (kw "class"; context cx; plain c; List.app plain vs; body "class" b)
+      | A.DInstance (ov, cx, c, ts, b) =>
+          (kw "instance";
+           (* the exact print has the pragma among the trivia of the token after `instance` *)
+           (case ov of
+              SOME A.Overlappable => kw "{-# OVERLAPPABLE #-}"
+            | SOME A.Overlapping => kw "{-# OVERLAPPING #-}"
+            | SOME A.Overlaps => kw "{-# OVERLAPS #-}"
+            | SOME A.Incoherent => kw "{-# INCOHERENT #-}"
+            | NONE => ());
+           context cx; plain c; List.app ty ts; body "instance" b)
       | A.DDefault ts => (kw "default"; tk ("(", Open); commas ty ts; tk (")", Close)))
 
   (* ---- modules ---- *)

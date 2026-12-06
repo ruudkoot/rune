@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_AST`](../sig/HS_AST.md) |
 | Status | required |
-| Members | 44 |
+| Members | 45 |
 | Tests | not listed |
 | Source | [lib/language/haskell/ast.sml](../../../../../lib/language/haskell/ast.sml) |
 
@@ -44,6 +44,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`lit_`](../sig/HS_AST.md#type-lit_) | `LInt` &#124; `LFloat` &#124; `LChar` &#124; `LString` |
 | datatype | [`module`](../sig/HS_AST.md#type-module) | `Module` |
 | datatype | [`name`](../sig/HS_AST.md#type-name) | `Name` |
+| datatype | [`overlap`](../sig/HS_AST.md#type-overlap) | `Overlappable` &#124; `Overlapping` &#124; `Overlaps` &#124; `Incoherent` |
 | datatype | [`pat`](../sig/HS_AST.md#type-pat) | `P` |
 | datatype | [`pat_`](../sig/HS_AST.md#type-pat_) | `PVar` &#124; `PWild` &#124; `PLit` &#124; `PNegLit` &#124; `PCon` &#124; `PRec` &#124; `PTuple` &#124; `PList` &#124; `PParen` &#124; `PAs` &#124; `PLazy` &#124; `PNPlusK` &#124; `PSeq` &#124; `PJux` |
 | datatype | [`patitem`](../sig/HS_AST.md#type-patitem) | `PA` &#124; `PO` |

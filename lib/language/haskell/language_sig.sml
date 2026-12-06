@@ -34,17 +34,27 @@ sig
      Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
      Haskell 98's; the two settings of a cycle are rhc's own options, set
      from the command line alone (the roadmap's D8), and a cycle's modules
-     agree on them. *)
+     agree on them. The extensions past the Reports are GHC's names, off in
+     both editions (the roadmap's D35); turning on MultiParamTypeClasses
+     turns on ConstrainedClassMethods, and FlexibleInstances
+     TypeSynonymInstances, as GHC's implications do. *)
   datatype feature =
-      CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
+      ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
+    | CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
     | DoAndIfThenElse            (* `then` and `else` after a semicolon (2010's 3.14) *)
     | EmptyDataDecls             (* a data declaration without constructors (2010's 4.2.1) *)
+    | FlexibleContexts           (* a context's assertion on any types, not a variable's alone (M22) *)
+    | FlexibleInstances          (* an instance's head of any types, not a constructor at distinct variables (M22) *)
     | ForeignFunctionInterface   (* `foreign` declarations (2010's chapter 8) *)
     | GreatestFixpointNames      (* a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
+    | MultiParamTypeClasses      (* a class of several parameters (M22) *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
+    | OverlappingInstances       (* every instance of the module overlappable and overlapping (M22) *)
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
+    | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)
+    | UndecidableInstances       (* an instance's context past the Paterson conditions, a depth of 200 (M22) *)
 
   (* A step of a setting: a feature turned on, or off. *)
   datatype step =

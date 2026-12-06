@@ -64,9 +64,13 @@ struct
 
   fun assertionsOf ctx = case ctx of NONE => [] | SOME t => (case t of A.T (_, A.TTuple ts) => ts | _ => [t])
 
+  (* a class assertion's class and its types, one in Haskell 98 (several
+     under MultiParamTypeClasses) *)
   fun splitAssertion (t as A.T (a, x)) =
     case x of
-      A.TApp (A.T (_, A.TCon c), arg) => SOME (c, arg)
+      A.TApp (A.T (_, A.TCon c), arg) => SOME (c, [arg])
+    | A.TApp (f as A.T (_, A.TApp _), arg) =>
+        (case splitAssertion f of SOME (c, args) => SOME (c, args @ [arg]) | NONE => NONE)
     | A.TParen t' => splitAssertion t'
     | _ => NONE
 
@@ -159,12 +163,14 @@ struct
     List.app
       (fn a =>
          case splitAssertion a of
-           SOME (c, arg) =>
+           SOME (c, args) =>
              (case classKind (keyOf c) of
-                SOME [k] => checkType kenv (arg, k)
-              | SOME ks => err (spanOfTy a, "the class `" ^ T.nameOfKey (keyOf c) ^ "` has " ^ Int.toString (length ks) ^
-                                            " parameters, and the assertion gives it 1")
-              | NONE => ignore (kindOf kenv arg))
+                SOME ks =>
+                  if length ks = length args then ListPair.app (fn (arg, k) => checkType kenv (arg, k)) (args, ks)
+                  else err (spanOfTy a, "the class `" ^ T.nameOfKey (keyOf c) ^ "` has " ^ Int.toString (length ks) ^
+                                        (if length ks = 1 then " parameter" else " parameters") ^ ", and the assertion gives it " ^
+                                        Int.toString (length args))
+              | NONE => List.app (fn arg => ignore (kindOf kenv arg)) args)
          | NONE => ())
       (assertionsOf ctx)
 
@@ -205,7 +211,7 @@ struct
   fun contextPreds (env, var) ctx =
     List.mapPartial
       (fn a => case splitAssertion a of
-                 SOME (c, arg) => SOME {cls = keyOf c, tys = [convert (env, var) arg]}
+                 SOME (c, args) => SOME {cls = keyOf c, tys = List.map (convert (env, var)) args}
                | NONE => NONE)
       (assertionsOf ctx)
 
@@ -273,7 +279,7 @@ struct
                      A.DData (_, _, vs, _, _) => (k, List.map (fn _ => T.newKind ()) vs, T.KStar, false)
                    | A.DNewtype (_, _, vs, _, _) => (k, List.map (fn _ => T.newKind ()) vs, T.KStar, false)
                    | A.DType (_, vs, _) => (k, List.map (fn _ => T.newKind ()) vs, T.newKind (), false)
-                   | A.DClass _ => (k, [T.newKind ()], T.KStar, true)
+                   | A.DClass (_, _, vs, _) => (k, List.map (fn _ => T.newKind ()) vs, T.KStar, true)
                    | _ => (k, [], T.KStar, false)
                  end)
               keys
@@ -311,11 +317,11 @@ struct
                          List.app (fn t => guard (fn () => checkType (kenv vm) (t, T.KStar))) (constrTypes c)
                        end
                    | A.DType (_, vs, t) => guard (fn () => checkType (kenv (vars (vs, ps))) (t, r))
-                   | A.DClass (cx, _, v, body) =>
-                       (guard (fn () => checkContext (kenv (vars ([v], ps))) cx);
+                   | A.DClass (cx, _, vs, body) =>
+                       (guard (fn () => checkContext (kenv (vars (vs, ps))) cx);
                         List.app
                           (fn A.D (_, A.DSig (_, c, t)) =>
-                                let val vm = vars ([v], ps)
+                                let val vm = vars (vs, ps)
                                 in guard (fn () => (checkContext (kenv vm) c; checkType (kenv vm) (t, T.KStar))) end
                             | _ => ())
                           (getOpt (body, [])))

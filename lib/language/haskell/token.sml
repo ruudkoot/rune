@@ -15,7 +15,7 @@ struct
     | VLBRACE | VSEMI | VRBRACE
     | EOF
 
-  datatype trivia = Whitespace | LineComment | BlockComment | Pragma | ByteOrderMark
+  datatype trivia = Whitespace | LineComment | BlockComment | Pragma | OverlapPragma of string | ByteOrderMark
 
   type trivium = {kind : trivia, start : int, stop : int}
 

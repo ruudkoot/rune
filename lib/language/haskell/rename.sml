@@ -490,12 +490,12 @@ struct
       | A.DType (c, vs, t) => A.DType (topName c, vs, ty t)
       | A.DData (cx, c, vs, cs, d) => A.DData (context cx, topName c, vs, List.map constr cs, deriving d)
       | A.DNewtype (cx, c, vs, k, d) => A.DNewtype (context cx, topName c, vs, constr k, deriving d)
-      | A.DClass (cx, c, v, body) =>
+      | A.DClass (cx, c, vs, body) =>
           let val cls = SOME {space = Mo.Type, home = !home, name = nameOf c}
-          in A.DClass (context cx, topName c, v, Option.map (fn ds => classBody (cls, ds)) body) end
-      | A.DInstance (cx, c, t, body) =>
+          in A.DClass (context cx, topName c, vs, Option.map (fn ds => classBody (cls, ds)) body) end
+      | A.DInstance (ov, cx, c, ts, body) =>
           let val (c', cls) = resolve (Mo.Type, M.empty, c)
-          in A.DInstance (context cx, c', ty t, Option.map (fn ds => instanceBody (cls, ds)) body) end
+          in A.DInstance (ov, context cx, c', List.map ty ts, Option.map (fn ds => instanceBody (cls, ds)) body) end
       | A.DDefault ts => A.DDefault (List.map ty ts))
 
   (* two top-level definitions of a name, in its space *)

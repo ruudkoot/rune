@@ -58,15 +58,22 @@ sig
       <a href="#con-haskell98">Haskell98</a>
     | <a href="#con-haskell2010">Haskell2010</a>
   datatype <a href="#type-feature">feature</a> =
-      <a href="#con-cycledefaultscc">CycleDefaultScc</a>
+      <a href="#con-constrainedclassmethods">ConstrainedClassMethods</a>
+    | <a href="#con-cycledefaultscc">CycleDefaultScc</a>
     | <a href="#con-doandifthenelse">DoAndIfThenElse</a>
     | <a href="#con-emptydatadecls">EmptyDataDecls</a>
+    | <a href="#con-flexiblecontexts">FlexibleContexts</a>
+    | <a href="#con-flexibleinstances">FlexibleInstances</a>
     | <a href="#con-foreignfunctioninterface">ForeignFunctionInterface</a>
     | <a href="#con-greatestfixpointnames">GreatestFixpointNames</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
+    | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
+    | <a href="#con-overlappinginstances">OverlappingInstances</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-relaxedpolyrec">RelaxedPolyRec</a>
+    | <a href="#con-typesynonyminstances">TypeSynonymInstances</a>
+    | <a href="#con-undecidableinstances">UndecidableInstances</a>
   datatype <a href="#type-step">step</a> =
       <a href="#con-on">On</a> of feature
     | <a href="#con-off">Off</a> of feature
@@ -113,15 +120,22 @@ The Reports rhc reads a module by.
 
 ```sml
 datatype feature =
-    CycleDefaultScc
+    ConstrainedClassMethods
+  | CycleDefaultScc
   | DoAndIfThenElse
   | EmptyDataDecls
+  | FlexibleContexts
+  | FlexibleInstances
   | ForeignFunctionInterface
   | GreatestFixpointNames
   | HierarchicalModules
+  | MultiParamTypeClasses
   | NPlusKPatterns
+  | OverlappingInstances
   | PatternGuards
   | RelaxedPolyRec
+  | TypeSynonymInstances
+  | UndecidableInstances
 ```
 
 A rule a stage of rhc tests, which a module's language has or not.
@@ -129,19 +143,29 @@ A rule a stage of rhc tests, which a module's language has or not.
 Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
 Haskell 98's; the two settings of a cycle are rhc's own options, set
 from the command line alone (the roadmap's D8), and a cycle's modules
-agree on them.
+agree on them. The extensions past the Reports are GHC's names, off in
+both editions (the roadmap's D35); turning on MultiParamTypeClasses
+turns on ConstrainedClassMethods, and FlexibleInstances
+TypeSynonymInstances, as GHC's implications do.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
+| <a name="con-constrainedclassmethods"></a>`ConstrainedClassMethods` |  | a method's context constrains its class's variables (M22) |
 | <a name="con-cycledefaultscc"></a>`CycleDefaultScc` |  | one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) |
 | <a name="con-doandifthenelse"></a>`DoAndIfThenElse` |  | `then` and `else` after a semicolon (2010's 3.14) |
 | <a name="con-emptydatadecls"></a>`EmptyDataDecls` |  | a data declaration without constructors (2010's 4.2.1) |
+| <a name="con-flexiblecontexts"></a>`FlexibleContexts` |  | a context's assertion on any types, not a variable's alone (M22) |
+| <a name="con-flexibleinstances"></a>`FlexibleInstances` |  | an instance's head of any types, not a constructor at distinct variables (M22) |
 | <a name="con-foreignfunctioninterface"></a>`ForeignFunctionInterface` |  | `foreign` declarations (2010's chapter 8) |
 | <a name="con-greatestfixpointnames"></a>`GreatestFixpointNames` |  | a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
+| <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
+| <a name="con-overlappinginstances"></a>`OverlappingInstances` |  | every instance of the module overlappable and overlapping (M22) |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-relaxedpolyrec"></a>`RelaxedPolyRec` |  | a signature cuts a dependency between bindings (2010's 4.5.1) |
+| <a name="con-typesynonyminstances"></a>`TypeSynonymInstances` |  | an instance at a type synonym, expanded (M22) |
+| <a name="con-undecidableinstances"></a>`UndecidableInstances` |  | an instance's context past the Paterson conditions, a depth of 200 (M22) |
 
 ### <a name="type-step"></a>`step`
 

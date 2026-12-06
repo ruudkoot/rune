@@ -348,18 +348,51 @@ struct
       | _ => expected ("a type", "")
     end
 
+  (* in a module of Haskell 2010, the name of GHC's that would allow what
+     is refused (M22); one of 98 told as before *)
+  fun allows name =
+    if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then ", which " ^ name ^ " allows" else ""
+
   (* Is the type a class assertion? The Report's `class` is `qtycls tyvar`
      or `qtycls (tyvar atype ...)`; `simpleclass` the first alone, in the
      context of a class or an instance declaration. *)
-  fun checkClass simple (A.T (a, x)) =
+  fun checkClass simple (t0 as A.T (a, x)) =
     let
       val cls = case x of A.TApp (A.T (_, A.TCon (A.Name (_, q))), _) => " (`" ^ A.nameText q ^ "`)" | _ => ""
+      (* the types a class is applied to, where the assertion is a class
+         applied *)
+      fun split (A.T (_, A.TApp (f, arg)), acc) = split (f, arg :: acc)
+        | split (A.T (_, A.TCon _), acc) = SOME acc
+        | split _ = NONE
+      fun headVar (A.T (_, A.TVar _)) = true
+        | headVar (A.T (_, A.TApp (h, _))) = headVar h
+        | headVar _ = false
+      (* an argument Haskell 98 allows: a variable, or outside a class's
+         and an instance's context a variable applied, in parentheses *)
+      fun plainArg (A.T (_, A.TVar _)) = true
+        | plainArg (A.T (_, A.TParen (t as A.T (_, A.TApp _)))) = not simple andalso headVar t
+        | plainArg _ = false
     in
+    case split (t0, []) of
+      (* MultiParamTypeClasses: a class of several types, each a
+         variable's, or any under FlexibleContexts *)
+      SOME (args as _ :: _ :: _) =>
+        if not (on HsLanguage.MultiParamTypeClasses) then
+          failAt (a, "a context that is not class assertions, a class applied to a type variable")
+        else if on HsLanguage.FlexibleContexts orelse List.all plainArg args then ()
+        else
+          failAt (a, "a class assertion on types other than type variables" ^ cls ^ ", which FlexibleContexts allows")
+      (* FlexibleContexts: a class at any type *)
+    | SOME [_] => if on HsLanguage.FlexibleContexts then () else checkClass98 simple (a, x, cls)
+    | _ => checkClass98 simple (a, x, cls)
+    end
+
+  and checkClass98 simple (a, x, cls) =
     case x of
       A.TApp (A.T (_, A.TCon _), A.T (_, A.TVar _)) => ()
     | A.TApp (A.T (_, A.TCon _), A.T (pa, A.TParen t)) =>
         if simple then
-          failAt (pa, "a class assertion on other than a type variable, in the context of a class or an instance declaration" ^ cls)
+          failAt (pa, "a class assertion on other than a type variable, in the context of a class or an instance declaration" ^ cls ^ allows "FlexibleContexts")
         else
           let
             fun headVar (A.T (_, A.TVar _)) = true
@@ -368,15 +401,14 @@ struct
           in
             case t of
               A.T (_, A.TApp _) =>
-                if headVar t then () else failAt (pa, "a class assertion on a type that a type variable does not head" ^ cls)
-            | _ => failAt (pa, "a class assertion on a type that is neither a type variable nor one applied" ^ cls)
+                if headVar t then () else failAt (pa, "a class assertion on a type that a type variable does not head" ^ cls ^ allows "FlexibleContexts")
+            | _ => failAt (pa, "a class assertion on a type that is neither a type variable nor one applied" ^ cls ^ allows "FlexibleContexts")
           end
     | A.TApp (A.T (_, A.TCon _), A.T (pa, _)) =>
         if simple then
-          failAt (pa, "a class assertion on other than a type variable, in the context of a class or an instance declaration" ^ cls)
-        else failAt (pa, "a class assertion on a type that is neither a type variable nor one applied, in parentheses" ^ cls)
+          failAt (pa, "a class assertion on other than a type variable, in the context of a class or an instance declaration" ^ cls ^ allows "FlexibleContexts")
+        else failAt (pa, "a class assertion on a type that is neither a type variable nor one applied, in parentheses" ^ cls ^ allows "FlexibleContexts")
     | _ => failAt (a, "a context that is not class assertions, a class applied to a type variable")
-    end
 
   fun checkContext simple (t as A.T (a, x)) =
     case x of
@@ -1340,16 +1372,16 @@ struct
   fun checkInst (A.T (ia, x)) =
     let
       fun tv (A.T (_, A.TVar (A.Name (_, {name, ...})))) = name
-        | tv (A.T (a, _)) = failAt (a, "an instance head whose arguments are not type variables")
+        | tv (A.T (a, _)) = failAt (a, "an instance head whose arguments are not type variables" ^ allows "FlexibleInstances")
       fun distinct vs =
         case vs of
           [] => ()
         | v :: rest =>
-            if List.exists (fn w => w = v) rest then failAt (ia, "the type variable `" ^ v ^ "` twice in an instance head")
+            if List.exists (fn w => w = v) rest then failAt (ia, "the type variable `" ^ v ^ "` twice in an instance head" ^ allows "FlexibleInstances")
             else distinct rest
       fun spine (A.T (_, A.TApp (h, a)), acc) = spine (h, tv a :: acc)
         | spine (A.T (_, A.TCon _), acc) = acc
-        | spine (A.T (a, _), _) = failAt (a, "an instance head that is not a type constructor applied to type variables")
+        | spine (A.T (a, _), _) = failAt (a, "an instance head that is not a type constructor applied to type variables" ^ allows "FlexibleInstances")
     in
       case x of
         A.TCon _ => ()
@@ -1358,8 +1390,22 @@ struct
       | A.TParen (h as A.T (_, A.TApp _)) => distinct (spine (h, []))
       | A.TParen (A.T (_, A.TCon _)) => ()
       | A.TTuple ts => distinct (List.map tv ts)
-      | _ => failAt (ia, "an instance head that is not a type constructor applied to type variables")
+      | _ => failAt (ia, "an instance head that is not a type constructor applied to type variables" ^ allows "FlexibleInstances")
     end
+
+  (* GHC's pragma of overlap after `instance`, which a module of Haskell
+     98 reads as a comment (the roadmap's D6) *)
+  fun overlapPragma () =
+    if HsLanguage.edition (!language) = HsLanguage.Haskell98 then NONE
+    else
+      List.foldl (fn ({kind = T.OverlapPragma w, ...} : T.trivium, _) =>
+                       SOME (case w of
+                               "OVERLAPPING" => A.Overlapping
+                             | "OVERLAPPABLE" => A.Overlappable
+                             | "OVERLAPS" => A.Overlaps
+                             | _ => A.Incoherent)
+                   | (_, acc) => acc)
+        NONE (L.trivia ())
 
   fun classBody what =
     case !cur of
@@ -1411,28 +1457,52 @@ struct
       | T.CLASS =>
           (advance ();
            let
-             val (cx, (c, v)) =
+             val (cx, (c, vs)) =
                contextThen true (fn () =>
-                 let val c = conid "in a class declaration" val v = varid "after the name of a class"
-                 in (c, v) end)
+                 let
+                   val c = conid "in a class declaration"
+                   val v = varid "after the name of a class"
+                   (* MultiParamTypeClasses: the class's further variables;
+                      without it, a module of Haskell 2010 told so (one of 98
+                      reads to the end of its module as before) *)
+                   fun more acc =
+                     case !cur of
+                       T.VARID _ =>
+                         if on HsLanguage.MultiParamTypeClasses then more (varid "" :: acc)
+                         else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+                           fail "a class of several parameters, which MultiParamTypeClasses allows"
+                         else List.rev acc
+                     | _ => List.rev acc
+                 in (c, more [v]) end)
              val body = Option.map (List.map checkCdecl) (classBody "the body of a class")
            in
-             mkD s (A.DClass (cx, c, v, body))
+             mkD s (A.DClass (cx, c, vs, body))
            end)
       | T.INSTANCE =>
           (advance ();
            let
-             val (cx, (c, t)) =
+             val overlap = overlapPragma ()
+             val (cx, (c, ts)) =
                contextThen true (fn () =>
                  let
                    val c = qtycls "in an instance declaration"
                    val t = atype ()
+                   (* MultiParamTypeClasses: the head's further types *)
+                   fun more acc =
+                     if not (startsAtype (!cur)) then List.rev acc
+                     else if on HsLanguage.MultiParamTypeClasses then more (atype () :: acc)
+                     else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+                       fail "an instance at several types, which MultiParamTypeClasses allows"
+                     else List.rev acc
+                   val ts = more [t]
                  in
-                   checkInst t; (c, t)
+                   (* FlexibleInstances: a head of any types *)
+                   if on HsLanguage.FlexibleInstances then () else List.app checkInst ts;
+                   (c, ts)
                  end)
              val body = Option.map (List.map checkIdecl) (classBody "the body of an instance")
            in
-             mkD s (A.DInstance (cx, c, t, body))
+             mkD s (A.DInstance (overlap, cx, c, ts, body))
            end)
       | T.DEFAULT =>
           (advance ();

@@ -189,7 +189,7 @@ struct
      how many dictionaries it takes; each class's data type; each
      instance's dictionary function *)
   type target = {values : (string * K.ty * int) list,
-                 classes : {name : string, con : string, kind : K.kind, fields : (K.ty * int) list} list,
+                 classes : {name : string, con : string, kinds : K.kind list, fields : (K.ty * int) list} list,
                  dfuns : (string * K.ty * int) list}
 
   (* the class's methods, in its declaration's order *)
@@ -219,36 +219,77 @@ struct
                                    in [(coreName m, t, n), ("%dm:" ^ coreName m, t, n)] end
                                | NONE => [])
                      (methodsOf cls))
-                @ List.map (fn s => ("%super:" ^ coreName cls ^ ">" ^ coreName s,
-                                     K.TForall ("g1", kind (#kind (valOf (M.find (!C.classes, T.idKey cls)))),
-                                                K.TFun (K.TApp (K.TCon (coreName cls), K.TVar "g1"),
-                                                        K.TApp (K.TCon (coreName s), K.TVar "g1"))),
-                                     1))
-                    (C.supers cls))
+                @ (case C.moreOf cls of
+                     NONE =>
+                       List.map (fn s => ("%super:" ^ coreName cls ^ ">" ^ coreName s,
+                                          K.TForall ("g1", kind (#kind (valOf (M.find (!C.classes, T.idKey cls)))),
+                                                     K.TFun (K.TApp (K.TCon (coreName cls), K.TVar "g1"),
+                                                             K.TApp (K.TCon (coreName s), K.TVar "g1"))),
+                                          1))
+                         (C.supers cls)
+                   | SOME {kinds, supers} =>
+                       (* M22: the `i`th superclass of a class of several
+                          parameters, or of one on a type of its parameter,
+                          `%super:C>S/i` (HsClasses.superTag) *)
+                       let
+                         val gs = List.tabulate (length kinds, fn i => "g" ^ Int.toString (i + 1))
+                         val gens = Vector.fromList (List.map K.TVar gs)
+                       in
+                         ListPair.map (fn ((sp as T.IsIn (s, _), _), i) =>
+                                         ("%super:" ^ coreName cls ^ ">" ^ coreName s ^ "/" ^ Int.toString i,
+                                          ListPair.foldr (fn (g, k, acc) => K.TForall (g, kind k, acc))
+                                            (K.TFun (predTy gens (T.IsIn (cls, List.tabulate (length kinds, T.TGen))),
+                                                     predTy gens sp))
+                                            (gs, kinds),
+                                          1))
+                           (supers, List.tabulate (length supers, fn i => i))
+                       end))
              classList)
       val classes =
         List.map
-          (fn {id = cls, kind = k, ...} : C.class =>
+          (fn {id = cls, kind = k, more, ...} : C.class =>
              let
-               val a = K.TVar "%c"
-               val supers = List.map (fn s => (K.TApp (K.TCon (coreName s), a), 0)) (C.supers cls)
+               (* M22: a class of several parameters, `%c1` on *)
+               val (params, kinds) =
+                 case more of
+                   SOME {kinds = ks as _ :: _ :: _, ...} => (List.tabulate (length ks, fn i => K.TVar ("%c" ^ Int.toString (i + 1))), ks)
+                 | _ => ([K.TVar "%c"], [k])
+               val a = hd params
+               val supers =
+                 case more of
+                   NONE => List.map (fn s => (K.TApp (K.TCon (coreName s), a), 0)) (C.supers cls)
+                 | SOME {supers, ...} => List.map (fn (sp, _) => (predTy (Vector.fromList params) sp, 0)) supers
                val methods =
                  List.mapPartial
                    (fn m =>
                       case M.find (!E.methods, T.idKey m) of
                         SOME {scheme = T.Forall (ks, (_ :: own, t)), ...} =>
-                          SOME (schemeTy [a] (T.Forall (ks, (own, t))))
+                          SOME (schemeTy params (T.Forall (ks, (own, t))))
                       | _ => NONE)
                    (methodsOf cls)
              in
-               {name = coreName cls, con = "%dict:" ^ coreName cls, kind = kind k, fields = supers @ methods}
+               {name = coreName cls, con = "%dict:" ^ coreName cls, kinds = List.map kind kinds, fields = supers @ methods}
              end)
           classList
       val dfuns =
         M.foldl
           (fn (_, is, acc) =>
              List.mapPartial
-               (fn i as {head = p as T.IsIn (cls, hs), context, arity, ...} : C.inst =>
+               (fn i as {head = p as T.IsIn (cls, hs), context, arity, span, ...} : C.inst =>
+                  if not (C.simpleInst i) then
+                    (* M22: an instance found by matching, `%inst:C@{HEAD}`
+                       (HsClasses.flexId), its variables' kinds its
+                       declaration's *)
+                    case List.find (fn {class, span = sp, ...} : E.instance => sp = span andalso T.idEq (class, cls)) (!E.instances) of
+                      SOME {kinds = ks, ...} =>
+                        let
+                          val (t, n) = schemeTy [] (T.Forall (ks, (context, List.foldl (fn (h, f) => T.TAp (f, h))
+                                                                               (T.TCon {id = cls, kind = T.Star}) hs)))
+                        in
+                          SOME ("%inst:" ^ coreName cls ^ "@" ^ E.flexKey p, t, n)
+                        end
+                    | NONE => NONE
+                  else
                   case E.headTycon p of
                     SOME tc =>
                       let
@@ -291,14 +332,22 @@ struct
                                  "source type, as the second inference has it, is " ^ show mine)
             end
         | NONE => ()
-      fun dictionary {name, con, kind = k, fields} =
+      fun dictionary {name, con, kinds = ks, fields} =
         case M.find (datas, name) of
-          SOME ([(a, k')], [(con', theirs)]) =>
+          SOME (ps, [(con', theirs)]) =>
+            if length ps <> length ks then
+              breach ("dictionary", "the class " ^ name ^ "'s dictionary has " ^ Int.toString (length ps) ^ " parameters, and " ^
+                                    "the class " ^ Int.toString (length ks))
+            else
             let
               val theirs = case theirs of t :: rest => corrupt "dictionary" t :: rest | [] => theirs
+              (* its parameters, `%c`, or `%c1` on for a class of several (M22) *)
+              val names = case ks of [_] => ["%c"] | _ => List.tabulate (length ks, fn i => "%c" ^ Int.toString (i + 1))
+              val mineFree = List.map (fn n => (n, n)) names
+              val theirFree = ListPair.map (fn ((a, _), n) => (a, n)) (ps, names)
               (* a field of theirs, its dictionaries counted as ours are *)
-              val ok = con' = con andalso k' = k andalso length theirs = length fields
-                       andalso ListPair.all (fn ((mine, n), t) => canonical [("%c", "%c")] (mine, n) = canonical [(a, "%c")] (t, n))
+              val ok = con' = con andalso List.map #2 ps = ks andalso length theirs = length fields
+                       andalso ListPair.all (fn ((mine, n), t) => canonical mineFree (mine, n) = canonical theirFree (t, n))
                                  (fields, theirs)
             in
               if ok then ()
