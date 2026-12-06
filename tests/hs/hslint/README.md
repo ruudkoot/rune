@@ -31,6 +31,12 @@ mutants HK01 to HK05) fails a fixture's job.
 | `ambiguous` | An ambiguous type variable whose classes include no numeric one is not defaulted (4.3.4, R22): refused, by the checker too (HK03) |
 | `cycle` | A declaration group across a cycle of modules, each module's restricted binding fixed by itself (D30) |
 | `cyclefix` | A module of a cycle fixing another's monomorphic type: refused under `--cycle-default=module`, the default, and taken under `scc` (D30) |
+| `mptc` | The roadmap's M22: a class of two parameters with superclasses and a default method through them, instances found by matching, a context of a type other than a variable inferred, a constrained method, and overlapping instances whose methods use their own head (GHC's tc176); its records replayed, and refused by `dict super` and `super` with their faults (`hs/hslint/faults`) |
+| `flexdict` | The dictionary of an instance at a head not of Haskell 98's shape, the first record replay reads: refused by `dict inst` with its fault (M22) |
+| `overlapuse` | Two instances match a use, neither more specific with a pragma: refused, by the checker too (M22) |
+| `givenoverlap` | A given that could be the wanted once a variable is known keeps an instance from solving it (GHC's FailDueToGivenOverlapping): the variable ambiguous, refused, by the checker too (M22) |
+| `paterson` | An instance's context no smaller than its head, past the Paterson conditions without UndecidableInstances: refused, by the checker too (M22) |
+| `undecidable` | Under UndecidableInstances, a chain of instances past GHC's bound of 200: refused, by the checker too (M22) |
 | `faults` | A program in which every rule of HsLint's comparison and of its replay has a claim or a record to check: its records replayed, held to its own expected dump by `--hslint-claims`, and refused by each rule with its fault (`hs/hslint/faults`) |
 | `report` | The Report's library, every module a program may import with the Prelude's 11-module cycle, as one unit: its unsigned values (E16's 7, and the overlay's own, `PreludeRuntime`'s `Handle` accessors among them) and the defaults its code chooses, among them `floatToDigits`'s (E16) |
 

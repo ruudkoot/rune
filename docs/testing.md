@@ -917,7 +917,11 @@ superclass is right. `faults` holds each rule to refusing its fault, as
 with its records, its Core and its own expected dump, is accepted, and with
 `RHC_HSLINT_FAULT=RULE`, which reads the first claim, record or Core type
 RULE checks corrupted, refused with `[RULE]`, against the snapshot, with
-`--whole` and in units with a store (`--units`, one of its own each time).
+`--whole` and in units with a store (`--units`, one of its own each time);
+and `tests/hs/hslint/mptc.hs` and `flexdict.hs` the same with the faults
+of the rules whose paths of classes of several parameters and of instances
+found by matching they reach first, `dict super` and `super`, and `dict
+inst` (the haskell2010 roadmap's M22).
 Against the snapshot, and in units, each unit made at level 2 is checked
 after the parts of the units before it, HsLint inferring the unit's own
 modules alone and replaying only their records; the library's parts come
@@ -1633,8 +1637,14 @@ refused in 98 and accepted under 2010 or `-XRelaxedPolyRec`; a 98 program
 with a module of 2010; one cycle whose modules differ on RelaxedPolyRec,
 only the 98 module's bindings refused; a literate file's pragma, and one in
 its commentary; an unknown name in a module of 2010, at the name, and in
-one of 98, unread; the header's shapes; and dotted imports by edition and
-by `--dotted-names`. `hs/language/edits/PROGRAM` is E13's edit test:
+one of 98, unread; the header's shapes; dotted imports by edition and
+by `--dotted-names`; and M22's extensions of classes, each with a program
+it accepts, at GHC's output, and one refused without it: a class of two
+parameters used from another module through the store, instances at any
+types, an instance at a synonym, overlapping instances by pragma and by
+`-XOverlappingInstances`, a use two instances match refused, a context
+past the Paterson conditions and a method's context on its class's
+variable. `hs/language/edits/PROGRAM` is E13's edit test:
 ten programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at

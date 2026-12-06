@@ -1,0 +1,2 @@
+Main.hs:18:19: error: a class assertion on a type that is neither a type variable nor one applied, in parentheses (`Describe`), which FlexibleContexts allows
+status 1

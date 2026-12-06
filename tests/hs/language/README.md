@@ -16,5 +16,11 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `unknown-*` | a name rhc does not know, at the name in a module of 2010, and on the command line |
 | `shape-*` | the header's shapes: a lower-case keyword, comments, a pragma over lines, several pragmas, the last edition named, a pragma after `module` (not the header's) |
 | `dotted-*` | an import of `Data.Thing` in a module of 2010, refused in one of 98, and read under `--dotted-names` |
+| `mptc-*` | a class of several parameters (the roadmap's M22): used from another module through the store, refused in a module of 2010 without MultiParamTypeClasses, used at too few types, and a method whose type leaves out a parameter |
+| `flexible-*`, `contexts-off` | instances at types other than a constructor at distinct variables (FlexibleInstances) and an assertion on such a type (FlexibleContexts), each refused without its name |
+| `synonym-*` | an instance at a type synonym under `-XTypeSynonymInstances`, refused in 98 without it |
+| `overlap-*` | overlapping instances: the most specific chosen where the pragmas allow, every instance both overlapping and overlappable under `-XOverlappingInstances`, and a use two instances match, neither the more specific, refused |
+| `undecidable-*` | an instance's context no smaller than its head, refused without UndecidableInstances |
+| `constrained-*` | a method's context on its class's variable, refused without ConstrainedClassMethods |
 
 The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`).
