@@ -26,7 +26,8 @@ D26's White_Space table, D27's three FFI changes, D29's address family and D37's
 the owner added the big-adts roadmap's hand-over of rhc's front end, which is linear neither in a datatype's
 constructors nor in a function's clauses: M31, on master merged into this branch. Its fixes that keep every output
 need no decision; the three that move bytecode, with rhc's own bar on constructor tags, are D42, which the owner
-took as recommended the same day. Nothing is open with the owner.**
+took as recommended the same day, as they took the five proposals of D29's safety review. Nothing is open with the
+owner.**
 
 - **The 2010 language is front-end work.** Pattern guards, empty data declarations, DoAndIfThenElse, n+k removed,
   relaxed dependency analysis, `foreign` reserved, hierarchical names and the LANGUAGE pre-scan were prototyped in 350
@@ -167,7 +168,7 @@ wrong or did not know.
 | M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split in progress (L) |
 | M13. The nine continuing modules | L | L | D24, D26 | drafted (L): the modules resolve and run on Core's interpreter with three Unicode names stubbed |
 | M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21 | not started |
-| M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review for the owner: docs/ffi/addresses.md |
+| M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
 | M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | not started |
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | in progress (H): its gate run again after M31a |
@@ -215,6 +216,15 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **`hs/names/mutants` failed from M4 on** (A): `isHidden` moved; the mutant follows it (A's `3cca76595`).
 - **M20a's two failing jobs** (the lead's `make check` of `e7faecea6`): the host adapter's library inventory lacks
   `lib/language/cpp`, and the parser's mutants build rhc's front end without `lib/language/c`; O fixes both.
+- **Rune's foreign identities are no boundary** (M16, V): any SML program reads and writes any address of the
+  process through `RuneForeign` by declaring an integer where C returns or takes a pointer; `strchr`, `memset` and
+  `memcpy` so prepared read the eight bytes past an allocation that `RuneForeign.read` refuses
+  (`docs/ffi/addresses.md`, *Evidence*). A fact of Rune on master, for the owner; D29's review rests on it.
+- **Rune's version string depends on the repository's size** (the lead's `make check` of `4a01a9509`):
+  `scripts/gen-version.sh` takes `git rev-parse --short HEAD`, whose length git raises as objects accumulate. The
+  repository passed 2^18 objects during the check, `4a01a9509` became `4a01a9509c`, `build/config.sml` changed, and
+  `make/test-lsp-scale` rebuilt the compiler under the running jobs: it and `native/code/bootstrap` failed. A defect of
+  Rune on master, for the owner; a check started after the change is not touched.
 - **The tree moved twice under the roadmap:** M4 landed pieces of M5 (the pre-scan, `--language`), M7 (n+k off) and M9
   (the edge cut), so those milestones are smaller; and master's merge (M31a) put master's lifting-limits primitives
   before M11a's `int` primitives, moving the latter's numbers and the fingerprint again.
@@ -468,6 +478,10 @@ The first is D8's re-decision and M30; the second is M31 and D42 (*Amended by th
 The owner took D42 the same day, and the implementation went on, in this message:
 
 > d42 as recommended, go
+
+The owner answered D29's safety review (`docs/ffi/addresses.md`, *For the owner*) the same day, in this message:
+
+> d29 questions as proposed, go
 
 ## What the brief gets wrong, leaves open, or makes dangerous
 
@@ -8623,6 +8637,21 @@ decision to give SML raw addresses too, which makes A Rune's own.
 
 **Decided (owner, 2026-11-24).** A, as recommended: raw addresses for Haskell's `Ptr`, through a trusted address-level
 primitive family for rhc's Core alone, a large change of Rune's safety model with its safety review (M16).
+
+**The safety review (owner, 2026-12-06).** V wrote it, `docs/ffi/addresses.md`, merged with M15-rune at `f21febc8d`.
+The owner took its five proposals as they stand: "d29 questions as proposed, go".
+1. **The door:** one file of rhc's own build, annotated `allowAddress`, handed to `CoreInterp`; no Basis structure and
+   no library under `lib/`.
+2. **The null page:** a fatal error, not an exception a program can catch and not C's signal.
+3. **Images:** save, restore and fork are refused once an address primitive ran; this lands with the family.
+4. **The heap guard:** in `--gc-verify` and the sanitiser builds only.
+5. **The set:** eleven primitives typed by Mid's representations, appended after D21's and D22's `int` group, so
+   the fingerprint moves once more.
+
+The review found that the identities are no boundary today: an ordinary SML program over `RuneForeign` alone,
+compiled with no flag, reads and writes any address of the process by declaring an integer where C returns or takes a
+pointer (`identity-bypass.sml`, the review's *Evidence*) [measured]. So the family gives rhc no power an SML program
+lacks; what it changes is which honest mistakes are caught and who holds raw addresses (*Found while implementing*).
 
 ### D30. Finalizers and StablePtr
 
