@@ -19,9 +19,8 @@ sig
   type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,
                 defaults : string list}
 
-  (* An instance `C t1 ... tn`: its identity, class, type constructor and
-     the number of its head's variables, and its head, the class's
-     arguments `t1` to `tn` over `TGen 0` to `TGen (vars - 1)`.
+  (* An instance `C t1 ... tn`: its identity, class, type constructor,
+     number of variables, and head over `TGen 0` to `TGen (vars - 1)`.
 
      With them, its context over the same variables, whether it is
      derived, and the module that declares it. The type constructor is

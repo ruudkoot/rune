@@ -1036,16 +1036,30 @@
     {
      "kind": "type",
      "name": "class",
-     "spec": "type class = {key : string, supers : string list, methods : string list, kind : HsTypes.kind, defaults : string list}",
-     "doc": "A class: its key, its direct superclasses, its methods' keys, in\norder, the kind of its variable, and the methods it gives a default.\n\nThe defaults are keys, in the methods' order: what an instance of\nanother module that leaves a method out is made of (4.3.2), so that\na default given or taken away moves the class's fingerprint.\n\n",
+     "spec": "type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,\n              defaults : string list}",
+     "doc": "A class: its key, its direct superclasses' assertions, its methods'\nkeys, in order, the kinds of its parameters, and the methods it gives\na default.\n\nA class of Haskell 98 has one parameter, and each of its superclasses'\nassertions is at it. The assertions are over the parameters, `TGen 0`\nto `TGen (n - 1)`. The defaults are keys, in the methods' order: what\nan instance of another module that leaves a method out is made of\n(4.3.2), so that a default given or taken away moves the class's\nfingerprint.\n\n",
      "page": "sig/HS_CLASSES.md#type-class"
     },
     {
      "kind": "type",
      "name": "instance",
-     "spec": "type instance = {id : string, cls : string, tycon : string, vars : int, ctx : HsTypes.pred list,\n                 derived : bool, home : string}",
-     "doc": "An instance `C (T a1 ... an)`: its identity, class, type constructor\nand the number of its head's variables.\n\nWith them, its context over `TGen 0` to `TGen (n - 1)`, whether it is\nderived, and the module that declares it.\n\n",
+     "spec": "type instance = {id : string, cls : string, tycon : string, vars : int, head : HsTypes.ty list,\n                 ctx : HsTypes.pred list, derived : bool, home : string}",
+     "doc": "An instance `C t1 ... tn`: its identity, class, type constructor,\nnumber of variables, and head over `TGen 0` to `TGen (vars - 1)`.\n\nWith them, its context over the same variables, whether it is\nderived, and the module that declares it. The type constructor is\nthat of a head of Haskell 98's shape, `C (T a1 ... ak)`, by which\n`findInstance` finds it; \"\" for a head of another shape.\n\n",
      "page": "sig/HS_CLASSES.md#type-instance"
+    },
+    {
+     "kind": "val",
+     "name": "simpleHead",
+     "spec": "val simpleHead : string * int -> HsTypes.ty list",
+     "doc": "`simpleHead (tycon, vars)` is the head of Haskell 98's shape at\n`tycon`, of `vars` variables: `[T a1 ... ak]`.\n\n",
+     "page": "sig/HS_CLASSES.md#val-simplehead"
+    },
+    {
+     "kind": "val",
+     "name": "superNames",
+     "spec": "val superNames : class -> string list",
+     "doc": "`superNames c` is the classes of `c`'s superclasses' assertions, in\norder.\n\n",
+     "page": "sig/HS_CLASSES.md#val-supernames"
     },
     {
      "kind": "type",
@@ -1149,14 +1163,14 @@
      "kind": "val",
      "name": "superPath",
      "spec": "val superPath : env * string * string -> string list option",
-     "doc": "`superPath (env, c, s)` is the classes from `c` to its superclass `s`,\n`c` first and `s` last.\n\nEach is the direct superclass of the one before; NONE where `s` is no\nsuperclass of `c`.\n\n",
+     "doc": "`superPath (env, c, s)` is the classes from `c` to its superclass `s`,\n`c` first and `s` last.\n\nEach is the direct superclass of the one before, by the classes of its\nassertions (`superNames`); NONE where `s` is no superclass of `c`.\n\n",
      "page": "sig/HS_CLASSES.md#val-superpath"
     },
     {
      "kind": "val",
      "name": "superclasses",
      "spec": "val superclasses : env * string -> string list",
-     "doc": "`superclasses (env, c)` is every superclass of `c`, through.\n\n",
+     "doc": "`superclasses (env, c)` is every superclass of `c`, through, by the\nclasses of their assertions.\n\n",
      "page": "sig/HS_CLASSES.md#val-superclasses"
     }
    ]
@@ -1961,6 +1975,13 @@
     },
     {
      "kind": "val",
+     "name": "dictTy",
+     "spec": "val dictTy : string * Core.ty list -> Core.ty",
+     "doc": "`dictTy (cls, tys)` is the type of the dictionaries of the class\n`cls` at the Core types `tys`, one for each of its parameters.\n\n",
+     "page": "sig/HS_DS_ENV.md#val-dictty"
+    },
+    {
+     "kind": "val",
      "name": "scheme",
      "spec": "val scheme : env -> HsEvidence.scheme -> Core.ty * (string * Core.kind) list",
      "doc": "`scheme env s` is the type of a value of the scheme `s` of the\nrecords, and its variables with their kinds.\n\nThe type is a forall over its variables, with their kinds, of a\nfunction of its context's dictionaries, in order, giving its type.\n\n",
@@ -2424,21 +2445,21 @@
     {
      "kind": "val",
      "name": "infer",
-     "spec": "val infer : {env : env, classKind : string -> HsTypes.kind option, decls : (string * HsAst.decl) list}\n            -> {env : env, classKinds : (string * HsTypes.kind) list, errors : (HsSource.span * string) list}",
-     "doc": "`infer {env, classKind, decls}` infers the kinds of `decls`, the\ntype-level declarations of a unit, each with its module's identity.\n\nIt gives the environment with their type constructors, the kinds of\nthe unit's classes' variables, by the class's key, and the errors.\n`classKind` gives the kind of a class of an earlier unit.\n\n",
+     "spec": "val infer : {env : env, classKind : string -> HsTypes.kind list option, decls : (string * HsAst.decl) list}\n            -> {env : env, classKinds : (string * HsTypes.kind list) list, errors : (HsSource.span * string) list}",
+     "doc": "`infer {env, classKind, decls}` infers the kinds of `decls`, the\ntype-level declarations of a unit, each with its module's identity.\n\nIt gives the environment with their type constructors, the kinds of\nthe unit's classes' parameters, by the class's key, and the errors.\n`classKind` gives the kinds of a class of an earlier unit.\n\n",
      "page": "sig/HS_KINDS.md#val-infer"
     },
     {
      "kind": "val",
      "name": "checkType",
-     "spec": "val checkType : {env : env, classKind : string -> HsTypes.kind option, vars : HsTypes.kind HsStringMap.map ref}\n                -> HsAst.ty * HsTypes.kind -> unit",
+     "spec": "val checkType : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}\n                -> HsAst.ty * HsTypes.kind -> unit",
      "doc": "`checkType {env, classKind, vars} (t, want)` checks that the type `t`\nis well kinded, of kind `want`.\n\nIts variables' kinds are in `vars`, which it extends.\n\n**Raises** `HsSource.Error` for a type ill kinded.\n\n",
      "page": "sig/HS_KINDS.md#val-checktype"
     },
     {
      "kind": "val",
      "name": "checkContext",
-     "spec": "val checkContext : {env : env, classKind : string -> HsTypes.kind option, vars : HsTypes.kind HsStringMap.map ref}\n                   -> HsAst.ty option -> unit",
+     "spec": "val checkContext : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}\n                   -> HsAst.ty option -> unit",
      "doc": "`checkContext {env, classKind, vars} ctx` checks each class\nassertion of the context `ctx`.\n\n",
      "page": "sig/HS_KINDS.md#val-checkcontext"
     },
@@ -3688,8 +3709,8 @@
     {
      "kind": "type",
      "name": "pred",
-     "spec": "type pred = {cls : string, ty : ty}",
-     "doc": "A predicate, `C t`: a class, by the key of its entity, and a type.\n\n",
+     "spec": "type pred = {cls : string, tys : ty list}",
+     "doc": "A predicate, `C t1 ... tn`: a class, by the key of its entity, and its\narguments, one for each of the class's parameters (one in Haskell 98).\n\n",
      "page": "sig/HS_TYPES.md#type-pred"
     },
     {
@@ -3820,6 +3841,13 @@
     },
     {
      "kind": "val",
+     "name": "predMetas",
+     "spec": "val predMetas : pred -> meta ref list",
+     "doc": "`predMetas p` is the unsolved variables of the predicate `p`'s\narguments, each once, in order.\n\n",
+     "page": "sig/HS_TYPES.md#val-predmetas"
+    },
+    {
+     "kind": "val",
      "name": "metaId",
      "spec": "val metaId : meta ref -> int",
      "doc": "`metaId m` is the number of an unsolved variable.\n\n",
@@ -3883,6 +3911,13 @@
     },
     {
      "kind": "val",
+     "name": "mapPred",
+     "spec": "val mapPred : (ty -> ty) -> pred -> pred",
+     "doc": "`mapPred f p` is the predicate `p` with `f` applied to each of its\narguments.\n\n",
+     "page": "sig/HS_TYPES.md#val-mappred"
+    },
+    {
+     "kind": "val",
      "name": "nameOfKey",
      "spec": "val nameOfKey : string -> string",
      "doc": "`nameOfKey k` is the name of the entity of key `k`, as a message shows\nit; a built-in name is itself.\n\n",
@@ -3897,9 +3932,16 @@
     },
     {
      "kind": "val",
+     "name": "showArg",
+     "spec": "val showArg : ty -> string",
+     "doc": "`showArg t` is `t` as an argument of a predicate writes it: in\nparentheses where it is an application.\n\n",
+     "page": "sig/HS_TYPES.md#val-showarg"
+    },
+    {
+     "kind": "val",
      "name": "showPred",
      "spec": "val showPred : pred -> string",
-     "doc": "`showPred p` is the predicate `p` as a context writes it.\n\n",
+     "doc": "`showPred p` is the predicate `p` as a context writes it: an argument\nthat is an application in parentheses.\n\n",
      "page": "sig/HS_TYPES.md#val-showpred"
     },
     {

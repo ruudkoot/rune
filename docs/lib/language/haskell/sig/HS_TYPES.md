@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 43 of 43 entries documented |
+| Documentation | 46 of 46 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/types\_sig.sml](../../../../../lib/language/haskell/types_sig.sml) |
 
@@ -57,7 +57,7 @@ sig
   and <a href="#type-meta">meta</a> =
       <a href="#con-free">Free</a> of {<a href="#fld-free.id">id</a> : int, <a href="#fld-free.level">level</a> : int, <a href="#fld-free.home">home</a> : string}
     | <a href="#con-link">Link</a> of ty
-  type <a href="#type-pred">pred</a> = {<a href="#fld-pred.cls">cls</a> : string, <a href="#fld-pred.ty">ty</a> : ty}
+  type <a href="#type-pred">pred</a> = {<a href="#fld-pred.cls">cls</a> : string, <a href="#fld-pred.tys">tys</a> : ty list}
   type <a href="#type-scheme">scheme</a> = {<a href="#fld-scheme.vars">vars</a> : int, <a href="#fld-scheme.ctx">ctx</a> : pred list, <a href="#fld-scheme.ty">ty</a> : ty}
   val <a href="#val-unitcon">unitCon</a> : string
   val <a href="#val-listcon">listCon</a> : string
@@ -76,6 +76,7 @@ sig
   val <a href="#val-repr">repr</a> : ty -&gt; ty
   val <a href="#val-zonk">zonk</a> : ty -&gt; ty
   val <a href="#val-metas">metas</a> : ty -&gt; meta ref list
+  val <a href="#val-predmetas">predMetas</a> : pred -&gt; meta ref list
   val <a href="#val-metaid">metaId</a> : meta ref -&gt; int
   val <a href="#val-metalevel">metaLevel</a> : meta ref -&gt; int
   val <a href="#val-metahome">metaHome</a> : meta ref -&gt; string
@@ -85,8 +86,10 @@ sig
   val <a href="#val-unify">unify</a> : (meta ref * ty -&gt; unit) -&gt; ty * ty -&gt; unit
   val <a href="#val-instantiate">instantiate</a> : scheme * int * string -&gt; ty list * pred list * ty
   val <a href="#val-substgen">substGen</a> : ty list * ty -&gt; ty
+  val <a href="#val-mappred">mapPred</a> : (ty -&gt; ty) -&gt; pred -&gt; pred
   val <a href="#val-nameofkey">nameOfKey</a> : string -&gt; string
   val <a href="#val-show">show</a> : ty -&gt; string
+  val <a href="#val-showarg">showArg</a> : ty -&gt; string
   val <a href="#val-showpred">showPred</a> : pred -&gt; string
   val <a href="#val-showscheme">showScheme</a> : scheme -&gt; string
 end
@@ -225,15 +228,16 @@ home module, or linked to the type it was solved as.
 ### <a name="type-pred"></a>`pred`
 
 ```sml
-type pred = {cls : string, ty : ty}
+type pred = {cls : string, tys : ty list}
 ```
 
-A predicate, `C t`: a class, by the key of its entity, and a type.
+A predicate, `C t1 ... tn`: a class, by the key of its entity, and its
+arguments, one for each of the class's parameters (one in Haskell 98).
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-pred.cls"></a>`cls` | `string` |  |
-| <a name="fld-pred.ty"></a>`ty` | `ty` |  |
+| <a name="fld-pred.tys"></a>`tys` | `ty list` |  |
 
 ### <a name="type-scheme"></a>`scheme`
 
@@ -393,6 +397,15 @@ val metas : ty -> meta ref list
 
 `metas t` is the unsolved variables of `t`, each once, in order.
 
+### <a name="val-predmetas"></a>`predMetas`
+
+```sml
+val predMetas : pred -> meta ref list
+```
+
+`predMetas p` is the unsolved variables of the predicate `p`'s
+arguments, each once, in order.
+
 ### <a name="val-metaid"></a>`metaId`
 
 ```sml
@@ -471,6 +484,15 @@ val substGen : ty list * ty -> ty
 
 `substGen (ts, t)` replaces `TGen i` by the `i`th of `ts`.
 
+### <a name="val-mappred"></a>`mapPred`
+
+```sml
+val mapPred : (ty -> ty) -> pred -> pred
+```
+
+`mapPred f p` is the predicate `p` with `f` applied to each of its
+arguments.
+
 ### <a name="val-nameofkey"></a>`nameOfKey`
 
 ```sml
@@ -491,13 +513,23 @@ val show : ty -> string
 Its unsolved variables are named `t1`, `t2` and on by their numbers,
 a rigid variable by its name as written.
 
+### <a name="val-showarg"></a>`showArg`
+
+```sml
+val showArg : ty -> string
+```
+
+`showArg t` is `t` as an argument of a predicate writes it: in
+parentheses where it is an application.
+
 ### <a name="val-showpred"></a>`showPred`
 
 ```sml
 val showPred : pred -> string
 ```
 
-`showPred p` is the predicate `p` as a context writes it.
+`showPred p` is the predicate `p` as a context writes it: an argument
+that is an application in parentheses.
 
 ### <a name="val-showscheme"></a>`showScheme`
 
