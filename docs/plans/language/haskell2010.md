@@ -167,7 +167,7 @@ wrong or did not know.
 | M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split in progress (L) |
 | M13. The nine continuing modules | L | L | D24, D26 | drafted (L): the modules resolve and run on Core's interpreter with three Unicode names stubbed |
 | M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21 | not started |
-| M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part ready (V), its merge after M31a |
+| M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review for the owner: docs/ffi/addresses.md |
 | M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | not started |
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | in progress (H): its gate run again after M31a |
