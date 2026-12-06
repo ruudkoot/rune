@@ -164,7 +164,11 @@ struct
      ("D29", ["fingerprint"], "Ptr's address primitives in Rune (M16)"),
      ("M18", allParts, "the two checker defects fixed, their programs refused in 98 mode (the owner's answer 2)"),
      ("M31a", ["bytes", "fingerprint", "entries"],
-      "master merged, big-adts' shared Mid and back end with it: rhc's bytecode moves in both modes, its output and Core not")]
+      "master merged, big-adts' shared Mid and back end with it: rhc's bytecode moves in both modes, its output and Core not"),
+     ("D42", ["bytes", "entries"],
+      "rhc's front end on big datatypes (M31c): a run of constructor clauses one case at -O1, an enumeration's "
+      ^ "derived Eq, Ord, Enum and Ix by its tags, the inline cap by a declaration's size; rhc's code, Core and "
+      ^ "snapshot move, its output not")]
 
   type line = {decision : string, glob : string, parts : string list, reason : string, place : string}
   fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
