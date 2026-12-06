@@ -165,7 +165,7 @@ wrong or did not know.
 | M9. Relaxed dependency analysis | F | S | D16, D10, D7 | not started |
 | M10. Hierarchical names in 2010 | F | S | D18, D8 | not started |
 | M11. Defaulting per edition; `Int` wrapping in both modes, cheap eagerness; Rune's `int` primitives | F | S to M | D20, D21, D22 | first part merged (`ce75486ba`): Rune's 15 wrapping and bit `int` primitives, the fingerprint moved once |
-| M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split in progress (L) |
+| M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; the Prelude read by the driver waits for M10 |
 | M13. The nine continuing modules | L | L | D24, D26 | drafted (L): the modules resolve and run on Core's interpreter with three Unicode names stubbed |
 | M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21 | not started |
 | M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
@@ -225,6 +225,8 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   repository passed 2^18 objects during the check, `4a01a9509` became `4a01a9509c`, `build/config.sml` changed, and
   `make/test-lsp-scale` rebuilt the compiler under the running jobs: it and `native/code/bootstrap` failed. A defect of
   Rune on master, for the owner; a check started after the change is not touched.
+- **`hShow` waits for M14 too** (M12b, L): base's answer names the handle's state ("writable (append)"), which rhc
+  does not expose; M14's list in *Milestones* lacks it.
 - **The tree moved twice under the roadmap:** M4 landed pieces of M5 (the pre-scan, `--language`), M7 (n+k off) and M9
   (the edge cut), so those milestones are smaller; and master's merge (M31a) put master's lifting-limits primitives
   before M11a's `int` primitives, moving the latter's numbers and the fingerprint again.
