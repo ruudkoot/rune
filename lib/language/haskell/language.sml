@@ -79,7 +79,7 @@ struct
 
   type t = {edition : edition, set : feature list}
 
-  fun resolve (e, steps) =
+  fun replayed (e, steps) =
     let
       fun step (On f, s) = if member (f, s) then s else f :: s
         | step (Off f, s) = List.filter (fn g => g <> f) s
@@ -88,7 +88,15 @@ struct
       {edition = e, set = List.filter (fn f => member (f, s)) all}
     end
 
-  fun ofEdition e = resolve (e, [])
+  (* each edition's language, resolved once: a file is read under one far
+     more often than under steps of its own *)
+  val haskell98 = replayed (Haskell98, [])
+  val haskell2010 = replayed (Haskell2010, [])
+  fun ofEdition Haskell98 = haskell98
+    | ofEdition Haskell2010 = haskell2010
+
+  fun resolve (e, []) = ofEdition e
+    | resolve (e, steps) = replayed (e, steps)
   fun edition ({edition, ...} : t) = edition
   fun features ({set, ...} : t) = set
   fun has ({set, ...} : t, f) = member (f, set)
