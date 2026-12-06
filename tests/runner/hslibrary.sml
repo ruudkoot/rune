@@ -5,7 +5,8 @@
    - hs/library/overlay: each module's tokens against the Report's as
      printed (pristine/), by module: every line where they differ is in
      an entry of overlay.tsv marked applied, every file the Report has no
-     text of is an entry's `new:`, and overlay.tsv is well formed. The
+     text of is an entry's `new:` (here or in the runtime layer both
+     libraries take, share/rhc/runtime), and overlay.tsv is well formed. The
      tokens are compared a line at a time, white space and comments
      dropped, as DocChecks.signatures compares the Basis's signatures with
      their transcription.
@@ -51,11 +52,15 @@ struct
   (* a library of rhc's: where it is, the name its jobs print, and whether
      its modules without the Report's text are named by provenance.tsv and
      its overlay's grounds by corrections.tsv (2010's) or neither (98's,
-     whose files of rhc's own are an entry's `new:`) *)
-  type library = {share : string, name : string, records : bool}
+     whose files of rhc's own are an entry's `new:`); and the runtime layer
+     both take (the haskell2010 roadmap's D25), where an entry's `new:`
+     file is when it is not in the library's own directory *)
+  type library = {share : string, name : string, records : bool, layer : string}
 
-  val haskell98 : library = {share = "share/rhc/haskell98", name = "hs/library", records = false}
-  val haskell2010 : library = {share = "share/rhc/haskell2010", name = "hs2010/library", records = true}
+  val haskell98 : library =
+    {share = "share/rhc/haskell98", name = "hs/library", records = false, layer = "share/rhc/runtime"}
+  val haskell2010 : library =
+    {share = "share/rhc/haskell2010", name = "hs2010/library", records = true, layer = "share/rhc/runtime"}
 
   (* the lines of a text, the empty ones too, so that a line's number is
      its place *)
@@ -402,7 +407,8 @@ struct
                                     else fail (job ^ #id e ^ ": " ^ f ^ ":" ^ Int.toString l ^
                                                " is no line of pristine/" ^ f)
                                  end) ls;
-                     List.app (fn f => if exists (fromRoot (share ^ "/" ^ f)) then ()
+                     List.app (fn f => if exists (fromRoot (share ^ "/" ^ f)) orelse exists (fromRoot (#layer lib ^ "/" ^ f))
+                                       then ()
                                        else fail (job ^ #id e ^ ": no file " ^ f)) ns))
           placed
       fun baseOf m =
