@@ -165,7 +165,7 @@ wrong or did not know.
 | M9. Relaxed dependency analysis | F | S | D16, D10, D7 | not started |
 | M10. Hierarchical names in 2010 | F | S | D18, D8 | not started |
 | M11. Defaulting per edition; `Int` wrapping in both modes, cheap eagerness; Rune's `int` primitives | F | S to M | D20, D21, D22 | first part merged (`ce75486ba`): Rune's 15 wrapping and bit `int` primitives, the fingerprint moved once |
-| M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; the Prelude read by the driver waits for M10 |
+| M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; a library that does not compile stops rhc (`fab265b8c`); the Prelude read by the driver waits for M10 |
 | M13. The nine continuing modules | L | L | D24, D26 | drafted (L): the modules resolve and run on Core's interpreter with three Unicode names stubbed |
 | M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21 | not started |
 | M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
@@ -173,7 +173,7 @@ wrong or did not know.
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests come with M7's White_Space (F) |
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | in progress (Z): the groups that need neither M5's lexing nor M8 first |
-| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; two failing jobs being fixed (O) |
+| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b, rhc's switch, after M5 (O) |
 | M21. Deriving | X | L | D35, D37 | in progress (T): the T0 names |
 | M22. A+ and T1 | X | L | D34, D35, D7 | in progress (H): predicates of n parameters first, 98's bytes held |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | not started |
@@ -214,8 +214,9 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **Every library unit of 2010's `Data.*` took one slot** (M7, F): `librarySlot` numbers library units by their place
   in `libraryFiles`, which reads one directory; M10's recursive `libraryFiles` fixes it.
 - **`hs/names/mutants` failed from M4 on** (A): `isHidden` moved; the mutant follows it (A's `3cca76595`).
-- **M20a's two failing jobs** (the lead's `make check` of `e7faecea6`): the host adapter's library inventory lacks
-  `lib/language/cpp`, and the parser's mutants build rhc's front end without `lib/language/c`; O fixes both.
+- **M20a's two failing jobs** (the lead's `make check` of `e7faecea6`): the host adapter's library inventory lacked
+  `lib/language/cpp`, and the parser's mutants built rhc's front end without `lib/language/c`; O fixed both, and the
+  names mutants (nightly) the same way (`98f4fb402`).
 - **Rune's foreign identities are no boundary** (M16, V): any SML program reads and writes any address of the
   process through `RuneForeign` by declaring an integer where C returns or takes a pointer; `strchr`, `memset` and
   `memcpy` so prepared read the eight bytes past an allocation that `RuneForeign.read` refuses
@@ -234,6 +235,9 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **`make -j basis-cache perf-check` is not safe** (M26a, Z): `perf-check` does not depend on `basis-cache`, so run side
   by side four runedoc budgets ran while `lib/cache` was remade and failed by 23M to 36M instructions; run one after
   the other, all 60 pass. V met the other half on 2026-11-25: a stale `lib/cache` failed 21 compile budgets.
+- **rhc hid a library's errors and exited 0** (M12, L): a check or a compile went on without the modules that failed,
+  and `--whole` ran the program; a fault of the 2010 library looked like the checker's acceptance. It stops now, status
+  1, naming the library and the modules at fault (M12c).
 - **`hShow` waits for M14 too** (M12b, L): base's answer names the handle's state ("writable (append)"), which rhc
   does not expose; M14's list in *Milestones* lacks it.
 - **The tree moved twice under the roadmap:** M4 landed pieces of M5 (the pre-scan, `--language`), M7 (n+k off) and M9

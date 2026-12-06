@@ -393,7 +393,14 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
 - An error of the program's is a line `FILE:LINE:COL: error: MESSAGE` on
   standard error, every one the program has, in the order of its modules'
   groups and, in a file, of the source, and status 1. A file that does not
-  lex or parse gives one such line. Errors in the library are not shown.
+  lex or parse gives one such line.
+- A library that does not compile, a module of it missing or a name of it
+  that does not resolve (`--share`'s files, or a descriptor's), is not the
+  program's error: a check or a compile stops before the program is
+  checked, with `rhc: error: the library NAME (DIRS) does not compile, ...`
+  naming its directories and the modules at fault, then each of its errors
+  as `FILE:LINE:COL: error: MESSAGE`, and status 1. `--dump-names` and
+  `--dump-types` print them among their lines (`ERROR`, `LIBRARY-ERROR`).
 - A command line rhc does not take is `rhc: MESSAGE` and `rhc --help says
   what rhc takes`, status 1.
 - A bug of rhc's, a check that refuses what the compile made, is `rhc: lint

@@ -957,7 +957,12 @@ holds of (ruling 57), caught by `ExitZeroCaught` and uncaught by
 (ruling 62), on both; and `bottomwrite`, `BottomWrite.hs` writing `"abc"` and
 then a bottom by `writeFile`, `appendFile` and `hPutStr` under each buffering
 mode: it ends with the bottom's error, and the file holds exactly `"abc"`
-(after what `appendFile`'s held), on both.
+(after what `appendFile`'s held), on both; and `unresolved` (the haskell2010
+roadmap's M12c), `Unresolved.hs`, over `List`, against a copy of
+`share/rhc` that rhc reads itself: as it is it checks, and with
+`haskell98/Maybe.hs` gone, or a variable nothing defines added to it, a
+check and a compile stop with status 1, naming the library, its directories,
+the module at fault and its line (`docs/rhc.md`, *Diagnostics*).
 
 **rhc's library of Haskell 2010** (`share/rhc/haskell2010`, the haskell2010
 roadmap's M12 and M13: the code the 2010 Report prints, the Prelude's four
