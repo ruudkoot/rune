@@ -28,7 +28,7 @@ static inline Value fast_order(int lt, int gt) { return mk_con0(1 + gt - lt); }
 /* the order of two strings, str_cmp's (runtime/prims.c): their bytes as
    unsigned, then their lengths */
 static inline int fast_str_cmp(const Obj *a, const Obj *b) {
-    uint32_t la = obj_len(a), lb = obj_len(b);
+    uint32_t la = obj_len(a), lb = obj_len(b);   /* neither of the escape (OBJ_SHORT) */
     int c = memcmp(obj_bytes_c(a), obj_bytes_c(b), la < lb ? la : lb);
     return c ? c : la < lb ? -1 : la > lb;
 }
@@ -43,7 +43,10 @@ static inline int fast_equal(Value a, Value b) {
     const Obj *x = val_ptr(a), *y = val_ptr(b);
     if (obj_kind(x) != obj_kind(y)) return 0;
     switch (obj_kind(x)) {
-    case K_STRING: return obj_len(x) == obj_len(y) && memcmp(obj_bytes_c(x), obj_bytes_c(y), obj_len(x)) == 0;
+    case K_STRING:
+        if (obj_len(x) != obj_len(y)) return 0;
+        if (obj_len(x) == LEN_ESCAPE) return -1;   /* the length escape (value.h): the primitive's */
+        return memcmp(obj_bytes_c(x), obj_bytes_c(y), obj_len(x)) == 0;
     case K_REF: case K_ARRAY: case K_BYTES: case K_REALS: case K_CLOSURE: case K_EXNCON: return 0;   /* their identity */
     case K_BOX: return box_bits(a) == box_bits(b);
     default: return -1;
@@ -120,6 +123,9 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
 #define REAL2 if (!val_is(*x, T_REAL) || !val_is(*y, T_REAL)) return 0
 #define CHAR2 if (!val_is(*x, T_CHAR) || !val_is(*y, T_CHAR)) return 0
 #define OBJ(v, k) if (!val_is(*(v), T_PTR) || obj_kind(val_ptr(*(v))) != (k)) return 0
+/* ... and not of the length escape (value.h), which the primitive takes,
+   so that the lengths here are the headers' */
+#define OBJ_SHORT(v, k) if (!val_is(*(v), T_PTR) || obj_kind(val_ptr(*(v))) != (k) || obj_len(val_ptr(*(v))) == LEN_ESCAPE) return 0
     switch (prim) {
     /* `=` where values_equal need not walk: immediates, identity, kinds,
        refs and arrays, boxes of numbers, strings (performance M5) */
@@ -331,20 +337,20 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
     case PRIM_char_ge: CHAR2; r = mk_bool(val_imm(*x) >= val_imm(*y)); break;
     case PRIM_char_order: CHAR2; r = fast_order(val_imm(*x) < val_imm(*y), val_imm(*x) > val_imm(*y)); break;
 
-    case PRIM_string_size: OBJ(x, K_STRING); FAST_INT(obj_len(val_ptr(*x))); break;
+    case PRIM_string_size: OBJ_SHORT(x, K_STRING); FAST_INT(obj_len(val_ptr(*x))); break;
     /* the compiler's `=` at string (performance M5): the lengths, then the bytes */
     case PRIM_string_eq: {
-        OBJ(x, K_STRING); OBJ(y, K_STRING);
+        OBJ_SHORT(x, K_STRING); OBJ_SHORT(y, K_STRING);
         Obj *a = val_ptr(*x), *b = val_ptr(*y);
         r = mk_bool(a == b || (obj_len(a) == obj_len(b) && memcmp(obj_bytes(a), obj_bytes(b), obj_len(a)) == 0));
         break;
     }
     /* the order of two strings (performance M5) */
-    case PRIM_string_order: OBJ(x, K_STRING); OBJ(y, K_STRING); { int c = fast_str_cmp(val_ptr(*x), val_ptr(*y)); r = fast_order(c < 0, c > 0); } break;
-    case PRIM_string_lt: OBJ(x, K_STRING); OBJ(y, K_STRING); r = mk_bool(fast_str_cmp(val_ptr(*x), val_ptr(*y)) < 0); break;
-    case PRIM_string_le: OBJ(x, K_STRING); OBJ(y, K_STRING); r = mk_bool(fast_str_cmp(val_ptr(*x), val_ptr(*y)) <= 0); break;
-    case PRIM_string_gt: OBJ(x, K_STRING); OBJ(y, K_STRING); r = mk_bool(fast_str_cmp(val_ptr(*x), val_ptr(*y)) > 0); break;
-    case PRIM_string_ge: OBJ(x, K_STRING); OBJ(y, K_STRING); r = mk_bool(fast_str_cmp(val_ptr(*x), val_ptr(*y)) >= 0); break;
+    case PRIM_string_order: OBJ_SHORT(x, K_STRING); OBJ_SHORT(y, K_STRING); { int c = fast_str_cmp(val_ptr(*x), val_ptr(*y)); r = fast_order(c < 0, c > 0); } break;
+    case PRIM_string_lt: OBJ_SHORT(x, K_STRING); OBJ_SHORT(y, K_STRING); r = mk_bool(fast_str_cmp(val_ptr(*x), val_ptr(*y)) < 0); break;
+    case PRIM_string_le: OBJ_SHORT(x, K_STRING); OBJ_SHORT(y, K_STRING); r = mk_bool(fast_str_cmp(val_ptr(*x), val_ptr(*y)) <= 0); break;
+    case PRIM_string_gt: OBJ_SHORT(x, K_STRING); OBJ_SHORT(y, K_STRING); r = mk_bool(fast_str_cmp(val_ptr(*x), val_ptr(*y)) > 0); break;
+    case PRIM_string_ge: OBJ_SHORT(x, K_STRING); OBJ_SHORT(y, K_STRING); r = mk_bool(fast_str_cmp(val_ptr(*x), val_ptr(*y)) >= 0); break;
     case PRIM_string_sub:
         OBJ(x, K_STRING); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
         r = mk_char((unsigned char)obj_bytes(val_ptr(*x))[val_imm(*y)]); break;
@@ -365,7 +371,7 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
         r = mk_unit(); break;
     case PRIM_ref_get: OBJ(x, K_REF); r = obj_field(val_ptr(*x), 0); break;
     case PRIM_ref_set: OBJ(x, K_REF); HEAP_STORE(val_ptr(*x), 0, *y); r = mk_unit(); break;
-    case PRIM_array_length: OBJ(x, K_ARRAY); FAST_INT(obj_len(val_ptr(*x))); break;
+    case PRIM_array_length: OBJ_SHORT(x, K_ARRAY); FAST_INT(obj_len(val_ptr(*x))); break;
     case PRIM_array_sub:
         OBJ(x, K_ARRAY); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
         r = obj_field(val_ptr(*x), val_imm(*y)); break;
@@ -373,7 +379,7 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
         OBJ(x, K_ARRAY); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
         HEAP_STORE(val_ptr(*x), val_imm(*y), *z); r = mk_unit(); break;
     /* the arrays of bytes and of reals (heap-layout M8) */
-    case PRIM_bytes_length: OBJ(x, K_BYTES); FAST_INT(obj_len(val_ptr(*x))); break;
+    case PRIM_bytes_length: OBJ_SHORT(x, K_BYTES); FAST_INT(obj_len(val_ptr(*x))); break;
     case PRIM_bytes_sub:
         OBJ(x, K_BYTES); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
         r = mk_char((unsigned char)obj_bytes(val_ptr(*x))[val_imm(*y)]); break;
@@ -381,7 +387,7 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
         OBJ(x, K_BYTES); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
         if (!val_is(*z, T_CHAR)) return 0;
         obj_bytes(val_ptr(*x))[val_imm(*y)] = (char)(val_imm(*z) & 255); r = mk_unit(); break;
-    case PRIM_reals_length: OBJ(x, K_REALS); FAST_INT(obj_len(val_ptr(*x))); break;
+    case PRIM_reals_length: OBJ_SHORT(x, K_REALS); FAST_INT(obj_len(val_ptr(*x))); break;
     case PRIM_reals_sub: {
         OBJ(x, K_REALS); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
         double e; memcpy(&e, obj_bytes(val_ptr(*x)) + 8 * (size_t)val_imm(*y), 8);
@@ -393,7 +399,7 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
         double e = val_real(*z);
         memcpy(obj_bytes(val_ptr(*x)) + 8 * (size_t)val_imm(*y), &e, 8); r = mk_unit(); break;
     }
-    case PRIM_vector_length: OBJ(x, K_TUPLE); FAST_INT(obj_len(val_ptr(*x))); break;
+    case PRIM_vector_length: OBJ_SHORT(x, K_TUPLE); FAST_INT(obj_len(val_ptr(*x))); break;
     case PRIM_vector_sub:
         OBJ(x, K_TUPLE); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
         r = obj_field(val_ptr(*x), val_imm(*y)); break;

@@ -48,7 +48,9 @@
 
    Over the run programs of tests/hs/lang (nightly, held while their rows
    are Planned): what the VM prints at -O2 it printed at -O0, and both end
-   in a value or both in a bottom (hs/simplify/lang/NAME). *)
+   in a value or both in a bottom (hs/simplify/lang/NAME). Each run takes
+   the program's .vmargs on the VM and the depth they give on the
+   interpreter (HsLang.vmargsOf, HsLang.depthOf). *)
 structure HsSimplifyJobs =
 struct
   open Sh
@@ -73,16 +75,17 @@ struct
     List.mapPartial (fn l => if String.isPrefix ("-- " ^ key ^ ":") l then SOME (String.extract (l, size key + 4, NONE)) else NONE)
                     (String.fields (fn c => c = #"\n") (read src))
 
-  (* p run on Core's interpreter with flags: stdout and status *)
+  (* p run on Core's interpreter with flags and the depth its .vmargs
+     give: stdout and status *)
   fun interpret (p : Lang.program, flags, w, tag, stdin) =
     let
       fun f x = w ^ "/" ^ x
-      val c = exec {cmd = [rhcPath (), "--lint=3"] @ flags @ [fromRoot (#src p)], dir = SOME w, stdin = stdin,
-                    stdout = f (tag ^ ".out"), stderr = f (tag ^ ".err"), timeout = 600}
+      val c = exec {cmd = [rhcPath (), "--lint=3"] @ flags @ HsLang.depthOf p @ [fromRoot (#src p)], dir = SOME w,
+                    stdin = stdin, stdout = f (tag ^ ".out"), stderr = f (tag ^ ".err"), timeout = 600}
     in (read (f (tag ^ ".out")), c) end
 
-  (* p compiled with flags and run on the VM, with vmFlags: stdout and
-     status, or NONE where rhc does not compile it *)
+  (* p compiled with flags and run on the VM, with its .vmargs and
+     vmFlags: stdout and status, or NONE where rhc does not compile it *)
   fun onVm (p : Lang.program, flags, vmFlags, w, tag, stdin) =
     let
       fun f x = w ^ "/" ^ x
@@ -91,8 +94,8 @@ struct
     in
       if cc <> 0 then NONE
       else
-        let val c = exec {cmd = [fromRoot "bin/runevm"] @ vmFlags @ [f (tag ^ ".rbc")], dir = SOME w, stdin = stdin,
-                          stdout = f (tag ^ ".out"), stderr = f (tag ^ ".err"), timeout = 600}
+        let val c = exec {cmd = [fromRoot "bin/runevm"] @ HsLang.vmargsOf p @ vmFlags @ [f (tag ^ ".rbc")], dir = SOME w,
+                          stdin = stdin, stdout = f (tag ^ ".out"), stderr = f (tag ^ ".err"), timeout = 600}
         in SOME (read (f (tag ^ ".out")), c) end
     end
 

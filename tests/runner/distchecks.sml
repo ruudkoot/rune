@@ -17,8 +17,11 @@ struct
         val () = List.app (fn (path, text) => put dir path text)
           [("lib/basis/list.sml", "structure List = struct end\n"), ("lib/basis/README.md", "# Basis\n"),
            ("lib/basis/library.build", "files list.sml end\n"),
+           ("lib/basis/.cm/amd64-unix/list.sml", "binary cm\n"), ("lib/basis/.cm/GUID/list.sml", "guid\n"),
            ("lib/json/json.sml", "structure Json = struct end\n"), ("lib/json/pkg/extra.sml", "structure Extra = struct end\n"),
            ("lib/json/README.md", "# Json\n"), ("lib/json/library.build", "files json.sml end\n"),
+           ("lib/json/.rune/cfg/key/entry", "stale cache\n"), ("lib/json/MLB/RI_GC/json.sml", "mlkit\n"),
+           ("lib/json/__pycache__/x.pyc", "pyc\n"), ("lib/json/stray.rbc", "bytecode\n"),
            ("lib/stray.sml", "not a library\n"), ("lib/cache/made", "cached\n"),
            ("rune.rbc", "compiler\n"), ("rune-repl.img", "repl\n"),
            ("nolibrary/lib/gone/gone.sml", "structure Gone = struct end\n"), ("script-vm", "#!/bin/sh\necho no\n")]
@@ -60,9 +63,13 @@ struct
     let val dir=directory() val assets=dir ^ "/ffi-assets"
         val ()=put dir "ffi-assets/sdl/core.ffi" "original sidecar\n"
         val ()=put dir "ffi-assets/sdl/upstream/original.h" "original header\n"
+        val ()=put dir "ffi-assets/win32/.rune/old/entry" "stale unit cache\n"
+        val ()=put dir "ffi-assets/sdl/stray.rbc" "bytecode\n"
         val library=dir ^ "/ffi-library"
         val ()=List.app(fn(path,text)=>put library path text)
-          [("basis/library.build","files list.sml end\n"),("basis/list.sml","structure List = struct end\n")]
+          [("basis/library.build","files list.sml end\n"),("basis/list.sml","structure List = struct end\n"),
+           ("ffi/sdl/generated/native/.cm/amd64-unix/raw.sml","binary cm\n"),
+           ("ffi/sdl/generated/native/.rune/old/entry","stale cache\n")]
         val generated=List.concat(List.map(fn(family,target)=>
           let val prefix="ffi/" ^ family ^ "/generated/" ^ target ^ "/"
           in List.map(fn(name,text)=>(prefix ^ name,text))
@@ -84,9 +91,15 @@ struct
           member "lib/rune/ffi-assets/sdl/core.ffi"="original sidecar\n" andalso
           member "lib/rune/ffi-assets/sdl/upstream/original.h"="original header\n","FFI archive bytes differ")
         val ()=List.app(fn(path,text)=>need(member("lib/rune/" ^ path)=text,"generated FFI source missing or changed: " ^ path))generated
+        val ()=need(not(List.exists(fn(m:ArchiveCheck.member)=>
+          String.isSubstring "/.cm/" (#name m) orelse String.isSubstring "/.rune/" (#name m) orelse String.isSuffix "/stray.rbc" (#name m))tar),
+          "build or cache artifacts leaked into FFI Linux archive")
         val zip=dir ^ "/archives/rune-ffi1-windows.zip"
         val zipped=ArchiveCheck.zip(ArchiveCheck.binary zip)
         val ()=need(List.exists(fn(m:ArchiveCheck.zipped)=> #name m="rune-ffi1-windows/wrappers/runeffi.cmd")zipped,"missing Windows runeffi launcher")
+        val ()=need(not(List.exists(fn(m:ArchiveCheck.zipped)=>
+          String.isSubstring "/.cm/" (#name m) orelse String.isSubstring "/.rune/" (#name m) orelse String.isSuffix "/stray.rbc" (#name m))zipped),
+          "build or cache artifacts leaked into FFI Windows archive")
         val ()=List.app(fn(path,_)=>need(List.exists(fn(m:ArchiveCheck.zipped)=>
           #name m="rune-ffi1-windows/lib/rune/" ^ path)zipped,"generated FFI source missing from Windows archive: " ^ path))generated
         val out=dir ^ "/ffi-extracted" val ()=mkdirs out
@@ -102,6 +115,110 @@ struct
         val ()=need(not(exists(prefix ^ "/bin/runeffi")) andalso not(exists(prefix ^ "/lib/rune/ffi-assets")) andalso
           read(prefix ^ "/bin/unrelated")="keep\n","FFI uninstall retained owned files or removed unrelated files")
     in say "PASS distribution/ffi-generator-assets-install-uninstall\n" end
+  fun rhcArchives () =
+    let val dir = directory () ^ "/rhc"
+        val () = InstallChecks.openTree dir
+        val () = rmTree dir
+        val () = mkdirs dir
+        val share = dir ^ "/share"
+        val () = List.app (fn (path, text) => put share path text)
+          [("haskell98/Prelude.hs", "module Prelude where\n"),
+           ("haskell98/LICENSE", "Report notice\n"),
+           ("haskell98/.rhc/stale/entry", "stale\n"),
+           ("haskell98/.cm/Prelude.sml", "cm\n"),
+           ("haskell98/stray.rbc", "bytecode\n")]
+        val snap = dir ^ "/snap"
+        val () = List.app (fn (path, text) => put snap path text)
+          [("c1/k1/e1", "unit1\n"), ("c1/units/about", "tool rhc\n"),
+           ("memo/units/trimmed", "memo\n"), ("steps/pre-1", "step\n"), ("c1/k1/e2.tmp-x", "half\n")]
+        val (linux, windows) = maps false
+        fun runPack label extra =
+          InstallChecks.execute dir label root ""
+            ([fromRoot "bin/rune-build", "make-dist", "--version", "rhc1", "--out", dir ^ "/archives",
+              "--lib", directory () ^ "/lib", "--license", fromRoot "LICENSE",
+              "--compiler", directory () ^ "/rune.rbc", "--repl", directory () ^ "/rune-repl.img", "--fixture"]
+             @ List.concat (List.map (fn (arch, file) => ["--linux", arch ^ "=" ^ file]) linux)
+             @ List.concat (List.map (fn (arch, file) => ["--windows", arch ^ "=" ^ file]) windows)
+             @ extra)
+        val noShare = runPack "no-share" ["--rhc", directory () ^ "/rune.rbc"]
+        val () = need (#status noShare <> 0 andalso String.isSubstring "--rhc-share" (#errors noShare),
+                       "packaged --rhc without --rhc-share")
+        val noRhc = runPack "no-rhc" ["--rhc-share", share]
+        val () = need (#status noRhc <> 0 andalso String.isSubstring "--rhc" (#errors noRhc),
+                       "packaged --rhc-share without --rhc")
+        val () = put dir "empty-share/haskell98/README.md" "no prelude\n"
+        val noPrelude = runPack "no-prelude" ["--rhc", directory () ^ "/rune.rbc", "--rhc-share", dir ^ "/empty-share"]
+        val () = need (#status noPrelude <> 0 andalso String.isSubstring "Prelude" (#errors noPrelude),
+                       "packaged --rhc-share without Prelude.hs")
+        val () = Scenarios.success (runPack "pack-fixture" ["--rhc", directory () ^ "/rune.rbc", "--rhc-share", share, "--rhc-snapshot", snap])
+        val tarfile = dir ^ "/archives/rune-rhc1-linux.tar.gz"
+        val tar = ArchiveCheck.tar (ArchiveCheck.decode dir "rhc.tar" ["gzip", "-dc", tarfile])
+        val top = "rune-rhc1-linux/"
+        val rhcMembers = List.map (fn m : ArchiveCheck.member => String.extract (#name m, size top, NONE))
+          (List.filter (fn m : ArchiveCheck.member => String.isPrefix (top ^ "lib/rhc/") (#name m)) tar)
+        val () = ArchiveCheck.memberNames
+          ["lib/rhc/rhc.rbc", "lib/rhc/haskell98/LICENSE", "lib/rhc/haskell98/Prelude.hs",
+           "lib/rhc/rhc.layer/c1/k1/e1", "lib/rhc/rhc.layer/c1/units/about"] rhcMembers
+        val () = need (List.all (fn m : ArchiveCheck.member =>
+          not (String.isPrefix (top ^ "lib/rhc/rhc.layer/") (#name m)) orelse #mode m = 292) tar,
+          "rhc.layer in Linux tar is not read-only")
+        val zipfile = dir ^ "/archives/rune-rhc1-windows.zip"
+        val zipped = ArchiveCheck.zip (ArchiveCheck.binary zipfile)
+        val wtop = "rune-rhc1-windows/"
+        val wrhc = List.map (fn m : ArchiveCheck.zipped => String.extract (#name m, size wtop, NONE))
+          (List.filter (fn m : ArchiveCheck.zipped =>
+            String.isPrefix (wtop ^ "lib/rhc/") (#name m) orelse #name m = wtop ^ "wrappers/rhc.cmd") zipped)
+        val () = ArchiveCheck.memberNames
+          ["lib/rhc/rhc.rbc", "lib/rhc/haskell98/LICENSE", "lib/rhc/haskell98/Prelude.hs",
+           "lib/rhc/rhc.layer/c1/k1/e1", "lib/rhc/rhc.layer/c1/units/about", "wrappers/rhc.cmd"] wrhc
+        val cmdData = ArchiveCheck.decode dir "rhc-cmd" ["unzip", "-p", zipfile, wtop ^ "wrappers/rhc.cmd"]
+        val () = need (String.isSubstring "\r\n" cmdData andalso String.isSubstring "..\\lib\\rhc\\rhc.rbc" cmdData
+                       andalso String.isSubstring "..\\lib\\rhc\\rhc.layer" cmdData, "Windows rhc.cmd is missing CRLF or launcher commands")
+        (* real end-to-end check: pack real rhc, share/rhc, bin/rhc.layer and bin/runevm *)
+        val () = need (exists (fromRoot "bin/rhc.rbc") andalso isDir (fromRoot "bin/rhc.layer"),
+                       "no built rhc or rhc.layer to ship (make rhc)")
+        val result = InstallChecks.execute dir "pack-real" root ""
+          ([fromRoot "bin/rune-build", "make-dist", "--version", "rhc2", "--out", dir ^ "/real",
+            "--lib", directory () ^ "/lib", "--license", fromRoot "LICENSE",
+            "--compiler", directory () ^ "/rune.rbc", "--repl", directory () ^ "/rune-repl.img",
+            "--rhc", fromRoot "bin/rhc.rbc", "--rhc-share", fromRoot "share/rhc", "--rhc-snapshot", fromRoot "bin/rhc.layer",
+            "--fixture"]
+           @ List.concat (List.map (fn (arch, file) => ["--linux", arch ^ "=" ^ (if arch = "x86_64" then fromRoot "bin/runevm" else file)]) linux)
+           @ List.concat (List.map (fn (arch, file) => ["--windows", arch ^ "=" ^ file]) windows))
+        val () = Scenarios.success result
+        val tree = dir ^ "/tree"
+        val () = mkdirs tree
+        val () = Scenarios.success (InstallChecks.execute dir "extract" root "" ["tar", "-xzf", dir ^ "/real/rune-rhc2-linux.tar.gz", "-C", tree])
+        val prefix = dir ^ "/RHC relocated prefix"
+        val script = tree ^ "/rune-rhc2-linux/install.sh"
+        val () = Scenarios.success (InstallChecks.execute dir "install" root "" ["sh", script, "--prefix", prefix, "--arch", "x86_64"])
+        val wrapper = read (prefix ^ "/bin/rhc")
+        val () = need (String.isSubstring "../lib/rhc/rhc.rbc" wrapper andalso not (String.isSubstring root wrapper),
+                       "rhc launcher is not relocatable")
+        val layer = prefix ^ "/lib/rhc/rhc.layer"
+        fun filesOf d = if isDir d then List.concat (List.map (fn n => filesOf (d ^ "/" ^ n)) (entries d)) else [d]
+        val shipped = filesOf layer
+        val () = need (not (List.null shipped) andalso List.all (fn f => not (OS.FileSys.access (f, [OS.FileSys.A_WRITE]))) shipped,
+                       "installed rhc.layer is missing or not read-only")
+        val work = dir ^ "/work"
+        val () = put work "Main.hs" "import List (sort)\nmain :: IO ()\nmain = putStrLn (show (sum (map (+1) (sort [3, 1, 2]))))\n"
+        val () = Scenarios.success (InstallChecks.execute dir "rhc-version" work "" [prefix ^ "/bin/rhc", "--version"])
+        val compiled = InstallChecks.execute dir "rhc-compile" work ""
+          [prefix ^ "/bin/rhc", "--show-units", "--store", dir ^ "/own-store", "Main.hs", "-o", "main.rbc"]
+        val () = Scenarios.success compiled
+        val () = need (String.isSubstring "taken" (#errors compiled) orelse String.isSubstring "taken" (#output compiled),
+                       "installed rhc did not take Haskell 98 library units from rhc.layer")
+        val () = need (filesOf layer = shipped, "installed rhc wrote into read-only rhc.layer")
+        val () = Scenarios.output (InstallChecks.execute dir "rhc-run" work "" [prefix ^ "/bin/runevm", "main.rbc"]) "9\n"
+        val () = Scenarios.output (InstallChecks.execute dir "rhc-interp" work ""
+          [prefix ^ "/bin/rhc", "--store", dir ^ "/own-store", "Main.hs"]) "9\n"
+        val () = write (prefix ^ "/bin/unrelated", "keep\n")
+        val () = Scenarios.success (InstallChecks.execute dir "uninstall" root "" ["sh", script, "--prefix", prefix, "--uninstall"])
+        val () = need (not (exists (prefix ^ "/bin/rhc")) andalso not (exists (prefix ^ "/lib/rhc"))
+                       andalso not (exists (prefix ^ "/lib/rune"))
+                       andalso read (prefix ^ "/bin/unrelated") = "keep\n",
+                       "rhc uninstall retained owned files or removed unrelated files")
+    in say "PASS distribution/rhc-install-run-uninstall\n" end
   fun archives () =
     let val dir = directory ()
         val (linux, windows) = maps false
@@ -394,6 +511,17 @@ struct
         val () = Scenarios.success uninstalled
         val () = need (not (exists (stage ^ "/prefix")), "Windows uninstall left its prefix")
         val () = need (read outside = "keep\n", "Windows uninstall removed an unrelated file")
+        (* Verify rhc.cmd and rhc library installation and clean uninstall on Windows. *)
+        val rhcZip = dir ^ "/rhc/archives/rune-rhc1-windows.zip"
+        val () = Scenarios.success (InstallChecks.execute dir "windows-rhc-extract" root "" ["unzip", "-q", rhcZip, "-d", stage])
+        val () = Scenarios.success (InstallChecks.execute dir "windows-rhc-install" stage ""
+            ["cmd.exe", "/c", "set RUNE_INSTALL_PAUSE=1&& call rune-rhc1-windows\\install.bat --prefix rhc-prefix --arch x86_64 --no-register"])
+        val () = need (exists (stage ^ "/rhc-prefix/bin/rhc.cmd") andalso exists (stage ^ "/rhc-prefix/lib/rhc/rhc.rbc")
+                       andalso exists (stage ^ "/rhc-prefix/lib/rhc/haskell98/Prelude.hs")
+                       andalso exists (stage ^ "/rhc-prefix/lib/rhc/rhc.layer/c1/k1/e1"),
+                       "Windows installer omitted rhc launcher, Prelude, or snapshot")
+        val () = Scenarios.success (InstallChecks.execute dir "windows-rhc-uninstall" (stage ^ "/rhc-prefix") "" ["cmd.exe", "/c", "uninstall.bat"])
+        val () = need (not (exists (stage ^ "/rhc-prefix")), "Windows rhc uninstall left its prefix")
         val () = rmTree stage
     in say "PASS distribution/windows-installer\n" end
 end

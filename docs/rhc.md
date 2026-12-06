@@ -10,8 +10,11 @@ bytecode an SML program becomes, run by the same `bin/runevm`. How the parts
 fit is in [architecture.md](architecture.md), *rhc*; the plan it was built to
 is [plans/language/haskell98.md](plans/language/haskell98.md).
 
-rhc lives in the build tree: `make install` and `make dist` carry neither it
-nor its library.
+`make dist` ships rhc (`lib/rhc/rhc.rbc`), its Haskell 98 library
+(`lib/rhc/haskell98`) and its precompiled snapshot (`lib/rhc/rhc.layer`)
+in both the Linux and Windows distribution archives, with launchers (`rhc` on
+Linux, `rhc.cmd` on Windows). `make install` installs them too when
+`bin/rhc.rbc` has been built (`make rhc`).
 
 ## Running a program
 

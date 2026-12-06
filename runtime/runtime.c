@@ -63,10 +63,36 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
 }
 
 /* A stack that would exceed --stack-size: a recursion without end, most
-   likely, which is stopped here rather than at the machine's memory. A VM
-   made without vm_init (one an image is read into) has the default. */
-#define STACK_LIMIT_DEFAULT ((size_t)1 << 30)   /* 1 GiB: 67 million values, or 26 million frames */
+   likely, which is stopped here rather than at the machine's memory. The
+   limit bounds the bytes of the stack's three arrays together -- its
+   values, and the frames and handlers beside them (runevm-stack's and
+   runeopt's frames; runevm's are in the values) -- not each. A VM made
+   without vm_init (one an image is read into) has the default. */
+#define STACK_LIMIT_DEFAULT ((size_t)1 << 30)   /* 1 GiB: 134 million values, the frames and handlers among them */
 static size_t stack_limit(const VM *vm) { return vm->stack_limit ? vm->stack_limit : STACK_LIMIT_DEFAULT; }
+/* The reserve a stack that passed its limit has while the program's
+   exception for it is pending and handled (VM.stack_lent): an eighth of
+   the limit, at least 256 KiB; and the bound with it */
+static size_t stack_reserve(const VM *vm) {
+    size_t r = stack_limit(vm) / 8;
+    return r < ((size_t)256 << 10) ? (size_t)256 << 10 : r;
+}
+static size_t stack_bound(const VM *vm) { return stack_limit(vm) + (vm->stack_lent ? stack_reserve(vm) : 0); }
+static size_t stack_bytes(const VM *vm) {
+    return vm->stack_cap * sizeof(Value) + vm->frames_cap * sizeof(Frame) + vm->handlers_cap * sizeof(Handler);
+}
+/* The capacity one of the three may grow to, from cap, of elements of size
+   bytes, to hold need of them: doubled from cap (first where it has none)
+   until it holds them, and no further than the limit leaves beside the
+   other two; 0 where even need is past it, a stack overflow */
+static size_t stack_grown(const VM *vm, size_t cap, size_t first, size_t need, size_t size) {
+    size_t ncap = cap ? cap : first;
+    while (ncap < need) ncap *= 2;
+    size_t others = stack_bytes(vm) - cap * size, limit = stack_bound(vm);
+    if (others > limit || need > (limit - others) / size) return 0;
+    size_t most = (limit - others) / size;
+    return ncap < most ? ncap : most;
+}
 void vm_limit(VM *vm, const char *message) {
     fflush(stdout);
     fprintf(stderr, "runevm: %s\n", message);
@@ -74,15 +100,33 @@ void vm_limit(VM *vm, const char *message) {
     exit(2);
 }
 static void stack_overflow(VM *vm) {
-    fprintf(stderr, "runevm: stack overflow: the stack would exceed %zu bytes (--stack-size N raises the limit)\n", stack_limit(vm));
+    if (vm->stack_lent)
+        fprintf(stderr, "runevm: stack overflow: the stack would exceed %zu bytes and the reserve of %zu lent to its handler "
+                "(--stack-size N raises the limit)\n", stack_limit(vm), stack_bound(vm) - stack_limit(vm));
+    else
+        fprintf(stderr, "runevm: stack overflow: the stack would exceed %zu bytes (--stack-size N raises the limit)\n", stack_limit(vm));
     exit(2);
+}
+/* The capacity for need elements (stack_grown); where that passes the
+   limit and the program armed the stack's limit (rt_limit_stack), its
+   exception pending for the next call's poll and the reserve lent, in
+   which what passed the limit finishes and the handler runs (VM.stack_lent;
+   docs/runtime.md, Limits a program catches); else, or past the reserve
+   too, the end of the run as before. */
+static size_t stack_capacity(VM *vm, size_t cap, size_t first, size_t need, size_t size) {
+    size_t ncap = stack_grown(vm, cap, first, need, size);
+    if (!ncap && !vm->stack_lent && (vm->limit_armed & (1 << LIMIT_STACK))) {
+        vm->stack_lent = 1;
+        vm_limit_passed(vm, LIMIT_STACK);
+        ncap = stack_grown(vm, cap, first, need, size);
+    }
+    if (!ncap) stack_overflow(vm);
+    return ncap;
 }
 
 void vm_grow_stack(VM *vm, size_t need) {
-    size_t ncap = vm->stack_cap ? vm->stack_cap : 1024;
-    while (ncap < need) ncap *= 2;
-    if (ncap == vm->stack_cap) return;
-    if (ncap > stack_limit(vm) / sizeof(Value)) stack_overflow(vm);
+    if (need <= vm->stack_cap) return;
+    size_t ncap = stack_capacity(vm, vm->stack_cap, 1024, need, sizeof(Value));
     Value *ns = realloc(vm->stack, ncap * sizeof(Value));
     if (!ns) { fprintf(stderr, "runevm: out of memory (stack)\n"); exit(2); }
     vm->stack = ns;
@@ -90,13 +134,8 @@ void vm_grow_stack(VM *vm, size_t need) {
     if (vm->stack_room) vm->stack_room = vm_room(vm, vm->stack_clean);   /* where the clean part ends now */
 }
 
-/* (frames as many as the stack's slots may be: a frame has a slot at least,
-   and the frames keep pace with the stack's clean part, VM.stack_clean) */
 void vm_grow_frames(VM *vm) {
-    size_t most = stack_limit(vm) / sizeof(Value) + 256;
-    size_t ncap = vm->frames_cap ? vm->frames_cap * 2 : 256;
-    if (ncap > most) ncap = most;
-    if (ncap <= vm->frames_cap) stack_overflow(vm);
+    size_t ncap = stack_capacity(vm, vm->frames_cap, 256, vm->frames_cap + 1, sizeof(Frame));
     Frame *nf = realloc(vm->frames, ncap * sizeof(Frame));
     if (!nf) { fprintf(stderr, "runevm: out of memory (frames)\n"); exit(2); }
     vm->frames = nf;
@@ -115,6 +154,126 @@ static void clean_written(VM *vm) {
 void vm_poll_soon(VM *vm) {
     if (!(vm->interrupt & 2) && vm->interrupt_mask) return;   /* held by the mask, which raises it as it goes */
     vm->stack_room = 0;
+}
+
+/* --- the limits a program catches (vm.h, VM.limit_exn; docs/runtime.md,
+   Limits a program catches; the lifting-limits roadmap's M7) --- */
+/* VM.interrupt's bits set and cleared beside the system's handler, which
+   writes the user's bit from a signal or a thread */
+static void interrupt_or(VM *vm, int bits) {
+#if defined(__GNUC__)
+    __atomic_fetch_or(&vm->interrupt, bits, __ATOMIC_SEQ_CST);
+#else
+    vm->interrupt |= bits;
+#endif
+}
+static void interrupt_and(VM *vm, int bits) {
+#if defined(__GNUC__)
+    __atomic_fetch_and(&vm->interrupt, bits, __ATOMIC_SEQ_CST);
+#else
+    vm->interrupt &= bits;
+#endif
+}
+/* limit k passed: where the program armed it, disarmed and its exception
+   pending, the polls of calls looking at it from now on unless the mask
+   holds it */
+void vm_limit_passed(VM *vm, int k) {
+    if (!(vm->limit_armed & (1 << k))) return;
+    vm->limit_armed &= ~(1 << k);
+    vm->limit_pending |= 1 << k;
+    if (!vm->interrupt_mask) {
+        interrupt_or(vm, INTERRUPT_LIMIT);
+        vm->stack_room = 0;   /* compiled code's calls see it at their room checks (vm.h, M6) */
+    }
+}
+/* the largest frame a function of the program makes, its registers or
+   locals and its deepest stack, with a header's words */
+static size_t largest_frame(const VM *vm) {
+    size_t most = 0;
+    for (uint32_t i = 0; i < vm->prog.nfuncs; i++) {
+        size_t f = (size_t)vm->prog.funcs[i].nlocals + vm->prog.funcs[i].maxstack;
+        if (f > most) most = f;
+    }
+    return most + 8;
+}
+/* an array of the stack made of cap elements of size bytes, at least
+   first, where it holds more and is not in use past that: the reserve's
+   memory given back */
+static void *stack_shrunk(void *a, size_t *capp, size_t used, size_t first, size_t size) {
+    size_t cap = used < first ? first : used;
+    if (cap >= *capp) return a;
+    void *n = realloc(a, cap * size);
+    if (!n) return a;   /* kept as it is: it is no larger than before */
+    *capp = cap;
+    return n;
+}
+/* The stack's reserve given back (VM.stack_lent) where what is in use --
+   the values to the running frame's end (its registers or locals and its
+   deepest stack: sp alone may lag behind a frame compiled code runs) and
+   the largest frame of the program past it; the frames; the handlers, and
+   the one a raise has just popped, whose native code the loop reads after
+   it (RAISED, handler_native) -- is below the limit again: the three
+   arrays made no larger than that, so that the next to pass the limit is
+   seen there, where they grow again. */
+static void stack_give_back(VM *vm) {
+    if (!vm->stack_lent) return;
+    size_t end = vm->sp;
+    if (vm->frames_active) {
+        /* the running frame: runevm-stack's record, runtime/register's base */
+        size_t base = vm->frames_cap ? vm->frames[vm->fp].base : vm->fp;
+        uint32_t f = vm->frames_cap ? vm->frames[vm->fp].func : vm->func;
+        if (f < vm->prog.nfuncs) {
+            size_t top = base + vm->prog.funcs[f].nlocals + vm->prog.funcs[f].maxstack;
+            if (top > end) end = top;
+        }
+    }
+    size_t values = end + largest_frame(vm) + ROOM_SLACK;
+    size_t frames = vm->frames_cap ? (vm->frames_active ? vm->fp + 1 : 0) : 0;
+    size_t handlers = vm->hp + 1;
+    size_t limit = stack_limit(vm);
+    if (values > limit / sizeof(Value) || frames > limit / sizeof(Frame) || handlers > limit / sizeof(Handler)
+        || values * sizeof(Value) + frames * sizeof(Frame) + handlers * sizeof(Handler) > limit) return;
+    vm->stack = stack_shrunk(vm->stack, &vm->stack_cap, values, 1024, sizeof(Value));
+    if (vm->stack_clean > vm->stack_cap) vm->stack_clean = vm->stack_cap;
+    if (vm->stack_room) vm->stack_room = vm_room(vm, vm->stack_clean);   /* the stack may have moved */
+    if (vm->frames_cap) vm->frames = stack_shrunk(vm->frames, &vm->frames_cap, frames, 256, sizeof(Frame));
+    if (vm->handlers_cap) vm->handlers = stack_shrunk(vm->handlers, &vm->handlers_cap, handlers, 64, sizeof(Handler));
+    vm->stack_lent = stack_bytes(vm) > limit;   /* (an array realloc would not shrink) */
+}
+/* The pending limit's exception raised at a call's poll (vm_limit_due), as
+   RAISE raises it: the stack's first; the stack's reserve given back where
+   the raise lands below the limit */
+int vm_limit_raise(VM *vm) {
+    int k = (vm->limit_pending & (1 << LIMIT_STACK)) ? LIMIT_STACK : LIMIT_HEAP;
+    vm->limit_pending &= ~(1 << k);
+    if (!vm->limit_pending) interrupt_and(vm, ~INTERRUPT_LIMIT);
+    Obj *e = vm->limit_exn[k];
+    if (!e) vm_fatal(vm, "a limit's exception with none to raise");
+    int r = vm_raise(vm, mk_ptr(e));
+    if (k == LIMIT_STACK) stack_give_back(vm);
+    return r;
+}
+/* the program's call (rt_limit_stack, rt_limit_heap): limit k armed with
+   exn, once; the stack's reserve given back where it can be */
+void vm_limit_rearm(VM *vm, int k, Obj *exn) {
+    vm->limit_exn[k] = exn;
+    vm->limit_armed |= 1 << k;
+    if (k == LIMIT_STACK) stack_give_back(vm);
+    else {
+        /* the heap's size brought back to the soft limit, or to what it
+           holds where that is more, so that the next full collection comes
+           there rather than where the heap grew to past the limit before
+           (runtime/gc/copy.c, grown): its size is the threshold of a
+           collection, and the copier's room, never less than what it holds */
+        size_t at = USED_STOCK(vm) > vm->heap_soft ? USED_STOCK(vm) : vm->heap_soft;
+        if (vm->gc.size > at) vm->gc.size = at;
+    }
+}
+/* the mask set (rt_interrupt_mask): a pending limit no longer makes the
+   polls slow while it holds it, and does again once it goes */
+void vm_limit_mask(VM *vm, int masked) {
+    if (masked) interrupt_and(vm, ~INTERRUPT_LIMIT);
+    else if (vm->limit_pending) { interrupt_or(vm, INTERRUPT_LIMIT); vm->stack_room = 0; }
 }
 void vm_claim_stack(VM *vm, size_t need) {
     vm_grow_stack(vm, need);
@@ -142,8 +301,7 @@ void vm_clean_stack(VM *vm) {
 
 void vm_push_handler(VM *vm, uint32_t pc) {
     if (vm->hp >= vm->handlers_cap) {
-        size_t ncap = vm->handlers_cap ? vm->handlers_cap * 2 : 64;
-        if (ncap > stack_limit(vm) / sizeof(Handler)) stack_overflow(vm);
+        size_t ncap = stack_capacity(vm, vm->handlers_cap, 64, vm->handlers_cap + 1, sizeof(Handler));
         Handler *nh = realloc(vm->handlers, ncap * sizeof(Handler));
         if (!nh) { fprintf(stderr, "runevm: out of memory (handlers)\n"); exit(2); }
         vm->handlers = nh;
@@ -169,16 +327,232 @@ void vm_cons(VM *vm) {
 }
 
 /* --- structural equality --- */
-int values_equal(VM *vm, Value a, Value b) {
-    typedef struct { Obj *x, *y; uint32_t next; } Pending;
-    Pending local[32], *pending = local;
-    size_t count = 0, capacity = 32, steps = 0;
-    size_t limit = vm->equality_work ? vm->equality_work : 1000000;
+/* `=` where the program cannot decide it in line (docs/bytecode.md,
+   poly_eq): a walk of the two values in step, depth first. Of a pair of
+   objects whose fields it compares, the first fields are next and the pair
+   waits on a worklist (`pending`) for the others, so that a list's tail, or
+   a chain through last fields, costs no entry. It ends: what it follows is
+   immutable and so acyclic -- a cycle passes through a ref, an array or a
+   closure, which compare by address -- and it follows nothing else (a
+   suspension or an indirection is equal to itself alone). It has no budget
+   unless --equality-work gives one (VM.equality_work, 0 for none). The
+   worklist grows as the values nest in their first fields (a list built by
+   snoc, a left-nested application), on the C heap, outside --heap-limit; a
+   worklist or a table that cannot grow ends the run as a limit (vm_limit),
+   not as a VM in the wrong.
+
+   A tree takes the walk time in its size, but values that share take it
+   time in their size as trees, which may be exponential in their size in
+   the heap (Node (t, t), n deep: 2^n pairs). So past its first EQ_PLAIN
+   steps the walk remembers the pairs of objects it compares, as Adams and
+   Dybvig's union-find (Efficient nondestructive equality checking for trees
+   and graphs, ICFP 2008; Chez Scheme's equal?): the two objects of a pair
+   whose fields it is to compare are made one class, and a pair already of
+   one class is taken as equal and not walked again. A lookup costs more
+   than a step, so the walk alternates: EQ_MERGES merges remembered, then
+   EQ_FAST steps that remember nothing, and again; a pair found of one class
+   begins the merges again. Chez draws the second stretch at random; a fixed
+   schedule keeps the work, and --count, the same from run to run. The steps
+   that remember nothing are at most EQ_FAST for every EQ_MERGES merges, and
+   the merges at most the objects reached, so a comparison takes time about
+   linear in the objects of its values in the heap; it also ends on a cyclic
+   value, which only an unsafe cast can make.
+
+   The answer is the plain walk's. A pair the walk reaches, it reaches by
+   one path in both values, so a pair that differs is a difference, and
+   false is right whatever was skipped; union-find only ever skips. Where
+   the answer is true, take the equivalence that every pair whose fields
+   the walk compared generates, merged or not: each pair in it was compared
+   field by field, or is in a class with pairs that were (a skipped pair's
+   class is made of merged pairs, and a merged pair is compared), and each
+   field pair of a compared pair matched -- as immediates, as strings, by
+   identity -- or is in the equivalence itself. Matching in kind,
+   constructor and length is transitive, so the equivalence is a
+   bisimulation; on acyclic values bisimilar is equal, by induction on
+   their height, and the two values are in it.
+
+   Every EQ_POLL steps the walk reads the user's interrupt: where the
+   program asked for it to be raised (Runtime.catchInterrupt) and the mask
+   does not hold it, the walk gives up, -1, and the primitive raises it
+   (p_poly_eq; compiled code calls the primitive for it, jit/emit.c), as a
+   read from a terminal that the interrupt cut short does. Nothing here
+   allocates on the heap, so no collection moves an object while the table
+   keys on its address (docs/plans/lifting-limits.md, D1). */
+#define EQ_PLAIN ((size_t)1 << 20)   /* steps before the walk remembers: every comparison of E1's workloads ends in them */
+#define EQ_MERGES 20                 /* merges remembered in a stretch */
+#define EQ_FAST 4000                 /* steps that remember nothing between those stretches */
+#define EQ_POLL ((size_t)1 << 16)    /* steps between reads of the user's interrupt; EQ_PLAIN is a multiple */
+_Static_assert(EQ_PLAIN % EQ_POLL == 0, "the plain walk ends at a step it reads the interrupt at");
+
+typedef struct { Obj *key; uint32_t node; } EqSlot;
+typedef struct { uint32_t parent, size; } EqNode;
+/* the classes of the objects remembered: an object's node by its address
+   (open addressing, at most half full), and the nodes as a forest */
+typedef struct {
+    EqSlot *slots; size_t mask, used;
+    EqNode *nodes; size_t nnodes, nodecap;
+    int merges;   /* merges left before the next stretch that remembers nothing */
+} EqClasses;
+static size_t eq_hash(const Obj *o, size_t mask) {
+    uint64_t h = (uint64_t)(uintptr_t)o * 0x9E3779B97F4A7C15ull;
+    return (size_t)(h >> 29) & mask;
+}
+static void eq_free(EqClasses *c) { if (c->slots) { free(c->slots); free(c->nodes); } }   /* the nodes come after the slots */
+/* the slot of o, empty where o has none */
+static EqSlot *eq_slot(EqClasses *c, const Obj *o) {
+    size_t i = eq_hash(o, c->mask);
+    while (c->slots[i].key && c->slots[i].key != o) i = (i + 1) & c->mask;
+    return &c->slots[i];
+}
+static int eq_grow(EqClasses *c) {
+    size_t cap = c->slots ? 2 * (c->mask + 1) : 1024;
+    EqSlot *old = c->slots, *grown = cap <= SIZE_MAX / sizeof(EqSlot) ? calloc(cap, sizeof(EqSlot)) : NULL;
+    if (!grown) return 0;
+    size_t oldcap = old ? c->mask + 1 : 0;
+    c->slots = grown;
+    c->mask = cap - 1;
+    for (size_t i = 0; i < oldcap; i++)
+        if (old[i].key) *eq_slot(c, old[i].key) = old[i];
+    free(old);
+    return 1;
+}
+static uint32_t eq_new_node(EqClasses *c, int *ok) {
+    if (c->nnodes == c->nodecap) {
+        size_t cap = c->nodecap ? 2 * c->nodecap : 1024;
+        EqNode *grown = cap <= UINT32_MAX ? realloc(c->nodes, cap * sizeof(EqNode)) : NULL;
+        if (!grown) { *ok = 0; return 0; }
+        c->nodes = grown;
+        c->nodecap = cap;
+    }
+    uint32_t n = (uint32_t)c->nnodes++;
+    c->nodes[n] = (EqNode){ n, 1 };
+    return n;
+}
+/* the root of n's class, the path to it split on the way */
+static uint32_t eq_find(EqClasses *c, uint32_t n) {
+    while (c->nodes[n].parent != n) {
+        uint32_t next = c->nodes[n].parent;
+        c->nodes[n].parent = c->nodes[next].parent;
+        n = next;
+    }
+    return n;
+}
+/* the node of o; where o has none, made one of the class whose root is
+   join, or of a class of its own where join is UINT32_MAX: *fresh says
+   which */
+static uint32_t eq_node_of(EqClasses *c, Obj *o, uint32_t join, int *fresh, int *ok) {
+    if (2 * (c->used + 1) > c->mask + 1 && !eq_grow(c)) { *ok = 0; return 0; }
+    EqSlot *s = eq_slot(c, o);
+    if (s->key) { *fresh = 0; return s->node; }
+    *fresh = 1;
+    uint32_t n = join != UINT32_MAX ? join : eq_new_node(c, ok);
+    if (!*ok) return 0;
+    if (join != UINT32_MAX) c->nodes[join].size++;
+    s->key = o;
+    s->node = n;
+    c->used++;
+    return n;
+}
+/* whether x and y were of one class already (1), or are made one now (0) */
+static int eq_same(EqClasses *c, Obj *x, Obj *y, int *ok) {
+    int fx, fy;
+    uint32_t nx = eq_node_of(c, x, UINT32_MAX, &fx, ok);
+    if (!*ok) return 0;
+    uint32_t rx = eq_find(c, nx);
+    uint32_t ny = eq_node_of(c, y, rx, &fy, ok);
+    if (!*ok || fy) return 0;   /* y joined x's class */
+    uint32_t ry = eq_find(c, ny);
+    if (rx == ry) return !fx;
+    if (c->nodes[rx].size < c->nodes[ry].size) { uint32_t t = rx; rx = ry; ry = t; }
+    c->nodes[ry].parent = rx;
+    c->nodes[rx].size += c->nodes[ry].size;
+    return 0;
+}
+
+/* a pair waiting for its fields after the first, and the index of its
+   next: 32 bits, as the header's length is (obj_len, obj_field), which it
+   never passes. A pair of the length escape (value.h) waits as any pair
+   for its fields below LEN_ESCAPE, and for the rest as a tail of VM's
+   eq_tails, which the walk takes when nothing else waits (eq_tail), so that
+   the one walk compares every field and the plain step pays nothing for
+   the escape (64-bit indices would cost it four instructions a comparison,
+   1.2% of a benchmark that compares much: the lifting-limits roadmap's
+   defect 12, M6). */
+typedef struct { Obj *x, *y; uint32_t next; } EqPending;
+typedef struct EqTail { Obj *x, *y; uint64_t next, end; } EqTail;
+/* the worklist doubled, or NULL where it cannot be */
+static EqPending *eq_grown(EqPending *pending, EqPending *local, size_t count, size_t capacity) {
+    size_t cap = capacity * 2;
+    EqPending *grown = cap <= SIZE_MAX / sizeof(EqPending) ? malloc(cap * sizeof(EqPending)) : NULL;
+    if (!grown) return NULL;
+    memcpy(grown, pending, count * sizeof(EqPending));
+    if (pending != local) free(pending);
+    return grown;
+}
+static void eq_stop(VM *vm, EqPending *pending, EqPending *local, EqClasses *classes, const char *message) {
+    if (pending != local) free(pending);
+    if (classes) eq_free(classes);
+    vm_limit(vm, message);
+}
+/* Two tuples of the length escape, whose fields below LEN_ESCAPE the walk
+   compares as any pair's: 0 where their lengths differ; else the rest of
+   their fields, where there is a rest (a length of LEN_ESCAPE exactly has
+   none), a tail of the VM's eq_tails, and 1; 2 where that cannot grow. */
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+static int eq_tail(VM *vm, Obj *x, Obj *y) {
+    uint64_t n = obj_length(x);
+    if (n != obj_length(y)) return 0;
+    if (n == LEN_ESCAPE) return 1;
+    if (vm->eq_ntails == vm->eq_tails_cap) {
+        size_t cap = vm->eq_tails_cap ? 2 * vm->eq_tails_cap : 8;
+        EqTail *grown = realloc(vm->eq_tails, cap * sizeof(EqTail));
+        if (!grown) return 2;
+        vm->eq_tails = grown;
+        vm->eq_tails_cap = cap;
+    }
+    vm->eq_tails[vm->eq_ntails++] = (EqTail){ x, y, LEN_ESCAPE, n };
+    return 1;
+}
+/* two strings of the length escape, their first LEN_ESCAPE bytes equal */
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+static int eq_long_bytes(const Obj *x, const Obj *y) {
+    uint64_t n = obj_length(x);
+    return n == obj_length(y) && memcmp(obj_bytes_c(x) + LEN_ESCAPE, obj_bytes_c(y) + LEN_ESCAPE, n - LEN_ESCAPE) == 0;
+}
+#define EQ_WORK_LIMIT "equality work limit exceeded"
+#define EQ_NESTED "out of memory for the worklist of an equality (values nested too deep)"
+#define EQ_SHARED "out of memory for the table of an equality (values that share too much)"
+/* the step at which the walk next stops to look: its next read of the
+   interrupt, or the cap where that comes first */
+static size_t eq_next_stop(size_t steps, size_t limit) {
+    size_t poll = steps + EQ_POLL;
+    return poll < limit ? poll : limit;
+}
+
+/* The walk past its first EQ_PLAIN steps, from where it stopped (a and b
+   next, the worklist as it was): values_equal's loop, but that at a pair of
+   objects whose fields it is to compare it asks the schedule, and, where
+   the schedule remembers, the classes. Out of line, so that the plain walk
+   keeps its registers (E2: inlined, it cost a benchmark 0.555%). */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static int eq_remembering(VM *vm, Value a, Value b, EqPending *pending, EqPending *local, size_t count,
+                          size_t capacity, size_t steps, size_t limit) {
+    EqClasses classes = { 0 };
+    size_t turn = steps;   /* the step at which the schedule is next asked: remembering from here */
+    size_t stop = eq_next_stop(steps, limit);
+    classes.merges = EQ_MERGES;
     int equal = 0;
     for (;;) {
-        if (steps == limit) {
-            if (pending != local) free(pending);
-            vm_limit(vm, "equality work limit exceeded");
+        if (steps == stop) {
+            if (steps == limit) eq_stop(vm, pending, local, &classes, EQ_WORK_LIMIT);
+            if (vm_interrupted(vm)) { equal = -1; goto done; }
+            stop = eq_next_stop(steps, limit);
         }
         steps++;
         if (val_tag(a) != val_tag(b)) break;
@@ -200,6 +574,7 @@ int values_equal(VM *vm, Value a, Value b) {
             switch (obj_kind(x)) {
             case K_STRING:
                 if (obj_len(x) != obj_len(y) || memcmp(obj_bytes(x), obj_bytes(y), obj_len(x)) != 0) goto done;
+                if (obj_len(x) == LEN_ESCAPE && !eq_long_bytes(x, y)) goto done;
                 goto matched;
             case K_REF: case K_ARRAY: case K_BYTES: case K_REALS: case K_CLOSURE: case K_EXNCON:
                 goto done;
@@ -209,25 +584,31 @@ int values_equal(VM *vm, Value a, Value b) {
             case K_TUPLE: case K_EXN:
                 if (obj_len(x) != obj_len(y)) goto done;
                 if (obj_len(x) == 0) goto matched;
-                if (obj_len(x) > 1) {
-                    if (count == 65536) {
-                        if (pending != local) free(pending);
-                        vm_limit(vm, "equality exceeds 65536 pending comparisons");
-                    }
-                    if (count == capacity) {
-                        size_t cap = capacity * 2;
-                        Pending *grown = malloc(cap * sizeof(Pending));
-                        if (!grown) {
-                            if (pending != local) free(pending);
-                            vm_fatal(vm, "out of memory comparing values");
-                        }
-                        memcpy(grown, pending, count * sizeof(Pending));
-                        if (pending != local) free(pending);
-                        pending = grown;
-                        capacity = cap;
-                    }
-                    pending[count++] = (Pending){ x, y, 1 };
+                if (steps >= turn) {   /* remembering: a stretch of EQ_MERGES merges */
+                    int ok = 1, same = eq_same(&classes, x, y, &ok);
+                    if (!ok) eq_stop(vm, pending, local, &classes, EQ_SHARED);
+                    if (same) { classes.merges = EQ_MERGES; goto matched; }
+                    if (--classes.merges == 0) { classes.merges = EQ_MERGES; turn = steps + EQ_FAST; }
+                    else turn = steps;
                 }
+                /* more than one field, and fewer than the escape's: one test;
+                   the escape's pairs wait the same, with a tail (eq_tail) */
+                if ((uint32_t)(obj_len(x) - 2) >= LEN_ESCAPE - 2) {
+                    if (obj_len(x) != LEN_ESCAPE) goto first;
+                    int tail = eq_tail(vm, x, y);
+                    if (tail == 0) goto done;
+                    if (tail == 2) eq_stop(vm, pending, local, &classes, EQ_NESTED);
+                }
+                {
+                    if (count == capacity) {
+                        EqPending *grown = eq_grown(pending, local, count, capacity);
+                        if (!grown) eq_stop(vm, pending, local, &classes, EQ_NESTED);
+                        pending = grown;
+                        capacity *= 2;
+                    }
+                    pending[count++] = (EqPending){ x, y, 1 };
+                }
+            first:
                 a = obj_field(x, 0);
                 b = obj_field(y, 0);
                 continue;
@@ -237,8 +618,111 @@ int values_equal(VM *vm, Value a, Value b) {
         default: goto done;
         }
 matched:
-        if (count == 0) { equal = 1; break; }
-        Pending *p = &pending[count - 1];
+        if (count == 0) {
+            if (vm->eq_ntails == 0) { equal = 1; break; }
+            EqTail *t = &vm->eq_tails[vm->eq_ntails - 1];   /* a field past LEN_ESCAPE (eq_tail) */
+            a = obj_field(t->x, t->next);
+            b = obj_field(t->y, t->next);
+            if (++t->next == t->end) vm->eq_ntails--;
+            continue;
+        }
+        EqPending *p = &pending[count - 1];
+        a = obj_field(p->x, p->next);
+        b = obj_field(p->y, p->next);
+        p->next++;
+        if (p->next == obj_len(p->x)) count--;
+    }
+done:
+    if (pending != local) free(pending);
+    eq_free(&classes);
+    return equal;
+}
+int values_equal(VM *vm, Value a, Value b) {
+    EqPending local[32], *pending = local;
+    vm->eq_ntails = 0;   /* what a walk a limit stopped left */
+    size_t count = 0, capacity = 32;
+    size_t limit = vm->equality_work ? vm->equality_work : SIZE_MAX;
+    /* the step at which the walk next stops to look, and the steps left
+       until then: one register counts down, so that a step costs what it
+       did with a budget */
+    size_t mark = eq_next_stop(0, limit), left = mark;
+    int equal = 0;
+    for (;;) {
+        if (left == 0) {
+            if (mark == limit) eq_stop(vm, pending, local, NULL, EQ_WORK_LIMIT);
+            if (vm_interrupted(vm)) { equal = -1; goto done; }
+            if (mark == EQ_PLAIN) return eq_remembering(vm, a, b, pending, local, count, capacity, mark, limit);
+            size_t next = eq_next_stop(mark, limit);
+            left = next - mark;
+            mark = next;
+        }
+        left--;
+        if (val_tag(a) != val_tag(b)) break;
+        switch (val_tag(a)) {
+        case T_UNIT: goto matched;
+        case T_INT: case T_CHAR: case T_CON0:
+            if (!val_same_imm(a, b)) goto done;
+            goto matched;
+        case T_WORD:
+            if (val_word(a) != val_word(b)) goto done;
+            goto matched;
+        case T_REAL:
+            if (val_real(a) != val_real(b)) goto done;
+            goto matched;
+        case T_PTR: {
+            Obj *x = val_ptr(a), *y = val_ptr(b);
+            if (x == y) goto matched;
+            if (obj_kind(x) != obj_kind(y)) goto done;
+            switch (obj_kind(x)) {
+            case K_STRING:
+                if (obj_len(x) != obj_len(y) || memcmp(obj_bytes(x), obj_bytes(y), obj_len(x)) != 0) goto done;
+                if (obj_len(x) == LEN_ESCAPE && !eq_long_bytes(x, y)) goto done;
+                goto matched;
+            case K_REF: case K_ARRAY: case K_BYTES: case K_REALS: case K_CLOSURE: case K_EXNCON:
+                goto done;
+            case K_CON:
+                if (obj_contag(x) != obj_contag(y)) goto done;
+                /* fall through */
+            case K_TUPLE: case K_EXN:
+                if (obj_len(x) != obj_len(y)) goto done;
+                /* two fields or more and fewer than the escape's: one test; else
+                   none, one, or the escape's, whose pairs wait the same with a
+                   tail (eq_tail) */
+                if ((uint32_t)(obj_len(x) - 2) >= LEN_ESCAPE - 2) {
+                    if (obj_len(x) == 0) goto matched;
+                    if (obj_len(x) == 1) goto first;
+                    int tail = eq_tail(vm, x, y);
+                    if (tail == 0) goto done;
+                    if (tail == 2) eq_stop(vm, pending, local, NULL, EQ_NESTED);
+                }
+                {
+                    if (count == capacity) {
+                        EqPending *grown = eq_grown(pending, local, count, capacity);
+                        if (!grown) eq_stop(vm, pending, local, NULL, EQ_NESTED);
+                        pending = grown;
+                        capacity *= 2;
+                    }
+                    pending[count++] = (EqPending){ x, y, 1 };
+                }
+            first:
+                a = obj_field(x, 0);
+                b = obj_field(y, 0);
+                continue;
+            default: goto done;
+            }
+        }
+        default: goto done;
+        }
+matched:
+        if (count == 0) {
+            if (vm->eq_ntails == 0) { equal = 1; break; }
+            EqTail *t = &vm->eq_tails[vm->eq_ntails - 1];   /* a field past LEN_ESCAPE (eq_tail) */
+            a = obj_field(t->x, t->next);
+            b = obj_field(t->y, t->next);
+            if (++t->next == t->end) vm->eq_ntails--;
+            continue;
+        }
+        EqPending *p = &pending[count - 1];
         a = obj_field(p->x, p->next);
         b = obj_field(p->y, p->next);
         p->next++;
@@ -311,13 +795,23 @@ int vm_raise(VM *vm, Value exn) {
     return 1;
 }
 
-int vm_raise_builtin(VM *vm, int k) {
+/* The built-in exceptions' packets (VM.builtin_packets), counted as the
+   constructors are: eight objects of 24 bytes as a program begins, which
+   each raise of one no longer makes. */
+void vm_builtin_packets(VM *vm) {
     CENSUS_RUNTIME_BEGIN();
-    Obj *e = vm_alloc_fields(vm, K_EXN, 0, 2);
-    obj_fill_field(e, 0, mk_ptr(vm->builtin_exns[k]));
-    obj_fill_field(e, 1, mk_unit());
+    for (int i = 0; i < NUM_BUILTIN_EXNS; i++) {
+        if (vm->builtin_packets[i]) continue;
+        Obj *e = vm_alloc_fields(vm, K_EXN, 0, 2);
+        obj_fill_field(e, 0, mk_ptr(vm->builtin_exns[i]));
+        obj_fill_field(e, 1, mk_unit());
+        vm->builtin_packets[i] = e;
+    }
     CENSUS_RUNTIME_END();
-    return vm_raise(vm, mk_ptr(e));
+}
+
+int vm_raise_builtin(VM *vm, int k) {
+    return vm_raise(vm, mk_ptr(vm->builtin_packets[k]));
 }
 
 /* ENTER of a suspension under evaluation: Loop raised (vm.h, loop_exn) */
@@ -342,7 +836,8 @@ int vm_raise_loop(VM *vm) {
    raises it, from the instruction the VM is at. The flag is set by no
    handler but the one installed with the exception, so there is one. */
 int vm_interrupt(VM *vm) {
-    vm->interrupt = vm->dbg && vm->dbg->on ? 2 : 0;   /* the debugger's bit stays */
+    /* the debugger's bit stays, and a pending limit's (vm_limit_passed) */
+    vm->interrupt = (vm->dbg && vm->dbg->on ? 2 : 0) | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0);
     if (!vm->interrupt_exn) vm_fatal(vm, "an interrupt with no exception to raise");
     return vm_raise(vm, mk_ptr(vm->interrupt_exn));
 }
@@ -363,6 +858,7 @@ void vm_start(VM *vm) {
         obj_fill_field(con, 0, vm_pop(vm));
         vm->builtin_exns[i] = con;
     }
+    vm_builtin_packets(vm);
 
     /* toplevel frame: function 0 applied to unit */
     vm_frame_top_level(vm);

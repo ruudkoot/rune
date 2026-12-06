@@ -12,6 +12,7 @@
      (X ... : zero or more X; [X] : X or nothing)
      program := decl ... def ...
      decl    := (type %N TYPE) | (datatype NAME (TYVAR ...) (TAG STRING [: TYPE]) ...) | (abstract NAME ARITY)
+                                             TAG: 0, 1, ... in order
      def     := (val GLOBAL : SCHEME EXP) | (funs FUNDEF FUNDEF ...)
               | (do ((GLOBAL : SCHEME) ...) EXP)
      fundef  := (fn VAR [TYVARS] ((VAR : TYPE) ...) : TYPE [STRING] EXP)
@@ -129,7 +130,7 @@ struct
                       (tycons := IntMap.insert (!tycons, stamp, (nameFor (stamp, name), List.length args));
                        order := stamp :: !order;
                        case Ty.datatypeOf stamp of
-                         SOME {cons, ...} => List.app (fn (_, _, SOME a) => collect a | _ => ()) cons
+                         SOME {cons, ...} => Vector.app (fn (_, SOME a) => collect (Ty.argOf a) | _ => ()) cons
                        | NONE => ()))
            | Ty.Tuple ts => List.app collect ts
            | Ty.Arrow (a, b) => (collect a; collect b)
@@ -262,13 +263,13 @@ struct
         let val (name, arity) = valOf (IntMap.find (!tycons, stamp))
         in
           case Ty.datatypeOf stamp of
-            SOME {params, cons} =>
+            SOME (info as {params, ...}) =>
               let
                 val ps = String.concatWith " " (List.map gen params)
                 fun con (tag, cname, arg) =
                   " (" ^ Int.toString tag ^ " \"" ^ String.toString cname ^ "\""
                   ^ (case arg of SOME a => " : " ^ ty a | NONE => "") ^ ")"
-              in nl 0; emit ("(datatype " ^ name ^ " (" ^ ps ^ ")" ^ String.concat (List.map con cons) ^ ")") end
+              in nl 0; emit ("(datatype " ^ name ^ " (" ^ ps ^ ")" ^ String.concat (List.map con (Ty.consOf info)) ^ ")") end
           | NONE => (nl 0; emit ("(abstract " ^ name ^ " " ^ Int.toString arity ^ ")"))
         end
     in
@@ -407,6 +408,16 @@ struct
           NUM s => (case Int.fromString s of SOME i => i | NONE => fail "a number")
         | _ => fail "a number"
       fun str () = case next () of STR s => s | _ => fail "a string"
+      (* a constructor's tag, of one with an argument (boxed) or not: one
+         the loaders take, whatever front end numbered it (big-adts D10:
+         rhc numbers in the declaration's order) *)
+      fun tagUpTo (most : int, what : string) : int =
+        let val t = int ()
+        in
+          if t >= 0 andalso t <= most then t
+          else raise Syntax ("expected a tag of " ^ what ^ ", 0 to " ^ Int.toString most ^ ", not " ^ Int.toString t ^ where' ())
+        end
+      fun boxedTag () = tagUpTo (Types.maxBoxedTag, "a constructor with an argument")
 
       (* names to stamps *)
       val names : int StringMap.map ref = ref StringMap.empty
@@ -606,7 +617,9 @@ struct
         | LP =>
             (case next () of
                RP => Unit
-             | ID "con0" => let val tag = int () val () = eat COLON val t = valueTy () in eat RP; Con0 (tag, t) end
+             | ID "con0" =>
+                 let val tag = tagUpTo (Types.maxImmediateTag, "a nullary constructor") val () = eat COLON val t = valueTy ()
+                 in eat RP; Con0 (tag, t) end
              | t =>
                  let
                    val c = case t of
@@ -637,8 +650,8 @@ struct
                       let val p = id () val xs = atomsUntil COLON val () = eat COLON in Prim (p, valueTy (), xs) end
                   | "tuple" => Tuple (atomsUntil RP)
                   | "select" => let val i = int () in Select (i, atom ()) end
-                  | "con" => let val tag = int () val a = atom () val () = eat COLON in Con (tag, valueTy (), a) end
-                  | "decon" => let val tag = int () val a = atom () val () = eat COLON in Decon (tag, valueTy (), a) end
+                  | "con" => let val tag = boxedTag () val a = atom () val () = eat COLON in Con (tag, valueTy (), a) end
+                  | "decon" => let val tag = boxedTag () val a = atom () val () = eat COLON in Decon (tag, valueTy (), a) end
                   | "tag" => ConTag (atom ())
                   | "newexn" => NewExn (str ())
                   | "builtinexn" => BuiltinExn (int ())
@@ -737,16 +750,18 @@ struct
               fun params acc = if peek () = SOME RP then (eat RP; List.rev acc) else params (tyvar () :: acc)
               val ps = params []
               val stamp = case StringMap.find (!tycons, n) of SOME (stamp, _, _) => stamp | NONE => fail "a declared type"
-              fun cons acc =
+              (* by tag from 0, as Ty keeps them *)
+              fun cons (i, acc) =
                 if peek () = SOME RP then (eat RP; List.rev acc)
                 else
                   let
                     val () = eat LP
                     val tag = int ()
+                    val () = if tag = i then () else fail ("the constructor of tag " ^ Int.toString i)
                     val cname = str ()
                     val arg = if peek () = SOME COLON then (eat COLON; SOME (valueTy ())) else NONE
-                  in eat RP; cons ((tag, cname, arg) :: acc) end
-            in Ty.bindDatatypeDirect (stamp, {params = ps, cons = cons []}); top acc end
+                  in eat RP; cons (i + 1, (tag, cname, arg) :: acc) end
+            in Ty.bindDatatypeDirect (stamp, {params = ps, cons = cons (0, [])}); top acc end
         | (SOME LP, SOME (ID "abstract")) =>
             let val () = (eat LP; ignore (next ())) val _ = id () val _ = int ()
             in eat RP; top acc end

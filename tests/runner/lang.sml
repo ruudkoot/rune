@@ -135,6 +135,18 @@ struct
      way ("register-gcbits-stress", "register", "bin/runevm-gcbits --jit=all --gc-stress " ^ gcStress, "test-heap"),
      way ("register-cards", "register", "bin/runevm-cards", "test-heap"),
      way ("register-verify", "register", "bin/runevm" ^ small, "test-heap"),
+     (* the length escape at 2 MiB (Makefile, bin/runevm-escape; the lifting-limits roadmap's M6): every engine
+        and collector, an object of 2^21 elements or bytes or more taking the escape (rt.size_escape) *)
+     way ("register-escape", "register", "bin/runevm-escape", "test-heap"),
+     way ("register-escape-interp", "register", "bin/runevm-escape --jit=off", "test-heap"),
+     way ("register-escape-jit", "register", "bin/runevm-escape --jit=all --jit-tier=2 --deopt-stress=97", "test-heap"),
+     {name = "register-escape-nursery0", compiler = "register", vm = "bin/runevm-escape --nursery 0", tag = "test-heap",
+      skip = SOME "tests/escape-skip.txt"},
+     way ("register-escape-low-pause", "register", "bin/runevm-escape --gc low-pause" ^ small, "test-heap"),
+     way ("register-escape-mark", "register", "bin/runevm-escape --old-space mark", "test-heap"),
+     way ("register-escape-segfit", "register", "bin/runevm-escape --old-space segfit", "test-heap"),
+     way ("register-escape-compact", "register", "bin/runevm-escape --gc throughput --gc-compact" ^ small, "test-heap"),
+     way ("stack-escape", stackCompiler, "bin/runevm-stack-escape", "test-heap"),
      way ("register-gc-throughput", "register", "bin/runevm --gc throughput" ^ small, "test-gc"),
      way ("register-gc-low-pause", "register", "bin/runevm --gc low-pause" ^ small, "test-gc"),
      way ("gc-throughput", stackCompiler, "bin/runevm-stack --gc throughput" ^ small, "test-gc"),

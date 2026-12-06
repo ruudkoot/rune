@@ -45,9 +45,10 @@ infinitely many leading ones and `notb i` is `~(i + 1)`.
 > magnitude, with indexed 30-bit scratch digits (15-bit on narrow hosts)
 > that storage primitives pack and unpack, or GMP's where it is selected.
 > Every path enforces a finite operational magnitude budget (134217728 bits
-> by default), with a runtime-limit failure rather than [`Overflow`](../sig/GENERAL.md#exn-overflow) when it
-> is exceeded. The budget is configurable and does not change
-> `precision = NONE`. Normalization checks the machine boundary without
+> by default, `runevm --intinf-max-bits`): an operation that would make a
+> number past it raises [`Size`](../sig/GENERAL.md#exn-size) before it makes anything, not [`Overflow`](../sig/GENERAL.md#exn-overflow),
+> since there is no precision. The budget is configurable and does not
+> change `precision = NONE`. Normalization checks the machine boundary without
 > raising an exception. The SML paths reuse private scratch digits for bit
 > operations and right shifts, returning small results without packing
 > them first. Positive OR/XOR with a small operand visits only low bytes.

@@ -37,6 +37,22 @@ struct
 
   fun signalGroup (pid, s) = (Subprocess.kill (pid, s); true) handle OS.SysErr _ => false
 
+  (* A child's address space: 16 GiB, so that a test that grows without
+     end stops there rather than taking the machine's memory, and every
+     process it starts with it (a soft limit, which a child may lower but
+     not raise past). None for a sanitizer's job, which reserves terabytes
+     for its shadow memory: one whose program, arguments or environment
+     name a sanitizer (asan, msan, tsan, -fsanitize) -- the ways and jobs
+     of tests/runner say so in their arguments. None too where an int
+     cannot hold it (a host's 32-bit int), as nothing spawns there. *)
+  fun sanitizer (c : command) =
+    List.exists (fn s => List.exists (fn w => String.isSubstring w s) ["asan", "msan", "tsan", "sanitize"])
+                (#program c :: #args c @ #env c)
+  fun addressSpace (c : command) =
+    case Int.precision of
+      SOME p => if p > 40 andalso not (sanitizer c) then SOME (16 * 1024 * 1024 * 1024) else NONE
+    | NONE => if sanitizer c then NONE else SOME (16 * 1024 * 1024 * 1024)
+
   fun start (c : command) =
     let
       val i = openIn (#stdin c)
@@ -46,8 +62,8 @@ struct
         Subprocess.spawn {program = #program c, args = #args c, env = SOME (#env c), search = false,
                           dir = SOME (#dir c), stdin = SOME (number i), stdout = SOME (number out),
                           stderr = SOME (number err), group = true,
-                          limits = {addressSpace = NONE, cpuTime = NONE, fileSize = if #cap c > 0 then SOME (#cap c) else NONE,
-                                    core = SOME 0}}
+                          limits = {addressSpace = addressSpace c, cpuTime = NONE,
+                                    fileSize = if #cap c > 0 then SOME (#cap c) else NONE, core = SOME 0}}
         handle e => (Posix.IO.close i; Posix.IO.close out; Posix.IO.close err; raise e)
     in
       Posix.IO.close i; Posix.IO.close out; Posix.IO.close err; pid

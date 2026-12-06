@@ -67,6 +67,7 @@ fi
 
 bindir=$destdir$prefix/bin
 libdir=$destdir$prefix/lib/rune
+rhclibdir=$destdir$prefix/lib/rhc
 mandir=$destdir$prefix/share/man/man1
 bashdir=$destdir$prefix/share/bash-completion/completions
 zshdir=$destdir$prefix/share/zsh/site-functions
@@ -81,9 +82,12 @@ if [ "$uninstall" = 1 ]; then
         "$bindir/runeopt" "$bindir/runeopt-mlton" "$bindir/runeopt-smlnj-legacy" \
         "$bindir/runeopt-smlnj-dev" "$bindir/runeopt-polyml" "$bindir/runeopt-mlkit" \
         "$bindir/runeffi" "$bindir/runeffi-mlton" "$bindir/runeffi-polyml" \
+        "$bindir/rhc" \
         "$bindir/rune-repl" "$bindir/rune-dap" "$bindir/rune-kernel"
   [ -d "$libdir" ] && chmod -R u+w "$libdir"   # the frozen Basis is read-only
   rm -rf "$libdir"
+  [ -d "$rhclibdir" ] && chmod -R u+w "$rhclibdir"
+  rm -rf "$rhclibdir"
   rm -f "$mandir/rune.1" "$mandir/runevm-stack.1" "$mandir/runevm.1" "$mandir/runedoc.1" "$mandir/runeopt.1"
   rm -f "$bashdir/rune" "$bashdir/runedoc" "$bashdir/runeopt"
   rm -f "$zshdir/_rune" "$zshdir/_runevm" "$zshdir/_runedoc" "$zshdir/_runeopt"
@@ -223,6 +227,39 @@ for ffi_host in mlton polyml; do
   fi
 done
 
+# rhc, the Haskell 98 compiler, when it is built (make rhc), with its
+# Haskell 98 library and precompiled snapshot.
+rhc=""
+if [ -e "$root/bin/rhc.rbc" ] && [ -e "$root/share/rhc/haskell98/Prelude.hs" ]; then
+  [ -d "$rhclibdir" ] && chmod -R u+w "$rhclibdir"
+  rm -rf "$rhclibdir"
+  mkdir -p "$rhclibdir"
+  copy "$root/bin/rhc.rbc" "$rhclibdir/rhc.rbc" 644
+  (cd "$root/share/rhc" && find . ! -path . \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f ! -name '.*' ! -name '*.rbc' ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+    mkdir -p "$(dirname "$rhclibdir/$f")"
+    copy "$root/share/rhc/$f" "$rhclibdir/$f" 644
+  done
+  if [ -d "$root/bin/rhc.layer" ]; then
+    for cfg in "$root/bin/rhc.layer"/*; do
+      [ -d "$cfg" ] && [ ! -L "$cfg" ] || continue
+      name=${cfg##*/}
+      case "$name" in memo|steps|.*) continue ;; esac
+      (cd "$cfg" && find . -type f ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+        mkdir -p "$(dirname "$rhclibdir/rhc.layer/$name/$f")"
+        copy "$cfg/$f" "$rhclibdir/rhc.layer/$name/$f" 444
+      done
+    done
+  fi
+  printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
+    'if [ -d "$d/../lib/rhc/rhc.layer" ]; then' \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" --snapshot \"\$d/../lib/rhc/rhc.layer\" \"\$@\"" \
+    'fi' \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" \"\$@\"" \
+    > "$bindir/rhc"
+  chmod 755 "$bindir/rhc"
+  rhc=rhc
+fi
+
 # runedoc, when it is built: the same kind of build as rune.
 doc=""
 if [ -z "$host" ]; then
@@ -304,9 +341,9 @@ fi
 # build files and its sources, which may be in a subdirectory
 # (lib/test/property/basis/sized/int8.sml), and its README. Its index is
 # derived from them where it is compiled (docs/build.md), so no list says which
-for build in $(cd "$root/lib" && find . -name library.build | sort); do
+for build in $(cd "$root/lib" && find . ! -path . \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -name library.build -print | sort); do
   l=$(dirname "$build" | sed 's|^\./||')
-  for f in $(cd "$root/lib/$l" && find . -type f \( -name '*.sml' -o -name '*.build' \) | sed 's|^\./||' | sort); do
+  (cd "$root/lib/$l" && find . ! -path . \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f \( -name '*.sml' -o -name '*.build' \) ! -name '.*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
     mkdir -p "$(dirname "$libdir/$l/$f")"
     copy "$root/lib/$l/$f" "$libdir/$l/$f" 644
   done
@@ -326,9 +363,11 @@ fi
 # shims and declaration provenance, which are no library's sources.
 for generated in ffi/sdl ffi/win32/generated; do
   if [ -d "$root/lib/$generated" ]; then
-    parent=$(dirname "$generated")
-    mkdir -p "$libdir/$parent"
-    cp -R "$root/lib/$generated" "$libdir/$parent/"
+    rm -rf "$libdir/$generated"
+    (cd "$root/lib/$generated" && find . ! -path . \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f ! -name '.*' ! -name '*.rbc' ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+      mkdir -p "$(dirname "$libdir/$generated/$f")"
+      copy "$root/lib/$generated/$f" "$libdir/$generated/$f" 644
+    done
   fi
 done
 
@@ -337,7 +376,10 @@ done
 # dependencies and are never opened by installing the library sources.
 if [ -e "$root/bin/runeffi.rbc" ]; then
   rm -rf "$libdir/ffi-assets"
-  cp -R "$root/ffi" "$libdir/ffi-assets"
+  (cd "$root/ffi" && find . ! -path . \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f ! -name '.*' ! -name '*.rbc' ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+    mkdir -p "$(dirname "$libdir/ffi-assets/$f")"
+    copy "$root/ffi/$f" "$libdir/ffi-assets/$f" 644
+  done
 fi
 
 manpage rune
@@ -357,7 +399,7 @@ if [ -n "$opt" ]; then
   copy "$root/share/completions/_runeopt" "$zshdir/_runeopt" 644
 fi
 
-echo "installed $installed${doc:+, runedoc}${opt:+, runeopt}${repl:+, $repl}, runevm and runevm-stack in $prefix/bin, the basis library in $prefix/lib/rune"
+echo "installed $installed${doc:+, runedoc}${opt:+, runeopt}${rhc:+, rhc}${repl:+, $repl}, runevm and runevm-stack in $prefix/bin, the basis library in $prefix/lib/rune"
 if sml=$(sml_for_host "$host"); then
   echo "note: rune-$host runs with $sml"
 fi

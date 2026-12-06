@@ -41,7 +41,9 @@
      the collector, a raise, a primitive, a handler pushed, a fatal error
      -- and RELOAD() after whatever may have changed them, or moved the
      stack; ROOM(top, fn), room for a frame of fn at top, which may move
-     the stack too; HEADER(top, pc, closure), the header of a frame whose
+     the stack too, and raises a limit the program catches that the room
+     passed (LIMIT_AT_CALL(), the same after a tail call's own growth);
+     HEADER(top, pc, closure), the header of a frame whose
      registers begin at top (docs/plans/native-frames.md, M4: the caller's
      function and the pc of the RESULT it returns to, the closure, and the
      interpreter's return word), and CLOSURE(), the slot of the running
@@ -52,8 +54,10 @@
      f's native code at pc where it has some, RAISED(), on after a raise, into the handler's native
      code where it has some, BACKWARD(t), a loop's jump back, counted and
      gone on in the function's code where it has some, POLL(len), the
-     user's interrupt raised here where one waits (VM.interrupt), at a jump
-     back and a call, before either does anything -- or, where the debugger
+     user's interrupt raised here where one waits (VM.interrupt), at a call
+     before it does anything, and a limit the program catches that waits
+     (vm_limit_due), POLL_BACK(len) the same at a jump back but for the
+     limits -- or, where the debugger
      makes it a pause (runtime/debug.c), the instruction, len bytes back,
      left to the debug loop -- RESUME_NATIVE(f, pc),
      on in function f's code at pc where a run begins there,
@@ -403,7 +407,7 @@ struct
      rinst ("JUMP", [("o", K Label)], Jump, "Jump to absolute code offset o.")
        ["/* a jump back is a loop's: a poll, counted, and where the",
         "   function has code, gone on in it (M6) */",
-        "if ((uint32_t)a < pc) { POLL(5); BACKWARD((uint32_t)a); }",
+        "if ((uint32_t)a < pc) { POLL_BACK(5); BACKWARD((uint32_t)a); }",
         "pc = (uint32_t)a;"],
      rinst ("JUMPIF", [("s", Reads (Is RCon0)), ("o", K Label)], Branch, "Jump to o if register s holds true.")
        ["Value v = R(a);",
@@ -467,7 +471,7 @@ struct
            "size_t top = vm->fp;",
            "size_t need = (size_t)(sp - vm->stack) + n;",
            "if (top + fn->nlocals + fn->maxstack > need) need = top + fn->nlocals + fn->maxstack;",
-           "if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); }",
+           "if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); LIMIT_AT_CALL(); }",
            "/* the arguments above the frame first, since they are its registers */",
            "Value *tmp = sp;",
            "for (uint32_t i = 0; i < n; i++) tmp[i] = R(LIST(i));",
@@ -620,7 +624,7 @@ struct
            "size_t top = vm->fp;",
            "size_t need = (size_t)(sp - vm->stack) + n;",
            "if (top + fn->nlocals + fn->maxstack > need) need = top + fn->nlocals + fn->maxstack;",
-           "if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); c = val_ptr(R(a)); }",
+           "if (need > vm->stack_cap) { SYNC(); vm_grow_stack(vm, need); RELOAD(); c = val_ptr(R(a)); LIMIT_AT_CALL(); }",
            "/* the arguments above the frame first, since they are its registers */",
            "Value *tmp = sp;",
            "for (uint32_t i = 0; i < n; i++) tmp[i] = R(LIST(i));",
@@ -631,7 +635,36 @@ struct
            "CLOSURE() = mk_ptr(c);",
            "vm->func = (uint32_t)fidx;",
            "ENTER(slot, fn);",
-           "HANDOVER((uint32_t)fidx);"])]
+           "HANDOVER((uint32_t)fidx);"]),
+     (* A switch on an int or a char (big-adts M9): a dense run of a match's
+        constants, from the constant b, through the table of n JUMPs after
+        it; a value below b, or n or more above it, goes past them. *)
+     ordered [Table ("n", "JUMP")]
+       (rinst ("SWITCHINT", [("s", Reads any), ("n", K Count), ("b", K Immediate)], Switch,
+               "Jump to the target of the JUMP of the int or char in register s less b among the n that follow, or past them.")
+          ["/* the JUMPs are a table, which the loader has checked; each is",
+           "   5 bytes, its target after its opcode; a value below b is far",
+           "   above n, unsigned */",
+           "Value v = R(a);",
+           "if (!val_is(v, T_INT)) FATAL(\"SWITCHINT on non-int\");",
+           "uint64_t i = (uint64_t)val_int(v) - (uint64_t)(int64_t)c;",
+           "if (i < (uint64_t)(uint32_t)b) pc = (uint32_t)read_i32(code + pc + 5 * (uint32_t)i + 1);",
+           "else pc += 5 * (uint32_t)b;"]),
+     (* A switch on a word (big-adts F3): a dense run of a match's word
+        constants, from the constant b, through the table of n JUMPs after
+        it; a word below b, or n or more above it, unsigned, goes past
+        them. *)
+     ordered [Table ("n", "JUMP")]
+       (rinst ("SWITCHWORD", [("s", Reads any), ("n", K Count), ("b", K Immediate)], Switch,
+               "Jump to the target of the JUMP of the word in register s less b, unsigned, among the n that follow, or past them.")
+          ["/* the JUMPs are a table, which the loader has checked; each is",
+           "   5 bytes, its target after its opcode; a word below b is far",
+           "   above n */",
+           "Value v = R(a);",
+           "if (!val_is(v, T_WORD)) FATAL(\"SWITCHWORD on non-word\");",
+           "uint64_t i = val_word(v) - (uint64_t)(int64_t)c;",
+           "if (i < (uint64_t)(uint32_t)b) pc = (uint32_t)read_i32(code + pc + 5 * (uint32_t)i + 1);",
+           "else pc += 5 * (uint32_t)b;"])]
 
   (* ---- questions about the description ---- *)
 

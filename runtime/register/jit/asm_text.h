@@ -10,7 +10,9 @@
 
    What the text says by name rather than number: a field of the VM
    (VM_HEAP_USED and the rest of runtime/native/native_offsets.h), a field of an object
-   (OBJ_KIND, OBJ_CONTAG, OBJ_LEN, OBJ_FIELDS+k), a kind the generator has
+   (OBJ_KIND, OBJ_CONTAG, OBJ_LEN, OBJ_FIELDS+k), a field of a chunk's header
+   where the macro-assembler has said a register holds a chunk (tx_chunk:
+   CHUNK_CARDS_AT and the rest, for the barrier), a kind the generator has
    named (tx_kind_name), and the holes: a frame slot the generator marked
    (tx_slot: the slot's word at [r14 + sizeof(Value) k] prints as {name}), a
    register it marked (tx_reg: prints as {name}), a label it named. The
@@ -40,6 +42,7 @@ typedef struct AsmText {
     int nregs;
     struct { int value; const char *name; } kinds[16];
     int nkinds;
+    int chunk_reg;      /* the register that holds a chunk, plus 1 (tx_chunk); 0: none */
 } AsmText;
 
 void tx_slot(AsmText *a, int32_t index, const char *name);   /* frame slot index renders as {name}; a name beginning with * is the whole operand */
@@ -47,5 +50,6 @@ void tx_reg(AsmText *a, int reg, const char *name);          /* the general regi
 void tx_kind_name(AsmText *a, int value, const char *name);  /* an immediate in a kind context */
 void tx_clear(AsmText *a);                                   /* the lines dropped; the holes and names kept */
 void tx_label_name(AsmTextLabel *l, const char *name);
+void tx_chunk(AsmText *a, int reg);                          /* [reg + disp] renders as a field of a chunk's header until tx_chunk(a, -1) */
 
 #endif

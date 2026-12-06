@@ -58,8 +58,9 @@ What the runs have shown (2026-10-09):
   value of the wrong type. Fixed in `runtime/register/jit/masm.c`
   (`may_move`), with the test of `make test-int64`.
 * **Rune's limits.** The signature `BASIS_EXTRA` of MLton's library, one
-  declaration, needs some 21 million steps of type inference, which is
-  why the default of `--type-work` became 50 million.
+  declaration, needed some 21 million steps of type inference, which is
+  why the default of `--type-work` became 50 million; since performance M2
+  it needs 130,740 (`docs/plans/lifting-limits.md`, E3).
 * **The host's compiler, not its library.** A check that fails natively
   and passes here fails because of the host's compiler or runtime: SML/NJ's
   match of an exception value under another name of the exception

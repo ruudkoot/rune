@@ -41,9 +41,9 @@ int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
     vm->callback_frame = vm_frame_id(vm);
     int status = vm->callback_loop(vm);
     Value result = vm->callback_result;
-    int ok = status == 3 && vm->hp == old_hp && val_is_ptr(result) && obj_kind(val_ptr(result)) == K_STRING && obj_len(val_ptr(result)) <= capacity;
+    int ok = status == 3 && vm->hp == old_hp && val_is_ptr(result) && obj_kind(val_ptr(result)) == K_STRING && obj_length(val_ptr(result)) <= capacity;
     if (ok) {
-        *written = obj_len(val_ptr(result));
+        *written = obj_length(val_ptr(result));
         memcpy(output, obj_bytes(val_ptr(result)), *written);
     }
     vm_frame_drop(vm);

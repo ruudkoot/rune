@@ -4,8 +4,9 @@
    Core's interpreter (`bin/rhc --lint=3 FILE`, as hs/core runs `--read-core
    FILE`), and compiled through Mid to the VM (`bin/rhc --lint=2 FILE -o
    OUT`, bin/runevm OUT), each with the program's .stdin, the VM with its
-   .vmargs; a program of one file interpreted as a copy named prog.hs, so
-   that getProgName is prog both ways. What the VM prints
+   .vmargs and the interpreter with the depth they give (HsLang.depthOf);
+   a program of one file interpreted as a copy named prog.hs, so that
+   getProgName is prog both ways. What the VM prints
    is what the interpreter printed, and it ends as the interpreter did: a
    status of 0, or every bottom one bottom, a status other than 0. A program
    the interpreter alone can run says so on a line `-- vm: no: REASON`
@@ -35,9 +36,6 @@ struct
   val interpreterOnly = marked "-- vm: no: "
   val vmOnly = marked "-- interp: no: "
   fun stdinOf (p : Lang.program) = if exists (#base p ^ ".stdin") then fromRoot (#base p ^ ".stdin") else ""
-  (* the VM's options, the program's .vmargs (Lang's header) *)
-  fun vmargsOf (p : Lang.program) =
-    if exists (#base p ^ ".vmargs") then String.tokens Char.isSpace (read (#base p ^ ".vmargs")) else []
 
   fun copyBytes (a, b) =
     let val i = BinIO.openIn a
@@ -62,8 +60,8 @@ struct
             if String.isPrefix (#base p ^ "/") (#src p) then src
             else let val copy = f ("prog" ^ (if String.isSuffix ".lhs" src then ".lhs" else ".hs"))
                  in write (copy, read src); copy end
-          val ic = exec {cmd = [fromRoot rhc, "--lint=3", isrc], dir = SOME work, stdin = stdinOf p, stdout = f "interp.out",
-                         stderr = f "interp.err", timeout = 600}
+          val ic = exec {cmd = [fromRoot rhc, "--lint=3"] @ HsLang.depthOf p @ [isrc], dir = SOME work, stdin = stdinOf p,
+                         stdout = f "interp.out", stderr = f "interp.err", timeout = 600}
           (* compiled once (the lead's ruling 52): the bytecode
              hs/compile/register/NAME made in this run, the same program,
              target and options (bin/rhc at RUNE_LINT=2, no .cargs), where
@@ -77,7 +75,7 @@ struct
           if cc <> 0 then say ("FAIL " ^ #name p ^ ": rhc does not compile it for the VM: " ^ firstNonEmpty (f "c.err") ^ "\n")
           else
             let
-              val vc = exec {cmd = [fromRoot "bin/runevm"] @ vmargsOf p @ [f "prog.rbc"], dir = SOME work, stdin = stdinOf p, stdout = f "vm.out",
+              val vc = exec {cmd = [fromRoot "bin/runevm"] @ HsLang.vmargsOf p @ [f "prog.rbc"], dir = SOME work, stdin = stdinOf p, stdout = f "vm.out",
                              stderr = f "vm.err", timeout = 600}
               fun ends c = if c = 0 then "a value" else "a bottom"
             in

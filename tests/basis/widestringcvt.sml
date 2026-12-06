@@ -25,14 +25,20 @@ struct
                 fn () => ords (WideStringCvt.padLeft (w lambda) 1 (wide [65, 66])))
   val () = eqL ("WideStringCvt.padLeft/negative-width", [65],
                 fn () => ords (WideStringCvt.padLeft (w lambda) ~1 (wide [65])))
-  val () = T.raises ("WideStringCvt.padLeft/Size", T.isSize,
-                     fn () => WideStringCvt.padLeft (w 65) (valOf Int.maxInt) (wide []))
+  (* Size past WideString.maxSize, where an int is past it: on a host whose maxSize is Int.maxInt (MLton's, which
+     the xc1 configuration gives the library: tests/basis/host/rune-prim.sml, rt_max_length) there is none, and
+     padding to Int.maxInt would make the string *)
+  val aboveMaxSize = case Int.maxInt of SOME m => WideString.maxSize < m | NONE => true
+  val () = if not aboveMaxSize then ()
+           else T.raises ("WideStringCvt.padLeft/Size", T.isSize,
+                          fn () => WideStringCvt.padLeft (w 65) (valOf Int.maxInt) (wide []))
   val () = eqL ("WideStringCvt.padRight/pads-on-the-right", [smile, 46, 46],
                 fn () => ords (WideStringCvt.padRight (w 46) 3 (wide [smile])))
   val () = eqL ("WideStringCvt.padRight/long-enough", [65, 66],
                 fn () => ords (WideStringCvt.padRight (w 46) 2 (wide [65, 66])))
-  val () = T.raises ("WideStringCvt.padRight/Size", T.isSize,
-                     fn () => WideStringCvt.padRight (w 65) (valOf Int.maxInt) (wide []))
+  val () = if not aboveMaxSize then ()
+           else T.raises ("WideStringCvt.padRight/Size", T.isSize,
+                          fn () => WideStringCvt.padRight (w 65) (valOf Int.maxInt) (wide []))
   val () = eqLP ("WideStringCvt.splitl/a-prefix-and-the-rest", ([lambda, lambda], [65, lambda]),
                  fn () => let val (s, rest) = WideStringCvt.splitl isLambda listRd (List.map w [lambda, lambda, 65, lambda])
                           in (ords s, List.map WideChar.ord rest) end)

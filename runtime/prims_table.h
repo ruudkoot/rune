@@ -441,21 +441,24 @@ enum Prim {
   PRIM_thunk_self_update = 435,
   PRIM_any_check = 436,
   PRIM_thunk_selector = 437,
-  PRIM_int_add_wrap = 438,
-  PRIM_int_sub_wrap = 439,
-  PRIM_int_mul_wrap = 440,
-  PRIM_int_neg_wrap = 441,
-  PRIM_int_abs_wrap = 442,
-  PRIM_int_quot_wrap = 443,
-  PRIM_int_div_wrap = 444,
-  PRIM_intinf_to_int_wrap = 445,
-  PRIM_int_andb = 446,
-  PRIM_int_orb = 447,
-  PRIM_int_xorb = 448,
-  PRIM_int_notb = 449,
-  PRIM_int_lsl = 450,
-  PRIM_int_lsr = 451,
-  PRIM_int_asr = 452,
+  PRIM_rt_limit_stack = 438,
+  PRIM_rt_limit_heap = 439,
+  PRIM_rt_max_length = 440,
+  PRIM_int_add_wrap = 441,
+  PRIM_int_sub_wrap = 442,
+  PRIM_int_mul_wrap = 443,
+  PRIM_int_neg_wrap = 444,
+  PRIM_int_abs_wrap = 445,
+  PRIM_int_quot_wrap = 446,
+  PRIM_int_div_wrap = 447,
+  PRIM_intinf_to_int_wrap = 448,
+  PRIM_int_andb = 449,
+  PRIM_int_orb = 450,
+  PRIM_int_xorb = 451,
+  PRIM_int_notb = 452,
+  PRIM_int_lsl = 453,
+  PRIM_int_lsr = 454,
+  PRIM_int_asr = 455,
   PRIM__COUNT
 };
 
@@ -898,6 +901,9 @@ static const char *const prim_names[] = {
   "thunk_self_update",
   "any_check",
   "thunk_selector",
+  "rt_limit_stack",
+  "rt_limit_heap",
+  "rt_max_length",
   "int_add_wrap",
   "int_sub_wrap",
   "int_mul_wrap",
@@ -1354,6 +1360,9 @@ static const unsigned char prim_arity[] = {
   1,
   1,
   3,
+  1,
+  2,
+  1,
   2,
   2,
   2,
@@ -1813,6 +1822,9 @@ static const unsigned char prim_result[] = {
   8,
   0,
   8,
+  5,
+  5,
+  1,
   1,
   1,
   1,
@@ -2269,6 +2281,9 @@ static const unsigned char prim_result[] = {
   X(thunk_self_update) \
   X(any_check) \
   X(thunk_selector) \
+  X(rt_limit_stack) \
+  X(rt_limit_heap) \
+  X(rt_max_length) \
   X(int_add_wrap) \
   X(int_sub_wrap) \
   X(int_mul_wrap) \
