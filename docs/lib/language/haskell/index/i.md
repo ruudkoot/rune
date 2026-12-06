@@ -36,6 +36,7 @@
 - `integerLit` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-integerlit)
 - `interface` (type): [HS_DESUGAR](../sig/HS_DESUGAR.md#type-interface)
 - `interface` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-interface)
+- `intWrapping` (val): [CORE_PRIM](../sig/CORE_PRIM.md#val-intwrapping)
 - `IOError` (exn): [CORE_PRIM_FAMILY](../sig/CORE_PRIM_FAMILY.md#exn-ioerror)
 - `ioTy` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-ioty)
 - `isEval` (val): [CORE](../sig/CORE.md#val-iseval)

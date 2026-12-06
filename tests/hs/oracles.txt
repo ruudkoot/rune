@@ -273,10 +273,8 @@ nhc98 | hs/lang/std.sign.abs_ieee::run | SPEC-AMBIGUOUS | diff: R78: implementat
 mhs | hs/lang/std.sign.abs_ieee::run | SPEC-AMBIGUOUS | diff: R78: implementation-defined (D53): MicroHs keeps the sign in abs (-0.0) and its signum of NaN is no NaN
 hugs | hs/lang/std.enum.strict.int_forced::run | SPEC-AMBIGUOUS | diff: R80: implementation-defined (D53): Hugs's [undefined ..] at Int is lazy in its argument
 nhc98 | hs/lang/std.enum.strict.int_forced::run | SPEC-AMBIGUOUS | diff: R80: implementation-defined (D53): nhc98's [undefined ..] at Int is lazy in its argument
-ghc | hs/lang/std.enum.bounded.fromenum_wide::run | SPEC-AMBIGUOUS | diff: R81: implementation-defined (D53): GHC's fromInteger to Int wraps, where rhc's checked primitive is an error
 nhc98 | hs/lang/std.enum.bounded.fromenum_wide::run | SPEC-AMBIGUOUS | diff: R81: implementation-defined (D53): nhc98's fromInteger to Int wraps
 mhs | hs/lang/std.enum.bounded.fromenum_wide::run | SPEC-AMBIGUOUS | diff: R81: implementation-defined (D53): MicroHs's fromInteger to Int wraps
-ghc | hs/lang/pre.r.default.enumfrom_wide::run | SPEC-AMBIGUOUS | diff: R81: implementation-defined (D53): GHC wraps fromEnum past Int
 nhc98 | hs/lang/pre.r.default.enumfrom_wide::run | SPEC-AMBIGUOUS | diff: R81: implementation-defined (D53): nhc98's default enumFrom keeps the Integer
 mhs | hs/lang/pre.r.default.enumfrom_wide::run | SPEC-AMBIGUOUS | diff: R81: implementation-defined (D53): MicroHs wraps fromEnum past Int
 ghc | hs/lang/pre.r.lex.limits_hex::run | HOST-BUG | diff: R82: GHC's lex and read take 0x10 as one number, where the Report's lex reads 0 and leaves x10
