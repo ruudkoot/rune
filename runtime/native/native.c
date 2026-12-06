@@ -310,6 +310,8 @@ void native_fatal(VM *vm, int what, int32_t a) {
     case 14: vm_fatal(vm, "expected %s", "constructor with fields"); break;
     case 15: vm_fatal(vm, "constructor field %d out of range", a); break;
     case 16: vm_fatal(vm, "FIELD of a constructor of tag %d where %d is wanted", a >> 16, a & 0xffff); break;
+    case 17: vm_fatal(vm, "SWITCHINT on non-int"); break;
+    case 18: vm_fatal(vm, "SWITCHWORD on non-word"); break;
     default: vm_fatal(vm, "unknown check %d", what);
     }
 }
@@ -500,6 +502,9 @@ int main(int argc, char **argv) {
             vm->progname = n;
         }
         vm->gc_verify = o.gc_verify;
+        /* --count is the command line's on a restore, as runevm's
+           (runtime/main.c); a fork's child keeps its parent's */
+        if (!child) vm->count = o.count;
         if (o.gc_log && !child) heap_log_open(vm, o.gc_log);
         vm->callback_loop = vm_callback_loop;
         rune_enter(vm, code);

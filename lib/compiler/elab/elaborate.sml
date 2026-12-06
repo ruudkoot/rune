@@ -131,6 +131,13 @@ struct
   val makesCode = ref true
   val () = CompilerState.cellRoot ("Elaborate.makesCode", makesCode)
 
+  (* Whether a top-level declaration that fails to elaborate is reported
+     (Error.report), undone and skipped, and the next one elaborated, so
+     that a compile reports every independent error before it fails; the
+     driver turns it on for the program, and the REPL will. *)
+  val recover = ref false
+  val () = CompilerState.cellRoot ("Elaborate.recover", recover)
+
   (* Dynamic modules (docs/units.md, Dynamic modules; the incremental
      roadmap's M9, D17 and D18): the fingerprint of a signature's ABI, which
      UnitBasis gives (the hash of UnitBasis.fpSigma) *)
@@ -242,6 +249,11 @@ struct
   fun deferCheck (f : unit -> unit) = if !reportMatches then pendingChecks := f :: !pendingChecks else ()
 
   fun err (sp, msg) = Error.error (sp, msg)
+  (* An error after which the declaration is elaborated all the same, so
+     that what it binds is bound and no use of it errs again: reported
+     where errors are (recover), and the compile fails once the front end
+     is done; else raised, as any error *)
+  fun errOn (sp, msg) = if !recover then Error.report (sp, msg) else err (sp, msg)
 
   fun unifyAt (sp, t1, t2, context) =
     Unify.unify (t1, t2)
@@ -1138,10 +1150,16 @@ struct
       fun argOf (Con {scheme, ...}) = (case prune scheme of TArrow (a, _) => SOME a | _ => NONE)
         | argOf _ = NONE
       fun pair (first, later) =
-        List.app (fn (n, v) =>
-                     case (List.find (fn (m, _) => m = n) first, argOf v) of
-                       (SOME (_, f), SOME b) => (case argOf f of SOME a => same (a, b) | NONE => ())
-                     | _ => ()) later
+        let
+          (* each name's first constructor in first *)
+          val byName = List.foldl (fn ((m, f), t) => if StringMap.member (t, m) then t else StringMap.insert (t, m, f))
+                                  StringMap.empty first
+        in
+          List.app (fn (n, v) =>
+                       case (StringMap.find (byName, n), argOf v) of
+                         (SOME f, SOME b) => (case argOf f of SOME a => same (a, b) | NONE => ())
+                       | _ => ()) later
+        end
       fun loop () = case !work of [] => () | p :: rest => (work := rest; pair p; loop ())
     in
       loop ();
@@ -1190,10 +1208,7 @@ struct
                                val cons = List.mapPartial (fn (n, Con {scheme, info}) =>
                                                                 SOME (#tag info, n, case prune scheme of TArrow (a, _) => SOME a | _ => NONE)
                                                             | _ => NONE) cs
-                               val sorted = List.foldl (fn (x as (t, _, _), acc) =>
-                                                          let fun ins [] = [x]
-                                                                | ins ((y as (u, _, _)) :: rest) = if t < u then x :: y :: rest else y :: ins rest
-                                                          in ins acc end) [] cons
+                               val sorted = Types.sortBy (fn ((t, _, _), (u, _, _)) => t < u) cons
                              in
                                if code then Ty.bindDatatype (#stamp c, {params = params, cons = sorted}) else ();
                                dataCons := IntMap.insert (!dataCons, #stamp c, cs)
@@ -1271,13 +1286,8 @@ struct
      name's realisation, realised *)
   fun instance (phi : realisation, c : tycon, c' : tycon) : unit =
     ((case IntMap.find (!Ty.datatypes, #stamp c) of
-        SOME {params, cons} =>
-          (Ty.extras := Ty.Unknown;
-           Ty.datatypes := IntMap.insert (!Ty.datatypes, #stamp c',
-                                          {params = params,
-                                           cons = List.map (fn (t, n, a) =>
-                                                               (t, n, Option.map (fn Ty.FromElab x => Ty.FromElab (realize (phi, x))
-                                                                                   | d => d) a)) cons});
+        SOME info =>
+          (Ty.bindInfo (#stamp c', Ty.mapArgs (fn Ty.FromElab x => Ty.FromElab (realize (phi, x)) | d => d) info);
            Ty.pinLayout (#stamp c', Ty.elabLayout (#stamp c)))
       | NONE =>
           (* all a static layer read alone says of how it lies *)
@@ -1320,9 +1330,7 @@ struct
                                     | _ => NONE)
                                | _ => NONE)
                           | _ => NONE) cs
-      fun byTag l = List.foldl (fn (x as (t, _), acc) =>
-                                  let fun ins [] = [x] | ins ((y as (u, _)) :: rest) = if t < u then x :: y :: rest else y :: ins rest
-                                  in ins acc end) [] l
+      fun byTag l = Types.sortBy (fn ((t, _), (u, _)) => t < u) l
       (* a datatype two specifications give (sharing a structure with a view
          of it) is the first's, in the order of the names, as specDatatypes
          enters it: the constructors the code's tables hold, one function
@@ -1377,9 +1385,7 @@ struct
       val ls = List.mapPartial (fn (_, Con {scheme, info}) =>
                                      SOME (#tag info, case prune scheme of TArrow (a, _) => Ty.shapeOf a | _ => NONE)
                                  | _ => NONE) cs
-      fun insert (x as (t, _), []) = [x]
-        | insert (x as (t, _), (y as (u, _)) :: rest) = if t < u then x :: y :: rest else y :: insert (x, rest)
-    in List.foldl insert [] ls end
+    in Types.sortBy (fn ((t, _), (u, _)) => t < u) ls end
   (* An implementation exported (_export) whose datatype the signature
      specifies lies as the specification says: a program compiled against
      the signature alone lays it out from what the specification's types
@@ -1428,13 +1434,13 @@ struct
     in go ("", spec, actual) end
 
   (* the open constructors of the bodies elaborated, by the stamp of the
-     parameter's datatype: what Translate and ToMid build and take apart
-     such a constructor by *)
-  val opened : openCon list IntMap.map ref = ref IntMap.empty
+     parameter's datatype, then by tag (the latest entered of a tag): what
+     Translate and ToMid build and take apart such a constructor by *)
+  val opened : openCon IntMap.map IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Elaborate.opened", opened)
   fun openAt (stamp : int, tag : int) : openCon option =
     case IntMap.find (!opened, stamp) of
-      SOME l => List.find (fn (o' : openCon) => #tag o' = tag) l
+      SOME byTag => IntMap.find (byTag, tag)
     | NONE => NONE
   fun hasOpen (stamp : int) : bool = IntMap.member (!opened, stamp)
   (* a constructor of the scheme given used: its body makes the functions
@@ -1475,24 +1481,40 @@ struct
          | NONE => [])
     | (l, _) => l
   fun descriptors (code : int, paramSig : SigMatch.sigma, phi : realisation, sp : Source.span) : desc list =
-    List.map (fn (c, tag, _) =>
-                case Option.mapPartial fcnIsName (IntMap.find (phi, #stamp c)) of
-                  SOME a =>
-                    (case openAt (#stamp a, tag) of
-                       SOME {desc, ...} => DescVar desc
-                     | NONE =>
-                         (case List.find (fn (t, _) => t = tag) (layoutAt (#stamp a)) of
-                            SOME (_, SOME n) =>
-                              if n > Ty.maxFlat then
-                                err (sp, "the argument lays out a constructor of " ^ #name c ^ " in "
-                                         ^ Int.toString n ^ " fields, more than the " ^ Int.toString Ty.maxFlat
-                                         ^ " a descriptor may give")
-                              else DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag}
-                          | _ => DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag}))
-                | _ => Error.bug ("a datatype of a parameter realised by no type name: " ^ #name c))
-             (case IntTable.find (!openMemo, code) of
-                SOME l => l
-              | NONE => let val l = openConstructors paramSig in IntTable.insert (!openMemo, code, l); l end)
+    let
+      (* each datatype's layout by tag (the first of a tag), made once for
+         the application rather than searched for each constructor *)
+      val layouts : int option IntMap.map IntMap.map ref = ref IntMap.empty
+      fun layoutOfTag (stamp : int, tag : int) : int option option =
+        let
+          val byTag =
+            case IntMap.find (!layouts, stamp) of
+              SOME byTag => byTag
+            | NONE =>
+                let val byTag = List.foldl (fn ((t, n), m) => if IntMap.member (m, t) then m else IntMap.insert (m, t, n))
+                                           IntMap.empty (layoutAt stamp)
+                in layouts := IntMap.insert (!layouts, stamp, byTag); byTag end
+        in IntMap.find (byTag, tag) end
+    in
+      List.map (fn (c, tag, _) =>
+                  case Option.mapPartial fcnIsName (IntMap.find (phi, #stamp c)) of
+                    SOME a =>
+                      (case openAt (#stamp a, tag) of
+                         SOME {desc, ...} => DescVar desc
+                       | NONE =>
+                           (case layoutOfTag (#stamp a, tag) of
+                              SOME (SOME n) =>
+                                if n > Ty.maxFlat then
+                                  err (sp, "the argument lays out a constructor of " ^ #name c ^ " in "
+                                           ^ Int.toString n ^ " fields, more than the " ^ Int.toString Ty.maxFlat
+                                           ^ " a descriptor may give")
+                                else DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag}
+                            | _ => DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag}))
+                  | _ => Error.bug ("a datatype of a parameter realised by no type name: " ^ #name c))
+               (case IntTable.find (!openMemo, code) of
+                  SOME l => l
+                | NONE => let val l = openConstructors paramSig in IntTable.insert (!openMemo, code, l); l end)
+    end
 
   (* ------------------------------------------------------------------ *)
   (* Types                                                                *)
@@ -2022,15 +2044,19 @@ struct
                    Env.empty typbinds
     | DDatatype (datbinds, typbinds, sp, _) =>
         let
+          (* the first datbind whose name a later one or a typbind declares
+             again is refused: by each name's last place among the
+             datbinds, and the names of the typbinds *)
+          val typNames = List.foldl (fn (tb : typbind, s) => StringMap.insert (s, #name tb, ())) StringMap.empty typbinds
+          val lastAt = #1 (List.foldl (fn (db : datbind, (m, i)) => (StringMap.insert (m, #name db, i), i + 1))
+                                      (StringMap.empty, 0) datbinds)
+          val _ = List.foldl (fn (db : datbind, i) =>
+                                if StringMap.find (lastAt, #name db) <> SOME i orelse StringMap.member (typNames, #name db) then
+                                  err (#span db, "duplicate type constructor '" ^ #name db ^ "' in one declaration")
+                                else i + 1)
+                             0 datbinds
           (* Fresh type names, provisionally admitting equality; the maximal
              attributes are computed below (Section 4.9, rule 17). *)
-          fun dupTycons [] = ()
-            | dupTycons ((db : datbind) :: rest) =
-              if List.exists (fn (db' : datbind) => #name db' = #name db) rest
-                 orelse List.exists (fn (tb : typbind) => #name tb = #name db) typbinds then
-                err (#span db, "duplicate type constructor '" ^ #name db ^ "' in one declaration")
-              else dupTycons rest
-          val () = dupTycons datbinds
           val tycons = List.map (fn (db : datbind) => (db, freshTycon (#name db, List.length (#tyvars db), true))) datbinds
           val env1 = List.foldl (fn ((db, tc), e) => bindTyAt (e, #name db, TyStr {fcn = TName tc, cons = []},#span db)) env tycons
           val abbrevs = elabDec (env1, level, top, outerScope, DType (typbinds, sp, idOfDec d))
@@ -2043,18 +2069,40 @@ struct
               val resTy = TCon (tc, List.map #2 params)
               val ncons = List.length (#cons db)
               (* the tags: by the constructors' names (Types.tagNames), as
-                 every specification numbers them *)
-              val order = Types.tagNames (List.map #1 (#cons db))
-              fun tagOf c =
-                let fun go (_, []) = 0 | go (i, n :: rest) = if n = c then i else go (i + 1, rest)
-                in go (0, order) end
-              val siblings = List.map (fn n => (n, List.exists (fn (c, a, _) => c = n andalso isSome a) (#cons db))) order
+                 every specification numbers them, past 65,536 those with an
+                 argument first (Types.tagNamesWith), a name's tag its first
+                 place among them; the siblings, in that order, each with
+                 whether a constructor of its name has an argument. No more
+                 constructors with an argument than an object's header tells
+                 apart, nor nullary ones than an immediate's tag: refused,
+                 the constructors bound all the same (errOn) *)
+              val nboxed = List.foldl (fn ((_, a, _), n) => if isSome a then n + 1 else n) 0 (#cons db)
+              val () =
+                if nboxed > Types.maxBoxedTag + 1 then
+                  errOn (#span db, "datatype " ^ #name db ^ " has " ^ Int.toString nboxed ^ " constructors with an argument: at most "
+                                   ^ Int.toString (Types.maxBoxedTag + 1)
+                                   ^ " can be told apart (a constructor's tag is 16 bits in its object)")
+                else if ncons - 1 > Types.maxImmediateTag then
+                  errOn (#span db, "datatype " ^ #name db ^ " has " ^ Int.toString ncons ^ " constructors: a constructor's tag is at most "
+                                   ^ Int.toString Types.maxImmediateTag)
+                else ()
+              val order = Types.tagNamesWith (List.map (fn (c, a, _) => (c, isSome a)) (#cons db))
+              val tags = #1 (List.foldl (fn (n, (m, i)) => (if StringMap.member (m, n) then m else StringMap.insert (m, n, i), i + 1))
+                                        (StringMap.empty, 0) order)
+              fun tagOf c = getOpt (StringMap.find (tags, c), 0)
+              val withArg = List.foldl (fn ((c, a, _), s) => if isSome a then StringMap.insert (s, c, ()) else s)
+                                       StringMap.empty (#cons db)
+              (* one list for the datatype, which each of its constructors
+                 shares, and which they alone carry with its stamp: one stamp,
+                 one list of siblings, which a unit's basis writes the list
+                 once by and --lint=2 checks there (Ast.coninfo; big-adts D6 C) *)
+              val siblings = List.map (fn n => (n, StringMap.member (withArg, n))) order
               val conArgs : (int * string * ty option) list ref = ref []
               val cons =
-                List.foldl (fn ((cname, argOpt, csp), (acc, i, args)) =>
+                List.foldl (fn ((cname, argOpt, csp), (acc, seen, args)) =>
                                let
                                  val () = checkBindable (cname, csp, false)
-                                 val () = if List.exists (fn (n, _) => n = cname) acc then
+                                 val () = if StringMap.member (seen, cname) then
                                             err (csp, "duplicate constructor '" ^ cname ^ "'") else ()
                                  val tag = tagOf cname
                                  val (scheme, args) =
@@ -2063,21 +2111,20 @@ struct
                                    | SOME t => let val ta = elabTy (env2, scope, level, t)
                                                in conArgs := (tag, cname, SOME ta) :: !conArgs; (TArrow (ta, resTy), ta :: args) end
                                  val info = {name = cname, tag = tag, hasArg = isSome argOpt, ncons = ncons, isRef = false,
-                                             siblings = siblings}
-                               in ((cname, Con {scheme = scheme, info = info}) :: acc, i + 1, args) end)
-                           ([], 0, []) (#cons db)
+                                             stamp = #stamp tc, siblings = siblings}
+                               in ((cname, Con {scheme = scheme, info = info}) :: acc, StringMap.insert (seen, cname, ()), args) end)
+                           ([], StringMap.empty, []) (#cons db)
               val args = #3 cons
               val cons = List.rev (#1 cons)
               (* by tag *)
-              val sortedArgs = List.foldl (fn (x as (t, _, _), acc) =>
-                                             let fun ins [] = [x]
-                                                   | ins ((y as (u, _, _)) :: rest) = if t < u then x :: y :: rest else y :: ins rest
-                                             in ins acc end) [] (!conArgs)
+              val sortedArgs = Types.sortBy (fn ((t, _, _), (u, _, _)) => t < u) (!conArgs)
               val () = Ty.bindDatatype (#stamp tc, {params = List.map #1 params, cons = sortedArgs})
               val () = dataCons := IntMap.insert (!dataCons, #stamp tc, cons)
               val delta = bindTyAt (delta, #name db, TyStr {fcn = TName tc, cons = cons},#span db)
-            in (List.foldl (fn ((n, v), d) => if !Env.tracking then
-                bindValAt (d,n,v,#3 (valOf (List.find (fn (name,_,_) => name=n) (#cons db)))) else bindVal (d,n,v)) delta cons, (tc, args) :: groups) end
+              (* cons in the declaration's order, each name once: each
+                 constructor's span is its own *)
+            in (ListPair.foldl (fn ((n, v), (_, _, csp), d) => if !Env.tracking then bindValAt (d, n, v, csp) else bindVal (d, n, v))
+                               delta (cons, #cons db), (tc, args) :: groups) end
           val (delta, groups) = List.foldl elabDatbind (Env.empty, []) tycons
           (* Maximise equality: a datatype of the group admits equality iff
              every constructor argument does under the current assumption. *)
@@ -2291,7 +2338,8 @@ struct
                                         decon = freshStamp (), dataTy = dataTy, argTy = argTy, used = ref false}
                             in
                               if code then
-                                (opened := IntMap.insert (!opened, #stamp c, o' :: getOpt (IntMap.find (!opened, #stamp c), []));
+                                (opened := IntMap.insert (!opened, #stamp c,
+                                                          IntMap.insert (getOpt (IntMap.find (!opened, #stamp c), IntMap.empty), tag, o'));
                                  Ty.markOpen (#stamp c))
                               else ();
                               o'
@@ -2675,8 +2723,13 @@ struct
          specifies (which names nothing the signature has) and a run of
          sharing realises *)
       val current = ref env
+      (* the signature so far keeps its bound names latest first, so that a
+         specification adds its own without copying the others: put in
+         their order where they are read, by a run of sharing and at the
+         end *)
+      fun flip ({bound, env, origin} : SigMatch.sigma) : SigMatch.sigma = {bound = List.rev bound, env = env, origin = origin}
       fun add (sigma : SigMatch.sigma, bound', delta, sp) : SigMatch.sigma =
-        let val sigma' = {bound = #bound sigma @ bound', env = plusDisjoint (#env sigma, delta, sp),origin= #origin sigma}
+        let val sigma' = {bound = List.revAppend (bound', #bound sigma), env = plusDisjoint (#env sigma, delta, sp),origin= #origin sigma}
         in current := plus (!current, delta); sigma' end
       fun cur (_ : SigMatch.sigma) = !current
       fun one (spec, sigma) =
@@ -2745,10 +2798,10 @@ struct
           | SOME e =>
               let
                 val (eqns, rest') = run ([e], rest)
-                val sigma' = ElabStats.during ElabStats.Share (fn () => SigMatch.shareRun (sigma, eqns))
-              in current := plus (env, #env sigma'); loop (sigma', rest') end
+                val sigma' = ElabStats.during ElabStats.Share (fn () => SigMatch.shareRun (flip sigma, eqns))
+              in current := plus (env, #env sigma'); loop (flip sigma', rest') end
     in
-      ElabStats.during ElabStats.Specs (fn () => loop ({bound = [], env = Env.empty,origin=Env.Unknown}, specs))
+      ElabStats.during ElabStats.Specs (fn () => flip (loop ({bound = [], env = Env.empty,origin=Env.Unknown}, specs)))
     end
 
   (* ------------------------------------------------------------------ *)
@@ -2782,13 +2835,6 @@ struct
     (sigs := s; funs := f; Ty.datatypes := d; Ty.extras := Ty.Unknown; Overload.table := ov; dataCons := dc;
      pendingOverloads := po; pendingLiterals := pl; pendingFlex := pf; pendingChecks := pc; pendingClosed := pcl;
      Witness.dropSince w)
-
-  (* Whether a top-level declaration that fails to elaborate is reported
-     (Error.report), undone and skipped, and the next one elaborated, so
-     that a compile reports every independent error before it fails; the
-     driver turns it on for the program, and the REPL will. *)
-  val recover = ref false
-  val () = CompilerState.cellRoot ("Elaborate.recover", recover)
 
   (* What the last elabTop added to the environment, its declarations' in
      one: what the REPL echoes of a declaration (src/repl/session.sml). *)

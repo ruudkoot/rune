@@ -135,6 +135,15 @@ static inline Value mk_unit(void) { return 1; }
 static inline Value mk_int(int64_t i) { return mk_imm(i); }
 static inline Value mk_char(int64_t c) { return mk_imm(c); }
 static inline Value mk_con0(int64_t t) { return mk_imm(t); }
+/* The largest tag of a constructor: of one with an argument, which its
+   object's header holds (contag, 16 bits), and of a nullary one, an
+   immediate, which a test compares as the word 2t+1 in a 32-bit immediate
+   (the JIT's, runeopt's): below 2^30. A bytecode's tag operands are held
+   to the first, but CON0's and JUMPIFNOTTAG's, which may name a nullary
+   constructor, to the second: a datatype of more than 65,536 constructors
+   numbers those with an argument first (docs/ir.md, Tags by name) */
+#define TAG_BOXED_MAX 65535
+#define TAG_IMM_MAX ((INT32_C(1) << 30) - 1)
 /* The tags of the list's constructors and of the order's, as the compiler
    numbers them: a datatype's constructors are numbered by their names,
    sorted, but for these two sets, which keep the order of their

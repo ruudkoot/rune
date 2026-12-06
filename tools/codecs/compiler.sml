@@ -33,20 +33,24 @@ struct
             |> sameness ([SameField "ids", SameField "t"], [])])
 
   (* a constructor's information: its fingerprint and its sameness its tag
-     and name; the rest its type's definition says *)
+     and name; the rest its type's definition says. Its datatype's stamp,
+     a type name by its anchor, is the key its list of siblings is written
+     once by, for every constructor of the datatype (big-adts D6 C: once
+     the key was the list's text, as long as the datatype, for each) *)
   val coninfo =
     recordType ("coninfo", "Ast.coninfo",
                 record ("", [field ("name", Leaf "string"), field ("tag", Leaf "nat"), field ("hasArg", Leaf "bool"),
-                             field ("ncons", Leaf "nat"), field ("isRef", Leaf "bool"),
-                             field ("siblings", Shared ("sibs", List (Tuple [Leaf "string", Leaf "bool"])))])
+                             field ("ncons", Leaf "nat"), field ("isRef", Leaf "bool"), field ("stamp", Leaf "tyname"),
+                             field ("siblings", SharedBy ("sibs", "Int.toString {stamp}", List (Tuple [Leaf "string", Leaf "bool"])))])
                   |> fingerprint (NONE, [FpField (Both, "name"), FpText (Both, "P.int (w, {tag})")],
                                   [("hasArg", "its scheme says whether it has an argument"),
                                    ("ncons", "its type's definition has every constructor"),
                                    ("isRef", "its type's definition says which type it makes"),
+                                   ("stamp", "its scheme says its type; the stamp only finds its list of siblings"),
                                    ("siblings", "its type's definition has every constructor")])
                   |> sameness ([SameField "tag", SameField "name"],
                                [("hasArg", "of one tag and name of one type, the same"), ("ncons", "the same"),
-                                ("isRef", "the same"), ("siblings", "the same")]))
+                                ("isRef", "the same"), ("stamp", "the same"), ("siblings", "the same")]))
 
   (* an exception's: it is its stamp, by its anchor in either layer's
      fingerprint, empty in the static layer's *)
@@ -233,8 +237,10 @@ struct
           args ("Mid.Raise", [field ("a", Type "atom")]),
           args ("Mid.Return", [field ("r", Type "rhs")]),
           args ("Mid.Mark", [field ("pos", Tuple [Type "span", List (Type "frame")]), field ("b", Type "exp")]),
-          (* a test of a tag (D8 of the haskell98 roadmap) *)
-          args ("Mid.Case", [field ("a", Type "atom"), field ("arms", List (Tuple [Leaf "nat", Type "exp"])),
+          (* a test of a tag (D8 of the haskell98 roadmap), or of a value
+             (big-adts M9): its keys signed, as an int's may be below 0
+             (F3), a tag's zigzagged too *)
+          args ("Mid.Case", [field ("a", Type "atom"), field ("arms", List (Tuple [Leaf "int", Type "exp"])),
                              field ("d", Option (Type "exp"))])])
 
   (* label: the name a person knows the function by (Mid.fundef) *)
@@ -297,6 +303,7 @@ struct
      static = "!staticLayer", side = "#side d",
      once = "once (#{t} {e}, #n{t} {e}, {w}, {key}, fn () => {body})",
      ronce = "ronce ({r}, #{t} {d}, #n{t} {d}, fn () => {body})",
+     onceBy = "onceBy (#{t} {e}, #n{t} {e}, {w}, {key}, {x}, fn () => {body})",
      bad = "P.Bad", binder = NONE,
      leaves =
        [("bool", pickled ("bool", "rbool", "P.bool (w, {x})") |> others ("[not {x}]", true)),
@@ -316,7 +323,9 @@ struct
                   |> others ("[{x} + 1]", false)),
         ("tvar", leaf ("nameTo ({w}, {e}, kTvar, {x})", "rnameAt ({r}, {d}, kTvar)", "{x} = {y}", "", "", [Static, Abi])
                  |> others ("[{x} + 1]", true)),
-        ("tyname", leaf ("nameTo ({w}, {e}, kTycon, {x})", "rnameAt ({r}, {d}, kTycon)", "{x} = {y}", "", "", [Static, Abi])
+        (* a type name by its anchor; within one writing, its stamp the key *)
+        ("tyname", leaf ("nameTo ({w}, {e}, kTycon, {x})", "rnameAt ({r}, {d}, kTycon)", "{x} = {y}", "", "Int.toString {x} ^ \";\"",
+                         [Static, Abi])
                    |> others ("[{x} + 1]", true)),
         (* a binding's origin, in the sidecar (writeOrigin notes that one was) *)
         ("origin", {write = "writeOrigin ({e}, {x})", read = "ownOrigin (readOrigin' {r})", same = "{x} = {y}", fp = "", key = "",
@@ -334,7 +343,7 @@ struct
     {name = "plain",
      wparam = "w : P.writer", warg = "w", wstream = fn _ => "w",
      rparam = "r : P.reader", rarg = "r", rstream = fn _ => "r",
-     fpparam = "", fparg = "", static = "", side = "", once = "", ronce = "",
+     fpparam = "", fparg = "", static = "", side = "", once = "", ronce = "", onceBy = "",
      bad = "P.Bad", binder = NONE,
      leaves = [("string", pickled ("string", "rstring", "")), ("nat", pickled ("nat", "rnat", "")),
                ("file", pickled ("string", "rstring", ""))],
@@ -347,7 +356,7 @@ struct
     {name = "mid",
      wparam = "c : wctx", warg = "c", wstream = fn _ => "#w c",
      rparam = "c : rctx", rarg = "c", rstream = fn _ => "#r c",
-     fpparam = "", fparg = "", static = "", side = "", once = "", ronce = "",
+     fpparam = "", fparg = "", static = "", side = "", once = "", ronce = "", onceBy = "",
      bad = "Bad", binder = SOME "binder",
      leaves = [("stamp", hook "stamp"), ("binder", hook "stamp"), ("global", hook "global"), ("tyname", hook "tycon"),
                ("tvar", hook "tvar"), ("file", hook "file"),

@@ -1644,6 +1644,87 @@ Their timed runs are each directory's `measure.sh`, alone on an idle
 machine and pinned to one core ([performance.md](performance.md); the
 READMEs of the two directories).
 
+## The scaling guard
+
+`scale/*` (`tests/runner/scale.sml`; `make check-scale` and `make
+scale-nightly`) holds the compiler to time linear in a datatype's
+constructors and a match's arms, stage by stage, by counts rather than
+times ([plans/performance/big-adts.md](plans/performance/big-adts.md), M1
+and D1). Its programs are `bin/rune-generate adt SHAPE N live`
+(`tools/generate/adt.sml`): fifteen shapes of a datatype of N
+constructors -- the declaration alone, a function naming each, the same of
+constructors of `int`, the inverses on N int and string constants,
+polymorphic `=`, the datatype in a signature and a functor, a two-column
+match, a list literal, a match missing its last arm, one naming every
+fifth, half nullary and half not, a functor's parameter with
+constructors of an abstract type, and a function of pairs whose first is a
+variable in every clause (`wildfirst`) -- each in its live form, whose value
+comes from the command line, so that no optimisation folds the match away
+before Lower and Registers.
+
+Each shape is compiled at 2,000 and at 8,000 on each path: the whole
+program at `-O0`, `-O1`, `-O2` and `-O1` without the decision trees
+(`notrees`), in units, at `--lint=2` at `-O1` and at `-O0` (`lint2`,
+`O0lint2`), loaded by the REPL (`repl`), and analysed by the language
+server's oracle (`lsp`: `tools/lsp/oracle.sml`, a cold check, a comment
+appended and its check, the comment taken away and its check), always
+without a store (`RUNE_CACHE` empty) and with no `RUNE_LINT` but the
+path's. A stage's instructions and bytes allocated come from
+`rune --pass-stats=count` ([ir.md](ir.md), *Options*), summed over the units
+where there are several; the REPL's from `runevm --count`, less an empty
+session's; the oracle's from each check's record. Each stage's two ratios,
+from 2,000 to 8,000, must stay under 6: a linear stage gives 3.2 to 4.6,
+an N log N one 4.73, a quadratic one 7 to 16. A stage of less than a
+million instructions and bytes at 8,000 is not held.
+
+rhc's shapes (`hs-fn`, `hs-case`, `hs-record` and `hs-eq`: E5's `fn`,
+`case`, `record` and `decl` deriving `Eq`, from `bin/rune-generate adt
+SHAPE N live --lang haskell`) are held on the stages rhc shares with rune,
+from Mid on ([plans/performance/big-adts.md](plans/performance/big-adts.md),
+M11): rhc's front end, which the haskell2010 campaign owns, gives the
+program's Mid (`rhc --dump-after=coretomid`), and `rune --read-mid
+--pass-stats=count` compiles it with the same passes at the same level,
+on the paths `O1` and `O2`, at 500 and 2,000, since rhc's front end takes
+minutes at 8,000 on -O1; `hs-fn` and `hs-case` on `O2` at 5,000 and
+20,000, where rhc's own Core simplifier stops inlining past its cap
+(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`) and the
+shared Simplify grows by 9.6, listed until the haskell2010 campaign takes
+the cap's term out. Their smoke compiles each at 50 and holds rune's
+bytecode of the Mid to printing what rhc's own bytecode prints.
+
+`tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
+path, stage and the milestone of the roadmap that fixes it -- and, as the
+stage `fails`, a path whose compile at 8,000 stops on a budget (given 900
+seconds, past which it counts as stopped). A shape
+and path none of whose stages is listed is in `make check`, its whole
+count held too; the rest are in the tier `nightly`, which holds their
+other stages and fails where a listed stage no longer grows, so that a
+milestone takes out the lines of what it fixed. A job prints each stage's
+counts at 8,000 and its ratios. The nightly also compiles every shape at
+100,000 -- 65,536 where every constructor carries an argument, as many as
+the bytecode's tags hold -- with a stack of 64 MiB (`--stack-size`), and
+runs it; a shape listed as `SHAPE big all MILESTONE` is expected to fail
+there until then, and is not run. `make check` also compiles every shape
+at 50 on every path, and runs what it makes, which holds the guard's
+machinery to working (`scale/SHAPE/smoke`), and `scale/tags` compiles `fn`
+and `args` at 70,001 at `-O0`: `fn`, whose nullary constructors' tags pass
+65,535, compiles and runs, and `args`, of more constructors with an
+argument than an object's header tells apart, is refused once, where its
+datatype is declared, where the loaders would refuse the program
+([plans/performance/big-adts.md](plans/performance/big-adts.md), defect 1
+and D10).
+
+A change that must leave what the compiler makes as it was -- each fix of
+the roadmap's milestones but those that change it on purpose -- holds it so
+with `bin/rune-test gate COMPILER.rbc OUT` (`tests/runner/gate.sml`): run
+with the parent commit's compiler and with the changed one, in the same
+tree, it records the bytecode, exit status and
+diagnostics of every compile of `tests/lang`, `tests/errors`, the Basis
+Library suite, `tests/ir` (at `--lint=3`) and the other directories of
+programs, the unit files of the programs with a datatype compiled in units,
+and the bootstrap's, at lint 0 and 2 and in units; the two files must be
+the same (`cmp`).
+
 ## An instrumented VM
 
 A build that changes what the VM does per object, for an experiment, keeps

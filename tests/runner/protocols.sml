@@ -179,6 +179,29 @@ struct
             end
         in List.app one (glob ("tests/repl", ".in")) end
 
+  (* the REPL's exit status where a file of its command line fails
+     (big-adts, defect 7): a failure after -e's text and at the end of its
+     input, success where every file compiles *)
+  fun replStatus () =
+    let
+      val out = run ^ "/repl-status"
+      val () = (rmTree out; mkdirs out)
+      val good = out ^ "/good.sml" and bad = out ^ "/bad.sml"
+      val () = write (good, "val x = 1 + 1\n")
+      val () = write (bad, "val y : int = \"one\"\n")
+      val envf = setEnv ("RUNE_CACHE", out ^ "/cache")
+      fun status (files, args) =
+        execEnv envf {cmd = ["bin/runevm", "--heap-size", "67108864", "--restore", "bin/rune-repl.img", "--", "-q", "--no-init"]
+                            @ files @ args,
+                      dir = NONE, stdin = "", stdout = out ^ "/out", stderr = out ^ "/out", timeout = 600}
+      fun check (what, ok) = if ok then () else fail ("repl-status." ^ what ^ ": " ^ firstLine (out ^ "/out"))
+    in
+      check ("a file that compiles, -e", status ([good], ["-e", "val z = x"]) = 0);
+      check ("a file that compiles, the end of the input", status ([good], []) = 0);
+      check ("a file that does not, -e", status ([bad, good], ["-e", "val z = x"]) = 1);
+      check ("a file that does not, the end of the input", status ([good, bad], []) = 1)
+    end
+
   (* ---- the diagnostics *)
   val esc = str (Char.chr 27)
   (* ESC [ digits and semicolons m, removed *)
@@ -421,6 +444,7 @@ struct
   fun command args =
     case args of
       ["repl", suffix] => SOME (fn () => repl (if suffix = "-" then "" else suffix))
+    | ["repl-status"] => SOME replStatus
     | ["diagnostics-one", n] => SOME (fn () => diagnosticsOne n)
     | ["diagnostics-latin1"] => SOME diagnosticsLatin1
     | ["diagnostics-names"] => SOME diagnosticsNames
@@ -442,7 +466,8 @@ struct
             (List.map (fn (s, _) => jobIn ["repl-files"]
                                           (if s = "" then "default" else String.extract (s, 1, NONE), ["repl", if s = "" then "-" else s],
                                            [], 1000, 1800))
-                      replWays)),
+                      replWays
+             @ [job ("status", ["repl-status"], [], 1000, 1800)])),
        tagged ["check", "test-diagnostics", "covers:tests/diagnostics/*"]
          (Test.describe "diagnostics" (List.map (fn f => job (basename f, ["diagnostics-one", basename f], [], 300, 600))
                                                 (glob ("tests/diagnostics", ".sml"))

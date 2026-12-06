@@ -635,7 +635,36 @@ struct
            "CLOSURE() = mk_ptr(c);",
            "vm->func = (uint32_t)fidx;",
            "ENTER(slot, fn);",
-           "HANDOVER((uint32_t)fidx);"])]
+           "HANDOVER((uint32_t)fidx);"]),
+     (* A switch on an int or a char (big-adts M9): a dense run of a match's
+        constants, from the constant b, through the table of n JUMPs after
+        it; a value below b, or n or more above it, goes past them. *)
+     ordered [Table ("n", "JUMP")]
+       (rinst ("SWITCHINT", [("s", Reads any), ("n", K Count), ("b", K Immediate)], Switch,
+               "Jump to the target of the JUMP of the int or char in register s less b among the n that follow, or past them.")
+          ["/* the JUMPs are a table, which the loader has checked; each is",
+           "   5 bytes, its target after its opcode; a value below b is far",
+           "   above n, unsigned */",
+           "Value v = R(a);",
+           "if (!val_is(v, T_INT)) FATAL(\"SWITCHINT on non-int\");",
+           "uint64_t i = (uint64_t)val_int(v) - (uint64_t)(int64_t)c;",
+           "if (i < (uint64_t)(uint32_t)b) pc = (uint32_t)read_i32(code + pc + 5 * (uint32_t)i + 1);",
+           "else pc += 5 * (uint32_t)b;"]),
+     (* A switch on a word (big-adts F3): a dense run of a match's word
+        constants, from the constant b, through the table of n JUMPs after
+        it; a word below b, or n or more above it, unsigned, goes past
+        them. *)
+     ordered [Table ("n", "JUMP")]
+       (rinst ("SWITCHWORD", [("s", Reads any), ("n", K Count), ("b", K Immediate)], Switch,
+               "Jump to the target of the JUMP of the word in register s less b, unsigned, among the n that follow, or past them.")
+          ["/* the JUMPs are a table, which the loader has checked; each is",
+           "   5 bytes, its target after its opcode; a word below b is far",
+           "   above n */",
+           "Value v = R(a);",
+           "if (!val_is(v, T_WORD)) FATAL(\"SWITCHWORD on non-word\");",
+           "uint64_t i = val_word(v) - (uint64_t)(int64_t)c;",
+           "if (i < (uint64_t)(uint32_t)b) pc = (uint32_t)read_i32(code + pc + 5 * (uint32_t)i + 1);",
+           "else pc += 5 * (uint32_t)b;"])]
 
   (* ---- questions about the description ---- *)
 

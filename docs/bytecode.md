@@ -156,7 +156,11 @@ entry point: the VM calls it with argument `()` and halts when it returns.
 
 The loader rejects files with unknown opcodes, truncated instructions, jump
 targets that are not instruction boundaries, and out-of-range constant, global,
-function, local, primitive or builtin-exception operands.
+function, local, primitive or builtin-exception operands. A tag operand is
+at most 65,535, what an object's header holds, but `CON0`'s and
+`JUMPIFNOTTAG`'s, which may be a nullary constructor's, an immediate, are
+at most 2^30 - 1 (`TAG_BOXED_MAX`, `TAG_IMM_MAX` in `runtime/value.h`;
+[ir.md](ir.md), *Tags by name*).
 
 ### Units (`.rbu`)
 
@@ -275,7 +279,7 @@ source      varint len, bytes   the hash of its source, by which the
 mode        varint len, bytes   how the source was read: ascii, unicode or
                                 unicode=latin1 (units.md, Source modes)
 magic       3 bytes   "RBI"
-version     varint    23 (UnitBasis.version)
+version     varint    25 (UnitBasis.version)
 probe       varint len, bytes   the probe of the compiler's hash
                                 (Pickle.probe): a basis made by a
                                 compiler whose hash gives other values
@@ -532,6 +536,8 @@ Opcode numbers are assigned in the order of `src/isa/stack.sml`.
 | `JUMPIFNOT o` / `JUMPIF o` | offset | Pop a bool, jump if false / true. |
 | `JUMPIFNOTTAG o, t` | offset, tag | Pop a constructor value (nullary or not), jump unless its tag is `t`: what `CONTAG; INT t; PRIM poly_eq; JUMPIFNOT o` does, in one instruction, which is how the compiler tests a constructor in a match. |
 | `SWITCH n` | count | Pop a constructor value; where its tag `t` is below `n`, jump to the target of the `t`-th of the `n` `JUMP`s that follow it (a table, never run itself), else go on after them. The loader checks that they are `JUMP`s of the same function. |
+| `SWITCHINT n b` | count, immediate | Pop an int or a char `x`; where `x - b` is from 0 to below `n`, jump to the target of the `(x - b)`-th of the `n` `JUMP`s that follow it, as `SWITCH` does, else go on after them, as for an `x` below `b`: a dense run of a match's int or char constants ([plans/performance/big-adts.md](plans/performance/big-adts.md), M9), `b` an immediate below 0 where the run starts there (F3); appended last in both sets, it moved both fingerprints (stack `0x00b83124` to `0x00f9a5a6`, register `0x002a62f3` to `0x00c8d2a8`). |
+| `SWITCHWORD n b` | count, immediate | Pop a word `w`; where `w - b`, unsigned, is below `n`, jump to the target of the `(w - b)`-th of the `n` `JUMP`s that follow it, as `SWITCHINT` does, else go on after them: a dense run of a match's word constants (word, Word8, Word16, Word32), from 0 to 2^30 - 1 ([plans/performance/big-adts.md](plans/performance/big-adts.md), F3). A value of another kind stops the program (`SWITCHWORD on non-word`), as one not an int or a char does `SWITCHINT`'s; on the VM that keeps 64 bits (`RUNE_INT64`) a word or an int past 63 bits is a box, in no table, and goes on after it, in the JIT too (where until F3 a box stopped the program). Appended last in both sets, it moved both fingerprints (stack `0x00f9a5a6` to `0x005813cf`, register `0x00c8d2a8` to `0x007de7ab`). |
 | `PUSHHANDLER o` / `POPHANDLER` | offset | Install / remove an exception handler. |
 | `RAISE` | | Pop an exception value and raise it. |
 | `NEWEXN k` | string constant | Create a fresh exception constructor named `k`. |
@@ -677,6 +683,8 @@ refuses the other's file and image.
 | `JUMPIF s o` / `JUMPIFNOT s o` | register, offset | Jump if `s` is true / false. |
 | `JUMPIFNOTTAG s o t` | register, offset, tag | Jump unless the constructor value in `s` has tag `t`. |
 | `SWITCH s n` | register, count | As the stack bytecode's `SWITCH`, on the constructor value in `s`. |
+| `SWITCHINT s n b` | register, count, immediate | As the stack bytecode's `SWITCHINT`, on the int or char in `s`. |
+| `SWITCHWORD s n b` | register, count, immediate | As the stack bytecode's `SWITCHWORD`, on the word in `s`. |
 | `PUSHHANDLER o` / `POPHANDLER` | offset | Install / remove an exception handler. |
 | `CATCH d` | register | `d :=` the exception a raise left for the handler this begins. |
 | `RAISE s` | register | Raise the exception in `s`. |
@@ -774,7 +782,9 @@ raised as noted.
 * `runevm-stack --count file.rbc` prints the instructions executed and the bytes and
   objects allocated at exit (also after the `exit` primitive and an uncaught
   exception). The numbers depend on the program and its input only, not on
-  the machine or the heap size, so they serve as performance budgets;
+  the machine or the heap size, so they serve as performance budgets. With
+  `--restore` the command line says whether to print them, as without it,
+  and they go on from those the image was saved with;
 * `runevm-stack --gc-stress N file.rbc` collects before every Nth allocation. With
   N = 1 every allocation moves every live object, which exposes a primitive
   that keeps a heap pointer in a C variable across an allocation
