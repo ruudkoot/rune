@@ -1650,15 +1650,19 @@ struct
                 else NONE
             | written (id, _, A.D (_, x)) =
                 let
+                  (* a data type's deriving clauses, and a deriving declaration
+                     (StandaloneDeriving): the type they derive for, and the classes *)
+                  fun classesOf ds = List.concat (List.map (fn A.Deriv (_, _, _, cs) => cs) ds)
                   val derived =
                     case x of
-                      A.DData (_, name, _, _, SOME (A.Deriv (_, _, cs))) => SOME (name, cs)
-                    | A.DNewtype (_, name, _, _, SOME (A.Deriv (_, _, cs))) => SOME (name, cs)
+                      A.DData (_, name, _, _, ds as _ :: _) => SOME (K.keyOf name, classesOf ds)
+                    | A.DNewtype (_, name, _, _, ds as _ :: _) => SOME (K.keyOf name, classesOf ds)
+                    | A.DDeriving (_, _, c, t) => Option.map (fn k => (k, [c])) (headKey t)
                     | _ => NONE
                 in
                   case derived of
-                    SOME (name, cs) =>
-                      if id = #home i andalso K.keyOf name = #tycon i then
+                    SOME (tycon, cs) =>
+                      if id = #home i andalso tycon = #tycon i then
                         Option.map (fn c => case List.find (fn (_, inst, _) => inst = #id i) derivedMethods of
                                               (* the methods deriving made, desugared as a written instance's *)
                                               SOME (_, _, ds) => (V.records ("instance", nameSpan c), true, collect ds)

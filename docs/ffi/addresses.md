@@ -1,6 +1,12 @@
 # Raw addresses for rhc's Core: design and safety review (D29)
 
-**Status: a design for the owner's review, nothing of it built.** The owner
+**Status: reviewed. The owner took the five proposals at the end of this
+page as they stand on 2026-12-06 ("d29 questions as proposed, go"), and
+the family was built on them, on the haskell2010 campaign's branch
+`h10i-v`: the eleven primitives, their C, the image refusal, the null page,
+the heap guard, the elaborator's refusal and the annotation `allowAddress`
+(*What was built*, near the end). The interpreter's door itself, the file
+of rhc's that takes the annotation, is rhc's M16.** The owner
 took D29's A on 2026-11-24 ([the haskell2010 roadmap](../plans/language/haskell2010.md),
 D29 and M16): a Haskell 2010 `Ptr` is a raw address, reached through a
 trusted address-level primitive family for rhc's Core alone. That changes the
@@ -74,17 +80,17 @@ rule binds.
 | `address_poke_real` | `int * Word64.word * real -> unit` | a `float` narrowed as C converts (9) or a `double` (10) |
 | `address_peek_bytes` | `Word64.word * int -> string` | so many bytes, copied into a string |
 | `address_poke_bytes` | `Word64.word * string -> unit` | a string's bytes, copied out |
-| `address_of` | `Word64.word -> Word64.word` | the native address of a live registry identity of a pointer kind: an allocation, a view, a returned pointer, a symbol (G06), a callback's thunk |
-| `address_adopt` | `Word64.word -> Word64.word` | a pointer identity of an address, of no known extent: what `prepare` takes to call a function pointer (G07) |
-| `address_call` | `Word64.word * string -> bool * Word64.word * string * string * int * Word32.word` | `foreign`'s operation 9, with a pointer argument's eight bytes an address and a pointer result's eight bytes the address, no identity made for either |
+| `address_of` | `Word64.word -> Word64.word` | the native address of a live registry identity of a pointer kind: an allocation, a view, a returned pointer, a symbol (G06), a callback's thunk, a handle; any other identity, a stale one or one being destroyed is a fatal error, since rhc's library holds only identities it made |
+| `address_adopt` | `Word64.word -> Word64.word` | a pointer identity of an address, of no known extent: what `prepare` takes to call a function pointer (G07); one into a Rune allocation retains it, as a returned pointer does; 0, which every operation refuses, where the registry gives none (no memory, a build without foreign calls) |
+| `address_call` | `Word64.word * string -> bool * Word64.word * string * string * int * Word32.word` | `foreign`'s operation 9, with a pointer argument's eight bytes an address and a pointer result's word the address, where operation 9 puts an identity, no identity made for either |
 
 The integers are split by Mid's types so that a negative `CInt` is an
 immediate `int`, never a boxed word. `address_call` keeps everything else
 of operation 9: the call's activation, a callback's kept exception raised
 after native return, the errno captured at once, the argument types and
 ranges checked. Its C is `call_checked` with an address mode
-(`runtime/foreign.c`): `argument` takes the word as the pointer, no lease is
-taken, and the result reserves no identity.
+(`runtime/foreign.c`, `foreign_call_addresses`): `argument` takes the word
+as the pointer, no lease is taken, and the result reserves no identity.
 
 Every primitive's effects are `anything` (`src/isa/isa.sml`), as
 `foreign`'s are, so that no pass of Mid moves, merges, duplicates or drops
@@ -118,20 +124,35 @@ the Report says C must not dereference (D30).
 | rhc's compiled code | the Mid text of rhc's FFI family names the primitives, as E10's family names `foreign` | allowed: the one client the decision names |
 | Haskell source compiled by rhc | only through the 2010 library's Foreign.* and `foreign import`: a signature with no binding declares a primitive in rhc's library alone (`src/rhc/library.sml`, I5), so a program's module cannot name one | allowed: this is the Report's model, `peek` on any `Ptr`, the same as GHC's |
 | rhc's Core interpreter (D33's (ii)) | SML: `bin/rhc Main.hs` runs `CoreInterp`, which M16 gives the family over its own calls | one door, below |
-| SML programs and libraries | `_prim "address_..."` | refused by the elaborator, `--allow-prim` or not, unless the unit is annotated `allowAddress` |
+| SML programs and libraries | `_prim "address_..."` | refused by the elaborator, `--allow-prim` or not; a program's unit annotated `allowAddress` let through, for the interpreter's door (both built) |
 | Mid text (`tests/ir`, `MidText`) | by name | allowed: Mid is the compiler's representation, not a language programs are written in |
 | bytecode written otherwise (rasm, an edited `.rbc`) | by index | not refused, and the review says so: Rune trusts the bytecode it loads, checking types (`vm_fatal`) and never intent, and the probe shows that `foreign` already reaches any address; a load-time refusal would be a check one edited byte removes |
 
-**The elaborator's wall.** A primitive of the group is marked so in
-`src/isa/prims.sml`, and `Elaborate` refuses `_prim` of it unless the unit
-is annotated `allowAddress` (a build annotation as `allowPrim` is,
-`docs/build.md`, with its row in `tests/runner/cacheflags.sml`). The Basis
-Library and the libraries under `lib/` never take the annotation: AGENTS.md
-gains that rule beside the one that keeps `_prim` out of libraries. A test
-in `tests/errors` holds the refusal. Like `allowPrim`, it is a wall against
-accident and drift, not against a build that asks for it.
+**The elaborator's wall.** The group is marked by its heading in
+`src/isa/prims.sml` (`PrimIsa.addressGroup`), which `make isa` makes
+`Prims.address`, and `Elaborate` refuses `_prim` of any of its primitives in
+every SML unit, `--allow-prim` or not: "primitive 'address_peek_int' takes a
+raw address, which only rhc's Core names" (`tests/errors/err.prim_address`).
+So today only Mid text names the family: what rhc writes, and
+`tests/ffi/address.mid`. The interpreter's door needs one SML unit let
+through, and is what brings the exception: a build annotation
+`allowAddress`, as `allowPrim` is (`docs/build.md`, *Annotations*), built.
+The driver gives it to the units of a program's build file that it
+annotates and to no other (`src/driver/main.sml`, `addressUnit`): a
+library's units are never a program's, so the Basis Library and the
+libraries under `lib/` cannot take it. It is in the unit's cache key, so
+that a unit compiled with it is not taken for one without it
+(`tests/runner/scenarios.sml`, `address`, `address-allowed`,
+`address-cache`). The editor's analysis (`lib/compiler/api`) does not read
+it, and marks the family as refused in the door's file too. AGENTS.md
+has the rule beside the one that keeps `_prim` out of libraries, written
+at the owner's word (2026-12-07). Like `allowPrim`, the
+annotation is a wall against accident and drift, not against a build that
+asks for it.
 
-**The interpreter's door.** `CoreInterp` is in `lib/language/haskell`, a
+**The interpreter's door** (the annotation built; the file and
+`CoreInterp`'s use of it are rhc's, M16's). `CoreInterp` is in
+`lib/language/haskell`, a
 library, which may not name a primitive. Proposed: one file of rhc's program
 build, `src/rhc/address.sml`, the one unit of the tree annotated
 `allowAddress`, defines the operations, and the driver hands them to
@@ -161,20 +182,24 @@ header could hold the `_prim`, but only by an exception to AGENTS.md's rule.
    yields a heap address, and C is never given one (call arenas copy,
    [the runtime](runtime.md)), so a pointer into the heap is one a program
    made up from an integer, as in C [inferred: from `foreign.c` and
-   `foreign_prim.h`, no address of the heap leaves the VM]. Proposed as a
+   `foreign_prim.h`, no address of the heap leaves the VM]. Built as a
    debugging aid, not on by default: under `--gc-verify` and in the
-   sanitiser builds, a peek or poke that overlaps a chunk of the heap or a
-   value stack is a fatal error naming it; its cost per access is a lookup
-   in the collector's chunks, to be measured before it is made a default.
+   sanitiser builds, an access that overlaps a chunk of the heap (the old
+   space's, the nursery's, the large objects', the pool's), the value stack
+   or the frames is a fatal error naming it (`heap_overlap`,
+   `runtime/gc/check.c`; `tests/runtime/heap_test.c`); its cost per access
+   is a walk of the collector's chunks, to be measured before it is made a
+   default. The registry and the JIT's code are not in it.
 3. **An image with addresses in it.** Today `Runtime.save`, restore and
    fork refuse with `EBUSY` while foreign resources live, and identities in
    a saved heap come back stale. A raw address in the heap is a word the
    save cannot see, and would come back as a wrong address in another
    process. rhc has no image API (G29), but nothing would stop one later.
-   Proposed with the family: the VM notes that an address primitive ran,
-   and save, restore and fork refuse with `EBUSY` from then on, as for live
-   resources (about five lines beside the checks of `runtime/image.c` and
-   `runtime/prims.c` that refuse them today).
+   Built with the family: the first address primitive to run sets
+   `VM.addresses_used`, and save, restore and fork (`vm_save`, `vm_become`,
+   `vm_fork` in `runtime/image.c`, `p_posix_fork` in `runtime/prims.c`)
+   refuse with `EBUSY` from then on, as for live resources, though every
+   resource be released.
 4. **The optimiser**: a peek moved past a poke or a call, merged with
    another, dropped, or speculated where a test guards it. The family's
    effects are `anything` and it is off cheap eagerness's whitelist (above);
@@ -202,8 +227,9 @@ header could hold the `_prim`, but only by an exception to AGENTS.md's rule.
     usable, where the borrowed identity was retired. Memory of C's stack
     used after its frame returned is undefined, as in C.
 11. **Drift**: SML code that wants addresses copying rhc's door. The
-    annotation and AGENTS.md's rule make it visible in review; nothing makes
-    it impossible, as nothing makes `--allow-prim` impossible.
+    annotation, and AGENTS.md's rule (the owner's, 2026-12-07), make it
+    visible in review; nothing makes it impossible, as nothing makes
+    `--allow-prim` impossible.
 
 ## What checks remain
 
@@ -211,7 +237,7 @@ header could hold the `_prim`, but only by an exception to AGENTS.md's rule.
 |---|---|---|
 | an argument's tag (every primitive; `vm_fatal` on a bytecode type error) | yes | yes |
 | type codes, lengths, an address plus a length that wraps | yes | yes, a fatal error |
-| null | identity 0 is no resource | an access in the first page is a fatal error naming the address, not a signal (proposed) |
+| null | identity 0 is no resource | an access in the first page (below 4096) is a fatal error naming the address, not a signal (built); an access of no bytes is none |
 | an address that does not fit the target's pointer | not representable | a fatal error |
 | bounds of Rune's allocations | yes | not for an address; the identity operations keep them |
 | a released resource | refused | not for an address |
@@ -219,43 +245,109 @@ header could hold the `_prim`, but only by an exception to AGENTS.md's rule.
 | leases: no release during a call that uses it | yes | for the identities rhc still holds (calls, callbacks, symbols) |
 | callbacks: owning thread, during a call, 64 deep, the trampoline, the delimiter (G09) | yes | unchanged |
 | errno captured at once after the call | yes | unchanged |
-| save, restore, fork with live resources | refused | refused, and after any address primitive (proposed) |
+| save, restore, fork with live resources | refused | refused, and after any address primitive (built) |
 | a signature that lies | not caught (the probe) | not caught |
+| the VM's own memory: the heap's chunks, the value stack, the frames | not reachable | under `--gc-verify` and in the sanitiser builds, an access that overlaps it is a fatal error naming it (built); otherwise not caught |
 
-## The gate and the size
+## What was built
 
-When the lead says D21's and D22's primitives are merged, on branch
-`h10i-v`, not marked ready while this review is the owner's: the eleven
-primitives through `src/isa/prims.sml` and `make isa`, their C in
-`runtime/foreign.c` and a bridge of `runtime/prims.c` beside
-`foreign_prim.h`; the elaborator's refusal and the `allowAddress`
-annotation; tests of each primitive on each engine (stack, register, both
-JIT tiers, `runeopt`, the sanitiser VMs, `--gc-stress`), of the null page,
-of the width on Linux x86, of the image refusal, and of the elaborator's
-refusal; `make test-ffi-portability` and the Windows builds. The
-fingerprint moves once, by the family; SML's budgets stay put (`make
-perf-check`), `make bootstrap` and `make check-cross` pass, and the
-compiler's output for a program that names none of the family is unchanged.
-About 200 lines of C and 100 of SML, as G13's A estimated [inferred: eleven
-bodies of about ten lines, the call's address mode about 40, the null,
-width and image checks about 20; the descriptions about 50 lines, the
-elaborator's check and the annotation about 40]. rhc's side, the Core
-primitives over the family, Foreign.* and the interpreter's door, is M16's.
+On branch `h10i-v`, after R's `int` primitives of D21 and D22 (M11a,
+merged into haskell2010 with master as M31a), on the answers the
+owner took to the five questions below (2026-12-06).
+
+- **The descriptions.** The eleven primitives in one group appended last to
+  `src/isa/prims.sml` (`PrimIsa.addressGroup`), their effects `anything`;
+  `make isa` gives their numbers, `docs/bytecode.md`'s row *Raw addresses*,
+  and `Prims.address` (`src/isa/isagen.sml`), which the elaborator asks.
+  The fingerprints moved once, for the family: the stack VM's from
+  `006f5f61` to `0084541f` and the register VM's from `00bbddae` to
+  `00eea0d0`.
+- **The wall and its door.** `Elaborate` refuses `_prim` of any of the
+  family in every SML unit, `--allow-prim` or not
+  (`tests/errors/err.prim_address`), but one of a program's build that its
+  build file annotates `allowAddress`, which is in the unit's cache key
+  (`Elaborate.allowAddress`; `src/driver/main.sml`, `addressUnit`;
+  `lib/compiler/driver/buildfile.sml`). No unit of the tree takes it yet:
+  rhc's door is M16's.
+- **The C.** `runtime/address_prim.h`, included by `runtime/prims.c` after
+  `foreign_prim.h`: the peeks and pokes by `memcpy`, the null page, the
+  width and the wrap checked by `address_at`, `address_of` and
+  `address_adopt` over `foreign_address` and `foreign_adopt`
+  (`runtime/foreign.c`), and `address_call` over `foreign_call_addresses`,
+  `call_checked` in a raw mode in which a pointer argument's word is the
+  address, a pointer result's address is the reply's word, and no lease or
+  identity is made. `p_foreign`'s context, wire decoding and reply became
+  helpers of `foreign_prim.h` that `address_call` shares, so the two give
+  one reply. A build without foreign calls answers `ENOSYS` for the three
+  new functions (`tests/runtime/foreign_disabled.c`).
+- **The guard.** `heap_overlap` (`runtime/gc/check.c`), which
+  `address_at` asks under `--gc-verify` and in a build with AddressSanitizer
+  (GCC's `__SANITIZE_ADDRESS__`, clang's `__has_feature`): an access that
+  overlaps a chunk of the heap, the value stack or the frames is a fatal
+  error naming it.
+- **Images.** `VM.addresses_used`, appended last to `VM` so that no field
+  moves, is set by the first primitive of the family to run; `vm_save`,
+  `vm_become`, `vm_fork` and `posix_fork` refuse with `EBUSY` from then on.
+- **Callbacks.** `address_call` can run a callback, so each engine reloads
+  its instruction count after it as after `foreign`: the stack and register
+  templates (`src/isa/stack.sml`, `src/isa/regs.sml`), the JIT
+  (`runtime/register/jit/emit.c`) and `runeopt` (`src/opt/x64.sml`).
+- **Tests.** `tests/ffi/address.mid`, Mid text as rhc writes it with the
+  SML it was printed from in its header, peeks and pokes an allocation's
+  address at each type code, calls by address (a callback by its thunk's
+  address, a function pointer C returns adopted, `abs` by its symbol's
+  address, a pointer result), and expects `Runtime.save` refused once every
+  resource is released; `tests/ffi/address-null.mid` stops at a peek in the
+  null page with status 2 and nothing printed. `tests/ffi/check.sml` runs
+  both on the stack and register VMs under `--gc-stress 7 --gc-verify`,
+  both JIT tiers, `runeopt`, the sanitiser VMs and the Windows builds, and
+  `tests/ffi/cross-check.sml` on Linux x86, AArch64 and big-endian
+  PowerPC64. `tests/runtime/foreign_test.c` checks `foreign_address`,
+  `foreign_adopt` and a call by address directly, and
+  `tests/runtime/heap_test.c` the guard's answer for an object of the
+  nursery, of the old space, a large object, the value stack and C's
+  memory. `tests/runner/scenarios.sml`'s build cases `address`,
+  `address-allowed` and `address-cache` refuse the family to a unit with
+  `allowPrim` alone, let it through with `allowAddress`, and keep the two
+  apart in the cache.
+- **The size.** 391 lines of the runtime's C added and 79 taken away,
+  `address_prim.h` 204 of them and `p_foreign`'s helpers most of the
+  rest, and 75 of the compiler's SML, against G13's estimate of 200 and
+  100; the tests and the generated files beside.
+- **What did not move.** SML's budgets (`make perf-check`); `make
+  bootstrap` and `make check-cross` pass; and the compiler built by this
+  branch's compiler from M31a's tree (`448fe6a39`) is byte for byte the
+  M31a compiler but for the version string and the fingerprints, so the
+  output for a program that names none of the family is unchanged.
+
+rhc's side, the Core primitives over the family, Foreign.* and the
+interpreter's door (its file, annotated `allowAddress`, and `CoreInterp`'s
+use of it), is M16's.
 
 ## For the owner
 
-1. **The interpreter's door**: one file of rhc's own build, annotated
-   `allowAddress`, handed to `CoreInterp` (proposed); or a Basis structure;
-   or a library under `lib/` with an exception to AGENTS.md.
-2. **The null page**: a fatal error (proposed), an exception rhc's program
-   can catch, or C's signal.
-3. **Images**: refuse save, restore and fork once an address primitive ran
-   (proposed, with the family), or leave it until rhc has an image API.
-4. **The heap guard**: in `--gc-verify` and the sanitiser builds only
-   (proposed), always, or not at all.
-5. **The set**: eleven primitives typed by Mid's representations
-   (proposed), or two over raw 64-bit words with the conversions in Haskell,
-   which allocates for every negative integer read.
+The owner's answers, taken on 2026-12-06 as part of the family: "d29
+questions as proposed, go", each proposal below as it stands, and each
+built with the family.
+
+1. **The interpreter's door** (built: the annotation; the file is rhc's
+   M16): one file of rhc's own build, annotated `allowAddress`, handed to
+   `CoreInterp` (proposed); or a Basis structure; or a library under `lib/`
+   with an exception to AGENTS.md. Taken: the proposal. AGENTS.md's rule
+   that no library takes the annotation was written at the owner's word
+   (2026-12-07).
+2. **The null page** (built: a fatal error): a fatal error (proposed), an
+   exception rhc's program can catch, or C's signal. Taken: the proposal.
+3. **Images** (built: refused): refuse save, restore and fork once an
+   address primitive ran (proposed, with the family), or leave it until rhc
+   has an image API. Taken: the proposal.
+4. **The heap guard** (built: `--gc-verify` and the sanitiser builds): in
+   `--gc-verify` and the sanitiser builds only (proposed), always, or not
+   at all. Taken: the proposal.
+5. **The set** (built: eleven): eleven primitives typed by Mid's
+   representations (proposed), or two over raw 64-bit words with the
+   conversions in Haskell, which allocates for every negative integer read.
+   Taken: the proposal.
 
 ## Evidence
 

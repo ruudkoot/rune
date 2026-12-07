@@ -16,6 +16,11 @@ structure PrimIsa =
 struct
   open Isa
 
+  (* the raw-address family's heading, by which the generated
+     Prims.address tells its primitives, which the elaborator refuses to
+     every SML program (docs/ffi/addresses.md) *)
+  val addressGroup = "raw addresses (rhc's Core alone: the haskell2010 roadmap's D29; docs/ffi/addresses.md; runtime/address_prim.h)"
+
   val primitives : primitive list =
     List.concat
       [group "polymorphic"
@@ -967,7 +972,34 @@ struct
          {name = "int_lsr", arity = 2, ty = "int * int -> int", effects = [],
           doc = "Logical shift right of the int's bits: zeros fill; 0 for a count of the width or more, or a negative one."},
          {name = "int_asr", arity = 2, ty = "int * int -> int", effects = [],
-          doc = "Arithmetic shift right: the sign fills; 0 or ~1, by the sign, for a count of the width or more, or a negative one."}]]
+          doc = "Arithmetic shift right: the sign fills; 0 or ~1, by the sign, for a count of the width or more, or a negative one."}],
+       (* Raw addresses for rhc's Core (the haskell2010 roadmap's D29, A;
+          docs/ffi/addresses.md): appended together, so that the fingerprint
+          moved once for the family; the elaborator refuses every one to SML
+          (Prims.address), so that only Mid text names them *)
+       group addressGroup
+        [{name = "address_peek_int", arity = 2, ty = "int * Word64.word -> int", effects = anything,
+          doc = "The integer of a type code (foreign's: 1 int8_t, 2 uint8_t, 3 int16_t, 4 uint16_t, 5 int32_t, 6 uint32_t) at an address, sign- or zero-extended. An address in the null page (below 4096), past the target's pointers, or whose bytes wrap is a fatal error, and so is another code; nothing else of the address is checked."},
+         {name = "address_peek_word64", arity = 2, ty = "int * Word64.word -> Word64.word", effects = anything,
+          doc = "The 64 bits of an int64_t (7) or a uint64_t (8) at an address, or a pointer (11), zero-extended; checked as address_peek_int."},
+         {name = "address_peek_real", arity = 2, ty = "int * Word64.word -> real", effects = anything,
+          doc = "A float (9), widened, or a double (10) at an address; checked as address_peek_int."},
+         {name = "address_poke_int", arity = 3, ty = "int * Word64.word * int -> unit", effects = anything,
+          doc = "Write the low bits of an integer at an address as a type code of 1 to 6 says; checked as address_peek_int."},
+         {name = "address_poke_word64", arity = 3, ty = "int * Word64.word * Word64.word -> unit", effects = anything,
+          doc = "Write a word as an int64_t (7), a uint64_t (8) or a pointer (11, of the target's width: a word past it is a fatal error); checked as address_peek_int."},
+         {name = "address_poke_real", arity = 3, ty = "int * Word64.word * real -> unit", effects = anything,
+          doc = "Write a real as a float (9), narrowed as C converts, or a double (10); checked as address_peek_int."},
+         {name = "address_peek_bytes", arity = 2, ty = "Word64.word * int -> string", effects = anything,
+          doc = "So many bytes at an address, copied into a string; raises Size past a string's longest; a negative length is a fatal error, and no bytes are no access."},
+         {name = "address_poke_bytes", arity = 2, ty = "Word64.word * string -> unit", effects = anything,
+          doc = "A string's bytes, copied to an address; the empty string is no access."},
+         {name = "address_of", arity = 1, ty = "Word64.word -> Word64.word", effects = anything,
+          doc = "The native address of a live foreign identity of a pointer kind (an allocation, a view, a pointer, a symbol, a callback's thunk, a handle); a fatal error for any other identity."},
+         {name = "address_adopt", arity = 1, ty = "Word64.word -> Word64.word", effects = anything,
+          doc = "A pointer identity of an address, of no extent known (one into a Rune allocation retains it, as a returned pointer does): what foreign's operation 8 prepares a call through a function pointer on; 0, which every operation refuses, where the registry gives none. An address in the null page or past the target's pointers is a fatal error."},
+         {name = "address_call", arity = 2, ty = "Word64.word * string -> bool * Word64.word * string * string * int * Word32.word", effects = anything,
+          doc = "foreign's operation 9 with addresses: a pointer argument's word is the address, and a pointer result's is too, where operation 9 puts an identity; no lease is taken and no identity made. The reply is foreign's."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and
