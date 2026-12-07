@@ -4,7 +4,15 @@
    the text begins with, each written once, in the order the interface
    first names it, so that the keys and names an interface repeats cost a
    number each to write and to read, and are one string each once read; a
-   list is its length and its items; a choice is a byte. *)
+   list is its length and its items; a choice is a byte.
+
+   A predicate of one argument, a class of one parameter whose
+   superclasses are at it, and an instance whose head has Haskell 98's
+   shape are written as Haskell 98's are, so that a Haskell 98 module's
+   interface keeps its bytes: another predicate's arguments, another
+   class's kinds and superclasses, follow a mark, `#`, which no type and
+   no kind begins with, and another instance's head follows the empty type
+   constructor and the module that declares it. *)
 structure HsIface :> HS_IFACE =
 struct
   structure T = HsTypes
@@ -63,7 +71,11 @@ struct
     | T.TMeta (ref (T.Link t')) => ty (w, t')
     | T.TMeta (ref (T.Free {id, ...})) => raise Bad ("an interface's type holds the unsolved variable " ^ Int.toString id)
     | T.TRigid {id, name} => (tag (w, #"R"); int (w, id); str (w, name))
-  fun pred (w, {cls, ty = t} : T.pred) = (str (w, cls); ty (w, t))
+  fun pred (w, {cls, tys} : T.pred) =
+    (str (w, cls);
+     case tys of
+       [t] => ty (w, t)
+     | _ => (tag (w, #"#"); list ty (w, tys)))
   fun scheme (w, {vars, ctx, ty = t} : T.scheme) = (int (w, vars); list pred (w, ctx); ty (w, t))
   fun space (w, s) = tag (w, case s of Mo.Value => #"v" | Mo.Type => #"t")
   fun entity (w, {space = sp, home, name} : Mo.entity) = (space (w, sp); str (w, home); str (w, name))
@@ -80,11 +92,16 @@ struct
      list (fn (w, {key, kind = k, params, synonym, cons, newtype}) =>
              (str (w, key); kind (w, k); int (w, params); option ty (w, synonym); list str (w, cons); bool (w, newtype)))
           (w, tycons);
-     list (fn (w, {key, supers, methods, kind = k, defaults}) =>
-             (str (w, key); list str (w, supers); list str (w, methods); kind (w, k); list str (w, defaults)))
+     list (fn (w, c as {key, supers, methods, kinds, defaults}) =>
+             (str (w, key);
+              (case (kinds, List.all (fn {tys, ...} => case tys of [T.TGen 0] => true | _ => false) supers) of
+                 ([k], true) => (list str (w, HsClasses.superNames c); list str (w, methods); kind (w, k))
+               | _ => (list str (w, []); list str (w, methods); tag (w, #"#"); list kind (w, kinds); list pred (w, supers)));
+              list str (w, defaults)))
           (w, classes);
-     list (fn (w, {id, cls, tycon, vars, ctx, derived, home}) =>
-             (str (w, id); str (w, cls); str (w, tycon); int (w, vars); list pred (w, ctx); bool (w, derived); str (w, home)))
+     list (fn (w, {id, cls, tycon, vars, head, ctx, derived, home}) =>
+             (str (w, id); str (w, cls); str (w, tycon); int (w, vars); list pred (w, ctx); bool (w, derived); str (w, home);
+              if tycon = "" then list ty (w, head) else ()))
           (w, instances);
      list (fn (w, (k, {tycon, arity, fields, strict})) =>
              (str (w, k); str (w, tycon); int (w, arity); list str (w, fields); list bool (w, strict)))
@@ -135,6 +152,9 @@ struct
     let val i = rnat r
     in if i < Vector.length strings then Vector.sub (strings, i) else bad (r, "a string of the table") end
   fun rtag r = Char.chr (rbyte r)
+  (* the next byte as a tag, read where it is `c` *)
+  fun rmark (r as {s, pos, ...} : r, c : char) =
+    if !pos < size s andalso String.sub (s, !pos) = c then (pos := !pos + 1; true) else false
   fun rbool r = case rtag r of #"t" => true | #"f" => false | _ => bad (r, "t or f")
   fun rlist f r =
     let
@@ -156,7 +176,7 @@ struct
     | #"G" => T.TGen (rint r)
     | #"R" => let val i = rint r in T.TRigid {id = i, name = rstr r} end
     | _ => bad (r, "a type")
-  fun rpred r = let val c = rstr r in {cls = c, ty = rty r} end
+  fun rpred r = let val c = rstr r in {cls = c, tys = if rmark (r, #"#") then rlist rty r else [rty r]} end
   fun rscheme r = let val v = rint r val c = rlist rpred r in {vars = v, ctx = c, ty = rty r} end
   fun rspace r = case rtag r of #"v" => Mo.Value | #"t" => Mo.Type | _ => bad (r, "v or t")
   fun rentity r = let val sp = rspace r val h = rstr r in {space = sp, home = h, name = rstr r} end
@@ -180,13 +200,16 @@ struct
       val tycons = rlist (fn r => let val key = rstr r val k = rkind r val params = rint r val syn = roption rty r
                                       val cons = rlist rstr r
                                   in {key = key, kind = k, params = params, synonym = syn, cons = cons, newtype = rbool r} end) r
-      val classes = rlist (fn r => let val key = rstr r val supers = rlist rstr r val methods = rlist rstr r
-                                       val k = rkind r
-                                   in {key = key, supers = supers, methods = methods, kind = k, defaults = rlist rstr r} end) r
+      val classes = rlist (fn r => let val key = rstr r val names = rlist rstr r val methods = rlist rstr r
+                                       val (kinds, supers) =
+                                         if rmark (r, #"#") then let val ks = rlist rkind r in (ks, rlist rpred r) end
+                                         else ([rkind r], List.map (fn s => {cls = s, tys = [T.TGen 0]}) names)
+                                   in {key = key, supers = supers, methods = methods, kinds = kinds, defaults = rlist rstr r} end) r
       val instances = rlist (fn r => let val id = rstr r val cls = rstr r val tycon = rstr r val vars = rint r
-                                         val ctx = rlist rpred r val derived = rbool r
-                                     in {id = id, cls = cls, tycon = tycon, vars = vars, ctx = ctx, derived = derived,
-                                         home = rstr r} end) r
+                                         val ctx = rlist rpred r val derived = rbool r val home = rstr r
+                                     in {id = id, cls = cls, tycon = tycon, vars = vars,
+                                         head = if tycon = "" then rlist rty r else HsClasses.simpleHead (tycon, vars),
+                                         ctx = ctx, derived = derived, home = home} end) r
       val cons = rlist (fn r => let val k = rstr r val tycon = rstr r val arity = rint r val fields = rlist rstr r
                                 in (k, {tycon = tycon, arity = arity, fields = fields, strict = rlist rbool r}) end) r
       val fields = rlist (fn r => let val k = rstr r val tycon = rstr r val t = rty r

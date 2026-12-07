@@ -56,7 +56,7 @@ struct
       Free of {id : int, level : int, home : string}
     | Link of ty
 
-  type pred = {cls : string, ty : ty}
+  type pred = {cls : string, tys : ty list}
   type scheme = {vars : int, ctx : pred list, ty : ty}
 
   val unitCon = "()"
@@ -112,7 +112,7 @@ struct
   fun setLevel (r as ref (Free {id, home, ...}), level) = r := Free {id = id, level = level, home = home}
     | setLevel _ = ()
 
-  fun metas t =
+  fun metasOf ts =
     let
       fun go (t, acc) =
         case repr t of
@@ -120,8 +120,11 @@ struct
         | TAp (a, b) => go (b, go (a, acc))
         | _ => acc
     in
-      List.rev (go (t, []))
+      List.rev (List.foldl go [] ts)
     end
+
+  fun metas t = metasOf [t]
+  fun predMetas ({tys, ...} : pred) = metasOf tys
 
   exception Mismatch of ty * ty
   exception Occurs of ty * ty
@@ -162,11 +165,13 @@ struct
     | TAp (a, b) => TAp (substGen (ts, a), substGen (ts, b))
     | t' => t'
 
+  fun mapPred f ({cls, tys} : pred) = {cls = cls, tys = List.map f tys}
+
   fun instantiate ({vars, ctx, ty} : scheme, level, home) =
     let
       val ts = List.tabulate (vars, fn _ => newMeta (level, home))
     in
-      (ts, List.map (fn {cls, ty} => {cls = cls, ty = substGen (ts, ty)}) ctx, substGen (ts, ty))
+      (ts, List.map (mapPred (fn t => substGen (ts, t))) ctx, substGen (ts, ty))
     end
 
   (* ---- showing ---- *)
@@ -223,9 +228,12 @@ struct
 
   val show = showWith (fn i => letters i)
 
-  fun showPred {cls, ty} =
+  (* an argument of a predicate: in parentheses where it is an application *)
+  fun showArg ty =
     let val t = show ty
-    in nameOfKey cls ^ " " ^ (if CharVector.exists (fn c => c = #" ") t andalso not (String.isPrefix "[" t) andalso not (String.isPrefix "(" t) then "(" ^ t ^ ")" else t) end
+    in if CharVector.exists (fn c => c = #" ") t andalso not (String.isPrefix "[" t) andalso not (String.isPrefix "(" t) then "(" ^ t ^ ")" else t end
+
+  fun showPred ({cls, tys} : pred) = String.concatWith " " (nameOfKey cls :: List.map showArg tys)
 
   fun showScheme ({ctx, ty, ...} : scheme) =
     (case ctx of

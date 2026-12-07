@@ -72,7 +72,8 @@ struct
           "infer.sml", "simplify (dataCtx @ List.concat", "simplify (List.concat",
           ["hs/types/derive/module"]),
      one ("HD02", "deriving", "a derived instance's context too wide: each parameter's, not the fields' types' (10.1)",
-          "infer.sml", "reduce h {cls = cls, ty = f}) fields)", "reduce h {cls = cls, ty = f}) (fields @ List.tabulate (vars, T.TGen)))",
+          "infer.sml", "reduce h {cls = cls, tys = [f]}) fields)",
+          "reduce h {cls = cls, tys = [f]}) (fields @ List.tabulate (vars, T.TGen)))",
           ["hs/types/derive/module"]),
      (* the roadmap's seeds for types and classes (M16), in F's checker, each
         seen by HsLint's second inference or its replay, as M16's done-when
@@ -92,7 +93,7 @@ struct
           "| (d, NONE) => Option.map (fn p => p) (superPath (env, d, s)))",
           ["hs/hslint/dump/dicts"]),
      one ("HK05", "checker", "a method slot swapped: a class's methods reversed, and its dictionary's slots with them (D31)",
-          "infer.sml", "methods = List.map #1 methods, kind = kind,", "methods = List.rev (List.map #1 methods), kind = kind,",
+          "infer.sml", "methods = List.map #1 methods, kinds = kinds,", "methods = List.rev (List.map #1 methods), kinds = kinds,",
           ["hs/hslint/dump/dicts"]),
      one ("HD03", "deriving", "a derived Ord's and Ix's constructor positions are bare literals, which the module's default types",
           "derive.sml",

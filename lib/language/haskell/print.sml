@@ -238,7 +238,7 @@ struct
       | A.PNegLit l => (kw "-"; lit l)
       | A.PCon (c, ps) => (var c; List.app pat ps)
       | A.PRec (c, fs) =>
-          (var c; kw "{"; commas (fn (f, p) => (var f; kw "="; pat p)) fs; kw "}")
+          (var c; kw "{"; commas (fn (f, A.P (_, A.PPun)) => var f | (f, p) => (var f; kw "="; pat p)) fs; kw "}")
       | A.PTuple ps => (tk ("(", Open); commas pat ps; tk (")", Close))
       | A.PList ps => (tk ("[", Open); commas pat ps; tk ("]", Close))
       | A.PParen p => (tk ("(", Open); pat p; tk (")", Close))
@@ -246,7 +246,8 @@ struct
       | A.PLazy p => (tk ("~", Prefix); pat p)
       | A.PNPlusK (v, k) => (var v; kw "+"; lit k)
       | A.PSeq items => List.app (fn A.PA p => pat p | A.PO q => qop q) items
-      | A.PJux ps => List.app pat ps)
+      | A.PJux ps => List.app pat ps
+      | A.PPun => ())
 
   (* ---- expressions and declarations ---- *)
 
@@ -277,9 +278,16 @@ struct
       | A.ERightSec (q, e) => (tk ("(", Open); qop q; exp e; tk (")", Close))
       | A.ERecCon (c, fs) => (var c; fields fs)
       | A.ERecUpd (e, fs) => (exp e; fields fs)
-      | A.ESig (e, c, t) => (exp e; kw "::"; context c; ty t))
+      | A.ESig (e, c, t) => (exp e; kw "::"; context c; ty t)
+      | A.ELamCase alts => (tk ("\\", Prefix); kw "case"; block (alts, alt))
+      | A.ELamCases alts => (tk ("\\", Prefix); kw "cases"; block (alts, alt))
+      | A.ETupleSec cs =>
+          (tk ("(", Open); sepBy (fn SOME e => exp e | NONE => (), fn () => tk (",", Close)) cs; tk (")", Close))
+      | A.EParComp (e, bs) => (tk ("[", Open); exp e; List.app (fn qs => (kw "|"; commas stmt qs)) bs; tk ("]", Close))
+      | A.EPostfixSec (e, q) => (tk ("(", Open); exp e; qop q; tk (")", Close))
+      | A.EPun => ())
 
-  and fields fs = (kw "{"; commas (fn (f, e) => (var f; kw "="; exp e)) fs; kw "}")
+  and fields fs = (kw "{"; commas (fn (f, A.E (_, A.EPun)) => var f | (f, e) => (var f; kw "="; exp e)) fs; kw "}")
 
   and stmt (A.S (a, x)) =
     node a (fn () =>

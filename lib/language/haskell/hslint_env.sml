@@ -278,7 +278,7 @@ struct
         case List.find (fn (n, _) => n = name) vars of
           SOME (_, t) => t
         | NONE => refuse (sp, "the type variable `" ^ name ^ "` is not in scope")
-      val ps = List.map (fn (c, t) => T.IsIn (nameOf c, convert look t)) preds
+      val ps = List.map (fn (c, t) => T.IsIn (nameOf c, [convert look t])) preds
       val t = convert look ty
       (* a variable of the context that the type does not mention makes the
          type ambiguous (4.1.4, 4.3.4) *)
@@ -547,7 +547,7 @@ struct
                                         "(dec.data.vars.rhs, dec.data.vars.ctx)")
               val tvs = List.mapPartial (fn (_, t) => case t of T.TVar v => SOME v | _ => NONE) vs
               val result = List.foldl (fn ((_, t), f) => T.TAp (f, t)) (T.TCon {id = id, kind = kind}) vs
-              val context = List.map (fn (c, t) => T.IsIn (nameOf c, convert var t)) (predsOf cx)
+              val context = List.map (fn (c, t) => T.IsIn (nameOf c, [convert var t])) (predsOf cx)
               val fieldTypes : (T.id * T.ty * T.id * int * T.pred list) list ref = ref []
               fun con c =
                 let
@@ -575,7 +575,7 @@ struct
                                     {id = nameOf k, scheme = scheme, arity = length ts,
                                      fields = List.map #1 args, strict = List.map #2 args, tycon = id,
                                      args = List.map (abstract tvs) ts,
-                                     context = List.map (fn T.IsIn (c, t) => T.IsIn (c, abstract tvs t)) cx});
+                                     context = List.map (fn T.IsIn (c, ts) => T.IsIn (c, List.map (abstract tvs) ts)) cx});
                   nameOf k
                 end
               val names = List.map con cs
@@ -653,7 +653,7 @@ struct
               val () =
                 if T.occurs (av, ty) then ()
                 else refuse (sp, "a method's type mentions the class's variable `" ^ name ^ "` (cls.method.mentions)")
-              val scheme = T.quantify (av :: vars, (T.IsIn (id, a) :: preds, ty))
+              val scheme = T.quantify (av :: vars, (T.IsIn (id, [a]) :: preds, ty))
             in
               List.app (fn v => methods := M.insert (!methods, T.idKey (nameOf v), {id = nameOf v, class = id, scheme = scheme}))
                 vs
@@ -670,9 +670,9 @@ struct
 
   (* ---- instances (4.3.2) ---- *)
 
-  fun headTycon (T.IsIn (_, t)) =
-    case T.spine t of
-      (T.TCon {id, ...}, _) => SOME id
+  fun headTycon (T.IsIn (_, ts)) =
+    case List.map T.spine ts of
+      [(T.TCon {id, ...}, _)] => SOME id
     | _ => NONE
 
   (* an entity of a key, `SPACE HOME \t NAME` (HsModules.key), or a
@@ -755,7 +755,7 @@ struct
                               A.T (_, A.TVar v) =>
                                 let val i = position v
                                 in
-                                  if classKind d = List.nth (ks, i) then T.IsIn (nameOf d, T.TGen i)
+                                  if classKind d = List.nth (ks, i) then T.IsIn (nameOf d, [T.TGen i])
                                   else refuse (A.spanOfTy t, "the class `" ^ text d ^ "` is of types of another kind " ^
                                                              "(kind.checked)")
                                 end
@@ -764,7 +764,7 @@ struct
                   (predsOf cx)
             in
               duplicate (span, cls, tc, "cls.inst.once");
-              C.addInst {head = T.IsIn (cls, head), context = context, arity = length vs, span = span, derived = false};
+              C.addInst {head = T.IsIn (cls, [head]), context = context, arity = length vs, span = span, derived = false};
               instances := !instances @ [{class = cls, head = head, context = context, arity = length vs,
                                           decls = getOpt (body, []), module = mid, span = span}]
             end
@@ -795,7 +795,7 @@ struct
         in
           case existing (cls, tc) of
             SOME _ => ()
-          | NONE => C.addInst {head = T.IsIn (cls, head), context = List.tabulate (n, fn i => T.IsIn (cls, T.TGen i)),
+          | NONE => C.addInst {head = T.IsIn (cls, [head]), context = List.tabulate (n, fn i => T.IsIn (cls, [T.TGen i])),
                                arity = n, span = HsSource.noSpan, derived = true}
         end
     in
@@ -857,7 +857,7 @@ struct
          C.added := writtenAdded;
          C.heads := writtenHeads;
          Vector.appi (fn (i, d as {cls, arity, span, ...}) =>
-                        C.addInst {head = T.IsIn (cls, headOf d), context = Array.sub (contexts, i), arity = arity,
+                        C.addInst {head = T.IsIn (cls, [headOf d]), context = Array.sub (contexts, i), arity = arity,
                                    span = span, derived = true})
            todo)
       (* the least context: each field's type in the class, with the data
@@ -870,8 +870,8 @@ struct
           val ts = Vector.fromList vs
           val fieldTys = List.concat (List.map (fn k => List.map (T.inst ts) (#args (valOf (M.find (!cons, T.idKey k))))) ks)
           (* a predicate with the type's variables as its parameters, a, b *)
-          fun shown (T.IsIn (d, t)) =
-            T.showPred (T.IsIn (d, abstract (List.mapPartial (fn T.TVar v => SOME v | _ => NONE) vs) t))
+          fun shown (T.IsIn (d, ts)) =
+            T.showPred (T.IsIn (d, List.map (abstract (List.mapPartial (fn T.TVar v => SOME v | _ => NONE) vs)) ts))
           (* the data declaration's own context, cx of 10.1's
              `instance (cx, cx') => C (T u1 ... uk)` *)
           val byName = ListPair.map (fn (p, v) => (plain (nameOf p), v)) (params, vs)
@@ -880,17 +880,17 @@ struct
               SOME (_, t) => t
             | NONE => refuse (span, "the type variable `" ^ name ^ "` is not a parameter of the declaration " ^
                                     "(dec.data.vars.ctx)")
-          val dataCtx = List.map (fn (c, t) => T.IsIn (nameOf c, convert var t)) (predsOf cx)
-          val reduced = C.reduce (List.map (fn t => T.IsIn (cls, t)) fieldTys @ dataCtx)
+          val dataCtx = List.map (fn (c, t) => T.IsIn (nameOf c, [convert var t])) (predsOf cx)
+          val reduced = C.reduce (List.map (fn t => T.IsIn (cls, [t])) fieldTys @ dataCtx)
                         handle C.NoInstance p =>
                           refuse (span, "`" ^ plain cls ^ "` cannot be derived for `" ^ plain tycon ^ "`: no instance " ^
                                         shown p ^ " (cls.derive.impossible)")
           fun position (v, i, []) = NONE
             | position (v, i, t :: rest) =
                 (case T.prune t of T.TVar w => if T.tvEq (v, w) then SOME i else position (v, i + 1, rest) | _ => position (v, i + 1, rest))
-          fun simple (p as T.IsIn (d, t)) =
-            case T.prune t of
-              T.TVar v => (case position (v, 0, vs) of SOME i => (T.idKey d ^ "/" ^ Int.toString i, T.IsIn (d, T.TGen i))
+          fun simple (p as T.IsIn (d, ts)) =
+            case List.map T.prune ts of
+              [T.TVar v] => (case position (v, 0, vs) of SOME i => (T.idKey d ^ "/" ^ Int.toString i, T.IsIn (d, [T.TGen i]))
                                                      | NONE => refuse (span, "a derived context of a variable not the type's"))
             | _ => refuse (span, "the derived instance of `" ^ plain cls ^ "` for `" ^ plain tycon ^ "` would need the context " ^
                                  shown p ^ ", which is not simple (dec.ctx.derive.simple)")
@@ -923,7 +923,7 @@ struct
       (* a derived instance beside a written one (cls.derive.explicit.also) *)
       Vector.app (fn {cls, tycon, span, ...} =>
                     (duplicate (span, cls, tycon, "cls.derive.explicit.also");
-                     C.addInst {head = T.IsIn (cls, T.TCon {id = tycon, kind = T.Star}), context = [], arity = 0,
+                     C.addInst {head = T.IsIn (cls, [T.TCon {id = tycon, kind = T.Star}]), context = [], arity = 0,
                                 span = span, derived = true}))
         todo;
       loop ()
@@ -935,11 +935,12 @@ struct
     M.foldl
       (fn (_, is, ()) =>
          List.app
-           (fn i as {head = T.IsIn (cls, h), context, arity, span, derived} =>
+           (fn i as {head = p as T.IsIn (cls, _), context, arity, span, derived} =>
               if not (checked i) then ()
               else
               let
-                val kinds = case headTycon (T.IsIn (cls, h)) of
+                val h = T.oneArg p
+                val kinds = case headTycon p of
                               SOME tc => (List.take (argKinds (getOpt (tyconKind tc, T.Star)), arity) handle Subscript => [])
                             | NONE => []
                 val ts = Vector.fromList (List.map T.newTVar (kinds @ List.tabulate (arity - length kinds, fn _ => T.Star)))
@@ -947,7 +948,7 @@ struct
                 val ctx = List.map (T.instPred ts) context
               in
                 List.app (fn s =>
-                            if C.entail ctx (T.IsIn (s, h')) then ()
+                            if C.entail ctx (T.IsIn (s, [h'])) then ()
                             else refuse (span, "the " ^ (if derived then "derived " else "") ^ "instance of `" ^ plain cls ^
                                                "` for " ^ T.showTy h ^ " needs an instance of its superclass `" ^ plain s ^
                                                "` whose context its own implies (cls.inst.super)"))
@@ -977,7 +978,7 @@ struct
                fun holds scope =
                  let val was = !C.inScope
                  in
-                   (C.inScope := scope; C.entail [] (T.IsIn (num, t')) before C.inScope := was)
+                   (C.inScope := scope; C.entail [] (T.IsIn (num, [t'])) before C.inScope := was)
                    handle e => (C.inScope := was; raise e)
                  end
              in

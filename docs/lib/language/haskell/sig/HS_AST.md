@@ -36,7 +36,10 @@ module as its file, byte for byte. A node that a tool makes has
 
 Patterns are read relaxed and checked after, so a sequence of patterns
 with operators, [`PSeq`](#con-pseq), holds constructor operators only, and [`PJux`](#con-pjux)
-never leaves the parser.
+never leaves the parser but as the patterns of a `\cases` alternative.
+The forms of the extensions a module asks for (the haskell2010
+roadmap's M19) are nodes of their own, which the renamer rewrites to
+the Report's forms (HsRename): no stage after it sees them.
 
 ## Interface
 
@@ -80,6 +83,7 @@ sig
     | <a href="#con-pnplusk">PNPlusK</a> of name * lit
     | <a href="#con-pseq">PSeq</a> of patitem list
     | <a href="#con-pjux">PJux</a> of pat list
+    | <a href="#con-ppun">PPun</a>
   and <a href="#type-patitem">patitem</a> = <a href="#con-pa">PA</a> of pat | <a href="#con-po">PO</a> of qop
   datatype <a href="#type-exp">exp</a> = <a href="#con-e">E</a> of ann * exp_
   and <a href="#type-exp_">exp_</a> =
@@ -103,6 +107,12 @@ sig
     | <a href="#con-ereccon">ERecCon</a> of name * (name * exp) list
     | <a href="#con-erecupd">ERecUpd</a> of exp * (name * exp) list
     | <a href="#con-esig">ESig</a> of exp * ty option * ty
+    | <a href="#con-elamcase">ELamCase</a> of alt list
+    | <a href="#con-elamcases">ELamCases</a> of alt list
+    | <a href="#con-etuplesec">ETupleSec</a> of exp option list
+    | <a href="#con-eparcomp">EParComp</a> of exp * stmt list list
+    | <a href="#con-epostfixsec">EPostfixSec</a> of exp * qop
+    | <a href="#con-epun">EPun</a>
   and <a href="#type-expitem">expitem</a> = <a href="#con-ea">EA</a> of exp | <a href="#con-eo">EO</a> of qop | <a href="#con-eneg">ENeg</a>
   and <a href="#type-stmt">stmt</a> = <a href="#con-s">S</a> of ann * stmt_
   and <a href="#type-stmt_">stmt_</a> =
@@ -341,6 +351,7 @@ datatype pat_ =
   | PNPlusK of name * lit
   | PSeq of patitem list
   | PJux of pat list
+  | PPun
 ```
 
 The forms of a pattern.
@@ -360,7 +371,8 @@ The forms of a pattern.
 | <a name="con-plazy"></a>`PLazy` | `pat` | `~p` |
 | <a name="con-pnplusk"></a>`PNPlusK` | `name * lit` | `n+k` |
 | <a name="con-pseq"></a>`PSeq` | `patitem list` | operands and constructor operators, before fixity |
-| <a name="con-pjux"></a>`PJux` | `pat list` | juxtaposed patterns, between the parser's two stages only |
+| <a name="con-pjux"></a>`PJux` | `pat list` | juxtaposed patterns: the parser's, and a `\cases` alternative's |
+| <a name="con-ppun"></a>`PPun` |  | a punned field's pattern, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
 
 ### <a name="type-patitem"></a>`patitem`
 
@@ -411,6 +423,12 @@ datatype exp_ =
   | ERecCon of name * (name * exp) list
   | ERecUpd of exp * (name * exp) list
   | ESig of exp * ty option * ty
+  | ELamCase of alt list
+  | ELamCases of alt list
+  | ETupleSec of exp option list
+  | EParComp of exp * stmt list list
+  | EPostfixSec of exp * qop
+  | EPun
 ```
 
 The forms of an expression.
@@ -437,6 +455,12 @@ The forms of an expression.
 | <a name="con-ereccon"></a>`ERecCon` | `name * (name * exp) list` | `C {f1 = e1, ...}` |
 | <a name="con-erecupd"></a>`ERecUpd` | `exp * (name * exp) list` | `e {f1 = e1, ...}` |
 | <a name="con-esig"></a>`ESig` | `exp * ty option * ty` | `e :: context => t` |
+| <a name="con-elamcase"></a>`ELamCase` | `alt list` | `\case alts` (LambdaCase) |
+| <a name="con-elamcases"></a>`ELamCases` | `alt list` | `\cases alts`, each alternative's patterns a [`PJux`](#con-pjux) (LambdaCase) |
+| <a name="con-etuplesec"></a>`ETupleSec` | `exp option list` | `(e1, , e3)`, a missing component `NONE` (TupleSections) |
+| <a name="con-eparcomp"></a>`EParComp` | `exp * stmt list list` | `[e \| quals1 \| quals2 ...]` (ParallelListComp) |
+| <a name="con-epostfixsec"></a>`EPostfixSec` | `exp * qop` | `(e op)` that means `op e` (PostfixOperators) |
+| <a name="con-epun"></a>`EPun` |  | a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
 
 ### <a name="type-expitem"></a>`expitem`
 

@@ -294,6 +294,7 @@ struct
     | A.PNPlusK _ => raise Fail "HsMatch: an n+k pattern whose k is no integer"
     | A.PSeq _ => raise Fail "HsMatch: a sequence of patterns fixity did not resolve"
     | A.PJux _ => raise Fail "HsMatch: juxtaposed patterns"
+    | A.PPun => raise Fail "HsMatch: a field's pun, which the renamer rewrites (HsRename)"
 
   (* rule (h): a numeric literal, compared by == at its type *)
   and equals (env, (a, t), span, l, negative, success, failure) =

@@ -1,0 +1,2 @@
+Main.hs:6:20: error: a `do` block as the argument of an application: Haskell 98 wants it in parentheses
+status 1

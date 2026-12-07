@@ -1,0 +1,7 @@
+[Circle 1,Rect 2 3,Skew 4 5]
+(True,False)
+(Pair {first = "one", second = 2},True)
+2
+1 :& (2 :& Nil)
+(:%) 1 2
+[1,2,3]

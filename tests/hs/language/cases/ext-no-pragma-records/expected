@@ -1,0 +1,2 @@
+Main.hs:4:12: error: a record declaration, with TraditionalRecordSyntax turned off
+status 1
