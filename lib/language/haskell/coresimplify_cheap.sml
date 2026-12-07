@@ -65,16 +65,21 @@ struct
 
   (* what is evaluated: the variables known to hold a value, not a
      suspension *)
-  type env = {evaluated : bool CoreMap.map, dt : B.datatypes, arity : int CoreMap.map}
+  type env = {evaluated : bool CoreMap.map, dt : B.datatypes, arity : int CoreMap.map, strict : bool list CoreMap.map}
 
   fun evaluate (env : env, x : string) : env =
-    if x = "_" then env else {evaluated = CoreMap.insert (#evaluated env, x, true), dt = #dt env, arity = #arity env}
+    if x = "_" then env
+    else {evaluated = CoreMap.insert (#evaluated env, x, true), dt = #dt env, arity = #arity env, strict = #strict env}
   fun isEvaluated (env : env, x : string) = CoreMap.member (#evaluated env, x)
   (* a function bound to a lambda: how many values the lambda binds *)
   fun withArity (env : env, x : string, e : exp) : env =
     case e of
       Lam (bs, _) => let val n = B.valueArity bs
-                     in if n > 0 then {evaluated = #evaluated env, dt = #dt env, arity = CoreMap.insert (#arity env, x, n)} else env end
+                     in
+                       if n > 0 then {evaluated = #evaluated env, dt = #dt env, arity = CoreMap.insert (#arity env, x, n),
+                                      strict = #strict env}
+                       else env
+                     end
     | _ => env
   fun arityOf (env : env, f : string) = getOpt (CoreMap.find (#arity env, f), 0)
   fun valueArgs args = List.length (List.filter (fn ValArg _ => true | TyArg _ => false) args)
@@ -84,14 +89,15 @@ struct
       Lit _ => true
     | Var x => isEvaluated (env, x)
 
-  (* whether a field of constructor c is declared `!T`, by its place *)
-  fun strictFields (env : env, c : string) : bool list =
-    case CoreMap.find (#cons (#dt env), c) of
-      SOME t =>
-        (case CoreMap.find (#datas (#dt env), t) of
-           SOME (_, cs) => (case List.find (fn (k, _) => k = c) cs of SOME (_, fs) => List.map isEval fs | NONE => [])
-         | NONE => [])
-    | NONE => []
+  (* whether a field of constructor c is declared `!T`, by its place: of
+     each constructor of the data types of p and the built-in ones, made
+     once, so that a case of a type of many constructors asks in time
+     logarithmic in them *)
+  fun strictness (p : program) : bool list CoreMap.map =
+    List.foldl (fn (Data (_, _, cs), m) => List.foldl (fn ((c, fs), m) => CoreMap.insert (m, c, List.map isEval fs)) m cs
+                 | (_, m) => m)
+               CoreMap.empty (builtinData @ p)
+  fun strictFields (env : env, c : string) : bool list = getOpt (CoreMap.find (#strict env, c), [])
 
   (* the environment of an alternative of a case whose binder is b *)
   fun altEnv (env : env, b : string, alt : alt) : env =
@@ -193,6 +199,7 @@ struct
       val dt = B.datatypes p
       val top = List.foldl (fn (Val (x, t, e), env) => let val env = withArity (env, x, e)
                                                        in if isEval t orelse B.isValue e then evaluate (env, x) else env end
-                             | (_, env) => env) {evaluated = CoreMap.empty, dt = dt, arity = CoreMap.empty} p
+                             | (_, env) => env)
+                           {evaluated = CoreMap.empty, dt = dt, arity = CoreMap.empty, strict = strictness p} p
     in List.map (fn Val (x, t, e) => Val (x, t, exp top e) | d => d) p end
 end
