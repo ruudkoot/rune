@@ -571,7 +571,12 @@ unless the caller's code is gone or compiled again; the caller then
 depends on the callee as above). A tail call writes the arguments
 straight into the slots that are the callee's registers where no
 argument is read from a slot an earlier one wrote, else above the frame
-first and then down. **Arguments in registers** (native-frames.md, M6):
+first and then down. Those slots are the callee's, as many as it takes
+(more than this function's frame has, it may be, in the room the call
+made), so they are written by their place from the frame's base
+(`ms_store_nth`, `ms_nth_from_nth`), never as this function's registers,
+which the macro-assembler checks against its frame (`slot`: "a register
+the frame does not have"). **Arguments in registers** (native-frames.md, M6):
 where the callee is this function or one compiled already at tier 2,
 whose code takes its parameters at its *register entry* -- its first
 instruction's label, past the entry's landing, which loads them from
