@@ -98,11 +98,12 @@ struct
     | DFun of funlhs * rhs
     | DPat of pat * rhs
     | DType of name * name list * ty
-    | DData of ty option * name * name list * constr list * deriv option
-    | DNewtype of ty option * name * name list * constr * deriv option
+    | DData of ty option * name * name list * constr list * deriv list
+    | DNewtype of ty option * name * name list * constr * deriv list
     | DClass of ty option * name * (name list * fundep list) * decl list option
     | DInstance of overlap option * ty option * name * ty list * decl list option
     | DDefault of ty list
+    | DDeriving of strategy option * ty option * name * ty
   and fixity = Infix | Infixl | Infixr
   and overlap = Overlappable | Overlapping | Overlaps | Incoherent
   and fundep = FunDep of name list * name list
@@ -112,7 +113,8 @@ struct
     | CInfix of (bool * ty) * name * (bool * ty)
     | CRec of name * field list
   and field = Field of ann * name list * bool * ty
-  and deriv = Deriv of ann * bool * name list
+  and strategy = Stock | Newtype | Anyclass
+  and deriv = Deriv of ann * strategy option * bool * name list
 
   datatype entity = Ent of ann * entity_
   and entity_ =

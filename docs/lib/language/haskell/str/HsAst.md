@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_AST`](../sig/HS_AST.md) |
 | Status | required |
-| Members | 46 |
+| Members | 45 |
 | Tests | not listed |
 | Source | [lib/language/haskell/ast.sml](../../../../../lib/language/haskell/ast.sml) |
 
@@ -27,7 +27,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`constr`](../sig/HS_AST.md#type-constr) | `C` |
 | datatype | [`constr_`](../sig/HS_AST.md#type-constr_) | `CPlain` &#124; `CInfix` &#124; `CRec` |
 | datatype | [`decl`](../sig/HS_AST.md#type-decl) | `D` |
-| datatype | [`decl_`](../sig/HS_AST.md#type-decl_) | `DSig` &#124; `DFixity` &#124; `DFun` &#124; `DPat` &#124; `DType` &#124; `DData` &#124; `DNewtype` &#124; `DClass` &#124; `DInstance` &#124; `DDefault` |
+| datatype | [`decl_`](../sig/HS_AST.md#type-decl_) | `DSig` &#124; `DFixity` &#124; `DFun` &#124; `DPat` &#124; `DType` &#124; `DData` &#124; `DNewtype` &#124; `DClass` &#124; `DInstance` &#124; `DDefault` &#124; `DDeriving` |
 | datatype | [`deriv`](../sig/HS_AST.md#type-deriv) | `Deriv` |
 | datatype | [`entity`](../sig/HS_AST.md#type-entity) | `Ent` |
 | datatype | [`entity_`](../sig/HS_AST.md#type-entity_) | `EntVar` &#124; `EntType` &#124; `EntModule` |
@@ -36,7 +36,6 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`expitem`](../sig/HS_AST.md#type-expitem) | `EA` &#124; `EO` &#124; `ENeg` |
 | datatype | [`field`](../sig/HS_AST.md#type-field) | `Field` |
 | datatype | [`fixity`](../sig/HS_AST.md#type-fixity) | `Infix` &#124; `Infixl` &#124; `Infixr` |
-| datatype | [`fundep`](../sig/HS_AST.md#type-fundep) | `FunDep` |
 | datatype | [`funlhs`](../sig/HS_AST.md#type-funlhs) | `F` |
 | datatype | [`funlhs_`](../sig/HS_AST.md#type-funlhs_) | `FPrefix` &#124; `FInfix` &#124; `FParen` |
 | datatype | [`guard`](../sig/HS_AST.md#type-guard) | `Guard` |
@@ -45,7 +44,6 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`lit_`](../sig/HS_AST.md#type-lit_) | `LInt` &#124; `LFloat` &#124; `LChar` &#124; `LString` |
 | datatype | [`module`](../sig/HS_AST.md#type-module) | `Module` |
 | datatype | [`name`](../sig/HS_AST.md#type-name) | `Name` |
-| datatype | [`overlap`](../sig/HS_AST.md#type-overlap) | `Overlappable` &#124; `Overlapping` &#124; `Overlaps` &#124; `Incoherent` |
 | datatype | [`pat`](../sig/HS_AST.md#type-pat) | `P` |
 | datatype | [`pat_`](../sig/HS_AST.md#type-pat_) | `PVar` &#124; `PWild` &#124; `PLit` &#124; `PNegLit` &#124; `PCon` &#124; `PRec` &#124; `PTuple` &#124; `PList` &#124; `PParen` &#124; `PAs` &#124; `PLazy` &#124; `PNPlusK` &#124; `PSeq` &#124; `PJux` &#124; `PPun` |
 | datatype | [`patitem`](../sig/HS_AST.md#type-patitem) | `PA` &#124; `PO` |
@@ -55,6 +53,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`rhs_`](../sig/HS_AST.md#type-rhs_) | `Plain` &#124; `Guarded` |
 | datatype | [`stmt`](../sig/HS_AST.md#type-stmt) | `S` |
 | datatype | [`stmt_`](../sig/HS_AST.md#type-stmt_) | `SBind` &#124; `SLet` &#124; `SExp` |
+| datatype | [`strategy`](../sig/HS_AST.md#type-strategy) | `Stock` &#124; `Newtype` &#124; `Anyclass` |
 | datatype | [`sub`](../sig/HS_AST.md#type-sub) | `SubAll` &#124; `SubList` |
 | type | [`tok`](../sig/HS_AST.md#type-tok) | `{start : int, stop : int, trivia : {kind : HsToken.trivia, start : int, stop : int} list}` |
 | datatype | [`ty`](../sig/HS_AST.md#type-ty) | `T` |

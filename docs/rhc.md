@@ -300,6 +300,34 @@ off. The two settings of a cycle, `--names=greatest` and
 `--cycle-default=scc`, are features too, and a cycle's modules must agree
 on them.
 
+Of GHC's own names rhc reads the five of deriving that need nothing more
+of its classes (the haskell2010 roadmap's M21), each off in both editions
+until `-X` or a header names it; the checker and HsLint each take them:
+
+- DeriveAnyClass: a deriving clause names a class chapter 11 does not
+  derive, and its instance has no method of its own, at the type less the
+  parameters the class's argument takes, its context what the class's
+  superclasses need there (GHC's rule without DefaultSignatures).
+- DeriveFunctor: `deriving Functor` maps the last parameter where a field
+  holds it, as itself, as the last argument of a type (by that type's
+  `fmap`), in a tuple, or as a function's result, and is refused where it
+  stands anywhere else; its context is Functor of what applies to it.
+- DerivingStrategies: a data type may have several deriving clauses, and
+  a clause or a declaration may name its strategy: `stock`, chapter 11's
+  scheme and DeriveFunctor's; `anyclass`, DeriveAnyClass's, which must be
+  on; `newtype`, refused until GeneralizedNewtypeDeriving (the roadmap's
+  M22). With none named, a class of the scheme is stock's, and any other
+  anyclass's where DeriveAnyClass is on.
+- StandaloneDeriving: `deriving [STRATEGY] instance [CONTEXT =>] C (T a1
+  ... an)` derives an instance apart from its type, with the context as
+  written, which must give what the fields need: by the scheme for a data
+  type of the modules compiled with it (a unit keeps no type's
+  constructors), as anyclass's for any type.
+- EmptyDataDeriving: a deriving clause derives Eq, Ord, Show and Read for
+  a type of no constructor, by GHC's methods (any two equal, Show forcing
+  its value, Read reading none); a declaration needs no name for it. rhc
+  reads no such type before the roadmap's M7.
+
 Past the Reports, rhc reads GHC's names of the extensions of classes (the
 haskell2010 roadmap's M22), off in both editions:
 MultiParamTypeClasses, a class of several parameters, which turns on
@@ -483,8 +511,9 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
 
 ## What rhc does not do
 
-- Any language but Haskell 98: no extension of GHC's or Hugs', and of
-  Haskell 2010 only its record (*A module's language*): its library and most
+- Any language but Haskell 98: of GHC's extensions only five of deriving's,
+  none of Hugs', and of Haskell 2010 only its record (*A module's
+  language*): its library and most
   of its features are the haskell2010 roadmap's later milestones; no
   hierarchical module names but by `--dotted-names` or in a module of
   Haskell 2010, and no module of a library but the Report's: no `Foreign`,

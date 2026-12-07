@@ -297,10 +297,12 @@ struct
           A.DInstance (_, _, A.Name (_, cls), ts, _) =>
             [line (cls, String.concatWith " " (List.map (fn t => case headOf t of SOME q => typeText q | NONE => "?") ts),
                    "written")]
-        | A.DData (_, A.Name (_, tq), _, _, SOME (A.Deriv (_, _, cs))) =>
-            List.map (fn A.Name (_, c) => line (c, typeText tq, "derived")) cs
-        | A.DNewtype (_, A.Name (_, tq), _, _, SOME (A.Deriv (_, _, cs))) =>
-            List.map (fn A.Name (_, c) => line (c, typeText tq, "derived")) cs
+        | A.DData (_, A.Name (_, tq), _, _, ds) =>
+            List.concat (List.map (fn A.Deriv (_, _, _, cs) => List.map (fn A.Name (_, c) => line (c, typeText tq, "derived")) cs) ds)
+        | A.DNewtype (_, A.Name (_, tq), _, _, ds) =>
+            List.concat (List.map (fn A.Deriv (_, _, _, cs) => List.map (fn A.Name (_, c) => line (c, typeText tq, "derived")) cs) ds)
+        | A.DDeriving (_, _, A.Name (_, cls), t) =>
+            [line (cls, case headOf t of SOME q => typeText q | NONE => "?", "derived")]
         | _ => []
     in
       List.concat (List.map one decls)

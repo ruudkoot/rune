@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 2 of 2 entries documented |
+| Documentation | 3 of 3 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/derive\_sig.sml](../../../../../lib/language/haskell/derive_sig.sml) |
 
@@ -39,25 +39,48 @@ read as `C {f = v}` at precedence 11 (R41, GHC's row, which Haskell
 <pre>
 signature HS_DERIVE =
 sig
+  datatype <a href="#type-shape">shape</a> = <a href="#con-other">Other</a> | <a href="#con-last">Last</a> | <a href="#con-apply">Apply</a> of shape | <a href="#con-tuple">Tuple</a> of shape list | <a href="#con-result">Result</a> of shape
   type <a href="#type-constr">constr</a> = {<a href="#fld-constr.name">name</a> : HsAst.name, <a href="#fld-constr.arity">arity</a> : int, <a href="#fld-constr.fields">fields</a> : HsAst.name list, <a href="#fld-constr.isinfix">isInfix</a> : bool,
-                 <a href="#fld-constr.fixity">fixity</a> : HsAst.fixity * int}
+                 <a href="#fld-constr.fixity">fixity</a> : HsAst.fixity * int, <a href="#fld-constr.shapes">shapes</a> : shape list}
   val <a href="#val-methods">methods</a> : {<a href="#fld-methods.cls">cls</a> : string, <a href="#fld-methods.constrs">constrs</a> : constr list, <a href="#fld-methods.entity">entity</a> : string * string -&gt; string option, <a href="#fld-methods.file">file</a> : string}
                 -&gt; HsAst.decl list option
 end
 </pre>
 
+### <a name="type-shape"></a>`shape`
+
+```sml
+datatype shape = Other | Last | Apply of shape | Tuple of shape list | Result of shape
+```
+
+How a field's type holds the type's last parameter, for a derived
+Functor (DeriveFunctor).
+
+Not at all ([`Other`](#con-other)), as itself ([`Last`](#con-last)), as the last argument of a
+type that `fmap` maps ([`Apply`](#con-apply)), in a tuple's components ([`Tuple`](#con-tuple)),
+or in a function's result ([`Result`](#con-result)).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-other"></a>`Other` |  |  |
+| <a name="con-last"></a>`Last` |  |  |
+| <a name="con-apply"></a>`Apply` | `shape` |  |
+| <a name="con-tuple"></a>`Tuple` | `shape list` |  |
+| <a name="con-result"></a>`Result` | `shape` |  |
+
 ### <a name="type-constr"></a>`constr`
 
 ```sml
 type constr = {name : HsAst.name, arity : int, fields : HsAst.name list, isInfix : bool,
-               fixity : HsAst.fixity * int}
+               fixity : HsAst.fixity * int, shapes : shape list}
 ```
 
 A constructor of the data type, as deriving reads it.
 
 Its name, as the renamed tree has it, the number of its fields,
 their names for a record, whether it is declared infix
-(`isInfix`), and its fixity.
+(`isInfix`), its fixity, and, for Functor, how each field holds the
+last parameter.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -66,6 +89,7 @@ their names for a record, whether it is declared infix
 | <a name="fld-constr.fields"></a>`fields` | `HsAst.name list` |  |
 | <a name="fld-constr.isinfix"></a>`isInfix` | `bool` |  |
 | <a name="fld-constr.fixity"></a>`fixity` | `HsAst.fixity * int` |  |
+| <a name="fld-constr.shapes"></a>`shapes` | `shape list` |  |
 
 ### <a name="val-methods"></a>`methods`
 

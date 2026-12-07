@@ -8,8 +8,12 @@ struct
     | ConstrainedClassMethods
     | CycleDefaultScc
     | DatatypeContexts
+    | DeriveAnyClass
+    | DeriveFunctor
+    | DerivingStrategies
     | DoAndIfThenElse
     | EmptyDataDecls
+    | EmptyDataDeriving
     | FlexibleContexts
     | FlexibleInstances
     | ForeignFunctionInterface
@@ -27,6 +31,7 @@ struct
     | PatternGuards
     | PostfixOperators
     | RelaxedPolyRec
+    | StandaloneDeriving
     | TraditionalRecordSyntax
     | TupleSections
     | TypeSynonymInstances
@@ -46,8 +51,12 @@ struct
     | ConstrainedClassMethods => "ConstrainedClassMethods"
     | CycleDefaultScc => "--cycle-default=scc"
     | DatatypeContexts => "DatatypeContexts"
+    | DeriveAnyClass => "DeriveAnyClass"
+    | DeriveFunctor => "DeriveFunctor"
+    | DerivingStrategies => "DerivingStrategies"
     | DoAndIfThenElse => "DoAndIfThenElse"
     | EmptyDataDecls => "EmptyDataDecls"
+    | EmptyDataDeriving => "EmptyDataDeriving"
     | FlexibleContexts => "FlexibleContexts"
     | FlexibleInstances => "FlexibleInstances"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
@@ -65,6 +74,7 @@ struct
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
     | RelaxedPolyRec => "RelaxedPolyRec"
+    | StandaloneDeriving => "StandaloneDeriving"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
     | TypeSynonymInstances => "TypeSynonymInstances"
@@ -76,11 +86,12 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [BlockArguments, ConstrainedClassMethods, CycleDefaultScc, DatatypeContexts, DoAndIfThenElse, EmptyDataDecls,
-                FlexibleContexts, FlexibleInstances, ForeignFunctionInterface, FunctionalDependencies, GADTSyntax,
-                GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, LambdaCase, MultiParamTypeClasses,
-                NamedFieldPuns, NPlusKPatterns, OverlappingInstances, ParallelListComp, PatternGuards, PostfixOperators,
-                RelaxedPolyRec, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
+      val fs = [BlockArguments, ConstrainedClassMethods, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
+                DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
+                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
+                ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NamedFieldPuns, NPlusKPatterns, OverlappingInstances,
+                ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, StandaloneDeriving, TraditionalRecordSyntax,
+                TupleSections, TypeSynonymInstances, UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -101,13 +112,17 @@ struct
 
   type t = {edition : edition, set : feature list}
 
+  (* a set in the canonical order, by inserting each feature by its name as
+     `all` is made: its cost a set's, not every feature's *)
   fun replayed (e, steps) =
     let
       fun step (On f, s) = if member (f, s) then s else f :: s
         | step (Off f, s) = List.filter (fn g => g <> f) s
       val s = List.foldl step (own e) steps
+      fun insert (f, []) = [f]
+        | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
-      {edition = e, set = List.filter (fn f => member (f, s)) all}
+      {edition = e, set = List.foldl insert [] s}
     end
 
   (* each edition's language, resolved once: a file is read under one far
@@ -134,11 +149,11 @@ struct
   (* the features a name of GHC's that rhc implements names; rhc's own
      have no name a pragma writes (D8), nor has HierarchicalModules, which
      is no name of GHC's (D4) *)
-  val named = [BlockArguments, ConstrainedClassMethods, DatatypeContexts, DoAndIfThenElse, EmptyDataDecls, FlexibleContexts,
-               FlexibleInstances, ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, ImportQualifiedPost, LambdaCase,
-               MultiParamTypeClasses, NamedFieldPuns, NPlusKPatterns, OverlappingInstances, ParallelListComp, PatternGuards,
-               PostfixOperators, RelaxedPolyRec, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances,
-               UndecidableInstances]
+  val named = [BlockArguments, ConstrainedClassMethods, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
+               DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
+               FunctionalDependencies, GADTSyntax, ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NamedFieldPuns,
+               NPlusKPatterns, OverlappingInstances, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
+               StandaloneDeriving, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
 
   (* the features a feature turns on with it, as GHC's implications do
      (`Flags.hs`), and theirs: MultiParamTypeClasses ConstrainedClassMethods,

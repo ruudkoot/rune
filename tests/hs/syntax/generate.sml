@@ -308,9 +308,9 @@ struct
     end
 
   fun deriving () =
-    if chance (2, 3) then NONE
-    else if chance (1, 3) then SOME (A.Deriv (noAnn, false, [plainName (pick classes)]))
-    else SOME (A.Deriv (noAnn, true, several (0, 3, fn () => plainName (pick classes))))
+    if chance (2, 3) then []
+    else if chance (1, 3) then [A.Deriv (noAnn, NONE, false, [plainName (pick classes)])]
+    else [A.Deriv (noAnn, NONE, true, several (0, 3, fn () => plainName (pick classes)))]
 
   fun tyvars () = several (0, 2, tyvar)
 

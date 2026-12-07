@@ -1370,6 +1370,19 @@ roadmap's M12 and M13), so none of it lands yet; `hs2010/generate/tree` holds wh
 literate module, a split import with a list, with a hiding list and qualified, a dropped module, a removed row, a
 row changed beyond a rename, a name no 2010 module exports, and a program that needs nothing of 2010.
 
+### The extensions' programs
+
+`tests/hs/ext/{lang,errors,accept}` (the haskell2010 roadmap's track X; `HsLang.rhcExt`, the family `hs/ext/...`,
+all of it `make check`'s) are programs of rhc's names of GHC's, in the forms of `tests/hs` (*rhc's tests*): each
+compiled to both targets and run at both levels, or refused with its `.expected` text, by `bin/rhc` with the flags
+of its `.cargs` (`-XNAME`), in 98 mode until a 2010 Main compiles (the roadmap's M12). No row of a table names them;
+each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of M21's deriving
+names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor's `fmap` over each shape of field
+and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
+their contexts as written, and each name off. EmptyDataDeriving's (`derive.empty.*`) are listed and pending until
+rhc reads a data type of no constructor (the roadmap's M7); their output is GHC's, which rhc's methods printed in a
+build that read one.
+
 ## rhc's Core
 
 rhc, the Haskell 98 compiler of the haskell98 roadmap

@@ -328,11 +328,16 @@ struct
            commas (fn A.Field (fa, vs, b, t) => node fa (fn () => (commas var vs; kw "::"; strict (b, t)))) fs;
            kw "}"))
 
-  and deriving NONE = ()
-    | deriving (SOME (A.Deriv (a, paren, cs))) =
-        node a (fn () =>
-          (kw "deriving";
-           if paren then (tk ("(", Open); commas plain cs; tk (")", Close)) else commas plain cs))
+  and strategy NONE = ()
+    | strategy (SOME A.Stock) = tk ("stock", Word)
+    | strategy (SOME A.Anyclass) = tk ("anyclass", Word)
+    | strategy (SOME A.Newtype) = kw "newtype"
+
+  and deriving ds =
+    List.app (fn A.Deriv (a, st, paren, cs) =>
+                node a (fn () =>
+                  (kw "deriving"; strategy st;
+                   if paren then (tk ("(", Open); commas plain cs; tk (")", Close)) else commas plain cs))) ds
 
   and simple (c, vs) = (plain c; List.app plain vs)
 
@@ -370,6 +375,7 @@ struct
             | SOME A.Incoherent => kw "{-# INCOHERENT #-}"
             | NONE => ());
            context cx; plain c; List.app ty ts; body "instance" b)
+      | A.DDeriving (st, cx, c, t) => (kw "deriving"; strategy st; kw "instance"; context cx; plain c; ty t)
       | A.DDefault ts => (kw "default"; tk ("(", Open); commas ty ts; tk (")", Close)))
 
   (* ---- modules ---- *)
