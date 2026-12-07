@@ -28,6 +28,16 @@ sig
        `integer_to_int_wrap`, none raising `Overflow`; and the bits,
        `int_andb`, `int_orb`, `int_xorb`, `int_notb`, `int_lsl`, `int_lsr`
        and `int_asr`;
+     - on `Word`, Mid's 63-bit word, and `Word64`, Mid's Word64.word,
+       modulo 2^63 and 2^64 (the haskell2010 roadmap's D22): `word_add`,
+       `word_sub`, `word_mul`, `word_div`, `word_mod` (unsigned),
+       `word_andb`, `word_orb`, `word_xorb`, `word_neg`, `word_notb`,
+       `word_eq` to `word_ge`, `word_lsl`, `word_lsr`, `word_from_int`
+       and `word_to_int_x`; `word64_add` to `word64_ge` the same, and
+       `word64_lsl`, `word64_lsr`, `word64_asr` (a count a Word),
+       `word64_from_int`, `word64_to_int`, `word64_to_int_x`; and of a
+       Word64's bits read signed, Data.Int's Int64, `int64_lt` to
+       `int64_ge`, `int64_quot`, `int64_rem`, `int64_div` and `int64_mod`;
      - on `Integer`: the same, `integer_add` to `integer_ge`, and
        `integer_from_int`, `integer_to_int`;
      - on `Char`: `char_ord`, `char_chr`, and `char_eq` to `char_ge`;

@@ -186,6 +186,56 @@ struct
       val floatOps = List.map (fn (n, f) => (n, single o f)) doubleOps
       val cmp = ["eq", "ne", "lt", "le", "gt", "ge"]
       fun one args = case args of [a] => a | _ => stuck (p ^ " takes one argument")
+      (* Word and Word64 (the haskell2010 roadmap's D22): an Integer of the
+         bits, from 0, as Mid's word and Word64.word do them; int64's the 64
+         bits read signed, as Mid's int64 primitives of word64_to_int64's *)
+      fun words (rel, args) =
+        let
+          val big = IntInf.fromInt
+          val bits = if String.isPrefix "word_" p then getOpt (Int.precision, 63) else 64
+          val m = IntInf.pow (big 2, bits)
+          fun norm i = VInteger (IntInf.mod (i, m))
+          fun signed i = if IntInf.>= (i, IntInf.div (m, big 2)) then IntInf.- (i, m) else i
+          fun w c = case value c of VInteger i => i | _ => stuck "a primitive is given what is not a Word"
+          fun toInt i = VInt (Int.fromLarge i)
+          fun count c = let val n = w c in if IntInf.>= (n, big bits) then NONE else SOME (Word.fromLargeInt n) end
+          val s = String.isPrefix "int64_" p
+          fun get c = if s then signed (w c) else w c
+        in
+          case (rel, args) of
+            ("from_int", [a]) => Return (norm (Int.toLarge (int a)))
+          | ("to_int_x", [a]) => Return (toInt (signed (w a)))
+          | ("to_int", [a]) => Return (toInt (w a))
+          | ("neg", [a]) => Return (norm (IntInf.~ (w a)))
+          | ("notb", [a]) => Return (norm (IntInf.- (IntInf.- (m, big 1), w a)))
+          | ("lsl", [a, n]) => Return (case count n of SOME k => norm (IntInf.<< (w a, k)) | NONE => norm (big 0))
+          | ("lsr", [a, n]) => Return (case count n of SOME k => norm (IntInf.~>> (w a, k)) | NONE => norm (big 0))
+          | ("asr", [a, n]) => Return (norm (IntInf.~>> (signed (w a), case count n of SOME k => k | NONE => Word.fromInt (bits - 1))))
+          | _ =>
+              if List.exists (fn c => c = rel) cmp then compare (get, IntInf.<, op =) (rel, args)
+              else
+                case args of
+                  [a, b] =>
+                    let
+                      val (x, y) = (get a, get b)
+                      val r = case rel of
+                                "add" => IntInf.+ (x, y)
+                              | "sub" => IntInf.- (x, y)
+                              | "mul" => IntInf.* (x, y)
+                              | "div" => if s then IntInf.div (x, y) else IntInf.quot (x, y)
+                              | "mod" => if s then IntInf.mod (x, y) else IntInf.rem (x, y)
+                              | "quot" => IntInf.quot (x, y)
+                              | "rem" => IntInf.rem (x, y)
+                              | "andb" => IntInf.andb (x, y)
+                              | "orb" => IntInf.orb (x, y)
+                              | "xorb" => IntInf.xorb (x, y)
+                              | _ => stuck ("no primitive " ^ p)
+                    in
+                      (* int64's quotient of the least by -1 is past the range *)
+                      if s andalso IntInf.>= (r, IntInf.div (m, big 2)) then raise Overflow else Return (norm r)
+                    end
+                | _ => stuck (p ^ " takes two arguments")
+        end
       fun result () =
         case (p, args) of
           ("int_neg", _) => Return (VInt (Int.~ (int (one args))))
@@ -262,7 +312,8 @@ struct
               Return (VUTuple (Vector.fromList [cell world, ref (Thunk (run, env))]))
             end
         | _ =>
-            if under ("int_", rest) then
+            if under ("word_", rest) orelse under ("word64_", rest) orelse under ("int64_", rest) then words (!rest, args)
+            else if under ("int_", rest) then
               if List.exists (fn c => c = !rest) cmp then compare (int, Int.<, op =) (!rest, args)
               else arith (!rest, int, VInt, intOps) args
             else if under ("integer_", rest) then
