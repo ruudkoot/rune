@@ -7,7 +7,11 @@
    with a strict field (3.15.2's, which a client's construction is held
    to); and a string with spaces and colons in it. What is read writes the same bytes again,
    and stands for what a client reads alike (HsModIface.canonical); a
-   string named twice is in the table once. *)
+   string named twice is in the table once. A Haskell 98 module's
+   interface keeps the bytes it had before predicates had several
+   arguments (the haskell2010 roadmap's M22), and a predicate of two
+   arguments, a class of two parameters and an instance whose head is not
+   Haskell 98's read back as written. *)
 structure HsIfaceTests =
 struct
   structure T = HsTypes
@@ -30,7 +34,7 @@ struct
               span = {file = "M.hs", start = 10, stop = 14}}],
      fixities = [("v M +++", (HsAst.Infixr, 5)), ("v M <<", (HsAst.Infixl, 9))],
      checked =
-       {values = [("v M f", {vars = 1, ctx = [{cls = "t M C", ty = a}], ty = T.TAp (T.TAp (T.TCon "->", a), listOf)}),
+       {values = [("v M f", {vars = 1, ctx = [{cls = "t M C", tys = [a]}], ty = T.TAp (T.TAp (T.TCon "->", a), listOf)}),
                   ("v M g", {vars = 0, ctx = [], ty = linkedTy}),
                   ("v M MkU", {vars = 0, ctx = [], ty = T.TAp (T.TAp (T.TCon "->", T.TCon "Int"),
                                                                T.TAp (T.TAp (T.TCon "->", T.TCon "Int"), T.TCon "t M U"))})],
@@ -38,16 +42,42 @@ struct
                   {key = "t M S", kind = T.KStar, params = 0, synonym = SOME (T.TAp (T.TCon "t M T", T.TCon "Int")),
                    cons = [], newtype = false},
                   {key = "t M U", kind = T.KStar, params = 0, synonym = NONE, cons = ["v M MkU"], newtype = false}],
-        classes = [{key = "t M C", supers = ["t Prelude Eq"], methods = ["v M m"], kind = T.KStar, defaults = ["v M m"]}],
-        instances = [{id = "t M C@t M T", cls = "t M C", tycon = "t M T", vars = 1, ctx = [{cls = "t M C", ty = a}],
-                      derived = false, home = "M"}],
+        classes = [{key = "t M C", supers = [{cls = "t Prelude Eq", tys = [a]}], methods = ["v M m"], kinds = [T.KStar],
+                    defaults = ["v M m"]}],
+        instances = [{id = "t M C@t M T", cls = "t M C", tycon = "t M T", vars = 1, head = HsClasses.simpleHead ("t M T", 1),
+                      ctx = [{cls = "t M C", tys = [a]}], derived = false, home = "M"}],
         cons = [("v M MkT", {tycon = "t M T", arity = 1, fields = ["v M unT"], strict = [false]}),
                 ("v M MkU", {tycon = "t M U", arity = 2, fields = ["", ""], strict = [true, false]})],
         fields = [("v M unT", {tycon = "t M T", ty = a, cons = [("v M MkT", 0)]})],
         methods = [("v M m", {cls = "t M C", scheme = {vars = 1, ctx = [], ty = T.TAp (T.TAp (T.TCon "->", a), a)}})]}}
 
+  (* the bytes of `iface` as HsIface wrote them before M22, in hex *)
+  val iface98 = "07487349666163650418014D016601541361206E616D653A207769746820737061636573044D2E6873034D6B540776204D202B2B2B0676204D203C3C0576204D20660574204D2043022D3E025B5D0576204D206703496E740776204D204D6B550574204D20550574204D20540776204D204D6B540574204D20530C74205072656C7564652045710576204D206D0B74204D20434074204D20540776204D20756E5400000376000174000276000302740002746E0004021276000563737400020204141C0206720A076C12030802010947004141430A470041430B47000C0000430D0E00004141430A430D4141430A430D430F0310462A2A026E011174122A0073414310430D00660F2A006E010E660109011301142A0114011509100201094700660002111002011601660E0F04021717027466011610470001110001140902004141430A47004700"
+  fun hex s = String.concat (List.map (fn c => StringCvt.padLeft #"0" 2 (Int.fmt StringCvt.HEX (Char.ord c))) (String.explode s))
+
+  (* a class of two parameters, `class (C a, Monad m) => D a m`, a value
+     constrained by it, and an instance at a head of two arguments, `D Int []` *)
+  val ifaceN : HsModIface.t =
+    {id = "N", exports = [], defs = [], fixities = [],
+     checked =
+       {values = [("v N h", {vars = 2, ctx = [{cls = "t N D", tys = [a, T.TGen 1]}], ty = T.TAp (T.TGen 1, a)})],
+        tycons = [],
+        classes = [{key = "t N D", supers = [{cls = "t M C", tys = [a]}, {cls = "t Prelude Monad", tys = [T.TGen 1]}],
+                    methods = [], kinds = [T.KStar, starToStar], defaults = []}],
+        instances = [{id = "t N D@{Int,[]}", cls = "t N D", tycon = "", vars = 0, head = [T.TCon "Int", T.TCon "[]"],
+                      ctx = [{cls = "t M C", tys = [T.TCon "Int"]}], derived = false, home = "N"}],
+        cons = [], fields = [], methods = []}}
+
   fun roundTrip () =
     let
+      val () = need (hex (HsIface.encodeModule iface) = iface98, "a Haskell 98 module's interface keeps its bytes (M22)")
+      val textN = HsIface.encodeModule ifaceN
+      val backN = HsIface.decodeModule textN
+      val () = need (HsIface.encodeModule backN = textN andalso HsModIface.canonical backN = HsModIface.canonical ifaceN,
+                     "a predicate of two arguments, a class of two parameters and an instance's head of two read back")
+      val () = need (List.map #supers (#classes (#checked backN)) = List.map #supers (#classes (#checked ifaceN))
+                     andalso List.map #head (#instances (#checked backN)) = List.map #head (#instances (#checked ifaceN)),
+                     "their superclasses and heads as they were")
       val text = HsIface.encodeModule iface
       val back = HsIface.decodeModule text
       val () = need (HsIface.encodeModule back = text, "what is read writes the same bytes again")
