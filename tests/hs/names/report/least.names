@@ -2,7 +2,7 @@
 # The Report's 20 modules, the overlay written: E16's 663 export pairs, 35 fixities and 164 instances, changed as
 # tests/hs/library/overlay.names says (737 pairs), with rhc's modules: the runtime's PreludeBuiltin and UnicodePrims (20
 # pairs), PreludeRuntime (187) and PreludeEnum (4).
-pairs 948
+pairs 949
 EXPORT	haskell98:Array	thaskell98:Array Array
 EXPORT	haskell98:Array	thaskell98:Ix Ix
 EXPORT	haskell98:Array	vhaskell98:Array !
@@ -744,20 +744,21 @@ EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime float_sub
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime float_tan
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime float_tanh
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime float_to_double
-EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_add
-EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_div
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_abs_wrap
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_add_wrap
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_div_wrap
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_eq
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_ge
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_gt
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_le
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_lt
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_mod
-EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_mul
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_mul_wrap
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_ne
-EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_neg
-EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_quot
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_neg_wrap
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_quot_wrap
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_rem
-EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_sub
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime int_sub_wrap
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime integer_add
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime integer_div
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime integer_eq
@@ -773,7 +774,7 @@ EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime integer_neg
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime integer_quot
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime integer_rem
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime integer_sub
-EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime integer_to_int
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime integer_to_int_wrap
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime ioErrorFile
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime ioErrorHandle
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime ioErrorKind

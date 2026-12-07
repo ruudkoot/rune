@@ -12,14 +12,16 @@
      given fewer arguments than its lambda's (a partial application: a
      closure made, Mid's functions being curried);
    - a primitive of `cheapPrims`: the comparisons of Int, Char, Double and
-     Float, Char's `ord`, a Str's size, and the arithmetic, conversions and
-     tests of Double and Float, which IEEE's rules make total; its operands
-     are evaluated by Core's types, which ask `!T` of every primitive's;
+     Float, the sum, difference, product and negation of Int modulo 2^63
+     (the haskell2010 roadmap's D21), Char's `ord`, a Str's size, and the
+     arithmetic, conversions and tests of Double and Float, which IEEE's
+     rules make total; its operands are evaluated by Core's types, which ask
+     `!T` of every primitive's;
    - a case of an evaluated variable, or of a cheap and total expression,
      whose alternatives are each cheap and total;
    - a cast of one.
-   Not Int's arithmetic, whose checked primitives raise on overflow (D22),
-   nor `div`; not Integer's, nor a comparison of Integers or Strs, whose
+   Not Int's checked arithmetic, which raises on overflow, nor a division,
+   which raises on 0; not Integer's, nor a comparison of Integers or Strs, whose
    work grows with their operands (D20's D, an add of two immediates
    behind a test of the immediate bit, is not built);
    not a call, which may do anything, a dictionary function's above all,
@@ -51,6 +53,7 @@ struct
   val cheapPrims =
     List.concat (List.map (fn p => List.map (fn c => p ^ "_" ^ c) ["eq", "ne", "lt", "le", "gt", "ge"])
                           ["int", "char", "double", "float"])
+    @ ["int_add_wrap", "int_sub_wrap", "int_mul_wrap", "int_neg_wrap"]
     @ ["char_ord", "str_size"]
     @ List.concat (List.map (fn p => List.map (fn c => p ^ "_" ^ c)
                                               ["add", "sub", "mul", "div", "neg", "is_nan", "is_infinite",

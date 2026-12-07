@@ -193,6 +193,7 @@ struct
         | ("double_neg", _) => Return (VDouble (Real.~ (double (one args))))
         | ("integer_from_int", _) => Return (VInteger (Int.toLarge (int (one args))))
         | ("integer_to_int", _) => Return (VInt (Int.fromLarge (integer (one args))))
+        | ("integer_to_int_wrap", _) => Return (VInt (CorePrim.wrap (integer (one args))))
         | ("char_ord", _) => Return (VInt (char (one args)))
         | ("char_chr", _) =>
             let val c = int (one args) in if c < 0 orelse c > 1114111 then Throw (exn ("Chr", "chr")) else Return (VChar c) end
@@ -305,7 +306,13 @@ struct
       case (p, args) of
         ("catch", [action, handler, w]) => (Force action, [Apply [w], Catch (handler, w)])
       | ("arr_get", [a, i]) => (Force (Array.sub (arrOf a, int i)), [])
-      | _ => only (result ())
+      | _ =>
+          (* Int modulo 2^63 and its bits (the haskell2010 roadmap's D21 and
+             D22), as Mid's primitives do them *)
+          case (CorePrim.intWrapping p, args) of
+            (SOME f, [a]) => only (Return (VInt (f (int a, 0))))
+          | (SOME f, [a, b]) => only (Return (VInt (f (int a, int b))))
+          | _ => only (result ())
     end
     handle Overflow => (Throw (exn ("Overflow", "arithmetic overflow")), [])
          | Div => (Throw (exn ("Div", "divide by zero")), [])

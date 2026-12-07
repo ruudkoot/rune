@@ -47,8 +47,12 @@ error after what it printed, and status 1. `getProgName` is the program
 file's base name without its extension: the `.hs` file's on the
 interpreter, the bytecode's when compiled.
 
-`Int` is 63 bits wide on a 64-bit host, and its arithmetic is checked: an
-overflow is an error, as 6.4 allows (D22). `Integer` is unbounded. A string
+`Int` is 63 bits wide, and its arithmetic is modulo 2^63, as chapter 18 of
+the 2010 Report says of `Int`, in both modes (the haskell2010 roadmap's
+D21, superseding the haskell98 roadmap's checked `Int`): `maxBound + 1` is
+`minBound`, and so is ``minBound `quot` (-1)``; a division by zero, and
+`succ`, `pred` and `toEnum` past the bounds, are errors. `Integer` is
+unbounded. A string
 literal's list is made a cell at a time as it is read (D24).
 
 ## The snapshot, `--whole` and units
