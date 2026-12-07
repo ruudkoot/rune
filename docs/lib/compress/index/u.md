@@ -1,7 +1,8 @@
 # Index: U
 
-[Overview](../README.md) &middot; [b](b.md) [c](c.md) [d](d.md) [f](f.md) [h](h.md) [i](i.md) [l](l.md) [s](s.md) **u**
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [s](s.md) [t](t.md) **u**
 
+- `unapply` (val): [PREDICTOR](../sig/PREDICTOR.md#val-unapply)
 - `update` (val): [ADLER32](../sig/ADLER32.md#val-update), [CRC32](../sig/CRC32.md#val-update)
 - `updateByte` (val): [CRC32](../sig/CRC32.md#val-updatebyte)
 - `updateSlice` (val): [ADLER32](../sig/ADLER32.md#val-updateslice), [CRC32](../sig/CRC32.md#val-updateslice)

@@ -1,24 +1,33 @@
 # Compression
 
-Pure Standard ML RFC 1951 DEFLATE, RFC 1950 ZLIB, and RFC 1952 GZIP
-compression and decompression, with IEEE 802.3 CRC-32 and Adler-32 checksums.
+Pure Standard ML compression, checksum, facsimile, and row-predictor codecs
+for DEFLATE, ZLIB, GZIP, TIFF, and PDF streams.
 
 The library provides [`Crc32`](str/Crc32.md) and [`Adler32`](str/Adler32.md) incremental checksums, raw
 [`Deflate`](str/Deflate.md) compression (`Store`, `Fast`, `Default`, `Best`) and bounded
 decompression with a default 256 MiB output cap against decompression bombs,
-[`Zlib`](str/Zlib.md) framed streams with header inspection and Adler-32 verification, and
-[`Gzip`](str/Gzip.md) single-member and multi-member streams with deterministic headers.
+[`Zlib`](str/Zlib.md) framed streams with header inspection and Adler-32 verification,
+[`Gzip`](str/Gzip.md) single-member and multi-member streams with deterministic headers,
+[`PackBits`](str/PackBits.md) run-length encoding for TIFF and PDF RunLengthDecode, [`Lzw`](str/Lzw.md)
+MSB-first 9..12-bit variable-width streams with configurable `earlyChange`,
+[`Ccitt`](str/Ccitt.md) ITU-T T.4 (Group 3 1D/2D and Modified Huffman) and T.6 (Group 4 MMR)
+bilevel facsimile coding, and [`Predictor`](str/Predictor.md) row differencing for TIFF
+Horizontal (2), TIFF Floating-Point (3), and PNG (10..15) filters.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [b](index/b.md) [c](index/c.md) [d](index/d.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [s](index/s.md) [u](index/u.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [o](index/o.md) [p](index/p.md) [s](index/s.md) [t](index/t.md) [u](index/u.md)
 
 ## Compression
 
 | Signature |  |
 | --- | --- |
 | [`ADLER32`](sig/ADLER32.md) | Adler-32 checksum (RFC 1950) used in ZLIB streams. |
+| [`CCITT`](sig/CCITT.md) | ITU-T T.4 (Group 3) and ITU-T T.6 (Group 4) bilevel facsimile codec. |
 | [`CRC32`](sig/CRC32.md) | IEEE 802.3 CRC-32 checksum (RFC 1952, reflected polynomial 0xEDB88320). |
 | [`DEFLATE`](sig/DEFLATE.md) | RFC 1951 raw DEFLATE compression and bounded decompression. |
 | [`GZIP`](sig/GZIP.md) | RFC 1952 GZIP single-member and multi-member stream compression and decoding. |
+| [`LZW`](sig/LZW.md) | MSB-first 9..12-bit variable-width LZW codec for TIFF and PDF streams. |
+| [`PACK_BITS`](sig/PACK_BITS.md) | TIFF PackBits and PDF RunLengthDecode byte-oriented run-length codec. |
+| [`PREDICTOR`](sig/PREDICTOR.md) | Row differencing predictors for TIFF 6.0, Tech Note 3, and PDF streams. |
 | [`ZLIB`](sig/ZLIB.md) | RFC 1950 ZLIB stream framing over DEFLATE with Adler-32 verification. |
 
 ---

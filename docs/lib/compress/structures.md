@@ -15,9 +15,13 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Adler32`](str/Adler32.md) | : | [`ADLER32`](sig/ADLER32.md) |  |  | [lib/compress/adler32.sml](../../../lib/compress/adler32.sml) |
+| [`Ccitt`](str/Ccitt.md) | :> | [`CCITT`](sig/CCITT.md) |  |  | [lib/compress/ccitt.sml](../../../lib/compress/ccitt.sml) |
 | [`Crc32`](str/Crc32.md) | : | [`CRC32`](sig/CRC32.md) |  |  | [lib/compress/crc32.sml](../../../lib/compress/crc32.sml) |
 | [`Deflate`](str/Deflate.md) | : | [`DEFLATE`](sig/DEFLATE.md) |  |  | [lib/compress/deflate.sml](../../../lib/compress/deflate.sml) |
 | [`Gzip`](str/Gzip.md) | : | [`GZIP`](sig/GZIP.md) |  |  | [lib/compress/gzip.sml](../../../lib/compress/gzip.sml) |
+| [`Lzw`](str/Lzw.md) | :> | [`LZW`](sig/LZW.md) |  |  | [lib/compress/lzw.sml](../../../lib/compress/lzw.sml) |
+| [`PackBits`](str/PackBits.md) | :> | [`PACK_BITS`](sig/PACK_BITS.md) |  |  | [lib/compress/packbits.sml](../../../lib/compress/packbits.sml) |
+| [`Predictor`](str/Predictor.md) | :> | [`PREDICTOR`](sig/PREDICTOR.md) |  |  | [lib/compress/predictor.sml](../../../lib/compress/predictor.sml) |
 | [`Zlib`](str/Zlib.md) | : | [`ZLIB`](sig/ZLIB.md) |  |  | [lib/compress/zlib.sml](../../../lib/compress/zlib.sml) |
 
 ---

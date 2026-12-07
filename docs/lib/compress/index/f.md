@@ -1,9 +1,10 @@
 # Index: F
 
-[Overview](../README.md) &middot; [b](b.md) [c](c.md) [d](d.md) **f** [h](h.md) [i](i.md) [l](l.md) [s](s.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) **f** [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [s](s.md) [t](t.md) [u](u.md)
 
 - `Fast` (con): [DEFLATE](../sig/DEFLATE.md#con-fast)
 - `finish` (val): [CRC32](../sig/CRC32.md#val-finish)
+- `fromPdfCode` (val): [PREDICTOR](../sig/PREDICTOR.md#val-frompdfcode)
 
 ---
 

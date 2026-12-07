@@ -1,0 +1,2146 @@
+(* TIFF strip/tile assembly, chunky/planar unpacking and packing, compression
+   dispatch (Uncompressed, CCITT 1D/G3/G4, LZW, PackBits, Deflate, Tech Note #2
+   JPEG), endian-aware Predictors 2 and 3, and all TIFF photometric codecs. *)
+structure TiffSample =
+struct
+  datatype compression =
+      Uncompressed
+    | Ccitt1D
+    | CcittGroup3
+    | CcittGroup4
+    | Lzw
+    | Jpeg
+    | Deflate
+    | PackBits
+
+  datatype predictor = PredNone | PredHorizontal | PredFloatingPoint
+
+  datatype storage =
+      Strips of int
+    | Tiles of {tileWidth : int, tileHeight : int}
+
+  type page_info = {
+    width : int,
+    height : int,
+    samplesPerPixel : int,
+    bitsPerSample : int vector,
+    sampleFormat : int,
+    photometric : int,
+    compression : compression,
+    planar : bool,
+    tiled : bool,
+    orientation : int option
+  }
+
+  (* ---- Compression and predictor code mapping ---- *)
+
+  fun compressionFromCode (c : int) : compression =
+    case c of
+      1 => Uncompressed
+    | 2 => Ccitt1D
+    | 3 => CcittGroup3
+    | 4 => CcittGroup4
+    | 5 => Lzw
+    | 6 => TiffIfd.fail (TiffIfd.EUnsupportedLegacyJpeg6, NONE,
+                         "legacy TIFF Compression = 6 (OJPEG) is unsupported")
+    | 7 => Jpeg
+    | 8 => Deflate
+    | 32946 => Deflate
+    | 32773 => PackBits
+    | _ => TiffIfd.fail (TiffIfd.EUnsupportedCompression, NONE,
+                         "unsupported TIFF compression code " ^ Int.toString c)
+
+  fun compressionToCode (c : compression) : int =
+    case c of
+      Uncompressed => 1
+    | Ccitt1D => 2
+    | CcittGroup3 => 3
+    | CcittGroup4 => 4
+    | Lzw => 5
+    | Jpeg => 7
+    | Deflate => 8
+    | PackBits => 32773
+
+  fun predictorFromCode (p : int) : predictor =
+    case p of
+      1 => PredNone
+    | 2 => PredHorizontal
+    | 3 => PredFloatingPoint
+    | _ => TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                         "unsupported TIFF Predictor code " ^ Int.toString p)
+
+  fun predictorToCode (p : predictor) : int =
+    case p of
+      PredNone => 1
+    | PredHorizontal => 2
+    | PredFloatingPoint => 3
+
+  (* ---- Low-level byte, word, and float helpers ---- *)
+
+  fun wrapCompress (f : unit -> 'a) : 'a =
+    f ()
+    handle Deflate.CompressError {code = "OUTPUT-LIMIT", message, ...} =>
+             TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, message)
+         | Deflate.CompressError {code, message, ...} =>
+             TiffIfd.fail (TiffIfd.EDecompressionFailed, NONE, code ^ ": " ^ message)
+
+  fun swap16 (v : Word8Vector.vector) : Word8Vector.vector =
+    let
+      val n = Word8Vector.length v
+      val arr = Word8Array.array (n, 0w0)
+      fun go i =
+        if i + 1 >= n then
+          (if i < n then Word8Array.update (arr, i, Word8Vector.sub (v, i)) else ())
+        else
+          (Word8Array.update (arr, i, Word8Vector.sub (v, i + 1));
+           Word8Array.update (arr, i + 1, Word8Vector.sub (v, i));
+           go (i + 2))
+    in
+      go 0;
+      Word8Array.vector arr
+    end
+
+  fun swap32 (v : Word8Vector.vector) : Word8Vector.vector =
+    let
+      val n = Word8Vector.length v
+      val arr = Word8Array.array (n, 0w0)
+      fun go i =
+        if i + 3 >= n then
+          let
+            fun rem j =
+              if j >= n then ()
+              else (Word8Array.update (arr, j, Word8Vector.sub (v, j)); rem (j + 1))
+          in rem i end
+        else
+          (Word8Array.update (arr, i, Word8Vector.sub (v, i + 3));
+           Word8Array.update (arr, i + 1, Word8Vector.sub (v, i + 2));
+           Word8Array.update (arr, i + 2, Word8Vector.sub (v, i + 1));
+           Word8Array.update (arr, i + 3, Word8Vector.sub (v, i));
+           go (i + 4))
+    in
+      go 0;
+      Word8Array.vector arr
+    end
+
+  val f32OneLe : Word8Vector.vector =
+    PackReal32Little.toBytes (Real32.fromLarge IEEEReal.TO_NEAREST 1.0)
+
+  val f64OneLe : Word8Vector.vector =
+    PackReal64Little.toBytes 1.0
+
+  fun readF32 (order : TiffIfd.byte_order, v : Word8Vector.vector, off : int) : real =
+    let
+      val b4 = Word8Vector.tabulate (4, fn k => Word8Vector.sub (v, off + k))
+    in
+      case order of
+        TiffIfd.LittleEndian => Real32.toLarge (PackReal32Little.fromBytes b4)
+      | TiffIfd.BigEndian => Real32.toLarge (PackReal32Big.fromBytes b4)
+    end
+
+  fun readF64 (order : TiffIfd.byte_order, v : Word8Vector.vector, off : int) : real =
+    let
+      val b8 = Word8Vector.tabulate (8, fn k => Word8Vector.sub (v, off + k))
+    in
+      case order of
+        TiffIfd.LittleEndian => PackReal64Little.fromBytes b8
+      | TiffIfd.BigEndian => PackReal64Big.fromBytes b8
+    end
+
+  fun writeF32Le (arr : Word8Array.array, off : int, x : real) : unit =
+    let
+      val b = PackReal32Little.toBytes (Real32.fromLarge IEEEReal.TO_NEAREST x)
+    in
+      Word8Array.update (arr, off, Word8Vector.sub (b, 0));
+      Word8Array.update (arr, off + 1, Word8Vector.sub (b, 1));
+      Word8Array.update (arr, off + 2, Word8Vector.sub (b, 2));
+      Word8Array.update (arr, off + 3, Word8Vector.sub (b, 3))
+    end
+
+  fun writeF64Le (arr : Word8Array.array, off : int, x : real) : unit =
+    let
+      val b = PackReal64Little.toBytes x
+      fun go k =
+        if k >= 8 then ()
+        else (Word8Array.update (arr, off + k, Word8Vector.sub (b, k)); go (k + 1))
+    in
+      go 0
+    end
+
+  fun writeU16Le (arr : Word8Array.array, off : int, n : int) : unit =
+    (Word8Array.update (arr, off, Word8.fromInt (n mod 256));
+     Word8Array.update (arr, off + 1, Word8.fromInt ((n div 256) mod 256)))
+
+  fun copyFloatElem (srcOrder : TiffIfd.byte_order, dstOrder : TiffIfd.byte_order,
+                     src : Word8Vector.vector, sOff : int,
+                     dst : Word8Array.array, dOff : int,
+                     elemBytes : int) : unit =
+    if srcOrder = dstOrder then
+      let
+        fun go k =
+          if k >= elemBytes then ()
+          else (Word8Array.update (dst, dOff + k, Word8Vector.sub (src, sOff + k)); go (k + 1))
+      in go 0 end
+    else
+      let
+        val last = elemBytes - 1
+        fun go k =
+          if k >= elemBytes then ()
+          else (Word8Array.update (dst, dOff + k, Word8Vector.sub (src, sOff + (last - k)));
+                go (k + 1))
+      in go 0 end
+
+  fun reverseBitsByte (b : int) : int =
+    let
+      fun go (i, v, acc) =
+        if i >= 8 then acc
+        else go (i + 1, v div 2, acc * 2 + (v mod 2))
+    in
+      go (0, b, 0)
+    end
+
+  fun reverseBitsVec (v : Word8Vector.vector) : Word8Vector.vector =
+    Word8Vector.map (fn w => Word8.fromInt (reverseBitsByte (Word8.toInt w))) v
+
+  fun startsWithEol (lsbFirst : bool, v : Word8Vector.vector) : bool =
+    let
+      val n = Word8Vector.length v
+      fun getBit bitIdx =
+        let
+          val byteIdx = bitIdx div 8
+        in
+          if byteIdx >= n then ~1
+          else
+            let
+              val b = Word8.toInt (Word8Vector.sub (v, byteIdx))
+              val pos = bitIdx mod 8
+              val shift = if lsbFirst then Word.fromInt pos else Word.fromInt (7 - pos)
+            in
+              Word.toInt (Word.andb (Word.>> (Word.fromInt b, shift), 0w1))
+            end
+        end
+      fun countZeros (idx, zeros) =
+        let val bit = getBit idx
+        in
+          if bit < 0 then false
+          else if bit = 0 then countZeros (idx + 1, zeros + 1)
+          else zeros >= 11
+        end
+    in
+      countZeros (0, 0)
+    end
+
+  fun clampByte (x : int) : Word8.word =
+    if x <= 0 then 0w0
+    else if x >= 255 then 0w255
+    else Word8.fromInt x
+
+  (* ---- Safe overflow-checked multiplication ---- *)
+
+  fun mulChecked (a : int, b : int, msg : string) : int =
+    if a < 0 orelse b < 0 then
+      TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, msg)
+    else if a = 0 orelse b = 0 then 0
+    else if a > TiffIfd.maxIntVal div b then
+      TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, msg)
+    else a * b
+
+  fun rowBytesChecked (cols : int, colors : int, bpc : int) : int =
+    let
+      val samps = mulChecked (cols, colors, "scanline sample count overflow")
+      val bits = mulChecked (samps, bpc, "scanline bit width overflow")
+    in
+      if bits > TiffIfd.maxIntVal - 7 then
+        TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "scanline byte width overflow")
+      else
+        (bits + 7) div 8
+    end
+
+  (* ---- Chunk decompression + predictor reversal ---- *)
+
+  fun decompressChunk {
+        compression : compression,
+        order : TiffIfd.byte_order,
+        predictor : predictor,
+        bpc : int,
+        chunkW : int,
+        chunkH : int,
+        chunkColors : int,
+        fillOrder : int,
+        t4Options : int,
+        t6Options : int,
+        expectedBytes : int,
+        rawChunk : Word8Vector.vector
+      } : Word8Vector.vector * TiffIfd.byte_order =
+    let
+      val lsb = (fillOrder = 2)
+      val decomp0 =
+        case compression of
+          Uncompressed =>
+            if Word8Vector.length rawChunk < expectedBytes then
+              TiffIfd.fail (TiffIfd.ETruncatedData, NONE,
+                            "uncompressed TIFF strip/tile shorter than expected")
+            else if Word8Vector.length rawChunk = expectedBytes then rawChunk
+            else TiffIfd.sliceBytes (rawChunk, 0, expectedBytes)
+        | PackBits =>
+            wrapCompress (fn () =>
+              PackBits.decompressWith {eodOn128 = false, maxOutput = SOME expectedBytes} rawChunk)
+        | Lzw =>
+            wrapCompress (fn () =>
+              Lzw.decompress {earlyChange = true, maxOutput = SOME expectedBytes} rawChunk)
+        | Deflate =>
+            wrapCompress (fn () =>
+              case Zlib.inspectHeader rawChunk of
+                SOME _ => Zlib.decompressWithLimit (SOME expectedBytes) rawChunk
+              | NONE => Deflate.decompressWithLimit (SOME expectedBytes) rawChunk)
+        | Ccitt1D =>
+            wrapCompress (fn () =>
+              Ccitt.decode {
+                mode = Ccitt.ModifiedHuffman1D,
+                columns = chunkW,
+                rows = SOME chunkH,
+                blackIs1 = true,
+                endOfLine = false,
+                encodedByteAlign = true,
+                endOfBlock = false,
+                lsbFirst = lsb,
+                maxOutput = SOME expectedBytes
+              } rawChunk)
+        | CcittGroup3 =>
+            let
+              val is2D = (t4Options mod 2 = 1)
+              val uncomp = ((t4Options div 2) mod 2 = 1)
+              val byteAlign = ((t4Options div 4) mod 2 = 1)
+              val () =
+                if uncomp then
+                  TiffIfd.fail (TiffIfd.EUnsupportedCompression, NONE,
+                                "CCITT Group 3 uncompressed mode extension is unsupported")
+                else ()
+              val mode = if is2D then Ccitt.Group3_2D 4 else Ccitt.Group3_1D
+              val hasEol = if is2D then true else startsWithEol (lsb, rawChunk)
+            in
+              wrapCompress (fn () =>
+                Ccitt.decode {
+                  mode = mode,
+                  columns = chunkW,
+                  rows = SOME chunkH,
+                  blackIs1 = true,
+                  endOfLine = hasEol,
+                  encodedByteAlign = byteAlign,
+                  endOfBlock = true,
+                  lsbFirst = lsb,
+                  maxOutput = SOME expectedBytes
+                } rawChunk)
+            end
+        | CcittGroup4 =>
+            let
+              val uncomp = ((t6Options div 2) mod 2 = 1)
+              val () =
+                if uncomp then
+                  TiffIfd.fail (TiffIfd.EUnsupportedCompression, NONE,
+                                "CCITT Group 4 uncompressed mode extension is unsupported")
+                else ()
+            in
+              wrapCompress (fn () =>
+                Ccitt.decode {
+                  mode = Ccitt.Group4,
+                  columns = chunkW,
+                  rows = SOME chunkH,
+                  blackIs1 = true,
+                  endOfLine = false,
+                  encodedByteAlign = false,
+                  endOfBlock = true,
+                  lsbFirst = lsb,
+                  maxOutput = SOME expectedBytes
+                } rawChunk)
+            end
+        | Jpeg =>
+            TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                          "internal error: JPEG chunk dispatched to generic decompressor")
+
+      val decomp =
+        let val dLen = Word8Vector.length decomp0
+        in
+          if dLen < expectedBytes then
+            TiffIfd.fail (TiffIfd.EDecompressionFailed, NONE,
+                          "decompressed TIFF strip/tile shorter than expected ("
+                          ^ Int.toString dLen ^ " < " ^ Int.toString expectedBytes ^ ")")
+          else if dLen = expectedBytes then decomp0
+          else TiffIfd.sliceBytes (decomp0, 0, expectedBytes)
+        end
+
+      (* For non-CCITT FillOrder = 2 sub-byte data, normalize bit order to MSB-first *)
+      val isCcitt =
+        case compression of
+          Ccitt1D => true | CcittGroup3 => true | CcittGroup4 => true | _ => false
+      val decompNorm =
+        if not isCcitt andalso lsb andalso bpc < 8 then reverseBitsVec decomp
+        else decomp
+    in
+      case predictor of
+        PredNone => (decompNorm, order)
+      | PredHorizontal =>
+          let
+            val () =
+              if bpc <> 1 andalso bpc <> 2 andalso bpc <> 4
+                 andalso bpc <> 8 andalso bpc <> 16 andalso bpc <> 32 then
+                TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                              "Predictor = 2 requires BitsPerSample in {1,2,4,8,16,32}")
+              else ()
+            val params : Predictor.params = {
+              kind = Predictor.TiffHorizontal,
+              columns = chunkW,
+              colors = chunkColors,
+              bitsPerComponent = bpc
+            }
+          in
+            (* LibTIFF stores 16/32-bit horizontal deltas in file byte order.
+               Predictor.TiffHorizontal operates on big-endian samples, so swap
+               LE inputs first and report effective BigEndian sample order. *)
+            if order = TiffIfd.LittleEndian andalso bpc = 16 then
+              (wrapCompress (fn () => Predictor.unapply params (swap16 decompNorm)),
+               TiffIfd.BigEndian)
+            else if order = TiffIfd.LittleEndian andalso bpc = 32 then
+              (wrapCompress (fn () => Predictor.unapply params (swap32 decompNorm)),
+               TiffIfd.BigEndian)
+            else
+              (wrapCompress (fn () => Predictor.unapply params decompNorm), order)
+          end
+      | PredFloatingPoint =>
+          let
+            val () =
+              if bpc <> 32 andalso bpc <> 64 then
+                TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                              "Predictor = 3 requires 32-bit or 64-bit floating-point samples")
+              else ()
+            val params : Predictor.params = {
+              kind = Predictor.TiffFloat,
+              columns = chunkW,
+              colors = chunkColors,
+              bitsPerComponent = bpc
+            }
+          in
+            (* Adobe Tech Note #3 / LibTIFF always uses big-endian byte planes in
+               both 'II' and 'MM' files, so unapplied sample bytes are BigEndian. *)
+            (wrapCompress (fn () => Predictor.unapply params decompNorm),
+             TiffIfd.BigEndian)
+          end
+    end
+
+  (* ---- Tech Note #2 JPEG (Compression = 7) Helpers ---- *)
+
+  val adobeRgbApp14 : Word8Vector.vector =
+    Word8Vector.fromList [
+      0wxFF, 0wxEE, 0wx00, 0wx0E,
+      0wx41, 0wx64, 0wx6F, 0wx62, 0wx65, (* "Adobe" *)
+      0wx00, 0wx64,                      (* version 100 *)
+      0wx00, 0wx00, 0wx00, 0wx00,        (* flags0, flags1 *)
+      0wx00                              (* transform = 0 (RGB) *)
+    ]
+
+  fun inspectJpegForRgbHack (v : Word8Vector.vector) : bool =
+    let
+      val len = Word8Vector.length v
+      fun scan (pos, hasJfif, hasAdobe, compIds) =
+        if pos + 1 >= len then (hasJfif, hasAdobe, compIds)
+        else if Word8Vector.sub (v, pos) <> 0wxFF then (hasJfif, hasAdobe, compIds)
+        else
+          let
+            fun skipFF p =
+              if p < len andalso Word8Vector.sub (v, p) = 0wxFF then skipFF (p + 1)
+              else p
+            val mp = skipFF (pos + 1)
+          in
+            if mp >= len then (hasJfif, hasAdobe, compIds)
+            else
+              let val m = Word8.toInt (Word8Vector.sub (v, mp))
+              in
+                if m = 0xD9 orelse m = 0xDA then (hasJfif, hasAdobe, compIds)
+                else if m = 0xD8 orelse m = 0x01 orelse (m >= 0xD0 andalso m <= 0xD7) then
+                  scan (mp + 1, hasJfif, hasAdobe, compIds)
+                else if mp + 2 >= len then (hasJfif, hasAdobe, compIds)
+                else
+                  let
+                    val segLen = Word8.toInt (Word8Vector.sub (v, mp + 1)) * 256
+                                 + Word8.toInt (Word8Vector.sub (v, mp + 2))
+                    val payOff = mp + 3
+                    val payLen = segLen - 2
+                    val nextPos = mp + 1 + segLen
+                  in
+                    if segLen < 2 orelse nextPos > len then (hasJfif, hasAdobe, compIds)
+                    else if m = 0xE0 andalso payLen >= 5
+                            andalso Word8Vector.sub (v, payOff) = 0wx4A
+                            andalso Word8Vector.sub (v, payOff + 1) = 0wx46
+                            andalso Word8Vector.sub (v, payOff + 2) = 0wx49
+                            andalso Word8Vector.sub (v, payOff + 3) = 0wx46 then
+                      scan (nextPos, true, hasAdobe, compIds)
+                    else if m = 0xEE andalso payLen >= 12
+                            andalso Word8Vector.sub (v, payOff) = 0wx41
+                            andalso Word8Vector.sub (v, payOff + 1) = 0wx64
+                            andalso Word8Vector.sub (v, payOff + 2) = 0wx6F
+                            andalso Word8Vector.sub (v, payOff + 3) = 0wx62
+                            andalso Word8Vector.sub (v, payOff + 4) = 0wx65 then
+                      scan (nextPos, hasJfif, true, compIds)
+                    else if (m = 0xC0 orelse m = 0xC1 orelse m = 0xC2 orelse m = 0xC3)
+                            andalso payLen >= 6 then
+                      let
+                        val nf = Word8.toInt (Word8Vector.sub (v, payOff + 5))
+                        val ids =
+                          if payLen >= 6 + nf * 3 then
+                            List.tabulate (nf, fn k =>
+                              Word8.toInt (Word8Vector.sub (v, payOff + 6 + k * 3)))
+                          else compIds
+                      in
+                        scan (nextPos, hasJfif, hasAdobe, ids)
+                      end
+                    else
+                      scan (nextPos, hasJfif, hasAdobe, compIds)
+                  end
+              end
+          end
+      val (hasJfif, hasAdobe, ids) = scan (2, false, false, [])
+    in
+      not hasJfif andalso not hasAdobe andalso List.length ids = 3 andalso ids <> [82, 71, 66]
+    end
+
+  fun combineJpegTablesAndChunk (tablesOpt : Word8Vector.vector option,
+                                 chunk : Word8Vector.vector,
+                                 photometric : int,
+                                 planar : bool) : Word8Vector.vector =
+    let
+      val base =
+        case tablesOpt of
+          NONE => chunk
+        | SOME jt =>
+            let
+              val jLen = Word8Vector.length jt
+              val cLen = Word8Vector.length chunk
+              val () =
+                if jLen < 4
+                   orelse Word8Vector.sub (jt, 0) <> 0wxFF
+                   orelse Word8Vector.sub (jt, 1) <> 0wxD8
+                   orelse Word8Vector.sub (jt, jLen - 2) <> 0wxFF
+                   orelse Word8Vector.sub (jt, jLen - 1) <> 0wxD9 then
+                  TiffIfd.fail (TiffIfd.EDecompressionFailed, NONE,
+                                "malformed JPEGTables tag (expected SOI ... EOI)")
+                else ()
+              val jtBody = TiffIfd.sliceBytes (jt, 0, jLen - 2)
+              val chBody =
+                if cLen >= 2
+                   andalso Word8Vector.sub (chunk, 0) = 0wxFF
+                   andalso Word8Vector.sub (chunk, 1) = 0wxD8 then
+                  TiffIfd.sliceBytes (chunk, 2, cLen - 2)
+                else chunk
+            in
+              Word8Vector.concat [jtBody, chBody]
+            end
+    in
+      if not planar andalso photometric = 2
+         andalso Word8Vector.length base >= 2
+         andalso Word8Vector.sub (base, 0) = 0wxFF
+         andalso Word8Vector.sub (base, 1) = 0wxD8
+         andalso inspectJpegForRgbHack base then
+        Word8Vector.concat [
+          TiffIfd.sliceBytes (base, 0, 2),
+          adobeRgbApp14,
+          TiffIfd.sliceBytes (base, 2, Word8Vector.length base - 2)
+        ]
+      else
+        base
+    end
+
+  fun decodeJpegChunk {
+        tablesOpt : Word8Vector.vector option,
+        rawChunk : Word8Vector.vector,
+        photometric : int,
+        planar : bool,
+        chunkW : int,
+        chunkH : int,
+        maxMetaBytes : int
+      } : Image.t =
+    let
+      val stream = combineJpegTablesAndChunk (tablesOpt, rawChunk, photometric, planar)
+      val jOpts : Jpeg.decode_options = {
+        limits = {
+          maxWidth = chunkW,
+          maxHeight = chunkH,
+          maxPixels = mulChecked (chunkW, chunkH, "JPEG tile pixel limit overflow"),
+          maxMetadataBytes = maxMetaBytes,
+          maxScans = 64
+        },
+        upsampling = Jpeg.FancyTriangle,
+        dct = Jpeg.FastIntLlm,
+        applyExifOrientation = false
+      }
+    in
+      Jpeg.decodeWith jOpts stream
+      handle Jpeg.JpegError {code = Jpeg.LimitExceeded, message, ...} =>
+               TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "JPEG-in-TIFF: " ^ message)
+           | Jpeg.JpegError {message, ...} =>
+               TiffIfd.fail (TiffIfd.EDecompressionFailed, NONE, "JPEG-in-TIFF: " ^ message)
+    end
+
+  (* ---- Photometric / Layout Selection on Decode ---- *)
+
+  fun buildPaletteFromColorMap (order : TiffIfd.byte_order, cmTag : TiffIfd.raw_tag, bpc : int)
+      : Word8Vector.vector =
+    let
+      val nEntries =
+        case bpc of
+          1 => 2
+        | 2 => 4
+        | 4 => 16
+        | 8 => 256
+        | _ => TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                             "PaletteColor requires BitsPerSample in {1,2,4,8}")
+      val vals = TiffIfd.readUIntList (order, cmTag, 65535)
+      val vec = Vector.fromList vals
+      val () =
+        if Vector.length vec < 3 * nEntries then
+          TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                        "ColorMap tag shorter than 3 * 2^BitsPerSample entries")
+        else ()
+      val arr = Word8Array.array (nEntries * 4, 0w255)
+      fun fill i =
+        if i >= nEntries then ()
+        else
+          (* High byte (v div 256) matches both 8-bit*257 (TIFF 6.0) and 8-bit*256 (Pillow) palettes. *)
+          (Word8Array.update (arr, i * 4, Word8.fromInt (Vector.sub (vec, i) div 256));
+           Word8Array.update (arr, i * 4 + 1, Word8.fromInt (Vector.sub (vec, nEntries + i) div 256));
+           Word8Array.update (arr, i * 4 + 2, Word8.fromInt (Vector.sub (vec, 2 * nEntries + i) div 256));
+           Word8Array.update (arr, i * 4 + 3, 0w255);
+           fill (i + 1))
+    in
+      fill 0;
+      Word8Array.vector arr
+    end
+
+  fun resolveDecodeTarget {
+        order : TiffIfd.byte_order,
+        tags : TiffIfd.raw_tag list,
+        photometric : int,
+        spp : int,
+        bpc : int,
+        sampleFormat : int,
+        extraSamples : int list,
+        iccOpt : Icc.profile option
+      } : {
+        layout : Image.pixel_layout,
+        colorSpace : Image.color_space,
+        alpha : Image.alpha_mode,
+        paletteOpt : Word8Vector.vector option
+      } =
+    let
+      val () =
+        if sampleFormat = 3 then
+          if bpc <> 32 andalso bpc <> 64 then
+            TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                          "IEEE floating-point TIFF requires 32-bit or 64-bit samples")
+          else ()
+        else if sampleFormat = 1 orelse sampleFormat = 2 then
+          if bpc <> 1 andalso bpc <> 2 andalso bpc <> 4
+             andalso bpc <> 8 andalso bpc <> 16 andalso bpc <> 32 then
+            TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                          "unsupported integer BitsPerSample " ^ Int.toString bpc)
+          else ()
+        else
+          TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                        "unsupported TIFF SampleFormat " ^ Int.toString sampleFormat)
+
+      fun resolveAlpha (hasExtra : bool) : Image.alpha_mode =
+        if not hasExtra then Image.Opaque
+        else
+          case extraSamples of
+            1 :: _ => Image.Premultiplied
+          | 2 :: _ => Image.Unassociated
+          | 0 :: _ => Image.Opaque
+          | [] => Image.Unassociated
+          | _ => Image.Unassociated
+
+      fun applyIcc (lay : Image.pixel_layout, defaultCs : Image.color_space) : Image.color_space =
+        case iccOpt of
+          NONE => defaultCs
+        | SOME prof =>
+            let
+              val cs = Image.IccProfile {profile = prof, intent = Icc.renderingIntent prof}
+            in
+              if Image.isCompatibleColorSpace (lay, cs) then cs
+              else defaultCs
+            end
+    in
+      if sampleFormat = 3 then
+        let
+          val lay = if bpc = 32 then Image.Float32x4 else Image.Float64x4
+        in
+          case photometric of
+            0 =>
+              let
+                val am = resolveAlpha (spp >= 2)
+              in
+                {layout = lay, colorSpace = applyIcc (lay, Image.LinearGray),
+                 alpha = am, paletteOpt = NONE}
+              end
+          | 1 =>
+              let
+                val am = resolveAlpha (spp >= 2)
+              in
+                {layout = lay, colorSpace = applyIcc (lay, Image.LinearGray),
+                 alpha = am, paletteOpt = NONE}
+              end
+          | 2 =>
+              let
+                val () =
+                  if spp < 3 then
+                    TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "RGB TIFF requires SamplesPerPixel >= 3")
+                  else ()
+                val am = resolveAlpha (spp >= 4)
+              in
+                {layout = lay, colorSpace = applyIcc (lay, Image.LinearSRgb),
+                 alpha = am, paletteOpt = NONE}
+              end
+          | 5 =>
+              let
+                val () =
+                  if spp < 4 then
+                    TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "CMYK TIFF requires SamplesPerPixel >= 4")
+                  else ()
+              in
+                {layout = lay, colorSpace = applyIcc (lay, Image.DeviceCmyk),
+                 alpha = Image.Opaque, paletteOpt = NONE}
+              end
+          | 8 =>
+              let
+                val () =
+                  if spp < 3 then
+                    TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "CIELab TIFF requires SamplesPerPixel >= 3")
+                  else ()
+                val am = resolveAlpha (spp >= 4)
+              in
+                {layout = lay, colorSpace = Image.CieLabD50, alpha = am, paletteOpt = NONE}
+              end
+          | 9 =>
+              let
+                val () =
+                  if spp < 3 then
+                    TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "ICCLab TIFF requires SamplesPerPixel >= 3")
+                  else ()
+                val am = resolveAlpha (spp >= 4)
+              in
+                {layout = lay, colorSpace = Image.CieLabD50, alpha = am, paletteOpt = NONE}
+              end
+          | _ =>
+              TiffIfd.fail (TiffIfd.EUnsupportedPhotometric, NONE,
+                            "unsupported float PhotometricInterpretation " ^ Int.toString photometric)
+        end
+      else
+        case photometric of
+          0 =>
+            let
+              val hasA = spp >= 2
+              val lay =
+                if bpc <= 8 then (if hasA then Image.GrayAlpha8 else Image.Gray8)
+                else (if hasA then Image.GrayAlpha16 else Image.Gray16)
+            in
+              {layout = lay, colorSpace = applyIcc (lay, Image.SGray),
+               alpha = resolveAlpha hasA, paletteOpt = NONE}
+            end
+        | 1 =>
+            let
+              val hasA = spp >= 2
+              val lay =
+                if bpc <= 8 then (if hasA then Image.GrayAlpha8 else Image.Gray8)
+                else (if hasA then Image.GrayAlpha16 else Image.Gray16)
+            in
+              {layout = lay, colorSpace = applyIcc (lay, Image.SGray),
+               alpha = resolveAlpha hasA, paletteOpt = NONE}
+            end
+        | 2 =>
+            let
+              val () =
+                if spp < 3 then
+                  TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "RGB TIFF requires SamplesPerPixel >= 3")
+                else ()
+              val hasA = spp >= 4
+              val lay =
+                if bpc <= 8 then (if hasA then Image.Rgba8 else Image.Rgb8)
+                else (if hasA then Image.Rgba16 else Image.Rgb16)
+            in
+              {layout = lay, colorSpace = applyIcc (lay, Image.SRgb),
+               alpha = resolveAlpha hasA, paletteOpt = NONE}
+            end
+        | 3 =>
+            let
+              val cmTag =
+                case TiffIfd.findTag (tags, TiffIfd.tagColorMap) of
+                  SOME t => t
+                | NONE => TiffIfd.fail (TiffIfd.EMissingRequiredTag, NONE,
+                                        "PaletteColor TIFF missing ColorMap (320) tag")
+              val pal = buildPaletteFromColorMap (order, cmTag, bpc)
+              val hasA = spp >= 2
+              val lay = if hasA then Image.Rgba8 else Image.Indexed8 pal
+            in
+              {layout = lay, colorSpace = applyIcc (lay, Image.SRgb),
+               alpha = resolveAlpha hasA, paletteOpt = SOME pal}
+            end
+        | 5 =>
+            let
+              val () =
+                if spp < 4 then
+                  TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "CMYK TIFF requires SamplesPerPixel >= 4")
+                else ()
+              val () =
+                case TiffIfd.findTag (tags, TiffIfd.tagInkSet) of
+                  NONE => ()
+                | SOME t =>
+                    (case TiffIfd.readUIntOne (order, t, 65535) of
+                       SOME 1 => ()
+                     | _ => TiffIfd.fail (TiffIfd.EUnsupportedPhotometric, NONE,
+                                          "unsupported Separated InkSet (only CMYK = 1 supported)"))
+              val lay = if bpc <= 8 then Image.Cmyk8 else Image.Cmyk16
+            in
+              {layout = lay, colorSpace = applyIcc (lay, Image.DeviceCmyk),
+               alpha = Image.Opaque, paletteOpt = NONE}
+            end
+        | 6 =>
+            let
+              val () =
+                if spp < 3 then
+                  TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "YCbCr TIFF requires SamplesPerPixel >= 3")
+                else ()
+              val () =
+                if bpc <> 8 then
+                  TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                                "YCbCr TIFF requires 8-bit samples")
+                else ()
+            in
+              {layout = Image.Rgb8, colorSpace = applyIcc (Image.Rgb8, Image.SRgb),
+               alpha = Image.Opaque, paletteOpt = NONE}
+            end
+        | 8 =>
+            let
+              val () =
+                if spp < 3 then
+                  TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "CIELab TIFF requires SamplesPerPixel >= 3")
+                else ()
+              val () =
+                if bpc <> 8 andalso bpc <> 16 then
+                  TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                                "CIELab integer TIFF requires 8-bit or 16-bit samples")
+                else ()
+              val hasA = spp >= 4
+            in
+              {layout = Image.Float32x4, colorSpace = Image.CieLabD50,
+               alpha = resolveAlpha hasA, paletteOpt = NONE}
+            end
+        | 9 =>
+            let
+              val () =
+                if spp < 3 then
+                  TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "ICCLab TIFF requires SamplesPerPixel >= 3")
+                else ()
+              val () =
+                if bpc <> 8 andalso bpc <> 16 then
+                  TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                                "ICCLab integer TIFF requires 8-bit or 16-bit samples")
+                else ()
+              val hasA = spp >= 4
+            in
+              {layout = Image.Float32x4, colorSpace = Image.CieLabD50,
+               alpha = resolveAlpha hasA, paletteOpt = NONE}
+            end
+        | _ =>
+            TiffIfd.fail (TiffIfd.EUnsupportedPhotometric, NONE,
+                          "unsupported PhotometricInterpretation " ^ Int.toString photometric)
+    end
+
+  (* ---- Unpacking decoded chunk bytes into Image.Buffer ---- *)
+
+  fun initFloatBufferAlpha (buf : Image.Buffer.buffer, is64 : bool) : unit =
+    let
+      val {bytes = arr, offset = _, pitch} = Image.Buffer.rawArray buf
+      val w = Image.Buffer.width buf
+      val h = Image.Buffer.height buf
+      val bpp = if is64 then 32 else 16
+      val c3Off = if is64 then 24 else 12
+      val oneBytes = if is64 then f64OneLe else f32OneLe
+      val nBytes = if is64 then 8 else 4
+      fun row y =
+        if y >= h then ()
+        else
+          let
+            val rBase = y * pitch
+            fun col x =
+              if x >= w then ()
+              else
+                let
+                  val pOff = rBase + x * bpp + c3Off
+                  fun cp k =
+                    if k >= nBytes then ()
+                    else (Word8Array.update (arr, pOff + k, Word8Vector.sub (oneBytes, k)); cp (k + 1))
+                in
+                  cp 0;
+                  col (x + 1)
+                end
+          in
+            col 0;
+            row (y + 1)
+          end
+    in
+      row 0
+    end
+
+  fun readSampleUInt (order : TiffIfd.byte_order, raw : Word8Vector.vector,
+                      rowOff : int, sampleIdx : int, bpc : int) : int =
+    case bpc of
+      8 => Word8.toInt (Word8Vector.sub (raw, rowOff + sampleIdx))
+    | 16 => TiffIfd.u16 (order, raw, rowOff + sampleIdx * 2)
+    | 1 =>
+        let
+          val b = Word8.toInt (Word8Vector.sub (raw, rowOff + (sampleIdx div 8)))
+          val shift = Word.fromInt (7 - (sampleIdx mod 8))
+        in
+          Word.toInt (Word.andb (Word.>> (Word.fromInt b, shift), 0w1))
+        end
+    | 2 =>
+        let
+          val b = Word8.toInt (Word8Vector.sub (raw, rowOff + (sampleIdx div 4)))
+          val shift = Word.fromInt (6 - (sampleIdx mod 4) * 2)
+        in
+          Word.toInt (Word.andb (Word.>> (Word.fromInt b, shift), 0w3))
+        end
+    | 4 =>
+        let
+          val b = Word8.toInt (Word8Vector.sub (raw, rowOff + (sampleIdx div 2)))
+        in
+          if sampleIdx mod 2 = 0 then b div 16 else b mod 16
+        end
+    | _ => 0
+
+  fun scaleSubByteTo8 (bpc : int, sf : int, v : int, isPaletteIdx : bool) : int =
+    if isPaletteIdx then v
+    else
+      case bpc of
+        1 => v * 255
+      | 2 => v * 85
+      | 4 => v * 17
+      | 8 => if sf = 2 then (v + 128) mod 256 else v
+      | _ => v
+
+  fun readSampleTo16 (order : TiffIfd.byte_order, raw : Word8Vector.vector,
+                      rowOff : int, sampleIdx : int, bpc : int, sf : int) : int =
+    if bpc = 16 then
+      let val u = TiffIfd.u16 (order, raw, rowOff + sampleIdx * 2)
+      in if sf = 2 then (u + 32768) mod 65536 else u end
+    else
+      (* 32-bit integer *)
+      let
+        val w = TiffIfd.u32w (order, raw, rowOff + sampleIdx * 4)
+        val wu = if sf = 2 then Word32.xorb (w, 0wx80000000) else w
+      in
+        Word32.toInt (Word32.>> (wu, 0w16))
+      end
+
+  fun unpackGenericChunk {
+        buf : Image.Buffer.buffer,
+        layout : Image.pixel_layout,
+        paletteOpt : Word8Vector.vector option,
+        photometric : int,
+        spp : int,
+        bpc : int,
+        sampleFormat : int,
+        planar : bool,
+        planeIdx : int,
+        sampleOrder : TiffIfd.byte_order,
+        raw : Word8Vector.vector,
+        x0 : int,
+        y0 : int,
+        chunkW : int,
+        copyW : int,
+        copyH : int
+      } : unit =
+    let
+      val {bytes = dstArr, offset = _, pitch} = Image.Buffer.rawArray buf
+      val bpp = Image.bytesPerPixel layout
+      val chunkColors = if planar then 1 else spp
+      val srcRowBytes = rowBytesChecked (chunkW, chunkColors, bpc)
+    in
+      if sampleFormat = 3 then
+        (* IEEE-754 32-bit or 64-bit float into Float32x4 / Float64x4 *)
+        let
+          val is64 = (bpc = 64)
+          val elemBytes = if is64 then 8 else 4
+          val isGray = (photometric = 0 orelse photometric = 1)
+          fun writeFloatVal (dstPixOff : int, ch : int, sOff : int) =
+            if isGray then
+              if ch = 0 then
+                if photometric = 0 then
+                  if is64 then
+                    let val g = 1.0 - readF64 (sampleOrder, raw, sOff)
+                    in
+                      writeF64Le (dstArr, dstPixOff, g);
+                      writeF64Le (dstArr, dstPixOff + 8, g);
+                      writeF64Le (dstArr, dstPixOff + 16, g)
+                    end
+                  else
+                    let val g = 1.0 - readF32 (sampleOrder, raw, sOff)
+                    in
+                      writeF32Le (dstArr, dstPixOff, g);
+                      writeF32Le (dstArr, dstPixOff + 4, g);
+                      writeF32Le (dstArr, dstPixOff + 8, g)
+                    end
+                else
+                  (copyFloatElem (sampleOrder, TiffIfd.LittleEndian, raw, sOff, dstArr, dstPixOff, elemBytes);
+                   copyFloatElem (sampleOrder, TiffIfd.LittleEndian, raw, sOff, dstArr, dstPixOff + elemBytes, elemBytes);
+                   copyFloatElem (sampleOrder, TiffIfd.LittleEndian, raw, sOff, dstArr, dstPixOff + 2 * elemBytes, elemBytes))
+              else if ch = 1 then
+                copyFloatElem (sampleOrder, TiffIfd.LittleEndian, raw, sOff, dstArr, dstPixOff + 3 * elemBytes, elemBytes)
+              else ()
+            else if ch < 4 then
+              copyFloatElem (sampleOrder, TiffIfd.LittleEndian, raw, sOff, dstArr, dstPixOff + ch * elemBytes, elemBytes)
+            else ()
+          fun row dy =
+            if dy >= copyH then ()
+            else
+              let
+                val sRow = dy * srcRowBytes
+                val dRow = (y0 + dy) * pitch + x0 * bpp
+                fun col dx =
+                  if dx >= copyW then ()
+                  else
+                    let val dPix = dRow + dx * bpp
+                    in
+                      if planar then
+                        writeFloatVal (dPix, planeIdx, sRow + dx * elemBytes)
+                      else
+                        let
+                          fun chLoop c =
+                            if c >= spp then ()
+                            else (writeFloatVal (dPix, c, sRow + (dx * spp + c) * elemBytes);
+                                  chLoop (c + 1))
+                        in chLoop 0 end;
+                      col (dx + 1)
+                    end
+              in
+                col 0;
+                row (dy + 1)
+              end
+        in
+          row 0
+        end
+      else if photometric = 8 orelse photometric = 9 then
+        (* CIELab (8) or ICCLab (9) integer 8/16-bit into Float32x4 CieLabD50 *)
+        let
+          fun labChanVal (ch : int, sRow : int, sIdx : int) : real =
+            if bpc = 8 then
+              let val v = Word8.toInt (Word8Vector.sub (raw, sRow + sIdx))
+              in
+                if ch = 0 then Real.fromInt v * (100.0 / 255.0)
+                else if ch = 1 orelse ch = 2 then
+                  if photometric = 8 then Real.fromInt (if v >= 128 then v - 256 else v)
+                  else Real.fromInt (v - 128)
+                else Real.fromInt v / 255.0
+              end
+            else
+              let val u = TiffIfd.u16 (sampleOrder, raw, sRow + sIdx * 2)
+              in
+                if ch = 0 then
+                  if photometric = 8 then Real.fromInt u * (100.0 / 65535.0)
+                  else Real.fromInt u * (100.0 / 65280.0)
+                else if ch = 1 orelse ch = 2 then
+                  if photometric = 8 then
+                    Real.fromInt (if u >= 32768 then u - 65536 else u) / 256.0
+                  else
+                    Real.fromInt (u - 32768) / 256.0
+                else Real.fromInt u / 65535.0
+              end
+          fun row dy =
+            if dy >= copyH then ()
+            else
+              let
+                val sRow = dy * srcRowBytes
+                val dRow = (y0 + dy) * pitch + x0 * bpp
+                fun col dx =
+                  if dx >= copyW then ()
+                  else
+                    let val dPix = dRow + dx * 16
+                    in
+                      if planar then
+                        if planeIdx < 4 then
+                          writeF32Le (dstArr, dPix + planeIdx * 4, labChanVal (planeIdx, sRow, dx))
+                        else ()
+                      else
+                        let
+                          val nC = Int.min (spp, 4)
+                          fun chLoop c =
+                            if c >= nC then ()
+                            else (writeF32Le (dstArr, dPix + c * 4, labChanVal (c, sRow, dx * spp + c));
+                                  chLoop (c + 1))
+                        in chLoop 0 end;
+                      col (dx + 1)
+                    end
+              in
+                col 0;
+                row (dy + 1)
+              end
+        in
+          row 0
+        end
+      else if photometric = 3 andalso spp >= 2 then
+        (* PaletteColor + ExtraSamples alpha -> Rgba8 *)
+        let
+          val pal = Option.valOf paletteOpt
+          val palEntries = Word8Vector.length pal div 4
+          fun writeIdxRgb (dPix : int, idx : int) =
+            let
+              val safeIdx = if idx < 0 then 0 else if idx >= palEntries then palEntries - 1 else idx
+              val pBase = safeIdx * 4
+            in
+              Word8Array.update (dstArr, dPix, Word8Vector.sub (pal, pBase));
+              Word8Array.update (dstArr, dPix + 1, Word8Vector.sub (pal, pBase + 1));
+              Word8Array.update (dstArr, dPix + 2, Word8Vector.sub (pal, pBase + 2))
+            end
+          fun row dy =
+            if dy >= copyH then ()
+            else
+              let
+                val sRow = dy * srcRowBytes
+                val dRow = (y0 + dy) * pitch + x0 * 4
+                fun col dx =
+                  if dx >= copyW then ()
+                  else
+                    let val dPix = dRow + dx * 4
+                    in
+                      if planar then
+                        if planeIdx = 0 then
+                          writeIdxRgb (dPix, readSampleUInt (sampleOrder, raw, sRow, dx, bpc))
+                        else if planeIdx = 1 then
+                          let val a = scaleSubByteTo8 (bpc, sampleFormat,
+                                                       readSampleUInt (sampleOrder, raw, sRow, dx, bpc), false)
+                          in Word8Array.update (dstArr, dPix + 3, Word8.fromInt a) end
+                        else ()
+                      else
+                        let
+                          val idx = readSampleUInt (sampleOrder, raw, sRow, dx * spp, bpc)
+                          val a = scaleSubByteTo8 (bpc, sampleFormat,
+                                                   readSampleUInt (sampleOrder, raw, sRow, dx * spp + 1, bpc), false)
+                        in
+                          writeIdxRgb (dPix, idx);
+                          Word8Array.update (dstArr, dPix + 3, Word8.fromInt a)
+                        end;
+                      col (dx + 1)
+                    end
+              in
+                col 0;
+                row (dy + 1)
+              end
+        in
+          row 0
+        end
+      else if bpc <= 8 then
+        (* 1/2/4/8-bit integer -> Gray8 / GrayAlpha8 / Rgb8 / Rgba8 / Cmyk8 / Indexed8 *)
+        let
+          val isPalIdx = (photometric = 3)
+          val isWhite0 = (photometric = 0)
+          val dstChans = bpp
+          fun row dy =
+            if dy >= copyH then ()
+            else
+              let
+                val sRow = dy * srcRowBytes
+                val dRow = (y0 + dy) * pitch + x0 * bpp
+                fun col dx =
+                  if dx >= copyW then ()
+                  else
+                    let val dPix = dRow + dx * bpp
+                    in
+                      if planar then
+                        if planeIdx < dstChans then
+                          let
+                            val rawV = readSampleUInt (sampleOrder, raw, sRow, dx, bpc)
+                            val v0 = scaleSubByteTo8 (bpc, sampleFormat, rawV, isPalIdx)
+                            val v = if isWhite0 andalso planeIdx = 0 then 255 - v0 else v0
+                          in
+                            Word8Array.update (dstArr, dPix + planeIdx, Word8.fromInt v)
+                          end
+                        else ()
+                      else
+                        let
+                          val nC = Int.min (spp, dstChans)
+                          fun chLoop c =
+                            if c >= nC then ()
+                            else
+                              let
+                                val rawV = readSampleUInt (sampleOrder, raw, sRow, dx * spp + c, bpc)
+                                val v0 = scaleSubByteTo8 (bpc, sampleFormat, rawV, isPalIdx)
+                                val v = if isWhite0 andalso c = 0 then 255 - v0 else v0
+                              in
+                                Word8Array.update (dstArr, dPix + c, Word8.fromInt v);
+                                chLoop (c + 1)
+                              end
+                        in chLoop 0 end;
+                      col (dx + 1)
+                    end
+              in
+                col 0;
+                row (dy + 1)
+              end
+        in
+          row 0
+        end
+      else
+        (* 16/32-bit integer -> Gray16 / GrayAlpha16 / Rgb16 / Rgba16 / Cmyk16 *)
+        let
+          val isWhite0 = (photometric = 0)
+          val dstChans = bpp div 2
+          fun row dy =
+            if dy >= copyH then ()
+            else
+              let
+                val sRow = dy * srcRowBytes
+                val dRow = (y0 + dy) * pitch + x0 * bpp
+                fun col dx =
+                  if dx >= copyW then ()
+                  else
+                    let val dPix = dRow + dx * bpp
+                    in
+                      if planar then
+                        if planeIdx < dstChans then
+                          let
+                            val v0 = readSampleTo16 (sampleOrder, raw, sRow, dx, bpc, sampleFormat)
+                            val v = if isWhite0 andalso planeIdx = 0 then 65535 - v0 else v0
+                          in
+                            writeU16Le (dstArr, dPix + planeIdx * 2, v)
+                          end
+                        else ()
+                      else
+                        let
+                          val nC = Int.min (spp, dstChans)
+                          fun chLoop c =
+                            if c >= nC then ()
+                            else
+                              let
+                                val v0 = readSampleTo16 (sampleOrder, raw, sRow, dx * spp + c, bpc, sampleFormat)
+                                val v = if isWhite0 andalso c = 0 then 65535 - v0 else v0
+                              in
+                                writeU16Le (dstArr, dPix + c * 2, v);
+                                chLoop (c + 1)
+                              end
+                        in chLoop 0 end;
+                      col (dx + 1)
+                    end
+              in
+                col 0;
+                row (dy + 1)
+              end
+        in
+          row 0
+        end
+    end
+
+  (* ---- Non-JPEG YCbCr (Photometric = 6) Unpacking (TIFF 6.0 section 21) ---- *)
+
+  fun ycbcrToRgb (lr : real, lg : real, lb : real, yv : int, cb : int, cr : int)
+      : Word8.word * Word8.word * Word8.word =
+    let
+      val yf = Real.fromInt yv
+      val cbf = Real.fromInt (cb - 128)
+      val crf = Real.fromInt (cr - 128)
+      val rf = yf + (2.0 - 2.0 * lr) * crf
+      val bf = yf + (2.0 - 2.0 * lb) * cbf
+      val gf = (yf - lr * rf - lb * bf) / lg
+    in
+      (clampByte (Real.round rf), clampByte (Real.round gf), clampByte (Real.round bf))
+    end
+
+  fun unpackYCbCrChunky {
+        buf : Image.Buffer.buffer,
+        raw : Word8Vector.vector,
+        x0 : int, y0 : int,
+        chunkW : int, chunkH : int,
+        copyW : int, copyH : int,
+        sh : int, sv : int,
+        lr : real, lg : real, lb : real
+      } : unit =
+    let
+      val {bytes = dstArr, offset = _, pitch} = Image.Buffer.rawArray buf
+      val blocksX = (chunkW + sh - 1) div sh
+      val blocksY = (chunkH + sv - 1) div sv
+      val blockSize = sh * sv + 2
+      fun blockRow by =
+        if by >= blocksY then ()
+        else
+          let
+            fun blockCol bx =
+              if bx >= blocksX then ()
+              else
+                let
+                  val base = (by * blocksX + bx) * blockSize
+                  val cb = Word8.toInt (Word8Vector.sub (raw, base + sh * sv))
+                  val cr = Word8.toInt (Word8Vector.sub (raw, base + sh * sv + 1))
+                  fun subY sy =
+                    if sy >= sv then ()
+                    else
+                      let
+                        val dy = by * sv + sy
+                      in
+                        if dy < copyH then
+                          let
+                            val dRow = (y0 + dy) * pitch + x0 * 3
+                            fun subX sx =
+                              if sx >= sh then ()
+                              else
+                                let val dx = bx * sh + sx
+                                in
+                                  if dx < copyW then
+                                    let
+                                      val yv = Word8.toInt (Word8Vector.sub (raw, base + sy * sh + sx))
+                                      val (r, g, b) = ycbcrToRgb (lr, lg, lb, yv, cb, cr)
+                                      val dPix = dRow + dx * 3
+                                    in
+                                      Word8Array.update (dstArr, dPix, r);
+                                      Word8Array.update (dstArr, dPix + 1, g);
+                                      Word8Array.update (dstArr, dPix + 2, b)
+                                    end
+                                  else ();
+                                  subX (sx + 1)
+                                end
+                          in
+                            subX 0
+                          end
+                        else ();
+                        subY (sy + 1)
+                      end
+                in
+                  subY 0;
+                  blockCol (bx + 1)
+                end
+          in
+            blockCol 0;
+            blockRow (by + 1)
+          end
+    in
+      blockRow 0
+    end
+
+  fun unpackYCbCrPlanar {
+        buf : Image.Buffer.buffer,
+        yPlane : Word8Vector.vector,
+        cbPlane : Word8Vector.vector,
+        crPlane : Word8Vector.vector,
+        x0 : int, y0 : int,
+        chunkW : int,
+        copyW : int, copyH : int,
+        sh : int, sv : int,
+        lr : real, lg : real, lb : real
+      } : unit =
+    let
+      val {bytes = dstArr, offset = _, pitch} = Image.Buffer.rawArray buf
+      val cw = (chunkW + sh - 1) div sh
+      fun row dy =
+        if dy >= copyH then ()
+        else
+          let
+            val cy = dy div sv
+            val dRow = (y0 + dy) * pitch + x0 * 3
+            fun col dx =
+              if dx >= copyW then ()
+              else
+                let
+                  val yv = Word8.toInt (Word8Vector.sub (yPlane, dy * chunkW + dx))
+                  val cx = dx div sh
+                  val cb = Word8.toInt (Word8Vector.sub (cbPlane, cy * cw + cx))
+                  val cr = Word8.toInt (Word8Vector.sub (crPlane, cy * cw + cx))
+                  val (r, g, b) = ycbcrToRgb (lr, lg, lb, yv, cb, cr)
+                  val dPix = dRow + dx * 3
+                in
+                  Word8Array.update (dstArr, dPix, r);
+                  Word8Array.update (dstArr, dPix + 1, g);
+                  Word8Array.update (dstArr, dPix + 2, b);
+                  col (dx + 1)
+                end
+          in
+            col 0;
+            row (dy + 1)
+          end
+    in
+      row 0
+    end
+
+  (* ---- Blitting decoded JPEG-in-TIFF chunks into Image.Buffer ---- *)
+
+  fun blitJpegChunk {
+        buf : Image.Buffer.buffer,
+        dstLayout : Image.pixel_layout,
+        photometric : int,
+        planar : bool,
+        planeIdx : int,
+        jImg : Image.t,
+        x0 : int, y0 : int,
+        copyW : int, copyH : int
+      } : unit =
+    let
+      val jw = Image.width jImg
+      val jh = Image.height jImg
+      val () =
+        if jw < copyW orelse jh < copyH then
+          TiffIfd.fail (TiffIfd.EDecompressionFailed, NONE,
+                        "decoded JPEG strip/tile smaller than expected region")
+        else ()
+      val {bytes = dstArr, offset = _, pitch = dPitch} = Image.Buffer.rawArray buf
+      val dBpp = Image.bytesPerPixel dstLayout
+      val jLay = Image.layout jImg
+      val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes jImg
+      val sBpp = Image.bytesPerPixel jLay
+    in
+      if planar then
+        let
+          fun row dy =
+            if dy >= copyH then ()
+            else
+              let
+                val sRow = sOff + dy * sPitch
+                val dRow = (y0 + dy) * dPitch + x0 * dBpp
+                fun col dx =
+                  if dx >= copyW then ()
+                  else
+                    let
+                      val v0 = Word8.toInt (Word8Vector.sub (srcVec, sRow + dx * sBpp))
+                      val v = if photometric = 0 andalso planeIdx = 0 then 255 - v0 else v0
+                    in
+                      if planeIdx < dBpp then
+                        Word8Array.update (dstArr, dRow + dx * dBpp + planeIdx, Word8.fromInt v)
+                      else ();
+                      col (dx + 1)
+                    end
+              in
+                col 0;
+                row (dy + 1)
+              end
+        in row 0 end
+      else if jLay = dstLayout andalso photometric <> 0 then
+        let
+          val rowLen = copyW * dBpp
+          fun row dy =
+            if dy >= copyH then ()
+            else
+              let
+                val sl = Word8VectorSlice.slice (srcVec, sOff + dy * sPitch, SOME rowLen)
+              in
+                Word8ArraySlice.copyVec {src = sl, dst = dstArr, di = (y0 + dy) * dPitch + x0 * dBpp};
+                row (dy + 1)
+              end
+        in row 0 end
+      else if photometric = 0 andalso dstLayout = Image.Gray8 andalso jLay = Image.Gray8 then
+        let
+          fun row dy =
+            if dy >= copyH then ()
+            else
+              let
+                val sRow = sOff + dy * sPitch
+                val dRow = (y0 + dy) * dPitch + x0
+                fun col dx =
+                  if dx >= copyW then ()
+                  else
+                    let val g = 255 - Word8.toInt (Word8Vector.sub (srcVec, sRow + dx))
+                    in
+                      Word8Array.update (dstArr, dRow + dx, Word8.fromInt g);
+                      col (dx + 1)
+                    end
+              in
+                col 0;
+                row (dy + 1)
+              end
+        in row 0 end
+      else
+        (* Fallback pixel copy via Image.getRgba8 / setRgba8 for mismatched JPEG/TIFF layouts *)
+        let
+          fun row dy =
+            if dy >= copyH then ()
+            else
+              let
+                fun col dx =
+                  if dx >= copyW then ()
+                  else
+                    let
+                      val (r, g, b, a) = Image.getRgba8 (jImg, dx, dy)
+                      val rgba =
+                        if photometric = 0 then
+                          let val inv = Word8.fromInt (255 - Word8.toInt r)
+                          in (inv, inv, inv, a) end
+                        else (r, g, b, a)
+                    in
+                      Image.Buffer.setRgba8 (buf, x0 + dx, y0 + dy, rgba);
+                      col (dx + 1)
+                    end
+              in
+                col 0;
+                row (dy + 1)
+              end
+        in row 0 end
+    end
+
+  (* ---- Encoding Page Pixels into Compressed Chunks ---- *)
+
+  fun alphaModeToExtraSample (am : Image.alpha_mode) : int =
+    case am of
+      Image.Premultiplied => 1
+    | Image.Unassociated => 2
+    | Image.Opaque => 0
+
+  fun isAllOpaquePalette (pal : Word8Vector.vector) : bool =
+    let
+      val n = Word8Vector.length pal div 4
+      fun go i =
+        if i >= n then true
+        else Word8Vector.sub (pal, i * 4 + 3) = 0w255 andalso go (i + 1)
+    in
+      go 0
+    end
+
+  fun buildColorMapTag (order : TiffIfd.byte_order, pal : Word8Vector.vector) : TiffIfd.raw_tag =
+    let
+      val nEntries = Word8Vector.length pal div 4
+      val arr = Word8Array.array (256 * 3 * 2, 0w0)
+      fun fill i =
+        if i >= nEntries orelse i >= 256 then ()
+        else
+          let
+            val r = Word8.toInt (Word8Vector.sub (pal, i * 4)) * 257
+            val g = Word8.toInt (Word8Vector.sub (pal, i * 4 + 1)) * 257
+            val b = Word8.toInt (Word8Vector.sub (pal, i * 4 + 2)) * 257
+          in
+            TiffIfd.writeU16 (order, arr, i * 2, r);
+            TiffIfd.writeU16 (order, arr, (256 + i) * 2, g);
+            TiffIfd.writeU16 (order, arr, (512 + i) * 2, b);
+            fill (i + 1)
+          end
+    in
+      fill 0;
+      {tag = TiffIfd.tagColorMap, fieldType = 3, count = 768, bytes = Word8Array.vector arr}
+    end
+
+  fun extractTileSubImage (img : Image.t, x0 : int, y0 : int, chunkW : int, chunkH : int) : Image.t =
+    let
+      val w = Image.width img
+      val h = Image.height img
+    in
+      if x0 = 0 andalso chunkW = w andalso y0 + chunkH <= h then
+        Image.subimage (img, {x = 0, y = y0, width = w, height = chunkH})
+      else
+        let
+          val lay = Image.layout img
+          val bpp = Image.bytesPerPixel lay
+          val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes img
+          val dstArr = Word8Array.array (chunkW * chunkH * bpp, 0w0)
+          fun row dy =
+            if dy >= chunkH then ()
+            else
+              let
+                val sy = Int.min (y0 + dy, h - 1)
+                val sRow = sOff + sy * sPitch
+                val dRow = dy * chunkW * bpp
+                fun col dx =
+                  if dx >= chunkW then ()
+                  else
+                    let
+                      val sx = Int.min (x0 + dx, w - 1)
+                      val sp = sRow + sx * bpp
+                      val dp = dRow + dx * bpp
+                      fun cp k =
+                        if k >= bpp then ()
+                        else (Word8Array.update (dstArr, dp + k, Word8Vector.sub (srcVec, sp + k));
+                              cp (k + 1))
+                    in
+                      cp 0;
+                      col (dx + 1)
+                    end
+              in
+                col 0;
+                row (dy + 1)
+              end
+        in
+          row 0;
+          Image.fromBytes {
+            width = chunkW, height = chunkH, layout = lay,
+            colorSpace = Image.colorSpace img, alpha = Image.alphaMode img,
+            bytes = Word8Array.vector dstArr
+          }
+        end
+    end
+
+  fun encodePageChunks {
+        img : Image.t,
+        order : TiffIfd.byte_order,
+        compression : compression,
+        predictor : predictor,
+        storage : storage,
+        jpegQuality : int
+      } : {
+        photometric : int,
+        spp : int,
+        bps : int,
+        sampleFormat : int,
+        extraSamples : int list,
+        colorMapOpt : TiffIfd.raw_tag option,
+        ycbcrTags : TiffIfd.raw_tag list,
+        faxTags : TiffIfd.raw_tag list,
+        effectivePredictor : predictor,
+        chunks : Word8Vector.vector list,
+        tiled : bool,
+        rowsPerStrip : int,
+        tileWidth : int,
+        tileHeight : int
+      } =
+    let
+      val w = Image.width img
+      val h = Image.height img
+
+      val (tiled, rps, tw, th, chunkRegions) =
+        case storage of
+          Strips reqRps =>
+            let
+              val () =
+                if reqRps <= 0 then
+                  TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "Strips rowsPerStrip must be positive")
+                else ()
+              val effRps = Int.min (reqRps, h)
+              val nStrips = (h + effRps - 1) div effRps
+              val regs = List.tabulate (nStrips, fn s =>
+                let val y0 = s * effRps
+                in (0, y0, w, Int.min (effRps, h - y0)) end)
+            in
+              (false, effRps, 0, 0, regs)
+            end
+        | Tiles {tileWidth, tileHeight} =>
+            let
+              val () =
+                if tileWidth <= 0 orelse tileHeight <= 0 then
+                  TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "tileWidth and tileHeight must be positive")
+                else ()
+              val tilesX = (w + tileWidth - 1) div tileWidth
+              val tilesY = (h + tileHeight - 1) div tileHeight
+              val regs =
+                List.concat (List.tabulate (tilesY, fn ty =>
+                  List.tabulate (tilesX, fn tx =>
+                    (tx * tileWidth, ty * tileHeight, tileWidth, tileHeight))))
+            in
+              (true, 0, tileWidth, tileHeight, regs)
+            end
+    in
+      case compression of
+        Ccitt1D =>
+          let
+            val () =
+              if predictor <> PredNone then
+                TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                              "CCITT compression requires PredNone predictor")
+              else ()
+            val gImg =
+              if Image.layout img = Image.Gray8 then img
+              else ImageConvert.convert {layout = Image.Gray8, colorSpace = Image.SGray} img
+            val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes gImg
+            fun encRegion (x0, y0, cw, ch) =
+              let
+                val rb = (cw + 7) div 8
+                val rawArr = Word8Array.array (rb * ch, 0w0)
+                fun row dy =
+                  if dy >= ch then ()
+                  else if y0 + dy >= h then row (dy + 1)
+                  else
+                    let
+                      val sRow = sOff + (y0 + dy) * sPitch
+                      val dRow = dy * rb
+                      fun colByte bi =
+                        if bi >= rb then ()
+                        else
+                          let
+                            fun buildBits (k, acc) =
+                              if k >= 8 then acc
+                              else
+                                let
+                                  val dx = bi * 8 + k
+                                  val bit =
+                                    if dx < cw andalso x0 + dx < w then
+                                      if Word8.toInt (Word8Vector.sub (srcVec, sRow + x0 + dx)) < 128
+                                      then 1 else 0
+                                    else 0
+                                in
+                                  buildBits (k + 1, acc * 2 + bit)
+                                end
+                          in
+                            Word8Array.update (rawArr, dRow + bi, Word8.fromInt (buildBits (0, 0)));
+                            colByte (bi + 1)
+                          end
+                    in
+                      colByte 0;
+                      row (dy + 1)
+                    end
+                val () = row 0
+              in
+                wrapCompress (fn () =>
+                  Ccitt.encode {
+                    mode = Ccitt.ModifiedHuffman1D,
+                    columns = cw,
+                    rows = SOME ch,
+                    blackIs1 = true,
+                    endOfLine = false,
+                    encodedByteAlign = true,
+                    endOfBlock = false,
+                    lsbFirst = false,
+                    maxOutput = NONE
+                  } (Word8Array.vector rawArr))
+              end
+          in
+            {
+              photometric = 0, spp = 1, bps = 1, sampleFormat = 1,
+              extraSamples = [], colorMapOpt = NONE, ycbcrTags = [],
+              faxTags = [TiffIfd.makeShortTag (order, TiffIfd.tagFillOrder, [1])],
+              effectivePredictor = PredNone,
+              chunks = List.map encRegion chunkRegions,
+              tiled = tiled, rowsPerStrip = rps, tileWidth = tw, tileHeight = th
+            }
+          end
+      | CcittGroup3 =>
+          let
+            val () =
+              if predictor <> PredNone then
+                TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                              "CCITT compression requires PredNone predictor")
+              else ()
+            val gImg =
+              if Image.layout img = Image.Gray8 then img
+              else ImageConvert.convert {layout = Image.Gray8, colorSpace = Image.SGray} img
+            val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes gImg
+            fun encRegion (x0, y0, cw, ch) =
+              let
+                val rb = (cw + 7) div 8
+                val rawArr = Word8Array.array (rb * ch, 0w0)
+                fun row dy =
+                  if dy >= ch then ()
+                  else if y0 + dy >= h then row (dy + 1)
+                  else
+                    let
+                      val sRow = sOff + (y0 + dy) * sPitch
+                      val dRow = dy * rb
+                      fun colByte bi =
+                        if bi >= rb then ()
+                        else
+                          let
+                            fun buildBits (k, acc) =
+                              if k >= 8 then acc
+                              else
+                                let
+                                  val dx = bi * 8 + k
+                                  val bit =
+                                    if dx < cw andalso x0 + dx < w then
+                                      if Word8.toInt (Word8Vector.sub (srcVec, sRow + x0 + dx)) < 128
+                                      then 1 else 0
+                                    else 0
+                                in
+                                  buildBits (k + 1, acc * 2 + bit)
+                                end
+                          in
+                            Word8Array.update (rawArr, dRow + bi, Word8.fromInt (buildBits (0, 0)));
+                            colByte (bi + 1)
+                          end
+                    in
+                      colByte 0;
+                      row (dy + 1)
+                    end
+                val () = row 0
+              in
+                wrapCompress (fn () =>
+                  Ccitt.encode {
+                    mode = Ccitt.Group3_1D,
+                    columns = cw,
+                    rows = SOME ch,
+                    blackIs1 = true,
+                    endOfLine = true,
+                    encodedByteAlign = false,
+                    endOfBlock = true,
+                    lsbFirst = false,
+                    maxOutput = NONE
+                  } (Word8Array.vector rawArr))
+              end
+          in
+            {
+              photometric = 0, spp = 1, bps = 1, sampleFormat = 1,
+              extraSamples = [], colorMapOpt = NONE, ycbcrTags = [],
+              faxTags = [
+                TiffIfd.makeShortTag (order, TiffIfd.tagFillOrder, [1]),
+                TiffIfd.makeLongTag (order, TiffIfd.tagT4Options, [0])
+              ],
+              effectivePredictor = PredNone,
+              chunks = List.map encRegion chunkRegions,
+              tiled = tiled, rowsPerStrip = rps, tileWidth = tw, tileHeight = th
+            }
+          end
+      | CcittGroup4 =>
+          let
+            val () =
+              if predictor <> PredNone then
+                TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                              "CCITT compression requires PredNone predictor")
+              else ()
+            val gImg =
+              if Image.layout img = Image.Gray8 then img
+              else ImageConvert.convert {layout = Image.Gray8, colorSpace = Image.SGray} img
+            val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes gImg
+            fun encRegion (x0, y0, cw, ch) =
+              let
+                val rb = (cw + 7) div 8
+                val rawArr = Word8Array.array (rb * ch, 0w0)
+                fun row dy =
+                  if dy >= ch then ()
+                  else if y0 + dy >= h then row (dy + 1)
+                  else
+                    let
+                      val sRow = sOff + (y0 + dy) * sPitch
+                      val dRow = dy * rb
+                      fun colByte bi =
+                        if bi >= rb then ()
+                        else
+                          let
+                            fun buildBits (k, acc) =
+                              if k >= 8 then acc
+                              else
+                                let
+                                  val dx = bi * 8 + k
+                                  val bit =
+                                    if dx < cw andalso x0 + dx < w then
+                                      if Word8.toInt (Word8Vector.sub (srcVec, sRow + x0 + dx)) < 128
+                                      then 1 else 0
+                                    else 0
+                                in
+                                  buildBits (k + 1, acc * 2 + bit)
+                                end
+                          in
+                            Word8Array.update (rawArr, dRow + bi, Word8.fromInt (buildBits (0, 0)));
+                            colByte (bi + 1)
+                          end
+                    in
+                      colByte 0;
+                      row (dy + 1)
+                    end
+                val () = row 0
+              in
+                wrapCompress (fn () =>
+                  Ccitt.encode {
+                    mode = Ccitt.Group4,
+                    columns = cw,
+                    rows = SOME ch,
+                    blackIs1 = true,
+                    endOfLine = false,
+                    encodedByteAlign = false,
+                    endOfBlock = true,
+                    lsbFirst = false,
+                    maxOutput = NONE
+                  } (Word8Array.vector rawArr))
+              end
+          in
+            {
+              photometric = 0, spp = 1, bps = 1, sampleFormat = 1,
+              extraSamples = [], colorMapOpt = NONE, ycbcrTags = [],
+              faxTags = [
+                TiffIfd.makeShortTag (order, TiffIfd.tagFillOrder, [1]),
+                TiffIfd.makeLongTag (order, TiffIfd.tagT6Options, [0])
+              ],
+              effectivePredictor = PredNone,
+              chunks = List.map encRegion chunkRegions,
+              tiled = tiled, rowsPerStrip = rps, tileWidth = tw, tileHeight = th
+            }
+          end
+      | Jpeg =>
+          let
+            val () =
+              if predictor <> PredNone then
+                TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                              "JPEG-in-TIFF compression requires PredNone predictor")
+              else if jpegQuality < 1 orelse jpegQuality > 100 then
+                TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "jpegQuality must be in 1..100")
+              else ()
+            val (prepImg, photo, spp, sub, ycbcrTags) =
+              case Image.layout img of
+                Image.Gray8 => (img, 1, 1, Jpeg.Grayscale, [])
+              | Image.Gray16 =>
+                  (ImageConvert.convert {layout = Image.Gray8, colorSpace = Image.SGray} img,
+                   1, 1, Jpeg.Grayscale, [])
+              | Image.GrayAlpha8 =>
+                  (ImageConvert.convert {layout = Image.Gray8, colorSpace = Image.SGray} img,
+                   1, 1, Jpeg.Grayscale, [])
+              | Image.GrayAlpha16 =>
+                  (ImageConvert.convert {layout = Image.Gray8, colorSpace = Image.SGray} img,
+                   1, 1, Jpeg.Grayscale, [])
+              | Image.Cmyk8 => (img, 5, 4, Jpeg.Sub444, [])
+              | Image.Cmyk16 =>
+                  (ImageConvert.convert {layout = Image.Cmyk8, colorSpace = Image.DeviceCmyk} img,
+                   5, 4, Jpeg.Sub444, [])
+              | _ =>
+                  let
+                    val rgbImg =
+                      if Image.layout img = Image.Rgb8 then img
+                      else ImageConvert.convert {layout = Image.Rgb8, colorSpace = Image.SRgb} img
+                  in
+                    (rgbImg, 6, 3, Jpeg.Sub444, [
+                      TiffIfd.makeShortTag (order, TiffIfd.tagYCbCrSubSampling, [1, 1]),
+                      TiffIfd.makeShortTag (order, TiffIfd.tagYCbCrPositioning, [1])
+                    ])
+                  end
+            val jOpts : Jpeg.encode_options = {
+              quality = jpegQuality,
+              subsampling = sub,
+              progressive = false,
+              optimizeHuffman = true,
+              restartInterval = 0,
+              dct = Jpeg.FastIntLlm,
+              customQuantTables = NONE,
+              metadata = Jpeg.defaultMetadata
+            }
+            fun encRegion (x0, y0, cw, ch) =
+              let val subImg = extractTileSubImage (prepImg, x0, y0, cw, ch)
+              in
+                Jpeg.encodeWith jOpts subImg
+                handle Jpeg.JpegError {message, ...} =>
+                  TiffIfd.fail (TiffIfd.EDecompressionFailed, NONE, "JPEG encode: " ^ message)
+              end
+          in
+            {
+              photometric = photo, spp = spp, bps = 8, sampleFormat = 1,
+              extraSamples = [], colorMapOpt = NONE, ycbcrTags = ycbcrTags,
+              faxTags = [], effectivePredictor = PredNone,
+              chunks = List.map encRegion chunkRegions,
+              tiled = tiled, rowsPerStrip = rps, tileWidth = tw, tileHeight = th
+            }
+          end
+      | _ =>
+          (* Uncompressed, PackBits, Lzw, Deflate *)
+          let
+            val origLay = Image.layout img
+            val origCs = Image.colorSpace img
+            val origAm = Image.alphaMode img
+
+            val (workImg, photo, spp, bps, sf, extraSamps, cmOpt, floatChanMap) =
+              case origLay of
+                Image.Gray8 => (img, 1, 1, 8, 1, [], NONE, [])
+              | Image.GrayAlpha8 => (img, 1, 2, 8, 1, [alphaModeToExtraSample origAm], NONE, [])
+              | Image.Rgb8 => (img, 2, 3, 8, 1, [], NONE, [])
+              | Image.Rgba8 => (img, 2, 4, 8, 1, [alphaModeToExtraSample origAm], NONE, [])
+              | Image.Bgra8 =>
+                  let
+                    val rgba = ImageConvert.convert {layout = Image.Rgba8, colorSpace = origCs} img
+                  in
+                    (rgba, 2, 4, 8, 1, [alphaModeToExtraSample origAm], NONE, [])
+                  end
+              | Image.Cmyk8 => (img, 5, 4, 8, 1, [], NONE, [])
+              | Image.Indexed8 pal =>
+                  if isAllOpaquePalette pal then
+                    (img, 3, 1, 8, 1, [], SOME (buildColorMapTag (order, pal)), [])
+                  else
+                    let
+                      val rgba = ImageConvert.convert {layout = Image.Rgba8, colorSpace = Image.SRgb} img
+                    in
+                      (rgba, 2, 4, 8, 1, [alphaModeToExtraSample (Image.alphaMode rgba)], NONE, [])
+                    end
+              | Image.Gray16 => (img, 1, 1, 16, 1, [], NONE, [])
+              | Image.GrayAlpha16 => (img, 1, 2, 16, 1, [alphaModeToExtraSample origAm], NONE, [])
+              | Image.Rgb16 => (img, 2, 3, 16, 1, [], NONE, [])
+              | Image.Rgba16 => (img, 2, 4, 16, 1, [alphaModeToExtraSample origAm], NONE, [])
+              | Image.Cmyk16 => (img, 5, 4, 16, 1, [], NONE, [])
+              | Image.Float32x4 =>
+                  let
+                    val isGray =
+                      case origCs of
+                        Image.SGray => true
+                      | Image.LinearGray => true
+                      | Image.GrayGamma _ => true
+                      | Image.IccProfile {profile, ...} => Icc.dataSpace profile = Icc.Gray
+                      | _ => false
+                    val isCmyk =
+                      case origCs of
+                        Image.DeviceCmyk => true
+                      | Image.IccProfile {profile, ...} => Icc.dataSpace profile = Icc.Cmyk
+                      | _ => false
+                    val isLab = (case origCs of Image.CieLabD50 => true | _ => false)
+                    val hasA = (origAm <> Image.Opaque)
+                  in
+                    if isGray then
+                      if hasA then (img, 1, 2, 32, 3, [alphaModeToExtraSample origAm], NONE, [0, 3])
+                      else (img, 1, 1, 32, 3, [], NONE, [0])
+                    else if isCmyk then
+                      (img, 5, 4, 32, 3, [], NONE, [0, 1, 2, 3])
+                    else if isLab then
+                      if hasA then (img, 8, 4, 32, 3, [alphaModeToExtraSample origAm], NONE, [0, 1, 2, 3])
+                      else (img, 8, 3, 32, 3, [], NONE, [0, 1, 2])
+                    else
+                      if hasA then (img, 2, 4, 32, 3, [alphaModeToExtraSample origAm], NONE, [0, 1, 2, 3])
+                      else (img, 2, 3, 32, 3, [], NONE, [0, 1, 2])
+                  end
+              | Image.Float64x4 =>
+                  let
+                    val isGray =
+                      case origCs of
+                        Image.SGray => true
+                      | Image.LinearGray => true
+                      | Image.GrayGamma _ => true
+                      | Image.IccProfile {profile, ...} => Icc.dataSpace profile = Icc.Gray
+                      | _ => false
+                    val isCmyk =
+                      case origCs of
+                        Image.DeviceCmyk => true
+                      | Image.IccProfile {profile, ...} => Icc.dataSpace profile = Icc.Cmyk
+                      | _ => false
+                    val isLab = (case origCs of Image.CieLabD50 => true | _ => false)
+                    val hasA = (origAm <> Image.Opaque)
+                  in
+                    if isGray then
+                      if hasA then (img, 1, 2, 64, 3, [alphaModeToExtraSample origAm], NONE, [0, 3])
+                      else (img, 1, 1, 64, 3, [], NONE, [0])
+                    else if isCmyk then
+                      (img, 5, 4, 64, 3, [], NONE, [0, 1, 2, 3])
+                    else if isLab then
+                      if hasA then (img, 8, 4, 64, 3, [alphaModeToExtraSample origAm], NONE, [0, 1, 2, 3])
+                      else (img, 8, 3, 64, 3, [], NONE, [0, 1, 2])
+                    else
+                      if hasA then (img, 2, 4, 64, 3, [alphaModeToExtraSample origAm], NONE, [0, 1, 2, 3])
+                      else (img, 2, 3, 64, 3, [], NONE, [0, 1, 2])
+                  end
+
+            val () =
+              case predictor of
+                PredNone => ()
+              | PredHorizontal =>
+                  if sf = 3 then
+                    TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                                  "PredHorizontal is only valid for integer pixel layouts")
+                  else ()
+              | PredFloatingPoint =>
+                  if sf <> 3 then
+                    TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                                  "PredFloatingPoint requires Float32x4 or Float64x4 layout")
+                  else ()
+
+            val packOrder =
+              case predictor of
+                PredFloatingPoint => TiffIfd.BigEndian
+              | PredHorizontal => if bps >= 16 then TiffIfd.BigEndian else order
+              | PredNone => order
+
+            val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes workImg
+            val srcBpp = Image.bytesPerPixel (Image.layout workImg)
+            val chanMapVec = Vector.fromList floatChanMap
+
+            fun packRegion (x0, y0, cw, ch) : Word8Vector.vector =
+              let
+                val elemBytes = bps div 8
+                val pixBytes = spp * elemBytes
+                val dstRowBytes = cw * pixBytes
+                val arr = Word8Array.array (dstRowBytes * ch, 0w0)
+                val copyW = Int.min (cw, w - x0)
+                val copyH = Int.min (ch, h - y0)
+                fun row dy =
+                  if dy >= copyH then ()
+                  else
+                    let
+                      val sRow = sOff + (y0 + dy) * sPitch + x0 * srcBpp
+                      val dRow = dy * dstRowBytes
+                    in
+                      if bps = 8 then
+                        let
+                          val sl = Word8VectorSlice.slice (srcVec, sRow, SOME (copyW * spp))
+                        in
+                          Word8ArraySlice.copyVec {src = sl, dst = arr, di = dRow}
+                        end
+                      else if bps = 16 then
+                        if packOrder = TiffIfd.LittleEndian then
+                          let
+                            val sl = Word8VectorSlice.slice (srcVec, sRow, SOME (copyW * pixBytes))
+                          in
+                            Word8ArraySlice.copyVec {src = sl, dst = arr, di = dRow}
+                          end
+                        else
+                          let
+                            val totalSamps = copyW * spp
+                            fun go i =
+                              if i >= totalSamps then ()
+                              else
+                                (Word8Array.update (arr, dRow + i * 2, Word8Vector.sub (srcVec, sRow + i * 2 + 1));
+                                 Word8Array.update (arr, dRow + i * 2 + 1, Word8Vector.sub (srcVec, sRow + i * 2));
+                                 go (i + 1))
+                          in go 0 end
+                      else
+                        (* Float 32 or 64 *)
+                        let
+                          fun col dx =
+                            if dx >= copyW then ()
+                            else
+                              let
+                                val sPix = sRow + dx * srcBpp
+                                val dPix = dRow + dx * pixBytes
+                                fun chLoop k =
+                                  if k >= spp then ()
+                                  else
+                                    let val srcChan = Vector.sub (chanMapVec, k)
+                                    in
+                                      copyFloatElem (TiffIfd.LittleEndian, packOrder,
+                                                     srcVec, sPix + srcChan * elemBytes,
+                                                     arr, dPix + k * elemBytes, elemBytes);
+                                      chLoop (k + 1)
+                                    end
+                              in
+                                chLoop 0;
+                                col (dx + 1)
+                              end
+                        in col 0 end;
+                      row (dy + 1)
+                    end
+              in
+                row 0;
+                Word8Array.vector arr
+              end
+
+            fun applyPredAndCompress (x0, y0, cw, ch) : Word8Vector.vector =
+              let
+                val raw = packRegion (x0, y0, cw, ch)
+                val pred =
+                  case predictor of
+                    PredNone => raw
+                  | PredHorizontal =>
+                      let
+                        val p = wrapCompress (fn () =>
+                          Predictor.apply {
+                            kind = Predictor.TiffHorizontal,
+                            columns = cw,
+                            colors = spp,
+                            bitsPerComponent = bps
+                          } raw)
+                      in
+                        if order = TiffIfd.LittleEndian andalso bps = 16 then swap16 p
+                        else if order = TiffIfd.LittleEndian andalso bps = 32 then swap32 p
+                        else p
+                      end
+                  | PredFloatingPoint =>
+                      wrapCompress (fn () =>
+                        Predictor.apply {
+                          kind = Predictor.TiffFloat,
+                          columns = cw,
+                          colors = spp,
+                          bitsPerComponent = bps
+                        } raw)
+              in
+                case compression of
+                  Uncompressed => pred
+                | PackBits => PackBits.compress pred
+                | Lzw => Lzw.compress {earlyChange = true} pred
+                | Deflate => Zlib.compress Deflate.Default pred
+                | _ => pred
+              end
+          in
+            {
+              photometric = photo, spp = spp, bps = bps, sampleFormat = sf,
+              extraSamples = extraSamps, colorMapOpt = cmOpt, ycbcrTags = [],
+              faxTags = [], effectivePredictor = predictor,
+              chunks = List.map applyPredAndCompress chunkRegions,
+              tiled = tiled, rowsPerStrip = rps, tileWidth = tw, tileHeight = th
+            }
+          end
+    end
+end

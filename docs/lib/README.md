@@ -71,7 +71,7 @@ Library is what every program starts with.
 
 | Library |  |
 | --- | --- |
-| [Compression](compress/README.md) `compress` | Pure Standard ML RFC 1951 DEFLATE, RFC 1950 ZLIB, and RFC 1952 GZIP compression and decompression, with IEEE 802.3 CRC-32 and Adler-32 checksums. |
+| [Compression](compress/README.md) `compress` | Pure Standard ML compression, checksum, facsimile, and row-predictor codecs for DEFLATE, ZLIB, GZIP, TIFF, and PDF streams. |
 
 ## Graphics
 
@@ -85,6 +85,9 @@ Library is what every program starts with.
 | [Raster Images](image/README.md) `image` | Pure Standard ML unboxed strided raster image containers (`Image`), scoped mutable pixel buffers (`Image.Buffer`), discrete dihedral lattice symmetries, and color-space and pixel-format conversions (`ImageConvert`). |
 | [PNG Third Edition](png/README.md) `png` | Pure Standard ML W3C Portable Network Graphics (PNG) Third Edition (`png-3`) and Animated PNG (`APNG`) reader, O(1) header inspector, metadata codec, and writer built over `lib/compress`, `lib/icc`, `lib/exif`, and `lib/image`. |
 | [JPEG Codec](jpeg/README.md) `jpeg` | Pure-SML ITU-T T.81 JPEG, JFIF 1.02, Exif `APP1`, multi-chunk ICC `APP2`, and Adobe `APP14` raster image codec. |
+| [TIFF 6.0 and BigTIFF](tiff/README.md) `tiff` | Pure-SML multi-page TIFF 6.0 (`0x002A`) and 64-bit BigTIFF (`0x002B`) image reader, header inspector, writer, and tag-preserving codec over `lib/image`, `lib/icc`, and `lib/exif`. |
+| [OpenType and TrueType Fonts](opentype/README.md) `opentype` | Pure Standard ML OpenType 1.9.1 and Apple TrueType font reader, outline extractor, font author, layout inspector, and subsetter. |
+| [PDF 1.7 and PDF 2.0](pdf/README.md) `pdf` | Pure Standard ML Portable Document Format (ISO 32000-2:2020) reader, author, structural editor, and PDF/A-4 validator. |
 
 ## Languages
 

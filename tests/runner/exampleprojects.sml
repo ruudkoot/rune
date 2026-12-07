@@ -30,7 +30,11 @@ struct
      {build="examples/image/inspect_convert.build",libraries=["icc","exif","image","png","jpeg"],sources=["examples/image/inspect_convert.sml"],gate=Ordinary},
      {build="examples/image/color_pipeline.build",libraries=["color","icc","image","png"],sources=["examples/image/color_pipeline.sml"],gate=Ordinary},
      {build="examples/image/apng_sprite.build",libraries=["image","png"],sources=["examples/image/apng_sprite.sml"],gate=Ordinary},
-     {build="examples/image/jpeg_lab.build",libraries=["icc","exif","image","jpeg"],sources=["examples/image/jpeg_lab.sml"],gate=Ordinary}]
+     {build="examples/image/jpeg_lab.build",libraries=["icc","exif","image","jpeg"],sources=["examples/image/jpeg_lab.sml"],gate=Ordinary},
+     {build="examples/tiff/multipage_archive.build",libraries=["icc","exif","image","tiff"],sources=["examples/tiff/multipage_archive.sml"],gate=Ordinary},
+     {build="examples/opentype/font_inspector_subset.build",libraries=["geom2d","opentype"],sources=["examples/opentype/font_inspector_subset.sml"],gate=Ordinary},
+     {build="examples/pdf/typeset_report.build",libraries=["color","geom2d","icc","image","png","jpeg","tiff","opentype","pdf"],sources=["examples/pdf/typeset_report.sml"],gate=Ordinary},
+     {build="examples/pdf/merge_stamp_incremental.build",libraries=["geom2d","opentype","pdf"],sources=["examples/pdf/merge_stamp_incremental.sml"],gate=Ordinary}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

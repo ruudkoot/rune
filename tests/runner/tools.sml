@@ -452,6 +452,30 @@ struct
       else fail ("lib.image: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
+  fun libPdfBombBound () =
+    let
+      val rbc = libOut ^ "/pdf-bomb-bound.rbc"
+      val cerr = libOut ^ "/pdf-bomb-bound.cerr"
+      val out = libOut ^ "/pdf-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "unicode", "--library", "encoding", "--library", "digest",
+                      "--library", "compress", "--library", "pretty", "--library", "xml",
+                      "--library", "color", "--library", "geom2d",
+                      "--library", "icc", "--library", "exif", "--library", "image",
+                      "--library", "png", "--library", "jpeg",
+                      "--library", "tiff", "--library", "opentype", "--library", "pdf",
+                      fromRoot "tests/runner/pdf-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.pdf: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.pdf: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
   (* ---- tests/flexrec *)
   val flexModes =
     [("binding", [0, 0, 0, 0, 0]), ("declaration", [1, 0, 0, 0, 0]), ("topdec-monomorphic", [1, 1, 1, 2, 0]),
@@ -1795,6 +1819,7 @@ struct
     | ["lib-xml-stream-bound"] => SOME libXmlStreamBound
     | ["lib-xslt-stream-bound"] => SOME libXsltStreamBound
     | ["lib-image-bomb-bound"] => SOME libImageBombBound
+    | ["lib-pdf-bomb-bound"] => SOME libPdfBombBound
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
     | ["overloading-one", option, mode, p, how] => SOME (fn () => overloadingOne (option, mode, p, how))
@@ -1849,8 +1874,11 @@ struct
     | "image" => ["unicode", "color", "icc"]
     | "png" => ["unicode", "compress", "color", "icc", "exif", "image"]
     | "jpeg" => ["unicode", "color", "icc", "exif", "image"]
+    | "tiff" => ["unicode", "compress", "color", "icc", "exif", "image", "jpeg"]
+    | "opentype" => ["unicode", "compress", "geom2d"]
+    | "pdf" => ["unicode", "encoding", "digest", "compress", "pretty", "xml", "color", "geom2d", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype"]
     | _ => []
-  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "css", "svg", "icc", "exif", "image", "png", "jpeg", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "css", "svg", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "pdf", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -1904,6 +1932,8 @@ struct
                                            then [job ("xslt/@stream-bound", ["lib-xslt-stream-bound"], [], 300, 600)]
                                            else if lib="image"
                                            then [job ("image/@bomb-bound", ["lib-image-bomb-bound"], [], 300, 600)]
+                                           else if lib="pdf"
+                                           then [job ("pdf/@bomb-bound", ["lib-pdf-bomb-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])

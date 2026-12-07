@@ -1,0 +1,979 @@
+{
+ "signatures": {
+  "PDF": {
+   "doc": "High-level PDF 1.7 and PDF 2.0 (ISO 32000-2:2020) document reader, author,\nXMP/OutputIntent/Outline/StructTree builder, and text extractor.\n\nParses PDF 1.0-2.0 files (classic `xref`, `/XRef` streams, `/ObjStm`\ncompressed objects, `/Prev` revision chains, and inherited `/Pages` trees)\nunder security limits, authors PDF 1.7 and PDF 2.0 documents with subsetted\nOpenType fonts, color-managed images, XMP `/Metadata`, PDF/A-4\n`/OutputIntents`, `/Outlines` bookmarks, Tagged PDF `/StructTreeRoot`, and\nexact-prefix incremental updates, and extracts Unicode page text.\n\n",
+   "page": "sig/PDF.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "version",
+     "spec": "datatype version =\n    Pdf1_7\n  | Pdf2_0",
+     "doc": "Target PDF specification version for serialization and inspection.\n\n",
+     "page": "sig/PDF.md#type-version"
+    },
+    {
+     "kind": "datatype",
+     "name": "xref_mode",
+     "spec": "datatype xref_mode =\n    ClassicXref\n  | XrefStream of {useObjectStreams : bool}",
+     "doc": "Cross-reference table format used when writing a full PDF file.\n\n",
+     "page": "sig/PDF.md#type-xref_mode"
+    },
+    {
+     "kind": "type",
+     "name": "xmp_info",
+     "spec": "type xmp_info = {\n  title : string option,\n  authors : string list,\n  subject : string option,\n  keywords : string list,\n  creatorTool : string option,\n  producer : string option,\n  createDate : string option,\n  modifyDate : string option,\n  pdfaPart : (int * string) option\n}",
+     "doc": "Document-level XMP (ISO 16684-1) metadata properties carried in `/Metadata`.\n\n",
+     "page": "sig/PDF.md#type-xmp_info"
+    },
+    {
+     "kind": "datatype",
+     "name": "outline_item",
+     "spec": "datatype outline_item =\n    OutlineItem of {\n      title : string,\n      targetPage : int,\n      targetY : real option,\n      openByDefault : bool,\n      children : outline_item list\n    }",
+     "doc": "Hierarchical document bookmark entry for `/Outlines` (ISO 32000-2 section 12.3.3).\n\n",
+     "page": "sig/PDF.md#type-outline_item"
+    },
+    {
+     "kind": "type",
+     "name": "output_intent",
+     "spec": "type output_intent = {\n  subtype : string,\n  outputConditionIdentifier : string,\n  info : string,\n  registryName : string option,\n  destOutputProfile : Icc.profile\n}",
+     "doc": "Color-managed PDF `/OutputIntent` entry (ISO 32000-2 section 14.11.5 / ISO 19005-4).\n\n",
+     "page": "sig/PDF.md#type-output_intent"
+    },
+    {
+     "kind": "datatype",
+     "name": "struct_elem",
+     "spec": "datatype struct_elem =\n    StructElem of {\n      role : string,\n      lang : string option,\n      altText : string option,\n      pageIndex : int option,\n      mcid : int option,\n      children : struct_elem list\n    }",
+     "doc": "Logical structure element node for Tagged PDF `/StructTreeRoot` (ISO 32000-2 section 14.7).\n\n",
+     "page": "sig/PDF.md#type-struct_elem"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxObjects : int,\n  maxPages : int,\n  maxStreamBytes : int,\n  maxFilterDepth : int,\n  maxRefDepth : int\n}",
+     "doc": "Pre-allocation resource bounds enforced by `parse` and `parseWithLimits`.\n\n",
+     "page": "sig/PDF.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  version : version,\n  xref : xref_mode,\n  compressStreams : bool,\n  deterministicId : bool\n}",
+     "doc": "Serialization options controlling version, cross-reference format, stream compression, and deterministic `/ID`.\n\n",
+     "page": "sig/PDF.md#type-write_options"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document",
+     "doc": "An immutable high-level PDF document backed by a COS indirect object store.\n\n",
+     "page": "sig/PDF.md#type-document"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default resource limits: 200000 objects, 10000 pages, 64 MiB streams, filter depth 8, ref depth 64.\n\n**Example** `#maxPages defaultLimits = 10000 andalso #maxFilterDepth defaultLimits = 8`\n\n",
+     "page": "sig/PDF.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default write options: `Pdf2_0`, `XrefStream {useObjectStreams = false}`, `compressStreams = true`, `deterministicId = true`.\n\n**Example** `#version defaultWriteOptions = Pdf2_0 andalso #compressStreams defaultWriteOptions andalso #deterministicId defaultWriteOptions`\n\n",
+     "page": "sig/PDF.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "emptyXmp",
+     "spec": "val emptyXmp : xmp_info",
+     "doc": "Empty XMP metadata record with all optional fields `NONE` and empty lists.\n\n**Example** `not (Option.isSome (#title emptyXmp)) andalso List.null (#authors emptyXmp)`\n\n",
+     "page": "sig/PDF.md#val-emptyxmp"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : unit -> document",
+     "doc": "`empty ()` creates a new empty PDF 2.0 document with a valid `/Catalog` and zero pages.\n\n**Example** `pageCount (empty ()) = 0 andalso version (empty ()) = Pdf2_0`\n\n",
+     "page": "sig/PDF.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : Word8Vector.vector -> document",
+     "doc": "`parse bytes` parses a PDF 1.0-2.0 file from `bytes` under `defaultLimits`.\n\n**Raises** `PdfCos.PdfError` on malformed headers, cross-references, cycles,\n`/Encrypt` encryption, or exceeded limits.\n\n",
+     "page": "sig/PDF.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWithLimits",
+     "spec": "val parseWithLimits : limits -> Word8Vector.vector -> document",
+     "doc": "`parseWithLimits lim bytes` parses a PDF 1.0-2.0 file from `bytes` under explicit resource bounds `lim`.\n\n**Raises** `PdfCos.PdfError` on invalid syntax, encryption, cycles, or any violation of `lim`.\n\n",
+     "page": "sig/PDF.md#val-parsewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : document -> Word8Vector.vector",
+     "doc": "`write doc` serializes `doc` as a PDF 2.0 byte vector using `defaultWriteOptions`.\n\n**Example** `let val (d, _) = addBlankPage (empty (), PdfPage.a4) val d2 = parse (write d) in pageCount d2 = 1 end`\n\n",
+     "page": "sig/PDF.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "writeWith",
+     "spec": "val writeWith : write_options -> document -> Word8Vector.vector",
+     "doc": "`writeWith opts doc` serializes `doc` according to `opts`.\n\n",
+     "page": "sig/PDF.md#val-writewith"
+    },
+    {
+     "kind": "val",
+     "name": "writeIncremental",
+     "spec": "val writeIncremental : {original : Word8Vector.vector, modified : document} -> Word8Vector.vector",
+     "doc": "`writeIncremental {original, modified}` appends an incremental update to `original` preserving its exact byte prefix.\n\nEmits only objects added, modified, or removed in `modified` followed by an\nincremental cross-reference section linked via `/Prev`.\n\n",
+     "page": "sig/PDF.md#val-writeincremental"
+    },
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : document -> version",
+     "doc": "`version doc` returns the PDF specification version of `doc`.\n\n",
+     "page": "sig/PDF.md#val-version"
+    },
+    {
+     "kind": "val",
+     "name": "store",
+     "spec": "val store : document -> PdfCos.store",
+     "doc": "`store doc` returns the finalized COS indirect object store of `doc`.\n\n",
+     "page": "sig/PDF.md#val-store"
+    },
+    {
+     "kind": "val",
+     "name": "withStore",
+     "spec": "val withStore : PdfCos.store -> document -> document",
+     "doc": "`withStore st doc` replaces the COS object store of `doc` with `st` and refreshes its page view.\n\n",
+     "page": "sig/PDF.md#val-withstore"
+    },
+    {
+     "kind": "val",
+     "name": "catalogRef",
+     "spec": "val catalogRef : document -> PdfCos.obj_ref",
+     "doc": "`catalogRef doc` returns the indirect COS object reference of the document `/Catalog`.\n\n",
+     "page": "sig/PDF.md#val-catalogref"
+    },
+    {
+     "kind": "val",
+     "name": "pageCount",
+     "spec": "val pageCount : document -> int",
+     "doc": "`pageCount doc` returns the number of pages in `doc`.\n\n",
+     "page": "sig/PDF.md#val-pagecount"
+    },
+    {
+     "kind": "val",
+     "name": "pages",
+     "spec": "val pages : document -> PdfPage.page vector",
+     "doc": "`pages doc` returns all pages of `doc` in document order.\n\n",
+     "page": "sig/PDF.md#val-pages"
+    },
+    {
+     "kind": "val",
+     "name": "getPage",
+     "spec": "val getPage : document * int -> PdfPage.page",
+     "doc": "`getPage (doc, idx)` returns the 0-based page at `idx` in `doc`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.MissingObject` if `idx` is out of bounds.\n\n",
+     "page": "sig/PDF.md#val-getpage"
+    },
+    {
+     "kind": "val",
+     "name": "addBlankPage",
+     "spec": "val addBlankPage : document * PdfPage.box -> document * int",
+     "doc": "`addBlankPage (doc, box)` appends a blank page with `/MediaBox` `box`, returning the updated document and new 0-based page index.\n\n",
+     "page": "sig/PDF.md#val-addblankpage"
+    },
+    {
+     "kind": "val",
+     "name": "addFont",
+     "spec": "val addFont : document * string * PdfFont.font_handle -> document * string",
+     "doc": "`addFont (doc, name, fh)` registers font handle `fh` on `doc` under a unique resource name based on `name`.\n\nReturns the updated document and the assigned resource name for use in `PdfContent.SetFont`.\n\n",
+     "page": "sig/PDF.md#val-addfont"
+    },
+    {
+     "kind": "val",
+     "name": "addImage",
+     "spec": "val addImage : document * string * Image.t -> document * string",
+     "doc": "`addImage (doc, name, img)` embeds `img` on `doc` under a unique XObject resource name based on `name`.\n\nReturns the updated document and the assigned resource name for use in `PdfContent.PaintXObject`.\n\n",
+     "page": "sig/PDF.md#val-addimage"
+    },
+    {
+     "kind": "val",
+     "name": "addJpeg",
+     "spec": "val addJpeg : document * string * Word8Vector.vector -> document * string",
+     "doc": "`addJpeg (doc, name, jpegBytes)` embeds raw JPEG bytes on `doc` under a unique XObject resource name based on `name`.\n\n",
+     "page": "sig/PDF.md#val-addjpeg"
+    },
+    {
+     "kind": "val",
+     "name": "addTiffG4",
+     "spec": "val addTiffG4 : document * string * Word8Vector.vector -> document * string",
+     "doc": "`addTiffG4 (doc, name, tiffBytes)` embeds a TIFF image (using zero-recompression CCITT Group 4 when eligible) under a unique XObject resource name.\n\n",
+     "page": "sig/PDF.md#val-addtiffg4"
+    },
+    {
+     "kind": "val",
+     "name": "updatePage",
+     "spec": "val updatePage : document * int * (PdfPage.page -> PdfPage.page) -> document",
+     "doc": "`updatePage (doc, idx, f)` applies `f` to page `idx` and synchronizes its modified geometry, content, or annotations into `doc`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.MissingObject` if `idx` is out of bounds.\n\n",
+     "page": "sig/PDF.md#val-updatepage"
+    },
+    {
+     "kind": "val",
+     "name": "xmpMetadata",
+     "spec": "val xmpMetadata : document -> xmp_info option",
+     "doc": "`xmpMetadata doc` reads and parses the catalog `/Metadata` XMP stream of `doc`, or returns `NONE` if absent.\n\n",
+     "page": "sig/PDF.md#val-xmpmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "withXmpMetadata",
+     "spec": "val withXmpMetadata : xmp_info -> document -> document",
+     "doc": "`withXmpMetadata xmp doc` attaches an uncompressed UTF-8 XMP `/Metadata` stream built from `xmp` to `doc`.\n\n",
+     "page": "sig/PDF.md#val-withxmpmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "withOutputIntents",
+     "spec": "val withOutputIntents : output_intent list -> document -> document",
+     "doc": "`withOutputIntents intents doc` attaches `/OutputIntents` with embedded ICC profiles to the catalog of `doc`.\n\n",
+     "page": "sig/PDF.md#val-withoutputintents"
+    },
+    {
+     "kind": "val",
+     "name": "withOutlines",
+     "spec": "val withOutlines : outline_item list -> document -> document",
+     "doc": "`withOutlines items doc` builds a doubly-linked `/Outlines` bookmark tree on the catalog of `doc`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.MissingObject` if any bookmark targets an out-of-range page index.\n\n",
+     "page": "sig/PDF.md#val-withoutlines"
+    },
+    {
+     "kind": "val",
+     "name": "withStructTree",
+     "spec": "val withStructTree : struct_elem -> document -> document",
+     "doc": "`withStructTree rootElem doc` builds a Tagged PDF `/StructTreeRoot`, `/ParentTree`, and `/MarkInfo` on `doc`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.MissingObject` if any structure element references an out-of-range page index.\n\n",
+     "page": "sig/PDF.md#val-withstructtree"
+    },
+    {
+     "kind": "val",
+     "name": "extractPageText",
+     "spec": "val extractPageText : document * int -> string",
+     "doc": "`extractPageText (doc, idx)` extracts decoded Unicode text from page `idx` and any painted Form XObjects.\n\nDecodes text operators using each font's `/ToUnicode` CMap or `/Encoding`\n(including `/Differences`), inserting spaces on large negative `TJ` kerning\nadjustments and newlines on vertical line moves.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.MissingObject` if `idx` is out of bounds.\n\n",
+     "page": "sig/PDF.md#val-extractpagetext"
+    },
+    {
+     "kind": "val",
+     "name": "buildXmpPacket",
+     "spec": "val buildXmpPacket : xmp_info -> Word8Vector.vector",
+     "doc": "`buildXmpPacket xmp` serializes `xmp` into an ISO 16684-1 UTF-8 XMP packet wrapped in `<?xpacket ...?>`.\n\n**Example** `#title (parseXmpPacket (buildXmpPacket {title = SOME \"Rune PDF\", authors = [\"Alice\"], subject = NONE, keywords = [\"pdf\"], creatorTool = NONE, producer = NONE, createDate = NONE, modifyDate = NONE, pdfaPart = SOME (4, \"\")})) = SOME \"Rune PDF\"`\n\n",
+     "page": "sig/PDF.md#val-buildxmppacket"
+    },
+    {
+     "kind": "val",
+     "name": "parseXmpPacket",
+     "spec": "val parseXmpPacket : Word8Vector.vector -> xmp_info",
+     "doc": "`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record using `lib/xml`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML.\n\n",
+     "page": "sig/PDF.md#val-parsexmppacket"
+    }
+   ]
+  },
+  "PDF_CONTENT": {
+   "doc": "Bidirectional PDF page and Form XObject graphics content-stream AST.\n\nParses and serializes ISO 32000-2 sections 8-9 graphics state, path,\nclipping, color, shading, XObject, inline image (`BI`/`ID`/`EI`), text, and\nMarked Content operators, with `Geom2d` curve/arc lowering and `Color` helpers.\n\n",
+   "page": "sig/PDF_CONTENT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "tj_item",
+     "spec": "datatype tj_item =\n    TjText of Word8Vector.vector\n  | TjAdjust of real",
+     "doc": "Element of a `TJ` (`ShowTextAdjusted`) array: encoded text bytes or kerning adjustment.\n\n",
+     "page": "sig/PDF_CONTENT.md#type-tj_item"
+    },
+    {
+     "kind": "datatype",
+     "name": "op_code",
+     "spec": "datatype op_code =\n    Save\n  | Restore\n  | ConcatMatrix of Geom2d.matrix\n  | SetLineWidth of real\n  | SetLineCap of int\n  | SetLineJoin of int\n  | SetMiterLimit of real\n  | SetDash of real list * real\n  | SetRenderingIntent of string\n  | SetFlatness of real\n  | SetExtGState of string\n  | MoveTo of real * real\n  | LineTo of real * real\n  | CurveTo of real * real * real * real * real * real\n  | CurveToV of real * real * real * real\n  | CurveToY of real * real * real * real\n  | Rect of real * real * real * real\n  | ClosePath\n  | Stroke\n  | CloseStroke\n  | Fill\n  | FillEvenOdd\n  | FillStroke\n  | FillStrokeEvenOdd\n  | CloseFillStroke\n  | CloseFillStrokeEvenOdd\n  | EndPath\n  | Clip\n  | ClipEvenOdd\n  | SetFillGray of real\n  | SetStrokeGray of real\n  | SetFillRgb of real * real * real\n  | SetStrokeRgb of real * real * real\n  | SetFillCmyk of real * real * real * real\n  | SetStrokeCmyk of real * real * real * real\n  | SetFillColorSpace of string\n  | SetStrokeColorSpace of string\n  | SetFillColorN of real list * string option\n  | SetStrokeColorN of real list * string option\n  | PaintShading of string\n  | PaintXObject of string\n  | InlineImage of {dict : (string * PdfCos.obj) list, data : Word8Vector.vector}\n  | BeginText\n  | EndText\n  | SetCharSpacing of real\n  | SetWordSpacing of real\n  | SetHorizScale of real\n  | SetLeading of real\n  | SetFont of string * real\n  | SetTextRenderMode of int\n  | SetTextRise of real\n  | MoveText of real * real\n  | MoveTextSetLeading of real * real\n  | SetTextMatrix of Geom2d.matrix\n  | NextLine\n  | ShowText of Word8Vector.vector\n  | NextLineShowText of Word8Vector.vector\n  | NextLineSpacingShowText of real * real * Word8Vector.vector\n  | ShowTextAdjusted of tj_item list\n  | BeginMarked of string\n  | BeginMarkedProps of string * PdfCos.obj\n  | EndMarked\n  | RawOp of string * PdfCos.obj list",
+     "doc": "A PDF page or Form XObject graphics content-stream operator with typed operands.\n\n",
+     "page": "sig/PDF_CONTENT.md#type-op_code"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : Word8Vector.vector -> op_code list",
+     "doc": "`parse data` parses a PDF graphics content stream into a list of `op_code` values.\n\nHandles all standard graphics, path, color, text, inline image (`BI`/`ID`/`EI`),\nand Marked Content operators, preserving unrecognized operators as `RawOp`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError`, `PdfCos.TruncatedData`,\nor `PdfCos.LimitExceeded` on malformed content streams.\n\n**Example** `case parse (serialize [Save, MoveTo (1.0, 2.0), LineTo (3.0, 4.0), Stroke, Restore]) of [Save, MoveTo _, LineTo _, Stroke, Restore] => true | _ => false`\n\n",
+     "page": "sig/PDF_CONTENT.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "serialize",
+     "spec": "val serialize : op_code list -> Word8Vector.vector",
+     "doc": "`serialize ops` serializes `ops` into canonical ASCII-safe PDF content-stream bytes.\n\nFormats all numbers via `PdfCos.formatReal` (no scientific notation, ASCII `-`).\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` on non-finite real operands.\n\n**Example** `Byte.bytesToString (serialize [BeginText, SetFont (\"F1\", 12.0), ShowText (Byte.stringToBytes \"Hi\"), EndText]) = \"BT\\n/F1 12 Tf\\n(Hi) Tj\\nET\"`\n\n",
+     "page": "sig/PDF_CONTENT.md#val-serialize"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeom2dSegments",
+     "spec": "val fromGeom2dSegments : Geom2d.segment list -> op_code list",
+     "doc": "`fromGeom2dSegments segs` converts `Geom2d` path segments into PDF path operators.\n\nChains contiguous segments without redundant `MoveTo` operators, elevates\nquadratic Bezier segments (`SegQuad`) to cubics, and approximates elliptical\narc segments (`SegArc`) as cubic Bezier chains.\n\n**Example** `case fromGeom2dSegments [Geom2d.SegLine (Geom2d.pt (0.0, 0.0), Geom2d.pt (10.0, 0.0)), Geom2d.SegLine (Geom2d.pt (10.0, 0.0), Geom2d.pt (10.0, 5.0))] of [MoveTo _, LineTo _, LineTo _] => true | _ => false`\n\n",
+     "page": "sig/PDF_CONTENT.md#val-fromgeom2dsegments"
+    },
+    {
+     "kind": "val",
+     "name": "setFillColor",
+     "spec": "val setFillColor : Color.t -> op_code",
+     "doc": "`setFillColor c` builds a `SetFillRgb` operator from `Color.toSrgb c` clamped to `[0, 1]`.\n\n**Example** `case setFillColor Color.white of SetFillRgb (r, g, b) => Real.== (r, 1.0) andalso Real.== (g, 1.0) andalso Real.== (b, 1.0) | _ => false`\n\n",
+     "page": "sig/PDF_CONTENT.md#val-setfillcolor"
+    },
+    {
+     "kind": "val",
+     "name": "setStrokeColor",
+     "spec": "val setStrokeColor : Color.t -> op_code",
+     "doc": "`setStrokeColor c` builds a `SetStrokeRgb` operator from `Color.toSrgb c` clamped to `[0, 1]`.\n\n",
+     "page": "sig/PDF_CONTENT.md#val-setstrokecolor"
+    }
+   ]
+  },
+  "PDF_COS": {
+   "doc": "Low-level PDF COS (Carousel Object System) object model, cycle-safe indirect\nobject store, non-exponential number formatting, and text string codecs.\n\nImplements the PDF 1.7 and PDF 2.0 (ISO 32000-2 sections 7.2-7.3 and 7.9.2.2)\nsyntax layer, including `#XX`\\-escaped names, literal and hexadecimal strings,\nUTF-8 / UTF-16BE / `PDFDocEncoding` text strings, and an immutable balanced\ntree store keyed by object number.\n\n",
+   "page": "sig/PDF_COS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "obj_ref",
+     "spec": "type obj_ref = {objNum : int, gen : int}",
+     "doc": "Indirect object reference identifying object number `objNum` and generation\nnumber `gen`.\n\n",
+     "page": "sig/PDF_COS.md#type-obj_ref"
+    },
+    {
+     "kind": "datatype",
+     "name": "obj",
+     "spec": "datatype obj =\n    Null\n  | Bool of bool\n  | Int of int\n  | Real of real\n  | Str of Word8Vector.vector\n  | Name of string\n  | Array of obj vector\n  | Dict of (string * obj) list\n  | Stream of {dict : (string * obj) list, rawData : Word8Vector.vector}\n  | Ref of obj_ref",
+     "doc": "A PDF Carousel Object System (COS) value.\n\n",
+     "page": "sig/PDF_COS.md#type-obj"
+    },
+    {
+     "kind": "type",
+     "name": "store",
+     "spec": "type store",
+     "doc": "An immutable collection of numbered PDF indirect objects.\n\n",
+     "page": "sig/PDF_COS.md#type-store"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    SyntaxError\n  | InvalidHeader\n  | InvalidXref\n  | InvalidObjectStream\n  | CyclicReference\n  | MissingObject\n  | InvalidStreamFilter\n  | EncryptedDocument\n  | LimitExceeded\n  | TruncatedData",
+     "doc": "Structured error classification for PDF COS, filter, xref, and content errors.\n\n",
+     "page": "sig/PDF_COS.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "PdfError",
+     "spec": "exception PdfError of {code : error_code, offset : int option, message : string}",
+     "doc": "Raised when PDF COS parsing, serialization, resolution, or decoding fails.\n\n",
+     "page": "sig/PDF_COS.md#exn-pdferror"
+    },
+    {
+     "kind": "val",
+     "name": "emptyStore",
+     "spec": "val emptyStore : store",
+     "doc": "The empty indirect object store with next object number 1.\n\n**Example** `objectRefs emptyStore = []`\n\n",
+     "page": "sig/PDF_COS.md#val-emptystore"
+    },
+    {
+     "kind": "val",
+     "name": "lookup",
+     "spec": "val lookup : store * obj_ref -> obj option",
+     "doc": "`lookup (st, r)` returns the object stored at exact reference `r`, or `NONE` if absent.\n\n",
+     "page": "sig/PDF_COS.md#val-lookup"
+    },
+    {
+     "kind": "val",
+     "name": "resolve",
+     "spec": "val resolve : store * obj -> obj",
+     "doc": "`resolve (st, ob)` follows indirect references in `st` up to depth 64.\n\nUnresolved references to missing objects yield `Null` per ISO 32000-2 section 7.3.10.\n\n**Raises** `PdfError` with `CyclicReference` on reference cycles or if depth exceeds 64.\n\n",
+     "page": "sig/PDF_COS.md#val-resolve"
+    },
+    {
+     "kind": "val",
+     "name": "resolveMax",
+     "spec": "val resolveMax : int -> store * obj -> obj",
+     "doc": "`resolveMax limit (st, ob)` follows indirect references in `st` up to `limit` hops.\n\nUnresolved references to missing objects yield `Null` per ISO 32000-2 section 7.3.10.\n\n**Raises** `PdfError` with `CyclicReference` on reference cycles or if depth exceeds `limit`.\n\n",
+     "page": "sig/PDF_COS.md#val-resolvemax"
+    },
+    {
+     "kind": "val",
+     "name": "alloc",
+     "spec": "val alloc : store * obj -> store * obj_ref",
+     "doc": "`alloc (st, ob)` allocates a fresh generation-0 reference in `st` bound to `ob`.\n\n**Example** `let val (st, r) = alloc (emptyStore, Int 42) in case lookup (st, r) of SOME (Int 42) => #objNum r = 1 andalso #gen r = 0 | _ => false end`\n\n",
+     "page": "sig/PDF_COS.md#val-alloc"
+    },
+    {
+     "kind": "val",
+     "name": "update",
+     "spec": "val update : store * obj_ref * obj -> store",
+     "doc": "`update (st, r, ob)` binds or replaces reference `r` in `st` with `ob`.\n\n**Raises** `PdfError` with `SyntaxError` if `#objNum r <= 0` or `#gen r < 0`.\n\n",
+     "page": "sig/PDF_COS.md#val-update"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : store * obj_ref -> store",
+     "doc": "`remove (st, r)` deletes reference `r` from `st` if present at that generation.\n\n",
+     "page": "sig/PDF_COS.md#val-remove"
+    },
+    {
+     "kind": "val",
+     "name": "objectRefs",
+     "spec": "val objectRefs : store -> obj_ref list",
+     "doc": "`objectRefs st` returns all indirect object references in `st` in ascending order.\n\n",
+     "page": "sig/PDF_COS.md#val-objectrefs"
+    },
+    {
+     "kind": "val",
+     "name": "dictGet",
+     "spec": "val dictGet : (string * obj) list * string -> obj option",
+     "doc": "`dictGet (d, key)` returns the value associated with `key` in dictionary `d`, or `NONE`.\n\n",
+     "page": "sig/PDF_COS.md#val-dictget"
+    },
+    {
+     "kind": "val",
+     "name": "dictSet",
+     "spec": "val dictSet : (string * obj) list * string * obj -> (string * obj) list",
+     "doc": "`dictSet (d, key, v)` inserts or replaces `key` with `v` in dictionary `d`.\n\n",
+     "page": "sig/PDF_COS.md#val-dictset"
+    },
+    {
+     "kind": "val",
+     "name": "dictRemove",
+     "spec": "val dictRemove : (string * obj) list * string -> (string * obj) list",
+     "doc": "`dictRemove (d, key)` removes all entries for `key` from dictionary `d`.\n\n",
+     "page": "sig/PDF_COS.md#val-dictremove"
+    },
+    {
+     "kind": "val",
+     "name": "asInt",
+     "spec": "val asInt : obj -> int option",
+     "doc": "`asInt ob` extracts the integer payload of `Int`, or `NONE` for other objects.\n\n",
+     "page": "sig/PDF_COS.md#val-asint"
+    },
+    {
+     "kind": "val",
+     "name": "asReal",
+     "spec": "val asReal : obj -> real option",
+     "doc": "`asReal ob` extracts a real from `Real` or widens `Int`, returning `NONE` otherwise.\n\n",
+     "page": "sig/PDF_COS.md#val-asreal"
+    },
+    {
+     "kind": "val",
+     "name": "asName",
+     "spec": "val asName : obj -> string option",
+     "doc": "`asName ob` extracts the decoded name string from `Name`, or `NONE` otherwise.\n\n",
+     "page": "sig/PDF_COS.md#val-asname"
+    },
+    {
+     "kind": "val",
+     "name": "asStr",
+     "spec": "val asStr : obj -> Word8Vector.vector option",
+     "doc": "`asStr ob` extracts the raw bytes from `Str`, or `NONE` otherwise.\n\n",
+     "page": "sig/PDF_COS.md#val-asstr"
+    },
+    {
+     "kind": "val",
+     "name": "asArray",
+     "spec": "val asArray : obj -> obj vector option",
+     "doc": "`asArray ob` extracts the element vector from `Array`, or `NONE` otherwise.\n\n",
+     "page": "sig/PDF_COS.md#val-asarray"
+    },
+    {
+     "kind": "val",
+     "name": "asDict",
+     "spec": "val asDict : obj -> (string * obj) list option",
+     "doc": "`asDict ob` extracts the entry list from `Dict`, or `NONE` otherwise.\n\n",
+     "page": "sig/PDF_COS.md#val-asdict"
+    },
+    {
+     "kind": "val",
+     "name": "formatReal",
+     "spec": "val formatReal : real -> string",
+     "doc": "`formatReal x` formats `x` as fixed-decimal PDF text with ASCII `-` and no exponent.\n\nClamps magnitudes below `1.0e~9` to `\"0\"`, formats up to 6 fractional digits,\nand strips trailing fractional zeros and decimal points.\n\n**Raises** `PdfError` with `SyntaxError` if `x` is NaN or infinite.\n\n**Example** `formatReal 1.0 = \"1\" andalso formatReal ~0.125 = \"-0.125\" andalso formatReal 0.00001 = \"0.00001\"`\n\n",
+     "page": "sig/PDF_COS.md#val-formatreal"
+    },
+    {
+     "kind": "val",
+     "name": "encodeUtf8TextString",
+     "spec": "val encodeUtf8TextString : string -> Word8Vector.vector",
+     "doc": "`encodeUtf8TextString s` encodes UTF-8 string `s` with a PDF 2.0 UTF-8 BOM (`EF BB BF`).\n\n**Raises** `PdfError` with `SyntaxError` if `s` is not valid UTF-8.\n\n",
+     "page": "sig/PDF_COS.md#val-encodeutf8textstring"
+    },
+    {
+     "kind": "val",
+     "name": "encodeUtf16BeTextString",
+     "spec": "val encodeUtf16BeTextString : string -> Word8Vector.vector",
+     "doc": "`encodeUtf16BeTextString s` encodes UTF-8 string `s` with a UTF-16BE BOM (`FE FF`).\n\n**Raises** `PdfError` with `SyntaxError` if `s` is not valid UTF-8.\n\n",
+     "page": "sig/PDF_COS.md#val-encodeutf16betextstring"
+    },
+    {
+     "kind": "val",
+     "name": "decodeTextString",
+     "spec": "val decodeTextString : Word8Vector.vector -> string",
+     "doc": "`decodeTextString v` decodes a PDF text string from UTF-8 BOM, UTF-16 BOM, or `PDFDocEncoding`.\n\n**Raises** `PdfError` with `SyntaxError` on ill-formed UTF-8 or UTF-16 byte sequences.\n\n**Example** `decodeTextString (encodeUtf16BeTextString \"Hello\") = \"Hello\" andalso decodeTextString (encodeUtf8TextString \"PDF 2.0\") = \"PDF 2.0\"`\n\n",
+     "page": "sig/PDF_COS.md#val-decodetextstring"
+    },
+    {
+     "kind": "val",
+     "name": "parseSingleObject",
+     "spec": "val parseSingleObject : Word8Vector.vector -> obj",
+     "doc": "`parseSingleObject v` parses a single complete PDF COS object from `v`.\n\n**Raises** `PdfError` with `SyntaxError`, `TruncatedData`, or `LimitExceeded` on invalid input.\n\n**Example** `case parseSingleObject (serializeObject (Name \"A B#\")) of Name \"A B#\" => true | _ => false`\n\n",
+     "page": "sig/PDF_COS.md#val-parsesingleobject"
+    },
+    {
+     "kind": "val",
+     "name": "serializeObject",
+     "spec": "val serializeObject : obj -> Word8Vector.vector",
+     "doc": "`serializeObject ob` serializes `ob` to canonical ASCII-safe PDF COS bytes.\n\n**Raises** `PdfError` with `SyntaxError` if `ob` contains a non-finite `Real`.\n\n",
+     "page": "sig/PDF_COS.md#val-serializeobject"
+    }
+   ]
+  },
+  "PDF_EDIT": {
+   "doc": "PDF structural modification: merging, splitting, reordering, Form XObject\nimposition/stamping, and unreachable-object garbage collection.\n\nAll structural edits preserve indirect resource sharing cleanly across\nremapped COS object stores without reference collisions, wrap stamped page\ncontent in balanced graphics-state `q ... Q` frames, and support mark-and-sweep\ngarbage collection of unreachable indirect objects.\n\n",
+   "page": "sig/PDF_EDIT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "layer",
+     "spec": "datatype layer =\n    Underlay\n  | Overlay",
+     "doc": "Z-order placement for content-stream and Form XObject page stamping.\n\n",
+     "page": "sig/PDF_EDIT.md#type-layer"
+    },
+    {
+     "kind": "val",
+     "name": "merge",
+     "spec": "val merge : Pdf.document list -> Pdf.document",
+     "doc": "`merge docs` merges all pages of `docs` in order into a fresh document with collision-free remapped COS objects.\n\n**Example** `let val (a, _) = Pdf.addBlankPage (Pdf.empty (), PdfPage.a4) val (b, _) = Pdf.addBlankPage (Pdf.empty (), PdfPage.letter) in Pdf.pageCount (merge [a, b]) = 2 end`\n\n",
+     "page": "sig/PDF_EDIT.md#val-merge"
+    },
+    {
+     "kind": "val",
+     "name": "extractPages",
+     "spec": "val extractPages : Pdf.document * int list -> Pdf.document",
+     "doc": "`extractPages (doc, indices)` builds a new document containing the 0-based pages listed in `indices`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.MissingObject` if any index is out of bounds.\n\n**Example** `let val (d1, _) = Pdf.addBlankPage (Pdf.empty (), PdfPage.a4) val (d2, _) = Pdf.addBlankPage (d1, PdfPage.letter) in Pdf.pageCount (extractPages (d2, [1])) = 1 end`\n\n",
+     "page": "sig/PDF_EDIT.md#val-extractpages"
+    },
+    {
+     "kind": "val",
+     "name": "reorderPages",
+     "spec": "val reorderPages : Pdf.document * int list -> Pdf.document",
+     "doc": "`reorderPages (doc, order)` permutes the pages of `doc` according to the 0-based permutation `order`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.MissingObject` on out-of-range indices\nor `PdfCos.SyntaxError` if `order` is not a permutation of `0 .. pageCount doc - 1`.\n\n",
+     "page": "sig/PDF_EDIT.md#val-reorderpages"
+    },
+    {
+     "kind": "val",
+     "name": "rotatePages",
+     "spec": "val rotatePages : Pdf.document * int list * int -> Pdf.document",
+     "doc": "`rotatePages (doc, indices, deltaDeg)` adds `deltaDeg` degrees clockwise to each page in `indices`, normalized modulo 360.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.MissingObject` if any index is out of bounds.\n\n**Example** `let val (d, i) = Pdf.addBlankPage (Pdf.empty (), PdfPage.a4) val d2 = rotatePages (d, [i], 90) in PdfPage.rotation (Pdf.getPage (d2, i)) = 90 end`\n\n",
+     "page": "sig/PDF_EDIT.md#val-rotatepages"
+    },
+    {
+     "kind": "val",
+     "name": "pageToFormXObject",
+     "spec": "val pageToFormXObject : Pdf.document * Pdf.document * int -> Pdf.document * PdfCos.obj_ref",
+     "doc": "`pageToFormXObject (targetDoc, sourceDoc, pageIndex)` imports page `pageIndex` of `sourceDoc` into `targetDoc` as a `/Subtype /Form` XObject.\n\nDeep-copies the source page's effective resources and content stream into\n`targetDoc`, returning the updated document and the Form XObject reference.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.MissingObject` if `pageIndex` is out of bounds.\n\n",
+     "page": "sig/PDF_EDIT.md#val-pagetoformxobject"
+    },
+    {
+     "kind": "val",
+     "name": "stampPage",
+     "spec": "val stampPage : {\n  doc : Pdf.document,\n  pageIndex : int,\n  layer : layer,\n  ops : PdfContent.op_code list\n} -> Pdf.document",
+     "doc": "`stampPage {doc, pageIndex, layer, ops}` stamps graphics operators `ops` under or over page `pageIndex`.\n\nWraps existing page content and stamped operators in balanced `q ... Q`\ngraphics-state saves so neither leaks graphics state to the other.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.MissingObject` if `pageIndex` is out of bounds.\n\n",
+     "page": "sig/PDF_EDIT.md#val-stamppage"
+    },
+    {
+     "kind": "val",
+     "name": "stampFormXObject",
+     "spec": "val stampFormXObject : {\n  doc : Pdf.document,\n  pageIndex : int,\n  layer : layer,\n  formRef : PdfCos.obj_ref,\n  transform : Geom2d.matrix\n} -> Pdf.document",
+     "doc": "`stampFormXObject {doc, pageIndex, layer, formRef, transform}` paints Form XObject `formRef` onto page `pageIndex` under `transform`.\n\nRegisters a unique `/FmN` XObject resource on the target page and stamps\n`q <transform> cm /FmN Do Q` in the requested `layer`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.MissingObject` if `pageIndex` is out of bounds or `formRef` is absent.\n\n",
+     "page": "sig/PDF_EDIT.md#val-stampformxobject"
+    },
+    {
+     "kind": "val",
+     "name": "gcUnreachable",
+     "spec": "val gcUnreachable : Pdf.document -> Pdf.document",
+     "doc": "`gcUnreachable doc` removes all indirect COS objects not reachable from the catalog or trailer `/Info` of `doc`.\n\n",
+     "page": "sig/PDF_EDIT.md#val-gcunreachable"
+    }
+   ]
+  },
+  "PDF_FILTER": {
+   "doc": "PDF 1.7 and PDF 2.0 stream filter pipelines with bounded output and\nchain-depth protection against decompression bombs.\n\nSupports `FlateDecode` (`Fl`), `LZWDecode` (`LZW`), `ASCIIHexDecode` (`AHx`),\n`ASCII85Decode` (`A85`), `RunLengthDecode` (`RL`), `CCITTFaxDecode` (`CCF`),\n`DCTDecode` (`DCT`), identity `/Crypt`, and TIFF/PNG `/DecodeParms`\npredictors (ISO 32000-2 section 7.4).\n\n",
+   "page": "sig/PDF_FILTER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {maxOutputBytes : int, maxChainDepth : int}",
+     "doc": "Resource limits guarding `decodeStream` against decompression and filter-chain bombs.\n\n`maxOutputBytes` caps the decoded byte length at every stage of the pipeline\nand `maxChainDepth` caps the number of chained filters in `/Filter`.\n\n",
+     "page": "sig/PDF_FILTER.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default stream decoding limits: 64 MiB output (`67108864` bytes) and chain depth `8`.\n\n**Example** `#maxOutputBytes defaultLimits = 67108864 andalso #maxChainDepth defaultLimits = 8`\n\n",
+     "page": "sig/PDF_FILTER.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "decodeStream",
+     "spec": "val decodeStream : limits -> PdfCos.store * (string * PdfCos.obj) list * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decodeStream lim (st, dict, raw)` decodes `raw` using `/Filter` and `/DecodeParms` from `dict`.\n\nResolves indirect `/Filter` and `/DecodeParms` references through `st` and\napplies each filter in pipeline order under `lim`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.LimitExceeded` if output exceeds\n`#maxOutputBytes lim` or filter count exceeds `#maxChainDepth lim`,\n`PdfCos.EncryptedDocument` on non-Identity `/Crypt`, or\n`PdfCos.InvalidStreamFilter` on unsupported filters or corrupt stream data.\n\n",
+     "page": "sig/PDF_FILTER.md#val-decodestream"
+    },
+    {
+     "kind": "val",
+     "name": "flateEncode",
+     "spec": "val flateEncode : {level : Deflate.level, predictor : Predictor.params option}\n                  -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`flateEncode {level, predictor} data` applies optional row prediction and ZLIB compresses `data`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.InvalidStreamFilter` if `predictor` parameters\nare invalid or `data` is not aligned to the predictor row width.\n\n**Example** `let val enc = flateEncode {level = Deflate.Default, predictor = NONE} (Byte.stringToBytes \"PDF flate\") in decodeStream defaultLimits (PdfCos.emptyStore, [(\"Filter\", PdfCos.Name \"FlateDecode\")], enc) = Byte.stringToBytes \"PDF flate\" end`\n\n",
+     "page": "sig/PDF_FILTER.md#val-flateencode"
+    },
+    {
+     "kind": "val",
+     "name": "asciiHexEncode",
+     "spec": "val asciiHexEncode : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`asciiHexEncode data` encodes `data` as uppercase ASCII hexadecimal terminated by `>`.\n\n**Example** `asciiHexDecode NONE (asciiHexEncode (Byte.stringToBytes \"Hi!\")) = Byte.stringToBytes \"Hi!\"`\n\n",
+     "page": "sig/PDF_FILTER.md#val-asciihexencode"
+    },
+    {
+     "kind": "val",
+     "name": "asciiHexDecode",
+     "spec": "val asciiHexDecode : int option -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`asciiHexDecode maxOut data` decodes an `ASCIIHexDecode` stream up to `>` or EOF.\n\nIgnores PDF whitespace and pads a trailing odd nibble with `0`. Pass\n`SOME n` to cap decoded output at `n` bytes or `NONE` for no cap.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.LimitExceeded` if `maxOut` is exceeded\nor negative, or `PdfCos.InvalidStreamFilter` on invalid bytes.\n\n",
+     "page": "sig/PDF_FILTER.md#val-asciihexdecode"
+    },
+    {
+     "kind": "val",
+     "name": "ascii85Encode",
+     "spec": "val ascii85Encode : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`ascii85Encode data` encodes `data` in Adobe ASCII85 format terminated by `~>`.\n\nCompresses aligned 4-byte zero blocks as `z` and pads trailing partial blocks\nwithout emitting `z`.\n\n**Example** `ascii85Decode NONE (ascii85Encode (Byte.stringToBytes \"Hello, PDF!\")) = Byte.stringToBytes \"Hello, PDF!\"`\n\n",
+     "page": "sig/PDF_FILTER.md#val-ascii85encode"
+    },
+    {
+     "kind": "val",
+     "name": "ascii85Decode",
+     "spec": "val ascii85Decode : int option -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`ascii85Decode maxOut data` decodes an `ASCII85Decode` stream up to `~>` or EOF.\n\nIgnores PDF whitespace, expands `z` at tuple boundaries to four zero bytes,\nand pads a final 2-to-4-character group with `u`. Pass `SOME n` to cap\ndecoded output at `n` bytes or `NONE` for no cap.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.LimitExceeded` if `maxOut` is exceeded\nor negative, or `PdfCos.InvalidStreamFilter` on malformed tuples or overflow.\n\n",
+     "page": "sig/PDF_FILTER.md#val-ascii85decode"
+    }
+   ]
+  },
+  "PDF_FONT": {
+   "doc": "PDF Standard 14 and subsetted OpenType Unicode /Type0 CIDFont embedding with\n/Identity-H and Adobe /ToUnicode CMap generation.\n\nSupports the 14 standard PDF Type 1 fonts (with WinAnsi encoding and built-in\nAFM advance widths) and full Unicode OpenType TrueType (`/CIDFontType2` \\+\n`/FontFile2`) and CFF/CFF2 (`/CIDFontType0` \\+ `/FontFile3` `/OpenType`) font\nembedding with automatic glyph subsetting, kerning, and Adobe Tech Note \\#5411\n`/ToUnicode` CMap generation (including UTF-16BE surrogate pairs for astral\ncode points).\n\n",
+   "page": "sig/PDF_FONT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "standard14",
+     "spec": "datatype standard14 =\n    Courier\n  | CourierBold\n  | CourierOblique\n  | CourierBoldOblique\n  | Helvetica\n  | HelveticaBold\n  | HelveticaOblique\n  | HelveticaBoldOblique\n  | TimesRoman\n  | TimesBold\n  | TimesItalic\n  | TimesBoldItalic\n  | Symbol\n  | ZapfDingbats",
+     "doc": "The 14 standard PDF built-in Type 1 font faces (ISO 32000-2 section 9.6.2.2).\n\n",
+     "page": "sig/PDF_FONT.md#type-standard14"
+    },
+    {
+     "kind": "type",
+     "name": "font_handle",
+     "spec": "type font_handle",
+     "doc": "An opaque handle to a PDF font (Standard 14 or OpenType face) that tracks used glyphs for subsetting.\n\n",
+     "page": "sig/PDF_FONT.md#type-font_handle"
+    },
+    {
+     "kind": "val",
+     "name": "standard14Font",
+     "spec": "val standard14Font : standard14 -> font_handle",
+     "doc": "`standard14Font f` creates a font handle for Standard 14 font `f`.\n\n**Example** `Word8Vector.length (encodeUtf8 (standard14Font Helvetica, \"PDF\")) = 3`\n\n",
+     "page": "sig/PDF_FONT.md#val-standard14font"
+    },
+    {
+     "kind": "val",
+     "name": "fromOpenType",
+     "spec": "val fromOpenType : OpenType.font -> font_handle",
+     "doc": "`fromOpenType ot` creates a Unicode `/Type0` font handle backed by OpenType face `ot`.\n\nGlyphs encoded through `encodeUtf8` and `encodeKerningUtf8` are recorded on the\nhandle so `embedIntoStore` emits a minimal subsetted font stream.\n\n",
+     "page": "sig/PDF_FONT.md#val-fromopentype"
+    },
+    {
+     "kind": "val",
+     "name": "encodeUtf8",
+     "spec": "val encodeUtf8 : font_handle * string -> Word8Vector.vector",
+     "doc": "`encodeUtf8 (fh, text)` encodes UTF-8 `text` as raw PDF string bytes for `fh`.\n\nEmits WinAnsi / font-specific single-byte codes for Standard 14 fonts and\nbig-endian 2-byte glyph IDs (`/Identity-H`) for OpenType fonts while recording\nused `(gid, codepoint)` mappings on `fh`.\n\n",
+     "page": "sig/PDF_FONT.md#val-encodeutf8"
+    },
+    {
+     "kind": "val",
+     "name": "encodeKerningUtf8",
+     "spec": "val encodeKerningUtf8 : font_handle * string -> PdfContent.tj_item list",
+     "doc": "`encodeKerningUtf8 (fh, text)` encodes UTF-8 `text` into `TJ` items with OpenType kerning adjustments.\n\nApplies `OpenTypeLayout.kerningPair` between adjacent glyphs and negates\nkerning values into thousandths of a text-space unit per ISO 32000-2 section 9.4.3.\n\n",
+     "page": "sig/PDF_FONT.md#val-encodekerningutf8"
+    },
+    {
+     "kind": "val",
+     "name": "measureUtf8",
+     "spec": "val measureUtf8 : font_handle * real * string -> real",
+     "doc": "`measureUtf8 (fh, fontSizePt, text)` computes the horizontal advance width of `text` in points at `fontSizePt`.\n\nUses built-in AFM widths for Standard 14 fonts and `hmtx` advances plus\n`OpenTypeLayout.kerningPair` adjustments for OpenType fonts.\n\n**Example** `Real.abs (measureUtf8 (standard14Font Courier, 10.0, \"ABCD\") - 24.0) < 1.0e~6`\n\n",
+     "page": "sig/PDF_FONT.md#val-measureutf8"
+    },
+    {
+     "kind": "val",
+     "name": "buildToUnicodeCMap",
+     "spec": "val buildToUnicodeCMap : (int * int) list -> Word8Vector.vector",
+     "doc": "`buildToUnicodeCMap pairs` generates an Adobe Tech Note \\#5411 `/ToUnicode` CMap from `(gid, codepoint)` pairs.\n\nEmits chunks of at most 100 `beginbfchar` entries and encodes non-BMP code\npoints above `0xFFFF` as 8-hex-digit UTF-16BE surrogate pairs.\n\n**Example** `parseToUnicodeCMap (buildToUnicodeCMap [(1, 65), (2, 0x1F600)]) = [(1, [65]), (2, [0x1F600])]`\n\n",
+     "page": "sig/PDF_FONT.md#val-buildtounicodecmap"
+    },
+    {
+     "kind": "val",
+     "name": "parseToUnicodeCMap",
+     "spec": "val parseToUnicodeCMap : Word8Vector.vector -> (int * int list) list",
+     "doc": "`parseToUnicodeCMap bytes` parses `beginbfchar` and `beginbfrange` mappings from a `/ToUnicode` CMap stream.\n\nSupports single-character, multi-character ligature, array-target `beginbfrange`,\nand UTF-16BE surrogate-pair Unicode destinations, returning pairs sorted by source code.\n\n",
+     "page": "sig/PDF_FONT.md#val-parsetounicodecmap"
+    },
+    {
+     "kind": "val",
+     "name": "embedIntoStore",
+     "spec": "val embedIntoStore : PdfCos.store * font_handle -> PdfCos.store * PdfCos.obj_ref",
+     "doc": "`embedIntoStore (st, fh)` embeds font `fh` and any required descriptor, subset font file, and `/ToUnicode` CMap into `st`.\n\nStandard 14 fonts emit a `/Type1` dictionary; OpenType fonts emit a `/Type0`\n`/Identity-H` font backed by a deterministically tagged subsetted `/CIDFontType2`\n(`/FontFile2`) or `/CIDFontType0` (`/FontFile3` `/OpenType`) stream.\n\n",
+     "page": "sig/PDF_FONT.md#val-embedintostore"
+    }
+   ]
+  },
+  "PDF_IMAGE": {
+   "doc": "Color-managed PDF Image XObject embedding (/FlateDecode + /Predictor 15 +\n/SMask + /ICCBased, raw JPEG /DCTDecode, and bilevel CCITT G4) and extraction.\n\nSupports 8-bit and 16-bit grayscale, RGB, CMYK, Indexed, and wide-gamut\nICC-tagged images with automatic alpha separation into `/SMask`, lossless\nzero-recompression JPEG passthrough (automatically adding `/Decode` for Adobe\ninverted CMYK/YCCK streams), zero-recompression bilevel TIFF CCITT Group 4\npassthrough, and full Image XObject extraction back into `Image.t`.\n\n",
+   "page": "sig/PDF_IMAGE.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "embedImage",
+     "spec": "val embedImage : PdfCos.store * Image.t -> PdfCos.store * PdfCos.obj_ref",
+     "doc": "`embedImage (st, img)` embeds `img` as a PDF Image XObject in `st`, returning the updated store and XObject ref.\n\nUnpremultiplies premultiplied alpha, splits alpha channels into a `/DeviceGray`\n`/SMask` Image XObject, embeds `/ICCBased` profiles for `DisplayP3`,\n`AdobeRgb1998`, `LinearSRgb`, and `IccProfile` images, preserves opaque\n`Indexed8` palettes as `/Indexed`, and compresses pixel streams with\n`/FlateDecode` and PNG Optimum `/Predictor 15`.\n\n**Raises** `PdfCos.PdfError` if encoding or color conversion fails.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (12, fn i => Word8.fromInt (i * 20))} val (st, r) = embedImage (PdfCos.emptyStore, img) val out = extractImage (st, r) in Image.width out = 2 andalso Image.height out = 2 andalso Image.toCompactBytes out = Image.toCompactBytes img end`\n\n",
+     "page": "sig/PDF_IMAGE.md#val-embedimage"
+    },
+    {
+     "kind": "val",
+     "name": "embedJpegBytes",
+     "spec": "val embedJpegBytes : PdfCos.store * Word8Vector.vector -> PdfCos.store * PdfCos.obj_ref",
+     "doc": "`embedJpegBytes (st, jpegBytes)` embeds a JPEG image into `st` using zero-recompression `/DCTDecode` when possible.\n\nPasses 8-bit Baseline, Extended Sequential, and Progressive 1/3/4-component\nJPEGs straight through without recompression, attaches `/ICCBased` when a\ncompatible APP2 ICC profile is present, and automatically adds\n`/Decode [1 0 1 0 1 0 1 0]` for Adobe APP14 inverted CMYK/YCCK streams.\n12-bit or lossless JPEGs are decoded and embedded via `embedImage`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.InvalidStreamFilter` on malformed JPEG bytes.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w10, 0w20, 0w30, 0w40]} val (st, r) = embedJpegBytes (PdfCos.emptyStore, Jpeg.encode img) in case PdfCos.lookup (st, r) of SOME (PdfCos.Stream {dict, ...}) => (case PdfCos.dictGet (dict, \"Filter\") of SOME (PdfCos.Name \"DCTDecode\") => true | _ => false) | _ => false end`\n\n",
+     "page": "sig/PDF_IMAGE.md#val-embedjpegbytes"
+    },
+    {
+     "kind": "val",
+     "name": "embedTiffBilevelG4",
+     "spec": "val embedTiffBilevelG4 : PdfCos.store * Word8Vector.vector -> PdfCos.store * PdfCos.obj_ref",
+     "doc": "`embedTiffBilevelG4 (st, tiffBytes)` embeds a TIFF image using zero-recompression `/CCITTFaxDecode` when eligible.\n\nUses `Tiff.extractRawBilevelG4` to pass single-strip 1-bit CCITT Group 4\nTIFFs straight through as `/Filter /CCITTFaxDecode` with `/K -1`; all other\nvalid TIFF images are decoded via `Tiff.decode` and embedded via `embedImage`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.InvalidStreamFilter` on malformed TIFF bytes.\n\n",
+     "page": "sig/PDF_IMAGE.md#val-embedtiffbilevelg4"
+    },
+    {
+     "kind": "val",
+     "name": "extractImage",
+     "spec": "val extractImage : PdfCos.store * PdfCos.obj_ref -> Image.t",
+     "doc": "`extractImage (st, r)` decodes the PDF Image XObject referenced by `r` in `st` into an `Image.t`.\n\nSupports `/DCTDecode`, `/FlateDecode`, `/LZWDecode`, `/RunLengthDecode`,\n`/CCITTFaxDecode`, `/ASCIIHexDecode`, and `/ASCII85Decode`, 1/2/4/8/16-bit\nsamples, `/DeviceGray`, `/DeviceRGB`, `/DeviceCMYK`, `/ICCBased`, and\n`/Indexed` color spaces, and recombines `/SMask` alpha channels.\n\n**Raises** `PdfCos.PdfError` if `r` is missing, not an Image XObject, or has unsupported or corrupt data.\n\n",
+     "page": "sig/PDF_IMAGE.md#val-extractimage"
+    }
+   ]
+  },
+  "PDF_PAGE": {
+   "doc": "Typed PDF page geometry, resources, annotations, and content-stream access.\n\nProvides standard ISO/US page boxes (`a4`, `a3`, `letter`, `legal`),\nimmutable page geometry and rotation modifiers, parsed and raw content-stream\naccess, and typed link annotations (`LinkUri`, `LinkPage`, and `RawAnnot`).\n\n",
+   "page": "sig/PDF_PAGE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "box",
+     "spec": "type box = {llx : real, lly : real, urx : real, ury : real}",
+     "doc": "Axis-aligned PDF rectangle `[llx lly urx ury]` in default user-space points (`1/72` inch).\n\n",
+     "page": "sig/PDF_PAGE.md#type-box"
+    },
+    {
+     "kind": "datatype",
+     "name": "annotation",
+     "spec": "datatype annotation =\n    LinkUri of {rect : box, uri : string}\n  | LinkPage of {rect : box, targetPage : int, targetY : real option}\n  | RawAnnot of PdfCos.obj_ref",
+     "doc": "A PDF page annotation, representing URI links, internal page links, or preserved raw COS annotations.\n\n",
+     "page": "sig/PDF_PAGE.md#type-annotation"
+    },
+    {
+     "kind": "type",
+     "name": "page",
+     "spec": "type page",
+     "doc": "An immutable view of a single PDF page and its pending updates.\n\n",
+     "page": "sig/PDF_PAGE.md#type-page"
+    },
+    {
+     "kind": "val",
+     "name": "a4",
+     "spec": "val a4 : box",
+     "doc": "ISO 216 A4 portrait page box (`595.28 x 841.89` pt).\n\n**Example** `Real.== (#urx a4, 595.28) andalso Real.== (#ury a4, 841.89)`\n\n",
+     "page": "sig/PDF_PAGE.md#val-a4"
+    },
+    {
+     "kind": "val",
+     "name": "a3",
+     "spec": "val a3 : box",
+     "doc": "ISO 216 A3 portrait page box (`841.89 x 1190.55` pt).\n\n**Example** `Real.== (#urx a3, 841.89) andalso Real.== (#ury a3, 1190.55)`\n\n",
+     "page": "sig/PDF_PAGE.md#val-a3"
+    },
+    {
+     "kind": "val",
+     "name": "letter",
+     "spec": "val letter : box",
+     "doc": "US Letter portrait page box (`612 x 792` pt).\n\n**Example** `Real.== (#urx letter, 612.0) andalso Real.== (#ury letter, 792.0)`\n\n",
+     "page": "sig/PDF_PAGE.md#val-letter"
+    },
+    {
+     "kind": "val",
+     "name": "legal",
+     "spec": "val legal : box",
+     "doc": "US Legal portrait page box (`612 x 1008` pt).\n\n**Example** `Real.== (#urx legal, 612.0) andalso Real.== (#ury legal, 1008.0)`\n\n",
+     "page": "sig/PDF_PAGE.md#val-legal"
+    },
+    {
+     "kind": "val",
+     "name": "mediaBox",
+     "spec": "val mediaBox : page -> box",
+     "doc": "`mediaBox p` returns the `/MediaBox` of page `p`.\n\n",
+     "page": "sig/PDF_PAGE.md#val-mediabox"
+    },
+    {
+     "kind": "val",
+     "name": "cropBox",
+     "spec": "val cropBox : page -> box option",
+     "doc": "`cropBox p` returns the `/CropBox` of page `p`, or `NONE` if unspecified.\n\n",
+     "page": "sig/PDF_PAGE.md#val-cropbox"
+    },
+    {
+     "kind": "val",
+     "name": "rotation",
+     "spec": "val rotation : page -> int",
+     "doc": "`rotation p` returns the clockwise page rotation in degrees (`0`, `90`, `180`, or `270`).\n\n",
+     "page": "sig/PDF_PAGE.md#val-rotation"
+    },
+    {
+     "kind": "val",
+     "name": "withMediaBox",
+     "spec": "val withMediaBox : box -> page -> page",
+     "doc": "`withMediaBox b p` returns a page copy with `/MediaBox` set to `b`.\n\n",
+     "page": "sig/PDF_PAGE.md#val-withmediabox"
+    },
+    {
+     "kind": "val",
+     "name": "withCropBox",
+     "spec": "val withCropBox : box option -> page -> page",
+     "doc": "`withCropBox cb p` returns a page copy with `/CropBox` set to `cb`.\n\n",
+     "page": "sig/PDF_PAGE.md#val-withcropbox"
+    },
+    {
+     "kind": "val",
+     "name": "withRotation",
+     "spec": "val withRotation : int -> page -> page",
+     "doc": "`withRotation deg p` returns a page copy with `/Rotate` set to `deg` normalized modulo 360.\n\n",
+     "page": "sig/PDF_PAGE.md#val-withrotation"
+    },
+    {
+     "kind": "val",
+     "name": "contentBytes",
+     "spec": "val contentBytes : page -> Word8Vector.vector",
+     "doc": "`contentBytes p` returns the decoded graphics content-stream bytes of page `p`.\n\n",
+     "page": "sig/PDF_PAGE.md#val-contentbytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseContents",
+     "spec": "val parseContents : page -> PdfContent.op_code list",
+     "doc": "`parseContents p` parses the content stream of page `p` into a `PdfContent.op_code` list.\n\n**Raises** `PdfCos.PdfError` if the page content stream contains malformed syntax.\n\n",
+     "page": "sig/PDF_PAGE.md#val-parsecontents"
+    },
+    {
+     "kind": "val",
+     "name": "withContents",
+     "spec": "val withContents : PdfContent.op_code list -> page -> page",
+     "doc": "`withContents ops p` replaces the content stream of page `p` with serialized `ops`.\n\n",
+     "page": "sig/PDF_PAGE.md#val-withcontents"
+    },
+    {
+     "kind": "val",
+     "name": "appendOps",
+     "spec": "val appendOps : PdfContent.op_code list -> page -> page",
+     "doc": "`appendOps ops p` appends serialized `ops` to the existing content stream of page `p`.\n\n",
+     "page": "sig/PDF_PAGE.md#val-appendops"
+    },
+    {
+     "kind": "val",
+     "name": "annotations",
+     "spec": "val annotations : page -> annotation list",
+     "doc": "`annotations p` returns the list of annotations attached to page `p`.\n\n",
+     "page": "sig/PDF_PAGE.md#val-annotations"
+    },
+    {
+     "kind": "val",
+     "name": "withAnnotations",
+     "spec": "val withAnnotations : annotation list -> page -> page",
+     "doc": "`withAnnotations anns p` replaces the annotation list of page `p` with `anns`.\n\n",
+     "page": "sig/PDF_PAGE.md#val-withannotations"
+    },
+    {
+     "kind": "val",
+     "name": "pageRef",
+     "spec": "val pageRef : page -> PdfCos.obj_ref",
+     "doc": "`pageRef p` returns the indirect COS object reference of page `p` in its document store.\n\n",
+     "page": "sig/PDF_PAGE.md#val-pageref"
+    }
+   ]
+  },
+  "PDF_VALIDATE": {
+   "doc": "Profile-aware static validation for PDF 1.7, PDF 2.0, and PDF/A-4 documents.\n\nChecks structural integrity (Catalog, `/Pages` tree count and acyclicity,\nvalid `/MediaBox` and `/Rotate`, dangling indirect references), PDF 2.0\nversion and deprecation rules, and ISO 19005-4 (PDF/A-4) conformance rules\n(PDF 2.0 version, uncompressed XMP `/Metadata` with `pdfaid:part = 4`, valid\nICC `/OutputIntents`, full font embedding, device-color intent matching, and\nforbidden filters/encryption).\n\n",
+   "page": "sig/PDF_VALIDATE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "profile",
+     "spec": "datatype profile =\n    ProfilePdf1_7\n  | ProfilePdf2_0\n  | ProfilePdfA4",
+     "doc": "Target PDF conformance profile for static validation.\n\n",
+     "page": "sig/PDF_VALIDATE.md#type-profile"
+    },
+    {
+     "kind": "datatype",
+     "name": "severity",
+     "spec": "datatype severity =\n    SeverityError\n  | SeverityWarning",
+     "doc": "Severity level of a validation diagnostic finding.\n\n",
+     "page": "sig/PDF_VALIDATE.md#type-severity"
+    },
+    {
+     "kind": "type",
+     "name": "diagnostic",
+     "spec": "type diagnostic = {\n  severity : severity,\n  code : string,\n  objRef : PdfCos.obj_ref option,\n  message : string\n}",
+     "doc": "A structured validation finding with severity, machine-readable code, optional object reference, and message.\n\n",
+     "page": "sig/PDF_VALIDATE.md#type-diagnostic"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : profile -> Pdf.document -> diagnostic list",
+     "doc": "`validate prof doc` checks `doc` against `prof` and returns all diagnostics in deterministic order.\n\n**Example** `let val (d, _) = Pdf.addBlankPage (Pdf.empty (), PdfPage.a4) in List.null (validate ProfilePdf2_0 d) end`\n\n",
+     "page": "sig/PDF_VALIDATE.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "isValid",
+     "spec": "val isValid : profile -> Pdf.document -> bool",
+     "doc": "`isValid prof doc` is `true` iff `validate prof doc` produces zero `SeverityError` diagnostics.\n\n**Example** `let val (d, _) = Pdf.addBlankPage (Pdf.empty (), PdfPage.a4) in isValid ProfilePdf2_0 d andalso not (isValid ProfilePdfA4 d) end`\n\n",
+     "page": "sig/PDF_VALIDATE.md#val-isvalid"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Pdf": "PDF",
+  "PdfContent": "PDF_CONTENT",
+  "PdfCos": "PDF_COS",
+  "PdfEdit": "PDF_EDIT",
+  "PdfFilter": "PDF_FILTER",
+  "PdfFont": "PDF_FONT",
+  "PdfImage": "PDF_IMAGE",
+  "PdfPage": "PDF_PAGE",
+  "PdfValidate": "PDF_VALIDATE"
+ }
+}

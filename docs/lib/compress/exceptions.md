@@ -5,7 +5,7 @@
 From the **Raises** paragraphs of the documented entries.
 
 - `CompressError`: [`decompress`](sig/DEFLATE.md#val-decompress) of DEFLATE, [`decompressWithLimit`](sig/DEFLATE.md#val-decompresswithlimit) of DEFLATE, [`decompressSlice`](sig/DEFLATE.md#val-decompressslice) of DEFLATE
-- `Deflate.CompressError`: [`compressWithHeader`](sig/GZIP.md#val-compresswithheader) of GZIP, [`decompress`](sig/GZIP.md#val-decompress) of GZIP, [`decompressWithLimit`](sig/GZIP.md#val-decompresswithlimit) of GZIP, [`decompressWithHeader`](sig/GZIP.md#val-decompresswithheader) of GZIP, [`decompress`](sig/ZLIB.md#val-decompress) of ZLIB, [`decompressWithLimit`](sig/ZLIB.md#val-decompresswithlimit) of ZLIB
+- `Deflate.CompressError`: [`decode`](sig/CCITT.md#val-decode) of CCITT, [`encode`](sig/CCITT.md#val-encode) of CCITT, [`compressWithHeader`](sig/GZIP.md#val-compresswithheader) of GZIP, [`decompress`](sig/GZIP.md#val-decompress) of GZIP, [`decompressWithLimit`](sig/GZIP.md#val-decompresswithlimit) of GZIP, [`decompressWithHeader`](sig/GZIP.md#val-decompresswithheader) of GZIP, [`decompress`](sig/LZW.md#val-decompress) of LZW, [`decompress`](sig/PACK_BITS.md#val-decompress) of PACK_BITS, [`decompressPdfRunLength`](sig/PACK_BITS.md#val-decompresspdfrunlength) of PACK_BITS, [`decompressWith`](sig/PACK_BITS.md#val-decompresswith) of PACK_BITS, [`apply`](sig/PREDICTOR.md#val-apply) of PREDICTOR, [`unapply`](sig/PREDICTOR.md#val-unapply) of PREDICTOR, [`decompress`](sig/ZLIB.md#val-decompress) of ZLIB, [`decompressWithLimit`](sig/ZLIB.md#val-decompresswithlimit) of ZLIB
 
 ---
 

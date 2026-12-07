@@ -7,11 +7,15 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`ADLER32`](sig/ADLER32.md) | 5 | 5 | 100% | 4 | 4 |
+| [`CCITT`](sig/CCITT.md) | 6 | 6 | 100% | 4 | 4 |
 | [`CRC32`](sig/CRC32.md) | 7 | 7 | 100% | 6 | 6 |
 | [`DEFLATE`](sig/DEFLATE.md) | 7 | 7 | 100% | 4 | 4 |
 | [`GZIP`](sig/GZIP.md) | 8 | 8 | 100% | 6 | 6 |
+| [`LZW`](sig/LZW.md) | 4 | 4 | 100% | 2 | 2 |
+| [`PACK_BITS`](sig/PACK_BITS.md) | 5 | 5 | 100% | 5 | 5 |
+| [`PREDICTOR`](sig/PREDICTOR.md) | 6 | 6 | 100% | 4 | 4 |
 | [`ZLIB`](sig/ZLIB.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 32 | 32 | 100% | 24 | 24 |
+| **all** | 53 | 53 | 100% | 39 | 39 |
 
 ## Members a signature describes
 
@@ -20,12 +24,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 32 members, of which 32 (100%) are described by a signature.
+9 structures have a page, with 53 members, of which 53 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 14 of them, in [`ADLER32`](sig/ADLER32.md) (3), [`CRC32`](sig/CRC32.md) (3), [`DEFLATE`](sig/DEFLATE.md) (3), [`GZIP`](sig/GZIP.md) (3), [`ZLIB`](sig/ZLIB.md) (2).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 26 of them, in [`ADLER32`](sig/ADLER32.md) (3), [`CCITT`](sig/CCITT.md) (3), [`CRC32`](sig/CRC32.md) (3), [`DEFLATE`](sig/DEFLATE.md) (3), [`GZIP`](sig/GZIP.md) (3), [`LZW`](sig/LZW.md) (3), [`PACK_BITS`](sig/PACK_BITS.md) (3), [`PREDICTOR`](sig/PREDICTOR.md) (3), [`ZLIB`](sig/ZLIB.md) (2).
 
 ---
 

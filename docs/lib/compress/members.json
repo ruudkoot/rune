@@ -41,6 +41,54 @@
     }
    ]
   },
+  "CCITT": {
+   "doc": "ITU-T T.4 (Group 3) and ITU-T T.6 (Group 4) bilevel facsimile codec.\n\nSupports Modified Huffman 1D (TIFF Tag 2, CCITTRLE), Group 3 1D and 2D\n(TIFF Tag 3; PDF K \\>= 0), and Group 4 MMR (TIFF Tag 4; PDF K \\< 0), with\nconfigurable bit polarity (`blackIs1`), `FillOrder = 2` bit reversal\n(`lsbFirst`), and bounded output against decompression bombs.\n\n",
+   "page": "sig/CCITT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "mode",
+     "spec": "datatype mode =\n    ModifiedHuffman1D\n  | Group3_1D\n  | Group3_2D of int\n  | Group4",
+     "doc": "CCITT bilevel facsimile compression mode.\n\n",
+     "page": "sig/CCITT.md#type-mode"
+    },
+    {
+     "kind": "type",
+     "name": "params",
+     "spec": "type params = {\n  mode : mode,\n  columns : int,\n  rows : int option,\n  blackIs1 : bool,\n  endOfLine : bool,\n  encodedByteAlign : bool,\n  endOfBlock : bool,\n  lsbFirst : bool,\n  maxOutput : int option\n}",
+     "doc": "Codec parameters for CCITT bilevel bitmaps and streams.\n\nUncompressed scanlines are packed 1-bit MSB-first rows of\n`(columns + 7) div 8` bytes, with trailing unused bits in the final byte\nof each row zeroed on decode. `blackIs1 = true` maps bit 1 to black and\nbit 0 to white (TIFF WhiteIsZero); `blackIs1 = false` maps bit 0 to black\nand bit 1 to white (PDF default `/BlackIs1 false` and TIFF BlackIsZero).\nWhen `rows = NONE`, `decode` runs until EOFB, RTC, or clean end of stream\nwithin `maxOutput`. `endOfLine` emits and expects EOL codes in Group 3;\n`encodedByteAlign` aligns encoded scanlines to byte boundaries;\n`endOfBlock` appends and accepts trailing RTC or EOFB markers; `lsbFirst`\nreverses bits within each compressed byte (TIFF `FillOrder = 2`).\n\n",
+     "page": "sig/CCITT.md#type-params"
+    },
+    {
+     "kind": "val",
+     "name": "defaultGroup4",
+     "spec": "val defaultGroup4 : {columns : int, rows : int option} -> params",
+     "doc": "`defaultGroup4 {columns, rows}` builds default Group 4 parameters with `blackIs1 = false`.\n\nSets `mode = Group4`, `endOfLine = false`, `encodedByteAlign = false`,\n`endOfBlock = true`, `lsbFirst = false`, and `maxOutput = SOME Deflate.defaultMaxOutput`.\n\n**Example** `#mode (defaultGroup4 {columns = 16, rows = SOME 2}) = Group4 andalso not (#blackIs1 (defaultGroup4 {columns = 16, rows = SOME 2}))`\n\n",
+     "page": "sig/CCITT.md#val-defaultgroup4"
+    },
+    {
+     "kind": "val",
+     "name": "defaultGroup3",
+     "spec": "val defaultGroup3 : {columns : int, rows : int option} -> params",
+     "doc": "`defaultGroup3 {columns, rows}` builds default Group 3 1D parameters with `blackIs1 = false`.\n\nSets `mode = Group3_1D`, `endOfLine = true`, `encodedByteAlign = false`,\n`endOfBlock = true`, `lsbFirst = false`, and `maxOutput = SOME Deflate.defaultMaxOutput`.\n\n**Example** `#mode (defaultGroup3 {columns = 16, rows = SOME 2}) = Group3_1D andalso #endOfLine (defaultGroup3 {columns = 16, rows = SOME 2})`\n\n",
+     "page": "sig/CCITT.md#val-defaultgroup3"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : params -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decode p data` decompresses a CCITT stream `data` into packed 1-bit scanlines.\n\nEach decoded scanline occupies `(columns + 7) div 8` bytes with MSB as the\nleftmost pixel and any unused trailing bits zeroed.\n\n**Raises** `Deflate.CompressError` on invalid parameters (`\"CCITT-PARAM\"`),\nnegative `maxOutput` (`\"INVALID-LIMIT\"`), exceeded `maxOutput`\n(`\"OUTPUT-LIMIT\"`), truncated streams (`\"TRUNCATED\"`), or invalid codes.\n\n**Example** `let val p = defaultGroup4 {columns = 16, rows = SOME 2} val img = Word8Vector.fromList [0wxFF, 0wx00, 0wxAA, 0wx55] in decode p (encode p img) = img end`\n\n",
+     "page": "sig/CCITT.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : params -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encode p data` compresses packed 1-bit scanlines `data` according to `p`.\n\nThe input byte length must be a multiple of `(columns + 7) div 8` and match\n`rows` when `SOME r` is given.\n\n**Raises** `Deflate.CompressError` on invalid parameters or mismatched input\nlength (`\"CCITT-PARAM\"`).\n\n",
+     "page": "sig/CCITT.md#val-encode"
+    }
+   ]
+  },
   "CRC32": {
    "doc": "IEEE 802.3 CRC-32 checksum (RFC 1952, reflected polynomial 0xEDB88320).\n\nIncremental state starts at `init`, incorporates bytes via `updateByte`,\n`updateSlice`, or `update`, and is finalised by `finish`. Whole-buffer\nconvenience functions `compute` and `computeString` run the full sequence.\n\n",
    "page": "sig/CRC32.md",
@@ -213,6 +261,129 @@
     }
    ]
   },
+  "LZW": {
+   "doc": "MSB-first 9..12-bit variable-width LZW codec for TIFF and PDF streams.\n\nImplements TIFF 6.0 (Tag 5) and PDF LZWDecode (ISO 32000-2 section 7.4.4)\nwith configurable `earlyChange` width transitions, Clear (256), EOI (257),\nKwKwK handling, and bounded output against decompression bombs.\n\n",
+   "page": "sig/LZW.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {earlyChange : bool, maxOutput : int option}",
+     "doc": "Decompression options for MSB-first LZW streams.\n\n`earlyChange` selects whether bit widths increase one code early (`true`\nfor TIFF 6.0 and PDF default `/EarlyChange 1`, `false` for PDF\n`/EarlyChange 0`). `maxOutput` caps decoded output bytes (`SOME n`) or\ndisables the cap (`NONE`).\n\n",
+     "page": "sig/LZW.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default LZW options: `earlyChange = true` and `maxOutput = SOME Deflate.defaultMaxOutput`.\n\n**Example** `#earlyChange defaultOptions andalso #maxOutput defaultOptions = SOME Deflate.defaultMaxOutput`\n\n",
+     "page": "sig/LZW.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "compress",
+     "spec": "val compress : {earlyChange : bool} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compress {earlyChange} data` encodes `data` as an MSB-first 9..12-bit LZW stream.\n\nEmits a leading Clear code (256), clears the dictionary when full, and\nterminates with EOI (257).\n\n**Example** `decompress defaultOptions (compress {earlyChange = true} (Byte.stringToBytes \"TOBEORNOTTOBEORTOBEORNOT\")) = Byte.stringToBytes \"TOBEORNOTTOBEORTOBEORNOT\"`\n\n",
+     "page": "sig/LZW.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "decompress",
+     "spec": "val decompress : options -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompress opts data` decodes an MSB-first 9..12-bit LZW stream under `opts`.\n\nTolerates streams ending cleanly without a trailing EOI code as well as\nexplicit EOI and multiple Clear codes.\n\n**Raises** `Deflate.CompressError` on negative `maxOutput` (`\"INVALID-LIMIT\"`),\ninvalid codes (`\"LZW-CODE\"`), or exceeded `maxOutput` (`\"OUTPUT-LIMIT\"`).\n\n**Example** `decompress {earlyChange = false, maxOutput = SOME 64} (compress {earlyChange = false} (Byte.stringToBytes \"ABABABABAB\")) = Byte.stringToBytes \"ABABABABAB\"`\n\n",
+     "page": "sig/LZW.md#val-decompress"
+    }
+   ]
+  },
+  "PACK_BITS": {
+   "doc": "TIFF PackBits and PDF RunLengthDecode byte-oriented run-length codec.\n\nSupports TIFF 6.0 PackBits (Tag 32773, where header byte 128 is a no-op)\nand PDF RunLengthDecode (ISO 32000-2 section 7.4.5, where header byte 128\nis End-Of-Data), with bounded output against decompression bombs.\n\n",
+   "page": "sig/PACK_BITS.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "compress",
+     "spec": "val compress : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compress data` encodes `data` in TIFF PackBits format without a trailing 0x80 byte.\n\n**Example** `decompress (compress (Byte.stringToBytes \"AAAABBC\")) = Byte.stringToBytes \"AAAABBC\"`\n\n",
+     "page": "sig/PACK_BITS.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "compressPdfRunLength",
+     "spec": "val compressPdfRunLength : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compressPdfRunLength data` encodes `data` for PDF RunLengthDecode with a trailing 0x80 EOD byte.\n\n**Example** `decompressPdfRunLength (compressPdfRunLength (Byte.stringToBytes \"hello\")) = Byte.stringToBytes \"hello\"`\n\n",
+     "page": "sig/PACK_BITS.md#val-compresspdfrunlength"
+    },
+    {
+     "kind": "val",
+     "name": "decompress",
+     "spec": "val decompress : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompress data` decodes a TIFF PackBits stream using `Deflate.defaultMaxOutput`.\n\nTreats header byte 128 (0x80) as a no-op per TIFF 6.0 section 9.\n\n**Raises** `Deflate.CompressError` on truncated input or if output exceeds\n`Deflate.defaultMaxOutput` bytes (`\"OUTPUT-LIMIT\"`).\n\n",
+     "page": "sig/PACK_BITS.md#val-decompress"
+    },
+    {
+     "kind": "val",
+     "name": "decompressPdfRunLength",
+     "spec": "val decompressPdfRunLength : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressPdfRunLength data` decodes a PDF RunLengthDecode stream using `Deflate.defaultMaxOutput`.\n\nStops decoding at the first header byte 128 (0x80) per ISO 32000-2 section 7.4.5.\n\n**Raises** `Deflate.CompressError` on truncated input or if output exceeds\n`Deflate.defaultMaxOutput` bytes (`\"OUTPUT-LIMIT\"`).\n\n",
+     "page": "sig/PACK_BITS.md#val-decompresspdfrunlength"
+    },
+    {
+     "kind": "val",
+     "name": "decompressWith",
+     "spec": "val decompressWith : {eodOn128 : bool, maxOutput : int option}\n                     -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressWith {eodOn128, maxOutput} data` decodes PackBits data with explicit EOD and size controls.\n\nWhen `eodOn128` is `true`, header byte 128 stops decoding (PDF mode); when\n`false`, header byte 128 is skipped as a no-op (TIFF mode). Pass\n`SOME n` in `maxOutput` to bound output to `n` bytes or `NONE` for\nunbounded output.\n\n**Raises** `Deflate.CompressError` on negative `maxOutput` (`\"INVALID-LIMIT\"`),\ntruncated runs (`\"TRUNCATED\"`), or exceeded `maxOutput` (`\"OUTPUT-LIMIT\"`).\n\n**Example** `decompressWith {eodOn128 = true, maxOutput = SOME 16} (Word8Vector.fromList [0wxFE, 0wx41, 0wx80, 0wx00, 0wx42]) = Byte.stringToBytes \"AAA\"`\n\n",
+     "page": "sig/PACK_BITS.md#val-decompresswith"
+    }
+   ]
+  },
+  "PREDICTOR": {
+   "doc": "Row differencing predictors for TIFF 6.0, Tech Note 3, and PDF streams.\n\nSupports TIFF Horizontal differencing (Predictor 2) for 1/2/4/8/16/32-bit\nsamples, TIFF Floating-Point differencing (Predictor 3, Adobe Tech Note 3)\nfor 16/32/64-bit big-endian floats, and PNG row filters (Predictors 10..15)\nused in PDF FlateDecode and XRef streams.\n\n",
+   "page": "sig/PREDICTOR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind =\n    PredNone\n  | TiffHorizontal\n  | TiffFloat\n  | PngNone\n  | PngSub\n  | PngUp\n  | PngAverage\n  | PngPaeth\n  | PngOptimum",
+     "doc": "Predictor algorithm corresponding to TIFF Predictor and PDF DecodeParms codes.\n\n",
+     "page": "sig/PREDICTOR.md#type-kind"
+    },
+    {
+     "kind": "type",
+     "name": "params",
+     "spec": "type params = {\n  kind : kind,\n  columns : int,\n  colors : int,\n  bitsPerComponent : int\n}",
+     "doc": "Scanline geometry and predictor selection parameters.\n\n`columns` is the number of pixels per row, `colors` is the number of\ncomponents per pixel, and `bitsPerComponent` is the sample bit depth\n(`1`, `2`, `4`, `8`, `16`, or `32` for `TiffHorizontal` and PNG\npredictors; `16`, `32`, or `64` for `TiffFloat`).\n\n",
+     "page": "sig/PREDICTOR.md#type-params"
+    },
+    {
+     "kind": "val",
+     "name": "fromPdfCode",
+     "spec": "val fromPdfCode : int -> kind option",
+     "doc": "`fromPdfCode code` maps a TIFF/PDF numeric Predictor code to its `kind`, or `NONE` if unknown.\n\nMaps `1` to `PredNone`, `2` to `TiffHorizontal`, `3` to `TiffFloat`, and\n`10..15` to `PngNone..PngOptimum`.\n\n**Example** `fromPdfCode 2 = SOME TiffHorizontal andalso fromPdfCode 15 = SOME PngOptimum andalso fromPdfCode 99 = NONE`\n\n",
+     "page": "sig/PREDICTOR.md#val-frompdfcode"
+    },
+    {
+     "kind": "val",
+     "name": "toPdfCode",
+     "spec": "val toPdfCode : kind -> int",
+     "doc": "`toPdfCode k` returns the TIFF/PDF numeric Predictor code for `k`.\n\n**Example** `toPdfCode TiffFloat = 3 andalso toPdfCode PngPaeth = 14`\n\n",
+     "page": "sig/PREDICTOR.md#val-topdfcode"
+    },
+    {
+     "kind": "val",
+     "name": "apply",
+     "spec": "val apply : params -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`apply p data` applies forward prediction to packed scanlines `data`.\n\nFor PNG predictors (`10..15`), each output row is prefixed with a 1-byte\nPNG filter tag (`0..4`). For `TiffHorizontal` and `TiffFloat`, output has\nthe same length as `data`.\n\n**Raises** `Deflate.CompressError` on invalid parameters (`\"PREDICTOR-PARAM\"`)\nor input length not divisible by the raw row byte width (`\"PREDICTOR-SIZE\"`).\n\n**Example** `let val p = {kind = PngPaeth, columns = 4, colors = 3, bitsPerComponent = 8} val img = Word8Vector.tabulate (24, Word8.fromInt) in unapply p (apply p img) = img end`\n\n",
+     "page": "sig/PREDICTOR.md#val-apply"
+    },
+    {
+     "kind": "val",
+     "name": "unapply",
+     "spec": "val unapply : params -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`unapply p data` reverses prediction on `data` to recover raw packed scanlines.\n\nFor PNG predictors (`10..15`), each input row must begin with a valid PNG\nfilter tag (`0..4`) followed by the filtered row bytes.\n\n**Raises** `Deflate.CompressError` on invalid parameters (`\"PREDICTOR-PARAM\"`),\nmismatched row size (`\"PREDICTOR-SIZE\"`), or invalid PNG filter tags\n(`\"PREDICTOR-FILTER\"`).\n\n",
+     "page": "sig/PREDICTOR.md#val-unapply"
+    }
+   ]
+  },
   "ZLIB": {
    "doc": "RFC 1950 ZLIB stream framing over DEFLATE with Adler-32 verification.\n\nValidates the two-byte CMF/FLG header (method 8, window size up to 32 KiB,\nFCHECK mod 31, and rejecting preset dictionaries with `ZLIB-FDICT`) and the\nbig-endian four-byte Adler-32 trailer.\n\n",
    "page": "sig/ZLIB.md",
@@ -257,9 +428,13 @@
  },
  "structures": {
   "Adler32": "ADLER32",
+  "Ccitt": "CCITT",
   "Crc32": "CRC32",
   "Deflate": "DEFLATE",
   "Gzip": "GZIP",
+  "Lzw": "LZW",
+  "PackBits": "PACK_BITS",
+  "Predictor": "PREDICTOR",
   "Zlib": "ZLIB"
  }
 }

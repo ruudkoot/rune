@@ -111,9 +111,12 @@ struct
     | main ("pngconf" :: args) = PngConfRunner.run args
     | main ("jpegconf" :: args) = JpegConfRunner.run args
     | main ("iccconf" :: args) = IccConfRunner.run args
+    | main ("tiffconf" :: args) = TiffConfRunner.run args
+    | main ("otfconf" :: args) = OtfConfRunner.run args
+    | main ("pdfconf" :: args) = PdfConfRunner.run args
     | main (suite :: args) = if List.exists (fn x => x = suite) ["regression","benchmark","probe"] then options suite args
-                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR]"
-    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR]"
+                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR]"
+    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR]"
 end
 val () = ((case ExternalMain.command (CommandLine.arguments ()) of SOME action => action ()
            | NONE => ExternalMain.main (CommandLine.arguments ())) handle e =>

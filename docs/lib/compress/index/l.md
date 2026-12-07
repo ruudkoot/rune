@@ -1,6 +1,6 @@
 # Index: L
 
-[Overview](../README.md) &middot; [b](b.md) [c](c.md) [d](d.md) [f](f.md) [h](h.md) [i](i.md) **l** [s](s.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) **l** [m](m.md) [o](o.md) [p](p.md) [s](s.md) [t](t.md) [u](u.md)
 
 - `level` (type): [DEFLATE](../sig/DEFLATE.md#type-level)
 
