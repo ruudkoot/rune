@@ -466,18 +466,22 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   difference is a failure unless a line of `tests/hs/oracles.txt` explains it, its reason beginning with the outcome
   (`g10 | limits/L04_show_record::h10probe | HOST-BUG | output: ...`); `@stale` fails a line that explains no failure
   of a job that ran. Their output is under `RUNE_HS2010_OUT` (the run's `hs-oracles2010/` if unset).
+  `hs-oracles2010/ORACLE/judge-cpp` (g10, gbase, gext) asks them of the 91 candidates D40's switch admits, with the
+  switch on and `-XCPP` under rhc's macros, held to `tests/hs2010/corpus/cpp-admitted.tsv` (M20).
 - `hs2010-corpus/data` (in `check` and `quick`): the data is whole and agrees with itself, the run tier's licences
   are surveyed and only its 25 new 2010 programs are vendored, under their trees' `LICENSE` files, nothing else lands
   under `tests/hs2010/corpus/`, and the 2010 lines of `tests/hs/oracles.txt` agree with the record, every departure
   E8 recorded on a probe among them. `hs2010-corpus/faults` (in `check`): the filter on planted text, the switch's
   two ways and a cabal file's `-optP` flags, and the filter before a fake GHC, which must see no Template Haskell, no
-  `#include` and no ANN pragma. Nightly, `hs2010-corpus/filter` runs the filter over the trees and holds it to E8's
-  167, `hs2010-corpus/vendored` holds the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples`
-  holds rhc's CPP to `ghc -cpp -E` line by line on E3's sixteen samples, but at the lines
-  `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
+  `#include` and no ANN pragma, and with the switch on sees a candidate CPP admits under `-XCPP` and rhc's macros and
+  none whose text would have its cpp read a file. Nightly, `hs2010-corpus/filter` runs the filter over the trees and
+  holds it to E8's 167 and `cpp-admitted.tsv` to the candidates the switch admits, `hs2010-corpus/vendored` holds
+  the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples` holds rhc's CPP to `ghc -cpp -E` line
+  by line on E3's sixteen samples, but at the lines `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
 
-A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 probes hugs`,
-`hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`;
+A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 judge-cpp g10`,
+`hs-oracle2010 probes hugs`, `hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`,
+`hs-oracle2010 mhs-cache`;
 `RUNE_HS_ONLY` narrows a job to the candidates its glob names.
 
 ## Generated functor programs
@@ -974,8 +978,28 @@ every correction a ground of `overlay.tsv` names a row of `corrections.tsv`
 (the corrections in the Report's sources after its publication, four of
 which the owner had the text read with, and 98's errata), each applied one
 naming its entry; and `pristine`,
-the transcription byte for byte as `pristine/MANIFEST.tsv` records it. No
-compile reads the directory yet.
+the transcription byte for byte as `pristine/MANIFEST.tsv` records it. And
+what a program of `--language=haskell2010` reads of it, from
+`tests/hs2010/library`: `exports`, the exports of the Prelude and the
+thirteen modules a program may import, by `bin/rhc --dump-names` of
+`All2010.hs`, which imports each, are the Report's (`exports.tsv`, 622
+pairs from the pristine's export lists and T10's synopses), but for those a
+row marks with the later milestone that brings them (M14); `compile`,
+`All2010` on Core's interpreter and on the VM, its output and its status;
+`chars`, Data.Char's predicates over every code point against their
+definitions over `generalCategory`, and `isSpace` against Unicode's
+White_Space, so true of U+0085, U+2028 and U+2029 (D26), and `toTitle`
+against `toUpper` where they differ, on the VM alone at `-O2`, about a
+minute and so in `check` but not `quick`, as Core's interpreter takes too
+long over 1,114,112 code points; and `ix`,
+Ix at a 15-tuple: each read by the driver in units with no store, as a 2010
+program reads its library until the snapshot holds it (the roadmap's M6);
+`hidden`, `PreludeList`, `PreludeText` and `PreludeIO` refused as 98's are;
+and `hello`, G1's check, pending until the roadmap's M6 and M8: its program,
+a pattern guard, on Core's interpreter with every unit of the library taken
+from the snapshot, compiled at `RUNE_LINT=2` on `bin/runevm` and
+`bin/runevm-stack`, and refused under `--language=haskell98` at the
+guard's `<-`.
 
 **rhc's mutants** (D55; `tests/runner/hsmutants.sml`, the list in
 `tests/runner/hsmutantlist.sml`). The machinery of the compiler's mutants
@@ -1362,6 +1386,19 @@ roadmap's M12 and M13), so none of it lands yet; `hs2010/generate/tree` holds wh
 literate module, a split import with a list, with a hiding list and qualified, a dropped module, a removed row, a
 row changed beyond a rename, a name no 2010 module exports, and a program that needs nothing of 2010.
 
+### The extensions' programs
+
+`tests/hs/ext/{lang,errors,accept}` (the haskell2010 roadmap's track X; `HsLang.rhcExt`, the family `hs/ext/...`,
+all of it `make check`'s) are programs of rhc's names of GHC's, in the forms of `tests/hs` (*rhc's tests*): each
+compiled to both targets and run at both levels, or refused with its `.expected` text, by `bin/rhc` with the flags
+of its `.cargs` (`-XNAME`), in 98 mode until a 2010 Main compiles (the roadmap's M12). No row of a table names them;
+each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of M21's deriving
+names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor's `fmap` over each shape of field
+and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
+their contexts as written, and each name off. EmptyDataDeriving's (`derive.empty.*`) are listed and pending until
+rhc reads a data type of no constructor (the roadmap's M7); their output is GHC's, which rhc's methods printed in a
+build that read one.
+
 ## rhc's Core
 
 rhc, the Haskell 98 compiler of the haskell98 roadmap
@@ -1638,8 +1675,12 @@ refused in 98 and accepted under 2010 or `-XRelaxedPolyRec`; a 98 program
 with a module of 2010; one cycle whose modules differ on RelaxedPolyRec,
 only the 98 module's bindings refused; a literate file's pragma, and one in
 its commentary; an unknown name in a module of 2010, at the name, and in
-one of 98, unread; the header's shapes; and dotted imports by edition and
-by `--dotted-names`. `hs/language/edits/PROGRAM` is E13's edit test:
+one of 98, unread; the header's shapes; dotted imports by edition and
+by `--dotted-names`; and the names of GHC's of the haskell2010 roadmap's
+M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
+of 98, each on by `-X` and off by the header after it, one on and off by
+`-X`, NoTraditionalRecordSyntax and NoDatatypeContexts by pragma, and
+TraditionalRecordSyntax off and on again by `-X`. `hs/language/edits/PROGRAM` is E13's edit test:
 ten programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at

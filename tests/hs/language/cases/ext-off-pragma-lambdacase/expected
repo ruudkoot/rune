@@ -1,0 +1,3 @@
+Main.hs:6:17: error: expected a pattern after the `\` of a lambda, found `case`
+hint: `LambdaCase` would allow it: {-# LANGUAGE LambdaCase #-} or -XLambdaCase
+status 1

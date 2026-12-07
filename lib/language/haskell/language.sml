@@ -4,16 +4,31 @@ struct
   datatype edition = Haskell98 | Haskell2010
 
   datatype feature =
-      CycleDefaultScc
+      BlockArguments
+    | CycleDefaultScc
+    | DatatypeContexts
+    | DeriveAnyClass
+    | DeriveFunctor
+    | DerivingStrategies
     | DoAndIfThenElse
     | EmptyDataDecls
+    | EmptyDataDeriving
     | ForeignFunctionInterface
+    | GADTSyntax
     | GreatestFixpointNames
     | HierarchicalModules
+    | ImportQualifiedPost
+    | LambdaCase
     | NPlusKPatterns
+    | NamedFieldPuns
+    | ParallelListComp
     | PatternGuards
+    | PostfixOperators
     | RelaxedPolyRec
     | ShebangLine
+    | StandaloneDeriving
+    | TraditionalRecordSyntax
+    | TupleSections
 
   datatype step = On of feature | Off of feature | Written of bool * string
 
@@ -28,16 +43,31 @@ struct
 
   fun featureName f =
     case f of
-      CycleDefaultScc => "--cycle-default=scc"
+      BlockArguments => "BlockArguments"
+    | CycleDefaultScc => "--cycle-default=scc"
+    | DatatypeContexts => "DatatypeContexts"
+    | DeriveAnyClass => "DeriveAnyClass"
+    | DeriveFunctor => "DeriveFunctor"
+    | DerivingStrategies => "DerivingStrategies"
     | DoAndIfThenElse => "DoAndIfThenElse"
     | EmptyDataDecls => "EmptyDataDecls"
+    | EmptyDataDeriving => "EmptyDataDeriving"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
+    | GADTSyntax => "GADTSyntax"
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
+    | ImportQualifiedPost => "ImportQualifiedPost"
+    | LambdaCase => "LambdaCase"
     | NPlusKPatterns => "NPlusKPatterns"
+    | NamedFieldPuns => "NamedFieldPuns"
+    | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
+    | PostfixOperators => "PostfixOperators"
     | RelaxedPolyRec => "RelaxedPolyRec"
     | ShebangLine => "ShebangLine"
+    | StandaloneDeriving => "StandaloneDeriving"
+    | TraditionalRecordSyntax => "TraditionalRecordSyntax"
+    | TupleSections => "TupleSections"
 
   fun editionName Haskell98 = "Haskell98"
     | editionName Haskell2010 = "Haskell2010"
@@ -56,8 +86,11 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [CycleDefaultScc, DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface, GreatestFixpointNames,
-                HierarchicalModules, NPlusKPatterns, PatternGuards, RelaxedPolyRec, ShebangLine]
+      val fs = [BlockArguments, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
+                DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, ForeignFunctionInterface, GADTSyntax,
+                GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, LambdaCase, NPlusKPatterns,
+                NamedFieldPuns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine,
+                StandaloneDeriving, TraditionalRecordSyntax, TupleSections]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -92,24 +125,24 @@ struct
      row ("AutoDeriveTypeable", I, U, [(true, "DeriveDataTypeable")], SOME (OnForm, "")),
      row ("BangPatterns", U, U, [], NONE),
      row ("BinaryLiterals", U, U, [], NONE),
-     row ("BlockArguments", U, U, [], NONE),
+     row ("BlockArguments", S, S, [], NONE),
      row ("CApiFFI", U, U, [], NONE),
      alias ("CPP", "Cpp", U, U, [], NONE),
      row ("CUSKs", U, U, [], NONE),
      row ("ConstrainedClassMethods", U, U, [], NONE),
      row ("ConstraintKinds", U, U, [], NONE),
      row ("DataKinds", U, U, [], NONE),
-     row ("DatatypeContexts", S, U, [], SOME (OnForm, "")),
+     row ("DatatypeContexts", S, S, [], SOME (OnForm, "")),
      row ("DeepSubsumption", U, U, [], NONE),
      row ("DefaultSignatures", U, U, [], NONE),
-     row ("DeriveAnyClass", U, U, [], NONE),
+     row ("DeriveAnyClass", S, S, [], NONE),
      row ("DeriveDataTypeable", U, U, [], NONE),
      row ("DeriveFoldable", U, U, [], NONE),
-     row ("DeriveFunctor", U, U, [], NONE),
+     row ("DeriveFunctor", S, S, [], NONE),
      row ("DeriveGeneric", U, U, [], NONE),
      row ("DeriveLift", U, U, [], NONE),
      row ("DeriveTraversable", U, U, [(true, "DeriveFunctor"), (true, "DeriveFoldable")], NONE),
-     row ("DerivingStrategies", U, U, [], NONE),
+     row ("DerivingStrategies", S, S, [], NONE),
      row ("DerivingVia", U, U, [(true, "DerivingStrategies")], NONE),
      row ("DisambiguateRecordFields", U, U, [], NONE),
      row ("DoAndIfThenElse", S, S, [], NONE),
@@ -117,7 +150,7 @@ struct
      row ("DuplicateRecordFields", U, U, [(true, "DisambiguateRecordFields")], NONE),
      row ("EmptyCase", U, U, [], NONE),
      row ("EmptyDataDecls", S, S, [], NONE),
-     row ("EmptyDataDeriving", U, U, [], NONE),
+     row ("EmptyDataDeriving", S, S, [], NONE),
      row ("ExistentialQuantification", U, U, [(true, "ExplicitForAll")], NONE),
      row ("ExplicitForAll", U, U, [], NONE),
      row ("ExplicitLevelImports", U, U, [(false, "ImplicitStagePersistence")], NONE),
@@ -129,7 +162,7 @@ struct
      row ("FlexibleInstances", U, U, [(true, "TypeSynonymInstances")], NONE),
      row ("ForeignFunctionInterface", S, S, [], NONE),
      row ("FunctionalDependencies", U, U, [(true, "MultiParamTypeClasses")], NONE),
-     row ("GADTSyntax", U, U, [], NONE),
+     row ("GADTSyntax", S, S, [], NONE),
      row ("GADTs", U, U, [(true, "GADTSyntax"), (true, "MonoLocalBinds")], NONE),
      row ("GHCForeignImportPrim", U, U, [], NONE),
      alias ("GeneralisedNewtypeDeriving", "GeneralizedNewtypeDeriving", U, U, [], NONE),
@@ -138,14 +171,14 @@ struct
      row ("ImplicitParams", U, U, [], NONE),
      row ("ImplicitPrelude", S, U, [], NONE),
      row ("ImplicitStagePersistence", I, U, [], NONE),
-     row ("ImportQualifiedPost", U, U, [], NONE),
+     row ("ImportQualifiedPost", S, S, [], NONE),
      row ("ImpredicativeTypes", U, U, [(true, "RankNTypes")], NONE),
      row ("IncoherentInstances", U, U, [], NONE),
      row ("InstanceSigs", U, U, [], NONE),
      row ("InterruptibleFFI", U, U, [], NONE),
      row ("JavaScriptFFI", U, I, [(true, "InterruptibleFFI")], NONE),
      row ("KindSignatures", U, U, [], NONE),
-     row ("LambdaCase", U, U, [], NONE),
+     row ("LambdaCase", S, S, [], NONE),
      row ("LexicalNegation", U, U, [], NONE),
      row ("LiberalTypeSynonyms", U, U, [(true, "ExplicitForAll")], NONE),
      row ("LinearTypes", U, U, [(true, "MonoLocalBinds")], NONE),
@@ -159,7 +192,7 @@ struct
      row ("MultilineStrings", U, U, [], NONE),
      row ("NPlusKPatterns", S, S, [], NONE),
      row ("NamedDefaults", U, U, [], NONE),
-     row ("NamedFieldPuns", U, U, [], NONE),
+     row ("NamedFieldPuns", S, S, [], NONE),
      row ("NamedWildCards", U, U, [], NONE),
      row ("NegativeLiterals", U, U, [], NONE),
      row ("NondecreasingIndentation", U, U, [], NONE),
@@ -175,7 +208,7 @@ struct
      row ("OverloadedStrings", U, U, [], NONE),
      row ("PackageImports", U, U, [], NONE),
      row ("ParallelArrays", I, U, [(true, "ParallelListComp")], NONE),
-     row ("ParallelListComp", U, U, [], NONE),
+     row ("ParallelListComp", S, S, [], NONE),
      row ("PartialTypeSignatures", U, U, [], NONE),
      row ("PatternGuards", S, S, [], NONE),
      alias ("PatternSignatures", "ScopedTypeVariables", U, U, [(true, "ExplicitForAll")],
@@ -183,14 +216,14 @@ struct
      row ("PatternSynonyms", U, U, [], NONE),
      row ("PolyKinds", U, U, [(true, "KindSignatures")], NONE),
      alias ("PolymorphicComponents", "RankNTypes", U, U, [(true, "ExplicitForAll")], NONE),
-     row ("PostfixOperators", U, U, [], NONE),
+     row ("PostfixOperators", S, S, [], NONE),
      row ("QualifiedDo", U, U, [], NONE),
      row ("QuantifiedConstraints", U, U, [(true, "ExplicitForAll")], NONE),
      row ("QuasiQuotes", U, U, [], NONE),
      alias ("Rank2Types", "RankNTypes", U, U, [(true, "ExplicitForAll")], NONE),
      row ("RankNTypes", U, U, [(true, "ExplicitForAll")], NONE),
      row ("RebindableSyntax", U, U, [(false, "ImplicitPrelude")], NONE),
-     alias ("RecordPuns", "NamedFieldPuns", U, U, [], SOME (BothForms, "use NamedFieldPuns")),
+     alias ("RecordPuns", "NamedFieldPuns", S, S, [], SOME (BothForms, "use NamedFieldPuns")),
      row ("RecordWildCards", U, U, [(true, "DisambiguateRecordFields")], NONE),
      row ("RecursiveDo", U, U, [], NONE),
      row ("RelaxedLayout", U, U, [], NONE),
@@ -198,7 +231,7 @@ struct
      row ("RequiredTypeArguments", U, U, [], NONE),
      row ("RoleAnnotations", U, U, [], NONE),
      row ("ScopedTypeVariables", U, U, [(true, "ExplicitForAll")], NONE),
-     row ("StandaloneDeriving", U, U, [], NONE),
+     row ("StandaloneDeriving", S, S, [], NONE),
      row ("StandaloneKindSignatures", U, U, [(false, "CUSKs")], NONE),
      row ("StarIsType", S, U, [], NONE),
      row ("StaticPointers", U, U, [], NONE),
@@ -206,9 +239,9 @@ struct
      row ("StrictData", U, U, [], NONE),
      row ("TemplateHaskell", U, U, [(true, "TemplateHaskellQuotes")], NONE),
      row ("TemplateHaskellQuotes", U, U, [], NONE),
-     row ("TraditionalRecordSyntax", S, U, [], NONE),
+     row ("TraditionalRecordSyntax", S, S, [], NONE),
      row ("TransformListComp", U, U, [], NONE),
-     row ("TupleSections", U, U, [], NONE),
+     row ("TupleSections", S, S, [], NONE),
      row ("TypeAbstractions", U, U, [], NONE),
      row ("TypeApplications", U, U, [], NONE),
      row ("TypeData", U, U, [], NONE),
@@ -239,8 +272,9 @@ struct
 
   (* ---- Languages ---- *)
 
-  (* the rules of the Reports that both editions have, which rhc cannot yet
-     turn off: names with no feature (D4) *)
+  (* the rules of the Reports that both editions have: DatatypeContexts and
+     TraditionalRecordSyntax are features, whose No forms rhc implements
+     (M19); the others rhc cannot yet turn off, names with no feature (D4) *)
   val reportRules = ["DatatypeContexts", "FieldSelectors", "ImplicitPrelude", "MonomorphismRestriction", "StarIsType",
                      "TraditionalRecordSyntax"]
 
@@ -410,7 +444,9 @@ struct
       fun supported n = n = "HierarchicalModules" orelse useOf n = SOME Supported
       val (yes, no) = List.partition supported ns
       fun switch n = if n = "HierarchicalModules" then "--dotted-names" else "-X" ^ n
-      val in2010 = List.all (fn n => member (n, own Haskell2010)) yes
+      (* -XHaskell2010 where 2010 has them all and 98 not: a rule of both,
+         turned off, stays off under either edition *)
+      val in2010 = List.all (fn n => member (n, own Haskell2010) andalso not (member (n, own Haskell98))) yes
       val how =
         case edition t of
           Haskell98 =>

@@ -85,6 +85,65 @@ static int p_foreign_callback(VM *vm) {
     for (int i = 4; i >= 0; i--) obj_fill_field(result, (uint32_t)i, vm_pop(vm));
     return ret(vm, 3, mk_ptr(result));
 }
+/* The VM's registry, made at its first use. */
+static int foreign_context(VM *vm, ForeignError *error) {
+    if (!vm->foreign) {
+        ForeignSystem system = {sys_library_open, sys_library_symbol, sys_library_close,
+                                sys_library_error, sys_foreign_capture, sys_library_program};
+        vm->foreign = foreign_create(&system);
+        if (!vm->foreign) { error->error_number = ENOMEM; strcpy(error->message, "foreign context allocation failed"); return 0; }
+    }
+    return 1;
+}
+/* A call's arguments, nine bytes each: a type code, then eight bytes. */
+static ForeignValue *foreign_wire_arguments(const unsigned char *data, size_t ninput, size_t *count, ForeignError *error) {
+    if (ninput % 9 || ninput / 9 > 1024) { error->error_number = EINVAL; return NULL; }
+    *count = ninput / 9;
+    ForeignValue *arguments = calloc(*count ? *count : 1, sizeof *arguments);
+    if (!arguments) { error->error_number = ENOMEM; return NULL; }
+    for (size_t i = 0; i < *count; i++) {
+        arguments[i].type = (ForeignType)data[i * 9];
+        uint64_t word = foreign_u64(data + i * 9 + 1);
+        if (arguments[i].type == FOREIGN_F32 || arguments[i].type == FOREIGN_F64)
+            memcpy(&arguments[i].value.real, &word, sizeof word);
+        else arguments[i].value.word = word;
+    }
+    return arguments;
+}
+/* A call's result: a pointer's word in the reply's word, a scalar's bits in
+   eight bytes. */
+static void foreign_result(const ForeignValue *result, uint64_t *result_id, unsigned char *scalar, size_t *noutput) {
+    if (result->type == FOREIGN_POINTER) *result_id = result->value.pointer;
+    else if (result->type != FOREIGN_VOID) {
+        uint64_t word;
+        if (result->type == FOREIGN_F32 || result->type == FOREIGN_F64) memcpy(&word, &result->value.real, sizeof word);
+        else word = result->value.word;
+        foreign_bytes(scalar, word); *noutput = 8;
+    }
+}
+/* The reply: success, the result's word, the bytes, the error's text, errno
+   and the native error. C never retains a heap address: once native work is
+   over, every partial result is rooted on the VM stack through each
+   following allocation. */
+static int foreign_reply(VM *vm, int arity, int ok, uint64_t result_id, unsigned char *output, size_t noutput,
+                         int own_output, ForeignError *error) {
+    if (!ok && !error->message[0]) {
+        const char *message = sys_error_msg(error->error_number);
+        size_t n = strlen(message); if (n >= sizeof error->message) n = sizeof error->message - 1;
+        memcpy(error->message, message, n); error->message[n] = 0;
+    }
+    if (!ok) noutput = 0;
+    vm_push(vm, mk_bool(ok));
+    vm_push(vm, mk_word64(result_id));
+    vm_push(vm, mk_ptr(vm_string_from(vm, (const char *)output, (uint32_t)noutput)));
+    if (own_output) free(output);
+    vm_push(vm, mk_ptr(vm_string_from(vm, error->message, (uint32_t)strlen(error->message))));
+    vm_push(vm, mk_int(error->error_number));
+    vm_push(vm, mk_word(error->native_error));
+    Obj *result = vm_alloc_fields(vm, K_TUPLE, 0, 6);
+    for (int i = 5; i >= 0; i--) obj_fill_field(result, (uint32_t)i, vm_pop(vm));
+    return ret(vm, arity, mk_ptr(result));
+}
 static int p_foreign(VM *vm) {
     check_tag(vm, ARG(4), T_INT, "foreign");
     check_tag(vm, ARG(3), T_WORD64, "foreign");
@@ -104,12 +163,7 @@ static int p_foreign(VM *vm) {
     else if (operation == 11) result_id = foreign_target();
     else if (operation == 17) { foreign_facts(scalar); noutput = FOREIGN_FACTS_BYTES; }
     else {
-        if (!vm->foreign) {
-            ForeignSystem system = {sys_library_open, sys_library_symbol, sys_library_close,
-                                    sys_library_error, sys_foreign_capture, sys_library_program};
-            vm->foreign = foreign_create(&system);
-            if (!vm->foreign) { error.error_number = ENOMEM; strcpy(error.message, "foreign context allocation failed"); ok = 0; }
-        }
+        ok = foreign_context(vm, &error);
         if (ok) switch (operation) {
         case 1: result_id = foreign_library(vm->foreign, (const char *)metadata, nmeta); ok = result_id != 0; break;
         case 2: result_id = foreign_symbol(vm->foreign, id, (const char *)metadata, nmeta); ok = result_id != 0; break;
@@ -146,16 +200,9 @@ static int p_foreign(VM *vm) {
         case 9: case 12: case 16: {
             if (ninput % 9 || ninput / 9 > 1024) { ok = 0; error.error_number = EINVAL; break; }
             if (operation != 9 && nmeta != 1) { ok = 0; error.error_number = EINVAL; break; }
-            size_t count = ninput / 9;
-            ForeignValue *arguments = calloc(count ? count : 1, sizeof *arguments), result;
-            if (!arguments) { ok = 0; error.error_number = ENOMEM; break; }
-            for (size_t i = 0; i < count; i++) {
-                arguments[i].type = (ForeignType)data[i * 9];
-                uint64_t word = foreign_u64(data + i * 9 + 1);
-                if (arguments[i].type == FOREIGN_F32 || arguments[i].type == FOREIGN_F64)
-                    memcpy(&arguments[i].value.real, &word, sizeof word);
-                else arguments[i].value.word = word;
-            }
+            size_t count = 0;
+            ForeignValue *arguments = foreign_wire_arguments(data, ninput, &count, &error), result;
+            if (!arguments) { ok = 0; break; }
             int disposed = 0;
             ok = operation == 16 ?
                 foreign_consume_handle(vm->foreign, auxiliary, id, arguments, count, (ForeignFailure)metadata[0], &result, &error, &disposed) == 0 :
@@ -165,13 +212,7 @@ static int p_foreign(VM *vm) {
             free(arguments);
             if (ok) {
                 if (operation != 9) result_id = (uint64_t)disposed;
-                if (result.type == FOREIGN_POINTER) result_id = result.value.pointer;
-                else if (result.type != FOREIGN_VOID) {
-                    uint64_t word;
-                    if (result.type == FOREIGN_F32 || result.type == FOREIGN_F64) memcpy(&word, &result.value.real, sizeof word);
-                    else word = result.value.word;
-                    foreign_bytes(scalar, word); noutput = 8;
-                }
+                foreign_result(&result, &result_id, scalar, &noutput);
             }
             break;
         }
@@ -196,22 +237,5 @@ static int p_foreign(VM *vm) {
         }
         if (!ok && !error.error_number) error = *foreign_error(vm->foreign);
     }
-    if (!ok && !error.message[0]) {
-        const char *message = sys_error_msg(error.error_number);
-        size_t n = strlen(message); if (n >= sizeof error.message) n = sizeof error.message - 1;
-        memcpy(error.message, message, n); error.message[n] = 0;
-    }
-    if (!ok) noutput = 0;
-    /* C never retains a heap address. Once native work is over, root every
-       partial SML result on the VM stack through each following allocation. */
-    vm_push(vm, mk_bool(ok));
-    vm_push(vm, mk_word64(result_id));
-    vm_push(vm, mk_ptr(vm_string_from(vm, (const char *)output, (uint32_t)noutput)));
-    if (own_output) free(output);
-    vm_push(vm, mk_ptr(vm_string_from(vm, error.message, (uint32_t)strlen(error.message))));
-    vm_push(vm, mk_int(error.error_number));
-    vm_push(vm, mk_word(error.native_error));
-    Obj *result = vm_alloc_fields(vm, K_TUPLE, 0, 6);
-    for (int i = 5; i >= 0; i--) obj_fill_field(result, (uint32_t)i, vm_pop(vm));
-    return ret(vm, 5, mk_ptr(result));
+    return foreign_reply(vm, 5, ok, result_id, output, noutput, own_output, &error);
 }

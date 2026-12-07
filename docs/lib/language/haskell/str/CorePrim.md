@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CORE_PRIM`](../sig/CORE_PRIM.md) |
 | Status | required |
-| Members | 6 |
+| Members | 8 |
 | Tests | not listed |
 | Source | [lib/language/haskell/coreprim.sml](../../../../../lib/language/haskell/coreprim.sml) |
 
@@ -30,7 +30,9 @@ What each means is on [`CORE_PRIM`](../sig/CORE_PRIM.md); the types are this str
 | val | [`families`](../sig/CORE_PRIM.md#val-families) | `{midText : string, name : string, prims : {doc : string, mid : string, name : string, run : CorePrimFamily.value list -> CorePrimFamily.value, ty : string} list} list` |
 | val | [`familyOf`](../sig/CORE_PRIM.md#val-familyof) | `string -> ({midText : string, name : string, prims : {doc : string, mid : string, name : string, run : CorePrimFamily.value list -> CorePrimFamily.value, ty : string} list} * {doc : string, mid : string, name : string, run : CorePrimFamily.value list -> CorePrimFamily.value, ty : string}) option` |
 | val | [`find`](../sig/CORE_PRIM.md#val-find) | `string -> prim option` |
+| val | [`intWrapping`](../sig/CORE_PRIM.md#val-intwrapping) | `string -> (int * int -> int) option` |
 | val | [`prims`](../sig/CORE_PRIM.md#val-prims) | `prim list` |
+| val | [`wrap`](../sig/CORE_PRIM.md#val-wrap) | `IntInf.int -> int` |
 
 ---
 

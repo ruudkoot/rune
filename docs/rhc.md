@@ -47,8 +47,12 @@ error after what it printed, and status 1. `getProgName` is the program
 file's base name without its extension: the `.hs` file's on the
 interpreter, the bytecode's when compiled.
 
-`Int` is 63 bits wide on a 64-bit host, and its arithmetic is checked: an
-overflow is an error, as 6.4 allows (D22). `Integer` is unbounded. A string
+`Int` is 63 bits wide, and its arithmetic is modulo 2^63, as chapter 18 of
+the 2010 Report says of `Int`, in both modes (the haskell2010 roadmap's
+D21, superseding the haskell98 roadmap's checked `Int`): `maxBound + 1` is
+`minBound`, and so is ``minBound `quot` (-1)``; a division by zero, and
+`succ`, `pred` and `toEnum` past the bounds, are errors. `Integer` is
+unbounded. A string
 literal's list is made a cell at a time as it is read (D24).
 
 ## The snapshot, `--whole` and units
@@ -315,6 +319,34 @@ Haskell 98 rhc warns of a name GHC deprecates, of a flag of `OPTIONS_GHC` or
 `OPTIONS` it does not read, and of a `LANGUAGE` pragma after the header,
 which it does not read; on the command line, of a deprecated `-X`.
 
+Of GHC's own names rhc reads the five of deriving that need nothing more
+of its classes (the haskell2010 roadmap's M21), each off in both editions
+until `-X` or a header names it; the checker and HsLint each take them:
+
+- DeriveAnyClass: a deriving clause names a class chapter 11 does not
+  derive, and its instance has no method of its own, at the type less the
+  parameters the class's argument takes, its context what the class's
+  superclasses need there (GHC's rule without DefaultSignatures).
+- DeriveFunctor: `deriving Functor` maps the last parameter where a field
+  holds it, as itself, as the last argument of a type (by that type's
+  `fmap`), in a tuple, or as a function's result, and is refused where it
+  stands anywhere else; its context is Functor of what applies to it.
+- DerivingStrategies: a data type may have several deriving clauses, and
+  a clause or a declaration may name its strategy: `stock`, chapter 11's
+  scheme and DeriveFunctor's; `anyclass`, DeriveAnyClass's, which must be
+  on; `newtype`, refused until GeneralizedNewtypeDeriving (the roadmap's
+  M22). With none named, a class of the scheme is stock's, and any other
+  anyclass's where DeriveAnyClass is on.
+- StandaloneDeriving: `deriving [STRATEGY] instance [CONTEXT =>] C (T a1
+  ... an)` derives an instance apart from its type, with the context as
+  written, which must give what the fields need: by the scheme for a data
+  type of the modules compiled with it (a unit keeps no type's
+  constructors), as anyclass's for any type.
+- EmptyDataDeriving: a deriving clause derives Eq, Ord, Show and Read for
+  a type of no constructor, by GHC's methods (any two equal, Show forcing
+  its value, Read reading none); a declaration needs no name for it. rhc
+  reads no such type before the roadmap's M7.
+
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of
 Haskell 98's keeps its keys, two spellings of one set share a unit, and no
@@ -331,6 +363,47 @@ and `OPTIONS` pragmas as written before the module, so that a print keeps
 its language (D6), and `--dump-ast` begins with the module's language
 where it is not Haskell 98's own; `--dump-language` prints each module of
 the program, its edition and its names.
+
+Of GHC's names that need nothing of the checker (the haskell2010 roadmap's
+M19), rhc reads these, each off in both editions until `-X` or a header
+names it. The parser reads each into a form of its own, and the renamer
+writes that in the Report's forms, so the checker, HsLint and the
+desugarer see Haskell 2010 alone:
+
+- LambdaCase: `\case alts` is `\x -> case x of alts`; `\cases`, whose
+  alternatives each have the same number of patterns, maybe none, is a
+  lambda that matches as a function's equations do (4.4.3.1). Both open a
+  layout block, as `of` does. With it on, a lambda over a variable named
+  `cases` is read as `\cases` (as GHC reads it).
+- TupleSections: `(, e)` and `(e1, , e3)` are the functions of their
+  missing components, in order.
+- BlockArguments: `do`, a lambda, `let`, `if` and `case` are arguments of
+  an application without parentheses.
+- ParallelListComp: `[e | qs1 | ... | qsn]` zips the branches, each its
+  own comprehension of the variables its qualifiers bind, which no two
+  branches share; the shortest ends it.
+- PostfixOperators: a left section `(e op)` is `op e`, where 3.5 makes it
+  `\y -> e op y`: `seq` tells the two apart.
+- NamedFieldPuns: a field alone in a record's braces, `C {f}` or `C {M.f}`,
+  is `f = f` in a pattern, a construction and an update.
+- ImportQualifiedPost: `import M qualified as N` is `import qualified M
+  as N`.
+- GADTSyntax, for the Report's constructors, which the parser itself
+  writes as the Report's declaration: `data T a where { C :: t1 -> ... ->
+  tn -> T a; ... }`, and a `newtype` so, each signature the constructors
+  it names, whose result is the type declared of distinct type variables,
+  named as it likes; its fields strict with `!`, or a record's, `C :: {f
+  :: t} -> T a`; a constructor operator of two fields infix where the
+  module declares its fixity, as GHC has it. A constructor with a
+  context, a `forall`, an existential type variable or a result of other
+  types is refused: GADTs and ExistentialQuantification are the roadmap's
+  M25.
+
+Two of the Report's rules that GHC names are features in both editions'
+own sets, so that only their `No` forms change a module:
+NoTraditionalRecordSyntax refuses a record's declaration, construction,
+update and pattern, and NoDatatypeContexts a context on `data` or
+`newtype`.
 
 ## The library
 
@@ -355,13 +428,26 @@ and `PreludeIO`, nor rhc's own.
 
 `share/rhc/haskell2010` is the Haskell 2010 Report's library as the
 haskell2010 roadmap builds it ([plans/language/haskell2010.md](plans/language/haskell2010.md),
-M12 and M13), which no compile reads yet. It is laid out as 98's: the code
+M12 and M13), which a program of `--language=haskell2010` reads: the
+Prelude, and the thirteen modules it may import, `Control.Monad`,
+`Data.Array`, `Data.Char`, `Data.Complex`, `Data.Ix`, `Data.List`,
+`Data.Maybe`, `Data.Ratio`, `Numeric`, `System.Environment`, `System.Exit`,
+`System.IO` and `System.IO.Error`. `Data.Bits`, `Data.Int`, `Data.Word` and
+the names of `System.IO` and `System.IO.Error` that reach the operating
+system are that roadmap's M14, the `Foreign` modules its M16, and the
+snapshot of the 2010 library its M6: until then a 2010 program's library
+units are made where it is compiled, and kept in its store. Its
+`Data.Char` is Unicode's: `generalCategory` and the predicates over it, and
+`isSpace` Unicode's White_Space property (D26). It is laid out as 98's: the code
 the Report prints, the Prelude's four modules and `Data.Array`,
 `Data.Complex`, `Data.Maybe` and `Data.Ratio`, is in `pristine/` as the
 Report's sources give it, and every place where rhc's differs is an entry
 of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it is
 read with, the sources' own and 98's errata; and `provenance.tsv` says where
-the code of each module the Report prints none for comes from.
+the code of each module the Report prints none for comes from. Its modules'
+names are hierarchical, as its language's are (D18): `Data/Ratio.hs` is the
+module `Data.Ratio`, a directory whose name is a `conid` holding the modules
+named by it and a dot, and one of another name, as `pristine/`, none.
 
 ## Where rhc departs from the Report
 
@@ -418,10 +504,15 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   what it was; a hint is given only where rhc refuses already. rhc hints at
   n+k patterns, pattern guards, `then` and `else` after a semicolon, a data
   declaration with no constructors, `foreign import`, dotted module names
-  and 4.5.1's signatures (R21), and at tuple sections, `\case`, an
-  existential's `forall`, GADT syntax, record wildcards, deriving
-  strategies, standalone deriving, `via`, the classes only an extension
-  derives, and contexts and instance heads of other forms.
+  and 4.5.1's signatures (R21), and at tuple sections, `\case`, a pun in
+  a record's braces, a second branch of a comprehension, an existential's
+  `forall`, GADT syntax, record wildcards, deriving strategies, standalone
+  deriving, `via`, the classes only an extension derives, a deriving
+  strategy or a type of no constructor that needs another, a record or a
+  data type's context under NoTraditionalRecordSyntax or
+  NoDatatypeContexts, a `do` block or another expression as an argument
+  without parentheses, an import's `qualified` after its module, and
+  contexts and instance heads of other forms.
 - A warning is a line `FILE:LINE:COL: warning: MESSAGE`, or `rhc: warning:
   MESSAGE` of the command line, on standard error, before the errors; rhc
   gives them of a module's header alone, in a module whose edition is not
@@ -434,9 +525,10 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
 
 ## What rhc does not do
 
-- Any language but Haskell 98: no extension of GHC's or Hugs', and of
-  Haskell 2010 only its record (*A module's language*): its library and most
-  of its features are the haskell2010 roadmap's later milestones; no
+- Any language but Haskell 98: of GHC's extensions only five of deriving's,
+  none of Hugs', and of Haskell 2010 only its record (*A module's
+  language*) and the part of its library above: the rest of its library and
+  most of its features are the haskell2010 roadmap's later milestones; no
   hierarchical module names but by `--dotted-names` or in a module of
   Haskell 2010, and no module of a library but the Report's: no `Foreign`,
   no `IORef`, no concurrency.

@@ -23,7 +23,7 @@ What each means is on [`HS_LANGUAGE`](../sig/HS_LANGUAGE.md); the types are this
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`edition`](../sig/HS_LANGUAGE.md#type-edition) | `Haskell98` &#124; `Haskell2010` |
-| datatype | [`feature`](../sig/HS_LANGUAGE.md#type-feature) | `CycleDefaultScc` &#124; `DoAndIfThenElse` &#124; `EmptyDataDecls` &#124; `ForeignFunctionInterface` &#124; `GreatestFixpointNames` &#124; `HierarchicalModules` &#124; `NPlusKPatterns` &#124; `PatternGuards` &#124; `RelaxedPolyRec` &#124; `ShebangLine` |
+| datatype | [`feature`](../sig/HS_LANGUAGE.md#type-feature) | `BlockArguments` &#124; `CycleDefaultScc` &#124; `DatatypeContexts` &#124; `DeriveAnyClass` &#124; `DeriveFunctor` &#124; `DerivingStrategies` &#124; `DoAndIfThenElse` &#124; `EmptyDataDecls` &#124; `EmptyDataDeriving` &#124; `ForeignFunctionInterface` &#124; `GADTSyntax` &#124; `GreatestFixpointNames` &#124; `HierarchicalModules` &#124; `ImportQualifiedPost` &#124; `LambdaCase` &#124; `NamedFieldPuns` &#124; `NPlusKPatterns` &#124; `ParallelListComp` &#124; `PatternGuards` &#124; `PostfixOperators` &#124; `RelaxedPolyRec` &#124; `ShebangLine` &#124; `StandaloneDeriving` &#124; `TraditionalRecordSyntax` &#124; `TupleSections` |
 | datatype | [`reading`](../sig/HS_LANGUAGE.md#type-reading) | `Edition` &#124; `Steps` &#124; `Marker` &#124; `NotSupported` &#124; `Unknown` |
 | type | [`setting`](../sig/HS_LANGUAGE.md#type-setting) | `{edition : edition, steps : step list}` |
 | datatype | [`step`](../sig/HS_LANGUAGE.md#type-step) | `On` &#124; `Off` &#124; `Written` |

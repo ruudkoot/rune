@@ -15,6 +15,7 @@
 - `options` (type): [CORE_SIMPLIFY](../sig/CORE_SIMPLIFY.md#type-options), [HS_LEXER](../sig/HS_LEXER.md#type-options), [HS_PARSER](../sig/HS_PARSER.md#type-options)
 - `order` (type): [HS_MATCH](../sig/HS_MATCH.md#type-order)
 - `order` (val): [HS_MATCH](../sig/HS_MATCH.md#val-order)
+- `Other` (con): [HS_DERIVE](../sig/HS_DERIVE.md#con-other)
 - `outcome` (type): [CORE_INTERP](../sig/CORE_INTERP.md#type-outcome)
 - `OutOfSteps` (con): [CORE_INTERP](../sig/CORE_INTERP.md#con-outofsteps)
 - `Overloaded` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-overloaded)

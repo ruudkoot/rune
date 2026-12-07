@@ -426,7 +426,14 @@ keep these invariants:
   of the basis library as well (`rune --basis-check --library NAME` checks
   it). It may not use `_prim`,
   and what it exports is ASCII, so that a program in every mode can name it
-  (docs/build.md, *A library's build file*). The mechanism's tests are in
+  (docs/build.md, *A library's build file*). Nor may it take `allowAddress`,
+  the elaborator's wall around the raw-address primitives (the driver does
+  not read it from a library's build file): of the whole tree, only rhc's
+  door, `src/rhc/address.sml`, one unit of rhc's program build, is annotated
+  `allowAddress`, to hand Core's interpreter its address operations
+  (docs/ffi/addresses.md; the owner's rule, 2026-12-07). Annotating any
+  other unit with it, or copying the door, is refused in review, as
+  `--allow-prim` is. The mechanism's tests are in
   `tests/lib` (`make test-lib`), and a library's own tests, `tests/lib/NAME`, are suites on
   `lib/test/unit` (`Test`, `Expect`, `Main`; docs/lib/test/unit), whose
   `PASS`/`FAIL` lines both targets read. After a change to such a library, run `make

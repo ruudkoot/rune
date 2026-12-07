@@ -1,0 +1,1 @@
+the type variable `b` in the fields of `C` and not in its result: an existential constructor, which rhc does not read in GADT syntax

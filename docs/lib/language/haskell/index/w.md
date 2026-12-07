@@ -8,6 +8,7 @@
 - `Whitespace` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-whitespace)
 - `Whole` (con): [CORE_RUNTIME](../sig/CORE_RUNTIME.md#con-whole)
 - `withContext` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-withcontext)
+- `wrap` (val): [CORE_PRIM](../sig/CORE_PRIM.md#val-wrap)
 - `Written` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-written)
 
 ---

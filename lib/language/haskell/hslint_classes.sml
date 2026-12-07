@@ -36,9 +36,9 @@ struct
      n instances of Eq cost as n (build-cache-issues.md, issue 39) *)
   val heads : inst M.map ref = ref M.empty
   fun headKey (c, tc) = T.idKey c ^ "\t" ^ T.idKey tc
-  fun headOf ({head = T.IsIn (c, h), ...} : inst) =
-    case T.spine h of
-      (T.TCon {id, ...}, _) => SOME (headKey (c, id))
+  fun headOf ({head = T.IsIn (c, hs), ...} : inst) =
+    case List.map T.spine hs of
+      [(T.TCon {id, ...}, _)] => SOME (headKey (c, id))
     | _ => NONE
   fun headsOf (is : inst list M.map) : inst M.map =
     M.foldl (fn (_, is, m) => List.foldl (fn (i, m) => case headOf i of SOME k => M.insert (m, k, i) | NONE => m) m is)
@@ -85,7 +85,7 @@ struct
 
   (* ---- entailment (7.3) ---- *)
 
-  fun bySuper (p as T.IsIn (c, t)) = p :: List.concat (List.map (fn c' => bySuper (T.IsIn (c', t))) (supers c))
+  fun bySuper (p as T.IsIn (c, ts)) = p :: List.concat (List.map (fn c' => bySuper (T.IsIn (c', ts))) (supers c))
 
   (* the context of the instance that `p` is an instance of, if any *)
   (* 5.4: whether an instance is in scope where the inference is, a chain
@@ -93,13 +93,13 @@ struct
      it, every instance in scope while it does not *)
   val inScope : (inst -> bool) ref = ref (fn _ => true)
 
-  fun byInst (T.IsIn (c, t)) =
+  fun byInst (T.IsIn (c, ts)) =
     let
       fun try [] = NONE
-        | try ((i as {head = T.IsIn (_, h), context, arity, ...}) :: rest : inst list) =
+        | try ((i as {head = T.IsIn (_, hs), context, arity, ...}) :: rest : inst list) =
             let val slots = Array.array (arity, NONE)
             in
-              if !inScope i andalso T.matchGen (slots, h, t) then
+              if !inScope i andalso length hs = length ts andalso ListPair.all (fn (h, t) => T.matchGen (slots, h, t)) (hs, ts) then
                 let val ts = Vector.tabulate (arity, fn i => case Array.sub (slots, i) of SOME u => u | NONE => T.newTVar T.Star)
                 in SOME (List.map (T.instPred ts) context) end
               else try rest
@@ -107,8 +107,8 @@ struct
     in
       (* every instance's head is a type constructor's (cls.inst.reject.var):
          the one instance of the class at that of `t`, if any *)
-      case T.spine t of
-        (T.TCon {id, ...}, _) => try (case M.find (!heads, headKey (c, id)) of SOME i => [i] | NONE => [])
+      case List.map T.spine ts of
+        [(T.TCon {id, ...}, _)] => try (case M.find (!heads, headKey (c, id)) of SOME i => [i] | NONE => [])
       | _ => try (instsOf c)
     end
 
@@ -118,7 +118,7 @@ struct
 
   (* ---- context reduction (7.4) ---- *)
 
-  fun inHnf (T.IsIn (_, t)) = case T.spine t of (T.TVar _, _) => true | _ => false
+  fun inHnf (T.IsIn (_, ts)) = List.all (fn t => case T.spine t of (T.TVar _, _) => true | _ => false) ts
 
   (* a predicate that no instance holds of: a static error (4.5.3) *)
   exception NoInstance of T.pred
@@ -146,7 +146,7 @@ struct
      predicates *)
   exception Ambiguous of T.tyvar * T.pred list
 
-  fun mentions (v, T.IsIn (_, t)) = T.occurs (v, t)
+  fun mentions (v, T.IsIn (_, ts)) = List.exists (fn t => T.occurs (v, t)) ts
 
   fun ambiguities (vs : T.tyvar list, ps) =
     List.map (fn v => (v, List.filter (fn p => mentions (v, p)) ps))
@@ -158,11 +158,11 @@ struct
   fun candidates (defaults : T.ty list, (v, qs)) =
     let
       val is = List.map (fn T.IsIn (i, _) => i) qs
-      val ts = List.map (fn T.IsIn (_, t) => t) qs
+      val ts = List.map (fn T.IsIn (_, ts) => ts) qs
     in
-      if List.all (fn t => case T.prune t of T.TVar w => T.tvEq (v, w) | _ => false) ts
+      if List.all (fn [t] => (case T.prune t of T.TVar w => T.tvEq (v, w) | _ => false) | _ => false) ts
          andalso List.exists isNumeric is andalso List.all isStd is
-      then List.filter (fn t' => List.all (fn i => entail [] (T.IsIn (i, t'))) is) defaults
+      then List.filter (fn t' => List.all (fn i => entail [] (T.IsIn (i, [t']))) is) defaults
       else []
     end
 

@@ -1,0 +1,3 @@
+Main.hs:6:22: error: expected `,` or `)` in a tuple constructor, found the character 'z'
+hint: `TupleSections` would allow it: {-# LANGUAGE TupleSections #-} or -XTupleSections
+status 1

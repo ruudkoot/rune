@@ -32,7 +32,9 @@ struct
     case x of
       A.PVar v => [v]
     | A.PCon (_, ps) => List.concat (List.map patVars ps)
-    | A.PRec (_, fs) => List.concat (List.map (fn (_, p) => patVars p) fs)
+    | A.PRec (_, fs) =>
+        List.concat (List.map (fn (A.Name (a, {name, ...}), A.P (_, A.PPun)) => [A.Name (a, {qual = "", name = name})]
+                                | (_, p) => patVars p) fs)
     | A.PTuple ps => List.concat (List.map patVars ps)
     | A.PList ps => List.concat (List.map patVars ps)
     | A.PParen p => patVars p

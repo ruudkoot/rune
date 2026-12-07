@@ -1,3 +1,3 @@
 Main.hs:2:39: error: the class `Num` cannot be derived: only Eq, Ord, Enum, Bounded, Show, Read and Ix can (10)
-hint: `DeriveAnyClass` or `GeneralizedNewtypeDeriving` would allow it, which rhc does not support
+hint: `DeriveAnyClass` or `GeneralizedNewtypeDeriving` would allow it (`GeneralizedNewtypeDeriving`, which rhc does not support): {-# LANGUAGE DeriveAnyClass #-} or -XDeriveAnyClass
 status 1

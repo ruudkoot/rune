@@ -3,7 +3,9 @@ structure HsDerive :> HS_DERIVE =
 struct
   structure A = HsAst
 
-  type constr = {name : A.name, arity : int, fields : A.name list, isInfix : bool, fixity : A.fixity * int}
+  datatype shape = Other | Last | Apply of shape | Tuple of shape list | Result of shape
+
+  type constr = {name : A.name, arity : int, fields : A.name list, isInfix : bool, fixity : A.fixity * int, shapes : shape list}
 
   exception Missing of string
 
@@ -90,13 +92,21 @@ struct
                                              (constrs, List.tabulate (length constrs, fn i => i))))),
                    NONE, intType ()))
       val enumeration = List.all (fn (c : constr) => #arity c = 0) constrs
-      val first = hd constrs
-      val last = List.last constrs
+      (* the first and last constructors, of a type that has one *)
+      fun first () = hd constrs
+      fun last () = List.last constrs
       fun bothArgs (c : constr) = (names ("a", #arity c), names ("b", #arity c))
       fun is n = cls = clsName n
     in
       SOME
-        (if is "Eq" then
+        (* a type of no constructor (EmptyDataDeriving): GHC's methods, Eq's
+           and Ord's equal, Show's forcing its value, Read's reading none *)
+        (if null constrs andalso is "Eq" then [clause ("==", [pwild (), pwild ()], gcon "True")]
+         else if null constrs andalso is "Ord" then [clause ("compare", [pwild (), pwild ()], gcon "EQ")]
+         else if null constrs andalso is "Show" then
+           [clause ("showsPrec", [pwild (), pvar "z"], binop (lvar "z", "seq", var "undefined"))]
+         else if null constrs andalso is "Read" then [clause ("readsPrec", [pwild (), pwild ()], e (A.EList []))]
+         else if is "Eq" then
            List.map (fn c =>
                        let val (xs, ys) = bothArgs c
                        in
@@ -123,17 +133,17 @@ struct
            @ [clause ("toEnum", [pvar "n"],
                       ecase (lvar "n", ListPair.map (fn (c, i) => alt (pint i, econ c)) (constrs, List.tabulate (length constrs, fn i => i))
                                        @ [alt (pwild (), app (var "error", [str "toEnum: bad argument"]))])),
-              clause ("enumFrom", [pvar "x"], app (var "enumFromTo", [lvar "x", econ last])),
+              clause ("enumFrom", [pvar "x"], app (var "enumFromTo", [lvar "x", econ (last ())])),
               clause ("enumFromThen", [pvar "x", pvar "y"],
                       app (var "enumFromThenTo",
                            [lvar "x", lvar "y",
                             e (A.EIf (binop (app (var "fromEnum", [lvar "y"]), ">=", app (var "fromEnum", [lvar "x"])),
-                                      econ last, econ first))]))]
+                                      econ (last ()), econ (first ())))]))]
          else if is "Bounded" then
-           if enumeration then [clause ("minBound", [], econ first), clause ("maxBound", [], econ last)]
+           if enumeration then [clause ("minBound", [], econ (first ())), clause ("maxBound", [], econ (last ()))]
            else
-             [clause ("minBound", [], app (econ first, List.tabulate (#arity first, fn _ => var "minBound"))),
-              clause ("maxBound", [], app (econ first, List.tabulate (#arity first, fn _ => var "maxBound")))]
+             [clause ("minBound", [], app (econ (first ()), List.tabulate (#arity (first ()), fn _ => var "minBound"))),
+              clause ("maxBound", [], app (econ (first ()), List.tabulate (#arity (first ()), fn _ => var "maxBound")))]
          else if is "Ix" then
            if enumeration then
              [clause ("range", [ptuple [pvar "a", pvar "b"]],
@@ -148,7 +158,7 @@ struct
                       binop (binop (tag (lvar "c"), ">=", tag (lvar "a")), "&&", binop (tag (lvar "c"), "<=", tag (lvar "b"))))]
            else
              let
-               val c = first
+               val c = first ()
                val ls = names ("l", #arity c) and us = names ("u", #arity c) and is_ = names ("i", #arity c)
                val bounds = ptuple [pcon (c, List.map pvar ls), pcon (c, List.map pvar us)]
                fun pair (l, u) = e (A.ETuple [lvar l, lvar u])
@@ -273,6 +283,32 @@ struct
              val (infixes, others) = List.partition (fn (c : constr) => #isInfix c andalso #arity c = 2) constrs
            in
              [clause ("readsPrec", [pvar "d", pvar "r"], appendAll (List.map one (infixes @ others)))]
+           end
+         else if is "Functor" then
+           (* DeriveFunctor: fmap f maps each field by how it holds the last
+              parameter; a type of no constructor maps nothing *)
+           let
+             val k = ref 0
+             fun fresh () = (k := !k + 1; "y" ^ Int.toString (!k))
+             fun mapped (s, x) =
+               case s of
+                 Other => x
+               | Last => app (lvar "f", [x])
+               | Apply s' => app (var "fmap", [mapper s', x])
+               | Tuple ss =>
+                   let val ys = List.map (fn _ => fresh ()) ss
+                   in ecase (x, [alt (ptuple (List.map pvar ys), e (A.ETuple (ListPair.map (fn (s, y) => mapped (s, lvar y)) (ss, ys))))])
+                   end
+               | Result s' => let val z = fresh () in e (A.ELam ([pvar z], mapped (s', app (x, [lvar z])))) end
+             and mapper s = case s of Last => lvar "f" | _ => let val y = fresh () in e (A.ELam ([pvar y], mapped (s, lvar y))) end
+           in
+             if null constrs then [clause ("fmap", [pwild (), pvar "z"], binop (lvar "z", "seq", var "undefined"))]
+             else
+               List.map (fn c =>
+                           let val xs = names ("a", #arity c)
+                           in clause ("fmap", [pvar "f", pcon (c, List.map pvar xs)],
+                                      app (econ c, ListPair.map (fn (s, x) => mapped (s, lvar x)) (#shapes c, xs)))
+                           end) constrs
            end
          else raise Missing cls)
     end

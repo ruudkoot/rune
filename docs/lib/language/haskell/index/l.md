@@ -4,10 +4,12 @@
 
 - `Lam` (con): [CORE](../sig/CORE.md#con-lam)
 - `lam` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-lam)
+- `LambdaCase` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-lambdacase)
 - `lamTy` (val): [CORE](../sig/CORE.md#val-lamty)
 - `languages` (val): [HS_HEADER](../sig/HS_HEADER.md#val-languages)
 - `Large` (con): [HS_CHAR](../sig/HS_CHAR.md#con-large)
 - `LARROW` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-larrow)
+- `Last` (con): [HS_DERIVE](../sig/HS_DERIVE.md#con-last)
 - `lastStop` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-laststop)
 - `Lazy` (con): [CORE_RUNTIME](../sig/CORE_RUNTIME.md#con-lazy)
 - `lazy` (val): [HS_MATCH](../sig/HS_MATCH.md#val-lazy)

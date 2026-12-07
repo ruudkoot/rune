@@ -35,6 +35,7 @@
 - `resetCounts` (val): [CORE_SIMPLIFY](../sig/CORE_SIMPLIFY.md#val-resetcounts)
 - `resolve` (val): [HS_FIXITY](../sig/HS_FIXITY.md#val-resolve), [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-resolve)
 - `restore` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-restore), [HS_DS_ENV](../sig/HS_DS_ENV.md#val-restore), [HS_LAYOUT](../sig/HS_LAYOUT.md#val-restore)
+- `Result` (con): [HS_DERIVE](../sig/HS_DERIVE.md#con-result)
 - `Rhs` (con): [HS_AST](../sig/HS_AST.md#con-rhs)
 - `rhs` (type): [HS_AST](../sig/HS_AST.md#type-rhs)
 - `rhs_` (type): [HS_AST](../sig/HS_AST.md#type-rhs_)
