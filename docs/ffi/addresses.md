@@ -145,8 +145,8 @@ that a unit compiled with it is not taken for one without it
 (`tests/runner/scenarios.sml`, `address`, `address-allowed`,
 `address-cache`). The editor's analysis (`lib/compiler/api`) does not read
 it, and marks the family as refused in the door's file too. AGENTS.md
-should gain the rule beside the one that keeps `_prim` out of libraries;
-that file is the owner's, and the branch leaves it. Like `allowPrim`, the
+has the rule beside the one that keeps `_prim` out of libraries, written
+at the owner's word (2026-12-07). Like `allowPrim`, the
 annotation is a wall against accident and drift, not against a build that
 asks for it.
 
@@ -227,7 +227,7 @@ header could hold the `_prim`, but only by an exception to AGENTS.md's rule.
     usable, where the borrowed identity was retired. Memory of C's stack
     used after its frame returned is undefined, as in C.
 11. **Drift**: SML code that wants addresses copying rhc's door. The
-    annotation, and AGENTS.md's rule once the owner writes it, make it
+    annotation, and AGENTS.md's rule (the owner's, 2026-12-07), make it
     visible in review; nothing makes it impossible, as nothing makes
     `--allow-prim` impossible.
 
@@ -334,7 +334,8 @@ built with the family.
    M16): one file of rhc's own build, annotated `allowAddress`, handed to
    `CoreInterp` (proposed); or a Basis structure; or a library under `lib/`
    with an exception to AGENTS.md. Taken: the proposal. AGENTS.md's rule
-   that no library takes the annotation is the owner's to write.
+   that no library takes the annotation was written at the owner's word
+   (2026-12-07).
 2. **The null page** (built: a fatal error): a fatal error (proposed), an
    exception rhc's program can catch, or C's signal. Taken: the proposal.
 3. **Images** (built: refused): refuse save, restore and fork once an

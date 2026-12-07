@@ -1,0 +1,5 @@
+(4,0,True,True,LT,Just 4)
+(Just 6,Nothing,Just 30,Nothing,Just 'r')
+(Just 3,Just 3,Nothing)
+(Just (-5),Nothing,"Just (Just (-1))")
+(42,"none")
