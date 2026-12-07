@@ -311,6 +311,47 @@ descriptor names the library's modules of the roles the stages name (the
 Prelude, `Ratio`, `Ix` and the rest), its sources under `--share`, its
 hidden modules and the modules it offers.
 
+Of GHC's names that need nothing of the checker (the haskell2010 roadmap's
+M19), rhc reads these, each off in both editions until `-X` or a header
+names it. The parser reads each into a form of its own, and the renamer
+writes that in the Report's forms, so the checker, HsLint and the
+desugarer see Haskell 2010 alone:
+
+- LambdaCase: `\case alts` is `\x -> case x of alts`; `\cases`, whose
+  alternatives each have the same number of patterns, maybe none, is a
+  lambda that matches as a function's equations do (4.4.3.1). Both open a
+  layout block, as `of` does. With it on, a lambda over a variable named
+  `cases` is read as `\cases` (as GHC reads it).
+- TupleSections: `(, e)` and `(e1, , e3)` are the functions of their
+  missing components, in order.
+- BlockArguments: `do`, a lambda, `let`, `if` and `case` are arguments of
+  an application without parentheses.
+- ParallelListComp: `[e | qs1 | ... | qsn]` zips the branches, each its
+  own comprehension of the variables its qualifiers bind, which no two
+  branches share; the shortest ends it.
+- PostfixOperators: a left section `(e op)` is `op e`, where 3.5 makes it
+  `\y -> e op y`: `seq` tells the two apart.
+- NamedFieldPuns: a field alone in a record's braces, `C {f}` or `C {M.f}`,
+  is `f = f` in a pattern, a construction and an update.
+- ImportQualifiedPost: `import M qualified as N` is `import qualified M
+  as N`.
+- GADTSyntax, for the Report's constructors, which the parser itself
+  writes as the Report's declaration: `data T a where { C :: t1 -> ... ->
+  tn -> T a; ... }`, and a `newtype` so, each signature the constructors
+  it names, whose result is the type declared of distinct type variables,
+  named as it likes; its fields strict with `!`, or a record's, `C :: {f
+  :: t} -> T a`; a constructor operator of two fields infix where the
+  module declares its fixity, as GHC has it. A constructor with a
+  context, a `forall`, an existential type variable or a result of other
+  types is refused: GADTs and ExistentialQuantification are the roadmap's
+  M25.
+
+Two of the Report's rules that GHC names are features in both editions'
+own sets, so that only their `No` forms change a module:
+NoTraditionalRecordSyntax refuses a record's declaration, construction,
+update and pattern, and NoDatatypeContexts a context on `data` or
+`newtype`.
+
 ## The library
 
 The Report's libraries are in `share/rhc/haskell98`, its twenty modules in

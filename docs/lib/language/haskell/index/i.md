@@ -9,6 +9,7 @@
 - `IMPORT` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-import)
 - `Import` (con): [CORE](../sig/CORE.md#con-import), [HS_AST](../sig/HS_AST.md#con-import)
 - `import` (type): [HS_AST](../sig/HS_AST.md#type-import)
+- `ImportQualifiedPost` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-importqualifiedpost)
 - `IN` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-in)
 - `index` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-index)
 - `Indexed` (con): [CORE_UNITS](../sig/CORE_UNITS.md#con-indexed)

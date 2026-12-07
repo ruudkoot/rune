@@ -408,6 +408,7 @@ struct
     | A.ERecCon (_, fs) => List.foldl (fn ((_, e), acc) => fvExp (e, acc)) acc fs
     | A.ERecUpd (e, fs) => List.foldl (fn ((_, e), acc) => fvExp (e, acc)) (fvExp (e, acc)) fs
     | A.ESig (e, _, _) => fvExp (e, acc)
+    | _ => raise Fail "hslint: an extension's form, which the renamer rewrites (HsRename)"
   and fvOp (A.VarOp n, acc) = key n :: acc
     | fvOp (A.ConOp _, acc) = acc
   and fvStmts (ss, acc) =
@@ -623,6 +624,7 @@ struct
         in
           instantiate sc
         end
+    | _ => raise Fail "hslint: an extension's form, which the renamer rewrites (HsRename)"
 
   and opType (env, A.VarOp n) = instantiate (lookup (env, n))
     | opType (env, A.ConOp n) = conType n

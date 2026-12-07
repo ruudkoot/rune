@@ -1,0 +1,2 @@
+Main.hs:6:34: error: expected `,` or `]` in the qualifiers of a list comprehension, found `|`
+status 1
