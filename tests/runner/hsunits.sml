@@ -1056,7 +1056,9 @@ struct
      of type m (), each failing as `undefined` does, status 1, where the
      desugarer gave every type variable of main's type (); and two with a
      context, which the desugarer had no dictionary for: one whose class's
-     instance at IO prints, and one whose Num is defaulted *)
+     instance at IO prints, and one whose Num is defaulted; and one with no
+     signature whose monad main's type makes IO before Rule 2's defaulting
+     (D43, R160), and whose Num Rule 2 then defaults *)
   fun mainPoly () =
     let
       fun no why = say ("FAIL hs.units.main-poly: " ^ why ^ "\n")
@@ -1085,7 +1087,8 @@ struct
       one ("monad", "main :: m ()\nmain = undefined\n", 1, "Prelude.undefined");
       one ("context", "class Hello m where\n  hello :: m ()\n\ninstance Hello IO where\n  hello = putStrLn \"hello\"\n\n"
                       ^ "main :: (Monad m, Hello m) => m ()\nmain = hello >> hello\n", 0, "hello\nhello\n");
-      one ("defaulted", "main :: (Monad m, Num a) => m a\nmain = return 2\n", 0, "")
+      one ("defaulted", "main :: (Monad m, Num a) => m a\nmain = return 2\n", 0, "");
+      one ("unsigned", "main = return 1\n", 0, "")
     end
 
   fun command args =

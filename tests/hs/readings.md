@@ -610,3 +610,31 @@ them: `isSpace` of each of the three is False. The 2010 Report keeps 2.2's text,
 editions. **GHC** reads `uniWhite` as the space separators and refuses the three ("lexical error at character
 '\133'"); **Hugs** refuses every white character above ASCII, U+3000 too ("Unrecognised character"). Rows:
 `lex.white.uniwhite` (`accept/lex.white.uniwhite_separators`, `lang/lex.white.uniwhite_isspace`).
+
+## The owner's reading of 2026-12-07 (the haskell2010 roadmap, D43)
+
+### R160. `main`'s type `IO t` is taken before Rule 2's defaulting
+> The value of the program is the value of the identifier main in module Main, which must be a computation of type IO τ for some type τ (5)
+> Rule 2: Any monomorphic type variables that remain when type inference for an entire module is complete, are considered ambiguous, and are resolved to particular types using the defaulting rules (Section 4.3.4). (4.5.5)
+
+**What the text says.** Each clause constrains Main's types, and neither says which applies first: the text is
+ambiguous (D38's ground). `main = return ()` with no signature is a simple pattern binding that Rule 1 restricts, at
+`m ()` under `Monad m` with `m` monomorphic. If Rule 2 applies first, `m` remains when the inference of Main is
+complete, no default resolves a constraint without a numeric class (4.3.4), and the program is refused before
+chapter 5's type is asked; if chapter 5's type applies first, `m` is IO, `Monad IO` holds, and nothing remains for
+Rule 2. `main = 1` parts the orders the other way: Rule 2 first defaults the literal to Integer and then refuses main
+for its type, where main's type first asks for an instance `Num (IO t)`, which there is none of.
+**GHC** 9.4.7 takes main's type first, under `-XHaskell98` and `-XHaskell2010` alike: `main = return ()`,
+`main = return 1` and `main = mapM_ return []` run, and `main = 1` is refused for want of `Num (IO t0)`. **Hugs**
+`+98` takes Rule 2 first ("Unresolved top-level overloading ... Outstanding context : Monad b"; for `main = 1`, main
+of type Integer). **nhc98** refuses all four, as it refuses a main of any type but `IO ()`.
+**The owner's call (D43).** GHC's order, "take ghc's order and record it as an ambiguity in the haskell report",
+re-deciding the answer of 2026-11-24 that had kept Rule 2 first. rhc's checker unifies main's type with `IO t` while
+it checks Main, before Rule 2's defaulting, and HsLint does the same at the same point by its own reading; a main with
+a context is used at that type as a variable is, its context solved after Rule 2. A program rhc accepted before keeps
+its meaning: where Rule 2 first accepts, main's type is already IO there, or a variable no class constrains, which
+main's type then makes IO, so taking it first fixes nothing differently. More is accepted, and `main = 1` is refused
+for the missing instance, not for main's type. The 2010 Report keeps both clauses as 98 has them, and rhc reads them
+so in both editions. Rows: `prog.main.type` (`errors/prog.main.type_before_rule2`; and
+`lang/prog.main.type.any_unsigned_unit`, `lang/prog.main.type.any_unsigned_num`,
+`lang/prog.main.type.any_unsigned_mapm`, which run).

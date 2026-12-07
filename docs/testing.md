@@ -1261,12 +1261,13 @@ A difference fails its job unless a line of the file `EXPECT`
     DECISION | ITEM-GLOB | PARTS | reason
 
 DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`, `D13a`,
-`D21`, `D22`, `D26`, `D29`, and `M18` for the two checker defects of the
+`D21`, `D22`, `D26`, `D29`, `D43`, and `M18` for the two checker defects of the
 owner's answer 2), ITEM-GLOB a glob of *Expectations* over the items, and
 PARTS those the line lets move, by commas, or `*`. Each decision may move
 only its own parts at all: D11 `stderr` alone, its hint line, never a
 verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
-`fingerprint` alone, their primitives; a line that asks more is refused, and
+`fingerprint` alone, their primitives; D43 `status`, `stderr` and `bytes`,
+main's type before Rule 2; a line that asks more is refused, and
 a decision not in the list is refused too, since a move no decision names
 is the owner's. So the D11 change of M5 runs with a file of one line,
 
@@ -1499,7 +1500,8 @@ a time into a store of its own, again with Main taken from it, and whole,
 each program as GHC runs it: main `undefined` with no signature, of type
 `forall a. a`, and of type `m ()`, each failing as `undefined` does; and
 main with a context, a class's instance at IO that prints, and a `Num`
-defaulted. `hs/units/warm-whole`
+defaulted; and `main = return 1` with no signature, at IO by main's type
+before Rule 2 defaults its `Num` (D43, R160). `hs/units/warm-whole`
 is `hs/units/warm` with `--link=whole`, the roadmap's C (*rhc's units* in
 [units.md](units.md)): each unit is checked or taken, its Core kept, and the
 link joins the units' Core, keeps what `main` reaches and compiles it whole
