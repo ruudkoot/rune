@@ -54,7 +54,10 @@ struct
                   ("hs-ofint", ["ofint"]), ("hs-pair", ["pair"]), ("hs-list", ["list"]),
                   ("hs-ix", ["decl", "--deriving", "Ix"]), ("hs-read", ["decl", "--deriving", "Read"]),
                   ("hs-show", ["decl", "--deriving", "Show"])]
-  fun isHs shape = List.exists (fn (s, _) => s = shape) hsShapes
+  (* rhc's shapes of a Bool evaluated k times with nothing asked of it,
+     held to bytes linear in k (hsBools) *)
+  val hsBoolShapes = [("hs-strict", ["strict"]), ("hs-seq", ["seq"])]
+  fun isHs shape = List.exists (fn (s, _) => s = shape) (hsShapes @ hsBoolShapes)
   val hsPaths = [("O1", "-O1"), ("O2", "-O2")]
   fun hsLevel path =
     case List.find (fn (p, _) => p = path) hsPaths of SOME (_, l) => l | NONE => raise Fail ("scale: no rhc path " ^ path)
@@ -173,6 +176,8 @@ struct
       | "hs-ix" => "decl ok " ^ i last
       | "hs-read" => "decl ok read ok"
       | "hs-show" => "decl ok C" ^ i last
+      | "hs-strict" => "True"
+      | "hs-seq" => "1"
       | _ => raise Fail ("scale: no shape " ^ shape)
     end
   (* and run with arguments, as in the REPL, whose arguments the program
@@ -205,7 +210,7 @@ struct
   fun generate (dir, shape, n) =
     let
       val (ext, gen) =
-        case List.find (fn (s, _) => s = shape) hsShapes of
+        case List.find (fn (s, _) => s = shape) (hsShapes @ hsBoolShapes) of
           SOME (_, g :: opts) => (".hs", [g, Int.toString n, "live", "--lang", "haskell"] @ opts)
         | _ => (".sml", [shape, Int.toString n, "live"])
       val prog = dir ^ "/" ^ shape ^ "-" ^ Int.toString n ^ ext
@@ -546,6 +551,42 @@ struct
       hsBoxed ()
     end
 
+  (* rhc's Bools (the haskell2010 roadmap's D42, (e)): a case of a Bool
+     evaluated with nothing asked of it, which Core to Mid once made an if
+     with the rest in both arms, so that k of them nested, as a constructor
+     of k strict Bool fields makes them when it is built (rune-generate's
+     strict) and a function that seqs k Bool arguments (seq), grew as 2^k.
+     Each is compiled at 12 and 16 on -O1 and -O2 and run; bytes linear in
+     k, a + b k with a and b at least 0, grow from 12 to 16 by 16/12 at
+     most *)
+  fun hsBools () =
+    let
+      val dir = run ^ "/scale/hs-bools"
+      val () = (rmTree dir; mkdirs dir)
+      fun at (shape, path, k) =
+        let
+          val d = dir ^ "/" ^ shape ^ "-" ^ path
+          val () = mkdirs d
+          val rbc = valOf (#2 (measure {dir = d, shape = shape, path = path, n = k, stack = NONE, limit = 900}))
+        in
+          runs {dir = d, shape = shape, n = k, rbc = rbc, stack = NONE};
+          Position.toInt (OS.FileSys.fileSize rbc)
+        end
+      fun one (shape, _) (path, _) =
+        let
+          val b12 = at (shape, path, 12)
+          val b16 = at (shape, path, 16)
+          val said = shape ^ " on " ^ path ^ ": " ^ Int.toString b12 ^ " bytes at 12, " ^ Int.toString b16 ^ " at 16"
+        in
+          if b16 * 12 <= b12 * 16 then say ("ok   " ^ said ^ "\n")
+          else fail (said ^ ", x" ^ fmt (ratio (b12, b16)) ^ ": more than linear in the Bools, which allows x"
+                     ^ fmt (16.0 / 12.0) ^ " (" ^ dir ^ ")")
+        end
+        handle Stop msg => fail msg
+    in
+      List.app (fn s => List.app (one s) hsPaths) hsBoolShapes
+    end
+
   fun command args =
     case args of
       ["scale-one", shape, "big"] => SOME (fn () => big shape)
@@ -553,6 +594,7 @@ struct
     | ["scale-smoke", shape] => SOME (fn () => smoke shape)
     | ["scale-expected"] => SOME check
     | ["scale-tags"] => SOME tags
+    | ["scale-hs-bools"] => SOME hsBools
     | _ => NONE
 
   fun job (name, args, memory, timeout, tags) =
@@ -580,7 +622,8 @@ struct
       Test.tag "covers:tests/scale/*"
         (Test.describe "scale"
            ([job ("expected", ["scale-expected"], 100, 60, checkTags),
-             job ("tags", ["scale-tags"], 2000, 1800, checkTags)]
+             job ("tags", ["scale-tags"], 2000, 1800, checkTags),
+             job ("hs-bools", ["scale-hs-bools"], 2000, 1800, checkTags)]
             @ List.map (fn shape =>
                           Test.describe shape
                             (List.map (pairJob shape) paths

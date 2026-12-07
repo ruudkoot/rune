@@ -2060,7 +2060,13 @@ datatype is declared, where the loaders would refuse the program
 and D10); and rhc's `args` at 65,537 (`--lang haskell`), whose
 constructor at position 65,536 has a field, more than rhc's tags of 16
 bits tell apart, is refused by rhc once, at that constructor (the
-haskell2010 roadmap's D42).
+haskell2010 roadmap's D42). `scale/hs-bools` holds rhc's bytecode linear
+in the `Bool`s a program evaluates and asks nothing of, each such case of
+which Core to Mid once made an `if` with the rest in both arms, nested
+k deep 2^k (D42 too): `rune-generate adt`'s `strict`, a constructor of k
+strict `Bool` fields built, and `seq`, a function that seqs k `Bool`
+arguments, compiled at 12 and 16 on `-O1` and `-O2` and run, may grow
+from 12 to 16 by 16/12 at most.
 
 A change that must leave what the compiler makes as it was -- each fix of
 the roadmap's milestones but those that change it on purpose -- holds it so
