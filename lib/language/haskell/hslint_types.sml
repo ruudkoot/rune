@@ -177,12 +177,20 @@ struct
 
   (* ---- predicates and qualified types (7) ---- *)
 
-  datatype pred = IsIn of id * ty
+  (* `IsIn (c, ts)`: the class `c` at its arguments `ts`, one for each of
+     its parameters (one in Haskell 98) *)
+  datatype pred = IsIn of id * ty list
 
-  fun predTvs ps = List.rev (List.foldl (fn (IsIn (_, t), acc) => tvsAcc (t, acc)) [] ps)
-  fun predEq (IsIn (c, t), IsIn (d, u)) = idEq (c, d) andalso same (t, u)
-  fun zonkPred (IsIn (c, t)) = IsIn (c, zonk t)
-  fun instPred ts (IsIn (c, t)) = IsIn (c, inst ts t)
+  fun predTvs ps = List.rev (List.foldl (fn (IsIn (_, ts), acc) => List.foldl tvsAcc acc ts) [] ps)
+  fun predEq (IsIn (c, ts), IsIn (d, us)) = idEq (c, d) andalso ListPair.allEq same (ts, us)
+  fun zonkPred (IsIn (c, ts)) = IsIn (c, List.map zonk ts)
+  fun instPred vs (IsIn (c, ts)) = IsIn (c, List.map (inst vs) ts)
+
+  (* the one argument of a predicate of a class of one parameter, as
+     Haskell 98's are *)
+  fun oneArg (IsIn (_, [t])) = t
+    | oneArg (IsIn ({name, ...}, ts)) =
+        raise Fail ("HsLint: the predicate of `" ^ name ^ "` has " ^ Int.toString (length ts) ^ " arguments, where one is wanted")
 
   (* a qualified type and a scheme (8): `Forall (kinds, (ps, t))`, its
      generic variables numbered in the order `quantify` met them *)
@@ -204,7 +212,7 @@ struct
         | TAp (a, b) => TAp (gen a, gen b)
         | t' => t'
     in
-      Forall (List.map tvKind vs', (List.map (fn IsIn (c, t) => IsIn (c, gen t)) ps, gen t))
+      Forall (List.map tvKind vs', (List.map (fn IsIn (c, ts) => IsIn (c, List.map gen ts)) ps, gen t))
     end
 
   fun freshInst (Forall (ks, (ps, t))) =
@@ -272,7 +280,7 @@ struct
 
   fun showTy t = showTyAt (0, t)
 
-  fun showPred (IsIn ({name, ...}, t)) = name ^ " " ^ showTyAt (2, t)
+  fun showPred (IsIn ({name, ...}, ts)) = String.concat (name :: List.map (fn t => " " ^ showTyAt (2, t)) ts)
 
   (* predicates in a canonical order: by the text *)
   fun sortStrings xs =

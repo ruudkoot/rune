@@ -221,7 +221,7 @@
    ]
   },
   "CORE_PRIM": {
-   "doc": "The primitives of Core (the haskell98 roadmap, D26): what Core can do\nthat is not a function of Core, each with its type. An argument a\nprimitive reads is evaluated, `!T`; one it may leave suspended, a\nfunction or a value it stores, is lazy. A primitive that does I/O takes\nthe state token and gives it back, so that its order is its data's.\n\nThey are Rune's primitives where Mid has one of the same name, and do\nwhat it does: `int_add` raises `Overflow` past `Int`'s range, as\n`Int.+` does, and a division by zero raises `Div`. Core to Mid lowers\neach; the Core interpreter runs each (CoreInterp).\n\n",
+   "doc": "The primitives of Core (the haskell98 roadmap, D26): what Core can do\nthat is not a function of Core, each with its type. An argument a\nprimitive reads is evaluated, `!T`; one it may leave suspended, a\nfunction or a value it stores, is lazy. A primitive that does I/O takes\nthe state token and gives it back, so that its order is its data's.\n\nThey are Rune's primitives where Mid has one of the same name, and do\nwhat it does: `int_add` raises `Overflow` past `Int`'s range, as\n`Int.+` does, `int_add_wrap` gives the sum modulo 2^63, as Mid's\n`int_add_wrap` does, and a division by zero raises `Div`. Core to Mid\nlowers each; the Core interpreter runs each (CoreInterp).\n\n",
    "page": "sig/CORE_PRIM.md",
    "members": [
     {
@@ -235,7 +235,7 @@
      "kind": "val",
      "name": "prims",
      "spec": "val prims : prim list",
-     "doc": "`prims` is every primitive, in the order of this list:\n\n- on `Int`: `int_add`, `int_sub`, `int_mul`, `int_quot`, `int_rem`,\n  `int_div`, `int_mod`, `int_neg`, and the comparisons `int_eq`,\n  `int_ne`, `int_lt`, `int_le`, `int_gt`, `int_ge`;\n- on `Integer`: the same, `integer_add` to `integer_ge`, and\n  `integer_from_int`, `integer_to_int`;\n- on `Char`: `char_ord`, `char_chr`, and `char_eq` to `char_ge`;\n- on `Double`: `double_add`, `double_sub`, `double_mul`, `double_div`,\n  `double_neg`, `double_eq` to `double_ge`, `double_from_int` and\n  `double_to_str`; then the elementary functions `double_sqrt`,\n  `double_exp`, `double_log`, `double_sin`, `double_cos`, `double_tan`,\n  `double_atan`, `double_sinh`, `double_cosh`, `double_tanh` and\n  `double_atan2`; the conversions to `Int` `double_truncate`,\n  `double_round` (to even at a half), `double_ceiling`, `double_floor`;\n  the classes `double_is_nan`, `double_is_infinite`,\n  `double_is_negative_zero`, `double_is_denormalized`;\n  `double_decode` and `double_encode`, a mantissa of 53 bits; and\n  `double_pow`;\n- on `Float`, a `Double` that binary32 represents, every result of\n  arithmetic rounded to binary32 by Mid's `real_to_single` (D23):\n  `float_add`, `float_sub`, `float_mul`, `float_div`, `float_neg`,\n  `float_eq` to `float_ge`, `float_from_int`, `float_from_double`,\n  `float_to_double`, `float_to_str`, and the functions of `Double`\n  from the elementary ones on, `float_sqrt` to `float_encode`, a\n  mantissa of 24 bits;\n- on `Str`: `str_size`, `str_byte`, `str_concat`, `str_from_char`,\n  `str_extract`, `str_eq`;\n- on `Arr a`, an array of cells each holding a value, unforced, as\n  `Ref a` does one: `arr_new`, `arr_set`, `arr_read`, `arr_get`,\n  `arr_size`;\n- I/O: `print_str`, `print_err`, `exit`; the handles of files, 0 to 2\n  standard input, output and error, `h_open`, `h_close`, `h_read`,\n  `h_write`, `h_flush`, `h_error`; `interleave`, which defers an\n  action until its value is forced (D25's one interleaving\n  primitive); `ref_new`, `ref_get`, `ref_set`, `real_world`;\n  `sel_mark`, which marks a pattern binding's selector for the\n  collector (the roadmap's D17, C: Wadler's rule);\n- exceptions: `raise`, `raise_io`, `exn_error`, `exn_io`, `exn_io_full`,\n  `exn_io_code`, `exn_io_file`, `exn_io_handle`, `exn_pattern`,\n  `exn_kind`, `exn_name`, `exn_message` and `catch`;\n- then each family's, in the order of `families`.\n\n",
+     "doc": "`prims` is every primitive, in the order of this list:\n\n- on `Int`: `int_add`, `int_sub`, `int_mul`, `int_quot`, `int_rem`,\n  `int_div`, `int_mod`, `int_neg`, and the comparisons `int_eq`,\n  `int_ne`, `int_lt`, `int_le`, `int_gt`, `int_ge`;\n- on `Int` modulo 2^63, its 63 bits in two's complement, which the\n  Prelude's `Int` is over (the haskell2010 roadmap's D21 and D22):\n  `int_add_wrap`, `int_sub_wrap`, `int_mul_wrap`, `int_quot_wrap`,\n  `int_div_wrap`, `int_neg_wrap`, `int_abs_wrap` and\n  `integer_to_int_wrap`, none raising `Overflow`; and the bits,\n  `int_andb`, `int_orb`, `int_xorb`, `int_notb`, `int_lsl`, `int_lsr`\n  and `int_asr`;\n- on `Integer`: the same, `integer_add` to `integer_ge`, and\n  `integer_from_int`, `integer_to_int`;\n- on `Char`: `char_ord`, `char_chr`, and `char_eq` to `char_ge`;\n- on `Double`: `double_add`, `double_sub`, `double_mul`, `double_div`,\n  `double_neg`, `double_eq` to `double_ge`, `double_from_int` and\n  `double_to_str`; then the elementary functions `double_sqrt`,\n  `double_exp`, `double_log`, `double_sin`, `double_cos`, `double_tan`,\n  `double_atan`, `double_sinh`, `double_cosh`, `double_tanh` and\n  `double_atan2`; the conversions to `Int` `double_truncate`,\n  `double_round` (to even at a half), `double_ceiling`, `double_floor`;\n  the classes `double_is_nan`, `double_is_infinite`,\n  `double_is_negative_zero`, `double_is_denormalized`;\n  `double_decode` and `double_encode`, a mantissa of 53 bits; and\n  `double_pow`;\n- on `Float`, a `Double` that binary32 represents, every result of\n  arithmetic rounded to binary32 by Mid's `real_to_single` (D23):\n  `float_add`, `float_sub`, `float_mul`, `float_div`, `float_neg`,\n  `float_eq` to `float_ge`, `float_from_int`, `float_from_double`,\n  `float_to_double`, `float_to_str`, and the functions of `Double`\n  from the elementary ones on, `float_sqrt` to `float_encode`, a\n  mantissa of 24 bits;\n- on `Str`: `str_size`, `str_byte`, `str_concat`, `str_from_char`,\n  `str_extract`, `str_eq`;\n- on `Arr a`, an array of cells each holding a value, unforced, as\n  `Ref a` does one: `arr_new`, `arr_set`, `arr_read`, `arr_get`,\n  `arr_size`;\n- I/O: `print_str`, `print_err`, `exit`; the handles of files, 0 to 2\n  standard input, output and error, `h_open`, `h_close`, `h_read`,\n  `h_write`, `h_flush`, `h_error`; `interleave`, which defers an\n  action until its value is forced (D25's one interleaving\n  primitive); `ref_new`, `ref_get`, `ref_set`, `real_world`;\n  `sel_mark`, which marks a pattern binding's selector for the\n  collector (the roadmap's D17, C: Wadler's rule);\n- exceptions: `raise`, `raise_io`, `exn_error`, `exn_io`, `exn_io_full`,\n  `exn_io_code`, `exn_io_file`, `exn_io_handle`, `exn_pattern`,\n  `exn_kind`, `exn_name`, `exn_message` and `catch`;\n- then each family's, in the order of `families`.\n\n",
      "page": "sig/CORE_PRIM.md#val-prims"
     },
     {
@@ -244,6 +244,20 @@
      "spec": "val find : string -> prim option",
      "doc": "`find name` is the primitive called `name`, if there is one.\n\n",
      "page": "sig/CORE_PRIM.md#val-find"
+    },
+    {
+     "kind": "val",
+     "name": "wrap",
+     "spec": "val wrap : IntInf.int -> int",
+     "doc": "`wrap i` is the Int of `i` modulo 2^63: its low bits in two's\ncomplement, as `integer_to_int_wrap` gives them.\n\n",
+     "page": "sig/CORE_PRIM.md#val-wrap"
+    },
+    {
+     "kind": "val",
+     "name": "intWrapping",
+     "spec": "val intWrapping : string -> (int * int -> int) option",
+     "doc": "`intWrapping name` is what the primitive `name` of Int modulo 2^63, or\nof its bits, gives of two Ints.\n\nThe second is ignored by a primitive of one, `int_neg_wrap`,\n`int_abs_wrap` and `int_notb`. It is what the Core interpreter runs and\nconstant folding folds, as Mid's primitives of the same names do: a\nshift's count of 63 or more, or a negative one, shifts every bit out,\nand a division by 0 raises Div. NONE for any other primitive.\n\n",
+     "page": "sig/CORE_PRIM.md#val-intwrapping"
     },
     {
      "kind": "val",
@@ -682,7 +696,7 @@
    ]
   },
   "HS_AST": {
-   "doc": "The abstract syntax of Haskell 98, the Report's chapter 10, before\nnames and fixity are resolved (the haskell98 roadmap's D28).\n\nIt keeps what the source says: a span on every node, parentheses as\nnodes, operators in flat sequences with negation as an item (fixity is\nresolved after names, D29), literals and contexts as written. Every\nnode also has an annotation that holds its own tokens, those of the\nsource that are not in a node below it, each with the trivia before\nit: comments, pragmas, white space, and the braces and semicolons of\nlayout, written or not. From the annotations `HsPrint.exact` prints a\nmodule as its file, byte for byte. A node that a tool makes has\n`noAnn`, and is printed as `HsPrint.explicit` prints it.\n\nPatterns are read relaxed and checked after, so a sequence of patterns\nwith operators, `PSeq`, holds constructor operators only, and `PJux`\nnever leaves the parser.\n\n",
+   "doc": "The abstract syntax of Haskell 98, the Report's chapter 10, before\nnames and fixity are resolved (the haskell98 roadmap's D28).\n\nIt keeps what the source says: a span on every node, parentheses as\nnodes, operators in flat sequences with negation as an item (fixity is\nresolved after names, D29), literals and contexts as written. Every\nnode also has an annotation that holds its own tokens, those of the\nsource that are not in a node below it, each with the trivia before\nit: comments, pragmas, white space, and the braces and semicolons of\nlayout, written or not. From the annotations `HsPrint.exact` prints a\nmodule as its file, byte for byte. A node that a tool makes has\n`noAnn`, and is printed as `HsPrint.explicit` prints it.\n\nPatterns are read relaxed and checked after, so a sequence of patterns\nwith operators, `PSeq`, holds constructor operators only, and `PJux`\nnever leaves the parser but as the patterns of a `\\cases` alternative.\nThe forms of the extensions a module asks for (the haskell2010\nroadmap's M19) are nodes of their own, which the renamer rewrites to\nthe Report's forms (HsRename): no stage after it sees them.\n\n",
    "page": "sig/HS_AST.md",
    "members": [
     {
@@ -765,7 +779,7 @@
     {
      "kind": "datatype",
      "name": "pat_",
-     "spec": "datatype pat_ =\n    PVar of name\n  | PWild\n  | PLit of lit\n  | PNegLit of lit\n  | PCon of name * pat list\n  | PRec of name * (name * pat) list\n  | PTuple of pat list\n  | PList of pat list\n  | PParen of pat\n  | PAs of name * pat\n  | PLazy of pat\n  | PNPlusK of name * lit\n  | PSeq of patitem list\n  | PJux of pat list",
+     "spec": "datatype pat_ =\n    PVar of name\n  | PWild\n  | PLit of lit\n  | PNegLit of lit\n  | PCon of name * pat list\n  | PRec of name * (name * pat) list\n  | PTuple of pat list\n  | PList of pat list\n  | PParen of pat\n  | PAs of name * pat\n  | PLazy of pat\n  | PNPlusK of name * lit\n  | PSeq of patitem list\n  | PJux of pat list\n  | PPun",
      "doc": "The forms of a pattern.\n\n",
      "page": "sig/HS_AST.md#type-pat_"
     },
@@ -786,7 +800,7 @@
     {
      "kind": "datatype",
      "name": "exp_",
-     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty",
+     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty\n  | ELamCase of alt list\n  | ELamCases of alt list\n  | ETupleSec of exp option list\n  | EParComp of exp * stmt list list\n  | EPostfixSec of exp * qop\n  | EPun",
      "doc": "The forms of an expression.\n\n",
      "page": "sig/HS_AST.md#type-exp_"
     },
@@ -863,7 +877,7 @@
     {
      "kind": "datatype",
      "name": "decl_",
-     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * name list * ty\n  | DData of ty option * name * name list * constr list * deriv option\n  | DNewtype of ty option * name * name list * constr * deriv option\n  | DClass of ty option * name * name * decl list option\n  | DInstance of ty option * name * ty * decl list option\n  | DDefault of ty list",
+     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * name list * ty\n  | DData of ty option * name * name list * constr list * deriv list\n  | DNewtype of ty option * name * name list * constr * deriv list\n  | DClass of ty option * name * name * decl list option\n  | DInstance of ty option * name * ty * decl list option\n  | DDefault of ty list\n  | DDeriving of strategy option * ty option * name * ty",
      "doc": "The forms of a declaration.\n\n",
      "page": "sig/HS_AST.md#type-decl_"
     },
@@ -897,9 +911,16 @@
     },
     {
      "kind": "datatype",
+     "name": "strategy",
+     "spec": "datatype strategy = Stock | Newtype | Anyclass",
+     "doc": "How a `deriving` clause or declaration derives (DerivingStrategies).\n\nBy the Report's scheme and DeriveFunctor's (`stock`), as an instance\nof no method of its own (`anyclass`), or through the newtype's\nrepresentation (`newtype`).\n\n",
+     "page": "sig/HS_AST.md#type-strategy"
+    },
+    {
+     "kind": "datatype",
      "name": "deriv",
-     "spec": "datatype deriv = Deriv of ann * bool * name list",
-     "doc": "A `deriving` clause: whether its classes are in parentheses, and\nthem.\n\n",
+     "spec": "datatype deriv = Deriv of ann * strategy option * bool * name list",
+     "doc": "A `deriving` clause: its strategy, if it names one, whether its\nclasses are in parentheses, and them.\n\n",
      "page": "sig/HS_AST.md#type-deriv"
     },
     {
@@ -1036,16 +1057,30 @@
     {
      "kind": "type",
      "name": "class",
-     "spec": "type class = {key : string, supers : string list, methods : string list, kind : HsTypes.kind, defaults : string list}",
-     "doc": "A class: its key, its direct superclasses, its methods' keys, in\norder, the kind of its variable, and the methods it gives a default.\n\nThe defaults are keys, in the methods' order: what an instance of\nanother module that leaves a method out is made of (4.3.2), so that\na default given or taken away moves the class's fingerprint.\n\n",
+     "spec": "type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,\n              defaults : string list}",
+     "doc": "A class: its key, its direct superclasses' assertions, its methods'\nkeys, in order, the kinds of its parameters, and the methods it gives\na default.\n\nA class of Haskell 98 has one parameter, and each of its superclasses'\nassertions is at it. The assertions are over the parameters, `TGen 0`\nto `TGen (n - 1)`. The defaults are keys, in the methods' order: what\nan instance of another module that leaves a method out is made of\n(4.3.2), so that a default given or taken away moves the class's\nfingerprint.\n\n",
      "page": "sig/HS_CLASSES.md#type-class"
     },
     {
      "kind": "type",
      "name": "instance",
-     "spec": "type instance = {id : string, cls : string, tycon : string, vars : int, ctx : HsTypes.pred list,\n                 derived : bool, home : string}",
-     "doc": "An instance `C (T a1 ... an)`: its identity, class, type constructor\nand the number of its head's variables.\n\nWith them, its context over `TGen 0` to `TGen (n - 1)`, whether it is\nderived, and the module that declares it.\n\n",
+     "spec": "type instance = {id : string, cls : string, tycon : string, vars : int, head : HsTypes.ty list,\n                 ctx : HsTypes.pred list, derived : bool, home : string}",
+     "doc": "An instance `C t1 ... tn`: its identity, class, type constructor,\nnumber of variables, and head over `TGen 0` to `TGen (vars - 1)`.\n\nWith them, its context over the same variables, whether it is\nderived, and the module that declares it. The type constructor is\nthat of a head of Haskell 98's shape, `C (T a1 ... ak)`, by which\n`findInstance` finds it; \"\" for a head of another shape.\n\n",
      "page": "sig/HS_CLASSES.md#type-instance"
+    },
+    {
+     "kind": "val",
+     "name": "simpleHead",
+     "spec": "val simpleHead : string * int -> HsTypes.ty list",
+     "doc": "`simpleHead (tycon, vars)` is the head of Haskell 98's shape at\n`tycon`, of `vars` variables: `[T a1 ... ak]`.\n\n",
+     "page": "sig/HS_CLASSES.md#val-simplehead"
+    },
+    {
+     "kind": "val",
+     "name": "superNames",
+     "spec": "val superNames : class -> string list",
+     "doc": "`superNames c` is the classes of `c`'s superclasses' assertions, in\norder.\n\n",
+     "page": "sig/HS_CLASSES.md#val-supernames"
     },
     {
      "kind": "type",
@@ -1149,14 +1184,14 @@
      "kind": "val",
      "name": "superPath",
      "spec": "val superPath : env * string * string -> string list option",
-     "doc": "`superPath (env, c, s)` is the classes from `c` to its superclass `s`,\n`c` first and `s` last.\n\nEach is the direct superclass of the one before; NONE where `s` is no\nsuperclass of `c`.\n\n",
+     "doc": "`superPath (env, c, s)` is the classes from `c` to its superclass `s`,\n`c` first and `s` last.\n\nEach is the direct superclass of the one before, by the classes of its\nassertions (`superNames`); NONE where `s` is no superclass of `c`.\n\n",
      "page": "sig/HS_CLASSES.md#val-superpath"
     },
     {
      "kind": "val",
      "name": "superclasses",
      "spec": "val superclasses : env * string -> string list",
-     "doc": "`superclasses (env, c)` is every superclass of `c`, through.\n\n",
+     "doc": "`superclasses (env, c)` is every superclass of `c`, through, by the\nclasses of their assertions.\n\n",
      "page": "sig/HS_CLASSES.md#val-superclasses"
     }
    ]
@@ -1186,10 +1221,17 @@
    "page": "sig/HS_DERIVE.md",
    "members": [
     {
+     "kind": "datatype",
+     "name": "shape",
+     "spec": "datatype shape = Other | Last | Apply of shape | Tuple of shape list | Result of shape",
+     "doc": "How a field's type holds the type's last parameter, for a derived\nFunctor (DeriveFunctor).\n\nNot at all (`Other`), as itself (`Last`), as the last argument of a\ntype that `fmap` maps (`Apply`), in a tuple's components (`Tuple`),\nor in a function's result (`Result`).\n\n",
+     "page": "sig/HS_DERIVE.md#type-shape"
+    },
+    {
      "kind": "type",
      "name": "constr",
-     "spec": "type constr = {name : HsAst.name, arity : int, fields : HsAst.name list, isInfix : bool,\n               fixity : HsAst.fixity * int}",
-     "doc": "A constructor of the data type, as deriving reads it.\n\nIts name, as the renamed tree has it, the number of its fields,\ntheir names for a record, whether it is declared infix\n(`isInfix`), and its fixity.\n\n",
+     "spec": "type constr = {name : HsAst.name, arity : int, fields : HsAst.name list, isInfix : bool,\n               fixity : HsAst.fixity * int, shapes : shape list}",
+     "doc": "A constructor of the data type, as deriving reads it.\n\nIts name, as the renamed tree has it, the number of its fields,\ntheir names for a record, whether it is declared infix\n(`isInfix`), its fixity, and, for Functor, how each field holds the\nlast parameter.\n\n",
      "page": "sig/HS_DERIVE.md#type-constr"
     },
     {
@@ -1961,6 +2003,13 @@
     },
     {
      "kind": "val",
+     "name": "dictTy",
+     "spec": "val dictTy : string * Core.ty list -> Core.ty",
+     "doc": "`dictTy (cls, tys)` is the type of the dictionaries of the class\n`cls` at the Core types `tys`, one for each of its parameters.\n\n",
+     "page": "sig/HS_DS_ENV.md#val-dictty"
+    },
+    {
+     "kind": "val",
      "name": "scheme",
      "spec": "val scheme : env -> HsEvidence.scheme -> Core.ty * (string * Core.kind) list",
      "doc": "`scheme env s` is the type of a value of the scheme `s` of the\nrecords, and its variables with their kinds.\n\nThe type is a forall over its variables, with their kinds, of a\nfunction of its context's dictionaries, in order, giving its type.\n\n",
@@ -2424,21 +2473,21 @@
     {
      "kind": "val",
      "name": "infer",
-     "spec": "val infer : {env : env, classKind : string -> HsTypes.kind option, decls : (string * HsAst.decl) list}\n            -> {env : env, classKinds : (string * HsTypes.kind) list, errors : (HsSource.span * string) list}",
-     "doc": "`infer {env, classKind, decls}` infers the kinds of `decls`, the\ntype-level declarations of a unit, each with its module's identity.\n\nIt gives the environment with their type constructors, the kinds of\nthe unit's classes' variables, by the class's key, and the errors.\n`classKind` gives the kind of a class of an earlier unit.\n\n",
+     "spec": "val infer : {env : env, classKind : string -> HsTypes.kind list option, decls : (string * HsAst.decl) list}\n            -> {env : env, classKinds : (string * HsTypes.kind list) list, errors : (HsSource.span * string) list}",
+     "doc": "`infer {env, classKind, decls}` infers the kinds of `decls`, the\ntype-level declarations of a unit, each with its module's identity.\n\nIt gives the environment with their type constructors, the kinds of\nthe unit's classes' parameters, by the class's key, and the errors.\n`classKind` gives the kinds of a class of an earlier unit.\n\n",
      "page": "sig/HS_KINDS.md#val-infer"
     },
     {
      "kind": "val",
      "name": "checkType",
-     "spec": "val checkType : {env : env, classKind : string -> HsTypes.kind option, vars : HsTypes.kind HsStringMap.map ref}\n                -> HsAst.ty * HsTypes.kind -> unit",
+     "spec": "val checkType : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}\n                -> HsAst.ty * HsTypes.kind -> unit",
      "doc": "`checkType {env, classKind, vars} (t, want)` checks that the type `t`\nis well kinded, of kind `want`.\n\nIts variables' kinds are in `vars`, which it extends.\n\n**Raises** `HsSource.Error` for a type ill kinded.\n\n",
      "page": "sig/HS_KINDS.md#val-checktype"
     },
     {
      "kind": "val",
      "name": "checkContext",
-     "spec": "val checkContext : {env : env, classKind : string -> HsTypes.kind option, vars : HsTypes.kind HsStringMap.map ref}\n                   -> HsAst.ty option -> unit",
+     "spec": "val checkContext : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}\n                   -> HsAst.ty option -> unit",
      "doc": "`checkContext {env, classKind, vars} ctx` checks each class\nassertion of the context `ctx`.\n\n",
      "page": "sig/HS_KINDS.md#val-checkcontext"
     },
@@ -2479,8 +2528,8 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    CycleDefaultScc\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | ForeignFunctionInterface\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | NPlusKPatterns\n  | PatternGuards\n  | RelaxedPolyRec",
-     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's; the two settings of a cycle are rhc's own options, set\nfrom the command line alone (the roadmap's D8), and a cycle's modules\nagree on them.\n\n",
+     "spec": "datatype feature =\n    BlockArguments\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ForeignFunctionInterface\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | StandaloneDeriving\n  | TraditionalRecordSyntax\n  | TupleSections",
+     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax) in both, so that only their `No` forms change\na module; the two settings of a cycle are rhc's own options, set from\nthe command line alone (the roadmap's D8), and a cycle's modules agree\non them. The extensions (the roadmap's M19) are off unless a module\nasks for them.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {
@@ -2619,14 +2668,14 @@
    ]
   },
   "HS_LAYOUT": {
-   "doc": "The layout algorithm of Haskell 98, the function `L` of the Report's\nsection 9.3, run on demand: the parser pulls one token at a time, so\nthat when it takes an implicit close, the side condition\n`parse-error(t)` of the equation for `t`, the stack of layout contexts\nis that of the point it has reached and nothing past that token has\nbeen laid out (the haskell98 roadmap's D27).\n\nThe equations and where they are kept:\n\n- `<n>` with `m = n`, `n < m`, and otherwise: a token first on its line;\n- `{n}` with `n > m`, `n > 0`, and otherwise: a token after `let`,\n  `where`, `do` or `of` that is not `{`, and the first of a module that\n  is neither `{` nor `module`; an empty block makes the next token's\n  `{n}` an `<n>`;\n- `}` with an explicit context on top, `{`, and the end of the input:\n  `advance`;\n- `t` with an implicit context on top and `parse-error(t)`:\n  `closeImplicit`, which the parser calls.\n\nIt makes two readings of the roadmap's evidence (`results/E9/readings.md`):\nR2, an explicit `}` may close an implicit block, as section 2.7 reads,\nwhere 9.3's Note 3 alone would refuse it; and R3, a block opens only\nat a column strictly greater than the enclosing one, so that a `do`\nat the column of its context is empty.\n\nThere is one stream at a time: `start` begins it, and the parser reads\nand moves it.\n\n",
+   "doc": "The layout algorithm of Haskell 98, the function `L` of the Report's\nsection 9.3, run on demand: the parser pulls one token at a time, so\nthat when it takes an implicit close, the side condition\n`parse-error(t)` of the equation for `t`, the stack of layout contexts\nis that of the point it has reached and nothing past that token has\nbeen laid out (the haskell98 roadmap's D27).\n\nThe equations and where they are kept:\n\n- `<n>` with `m = n`, `n < m`, and otherwise: a token first on its line;\n- `{n}` with `n > m`, `n > 0`, and otherwise: a token after `let`,\n  `where`, `do` or `of` that is not `{`, and the first of a module that\n  is neither `{` nor `module`; an empty block makes the next token's\n  `{n}` an `<n>`. Under LambdaCase, the `case` of `\\case` and the\n  `cases` of `\\cases` open a block too, as GHC's layout opens one;\n- `}` with an explicit context on top, `{`, and the end of the input:\n  `advance`;\n- `t` with an implicit context on top and `parse-error(t)`:\n  `closeImplicit`, which the parser calls.\n\nIt makes two readings of the roadmap's evidence (`results/E9/readings.md`):\nR2, an explicit `}` may close an implicit block, as section 2.7 reads,\nwhere 9.3's Note 3 alone would refuse it; and R3, a block opens only\nat a column strictly greater than the enclosing one, so that a `do`\nat the column of its context is empty.\n\nThere is one stream at a time: `start` begins it, and the parser reads\nand moves it.\n\n",
    "page": "sig/HS_LAYOUT.md",
    "members": [
     {
      "kind": "val",
      "name": "start",
-     "spec": "val start : string * HsToken.item vector -> unit",
-     "doc": "`start (file, tokens)` begins the stream of the tokens of the file\n`file`, laid out, and reads its first token.\n\n",
+     "spec": "val start : string * HsToken.item vector * HsLanguage.t -> unit",
+     "doc": "`start (file, tokens, language)` begins the stream of the tokens of\nthe file `file`, laid out under the module's language `language`,\nand reads its first token.\n\n",
      "page": "sig/HS_LAYOUT.md#val-start"
     },
     {
@@ -3688,8 +3737,8 @@
     {
      "kind": "type",
      "name": "pred",
-     "spec": "type pred = {cls : string, ty : ty}",
-     "doc": "A predicate, `C t`: a class, by the key of its entity, and a type.\n\n",
+     "spec": "type pred = {cls : string, tys : ty list}",
+     "doc": "A predicate, `C t1 ... tn`: a class, by the key of its entity, and its\narguments, one for each of the class's parameters (one in Haskell 98).\n\n",
      "page": "sig/HS_TYPES.md#type-pred"
     },
     {
@@ -3820,6 +3869,13 @@
     },
     {
      "kind": "val",
+     "name": "predMetas",
+     "spec": "val predMetas : pred -> meta ref list",
+     "doc": "`predMetas p` is the unsolved variables of the predicate `p`'s\narguments, each once, in order.\n\n",
+     "page": "sig/HS_TYPES.md#val-predmetas"
+    },
+    {
+     "kind": "val",
      "name": "metaId",
      "spec": "val metaId : meta ref -> int",
      "doc": "`metaId m` is the number of an unsolved variable.\n\n",
@@ -3883,6 +3939,13 @@
     },
     {
      "kind": "val",
+     "name": "mapPred",
+     "spec": "val mapPred : (ty -> ty) -> pred -> pred",
+     "doc": "`mapPred f p` is the predicate `p` with `f` applied to each of its\narguments.\n\n",
+     "page": "sig/HS_TYPES.md#val-mappred"
+    },
+    {
+     "kind": "val",
      "name": "nameOfKey",
      "spec": "val nameOfKey : string -> string",
      "doc": "`nameOfKey k` is the name of the entity of key `k`, as a message shows\nit; a built-in name is itself.\n\n",
@@ -3897,9 +3960,16 @@
     },
     {
      "kind": "val",
+     "name": "showArg",
+     "spec": "val showArg : ty -> string",
+     "doc": "`showArg t` is `t` as an argument of a predicate writes it: in\nparentheses where it is an application.\n\n",
+     "page": "sig/HS_TYPES.md#val-showarg"
+    },
+    {
+     "kind": "val",
      "name": "showPred",
      "spec": "val showPred : pred -> string",
-     "doc": "`showPred p` is the predicate `p` as a context writes it.\n\n",
+     "doc": "`showPred p` is the predicate `p` as a context writes it: an argument\nthat is an application in parentheses.\n\n",
      "page": "sig/HS_TYPES.md#val-showpred"
     },
     {

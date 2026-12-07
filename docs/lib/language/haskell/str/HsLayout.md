@@ -33,7 +33,7 @@ What each means is on [`HS_LAYOUT`](../sig/HS_LAYOUT.md); the types are this str
 | val | [`peek`](../sig/HS_LAYOUT.md#val-peek) | `int -> HsToken.token` |
 | val | [`restore`](../sig/HS_LAYOUT.md#val-restore) | `mark -> unit` |
 | val | [`save`](../sig/HS_LAYOUT.md#val-save) | `unit -> mark` |
-| val | [`start`](../sig/HS_LAYOUT.md#val-start) | `string * {column : int, first : bool, line : int, start : int, stop : int, token : HsToken.token, trivia : {kind : HsToken.trivia, start : int, stop : int} list} vector -> unit` |
+| val | [`start`](../sig/HS_LAYOUT.md#val-start) | `string * {column : int, first : bool, line : int, start : int, stop : int, token : HsToken.token, trivia : {kind : HsToken.trivia, start : int, stop : int} list} vector * HsLanguage.t -> unit` |
 | val | [`trivia`](../sig/HS_LAYOUT.md#val-trivia) | `unit -> {kind : HsToken.trivia, start : int, stop : int} list` |
 
 ---

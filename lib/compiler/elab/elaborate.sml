@@ -8,6 +8,11 @@ struct
 
   val allowPrim = ref false
   val () = CompilerState.cellRoot ("Elaborate.allowPrim", allowPrim)
+  (* the unit's build annotation allowAddress, which lets the raw-address
+     family through (docs/ffi/addresses.md, The interpreter's door): set by
+     the driver for that unit alone *)
+  val allowAddress = ref false
+  val () = CompilerState.cellRoot ("Elaborate.allowAddress", allowAddress)
 
   (* What AstLint reads beside the witnesses (elab/astlint.sml; the linting
      roadmap's D5), kept only where it will run (lintRecords, which the
@@ -1843,7 +1848,14 @@ struct
         else
           (case Prims.find name of
              NONE => err (sp, "unknown primitive '" ^ name ^ "'")
-           | SOME _ => let val ty = elabTy (env, scope, level, t) in slot := SOME ty; ty end))
+           (* the raw-address family is rhc's Core's alone, which names it in
+              Mid text: no SML program reaches it, --allow-prim or not, but
+              a unit annotated allowAddress, rhc's door for its interpreter
+              (docs/ffi/addresses.md) *)
+           | SOME _ =>
+               if Prims.address name andalso not (!allowAddress) then
+                 err (sp, "primitive '" ^ name ^ "' takes a raw address, which only rhc's Core names")
+               else let val ty = elabTy (env, scope, level, t) in slot := SOME ty; ty end))
 
   (* Section 4.11: a fn match must be exhaustive, every match irredundant. *)
   and elabMatch (env, level, scope, rules : mrule list, argTy, resTy, exhaustive : bool, sp) =

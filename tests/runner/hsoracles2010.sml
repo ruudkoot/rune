@@ -198,6 +198,84 @@ struct
                                              @ ["-O0", "-w", "-outputdir", ".ghc", "-o", "Main.ghc", hd mains],
                                       dir = dir, stdin = "", timeout = timeout, changes = cLocale})
     andalso exists (dir ^ "/Main.ghc")
+
+  (* ---- D40's switch on: CPP in GHC's oracles (M20) ---- *)
+
+  (* the oracles asked of a candidate whose CPP the switch admits: GHC's
+     three, with -XCPP; MicroHs, Hugs and nhc98 are not asked of it *)
+  val cppOracles = ["g10", "gbase", "gext"]
+
+  (* how a candidate asks for CPP: a module's LANGUAGE pragma, a module's
+     OPTIONS (-cpp, -XCPP), its suite's flags, or a module's directive
+     lines with neither of the first two; none where it does not *)
+  fun asksOf (scans : HsFilter.scan list, flags) =
+    let
+      fun option (s : HsFilter.scan) = List.exists (fn w => w = "-cpp" orelse w = "-XCPP") (#opts s)
+      fun pragma (s : HsFilter.scan) = member "CPP" (#ext s) andalso not (member "-XCPP" (#opts s))
+    in
+      List.mapPartial (fn (w, b) => if b then SOME w else NONE)
+        [("pragma", List.exists pragma scans), ("option", List.exists option scans),
+         ("flags", List.exists (fn w => w = "-cpp" orelse w = "-XCPP") flags),
+         ("lines", List.exists (fn s => #cpp s andalso not (pragma s) andalso not (option s)) scans)]
+    end
+
+  (* a text that would have GHC's cpp read a file: the filter admits none
+     (D40), and the harness looks again before GHC's cpp runs, for
+     #include and its kin at a line's start, spaces or a bird track before
+     them, any #pragma (GCC's dependency reads a file), and __has_include *)
+  fun readsFile text =
+    String.isSubstring "__has_include" text
+    orelse List.exists (fn l =>
+             let
+               val i = HsSource.skip (fn c => c = #" " orelse c = #"\t" orelse c = #">") l 0
+               val j = HsSource.skip (fn c => c = #" " orelse c = #"\t") l (i + 1)
+             in
+               i < size l andalso String.sub (l, i) = #"#"
+               andalso List.exists (fn w => HsSource.word l (w, j)) ["include", "include_next", "import", "embed", "pragma"]
+             end) (String.fields (fn c => c = #"\n") text)
+
+  (* rhc's predefined macros under GHC's cpp (M20's decision: no
+     __GLASGOW_HASKELL__, MIN_VERSION_x false), so that GHC judges the text
+     rhc reads: a header GHC's cpp reads before ghcversion.h, which keeps
+     that out by its guard and undefines every other macro GHC defines but
+     GCC's own (__ASSEMBLER__, and the __STDC ones of the C library's
+     stdc-predef.h, which GCC will not undefine quietly and no Haskell
+     program tests); with -fno-version-macros. Made once a process and an
+     oracle's directory, and held to GHC's cpp then defining nothing else *)
+  fun gccOwn n = n = "__ASSEMBLER__" orelse n = "_STDC_PREDEF_H" orelse String.isPrefix "__STDC" n
+  val guardFile = ref (NONE : (string * string) option)
+  fun cppGuard () =
+    case !guardFile of
+      SOME (key, h) => if key = HsOracles.ghc () ^ " " ^ out () then h else (guardFile := NONE; cppGuard ())
+    | NONE =>
+        let
+          val d = out () ^ "/cpp-guard-" ^ HsOracles.pid ()
+          val () = (rmTree d; mkdirs d)
+          val () = write (d ^ "/M.hs", "main = return ()\n")
+          fun defined extra =
+            let
+              val () = if exists (d ^ "/M.dm") then OS.FileSys.remove (d ^ "/M.dm") else ()
+              val log = d ^ "/log"
+              val r = HsOracles.call log {cmd = [HsOracles.ghc (), "-E", "-XCPP", "-fno-version-macros"] @ extra
+                                                @ ["-optP-dM", "M.hs", "-o", "M.dm"],
+                                          dir = d, stdin = "", timeout = 120, changes = cLocale}
+              val () = if #status r = 0 andalso exists (d ^ "/M.dm") then ()
+                       else raise Failed ("GHC's cpp does not list its macros: " ^ firstNonEmpty (log ^ ".err") ^ " (" ^ d ^ ")")
+              fun name l = hd (String.tokens (fn c => c = #" " orelse c = #"(") (String.extract (l, 8, NONE)))
+            in sort (List.mapPartial (fn l => if String.isPrefix "#define " l then SOME (name l) else NONE) (lines (read (d ^ "/M.dm")))) end
+          val ghcs = defined []
+          val h = d ^ "/rhc-macros.h"
+          val () = write (h, "/* rhc's predefined macros under GHC's cpp: GHC's undefined, ghcversion.h kept out */\n"
+                             ^ String.concat (List.map (fn n => "#undef " ^ n ^ "\n") (List.filter (fn n => not (gccOwn n)) ghcs))
+                             ^ "#define __GHCVERSION_H__\n")
+          val left = defined ["-optP-include", "-optP" ^ h]
+          val want = sort ("__GHCVERSION_H__" :: List.filter gccOwn ghcs)
+        in
+          if left = want then (guardFile := SOME (HsOracles.ghc () ^ " " ^ out (), h); h)
+          else raise Failed ("GHC's cpp under rhc's header defines " ^ String.concatWith " " left ^ ", not " ^ String.concatWith " " want)
+        end
+  fun cppFlags () = ["-XCPP", "-fno-version-macros", "-optP-include", "-optP" ^ cppGuard ()]
+
   fun mhsCheck log (dir, main, lib) =
     HsOracles.ok (HsOracles.call log {cmd = [HsOracles.mhsDir () ^ "/bin/mhs", "-i.", "-i" ^ mhsShim (), "-i" ^ HsOracles.mhsDir () ^ "/lib",
                                              "-CR" ^ mhsCache ()] @ (if lib then ["-c"] else ["-oMain.comb"]) @ [main],
@@ -281,28 +359,43 @@ struct
 
   fun safe id = String.map (fn ch => if HsSource.isWord ch orelse Char.contains ".+-" ch then ch else #"_") id
 
-  (* what E8 recorded of a candidate in an oracle: filtered, accept,
-     reject, or nothing where it did not ask *)
-  fun recorded (r, oracle) = if field r "untrusted" <> "" then "filtered" else field r oracle
+  (* what is recorded of a candidate in an oracle: E8's, filtered,
+     accept, reject, or nothing where it did not ask; with D40's switch on,
+     of a candidate E8 filtered that CPP admits, cpp-admitted.tsv's
+     (`admitted`, by id) in GHC's oracles and nothing in the others *)
+  fun recorded (admitted, r, oracle) =
+    if field r "untrusted" = "" then field r oracle
+    else if not (!cpp) then "filtered"
+    else
+      case lookup (admitted, field r "id") of
+        SOME a => if member oracle cppOracles then field a oracle else ""
+      | NONE => "filtered"
 
-  fun judgeOne (oracle, judged) (c : candidate) =
+  fun judgeOne (oracle, judged, admitted) (c : candidate) =
     let
       val id = #id c
       val r = case lookup (judged, id) of SOME r => r | NONE => raise Failed ("no record of " ^ id)
-      val want = recorded (r, oracle)
+      val want = recorded (admitted, r, oracle)
       val work = out () ^ "/" ^ oracle ^ "/judge/" ^ safe id
       val log = out () ^ "/" ^ oracle ^ "/logs/" ^ safe id
       val (seen, _) = gather c
-      val why = HsFilter.untrustedWith {cpp = !cpp} (List.map #2 seen, flagsOf c)
+      val flags = flagsOf c
+      val why = HsFilter.untrustedWith {cpp = !cpp} (List.map #2 seen, flags)
+      (* the switch on and the candidate asking for CPP: GHC's oracles
+         with -XCPP, the others not asked *)
+      val cppOn = !cpp andalso not (null (asksOf (List.map #2 seen, flags)))
       val mains = #mains c
       val asked = member oracle (perSet (#set c)) andalso (length mains = 1 orelse not (member oracle ["mhs", "nhc98"]))
+                  andalso (not cppOn orelse member oracle cppOracles)
       fun outcome got = SOME {oracle = oracle, id = id, label = labelOf oracle, got = got, want = want, passed = got = want}
                         : HsOracles.outcome option
       val result =
         if why <> "" then outcome "filtered"
         else if not asked then (if want = "" then NONE else outcome "unasked")
+        else if cppOn andalso List.exists (fn (f, _) => readsFile (HsSource.universal (read f))) seen then outcome "filtered"
         else
           let
+            val extra = if cppOn then cppFlags () else []
             val ms = prepare (c, seen, {ext = oracle = "gext", rebind = oracle = "g10"}, work)
             val mainScan = #2 (valOf (List.find (fn (f, _) => f = hd (mainsOf c)) seen))
             val ok =
@@ -310,8 +403,8 @@ struct
                 "mhs" => mhsCheck log (work, hd ms, #module mainScan <> "Main")
               | "hugs" => hugsCheck log (work, ms)
               | "nhc98" => nhcCheck log (work, hd ms)
-              | "gext" => ghcCheck log oracle (work, ms, List.filter (fn w => String.isPrefix "-X" w) (#tflags c))
-              | _ => ghcCheck log oracle (work, ms, [])
+              | "gext" => ghcCheck log oracle (work, ms, List.filter (fn w => String.isPrefix "-X" w) (#tflags c) @ extra)
+              | _ => ghcCheck log oracle (work, ms, extra)
           in outcome (if ok then "accept" else "reject") end
     in rmTree work; result end
     handle e as HsOracles.Failed _ => raise e
@@ -328,11 +421,35 @@ struct
       in
         if probe oracle then
           let val judged = byId (table "judged.tsv")
-          in HsOracles.report (oracle, "judge-" ^ set, List.mapPartial (judgeOne (oracle, judged)) cs) end
+              val admitted = if !cpp then byId (table "cpp-admitted.tsv") else []
+          in HsOracles.report (oracle, "judge-" ^ set, List.mapPartial (judgeOne (oracle, judged, admitted)) cs) end
         else ()
       end)
     handle HsOracles.Failed m => tell ("FAIL " ^ oracle ^ " judge " ^ set ^ ": " ^ m ^ "\n")
          | Bad m => tell ("FAIL " ^ oracle ^ " judge " ^ set ^ ": " ^ m ^ "\n")
+
+  (* the candidates of cpp-admitted.tsv, judged by a GHC oracle with D40's
+     switch on whatever the filter's is, held to that record: until M20
+     turns the switch, the one job that asks the oracles of them *)
+  fun judgeCpp oracle =
+    let
+      val saved = !cpp
+      fun go () =
+        let
+          val admitted = byId (table "cpp-admitted.tsv")
+          val cs = List.filter (fn (c : candidate) => isSome (lookup (admitted, #id c)) andalso HsOracles.only (#id c)) (candidates ())
+          val () = pinned cs
+        in
+          if probe oracle then
+            HsOracles.report (oracle, "judge-cpp", List.mapPartial (judgeOne (oracle, byId (table "judged.tsv"), admitted)) cs)
+          else ()
+        end
+    in
+      (cpp := true; withOut go; cpp := saved)
+      handle HsOracles.Failed m => (cpp := saved; tell ("FAIL " ^ oracle ^ " judge-cpp: " ^ m ^ "\n"))
+           | Bad m => (cpp := saved; tell ("FAIL " ^ oracle ^ " judge-cpp: " ^ m ^ "\n"))
+           | e => (cpp := saved; raise e)
+    end
 
   (* ---- The probes of the shim's limits, held to the Report ---- *)
 
@@ -522,6 +639,7 @@ struct
   fun filterTrees () =
     let
       val judged = byId (table "judged.tsv")
+      val admittedRows = byId (table "cpp-admitted.tsv")
       val cs = candidates ()
       val () = pinned cs
       val counts = ref (0, 0, 0)
@@ -530,11 +648,23 @@ struct
           val (seen, _) = gather c
           val scans = List.map #2 seen
           val why = HsFilter.untrustedWith {cpp = false} (scans, #tflags c)
-          val admitted = HsFilter.untrustedWith {cpp = true} (scans, #tflags c @ List.concat (List.map (fn f => HsFilter.cabalFlags (read f))
-                                                                                                         (if #set c = "hackage" then glob (place (#root c), ".cabal") else [])))
+          val switched = #tflags c @ List.concat (List.map (fn f => HsFilter.cabalFlags (read f))
+                                                           (if #set c = "hackage" then glob (place (#root c), ".cabal") else []))
+          val admitted = HsFilter.untrustedWith {cpp = true} (scans, switched)
           val want = case lookup (judged, #id c) of SOME r => field r "untrusted" | NONE => "?"
           val (n, inc, adm) = !counts
           val cppish = String.isSubstring "CPP" why
+          (* cpp-admitted.tsv: the candidates the switch admits, each asking
+             as its modules and flags do *)
+          val () =
+            case (cppish andalso admitted = "", lookup (admittedRows, #id c)) of
+              (true, SOME r) => need (field r "asks" = String.concatWith "," (asksOf (scans, switched)),
+                                     #id c ^ ": asks for CPP by " ^ String.concatWith "," (asksOf (scans, switched))
+                                     ^ ", where cpp-admitted.tsv says " ^ field r "asks")
+            | (true, NONE) => need (false, #id c ^ ": admitted with D40's switch on, asking by "
+                                           ^ String.concatWith "," (asksOf (scans, switched)) ^ ", and not in cpp-admitted.tsv")
+            | (false, SOME _) => need (false, #id c ^ ": in cpp-admitted.tsv, and not admitted with D40's switch on")
+            | (false, NONE) => ()
         in
           counts := (if cppish then n + 1 else n, if cppish andalso List.exists #includes scans then inc + 1 else inc,
                      if cppish andalso admitted = "" then adm + 1 else adm);
@@ -651,6 +781,31 @@ struct
       val () = need (length samples = 16 andalso distinct (ids samples), "cpp-samples.tsv is not E3's sixteen samples")
       val () = List.app (fn r => need (List.exists (fn t => String.isPrefix (field t "tree" ^ "/") (field r "path")) trees,
                                        "cpp-samples.tsv: " ^ field r "id" ^ " is in no tree of trees.tsv")) samples
+      (* the candidates D40's switch admits (M20): of those E8 kept out for
+         CPP alone, 91, how each asks for CPP, and the verdict of each GHC
+         oracle that E8 asks of its set, with -XCPP, g10's first words where
+         it refuses *)
+      val adm = table "cpp-admitted.tsv"
+      val () = need (length adm = 91 andalso distinct (ids adm), "cpp-admitted.tsv is not 91 candidates, each once")
+      val () = List.app (fn r =>
+                 let val id = field r "id"
+                     val asks = String.fields (fn c => c = #",") (field r "asks")
+                 in
+                   need (case (lookup (byId cands, id), lookup (jd, id)) of
+                           (SOME c, SOME j) => field c "set" = field r "set" andalso field j "untrusted" = "CPP"
+                         | _ => false,
+                         "cpp-admitted.tsv: " ^ id ^ " is not a candidate of its set that E8 kept out for CPP alone");
+                   need (List.all (fn w => member w ["pragma", "option", "flags", "lines"]) asks andalso distinct asks,
+                         "cpp-admitted.tsv: " ^ id ^ " asks " ^ field r "asks");
+                   List.app (fn o' => need (if member o' (perSet (field r "set")) then member (field r o') ["accept", "reject"]
+                                            else field r o' = "",
+                                            "cpp-admitted.tsv: " ^ id ^ ": " ^ o' ^ " says " ^ field r o'))
+                            cppOracles;
+                   need ((field r "g10" = "reject") = (field r "why_g10" <> ""), "cpp-admitted.tsv: " ^ id ^ ": why_g10 is g10's refusal's, and only its")
+                 end) adm
+      val admBySet = List.map (fn s => (s, count (fn r => field r "set" = s) adm)) ["ghc-h2010", "h98-accept", "h98-corpus", "mhs-tests", "nofib-2025"]
+      val () = need (admBySet = [("ghc-h2010", 1), ("h98-accept", 37), ("h98-corpus", 5), ("mhs-tests", 1), ("nofib-2025", 47)],
+                     "cpp-admitted.tsv's sets are not the filter's: ghc-h2010 1, h98-accept 37, h98-corpus 5, mhs-tests 1, nofib-2025 47")
       (* the survey: a row a program of the run tier; vendored, the new 2010
          programs (g10, right, at most 1 s, not nofib's), under the LICENSE
          it names, the nearest above each of its files *)
@@ -677,7 +832,7 @@ struct
       (* nothing lands here but this data, the probes and the vendored
          programs with their notices *)
       val own = ["README.md", "trees.tsv", "candidates.tsv", "judged.tsv", "accept.tsv", "reject.tsv", "run.tsv", "filtered.tsv",
-                 "extcorpus.tsv", "limits.tsv", "licences.tsv", "hackage.tsv", "cpp-samples.tsv", "cppcheck.sml"]
+                 "extcorpus.tsv", "limits.tsv", "licences.tsv", "hackage.tsv", "cpp-samples.tsv", "cppcheck.sml", "cpp-admitted.tsv"]
                 @ List.map (fn n => "limits/" ^ n ^ ".hs") probeNames
       val () = List.app (fn p => let val r = relative (data (), p)
                                  in need (member r own orelse member r expected,
@@ -695,8 +850,16 @@ struct
     let
       val ls = List.filter owns (Expectations.read (HsOracles.oraclesFile ()))
       val judged = table "judged.tsv"
+      val admitted = byId (table "cpp-admitted.tsv")
       val runs = table "run.tsv"
       val limits = table "limits.tsv"
+      (* what is recorded of a candidate in an oracle: E8's, and with the
+         switch off cpp-admitted.tsv's too, which judge-cpp holds it to *)
+      fun records (r, o') =
+        List.filter (fn v => v <> "")
+          (recorded (admitted, r, o') :: (if not (!cpp) andalso member o' cppOracles
+                                          then case lookup (admitted, field r "id") of SOME a => [field a o'] | NONE => []
+                                          else []))
       (* what E8 recorded of a probe in an oracle: its verdict, or output
          where it ran and printed other than the Report says *)
       fun probeRecord (r, o') =
@@ -712,9 +875,9 @@ struct
         | SOME "h10run" => List.mapPartial (fn r => if field r "variant" = #way l andalso Expectations.glob (#path l, field r "id")
                                                     then SOME (if field r "build" = "fail" then "fail"
                                                                else "ok/" ^ field r "rc" ^ "/" ^ field r "out") else NONE) runs
-        | SOME x => List.mapPartial (fn r => if member (#way l) oracles andalso labelOf (#way l) = x
-                                                andalso Expectations.glob (#path l, field r "id") andalso recorded (r, #way l) <> ""
-                                             then SOME (recorded (r, #way l)) else NONE) judged
+        | SOME x => List.concat (List.mapPartial (fn r => if member (#way l) oracles andalso labelOf (#way l) = x
+                                                             andalso Expectations.glob (#path l, field r "id")
+                                                          then SOME (records (r, #way l)) else NONE) judged)
         | NONE => []
       val () = List.app (fn l =>
                  let val hs = hits l
@@ -899,11 +1062,15 @@ struct
                    "x = " ^ CharVector.tabulate (8, fn _ => #" ") ^ "\nimport A")
     in finish "the 2010 filter on planted text" end
 
-  (* a fake GHC: it keeps a copy of every file it is given and accepts it,
-     and a build makes a Main.ghc that prints hello *)
+  (* a fake GHC: it keeps a copy of every file it is given and its
+     arguments, and accepts it; a build makes a Main.ghc that prints hello;
+     its cpp's macros are __GLASGOW_HASKELL__, and none under rhc's header *)
   fun fakeGhc seenDir =
     "#!/bin/sh\nfor a; do last=$a; done\n"
+    ^ "case \" $* \" in *\" -optP-dM \"*) case \" $* \" in *\" -optP-include \"*) echo '#define __GHCVERSION_H__ ' > M.dm;;"
+    ^ " *) echo '#define __GLASGOW_HASKELL__ 904' > M.dm;; esac; exit 0;; esac\n"
     ^ "case \" $* \" in *\" -o Main.ghc \"*) printf '#!/bin/sh\\necho hello\\n' > Main.ghc; chmod +x Main.ghc; exit 0;; esac\n"
+    ^ "echo \"$*\" >> " ^ quote (seenDir ^ "/args") ^ "\n"
     ^ "cat \"$last\" >> " ^ quote (seenDir ^ "/seen") ^ "\nexit 0\n"
 
   fun faults () =
@@ -921,6 +1088,8 @@ struct
                   ("N", "{-# ANN module \"evil\" #-}\nmain = print 4 -- ANNOTATED\n")]
       val () = write (hk ^ "/p-1/C.hs", "{-# LANGUAGE CPP #-}\n#if 1\n#endif\nmodule C where -- CABAL\n")
       val () = write (hk ^ "/p-1/p.cabal", "library\n  cpp-options: -include evil.h\n")
+      val admittedHeader = "id\tset\tasks\tg10\tgbase\tgext\twhy_g10\n"
+      val () = write (dataDir ^ "/cpp-admitted.tsv", admittedHeader)
       val () = write (dataDir ^ "/trees.tsv", "tree\tupstream\tcommit\tlicence\tsets\nghc\t-\t-\t-\tghc-h2010\nhackage\t-\t-\t-\thackage\n")
       val () = write (dataDir ^ "/candidates.tsv",
                       "id\tset\troot\tmain\texpect\texpect_src\ttflags\targs\tstdin\tstdout\tparent\n"
@@ -993,6 +1162,34 @@ struct
       val () = saw ("CPP without #include, the switch on", said, "FAIL gbase hackage/p-1/library::h10: accept, where E8 recorded filtered")
       val (_, seen) = job ([fn () => judge ("gbase", "hackage")], false)
       val () = not' ("CPP without #include, the switch off", seen, "CABAL")
+      (* the switch on: a candidate CPP admits reaches GHC's oracles with
+         -XCPP under rhc's macros, held to cpp-admitted.tsv; one whose text
+         would have GHC's cpp read a file reaches none; judge-cpp asks of
+         cpp-admitted.tsv's whatever the switch *)
+      val () = write (x ^ "/C.hs", "{-# LANGUAGE CPP #-}\n#if 1\n#endif\nmain = print 5 -- CPPED\n")
+      val () = write (x ^ "/J.hs", "{-# LANGUAGE CPP #-}\n#include_next <stdio.h>\nmain = print 6 -- NEXT\n")
+      val () = write (dataDir ^ "/candidates.tsv",
+                      "id\tset\troot\tmain\texpect\texpect_src\ttflags\targs\tstdin\tstdout\tparent\n"
+                      ^ String.concat (List.map (fn n => "x/" ^ n ^ "\tghc-h2010\tghc/testsuite/tests/x\t" ^ n ^ ".hs\tcompile\t\t\t\t\t\t-\n")
+                                                ["A", "C", "J"]))
+      val () = judged ([("x/A", "ghc-h2010", "", "accept"), ("x/C", "ghc-h2010", "CPP", ""), ("x/J", "ghc-h2010", "CPP", "")], "-")
+      val () = write (dataDir ^ "/cpp-admitted.tsv", admittedHeader ^ "x/C\tghc-h2010\tpragma\taccept\taccept\taccept\t\n")
+      fun args () = read (d ^ "/seen-" ^ Int.toString (!counter) ^ "/args")
+      val (said, seen) = job ([fn () => judge ("gbase", "ghc-h2010")], true)
+      val () = saw ("CPP admitted reaches the oracle", seen, "CPPED")
+      val () = saw ("CPP admitted reaches the oracle with -XCPP", args (), "-XCPP -fno-version-macros -optP-include")
+      val () = saw ("CPP admitted reaches the oracle under rhc's macros", args (), "/rhc-macros.h")
+      val () = not' ("#include_next is kept from the oracle", seen, "NEXT")
+      val () = saw ("the switch on, the record agreeing", said, "PASS gbase judge-ghc-h2010: 3 outcomes")
+      val (said, seen) = job ([fn () => judge ("gbase", "ghc-h2010")], false)
+      val () = not' ("CPP admitted, the switch off", seen, "CPPED")
+      val () = not' ("CPP admitted, the switch off", said, "FAIL")
+      val (said, seen) = job ([fn () => judgeCpp "gbase"], false)
+      val () = saw ("judge-cpp, the switch off", seen, "CPPED")
+      val () = saw ("judge-cpp, the switch off", said, "PASS gbase judge-cpp: 1 outcomes")
+      val () = write (dataDir ^ "/cpp-admitted.tsv", admittedHeader ^ "x/C\tghc-h2010\tpragma\taccept\treject\taccept\t\n")
+      val (said, _) = job ([fn () => judgeCpp "gbase"], false)
+      val () = saw ("judge-cpp held to its record", said, "FAIL gbase x/C::h10: accept, where E8 recorded reject")
     in finish "the 2010 harness on a fake oracle" end
     handle e => (need (false, exnText e); finish "the 2010 harness on a fake oracle")
 
@@ -1016,13 +1213,17 @@ struct
       val judges = List.map (fn s => Test.requires [capabilityOf s] (job ("judge-" ^ s, ["hs-oracle2010", "judge", oracle, s], deps, 14400, 2000)))
                             judgeSets
       val probeJobs = if oracle = "gext" then [] else [job ("probes", ["hs-oracle2010", "probes", oracle], deps, 3600, 2000)]
+      val cppJobs = if member oracle cppOracles
+                    then [Test.requires ["hs2010-corpus", "hs-corpus"] (job ("judge-cpp", ["hs-oracle2010", "judge-cpp", oracle], deps, 3600, 2000))]
+                    else []
       val runJobs = if member oracle ["g10", "gbase"] then [Test.requires ["hs2010-corpus"] (job ("run", ["hs-oracle2010", "run", oracle], deps, 14400, 2000))]
                     else []
-      val names = List.map (fn s => "judge-" ^ s) judgeSets @ (if oracle = "gext" then [] else ["probes"])
+      val names = List.map (fn s => "judge-" ^ s) judgeSets @ (if member oracle cppOracles then ["judge-cpp"] else [])
+                  @ (if oracle = "gext" then [] else ["probes"])
                   @ (if member oracle ["g10", "gbase"] then ["run"] else [])
     in
       Test.requires [oracleCapability oracle]
-        (Test.describe oracle (judges @ probeJobs @ runJobs
+        (Test.describe oracle (judges @ cppJobs @ probeJobs @ runJobs
                                @ [job ("@stale", ["hs-oracle2010", "stale", oracle], List.map (fn n => "hs-oracles2010/" ^ oracle ^ "/" ^ n) names,
                                        300, 100)]))
     end
@@ -1054,6 +1255,7 @@ struct
   fun command ["hs-oracle2010", "ghc-shim"] = SOME ghcShim
     | command ["hs-oracle2010", "mhs-cache"] = SOME mhsCacheJob
     | command ["hs-oracle2010", "judge", oracle, set] = SOME (fn () => judge (oracle, set))
+    | command ["hs-oracle2010", "judge-cpp", oracle] = SOME (fn () => judgeCpp oracle)
     | command ["hs-oracle2010", "probes", oracle] = SOME (fn () => probes oracle)
     | command ["hs-oracle2010", "run", oracle] = SOME (fn () => runTier oracle)
     | command ["hs-oracle2010", "stale", oracle] = SOME (fn () => stale oracle)

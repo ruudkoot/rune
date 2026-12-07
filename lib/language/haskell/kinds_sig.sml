@@ -33,10 +33,10 @@ sig
      type-level declarations of a unit, each with its module's identity.
 
      It gives the environment with their type constructors, the kinds of
-     the unit's classes' variables, by the class's key, and the errors.
-     `classKind` gives the kind of a class of an earlier unit. *)
-  val infer : {env : env, classKind : string -> HsTypes.kind option, decls : (string * HsAst.decl) list}
-              -> {env : env, classKinds : (string * HsTypes.kind) list, errors : (HsSource.span * string) list}
+     the unit's classes' parameters, by the class's key, and the errors.
+     `classKind` gives the kinds of a class of an earlier unit. *)
+  val infer : {env : env, classKind : string -> HsTypes.kind list option, decls : (string * HsAst.decl) list}
+              -> {env : env, classKinds : (string * HsTypes.kind list) list, errors : (HsSource.span * string) list}
 
   (* `checkType {env, classKind, vars} (t, want)` checks that the type `t`
      is well kinded, of kind `want`.
@@ -44,12 +44,12 @@ sig
      Its variables' kinds are in `vars`, which it extends.
 
      Raises: `HsSource.Error` for a type ill kinded. *)
-  val checkType : {env : env, classKind : string -> HsTypes.kind option, vars : HsTypes.kind HsStringMap.map ref}
+  val checkType : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}
                   -> HsAst.ty * HsTypes.kind -> unit
 
   (* `checkContext {env, classKind, vars} ctx` checks each class
      assertion of the context `ctx`. *)
-  val checkContext : {env : env, classKind : string -> HsTypes.kind option, vars : HsTypes.kind HsStringMap.map ref}
+  val checkContext : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}
                      -> HsAst.ty option -> unit
 
   (* `convert (env, var) t` is the type `t` as the checker's, its

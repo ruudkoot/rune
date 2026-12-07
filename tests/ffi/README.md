@@ -16,6 +16,16 @@ compiled with `--allow-prim`, roots a closure that raises with no trusted
 wrapper: the runtime checks expect it to end as an uncaught exception "in a
 foreign callback", printing nothing (G09).
 
+`address.mid` and `address-null.mid` are Mid, as rhc writes it, since the
+elaborator refuses the raw-address family to SML (D29,
+[raw addresses](../../docs/ffi/addresses.md)): each carries the SML it was
+printed from. `address.mid` peeks and pokes an allocation's address at each
+type code, calls by address (a callback by its thunk's address, a function
+pointer C returns, `abs` by its symbol's address), and expects
+`Runtime.save` refused once an address primitive ran; `address-null.mid`
+peeks in the null page, which the runtime checks expect to stop the program
+with status 2, printing nothing.
+
 `win32_oracle.c` checks actual Windows creation-time callbacks, synchronous
 nested sends, UTF-16 titles, resource/timer cleanup and destruction on both
 Windows widths. It creates a hidden window; it does not replace interactive

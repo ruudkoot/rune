@@ -459,6 +459,17 @@ enum Prim {
   PRIM_int_lsl = 453,
   PRIM_int_lsr = 454,
   PRIM_int_asr = 455,
+  PRIM_address_peek_int = 456,
+  PRIM_address_peek_word64 = 457,
+  PRIM_address_peek_real = 458,
+  PRIM_address_poke_int = 459,
+  PRIM_address_poke_word64 = 460,
+  PRIM_address_poke_real = 461,
+  PRIM_address_peek_bytes = 462,
+  PRIM_address_poke_bytes = 463,
+  PRIM_address_of = 464,
+  PRIM_address_adopt = 465,
+  PRIM_address_call = 466,
   PRIM__COUNT
 };
 
@@ -919,6 +930,17 @@ static const char *const prim_names[] = {
   "int_lsl",
   "int_lsr",
   "int_asr",
+  "address_peek_int",
+  "address_peek_word64",
+  "address_peek_real",
+  "address_poke_int",
+  "address_poke_word64",
+  "address_poke_real",
+  "address_peek_bytes",
+  "address_poke_bytes",
+  "address_of",
+  "address_adopt",
+  "address_call",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1377,6 +1399,17 @@ static const unsigned char prim_arity[] = {
   1,
   2,
   2,
+  2,
+  2,
+  2,
+  2,
+  3,
+  3,
+  3,
+  2,
+  2,
+  1,
+  1,
   2,
 };
 
@@ -1840,6 +1873,17 @@ static const unsigned char prim_result[] = {
   1,
   1,
   1,
+  1,
+  10,
+  3,
+  8,
+  8,
+  8,
+  6,
+  8,
+  10,
+  10,
+  0,
 };
 
 #define RUNE_PRIM_LIST(X) \
@@ -2298,6 +2342,17 @@ static const unsigned char prim_result[] = {
   X(int_notb) \
   X(int_lsl) \
   X(int_lsr) \
-  X(int_asr)
+  X(int_asr) \
+  X(address_peek_int) \
+  X(address_peek_word64) \
+  X(address_peek_real) \
+  X(address_poke_int) \
+  X(address_poke_word64) \
+  X(address_poke_real) \
+  X(address_peek_bytes) \
+  X(address_poke_bytes) \
+  X(address_of) \
+  X(address_adopt) \
+  X(address_call)
 
 #endif

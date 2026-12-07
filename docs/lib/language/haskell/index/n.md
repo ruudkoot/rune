@@ -4,6 +4,7 @@
 
 - `Name` (con): [HS_AST](../sig/HS_AST.md#con-name), [HS_USAGE](../sig/HS_USAGE.md#con-name)
 - `name` (type): [HS_AST](../sig/HS_AST.md#type-name), [HS_HEADER](../sig/HS_HEADER.md#type-name)
+- `NamedFieldPuns` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-namedfieldpuns)
 - `nameOf` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-nameof)
 - `nameOfKey` (val): [HS_TYPES](../sig/HS_TYPES.md#val-nameofkey)
 - `names` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-names)
@@ -12,7 +13,7 @@
 - `newMeta` (val): [HS_TYPES](../sig/HS_TYPES.md#val-newmeta)
 - `NewS` (con): [HS_DS_CORE](../sig/HS_DS_CORE.md#con-news)
 - `NEWTYPE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-newtype)
-- `Newtype` (con): [CORE](../sig/CORE.md#con-newtype)
+- `Newtype` (con): [CORE](../sig/CORE.md#con-newtype), [HS_AST](../sig/HS_AST.md#con-newtype)
 - `noAnn` (val): [HS_AST](../sig/HS_AST.md#val-noann)
 - `node` (val): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#val-node)
 - `noSpan` (val): [HS_SOURCE](../sig/HS_SOURCE.md#val-nospan)

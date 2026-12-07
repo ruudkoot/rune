@@ -64,6 +64,7 @@ struct
     | A.PNPlusK (v, k) => line (a, "PNPlusK " ^ nameText v, fn () => lit k)
     | A.PSeq items => line (a, "PSeq", fn () => List.app (fn A.PA p => pat p | A.PO q => qop q) items)
     | A.PJux ps => line (a, "PJux", fn () => List.app pat ps)
+    | A.PPun => leafLine (a, "PPun")
 
   fun exp (A.E (a, x)) =
     case x of
@@ -89,6 +90,14 @@ struct
     | A.ERecCon (c, fs) => line (a, "ERecCon " ^ nameText c, fn () => fields fs)
     | A.ERecUpd (e, fs) => line (a, "ERecUpd", fn () => (exp e; fields fs))
     | A.ESig (e, c, t) => line (a, "ESig", fn () => (exp e; context c; ty t))
+    | A.ELamCase alts => line (a, "ELamCase", fn () => List.app alt alts)
+    | A.ELamCases alts => line (a, "ELamCases", fn () => List.app alt alts)
+    | A.ETupleSec cs =>
+        line (a, "ETupleSec", fn () => List.app (fn SOME e => exp e | NONE => leafLine (A.noAnn, "missing")) cs)
+    | A.EParComp (e, bs) =>
+        line (a, "EParComp", fn () => (exp e; List.app (fn qs => line (A.noAnn, "branch", fn () => List.app stmt qs)) bs))
+    | A.EPostfixSec (e, q) => line (a, "EPostfixSec", fn () => (exp e; qop q))
+    | A.EPun => leafLine (a, "EPun")
 
   and fields fs = List.app (fn (f, e) => line (A.noAnn, "field " ^ nameText f, fn () => exp e)) fs
 
@@ -125,9 +134,15 @@ struct
           List.app (fn A.Field (fa, vs, b, t) =>
                       line (fa, "Field " ^ String.concatWith " " (List.map nameText vs), fn () => strict (b, t))) fs)
 
-  and deriving NONE = ()
-    | deriving (SOME (A.Deriv (a, paren, cs))) =
-        leafLine (a, "Deriv" ^ (if paren then " (" else " ") ^ String.concatWith " " (List.map nameText cs) ^ (if paren then ")" else ""))
+  and strategyText NONE = ""
+    | strategyText (SOME A.Stock) = " stock"
+    | strategyText (SOME A.Anyclass) = " anyclass"
+    | strategyText (SOME A.Newtype) = " newtype"
+
+  and deriving ds =
+    List.app (fn A.Deriv (a, st, paren, cs) =>
+                leafLine (a, "Deriv" ^ strategyText st ^ (if paren then " (" else " ") ^ String.concatWith " " (List.map nameText cs)
+                             ^ (if paren then ")" else ""))) ds
 
   and simple (c, vs) = String.concatWith " " (List.map nameText (c :: vs))
 
@@ -149,6 +164,7 @@ struct
     | A.DInstance (cx, c, t, b) =>
         line (a, "DInstance " ^ nameText c, fn () => (context cx; ty t; opt ("where", fn ds => List.app decl ds, b)))
     | A.DDefault ts => line (a, "DDefault", fn () => List.app ty ts)
+    | A.DDeriving (st, cx, c, t) => line (a, "DDeriving" ^ strategyText st ^ " " ^ nameText c, fn () => (context cx; ty t))
 
   fun entity (A.Ent (a, x)) =
     case x of

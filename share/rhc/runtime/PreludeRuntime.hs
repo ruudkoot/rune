@@ -23,12 +23,13 @@ module PreludeRuntime (
     Str, Ref, Arr,
 
     -- Core's primitives that the library names outside this module
-    int_add, int_sub, int_mul, int_quot, int_rem, int_div, int_mod, int_neg,
+    int_add_wrap, int_sub_wrap, int_mul_wrap, int_quot_wrap, int_rem,
+    int_div_wrap, int_mod, int_neg_wrap, int_abs_wrap,
     int_eq, int_ne, int_lt, int_le, int_gt, int_ge,
     integer_add, integer_sub, integer_mul, integer_quot, integer_rem,
     integer_div, integer_mod, integer_neg,
     integer_eq, integer_ne, integer_lt, integer_le, integer_gt, integer_ge,
-    integer_from_int, integer_to_int, char_ord, char_chr,
+    integer_from_int, integer_to_int_wrap, char_ord, char_chr,
     double_add, double_sub, double_mul, double_div, double_neg,
     double_eq, double_ne, double_lt, double_le, double_gt, double_ge,
     double_sqrt, double_exp, double_log, double_sin, double_cos, double_tan,
@@ -82,11 +83,13 @@ data Arr a
 
 -- ---- Core's primitives (CorePrim) ----
 
--- Int: Mid's int, 63 bits, on the checked primitives (D22): past Int's
--- range an arithmetic raises Overflow, a division by 0 Div
-int_add, int_sub, int_mul, int_quot, int_rem, int_div, int_mod
+-- Int: Mid's int, 63 bits, its arithmetic modulo 2^63 (the haskell2010
+-- roadmap's D21: Mid's wrapping primitives), a division by 0 Div
+int_add_wrap, int_sub_wrap, int_mul_wrap, int_quot_wrap, int_rem,
+ int_div_wrap, int_mod
                   :: Int -> Int -> Int
-int_neg           :: Int -> Int
+int_neg_wrap, int_abs_wrap
+                  :: Int -> Int
 int_eq, int_ne, int_lt, int_le, int_gt, int_ge
                   :: Int -> Int -> Bool
 
@@ -98,7 +101,7 @@ integer_neg       :: Integer -> Integer
 integer_eq, integer_ne, integer_lt, integer_le, integer_gt, integer_ge
                   :: Integer -> Integer -> Bool
 integer_from_int  :: Int -> Integer
-integer_to_int    :: Integer -> Int
+integer_to_int_wrap :: Integer -> Int
 
 -- Char: a code point, 0 to 0x10FFFF (D21)
 char_ord          :: Char -> Int

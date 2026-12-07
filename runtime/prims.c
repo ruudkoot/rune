@@ -2388,7 +2388,7 @@ static void free_array(char **a) {
    is a second VM handed this one's state (runtime/image.c), which is written
    while the argument is still on the stack. */
 static int p_posix_fork(VM *vm) {
-    if (foreign_live(vm->foreign)) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
+    if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
     fflush(stdout);
     fflush(stderr);
     if (vm->gc_log) fflush(vm->gc_log);
@@ -3693,6 +3693,7 @@ static int p_pty_close(VM *vm) {
 }
 
 #include "foreign_prim.h"
+#include "address_prim.h"
 
 const PrimFn prim_table[PRIM__COUNT] = {
     RUNE_PRIM_LIST(PRIM_ENTRY)

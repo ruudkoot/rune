@@ -43,6 +43,7 @@ struct
     | PNPlusK of name * lit
     | PSeq of patitem list
     | PJux of pat list
+    | PPun
   and patitem = PA of pat | PO of qop
 
   datatype exp = E of ann * exp_
@@ -67,6 +68,12 @@ struct
     | ERecCon of name * (name * exp) list
     | ERecUpd of exp * (name * exp) list
     | ESig of exp * ty option * ty
+    | ELamCase of alt list
+    | ELamCases of alt list
+    | ETupleSec of exp option list
+    | EParComp of exp * stmt list list
+    | EPostfixSec of exp * qop
+    | EPun
   and expitem = EA of exp | EO of qop | ENeg
   and stmt = S of ann * stmt_
   and stmt_ =
@@ -91,11 +98,12 @@ struct
     | DFun of funlhs * rhs
     | DPat of pat * rhs
     | DType of name * name list * ty
-    | DData of ty option * name * name list * constr list * deriv option
-    | DNewtype of ty option * name * name list * constr * deriv option
+    | DData of ty option * name * name list * constr list * deriv list
+    | DNewtype of ty option * name * name list * constr * deriv list
     | DClass of ty option * name * name * decl list option
     | DInstance of ty option * name * ty * decl list option
     | DDefault of ty list
+    | DDeriving of strategy option * ty option * name * ty
   and fixity = Infix | Infixl | Infixr
   and constr = C of ann * constr_
   and constr_ =
@@ -103,7 +111,8 @@ struct
     | CInfix of (bool * ty) * name * (bool * ty)
     | CRec of name * field list
   and field = Field of ann * name list * bool * ty
-  and deriv = Deriv of ann * bool * name list
+  and strategy = Stock | Newtype | Anyclass
+  and deriv = Deriv of ann * strategy option * bool * name list
 
   datatype entity = Ent of ann * entity_
   and entity_ =

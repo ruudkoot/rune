@@ -32,19 +32,37 @@ sig
   (* A rule a stage of rhc tests, which a module's language has or not.
 
      Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
-     Haskell 98's; the two settings of a cycle are rhc's own options, set
-     from the command line alone (the roadmap's D8), and a cycle's modules
-     agree on them. *)
+     Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
+     TraditionalRecordSyntax) in both, so that only their `No` forms change
+     a module; the two settings of a cycle are rhc's own options, set from
+     the command line alone (the roadmap's D8), and a cycle's modules agree
+     on them. The extensions (the roadmap's M19) are off unless a module
+     asks for them. *)
   datatype feature =
-      CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
+      BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
+    | CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
+    | DatatypeContexts           (* a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one *)
+    | DeriveAnyClass             (* `deriving` of a class chapter 11 does not name, as an instance of no method *)
+    | DeriveFunctor              (* `deriving Functor`, `fmap` over a type's last parameter *)
+    | DerivingStrategies         (* `deriving stock`, `anyclass` or `newtype`, and several `deriving` clauses *)
     | DoAndIfThenElse            (* `then` and `else` after a semicolon (2010's 3.14) *)
     | EmptyDataDecls             (* a data declaration without constructors (2010's 4.2.1) *)
+    | EmptyDataDeriving          (* Eq, Ord, Read and Show derived for a type without constructors *)
     | ForeignFunctionInterface   (* `foreign` declarations (2010's chapter 8) *)
+    | GADTSyntax                 (* `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's *)
     | GreatestFixpointNames      (* a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
+    | ImportQualifiedPost        (* `import M qualified`, the import `import qualified M` is *)
+    | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
+    | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
+    | ParallelListComp           (* `[e | qs1 | qs2]`, the branches' bindings zipped *)
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
+    | PostfixOperators           (* a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` *)
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
+    | StandaloneDeriving         (* `deriving instance cx => C t`, a derived instance apart from its type *)
+    | TraditionalRecordSyntax    (* records' syntax (2010's 3.15, 4.2.1); its No form refuses it *)
+    | TupleSections              (* `(, e)` and `(e1, , e3)`, a tuple with components missing as a function *)
 
   (* A step of a setting: a feature turned on, or off. *)
   datatype step =

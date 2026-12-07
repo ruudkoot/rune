@@ -477,6 +477,15 @@ struct
                end)
             @ ["  ])",
                "  fun removable name = StringMap.member (removables, name)",
+               "  (* the raw-address family (PrimIsa.addressGroup; docs/ffi/addresses.md),",
+               "     which the elaborator refuses to every SML program *)",
+               "  val addresses = StringMap.fromList (List.map (fn n => (n, ())) ["]
+            @ (let
+                 val names = List.map #name (List.filter (fn (p : primitive) => #group p = PrimIsa.addressGroup) prims)
+                 val n = List.length names
+               in List.tabulate (n, fn k => "    \"" ^ List.nth (names, k) ^ "\"" ^ (if k = n - 1 then "" else ",")) end)
+            @ ["  ])",
+               "  fun address name = StringMap.member (addresses, name)",
                "  (* what each primitive takes and gives, from the type of its",
                "     description (PrimTys): Low.rep's codes (docs/bytecode.md, The",
                "     representations), 0 where the type says nothing; by its number",

@@ -98,12 +98,29 @@ struct
 
   (* ---- patterns ---- *)
 
+  (* the end of the spans of the names the renamer makes: past the
+     module's text (madeName, below) *)
+  val madeStop = ref 0
+
+  (* An occurrence of a name the renamer makes, at a span of its own: from
+     the start of the node it comes of to past the end of the text, so that
+     the evidence the checker keeps by span (HsEvidence) is apart for each
+     occurrence, as it is for a user's names. *)
+  fun madeName (a : A.ann, n) =
+    let val {file, start, ...} = #span a
+    in madeStop := !madeStop + 1; A.Name ({span = {file = file, start = start, stop = !madeStop}, toks = []}, A.qname ("", n)) end
+
+  (* a field's name as the variable a pun binds or names, unqualified
+     (NamedFieldPuns: `C {M.f}` binds `f`), at a span of its own, the
+     field's being the field's *)
+  fun punned (A.Name (a, {name, ...})) = madeName (a, name)
+
   (* the variables a pattern binds, in order *)
   fun binders (A.P (_, x)) =
     case x of
       A.PVar v => [v]
     | A.PCon (_, ps) => List.concat (List.map binders ps)
-    | A.PRec (_, fs) => List.concat (List.map (fn (_, p) => binders p) fs)
+    | A.PRec (_, fs) => List.concat (List.map (fn (f, A.P (_, A.PPun)) => [punned f] | (_, p) => binders p) fs)
     | A.PTuple ps => List.concat (List.map binders ps)
     | A.PList ps => List.concat (List.map binders ps)
     | A.PParen p => binders p
@@ -151,7 +168,10 @@ struct
       | A.PCon (c, ps) =>
           let val (c', ent) = resolve (Mo.Value, M.empty, c)
           in checkArity (c, ent, length ps); A.PCon (c', List.map (pat bind) ps) end
-      | A.PRec (c, fs) => A.PRec (value (M.empty, c), List.map (fn (f, p) => (field (M.empty, f), pat bind p)) fs)
+      | A.PRec (c, fs) =>
+          A.PRec (value (M.empty, c),
+                  List.map (fn (f, A.P (pa, A.PPun)) => (field (M.empty, f), A.P (pa, A.PVar (bind (punned f))))
+                             | (f, p) => (field (M.empty, f), pat bind p)) fs)
       | A.PTuple ps => A.PTuple (List.map (pat bind) ps)
       | A.PList ps => A.PList (List.map (pat bind) ps)
       | A.PParen p => A.PParen (pat bind p)
@@ -178,6 +198,28 @@ struct
     in
       (List.map (pat (localName env')) ps, env')
     end
+
+  (* ---- the forms of the extensions, made the Report's (M19) ---- *)
+
+  (* An annotation of a node the renamer makes: the span of the node it
+     comes of, no token. *)
+  fun made (a : A.ann) : A.ann = {span = #span a, toks = []}
+  fun madeE (a, x) = A.E (made a, x)
+  fun madeP (a, x) = A.P (made a, x)
+  (* an occurrence of the variable `v`, and its binder *)
+  fun madeVar (a, v) = madeE (a, A.EVar (madeName (a, v)))
+  fun madeBinder (a, v) = madeP (a, A.PVar (madeName (a, v)))
+  fun madeCon (a, c) = madeE (a, A.ECon (madeName (a, c)))
+  fun apply (f, args) = List.foldl (fn (b, g as A.E (ga, _)) => A.E (made ga, A.EApp (g, b))) f args
+  (* `(x1, ..., xn)` of expressions or patterns: none is `()`, one is
+     itself *)
+  fun tupleE (a, es) = case es of [] => madeCon (a, "()") | [e] => e | _ => madeE (a, A.ETuple es)
+  fun tupleP (a, ps) = case ps of [] => madeP (a, A.PWild) | [p] => p | _ => madeP (a, A.PTuple ps)
+
+  (* the names `env'` binds afresh over `env`, in order of their names,
+     each with the name `env'` gives it *)
+  fun boundOver (env : env, env' : env) =
+    List.mapPartial (fn (k, v) => if M.find (env, k) = SOME v then NONE else SOME (k, v)) (M.listItems env')
 
   (* ---- expressions ---- *)
 
@@ -207,9 +249,91 @@ struct
           in A.EComp (exp env' e, qs') end
       | A.ELeftSec (e, q) => A.ELeftSec (exp env e, qop env q)
       | A.ERightSec (q, e) => A.ERightSec (qop env q, exp env e)
-      | A.ERecCon (c, fs) => A.ERecCon (value (M.empty, c), List.map (fn (f, e) => (field (env, f), exp env e)) fs)
-      | A.ERecUpd (e, fs) => A.ERecUpd (exp env e, List.map (fn (f, e) => (field (env, f), exp env e)) fs)
-      | A.ESig (e, c, t) => A.ESig (exp env e, context c, ty t))
+      | A.ERecCon (c, fs) => A.ERecCon (value (M.empty, c), List.map (fieldValue env) fs)
+      | A.ERecUpd (e, fs) => A.ERecUpd (exp env e, List.map (fieldValue env) fs)
+      | A.ESig (e, c, t) => A.ESig (exp env e, context c, ty t)
+      (* `\case alts`: `\x -> case x of alts` *)
+      | A.ELamCase alts =>
+          let val v = fresh "x"
+          in A.ELam ([madeBinder (a, v)], madeE (a, A.ECase (madeVar (a, v), List.map (alt env) alts))) end
+      (* `\cases`, each alternative `p1 ... pn rhs`: `\x1 ... xn -> case
+         (x1, ..., xn) of (p1, ..., pn) rhs`, as 4.4.3.1 translates a
+         function's equations; with no pattern, the alternatives' guards
+         over `()` *)
+      | A.ELamCases alts =>
+          let
+            val n = case alts of A.Alt (_, A.P (_, A.PJux ps), _) :: _ => length ps | _ => 0
+            val vs = List.tabulate (n, fn _ => fresh "x")
+            fun one (A.Alt (aa, A.P (pa, A.PJux ps), r)) = A.Alt (aa, tupleP (pa, ps), r)
+              | one al = al
+            val body = madeE (a, A.ECase (tupleE (a, List.map (fn v => madeVar (a, v)) vs), List.map (alt env o one) alts))
+          in
+            case vs of
+              [] => A.EParen body
+            | _ => A.ELam (List.map (fn v => madeBinder (a, v)) vs, body)
+          end
+      (* `(e1, , e3)`: `\x -> (e1, x, e3)` *)
+      | A.ETupleSec cs =>
+          let
+            val given = List.map (Option.map (exp env)) cs
+            fun missing () = let val v = fresh "x" in (madeVar (a, v), SOME v) end
+            val comps = List.map (fn SOME e => (e, NONE) | NONE => missing ()) given
+          in
+            A.ELam (List.mapPartial (fn (_, SOME v) => SOME (madeBinder (a, v)) | _ => NONE) comps,
+                    madeE (a, A.ETuple (List.map #1 comps)))
+          end
+      (* `[e | qs1 | ... | qsn]`: each branch's variables `vsi`, as a
+         tuple, zipped, `let zip (y1 : r1) ... (yn : rn) = (y1, ..., yn) :
+         zip r1 ... rn; zip _ ... _ = [] in [e | (vs1, ..., vsn) <- zip
+         [vs1 | qs1] ... [vsn | qsn]]` *)
+      | A.EParComp (e, bs) =>
+          let
+            (* each branch renamed, with the names it binds: each name and
+               the name its qualifiers give it *)
+            val branches =
+              List.map (fn qs => let val (qs', env') = stmts (env, qs) in (qs', boundOver (env, env')) end) bs
+            fun twice ((k, _), seen) =
+              if M.member (seen, k) then
+                (err (#span a, "`" ^ k ^ "` bound in two branches of a parallel comprehension"); seen)
+              else M.insert (seen, k, ())
+            val _ = List.foldl (fn ((_, ns), seen) => List.foldl twice seen ns) M.empty branches
+            fun var v = madeVar (a, v)
+            fun pvar v = madeBinder (a, v)
+            (* the names of `e`'s scope, afresh *)
+            val outer = extend (env, List.concat (List.map (fn (_, ns) => List.map (fn (k, _) => madeName (a, k)) ns) branches))
+            val inners = List.map (fn (qs', ns) => madeE (a, A.EComp (tupleE (a, List.map (var o #2) ns), qs'))) branches
+            val pats =
+              List.map (fn (_, ns) => tupleP (a, List.map (fn (k, _) => pvar (getOpt (M.find (outer, k), k))) ns)) branches
+            val zip = fresh "zip"
+            val k = length bs
+            val ys = List.tabulate (k, fn _ => fresh "y")
+            val rs = List.tabulate (k, fn _ => fresh "r")
+            fun cons () = A.ConOp (madeName (a, ":"))
+            fun equation (ps, body) =
+              A.D (made a, A.DFun (A.F (made a, A.FPrefix (madeName (a, zip), ps)), A.Rhs (made a, A.Plain (body, NONE))))
+            fun consP (y, r) = madeP (a, A.PParen (madeP (a, A.PSeq [A.PA (pvar y), A.PO (cons ()), A.PA (pvar r)])))
+            val step =
+              equation (ListPair.map consP (ys, rs),
+                        madeE (a, A.ESeq [A.EA (madeE (a, A.ETuple (List.map var ys))), A.EO (cons ()),
+                                          A.EA (apply (var zip, List.map var rs))]))
+            val stop = equation (List.tabulate (k, fn _ => madeP (a, A.PWild)), madeCon (a, "[]"))
+            val gen = A.S (made a, A.SBind (madeP (a, A.PTuple pats), apply (var zip, inners)))
+          in
+            A.ELet ([step, stop], madeE (a, A.EComp (exp outer e, [gen])))
+          end
+      (* `(e op)`: `op e` (PostfixOperators) *)
+      | A.EPostfixSec (e, q) =>
+          let
+            val f = case qop env q of
+                      A.VarOp n => madeE (a, A.EVar n)
+                    | A.ConOp n => madeE (a, A.ECon n)
+          in
+            A.EParen (madeE (a, A.EApp (f, exp env e)))
+          end
+      | A.EPun => raise Fail "HsRename: a field's pun outside a record")
+
+  and fieldValue env (f, A.E (ea, A.EPun)) = (field (env, f), A.E (made ea, A.EVar (value (env, punned f))))
+    | fieldValue env (f, e) = (field (env, f), exp env e)
 
   (* statements in order, each in the scope of those before it *)
   and stmts (env, ss) =
@@ -418,7 +542,7 @@ struct
       | A.CInfix (l, k, r) => A.CInfix (strict l, topName k, strict r)
       | A.CRec (k, fs) => A.CRec (topName k, List.map (fn A.Field (fa, vs, b, t) => A.Field (fa, List.map topName vs, b, ty t)) fs))
 
-  fun deriving d = Option.map (fn A.Deriv (a, p, cs) => A.Deriv (a, p, List.map tyName cs)) d
+  fun deriving ds = List.map (fn A.Deriv (a, st, p, cs) => A.Deriv (a, st, p, List.map tyName cs)) ds
 
   (* the methods of a class, by its entity *)
   fun methodOf (cls : Mo.entity option, n) =
@@ -496,7 +620,10 @@ struct
       | A.DInstance (cx, c, t, body) =>
           let val (c', cls) = resolve (Mo.Type, M.empty, c)
           in A.DInstance (context cx, c', ty t, Option.map (fn ds => instanceBody (cls, ds)) body) end
-      | A.DDefault ts => A.DDefault (List.map ty ts))
+      | A.DDefault ts => A.DDefault (List.map ty ts)
+      | A.DDeriving (st, cx, c, t) =>
+          let val (c', _) = resolve (Mo.Type, M.empty, c)
+          in A.DDeriving (st, context cx, c', ty t) end)
 
   (* two top-level definitions of a name, in its space *)
   fun checkTop (decls : A.decl list) =
@@ -555,7 +682,8 @@ struct
 
   fun rename {id, scope, defOf} (A.Module (a, {name, exports, imports, decls})) : renamed =
     let
-      val () = (errors := []; counter := 0; localFix := M.empty; home := id; theScope := scope; theDefOf := defOf)
+      val () = (errors := []; counter := 0; localFix := M.empty; home := id; theScope := scope; theDefOf := defOf;
+                madeStop := #stop (#span a))
       val () = checkTop decls
       val decls' = List.map topDecl decls
       val result = {module = A.Module (a, {name = name, exports = exports, imports = imports, decls = decls'}),
