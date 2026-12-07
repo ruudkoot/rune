@@ -160,10 +160,10 @@ wrong or did not know.
 | M4. The language record and the library descriptor | M | L | D4, D8, D9, D10 | merged (`99d9becbf`), with pieces of M5, M7 and M9 |
 | M5. The header pre-scan, errors, diagnostics, printers | M | M | D5, D6, D7, D11 | in progress (A): M3's check passed before M31a |
 | M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | not started |
-| M7. n+k off, DoAndIfThenElse, empty data, `foreign`; White_Space in the lexer | F | S | D15, D17, D26, D27 | in progress (F): D26's White_Space table and lexer gated |
-| M8. Pattern guards | F | S | D14 | not started |
-| M9. Relaxed dependency analysis | F | S | D16, D10, D7 | not started |
-| M10. Hierarchical names in 2010 | F | S | D18, D8 | not started |
+| M7. n+k off, DoAndIfThenElse, empty data, `foreign`; White_Space in the lexer | F | S | D15, D17, D26, D27 | White_Space merged (`6bae2d69e`): D26 in both modes, 98's two programs moved as D26 says; the rest drafted (F) |
+| M8. Pattern guards | F | S | D14 | drafted (F) |
+| M9. Relaxed dependency analysis | F | S | D16, D10, D7 | drafted (F); the edge cut landed with M4 |
+| M10. Hierarchical names in 2010 | F | S | D18, D8 | merged (`6bae2d69e`): the 2010 library's modules read from its directories |
 | M11. Defaulting per edition; `Int` wrapping in both modes, cheap eagerness; Rune's `int` primitives | F | S to M | D20, D21, D22 | first part merged (`ce75486ba`): Rune's 15 wrapping and bit `int` primitives, the fingerprint moved once |
 | M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; a library that does not compile stops rhc (`fab265b8c`); the Prelude read by the driver waits for M10 |
 | M13. The nine continuing modules | L | L | D24, D26 | drafted (L): the modules resolve and run on Core's interpreter with three Unicode names stubbed |
@@ -171,7 +171,7 @@ wrong or did not know.
 | M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
 | M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | not started |
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
-| M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests come with M7's White_Space (F) |
+| M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests came with M7's White_Space (`6bae2d69e`) |
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | in progress (Z): the groups that need neither M5's lexing nor M8 first |
 | M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b, rhc's switch, after M5 (O) |
 | M21. Deriving | X | L | D35, D37 | in progress (T): the T0 names |
