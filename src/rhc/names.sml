@@ -189,17 +189,28 @@ struct
       val derivedOut = ref (#derived s)
       val evidence = #evidence s
       val types = ref (#types s)
-      (* the entity the Prelude exports under a name; Ix's Ix too *)
+      (* the entity the Prelude exports under a name; Ix's Ix too; and
+         PreludeRuntime's primitives of a data type's tags, by which an
+         enumeration's instances are derived (D42), read as entities no
+         program can shadow *)
       fun prelude (space, name) =
         let
-          val from =
-            if List.exists (fn n => n = name) ["Ix", "range", "index", "inRange", "rangeSize"]
-            then RhcLibrary.identity (RhcLibrary.roleModule "Ix")
-            else RhcLibrary.identity (RhcLibrary.roleModule "Prelude")
           val sp = if space = "t" then Mo.Type else Mo.Value
+          fun exported from = List.find (fn (e : Mo.entity) => #space e = sp andalso #name e = name) (exportsOf from)
         in
-          HsUsage.read (HsUsage.Standard {space = space, name = name});
-          Option.map Mo.key (List.find (fn (e : Mo.entity) => #space e = sp andalso #name e = name) (exportsOf from))
+          if space = "v" andalso (name = "con_tag" orelse name = "tag_con") then
+            let val found = Option.map Mo.key (exported (RhcLibrary.identity "PreludeRuntime"))
+            in Option.app (HsUsage.read o HsUsage.Entity) found; found end
+          else
+            let
+              val from =
+                if List.exists (fn n => n = name) ["Ix", "range", "index", "inRange", "rangeSize"]
+                then RhcLibrary.identity (RhcLibrary.roleModule "Ix")
+                else RhcLibrary.identity (RhcLibrary.roleModule "Prelude")
+            in
+              HsUsage.read (HsUsage.Standard {space = space, name = name});
+              Option.map Mo.key (exported from)
+            end
         end
       fun group members =
         let
@@ -294,8 +305,9 @@ struct
       fun line (cls : A.qname, ty, how) = "INSTANCE\t" ^ #id n ^ "\t" ^ typeText cls ^ "\t" ^ ty ^ "\t" ^ how
       fun one (A.D (_, x)) =
         case x of
-          A.DInstance (_, A.Name (_, cls), t, _) =>
-            [line (cls, case headOf t of SOME q => typeText q | NONE => "?", "written")]
+          A.DInstance (_, _, A.Name (_, cls), ts, _) =>
+            [line (cls, String.concatWith " " (List.map (fn t => case headOf t of SOME q => typeText q | NONE => "?") ts),
+                   "written")]
         | A.DData (_, A.Name (_, tq), _, _, ds) =>
             List.concat (List.map (fn A.Deriv (_, _, _, cs) => List.map (fn A.Name (_, c) => line (c, typeText tq, "derived")) cs) ds)
         | A.DNewtype (_, A.Name (_, tq), _, _, ds) =>

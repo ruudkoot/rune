@@ -11,12 +11,24 @@
    shape are written as Haskell 98's are, so that a Haskell 98 module's
    interface keeps its bytes: another predicate's arguments, another
    class's kinds and superclasses, follow a mark, `#`, which no type and
-   no kind begins with, and another instance's head follows the empty type
-   constructor and the module that declares it. *)
+   no kind begins with, and another instance's head and how it may overlap
+   another follow the empty type constructor and the module that declares
+   it. *)
 structure HsIface :> HS_IFACE =
 struct
   structure T = HsTypes
   structure Mo = HsModules
+
+  fun overlapCode HsClasses.Exclusive = 0
+    | overlapCode HsClasses.Overlappable = 1
+    | overlapCode HsClasses.Overlapping = 2
+    | overlapCode HsClasses.Overlaps = 3
+    | overlapCode HsClasses.Incoherent = 4
+  fun overlapOf 1 = HsClasses.Overlappable
+    | overlapOf 2 = HsClasses.Overlapping
+    | overlapOf 3 = HsClasses.Overlaps
+    | overlapOf 4 = HsClasses.Incoherent
+    | overlapOf _ = HsClasses.Exclusive
 
   type t = {modules : HsModIface.t list, unfoldings : string list, strictness : (string * string) list}
 
@@ -92,16 +104,22 @@ struct
      list (fn (w, {key, kind = k, params, synonym, cons, newtype}) =>
              (str (w, key); kind (w, k); int (w, params); option ty (w, synonym); list str (w, cons); bool (w, newtype)))
           (w, tycons);
-     list (fn (w, c as {key, supers, methods, kinds, defaults}) =>
+     list (fn (w, c as {key, supers, methods, kinds, defaults, fundeps}) =>
              (str (w, key);
-              (case (kinds, List.all (fn {tys, ...} => case tys of [T.TGen 0] => true | _ => false) supers) of
-                 ([k], true) => (list str (w, HsClasses.superNames c); list str (w, methods); kind (w, k))
-               | _ => (list str (w, []); list str (w, methods); tag (w, #"#"); list kind (w, kinds); list pred (w, supers)));
+              (case (kinds, List.all (fn {tys, ...} => case tys of [T.TGen 0] => true | _ => false) supers, fundeps) of
+                 ([k], true, []) => (list str (w, HsClasses.superNames c); list str (w, methods); kind (w, k))
+               | (_, _, []) =>
+                   (list str (w, []); list str (w, methods); tag (w, #"#"); list kind (w, kinds); list pred (w, supers))
+               | _ =>
+                   (* a class with functional dependencies (M23): its mark
+                      `|`, one of none keeping its bytes *)
+                   (list str (w, []); list str (w, methods); tag (w, #"|"); list kind (w, kinds); list pred (w, supers);
+                    list (fn (w, (xs, ys)) => (list int (w, xs); list int (w, ys))) (w, fundeps)));
               list str (w, defaults)))
           (w, classes);
-     list (fn (w, {id, cls, tycon, vars, head, ctx, derived, home}) =>
+     list (fn (w, {id, cls, tycon, vars, head, ctx, derived, home, overlap}) =>
              (str (w, id); str (w, cls); str (w, tycon); int (w, vars); list pred (w, ctx); bool (w, derived); str (w, home);
-              if tycon = "" then list ty (w, head) else ()))
+              if tycon = "" then (list ty (w, head); int (w, overlapCode overlap)) else ()))
           (w, instances);
      list (fn (w, (k, {tycon, arity, fields, strict})) =>
              (str (w, k); str (w, tycon); int (w, arity); list str (w, fields); list bool (w, strict)))
@@ -201,15 +219,25 @@ struct
                                       val cons = rlist rstr r
                                   in {key = key, kind = k, params = params, synonym = syn, cons = cons, newtype = rbool r} end) r
       val classes = rlist (fn r => let val key = rstr r val names = rlist rstr r val methods = rlist rstr r
-                                       val (kinds, supers) =
-                                         if rmark (r, #"#") then let val ks = rlist rkind r in (ks, rlist rpred r) end
-                                         else ([rkind r], List.map (fn s => {cls = s, tys = [T.TGen 0]}) names)
-                                   in {key = key, supers = supers, methods = methods, kinds = kinds, defaults = rlist rstr r} end) r
+                                       val (kinds, supers, fundeps) =
+                                         if rmark (r, #"#") then let val ks = rlist rkind r in (ks, rlist rpred r, []) end
+                                         else if rmark (r, #"|") then
+                                           let
+                                             val ks = rlist rkind r
+                                             val sps = rlist rpred r
+                                           in
+                                             (ks, sps, rlist (fn r => let val xs = rlist rint r in (xs, rlist rint r) end) r)
+                                           end
+                                         else ([rkind r], List.map (fn s => {cls = s, tys = [T.TGen 0]}) names, [])
+                                   in {key = key, supers = supers, methods = methods, kinds = kinds, defaults = rlist rstr r,
+                                       fundeps = fundeps} end) r
       val instances = rlist (fn r => let val id = rstr r val cls = rstr r val tycon = rstr r val vars = rint r
                                          val ctx = rlist rpred r val derived = rbool r val home = rstr r
-                                     in {id = id, cls = cls, tycon = tycon, vars = vars,
-                                         head = if tycon = "" then rlist rty r else HsClasses.simpleHead (tycon, vars),
-                                         ctx = ctx, derived = derived, home = home} end) r
+                                         val (head, overlap) =
+                                           if tycon = "" then let val h = rlist rty r in (h, overlapOf (rint r)) end
+                                           else (HsClasses.simpleHead (tycon, vars), HsClasses.Exclusive)
+                                     in {id = id, cls = cls, tycon = tycon, vars = vars, head = head, ctx = ctx, derived = derived,
+                                         home = home, overlap = overlap} end) r
       val cons = rlist (fn r => let val k = rstr r val tycon = rstr r val arity = rint r val fields = rlist rstr r
                                 in (k, {tycon = tycon, arity = arity, fields = fields, strict = rlist rbool r}) end) r
       val fields = rlist (fn r => let val k = rstr r val tycon = rstr r val t = rty r

@@ -1,0 +1,2 @@
+Main.hs:9:20: error: an instance head whose arguments are not type variables, which FlexibleInstances allows
+status 1

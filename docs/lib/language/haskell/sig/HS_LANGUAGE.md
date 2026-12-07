@@ -59,6 +59,7 @@ sig
     | <a href="#con-haskell2010">Haskell2010</a>
   datatype <a href="#type-feature">feature</a> =
       <a href="#con-blockarguments">BlockArguments</a>
+    | <a href="#con-constrainedclassmethods">ConstrainedClassMethods</a>
     | <a href="#con-cycledefaultscc">CycleDefaultScc</a>
     | <a href="#con-datatypecontexts">DatatypeContexts</a>
     | <a href="#con-deriveanyclass">DeriveAnyClass</a>
@@ -67,14 +68,19 @@ sig
     | <a href="#con-doandifthenelse">DoAndIfThenElse</a>
     | <a href="#con-emptydatadecls">EmptyDataDecls</a>
     | <a href="#con-emptydataderiving">EmptyDataDeriving</a>
+    | <a href="#con-flexiblecontexts">FlexibleContexts</a>
+    | <a href="#con-flexibleinstances">FlexibleInstances</a>
     | <a href="#con-foreignfunctioninterface">ForeignFunctionInterface</a>
+    | <a href="#con-functionaldependencies">FunctionalDependencies</a>
     | <a href="#con-gadtsyntax">GADTSyntax</a>
     | <a href="#con-greatestfixpointnames">GreatestFixpointNames</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
     | <a href="#con-importqualifiedpost">ImportQualifiedPost</a>
     | <a href="#con-lambdacase">LambdaCase</a>
+    | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
     | <a href="#con-namedfieldpuns">NamedFieldPuns</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
+    | <a href="#con-overlappinginstances">OverlappingInstances</a>
     | <a href="#con-parallellistcomp">ParallelListComp</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-postfixoperators">PostfixOperators</a>
@@ -82,6 +88,8 @@ sig
     | <a href="#con-standalonederiving">StandaloneDeriving</a>
     | <a href="#con-traditionalrecordsyntax">TraditionalRecordSyntax</a>
     | <a href="#con-tuplesections">TupleSections</a>
+    | <a href="#con-typesynonyminstances">TypeSynonymInstances</a>
+    | <a href="#con-undecidableinstances">UndecidableInstances</a>
   datatype <a href="#type-step">step</a> =
       <a href="#con-on">On</a> of feature
     | <a href="#con-off">Off</a> of feature
@@ -129,6 +137,7 @@ The Reports rhc reads a module by.
 ```sml
 datatype feature =
     BlockArguments
+  | ConstrainedClassMethods
   | CycleDefaultScc
   | DatatypeContexts
   | DeriveAnyClass
@@ -137,14 +146,19 @@ datatype feature =
   | DoAndIfThenElse
   | EmptyDataDecls
   | EmptyDataDeriving
+  | FlexibleContexts
+  | FlexibleInstances
   | ForeignFunctionInterface
+  | FunctionalDependencies
   | GADTSyntax
   | GreatestFixpointNames
   | HierarchicalModules
   | ImportQualifiedPost
   | LambdaCase
+  | MultiParamTypeClasses
   | NamedFieldPuns
   | NPlusKPatterns
+  | OverlappingInstances
   | ParallelListComp
   | PatternGuards
   | PostfixOperators
@@ -152,6 +166,8 @@ datatype feature =
   | StandaloneDeriving
   | TraditionalRecordSyntax
   | TupleSections
+  | TypeSynonymInstances
+  | UndecidableInstances
 ```
 
 A rule a stage of rhc tests, which a module's language has or not.
@@ -161,12 +177,16 @@ Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
 TraditionalRecordSyntax) in both, so that only their `No` forms change
 a module; the two settings of a cycle are rhc's own options, set from
 the command line alone (the roadmap's D8), and a cycle's modules agree
-on them. The extensions (the roadmap's M19) are off unless a module
-asks for them.
+on them. The extensions (the roadmap's M19, M21, M22 and M23) are off
+unless a module asks for them; turning on MultiParamTypeClasses turns
+on ConstrainedClassMethods, FunctionalDependencies
+MultiParamTypeClasses and so ConstrainedClassMethods, and
+FlexibleInstances TypeSynonymInstances, as GHC's implications do.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-blockarguments"></a>`BlockArguments` |  | `do`, a lambda, `let`, `if` and `case` as an argument without parentheses |
+| <a name="con-constrainedclassmethods"></a>`ConstrainedClassMethods` |  | a method's context constrains its class's variables (M22) |
 | <a name="con-cycledefaultscc"></a>`CycleDefaultScc` |  | one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) |
 | <a name="con-datatypecontexts"></a>`DatatypeContexts` |  | a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one |
 | <a name="con-deriveanyclass"></a>`DeriveAnyClass` |  | `deriving` of a class chapter 11 does not name, as an instance of no method |
@@ -175,14 +195,19 @@ asks for them.
 | <a name="con-doandifthenelse"></a>`DoAndIfThenElse` |  | `then` and `else` after a semicolon (2010's 3.14) |
 | <a name="con-emptydatadecls"></a>`EmptyDataDecls` |  | a data declaration without constructors (2010's 4.2.1) |
 | <a name="con-emptydataderiving"></a>`EmptyDataDeriving` |  | Eq, Ord, Read and Show derived for a type without constructors |
+| <a name="con-flexiblecontexts"></a>`FlexibleContexts` |  | a context's assertion on any types, not a variable's alone (M22) |
+| <a name="con-flexibleinstances"></a>`FlexibleInstances` |  | an instance's head of any types, not a constructor at distinct variables (M22) |
 | <a name="con-foreignfunctioninterface"></a>`ForeignFunctionInterface` |  | `foreign` declarations (2010's chapter 8) |
+| <a name="con-functionaldependencies"></a>`FunctionalDependencies` |  | a class's functional dependencies, `\| a -> b` (M23) |
 | <a name="con-gadtsyntax"></a>`GADTSyntax` |  | `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's |
 | <a name="con-greatestfixpointnames"></a>`GreatestFixpointNames` |  | a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-importqualifiedpost"></a>`ImportQualifiedPost` |  | `import M qualified`, the import `import qualified M` is |
 | <a name="con-lambdacase"></a>`LambdaCase` |  | `\case` alternatives and `\cases`, a lambda that matches |
+| <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |
 | <a name="con-namedfieldpuns"></a>`NamedFieldPuns` |  | `C {f}` for `C {f = f}`, in a pattern, a construction and an update |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
+| <a name="con-overlappinginstances"></a>`OverlappingInstances` |  | every instance of the module overlappable and overlapping (M22) |
 | <a name="con-parallellistcomp"></a>`ParallelListComp` |  | `[e \| qs1 \| qs2]`, the branches' bindings zipped |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |
@@ -190,6 +215,8 @@ asks for them.
 | <a name="con-standalonederiving"></a>`StandaloneDeriving` |  | `deriving instance cx => C t`, a derived instance apart from its type |
 | <a name="con-traditionalrecordsyntax"></a>`TraditionalRecordSyntax` |  | records' syntax (2010's 3.15, 4.2.1); its No form refuses it |
 | <a name="con-tuplesections"></a>`TupleSections` |  | `(, e)` and `(e1, , e3)`, a tuple with components missing as a function |
+| <a name="con-typesynonyminstances"></a>`TypeSynonymInstances` |  | an instance at a type synonym, expanded (M22) |
+| <a name="con-undecidableinstances"></a>`UndecidableInstances` |  | an instance's context past the Paterson conditions, a depth of 200 (M22) |
 
 ### <a name="type-step"></a>`step`
 

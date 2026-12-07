@@ -151,7 +151,13 @@ struct
      tests/hs2010/conformance.tsv
      (HsConformance.pending2010). tests/hs2010's programs take the tiers of
      98's; a shared program is checked (--typecheck-only) in make check and
-     compiled and run nightly, since make check runs it in 98 mode (D41) *)
+     compiled and run nightly, since make check runs it in 98 mode (D41).
+     From M13b to M6's snapshot of the 2010 library a program of
+     tests/hs2010/lang had its stack compile, the way test and its
+     --typecheck-only check nightly, since each compile read the 2010
+     library, 5.3 s of CPU a program; against the snapshot a compile is 2.5
+     s and a check 0.5 s, as 98's are, and the three are in make check
+     again (the haskell2010 roadmap's M6) *)
   val rhc2010 = "bin/rhc --language=haskell2010"
   val covers2010 = ["covers:tests/hs2010/*", "covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*",
                     "covers:rhc.build", "covers:rhc.plan"]

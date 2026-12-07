@@ -1955,9 +1955,12 @@ void ms_field_from_field(Masm *m, int obj, uint32_t i, int src, uint32_t k) {
     as_fst(&m->a, obj, FIELD_OFF(i), F_S0);
 }
 void ms_scale_index(Masm *m, int r) { as_shl_ri(&m->a, r, VALUE_SHIFT); }
-void ms_slot_from_nth_raw(Masm *m, int32_t d, int base, uint32_t k) {
+/* by index from base, not SLOT: what it writes is a callee's register in
+   the frame a tail call gives it, which may have more registers than this
+   function's frame (nslots), and which the caller's room has made */
+void ms_nth_from_nth(Masm *m, int base, uint32_t i, uint32_t k) {
     as_fld(&m->a, F_S0, base, (int32_t)(VALUE_SIZE * k));
-    as_fst(&m->a, BASER, SLOT(d), F_S0);
+    as_fst(&m->a, base, (int32_t)(VALUE_SIZE * i), F_S0);
 }
 
 /* ---- slow paths ---- */

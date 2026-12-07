@@ -28,18 +28,19 @@
    The shapes all of whose constructors carry an argument go to 65,536
    there, the most the bytecode's tags hold for them (D10). `make check`
    also compiles every shape at 50 on every path and runs what it makes:
-   the guard's own machinery, held to work; and the two programs of tags
-   past 65,535 (defect 1, D10).
+   the guard's own machinery, held to work; and the programs of tags past
+   65,535 (defect 1, D10; rhc's, the haskell2010 roadmap's D42).
 
    rhc's shapes (big-adts M11: E5's fn, case, record and decl deriving Eq;
    the haskell2010 roadmap's M31: ofint, pair, list and decl deriving Ix,
    Read and Show; `rune-generate adt SHAPE N live --lang haskell`) are
-   compiled by rhc, counted by its own --pass-stats=count, and held at -O1
-   on every stage, its front end's from the first (startup: reading,
-   checking, deriving; desugar, CoreLint's check, coretomid), and at -O2 on
-   the stages it shares with rune, from Mid on (hsHeld). They are compiled
-   at 500 and 2,000; fn and case at -O2 at 5,000 and 20,000, where rhc's
-   inline cap acts on them (sizes). *)
+   compiled by rhc, counted by its own --pass-stats=count, and held on
+   every stage, its front end's from the first (startup: reading,
+   checking, deriving; desugar, CoreLint's check, at -O2 the Core passes
+   and their checks, coretomid) and those it shares with rune, from Mid
+   on, at -O2 but core-cheap (hsHeld). They are compiled at 500 and 2,000;
+   fn and case at -O2 at 5,000 and 20,000, past the cap rhc's Core
+   simplifier had on inlining before D42 (sizes). *)
 structure Scale =
 struct
   open Sh
@@ -57,15 +58,11 @@ struct
   val hsPaths = [("O1", "-O1"), ("O2", "-O2")]
   fun hsLevel path =
     case List.find (fn (p, _) => p = path) hsPaths of SOME (_, l) => l | NONE => raise Fail ("scale: no rhc path " ^ path)
-  (* a stage of rhc's held on a path: at -O1 all; at -O2 those from Mid on,
-     not the front end's (its stages, Core's passes and their checks, and
-     the whole), whose Core passes are quadratic still: the Core
-     simplifier's merge of the cases a match leaves, and core-cheap *)
-  fun hsHeld (path, name) =
-    path <> "O2"
-    orelse not (List.exists (fn s => s = name) ["startup", "desugar", "coretomid", "total"]
-                orelse String.isPrefix "core-" name orelse String.isPrefix "check:core" name
-                orelse name = "check:desugar" orelse name = "check:read")
+  (* a stage of rhc's held on a path: every stage, but at -O2 core-cheap,
+     quadratic still in a case's alternatives, each of which looks for its
+     constructor among its type's (the haskell2010 roadmap's M31, after
+     M11b) *)
+  fun hsHeld (path, name) = path <> "O2" orelse name <> "core-cheap"
 
   (* how a path compiles: rune with these options, the REPL, the oracle *)
   datatype way = Compile of string list | Repl | Lsp
@@ -83,9 +80,9 @@ struct
   val large = 8000
   (* the two sizes a shape is compiled at on a path: rhc's at 500 and
      2,000, since its front end takes minutes at 8,000 on -O1; fn and case
-     on -O2 at 5,000 and 20,000, since rhc's inline cap
-     (lib/language/haskell/coresimplify_simp.sml, maxInlines) acts on
-     them only past 5,000 *)
+     on -O2 at 5,000 and 20,000, past the 400 inlinings a declaration had
+     before D42 bounded them by its size
+     (lib/language/haskell/coresimplify_simp.sml, budget) *)
   fun sizes (shape, path) =
     if not (isHs shape) then (small, large)
     else if path = "O2" andalso (shape = "hs-fn" orelse shape = "hs-case") then (5000, 20000)
@@ -484,7 +481,11 @@ struct
      apart: elaboration refuses its datatype, at the place in the source
      that declares it, once (its constructors bound all the same, so that no
      use of one errs again), where the loaders would refuse the program.
-     The elaborator and the back end compile both in seconds *)
+     The elaborator and the back end compile both in seconds. And rhc's
+     (the haskell2010 roadmap's D42, A of (d)): args at 65,537 in Haskell,
+     whose constructor at position 65,536 has a field, which rhc's tags,
+     the constructor's position, cannot tell apart in 16 bits: rhc refuses
+     that constructor, once, where it is declared, in half a minute *)
   fun tags () =
     let
       val dir = run ^ "/scale/tags"
@@ -520,9 +521,34 @@ struct
           | (_, ls) => fail ("args at 70001: " ^ Int.toString (List.length ls) ^ " lines, not one: " ^ String.concatWith " / " ls)
         end
         handle Stop msg => fail msg
+      fun hsBoxed () =
+        let
+          val n = 65537
+          val prog = dir ^ "/hs-args-" ^ Int.toString n ^ ".hs"
+          val stem = dir ^ "/hs-args"
+          val status = exec {cmd = ["bin/rune-generate", "adt", "args", Int.toString n, "--lang", "haskell"], dir = NONE,
+                             stdin = "", stdout = prog, stderr = prog ^ ".err", timeout = 300}
+          val () = if status = 0 then () else raise Stop ("the generator exited " ^ Int.toString status ^ ": " ^ firstLine (prog ^ ".err"))
+          val snapshot = if isDir "bin/rhc.layer" then ["--snapshot", "bin/rhc.layer"] else []
+          val status = execEnv envf {cmd = [vm, "--heap-limit", heapLimit, "bin/rhc.rbc", "--share", "share/rhc"] @ snapshot
+                                           @ ["--no-store", "-o", stem ^ ".rbc", prog],
+                                     dir = NONE, stdin = "", stdout = stem ^ ".out", stderr = stem ^ ".err", timeout = 900}
+          val said = lines (read (stem ^ ".err"))
+        in
+          case (status, said) of
+            (0, _) => fail "rhc's args at 65537: compiled, though its constructor at 65536 has a field"
+          | (_, [l]) =>
+              if String.isSubstring "the constructor `C65536` of `T` has fields and is at position 65536" l
+                 andalso String.isSubstring (OS.Path.file prog ^ ":3:") l
+              then say ("ok   rhc's args at 65537: " ^ l ^ "\n")
+              else fail ("rhc's args at 65537: stopped otherwise: " ^ l)
+          | (_, ls) => fail ("rhc's args at 65537: " ^ Int.toString (List.length ls) ^ " lines, not one: " ^ String.concatWith " / " ls)
+        end
+        handle Stop msg => fail msg
     in
       nullary ();
-      boxed ()
+      boxed ();
+      hsBoxed ()
     end
 
   fun command args =

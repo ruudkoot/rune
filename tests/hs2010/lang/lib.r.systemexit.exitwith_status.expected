@@ -1,0 +1,5 @@
+(True,False,True)
+(True,GT,ExitFailure 1)
+("ExitFailure 2","ExitFailure (-2)","(ExitFailure 4)","[ExitSuccess]")
+(ExitSuccess,ExitFailure (-7),[ExitFailure 1])
+buffered

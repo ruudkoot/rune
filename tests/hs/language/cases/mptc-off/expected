@@ -1,0 +1,2 @@
+Main.hs:5:17: error: a class of several parameters, which MultiParamTypeClasses allows
+status 1

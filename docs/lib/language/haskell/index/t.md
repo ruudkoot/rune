@@ -58,6 +58,7 @@
 - `tyGen` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-tygen)
 - `TYPE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-type)
 - `Type` (con): [HS_MODULES](../sig/HS_MODULES.md#con-type)
+- `TypeSynonymInstances` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-typesynonyminstances)
 - `typeVars` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-typevars)
 - `tyVars` (val): [HS_KINDS](../sig/HS_KINDS.md#val-tyvars)
 

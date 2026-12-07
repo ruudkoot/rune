@@ -1,0 +1,2 @@
+Main.hs:15:18: error: the instances `C a Bool` and `C Int a` overlap at `C Int Bool`, which `f` needs in `main`, and neither is more specific with a pragma that lets it stand for the other (OVERLAPPING, OVERLAPPABLE, OVERLAPS)
+status 1

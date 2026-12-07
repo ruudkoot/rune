@@ -1,0 +1,6 @@
+KIND	Main	Convert :: * -> * -> Constraint
+KIND	Main	Pretty :: *
+SIGNED	Main	main :: IO ()
+SIGNED	Main	rest :: Pretty [a] => [a] -> [Char]
+SIGNED	Main	source :: Convert a b => a -> b -> [Char]
+TYPE	Main	twice :: Convert [a] b => a -> b
