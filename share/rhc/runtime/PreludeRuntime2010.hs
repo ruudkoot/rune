@@ -13,7 +13,8 @@
 module PreludeRuntime2010 (
     BufferMode(NoBuffering, LineBuffering, BlockBuffering),
     stdin, stdout, stderr,
-    hSetBuffering, hGetLine
+    hSetBuffering, hGetLine,
+    Ptr(Ptr), FunPtr(FunPtr)
   ) where
 
 import PreludeRuntime                      -- Handle, IOError's details (rhc's)
@@ -52,3 +53,10 @@ hSetBuffering h (BlockBuffering m) =
 
 hGetLine              :: Handle -> IO String
 hGetLine              =  primHGetLine
+
+-- The pointers of Haskell 2010's FFI, basic foreign types (8.4.2), which
+-- Foreign.Ptr exports abstractly (31): here a resource's identity of Rune's
+-- foreign layer, 0 for none, as the family CorePrimFfi passes them (the
+-- haskell2010 roadmap's M15; M16 makes them addresses, D29).
+newtype Ptr a     =  Ptr Int
+newtype FunPtr a  =  FunPtr Int
