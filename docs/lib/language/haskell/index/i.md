@@ -32,6 +32,7 @@
 - `instanceById` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-instancebyid)
 - `instanceId` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-instanceid)
 - `instances` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-instances)
+- `InstanceSigs` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-instancesigs)
 - `instancesOf` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-instancesof)
 - `instantiate` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-instantiate), [HS_DS_ENV](../sig/HS_DS_ENV.md#val-instantiate), [HS_TYPES](../sig/HS_TYPES.md#val-instantiate)
 - `Int` (con): [CORE_PRIM_FAMILY](../sig/CORE_PRIM_FAMILY.md#con-int)

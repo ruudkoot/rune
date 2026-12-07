@@ -57,6 +57,7 @@
 - `eta` (val): [CORE_SIMPLIFY](../sig/CORE_SIMPLIFY.md#val-eta)
 - `ETuple` (con): [HS_AST](../sig/HS_AST.md#con-etuple)
 - `ETupleSec` (con): [HS_AST](../sig/HS_AST.md#con-etuplesec)
+- `ETyApp` (con): [HS_AST](../sig/HS_AST.md#con-etyapp)
 - `EVar` (con): [HS_AST](../sig/HS_AST.md#con-evar)
 - `exact` (val): [HS_PRINT](../sig/HS_PRINT.md#val-exact)
 - `Exclusive` (con): [HS_CLASSES](../sig/HS_CLASSES.md#con-exclusive)
@@ -67,6 +68,7 @@
 - `exp_` (type): [HS_AST](../sig/HS_AST.md#type-exp_)
 - `expitem` (type): [HS_AST](../sig/HS_AST.md#type-expitem)
 - `explicit` (val): [HS_PRINT](../sig/HS_PRINT.md#val-explicit)
+- `ExplicitForAll` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-explicitforall)
 - `Exports` (con): [HS_USAGE](../sig/HS_USAGE.md#con-exports)
 - `extend` (val): [HS_INFER](../sig/HS_INFER.md#val-extend)
 

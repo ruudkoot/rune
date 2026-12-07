@@ -4,7 +4,8 @@ struct
   datatype edition = Haskell98 | Haskell2010
 
   datatype feature =
-      BlockArguments
+      AllowAmbiguousTypes
+    | BlockArguments
     | ConstrainedClassMethods
     | CycleDefaultScc
     | DatatypeContexts
@@ -14,6 +15,7 @@ struct
     | DoAndIfThenElse
     | EmptyDataDecls
     | EmptyDataDeriving
+    | ExplicitForAll
     | FlexibleContexts
     | FlexibleInstances
     | ForeignFunctionInterface
@@ -22,6 +24,7 @@ struct
     | GreatestFixpointNames
     | HierarchicalModules
     | ImportQualifiedPost
+    | InstanceSigs
     | LambdaCase
     | MultiParamTypeClasses
     | NamedFieldPuns
@@ -31,9 +34,11 @@ struct
     | PatternGuards
     | PostfixOperators
     | RelaxedPolyRec
+    | ScopedTypeVariables
     | StandaloneDeriving
     | TraditionalRecordSyntax
     | TupleSections
+    | TypeApplications
     | TypeSynonymInstances
     | UndecidableInstances
 
@@ -47,7 +52,8 @@ struct
 
   fun featureName f =
     case f of
-      BlockArguments => "BlockArguments"
+      AllowAmbiguousTypes => "AllowAmbiguousTypes"
+    | BlockArguments => "BlockArguments"
     | ConstrainedClassMethods => "ConstrainedClassMethods"
     | CycleDefaultScc => "--cycle-default=scc"
     | DatatypeContexts => "DatatypeContexts"
@@ -57,6 +63,7 @@ struct
     | DoAndIfThenElse => "DoAndIfThenElse"
     | EmptyDataDecls => "EmptyDataDecls"
     | EmptyDataDeriving => "EmptyDataDeriving"
+    | ExplicitForAll => "ExplicitForAll"
     | FlexibleContexts => "FlexibleContexts"
     | FlexibleInstances => "FlexibleInstances"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
@@ -65,6 +72,7 @@ struct
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | ImportQualifiedPost => "ImportQualifiedPost"
+    | InstanceSigs => "InstanceSigs"
     | LambdaCase => "LambdaCase"
     | MultiParamTypeClasses => "MultiParamTypeClasses"
     | NamedFieldPuns => "NamedFieldPuns"
@@ -74,9 +82,11 @@ struct
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
     | RelaxedPolyRec => "RelaxedPolyRec"
+    | ScopedTypeVariables => "ScopedTypeVariables"
     | StandaloneDeriving => "StandaloneDeriving"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
+    | TypeApplications => "TypeApplications"
     | TypeSynonymInstances => "TypeSynonymInstances"
     | UndecidableInstances => "UndecidableInstances"
 
@@ -86,12 +96,13 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [BlockArguments, ConstrainedClassMethods, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
-                DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
-                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
-                ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NamedFieldPuns, NPlusKPatterns, OverlappingInstances,
-                ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, StandaloneDeriving, TraditionalRecordSyntax,
-                TupleSections, TypeSynonymInstances, UndecidableInstances]
+      val fs = [AllowAmbiguousTypes, BlockArguments, ConstrainedClassMethods, CycleDefaultScc, DatatypeContexts,
+                DeriveAnyClass, DeriveFunctor, DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving,
+                ExplicitForAll, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface, FunctionalDependencies,
+                GADTSyntax, GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, InstanceSigs, LambdaCase,
+                MultiParamTypeClasses, NamedFieldPuns, NPlusKPatterns, OverlappingInstances, ParallelListComp,
+                PatternGuards, PostfixOperators, RelaxedPolyRec, ScopedTypeVariables, StandaloneDeriving,
+                TraditionalRecordSyntax, TupleSections, TypeApplications, TypeSynonymInstances, UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -149,19 +160,22 @@ struct
   (* the features a name of GHC's that rhc implements names; rhc's own
      have no name a pragma writes (D8), nor has HierarchicalModules, which
      is no name of GHC's (D4) *)
-  val named = [BlockArguments, ConstrainedClassMethods, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
-               DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
-               FunctionalDependencies, GADTSyntax, ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NamedFieldPuns,
-               NPlusKPatterns, OverlappingInstances, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
-               StandaloneDeriving, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
+  val named = [AllowAmbiguousTypes, BlockArguments, ConstrainedClassMethods, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
+               DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, ExplicitForAll, FlexibleContexts,
+               FlexibleInstances, ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, ImportQualifiedPost,
+               InstanceSigs, LambdaCase, MultiParamTypeClasses, NamedFieldPuns, NPlusKPatterns, OverlappingInstances,
+               ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ScopedTypeVariables, StandaloneDeriving,
+               TraditionalRecordSyntax, TupleSections, TypeApplications, TypeSynonymInstances, UndecidableInstances]
 
   (* the features a feature turns on with it, as GHC's implications do
      (`Flags.hs`), and theirs: MultiParamTypeClasses ConstrainedClassMethods,
-     FunctionalDependencies MultiParamTypeClasses, and FlexibleInstances
-     TypeSynonymInstances; a `No` form turns off the feature alone *)
+     FunctionalDependencies MultiParamTypeClasses, FlexibleInstances
+     TypeSynonymInstances, and ScopedTypeVariables ExplicitForAll; a `No`
+     form turns off the feature alone *)
   fun implied MultiParamTypeClasses = [ConstrainedClassMethods]
     | implied FunctionalDependencies = [MultiParamTypeClasses, ConstrainedClassMethods]
     | implied FlexibleInstances = [TypeSynonymInstances]
+    | implied ScopedTypeVariables = [ExplicitForAll]
     | implied _ = []
 
   fun read name =

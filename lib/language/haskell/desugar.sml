@@ -127,6 +127,7 @@ struct
         | A.ERecCon (_, fs) => List.app (fn (_, x) => e x) fs
         | A.ERecUpd (x, fs) => (e x; List.app (fn (_, y) => e y) fs)
         | A.ESig (x, _, _) => e x
+        | A.ETyApp (x, _) => e x
         | _ => ()
       and st (A.S (_, s)) = case s of A.SBind (_, x) => e x | A.SLet ds => List.app d ds | A.SExp x => e x
       and rh (A.Rhs (_, x)) =
@@ -261,6 +262,7 @@ struct
     | A.PNegLit _ => V.ty env (#1 (V.overloadedOf ("patlit", span)))
     | A.PLazy p => patType env p
     | A.PParen p => patType env p
+    | A.PSig (p, _) => patType env p
     | A.PSeq [A.PA _, A.PO (A.ConOp c), A.PA _] => conType (env, c)
     | _ => raise Untyped ("a pattern at " ^ #file span ^ ":" ^ Int.toString (#start span))
 
@@ -303,6 +305,8 @@ struct
           C.con (T.tupleCon (length es), List.map (C.lazyTy o #2) xs, xs)
         end
     | A.EParen a => exp (env, want) a
+    (* `e @t`: the types are the variable's record's (TypeApplications) *)
+    | A.ETyApp (a, _) => exp (env, want) a
     | A.EList es =>
         let
           val elemWant = case want of SOME t => (SOME (elemOf t) handle Untyped _ => NONE) | NONE => NONE
@@ -431,6 +435,7 @@ struct
     let
       fun spine (A.E (_, A.EApp (f, a)), args) = spine (f, a :: args)
         | spine (A.E (_, A.EParen f), args) = spine (f, args)
+        | spine (A.E (_, A.ETyApp (f, _)), args) = spine (f, args)
         | spine (f, args) = (f, args)
       val (head, args) = spine (e, [])
     in
@@ -1212,6 +1217,7 @@ struct
     | A.TTuple ts => SOME (T.tupleCon (length ts))
     | A.TFun _ => SOME T.arrowCon
     | A.TVar _ => NONE
+    | A.TForall _ => NONE
 
   fun foralls (ks, t) = List.foldr (fn ((a, k), r) => Core.TForall (a, k, r)) t ks
 

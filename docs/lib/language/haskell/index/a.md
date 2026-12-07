@@ -9,6 +9,7 @@
 - `addInstance` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-addinstance)
 - `advance` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-advance)
 - `all` (val): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#val-all)
+- `AllowAmbiguousTypes` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-allowambiguoustypes)
 - `Alt` (con): [HS_AST](../sig/HS_AST.md#con-alt)
 - `alt` (type): [CORE](../sig/CORE.md#type-alt), [HS_AST](../sig/HS_AST.md#type-alt)
 - `AltCon` (con): [CORE](../sig/CORE.md#con-altcon)

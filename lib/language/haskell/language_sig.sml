@@ -36,13 +36,15 @@ sig
      TraditionalRecordSyntax) in both, so that only their `No` forms change
      a module; the two settings of a cycle are rhc's own options, set from
      the command line alone (the roadmap's D8), and a cycle's modules agree
-     on them. The extensions (the roadmap's M19, M21, M22 and M23) are off
+     on them. The extensions (the roadmap's M19, M21, M22, M23 and M24) are off
      unless a module asks for them; turning on MultiParamTypeClasses turns
      on ConstrainedClassMethods, FunctionalDependencies
-     MultiParamTypeClasses and so ConstrainedClassMethods, and
-     FlexibleInstances TypeSynonymInstances, as GHC's implications do. *)
+     MultiParamTypeClasses and so ConstrainedClassMethods,
+     FlexibleInstances TypeSynonymInstances, and ScopedTypeVariables
+     ExplicitForAll, as GHC's implications do. *)
   datatype feature =
-      BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
+      AllowAmbiguousTypes        (* a context on a variable the type lacks, a method's type without its class's (M24) *)
+    | BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
     | ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
     | CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
     | DatatypeContexts           (* a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one *)
@@ -52,6 +54,7 @@ sig
     | DoAndIfThenElse            (* `then` and `else` after a semicolon (2010's 3.14) *)
     | EmptyDataDecls             (* a data declaration without constructors (2010's 4.2.1) *)
     | EmptyDataDeriving          (* Eq, Ord, Read and Show derived for a type without constructors *)
+    | ExplicitForAll             (* `forall a b.` heading a signature's type, `forall` a keyword in types (M24) *)
     | FlexibleContexts           (* a context's assertion on any types, not a variable's alone (M22) *)
     | FlexibleInstances          (* an instance's head of any types, not a constructor at distinct variables (M22) *)
     | ForeignFunctionInterface   (* `foreign` declarations (2010's chapter 8) *)
@@ -60,6 +63,7 @@ sig
     | GreatestFixpointNames      (* a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
     | ImportQualifiedPost        (* `import M qualified`, the import `import qualified M` is *)
+    | InstanceSigs               (* a method's signature in an instance, the head's variables over it (M24) *)
     | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
@@ -69,9 +73,11 @@ sig
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
     | PostfixOperators           (* a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` *)
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
+    | ScopedTypeVariables        (* a `forall`'s, a class's, an instance's variables over a body; `(p :: t)` (M24) *)
     | StandaloneDeriving         (* `deriving instance cx => C t`, a derived instance apart from its type *)
     | TraditionalRecordSyntax    (* records' syntax (2010's 3.15, 4.2.1); its No form refuses it *)
     | TupleSections              (* `(, e)` and `(e1, , e3)`, a tuple with components missing as a function *)
+    | TypeApplications           (* `f @t`, a type for the next specified variable of `f`'s type (M24) *)
     | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)
     | UndecidableInstances       (* an instance's context past the Paterson conditions, a depth of 200 (M22) *)
 

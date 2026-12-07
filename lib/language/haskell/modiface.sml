@@ -54,7 +54,11 @@ struct
       val fix = List.foldl (fn ((k, f), m) => M.insert (m, k, f)) M.empty fixities
       fun fixOf k = fixityText (M.find (fix, k))
       val values = List.foldl (fn ((k, s), m) => M.insert (m, k, s)) M.empty (#values checked)
-      fun valueText k = case M.find (values, k) of SOME s => scheme s | NONE => "(no type)"
+      (* a value whose variables a type argument may name, by their order
+         (the haskell2010 roadmap's M24), which a client's `@` depends on *)
+      val spec = List.foldl (fn (k, m) => M.insert (m, k, ())) M.empty (#specified checked)
+      fun specOf k = if M.member (spec, k) then " specified" else ""
+      fun valueText k = (case M.find (values, k) of SOME s => scheme s | NONE => "(no type)") ^ specOf k
       fun valueMentions k = case M.find (values, k) of SOME s => mentionsScheme s | NONE => []
       val cons = List.foldl (fn ((k, c), m) => M.insert (m, k, c)) M.empty (#cons checked)
       val fieldsOf =
@@ -99,7 +103,7 @@ struct
           val methodLines =
             List.map (fn m =>
                         "  method " ^ m ^ " " ^
-                        (case M.find (methods, m) of SOME {scheme = s, ...} => scheme s | NONE => valueText m) ^ fixOf m
+                        (case M.find (methods, m) of SOME {scheme = s, ...} => scheme s ^ specOf m | NONE => valueText m) ^ fixOf m
                         ^ defaultOf m)
               (#methods c)
           (* a class of one parameter whose superclasses are at it, as
@@ -127,7 +131,7 @@ struct
                     M.empty (tys @ clss)
       val vals =
         List.mapPartial (fn (k, s) => if M.member (owned, k) then NONE
-                                      else SOME {key = k, members = [], text = "value " ^ k ^ " " ^ scheme s ^ fixOf k,
+                                      else SOME {key = k, members = [], text = "value " ^ k ^ " " ^ scheme s ^ specOf k ^ fixOf k,
                                                  mentions = mentionsScheme s})
           (#values checked)
       val insts =

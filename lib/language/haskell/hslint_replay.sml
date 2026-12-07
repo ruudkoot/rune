@@ -166,6 +166,7 @@ struct
         | A.PLazy p => pat p
         | A.PNPlusK (n, l) => (binder n; lit (span, l))
         | A.PSeq items => List.app (fn A.PA p => pat p | A.PO (A.ConOp c) => name c | A.PO (A.VarOp v) => name v) items
+        | A.PSig (p, _) => pat p
         | _ => ()
       fun qop (A.VarOp n) = name n
         | qop (A.ConOp n) = name n
@@ -191,6 +192,7 @@ struct
         | A.ERecCon (c, fs) => (name c; List.app (fn (f, e) => (name f; exp e)) fs)
         | A.ERecUpd (e, fs) => (exp e; List.app (fn (f, e) => (name f; exp e)) fs)
         | A.ESig (e, _, _) => exp e
+        | A.ETyApp (e, _) => exp e
         | _ => raise Fail "HsLintReplay: an extension's form, which the renamer rewrites (HsRename)"
       and stmts ss =
         List.app (fn A.S (_, s) => case s of A.SBind (p, e) => (exp e; pat p) | A.SLet ds => locals ds | A.SExp e => exp e) ss
@@ -244,6 +246,7 @@ struct
         | A.PAs (n, p) => if T.idEq (nameOf n, id) then SOME (nameSpan n) else inPat p
         | A.PLazy p => inPat p
         | A.PSeq items => first (List.mapPartial (fn A.PA p => SOME p | _ => NONE) items)
+        | A.PSig (p, _) => inPat p
         | _ => NONE
       and first [] = NONE
         | first (p :: ps) = case inPat p of SOME s => SOME s | NONE => first ps

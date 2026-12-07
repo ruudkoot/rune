@@ -1,0 +1,2 @@
+Main.hs:6:15: error: expected a type variable or `.` after `forall`, found `->`
+status 1

@@ -1726,6 +1726,16 @@ module through the store, an instance's context with a variable its
 dependencies determine, and each condition refused by name (the name off,
 coverage, GHC's `Mul`, a dependency not full, overlap, consistency,
 improvement from a given, and `cls.inst.ctx.vars`'s program).
+M24's cases are X1's `forall.hs`, `forall` a type variable as the Report
+reads it and refused under ExplicitForAll, and its `stv.hs`, whose meaning
+changes only under ScopedTypeVariables; `forall` in a binding's, a local's
+and an expression's signature, and a variable it leaves unbound refused;
+a signature's, a pattern's and a class's variables in scope; type
+arguments in a signature's order, and from another module through the
+store, refused for a value of a module of 98, one without a signature and
+without the name; a method that does not mention its class's variable,
+refused without AllowAmbiguousTypes; and an instance's signatures, one
+more general than the method's type refused, and without the name.
 `hs/language/edits/PROGRAM` is E13's edit test:
 ten programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, the command line changed, each step

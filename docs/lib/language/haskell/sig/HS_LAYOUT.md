@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 14 of 14 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/layout\_sig.sml](../../../../../lib/language/haskell/layout_sig.sml) |
 
@@ -61,6 +61,7 @@ sig
   val <a href="#val-currentstart">currentStart</a> : unit -&gt; int
   val <a href="#val-trivia">trivia</a> : unit -&gt; HsToken.trivium list
   val <a href="#val-laststop">lastStop</a> : unit -&gt; int
+  val <a href="#val-nexttight">nextTight</a> : unit -&gt; bool
   val <a href="#val-advance">advance</a> : unit -&gt; unit
   val <a href="#val-closeimplicit">closeImplicit</a> : unit -&gt; bool
   val <a href="#val-peek">peek</a> : int -&gt; HsToken.token
@@ -123,6 +124,17 @@ val lastStop : unit -> int
 
 `lastStop ()` is where the last written token that [`advance`](#val-advance) passed
 ends: 0 before the first.
+
+### <a name="val-nexttight"></a>`nextTight`
+
+```sml
+val nextTight : unit -> bool
+```
+
+`nextTight ()` is whether the next written token begins where the
+current one ends (TypeApplications' `@t`).
+
+No space and no comment stands between them.
 
 ### <a name="val-advance"></a>`advance`
 

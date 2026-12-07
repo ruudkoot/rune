@@ -16,7 +16,9 @@
    never leaves the parser but as the patterns of a `\cases` alternative.
    The forms of the extensions a module asks for (the haskell2010
    roadmap's M19) are nodes of their own, which the renamer rewrites to
-   the Report's forms (HsRename): no stage after it sees them.
+   the Report's forms (HsRename): no stage after it sees them. Those
+   that carry a type for the checker (M24's `forall`, a pattern's
+   signature, a type argument) stay, and every stage reads them.
 
    Area: Languages *)
 signature HS_AST =
@@ -67,6 +69,9 @@ sig
     | TList of ty                    (* `[t]` *)
     | TTuple of ty list              (* `(t1, ..., tn)` *)
     | TParen of ty                   (* `(t)` *)
+    | TForall of name list * ty option * ty
+                                     (* `forall a b. context => t`, heading a signature's type (ExplicitForAll); a
+                                        signature that has one is `DSig (vs, NONE, T (_, TForall _))` *)
 
   (* A pattern. *)
   datatype pat = P of ann * pat_
@@ -87,6 +92,7 @@ sig
     | PSeq of patitem list           (* operands and constructor operators, before fixity *)
     | PJux of pat list               (* juxtaposed patterns: the parser's, and a `\cases` alternative's *)
     | PPun                           (* a punned field's pattern, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
+    | PSig of pat * ty               (* `p :: t`, in parentheses or before `<-` (ScopedTypeVariables) *)
   (* An item of a sequence of patterns. *)
   and patitem = PA of pat | PO of qop
 
@@ -120,6 +126,7 @@ sig
     | EParComp of exp * stmt list list (* `[e | quals1 | quals2 ...]` (ParallelListComp) *)
     | EPostfixSec of exp * qop       (* `(e op)` that means `op e` (PostfixOperators) *)
     | EPun                           (* a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
+    | ETyApp of exp * ty option      (* `e @t`, a type argument, `NONE` for `@_` (TypeApplications) *)
   (* An item of a sequence: an operand, an operator, or `-` as negation. *)
   and expitem = EA of exp | EO of qop | ENeg
   (* A statement of `do`, or a qualifier of a comprehension. *)
