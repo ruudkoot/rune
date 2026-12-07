@@ -173,7 +173,7 @@ wrong or did not know.
 | M3. 98 mode held byte-identical, a standing check | T | S | the standing gate | merged (`951217349`, fixed by `45f6e2198`; the manifest as hashes, `a3bcee923`) |
 | M4. The language record and the library descriptor | M | L | D4, D8, D9, D10 | merged (`99d9becbf`), with pieces of M5, M7 and M9 |
 | M5. The header pre-scan, errors, diagnostics, printers | M | M | D5, D6, D7, D11 | in progress (A): M3's check passed before M31a |
-| M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | M6a merged (`c5085e130`): rhc's one snapshot holds both libraries, each in configurations of its own; a 2010 compile now costs what a 98 one does (typecheck 2.34 to 0.52 s CPU, register compile 5.33 to 2.59 s); M6b, the refusal of a module of the other edition's library, after M5 (R) |
+| M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | M6a merged (`c5085e130`): rhc's one snapshot holds both libraries, each in configurations of its own; a 2010 compile now costs what a 98 one does (typecheck 2.34 to 0.52 s CPU, register compile 5.33 to 2.59 s); M6a2 merged (`391057ff5`): hs2010's stack compile, way test and check back in `make check`, the 2010 clause tier 1,504 s of CPU against D41's 2,259 s; M6b, the refusal of a module of the other edition's library, after M5 (R) |
 | M7. n+k off, DoAndIfThenElse, empty data, `foreign`; White_Space in the lexer | F | S | D15, D17, D26, D27 | White_Space merged (`6bae2d69e`): D26 in both modes, 98's two programs moved as D26 says; the rest drafted (F) |
 | M8. Pattern guards | F | S | D14 | drafted (F) |
 | M9. Relaxed dependency analysis | F | S | D16, D10, D7 | drafted (F); the edge cut landed with M4 |
@@ -237,7 +237,9 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **D41's estimate is low** (M13b, L): without a 2010 snapshot every compile reads the 2010 library, 2.6 s at least
   and 5.0 s the median, and M13b's 203 programs alone came to 2,987 s against D41's 2,259 s for the whole clause tier.
   The lead put hs2010's stack compile and typecheck jobs nightly (both compile again what the register way compiles),
-  1,430 s left in `make check`, until M6's snapshot lowers the floor.
+  1,430 s left in `make check`, until M6's snapshot lowers the floor. M6a's snapshot did (R): a 2010 compile costs
+  what a 98 one does, and M6a2 returned the three; the whole 2010 clause tier is 1,504 s of CPU in `make check`, within
+  D41's 2,259 s.
 - **A fourth defect of the 2010 text** (M12a, L): PreludeList's `words` uses `Char.isSpace` where 2010's import is
   `import qualified Data.Char(isSpace)` (T10:8422, 8713, 8716); GHC 9.4.7 under `-XHaskell2010` says "Not in scope:
   `Char.isSpace'". An overlay entry, `ov.preludelist.charqual`. And 98's `ov.array.functorcontext` is not needed in
