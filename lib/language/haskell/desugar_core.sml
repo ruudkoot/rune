@@ -308,12 +308,13 @@ struct
 
   fun kindOf (vars, t) = toKind (ikindOf (List.foldl (fn ((a, k), m) => M.insert (m, a, fromKind k)) M.empty vars) t)
 
-  fun inferKinds (names, known, tys) =
+  fun inferKindsOf (sigs, known, tys) =
     let
+      val names = List.map #1 sigs
       fun freeVars t = Core.freeTyVars t
       val others = List.foldl (fn (t, acc) => acc @ List.filter (fn a => not (List.exists (fn b => b = a) (names @ acc)))
                                                          (freeVars t)) [] tys
-      val ks = List.map (fn n => (n, newK ())) names
+      val ks = List.map (fn (n, s) => (n, case s of SOME k => fromKind k | NONE => newK ())) sigs
       val vars =
         List.foldl (fn (a, m) => M.insert (m, a, case known a of SOME k => fromKind k | NONE => IStar))
           (List.foldl (fn ((n, k), m) => M.insert (m, n, k)) M.empty ks) others
@@ -321,6 +322,8 @@ struct
     in
       List.map (fn (n, k) => (n, toKind k)) ks
     end
+
+  fun inferKinds (names, known, tys) = inferKindsOf (List.map (fn n => (n, NONE)) names, known, tys)
 
   (* ---- Types ---- *)
 

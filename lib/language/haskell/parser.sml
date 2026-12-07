@@ -1281,12 +1281,55 @@ struct
 
   (* ---- declarations of the top level ---- *)
 
+  (* a kind (KindSignatures): `*` under StarIsType, `k1 -> k2`, to the
+     right, and a kind in parentheses; no kind variable (PolyKinds) and no
+     `Type`, which neither library has *)
+  fun kind () : A.kind =
+    let
+      val s = mark ()
+      val k = katom ()
+    in
+      case !cur of
+        T.RARROW => (advance (); let val r = kind () in A.K (ann s, A.KFun (k, r)) end)
+      | _ => k
+    end
+
+  and katom () : A.kind =
+    let val s = mark ()
+    in
+      case !cur of
+        T.VARSYM "*" =>
+          if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
+          else fail ("`*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types has no "
+                     ^ "other name here (no module has Data.Kind's `Type`)")
+      | T.LPAREN =>
+          (advance ();
+           let val k = kind ()
+           in expect (T.RPAREN, "after a kind in parentheses"); A.K (ann s, A.KParen k) end)
+      | _ => expected ("a kind, `*` or `k1 -> k2`", "")
+    end
+
+  (* `(a :: k)`, a type variable a declaration's head binds at the kind `k`
+     (KindSignatures) *)
+  fun kinded ctx : A.binder =
+    let
+      val s = mark ()
+      val () = advance ()
+      val v = varid ctx
+      val () = expect (T.DCOLON, "after the type variable of a kind signature")
+      val k = kind ()
+      val () = expect (T.RPAREN, "after a kind signature")
+    in
+      A.Kinded (ann s, v, k)
+    end
+
   fun simpletype ctx =
     let
       val c = conid ctx
       fun tvs acc =
         case !cur of
-          T.VARID v => let val m = mark () in advance (); tvs (mkName m (q0 v) :: acc) end
+          T.VARID v => let val m = mark () in advance (); tvs (A.Bare (mkName m (q0 v)) :: acc) end
+        | T.LPAREN => if on HsLanguage.KindSignatures then tvs (kinded ctx :: acc) else List.rev acc
         | _ => List.rev acc
     in
       (c, tvs [])
@@ -1488,7 +1531,7 @@ struct
       fun distinct [] = true
         | distinct (n :: ns) = not (List.exists (fn m => m = n) ns) andalso distinct ns
       val () = if length names = length vs andalso distinct names then () else notOurs ()
-      val sigma = ListPair.zip (names, vs)
+      val sigma = ListPair.zip (names, List.map A.binderName vs)
       fun conName (A.Name (_, {name, ...})) = name
       fun go c (A.T (a, x)) =
         A.T (a,
@@ -1730,7 +1773,10 @@ struct
            let
              val (cx, (c, v)) =
                contextThen true (fn () =>
-                 let val c = conid "in a class declaration" val v = varid "after the name of a class"
+                 let
+                   val c = conid "in a class declaration"
+                   val v = if !cur = T.LPAREN andalso on HsLanguage.KindSignatures then kinded "after the name of a class"
+                           else A.Bare (varid "after the name of a class")
                  in (c, v) end)
              val body = Option.map (List.map checkCdecl) (classBody "the body of a class")
            in

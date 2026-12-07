@@ -144,7 +144,18 @@ struct
                 leafLine (a, "Deriv" ^ strategyText st ^ (if paren then " (" else " ") ^ String.concatWith " " (List.map nameText cs)
                              ^ (if paren then ")" else ""))) ds
 
-  and simple (c, vs) = String.concatWith " " (List.map nameText (c :: vs))
+  (* a declaration's head: a bare binder by its name, as before kinds; one
+     with KindSignatures' kind in its parentheses *)
+  and simple (c, vs) = String.concatWith " " (nameText c :: List.map binderText vs)
+
+  and binderText (A.Bare v) = nameText v
+    | binderText (A.Kinded (_, v, k)) = "(" ^ nameText v ^ " :: " ^ kindText k ^ ")"
+
+  and kindText (A.K (_, x)) =
+    case x of
+      A.KStar => "*"
+    | A.KFun (k1, k2) => kindText k1 ^ " -> " ^ kindText k2
+    | A.KParen k => "(" ^ kindText k ^ ")"
 
   and decl (A.D (a, x)) =
     case x of

@@ -339,7 +339,18 @@ struct
                   (kw "deriving"; strategy st;
                    if paren then (tk ("(", Open); commas plain cs; tk (")", Close)) else commas plain cs))) ds
 
-  and simple (c, vs) = (plain c; List.app plain vs)
+  and simple (c, vs) = (plain c; List.app binder vs)
+
+  (* a binder of a declaration's head: bare, or `(a :: k)` (KindSignatures) *)
+  and binder (A.Bare v) = plain v
+    | binder (A.Kinded (a, v, k)) = node a (fn () => (tk ("(", Open); plain v; kw "::"; kind k; tk (")", Close)))
+
+  and kind (A.K (a, x)) =
+    node a (fn () =>
+      case x of
+        A.KStar => kw "*"
+      | A.KFun (k1, k2) => (kind k1; kw "->"; kind k2)
+      | A.KParen k => (tk ("(", Open); kind k; tk (")", Close)))
 
   and body what NONE = ()
     | body what (SOME ds) = (kw "where"; block (ds, decl))
@@ -359,7 +370,7 @@ struct
           (kw "data"; context cx; simple (c, vs); kw "="; sepBy (constr, fn () => kw "|") cs; deriving d)
       | A.DNewtype (cx, c, vs, k, d) =>
           (kw "newtype"; context cx; simple (c, vs); kw "="; constr k; deriving d)
-      | A.DClass (cx, c, v, b) => (kw "class"; context cx; plain c; plain v; body "class" b)
+      | A.DClass (cx, c, v, b) => (kw "class"; context cx; plain c; binder v; body "class" b)
       | A.DInstance (cx, c, t, b) => (kw "instance"; context cx; plain c; ty t; body "instance" b)
       | A.DDeriving (st, cx, c, t) => (kw "deriving"; strategy st; kw "instance"; context cx; plain c; ty t)
       | A.DDefault ts => (kw "default"; tk ("(", Open); commas ty ts; tk (")", Close)))

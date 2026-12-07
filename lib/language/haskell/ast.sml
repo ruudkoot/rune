@@ -27,6 +27,16 @@ struct
     | TTuple of ty list
     | TParen of ty
 
+  datatype kind = K of ann * kind_
+  and kind_ =
+      KStar
+    | KFun of kind * kind
+    | KParen of kind
+
+  datatype binder =
+      Bare of name
+    | Kinded of ann * name * kind
+
   datatype pat = P of ann * pat_
   and pat_ =
       PVar of name
@@ -97,10 +107,10 @@ struct
     | DFixity of fixity * lit option * qop list
     | DFun of funlhs * rhs
     | DPat of pat * rhs
-    | DType of name * name list * ty
-    | DData of ty option * name * name list * constr list * deriv list
-    | DNewtype of ty option * name * name list * constr * deriv list
-    | DClass of ty option * name * name * decl list option
+    | DType of name * binder list * ty
+    | DData of ty option * name * binder list * constr list * deriv list
+    | DNewtype of ty option * name * binder list * constr * deriv list
+    | DClass of ty option * name * binder * decl list option
     | DInstance of ty option * name * ty * decl list option
     | DDefault of ty list
     | DDeriving of strategy option * ty option * name * ty
@@ -149,4 +159,9 @@ struct
   fun spanOfPat (P ({span, ...}, _)) = span
   fun spanOfTy (T ({span, ...}, _)) = span
   fun spanOfDecl (D ({span, ...}, _)) = span
+
+  fun binderName (Bare n) = n
+    | binderName (Kinded (_, n, _)) = n
+  fun binderKind (Bare _) = NONE
+    | binderKind (Kinded (_, _, k)) = SOME k
 end

@@ -1,0 +1,2 @@
+Main.hs:5:20: error: `*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types has no other name here (no module has Data.Kind's `Type`)
+status 1

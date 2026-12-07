@@ -1,0 +1,2 @@
+Main.hs:5:14: error: expected `=` in a `newtype` declaration, found `(`
+status 1

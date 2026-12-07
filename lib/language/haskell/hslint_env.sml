@@ -301,10 +301,12 @@ struct
   (* ---- the declarations of type constructors and classes ---- *)
 
   datatype tdecl =
-      TData of {id : T.id, cx : A.ty option, params : A.name list, cons : A.constr list, deriv : A.deriv list,
-                newtype : bool, module : string, span : HsSource.span}
-    | TSyn of {id : T.id, params : A.name list, rhs : A.ty, module : string, span : HsSource.span}
-    | TClass of {id : T.id, cx : A.ty option, var : A.name, decls : A.decl list, module : string, span : HsSource.span}
+      TData of {id : T.id, cx : A.ty option, params : A.name list, sigs : A.kind option list, cons : A.constr list,
+                deriv : A.deriv list, newtype : bool, module : string, span : HsSource.span}
+    | TSyn of {id : T.id, params : A.name list, sigs : A.kind option list, rhs : A.ty, module : string,
+               span : HsSource.span}
+    | TClass of {id : T.id, cx : A.ty option, var : A.name, varSig : A.kind option, decls : A.decl list, module : string,
+                 span : HsSource.span}
 
   fun tdeclId (TData {id, ...}) = id
     | tdeclId (TSyn {id, ...}) = id
@@ -339,14 +341,19 @@ struct
               (fn A.D ({span, ...}, x) =>
                  case x of
                    A.DData (cx, n, ps, cs, d) =>
-                     SOME (TData {id = nameOf n, cx = cx, params = ps, cons = cs, deriv = d, newtype = false,
+                     SOME (TData {id = nameOf n, cx = cx, params = List.map A.binderName ps,
+                                  sigs = List.map A.binderKind ps, cons = cs, deriv = d, newtype = false,
                                   module = mid, span = span})
                  | A.DNewtype (cx, n, ps, c, d) =>
-                     SOME (TData {id = nameOf n, cx = cx, params = ps, cons = [c], deriv = d, newtype = true,
+                     SOME (TData {id = nameOf n, cx = cx, params = List.map A.binderName ps,
+                                  sigs = List.map A.binderKind ps, cons = [c], deriv = d, newtype = true,
                                   module = mid, span = span})
-                 | A.DType (n, ps, t) => SOME (TSyn {id = nameOf n, params = ps, rhs = t, module = mid, span = span})
+                 | A.DType (n, ps, t) =>
+                     SOME (TSyn {id = nameOf n, params = List.map A.binderName ps, sigs = List.map A.binderKind ps,
+                                 rhs = t, module = mid, span = span})
                  | A.DClass (cx, n, v, body) =>
-                     SOME (TClass {id = nameOf n, cx = cx, var = v, decls = getOpt (body, []), module = mid, span = span})
+                     SOME (TClass {id = nameOf n, cx = cx, var = A.binderName v, varSig = A.binderKind v,
+                                   decls = getOpt (body, []), module = mid, span = span})
                  | _ => NONE)
               decls)
          modules)
@@ -392,8 +399,11 @@ struct
             | NONE => (case M.find (!classKinds, T.idKey q) of
                          SOME k => K.fromKind k
                        | NONE => refuse (span, "`" ^ text c ^ "` is not a class"))
-          fun env params =
-            let val ks = List.map (fn p => (plain (nameOf p), K.fresh ())) params
+          (* a parameter's kind is the one its signature writes, or
+             one to infer (KindSignatures) *)
+          fun env (params, sigs) =
+            let val ks = ListPair.map (fn (p, s) => (plain (nameOf p), case s of SOME k => K.ofAst k | NONE => K.fresh ()))
+                           (params, sigs)
             in
               (ks,
                fn (v as A.Name ({span, ...}, {name, ...})) =>
@@ -410,10 +420,10 @@ struct
               (predsOf cx)
           fun one (i, k) =
             case Vector.sub (ds, i) of
-              TData {params, cx, cons = cs, ...} =>
+              TData {params, sigs, cx, cons = cs, ...} =>
                 let
                   val () = distinct ("dec.data.vars.distinct", params)
-                  val (ks, var) = env params
+                  val (ks, var) = env (params, sigs)
                   val infer = K.infer {con = con, var = var}
                 in
                   context (infer, cx);
@@ -424,18 +434,23 @@ struct
                   handle K.Mismatch => refuse (#span (case Vector.sub (ds, i) of TData r => r | _ => raise Fail "data"),
                                                "a type constructor of one kind is used at another (kind.consistent)")
                 end
-            | TSyn {params, rhs, span, ...} =>
+            | TSyn {params, sigs, rhs, span, ...} =>
                 let
                   val () = distinct ("dec.type.vars.distinct", params)
-                  val (ks, var) = env params
+                  val (ks, var) = env (params, sigs)
                   val kr = K.infer {con = con, var = var} rhs
                 in
                   K.unify (k, List.foldr (fn ((_, a), r) => K.KArr (a, r)) kr ks)
                   handle K.Mismatch => refuse (span, "a type synonym of one kind is used at another (kind.consistent)")
                 end
-            | TClass {var = v, cx, decls, ...} =>
+            | TClass {var = v, varSig, cx, decls, span, ...} =>
                 let
                   val name = plain (nameOf v)
+                  val () = case varSig of
+                             SOME s => (K.unify (k, K.ofAst s)
+                                        handle K.Mismatch => refuse (span, "a class of one kind is used at another " ^
+                                                                           "(kind.consistent)"))
+                           | NONE => ()
                   fun var (A.Name ({span, ...}, {name = m, ...})) =
                     if m = name then k else refuse (span, "the type variable `" ^ m ^ "` is not the class's (cls.class.super.onlyvar)")
                   val () = context (K.infer {con = con, var = var}, cx)

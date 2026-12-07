@@ -18,6 +18,7 @@ struct
     | GreatestFixpointNames
     | HierarchicalModules
     | ImportQualifiedPost
+    | KindSignatures
     | LambdaCase
     | NamedFieldPuns
     | NPlusKPatterns
@@ -26,6 +27,7 @@ struct
     | PostfixOperators
     | RelaxedPolyRec
     | StandaloneDeriving
+    | StarIsType
     | TraditionalRecordSyntax
     | TupleSections
 
@@ -53,6 +55,7 @@ struct
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | ImportQualifiedPost => "ImportQualifiedPost"
+    | KindSignatures => "KindSignatures"
     | LambdaCase => "LambdaCase"
     | NamedFieldPuns => "NamedFieldPuns"
     | NPlusKPatterns => "NPlusKPatterns"
@@ -61,6 +64,7 @@ struct
     | PostfixOperators => "PostfixOperators"
     | RelaxedPolyRec => "RelaxedPolyRec"
     | StandaloneDeriving => "StandaloneDeriving"
+    | StarIsType => "StarIsType"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
 
@@ -72,9 +76,9 @@ struct
     let
       val fs = [BlockArguments, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
                 DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, ForeignFunctionInterface, GADTSyntax,
-                GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, LambdaCase, NamedFieldPuns,
-                NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, StandaloneDeriving,
-                TraditionalRecordSyntax, TupleSections]
+                GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, KindSignatures, LambdaCase,
+                NamedFieldPuns, NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
+                StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -86,9 +90,9 @@ struct
   (* an edition's own set: the Report's rules that rhc tests by a feature
      (GHC's languageExtensions of the edition, but for what GHC adds to
      the Reports) *)
-  fun own Haskell98 = [DatatypeContexts, NPlusKPatterns, TraditionalRecordSyntax]
+  fun own Haskell98 = [DatatypeContexts, NPlusKPatterns, StarIsType, TraditionalRecordSyntax]
     | own Haskell2010 = [DatatypeContexts, DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface,
-                         HierarchicalModules, PatternGuards, RelaxedPolyRec, TraditionalRecordSyntax]
+                         HierarchicalModules, PatternGuards, RelaxedPolyRec, StarIsType, TraditionalRecordSyntax]
 
   type t = {edition : edition, set : feature list}
 
@@ -130,9 +134,9 @@ struct
      have no name a pragma writes (D8), nor has HierarchicalModules, which
      is no name of GHC's (D4) *)
   val named = [BlockArguments, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DoAndIfThenElse,
-               EmptyDataDecls, EmptyDataDeriving, ForeignFunctionInterface, GADTSyntax, ImportQualifiedPost, LambdaCase,
-               NamedFieldPuns, NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
-               StandaloneDeriving, TraditionalRecordSyntax, TupleSections]
+               EmptyDataDecls, EmptyDataDeriving, ForeignFunctionInterface, GADTSyntax, ImportQualifiedPost,
+               KindSignatures, LambdaCase, NamedFieldPuns, NPlusKPatterns, ParallelListComp, PatternGuards,
+               PostfixOperators, RelaxedPolyRec, StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections]
 
   fun read name =
     case List.find (fn e => editionName e = name) [Haskell98, Haskell2010] of

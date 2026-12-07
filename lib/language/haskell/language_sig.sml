@@ -33,11 +33,11 @@ sig
 
      Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
      Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-     TraditionalRecordSyntax) in both, so that only their `No` forms change
-     a module; the two settings of a cycle are rhc's own options, set from
-     the command line alone (the roadmap's D8), and a cycle's modules agree
-     on them. The extensions (the roadmap's M19) are off unless a module
-     asks for them. *)
+     TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
+     both, so that only their `No` forms change a module; the two settings
+     of a cycle are rhc's own options, set from the command line alone (the
+     roadmap's D8), and a cycle's modules agree on them. The extensions
+     (the roadmap's M19) are off unless a module asks for them. *)
   datatype feature =
       BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
     | CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
@@ -53,6 +53,7 @@ sig
     | GreatestFixpointNames      (* a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
     | ImportQualifiedPost        (* `import M qualified`, the import `import qualified M` is *)
+    | KindSignatures             (* `(a :: k)` binding a declaration's type variable at the kind `k` *)
     | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
@@ -61,6 +62,7 @@ sig
     | PostfixOperators           (* a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` *)
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
     | StandaloneDeriving         (* `deriving instance cx => C t`, a derived instance apart from its type *)
+    | StarIsType                 (* `*` in a kind is the kind of types; its No form refuses it, there being no `Type` *)
     | TraditionalRecordSyntax    (* records' syntax (2010's 3.15, 4.2.1); its No form refuses it *)
     | TupleSections              (* `(, e)` and `(e1, , e3)`, a tuple with components missing as a function *)
 
