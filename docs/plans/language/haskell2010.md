@@ -173,7 +173,7 @@ wrong or did not know.
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests came with M7's White_Space (`6bae2d69e`) |
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | in progress (Z): the groups that need neither M5's lexing nor M8 first |
-| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b, rhc's switch, after M5 (O) |
+| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b's oracle side merged (the 91 admitted candidates judged by GHC under rhc's macros); rhc's switch after M5 (O) |
 | M21. Deriving | X | L | D35, D37 | in progress (T): the T0 names |
 | M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b, A+ and the T1 names, measured and gating (H2); OverloadedStrings is M22c |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | not started |
@@ -238,6 +238,10 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **rhc hid a library's errors and exited 0** (M12, L): a check or a compile went on without the modules that failed,
   and `--whole` ran the program; a fault of the 2010 library looked like the checker's acceptance. It stops now, status
   1, naming the library and the modules at fault (M12c).
+- **The CPP oracles judge under rhc's macros, not GHC's** (M20b, O): GHC's oracles run with a header that undefines
+  `__GLASGOW_HASKELL__` and its kin, so they judge the text rhc reads; seven of the 91 admitted candidates test
+  `__GLASGOW_HASKELL__`. A `MIN_VERSION_` test, in none of the 91, would be refused by GHC's cpp and read as false by
+  rhc's. GHC's own unlit refuses nofib's `gc/happy` ProduceCode.lhs at line 95, so all three oracles reject it.
 - **`hShow` waits for M14 too** (M12b, L): base's answer names the handle's state ("writable (append)"), which rhc
   does not expose; M14's list in *Milestones* lacks it.
 - **The tree moved twice under the roadmap:** M4 landed pieces of M5 (the pre-scan, `--language`), M7 (n+k off) and M9
