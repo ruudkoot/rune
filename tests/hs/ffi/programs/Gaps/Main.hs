@@ -1,0 +1,86 @@
+-- E10's item 4 (results/E10/progs/Gaps.hs), for Haskell 2010: probes of Foreign.*'s requirements against Rune's model.
+module Main (main) where
+
+import FfiSliver
+import System.IO (hFlush, stdout)
+
+type Cmp = Ptr CInt -> Ptr CInt -> IO CInt
+foreign import ccall "wrapper" mkCmp :: Cmp -> IO (FunPtr Cmp)
+foreign import ccall "dynamic" callCmp :: FunPtr Cmp -> Cmp
+foreign import ccall "getenv" c_getenv :: CString -> IO (Ptr CChar)
+foreign import ccall "strchr" c_strchr :: CString -> CInt -> IO CString
+foreign import ccall "strlen" c_strlen :: CString -> IO CSize
+foreign import ccall "&optind" p_optind :: Ptr CInt
+foreign import ccall "&errno" p_errno :: Ptr CInt
+foreign import ccall "malloc" c_malloc :: CSize -> IO (Ptr CInt)
+foreign import ccall "free" c_free :: Ptr CInt -> IO ()
+foreign import ccall "&free" p_free :: FunPtr (Ptr CInt -> IO ())
+foreign import ccall "dynamic" callFree :: FunPtr (Ptr CInt -> IO ()) -> Ptr CInt -> IO ()
+foreign import ccall "atexit" c_atexit :: FunPtr (IO ()) -> IO CInt
+foreign import ccall "wrapper" mkAction :: IO () -> IO (FunPtr (IO ()))
+foreign import ccall "close" c_close :: CInt -> IO CInt
+
+probe :: String -> IO () -> IO ()
+probe what act = do
+  putStr (what ++ ": ")
+  hFlush stdout
+  act `catchIO` \e -> putStrLn ("IOError: " ++ show e)
+  hFlush stdout
+
+main :: IO ()
+main = do
+  n0 <- liveResources
+  probe "a dynamic call of a wrapper's FunPtr" $ do
+    cmp <- mkCmp (\_ _ -> return 0)
+    r <- callCmp cmp nullPtr nullPtr
+    print r
+  probe "a dynamic call of an & import's FunPtr (free)" $ do
+    p <- c_malloc 8
+    callFree p_free p
+    putStrLn "ok"
+  probe "peek at an & import of data (optind)" $ do
+    v <- peekCInt p_optind
+    print v
+  probe "an & import of errno (a macro in glibc)" $ do
+    v <- peekCInt p_errno
+    print v
+  name <- newCString "HOME"
+  probe "getenv twice: == on identities, and samePtr" $ do
+    p <- c_getenv name
+    q <- c_getenv name
+    same <- samePtr p q
+    putStrLn (show (p == q) ++ " " ++ show same)
+  probe "peekCString of a pointer C returned (no known extent)" $ do
+    p <- c_getenv name
+    s <- peekCString p
+    putStrLn (show (length s > 0))
+  hello <- newCString "hello world"
+  probe "strchr into our allocation, then peekCString" $ do
+    p <- c_strchr hello 119
+    peekCString p >>= putStrLn
+  probe "plusPtr into our allocation, passed to C" $ do
+    n <- c_strlen (plusPtr hello 6)
+    print n
+  probe "plusPtr into our allocation, peeked by Haskell" $ do
+    s <- peekCString (plusPtr hello 6)
+    putStrLn s
+  probe "plusPtr past the end of our allocation" $ do
+    let p = plusPtr hello 64 :: Ptr CChar
+    p `seq` putStrLn "made"
+  probe "a C malloc'd block peeked and poked (no extent known)" $ do
+    p <- c_malloc 16
+    pokeElemOffCInt p 3 77
+    v <- peekElemOffCInt p 3
+    c_free p
+    print v
+  probe "live identities after 1000 getenv calls" $ do
+    m0 <- liveResources
+    mapM_ (\_ -> c_getenv name) [1 .. 1000 :: Int]
+    m1 <- liveResources
+    print (m1 - m0)
+  probe "a wrapper given to atexit, run after main" $ do
+    act <- mkAction (putStrLn "WRONG? the atexit callback ran")
+    r <- c_atexit act
+    print r
+  n1 <- liveResources
+  putStrLn ("live identities at the end: " ++ show n0 ++ " -> " ++ show n1)

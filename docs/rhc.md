@@ -386,6 +386,50 @@ names are hierarchical, as its language's are (D18): `Data/Ratio.hs` is the
 module `Data.Ratio`, a directory whose name is a `conid` holding the modules
 named by it and a dot, and one of another name, as `pristine/`, none.
 
+## Foreign imports
+
+A module of Haskell 2010 may import C's functions and variables (the
+Report's chapter 8; the haskell2010 roadmap's M15): `foreign import ccall
+[safe|unsafe] "ENTITY" var :: type`, where `safe` and `unsafe` are read and
+change nothing. The entity is 8.5.1's: `static`, a header ending in `.h`,
+taken as written and not read, `&` and a C identifier, each optional and in
+that order, the identifier the variable's name where it is left out, the
+address of the C entity where `&` is; `dynamic`, a call through a function
+pointer, of the type `FunPtr ft -> ft`; or `wrapper`, a Haskell function
+made a C function pointer, of the type `ft -> IO (FunPtr ft)`. A static
+import's symbol is looked up when the program first uses it, in the
+program's own namespace (Rune's: the VM's executable and the libraries of
+global scope, glibc's among them, but not what a C library keeps in its
+static part, as glibc keeps `atexit`), an IOError where none has it.
+
+The types are 8.4.2's: the Prelude's `Char` (C's 32-bit unsigned),
+`Int` (64 bits), `Double`, `Float` (passed as a `float`, never promoted)
+and `Bool` (an `int`); `Foreign.Ptr`'s `Ptr a` and `FunPtr a`;
+`Data.Int`'s and `Data.Word`'s sized integers, once the library has them;
+and a newtype of a marshallable type whose constructor is in scope where
+the import is, so that a newtype exported abstractly is marshallable in its
+own module alone. A result may also be `()`, and an import's type `IO` of
+its result. The checker refuses any other, and HsLint checks the rule again
+(`ffi.marshal`).
+
+An argument is forced when the call is made, left to right (8.4.2). An
+`IO` import is an action, which the optimiser keeps in its place among the
+program's; a pure import's call is made when its value is demanded, and
+once for a value shared. An exception a wrapper's function raises while C
+runs is kept, C given a failure value, and raised when the foreign call
+that ran it returns (D31). The VMs run the imports over Rune's `foreign`
+primitive, and Core's interpreter (`bin/rhc Main.hs`) over the same layer,
+so a program that imports C runs both ways.
+
+rhc refuses `foreign export` (8.4.4) and has no `HsFFI.h` (8.7): a program
+of Rune's bytecode has no symbol C can call (D28). It refuses a calling
+convention other than `ccall`, and `stdcall` but on x86 Windows (D27). A
+callback C makes when no foreign call of the program runs, after the call
+that was given it returned (an `on_exit` handler) or from a signal handler,
+does not run Haskell: Rune refuses the entry and C sees the failure value
+(D31's B; `ffi.ccall.wrapper.run`, a deviation on the ground "ambiguous").
+Foreign.*'s modules, the Report's chapters 24 to 37, are the roadmap's M16.
+
 ## Where rhc departs from the Report
 
 rhc follows the text, the Report with its errata, unless the text is wrong,

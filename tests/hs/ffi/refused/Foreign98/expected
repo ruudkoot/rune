@@ -1,0 +1,2 @@
+Main.hs:5:9: error: expected `=` or a guard in a declaration, found `import`
+status 1

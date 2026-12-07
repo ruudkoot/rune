@@ -1,0 +1,4 @@
+Main.hs:8:1: error: a dynamic import of the type Int -> Int, where 8.5.1 has `FunPtr ft -> ft`
+Main.hs:9:1: error: a dynamic import of the type FunPtr (Int -> Int) -> Double -> Int, where 8.5.1 has `FunPtr ft -> ft`
+Main.hs:10:1: error: a dynamic import of the type Ptr (Int -> Int) -> Int -> Int, where 8.5.1 has `FunPtr ft -> ft`
+status 1

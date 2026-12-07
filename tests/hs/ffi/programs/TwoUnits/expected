@@ -1,0 +1,3 @@
+before qsort
+stderr: rhc: bottom: ErrorCall: boom in Wrap's callback
+status 1

@@ -1,0 +1,3 @@
+Main.hs:10:1: error: a foreign declaration's argument of the type Secret, whose newtype `Secret` has its constructor `MkSecret` out of scope here, which makes it no marshallable foreign type (8.4.2)
+Main.hs:10:1: error: a foreign declaration's result of the type Secret, whose newtype `Secret` has its constructor `MkSecret` out of scope here, which makes it no marshallable foreign result type (8.4.2)
+status 1
