@@ -1,0 +1,14 @@
+(* W3C PNG Third Edition and APNG codec (docs/plans/lib/image.md, M5-M6):
+   all 5 color types and bit depths 1..16, all 5 scanline filters with
+   adaptive selection, Adam7 interlacing, cICP/mDCV/cLLI HDR, iCCP, eXIf,
+   and APNG decoding, coalescing, and encoding over lib/compress. *)
+requires compress icc exif image end
+exports (structure Png, signature PNG)
+annotate "demand" in
+  png_chunks.sml
+  png_filter.sml
+  png_adam7.sml
+  png_apng.sml
+  png_sig.sml
+  png.sml
+end

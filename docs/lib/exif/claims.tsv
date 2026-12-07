@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+EXIF	signature			required	declared	lib/exif/exif_sig.sml
+Exif	structure	EXIF		required	claimed	lib/exif/exif.sml

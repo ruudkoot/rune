@@ -1,0 +1,14 @@
+(* ICC color profile management (docs/plans/lib/image.md, M1): ICC.1:2022-05
+   (v4.4) and ICC v2.4 parsing, validation, Matrix-TRC and 3D/4D CLUT PCS
+   transforms, RFC 1321 MD5 profile IDs, and canonical v4.4 emitters. *)
+requires color end
+exports (structure Icc, signature ICC)
+annotate "demand" in
+  icc_md5.sml
+  icc_bin.sml
+  icc_curve.sml
+  icc_lut.sml
+  icc_standard.sml
+  icc_sig.sml
+  icc.sml
+end

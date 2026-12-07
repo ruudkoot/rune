@@ -1,0 +1,15 @@
+(* ITU-T T.81, JFIF 1.02, Exif, ICC APP2, and Adobe APP14 JPEG codec
+   (docs/plans/lib/image.md, M7-M8): Huffman SOF0 Baseline, SOF1 Extended
+   8/12-bit, SOF2 Progressive decode and encode, SOF3 Lossless DPCM, LLM and
+   float 8x8 DCT/IDCT, fancy chroma upsampling, and 2-pass optimal Huffman. *)
+requires icc exif image end
+exports (structure Jpeg, signature JPEG)
+annotate "demand" in
+  jpeg_bits.sml
+  jpeg_huff.sml
+  jpeg_dct.sml
+  jpeg_sample.sml
+  jpeg_prog.sml
+  jpeg_sig.sml
+  jpeg.sml
+end

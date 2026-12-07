@@ -1,0 +1,9 @@
+(* Shared TIFF 6.0 / Exif 2.32 metadata library (docs/plans/lib/image.md, M2):
+   little-endian and big-endian IFD parsing and serialization for PNG-3 eXIf
+   chunks and JPEG APP1 segments. *)
+requires end
+exports (structure Exif, signature EXIF)
+annotate "demand" in
+  exif_sig.sml
+  exif.sml
+end

@@ -435,6 +435,23 @@ struct
       else fail ("lib.xslt: bounded-memory streaming check failed: " ^ firstLine out)
     end
 
+  fun libImageBombBound () =
+    let
+      val rbc = libOut ^ "/image-bomb-bound.rbc"
+      val cerr = libOut ^ "/image-bomb-bound.cerr"
+      val out = libOut ^ "/image-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2", "--library", "icc", "--library", "exif", "--library", "image", "--library", "png", "--library", "jpeg", fromRoot "tests/runner/image-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.image: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.image: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
   (* ---- tests/flexrec *)
   val flexModes =
     [("binding", [0, 0, 0, 0, 0]), ("declaration", [1, 0, 0, 0, 0]), ("topdec-monomorphic", [1, 1, 1, 2, 0]),
@@ -1777,6 +1794,7 @@ struct
     | ["lib-interop", lib] => SOME (fn () => libInterop lib)
     | ["lib-xml-stream-bound"] => SOME libXmlStreamBound
     | ["lib-xslt-stream-bound"] => SOME libXsltStreamBound
+    | ["lib-image-bomb-bound"] => SOME libImageBombBound
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
     | ["overloading-one", option, mode, p, how] => SOME (fn () => overloadingOne (option, mode, p, how))
@@ -1827,8 +1845,12 @@ struct
     | "color" => ["unicode"]
     | "css" => ["unicode", "uri", "pretty", "color", "xml"]
     | "svg" => ["unicode", "encoding", "uri", "pretty", "compress", "xml", "xlink", "color", "geom2d", "css"]
+    | "icc" => ["unicode", "color"]
+    | "image" => ["unicode", "color", "icc"]
+    | "png" => ["unicode", "compress", "color", "icc", "exif", "image"]
+    | "jpeg" => ["unicode", "color", "icc", "exif", "image"]
     | _ => []
-  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "css", "svg", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "css", "svg", "icc", "exif", "image", "png", "jpeg", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -1880,6 +1902,8 @@ struct
                                            then [job ("xml/@stream-bound", ["lib-xml-stream-bound"], [], 300, 600)]
                                            else if lib="xslt"
                                            then [job ("xslt/@stream-bound", ["lib-xslt-stream-bound"], [], 300, 600)]
+                                           else if lib="image"
+                                           then [job ("image/@bomb-bound", ["lib-image-bomb-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])

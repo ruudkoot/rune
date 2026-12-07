@@ -1,0 +1,188 @@
+{
+ "signatures": {
+  "JPEG": {
+   "doc": "ITU-T T.81 (SOF0, SOF1 8/12-bit, SOF2 Progressive decode and encode, SOF3\nLossless DPCM), JFIF 1.02, Exif APP1, multi-chunk ICC APP2, and Adobe APP14\n(RGB, YCbCr, inverted CMYK, inverted YCCK) codec.\n\nProvides O(1) header inspection, bounded decoding with pre-allocation limits,\nscaled 63-bit integer Loeffler-Ligtenberg-Moschytz and IEEE-754 float 8x8\nFDCT/IDCT, fancy triangle chroma upsampling, and 2-pass Annex K.2 16-bit\nlength-limited optimal Huffman coding.\n\n",
+   "page": "sig/JPEG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "mode",
+     "spec": "datatype mode =\n    Baseline\n  | ExtendedSequential\n  | Progressive\n  | Lossless",
+     "doc": "ITU-T T.81 Huffman frame coding mode identified by the SOF marker.\n\n",
+     "page": "sig/JPEG.md#type-mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "subsampling",
+     "spec": "datatype subsampling =\n    Sub444\n  | Sub422\n  | Sub420\n  | Sub440\n  | Grayscale",
+     "doc": "Standard chroma subsampling geometries for grayscale, YCbCr, and YCCK frames.\n\n",
+     "page": "sig/JPEG.md#type-subsampling"
+    },
+    {
+     "kind": "datatype",
+     "name": "upsampling",
+     "spec": "datatype upsampling =\n    FancyTriangle\n  | BoxNearest",
+     "doc": "Chroma upsampling filter applied when expanding subsampled components on decode.\n\n",
+     "page": "sig/JPEG.md#type-upsampling"
+    },
+    {
+     "kind": "datatype",
+     "name": "dct_method",
+     "spec": "datatype dct_method =\n    FastIntLlm\n  | FloatReference",
+     "doc": "8x8 forward and inverse DCT arithmetic backend.\n\n",
+     "page": "sig/JPEG.md#type-dct_method"
+    },
+    {
+     "kind": "type",
+     "name": "jfif",
+     "spec": "type jfif = {\n  versionMajor : int,\n  versionMinor : int,\n  units : int,\n  xDensity : int,\n  yDensity : int\n}",
+     "doc": "Parsed JFIF 1.02 APP0 header fields.\n\n",
+     "page": "sig/JPEG.md#type-jfif"
+    },
+    {
+     "kind": "type",
+     "name": "adobe",
+     "spec": "type adobe = {\n  version : int,\n  flags0 : int,\n  flags1 : int,\n  transform : int\n}",
+     "doc": "Parsed Adobe APP14 marker fields controlling RGB, YCbCr, CMYK, and YCCK polarity.\n\n",
+     "page": "sig/JPEG.md#type-adobe"
+    },
+    {
+     "kind": "type",
+     "name": "raw_app_marker",
+     "spec": "type raw_app_marker = {\n  marker : int,\n  data : Word8Vector.vector\n}",
+     "doc": "An unrecognized or preserved APP0..APP15 marker segment payload.\n\n",
+     "page": "sig/JPEG.md#type-raw_app_marker"
+    },
+    {
+     "kind": "type",
+     "name": "metadata",
+     "spec": "type metadata = {\n  jfif : jfif option,\n  exif : Exif.t option,\n  icc : Icc.profile option,\n  adobe : adobe option,\n  comments : string list,\n  rawAppMarkers : raw_app_marker list\n}",
+     "doc": "Format-specific metadata extracted from or written to JPEG marker segments.\n\n",
+     "page": "sig/JPEG.md#type-metadata"
+    },
+    {
+     "kind": "type",
+     "name": "header_info",
+     "spec": "type header_info = {\n  width : int,\n  height : int,\n  precision : int,\n  components : int,\n  mode : mode,\n  subsampling : subsampling option,\n  metadata : metadata\n}",
+     "doc": "Non-decoding header summary produced by `inspectHeader` and `decodeDocument`.\n\n",
+     "page": "sig/JPEG.md#type-header_info"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  image : Image.t,\n  info : header_info\n}",
+     "doc": "Complete decoded JPEG image together with its frame header and metadata.\n\n",
+     "page": "sig/JPEG.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxWidth : int,\n  maxHeight : int,\n  maxPixels : int,\n  maxMetadataBytes : int,\n  maxScans : int\n}",
+     "doc": "Pre-allocation resource bounds enforced during JPEG decoding.\n\n",
+     "page": "sig/JPEG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "decode_options",
+     "spec": "type decode_options = {\n  limits : limits,\n  upsampling : upsampling,\n  dct : dct_method,\n  applyExifOrientation : bool\n}",
+     "doc": "Configurable decoding options for `decodeWith` and `decodeDocument`.\n\n",
+     "page": "sig/JPEG.md#type-decode_options"
+    },
+    {
+     "kind": "type",
+     "name": "encode_options",
+     "spec": "type encode_options = {\n  quality : int,\n  subsampling : subsampling,\n  progressive : bool,\n  optimizeHuffman : bool,\n  restartInterval : int,\n  dct : dct_method,\n  customQuantTables : {luma : int vector, chroma : int vector} option,\n  metadata : metadata\n}",
+     "doc": "Configurable encoding options for `encodeWith`.\n\n",
+     "page": "sig/JPEG.md#type-encode_options"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidMarker\n  | InvalidFrame\n  | InvalidScan\n  | InvalidHuffmanTable\n  | InvalidQuantTable\n  | InvalidRestartMarker\n  | UnsupportedArithmeticCoding\n  | UnsupportedHierarchicalMode\n  | UnsupportedPrecision\n  | UnsupportedImageLayout\n  | LimitExceeded\n  | TruncatedData",
+     "doc": "Structured diagnostic categories carried by `JpegError`.\n\n",
+     "page": "sig/JPEG.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "JpegError",
+     "spec": "exception JpegError of {code : error_code, offset : int option, message : string}",
+     "doc": "Raised on malformed JPEG streams, unsupported coding modes, or limit violations.\n\n",
+     "page": "sig/JPEG.md#exn-jpegerror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default pre-allocation decode limits (`32768x32768`, 64 MP, 16 MiB metadata, 64 scans).\n\n**Example** `#maxWidth defaultLimits = 32768 andalso #maxScans defaultLimits = 64`\n\n",
+     "page": "sig/JPEG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMetadata",
+     "spec": "val defaultMetadata : metadata",
+     "doc": "Empty JPEG metadata record with all optional markers unset and empty lists.\n\n**Example** `not (Option.isSome (#exif defaultMetadata)) andalso List.null (#comments defaultMetadata)`\n\n",
+     "page": "sig/JPEG.md#val-defaultmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDecodeOptions",
+     "spec": "val defaultDecodeOptions : decode_options",
+     "doc": "Default decode options (`defaultLimits`, `FancyTriangle`, `FastIntLlm`, `applyExifOrientation = false`).\n\n**Example** `#upsampling defaultDecodeOptions = FancyTriangle andalso #dct defaultDecodeOptions = FastIntLlm`\n\n",
+     "page": "sig/JPEG.md#val-defaultdecodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEncodeOptions",
+     "spec": "val defaultEncodeOptions : encode_options",
+     "doc": "Default encode options (quality 85, `Sub420`, baseline SOF0, 2-pass optimal Huffman, `FastIntLlm`).\n\n**Example** `#quality defaultEncodeOptions = 85 andalso #subsampling defaultEncodeOptions = Sub420`\n\n",
+     "page": "sig/JPEG.md#val-defaultencodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : Word8Vector.vector -> header_info",
+     "doc": "`inspectHeader bytes` parses SOI through SOF and leading metadata markers in O(1) without decoding scans.\n\n**Raises** `JpegError` if SOI, SOF, or leading markers are malformed, truncated, or use unsupported coding modes.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w10, 0w20, 0w30, 0w40]} val info = inspectHeader (encode img) in #width info = 2 andalso #height info = 2 andalso #mode info = Baseline end`\n\n",
+     "page": "sig/JPEG.md#val-inspectheader"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Word8Vector.vector -> Image.t",
+     "doc": "`decode bytes` decodes a JPEG stream into an `Image.t` using `defaultDecodeOptions`.\n\n**Raises** `JpegError` if the stream is malformed, truncated, exceeds `defaultLimits`, or uses unsupported modes.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w128, 0w128, 0w128, 0w128]} val out = decode (encode img) in Image.width out = 2 andalso Image.height out = 2 end`\n\n",
+     "page": "sig/JPEG.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWith",
+     "spec": "val decodeWith : decode_options -> Word8Vector.vector -> Image.t",
+     "doc": "`decodeWith {limits, upsampling, dct, applyExifOrientation} bytes` decodes a JPEG stream with explicit options.\n\n**Raises** `JpegError` if the stream is malformed, truncated, violates `limits`, or uses unsupported modes.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w64, 0w64, 0w64, 0w64]} val out = decodeWith defaultDecodeOptions (encode img) in Image.layout out = Image.Gray8 end`\n\n",
+     "page": "sig/JPEG.md#val-decodewith"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocument",
+     "spec": "val decodeDocument : decode_options -> Word8Vector.vector -> document",
+     "doc": "`decodeDocument {limits, upsampling, dct, applyExifOrientation} bytes` decodes both pixel image and full metadata.\n\n**Raises** `JpegError` if the stream is malformed, truncated, violates `limits`, or uses unsupported modes.\n\n**Example** `let val img = Image.fromBytes {width = 3, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (18, fn _ => 0w120)} val doc = decodeDocument defaultDecodeOptions (encode img) in #width (#info doc) = 3 andalso Image.height (#image doc) = 2 end`\n\n",
+     "page": "sig/JPEG.md#val-decodedocument"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : Image.t -> Word8Vector.vector",
+     "doc": "`encode img` encodes `img` as a Baseline SOF0 JPEG stream using `defaultEncodeOptions`.\n\nNatively encodes `Gray8`, `Rgb8`, and `Cmyk8` (emitting Adobe APP14 inverted YCCK), converts other image layouts cleanly via `ImageConvert`, and auto-embeds ICC profiles for `IccProfile`, `DisplayP3`, and `AdobeRgb1998`.\n\n**Raises** `JpegError` if dimensions exceed 65535 or metadata exceeds marker limits.\n\n**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w200]} val bs = encode img in Word8Vector.sub (bs, 0) = 0wxFF andalso Word8Vector.sub (bs, 1) = 0wxD8 end`\n\n",
+     "page": "sig/JPEG.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : encode_options -> Image.t -> Word8Vector.vector",
+     "doc": "`encodeWith {quality, subsampling, progressive, optimizeHuffman, restartInterval, dct, customQuantTables, metadata} img` encodes `img` with explicit options.\n\nSupports Baseline SOF0 and Progressive SOF2 coding, quality 1..100, custom quantization tables, 2-pass optimal Huffman tables, restart intervals, and full metadata.\n\n**Raises** `JpegError` if `quality` is outside `1..100`, `customQuantTables` or `restartInterval` is invalid, or limits are exceeded.\n\n**Example** `let val img = Image.fromBytes {width = 4, height = 4, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (48, fn _ => 0w128)} val opts = {quality = 90, subsampling = Sub444, progressive = true, optimizeHuffman = true, restartInterval = 0, dct = FastIntLlm, customQuantTables = NONE, metadata = defaultMetadata} in #mode (inspectHeader (encodeWith opts img)) = Progressive end`\n\n",
+     "page": "sig/JPEG.md#val-encodewith"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Jpeg": "JPEG"
+ }
+}

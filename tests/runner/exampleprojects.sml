@@ -26,7 +26,11 @@ struct
      {build="examples/svg/chart.build",libraries=["color","geom2d","svg"],sources=["examples/svg/chart.sml"],gate=Ordinary},
      {build="examples/svg/diagram.build",libraries=["color","geom2d","svg"],sources=["examples/svg/diagram.sml"],gate=Ordinary},
      {build="examples/svg/optimize.build",libraries=["geom2d","css","svg"],sources=["examples/svg/optimize.sml"],gate=Ordinary},
-     {build="examples/svg/compose.build",libraries=["color","geom2d","svg"],sources=["examples/svg/compose.sml"],gate=Ordinary}]
+     {build="examples/svg/compose.build",libraries=["color","geom2d","svg"],sources=["examples/svg/compose.sml"],gate=Ordinary},
+     {build="examples/image/inspect_convert.build",libraries=["icc","exif","image","png","jpeg"],sources=["examples/image/inspect_convert.sml"],gate=Ordinary},
+     {build="examples/image/color_pipeline.build",libraries=["color","icc","image","png"],sources=["examples/image/color_pipeline.sml"],gate=Ordinary},
+     {build="examples/image/apng_sprite.build",libraries=["image","png"],sources=["examples/image/apng_sprite.sml"],gate=Ordinary},
+     {build="examples/image/jpeg_lab.build",libraries=["icc","exif","image","jpeg"],sources=["examples/image/jpeg_lab.sml"],gate=Ordinary}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=
