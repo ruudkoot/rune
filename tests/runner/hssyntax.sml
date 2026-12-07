@@ -37,7 +37,8 @@ struct
      {name = "parser drops deriving", file = "parser.sml",
       old = "val d = deriving ()", new = "val d = (ignore (deriving ()); [])", count = 2, catches = "tok"},
      {name = "lexer drops a block comment", file = "lexer.sml",
-      old = "loop 1; trivium (kind, a)", new = "loop 1; if kind = T.BlockComment then () else trivium (kind, a)",
+      old = "loop 1; trivium (if kind = T.Pragma then overlap () else kind, a)",
+      new = "loop 1; if kind = T.BlockComment then () else trivium (if kind = T.Pragma then overlap () else kind, a)",
       count = 1, catches = "exact"}]
 
   fun occurrences (text, s) =

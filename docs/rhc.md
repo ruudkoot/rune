@@ -333,6 +333,50 @@ until `-X` or a header names it; the checker and HsLint each take them:
   its value, Read reading none); a declaration needs no name for it. rhc
   reads no such type before the roadmap's M7.
 
+Past the Reports, rhc reads GHC's names of the extensions of classes (the
+haskell2010 roadmap's M22), off in both editions:
+MultiParamTypeClasses, a class of several parameters, which turns on
+ConstrainedClassMethods, a method's context on its class's variables, as
+GHC's does; FlexibleInstances, an instance at any types, which turns on
+TypeSynonymInstances, an instance at a synonym; FlexibleContexts, an
+assertion on any types; UndecidableInstances, an instance's context past
+GHC's Paterson conditions, a chain of instances at most 200 long; and
+OverlappingInstances, every instance of the module overlapping and
+overlappable, beside the pragmas `OVERLAPPING`, `OVERLAPPABLE`, `OVERLAPS`
+and `INCOHERENT` after `instance`, which a module of Haskell 98 reads as
+comments. A class of several parameters, or one with an instance not of
+the Report's shape, has its instances found by matching, the most specific
+chosen as GHC chooses it; in a module under MultiParamTypeClasses,
+FlexibleInstances or FlexibleContexts a predicate no instance matches yet
+is kept while it has a type variable, and a binding's inferred context
+holds it. A class of one parameter keeps its bytes in an interface and a
+store, and a class without functional dependencies those M22 gave it.
+OverloadedStrings is not read: the roadmap's three points on it
+(`IsString`, which the 2010 library has not, and its defaulting) are open.
+
+FunctionalDependencies (M23), which turns on MultiParamTypeClasses, reads
+a class's dependencies, `class Collection c e | c -> e`. A predicate's
+determined types are found by unification from an instance whose
+determining types match its own, from the signature's context and from
+another predicate of the binding, superclasses included, again until
+nothing changes (improvement, Jones 2000, 6.2); a type is ambiguous only
+where its context names a variable its own do not determine (6.3), such a
+variable is generalised with them, and one the environment's determine is
+not (6.4). Improvement from a given, where the context with an instance
+or with itself would determine a type of the signature, is refused, as
+GHC refuses it (D34). An instance of a class with dependencies keeps the
+conditions of Sulzmann et al. 2007 (D35), each named where it is
+refused: the Coverage Condition of each dependency, those of one left side
+merged into one, which UndecidableInstances relaxes, for a dependency full
+once merged, to the Terminating Weak Coverage Condition, its determined
+types variables that the context's dependencies determine (so that
+`Add a b c => Add (S a) b (S c)` is refused, as GHC's looping `Mul` is);
+the Consistency and Bound Variable Conditions; GHC's Paterson conditions,
+which UndecidableInstances does not lift for it; and no overlap, which rhc
+does not support. Under FunctionalDependencies the context of an instance
+of a class without dependencies may name a variable its head does not,
+where the context's dependencies determine it from the head's.
+
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of
 Haskell 98's keeps its keys, two spellings of one set share a unit, and no

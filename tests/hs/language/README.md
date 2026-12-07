@@ -17,5 +17,12 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `shape-*` | the header's shapes: a lower-case keyword, comments, a pragma over lines, several pragmas, the last edition named, a pragma after `module` (not the header's) |
 | `dotted-*` | an import of `Data.Thing` in a module of 2010, refused in one of 98, and read under `--dotted-names` |
 | `ext-*` | GHC's names of the haskell2010 roadmap's M19: on by a pragma in a module of 2010 (`ext-pragma-*`) and unread in one of 98 (`ext-98rule`); each on by `-X` and off by the header after it (`ext-off-pragma-*`); on and off by `-X` (`ext-x-off`); NoTraditionalRecordSyntax and NoDatatypeContexts by pragma (`ext-no-pragma-*`), and TraditionalRecordSyntax off and on again by `-X` (`ext-no-x-records`) |
+| `mptc-*` | a class of several parameters (the roadmap's M22): used from another module through the store, refused in a module of 2010 without MultiParamTypeClasses, used at too few types, and a method whose type leaves out a parameter |
+| `flexible-*`, `contexts-off` | instances at types other than a constructor at distinct variables (FlexibleInstances) and an assertion on such a type (FlexibleContexts), each refused without its name |
+| `synonym-*` | an instance at a type synonym under `-XTypeSynonymInstances`, refused in 98 without it |
+| `overlap-*` | overlapping instances: the most specific chosen where the pragmas allow, every instance both overlapping and overlappable under `-XOverlappingInstances`, and a use two instances match, neither the more specific, refused |
+| `undecidable-*` | an instance's context no smaller than its head, refused without UndecidableInstances |
+| `constrained-*` | a method's context on its class's variable, refused without ConstrainedClassMethods |
+| `fundeps-*` | functional dependencies (the roadmap's M23): mtl's classes, MonadRWS and their lifting instances (`mtl`), E12's Collection (`collection`), at GHC's output; a class with dependencies used from another module through the store (`units`); an instance's context with a variable the context's dependencies determine (`determined`); refused: the name off (`off`), each condition of D35 by name (`coverage`, `mul`, `full`, `overlap`, `consistency`), improvement from a given (`given`), and `cls.inst.ctx.vars`'s program, its message under the name (`ctx-vars`) |
 
 The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`).

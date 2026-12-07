@@ -5,6 +5,7 @@ struct
 
   datatype feature =
       BlockArguments
+    | ConstrainedClassMethods
     | CycleDefaultScc
     | DatatypeContexts
     | DeriveAnyClass
@@ -13,14 +14,19 @@ struct
     | DoAndIfThenElse
     | EmptyDataDecls
     | EmptyDataDeriving
+    | FlexibleContexts
+    | FlexibleInstances
     | ForeignFunctionInterface
+    | FunctionalDependencies
     | GADTSyntax
     | GreatestFixpointNames
     | HierarchicalModules
     | ImportQualifiedPost
     | LambdaCase
+    | MultiParamTypeClasses
     | NamedFieldPuns
     | NPlusKPatterns
+    | OverlappingInstances
     | ParallelListComp
     | PatternGuards
     | PostfixOperators
@@ -28,6 +34,8 @@ struct
     | StandaloneDeriving
     | TraditionalRecordSyntax
     | TupleSections
+    | TypeSynonymInstances
+    | UndecidableInstances
 
   datatype step = On of feature | Off of feature
 
@@ -40,6 +48,7 @@ struct
   fun featureName f =
     case f of
       BlockArguments => "BlockArguments"
+    | ConstrainedClassMethods => "ConstrainedClassMethods"
     | CycleDefaultScc => "--cycle-default=scc"
     | DatatypeContexts => "DatatypeContexts"
     | DeriveAnyClass => "DeriveAnyClass"
@@ -48,14 +57,19 @@ struct
     | DoAndIfThenElse => "DoAndIfThenElse"
     | EmptyDataDecls => "EmptyDataDecls"
     | EmptyDataDeriving => "EmptyDataDeriving"
+    | FlexibleContexts => "FlexibleContexts"
+    | FlexibleInstances => "FlexibleInstances"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
+    | FunctionalDependencies => "FunctionalDependencies"
     | GADTSyntax => "GADTSyntax"
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | ImportQualifiedPost => "ImportQualifiedPost"
     | LambdaCase => "LambdaCase"
+    | MultiParamTypeClasses => "MultiParamTypeClasses"
     | NamedFieldPuns => "NamedFieldPuns"
     | NPlusKPatterns => "NPlusKPatterns"
+    | OverlappingInstances => "OverlappingInstances"
     | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
@@ -63,6 +77,8 @@ struct
     | StandaloneDeriving => "StandaloneDeriving"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
+    | TypeSynonymInstances => "TypeSynonymInstances"
+    | UndecidableInstances => "UndecidableInstances"
 
   fun editionName Haskell98 = "Haskell98"
     | editionName Haskell2010 = "Haskell2010"
@@ -70,18 +86,22 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [BlockArguments, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
-                DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, ForeignFunctionInterface, GADTSyntax,
-                GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, LambdaCase, NamedFieldPuns,
-                NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, StandaloneDeriving,
-                TraditionalRecordSyntax, TupleSections]
+      val fs = [BlockArguments, ConstrainedClassMethods, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
+                DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
+                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
+                ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NamedFieldPuns, NPlusKPatterns, OverlappingInstances,
+                ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, StandaloneDeriving, TraditionalRecordSyntax,
+                TupleSections, TypeSynonymInstances, UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
       List.foldl insert [] fs
     end
 
-  fun member (f, fs) = List.exists (fn g => g = f) fs
+  (* by its own recursion, so that a test of a feature, which the lexer
+     and parser make often, builds no closure *)
+  fun member (_, []) = false
+    | member (f, g :: gs) = g = f orelse member (f, gs)
 
   (* an edition's own set: the Report's rules that rhc tests by a feature
      (GHC's languageExtensions of the edition, but for what GHC adds to
@@ -129,17 +149,27 @@ struct
   (* the features a name of GHC's that rhc implements names; rhc's own
      have no name a pragma writes (D8), nor has HierarchicalModules, which
      is no name of GHC's (D4) *)
-  val named = [BlockArguments, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DoAndIfThenElse,
-               EmptyDataDecls, EmptyDataDeriving, ForeignFunctionInterface, GADTSyntax, ImportQualifiedPost, LambdaCase,
-               NamedFieldPuns, NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
-               StandaloneDeriving, TraditionalRecordSyntax, TupleSections]
+  val named = [BlockArguments, ConstrainedClassMethods, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
+               DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
+               FunctionalDependencies, GADTSyntax, ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NamedFieldPuns,
+               NPlusKPatterns, OverlappingInstances, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
+               StandaloneDeriving, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
+
+  (* the features a feature turns on with it, as GHC's implications do
+     (`Flags.hs`), and theirs: MultiParamTypeClasses ConstrainedClassMethods,
+     FunctionalDependencies MultiParamTypeClasses, and FlexibleInstances
+     TypeSynonymInstances; a `No` form turns off the feature alone *)
+  fun implied MultiParamTypeClasses = [ConstrainedClassMethods]
+    | implied FunctionalDependencies = [MultiParamTypeClasses, ConstrainedClassMethods]
+    | implied FlexibleInstances = [TypeSynonymInstances]
+    | implied _ = []
 
   fun read name =
     case List.find (fn e => editionName e = name) [Haskell98, Haskell2010] of
       SOME e => Edition e
     | NONE =>
         case List.find (fn f => featureName f = name) named of
-          SOME f => Steps [On f]
+          SOME f => Steps (On f :: List.map On (implied f))
         | NONE =>
             if String.isPrefix "No" name then
               case List.find (fn f => featureName f = String.extract (name, 2, NONE)) named of

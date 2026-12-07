@@ -21,6 +21,7 @@
 - `builtinData` (val): [CORE](../sig/CORE.md#val-builtindata)
 - `builtinKind` (val): [HS_TYPES](../sig/HS_TYPES.md#val-builtinkind)
 - `builtinTypes` (val): [CORE](../sig/CORE.md#val-builtintypes)
+- `byMatching` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-bymatching)
 - `ByteOrderMark` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-byteordermark)
 - `bytes` (val): [HS_SOURCE](../sig/HS_SOURCE.md#val-bytes)
 

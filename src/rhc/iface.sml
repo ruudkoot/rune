@@ -91,6 +91,10 @@ struct
         let val k = Mo.key e in if own (#home e) then k else k ^ "=" ^ getOpt (fingerprint k, "?") end
       fun ents es = String.concatWith " " (sortStrings (List.map ent es))
       fun exportsOf id = getOpt (M.find (#exports state, id), [])
+      (* an instance with the module that declares it, or by its id where
+         that is the unit's own *)
+      fun inst ({id, home, ...} : HsClasses.instance) =
+        if own home then id else id ^ " in " ^ home ^ "=" ^ getOpt (fingerprint id, "?")
     in
       case r of
         HsUsage.Name {within, space, qual, name} =>
@@ -109,13 +113,19 @@ struct
             ents (named @ List.filter under ex)
           end
       | HsUsage.Exports m => String.concatWith " " (sortStrings (List.map Mo.key (exportsOf m)))
+      | HsUsage.Instance {cls, tycon = ""} =>
+          (* every instance of the class, as matching reads them (the
+             haskell2010 roadmap's M22), each as below *)
+          String.concatWith " "
+            (sortStrings (List.mapPartial (fn i : HsClasses.instance => if #cls i <> cls then NONE else SOME (inst i))
+                            (HsClasses.instances (HsInfer.classes (#types state)))))
       | HsUsage.Instance {cls, tycon} =>
           (* with the module that declares it: whether the reading module's
              imports reach the instance was read of that module (HsInfer's
              Reaches), and an instance moved to another, which they may not
              reach, is another answer (build-cache-issues.md, issue 41) *)
           (case HsClasses.findInstance (HsInfer.classes (#types state), cls, tycon) of
-             SOME {id, home, ...} => if own home then id else id ^ " in " ^ home ^ "=" ^ getOpt (fingerprint id, "?")
+             SOME i => inst i
            | NONE => "none")
       | HsUsage.Standard {space, name} =>
           let

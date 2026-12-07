@@ -1,0 +1,2 @@
+Main.hs:5:13: error: a class's functional dependencies, which FunctionalDependencies allows
+status 1
