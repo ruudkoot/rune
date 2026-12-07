@@ -981,9 +981,15 @@ thirteen modules a program may import, by `bin/rhc --dump-names` of
 `All2010.hs`, which imports each, are the Report's (`exports.tsv`, 622
 pairs from the pristine's export lists and T10's synopses), but for those a
 row marks with the later milestone that brings them (M14); `compile`,
-`All2010` on Core's interpreter and on the VM, its output and its status,
-read by the driver in units with no store, as a 2010 program reads its
-library until the snapshot holds it (the roadmap's M6);
+`All2010` on Core's interpreter and on the VM, its output and its status;
+`chars`, Data.Char's predicates over every code point against their
+definitions over `generalCategory`, and `isSpace` against Unicode's
+White_Space, so true of U+0085, U+2028 and U+2029 (D26), and `toTitle`
+against `toUpper` where they differ, on the VM alone at `-O2`, about a
+minute and so in `check` but not `quick`, as Core's interpreter takes too
+long over 1,114,112 code points; and `ix`,
+Ix at a 15-tuple: each read by the driver in units with no store, as a 2010
+program reads its library until the snapshot holds it (the roadmap's M6);
 `hidden`, `PreludeList`, `PreludeText` and `PreludeIO` refused as 98's are;
 and `hello`, G1's check, pending until the roadmap's M6 and M8: its program,
 a pattern guard, on Core's interpreter with every unit of the library taken

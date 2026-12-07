@@ -59,6 +59,11 @@
    - hs2010/library/compile: All2010, which uses a name of each module,
      on Core's interpreter and on the VM, prints All2010.expected and ends
      with the status 3 of its exitWith.
+   - hs2010/library/chars: Data.Char's predicates over every code point
+     against their definitions over generalCategory, isSpace against
+     Unicode's White_Space (D26), and toTitle against toUpper, on the VM
+     (CharPredicates.hs).
+   - hs2010/library/ix: Ix at a 15-tuple (IxTuple15.hs).
    - hs2010/library/hidden: PreludeList, PreludeText and PreludeIO cannot
      be imported.
    - hs2010/library/hello: G1's check (Hello.hs, a pattern guard): on
@@ -66,7 +71,7 @@
      compiled at RUNE_LINT=2 on bin/runevm and bin/runevm-stack, and refused
      by 98 at the guard's `<-`; pending until the roadmap's M6 and M8.
 
-   The program of compile is read by the driver in units
+   The programs of compile, chars and ix are read by the driver in units
    with no store, as a program of 2010 reads its library until the
    snapshot holds it. *)
 structure HsLibrary =
@@ -793,6 +798,20 @@ struct
     (both2010 {interp = true, flags = []} ("compile", "All2010", 3);
      say "hs2010/library/compile: the 2010 library's modules compiled; the program over them prints what it should\n")
 
+  (* chars: Data.Char's predicates over every code point against their
+     definitions over generalCategory, and isSpace against White_Space, true
+     of U+0085, U+2028 and U+2029 (M13, D26), on the VM at -O2, about a
+     minute: Core's interpreter takes too long over the 1,114,112 code
+     points, and -O1's code five times as long as -O2's *)
+  fun chars2010 () =
+    (both2010 {interp = false, flags = ["-O2"]} ("chars", "CharPredicates", 0);
+     say "hs2010/library/chars: Data.Char's predicates over every code point, isSpace White_Space's, on the VM\n")
+
+  (* ix: Ix's instances reach a 15-tuple (19.2, N16) *)
+  fun ix2010 () =
+    (both2010 {interp = true, flags = []} ("ix", "IxTuple15", 0);
+     say "hs2010/library/ix: range, index, inRange, rangeSize and an array at a 15-tuple, on the interpreter and the VM\n")
+
   (* hidden: the three modules the 2010 Prelude is made of (chapter 9's
      PreludeList, PreludeText, PreludeIO) cannot be imported by a program,
      as 98's cannot (tests/hs/errors/mod.prel.sub.list and .io) *)
@@ -915,10 +934,12 @@ struct
           tagged (["check", "hs", "quick"] @ covers2010)
             (Test.describe ""
                [job ("exports", "hs2010-library-exports"), job ("compile", "hs2010-library-compile"),
-                job ("hidden", "hs2010-library-hidden"),
+                job ("ix", "hs2010-library-ix"), job ("hidden", "hs2010-library-hidden"),
                 Test.pending ("G1's check waits for the haskell2010 roadmap's M6 (the snapshot's 2010 configuration) "
                               ^ "and M8 (pattern guards)")
-                  (job ("hello", "hs2010-library-hello"))])]]
+                  (job ("hello", "hs2010-library-hello"))]),
+          (* a minute of the VM's: in check, not quick *)
+          tagged (["check", "hs"] @ covers2010) (job ("chars", "hs2010-library-chars"))]]
 
   fun command args =
     case args of
@@ -934,6 +955,8 @@ struct
     | ["hs-library-unresolved"] => SOME unresolved
     | ["hs2010-library-exports"] => SOME exports2010
     | ["hs2010-library-compile"] => SOME compile2010
+    | ["hs2010-library-chars"] => SOME chars2010
+    | ["hs2010-library-ix"] => SOME ix2010
     | ["hs2010-library-hidden"] => SOME hidden2010
     | ["hs2010-library-hello"] => SOME hello2010
     | _ => NONE
