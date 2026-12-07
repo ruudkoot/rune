@@ -147,9 +147,11 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
-from 2026-11-25 to 2026-12-06. Merged as of 2026-12-06: M1, M2, M3 (with its hash manifest), M4 and the first parts of
-M11, M12 and M20; and M31's first part, master with big-adts merged. Pushed: `642ac2fb5` (M12's groundwork) and
-`a3bcee923` (M1 to M4). *Found while implementing*, below the table, has what the work found that the roadmap had
+from 2026-11-25 to 2026-12-06. Merged as of 2026-12-07: M1, M2, M3 (with its hash manifest), M4, M10, M18; parts of
+M7, M11, M12, M15, M20, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
+datatypes. Ten agents work. Pushed: `642ac2fb5` (M12's groundwork),
+`a3bcee923` (M1 to M4) and `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a, M20a's fix: `make check`
+34,904 of 34,904 and M3's check 53 of 53). *Found while implementing*, below the table, has what the work found that the roadmap had
 wrong or did not know.
 
 | Milestone | Track | Size | Rests on | Status |
