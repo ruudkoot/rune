@@ -1848,49 +1848,49 @@ io.exc.type	7.3	Exceptions in the I/O monad are values of type IOError	dynamic	r
 io.exc.uncaught	7.3	An exception leaving the main program makes the system print the IOError and exit	dynamic	run	stderr has the error's text; 23 gives the status: see readings.md	hand	Planned	R37		io.exc.uncaught	same
 io.exc.usererror	7.3	userError creates an IOError that includes a string	dynamic	run	ioeGetErrorString gives it back	hand	Planned			io.exc.usererror	same
 io.exc.usererror.only	7.3	userError is the only Prelude function that creates an IOError	module	none	a statement on an export list, tested by the generated export rows. Met through named rows' programs (ruling 49): the Prelude's export rows (pre.export.*, pre.io.data.ioerror) hold its export list, in which userError is the only maker of an IOError.	hand	Planned			io.exc.usererror.only	same
-ffi.threads	8.1	Interaction with foreign multithreading and thread-local state is implementation-defined	dynamic	none	T10:6672-6680	hand	Planned			-	new
-ffi.typecheck	8.2.1	Consistency with the foreign types is not required to be checked	static	none	T10:6717-6731	hand	Planned			-	new
-ffi.lex.chname	8.3	chname -> {chchar} . h; cid -> letter {letter | ascDigit}; chchar -> letter | ascSymbol<&>; letter -> ascSmall | ascLarge | _	lex	accept	T10:6742-6750; no digits in chname (readings2010.md)	hand	Planned			-	new
-ffi.lex.specialids	8.3	ccall, cplusplus, dotnet, jvm, stdcall (and safe, unsafe, export) are special only inside foreign declarations and ordinary identifiers elsewhere	lex	accept	T10:6734-6738	hand	Planned			-	new
-ffi.decl.entity.string	8.4	impent and expent are string literals; an empty one may be omitted entirely	syntax	accept	T10:6800-6810	hand	Planned			-	new
+ffi.threads	8.1	Interaction with foreign multithreading and thread-local state is implementation-defined	dynamic	none	T10:6672-6680	hand	Supported			-	new
+ffi.typecheck	8.2.1	Consistency with the foreign types is not required to be checked	static	none	T10:6717-6731	hand	Supported			-	new
+ffi.lex.chname	8.3	chname -> {chchar} . h; cid -> letter {letter | ascDigit}; chchar -> letter | ascSymbol<&>; letter -> ascSmall | ascLarge | _	lex	accept	T10:6742-6750; no digits in chname (readings2010.md)	hand	Supported			-	new
+ffi.lex.specialids	8.3	ccall, cplusplus, dotnet, jvm, stdcall (and safe, unsafe, export) are special only inside foreign declarations and ordinary identifiers elsewhere	lex	accept	T10:6734-6738	hand	Supported			-	new
+ffi.decl.entity.string	8.4	impent and expent are string literals; an empty one may be omitted entirely	syntax	accept	T10:6800-6810	hand	Supported			-	new
 ffi.decl.export	8.4	fdecl -> export callconv expent var :: ftype	syntax	accept	T10:6770-6780	hand	Planned			-	new
-ffi.decl.import	8.4	fdecl -> import callconv [safety] impent var :: ftype	syntax	accept	T10:6770-6780	hand	Planned			-	new
-ffi.decl.import.defines	8.4	An import declaration defines a new variable; an export declaration uses one already defined	static	accept		hand	Planned			-	new
-ffi.decl.safety	8.4	safety -> unsafe | safe	syntax	accept		hand	Planned			-	new
-ffi.callconv.optional	8.4.1	cplusplus, dotnet, jvm and stdcall are optional; if implemented they must use these names; other conventions are free to name	static	none	Table 8.1	hand	Planned			-	new
-ffi.callconv.unknown	8.4.1	A calling convention the implementation does not support is refused	static	reject	implied; only ccall and stdcall have semantics (T10:6853)	hand	Planned			-	new
-ffi.ccall.required	8.4.1	An implementation must implement the C calling convention ccall	static	accept	T10:6828	hand	Planned			-	new
-ffi.type.arity	8.4.2	A foreign type at1 -> ... -> atn -> rt gives the external entity arity n	static	accept		hand	Planned			-	new
-ffi.type.basic	8.4.2	The basic foreign types are Char, Int, Double, Float, Bool, Int8-Int64, Word8-Word64, Ptr a, FunPtr a and StablePtr a	static	accept	T10:6860-6863	hand	Planned			-	new
-ffi.type.grammar	8.4.2	ftype -> frtype | fatype -> ftype; frtype -> fatype | (); fatype -> qtycon atype1 ... atypek	syntax	accept	T10:6866-6872	hand	Planned	N25		-	new
-ffi.type.marshal.abstract	8.4.2	A newtype exported abstractly cannot be marshalled outside its defining module	static	reject	T10:6905-6911	hand	Planned			-	new
-ffi.type.marshal.arg	8.4.2	An argument type must be marshallable: basic, a synonym expanding to one, or a newtype whose constructor is visible and whose representation is marshallable	static	reject	T10:6893-6905	hand	Planned			-	new
-ffi.type.marshal.result	8.4.2	A result type must be (), IO t with t marshallable or (), a basic foreign type, a synonym of one, or a visible newtype of one	static	reject	T10:6912-6925	hand	Planned			-	new
-ffi.type.pass	8.4.2	Values of the basic foreign types pass between Haskell and the external context as arguments and results	dynamic	run		hand	Planned			-	new
-ffi.type.strict	8.4.2	External functions are strict in all arguments	dynamic	run	T10:6892	hand	Planned			-	new
-ffi.decl.import.unique	8.4.3	A variable defined by an import declaration has no other top-level declaration in the module	static	reject	T10:6930-6932	hand	Planned			-	new
-ffi.import.gc	8.4.3	During a safe call a garbage collection may happen; objects other than stable pointers may move or be collected	dynamic	none	T10:6958-6962	hand	Planned			-	new
-ffi.import.meaning	8.4.3	foreign import c e v :: t defines v, evaluated by executing the external entity e under convention c	dynamic	run	T10:6926-6930	hand	Planned			-	new
-ffi.import.pure	8.4.3	A pure import (a result outside IO) asserts a true function: the same arguments give the same result	dynamic	run	T10:6940-6945	hand	Planned			-	new
-ffi.import.safety	8.4.3	The default is safe; a safe call may call back into Haskell; an unsafe call that calls back is undefined	dynamic	none	T10:6953-6960	hand	Planned			-	new
+ffi.decl.import	8.4	fdecl -> import callconv [safety] impent var :: ftype	syntax	accept	T10:6770-6780	hand	Supported			-	new
+ffi.decl.import.defines	8.4	An import declaration defines a new variable; an export declaration uses one already defined	static	accept		hand	Supported			-	new
+ffi.decl.safety	8.4	safety -> unsafe | safe	syntax	accept		hand	Supported			-	new
+ffi.callconv.optional	8.4.1	cplusplus, dotnet, jvm and stdcall are optional; if implemented they must use these names; other conventions are free to name	static	none	Table 8.1	hand	Supported			-	new
+ffi.callconv.unknown	8.4.1	A calling convention the implementation does not support is refused	static	reject	implied; only ccall and stdcall have semantics (T10:6853)	hand	Supported			-	new
+ffi.ccall.required	8.4.1	An implementation must implement the C calling convention ccall	static	accept	T10:6828	hand	Supported			-	new
+ffi.type.arity	8.4.2	A foreign type at1 -> ... -> atn -> rt gives the external entity arity n	static	accept		hand	Supported			-	new
+ffi.type.basic	8.4.2	The basic foreign types are Char, Int, Double, Float, Bool, Int8-Int64, Word8-Word64, Ptr a, FunPtr a and StablePtr a	static	accept	T10:6860-6863	hand	Partial			-	new
+ffi.type.grammar	8.4.2	ftype -> frtype | fatype -> ftype; frtype -> fatype | (); fatype -> qtycon atype1 ... atypek	syntax	accept	T10:6866-6872	hand	Supported	N25		-	new
+ffi.type.marshal.abstract	8.4.2	A newtype exported abstractly cannot be marshalled outside its defining module	static	reject	T10:6905-6911	hand	Supported			-	new
+ffi.type.marshal.arg	8.4.2	An argument type must be marshallable: basic, a synonym expanding to one, or a newtype whose constructor is visible and whose representation is marshallable	static	reject	T10:6893-6905	hand	Supported			-	new
+ffi.type.marshal.result	8.4.2	A result type must be (), IO t with t marshallable or (), a basic foreign type, a synonym of one, or a visible newtype of one	static	reject	T10:6912-6925	hand	Supported			-	new
+ffi.type.pass	8.4.2	Values of the basic foreign types pass between Haskell and the external context as arguments and results	dynamic	run		hand	Supported			-	new
+ffi.type.strict	8.4.2	External functions are strict in all arguments	dynamic	run	T10:6892	hand	Supported			-	new
+ffi.decl.import.unique	8.4.3	A variable defined by an import declaration has no other top-level declaration in the module	static	reject	T10:6930-6932	hand	Supported			-	new
+ffi.import.gc	8.4.3	During a safe call a garbage collection may happen; objects other than stable pointers may move or be collected	dynamic	none	T10:6958-6962	hand	Supported			-	new
+ffi.import.meaning	8.4.3	foreign import c e v :: t defines v, evaluated by executing the external entity e under convention c	dynamic	run	T10:6926-6930	hand	Supported			-	new
+ffi.import.pure	8.4.3	A pure import (a result outside IO) asserts a true function: the same arguments give the same result	dynamic	run	T10:6940-6945	hand	Supported			-	new
+ffi.import.safety	8.4.3	The default is safe; a safe call may call back into Haskell; an unsafe call that calls back is undefined	dynamic	none	T10:6953-6960	hand	Supported			-	new
 ffi.export.exception	8.4.4	An exported evaluation that ends in an exception is undefined behaviour	dynamic	none	T10:6979-6983	hand	Planned			-	new
 ffi.export.meaning	8.4.4	foreign export c e v :: t makes v (a value, field or method, top-level here or imported) the external entity e; t must be an instance of v's type	dynamic	run	T10:6963-6976	hand	Planned			-	new
 ffi.export.types	8.4.4	One variable may be exported at several types under several names ((+) as addInt and addFloat)	static	accept	T10:6977-6978	hand	Planned			-	new
-ffi.ccall.address	8.5.1	An & import has type Ptr a or FunPtr a	static	reject		hand	Planned			-	new
-ffi.ccall.cid.default	8.5.1	An omitted cid defaults to the name of the imported Haskell variable	dynamic	run		hand	Planned			-	new
-ffi.ccall.dynamic	8.5.1	A dynamic stub has type FunPtr ft -> ft, ft a foreign type	static	reject		hand	Planned			-	new
-ffi.ccall.dynamic.run	8.5.1	A dynamic stub turns a C function pointer into a Haskell function	dynamic	run		hand	Planned			-	new
+ffi.ccall.address	8.5.1	An & import has type Ptr a or FunPtr a	static	reject		hand	Supported			-	new
+ffi.ccall.cid.default	8.5.1	An omitted cid defaults to the name of the imported Haskell variable	dynamic	run		hand	Supported			-	new
+ffi.ccall.dynamic	8.5.1	A dynamic stub has type FunPtr ft -> ft, ft a foreign type	static	reject		hand	Supported			-	new
+ffi.ccall.dynamic.run	8.5.1	A dynamic stub turns a C function pointer into a Haskell function	dynamic	run		hand	Supported			-	new
 ffi.ccall.expent	8.5.1	expent -> " [cid] "; omitted, the C name is the Haskell variable's	syntax	accept		hand	Planned			-	new
-ffi.ccall.header	8.5.1	chname names a header declaring cid; whether it is used is implementation-defined and it has no effect on semantics	dynamic	none	implementation-defined and without effect on a program's meaning (8.5.1): nothing a program can observe	hand	Planned			-	new
-ffi.ccall.impent	8.5.1	impent -> " [static] [chname] [&] [cid] " | " dynamic " | " wrapper "	syntax	accept	T10:7029-7033	hand	Planned			-	new
-ffi.ccall.impure	8.5.1	An impure function imported outside IO is undefined behaviour	dynamic	none	undefined behaviour (8.5.1): no program can be held to it	hand	Planned			-	new
-ffi.ccall.nonfunctional	8.5.1	A static import without & is always a C function, also at a non-function type: foo :: CInt calls the nullary foo	dynamic	run		hand	Planned			-	new
-ffi.ccall.prototype	8.5.1	Calls are made as if a prototype is in scope: no default argument promotion (a Float is passed as float)	dynamic	run		hand	Planned			-	new
-ffi.ccall.static.default	8.5.1	Without static, dynamic or wrapper, static is assumed; static is needed for a C routine named dynamic or wrapper	static	accept		hand	Planned			-	new
-ffi.ccall.variadic	8.5.1	Variadic C functions are deprecated in portable code	dynamic	none	a deprecation for portable code (8.5.1), which no program can observe	hand	Planned			-	new
-ffi.ccall.wrapper	8.5.1	A wrapper stub has type ft -> IO (FunPtr ft), ft a foreign type	static	reject		hand	Planned			-	new
-ffi.ccall.wrapper.run	8.5.1	A wrapper turns a Haskell function into a C function pointer through which C calls back	dynamic	run		hand	Planned			-	new
-ffi.stdcall	8.5.2	stdcall's external entities are as ccall's; only the generated code differs	dynamic	none	T10:7176-7182	hand	Planned			-	new
+ffi.ccall.header	8.5.1	chname names a header declaring cid; whether it is used is implementation-defined and it has no effect on semantics	dynamic	none	implementation-defined and without effect on a program's meaning (8.5.1): nothing a program can observe	hand	Supported			-	new
+ffi.ccall.impent	8.5.1	impent -> " [static] [chname] [&] [cid] " | " dynamic " | " wrapper "	syntax	accept	T10:7029-7033	hand	Supported			-	new
+ffi.ccall.impure	8.5.1	An impure function imported outside IO is undefined behaviour	dynamic	none	undefined behaviour (8.5.1): no program can be held to it	hand	Supported			-	new
+ffi.ccall.nonfunctional	8.5.1	A static import without & is always a C function, also at a non-function type: foo :: CInt calls the nullary foo	dynamic	run		hand	Supported			-	new
+ffi.ccall.prototype	8.5.1	Calls are made as if a prototype is in scope: no default argument promotion (a Float is passed as float)	dynamic	run		hand	Supported			-	new
+ffi.ccall.static.default	8.5.1	Without static, dynamic or wrapper, static is assumed; static is needed for a C routine named dynamic or wrapper	static	accept		hand	Supported			-	new
+ffi.ccall.variadic	8.5.1	Variadic C functions are deprecated in portable code	dynamic	none	a deprecation for portable code (8.5.1), which no program can observe	hand	Supported			-	new
+ffi.ccall.wrapper	8.5.1	A wrapper stub has type ft -> IO (FunPtr ft), ft a foreign type	static	reject		hand	Supported			-	new
+ffi.ccall.wrapper.run	8.5.1	A wrapper turns a Haskell function into a C function pointer through which C calls back	dynamic	run		hand	Supported	N1	lang/ffi.ccall.wrapper.run_later	-	new
+ffi.stdcall	8.5.2	stdcall's external entities are as ccall's; only the generated code differs	dynamic	none	T10:7176-7182	hand	Supported			-	new
 ffi.marshal.modules	8.6	The modules Foreign and Foreign.C are available	module	accept	T10:7183-7267	hand	Planned			-	new
 ffi.hsffi.consts	8.7	All of Table 8.3 but HS_FLOAT_ROUND are constants usable in #if	dynamic	accept		hand	Planned			-	new
 ffi.hsffi.free	8.7	hs_free_stable_ptr and hs_free_fun_ptr are freeStablePtr and freeHaskellFunPtr for C	dynamic	run		hand	Planned			-	new

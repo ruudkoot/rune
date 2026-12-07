@@ -1,0 +1,1 @@
+a wrapper of the type (Int -> Int) -> FunPtr (Int -> Int), where 8.5.1 has `ft -> IO (FunPtr ft)`
