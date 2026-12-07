@@ -156,12 +156,14 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
-from 2026-11-25 to 2026-12-06. Merged as of 2026-12-07: M1, M2, M3 (with its hash manifest), M4, M10, M18; parts of
-M7, M11 (M11a, M11b), M12, M15, M16, M19, M20, M21, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
+from 2026-11-25 to 2026-12-06. Merged as of 2026-12-07: M1, M2, M3 (with its hash manifest), M4, M10, M13, M18, M23 and M32;
+parts of M7, M11 (M11a, M11b), M12, M15, M16, M19, M20, M21, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
 datatypes. Ten agents work. Pushed: `642ac2fb5` (M12's groundwork),
 `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a, M20a's fix: `make check`
-34,904 of 34,904 and M3's check 53 of 53) and `b592e60a1` (M7's White_Space, M10, M22a, M20b's oracles: `make check`
-34,932 of 34,932 and M3's check 53 of 53, 2026-12-07). *Found while implementing*, below the table, has what the work found that the roadmap had
+34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10, M22a, M20b's oracles: `make check`
+34,932 of 34,932 and M3's check 53 of 53, 2026-12-07) and `805ef36d1` (M19a, M11b, the owner's answers of 2026-12-07:
+`make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load and passing four reruns, and
+M3's check 53 of 53, 2026-12-07). *Found while implementing*, below the table, has what the work found that the roadmap had
 wrong or did not know.
 
 | Milestone | Track | Size | Rests on | Status |
@@ -187,8 +189,8 @@ wrong or did not know.
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | M19a merged (`b62319389`): LambdaCase, TupleSections, BlockArguments, ParallelListComp, PostfixOperators, NamedFieldPuns, ImportQualifiedPost and GADTSyntax for the Report's constructors, with the No forms of records and data type contexts; 98's bytes held. M19-main merged (`64146ffe2`): a `main` of a polymorphic or overloaded type instantiated at `IO t`, and D43, `main`'s type before Rule 2's defaulting (R160 in both readings files; no program that was there before moves its status, output or Core); the types group (M19a2, Z's next), NoImplicitPrelude (M19b) and the record names (M19c) after M22a, M5 and M30 |
 | M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b's oracle side merged (the 91 admitted candidates judged by GHC under rhc's macros); rhc's switch after M5 (O) |
 | M21. Deriving | X | L | D35, D37 | M21a merged (`eb156cfdb`): StandaloneDeriving, DeriveFunctor, DerivingStrategies, DeriveAnyClass and EmptyDataDeriving; GND, DerivingVia and DefaultSignatures after M22 and M33, GND through a box made transparent (T's check: sound) |
-| M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b, A+ and the T1 names, measured and gating (H2); OverloadedStrings is M22c |
-| M23. T2, FunctionalDependencies | X | M | D34, D35 | not started |
+| M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b merged (`ef1c23bd2`): overlap, FlexibleInstances and FlexibleContexts, TypeSynonymInstances, UndecidableInstances and ConstrainedClassMethods, in the checker and HsLint, nothing of 98 mode moved; OverloadedStrings is M22c |
+| M23. T2, FunctionalDependencies | X | M | D34, D35 | merged (`ef1c23bd2`): D35's (iii) as the owner confirmed it, in the checker and HsLint; mtl's classes with MonadRWS and its lifting instances accepted, `Mul` refused; GHC's should_compile 22 of 32, not the done-when's 27 (*Found while implementing*), should_fail 16 of 16; its mutants wait on `hs-mutants/prepare`'s HD01 and HD02 (H2) |
 | M24. T3 | X | M to L | D34, D9, D36 | not started |
 | M25. T4a, existentials | X | L | D34, D37 | not started |
 | M26. Rank-N types in Mid, then T5, RankNTypes | X | L to XL | D34, D37 | M26a merged (`10d6f2439`): rank-N types in Mid, predicative, SML's bytes held; T5 waits for M24 |
@@ -207,6 +209,13 @@ bytes and SML's.
 ## Found while implementing
 
 From the merged milestones and the agents' reports, as of 2026-12-06; each names where it came from.
+- **M23's 27 of GHC's 32 should_compile tests do not hold under D35's (iii) as confirmed** (M23, H2,
+  `impl/h/m23/ghc/summary.txt`): E12 counted 27 before the owner took the papers' conditions (2026-11-24). Under them
+  rhc accepts 22: Terminating Weak Coverage refuses tc125, tc126 and tc180 (Peano addition shaped like `Mul`), and the
+  Bound Variable Condition T4401 and tc177; T10100 and tc187 need empty data and are then refused the same way; T21703
+  needs empty data alone (M7), so 23 at most; T3108 needs a recursive dictionary, refused at rhc's bound of 200, not
+  overlap as the done-when supposed; GivenOverlapping is R20's. The decided conditions stand; the done-when's count is
+  E12's, made before them.
 - **Three findings the owner took (2026-12-07)**: rhc refuses `main = return ()` with no signature, Rule 2 before
   `main`'s type (Z, M19; D43); Core to Mid copies a Bool case's only alternative into both arms, 2^k nested k deep
   (B, M31c; D42's (e)); and Rune's JIT aborts at `--jit=all` on `rhc.rbc`, on every build since the merge of master
