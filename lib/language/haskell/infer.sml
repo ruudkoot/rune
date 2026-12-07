@@ -296,6 +296,14 @@ struct
   val reaches : (string * string -> bool) ref = ref (fn _ => true)
   fun setReaches f = reaches := f
 
+  (* 8.4.2: a newtype is a marshallable foreign type only where its
+     constructor is in scope. `entityInScope (m, k)` is whether the entity
+     of the key `k` is in scope in the module `m`, by any name; the driver
+     sets it from the renamer's scopes, every entity in scope everywhere
+     where it does not *)
+  val entityInScope : (string * string -> bool) ref = ref (fn _ => true)
+  fun setInScope f = entityInScope := f
+
   (* whether the module h's imports reach the module that declares the
      instance i, a read of the program's graph that a store's entry of h's
      unit is judged by (HsUsage.Reaches; build-cache-issues.md, issue 26) *)
@@ -1805,6 +1813,108 @@ struct
     case T.repr t of
       T.TAp (a, b) => gens a @ gens b
     | t' => [t']
+
+  (* ---- a foreign import (the Report's 8.4; the haskell2010 roadmap's M15, D32) ---- *)
+
+  (* 8.4.2's rule on the import of `var` at the type `t` in the module `h`,
+     whose entity is `entity`, and its variable bound at that type, as a
+     signature binds it: an argument a basic foreign type, or a newtype of
+     a marshallable type whose constructor is in scope in `h`; a result
+     also `()`, and `IO` of either; a `dynamic` import's first argument and
+     a `wrapper`'s result's a function pointer (8.5.1), an `&` import's
+     type a pointer. The basic types are HsForeign's: the Prelude's `Char`,
+     `Int`, `Double`, `Float` and `Bool`, and the library's `Ptr`, `FunPtr`,
+     `IntN` and `WordN`. *)
+  fun foreignImport (h, span, entity : HsForeign.entity, var : A.name, t : A.ty) =
+    let
+      val () = home := h
+      val (s, names) = schemeOf (NONE, t)
+      datatype verdict = Basic of HsForeign.basic | Unit | Hidden of string * string | No
+      fun basicKey k =
+        let val owner = homeOfKey k
+        in
+          case List.find (fn n => prelude ("t", n) = SOME k) HsForeign.prelude of
+            SOME n => HsForeign.preludeBasic n
+          | NONE =>
+              if CharVector.exists (fn c => c = #":") owner then HsForeign.libraryBasic (Mo.moduleName owner, T.nameOfKey k)
+              else NONE
+        end
+      fun newtypeOf (k, args) =
+        case K.find (#tycons (!genv), k) of
+          SOME {newtype = true, cons = [c], ...} =>
+            (case M.find (#values (!genv), c) of
+               SOME {ty = cty, ...} =>
+                 (case T.spine (T.substGen (args, cty)) of
+                    (T.TCon a, [field, _]) => if a = T.arrowCon then SOME (c, field) else NONE
+                  | _ => NONE)
+             | NONE => NONE)
+        | _ => NONE
+      fun isUnit t = case T.spine (T.repr t) of (T.TCon k, []) => k = T.unitCon | _ => false
+      fun ioArg t =
+        case T.spine (T.repr t) of
+          (T.TCon k, [a]) => if prelude ("t", "IO") = SOME k then SOME a else NONE
+        | _ => NONE
+      (* what `t` is passed as: `()` where `unit`, `IO` where `io` *)
+      fun view (t, unit, io) =
+        if unit andalso isUnit t then Unit
+        else
+          case (io, ioArg t) of
+            (true, SOME a) => view (a, true, false)
+          | _ =>
+              case T.spine (T.repr t) of
+                (T.TCon k, args) =>
+                  (case basicKey k of
+                     SOME b => Basic b
+                   | NONE =>
+                       case newtypeOf (k, args) of
+                         SOME (c, field) => if !entityInScope (h, c) then view (field, false, io) else Hidden (k, c)
+                       | NONE => No)
+              | _ => No
+      fun arrows t =
+        case T.spine (T.repr t) of
+          (T.TCon k, [a, b]) => if k = T.arrowCon then let val (xs, r) = arrows b in (a :: xs, r) end else ([], t)
+        | _ => ([], t)
+      fun refused (what, t, v, kind) =
+        case v of
+          Hidden (k, c) =>
+            err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", whose newtype `" ^ T.nameOfKey k ^
+                       "` has its constructor `" ^ T.nameOfKey c ^ "` out of scope here, which makes it no marshallable " ^
+                       "foreign " ^ kind ^ " (8.4.2)")
+        | _ =>
+            err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", which is no marshallable foreign " ^
+                       kind ^ " (8.4.2)")
+      fun argument t = case view (t, false, false) of Basic _ => () | v => refused ("argument", t, v, "type")
+      fun result t = case view (t, true, true) of Basic _ => () | Unit => () | v => refused ("result", t, v, "result type")
+      fun function t = let val (args, r) = arrows t in List.app argument args; result r end
+      fun pointer (what, t) =
+        case view (t, false, false) of
+          Basic HsForeign.Pointer => ()
+        | Basic _ => err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", where 8.5.1 has a pointer")
+        | v => refused (what, t, v, "type")
+      val ty = #ty s
+      val () =
+        case entity of
+          HsForeign.Static {address = true, ...} => pointer ("address (`&`)", ty)
+        | HsForeign.Static _ => function ty
+        | HsForeign.Dynamic =>
+            (case arrows ty of
+               (fp :: rest, r) => (pointer ("dynamic import's function pointer", fp); List.app argument rest; result r)
+             | _ => err (span, "a dynamic import of the type " ^ T.show ty ^ ", where 8.5.1 has `FunPtr ft -> ft`"))
+        | HsForeign.Wrapper =>
+            (case arrows ty of
+               ([ft], r) =>
+                 (function ft;
+                  case ioArg r of
+                    SOME p => pointer ("wrapper's result", p)
+                  | NONE => err (span, "a wrapper of the type " ^ T.show ty ^ ", where 8.5.1 has `ft -> IO (FunPtr ft)`"))
+             | _ => err (span, "a wrapper of the type " ^ T.show ty ^ ", where 8.5.1 has `ft -> IO (FunPtr ft)`"))
+      val rigids = skolemise names
+    in
+      unitValues := M.insert (!unitValues, nameKey var, Poly s);
+      record ("bind", nameSpan var,
+              fn () => E.Binding {scheme = {vars = List.map rigidName rigids, ctx = [], ty = T.substGen (rigids, ty)},
+                                  params = []})
+    end
 
   (* a class: its superclasses and methods *)
   fun classDecl (h, A.D ({span, ...}, A.DClass (cx, c, v, body)), kinds) =

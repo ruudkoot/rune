@@ -106,9 +106,11 @@ library language/haskell lib/language/haskell
   export signature HS_DESUGAR
   export signature HS_DS_CORE
   export signature HS_DS_ENV
+  export signature HS_DS_FOREIGN
   export signature HS_DUMP
   export signature HS_EVIDENCE
   export signature HS_FIXITY
+  export signature HS_FOREIGN
   export signature HS_HEADER
   export signature HS_IFACE
   export signature HS_INFER
@@ -151,9 +153,11 @@ library language/haskell lib/language/haskell
   export structure HsDesugar
   export structure HsDsCore
   export structure HsDsEnv
+  export structure HsDsForeign
   export structure HsDump
   export structure HsEvidence
   export structure HsFixity
+  export structure HsForeign
   export structure HsHeader
   export structure HsIface
   export structure HsInfer
@@ -214,6 +218,8 @@ library language/haskell lib/language/haskell
     unit language/haskell:strmap.sml lib/language/haskell/strmap.sml ascii demand
     unit language/haskell:modules_sig.sml lib/language/haskell/modules_sig.sml ascii demand
     unit language/haskell:modules.sml lib/language/haskell/modules.sml ascii demand
+    unit language/haskell:foreign_sig.sml lib/language/haskell/foreign_sig.sml ascii demand
+    unit language/haskell:foreign.sml lib/language/haskell/foreign.sml ascii demand
     unit language/haskell:fixity_sig.sml lib/language/haskell/fixity_sig.sml ascii demand
     unit language/haskell:fixity.sml lib/language/haskell/fixity.sml ascii demand
     unit language/haskell:rename_sig.sml lib/language/haskell/rename_sig.sml ascii demand
@@ -299,6 +305,8 @@ library language/haskell lib/language/haskell
     unit language/haskell:desugar_core.sml lib/language/haskell/desugar_core.sml ascii demand
     unit language/haskell:desugar_env_sig.sml lib/language/haskell/desugar_env_sig.sml ascii demand
     unit language/haskell:desugar_env.sml lib/language/haskell/desugar_env.sml ascii demand
+    unit language/haskell:desugar_ffi_sig.sml lib/language/haskell/desugar_ffi_sig.sml ascii demand
+    unit language/haskell:desugar_ffi.sml lib/language/haskell/desugar_ffi.sml ascii demand
     unit language/haskell:match_sig.sml lib/language/haskell/match_sig.sml ascii demand
     unit language/haskell:match.sml lib/language/haskell/match.sml ascii demand
     unit language/haskell:desugar_sig.sml lib/language/haskell/desugar_sig.sml ascii demand
@@ -397,13 +405,13 @@ provenance
   input lib/unicode/library.build 7b736e15dc7e851606840552ab8321ad57625e2ff6ace8673e1fc502bac5e0c1
   input lib/language/c/library.build 6b927a80ff4aada901205fdfc956451c94a808e602ef286566038b7ea09040d8
   input lib/language/cpp/library.build 73a89a55c18589750eaefa5c24d395ceeea79d1b722b27fe8a6041277ef344d4
-  input lib/language/haskell/library.build 6c75fbc542191e3c905922b3f56ad78bae1c2fdc8d964edef49869dbf6d1a6b2
+  input lib/language/haskell/library.build 89ef7e6378a7aba51ee6166f3a30ea5e5b3a8d55c0cd9114374789cfc21e5d65
   input lib/language/haskell/syntax.build c11a7f04518bcfa1bfdbfb2fc7304eb765a9ba268008cfbee37e6c1cf6829e7f
-  input lib/language/haskell/names.build 865f359abc0c0d488bf56afea3d97d8ed86edc3c53b7c39997433996a9119960
+  input lib/language/haskell/names.build c874994484b39400f4eb6af139e78a130f48782a995556d4bf89efad98f4feed
   input lib/language/haskell/types.build 13df92c0a6b5c865dcaa065fb1b66bfaa90fb492b51b563dc4b7648d0bdd5826
   input lib/language/haskell/core.build 5cabd3096a8e4d2c52787c33be940b8fe1b89c997e823c4da4cc81a7730419ea
   input lib/language/haskell/simplify.build 86f9d41579e68d44f15969a062153141a73fa272a22c422c5bb949b63953e36e
   input lib/language/haskell/hslint.build 7e8f3acbc749b534e692c60e721770baf553a7663faee36f84a769f4af119198
-  input lib/language/haskell/desugar.build 2f2d4325b72d7b38c53d61974f92d02243122fcd36b98f4a6923b2353266481a
+  input lib/language/haskell/desugar.build 6c6d742c8ef03984293bece95d7675b0f74cfd37f741f2ecf286eff308d45f2a
   input lib/json/library.build 535eacfae52659f77ab2fc08720620f8810bced49f70b23e2e124b4d692d10ac
 end
