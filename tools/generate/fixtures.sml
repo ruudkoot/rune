@@ -113,6 +113,142 @@ struct
         wrapLines (payload, 72) ^ ")\nend\n"
     in say output; 0 end
     | xmlEntities _ = raise Usage "xml-entities (writes EntitiesData to stdout)"
+  fun regexUnicode [] =
+    let
+      fun parseHex s =
+        let
+          val n = size s
+          val () = need (n > 0, "empty hex field")
+          fun go (i, acc) =
+            if i >= n then acc
+            else
+              let
+                val k = Char.ord (String.sub (s, i))
+                val d =
+                  if k >= 48 andalso k <= 57 then k - 48
+                  else if k >= 65 andalso k <= 70 then k - 55
+                  else if k >= 97 andalso k <= 102 then k - 87
+                  else raise Failed ("invalid hex digit in: " ^ s)
+              in go (i + 1, acc * 16 + d) end
+        in go (0, 0) end
+      fun safeBlockName s =
+        size s > 0 andalso
+        CharVector.all (fn c =>
+          let val k = Char.ord c
+          in (k >= 48 andalso k <= 57) orelse (k >= 65 andalso k <= 90) orelse (k >= 97 andalso k <= 122) end) s
+      fun parseCfRow line =
+        case tabs line of
+          [srcHex, dstHex] =>
+            let
+              val src = parseHex srcHex
+              val dst = parseHex dstHex
+              val () = need (src >= 0 andalso src <= 0x10FFFF andalso dst >= 0 andalso dst <= 0x10FFFF,
+                             "code point out of range: " ^ line)
+            in (src, srcHex, dstHex) end
+        | _ => raise Failed ("invalid casefold row: " ^ line)
+      fun parseBlockRow line =
+        case tabs line of
+          [loHex, hiHex, name] =>
+            let
+              val lo = parseHex loHex
+              val hi = parseHex hiHex
+              val () = need (lo >= 0 andalso lo <= hi andalso hi <= 0x10FFFF,
+                             "block range out of bounds: " ^ line)
+              val () = need (safeBlockName name, "unsafe block name: " ^ name)
+            in (name, loHex, hiHex) end
+        | _ => raise Failed ("invalid blocks row: " ^ line)
+      fun jsonCount key =
+        case Int.fromString (IntInf.toString
+               (case Json.toIntInf (field key (manifest ())) of
+                  SOME n => n
+                | NONE => raise Failed ("missing " ^ key ^ " count"))) of
+          SOME n => n
+        | NONE => raise Failed ("bad count for " ^ key)
+      val cfRows = List.map parseCfRow (lines (verified "unicode-casefold-v1.tsv"))
+      val cfRows = sorted (fn ((a, _, _), (b, _, _)) => a < b) cfRows
+      val blkRows = List.map parseBlockRow (lines (verified "unicode-blocks-v1.tsv"))
+      val blkRows = sorted (fn ((a, _, _), (b, _, _)) => a < b) blkRows
+      val expectedCf = jsonCount "unicode_casefold"
+      val expectedBlk = jsonCount "unicode_blocks"
+      val version = text (field "unicode_version" (manifest ()))
+      val () = need (length cfRows = expectedCf, "unicode casefold input count differs")
+      val () = need (length blkRows = expectedBlk, "unicode blocks input count differs")
+      val cfPayload =
+        String.concat (List.map (fn (_, srcHex, dstHex) => srcHex ^ "," ^ dstHex ^ ";") cfRows)
+      val blkPayload =
+        String.concat (List.map (fn (name, loHex, hiHex) => name ^ "," ^ loHex ^ "," ^ hiHex ^ ";") blkRows)
+      fun wrapLines (s, width) =
+        let
+          val n = size s
+          fun go (i, acc) =
+            if i >= n then List.rev acc
+            else
+              let val len = Int.min (width, n - i)
+              in go (i + len, String.substring (s, i, len) :: acc) end
+        in
+          case go (0, []) of
+            [] => "    \"\""
+          | lines' => "    \"" ^ String.concatWith "\\\n    \\" lines' ^ "\""
+        end
+      val output =
+        "(* Unicode CaseFolding (C+S) and Blocks tables (Unicode " ^ version ^ "),\n" ^
+        "   generated from tools/generate/data/unicode-casefold-v1.tsv and\n" ^
+        "   tools/generate/data/unicode-blocks-v1.tsv by\n" ^
+        "   bin/rune-generate regex-unicode. *)\n" ^
+        "structure RegexUnicodeData =\nstruct\n" ^
+        "  val version : string = " ^ literal version ^ "\n\n" ^
+        "  fun once (build : unit -> 'a) : unit -> 'a =\n" ^
+        "    let val made = ref NONE\n" ^
+        "    in fn () => case !made of SOME v => v | NONE => let val v = build () in made := SOME v; v end end\n\n" ^
+        "  fun hexDigit c =\n" ^
+        "    let val k = Char.ord c\n" ^
+        "    in\n" ^
+        "      if k >= 48 andalso k <= 57 then k - 48\n" ^
+        "      else if k >= 65 andalso k <= 70 then k - 55\n" ^
+        "      else k - 87\n" ^
+        "    end\n\n" ^
+        "  fun hexInt (s : string, a : int, b : int) : int =\n" ^
+        "    let\n" ^
+        "      fun go (i, acc) =\n" ^
+        "        if i >= b then acc\n" ^
+        "        else go (i + 1, acc * 16 + hexDigit (String.sub (s, i)))\n" ^
+        "    in go (a, 0) end\n\n" ^
+        "  fun scan (s : string, i : int, sep : char) : int =\n" ^
+        "    if String.sub (s, i) = sep then i else scan (s, i + 1, sep)\n\n" ^
+        "  fun decodeCaseFold (s : string) () : (int * int) vector =\n" ^
+        "    let\n" ^
+        "      val n = String.size s\n" ^
+        "      fun go (i, acc) =\n" ^
+        "        if i >= n then Vector.fromList (List.rev acc)\n" ^
+        "        else\n" ^
+        "          let\n" ^
+        "            val c1 = scan (s, i, #\",\")\n" ^
+        "            val src = hexInt (s, i, c1)\n" ^
+        "            val c2 = scan (s, c1 + 1, #\";\")\n" ^
+        "            val dst = hexInt (s, c1 + 1, c2)\n" ^
+        "          in go (c2 + 1, (src, dst) :: acc) end\n" ^
+        "    in go (0, []) end\n\n" ^
+        "  fun decodeBlocks (s : string) () : (string * int * int) vector =\n" ^
+        "    let\n" ^
+        "      val n = String.size s\n" ^
+        "      fun go (i, acc) =\n" ^
+        "        if i >= n then Vector.fromList (List.rev acc)\n" ^
+        "        else\n" ^
+        "          let\n" ^
+        "            val c1 = scan (s, i, #\",\")\n" ^
+        "            val name = String.substring (s, i, c1 - i)\n" ^
+        "            val c2 = scan (s, c1 + 1, #\",\")\n" ^
+        "            val lo = hexInt (s, c1 + 1, c2)\n" ^
+        "            val c3 = scan (s, c2 + 1, #\";\")\n" ^
+        "            val hi = hexInt (s, c2 + 1, c3)\n" ^
+        "          in go (c3 + 1, (name, lo, hi) :: acc) end\n" ^
+        "    in go (0, []) end\n\n" ^
+        "  val caseFoldTable : unit -> (int * int) vector = once (decodeCaseFold\n" ^
+        wrapLines (cfPayload, 72) ^ ")\n\n" ^
+        "  val blocksTable : unit -> (string * int * int) vector = once (decodeBlocks\n" ^
+        wrapLines (blkPayload, 72) ^ ")\nend\n"
+    in say output; 0 end
+    | regexUnicode _ = raise Usage "regex-unicode (writes RegexUnicodeData to stdout)"
   fun digest [] =
     let val rows=List.map (String.tokens Char.isSpace) (lines (verified "digest-vectors-v1.tsv"))
         val ()=need (length rows=134,"digest oracle vector count differs")

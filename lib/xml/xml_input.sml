@@ -203,12 +203,12 @@ struct
     end
 
   (* Advance position across an ASCII declaration string (with XML 1.0 EOLs). *)
-  fun advancePosDecl (pos : XmlPos.pos, s : string, startByteLen : IntInf.int) : XmlPos.pos =
+  fun advancePosDecl (pos : XmlPos.pos, s : string, startByteLen : int) : XmlPos.pos =
     let
       val n = size s
       fun loop (i, line, col) =
         if i >= n then
-          {byteOffset = IntInf.+ (#byteOffset pos, startByteLen), line = line, column = col}
+          {byteOffset = #byteOffset pos + startByteLen, line = line, column = col}
         else
           let val c = String.sub (s, i)
           in
@@ -634,7 +634,7 @@ struct
                       else (rawText, dec1)
                     val (normText, pendCR) =
                       normalizeAndValidateChunk (ver, false, rawText2, source, XmlPos.start, stack)
-                    val bodyPos = {byteOffset = IntInf.fromInt bomLen, line = 1, column = 1}
+                    val bodyPos = {byteOffset = bomLen, line = 1, column = 1}
                     val st' = {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,
                                source = source, stack = stack,
                                stage = Ready {dec = dec2, decl = decl, pendingCR = pendCR, version = ver}}
@@ -669,7 +669,7 @@ struct
                     else rawText
                   val (normText, pendCR) =
                     normalizeAndValidateChunk (ver, false, rawText2, source, XmlPos.start, stack)
-                  val bodyPos = {byteOffset = IntInf.fromInt bomLen, line = 1, column = 1}
+                  val bodyPos = {byteOffset = bomLen, line = 1, column = 1}
                   val st' = {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,
                              source = source, stack = stack,
                              stage = Ready {dec = dec1, decl = decl, pendingCR = pendCR, version = ver}}
@@ -735,8 +735,8 @@ struct
                           if isEof then rawText ^ finishDecodeSafe (dec1, source, stack)
                           else rawText
                         val bodyPos =
-                          advancePosDecl ({byteOffset = IntInf.fromInt bomLen, line = 1, column = 1},
-                                          declStr, IntInf.fromInt declByteLen)
+                          advancePosDecl ({byteOffset = bomLen, line = 1, column = 1},
+                                          declStr, declByteLen)
                         val (normText, pendCR) =
                           normalizeAndValidateChunk (ver, false, rawText2, source, bodyPos, stack)
                         val st' = {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,

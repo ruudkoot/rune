@@ -17,7 +17,12 @@ struct
      {build="examples/xml/outline.build",libraries=["xml"],sources=["examples/xml/outline.sml"],gate=Ordinary},
      {build="examples/xml/feed.build",libraries=["xml","uri"],sources=["examples/xml/feed.sml"],gate=Ordinary},
      {build="examples/xml/svg.build",libraries=["xml"],sources=["examples/xml/svg.sml"],gate=Ordinary},
-     {build="examples/xml/lint.build",libraries=["xml"],sources=["examples/xml/lint.sml"],gate=Ordinary}]
+     {build="examples/xml/lint.build",libraries=["xml"],sources=["examples/xml/lint.sml"],gate=Ordinary},
+     {build="examples/xpath/query.build",libraries=["xml","xdm","xpath"],sources=["examples/xpath/query.sml"],gate=Ordinary},
+     {build="examples/xsd/validate.build",libraries=["xml","xdm","xpath","xsd"],sources=["examples/xsd/validate.sml"],gate=Ordinary},
+     {build="examples/xquery/report.build",libraries=["xml","xdm","xpath","xsd","xquery"],sources=["examples/xquery/report.sml"],gate=Ordinary},
+     {build="examples/xslt/stream_transform.build",libraries=["xml","xdm","xpath","xsd","xslt"],sources=["examples/xslt/stream_transform.sml"],gate=Ordinary},
+     {build="examples/xproc/publish.build",libraries=["uri","xml","xinclude","xdm","xpath","xsd","xquery","xslt","xproc"],sources=["examples/xproc/publish.sml"],gate=Ordinary}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

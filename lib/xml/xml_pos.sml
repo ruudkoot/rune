@@ -3,7 +3,7 @@
 (* Implements: XML_POS *)
 structure XmlPos :> XML_POS =
 struct
-  type pos = {byteOffset : IntInf.int, line : int, column : int}
+  type pos = {byteOffset : int, line : int, column : int}
   type span = {source : string option, startPos : pos, endPos : pos}
 
   datatype error_category =
@@ -27,7 +27,7 @@ struct
 
   exception XmlError of error
 
-  val start : pos = {byteOffset = IntInf.fromInt 0, line = 1, column = 1}
+  val start : pos = {byteOffset = 0, line = 1, column = 1}
 
   fun formatPos ({line, column, ...} : pos) =
     Int.toString line ^ ":" ^ Int.toString column

@@ -25,7 +25,7 @@ What each means is on [`XML_CONFIG`](../sig/XML_CONFIG.md); the types are this s
 | type | [`config`](../sig/XML_CONFIG.md#type-config) | *a type of its own* |
 | type | [`external_id`](../sig/XML_CONFIG.md#type-external_id) | `{baseUri : string option, publicId : string option, systemId : string}` |
 | datatype | [`external_input`](../sig/XML_CONFIG.md#type-external_input) | `Bytes` &#124; `Stream` |
-| type | [`limits`](../sig/XML_CONFIG.md#type-limits) | `{maxAttributes : int option, maxDtdStates : int option, maxElementDepth : int option, maxEntityDepth : int option, maxEntityExpansions : IntInf.int option, maxExpandedBytes : IntInf.int option, maxTokenBytes : int option}` |
+| type | [`limits`](../sig/XML_CONFIG.md#type-limits) | `{maxAttributes : int option, maxDtdStates : int option, maxElementDepth : int option, maxEntityDepth : int option, maxEntityExpansions : int option, maxExpandedBytes : int option, maxTokenBytes : int option}` |
 | datatype | [`mode`](../sig/XML_CONFIG.md#type-mode) | `Strict` |
 | datatype | [`resolver`](../sig/XML_CONFIG.md#type-resolver) | `Deny` &#124; `W3cCatalog` &#124; `Custom` |
 | datatype | [`validation`](../sig/XML_CONFIG.md#type-validation) | `NonValidating` &#124; `Validating` |

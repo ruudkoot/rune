@@ -56,7 +56,7 @@ sig
     | <a href="#con-bomutf32be">BomUtf32BE</a>
     | <a href="#con-bomutf32le">BomUtf32LE</a>
   exception <a href="#exn-encodingerror">EncodingError</a> of {
-    <a href="#fld-encodingerror.offset">offset</a> : IntInf.int,
+    <a href="#fld-encodingerror.offset">offset</a> : int,
     <a href="#fld-encodingerror.scheme">scheme</a> : scheme,
     <a href="#fld-encodingerror.message">message</a> : string
   }
@@ -134,7 +134,7 @@ A detected Unicode Byte Order Mark.
 
 ```sml
 exception EncodingError of {
-  offset : IntInf.int,
+  offset : int,
   scheme : scheme,
   message : string
 }
@@ -145,7 +145,7 @@ Raised on ill-formed input bytes or unrepresentable code points.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-encodingerror.offset"></a>`offset` | `IntInf.int` |  |
+| <a name="fld-encodingerror.offset"></a>`offset` | `int` |  |
 | <a name="fld-encodingerror.scheme"></a>`scheme` | `scheme` |  |
 | <a name="fld-encodingerror.message"></a>`message` | `string` |  |
 

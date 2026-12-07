@@ -1,0 +1,471 @@
+(* libraries: test/unit xml xinclude xdm xpath xsd xquery xslt xproc uri encoding json digest *)
+(* Unit tests for XProc 3.0 Standard Step Library: core XML manipulation,
+   p:xinclude (with xpath() scheme), p:validate-with-xml-schema,
+   p:validate-with-dtd, p:xslt, p:xquery, p:json-join/merge,
+   p:cast-content-type, p:text-*, p:hash, p:encode/decode, and an end-to-end
+   cross-library pipeline (docs/plans/lib/xml-part2.md, M12). *)
+
+structure XProcStepsTests =
+struct
+  val check = Expect.that
+
+  fun serXml (n : Xdm.node) : string =
+    XdmSerialize.serializeString
+      (XdmSerialize.withOmitXmlDecl true XdmSerialize.default)
+      (Xdm.singleton (Xdm.Node n))
+
+  fun serJson (it : Xdm.item) : string =
+    XdmSerialize.serializeString
+      (XdmSerialize.withMethod XdmSerialize.Json XdmSerialize.default)
+      (Xdm.singleton it)
+
+  fun mkXml (s : string) : XProc.port_doc =
+    XProc.xmlDoc (Xdm.fromDocument (Xml.parse s))
+
+  fun getPort (outs : (string * XProc.port_doc list) list, p : string) : XProc.port_doc list =
+    case List.find (fn (k, _) => k = p) outs of
+      SOME (_, ds) => ds
+    | NONE => []
+
+  fun singleXmlStr (outs, port) : string =
+    case getPort (outs, port) of
+      [{payload = XProc.XmlPayload n, ...}] => serXml n
+    | _ => "<NOT-XML>"
+
+  fun singleTextStr (outs, port) : string =
+    case getPort (outs, port) of
+      [{payload = XProc.TextPayload s, ...}] => s
+    | _ => "<NOT-TEXT>"
+
+  fun singleJsonStr (outs, port) : string =
+    case getPort (outs, port) of
+      [{payload = XProc.JsonPayload it, ...}] => serJson it
+    | _ => "<NOT-JSON>"
+
+  fun runPipe (cfg, xpl, inputs) =
+    let val p = XProc.compile cfg (Xml.parse xpl)
+    in XProc.run p {inputs = inputs, options = []} end
+
+  fun expectErrorCode (label : string, wantCode : string, thunk : unit -> 'a) : unit =
+    let
+      val got =
+        (ignore (thunk ()); NONE)
+        handle XProc.XProcError {code, ...} => SOME (#localName code)
+    in
+      check (label ^ " (expected " ^ wantCode ^ ")", got = SOME wantCode)
+    end
+
+  fun testCoreXmlManipulationSteps () =
+    let
+      (* delete, insert (4 positions), rename, replace, set-attributes, string-replace, unwrap, label-elements *)
+      val xpl1 =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='result'/>" ^
+        "  <p:delete match='drop | @junk'/>" ^
+        "  <p:rename match='old' new-name='new'/>" ^
+        "  <p:insert match='new' position='first-child'><p:with-input port='insertion'><p:inline><first/></p:inline></p:with-input></p:insert>" ^
+        "  <p:insert match='new' position='last-child'><p:with-input port='insertion'><p:inline><last/></p:inline></p:with-input></p:insert>" ^
+        "  <p:insert match='new' position='before'><p:with-input port='insertion'><p:inline><pre/></p:inline></p:with-input></p:insert>" ^
+        "  <p:insert match='new' position='after'><p:with-input port='insertion'><p:inline><post/></p:inline></p:with-input></p:insert>" ^
+        "  <p:replace match='swap'><p:with-input port='replacement'><p:inline><replaced/></p:inline></p:with-input></p:replace>" ^
+        "  <p:set-attributes match='new'><p:with-option name='attributes' select=\"map{'a': '1', 'b': '2'}\"/></p:set-attributes>" ^
+        "  <p:string-replace match='txt/text()' replace='upper-case(.)'/>" ^
+        "  <p:unwrap match='shell'/>" ^
+        "  <p:label-elements match='item' attribute='id' label=\"concat('i', $p:index)\"/>" ^
+        "</p:declare-step>"
+      val out1 = runPipe (XProc.defaultConfig, xpl1,
+        [("source", [mkXml "<r junk='x'><drop/><old><mid/></old><swap/><txt>abc</txt><shell><item/><item/></shell></r>"])])
+
+      (* split-sequence, pack, wrap-sequence, filter, compare *)
+      val xpl2 =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='packed' sequence='true' pipe='result@pk'/>" ^
+        "  <p:output port='wrapped' pipe='result@ws'/>" ^
+        "  <p:output port='cmp' primary='true' pipe='result@cm'/>" ^
+        "  <p:filter name='flt' select='//n'/>" ^
+        "  <p:split-sequence name='spl' test='p:iteration-position() le 2'/>" ^
+        "  <p:pack name='pk' wrapper='pair'>" ^
+        "    <p:with-input port='source' pipe='matched@spl'/>" ^
+        "    <p:with-input port='alternate' pipe='not-matched@spl'/>" ^
+        "  </p:pack>" ^
+        "  <p:wrap-sequence name='ws' wrapper='all'><p:with-input pipe='result@pk'/></p:wrap-sequence>" ^
+        "  <p:compare name='cm'>" ^
+        "    <p:with-input port='source'><p:inline><a x='1'/></p:inline></p:with-input>" ^
+        "    <p:with-input port='alternate'><p:inline><a x='1'/></p:inline></p:with-input>" ^
+        "  </p:compare>" ^
+        "</p:declare-step>"
+      val out2 = runPipe (XProc.defaultConfig, xpl2,
+        [("source", [mkXml "<r><n>1</n><n>2</n><n>3</n><n>4</n></r>"])])
+
+      (* namespace-rename, namespace-delete, add-xml-base, make-absolute-uris *)
+      val xpl3 =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc' xmlns:a='urn:a' xmlns:b='urn:b'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='result'/>" ^
+        "  <p:namespace-rename from='urn:a' to='urn:b'/>" ^
+        "  <p:namespace-delete prefixes='b'/>" ^
+        "  <p:make-absolute-uris match='@href' base-uri='https://example.org/dir/doc.xml'/>" ^
+        "</p:declare-step>"
+      val out3 = runPipe (XProc.defaultConfig, xpl3,
+        [("source", [mkXml "<a:r xmlns:a='urn:a' href='../x.html'/>"])])
+
+      (* set-properties + p:document-property() *)
+      val xpl4 =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='result'/>" ^
+        "  <p:set-properties><p:with-option name='properties' select=\"map{'custom': 'val42'}\"/></p:set-properties>" ^
+        "  <p:add-attribute match='/*' attribute-name='p' attribute-value=\"{p:document-property(., 'custom')}\"/>" ^
+        "</p:declare-step>"
+      val out4 = runPipe (XProc.defaultConfig, xpl4, [("source", [mkXml "<d/>"])])
+    in
+      check ("core XML manipulation pipeline",
+        singleXmlStr (out1, "result") =
+        "<r><pre/><new a=\"1\" b=\"2\"><first/><mid/><last/></new><post/><replaced/><txt>ABC</txt><item id=\"i1\"/><item id=\"i2\"/></r>");
+      check ("filter + split-sequence + pack + wrap-sequence",
+        singleXmlStr (out2, "wrapped") = "<all><pair><n>1</n><n>3</n></pair><pair><n>2</n><n>4</n></pair></all>");
+      check ("p:compare equal returns <c:result>true</c:result>",
+        singleXmlStr (out2, "cmp") = "<c:result xmlns:c=\"http://www.w3.org/ns/xproc-step\">true</c:result>");
+      check ("namespace-rename + namespace-delete + make-absolute-uris",
+        singleXmlStr (out3, "result") = "<r href=\"https://example.org/x.html\"/>");
+      check ("set-properties + p:document-property",
+        singleXmlStr (out4, "result") = "<d p=\"val42\"/>");
+      expectErrorCode ("p:compare fail-if-not-equal raises XC0019", "XC0019", fn () =>
+        runPipe (XProc.defaultConfig,
+          "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+          "  <p:output port='result'/>" ^
+          "  <p:compare fail-if-not-equal='true'>" ^
+          "    <p:with-input port='source'><p:inline><a/></p:inline></p:with-input>" ^
+          "    <p:with-input port='alternate'><p:inline><b/></p:inline></p:with-input>" ^
+          "  </p:compare>" ^
+          "</p:declare-step>", []))
+    end
+
+  fun testXIncludeWithXPathScheme () =
+    let
+      val extDoc = Xdm.fromDocument (Xml.parse
+        "<lib xmlns:bk='urn:books'><bk:book keep='no'>Skip</bk:book><bk:book keep='yes'>Rune</bk:book></lib>")
+      val res : XPath.resource_resolver = {
+        loadDoc = fn u => if Uri.toString u = "urn:test:books.xml" then SOME extDoc else NONE,
+        loadText = fn _ => NONE,
+        loadCollection = fn _ => NONE
+      }
+      val cfg = XProc.withResolver res XProc.defaultConfig
+      val xpl =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='result'/>" ^
+        "  <p:xinclude/>" ^
+        "</p:declare-step>"
+      val srcXml =
+        "<catalog xmlns:xi='http://www.w3.org/2001/XInclude'>" ^
+        "  <xi:include href='urn:test:books.xml' xpointer=\"xmlns(b=urn:books) xpath(//b:book[@keep='yes'])\"/>" ^
+        "  <xi:include href='urn:test:missing.xml'><xi:fallback><fb>ok</fb></xi:fallback></xi:include>" ^
+        "</catalog>"
+      val out = runPipe (cfg, xpl, [("source", [mkXml srcXml])])
+      val s = singleXmlStr (out, "result")
+    in
+      check ("p:xinclude custom xpath() scheme selects matching book",
+        String.isSubstring ">Rune<" s andalso not (String.isSubstring "Skip" s));
+      check ("p:xinclude fallback executes for missing href",
+        String.isSubstring "<fb>ok</fb>" s)
+    end
+
+  fun testXsdAndDtdValidation () =
+    let
+      val xsdStr =
+        "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>" ^
+        "  <xs:element name='order'>" ^
+        "    <xs:complexType><xs:sequence>" ^
+        "      <xs:element name='qty' type='xs:positiveInteger'/>" ^
+        "    </xs:sequence></xs:complexType>" ^
+        "  </xs:element>" ^
+        "</xs:schema>"
+      val xplStrict =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='result' primary='true'/>" ^
+        "  <p:output port='report' pipe='report@v'/>" ^
+        "  <p:validate-with-xml-schema name='v'>" ^
+        "    <p:with-input port='schema'><p:inline>" ^ xsdStr ^ "</p:inline></p:with-input>" ^
+        "  </p:validate-with-xml-schema>" ^
+        "</p:declare-step>"
+      val xplReport =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='result' primary='true'/>" ^
+        "  <p:output port='report' pipe='report@v'/>" ^
+        "  <p:validate-with-xml-schema name='v' assert-valid='false'>" ^
+        "    <p:with-input port='schema'><p:inline>" ^ xsdStr ^ "</p:inline></p:with-input>" ^
+        "  </p:validate-with-xml-schema>" ^
+        "</p:declare-step>"
+
+      val okOut = runPipe (XProc.defaultConfig, xplStrict, [("source", [mkXml "<order><qty>5</qty></order>"])])
+      val repOut = runPipe (XProc.defaultConfig, xplReport, [("source", [mkXml "<order><qty>-3</qty></order>"])])
+
+      (* DTD validation via text document containing internal DOCTYPE *)
+      val dtdXpl =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='result'/>" ^
+        "  <p:validate-with-dtd/>" ^
+        "</p:declare-step>"
+      val validDtdSrc = "<!DOCTYPE note [<!ELEMENT note (to)><!ELEMENT to (#PCDATA)>]><note><to>Bob</to></note>"
+      val badDtdSrc = "<!DOCTYPE note [<!ELEMENT note (to)><!ELEMENT to (#PCDATA)>]><note><wrong/></note>"
+      val dtdOut = runPipe (XProc.defaultConfig, dtdXpl, [("source", [XProc.textDoc validDtdSrc])])
+    in
+      check ("p:validate-with-xml-schema valid doc succeeds",
+        singleXmlStr (okOut, "result") = "<order><qty>5</qty></order>" andalso
+        String.isSubstring "<xvrl:valid>true</xvrl:valid>" (singleXmlStr (okOut, "report")));
+      expectErrorCode ("p:validate-with-xml-schema invalid doc assert-valid=true raises XC0155", "XC0155", fn () =>
+        runPipe (XProc.defaultConfig, xplStrict, [("source", [mkXml "<order><qty>0</qty></order>"])]));
+      check ("p:validate-with-xml-schema assert-valid=false emits XVRL detection on report port",
+        String.isSubstring "<xvrl:valid>false</xvrl:valid>" (singleXmlStr (repOut, "report")) andalso
+        String.isSubstring "<xvrl:detection" (singleXmlStr (repOut, "report")));
+      check ("p:validate-with-dtd valid document passes",
+        singleXmlStr (dtdOut, "result") = "<note><to>Bob</to></note>");
+      expectErrorCode ("p:validate-with-dtd invalid document raises XC0155", "XC0155", fn () =>
+        runPipe (XProc.defaultConfig, dtdXpl, [("source", [XProc.textDoc badDtdSrc])]))
+    end
+
+  fun testXsltAndXQuerySteps () =
+    let
+      val xslStr =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:param name='who' select=\"'World'\"/>" ^
+        "  <xsl:template match='/' mode='m1'>" ^
+        "    <xsl:result-document href='urn:sec:meta.xml'><meta n='{count(//v)}'/></xsl:result-document>" ^
+        "    <greeting><xsl:value-of select=\"concat($who, ':', sum(//v))\"/></greeting>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+      val xsltPipe =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='result' primary='true'/>" ^
+        "  <p:output port='sec' pipe='secondary@tr'/>" ^
+        "  <p:xslt name='tr' initial-mode='m1'>" ^
+        "    <p:with-input port='stylesheet'><p:inline expand-text='false'>" ^ xslStr ^ "</p:inline></p:with-input>" ^
+        "    <p:with-option name='parameters' select=\"map{'who': 'Rune'}\"/>" ^
+        "  </p:xslt>" ^
+        "</p:declare-step>"
+      val xsltOut = runPipe (XProc.defaultConfig, xsltPipe, [("source", [mkXml "<r><v>10</v><v>32</v></r>"])])
+
+      val xqPipe =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='result'/>" ^
+        "  <p:xquery>" ^
+        "    <p:with-input port='query'>" ^
+        "      <p:inline content-type='text/plain' expand-text='false'>" ^
+        "        declare variable $factor external;" ^
+        "        &lt;out&gt;{for $x in /nums/n return &lt;d&gt;{xs:integer($x) * $factor}&lt;/d&gt;}&lt;/out&gt;" ^
+        "      </p:inline>" ^
+        "    </p:with-input>" ^
+        "    <p:with-option name='parameters' select=\"map{'factor': 3}\"/>" ^
+        "  </p:xquery>" ^
+        "</p:declare-step>"
+      val xqOut = runPipe (XProc.defaultConfig, xqPipe, [("source", [mkXml "<nums><n>2</n><n>4</n></nums>"])])
+    in
+      check ("p:xslt principal output with params and initial-mode",
+        singleXmlStr (xsltOut, "result") = "<greeting>Rune:42</greeting>");
+      check ("p:xslt secondary output port captures xsl:result-document",
+        singleXmlStr (xsltOut, "sec") = "<meta n=\"2\"/>");
+      check ("p:xquery transforms source with external parameters",
+        singleXmlStr (xqOut, "result") = "<out><d>6</d><d>12</d></out>")
+    end
+
+  fun testJsonCastTextAndCryptoSteps () =
+    let
+      (* p:json-join and p:json-merge *)
+      val jPipe =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:output port='joined' pipe='result@jj'/>" ^
+        "  <p:output port='merged' pipe='result@jm'/>" ^
+        "  <p:output port='combined' primary='true' pipe='result@jc'/>" ^
+        "  <p:json-join name='jj' flatten-to-depth='1'>" ^
+        "    <p:with-input>" ^
+        "      <p:inline content-type='application/json' expand-text='false'>[1, 2]</p:inline>" ^
+        "      <p:inline content-type='application/json' expand-text='false'>[3]</p:inline>" ^
+        "    </p:with-input>" ^
+        "  </p:json-join>" ^
+        "  <p:json-merge name='jm' duplicates='use-last'>" ^
+        "    <p:with-input>" ^
+        "      <p:inline content-type='application/json' expand-text='false'>{\"a\": 1, \"b\": 2}</p:inline>" ^
+        "      <p:inline content-type='application/json' expand-text='false'>{\"b\": 9, \"c\": 3}</p:inline>" ^
+        "    </p:with-input>" ^
+        "  </p:json-merge>" ^
+        "  <p:json-merge name='jc' duplicates='combine'>" ^
+        "    <p:with-input>" ^
+        "      <p:inline content-type='application/json' expand-text='false'>{\"k\": 1}</p:inline>" ^
+        "      <p:inline content-type='application/json' expand-text='false'>{\"k\": 2}</p:inline>" ^
+        "    </p:with-input>" ^
+        "  </p:json-merge>" ^
+        "</p:declare-step>"
+      val jOut = runPipe (XProc.defaultConfig, jPipe, [])
+
+      (* p:cast-content-type roundtrips: JSON -> XML -> JSON -> Text, and XML -> Binary -> XML *)
+      val castPipe =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:output port='jtxt' pipe='result@c3'/>" ^
+        "  <p:output port='xrt' primary='true' pipe='result@x2'/>" ^
+        "  <p:cast-content-type name='c1' content-type='application/xml'>" ^
+        "    <p:with-input><p:inline content-type='application/json' expand-text='false'>{\"x\":42}</p:inline></p:with-input>" ^
+        "  </p:cast-content-type>" ^
+        "  <p:cast-content-type name='c2' content-type='application/json' />" ^
+        "  <p:cast-content-type name='c3' content-type='text/plain' />" ^
+        "  <p:cast-content-type name='x1' content-type='application/octet-stream'>" ^
+        "    <p:with-input><p:inline><bin>ok</bin></p:inline></p:with-input>" ^
+        "  </p:cast-content-type>" ^
+        "  <p:cast-content-type name='x2' content-type='application/xml'/>" ^
+        "</p:declare-step>"
+      val castOut = runPipe (XProc.defaultConfig, castPipe, [])
+
+      (* Text steps: text-count, text-head, text-tail, text-join, text-replace, text-sort *)
+      val txtPipe =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc' name='tp'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='cnt' pipe='result@tc'/>" ^
+        "  <p:output port='head2' pipe='result@th'/>" ^
+        "  <p:output port='tail2' pipe='result@tt'/>" ^
+        "  <p:output port='sorted' pipe='result@ts'/>" ^
+        "  <p:output port='replaced' pipe='result@tr'/>" ^
+        "  <p:output port='joined' primary='true' pipe='result@tj'/>" ^
+        "  <p:text-count name='tc'><p:with-input pipe='source@tp'/></p:text-count>" ^
+        "  <p:text-head name='th' count='2'><p:with-input pipe='source@tp'/></p:text-head>" ^
+        "  <p:text-tail name='tt' count='2'><p:with-input pipe='source@tp'/></p:text-tail>" ^
+        "  <p:text-sort name='ts' order='descending'><p:with-input pipe='source@tp'/></p:text-sort>" ^
+        "  <p:text-replace name='tr' pattern='[a-z]+' replacement='X'><p:with-input pipe='result@th'/></p:text-replace>" ^
+        "  <p:text-join name='tj' separator='|' prefix='[' suffix=']'>" ^
+        "    <p:with-input><p:pipe step='th' port='result'/><p:pipe step='tt' port='result'/></p:with-input>" ^
+        "  </p:text-join>" ^
+        "</p:declare-step>"
+      val txtOut = runPipe (XProc.defaultConfig, txtPipe, [("source", [XProc.textDoc "banana\napple\ncherry\ndate"])])
+
+      (* p:hash (SHA-256 & HMAC-SHA-256) and p:encode / p:decode *)
+      val cryptoPipe =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:output port='sha' pipe='result@h1'/>" ^
+        "  <p:output port='hmac' pipe='result@h2'/>" ^
+        "  <p:output port='b64' pipe='result@enc'/>" ^
+        "  <p:output port='dec' primary='true' pipe='result@dec'/>" ^
+        "  <p:hash name='h1' algorithm='sha-256' value='abc' match='h/text()'>" ^
+        "    <p:with-input><p:inline><h>placeholder</h></p:inline></p:with-input>" ^
+        "  </p:hash>" ^
+        "  <p:hash name='h2' algorithm='hmac-sha-256' value='what do ya want for nothing?' match='m/text()'>" ^
+        "    <p:with-input><p:inline><m>placeholder</m></p:inline></p:with-input>" ^
+        "    <p:with-option name='parameters' select=\"map{'key': 'Jefe'}\"/>" ^
+        "  </p:hash>" ^
+        "  <p:encode name='enc'>" ^
+        "    <p:with-input><p:inline content-type='text/plain'>Hello, XProc!</p:inline></p:with-input>" ^
+        "  </p:encode>" ^
+        "  <p:decode name='dec' content-type='text/plain'/>" ^
+        "</p:declare-step>"
+      val cryptoOut = runPipe (XProc.defaultConfig, cryptoPipe, [])
+    in
+      check ("p:json-join flatten-to-depth=1", singleJsonStr (jOut, "joined") = "[1,2,3]");
+      check ("p:json-merge use-last",
+        String.isSubstring "\"b\":9" (singleJsonStr (jOut, "merged")) andalso
+        String.isSubstring "\"a\":1" (singleJsonStr (jOut, "merged")) andalso
+        String.isSubstring "\"c\":3" (singleJsonStr (jOut, "merged")));
+      check ("p:json-merge combine", singleJsonStr (jOut, "combined") = "{\"k\":[1,2]}");
+      expectErrorCode ("p:json-merge duplicates=reject raises XC0108", "XC0108", fn () =>
+        runPipe (XProc.defaultConfig,
+          "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+          "  <p:output port='result'/>" ^
+          "  <p:json-merge duplicates='reject'>" ^
+          "    <p:with-input>" ^
+          "      <p:inline content-type='application/json' expand-text='false'>{\"a\":1}</p:inline>" ^
+          "      <p:inline content-type='application/json' expand-text='false'>{\"a\":2}</p:inline>" ^
+          "    </p:with-input>" ^
+          "  </p:json-merge>" ^
+          "</p:declare-step>", []));
+      check ("p:cast-content-type JSON -> XML -> JSON -> Text", singleTextStr (castOut, "jtxt") = "{\"x\":42}");
+      check ("p:cast-content-type XML -> Binary -> XML", singleXmlStr (castOut, "xrt") = "<bin>ok</bin>");
+      check ("p:text-count", singleXmlStr (txtOut, "cnt") = "<c:result xmlns:c=\"http://www.w3.org/ns/xproc-step\">4</c:result>");
+      check ("p:text-head", singleTextStr (txtOut, "head2") = "banana\napple");
+      check ("p:text-tail", singleTextStr (txtOut, "tail2") = "cherry\ndate");
+      check ("p:text-sort descending", singleTextStr (txtOut, "sorted") = "date\ncherry\nbanana\napple");
+      check ("p:text-replace", singleTextStr (txtOut, "replaced") = "X\nX");
+      check ("p:text-join", singleTextStr (txtOut, "joined") = "[banana\napple|cherry\ndate]");
+      check ("p:hash SHA-256 matches FIPS 180-4 test vector",
+        singleXmlStr (cryptoOut, "sha") = "<h>ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad</h>");
+      check ("p:hash HMAC-SHA-256 matches RFC 2104 test vector",
+        singleXmlStr (cryptoOut, "hmac") = "<m>5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843</m>");
+      check ("p:encode Base64", singleTextStr (cryptoOut, "b64") = "SGVsbG8sIFhQcm9jIQ==");
+      check ("p:decode Base64 roundtrip", singleTextStr (cryptoOut, "dec") = "Hello, XProc!")
+    end
+
+  fun testEndToEndCrossLibraryPipeline () =
+    let
+      (* End-to-end chain: p:xinclude (with xpath()) -> p:validate-with-xml-schema -> p:xslt -> p:cast-content-type *)
+      val partDoc = Xdm.fromDocument (Xml.parse
+        "<items><item id='a'><qty>3</qty></item><item id='b'><qty>7</qty></item></items>")
+      val res : XPath.resource_resolver = {
+        loadDoc = fn u => if Uri.toString u = "urn:e2e:items.xml" then SOME partDoc else NONE,
+        loadText = fn _ => NONE,
+        loadCollection = fn _ => NONE
+      }
+      val cfg = XProc.withResolver res XProc.defaultConfig
+
+      val xsdStr =
+        "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>" ^
+        "  <xs:element name='invoice'>" ^
+        "    <xs:complexType><xs:sequence>" ^
+        "      <xs:element name='item' maxOccurs='unbounded'>" ^
+        "        <xs:complexType><xs:sequence><xs:element name='qty' type='xs:integer'/></xs:sequence>" ^
+        "        <xs:attribute name='id' type='xs:string' use='required'/></xs:complexType>" ^
+        "      </xs:element>" ^
+        "    </xs:sequence></xs:complexType>" ^
+        "  </xs:element>" ^
+        "</xs:schema>"
+
+      val xslStr =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:template match='/'>" ^
+        "    <map xmlns='http://www.w3.org/2005/xpath-functions'>" ^
+        "      <number key='count'><xsl:value-of select='count(//item)'/></number>" ^
+        "      <number key='total'><xsl:value-of select='sum(//qty)'/></number>" ^
+        "    </map>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      val e2ePipe =
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='result'/>" ^
+        "  <p:xinclude/>" ^
+        "  <p:validate-with-xml-schema>" ^
+        "    <p:with-input port='schema'><p:inline>" ^ xsdStr ^ "</p:inline></p:with-input>" ^
+        "  </p:validate-with-xml-schema>" ^
+        "  <p:xslt>" ^
+        "    <p:with-input port='stylesheet'><p:inline expand-text='false'>" ^ xslStr ^ "</p:inline></p:with-input>" ^
+        "  </p:xslt>" ^
+        "  <p:cast-content-type content-type='application/json'/>" ^
+        "</p:declare-step>"
+
+      val srcXml =
+        "<invoice xmlns:xi='http://www.w3.org/2001/XInclude'>" ^
+        "  <xi:include href='urn:e2e:items.xml' xpointer='xpath(//item)'/>" ^
+        "</invoice>"
+
+      val out = runPipe (cfg, e2ePipe, [("source", [mkXml srcXml])])
+      val jsonText = singleJsonStr (out, "result")
+    in
+      check ("E2E p:xinclude -> p:validate-with-xml-schema -> p:xslt -> p:cast-content-type (JSON)",
+        String.isSubstring "\"count\":2" jsonText andalso String.isSubstring "\"total\":10" jsonText)
+    end
+
+  val tests =
+    Test.describe "xproc/steps"
+      [Test.it "core-xml-manipulation-steps" testCoreXmlManipulationSteps,
+       Test.it "xinclude-with-xpath-scheme" testXIncludeWithXPathScheme,
+       Test.it "xsd-and-dtd-validation" testXsdAndDtdValidation,
+       Test.it "xslt-and-xquery-steps" testXsltAndXQuerySteps,
+       Test.it "json-cast-text-crypto-steps" testJsonCastTextAndCryptoSteps,
+       Test.it "end-to-end-cross-library-pipeline" testEndToEndCrossLibraryPipeline]
+end
+
+structure XProcStepsTestsMain = Main (struct val name = "xproc/steps" val tests = XProcStepsTests.tests end)
+val () = XProcStepsTestsMain.main ()

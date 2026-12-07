@@ -1,8 +1,8 @@
 (* Source positions, spans and structured diagnostics for XML parsing,
    validation and serialization.
 
-   Byte offsets use `IntInf.int` so streaming multi-gigabyte documents works
-   without overflow even on 31-bit SML hosts. Line and column numbers are
+   Byte offsets use Rune's 63-bit `int` so streaming multi-gigabyte documents
+   works without overflow or heap allocation. Line and column numbers are
    1-based, with columns counted in Unicode scalar values.
 
    Area: XML *)
@@ -10,7 +10,7 @@ signature XML_POS =
 sig
   (* A point in an XML input stream: 0-based byte offset and 1-based line
      and column. *)
-  type pos = {byteOffset : IntInf.int, line : int, column : int}
+  type pos = {byteOffset : int, line : int, column : int}
 
   (* A source range between `startPos` and `endPos`, optionally tagged with
      an entity or file name. *)

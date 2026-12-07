@@ -41,7 +41,7 @@ sig
   (* Raised on ill-formed input bytes or unrepresentable code points.
      `offset` is the byte offset from the start of the stream or string. *)
   exception EncodingError of {
-    offset : IntInf.int,
+    offset : int,
     scheme : scheme,
     message : string
   }

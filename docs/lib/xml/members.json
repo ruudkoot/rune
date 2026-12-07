@@ -404,7 +404,7 @@
     {
      "kind": "type",
      "name": "limits",
-     "spec": "type limits = {\n  maxElementDepth : int option,\n  maxEntityDepth : int option,\n  maxEntityExpansions : IntInf.int option,\n  maxExpandedBytes : IntInf.int option,\n  maxAttributes : int option,\n  maxTokenBytes : int option,\n  maxDtdStates : int option\n}",
+     "spec": "type limits = {\n  maxElementDepth : int option,\n  maxEntityDepth : int option,\n  maxEntityExpansions : int option,\n  maxExpandedBytes : int option,\n  maxAttributes : int option,\n  maxTokenBytes : int option,\n  maxDtdStates : int option\n}",
      "doc": "Configurable resource limits preventing Billion Laughs and unbounded\nmemory growth. `NONE` disables the corresponding limit.\n\n",
      "page": "sig/XML_CONFIG.md#type-limits"
     },
@@ -1094,13 +1094,13 @@
    ]
   },
   "XML_POS": {
-   "doc": "Source positions, spans and structured diagnostics for XML parsing,\nvalidation and serialization.\n\nByte offsets use `IntInf.int` so streaming multi-gigabyte documents works\nwithout overflow even on 31-bit SML hosts. Line and column numbers are\n1-based, with columns counted in Unicode scalar values.\n\n",
+   "doc": "Source positions, spans and structured diagnostics for XML parsing,\nvalidation and serialization.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte documents\nworks without overflow or heap allocation. Line and column numbers are\n1-based, with columns counted in Unicode scalar values.\n\n",
    "page": "sig/XML_POS.md",
    "members": [
     {
      "kind": "type",
      "name": "pos",
-     "spec": "type pos = {byteOffset : IntInf.int, line : int, column : int}",
+     "spec": "type pos = {byteOffset : int, line : int, column : int}",
      "doc": "A point in an XML input stream: 0-based byte offset and 1-based line\nand column.\n\n",
      "page": "sig/XML_POS.md#type-pos"
     },

@@ -1,7 +1,7 @@
 (* M10 bounded-memory streaming proof: streams >= 256 MiB of well-formed XML
    through XmlStream.fromChunks + XmlStream.fold inside a capped 16 MiB VM heap
    (--heap-size 16777216 --heap-limit 16777216), verifying constant live memory
-   and IntInf byte offsets above 256 MiB. *)
+   and 63-bit byte offsets above 256 MiB. *)
 structure XmlStreamBound =
 struct
   val headerBytes = Byte.stringToBytes "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<stream>\n"
@@ -26,21 +26,21 @@ struct
     let
       val stage = ref 0
       val sentChunks = ref 0
-      val totalBytes = ref (IntInf.fromInt 0)
+      val totalBytes = ref 0
       fun refill () =
         case !stage of
           0 =>
             (stage := 1;
-             totalBytes := IntInf.+ (!totalBytes, IntInf.fromInt (Word8Vector.length headerBytes));
+             totalBytes := !totalBytes + Word8Vector.length headerBytes;
              SOME (Word8VectorSlice.full headerBytes))
         | 1 =>
             if !sentChunks < targetChunks then
               (sentChunks := !sentChunks + 1;
-               totalBytes := IntInf.+ (!totalBytes, IntInf.fromInt chunkLen);
+               totalBytes := !totalBytes + chunkLen;
                SOME (Word8VectorSlice.full chunkBytes))
             else
               (stage := 2;
-               totalBytes := IntInf.+ (!totalBytes, IntInf.fromInt (Word8Vector.length footerBytes));
+               totalBytes := !totalBytes + Word8Vector.length footerBytes;
                SOME (Word8VectorSlice.full footerBytes))
         | _ => NONE
 
@@ -51,16 +51,16 @@ struct
           (fn (XmlStream.StartElement _, sp, (n, off)) =>
                 (n + 1, #byteOffset (#endPos sp))
             | (_, sp, (n, _)) => (n, #byteOffset (#endPos sp)))
-          (0, IntInf.fromInt 0) r
+          (0, 0) r
       val expectedElems = 1 + targetChunks * 120 * 3
       val ok =
         elems = expectedElems
-        andalso IntInf.>= (!totalBytes, IntInf.fromInt targetBytes)
-        andalso IntInf.>= (maxOff, IntInf.fromInt targetBytes)
+        andalso !totalBytes >= targetBytes
+        andalso maxOff >= targetBytes
     in
       print ((if ok then "PASS" else "FAIL") ^ " xml-stream-bound: bytes=" ^
-             IntInf.toString (!totalBytes) ^ " elems=" ^ Int.toString elems ^
-             " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
+             Int.toString (!totalBytes) ^ " elems=" ^ Int.toString elems ^
+             " maxOffset=" ^ Int.toString maxOff ^ "\n");
       if ok then () else OS.Process.exit OS.Process.failure
     end
 end

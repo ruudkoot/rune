@@ -182,7 +182,7 @@ struct
   fun normalizeAttrValue {cfg : XmlConfig.config, ver : XmlName.version, dtd : XmlDtdCore.dtd_data,
                           raw : string, attrType : XmlDtdCore.attr_type, standalone : bool option,
                           source : string option, pos : XmlPos.pos, stack : string list,
-                          expCount : IntInf.int ref, expBytes : IntInf.int ref}
+                          expCount : int ref, expBytes : int ref}
       : string * bool * bool =
     let
       val limits = XmlConfig.limitsOf cfg
@@ -197,17 +197,17 @@ struct
             case #maxEntityDepth limits of
               SOME lim => if depth > lim then fail XmlPos.Limit "LIMIT-ENTITY-DEPTH" "entity nesting depth exceeded" else ()
             | NONE => ()
-          val newCount = IntInf.+ (!expCount, IntInf.fromInt 1)
-          val newBytes = IntInf.+ (!expBytes, IntInf.fromInt addedBytes)
+          val newCount = !expCount + 1
+          val newBytes = !expBytes + addedBytes
           val () = expCount := newCount
           val () = expBytes := newBytes
           val () =
             case #maxEntityExpansions limits of
-              SOME lim => if IntInf.> (newCount, lim) then fail XmlPos.Limit "LIMIT-ENTITY-EXPANSIONS" "entity expansion count exceeded" else ()
+              SOME lim => if newCount > lim then fail XmlPos.Limit "LIMIT-ENTITY-EXPANSIONS" "entity expansion count exceeded" else ()
             | NONE => ()
           val () =
             case #maxExpandedBytes limits of
-              SOME lim => if IntInf.> (newBytes, lim) then fail XmlPos.Limit "LIMIT-EXPANDED-BYTES" "expanded entity byte limit exceeded" else ()
+              SOME lim => if newBytes > lim then fail XmlPos.Limit "LIMIT-EXPANDED-BYTES" "expanded entity byte limit exceeded" else ()
             | NONE => ()
         in () end
 
@@ -435,7 +435,7 @@ struct
   fun parseDoctype {cfg : XmlConfig.config, docVer : XmlName.version, standalone : bool option,
                     raw : string, baseUri : string option,
                     source : string option, pos : XmlPos.pos,
-                    expCount : IntInf.int ref, expBytes : IntInf.int ref} : doctype_result =
+                    expCount : int ref, expBytes : int ref} : doctype_result =
     let
       val validating = XmlConfig.validationOf cfg = XmlConfig.Validating
       val namespaces = XmlConfig.namespacesOf cfg
@@ -573,17 +573,17 @@ struct
             case #maxEntityDepth limits of
               SOME lim => if depth > lim then fail XmlPos.Limit "LIMIT-ENTITY-DEPTH" "parameter entity nesting depth exceeded" else ()
             | NONE => ()
-          val nc = IntInf.+ (!expCount, IntInf.fromInt 1)
-          val nb = IntInf.+ (!expBytes, IntInf.fromInt addedBytes)
+          val nc = !expCount + 1
+          val nb = !expBytes + addedBytes
           val () = expCount := nc
           val () = expBytes := nb
           val () =
             case #maxEntityExpansions limits of
-              SOME lim => if IntInf.> (nc, lim) then fail XmlPos.Limit "LIMIT-ENTITY-EXPANSIONS" "entity expansion count exceeded" else ()
+              SOME lim => if nc > lim then fail XmlPos.Limit "LIMIT-ENTITY-EXPANSIONS" "entity expansion count exceeded" else ()
             | NONE => ()
           val () =
             case #maxExpandedBytes limits of
-              SOME lim => if IntInf.> (nb, lim) then fail XmlPos.Limit "LIMIT-EXPANDED-BYTES" "expanded entity byte limit exceeded" else ()
+              SOME lim => if nb > lim then fail XmlPos.Limit "LIMIT-EXPANDED-BYTES" "expanded entity byte limit exceeded" else ()
             | NONE => ()
         in () end
 

@@ -290,8 +290,8 @@ struct
     pendingTextIgnorable : bool,
     seenIds : unit XmlMap.map,
     pendingIdRefs : (string * XmlPos.span) list,
-    expCount : IntInf.int,
-    expBytes : IntInf.int,
+    expCount : int,
+    expBytes : int,
     fragmentMode : bool,
     finished : bool
   }
@@ -332,8 +332,8 @@ struct
     pendingTextIgnorable = false,
     seenIds = XmlMap.empty,
     pendingIdRefs = [],
-    expCount = IntInf.fromInt 0,
-    expBytes = IntInf.fromInt 0,
+    expCount = 0,
+    expBytes = 0,
     fragmentMode = fragMode,
     finished = false
   }
@@ -371,7 +371,7 @@ struct
     let
       fun loop (i, line, col) =
         if i >= b then
-          {byteOffset = IntInf.+ (#byteOffset p, IntInf.fromInt (b - a)),
+          {byteOffset = #byteOffset p + (b - a),
            line = line, column = col}
         else
           let val byte = Char.ord (String.sub (s, i))
@@ -1361,12 +1361,12 @@ struct
                         "entity nesting depth exceeded", spStart, spEnd)
                     else ()
                 | NONE => ()
-              val nc = IntInf.+ (#expCount st0, IntInf.fromInt 1)
-              val nb = IntInf.+ (#expBytes st0, IntInf.fromInt (size entText))
+              val nc = #expCount st0 + 1
+              val nb = #expBytes st0 + size entText
               val () =
                 case #maxEntityExpansions limits of
                   SOME lim =>
-                    if IntInf.> (nc, lim) then
+                    if nc > lim then
                       raiseErr (st0, XmlPos.Limit, "LIMIT-ENTITY-EXPANSIONS",
                         "entity expansion count exceeded", spStart, spEnd)
                     else ()
@@ -1374,7 +1374,7 @@ struct
               val () =
                 case #maxExpandedBytes limits of
                   SOME lim =>
-                    if IntInf.> (nb, lim) then
+                    if nb > lim then
                       raiseErr (st0, XmlPos.Limit, "LIMIT-EXPANDED-BYTES",
                         "expanded entity byte limit exceeded", spStart, spEnd)
                     else ()

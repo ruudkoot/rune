@@ -25,13 +25,10 @@ struct
     | BomUtf32LE
 
   exception EncodingError of {
-    offset : IntInf.int,
+    offset : int,
     scheme : scheme,
     message : string
   }
-
-  val zeroInf = IntInf.fromInt 0
-  fun addInf (a, n) = IntInf.+ (a, IntInf.fromInt n)
 
   fun fail (offset, scheme, message) =
     raise EncodingError {offset = offset, scheme = scheme, message = message}
@@ -175,7 +172,7 @@ struct
     | StUtf32 of {be : bool option, pending : int list}
     | StSingle
 
-  type decoder = {scheme : scheme, offset : IntInf.int, state : state}
+  type decoder = {scheme : scheme, offset : int, state : state}
 
   fun decoder s =
     let
@@ -193,7 +190,7 @@ struct
         | Iso8859_15 => StSingle
         | Windows1252 => StSingle
     in
-      {scheme = s, offset = zeroInf, state = st}
+      {scheme = s, offset = 0, state = st}
     end
 
   fun utf8LeadLen b =
@@ -268,7 +265,7 @@ struct
               let val need = utf8LeadLen b0
               in
                 if need = 0 then
-                  fail (addInf (offset, i), Utf8, "ill-formed UTF-8 lead byte")
+                  fail (offset + i, Utf8, "ill-formed UTF-8 lead byte")
                 else if i + need <= n then
                   let
                     val bs =
@@ -280,7 +277,7 @@ struct
                     if validUtf8Prefix bs then
                       scan (i + need, runStart, acc)
                     else
-                      fail (addInf (offset, i), Utf8, "ill-formed UTF-8 byte sequence")
+                      fail (offset + i, Utf8, "ill-formed UTF-8 byte sequence")
                   end
                 else
                   let
@@ -293,7 +290,7 @@ struct
                       let val acc = if i > runStart then sliceStr (runStart, i) :: acc else acc
                       in (String.concat (List.rev acc), rem) end
                     else
-                      fail (addInf (offset, i), Utf8, "ill-formed UTF-8 byte sequence")
+                      fail (offset + i, Utf8, "ill-formed UTF-8 byte sequence")
                   end
               end
           end
@@ -304,7 +301,7 @@ struct
           let val (restText, rem) = scan (startIdx, startIdx, initAcc)
           in (restText, rem) end
     in
-      (text, {scheme = Utf8, offset = addInf (offset, n), state = StUtf8 nextPending})
+      (text, {scheme = Utf8, offset = offset + n, state = StUtf8 nextPending})
     end
 
   fun decodeSingleChunk (scheme, offset, sl) =
@@ -327,7 +324,7 @@ struct
               let
                 val cp =
                   case scheme of
-                    Ascii => fail (addInf (offset, i), Ascii, "non-ASCII byte in US-ASCII stream")
+                    Ascii => fail (offset + i, Ascii, "non-ASCII byte in US-ASCII stream")
                   | Iso8859_1 => b
                   | Iso8859_15 => decodeIso8859_15Byte b
                   | Windows1252 =>
@@ -335,7 +332,7 @@ struct
                         let val mapped = Vector.sub (cp1252Table, b - 0x80)
                         in
                           if mapped < 0 then
-                            fail (addInf (offset, i), Windows1252, "undefined byte in Windows-1252")
+                            fail (offset + i, Windows1252, "undefined byte in Windows-1252")
                           else mapped
                         end
                       else b
@@ -346,7 +343,7 @@ struct
               end
           end
     in
-      (loop (0, 0, []), {scheme = scheme, offset = addInf (offset, n), state = StSingle})
+      (loop (0, 0, []), {scheme = scheme, offset = offset + n, state = StSingle})
     end
 
   fun decodeUtf16Unit (scheme, errOffset, u, high, acc) =
@@ -399,7 +396,7 @@ struct
             val b0 = getByte k
             val b1 = getByte (k + 1)
             val u = if be then b0 * 256 + b1 else b1 * 256 + b0
-            val errOff = IntInf.+ (offset, IntInf.fromInt (k - plen))
+            val errOff = offset + (k - plen)
             val (high', acc') = decodeUtf16Unit (scheme, errOff, u, high, acc)
           in
             step (k + 2, be, high', acc')
@@ -415,7 +412,7 @@ struct
             end
         | SOME be => step (startK, be, highOpt, [])
     in
-      (text, {scheme = scheme, offset = addInf (offset, n),
+      (text, {scheme = scheme, offset = offset + n,
               state = StUtf16 {be = nextBe, pending = nextPending, high = nextHigh}})
     end
 
@@ -454,7 +451,7 @@ struct
             val b2 = getByte (k + 2)
             val b3 = getByte (k + 3)
             val (hi0, hi1, lo2, lo3) = if be then (b0, b1, b2, b3) else (b3, b2, b1, b0)
-            val errOff = IntInf.+ (offset, IntInf.fromInt (k - plen))
+            val errOff = offset + (k - plen)
           in
             if hi0 <> 0 orelse hi1 > 0x10 then
               fail (errOff, scheme, "UTF-32 code point above 0x10FFFF")
@@ -478,7 +475,7 @@ struct
             end
         | SOME be => step (startK, be, [])
     in
-      (text, {scheme = scheme, offset = addInf (offset, n),
+      (text, {scheme = scheme, offset = offset + n,
               state = StUtf32 {be = nextBe, pending = nextPending}})
     end
 
@@ -557,7 +554,7 @@ struct
               else
                 case Utf8.decode (text, i) of
                   SOME (_, len) => check (i + len)
-                | NONE => fail (IntInf.fromInt i, Utf8, "ill-formed UTF-8 string")
+                | NONE => fail (i, Utf8, "ill-formed UTF-8 string")
           in
             check 0
           end
@@ -567,7 +564,7 @@ struct
               if i >= n then Word8Vector.fromList (List.rev acc)
               else
                 case Utf8.decode (text, i) of
-                  NONE => fail (IntInf.fromInt i, s, "ill-formed UTF-8 input string")
+                  NONE => fail (i, s, "ill-formed UTF-8 input string")
                 | SOME (cp, len) =>
                     let
                       val acc' =
@@ -580,18 +577,18 @@ struct
                         | Utf32LE => emitUtf32 (false, cp, acc)
                         | Ascii =>
                             if cp <= 0x7F then w cp :: acc
-                            else fail (IntInf.fromInt i, Ascii, "code point cannot be encoded in US-ASCII")
+                            else fail (i, Ascii, "code point cannot be encoded in US-ASCII")
                         | Iso8859_1 =>
                             if cp <= 0xFF then w cp :: acc
-                            else fail (IntInf.fromInt i, Iso8859_1, "code point cannot be encoded in ISO-8859-1")
+                            else fail (i, Iso8859_1, "code point cannot be encoded in ISO-8859-1")
                         | Iso8859_15 =>
                             (case encodeIso8859_15Cp cp of
                                SOME b => w b :: acc
-                             | NONE => fail (IntInf.fromInt i, Iso8859_15, "code point cannot be encoded in ISO-8859-15"))
+                             | NONE => fail (i, Iso8859_15, "code point cannot be encoded in ISO-8859-15"))
                         | Windows1252 =>
                             (case encodeCp1252Cp cp of
                                SOME b => w b :: acc
-                             | NONE => fail (IntInf.fromInt i, Windows1252, "code point cannot be encoded in Windows-1252"))
+                             | NONE => fail (i, Windows1252, "code point cannot be encoded in Windows-1252"))
                         | Utf8 => acc
                     in
                       loop (i + len, acc')

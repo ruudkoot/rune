@@ -64,8 +64,8 @@ sig
   type limits = {
     maxElementDepth : int option,
     maxEntityDepth : int option,
-    maxEntityExpansions : IntInf.int option,
-    maxExpandedBytes : IntInf.int option,
+    maxEntityExpansions : int option,
+    maxExpandedBytes : int option,
     maxAttributes : int option,
     maxTokenBytes : int option,
     maxDtdStates : int option

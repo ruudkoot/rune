@@ -1,0 +1,17 @@
+(* The XProc 3.0 library (docs/plans/lib/xml-part2.md, M12): XProc 3.0
+   pipeline compiler, multi-content-type port scheduler, compound steps,
+   Standard Step Library, cross-library integration steps, sandboxed I/O,
+   and pluggable p:xsl-formatter hook. *)
+requires unicode regex digest encoding uri json xml xinclude xdm xpath xsd xquery xslt end
+exports (structure XProc, signature XPROC)
+annotate "demand" in
+  xproc_ast.sml
+  xproc_util.sml
+  xproc_avt.sml
+  xproc_compile.sml
+  xproc_steps_xml.sml
+  xproc_steps_extra.sml
+  xproc_eval.sml
+  xproc_sig.sml
+  xproc.sml
+end

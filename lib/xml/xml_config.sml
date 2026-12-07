@@ -42,8 +42,8 @@ struct
   type limits = {
     maxElementDepth : int option,
     maxEntityDepth : int option,
-    maxEntityExpansions : IntInf.int option,
-    maxExpandedBytes : IntInf.int option,
+    maxEntityExpansions : int option,
+    maxExpandedBytes : int option,
     maxAttributes : int option,
     maxTokenBytes : int option,
     maxDtdStates : int option
@@ -72,8 +72,8 @@ struct
   val defaultLimits : limits = {
     maxElementDepth = SOME 512,
     maxEntityDepth = SOME 32,
-    maxEntityExpansions = SOME (IntInf.fromInt 10000),
-    maxExpandedBytes = SOME (IntInf.fromInt (16 * 1024 * 1024)),
+    maxEntityExpansions = SOME 10000,
+    maxExpandedBytes = SOME (16 * 1024 * 1024),
     maxAttributes = SOME 4096,
     maxTokenBytes = SOME (16 * 1024 * 1024),
     maxDtdStates = SOME 4096

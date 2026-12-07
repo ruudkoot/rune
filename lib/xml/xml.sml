@@ -476,7 +476,7 @@ struct
 
   fun xmlSpaceAttr (attrs : attribute list) : bool option =
     let
-      fun find ([] : attribute list) = NONE
+      fun find [] = NONE
         | find ({name = {prefix, localName, uri}, value, ...} :: rest) =
             if uri = SOME XmlName.xmlNamespace andalso localName = "space" then
               if value = "preserve" then SOME true

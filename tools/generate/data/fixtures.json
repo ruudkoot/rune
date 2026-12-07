@@ -6,8 +6,13 @@
   "sha256": {
     "digest-vectors-v1.tsv": "dcec1da96265f52b7c7aa753d830271245134e973b52b88ba2b56acc04f51169",
     "html-entities-v1.tsv": "e446fed96d9813cdebdcd6ccde89d7287d428e70e4a544c00e6efe054c8bb202",
+    "unicode-blocks-v1.tsv": "23cade57f249cdcb3f276215cbb13088f7b364cc4f7d5d4f2a76539cc7b6e7f0",
+    "unicode-casefold-v1.tsv": "9146a05358663fc2ff09bb66ea1ed6d32a1923a52000ae4a0ca50892f3e8db7e",
     "xml-entities-v1.tsv": "fff987ad97e6ddd8700b164ad5381136f306b32784b9188901168eea66b4463e"
   },
   "xml_entities": 2237,
-  "xml_entities_edition": "3e-20230307"
+  "xml_entities_edition": "3e-20230307",
+  "unicode_casefold": 1457,
+  "unicode_blocks": 328,
+  "unicode_version": "15.1.0"
 }

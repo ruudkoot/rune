@@ -418,6 +418,23 @@ struct
       else fail ("lib.xml: bounded-memory streaming check failed: " ^ firstLine out)
     end
 
+  fun libXsltStreamBound () =
+    let
+      val rbc = libOut ^ "/xslt-stream-bound.rbc"
+      val cerr = libOut ^ "/xslt-stream-bound.cerr"
+      val out = libOut ^ "/xslt-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2", "--library", "xml", "--library", "xdm", "--library", "xpath", "--library", "xsd", "--library", "xslt", fromRoot "tests/runner/xslt-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.xslt: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.xslt: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
   (* ---- tests/flexrec *)
   val flexModes =
     [("binding", [0, 0, 0, 0, 0]), ("declaration", [1, 0, 0, 0, 0]), ("topdec-monomorphic", [1, 1, 1, 2, 0]),
@@ -1759,6 +1776,7 @@ struct
     | ["lib-suite", lib, src] => SOME (fn () => libSuite (lib, src))
     | ["lib-interop", lib] => SOME (fn () => libInterop lib)
     | ["lib-xml-stream-bound"] => SOME libXmlStreamBound
+    | ["lib-xslt-stream-bound"] => SOME libXsltStreamBound
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
     | ["overloading-one", option, mode, p, how] => SOME (fn () => overloadingOne (option, mode, p, how))
@@ -1792,8 +1810,22 @@ struct
      header does not show a client: the client names them (docs/build.md, A
      library's header) *)
   fun exampleLibraries lib =
-    case lib of "terminal" => ["unicode"] | "jsonrpc" => ["json"] | "dap" => ["json"] | "lsp" => ["json"] | "xml" => ["encoding", "uri", "entities", "pretty"] | _ => []
-  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+    case lib of
+      "terminal" => ["unicode"]
+    | "jsonrpc" => ["json"]
+    | "dap" => ["json"]
+    | "lsp" => ["json"]
+    | "xml" => ["encoding", "uri", "entities", "pretty"]
+    | "xlink" => ["uri", "xml"]
+    | "xinclude" => ["encoding", "uri", "xml"]
+    | "xdm" => ["unicode", "regex", "encoding", "uri", "entities", "json", "pretty", "xml"]
+    | "xpath" => ["unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm"]
+    | "xsd" => ["unicode", "regex", "uri", "encoding", "xml", "xdm", "xpath"]
+    | "xquery" => ["unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
+    | "xslt" => ["unicode", "regex", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
+    | "xproc" => ["unicode", "regex", "digest", "encoding", "uri", "json", "xml", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt"]
+    | _ => []
+  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -1843,6 +1875,8 @@ struct
                                            else [])
                                         @ (if lib="xml"
                                            then [job ("xml/@stream-bound", ["lib-xml-stream-bound"], [], 300, 600)]
+                                           else if lib="xslt"
+                                           then [job ("xslt/@stream-bound", ["lib-xslt-stream-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])

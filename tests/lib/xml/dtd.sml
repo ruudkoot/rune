@@ -81,7 +81,7 @@ struct
         "<!ENTITY % ign \"IGNORE\">\n" ^
         "<![%inc;[ <!ELEMENT doc (a)> <!ELEMENT a (#PCDATA)> ]]>\n" ^
         "<![%ign;[ <!ELEMENT doc EMPTY> ]]>\n"
-      fun resolver ({systemId, ...} : XmlConfig.external_id) =
+      fun resolver {systemId, ...} =
         if systemId = "test.dtd" then
           SOME (XmlConfig.Bytes {bytes = Byte.stringToBytes extDtd, encoding = NONE, systemId = SOME "test.dtd"})
         else if systemId = "v11.ent" then

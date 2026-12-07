@@ -300,7 +300,7 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := unicode encoding uri entities json terminal digest jsonrpc dap pretty markdown xml zmtp jupyter lsp
+REPL_LIBS := unicode encoding uri entities json terminal digest jsonrpc dap pretty markdown xml regex xlink xinclude xdm xpath xsd xquery xslt xproc zmtp jupyter lsp
 DOC_LIBS := $(REPL_LIBS) compiler
 
 # The migrator of build files (docs/build.md, Migrating a tree): a friend of
@@ -1821,6 +1821,14 @@ DOCS_HASKELL := --lib lib --library language/haskell --out docs/lib/language/has
 # README.md is its name, on its pages and in the overview below.
 docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter xml,$(1)),--library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs pretty ../pretty) \
+           $(if $(filter xlink,$(1)),--library-docs uri ../uri --library-docs xml ../xml) \
+           $(if $(filter xinclude,$(1)),--library-docs encoding ../encoding --library-docs uri ../uri --library-docs xml ../xml) \
+           $(if $(filter xdm,$(1)),--library-docs unicode ../unicode --library-docs regex ../regex --library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs json ../json --library-docs pretty ../pretty --library-docs xml ../xml) \
+           $(if $(filter xpath,$(1)),--library-docs unicode ../unicode --library-docs regex ../regex --library-docs digest ../digest --library-docs random ../random --library-docs uri ../uri --library-docs encoding ../encoding --library-docs json ../json --library-docs xml ../xml --library-docs xdm ../xdm) \
+           $(if $(filter xsd,$(1)),--library-docs unicode ../unicode --library-docs regex ../regex --library-docs uri ../uri --library-docs encoding ../encoding --library-docs xml ../xml --library-docs xdm ../xdm --library-docs xpath ../xpath) \
+           $(if $(filter xquery,$(1)),--library-docs unicode ../unicode --library-docs regex ../regex --library-docs digest ../digest --library-docs random ../random --library-docs uri ../uri --library-docs encoding ../encoding --library-docs json ../json --library-docs xml ../xml --library-docs xdm ../xdm --library-docs xpath ../xpath --library-docs xsd ../xsd) \
+           $(if $(filter xslt,$(1)),--library-docs unicode ../unicode --library-docs regex ../regex --library-docs uri ../uri --library-docs encoding ../encoding --library-docs json ../json --library-docs xml ../xml --library-docs xdm ../xdm --library-docs xpath ../xpath --library-docs xsd ../xsd) \
+           $(if $(filter xproc,$(1)),--library-docs unicode ../unicode --library-docs regex ../regex --library-docs digest ../digest --library-docs encoding ../encoding --library-docs uri ../uri --library-docs json ../json --library-docs xml ../xml --library-docs xinclude ../xinclude --library-docs xdm ../xdm --library-docs xpath ../xpath --library-docs xsd ../xsd --library-docs xquery ../xquery --library-docs xslt ../xslt) \
            --conventions ../conventions.md
 # docs/lib/README.md, the overview of every library above, grouped by the
 # Area of its README.md. The order here is the order of the areas and of
@@ -1844,6 +1852,15 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page jsonrpc \
 	--library-page uri \
 	--library-page xml \
+	--library-page regex \
+	--library-page xlink \
+	--library-page xinclude \
+	--library-page xdm \
+	--library-page xpath \
+	--library-page xsd \
+	--library-page xquery \
+	--library-page xslt \
+	--library-page xproc \
 	--library-page lsp \
 	--library-page compiler \
 	--library-page dap \
@@ -2618,9 +2635,9 @@ bin/rune-incremental.rbc: $(RUNE) $(INCREMENTAL_SRCS) tests/runner/incremental-e
 bin/rune-incremental: bin/rune-incremental.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-incremental.rbc" "$$@"\n' > $@
 	chmod +x $@
-EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/xmlconf.sml tests/runner/external-main.sml
+EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/external-main.sml
 bin/rune-external.rbc: $(RUNE) $(EXTERNAL_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library test/unit --library encoding --library uri --library entities --library pretty --library xml $(EXTERNAL_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library test/unit --library encoding --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library xquery --library xslt --library xproc $(EXTERNAL_SRCS) -o $@
 bin/rune-external: bin/rune-external.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-external.rbc" "$$@"\n' > $@
 	chmod +x $@

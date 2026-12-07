@@ -100,9 +100,16 @@ struct
     in Posix.Process.exece (vm,[vm,fromRoot "bin/rune-external.rbc","--run"],environment) end
   fun main ["--run"] = run ()
     | main ("xmlconf" :: args) = XmlConfRunner.run args
+    | main ("xinclude" :: args) = XIncludeConfRunner.run args
+    | main ("xsdtests" :: args) = XsdConfRunner.run args
+    | main ("qt3" :: args) = Qt3ConfRunner.run args
+    | main ("xquts" :: args) = XqutsConfRunner.run args
+    | main ("xqftts" :: args) = XqfttsConfRunner.run args
+    | main ("xslt30" :: args) = Xslt30ConfRunner.run args
+    | main ("xproc30" :: args) = XProc30ConfRunner.run args
     | main (suite :: args) = if List.exists (fn x => x = suite) ["regression","benchmark","probe"] then options suite args
-                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR]"
-    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR]"
+                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR]"
+    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR]"
 end
 val () = ((case ExternalMain.command (CommandLine.arguments ()) of SOME action => action ()
            | NONE => ExternalMain.main (CommandLine.arguments ())) handle e =>

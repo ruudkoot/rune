@@ -277,7 +277,7 @@ struct
 
   fun findXmlAttr (loc : string, attrs : Xml.attribute list) : string option =
     let
-      fun loop ([] : Xml.attribute list) = NONE
+      fun loop [] = NONE
         | loop ({name = {prefix, localName, uri}, value, ...} :: rest) =
             if (uri = SOME XmlName.xmlNamespace andalso localName = loc)
                orelse (prefix = NONE andalso localName = ("xml:" ^ loc))

@@ -33,8 +33,8 @@ struct
       val smallLim = {
         maxElementDepth = SOME 16,
         maxEntityDepth = SOME 4,
-        maxEntityExpansions = SOME (IntInf.fromInt 10),
-        maxExpandedBytes = SOME (IntInf.fromInt 64),
+        maxEntityExpansions = SOME 10,
+        maxExpandedBytes = SOME 64,
         maxAttributes = SOME 3,
         maxTokenBytes = SOME 64,
         maxDtdStates = SOME 4

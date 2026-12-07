@@ -21,7 +21,7 @@
     {
      "kind": "exception",
      "name": "EncodingError",
-     "spec": "exception EncodingError of {\n  offset : IntInf.int,\n  scheme : scheme,\n  message : string\n}",
+     "spec": "exception EncodingError of {\n  offset : int,\n  scheme : scheme,\n  message : string\n}",
      "doc": "Raised on ill-formed input bytes or unrepresentable code points.\n`offset` is the byte offset from the start of the stream or string.\n\n",
      "page": "sig/ENCODING.md#exn-encodingerror"
     },

@@ -1,0 +1,433 @@
+{
+ "signatures": {
+  "XPATH": {
+   "doc": "XML Path Language (XPath) 3.1 compiler and typed sequence evaluator over\n`lib/xdm` with Functions and Operators 3.1.\n\nSupports the full W3C XPath 3.1 grammar with zero reserved keywords,\nEQNames, nested comments, all 13 axes, higher-order functions, maps,\narrays, collations, and F&amp;O 3.1 built-ins (`fn:`, `math:`, `map:`,\n`array:`, `xs:`). External resource resolution defaults to `Deny` with\nconfigurable step, call depth and regex limits.\n\n",
+   "page": "sig/XPATH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "static_context",
+     "spec": "type static_context",
+     "doc": "Immutable static context holding namespaces, base URI, default collation\nand statically registered functions.\n\n",
+     "page": "sig/XPATH.md#type-static_context"
+    },
+    {
+     "kind": "type",
+     "name": "dynamic_context",
+     "spec": "type dynamic_context",
+     "doc": "Immutable dynamic context holding focus, variables, resource resolver,\nlimits, collations and extension hooks.\n\n",
+     "page": "sig/XPATH.md#type-dynamic_context"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_expr",
+     "spec": "type compiled_expr",
+     "doc": "A parsed and namespace-resolved XPath 3.1 expression ready for evaluation.\n\n",
+     "page": "sig/XPATH.md#type-compiled_expr"
+    },
+    {
+     "kind": "type",
+     "name": "resource_resolver",
+     "spec": "type resource_resolver = {\n  loadDoc : Uri.t -> Xdm.node option,\n  loadText : Uri.t * Encoding.scheme option -> string option,\n  loadCollection : Uri.t option -> Xdm.seq option\n}",
+     "doc": "Resource resolver callbacks supplying external documents, unparsed text\nand collections to `fn:doc`, `fn:unparsed-text` and `fn:collection`.\n\n",
+     "page": "sig/XPATH.md#type-resource_resolver"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxSteps : int option,\n  maxCallDepth : int option,\n  maxRegexSteps : int option\n}",
+     "doc": "Configurable evaluation budgets guarding against unbounded loops, deep\nrecursion and regex backtracking. `NONE` disables the bound.\n\n",
+     "page": "sig/XPATH.md#type-limits"
+    },
+    {
+     "kind": "exception",
+     "name": "XPathError",
+     "spec": "exception XPathError of {\n  code : XmlName.qname,\n  message : string,\n  span : XmlPos.span option\n}",
+     "doc": "Raised on static syntax/binding errors (`XPST*`), type errors (`XPTY*`),\ndynamic errors (`XPDY*`, `XQDY*`) and F&amp;O 3.1 errors (`FO*`, `SE*`).\n\n",
+     "page": "sig/XPATH.md#exn-xpatherror"
+    },
+    {
+     "kind": "val",
+     "name": "errorQName",
+     "spec": "val errorQName : string -> XmlName.qname",
+     "doc": "`errorQName localName` builds the standard `err:` error QName for\n`localName` in `http://www.w3.org/2005/xqt-errors`.\n\n**Example** `#localName (errorQName \"XPST0003\") = \"XPST0003\"`\n\n",
+     "page": "sig/XPATH.md#val-errorqname"
+    },
+    {
+     "kind": "val",
+     "name": "defaultStatic",
+     "spec": "val defaultStatic : static_context",
+     "doc": "Default XPath 3.1 static context with standard `xml`, `xs`, `fn`, `math`,\n`map`, `array`, `err` and `output` prefix bindings.\n\n**Example** `evalString (Xdm.fromDocument (Xml.parse \"<a/>\")) \"1 + 2\" = \"3\"`\n\n",
+     "page": "sig/XPATH.md#val-defaultstatic"
+    },
+    {
+     "kind": "val",
+     "name": "withNamespace",
+     "spec": "val withNamespace : string * string -> static_context -> static_context",
+     "doc": "`withNamespace (prefix, uri) sc` binds namespace `prefix` to `uri` in `sc`.\n\n",
+     "page": "sig/XPATH.md#val-withnamespace"
+    },
+    {
+     "kind": "val",
+     "name": "withDefaultElementNs",
+     "spec": "val withDefaultElementNs : string option -> static_context -> static_context",
+     "doc": "`withDefaultElementNs uriOpt sc` sets the default element/type namespace in `sc`.\n\n",
+     "page": "sig/XPATH.md#val-withdefaultelementns"
+    },
+    {
+     "kind": "val",
+     "name": "withDefaultFunctionNs",
+     "spec": "val withDefaultFunctionNs : string -> static_context -> static_context",
+     "doc": "`withDefaultFunctionNs uri sc` sets the default function namespace in `sc`.\n\n",
+     "page": "sig/XPATH.md#val-withdefaultfunctionns"
+    },
+    {
+     "kind": "val",
+     "name": "withBaseUri",
+     "spec": "val withBaseUri : Uri.t -> static_context -> static_context",
+     "doc": "`withBaseUri u sc` sets the static base URI of `sc` to `u`.\n\n",
+     "page": "sig/XPATH.md#val-withbaseuri"
+    },
+    {
+     "kind": "val",
+     "name": "withDefaultCollation",
+     "spec": "val withDefaultCollation : string -> static_context -> static_context",
+     "doc": "`withDefaultCollation uri sc` sets the default collation URI of `sc`.\n\n",
+     "page": "sig/XPATH.md#val-withdefaultcollation"
+    },
+    {
+     "kind": "val",
+     "name": "withFullText",
+     "spec": "val withFullText : bool -> static_context -> static_context",
+     "doc": "`withFullText b sc` toggles Full Text 3.0 extension syntax in `sc`.\n\n",
+     "page": "sig/XPATH.md#val-withfulltext"
+    },
+    {
+     "kind": "val",
+     "name": "withStaticFunction",
+     "spec": "val withStaticFunction : XmlName.qname * int * (dynamic_context * Xdm.seq list -> Xdm.seq) -> static_context -> static_context",
+     "doc": "`withStaticFunction (name, arity, f) sc` registers custom function `name#arity` on `sc`.\n\n",
+     "page": "sig/XPATH.md#val-withstaticfunction"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDynamic",
+     "spec": "val defaultDynamic : dynamic_context",
+     "doc": "Default offline-safe dynamic context with `Deny` resolver and standard limits.\n\n**Example** `not (isSome (contextItemOf defaultDynamic))`\n\n",
+     "page": "sig/XPATH.md#val-defaultdynamic"
+    },
+    {
+     "kind": "val",
+     "name": "withContextItem",
+     "spec": "val withContextItem : Xdm.item -> dynamic_context -> dynamic_context",
+     "doc": "`withContextItem item dc` sets the context item of `dc` to `item` with focus `(1, 1)`.\n\n",
+     "page": "sig/XPATH.md#val-withcontextitem"
+    },
+    {
+     "kind": "val",
+     "name": "withContextPosition",
+     "spec": "val withContextPosition : int * int -> dynamic_context -> dynamic_context",
+     "doc": "`withContextPosition (pos, size) dc` sets `fn:position()` and `fn:last()` on `dc`.\n\n",
+     "page": "sig/XPATH.md#val-withcontextposition"
+    },
+    {
+     "kind": "val",
+     "name": "withCurrentItem",
+     "spec": "val withCurrentItem : Xdm.item -> dynamic_context -> dynamic_context",
+     "doc": "`withCurrentItem item dc` sets the XSLT `fn:current()` item hook on `dc`.\n\n",
+     "page": "sig/XPATH.md#val-withcurrentitem"
+    },
+    {
+     "kind": "val",
+     "name": "withCurrentDateTime",
+     "spec": "val withCurrentDateTime : XdmAtomic.date_time -> dynamic_context -> dynamic_context",
+     "doc": "`withCurrentDateTime dt dc` pins `fn:current-dateTime()` and implicit timezone on `dc`.\n\n",
+     "page": "sig/XPATH.md#val-withcurrentdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "withVariable",
+     "spec": "val withVariable : XmlName.qname * Xdm.seq -> dynamic_context -> dynamic_context",
+     "doc": "`withVariable (name, value) dc` binds external variable `$name` to `value` in `dc`.\n\n",
+     "page": "sig/XPATH.md#val-withvariable"
+    },
+    {
+     "kind": "val",
+     "name": "withResolver",
+     "spec": "val withResolver : resource_resolver -> dynamic_context -> dynamic_context",
+     "doc": "`withResolver r dc` installs resource resolver `r` on `dc`.\n\n",
+     "page": "sig/XPATH.md#val-withresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> dynamic_context -> dynamic_context",
+     "doc": "`withLimits lim dc` sets step, recursion depth and regex limits `lim` on `dc`.\n\n",
+     "page": "sig/XPATH.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "withStaticBaseUri",
+     "spec": "val withStaticBaseUri : Uri.t -> dynamic_context -> dynamic_context",
+     "doc": "`withStaticBaseUri u dc` overrides the static base URI exposed to `fn:static-base-uri()` on `dc`.\n\n",
+     "page": "sig/XPATH.md#val-withstaticbaseuri"
+    },
+    {
+     "kind": "val",
+     "name": "withCollation",
+     "spec": "val withCollation : string * (string * string -> order) -> dynamic_context -> dynamic_context",
+     "doc": "`withCollation (uri, cmp) dc` registers a custom collation comparator `cmp` under `uri`.\n\n",
+     "page": "sig/XPATH.md#val-withcollation"
+    },
+    {
+     "kind": "val",
+     "name": "withCustomFunction",
+     "spec": "val withCustomFunction : XmlName.qname * int * (dynamic_context * Xdm.seq list -> Xdm.seq) -> dynamic_context -> dynamic_context",
+     "doc": "`withCustomFunction (name, arity, f) dc` registers custom function `name#arity` on `dc`.\n\n",
+     "page": "sig/XPATH.md#val-withcustomfunction"
+    },
+    {
+     "kind": "val",
+     "name": "withTransformHook",
+     "spec": "val withTransformHook : (Xdm.xdm_map -> Xdm.xdm_map) -> dynamic_context -> dynamic_context",
+     "doc": "`withTransformHook h dc` installs the callback `h` invoked by `fn:transform()`.\n\n",
+     "page": "sig/XPATH.md#val-withtransformhook"
+    },
+    {
+     "kind": "val",
+     "name": "withTypeCheckHook",
+     "spec": "val withTypeCheckHook : (XmlName.qname * XdmAtomic.atomic -> bool) -> dynamic_context -> dynamic_context",
+     "doc": "`withTypeCheckHook h dc` installs user-defined atomic type predicate `h` for `instance of` and `cast as`.\n\n",
+     "page": "sig/XPATH.md#val-withtypecheckhook"
+    },
+    {
+     "kind": "val",
+     "name": "staticBaseUriOf",
+     "spec": "val staticBaseUriOf : dynamic_context -> Uri.t option",
+     "doc": "`staticBaseUriOf dc` returns the static base URI configured on `dc`, if any.\n\n",
+     "page": "sig/XPATH.md#val-staticbaseuriof"
+    },
+    {
+     "kind": "val",
+     "name": "contextItemOf",
+     "spec": "val contextItemOf : dynamic_context -> Xdm.item option",
+     "doc": "`contextItemOf dc` returns the current context item of `dc`, if any.\n\n",
+     "page": "sig/XPATH.md#val-contextitemof"
+    },
+    {
+     "kind": "val",
+     "name": "contextPositionOf",
+     "spec": "val contextPositionOf : dynamic_context -> int * int",
+     "doc": "`contextPositionOf dc` returns `(position, last)` of `dc`.\n\n",
+     "page": "sig/XPATH.md#val-contextpositionof"
+    },
+    {
+     "kind": "val",
+     "name": "currentItemOf",
+     "spec": "val currentItemOf : dynamic_context -> Xdm.item option",
+     "doc": "`currentItemOf dc` returns the XSLT `current()` item configured on `dc`, if any.\n\n",
+     "page": "sig/XPATH.md#val-currentitemof"
+    },
+    {
+     "kind": "val",
+     "name": "variableOf",
+     "spec": "val variableOf : dynamic_context * XmlName.qname -> Xdm.seq option",
+     "doc": "`variableOf (dc, name)` looks up the binding of variable `$name` in `dc`.\n\n",
+     "page": "sig/XPATH.md#val-variableof"
+    },
+    {
+     "kind": "val",
+     "name": "resolverOf",
+     "spec": "val resolverOf : dynamic_context -> resource_resolver",
+     "doc": "`resolverOf dc` returns the resource resolver configured on `dc`.\n\n",
+     "page": "sig/XPATH.md#val-resolverof"
+    },
+    {
+     "kind": "val",
+     "name": "limitsOf",
+     "spec": "val limitsOf : dynamic_context -> limits",
+     "doc": "`limitsOf dc` returns the evaluation limits configured on `dc`.\n\n",
+     "page": "sig/XPATH.md#val-limitsof"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : static_context -> string -> compiled_expr",
+     "doc": "`compile sc expr` parses and resolves XPath 3.1 expression `expr` under `sc`.\n\n**Raises** `XPathError` (`XPST0003`, `XPST0081`, `XQST0039`) on syntax or\nstatic binding errors.\n\n",
+     "page": "sig/XPATH.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "evaluate",
+     "spec": "val evaluate : dynamic_context -> compiled_expr -> Xdm.seq",
+     "doc": "`evaluate dc expr` evaluates compiled expression `expr` under dynamic context `dc`.\n\n**Raises** `XPathError` on dynamic, type, F&amp;O or budget-limit errors.\n\n**Example** `Xdm.count (evaluate defaultDynamic (compile defaultStatic \"1 to 5\")) = 5`\n\n",
+     "page": "sig/XPATH.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : Xdm.node -> string -> Xdm.seq",
+     "doc": "`eval node expr` compiles and evaluates `expr` with `node` as context item.\n\n**Raises** `XPathError` on syntax, type or evaluation errors.\n\n**Example** `Xdm.count (eval (Xdm.fromDocument (Xml.parse \"<r><a/><a/></r>\")) \"//a\") = 2`\n\n",
+     "page": "sig/XPATH.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "evalBool",
+     "spec": "val evalBool : Xdm.node -> string -> bool",
+     "doc": "`evalBool node expr` evaluates `expr` on `node` and returns its effective boolean value.\n\n**Raises** `XPathError` on syntax, type or evaluation errors.\n\n**Example** `evalBool (Xdm.fromDocument (Xml.parse \"<r><x>10</x></r>\")) \"/r/x = 10\"`\n\n",
+     "page": "sig/XPATH.md#val-evalbool"
+    },
+    {
+     "kind": "val",
+     "name": "evalString",
+     "spec": "val evalString : Xdm.node -> string -> string",
+     "doc": "`evalString node expr` evaluates `expr` on `node` and returns its `fn:string()` value.\n\n**Raises** `XPathError` on syntax, type or evaluation errors.\n\n**Example** `evalString (Xdm.fromDocument (Xml.parse \"<r><a>hi</a><b>!</b></r>\")) \"string-join(//*/text(), '')\" = \"hi!\"`\n\n",
+     "page": "sig/XPATH.md#val-evalstring"
+    }
+   ]
+  },
+  "XPATH_EVAL": {
+   "doc": "Shared XPath 3.1 typing, coercion, comparison, collation, axis and F&amp;O 3.1\nbuilt-in dispatch core reused by `lib/xsd`, `lib/xquery` and `lib/xslt`.\n\nExposes the exact XPath 3.1 sequence-type representation and matching,\natomization (`fn:data`), effective boolean value (`fn:boolean`), value and\ngeneral comparisons, `fn:deep-equal`, forward document-order deduplication,\nbuilt-in collations, all 13 XPath axes, `SequenceType` parsing, and direct\nF&amp;O 3.1 built-in function invocation.\n\n",
+   "page": "sig/XPATH_EVAL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "occurrence",
+     "spec": "datatype occurrence =\n    OccZero\n  | OccOne\n  | OccOpt\n  | OccStar\n  | OccPlus",
+     "doc": "Cardinality indicator of an XPath 3.1 `SequenceType`.\n\n",
+     "page": "sig/XPATH_EVAL.md#type-occurrence"
+    },
+    {
+     "kind": "datatype",
+     "name": "kind_test",
+     "spec": "datatype kind_test =\n    AnyKind\n  | TextKind\n  | CommentKind\n  | NamespaceKind\n  | PIKind of string option\n  | DocumentKind of kind_test option\n  | ElementKind of {\n      name : XmlName.qname option,\n      typeName : XmlName.qname option,\n      nillable : bool\n    }\n  | AttributeKind of {\n      name : XmlName.qname option,\n      typeName : XmlName.qname option\n    }\n  | SchemaElementKind of XmlName.qname\n  | SchemaAttributeKind of XmlName.qname",
+     "doc": "Node kind test matching XDM 3.1 nodes by kind, name, target or type.\n\n",
+     "page": "sig/XPATH_EVAL.md#type-kind_test"
+    },
+    {
+     "kind": "datatype",
+     "name": "item_type",
+     "spec": "datatype item_type =\n    ItemAny\n  | ItemAtomic of XmlName.qname\n  | ItemKind of kind_test\n  | ItemFunctionAny\n  | ItemFunction of {\n      params : (item_type * occurrence) list,\n      ret : item_type * occurrence\n    }\n  | ItemMapAny\n  | ItemMap of {\n      key : XmlName.qname,\n      value : item_type * occurrence\n    }\n  | ItemArrayAny\n  | ItemArray of (item_type * occurrence)",
+     "doc": "An XPath 3.1 `ItemType` matching individual XDM items.\n\n",
+     "page": "sig/XPATH_EVAL.md#type-item_type"
+    },
+    {
+     "kind": "type",
+     "name": "sequence_type",
+     "spec": "type sequence_type = item_type * occurrence",
+     "doc": "An XPath 3.1 `SequenceType` pairing an `item_type` with an `occurrence`.\n\n",
+     "page": "sig/XPATH_EVAL.md#type-sequence_type"
+    },
+    {
+     "kind": "val",
+     "name": "matchItemType",
+     "spec": "val matchItemType : item_type * Xdm.item -> bool",
+     "doc": "`matchItemType (ty, item)` reports whether `item` is an instance of `ty`.\n\n**Example** `matchItemType (ItemAtomic {uri = SOME XdmAtomic.xsNamespace, localName = \"decimal\", prefix = SOME \"xs\"}, Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, \"42\")))`\n\n",
+     "page": "sig/XPATH_EVAL.md#val-matchitemtype"
+    },
+    {
+     "kind": "val",
+     "name": "matchSequenceType",
+     "spec": "val matchSequenceType : sequence_type * Xdm.seq -> bool",
+     "doc": "`matchSequenceType (st, seq)` reports whether `seq` matches `st`.\n\n",
+     "page": "sig/XPATH_EVAL.md#val-matchsequencetype"
+    },
+    {
+     "kind": "val",
+     "name": "coerceSequenceType",
+     "spec": "val coerceSequenceType : sequence_type * Xdm.seq -> Xdm.seq",
+     "doc": "`coerceSequenceType (st, seq)` applies XPath 3.1 function conversion rules\n(atomization, untypedAtomic casting, type promotion, function coercion) to `seq`.\n\n**Raises** `XPath.XPathError` (`XPTY0004`, `FORG0001`) if `seq` cannot be coerced.\n\n",
+     "page": "sig/XPATH_EVAL.md#val-coercesequencetype"
+    },
+    {
+     "kind": "val",
+     "name": "atomize",
+     "spec": "val atomize : Xdm.seq -> XdmAtomic.atomic list",
+     "doc": "`atomize seq` returns the XDM 3.1 atomized atomic list of `seq` (`fn:data`).\n\nFlattens nested arrays and raises `FOTY0013` on maps or function items.\n\n**Raises** `XPath.XPathError` (`FOTY0013`) if `seq` contains a map or function item.\n\n",
+     "page": "sig/XPATH_EVAL.md#val-atomize"
+    },
+    {
+     "kind": "val",
+     "name": "ebv",
+     "spec": "val ebv : Xdm.seq -> bool",
+     "doc": "`ebv seq` computes the XPath 3.1 Effective Boolean Value of `seq` (`fn:boolean`).\n\n**Raises** `XPath.XPathError` (`FORG0006`) if `seq` has no defined EBV.\n\n**Example** `ebv (Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.String, \"hi\")))) andalso not (ebv Xdm.empty)`\n\n",
+     "page": "sig/XPATH_EVAL.md#val-ebv"
+    },
+    {
+     "kind": "val",
+     "name": "stringValueOfItem",
+     "spec": "val stringValueOfItem : Xdm.item -> string",
+     "doc": "`stringValueOfItem item` returns the XPath 3.1 string value of `item`.\n\n**Raises** `XPath.XPathError` (`FOTY0014`) on maps, arrays or function items.\n\n",
+     "page": "sig/XPATH_EVAL.md#val-stringvalueofitem"
+    },
+    {
+     "kind": "val",
+     "name": "valueCompare",
+     "spec": "val valueCompare : (string * string -> order) -> string * XdmAtomic.atomic * XdmAtomic.atomic -> bool",
+     "doc": "`valueCompare cmp (opName, a, b)` evaluates XPath value comparison\n(`\"eq\"`, `\"ne\"`, `\"lt\"`, `\"le\"`, `\"gt\"`, `\"ge\"`) under collation `cmp`.\n\n**Raises** `XPath.XPathError` (`XPTY0004`, `XPST0003`) on incompatible types or unknown operator.\n\n",
+     "page": "sig/XPATH_EVAL.md#val-valuecompare"
+    },
+    {
+     "kind": "val",
+     "name": "generalCompare",
+     "spec": "val generalCompare : (string * string -> order) -> string * Xdm.seq * Xdm.seq -> bool",
+     "doc": "`generalCompare cmp (opName, s1, s2)` evaluates existential XPath general\ncomparison (`\"=\"`, `\"!=\"`, `\"<\"`, `\"<=\"`, `\">\"`, `\">=\"`) under collation `cmp`.\n\n**Raises** `XPath.XPathError` (`XPTY0004`, `FORG0001`, `XPST0003`) on invalid casts or types.\n\n",
+     "page": "sig/XPATH_EVAL.md#val-generalcompare"
+    },
+    {
+     "kind": "val",
+     "name": "deepEqual",
+     "spec": "val deepEqual : (string * string -> order) -> Xdm.seq * Xdm.seq -> bool",
+     "doc": "`deepEqual cmp (s1, s2)` implements F&amp;O 3.1 `fn:deep-equal` under collation `cmp`.\n\n**Raises** `XPath.XPathError` (`FOTY0015`) if either sequence contains a non-map/array function item.\n\n",
+     "page": "sig/XPATH_EVAL.md#val-deepequal"
+    },
+    {
+     "kind": "val",
+     "name": "sortDocumentOrder",
+     "spec": "val sortDocumentOrder : Xdm.node list -> Xdm.node list",
+     "doc": "`sortDocumentOrder nodes` sorts `nodes` into strictly increasing forward\ndocument order, eliminating duplicate node identities.\n\n",
+     "page": "sig/XPATH_EVAL.md#val-sortdocumentorder"
+    },
+    {
+     "kind": "val",
+     "name": "compareWithCollation",
+     "spec": "val compareWithCollation : string -> string * string -> order",
+     "doc": "`compareWithCollation uri` returns the string comparator for built-in\nCodepoint, HTML ASCII case-insensitive, or UCA collation URI `uri`.\n\n**Raises** `XPath.XPathError` (`FOCH0002`) if `uri` is unrecognized.\n\n**Example** `compareWithCollation \"http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive\" (\"AbC\", \"abc\") = EQUAL`\n\n",
+     "page": "sig/XPATH_EVAL.md#val-comparewithcollation"
+    },
+    {
+     "kind": "val",
+     "name": "callBuiltin",
+     "spec": "val callBuiltin : {\n  name : XmlName.qname,\n  args : Xdm.seq list,\n  ctx : XPath.dynamic_context\n} -> Xdm.seq option",
+     "doc": "`callBuiltin {name, args, ctx}` invokes built-in F&amp;O 3.1 function `name`\nwith `args` under `ctx`, returning `NONE` if no built-in matches `(name, length args)`.\n\n**Raises** `XPath.XPathError` on F&amp;O runtime or type errors.\n\n",
+     "page": "sig/XPATH_EVAL.md#val-callbuiltin"
+    },
+    {
+     "kind": "val",
+     "name": "lookupBuiltin",
+     "spec": "val lookupBuiltin : XmlName.qname * int -> (XPath.dynamic_context * Xdm.seq list -> Xdm.seq) option",
+     "doc": "`lookupBuiltin (name, arity)` looks up built-in F&amp;O 3.1 function `name#arity`.\n\n",
+     "page": "sig/XPATH_EVAL.md#val-lookupbuiltin"
+    },
+    {
+     "kind": "val",
+     "name": "parseSequenceType",
+     "spec": "val parseSequenceType : (string -> string option) * string -> sequence_type",
+     "doc": "`parseSequenceType (resolveNs, src)` parses an XPath 3.1 `SequenceType`\nstring such as `\"xs:integer*\"` or `\"element(item)*\"` using prefix resolver `resolveNs`.\n\n**Raises** `XPath.XPathError` (`XPST0003`, `XPST0081`) on syntax or prefix errors.\n\n**Example** `#2 (parseSequenceType (fn _ => NONE, \"xs:string+\")) = OccPlus`\n\n",
+     "page": "sig/XPATH_EVAL.md#val-parsesequencetype"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateAxis",
+     "spec": "val evaluateAxis : string * Xdm.node -> Xdm.node list",
+     "doc": "`evaluateAxis (axisName, node)` returns all nodes along XPath axis `axisName`\nfrom `node` in axis proximity order (reverse document order for reverse axes).\n\n**Raises** `XPath.XPathError` (`XPST0003`) if `axisName` is not one of the 13 XPath axes.\n\n",
+     "page": "sig/XPATH_EVAL.md#val-evaluateaxis"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "XPath": "XPATH",
+  "XPathEval": "XPATH_EVAL"
+ }
+}

@@ -72,8 +72,8 @@ sig
   type <a href="#type-limits">limits</a> = {
     <a href="#fld-limits.maxelementdepth">maxElementDepth</a> : int option,
     <a href="#fld-limits.maxentitydepth">maxEntityDepth</a> : int option,
-    <a href="#fld-limits.maxentityexpansions">maxEntityExpansions</a> : IntInf.int option,
-    <a href="#fld-limits.maxexpandedbytes">maxExpandedBytes</a> : IntInf.int option,
+    <a href="#fld-limits.maxentityexpansions">maxEntityExpansions</a> : int option,
+    <a href="#fld-limits.maxexpandedbytes">maxExpandedBytes</a> : int option,
     <a href="#fld-limits.maxattributes">maxAttributes</a> : int option,
     <a href="#fld-limits.maxtokenbytes">maxTokenBytes</a> : int option,
     <a href="#fld-limits.maxdtdstates">maxDtdStates</a> : int option
@@ -244,8 +244,8 @@ Policy for resolving external entities and external DTD subsets.
 type limits = {
   maxElementDepth : int option,
   maxEntityDepth : int option,
-  maxEntityExpansions : IntInf.int option,
-  maxExpandedBytes : IntInf.int option,
+  maxEntityExpansions : int option,
+  maxExpandedBytes : int option,
   maxAttributes : int option,
   maxTokenBytes : int option,
   maxDtdStates : int option
@@ -259,8 +259,8 @@ memory growth. `NONE` disables the corresponding limit.
 | --- | --- | --- |
 | <a name="fld-limits.maxelementdepth"></a>`maxElementDepth` | `int option` |  |
 | <a name="fld-limits.maxentitydepth"></a>`maxEntityDepth` | `int option` |  |
-| <a name="fld-limits.maxentityexpansions"></a>`maxEntityExpansions` | `IntInf.int option` |  |
-| <a name="fld-limits.maxexpandedbytes"></a>`maxExpandedBytes` | `IntInf.int option` |  |
+| <a name="fld-limits.maxentityexpansions"></a>`maxEntityExpansions` | `int option` |  |
+| <a name="fld-limits.maxexpandedbytes"></a>`maxExpandedBytes` | `int option` |  |
 | <a name="fld-limits.maxattributes"></a>`maxAttributes` | `int option` |  |
 | <a name="fld-limits.maxtokenbytes"></a>`maxTokenBytes` | `int option` |  |
 | <a name="fld-limits.maxdtdstates"></a>`maxDtdStates` | `int option` |  |
