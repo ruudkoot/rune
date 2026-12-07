@@ -47,6 +47,9 @@
 - `fromKey` (val): [HS_USAGE](../sig/HS_USAGE.md#val-fromkey)
 - `Full` (con): [HS_PARSER](../sig/HS_PARSER.md#con-full)
 - `Function` (con): [CORE_TO_MID](../sig/CORE_TO_MID.md#con-function)
+- `FunctionalDependencies` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-functionaldependencies)
+- `FunDep` (con): [HS_AST](../sig/HS_AST.md#con-fundep)
+- `fundep` (type): [HS_AST](../sig/HS_AST.md#type-fundep)
 - `funlhs` (type): [HS_AST](../sig/HS_AST.md#type-funlhs)
 - `funlhs_` (type): [HS_AST](../sig/HS_AST.md#type-funlhs_)
 

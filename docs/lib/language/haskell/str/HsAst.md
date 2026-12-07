@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_AST`](../sig/HS_AST.md) |
 | Status | required |
-| Members | 45 |
+| Members | 46 |
 | Tests | not listed |
 | Source | [lib/language/haskell/ast.sml](../../../../../lib/language/haskell/ast.sml) |
 
@@ -36,6 +36,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`expitem`](../sig/HS_AST.md#type-expitem) | `EA` &#124; `EO` &#124; `ENeg` |
 | datatype | [`field`](../sig/HS_AST.md#type-field) | `Field` |
 | datatype | [`fixity`](../sig/HS_AST.md#type-fixity) | `Infix` &#124; `Infixl` &#124; `Infixr` |
+| datatype | [`fundep`](../sig/HS_AST.md#type-fundep) | `FunDep` |
 | datatype | [`funlhs`](../sig/HS_AST.md#type-funlhs) | `F` |
 | datatype | [`funlhs_`](../sig/HS_AST.md#type-funlhs_) | `FPrefix` &#124; `FInfix` &#124; `FParen` |
 | datatype | [`guard`](../sig/HS_AST.md#type-guard) | `Guard` |

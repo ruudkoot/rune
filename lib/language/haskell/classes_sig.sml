@@ -6,18 +6,21 @@
    Area: Languages *)
 signature HS_CLASSES =
 sig
-  (* A class: its key, its direct superclasses' assertions, its methods'
-     keys, in order, the kinds of its parameters, and the methods it gives
-     a default.
+  (* A class: its key, its superclasses' assertions, its methods' keys,
+     in order, its parameters' kinds, its defaults and its dependencies.
 
      A class of Haskell 98 has one parameter, and each of its superclasses'
      assertions is at it. The assertions are over the parameters, `TGen 0`
      to `TGen (n - 1)`. The defaults are keys, in the methods' order: what
      an instance of another module that leaves a method out is made of
      (4.3.2), so that a default given or taken away moves the class's
-     fingerprint. *)
+     fingerprint. The superclasses are the direct ones, and the defaults
+     the methods it gives a default. A functional dependency is the places
+     of the parameters that determine and of those they determine, each in
+     order, as the class writes it (the haskell2010 roadmap's M23); a class
+     without FunctionalDependencies has none. *)
   type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,
-                defaults : string list}
+                defaults : string list, fundeps : (int list * int list) list}
 
   (* How an instance may overlap another, by GHC's pragmas (the roadmap's
      M22).

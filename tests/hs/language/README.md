@@ -22,5 +22,6 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `overlap-*` | overlapping instances: the most specific chosen where the pragmas allow, every instance both overlapping and overlappable under `-XOverlappingInstances`, and a use two instances match, neither the more specific, refused |
 | `undecidable-*` | an instance's context no smaller than its head, refused without UndecidableInstances |
 | `constrained-*` | a method's context on its class's variable, refused without ConstrainedClassMethods |
+| `fundeps-*` | functional dependencies (the roadmap's M23): mtl's classes, MonadRWS and their lifting instances (`mtl`), E12's Collection (`collection`), at GHC's output; a class with dependencies used from another module through the store (`units`); an instance's context with a variable the context's dependencies determine (`determined`); refused: the name off (`off`), each condition of D35 by name (`coverage`, `mul`, `full`, `overlap`, `consistency`), improvement from a given (`given`), and `cls.inst.ctx.vars`'s program, its message under the name (`ctx-vars`) |
 
 The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`).

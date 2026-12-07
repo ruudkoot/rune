@@ -4,7 +4,7 @@ struct
   structure M = HsStringMap
 
   type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,
-                defaults : string list}
+                defaults : string list, fundeps : (int list * int list) list}
   datatype overlap = Exclusive | Overlappable | Overlapping | Overlaps | Incoherent
 
   type instance = {id : string, cls : string, tycon : string, vars : int, head : HsTypes.ty list,

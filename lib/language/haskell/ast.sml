@@ -93,11 +93,12 @@ struct
     | DType of name * name list * ty
     | DData of ty option * name * name list * constr list * deriv option
     | DNewtype of ty option * name * name list * constr * deriv option
-    | DClass of ty option * name * name list * decl list option
+    | DClass of ty option * name * (name list * fundep list) * decl list option
     | DInstance of overlap option * ty option * name * ty list * decl list option
     | DDefault of ty list
   and fixity = Infix | Infixl | Infixr
   and overlap = Overlappable | Overlapping | Overlaps | Incoherent
+  and fundep = FunDep of name list * name list
   and constr = C of ann * constr_
   and constr_ =
       CPlain of name * (bool * ty) list

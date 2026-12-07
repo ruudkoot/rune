@@ -325,7 +325,7 @@ struct
            (1, fn () => T (A.TTuple [T (A.TVar (plainName "a")), T (A.TVar (plainName "b"))]))]
 
   fun classDecl d =
-    D (A.DClass (context true, plainName "C", [tyvar ()],
+    D (A.DClass (context true, plainName "C", ([tyvar ()], []),
                  if chance (1, 3) then NONE
                  else SOME (several (0, 3, fn () =>
                    oneOf [(2, sigDecl), (1, fixityDecl),

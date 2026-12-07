@@ -14,10 +14,11 @@ struct
 
   (* A class of several parameters, or one whose superclasses are not
      each on its variable alone (the haskell2010 roadmap's M22): its
-     parameters' kinds, and its superclasses' predicates over `TGen 0` to
+     parameters' kinds, its superclasses' predicates over `TGen 0` to
      `TGen (n - 1)`, each with its name in a dictionary, `KEY/i`
-     (HsClasses.superTag) *)
-  type more = {kinds : T.kind list, supers : (T.pred * string) list}
+     (HsClasses.superTag), and its functional dependencies, each the places
+     of the parameters that determine and of those they determine (M23) *)
+  type more = {kinds : T.kind list, supers : (T.pred * string) list, fundeps : (int list * int list) list}
 
   (* A class: its superclasses, the kind of its variable, and whether it
      is defined in the Prelude or a library of the Report, a standard
@@ -252,16 +253,184 @@ struct
       | _ => try (instsOf c)
     end
 
+  fun fundepsOf c = case moreOf c of SOME {fundeps, ...} => fundeps | NONE => []
+  fun at (ts, is) = List.map (fn i => List.nth (ts, i)) is
+
+  (* whether a class of the program has dependencies, which improvement
+     waits for: `noteDependent` sets it from the classes *)
+  val dependent = ref false
+  fun noteDependent () =
+    dependent := M.foldl (fn (_, {more = SOME {fundeps = _ :: _, ...}, ...} : class, _) => true | (_, _, b) => b) false
+                   (!classes)
+
+  (* an equation improvement cannot meet: the predicate, and what it would
+     equate *)
+  exception Improve of T.pred * T.ty * T.ty
+
+  (* unify, a variable of the signature standing for itself *)
+  fun unifyFree (a, b) =
+    case (T.prune a, T.prune b) of
+      (T.TVar v, T.TVar w) =>
+        if T.tvEq (v, w) then ()
+        else if not (!rigid v) then T.unify (T.TVar v, T.TVar w)
+        else if not (!rigid w) then
+          (case w of T.TV {link, ...} => if T.tvKind v = T.tvKind w then link := SOME (T.TVar v) else raise T.Unify "")
+        else raise T.Unify ""
+    | (T.TVar v, t) => if !rigid v then raise T.Unify "" else T.unify (T.TVar v, t)
+    | (t, T.TVar v) => if !rigid v then raise T.Unify "" else T.unify (T.TVar v, t)
+    | (T.TAp (f, x), T.TAp (g, y)) => (unifyFree (f, g); unifyFree (x, y))
+    | _ => T.unify (a, b)
+
   (* by a chain of instances at most 200 long (M22: GHC's bound, past
      which UndecidableInstances' contexts may not end; a Haskell 98
-     instance's context is smaller than its head) *)
+     instance's context is smaller than its head); under functional
+     dependencies (M23), each predicate improved by those of `ps` and
+     their superclasses first, the FD rule of Sulzmann et al. 2007 *)
   fun entail ps p =
     let
+      fun improveBy (T.IsIn (c, ts)) =
+        List.app (fn T.IsIn (d, us) =>
+                    if not (T.idEq (c, d)) then ()
+                    else List.app (fn (xs, ys) =>
+                                     if ListPair.allEq T.same (at (ts, xs), at (us, xs))
+                                     then (ListPair.app unifyFree (at (ts, ys), at (us, ys)) handle T.Unify _ => ())
+                                     else ())
+                           (fundepsOf c))
+          (List.concat (List.map bySuper ps))
       fun by d p =
-        List.exists (fn q => List.exists (fn r => T.predEq (r, p)) (bySuper q)) ps
-        orelse (d < 200 andalso (case byInst p of NONE => false | SOME qs => List.all (by (d + 1)) qs))
+        (if !dependent then improveBy p else ();
+         List.exists (fn q => List.exists (fn r => T.predEq (r, T.zonkPred p)) (bySuper q)) ps
+         orelse (d < 200 andalso (case byInst p of NONE => false | SOME qs => List.all (by (d + 1)) qs)))
     in
       by 0 p
+    end
+
+  (* ---- improvement by functional dependencies (the haskell2010
+     roadmap's M23) ---- *)
+
+  (* HsLint's own reading: the CHRs of Sulzmann et al. 2007 (Fig. 2) on
+     the predicates wanted, applied until none changes anything: the
+     functional-dependency rule between two predicates of a class whose
+     determining arguments are one, the instance improvement rule with
+     each instance in scope whose head's determining arguments match a
+     predicate's, the rest of its variables new, and the class rule, which
+     makes each predicate's superclasses' (Example 8). The givens take part
+     as predicates do, but an equation never binds a variable of the
+     signature checked (`rigid`): A+ refuses improvement from a given *)
+
+  (* the kind of the generic variable `k` of an instance's head `hs`,
+     which the types `ts` matched in part (`slots`): from a constructor's
+     kind or a matched variable's where it is an argument; `*` where
+     nothing says *)
+  fun slotKind (slots, hs, ts, k) =
+    let
+      fun go (t, kind) =
+        case t of
+          T.TGen i => if i = k then SOME kind else NONE
+        | T.TAp _ =>
+            let
+              val (h, args) = T.spine t
+              fun walk (T.KFun (a, r), x :: xs) = (case go (x, a) of NONE => walk (r, xs) | found => found)
+                | walk _ = NONE
+            in
+              case h of
+                T.TCon {kind = hk, ...} => walk (hk, args)
+              | T.TGen j => (case Array.sub (slots, j) of SOME u => walk (T.kindOf u, args) | NONE => NONE)
+              | _ => NONE
+            end
+        | _ => NONE
+      fun first [] = T.Star
+        | first ((h, t) :: rest) = case go (h, T.kindOf t) of SOME kd => kd | NONE => first rest
+    in
+      first (ListPair.zip (hs, ts))
+    end
+
+  (* one round of the rules over `ps` and the givens; whether a variable
+     of theirs was bound *)
+  fun improveOnce (ps : T.pred list) : bool =
+    let
+      val changed = ref false
+      (* a change: a variable of `was` bound, but to one of `fresh`, an
+         instance's new variables *)
+      fun equate (p, mine : T.ty list, theirs : T.ty list, was, fresh) =
+        let
+          fun bound v =
+            case T.prune (T.TVar v) of
+              T.TVar w => not (T.tvEq (v, w)) andalso not (List.exists (fn f => T.tvEq (f, w)) fresh)
+            | _ => true
+        in
+          ListPair.app (fn (a, b) =>
+                          if T.same (a, b) then ()
+                          else unifyFree (a, b) handle T.Unify _ => raise Improve (T.zonkPred p, T.zonk a, T.zonk b))
+            (mine, theirs);
+          if List.exists bound was then changed := true else ()
+        end
+      val all = List.concat (List.map bySuper (List.map T.zonkPred ps))
+      val given = List.concat (List.map bySuper (!givens))
+      fun byInsts (p as T.IsIn (c, ts)) =
+        List.app (fn (xs, ys) =>
+                    List.app (fn (i as {head = T.IsIn (_, hs), arity, ...} : inst) =>
+                                let val slots = Array.array (arity, NONE)
+                                in
+                                  if !inScope i andalso ListPair.allEq (fn (h, t) => T.matchGen (slots, h, t)) (at (hs, xs), at (ts, xs))
+                                  then
+                                    let
+                                      val g = Vector.tabulate (arity, fn k => case Array.sub (slots, k) of
+                                                                                SOME u => u
+                                                                              | NONE => T.newTVar (slotKind (slots, hs, ts, k)))
+                                      val fresh = List.concat (List.tabulate (arity, fn k => case Array.sub (slots, k) of
+                                                                                               SOME _ => []
+                                                                                             | NONE => T.tvs (Vector.sub (g, k))))
+                                      (* where the instance has a new variable alone, nothing *)
+                                      val (mine, theirs) =
+                                        ListPair.unzip (List.filter (fn (_, T.TVar v) => not (List.exists (fn f => T.tvEq (f, v)) fresh)
+                                                                      | _ => true)
+                                                          (ListPair.zip (at (ts, ys), List.map (T.inst g) (at (hs, ys)))))
+                                    in equate (p, mine, theirs, T.tvsList ts, fresh) end
+                                  else ()
+                                end)
+                      (instsOf c))
+          (fundepsOf c)
+      fun byPair (p as T.IsIn (c, ts), T.IsIn (d, us)) =
+        if not (T.idEq (c, d)) then ()
+        else List.app (fn (xs, ys) => if ListPair.allEq T.same (at (ts, xs), at (us, xs))
+                                      then equate (p, at (ts, ys), at (us, ys), T.tvsList (ts @ us), [])
+                                      else ())
+               (fundepsOf c)
+      fun pairs [] = ()
+        | pairs (p :: rest) = (List.app (fn q => byPair (T.zonkPred p, T.zonkPred q)) rest; pairs rest)
+    in
+      List.app (byInsts o T.zonkPred) all;
+      List.app (fn p => List.app (fn g => byPair (T.zonkPred p, T.zonkPred g)) given) all;
+      pairs all;
+      !changed
+    end
+
+  (* the rules again until nothing changes, at most 200 rounds *)
+  fun improve (ps : T.pred list) =
+    let fun go n = if n < 200 andalso improveOnce ps then go (n + 1) else ()
+    in if !dependent then go 0 else () end
+
+  (* the variables that `vs` stand for now, once each: improvement may
+     have bound one to another *)
+  fun current (vs : T.tyvar list) = T.tvsList (List.map T.TVar vs)
+
+  (* `closeFd (vs, ps)`: `vs` and every variable the dependencies of `ps`
+     and of their superclasses determine from them, through *)
+  fun closeFd (vs : T.tyvar list, ps : T.pred list) =
+    let
+      fun had v acc = List.exists (fn w => T.tvEq (v, w)) acc
+      val qs = List.concat (List.map bySuper (List.map T.zonkPred ps))
+      val more =
+        List.foldl (fn (T.IsIn (c, ts), acc) =>
+                      List.foldl (fn ((xs, ys), acc) =>
+                                    if List.all (fn v => had v acc) (T.tvsList (at (ts, xs)))
+                                    then List.foldl (fn (v, acc) => if had v acc then acc else acc @ [v]) acc (T.tvsList (at (ts, ys)))
+                                    else acc)
+                        acc (fundepsOf c))
+          vs qs
+    in
+      if length more = length vs then vs else closeFd (more, ps)
     end
 
   (* ---- context reduction (7.4) ---- *)
@@ -313,6 +482,21 @@ struct
 
   fun reduce ps = (depth := 0; simplify (toHnfs (List.map T.zonkPred ps)))
 
+  (* M23: reduction and improvement, again until improvement binds
+     nothing: an instance's context reduced makes predicates that improve *)
+  fun reduceImproving ps =
+    let
+      fun go (ps, n) =
+        let
+          val () = improve ps
+          val ps' = (depth := 0; toHnfs (List.map T.zonkPred ps))
+        in
+          if n < 200 andalso improveOnce ps' then go (ps', n + 1) else ps'
+        end
+    in
+      simplify (go (ps, 0))
+    end
+
   (* ---- ambiguity and defaults (11.5.1) ---- *)
 
   (* an ambiguous variable with no default: the variable and its
@@ -356,7 +540,10 @@ struct
      (11.5) *)
   fun split (defaults, fs : T.tyvar list, gs : T.tyvar list, ps) =
     let
-      val ps' = reduce ps
+      val ps' = if !dependent then reduceImproving ps else reduce ps
+      (* M23: what the dependencies determine from the fixed variables is
+         fixed (Jones 2000, 6.4), and from the others not ambiguous (6.3) *)
+      val (fs, gs) = if !dependent then (closeFd (current fs, ps'), closeFd (current (fs @ gs), ps')) else (fs, gs)
       fun fixed p = List.all (fn v => List.exists (fn w => T.tvEq (v, w)) fs) (T.predTvs [p])
       val ds = List.filter fixed ps'
       val rs = List.filter (not o fixed) ps'

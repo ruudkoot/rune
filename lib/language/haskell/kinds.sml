@@ -279,7 +279,7 @@ struct
                      A.DData (_, _, vs, _, _) => (k, List.map (fn _ => T.newKind ()) vs, T.KStar, false)
                    | A.DNewtype (_, _, vs, _, _) => (k, List.map (fn _ => T.newKind ()) vs, T.KStar, false)
                    | A.DType (_, vs, _) => (k, List.map (fn _ => T.newKind ()) vs, T.newKind (), false)
-                   | A.DClass (_, _, vs, _) => (k, List.map (fn _ => T.newKind ()) vs, T.KStar, true)
+                   | A.DClass (_, _, (vs, _), _) => (k, List.map (fn _ => T.newKind ()) vs, T.KStar, true)
                    | _ => (k, [], T.KStar, false)
                  end)
               keys
@@ -317,7 +317,7 @@ struct
                          List.app (fn t => guard (fn () => checkType (kenv vm) (t, T.KStar))) (constrTypes c)
                        end
                    | A.DType (_, vs, t) => guard (fn () => checkType (kenv (vars (vs, ps))) (t, r))
-                   | A.DClass (cx, _, vs, body) =>
+                   | A.DClass (cx, _, (vs, _), body) =>
                        (guard (fn () => checkContext (kenv (vars (vs, ps))) cx);
                         List.app
                           (fn A.D (_, A.DSig (_, c, t)) =>

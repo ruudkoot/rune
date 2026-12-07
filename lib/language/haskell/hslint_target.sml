@@ -227,7 +227,7 @@ struct
                                                              K.TApp (K.TCon (coreName s), K.TVar "g1"))),
                                           1))
                          (C.supers cls)
-                   | SOME {kinds, supers} =>
+                   | SOME {kinds, supers, ...} =>
                        (* M22: the `i`th superclass of a class of several
                           parameters, or of one on a type of its parameter,
                           `%super:C>S/i` (HsClasses.superTag) *)

@@ -11,7 +11,8 @@
    interface keeps the bytes it had before predicates had several
    arguments (the haskell2010 roadmap's M22), and a predicate of two
    arguments, a class of two parameters and an instance whose head is not
-   Haskell 98's read back as written. *)
+   Haskell 98's read back as written, and a class's functional
+   dependencies (M23). *)
 structure HsIfaceTests =
 struct
   structure T = HsTypes
@@ -43,7 +44,7 @@ struct
                    cons = [], newtype = false},
                   {key = "t M U", kind = T.KStar, params = 0, synonym = NONE, cons = ["v M MkU"], newtype = false}],
         classes = [{key = "t M C", supers = [{cls = "t Prelude Eq", tys = [a]}], methods = ["v M m"], kinds = [T.KStar],
-                    defaults = ["v M m"]}],
+                    defaults = ["v M m"], fundeps = []}],
         instances = [{id = "t M C@t M T", cls = "t M C", tycon = "t M T", vars = 1, head = HsClasses.simpleHead ("t M T", 1),
                       ctx = [{cls = "t M C", tys = [a]}], derived = false, home = "M", overlap = HsClasses.Exclusive}],
         cons = [("v M MkT", {tycon = "t M T", arity = 1, fields = ["v M unT"], strict = [false]}),
@@ -64,11 +65,24 @@ struct
        {values = [("v N h", {vars = 2, ctx = [{cls = "t N D", tys = [a, T.TGen 1]}], ty = T.TAp (T.TGen 1, a)})],
         tycons = [],
         classes = [{key = "t N D", supers = [{cls = "t M C", tys = [a]}, {cls = "t Prelude Monad", tys = [T.TGen 1]}],
-                    methods = [], kinds = [T.KStar, starToStar], defaults = []}],
+                    methods = [], kinds = [T.KStar, starToStar], defaults = [], fundeps = []}],
         instances = [{id = "t N D@{Int,[]}", cls = "t N D", tycon = "", vars = 0, head = [T.TCon "Int", T.TCon "[]"],
                       ctx = [{cls = "t M C", tys = [T.TCon "Int"]}], derived = false, home = "N",
                       overlap = HsClasses.Overlapping}],
         cons = [], fields = [], methods = []}}
+
+  (* a class with functional dependencies, `class Monad m => S s m | m -> s`
+     and one of three parameters, `class Z a b c | c -> a b, a b -> c`
+     (M23) *)
+  val ifaceF : HsModIface.t =
+    {id = "F", exports = [], defs = [], fixities = [],
+     checked =
+       {values = [], tycons = [],
+        classes = [{key = "t F S", supers = [{cls = "t Prelude Monad", tys = [T.TGen 1]}], methods = [],
+                    kinds = [T.KStar, starToStar], defaults = [], fundeps = [([1], [0])]},
+                   {key = "t F Z", supers = [], methods = [], kinds = [T.KStar, T.KStar, T.KStar], defaults = [],
+                    fundeps = [([2], [0, 1]), ([0, 1], [2])]}],
+        instances = [], cons = [], fields = [], methods = []}}
 
   fun roundTrip () =
     let
@@ -80,6 +94,20 @@ struct
       val () = need (List.map #supers (#classes (#checked backN)) = List.map #supers (#classes (#checked ifaceN))
                      andalso List.map #head (#instances (#checked backN)) = List.map #head (#instances (#checked ifaceN)),
                      "their superclasses and heads as they were")
+      val textF = HsIface.encodeModule ifaceF
+      val backF = HsIface.decodeModule textF
+      val () = need (HsIface.encodeModule backF = textF andalso HsModIface.canonical backF = HsModIface.canonical ifaceF
+                     andalso List.map #fundeps (#classes (#checked backF)) = [[([1], [0])], [([2], [0, 1]), ([0, 1], [2])]],
+                     "a class's functional dependencies read back as written (M23)")
+      val () = need (HsModIface.canonical ifaceF <> HsModIface.canonical
+                                                      {id = "F", exports = [], defs = [], fixities = [],
+                                                       checked = {values = [], tycons = [],
+                                                                  classes = List.map (fn {key, supers, methods, kinds, defaults, ...} =>
+                                                                                        {key = key, supers = supers, methods = methods,
+                                                                                         kinds = kinds, defaults = defaults, fundeps = []})
+                                                                              (#classes (#checked ifaceF)),
+                                                                  instances = [], cons = [], fields = [], methods = []}},
+                     "and stand in what a client reads of the class")
       val text = HsIface.encodeModule iface
       val back = HsIface.decodeModule text
       val () = need (HsIface.encodeModule back = text, "what is read writes the same bytes again")

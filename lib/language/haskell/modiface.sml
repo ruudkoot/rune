@@ -111,7 +111,11 @@ struct
           {key = k, members = #methods c,
            text = String.concatWith "\n"
                     (("class " ^ k ^ " " ^ String.concatWith " " (List.map kind (#kinds c)) ^
-                      " (" ^ String.concatWith ", " supers ^ ")" ^ fixOf k)
+                      " (" ^ String.concatWith ", " supers ^ ")" ^ fixOf k ^
+                      (* its functional dependencies by their places (M23) *)
+                      String.concat (List.map (fn (xs, ys) => " | " ^ String.concatWith " " (List.map Int.toString xs) ^ " -> " ^
+                                                               String.concatWith " " (List.map Int.toString ys))
+                                       (#fundeps c)))
                      :: methodLines),
            mentions = mentionsPreds (#supers c) @
                       List.concat (List.map (fn m => case M.find (methods, m) of SOME {scheme = s, ...} => mentionsScheme s

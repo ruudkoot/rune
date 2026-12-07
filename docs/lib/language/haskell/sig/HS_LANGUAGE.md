@@ -65,6 +65,7 @@ sig
     | <a href="#con-flexiblecontexts">FlexibleContexts</a>
     | <a href="#con-flexibleinstances">FlexibleInstances</a>
     | <a href="#con-foreignfunctioninterface">ForeignFunctionInterface</a>
+    | <a href="#con-functionaldependencies">FunctionalDependencies</a>
     | <a href="#con-greatestfixpointnames">GreatestFixpointNames</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
     | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
@@ -127,6 +128,7 @@ datatype feature =
   | FlexibleContexts
   | FlexibleInstances
   | ForeignFunctionInterface
+  | FunctionalDependencies
   | GreatestFixpointNames
   | HierarchicalModules
   | MultiParamTypeClasses
@@ -145,8 +147,9 @@ Haskell 98's; the two settings of a cycle are rhc's own options, set
 from the command line alone (the roadmap's D8), and a cycle's modules
 agree on them. The extensions past the Reports are GHC's names, off in
 both editions (the roadmap's D35); turning on MultiParamTypeClasses
-turns on ConstrainedClassMethods, and FlexibleInstances
-TypeSynonymInstances, as GHC's implications do.
+turns on ConstrainedClassMethods, FunctionalDependencies
+MultiParamTypeClasses and so ConstrainedClassMethods, and
+FlexibleInstances TypeSynonymInstances, as GHC's implications do.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -157,6 +160,7 @@ TypeSynonymInstances, as GHC's implications do.
 | <a name="con-flexiblecontexts"></a>`FlexibleContexts` |  | a context's assertion on any types, not a variable's alone (M22) |
 | <a name="con-flexibleinstances"></a>`FlexibleInstances` |  | an instance's head of any types, not a constructor at distinct variables (M22) |
 | <a name="con-foreignfunctioninterface"></a>`ForeignFunctionInterface` |  | `foreign` declarations (2010's chapter 8) |
+| <a name="con-functionaldependencies"></a>`FunctionalDependencies` |  | a class's functional dependencies, `\| a -> b` (M23) |
 | <a name="con-greatestfixpointnames"></a>`GreatestFixpointNames` |  | a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |

@@ -55,6 +55,11 @@ struct
   fun deep p =
     "the instances' contexts do not end: solving " ^ T.showPred p ^ " meets a chain of 200 instances (UndecidableInstances' bound)"
 
+  (* M23: an equation of improvement that does not hold *)
+  fun improving (p, a, b) =
+    "the functional dependency of " ^ T.showPred p ^ " equates " ^ T.showTy a ^ " with " ^ T.showTy b ^
+    ", which do not unify, or one of which is a variable of a signature: improvement from a given is refused (D34)"
+
   fun overlapping (p, heads) =
     "the instances " ^ String.concatWith " and " (List.map T.showPred heads) ^ " overlap at " ^ T.showPred p ^
     ", and neither is more specific with a pragma that lets it stand for the other (OVERLAPPING, OVERLAPPABLE, OVERLAPS)"
@@ -729,17 +734,27 @@ struct
       val qs' = List.map T.zonkPred qs
       val t' = T.zonk t
       val fs = fixedVars env
-      val gs = minus (T.tvs t', fs)
+      (* M23: and the context's variables the type's determine (Jones 2000,
+         6.3) *)
+      val gs = if !C.dependent then minus (C.closeFd (T.tvs t', qs'), fs) else minus (T.tvs t', fs)
       val sc' = T.quantify (gs, (qs', t'))
       (* M22: its context given, where a predicate a given could be is not
          solved by an instance (HsLintClasses.givens) *)
       val saved = (!C.givens, !C.rigid)
       fun restore () = (C.givens := #1 saved; C.rigid := #2 saved)
       val () = (C.givens := qs'; C.rigid := (fn v => List.exists (fn w => T.tvEq (v, w)) own))
+      (* M23: improved first, by the context too, and what the context
+         then gives, before or after reduction, not wanted *)
       val (ps', (ds, rs, defs)) =
-        (let val ps' = List.filter (not o C.entail qs') (List.map T.zonkPred ps)
-         in (ps', split (span, fs, gs, ps')) end
-         handle e => (restore (); raise e))
+        (let
+           val () = if !C.dependent then C.improve (List.map T.zonkPred ps) else ()
+           val ps' = List.filter (not o C.entail qs') (List.map T.zonkPred ps)
+           val (ds, rs, defs) = split (span, fs, gs, ps')
+         in
+           (ps', (ds, if !C.dependent then List.filter (not o C.entail qs') (List.map T.zonkPred rs) else rs, defs))
+         end
+         handle C.Improve x => (restore (); refuseWith (span, fn () => improving x))
+              | e => (restore (); raise e))
       val () = restore ()
     in
       if not (T.schemeEq (sc, sc')) then
@@ -755,6 +770,7 @@ struct
   and split (span, fs, gs, ps) =
     C.split (E.defaultsOf (!current), fs, gs, ps)
     handle C.NoInstance p => refuseWith (span, fn () => "no instance " ^ T.showPred p ^ " (dec.ctx.noinstance)")
+         | C.Improve x => refuseWith (span, fn () => improving x)
          | C.Overlap (p, hs) => refuseWith (span, fn () => overlapping (p, hs))
          | C.Deep p => refuseWith (span, fn () => deep p)
          | C.Ambiguous (v, qs) =>
@@ -872,6 +888,10 @@ struct
       val gs = minus (union vss, fs)
       val (ds, rs, defs) = split (span, fs, if restricted then union vss else intersect vss, ps')
       val () = bindDefaults (span, defs)
+      (* M23: generalised over the retained predicates' variables the types'
+         determine too, and not over those the environment's determine
+         (Jones 2000, 6.4) *)
+      val gs = if !C.dependent then minus (C.closeFd (C.current gs, rs), C.closeFd (C.current fs, ps')) else gs
     in
       if restricted then
         let val gs' = minus (gs, T.predTvs rs)
@@ -974,6 +994,9 @@ struct
         List.exists (fn f => HsLanguage.has (E.languageOf mid, f))
           [HsLanguage.FlexibleContexts, HsLanguage.FlexibleInstances, HsLanguage.MultiParamTypeClasses]
       val () = C.deferring := (fn () => !current <> "" andalso deferringIn (!current))
+      (* M23: whether a class has functional dependencies, which
+         improvement waits for *)
+      val () = C.noteDependent ()
       val mods = Vector.fromList group
       (* the bindings of the top level, each with its module *)
       val tagged =
@@ -1122,6 +1145,9 @@ struct
               | NONE => ()
             else ()
         | NONE => ()
+      (* M23: improvement over all that is left, first *)
+      val () = C.improve (List.map (T.zonkPred o #1) (!deferred))
+               handle C.Improve x => refuseWith (HsSource.noSpan, fn () => improving x)
       (* Rule 2: what is left is defaulted, each module's predicates by its
          own default (D30), or the group's under --cycle-default=scc *)
       val reduced =

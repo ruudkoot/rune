@@ -484,9 +484,174 @@ struct
            | NONE => NONE)
       | _ => NONE
 
+  (* ---- functional dependencies (the haskell2010 roadmap's M23, D34's
+     A+ and D35's (iii)) ---- *)
+
+  (* whether a class with dependencies is in the program checked, which
+     improvement waits for: a program without one does no more than it
+     did *)
+  val dependent = ref false
+
+  (* a class's dependencies, each the places of the parameters that
+     determine and of those they determine *)
+  fun fundepsOf cls =
+    case C.findClass (#classes (!genv), cls) of
+      SOME {fundeps, ...} => fundeps
+    | NONE => []
+
+  fun at (tys : T.ty list, is : int list) = List.map (fn i => List.nth (tys, i)) is
+
+  (* a predicate and its superclasses' assertions, through, each once *)
+  fun withSupers (p : T.pred) : T.pred list =
+    let
+      fun go (p, seen) =
+        if List.exists (fn q => samePred (q, p)) seen then seen
+        else List.foldl (fn ((q, _), seen) => go (q, seen)) (seen @ [p]) (superPreds p)
+    in
+      go (p, [])
+    end
+
+  (* `closeOver (varsOf, same) (have, ps)`: `have` and every variable the
+     dependencies of `ps` determine from it, through: a dependency's
+     determined arguments' variables, where its determining arguments' are
+     all had (Jones 2000, 6.3) *)
+  fun closeOver (varsOf, same) (have, ps : T.pred list) =
+    let
+      fun had v vs = List.exists (fn w => same (v, w)) vs
+      fun add (vs, acc) = List.foldl (fn (v, acc) => if had v acc then acc else acc @ [v]) acc vs
+      fun vars ts = List.concat (List.map varsOf ts)
+      val more =
+        List.foldl (fn (p : T.pred, acc) =>
+                      List.foldl (fn ((xs, ys), acc) =>
+                                    if List.all (fn v => had v acc) (vars (at (#tys p, xs))) then add (vars (at (#tys p, ys)), acc)
+                                    else acc)
+                        acc (fundepsOf (#cls p)))
+          have ps
+    in
+      if length more = length have then have else closeOver (varsOf, same) (more, ps)
+    end
+
+  (* the `TGen`s of a type, in order *)
+  fun genIndices t =
+    case T.repr t of
+      T.TGen i => [i]
+    | T.TAp (a, b) => genIndices a @ genIndices b
+    | _ => []
+
+  (* Improvement (Jones 2000, 6.2): each wanted predicate's determined
+     arguments unified with what determines them: an instance in scope
+     whose head's determining arguments match its own, one way, the rest
+     of its variables new; a given or a superclass's assertion of one; or
+     another wanted predicate or a superclass's assertion of one, whose
+     determining arguments are its own. It solves variables and makes no
+     evidence. Whether it solved a variable of the predicates; a mismatch
+     is said as the unification's *)
+  fun improve (ws : wanted list) : bool =
+    let
+      val changed = ref false
+      (* `xs` equated with `ys`: a change where a variable of `was` stands
+         for something other than one of `fresh`, the instance's own new
+         ones, after it *)
+      fun equate (w : wanted, why, was, fresh) (xs, ys) =
+        let
+          fun isFresh t = case T.repr t of T.TMeta r => List.exists (fn f => f = r) fresh | _ => false
+        in
+          (ListPair.app (fn (a, b) => if eqTy (a, b) then () else unifyAt (#span w, why) (a, b)) (xs, ys)
+           handle Fail e => once e);
+          if List.exists (fn r => case !r of T.Link t => not (isFresh t) | T.Free _ => false) was then changed := true else ()
+        end
+      fun named cls = "`" ^ T.nameOfKey cls ^ "`"
+      fun byInstances (w : wanted, p : T.pred) =
+        List.app
+          (fn (xs, ys) =>
+             List.app
+               (fn (i : C.instance) =>
+                  let val slots = Array.array (#vars i, NONE)
+                  in
+                    if inScope (#home w, i) andalso
+                       ListPair.allEq (fn (h, t) => matchHead (slots, h, t)) (at (#head i, xs), at (#tys p, xs))
+                    then
+                      let
+                        val args = List.tabulate (#vars i, fn k => case Array.sub (slots, k) of SOME t => t | NONE => newMeta ())
+                        val fresh = List.concat (List.tabulate (#vars i, fn k => case Array.sub (slots, k) of
+                                                                                SOME _ => []
+                                                                              | NONE => T.metas (List.nth (args, k))))
+                        (* an argument the instance leaves a new variable says nothing *)
+                        val (mine, theirs) =
+                          ListPair.unzip (List.filter (fn (_, t) => case T.repr t of
+                                                                      T.TMeta r => not (List.exists (fn f => f = r) fresh)
+                                                                    | _ => true)
+                                            (ListPair.zip (at (#tys p, ys), List.map (fn t => T.substGen (args, t)) (at (#head i, ys)))))
+                      in
+                        equate (w, "the functional dependency of " ^ named (#cls p) ^ " with its instance `" ^
+                                   T.showPred {cls = #cls i, tys = #head i} ^ "`", List.concat (List.map T.metas (#tys p)), fresh)
+                          (mine, theirs)
+                      end
+                    else ()
+                  end)
+               (C.ofClass (#classes (!genv), #cls p)))
+          (fundepsOf (#cls p))
+      fun byPred (w : wanted, p : T.pred) (q : T.pred, whose) =
+        if #cls q <> #cls p then ()
+        else
+          List.app (fn (xs, ys) =>
+                      if eqTys (at (#tys p, xs), at (#tys q, xs)) then
+                        equate (w, "the functional dependency of " ^ named (#cls p) ^ " with " ^ whose ^ " `" ^
+                                   T.showPred (T.mapPred T.zonk q) ^ "`", List.concat (List.map T.metas (#tys p @ #tys q)), [])
+                          (at (#tys p, ys), at (#tys q, ys))
+                      else ())
+            (fundepsOf (#cls p))
+      fun zonked p = T.mapPred T.zonk p
+      val all = List.concat (List.map (fn w => List.map (fn p => (w, p)) (withSupers (zonked (#pred w)))) ws)
+      val given = List.concat (List.map (withSupers o #1) (!givens))
+      fun pairs [] = ()
+        | pairs ((w, p) :: rest) = (List.app (fn (_, q) => byPred (w, zonked p) (zonked q, "the predicate")) rest; pairs rest)
+    in
+      List.app (fn (w, p) => byInstances (w, zonked p)) all;
+      List.app (fn (w, p) => List.app (fn g => byPred (w, zonked p) (g, "the context's")) given) all;
+      pairs all;
+      !changed
+    end
+
+  (* Improvement from a given is refused (D34's A+): a context whose
+     assertion, with an instance or with another of the context, would
+     determine a type of the signature through a functional dependency, an
+     equality evidence of System F cannot carry (Karachalias and
+     Schrijvers 2017), as GHC refuses it *)
+  fun givenImprovement (span, gs : T.pred list) =
+    if not (!dependent) then ()
+    else
+      let
+        val all = List.concat (List.map withSupers gs)
+        fun refuse (g, other) =
+          raise Fail (span, "the context's `" ^ T.showPred g ^ "` and " ^ other ^ " would determine a type of the signature " ^
+                            "through the functional dependency of `" ^ T.nameOfKey (#cls g) ^ "`: improvement from a given, " ^
+                            "which rhc refuses, as GHC does (D34)")
+        fun one (g : T.pred) =
+          List.app
+            (fn (xs, ys) =>
+               (List.app
+                  (fn (i : C.instance) =>
+                     let val slots = Array.array (#vars i, NONE)
+                     in
+                       if ListPair.allEq (fn (h, t) => matchHead (slots, h, t)) (at (#head i, xs), at (#tys g, xs)) andalso
+                          not (ListPair.allEq (fn (h, t) => matchHead (slots, h, t)) (at (#head i, ys), at (#tys g, ys)))
+                       then refuse (g, "the instance `" ^ T.showPred {cls = #cls i, tys = #head i} ^ "`")
+                       else ()
+                     end)
+                  (C.ofClass (#classes (!genv), #cls g));
+                List.app (fn g' => if #cls g' = #cls g andalso eqTys (at (#tys g, xs), at (#tys g', xs)) andalso
+                                      not (eqTys (at (#tys g, ys), at (#tys g', ys)))
+                                   then refuse (g, "`" ^ T.showPred g' ^ "`") else ())
+                  all))
+            (fundepsOf (#cls g))
+      in
+        List.app one all
+      end
+
   (* Solving: what can be solved now by instances and givens is; the rest,
      on unification variables, is given back. *)
-  fun solve (ws : wanted list) : wanted list =
+  fun solveOnce (ws : wanted list) : wanted list =
     let
       fun defer ({cell, span, home, origin, binding, ...} : wanted, p, acc) =
         {pred = p, cell = cell, span = span, home = home, origin = origin, binding = binding} :: acc
@@ -526,13 +691,19 @@ struct
           if metas andalso List.exists couldBeGiven (!givens) then defer (w, p, acc)
           else
             case findMatching (h, p) of
-              Found (i, args) =>
+              Found (i, args0) =>
                 if depth >= 200 then
                   (once (span, "the instances' contexts do not end: solving `" ^ T.showPred p ^ "` meets a chain of 200 " ^
                                "instances (UndecidableInstances' bound)");
                    acc)
                 else
                   let
+                    (* a variable of the instance's context that its head has not
+                       (M23), which the context's dependencies determine: a new
+                       one *)
+                    val inHead = List.concat (List.map genIndices (#head i))
+                    val args = ListPair.map (fn (k, t) => if List.exists (fn j => j = k) inHead then t else newMeta ())
+                                 (List.tabulate (#vars i, fn k => k), args0)
                     val subs = List.map (fn q => {pred = T.mapPred (fn t => T.substGen (args, t)) q, cell = ref Pending,
                                                   span = span, home = h, origin = origin, binding = binding}) (#ctx i)
                   in
@@ -569,6 +740,21 @@ struct
         end
     in
       List.rev (List.foldl (one 0) [] ws)
+    end
+
+  (* Solving and improving, again until improvement solves nothing more
+     (M23), at most 200 times; without a class with dependencies in the
+     program, solving once *)
+  fun solve (ws : wanted list) : wanted list =
+    let
+      fun go (ws, n) =
+        let val ws' = solveOnce ws
+        in
+          if not (!dependent) orelse null ws' orelse n >= 200 then ws'
+          else if improve ws' then go (ws', n + 1) else ws'
+        end
+    in
+      go (ws, 0)
     end
 
   (* ---- defaulting (4.3.4, R22) ---- *)
@@ -841,15 +1027,25 @@ struct
       val () = K.checkContext kenv ctx
       val () = K.checkType kenv (t, T.KStar)
       val () = M.foldl (fn (_, k, ()) => ignore (T.defaultKind k)) () (!vars)
-      (* 4.3.4: a context's variable that the type does not have is ambiguous *)
+      val preds = K.contextPreds (#tycons (!genv), var) ctx
+      (* 4.3.4: a context's variable that the type does not have is
+         ambiguous, unless the context's dependencies, or its superclasses',
+         determine it from the type's (M23; Jones 2000, 6.3) *)
+      val determined =
+        if !dependent then
+          List.map (fn i => List.nth (all, i))
+            (closeOver (genIndices, op =) (List.tabulate (length names, fn i => i), List.concat (List.map withSupers preds)))
+        else names
       val () =
-        case List.filter (fn n => not (List.exists (fn m => m = n) names)) ctxNames of
+        case List.filter (fn n => not (List.exists (fn m => m = n) determined)) ctxNames of
           [] => ()
         | v :: _ =>
             raise Fail (case ctx of SOME (A.T ({span, ...}, _)) => span | NONE => HsSource.noSpan,
-                        "the signature's context names `" ^ v ^ "`, which its type does not: an ambiguous type (4.3.4)")
+                        "the signature's context names `" ^ v ^ "`, which its type does not" ^
+                        (if !dependent then ", nor do the context's functional dependencies determine it from the type's"
+                         else "") ^ ": an ambiguous type (4.3.4)")
     in
-      ({vars = length all, ctx = K.contextPreds (#tycons (!genv), var) ctx, ty = K.convert (#tycons (!genv), var) t}, all)
+      ({vars = length all, ctx = preds, ty = K.convert (#tycons (!genv), var) t}, all)
     end
 
   (* rigid variables for a scheme's, at the current level *)
@@ -1700,6 +1896,20 @@ struct
       val restricted = List.exists (fn PatB _ => true | _ => false) bs
       fun deep r = T.metaLevel r > outer
       val (cand, deferred) = List.partition (fn {pred, ...} => List.exists deep (T.predMetas pred)) ws
+      (* M23: a variable that the dependencies determine from the
+         environment's, or from none, is not generalised (Jones 2000, 6.4),
+         and a predicate left on no other is deferred *)
+      val (cand, deferred) =
+        if !dependent then
+          let
+            val fixed = closeOver (T.metas, op =)
+                          (List.filter (not o deep) (List.concat (List.map (T.predMetas o #pred) cand)), List.map #pred cand)
+            val () = List.app (fn r => if deep r then T.setLevel (r, outer) else ()) fixed
+            val (c', d') = List.partition (fn {pred, ...} => List.exists deep (T.predMetas pred)) cand
+          in
+            (c', d' @ deferred)
+          end
+        else (cand, deferred)
       (* Rule 1: a restricted group's constrained variables are not generalised *)
       val (retained, deferred) =
         if restricted then
@@ -1711,7 +1921,11 @@ struct
         else (cand, deferred)
       val types = List.map (fn (n, t, _) => (n, T.zonk t)) binders
       val typeMetas = List.concat (List.map (fn (_, t) => List.filter deep (T.metas t)) types)
-      fun inTypes r = List.exists (fn r' => r' = r) typeMetas
+      (* M23: with the variables the predicates' dependencies determine from
+         them (Jones 2000, 6.3) *)
+      fun determined ms = if !dependent then closeOver (T.metas, op =) (ms, List.map #pred retained) else ms
+      val typeMetasFd = determined typeMetas
+      fun inTypes r = List.exists (fn r' => r' = r) typeMetasFd
       (* ambiguous: a predicate on a variable no binder's type has *)
       val (ambiguous, retained) = List.partition (fn {pred, ...} => not (List.all inTypes (List.filter deep (T.predMetas pred)))) retained
       val () = defaultAll (ambiguous, "")
@@ -1719,7 +1933,7 @@ struct
       (* One context for the group (R21(a)): a predicate on a variable that
          some binder's type does not have is ambiguous for that binder, and
          is defaulted, for the group, or refused *)
-      fun inAll r = List.all (fn (_, t) => List.exists (fn r' => r' = r) (T.metas t)) types
+      fun inAll r = List.all (fn (_, t) => List.exists (fn r' => r' = r) (determined (T.metas t))) types
       val (partial, retained) = List.partition (fn {pred, ...} => not (List.all inAll (List.filter deep (T.predMetas pred)))) retained
       val () =
         defaultWith
@@ -1778,6 +1992,17 @@ struct
            let
              val tz = T.zonk t
              val vars = List.filter (fn {id, ...} => occursRigid (id, tz)) rigids
+             (* M23: and the context's, which its dependencies determine from
+                those (Jones 2000, 6.3) *)
+             val vars =
+               if !dependent then
+                 let
+                   fun had id = List.exists (fn {id = id', ...} : T.rigid => id = id') vars
+                   fun inCtx id = List.exists (fn {tys, ...} : T.pred => List.exists (fn t => occursRigid (id, t)) tys) ctx
+                 in
+                   vars @ List.filter (fn {id, ...} => not (had id) andalso inCtx id) rigids
+                 end
+               else vars
              val scheme = {vars = length vars, ctx = List.map (T.mapPred (abstract vars)) ctx,
                            ty = abstract vars tz}
            in
@@ -1869,6 +2094,9 @@ struct
       val tys = prefix @ rigids
       val params = List.map (fn p => (fresh "d", T.mapPred (fn t => T.substGen (tys, t)) p)) (#ctx s)
       val () = givens := List.map (fn (n, p) => (p, IParam n)) (params @ more) @ !selfGivens @ !givens
+      (* a refused context refuses the binding, its body unread *)
+      val () = givenImprovement (span, List.map #2 (params @ more))
+               handle Fail e => (level := outer; wanted := savedW; givens := savedG; raise Fail e)
       val t = T.substGen (tys, #ty s)
       val () = home := bhome b
       val outerBinding = !curBinding
@@ -2030,7 +2258,7 @@ struct
     | t' => [t']
 
   (* a class: its superclasses and methods *)
-  fun classDecl (h, A.D ({span, ...}, A.DClass (cx, c, vs, body)), kinds) =
+  fun classDecl (h, A.D ({span, ...}, A.DClass (cx, c, (vs, fds), body)), kinds) =
         let
           val key = K.keyOf c
           val vnames = List.map (fn A.Name (_, {name, ...}) => name) vs
@@ -2053,6 +2281,34 @@ struct
             List.foldl (fn (p, acc) => if List.exists (fn q => samePred (q, p)) acc then acc else acc @ [p]) []
               (K.contextPreds (#tycons (!genv), param) cx)
           fun isParam ty = case T.repr ty of T.TGen i => i < n | _ => false
+          (* M23: the functional dependencies, by the places of the
+             parameters, each side's once, in order *)
+          fun places ns =
+            List.foldl (fn (v, acc) =>
+                          case List.find (fn (x, _) => x = nameText v) (ListPair.zip (vnames, List.tabulate (n, fn i => i))) of
+                            SOME (_, i) => if List.exists (fn j => j = i) acc then acc else acc @ [i]
+                          | NONE => (err (nameSpan v, "a functional dependency of the class `" ^ nameText c ^ "` names `" ^
+                                                      nameText v ^ "`, which is not its parameter");
+                                     acc))
+              [] ns
+          val fundeps = List.map (fn A.FunDep (l, r) => (places l, places r)) fds
+          val () = if null fundeps then () else dependent := true
+          (* the parameters the ones of `have` determine by the class's
+             dependencies and its superclasses' (Jones 2000, 6.3) *)
+          fun determinedBy (have : int list) : int list =
+            let
+              val own = List.map (fn (xs, ys) => (List.map T.TGen xs, List.map T.TGen ys)) fundeps
+              fun step (have : int list) : int list =
+                List.foldl (fn ((xs, ys), acc) =>
+                              if List.all (fn x => List.exists (fn i => i = x) acc) (List.concat (List.map genIndices xs))
+                              then List.foldl (fn (y, acc) => if List.exists (fn i => i = y) acc then acc else acc @ [y]) acc
+                                     (List.concat (List.map genIndices ys))
+                              else acc)
+                  (closeOver (genIndices, op =) (have, List.concat (List.map withSupers supers))) own
+              val have' = step have
+            in
+              if length have' = length have then have else determinedBy have'
+            end
           val constrained = HsLanguage.has (languageOf h, HsLanguage.ConstrainedClassMethods)
           val methods =
             List.concat
@@ -2070,17 +2326,25 @@ struct
                                     ty = K.convert (#tycons (!genv), varIndex names) mt}
                          (* 4.3.1: a method's type mentions its class's variable;
                             each of a class of several, without which a use
-                            of the method does not say its instance *)
+                            of the method does not say its instance, or one
+                            those it mentions determine (M23) *)
+                         val mentioned =
+                           List.map (fn i => List.nth (vnames, i))
+                             (determinedBy (List.mapPartial (fn (v, i) => if List.exists (fn m => m = v) (K.tyVars mt) then SOME i
+                                                                         else NONE)
+                                              (ListPair.zip (vnames, List.tabulate (n, fn i => i)))))
                          val () =
-                           case List.filter (fn v => not (List.exists (fn m => m = v) (K.tyVars mt))) vnames of
+                           case List.filter (fn v => not (List.exists (fn m => m = v) mentioned)) vnames of
                              [] => ()
                            | missing =>
                                List.app (fn m => err (nameSpan m, "the type of the method `" ^ nameText m ^
                                                                   "` does not mention the class's variable `" ^
                                                                   (if n = 1 then vname ^ "` (4.3.1)"
                                                                    else hd missing ^ "`, so a use of it does not say its " ^
-                                                                        "instance: an ambiguous type (MultiParamTypeClasses, " ^
-                                                                        "without functional dependencies)")))
+                                                                        "instance: an ambiguous type (MultiParamTypeClasses" ^
+                                                                        (if null fundeps then ", without functional dependencies)"
+                                                                         else ", nor do the class's functional dependencies " ^
+                                                                              "determine it)"))))
                                  ms
                          (* ConstrainedClassMethods lifts 4.3.1's rule *)
                          val () =
@@ -2106,7 +2370,7 @@ struct
         in
           genv := {values = values', tycons = tycons, cons = cons, fields = fields,
                    classes = C.addClass (classes, {key = key, supers = supers, methods = List.map #1 methods, kinds = kinds,
-                                                   defaults = defaults}),
+                                                   defaults = defaults, fundeps = fundeps}),
                    methods = List.foldl (fn ((k, own), m) => M.insert (m, k, {cls = key, scheme = own})) ms methods}
         end
     | classDecl _ = ()
@@ -2211,11 +2475,13 @@ struct
 
   (* the Paterson conditions on an instance's context, that its reduction
      ends (GHC's, `ghc/docs/users_guide/exts/instances.rst`, "Instance
-     termination rules"), unless UndecidableInstances: no variable more
-     often in an assertion than in the head, and an assertion smaller than
-     the head, its constructors and variables counted *)
-  fun paterson (h, span, head : T.ty list, ctx : T.pred list) =
-    if HsLanguage.has (languageOf h, HsLanguage.UndecidableInstances) then ()
+     termination rules"), unless UndecidableInstances, which an instance
+     of a class with functional dependencies keeps (`kept`, D35's (iii)):
+     no variable more often in an assertion than in the head, and an
+     assertion smaller than the head, its constructors and variables
+     counted *)
+  fun paterson (h, span, head : T.ty list, ctx : T.pred list, kept) =
+    if not kept andalso HsLanguage.has (languageOf h, HsLanguage.UndecidableInstances) then ()
     else
       let
         fun leaves t = case T.repr t of T.TAp (a, b) => leaves a @ leaves b | t' => [t']
@@ -2228,16 +2494,176 @@ struct
                     in
                       if List.exists (fn i => occ (i, tys) > occ (i, head)) gens orelse length (all tys) >= length hs then
                         raise Fail (span, "the instance's context `" ^ T.showPred p ^ "` is no smaller than its head, so " ^
-                                          "solving it may not end (GHC's Paterson conditions), which UndecidableInstances lifts")
+                                          "solving it may not end (GHC's Paterson conditions), which UndecidableInstances lifts" ^
+                                          (if kept then " but for an instance of a class with functional dependencies (D35)"
+                                           else ""))
                       else ()
                     end)
           ctx
       end
 
+  (* M23: under FunctionalDependencies, an instance's context may name
+     variables its head has not, for the context's dependencies to
+     determine: the instance's variables are its head's, then those, and
+     it is found by matching *)
+  fun instanceShapeCx (h, span, cls, ov, cx, ts : A.ty list) =
+    let
+      val shape = instanceShape (h, span, cls, ov, ts)
+      val inHead = headNames ts
+      val extra =
+        if HsLanguage.has (languageOf h, HsLanguage.FunctionalDependencies) then
+          List.foldl (fn (v, acc) => if List.exists (fn m => m = v) (inHead @ acc) then acc else acc @ [v]) []
+            (case cx of SOME t => K.tyVars t | NONE => [])
+        else []
+    in
+      case (shape, extra) of
+        (_, []) => shape
+      | (Simple (tc, names), _) => Flexible (names @ extra, C.simpleHead (tc, length names))
+      | (Flexible (names, hd), _) => Flexible (names @ extra, hd)
+    end
+
+  (* `apart (as, bs)`: where the types `as`, over `TGen`s of their own, and
+     `bs`, over theirs, unify, the two sides' types under the unifier,
+     each side's variables apart (`resolve (true, t)` for one of `as`) *)
+  fun apart (as_ : T.ty list, bs : T.ty list) : (bool * T.ty -> T.ty) option =
+    let
+      val binds : ((bool * int) * (bool * T.ty)) list ref = ref []
+      fun walk (s, t) =
+        case t of
+          T.TGen i =>
+            (case List.find (fn ((s', j), _) => s' = s andalso j = i) (!binds) of
+               SOME (_, u) => walk u
+             | NONE => (s, t))
+        | _ => (s, t)
+      fun occurs (v, x) =
+        case walk x of
+          (s, T.TGen j) => v = (s, j)
+        | (s, T.TAp (a, b)) => occurs (v, (s, a)) orelse occurs (v, (s, b))
+        | _ => false
+      fun bind (v, x) = if occurs (v, x) then false else (binds := (v, x) :: !binds; true)
+      fun go (a, b) =
+        case (walk a, walk b) of
+          ((s, T.TGen i), b' as (s', T.TGen j)) => (s = s' andalso i = j) orelse bind ((s, i), b')
+        | ((s, T.TGen i), b') => bind ((s, i), b')
+        | (a', (s, T.TGen i)) => bind ((s, i), a')
+        | ((s, T.TAp (f, x)), (s', T.TAp (g, y))) => go ((s, f), (s', g)) andalso go ((s, x), (s', y))
+        | ((_, T.TCon c), (_, T.TCon d)) => c = d
+        | _ => false
+      fun resolve x =
+        case walk x of
+          (s, T.TGen i) => T.TCon ((if s then "'" else "`") ^ Int.toString i)
+        | (s, T.TAp (a, b)) => T.TAp (resolve (s, a), resolve (s, b))
+        | (_, t) => t
+    in
+      if ListPair.allEq (fn (a, b) => go ((true, a), (false, b))) (as_, bs) then SOME resolve else NONE
+    end
+
+  (* An instance of a class with functional dependencies, under D35's
+     (iii), the conditions of Sulzmann et al. 2007, each said by name:
+     no pragma of overlap (their Paterson conditions exclude overlap, Def.
+     11); the Bound Variable Condition (Def. 8); the Coverage Condition of
+     each dependency (Def. 7), the class's dependencies of one left side
+     taken as one (Def. 18-21), which an instance under
+     UndecidableInstances may break only where that one is full (Def. 13),
+     its determined arguments share no variable (Def. 19), and the
+     Terminating Weak Coverage Condition holds (Def. 14); and the
+     Consistency Condition with every instance before it (Def. 6). The
+     Paterson conditions are kept under UndecidableInstances (`paterson`). *)
+  fun fundepConditions (h, span, cls, ov, names : string list, inHead : int, head : T.ty list, ctx : T.pred list) =
+    let
+      val fds = fundepsOf cls
+      val n = length head
+      val cname = "`" ^ T.nameOfKey cls ^ "`"
+      fun sorted is = List.foldl (fn (i, acc) => List.filter (fn j => j < i) acc @ [i] @ List.filter (fn j => j > i) acc) [] is
+      fun union (a, b) = a @ List.filter (fn j => not (List.exists (fn i => i = j) a)) b
+      fun minus (a, b) = List.filter (fn i => not (List.exists (fn j => j = i) b)) a
+      fun subset (a, b) = List.all (fn i => List.exists (fn j => j = i) b) a
+      (* each left side's dependencies merged, with how many there were *)
+      val merged =
+        List.foldl (fn ((xs, ys), acc) =>
+                      let val d = sorted xs
+                      in
+                        case List.find (fn (d', _, _) => d' = d) acc of
+                          SOME _ => List.map (fn (d', r, k) => if d' = d then (d', union (r, minus (ys, d)), k + 1) else (d', r, k)) acc
+                        | NONE => acc @ [(d, minus (ys, d), 1)]
+                      end)
+          [] fds
+      fun vars is = List.concat (List.map genIndices (at (head, is)))
+      fun nameOf i = List.nth (names, i) handle Subscript => "?"
+      (* the instance's types with its variables' names *)
+      fun named t = T.substGen (List.map (fn m => T.TRigid {id = 0, name = m ^ "_0"}) names, t)
+      fun args is = String.concatWith " " (List.map (fn i => T.showArg (named (List.nth (head, i)))) is)
+      fun depText (xs, ys) = "at `" ^ args xs ^ " -> " ^ args ys ^ "`"
+      fun refuse msg = raise Fail (span, msg)
+      val undecidable = HsLanguage.has (languageOf h, HsLanguage.UndecidableInstances)
+      val () =
+        if overlapOf (h, ov) = C.Exclusive then ()
+        else refuse ("an instance of " ^ cname ^ ", a class with functional dependencies, that may overlap another is not " ^
+                     "supported by rhc: the conditions under which its improvement is sound and ends exclude overlap " ^
+                     "(Sulzmann et al. 2007, Def. 5 and 11; the haskell2010 roadmap's D35)")
+      val () =
+        case List.filter (fn i => i >= inHead) (List.concat (List.map (fn {tys, ...} => List.concat (List.map genIndices tys)) ctx)) of
+          [] => ()
+        | i :: _ => refuse ("the instance's context names `" ^ nameOf i ^ "`, which its head does not, where an instance of " ^
+                            cname ^ ", a class with functional dependencies, has the Bound Variable Condition (Sulzmann et " ^
+                            "al. 2007, Def. 8)")
+      val supers = List.concat (List.map withSupers ctx)
+      fun coverage (d, r, k) =
+        let
+          val missing = minus (vars r, vars d)
+          (* what the determining arguments determine through the context *)
+          val determined = closeOver (genIndices, op =) (vars d, supers)
+        in
+          if null missing then ()
+          else if not undecidable then
+            refuse ("the instance's determined " ^ (if length r = 1 then "argument has" else "arguments have") ^
+                    " the variable `" ^ nameOf (hd missing) ^ "`, which its determining ones have not: the Coverage " ^
+                    "Condition of the functional dependency " ^ depText (d, r) ^ " of " ^ cname ^ " (Sulzmann et al. " ^
+                    "2007, Def. 7), which UndecidableInstances relaxes to the Terminating Weak Coverage Condition (Def. 14)")
+          else if length (union (d, r)) < n then
+            refuse ("an instance that breaks the Coverage Condition of the functional dependency " ^ depText (d, r) ^ " of " ^
+                    cname ^ ", which is not full, even with the class's others of its left side (Sulzmann et al. 2007, " ^
+                    "Def. 13 and 18-21), is not supported by rhc: its improvement may not be confluent (D35)")
+          else if k > 1 andalso
+                  List.exists (fn (i, j) => i < j andalso List.exists (fn v => List.exists (fn w => v = w) (vars [j])) (vars [i]))
+                    (List.concat (List.map (fn i => List.map (fn j => (i, j)) r) r)) then
+            refuse ("the instance's determined arguments share a variable, so the functional dependencies of " ^ cname ^
+                    " of one left side are not one (Sulzmann et al. 2007, Def. 19), and the instance, which breaks their " ^
+                    "Coverage Condition, is not supported by rhc (D35)")
+          else if not (subset (vars r, determined)) then
+            refuse ("the instance's determined variable `" ^ nameOf (hd (minus (vars r, determined))) ^ "` is determined " ^
+                    "neither by its determining arguments nor through its context's functional dependencies: the Weak " ^
+                    "Coverage Condition of " ^ depText (d, r) ^ " of " ^ cname ^ " (Sulzmann et al. 2007, Def. 12)")
+          else
+            case List.filter (fn i => case List.nth (head, i) of T.TGen _ => false | _ => true) r of
+              [] => ()
+            | i :: _ =>
+                refuse ("an instance that breaks the Coverage Condition of the functional dependency " ^ depText (d, r) ^
+                        " of " ^ cname ^ " where its determined argument `" ^ T.showArg (named (List.nth (head, i))) ^
+                        "` is not a variable is not supported by rhc: the Terminating Weak Coverage Condition (Sulzmann " ^
+                        "et al. 2007, Def. 14), without which improvement may not end (D35)")
+        end
+      val () = List.app coverage merged
+      fun consistent (j : C.instance) =
+        List.app (fn (xs, ys) =>
+                    case apart (at (head, xs), at (#head j, xs)) of
+                      SOME resolve =>
+                        if eqTys (List.map (fn t => resolve (true, t)) (at (head, ys)),
+                                  List.map (fn t => resolve (false, t)) (at (#head j, ys)))
+                        then ()
+                        else refuse ("the instance and `" ^ T.showPred {cls = cls, tys = #head j} ^ "` agree on the determining " ^
+                                     "arguments of the functional dependency " ^ depText (xs, ys) ^ " of " ^ cname ^
+                                     " and not on the determined ones: the Consistency Condition (Sulzmann et al. 2007, Def. 6)")
+                    | NONE => ())
+          fds
+    in
+      List.app consistent (C.ofClass (#classes (!genv), cls))
+    end
+
   fun writtenInstance (h, A.D ({span, ...}, A.DInstance (ov, cx, c, ts, _))) =
         (let
            val cls = K.keyOf c
-           val shape = instanceShape (h, span, cls, ov, ts)
+           val shape = instanceShapeCx (h, span, cls, ov, cx, ts)
            val names = case shape of Simple (_, names) => names | Flexible (names, _) => names
            val () = case shape of
                       Simple (tc, _) =>
@@ -2255,7 +2681,24 @@ struct
                     handle HsSource.Error e => err e
            val ctx = K.contextPreds (#tycons (!genv), varIndex names) cx
            val (tc, head) = case shape of Simple (tc, names) => (tc, C.simpleHead (tc, length names)) | Flexible (_, hd) => ("", hd)
-           val () = paterson (h, span, head, ctx)
+           (* M23: the variables of the head, and the context's others, which
+              the context's dependencies are to determine from them *)
+           val inHead = length (headNames ts)
+           val dependencies = not (null (fundepsOf cls))
+           val () =
+             if dependencies orelse length names = inHead then ()
+             else
+               let val determined = closeOver (genIndices, op =) (List.tabulate (inHead, fn i => i), List.concat (List.map withSupers ctx))
+               in
+                 case List.filter (fn i => not (List.exists (fn j => j = i) determined)) (List.tabulate (length names, fn i => i)) of
+                   [] => ()
+                 | i :: _ =>
+                     raise Fail (span, "the instance's context names `" ^ List.nth (names, i) ^ "`, which its head does not, " ^
+                                       "nor do the context's functional dependencies determine it from the head's: an " ^
+                                       "ambiguous context (4.3.2)")
+               end
+           val () = if dependencies then fundepConditions (h, span, cls, ov, names, inHead, head, ctx) else ()
+           val () = paterson (h, span, head, ctx, dependencies)
          in
            addInstance ({id = if tc <> "" then C.instanceId (cls, tc) else C.flexId (cls, head), cls = cls, tycon = tc,
                          vars = length names, head = head, ctx = ctx, derived = false, home = h, overlap = overlapOf (h, ov)},
@@ -2448,7 +2891,7 @@ struct
         (let
            val cls = K.keyOf c
            val (found, names) =
-             case instanceShape (h, span, cls, ov, ts) of
+             case instanceShapeCx (h, span, cls, ov, cx, ts) of
                Simple (tc, names) => (C.findInstance (#classes (!genv), cls, tc), names)
              | Flexible (names, head) => (C.instanceById (#classes (!genv), C.flexId (cls, head)), names)
          in
@@ -2478,7 +2921,7 @@ struct
     | instanceBodies _ = ()
 
   (* the default methods of a class *)
-  fun classBodies (h, A.D ({span, ...}, A.DClass (_, c, vs, body))) =
+  fun classBodies (h, A.D ({span, ...}, A.DClass (_, c, (vs, _), body))) =
         let
           val cls = K.keyOf c
           val vnames = List.map (fn A.Name (_, {name, ...}) => name) vs
@@ -2546,7 +2989,8 @@ struct
                 genv := env; preludeKey := pre; cycle := cycleDefault; unitModules := List.map #id unit; defaultsOf := M.empty;
                 crossFixings := []; locals := M.empty; unitValues := M.empty; fixityOfKey := fixity;
                 standard := std;
-                languages := List.foldl (fn (m : module_, t) => M.insert (t, #id m, #language m)) M.empty unit)
+                languages := List.foldl (fn (m : module_, t) => M.insert (t, #id m, #language m)) M.empty unit;
+                dependent := List.exists (fn {fundeps, ...} => not (null fundeps)) (C.classList (#classes env)))
       val decls = List.concat (List.map declsOf unit)
       (* kinds, then the type constructors, classes, constructors *)
       val typeDecls = List.filter (fn (_, A.D (_, x)) => case x of A.DData _ => true | A.DNewtype _ => true | A.DType _ => true
@@ -2573,11 +3017,11 @@ struct
                     (err (nameSpan c, "the class `" ^ nameText c ^ "` is its own superclass, where the superclass relation " ^
                                       "must not be cyclic (4.3.1)");
                      case C.findClass (#classes (!genv), key) of
-                       SOME {key, methods, kinds, defaults, ...} =>
+                       SOME {key, methods, kinds, defaults, fundeps, ...} =>
                          let val {values, tycons, classes, cons, fields, methods = ms} = !genv
                          in genv := {values = values, tycons = tycons, cons = cons, fields = fields, methods = ms,
                                      classes = C.addClass (classes, {key = key, supers = [], methods = methods, kinds = kinds,
-                                                                     defaults = defaults})}
+                                                                     defaults = defaults, fundeps = fundeps})}
                          end
                      | NONE => ())
                   else ()

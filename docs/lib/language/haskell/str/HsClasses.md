@@ -22,7 +22,7 @@ What each means is on [`HS_CLASSES`](../sig/HS_CLASSES.md); the types are this s
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`class`](../sig/HS_CLASSES.md#type-class) | `{defaults : string list, key : string, kinds : HsTypes.kind list, methods : string list, supers : {cls : string, tys : HsTypes.ty list} list}` |
+| type | [`class`](../sig/HS_CLASSES.md#type-class) | `{defaults : string list, fundeps : (int list * int list) list, key : string, kinds : HsTypes.kind list, methods : string list, supers : {cls : string, tys : HsTypes.ty list} list}` |
 | type | [`env`](../sig/HS_CLASSES.md#type-env) | *a type of its own* |
 | type | [`instance`](../sig/HS_CLASSES.md#type-instance) | `{cls : string, ctx : {cls : string, tys : HsTypes.ty list} list, derived : bool, head : HsTypes.ty list, home : string, id : string, overlap : overlap, tycon : string, vars : int}` |
 | datatype | [`overlap`](../sig/HS_CLASSES.md#type-overlap) | `Exclusive` &#124; `Overlappable` &#124; `Overlapping` &#124; `Overlaps` &#124; `Incoherent` |

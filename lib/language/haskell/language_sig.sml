@@ -36,8 +36,9 @@ sig
      from the command line alone (the roadmap's D8), and a cycle's modules
      agree on them. The extensions past the Reports are GHC's names, off in
      both editions (the roadmap's D35); turning on MultiParamTypeClasses
-     turns on ConstrainedClassMethods, and FlexibleInstances
-     TypeSynonymInstances, as GHC's implications do. *)
+     turns on ConstrainedClassMethods, FunctionalDependencies
+     MultiParamTypeClasses and so ConstrainedClassMethods, and
+     FlexibleInstances TypeSynonymInstances, as GHC's implications do. *)
   datatype feature =
       ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
     | CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
@@ -46,6 +47,7 @@ sig
     | FlexibleContexts           (* a context's assertion on any types, not a variable's alone (M22) *)
     | FlexibleInstances          (* an instance's head of any types, not a constructor at distinct variables (M22) *)
     | ForeignFunctionInterface   (* `foreign` declarations (2010's chapter 8) *)
+    | FunctionalDependencies     (* a class's functional dependencies, `| a -> b` (M23) *)
     | GreatestFixpointNames      (* a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)

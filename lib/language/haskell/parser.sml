@@ -1460,7 +1460,7 @@ struct
       | T.CLASS =>
           (advance ();
            let
-             val (cx, (c, vs)) =
+             val (cx, (c, params)) =
                contextThen true (fn () =>
                  let
                    val c = conid "in a class declaration"
@@ -1476,10 +1476,31 @@ struct
                            fail "a class of several parameters, which MultiParamTypeClasses allows"
                          else List.rev acc
                      | _ => List.rev acc
-                 in (c, more [v]) end)
+                   val vs = more [v]
+                   (* FunctionalDependencies: `| a b -> c, c -> a`, each
+                      side's variables any number, as GHC reads them;
+                      without it, a module of Haskell 2010 told so *)
+                   fun side acc = case !cur of T.VARID _ => side (varid "" :: acc) | _ => List.rev acc
+                   fun fundep () =
+                     let
+                       val l = side []
+                       val () = expect (T.RARROW, "in a functional dependency")
+                     in
+                       A.FunDep (l, side [])
+                     end
+                   fun fundeps acc = case !cur of T.COMMA => (advance (); fundeps (fundep () :: acc)) | _ => List.rev acc
+                   val fds =
+                     case !cur of
+                       T.BAR =>
+                         if on HsLanguage.FunctionalDependencies then (advance (); fundeps [fundep ()])
+                         else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+                           fail "a class's functional dependencies, which FunctionalDependencies allows"
+                         else []
+                     | _ => []
+                 in (c, (vs, fds)) end)
              val body = Option.map (List.map checkCdecl) (classBody "the body of a class")
            in
-             mkD s (A.DClass (cx, c, vs, body))
+             mkD s (A.DClass (cx, c, params, body))
            end)
       | T.INSTANCE =>
           (advance ();

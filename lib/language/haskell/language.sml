@@ -11,6 +11,7 @@ struct
     | FlexibleContexts
     | FlexibleInstances
     | ForeignFunctionInterface
+    | FunctionalDependencies
     | GreatestFixpointNames
     | HierarchicalModules
     | MultiParamTypeClasses
@@ -38,6 +39,7 @@ struct
     | FlexibleContexts => "FlexibleContexts"
     | FlexibleInstances => "FlexibleInstances"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
+    | FunctionalDependencies => "FunctionalDependencies"
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | MultiParamTypeClasses => "MultiParamTypeClasses"
@@ -55,8 +57,9 @@ struct
   val all =
     let
       val fs = [ConstrainedClassMethods, CycleDefaultScc, DoAndIfThenElse, EmptyDataDecls, FlexibleContexts, FlexibleInstances,
-                ForeignFunctionInterface, GreatestFixpointNames, HierarchicalModules, MultiParamTypeClasses, NPlusKPatterns,
-                OverlappingInstances, PatternGuards, RelaxedPolyRec, TypeSynonymInstances, UndecidableInstances]
+                ForeignFunctionInterface, FunctionalDependencies, GreatestFixpointNames, HierarchicalModules,
+                MultiParamTypeClasses, NPlusKPatterns, OverlappingInstances, PatternGuards, RelaxedPolyRec,
+                TypeSynonymInstances, UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -103,14 +106,15 @@ struct
      have no name a pragma writes (D8), nor has HierarchicalModules, which
      is no name of GHC's (D4) *)
   val named = [ConstrainedClassMethods, DoAndIfThenElse, EmptyDataDecls, FlexibleContexts, FlexibleInstances,
-               ForeignFunctionInterface, MultiParamTypeClasses, NPlusKPatterns, OverlappingInstances, PatternGuards,
-               RelaxedPolyRec, TypeSynonymInstances, UndecidableInstances]
+               ForeignFunctionInterface, FunctionalDependencies, MultiParamTypeClasses, NPlusKPatterns,
+               OverlappingInstances, PatternGuards, RelaxedPolyRec, TypeSynonymInstances, UndecidableInstances]
 
   (* the features a feature turns on with it, as GHC's implications do
-     (`Flags.hs`): MultiParamTypeClasses ConstrainedClassMethods, and
-     FlexibleInstances TypeSynonymInstances; a `No` form turns off the
-     feature alone *)
+     (`Flags.hs`), and theirs: MultiParamTypeClasses ConstrainedClassMethods,
+     FunctionalDependencies MultiParamTypeClasses, and FlexibleInstances
+     TypeSynonymInstances; a `No` form turns off the feature alone *)
   fun implied MultiParamTypeClasses = [ConstrainedClassMethods]
+    | implied FunctionalDependencies = [MultiParamTypeClasses, ConstrainedClassMethods]
     | implied FlexibleInstances = [TypeSynonymInstances]
     | implied _ = []
 

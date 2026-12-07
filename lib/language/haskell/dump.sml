@@ -149,8 +149,11 @@ struct
         line (a, "DData " ^ simple (c, vs), fn () => (context cx; List.app constr cs; deriving d))
     | A.DNewtype (cx, c, vs, k, d) =>
         line (a, "DNewtype " ^ simple (c, vs), fn () => (context cx; constr k; deriving d))
-    | A.DClass (cx, c, vs, b) =>
-        line (a, "DClass " ^ simple (c, vs), fn () => (context cx; opt ("where", fn ds => List.app decl ds, b)))
+    | A.DClass (cx, c, (vs, fds), b) =>
+        line (a, "DClass " ^ simple (c, vs) ^
+                 String.concat (List.map (fn A.FunDep (l, r) => " | " ^ String.concatWith " " (List.map nameText l) ^ " -> " ^
+                                                                 String.concatWith " " (List.map nameText r)) fds),
+              fn () => (context cx; opt ("where", fn ds => List.app decl ds, b)))
     | A.DInstance (ov, cx, c, ts, b) =>
         line (a, "DInstance " ^ (case ov of SOME x => overlapText x ^ " " | NONE => "") ^ nameText c,
               fn () => (context cx; List.app ty ts; opt ("where", fn ds => List.app decl ds, b)))

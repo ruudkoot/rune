@@ -98,14 +98,16 @@ struct
      list pred (w, context); nat (w, arity); string (w, module); span (w, sp))
   fun classDecl (w, {class, module, ...} : E.classDecl) = (id (w, class); string (w, module))
   (* a class of Haskell 98's form as before; another's `more` after its
-     mark, 2 or 3 for whether it is standard (M22) *)
+     mark, 2 or 3 for whether it is standard (M22), and 5 or 6 where it has
+     functional dependencies, which follow (M23) *)
   fun cls (w, {id = i, kind = k, supers, std, more} : C.class) =
     (id (w, i); kind (w, k); list id (w, supers);
      case more of
        NONE => bool (w, std)
-     | SOME {kinds, supers = sps} =>
-         (byte (w, if std then 3 else 2); list kind (w, kinds);
-          list (fn (w, (p, tag)) => (pred (w, p); string (w, tag))) (w, sps)))
+     | SOME {kinds, supers = sps, fundeps} =>
+         (byte (w, (if std then 3 else 2) + (if null fundeps then 0 else 3)); list kind (w, kinds);
+          list (fn (w, (p, tag)) => (pred (w, p); string (w, tag))) (w, sps);
+          if null fundeps then () else list (fn (w, (xs, ys)) => (list nat (w, xs); list nat (w, ys))) (w, fundeps)))
   fun overlapCode C.Exclusive = 0
     | overlapCode C.Overlappable = 2
     | overlapCode C.Overlapping = 3
@@ -246,10 +248,11 @@ struct
       case rbyte r of
         0 => {id = i, kind = k, supers = ss, std = false, more = NONE}
       | 1 => {id = i, kind = k, supers = ss, std = true, more = NONE}
-      | b => if b = 2 orelse b = 3 then
+      | b => if b >= 2 andalso b <= 6 andalso b <> 4 then
                let val ks = rlist rkind r
                    val sps = rlist (fn r => let val p = rpred r in (p, rstring r) end) r
-               in {id = i, kind = k, supers = ss, std = b = 3, more = SOME {kinds = ks, supers = sps}} end
+                   val fds = if b >= 5 then rlist (fn r => let val xs = rlist rnat r in (xs, rlist rnat r) end) r else []
+               in {id = i, kind = k, supers = ss, std = b = 3 orelse b = 6, more = SOME {kinds = ks, supers = sps, fundeps = fds}} end
              else raise Bad "a class"
     end
   fun rinst r : C.inst =

@@ -346,7 +346,12 @@ struct
           (kw "data"; context cx; simple (c, vs); kw "="; sepBy (constr, fn () => kw "|") cs; deriving d)
       | A.DNewtype (cx, c, vs, k, d) =>
           (kw "newtype"; context cx; simple (c, vs); kw "="; constr k; deriving d)
-      | A.DClass (cx, c, vs, b) => (kw "class"; context cx; plain c; List.app plain vs; body "class" b)
+      | A.DClass (cx, c, (vs, fds), b) =>
+          (kw "class"; context cx; plain c; List.app plain vs;
+           (case fds of
+              [] => ()
+            | _ => (kw "|"; commas (fn A.FunDep (l, r) => (List.app plain l; kw "->"; List.app plain r)) fds));
+           body "class" b)
       | A.DInstance (ov, cx, c, ts, b) =>
           (kw "instance";
            (* the exact print has the pragma among the trivia of the token after `instance` *)

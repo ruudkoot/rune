@@ -1649,7 +1649,14 @@ parameters used from another module through the store, instances at any
 types, an instance at a synonym, overlapping instances by pragma and by
 `-XOverlappingInstances`, a use two instances match refused, a context
 past the Paterson conditions and a method's context on its class's
-variable. `hs/language/edits/PROGRAM` is E13's edit test:
+variable; and M23's functional dependencies: mtl's classes, MonadRWS and
+the lifting instances among them, and E12's Collection, at GHC's output, a
+class with dependencies used from another module through the store, an
+instance's context with a variable its dependencies determine, and each
+condition refused by name (the name off, coverage, GHC's `Mul`, a
+dependency not full, overlap, consistency, improvement from a given, and
+`cls.inst.ctx.vars`'s program).
+`hs/language/edits/PROGRAM` is E13's edit test:
 ten programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at

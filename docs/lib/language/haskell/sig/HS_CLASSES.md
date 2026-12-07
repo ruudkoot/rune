@@ -32,7 +32,7 @@ program declares, or derives, is in force in all of it.
 signature HS_CLASSES =
 sig
   type <a href="#type-class">class</a> = {<a href="#fld-class.key">key</a> : string, <a href="#fld-class.supers">supers</a> : HsTypes.pred list, <a href="#fld-class.methods">methods</a> : string list, <a href="#fld-class.kinds">kinds</a> : HsTypes.kind list,
-                <a href="#fld-class.defaults">defaults</a> : string list}
+                <a href="#fld-class.defaults">defaults</a> : string list, <a href="#fld-class.fundeps">fundeps</a> : (int list * int list) list}
   datatype <a href="#type-overlap">overlap</a> = <a href="#con-exclusive">Exclusive</a> | <a href="#con-overlappable">Overlappable</a> | <a href="#con-overlapping">Overlapping</a> | <a href="#con-overlaps">Overlaps</a> | <a href="#con-incoherent">Incoherent</a>
   type <a href="#type-instance">instance</a> = {<a href="#fld-instance.id">id</a> : string, <a href="#fld-instance.cls">cls</a> : string, <a href="#fld-instance.tycon">tycon</a> : string, <a href="#fld-instance.vars">vars</a> : int, <a href="#fld-instance.head">head</a> : HsTypes.ty list,
                    <a href="#fld-instance.ctx">ctx</a> : HsTypes.pred list, <a href="#fld-instance.derived">derived</a> : bool, <a href="#fld-instance.home">home</a> : string, <a href="#fld-instance.overlap">overlap</a> : overlap}
@@ -66,19 +66,22 @@ end
 
 ```sml
 type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,
-              defaults : string list}
+              defaults : string list, fundeps : (int list * int list) list}
 ```
 
-A class: its key, its direct superclasses' assertions, its methods'
-keys, in order, the kinds of its parameters, and the methods it gives
-a default.
+A class: its key, its superclasses' assertions, its methods' keys,
+in order, its parameters' kinds, its defaults and its dependencies.
 
 A class of Haskell 98 has one parameter, and each of its superclasses'
 assertions is at it. The assertions are over the parameters, `TGen 0`
 to `TGen (n - 1)`. The defaults are keys, in the methods' order: what
 an instance of another module that leaves a method out is made of
 (4.3.2), so that a default given or taken away moves the class's
-fingerprint.
+fingerprint. The superclasses are the direct ones, and the defaults
+the methods it gives a default. A functional dependency is the places
+of the parameters that determine and of those they determine, each in
+order, as the class writes it (the haskell2010 roadmap's M23); a class
+without FunctionalDependencies has none.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -87,6 +90,7 @@ fingerprint.
 | <a name="fld-class.methods"></a>`methods` | `string list` |  |
 | <a name="fld-class.kinds"></a>`kinds` | `HsTypes.kind list` |  |
 | <a name="fld-class.defaults"></a>`defaults` | `string list` |  |
+| <a name="fld-class.fundeps"></a>`fundeps` | `(int list * int list) list` |  |
 
 ### <a name="type-overlap"></a>`overlap`
 

@@ -104,11 +104,17 @@ struct
      list (fn (w, {key, kind = k, params, synonym, cons, newtype}) =>
              (str (w, key); kind (w, k); int (w, params); option ty (w, synonym); list str (w, cons); bool (w, newtype)))
           (w, tycons);
-     list (fn (w, c as {key, supers, methods, kinds, defaults}) =>
+     list (fn (w, c as {key, supers, methods, kinds, defaults, fundeps}) =>
              (str (w, key);
-              (case (kinds, List.all (fn {tys, ...} => case tys of [T.TGen 0] => true | _ => false) supers) of
-                 ([k], true) => (list str (w, HsClasses.superNames c); list str (w, methods); kind (w, k))
-               | _ => (list str (w, []); list str (w, methods); tag (w, #"#"); list kind (w, kinds); list pred (w, supers)));
+              (case (kinds, List.all (fn {tys, ...} => case tys of [T.TGen 0] => true | _ => false) supers, fundeps) of
+                 ([k], true, []) => (list str (w, HsClasses.superNames c); list str (w, methods); kind (w, k))
+               | (_, _, []) =>
+                   (list str (w, []); list str (w, methods); tag (w, #"#"); list kind (w, kinds); list pred (w, supers))
+               | _ =>
+                   (* a class with functional dependencies (M23): its mark
+                      `|`, one of none keeping its bytes *)
+                   (list str (w, []); list str (w, methods); tag (w, #"|"); list kind (w, kinds); list pred (w, supers);
+                    list (fn (w, (xs, ys)) => (list int (w, xs); list int (w, ys))) (w, fundeps)));
               list str (w, defaults)))
           (w, classes);
      list (fn (w, {id, cls, tycon, vars, head, ctx, derived, home, overlap}) =>
@@ -213,10 +219,18 @@ struct
                                       val cons = rlist rstr r
                                   in {key = key, kind = k, params = params, synonym = syn, cons = cons, newtype = rbool r} end) r
       val classes = rlist (fn r => let val key = rstr r val names = rlist rstr r val methods = rlist rstr r
-                                       val (kinds, supers) =
-                                         if rmark (r, #"#") then let val ks = rlist rkind r in (ks, rlist rpred r) end
-                                         else ([rkind r], List.map (fn s => {cls = s, tys = [T.TGen 0]}) names)
-                                   in {key = key, supers = supers, methods = methods, kinds = kinds, defaults = rlist rstr r} end) r
+                                       val (kinds, supers, fundeps) =
+                                         if rmark (r, #"#") then let val ks = rlist rkind r in (ks, rlist rpred r, []) end
+                                         else if rmark (r, #"|") then
+                                           let
+                                             val ks = rlist rkind r
+                                             val sps = rlist rpred r
+                                           in
+                                             (ks, sps, rlist (fn r => let val xs = rlist rint r in (xs, rlist rint r) end) r)
+                                           end
+                                         else ([rkind r], List.map (fn s => {cls = s, tys = [T.TGen 0]}) names, [])
+                                   in {key = key, supers = supers, methods = methods, kinds = kinds, defaults = rlist rstr r,
+                                       fundeps = fundeps} end) r
       val instances = rlist (fn r => let val id = rstr r val cls = rstr r val tycon = rstr r val vars = rint r
                                          val ctx = rlist rpred r val derived = rbool r val home = rstr r
                                          val (head, overlap) =
