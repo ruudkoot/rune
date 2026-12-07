@@ -211,6 +211,13 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   change fails their tests until they are built by hand. And M3's snapshot read a stored unit file whose fingerprint
   alone moved as `entries`, which D29 may not move; V's `9b228ffb2` reads it as `fingerprint`. D29's AGENTS.md rule,
   that no library's build file takes `allowAddress`, is the owner's to write (`docs/ffi/addresses.md`).
+- **GND through a boxed newtype** (M21b's plan, T): Core to Mid boxes a newtype given fewer arguments than its
+  parameters (`BoxT`), which is GND's main use (`newtype App a = App (ReaderT Env IO a) deriving Monad`), so D37's
+  whole-dictionary Cast through it is not the identity at run time. The lead's ruling: such newtypes' boxes made
+  transparent (the Mid type keeps its name, its values the field's through `unsafe_cast`), recorded per unit in the
+  interface, 98 untouched, once a check shows `unsafe_cast` between a datatype and its field's representation sound on
+  both VMs, the JIT and the collector; rebuilding the dictionary method by method cannot follow the newtype under
+  another type constructor, and refusing GND through a box would lose mtl's use (the owner's, if the check fails).
 - **D41's estimate is low** (M13b, L): without a 2010 snapshot every compile reads the 2010 library, 2.6 s at least
   and 5.0 s the median, and M13b's 203 programs alone came to 2,987 s against D41's 2,259 s for the whole clause tier.
   The lead put hs2010's stack compile and typecheck jobs nightly (both compile again what the register way compiles),
