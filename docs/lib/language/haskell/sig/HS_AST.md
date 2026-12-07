@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 45 of 45 entries documented |
+| Documentation | 50 of 50 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/ast\_sig.sml](../../../../../lib/language/haskell/ast_sig.sml) |
 
@@ -67,6 +67,14 @@ sig
     | <a href="#con-tlist">TList</a> of ty
     | <a href="#con-ttuple">TTuple</a> of ty list
     | <a href="#con-tparen">TParen</a> of ty
+  datatype <a href="#type-kind">kind</a> = <a href="#con-k">K</a> of ann * kind_
+  and <a href="#type-kind_">kind_</a> =
+      <a href="#con-kstar">KStar</a>
+    | <a href="#con-kfun">KFun</a> of kind * kind
+    | <a href="#con-kparen">KParen</a> of kind
+  datatype <a href="#type-binder">binder</a> =
+      <a href="#con-bare">Bare</a> of name
+    | <a href="#con-kinded">Kinded</a> of ann * name * kind
   datatype <a href="#type-pat">pat</a> = <a href="#con-p">P</a> of ann * pat_
   and <a href="#type-pat_">pat_</a> =
       <a href="#con-pvar">PVar</a> of name
@@ -136,10 +144,10 @@ sig
     | <a href="#con-dfixity">DFixity</a> of fixity * lit option * qop list
     | <a href="#con-dfun">DFun</a> of funlhs * rhs
     | <a href="#con-dpat">DPat</a> of pat * rhs
-    | <a href="#con-dtype">DType</a> of name * name list * ty
-    | <a href="#con-ddata">DData</a> of ty option * name * name list * constr list * deriv list
-    | <a href="#con-dnewtype">DNewtype</a> of ty option * name * name list * constr * deriv list
-    | <a href="#con-dclass">DClass</a> of ty option * name * name * decl list option
+    | <a href="#con-dtype">DType</a> of name * binder list * ty
+    | <a href="#con-ddata">DData</a> of ty option * name * binder list * constr list * deriv list
+    | <a href="#con-dnewtype">DNewtype</a> of ty option * name * binder list * constr * deriv list
+    | <a href="#con-dclass">DClass</a> of ty option * name * binder * decl list option
     | <a href="#con-dinstance">DInstance</a> of ty option * name * ty * decl list option
     | <a href="#con-ddefault">DDefault</a> of ty list
     | <a href="#con-dderiving">DDeriving</a> of strategy option * ty option * name * ty
@@ -170,6 +178,8 @@ sig
   val <a href="#val-spanofpat">spanOfPat</a> : pat -&gt; HsSource.span
   val <a href="#val-spanofty">spanOfTy</a> : ty -&gt; HsSource.span
   val <a href="#val-spanofdecl">spanOfDecl</a> : decl -&gt; HsSource.span
+  val <a href="#val-bindername">binderName</a> : binder -&gt; name
+  val <a href="#val-binderkind">binderKind</a> : binder -&gt; kind option
 end
 </pre>
 
@@ -321,6 +331,52 @@ The forms of a type.
 | <a name="con-tlist"></a>`TList` | `ty` | `[t]` |
 | <a name="con-ttuple"></a>`TTuple` | `ty list` | `(t1, ..., tn)` |
 | <a name="con-tparen"></a>`TParen` | `ty` | `(t)` |
+
+### <a name="type-kind"></a>`kind`
+
+```sml
+datatype kind = K of ann * kind_
+```
+
+A kind, written in a binder's signature under KindSignatures.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-k"></a>`K` | `ann * kind_` |  |
+
+### <a name="type-kind_"></a>`kind_`
+
+```sml
+datatype kind_ =
+    KStar
+  | KFun of kind * kind
+  | KParen of kind
+```
+
+The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-kstar"></a>`KStar` |  |  |
+| <a name="con-kfun"></a>`KFun` | `kind * kind` |  |
+| <a name="con-kparen"></a>`KParen` | `kind` |  |
+
+### <a name="type-binder"></a>`binder`
+
+```sml
+datatype binder =
+    Bare of name
+  | Kinded of ann * name * kind
+```
+
+A type variable a declaration's head binds: `a`, or under
+KindSignatures `(a :: k)`, its parentheses and `::` the annotation's
+tokens.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-bare"></a>`Bare` | `name` |  |
+| <a name="con-kinded"></a>`Kinded` | `ann * name * kind` |  |
 
 ### <a name="type-pat"></a>`pat`
 
@@ -607,10 +663,10 @@ datatype decl_ =
   | DFixity of fixity * lit option * qop list
   | DFun of funlhs * rhs
   | DPat of pat * rhs
-  | DType of name * name list * ty
-  | DData of ty option * name * name list * constr list * deriv list
-  | DNewtype of ty option * name * name list * constr * deriv list
-  | DClass of ty option * name * name * decl list option
+  | DType of name * binder list * ty
+  | DData of ty option * name * binder list * constr list * deriv list
+  | DNewtype of ty option * name * binder list * constr * deriv list
+  | DClass of ty option * name * binder * decl list option
   | DInstance of ty option * name * ty * decl list option
   | DDefault of ty list
   | DDeriving of strategy option * ty option * name * ty
@@ -624,10 +680,10 @@ The forms of a declaration.
 | <a name="con-dfixity"></a>`DFixity` | `fixity * lit option * qop list` | `infixl 6 +, -` |
 | <a name="con-dfun"></a>`DFun` | `funlhs * rhs` | an equation of a function |
 | <a name="con-dpat"></a>`DPat` | `pat * rhs` | a pattern binding, a variable's among them |
-| <a name="con-dtype"></a>`DType` | `name * name list * ty` | `type T a = t` |
-| <a name="con-ddata"></a>`DData` | `ty option * name * name list * constr list * deriv list` | `data`, with its deriving clauses |
-| <a name="con-dnewtype"></a>`DNewtype` | `ty option * name * name list * constr * deriv list` | `newtype`, with its deriving clauses |
-| <a name="con-dclass"></a>`DClass` | `ty option * name * name * decl list option` | `class context => C a where ds` |
+| <a name="con-dtype"></a>`DType` | `name * binder list * ty` | `type T a = t` |
+| <a name="con-ddata"></a>`DData` | `ty option * name * binder list * constr list * deriv list` | `data`, with its deriving clauses |
+| <a name="con-dnewtype"></a>`DNewtype` | `ty option * name * binder list * constr * deriv list` | `newtype`, with its deriving clauses |
+| <a name="con-dclass"></a>`DClass` | `ty option * name * binder * decl list option` | `class context => C a where ds` |
 | <a name="con-dinstance"></a>`DInstance` | `ty option * name * ty * decl list option` | `instance context => C t where ds` |
 | <a name="con-ddefault"></a>`DDefault` | `ty list` | `default (t1, ..., tn)` |
 | <a name="con-dderiving"></a>`DDeriving` | `strategy option * ty option * name * ty` | `deriving [strategy] instance context => C t` (StandaloneDeriving) |
@@ -837,6 +893,24 @@ val spanOfDecl : decl -> HsSource.span
 
 `spanOfExp e`, `spanOfPat p`, `spanOfTy t` and `spanOfDecl d` are the
 spans of the nodes.
+
+### <a name="val-bindername"></a>`binderName`
+
+```sml
+val binderName : binder -> name
+```
+
+`binderName b` is the type variable the binder `b` binds, bare or
+with its kind.
+
+### <a name="val-binderkind"></a>`binderKind`
+
+```sml
+val binderKind : binder -> kind option
+```
+
+`binderKind b` is the kind the binder `b` writes, `SOME k` for
+`(a :: k)`, and `NONE` for a bare `a`.
 
 ---
 

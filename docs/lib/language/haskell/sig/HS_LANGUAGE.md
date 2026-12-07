@@ -72,6 +72,7 @@ sig
     | <a href="#con-greatestfixpointnames">GreatestFixpointNames</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
     | <a href="#con-importqualifiedpost">ImportQualifiedPost</a>
+    | <a href="#con-kindsignatures">KindSignatures</a>
     | <a href="#con-lambdacase">LambdaCase</a>
     | <a href="#con-namedfieldpuns">NamedFieldPuns</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
@@ -80,6 +81,7 @@ sig
     | <a href="#con-postfixoperators">PostfixOperators</a>
     | <a href="#con-relaxedpolyrec">RelaxedPolyRec</a>
     | <a href="#con-standalonederiving">StandaloneDeriving</a>
+    | <a href="#con-staristype">StarIsType</a>
     | <a href="#con-traditionalrecordsyntax">TraditionalRecordSyntax</a>
     | <a href="#con-tuplesections">TupleSections</a>
   datatype <a href="#type-step">step</a> =
@@ -142,6 +144,7 @@ datatype feature =
   | GreatestFixpointNames
   | HierarchicalModules
   | ImportQualifiedPost
+  | KindSignatures
   | LambdaCase
   | NamedFieldPuns
   | NPlusKPatterns
@@ -150,6 +153,7 @@ datatype feature =
   | PostfixOperators
   | RelaxedPolyRec
   | StandaloneDeriving
+  | StarIsType
   | TraditionalRecordSyntax
   | TupleSections
 ```
@@ -158,11 +162,11 @@ A rule a stage of rhc tests, which a module's language has or not.
 
 Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
 Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-TraditionalRecordSyntax) in both, so that only their `No` forms change
-a module; the two settings of a cycle are rhc's own options, set from
-the command line alone (the roadmap's D8), and a cycle's modules agree
-on them. The extensions (the roadmap's M19) are off unless a module
-asks for them.
+TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
+both, so that only their `No` forms change a module; the two settings
+of a cycle are rhc's own options, set from the command line alone (the
+roadmap's D8), and a cycle's modules agree on them. The extensions
+(the roadmap's M19) are off unless a module asks for them.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -180,6 +184,7 @@ asks for them.
 | <a name="con-greatestfixpointnames"></a>`GreatestFixpointNames` |  | a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-importqualifiedpost"></a>`ImportQualifiedPost` |  | `import M qualified`, the import `import qualified M` is |
+| <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |
 | <a name="con-lambdacase"></a>`LambdaCase` |  | `\case` alternatives and `\cases`, a lambda that matches |
 | <a name="con-namedfieldpuns"></a>`NamedFieldPuns` |  | `C {f}` for `C {f = f}`, in a pattern, a construction and an update |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
@@ -188,6 +193,7 @@ asks for them.
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |
 | <a name="con-relaxedpolyrec"></a>`RelaxedPolyRec` |  | a signature cuts a dependency between bindings (2010's 4.5.1) |
 | <a name="con-standalonederiving"></a>`StandaloneDeriving` |  | `deriving instance cx => C t`, a derived instance apart from its type |
+| <a name="con-staristype"></a>`StarIsType` |  | `*` in a kind is the kind of types; its No form refuses it, there being no `Type` |
 | <a name="con-traditionalrecordsyntax"></a>`TraditionalRecordSyntax` |  | records' syntax (2010's 3.15, 4.2.1); its No form refuses it |
 | <a name="con-tuplesections"></a>`TupleSections` |  | `(, e)` and `(e1, , e3)`, a tuple with components missing as a function |
 
