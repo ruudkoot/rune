@@ -6,8 +6,9 @@
 
    They are Rune's primitives where Mid has one of the same name, and do
    what it does: `int_add` raises `Overflow` past `Int`'s range, as
-   `Int.+` does, and a division by zero raises `Div`. Core to Mid lowers
-   each; the Core interpreter runs each (CoreInterp).
+   `Int.+` does, `int_add_wrap` gives the sum modulo 2^63, as Mid's
+   `int_add_wrap` does, and a division by zero raises `Div`. Core to Mid
+   lowers each; the Core interpreter runs each (CoreInterp).
 
    Area: Languages *)
 signature CORE_PRIM =
@@ -20,6 +21,13 @@ sig
      - on `Int`: `int_add`, `int_sub`, `int_mul`, `int_quot`, `int_rem`,
        `int_div`, `int_mod`, `int_neg`, and the comparisons `int_eq`,
        `int_ne`, `int_lt`, `int_le`, `int_gt`, `int_ge`;
+     - on `Int` modulo 2^63, its 63 bits in two's complement, which the
+       Prelude's `Int` is over (the haskell2010 roadmap's D21 and D22):
+       `int_add_wrap`, `int_sub_wrap`, `int_mul_wrap`, `int_quot_wrap`,
+       `int_div_wrap`, `int_neg_wrap`, `int_abs_wrap` and
+       `integer_to_int_wrap`, none raising `Overflow`; and the bits,
+       `int_andb`, `int_orb`, `int_xorb`, `int_notb`, `int_lsl`, `int_lsr`
+       and `int_asr`;
      - on `Integer`: the same, `integer_add` to `integer_ge`, and
        `integer_from_int`, `integer_to_int`;
      - on `Char`: `char_ord`, `char_chr`, and `char_eq` to `char_ge`;
@@ -61,6 +69,20 @@ sig
 
   (* `find name` is the primitive called `name`, if there is one. *)
   val find : string -> prim option
+
+  (* `wrap i` is the Int of `i` modulo 2^63: its low bits in two's
+     complement, as `integer_to_int_wrap` gives them. *)
+  val wrap : IntInf.int -> int
+
+  (* `intWrapping name` is what the primitive `name` of Int modulo 2^63, or
+     of its bits, gives of two Ints.
+
+     The second is ignored by a primitive of one, `int_neg_wrap`,
+     `int_abs_wrap` and `int_notb`. It is what the Core interpreter runs and
+     constant folding folds, as Mid's primitives of the same names do: a
+     shift's count of 63 or more, or a negative one, shifts every bit out,
+     and a division by 0 raises Div. NONE for any other primitive. *)
+  val intWrapping : string -> (int * int -> int) option
 
   (* `families` is the families of primitives (CORE_PRIM_FAMILY), each of a
      file of its own.
