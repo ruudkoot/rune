@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 44 of 44 entries documented |
+| Documentation | 45 of 45 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/ast\_sig.sml](../../../../../lib/language/haskell/ast_sig.sml) |
 
@@ -137,11 +137,12 @@ sig
     | <a href="#con-dfun">DFun</a> of funlhs * rhs
     | <a href="#con-dpat">DPat</a> of pat * rhs
     | <a href="#con-dtype">DType</a> of name * name list * ty
-    | <a href="#con-ddata">DData</a> of ty option * name * name list * constr list * deriv option
-    | <a href="#con-dnewtype">DNewtype</a> of ty option * name * name list * constr * deriv option
+    | <a href="#con-ddata">DData</a> of ty option * name * name list * constr list * deriv list
+    | <a href="#con-dnewtype">DNewtype</a> of ty option * name * name list * constr * deriv list
     | <a href="#con-dclass">DClass</a> of ty option * name * name * decl list option
     | <a href="#con-dinstance">DInstance</a> of ty option * name * ty * decl list option
     | <a href="#con-ddefault">DDefault</a> of ty list
+    | <a href="#con-dderiving">DDeriving</a> of strategy option * ty option * name * ty
   and <a href="#type-fixity">fixity</a> = <a href="#con-infix">Infix</a> | <a href="#con-infixl">Infixl</a> | <a href="#con-infixr">Infixr</a>
   and <a href="#type-constr">constr</a> = <a href="#con-c">C</a> of ann * constr_
   and <a href="#type-constr_">constr_</a> =
@@ -149,7 +150,8 @@ sig
     | <a href="#con-cinfix">CInfix</a> of (bool * ty) * name * (bool * ty)
     | <a href="#con-crec">CRec</a> of name * field list
   and <a href="#type-field">field</a> = <a href="#con-field">Field</a> of ann * name list * bool * ty
-  and <a href="#type-deriv">deriv</a> = <a href="#con-deriv">Deriv</a> of ann * bool * name list
+  and <a href="#type-strategy">strategy</a> = <a href="#con-stock">Stock</a> | <a href="#con-newtype">Newtype</a> | <a href="#con-anyclass">Anyclass</a>
+  and <a href="#type-deriv">deriv</a> = <a href="#con-deriv">Deriv</a> of ann * strategy option * bool * name list
   datatype <a href="#type-entity">entity</a> = <a href="#con-ent">Ent</a> of ann * entity_
   and <a href="#type-entity_">entity_</a> =
       <a href="#con-entvar">EntVar</a> of name
@@ -606,11 +608,12 @@ datatype decl_ =
   | DFun of funlhs * rhs
   | DPat of pat * rhs
   | DType of name * name list * ty
-  | DData of ty option * name * name list * constr list * deriv option
-  | DNewtype of ty option * name * name list * constr * deriv option
+  | DData of ty option * name * name list * constr list * deriv list
+  | DNewtype of ty option * name * name list * constr * deriv list
   | DClass of ty option * name * name * decl list option
   | DInstance of ty option * name * ty * decl list option
   | DDefault of ty list
+  | DDeriving of strategy option * ty option * name * ty
 ```
 
 The forms of a declaration.
@@ -622,11 +625,12 @@ The forms of a declaration.
 | <a name="con-dfun"></a>`DFun` | `funlhs * rhs` | an equation of a function |
 | <a name="con-dpat"></a>`DPat` | `pat * rhs` | a pattern binding, a variable's among them |
 | <a name="con-dtype"></a>`DType` | `name * name list * ty` | `type T a = t` |
-| <a name="con-ddata"></a>`DData` | `ty option * name * name list * constr list * deriv option` | `data` |
-| <a name="con-dnewtype"></a>`DNewtype` | `ty option * name * name list * constr * deriv option` | `newtype` |
+| <a name="con-ddata"></a>`DData` | `ty option * name * name list * constr list * deriv list` | `data`, with its deriving clauses |
+| <a name="con-dnewtype"></a>`DNewtype` | `ty option * name * name list * constr * deriv list` | `newtype`, with its deriving clauses |
 | <a name="con-dclass"></a>`DClass` | `ty option * name * name * decl list option` | `class context => C a where ds` |
 | <a name="con-dinstance"></a>`DInstance` | `ty option * name * ty * decl list option` | `instance context => C t where ds` |
 | <a name="con-ddefault"></a>`DDefault` | `ty list` | `default (t1, ..., tn)` |
+| <a name="con-dderiving"></a>`DDeriving` | `strategy option * ty option * name * ty` | `deriving [strategy] instance context => C t` (StandaloneDeriving) |
 
 ### <a name="type-fixity"></a>`fixity`
 
@@ -683,18 +687,36 @@ The fields of a record constructor that one type has.
 | --- | --- | --- |
 | <a name="con-field"></a>`Field` | `ann * name list * bool * ty` |  |
 
-### <a name="type-deriv"></a>`deriv`
+### <a name="type-strategy"></a>`strategy`
 
 ```sml
-datatype deriv = Deriv of ann * bool * name list
+datatype strategy = Stock | Newtype | Anyclass
 ```
 
-A `deriving` clause: whether its classes are in parentheses, and
-them.
+How a `deriving` clause or declaration derives (DerivingStrategies).
+
+By the Report's scheme and DeriveFunctor's (`stock`), as an instance
+of no method of its own (`anyclass`), or through the newtype's
+representation (`newtype`).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-deriv"></a>`Deriv` | `ann * bool * name list` |  |
+| <a name="con-stock"></a>`Stock` |  |  |
+| <a name="con-newtype"></a>`Newtype` |  |  |
+| <a name="con-anyclass"></a>`Anyclass` |  |  |
+
+### <a name="type-deriv"></a>`deriv`
+
+```sml
+datatype deriv = Deriv of ann * strategy option * bool * name list
+```
+
+A `deriving` clause: its strategy, if it names one, whether its
+classes are in parentheses, and them.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-deriv"></a>`Deriv` | `ann * strategy option * bool * name list` |  |
 
 ### <a name="type-entity"></a>`entity`
 

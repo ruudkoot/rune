@@ -61,8 +61,12 @@ sig
       <a href="#con-blockarguments">BlockArguments</a>
     | <a href="#con-cycledefaultscc">CycleDefaultScc</a>
     | <a href="#con-datatypecontexts">DatatypeContexts</a>
+    | <a href="#con-deriveanyclass">DeriveAnyClass</a>
+    | <a href="#con-derivefunctor">DeriveFunctor</a>
+    | <a href="#con-derivingstrategies">DerivingStrategies</a>
     | <a href="#con-doandifthenelse">DoAndIfThenElse</a>
     | <a href="#con-emptydatadecls">EmptyDataDecls</a>
+    | <a href="#con-emptydataderiving">EmptyDataDeriving</a>
     | <a href="#con-foreignfunctioninterface">ForeignFunctionInterface</a>
     | <a href="#con-gadtsyntax">GADTSyntax</a>
     | <a href="#con-greatestfixpointnames">GreatestFixpointNames</a>
@@ -75,6 +79,7 @@ sig
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-postfixoperators">PostfixOperators</a>
     | <a href="#con-relaxedpolyrec">RelaxedPolyRec</a>
+    | <a href="#con-standalonederiving">StandaloneDeriving</a>
     | <a href="#con-traditionalrecordsyntax">TraditionalRecordSyntax</a>
     | <a href="#con-tuplesections">TupleSections</a>
   datatype <a href="#type-step">step</a> =
@@ -126,8 +131,12 @@ datatype feature =
     BlockArguments
   | CycleDefaultScc
   | DatatypeContexts
+  | DeriveAnyClass
+  | DeriveFunctor
+  | DerivingStrategies
   | DoAndIfThenElse
   | EmptyDataDecls
+  | EmptyDataDeriving
   | ForeignFunctionInterface
   | GADTSyntax
   | GreatestFixpointNames
@@ -140,6 +149,7 @@ datatype feature =
   | PatternGuards
   | PostfixOperators
   | RelaxedPolyRec
+  | StandaloneDeriving
   | TraditionalRecordSyntax
   | TupleSections
 ```
@@ -159,8 +169,12 @@ asks for them.
 | <a name="con-blockarguments"></a>`BlockArguments` |  | `do`, a lambda, `let`, `if` and `case` as an argument without parentheses |
 | <a name="con-cycledefaultscc"></a>`CycleDefaultScc` |  | one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) |
 | <a name="con-datatypecontexts"></a>`DatatypeContexts` |  | a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one |
+| <a name="con-deriveanyclass"></a>`DeriveAnyClass` |  | `deriving` of a class chapter 11 does not name, as an instance of no method |
+| <a name="con-derivefunctor"></a>`DeriveFunctor` |  | `deriving Functor`, `fmap` over a type's last parameter |
+| <a name="con-derivingstrategies"></a>`DerivingStrategies` |  | `deriving stock`, `anyclass` or `newtype`, and several `deriving` clauses |
 | <a name="con-doandifthenelse"></a>`DoAndIfThenElse` |  | `then` and `else` after a semicolon (2010's 3.14) |
 | <a name="con-emptydatadecls"></a>`EmptyDataDecls` |  | a data declaration without constructors (2010's 4.2.1) |
+| <a name="con-emptydataderiving"></a>`EmptyDataDeriving` |  | Eq, Ord, Read and Show derived for a type without constructors |
 | <a name="con-foreignfunctioninterface"></a>`ForeignFunctionInterface` |  | `foreign` declarations (2010's chapter 8) |
 | <a name="con-gadtsyntax"></a>`GADTSyntax` |  | `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's |
 | <a name="con-greatestfixpointnames"></a>`GreatestFixpointNames` |  | a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) |
@@ -173,6 +187,7 @@ asks for them.
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |
 | <a name="con-relaxedpolyrec"></a>`RelaxedPolyRec` |  | a signature cuts a dependency between bindings (2010's 4.5.1) |
+| <a name="con-standalonederiving"></a>`StandaloneDeriving` |  | `deriving instance cx => C t`, a derived instance apart from its type |
 | <a name="con-traditionalrecordsyntax"></a>`TraditionalRecordSyntax` |  | records' syntax (2010's 3.15, 4.2.1); its No form refuses it |
 | <a name="con-tuplesections"></a>`TupleSections` |  | `(, e)` and `(e1, , e3)`, a tuple with components missing as a function |
 

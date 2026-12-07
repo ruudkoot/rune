@@ -153,7 +153,7 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
 from 2026-11-25 to 2026-12-06. Merged as of 2026-12-07: M1, M2, M3 (with its hash manifest), M4, M10, M18; parts of
-M7, M11 (M11a, M11b), M12, M15, M16, M19, M20, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
+M7, M11 (M11a, M11b), M12, M15, M16, M19, M20, M21, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
 datatypes. Ten agents work. Pushed: `642ac2fb5` (M12's groundwork),
 `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a, M20a's fix: `make check`
 34,904 of 34,904 and M3's check 53 of 53) and `b592e60a1` (M7's White_Space, M10, M22a, M20b's oracles: `make check`
@@ -173,8 +173,8 @@ wrong or did not know.
 | M9. Relaxed dependency analysis | F | S | D16, D10, D7 | drafted (F); the edge cut landed with M4 |
 | M10. Hierarchical names in 2010 | F | S | D18, D8 | merged (`6bae2d69e`): the 2010 library's modules read from its directories |
 | M11. Defaulting per edition; `Int` wrapping in both modes, cheap eagerness; Rune's `int` primitives | F | S to M | D20, D21, D22 | M11a merged (`ce75486ba`): Rune's 15 wrapping and bit `int` primitives, the fingerprint moved once; M11b merged (`3c2617e0e`): `Int` modulo 2^63 in both Preludes, cheap eagerness on the wrapping primitives at -O2, three 98 tests flipped (R81, R93), 98's bytecode moved as D21 says; defaulting per edition (M11c) not started |
-| M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; a library that does not compile stops rhc (`fab265b8c`); the Prelude read by the driver waits for M10 |
-| M13. The nine continuing modules | L | L | D24, D26 | drafted (L): the modules resolve and run on Core's interpreter with three Unicode names stubbed |
+| M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; a library that does not compile stops rhc (`fab265b8c`); M12d merged (`1bffe8545`): a 2010 program imports the 2010 library's thirteen modules |
+| M13. The nine continuing modules | L | L | D24, D26 | the three UnicodePrims merged (`1bffe8545`): Data.Char over the general category and White_Space, Data.Ix at a 15-tuple; M13b, the rows and the 2010 suites, next (L) |
 | M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21 | not started |
 | M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
 | M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | Rune's part merged (`b2edf67b8`): D29's eleven address primitives, the fingerprint moved once, the elaborator's wall with `allowAddress`, the null page, the image refusal, the heap guard; rhc's part (the door's file, CoreInterp, Foreign.*) not started |
@@ -182,7 +182,7 @@ wrong or did not know.
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests came with M7's White_Space (`6bae2d69e`) |
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | M19a merged (`b62319389`): LambdaCase, TupleSections, BlockArguments, ParallelListComp, PostfixOperators, NamedFieldPuns, ImportQualifiedPost and GADTSyntax for the Report's constructors, with the No forms of records and data type contexts; 98's bytes held. M19-main (Z) next, with D43 (`main`'s type before Rule 2, the owner's of 2026-12-07); the types group (M19a2), NoImplicitPrelude (M19b) and the record names (M19c) after M22a, M5 and M30 |
 | M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b's oracle side merged (the 91 admitted candidates judged by GHC under rhc's macros); rhc's switch after M5 (O) |
-| M21. Deriving | X | L | D35, D37 | in progress (T): the T0 names |
+| M21. Deriving | X | L | D35, D37 | M21a merged (`eb156cfdb`): StandaloneDeriving, DeriveFunctor, DerivingStrategies, DeriveAnyClass and EmptyDataDeriving; GND, DerivingVia and DefaultSignatures after M22 |
 | M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b, A+ and the T1 names, measured and gating (H2); OverloadedStrings is M22c |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | not started |
 | M24. T3 | X | M to L | D34, D9, D36 | not started |
@@ -211,6 +211,13 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   change fails their tests until they are built by hand. And M3's snapshot read a stored unit file whose fingerprint
   alone moved as `entries`, which D29 may not move; V's `9b228ffb2` reads it as `fingerprint`. D29's AGENTS.md rule,
   that no library's build file takes `allowAddress`, is the owner's to write (`docs/ffi/addresses.md`).
+- **GND through a boxed newtype** (M21b's plan, T): Core to Mid boxes a newtype given fewer arguments than its
+  parameters (`BoxT`), which is GND's main use (`newtype App a = App (ReaderT Env IO a) deriving Monad`), so D37's
+  whole-dictionary Cast through it is not the identity at run time. The lead's ruling: such newtypes' boxes made
+  transparent (the Mid type keeps its name, its values the field's through `unsafe_cast`), recorded per unit in the
+  interface, 98 untouched, once a check shows `unsafe_cast` between a datatype and its field's representation sound on
+  both VMs, the JIT and the collector; rebuilding the dictionary method by method cannot follow the newtype under
+  another type constructor, and refusing GND through a box would lose mtl's use (the owner's, if the check fails).
 - **D41's estimate is low** (M13b, L): without a 2010 snapshot every compile reads the 2010 library, 2.6 s at least
   and 5.0 s the median, and M13b's 203 programs alone came to 2,987 s against D41's 2,259 s for the whole clause tier.
   The lead put hs2010's stack compile and typecheck jobs nightly (both compile again what the register way compiles),

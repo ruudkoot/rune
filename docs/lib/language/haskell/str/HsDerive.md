@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_DERIVE`](../sig/HS_DERIVE.md) |
 | Status | required |
-| Members | 2 |
+| Members | 3 |
 | Tests | not listed |
 | Source | [lib/language/haskell/derive.sml](../../../../../lib/language/haskell/derive.sml) |
 
@@ -22,7 +22,8 @@ What each means is on [`HS_DERIVE`](../sig/HS_DERIVE.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`constr`](../sig/HS_DERIVE.md#type-constr) | `{arity : int, fields : HsAst.name list, fixity : HsAst.fixity * int, isInfix : bool, name : HsAst.name}` |
+| type | [`constr`](../sig/HS_DERIVE.md#type-constr) | `{arity : int, fields : HsAst.name list, fixity : HsAst.fixity * int, isInfix : bool, name : HsAst.name, shapes : shape list}` |
+| datatype | [`shape`](../sig/HS_DERIVE.md#type-shape) | `Other` &#124; `Last` &#124; `Apply` &#124; `Tuple` &#124; `Result` |
 | val | [`methods`](../sig/HS_DERIVE.md#val-methods) | `{cls : string, constrs : constr list, entity : string * string -> string option, file : string} -> HsAst.decl list option` |
 
 ---
