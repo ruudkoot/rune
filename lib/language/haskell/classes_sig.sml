@@ -6,21 +6,36 @@
    Area: Languages *)
 signature HS_CLASSES =
 sig
-  (* A class: its key, its direct superclasses, its methods' keys, in
-     order, the kind of its variable, and the methods it gives a default.
+  (* A class: its key, its direct superclasses' assertions, its methods'
+     keys, in order, the kinds of its parameters, and the methods it gives
+     a default.
 
-     The defaults are keys, in the methods' order: what an instance of
-     another module that leaves a method out is made of (4.3.2), so that
-     a default given or taken away moves the class's fingerprint. *)
-  type class = {key : string, supers : string list, methods : string list, kind : HsTypes.kind, defaults : string list}
+     A class of Haskell 98 has one parameter, and each of its superclasses'
+     assertions is at it. The assertions are over the parameters, `TGen 0`
+     to `TGen (n - 1)`. The defaults are keys, in the methods' order: what
+     an instance of another module that leaves a method out is made of
+     (4.3.2), so that a default given or taken away moves the class's
+     fingerprint. *)
+  type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,
+                defaults : string list}
 
-  (* An instance `C (T a1 ... an)`: its identity, class, type constructor
-     and the number of its head's variables.
+  (* An instance `C t1 ... tn`: its identity, class, type constructor,
+     number of variables, and head over `TGen 0` to `TGen (vars - 1)`.
 
-     With them, its context over `TGen 0` to `TGen (n - 1)`, whether it is
-     derived, and the module that declares it. *)
-  type instance = {id : string, cls : string, tycon : string, vars : int, ctx : HsTypes.pred list,
-                   derived : bool, home : string}
+     With them, its context over the same variables, whether it is
+     derived, and the module that declares it. The type constructor is
+     that of a head of Haskell 98's shape, `C (T a1 ... ak)`, by which
+     `findInstance` finds it; "" for a head of another shape. *)
+  type instance = {id : string, cls : string, tycon : string, vars : int, head : HsTypes.ty list,
+                   ctx : HsTypes.pred list, derived : bool, home : string}
+
+  (* `simpleHead (tycon, vars)` is the head of Haskell 98's shape at
+     `tycon`, of `vars` variables: `[T a1 ... ak]`. *)
+  val simpleHead : string * int -> HsTypes.ty list
+
+  (* `superNames c` is the classes of `c`'s superclasses' assertions, in
+     order. *)
+  val superNames : class -> string list
 
   (* The classes and instances of a program. *)
   type env
@@ -75,10 +90,11 @@ sig
   (* `superPath (env, c, s)` is the classes from `c` to its superclass `s`,
      `c` first and `s` last.
 
-     Each is the direct superclass of the one before; NONE where `s` is no
-     superclass of `c`. *)
+     Each is the direct superclass of the one before, by the classes of its
+     assertions (`superNames`); NONE where `s` is no superclass of `c`. *)
   val superPath : env * string * string -> string list option
 
-  (* `superclasses (env, c)` is every superclass of `c`, through. *)
+  (* `superclasses (env, c)` is every superclass of `c`, through, by the
+     classes of their assertions. *)
   val superclasses : env * string -> string list
 end

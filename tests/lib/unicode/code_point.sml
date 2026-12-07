@@ -12,6 +12,10 @@
      13 and 14 of UnicodeData.txt give them, an empty titlecase being the
      uppercase (UAX #44, 5.3) and an empty field the code point itself;
    - the laws of the signature, for every code point;
+   - for every code point, isWhiteSpace as UnicodeData.txt's categories
+     give White_Space at 18.0.0: the separators Zs, Zl and Zp, and the
+     controls U+0009 to U+000D and U+0085. The table is made from
+     PropList.txt, so the two files check each other;
    - integers that are no code points.
    Run from the top of the tree. *)
 structure CodePointTest =
@@ -203,8 +207,17 @@ struct
       Expect.that ("Unassigned", List.all (fn n => C.category n = C.Unassigned) ns);
       Expect.that ("toUpper of itself", List.all (fn n => C.toUpper n = n) ns);
       Expect.that ("toLower of itself", List.all (fn n => C.toLower n = n) ns);
-      Expect.that ("toTitle of itself", List.all (fn n => C.toTitle n = n) ns)
+      Expect.that ("toTitle of itself", List.all (fn n => C.toTitle n = n) ns);
+      Expect.that ("not white space", List.all (fn n => not (C.isWhiteSpace n)) ns)
     end
+
+  (* White_Space at 18.0.0, by the categories of UnicodeData.txt *)
+  fun white c =
+    case categoryOf c of
+      C.SpaceSeparator => true
+    | C.LineSeparator => true
+    | C.ParagraphSeparator => true
+    | _ => (c >= 0x9 andalso c <= 0xD) orelse c = 0x85
 
   val tests =
     Test.describe "unicode/code-point"
@@ -219,6 +232,7 @@ struct
          andalso C.toUpper (C.toUpper c) = C.toUpper c
          andalso C.toLower (C.toLower c) = C.toLower c
          andalso C.toUpper (C.toTitle c) = C.toUpper c)),
+       Test.it "white space" (everyCodePoint ("isWhiteSpace", fn c => C.isWhiteSpace c = white c)),
        Test.it "beyond" beyond]
 end
 

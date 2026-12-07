@@ -39,6 +39,7 @@
 - `Pragma` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-pragma)
 - `PRec` (con): [HS_AST](../sig/HS_AST.md#con-prec)
 - `pred` (type): [HS_TYPES](../sig/HS_TYPES.md#type-pred)
+- `predMetas` (val): [HS_TYPES](../sig/HS_TYPES.md#val-predmetas)
 - `predTy` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-predty)
 - `prelude` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-prelude)
 - `prepare` (val): [HS_DESUGAR](../sig/HS_DESUGAR.md#val-prepare)

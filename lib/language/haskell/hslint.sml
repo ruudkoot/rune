@@ -97,24 +97,28 @@ struct
                                if not (mine (#qual id)) then acc
                                else {module = #qual id, name = #name id, kind = T.showKind kind} :: acc)
             [] (!HsLintClasses.classes)
-      fun instanceText (c, h, context) =
+      fun instanceText (head, context) =
         (case T.sortStrings (List.map T.showPred context) of
            [] => ""
          | [p] => p ^ " => "
          | ps => "(" ^ String.concatWith ", " ps ^ ") => ")
-        ^ T.showPred (T.IsIn (c, h))
-      fun takes ({head = T.IsIn (_, h), derived, ...} : HsLintClasses.inst) =
-        derived andalso (case T.spine h of (T.TCon {id = {qual, ...}, ...}, _) => qual <> "" andalso mine qual | _ => false)
+        ^ T.showPred head
+      (* the module of the type constructor of an instance's head of one
+         argument *)
+      fun headModule (T.IsIn (_, [h])) = (case T.spine h of (T.TCon {id = {qual, ...}, ...}, _) => SOME qual | _ => NONE)
+        | headModule _ = NONE
+      fun takes ({head, derived, ...} : HsLintClasses.inst) =
+        derived andalso (case headModule head of SOME qual => qual <> "" andalso mine qual | NONE => false)
       val derived =
         HsStringMap.foldl
           (fn (_, is, acc) =>
              List.mapPartial
-               (fn {head = T.IsIn (c, h), context, derived = true, ...} : HsLintClasses.inst =>
-                     (case T.spine h of
-                        (T.TCon {id = {qual, ...}, ...}, _) =>
+               (fn {head, context, derived = true, ...} : HsLintClasses.inst =>
+                     (case headModule head of
+                        SOME qual =>
                           if qual = "" orelse not (mine qual) then NONE
-                          else SOME {module = qual, instance = instanceText (c, h, context)}
-                      | _ => NONE)
+                          else SOME {module = qual, instance = instanceText (head, context)}
+                      | NONE => NONE)
                  | _ => NONE)
                is @ acc)
           [] (case own of NONE => !HsLintClasses.insts | SOME _ => HsLintClasses.addedBy takes)

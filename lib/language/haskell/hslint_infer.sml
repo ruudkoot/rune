@@ -235,8 +235,8 @@ struct
 
   fun tiLit (A.Lit (_, l)) =
     case l of
-      A.LInt _ => let val a = T.newTVar T.Star in push [T.IsIn (cls "Num", a)]; a end
-    | A.LFloat _ => let val a = T.newTVar T.Star in push [T.IsIn (cls "Fractional", a)]; a end
+      A.LInt _ => let val a = T.newTVar T.Star in push [T.IsIn (cls "Num", [a])]; a end
+    | A.LFloat _ => let val a = T.newTVar T.Star in push [T.IsIn (cls "Fractional", [a])]; a end
     | A.LChar _ => tChar ()
     | A.LString _ => T.list (tChar ())
 
@@ -289,7 +289,7 @@ struct
     | A.PAs (n, p) => let val (bs, t) = tiPat p in ((key n, t) :: bs, t) end
     | A.PLazy p => tiPat p
     | A.PNPlusK (n, _) =>
-        let val a = T.newTVar T.Star in push [T.IsIn (cls "Integral", a)]; ([(key n, a)], a) end
+        let val a = T.newTVar T.Star in push [T.IsIn (cls "Integral", [a])]; ([(key n, a)], a) end
     | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => conPat (span, c, [l, r])
     | _ => refuse (span, "hslint: a pattern of a form it does not know")
 
@@ -475,7 +475,7 @@ struct
           unify (span, "an operator's operands", top, T.fn_ (tl, T.fn_ (tr, res))); res
         end
     | A.ESeq [A.ENeg, A.EA e] =>
-        let val t = tiExp env e in push [T.IsIn (cls "Num", t)]; t end
+        let val t = tiExp env e in push [T.IsIn (cls "Num", [t])]; t end
     | A.ESeq _ => refuse (span, "hslint: a sequence of operators fixity did not resolve")
     | A.ELam (ps, b) =>
         let
@@ -525,7 +525,7 @@ struct
           and monadicIn (env, e, ta, rest) =
             let
               val m = T.newTVar (T.KFun (T.Star, T.Star))
-              val () = push [T.IsIn (cls "Monad", m)]
+              val () = push [T.IsIn (cls "Monad", [m])]
               val () = unify (A.spanOfExp e, "a statement of `do` (exp.do.methods)", tiExp env e, T.TAp (m, ta))
               val r = rest ()
             in
@@ -548,7 +548,7 @@ struct
           val () = List.app (fn e => unify (A.spanOfExp e, "a bound of an arithmetic sequence (exp.seq.type)", tiExp env e, a))
                      (List.mapPartial (fn x => x) [t, u])
         in
-          push [T.IsIn (cls "Enum", a)]; T.list a
+          push [T.IsIn (cls "Enum", [a])]; T.list a
         end
     | A.EComp (e, quals) =>
         let
@@ -749,7 +749,7 @@ struct
       defs
 
   (* a defaulted predicate with its variable as the generic `a` *)
-  and generic v (T.IsIn (c, t)) = T.IsIn (c, E.abstract [v] t)
+  and generic v (T.IsIn (c, ts)) = T.IsIn (c, List.map (E.abstract [v]) ts)
 
   (* `tiGroup (env, group, sigs)`: a declaration group, its explicit
      bindings checked after its implicit ones are inferred as one list;
@@ -798,14 +798,16 @@ struct
                 | Pat _ => [])
              expls)
       (* a signed variable of a pattern binding that is not simple: its
-         signature against what the pattern gave it *)
+         signature against what the pattern gave it, the variables that
+         the group left free in it, a restricted group's constrained ones
+         among them, fixed (4.5.5, R19) *)
       val ds3 =
         List.concat
           (List.mapPartial
              (fn (id, sc) =>
                 case List.find (fn (id', _) => T.idEq (id, id')) inferred of
                   SOME (_, inf) =>
-                    SOME (checkExpl (env'', sc, restricted, span, "`" ^ plain id ^ "`",
+                    SOME (checkExpl (extend (env'', [(T.idKey id, inf)]), sc, restricted, span, "`" ^ plain id ^ "`",
                                      fn t => unify (span, "`" ^ plain id ^ "`'s signature", instantiate inf, t)))
                 | NONE => NONE)
              declared)
@@ -869,13 +871,16 @@ struct
         | (T.TAp (f, x), T.TAp (g, y)) => (case matchTy (m, f, g) of SOME m' => matchTy (m', x, y) | NONE => NONE)
         | (T.TCon c, T.TCon d) => if T.idEq (#id c, #id d) then SOME m else NONE
         | _ => NONE
+      fun matchTys (m, [], []) = SOME m
+        | matchTys (m, t :: ts, u :: us) = (case matchTy (m, t, u) of SOME m' => matchTys (m', ts, us) | NONE => NONE)
+        | matchTys _ = NONE
       fun search ([], [], _) = true
-        | search (T.IsIn (c, t) :: rest, qs, m) =
+        | search (T.IsIn (c, ts) :: rest, qs, m) =
             let
               fun try ([], _) = false
-                | try ((q as T.IsIn (d, u)) :: more, prior) =
+                | try ((q as T.IsIn (d, us)) :: more, prior) =
                     (T.idEq (c, d) andalso
-                     (case matchTy (m, t, u) of
+                     (case matchTys (m, ts, us) of
                         SOME m' => search (rest, List.rev prior @ more, m')
                       | NONE => false))
                     orelse try (more, q :: prior)
@@ -915,10 +920,10 @@ struct
       val (ps, t) = T.freshInst scheme
       val h = T.inst ws head
       val () = case ps of
-                 T.IsIn (_, a) :: _ => T.unify (a, h)
+                 p :: _ => T.unify (T.oneArg p, h)
                | [] => ()
       val qual = (List.map (T.instPred ws) context @ List.drop (ps, 1), t)
-      val vs = T.tvsList (t :: List.map (fn T.IsIn (_, u) => u) (#1 qual))
+      val vs = T.tvsList (t :: List.concat (List.map (fn T.IsIn (_, us) => us) (#1 qual)))
     in
       T.quantify (vs, qual)
     end
@@ -1054,8 +1059,8 @@ struct
                         case (case M.find (!C.heads, C.headKey (class, tc)) of
                                 SOME (i as {derived = true, ...}) => SOME i
                               | _ => NONE) of
-                          SOME {head = T.IsIn (_, h), context, arity, ...} =>
-                            instanceMethods (module, class, h, context, arity, decls)
+                          SOME {head, context, arity, ...} =>
+                            instanceMethods (module, class, T.oneArg head, context, arity, decls)
                         | NONE => refuse (span, "a derived instance of `" ^ plain class ^ "` at `" ^ plain tc ^
                                                 "` is made, which no deriving clause asks for")
                       end

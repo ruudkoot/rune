@@ -152,7 +152,8 @@ How a unit is kept, what its usages hold and what its compile costs are in
 | `--dump-iface` | each module's interface: its items' text and fingerprints |
 | `--dump-usages` | what each unit reads of its imports |
 | `--dump-after=STAGE` | what a stage makes: `read`, `desugar` (the program's Core), `coretomid` (Mid's text), `mid`, a pass on Mid, `lower`, `registers` or `stack`, or `all` |
-| `--pass-stats` | the time and size of every stage, on standard error |
+| `--pass-stats` | the time and size of every stage, and of every check at the end (`check corelint`: CoreLint on the program's Core, after `desugar`), on standard error |
+| `--pass-stats=count` | and the instructions each stage and check ran and the bytes it allocated, where the runtime counts them (`runevm` does), as rune's does |
 
 **The language, names and modules.** Each but `--by-interface` is a step
 of the program's setting, which every module of the program starts from
@@ -339,7 +340,10 @@ the Report prints, the Prelude's four modules and `Data.Array`,
 Report's sources give it, and every place where rhc's differs is an entry
 of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it is
 read with, the sources' own and 98's errata; and `provenance.tsv` says where
-the code of each module the Report prints none for comes from.
+the code of each module the Report prints none for comes from. Its modules'
+names are hierarchical, as its language's are (D18): `Data/Ratio.hs` is the
+module `Data.Ratio`, a directory whose name is a `conid` holding the modules
+named by it and a dot, and one of another name, as `pristine/`, none.
 
 ## Where rhc departs from the Report
 
@@ -376,7 +380,14 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
 - An error of the program's is a line `FILE:LINE:COL: error: MESSAGE` on
   standard error, every one the program has, in the order of its modules'
   groups and, in a file, of the source, and status 1. A file that does not
-  lex or parse gives one such line. Errors in the library are not shown.
+  lex or parse gives one such line.
+- A library that does not compile, a module of it missing or a name of it
+  that does not resolve (`--share`'s files, or a descriptor's), is not the
+  program's error: a check or a compile stops before the program is
+  checked, with `rhc: error: the library NAME (DIRS) does not compile, ...`
+  naming its directories and the modules at fault, then each of its errors
+  as `FILE:LINE:COL: error: MESSAGE`, and status 1. `--dump-names` and
+  `--dump-types` print them among their lines (`ERROR`, `LIBRARY-ERROR`).
 - A command line rhc does not take is `rhc: MESSAGE` and `rhc --help says
   what rhc takes`, status 1.
 - A bug of rhc's, a check that refuses what the compile made, is `rhc: lint

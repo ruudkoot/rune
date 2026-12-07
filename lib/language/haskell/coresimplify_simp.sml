@@ -887,10 +887,20 @@ struct
       (* a case on the same variable in the default joins this one: its
          alternatives this one has are not reached there (case merging; the
          repeated tests a match in the Report's order leaves, D34) *)
-      fun heads alts = List.mapPartial (fn AltCon (c, _, _) => SOME (SOME c, NONE) | AltLit (l, _) => SOME (NONE, SOME l) | _ => NONE) alts
-      fun covered (hs, AltCon (c, _, _)) = List.exists (fn (SOME k, _) => k = c | _ => false) hs
-        | covered (hs, AltLit (l, _)) = List.exists (fn (_, SOME m) => m = l | _ => false) hs
-        | covered _ = false
+      (* an alternative's head, by a name that tells constructors and
+         literals apart; the heads of some alternatives, a set *)
+      fun headOf a =
+        case a of
+          AltCon (c, _, _) => SOME ("k" ^ c)
+        | AltLit (LInt i, _) => SOME ("i" ^ IntInf.toString i)
+        | AltLit (LInteger i, _) => SOME ("I" ^ IntInf.toString i)
+        | AltLit (LChar c, _) => SOME ("c" ^ Int.toString c)
+        | AltLit (LDouble d, _) => SOME ("d" ^ d)
+        | AltLit (LFloat f, _) => SOME ("f" ^ f)
+        | AltLit (LStr x, _) => SOME ("s" ^ x)
+        | _ => NONE
+      fun heads alts = List.foldl (fn (a, m) => case headOf a of SOME h => CoreMap.insert (m, h, ()) | NONE => m) CoreMap.empty alts
+      fun covered (hs, a) = case headOf a of SOME h => CoreMap.member (hs, h) | NONE => false
       val merged =
         case (sv, List.rev alts') of
           (SOME x, AltDefault (Case (Atom (Var y), b2, alts2)) :: restRev) =>
@@ -901,7 +911,14 @@ struct
               in List.rev restRev @ List.filter (fn a => not (covered (hs, a))) alts2 end
             else alts'
         | _ => alts'
-      (* a default no constructor reaches goes *)
+      (* a default no constructor reaches goes: where there are as many
+         alternatives as constructors, and each constructor has one *)
+      fun atLeast (_, []) = true
+        | atLeast ([], _ :: _) = false
+        | atLeast (_ :: xs, _ :: ys) = atLeast (xs, ys)
+      fun every (cons, cs) =
+        atLeast (cons, cs)
+        andalso let val given = heads cons in List.all (fn (k, _) => CoreMap.member (given, "k" ^ k)) cs end
       val final =
         case List.partition (fn AltDefault _ => true | _ => false) merged of
           ([_], cons as AltCon (c, _, _) :: _) =>
@@ -909,7 +926,7 @@ struct
                SOME t =>
                  (case CoreMap.find (#datas (!dt), t) of
                     SOME (_, cs) =>
-                      if List.all (fn (k, _) => List.exists (fn AltCon (k', _, _) => k' = k | _ => false) cons) cs
+                      if every (cons, cs)
                          andalso B.tick "dead-default"
                       then cons
                       else merged

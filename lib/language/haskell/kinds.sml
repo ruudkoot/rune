@@ -72,7 +72,7 @@ struct
 
   (* ---- kinds of types ---- *)
 
-  type kenv = {env : env, classKind : string -> T.kind option, vars : T.kind M.map ref}
+  type kenv = {env : env, classKind : string -> T.kind list option, vars : T.kind M.map ref}
 
   fun err (span, msg) = raise HsSource.Error (span, msg)
 
@@ -161,7 +161,9 @@ struct
          case splitAssertion a of
            SOME (c, arg) =>
              (case classKind (keyOf c) of
-                SOME k => checkType kenv (arg, k)
+                SOME [k] => checkType kenv (arg, k)
+              | SOME ks => err (spanOfTy a, "the class `" ^ T.nameOfKey (keyOf c) ^ "` has " ^ Int.toString (length ks) ^
+                                            " parameters, and the assertion gives it 1")
               | NONE => ignore (kindOf kenv arg))
          | NONE => ())
       (assertionsOf ctx)
@@ -203,7 +205,7 @@ struct
   fun contextPreds (env, var) ctx =
     List.mapPartial
       (fn a => case splitAssertion a of
-                 SOME (c, arg) => SOME {cls = keyOf c, ty = convert (env, var) arg}
+                 SOME (c, arg) => SOME {cls = keyOf c, tys = [convert (env, var) arg]}
                | NONE => NONE)
       (assertionsOf ctx)
 
@@ -255,7 +257,7 @@ struct
       val byKey = List.foldl (fn ((k, hd), m) => M.insert (m, k, hd)) M.empty typeDecls
       val groups = HsScc.sccs (List.map #1 typeDecls, fn k => mentions (#2 (valOf (M.find (byKey, k)))))
       val env = ref env
-      val classKinds : T.kind M.map ref = ref M.empty
+      val classKinds : T.kind list M.map ref = ref M.empty
       fun ck key = case M.find (!classKinds, key) of SOME k => SOME k | NONE => classKind key
       fun guard f = f () handle HsSource.Error e => errors := e :: !errors
       fun arrows (ks, r) = List.foldr T.KFun r ks
@@ -278,7 +280,7 @@ struct
           val () =
             List.app
               (fn (k, ps, r, isClass) =>
-                 if isClass then classKinds := M.insert (!classKinds, k, hd ps)
+                 if isClass then classKinds := M.insert (!classKinds, k, ps)
                  else env := M.insert (!env, k, {key = k, kind = arrows (ps, r), params = length ps, synonym = NONE, cons = [],
                                                  newtype = false}))
               provisional
@@ -324,7 +326,7 @@ struct
           val () =
             List.app
               (fn (k, ps, r, isClass) =>
-                 if isClass then classKinds := M.insert (!classKinds, k, T.defaultKind (hd ps))
+                 if isClass then classKinds := M.insert (!classKinds, k, List.map T.defaultKind ps)
                  else
                    let val {params, ...} = valOf (M.find (!env, k))
                    in

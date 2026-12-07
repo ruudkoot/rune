@@ -683,7 +683,8 @@ would have left.
 
 **Types.** Mid is System F (plans/correctness/linting.md, D17, M5): every
 binder says its type, and a polymorphic one the type variables it
-abstracts over; every use of a variable gives the types it is used at, one
+abstracts over, or a forall (*Types another front end makes*, below);
+every use of a variable gives the types it is used at, one
 for each; and every type variable a type names is bound by a binder around
 it -- a `Let`'s scheme over its type and its step, a function's over its
 parameters, result and body, a global's over its definition. A binder
@@ -716,21 +717,39 @@ parameters), and for the lazy arrow `(~>)` (ruling 65), which given both is
 `a susp -> b`, so that a front end whose function types take a suspension
 (rhc's Core) gives it where Haskell's `(->)` is given (`Ty.lazyArrowName`); a
 type variable applied matches a function type at `(~>)` where its argument
-is a suspension, at `(->)` otherwise; and `Forall`, the polymorphic
-type of a field (a dictionary's method; in the text `(forall ['b] 'b ->
-'b)`), which binds its own variables. A forall is the same type as one that
-differs from it only in the names it binds (`Ty.equal`), and a
+is a suspension, at `(->)` otherwise; and `Forall`, a polymorphic type (in
+the text `(forall ['b] 'b -> 'b)`), which binds its own variables: the
+type of a field (a dictionary's method) and, Mid's types being of rank N
+(D37 (b) of [plans/language/haskell2010.md](plans/language/haskell2010.md):
+Haskell's `(forall a. a -> a) -> (Int, Bool)`), of a parameter, of a
+`Let`'s binder, of a join point's parameter and of a function's result,
+on either side of an arrow at any depth. A forall is the same type as one
+that differs from it only in the names it binds (`Ty.equal`), and a
 substitution renames them where it would capture one. A variable used, as
 a field (a tuple's component, or the argument of a constructor of one
-field) or as a `Let`'s step at a scheme of its own, at fewer types than
-its binder abstracts over is its binder at its scheme, the first variables
-given: a forall of the rest (at no types, of all; a function `Lift` takes
-out of another is given that one's variables first). So a polymorphic
-function is put in a dictionary and taken out of one, at a scheme, and
-used at the types it is used at. A tuple with a
-polymorphic field stays whole where `Workers`, `flattenJoin` and a lifted
-function would take it apart, since a parameter's type is no forall;
-`Lower` takes an application as `RAny` and a forall as its body.
+field), as a `Let`'s step at a scheme of its own, or where a forall is
+wanted (an argument, a jump's, a result, a `Let`'s step of a forall's
+type), at fewer types than its binder abstracts over is its binder at its
+scheme, the first variables given: a forall of the rest (at no types, of
+all; a function `Lift` takes out of another is given that one's variables
+first). A variable whose type is a forall is used at the forall's types,
+its body at them, or at none, as the polymorphic value it is. So a
+polymorphic function is put in a dictionary and taken out of one, at a
+scheme, given as an argument, and used at the types it is used at; a pass
+that puts what a variable is bound to in its place -- a parameter's
+argument, a `Let`'s atom -- puts it at the types of each use
+(`Mid.instAtom`). **Mid is predicative** (Odersky and Läufer 1996, whose
+inference stays decidable "because we still admit only types and not type
+schemes in the range of substitutions"; Serrano et al. 2020's base system
+instantiates at monotypes alike): a type variable stands for a type with no forall in
+it, so no use is given one, nor a type name or a type variable applied, a
+field's included (no `((forall ['b] 'b -> 'b) * int) list`). So a tuple
+with a polymorphic field is taken apart where `Workers`, `flattenJoin`
+and the function of the top level `specialise` makes of a local function
+take a tuple apart, its field a parameter of the forall's type, and a
+function that captures a variable whose type is a forall is lifted as
+another (`Lift`); `Lower` takes an application as `RAny` and a forall as
+its body: no type is passed.
 
 ### What a `Mid` keeps
 
@@ -749,9 +768,16 @@ function would take it apart, since a parameter's type is no forall;
 * **Type variables in scope** (Mid is System F, above): a type names only
   the type variables of the binders around it, and no binder binds one
   again where it is in scope.
-* **The forms of another front end** (above): a forall is a field's type
-  alone, never a binder's, a parameter's or a step's but a `Let`'s at a
-  scheme, and binds no variable in scope or twice; an application's head
+* **The forms of another front end** (above): a forall is the type of a
+  binder -- a `Let`'s, a parameter's, a join point's -- of a function's
+  result, of a field and of either side of an arrow, never of a global (a
+  polymorphic one is at a scheme), a constructor, a primitive or a payload
+  at its head, and binds no variable in scope or twice; a variable whose
+  type is a forall is used at the forall's types or at none, and one at a
+  scheme at fewer types only where a polymorphic value may be (a field,
+  or where a forall is wanted); no type a use is given, nor one a type
+  name or a type variable applied is given, has a forall in it (Mid is
+  predicative); an application's head
   is a type variable, applied to as many types wherever it is; a type name
   is given no more arguments than its datatype has parameters, and as many
   where it is a value's type -- fewer only where a type is given a type
@@ -1086,7 +1112,8 @@ CoreLint at every level, and its text read back at level 3) and
 `coretomid` (Mid's text), names `--dump-after` takes as it takes Mid's
 passes'. What rhc's Mid has that SML's does not -- suspensions, `Case`
 from every match, a type variable applied and the arrows as type names, a
-forall in a dictionary's field -- is in *Mid* and *Suspensions* above.
+forall in a dictionary's field and, for rank-N types, in a parameter's type
+-- is in *Mid* and *Suspensions* above.
 
 ## Matches
 
@@ -1173,7 +1200,8 @@ does.
   top level. What the group captured it is given instead, as parameters
   before its own, and every call passes it on; what a function of another
   lifted group is given counts as captured. What it is given must abstract
-  over no type variables; the lifted functions abstract over the type
+  over no type variables, though its type may be a forall, which the
+  parameter it is given as then has; the lifted functions abstract over the type
   variables of the functions around them that they name free -- not those
   a scheme or a function inside them binds -- and those of a lifted
   function they call, and every call gives them as themselves. No closure

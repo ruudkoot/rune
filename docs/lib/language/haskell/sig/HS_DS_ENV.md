@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 59 of 59 entries documented |
+| Documentation | 60 of 60 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_env\_sig.sml](../../../../../lib/language/haskell/desugar_env_sig.sml) |
 
@@ -102,6 +102,7 @@ sig
   val <a href="#val-ty">ty</a> : env -&gt; HsTypes.ty -&gt; Core.ty
   val <a href="#val-tygen">tyGen</a> : env * Core.ty list -&gt; HsTypes.ty -&gt; Core.ty
   val <a href="#val-predty">predTy</a> : env -&gt; HsTypes.pred -&gt; Core.ty
+  val <a href="#val-dictty">dictTy</a> : string * Core.ty list -&gt; Core.ty
   val <a href="#val-scheme">scheme</a> : env -&gt; HsEvidence.scheme -&gt; Core.ty * (string * Core.kind) list
   val <a href="#val-genscheme">genScheme</a> : HsTypes.scheme -&gt; Core.ty
   val <a href="#val-ioty">ioTy</a> : Core.ty -&gt; Core.ty
@@ -511,6 +512,15 @@ val predTy : env -> HsTypes.pred -> Core.ty
 ```
 
 `predTy env p` is the type of the dictionaries of the predicate `p`.
+
+### <a name="val-dictty"></a>`dictTy`
+
+```sml
+val dictTy : string * Core.ty list -> Core.ty
+```
+
+`dictTy (cls, tys)` is the type of the dictionaries of the class
+`cls` at the Core types `tys`, one for each of its parameters.
 
 ### <a name="val-scheme"></a>`scheme`
 

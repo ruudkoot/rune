@@ -3,7 +3,8 @@
    the ranges of lib/unicode/code_point_data.sml, whose values are the
    positions of the categories in `categories`; the case mappings by
    ASCII's rule, and above it by a binary search over the runs of the
-   same file. *)
+   same file; White_Space by a binary search over its ranges there
+   (docs/plans/language/haskell2010.md, D26). *)
 
 (* Implements: CODE_POINT *)
 structure CodePoint :> CODE_POINT =
@@ -148,4 +149,22 @@ struct
   fun toTitle c =
     if c < 0x80 then (if c >= 0x61 andalso c <= 0x7A then c - 32 else c)
     else mapping (D.title ()) c
+
+  (* whether c lies in a range of v (pairs lo, hi) *)
+  fun within (v : int vector) c =
+    let
+      fun go (lo, hi) =
+        if lo >= hi then false
+        else
+          let val m = (lo + hi) div 2
+          in
+            if c < Vector.sub (v, 2 * m) then go (lo, m)
+            else if c > Vector.sub (v, 2 * m + 1) then go (m + 1, hi)
+            else true
+          end
+    in
+      go (0, Vector.length v div 2)
+    end
+
+  fun isWhiteSpace c = within (D.whiteSpace ()) c
 end

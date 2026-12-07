@@ -78,7 +78,7 @@ struct
     | H.TGen i => T.TGen i
     | H.TMeta m => (case !m of H.Link t' => conv t' | H.Free {id, ...} => rigid ("?" ^ Int.toString id))
 
-  fun convPred ({cls, ty} : H.pred) = T.IsIn (idOfKey cls, conv ty)
+  fun convPred ({cls, tys} : H.pred) = T.IsIn (idOfKey cls, List.map conv tys)
 
   (* the checker's type with a scheme's named variables replaced *)
   fun substNamed (vars : string list, tys : H.ty list) (t : H.ty) : H.ty =
@@ -387,7 +387,7 @@ struct
       val paramOf = fn p => List.find (fn (q, _) => q = p) (!params)
 
       (* `proves (span, d, p)`: the dictionary `d` proves the predicate `p` *)
-      fun proves (span, d, p as T.IsIn (c, t)) =
+      fun proves (span, d, p as T.IsIn (c, ts)) =
         case d of
           V.DParam n =>
             let val n = if faulty "dict var" then "dFault" else n
@@ -407,7 +407,7 @@ struct
               val (cls, tc) = case CharVector.findi (fn (_, ch) => ch = #"@") inst of
                                 SOME (i, _) => (idOfKey (String.substring (inst, 0, i)), idOfKey (String.extract (inst, i + 1, NONE)))
                               | NONE => (idOfKey inst, idOfKey "")
-              val (h, targs) = T.spine t
+              val (h, targs) = case ts of [t] => T.spine t | _ => (T.TGen ~1, [])
               val wanted = case h of T.TCon {id, ...} => SOME id | _ => NONE
               val () =
                 if T.idEq (cls, c) andalso (case wanted of SOME w => T.idEq (w, tc) | NONE => false) then ()
@@ -441,7 +441,7 @@ struct
                 breach (span, "dict super", "a dictionary of " ^ #name sup ^ " is given where " ^ T.showPred p ^ " is wanted")
               else if not (List.exists (fn s => T.idEq (s, sup)) (C.supers sub)) then
                 breach (span, "dict super", #name sup ^ " is no direct superclass of " ^ #name sub ^ " (a superclass path)")
-              else proves (span, dict, T.IsIn (sub, t))
+              else proves (span, dict, T.IsIn (sub, ts))
             end
 
       (* the context a use instantiates *)
@@ -451,14 +451,14 @@ struct
             SOME b =>
               (case recordsAt ("bind", b) of
                  V.Binding {scheme = {vars, ctx, ...}, ...} :: _ =>
-                   SOME (List.map (fn {cls, ty} => convPred {cls = cls, ty = substNamed (vars, tys) ty}) ctx)
+                   SOME (List.map (convPred o H.mapPred (substNamed (vars, tys))) ctx)
                | V.Mono _ :: _ => SOME []
                | _ => NONE)
           | NONE => NONE
         else if #qual q = "" then SOME []
         else
           case HsInfer.valueScheme (env, HsModules.key {space = HsModules.Value, home = #qual q, name = #name q}) of
-            SOME {ctx, ...} => SOME (List.map (fn {cls, ty} => convPred {cls = cls, ty = H.substGen (tys, ty)}) ctx)
+            SOME {ctx, ...} => SOME (List.map (convPred o H.mapPred (fn t => H.substGen (tys, t))) ctx)
           | NONE => NONE
 
 
@@ -505,7 +505,7 @@ struct
                      in
                        if null classes orelse (List.all (fn c => member (c, classes)) got
                                                andalso List.all (fn c => member (c, got)) classes)
-                       then List.app (fn (c, d) => proves (span, d, T.IsIn (idOfKey c, conv ty))) dicts
+                       then List.app (fn (c, d) => proves (span, d, T.IsIn (idOfKey c, [conv ty]))) dicts
                        else breach (span, "dict tuple", "the " ^ k ^ " is given dictionaries of " ^
                                                         String.concatWith ", " got ^ ", and its translation names " ^
                                                         String.concatWith ", " classes)
@@ -534,11 +534,11 @@ struct
                          ListPair.app
                            (fn (d, s) =>
                               case classOf d of
-                                SOME c => if T.idEq (c, s) then proves (span, d, T.IsIn (s, head))
+                                SOME c => if T.idEq (c, s) then proves (span, d, T.IsIn (s, [head]))
                                           else breach (span, "super", "the instance " ^ #name cls ^ " " ^ #name tc ^
                                                                       " has a dictionary of " ^ #name c ^ " in the place of " ^
                                                                       #name s ^ "'s (a superclass path wrong)")
-                              | NONE => proves (span, d, T.IsIn (s, head)))
+                              | NONE => proves (span, d, T.IsIn (s, [head])))
                            (supers, wantedSupers)
                      end
                  | ("default", V.Defaulted {module_, ...}) =>
