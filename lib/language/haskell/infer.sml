@@ -1820,9 +1820,9 @@ struct
      whose entity is `entity`, and its variable bound at that type, as a
      signature binds it: an argument a basic foreign type, or a newtype of
      a marshallable type whose constructor is in scope in `h`; a result
-     also `()`, and `IO` of either; a `dynamic` import's first argument and
-     a `wrapper`'s result's a function pointer (8.5.1), an `&` import's
-     type a pointer. The basic types are HsForeign's: the Prelude's `Char`,
+     also `()`, and `IO` of either; a `dynamic` import of the type `FunPtr
+     ft -> ft` and a `wrapper` of `ft -> IO (FunPtr ft)`, `ft` a foreign
+     function's type (8.5.1), an `&` import's type a pointer. The basic types are HsForeign's: the Prelude's `Char`,
      `Int`, `Double`, `Float` and `Bool`, and the library's `Ptr`, `FunPtr`,
      `IntN` and `WordN`. *)
   fun foreignImport (h, span, entity : HsForeign.entity, var : A.name, t : A.ty) =
@@ -1889,25 +1889,35 @@ struct
       fun pointer (what, t) =
         case view (t, false, false) of
           Basic HsForeign.Pointer => ()
-        | Basic _ => err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", where 8.5.1 has a pointer")
-        | v => refused (what, t, v, "type")
+        | v as Hidden _ => refused (what, t, v, "type")
+        | _ => err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", where 8.5.1 has `Ptr a` or " ^
+                          "`FunPtr a`")
+      (* `FunPtr a`'s `a` *)
+      fun funPtrArg t =
+        case T.spine (T.repr t) of
+          (T.TCon k, [a]) => if basicKey k = SOME HsForeign.Pointer andalso T.nameOfKey k = "FunPtr" then SOME a else NONE
+        | _ => NONE
+      fun sameTy (a, b) =
+        case (T.repr a, T.repr b) of
+          (T.TCon x, T.TCon y) => x = y
+        | (T.TAp (f, x), T.TAp (g, y)) => sameTy (f, g) andalso sameTy (x, y)
+        | (T.TGen i, T.TGen j) => i = j
+        | _ => false
+      (* `ft` where `t` is `FunPtr ft` *)
+      fun pointsTo (t, ft) = case funPtrArg t of SOME a => sameTy (a, ft) | NONE => false
       val ty = #ty s
       val () =
-        case entity of
-          HsForeign.Static {address = true, ...} => pointer ("address (`&`)", ty)
-        | HsForeign.Static _ => function ty
-        | HsForeign.Dynamic =>
-            (case arrows ty of
-               (fp :: rest, r) => (pointer ("dynamic import's function pointer", fp); List.app argument rest; result r)
-             | _ => err (span, "a dynamic import of the type " ^ T.show ty ^ ", where 8.5.1 has `FunPtr ft -> ft`"))
-        | HsForeign.Wrapper =>
-            (case arrows ty of
-               ([ft], r) =>
-                 (function ft;
-                  case ioArg r of
-                    SOME p => pointer ("wrapper's result", p)
-                  | NONE => err (span, "a wrapper of the type " ^ T.show ty ^ ", where 8.5.1 has `ft -> IO (FunPtr ft)`"))
-             | _ => err (span, "a wrapper of the type " ^ T.show ty ^ ", where 8.5.1 has `ft -> IO (FunPtr ft)`"))
+        case (entity, T.spine (T.repr ty)) of
+          (HsForeign.Static {address = true, ...}, _) => pointer ("address (`&`)", ty)
+        | (HsForeign.Static _, _) => function ty
+        | (HsForeign.Dynamic, (T.TCon k, [fp, ft])) =>
+            if k = T.arrowCon andalso pointsTo (fp, ft) then function ft
+            else err (span, "a dynamic import of the type " ^ T.show ty ^ ", where 8.5.1 has `FunPtr ft -> ft`")
+        | (HsForeign.Dynamic, _) => err (span, "a dynamic import of the type " ^ T.show ty ^ ", where 8.5.1 has `FunPtr ft -> ft`")
+        | (HsForeign.Wrapper, (T.TCon k, [ft, r])) =>
+            if k = T.arrowCon andalso (case ioArg r of SOME p => pointsTo (p, ft) | NONE => false) then function ft
+            else err (span, "a wrapper of the type " ^ T.show ty ^ ", where 8.5.1 has `ft -> IO (FunPtr ft)`")
+        | (HsForeign.Wrapper, _) => err (span, "a wrapper of the type " ^ T.show ty ^ ", where 8.5.1 has `ft -> IO (FunPtr ft)`")
       val rigids = skolemise names
     in
       unitValues := M.insert (!unitValues, nameKey var, Poly s);

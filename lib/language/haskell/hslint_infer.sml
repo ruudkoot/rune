@@ -937,8 +937,9 @@ struct
      variable bound at that type, as a signature binds it: an argument a
      basic foreign type or a newtype of a marshallable type, unfolded by
      this environment's newtypes; a result also `()`, and `IO` of either; a
-     `dynamic` import's first argument and a `wrapper`'s result a function
-     pointer (8.5.1), an `&` import's type a pointer. The basic types are
+     `dynamic` import of the type `FunPtr ft -> ft` and a `wrapper` of `ft
+     -> IO (FunPtr ft)`, `ft` a foreign function's type (8.5.1), an `&`
+     import's type a pointer. The basic types are
      HsForeign's. That a newtype's constructor is in scope is the
      checker's, which has the renamer's scopes. *)
   fun foreignImport (mid : string, span : HsSource.span, entity : HsForeign.entity, var : A.name, t : A.ty) =
@@ -988,24 +989,32 @@ struct
         case view (t, false, false) of
           SOME (SOME HsForeign.Pointer) => ()
         | _ => refuseWith (span, fn () => "a foreign declaration's " ^ what ^ " of the type " ^ T.showTy t ^
-                                          ", where 8.5.1 has a pointer (ffi.marshal)")
+                                          ", where 8.5.1 has `Ptr a` or `FunPtr a` (ffi.marshal)")
       fun shape what = refuseWith (span, fn () => "a " ^ what ^ " of the type " ^ T.showTy ty ^ " (ffi.marshal)")
+      fun funPtrArg t =
+        case T.spine (T.prune t) of
+          (T.TCon {id, ...}, [a]) => if basicOf id = SOME HsForeign.Pointer andalso #name id = "FunPtr" then SOME a else NONE
+        | _ => NONE
+      fun sameTy (a, b) =
+        case (T.prune a, T.prune b) of
+          (T.TCon {id = x, ...}, T.TCon {id = y, ...}) => T.idEq (x, y)
+        | (T.TAp (f, x), T.TAp (g, y)) => sameTy (f, g) andalso sameTy (x, y)
+        | (T.TGen i, T.TGen j) => i = j
+        | _ => false
+      fun pointsTo (t, ft) = case funPtrArg t of SOME a => sameTy (a, ft) | NONE => false
+      fun isArrow id = T.idEq (id, {qual = "", name = "(->)"})
       val () =
-        case entity of
-          HsForeign.Static {address = true, ...} => pointer ("address (`&`)", ty)
-        | HsForeign.Static _ => function ty
-        | HsForeign.Dynamic =>
-            (case arrows ty of
-               (fp :: rest, r) => (pointer ("dynamic import's function pointer", fp); List.app argument rest; result r)
-             | _ => shape "dynamic import, where 8.5.1 has `FunPtr ft -> ft`,")
-        | HsForeign.Wrapper =>
-            (case arrows ty of
-               ([ft], r) =>
-                 (function ft;
-                  case ioArg r of
-                    SOME p => pointer ("wrapper's result", p)
-                  | NONE => shape "wrapper, where 8.5.1 has `ft -> IO (FunPtr ft)`,")
-             | _ => shape "wrapper, where 8.5.1 has `ft -> IO (FunPtr ft)`,")
+        case (entity, T.spine (T.prune ty)) of
+          (HsForeign.Static {address = true, ...}, _) => pointer ("address (`&`)", ty)
+        | (HsForeign.Static _, _) => function ty
+        | (HsForeign.Dynamic, (T.TCon {id, ...}, [fp, ft])) =>
+            if isArrow id andalso pointsTo (fp, ft) then function ft
+            else shape "dynamic import, where 8.5.1 has `FunPtr ft -> ft`,"
+        | (HsForeign.Dynamic, _) => shape "dynamic import, where 8.5.1 has `FunPtr ft -> ft`,"
+        | (HsForeign.Wrapper, (T.TCon {id, ...}, [ft, r])) =>
+            if isArrow id andalso (case ioArg r of SOME p => pointsTo (p, ft) | NONE => false) then function ft
+            else shape "wrapper, where 8.5.1 has `ft -> IO (FunPtr ft)`,"
+        | (HsForeign.Wrapper, _) => shape "wrapper, where 8.5.1 has `ft -> IO (FunPtr ft)`,"
     in
       tops := M.insert (!tops, key var, sc);
       bindings := !bindings @ [{module = mid, id = nameOf var, scheme = sc, signed = true, restricted = false, span = span}]

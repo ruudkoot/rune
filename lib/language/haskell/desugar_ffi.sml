@@ -242,7 +242,7 @@ struct
           go ("" :: !libraries, w)
         end
       (* a value of the top level, an identity made once *)
-      val cafName = name ^ "%ffi"
+      val cafName = "%ffi:" ^ name
       fun caf (make : string * (string * string -> exp) -> exp) =
         let val w = C.fresh "fw"
         in (cafName, TCon "Int", bind (prim ("real_world", []), w, make (w, fn (_, i) => Atom (Var i)))) end

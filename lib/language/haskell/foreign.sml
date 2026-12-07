@@ -90,6 +90,21 @@ struct
             | r => r
       end
 
+  (* the entity's string by its code points, refused as it is written
+     where one is past ASCII; the parser makes no other literal there *)
+  fun ofDecl {export, callconv = HsAst.Name (_, {name = convention, ...}), entity, var = HsAst.Name (_, {name = var, ...})} =
+    let
+      fun go text = read {export = export, convention = convention, entity = text, var = var}
+    in
+      case entity of
+        SOME (HsAst.Lit (_, HsAst.LString (cs, written))) =>
+          if List.exists (fn c => c > 127) cs then
+            Refused ("the entity " ^ written ^ ", which is not ASCII, where a C identifier and a header's name are (8.5.1)")
+          else go (SOME (String.implode (List.map Char.chr cs)))
+      | SOME _ => Refused "a foreign declaration's entity is a string (8.5)"
+      | NONE => go NONE
+    end
+
   fun code (Integral {code, ...}) = code
     | code (Floating c) = c
     | code Character = 6

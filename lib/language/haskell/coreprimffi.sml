@@ -215,22 +215,34 @@ struct
     end
 
   (* nine bytes: a type code and the eight of an Int, little-endian, the
-     sign extended *)
+     sign extended; where its upper half is all zeros or all ones, as
+     every value of a type of 32 bits or fewer has it, the storage is made
+     filled with that byte and the lower four written alone *)
   val encInt =
     let
-      fun byte k =
-        (if k = 0 then [("vfeM0", "int", prim ("int_andb", ["vfeN", "255"], int2))]
-         else [("vfeS" ^ i k, "int", prim ("int_asr", ["vfeN", i (8 * k)], int2)),
-               ("vfeM" ^ i k, "int", prim ("int_andb", ["vfeS" ^ i k, "255"], int2))])
-        @ [("vfeH" ^ i k, "char", prim ("int_to_char", ["vfeM" ^ i k], "int -> char")),
-           ("vfeU" ^ i k, "unit", prim ("bytes_update", ["vfeB", i (k + 1), "vfeH" ^ i k], "(bytearray * int * char) -> unit"))]
+      (* the storage filled with `fill`, the code and the lower `count`
+         bytes of the Int written, its variables named with `x` *)
+      fun bytes (x, fill, count) =
+        let
+          fun byte k =
+            (if k = 0 then [("vfeM" ^ x ^ "0", "int", prim ("int_andb", ["vfeN", "255"], int2))]
+             else [("vfeS" ^ x ^ i k, "int", prim ("int_asr", ["vfeN", i (8 * k)], int2)),
+                   ("vfeM" ^ x ^ i k, "int", prim ("int_andb", ["vfeS" ^ x ^ i k, "255"], int2))])
+            @ [("vfeH" ^ x ^ i k, "char", prim ("int_to_char", ["vfeM" ^ x ^ i k], "int -> char")),
+               ("vfeU" ^ x ^ i k, "unit", prim ("bytes_update", ["vfeB" ^ x, i (k + 1), "vfeH" ^ x ^ i k],
+                                               "(bytearray * int * char) -> unit"))]
+        in
+          lets ([("vfeB" ^ x, "bytearray", prim ("bytes_new", ["9", fill], "(int * int) -> bytearray")),
+                 ("vfeK" ^ x, "char", prim ("int_to_char", ["vfeC"], "int -> char")),
+                 ("vfeU" ^ x, "unit", prim ("bytes_update", ["vfeB" ^ x, "0", "vfeK" ^ x], "(bytearray * int * char) -> unit"))]
+                @ List.concat (List.tabulate (count, byte)),
+                "(return " ^ prim ("bytes_extract", ["vfeB" ^ x, "0", "9"], "(bytearray * int * int) -> string") ^ ")")
+        end
+      fun eq (v, a, b) = (v, "bool", prim ("poly_eq", [a, b], "(int * int) -> bool"))
     in
       fnText ("gffEncInt", [("vfeC", "int"), ("vfeN", "int")], "string", "ffi_enc_int",
-              lets ([("vfeB", "bytearray", prim ("bytes_new", ["9", "0"], "(int * int) -> bytearray")),
-                     ("vfeK", "char", prim ("int_to_char", ["vfeC"], "int -> char")),
-                     ("vfeU", "unit", prim ("bytes_update", ["vfeB", "0", "vfeK"], "(bytearray * int * char) -> unit"))]
-                    @ List.concat (List.tabulate (8, byte)),
-                    "(return " ^ prim ("bytes_extract", ["vfeB", "0", "9"], "(bytearray * int * int) -> string") ^ ")"))
+              lets ([("vfeT", "int", prim ("int_asr", ["vfeN", "32"], int2)), eq ("vfeZ", "vfeT", "0"), eq ("vfeO", "vfeT", "~1")],
+                    "(if vfeZ " ^ bytes ("z", "0", 4) ^ " (if vfeO " ^ bytes ("o", "255", 4) ^ " " ^ bytes ("", "0", 8) ^ "))"))
     end
 
   (* nine bytes: a type code and the eight of a Double's bits *)
@@ -320,11 +332,30 @@ struct
                    ^ lets ([("vfnK", "bool", "(select 0 vfnR)")],
                            "(if vfnK (return vfnR) " ^ lets ([("vfnT", "string", "(select 3 vfnR)")], raising ("vfnY", "vfnT")) ^ ")")
                    ^ "))")),
+     (* an integer result's eight bytes; where the upper four are all
+        zeros or all ones, as a result of 32 bits or fewer has them, the
+        lower four alone read *)
      fnText ("gffCall", [("vfcC", "int"), ("vfcA", "string")], "int", "ffi_call",
              lets ([("vfcR", RT, app ("gffInvoke", ["vfcC", "vfcA"])), ("vfcB", "string", "(select 2 vfcR)"),
                     ("vfcN", "int", prim ("string_size", ["vfcB"], "string -> int")),
                     ("vfcQ", "bool", prim ("poly_eq", ["vfcN", "8"], "(int * int) -> bool"))],
-                   "(if vfcQ (return " ^ app ("gffIntAt", ["vfcB", "0"]) ^ ") "
+                   "(if vfcQ "
+                   ^ lets ([("vfcH", "string", prim ("string_extract", ["vfcB", "4", "4"], "(string * int * int) -> string")),
+                            ("vfcZ", "bool", prim ("string_eq", ["vfcH", "\"\\000\\000\\000\\000\""], "(string * string) -> bool"))]
+                           @ List.concat
+                               (List.tabulate (4, fn k =>
+                                  [("vfcC" ^ i k, "char", prim ("string_sub", ["vfcB", i k], "(string * int) -> char")),
+                                   ("vfcD" ^ i k, "int", prim ("char_ord", ["vfcC" ^ i k], "char -> int"))]
+                                  @ (if k = 0 then []
+                                     else [("vfcM" ^ i k, "int", prim ("int_lsl", ["vfcD" ^ i k, i (8 * k)], int2)),
+                                           ("vfcL" ^ i k, "int", prim ("int_orb", [if k = 1 then "vfcD0" else "vfcL" ^ i (k - 1),
+                                                                                  "vfcM" ^ i k], int2))]))),
+                           "(if vfcZ (return vfcL3) "
+                           ^ lets ([("vfcO", "bool", prim ("string_eq", ["vfcH", "\"\\255\\255\\255\\255\""], "(string * string) -> bool"))],
+                                   "(if vfcO (return " ^ prim ("int_sub", ["vfcL3", "4294967296"], int2) ^ ") (return "
+                                   ^ app ("gffIntAt", ["vfcB", "0"]) ^ "))")
+                           ^ ")")
+                   ^ " "
                    ^ lets ([("vfcW", W, "(select 1 vfcR)")], "(return " ^ prim ("word64_to_int", ["vfcW"], W ^ " -> int") ^ ")") ^ ")")),
      fnText ("gffCallReal", [("vfoC", "int"), ("vfoA", "string")], "real", "ffi_call_real",
              lets ([("vfoR", RT, app ("gffInvoke", ["vfoC", "vfoA"])), ("vfoB", "string", "(select 2 vfoR)")],

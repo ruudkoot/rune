@@ -39,6 +39,11 @@ sig
      (D27: a callback runs during the call either way). *)
   val read : {export : bool, convention : string, entity : string option, var : string} -> reading
 
+  (* `ofDecl {export, callconv, entity, var}` is `read` of a foreign
+     declaration's tree, its entity's string by its code points, which the
+     renamer, the checker, HsLint and the desugarer read alike. *)
+  val ofDecl : {export : bool, callconv : HsAst.name, entity : HsAst.lit option, var : HsAst.name} -> reading
+
   (* `abi c` is RuneForeign's ABI of the convention: 0 the target's, 1
      x86 Windows' stdcall. *)
   val abi : convention -> int
