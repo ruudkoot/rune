@@ -153,7 +153,7 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
 from 2026-11-25 to 2026-12-06. Merged as of 2026-12-07: M1, M2, M3 (with its hash manifest), M4, M10, M18; parts of
-M7, M11 (M11a, M11b), M12, M15, M19, M20, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
+M7, M11 (M11a, M11b), M12, M15, M16, M19, M20, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
 datatypes. Ten agents work. Pushed: `642ac2fb5` (M12's groundwork),
 `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a, M20a's fix: `make check`
 34,904 of 34,904 and M3's check 53 of 53) and `b592e60a1` (M7's White_Space, M10, M22a, M20b's oracles: `make check`
@@ -177,7 +177,7 @@ wrong or did not know.
 | M13. The nine continuing modules | L | L | D24, D26 | drafted (L): the modules resolve and run on Core's interpreter with three Unicode names stubbed |
 | M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21 | not started |
 | M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
-| M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | not started |
+| M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | Rune's part merged (`b2edf67b8`): D29's eleven address primitives, the fingerprint moved once, the elaborator's wall with `allowAddress`, the null page, the image refusal, the heap guard; rhc's part (the door's file, CoreInterp, Foreign.*) not started |
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests came with M7's White_Space (`6bae2d69e`) |
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | M19a merged (`b62319389`): LambdaCase, TupleSections, BlockArguments, ParallelListComp, PostfixOperators, NamedFieldPuns, ImportQualifiedPost and GADTSyntax for the Report's constructors, with the No forms of records and data type contexts; 98's bytes held. M19-main (Z) next, with D43 (`main`'s type before Rule 2, the owner's of 2026-12-07); the types group (M19a2), NoImplicitPrelude (M19b) and the record names (M19c) after M22a, M5 and M30 |
