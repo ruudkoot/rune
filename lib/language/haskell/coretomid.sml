@@ -1485,6 +1485,10 @@ struct
         in
           case p of
             "int_neg" => mid ("int_neg", "int -> int")
+          | "int_neg_wrap" => mid ("int_neg_wrap", "int -> int")
+          | "int_abs_wrap" => mid ("int_abs_wrap", "int -> int")
+          | "int_notb" => mid ("int_notb", "int -> int")
+          | "integer_to_int_wrap" => mid ("intinf_to_int_wrap", "IntInf.int -> int")
           | "int_eq" => mid ("poly_eq", i2 ^ " -> bool")
           | "int_ne" => notOf ("poly_eq", i2 ^ " -> bool")
           | "char_eq" => mid ("poly_eq", i2 ^ " -> bool")
