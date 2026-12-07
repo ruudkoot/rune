@@ -524,3 +524,16 @@ int_notb         1  int -> int               Bitwise complement: ~1 - i.
 int_lsl          2  int * int -> int         Shift left by the count, modulo the int's bits; 0 for a count of the int's width or more, a negative count read as one (unsigned).
 int_lsr          2  int * int -> int         Logical shift right of the int's bits: zeros fill; 0 for a count of the width or more, or a negative one.
 int_asr          2  int * int -> int         Arithmetic shift right: the sign fills; 0 or ~1, by the sign, for a count of the width or more, or a negative one.
+
+# --- raw addresses (rhc's Core alone: the haskell2010 roadmap's D29; docs/ffi/addresses.md; runtime/address_prim.h) ---
+address_peek_int 2  int * Word64.word -> int   The integer of a type code (foreign's: 1 int8_t, 2 uint8_t, 3 int16_t, 4 uint16_t, 5 int32_t, 6 uint32_t) at an address, sign- or zero-extended. An address in the null page (below 4096), past the target's pointers, or whose bytes wrap is a fatal error, and so is another code; nothing else of the address is checked.
+address_peek_word64 2  int * Word64.word -> Word64.word   The 64 bits of an int64_t (7) or a uint64_t (8) at an address, or a pointer (11), zero-extended; checked as address_peek_int.
+address_peek_real 2  int * Word64.word -> real   A float (9), widened, or a double (10) at an address; checked as address_peek_int.
+address_poke_int 3  int * Word64.word * int -> unit   Write the low bits of an integer at an address as a type code of 1 to 6 says; checked as address_peek_int.
+address_poke_word64 3  int * Word64.word * Word64.word -> unit   Write a word as an int64_t (7), a uint64_t (8) or a pointer (11, of the target's width: a word past it is a fatal error); checked as address_peek_int.
+address_poke_real 3  int * Word64.word * real -> unit   Write a real as a float (9), narrowed as C converts, or a double (10); checked as address_peek_int.
+address_peek_bytes 2  Word64.word * int -> string   So many bytes at an address, copied into a string; raises Size past a string's longest; a negative length is a fatal error, and no bytes are no access.
+address_poke_bytes 2  Word64.word * string -> unit   A string's bytes, copied to an address; the empty string is no access.
+address_of       1  Word64.word -> Word64.word   The native address of a live foreign identity of a pointer kind (an allocation, a view, a pointer, a symbol, a callback's thunk, a handle); a fatal error for any other identity.
+address_adopt    1  Word64.word -> Word64.word   A pointer identity of an address, of no extent known (one into a Rune allocation retains it, as a returned pointer does): what foreign's operation 8 prepares a call through a function pointer on; 0, which every operation refuses, where the registry gives none. An address in the null page or past the target's pointers is a fatal error.
+address_call     2  Word64.word * string -> bool * Word64.word * string * string * int * Word32.word   foreign's operation 9 with addresses: a pointer argument's word is the address, and a pointer result's is too, where operation 9 puts an identity; no lease is taken and no identity made. The reply is foreign's.

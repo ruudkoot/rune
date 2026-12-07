@@ -97,4 +97,16 @@ ForeignId foreign_alias_handle(Foreign *foreign, ForeignId pointer);
 int foreign_consume_handle(Foreign *foreign, ForeignId resource, ForeignId call, const ForeignValue *arguments,
                            size_t count, ForeignFailure failure, ForeignValue *result, ForeignError *captured, int *disposed);
 int foreign_release(Foreign *foreign, ForeignId resource);
+/* The address family (the haskell2010 roadmap's D29; docs/ffi/addresses.md),
+   for rhc's Core alone. foreign_address gives the native address of a live
+   pointer resource (memory, a view, a pointer, a symbol, a callback's thunk,
+   a handle): 0, or -1. foreign_adopt makes a pointer resource of an
+   address, of no known extent, as a pointer a call returned is: one into
+   Rune's storage retains it. foreign_call_addresses is foreign_call with a
+   pointer argument's word the address itself and a pointer result's the
+   address: it takes no lease and makes no resource. */
+int foreign_address(Foreign *foreign, ForeignId resource, uint64_t *address);
+ForeignId foreign_adopt(Foreign *foreign, uint64_t address);
+int foreign_call_addresses(Foreign *foreign, ForeignId call, const ForeignValue *arguments, size_t count,
+                           ForeignValue *result, ForeignError *captured);
 #endif

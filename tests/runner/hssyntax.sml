@@ -35,7 +35,7 @@ struct
       old = "| A.PLazy p => A.P (sp, A.PLazy (toPat false p))", new = "| A.PLazy p => toPat false p",
       count = 1, catches = "tok"},
      {name = "parser drops deriving", file = "parser.sml",
-      old = "val d = deriving ()", new = "val d = (ignore (deriving ()); NONE)", count = 2, catches = "tok"},
+      old = "val d = deriving ()", new = "val d = (ignore (deriving ()); [])", count = 2, catches = "tok"},
      {name = "lexer drops a block comment", file = "lexer.sml",
       old = "loop 1; trivium (kind, a)", new = "loop 1; if kind = T.BlockComment then () else trivium (kind, a)",
       count = 1, catches = "exact"}]

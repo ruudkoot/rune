@@ -223,8 +223,10 @@ Rows: `std.enum.strict.int`, `std.enum.strict.integer`.
 A user type wider than `Int` meets the default `enumFrom` through `fromEnum`. **Ruling.** 6.4's exceptional condition on
 a fixed-precision type, by the haskell2010 roadmap's D21 (which supersedes the haskell98 roadmap's D22 A in both
 modes): `Int` is modulo 2^63, so `fromInteger` out of `Int`'s range gives the `Int` of its low bits, and `fromEnum` and
-the default `enumFrom` of such a value wrap: `fromEnum` of `2^70` is 0. Implementation-defined; the oracles, which wrap
-at 64 bits, agree where the low 63 bits do. Rows: `std.enum.bounded.fromenum`, `pre.r.default.enumfrom`.
+the default `enumFrom` of such a value wrap: `fromEnum` of `2^70` is 0. Implementation-defined. GHC and MicroHs, whose
+`fromInteger` to `Int` wraps at 64 bits, agree where the low 63 bits do, and nhc98 on `fromEnum`, though its default
+`enumFrom` keeps the `Integer`; Hugs's `fromInteger` to `Int` is checked, an arithmetic overflow past `Int`. Rows:
+`std.enum.bounded.fromenum`, `pre.r.default.enumfrom`.
 
 ### R82. `lex` is the code, with the erratum of February 2003
 **Ruling.** R43's seed: the Prelude's `lex`, with `isIdInit`, decides what `read` accepts: `lex "_a"` is
@@ -288,8 +290,9 @@ Rows: `der.cond.noexplicit.module`.
 
 ### R93. `default (Int, Double)` shows Int by its wrapping
 **Ruling.** `2^70` at the first type of `default (Int, Double)` is 0 by D21's `Int` modulo 2^63 (R81), which shows
-that Int was picked, where Integer would print the value. Implementation-defined; the oracles, which wrap at 64 bits,
-print 0 too. Rows: `def.pick.first`.
+that Int was picked, where Integer would print the value. Implementation-defined. GHC, Hugs and nhc98, whose `Int`
+multiplication wraps at 64 bits, print 0 too; MicroHs, whose `Int` arithmetic is checked, ends with an arithmetic
+overflow. Rows: `def.pick.first`.
 
 ### R94. Recursive modules have no oracle
 **Ruling.** A program whose modules import each other is written by hand, its output from the text alone (D52): none

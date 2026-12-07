@@ -158,8 +158,8 @@ sig
     | DFun of funlhs * rhs           (* an equation of a function *)
     | DPat of pat * rhs              (* a pattern binding, a variable's among them *)
     | DType of name * name list * ty (* `type T a = t` *)
-    | DData of ty option * name * name list * constr list * deriv option (* `data` *)
-    | DNewtype of ty option * name * name list * constr * deriv option (* `newtype` *)
+    | DData of ty option * name * name list * constr list * deriv list (* `data`, with its deriving clauses *)
+    | DNewtype of ty option * name * name list * constr * deriv list (* `newtype`, with its deriving clauses *)
     | DClass of ty option * name * name * decl list option (* `class context => C a where ds` *)
     | DInstance of ty option * name * ty * decl list option (* `instance context => C t where ds` *)
     | DDefault of ty list            (* `default (t1, ..., tn)` *)
@@ -167,6 +167,7 @@ sig
                                      (* Haskell 2010's `foreign import callconv [safety] [entity] var :: ftype` and
                                         `foreign export callconv [entity] var :: ftype` (8.4): the calling convention
                                         and the safety as written, the entity a string *)
+    | DDeriving of strategy option * ty option * name * ty (* `deriving [strategy] instance context => C t` (StandaloneDeriving) *)
 
   (* The associativity of a fixity declaration. *)
   and fixity = Infix | Infixl | Infixr
@@ -179,9 +180,15 @@ sig
     | CRec of name * field list      (* `K {f1, f2 :: t, ...}` *)
   (* The fields of a record constructor that one type has. *)
   and field = Field of ann * name list * bool * ty
-  (* A `deriving` clause: whether its classes are in parentheses, and
-     them. *)
-  and deriv = Deriv of ann * bool * name list
+  (* How a `deriving` clause or declaration derives (DerivingStrategies).
+
+     By the Report's scheme and DeriveFunctor's (`stock`), as an instance
+     of no method of its own (`anyclass`), or through the newtype's
+     representation (`newtype`). *)
+  and strategy = Stock | Newtype | Anyclass
+  (* A `deriving` clause: its strategy, if it names one, whether its
+     classes are in parentheses, and them. *)
+  and deriv = Deriv of ann * strategy option * bool * name list
 
   (* What an export or an import names. *)
   datatype entity = Ent of ann * entity_

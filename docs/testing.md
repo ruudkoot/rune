@@ -978,8 +978,28 @@ every correction a ground of `overlay.tsv` names a row of `corrections.tsv`
 (the corrections in the Report's sources after its publication, four of
 which the owner had the text read with, and 98's errata), each applied one
 naming its entry; and `pristine`,
-the transcription byte for byte as `pristine/MANIFEST.tsv` records it. No
-compile reads the directory yet.
+the transcription byte for byte as `pristine/MANIFEST.tsv` records it. And
+what a program of `--language=haskell2010` reads of it, from
+`tests/hs2010/library`: `exports`, the exports of the Prelude and the
+thirteen modules a program may import, by `bin/rhc --dump-names` of
+`All2010.hs`, which imports each, are the Report's (`exports.tsv`, 622
+pairs from the pristine's export lists and T10's synopses), but for those a
+row marks with the later milestone that brings them (M14); `compile`,
+`All2010` on Core's interpreter and on the VM, its output and its status;
+`chars`, Data.Char's predicates over every code point against their
+definitions over `generalCategory`, and `isSpace` against Unicode's
+White_Space, so true of U+0085, U+2028 and U+2029 (D26), and `toTitle`
+against `toUpper` where they differ, on the VM alone at `-O2`, about a
+minute and so in `check` but not `quick`, as Core's interpreter takes too
+long over 1,114,112 code points; and `ix`,
+Ix at a 15-tuple: each read by the driver in units with no store, as a 2010
+program reads its library until the snapshot holds it (the roadmap's M6);
+`hidden`, `PreludeList`, `PreludeText` and `PreludeIO` refused as 98's are;
+and `hello`, G1's check, pending until the roadmap's M6 and M8: its program,
+a pattern guard, on Core's interpreter with every unit of the library taken
+from the snapshot, compiled at `RUNE_LINT=2` on `bin/runevm` and
+`bin/runevm-stack`, and refused under `--language=haskell98` at the
+guard's `<-`.
 
 **rhc's mutants** (D55; `tests/runner/hsmutants.sml`, the list in
 `tests/runner/hsmutantlist.sml`). The machinery of the compiler's mutants
@@ -1341,13 +1361,23 @@ faults do, and those of a table beside 98's: a delta of no kind, a row from no r
 missing lines of `unshared.tsv`.
 
 The suites: `hs2010/...` compiles, runs and checks the programs of `tests/hs2010` with `bin/rhc
---language=haskell2010` in the tiers of 98's, and `hs2010/shared/...` the programs of `tests/hs` the table shares,
+--language=haskell2010` in the tiers of 98's, but for three jobs of a program of `tests/hs2010/lang`, nightly until
+M6's snapshot: its stack compile, the way `test` that runs it, and its check (`--typecheck-only`), since each compile
+reads the 2010 library (5.3 s of CPU a program at M13b, where 98's D56 set its three ways for programs under 1 s) and
+the register compile checks the program too. `hs2010/shared/...` runs the programs of `tests/hs` the table shares,
 under the same flag, to the same siblings, their checks (`--typecheck-only`) in `make check` and their compiles and
 runs nightly, since `make check` runs them in 98 mode (D41). Every job of both is listed and pending until `bin/rhc
 --language=haskell2010 --typecheck-only` accepts a Main of `main` alone, which it does once the roadmap's M10 and M12
 give it a 2010 Prelude (M4 gave it the flag; the probe's answer is kept in `tests/out/hs2010-probe` while
 `bin/rhc.rbc` and `share/rhc/haskell2010` are as they were), and then while every row it names is `Planned` in the
-2010 table, as every row is until its program has run under 2010.
+2010 table, as every row is until its program has run under 2010. M13b takes the rows of the chapters of the library
+that 2010 continues or adds (the Prelude's 9, and 13, 14, 16, 17, 19 to 22 and 38 to 42) out of `Planned`: 1,551 are
+`Supported`, and 59 stay `Planned`, for M14 and M16 or with the reason in their `how` (rows E1 took from 98's text
+that 2010 does not have, buffering that no 2010 program can see without `system`, and three of no test with a
+reading, which no program may name); the generator's programs, 43 written by hand and the programs of `tests/hs`
+that those rows share run with them, about 3,000 s of CPU in all, about 1,300 s of it in `make check`. It reads N7 onto
+`lib.r.datachar.isspace` and `lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave
+no reading.
 
 **Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
 clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
@@ -1376,12 +1406,28 @@ become 2010's: the row of the same id where 2010 keeps it, else the renamed row 
 pins stays where a row it names carries it, and `deviation` goes. Its siblings are copied with its path made the
 one it would have. A program that names a row 2010 removes, or changes beyond a rename, is left out, for its 2010
 program is written by hand; `DIR/skipped.tsv` says why of each, and `DIR/generated.tsv` what was written. Over this
-tree it writes 238 programs and leaves out 65. Its output runs only once the 2010 library has the modules (the
-roadmap's M12 and M13), so none of it lands yet; `hs2010/generate/tree` holds what it writes over this tree to the
-2010 table's rules where it would land, with no import left of a module 2010 renames or drops, and
-`hs2010/generate/faults` holds it to planted programs: a multi-line import list, a qualified import with an alias, a
-literate module, a split import with a list, with a hiding list and qualified, a dropped module, a removed row, a
-row changed beyond a rename, a name no 2010 module exports, and a program that needs nothing of 2010.
+tree it writes 239 programs and leaves out 67. What it wrote once the 2010 library had the modules (the roadmap's
+M12 and M13) is in `tests/hs2010` (M13b), but for seven programs whose code uses a name 2010 drops (`system`,
+`bracket`, `bracket_`) where no row they name is removed; each row of the library chapters that one of the 67 or
+the seven names says so in its `how`, and its 2010 program is written by hand. `hs2010/generate/tree` holds what
+it writes over this tree to the 2010 table's rules where it would land, with no import left of a module 2010
+renames or drops, and `hs2010/generate/faults` holds it to planted programs: a multi-line import list, a
+qualified import with an alias, a literate module, a split import with a list, with a hiding list and qualified, a
+dropped module, a removed row, a row changed beyond a rename, a name no 2010 module exports, and a program that
+needs nothing of 2010.
+
+### The extensions' programs
+
+`tests/hs/ext/{lang,errors,accept}` (the haskell2010 roadmap's track X; `HsLang.rhcExt`, the family `hs/ext/...`,
+all of it `make check`'s) are programs of rhc's names of GHC's, in the forms of `tests/hs` (*rhc's tests*): each
+compiled to both targets and run at both levels, or refused with its `.expected` text, by `bin/rhc` with the flags
+of its `.cargs` (`-XNAME`), in 98 mode until a 2010 Main compiles (the roadmap's M12). No row of a table names them;
+each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of M21's deriving
+names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor's `fmap` over each shape of field
+and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
+their contexts as written, and each name off. EmptyDataDeriving's (`derive.empty.*`) are listed and pending until
+rhc reads a data type of no constructor (the roadmap's M7); their output is GHC's, which rhc's methods printed in a
+build that read one.
 
 ## rhc's Core
 

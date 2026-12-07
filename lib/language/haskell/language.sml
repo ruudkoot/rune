@@ -7,8 +7,12 @@ struct
       BlockArguments
     | CycleDefaultScc
     | DatatypeContexts
+    | DeriveAnyClass
+    | DeriveFunctor
+    | DerivingStrategies
     | DoAndIfThenElse
     | EmptyDataDecls
+    | EmptyDataDeriving
     | ForeignFunctionInterface
     | GADTSyntax
     | GreatestFixpointNames
@@ -21,6 +25,7 @@ struct
     | PatternGuards
     | PostfixOperators
     | RelaxedPolyRec
+    | StandaloneDeriving
     | TraditionalRecordSyntax
     | TupleSections
 
@@ -37,8 +42,12 @@ struct
       BlockArguments => "BlockArguments"
     | CycleDefaultScc => "--cycle-default=scc"
     | DatatypeContexts => "DatatypeContexts"
+    | DeriveAnyClass => "DeriveAnyClass"
+    | DeriveFunctor => "DeriveFunctor"
+    | DerivingStrategies => "DerivingStrategies"
     | DoAndIfThenElse => "DoAndIfThenElse"
     | EmptyDataDecls => "EmptyDataDecls"
+    | EmptyDataDeriving => "EmptyDataDeriving"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
     | GADTSyntax => "GADTSyntax"
     | GreatestFixpointNames => "--names=greatest"
@@ -51,6 +60,7 @@ struct
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
     | RelaxedPolyRec => "RelaxedPolyRec"
+    | StandaloneDeriving => "StandaloneDeriving"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
 
@@ -60,10 +70,11 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [BlockArguments, CycleDefaultScc, DatatypeContexts, DoAndIfThenElse, EmptyDataDecls,
-                ForeignFunctionInterface, GADTSyntax, GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost,
-                LambdaCase, NamedFieldPuns, NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators,
-                RelaxedPolyRec, TraditionalRecordSyntax, TupleSections]
+      val fs = [BlockArguments, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
+                DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, ForeignFunctionInterface, GADTSyntax,
+                GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, LambdaCase, NamedFieldPuns,
+                NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, StandaloneDeriving,
+                TraditionalRecordSyntax, TupleSections]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -81,13 +92,17 @@ struct
 
   type t = {edition : edition, set : feature list}
 
+  (* a set in the canonical order, by inserting each feature by its name as
+     `all` is made: its cost a set's, not every feature's *)
   fun replayed (e, steps) =
     let
       fun step (On f, s) = if member (f, s) then s else f :: s
         | step (Off f, s) = List.filter (fn g => g <> f) s
       val s = List.foldl step (own e) steps
+      fun insert (f, []) = [f]
+        | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
-      {edition = e, set = List.filter (fn f => member (f, s)) all}
+      {edition = e, set = List.foldl insert [] s}
     end
 
   (* each edition's language, resolved once: a file is read under one far
@@ -114,9 +129,10 @@ struct
   (* the features a name of GHC's that rhc implements names; rhc's own
      have no name a pragma writes (D8), nor has HierarchicalModules, which
      is no name of GHC's (D4) *)
-  val named = [BlockArguments, DatatypeContexts, DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface,
-               GADTSyntax, ImportQualifiedPost, LambdaCase, NamedFieldPuns, NPlusKPatterns, ParallelListComp,
-               PatternGuards, PostfixOperators, RelaxedPolyRec, TraditionalRecordSyntax, TupleSections]
+  val named = [BlockArguments, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DoAndIfThenElse,
+               EmptyDataDecls, EmptyDataDeriving, ForeignFunctionInterface, GADTSyntax, ImportQualifiedPost, LambdaCase,
+               NamedFieldPuns, NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
+               StandaloneDeriving, TraditionalRecordSyntax, TupleSections]
 
   fun read name =
     case List.find (fn e => editionName e = name) [Haskell98, Haskell2010] of

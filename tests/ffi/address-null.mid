@@ -1,0 +1,24 @@
+(* A peek at an address in the null page, which is a fatal error naming it, the program stopped with status 2
+   before it prints anything (docs/ffi/addresses.md; tests/ffi/check.sml): printed by --dump-after=mid, with
+   a stand-in primitive renamed after, from
+
+   val peekInt = _prim "address_peek_int" : int * _prim "word64" -> int
+   val print = _prim "print" : string -> unit
+   val itos = _prim "int_to_string" : int -> string
+   val () = print (itos (peekInt (5, 0w8))) *)
+(funs
+  (fn g1 ((v1 : int * Word64.word)) : int "peekInt"
+    (let (v2 : int) (select 0 v1)
+    (let (v3 : Word64.word) (select 1 v1)
+    (return (prim address_peek_int v2 v3 : (int * Word64.word) -> int))))))
+(funs
+  (fn g2 ((v4 : string)) : unit "print"
+    (return (prim print v4 : string -> unit))))
+(funs
+  (fn g3 ((v5 : int)) : string "itos"
+    (return (prim int_to_string v5 : int -> string))))
+(do ()
+  (let (v6 : int) (prim address_peek_int 5 (0w8 : Word64.word) : (int * Word64.word) -> int)
+  (let (v7 : string) (prim int_to_string v6 : int -> string)
+  (let (v8 : unit) (prim print v7 : string -> unit)
+  (return ())))))

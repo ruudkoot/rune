@@ -594,7 +594,10 @@ what `Runtime.stats` says is live.
   watermark holds one (and in `runevm` that the return barrier is at the
   watermark); a failure is a message naming the
   collection and status 2. `make test-heap` runs the language's tests so,
-  with a heap of 64 KiB and a nursery of 8 KiB.
+  with a heap of 64 KiB and a nursery of 8 KiB. Under it, as in the
+  sanitiser builds, a primitive of rhc's raw-address family that would
+  read or write the heap's chunks, the value stack or the frames is a
+  fatal error naming them ([raw addresses](ffi/addresses.md)).
 * An image (`Runtime.save`) carries the heap as it lies, the garbage since
   the last collection with it; a `Runtime.collect ()` before it leaves that
   out.

@@ -1,0 +1,26 @@
+(Box 2,[2,3],Just 2)
+[2,4,6]
+3
+(Box 6,"abab",Nothing)
+(Many "aabbcc",Many [])
+(Nothing,[])
+True
+(Just [1,2],[[1,3],[2,3]],"aabb")
+abc
+2
+4
+6
+["1","2"]
+'x'
+'y'
+(Just 8,[2,2])
+()
+Just ()
+1
+3
+6
+(["aa","ab","ba","bb"],[""])
+rep
+rep
+(Many [],Many [])
+True

@@ -609,6 +609,33 @@ int main(void) {
         CHECK("and with no most it stays", av->gc.nursery_size == (size_t)1 << 20 && heap_check(av, NULL) == NULL);
     }
 
+    {
+        /* the raw-address family's guard (heap_overlap; docs/ffi/addresses.md):
+           an object of the old space, of the nursery, a large object, the
+           value stack overlap the VM's memory; memory of C's does not */
+        VM *gv = new_vm(1 << 20);
+        heap_nursery(gv, 1 << 14);
+        vm_push(gv, tuple(gv, 2, 1));
+        Obj *young = val_ptr(gv->stack[0]);
+        CHECK("a young object's bytes overlap the nursery",
+              heap_overlap(gv, (uintptr_t)young, 8) && strcmp(heap_overlap(gv, (uintptr_t)young, 8), "the nursery") == 0);
+        vm_gc(gv, 0);
+        Obj *old = val_ptr(gv->stack[0]);
+        CHECK("an old object's overlap a chunk of the heap",
+              heap_overlap(gv, (uintptr_t)obj_fields(old), 16) && strcmp(heap_overlap(gv, (uintptr_t)obj_fields(old), 16), "a chunk of the heap") == 0);
+        vm_push(gv, mk_ptr(vm_alloc(gv, K_BYTES, 0, 16384, 16384)));
+        CHECK("a large object's overlap the large objects' chunks",
+              heap_overlap(gv, (uintptr_t)val_ptr(gv->stack[1]), 1) && strcmp(heap_overlap(gv, (uintptr_t)val_ptr(gv->stack[1]), 1), "a chunk of the large objects") == 0);
+        CHECK("a slot of the value stack overlaps it",
+              heap_overlap(gv, (uintptr_t)&gv->stack[1], 8) && strcmp(heap_overlap(gv, (uintptr_t)&gv->stack[1], 8), "the value stack") == 0);
+        CHECK("a range ending at the stack's first byte overlaps it", heap_overlap(gv, (uintptr_t)gv->stack - 4, 5) != NULL);
+        char *mine = malloc(64);
+        CHECK("C's memory does not", mine && heap_overlap(gv, (uintptr_t)mine, 64) == NULL);
+        CHECK("and no bytes are no access", heap_overlap(gv, (uintptr_t)&gv->stack[0], 0) == NULL);
+        CHECK("a range ending before the stack does not", heap_overlap(gv, (uintptr_t)gv->stack - 4, 4) == NULL);
+        free(mine);
+    }
+
 #ifdef RUNE_BARRIER_CARDS
     /* the measuring barrier: a store into an object marks the card of its field, a fill of a fresh one does not */
     memset(rune_cards, 0, CARD_COUNT);
