@@ -1373,23 +1373,22 @@ faults do, and those of a table beside 98's: a delta of no kind, a row from no r
 missing lines of `unshared.tsv`.
 
 The suites: `hs2010/...` compiles, runs and checks the programs of `tests/hs2010` with `bin/rhc
---language=haskell2010` in the tiers of 98's, but for three jobs of a program of `tests/hs2010/lang`, nightly until
-M6's snapshot: its stack compile, the way `test` that runs it, and its check (`--typecheck-only`), since each compile
-reads the 2010 library (5.3 s of CPU a program at M13b, where 98's D56 set its three ways for programs under 1 s) and
-the register compile checks the program too. `hs2010/shared/...` runs the programs of `tests/hs` the table shares,
-under the same flag, to the same siblings, their checks (`--typecheck-only`) in `make check` and their compiles and
-runs nightly, since `make check` runs them in 98 mode (D41). Every job of both is listed and pending until `bin/rhc
---language=haskell2010 --typecheck-only` accepts a Main of `main` alone, which it does once the roadmap's M10 and M12
-give it a 2010 Prelude (M4 gave it the flag; the probe's answer is kept in `tests/out/hs2010-probe` while
-`bin/rhc.rbc` and `share/rhc/haskell2010` are as they were), and then while every row it names is `Planned` in the
-2010 table, as every row is until its program has run under 2010. M13b takes the rows of the chapters of the library
-that 2010 continues or adds (the Prelude's 9, and 13, 14, 16, 17, 19 to 22 and 38 to 42) out of `Planned`: 1,551 are
-`Supported`, and 59 stay `Planned`, for M14 and M16 or with the reason in their `how` (rows E1 took from 98's text
-that 2010 does not have, buffering that no 2010 program can see without `system`, and three of no test with a
-reading, which no program may name); the generator's programs, 43 written by hand and the programs of `tests/hs`
-that those rows share run with them, about 3,000 s of CPU in all, about 1,300 s of it in `make check`. It reads N7 onto
-`lib.r.datachar.isspace` and `lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave
-no reading.
+--language=haskell2010` in the tiers of 98's, its library's units taken from the snapshot as 98's are (the
+roadmap's M6: a compile 2.5 s of CPU a program and a check 0.5 s, where reading the 2010 library had cost 5.3 s a
+compile and kept the stack compile, the way `test` and the check nightly from M13b to M6). `hs2010/shared/...`
+runs the programs of `tests/hs` the table shares, under the same flag, to the same siblings, their checks
+(`--typecheck-only`) in `make check` and their compiles and runs nightly, since `make check` runs them in 98 mode
+(D41). Every job of both is listed and pending until `bin/rhc --language=haskell2010 --typecheck-only` accepts a
+Main of `main` alone, which it does once the roadmap's M10 and M12 give it a 2010 Prelude (M4 gave it the flag;
+the probe's answer is kept in `tests/out/hs2010-probe` while `bin/rhc.rbc` and `share/rhc/haskell2010` are as they
+were), and then while every row it names is `Planned` in the 2010 table, as every row is until its program has
+run under 2010. M13b takes the rows of the chapters of the library that 2010 continues or adds (the Prelude's 9,
+and 13, 14, 16, 17, 19 to 22 and 38 to 42) out of `Planned`: 1,551 are `Supported`, and 59 stay `Planned`, for
+M14 and M16 or with the reason in their `how` (rows E1 took from 98's text that 2010 does not have, buffering
+that no 2010 program can see without `system`, and three of no test with a reading, which no program may name);
+the generator's programs, 43 written by hand and the programs of `tests/hs` that those rows share run with them,
+about 3,000 s of CPU in all, about 1,300 s of it in `make check`. It reads N7 onto `lib.r.datachar.isspace` and
+`lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave no reading.
 
 **The generator** (`tools/generate/hs2010.sml`; `bin/rune-generate hs2010-programs --out DIR [--root ROOT]`). A 98
 program that imports a module of 98's library, or names a row that 2010 keeps under a renamed module (812 of the
