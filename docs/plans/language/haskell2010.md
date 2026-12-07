@@ -148,7 +148,7 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
 from 2026-11-25 to 2026-12-06. Merged as of 2026-12-07: M1, M2, M3 (with its hash manifest), M4, M10, M18; parts of
-M7, M11, M12, M15, M19, M20, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
+M7, M11 (M11a, M11b), M12, M15, M19, M20, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
 datatypes. Ten agents work. Pushed: `642ac2fb5` (M12's groundwork),
 `a3bcee923` (M1 to M4) and `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a, M20a's fix: `make check`
 34,904 of 34,904 and M3's check 53 of 53). *Found while implementing*, below the table, has what the work found that the roadmap had
@@ -166,7 +166,7 @@ wrong or did not know.
 | M8. Pattern guards | F | S | D14 | drafted (F) |
 | M9. Relaxed dependency analysis | F | S | D16, D10, D7 | drafted (F); the edge cut landed with M4 |
 | M10. Hierarchical names in 2010 | F | S | D18, D8 | merged (`6bae2d69e`): the 2010 library's modules read from its directories |
-| M11. Defaulting per edition; `Int` wrapping in both modes, cheap eagerness; Rune's `int` primitives | F | S to M | D20, D21, D22 | first part merged (`ce75486ba`): Rune's 15 wrapping and bit `int` primitives, the fingerprint moved once |
+| M11. Defaulting per edition; `Int` wrapping in both modes, cheap eagerness; Rune's `int` primitives | F | S to M | D20, D21, D22 | M11a merged (`ce75486ba`): Rune's 15 wrapping and bit `int` primitives, the fingerprint moved once; M11b merged (`3c2617e0e`): `Int` modulo 2^63 in both Preludes, cheap eagerness on the wrapping primitives at -O2, three 98 tests flipped (R81, R93), 98's bytecode moved as D21 says; defaulting per edition (M11c) not started |
 | M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; a library that does not compile stops rhc (`fab265b8c`); the Prelude read by the driver waits for M10 |
 | M13. The nine continuing modules | L | L | D24, D26 | drafted (L): the modules resolve and run on Core's interpreter with three Unicode names stubbed |
 | M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21 | not started |
