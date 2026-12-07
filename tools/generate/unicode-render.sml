@@ -46,11 +46,13 @@ struct
         val data=[header cfg false "The properties of grapheme clusters (lib/unicode/grapheme.sml)." ["GraphemeBreakProperty.txt","emoji-data.txt","DerivedCoreProperties.txt"]] @ beginModule cfg "UnicodeGraphemeData" @
              [text (field "ONCE" cfg),"  (* Grapheme_Cluster_Break, a value of each range:\n     " ^ String.concatWith "\n     " rows ^ " *)",vector "breakProperty" (triples breaks) "lo, hi, value","",vector "pictographic" (pairs pict) "Extended_Pictographic","", "  (* Indic_Conjunct_Break: " ^ String.concatWith ", " (labels incb) ^ " *)",vector "conjunct" (triples conj) "lo, hi, value","end",""]
     in (String.concatWith "\n" data,[length breaks,length pict,length conj]) end
-  (* The general categories and the simple case mappings of code points
-     (lib/unicode/code_point.sml, D21 of docs/plans/language/haskell98.md).
-     The categories come from DerivedGeneralCategory.txt and the mappings
-     from UnicodeData.txt, whose categories tests/lib/unicode/code_point.sml
-     reads instead, so that two files of the UCD check each other. *)
+  (* The general categories, the simple case mappings and the property
+     White_Space of code points (lib/unicode/code_point.sml, D21 of
+     docs/plans/language/haskell98.md, D26 of haskell2010.md). The
+     categories come from DerivedGeneralCategory.txt, the mappings from
+     UnicodeData.txt and White_Space from PropList.txt, and
+     tests/lib/unicode/code_point.sml reads UnicodeData.txt's categories
+     instead, so that two files of the UCD check each other. *)
   fun codePoints cfg directory =
     let val names=List.map text (array (field "CATEGORIES" cfg))
         fun index name=let fun loop [] _=raise Failed ("unknown Unicode general category " ^ name) | loop (x::xs) i=if x=name then i else loop xs (i+1) in loop names 0 end
@@ -86,18 +88,24 @@ struct
                    (need (lo>=next andalso hi>=lo,"overlapping Unicode case runs");loop rest (hi+1) (zigzag d::step::(hi-lo)::(lo-next)::acc))
           in loop rows 0 [] end
         val (ups,lows,titles)=(caseRuns (!upper),caseRuns (!lower),caseRuns (!title))
+        val white=merge (List.mapPartial (fn (a,b,f) => if hd f="White_Space" then SOME (a,b,0) else NONE) (records (directory ^ "/PropList.txt")))
+        (* ranges, each written as the distance of its first code point
+           from the end of the one before and its length less one *)
+        fun encodeSpans rows=let fun loop [] _ acc=List.rev acc | loop ((lo,hi,_)::rest) next acc=loop rest (hi+1) ((hi-lo)::(lo-next)::acc) in loop rows 0 [] end
         val labels=ListPair.map (fn (name,i) => Int.toString i ^ " " ^ name) (names,List.tabulate (length names,fn i => i))
         val rows=List.tabulate (3,fn group => String.concatWith ", " (List.take (List.drop (labels,10*group),10)))
-        val data=[headerBy "bin/rune-generate unicode" cfg true "The general categories and the simple case mappings of code points\n   (lib/unicode/code_point.sml)." ["DerivedGeneralCategory.txt","UnicodeData.txt"]] @ beginModule cfg "UnicodeCodePointData" @
+        val data=[headerBy "bin/rune-generate unicode" cfg true "The general categories, the simple case mappings and the property\n   White_Space of code points (lib/unicode/code_point.sml)." ["DerivedGeneralCategory.txt","UnicodeData.txt","PropList.txt"]] @ beginModule cfg "UnicodeCodePointData" @
              [text (field "NUMBERS" cfg),
               "  (* runs of case mappings, each written as four numbers: the distance of\n     its first code point from the end of the run before it, the distance\n     to its last, the step between its code points (1 or 2), and the\n     distance d of each code point's mapping from it, written as 2 d, or\n     as ~2 d - 1 where d is below 0; built as the quadruples lo, hi, step,\n     d *)\n  fun runs (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun distance e = if e mod 2 = 0 then e div 2 else ~ ((e + 1) div 2)\n      fun go (i, next, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let\n            val lo = next + Vector.sub (v, i)\n            val hi = lo + Vector.sub (v, i + 1)\n          in\n            go (i + 4, hi + 1, distance (Vector.sub (v, i + 3)) :: Vector.sub (v, i + 2) :: hi :: lo :: acc)\n          end\n    in\n      go (0, 0, [])\n    end\n",
+              "  (* ranges of code points, each written as two numbers: the distance of\n     its first code point from the end of the range before it, and its\n     length less one; built as the pairs lo, hi *)\n  fun spans (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun go (i, next, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let\n            val lo = next + Vector.sub (v, i)\n            val hi = lo + Vector.sub (v, i + 1)\n          in\n            go (i + 2, hi + 1, hi :: lo :: acc)\n          end\n    in\n      go (0, 0, [])\n    end\n",
               "  (* General_Category, a value of each code point:\n     " ^ String.concatWith ",\n     " rows ^ " *)","",
               stringTable "latin1" latin1 "the value of each code point below 0x100, as the character \"0\" plus\n     the value","",
               numberTable "category" (deltaRanges ranges) "the values other than Cn's: lo, hi, value" "ranges","",
               numberTable "upper" (encode ups) "Simple_Uppercase_Mapping where it is not the code point itself" "runs","",
               numberTable "lower" (encode lows) "Simple_Lowercase_Mapping where it is not the code point itself" "runs","",
-              numberTable "title" (encode titles) "Simple_Titlecase_Mapping where it is not the code point itself" "runs","end",""]
+              numberTable "title" (encode titles) "Simple_Titlecase_Mapping where it is not the code point itself" "runs","",
+              numberTable "whiteSpace" (encodeSpans white) "White_Space: lo, hi" "spans","end",""]
         fun count r=Int.toString (length (!r))
-        val summary="general category " ^ Int.toString (length ranges) ^ " ranges; simple case mappings: upper " ^ count upper ^ " in " ^ Int.toString (length ups) ^ " runs, lower " ^ count lower ^ " in " ^ Int.toString (length lows) ^ " runs, title " ^ count title ^ " in " ^ Int.toString (length titles) ^ " runs"
+        val summary="general category " ^ Int.toString (length ranges) ^ " ranges; simple case mappings: upper " ^ count upper ^ " in " ^ Int.toString (length ups) ^ " runs, lower " ^ count lower ^ " in " ^ Int.toString (length lows) ^ " runs, title " ^ count title ^ " in " ^ Int.toString (length titles) ^ " runs; White_Space " ^ Int.toString (length white) ^ " ranges"
     in (String.concatWith "\n" data,summary) end
 end

@@ -336,7 +336,10 @@ the Report prints, the Prelude's four modules and `Data.Array`,
 Report's sources give it, and every place where rhc's differs is an entry
 of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it is
 read with, the sources' own and 98's errata; and `provenance.tsv` says where
-the code of each module the Report prints none for comes from.
+the code of each module the Report prints none for comes from. Its modules'
+names are hierarchical, as its language's are (D18): `Data/Ratio.hs` is the
+module `Data.Ratio`, a directory whose name is a `conid` holding the modules
+named by it and a dot, and one of another name, as `pristine/`, none.
 
 ## Where rhc departs from the Report
 
