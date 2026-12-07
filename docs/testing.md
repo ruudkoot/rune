@@ -1301,8 +1301,9 @@ PARTS those the line lets move, by commas, or `*`. Each decision may move
 only its own parts at all: D11 `stderr` alone, its hint line, never a
 verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
 `fingerprint` alone, their primitives; D42 `bytes` and `entries`, rhc's
-code and its library's snapshot; D43 `status`, `stderr` and `bytes`,
-main's type before Rule 2; a line that asks more is refused, and
+code and its library's snapshot, by its parts (a) to (c) and (e), a `Bool`
+case of a default alone made its alternative once; D43 `status`, `stderr`
+and `bytes`, main's type before Rule 2; a line that asks more is refused, and
 a decision not in the list is refused too, since a move no decision names
 is the owner's. So the D11 change of M5 runs with a file of one line,
 
