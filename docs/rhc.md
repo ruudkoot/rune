@@ -10,8 +10,10 @@ bytecode an SML program becomes, run by the same `bin/runevm`. How the parts
 fit is in [architecture.md](architecture.md), *rhc*; the plan it was built to
 is [plans/language/haskell98.md](plans/language/haskell98.md).
 
-`make dist` ships rhc (`lib/rhc/rhc.rbc`), its Haskell 98 library
-(`lib/rhc/haskell98`) and its precompiled snapshot (`lib/rhc/rhc.layer`)
+`make dist` ships rhc (`lib/rhc/rhc.rbc`), its libraries
+(`lib/rhc/haskell98`, `lib/rhc/haskell2010` and the runtime layer both
+take, `lib/rhc/runtime`) and its precompiled snapshot of both
+(`lib/rhc/rhc.layer`)
 in both the Linux and Windows distribution archives, with launchers (`rhc` on
 Linux, `rhc.cmd` on Windows). `make install` installs them too when
 `bin/rhc.rbc` has been built (`make rhc`).
@@ -63,9 +65,13 @@ literal's list is made a cell at a time as it is read (D24).
 ## The snapshot, `--whole` and units
 
 A program's compile would spend most of its front end on the library: the
-Prelude's closure alone is fourteen modules. So `make bin/rhc` compiles the
-library once, from a `Main` that imports every module of it, into a store:
-the snapshot, `bin/rhc.layer`. Every check, run and
+Prelude's closure alone is fourteen modules. So `make bin/rhc` compiles each
+language's library once, from a `Main` of that language that imports every
+module of it (`--library-modules`), into one store: the snapshot,
+`bin/rhc.layer`. The library is in a unit's configuration, so the snapshot
+holds Haskell 98's and Haskell 2010's units side by side, and `bin/rhc`
+names it whatever `--language` says (the haskell2010 roadmap's D1 and M6;
+`hs/snapshot/languages` in [testing.md](testing.md)). Every check, run and
 compile of `bin/rhc` takes the library's units from it, read only, and
 reads, names, checks and desugars the program's own modules alone, a group
 of its module graph at a time, each from the interfaces of those before it;
@@ -458,9 +464,9 @@ Prelude, and the thirteen modules it may import, `Control.Monad`,
 `Data.Maybe`, `Data.Ratio`, `Numeric`, `System.Environment`, `System.Exit`,
 `System.IO` and `System.IO.Error`. `Data.Bits`, `Data.Int`, `Data.Word` and
 the names of `System.IO` and `System.IO.Error` that reach the operating
-system are that roadmap's M14, the `Foreign` modules its M16, and the
-snapshot of the 2010 library its M6: until then a 2010 program's library
-units are made where it is compiled, and kept in its store. Its
+system are that roadmap's M14, and the `Foreign` modules its M16. The
+snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
+program takes them as a 98 program takes 98's. Its
 `Data.Char` is Unicode's: `generalCategory` and the predicates over it, and
 `isSpace` Unicode's White_Space property (D26). It is laid out as 98's: the code
 the Report prints, the Prelude's four modules and `Data.Array`,
