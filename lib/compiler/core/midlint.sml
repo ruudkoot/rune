@@ -16,6 +16,13 @@
      Let's scheme over its type and step, a function's over its
      parameters, result and body, a global's over its definition -- and no
      binder binds one again where it is in scope.
+   * rank-N types (D37 (b) of the haskell2010 roadmap): a forall is the
+     type of a binder -- a Let's, a parameter's, a join point's -- of a
+     function's result, of either side of an arrow and of a tuple's
+     component, and a variable bound at one is used at its types or at
+     none, as the polymorphic value it is; Mid is predicative, so no type a
+     use is given, and no type a type name or a type variable is given,
+     has a forall in it (Odersky and Laufer 1996).
    * calls: a function of other than one parameter (a worker, M8) is
      called with an argument for each; one of two or more is a value only
      as the closure a call of as many arguments enters, of the curried
@@ -174,15 +181,19 @@ struct
         if Ty.equal (t, want) then ()
         else bug (what () ^ " has type " ^ Ty.toString t ^ " where " ^ Ty.toString want ^ " is wanted")
       fun the what () = what
+      fun isForall t = case Ty.view t of Ty.Forall _ => true | _ => false
 
       (* The forms of a type only another front end makes (Ty: D4 of the
-         haskell98 roadmap), applied as they may be: a forall is a field's
-         type alone, and binds no variable in scope or twice; an
+         haskell98 roadmap), applied as they may be: a forall is the type of
+         a binder, of a function's result, of either side of an arrow or of
+         a field (polyTy), and binds no variable in scope or twice; an
          application's head is a type variable, applied to as many types
          wherever it is; a type name is given no more arguments than its
-         datatype has parameters, and as many where it is a value's type.
-         Each node once as a value's type and once as an argument, so that a
-         type of 2^n nodes as a tree is n here. *)
+         datatype has parameters, and as many where it is a value's type; and
+         what a type name, a type variable applied or a use is given has no
+         forall in it (argTy: Mid is predicative, D37 (b) of the haskell2010
+         roadmap). Each node once as a value's type and once as an argument,
+         so that a type of 2^n nodes as a tree is n here. *)
       val formed : unit IntTable.table = IntTable.table 256
       val formedArg : unit IntTable.table = IntTable.table 64
       val arities : int IntTable.table = IntTable.table 16
@@ -201,7 +212,10 @@ struct
                     else bug (what () ^ " applies 'a" ^ Int.toString a ^ " to " ^ Int.toString n ^ " types, and elsewhere to "
                               ^ Int.toString m ^ ": " ^ Ty.toString t)
         | NONE => IntTable.insert (arities, a, n)
-      (* a value's type: no forall but in a field *)
+      (* a value's type, no forall at its head: a global's, which is
+         polymorphic at a scheme, a constructor's, a primitive's, an
+         exception's payload's; a forall may be either side of an arrow and
+         a tuple's component *)
       fun valueTy (what, t) =
         if isSome (IntTable.find (formed, Ty.id t)) then ()
         else
@@ -210,8 +224,8 @@ struct
              Ty.Gen a => arityOf (what, t, a, 0)
            | Ty.Var _ => ()
            | Ty.Con (s, n, args) => (given (what, t, s, n, args, true); List.app (fn a => argTy (what, a)) args)
-           | Ty.Tuple ts => List.app (fn u => case Ty.view u of Ty.Forall _ => forallTy (what, u) | _ => valueTy (what, u)) ts
-           | Ty.Arrow (a, b) => (valueTy (what, a); valueTy (what, b))
+           | Ty.Tuple ts => List.app (fn u => polyTy (what, u)) ts
+           | Ty.Arrow (a, b) => (polyTy (what, a); polyTy (what, b))
            | Ty.ExnCon => ()
            | Ty.App (h, args) =>
                ((case Ty.view h of
@@ -219,22 +233,38 @@ struct
                  | Ty.Var _ => ()
                  | _ => bug (what () ^ " applies what is no type variable: " ^ Ty.toString t));
                 List.app (fn a => argTy (what, a)) args)
-           | Ty.Forall _ => bug (what () ^ " is polymorphic, " ^ Ty.toString t ^ ", other than as a field"))
-      (* a field's polymorphic type: its variables bound in its body *)
+           | Ty.Forall _ =>
+               bug (what () ^ " is polymorphic, " ^ Ty.toString t
+                    ^ ", which only a binder's, a parameter's, a result's or a field's type is"))
+      (* a type that may be a forall: a binder's, a parameter's, a
+         function's result's, either side of an arrow, a field's *)
+      and polyTy (what, t) =
+        case Ty.view t of
+          Ty.Forall _ => forallTy (what, t)
+        | _ => valueTy (what, t)
+      (* a polymorphic type: its variables bound in its body *)
       and forallTy (what, t) =
         case Ty.view t of
           Ty.Forall (vs, b) =>
             (List.app (fn v => if isSome (IntTable.find (tyScope, v)) orelse List.length (List.filter (fn w => w = v) vs) > 1
                                then bug (what () ^ " has a forall that binds 'a" ^ Int.toString v ^ " again: " ^ Ty.toString t)
                                else ()) vs;
-             bindTvs (what, vs); valueTy (what, b); leaveTvs vs)
+             bindTvs (what, vs); polyTy (what, b); leaveTvs vs)
         | _ => valueTy (what, t)
       (* a type given a type name or a type variable, or at which a use is:
-         of a higher kind where it is a type name given fewer arguments *)
+         of a higher kind where it is a type name given fewer arguments, and
+         with no forall in it, since a type variable stands for a type of
+         no forall (Mid is predicative: D37 (b) of the haskell2010 roadmap,
+         after Odersky and Laufer 1996, whose substitutions range over types
+         and not type schemes) *)
       and argTy (what, t) =
         if isSome (IntTable.find (formedArg, Ty.id t)) then ()
         else
           (IntTable.insert (formedArg, Ty.id t, ());
+           if Ty.hasForall t then
+             bug (what () ^ " gives " ^ Ty.toString t ^ ", a type with a forall in it, where a type variable or a type name's "
+                  ^ "parameter stands for a type: Mid is predicative")
+           else
            case Ty.view t of
              Ty.Con (s, n, args) => (given (what, t, s, n, args, false); List.app (fn a => argTy (what, a)) args)
            | Ty.Gen _ => ()
@@ -267,22 +297,32 @@ struct
                    | Do (gs, _) => List.app define gs) p
 
       fun instance (what : unit -> string, (tyvars, t) : scheme, args, poly : bool) =
-        (* at fewer types than its variables, where a polymorphic value may
-           be (a field, a tuple's component or a constructor's argument, or
-           a Let's step at a scheme of its own: fieldAtom),
-           the binder at its scheme, the first variables given: a forall of
-           the rest -- a function Lift took out of one around it is given
-           the outer one's first (Lift.program) *)
-        if poly andalso List.length args < List.length tyvars then
-          let
-            val k = List.length args
-            val s = ListPair.foldl (fn (a, u, s) => IntMap.insert (s, a, u)) IntMap.empty (List.take (tyvars, k), args)
-          in Ty.forall (List.drop (tyvars, k), Ty.subst s t) end
-        else if List.length tyvars <> List.length args then
-          bug (what () ^ " abstracts over " ^ Int.toString (List.length tyvars) ^ " variables and is given "
-               ^ Int.toString (List.length args) ^ " types")
-        else if null tyvars then t
-        else Ty.subst (ListPair.foldl (fn (a, u, s) => IntMap.insert (s, a, u)) IntMap.empty (tyvars, args)) t
+        let
+          val k = List.length args
+          val n = List.length tyvars
+          fun at (vs, ts) = ListPair.foldl (fn (a, u, s) => IntMap.insert (s, a, u)) IntMap.empty (vs, ts)
+          fun wrong m = bug (what () ^ " abstracts over " ^ Int.toString m ^ " variables and is given " ^ Int.toString k ^ " types")
+        in
+          (* at fewer types than its variables, where a polymorphic value
+             may be (a field, a tuple's component or a constructor's
+             argument, a Let's step at a scheme of its own, or what goes
+             where a forall is wanted: atomFor), the binder at its scheme,
+             the first variables given: a forall of the rest -- a function
+             Lift took out of one around it is given the outer one's first
+             (Lift.program) *)
+          if poly andalso k < n then Ty.forall (List.drop (tyvars, k), Ty.subst (at (List.take (tyvars, k), args)) t)
+          else if k = n then (if n = 0 then t else Ty.subst (at (tyvars, args)) t)
+          else
+            (* a binder whose type is a forall (a parameter's, a Let's, a
+               join point's: rank-N types) at its scheme's types and then
+               the forall's: its body at them *)
+            case Ty.view t of
+              Ty.Forall (vs, _) =>
+                if k = n + List.length vs then
+                  valOf (Ty.instantiate (Ty.subst (at (tyvars, List.take (args, n))) t, List.drop (args, n)))
+                else wrong (n + List.length vs)
+            | _ => wrong n
+        end
 
       (* the variables in scope, each with its scheme: entered where it is
          bound and left where its scope ends *)
@@ -338,6 +378,10 @@ struct
       fun atom (a : atom) : Ty.ty = atomAt (false, a)
       (* an atom where a polymorphic value may be (instance) *)
       and fieldAtom (a : atom) : Ty.ty = atomAt (true, a)
+      (* an atom where a value of type want goes: a polymorphic one where
+         want is a forall (rank-N types: an argument, a jump's, a result, a
+         Let's step) *)
+      and atomFor (a : atom, want : Ty.ty) : Ty.ty = atomAt (isForall want, a)
       and atomAt (poly, a : atom) : Ty.ty =
         case a of
           Var (x, _) => if isNary x then naryValue ("v" ^ Int.toString x, x, calleeAt (poly, a)) else calleeAt (poly, a)
@@ -404,19 +448,19 @@ struct
                      else ()
                  | _ => ();
                  List.foldl (fn (a, t) => case Ty.view t of
-                                            Ty.Arrow (d, res) => (expect (the "an argument", atom a, d); res)
+                                            Ty.Arrow (d, res) => (expect (the "an argument", atomFor (a, d), d); res)
                                           | _ => wrong ()) ft args)
             in
               if n = 1 andalso List.length args >= 2 then curried () else
               case (Ty.view ft, args) of
                 (Ty.Arrow (d, res), [a]) =>
-                  if n = 1 then (expect (the "an argument", atom a, d); res)
+                  if n = 1 then (expect (the "an argument", atomFor (a, d), d); res)
                   else bug ("a function of " ^ Int.toString n ^ " parameters given 1 argument")
               | (Ty.Arrow (d, res), _) =>
                   (case Ty.view d of
                      Ty.Tuple ds =>
                        if n = List.length args andalso n = List.length ds then
-                         (ListPair.app (fn (a, d) => expect (the "an argument", atom a, d)) (args, ds); res)
+                         (ListPair.app (fn (a, d) => expect (the "an argument", atomFor (a, d), d)) (args, ds); res)
                        else bug ("a function of " ^ Int.toString n ^ " parameters given " ^ Int.toString (List.length args)
                                  ^ " arguments")
                    | _ => wrong ())
@@ -432,15 +476,15 @@ struct
              (* open_layout's descriptor is a CInt given its datatype *)
              let
                val layout = p = "open_layout"
-               fun arg a = case a of Const (_, t) => if layout then t else atom a | _ => atom a
+               fun arg (a, d) = case a of Const (_, t) => if layout then t else atom a | _ => atomFor (a, d)
              in
              case Ty.view t of
                Ty.Arrow (d, res) =>
                  (case (args, Ty.view d) of
-                    ([a], _) => expect (fn () => "the argument of " ^ p, arg a, d)
+                    ([a], _) => expect (fn () => "the argument of " ^ p, arg (a, d), d)
                   | (xs, Ty.Tuple ds) =>
                       if List.length xs = List.length ds then
-                        ListPair.app (fn (x, d) => expect (fn () => "an argument of " ^ p, arg x, d)) (xs, ds)
+                        ListPair.app (fn (x, d) => expect (fn () => "an argument of " ^ p, arg (x, d), d)) (xs, ds)
                       else bug ("primitive " ^ p ^ " of type " ^ Ty.toString t ^ " given "
                                 ^ Int.toString (List.length xs) ^ " arguments")
                   | _ => bug ("primitive " ^ p ^ " of type " ^ Ty.toString t);
@@ -507,10 +551,11 @@ struct
           Let (x, s as (tvs, t), r, b) =>
             (bindTvs (fn () => "v" ^ Int.toString x, tvs);
              scoped (fn () => "the type of v" ^ Int.toString x, t);
-             valueTy (fn () => "the type of v" ^ Int.toString x, t);
+             polyTy (fn () => "the type of v" ^ Int.toString x, t);
              (* a step whose value is polymorphic (a forall: a field's, or a
-                variable's at no types) is bound at its scheme *)
-             let val rt = case (r, tvs) of (Atom a, _ :: _) => fieldAtom a | _ => rhs r
+                variable's at no types) is bound at its scheme, or at its
+                own type where that is the forall *)
+             let val rt = case (r, tvs) of (Atom a, _ :: _) => fieldAtom a | (Atom a, []) => atomFor (a, t) | _ => rhs r
              in
                case Ty.view rt of
                  Ty.Forall _ => expect (fn () => "the value of v" ^ Int.toString x, rt, Ty.forall (tvs, t))
@@ -528,7 +573,7 @@ struct
         | Join (j, params, body, sc) =>
             (bind j;
              List.app (fn (x, t) => (bind x; scoped (fn () => "the type of v" ^ Int.toString x, t);
-                                     valueTy (fn () => "the type of v" ^ Int.toString x, t))) params;
+                                     polyTy (fn () => "the type of v" ^ Int.toString x, t))) params;
              List.app (fn (x, t) => enter (x, ([], t))) params;
              exp (labels, body, want);
              List.app (fn (x, _) => leave x) params;
@@ -537,13 +582,15 @@ struct
             (case IntMap.find (labels, j) of
                SOME ts =>
                  if List.length ts = List.length args then
-                   ListPair.app (fn (a, t) => expect (fn () => "an argument of join point j" ^ Int.toString j, atom a, t)) (args, ts)
+                   ListPair.app (fn (a, t) => expect (fn () => "an argument of join point j" ^ Int.toString j, atomFor (a, t), t))
+                                (args, ts)
                  else bug ("join point j" ^ Int.toString j ^ " given " ^ Int.toString (List.length args) ^ " arguments")
              | NONE => bug ("join point j" ^ Int.toString j ^ " is not in scope"))
         | If (c, t, f) => (expect (the "a condition", atom c, Ty.bool); exp (labels, t, want); exp (labels, f, want))
         | Handle (a, x, h) =>
             (exp (labels, a, want); bind x; enter (x, ([], Ty.exn)); exp (labels, h, want); leave x)
         | Raise a => expect (the "what is raised", atom a, Ty.exn)
+        | Return (Atom a) => expect (the "a result", atomFor (a, want), want)
         | Return r => expect (the "a result", rhs r, want)
         | Mark (_, a) => exp (labels, a, want)
         (* a test of the tag of a datatype's value: each arm a constructor of
@@ -614,9 +661,9 @@ struct
         else
           (bindTvs (fn () => "function v" ^ Int.toString (#name f), tyvars);
            List.app (fn (x, t) => (bind x; scoped (fn () => "the type of v" ^ Int.toString x, t);
-                                   valueTy (fn () => "the type of v" ^ Int.toString x, t))) params;
+                                   polyTy (fn () => "the type of v" ^ Int.toString x, t))) params;
            scoped (fn () => "the result of function v" ^ Int.toString (#name f), result);
-           valueTy (fn () => "the result of function v" ^ Int.toString (#name f), result);
+           polyTy (fn () => "the result of function v" ^ Int.toString (#name f), result);
            List.app (fn (x, t) => enter (x, ([], t))) params;
            inFun := !inFun + 1;
            exp (IntMap.empty, body, result);

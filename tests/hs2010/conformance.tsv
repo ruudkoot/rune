@@ -64,7 +64,7 @@ lex.white.newline.lf	2.2	linefeed is a newline	lex	accept	layout and line number
 lex.white.seq	2.2	whitespace -> whitestuff {whitestuff}; whitestuff -> whitechar | comment | ncomment	lex	accept	runs of mixed whitespace and comments separate lexemes	hand	Planned			lex.white.seq	same
 lex.white.space	2.2	a space is whitechar	lex	accept	token dump	hand	Planned			lex.white.space	same
 lex.white.tab	2.2	a horizontal tab is whitechar	lex	accept	token dump	hand	Planned			lex.white.tab	same
-lex.white.uniwhite	2.2	uniWhite: any Unicode character defined as whitespace is whitechar	lex	accept	U+00A0 and U+2003 between lexemes; "defined as whitespace" is not a category: see readings.md	hand	Planned	R4		lex.white.uniwhite	same
+lex.white.uniwhite	2.2	uniWhite: any Unicode character defined as whitespace is whitechar	lex	accept	U+00A0 and U+2003 between lexemes; "defined as whitespace" is not a category but Unicode's property White_Space, which adds U+0085, U+2028 and U+2029, none a newline, and every space separator between lexemes: see readings.md	hand	Planned	R4 R159		lex.white.uniwhite	same
 lex.white.vertab	2.2	a vertical tab is whitechar	lex	accept	separates lexemes; 9.3 does not say how it moves the column: see readings.md	hand	Planned	R4		lex.white.vertab	same
 lex.comment.arrow	2.3	"-->" does not begin a comment	lex	accept	`-->` lexes as one varsym and may be defined	hand	Planned			lex.comment.arrow	same
 lex.comment.bardash	2.3	"|--" does not begin a comment	lex	accept	`|--` lexes as one varsym and may be defined	hand	Planned			lex.comment.bardash	same

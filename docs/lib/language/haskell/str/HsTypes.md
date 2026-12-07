@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_TYPES`](../sig/HS_TYPES.md) |
 | Status | required |
-| Members | 43 |
+| Members | 46 |
 | Tests | not listed |
 | Source | [lib/language/haskell/types.sml](../../../../../lib/language/haskell/types.sml) |
 
@@ -25,7 +25,7 @@ What each means is on [`HS_TYPES`](../sig/HS_TYPES.md); the types are this struc
 | datatype | [`kind`](../sig/HS_TYPES.md#type-kind) | `KStar` &#124; `KFun` &#124; `KVar` |
 | datatype | [`kvar`](../sig/HS_TYPES.md#type-kvar) | `KFree` &#124; `KLink` |
 | datatype | [`meta`](../sig/HS_TYPES.md#type-meta) | `Free` &#124; `Link` |
-| type | [`pred`](../sig/HS_TYPES.md#type-pred) | `{cls : string, ty : ty}` |
+| type | [`pred`](../sig/HS_TYPES.md#type-pred) | `{cls : string, tys : ty list}` |
 | type | [`rigid`](../sig/HS_TYPES.md#type-rigid) | `{id : int, name : string}` |
 | type | [`scheme`](../sig/HS_TYPES.md#type-scheme) | `{ctx : pred list, ty : ty, vars : int}` |
 | datatype | [`ty`](../sig/HS_TYPES.md#type-ty) | `TCon` &#124; `TAp` &#124; `TMeta` &#124; `TGen` &#124; `TRigid` |
@@ -41,6 +41,7 @@ What each means is on [`HS_TYPES`](../sig/HS_TYPES.md); the types are this struc
 | val | [`kindRepr`](../sig/HS_TYPES.md#val-kindrepr) | `kind -> kind` |
 | val | [`list`](../sig/HS_TYPES.md#val-list) | `ty -> ty` |
 | val | [`listCon`](../sig/HS_TYPES.md#val-listcon) | `string` |
+| val | [`mapPred`](../sig/HS_TYPES.md#val-mappred) | `(ty -> ty) -> pred -> pred` |
 | val | [`metaHome`](../sig/HS_TYPES.md#val-metahome) | `meta ref -> string` |
 | val | [`metaId`](../sig/HS_TYPES.md#val-metaid) | `meta ref -> int` |
 | val | [`metaLevel`](../sig/HS_TYPES.md#val-metalevel) | `meta ref -> int` |
@@ -49,10 +50,12 @@ What each means is on [`HS_TYPES`](../sig/HS_TYPES.md); the types are this struc
 | val | [`newKind`](../sig/HS_TYPES.md#val-newkind) | `unit -> kind` |
 | val | [`newMeta`](../sig/HS_TYPES.md#val-newmeta) | `int * string -> ty` |
 | val | [`numberFrom`](../sig/HS_TYPES.md#val-numberfrom) | `int -> unit` |
+| val | [`predMetas`](../sig/HS_TYPES.md#val-predmetas) | `pred -> meta ref list` |
 | val | [`renumber`](../sig/HS_TYPES.md#val-renumber) | `int -> unit` |
 | val | [`repr`](../sig/HS_TYPES.md#val-repr) | `ty -> ty` |
 | val | [`setLevel`](../sig/HS_TYPES.md#val-setlevel) | `meta ref * int -> unit` |
 | val | [`show`](../sig/HS_TYPES.md#val-show) | `ty -> string` |
+| val | [`showArg`](../sig/HS_TYPES.md#val-showarg) | `ty -> string` |
 | val | [`showKind`](../sig/HS_TYPES.md#val-showkind) | `kind -> string` |
 | val | [`showPred`](../sig/HS_TYPES.md#val-showpred) | `pred -> string` |
 | val | [`showScheme`](../sig/HS_TYPES.md#val-showscheme) | `scheme -> string` |

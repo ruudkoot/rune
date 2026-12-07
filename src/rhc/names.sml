@@ -397,13 +397,14 @@ struct
           val programIds = List.mapPartial (fn (n : G.node, _) => if #library n then NONE else SOME (#id n)) (#modules r)
           val insts =
             List.mapPartial
-              (fn {cls = c, tycon, home, ctx, vars, derived, ...} : HsClasses.instance =>
+              (fn {cls = c, head = args, home, ctx, vars, derived, ...} : HsClasses.instance =>
                  if not (List.exists (fn m => m = home) programIds) then NONE
                  else
                    let
                      val names = List.tabulate (vars, fn k => HsTypes.TCon (str (Char.chr (97 + k))))
-                     val shown = List.map (fn {cls, ty} => HsTypes.showPred {cls = cls, ty = HsTypes.substGen (names, ty)}) ctx
-                     val head = HsTypes.showPred {cls = c, ty = HsTypes.apply (HsTypes.TCon tycon, names)}
+                     fun named t = HsTypes.substGen (names, t)
+                     val shown = List.map (HsTypes.showPred o HsTypes.mapPred named) ctx
+                     val head = HsTypes.showPred {cls = c, tys = List.map named args}
                    in
                      SOME ("INSTANCE\t" ^ home ^ "\t" ^
                            (case shown of [] => "" | [c] => c ^ " => " | cs => "(" ^ String.concatWith ", " cs ^ ") => ") ^

@@ -55,8 +55,9 @@ sig
       Free of {id : int, level : int, home : string}
     | Link of ty
 
-  (* A predicate, `C t`: a class, by the key of its entity, and a type. *)
-  type pred = {cls : string, ty : ty}
+  (* A predicate, `C t1 ... tn`: a class, by the key of its entity, and its
+     arguments, one for each of the class's parameters (one in Haskell 98). *)
+  type pred = {cls : string, tys : ty list}
 
   (* A scheme: the number of variables it binds, its context and its type,
      over `TGen 0` to `TGen (vars - 1)`. *)
@@ -113,6 +114,10 @@ sig
   (* `metas t` is the unsolved variables of `t`, each once, in order. *)
   val metas : ty -> meta ref list
 
+  (* `predMetas p` is the unsolved variables of the predicate `p`'s
+     arguments, each once, in order. *)
+  val predMetas : pred -> meta ref list
+
   (* `metaId m` is the number of an unsolved variable. *)
   val metaId : meta ref -> int
   (* `metaLevel m` is the level of an unsolved variable. *)
@@ -142,6 +147,10 @@ sig
   (* `substGen (ts, t)` replaces `TGen i` by the `i`th of `ts`. *)
   val substGen : ty list * ty -> ty
 
+  (* `mapPred f p` is the predicate `p` with `f` applied to each of its
+     arguments. *)
+  val mapPred : (ty -> ty) -> pred -> pred
+
   (* `nameOfKey k` is the name of the entity of key `k`, as a message shows
      it; a built-in name is itself. *)
   val nameOfKey : string -> string
@@ -152,7 +161,12 @@ sig
      a rigid variable by its name as written. *)
   val show : ty -> string
 
-  (* `showPred p` is the predicate `p` as a context writes it. *)
+  (* `showArg t` is `t` as an argument of a predicate writes it: in
+     parentheses where it is an application. *)
+  val showArg : ty -> string
+
+  (* `showPred p` is the predicate `p` as a context writes it: an argument
+     that is an application in parentheses. *)
   val showPred : pred -> string
 
   (* `showScheme s` is the scheme `s` as a signature writes it, its

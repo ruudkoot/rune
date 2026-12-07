@@ -392,7 +392,7 @@ provenance
   input rhc.build 6054e9cd867b10d0d8c594888fb7cf00c5826199097fe4551326842965445858
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
-  input lib/unicode/library.build 339b3ce2dbb3bff56f65814d0445946d858df37560b70c03d028015893b75b8f
+  input lib/unicode/library.build 7b736e15dc7e851606840552ab8321ad57625e2ff6ace8673e1fc502bac5e0c1
   input lib/language/c/library.build 6b927a80ff4aada901205fdfc956451c94a808e602ef286566038b7ea09040d8
   input lib/language/cpp/library.build 73a89a55c18589750eaefa5c24d395ceeea79d1b722b27fe8a6041277ef344d4
   input lib/language/haskell/library.build 6c75fbc542191e3c905922b3f56ad78bae1c2fdc8d964edef49869dbf6d1a6b2

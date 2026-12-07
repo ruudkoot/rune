@@ -42,9 +42,11 @@ order the order of its lets.
 An `Integer` is Mid's [`IntInf.int`](../../../basis/sig/INTEGER.md#type-int), an immediate within 63 bits and a
 sign and a magnitude past them (M31, D20's D), each literal a global made
 once. A type variable applied and a forall inside a type are Mid's own
-(M28): a lazy field of a forall holds a suspension at every type, the
-forall outside it, and a newtype given fewer arguments than its
-parameters is a box, as one that reaches itself is.
+(M28), a forall a parameter's type too (rank-N types: D37 (b) of the
+haskell2010 roadmap): a lazy field or parameter of a forall holds a
+suspension at every type, the forall outside it, and a newtype given
+fewer arguments than its parameters is a box, as one that reaches
+itself is.
 
 ## Interface
 

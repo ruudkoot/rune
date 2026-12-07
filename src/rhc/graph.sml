@@ -139,31 +139,50 @@ struct
      text `k` after it where there is one *)
   fun keyed (what, k) = if k = "" then what else what ^ " " ^ k
 
+  (* whether `s` is a conid, which a part of a dotted module name is *)
+  fun conid s =
+    size s > 0 andalso Char.isUpper (String.sub (s, 0))
+    andalso CharVector.all (fn c => Char.isAlphaNum c orelse c = #"_" orelse c = #"'") s
+
   (* the files of the library's modules, by module name: its sources'
      (RhcLibrary.sources), a module's first file the one, all in order of
-     their names, wherever each is *)
+     their names, wherever each is. Where the library's language has
+     HierarchicalModules (2010's), a source's directory whose name is a
+     conid holds the modules named by it and a dot, as the file
+     Data/Char.hs is the module Data.Char (D18), as a program's are found;
+     a directory of another name, as `pristine`, holds none, nor does a
+     file whose base name is no conid *)
   fun libraryFiles () : (string * string) list =
     let
-      fun inDir ((d, takes), acc) =
+      val nested = hierarchical (RhcLibrary.language ())
+      fun isDir path = OS.FileSys.isDir path handle OS.SysErr _ => false
+      fun inDir takes ((d, prefix), acc) =
         let
           val s = OS.FileSys.openDir d
           fun add (base, f, acc) =
-            if not (takes base) orelse List.exists (fn (m, _) => m = base) acc then acc
-            else (base, OS.Path.concat (d, f)) :: acc
+            let val m = prefix ^ base
+            in
+              if not (takes m) orelse (nested andalso not (conid base)) orelse List.exists (fn (n, _) => n = m) acc
+              then acc
+              else (m, OS.Path.concat (d, f)) :: acc
+            end
           fun loop acc =
             case OS.FileSys.readDir s of
               NONE => acc
             | SOME f =>
-                (case OS.Path.splitBaseExt f of
-                   {base, ext = SOME "hs"} => loop (add (base, f, acc))
-                 | {base, ext = SOME "lhs"} => loop (add (base, f, acc))
-                 | _ => loop acc)
+                if nested andalso conid f andalso isDir (OS.Path.concat (d, f)) then
+                  loop (inDir takes ((OS.Path.concat (d, f), prefix ^ f ^ "."), acc))
+                else
+                  (case OS.Path.splitBaseExt f of
+                     {base, ext = SOME "hs"} => loop (add (base, f, acc))
+                   | {base, ext = SOME "lhs"} => loop (add (base, f, acc))
+                   | _ => loop acc)
         in
           loop acc before OS.FileSys.closeDir s
         end
         handle OS.SysErr _ => acc
     in
-      sortBy #1 (List.foldl inDir [] (RhcLibrary.sources ()))
+      sortBy #1 (List.foldl (fn ((d, takes), acc) => inDir takes ((d, ""), acc)) [] (RhcLibrary.sources ()))
     end
 
   (* f's value, made once and where it is first asked for *)

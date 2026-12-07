@@ -21,6 +21,8 @@ struct
   (* the } of an empty block is owed *)
   val pendClose = ref false
   val stop = ref 0
+  (* whether `\case` and `\cases` open a block (LambdaCase) *)
+  val lambdaCase = ref false
 
   fun item k = Vector.sub (!toks, k)
 
@@ -65,12 +67,18 @@ struct
              val {token = next, first, ...} = item (!idx)
              val brace = case next of T.LBRACE => true | _ => false
              fun opener () = if brace then pendBol := first else pendOpen := true
+             (* the `case` of `\case` or the `cases` of `\cases` *)
+             fun lambdaOpener () =
+               if !lambdaCase andalso !curIdx > 0 andalso #token (item (!curIdx - 1)) = T.BACKSLASH then opener ()
+               else pendBol := first
            in
              case token of
                T.LET => opener ()
              | T.WHERE => opener ()
              | T.OF => opener ()
              | T.DO => opener ()
+             | T.CASE => lambdaOpener ()
+             | T.VARID "cases" => lambdaOpener ()
              | _ => pendBol := first
            end)
     end
@@ -136,8 +144,8 @@ struct
     (idx := #idx m; ctx := #ctx m; current := #current m; curIdx := #curIdx m;
      pendOpen := #pendOpen m; pendBol := #pendBol m; pendClose := #pendClose m; stop := #stop m)
 
-  fun start (f, v) =
-    (file := f; toks := v;
+  fun start (f, v, language) =
+    (file := f; toks := v; lambdaCase := HsLanguage.has (language, HsLanguage.LambdaCase);
      idx := 0; ctx := []; current := T.EOF; curIdx := 0;
      pendOpen := false; pendBol := false; pendClose := false; stop := 0;
      case #token (item 0) of

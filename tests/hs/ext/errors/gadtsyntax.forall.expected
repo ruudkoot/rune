@@ -1,0 +1,1 @@
+a `forall` in a constructor's signature in GADT syntax, which rhc reads for the Report's constructors alone

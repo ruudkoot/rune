@@ -18,6 +18,7 @@
 - `isSingleScript` (val): [UNICODE_SECURITY](../sig/UNICODE_SECURITY.md#val-issinglescript)
 - `isStart` (val): [IDENTIFIER](../sig/IDENTIFIER.md#val-isstart)
 - `isValid` (val): [UTF8](../sig/UTF8.md#val-isvalid)
+- `isWhiteSpace` (val): [CODE_POINT](../sig/CODE_POINT.md#val-iswhitespace)
 - `isXIDContinue` (val): [IDENTIFIER](../sig/IDENTIFIER.md#val-isxidcontinue)
 - `isXIDStart` (val): [IDENTIFIER](../sig/IDENTIFIER.md#val-isxidstart)
 

@@ -1,7 +1,7 @@
 {
  "signatures": {
   "CODE_POINT": {
-   "doc": "Code points: the general category of each, and its simple case\nmappings, by the Unicode Character Database.\n\nThe general category sorts every code point into one of 30 categories,\neach in one of seven classes: letters, marks, numbers, punctuation,\nsymbols, separators, and the rest (controls, formats, surrogates,\nprivate use, and the code points unassigned). A letter is uppercase,\nlowercase or titlecase where it has case, and a modifier or other\nletter where it has none, as those of CJK, Hebrew and Arabic.\n\nA simple case mapping maps a code point to one code point, its\nuppercase, lowercase or titlecase, or to itself where it has none. The\nfull mappings of SpecialCasing.txt, which map one code point to\nseveral, as ß to SS, and depend on the language or the letters around,\nare not here; nor is case folding. The simple mappings are not\ninverses of each other: `toLower 0x130` is `0x69`, i, whose uppercase\nis I and not İ.\n\nThe data is that of the version `version`, and changes with it: a code\npoint unassigned today may be a letter in a later version.\n\n",
+   "doc": "Code points: the general category of each, its simple case mappings,\nand whether it is white space, by the Unicode Character Database.\n\nThe general category sorts every code point into one of 30 categories,\neach in one of seven classes: letters, marks, numbers, punctuation,\nsymbols, separators, and the rest (controls, formats, surrogates,\nprivate use, and the code points unassigned). A letter is uppercase,\nlowercase or titlecase where it has case, and a modifier or other\nletter where it has none, as those of CJK, Hebrew and Arabic.\n\nA simple case mapping maps a code point to one code point, its\nuppercase, lowercase or titlecase, or to itself where it has none. The\nfull mappings of SpecialCasing.txt, which map one code point to\nseveral, as ß to SS, and depend on the language or the letters around,\nare not here; nor is case folding. The simple mappings are not\ninverses of each other: `toLower 0x130` is `0x69`, i, whose uppercase\nis I and not İ.\n\nWhite space is the property White\\_Space, which PropList.txt gives: the\ncharacters Unicode defines as white space, whatever their category.\n\nThe data is that of the version `version`, and changes with it: a code\npoint unassigned today may be a letter in a later version.\n\n",
    "page": "sig/CODE_POINT.md",
    "members": [
     {
@@ -73,6 +73,13 @@
      "spec": "val toTitle : int -> int",
      "doc": "`toTitle c` is the property Simple\\_Titlecase\\_Mapping of the code point\n`c`: its titlecase, or `c` where it has none.\n\nIt is `toUpper c` but for the digraphs, whose titlecase is a letter\nof its own, and the Georgian letters, which are their own titlecase.\n\n**Law** `toUpper (toTitle c) = toUpper c`\n\n**Example** `toTitle 0x1C6 = 0x1C5 andalso toTitle 0x61 = 0x41 andalso toTitle 0x10D0 = 0x10D0`\n\n",
      "page": "sig/CODE_POINT.md#val-totitle"
+    },
+    {
+     "kind": "val",
+     "name": "isWhiteSpace",
+     "spec": "val isWhiteSpace : int -> bool",
+     "doc": "`isWhiteSpace c` is the property White\\_Space of the code point `c`:\nwhether Unicode defines it as white space; false for an integer that\nis no code point.\n\nAt 18.0.0 those are the space separators (Zs), the line separator\nU+2028 (Zl), the paragraph separator U+2029 (Zp), and six controls:\ntab, line feed, vertical tab, form feed, carriage return and next line,\nU+0085. The zero width space U+200B, a format character (Cf), is not\nwhite space.\n\nA binary search over ranges, built at the first use.\n\n**Example** `isWhiteSpace 0x20 andalso isWhiteSpace 0x9 andalso isWhiteSpace 0xA0 andalso isWhiteSpace 0x3000`\n\n**Example** `isWhiteSpace 0x85 andalso isWhiteSpace 0x2028 andalso isWhiteSpace 0x2029`, next line and the two separators\n\n**Example** `not (isWhiteSpace 0x200B) andalso not (isWhiteSpace 0x41) andalso not (isWhiteSpace ~1)`\n\n",
+     "page": "sig/CODE_POINT.md#val-iswhitespace"
     }
    ]
   },
