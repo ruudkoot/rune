@@ -69,7 +69,7 @@ struct
           "if false then fail (l, \"a word of the syntax where a name is wanted: \"",
           ["hs/core/text-keyword"]),
      one ("HD01", "deriving", "a derived instance's context leaves out its data type's own context (4.3.3)",
-          "infer.sml", "simplify (dataCtx @ List.concat", "simplify (List.concat",
+          "infer.sml", "val ctx = simplify (dataCtx @ List.concat", "val ctx = simplify (List.concat",
           ["hs/types/derive/module"]),
      one ("HD02", "deriving", "a derived instance's context too wide: each parameter's, not the fields' types' (10.1)",
           "infer.sml", "reduce h {cls = cls, tys = [f]}) fields)",
