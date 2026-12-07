@@ -38,9 +38,9 @@
    every stage, its front end's from the first (startup: reading,
    checking, deriving; desugar, CoreLint's check, at -O2 the Core passes
    and their checks, coretomid) and those it shares with rune, from Mid
-   on, at -O2 but core-cheap (hsHeld). They are compiled at 500 and 2,000;
-   fn and case at -O2 at 5,000 and 20,000, past the cap rhc's Core
-   simplifier had on inlining before D42 (sizes). *)
+   on. They are compiled at 500 and 2,000; fn and case at -O2 at 5,000
+   and 20,000, past the cap rhc's Core simplifier had on inlining before
+   D42 (sizes). *)
 structure Scale =
 struct
   open Sh
@@ -58,11 +58,6 @@ struct
   val hsPaths = [("O1", "-O1"), ("O2", "-O2")]
   fun hsLevel path =
     case List.find (fn (p, _) => p = path) hsPaths of SOME (_, l) => l | NONE => raise Fail ("scale: no rhc path " ^ path)
-  (* a stage of rhc's held on a path: every stage, but at -O2 core-cheap,
-     quadratic still in a case's alternatives, each of which looks for its
-     constructor among its type's (the haskell2010 roadmap's M31, after
-     M11b) *)
-  fun hsHeld (path, name) = path <> "O2" orelse name <> "core-cheap"
 
   (* how a path compiles: rune with these options, the REPL, the oracle *)
   datatype way = Compile of string list | Repl | Lsp
@@ -305,7 +300,7 @@ struct
                             @ [hsLevel path, "--no-store", "--pass-stats=count", "-o", stem ^ ".rbc", prog], limit)
         in
           if status <> 0 then failed ("rhc's compile", status)
-          else (List.filter (fn (name, _) => hsHeld (path, name)) (stagesOf (stem ^ ".err")), SOME (stem ^ ".rbc"))
+          else (stagesOf (stem ^ ".err"), SOME (stem ^ ".rbc"))
         end
       else
       case wayOf path of
