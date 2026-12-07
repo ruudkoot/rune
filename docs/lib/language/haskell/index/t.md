@@ -36,6 +36,7 @@
 - `trivia` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-trivia)
 - `trivium` (type): [HS_TOKEN](../sig/HS_TOKEN.md#type-trivium)
 - `TTuple` (con): [HS_AST](../sig/HS_AST.md#con-ttuple)
+- `Tuple` (con): [HS_DERIVE](../sig/HS_DERIVE.md#con-tuple)
 - `tuple` (val): [HS_TYPES](../sig/HS_TYPES.md#val-tuple)
 - `tupleArity` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-tuplearity)
 - `tupleCon` (val): [HS_TYPES](../sig/HS_TYPES.md#val-tuplecon)

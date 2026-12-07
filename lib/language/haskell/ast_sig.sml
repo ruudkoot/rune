@@ -163,8 +163,9 @@ sig
     | CRec of name * field list      (* `K {f1, f2 :: t, ...}` *)
   (* The fields of a record constructor that one type has. *)
   and field = Field of ann * name list * bool * ty
-  (* How a `deriving` clause or declaration derives (DerivingStrategies):
-     by the Report's scheme and DeriveFunctor's (`stock`), as an instance
+  (* How a `deriving` clause or declaration derives (DerivingStrategies).
+
+     By the Report's scheme and DeriveFunctor's (`stock`), as an instance
      of no method of its own (`anyclass`), or through the newtype's
      representation (`newtype`). *)
   and strategy = Stock | Newtype | Anyclass

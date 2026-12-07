@@ -23,6 +23,7 @@
 - `ELSE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-else)
 - `empty` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-empty), [HS_DS_ENV](../sig/HS_DS_ENV.md#val-empty), [HS_EVIDENCE](../sig/HS_EVIDENCE.md#val-empty), [HS_STRING_MAP](../sig/HS_STRING_MAP.md#val-empty)
 - `EmptyDataDecls` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-emptydatadecls)
+- `EmptyDataDeriving` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-emptydataderiving)
 - `enabled` (val): [CORE_STRICT](../sig/CORE_STRICT.md#val-enabled)
 - `encode` (val): [HS_IFACE](../sig/HS_IFACE.md#val-encode), [HS_LINT](../sig/HS_LINT.md#val-encode)
 - `encodeModule` (val): [HS_IFACE](../sig/HS_IFACE.md#val-encodemodule)

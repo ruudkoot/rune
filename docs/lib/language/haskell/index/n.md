@@ -12,7 +12,7 @@
 - `newMeta` (val): [HS_TYPES](../sig/HS_TYPES.md#val-newmeta)
 - `NewS` (con): [HS_DS_CORE](../sig/HS_DS_CORE.md#con-news)
 - `NEWTYPE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-newtype)
-- `Newtype` (con): [CORE](../sig/CORE.md#con-newtype)
+- `Newtype` (con): [CORE](../sig/CORE.md#con-newtype), [HS_AST](../sig/HS_AST.md#con-newtype)
 - `noAnn` (val): [HS_AST](../sig/HS_AST.md#val-noann)
 - `node` (val): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#val-node)
 - `noSpan` (val): [HS_SOURCE](../sig/HS_SOURCE.md#val-nospan)

@@ -863,7 +863,7 @@
     {
      "kind": "datatype",
      "name": "decl_",
-     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * name list * ty\n  | DData of ty option * name * name list * constr list * deriv option\n  | DNewtype of ty option * name * name list * constr * deriv option\n  | DClass of ty option * name * name * decl list option\n  | DInstance of ty option * name * ty * decl list option\n  | DDefault of ty list",
+     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * name list * ty\n  | DData of ty option * name * name list * constr list * deriv list\n  | DNewtype of ty option * name * name list * constr * deriv list\n  | DClass of ty option * name * name * decl list option\n  | DInstance of ty option * name * ty * decl list option\n  | DDefault of ty list\n  | DDeriving of strategy option * ty option * name * ty",
      "doc": "The forms of a declaration.\n\n",
      "page": "sig/HS_AST.md#type-decl_"
     },
@@ -897,9 +897,16 @@
     },
     {
      "kind": "datatype",
+     "name": "strategy",
+     "spec": "datatype strategy = Stock | Newtype | Anyclass",
+     "doc": "How a `deriving` clause or declaration derives (DerivingStrategies).\n\nBy the Report's scheme and DeriveFunctor's (`stock`), as an instance\nof no method of its own (`anyclass`), or through the newtype's\nrepresentation (`newtype`).\n\n",
+     "page": "sig/HS_AST.md#type-strategy"
+    },
+    {
+     "kind": "datatype",
      "name": "deriv",
-     "spec": "datatype deriv = Deriv of ann * bool * name list",
-     "doc": "A `deriving` clause: whether its classes are in parentheses, and\nthem.\n\n",
+     "spec": "datatype deriv = Deriv of ann * strategy option * bool * name list",
+     "doc": "A `deriving` clause: its strategy, if it names one, whether its\nclasses are in parentheses, and them.\n\n",
      "page": "sig/HS_AST.md#type-deriv"
     },
     {
@@ -1186,10 +1193,17 @@
    "page": "sig/HS_DERIVE.md",
    "members": [
     {
+     "kind": "datatype",
+     "name": "shape",
+     "spec": "datatype shape = Other | Last | Apply of shape | Tuple of shape list | Result of shape",
+     "doc": "How a field's type holds the type's last parameter, for a derived\nFunctor (DeriveFunctor).\n\nNot at all (`Other`), as itself (`Last`), as the last argument of a\ntype that `fmap` maps (`Apply`), in a tuple's components (`Tuple`),\nor in a function's result (`Result`).\n\n",
+     "page": "sig/HS_DERIVE.md#type-shape"
+    },
+    {
      "kind": "type",
      "name": "constr",
-     "spec": "type constr = {name : HsAst.name, arity : int, fields : HsAst.name list, isInfix : bool,\n               fixity : HsAst.fixity * int}",
-     "doc": "A constructor of the data type, as deriving reads it.\n\nIts name, as the renamed tree has it, the number of its fields,\ntheir names for a record, whether it is declared infix\n(`isInfix`), and its fixity.\n\n",
+     "spec": "type constr = {name : HsAst.name, arity : int, fields : HsAst.name list, isInfix : bool,\n               fixity : HsAst.fixity * int, shapes : shape list}",
+     "doc": "A constructor of the data type, as deriving reads it.\n\nIts name, as the renamed tree has it, the number of its fields,\ntheir names for a record, whether it is declared infix\n(`isInfix`), its fixity, and, for Functor, how each field holds the\nlast parameter.\n\n",
      "page": "sig/HS_DERIVE.md#type-constr"
     },
     {
@@ -2479,7 +2493,7 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    CycleDefaultScc\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | ForeignFunctionInterface\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | NPlusKPatterns\n  | PatternGuards\n  | RelaxedPolyRec",
+     "spec": "datatype feature =\n    CycleDefaultScc\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ForeignFunctionInterface\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | NPlusKPatterns\n  | PatternGuards\n  | RelaxedPolyRec\n  | StandaloneDeriving",
      "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's; the two settings of a cycle are rhc's own options, set\nfrom the command line alone (the roadmap's D8), and a cycle's modules\nagree on them.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },

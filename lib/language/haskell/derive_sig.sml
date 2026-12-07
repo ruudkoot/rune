@@ -15,9 +15,11 @@
 signature HS_DERIVE =
 sig
   (* How a field's type holds the type's last parameter, for a derived
-     Functor (DeriveFunctor): not at all (`Other`), as itself (`Last`), as
-     the last argument of a type that `fmap` maps (`Apply`), in a tuple's
-     components (`Tuple`), or in a function's result (`Result`). *)
+     Functor (DeriveFunctor).
+
+     Not at all (`Other`), as itself (`Last`), as the last argument of a
+     type that `fmap` maps (`Apply`), in a tuple's components (`Tuple`),
+     or in a function's result (`Result`). *)
   datatype shape = Other | Last | Apply of shape | Tuple of shape list | Result of shape
 
   (* A constructor of the data type, as deriving reads it.

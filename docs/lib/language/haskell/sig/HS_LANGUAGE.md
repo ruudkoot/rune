@@ -59,14 +59,19 @@ sig
     | <a href="#con-haskell2010">Haskell2010</a>
   datatype <a href="#type-feature">feature</a> =
       <a href="#con-cycledefaultscc">CycleDefaultScc</a>
+    | <a href="#con-deriveanyclass">DeriveAnyClass</a>
+    | <a href="#con-derivefunctor">DeriveFunctor</a>
+    | <a href="#con-derivingstrategies">DerivingStrategies</a>
     | <a href="#con-doandifthenelse">DoAndIfThenElse</a>
     | <a href="#con-emptydatadecls">EmptyDataDecls</a>
+    | <a href="#con-emptydataderiving">EmptyDataDeriving</a>
     | <a href="#con-foreignfunctioninterface">ForeignFunctionInterface</a>
     | <a href="#con-greatestfixpointnames">GreatestFixpointNames</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-relaxedpolyrec">RelaxedPolyRec</a>
+    | <a href="#con-standalonederiving">StandaloneDeriving</a>
   datatype <a href="#type-step">step</a> =
       <a href="#con-on">On</a> of feature
     | <a href="#con-off">Off</a> of feature
@@ -114,14 +119,19 @@ The Reports rhc reads a module by.
 ```sml
 datatype feature =
     CycleDefaultScc
+  | DeriveAnyClass
+  | DeriveFunctor
+  | DerivingStrategies
   | DoAndIfThenElse
   | EmptyDataDecls
+  | EmptyDataDeriving
   | ForeignFunctionInterface
   | GreatestFixpointNames
   | HierarchicalModules
   | NPlusKPatterns
   | PatternGuards
   | RelaxedPolyRec
+  | StandaloneDeriving
 ```
 
 A rule a stage of rhc tests, which a module's language has or not.
@@ -134,14 +144,19 @@ agree on them.
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-cycledefaultscc"></a>`CycleDefaultScc` |  | one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) |
+| <a name="con-deriveanyclass"></a>`DeriveAnyClass` |  | `deriving` of a class chapter 11 does not name, as an instance of no method |
+| <a name="con-derivefunctor"></a>`DeriveFunctor` |  | `deriving Functor`, `fmap` over a type's last parameter |
+| <a name="con-derivingstrategies"></a>`DerivingStrategies` |  | `deriving stock`, `anyclass` or `newtype`, and several `deriving` clauses |
 | <a name="con-doandifthenelse"></a>`DoAndIfThenElse` |  | `then` and `else` after a semicolon (2010's 3.14) |
 | <a name="con-emptydatadecls"></a>`EmptyDataDecls` |  | a data declaration without constructors (2010's 4.2.1) |
+| <a name="con-emptydataderiving"></a>`EmptyDataDeriving` |  | Eq, Ord, Read and Show derived for a type without constructors |
 | <a name="con-foreignfunctioninterface"></a>`ForeignFunctionInterface` |  | `foreign` declarations (2010's chapter 8) |
 | <a name="con-greatestfixpointnames"></a>`GreatestFixpointNames` |  | a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-relaxedpolyrec"></a>`RelaxedPolyRec` |  | a signature cuts a dependency between bindings (2010's 4.5.1) |
+| <a name="con-standalonederiving"></a>`StandaloneDeriving` |  | `deriving instance cx => C t`, a derived instance apart from its type |
 
 ### <a name="type-step"></a>`step`
 
