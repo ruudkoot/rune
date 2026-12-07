@@ -11,7 +11,8 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 |---|---|
 | `npk-*` | n+k patterns: Haskell 98's, off in Haskell 2010 by `-XHaskell2010` or a pragma, back by `NPlusKPatterns`, off in 98 by `-XNoNPlusKPatterns`; a module of 98 reads no other name of its header (`npk-98rule`); a module's own `Haskell98` beats the command line's edition, the command line's steps kept (`npk-pragma98*`) |
 | `relaxed-*` | 4.5.1's example: refused in 98 (R21), accepted under Haskell 2010 or `-XRelaxedPolyRec`, and not by a pragma of a module of 98 |
-| `mixed`, `cycle-*` | modules of both editions in one program, and in one recursive unit: only the bindings of the 98 module refused (`cycle-mixed`); HsLint at level 2 with every signature of such a cycle in scope from the start |
+| `pat*` | a signed variable of a pattern binding that is not simple (4.5.1, the haskell2010 roadmap's D16): in 2010 no use of it makes a dependency, its own binding's included, so each has its signature, and in 98 it is monomorphic in its group; a signature more general than its binding gives refused (`patgen-2010`) |
+| `mixed`, `cycle-*` | modules of both editions in one program, and in one recursive unit: only the bindings of the 98 module refused (`cycle-mixed`); HsLint at level 2 with every signature of such a cycle in scope from the start; a use in a module of 2010 of a signed variable of a 98 module's pattern binding making no dependency, and one in a module of 98 of a 2010 module's making one (`cycle-pattern*`) |
 | `literate*` | a pragma read after unlit, and none in commentary |
 | `unknown-*` | a name rhc does not know, at the name in a module of 2010, and on the command line |
 | `shape-*` | the header's shapes: a lower-case keyword, comments, a pragma over lines, several pragmas, the last edition named, a pragma after `module` (not the header's) |

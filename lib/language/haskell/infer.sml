@@ -1225,8 +1225,10 @@ struct
         end
       val keys = List.map bkey bs
       (* under RelaxedPolyRec (2010's 4.5.1), by the language of the
-         binding's module, a use of an explicitly typed binding makes no
-         dependency *)
+         binding's module, a use of a variable with a signature makes no
+         dependency: an explicitly typed binding's, or a variable of a
+         pattern binding that is not simple (the haskell2010 roadmap's
+         D16, (i)) *)
       fun relaxed b = HsLanguage.has (languageOf (bhome b), HsLanguage.RelaxedPolyRec)
       fun deps k =
         case M.find (byKey, k) of
@@ -1234,7 +1236,7 @@ struct
             let val r = relaxed b
             in
               List.mapPartial (fn v => case M.find (byKey, v) of
-                                         SOME b' => if r andalso explicit b' then NONE else SOME (bkey b')
+                                         SOME b' => if r andalso M.member (sigs, v) then NONE else SOME (bkey b')
                                        | NONE => NONE)
                 (freeVars b)
             end
@@ -1265,13 +1267,27 @@ struct
          context *)
       val () = List.app (fn group => restrictedGroup (List.mapPartial (fn k => M.find (byKey, k)) group, explicit, sigs)) sccs
       fun bindVar (k, b) = if top then unitValues := M.insert (!unitValues, k, b) else locals := M.insert (!locals, k, b)
+      (* the signatures in scope before the groups: an explicitly typed
+         binding's, and, where a binding is relaxed, a signed variable's of
+         a pattern binding that is not simple, whose use there made no
+         dependency, so that its group may be typed before the variable's
+         own, which then holds the binding to the signature
+         (`implicitGroup`, `patternSignature`) *)
+      val anyRelaxed = List.exists relaxed bs
       val () =
-        List.app (fn b => if explicit b then
-                            List.app (fn k => case M.find (sigs, k) of SOME (s, _, _) => bindVar (k, Poly s) | NONE => ()) (bkeys b)
-                          else ())
+        List.app (fn b => List.app (fn k => case M.find (sigs, k) of
+                                              SOME (s, _, _) => if explicit b orelse anyRelaxed then bindVar (k, Poly s) else ()
+                                            | NONE => ())
+                            (bkeys b))
           bs
-      (* R21(c): a declaration group is made by binding alone (4.5.1), a
-         signature cutting nothing, and its implicitly typed bindings are
+      (* such a variable keeps its signature in its own group too, where
+         every binding of the group is relaxed, since then no use of it
+         makes a dependency, its own binding's included; in a group with a
+         binding of Haskell 98 it is monomorphic (R21(c)) *)
+      fun assumedIn group = if List.all relaxed group then fn k => M.member (sigs, k) else fn _ => false
+      (* R21(c): a declaration group is made by binding alone (98's
+         4.5.1), a signature cutting nothing but under RelaxedPolyRec
+         (`deps`), and its implicitly typed bindings are
          typed as one, each monomorphic in the group (4.4.1; Typing Haskell
          in Haskell's conformant form, 11.6.3), not split again by their
          dependencies on one another *)
@@ -1280,7 +1296,9 @@ struct
         List.filter (not o null)
           (List.map (List.filter (fn k => List.exists (fn w => w = k) implicitKeys)) sccs)
     in
-      List.app (fn g => implicitGroup (List.map (fn k => valOf (M.find (byKey, k))) g, bindVar, sigOf)) groups;
+      List.app (fn g => let val group = List.map (fn k => valOf (M.find (byKey, k))) g
+                        in implicitGroup (group, bindVar, sigOf, assumedIn group) end)
+        groups;
       List.app (fn b => if explicit b then explicitBinding (b, valOf (M.find (sigs, bkey b))) else ()) bs
     end
 
@@ -1413,8 +1431,11 @@ struct
     end
 
   (* An implicitly typed group: inferred, then generalised, its
-     constrained variables left open where Rule 1 restricts it. *)
-  and implicitGroup (bs : binding list, bindVar, sigOf : string -> (T.scheme * string list * HsSource.span) option) =
+     constrained variables left open where Rule 1 restricts it. A signed
+     variable `assumed` says of keeps the signature it has in scope, its
+     uses in the group not monomorphic (`groupsOf`). *)
+  and implicitGroup (bs : binding list, bindVar, sigOf : string -> (T.scheme * string list * HsSource.span) option,
+                     assumed : string -> bool) =
     let
       val errorsBefore = length (!errors)
       val outerBinding = !curBinding
@@ -1428,7 +1449,7 @@ struct
           (List.map (fn b => case b of
                                FunB {name, ...} => [(name, newMeta (), ref [])]
                              | PatB {vars, ...} => List.map (fn v => (v, newMeta (), ref [])) vars) bs)
-      val () = List.app (fn (n, t, uses) => bindVar (nameKey n, Rec (t, uses))) binders
+      val () = List.app (fn (n, t, uses) => if assumed (nameKey n) then () else bindVar (nameKey n, Rec (t, uses))) binders
       fun typeOf n = case List.find (fn (m, _, _) => nameKey m = nameKey n) binders of SOME (_, t, _) => t | NONE => newMeta ()
       val () =
         List.app
@@ -1577,9 +1598,9 @@ struct
      where the group unified the variable with one (`implicitGroup`), so
      the two are then one up to renaming. The match makes no variable, so
      that what follows is numbered as before. A signature with a context
-     is R19's refusal (`groupsOf`), not this. 98's groups call it from
-     `implicitGroup`; 2010's, which cut the edge to `v` (D16's (i)), are
-     to call it too *)
+     is R19's refusal (`groupsOf`), not this. `implicitGroup` calls it in
+     both modes; under RelaxedPolyRec, which cuts the edge to `v` (D16's
+     (i)), the groups that use `v` have its signature *)
   and patternSignature (v : A.name, (s : T.scheme, names : string list, _ : HsSource.span), inferred : T.scheme) : unit =
     let
       (* `inferred`'s variables to the parts of `s` they stand for *)

@@ -1,0 +1,2 @@
+./A.hs:7:13: error: an argument of `p` has the type `Bool`, where the function, of type `Char -> Char`, takes another in `k`
+status 1
