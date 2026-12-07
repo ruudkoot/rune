@@ -97,13 +97,16 @@ struct
       fun conTag x = app (var "con_tag", [x])
       fun tagCon x = app (var "tag_con", [x])
       fun lastTag () = int (length constrs - 1)
+      (* Eq and Ord by tags: an enumeration of a constructor at least, so
+         that a type of none keeps its own methods *)
+      val tagged = enumeration andalso not (null constrs)
       val first = hd constrs
       val last = List.last constrs
       fun bothArgs (c : constr) = (names ("a", #arity c), names ("b", #arity c))
       fun is n = cls = clsName n
     in
       SOME
-        (if is "Eq" andalso enumeration then
+        (if is "Eq" andalso tagged then
            [clause ("==", [pvar "a", pvar "b"], binop (conTag (lvar "a"), "==", conTag (lvar "b")))]
          else if is "Eq" then
            List.map (fn c =>
@@ -113,7 +116,7 @@ struct
                                  conj (ListPair.map (fn (x, y) => binop (lvar x, "==", lvar y)) (xs, ys)))
                        end) constrs
            @ (if length constrs > 1 then [clause ("==", [pwild (), pwild ()], gcon "False")] else [])
-         else if is "Ord" andalso enumeration then
+         else if is "Ord" andalso tagged then
            [clause ("compare", [pvar "a", pvar "b"], app (var "compare", [conTag (lvar "a"), conTag (lvar "b")]))]
          else if is "Ord" then
            List.map (fn c =>
