@@ -2504,6 +2504,51 @@ struct
                  end
              | NONE => NONE)
           derived
+      (* main has the type IO t (5), taken before Rule 2's defaulting, as
+         GHC takes it (D43, R160): `main = return ()` is at IO, where
+         Rule 2 first would find its monad ambiguous. A main with a
+         context is used at it as a variable is, its context solved after
+         Rule 2 (and what is left defaulted), and the use recorded at the
+         node "main" for the desugarer *)
+      val mainWanted =
+        List.concat (List.map
+          (fn {id, ...} =>
+             if Mo.moduleName id <> "Main" then []
+             else
+               case M.find (!unitValues, Mo.key {space = Mo.Value, home = id, name = "main"}) of
+                 SOME b =>
+                   let
+                     val (t, ws) =
+                       case b of
+                         Poly (s as {ctx = _ :: _, ...}) =>
+                           let
+                             (* where main is bound, which a default is made at *)
+                             fun isMain (A.Name (_, {name, ...})) = name = "main"
+                             val span =
+                               case List.find (fn (h, A.D (_, A.DPat (A.P (_, A.PVar n), _))) => h = id andalso isMain n
+                                                | (h, A.D (_, A.DFun (A.F (_, A.FPrefix (n, _)), _))) => h = id andalso isMain n
+                                                | _ => false) decls of
+                                 SOME (_, A.D ({span, ...}, _)) => span
+                               | NONE => HsSource.noSpan
+                             val (tys, preds, t) = T.instantiate (s, 0, id)
+                             val ws = List.map (fn p => {pred = p, cell = ref Pending, span = span, home = id,
+                                                         origin = "`main` at its type `IO t` (5)", binding = ""}) preds
+                           in
+                             record ("main", HsSource.noSpan, fn () => E.Use {tys = List.map T.zonk tys,
+                                                                             dicts = List.map (finalCell o #cell) ws});
+                             (t, ws)
+                           end
+                       | Poly s => (#3 (T.instantiate (s, 0, id)), [])
+                       | Mono t => (t, [])
+                       | Rec (t, _) => (t, [])
+                   in
+                     (T.unify (fn _ => ()) (t, T.TAp (preludeTy "IO", T.newMeta (0, id)))
+                      handle T.Mismatch _ => err (HsSource.noSpan, "`main` has the type `" ^ T.show (T.zonk t) ^
+                                                                   "`, where a program's main is of type `IO t` (5)"));
+                     ws
+                   end
+               | NONE => [])
+          unit)
       (* Rule 2: what the top level left open, defaulted at the end of the module *)
       val () = defaultAll (solve (!wanted), ", left open by the monomorphism restriction to the end of its module (4.5.5, R20)")
       val () = wanted := []
@@ -2518,23 +2563,7 @@ struct
                                    "of its own module (D30; --cycle-default=scc closes it at the end of the cycle)"))
               (List.rev (!crossFixings))
         | PerGroup => ()
-      (* main has the type IO t (5) *)
-      val () =
-        List.app
-          (fn {id, ...} =>
-             if Mo.moduleName id <> "Main" then ()
-             else
-               case M.find (!unitValues, Mo.key {space = Mo.Value, home = id, name = "main"}) of
-                 SOME b =>
-                   let
-                     val t = case b of Poly s => #3 (T.instantiate (s, 0, id)) | Mono t => t | Rec (t, _) => t
-                   in
-                     T.unify (fn _ => ()) (t, T.TAp (preludeTy "IO", T.newMeta (0, id)))
-                     handle T.Mismatch _ => err (HsSource.noSpan, "`main` has the type `" ^ T.show (T.zonk t) ^
-                                                                  "`, where a program's main is of type `IO t` (5)")
-                   end
-               | NONE => ())
-          unit
+      val () = if null mainWanted then () else defaultAll (solve mainWanted, ", in main's context at its type IO t (5)")
       (* the records, closed *)
       val () = List.app (fn (k, f) => E.add (evidence, k, closeRecord (f ()))) (List.rev (!pendingRecords))
       val () = pendingRecords := []

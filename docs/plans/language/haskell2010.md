@@ -15,13 +15,15 @@ eagerness may speculate its arithmetic (D21, D22). Beyond 2010's own six, 66 mor
 of class constraints, as prototypes of tiers T1, T2, T4a and T5 showed (T3 and T8 were not prototyped); for T5, Mid
 gains rank-N types, a large change of Rune's IR (D37). CPP without `#include` joins the oracles' corpus once rhc has CPP
 (D40), and rhc's hints name a feature in 98 modules too (D11). D11, D14, D21, D22, D25, D26, D31, D33, D37 and D40 go
-against the recommendation, and each says what it changes. Eight decisions change 98 mode, each by what its record says:
+against the recommendation, and each says what it changes. Nine decisions change 98 mode, each by what its record says:
 D2, a file naming `Haskell2010` read as 2010; D6, `--print` keeping header pragmas; D8, `--names=greatest` first kept
 from the library, one pinned test going from 958 pairs to 955, and then, re-decided on 2026-12-06, removed from rhc in
 both modes as unsound, the least fixpoint rhc's one reading of chapter 5 (M30); D11, 98's refusals gaining the hint
 line; D13a, `genericLength`'s type; D21, `Int` wrapping, every overflow test flipped; and D26, 98's lexer reading
 White_Space as 2010's does, so that U+0085, U+2028 and U+2029 separate tokens, no test flipped; and D43, `main`'s type
-`IO t` applied before Rule 2's defaulting, so that a Main whose monad only that type fixes runs. Beside them, M18 fixes
+`IO t` applied before Rule 2's defaulting, so that a Main whose monad only that type fixes runs; and D44, a cast
+through a newtype that Core to Mid boxes chosen by the newtype at its head, so that three valid 98 programs no longer
+crash or run by accident. Beside them, M18 fixes
 the two checker defects found at the pin, by the owner's word. Six change Rune: D21's and D22's `int` primitives,
 D26's White_Space table, D27's three FFI changes, D29's address family and D37's rank-N types in Mid. On 2026-12-06
 the owner added the big-adts roadmap's hand-over of rhc's front end, which is linear neither in a datatype's
@@ -30,8 +32,10 @@ need no decision; the three that move bytecode, with rhc's own bar on constructo
 took as recommended the same day, as they took the five proposals of D29's safety review. On 2026-12-07 the owner
 took three of the implementation's findings: GHC's order for `main`'s type, recorded as a reading of an ambiguity in
 the Report (D43); the general fix of a Bool case that Core to Mid copied into both arms, which grew as 2^k nested k
-deep (D42's (e), M31d); and the fix, here, of Rune's JIT, which aborts at `--jit=all` on `rhc.rbc` (M32). Nothing is
-open with the owner.**
+deep (D42's (e), M31d); and the fix, here, of Rune's JIT, which aborts at `--jit=all` on `rhc.rbc` (M32). The same day the owner had rhc's casts through a
+boxed newtype fixed in both modes (D44, M33), Rune's documented "an `RPtr` value is always in the heap" amended for
+M21b's transparent boxes, and AGENTS.md's rule that no library takes `allowAddress` written. Nothing is open with the
+owner.**
 
 - **The 2010 language is front-end work.** Pattern guards, empty data declarations, DoAndIfThenElse, n+k removed,
   relaxed dependency analysis, `foreign` reserved, hierarchical names and the LANGUAGE pre-scan were prototyped in 350
@@ -174,15 +178,15 @@ wrong or did not know.
 | M10. Hierarchical names in 2010 | F | S | D18, D8 | merged (`6bae2d69e`): the 2010 library's modules read from its directories |
 | M11. Defaulting per edition; `Int` wrapping in both modes, cheap eagerness; Rune's `int` primitives | F | S to M | D20, D21, D22 | M11a merged (`ce75486ba`): Rune's 15 wrapping and bit `int` primitives, the fingerprint moved once; M11b merged (`3c2617e0e`): `Int` modulo 2^63 in both Preludes, cheap eagerness on the wrapping primitives at -O2, three 98 tests flipped (R81, R93), 98's bytecode moved as D21 says; defaulting per edition (M11c) not started |
 | M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; a library that does not compile stops rhc (`fab265b8c`); M12d merged (`1bffe8545`): a 2010 program imports the 2010 library's thirteen modules |
-| M13. The nine continuing modules | L | L | D24, D26 | the three UnicodePrims merged (`1bffe8545`): Data.Char over the general category and White_Space, Data.Ix at a 15-tuple; M13b, the rows and the 2010 suites, next (L) |
+| M13. The nine continuing modules | L | L | D24, D26 | the three UnicodePrims merged (`1bffe8545`): Data.Char over the general category and White_Space, Data.Ix at a 15-tuple; M13b merged (`2af6c7924`): 1,551 of the library chapters' 1,610 rows Supported (59 Planned: M14a's 9, M14b's 36, M16's 1, 13 with the reason in how), hs2010's stack compiles and checks nightly until M6; M14a next (L) |
 | M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21 | not started |
 | M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
 | M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | Rune's part merged (`b2edf67b8`): D29's eleven address primitives, the fingerprint moved once, the elaborator's wall with `allowAddress`, the null page, the image refusal, the heap guard; rhc's part (the door's file, CoreInterp, Foreign.*) not started |
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests came with M7's White_Space (`6bae2d69e`) |
-| M19. Front-end and T0 extensions | X | L | D35, D36, D7 | M19a merged (`b62319389`): LambdaCase, TupleSections, BlockArguments, ParallelListComp, PostfixOperators, NamedFieldPuns, ImportQualifiedPost and GADTSyntax for the Report's constructors, with the No forms of records and data type contexts; 98's bytes held. M19-main (Z) next, with D43 (`main`'s type before Rule 2, the owner's of 2026-12-07); the types group (M19a2), NoImplicitPrelude (M19b) and the record names (M19c) after M22a, M5 and M30 |
+| M19. Front-end and T0 extensions | X | L | D35, D36, D7 | M19a merged (`b62319389`): LambdaCase, TupleSections, BlockArguments, ParallelListComp, PostfixOperators, NamedFieldPuns, ImportQualifiedPost and GADTSyntax for the Report's constructors, with the No forms of records and data type contexts; 98's bytes held. M19-main merged (`64146ffe2`): a `main` of a polymorphic or overloaded type instantiated at `IO t`, and D43, `main`'s type before Rule 2's defaulting (R160 in both readings files; no program that was there before moves its status, output or Core); the types group (M19a2, Z's next), NoImplicitPrelude (M19b) and the record names (M19c) after M22a, M5 and M30 |
 | M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b's oracle side merged (the 91 admitted candidates judged by GHC under rhc's macros); rhc's switch after M5 (O) |
-| M21. Deriving | X | L | D35, D37 | M21a merged (`eb156cfdb`): StandaloneDeriving, DeriveFunctor, DerivingStrategies, DeriveAnyClass and EmptyDataDeriving; GND, DerivingVia and DefaultSignatures after M22 |
+| M21. Deriving | X | L | D35, D37 | M21a merged (`eb156cfdb`): StandaloneDeriving, DeriveFunctor, DerivingStrategies, DeriveAnyClass and EmptyDataDeriving; GND, DerivingVia and DefaultSignatures after M22 and M33, GND through a box made transparent (T's check: sound) |
 | M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b, A+ and the T1 names, measured and gating (H2); OverloadedStrings is M22c |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | not started |
 | M24. T3 | X | M to L | D34, D9, D36 | not started |
@@ -193,7 +197,8 @@ wrong or did not know.
 | M29. Retire | D | S | | not started |
 | M30. `--names` removed; the least fixpoint recorded as rhc's reading | M | S | D8 (re-decided 2026-12-06) | after M5 (A) |
 | M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | M31a merged (`eb77d3518`, `4a01a9509`); M31b merged (`8b54ff48e`): every output held, rhc's shapes in the scaling guard; M31c, D42's three, in progress (B); M31d, core-cheap linear and D42's (e), the Bool case (B) |
-| M32. Rune's JIT at `--jit=all` on `rhc.rbc` | Rune | unknown | the owner's word (2026-12-07) | not started |
+| M32. Rune's JIT at `--jit=all` on `rhc.rbc` | Rune | unknown | the owner's word (2026-12-07) | merged (`4d151edd8`): a known tail call's arguments written into the callee's slots by place; `--jit=all` runs rhc |
+| M33. Casts through a boxed newtype, in both modes | F | S | D44 (owner, 2026-12-07) | not started: prepared in scratch (T) |
 
 Gates: G0, the owner's decisions; G1, a 2010 hello with a pattern guard on the interpreter and the VM from the 2010
 snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; and the standing gate on 98 mode's
@@ -210,7 +215,7 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   `runevm-escape` and `runevm-stack-escape` are not rebuilt when the fingerprint moves, so a tree that merges such a
   change fails their tests until they are built by hand. And M3's snapshot read a stored unit file whose fingerprint
   alone moved as `entries`, which D29 may not move; V's `9b228ffb2` reads it as `fingerprint`. D29's AGENTS.md rule,
-  that no library's build file takes `allowAddress`, is the owner's to write (`docs/ffi/addresses.md`).
+  that no library's build file takes `allowAddress`, was written at the owner's word (2026-12-07).
 - **GND through a boxed newtype** (M21b's plan, T): Core to Mid boxes a newtype given fewer arguments than its
   parameters (`BoxT`), which is GND's main use (`newtype App a = App (ReaderT Env IO a) deriving Monad`), so D37's
   whole-dictionary Cast through it is not the identity at run time. The lead's ruling: such newtypes' boxes made
@@ -218,6 +223,8 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   interface, 98 untouched, once a check shows `unsafe_cast` between a datatype and its field's representation sound on
   both VMs, the JIT and the collector; rebuilding the dictionary method by method cannot follow the newtype under
   another type constructor, and refusing GND through a box would lose mtl's use (the owner's, if the check fails).
+- **A 98 miscompile since haskell98's M10** (M21b's soundness check, T): a cast through a newtype that Core to Mid
+  boxes picks its instruction by which side is a box; three valid programs crash or run by accident (D44, M33).
 - **D41's estimate is low** (M13b, L): without a 2010 snapshot every compile reads the 2010 library, 2.6 s at least
   and 5.0 s the median, and M13b's 203 programs alone came to 2,987 s against D41's 2,259 s for the whole clause tier.
   The lead put hs2010's stack compile and typecheck jobs nightly (both compile again what the register way compiles),
@@ -538,6 +545,16 @@ defects in M31b and M31c; *Found while implementing*), in this message:
 
 The first is D43, landing with M19; the second is D42's (e), M31d; the third is M32 (*Amended by the owner*, at the
 head).
+
+The owner answered three more the same day (T's 98 miscompile, found while checking M21b's transparent boxes; Rune's
+sentence on `RPtr` that M21b makes false; and D29's AGENTS.md rule, which V left to them), in this message:
+
+> 1) fix it in both modes
+> 2) amend the doc
+> 3) please write it
+
+The first is D44 and M33; the second is a row of *Every change to Rune*, landing with M21b; the third is AGENTS.md's
+rule beside the one that keeps `_prim` out of libraries.
 
 ## What the brief gets wrong, leaves open, or makes dangerous
 
@@ -9870,6 +9887,24 @@ it as an ambiguity in the haskell report". The reading, on the ground "ambiguous
 2010's readings, in both modes; M19's `main` work (M19-main) lands it with its tests, and measures whether any of the
 426 programs of `tests/hs/errors` that end in an unsigned `main = return ()` moves its message.
 
+### D44. A cast through a newtype that Core to Mid boxes
+
+**Question.** Core to Mid lowers a newtype to nothing when it is applied to all its parameters, and to a box (`BoxT`)
+when it is given fewer, as a monad's newtype is. Its Cast picks the box's `con 0` or `decon 0` by which side of the cast
+is a box, not by which newtype is at the head (`lib/language/haskell/coretomid.sml:951-967`, since haskell98's M10 at
+`f471c4384f`), so three valid 98 programs go wrong (T, `impl/t/m21b/probes/`): a box over a box gets no instruction and
+`rhc --lint=1` refuses its own output, though the program runs by accident (`App.hs`); a newtype lowered to nothing over
+a box emits `decon 0` on the inner box and stops, "expected constructor with argument" (`Nest.hs`); and a box over a
+type variable instantiated at a box stops the same way (`PolyS.hs`), where the same at Maybe runs (`PolyM.hs`). The fix,
+the instruction chosen by the newtype at the head as CoreLint's `cast` rule does, moves 98 mode's Mid and bytecode
+wherever a newtype sits over a box; M21b needs it for 2010's whole-dictionary casts either way. Rune: none.
+
+- **A. Fix it in both modes.** **Recommended.** Every valid program runs; the bytes of 98 programs with a newtype over
+  a box move, never an output but the two that stopped.
+- **B. Fix it in 2010 mode alone.** 98 keeps its crash and its lint failure.
+
+**Decided (owner, 2026-12-07).** A: "fix it in both modes". M33 lands it before M21b.
+
 ## The milestones
 
 Each milestone is one commit or a few, and each commit leaves `make check` green. One that touches Rune (`runtime/`,
@@ -11207,6 +11242,16 @@ pass the standing gate.
 * **Done when:** `runevm --jit=all bin/rhc.rbc` runs rhc's focused families; the JIT's suites, its sanitiser and stress
   rules (`AGENTS.md`) pass; SML's bytes and rhc's hold.
 
+### M33. Casts through a boxed newtype, in both modes (F; S; before M21b)
+
+* **Why:** D44: three valid 98 programs crash or run by accident because Core to Mid's Cast chooses its instruction by
+  which side is a box. The owner: "fix it in both modes" (2026-12-07).
+* **What:** Core to Mid's Cast chooses `con 0`, `decon 0` or nothing by the newtype at the head, as CoreLint's `cast`
+  rule does; `App.hs`, `Nest.hs`, `PolyS.hs` and `PolyM.hs` as tests in both modes, GHC's output their oracle; D44 in
+  M3's decisions with the parts it moves.
+* **Done when:** the four programs run on both VMs at every level, `rhc --lint=1` clean; M3's check moves only what
+  D44's lines name.
+
 ## Gates
 
 **G0: the owner's decisions.** Passed on 2026-11-24 (*The request*): every decision D1 to D41 is taken and recorded
@@ -11750,7 +11795,7 @@ takes comes from the FFI and from the owner's decisions of 2026-11-24: wrapping 
 `lib/language/c` for CPP (D12). The FFI's sizes are E10's estimates (`results/E10/gaps.tsv`); none was built. The
 owner's items of 2026-12-06 add none: M30 is rhc's alone, and M31's fixes are rhc's front end, its two Core primitives
 lowering to Mid's existing `tag` and a table (D42). The owner's items of 2026-12-07 add one fix: the JIT's crash at
-`--jit=all` on `rhc.rbc` (M32). The merge of master (M31a) brings big-adts' changes to Rune, which
+`--jit=all` on `rhc.rbc` (M32); and one sentence of Rune's documents, amended for M21b. The merge of master (M31a) brings big-adts' changes to Rune, which
 are master's, and moves the fingerprint once more where M11a's primitives and big-adts' M9 meet.
 
 | Change | Where | Grade | Size [estimate] | Decision | Needed for |
@@ -11766,6 +11811,7 @@ are master's, and moves the fingerprint once more where M11a's primitives and bi
 | Wrapping `int` primitives beside the checked ones: add, sub, mul, neg and abs, quot and div at `minBound` by -1, and Integer's conversion to Int [inferred from D21's list] | `src/isa/prims.sml`, C bodies, `runtime/register/fastprim.h`, the JIT; a new fingerprint | small | a line each, not sized (98's D22 C) | D21 (C with B2) | `Int` modulo 2^63 in both modes, and cheap eagerness on it (M11) |
 | `int` bit primitives | `src/isa/prims.sml`, C bodies, `fastprim.h`, the JIT | small | not sized | D22 (B) | Bits on Int with no reinterpretation through `word`: they land with D21's in M11, by the owner's answer of 2026-11-24, one fingerprint change for both, and M14 uses them |
 | The JIT's abort at `--jit=all` on one function of `rhc.rbc` (a defect) | the register VM's JIT | small, a fix [estimate] | not sized | none: the owner's word (2026-12-07) | rhc under `--jit=all` (M32) |
+| "An `RPtr` value is always in the heap" amended: a transparent newtype's value is its field's, any word (M21b's GND, T's soundness check) | `docs/bytecode.md`, `src/opt/low.sml`'s comment | none: documents only | a sentence each | the owner's word (2026-12-07), under D37 | GND through a boxed newtype (M21b) |
 | A White_Space table | `lib/unicode`, generated | small | not sized | D26 ((ii)) | 2010's `isSpace` (M13) and both modes' lexers' `uniWhite` (M7, where it lands) |
 | Rank-N types in Mid (a forall as a parameter's and a binder's type, predicative; `lib/compiler/core/midlint.sml:204-222`) | Mid, MidLint, `Workers`, `flattenJoin`, lifting, Lower | **large**: Mid is Rune's IR | not sized | D37 ((b), taken over boxing) | T5 (M26), before RankNTypes lands |
 | CPP's `#if` expressions through `lib/language/c`'s `CConst`, and whatever else a Haskell CPP can share, as a library under `lib/` | `lib/language/c`, a new library under `lib/` | none to small | not sized | D12 (with the owner's "consider reusing lib/language/c") | M20, as far as its examination finds a share |
