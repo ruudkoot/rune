@@ -38,6 +38,7 @@ mutants HK01 to HK05) fails a fixture's job.
 | `paterson` | An instance's context no smaller than its head, past the Paterson conditions without UndecidableInstances: refused, by the checker too (M22) |
 | `undecidable` | Under UndecidableInstances, a chain of instances past GHC's bound of 200: refused, by the checker too (M22) |
 | `fundeps` | The roadmap's M23: improvement by functional dependencies from an instance, from a signature's context, between two predicates of a binding, through a lifting instance, and in a local binding whose state type the outer one fixes; a method's type naming a class's variable that another determines; an instance's context with a variable its dependency determines |
+| `mptcderive` | A class of two parameters in a deriving clause under DeriveAnyClass, which derives a class of one: refused, by the checker too (M21 with M22) |
 | `faults` | A program in which every rule of HsLint's comparison and of its replay has a claim or a record to check: its records replayed, held to its own expected dump by `--hslint-claims`, and refused by each rule with its fault (`hs/hslint/faults`) |
 | `report` | The Report's library, every module a program may import with the Prelude's 11-module cycle, as one unit: its unsigned values (E16's 7, and the overlay's own, `PreludeRuntime`'s `Handle` accessors among them) and the defaults its code chooses, among them `floatToDigits`'s (E16) |
 
