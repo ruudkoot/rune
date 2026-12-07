@@ -1330,6 +1330,11 @@ struct
           val cls = nameOf c
           val {anyclass, functor_} = how (module, strategy, c)
           val stock = not anyclass andalso not functor_
+          (* M22: a type derives a class of one parameter, a deriving
+             clause naming the class alone *)
+          val () = if arityOf cls = 1 then ()
+                   else refuse (spanOfName c, "`" ^ text c ^ "` is a class of " ^ Int.toString (arityOf cls) ^ " parameters, " ^
+                                              "where a type derives a class of one (cls.derive.anyclass)")
           (* DeriveAnyClass's head is the type less the parameters its
              class's argument takes; DeriveFunctor's, less its last *)
           val takes = if anyclass then classTakes cls else if functor_ then 1 else 0
