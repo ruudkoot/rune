@@ -141,6 +141,6 @@ provenance
   input lib/compiler/frontend.build 7a5119344cc494b5398efc5f23d1def1b248a3ea337cf6b0b6174eed17b0b0fb
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
-  input lib/unicode/library.build 339b3ce2dbb3bff56f65814d0445946d858df37560b70c03d028015893b75b8f
+  input lib/unicode/library.build 7b736e15dc7e851606840552ab8321ad57625e2ff6ace8673e1fc502bac5e0c1
   input lib/json/library.build 535eacfae52659f77ab2fc08720620f8810bced49f70b23e2e124b4d692d10ac
 end

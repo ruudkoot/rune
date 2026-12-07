@@ -40,6 +40,7 @@
 - `dict` (type): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#type-dict)
 - `dict` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-dict)
 - `dictCon` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-dictcon)
+- `dictTy` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-dictty)
 - `Digit` (con): [HS_CHAR](../sig/HS_CHAR.md#con-digit)
 - `DInst` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-dinst)
 - `DInstance` (con): [HS_AST](../sig/HS_AST.md#con-dinstance)

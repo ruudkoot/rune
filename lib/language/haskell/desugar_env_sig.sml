@@ -200,6 +200,10 @@ sig
   (* `predTy env p` is the type of the dictionaries of the predicate `p`. *)
   val predTy : env -> HsTypes.pred -> Core.ty
 
+  (* `dictTy (cls, tys)` is the type of the dictionaries of the class
+     `cls` at the Core types `tys`, one for each of its parameters. *)
+  val dictTy : string * Core.ty list -> Core.ty
+
   (* `scheme env s` is the type of a value of the scheme `s` of the
      records, and its variables with their kinds.
 

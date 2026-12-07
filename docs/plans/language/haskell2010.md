@@ -147,9 +147,11 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
-from 2026-11-25 to 2026-12-06. Merged as of 2026-12-06: M1, M2, M3 (with its hash manifest), M4 and the first parts of
-M11, M12 and M20; and M31's first part, master with big-adts merged. Pushed: `642ac2fb5` (M12's groundwork) and
-`a3bcee923` (M1 to M4). *Found while implementing*, below the table, has what the work found that the roadmap had
+from 2026-11-25 to 2026-12-06. Merged as of 2026-12-07: M1, M2, M3 (with its hash manifest), M4, M10, M18; parts of
+M7, M11, M12, M15, M20, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
+datatypes. Ten agents work. Pushed: `642ac2fb5` (M12's groundwork),
+`a3bcee923` (M1 to M4) and `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a, M20a's fix: `make check`
+34,904 of 34,904 and M3's check 53 of 53). *Found while implementing*, below the table, has what the work found that the roadmap had
 wrong or did not know.
 
 | Milestone | Track | Size | Rests on | Status |
@@ -160,10 +162,10 @@ wrong or did not know.
 | M4. The language record and the library descriptor | M | L | D4, D8, D9, D10 | merged (`99d9becbf`), with pieces of M5, M7 and M9 |
 | M5. The header pre-scan, errors, diagnostics, printers | M | M | D5, D6, D7, D11 | in progress (A): M3's check passed before M31a |
 | M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | not started |
-| M7. n+k off, DoAndIfThenElse, empty data, `foreign`; White_Space in the lexer | F | S | D15, D17, D26, D27 | in progress (F): D26's White_Space table and lexer gated |
-| M8. Pattern guards | F | S | D14 | not started |
-| M9. Relaxed dependency analysis | F | S | D16, D10, D7 | not started |
-| M10. Hierarchical names in 2010 | F | S | D18, D8 | not started |
+| M7. n+k off, DoAndIfThenElse, empty data, `foreign`; White_Space in the lexer | F | S | D15, D17, D26, D27 | White_Space merged (`6bae2d69e`): D26 in both modes, 98's two programs moved as D26 says; the rest drafted (F) |
+| M8. Pattern guards | F | S | D14 | drafted (F) |
+| M9. Relaxed dependency analysis | F | S | D16, D10, D7 | drafted (F); the edge cut landed with M4 |
+| M10. Hierarchical names in 2010 | F | S | D18, D8 | merged (`6bae2d69e`): the 2010 library's modules read from its directories |
 | M11. Defaulting per edition; `Int` wrapping in both modes, cheap eagerness; Rune's `int` primitives | F | S to M | D20, D21, D22 | first part merged (`ce75486ba`): Rune's 15 wrapping and bit `int` primitives, the fingerprint moved once |
 | M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; a library that does not compile stops rhc (`fab265b8c`); the Prelude read by the driver waits for M10 |
 | M13. The nine continuing modules | L | L | D24, D26 | drafted (L): the modules resolve and run on Core's interpreter with three Unicode names stubbed |
@@ -171,11 +173,11 @@ wrong or did not know.
 | M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
 | M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | not started |
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
-| M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests come with M7's White_Space (F) |
+| M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests came with M7's White_Space (`6bae2d69e`) |
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | in progress (Z): the groups that need neither M5's lexing nor M8 first |
-| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b, rhc's switch, after M5 (O) |
+| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b's oracle side merged (the 91 admitted candidates judged by GHC under rhc's macros); rhc's switch after M5 (O) |
 | M21. Deriving | X | L | D35, D37 | in progress (T): the T0 names |
-| M22. A+ and T1 | X | L | D34, D35, D7 | in progress (H): predicates of n parameters first, 98's bytes held |
+| M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b, A+ and the T1 names, measured and gating (H2); OverloadedStrings is M22c |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | not started |
 | M24. T3 | X | M to L | D34, D9, D36 | not started |
 | M25. T4a, existentials | X | L | D34, D37 | not started |
@@ -238,6 +240,10 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **rhc hid a library's errors and exited 0** (M12, L): a check or a compile went on without the modules that failed,
   and `--whole` ran the program; a fault of the 2010 library looked like the checker's acceptance. It stops now, status
   1, naming the library and the modules at fault (M12c).
+- **The CPP oracles judge under rhc's macros, not GHC's** (M20b, O): GHC's oracles run with a header that undefines
+  `__GLASGOW_HASKELL__` and its kin, so they judge the text rhc reads; seven of the 91 admitted candidates test
+  `__GLASGOW_HASKELL__`. A `MIN_VERSION_` test, in none of the 91, would be refused by GHC's cpp and read as false by
+  rhc's. GHC's own unlit refuses nofib's `gc/happy` ProduceCode.lhs at line 95, so all three oracles reject it.
 - **`hShow` waits for M14 too** (M12b, L): base's answer names the handle's state ("writable (append)"), which rhc
   does not expose; M14's list in *Milestones* lacks it.
 - **The tree moved twice under the roadmap:** M4 landed pieces of M5 (the pre-scan, `--language`), M7 (n+k off) and M9

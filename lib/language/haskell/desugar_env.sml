@@ -148,7 +148,9 @@ struct
   fun ty env t = conv (env, []) t
   fun tyGen (env, gens) t = conv (env, gens) t
 
-  fun predTy env ({cls, ty = t} : T.pred) = Core.TApp (Core.TCon (tyconName cls), ty env t)
+  fun dictTy (cls, tys) = List.foldl (fn (t, f) => Core.TApp (f, t)) (Core.TCon (tyconName cls)) tys
+
+  fun predTy env ({cls, tys} : T.pred) = dictTy (cls, List.map (ty env) tys)
 
   fun foralls (ks, t) = List.foldr (fn ((a, k), r) => Core.TForall (a, k, r)) t ks
 
@@ -166,7 +168,7 @@ struct
     let
       val names = List.tabulate (vars, fn i => "g" ^ Int.toString (i + 1))
       val gens = List.map Core.TVar names
-      val dts = List.map (fn {cls, ty = u} => Core.TApp (Core.TCon (tyconName cls), tyGen (empty, gens) u)) ctx
+      val dts = List.map (fn {cls, tys} => dictTy (cls, List.map (tyGen (empty, gens)) tys)) ctx
       val body = tyGen (empty, gens) t
       val ks = C.inferKinds (names, fn _ => NONE, dts @ [body])
     in
@@ -200,11 +202,17 @@ struct
 
   fun global key = declared (coreName key)
 
-  (* the type a dictionary is of, its class's applied to it *)
-  fun dictArg t =
-    case Core.stripEval t of
-      Core.TApp (_, a) => a
-    | t' => raise Fail ("HsDsEnv: " ^ CoreText.showTy t' ^ " is no dictionary's type")
+  (* the types a dictionary is of, its class's applied to them *)
+  fun dictArgs t =
+    let
+      fun go (Core.TApp (f, a), acc) = go (f, a :: acc)
+        | go (Core.TCon _, acc) = acc
+        | go (_, _) = raise Fail ("HsDsEnv: " ^ CoreText.showTy t ^ " is no dictionary's type")
+    in
+      case Core.stripEval t of
+        t' as Core.TApp _ => go (t', [])
+      | t' => raise Fail ("HsDsEnv: " ^ CoreText.showTy t' ^ " is no dictionary's type")
+    end
 
   fun dict env d =
     case d of
@@ -216,7 +224,7 @@ struct
         C.appAtoms (C.app (declared (dfunName inst), List.map (Core.TyArg o ty env) tys), List.map (dict env) args)
     | E.DSuper {dict = d', cls, super} =>
         let val x = dict env d'
-        in C.appAtoms (C.app (declared (superName (cls, super)), [Core.TyArg (dictArg (#2 x))]), [x]) end
+        in C.appAtoms (C.app (declared (superName (cls, super)), List.map Core.TyArg (dictArgs (#2 x))), [x]) end
 
   fun instantiate env (f, tys, dicts) =
     C.appAtoms (C.app (f, List.map (Core.TyArg o ty env) tys), List.map (dict env) dicts)

@@ -141,6 +141,7 @@ core/accept/lex.white.newline.cr	0	b113c9d2700fd2a7	e3b0c44298fc1c14
 core/accept/lex.white.newline.crlf	0	b113c9d2700fd2a7	e3b0c44298fc1c14
 core/accept/lex.white.newline.ff	0	dceefa18161c628c	e3b0c44298fc1c14
 core/accept/lex.white.uniwhite	0	7474ea255ff28ba2	e3b0c44298fc1c14
+core/accept/lex.white.uniwhite_separators	0	1e4071066d6c8267	e3b0c44298fc1c14
 core/accept/lex.white.vertab	0	7474ea255ff28ba2	e3b0c44298fc1c14
 core/accept/lib.array.data.ixa_used	0	9b41a53c4917e8c6	e3b0c44298fc1c14
 core/accept/lib.array.export.array_imported	0	9b41a53c4917e8c6	e3b0c44298fc1c14
@@ -396,6 +397,7 @@ core/lang/lex.int.octal.lower	0	696247bd8416a54b	e3b0c44298fc1c14
 core/lang/lex.unicode.charset	0	0f742f6e85380f2e	e3b0c44298fc1c14
 core/lang/lex.unicode.encoding	0	258acad243e5c259	e3b0c44298fc1c14
 core/lang/lex.unicode.properties	0	d8a863f23510ddab	e3b0c44298fc1c14
+core/lang/lex.white.uniwhite_isspace	0	6ef44fbd91fd8ef1	e3b0c44298fc1c14
 core/lang/lib.array.array_literal	0	b1f64f5da7425577	e3b0c44298fc1c14
 core/lang/lib.array.array_ovprobe	0	8f6ac55b1d8f82a8	e3b0c44298fc1c14
 core/lang/lib.char.isascii.def_literal	0	bd80eea6d8b3195d	e3b0c44298fc1c14
@@ -2067,6 +2069,10 @@ views/accept/lex.white.uniwhite.hs/dump-ast	0	c3fec7bd73adca3a	e3b0c44298fc1c14
 views/accept/lex.white.uniwhite.hs/print	0	f71ab805ac64475f	e3b0c44298fc1c14
 views/accept/lex.white.uniwhite.hs/print-exact	0	d9e291c284407ae4	e3b0c44298fc1c14
 views/accept/lex.white.uniwhite.hs/print-layout	0	334ffbcddb54e956	e3b0c44298fc1c14
+views/accept/lex.white.uniwhite_separators.hs/dump-ast	0	9f47d52e87f0680b	e3b0c44298fc1c14
+views/accept/lex.white.uniwhite_separators.hs/print	0	d7e6eebd882a5067	e3b0c44298fc1c14
+views/accept/lex.white.uniwhite_separators.hs/print-exact	0	007e338916df0004	e3b0c44298fc1c14
+views/accept/lex.white.uniwhite_separators.hs/print-layout	0	24093ec1bfd50b96	e3b0c44298fc1c14
 views/accept/lex.white.vertab.hs/dump-ast	0	e5031ff183ea21e0	e3b0c44298fc1c14
 views/accept/lex.white.vertab.hs/print	0	f71ab805ac64475f	e3b0c44298fc1c14
 views/accept/lex.white.vertab.hs/print-exact	0	f522ef1575ea2954	e3b0c44298fc1c14
@@ -3375,6 +3381,10 @@ views/lang/lex.unicode.properties.hs/dump-ast	0	ae216c1e2e0e1a72	e3b0c44298fc1c1
 views/lang/lex.unicode.properties.hs/print	0	bf042e4804d958c0	e3b0c44298fc1c14
 views/lang/lex.unicode.properties.hs/print-exact	0	875a72a9b705e34e	e3b0c44298fc1c14
 views/lang/lex.unicode.properties.hs/print-layout	0	a22fe25098fc4fa7	e3b0c44298fc1c14
+views/lang/lex.white.uniwhite_isspace.hs/dump-ast	0	54bd5b56cfd5c405	e3b0c44298fc1c14
+views/lang/lex.white.uniwhite_isspace.hs/print	0	9afa095e231d7978	e3b0c44298fc1c14
+views/lang/lex.white.uniwhite_isspace.hs/print-exact	0	0dd52f0a65176ad1	e3b0c44298fc1c14
+views/lang/lex.white.uniwhite_isspace.hs/print-layout	0	f1b8cc19245bb698	e3b0c44298fc1c14
 views/lang/lib.array.array_literal.hs/dump-ast	0	047c979371474636	e3b0c44298fc1c14
 views/lang/lib.array.array_literal.hs/print	0	fe1d632609b7476f	e3b0c44298fc1c14
 views/lang/lib.array.array_literal.hs/print-exact	0	6083c765fe12b869	e3b0c44298fc1c14

@@ -93,14 +93,15 @@ disagreements, not truth, as the 98 ones do, and rhc follows the 2010 Report.
 | `hugs`, `nhc98` | Hugs `+98`, nhc98 | further opinions on programs without 2010's changes (Hugs has no pattern guards, nhc98 no DoAndIfThenElse nor relaxed dependency analysis, both take n+k) |
 
 They are the 98 oracles' binaries, found through the same variables (above), and GHC 9.4.7 is `RUNE_HS_GHC`. The
-jobs are `hs-oracles2010/ORACLE/judge-SET`, `probes`, `run` and `@stale` (`tests/runner/hsoracles2010.sml`), in
-the tier `nightly`, each needing its oracle's capability and its set's trees (`hs2010-corpus`, `hs-corpus`,
-`hs-hackage`: `../../hs2010/corpus/README.md`). Before judging, each builds and runs hello on its oracle. With no
-rhc they reproduce E8's evidence, each outcome under a label:
+jobs are `hs-oracles2010/ORACLE/judge-SET`, `judge-cpp` (GHC's three), `probes`, `run` and `@stale`
+(`tests/runner/hsoracles2010.sml`), in the tier `nightly`, each needing its oracle's capability and its set's trees
+(`hs2010-corpus`, `hs-corpus`, `hs-hackage`: `../../hs2010/corpus/README.md`). Before judging, each builds and runs
+hello on its oracle. With no rhc they reproduce E8's evidence, each outcome under a label:
 
 | Label | What is asked | Held to |
 |---|---|---|
 | `h10` | each candidate, after the filter, with its LANGUAGE, OPTIONS, INCLUDE and ANN pragmas blanked (the program must be 2010 without them), g10's copy importing `RebindableH2010` where its own Prelude import does not bring what RebindableSyntax reads: `accept`, `reject`, or `filtered` | E8's record (`judged.tsv`) |
+| `h10` (`judge-cpp`) | the 91 candidates D40's switch admits, by g10, gbase and gext with `-XCPP` under rhc's macros (none of GHC's: `../../hs2010/corpus/README.md`, *CPP*), the switch on whatever the filter's is | `cpp-admitted.tsv` |
 | `h10ext` | gext on the same with its LANGUAGE pragmas kept and its suite's `-X` flags | E8's record |
 | `h10probe` | the 23 probes of `../../hs2010/corpus/limits/`, built and run by g10 and gbase (`accept`, `output` where it prints other than the Report says, `reject`), checked by the others | the Report (`limits.tsv`) |
 | `h10run` | the run tier's 90 programs built with `ghc -O0` over g10 or gbase as E8 built each, and run: `ok/STATUS/OUTPUT` or `fail` | E8's record (`run.tsv`) |
