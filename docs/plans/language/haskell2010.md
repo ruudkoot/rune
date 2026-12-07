@@ -173,7 +173,7 @@ wrong or did not know.
 | M3. 98 mode held byte-identical, a standing check | T | S | the standing gate | merged (`951217349`, fixed by `45f6e2198`; the manifest as hashes, `a3bcee923`) |
 | M4. The language record and the library descriptor | M | L | D4, D8, D9, D10 | merged (`99d9becbf`), with pieces of M5, M7 and M9 |
 | M5. The header pre-scan, errors, diagnostics, printers | M | M | D5, D6, D7, D11 | in progress (A): M3's check passed before M31a |
-| M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | not started |
+| M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | M6a merged (`c5085e130`): rhc's one snapshot holds both libraries, each in configurations of its own; a 2010 compile now costs what a 98 one does (typecheck 2.34 to 0.52 s CPU, register compile 5.33 to 2.59 s); M6b, the refusal of a module of the other edition's library, after M5 (R) |
 | M7. n+k off, DoAndIfThenElse, empty data, `foreign`; White_Space in the lexer | F | S | D15, D17, D26, D27 | White_Space merged (`6bae2d69e`): D26 in both modes, 98's two programs moved as D26 says; the rest drafted (F) |
 | M8. Pattern guards | F | S | D14 | drafted (F) |
 | M9. Relaxed dependency analysis | F | S | D16, D10, D7 | drafted (F); the edge cut landed with M4 |
