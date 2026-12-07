@@ -71,6 +71,18 @@ struct
       ["primUnicodeIsAlphaNum", "primUnicodeIsLower", "primUnicodeIsPrint", "primUnicodeIsUpper",
        "primUnicodeMaxChar", "primUnicodeToLower", "primUnicodeToUpper"])]
 
+  (* 2010's: 98's, with three more of UnicodePrims for 2010's Data.Char (the
+     haskell2010 roadmap's D26, M13): the general category, the title case
+     and Unicode's White_Space property *)
+  val leaves2010 =
+    List.map (fn ("UnicodePrims", _) =>
+                   ("UnicodePrims",
+                    ["primUnicodeGeneralCategory", "primUnicodeIsAlphaNum", "primUnicodeIsLower", "primUnicodeIsPrint",
+                     "primUnicodeIsUpper", "primUnicodeIsWhiteSpace", "primUnicodeMaxChar", "primUnicodeToLower",
+                     "primUnicodeToTitle", "primUnicodeToUpper"])
+               | l => l)
+      leaves98
+
   (* The runtime layer both libraries take (the haskell2010 roadmap's D25,
      split where the editions differ, M12): PreludeRuntime and PreludeEnum,
      98's files, which every edition's takes, and PreludeRuntime2010, what
@@ -99,7 +111,7 @@ struct
               builtin = "PreludeBuiltin"},
      language = HsLanguage.ofEdition HsLanguage.Haskell2010,
      sources = [{dir = "haskell2010", modules = NONE}, {dir = runtime, modules = SOME (runtimeCommon @ ["PreludeRuntime2010"])}],
-     hidden = #hidden haskell98 @ ["PreludeRuntime2010"], leaves = leaves98,
+     hidden = #hidden haskell98 @ ["PreludeRuntime2010"], leaves = leaves2010,
      modules = []}
 
   (* the program's library *)
