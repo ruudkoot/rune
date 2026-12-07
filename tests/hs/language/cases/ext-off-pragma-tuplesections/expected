@@ -1,0 +1,2 @@
+Main.hs:6:22: error: expected `,` or `)` in a tuple constructor, found the character 'z'
+status 1

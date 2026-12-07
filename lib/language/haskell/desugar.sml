@@ -366,6 +366,7 @@ struct
               end
           | _ => bug "an expression's signature with no record"
         end
+    | _ => bug "an extension's form, which the renamer rewrites (HsRename)"
 
   and variable (env, n as A.Name ({span, ...}, {qual, name})) =
     let val {tys, dicts} = V.useOf span

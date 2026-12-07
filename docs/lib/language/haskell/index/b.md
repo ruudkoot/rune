@@ -13,6 +13,7 @@
 - `binding` (type): [HS_LINT](../sig/HS_LINT.md#type-binding)
 - `bindOf` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-bindof)
 - `bindTypes` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-bindtypes)
+- `BlockArguments` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-blockarguments)
 - `BlockComment` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-blockcomment)
 - `Bool` (con): [CORE_PRIM_FAMILY](../sig/CORE_PRIM_FAMILY.md#con-bool)
 - `Breach` (exn): [CORE_TO_MID](../sig/CORE_TO_MID.md#exn-breach)

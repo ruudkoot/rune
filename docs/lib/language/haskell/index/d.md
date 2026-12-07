@@ -8,6 +8,7 @@
 - `Data` (con): [CORE](../sig/CORE.md#con-data)
 - `dataArgs` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-dataargs)
 - `DataS` (con): [HS_DS_CORE](../sig/HS_DS_CORE.md#con-datas)
+- `DatatypeContexts` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-datatypecontexts)
 - `DClass` (con): [HS_AST](../sig/HS_AST.md#con-dclass)
 - `DCOLON` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-dcolon)
 - `DData` (con): [HS_AST](../sig/HS_AST.md#con-ddata)

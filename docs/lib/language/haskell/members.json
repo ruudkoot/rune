@@ -682,7 +682,7 @@
    ]
   },
   "HS_AST": {
-   "doc": "The abstract syntax of Haskell 98, the Report's chapter 10, before\nnames and fixity are resolved (the haskell98 roadmap's D28).\n\nIt keeps what the source says: a span on every node, parentheses as\nnodes, operators in flat sequences with negation as an item (fixity is\nresolved after names, D29), literals and contexts as written. Every\nnode also has an annotation that holds its own tokens, those of the\nsource that are not in a node below it, each with the trivia before\nit: comments, pragmas, white space, and the braces and semicolons of\nlayout, written or not. From the annotations `HsPrint.exact` prints a\nmodule as its file, byte for byte. A node that a tool makes has\n`noAnn`, and is printed as `HsPrint.explicit` prints it.\n\nPatterns are read relaxed and checked after, so a sequence of patterns\nwith operators, `PSeq`, holds constructor operators only, and `PJux`\nnever leaves the parser.\n\n",
+   "doc": "The abstract syntax of Haskell 98, the Report's chapter 10, before\nnames and fixity are resolved (the haskell98 roadmap's D28).\n\nIt keeps what the source says: a span on every node, parentheses as\nnodes, operators in flat sequences with negation as an item (fixity is\nresolved after names, D29), literals and contexts as written. Every\nnode also has an annotation that holds its own tokens, those of the\nsource that are not in a node below it, each with the trivia before\nit: comments, pragmas, white space, and the braces and semicolons of\nlayout, written or not. From the annotations `HsPrint.exact` prints a\nmodule as its file, byte for byte. A node that a tool makes has\n`noAnn`, and is printed as `HsPrint.explicit` prints it.\n\nPatterns are read relaxed and checked after, so a sequence of patterns\nwith operators, `PSeq`, holds constructor operators only, and `PJux`\nnever leaves the parser but as the patterns of a `\\cases` alternative.\nThe forms of the extensions a module asks for (the haskell2010\nroadmap's M19) are nodes of their own, which the renamer rewrites to\nthe Report's forms (HsRename): no stage after it sees them.\n\n",
    "page": "sig/HS_AST.md",
    "members": [
     {
@@ -765,7 +765,7 @@
     {
      "kind": "datatype",
      "name": "pat_",
-     "spec": "datatype pat_ =\n    PVar of name\n  | PWild\n  | PLit of lit\n  | PNegLit of lit\n  | PCon of name * pat list\n  | PRec of name * (name * pat) list\n  | PTuple of pat list\n  | PList of pat list\n  | PParen of pat\n  | PAs of name * pat\n  | PLazy of pat\n  | PNPlusK of name * lit\n  | PSeq of patitem list\n  | PJux of pat list",
+     "spec": "datatype pat_ =\n    PVar of name\n  | PWild\n  | PLit of lit\n  | PNegLit of lit\n  | PCon of name * pat list\n  | PRec of name * (name * pat) list\n  | PTuple of pat list\n  | PList of pat list\n  | PParen of pat\n  | PAs of name * pat\n  | PLazy of pat\n  | PNPlusK of name * lit\n  | PSeq of patitem list\n  | PJux of pat list\n  | PPun",
      "doc": "The forms of a pattern.\n\n",
      "page": "sig/HS_AST.md#type-pat_"
     },
@@ -786,7 +786,7 @@
     {
      "kind": "datatype",
      "name": "exp_",
-     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty",
+     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty\n  | ELamCase of alt list\n  | ELamCases of alt list\n  | ETupleSec of exp option list\n  | EParComp of exp * stmt list list\n  | EPostfixSec of exp * qop\n  | EPun",
      "doc": "The forms of an expression.\n\n",
      "page": "sig/HS_AST.md#type-exp_"
     },
@@ -2500,8 +2500,8 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    CycleDefaultScc\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | ForeignFunctionInterface\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | NPlusKPatterns\n  | PatternGuards\n  | RelaxedPolyRec",
-     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's; the two settings of a cycle are rhc's own options, set\nfrom the command line alone (the roadmap's D8), and a cycle's modules\nagree on them.\n\n",
+     "spec": "datatype feature =\n    BlockArguments\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | ForeignFunctionInterface\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | TraditionalRecordSyntax\n  | TupleSections",
+     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax) in both, so that only their `No` forms change\na module; the two settings of a cycle are rhc's own options, set from\nthe command line alone (the roadmap's D8), and a cycle's modules agree\non them. The extensions (the roadmap's M19) are off unless a module\nasks for them.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {
@@ -2640,14 +2640,14 @@
    ]
   },
   "HS_LAYOUT": {
-   "doc": "The layout algorithm of Haskell 98, the function `L` of the Report's\nsection 9.3, run on demand: the parser pulls one token at a time, so\nthat when it takes an implicit close, the side condition\n`parse-error(t)` of the equation for `t`, the stack of layout contexts\nis that of the point it has reached and nothing past that token has\nbeen laid out (the haskell98 roadmap's D27).\n\nThe equations and where they are kept:\n\n- `<n>` with `m = n`, `n < m`, and otherwise: a token first on its line;\n- `{n}` with `n > m`, `n > 0`, and otherwise: a token after `let`,\n  `where`, `do` or `of` that is not `{`, and the first of a module that\n  is neither `{` nor `module`; an empty block makes the next token's\n  `{n}` an `<n>`;\n- `}` with an explicit context on top, `{`, and the end of the input:\n  `advance`;\n- `t` with an implicit context on top and `parse-error(t)`:\n  `closeImplicit`, which the parser calls.\n\nIt makes two readings of the roadmap's evidence (`results/E9/readings.md`):\nR2, an explicit `}` may close an implicit block, as section 2.7 reads,\nwhere 9.3's Note 3 alone would refuse it; and R3, a block opens only\nat a column strictly greater than the enclosing one, so that a `do`\nat the column of its context is empty.\n\nThere is one stream at a time: `start` begins it, and the parser reads\nand moves it.\n\n",
+   "doc": "The layout algorithm of Haskell 98, the function `L` of the Report's\nsection 9.3, run on demand: the parser pulls one token at a time, so\nthat when it takes an implicit close, the side condition\n`parse-error(t)` of the equation for `t`, the stack of layout contexts\nis that of the point it has reached and nothing past that token has\nbeen laid out (the haskell98 roadmap's D27).\n\nThe equations and where they are kept:\n\n- `<n>` with `m = n`, `n < m`, and otherwise: a token first on its line;\n- `{n}` with `n > m`, `n > 0`, and otherwise: a token after `let`,\n  `where`, `do` or `of` that is not `{`, and the first of a module that\n  is neither `{` nor `module`; an empty block makes the next token's\n  `{n}` an `<n>`. Under LambdaCase, the `case` of `\\case` and the\n  `cases` of `\\cases` open a block too, as GHC's layout opens one;\n- `}` with an explicit context on top, `{`, and the end of the input:\n  `advance`;\n- `t` with an implicit context on top and `parse-error(t)`:\n  `closeImplicit`, which the parser calls.\n\nIt makes two readings of the roadmap's evidence (`results/E9/readings.md`):\nR2, an explicit `}` may close an implicit block, as section 2.7 reads,\nwhere 9.3's Note 3 alone would refuse it; and R3, a block opens only\nat a column strictly greater than the enclosing one, so that a `do`\nat the column of its context is empty.\n\nThere is one stream at a time: `start` begins it, and the parser reads\nand moves it.\n\n",
    "page": "sig/HS_LAYOUT.md",
    "members": [
     {
      "kind": "val",
      "name": "start",
-     "spec": "val start : string * HsToken.item vector -> unit",
-     "doc": "`start (file, tokens)` begins the stream of the tokens of the file\n`file`, laid out, and reads its first token.\n\n",
+     "spec": "val start : string * HsToken.item vector * HsLanguage.t -> unit",
+     "doc": "`start (file, tokens, language)` begins the stream of the tokens of\nthe file `file`, laid out under the module's language `language`,\nand reads its first token.\n\n",
      "page": "sig/HS_LAYOUT.md#val-start"
     },
     {

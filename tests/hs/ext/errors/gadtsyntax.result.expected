@@ -1,0 +1,1 @@
+a constructor's signature in GADT syntax whose result is `T` of other than a distinct type variable for each of its parameters: a GADT's, which rhc does not have

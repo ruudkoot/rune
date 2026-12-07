@@ -1,0 +1,2 @@
+Main.hs:4:6: error: a context on a data type, with DatatypeContexts turned off
+status 1
