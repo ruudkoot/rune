@@ -47,7 +47,28 @@
      the directory; and each correction a ground of overlay.tsv names is a
      row of corrections.tsv, each one applied there an applied entry.
    - hs2010/library/pristine: as hs/library/pristine, pristine/ is what
-     its MANIFEST.tsv says, byte for byte, by SHA-256. *)
+     its MANIFEST.tsv says, byte for byte, by SHA-256.
+
+   and what a 2010 program reads of it (bin/rhc --language=haskell2010):
+
+   - hs2010/library/exports: the exports of the Prelude and the thirteen
+     modules a program may import, by `bin/rhc --dump-names` of
+     tests/hs2010/library/All2010.hs, are T10's
+     (tests/hs2010/library/exports.tsv, 622 pairs), but those a row marks
+     with a later milestone's name, which are not exported yet.
+   - hs2010/library/compile: All2010, which uses a name of each module,
+     on Core's interpreter and on the VM, prints All2010.expected and ends
+     with the status 3 of its exitWith.
+   - hs2010/library/hidden: PreludeList, PreludeText and PreludeIO cannot
+     be imported.
+   - hs2010/library/hello: G1's check (Hello.hs, a pattern guard): on
+     Core's interpreter with the library's units taken from the snapshot,
+     compiled at RUNE_LINT=2 on bin/runevm and bin/runevm-stack, and refused
+     by 98 at the guard's `<-`; pending until the roadmap's M6 and M8.
+
+   The program of compile is read by the driver in units
+   with no store, as a program of 2010 reads its library until the
+   snapshot holds it. *)
 structure HsLibrary =
 struct
   open Sh
@@ -555,34 +576,50 @@ struct
         end
     end
 
-  (* `both (job, name, status)`: tests/hs/library/NAME.hs through bin/rhc --whole
-     on Core's interpreter and compiled to the VM, each printing NAME.expected
-     and ending with the status *)
-  fun both (job, name, status) =
+  (* where a library's programs are run from: the jobs' family, the
+     programs' directory, rhc's arguments for the library and the way of
+     the compile, and the directory of the run they work in: 98's whole,
+     2010's by the driver in units with no store, as a 2010 program reads
+     its library until the snapshot holds it (the haskell2010 roadmap's M6) *)
+  type programs = {group : string, dir : string, args : string list, work : string}
+  val programs98 : programs = {group = "hs/library", dir = "tests/hs/library", args = ["--whole"], work = "hs-library"}
+  val programs2010 : programs =
+    {group = "hs2010/library", dir = "tests/hs2010/library", args = ["--language=haskell2010", "--no-store"],
+     work = "hs2010-library"}
+
+  (* `bothIn programs {interp, flags} (job, name, status)`: DIR/NAME.hs
+     through bin/rhc on Core's interpreter, where `interp`, and compiled to
+     the VM with `flags`, each printing NAME.expected and ending with the
+     status *)
+  fun bothIn ({group, dir, args, work} : programs) {interp : bool, flags : string list} (job, name, status) =
     let
-      val out = run ^ "/hs-library/" ^ name
+      val out = run ^ "/" ^ work ^ "/" ^ name
       val () = mkdirs out
       fun f x = out ^ "/" ^ x
-      val src = fromRoot ("tests/hs/library/" ^ name ^ ".hs")
-      val want = read (fromRoot ("tests/hs/library/" ^ name ^ ".expected"))
+      val src = fromRoot (dir ^ "/" ^ name ^ ".hs")
+      val want = read (fromRoot (dir ^ "/" ^ name ^ ".expected"))
       fun judge (way, st, stdout, stderr) =
-        if st <> status then fail ("hs/library/" ^ job ^ ": " ^ name ^ " ends with status " ^ Int.toString st ^ " on " ^ way ^ ", not " ^
+        if st <> status then fail (group ^ "/" ^ job ^ ": " ^ name ^ " ends with status " ^ Int.toString st ^ " on " ^ way ^ ", not " ^
                                    Int.toString status ^ ": " ^ firstLine stderr)
-        else if read stdout <> want then fail ("hs/library/" ^ job ^ ": " ^ name ^ " prints otherwise than its .expected on " ^ way ^
+        else if read stdout <> want then fail (group ^ "/" ^ job ^ ": " ^ name ^ " prints otherwise than its .expected on " ^ way ^
                                               " (" ^ stdout ^ ")")
         else ()
-      val ist = exec {cmd = [fromRoot "bin/rhc", "--whole", "--lint=3", src], dir = SOME out, stdin = "", stdout = f "i.out",
-                      stderr = f "i.err", timeout = 600}
-      val () = judge ("Core's interpreter", ist, f "i.out", f "i.err")
-      val cst = exec {cmd = [fromRoot "bin/rhc", "--whole", "--lint=2", src, "-o", f "p.rbc"], dir = NONE, stdin = "",
+      val () =
+        if interp then
+          let val ist = exec {cmd = [fromRoot "bin/rhc"] @ args @ ["--lint=3", src], dir = SOME out, stdin = "",
+                              stdout = f "i.out", stderr = f "i.err", timeout = 600}
+          in judge ("Core's interpreter", ist, f "i.out", f "i.err") end
+        else ()
+      val cst = exec {cmd = [fromRoot "bin/rhc"] @ args @ flags @ ["--lint=2", src, "-o", f "p.rbc"], dir = NONE, stdin = "",
                       stdout = f "c.err", stderr = f "c.err", timeout = 600}
     in
-      if cst <> 0 then fail ("hs/library/" ^ job ^ ": bin/rhc does not compile " ^ name ^ ": " ^ firstLine (f "c.err"))
+      if cst <> 0 then fail (group ^ "/" ^ job ^ ": bin/rhc does not compile " ^ name ^ ": " ^ firstLine (f "c.err"))
       else
         judge ("the VM", exec {cmd = [fromRoot "bin/runevm", f "p.rbc"], dir = SOME out, stdin = "", stdout = f "v.out",
                                stderr = f "v.err", timeout = 300},
                f "v.out", f "v.err")
     end
+  val both = bothIn programs98 {interp = true, flags = []}
 
   fun exitzero () =
     (both ("exitzero", "ExitZeroCaught", 0); both ("exitzero", "ExitZeroUncaught", 1);
@@ -687,6 +724,167 @@ struct
         end
     end
 
+  (* ---- rhc's library of Haskell 2010 (the haskell2010 roadmap's M12 and
+     M13), read by the driver as a 2010 program reads it ---- *)
+
+  (* the modules a 2010 program may import, the Prelude among them, whose
+     exports tests/hs2010/library/exports.tsv gives *)
+  val modules2010 =
+    ["Prelude", "Data.Array", "Data.Complex", "Data.Maybe", "Data.Ratio", "Control.Monad", "Data.Char", "Data.Ix",
+     "Data.List", "Numeric", "System.Environment", "System.Exit", "System.IO", "System.IO.Error"]
+
+  (* exports: the 2010 library's exports, by `bin/rhc --language=haskell2010
+     --dump-names` of tests/hs2010/library/All2010.hs, which imports every
+     module, against tests/hs2010/library/exports.tsv, T10's, by module and
+     namespace: each pair exported, and nothing more; a row marked with a
+     later milestone (M14) is a name not exported yet, and a FAIL where it
+     is *)
+  fun exports2010 () =
+    let
+      val job = "hs2010/library/exports: "
+      val out = run ^ "/hs2010-library"
+      val () = mkdirs out
+      val dump = out ^ "/exports.dump"
+      fun member (x, xs) = List.exists (fn y => y = x) xs
+      val status = exec {cmd = [fromRoot "bin/rhc", "--language=haskell2010", "--dump-names",
+                                fromRoot "tests/hs2010/library/All2010.hs"],
+                         dir = NONE, stdin = "", stdout = dump, stderr = dump ^ ".err", timeout = 600}
+      (* EXPORT, haskell2010:M, then the entity: its namespace's letter, its
+         module's identity, a space and its name *)
+      fun pair l =
+        case String.fields (fn c => c = #"\t") l of
+          ["EXPORT", m, e] =>
+            if String.isPrefix "haskell2010:" m andalso size e > 1 then
+              let val m = String.extract (m, size "haskell2010:", NONE)
+                  val ns = String.substring (e, 0, 1)
+                  val name = case String.fields (fn c => c = #" ") e of _ :: n => String.concatWith " " n | [] => ""
+              in if member (m, modules2010) then SOME (m ^ "\t" ^ ns ^ "\t" ^ name) else NONE end
+            else NONE
+        | _ => NONE
+      val dumped = lines (read dump)
+      val errors = List.filter (String.isPrefix "ERROR") dumped
+      val got = List.mapPartial pair dumped
+      val rows = List.map (String.fields (fn c => c = #"\t"))
+                   (List.filter (fn l => l <> "" andalso not (String.isPrefix "#" l))
+                      (lines (read (fromRoot "tests/hs2010/library/exports.tsv"))))
+      fun key r = String.concatWith "\t" (List.take (r, 3))
+      val well = List.filter (fn r => length r >= 3) rows
+      val now = List.map key (List.filter (fn r => length r < 4 orelse List.nth (r, 3) = "") well)
+      val later = List.map key (List.filter (fn r => length r >= 4 andalso List.nth (r, 3) <> "") well)
+    in
+      List.app (fn r => if length r < 3 then fail (job ^ "a row of exports.tsv has fewer than three fields: " ^
+                                                   String.concatWith "\t" r) else ()) rows;
+      if status <> 0 then fail (job ^ "bin/rhc --dump-names fails: " ^ firstLine (dump ^ ".err"))
+      else
+        (List.app (fn e => fail (job ^ e)) errors;
+         List.app (fn k => if member (k, got) then () else fail (job ^ "T10 exports, rhc does not: " ^ k)) now;
+         List.app (fn k => if member (k, now) then ()
+                           else if member (k, later) then fail (job ^ "exported before its milestone (exports.tsv): " ^ k)
+                           else fail (job ^ "rhc exports, T10 does not: " ^ k)) got;
+         say (job ^ Int.toString (length now) ^ " of " ^ Int.toString (length rows) ^ " pairs of T10's exported, "
+              ^ Int.toString (length later) ^ " a later milestone's\n"))
+    end
+
+  val both2010 = bothIn programs2010
+
+  (* compile: the thirteen modules compiled, All2010 on Core's interpreter
+     and on the VM, its status the 3 of its exitWith *)
+  fun compile2010 () =
+    (both2010 {interp = true, flags = []} ("compile", "All2010", 3);
+     say "hs2010/library/compile: the 2010 library's modules compiled; the program over them prints what it should\n")
+
+  (* hidden: the three modules the 2010 Prelude is made of (chapter 9's
+     PreludeList, PreludeText, PreludeIO) cannot be imported by a program,
+     as 98's cannot (tests/hs/errors/mod.prel.sub.list and .io) *)
+  fun hidden2010 () =
+    let
+      val job = "hs2010/library/hidden: "
+      val out = run ^ "/hs2010-library/hidden"
+      val () = (rmTree out; mkdirs out)
+      fun one m =
+        let
+          val src = out ^ "/Import" ^ m ^ ".hs"
+          val () = write (src, "module Main (main) where\n\nimport " ^ m ^ "\n\nmain :: IO ()\nmain = return ()\n")
+          val err = out ^ "/" ^ m ^ ".err"
+          val st = exec {cmd = [fromRoot "bin/rhc", "--language=haskell2010", "--typecheck-only", src], dir = SOME out,
+                         stdin = "", stdout = err, stderr = err, timeout = 600}
+        in
+          if st <> 1 then fail (job ^ "import " ^ m ^ ": status " ^ Int.toString st ^ ", not 1: " ^ firstLine err)
+          else if not (String.isSubstring ("the module `" ^ m ^ "` cannot be imported") (read err)) then
+            fail (job ^ "import " ^ m ^ " is refused otherwise than as a module a program does not see (" ^ err ^ ")")
+          else ()
+        end
+      val ms = ["PreludeList", "PreludeText", "PreludeIO"]
+    in
+      List.app one ms;
+      say (job ^ String.concatWith ", " ms ^ " refused, as a part of the library a program does not see\n")
+    end
+
+  (* hello, G1's check (the haskell2010 roadmap's G1): tests/hs2010/library/Hello.hs,
+     a 2010 program with a pattern guard. Read by the driver in units,
+     `bin/rhc --language=haskell2010 --show-units` with a store of its own,
+     it runs on Core's interpreter, prints Hello.expected, and takes every
+     unit of the library from the snapshot; compiled at RUNE_LINT=2 to
+     register and to stack bytecode, it prints the same on bin/runevm and
+     bin/runevm-stack; under --language=haskell98 it is refused at the
+     guard's `<-`, its line 5, column 26. It waits for the roadmap's M6 (the
+     snapshot's 2010 configuration) and M8 (pattern guards) *)
+  fun hello2010 () =
+    let
+      val job = "hs2010/library/hello: "
+      val out = run ^ "/hs2010-library/hello"
+      val () = (rmTree out; mkdirs out)
+      fun f x = out ^ "/" ^ x
+      val src = fromRoot "tests/hs2010/library/Hello.hs"
+      val want = read (fromRoot "tests/hs2010/library/Hello.expected")
+      val lint = setEnv ("RUNE_LINT", "2")
+      fun rhc (language, args) = [fromRoot "bin/rhc", "--language=" ^ language, "--store", f "store"] @ args
+      fun judge (way, st, stdout, stderr) =
+        if st <> 0 then (fail (job ^ "status " ^ Int.toString st ^ " on " ^ way ^ ", not 0: " ^ firstLine stderr); false)
+        else if read stdout <> want then
+          (fail (job ^ "prints otherwise than Hello.expected on " ^ way ^ " (" ^ stdout ^ ")"); false)
+        else true
+      (* the units --show-units names, each with how it was had *)
+      fun units text =
+        List.mapPartial (fn l => if String.isPrefix "rhc: unit " l
+                                 then case String.tokens (fn c => c = #" " orelse c = #",") (String.extract (l, 10, NONE)) of
+                                        n :: how :: _ => SOME (String.substring (n, 0, size n - 1), how)
+                                      | _ => NONE
+                                 else NONE)
+          (lines text)
+      val ist = execEnv lint {cmd = rhc ("haskell2010", ["--show-units", src]), dir = SOME out, stdin = "",
+                              stdout = f "i.out", stderr = f "i.err", timeout = 600}
+      val ran = judge ("Core's interpreter", ist, f "i.out", f "i.err")
+      val library = List.filter (fn (n, _) => String.isPrefix "haskell2010:" n) (units (read (f "i.err")))
+      val () =
+        if not ran then ()
+        else if null library then fail (job ^ "--show-units names no unit of the 2010 library (" ^ f "i.err" ^ ")")
+        else List.app (fn (n, how) => if how = "taken" then ()
+                                      else fail (job ^ "the library's unit " ^ n ^ " is " ^ how ^ ", not taken from the snapshot"))
+               library
+      fun compiled (target, flags, vm) =
+        let
+          val rbc = f (target ^ ".rbc")
+          val cst = execEnv lint {cmd = rhc ("haskell2010", flags @ [src, "-o", rbc]), dir = SOME out, stdin = "",
+                                  stdout = f (target ^ ".c"), stderr = f (target ^ ".c"), timeout = 600}
+        in
+          if cst <> 0 then fail (job ^ "bin/rhc does not compile it to " ^ target ^ " bytecode: " ^ firstLine (f (target ^ ".c")))
+          else ignore (judge (vm, exec {cmd = [fromRoot vm, rbc], dir = SOME out, stdin = "", stdout = f (target ^ ".out"),
+                                        stderr = f (target ^ ".err"), timeout = 300},
+                              f (target ^ ".out"), f (target ^ ".err")))
+        end
+      val () = compiled ("register", [], "bin/runevm")
+      val () = compiled ("stack", ["--target=stack"], "bin/runevm-stack")
+      val rst = exec {cmd = rhc ("haskell98", ["--typecheck-only", src]), dir = SOME out, stdin = "", stdout = f "98.err",
+                      stderr = f "98.err", timeout = 600}
+    in
+      if rst <> 1 then fail (job ^ "under --language=haskell98: status " ^ Int.toString rst ^ ", not 1: " ^ firstLine (f "98.err"))
+      else if not (List.exists (fn l => String.isPrefix (src ^ ":5:26: error: ") l) (lines (read (f "98.err")))) then
+        fail (job ^ "under --language=haskell98 refused otherwise than at the guard's `<-`, " ^ src ^ ":5:26 (" ^ f "98.err" ^ ")")
+      else ();
+      say (job ^ "G1's hello from the snapshot on Core's interpreter, bin/runevm and bin/runevm-stack, refused by 98\n")
+    end
+
   fun job (name, cmd) =
     Test.it name
       {program = "/bin/sh", args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ cmd],
@@ -697,6 +895,9 @@ struct
 
   val covers = ["covers:share/rhc/*", "covers:tests/hs/library/*", "covers:tests/runner/hslibrary.sml",
                 "covers:src/rhc/*", "covers:lib/language/haskell/*"]
+
+  val covers2010 = ["covers:share/rhc/*", "covers:tests/hs2010/library/*", "covers:tests/runner/hslibrary.sml",
+                    "covers:src/rhc/*", "covers:lib/language/haskell/*"]
 
   fun tree () =
     Test.describe ""
@@ -710,7 +911,14 @@ struct
        Test.describe "hs2010/library"
          [tagged ["check", "hs", "quick", "covers:share/rhc/*", "covers:tests/runner/hslibrary.sml"]
             (Test.describe ""
-               [job ("overlay", "hs2010-library-overlay"), job ("pristine", "hs2010-library-pristine")])]]
+               [job ("overlay", "hs2010-library-overlay"), job ("pristine", "hs2010-library-pristine")]),
+          tagged (["check", "hs", "quick"] @ covers2010)
+            (Test.describe ""
+               [job ("exports", "hs2010-library-exports"), job ("compile", "hs2010-library-compile"),
+                job ("hidden", "hs2010-library-hidden"),
+                Test.pending ("G1's check waits for the haskell2010 roadmap's M6 (the snapshot's 2010 configuration) "
+                              ^ "and M8 (pattern guards)")
+                  (job ("hello", "hs2010-library-hello"))])]]
 
   fun command args =
     case args of
@@ -724,5 +932,9 @@ struct
     | ["hs-library-devicefull"] => SOME devicefull
     | ["hs-library-bottomwrite"] => SOME bottomwrite
     | ["hs-library-unresolved"] => SOME unresolved
+    | ["hs2010-library-exports"] => SOME exports2010
+    | ["hs2010-library-compile"] => SOME compile2010
+    | ["hs2010-library-hidden"] => SOME hidden2010
+    | ["hs2010-library-hello"] => SOME hello2010
     | _ => NONE
 end

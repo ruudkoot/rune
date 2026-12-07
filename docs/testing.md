@@ -974,8 +974,22 @@ every correction a ground of `overlay.tsv` names a row of `corrections.tsv`
 (the corrections in the Report's sources after its publication, four of
 which the owner had the text read with, and 98's errata), each applied one
 naming its entry; and `pristine`,
-the transcription byte for byte as `pristine/MANIFEST.tsv` records it. No
-compile reads the directory yet.
+the transcription byte for byte as `pristine/MANIFEST.tsv` records it. And
+what a program of `--language=haskell2010` reads of it, from
+`tests/hs2010/library`: `exports`, the exports of the Prelude and the
+thirteen modules a program may import, by `bin/rhc --dump-names` of
+`All2010.hs`, which imports each, are the Report's (`exports.tsv`, 622
+pairs from the pristine's export lists and T10's synopses), but for those a
+row marks with the later milestone that brings them (M14); `compile`,
+`All2010` on Core's interpreter and on the VM, its output and its status,
+read by the driver in units with no store, as a 2010 program reads its
+library until the snapshot holds it (the roadmap's M6);
+`hidden`, `PreludeList`, `PreludeText` and `PreludeIO` refused as 98's are;
+and `hello`, G1's check, pending until the roadmap's M6 and M8: its program,
+a pattern guard, on Core's interpreter with every unit of the library taken
+from the snapshot, compiled at `RUNE_LINT=2` on `bin/runevm` and
+`bin/runevm-stack`, and refused under `--language=haskell98` at the
+guard's `<-`.
 
 **rhc's mutants** (D55; `tests/runner/hsmutants.sml`, the list in
 `tests/runner/hsmutantlist.sml`). The machinery of the compiler's mutants

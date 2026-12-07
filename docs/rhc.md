@@ -330,7 +330,17 @@ and `PreludeIO`, nor rhc's own.
 
 `share/rhc/haskell2010` is the Haskell 2010 Report's library as the
 haskell2010 roadmap builds it ([plans/language/haskell2010.md](plans/language/haskell2010.md),
-M12 and M13), which no compile reads yet. It is laid out as 98's: the code
+M12 and M13), which a program of `--language=haskell2010` reads: the
+Prelude, and the thirteen modules it may import, `Control.Monad`,
+`Data.Array`, `Data.Char`, `Data.Complex`, `Data.Ix`, `Data.List`,
+`Data.Maybe`, `Data.Ratio`, `Numeric`, `System.Environment`, `System.Exit`,
+`System.IO` and `System.IO.Error`. `Data.Bits`, `Data.Int`, `Data.Word` and
+the names of `System.IO` and `System.IO.Error` that reach the operating
+system are that roadmap's M14, the `Foreign` modules its M16, and the
+snapshot of the 2010 library its M6: until then a 2010 program's library
+units are made where it is compiled, and kept in its store. Its
+`Data.Char` is Unicode's: `generalCategory` and the predicates over it, and
+`isSpace` Unicode's White_Space property (D26). It is laid out as 98's: the code
 the Report prints, the Prelude's four modules and `Data.Array`,
 `Data.Complex`, `Data.Maybe` and `Data.Ratio`, is in `pristine/` as the
 Report's sources give it, and every place where rhc's differs is an entry
@@ -395,8 +405,9 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
 ## What rhc does not do
 
 - Any language but Haskell 98: no extension of GHC's or Hugs', and of
-  Haskell 2010 only its record (*A module's language*): its library and most
-  of its features are the haskell2010 roadmap's later milestones; no
+  Haskell 2010 only its record (*A module's language*) and the part of its
+  library above: the rest of its library and most of its features are the
+  haskell2010 roadmap's later milestones; no
   hierarchical module names but by `--dotted-names` or in a module of
   Haskell 2010, and no module of a library but the Report's: no `Foreign`,
   no `IORef`, no concurrency.
