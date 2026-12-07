@@ -1,6 +1,6 @@
 -- rows: R81
--- Report 8, readings.md R81 (implementation-defined): the default enumFrom goes through fromEnum, which past Int's range is an
--- error.
+-- Report 8, readings.md R81 (implementation-defined): the default enumFrom goes through fromEnum, which past Int's range wraps
+-- (the haskell2010 roadmap's D21: Int modulo 2^63), so that [W (2^70) ..] begins at W 0.
 module Main (main) where
 
 data W = W Integer deriving Show

@@ -13,7 +13,10 @@
 
    Patterns are read relaxed and checked after, so a sequence of patterns
    with operators, `PSeq`, holds constructor operators only, and `PJux`
-   never leaves the parser.
+   never leaves the parser but as the patterns of a `\cases` alternative.
+   The forms of the extensions a module asks for (the haskell2010
+   roadmap's M19) are nodes of their own, which the renamer rewrites to
+   the Report's forms (HsRename): no stage after it sees them.
 
    Area: Languages *)
 signature HS_AST =
@@ -82,7 +85,8 @@ sig
     | PLazy of pat                   (* `~p` *)
     | PNPlusK of name * lit          (* `n+k` *)
     | PSeq of patitem list           (* operands and constructor operators, before fixity *)
-    | PJux of pat list               (* juxtaposed patterns, between the parser's two stages only *)
+    | PJux of pat list               (* juxtaposed patterns: the parser's, and a `\cases` alternative's *)
+    | PPun                           (* a punned field's pattern, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
   (* An item of a sequence of patterns. *)
   and patitem = PA of pat | PO of qop
 
@@ -110,6 +114,12 @@ sig
     | ERecCon of name * (name * exp) list (* `C {f1 = e1, ...}` *)
     | ERecUpd of exp * (name * exp) list (* `e {f1 = e1, ...}` *)
     | ESig of exp * ty option * ty   (* `e :: context => t` *)
+    | ELamCase of alt list           (* `\case alts` (LambdaCase) *)
+    | ELamCases of alt list          (* `\cases alts`, each alternative's patterns a `PJux` (LambdaCase) *)
+    | ETupleSec of exp option list   (* `(e1, , e3)`, a missing component `NONE` (TupleSections) *)
+    | EParComp of exp * stmt list list (* `[e | quals1 | quals2 ...]` (ParallelListComp) *)
+    | EPostfixSec of exp * qop       (* `(e op)` that means `op e` (PostfixOperators) *)
+    | EPun                           (* a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
   (* An item of a sequence: an operand, an operator, or `-` as negation. *)
   and expitem = EA of exp | EO of qop | ENeg
   (* A statement of `do`, or a qualifier of a comprehension. *)

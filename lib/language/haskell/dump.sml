@@ -69,6 +69,7 @@ struct
     | A.PNPlusK (v, k) => line (a, "PNPlusK " ^ nameText v, fn () => lit k)
     | A.PSeq items => line (a, "PSeq", fn () => List.app (fn A.PA p => pat p | A.PO q => qop q) items)
     | A.PJux ps => line (a, "PJux", fn () => List.app pat ps)
+    | A.PPun => leafLine (a, "PPun")
 
   fun exp (A.E (a, x)) =
     case x of
@@ -94,6 +95,14 @@ struct
     | A.ERecCon (c, fs) => line (a, "ERecCon " ^ nameText c, fn () => fields fs)
     | A.ERecUpd (e, fs) => line (a, "ERecUpd", fn () => (exp e; fields fs))
     | A.ESig (e, c, t) => line (a, "ESig", fn () => (exp e; context c; ty t))
+    | A.ELamCase alts => line (a, "ELamCase", fn () => List.app alt alts)
+    | A.ELamCases alts => line (a, "ELamCases", fn () => List.app alt alts)
+    | A.ETupleSec cs =>
+        line (a, "ETupleSec", fn () => List.app (fn SOME e => exp e | NONE => leafLine (A.noAnn, "missing")) cs)
+    | A.EParComp (e, bs) =>
+        line (a, "EParComp", fn () => (exp e; List.app (fn qs => line (A.noAnn, "branch", fn () => List.app stmt qs)) bs))
+    | A.EPostfixSec (e, q) => line (a, "EPostfixSec", fn () => (exp e; qop q))
+    | A.EPun => leafLine (a, "EPun")
 
   and fields fs = List.app (fn (f, e) => line (A.noAnn, "field " ^ nameText f, fn () => exp e)) fs
 

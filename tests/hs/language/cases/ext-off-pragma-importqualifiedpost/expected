@@ -1,0 +1,2 @@
+Main.hs:5:13: error: expected the end of the module, found `qualified`
+status 1

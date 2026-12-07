@@ -4,21 +4,31 @@ struct
   datatype edition = Haskell98 | Haskell2010
 
   datatype feature =
-      ConstrainedClassMethods
+      BlockArguments
+    | ConstrainedClassMethods
     | CycleDefaultScc
+    | DatatypeContexts
     | DoAndIfThenElse
     | EmptyDataDecls
     | FlexibleContexts
     | FlexibleInstances
     | ForeignFunctionInterface
     | FunctionalDependencies
+    | GADTSyntax
     | GreatestFixpointNames
     | HierarchicalModules
+    | ImportQualifiedPost
+    | LambdaCase
     | MultiParamTypeClasses
+    | NamedFieldPuns
     | NPlusKPatterns
     | OverlappingInstances
+    | ParallelListComp
     | PatternGuards
+    | PostfixOperators
     | RelaxedPolyRec
+    | TraditionalRecordSyntax
+    | TupleSections
     | TypeSynonymInstances
     | UndecidableInstances
 
@@ -32,21 +42,31 @@ struct
 
   fun featureName f =
     case f of
-      ConstrainedClassMethods => "ConstrainedClassMethods"
+      BlockArguments => "BlockArguments"
+    | ConstrainedClassMethods => "ConstrainedClassMethods"
     | CycleDefaultScc => "--cycle-default=scc"
+    | DatatypeContexts => "DatatypeContexts"
     | DoAndIfThenElse => "DoAndIfThenElse"
     | EmptyDataDecls => "EmptyDataDecls"
     | FlexibleContexts => "FlexibleContexts"
     | FlexibleInstances => "FlexibleInstances"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
     | FunctionalDependencies => "FunctionalDependencies"
+    | GADTSyntax => "GADTSyntax"
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
+    | ImportQualifiedPost => "ImportQualifiedPost"
+    | LambdaCase => "LambdaCase"
     | MultiParamTypeClasses => "MultiParamTypeClasses"
+    | NamedFieldPuns => "NamedFieldPuns"
     | NPlusKPatterns => "NPlusKPatterns"
     | OverlappingInstances => "OverlappingInstances"
+    | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
+    | PostfixOperators => "PostfixOperators"
     | RelaxedPolyRec => "RelaxedPolyRec"
+    | TraditionalRecordSyntax => "TraditionalRecordSyntax"
+    | TupleSections => "TupleSections"
     | TypeSynonymInstances => "TypeSynonymInstances"
     | UndecidableInstances => "UndecidableInstances"
 
@@ -56,10 +76,11 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [ConstrainedClassMethods, CycleDefaultScc, DoAndIfThenElse, EmptyDataDecls, FlexibleContexts, FlexibleInstances,
-                ForeignFunctionInterface, FunctionalDependencies, GreatestFixpointNames, HierarchicalModules,
-                MultiParamTypeClasses, NPlusKPatterns, OverlappingInstances, PatternGuards, RelaxedPolyRec,
-                TypeSynonymInstances, UndecidableInstances]
+      val fs = [BlockArguments, ConstrainedClassMethods, CycleDefaultScc, DatatypeContexts, DoAndIfThenElse, EmptyDataDecls,
+                FlexibleContexts, FlexibleInstances, ForeignFunctionInterface, FunctionalDependencies, GADTSyntax,
+                GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, LambdaCase, MultiParamTypeClasses,
+                NamedFieldPuns, NPlusKPatterns, OverlappingInstances, ParallelListComp, PatternGuards, PostfixOperators,
+                RelaxedPolyRec, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -74,13 +95,13 @@ struct
   (* an edition's own set: the Report's rules that rhc tests by a feature
      (GHC's languageExtensions of the edition, but for what GHC adds to
      the Reports) *)
-  fun own Haskell98 = [NPlusKPatterns]
-    | own Haskell2010 = [DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface, HierarchicalModules, PatternGuards,
-                         RelaxedPolyRec]
+  fun own Haskell98 = [DatatypeContexts, NPlusKPatterns, TraditionalRecordSyntax]
+    | own Haskell2010 = [DatatypeContexts, DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface,
+                         HierarchicalModules, PatternGuards, RelaxedPolyRec, TraditionalRecordSyntax]
 
   type t = {edition : edition, set : feature list}
 
-  fun resolve (e, steps) =
+  fun replayed (e, steps) =
     let
       fun step (On f, s) = if member (f, s) then s else f :: s
         | step (Off f, s) = List.filter (fn g => g <> f) s
@@ -89,7 +110,15 @@ struct
       {edition = e, set = List.filter (fn f => member (f, s)) all}
     end
 
-  fun ofEdition e = resolve (e, [])
+  (* each edition's language, resolved once: a file is read under one far
+     more often than under steps of its own *)
+  val haskell98 = replayed (Haskell98, [])
+  val haskell2010 = replayed (Haskell2010, [])
+  fun ofEdition Haskell98 = haskell98
+    | ofEdition Haskell2010 = haskell2010
+
+  fun resolve (e, []) = ofEdition e
+    | resolve (e, steps) = replayed (e, steps)
   fun edition ({edition, ...} : t) = edition
   fun features ({set, ...} : t) = set
   fun has ({set, ...} : t, f) = member (f, set)
@@ -105,9 +134,11 @@ struct
   (* the features a name of GHC's that rhc implements names; rhc's own
      have no name a pragma writes (D8), nor has HierarchicalModules, which
      is no name of GHC's (D4) *)
-  val named = [ConstrainedClassMethods, DoAndIfThenElse, EmptyDataDecls, FlexibleContexts, FlexibleInstances,
-               ForeignFunctionInterface, FunctionalDependencies, MultiParamTypeClasses, NPlusKPatterns,
-               OverlappingInstances, PatternGuards, RelaxedPolyRec, TypeSynonymInstances, UndecidableInstances]
+  val named = [BlockArguments, ConstrainedClassMethods, DatatypeContexts, DoAndIfThenElse, EmptyDataDecls, FlexibleContexts,
+               FlexibleInstances, ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, ImportQualifiedPost, LambdaCase,
+               MultiParamTypeClasses, NamedFieldPuns, NPlusKPatterns, OverlappingInstances, ParallelListComp, PatternGuards,
+               PostfixOperators, RelaxedPolyRec, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances,
+               UndecidableInstances]
 
   (* the features a feature turns on with it, as GHC's implications do
      (`Flags.hs`), and theirs: MultiParamTypeClasses ConstrainedClassMethods,

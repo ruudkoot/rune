@@ -34,7 +34,8 @@ The equations and where they are kept:
 - `{n}` with `n > m`, `n > 0`, and otherwise: a token after `let`,
   `where`, `do` or `of` that is not `{`, and the first of a module that
   is neither `{` nor `module`; an empty block makes the next token's
-  `{n}` an `<n>`;
+  `{n}` an `<n>`. Under LambdaCase, the `case` of `\case` and the
+  `cases` of `\cases` open a block too, as GHC's layout opens one;
 - `}` with an explicit context on top, `{`, and the end of the input:
   [`advance`](#val-advance);
 - `t` with an implicit context on top and `parse-error(t)`:
@@ -54,7 +55,7 @@ and moves it.
 <pre>
 signature HS_LAYOUT =
 sig
-  val <a href="#val-start">start</a> : string * HsToken.item vector -&gt; unit
+  val <a href="#val-start">start</a> : string * HsToken.item vector * HsLanguage.t -&gt; unit
   val <a href="#val-current">current</a> : HsToken.token ref
   val <a href="#val-here">here</a> : unit -&gt; HsSource.span
   val <a href="#val-currentstart">currentStart</a> : unit -&gt; int
@@ -73,11 +74,12 @@ end
 ### <a name="val-start"></a>`start`
 
 ```sml
-val start : string * HsToken.item vector -> unit
+val start : string * HsToken.item vector * HsLanguage.t -> unit
 ```
 
-`start (file, tokens)` begins the stream of the tokens of the file
-`file`, laid out, and reads its first token.
+`start (file, tokens, language)` begins the stream of the tokens of
+the file `file`, laid out under the module's language `language`,
+and reads its first token.
 
 ### <a name="val-current"></a>`current`
 

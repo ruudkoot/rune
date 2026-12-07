@@ -32,29 +32,41 @@ sig
   (* A rule a stage of rhc tests, which a module's language has or not.
 
      Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
-     Haskell 98's; the two settings of a cycle are rhc's own options, set
-     from the command line alone (the roadmap's D8), and a cycle's modules
-     agree on them. The extensions past the Reports are GHC's names, off in
-     both editions (the roadmap's D35); turning on MultiParamTypeClasses
-     turns on ConstrainedClassMethods, FunctionalDependencies
-     MultiParamTypeClasses and so ConstrainedClassMethods, and
-     FlexibleInstances TypeSynonymInstances, as GHC's implications do. *)
+     Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
+     TraditionalRecordSyntax) in both, so that only their `No` forms change
+     a module; the two settings of a cycle are rhc's own options, set from
+     the command line alone (the roadmap's D8), and a cycle's modules agree
+     on them. The extensions (the roadmap's M19, M22 and M23) are off unless
+     a module asks for them; turning on MultiParamTypeClasses turns on
+     ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
+     and so ConstrainedClassMethods, and FlexibleInstances
+     TypeSynonymInstances, as GHC's implications do. *)
   datatype feature =
-      ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
+      BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
+    | ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
     | CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
+    | DatatypeContexts           (* a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one *)
     | DoAndIfThenElse            (* `then` and `else` after a semicolon (2010's 3.14) *)
     | EmptyDataDecls             (* a data declaration without constructors (2010's 4.2.1) *)
     | FlexibleContexts           (* a context's assertion on any types, not a variable's alone (M22) *)
     | FlexibleInstances          (* an instance's head of any types, not a constructor at distinct variables (M22) *)
     | ForeignFunctionInterface   (* `foreign` declarations (2010's chapter 8) *)
     | FunctionalDependencies     (* a class's functional dependencies, `| a -> b` (M23) *)
+    | GADTSyntax                 (* `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's *)
     | GreatestFixpointNames      (* a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
+    | ImportQualifiedPost        (* `import M qualified`, the import `import qualified M` is *)
+    | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)
+    | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
     | OverlappingInstances       (* every instance of the module overlappable and overlapping (M22) *)
+    | ParallelListComp           (* `[e | qs1 | qs2]`, the branches' bindings zipped *)
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
+    | PostfixOperators           (* a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` *)
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
+    | TraditionalRecordSyntax    (* records' syntax (2010's 3.15, 4.2.1); its No form refuses it *)
+    | TupleSections              (* `(, e)` and `(e1, , e3)`, a tuple with components missing as a function *)
     | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)
     | UndecidableInstances       (* an instance's context past the Paterson conditions, a depth of 200 (M22) *)
 

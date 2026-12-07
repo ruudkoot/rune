@@ -81,7 +81,10 @@ callback entry is provided.
 
 The native registry belongs to one VM. A process-wide atomic identity
 allocator never reuses identities, including across different VMs. SML
-contains identities and liveness tombstones, never native addresses.
+contains identities and liveness tombstones, never native addresses: rhc's
+Core alone holds raw addresses, through a family of primitives the
+elaborator refuses to SML but in a unit annotated `allowAddress`, rhc's door
+([raw addresses](addresses.md)).
 Libraries retain symbols; symbols retain prepared calls; native pointer
 results retain their library. Views retain their source allocation or view.
 Release rejects stale resources, active prepared calls, leased arguments
@@ -148,9 +151,10 @@ before.
 
 ## Images, processes and interactive use
 
-Saving, restoring into a VM, or forking with live foreign resources fails
-with `EBUSY` before opening/truncating an image or flushing/changing process
-state. Closed SML tombstones can enter portable images and remain stale
+Saving, restoring into a VM, or forking with live foreign resources, or
+once a primitive of the raw-address family has run, fails with `EBUSY`
+before opening/truncating an image or flushing/changing process state.
+Closed SML tombstones can enter portable images and remain stale
 after restore in another process. The restored VM starts with an empty
 native registry. Native `runeopt` programs use the same primitive and rules.
 REPL code can use the Basis bridge, but must explicitly release resources

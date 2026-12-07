@@ -191,6 +191,7 @@ struct
         | A.ERecCon (c, fs) => (name c; List.app (fn (f, e) => (name f; exp e)) fs)
         | A.ERecUpd (e, fs) => (exp e; List.app (fn (f, e) => (name f; exp e)) fs)
         | A.ESig (e, _, _) => exp e
+        | _ => raise Fail "HsLintReplay: an extension's form, which the renamer rewrites (HsRename)"
       and stmts ss =
         List.app (fn A.S (_, s) => case s of A.SBind (p, e) => (exp e; pat p) | A.SLet ds => locals ds | A.SExp e => exp e) ss
       and rhs (A.Rhs (_, x)) =

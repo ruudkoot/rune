@@ -38,6 +38,7 @@ are: `tests/hs/corpus/README.md`) and, for Hackage, `RUNE_HS_HACKAGE`.
 | `hackage.tsv` | the Hackage set's recipe: each of the 392 packages its components name, its tarball's URL and sha256 |
 | `vendored/` | the 25 run programs new to 2010, under their trees' licences |
 | `cpp-samples.tsv`, `cppcheck.sml` | E3's sixteen samples of CPP from the corpora (the path under `RUNE_HS_CORPUS`, the start of the file's sha256), with the lines at which rhc's CPP differs from `ghc -cpp -E` and why; and the program that gives rhc's text of each (M20, below) |
+| `cpp-admitted.tsv` | the 91 candidates D40's switch admits (M20, below): each one's set, how it asks for CPP (`pragma`, `option`, `flags`, `lines`), the verdict of g10, gbase and gext with `-XCPP` under rhc's macros, and g10's first complaint where it refuses |
 
 The data is E8's (the haskell2010 drafts' `results/E8/`), each path made relative to its root and the oracles' second
 and later complaints left out of `judged.tsv`; nothing else is changed. Its counts are in the roadmap's E8.
@@ -73,6 +74,23 @@ differ where `cpp-samples.tsv` says: in s10 and s15 at the branches of tests of 
 define (against GHC's C preprocessor with GHC's other flags and no version macros, `gcc -E -undef -traditional -x
 assembler-with-cpp`, they agree on every line), and in s08 at one comment, whose macro GHC's C preprocessor expands and
 rhc's CPP, which leaves a Haskell comment as it stands, does not. The samples are read from the trees, never vendored.
+
+**The candidates the switch admits** are recorded before M20 turns it, in `cpp-admitted.tsv`: the 91 of E8's
+"CPP" that include no file (ghc-h2010 1, h98-accept 37, h98-corpus 5, mhs-tests 1, nofib-2025 47), each with how
+it asks for CPP: a module's LANGUAGE pragma (74), its OPTIONS (3), its suite's flags (4), or directive lines alone
+(14; three ask in two ways). GHC's three oracles judge them, gext all but h98-accept's as E8 asked, with `-XCPP`
+under rhc's macros, so that GHC reads the text rhc will: none of GHC's (no `__GLASGOW_HASKELL__`, no host or
+architecture macros, `-fno-version-macros`), by a header the harness makes and holds to GHC's cpp then defining
+nothing else (`rhc-macros.h`: GHC's macros undefined, `ghcversion.h` kept out by its guard; GCC's own `__STDC`
+macros stay, as GCC will not undefine them quietly and no Haskell program tests them). None of the 91 tests a
+`MIN_VERSION_` macro, which rhc takes as false and GHC's cpp would refuse undefined. MicroHs, Hugs and nhc98 are
+not asked of them. Before GHC's cpp runs, the harness looks again for a line that would have it read a file
+(`#include` and its kin, a `#pragma`, `__has_include`), and keeps such a candidate out.
+`hs-oracles2010/ORACLE/judge-cpp` (nightly, g10, gbase and gext) asks the oracles of the 91 with the switch on
+whatever the filter's is, held to the file, and `hs2010-corpus/filter` holds the file's candidates and their ways of
+asking to the filter on the trees. g10 accepts 11 of the 91 and refuses 80, 54 of them at nofib's common
+`NofibUtils`, whose `<$>` and `pure` the Report's Prelude does not have; gbase accepts 54, and gext 31 of the 54 it
+is asked.
 
 ## The licences
 
