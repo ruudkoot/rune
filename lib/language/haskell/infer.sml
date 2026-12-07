@@ -179,9 +179,11 @@ struct
     end
 
   fun showPreds (ps : T.pred list) =
-    let val ts = readable (List.map #ty ps)
+    let
+      fun regroup ([], _) = []
+        | regroup ({cls, tys} :: rest, ts) = {cls = cls, tys = List.take (ts, length tys)} :: regroup (rest, List.drop (ts, length tys))
     in
-      case ListPair.map (fn ({cls, ...}, t) => T.showPred {cls = cls, ty = t}) (ps, ts) of
+      case List.map T.showPred (regroup (ps, readable (List.concat (List.map #tys ps)))) of
         [p] => p
       | qs => "(" ^ String.concatWith ", " qs ^ ")"
     end
@@ -253,12 +255,17 @@ struct
     | (T.TGen i, T.TGen j) => i = j
     | _ => false
 
+  fun eqTys (a, b) = ListPair.allEq eqTy (a, b)
+
+  (* one predicate: one class at the same arguments *)
+  fun samePred (p : T.pred, q : T.pred) = #cls p = #cls q andalso eqTys (#tys p, #tys q)
+
   (* the given dictionary of a predicate, through superclasses *)
   fun fromGivens (p : T.pred) =
     let
       fun try [] = NONE
-        | try (({cls, ty}, d) :: rest) =
-            if eqTy (ty, #ty p) then
+        | try (({cls, tys}, d) :: rest) =
+            if eqTys (tys, #tys p) then
               case C.superPath (#classes (!genv), cls, #cls p) of
                 SOME path =>
                   let
@@ -276,8 +283,9 @@ struct
   fun headOf t = #1 (T.spine t)
 
   (* "no instance of `Num` for `Char`, which `+` needs in `f`" *)
-  fun noInstance ({cls, ty} : T.pred, origin, binding) =
-    "no instance of `" ^ T.nameOfKey cls ^ "` for `" ^ (case readable [T.zonk ty] of [t] => T.show t | _ => T.show ty) ^ "`" ^
+  fun noInstance ({cls, tys} : T.pred, origin, binding) =
+    "no instance of `" ^ T.nameOfKey cls ^ "` for `" ^
+    (case readable (List.map T.zonk tys) of [t] => T.show t | ts => String.concatWith " " (List.map T.showArg ts)) ^ "`" ^
     (if origin = "" then "" else ", which " ^ origin ^ " needs") ^ (if binding = "" then "" else " in `" ^ binding ^ "`")
 
   (* 5.4: an instance is in scope in a module only where a chain of
@@ -310,21 +318,22 @@ struct
 
   (* `byInstance (p, span)`: the instance's dictionary for p, its
      context's predicates as new wanted ones, or NONE where p's type is
-     headed by no constructor *)
-  fun byInstance ({cls, ty} : T.pred, span, h, origin, binding) : (idict * wanted list) option =
-    case T.spine ty of
-      (T.TCon tc, args) =>
+     headed by no constructor (a predicate of one argument, as Haskell 98
+     finds an instance, by its class and type constructor) *)
+  fun byInstance (p as {cls, tys} : T.pred, span, h, origin, binding) : (idict * wanted list) option =
+    case List.map T.spine tys of
+      [(T.TCon tc, args)] =>
         (case instanceAt (h, cls, tc) of
            SOME {id, vars, ctx, ...} =>
-             if vars <> length args then raise Fail (span, noInstance ({cls = cls, ty = ty}, origin, binding))
+             if vars <> length args then raise Fail (span, noInstance (p, origin, binding))
              else
                let
-                 val subs = List.map (fn {cls, ty} => {pred = {cls = cls, ty = T.substGen (args, ty)}, cell = ref Pending,
-                                                       span = span, home = h, origin = origin, binding = binding}) ctx
+                 val subs = List.map (fn q => {pred = T.mapPred (fn t => T.substGen (args, t)) q, cell = ref Pending,
+                                               span = span, home = h, origin = origin, binding = binding}) ctx
                in
                  SOME (IInst (id, args, List.map #cell subs), subs)
                end
-         | NONE => raise Fail (span, noInstance ({cls = cls, ty = ty}, origin, binding) ^ outOfScope (h, cls, tc)))
+         | NONE => raise Fail (span, noInstance (p, origin, binding) ^ outOfScope (h, cls, tc)))
     | _ => NONE
 
   (* Solving: what can be solved now by instances and givens is; the rest,
@@ -332,18 +341,18 @@ struct
   fun solve (ws : wanted list) : wanted list =
     let
       fun one (w as {pred, cell, span, home = h, origin, binding} : wanted, acc) =
-        let val p = {cls = #cls pred, ty = T.zonk (#ty pred)}
+        let val p = T.mapPred T.zonk pred
         in
           case fromGivens p of
             SOME d => (cell := Solved d; acc)
           | NONE =>
-              case headOf (#ty p) of
-                T.TCon _ =>
+              case List.map headOf (#tys p) of
+                [T.TCon _] =>
                   ((case byInstance (p, span, h, origin, binding) of
                       SOME (d, subs) => (cell := Solved d; List.foldl one acc subs)
                     | NONE => acc)
                    handle Fail e => (once e; acc))
-              | T.TRigid _ =>
+              | [T.TRigid _] =>
                   (once (span, noInstance (p, origin, binding) ^ ", and the context in scope does not give it: a signature's " ^
                                "context must say it");
                    acc)
@@ -366,16 +375,16 @@ struct
      scope in the module `h` *)
   fun holdsAt (h, preds : T.pred list, t) =
     let
-      fun holds {cls, ty} =
-        case T.spine ty of
-          (T.TCon tc, args) =>
+      fun holds {cls, tys} =
+        case List.map T.spine tys of
+          [(T.TCon tc, args)] =>
             (case instanceAt (h, cls, tc) of
                SOME {vars, ctx, ...} =>
-                 vars = length args andalso List.all (fn {cls, ty} => holds {cls = cls, ty = T.substGen (args, ty)}) ctx
+                 vars = length args andalso List.all (fn q => holds (T.mapPred (fn t => T.substGen (args, t)) q)) ctx
              | NONE => false)
         | _ => false
     in
-      List.all (fn {cls, ...} => holds {cls = cls, ty = t}) preds
+      List.all (fn {cls, ...} => holds {cls = cls, tys = [t]}) preds
     end
 
   (* the default list for a module *)
@@ -388,7 +397,7 @@ struct
   fun default (r, ws : wanted list) : bool =
     let
       val preds = List.map #pred ws
-      val simple = List.all (fn {ty, ...} => case T.repr ty of T.TMeta r' => r = r' | _ => false) preds
+      val simple = List.all (fn {tys, ...} => case List.map T.repr tys of [T.TMeta r'] => r = r' | _ => false) preds
       val classes = List.map #cls preds
       val homes = List.foldl (fn ({home = h, ...} : wanted, acc) => if List.exists (fn x => x = h) acc then acc else acc @ [h]) [] ws
       val span = #span (hd ws)
@@ -421,11 +430,11 @@ struct
             in
               r := T.Link t;
               List.app (fn {cell, pred, span, home = h, origin, binding} =>
-                          case byInstance ({cls = #cls pred, ty = t}, span, h, origin, binding) of
+                          case byInstance ({cls = #cls pred, tys = [t]}, span, h, origin, binding) of
                             SOME (d, subs) => (cell := Solved d; ignore (solve subs))
                           | NONE => ())
                 ws;
-              record ("default", span, fn () => E.Defaulted {var = name, preds = List.map (fn cls => {cls = cls, ty = t})
+              record ("default", span, fn () => E.Defaulted {var = name, preds = List.map (fn cls => {cls = cls, tys = [t]})
                                                                                    (List.foldl (fn (c, acc) => if List.exists (fn x => x = c) acc then acc else acc @ [c]) [] classes),
                                                              candidates = candidates, module_ = m, choice = t});
               true
@@ -436,8 +445,8 @@ struct
   fun byHead (ws : wanted list) : (T.meta ref * wanted list) list =
     List.foldl
       (fn (w, acc) =>
-         case T.repr (headOf (#ty (#pred w))) of
-           T.TMeta r =>
+         case List.map (T.repr o headOf) (#tys (#pred w)) of
+           [T.TMeta r] =>
              (case List.partition (fn (r', _) => r' = r) acc of
                 ([(_, l)], rest) => rest @ [(r, l @ [w])]
               | _ => acc @ [(r, [w])])
@@ -585,7 +594,7 @@ struct
 
   fun classKindOf key =
     case C.findClass (#classes (!genv), key) of
-      SOME {kind, ...} => SOME kind
+      SOME {kinds, ...} => SOME kinds
     | NONE => NONE
 
   (* a signature's type and context as a scheme, its variables in order of
@@ -638,7 +647,7 @@ struct
            "lit" => "a literal" | "neg" => "a negation" | "enum" => "an enumeration" | "do" => "a `do`"
          | "patlit" => "a literal pattern" | "npk" => "an n+k pattern" | k => k) ^
         (if !argOf = "" then "" else ", " ^ !argOf ^ ",")
-      val cells = List.map (fn c => let val cell = ref Pending in wanted := {pred = {cls = c, ty = ty}, cell = cell, span = span,
+      val cells = List.map (fn c => let val cell = ref Pending in wanted := {pred = {cls = c, tys = [ty]}, cell = cell, span = span,
                                                                              home = !home, origin = origin,
                                                                              binding = !curBinding} :: !wanted;
                                                                    (c, cell) end) classes
@@ -709,7 +718,8 @@ struct
          in litPred (span, "npk", t, [preludeClass "Integral"]); bind (v, t); t end
      | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => conPat (bind, span, c, [l, r])
      | A.PSeq items => (List.app (fn A.PA q => ignore (pat bind q) | _ => ()) items; newMeta ())
-     | A.PJux ps => (List.app (fn q => ignore (pat bind q)) ps; newMeta ()))
+     | A.PJux ps => (List.app (fn q => ignore (pat bind q)) ps; newMeta ())
+     | A.PPun => raise General.Fail "HsInfer: a field's pun, which the renamer rewrites (HsRename)")
 
   and conPat (bind, span, c, ps) =
     let
@@ -773,7 +783,11 @@ struct
   (* the bindings of declarations, the clauses of a function together *)
   fun collect ds =
     let
-      fun go ([], acc) = List.rev acc
+      (* a function's clauses kept last first, and put in order at the end *)
+      fun go ([], acc) =
+            List.rev (List.map (fn FunB {name, clauses, home} => FunB {name = name, clauses = List.rev clauses, home = home}
+                                 | b => b)
+                               acc)
         | go ((h, A.D (_, x)) :: rest, acc) =
             case x of
               A.DFun (f, r) =>
@@ -781,7 +795,7 @@ struct
                 in
                   case acc of
                     FunB {name, clauses, home = h'} :: more =>
-                      if nameKey name = nameKey n then go (rest, FunB {name = name, clauses = clauses @ [(f, r)], home = h'} :: more)
+                      if nameKey name = nameKey n then go (rest, FunB {name = name, clauses = (f, r) :: clauses, home = h'} :: more)
                       else go (rest, FunB {name = n, clauses = [(f, r)], home = h} :: acc)
                   | _ => go (rest, FunB {name = n, clauses = [(f, r)], home = h} :: acc)
                 end
@@ -1090,7 +1104,8 @@ struct
            explicitExp (span, e, s, names, case e of A.E (_, A.EVar n) => "the signature on `" ^ nameText n ^ "`"
                                                    | _ => "the expression's signature");
            useScheme (span, s, "the expression's signature")
-         end)
+         end
+     | _ => raise General.Fail "HsInfer: an extension's form, which the renamer rewrites (HsRename)")
     handle Fail e => (err e; newMeta ())
 
   and qop q =
@@ -1128,13 +1143,13 @@ struct
       val savedG = !givens
       val () = wanted := []
       val rigids = skolemise names
-      val params = List.map (fn p => (fresh "d", {cls = #cls p, ty = T.substGen (rigids, #ty p)})) (#ctx s)
+      val params = List.map (fn p => (fresh "d", T.mapPred (fn t => T.substGen (rigids, t)) p)) (#ctx s)
       val () = givens := List.map (fn (n, p) => (p, IParam n)) params @ !givens
       val t = T.substGen (rigids, #ty s)
       val () = (unifyAt (span, what ^ inBinding ()) (t, exp e)) handle Fail e => err e
       val ws = solve (!wanted)
       val () = level := !level - 1
-      val (deep, outer) = List.partition (fn {pred, ...} => List.exists (fn r => T.metaLevel r > !level) (T.metas (#ty pred))) ws
+      val (deep, outer) = List.partition (fn {pred, ...} => List.exists (fn r => T.metaLevel r > !level) (T.predMetas pred)) ws
     in
       givens := savedG;
       wanted := outer @ savedW;
@@ -1182,7 +1197,7 @@ struct
                                               | NONE => ()) vars
                    | _ => ())
           bs
-      fun sigOf k = Option.map #1 (M.find (sigs, k))
+      fun sigOf k = M.find (sigs, k)
       val byKey = List.foldl (fn (b, m) => List.foldl (fn (k, m) => M.insert (m, k, b)) m (bkeys b)) M.empty bs
       fun freeVars b =
         let
@@ -1235,6 +1250,8 @@ struct
                 (freeVars b)
             end
         | NONE => []
+      (* the declaration groups, dependencies first (4.5.1) *)
+      val sccs = HsScc.sccs (keys, deps)
       (* R21(b): the signatures of one declaration group, made by binding
          alone, have contexts identical up to renaming *)
       val () =
@@ -1251,7 +1268,13 @@ struct
                                              "4.5.2 requires to be identical up to renaming (R21)"))
                    rest
              | [] => ())
-          (HsScc.sccs (keys, deps))
+          sccs
+      (* Rule 1 (4.5.5): a declaration group that holds a pattern binding
+         not simple, or a simple one with no signature, is restricted, and
+         none of its constrained type variables is generalised, so that no
+         explicitly typed binding of the group has a signature with a
+         context *)
+      val () = List.app (fn group => restrictedGroup (List.mapPartial (fn k => M.find (byKey, k)) group, explicit, sigs)) sccs
       fun bindVar (k, b) = if top then unitValues := M.insert (!unitValues, k, b) else locals := M.insert (!locals, k, b)
       val () =
         List.app (fn b => if explicit b then
@@ -1266,10 +1289,53 @@ struct
       val implicitKeys = List.map bkey (List.filter (not o explicit) bs)
       val groups =
         List.filter (not o null)
-          (List.map (List.filter (fn k => List.exists (fn w => w = k) implicitKeys)) (HsScc.sccs (keys, deps)))
+          (List.map (List.filter (fn k => List.exists (fn w => w = k) implicitKeys)) sccs)
     in
       List.app (fn g => implicitGroup (List.map (fn k => valOf (M.find (byKey, k))) g, bindVar, sigOf)) groups;
       List.app (fn b => if explicit b then explicitBinding (b, valOf (M.find (sigs, bkey b))) else ()) bs
+    end
+
+  (* Rule 1 on a declaration group `bs` (4.5.5): where a binding of it
+     restricts it, a pattern binding not simple or a simple one with no
+     signature, the signature of each of its explicitly typed bindings
+     (`explicit`, of `sigs`) is refused if it has a context, since none of
+     the group's constrained type variables may be generalised *)
+  and restrictedGroup (bs : binding list, explicit : binding -> bool,
+                       sigs : (T.scheme * string list * HsSource.span) M.map) =
+    case List.find (fn b as PatB _ => not (explicit b) | FunB _ => false) bs of
+      NONE => ()
+    | SOME r =>
+        let
+          val by =
+            case r of
+              PatB {pat = A.P (_, A.PVar v), ...} => "`" ^ nameText v ^ "`, a simple pattern binding with no signature"
+            | PatB {vars = [], ...} => "a pattern binding that is not simple"
+            | PatB {vars, ...} =>
+                "the pattern binding of " ^ String.concatWith " and " (List.map (fn v => "`" ^ nameText v ^ "`") vars) ^
+                ", which is not simple"
+            | FunB _ => ""
+        in
+          List.app
+            (fn b =>
+               if explicit b then
+                 case M.find (sigs, bkey b) of
+                   SOME (s, names, span) =>
+                     if null (#ctx s) then ()
+                     else err (span, "the signature of `" ^ nameText (bname b) ^ "`, `" ^ sigText (s, names) ^
+                                     "`, has a context, where its declaration group (4.5.1) is restricted by " ^ by ^
+                                     ": Rule 1 generalises no constrained type variable of a restricted group (4.5.5)")
+                 | NONE => ()
+               else ())
+            bs
+        end
+
+  (* a signature `s` as written, its variables by their names `names` *)
+  and sigText (s : T.scheme, names : string list) =
+    let
+      val vs = List.map (fn n => T.TRigid {id = 0, name = n ^ "_0"}) names
+    in
+      T.showScheme {vars = 0, ctx = List.map (T.mapPred (fn t => T.substGen (vs, t))) (#ctx s),
+                    ty = T.substGen (vs, #ty s)}
     end
 
   (* contexts identical up to renaming: the same predicates, once each
@@ -1287,7 +1353,7 @@ struct
                  | NONE => (order := !order @ [(i, length (!order))]; "v" ^ Int.toString (length (!order) - 1)))
             | t' => T.show t'
         in
-          sortStrings (List.map (fn {cls, ty} => cls ^ " " ^ name ty) ps)
+          sortStrings (List.map (fn {cls, tys} => String.concatWith " " (cls :: List.map name tys)) ps)
         end
     in
       canon a = canon b
@@ -1359,8 +1425,9 @@ struct
 
   (* An implicitly typed group: inferred, then generalised, its
      constrained variables left open where Rule 1 restricts it. *)
-  and implicitGroup (bs : binding list, bindVar, sigOf : string -> T.scheme option) =
+  and implicitGroup (bs : binding list, bindVar, sigOf : string -> (T.scheme * string list * HsSource.span) option) =
     let
+      val errorsBefore = length (!errors)
       val outerBinding = !curBinding
       val outer = !level
       val () = level := outer + 1
@@ -1389,11 +1456,11 @@ struct
                                                          handle Fail e => err e)));
                    (* a signature without a context: the variable's type *)
                    List.app (fn v => case sigOf (nameKey v) of
-                                       SOME s => if null (#ctx s) then
-                                                   (unifyAt (nameSpan v, "the signature of `" ^ nameText v ^ "`")
-                                                      (typeOf v, #3 (T.instantiate (s, !level, !home)))
-                                                    handle Fail e => err e)
-                                                 else ()
+                                       SOME (s, _, _) => if null (#ctx s) then
+                                                           (unifyAt (nameSpan v, "the signature of `" ^ nameText v ^ "`")
+                                                              (typeOf v, #3 (T.instantiate (s, !level, !home)))
+                                                            handle Fail e => err e)
+                                                         else ()
                                      | NONE => ()) vars)))
           bs
       val ws = solve (!wanted)
@@ -1401,11 +1468,11 @@ struct
       val () = curBinding := outerBinding
       val restricted = List.exists (fn PatB _ => true | _ => false) bs
       fun deep r = T.metaLevel r > outer
-      val (cand, deferred) = List.partition (fn {pred, ...} => List.exists deep (T.metas (#ty pred))) ws
+      val (cand, deferred) = List.partition (fn {pred, ...} => List.exists deep (T.predMetas pred)) ws
       (* Rule 1: a restricted group's constrained variables are not generalised *)
       val (retained, deferred) =
         if restricted then
-          (List.app (fn {pred, ...} => List.app (fn r => if deep r then T.setLevel (r, outer) else ()) (T.metas (#ty pred))) cand;
+          (List.app (fn {pred, ...} => List.app (fn r => if deep r then T.setLevel (r, outer) else ()) (T.predMetas pred)) cand;
            List.app (fn (n, t, _) => List.app (fn r => if T.metaLevel r <= outer then monoOwners := (T.metaId r, nameText n) :: !monoOwners
                                                        else ()) (T.metas t))
              binders;
@@ -1415,14 +1482,14 @@ struct
       val typeMetas = List.concat (List.map (fn (_, t) => List.filter deep (T.metas t)) types)
       fun inTypes r = List.exists (fn r' => r' = r) typeMetas
       (* ambiguous: a predicate on a variable no binder's type has *)
-      val (ambiguous, retained) = List.partition (fn {pred, ...} => not (List.all inTypes (List.filter deep (T.metas (#ty pred))))) retained
+      val (ambiguous, retained) = List.partition (fn {pred, ...} => not (List.all inTypes (List.filter deep (T.predMetas pred)))) retained
       val () = defaultAll (ambiguous, "")
       val retained = solve retained
       (* One context for the group (R21(a)): a predicate on a variable that
          some binder's type does not have is ambiguous for that binder, and
          is defaulted, for the group, or refused *)
       fun inAll r = List.all (fn (_, t) => List.exists (fn r' => r' = r) (T.metas t)) types
-      val (partial, retained) = List.partition (fn {pred, ...} => not (List.all inAll (List.filter deep (T.metas (#ty pred))))) retained
+      val (partial, retained) = List.partition (fn {pred, ...} => not (List.all inAll (List.filter deep (T.predMetas pred)))) retained
       val () =
         defaultWith
           (partial, "",
@@ -1430,7 +1497,7 @@ struct
                    let
                      val missing = List.filter (fn (n, t) => List.exists (fn {pred, ...} : wanted =>
                                                                             List.exists (fn r => deep r andalso not (List.exists (fn r' => r' = r) (T.metas t)))
-                                                                              (T.metas (#ty pred))) group) types
+                                                                              (T.predMetas pred)) group) types
                    in
                      "the type of " ^ String.concatWith " and " (List.map (fn (n, _) => "`" ^ nameText n ^ "`") missing) ^
                      " is ambiguous: its declaration group, of " ^
@@ -1442,16 +1509,16 @@ struct
       (* the dictionary parameters: one for each predicate, those a superclass's gives aside *)
       val unique =
         List.foldl (fn (w as {pred, ...}, acc) =>
-                      if List.exists (fn ({pred = q, ...} : wanted, _) => #cls q = #cls pred andalso eqTy (#ty q, #ty pred)) acc then acc
+                      if List.exists (fn ({pred = q, ...} : wanted, _) => samePred (q, pred)) acc then acc
                       else acc @ [(w, fresh "d")])
           [] retained
       fun bySuper (p : T.pred) =
         List.find (fn ({pred = q, ...} : wanted, _) =>
-                     #cls q <> #cls p andalso eqTy (#ty q, #ty p) andalso isSome (C.superPath (#classes (!genv), #cls q, #cls p)))
+                     #cls q <> #cls p andalso eqTys (#tys q, #tys p) andalso isSome (C.superPath (#classes (!genv), #cls q, #cls p)))
           unique
       val params = List.filter (fn ({pred, ...} : wanted, _) => not (isSome (bySuper pred))) unique
       fun dictFor (p : T.pred) =
-        case List.find (fn ({pred = q, ...} : wanted, _) => #cls q = #cls p andalso eqTy (#ty q, #ty p)) params of
+        case List.find (fn ({pred = q, ...} : wanted, _) => samePred (q, p)) params of
           SOME (_, name) => IParam name
         | NONE =>
             case bySuper p of
@@ -1467,12 +1534,12 @@ struct
       val () = List.app (fn {pred, cell, ...} => cell := Solved (dictFor pred)) retained
       (* generalisation: each variable deeper than the group's level a rigid one, named *)
       val gens = List.foldl (fn (r, acc) => if List.exists (fn r' => r' = r) acc then acc else acc @ [r]) []
-                   (typeMetas @ List.concat (List.map (fn ({pred, ...}, _) => List.filter deep (T.metas (#ty pred))) params))
+                   (typeMetas @ List.concat (List.map (fn ({pred, ...}, _) => List.filter deep (T.predMetas pred)) params))
       val gens = List.filter deep gens
       val rigids =
         List.map (fn r => let val rg = {id = (counter := !counter + 1; !counter), name = "t" ^ Int.toString (T.metaId r)}
                           in r := T.Link (T.TRigid rg); rg end) gens
-      val ctx = List.map (fn ({pred, ...}, _) => {cls = #cls pred, ty = T.zonk (#ty pred)}) params
+      val ctx = List.map (fn ({pred, ...}, _) => T.mapPred T.zonk pred) params
       val paramNames = List.map #2 params
       fun abstract (vars : T.rigid list) t =
         case T.repr t of
@@ -1488,21 +1555,76 @@ struct
            let
              val tz = T.zonk t
              val vars = List.filter (fn {id, ...} => occursRigid (id, tz)) rigids
-             val scheme = {vars = length vars, ctx = List.map (fn {cls, ty} => {cls = cls, ty = abstract vars ty}) ctx,
+             val scheme = {vars = length vars, ctx = List.map (T.mapPred (abstract vars)) ctx,
                            ty = abstract vars tz}
            in
              bindVar (nameKey n, Poly scheme);
+             (* a signed variable here is one of a pattern binding that is
+                not simple (an explicitly typed binding is not in an
+                implicit group), held to its signature unless the group
+                failed, whose type is then most often that error's *)
+             if length (!errors) = errorsBefore then Option.app (fn sg => patternSignature (n, sg, scheme)) (sigOf (nameKey n))
+             else ();
              List.app (fn (_, tys, cells) =>
                          (tys := List.map T.TRigid vars;
                           cells := List.map (fn p => ref (Solved (IParam p))) paramNames))
                (!uses);
              record ("bind", nameSpan n,
-                     fn () => E.Binding {scheme = {vars = List.map #name vars, ctx = List.map (fn {cls, ty} => {cls = cls, ty = T.zonk ty}) ctx,
+                     fn () => E.Binding {scheme = {vars = List.map #name vars, ctx = List.map (T.mapPred T.zonk) ctx,
                                                    ty = T.zonk tz},
                                          params = paramNames})
            end)
         binders;
       wanted := deferred @ savedW
+    end
+
+  (* `patternSignature (v, (s, names, span), inferred)`: the variable `v`
+     of a pattern binding that is not simple, with its signature `s` and
+     the scheme `inferred` that its declaration group generalised for it,
+     held to the signature rigidly, as `explicitBinding` holds a function:
+     the declared type must be one the binding gives (4.4.1), so `s` must
+     be an instance of `inferred`, its variables rigid, and is refused
+     where it is more general. `inferred` is an instance of `s` already
+     where the group unified the variable with one (`implicitGroup`), so
+     the two are then one up to renaming. The match makes no variable, so
+     that what follows is numbered as before. A signature with a context
+     is R19's refusal (`groupsOf`), not this. 98's groups call it from
+     `implicitGroup`; 2010's, which cut the edge to `v` (D16's (i)), are
+     to call it too *)
+  and patternSignature (v : A.name, (s : T.scheme, names : string list, _ : HsSource.span), inferred : T.scheme) : unit =
+    let
+      (* `inferred`'s variables to the parts of `s` they stand for *)
+      fun match (m, a, b) =
+        case (T.repr a, T.repr b) of
+          (T.TGen i, _) =>
+            (case List.find (fn (j, _) => j = i) m of
+               SOME (_, t) => if eqTy (t, b) then SOME m else NONE
+             | NONE => SOME ((i, b) :: m))
+        | (T.TAp (f, x), T.TAp (g, y)) => (case match (m, f, g) of SOME m' => match (m', x, y) | NONE => NONE)
+        | (T.TCon c, T.TCon d) => if c = d then SOME m else NONE
+        | _ => NONE
+      (* the type as a message shows it: its variables a, b and on, and
+         those its group did not generalise t, t1 and on *)
+      val ty = T.zonk (#ty inferred)
+      val monos = ListPair.zip (T.metas ty, List.tabulate (length (T.metas ty), fn k => if k = 0 then "t" else "t" ^ Int.toString k))
+      fun shown t =
+        case T.repr t of
+          T.TMeta r =>
+            (case List.find (fn (r', _) => r' = r) monos of
+               SOME (_, name) => T.TRigid {id = 0, name = name ^ "_0"}
+             | NONE => t)
+        | T.TAp (a, b) => T.TAp (shown a, shown b)
+        | t' => t'
+      val given = T.showScheme {vars = #vars inferred, ctx = [], ty = shown ty}
+      val nogen = List.map (fn (_, name) => "`" ^ name ^ "`") monos
+    in
+      if not (null (#ctx s)) orelse isSome (match ([], ty, #ty s)) then ()
+      else
+        err (nameSpan v, "`" ^ nameText v ^ "`: its signature, `" ^ sigText (s, names) ^ "`, is more general than the " ^
+                         "type its pattern binding gives it, `" ^ given ^ "`" ^
+                         (if null nogen then " (4.4.1)"
+                          else ", in which its declaration group generalises no " ^ String.concatWith " or " nogen ^
+                               " (4.4.1; 4.5.2, and Rule 1 of 4.5.5)"))
     end
 
   and occursRigid (id, t) =
@@ -1522,7 +1644,7 @@ struct
       val () = wanted := []
       val rigids = skolemise names
       val tys = prefix @ rigids
-      val params = List.map (fn p => (fresh "d", {cls = #cls p, ty = T.substGen (tys, #ty p)})) (#ctx s)
+      val params = List.map (fn p => (fresh "d", T.mapPred (fn t => T.substGen (tys, t)) p)) (#ctx s)
       val () = givens := List.map (fn (n, p) => (p, IParam n)) (params @ more) @ !givens
       val t = T.substGen (tys, #ty s)
       val () = home := bhome b
@@ -1539,7 +1661,7 @@ struct
       val ws = solve (!wanted)
       val () = level := outer
       val () = curBinding := outerBinding
-      val (deep, outerWs) = List.partition (fn {pred, ...} => List.exists (fn r => T.metaLevel r > outer) (T.metas (#ty pred))) ws
+      val (deep, outerWs) = List.partition (fn {pred, ...} => List.exists (fn r => T.metaLevel r > outer) (T.predMetas pred)) ws
     in
       givens := savedG;
       wanted := outerWs @ savedW;
@@ -1552,7 +1674,7 @@ struct
       val (vars, ctx, params, t) = checkAgainst (b, names, s, [], [], span)
       val n = case b of FunB {name, ...} => name | PatB {vars = [v], ...} => v | _ => raise Fail (span, "a binding")
     in
-      record ("bind", nameSpan n, fn () => E.Binding {scheme = {vars = vars, ctx = List.map (fn {cls, ty} => {cls = cls, ty = T.zonk ty}) ctx,
+      record ("bind", nameSpan n, fn () => E.Binding {scheme = {vars = vars, ctx = List.map (T.mapPred T.zonk) ctx,
                                                                ty = T.zonk t},
                                                       params = params})
     end
@@ -1621,12 +1743,16 @@ struct
       val result = T.apply (T.TCon tycon, List.tabulate (length names, T.TGen))
       val tenv = #tycons (!genv)
       val ctx = K.contextPreds (tenv, varIndex names) cx
+      (* a field's constructors are kept in order; those of this
+         declaration are put first, last first, and counted here, then
+         turned around once at the end *)
+      val added : int M.map ref = ref M.empty
       fun one k =
         let
           val (n, tys, fieldNames) = constrParts k
           val fts = List.map (K.convert (tenv, varIndex names)) tys
           val used = List.concat (List.map (fn t => List.mapPartial (fn T.TGen i => SOME i | _ => NONE) (gens t)) fts)
-          val cctx = List.filter (fn {ty, ...} => case ty of T.TGen i => List.exists (fn j => j = i) used | _ => false) ctx
+          val cctx = List.filter (fn {tys, ...} => case tys of [T.TGen i] => List.exists (fn j => j = i) used | _ => false) ctx
           val ckey = nameKey n
           val scheme = {vars = length names, ctx = cctx, ty = List.foldr T.fn_ result fts}
           val fields = List.map (fn SOME f => nameKey f | NONE => "") fieldNames
@@ -1642,7 +1768,7 @@ struct
                            else err (nameSpan f, "the field `" ^ nameText f ^ "` has two types in the constructors of `" ^
                                                  nameText c ^ "`, `" ^ T.show ty ^ "` and `" ^ T.show ft ^
                                                  "`, where a field shared by constructors has one (4.2.1)");
-                           M.insert (m, fk, {tycon = tycon, ty = ty, cons = cons @ [(ckey, 0)]}))
+                           M.insert (m, fk, {tycon = tycon, ty = ty, cons = (ckey, 0) :: cons}))
                       | NONE => M.insert (m, fk, {tycon = tycon, ty = ft, cons = [(ckey, 0)]})
                     end
                 | (NONE, _, m) => m)
@@ -1655,10 +1781,25 @@ struct
         in
           genv := {values = values', tycons = tycons, classes = classes,
                    cons = M.insert (cons, ckey, {tycon = tycon, arity = length fts, fields = fields, strict = constrStrict k}),
-                   fields = fs', methods = methods}
+                   fields = fs', methods = methods};
+          List.app (fn SOME f => let val fk = nameKey f in added := M.insert (!added, fk, getOpt (M.find (!added, fk), 0) + 1) end
+                     | NONE => ())
+                   fieldNames
         end
+      fun inOrder () =
+        let
+          val {values, tycons, classes, cons, fields, methods} = !genv
+          val fields' =
+            M.foldl (fn (fk, n, m) =>
+                       case M.find (m, fk) of
+                         SOME {tycon, ty, cons} =>
+                           M.insert (m, fk, {tycon = tycon, ty = ty, cons = List.revAppend (List.take (cons, n), List.drop (cons, n))})
+                       | NONE => m)
+                    fields (!added)
+        in genv := {values = values, tycons = tycons, classes = classes, cons = cons, fields = fields', methods = methods} end
     in
-      List.app one cs
+      (List.app one cs handle e => (inOrder (); raise e));
+      inOrder ()
     end
   and gens t =
     case T.repr t of
@@ -1670,16 +1811,19 @@ struct
         let
           val key = K.keyOf c
           val vname = case v of A.Name (_, {name, ...}) => name
-          val kind = case List.find (fn (k, _) => k = key) kinds of SOME (_, k) => k | NONE => T.KStar
+          val kinds = case List.find (fn (k, _) => k = key) kinds of SOME (_, ks) => ks | NONE => [T.KStar]
+          val kind = case kinds of k :: _ => k | [] => T.KStar
           (* the classes the context names, each once: a context is a set
              of assertions (4.1.3), and a class named twice is one
-             superclass, one field of the dictionary *)
+             superclass, one field of the dictionary; each at the class's
+             variable *)
           val supers =
-            List.foldl (fn (s, acc) => if List.exists (fn x => x = s) acc then acc else acc @ [s]) []
-              (List.map #cls (K.contextPreds (#tycons (!genv), fn n => if n = vname then T.TGen 0
-                                                                       else raise Fail (span, "the context of the class `" ^ nameText c ^
-                                                                                              "` names `" ^ n ^ "`, where only its variable `" ^
-                                                                                              vname ^ "` may stand (4.3.1)")) cx))
+            List.map (fn s => {cls = s, tys = [T.TGen 0]})
+              (List.foldl (fn (s, acc) => if List.exists (fn x => x = s) acc then acc else acc @ [s]) []
+                 (List.map #cls (K.contextPreds (#tycons (!genv), fn n => if n = vname then T.TGen 0
+                                                                          else raise Fail (span, "the context of the class `" ^ nameText c ^
+                                                                                                 "` names `" ^ n ^ "`, where only its variable `" ^
+                                                                                                 vname ^ "` may stand (4.3.1)")) cx)))
           val methods =
             List.concat
               (List.map
@@ -1700,7 +1844,8 @@ struct
                                                                    "` does not mention the class's variable `" ^ vname ^ "` (4.3.1)"))
                                   ms
                          val () =
-                           if List.exists (fn {ty, ...} => (case T.repr ty of T.TGen 0 => true | _ => false)) (#ctx own) then
+                           if List.exists (fn {tys, ...} => List.exists (fn ty => case T.repr ty of T.TGen 0 => true | _ => false) tys)
+                                (#ctx own) then
                              err (span, "a method's context constrains its class's variable `" ^ vname ^ "` (4.3.1)")
                            else ()
                        in
@@ -1711,7 +1856,7 @@ struct
           val {values, tycons, classes, cons, fields, methods = ms} = !genv
           val values' =
             List.foldl (fn ((k, own : T.scheme), m) =>
-                          M.insert (m, k, {vars = #vars own, ctx = {cls = key, ty = T.TGen 0} :: #ctx own, ty = #ty own}))
+                          M.insert (m, k, {vars = #vars own, ctx = {cls = key, tys = [T.TGen 0]} :: #ctx own, ty = #ty own}))
               values methods
           (* the methods its body gives a default, which an instance that
              leaves one out takes (4.3.2), in the methods' order *)
@@ -1719,7 +1864,7 @@ struct
           val defaults = List.filter (fn m => List.exists (fn b => b = m) bound) (List.map #1 methods)
         in
           genv := {values = values', tycons = tycons, cons = cons, fields = fields,
-                   classes = C.addClass (classes, {key = key, supers = supers, methods = List.map #1 methods, kind = kind,
+                   classes = C.addClass (classes, {key = key, supers = supers, methods = List.map #1 methods, kinds = kinds,
                                                    defaults = defaults}),
                    methods = List.foldl (fn ((k, own), m) => M.insert (m, k, {cls = key, scheme = own})) ms methods}
         end
@@ -1771,12 +1916,12 @@ struct
            val vars = ref M.empty
            val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = vars}
            val () = (K.checkContext kenv cx;
-                     case classKindOf cls of SOME k => K.checkType kenv (t, k) | NONE => ())
+                     case classKindOf cls of SOME [k] => K.checkType kenv (t, k) | _ => ())
                     handle HsSource.Error e => err e
            val ctx = K.contextPreds (#tycons (!genv), varIndex names) cx
          in
-           addInstance ({id = C.instanceId (cls, tc), cls = cls, tycon = tc, vars = length names, ctx = ctx, derived = false,
-                         home = h}, span)
+           addInstance ({id = C.instanceId (cls, tc), cls = cls, tycon = tc, vars = length names,
+                         head = C.simpleHead (tc, length names), ctx = ctx, derived = false, home = h}, span)
          end
          handle Fail e => err e)
     | writtenInstance _ = ()
@@ -1802,9 +1947,9 @@ struct
      types, 1 for one of type constructors as Functor *)
   fun classArity cls =
     case C.findClass (#classes (!genv), cls) of
-      SOME {kind, ...} =>
+      SOME {kinds = [kind], ...} =>
         let fun go k = case T.kindRepr k of T.KFun (_, r) => 1 + go r | _ => 0 in go kind end
-    | NONE => 0
+    | _ => 0
 
   (* a data type's declaration as deriving reads it: its context, name,
      parameters, constructors and deriving clauses *)
@@ -1860,8 +2005,8 @@ struct
   fun derivedRecord {h, cls, tc, vars, written, rest} =
     let val id = C.instanceId (cls, tc)
     in
-      addInstance ({id = id, cls = cls, tycon = tc, vars = vars, ctx = case written of SOME (ps, _) => ps | NONE => [],
-                    derived = true, home = h}, #span rest);
+      addInstance ({id = id, cls = cls, tycon = tc, vars = vars, head = C.simpleHead (tc, vars),
+                    ctx = case written of SOME (ps, _) => ps | NONE => [], derived = true, home = h}, #span rest);
       {id = id, cls = cls, vars = vars, fields = #fields rest, dataCtx = #dataCtx rest, span = #span rest, home = h, tycon = tc,
        constrs = #constrs rest, anyclass = #anyclass rest, needs = #needs rest, standalone = isSome written}
     end
@@ -1874,6 +2019,10 @@ struct
     in
       if not (isSome (C.findClass (#classes (!genv), cls))) then
         (err (nameSpan cn, "`" ^ nameText cn ^ "` is no class, and only a class is derived"); NONE)
+      else if (case classKindOf cls of SOME [_] => false | _ => true) then
+        (err (nameSpan cn, "`" ^ nameText cn ^ "` cannot be derived for `" ^ tyName ^ "`: it is a class of more than one " ^
+                           "parameter, where a type derives a class of one (DeriveAnyClass)");
+         NONE)
       else if vars < 0 then
         (err (nameSpan cn, "`" ^ nameText cn ^ "` cannot be derived for `" ^ tyName ^ "`: its argument takes more " ^
                            "parameters than the type has (DeriveAnyClass)");
@@ -1929,9 +2078,9 @@ struct
               | _ => raise Unreachable
           and applied (hd, args) =
             if List.exists occurs (init args) then raise Unreachable
-            else let val (sh, ps) = walk (List.last args) in (HsDerive.Apply sh, {cls = cls, ty = T.apply (hd, init args)} :: ps) end
+            else let val (sh, ps) = walk (List.last args) in (HsDerive.Apply sh, {cls = cls, tys = [T.apply (hd, init args)]} :: ps) end
           fun typesOf k = let val (_, tys, _) = constrParts k in List.map (K.convert (#tycons (!genv), varIndex names)) tys end
-          val ctx = List.filter (fn {ty, ...} => not (occurs ty)) dataCtx
+          val ctx = List.filter (fn {tys, ...} => not (List.exists occurs tys)) dataCtx
         in
           if null names then
             (err (nameSpan cn, "`Functor` cannot be derived for `" ^ nameText c ^ "`, a type of no parameter (DeriveFunctor)"); NONE)
@@ -1978,7 +2127,7 @@ struct
            val cls = K.keyOf cn
            val (tc, names) = instanceHead (span, t)
            val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = ref M.empty}
-           val () = (K.checkContext kenv cx; case classKindOf cls of SOME k => K.checkType kenv (t, k) | NONE => ())
+           val () = (K.checkContext kenv cx; case classKindOf cls of SOME [k] => K.checkType kenv (t, k) | _ => ())
            val written = SOME (K.contextPreds (#tycons (!genv), varIndex names) cx, length names)
            val tyName = T.nameOfKey tc
          in
@@ -2022,25 +2171,25 @@ struct
     let
       exception NoInstance of T.pred
       (* the instances in scope in the module `h` that derives *)
-      fun reduce h (p as {cls, ty} : T.pred) : T.pred list =
-        case T.spine ty of
-          (T.TGen _, []) => [p]
-        | (T.TGen _, _) => raise NoInstance p
-        | (T.TCon tc, args) =>
+      fun reduce h (p as {cls, tys} : T.pred) : T.pred list =
+        case List.map T.spine tys of
+          [(T.TGen _, [])] => [p]
+        | [(T.TGen _, _)] => raise NoInstance p
+        | [(T.TCon tc, args)] =>
             (case instanceAt (h, cls, tc) of
                SOME {ctx, vars, ...} =>
-                 if vars = length args then List.concat (List.map (fn {cls, ty} => reduce h {cls = cls, ty = T.substGen (args, ty)}) ctx)
+                 if vars = length args then List.concat (List.map (fn q => reduce h (T.mapPred (fn t => T.substGen (args, t)) q)) ctx)
                  else raise NoInstance p
              | NONE => raise NoInstance p)
         | _ => raise NoInstance p
       fun simplify ps =
         let
-          val unique = List.foldl (fn (p, acc) => if List.exists (fn q => #cls q = #cls p andalso eqTy (#ty q, #ty p)) acc then acc else acc @ [p]) [] ps
+          val unique = List.foldl (fn (p, acc) => if List.exists (fn q => samePred (q, p)) acc then acc else acc @ [p]) [] ps
         in
-          List.filter (fn p => not (List.exists (fn q => #cls q <> #cls p andalso eqTy (#ty q, #ty p) andalso
+          List.filter (fn p => not (List.exists (fn q => #cls q <> #cls p andalso eqTys (#tys q, #tys p) andalso
                                                          isSome (C.superPath (#classes (!genv), #cls q, #cls p))) unique)) unique
         end
-      fun key ps = sortStrings (List.map (fn {cls, ty} => cls ^ " " ^ T.show ty) ps)
+      fun key ps = sortStrings (List.map (fn {cls, tys} => String.concatWith " " (cls :: List.map T.show tys)) ps)
       val failed = ref []
       fun round 0 = ()
         | round n =
@@ -2059,16 +2208,16 @@ struct
                          val headTy = T.apply (T.TCon tycon, List.tabulate (vars, fn i => T.TGen i))
                          val wanted = case needs of
                                         SOME ps => ps
-                                      | NONE => if anyclass then List.map (fn s => {cls = s, ty = headTy}) supers
-                                                else List.map (fn f => {cls = cls, ty = f}) fields
+                                      | NONE => if anyclass then List.map (T.mapPred (fn t => T.substGen ([headTy], t))) supers
+                                                else List.map (fn f => {cls = cls, tys = [f]}) fields
                          val ctx = simplify (dataCtx @ List.concat (List.map (reduce h) wanted))
                                    handle NoInstance p =>
                                      (failed := id :: !failed;
                                       err (span, "`" ^ T.nameOfKey cls ^ "` cannot be derived: no instance for `" ^
                                                  T.showPred p ^ (if anyclass then "`, which its superclasses need at the type"
                                                                  else "`, which a field's type needs") ^
-                                                 (case T.spine (#ty p) of (T.TGen _, _ :: _) => ", a context that is not simple (R23)"
-                                                                         | _ => ""));
+                                                 (case List.map T.spine (#tys p) of [(T.TGen _, _ :: _)] => ", a context that is not simple (R23)"
+                                                                                   | _ => ""));
                                       [])
                          val old = case C.instanceById (#classes (!genv), id) of SOME i => #ctx i | NONE => []
                        in
@@ -2093,8 +2242,8 @@ struct
         else
           let
             val written = case C.instanceById (#classes (!genv), id) of SOME i => #ctx i | NONE => []
-            val wanted = case needs of SOME ps => ps | NONE => List.map (fn f => {cls = cls, ty = f}) fields
-            fun given p = List.exists (fn q => eqTy (#ty q, #ty p) andalso
+            val wanted = case needs of SOME ps => ps | NONE => List.map (fn f => {cls = cls, tys = [f]}) fields
+            fun given p = List.exists (fn q => eqTys (#tys q, #tys p) andalso
                                                (#cls q = #cls p orelse isSome (C.superPath (#classes (!genv), #cls q, #cls p))))
                             written
           in
@@ -2126,14 +2275,16 @@ struct
       val () = wanted := []
       val () = home := #home i
       val rigids = skolemise names
-      val headTy = T.apply (T.TCon (#tycon i), rigids)
-      val params = List.map (fn {cls, ty} => (fresh "d", {cls = cls, ty = T.substGen (rigids, ty)})) (#ctx i)
+      val head = List.map (fn t => T.substGen (rigids, t)) (#head i)
+      val params = List.map (fn p => (fresh "d", T.mapPred (fn t => T.substGen (rigids, t)) p)) (#ctx i)
       val () = givens := List.map (fn (n, p) => (p, IParam n)) params @ !givens
       val supers = case C.findClass (#classes (!genv), #cls i) of SOME {supers, ...} => supers | NONE => []
       val cells =
         List.map (fn s => let val c = ref Pending
-                          in wanted := {pred = {cls = s, ty = headTy}, cell = c, span = span, home = #home i,
-                                        origin = "the instance's superclass `" ^ T.nameOfKey s ^ "`", binding = ""} :: !wanted; c end)
+                          in wanted := {pred = T.mapPred (fn t => T.substGen (head, t)) s, cell = c, span = span, home = #home i,
+                                        origin = "the instance's superclass `" ^ T.nameOfKey (#cls s) ^ "`", binding = ""} :: !wanted;
+                             c
+                          end)
           supers
       val rest = solve (!wanted)
       val () = List.app (fn {pred, span, ...} => err (span, "the instance needs `" ^ T.showPred pred ^ "`, its superclass's, which its context does not give (4.3.2)")) rest
@@ -2163,7 +2314,7 @@ struct
                    val s = {vars = #vars own, ctx = #ctx own, ty = #ty own}
                    val (vars, ctx, ps, ty) = checkAgainst (b, ownNames, s, [headTy], params, nameSpan n)
                  in
-                   record ("bind", nameSpan n, fn () => E.Binding {scheme = {vars = vars, ctx = List.map (fn {cls, ty} => {cls = cls, ty = T.zonk ty}) ctx,
+                   record ("bind", nameSpan n, fn () => E.Binding {scheme = {vars = vars, ctx = List.map (T.mapPred T.zonk) ctx,
                                                                             ty = T.zonk ty},
                                                                    params = ps})
                  end
@@ -2213,10 +2364,10 @@ struct
                         val () = level := outerLevel
                         val ownNames = List.tabulate (#vars own - 1, fn i => "m" ^ Int.toString (i + 1))
                         val (vars, ctx, ps, ty) =
-                          checkAgainst (b, ownNames, own, [cv], [(p, {cls = cls, ty = cv})], nameSpan n)
+                          checkAgainst (b, ownNames, own, [cv], [(p, {cls = cls, tys = [cv]})], nameSpan n)
                       in
                         record ("bind", nameSpan n, fn () => E.Binding {scheme = {vars = rigidName cv :: vars,
-                                                                                  ctx = List.map (fn {cls, ty} => {cls = cls, ty = T.zonk ty}) ctx,
+                                                                                  ctx = List.map (T.mapPred T.zonk) ctx,
                                                                                   ty = T.zonk ty},
                                                                         params = p :: ps})
                       end
@@ -2239,7 +2390,7 @@ struct
           val num = preludeClass "Num"
           fun scope t = case T.spine t of (T.TCon tc, _) => outOfScope (h, num, tc) | _ => ""
         in
-          List.app (fn t => if holdsAt (h, [{cls = num, ty = t}], t) then () else
+          List.app (fn t => if holdsAt (h, [{cls = num, tys = [t]}], t) then () else
                               err (span, "the default type `" ^ T.show t ^ "` is not an instance of `Num` (4.3.4)" ^ scope t)) tys;
           if M.member (!defaultsOf, h) then err (span, "two `default` declarations in one module (4.3.4)")
           else defaultsOf := M.insert (!defaultsOf, h, (tys, true))
@@ -2278,7 +2429,7 @@ struct
           (fn (_, A.D ({span, ...}, A.DClass (_, c, _, _))) =>
                 let
                   val key = K.keyOf c
-                  fun supersOf k = case C.findClass (#classes (!genv), k) of SOME {supers, ...} => supers | NONE => []
+                  fun supersOf k = case C.findClass (#classes (!genv), k) of SOME c => C.superNames c | NONE => []
                   fun reaches (k, seen) =
                     List.exists (fn s => s = key orelse (not (List.exists (fn x => x = s) seen) andalso reaches (s, s :: seen)))
                       (supersOf k)
@@ -2287,10 +2438,10 @@ struct
                     (err (nameSpan c, "the class `" ^ nameText c ^ "` is its own superclass, where the superclass relation " ^
                                       "must not be cyclic (4.3.1)");
                      case C.findClass (#classes (!genv), key) of
-                       SOME {key, methods, kind, defaults, ...} =>
+                       SOME {key, methods, kinds, defaults, ...} =>
                          let val {values, tycons, classes, cons, fields, methods = ms} = !genv
                          in genv := {values = values, tycons = tycons, cons = cons, fields = fields, methods = ms,
-                                     classes = C.addClass (classes, {key = key, supers = [], methods = methods, kind = kind,
+                                     classes = C.addClass (classes, {key = key, supers = [], methods = methods, kinds = kinds,
                                                                      defaults = defaults})}
                          end
                      | NONE => ())
@@ -2377,7 +2528,7 @@ struct
       val values =
         M.foldl (fn (k, b, m) =>
                    M.insert (m, k, case b of
-                                     Poly {vars, ctx, ty} => {vars = vars, ctx = List.map (fn {cls, ty} => {cls = cls, ty = ground ty}) ctx,
+                                     Poly {vars, ctx, ty} => {vars = vars, ctx = List.map (T.mapPred ground) ctx,
                                                               ty = ground ty}
                                    | Mono t => {vars = 0, ctx = [], ty = ground t}
                                    | Rec (t, _) => {vars = 0, ctx = [], ty = ground t}))
@@ -2393,11 +2544,11 @@ struct
       E.Use {tys, dicts} => E.Use {tys = List.map ground tys, dicts = List.map closeDict dicts}
     | E.Overloaded {ty, dicts} => E.Overloaded {ty = ground ty, dicts = List.map (fn (c, d) => (c, closeDict d)) dicts}
     | E.Binding {scheme = {vars, ctx, ty}, params} =>
-        E.Binding {scheme = {vars = vars, ctx = List.map (fn {cls, ty} => {cls = cls, ty = ground ty}) ctx, ty = ground ty}, params = params}
+        E.Binding {scheme = {vars = vars, ctx = List.map (T.mapPred ground) ctx, ty = ground ty}, params = params}
     | E.Mono t => E.Mono (ground t)
     | E.Instance {inst, vars, params, supers} => E.Instance {inst = inst, vars = vars, params = params, supers = List.map closeDict supers}
     | E.Defaulted {var, preds, candidates, module_, choice} =>
-        E.Defaulted {var = var, preds = List.map (fn {cls, ty} => {cls = cls, ty = ground ty}) preds, candidates = candidates,
+        E.Defaulted {var = var, preds = List.map (T.mapPred ground) preds, candidates = candidates,
                      module_ = module_, choice = ground choice}
     | r => r
 

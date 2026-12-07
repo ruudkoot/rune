@@ -341,6 +341,27 @@ is read with that `k`. Not a deviation: the prose is followed. Rows: `pat.m.npk.
 example as the HTML Report prints it, its blank lines kept, run on the input 5). R92 applies the same to the other
 misprints. Rows: `lit.example.factorial`.
 
+## 98 mode aligned with the 2010 text (the haskell2010 roadmap, D13a, 2026-11-24)
+
+Where 98's own text is ambiguous or contradicts itself, and 2010's settles it, 98 mode may follow 2010, each case for
+the owner's review (`docs/plans/language/haskell2010.md`, *Haskell 98 mode and the 2010 text*). The owner took one.
+
+### R48. `genericLength`'s type: 4.5.5's `Num a`, not chapter 17's `Integral a`
+> genericLength is a standard function (in library List) whose type is given by genericLength :: Num a => [b] -> a (4.5.5)
+> Here, type inference finds that len1 has the monomorphic type (Num a => a); and the type variable a is resolved to Rational when performing type inference on len2. (4.5.5)
+> genericLength :: Integral a => [b] -> a (17.7)
+
+**The owner's call (D13a).** 98 contradicts itself: 4.5.5 types `genericLength` `Num a => [b] -> a`, and its example
+`len2 = (2*len1) :: Rational` needs that type, while chapter 17's list of signatures, its prose (17.7) and its code
+(17.9) give `Integral a`. 2010's Data.List settles it, `genericLength :: Num i => [b] -> i`, its 4.5.5 unchanged. In
+98 mode List's `genericLength` is `(Num a) => [b] -> a`, an applied reading of `share/rhc/haskell98/overlay.tsv`
+(`ov.list.genericlength`) over the printed code, which `pristine/` keeps; its definition, `1 + genericLength xs`, needs
+only `Num`. It is used at Integer and Int as before (`lang/lib.r.list.generic.length_text`), at Rational, Double and
+Float (`lang/lib.r.list.generic.length_num`), in 4.5.5's own example (`accept/mr.rule2.laterdecl_list`), and `len` at
+two types is still refused, by Rule 1 alone (`errors/mr.ex.len.twotypes`). **GHC**'s is `Num i => [a] -> i`, which
+rhc's GHC shim re-exports as List's. R48's other half, the erratum of September 2008 on `genericTake`, `genericDrop`
+and `genericSplitAt`, is applied (`ov.list.generic`). Rows: `lib.r.list.generic.length`, `lib.list.genericlength`.
+
 ## rhc's choices on E9's readings, for the rows of test `none` (ruling 49)
 
 Where E9's row says rhc must pick, ruling 49 makes it a test whose program pins rhc's choice; E9's reading (its
@@ -569,3 +590,22 @@ discards what a file's handle has read ahead (its bytes and any character `hLook
 under NoBuffering such a handle reads a byte at a time, so that nothing is ahead; the runtime's buffer of the
 standard input, which `getChar` and `getContents` share, is the runtime's and not discarded. On the owner's list
 (15). Rows: `lib.r.io.hsetbuffering.discard` (`lang/lib.r.io.hsetbuffering.discard_lost`).
+
+## The owner's reading of 2026-11-24 (the haskell2010 roadmap, D26)
+
+### R159. `uniWhite` is Unicode's White_Space; `isSpace` stays Latin-1's
+> uniWhite -> any Unicode character defined as whitespace (2.2)
+> The isSpace function recognizes only white characters in the Latin-1 range. (19)
+
+**The owner's call.** "Defined as whitespace" names no general category, and Unicode's own definition of white space
+is its property White_Space (PropList.txt): `uniWhite` is a character of it above ASCII, as `lib/unicode` gives it at
+Rune's version, 18.0.0 (`CodePoint.isWhiteSpace`). That is the space separators (Zs), which rhc read as `uniWhite`
+before, and next line, U+0085, the line separator, U+2028, and the paragraph separator, U+2029, which it refused
+outside a comment or a literal until then. None of the three is a `newline`, which 2.2 makes a return, a line feed or
+a form feed: each moves the column by one and ends no line for layout (9.3). A string gap's white characters are the
+lexer's, so the three close a gap too; in a comment or a literal any character is read, as before (R5). `isSpace`
+keeps 19's sentence, the seven white characters of Latin-1, so the lexer and `isSpace` part where the text parts
+them: `isSpace` of each of the three is False. The 2010 Report keeps 2.2's text, and rhc's lexer reads it so in both
+editions. **GHC** reads `uniWhite` as the space separators and refuses the three ("lexical error at character
+'\133'"); **Hugs** refuses every white character above ASCII, U+3000 too ("Unrecognised character"). Rows:
+`lex.white.uniwhite` (`accept/lex.white.uniwhite_separators`, `lang/lex.white.uniwhite_isspace`).

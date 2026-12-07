@@ -5,7 +5,8 @@
    - hs/library/overlay: each module's tokens against the Report's as
      printed (pristine/), by module: every line where they differ is in
      an entry of overlay.tsv marked applied, every file the Report has no
-     text of is an entry's `new:`, and overlay.tsv is well formed. The
+     text of is an entry's `new:` (here or in the runtime layer both
+     libraries take, share/rhc/runtime), and overlay.tsv is well formed. The
      tokens are compared a line at a time, white space and comments
      dropped, as DocChecks.signatures compares the Basis's signatures with
      their transcription.
@@ -30,6 +31,11 @@
      writeFile, appendFile or hPutStr under each buffering mode, leaves
      exactly the characters before the bottom in the file, on Core's
      interpreter and on the VM (BottomWrite.hs).
+   - hs/library/unresolved: a library that does not compile, a module of
+     it missing or a name of it unbound, stops a check and a compile,
+     status 1, naming the library, its directories and the module
+     (Unresolved.hs, against a copy of share/rhc; the haskell2010
+     roadmap's M12c).
 
    rhc's library of Haskell 2010, share/rhc/haskell2010 (the haskell2010
    roadmap's M12 and M13; D23, D24, D38), the same way:
@@ -51,11 +57,15 @@ struct
   (* a library of rhc's: where it is, the name its jobs print, and whether
      its modules without the Report's text are named by provenance.tsv and
      its overlay's grounds by corrections.tsv (2010's) or neither (98's,
-     whose files of rhc's own are an entry's `new:`) *)
-  type library = {share : string, name : string, records : bool}
+     whose files of rhc's own are an entry's `new:`); and the runtime layer
+     both take (the haskell2010 roadmap's D25), where an entry's `new:`
+     file is when it is not in the library's own directory *)
+  type library = {share : string, name : string, records : bool, layer : string}
 
-  val haskell98 : library = {share = "share/rhc/haskell98", name = "hs/library", records = false}
-  val haskell2010 : library = {share = "share/rhc/haskell2010", name = "hs2010/library", records = true}
+  val haskell98 : library =
+    {share = "share/rhc/haskell98", name = "hs/library", records = false, layer = "share/rhc/runtime"}
+  val haskell2010 : library =
+    {share = "share/rhc/haskell2010", name = "hs2010/library", records = true, layer = "share/rhc/runtime"}
 
   (* the lines of a text, the empty ones too, so that a line's number is
      its place *)
@@ -402,7 +412,8 @@ struct
                                     else fail (job ^ #id e ^ ": " ^ f ^ ":" ^ Int.toString l ^
                                                " is no line of pristine/" ^ f)
                                  end) ls;
-                     List.app (fn f => if exists (fromRoot (share ^ "/" ^ f)) then ()
+                     List.app (fn f => if exists (fromRoot (share ^ "/" ^ f)) orelse exists (fromRoot (#layer lib ^ "/" ^ f))
+                                       then ()
                                        else fail (job ^ #id e ^ ": no file " ^ f)) ns))
           placed
       fun baseOf m =
@@ -620,6 +631,62 @@ struct
               ^ " ways, on the interpreter and the VM\n"))
     end
 
+  (* unresolved (the haskell2010 roadmap's M12c): a library that does not
+     compile stops a check and a compile, status 1, where rhc once left its
+     errors out and went on: tests/hs/library/Unresolved.hs, over List,
+     against a copy of share/rhc read by rhc itself (no snapshot, no store).
+     The copy as it is checks; with haskell98/Maybe.hs gone, which List
+     imports, a check says the library and its directories, the module List
+     and List.hs's line; with a variable nothing defines added to Maybe.hs,
+     a compile in units and a check whole say the module Maybe and its line *)
+  fun unresolved () =
+    let
+      val job = "hs/library/unresolved: "
+      val out = run ^ "/hs-library-unresolved"
+      val () = (rmTree out; mkdirs out)
+      fun f x = out ^ "/" ^ x
+      val share = f "share"
+      val src = fromRoot "tests/hs/library/Unresolved.hs"
+      val maybe = share ^ "/haskell98/Maybe.hs"
+      val copied = exec {cmd = ["cp", "-R", fromRoot "share/rhc", share], dir = NONE, stdin = "", stdout = f "cp.err",
+                         stderr = f "cp.err", timeout = 120}
+      val text = read maybe
+      fun rhc (name, args) =
+        let val st = exec {cmd = [fromRoot "bin/runevm", fromRoot "bin/rhc.rbc", "--share", share, "--no-store"] @ args @ [src],
+                           dir = SOME out, stdin = "", stdout = f (name ^ ".out"), stderr = f (name ^ ".err"), timeout = 900}
+        in (st, read (f (name ^ ".err"))) end
+      val header = "rhc: error: the library haskell98 (" ^ share ^ "/haskell98, " ^ share ^ "/runtime) does not compile"
+      fun refused (name, args, module_, file, what) =
+        let
+          val (st, err) = rhc (name, args)
+          val ls = lines err
+        in
+          if st <> 1 then fail (job ^ name ^ ": status " ^ Int.toString st ^ ", not 1: " ^ firstLine (f (name ^ ".err")))
+          else if not (List.exists (fn l => String.isPrefix header l andalso String.isSubstring ("its module " ^ module_) l) ls)
+          then fail (job ^ name ^ ": no line `" ^ header ^ " ... its module " ^ module_ ^ "` (" ^ f (name ^ ".err") ^ ")")
+          else if not (List.exists (fn l => String.isPrefix (share ^ "/haskell98/" ^ file ^ ":") l
+                                            andalso String.isSubstring ": error: " l andalso String.isSubstring what l) ls)
+          then fail (job ^ name ^ ": no line " ^ share ^ "/haskell98/" ^ file ^ ":LINE:COL: error: ... " ^ what ^ " ("
+                     ^ f (name ^ ".err") ^ ")")
+          else ()
+        end
+    in
+      if copied <> 0 then fail (job ^ "cp -R share/rhc fails: " ^ firstLine (f "cp.err"))
+      else
+        let val (st, _) = rhc ("intact", ["--typecheck-only"])
+        in
+          if st <> 0 then fail (job ^ "the copy as it is: status " ^ Int.toString st ^ ", not 0: " ^ firstLine (f "intact.err"))
+          else
+            (OS.FileSys.remove maybe;
+             refused ("missing", ["--typecheck-only"], "List", "List.hs", "Maybe");
+             write (maybe, text ^ "\nbrokenByTheTest = noSuchName\n");
+             refused ("unbound", ["-o", f "p.rbc"], "Maybe", "Maybe.hs", "noSuchName");
+             refused ("unbound-whole", ["--whole", "--typecheck-only"], "Maybe", "Maybe.hs", "noSuchName");
+             say ("hs/library/unresolved: a library module missing, and a name of one unbound: a check and a compile "
+                  ^ "refused, status 1, the library, its directories and the module named\n"))
+        end
+    end
+
   fun job (name, cmd) =
     Test.it name
       {program = "/bin/sh", args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ cmd],
@@ -639,7 +706,7 @@ struct
                [job ("overlay", "hs-library-overlay"), job ("pristine", "hs-library-pristine"),
                 job ("report", "hs-library-report"), job ("compile", "hs-library-compile"),
                 job ("exitzero", "hs-library-exitzero"), job ("devicefull", "hs-library-devicefull"),
-                job ("bottomwrite", "hs-library-bottomwrite")])],
+                job ("bottomwrite", "hs-library-bottomwrite"), job ("unresolved", "hs-library-unresolved")])],
        Test.describe "hs2010/library"
          [tagged ["check", "hs", "quick", "covers:share/rhc/*", "covers:tests/runner/hslibrary.sml"]
             (Test.describe ""
@@ -656,5 +723,6 @@ struct
     | ["hs-library-exitzero"] => SOME exitzero
     | ["hs-library-devicefull"] => SOME devicefull
     | ["hs-library-bottomwrite"] => SOME bottomwrite
+    | ["hs-library-unresolved"] => SOME unresolved
     | _ => NONE
 end

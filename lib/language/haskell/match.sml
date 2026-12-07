@@ -294,6 +294,7 @@ struct
     | A.PNPlusK _ => raise Fail "HsMatch: an n+k pattern whose k is no integer"
     | A.PSeq _ => raise Fail "HsMatch: a sequence of patterns fixity did not resolve"
     | A.PJux _ => raise Fail "HsMatch: juxtaposed patterns"
+    | A.PPun => raise Fail "HsMatch: a field's pun, which the renamer rewrites (HsRename)"
 
   (* rule (h): a numeric literal, compared by == at its type *)
   and equals (env, (a, t), span, l, negative, success, failure) =
@@ -360,8 +361,8 @@ struct
   (* ---- Sestoft's order ---- *)
 
   (* what the tests made so far say of an occurrence: its constructor and
-     fields, or the constructors it is not *)
-  datatype knowledge = Pos of string * occurrence list | Neg of string list
+     fields, or the constructors it is not, a set *)
+  datatype knowledge = Pos of string * occurrence list | Neg of unit HsStringMap.map
 
   (* a pattern the tree takes apart: variables, wildcards, `x@p`, and a data
      type's constructors *)
@@ -427,7 +428,7 @@ struct
                       | SOME k =>
                           case HsStringMap.find (know, varName a) of
                             SOME (Pos (k', _)) => k <> k'
-                          | SOME (Neg ks) => List.exists (fn n => n = k) ks
+                          | SOME (Neg ks) => HsStringMap.member (ks, k)
                           | NONE => false
             in go (occs, ps) end
           fun compile (know, rows) =
@@ -472,15 +473,15 @@ struct
                       case HsStringMap.find (know, key) of
                         SOME (Pos (k', fields)) => if k = k' then matched (know, fields) else compile (know, rest)
                       | known =>
-                          let val nots = case known of SOME (Neg ks) => ks | _ => []
+                          let val nots = case known of SOME (Neg ks) => ks | _ => HsStringMap.empty
                           in
-                            if List.exists (fn n => n = k) nots then compile (know, rest)
+                            if HsStringMap.member (nots, k) then compile (know, rest)
                             else
                               C.caseCon (a, t,
                                          [(k, fn fields =>
                                                 let val fs = occurrences fields
                                                 in matched (HsStringMap.insert (know, key, Pos (k, fs)), fs) end)],
-                                         SOME (compile (HsStringMap.insert (know, key, Neg (k :: nots)), rest)))
+                                         SOME (compile (HsStringMap.insert (know, key, Neg (HsStringMap.insert (nots, k, ()))), rest)))
                           end
                     end
                 | _ => raise Fail "HsMatch: a pattern the tree does not take apart"
@@ -525,8 +526,11 @@ struct
                end)
           indexed
       val ff = C.fresh "fail"
+      (* a clause's, by its number *)
+      val liftedAt = Vector.fromList lifted
+      val rowAt = Vector.fromList rows
       fun leaf (i, var, rest) =
-        case List.nth (lifted, i) of
+        case Vector.sub (liftedAt, i) of
           SOME {name, value, vars, falls} =>
             let
               val f = C.var (name, #2 value)
@@ -539,7 +543,7 @@ struct
               else C.appAtoms (f, args)
             end
         | NONE =>
-            let val (fl, (body, bt)) = made (List.nth (rows, i), fn v => var (nameText v))
+            let val (fl, (body, bt)) = made (Vector.sub (rowAt, i), fn v => var (nameText v))
             in if C.mentions (fl, body) then C.let_ (fl, C.lazyTy bt, rest (), (body, bt)) else (body, bt) end
       val (body, _) = tree (leaf, fn () => (Core.Atom (Core.Var ff), C.unitTy))
       val r =

@@ -466,18 +466,22 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   difference is a failure unless a line of `tests/hs/oracles.txt` explains it, its reason beginning with the outcome
   (`g10 | limits/L04_show_record::h10probe | HOST-BUG | output: ...`); `@stale` fails a line that explains no failure
   of a job that ran. Their output is under `RUNE_HS2010_OUT` (the run's `hs-oracles2010/` if unset).
+  `hs-oracles2010/ORACLE/judge-cpp` (g10, gbase, gext) asks them of the 91 candidates D40's switch admits, with the
+  switch on and `-XCPP` under rhc's macros, held to `tests/hs2010/corpus/cpp-admitted.tsv` (M20).
 - `hs2010-corpus/data` (in `check` and `quick`): the data is whole and agrees with itself, the run tier's licences
   are surveyed and only its 25 new 2010 programs are vendored, under their trees' `LICENSE` files, nothing else lands
   under `tests/hs2010/corpus/`, and the 2010 lines of `tests/hs/oracles.txt` agree with the record, every departure
   E8 recorded on a probe among them. `hs2010-corpus/faults` (in `check`): the filter on planted text, the switch's
   two ways and a cabal file's `-optP` flags, and the filter before a fake GHC, which must see no Template Haskell, no
-  `#include` and no ANN pragma. Nightly, `hs2010-corpus/filter` runs the filter over the trees and holds it to E8's
-  167, `hs2010-corpus/vendored` holds the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples`
-  holds rhc's CPP to `ghc -cpp -E` line by line on E3's sixteen samples, but at the lines
-  `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
+  `#include` and no ANN pragma, and with the switch on sees a candidate CPP admits under `-XCPP` and rhc's macros and
+  none whose text would have its cpp read a file. Nightly, `hs2010-corpus/filter` runs the filter over the trees and
+  holds it to E8's 167 and `cpp-admitted.tsv` to the candidates the switch admits, `hs2010-corpus/vendored` holds
+  the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples` holds rhc's CPP to `ghc -cpp -E` line
+  by line on E3's sixteen samples, but at the lines `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
 
-A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 probes hugs`,
-`hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`;
+A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 judge-cpp g10`,
+`hs-oracle2010 probes hugs`, `hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`,
+`hs-oracle2010 mhs-cache`;
 `RUNE_HS_ONLY` narrows a job to the candidates its glob names.
 
 ## Generated functor programs
@@ -787,7 +791,7 @@ differences in `tests/hs/syntax/ghc-dump.tsv`.
 [tests/hs/names/README.md](../tests/hs/names/README.md)). `--typecheck-only`,
 which judges an accept program, and a compile, which judges an error program,
 check as far as rhc goes: the program's modules, found from the file given and
-in `share/rhc/haskell98` (the wrapper `bin/rhc` passes `--share`), their
+in `share/rhc/haskell98` and `share/rhc/runtime` (the wrapper `bin/rhc` passes `--share`), their
 exports and scopes, every name, fixity, and (M13) kinds, types and classes. `tests/runner/hsnames.sml`'s jobs
 `hs/names/*` compare `bin/rhc --dump-names` of each fixture of
 `tests/hs/names` with its expected files: the Report's 20 modules whole,
@@ -953,7 +957,12 @@ holds of (ruling 57), caught by `ExitZeroCaught` and uncaught by
 (ruling 62), on both; and `bottomwrite`, `BottomWrite.hs` writing `"abc"` and
 then a bottom by `writeFile`, `appendFile` and `hPutStr` under each buffering
 mode: it ends with the bottom's error, and the file holds exactly `"abc"`
-(after what `appendFile`'s held), on both.
+(after what `appendFile`'s held), on both; and `unresolved` (the haskell2010
+roadmap's M12c), `Unresolved.hs`, over `List`, against a copy of
+`share/rhc` that rhc reads itself: as it is it checks, and with
+`haskell98/Maybe.hs` gone, or a variable nothing defines added to it, a
+check and a compile stop with status 1, naming the library, its directories,
+the module at fault and its line (`docs/rhc.md`, *Diagnostics*).
 
 **rhc's library of Haskell 2010** (`share/rhc/haskell2010`, the haskell2010
 roadmap's M12 and M13: the code the 2010 Report prints, the Prelude's four
@@ -966,8 +975,9 @@ entry of `overlay.tsv`, every module the Report prints no code for a row of
 `provenance.tsv` (where its code comes from: 98's library, `base` 4.3 or
 rhc), whose rows name modules of the directory with a known licence, and
 every correction a ground of `overlay.tsv` names a row of `corrections.tsv`
-(the four corrections of the Report's sources the owner had the text read
-with, and 98's errata), each applied one naming its entry; and `pristine`,
+(the corrections in the Report's sources after its publication, four of
+which the owner had the text read with, and 98's errata), each applied one
+naming its entry; and `pristine`,
 the transcription byte for byte as `pristine/MANIFEST.tsv` records it. No
 compile reads the directory yet.
 
@@ -1645,8 +1655,12 @@ refused in 98 and accepted under 2010 or `-XRelaxedPolyRec`; a 98 program
 with a module of 2010; one cycle whose modules differ on RelaxedPolyRec,
 only the 98 module's bindings refused; a literate file's pragma, and one in
 its commentary; an unknown name in a module of 2010, at the name, and in
-one of 98, unread; the header's shapes; and dotted imports by edition and
-by `--dotted-names`. `hs/language/edits/PROGRAM` is E13's edit test:
+one of 98, unread; the header's shapes; dotted imports by edition and
+by `--dotted-names`; and the names of GHC's of the haskell2010 roadmap's
+M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
+of 98, each on by `-X` and off by the header after it, one on and off by
+`-X`, NoTraditionalRecordSyntax and NoDatatypeContexts by pragma, and
+TraditionalRecordSyntax off and on again by `-X`. `hs/language/edits/PROGRAM` is E13's edit test:
 ten programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at
@@ -1930,19 +1944,23 @@ an N log N one 4.73, a quadratic one 7 to 16. A stage of less than a
 million instructions and bytes at 8,000 is not held.
 
 rhc's shapes (`hs-fn`, `hs-case`, `hs-record` and `hs-eq`: E5's `fn`,
-`case`, `record` and `decl` deriving `Eq`, from `bin/rune-generate adt
-SHAPE N live --lang haskell`) are held on the stages rhc shares with rune,
-from Mid on ([plans/performance/big-adts.md](plans/performance/big-adts.md),
-M11): rhc's front end, which the haskell2010 campaign owns, gives the
-program's Mid (`rhc --dump-after=coretomid`), and `rune --read-mid
---pass-stats=count` compiles it with the same passes at the same level,
-on the paths `O1` and `O2`, at 500 and 2,000, since rhc's front end takes
-minutes at 8,000 on -O1; `hs-fn` and `hs-case` on `O2` at 5,000 and
-20,000, where rhc's own Core simplifier stops inlining past its cap
-(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`) and the
+`case`, `record` and `decl` deriving `Eq`; and `hs-ofint`, `hs-pair`,
+`hs-list`, and `decl` deriving `Ix`, `Read` and `Show` as `hs-ix`,
+`hs-read` and `hs-show`; from `bin/rune-generate adt SHAPE N live --lang
+haskell`) are compiled by rhc, with its library's snapshot, and counted
+by its own `--pass-stats=count` ([rhc.md](rhc.md)), on the paths `O1` and
+`O2`, at 500 and 2,000; `hs-fn` and `hs-case` on `O2` at 5,000 and 20,000
+([plans/performance/big-adts.md](plans/performance/big-adts.md), M11, and
+the haskell2010 roadmap's M31). On `O1` every stage is held, rhc's front
+end's from the first (`startup`, which reads, checks and derives;
+`desugar`; CoreLint's check; `coretomid`) and those it shares with rune
+from Mid on; on `O2` the shared stages alone, since the front end's Core
+passes there (the Core simplifier's merge of the cases a match leaves, and
+`core-cheap`) still grow faster than linearly. On `O2`, `hs-fn` and
+`hs-case` at 20,000 are past rhc's own Core simplifier's cap on inlining
+(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`), so the
 shared Simplify grows by 9.6, listed until the haskell2010 campaign takes
-the cap's term out. Their smoke compiles each at 50 and holds rune's
-bytecode of the Mid to printing what rhc's own bytecode prints.
+the cap's term out. Their smoke compiles each at 50, and runs it.
 
 `tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
 path, stage and the milestone of the roadmap that fixes it -- and, as the

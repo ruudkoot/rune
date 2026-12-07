@@ -68,7 +68,9 @@ struct
 
   fun collect ds =
     let
-      fun go ([], acc) = List.rev acc
+      (* a function's clauses kept last first, and put in order at the end *)
+      fun go ([], acc) =
+            List.rev (List.map (fn FunB {name, clauses} => FunB {name = name, clauses = List.rev clauses} | b => b) acc)
         | go (A.D (_, x) :: rest, acc) =
             case x of
               A.DFun (f, r) =>
@@ -76,7 +78,7 @@ struct
                 in
                   case acc of
                     FunB {name, clauses} :: more =>
-                      if V.valueKey name = V.valueKey n then go (rest, FunB {name = name, clauses = clauses @ [(f, r)]} :: more)
+                      if V.valueKey name = V.valueKey n then go (rest, FunB {name = name, clauses = (f, r) :: clauses} :: more)
                       else go (rest, FunB {name = n, clauses = [(f, r)]} :: acc)
                   | _ => go (rest, FunB {name = n, clauses = [(f, r)]} :: acc)
                 end
@@ -364,6 +366,7 @@ struct
               end
           | _ => bug "an expression's signature with no record"
         end
+    | _ => bug "an extension's form, which the renamer rewrites (HsRename)"
 
   and variable (env, n as A.Name ({span, ...}, {qual, name})) =
     let val {tys, dicts} = V.useOf span
@@ -1379,38 +1382,45 @@ struct
                               Option.map (fn i => (K.keyOf c, i)) (HsClasses.findClass (V.classes (), K.keyOf c))
                           | _ => NONE)
           decls
+      (* a class's parameters in its dictionaries' type: `c` for one, as
+         Haskell 98's, or `c1` to `cn` *)
+      fun classParams (kinds : T.kind list) =
+        case kinds of
+          [k] => [("c", coreKind k)]
+        | ks => ListPair.map (fn (i, k) => ("c" ^ Int.toString i, coreKind k)) (List.tabulate (length ks, fn i => i + 1), ks)
       val () =
-        List.app (fn (k, {kind, ...} : HsClasses.class) => C.declare (Core.Data (V.tyconName k, [("c", coreKind kind)], [])))
+        List.app (fn (k, {kinds, ...} : HsClasses.class) => C.declare (Core.Data (V.tyconName k, classParams kinds, [])))
           classInfo
       (* a method's type in its class's dictionary: its own scheme, the
-         class's variable `c` *)
-      fun methodField (classKind, m) =
+         class's parameters `cps` *)
+      fun methodField (cps, m) =
         case V.valueScheme m of
           SOME {vars, ctx, ty} =>
             let
-              val own = List.tabulate (vars - 1, fn i => "m" ^ Int.toString (i + 1))
-              val gens = List.map Core.TVar ("c" :: own)
-              val dts = List.map (fn {cls, ty} => Core.TApp (Core.TCon (V.tyconName cls), V.tyGen (V.empty, gens) ty))
-                          (List.drop (ctx, 1))
+              val own = List.tabulate (vars - length cps, fn i => "m" ^ Int.toString (i + 1))
+              val gens = List.map Core.TVar (List.map #1 cps @ own)
+              val dts = List.map (fn {cls, tys} => V.dictTy (cls, List.map (V.tyGen (V.empty, gens)) tys)) (List.drop (ctx, 1))
               val body = V.tyGen (V.empty, gens) ty
-              val ks = C.inferKinds (own, fn a => if a = "c" then SOME classKind else NONE, dts @ [body])
+              val ks = C.inferKinds (own, fn a => Option.map #2 (List.find (fn (c, _) => c = a) cps), dts @ [body])
             in
               foralls (ks, List.foldr Core.TFun body dts)
             end
         | NONE => bug ("the method " ^ V.coreName m ^ " has no type")
       val () =
-        List.app (fn (k, {kind, supers, methods, ...} : HsClasses.class) =>
+        List.app (fn (k, {kinds, supers, methods, ...} : HsClasses.class) =>
                     let
-                      val ck = coreKind kind
-                      val fields = List.map (fn s => Core.TApp (Core.TCon (V.tyconName s), Core.TVar "c")) supers
-                                   @ List.map (fn m => methodField (ck, m)) methods
+                      val cps = classParams kinds
+                      val cvs = List.map (Core.TVar o #1) cps
+                      val fields = List.map (fn {cls, tys} => V.dictTy (cls, List.map (V.tyGen (V.empty, cvs)) tys)) supers
+                                   @ List.map (fn m => methodField (cps, m)) methods
                     in
-                      emitType (Core.Data (V.tyconName k, [("c", ck)], [(V.dictCon k, fields)]))
+                      emitType (Core.Data (V.tyconName k, cps, [(V.dictCon k, fields)]))
                     end)
           classInfo
-      (* a selector: the field `index` of a dictionary of `k`, at the type
-         `ty`, given the types and dictionaries of the field's own scheme *)
-      fun selector (k, name, ty, index, ownDicts) =
+      (* a selector: the field `index` of a dictionary of `k`, a class of
+         `n` parameters, at the type `ty`, given the types and dictionaries
+         of the field's own scheme *)
+      fun selector (k, n, name, ty, index, ownDicts) =
         let
           val (ks, body) = peel ty
           val (ps, _) = C.params (body, 1 + ownDicts)
@@ -1421,7 +1431,7 @@ struct
                               [(V.dictCon k, fn fields =>
                                                let val (f, ft) = List.nth (fields, index)
                                                in
-                                                 C.appAtoms (C.app (C.var (f, ft), List.map (Core.TyArg o Core.TVar o #1) (tl ks)),
+                                                 C.appAtoms (C.app (C.var (f, ft), List.map (Core.TyArg o Core.TVar o #1) (List.drop (ks, n))),
                                                              List.map C.var (tl (ListPair.zip (xs, ps))))
                                                end)],
                               NONE))
@@ -1430,18 +1440,21 @@ struct
         end
       val () =
         List.app
-          (fn (k, {supers, methods, kind, ...} : HsClasses.class) =>
-             let val dictTy = fn a => Core.TApp (Core.TCon (V.tyconName k), a)
+          (fn (k, {supers, methods, kinds, ...} : HsClasses.class) =>
+             let
+               val n = length kinds
+               val gs = List.tabulate (n, fn i => "g" ^ Int.toString (i + 1))
+               val gvs = List.map Core.TVar gs
              in
-               List.app (fn (i, s) =>
-                           selector (k, V.superName (k, s),
-                                     Core.TForall ("g1", coreKind kind,
-                                                   Core.TFun (dictTy (Core.TVar "g1"), Core.TApp (Core.TCon (V.tyconName s), Core.TVar "g1"))),
+               List.app (fn (i, {cls = s, tys}) =>
+                           selector (k, n, V.superName (k, s),
+                                     foralls (ListPair.zip (gs, List.map coreKind kinds),
+                                              Core.TFun (V.dictTy (k, gvs), V.dictTy (s, List.map (V.tyGen (V.empty, gvs)) tys))),
                                      i, 0))
                  (ListPair.zip (List.tabulate (length supers, fn i => i), supers));
                List.app (fn (i, m) =>
                            let val s = valOf (V.valueScheme m)
-                           in selector (k, V.coreName m, V.genScheme s, length supers + i, length (#ctx s) - 1) end)
+                           in selector (k, n, V.coreName m, V.genScheme s, length supers + i, length (#ctx s) - 1) end)
                  (ListPair.zip (List.tabulate (length methods, fn i => i), methods))
              end)
           classInfo
@@ -1519,7 +1532,7 @@ struct
                         case r of
                           SOME (E.Binding {scheme = {vars = cv :: own, ctx, ty}, params}) =>
                             if length params = length ctx + 1 then
-                              SOME (E.Binding {scheme = {vars = cv :: own, ctx = {cls = cls, ty = T.TRigid {id = 0, name = cv}} :: ctx,
+                              SOME (E.Binding {scheme = {vars = cv :: own, ctx = {cls = cls, tys = [T.TRigid {id = 0, name = cv}]} :: ctx,
                                                          ty = ty},
                                                params = params})
                             else r
@@ -1611,13 +1624,17 @@ struct
         case (tycon = T.arrowCon, args) of
           (true, [a, b]) => Core.TFun (a, b)
         | _ => Core.apply (Core.TCon (V.tyconName tycon), args)
+      (* an instance's head as its dictionary's types, at its variables
+         `args` *)
+      fun headTypes (i : HsClasses.instance, args) =
+        if #tycon i <> "" then [headType (#tycon i, args)] else List.map (V.tyGen (V.empty, args)) (#head i)
       fun dfunType (i : HsClasses.instance) =
         let
           val names = List.tabulate (#vars i, fn j => "a" ^ Int.toString (j + 1))
           val gens = List.map Core.TVar names
-          val head = headType (#tycon i, gens)
-          val dts = List.map (fn {cls, ty} => Core.TApp (Core.TCon (V.tyconName cls), V.tyGen (V.empty, gens) ty)) (#ctx i)
-          val result = Core.TApp (Core.TCon (V.tyconName (#cls i)), head)
+          val head = headTypes (i, gens)
+          val dts = List.map (fn {cls, tys} => V.dictTy (cls, List.map (V.tyGen (V.empty, gens)) tys)) (#ctx i)
+          val result = V.dictTy (#cls i, head)
           val ks = C.inferKinds (names, fn _ => NONE, dts @ [result])
         in
           foralls (ks, List.foldr Core.TFun result dts)
@@ -1682,13 +1699,13 @@ struct
                    val dts = List.map (fn t => Core.substTy (subst, t)) dts0
                    val env1 = V.bindTypes (V.empty, tks)
                    val env2 = ListPair.foldl (fn (p, t, e) => V.bind (e, p, Core.Var p, t)) env1 (params, dts)
-                   val headTy = headType (#tycon i, List.map (Core.TVar o #1) tks)
-                   val dictTy = Core.TApp (Core.TCon (V.tyconName (#cls i)), headTy)
+                   val headTys = headTypes (i, List.map (Core.TVar o #1) tks)
+                   val dictTy = V.dictTy (#cls i, headTys)
                    val {supers = superClasses, methods, ...} =
                      case HsClasses.findClass (V.classes (), #cls i) of
                        SOME c => c
                      | NONE => bug ("the class of " ^ name)
-                   val fields = C.fieldsAt (V.dictCon (#cls i), [headTy])
+                   val fields = C.fieldsAt (V.dictCon (#cls i), headTys)
                    val selfName = C.fresh "self"
                    val self = C.var (selfName, dictTy)
                    val selfValue = C.appAtoms (C.app (C.var (name, ty), List.map (Core.TyArg o Core.TVar o #1) tks),
@@ -1718,7 +1735,7 @@ struct
                                val ys = List.map (fn _ => C.fresh "d") ownPs
                              in
                                C.lam (List.map Core.TyBinder oks @ ListPair.map Core.ValBinder (ys, ownPs),
-                                      C.appAtoms (C.app (C.var (dm, dmTy), List.map Core.TyArg (headTy :: List.map (Core.TVar o #1) oks)),
+                                      C.appAtoms (C.app (C.var (dm, dmTy), List.map Core.TyArg (headTys @ List.map (Core.TVar o #1) oks)),
                                                   self :: List.map C.var (ListPair.zip (ys, ownPs))))
                              end
                            else
@@ -1729,7 +1746,7 @@ struct
                          end
                    val methodValues =
                      ListPair.map methodValue (methods, List.drop (fields, length superClasses))
-                   val dict = C.con (V.dictCon (#cls i), [headTy], superValues @ methodValues)
+                   val dict = C.con (V.dictCon (#cls i), headTys, superValues @ methodValues)
                  in
                    C.lam (List.map Core.TyBinder tks @ ListPair.map Core.ValBinder (params, dts),
                           if C.mentions (selfName, #1 dict) then C.let_ (selfName, dictTy, selfValue, dict) else dict)

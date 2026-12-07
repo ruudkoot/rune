@@ -54,7 +54,14 @@ struct
     | T.TCon {id = i, kind = k} => (byte (w, 1); id (w, i); kind (w, k))
     | T.TAp (a, b) => (byte (w, 2); ty (w, a); ty (w, b))
     | T.TGen n => (byte (w, 3); nat (w, n))
-  fun pred (w, T.IsIn (c, t)) = (id (w, c); ty (w, t))
+  (* a predicate of one argument as Haskell 98's, so that a Haskell 98
+     unit's part keeps its bytes; another's arguments after the mark 4, which
+     no type begins with *)
+  fun pred (w, T.IsIn (c, ts)) =
+    (id (w, c);
+     case ts of
+       [t] => ty (w, t)
+     | _ => (byte (w, 4); list ty (w, ts)))
   fun scheme (w, T.Forall (ks, (ps, t))) = (list kind (w, ks); list pred (w, ps); ty (w, t))
   (* A place is written by its module, not by the path its file was read
      from: `placeOf` gives a file's module while a part is written (its
@@ -166,7 +173,12 @@ struct
     | 2 => let val a = rty r in T.TAp (a, rty r) end
     | 3 => T.TGen (rnat r)
     | _ => raise Bad "a type"
-  fun rpred r = let val c = rid r in T.IsIn (c, rty r) end
+  fun rpred (r as {s, pos, ...} : reader) =
+    let val c = rid r
+    in
+      if !pos < size s andalso String.sub (s, !pos) = Char.chr 4 then (pos := !pos + 1; T.IsIn (c, rlist rty r))
+      else T.IsIn (c, [rty r])
+    end
   fun rscheme r = let val ks = rlist rkind r val ps = rlist rpred r in T.Forall (ks, (ps, rty r)) end
   fun rspan r = let val f = rstring r val a = rnat r in {file = f, start = a, stop = rnat r} : HsSource.span end
 

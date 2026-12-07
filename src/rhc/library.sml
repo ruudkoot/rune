@@ -1,7 +1,8 @@
 (* rhc's library (the haskell98 roadmap's D36, D37): the Report's 20 modules
-   in share/rhc/haskell98, in the Report's own layout, which `--share DIR`
-   names (the wrapper bin/rhc gives it), what of it a program cannot
-   import, and the two modules the Report names and never defines.
+   in share/rhc/haskell98, in the Report's own layout, and rhc's runtime
+   layer in share/rhc/runtime, which `--share DIR` names (the wrapper bin/rhc
+   gives it), what of it a program cannot import, and the two modules the
+   Report names and never defines.
 
    Interim, until the overlay's entries are written (M17, M18; L tells F
    in impl/progress/f.md when a rule can go): the Report's illustrations
@@ -70,13 +71,20 @@ struct
       ["primUnicodeIsAlphaNum", "primUnicodeIsLower", "primUnicodeIsPrint", "primUnicodeIsUpper",
        "primUnicodeMaxChar", "primUnicodeToLower", "primUnicodeToUpper"])]
 
+  (* The runtime layer both libraries take (the haskell2010 roadmap's D25,
+     split where the editions differ, M12): PreludeRuntime and PreludeEnum,
+     98's files, which every edition's takes, and PreludeRuntime2010, what
+     2010's alone has *)
+  val runtime = "runtime"
+  val runtimeCommon = ["PreludeEnum", "PreludeRuntime"]
+
   (* Haskell 98's library: the modules a program cannot import are the
      three the Prelude is made of (chapter 8, D36), rhc's two of
      primitives, and rhc's own two of the library, PreludeRuntime and
      PreludeEnum (M17) *)
   val haskell98 : descriptor =
     {names = HsLibraryNames.haskell98, language = HsLanguage.ofEdition HsLanguage.Haskell98,
-     sources = [{dir = "haskell98", modules = NONE}],
+     sources = [{dir = "haskell98", modules = NONE}, {dir = runtime, modules = SOME runtimeCommon}],
      hidden = ["PreludeList", "PreludeText", "PreludeIO", "PreludeBuiltin", "UnicodePrims", "PreludeRuntime", "PreludeEnum"],
      leaves = leaves98,
      modules = ["Array", "Char", "Complex", "CPUTime", "Directory", "IO", "Ix", "List", "Locale", "Maybe", "Monad",
@@ -85,12 +93,13 @@ struct
   (* Haskell 2010's, share/rhc/haskell2010, read under 2010's language:
      its roles' modules are the ones its Prelude's code imports (T10:7543,
      8422; D23). Its modules join `modules` as the roadmap's M12 to M16 write
-     them, and the runtime layer's directory joins its sources with M12 *)
+     them; of the runtime layer it takes 2010's part too, hidden as the rest *)
   val haskell2010 : descriptor =
     {names = {prefix = "haskell2010", prelude = "Prelude", text = "PreludeText", ix = "Data.Ix", ratio = "Data.Ratio",
               builtin = "PreludeBuiltin"},
-     language = HsLanguage.ofEdition HsLanguage.Haskell2010, sources = [{dir = "haskell2010", modules = NONE}],
-     hidden = #hidden haskell98, leaves = leaves98,
+     language = HsLanguage.ofEdition HsLanguage.Haskell2010,
+     sources = [{dir = "haskell2010", modules = NONE}, {dir = runtime, modules = SOME (runtimeCommon @ ["PreludeRuntime2010"])}],
+     hidden = #hidden haskell98 @ ["PreludeRuntime2010"], leaves = leaves98,
      modules = []}
 
   (* the program's library *)

@@ -4,7 +4,9 @@ struct
   datatype edition = Haskell98 | Haskell2010
 
   datatype feature =
-      CycleDefaultScc
+      BlockArguments
+    | CycleDefaultScc
+    | DatatypeContexts
     | DeriveAnyClass
     | DeriveFunctor
     | DerivingStrategies
@@ -12,12 +14,20 @@ struct
     | EmptyDataDecls
     | EmptyDataDeriving
     | ForeignFunctionInterface
+    | GADTSyntax
     | GreatestFixpointNames
     | HierarchicalModules
+    | ImportQualifiedPost
+    | LambdaCase
+    | NamedFieldPuns
     | NPlusKPatterns
+    | ParallelListComp
     | PatternGuards
+    | PostfixOperators
     | RelaxedPolyRec
     | StandaloneDeriving
+    | TraditionalRecordSyntax
+    | TupleSections
 
   datatype step = On of feature | Off of feature
 
@@ -29,7 +39,9 @@ struct
 
   fun featureName f =
     case f of
-      CycleDefaultScc => "--cycle-default=scc"
+      BlockArguments => "BlockArguments"
+    | CycleDefaultScc => "--cycle-default=scc"
+    | DatatypeContexts => "DatatypeContexts"
     | DeriveAnyClass => "DeriveAnyClass"
     | DeriveFunctor => "DeriveFunctor"
     | DerivingStrategies => "DerivingStrategies"
@@ -37,12 +49,20 @@ struct
     | EmptyDataDecls => "EmptyDataDecls"
     | EmptyDataDeriving => "EmptyDataDeriving"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
+    | GADTSyntax => "GADTSyntax"
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
+    | ImportQualifiedPost => "ImportQualifiedPost"
+    | LambdaCase => "LambdaCase"
+    | NamedFieldPuns => "NamedFieldPuns"
     | NPlusKPatterns => "NPlusKPatterns"
+    | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
+    | PostfixOperators => "PostfixOperators"
     | RelaxedPolyRec => "RelaxedPolyRec"
     | StandaloneDeriving => "StandaloneDeriving"
+    | TraditionalRecordSyntax => "TraditionalRecordSyntax"
+    | TupleSections => "TupleSections"
 
   fun editionName Haskell98 = "Haskell98"
     | editionName Haskell2010 = "Haskell2010"
@@ -50,9 +70,11 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [CycleDefaultScc, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DoAndIfThenElse, EmptyDataDecls,
-                EmptyDataDeriving, ForeignFunctionInterface, GreatestFixpointNames, HierarchicalModules, NPlusKPatterns,
-                PatternGuards, RelaxedPolyRec, StandaloneDeriving]
+      val fs = [BlockArguments, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
+                DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, ForeignFunctionInterface, GADTSyntax,
+                GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, LambdaCase, NamedFieldPuns,
+                NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, StandaloneDeriving,
+                TraditionalRecordSyntax, TupleSections]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -64,15 +86,15 @@ struct
   (* an edition's own set: the Report's rules that rhc tests by a feature
      (GHC's languageExtensions of the edition, but for what GHC adds to
      the Reports) *)
-  fun own Haskell98 = [NPlusKPatterns]
-    | own Haskell2010 = [DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface, HierarchicalModules, PatternGuards,
-                         RelaxedPolyRec]
+  fun own Haskell98 = [DatatypeContexts, NPlusKPatterns, TraditionalRecordSyntax]
+    | own Haskell2010 = [DatatypeContexts, DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface,
+                         HierarchicalModules, PatternGuards, RelaxedPolyRec, TraditionalRecordSyntax]
 
   type t = {edition : edition, set : feature list}
 
   (* a set in the canonical order, by inserting each feature by its name as
      `all` is made: its cost a set's, not every feature's *)
-  fun resolve (e, steps) =
+  fun replayed (e, steps) =
     let
       fun step (On f, s) = if member (f, s) then s else f :: s
         | step (Off f, s) = List.filter (fn g => g <> f) s
@@ -83,7 +105,15 @@ struct
       {edition = e, set = List.foldl insert [] s}
     end
 
-  fun ofEdition e = resolve (e, [])
+  (* each edition's language, resolved once: a file is read under one far
+     more often than under steps of its own *)
+  val haskell98 = replayed (Haskell98, [])
+  val haskell2010 = replayed (Haskell2010, [])
+  fun ofEdition Haskell98 = haskell98
+    | ofEdition Haskell2010 = haskell2010
+
+  fun resolve (e, []) = ofEdition e
+    | resolve (e, steps) = replayed (e, steps)
   fun edition ({edition, ...} : t) = edition
   fun features ({set, ...} : t) = set
   fun has ({set, ...} : t, f) = member (f, set)
@@ -99,8 +129,10 @@ struct
   (* the features a name of GHC's that rhc implements names; rhc's own
      have no name a pragma writes (D8), nor has HierarchicalModules, which
      is no name of GHC's (D4) *)
-  val named = [DeriveAnyClass, DeriveFunctor, DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving,
-               ForeignFunctionInterface, NPlusKPatterns, PatternGuards, RelaxedPolyRec, StandaloneDeriving]
+  val named = [BlockArguments, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies, DoAndIfThenElse,
+               EmptyDataDecls, EmptyDataDeriving, ForeignFunctionInterface, GADTSyntax, ImportQualifiedPost, LambdaCase,
+               NamedFieldPuns, NPlusKPatterns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
+               StandaloneDeriving, TraditionalRecordSyntax, TupleSections]
 
   fun read name =
     case List.find (fn e => editionName e = name) [Haskell98, Haskell2010] of

@@ -43,6 +43,7 @@ struct
     | PNPlusK of name * lit
     | PSeq of patitem list
     | PJux of pat list
+    | PPun
   and patitem = PA of pat | PO of qop
 
   datatype exp = E of ann * exp_
@@ -67,6 +68,12 @@ struct
     | ERecCon of name * (name * exp) list
     | ERecUpd of exp * (name * exp) list
     | ESig of exp * ty option * ty
+    | ELamCase of alt list
+    | ELamCases of alt list
+    | ETupleSec of exp option list
+    | EParComp of exp * stmt list list
+    | EPostfixSec of exp * qop
+    | EPun
   and expitem = EA of exp | EO of qop | ENeg
   and stmt = S of ann * stmt_
   and stmt_ =

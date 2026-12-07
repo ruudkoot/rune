@@ -366,24 +366,33 @@ struct
         case dataOf (env, st) of
           SOME (c, {shape = DataT cons, params, ...}, args) =>
             let
+              (* the program's constructors, by name, each with its type
+                 (`declare` refused a name twice): k is one of c's if its
+                 type is c; and the alternatives seen, a set *)
+              fun fieldsOf k = case CoreMap.find (#cons (#g env), k) of
+                                 SOME {tycon, fields, ...} => if tycon = c then SOME fields else NONE
+                               | NONE => NONE
               fun one (AltCon (k, xs, rhs), seen) =
-                    (case List.find (fn (k', _) => k' = k) cons of
+                    (case fieldsOf k of
                        NONE => breach (env, "case", k ^ " is not a constructor of " ^ c)
-                     | SOME (_, fields) =>
+                     | SOME fields =>
                          let
                            val fs = instFields (params, args, fields)
-                           val () = if member (k, seen) then breach (env, "case", "two alternatives of " ^ k) else ()
+                           val () = if CoreMap.member (seen, k) then breach (env, "case", "two alternatives of " ^ k) else ()
                            val () = if length xs = length fs then ()
                                     else breach (env, "case", "the alternative of " ^ k ^ " binds " ^ Int.toString (length xs)
                                                              ^ " fields of " ^ Int.toString (length fs))
                            val env'' = ListPair.foldl (fn (x, f, env) => bindVal (env, x, f)) env' (xs, fs)
-                         in (typeOf env'' rhs, k :: seen) end)
+                         in (typeOf env'' rhs, CoreMap.insert (seen, k, ())) end)
                 | one (_, _) = breach (env, "case", "an alternative of a case on " ^ ty st ^ " is not a constructor's")
               val (ts, seen) = List.foldl (fn (a, (ts, seen)) => let val (t, seen) = one (a, seen) in (t :: ts, seen) end)
-                                          ([], []) heads
-              val missing = List.filter (fn (k, _) => not (member (k, seen))) cons
-              val () = if isSome default orelse null missing then ()
-                       else breach (env, "case", "the case on " ^ ty st ^ " has no alternative of " ^ #1 (hd missing))
+                                          ([], CoreMap.empty) heads
+              (* the first constructor, in the declaration's order, with no
+                 alternative, looked for only where there is no default *)
+              val () = if isSome default then ()
+                       else case List.find (fn (k, _) => not (CoreMap.member (seen, k))) cons of
+                              NONE => ()
+                            | SOME (k, _) => breach (env, "case", "the case on " ^ ty st ^ " has no alternative of " ^ k)
             in List.rev ts end
         | SOME (c, {shape = NewT _, ...}, _) => breach (env, "case", "a case on " ^ c ^ ", a newtype: cast it")
         | _ =>
@@ -408,10 +417,22 @@ struct
                                                 if equalTy (litTy l, st) then ()
                                                 else breach (env, "case", "the literal " ^ CoreText.showLit l ^ " is not of type " ^ k)))
                                       lits
-                    fun dups [] = ()
-                      | dups (l :: rest) = if member (l, rest) then breach (env, "case", "two alternatives of " ^ CoreText.showLit l)
-                                           else dups rest
-                    val () = dups lits
+                    (* the first literal with a twin after it: each
+                       literal's last place, by a name that tells literals
+                       apart, then one pass *)
+                    fun key l = case l of
+                                  LInt i => "i" ^ IntInf.toString i
+                                | LInteger i => "I" ^ IntInf.toString i
+                                | LChar c => "c" ^ Int.toString c
+                                | LDouble d => "d" ^ d
+                                | LFloat f => "f" ^ f
+                                | LStr x => "s" ^ x
+                    val last = #2 (List.foldl (fn (l, (i, m)) => (i + 1, CoreMap.insert (m, key l, i))) (0, CoreMap.empty) lits)
+                    fun dups (_, []) = ()
+                      | dups (i, l :: rest) =
+                          if valOf (CoreMap.find (last, key l)) > i then breach (env, "case", "two alternatives of " ^ CoreText.showLit l)
+                          else dups (i + 1, rest)
+                    val () = dups (0, lits)
                     val () = if isSome default orelse null heads then ()
                              else breach (env, "case", "a case on literals of " ^ k ^ " has no default alternative")
                   in List.map (fn (_, rhs) => typeOf env' rhs) pairs end

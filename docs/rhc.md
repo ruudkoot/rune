@@ -148,7 +148,8 @@ How a unit is kept, what its usages hold and what its compile costs are in
 | `--dump-iface` | each module's interface: its items' text and fingerprints |
 | `--dump-usages` | what each unit reads of its imports |
 | `--dump-after=STAGE` | what a stage makes: `read`, `desugar` (the program's Core), `coretomid` (Mid's text), `mid`, a pass on Mid, `lower`, `registers` or `stack`, or `all` |
-| `--pass-stats` | the time and size of every stage, on standard error |
+| `--pass-stats` | the time and size of every stage, and of every check at the end (`check corelint`: CoreLint on the program's Core, after `desugar`), on standard error |
+| `--pass-stats=count` | and the instructions each stage and check ran and the bytes it allocated, where the runtime counts them (`runevm` does), as rune's does |
 
 **The language, names and modules.** Each but `--by-interface` is a step
 of the program's setting, which every module of the program starts from
@@ -218,7 +219,7 @@ of them is a bug of rhc's.
 
 | Option | What it does |
 |---|---|
-| `--share DIR` | where the libraries are, `DIR/haskell98` and `DIR/haskell2010` (`bin/rhc` gives it) |
+| `--share DIR` | where the libraries are, `DIR/haskell98` and `DIR/haskell2010`, and the runtime layer both take, `DIR/runtime` (`bin/rhc` gives it) |
 | `--library-modules` | print the modules a program may import of the library `--language` selects, which make's snapshot imports |
 | `--snapshot DIR` | the store the library's units are taken from, read only (`bin/rhc` gives it) |
 | `--whole` | read, check and desugar the library too, not take it from the snapshot |
@@ -334,6 +335,47 @@ descriptor names the library's modules of the roles the stages name (the
 Prelude, `Ratio`, `Ix` and the rest), its sources under `--share`, its
 hidden modules and the modules it offers.
 
+Of GHC's names that need nothing of the checker (the haskell2010 roadmap's
+M19), rhc reads these, each off in both editions until `-X` or a header
+names it. The parser reads each into a form of its own, and the renamer
+writes that in the Report's forms, so the checker, HsLint and the
+desugarer see Haskell 2010 alone:
+
+- LambdaCase: `\case alts` is `\x -> case x of alts`; `\cases`, whose
+  alternatives each have the same number of patterns, maybe none, is a
+  lambda that matches as a function's equations do (4.4.3.1). Both open a
+  layout block, as `of` does. With it on, a lambda over a variable named
+  `cases` is read as `\cases` (as GHC reads it).
+- TupleSections: `(, e)` and `(e1, , e3)` are the functions of their
+  missing components, in order.
+- BlockArguments: `do`, a lambda, `let`, `if` and `case` are arguments of
+  an application without parentheses.
+- ParallelListComp: `[e | qs1 | ... | qsn]` zips the branches, each its
+  own comprehension of the variables its qualifiers bind, which no two
+  branches share; the shortest ends it.
+- PostfixOperators: a left section `(e op)` is `op e`, where 3.5 makes it
+  `\y -> e op y`: `seq` tells the two apart.
+- NamedFieldPuns: a field alone in a record's braces, `C {f}` or `C {M.f}`,
+  is `f = f` in a pattern, a construction and an update.
+- ImportQualifiedPost: `import M qualified as N` is `import qualified M
+  as N`.
+- GADTSyntax, for the Report's constructors, which the parser itself
+  writes as the Report's declaration: `data T a where { C :: t1 -> ... ->
+  tn -> T a; ... }`, and a `newtype` so, each signature the constructors
+  it names, whose result is the type declared of distinct type variables,
+  named as it likes; its fields strict with `!`, or a record's, `C :: {f
+  :: t} -> T a`; a constructor operator of two fields infix where the
+  module declares its fixity, as GHC has it. A constructor with a
+  context, a `forall`, an existential type variable or a result of other
+  types is refused: GADTs and ExistentialQuantification are the roadmap's
+  M25.
+
+Two of the Report's rules that GHC names are features in both editions'
+own sets, so that only their `No` forms change a module:
+NoTraditionalRecordSyntax refuses a record's declaration, construction,
+update and pattern, and NoDatatypeContexts a context on `data` or
+`newtype`.
+
 ## The library
 
 The Report's libraries are in `share/rhc/haskell98`, its twenty modules in
@@ -342,7 +384,11 @@ into `Prelude`, `PreludeList`, `PreludeText` and `PreludeIO`, and the
 modules of chapters 12 to 27. Two modules are rhc's: `PreludeRuntime`, the
 primitives the Report leaves to the implementation, and `PreludeEnum`, the
 numeric enumerations the Prelude defines and Ratio uses, which chapter 5
-does not let Ratio see where the Report puts them.
+does not let Ratio see where the Report puts them. They are in
+`share/rhc/runtime`, the runtime layer the 2010 library takes too, with
+`PreludeRuntime2010`, what 2010's alone has (the haskell2010 roadmap's
+D25): each library's descriptor names the modules it takes of it, and a
+module there has the identity of the library that reads it.
 `pristine/` holds the code as the Report prints it; every place where rhc's
 differs is an entry of `overlay.tsv`, with its ground: an erratum
 (`errata.tsv`, all eighteen, each applied or said to be about prose), a
@@ -359,7 +405,10 @@ the Report prints, the Prelude's four modules and `Data.Array`,
 Report's sources give it, and every place where rhc's differs is an entry
 of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it is
 read with, the sources' own and 98's errata; and `provenance.tsv` says where
-the code of each module the Report prints none for comes from.
+the code of each module the Report prints none for comes from. Its modules'
+names are hierarchical, as its language's are (D18): `Data/Ratio.hs` is the
+module `Data.Ratio`, a directory whose name is a `conid` holding the modules
+named by it and a dot, and one of another name, as `pristine/`, none.
 
 ## Where rhc departs from the Report
 
@@ -396,7 +445,14 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
 - An error of the program's is a line `FILE:LINE:COL: error: MESSAGE` on
   standard error, every one the program has, in the order of its modules'
   groups and, in a file, of the source, and status 1. A file that does not
-  lex or parse gives one such line. Errors in the library are not shown.
+  lex or parse gives one such line.
+- A library that does not compile, a module of it missing or a name of it
+  that does not resolve (`--share`'s files, or a descriptor's), is not the
+  program's error: a check or a compile stops before the program is
+  checked, with `rhc: error: the library NAME (DIRS) does not compile, ...`
+  naming its directories and the modules at fault, then each of its errors
+  as `FILE:LINE:COL: error: MESSAGE`, and status 1. `--dump-names` and
+  `--dump-types` print them among their lines (`ERROR`, `LIBRARY-ERROR`).
 - A command line rhc does not take is `rhc: MESSAGE` and `rhc --help says
   what rhc takes`, status 1.
 - A bug of rhc's, a check that refuses what the compile made, is `rhc: lint
