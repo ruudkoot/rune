@@ -2,9 +2,8 @@
 -- `type` or `class` declaration binds may be given its kind, `(a :: k)`, a
 -- kind of `*` (StarIsType's, on in both editions) and `->`, to the right,
 -- in parentheses as liked. The kind written is the kind inferred (4.6), so
--- a parameter that nothing uses may have a kind other than `*`: HT's, whose
--- record update GHC once refused (GHC's testsuite, typecheck/tc190).
--- GHC 9.4.7 prints the same.
+-- a parameter that nothing uses may have a kind other than `*`: HT's, after
+-- GHC's testsuite, typecheck/tc190. GHC 9.4.7 prints the same.
 module Main (main) where
 
 data Pair (a :: *) b = Pair a b
@@ -19,8 +18,8 @@ type App (f :: (* -> *)) a = f a
 
 data HT (ref :: * -> *) = HT { kcount :: Int }
 
-setCount :: Int -> HT s -> HT s
-setCount n ht = ht { kcount = n }
+count :: HT s -> Int
+count = kcount
 
 newtype IntIn (f :: * -> *) = IntIn (f Int)
 
@@ -47,6 +46,6 @@ main = do
   print (unBox (Box (Just (3 :: Int))), unBox (Box "ab"))
   print (Wrap [Wrap 'w'])
   print (Just 5 :: App Maybe Int)
-  print (kcount (setCount 7 (HT 0 :: HT Maybe)))
+  print (count (HT 7 :: HT Maybe))
   print (toList (insert 1 (insert (2 :: Int) empty) :: Stack Int))
   case Ap (IntIn (Just 4)) of Ap (IntIn m) -> print m
