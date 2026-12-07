@@ -155,8 +155,9 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 from 2026-11-25 to 2026-12-06. Merged as of 2026-12-07: M1, M2, M3 (with its hash manifest), M4, M10, M18; parts of
 M7, M11 (M11a, M11b), M12, M15, M19, M20, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
 datatypes. Ten agents work. Pushed: `642ac2fb5` (M12's groundwork),
-`a3bcee923` (M1 to M4) and `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a, M20a's fix: `make check`
-34,904 of 34,904 and M3's check 53 of 53). *Found while implementing*, below the table, has what the work found that the roadmap had
+`a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a, M20a's fix: `make check`
+34,904 of 34,904 and M3's check 53 of 53) and `b592e60a1` (M7's White_Space, M10, M22a, M20b's oracles: `make check`
+34,932 of 34,932 and M3's check 53 of 53, 2026-12-07). *Found while implementing*, below the table, has what the work found that the roadmap had
 wrong or did not know.
 
 | Milestone | Track | Size | Rests on | Status |
