@@ -1558,7 +1558,7 @@ void emit_TAILCALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L,
         }
     else {
         for (uint32_t i = 0; i < n; i++) ms_store_nth(M, BASER, j->m.nlocals + i, read_i32(L + 4 * i));
-        for (uint32_t i = 0; i < n; i++) ms_slot_from_nth_raw(M, (int32_t)i, BASER, j->m.nlocals + i);   /* the slots: the callee's registers, not this function's homes */
+        for (uint32_t i = 0; i < n; i++) ms_nth_from_nth(M, BASER, i, j->m.nlocals + i);   /* the callee's registers, as many as it takes, not this function's homes */
     }
     if (!fn->has_meta) {
         uint32_t from = jit_fill_from(j->vm, j->jit, (uint32_t)a);
@@ -1964,8 +1964,8 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
         as_mov_ri(A, R_S3, (int64_t)need);
         ms_room_dynamic(M, R_S3, 0, &M->slow[grow]->here);
         ms_role(M, MR_ARGS);
-        for (uint32_t i = 0; i < n; i++) ms_slot_from_nth_raw(M, (int32_t)(1 + i), BASER, nl + i);
-        ms_slot_from_nth_raw(M, 0, BASER, nl + n);
+        for (uint32_t i = 0; i < n; i++) ms_nth_from_nth(M, BASER, 1 + i, nl + i);
+        ms_nth_from_nth(M, BASER, 0, nl + n);
         ms_role(M, MR_FRAME);
         if (fn->reads_closure) as_st64i(A, BASER, HEADER_AT(0, 2), (int32_t)mk_unit());
         ms_role(M, MR_JUMP);
@@ -2404,7 +2404,7 @@ static void tail_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_
     /* the callee's registers are this frame's, from its base: register 0
        from register b, the last home read */
     if (n == 1) ms_store_nth(M, BASER, 0, args[0]);
-    else for (uint32_t i = 0; i < n; i++) ms_slot_from_nth_raw(M, (int32_t)i, BASER, j->m.nlocals + i);
+    else for (uint32_t i = 0; i < n; i++) ms_nth_from_nth(M, BASER, i, j->m.nlocals + i);
     callee_entry(j, R_S5);
     if (!j->jit->all_meta) {   /* (r11 the function's word again after, as in CALL) */
         as_shr_ri(A, R_S6, 1);
