@@ -1,0 +1,12 @@
+('\NUL',1114111,'y',"xyz",True,True,GT)
+("abcd",23,False,'q',"'\\n'","a")
+[UppercaseLetter,LowercaseLetter,TitlecaseLetter,ModifierLetter,OtherLetter,NonSpacingMark,SpacingCombiningMark,EnclosingMark,DecimalNumber,LetterNumber,OtherNumber,ConnectorPunctuation,DashPunctuation,OpenPunctuation,OpenPunctuation,ClosePunctuation,InitialQuote,FinalQuote,OtherPunctuation,MathSymbol,CurrencySymbol,ModifierSymbol,OtherSymbol,Space,LineSeparator,ParagraphSeparator,Control,Format]
+(Surrogate,PrivateUse,NotAssigned)
+(True,30)
+([0,22,29],DecimalNumber,Format)
+(True,True,Control,MathSymbol)
+([LowercaseLetter,TitlecaseLetter,ModifierLetter],22,False)
+([True,False,False,True],[False,True,True],[True,True,True,False])
+([True,True,True,True,True,True,True,False],[True,True,True,True,False],[True,True,True,False,False])
+([True,True,False,False,False],[False,False,True,True,False])
+("AZ\453\453\453\4304","\452\7312")
