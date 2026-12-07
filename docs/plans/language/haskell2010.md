@@ -175,7 +175,7 @@ wrong or did not know.
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | in progress (Z): the groups that need neither M5's lexing nor M8 first |
 | M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b, rhc's switch, after M5 (O) |
 | M21. Deriving | X | L | D35, D37 | in progress (T): the T0 names |
-| M22. A+ and T1 | X | L | D34, D35, D7 | in progress (H): predicates of n parameters first, 98's bytes held |
+| M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b, A+ and the T1 names, measured and gating (H2); OverloadedStrings is M22c |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | not started |
 | M24. T3 | X | M to L | D34, D9, D36 | not started |
 | M25. T4a, existentials | X | L | D34, D37 | not started |
