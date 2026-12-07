@@ -10,8 +10,10 @@ bytecode an SML program becomes, run by the same `bin/runevm`. How the parts
 fit is in [architecture.md](architecture.md), *rhc*; the plan it was built to
 is [plans/language/haskell98.md](plans/language/haskell98.md).
 
-`make dist` ships rhc (`lib/rhc/rhc.rbc`), its Haskell 98 library
-(`lib/rhc/haskell98`) and its precompiled snapshot (`lib/rhc/rhc.layer`)
+`make dist` ships rhc (`lib/rhc/rhc.rbc`), its libraries
+(`lib/rhc/haskell98`, `lib/rhc/haskell2010` and the runtime layer both
+take, `lib/rhc/runtime`) and its precompiled snapshot of both
+(`lib/rhc/rhc.layer`)
 in both the Linux and Windows distribution archives, with launchers (`rhc` on
 Linux, `rhc.cmd` on Windows). `make install` installs them too when
 `bin/rhc.rbc` has been built (`make rhc`).
@@ -30,9 +32,14 @@ bin/rhc --typecheck-only Main.hs   # check it, and run nothing
 A program is a file and the modules it imports. A module `M` is the file
 `M.hs`, or `M.lhs`, a literate file, beside the first file given; failing
 that, the library's module `M`. The first file's module is the program's,
-which must be `Main` and export `main`, of a type `IO t` (5). A cycle of
-modules is allowed and compiled as one unit (5.7 leaves it to the
-implementation; D30).
+which must be `Main` and export `main`, of a type `IO t` (5), or of one
+with an instance `IO t`, `forall a. a` or `Monad m => m ()`, which runs
+at that instance, its context's dictionaries made there, as GHC's does.
+That type is taken before Rule 2's defaulting (4.5.5), in GHC's order
+(D43; `tests/hs/readings.md`, R160), so `main = return ()` with no
+signature is at `IO ()`, and `main = return 1` too, its `Num` then
+defaulted. A cycle of modules is allowed and compiled as one unit (5.7
+leaves it to the implementation; D30).
 
 `bin/rhc` is a script that runs `bin/rhc.rbc` on `bin/runevm` and gives it
 `--share` (where the library is) and `--snapshot` (the library compiled
@@ -58,9 +65,13 @@ literal's list is made a cell at a time as it is read (D24).
 ## The snapshot, `--whole` and units
 
 A program's compile would spend most of its front end on the library: the
-Prelude's closure alone is fourteen modules. So `make bin/rhc` compiles the
-library once, from a `Main` that imports every module of it, into a store:
-the snapshot, `bin/rhc.layer`. Every check, run and
+Prelude's closure alone is fourteen modules. So `make bin/rhc` compiles each
+language's library once, from a `Main` of that language that imports every
+module of it (`--library-modules`), into one store: the snapshot,
+`bin/rhc.layer`. The library is in a unit's configuration, so the snapshot
+holds Haskell 98's and Haskell 2010's units side by side, and `bin/rhc`
+names it whatever `--language` says (the haskell2010 roadmap's D1 and M6;
+`hs/snapshot/languages` in [testing.md](testing.md)). Every check, run and
 compile of `bin/rhc` takes the library's units from it, read only, and
 reads, names, checks and desugars the program's own modules alone, a group
 of its module graph at a time, each from the interfaces of those before it;
@@ -328,6 +339,50 @@ until `-X` or a header names it; the checker and HsLint each take them:
   its value, Read reading none); a declaration needs no name for it. rhc
   reads no such type before the roadmap's M7.
 
+Past the Reports, rhc reads GHC's names of the extensions of classes (the
+haskell2010 roadmap's M22), off in both editions:
+MultiParamTypeClasses, a class of several parameters, which turns on
+ConstrainedClassMethods, a method's context on its class's variables, as
+GHC's does; FlexibleInstances, an instance at any types, which turns on
+TypeSynonymInstances, an instance at a synonym; FlexibleContexts, an
+assertion on any types; UndecidableInstances, an instance's context past
+GHC's Paterson conditions, a chain of instances at most 200 long; and
+OverlappingInstances, every instance of the module overlapping and
+overlappable, beside the pragmas `OVERLAPPING`, `OVERLAPPABLE`, `OVERLAPS`
+and `INCOHERENT` after `instance`, which a module of Haskell 98 reads as
+comments. A class of several parameters, or one with an instance not of
+the Report's shape, has its instances found by matching, the most specific
+chosen as GHC chooses it; in a module under MultiParamTypeClasses,
+FlexibleInstances or FlexibleContexts a predicate no instance matches yet
+is kept while it has a type variable, and a binding's inferred context
+holds it. A class of one parameter keeps its bytes in an interface and a
+store, and a class without functional dependencies those M22 gave it.
+OverloadedStrings is not read: the roadmap's three points on it
+(`IsString`, which the 2010 library has not, and its defaulting) are open.
+
+FunctionalDependencies (M23), which turns on MultiParamTypeClasses, reads
+a class's dependencies, `class Collection c e | c -> e`. A predicate's
+determined types are found by unification from an instance whose
+determining types match its own, from the signature's context and from
+another predicate of the binding, superclasses included, again until
+nothing changes (improvement, Jones 2000, 6.2); a type is ambiguous only
+where its context names a variable its own do not determine (6.3), such a
+variable is generalised with them, and one the environment's determine is
+not (6.4). Improvement from a given, where the context with an instance
+or with itself would determine a type of the signature, is refused, as
+GHC refuses it (D34). An instance of a class with dependencies keeps the
+conditions of Sulzmann et al. 2007 (D35), each named where it is
+refused: the Coverage Condition of each dependency, those of one left side
+merged into one, which UndecidableInstances relaxes, for a dependency full
+once merged, to the Terminating Weak Coverage Condition, its determined
+types variables that the context's dependencies determine (so that
+`Add a b c => Add (S a) b (S c)` is refused, as GHC's looping `Mul` is);
+the Consistency and Bound Variable Conditions; GHC's Paterson conditions,
+which UndecidableInstances does not lift for it; and no overlap, which rhc
+does not support. Under FunctionalDependencies the context of an instance
+of a class without dependencies may name a variable its head does not,
+where the context's dependencies determine it from the head's.
+
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of
 Haskell 98's keeps its keys, two spellings of one set share a unit, and no
@@ -409,23 +464,22 @@ Prelude, and the sixteen modules it may import, `Control.Monad`,
 `Data.Ix`, `Data.List`, `Data.Maybe`, `Data.Ratio`, `Data.Word`, `Numeric`,
 `System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`. The
 names of `System.IO` and `System.IO.Error` that reach the operating system
-are still that roadmap's M14, the `Foreign` modules its M16, and the
-snapshot of the 2010 library its M6: until then a 2010 program's library
-units are made where it is compiled, and kept in its store. Its
-`Data.Char` is Unicode's: `generalCategory` and the predicates over it, and
-`isSpace` Unicode's White_Space property (D26). The arithmetic of its
-`Data.Int` and `Data.Word` types is modulo 2^n, n the type's bits, as
-chapters 18 and 23 say: `Word` is 63 bits, the size of `Int`, and `Int64`
-and `Word64` are 64 (D22). It is laid out as 98's: the code
-the Report prints, the Prelude's four modules and `Data.Array`,
-`Data.Complex`, `Data.Maybe` and `Data.Ratio`, is in `pristine/` as the
-Report's sources give it, and every place where rhc's differs is an entry
-of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it is
-read with, the sources' own and 98's errata; and `provenance.tsv` says where
-the code of each module the Report prints none for comes from. Its modules'
-names are hierarchical, as its language's are (D18): `Data/Ratio.hs` is the
-module `Data.Ratio`, a directory whose name is a `conid` holding the modules
-named by it and a dot, and one of another name, as `pristine/`, none.
+are still that roadmap's M14, and the `Foreign` modules its M16. The
+snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
+program takes them as a 98 program takes 98's. Its `Data.Char` is Unicode's:
+`generalCategory` and the predicates over it, and `isSpace` Unicode's
+White_Space property (D26). The arithmetic of its `Data.Int` and `Data.Word`
+types is modulo 2^n, n the type's bits, as chapters 18 and 23 say: `Word` is
+63 bits, the size of `Int`, and `Int64` and `Word64` are 64 (D22). It is laid
+out as 98's: the code the Report prints, the Prelude's four modules and
+`Data.Array`, `Data.Complex`, `Data.Maybe` and `Data.Ratio`, is in `pristine/`
+as the Report's sources give it, and every place where rhc's differs is an
+entry of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it
+is read with, the sources' own and 98's errata; and `provenance.tsv` says
+where the code of each module the Report prints none for comes from. Its
+modules' names are hierarchical, as its language's are (D18): `Data/Ratio.hs`
+is the module `Data.Ratio`, a directory whose name is a `conid` holding the
+modules named by it and a dot, and one of another name, as `pristine/`, none.
 
 ## Where rhc departs from the Report
 

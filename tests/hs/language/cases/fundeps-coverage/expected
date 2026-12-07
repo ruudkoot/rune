@@ -1,0 +1,2 @@
+Main.hs:10:1: error: the instance's determined argument has the variable `b`, which its determining ones have not: the Coverage Condition of the functional dependency at `[a] -> (Maybe b)` of `C` (Sulzmann et al. 2007, Def. 7), which UndecidableInstances relaxes to the Terminating Weak Coverage Condition (Def. 14)
+status 1

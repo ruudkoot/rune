@@ -534,7 +534,9 @@ $PREFIX/bin/runevm-stack             the VM of the stack bytecode
 $PREFIX/lib/rune/rune.rbc            the compiler
 $PREFIX/lib/rhc/rhc.rbc              the Haskell 98 compiler (when built)
 $PREFIX/lib/rhc/haskell98/           rhc's Haskell 98 Prelude and libraries (when built)
-$PREFIX/lib/rhc/rhc.layer/           rhc's precompiled library snapshot (when built)
+$PREFIX/lib/rhc/haskell2010/         rhc's Haskell 2010 Prelude and libraries (when built)
+$PREFIX/lib/rhc/runtime/             the runtime layer both libraries take (when built)
+$PREFIX/lib/rhc/rhc.layer/           rhc's precompiled snapshot of both libraries (when built)
 $PREFIX/lib/rune/runedoc.rbc         the documentation generator
 $PREFIX/lib/rune/runeopt.rbc         the native code generator
 $PREFIX/lib/rune/rune-repl.img        the REPL, saved once started (docs/repl.md)
@@ -605,8 +607,9 @@ pinned release.
 `dist/rune-language-server-<version>.vsix` for VS Code. `<version>` is the version in
 `runtime/version.h`. Each archive holds the register VM for every machine
 of that system, under `runtime/<arch>/`, the compiler `lib/rune/rune.rbc`,
-the REPL image, `rhc` (`lib/rhc/rhc.rbc`) with its Haskell 98 library
-(`lib/rhc/haskell98`) and precompiled snapshot (`lib/rhc/rhc.layer`),
+the REPL image, `rhc` (`lib/rhc/rhc.rbc`) with its libraries (`lib/rhc/haskell98`,
+`lib/rhc/haskell2010` and the runtime layer both take, `lib/rhc/runtime`) and
+precompiled snapshot of both (`lib/rhc/rhc.layer`),
 and every library under `lib`: its build files, its
 sources, and `README.md` where the library has one, from which a compile
 derives its index ([build.md](build.md), *A library's index*), and the

@@ -827,7 +827,15 @@ configurations of the rhc that made it alone. `bin/rhc --whole` reads and
 checks the library too, the reference, as does any option that changes the
 library's reading. The jobs `hs/snapshot/*` hold the two to printing alike:
 `layer` that `bin/rhc.layer` holds the units of this rhc and no other's,
-newer than every file of `share/rhc`; `accept/K-of-4`, `errors/K-of-4` and
+newer than every file of `share/rhc`; `languages` that it holds every
+language's library (the roadmap's D1 and M6): of each, a `Main` of its
+language importing every module it lists (`--library-modules`), checked
+with no store, takes every unit of its library from the snapshot and names
+no other library's (`--show-units`), and a program of both languages,
+compiled under 98, 2010, 98 and 2010 with a store of its own, takes its
+library's units each time and every unit and the link the second time
+round, each language's configuration kept beside the other's (E13);
+`accept/K-of-4`, `errors/K-of-4` and
 `lang/K-of-8` every program of the directory checked both ways at
 `--lint=2`, with its `.cargs`, to the same standard output, standard error
 and status, so that HsLint replays each way the records of the modules the
@@ -921,7 +929,11 @@ superclass is right. `faults` holds each rule to refusing its fault, as
 with its records, its Core and its own expected dump, is accepted, and with
 `RHC_HSLINT_FAULT=RULE`, which reads the first claim, record or Core type
 RULE checks corrupted, refused with `[RULE]`, against the snapshot, with
-`--whole` and in units with a store (`--units`, one of its own each time).
+`--whole` and in units with a store (`--units`, one of its own each time);
+and `tests/hs/hslint/mptc.hs` and `flexdict.hs` the same with the faults
+of the rules whose paths of classes of several parameters and of instances
+found by matching they reach first, `dict super` and `super`, and `dict
+inst` (the haskell2010 roadmap's M22).
 Against the snapshot, and in units, each unit made at level 2 is checked
 after the parts of the units before it, HsLint inferring the unit's own
 modules alone and replaying only their records; the library's parts come
@@ -965,8 +977,8 @@ check and a compile stop with status 1, naming the library, its directories,
 the module at fault and its line (`docs/rhc.md`, *Diagnostics*).
 
 **rhc's library of Haskell 2010** (`share/rhc/haskell2010`, the haskell2010
-roadmap's M12, M13 and M14: the code the 2010 Report prints, the Prelude's four
-modules and Data.Array, Data.Complex, Data.Maybe and Data.Ratio, as its
+roadmap's M12, M13 and M14: the code the 2010 Report prints, the Prelude's
+four modules and Data.Array, Data.Complex, Data.Maybe and Data.Ratio, as its
 sources give it in `pristine/`, with rhc's overlay applied; D23, D24, D38).
 The same file's jobs `hs2010/library/*` hold it as `hs/library/*` hold
 98's, the hierarchy's directories (`Data/Array.hs`) included: `overlay`,
@@ -992,10 +1004,10 @@ White_Space, so true of U+0085, U+2028 and U+2029 (D26), and `toTitle`
 against `toUpper` where they differ, on the VM alone at `-O2`, about a
 minute and so in `check` but not `quick`, as Core's interpreter takes too
 long over 1,114,112 code points; and `ix`,
-Ix at a 15-tuple: each read by the driver in units with no store, as a 2010
-program reads its library until the snapshot holds it (the roadmap's M6);
+Ix at a 15-tuple: each read by the driver in units with no store, the
+library's units taken from the snapshot (the roadmap's M6);
 `hidden`, `PreludeList`, `PreludeText` and `PreludeIO` refused as 98's are;
-and `hello`, G1's check, pending until the roadmap's M6 and M8: its program,
+and `hello`, G1's check, pending until the roadmap's M8: its program,
 a pattern guard, on Core's interpreter with every unit of the library taken
 from the snapshot, compiled at `RUNE_LINT=2` on `bin/runevm` and
 `bin/runevm-stack`, and refused under `--language=haskell98` at the
@@ -1256,7 +1268,8 @@ it was made from by `OLD=haskell2010`.
 `hs-standing/@prepare` copies each side, its VM, `rhc.rbc` and library,
 into `OUT/old` and `OUT/new` (`OUT` is `RUNE_HS_STANDING_OUT`, or
 `hs-standing` in the run's directory), and makes each its snapshot there as
-make makes `bin/rhc.layer`, from the modules its rhc lists (`--library-modules`), or, for an rhc before the
+make makes Haskell 98's half of `bin/rhc.layer` (the check is 98's: the 2010
+library's half is not compared), from the modules its rhc lists (`--library-modules`), or, for an rhc before the
 roadmap's M4, its own Makefile names. Each
 side's rhc then runs as `bin/rhc` runs it, cold (`RHC_STORE` empty), at
 `RUNE_LINT=2`, from this tree's root, on this tree's programs. An item is
@@ -1281,12 +1294,13 @@ A difference fails its job unless a line of the file `EXPECT`
     DECISION | ITEM-GLOB | PARTS | reason
 
 DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`, `D13a`,
-`D21`, `D22`, `D26`, `D29`, and `M18` for the two checker defects of the
+`D21`, `D22`, `D26`, `D29`, `D43`, and `M18` for the two checker defects of the
 owner's answer 2), ITEM-GLOB a glob of *Expectations* over the items, and
 PARTS those the line lets move, by commas, or `*`. Each decision may move
 only its own parts at all: D11 `stderr` alone, its hint line, never a
 verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
-`fingerprint` alone, their primitives; a line that asks more is refused, and
+`fingerprint` alone, their primitives; D43 `status`, `stderr` and `bytes`,
+main's type before Rule 2; a line that asks more is refused, and
 a decision not in the list is refused too, since a move no decision names
 is the owner's. So the D11 change of M5 runs with a file of one line,
 
@@ -1539,7 +1553,14 @@ the other takes compiles that other, which takes it from there; and without
 it again the other's first entry is taken. `hs/units/abi` holds an
 interface's ABI facts (H9): a newtype its unit makes a box, which a unit
 that gives it all its arguments takes as a box too, and a value of one unit
-named as a constructor of another, taken as the value. `hs/units/warm-whole`
+named as a constructor of another, taken as the value. `hs/units/main-poly`
+compiles Mains whose main's type has `IO t` as an instance (5), a unit at
+a time into a store of its own, again with Main taken from it, and whole,
+each program as GHC runs it: main `undefined` with no signature, of type
+`forall a. a`, and of type `m ()`, each failing as `undefined` does; and
+main with a context, a class's instance at IO that prints, and a `Num`
+defaulted; and `main = return 1` with no signature, at IO by main's type
+before Rule 2 defaults its `Num` (D43, R160). `hs/units/warm-whole`
 is `hs/units/warm` with `--link=whole`, the roadmap's C (*rhc's units* in
 [units.md](units.md)): each unit is checked or taken, its Core kept, and the
 link joins the units' Core, keeps what `main` reaches and compiles it whole
@@ -1689,11 +1710,24 @@ with a module of 2010; one cycle whose modules differ on RelaxedPolyRec,
 only the 98 module's bindings refused; a literate file's pragma, and one in
 its commentary; an unknown name in a module of 2010, at the name, and in
 one of 98, unread; the header's shapes; dotted imports by edition and
-by `--dotted-names`; and the names of GHC's of the haskell2010 roadmap's
+by `--dotted-names`; the names of GHC's of the haskell2010 roadmap's
 M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
 of 98, each on by `-X` and off by the header after it, one on and off by
 `-X`, NoTraditionalRecordSyntax and NoDatatypeContexts by pragma, and
-TraditionalRecordSyntax off and on again by `-X`. `hs/language/edits/PROGRAM` is E13's edit test:
+TraditionalRecordSyntax off and on again by `-X`; M22's extensions of
+classes, each with a program it accepts, at GHC's output, and one refused
+without it: a class of two parameters used from another module through
+the store, instances at any types, an instance at a synonym, overlapping
+instances by pragma and by `-XOverlappingInstances`, a use two instances
+match refused, a context past the Paterson conditions and a method's
+context on its class's variable; and M23's functional dependencies: mtl's
+classes, MonadRWS and the lifting instances among them, and E12's
+Collection, at GHC's output, a class with dependencies used from another
+module through the store, an instance's context with a variable its
+dependencies determine, and each condition refused by name (the name off,
+coverage, GHC's `Mul`, a dependency not full, overlap, consistency,
+improvement from a given, and `cls.inst.ctx.vars`'s program).
+`hs/language/edits/PROGRAM` is E13's edit test:
 ten programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at

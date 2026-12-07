@@ -215,6 +215,9 @@ struct
      ("D22", ["fingerprint"], "the int bit primitives in Rune, with D21's (M11)"),
      ("D26", allParts, "98 mode's lexer reads White_Space: U+0085, U+2028 and U+2029 separate tokens (M7)"),
      ("D29", ["fingerprint"], "Ptr's address primitives in Rune (M16)"),
+     ("D43", ["status", "stderr", "bytes"],
+      "main's type IO t taken before Rule 2's defaulting, GHC's order (M19): an unsigned main whose monad only that "
+      ^ "type fixes runs, and `main = 1` is refused for Num (IO t)"),
      ("M18", allParts, "the two checker defects fixed, their programs refused in 98 mode (the owner's answer 2)"),
      ("M31a", ["bytes", "fingerprint", "entries"],
       "master merged, big-adts' shared Mid and back end with it: rhc's bytecode moves in both modes, its output and Core not")]
