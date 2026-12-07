@@ -242,7 +242,12 @@ sig
   val spanOfPat : pat -> HsSource.span
   val spanOfTy : ty -> HsSource.span
   val spanOfDecl : decl -> HsSource.span
-  (* A binder's variable, and its kind where one is written. *)
+
+  (* `binderName b` is the type variable the binder `b` binds, bare or
+     with its kind. *)
   val binderName : binder -> name
+
+  (* `binderKind b` is the kind the binder `b` writes, `SOME k` for
+     `(a :: k)`, and `NONE` for a bare `a`. *)
   val binderKind : binder -> kind option
 end
