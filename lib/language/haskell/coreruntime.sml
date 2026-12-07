@@ -660,6 +660,26 @@ struct
      "(val primUnicodeToLower (-> Char Char)",
      "  (\\ ((c Char)) (case rtLower t (_ (rtCase t 65 90 32 c)))))",
      "",
+     "; ---- UnicodePrims of the 2010 library's Data.Char (the haskell2010 roadmap's",
+     "; D26, M13): the general category as its number (rtCategory's), the title",
+     "; case of lib/unicode's simple mapping, and Unicode's White_Space property;",
+     "; rtWhite is ranges of nine bytes as rtCategories', each of category 1, so",
+     "; that rtSearch answers 1 inside a range and 29 outside",
+     "",
+     "(val primUnicodeGeneralCategory (-> Char Int) (\\ ((c Char)) (rtCategoryOf c)))",
+     "",
+     "(val primUnicodeToTitle (-> Char Char)",
+     "  (\\ ((c Char)) (case rtTitle t (_ (rtCase t 97 122 -32 c)))))",
+     "",
+     "(val primUnicodeIsWhiteSpace (-> Char Bool)",
+     "  (\\ ((c Char))",
+     "    (case c d",
+     "      (_ (case (prim char_ord d) i",
+     "           (_ (case rtWhite t",
+     "                (_ (case (prim str_size t) n",
+     "                     (_ (case (prim int_quot n 9) m",
+     "                          (_ (case (rtSearch t i 0 m) g (1 (con True)) (_ (con False)))))))))))))))",
+     "",
      "; ---- What the library names beside the Report's (L's PreludeRuntime)",
      "",
      "; decodeFloat's halves, which Haskell cannot take from an unboxed pair",
@@ -761,6 +781,16 @@ struct
           in go (i + 4, (digits (4, lo) ^ digits (4, hi) ^ digits (1, step) ^ digits (4, d + 8388608)) :: acc) end
     in go (0, []) end
 
+  (* the ranges of White_Space, for the 2010 library's isSpace: first,
+     last, and 1 (rtSearch's answer inside a range) *)
+  fun whiteSpaces () =
+    let
+      val v = D.whiteSpace ()
+      fun go (i, acc) =
+        if i + 1 >= Vector.length v then String.concat (List.rev acc)
+        else go (i + 2, (digits (4, Vector.sub (v, i)) ^ digits (4, Vector.sub (v, i + 1)) ^ digits (1, 1)) :: acc)
+    in go (0, []) end
+
   fun table (name, s) = Val (name, TCon "Str", Atom (Lit (LStr s)))
 
   (* the whole runtime, read once for each way of making literals *)
@@ -772,7 +802,8 @@ struct
         let
           val p = CoreText.parse (text ^ "\n" ^ unpacking strings ^ "\n")
                   @ [table ("rtLatin1", D.latin1), table ("rtCategories", categories ()),
-                     table ("rtUpper", runs (D.upper ())), table ("rtLower", runs (D.lower ()))]
+                     table ("rtUpper", runs (D.upper ())), table ("rtLower", runs (D.lower ())),
+                     table ("rtTitle", runs (D.title ())), table ("rtWhite", whiteSpaces ())]
         in made := (strings, p) :: !made; p end
 
   (* ---- Linking ---- *)

@@ -71,6 +71,18 @@ struct
       ["primUnicodeIsAlphaNum", "primUnicodeIsLower", "primUnicodeIsPrint", "primUnicodeIsUpper",
        "primUnicodeMaxChar", "primUnicodeToLower", "primUnicodeToUpper"])]
 
+  (* 2010's: 98's, with three more of UnicodePrims for 2010's Data.Char (the
+     haskell2010 roadmap's D26, M13): the general category, the title case
+     and Unicode's White_Space property *)
+  val leaves2010 =
+    List.map (fn ("UnicodePrims", _) =>
+                   ("UnicodePrims",
+                    ["primUnicodeGeneralCategory", "primUnicodeIsAlphaNum", "primUnicodeIsLower", "primUnicodeIsPrint",
+                     "primUnicodeIsUpper", "primUnicodeIsWhiteSpace", "primUnicodeMaxChar", "primUnicodeToLower",
+                     "primUnicodeToTitle", "primUnicodeToUpper"])
+               | l => l)
+      leaves98
+
   (* The runtime layer both libraries take (the haskell2010 roadmap's D25,
      split where the editions differ, M12): PreludeRuntime and PreludeEnum,
      98's files, which every edition's takes, and PreludeRuntime2010, what
@@ -93,14 +105,17 @@ struct
   (* Haskell 2010's, share/rhc/haskell2010, read under 2010's language:
      its roles' modules are the ones its Prelude's code imports (T10:7543,
      8422; D23). Its modules join `modules` as the roadmap's M12 to M16 write
-     them; of the runtime layer it takes 2010's part too, hidden as the rest *)
+     them: the four printed modules (M12) and the nine continuing ones
+     (M13); of the runtime layer it takes 2010's part too, hidden as the
+     rest *)
   val haskell2010 : descriptor =
     {names = {prefix = "haskell2010", prelude = "Prelude", text = "PreludeText", ix = "Data.Ix", ratio = "Data.Ratio",
               builtin = "PreludeBuiltin"},
      language = HsLanguage.ofEdition HsLanguage.Haskell2010,
      sources = [{dir = "haskell2010", modules = NONE}, {dir = runtime, modules = SOME (runtimeCommon @ ["PreludeRuntime2010"])}],
-     hidden = #hidden haskell98 @ ["PreludeRuntime2010"], leaves = leaves98,
-     modules = []}
+     hidden = #hidden haskell98 @ ["PreludeRuntime2010"], leaves = leaves2010,
+     modules = ["Control.Monad", "Data.Array", "Data.Char", "Data.Complex", "Data.Ix", "Data.List", "Data.Maybe",
+                "Data.Ratio", "Numeric", "System.Environment", "System.Exit", "System.IO", "System.IO.Error"]}
 
   (* the program's library *)
   val current = ref haskell98
