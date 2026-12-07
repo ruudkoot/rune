@@ -479,8 +479,8 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
 
 - Any language but Haskell 98: of GHC's extensions only five of deriving's,
   none of Hugs', and of Haskell 2010 only its record (*A module's
-  language*) and the part of its library above: the rest of its library
-  and most of its features are the haskell2010 roadmap's later milestones; no
+  language*) and the part of its library above: the rest of its library and
+  most of its features are the haskell2010 roadmap's later milestones; no
   hierarchical module names but by `--dotted-names` or in a module of
   Haskell 2010, and no module of a library but the Report's: no `Foreign`,
   no `IORef`, no concurrency.
