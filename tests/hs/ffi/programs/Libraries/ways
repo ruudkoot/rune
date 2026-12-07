@@ -1,0 +1,5 @@
+-O0 --foreign-library libz.so.1
+-O2 --foreign-library libz.so.1
+-O1 --target=stack --foreign-library libz.so.1
+units -O1 --foreign-library libz.so.1
+interp --foreign-library libz.so.1

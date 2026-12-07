@@ -13,7 +13,8 @@
      directory of its Main.hs and modules, compiled and run in each of its
      ways (the lines of its `ways`, or `-O0`, `-O1`, `-O2`, `-O1
      --target=stack`, `units -O1`, a unit at a time into a store of its
-     own, and `interp`, checked and run on Core's interpreter), every
+     own, and `interp`, checked and run on Core's interpreter; the words
+     of a way are rhc's options, after `units` and `interp`), every
      compiled program run twice, at level 2: each run prints its
      `expected`, its standard output, its standard error's lines marked
      `stderr: `, then `status N`. E10's matrix programs (results/E10), the
@@ -110,7 +111,7 @@ struct
         end
     in
       case flags of
-        ["interp"] => let val log = d ^ "/" ^ tag in [said (log, rhcIn (d, share, [lang, "Main.hs"], log))] end
+        "interp" :: rest => let val log = d ^ "/" ^ tag in [said (log, rhcIn (d, share, [lang] @ rest @ ["Main.hs"], log))] end
       | "units" :: rest => compiled (["--store", d ^ "/store"] @ rest, "runevm")
       | _ => compiled (["--whole", "--no-store"] @ flags,
                        if List.exists (fn f => f = "--target=stack") flags then "runevm-stack" else "runevm")

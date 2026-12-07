@@ -100,11 +100,13 @@ struct
       | NONE => let val r = R.openProgram () in program := SOME (register r); r end
     else R.openLibrary lib
 
+  (* a library other than the program's released where it has not the
+     symbol: one that has it stays open, as Rune keeps a library while a
+     symbol of it lives *)
   fun lookup (lib, sym) =
     let val l = library lib
     in
-      (register (R.symbol (l, sym)) handle R.Error _ => 0)
-      before (if lib = "" then () else R.release l)
+      register (R.symbol (l, sym)) handle R.Error _ => ((if lib = "" then () else R.release l); 0)
     end
 
   fun prepare (f, m) =
@@ -301,8 +303,9 @@ struct
                                    "(return vflN)")
                            ^ " (return vflP))")
                    ^ " (return " ^ app ("gffId", ["1", "0", "0", "vflL", "\"\""]) ^ "))")),
-     (* a library other than the program's released once its symbol is
-        resolved, which retains it *)
+     (* a library other than the program's released where it has not the
+        symbol (gffLookup): one that has it stays open, as Rune keeps a
+        library while a symbol of it lives *)
      fnText ("gffLeave", [("vfvL", "string"), ("vfvB", "int")], "unit", "ffi_leave",
              lets ([("vfvE", "bool", prim ("string_eq", ["vfvL", "\"\""], "(string * string) -> bool"))],
                    "(if vfvE (return ()) "
@@ -310,10 +313,9 @@ struct
                             foreign ("vfvR", ["7", "vfvJ", "(0w0 : " ^ W ^ ")", "\"\"", "\"\""])], "(return ())") ^ ")")),
      fnText ("gffLookup", [("vfkL", "string"), ("vfkS", "string")], "int", "ffi_lookup",
              lets ([("vfkB", "int", app ("gffLibrary", ["vfkL"])), ("vfkJ", W, prim ("word64_from_int", ["vfkB"], toW)),
-                    foreign ("vfkR", ["2", "vfkJ", "(0w0 : " ^ W ^ ")", "vfkS", "\"\""]),
-                    ("vfkU", "unit", app ("gffLeave", ["vfkL", "vfkB"])), ("vfkK", "bool", "(select 0 vfkR)")],
+                    foreign ("vfkR", ["2", "vfkJ", "(0w0 : " ^ W ^ ")", "vfkS", "\"\""]), ("vfkK", "bool", "(select 0 vfkR)")],
                    "(if vfkK " ^ lets ([("vfkW", W, "(select 1 vfkR)")], "(return " ^ prim ("word64_to_int", ["vfkW"], W ^ " -> int") ^ ")")
-                   ^ " (return 0))")),
+                   ^ " " ^ lets ([("vfkU", "unit", app ("gffLeave", ["vfkL", "vfkB"]))], "(return 0)") ^ ")")),
      fnText ("gffPrepare", [("vfpF", "int"), ("vfpM", "string")], "int", "ffi_prepare",
              "(return " ^ app ("gffId", ["8", "vfpF", "0", "vfpM", "\"\""]) ^ ")"),
      (* a call: the pending exception of the call around it kept, its own

@@ -223,6 +223,9 @@ struct
     (* a generalised binding's tuple form (--selectors=generalised), which
        changes a unit's Core: likewise *)
     @ (if !HsDesugar.generalisedSelectors then [("selectors", "generalised")] else [])
+    (* the libraries --foreign-library names, which a foreign import's
+       Core looks its symbol up in: likewise *)
+    @ (case !HsDsForeign.libraries of [] => [] | ls => [("foreign-libraries", String.concatWith "\n" ls)])
 
   (* A module's header kept in the store: by the name it is read for, the
      way it is read and its text's hash, not by its file (ruling 67), so a

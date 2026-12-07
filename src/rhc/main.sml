@@ -468,11 +468,23 @@ struct
     | a :: rest => a :: whole rest
     | [] => []
 
+  (* --foreign-library NAME, a library a static or `&` foreign import's
+     symbol is looked for in after the program's own namespace, by the name
+     the system opens it by; given again, in order (the haskell2010
+     roadmap's D27, G02). A unit's Core names them, so its configuration
+     in the store does (RhcDriver.extraOf) *)
+  fun foreignLibraries args =
+    case args of
+      "--foreign-library" :: l :: rest => (HsDsForeign.libraries := !HsDsForeign.libraries @ [l]; foreignLibraries rest)
+    | ["--foreign-library"] => raise RhcOptions.Usage "--foreign-library takes a library's name"
+    | a :: rest => a :: foreignLibraries rest
+    | [] => []
+
   fun run (args : string list) : int =
     let
       val (args, ownArgs) = splitArgs args
       val () = programArgs := ownArgs
-      val args = whole (share args)
+      val args = foreignLibraries (whole (share args))
       val () = RhcSyntax.layers := (case !snapshot of SOME d => [d] | NONE => [])
     in
     (* the modules a program may import of the library --language selects,

@@ -224,6 +224,7 @@ of them is a bug of rhc's.
 | Option | What it does |
 |---|---|
 | `--share DIR` | where the libraries are, `DIR/haskell98` and `DIR/haskell2010`, and the runtime layer both take, `DIR/runtime` (`bin/rhc` gives it) |
+| `--foreign-library NAME` | a library a foreign import's symbol is looked for in, after the program's own namespace, by the name the system opens it by (`libz.so.1`); given again, in order (the haskell2010 roadmap's D27). A unit's configuration in the store holds them |
 | `--library-modules` | print the modules a program may import of the library `--language` selects, which make's snapshot imports |
 | `--snapshot DIR` | the store the library's units are taken from, read only (`bin/rhc` gives it) |
 | `--whole` | read, check and desugar the library too, not take it from the snapshot |
@@ -438,7 +439,8 @@ made a C function pointer, of the type `ft -> IO (FunPtr ft)`. A static
 import's symbol is looked up when the program first uses it, in the
 program's own namespace (Rune's: the VM's executable and the libraries of
 global scope, glibc's among them, but not what a C library keeps in its
-static part, as glibc keeps `atexit`), an IOError where none has it.
+static part, as glibc keeps `atexit`), then in each library
+`--foreign-library NAME` names, in order, an IOError where none has it.
 
 The types are 8.4.2's: the Prelude's `Char` (C's 32-bit unsigned),
 `Int` (64 bits), `Double`, `Float` (passed as a `float`, never promoted)
