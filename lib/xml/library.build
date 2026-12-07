@@ -1,0 +1,35 @@
+(* The XML library (docs/plans/lib/xml.md): strict XML 1.0 (Fifth Edition) and
+   XML 1.1 (Second Edition) streaming parser and writer, Namespaces 1.0/1.1,
+   DTD processing with Brueggemann-Klein Glushkov validation, Infoset/XDM ADT,
+   pure Huet zipper cursor, Pretty layout, Canonical XML and combinators. *)
+requires unicode encoding uri entities pretty end
+(* exports: what the library's clients use (tools/migrate; docs/build.md) *)
+exports (structure XmlPos, signature XML_POS,
+         structure XmlName, signature XML_NAME,
+         structure XmlDtd, signature XML_DTD,
+         structure XmlConfig, signature XML_CONFIG,
+         structure XmlStream, signature XML_STREAM,
+         structure Xml, signature XML,
+         structure XmlBuild, signature XML_BUILD,
+         structure XmlCursor, signature XML_CURSOR)
+annotate "demand" in
+  xml_pos_sig.sml
+  xml_pos.sml
+  xml_name_sig.sml
+  xml_name.sml
+  xml_map.sml
+  xml_dtd_sig.sml
+  xml_dtd.sml
+  xml_config_sig.sml
+  xml_config.sml
+  xml_input.sml
+  xml_dtd_parse.sml
+  xml_stream_sig.sml
+  xml_stream.sml
+  xml_sig.sml
+  xml.sml
+  xml_build_sig.sml
+  xml_build.sml
+  xml_cursor_sig.sml
+  xml_cursor.sml
+end

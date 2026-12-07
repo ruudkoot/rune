@@ -46,8 +46,9 @@ struct
     | main ("adt"::args)=GenerateAdt.main args
     | main ("fxp"::args)=GenerateFXP.main args
     | main ("entities"::args)=GenerateFixtures.entities args
+    | main ("xml-entities"::args)=GenerateFixtures.xmlEntities args
     | main ("digest-vectors"::args)=GenerateFixtures.digest args
-    | main _=raise MeasureCommon.Usage "rune-generate perf|adt|fxp|entities|digest-vectors [ARGS]"
+    | main _=raise MeasureCommon.Usage "rune-generate perf|adt|fxp|entities|xml-entities|digest-vectors [ARGS]"
 end
 val ()=let val status=GenerateMain.main (CommandLine.arguments ())
        in if status=0 then () else Posix.Process.exit (Word8.fromInt status) end

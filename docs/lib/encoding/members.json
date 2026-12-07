@@ -1,0 +1,97 @@
+{
+ "signatures": {
+  "ENCODING": {
+   "doc": "Character encodings: streaming and whole-buffer byte codecs that decode\nstrictly into UTF-8 strings and encode UTF-8 strings back to bytes, with\nbyte-order mark detection and IANA charset alias lookup.\n\nDecoders are immutable values: `decodeChunk` reads a slice of bytes and\nreturns the UTF-8 decoded so far together with the updated decoder holding\nany incomplete trailing bytes or pending UTF-16 high surrogate. All\nmalformed byte sequences, overlong UTF-8 forms, lone surrogates, code points\nabove 0x10FFFF, non-ASCII bytes in `Ascii`, undefined Windows-1252 bytes\nand truncated trailing sequences raise `EncodingError`.\n\n",
+   "page": "sig/ENCODING.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "scheme",
+     "spec": "datatype scheme =\n    Utf8\n  | Utf16\n  | Utf16BE\n  | Utf16LE\n  | Utf32\n  | Utf32BE\n  | Utf32LE\n  | Ascii\n  | Iso8859_1\n  | Iso8859_15\n  | Windows1252",
+     "doc": "A character encoding scheme.\n\n`Utf16` and `Utf32` strip a leading BOM if present and default to\nbig-endian otherwise (RFC 2781); the explicit `BE` and `LE` variants\nnever strip a BOM.\n\n",
+     "page": "sig/ENCODING.md#type-scheme"
+    },
+    {
+     "kind": "datatype",
+     "name": "bom",
+     "spec": "datatype bom =\n    BomUtf8\n  | BomUtf16BE\n  | BomUtf16LE\n  | BomUtf32BE\n  | BomUtf32LE",
+     "doc": "A detected Unicode Byte Order Mark.\n\n",
+     "page": "sig/ENCODING.md#type-bom"
+    },
+    {
+     "kind": "exception",
+     "name": "EncodingError",
+     "spec": "exception EncodingError of {\n  offset : IntInf.int,\n  scheme : scheme,\n  message : string\n}",
+     "doc": "Raised on ill-formed input bytes or unrepresentable code points.\n`offset` is the byte offset from the start of the stream or string.\n\n",
+     "page": "sig/ENCODING.md#exn-encodingerror"
+    },
+    {
+     "kind": "val",
+     "name": "fromName",
+     "spec": "val fromName : string -> scheme option",
+     "doc": "`fromName s` is the encoding scheme named by IANA charset name `s`\n(ASCII case-insensitive), or `NONE` if unrecognised.\n\n**Example** `fromName \"utf-8\" = SOME Utf8 andalso fromName \"latin1\" = SOME Iso8859_1 andalso fromName \"unknown\" = NONE`\n\n",
+     "page": "sig/ENCODING.md#val-fromname"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : scheme -> string",
+     "doc": "`name s` is the canonical IANA charset name of `s`.\n\n**Example** `name Utf8 = \"UTF-8\" andalso name Iso8859_1 = \"ISO-8859-1\"`\n\n",
+     "page": "sig/ENCODING.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "sniffBom",
+     "spec": "val sniffBom : Word8VectorSlice.slice -> (bom * int) option",
+     "doc": "`sniffBom slice` is `SOME (b, n)` if `slice` begins with the `n`\\-byte\nUnicode Byte Order Mark `b`, or `NONE` otherwise.\n\nFour-byte UTF-32 BOMs are checked before two-byte UTF-16 BOMs.\n\n**Example** `sniffBom (Word8VectorSlice.full (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF, 0wx41])) = SOME (BomUtf8, 3)`\n\n**Example** `sniffBom (Word8VectorSlice.full (Word8Vector.fromList [0wxFF, 0wxFE, 0wx00, 0wx00])) = SOME (BomUtf32LE, 4)`\n\n",
+     "page": "sig/ENCODING.md#val-sniffbom"
+    },
+    {
+     "kind": "type",
+     "name": "decoder",
+     "spec": "type decoder",
+     "doc": "Immutable streaming decoder state.\n\n",
+     "page": "sig/ENCODING.md#type-decoder"
+    },
+    {
+     "kind": "val",
+     "name": "decoder",
+     "spec": "val decoder : scheme -> decoder",
+     "doc": "`decoder s` is a fresh streaming decoder for `s` at byte offset 0.\n\n",
+     "page": "sig/ENCODING.md#val-decoder"
+    },
+    {
+     "kind": "val",
+     "name": "decodeChunk",
+     "spec": "val decodeChunk : decoder * Word8VectorSlice.slice -> string * decoder",
+     "doc": "`decodeChunk (d, slice)` decodes complete characters from `d` and `slice`,\nreturning UTF-8 text and the updated decoder.\n\nAny incomplete trailing bytes or pending UTF-16 high surrogate remain in\nthe returned decoder.\n\n**Raises** `EncodingError` if `slice` contains an ill-formed sequence.\n\n",
+     "page": "sig/ENCODING.md#val-decodechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishDecode",
+     "spec": "val finishDecode : decoder -> string",
+     "doc": "`finishDecode d` completes decoding at end-of-stream and returns any\nremaining buffered text.\n\n**Raises** `EncodingError` if `d` ends mid-character or with an unpaired\nUTF-16 high surrogate.\n\n",
+     "page": "sig/ENCODING.md#val-finishdecode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeBytes",
+     "spec": "val decodeBytes : scheme * Word8Vector.vector -> string",
+     "doc": "`decodeBytes (s, bytes)` decodes all of `bytes` under `s` into a UTF-8\nstring.\n\n**Raises** `EncodingError` if `bytes` is not well-formed under `s`.\n\n**Example** `decodeBytes (Iso8859_1, Word8Vector.fromList [0wx63, 0wx61, 0wx66, 0wxE9]) = \"caf\\195\\169\"`\n\n",
+     "page": "sig/ENCODING.md#val-decodebytes"
+    },
+    {
+     "kind": "val",
+     "name": "encodeString",
+     "spec": "val encodeString : scheme * string -> Word8Vector.vector",
+     "doc": "`encodeString (s, text)` encodes the strict UTF-8 string `text` as bytes\nunder `s`.\n\n`Utf16` emits a big-endian BOM (`FE FF`) and `Utf32` emits a big-endian\nBOM (`00 00 FE FF`).\n\n**Raises** `EncodingError` if `text` is ill-formed UTF-8 or contains a\nscalar value that `s` cannot represent.\n\n**Example** `decodeBytes (Utf16, encodeString (Utf16, \"caf\\195\\169\")) = \"caf\\195\\169\"`\n\n",
+     "page": "sig/ENCODING.md#val-encodestring"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Encoding": "ENCODING"
+ }
+}

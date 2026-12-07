@@ -26,9 +26,12 @@ Library is what every program starts with.
 | Library |  |
 | --- | --- |
 | [Unicode](unicode/README.md) `unicode` | UTF-8, read and written strictly, the display width of a code point, grapheme clusters as Unicode Standard Annex \#29 defines them, the normalisation forms NFC and NFD of Annex \#15, the identifiers of Annex \#31 with the profile that Rune takes for Standard ML, the security mechanisms of Unicode Technical Standard \#39, and the general category and the simple case mappings of a code point. |
+| [Character encodings](encoding/README.md) `encoding` | Streaming and whole-buffer byte codecs for UTF-8, UTF-16 (BE and LE), UTF-32 (BE and LE), US-ASCII, ISO-8859-1, ISO-8859-15 and Windows-1252, with strict error reporting, byte-order mark detection and IANA charset name lookup. |
+| [Named character entities](entities/README.md) `entities` | W3C XML Entity Definitions for Characters (Third Edition, 2023): named character entity lookup across all 2,237 W3C / HTML5 / MathML / ISO entity names, modular `.ent` sets, and offline Public/System identifier catalog matching. Shared by `lib/markdown` and `lib/xml`. |
 | [Pretty printing](pretty/README.md) `pretty` | Documents laid out at a width: Wadler's prettier printer, as Lindig wrote it, with annotations a renderer turns into styles and budgets that cut a deep or long value short. |
 | [Markdown](markdown/README.md) `markdown` | Markdown: CommonMark's blocks and inlines, with GitHub's tables, parsed into a tree and written back as HTML or as a document of `Pretty`. |
 | [Terminal](terminal/README.md) `terminal` | A terminal as a line editor uses it. Colours and attributes, the keys a terminal sends, the device in raw mode, and an emulator for tests. The history of a prompt is kept in a file several sessions share, and the editor draws one line or many. |
+| [XML](xml/README.md) `xml` | Strict XML 1.0 (Fifth Edition) and XML 1.1 (Second Edition) streaming and tree-based parsing, Namespaces in XML 1.0 (Third Edition) and 1.1 (Second Edition), XML Information Set (Second Edition) with `xml:base` and `xml:id`, DTD validation via Brüggemann-Klein 1-unambiguous Glushkov automata, lossless and `Pretty` serialization, Canonical XML, validated SML '97 combinators, and a pure Huet zipper cursor (`XmlCursor`). |
 
 ## Protocols
 
@@ -36,6 +39,7 @@ Library is what every program starts with.
 | --- | --- |
 | [JSON](json/README.md) `json` | JSON (RFC 8259): values read from text and written back. |
 | [JSON-RPC](jsonrpc/README.md) `jsonrpc` | JSON-RPC 2.0. Requests, notifications and responses are values, read from JSON and written to it, and a framing cuts them out of a byte stream: a line each, or a `Content-Length` header, as the Language Server Protocol and the Debug Adapter Protocol frame theirs. |
+| [URIs and IRIs](uri/README.md) `uri` | RFC 3986 Uniform Resource Identifiers (URIs) and RFC 3987 Internationalized Resource Identifiers (IRIs): strict syntax parsing, component extraction, RFC 3986 §5.2 relative reference resolution with dot-segment removal, and IRI-to-URI percent-encoding conversion. |
 | [Language Server Protocol](lsp/README.md) `lsp` | LSP 3.18 common wire values over `lib/jsonrpc`: one-message envelopes, portable signed/unsigned integer bounds, positions/ranges, UTF-8 text and capability-based position-encoding negotiation. Unknown extension fields remain permitted. Malformed responses are distinguished from invalid requests so callers do not answer a response with another response. |
 | [Debug Adapter Protocol](dap/README.md) `dap` | The Debug Adapter Protocol's messages. Requests, responses and events are values, read from JSON and written to it, framed as the protocol frames them. |
 | [ZMTP](zmtp/README.md) `zmtp` | ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism, on the Basis's TCP sockets, and the bytes of that protocol: the greeting, the frames and the commands. |

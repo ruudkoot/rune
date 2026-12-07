@@ -99,9 +99,10 @@ struct
         val vm = fromRoot "bin/runevm"
     in Posix.Process.exece (vm,[vm,fromRoot "bin/rune-external.rbc","--run"],environment) end
   fun main ["--run"] = run ()
+    | main ("xmlconf" :: args) = XmlConfRunner.run args
     | main (suite :: args) = if List.exists (fn x => x = suite) ["regression","benchmark","probe"] then options suite args
-                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR"
-    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR"
+                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR]"
+    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR]"
 end
 val () = ((case ExternalMain.command (CommandLine.arguments ()) of SOME action => action ()
            | NONE => ExternalMain.main (CommandLine.arguments ())) handle e =>

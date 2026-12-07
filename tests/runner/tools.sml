@@ -401,6 +401,23 @@ struct
       then () else fail ("lib." ^ lib ^ ": the interop (see " ^ log ^ ")")
     end
 
+  fun libXmlStreamBound () =
+    let
+      val rbc = libOut ^ "/xml-stream-bound.rbc"
+      val cerr = libOut ^ "/xml-stream-bound.cerr"
+      val out = libOut ^ "/xml-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2", "--library", "xml", fromRoot "tests/runner/xml-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.xml: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.xml: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
   (* ---- tests/flexrec *)
   val flexModes =
     [("binding", [0, 0, 0, 0, 0]), ("declaration", [1, 0, 0, 0, 0]), ("topdec-monomorphic", [1, 1, 1, 2, 0]),
@@ -1741,6 +1758,7 @@ struct
     | ["lib-laws"] => SOME libLaws
     | ["lib-suite", lib, src] => SOME (fn () => libSuite (lib, src))
     | ["lib-interop", lib] => SOME (fn () => libInterop lib)
+    | ["lib-xml-stream-bound"] => SOME libXmlStreamBound
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
     | ["overloading-one", option, mode, p, how] => SOME (fn () => overloadingOne (option, mode, p, how))
@@ -1774,8 +1792,8 @@ struct
      header does not show a client: the client names them (docs/build.md, A
      library's header) *)
   fun exampleLibraries lib =
-    case lib of "terminal" => ["unicode"] | "jsonrpc" => ["json"] | "dap" => ["json"] | "lsp" => ["json"] | _ => []
-  val replLibs = ["unicode", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+    case lib of "terminal" => ["unicode"] | "jsonrpc" => ["json"] | "dap" => ["json"] | "lsp" => ["json"] | "xml" => ["encoding", "uri", "entities", "pretty"] | _ => []
+  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -1822,6 +1840,9 @@ struct
                                                  (glob ("tests/lib/" ^ lib, ".sml"))
                                         @ (if lib="zmtp" orelse lib="jupyter"
                                            then [Test.requires ["python3"] (job (lib ^ "/@interop", ["lib-interop", lib], [], 500, 600))]
+                                           else [])
+                                        @ (if lib="xml"
+                                           then [job ("xml/@stream-bound", ["lib-xml-stream-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])

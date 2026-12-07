@@ -13,7 +13,11 @@ struct
       sources=["examples/win32/app.sml","examples/win32/sdl-main.sml"],gate=Sdl},
      {build="examples/win32/native.build",libraries=["ffi/win32/native"],
       sources=["examples/win32/app.sml","examples/win32/native-main.sml"],gate=NativeWin32},
-     {build="examples/sdl/hello.build",libraries=["sdl"],sources=["examples/sdl/hello.sml"],gate=Sdl}]
+     {build="examples/sdl/hello.build",libraries=["sdl"],sources=["examples/sdl/hello.sml"],gate=Sdl},
+     {build="examples/xml/outline.build",libraries=["xml"],sources=["examples/xml/outline.sml"],gate=Ordinary},
+     {build="examples/xml/feed.build",libraries=["xml","uri"],sources=["examples/xml/feed.sml"],gate=Ordinary},
+     {build="examples/xml/svg.build",libraries=["xml"],sources=["examples/xml/svg.sml"],gate=Ordinary},
+     {build="examples/xml/lint.build",libraries=["xml"],sources=["examples/xml/lint.sml"],gate=Ordinary}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

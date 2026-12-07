@@ -300,7 +300,7 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := unicode json terminal digest jsonrpc dap pretty markdown zmtp jupyter lsp
+REPL_LIBS := unicode encoding uri entities json terminal digest jsonrpc dap pretty markdown xml zmtp jupyter lsp
 DOC_LIBS := $(REPL_LIBS) compiler
 
 # The migrator of build files (docs/build.md, Migrating a tree): a friend of
@@ -1622,7 +1622,8 @@ check-units-steps: $(RUNE) bin/rune-boot bin/runevm bin/runevm-stack bin/rune-te
 REPL_TERMINAL := $(addprefix lib/terminal/,style_sig.sml style.sml key_sig.sml key.sml device_sig.sml device.sml \
                    history_sig.sml history.sml line_edit_sig.sml line_edit_fn.sml line_edit.sml)
 REPL_SRCS := build/config.sml $(SOURCES) $(REPL_TERMINAL) lib/pretty/pretty_sig.sml lib/pretty/pretty.sml \
-             lib/markdown/entities.sml lib/markdown/markdown_sig.sml lib/markdown/markdown.sml \
+             lib/entities/entities_data.sml lib/entities/entities_sig.sml lib/entities/entities.sml \
+             lib/markdown/markdown_sig.sml lib/markdown/markdown.sml \
              lib/jsonrpc/framing_sig.sml lib/jsonrpc/framing.sml lib/jsonrpc/jsonrpc_sig.sml lib/jsonrpc/jsonrpc.sml \
              src/repl/show.sml src/repl/session.sml src/repl/scan.sml src/repl/highlight.sml src/repl/complete.sml \
              src/repl/front.sml src/repl/doc.sml src/repl/search.sml src/repl/repl.sml src/repl/debug.sml src/repl/commands.sml \
@@ -1819,6 +1820,7 @@ DOCS_HASKELL := --lib lib --library language/haskell --out docs/lib/language/has
 # docs/lib/NAME (DOC_LIBS). The heading of the library's
 # README.md is its name, on its pages and in the overview below.
 docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
+           $(if $(filter xml,$(1)),--library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs pretty ../pretty) \
            --conventions ../conventions.md
 # docs/lib/README.md, the overview of every library above, grouped by the
 # Area of its README.md. The order here is the order of the areas and of
@@ -1833,11 +1835,15 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page test/unit \
 	--library-page test/runner \
 	--library-page unicode \
+	--library-page encoding \
+	--library-page entities \
 	--library-page pretty \
 	--library-page markdown \
 	--library-page terminal \
 	--library-page json \
 	--library-page jsonrpc \
+	--library-page uri \
+	--library-page xml \
 	--library-page lsp \
 	--library-page compiler \
 	--library-page dap \
@@ -2612,9 +2618,9 @@ bin/rune-incremental.rbc: $(RUNE) $(INCREMENTAL_SRCS) tests/runner/incremental-e
 bin/rune-incremental: bin/rune-incremental.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-incremental.rbc" "$$@"\n' > $@
 	chmod +x $@
-EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/external-main.sml
+EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/xmlconf.sml tests/runner/external-main.sml
 bin/rune-external.rbc: $(RUNE) $(EXTERNAL_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library test/unit $(EXTERNAL_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library test/unit --library encoding --library uri --library entities --library pretty --library xml $(EXTERNAL_SRCS) -o $@
 bin/rune-external: bin/rune-external.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-external.rbc" "$$@"\n' > $@
 	chmod +x $@

@@ -1,0 +1,9 @@
+(* The URI / IRI library (docs/plans/lib/xml.md, M2): RFC 3986 URIs,
+   RFC 3987 IRIs and RFC 3986 reference resolution over lib/unicode; its
+   files in load order, in the form of lib/basis/library.build. *)
+requires unicode end
+exports (structure Uri, signature URI)
+annotate "demand" in
+  uri_sig.sml
+  uri.sml
+end

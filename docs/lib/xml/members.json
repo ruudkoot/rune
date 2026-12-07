@@ -1,0 +1,1350 @@
+{
+ "signatures": {
+  "XML": {
+   "doc": "Pure XML Information Set (Second Edition) / XDM-ready tree representation,\nparsing, lossless serialization, pretty printing and Canonical XML.\n\n`document`, `element` and `node` are immutable, cycle-free and admit SML\npolymorphic equality (`=`). Text nodes satisfy XDM 3.1 section 6.7\ninvariants: no empty `Text \"\"` nodes and no adjacent `Text` siblings.\n\n",
+   "page": "sig/XML.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "attribute",
+     "spec": "type attribute = {\n  name : XmlName.qname,\n  value : string,\n  attrType : XmlDtd.attr_type,\n  specified : bool\n}",
+     "doc": "An ordinary element attribute (excluding `xmlns` declarations, which live\nin `namespaces` on `element_data`).\n\n",
+     "page": "sig/XML.md#type-attribute"
+    },
+    {
+     "kind": "type",
+     "name": "element_data",
+     "spec": "type 'node element_data = {\n  name : XmlName.qname,\n  namespaces : XmlStream.ns_decl list,\n  attributes : attribute list,\n  children : 'node list\n}",
+     "doc": "Element record parameterized by its child node type (SML '97 forbids\n`withtype` inside signatures; see `type element` below).\n\n",
+     "page": "sig/XML.md#type-element_data"
+    },
+    {
+     "kind": "datatype",
+     "name": "node",
+     "spec": "datatype node =\n    Element of node element_data\n  | Text of string\n  | Comment of string\n  | PI of {target : string, data : string}\n  | UnexpandedEntity of string",
+     "doc": "A node inside an XML element's content or an XML fragment.\n\n",
+     "page": "sig/XML.md#type-node"
+    },
+    {
+     "kind": "type",
+     "name": "element",
+     "spec": "type element = node element_data",
+     "doc": "An XML Element Information Item.\n\n",
+     "page": "sig/XML.md#type-element"
+    },
+    {
+     "kind": "datatype",
+     "name": "prolog_item",
+     "spec": "datatype prolog_item =\n    PrologComment of string\n  | PrologPI of {target : string, data : string}",
+     "doc": "A comment or processing instruction appearing in a document's prolog or\nepilog.\n\n",
+     "page": "sig/XML.md#type-prolog_item"
+    },
+    {
+     "kind": "type",
+     "name": "doctype_decl",
+     "spec": "type doctype_decl = {\n  name : string,\n  publicId : string option,\n  systemId : string option,\n  notations : XmlDtd.notation_info list,\n  unparsedEntities : XmlDtd.unparsed_entity_info list\n}",
+     "doc": "Document Type Declaration Information Item carried on `document`.\n\n",
+     "page": "sig/XML.md#type-doctype_decl"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  version : XmlName.version,\n  encoding : string option,\n  standalone : bool option,\n  baseUri : string option,\n  prolog : prolog_item list,\n  doctype : doctype_decl option,\n  root : element,\n  epilog : prolog_item list\n}",
+     "doc": "A complete XML Document Information Item.\n\n",
+     "page": "sig/XML.md#type-document"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> document",
+     "doc": "`parse s` parses UTF-8 XML document `s` using `XmlConfig.default`.\n\n**Example** `#localName (#name (#root (parse \"<root>hi</root>\"))) = \"root\"`\n\n",
+     "page": "sig/XML.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : XmlConfig.config -> string -> document",
+     "doc": "`parseWith cfg s` parses UTF-8 XML document `s` using configuration `cfg`.\n\n**Example** `parseWith XmlConfig.default \"<a/>\" = parse \"<a></a>\"`\n\n",
+     "page": "sig/XML.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : XmlConfig.config -> Word8Vector.vector -> document",
+     "doc": "`parseBytes cfg bv` parses raw bytes `bv` using `cfg` and XML Appendix F\nencoding autodetection.\n\n",
+     "page": "sig/XML.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseBinStream",
+     "spec": "val parseBinStream : XmlConfig.config -> BinIO.instream -> document",
+     "doc": "`parseBinStream cfg ins` parses an XML document from binary stream `ins`.\n\n",
+     "page": "sig/XML.md#val-parsebinstream"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : XmlConfig.config -> string -> document",
+     "doc": "`parseFile cfg path` opens and parses the XML file at `path`.\n\n",
+     "page": "sig/XML.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "parseFragment",
+     "spec": "val parseFragment : XmlConfig.config -> string -> node list",
+     "doc": "`parseFragment cfg s` parses an XML external parsed general entity /\nfragment (`[78] extParsedEnt`) into a list of XDM-coalesced nodes.\n\n**Example** `length (parseFragment XmlConfig.default \"hi<b/>there\") = 3`\n\n",
+     "page": "sig/XML.md#val-parsefragment"
+    },
+    {
+     "kind": "type",
+     "name": "write_config",
+     "spec": "type write_config = {\n  writeXmlDecl : bool,\n  emptyElementSyntax : bool,\n  escapeNonAscii : bool\n}",
+     "doc": "Options controlling exact, lossless XML serialization.\n\n",
+     "page": "sig/XML.md#type-write_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteConfig",
+     "spec": "val defaultWriteConfig : write_config",
+     "doc": "Default lossless write options: omit XMLDecl (except XML 1.1), use `<e/>`,\nkeep UTF-8 non-ASCII characters unescaped.\n\n",
+     "page": "sig/XML.md#val-defaultwriteconfig"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : document -> string",
+     "doc": "`toString doc` serializes `doc` losslessly with `defaultWriteConfig`.\n\n**Example** `toString (parse \"<a x=\\\"1\\\">hi</a>\") = \"<a x=\\\"1\\\">hi</a>\"`\n\n",
+     "page": "sig/XML.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : write_config -> document -> string",
+     "doc": "`write wcfg doc` serializes `doc` losslessly according to `wcfg`.\n\n",
+     "page": "sig/XML.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "writeFragment",
+     "spec": "val writeFragment : write_config -> XmlName.version -> node list -> string",
+     "doc": "`writeFragment wcfg ver nodes` serializes fragment `nodes` for XML\nversion `ver`.\n\n",
+     "page": "sig/XML.md#val-writefragment"
+    },
+    {
+     "kind": "val",
+     "name": "writeTo",
+     "spec": "val writeTo : write_config * TextIO.outstream * document -> unit",
+     "doc": "`writeTo (wcfg, outs, doc)` writes lossless serialization of `doc` to\ntext output stream `outs`.\n\n",
+     "page": "sig/XML.md#val-writeto"
+    },
+    {
+     "kind": "datatype",
+     "name": "role",
+     "spec": "datatype role =\n    TagRole\n  | AttrNameRole\n  | AttrValueRole\n  | CommentRole\n  | PIRole\n  | DeclRole\n  | EntityRole",
+     "doc": "Syntax-highlighting annotation roles emitted by `toDoc`.\n\n",
+     "page": "sig/XML.md#type-role"
+    },
+    {
+     "kind": "type",
+     "name": "pretty_config",
+     "spec": "type pretty_config = {\n  indent : int,\n  writeXmlDecl : bool,\n  emptyElementSyntax : bool,\n  trimIgnorableWhitespace : bool\n}",
+     "doc": "Configuration for whitespace-safe XML pretty printing.\n\n",
+     "page": "sig/XML.md#type-pretty_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPrettyConfig",
+     "spec": "val defaultPrettyConfig : pretty_config",
+     "doc": "Default pretty-print options: 2-space indent, no XMLDecl (except 1.1),\n`<e/>` empty elements, trim ignorable element-only whitespace.\n\n",
+     "page": "sig/XML.md#val-defaultprettyconfig"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : pretty_config -> document -> role Pretty.doc",
+     "doc": "`toDoc pcfg doc` renders `doc` as a Wadler-Lindig `role Pretty.doc`.\n\nMixed-content elements and `xml:space=\"preserve\"` subtrees are never\nre-indented.\n\n",
+     "page": "sig/XML.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : int -> document -> string",
+     "doc": "`pretty width doc` pretty-prints `doc` to target line width `width` using\n`defaultPrettyConfig`.\n\n",
+     "page": "sig/XML.md#val-pretty"
+    },
+    {
+     "kind": "val",
+     "name": "prettyWith",
+     "spec": "val prettyWith : pretty_config -> int -> document -> string",
+     "doc": "`prettyWith pcfg width doc` pretty-prints `doc` to target line width\n`width` using `pcfg`.\n\n",
+     "page": "sig/XML.md#val-prettywith"
+    },
+    {
+     "kind": "datatype",
+     "name": "canonical_form",
+     "spec": "datatype canonical_form =\n    JamesClarkXmlTest\n  | W3cC14n1_0 of {withComments : bool}\n  | W3cC14n1_1 of {withComments : bool}",
+     "doc": "Canonical XML serialization profile.\n\n",
+     "page": "sig/XML.md#type-canonical_form"
+    },
+    {
+     "kind": "val",
+     "name": "canonical",
+     "spec": "val canonical : canonical_form -> document -> string",
+     "doc": "`canonical form doc` serializes `doc` in canonical form `form`.\n\n**Example** `canonical JamesClarkXmlTest (parse \"<a b=\\\"2\\\" a=\\\"1\\\"/>\") = \"<a a=\\\"1\\\" b=\\\"2\\\"></a>\"`\n\n",
+     "page": "sig/XML.md#val-canonical"
+    }
+   ]
+  },
+  "XML_BUILD": {
+   "doc": "Validating SML '97 combinators for constructing well-formed XML documents\nand fragments.\n\nEvery constructor checks XML name, namespace, comment, PI and character\ninvariants (raising `XmlPos.XmlError` with `Serialization` on violation)\nand coalesces adjacent `Xml.Text` nodes so serialized output is guaranteed\nwell-formed.\n\n",
+   "page": "sig/XML_BUILD.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "attr_item",
+     "spec": "datatype attr_item =\n    Attr of Xml.attribute\n  | NsDecl of XmlStream.ns_decl",
+     "doc": "Unified attribute or namespace-declaration item for element combinators.\n\n",
+     "page": "sig/XML_BUILD.md#type-attr_item"
+    },
+    {
+     "kind": "val",
+     "name": "uname",
+     "spec": "val uname : string -> XmlName.qname",
+     "doc": "`uname localName` constructs an unprefixed, unnamespaced `XmlName.qname`.\n\n**Example** `#localName (uname \"item\") = \"item\"`\n\n",
+     "page": "sig/XML_BUILD.md#val-uname"
+    },
+    {
+     "kind": "val",
+     "name": "qname",
+     "spec": "val qname : {uri : string option, prefix : string option, localName : string} -> XmlName.qname",
+     "doc": "`qname {uri, prefix, localName}` constructs a validated `XmlName.qname`.\n\n",
+     "page": "sig/XML_BUILD.md#val-qname"
+    },
+    {
+     "kind": "val",
+     "name": "ns",
+     "spec": "val ns : {prefix : string option, uri : string} -> {\n  decl : attr_item,\n  qname : string -> XmlName.qname,\n  el : string -> attr_item list -> Xml.node list -> Xml.element,\n  node : string -> attr_item list -> Xml.node list -> Xml.node,\n  attr : string * string -> attr_item\n}",
+     "doc": "`ns {prefix, uri}` returns a scoped namespace builder factory (`decl`,\n`qname`, `el`, `node`, `attr`) bound to `prefix` and `uri`.\n\n**Example** `let val svg = ns {prefix = NONE, uri = \"http://www.w3.org/2000/svg\"} in #uri (#name (#el svg \"svg\" [#decl svg] [])) = SOME \"http://www.w3.org/2000/svg\" end`\n\n",
+     "page": "sig/XML_BUILD.md#val-ns"
+    },
+    {
+     "kind": "val",
+     "name": "attr",
+     "spec": "val attr : string * string -> attr_item",
+     "doc": "`attr (name, value)` constructs an unnamespaced attribute item.\n\n",
+     "page": "sig/XML_BUILD.md#val-attr"
+    },
+    {
+     "kind": "val",
+     "name": "attrQ",
+     "spec": "val attrQ : XmlName.qname * string -> attr_item",
+     "doc": "`attrQ (q, value)` constructs an attribute item with expanded name `q`.\n\n",
+     "page": "sig/XML_BUILD.md#val-attrq"
+    },
+    {
+     "kind": "val",
+     "name": "xmlns",
+     "spec": "val xmlns : string -> attr_item",
+     "doc": "`xmlns uri` constructs a default namespace declaration (`xmlns=\"uri\"`).\n\n",
+     "page": "sig/XML_BUILD.md#val-xmlns"
+    },
+    {
+     "kind": "val",
+     "name": "xmlnsPrefix",
+     "spec": "val xmlnsPrefix : string * string -> attr_item",
+     "doc": "`xmlnsPrefix (prefix, uri)` constructs a prefixed namespace declaration\n(`xmlns:prefix=\"uri\"`).\n\n",
+     "page": "sig/XML_BUILD.md#val-xmlnsprefix"
+    },
+    {
+     "kind": "val",
+     "name": "xmlLang",
+     "spec": "val xmlLang : string -> attr_item",
+     "doc": "`xmlLang lang` constructs an `xml:lang` attribute item.\n\n",
+     "page": "sig/XML_BUILD.md#val-xmllang"
+    },
+    {
+     "kind": "val",
+     "name": "xmlSpace",
+     "spec": "val xmlSpace : bool -> attr_item",
+     "doc": "`xmlSpace preserve` constructs `xml:space=\"preserve\"` when `true`, or\n`xml:space=\"default\"` when `false`.\n\n",
+     "page": "sig/XML_BUILD.md#val-xmlspace"
+    },
+    {
+     "kind": "val",
+     "name": "xmlBase",
+     "spec": "val xmlBase : string -> attr_item",
+     "doc": "`xmlBase uri` constructs an `xml:base` attribute item.\n\n",
+     "page": "sig/XML_BUILD.md#val-xmlbase"
+    },
+    {
+     "kind": "val",
+     "name": "xmlId",
+     "spec": "val xmlId : string -> attr_item",
+     "doc": "`xmlId id` constructs a validated `xml:id` attribute item (`XmlDtd.Id`).\n\n",
+     "page": "sig/XML_BUILD.md#val-xmlid"
+    },
+    {
+     "kind": "val",
+     "name": "el",
+     "spec": "val el : string -> attr_item list -> Xml.node list -> Xml.element",
+     "doc": "`el name attrs children` builds an unnamespaced `Xml.element`, coalescing\nadjacent `Text` children.\n\n**Example** `Xml.toString (doc (el \"a\" [attr (\"x\", \"1\")] [txt \"hi\"])) = \"<a x=\\\"1\\\">hi</a>\"`\n\n",
+     "page": "sig/XML_BUILD.md#val-el"
+    },
+    {
+     "kind": "val",
+     "name": "elQ",
+     "spec": "val elQ : XmlName.qname -> attr_item list -> Xml.node list -> Xml.element",
+     "doc": "`elQ q attrs children` builds an `Xml.element` with expanded name `q`.\n\n",
+     "page": "sig/XML_BUILD.md#val-elq"
+    },
+    {
+     "kind": "val",
+     "name": "node",
+     "spec": "val node : Xml.element -> Xml.node",
+     "doc": "`node e` wraps element `e` as `Xml.Element e`.\n\n",
+     "page": "sig/XML_BUILD.md#val-node"
+    },
+    {
+     "kind": "val",
+     "name": "txt",
+     "spec": "val txt : string -> Xml.node",
+     "doc": "`txt s` constructs a validated `Xml.Text s` node.\n\n",
+     "page": "sig/XML_BUILD.md#val-txt"
+    },
+    {
+     "kind": "val",
+     "name": "intText",
+     "spec": "val intText : int -> Xml.node",
+     "doc": "`intText n` constructs `Xml.Text (Int.toString n)` with ASCII `-` for\nnegative integers.\n\n**Example** `intText ~42 = Xml.Text \"-42\"`\n\n",
+     "page": "sig/XML_BUILD.md#val-inttext"
+    },
+    {
+     "kind": "val",
+     "name": "comment",
+     "spec": "val comment : string -> Xml.node",
+     "doc": "`comment s` constructs a validated `Xml.Comment s` node (rejecting `\"--\"`\nand trailing `\"-\"`).\n\n",
+     "page": "sig/XML_BUILD.md#val-comment"
+    },
+    {
+     "kind": "val",
+     "name": "pi",
+     "spec": "val pi : string * string -> Xml.node",
+     "doc": "`pi (target, data)` constructs a validated `Xml.PI` node (rejecting\nreserved `\"xml\"` targets and `\"?>\"` in `data`).\n\n",
+     "page": "sig/XML_BUILD.md#val-pi"
+    },
+    {
+     "kind": "val",
+     "name": "frag",
+     "spec": "val frag : Xml.node list -> Xml.node list",
+     "doc": "`frag nodes` coalesces adjacent `Xml.Text` nodes and drops empty `Xml.Text \"\"`.\n\n**Example** `frag [txt \"a\", txt \"\", txt \"b\"] = [Xml.Text \"ab\"]`\n\n",
+     "page": "sig/XML_BUILD.md#val-frag"
+    },
+    {
+     "kind": "val",
+     "name": "doc",
+     "spec": "val doc : Xml.element -> Xml.document",
+     "doc": "`doc root` wraps `root` in a default XML 1.0 `Xml.document`.\n\n",
+     "page": "sig/XML_BUILD.md#val-doc"
+    },
+    {
+     "kind": "val",
+     "name": "docWith",
+     "spec": "val docWith : {\n  version : XmlName.version,\n  standalone : bool option,\n  prolog : Xml.prolog_item list,\n  doctype : Xml.doctype_decl option,\n  epilog : Xml.prolog_item list\n} -> Xml.element -> Xml.document",
+     "doc": "`docWith opts root` wraps `root` in an `Xml.document` with explicit\nversion, standalone flag, prolog, DOCTYPE and epilog.\n\n",
+     "page": "sig/XML_BUILD.md#val-docwith"
+    }
+   ]
+  },
+  "XML_CONFIG": {
+   "doc": "Parser and validator configuration for `lib/xml`.\n\n`config` is abstract with composable `with*` modifiers so future parsing\nmodes (such as lenient error recovery) can extend options without breaking\nexisting callers. By default, parsing is strict, auto-detects XML 1.0 5e\nvs XML 1.1 2e (rejecting `1.2+` per XML 1.1 section 2.8), enables\nNamespaces, disables implicit external entity I/O (`Deny`), and applies\nresource limits guarding against Billion Laughs and unbounded nesting.\n\n",
+   "page": "sig/XML_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "mode",
+     "spec": "datatype mode = Strict",
+     "doc": "Parsing strictness mode; reserved for future lenient recovery.\n\n",
+     "page": "sig/XML_CONFIG.md#type-mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "version_mode",
+     "spec": "datatype version_mode =\n    Auto\n  | Force1_0\n  | Force1_1\n  | Strict1_0_5e",
+     "doc": "How the XML declaration version number is dispatched.\n\n`Auto` handles `1.0` (or omitted XMLDecl) as XML 1.0 5e, `1.1` as XML\n1\\.1 2e and rejects `1.2+` per XML 1.1 section 2.8; `Strict1_0_5e`\nimplements pure XML 1.0 Fifth Edition `1.x` fallback; `Force1_0` and\n`Force1_1` require a single version.\n\n",
+     "page": "sig/XML_CONFIG.md#type-version_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "validation",
+     "spec": "datatype validation =\n    NonValidating\n  | Validating",
+     "doc": "Whether DTD Validity Constraints are enforced. Even `NonValidating`\nprocesses internal DTD subsets per XML section 5.1.\n\n",
+     "page": "sig/XML_CONFIG.md#type-validation"
+    },
+    {
+     "kind": "type",
+     "name": "external_id",
+     "spec": "type external_id = {\n  publicId : string option,\n  systemId : string,\n  baseUri : string option\n}",
+     "doc": "Identifies an external entity or external DTD subset requested by a\ndocument.\n\n",
+     "page": "sig/XML_CONFIG.md#type-external_id"
+    },
+    {
+     "kind": "datatype",
+     "name": "external_input",
+     "spec": "datatype external_input =\n    Bytes of {\n      bytes : Word8Vector.vector,\n      encoding : Encoding.scheme option,\n      systemId : string option\n    }\n  | Stream of {\n      stream : BinIO.instream,\n      close : bool,\n      encoding : Encoding.scheme option,\n      systemId : string option\n    }",
+     "doc": "Input supplied by an external entity resolver.\n\n",
+     "page": "sig/XML_CONFIG.md#type-external_input"
+    },
+    {
+     "kind": "datatype",
+     "name": "resolver",
+     "spec": "datatype resolver =\n    Deny\n  | W3cCatalog\n  | Custom of external_id -> external_input option",
+     "doc": "Policy for resolving external entities and external DTD subsets.\n\n",
+     "page": "sig/XML_CONFIG.md#type-resolver"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxElementDepth : int option,\n  maxEntityDepth : int option,\n  maxEntityExpansions : IntInf.int option,\n  maxExpandedBytes : IntInf.int option,\n  maxAttributes : int option,\n  maxTokenBytes : int option,\n  maxDtdStates : int option\n}",
+     "doc": "Configurable resource limits preventing Billion Laughs and unbounded\nmemory growth. `NONE` disables the corresponding limit.\n\n",
+     "page": "sig/XML_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "An immutable parser configuration.\n\n",
+     "page": "sig/XML_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "The default strict, non-validating, XXE-safe configuration.\n\n**Example** `modeOf default = Strict andalso versionModeOf default = Auto andalso namespacesOf default`\n\n",
+     "page": "sig/XML_CONFIG.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default resource bounds applied by `default`.\n\n",
+     "page": "sig/XML_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "Resource limits with every cap disabled (`NONE`), for trusted inputs.\n\n",
+     "page": "sig/XML_CONFIG.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "withMode",
+     "spec": "val withMode : mode -> config -> config",
+     "doc": "`withMode m cfg` sets the parsing mode to `m`.\n\n",
+     "page": "sig/XML_CONFIG.md#val-withmode"
+    },
+    {
+     "kind": "val",
+     "name": "withVersionMode",
+     "spec": "val withVersionMode : version_mode -> config -> config",
+     "doc": "`withVersionMode vm cfg` sets the XML version dispatch mode to `vm`.\n\n",
+     "page": "sig/XML_CONFIG.md#val-withversionmode"
+    },
+    {
+     "kind": "val",
+     "name": "withValidation",
+     "spec": "val withValidation : validation -> config -> config",
+     "doc": "`withValidation v cfg` enables or disables DTD validation.\n\n",
+     "page": "sig/XML_CONFIG.md#val-withvalidation"
+    },
+    {
+     "kind": "val",
+     "name": "withNamespaces",
+     "spec": "val withNamespaces : bool -> config -> config",
+     "doc": "`withNamespaces b cfg` enables or disables Namespaces in XML 1.0 / 1.1.\n\n",
+     "page": "sig/XML_CONFIG.md#val-withnamespaces"
+    },
+    {
+     "kind": "val",
+     "name": "withCheckNamespaceUris",
+     "spec": "val withCheckNamespaceUris : bool -> config -> config",
+     "doc": "`withCheckNamespaceUris b cfg` enables or disables strict RFC 3986 / 3987\nURI/IRI syntax validation on `xmlns` values.\n\nDefaults to `false` per W3C Namespaces section 7.\n\n",
+     "page": "sig/XML_CONFIG.md#val-withchecknamespaceuris"
+    },
+    {
+     "kind": "val",
+     "name": "withXmlId",
+     "spec": "val withXmlId : bool -> config -> config",
+     "doc": "`withXmlId b cfg` enables or disables `xml:id` 1\\.0 processing (default `true`).\n\n",
+     "page": "sig/XML_CONFIG.md#val-withxmlid"
+    },
+    {
+     "kind": "val",
+     "name": "withCheckNormalization",
+     "spec": "val withCheckNormalization : bool -> config -> config",
+     "doc": "`withCheckNormalization b cfg` enables or disables XML 1.1 section 2.13\nUnicode full-normalization checking (default `false`).\n\n",
+     "page": "sig/XML_CONFIG.md#val-withchecknormalization"
+    },
+    {
+     "kind": "val",
+     "name": "withCoalesceText",
+     "spec": "val withCoalesceText : bool -> config -> config",
+     "doc": "`withCoalesceText b cfg` controls whether `XmlStream` coalesces adjacent\ncharacter runs into one `Characters` event.\n\nDefaults to `false` for bounded streaming; `Xml.parse` always coalesces\ntext in the document tree.\n\n",
+     "page": "sig/XML_CONFIG.md#val-withcoalescetext"
+    },
+    {
+     "kind": "val",
+     "name": "withReportComments",
+     "spec": "val withReportComments : bool -> config -> config",
+     "doc": "`withReportComments b cfg` controls whether comments are emitted (default `true`).\n\n",
+     "page": "sig/XML_CONFIG.md#val-withreportcomments"
+    },
+    {
+     "kind": "val",
+     "name": "withReportPIs",
+     "spec": "val withReportPIs : bool -> config -> config",
+     "doc": "`withReportPIs b cfg` controls whether processing instructions are emitted (default `true`).\n\n",
+     "page": "sig/XML_CONFIG.md#val-withreportpis"
+    },
+    {
+     "kind": "val",
+     "name": "withReportDtd",
+     "spec": "val withReportDtd : bool -> config -> config",
+     "doc": "`withReportDtd b cfg` controls whether `Doctype` events are emitted (default `true`).\n\n",
+     "page": "sig/XML_CONFIG.md#val-withreportdtd"
+    },
+    {
+     "kind": "val",
+     "name": "withBaseUri",
+     "spec": "val withBaseUri : string option -> config -> config",
+     "doc": "`withBaseUri u cfg` sets the document's initial base URI.\n\n",
+     "page": "sig/XML_CONFIG.md#val-withbaseuri"
+    },
+    {
+     "kind": "val",
+     "name": "withSourceName",
+     "spec": "val withSourceName : string option -> config -> config",
+     "doc": "`withSourceName s cfg` sets the diagnostic file or stream label.\n\n",
+     "page": "sig/XML_CONFIG.md#val-withsourcename"
+    },
+    {
+     "kind": "val",
+     "name": "withEncoding",
+     "spec": "val withEncoding : Encoding.scheme option -> config -> config",
+     "doc": "`withEncoding e cfg` overrides byte-stream encoding autodetection with an\nexplicit transport encoding (RFC 7303).\n\n",
+     "page": "sig/XML_CONFIG.md#val-withencoding"
+    },
+    {
+     "kind": "val",
+     "name": "withResolver",
+     "spec": "val withResolver : resolver -> config -> config",
+     "doc": "`withResolver r cfg` sets the external entity resolution policy.\n\n",
+     "page": "sig/XML_CONFIG.md#val-withresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withPredefinedEntities",
+     "spec": "val withPredefinedEntities : (string * string) list -> config -> config",
+     "doc": "`withPredefinedEntities es cfg` adds opt-in general entity definitions\nbeyond the five standard XML entities (default `[]`).\n\n",
+     "page": "sig/XML_CONFIG.md#val-withpredefinedentities"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> config -> config",
+     "doc": "`withLimits l cfg` sets the resource bounds `l`.\n\n",
+     "page": "sig/XML_CONFIG.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "modeOf",
+     "spec": "val modeOf : config -> mode",
+     "doc": "`modeOf cfg` is the parsing mode of `cfg`.\n\n",
+     "page": "sig/XML_CONFIG.md#val-modeof"
+    },
+    {
+     "kind": "val",
+     "name": "versionModeOf",
+     "spec": "val versionModeOf : config -> version_mode",
+     "doc": "`versionModeOf cfg` is the XML version mode of `cfg`.\n\n",
+     "page": "sig/XML_CONFIG.md#val-versionmodeof"
+    },
+    {
+     "kind": "val",
+     "name": "validationOf",
+     "spec": "val validationOf : config -> validation",
+     "doc": "`validationOf cfg` is the DTD validation mode of `cfg`.\n\n",
+     "page": "sig/XML_CONFIG.md#val-validationof"
+    },
+    {
+     "kind": "val",
+     "name": "namespacesOf",
+     "spec": "val namespacesOf : config -> bool",
+     "doc": "`namespacesOf cfg` is whether namespace processing is enabled.\n\n",
+     "page": "sig/XML_CONFIG.md#val-namespacesof"
+    },
+    {
+     "kind": "val",
+     "name": "checkNamespaceUrisOf",
+     "spec": "val checkNamespaceUrisOf : config -> bool",
+     "doc": "`checkNamespaceUrisOf cfg` is whether namespace URI/IRI syntax checking is enabled.\n\n",
+     "page": "sig/XML_CONFIG.md#val-checknamespaceurisof"
+    },
+    {
+     "kind": "val",
+     "name": "xmlIdOf",
+     "spec": "val xmlIdOf : config -> bool",
+     "doc": "`xmlIdOf cfg` is whether `xml:id` processing is enabled.\n\n",
+     "page": "sig/XML_CONFIG.md#val-xmlidof"
+    },
+    {
+     "kind": "val",
+     "name": "checkNormalizationOf",
+     "spec": "val checkNormalizationOf : config -> bool",
+     "doc": "`checkNormalizationOf cfg` is whether XML 1.1 normalization checking is enabled.\n\n",
+     "page": "sig/XML_CONFIG.md#val-checknormalizationof"
+    },
+    {
+     "kind": "val",
+     "name": "coalesceTextOf",
+     "spec": "val coalesceTextOf : config -> bool",
+     "doc": "`coalesceTextOf cfg` is whether `XmlStream` coalesces text events.\n\n",
+     "page": "sig/XML_CONFIG.md#val-coalescetextof"
+    },
+    {
+     "kind": "val",
+     "name": "reportCommentsOf",
+     "spec": "val reportCommentsOf : config -> bool",
+     "doc": "`reportCommentsOf cfg` is whether comment events are reported.\n\n",
+     "page": "sig/XML_CONFIG.md#val-reportcommentsof"
+    },
+    {
+     "kind": "val",
+     "name": "reportPIsOf",
+     "spec": "val reportPIsOf : config -> bool",
+     "doc": "`reportPIsOf cfg` is whether processing instruction events are reported.\n\n",
+     "page": "sig/XML_CONFIG.md#val-reportpisof"
+    },
+    {
+     "kind": "val",
+     "name": "reportDtdOf",
+     "spec": "val reportDtdOf : config -> bool",
+     "doc": "`reportDtdOf cfg` is whether `Doctype` events are reported.\n\n",
+     "page": "sig/XML_CONFIG.md#val-reportdtdof"
+    },
+    {
+     "kind": "val",
+     "name": "baseUriOf",
+     "spec": "val baseUriOf : config -> string option",
+     "doc": "`baseUriOf cfg` is the configured initial base URI.\n\n",
+     "page": "sig/XML_CONFIG.md#val-baseuriof"
+    },
+    {
+     "kind": "val",
+     "name": "sourceNameOf",
+     "spec": "val sourceNameOf : config -> string option",
+     "doc": "`sourceNameOf cfg` is the diagnostic source name.\n\n",
+     "page": "sig/XML_CONFIG.md#val-sourcenameof"
+    },
+    {
+     "kind": "val",
+     "name": "encodingOf",
+     "spec": "val encodingOf : config -> Encoding.scheme option",
+     "doc": "`encodingOf cfg` is the explicit transport encoding override, if any.\n\n",
+     "page": "sig/XML_CONFIG.md#val-encodingof"
+    },
+    {
+     "kind": "val",
+     "name": "resolverOf",
+     "spec": "val resolverOf : config -> resolver",
+     "doc": "`resolverOf cfg` is the external entity resolution policy.\n\n",
+     "page": "sig/XML_CONFIG.md#val-resolverof"
+    },
+    {
+     "kind": "val",
+     "name": "predefinedEntitiesOf",
+     "spec": "val predefinedEntitiesOf : config -> (string * string) list",
+     "doc": "`predefinedEntitiesOf cfg` is the opt-in extra predefined entities list.\n\n",
+     "page": "sig/XML_CONFIG.md#val-predefinedentitiesof"
+    },
+    {
+     "kind": "val",
+     "name": "limitsOf",
+     "spec": "val limitsOf : config -> limits",
+     "doc": "`limitsOf cfg` is the resource limit record of `cfg`.\n\n",
+     "page": "sig/XML_CONFIG.md#val-limitsof"
+    }
+   ]
+  },
+  "XML_CURSOR": {
+   "doc": "Pure functional Huet zipper over `Xml.document` and `Xml.element`.\n\nProvides O(1) parent, child and sibling navigation, all XPath document-order\naxes, inherited Infoset / XDM context (`inScopeNamespaces`, `resolveQName`,\n`baseUri`, `xmlLang`, `preserveSpace`), ID lookup and immutable tree edits\nwithout introducing cyclic `ref` pointers into `Xml.node`.\n\n",
+   "page": "sig/XML_CURSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "A pure cursor focused on a node inside an XML tree.\n\n",
+     "page": "sig/XML_CURSOR.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "fromDocument",
+     "spec": "val fromDocument : Xml.document -> cursor",
+     "doc": "`fromDocument doc` focuses on the root element of `doc`, retaining\n`#baseUri doc` for `baseUri` resolution.\n\n**Example** `case currentElement (fromDocument (Xml.parse \"<a/>\")) of SOME e => #localName (#name e) = \"a\" | NONE => false`\n\n",
+     "page": "sig/XML_CURSOR.md#val-fromdocument"
+    },
+    {
+     "kind": "val",
+     "name": "fromElement",
+     "spec": "val fromElement : Xml.element -> cursor",
+     "doc": "`fromElement elem` focuses on `elem` as a standalone root element.\n\n",
+     "page": "sig/XML_CURSOR.md#val-fromelement"
+    },
+    {
+     "kind": "val",
+     "name": "current",
+     "spec": "val current : cursor -> Xml.node",
+     "doc": "`current c` is the `Xml.node` currently focused by `c`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-current"
+    },
+    {
+     "kind": "val",
+     "name": "currentElement",
+     "spec": "val currentElement : cursor -> Xml.element option",
+     "doc": "`currentElement c` is `SOME e` when `current c` is `Xml.Element e`,\nor `NONE` otherwise.\n\n",
+     "page": "sig/XML_CURSOR.md#val-currentelement"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : cursor -> cursor option",
+     "doc": "`parent c` moves up to the enclosing element, or returns `NONE` at the root.\n\n",
+     "page": "sig/XML_CURSOR.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : cursor -> cursor",
+     "doc": "`root c` moves up to the root element of the tree.\n\n",
+     "page": "sig/XML_CURSOR.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` moves to the first child of the focused element, or `NONE`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "lastChild",
+     "spec": "val lastChild : cursor -> cursor option",
+     "doc": "`lastChild c` moves to the last child of the focused element, or `NONE`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-lastchild"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves to the immediately following sibling, or `NONE`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves to the immediately preceding sibling, or `NONE`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "children",
+     "spec": "val children : cursor -> cursor list",
+     "doc": "`children c` lists cursors for every direct child of `c` in document order.\n\n",
+     "page": "sig/XML_CURSOR.md#val-children"
+    },
+    {
+     "kind": "val",
+     "name": "childElements",
+     "spec": "val childElements : cursor -> cursor list",
+     "doc": "`childElements c` lists cursors for direct `Xml.Element` children of `c`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-childelements"
+    },
+    {
+     "kind": "val",
+     "name": "ancestors",
+     "spec": "val ancestors : cursor -> cursor list",
+     "doc": "`ancestors c` lists cursors for every ancestor of `c`, nearest parent first.\n\n",
+     "page": "sig/XML_CURSOR.md#val-ancestors"
+    },
+    {
+     "kind": "val",
+     "name": "ancestorsOrSelf",
+     "spec": "val ancestorsOrSelf : cursor -> cursor list",
+     "doc": "`ancestorsOrSelf c` is `c :: ancestors c`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-ancestorsorself"
+    },
+    {
+     "kind": "val",
+     "name": "descendants",
+     "spec": "val descendants : cursor -> cursor list",
+     "doc": "`descendants c` lists cursors for every strict descendant of `c` in\ndocument (preorder) order.\n\n",
+     "page": "sig/XML_CURSOR.md#val-descendants"
+    },
+    {
+     "kind": "val",
+     "name": "descendantsOrSelf",
+     "spec": "val descendantsOrSelf : cursor -> cursor list",
+     "doc": "`descendantsOrSelf c` is `c :: descendants c`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-descendantsorself"
+    },
+    {
+     "kind": "val",
+     "name": "precedingSiblings",
+     "spec": "val precedingSiblings : cursor -> cursor list",
+     "doc": "`precedingSiblings c` lists sibling cursors before `c` in document order.\n\n",
+     "page": "sig/XML_CURSOR.md#val-precedingsiblings"
+    },
+    {
+     "kind": "val",
+     "name": "followingSiblings",
+     "spec": "val followingSiblings : cursor -> cursor list",
+     "doc": "`followingSiblings c` lists sibling cursors after `c` in document order.\n\n",
+     "page": "sig/XML_CURSOR.md#val-followingsiblings"
+    },
+    {
+     "kind": "val",
+     "name": "preceding",
+     "spec": "val preceding : cursor -> cursor list",
+     "doc": "`preceding c` lists all non-ancestor cursors occurring before `c` in\ndocument order.\n\n",
+     "page": "sig/XML_CURSOR.md#val-preceding"
+    },
+    {
+     "kind": "val",
+     "name": "following",
+     "spec": "val following : cursor -> cursor list",
+     "doc": "`following c` lists all non-descendant cursors occurring after `c` in\ndocument order.\n\n",
+     "page": "sig/XML_CURSOR.md#val-following"
+    },
+    {
+     "kind": "val",
+     "name": "inScopeNamespaces",
+     "spec": "val inScopeNamespaces : cursor -> (string option * string) list",
+     "doc": "`inScopeNamespaces c` returns all non-empty in-scope `(prefixOpt, uri)`\nbindings at `c`, including the implicit `xml` binding.\n\n",
+     "page": "sig/XML_CURSOR.md#val-inscopenamespaces"
+    },
+    {
+     "kind": "val",
+     "name": "lookupNamespaceUri",
+     "spec": "val lookupNamespaceUri : cursor * string option -> string option",
+     "doc": "`lookupNamespaceUri (c, prefixOpt)` resolves `prefixOpt` (`NONE` for\ndefault namespace) in the in-scope namespaces of `c`.\n\n**Example** `lookupNamespaceUri (fromDocument (Xml.parse \"<a xmlns:p=\\\"urn:x\\\"/>\"), SOME \"p\") = SOME \"urn:x\"`\n\n",
+     "page": "sig/XML_CURSOR.md#val-lookupnamespaceuri"
+    },
+    {
+     "kind": "val",
+     "name": "resolveQName",
+     "spec": "val resolveQName : cursor * {useDefault : bool} * string -> XmlName.qname option",
+     "doc": "`resolveQName (c, {useDefault}, qstr)` resolves lexical QName `qstr`\nagainst `inScopeNamespaces c`.\n\nUnprefixed names use the default namespace only when `useDefault = true`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-resolveqname"
+    },
+    {
+     "kind": "val",
+     "name": "baseUri",
+     "spec": "val baseUri : cursor -> Uri.t option",
+     "doc": "`baseUri c` computes the effective XML Base URI at `c` by resolving\ninherited `xml:base` attributes against the document base URI via `Uri.resolve`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-baseuri"
+    },
+    {
+     "kind": "val",
+     "name": "xmlLang",
+     "spec": "val xmlLang : cursor -> string option",
+     "doc": "`xmlLang c` returns the effective inherited `xml:lang` value at `c`, or\n`NONE` when unset or reset to `\"\"`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-xmllang"
+    },
+    {
+     "kind": "val",
+     "name": "preserveSpace",
+     "spec": "val preserveSpace : cursor -> bool",
+     "doc": "`preserveSpace c` is whether the nearest inherited `xml:space` is `\"preserve\"`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-preservespace"
+    },
+    {
+     "kind": "val",
+     "name": "findById",
+     "spec": "val findById : Xml.document * string -> cursor option",
+     "doc": "`findById (doc, id)` locates the first element in `doc` carrying an `ID`\nor `xml:id` attribute equal to `id`.\n\n**Example** `isSome (findById (Xml.parse \"<a xml:id=\\\"x1\\\"/>\", \"x1\"))`\n\n",
+     "page": "sig/XML_CURSOR.md#val-findbyid"
+    },
+    {
+     "kind": "val",
+     "name": "replace",
+     "spec": "val replace : Xml.node -> cursor -> cursor",
+     "doc": "`replace n c` returns a new cursor with `current` replaced by `n`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-replace"
+    },
+    {
+     "kind": "val",
+     "name": "toElement",
+     "spec": "val toElement : cursor -> Xml.element",
+     "doc": "`toElement c` zips back to the root and returns the reconstructed root\n`Xml.element`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-toelement"
+    }
+   ]
+  },
+  "XML_DTD": {
+   "doc": "XML Document Type Definitions (DTD): attribute types, default declarations,\ncontent models, notations, unparsed entities and compiled DTD state.\n\nWhen DTD validation is active, element content models are checked for\n1-unambiguity (Brueggemann-Klein 1993, XML 1.0 section 3.2.1 / Appendix E)\nand compiled directly to deterministic Glushkov automata whose runtime\nstate per open element is a single integer.\n\n",
+   "page": "sig/XML_DTD.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "attr_type",
+     "spec": "datatype attr_type =\n    CData\n  | Id\n  | IdRef\n  | IdRefs\n  | Entity\n  | Entities\n  | Nmtoken\n  | Nmtokens\n  | NotationAttr of string list\n  | Enumeration of string list",
+     "doc": "Declared type of an attribute from `<!ATTLIST ...>`.\n\n",
+     "page": "sig/XML_DTD.md#type-attr_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "default_decl",
+     "spec": "datatype default_decl =\n    Required\n  | Implied\n  | Default of string\n  | Fixed of string",
+     "doc": "Defaulting mode of an attribute declaration.\n\n",
+     "page": "sig/XML_DTD.md#type-default_decl"
+    },
+    {
+     "kind": "datatype",
+     "name": "content_particle",
+     "spec": "datatype content_particle =\n    NameCp of string\n  | ChoiceCp of content_particle list\n  | SeqCp of content_particle list\n  | OptCp of content_particle\n  | StarCp of content_particle\n  | PlusCp of content_particle",
+     "doc": "A particle inside an element-only content model (`<!ELEMENT ...>`).\n\n",
+     "page": "sig/XML_DTD.md#type-content_particle"
+    },
+    {
+     "kind": "datatype",
+     "name": "content_spec",
+     "spec": "datatype content_spec =\n    EmptySpec\n  | AnySpec\n  | MixedSpec of string list\n  | ChildrenSpec of content_particle",
+     "doc": "The content specification of an `<!ELEMENT ...>` declaration.\n\n",
+     "page": "sig/XML_DTD.md#type-content_spec"
+    },
+    {
+     "kind": "type",
+     "name": "notation_info",
+     "spec": "type notation_info = {\n  name : string,\n  publicId : string option,\n  systemId : string option,\n  baseUri : string option\n}",
+     "doc": "An Infoset Notation Information Item (`<!NOTATION ...>`).\n\n",
+     "page": "sig/XML_DTD.md#type-notation_info"
+    },
+    {
+     "kind": "type",
+     "name": "unparsed_entity_info",
+     "spec": "type unparsed_entity_info = {\n  name : string,\n  publicId : string option,\n  systemId : string,\n  notationName : string,\n  baseUri : string option\n}",
+     "doc": "An Infoset Unparsed Entity Information Item (`<!ENTITY ... NDATA ...>`).\n\n",
+     "page": "sig/XML_DTD.md#type-unparsed_entity_info"
+    },
+    {
+     "kind": "type",
+     "name": "dtd",
+     "spec": "type dtd",
+     "doc": "Compiled DTD holding element DFAs, attribute lists, entities and notations.\n\n",
+     "page": "sig/XML_DTD.md#type-dtd"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : dtd",
+     "doc": "The empty DTD containing no declarations.\n\n**Example** `null (notations empty) andalso null (unparsedEntities empty) andalso allDeclarationsProcessed empty`\n\n",
+     "page": "sig/XML_DTD.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "notations",
+     "spec": "val notations : dtd -> notation_info list",
+     "doc": "`notations d` is the list of notations declared in `d`, ordered by name.\n\n",
+     "page": "sig/XML_DTD.md#val-notations"
+    },
+    {
+     "kind": "val",
+     "name": "unparsedEntities",
+     "spec": "val unparsedEntities : dtd -> unparsed_entity_info list",
+     "doc": "`unparsedEntities d` is the list of unparsed entities declared in `d`,\nordered by name.\n\n",
+     "page": "sig/XML_DTD.md#val-unparsedentities"
+    },
+    {
+     "kind": "val",
+     "name": "allDeclarationsProcessed",
+     "spec": "val allDeclarationsProcessed : dtd -> bool",
+     "doc": "`allDeclarationsProcessed d` is whether all DTD declarations were read\n(Infoset `[all declarations processed]`).\n\nIt is `false` in non-validating mode when an external DTD subset or\nexternal parameter entity was not read.\n\n",
+     "page": "sig/XML_DTD.md#val-alldeclarationsprocessed"
+    }
+   ]
+  },
+  "XML_NAME": {
+   "doc": "XML character classes, names and expanded QNames for XML 1.0 (Fifth\nEdition), XML 1.1 (Second Edition) and Namespaces in XML 1.0 / 1.1.\n\nXML 1.0 Fifth Edition unified `NameStartChar` and `NameChar` with XML 1.1,\nso both versions share one 24-range name grammar while differing in `Char`\nand `RestrictedChar`.\n\n",
+   "page": "sig/XML_NAME.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "version",
+     "spec": "datatype version = V1_0 | V1_1",
+     "doc": "XML specification version.\n\n",
+     "page": "sig/XML_NAME.md#type-version"
+    },
+    {
+     "kind": "type",
+     "name": "qname",
+     "spec": "type qname = {\n  uri : string option,\n  localName : string,\n  prefix : string option\n}",
+     "doc": "An Infoset / XDM expanded name retaining its lexical prefix.\n\nTwo expanded names identify the same element or attribute when their\n`uri` and `localName` agree (`equalExpanded`).\n\n",
+     "page": "sig/XML_NAME.md#type-qname"
+    },
+    {
+     "kind": "val",
+     "name": "xmlNamespace",
+     "spec": "val xmlNamespace : string",
+     "doc": "The reserved namespace URI bound to the `xml` prefix.\n\n**Example** `xmlNamespace = \"http://www.w3.org/XML/1998/namespace\"`\n\n",
+     "page": "sig/XML_NAME.md#val-xmlnamespace"
+    },
+    {
+     "kind": "val",
+     "name": "xmlnsNamespace",
+     "spec": "val xmlnsNamespace : string",
+     "doc": "The reserved namespace URI associated with the `xmlns` prefix.\n\n**Example** `xmlnsNamespace = \"http://www.w3.org/2000/xmlns/\"`\n\n",
+     "page": "sig/XML_NAME.md#val-xmlnsnamespace"
+    },
+    {
+     "kind": "val",
+     "name": "isChar",
+     "spec": "val isChar : version * int -> bool",
+     "doc": "`isChar (v, cp)` is whether scalar value `cp` matches production `[2] Char`\nof version `v`.\n\n**Example** `not (isChar (V1_0, 1)) andalso isChar (V1_1, 1) andalso not (isChar (V1_1, 0))`\n\n",
+     "page": "sig/XML_NAME.md#val-ischar"
+    },
+    {
+     "kind": "val",
+     "name": "isRestrictedChar",
+     "spec": "val isRestrictedChar : version * int -> bool",
+     "doc": "`isRestrictedChar (v, cp)` is whether `cp` is a `[2a] RestrictedChar`\nof version `v`.\n\nAlways `false` in `V1_0`; in `V1_1`, C0 and C1 controls excluding TAB,\nLF, CR and NEL, which may appear only via character references.\n\n**Example** `not (isRestrictedChar (V1_0, 0x80)) andalso isRestrictedChar (V1_1, 0x80) andalso not (isRestrictedChar (V1_1, 0x85))`\n\n",
+     "page": "sig/XML_NAME.md#val-isrestrictedchar"
+    },
+    {
+     "kind": "val",
+     "name": "isWhitespace",
+     "spec": "val isWhitespace : int -> bool",
+     "doc": "`isWhitespace cp` is whether `cp` matches XML `[3] S` (`#x20`, `#x9`,\n`#xD`, `#xA`).\n\n**Example** `isWhitespace 0x20 andalso isWhitespace 0x09 andalso not (isWhitespace 0x0C)`\n\n",
+     "page": "sig/XML_NAME.md#val-iswhitespace"
+    },
+    {
+     "kind": "val",
+     "name": "isNameStartChar",
+     "spec": "val isNameStartChar : int -> bool",
+     "doc": "`isNameStartChar cp` is whether `cp` matches XML 1.0 5e / 1.1 2e\n`[4] NameStartChar`.\n\n**Example** `isNameStartChar 0x3A andalso isNameStartChar 0x5F andalso not (isNameStartChar 0x30)`\n\n",
+     "page": "sig/XML_NAME.md#val-isnamestartchar"
+    },
+    {
+     "kind": "val",
+     "name": "isNameChar",
+     "spec": "val isNameChar : int -> bool",
+     "doc": "`isNameChar cp` is whether `cp` matches XML 1.0 5e / 1.1 2e `[4a] NameChar`.\n\n**Example** `isNameChar 0x30 andalso isNameChar 0x2D andalso isNameChar 0xB7`\n\n",
+     "page": "sig/XML_NAME.md#val-isnamechar"
+    },
+    {
+     "kind": "val",
+     "name": "isName",
+     "spec": "val isName : string -> bool",
+     "doc": "`isName s` is whether UTF-8 string `s` matches XML `[5] Name`.\n\n**Example** `isName \"a:b-1\" andalso not (isName \"1abc\") andalso not (isName \"\")`\n\n",
+     "page": "sig/XML_NAME.md#val-isname"
+    },
+    {
+     "kind": "val",
+     "name": "isNmtoken",
+     "spec": "val isNmtoken : string -> bool",
+     "doc": "`isNmtoken s` is whether UTF-8 string `s` matches XML `[7] Nmtoken`.\n\n**Example** `isNmtoken \"123-abc\" andalso not (isNmtoken \"\")`\n\n",
+     "page": "sig/XML_NAME.md#val-isnmtoken"
+    },
+    {
+     "kind": "val",
+     "name": "isNCName",
+     "spec": "val isNCName : string -> bool",
+     "doc": "`isNCName s` is whether UTF-8 string `s` is a valid Namespaces `NCName`\n(a `Name` containing no `':'`).\n\n**Example** `isNCName \"item_1\" andalso not (isNCName \"p:item\")`\n\n",
+     "page": "sig/XML_NAME.md#val-isncname"
+    },
+    {
+     "kind": "val",
+     "name": "splitQName",
+     "spec": "val splitQName : string -> (string option * string) option",
+     "doc": "`splitQName s` splits a valid Namespaces `QName` into\n`SOME (prefixOpt, localName)`, or returns `NONE` if `s` is not a valid\n`QName`.\n\n**Example** `splitQName \"svg:rect\" = SOME (SOME \"svg\", \"rect\") andalso splitQName \"rect\" = SOME (NONE, \"rect\") andalso splitQName \"a:b:c\" = NONE`\n\n",
+     "page": "sig/XML_NAME.md#val-splitqname"
+    },
+    {
+     "kind": "val",
+     "name": "equalExpanded",
+     "spec": "val equalExpanded : qname * qname -> bool",
+     "doc": "`equalExpanded (a, b)` is whether `a` and `b` have the same namespace URI\nand local name, ignoring `prefix`.\n\n**Example** `equalExpanded ({uri = SOME \"u\", localName = \"x\", prefix = SOME \"a\"}, {uri = SOME \"u\", localName = \"x\", prefix = SOME \"b\"})`\n\n",
+     "page": "sig/XML_NAME.md#val-equalexpanded"
+    },
+    {
+     "kind": "val",
+     "name": "compareExpanded",
+     "spec": "val compareExpanded : qname * qname -> order",
+     "doc": "`compareExpanded (a, b)` orders `a` and `b` by `(uri, localName)`,\nignoring `prefix`.\n\n",
+     "page": "sig/XML_NAME.md#val-compareexpanded"
+    },
+    {
+     "kind": "val",
+     "name": "qualifiedName",
+     "spec": "val qualifiedName : qname -> string",
+     "doc": "`qualifiedName q` is `\"prefix:localName\"` when `prefix = SOME p`, or\n`localName` when `prefix = NONE`.\n\n**Example** `qualifiedName {uri = SOME \"u\", localName = \"rect\", prefix = SOME \"svg\"} = \"svg:rect\"`\n\n",
+     "page": "sig/XML_NAME.md#val-qualifiedname"
+    }
+   ]
+  },
+  "XML_POS": {
+   "doc": "Source positions, spans and structured diagnostics for XML parsing,\nvalidation and serialization.\n\nByte offsets use `IntInf.int` so streaming multi-gigabyte documents works\nwithout overflow even on 31-bit SML hosts. Line and column numbers are\n1-based, with columns counted in Unicode scalar values.\n\n",
+   "page": "sig/XML_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = {byteOffset : IntInf.int, line : int, column : int}",
+     "doc": "A point in an XML input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "page": "sig/XML_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "doc": "A source range between `startPos` and `endPos`, optionally tagged with\nan entity or file name.\n\n",
+     "page": "sig/XML_POS.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_category",
+     "spec": "datatype error_category =\n    Lexical\n  | WellFormedness\n  | Namespace\n  | Validity\n  | Encoding\n  | Normalization\n  | Limit\n  | ExternalEntity\n  | Serialization",
+     "doc": "Classification of an XML error.\n\n",
+     "page": "sig/XML_POS.md#type-error_category"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  entityStack : string list\n}",
+     "doc": "A structured XML error carrying category, short machine code, human\nmessage, source span and active entity expansion stack.\n\n",
+     "page": "sig/XML_POS.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "XmlError",
+     "spec": "exception XmlError of error",
+     "doc": "Raised by XML parsers, validators, combinators and serializers.\n\n",
+     "page": "sig/XML_POS.md#exn-xmlerror"
+    },
+    {
+     "kind": "val",
+     "name": "start",
+     "spec": "val start : pos",
+     "doc": "The initial position at byte offset 0, line 1, column 1.\n\n**Example** `#line start = 1 andalso #column start = 1`\n\n",
+     "page": "sig/XML_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "formatPos",
+     "spec": "val formatPos : pos -> string",
+     "doc": "`formatPos p` formats `p` as `\"line:column\"`.\n\n**Example** `formatPos start = \"1:1\"`\n\n",
+     "page": "sig/XML_POS.md#val-formatpos"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error -> string",
+     "doc": "`formatError e` formats `e` as a single human-readable diagnostic line.\n\n**Example** `formatError {category = WellFormedness, code = \"WFC\", message = \"bad\", span = {source = SOME \"a.xml\", startPos = start, endPos = start}, entityStack = []} = \"a.xml:1:1: [WellFormedness/WFC] bad\"`\n\n",
+     "page": "sig/XML_POS.md#val-formaterror"
+    }
+   ]
+  },
+  "XML_STREAM": {
+   "doc": "Streaming XML 1.0 (Fifth Edition) and XML 1.1 (Second Edition) pull\nreader, pure incremental push decoder and symmetric streaming writer.\n\nEvents follow the XML Infoset in document order with bounded memory\nproportional to element nesting depth plus DTD size. Character runs are\nemitted as bounded UTF-8 chunks unless `XmlConfig.withCoalesceText true`\nis set.\n\n",
+   "page": "sig/XML_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ns_decl",
+     "spec": "type ns_decl = {prefix : string option, uri : string}",
+     "doc": "A namespace declaration (`xmlns=\"uri\"` or `xmlns:p=\"uri\"`).\n`prefix = NONE` denotes the default namespace declaration.\n\n",
+     "page": "sig/XML_STREAM.md#type-ns_decl"
+    },
+    {
+     "kind": "type",
+     "name": "raw_attr",
+     "spec": "type raw_attr = {\n  name : XmlName.qname,\n  value : string,\n  attrType : XmlDtd.attr_type,\n  specified : bool\n}",
+     "doc": "An attribute reported on a `StartElement` event, excluding `xmlns`\nnamespace declarations (which appear in `namespaces`).\n\n",
+     "page": "sig/XML_STREAM.md#type-raw_attr"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    XmlDecl of {\n      version : XmlName.version,\n      encoding : string option,\n      standalone : bool option\n    }\n  | Doctype of {\n      name : string,\n      publicId : string option,\n      systemId : string option,\n      dtd : XmlDtd.dtd\n    }\n  | StartElement of {\n      name : XmlName.qname,\n      namespaces : ns_decl list,\n      attributes : raw_attr list,\n      empty : bool\n    }\n  | EndElement of XmlName.qname\n  | Characters of {text : string, ignorable : bool, cdata : bool}\n  | Comment of string\n  | PI of {target : string, data : string}\n  | UnexpandedEntity of string",
+     "doc": "An XML stream event emitted in depth-first document order.\n\n",
+     "page": "sig/XML_STREAM.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Stateful pull reader over an XML source.\n\n",
+     "page": "sig/XML_STREAM.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : XmlConfig.config -> string -> reader",
+     "doc": "`fromString cfg s` opens a pull reader over UTF-8 string `s`.\n\n**Example** `case next (fromString XmlConfig.default \"<a/>\") of SOME (StartElement {name, empty = true, ...}, _) => #localName name = \"a\" | _ => false`\n\n",
+     "page": "sig/XML_STREAM.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromSubstring",
+     "spec": "val fromSubstring : XmlConfig.config -> Substring.substring -> reader",
+     "doc": "`fromSubstring cfg ss` opens a pull reader over UTF-8 substring `ss`.\n\n",
+     "page": "sig/XML_STREAM.md#val-fromsubstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : XmlConfig.config -> Word8Vector.vector -> reader",
+     "doc": "`fromBytes cfg bv` opens a pull reader over raw bytes `bv`, running\nXML Appendix F encoding autodetection unless `cfg` fixes an encoding.\n\n",
+     "page": "sig/XML_STREAM.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBinStream",
+     "spec": "val fromBinStream : XmlConfig.config -> BinIO.instream -> reader",
+     "doc": "`fromBinStream cfg ins` opens a bounded-memory pull reader over binary\nstream `ins`.\n\n",
+     "page": "sig/XML_STREAM.md#val-frombinstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromTextStream",
+     "spec": "val fromTextStream : XmlConfig.config -> TextIO.instream -> reader",
+     "doc": "`fromTextStream cfg ins` opens a bounded-memory pull reader over UTF-8\ntext stream `ins`.\n\n",
+     "page": "sig/XML_STREAM.md#val-fromtextstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunks",
+     "spec": "val fromChunks : XmlConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader",
+     "doc": "`fromChunks cfg refill` opens a pull reader pulling byte slices from\n`refill ()` until it returns `NONE`.\n\n",
+     "page": "sig/XML_STREAM.md#val-fromchunks"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> (event * XmlPos.span) option",
+     "doc": "`next r` returns the next `(event, span)` from `r`, or `NONE` at end\nof document.\n\nRaises `XmlPos.XmlError` on any well-formedness, namespace, validity,\nencoding, normalization or resource-limit violation.\n\n",
+     "page": "sig/XML_STREAM.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (event * XmlPos.span * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds `f (ev, span, acc)` over every event of `r`.\n\n**Example** `fold (fn (StartElement _, _, n) => n + 1 | (_, _, n) => n) 0 (fromString XmlConfig.default \"<a><b/><c/></a>\") = 3`\n\n",
+     "page": "sig/XML_STREAM.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : (event * XmlPos.span -> unit) -> reader -> unit",
+     "doc": "`app f r` applies `f (ev, span)` to every event of `r` in order.\n\n",
+     "page": "sig/XML_STREAM.md#val-app"
+    },
+    {
+     "kind": "type",
+     "name": "push_decoder",
+     "spec": "type push_decoder",
+     "doc": "Pure immutable incremental XML push decoder.\n\n",
+     "page": "sig/XML_STREAM.md#type-push_decoder"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoder",
+     "spec": "val pushDecoder : XmlConfig.config -> push_decoder",
+     "doc": "`pushDecoder cfg` creates an initial push decoder configured by `cfg`.\n\n",
+     "page": "sig/XML_STREAM.md#val-pushdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> (event * XmlPos.span) list * push_decoder",
+     "doc": "`feed (d, chunk)` advances `d` by raw byte slice `chunk`, returning all\ncomplete `(event, span)` pairs produced so far and the updated decoder.\n\n",
+     "page": "sig/XML_STREAM.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "finishPush",
+     "spec": "val finishPush : push_decoder -> (event * XmlPos.span) list",
+     "doc": "`finishPush d` signals end of input and returns any remaining events,\nraising `XmlPos.XmlError` if the document is incomplete or invalid.\n\n",
+     "page": "sig/XML_STREAM.md#val-finishpush"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Stateful streaming XML writer checking tag balance and well-formedness.\n\n",
+     "page": "sig/XML_STREAM.md#type-writer"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  version : XmlName.version,\n  writeXmlDecl : bool,\n  encoding : Encoding.scheme,\n  emptyElementSyntax : bool\n}",
+     "doc": "Options controlling `XmlStream.writer` output.\n\n",
+     "page": "sig/XML_STREAM.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default writer options: XML 1.0, UTF-8, no XML declaration, `<e/>` empty\nelements.\n\n",
+     "page": "sig/XML_STREAM.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "writerToSink",
+     "spec": "val writerToSink : write_options -> (string -> unit) -> writer",
+     "doc": "`writerToSink opts emit` creates a streaming writer passing UTF-8\nfragments to `emit`.\n\n",
+     "page": "sig/XML_STREAM.md#val-writertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writerToTextStream",
+     "spec": "val writerToTextStream : write_options -> TextIO.outstream -> writer",
+     "doc": "`writerToTextStream opts outs` creates a streaming writer writing UTF-8\nto `outs`.\n\n",
+     "page": "sig/XML_STREAM.md#val-writertotextstream"
+    },
+    {
+     "kind": "val",
+     "name": "writerToBinStream",
+     "spec": "val writerToBinStream : write_options -> BinIO.outstream -> writer",
+     "doc": "`writerToBinStream opts outs` creates a streaming writer encoding output\nwith `#encoding opts` and writing bytes to `outs`.\n\n",
+     "page": "sig/XML_STREAM.md#val-writertobinstream"
+    },
+    {
+     "kind": "val",
+     "name": "writeEvent",
+     "spec": "val writeEvent : writer * event -> unit",
+     "doc": "`writeEvent (w, ev)` emits `ev` to `w`, validating well-formedness and\nescaping character data and attribute values losslessly.\n\nRaises `XmlPos.XmlError` (`Serialization`) on unbalanced tags, invalid\nnames or illegal character sequences.\n\n",
+     "page": "sig/XML_STREAM.md#val-writeevent"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` flushes any buffered output and verifies that a root\nelement was written and every opened element was closed.\n\n",
+     "page": "sig/XML_STREAM.md#val-finishwriter"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Xml": "XML",
+  "XmlBuild": "XML_BUILD",
+  "XmlConfig": "XML_CONFIG",
+  "XmlCursor": "XML_CURSOR",
+  "XmlDtd": "XML_DTD",
+  "XmlName": "XML_NAME",
+  "XmlPos": "XML_POS",
+  "XmlStream": "XML_STREAM"
+ }
+}

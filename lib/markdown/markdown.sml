@@ -94,17 +94,7 @@ struct
 
   (* ------------------------------------------------------------ entities *)
 
-  fun named name =
-    let
-      val t = MarkdownEntities.table
-      fun go (lo, hi) =
-        if lo >= hi then NONE
-        else
-          let val mid = (lo + hi) div 2 val (n, v) = Vector.sub (t, mid)
-          in case String.compare (name, n) of EQUAL => SOME v | LESS => go (lo, mid) | GREATER => go (mid + 1, hi) end
-    in
-      go (0, Vector.length t)
-    end
+  fun named name = Entities.lookup name
 
   fun utf8 c = Utf8.encode (if c = 0 orelse not (Utf8.isScalar c) then 0xFFFD else c)
 
