@@ -30,8 +30,10 @@ bin/rhc --typecheck-only Main.hs   # check it, and run nothing
 A program is a file and the modules it imports. A module `M` is the file
 `M.hs`, or `M.lhs`, a literate file, beside the first file given; failing
 that, the library's module `M`. The first file's module is the program's,
-which must be `Main` and export `main`, of a type `IO t` (5). A cycle of
-modules is allowed and compiled as one unit (5.7 leaves it to the
+which must be `Main` and export `main`, of a type `IO t` (5), or of one
+with an instance `IO t`, `forall a. a` or `Monad m => m ()`, which runs
+at that instance, its context's dictionaries made there, as GHC's does. A
+cycle of modules is allowed and compiled as one unit (5.7 leaves it to the
 implementation; D30).
 
 `bin/rhc` is a script that runs `bin/rhc.rbc` on `bin/runevm` and gives it

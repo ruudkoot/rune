@@ -2279,7 +2279,10 @@ struct
                                    "of its own module (D30; --cycle-default=scc closes it at the end of the cycle)"))
               (List.rev (!crossFixings))
         | PerGroup => ()
-      (* main has the type IO t (5) *)
+      (* main has the type IO t (5); a main with a context is used at it
+         as a variable is, its context solved there (and what is left
+         defaulted), and the use recorded at the node "main" for the
+         desugarer *)
       val () =
         List.app
           (fn {id, ...} =>
@@ -2288,11 +2291,36 @@ struct
                case M.find (!unitValues, Mo.key {space = Mo.Value, home = id, name = "main"}) of
                  SOME b =>
                    let
-                     val t = case b of Poly s => #3 (T.instantiate (s, 0, id)) | Mono t => t | Rec (t, _) => t
+                     val (t, cells) =
+                       case b of
+                         Poly (s as {ctx = _ :: _, ...}) =>
+                           let
+                             (* where main is bound, which a default is made at *)
+                             fun isMain (A.Name (_, {name, ...})) = name = "main"
+                             val span =
+                               case List.find (fn (h, A.D (_, A.DPat (A.P (_, A.PVar n), _))) => h = id andalso isMain n
+                                                | (h, A.D (_, A.DFun (A.F (_, A.FPrefix (n, _)), _))) => h = id andalso isMain n
+                                                | _ => false) decls of
+                                 SOME (_, A.D ({span, ...}, _)) => span
+                               | NONE => HsSource.noSpan
+                             val (tys, preds, t) = T.instantiate (s, 0, id)
+                             val cells = List.map (fn p => let val c = ref Pending
+                                                           in wanted := {pred = p, cell = c, span = span, home = id,
+                                                                         origin = "`main` at its type `IO t` (5)", binding = ""} :: !wanted;
+                                                              c end) preds
+                           in
+                             record ("main", HsSource.noSpan, fn () => E.Use {tys = List.map T.zonk tys, dicts = List.map finalCell cells});
+                             (t, cells)
+                           end
+                       | Poly s => (#3 (T.instantiate (s, 0, id)), [])
+                       | Mono t => (t, [])
+                       | Rec (t, _) => (t, [])
                    in
-                     T.unify (fn _ => ()) (t, T.TAp (preludeTy "IO", T.newMeta (0, id)))
-                     handle T.Mismatch _ => err (HsSource.noSpan, "`main` has the type `" ^ T.show (T.zonk t) ^
-                                                                  "`, where a program's main is of type `IO t` (5)")
+                     (T.unify (fn _ => ()) (t, T.TAp (preludeTy "IO", T.newMeta (0, id)))
+                      handle T.Mismatch _ => err (HsSource.noSpan, "`main` has the type `" ^ T.show (T.zonk t) ^
+                                                                   "`, where a program's main is of type `IO t` (5)"));
+                     if null cells then ()
+                     else (defaultAll (solve (!wanted), ", in main's context at its type IO t (5)"); wanted := [])
                    end
                | NONE => ())
           unit

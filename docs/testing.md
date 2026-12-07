@@ -1493,7 +1493,13 @@ the other takes compiles that other, which takes it from there; and without
 it again the other's first entry is taken. `hs/units/abi` holds an
 interface's ABI facts (H9): a newtype its unit makes a box, which a unit
 that gives it all its arguments takes as a box too, and a value of one unit
-named as a constructor of another, taken as the value. `hs/units/warm-whole`
+named as a constructor of another, taken as the value. `hs/units/main-poly`
+compiles Mains whose main's type has `IO t` as an instance (5), a unit at
+a time into a store of its own, again with Main taken from it, and whole,
+each program as GHC runs it: main `undefined` with no signature, of type
+`forall a. a`, and of type `m ()`, each failing as `undefined` does; and
+main with a context, a class's instance at IO that prints, and a `Num`
+defaulted. `hs/units/warm-whole`
 is `hs/units/warm` with `--link=whole`, the roadmap's C (*rhc's units* in
 [units.md](units.md)): each unit is checked or taken, its Core kept, and the
 link joins the units' Core, keeps what `main` reaches and compiles it whole

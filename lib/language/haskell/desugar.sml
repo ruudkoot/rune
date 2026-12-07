@@ -1754,6 +1754,11 @@ struct
 
       (* ---- main ---- *)
 
+      (* main at its type IO t (5): with a context, at the types and
+         dictionaries of its use the checker recorded at the node "main";
+         without one, a type variable of main's own type that stands for
+         the whole, as `undefined`'s does, at IO (), one that stands for
+         IO, `m ()`, at IO, and every other at () *)
       fun mainOf main =
         let val mainName = V.coreName main
         in
@@ -1761,15 +1766,37 @@ struct
             SOME mt =>
               let
                 val (ks, mbody) = peel mt
-                val inst = List.map (fn _ => C.unitTy) ks
-                val io = C.instantiate (mt, inst)
+                val vars = List.map #1 ks
+                val units = List.map (fn v => (v, C.unitTy)) vars
+                val target =
+                  case Core.stripEval mbody of
+                    Core.TApp (_, a) => Core.TApp (Core.TCon "IO", Core.substTy (units, a))
+                  | _ => Core.TApp (Core.TCon "IO", C.unitTy)
+                val (tys, dicts) =
+                  case List.find (fn E.Use _ => true | _ => false) (V.records ("main", HsSource.noSpan)) of
+                    SOME (E.Use {tys, dicts}) => (SOME tys, dicts)
+                  | _ => (NONE, [])
+                val inst =
+                  case tys of
+                    SOME tys => List.map (V.ty V.empty) tys
+                  | NONE =>
+                      case V.matchType (mbody, vars, target) of
+                        SOME inst => inst
+                      | NONE => List.map (fn _ => C.unitTy) ks
+                (* the type past the dictionaries' arrows *)
+                fun past (t, []) = t
+                  | past (t, _ :: ds) = case Core.stripEval t of Core.TFun (_, r) => past (r, ds) | t' => t'
+                val io = past (C.instantiate (mt, inst), dicts)
                 val t = case io of Core.TApp (Core.TCon "IO", t) => t | _ => bug ("main is of type " ^ CoreText.showTy mbody)
                 val rep = Core.TFun (world, Core.TUTuple [world, t])
                 val w = C.fresh "w"
               in
                 value ("main", rep,
                        fn () => C.lam ([Core.ValBinder (w, world)],
-                                       C.app (C.cast (C.app (C.var (mainName, mt), List.map Core.TyArg inst), rep),
+                                       C.app (C.cast (case tys of
+                                                        SOME tys => V.instantiate V.empty (C.var (mainName, mt), tys, dicts)
+                                                      | NONE => C.app (C.var (mainName, mt), List.map Core.TyArg inst),
+                                                      rep),
                                               [Core.ValArg (Core.Var w)])))
               end
           | NONE => bug "the program has no main"
