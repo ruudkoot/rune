@@ -171,7 +171,8 @@ struct
     | NONE => (if #file span = "" then file else #file span) ^ ": error: " ^ msg
 
   (* A program: its diagnostics, the library's aside, in the order of
-     its groups and, in a file, of the source. *)
+     its groups and, in a file, of the source; a check or a compile stops
+     at the library's (RhcDriver.libraryErrors). *)
   fun program (mode, files, rest) =
     let
       (* the checker runs but for the views of names and of HsLint, which
@@ -250,6 +251,10 @@ struct
       | DumpIface => (report (); RhcIface.dumpIface (g, check); OS.Process.success)
       | DumpUsages => (report (); RhcIface.dumpUsages (g, check); OS.Process.success)
       | _ =>
+          (* a library that does not compile stops a check or a compile whole
+             or by interface too, as a unit's (RhcDriver.libraryErrors, M12c) *)
+          (RhcDriver.libraryErrors (List.map (fn (n : RhcGraph.node) => (#file n, #id n)) (List.concat (#groups g)),
+                                    #diags g @ #diags r);
           if not (null diags) then (report (); OS.Process.failure)
           else if (case mode of DumpHsLint _ => true | _ => false) then
             RhcLint.dump (g, r, mode = DumpHsLint true)
@@ -278,7 +283,7 @@ struct
                                                else raise Error.Bug "rhc's strings' form is not the one its units are of"
                                    | NONE => RhcDesugar.program (g, r, strings'),
                                   case front of SOME f => #memo f | NONE => NONE)
-                      before finish ())
+                      before finish ()))
     end
     handle HsSource.Error (span, msg) => (eprint (message (hd files, span, msg) ^ "\n"); OS.Process.failure)
          | RhcDriver.Failed msg => (eprint ("rhc: error: " ^ msg ^ "\n"); OS.Process.failure)
@@ -321,7 +326,7 @@ struct
      `--lint[=N]` sets the level of the checks, as for Core (HsLint runs
      at 2). The compiler's own options that a compile of a file may have,
      `-o` and its file, `--target=`, `-O`, `--thunks=`, `--dump-after=`,
-     `--pass-stats`, `--strings=`, `--steps=`, `--depth=`, `--match=`,
+     `--pass-stats[=count]`, `--strings=`, `--steps=`, `--depth=`, `--match=`,
      `--desugar-only`, `--desugar-units` and `--canonical-core`, are taken
      and given to `compile`. *)
   fun command (args : string list) : (unit -> OS.Process.status) option =
@@ -362,6 +367,7 @@ struct
               isSource a orelse isSome (modeOf a) orelse a = "--no-spans" orelse a = "--typecheck-only"
               orelse String.isPrefix "--target=" a orelse String.isPrefix "-O" a
               orelse String.isPrefix "--thunks=" a orelse String.isPrefix "--dump-after=" a orelse a = "--pass-stats"
+              orelse a = "--pass-stats=count"
               orelse String.isPrefix "--strings=" a orelse String.isPrefix "--steps=" a orelse String.isPrefix "--depth=" a
               orelse a = "--selectors=generalised" orelse a = "--selectors=monomorphic"
               orelse a = "--selector-shapes=on" orelse a = "--selector-shapes=off"

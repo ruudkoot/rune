@@ -31,14 +31,15 @@
    the guard's own machinery, held to work; and the two programs of tags
    past 65,535 (defect 1, D10).
 
-   rhc's shapes (big-adts M11: E5's fn, case, record and decl deriving Eq,
-   `rune-generate adt SHAPE N live --lang haskell`) are held on the stages
-   rhc shares with rune, from Mid on: rhc's front end, which is the
-   haskell2010 campaign's, gives its Mid (--dump-after=coretomid), and rune
-   compiles that Mid with --pass-stats=count, which runs the same passes
-   on it as rhc does, at -O1 and at -O2. They are compiled at 500 and
-   2,000, since rhc's front end takes minutes at 8,000; fn and case at -O2
-   at 5,000 and 20,000, where rhc's inline cap acts on them (sizes). *)
+   rhc's shapes (big-adts M11: E5's fn, case, record and decl deriving Eq;
+   the haskell2010 roadmap's M31: ofint, pair, list and decl deriving Ix,
+   Read and Show; `rune-generate adt SHAPE N live --lang haskell`) are
+   compiled by rhc, counted by its own --pass-stats=count, and held at -O1
+   on every stage, its front end's from the first (startup: reading,
+   checking, deriving; desugar, CoreLint's check, coretomid), and at -O2 on
+   the stages it shares with rune, from Mid on (hsHeld). They are compiled
+   at 500 and 2,000; fn and case at -O2 at 5,000 and 20,000, where rhc's
+   inline cap acts on them (sizes). *)
 structure Scale =
 struct
   open Sh
@@ -48,11 +49,23 @@ struct
 
   (* rhc's shapes, each the generator's shape and options for it, and its
      paths: rhc's levels *)
-  val hsShapes = [("hs-fn", ["fn"]), ("hs-case", ["case"]), ("hs-record", ["record"]), ("hs-eq", ["decl", "--deriving", "Eq"])]
+  val hsShapes = [("hs-fn", ["fn"]), ("hs-case", ["case"]), ("hs-record", ["record"]), ("hs-eq", ["decl", "--deriving", "Eq"]),
+                  ("hs-ofint", ["ofint"]), ("hs-pair", ["pair"]), ("hs-list", ["list"]),
+                  ("hs-ix", ["decl", "--deriving", "Ix"]), ("hs-read", ["decl", "--deriving", "Read"]),
+                  ("hs-show", ["decl", "--deriving", "Show"])]
   fun isHs shape = List.exists (fn (s, _) => s = shape) hsShapes
   val hsPaths = [("O1", "-O1"), ("O2", "-O2")]
   fun hsLevel path =
     case List.find (fn (p, _) => p = path) hsPaths of SOME (_, l) => l | NONE => raise Fail ("scale: no rhc path " ^ path)
+  (* a stage of rhc's held on a path: at -O1 all; at -O2 those from Mid on,
+     not the front end's (its stages, Core's passes and their checks, and
+     the whole), whose Core passes are quadratic still: the Core
+     simplifier's merge of the cases a match leaves, and core-cheap *)
+  fun hsHeld (path, name) =
+    path <> "O2"
+    orelse not (List.exists (fn s => s = name) ["startup", "desugar", "coretomid", "total"]
+                orelse String.isPrefix "core-" name orelse String.isPrefix "check:core" name
+                orelse name = "check:desugar" orelse name = "check:read")
 
   (* how a path compiles: rune with these options, the REPL, the oracle *)
   datatype way = Compile of string list | Repl | Lsp
@@ -156,6 +169,18 @@ struct
       | "sparse" => i (2 * k5)
       | "mixed" => i (2 * (1 + last))
       | "wildfirst" => i (2 * (1 + last))
+      (* rhc's: the declaration's then prints what main applies to the
+         last constructor *)
+      | "hs-fn" => "C" ^ i last ^ "C" ^ i last
+      | "hs-case" => "C" ^ i last ^ "C" ^ i last
+      | "hs-ofint" => "C" ^ i last ^ "C" ^ i last
+      | "hs-record" => "3"
+      | "hs-pair" => "False"
+      | "hs-list" => i n
+      | "hs-eq" => "decl ok True"
+      | "hs-ix" => "decl ok " ^ i last
+      | "hs-read" => "decl ok read ok"
+      | "hs-show" => "decl ok C" ^ i last
       | _ => raise Fail ("scale: no shape " ^ shape)
     end
   (* and run with arguments, as in the REPL, whose arguments the program
@@ -275,20 +300,15 @@ struct
                     ^ " (" ^ stem ^ ".err)")
     in
       if isHs shape then
-        (* rhc's Mid, then rune's compile of it, counted *)
+        (* rhc's compile, counted, as bin/rhc runs it: with its library's
+           snapshot where it is built *)
         let
-          val level = hsLevel path
-          val mid = stem ^ ".mid"
-          val status = execEnv envf {cmd = ["bin/rhc", level, "--no-store", "--dump-after=coretomid", "-o", stem ^ ".rhc.rbc", prog],
-                                     dir = NONE, stdin = "", stdout = mid, stderr = stem ^ ".rhc.err", timeout = limit}
-          val () = if status <> 0 then raise Stop (shape ^ " at " ^ Int.toString n ^ " on " ^ path ^ ": rhc"
-                                                   ^ (if status = 124 then " timed out" else " exited " ^ Int.toString status)
-                                                   ^ ": " ^ firstLine (stem ^ ".rhc.err"))
-                   else ()
-          val status = run ([vm, "--count", "--heap-limit", heapLimit, "bin/rune.rbc", "--lib", "lib", "--pass-stats=count", level,
-                             "--read-mid", mid, "-o", stem ^ ".rbc"], limit)
+          val snapshot = if isDir "bin/rhc.layer" then ["--snapshot", "bin/rhc.layer"] else []
+          val status = run ([vm, "--count", "--heap-limit", heapLimit, "bin/rhc.rbc", "--share", "share/rhc"] @ snapshot
+                            @ [hsLevel path, "--no-store", "--pass-stats=count", "-o", stem ^ ".rbc", prog], limit)
         in
-          if status <> 0 then failed ("the compile of rhc's Mid", status) else (stagesOf (stem ^ ".err"), SOME (stem ^ ".rbc"))
+          if status <> 0 then failed ("rhc's compile", status)
+          else (List.filter (fn (name, _) => hsHeld (path, name)) (stagesOf (stem ^ ".err")), SOME (stem ^ ".rbc"))
         end
       else
       case wayOf path of
@@ -439,26 +459,6 @@ struct
 
   (* SHAPE at 50 on every path: it compiles, and what it makes runs and
      prints what it should *)
-  (* an rhc shape's: rune's bytecode of rhc's Mid prints what rhc's own
-     bytecode prints, and something *)
-  fun hsRuns {dir, path, n} =
-    let
-      val stem = dir ^ "/" ^ path ^ "-" ^ Int.toString n
-      fun one rbc =
-        (exec {cmd = [vm, "--heap-limit", heapLimit, rbc], dir = NONE, stdin = "", stdout = rbc ^ ".out",
-               stderr = rbc ^ ".stderr", timeout = 600},
-         read (rbc ^ ".out"))
-      val (s1, o1) = one (stem ^ ".rhc.rbc")
-      val (s2, o2) = one (stem ^ ".rbc")
-    in
-      if s1 <> 0 orelse s2 <> 0 then
-        raise Stop (stem ^ ": rhc's program exited " ^ Int.toString s1 ^ ", rune's of its Mid " ^ Int.toString s2)
-      else if o1 = "" orelse o1 <> o2 then
-        raise Stop (stem ^ ": rune's program of rhc's Mid printed " ^ firstLine (stem ^ ".rbc.out") ^ ", rhc's "
-                    ^ firstLine (stem ^ ".rhc.rbc.out"))
-      else ()
-    end
-
   fun smoke shape =
     let
       val dir = run ^ "/scale/" ^ shape ^ "-smoke"
@@ -467,8 +467,7 @@ struct
         let val (stages, rbc) = measure {dir = dir, shape = shape, path = path, n = tiny, stack = NONE, limit = 600}
         in
           if null stages then fail (shape ^ " on " ^ path ^ ": no stage counted") else ();
-          if isHs shape then hsRuns {dir = dir, path = path, n = tiny}
-          else case rbc of SOME f => runs {dir = dir, shape = shape, n = tiny, rbc = f, stack = NONE} | NONE => ()
+          case rbc of SOME f => runs {dir = dir, shape = shape, n = tiny, rbc = f, stack = NONE} | NONE => ()
         end
         handle Stop msg => fail msg
     in

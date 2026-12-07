@@ -76,11 +76,13 @@ struct
                   check = Pass.checkAt ("read", 3) roundTrip, size = List.length} read ()
     end
 
-  (* CoreLint on what was read, a check of the input's, unless --lint=off *)
+  (* CoreLint on what was read, a check of the input's, unless --lint=off:
+     a check of its own, `corelint`, which --pass-stats counts *)
   fun lint (files : string list, p : Core.program) =
-    if not (Pass.linting' 0) then ()
-    else CoreLint.check p
-         handle CoreLint.Error msg => (eprint (String.concatWith ", " files ^ ": error: " ^ msg ^ "\n"); raise Failed)
+    Pass.checkAt ("corelint", 0)
+      (fn p => CoreLint.check p
+               handle CoreLint.Error msg => (eprint (String.concatWith ", " files ^ ": error: " ^ msg ^ "\n"); raise Failed))
+      p
 
   (* `-- ARG...`: what follows is the program's own, its arguments where rhc
      interprets it (getArgs: command_arg_count and command_arg), as runevm
@@ -366,7 +368,8 @@ struct
   fun memoFits (args : string list) : bool =
     null (!Pass.dumpAfter)
     andalso not (List.exists (fn a => List.exists (fn b => a = b) ["--desugar-only", "--desugar-units", "--canonical-core",
-                                                                    "--pass-stats", "--simplify-stats", "--no-cheap-eagerness"]
+                                                                    "--pass-stats", "--pass-stats=count", "--simplify-stats",
+                                                                    "--no-cheap-eagerness"]
                                       orelse List.exists (fn p => String.isPrefix p a) ["--eta=", "--fuel=", "--fault=", "--strictness="])
                    args)
 

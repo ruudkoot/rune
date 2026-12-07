@@ -68,7 +68,9 @@ struct
 
   fun collect ds =
     let
-      fun go ([], acc) = List.rev acc
+      (* a function's clauses kept last first, and put in order at the end *)
+      fun go ([], acc) =
+            List.rev (List.map (fn FunB {name, clauses} => FunB {name = name, clauses = List.rev clauses} | b => b) acc)
         | go (A.D (_, x) :: rest, acc) =
             case x of
               A.DFun (f, r) =>
@@ -76,7 +78,7 @@ struct
                 in
                   case acc of
                     FunB {name, clauses} :: more =>
-                      if V.valueKey name = V.valueKey n then go (rest, FunB {name = name, clauses = clauses @ [(f, r)]} :: more)
+                      if V.valueKey name = V.valueKey n then go (rest, FunB {name = name, clauses = (f, r) :: clauses} :: more)
                       else go (rest, FunB {name = n, clauses = [(f, r)]} :: acc)
                   | _ => go (rest, FunB {name = n, clauses = [(f, r)]} :: acc)
                 end

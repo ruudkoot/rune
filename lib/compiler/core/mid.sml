@@ -96,6 +96,23 @@ struct
       [(_, t)] => Ty.arrow (t, result)
     | _ => Ty.arrow (Ty.tuple (List.map #2 params), result)
 
+  (* What a pass puts in the place of a use of a variable at types ts,
+     where the variable is bound to the atom a (a Let of an atom, a
+     parameter given an argument): a, at those types after its own. A
+     variable is used at types only where its binder abstracts over some,
+     which one a pass replaces does not but through its type, a forall
+     (rank-N types: D37 (b) of the haskell2010 roadmap): a is then a
+     polymorphic value, a variable or a global at fewer types than it
+     abstracts over, and the use's types are the rest. *)
+  fun instAtom (a : atom, ts : Ty.ty list) : atom =
+    case (ts, a) of
+      ([], _) => a
+    | (_, Var (x, us)) => Var (x, us @ ts)
+    | (_, Global (g, us)) => Global (g, us @ ts)
+    | (_, Const _) => Error.bug "Mid.instAtom: a constant given types"
+    | (_, Con0 _) => Error.bug "Mid.instAtom: a constructor given types"
+    | (_, Unit) => Error.bug "Mid.instAtom: () given types"
+
   (* ---- the parts of a step and of an expression ---- *)
 
   (* What follows names every form of a step and of an expression, with no

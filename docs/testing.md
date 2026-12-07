@@ -953,7 +953,12 @@ holds of (ruling 57), caught by `ExitZeroCaught` and uncaught by
 (ruling 62), on both; and `bottomwrite`, `BottomWrite.hs` writing `"abc"` and
 then a bottom by `writeFile`, `appendFile` and `hPutStr` under each buffering
 mode: it ends with the bottom's error, and the file holds exactly `"abc"`
-(after what `appendFile`'s held), on both.
+(after what `appendFile`'s held), on both; and `unresolved` (the haskell2010
+roadmap's M12c), `Unresolved.hs`, over `List`, against a copy of
+`share/rhc` that rhc reads itself: as it is it checks, and with
+`haskell98/Maybe.hs` gone, or a variable nothing defines added to it, a
+check and a compile stop with status 1, naming the library, its directories,
+the module at fault and its line (`docs/rhc.md`, *Diagnostics*).
 
 **rhc's library of Haskell 2010** (`share/rhc/haskell2010`, the haskell2010
 roadmap's M12 and M13: the code the 2010 Report prints, the Prelude's four
@@ -1918,19 +1923,23 @@ an N log N one 4.73, a quadratic one 7 to 16. A stage of less than a
 million instructions and bytes at 8,000 is not held.
 
 rhc's shapes (`hs-fn`, `hs-case`, `hs-record` and `hs-eq`: E5's `fn`,
-`case`, `record` and `decl` deriving `Eq`, from `bin/rune-generate adt
-SHAPE N live --lang haskell`) are held on the stages rhc shares with rune,
-from Mid on ([plans/performance/big-adts.md](plans/performance/big-adts.md),
-M11): rhc's front end, which the haskell2010 campaign owns, gives the
-program's Mid (`rhc --dump-after=coretomid`), and `rune --read-mid
---pass-stats=count` compiles it with the same passes at the same level,
-on the paths `O1` and `O2`, at 500 and 2,000, since rhc's front end takes
-minutes at 8,000 on -O1; `hs-fn` and `hs-case` on `O2` at 5,000 and
-20,000, where rhc's own Core simplifier stops inlining past its cap
-(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`) and the
+`case`, `record` and `decl` deriving `Eq`; and `hs-ofint`, `hs-pair`,
+`hs-list`, and `decl` deriving `Ix`, `Read` and `Show` as `hs-ix`,
+`hs-read` and `hs-show`; from `bin/rune-generate adt SHAPE N live --lang
+haskell`) are compiled by rhc, with its library's snapshot, and counted
+by its own `--pass-stats=count` ([rhc.md](rhc.md)), on the paths `O1` and
+`O2`, at 500 and 2,000; `hs-fn` and `hs-case` on `O2` at 5,000 and 20,000
+([plans/performance/big-adts.md](plans/performance/big-adts.md), M11, and
+the haskell2010 roadmap's M31). On `O1` every stage is held, rhc's front
+end's from the first (`startup`, which reads, checks and derives;
+`desugar`; CoreLint's check; `coretomid`) and those it shares with rune
+from Mid on; on `O2` the shared stages alone, since the front end's Core
+passes there (the Core simplifier's merge of the cases a match leaves, and
+`core-cheap`) still grow faster than linearly. On `O2`, `hs-fn` and
+`hs-case` at 20,000 are past rhc's own Core simplifier's cap on inlining
+(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`), so the
 shared Simplify grows by 9.6, listed until the haskell2010 campaign takes
-the cap's term out. Their smoke compiles each at 50 and holds rune's
-bytecode of the Mid to printing what rhc's own bytecode prints.
+the cap's term out. Their smoke compiles each at 50, and runs it.
 
 `tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
 path, stage and the milestone of the roadmap that fixes it -- and, as the
