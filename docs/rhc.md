@@ -249,9 +249,18 @@ took on standard error. `RHC_STORE` names the store a program's units are
 kept in, in place of `.rhc`; empty, none (above).
 
 **The Core simplifier.** At `-O0` and `-O1` the Core is the desugaring's,
-the Report's translation taken literally. At `-O2` five passes rewrite it
+the Report's translation taken literally but in one thing: a run of
+clauses whose first patterns are each another constructor applied to
+variables is one case, which forces what the clauses would (the
+haskell2010 roadmap's D42). At every level an enumeration's derived
+`Eq`, `Ord`, `Enum` and `Ix` go by its constructors' tags (Core's
+`con_tag` and `tag_con`), each method of one size whatever the number
+of constructors, as GHC derives them (D42 too). At `-O2`
+five passes rewrite it
 before Core to Mid (M23; [ir.md](ir.md), *Above Mid*): `core-simplify`
-(inlining, case of a known constructor, case of case, let floating, and
+(inlining, at most 400 bodies into a declaration in a round, or one for
+every four nodes it had when the simplifier first met it where that is
+more, D42; case of a known constructor, case of case, let floating, and
 literals folded, `fromInteger` and `fromRational` at a known type among
 them), `core-specialise` (an overloaded function copied at the dictionaries
 a call gives it, the instance's methods then selected), `core-eta`,
@@ -260,7 +269,10 @@ evaluated made a case, which makes no suspension: a comparison, `Double`
 arithmetic, never `Int` arithmetic, which may raise, nor a call; D51;
 `--no-cheap-eagerness` leaves it a let) and `core-simplify-2`. Each is a
 stage: `--dump-after` names it, `--pass-stats` times it, and the lint checks
-what it makes. Eta-expansion follows the pedantic rule by default: a binding
+what it makes. Each takes time about linear in a datatype's constructors
+and a match's clauses but `core-cheap`, which a case of many alternatives
+still makes quadratic (the haskell2010 roadmap's M31; the scaling guard,
+[testing.md](testing.md)). Eta-expansion follows the pedantic rule by default: a binding
 gains a lambda only where its expression is a value already, so that no
 `seq` can tell. `--eta=ghc` takes GHC's default instead, through a `case`
 and the I/O state, which departs from the Report: `seq` of a partial
@@ -553,3 +565,7 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   `S(..)`; nor give chapter 21's I/O errors of a full device, a failed
   `hClose` and block buffering.
 - Read a dump against the snapshot or the store: the dumps read whole.
+- Take a constructor with fields past position 65,535 of its type: its
+  tag, its position among the type's constructors, is 16 bits in its
+  object, so rhc refuses it where it is declared (the haskell2010
+  roadmap's D42). A nullary constructor's tag may pass it.

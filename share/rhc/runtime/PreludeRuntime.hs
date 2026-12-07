@@ -44,6 +44,7 @@ module PreludeRuntime (
     float_is_nan, float_is_infinite, float_is_negative_zero,
     float_is_denormalized, float_encode,
     arr_new, arr_read, arr_get, arr_set, unsafe_perform_io,
+    con_tag, tag_con,
     ref_new, ref_get, ref_set, str_size,
 
     -- the runtime's
@@ -151,6 +152,13 @@ arr_new           :: Int -> a -> IO (Arr a)
 arr_set           :: Arr a -> Int -> a -> IO ()
 arr_read          :: Arr a -> Int -> IO a
 arr_get           :: Arr a -> Int -> a
+
+-- a data type's tags: the position of a value's constructor among its
+-- type's, from 0, and the constructor at a position, of a type whose
+-- constructors take no field. An enumeration's derived Eq, Ord, Enum and Ix
+-- name them, each at its type (the haskell2010 roadmap's D42)
+con_tag           :: a -> Int
+tag_con           :: Int -> a
 
 -- cells, and an action run where no state is passed, for the library's own
 -- cells (the handles, Random's generator), made the first time they are used

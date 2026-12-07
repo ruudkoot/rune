@@ -2250,7 +2250,21 @@ struct
                        | NONE => m)
                     fields (!added)
         in genv := {values = values, tycons = tycons, classes = classes, cons = cons, fields = fields', methods = methods} end
+      (* D42 (d): a constructor's tag is its position, from 0, and one with
+         fields is told apart by 16 bits of its object, so one with fields
+         past position 65,535 is refused, at itself *)
+      fun position (k, i) =
+        let val (n, tys, _) = constrParts k
+        in
+          if i > 65535 andalso not (null tys) then
+            err (nameSpan n, "the constructor `" ^ nameText n ^ "` of `" ^ nameText c ^ "` has fields and is at position "
+                             ^ Int.toString i ^ " of its type: one with fields is at most at position 65535 (rhc's tags of "
+                             ^ "a constructor with fields are 16 bits)")
+          else ();
+          i + 1
+        end
     in
+      ignore (List.foldl position 0 cs);
       (List.app one cs handle e => (inOrder (); raise e));
       inOrder ()
     end

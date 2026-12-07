@@ -264,6 +264,32 @@ struct
     | A.PSeq [A.PA _, A.PO (A.ConOp c), A.PA _] => conType (env, c)
     | _ => raise Untyped ("a pattern at " ^ #file span ^ ":" ^ Int.toString (#start span))
 
+  (* a primitive as a function of Core: its type lambda and parameters,
+     applied *)
+  fun primFunction (name, ty) =
+    let
+      val (ks, body) = peel ty
+      fun params (Core.TFun (p, r)) = let val (ps, res) = params r in (p :: ps, res) end
+        | params t = ([], t)
+      val (ps, res) = params body
+      val xs = List.map (fn _ => C.fresh "x") ps
+      val call = (Core.Prim (name, List.map (Core.TVar o #1) ks, List.map Core.Var xs), res)
+    in
+      if null ks andalso null ps then call
+      else C.lam (List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (xs, ps), call)
+    end
+
+  (* con_tag and tag_con, PreludeRuntime's primitives of a data type's tags
+     (D42): where they are used, the primitive itself, so that Core has it
+     at the type of the use, whose table Core to Mid makes *)
+  fun tagPrimitive key =
+    let val n = V.nameOf key
+    in
+      if (n = "con_tag" orelse n = "tag_con") andalso key = V.libraryEntity ("v", "PreludeRuntime", n) then
+        Option.map (fn {ty, ...} => V.toHaskell (primFunction (n, ty), #2 (V.global key))) (CorePrim.find n)
+      else NONE
+    end
+
   (* ---- Expressions ---- *)
 
   fun exp (env, want) (e as A.E ({span, ...}, x)) : C.texp =
@@ -379,7 +405,10 @@ struct
         let val key = V.valueKey n
         in
           if M.member (!leafKeys, key) then leaf (env, key, tys)
-          else V.instantiate env (V.global key, tys, dicts)
+          else
+            case tagPrimitive key of
+              SOME f => V.instantiate env (f, tys, dicts)
+            | NONE => V.instantiate env (V.global key, tys, dicts)
         end
     end
 
@@ -1034,21 +1063,6 @@ struct
     case T.spine t of
       (T.TCon c, [a, b]) => if c = T.arrowCon then let val (args, r) = arrows b in (a :: args, r) end else ([], t)
     | _ => ([], t)
-
-  (* a primitive as a function of Core: its type lambda and parameters,
-     applied *)
-  fun primFunction (name, ty) =
-    let
-      val (ks, body) = peel ty
-      fun params (Core.TFun (p, r)) = let val (ps, res) = params r in (p :: ps, res) end
-        | params t = ([], t)
-      val (ps, res) = params body
-      val xs = List.map (fn _ => C.fresh "x") ps
-      val call = (Core.Prim (name, List.map (Core.TVar o #1) ks, List.map Core.Var xs), res)
-    in
-      if null ks andalso null ps then call
-      else C.lam (List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (xs, ps), call)
-    end
 
   (* a value of the type `want`, a primitive's of Core or of the runtime
      named `name`, made a function of Haskell's types; one that Core has
