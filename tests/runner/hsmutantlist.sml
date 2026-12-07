@@ -72,8 +72,8 @@ struct
           "infer.sml", "val ctx = simplify (dataCtx @ List.concat", "val ctx = simplify (List.concat",
           ["hs/types/derive/module"]),
      one ("HD02", "deriving", "a derived instance's context too wide: each parameter's, not the fields' types' (10.1)",
-          "infer.sml", "reduce h {cls = cls, tys = [f]}) fields)",
-          "reduce h {cls = cls, tys = [f]}) (fields @ List.tabulate (vars, T.TGen)))",
+          "infer.sml", "else List.map (fn f => {cls = cls, tys = [f]}) fields",
+          "else List.map (fn f => {cls = cls, tys = [f]}) (fields @ List.tabulate (vars, T.TGen))",
           ["hs/types/derive/module"]),
      (* the roadmap's seeds for types and classes (M16), in F's checker, each
         seen by HsLint's second inference or its replay, as M16's done-when
