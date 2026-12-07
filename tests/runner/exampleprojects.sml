@@ -22,7 +22,11 @@ struct
      {build="examples/xsd/validate.build",libraries=["xml","xdm","xpath","xsd"],sources=["examples/xsd/validate.sml"],gate=Ordinary},
      {build="examples/xquery/report.build",libraries=["xml","xdm","xpath","xsd","xquery"],sources=["examples/xquery/report.sml"],gate=Ordinary},
      {build="examples/xslt/stream_transform.build",libraries=["xml","xdm","xpath","xsd","xslt"],sources=["examples/xslt/stream_transform.sml"],gate=Ordinary},
-     {build="examples/xproc/publish.build",libraries=["uri","xml","xinclude","xdm","xpath","xsd","xquery","xslt","xproc"],sources=["examples/xproc/publish.sml"],gate=Ordinary}]
+     {build="examples/xproc/publish.build",libraries=["uri","xml","xinclude","xdm","xpath","xsd","xquery","xslt","xproc"],sources=["examples/xproc/publish.sml"],gate=Ordinary},
+     {build="examples/svg/chart.build",libraries=["color","geom2d","svg"],sources=["examples/svg/chart.sml"],gate=Ordinary},
+     {build="examples/svg/diagram.build",libraries=["color","geom2d","svg"],sources=["examples/svg/diagram.sml"],gate=Ordinary},
+     {build="examples/svg/optimize.build",libraries=["geom2d","css","svg"],sources=["examples/svg/optimize.sml"],gate=Ordinary},
+     {build="examples/svg/compose.build",libraries=["color","geom2d","svg"],sources=["examples/svg/compose.sml"],gate=Ordinary}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

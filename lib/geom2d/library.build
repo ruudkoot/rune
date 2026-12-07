@@ -1,0 +1,9 @@
+(* 2D affine and curve geometry (docs/plans/lib/svg.md, M3): points, vectors,
+   bounding boxes, 3x3 affine matrices, SVG viewBox mapping, Bezier curves,
+   and W3C Appendix F.6 elliptical arcs. *)
+requires end
+exports (structure Geom2d, signature GEOM2D)
+annotate "demand" in
+  geom2d_sig.sml
+  geom2d.sml
+end

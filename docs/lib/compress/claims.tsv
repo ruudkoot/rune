@@ -1,0 +1,11 @@
+name	kind	signature	realisations	status	origin	source
+ADLER32	signature			required	declared	lib/compress/adler32_sig.sml
+CRC32	signature			required	declared	lib/compress/crc32_sig.sml
+DEFLATE	signature			required	declared	lib/compress/deflate_sig.sml
+GZIP	signature			required	declared	lib/compress/gzip_sig.sml
+ZLIB	signature			required	declared	lib/compress/zlib_sig.sml
+Adler32	structure	ADLER32		required	claimed	lib/compress/adler32.sml
+Crc32	structure	CRC32		required	claimed	lib/compress/crc32.sml
+Deflate	structure	DEFLATE		required	claimed	lib/compress/deflate.sml
+Gzip	structure	GZIP		required	claimed	lib/compress/gzip.sml
+Zlib	structure	ZLIB		required	claimed	lib/compress/zlib.sml

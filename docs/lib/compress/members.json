@@ -1,0 +1,265 @@
+{
+ "signatures": {
+  "ADLER32": {
+   "doc": "Adler-32 checksum (RFC 1950) used in ZLIB streams.\n\nAdler-32 combines two 16-bit sums modulo 65521 (`s1` starting at 1, `s2`\nstarting at 0) packed as `(s2 << 16) | s1`. No finalisation step is needed.\n\n",
+   "page": "sig/ADLER32.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : Word32.word",
+     "doc": "Initial Adler-32 value (`0wx00000001`, representing `s1 = 1, s2 = 0`).\n\n",
+     "page": "sig/ADLER32.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "updateSlice",
+     "spec": "val updateSlice : Word32.word * Word8VectorSlice.slice -> Word32.word",
+     "doc": "`updateSlice (adler, sl)` updates Adler-32 state `adler` over slice `sl`.\n\n",
+     "page": "sig/ADLER32.md#val-updateslice"
+    },
+    {
+     "kind": "val",
+     "name": "update",
+     "spec": "val update : Word32.word * Word8Vector.vector -> Word32.word",
+     "doc": "`update (adler, v)` updates Adler-32 state `adler` over byte vector `v`.\n\n**Example** `update (update (init, Byte.stringToBytes \"Wiki\"), Byte.stringToBytes \"pedia\") = 0wx11E60398`\n\n",
+     "page": "sig/ADLER32.md#val-update"
+    },
+    {
+     "kind": "val",
+     "name": "compute",
+     "spec": "val compute : Word8Vector.vector -> Word32.word",
+     "doc": "`compute v` is the RFC 1950 Adler-32 checksum of byte vector `v`.\n\n**Example** `compute (Byte.stringToBytes \"\") = 0wx00000001`\n\n",
+     "page": "sig/ADLER32.md#val-compute"
+    },
+    {
+     "kind": "val",
+     "name": "computeString",
+     "spec": "val computeString : string -> Word32.word",
+     "doc": "`computeString s` is the RFC 1950 Adler-32 checksum of raw bytes of `s`.\n\n**Example** `computeString \"Wikipedia\" = 0wx11E60398`\n\n",
+     "page": "sig/ADLER32.md#val-computestring"
+    }
+   ]
+  },
+  "CRC32": {
+   "doc": "IEEE 802.3 CRC-32 checksum (RFC 1952, reflected polynomial 0xEDB88320).\n\nIncremental state starts at `init`, incorporates bytes via `updateByte`,\n`updateSlice`, or `update`, and is finalised by `finish`. Whole-buffer\nconvenience functions `compute` and `computeString` run the full sequence.\n\n",
+   "page": "sig/CRC32.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : Word32.word",
+     "doc": "Initial running CRC-32 state (`0wxFFFFFFFF`) before any bytes are read.\n\n",
+     "page": "sig/CRC32.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "updateByte",
+     "spec": "val updateByte : Word32.word * Word8.word -> Word32.word",
+     "doc": "`updateByte (crc, b)` advances running CRC-32 state `crc` by byte `b`.\n\n",
+     "page": "sig/CRC32.md#val-updatebyte"
+    },
+    {
+     "kind": "val",
+     "name": "updateSlice",
+     "spec": "val updateSlice : Word32.word * Word8VectorSlice.slice -> Word32.word",
+     "doc": "`updateSlice (crc, sl)` advances running CRC-32 state `crc` over `sl`.\n\n",
+     "page": "sig/CRC32.md#val-updateslice"
+    },
+    {
+     "kind": "val",
+     "name": "update",
+     "spec": "val update : Word32.word * Word8Vector.vector -> Word32.word",
+     "doc": "`update (crc, v)` advances running CRC-32 state `crc` over vector `v`.\n\n",
+     "page": "sig/CRC32.md#val-update"
+    },
+    {
+     "kind": "val",
+     "name": "finish",
+     "spec": "val finish : Word32.word -> Word32.word",
+     "doc": "`finish crc` finalises running CRC-32 state `crc` by XOR with 0xFFFFFFFF.\n\n**Example** `finish (update (init, Byte.stringToBytes \"123456789\")) = 0wxCBF43926`\n\n",
+     "page": "sig/CRC32.md#val-finish"
+    },
+    {
+     "kind": "val",
+     "name": "compute",
+     "spec": "val compute : Word8Vector.vector -> Word32.word",
+     "doc": "`compute v` is the IEEE 802.3 CRC-32 checksum of byte vector `v`.\n\n**Example** `compute (Byte.stringToBytes \"\") = 0wx00000000`\n\n",
+     "page": "sig/CRC32.md#val-compute"
+    },
+    {
+     "kind": "val",
+     "name": "computeString",
+     "spec": "val computeString : string -> Word32.word",
+     "doc": "`computeString s` is the IEEE 802.3 CRC-32 checksum of raw bytes of `s`.\n\n**Example** `computeString \"123456789\" = 0wxCBF43926`\n\n",
+     "page": "sig/CRC32.md#val-computestring"
+    }
+   ]
+  },
+  "DEFLATE": {
+   "doc": "RFC 1951 raw DEFLATE compression and bounded decompression.\n\nSupports stored (`00`), fixed Huffman (`01`), and dynamic Huffman (`10`)\nblocks on both compression and decompression, with a default 256 MiB output\ncap (`defaultMaxOutput`) against decompression bombs.\n\n",
+   "page": "sig/DEFLATE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "level",
+     "spec": "datatype level = Store | Fast | Default | Best",
+     "doc": "Compression effort level trading speed against compressed size.\n\n`Store` emits uncompressed stored blocks; `Fast`, `Default`, and `Best`\nrun 32 KiB hash-chain LZ77 with length-limited canonical Huffman coding\nand pick the smallest of stored, fixed, and dynamic per block.\n\n",
+     "page": "sig/DEFLATE.md#type-level"
+    },
+    {
+     "kind": "exception",
+     "name": "CompressError",
+     "spec": "exception CompressError of {code : string, message : string, byteOffset : int}",
+     "doc": "Raised on malformed streams, checksum failures, or exceeded output caps.\n\n`code` identifies the failure category (such as `\"OUTPUT-LIMIT\"`,\n`\"TRUNCATED\"`, `\"BAD-NLEN\"`, `\"INVALID-HUFFMAN\"`, `\"INVALID-DIST\"`,\n`\"ZLIB-FDICT\"`, or `\"GZIP-CRC\"`), `message` explains the cause, and\n`byteOffset` locates the failing input byte.\n\n",
+     "page": "sig/DEFLATE.md#exn-compresserror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMaxOutput",
+     "spec": "val defaultMaxOutput : int",
+     "doc": "Default decompression output cap (256 MiB, 268435456 bytes) against zip bombs.\n\n**Example** `defaultMaxOutput = 268435456`\n\n",
+     "page": "sig/DEFLATE.md#val-defaultmaxoutput"
+    },
+    {
+     "kind": "val",
+     "name": "compress",
+     "spec": "val compress : level -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compress level data` compresses `data` into an RFC 1951 DEFLATE stream.\n\n**Example** `decompress (compress Default (Byte.stringToBytes \"hello hello hello\")) = Byte.stringToBytes \"hello hello hello\"`\n\n",
+     "page": "sig/DEFLATE.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "decompress",
+     "spec": "val decompress : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompress data` inflates a DEFLATE stream using `defaultMaxOutput`.\n\n**Raises** `CompressError` if `data` is malformed, truncated, or exceeds\n`defaultMaxOutput` bytes.\n\n**Example** `decompress (compress Store (Byte.stringToBytes \"abc\")) = Byte.stringToBytes \"abc\"`\n\n",
+     "page": "sig/DEFLATE.md#val-decompress"
+    },
+    {
+     "kind": "val",
+     "name": "decompressWithLimit",
+     "spec": "val decompressWithLimit : int option -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressWithLimit maxOut data` inflates `data` with output limit `maxOut`.\n\nPass `SOME n` to cap output at `n` bytes or `NONE` for unbounded output.\n\n**Raises** `CompressError` with code `\"OUTPUT-LIMIT\"` if output would exceed\n`maxOut`, or on malformed or truncated input.\n\n",
+     "page": "sig/DEFLATE.md#val-decompresswithlimit"
+    },
+    {
+     "kind": "val",
+     "name": "decompressSlice",
+     "spec": "val decompressSlice :\n  int option -> Word8VectorSlice.slice -> {data : Word8Vector.vector, consumed : int}",
+     "doc": "`decompressSlice maxOut sl` inflates one DEFLATE stream from `sl`, returning `{data, consumed}`.\n\n`consumed` is the exact number of input bytes consumed from `sl` up to\nthe byte boundary following the final block, enabling framed formats such\nas ZLIB and GZIP to read trailers immediately after the payload.\n\n**Raises** `CompressError` with code `\"OUTPUT-LIMIT\"` if output would exceed\n`maxOut`, or on malformed or truncated input.\n\n",
+     "page": "sig/DEFLATE.md#val-decompressslice"
+    }
+   ]
+  },
+  "GZIP": {
+   "doc": "RFC 1952 GZIP single-member and multi-member stream compression and decoding.\n\nSupports all RFC 1952 header flags (`FTEXT`, `FHCRC`, `FEXTRA`, `FNAME`,\n`FCOMMENT`), deterministic header defaults (`mtime = 0`, `os = 255`),\nIEEE 802.3 CRC-32 and `ISIZE mod 2^32` trailer verification, and bounded\noutput across concatenated multi-member streams.\n\n",
+   "page": "sig/GZIP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  mtime : Word32.word,\n  os : Word8.word,\n  filename : string option,\n  comment : string option,\n  extra : Word8Vector.vector option\n}",
+     "doc": "RFC 1952 GZIP member header metadata.\n\n",
+     "page": "sig/GZIP.md#type-header"
+    },
+    {
+     "kind": "val",
+     "name": "defaultHeader",
+     "spec": "val defaultHeader : header",
+     "doc": "Deterministic default header: `mtime = 0w0`, `os = 0w255` (unknown).\n\n**Example** `#mtime defaultHeader = 0w0 andalso #os defaultHeader = 0w255`\n\n",
+     "page": "sig/GZIP.md#val-defaultheader"
+    },
+    {
+     "kind": "val",
+     "name": "isGzip",
+     "spec": "val isGzip : Word8Vector.vector -> bool",
+     "doc": "`isGzip data` is `true` when `data` begins with magic bytes 0x1F 0x8B.\n\n**Example** `isGzip (compress Deflate.Default (Byte.stringToBytes \"svg\"))`\n\n",
+     "page": "sig/GZIP.md#val-isgzip"
+    },
+    {
+     "kind": "val",
+     "name": "compress",
+     "spec": "val compress : Deflate.level -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compress level data` compresses `data` as a deterministic GZIP member.\n\nUses `defaultHeader` so repeated calls on identical input produce\nbyte-for-byte identical output.\n\n**Example** `decompress (compress Deflate.Default (Byte.stringToBytes \"hello gzip\")) = Byte.stringToBytes \"hello gzip\"`\n\n",
+     "page": "sig/GZIP.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "compressWithHeader",
+     "spec": "val compressWithHeader : Deflate.level * header -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compressWithHeader (level, hdr) data` compresses `data` with header `hdr`.\n\n**Raises** `Deflate.CompressError` if `extra` exceeds 65535 bytes or if\n`filename` or `comment` contains a NUL byte.\n\n",
+     "page": "sig/GZIP.md#val-compresswithheader"
+    },
+    {
+     "kind": "val",
+     "name": "decompress",
+     "spec": "val decompress : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompress data` inflates a single-member or multi-member GZIP stream.\n\nUses `Deflate.defaultMaxOutput` across the full concatenated output.\n\n**Raises** `Deflate.CompressError` on invalid headers, corrupt DEFLATE data,\noutput cap exceeded, CRC-32 mismatch, or ISIZE mismatch.\n\n",
+     "page": "sig/GZIP.md#val-decompress"
+    },
+    {
+     "kind": "val",
+     "name": "decompressWithLimit",
+     "spec": "val decompressWithLimit : int option -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressWithLimit maxOut data` inflates GZIP data capped at `maxOut`.\n\nPass `SOME n` to bound total output across all members to `n` bytes or\n`NONE` for unbounded output.\n\n**Raises** `Deflate.CompressError` on invalid headers, `\"OUTPUT-LIMIT\"`,\ncorrupt DEFLATE data, CRC-32 mismatch, or ISIZE mismatch.\n\n",
+     "page": "sig/GZIP.md#val-decompresswithlimit"
+    },
+    {
+     "kind": "val",
+     "name": "decompressWithHeader",
+     "spec": "val decompressWithHeader :\n  int option -> Word8Vector.vector -> {header : header, data : Word8Vector.vector}",
+     "doc": "`decompressWithHeader maxOut data` inflates GZIP data returning first header and payload.\n\nHandles single-member and concatenated multi-member streams while\nenforcing `maxOut` across the combined output.\n\n**Raises** `Deflate.CompressError` on invalid headers, `\"OUTPUT-LIMIT\"`,\ncorrupt DEFLATE data, CRC-32 mismatch, or ISIZE mismatch.\n\n",
+     "page": "sig/GZIP.md#val-decompresswithheader"
+    }
+   ]
+  },
+  "ZLIB": {
+   "doc": "RFC 1950 ZLIB stream framing over DEFLATE with Adler-32 verification.\n\nValidates the two-byte CMF/FLG header (method 8, window size up to 32 KiB,\nFCHECK mod 31, and rejecting preset dictionaries with `ZLIB-FDICT`) and the\nbig-endian four-byte Adler-32 trailer.\n\n",
+   "page": "sig/ZLIB.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  windowBits : int,\n  flevel : int,\n  hasDict : bool\n}",
+     "doc": "Parsed RFC 1950 ZLIB header fields.\n\n`windowBits` is `CINFO + 8` (`8..15`), `flevel` is the compression hint\n(`0..3`), and `hasDict` reports whether `FDICT` is set.\n\n",
+     "page": "sig/ZLIB.md#type-header"
+    },
+    {
+     "kind": "val",
+     "name": "compress",
+     "spec": "val compress : Deflate.level -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compress level data` wraps `data` in an RFC 1950 ZLIB stream at `level`.\n\n**Example** `decompress (compress Deflate.Default (Byte.stringToBytes \"zlib test\")) = Byte.stringToBytes \"zlib test\"`\n\n",
+     "page": "sig/ZLIB.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "decompress",
+     "spec": "val decompress : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompress data` decodes a ZLIB stream using `Deflate.defaultMaxOutput`.\n\n**Raises** `Deflate.CompressError` on invalid headers, preset dictionaries\n(`\"ZLIB-FDICT\"`), malformed DEFLATE data, output cap exceeded, or Adler-32\nmismatch.\n\n",
+     "page": "sig/ZLIB.md#val-decompress"
+    },
+    {
+     "kind": "val",
+     "name": "decompressWithLimit",
+     "spec": "val decompressWithLimit : int option -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressWithLimit maxOut data` decodes a ZLIB stream capped at `maxOut`.\n\nPass `SOME n` to bound output to `n` bytes or `NONE` for unbounded output.\n\n**Raises** `Deflate.CompressError` on invalid headers, `\"ZLIB-FDICT\"`,\n`\"OUTPUT-LIMIT\"`, malformed DEFLATE data, or Adler-32 mismatch.\n\n",
+     "page": "sig/ZLIB.md#val-decompresswithlimit"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : Word8Vector.vector -> header option",
+     "doc": "`inspectHeader data` parses the leading ZLIB header, or `NONE` if invalid.\n\n**Example** `inspectHeader (compress Deflate.Default (Byte.stringToBytes \"hi\")) = SOME {windowBits = 15, flevel = 2, hasDict = false}`\n\n",
+     "page": "sig/ZLIB.md#val-inspectheader"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Adler32": "ADLER32",
+  "Crc32": "CRC32",
+  "Deflate": "DEFLATE",
+  "Gzip": "GZIP",
+  "Zlib": "ZLIB"
+ }
+}

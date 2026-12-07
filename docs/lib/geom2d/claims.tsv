@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+GEOM2D	signature			required	declared	lib/geom2d/geom2d_sig.sml
+Geom2d	structure	GEOM2D		required	claimed	lib/geom2d/geom2d.sml

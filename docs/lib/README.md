@@ -41,6 +41,7 @@ Library is what every program starts with.
 | [XQuery](xquery/README.md) `xquery` | XQuery 3.1 compiler and evaluator with direct bidirectional XQueryX 3.1 XML AST conversion, XQuery Update Facility 3.0 functional immutable updates, and XPath and XQuery Full Text 3.0 positional search over `lib/xdm`, `lib/xpath`, and `lib/xsd`. |
 | [XSLT](xslt/README.md) `xslt` | XSL Transformations (XSLT) 3.0 compiler, package linker, and transformation engine over `lib/xml`, `lib/xdm`, and `lib/xpath`. |
 | [XProc](xproc/README.md) `xproc` | XProc 3.0 XML Pipeline Language compiler, multi-content-type port scheduler, and Standard Step Library over `lib/xml`, `lib/xinclude`, `lib/xdm`, `lib/xpath`, `lib/xsd`, `lib/xquery`, and `lib/xslt`. |
+| [CSS](css/README.md) `css` | Non-rendering W3C CSS parsing, value evaluation, selector matching, media query evaluation, structured stylesheets, and Level 4 cascading over `Xml.document`. |
 
 ## Protocols
 
@@ -65,6 +66,20 @@ Library is what every program starts with.
 | Library |  |
 | --- | --- |
 | [Digests](digest/README.md) `digest` | Hash functions read in pieces, bytes written as hexadecimal, and HMAC over a hash. MurmurHash2 is here too: a fast hash that is no digest, which is what a notebook's cell is named by. |
+
+## Compression
+
+| Library |  |
+| --- | --- |
+| [Compression](compress/README.md) `compress` | Pure Standard ML RFC 1951 DEFLATE, RFC 1950 ZLIB, and RFC 1952 GZIP compression and decompression, with IEEE 802.3 CRC-32 and Adler-32 checksums. |
+
+## Graphics
+
+| Library |  |
+| --- | --- |
+| [Color](color/README.md) `color` | CSS Color Level 3 and Level 4 color spaces, conversions, lexical parsing, profile-aware formatting, WCAG 2.1 contrast metrics, and scientific palettes. |
+| [2D geometry](geom2d/README.md) `geom2d` | Pure 2D points, vectors, monoidal bounding boxes, 3x3 affine matrices, SVG viewBox transforms, Bezier curves, and W3C SVG elliptical arcs. |
+| [SVG](svg/README.md) `svg` | Pure Standard ML SVG 1.1 and SVG 2 library providing finite ASCII numeric formatting, W3C path data parsing and curve algebra, and 2D transform lists. |
 
 ## Languages
 

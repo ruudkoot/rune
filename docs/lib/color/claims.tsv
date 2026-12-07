@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+COLOR	signature			required	declared	lib/color/color_sig.sml
+COLOR_PALETTE	signature			required	declared	lib/color/color_palette_sig.sml
+Color	structure	COLOR		required	claimed	lib/color/color.sml
+ColorPalette	structure	COLOR_PALETTE		required	claimed	lib/color/color_palette.sml

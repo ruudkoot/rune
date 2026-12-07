@@ -1,0 +1,447 @@
+{
+ "signatures": {
+  "GEOM2D": {
+   "doc": "2D affine and curve geometry: points, vectors, monoidal bounding boxes,\n3x3 affine matrices, SVG viewBox mapping, Bezier curves, and elliptical arcs.\n\nMatrices use the SVG and PDF column-vector convention `[a c e; b d f; 0 0 1]`\nmapping `(x, y)` to `(a * x + c * y + e, b * x + d * y + f)`. Elliptical arcs\nfollow W3C SVG 1.1 Appendix F.6 (SVG 2 Appendix B.2.4) endpoint-to-center\nparameterization with out-of-range radius scaling and Maisonobe cubic Bezier\napproximation.\n\n",
+   "page": "sig/GEOM2D.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "point",
+     "spec": "type point = {x : real, y : real}",
+     "doc": "A 2D Cartesian point with horizontal `x` and vertical `y` coordinates.\n\n",
+     "page": "sig/GEOM2D.md#type-point"
+    },
+    {
+     "kind": "type",
+     "name": "vec",
+     "spec": "type vec = {dx : real, dy : real}",
+     "doc": "A 2D displacement or tangent vector `(dx, dy)`.\n\n",
+     "page": "sig/GEOM2D.md#type-vec"
+    },
+    {
+     "kind": "type",
+     "name": "size",
+     "spec": "type size = {width : real, height : real}",
+     "doc": "Width and height extents of a 2D rectangle or bounding box.\n\n",
+     "page": "sig/GEOM2D.md#type-size"
+    },
+    {
+     "kind": "type",
+     "name": "box",
+     "spec": "type box = {minX : real, minY : real, maxX : real, maxY : real}",
+     "doc": "A non-empty axis-aligned bounding box `[minX, maxX] x [minY, maxY]`.\n\n",
+     "page": "sig/GEOM2D.md#type-box"
+    },
+    {
+     "kind": "datatype",
+     "name": "bbox",
+     "spec": "datatype bbox =\n    EmptyBox\n  | Box of box",
+     "doc": "An axis-aligned bounding box that may be empty, forming a monoid under `unionBBox`.\n\n",
+     "page": "sig/GEOM2D.md#type-bbox"
+    },
+    {
+     "kind": "type",
+     "name": "matrix",
+     "spec": "type matrix = {a : real, b : real, c : real, d : real, e : real, f : real}",
+     "doc": "A 2D affine matrix `[a c e; b d f; 0 0 1]`, matching SVG `matrix(a b c d e f)` and PDF `cm`.\n\n",
+     "page": "sig/GEOM2D.md#type-matrix"
+    },
+    {
+     "kind": "type",
+     "name": "decomposed",
+     "spec": "type decomposed = {\n  tx : real,\n  ty : real,\n  angleRad : real,\n  scaleX : real,\n  scaleY : real,\n  skewXRad : real\n}",
+     "doc": "QR-style decomposition of an invertible affine matrix as translation, rotation, X-skew and scale.\n\n",
+     "page": "sig/GEOM2D.md#type-decomposed"
+    },
+    {
+     "kind": "datatype",
+     "name": "align",
+     "spec": "datatype align =\n    AlignNone\n  | XMinYMin\n  | XMidYMin\n  | XMaxYMin\n  | XMinYMid\n  | XMidYMid\n  | XMaxYMid\n  | XMinYMax\n  | XMidYMax\n  | XMaxYMax",
+     "doc": "Viewport alignment modes matching W3C SVG `preserveAspectRatio`.\n\n",
+     "page": "sig/GEOM2D.md#type-align"
+    },
+    {
+     "kind": "datatype",
+     "name": "meet_or_slice",
+     "spec": "datatype meet_or_slice =\n    Meet\n  | Slice",
+     "doc": "Aspect-ratio fitting mode for SVG `preserveAspectRatio`: contain (`Meet`) or cover (`Slice`).\n\n",
+     "page": "sig/GEOM2D.md#type-meet_or_slice"
+    },
+    {
+     "kind": "type",
+     "name": "arc_endpoint",
+     "spec": "type arc_endpoint = {\n  from : point,\n  rx : real,\n  ry : real,\n  xAxisRotationDeg : real,\n  largeArc : bool,\n  sweep : bool,\n  to : point\n}",
+     "doc": "Endpoint parameterization of an SVG elliptical arc segment.\n\n",
+     "page": "sig/GEOM2D.md#type-arc_endpoint"
+    },
+    {
+     "kind": "type",
+     "name": "arc_center",
+     "spec": "type arc_center = {\n  cx : real,\n  cy : real,\n  rx : real,\n  ry : real,\n  phiRad : real,\n  theta1Rad : real,\n  deltaThetaRad : real\n}",
+     "doc": "Center parameterization of an elliptical arc per W3C SVG Appendix F.6.\n\n",
+     "page": "sig/GEOM2D.md#type-arc_center"
+    },
+    {
+     "kind": "datatype",
+     "name": "segment",
+     "spec": "datatype segment =\n    SegLine of point * point\n  | SegQuad of point * point * point\n  | SegCubic of point * point * point * point\n  | SegArc of arc_endpoint",
+     "doc": "A single parametric 2D path segment: line, quadratic Bezier, cubic Bezier, or elliptical arc.\n\n",
+     "page": "sig/GEOM2D.md#type-segment"
+    },
+    {
+     "kind": "val",
+     "name": "origin",
+     "spec": "val origin : point",
+     "doc": "The origin point `(0.0, 0.0)`.\n\n**Example** `Real.== (#x origin, 0.0) andalso Real.== (#y origin, 0.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-origin"
+    },
+    {
+     "kind": "val",
+     "name": "pt",
+     "spec": "val pt : real * real -> point",
+     "doc": "`pt (x, y)` constructs the point `{x = x, y = y}`.\n\n**Example** `Real.== (#x (pt (3.0, 4.0)), 3.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-pt"
+    },
+    {
+     "kind": "val",
+     "name": "vec",
+     "spec": "val vec : real * real -> vec",
+     "doc": "`vec (dx, dy)` constructs the vector `{dx = dx, dy = dy}`.\n\n**Example** `Real.== (#dy (vec (1.0, ~2.0)), ~2.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-vec"
+    },
+    {
+     "kind": "val",
+     "name": "addVec",
+     "spec": "val addVec : point * vec -> point",
+     "doc": "`addVec (p, v)` translates point `p` by displacement vector `v`.\n\n**Example** `Real.== (#x (addVec (pt (1.0, 2.0), vec (3.0, 4.0))), 4.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-addvec"
+    },
+    {
+     "kind": "val",
+     "name": "subPt",
+     "spec": "val subPt : point * point -> vec",
+     "doc": "`subPt (p1, p2)` is the displacement vector from `p2` to `p1`, `p1 - p2`.\n\n**Example** `Real.== (#dx (subPt (pt (5.0, 2.0), pt (2.0, 6.0))), 3.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-subpt"
+    },
+    {
+     "kind": "val",
+     "name": "scaleVec",
+     "spec": "val scaleVec : real * vec -> vec",
+     "doc": "`scaleVec (s, v)` multiplies both components of vector `v` by scalar `s`.\n\n**Example** `Real.== (#dy (scaleVec (2.5, vec (2.0, 4.0))), 10.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-scalevec"
+    },
+    {
+     "kind": "val",
+     "name": "dot",
+     "spec": "val dot : vec * vec -> real",
+     "doc": "`dot (u, v)` is the Euclidean inner product `u.dx * v.dx + u.dy * v.dy`.\n\n**Example** `Real.== (dot (vec (1.0, 2.0), vec (3.0, 4.0)), 11.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-dot"
+    },
+    {
+     "kind": "val",
+     "name": "cross",
+     "spec": "val cross : vec * vec -> real",
+     "doc": "`cross (u, v)` is the 2D signed cross product `u.dx * v.dy - u.dy * v.dx`.\n\n**Example** `Real.== (cross (vec (1.0, 0.0), vec (0.0, 1.0)), 1.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-cross"
+    },
+    {
+     "kind": "val",
+     "name": "norm",
+     "spec": "val norm : vec -> real",
+     "doc": "`norm v` is the Euclidean length of vector `v`.\n\n**Example** `Real.== (norm (vec (3.0, 4.0)), 5.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "dist",
+     "spec": "val dist : point * point -> real",
+     "doc": "`dist (p1, p2)` is the Euclidean distance between `p1` and `p2`.\n\n**Example** `Real.== (dist (pt (1.0, 2.0), pt (4.0, 6.0)), 5.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-dist"
+    },
+    {
+     "kind": "val",
+     "name": "lerpPt",
+     "spec": "val lerpPt : real -> point * point -> point",
+     "doc": "`lerpPt t (p0, p1)` linearly interpolates between `p0` at `t = 0.0` and `p1` at `t = 1.0`.\n\n**Example** `Real.== (#x (lerpPt 0.25 (pt (0.0, 0.0), pt (8.0, 4.0))), 2.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-lerppt"
+    },
+    {
+     "kind": "val",
+     "name": "boxFromPoints",
+     "spec": "val boxFromPoints : point list -> bbox",
+     "doc": "`boxFromPoints pts` is the tight bounding box of `pts`, or `EmptyBox` if `pts` is empty.\n\n**Example** `case boxFromPoints [] of EmptyBox => true | Box _ => false`\n\n",
+     "page": "sig/GEOM2D.md#val-boxfrompoints"
+    },
+    {
+     "kind": "val",
+     "name": "boxFromRect",
+     "spec": "val boxFromRect : {x : real, y : real, width : real, height : real} -> box",
+     "doc": "`boxFromRect {x, y, width, height}` converts a rectangle to a normalized bounding box.\n\nNegative `width` or `height` is normalized so `minX <= maxX` and `minY <= maxY`.\n\n**Example** `Real.== (#maxX (boxFromRect {x = 10.0, y = 20.0, width = 30.0, height = 40.0}), 40.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-boxfromrect"
+    },
+    {
+     "kind": "val",
+     "name": "unionBox",
+     "spec": "val unionBox : box * box -> box",
+     "doc": "`unionBox (a, b)` is the smallest bounding box containing both `a` and `b`.\n\n**Example** `Real.== (#maxX (unionBox (boxFromRect {x = 0.0, y = 0.0, width = 2.0, height = 2.0}, boxFromRect {x = 3.0, y = 1.0, width = 4.0, height = 1.0})), 7.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-unionbox"
+    },
+    {
+     "kind": "val",
+     "name": "unionBBox",
+     "spec": "val unionBBox : bbox * bbox -> bbox",
+     "doc": "`unionBBox (a, b)` is the monoidal union of two possibly empty bounding boxes.\n\n`EmptyBox` is the left and right identity.\n\n**Example** `case unionBBox (EmptyBox, Box (boxFromRect {x = 1.0, y = 2.0, width = 3.0, height = 4.0})) of Box b => Real.== (#minX b, 1.0) | EmptyBox => false`\n\n",
+     "page": "sig/GEOM2D.md#val-unionbbox"
+    },
+    {
+     "kind": "val",
+     "name": "intersectBox",
+     "spec": "val intersectBox : box * box -> box option",
+     "doc": "`intersectBox (a, b)` is `SOME c` where `c` is the overlap of `a` and `b`, or `NONE` if disjoint.\n\nTouching boxes sharing an edge or corner yield a zero-width or zero-height box.\n\n**Example** `isSome (intersectBox (boxFromRect {x = 0.0, y = 0.0, width = 5.0, height = 5.0}, boxFromRect {x = 3.0, y = 3.0, width = 5.0, height = 5.0}))`\n\n",
+     "page": "sig/GEOM2D.md#val-intersectbox"
+    },
+    {
+     "kind": "val",
+     "name": "padBox",
+     "spec": "val padBox : real -> box -> box",
+     "doc": "`padBox d b` expands `b` outward by `d` on all four sides.\n\nA negative `d` shrinks `b`; if `2.0 * d` exceeds an extent, that axis collapses to its midpoint.\n\n**Example** `Real.== (#minX (padBox 2.0 (boxFromRect {x = 10.0, y = 10.0, width = 5.0, height = 5.0})), 8.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-padbox"
+    },
+    {
+     "kind": "val",
+     "name": "padBBox",
+     "spec": "val padBBox : real -> bbox -> bbox",
+     "doc": "`padBBox d bb` pads `bb` by `d` if non-empty, leaving `EmptyBox` unchanged.\n\n**Example** `case padBBox 5.0 EmptyBox of EmptyBox => true | Box _ => false`\n\n",
+     "page": "sig/GEOM2D.md#val-padbbox"
+    },
+    {
+     "kind": "val",
+     "name": "containsPoint",
+     "spec": "val containsPoint : box * point -> bool",
+     "doc": "`containsPoint (b, p)` is `true` iff `p` lies inside or on the boundary of `b`.\n\n**Example** `containsPoint (boxFromRect {x = 0.0, y = 0.0, width = 10.0, height = 10.0}, pt (10.0, 5.0))`\n\n",
+     "page": "sig/GEOM2D.md#val-containspoint"
+    },
+    {
+     "kind": "val",
+     "name": "boxSize",
+     "spec": "val boxSize : box -> size",
+     "doc": "`boxSize b` returns the width and height of `b`.\n\n**Example** `Real.== (#height (boxSize (boxFromRect {x = 1.0, y = 2.0, width = 5.0, height = 8.0})), 8.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-boxsize"
+    },
+    {
+     "kind": "val",
+     "name": "boxCenter",
+     "spec": "val boxCenter : box -> point",
+     "doc": "`boxCenter b` returns the center point of `b`.\n\n**Example** `Real.== (#x (boxCenter (boxFromRect {x = 2.0, y = 4.0, width = 6.0, height = 8.0})), 5.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-boxcenter"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : matrix",
+     "doc": "The 2D identity matrix `{a = 1.0, b = 0.0, c = 0.0, d = 1.0, e = 0.0, f = 0.0}`.\n\n**Example** `Real.== (det identity, 1.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "translate",
+     "spec": "val translate : real * real -> matrix",
+     "doc": "`translate (tx, ty)` is the translation matrix shifting by `(tx, ty)`.\n\n**Example** `Real.== (#x (applyPoint (translate (5.0, ~3.0), pt (1.0, 2.0))), 6.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-translate"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : real * real -> matrix",
+     "doc": "`scale (sx, sy)` is the scaling matrix multiplying X by `sx` and Y by `sy`.\n\n**Example** `Real.== (det (scale (2.0, 3.0)), 6.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "rotateRad",
+     "spec": "val rotateRad : real -> matrix",
+     "doc": "`rotateRad rad` is the rotation matrix by `rad` radians around the origin.\n\nFollows the SVG coordinate convention: `(1, 0)` rotates to `(cos rad, sin rad)`.\n\n**Example** `Real.abs (#y (applyPoint (rotateRad (Math.pi / 2.0), pt (1.0, 0.0))) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM2D.md#val-rotaterad"
+    },
+    {
+     "kind": "val",
+     "name": "rotateDeg",
+     "spec": "val rotateDeg : real -> matrix",
+     "doc": "`rotateDeg deg` is the rotation matrix by `deg` degrees around the origin.\n\n**Example** `Real.abs (#x (applyPoint (rotateDeg 180.0, pt (1.0, 0.0))) + 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM2D.md#val-rotatedeg"
+    },
+    {
+     "kind": "val",
+     "name": "rotateAroundDeg",
+     "spec": "val rotateAroundDeg : real * real * real -> matrix",
+     "doc": "`rotateAroundDeg (deg, cx, cy)` rotates by `deg` degrees around pivot `(cx, cy)`.\n\nEquivalent to `translate (cx, cy) * rotateDeg deg * translate (~cx, ~cy)`.\n\n**Example** `let val p = applyPoint (rotateAroundDeg (90.0, 10.0, 10.0), pt (10.0, 10.0)) in Real.abs (#x p - 10.0) < 1.0e~12 andalso Real.abs (#y p - 10.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM2D.md#val-rotatearounddeg"
+    },
+    {
+     "kind": "val",
+     "name": "skewXDeg",
+     "spec": "val skewXDeg : real -> matrix",
+     "doc": "`skewXDeg deg` is the horizontal skew matrix with `c = tan(deg)`.\n\n**Example** `Real.abs (#x (applyPoint (skewXDeg 45.0, pt (0.0, 2.0))) - 2.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM2D.md#val-skewxdeg"
+    },
+    {
+     "kind": "val",
+     "name": "skewYDeg",
+     "spec": "val skewYDeg : real -> matrix",
+     "doc": "`skewYDeg deg` is the vertical skew matrix with `b = tan(deg)`.\n\n**Example** `Real.abs (#y (applyPoint (skewYDeg 45.0, pt (2.0, 0.0))) - 2.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM2D.md#val-skewydeg"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : matrix * matrix -> matrix",
+     "doc": "`mul (m1, m2)` multiplies matrices `m1` and `m2` so `applyPoint (mul (m1, m2), p) = applyPoint (m1, applyPoint (m2, p))`.\n\n**Example** `Real.== (#x (applyPoint (mul (translate (10.0, 0.0), scale (2.0, 2.0)), pt (3.0, 0.0))), 16.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : matrix -> real",
+     "doc": "`det m` is the determinant `a * d - b * c` of the linear part of `m`.\n\n**Example** `Real.== (det (scale (~2.0, 3.0)), ~6.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "inverse",
+     "spec": "val inverse : matrix -> matrix option",
+     "doc": "`inverse m` returns `SOME mInv` such that `mul (m, mInv) = identity`, or `NONE` when `|det m| < 1e~12`.\n\n**Example** `not (isSome (inverse (scale (1.0, 0.0))))`\n\n",
+     "page": "sig/GEOM2D.md#val-inverse"
+    },
+    {
+     "kind": "val",
+     "name": "applyPoint",
+     "spec": "val applyPoint : matrix * point -> point",
+     "doc": "`applyPoint (m, p)` applies affine transform `m` to point `p`.\n\n**Example** `Real.== (#y (applyPoint (translate (1.0, 2.0), pt (3.0, 4.0))), 6.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-applypoint"
+    },
+    {
+     "kind": "val",
+     "name": "applyVec",
+     "spec": "val applyVec : matrix * vec -> vec",
+     "doc": "`applyVec (m, v)` applies the linear part of `m` to vector `v`, ignoring translation.\n\n**Example** `Real.== (#dx (applyVec (translate (99.0, 99.0), vec (2.0, 3.0))), 2.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-applyvec"
+    },
+    {
+     "kind": "val",
+     "name": "applyBox",
+     "spec": "val applyBox : matrix * box -> box",
+     "doc": "`applyBox (m, b)` returns the tight axis-aligned bounding box of all four transformed corners of `b`.\n\n**Example** `Real.== (#maxX (applyBox (scale (2.0, 3.0), boxFromRect {x = 1.0, y = 2.0, width = 4.0, height = 5.0})), 10.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-applybox"
+    },
+    {
+     "kind": "val",
+     "name": "applyBBox",
+     "spec": "val applyBBox : matrix * bbox -> bbox",
+     "doc": "`applyBBox (m, bb)` transforms `bb` with `applyBox` if non-empty, leaving `EmptyBox` unchanged.\n\n**Example** `case applyBBox (scale (2.0, 2.0), EmptyBox) of EmptyBox => true | Box _ => false`\n\n",
+     "page": "sig/GEOM2D.md#val-applybbox"
+    },
+    {
+     "kind": "val",
+     "name": "decompose",
+     "spec": "val decompose : matrix -> decomposed option",
+     "doc": "`decompose m` factors an invertible matrix into translation, rotation, X-skew and scale, or `NONE` if singular.\n\nRecomposition obeys `mul (translate (tx, ty), mul (rotateRad angleRad, mul (skewXDeg (skewXRad * 180.0 / Math.pi), scale (scaleX, scaleY)))) = m`.\n\n**Example** `case decompose (translate (3.0, 4.0)) of SOME d => Real.== (#tx d, 3.0) andalso Real.== (#ty d, 4.0) | NONE => false`\n\n",
+     "page": "sig/GEOM2D.md#val-decompose"
+    },
+    {
+     "kind": "val",
+     "name": "viewBoxMatrix",
+     "spec": "val viewBoxMatrix : {\n  viewBox : box,\n  viewport : box,\n  align : align,\n  meetOrSlice : meet_or_slice\n} -> matrix",
+     "doc": "`viewBoxMatrix {viewBox, viewport, align, meetOrSlice}` computes the exact W3C SVG viewport-fitting matrix.\n\nFollows W3C SVG 1.1 section 7.8 and SVG 2 section 8.4 across all 10 `align` modes and `Meet`/`Slice`. Returns `identity` if `viewBox` has non-positive width or height.\n\n**Example** `let val m = viewBoxMatrix {viewBox = boxFromRect {x = 0.0, y = 0.0, width = 100.0, height = 50.0}, viewport = boxFromRect {x = 0.0, y = 0.0, width = 200.0, height = 200.0}, align = XMidYMid, meetOrSlice = Meet} val p = applyPoint (m, pt (0.0, 0.0)) in Real.== (#x p, 0.0) andalso Real.== (#y p, 50.0) end`\n\n",
+     "page": "sig/GEOM2D.md#val-viewboxmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "arcToCenter",
+     "spec": "val arcToCenter : arc_endpoint -> arc_center option",
+     "doc": "`arcToCenter arc` converts an SVG endpoint arc to center parameterization per W3C Appendix F.6.5-F.6.6.\n\nReturns `NONE` when `from` equals `to` or either radius is zero. Out-of-range radii (`Lambda > 1`) are scaled up uniformly per F.6.6.\n\n**Example** `case arcToCenter {from = pt (1.0, 0.0), rx = 1.0, ry = 1.0, xAxisRotationDeg = 0.0, largeArc = false, sweep = true, to = pt (0.0, 1.0)} of SOME c => Real.abs (#cx c) < 1.0e~12 andalso Real.abs (#cy c) < 1.0e~12 | NONE => false`\n\n",
+     "page": "sig/GEOM2D.md#val-arctocenter"
+    },
+    {
+     "kind": "val",
+     "name": "arcToCubics",
+     "spec": "val arcToCubics : arc_endpoint -> (point * point * point * point) list",
+     "doc": "`arcToCubics arc` approximates an elliptical arc as cubic Bezier segments using Maisonobe's method.\n\nSplits the sweep into `k = max 1 (ceil (|deltaTheta| / (pi / 4)))` cubics so every point stays within `1e~5 * r` of the true ellipse. Degenerate zero-radius arcs fall back to a line cubic; coincident endpoints yield `[]`.\n\n**Example** `List.length (arcToCubics {from = pt (1.0, 0.0), rx = 1.0, ry = 1.0, xAxisRotationDeg = 0.0, largeArc = false, sweep = true, to = pt (0.0, 1.0)}) >= 2`\n\n",
+     "page": "sig/GEOM2D.md#val-arctocubics"
+    },
+    {
+     "kind": "val",
+     "name": "quadToCubic",
+     "spec": "val quadToCubic : point * point * point -> point * point * point * point",
+     "doc": "`quadToCubic (p0, p1, p2)` degree-elevates a quadratic Bezier to an identical cubic Bezier.\n\n**Example** `let val (q0, q1, q2, q3) = quadToCubic (pt (0.0, 0.0), pt (3.0, 6.0), pt (6.0, 0.0)) in Real.== (#x q1, 2.0) andalso Real.== (#y q2, 4.0) end`\n\n",
+     "page": "sig/GEOM2D.md#val-quadtocubic"
+    },
+    {
+     "kind": "val",
+     "name": "evalSegment",
+     "spec": "val evalSegment : segment * real -> point",
+     "doc": "`evalSegment (seg, t)` evaluates parametric segment `seg` at parameter `t` in `[0.0, 1.0]`.\n\n**Example** `Real.== (#x (evalSegment (SegLine (pt (0.0, 0.0), pt (10.0, 0.0)), 0.5)), 5.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-evalsegment"
+    },
+    {
+     "kind": "val",
+     "name": "tangentAt",
+     "spec": "val tangentAt : segment * real -> vec",
+     "doc": "`tangentAt (seg, t)` returns the tangent vector of `seg` at parameter `t`.\n\nAt endpoints with coincident control points, falls back to higher-order differences per SVG 2 section 9.5 so directionality is preserved.\n\n**Example** `Real.== (#dx (tangentAt (SegLine (pt (1.0, 2.0), pt (4.0, 6.0)), 0.5)), 3.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-tangentat"
+    },
+    {
+     "kind": "val",
+     "name": "startAngleRad",
+     "spec": "val startAngleRad : segment -> real option",
+     "doc": "`startAngleRad seg` is the initial tangent direction of `seg` in radians, or `NONE` if zero-length.\n\nHandles coincident control points (`P0 = P1` or `P0 = P1 = P2`) per SVG 2 section 9.5.\n\n**Example** `case startAngleRad (SegLine (pt (0.0, 0.0), pt (0.0, 5.0))) of SOME a => Real.abs (a - Math.pi / 2.0) < 1.0e~12 | NONE => false`\n\n",
+     "page": "sig/GEOM2D.md#val-startanglerad"
+    },
+    {
+     "kind": "val",
+     "name": "endAngleRad",
+     "spec": "val endAngleRad : segment -> real option",
+     "doc": "`endAngleRad seg` is the final tangent direction of `seg` in radians, or `NONE` if zero-length.\n\nHandles coincident control points (`P2 = P3` or `P1 = P2 = P3`) per SVG 2 section 9.5.\n\n**Example** `not (isSome (endAngleRad (SegLine (pt (2.0, 2.0), pt (2.0, 2.0)))))`\n\n",
+     "page": "sig/GEOM2D.md#val-endanglerad"
+    },
+    {
+     "kind": "val",
+     "name": "splitSegment",
+     "spec": "val splitSegment : segment * real -> segment * segment",
+     "doc": "`splitSegment (seg, t)` subdivides `seg` at parameter `t` into two contiguous sub-segments.\n\nUses De Casteljau subdivision for Beziers and exact angular splitting for elliptical arcs.\n\n**Example** `let val (s1, s2) = splitSegment (SegLine (pt (0.0, 0.0), pt (10.0, 0.0)), 0.4) in Real.abs (#x (evalSegment (s1, 1.0)) - 4.0) < 1.0e~12 andalso Real.abs (#x (evalSegment (s2, 0.0)) - 4.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM2D.md#val-splitsegment"
+    },
+    {
+     "kind": "val",
+     "name": "segmentBounds",
+     "spec": "val segmentBounds : segment -> box",
+     "doc": "`segmentBounds seg` computes the exact analytical tight axis-aligned bounding box of `seg`.\n\nSolves derivative roots for quadratics and cubics (with stable quadratic formula and linear fallback) and checks swept ellipse extrema for arcs.\n\n**Example** `Real.abs (#maxY (segmentBounds (SegQuad (pt (0.0, 0.0), pt (5.0, 10.0), pt (10.0, 0.0)))) - 5.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM2D.md#val-segmentbounds"
+    },
+    {
+     "kind": "val",
+     "name": "segmentLength",
+     "spec": "val segmentLength : segment -> real",
+     "doc": "`segmentLength seg` computes the arc length of `seg` using subdivided 5-point Gauss-Legendre quadrature.\n\n**Example** `Real.== (segmentLength (SegLine (pt (0.0, 0.0), pt (3.0, 4.0))), 5.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-segmentlength"
+    },
+    {
+     "kind": "val",
+     "name": "flattenSegment",
+     "spec": "val flattenSegment : real * segment -> point list",
+     "doc": "`flattenSegment (tol, seg)` adaptively approximates `seg` as a polyline within flatness tolerance `tol`.\n\nThe returned list always begins at the start point and ends at the end point of `seg`.\n\n**Example** `List.length (flattenSegment (0.1, SegLine (pt (0.0, 0.0), pt (10.0, 0.0)))) = 2`\n\n",
+     "page": "sig/GEOM2D.md#val-flattensegment"
+    },
+    {
+     "kind": "val",
+     "name": "transformSegment",
+     "spec": "val transformSegment : matrix * segment -> segment",
+     "doc": "`transformSegment (m, seg)` applies affine transform `m` to `seg`, preserving segment kind.\n\nElliptical arcs are transformed exactly via 2x2 symmetric eigendecomposition of the transformed axes, flipping `sweep` when `det m < 0.0`.\n\n**Example** `Real.== (#x (evalSegment (transformSegment (translate (5.0, 0.0), SegLine (pt (1.0, 0.0), pt (2.0, 0.0))), 1.0)), 7.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-transformsegment"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Geom2d": "GEOM2D"
+ }
+}

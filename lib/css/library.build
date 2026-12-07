@@ -1,0 +1,19 @@
+(* The CSS library (docs/plans/lib/svg.md, M4 and M5): CSS Syntax Level 3,
+   Values & Units Level 3/4, Selectors Level 3/4, Media Queries Level 4,
+   structured stylesheets, and Cascade Level 4 over Xml.document. *)
+requires unicode uri pretty color xml end
+exports (structure CssSyntax, signature CSS_SYNTAX, structure CssValue, signature CSS_VALUE, structure CssSelect, signature CSS_SELECT, structure CssMedia, signature CSS_MEDIA, structure CssSheet, signature CSS_SHEET, structure CssCascade, signature CSS_CASCADE)
+annotate "demand" in
+  css_syntax_sig.sml
+  css_syntax.sml
+  css_value_sig.sml
+  css_value.sml
+  css_select_sig.sml
+  css_select.sml
+  css_media_sig.sml
+  css_media.sml
+  css_sheet_sig.sml
+  css_sheet.sml
+  css_cascade_sig.sml
+  css_cascade.sml
+end

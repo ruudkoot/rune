@@ -1,0 +1,12 @@
+(* The Color library (docs/plans/lib/svg.md, M2): CSS Color Level 3 and
+   Level 4 spaces, conversions, parsing, WCAG contrast and scientific
+   palettes; its files in load order, in the form of lib/basis/library.build. *)
+requires unicode end
+exports (structure Color, signature COLOR, structure ColorPalette, signature COLOR_PALETTE)
+annotate "demand" in
+  color_names.sml
+  color_sig.sml
+  color.sml
+  color_palette_sig.sml
+  color_palette.sml
+end

@@ -1,0 +1,25 @@
+(* SVG 1.1 and SVG 2 library (docs/plans/lib/svg.md, M6-M9): finite ASCII
+   numeric formatting and parsing, W3C path data algebra, 2D transform lists,
+   presentation styles and paints, typed DOM, dual-profile XML/Pretty codec,
+   native .svgz I/O, plotting and diagram builder DSL, pure editing/bounds/
+   sanitization, and profile-aware static validator. *)
+requires unicode encoding uri pretty compress xml xlink color geom2d css end
+exports (structure SvgNum, signature SVG_NUM, structure SvgPath, signature SVG_PATH, structure SvgTransform, signature SVG_TRANSFORM, structure SvgStyle, signature SVG_STYLE, structure Svg, signature SVG, structure SvgBuild, signature SVG_BUILD, structure SvgEdit, signature SVG_EDIT, structure SvgValidate, signature SVG_VALIDATE)
+annotate "demand" in
+  svg_num_sig.sml
+  svg_num.sml
+  svg_path_sig.sml
+  svg_path.sml
+  svg_transform_sig.sml
+  svg_transform.sml
+  svg_style_sig.sml
+  svg_style.sml
+  svg_sig.sml
+  svg.sml
+  svg_build_sig.sml
+  svg_build.sml
+  svg_edit_sig.sml
+  svg_edit.sml
+  svg_validate_sig.sml
+  svg_validate.sml
+end
