@@ -20,5 +20,6 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `doif-*` | `if c` with `then` and `else` after a semicolon in a `do` block (3.6): refused in 98, read under Haskell 2010 or `-XDoAndIfThenElse`, refused again by `-XNoDoAndIfThenElse` |
 | `empty-*` | a type with no constructors (4.2.1) the same way, run through to a bottom; condition 6 of chapter 11 refusing `deriving Show` for one (`empty-derive`) and accepting `deriving ()` (`empty-derive-unit`) |
 | `foreign-*` | `foreign` a variable in 98 and a reserved word under the FFI, so a program of 98 that defines one is refused in 2010 (`foreign-x2010-var`); 8.4's declarations read, printed by `--print`, and refused after reading, as rhc does not compile them yet |
+| `guards-*` | a guard of qualifiers (3.13), a pattern's, a `let`'s and a boolean: refused in 98, read under Haskell 2010 or `-XPatternGuards`, refused by `-XNoPatternGuards`, and by a module's own `{-# LANGUAGE Haskell98 #-}` whatever the command line says (`guards-pragma98`) |
 
 The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`).

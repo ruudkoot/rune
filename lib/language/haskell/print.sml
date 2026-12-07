@@ -295,7 +295,7 @@ struct
       case x of
         A.Plain (e, w) => (kw sep; exp e; wheres w)
       | A.Guarded (gs, w) =>
-          (List.app (fn A.Guard (ga, g, e) => node ga (fn () => (kw "|"; exp g; kw sep; exp e))) gs;
+          (List.app (fn A.Guard (ga, qs, e) => node ga (fn () => (kw "|"; commas stmt qs; kw sep; exp e))) gs;
            wheres w))
 
   and wheres NONE = ()

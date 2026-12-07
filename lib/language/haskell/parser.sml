@@ -995,7 +995,11 @@ struct
      tried first; failing it, or with no `<-` after it, the stream goes
      back and an expression is read. A pattern holds no block, so no
      implicit close happens in the try. *)
-  and stmt () : A.stmt =
+  and stmt () : A.stmt = stmtWith exp
+
+  (* a statement, its expressions (but a `let`'s body) read by `expr`: `exp`
+     in `do`, a guard's `infixexp` (opExp) in a guard *)
+  and stmtWith (expr : unit -> A.exp) : A.stmt =
     let val s = mark ()
     in
       case !cur of
@@ -1023,8 +1027,8 @@ struct
             case tried of
               SOME p =>
                 let val q = toPat true p
-                in advance (); let val e = exp () in mkS s (A.SBind (q, e)) end end
-            | NONE => (restore st; let val e = exp () in mkS s (A.SExp e) end)
+                in advance (); let val e = expr () in mkS s (A.SBind (q, e)) end end
+            | NONE => (restore st; let val e = expr () in mkS s (A.SExp e) end)
           end
     end
 
@@ -1056,15 +1060,15 @@ struct
                        `| let b = not a in b :: Bool -> a` (3.13's note). *)
                     val st = save ()
                     val c =
-                      if sep <> T.RARROW then opExp ()
+                      if sep <> T.RARROW then guardQuals ()
                       else
-                        case ((let val c = opExp () in if !cur = sep then SOME c else NONE end)
+                        case ((let val c = guardQuals () in if !cur = sep then SOME c else NONE end)
                               handle HsSource.Error _ => NONE) of
                           SOME c => c
                         | NONE =>
                             (restore st;
                              stopArrow := true;
-                             (opExp () before stopArrow := false) handle e => (stopArrow := false; raise e))
+                             (guardQuals () before stopArrow := false) handle e => (stopArrow := false; raise e))
                     val () = expect (sep, "after a guard of " ^ whose)
                     val e = exp ()
                   in
@@ -1087,6 +1091,27 @@ struct
              end)
           else expected ("`" ^ T.show sep ^ "` or a guard", "in " ^ whose)
     end
+
+  (* A guard's qualifiers. Haskell 98's guard is one boolean, an
+     `infixexp`, a single `SExp`; where the module's language has
+     PatternGuards (Haskell 2010's 3.13), `guard1, ..., guardn`, each
+     `pat <- infixexp`, `let decls` or `infixexp`, read as a statement of
+     `do` is (the pattern tried first), a `let` whose block no `}` closes
+     ending at the `,`, `=` or `->` after it by layout's parse-error(t), as
+     `block` does *)
+  and guardQuals () : A.stmt list =
+    if not (on HsLanguage.PatternGuards) then let val s = mark () val e = opExp () in [mkS s (A.SExp e)] end
+    else
+      let
+        fun more acc =
+          case !cur of
+            T.COMMA => (advance (); more (guardQual () :: acc))
+          | _ => List.rev acc
+      in
+        more [guardQual ()]
+      end
+
+  and guardQual () : A.stmt = stmtWith opExp
 
   and maybeWhere () =
     case !cur of

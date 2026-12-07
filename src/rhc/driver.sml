@@ -216,6 +216,9 @@ struct
     [("strings", case strings of CoreRuntime.Lazy => "lazy" | CoreRuntime.Whole => "whole"),
      ("match", case !HsMatch.order of HsMatch.Report => "report" | HsMatch.Sestoft => "sestoft"), ("driver", "hs")]
     @ (if RhcLibrary.name () = "haskell98" then [] else [("library", RhcLibrary.name ())])
+    (* the trees' pattern guards in their clauses' right-hand sides
+       (--guards=opaque, D14's oracle): kept apart likewise *)
+    @ (if !HsMatch.guardTests then [] else [("guards", "opaque")])
     (* the interface's unfoldings and strictness signatures, which only
        --unfoldings at -O2 writes: an entry with them shares with none
        without *)

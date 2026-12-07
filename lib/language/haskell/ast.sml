@@ -78,7 +78,7 @@ struct
   and rhs_ =
       Plain of exp * decl list option
     | Guarded of guard list * decl list option
-  and guard = Guard of ann * exp * exp
+  and guard = Guard of ann * stmt list * exp
   and funlhs = F of ann * funlhs_
   and funlhs_ =
       FPrefix of name * pat list

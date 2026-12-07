@@ -173,7 +173,7 @@ struct
       and rhs (A.Rhs (_, x)) =
         case x of
           A.Plain (e, w) => (Option.app locals w; exp e)
-        | A.Guarded (gs, w) => (Option.app locals w; List.app (fn A.Guard (_, g, e) => (exp g; exp e)) gs)
+        | A.Guarded (gs, w) => (Option.app locals w; List.app (fn A.Guard (_, qs, e) => (stmts qs; exp e)) gs)
       and decl (A.D (_, x)) =
         case x of
           A.DFun (A.F (_, l), r) => (lhs l; rhs r)

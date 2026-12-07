@@ -114,7 +114,7 @@ sig
   and <a href="#type-rhs_">rhs_</a> =
       <a href="#con-plain">Plain</a> of exp * decl list option
     | <a href="#con-guarded">Guarded</a> of guard list * decl list option
-  and <a href="#type-guard">guard</a> = <a href="#con-guard">Guard</a> of ann * exp * exp
+  and <a href="#type-guard">guard</a> = <a href="#con-guard">Guard</a> of ann * stmt list * exp
   and <a href="#type-funlhs">funlhs</a> = <a href="#con-f">F</a> of ann * funlhs_
   and <a href="#type-funlhs_">funlhs_</a> =
       <a href="#con-fprefix">FPrefix</a> of name * pat list
@@ -524,14 +524,16 @@ The forms of a right-hand side.
 ### <a name="type-guard"></a>`guard`
 
 ```sml
-datatype guard = Guard of ann * exp * exp
+datatype guard = Guard of ann * stmt list * exp
 ```
 
-A guard and its expression: `| g = e`.
+A guard and its expression: `| g = e`, the guard its qualifiers,
+Haskell 2010's pattern guards (3.13): a boolean guard, Haskell 98's
+only one, is a single [`SExp`](#con-sexp).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-guard"></a>`Guard` | `ann * exp * exp` |  |
+| <a name="con-guard"></a>`Guard` | `ann * stmt list * exp` |  |
 
 ### <a name="type-funlhs"></a>`funlhs`
 

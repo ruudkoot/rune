@@ -245,7 +245,7 @@ struct
     A.Rhs (a,
       case x of
         A.Plain (e, w) => A.Plain (exp e, Option.map decls w)
-      | A.Guarded (gs, w) => A.Guarded (List.map (fn A.Guard (ga, g, e) => A.Guard (ga, exp g, exp e)) gs, Option.map decls w))
+      | A.Guarded (gs, w) => A.Guarded (List.map (fn A.Guard (ga, qs, e) => A.Guard (ga, List.map stmt qs, exp e)) gs, Option.map decls w))
 
   (* a pattern's tokens: a negative literal is a negation and its literal *)
   and patToks (items, first) =

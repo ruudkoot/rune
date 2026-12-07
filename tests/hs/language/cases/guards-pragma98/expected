@@ -1,0 +1,2 @@
+Main.hs:5:14: error: expected `=` after a guard of a declaration, found `<-`
+status 1

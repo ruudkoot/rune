@@ -1114,9 +1114,25 @@ struct
               val () = wh w
               val r = newMeta ()
             in
-              List.app (fn A.Guard ({span = gsp, ...}, g, e) =>
-                          (unifyAt (gsp, "a guard") (exp g, bool ()) handle Fail e => err e;
-                           unifyAt (gsp, "a guarded expression") (r, exp e) handle Fail e => err e))
+              (* a guard's qualifiers, each in the scope of those before it
+                 (2010's 3.13), and its expression in the scope of all: a
+                 boolean, of Bool, Haskell 98's only guard; `p <- e`, `p` of
+                 `e`'s type; `let`, as a comprehension's *)
+              List.app (fn A.Guard ({span = gsp, ...}, qs, e) =>
+                          let
+                            val inner = !locals
+                          in
+                            List.app (fn A.S ({span = ssp, ...}, q) =>
+                                        case q of
+                                          A.SExp g => (unifyAt (gsp, "a guard") (exp g, bool ()) handle Fail e => err e)
+                                        | A.SBind (p, g) =>
+                                            (let val tg = exp g in unifyAt (ssp, "a pattern guard") (tg, pat binderOf p) end
+                                             handle Fail e => err e)
+                                        | A.SLet ds => bindings (ds, false))
+                              qs;
+                            unifyAt (gsp, "a guarded expression") (r, exp e) handle Fail e => err e;
+                            locals := inner
+                          end)
                 gs;
               r
             end
@@ -1217,7 +1233,7 @@ struct
           and rh (A.Rhs (_, x)) =
             case x of
               A.Plain (x, w) => (e x; Option.app (List.app d) w)
-            | A.Guarded (gs, w) => (List.app (fn A.Guard (_, g, x) => (e g; e x)) gs; Option.app (List.app d) w)
+            | A.Guarded (gs, w) => (List.app (fn A.Guard (_, qs, x) => (List.app st qs; e x)) gs; Option.app (List.app d) w)
           and d (A.D (_, x)) = case x of A.DFun (_, r) => rh r | A.DPat (_, r) => rh r | _ => ()
         in
           (case b of FunB {clauses, ...} => List.app (fn (_, r) => rh r) clauses | PatB {rhs = r, ...} => rh r);

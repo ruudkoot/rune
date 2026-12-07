@@ -835,8 +835,8 @@
     {
      "kind": "datatype",
      "name": "guard",
-     "spec": "datatype guard = Guard of ann * exp * exp",
-     "doc": "A guard and its expression: `| g = e`.\n\n",
+     "spec": "datatype guard = Guard of ann * stmt list * exp",
+     "doc": "A guard and its expression: `| g = e`, the guard its qualifiers,\nHaskell 2010's pattern guards (3.13): a boolean guard, Haskell 98's\nonly one, is a single `SExp`.\n\n",
      "page": "sig/HS_AST.md#type-guard"
     },
     {
@@ -2992,7 +2992,7 @@
    ]
   },
   "HS_MATCH": {
-   "doc": "Pattern matching in the Report's order (the haskell98 roadmap's M15,\nD34), and decision trees in Sestoft's order.\n\nThe rules of 3.17.3 are taken literally at `-O0` and `-O1`; the trees\nare rhc's at `-O2` and above (D34, the owner's decision of 2026-11-15).\n\nThe Report's order: the clauses one after another, and in each the\npatterns from left to right, each from the outside in (3.17.2). A\nclause that fails goes to the next, which a lazy `let` of the rest of\nthe match holds (rule (c)'s `y`), so no clause is copied (defect 14).\nA constructor's pattern forces its value and matches its fields left\nto right (rule (g)); a newtype's casts and forces nothing (rules (k),\n(l)); a numeric literal compares by `==` at its type with the\ndictionaries the checker chose (rule (h)), a character literal by a\ncase on its code point, a string literal as the list of its characters\n(defect 7); `~p` binds each variable of `p` to a match of its own that\nis made only when the variable is forced (rule (d)), but where `p` has\ntwo variables or more, the tuple form's selectors (`tupleForm`), and\nwhere its one variable is a field of what a variable holds, that\nfield's selector (`oneField`), each marked for the collector (the\nroadmap's D17, C); `x@p` binds `x`\nto the value (rule (e)); `n+k` compares by `>=` and binds `n` to the\nvalue less `k` (rule (s)); a record pattern tests its constructor and\nmatches its fields in the pattern's order (rules (m) to (o)).\n\nSestoft's order (Sestoft 1996) matches the same patterns in the same\norder, but makes no test whose outcome the tests made already decide:\na decision tree whose right-hand sides are functions of their\nvariables, so that none is copied. Its only freedom is in tests on\nvalues already forced (D34). A clause with a pattern it does not take\napart (a literal, `~p`, `n+k`, a newtype's or a record's) is matched\nfrom there on in the Report's way.\n\n",
+   "doc": "Pattern matching in the Report's order (the haskell98 roadmap's M15,\nD34), and decision trees in Sestoft's order.\n\nThe rules of 3.17.3 are taken literally at `-O0` and `-O1`; the trees\nare rhc's at `-O2` and above (D34, the owner's decision of 2026-11-15).\n\nThe Report's order: the clauses one after another, and in each the\npatterns from left to right, each from the outside in (3.17.2). A\nclause that fails goes to the next, which a lazy `let` of the rest of\nthe match holds (rule (c)'s `y`), so no clause is copied (defect 14).\nA constructor's pattern forces its value and matches its fields left\nto right (rule (g)); a newtype's casts and forces nothing (rules (k),\n(l)); a numeric literal compares by `==` at its type with the\ndictionaries the checker chose (rule (h)), a character literal by a\ncase on its code point, a string literal as the list of its characters\n(defect 7); `~p` binds each variable of `p` to a match of its own that\nis made only when the variable is forced (rule (d)), but where `p` has\ntwo variables or more, the tuple form's selectors (`tupleForm`), and\nwhere its one variable is a field of what a variable holds, that\nfield's selector (`oneField`), each marked for the collector (the\nroadmap's D17, C); `x@p` binds `x`\nto the value (rule (e)); `n+k` compares by `>=` and binds `n` to the\nvalue less `k` (rule (s)); a record pattern tests its constructor and\nmatches its fields in the pattern's order (rules (m) to (o)).\n\nSestoft's order (Sestoft 1996) matches the same patterns in the same\norder, but makes no test whose outcome the tests made already decide:\na decision tree whose right-hand sides are functions of their\nvariables, so that none is copied. Its only freedom is in tests on\nvalues already forced (D34). A clause with a pattern it does not take\napart (a literal, `~p`, `n+k`, a newtype's or a record's) is matched\nfrom there on in the Report's way. A pattern guard whose expression is\na variable of the clause's patterns is a test of the tree too, made\nonce the clause's patterns have matched, where the Report's order\nmakes it, so that what a guard that fails tested is known to the\nclauses after it (the haskell2010 roadmap's D14, C).\n\n",
    "page": "sig/HS_MATCH.md",
    "members": [
     {
@@ -3078,6 +3078,34 @@
      "spec": "val clauses : HsDsEnv.env * occurrence list * clause list * (Core.ty -> HsDsCore.texp) -> HsDsCore.texp",
      "doc": "`clauses (env, occurrences, rows, failure)` matches the occurrences\nagainst each clause of `rows` in turn.\n\nEach pattern is matched against its occurrence; the match is the\nright-hand side of the first clause that matches, or `failure t` where\nnone does, `t` the type of the match.\n\n",
      "page": "sig/HS_MATCH.md#val-clauses"
+    },
+    {
+     "kind": "val",
+     "name": "guardTests",
+     "spec": "val guardTests : bool ref",
+     "doc": "`guardTests` is whether Sestoft's order takes a clause's arms (the\nhaskell2010 roadmap's D14, C): true unless set.\n\nrhc sets it false by `--guards=opaque`, which keeps every guard in its\nclause's right-hand side at every order, A's translation, the oracle\nof D14's test.\n\n",
+     "page": "sig/HS_MATCH.md#val-guardtests"
+    },
+    {
+     "kind": "val",
+     "name": "takes",
+     "spec": "val takes : HsAst.pat -> bool",
+     "doc": "`takes p` is whether Sestoft's tree takes `p` apart.\n\nIt takes a variable, `_`, `x@q`, a tuple, a list or a data type's\nconstructor, of such patterns; not a literal, `~q`, `n+k`, a newtype's\nconstructor or a record.\n\n",
+     "page": "sig/HS_MATCH.md#val-takes"
+    },
+    {
+     "kind": "type",
+     "name": "arm",
+     "spec": "type arm = (HsAst.name * HsAst.pat) list * (HsDsEnv.env * HsDsCore.texp -> HsDsCore.texp)",
+     "doc": "An arm of a clause's guards, as Sestoft's tree takes them: its tests\nand its right-hand side.\n\nEach test is a variable and a pattern, and the right-hand side is made\nin the scope of the clause's variables and the tests' and given what\nto do where it fails. A test's variable is one the clause's patterns\nbind or one a test before it in the arm binds, and its pattern one the\ntree takes apart (`takes`).\n\n",
+     "page": "sig/HS_MATCH.md#type-arm"
+    },
+    {
+     "kind": "val",
+     "name": "guarded",
+     "spec": "val guarded : HsDsEnv.env * occurrence list * (clause * arm list option) list * (Core.ty -> HsDsCore.texp)\n              -> HsDsCore.texp",
+     "doc": "`guarded (env, occurrences, rows, failure)` is `clauses`, each clause\nwith its arms or NONE.\n\nIn Sestoft's order, with `guardTests`, a clause whose patterns the\ntree takes apart and that has arms is matched as them, in turn: once\nits patterns match, an arm's tests are made in order, and where each\nmatches the arm's right-hand side, which falls to the next arm, and\nwhere one does not the next arm, the clause's last falling to the\nnext clause. The arms are to mean what the clause's own right-hand\nside means, which the Report's order makes.\n\n",
+     "page": "sig/HS_MATCH.md#val-guarded"
     },
     {
      "kind": "val",

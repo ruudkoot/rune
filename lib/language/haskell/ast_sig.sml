@@ -128,8 +128,10 @@ sig
   and rhs_ =
       Plain of exp * decl list option (* `= e where ds` *)
     | Guarded of guard list * decl list option (* `| g1 = e1 ... where ds` *)
-  (* A guard and its expression: `| g = e`. *)
-  and guard = Guard of ann * exp * exp
+  (* A guard and its expression: `| g = e`, the guard its qualifiers,
+     Haskell 2010's pattern guards (3.13): a boolean guard, Haskell 98's
+     only one, is a single `SExp`. *)
+  and guard = Guard of ann * stmt list * exp
   (* The left-hand side of a function's equation. *)
   and funlhs = F of ann * funlhs_
   (* The forms of a left-hand side. *)
