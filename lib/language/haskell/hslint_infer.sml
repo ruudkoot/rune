@@ -1068,7 +1068,8 @@ struct
                       end
                     else ())
           derived
-      (* main has the type IO t (5) *)
+      (* main has the type IO t (5), taken before Rule 2 below, GHC's
+         order (D43, R160): `main = return ()`'s monad is IO by it *)
       val () =
         case main of
           SOME mid =>

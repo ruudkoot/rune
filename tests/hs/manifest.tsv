@@ -765,6 +765,9 @@ core/lang/pre.text.reads	0	99c0c5d2c32ba647	e3b0c44298fc1c14
 core/lang/pre.uncurry_probe1	0	9d0abf8c3951c34a	e3b0c44298fc1c14
 core/lang/pre.undefined_ends	0	6b45c203b826b7a4	e3b0c44298fc1c14
 core/lang/prog.main.discard	0	3e30036211c44050	e3b0c44298fc1c14
+core/lang/prog.main.type.any_unsigned_mapm	0	c6b173b9f616fae1	e3b0c44298fc1c14
+core/lang/prog.main.type.any_unsigned_num	0	07d9d1e87226935e	e3b0c44298fc1c14
+core/lang/prog.main.type.any_unsigned_unit	0	9b41a53c4917e8c6	e3b0c44298fc1c14
 core/lang/std.apply.strict	0	b08b4925abaf41f8	e3b0c44298fc1c14
 core/lang/std.arith.all	0	c726c8129965b5af	e3b0c44298fc1c14
 core/lang/std.arith.zero	0	b85aae0ae1a1fc3e	e3b0c44298fc1c14
@@ -1404,6 +1407,7 @@ errors/prog.main.defined	1	e3b0c44298fc1c14	22b587dd0fc62668
 errors/prog.main.export	1	e3b0c44298fc1c14	055a1f3d673274cd
 errors/prog.main.name	1	e3b0c44298fc1c14	675bb9dd2bad6f5f
 errors/prog.main.type	1	e3b0c44298fc1c14	b85c6a1a785c2a8c
+errors/prog.main.type_before_rule2	1	e3b0c44298fc1c14	b06e1fedaa58ddf4
 errors/std.arith.fractional	1	e3b0c44298fc1c14	e2ec8692320d0f31
 errors/std.arith.integral	1	e3b0c44298fc1c14	b36611b6a0133ee2
 errors/std.eq.function	1	e3b0c44298fc1c14	6e26b122d6aaef8c
@@ -4998,6 +5002,18 @@ views/lang/prog.main.discard.hs/dump-ast	0	a53ff05da4477946	e3b0c44298fc1c14
 views/lang/prog.main.discard.hs/print	0	537776c9210e87ec	e3b0c44298fc1c14
 views/lang/prog.main.discard.hs/print-exact	0	3915477510271ad2	e3b0c44298fc1c14
 views/lang/prog.main.discard.hs/print-layout	0	e566fbcd1a2a4d85	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_mapm.hs/dump-ast	0	12d443f92d1cf4f5	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_mapm.hs/print	0	d2e2f6c9528aa0a7	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_mapm.hs/print-exact	0	31314e593afe472b	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_mapm.hs/print-layout	0	7cca48c1efdea556	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_num.hs/dump-ast	0	84c1970a231bb9f2	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_num.hs/print	0	53f8fc917fb96d0c	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_num.hs/print-exact	0	0dabf368727d6439	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_num.hs/print-layout	0	af61058457c66ad6	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_unit.hs/dump-ast	0	e3aef1a2bd719ff6	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_unit.hs/print	0	35b395556044b8bf	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_unit.hs/print-exact	0	73a448b092e3e785	e3b0c44298fc1c14
+views/lang/prog.main.type.any_unsigned_unit.hs/print-layout	0	aedc0898fd48a63a	e3b0c44298fc1c14
 views/lang/std.apply.strict.hs/dump-ast	0	224e96fdb1d1a3b6	e3b0c44298fc1c14
 views/lang/std.apply.strict.hs/print	0	0fd8e9c02b8e7ec4	e3b0c44298fc1c14
 views/lang/std.apply.strict.hs/print-exact	0	64b59cc9d2cdc6c2	e3b0c44298fc1c14
