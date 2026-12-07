@@ -34,9 +34,11 @@
      file of tests/hs/lang and tests/hs/accept;
    - snapshot: the two snapshots' configurations, paired by their settings
      but rhc's identity and the fingerprint, entry by entry, key and bytes
-     (`entries`), their settings (`settings`, or `fingerprint` where it
-     alone differs), and a configuration on one side alone (`config`); not
-     units/, the memo of the sources' stat (times, inodes) a store keeps;
+     (`entries`, or `fingerprint` where the entries differ only in their
+     bytecode sections' fingerprint and so in those sections' hashes),
+     their settings (`settings`, or `fingerprint` where it alone differs),
+     and a configuration on one side alone (`config`); not units/, the
+     memo of the sources' stat (times, inodes) a store keeps;
    - pragmas: each vendored file of the corpus whose LANGUAGE or OPTIONS
      pragmas the corpus's copy blanks (HsSource.blankPragmas: 11), in a
      program of the run set that holds it, prepared as the harness prepares
@@ -105,6 +107,57 @@ struct
     let val n = Word8Vector.length a
         fun go i = i = n orelse ((i >= 8 andalso i < 12 orelse Word8Vector.sub (a, i) = Word8Vector.sub (b, i)) andalso go (i + 1))
     in n = Word8Vector.length b andalso n >= 12 andalso go 0 end
+  (* two entries of a store alike but for the fingerprint: the same bytes
+     up to their sections' hashes (the marks, the head's hash, the head,
+     the count), and each section the same with its hash, or a bytecode
+     file alike but for the fingerprint, its hash moved with it. The layout
+     is UnitStore.store's: magic, nat(version), string(the head's hash),
+     string(head), nat(n), n strings of hashes, n strings of sections, each
+     string a nat of its length and its bytes (Pickle) *)
+  fun entryButFingerprint (a, b) =
+    let
+      fun nat (v, i) =
+        let
+          fun go (i, scale, acc, k) =
+            if i >= Word8Vector.length v orelse k > 4 then NONE
+            else
+              let val c = Word8.toInt (Word8Vector.sub (v, i))
+              in if c < 128 then SOME (acc + scale * c, i + 1) else go (i + 1, scale * 128, acc + scale * (c - 128), k + 1) end
+        in go (i, 1, 0, 0) end
+      fun str (v, i) =
+        case nat (v, i) of
+          SOME (n, j) => if n <= Word8Vector.length v - j then SOME (Word8VectorSlice.vector (Word8VectorSlice.slice (v, j, SOME n)), j + n)
+                         else NONE
+        | NONE => NONE
+      fun strs (_, i, 0, acc) = SOME (rev acc, i)
+        | strs (v, i, k, acc) = case str (v, i) of SOME (x, j) => strs (v, j, k - 1, x :: acc) | NONE => NONE
+      fun parse v =
+        if Word8Vector.length v < 3 then NONE
+        else
+          case nat (v, 3) of
+            NONE => NONE
+          | SOME (_, i) =>
+              case strs (v, i, 2, []) of
+                NONE => NONE
+              | SOME (_, j) =>
+                  case nat (v, j) of
+                    NONE => NONE
+                  | SOME (n, k) =>
+                      case strs (v, k, n, []) of
+                        NONE => NONE
+                      | SOME (sums, l) =>
+                          case strs (v, l, n, []) of
+                            SOME (sections, m) =>
+                              if m = Word8Vector.length v
+                              then SOME (Word8VectorSlice.vector (Word8VectorSlice.slice (v, 0, SOME k)), ListPair.zip (sums, sections))
+                              else NONE
+                          | NONE => NONE
+      fun alike ((h, x), (h', y)) = (x = y andalso h = h') orelse (x <> y andalso butFingerprint (x, y))
+    in
+      case (parse a, parse b) of
+        (SOME (p, xs), SOME (q, ys)) => p = q andalso length xs = length ys andalso ListPair.all alike (xs, ys)
+      | _ => false
+    end
   fun productParts (NONE, NONE) = []
     | productParts (SOME p, SOME q) =
         (case (bytes p, bytes q) of
@@ -469,6 +522,11 @@ struct
       fun slug k = String.translate (fn #"/" => "_" | #" " => "_" | c => str c) k
       fun sameFiles (fa, fb) =
         List.map #1 fa = List.map #1 fb andalso ListPair.all (fn ((_, p), (_, q)) => bytes p = bytes q) (fa, fb)
+      fun butFingerprints (fa, fb) =
+        List.map #1 fa = List.map #1 fb
+        andalso ListPair.all (fn ((_, p), (_, q)) => case (bytes p, bytes q) of
+                                                       (SOME x, SOME y) => x = y orelse entryButFingerprint (x, y)
+                                                     | _ => false) (fa, fb)
       fun pairOne x =
         case List.find (fn y => #key y = #key x) b of
           NONE => [("snapshot/" ^ slug (#key x), ["config"])]
@@ -476,7 +534,9 @@ struct
             let val settings = List.filter (fn (k, v) => List.find (fn (k', _) => k' = k) (#about y) <> SOME (k, v)) (#about x)
                                @ List.filter (fn (k, _) => not (List.exists (fn (k', _) => k' = k) (#about x))) (#about y)
             in
-              [("snapshot/" ^ slug (#key x) ^ "/entries", if sameFiles (#entries x, #entries y) then [] else ["entries"]),
+              [("snapshot/" ^ slug (#key x) ^ "/entries",
+                if sameFiles (#entries x, #entries y) then []
+                else if butFingerprints (#entries x, #entries y) then ["fingerprint"] else ["entries"]),
                ("snapshot/" ^ slug (#key x) ^ "/settings",
                 case settings of [] => [] | _ => if List.all (fn (k, _) => k = "isa") settings then ["fingerprint"] else ["settings"])]
             end

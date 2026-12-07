@@ -134,9 +134,15 @@ struct
           List.app (fn A.Field (fa, vs, b, t) =>
                       line (fa, "Field " ^ String.concatWith " " (List.map nameText vs), fn () => strict (b, t))) fs)
 
-  and deriving NONE = ()
-    | deriving (SOME (A.Deriv (a, paren, cs))) =
-        leafLine (a, "Deriv" ^ (if paren then " (" else " ") ^ String.concatWith " " (List.map nameText cs) ^ (if paren then ")" else ""))
+  and strategyText NONE = ""
+    | strategyText (SOME A.Stock) = " stock"
+    | strategyText (SOME A.Anyclass) = " anyclass"
+    | strategyText (SOME A.Newtype) = " newtype"
+
+  and deriving ds =
+    List.app (fn A.Deriv (a, st, paren, cs) =>
+                leafLine (a, "Deriv" ^ strategyText st ^ (if paren then " (" else " ") ^ String.concatWith " " (List.map nameText cs)
+                             ^ (if paren then ")" else ""))) ds
 
   and simple (c, vs) = String.concatWith " " (List.map nameText (c :: vs))
 
@@ -158,6 +164,7 @@ struct
     | A.DInstance (cx, c, t, b) =>
         line (a, "DInstance " ^ nameText c, fn () => (context cx; ty t; opt ("where", fn ds => List.app decl ds, b)))
     | A.DDefault ts => line (a, "DDefault", fn () => List.app ty ts)
+    | A.DDeriving (st, cx, c, t) => line (a, "DDeriving" ^ strategyText st ^ " " ^ nameText c, fn () => (context cx; ty t))
 
   fun entity (A.Ent (a, x)) =
     case x of

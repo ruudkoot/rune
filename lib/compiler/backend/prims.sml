@@ -458,7 +458,18 @@ struct
     ("int_notb", 452, 1),
     ("int_lsl", 453, 2),
     ("int_lsr", 454, 2),
-    ("int_asr", 455, 2)
+    ("int_asr", 455, 2),
+    ("address_peek_int", 456, 2),
+    ("address_peek_word64", 457, 2),
+    ("address_peek_real", 458, 2),
+    ("address_poke_int", 459, 3),
+    ("address_poke_word64", 460, 3),
+    ("address_poke_real", 461, 3),
+    ("address_peek_bytes", 462, 2),
+    ("address_poke_bytes", 463, 2),
+    ("address_of", 464, 1),
+    ("address_adopt", 465, 1),
+    ("address_call", 466, 2)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -628,6 +639,22 @@ struct
     "open_cast"
   ])
   fun removable name = StringMap.member (removables, name)
+  (* the raw-address family (PrimIsa.addressGroup; docs/ffi/addresses.md),
+     which the elaborator refuses to every SML program *)
+  val addresses = StringMap.fromList (List.map (fn n => (n, ())) [
+    "address_peek_int",
+    "address_peek_word64",
+    "address_peek_real",
+    "address_poke_int",
+    "address_poke_word64",
+    "address_poke_real",
+    "address_peek_bytes",
+    "address_poke_bytes",
+    "address_of",
+    "address_adopt",
+    "address_call"
+  ])
+  fun address name = StringMap.member (addresses, name)
   (* what each primitive takes and gives, from the type of its
      description (PrimTys): Low.rep's codes (docs/bytecode.md, The
      representations), 0 where the type says nothing; by its number
@@ -1095,7 +1122,18 @@ struct
             (* int_notb *) ([1], 1),
             (* int_lsl *) ([1, 1], 1),
             (* int_lsr *) ([1, 1], 1),
-            (* int_asr *) ([1, 1], 1)]);
+            (* int_asr *) ([1, 1], 1),
+            (* address_peek_int *) ([1, 10], 1),
+            (* address_peek_word64 *) ([1, 10], 10),
+            (* address_peek_real *) ([1, 10], 3),
+            (* address_poke_int *) ([1, 10, 1], 8),
+            (* address_poke_word64 *) ([1, 10, 10], 8),
+            (* address_poke_real *) ([1, 10, 3], 8),
+            (* address_peek_bytes *) ([10, 1], 6),
+            (* address_poke_bytes *) ([10, 6], 8),
+            (* address_of *) ([10], 10),
+            (* address_adopt *) ([10], 10),
+            (* address_call *) ([10, 6], 6)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
 end
@@ -1575,7 +1613,18 @@ struct
              (* int_notb *) ([Con ("int", [])], Con ("int", [])),
              (* int_lsl *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
              (* int_lsr *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
-             (* int_asr *) ([Con ("int", []), Con ("int", [])], Con ("int", []))]
+             (* int_asr *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* address_peek_int *) ([Con ("int", []), Con ("Word64.word", [])], Con ("int", [])),
+             (* address_peek_word64 *) ([Con ("int", []), Con ("Word64.word", [])], Con ("Word64.word", [])),
+             (* address_peek_real *) ([Con ("int", []), Con ("Word64.word", [])], Con ("real", [])),
+             (* address_poke_int *) ([Con ("int", []), Con ("Word64.word", []), Con ("int", [])], Con ("unit", [])),
+             (* address_poke_word64 *) ([Con ("int", []), Con ("Word64.word", []), Con ("Word64.word", [])], Con ("unit", [])),
+             (* address_poke_real *) ([Con ("int", []), Con ("Word64.word", []), Con ("real", [])], Con ("unit", [])),
+             (* address_peek_bytes *) ([Con ("Word64.word", []), Con ("int", [])], Con ("string", [])),
+             (* address_poke_bytes *) ([Con ("Word64.word", []), Con ("string", [])], Con ("unit", [])),
+             (* address_of *) ([Con ("Word64.word", [])], Con ("Word64.word", [])),
+             (* address_adopt *) ([Con ("Word64.word", [])], Con ("Word64.word", [])),
+             (* address_call *) ([Con ("Word64.word", []), Con ("string", [])], Tuple [Con ("bool", []), Con ("Word64.word", []), Con ("string", []), Con ("string", []), Con ("int", []), Con ("Word32.word", [])])]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

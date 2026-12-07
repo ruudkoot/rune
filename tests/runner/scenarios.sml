@@ -255,6 +255,11 @@ struct
            ("prim.sml", "val ok = _prim \"rt_version\" : unit -> string"),
            ("prim.build", "prim.sml main.sml"),
            ("prim-allowed.build", "annotate \"allowPrim\" in prim.sml end a.sml b.sml main.sml"),
+           (* the raw-address family, which allowPrim does not let through and
+              allowAddress does (docs/ffi/addresses.md) *)
+           ("address.sml", "val peek = _prim \"address_peek_int\" : int * _prim \"word64\" -> int"),
+           ("address.build", "annotate \"allowPrim\" in address.sml end a.sml b.sml main.sml"),
+           ("address-allowed.build", "annotate \"allowPrim\" \"allowAddress\" in address.sml end a.sml b.sml main.sml"),
            ("vars.build", "$(VENDOR)/a.sml $(VENDOR)/b.sml main.sml"),
            ("bad.build", "annotate \"always\" in a.sml"), ("self.build", "use self.build"),
            (* a plan's text: a word a version 1 plan does not have *)
@@ -636,6 +641,14 @@ struct
     | "use-twice" => builds c which "use-twice" [] "once\n1\n"
     | "prim" => buildRefused c which "_prim"
     | "prim-allowed" => builds c which "prim-allowed" [] "42\n"
+    | "address" => buildRefused c which "takes a raw address"
+    | "address-allowed" => builds c which "address-allowed" [] "42\n"
+    | "address-cache" =>
+        (* the annotation is in the unit's key: the unit compiled with it is
+           not taken for one without it *)
+        (rmTree (#directory c ^ "/address-cache");
+         success (compiler c (which ^ "-allowed") "" ["--build", "address-allowed.build", "--cache-dir", "address-cache", "-o", "address-cache.rbc"]);
+         refused (compiler c which "" ["--build", "address.build", "--cache-dir", "address-cache", "-o", "address-cache.rbc"]) "takes a raw address")
     | "path-variable" => builds c which "vars" ["--path", "VENDOR=vendor"] "42\n"
     | "missing-variable" => buildRefused c "vars" "no path variable VENDOR"
     | "config-missing" =>
@@ -999,7 +1012,7 @@ struct
     | "self" => buildRefused c "self" "uses itself"
     | _ => generated c which
   val buildCases = ["list", "boundary", "boundary-hidden", "no-group", "no-local", "no-cache", "no-program-boundary", "library-outside-boundary", "host-only",
-                    "use-twice", "prim", "prim-allowed",
+                    "use-twice", "prim", "prim-allowed", "address", "address-allowed", "address-cache",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",

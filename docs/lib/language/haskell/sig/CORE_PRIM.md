@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 6 of 6 entries documented |
+| Documentation | 8 of 8 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/coreprim\_sig.sml](../../../../../lib/language/haskell/coreprim_sig.sml) |
 
@@ -29,8 +29,9 @@ the state token and gives it back, so that its order is its data's.
 
 They are Rune's primitives where Mid has one of the same name, and do
 what it does: `int_add` raises [`Overflow`](../../../basis/sig/GENERAL.md#exn-overflow) past [`Int`](../../../basis/str/Int.md)'s range, as
-[`Int.+`](../../../basis/sig/INTEGER.md#val-op-plus) does, and a division by zero raises [`Div`](../../../basis/sig/GENERAL.md#exn-div). Core to Mid lowers
-each; the Core interpreter runs each (CoreInterp).
+[`Int.+`](../../../basis/sig/INTEGER.md#val-op-plus) does, `int_add_wrap` gives the sum modulo 2^63, as Mid's
+`int_add_wrap` does, and a division by zero raises [`Div`](../../../basis/sig/GENERAL.md#exn-div). Core to Mid
+lowers each; the Core interpreter runs each (CoreInterp).
 
 ## Interface
 
@@ -40,6 +41,8 @@ sig
   type <a href="#type-prim">prim</a> = {<a href="#fld-prim.name">name</a> : string, <a href="#fld-prim.ty">ty</a> : Core.ty, <a href="#fld-prim.doc">doc</a> : string}
   val <a href="#val-prims">prims</a> : prim list
   val <a href="#val-find">find</a> : string -&gt; prim option
+  val <a href="#val-wrap">wrap</a> : IntInf.int -&gt; int
+  val <a href="#val-intwrapping">intWrapping</a> : string -&gt; (int * int -&gt; int) option
   val <a href="#val-families">families</a> : CorePrimFamily.family list
   val <a href="#val-familyof">familyOf</a> : string -&gt; (CorePrimFamily.family * CorePrimFamily.prim) option
   val <a href="#val-exnkinds">exnKinds</a> : string list
@@ -71,6 +74,13 @@ val prims : prim list
 - on [`Int`](../../../basis/str/Int.md): `int_add`, `int_sub`, `int_mul`, `int_quot`, `int_rem`,
   `int_div`, `int_mod`, `int_neg`, and the comparisons `int_eq`,
   `int_ne`, `int_lt`, `int_le`, `int_gt`, `int_ge`;
+- on [`Int`](../../../basis/str/Int.md) modulo 2^63, its 63 bits in two's complement, which the
+  Prelude's [`Int`](../../../basis/str/Int.md) is over (the haskell2010 roadmap's D21 and D22):
+  `int_add_wrap`, `int_sub_wrap`, `int_mul_wrap`, `int_quot_wrap`,
+  `int_div_wrap`, `int_neg_wrap`, `int_abs_wrap` and
+  `integer_to_int_wrap`, none raising [`Overflow`](../../../basis/sig/GENERAL.md#exn-overflow); and the bits,
+  `int_andb`, `int_orb`, `int_xorb`, `int_notb`, `int_lsl`, `int_lsr`
+  and `int_asr`;
 - on `Integer`: the same, `integer_add` to `integer_ge`, and
   `integer_from_int`, `integer_to_int`;
 - on [`Char`](../../../basis/str/Char.md): `char_ord`, `char_chr`, and `char_eq` to `char_ge`;
@@ -121,6 +131,30 @@ val find : string -> prim option
 ```
 
 `find name` is the primitive called `name`, if there is one.
+
+### <a name="val-wrap"></a>`wrap`
+
+```sml
+val wrap : IntInf.int -> int
+```
+
+`wrap i` is the Int of `i` modulo 2^63: its low bits in two's
+complement, as `integer_to_int_wrap` gives them.
+
+### <a name="val-intwrapping"></a>`intWrapping`
+
+```sml
+val intWrapping : string -> (int * int -> int) option
+```
+
+`intWrapping name` is what the primitive `name` of Int modulo 2^63, or
+of its bits, gives of two Ints.
+
+The second is ignored by a primitive of one, `int_neg_wrap`,
+`int_abs_wrap` and `int_notb`. It is what the Core interpreter runs and
+constant folding folds, as Mid's primitives of the same names do: a
+shift's count of 63 or more, or a negative one, shifts every bit out,
+and a division by 0 raises Div. NONE for any other primitive.
 
 ### <a name="val-families"></a>`families`
 

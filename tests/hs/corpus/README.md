@@ -122,5 +122,5 @@ The data is E7's and E8's (the drafts' `results/E7/`, `results/E8/`), with each 
 directory and nothing else changed. The variants a candidate is judged in, and the compat layer's rewrite of its
 imports, are those of E8, ported to SML in `tests/runner/hssource.sml` and `hscorpus.sml`; on the 6,071 sources of
 the trees they give E8's results character for character. Fast2haskell's bit operations assume a 64-bit `Int` that
-wraps, as nofib's did, which rhc's `Int` (63 bits, overflow an error, D22) does not give: they stand as E8 wrote them,
-for the oracles, until rhc compiles them.
+wraps, as nofib's did; rhc's `Int` wraps too, modulo 2^63 (the haskell2010 roadmap's D21, which ends the 98
+campaign's ruling 11 and its compat change for them), so they stand as E8 wrote them; no vendored program calls them.

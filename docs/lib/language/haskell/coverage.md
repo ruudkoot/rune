@@ -10,7 +10,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CORE_GEN`](sig/CORE_GEN.md) | 1 | 1 | 100% | 1 | 1 |
 | [`CORE_INTERP`](sig/CORE_INTERP.md) | 3 | 3 | 100% | 1 | 1 |
 | [`CORE_LINT`](sig/CORE_LINT.md) | 3 | 3 | 100% | 1 | 1 |
-| [`CORE_PRIM`](sig/CORE_PRIM.md) | 6 | 6 | 100% | 2 | 2 |
+| [`CORE_PRIM`](sig/CORE_PRIM.md) | 8 | 8 | 100% | 4 | 4 |
 | [`CORE_PRIM_FAMILY`](sig/CORE_PRIM_FAMILY.md) | 4 | 4 | 100% | 0 | 0 |
 | [`CORE_RUNTIME`](sig/CORE_RUNTIME.md) | 6 | 6 | 100% | 4 | 4 |
 | [`CORE_SIMPLIFY`](sig/CORE_SIMPLIFY.md) | 9 | 9 | 100% | 7 | 7 |
@@ -18,11 +18,11 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CORE_TEXT`](sig/CORE_TEXT.md) | 9 | 9 | 100% | 8 | 8 |
 | [`CORE_TO_MID`](sig/CORE_TO_MID.md) | 9 | 9 | 100% | 2 | 2 |
 | [`CORE_UNITS`](sig/CORE_UNITS.md) | 10 | 10 | 100% | 8 | 8 |
-| [`HS_AST`](sig/HS_AST.md) | 44 | 44 | 100% | 8 | 8 |
+| [`HS_AST`](sig/HS_AST.md) | 45 | 45 | 100% | 8 | 8 |
 | [`HS_CHAR`](sig/HS_CHAR.md) | 4 | 4 | 100% | 3 | 3 |
 | [`HS_CLASSES`](sig/HS_CLASSES.md) | 20 | 20 | 100% | 16 | 16 |
 | [`HS_CPP`](sig/HS_CPP.md) | 2 | 2 | 100% | 2 | 2 |
-| [`HS_DERIVE`](sig/HS_DERIVE.md) | 2 | 2 | 100% | 1 | 1 |
+| [`HS_DERIVE`](sig/HS_DERIVE.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_DESUGAR`](sig/HS_DESUGAR.md) | 15 | 15 | 100% | 9 | 9 |
 | [`HS_DS_CORE`](sig/HS_DS_CORE.md) | 50 | 50 | 100% | 45 | 45 |
 | [`HS_DS_ENV`](sig/HS_DS_ENV.md) | 60 | 60 | 100% | 55 | 55 |
@@ -51,7 +51,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_TOKEN`](sig/HS_TOKEN.md) | 9 | 9 | 100% | 5 | 5 |
 | [`HS_TYPES`](sig/HS_TYPES.md) | 46 | 46 | 100% | 32 | 32 |
 | [`HS_USAGE`](sig/HS_USAGE.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 532 | 532 | 100% | 348 | 348 |
+| **all** | 536 | 536 | 100% | 350 | 350 |
 
 ## Members a signature describes
 
@@ -60,7 +60,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-45 structures have a page, with 532 members, of which 532 (100%) are described by a signature.
+45 structures have a page, with 536 members, of which 536 (100%) are described by a signature.
 
 ## Examples that are run
 
