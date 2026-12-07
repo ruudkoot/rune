@@ -96,6 +96,7 @@ struct
     | DClass of ty option * name * name * decl list option
     | DInstance of ty option * name * ty * decl list option
     | DDefault of ty list
+    | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
   and fixity = Infix | Infixl | Infixr
   and constr = C of ann * constr_
   and constr_ =

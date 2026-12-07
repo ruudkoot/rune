@@ -290,11 +290,15 @@ pragma before (D6): only `-X` gives such a module a feature. In any other a
 name rhc does not know is an error at the name (12.3). Haskell 98's own set
 has n+k patterns; Haskell 2010's has DoAndIfThenElse, EmptyDataDecls,
 ForeignFunctionInterface, HierarchicalModules, PatternGuards and
-RelaxedPolyRec, of which rhc so far reads HierarchicalModules and
-RelaxedPolyRec (a signature cuts a dependency, 4.5.1), and n+k patterns are
-off. The two settings of a cycle, `--names=greatest` and
-`--cycle-default=scc`, are features too, and a cycle's modules must agree
-on them.
+RelaxedPolyRec, of which rhc so far reads DoAndIfThenElse (a semicolon
+before `then` and before `else`, 3.6), EmptyDataDecls (a type with no
+constructors, which derives no class, 4.2.1 and 11), the declarations of
+ForeignFunctionInterface (`foreign` a reserved word, and 8.4's
+declarations read and printed, then refused, as rhc compiles none yet),
+HierarchicalModules and RelaxedPolyRec (a signature cuts a dependency,
+4.5.1), and n+k patterns are off. The two settings of a cycle,
+`--names=greatest` and `--cycle-default=scc`, are features too, and a
+cycle's modules must agree on them.
 
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of

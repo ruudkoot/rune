@@ -1950,7 +1950,13 @@ struct
               (fn cn =>
                  let val cls = K.keyOf cn
                  in
-                   if not (List.exists (fn d => d = cls) derivable) then
+                   (* Haskell 2010's chapter 11, condition 6: a type with no
+                      constructors derives no class (98 has no such type) *)
+                   if null cs then
+                     (err (nameSpan cn, "`" ^ nameText cn ^ "` derived for a type with no constructors, for which no class " ^
+                                        "is derivable (Haskell 2010's chapter 11, condition 6)");
+                      NONE)
+                   else if not (List.exists (fn d => d = cls) derivable) then
                      (err (nameSpan cn, "the class `" ^ nameText cn ^ "` cannot be derived: only Eq, Ord, Enum, Bounded, Show, " ^
                                         "Read and Ix can (10)");
                       NONE)

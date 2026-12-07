@@ -149,6 +149,10 @@ struct
     | A.DInstance (cx, c, t, b) =>
         line (a, "DInstance " ^ nameText c, fn () => (context cx; ty t; opt ("where", fn ds => List.app decl ds, b)))
     | A.DDefault ts => line (a, "DDefault", fn () => List.app ty ts)
+    | A.DForeign {export, callconv, safety, entity, var = v, ty = t} =>
+        line (a, "DForeign " ^ (if export then "export " else "import ") ^ nameText callconv ^
+                 (case safety of SOME n => " " ^ nameText n | NONE => "") ^ " " ^ nameText v,
+              fn () => (opt ("entity", lit, entity); ty t))
 
   fun entity (A.Ent (a, x)) =
     case x of

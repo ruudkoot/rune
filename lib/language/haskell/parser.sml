@@ -755,9 +755,21 @@ struct
       | T.IF =>
           (advance ();
            let
+             (* DoAndIfThenElse (Haskell 2010's 3.6, `if exp [;] then exp [;]
+                else exp`): a semicolon before `then` or `else`, written or
+                layout's, in any block a conditional is in (N13) *)
+             fun semi k =
+               if on HsLanguage.DoAndIfThenElse then
+                 (case (!cur, L.peek 0) of
+                    (T.SEMI, t) => if t = k then advance () else ()
+                  | (T.VSEMI, t) => if t = k then advance () else ()
+                  | _ => ())
+               else ()
              val c = exp ()
+             val () = semi T.THEN
              val () = expect (T.THEN, "after the condition of `if`")
              val a = exp ()
+             val () = semi T.ELSE
              val () = expect (T.ELSE, "after the `then` branch of `if`")
              val b = exp ()
            in
@@ -1383,12 +1395,16 @@ struct
           (advance ();
            let
              val (cx, (c, vs)) = contextThen false (fn () => simpletype "in a `data` declaration")
-             val () = expect (T.EQUALS, "in a `data` declaration")
+             (* EmptyDataDecls (Haskell 2010's 4.2.1, `data [context =>]
+                simpletype [= constrs] [deriving]`): a type with no
+                constructors where no `=` follows *)
+             val empty = on HsLanguage.EmptyDataDecls andalso !cur <> T.EQUALS
+             val () = if empty then () else expect (T.EQUALS, "in a `data` declaration")
              fun more acc =
                case !cur of
                  T.BAR => (advance (); more (constr () :: acc))
                | _ => List.rev acc
-             val cs = more [constr ()]
+             val cs = if empty then [] else more [constr ()]
              val d = deriving ()
            in
              mkD s (A.DData (cx, c, vs, cs, d))
@@ -1440,6 +1456,31 @@ struct
            case !cur of
              T.RPAREN => (advance (); mkD s (A.DDefault []))
            | _ => mkD s (A.DDefault (commaList (ty, T.RPAREN, "in a default declaration"))))
+      | T.FOREIGN =>
+          (* Haskell 2010's 8.4: `foreign import callconv [safety] impent var
+             :: ftype` and `foreign export callconv expent var :: ftype`, an
+             entity a string; `safe` and `unsafe` are a safety where a
+             variable follows, and the variable where `::` does *)
+          (advance ();
+           let
+             val export =
+               case !cur of
+                 T.IMPORT => (advance (); false)
+               | T.VARID "export" => (advance (); true)
+               | _ => expected ("`import` or `export`", "after `foreign`")
+             val cc = varid "for the calling convention of a foreign declaration"
+             val safety =
+               case (export, !cur, L.peek 0) of
+                 (false, T.VARID "safe", t) => if t = T.DCOLON then NONE else SOME (varid "")
+               | (false, T.VARID "unsafe", t) => if t = T.DCOLON then NONE else SOME (varid "")
+               | _ => NONE
+             val entity = case !cur of T.STRING _ => SOME (literal "") | _ => NONE
+             val v = var "in a foreign declaration"
+             val () = expect (T.DCOLON, "in a foreign declaration")
+             val t = ty ()
+           in
+             mkD s (A.DForeign {export = export, callconv = cc, safety = safety, entity = entity, var = v, ty = t})
+           end)
       | _ => decl ()
     end
 
@@ -1550,7 +1591,7 @@ struct
     startsDecl t orelse
     (case t of
        T.IMPORT => true | T.TYPE => true | T.DATA => true | T.NEWTYPE => true
-     | T.CLASS => true | T.INSTANCE => true | T.DEFAULT => true
+     | T.CLASS => true | T.INSTANCE => true | T.DEFAULT => true | T.FOREIGN => true
      | _ => false)
 
   fun body () : A.import list * A.decl list =

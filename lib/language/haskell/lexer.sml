@@ -24,6 +24,9 @@ struct
   fun tokens ({language} : options, file, src) : T.item vector =
     let
       val hierarchical = HsLanguage.has (language, HsLanguage.HierarchicalModules)
+      (* `foreign` is reserved where the language has the FFI (Haskell
+         2010's 2.4 and 8.3), a variable in Haskell 98 (R62) *)
+      val foreign = HsLanguage.has (language, HsLanguage.ForeignFunctionInterface)
       val n = size src
       val i = ref 0
       val line = ref 1
@@ -336,7 +339,10 @@ struct
                        in
                          case T.reservedId v of
                            SOME _ => restore ()
-                         | NONE => emit (T.QVARID (modname, v), a, sl, sc, b)
+                         | NONE =>
+                             (* a reserved identifier is never qualified: `foreign` where it is one *)
+                             if foreign andalso v = "foreign" then restore ()
+                             else emit (T.QVARID (modname, v), a, sl, sc, b)
                        end)
                   | _ =>
                       if C.isSymbol next then
@@ -377,7 +383,7 @@ struct
         in
           case T.reservedId s of
             SOME t => emit (t, a, sl, sc, b)
-          | NONE => emit (T.VARID s, a, sl, sc, b)
+          | NONE => if foreign andalso s = "foreign" then emit (T.FOREIGN, a, sl, sc, b) else emit (T.VARID s, a, sl, sc, b)
         end
 
       fun single t =

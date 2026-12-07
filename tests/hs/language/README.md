@@ -16,5 +16,8 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `unknown-*` | a name rhc does not know, at the name in a module of 2010, and on the command line |
 | `shape-*` | the header's shapes: a lower-case keyword, comments, a pragma over lines, several pragmas, the last edition named, a pragma after `module` (not the header's) |
 | `dotted-*` | an import of `Data.Thing` in a module of 2010, refused in one of 98, and read under `--dotted-names` |
+| `doif-*` | `if c` with `then` and `else` after a semicolon in a `do` block (3.6): refused in 98, read under Haskell 2010 or `-XDoAndIfThenElse`, refused again by `-XNoDoAndIfThenElse` |
+| `empty-*` | a type with no constructors (4.2.1) the same way, run through to a bottom; condition 6 of chapter 11 refusing `deriving Show` for one (`empty-derive`) and accepting `deriving ()` (`empty-derive-unit`) |
+| `foreign-*` | `foreign` a variable in 98 and a reserved word under the FFI, so a program of 98 that defines one is refused in 2010 (`foreign-x2010-var`); 8.4's declarations read, printed by `--print`, and refused after reading, as rhc does not compile them yet |
 
 The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`).

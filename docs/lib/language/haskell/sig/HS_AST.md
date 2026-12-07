@@ -132,6 +132,7 @@ sig
     | <a href="#con-dclass">DClass</a> of ty option * name * name * decl list option
     | <a href="#con-dinstance">DInstance</a> of ty option * name * ty * decl list option
     | <a href="#con-ddefault">DDefault</a> of ty list
+    | <a href="#con-dforeign">DForeign</a> of {<a href="#fld-dforeign.export">export</a> : bool, <a href="#fld-dforeign.callconv">callconv</a> : name, <a href="#fld-dforeign.safety">safety</a> : name option, <a href="#fld-dforeign.entity">entity</a> : lit option, <a href="#fld-dforeign.var">var</a> : name, <a href="#fld-dforeign.ty">ty</a> : ty}
   and <a href="#type-fixity">fixity</a> = <a href="#con-infix">Infix</a> | <a href="#con-infixl">Infixl</a> | <a href="#con-infixr">Infixr</a>
   and <a href="#type-constr">constr</a> = <a href="#con-c">C</a> of ann * constr_
   and <a href="#type-constr_">constr_</a> =
@@ -587,6 +588,7 @@ datatype decl_ =
   | DClass of ty option * name * name * decl list option
   | DInstance of ty option * name * ty * decl list option
   | DDefault of ty list
+  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
 ```
 
 The forms of a declaration.
@@ -603,6 +605,17 @@ The forms of a declaration.
 | <a name="con-dclass"></a>`DClass` | `ty option * name * name * decl list option` | `class context => C a where ds` |
 | <a name="con-dinstance"></a>`DInstance` | `ty option * name * ty * decl list option` | `instance context => C t where ds` |
 | <a name="con-ddefault"></a>`DDefault` | `ty list` | `default (t1, ..., tn)` |
+| <a name="con-dforeign"></a>`DForeign` | `{export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.export"></a>`export` | `bool` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.callconv"></a>`callconv` | `name` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.safety"></a>`safety` | `name option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.entity"></a>`entity` | `lit option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.var"></a>`var` | `name` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.ty"></a>`ty` | `ty` |  |
+
+Haskell 2010's `foreign import callconv [safety] [entity] var :: ftype` and
+`foreign export callconv [entity] var :: ftype` (8.4): the calling convention
+and the safety as written, the entity a string
 
 ### <a name="type-fixity"></a>`fixity`
 

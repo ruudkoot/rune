@@ -151,6 +151,11 @@ sig
     | DClass of ty option * name * name * decl list option (* `class context => C a where ds` *)
     | DInstance of ty option * name * ty * decl list option (* `instance context => C t where ds` *)
     | DDefault of ty list            (* `default (t1, ..., tn)` *)
+    | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
+                                     (* Haskell 2010's `foreign import callconv [safety] [entity] var :: ftype` and
+                                        `foreign export callconv [entity] var :: ftype` (8.4): the calling convention
+                                        and the safety as written, the entity a string *)
+
   (* The associativity of a fixity declaration. *)
   and fixity = Infix | Infixl | Infixr
   (* A constructor of `data` or `newtype`. *)

@@ -1,0 +1,2 @@
+Main.hs:6:1: error: expected `=` in a `data` declaration, found a new line at the indentation of its layout block
+status 1

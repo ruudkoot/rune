@@ -815,6 +815,10 @@ struct
               (fn c =>
                  let
                    val cls = nameOf c
+                   (* Haskell 2010's chapter 11, condition 6 *)
+                   val () = if null cs' then refuse (spanOfName c, "no class is derivable for a type with no constructors " ^
+                                                                    "(der.cond.empty)")
+                            else ()
                    val () =
                      if C.isStd cls andalso List.exists (fn n => n = plain cls) derivable then ()
                      else refuse (spanOfName c, "the class `" ^ text c ^ "` cannot be derived: only Eq, Ord, Enum, Bounded, " ^

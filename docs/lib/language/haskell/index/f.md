@@ -34,6 +34,7 @@
 - `forcedOverrides` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-forcedoverrides)
 - `forcedSince` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-forcedsince)
 - `forceRep` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-forcerep)
+- `FOREIGN` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-foreign)
 - `ForeignFunctionInterface` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-foreignfunctioninterface)
 - `forget` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-forget)
 - `FParen` (con): [HS_AST](../sig/HS_AST.md#con-fparen)

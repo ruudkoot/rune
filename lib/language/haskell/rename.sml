@@ -496,7 +496,11 @@ struct
       | A.DInstance (cx, c, t, body) =>
           let val (c', cls) = resolve (Mo.Type, M.empty, c)
           in A.DInstance (context cx, c', ty t, Option.map (fn ds => instanceBody (cls, ds)) body) end
-      | A.DDefault ts => A.DDefault (List.map ty ts))
+      | A.DDefault ts => A.DDefault (List.map ty ts)
+      (* read, and refused here until the roadmap's M15 lowers it *)
+      | A.DForeign f =>
+          (err (#span a, "a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet");
+           A.DForeign f))
 
   (* two top-level definitions of a name, in its space *)
   fun checkTop (decls : A.decl list) =

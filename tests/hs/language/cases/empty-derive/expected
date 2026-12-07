@@ -1,0 +1,2 @@
+Main.hs:3:20: error: `Show` derived for a type with no constructors, for which no class is derivable (Haskell 2010's chapter 11, condition 6)
+status 1

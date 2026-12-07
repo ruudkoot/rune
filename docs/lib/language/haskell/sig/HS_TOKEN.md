@@ -56,6 +56,7 @@ sig
     | <a href="#con-case">CASE</a> | <a href="#con-class">CLASS</a> | <a href="#con-data">DATA</a> | <a href="#con-default">DEFAULT</a> | <a href="#con-deriving">DERIVING</a> | <a href="#con-do">DO</a> | <a href="#con-else">ELSE</a> | <a href="#con-if">IF</a> | <a href="#con-import">IMPORT</a> | <a href="#con-in">IN</a> | <a href="#con-infix">INFIX</a>
     | <a href="#con-infixl">INFIXL</a> | <a href="#con-infixr">INFIXR</a> | <a href="#con-instance">INSTANCE</a> | <a href="#con-let">LET</a> | <a href="#con-module">MODULE</a> | <a href="#con-newtype">NEWTYPE</a> | <a href="#con-of">OF</a> | <a href="#con-then">THEN</a> | <a href="#con-type">TYPE</a> | <a href="#con-where">WHERE</a>
     | <a href="#con-underscore">UNDERSCORE</a>
+    | <a href="#con-foreign">FOREIGN</a>
     | <a href="#con-vlbrace">VLBRACE</a>
     | <a href="#con-vsemi">VSEMI</a>
     | <a href="#con-vrbrace">VRBRACE</a>
@@ -100,6 +101,7 @@ datatype token =
   | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX
   | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE
   | UNDERSCORE
+  | FOREIGN
   | VLBRACE
   | VSEMI
   | VRBRACE
@@ -165,6 +167,7 @@ keeps its value and its text as written.
 | <a name="con-type"></a>`TYPE` |  |  |
 | <a name="con-where"></a>`WHERE` |  |  |
 | <a name="con-underscore"></a>`UNDERSCORE` |  | `reservedid` |
+| <a name="con-foreign"></a>`FOREIGN` |  | Haskell 2010's `foreign` (8.3), reserved where the module's language has ForeignFunctionInterface |
 | <a name="con-vlbrace"></a>`VLBRACE` |  | layout's `{` |
 | <a name="con-vsemi"></a>`VSEMI` |  | layout's `;` |
 | <a name="con-vrbrace"></a>`VRBRACE` |  | layout's `}` |
