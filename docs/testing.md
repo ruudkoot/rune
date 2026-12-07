@@ -827,7 +827,15 @@ configurations of the rhc that made it alone. `bin/rhc --whole` reads and
 checks the library too, the reference, as does any option that changes the
 library's reading. The jobs `hs/snapshot/*` hold the two to printing alike:
 `layer` that `bin/rhc.layer` holds the units of this rhc and no other's,
-newer than every file of `share/rhc`; `accept/K-of-4`, `errors/K-of-4` and
+newer than every file of `share/rhc`; `languages` that it holds every
+language's library (the roadmap's D1 and M6): of each, a `Main` of its
+language importing every module it lists (`--library-modules`), checked
+with no store, takes every unit of its library from the snapshot and names
+no other library's (`--show-units`), and a program of both languages,
+compiled under 98, 2010, 98 and 2010 with a store of its own, takes its
+library's units each time and every unit and the link the second time
+round, each language's configuration kept beside the other's (E13);
+`accept/K-of-4`, `errors/K-of-4` and
 `lang/K-of-8` every program of the directory checked both ways at
 `--lint=2`, with its `.cargs`, to the same standard output, standard error
 and status, so that HsLint replays each way the records of the modules the
@@ -992,10 +1000,10 @@ White_Space, so true of U+0085, U+2028 and U+2029 (D26), and `toTitle`
 against `toUpper` where they differ, on the VM alone at `-O2`, about a
 minute and so in `check` but not `quick`, as Core's interpreter takes too
 long over 1,114,112 code points; and `ix`,
-Ix at a 15-tuple: each read by the driver in units with no store, as a 2010
-program reads its library until the snapshot holds it (the roadmap's M6);
+Ix at a 15-tuple: each read by the driver in units with no store, the
+library's units taken from the snapshot (the roadmap's M6);
 `hidden`, `PreludeList`, `PreludeText` and `PreludeIO` refused as 98's are;
-and `hello`, G1's check, pending until the roadmap's M6 and M8: its program,
+and `hello`, G1's check, pending until the roadmap's M8: its program,
 a pattern guard, on Core's interpreter with every unit of the library taken
 from the snapshot, compiled at `RUNE_LINT=2` on `bin/runevm` and
 `bin/runevm-stack`, and refused under `--language=haskell98` at the
@@ -1256,7 +1264,8 @@ it was made from by `OLD=haskell2010`.
 `hs-standing/@prepare` copies each side, its VM, `rhc.rbc` and library,
 into `OUT/old` and `OUT/new` (`OUT` is `RUNE_HS_STANDING_OUT`, or
 `hs-standing` in the run's directory), and makes each its snapshot there as
-make makes `bin/rhc.layer`, from the modules its rhc lists (`--library-modules`), or, for an rhc before the
+make makes Haskell 98's half of `bin/rhc.layer` (the check is 98's: the 2010
+library's half is not compared), from the modules its rhc lists (`--library-modules`), or, for an rhc before the
 roadmap's M4, its own Makefile names. Each
 side's rhc then runs as `bin/rhc` runs it, cold (`RHC_STORE` empty), at
 `RUNE_LINT=2`, from this tree's root, on this tree's programs. An item is
