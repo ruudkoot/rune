@@ -1281,14 +1281,16 @@ A difference fails its job unless a line of the file `EXPECT`
     DECISION | ITEM-GLOB | PARTS | reason
 
 DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`, `D13a`,
-`D21`, `D22`, `D26`, `D29`, and `M18` for the two checker defects of the
-owner's answer 2), ITEM-GLOB a glob of *Expectations* over the items, and
-PARTS those the line lets move, by commas, or `*`. Each decision may move
-only its own parts at all: D11 `stderr` alone, its hint line, never a
+`D21`, `D22`, `D26`, `D29`, `D44`, and `M18` for the two checker defects of
+the owner's answer 2), ITEM-GLOB a glob of *Expectations* over the items,
+and PARTS those the line lets move, by commas, or `*`. Each decision may
+move only its own parts at all: D11 `stderr` alone, its hint line, never a
 verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
-`fingerprint` alone, their primitives; a line that asks more is refused, and
-a decision not in the list is refused too, since a move no decision names
-is the owner's. So the D11 change of M5 runs with a file of one line,
+`fingerprint` alone, their primitives; D44 `status`, `stderr` and `bytes`,
+a cast through a boxed newtype, whose programs 98's lint refused before; a
+line that asks more is refused, and a decision not in the list is refused
+too, since a move no decision names is the owner's. So the D11 change of M5
+runs with a file of one line,
 
     D11 | errors/* | stderr | the hint line in 98's refusals
 
