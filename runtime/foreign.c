@@ -420,7 +420,9 @@ ForeignId foreign_prepare_variadic(Foreign *f, ForeignId function, int abi, Fore
 
 typedef union { int8_t i8; uint8_t u8; int16_t i16; uint16_t u16; int32_t i32; uint32_t u32;
     int64_t i64; uint64_t u64; float f32; double f64; void *pointer; ffi_arg word; } Storage;
-static int argument(Foreign *f, ForeignType expected, const ForeignValue *value, Storage *storage, void **address, ForeignId permit_retiring) {
+/* A pointer argument is a resource's identity, or, raw (the address
+   family), the address itself. */
+static int argument(Foreign *f, ForeignType expected, const ForeignValue *value, Storage *storage, void **address, ForeignId permit_retiring, int raw) {
     if (value->type != expected) { fail(f, EINVAL, "foreign argument type mismatch"); return 0; }
 #define SIGNED(kind, member, lo, hi) case kind: if (value->value.integer < (lo) || value->value.integer > (hi)) goto range; storage->member = value->value.integer; *address = &storage->member; break
 #define UNSIGNED(kind, member, hi) case kind: if (value->value.word > (hi)) goto range; storage->member = value->value.word; *address = &storage->member; break
@@ -434,7 +436,12 @@ static int argument(Foreign *f, ForeignType expected, const ForeignValue *value,
     case FOREIGN_F64: storage->f64 = value->value.real; *address = &storage->f64; break;
     case FOREIGN_POINTER:
         storage->pointer = NULL;
-        if (value->value.pointer) {
+        if (raw) {
+#if UINTPTR_MAX < UINT64_MAX
+            if (value->value.word > UINTPTR_MAX) goto range;
+#endif
+            storage->pointer = (void *)(uintptr_t)value->value.word;
+        } else if (value->value.pointer) {
             Resource *r = find(f, value->value.pointer);
             if (!r || (r->kind != MEMORY && r->kind != VIEW && r->kind != POINTER && r->kind != SYMBOL && r->kind != CALLBACK && r->kind != HANDLE)) {
                 fail(f, EINVAL, "pointer argument is not a pointer resource"); return 0;
@@ -482,7 +489,7 @@ static ForeignValue native_value(ForeignType t, const void *p) {
 static void callback_result(Foreign *f, ForeignType t, ForeignValue v, void *out) {
     Storage storage; void *address = NULL;
     if (t == FOREIGN_VOID) return;
-    if (!argument(f, t, &v, &storage, &address, 0)) memset(&storage, 0, sizeof storage);
+    if (!argument(f, t, &v, &storage, &address, 0, 0)) memset(&storage, 0, sizeof storage);
     /* libffi closures require ffi_arg-sized writes for narrow integers. */
     switch (t) {
     case FOREIGN_I8: *(ffi_sarg *)out = storage.i8; break;
@@ -604,8 +611,8 @@ ForeignId foreign_callback(Foreign *f, int abi, ForeignType result, const Foreig
     }
     if (result != FOREIGN_VOID) {
         Storage checked; void *at;
-        if (!argument(f, result, &failure, &checked, &at, 0)) return 0;
-        for (size_t i = 0; i < ncases; i++) if (!argument(f, result, &cases[i].value, &checked, &at, 0)) return 0;
+        if (!argument(f, result, &failure, &checked, &at, 0, 0)) return 0;
+        for (size_t i = 0; i < ncases; i++) if (!argument(f, result, &cases[i].value, &checked, &at, 0, 0)) return 0;
     }
     Callback *c = calloc(1, sizeof *c);
     if (!c) { fail(f, ENOMEM, "callback allocation failed"); return 0; }
@@ -645,7 +652,29 @@ bad:
     free(c->failures); free(c->signature.types); free(c->signature.arguments); free(c);
     return 0;
 }
-static int call_checked(Foreign *f, ForeignId call, const ForeignValue *arguments, size_t count, ForeignValue *result, ForeignError *captured, ForeignId permit_retiring) {
+/* A pointer native code gave, of no extent known: one into storage Rune
+   owns retains that allocation and its remaining bounds, one past its end
+   included, and one a live borrowed pointer has, that pointer. */
+static void own_pointer(Foreign *f, Resource *pointer, void *address, ForeignId library) {
+    pointer->kind = POINTER; pointer->parent = library; pointer->address = address; pointer->length = SIZE_MAX;
+    uintptr_t at = (uintptr_t)address;
+    for (size_t i = 0; i < f->count; i++) {
+        Resource *owner = &f->resources[i];
+        if (owner->kind == POINTER && owner->active && owner->address == address) {
+            pointer->parent = owner->id; pointer->length = owner->length; break;
+        }
+        if (owner->kind != MEMORY && owner->kind != VIEW) continue;
+        uintptr_t start = (uintptr_t)owner->address;
+        if (at >= start && at - start <= owner->length) {
+            pointer->parent = owner->id;
+            pointer->length = owner->length - (size_t)(at - start);
+            break;
+        }
+    }
+}
+/* Raw (the address family): a pointer argument is an address and leases
+   nothing, and a pointer result is its address, no resource made. */
+static int call_checked(Foreign *f, ForeignId call, const ForeignValue *arguments, size_t count, ForeignValue *result, ForeignError *captured, ForeignId permit_retiring, int raw) {
     Resource *r = find(f, call);
     if (!r || r->kind != CALL || count != r->call->count) { fail(f, EINVAL, "invalid prepared call"); return -1; }
     Prepared *p = r->call;
@@ -653,7 +682,7 @@ static int call_checked(Foreign *f, ForeignId call, const ForeignValue *argument
     Storage *storage = calloc(count ? count : 1, sizeof *storage);
     void **addresses = calloc(count ? count : 1, sizeof *addresses);
     if (!storage || !addresses) { free(storage); free(addresses); fail(f, ENOMEM, "call arena allocation failed"); return -1; }
-    for (size_t i = 0; i < count; i++) if (!argument(f, p->arguments[i], &arguments[i], &storage[i], &addresses[i], permit_retiring)) {
+    for (size_t i = 0; i < count; i++) if (!argument(f, p->arguments[i], &arguments[i], &storage[i], &addresses[i], permit_retiring, raw)) {
         free(storage); free(addresses); return -1;
     }
     /* The function's library, where it has one: a callback's thunk and a
@@ -662,8 +691,8 @@ static int call_checked(Foreign *f, ForeignId call, const ForeignValue *argument
     Resource *parent = NULL;
     while (library && (parent = find(f, library)) && parent->kind != LIBRARY) library = parent->parent;
     if (library && !parent) { free(storage); free(addresses); return -1; }
-    Resource *pointer = p->result == FOREIGN_POINTER ? reserve(f) : NULL;
-    if (p->result == FOREIGN_POINTER && !pointer) { free(storage); free(addresses); return -1; }
+    Resource *pointer = p->result == FOREIGN_POINTER && !raw ? reserve(f) : NULL;
+    if (p->result == FOREIGN_POINTER && !raw && !pointer) { free(storage); free(addresses); return -1; }
     ForeignId pointer_id = pointer ? pointer->id : 0;
     Storage output;
     memset(&output, 0, sizeof output);
@@ -671,7 +700,7 @@ static int call_checked(Foreign *f, ForeignId call, const ForeignValue *argument
     if (sizeof entry != sizeof p->address) { cancel(f, pointer_id); free(storage); free(addresses); fail(f, ENOTSUP, "function address representation unsupported"); return -1; }
     memcpy(&entry, &p->address, sizeof entry);
     size_t leased = 0;
-    for (; leased < count; leased++) if (arguments[leased].type == FOREIGN_POINTER && arguments[leased].value.pointer) {
+    for (; leased < count; leased++) if (!raw && arguments[leased].type == FOREIGN_POINTER && arguments[leased].value.pointer) {
         Resource *resource = find(f, arguments[leased].value.pointer);
         if (resource->active == UINT_MAX) break;
         resource->active++;
@@ -695,7 +724,7 @@ static int call_checked(Foreign *f, ForeignId call, const ForeignValue *argument
     captured->error_number = saved_errno;
     captured->native_error = saved_native;
     p->active--; f->call_depth--; f->active_library = old_library; f->activation = activation.parent;
-    for (size_t i = 0; i < count; i++) if (arguments[i].type == FOREIGN_POINTER && arguments[i].value.pointer)
+    for (size_t i = 0; i < count; i++) if (!raw && arguments[i].type == FOREIGN_POINTER && arguments[i].value.pointer)
         unlease(f, arguments[i].value.pointer);
     result->type = p->result;
     switch (p->result) {
@@ -712,27 +741,11 @@ static int call_checked(Foreign *f, ForeignId call, const ForeignValue *argument
     case FOREIGN_F64: result->value.real = output.f64; break;
     case FOREIGN_POINTER:
         result->value.pointer = 0;
-        if (output.pointer) {
+        if (raw) result->value.word = (uint64_t)(uintptr_t)output.pointer;
+        else if (output.pointer) {
             /* Reentry may have grown/moved the registry. The reservation is
                an identity, never a Resource pointer parked across ffi_call. */
-            pointer = reservation(f, pointer_id);
-            pointer->kind = POINTER; pointer->parent = library; pointer->address = output.pointer; pointer->length = SIZE_MAX;
-            /* A native pointer into storage we own retains that backing
-               allocation and its remaining bounds, including one-past-end. */
-            uintptr_t address = (uintptr_t)output.pointer;
-            for (size_t i = 0; i < f->count; i++) {
-                Resource *owner = &f->resources[i];
-                if (owner->kind == POINTER && owner->active && owner->address == output.pointer) {
-                    pointer->parent = owner->id; pointer->length = owner->length; break;
-                }
-                if (owner->kind != MEMORY && owner->kind != VIEW) continue;
-                uintptr_t start = (uintptr_t)owner->address;
-                if (address >= start && address - start <= owner->length) {
-                    pointer->parent = owner->id;
-                    pointer->length = owner->length - (size_t)(address - start);
-                    break;
-                }
-            }
+            own_pointer(f, reservation(f, pointer_id), output.pointer, library);
             result->value.pointer = pointer_id; f->live++;
         } else cancel(f, pointer_id);
         break;
@@ -741,7 +754,29 @@ static int call_checked(Foreign *f, ForeignId call, const ForeignValue *argument
     return 0;
 }
 int foreign_call(Foreign *f, ForeignId call, const ForeignValue *arguments, size_t count, ForeignValue *result, ForeignError *captured) {
-    return call_checked(f, call, arguments, count, result, captured, 0);
+    return call_checked(f, call, arguments, count, result, captured, 0, 0);
+}
+int foreign_call_addresses(Foreign *f, ForeignId call, const ForeignValue *arguments, size_t count, ForeignValue *result, ForeignError *captured) {
+    return call_checked(f, call, arguments, count, result, captured, 0, 1);
+}
+int foreign_address(Foreign *f, ForeignId id, uint64_t *address) {
+    Resource *r = find(f, id);
+    if (!r) return -1;
+    if (!pointer_kind(r->kind)) { fail(f, EINVAL, "an address is a pointer resource's"); return -1; }
+    if (r->retiring) { fail(f, EBUSY, "foreign resource is being destroyed"); return -1; }
+    *address = (uint64_t)(uintptr_t)r->address;
+    return 0;
+}
+ForeignId foreign_adopt(Foreign *f, uint64_t address) {
+#if UINTPTR_MAX < UINT64_MAX
+    if (address > UINTPTR_MAX) { fail(f, ERANGE, "address does not fit the target's pointers"); return 0; }
+#endif
+    if (!address) { fail(f, EINVAL, "a null address is no pointer resource"); return 0; }
+    Resource *r = reserve(f);
+    if (!r) return 0;
+    own_pointer(f, r, (void *)(uintptr_t)address, 0);
+    f->live++;
+    return r->id;
 }
 int foreign_dispose(Foreign *f, ForeignId id, ForeignId call, const ForeignValue *arguments, size_t count,
                     ForeignFailure failure, ForeignValue *result, ForeignError *captured, int *disposed) {
@@ -764,7 +799,7 @@ int foreign_dispose(Foreign *f, ForeignId id, ForeignId call, const ForeignValue
         fail(f, EINVAL, "unsupported native destructor result or failure predicate"); return -1;
     }
     r->retiring = 1;
-    int status = call_checked(f, call, arguments, count, result, captured, id);
+    int status = call_checked(f, call, arguments, count, result, captured, id, 0);
     r = find(f, id);
     r->retiring = 0;
     if (status != 0) return status;
@@ -811,7 +846,7 @@ int foreign_consume_handle(Foreign *f, ForeignId id, ForeignId call, const Forei
     }
     void *address = r->address;
     r->retiring = 1;
-    int status = call_checked(f, call, arguments, count, result, captured, id);
+    int status = call_checked(f, call, arguments, count, result, captured, id, 0);
     r = find(f, id); r->retiring = 0;
     if (status) return status;
     int failed = failure == FOREIGN_FAIL_ZERO ? result->value.word == 0 :
@@ -941,4 +976,7 @@ int foreign_dispose(Foreign *f,ForeignId r,ForeignId c,const ForeignValue *p,siz
 ForeignId foreign_alias_handle(Foreign *f,ForeignId r) { (void)r;unavailable(f);return 0; }
 int foreign_consume_handle(Foreign *f,ForeignId r,ForeignId c,const ForeignValue *p,size_t n,ForeignFailure q,ForeignValue *v,ForeignError *e,int *d) { (void)r;(void)c;(void)p;(void)n;(void)q;(void)v;(void)e;*d=0;return unavailable(f); }
 int foreign_release(Foreign *f,ForeignId r) { (void)r;return unavailable(f); }
+int foreign_address(Foreign *f,ForeignId r,uint64_t *a) { (void)r;(void)a;return unavailable(f); }
+ForeignId foreign_adopt(Foreign *f,uint64_t a) { (void)a;unavailable(f);return 0; }
+int foreign_call_addresses(Foreign *f,ForeignId r,const ForeignValue *p,size_t n,ForeignValue *v,ForeignError *e) { (void)r;(void)p;(void)n;(void)v;(void)e;return unavailable(f); }
 #endif

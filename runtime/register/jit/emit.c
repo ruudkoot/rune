@@ -1013,7 +1013,7 @@ void emit_PRIM(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uint
     ms_sync(M, j->next, (int)n);
     ms_call(M, (MsHelper)prim_table[a]);
     ms_reload(M);
-    if (a == PRIM_foreign) {
+    if (a == PRIM_foreign || a == PRIM_address_call) {   /* a callback's instructions */
         as_ld64(A, COUNTR, VMR, OFF(instructions));
         if (M->ahead) as_add_ri(A, COUNTR, (int32_t)M->ahead);
     }
