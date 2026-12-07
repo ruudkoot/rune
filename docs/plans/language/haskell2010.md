@@ -148,7 +148,7 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
 from 2026-11-25 to 2026-12-06. Merged as of 2026-12-07: M1, M2, M3 (with its hash manifest), M4, M10, M18; parts of
-M7, M11, M12, M15, M20, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
+M7, M11, M12, M15, M19, M20, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
 datatypes. Ten agents work. Pushed: `642ac2fb5` (M12's groundwork),
 `a3bcee923` (M1 to M4) and `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a, M20a's fix: `make check`
 34,904 of 34,904 and M3's check 53 of 53). *Found while implementing*, below the table, has what the work found that the roadmap had
@@ -174,7 +174,7 @@ wrong or did not know.
 | M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | not started |
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests came with M7's White_Space (`6bae2d69e`) |
-| M19. Front-end and T0 extensions | X | L | D35, D36, D7 | in progress (Z): the groups that need neither M5's lexing nor M8 first |
+| M19. Front-end and T0 extensions | X | L | D35, D36, D7 | M19a merged (`b62319389`): LambdaCase, TupleSections, BlockArguments, ParallelListComp, PostfixOperators, NamedFieldPuns, ImportQualifiedPost and GADTSyntax for the Report's constructors, with the No forms of records and data type contexts; 98's bytes held. M19-main (Z) next; the types group (M19a2), NoImplicitPrelude (M19b) and the record names (M19c) after M22a, M5 and M30 |
 | M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b's oracle side merged (the 91 admitted candidates judged by GHC under rhc's macros); rhc's switch after M5 (O) |
 | M21. Deriving | X | L | D35, D37 | in progress (T): the T0 names |
 | M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b, A+ and the T1 names, measured and gating (H2); OverloadedStrings is M22c |
