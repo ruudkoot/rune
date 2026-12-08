@@ -29,16 +29,18 @@ primitives after its own, CoreInterp runs them and CoreToMid lowers
 them, so that a family is added with no edit of any of the three but a
 line of CorePrim's.
 
-A primitive of a family takes arguments of `!Int`, `!Str` and `!Bool`,
-and the state token where it is an action, and gives an [`Int`](#con-int), a [`Str`](#con-str)
-or a [`Bool`](#con-bool); an action gives `(utuple World T)` of one, or `World`.
+A primitive of a family takes arguments of `!Int`, `!Str`, `!Bool` and
+`!Double`, a function of them (the FFI's callbacks, CorePrimFfi), and
+the state token where it is an action, and gives an [`Int`](#con-int), a [`Str`](#con-str), a
+[`Bool`](#con-bool) or a `Double`; an action gives `(utuple World T)` of one, or
+`World`.
 
 ## Interface
 
 <pre>
 signature CORE_PRIM_FAMILY =
 sig
-  datatype <a href="#type-value">value</a> = <a href="#con-int">Int</a> of int | <a href="#con-str">Str</a> of string | <a href="#con-bool">Bool</a> of bool | <a href="#con-unit">Unit</a>
+  datatype <a href="#type-value">value</a> = <a href="#con-int">Int</a> of int | <a href="#con-str">Str</a> of string | <a href="#con-bool">Bool</a> of bool | <a href="#con-unit">Unit</a> | <a href="#con-real">Real</a> of real | <a href="#con-fun">Fun</a> of value list -&gt; value
   exception <a href="#exn-ioerror">IOError</a> of int * string * string * int
   type <a href="#type-prim">prim</a> = {<a href="#fld-prim.name">name</a> : string, <a href="#fld-prim.ty">ty</a> : string, <a href="#fld-prim.doc">doc</a> : string, <a href="#fld-prim.run">run</a> : value list -&gt; value, <a href="#fld-prim.mid">mid</a> : string}
   type <a href="#type-family">family</a> = {<a href="#fld-family.name">name</a> : string, <a href="#fld-family.prims">prims</a> : prim list, <a href="#fld-family.midtext">midText</a> : string}
@@ -48,10 +50,15 @@ end
 ### <a name="type-value"></a>`value`
 
 ```sml
-datatype value = Int of int | Str of string | Bool of bool | Unit
+datatype value = Int of int | Str of string | Bool of bool | Unit | Real of real | Fun of value list -> value
 ```
 
 An argument or a result of a primitive of a family.
+
+A function argument is given its arguments, the state token left
+out, and gives its result, the token left out; the interpreter runs
+it, and what it raises passes through `run` to the interpreter
+(CoreInterp).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -59,6 +66,8 @@ An argument or a result of a primitive of a family.
 | <a name="con-str"></a>`Str` | `string` |  |
 | <a name="con-bool"></a>`Bool` | `bool` |  |
 | <a name="con-unit"></a>`Unit` |  |  |
+| <a name="con-real"></a>`Real` | `real` |  |
+| <a name="con-fun"></a>`Fun` | `value list -> value` |  |
 
 ### <a name="exn-ioerror"></a>`IOError`
 

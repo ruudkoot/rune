@@ -167,7 +167,7 @@
    ]
   },
   "CORE_INTERP": {
-   "doc": "The Core interpreter (the haskell98 roadmap, M8): Launchbury's natural\nsemantics of laziness as the specification, and Sestoft's machine as\nthe program, slow by design. A `let` puts a suspension in the heap; a\nvariable forced is evaluated once, under a marker that blackholes it,\nand updated with its value; a `case` waits on the stack for its\nscrutinee. Types are erased.\n\nIt is rhc's nearest reference: what the VM prints of a Core program, the\ninterpreter must print too. An exception that passes a suspension under\nevaluation puts the suspension back, so that it raises again when it is\nforced again; a suspension forced under its own evaluation raises\n`NonTermination`. The stack lives in the heap, so a deep recursion is a\nbound of the interpreter's and not the host's.\n\n",
+   "doc": "The Core interpreter (the haskell98 roadmap, M8): Launchbury's natural\nsemantics of laziness as the specification, and Sestoft's machine as\nthe program, slow by design. A `let` puts a suspension in the heap; a\nvariable forced is evaluated once, under a marker that blackholes it,\nand updated with its value; a `case` waits on the stack for its\nscrutinee. Types are erased.\n\nIt is rhc's nearest reference: what the VM prints of a Core program, the\ninterpreter must print too. An exception that passes a suspension under\nevaluation puts the suspension back, so that it raises again when it is\nforced again; a suspension forced under its own evaluation raises\n`NonTermination`. The stack lives in the heap, so a deep recursion is a\nbound of the interpreter's and not the host's.\n\nA foreign call (Haskell 2010's chapter 8, CorePrimFfi) is made through\nRuneForeign, and a callback C makes during it runs its Haskell function\nin a machine of its own above the call's, sharing the heap, the steps\nand the bound of the depth: what it raises the call raises once C has\nreturned, as the compiled program's trampoline does (D31).\n\n",
    "page": "sig/CORE_INTERP.md",
    "members": [
     {
@@ -263,7 +263,7 @@
      "kind": "val",
      "name": "families",
      "spec": "val families : CorePrimFamily.family list",
-     "doc": "`families` is the families of primitives (CORE\\_PRIM\\_FAMILY), each of a\nfile of its own.\n\n`prims` lists their primitives after its own: the IO library's\nhandles and the system's errors (CorePrimIo), and the operating\nsystem's file system, process, clock and randomness, which Directory,\nSystem, Time, CPUTime and Random read (CorePrimSys).\n\n",
+     "doc": "`families` is the families of primitives (CORE\\_PRIM\\_FAMILY), each of a\nfile of its own.\n\n`prims` lists their primitives after its own: the IO library's\nhandles and the system's errors (CorePrimIo), and the operating\nsystem's file system, process, clock and randomness, which Directory,\nSystem, Time, CPUTime and Random read (CorePrimSys), and Haskell\n2010's foreign calls (CorePrimFfi).\n\n",
      "page": "sig/CORE_PRIM.md#val-families"
     },
     {
@@ -283,14 +283,14 @@
    ]
   },
   "CORE_PRIM_FAMILY": {
-   "doc": "A family of Core's primitives, defined in a file of its own (the\nhaskell98 roadmap, M17, M18): each primitive with its type, what the\nCore interpreter does for it, and the Mid function Core to Mid lowers it\nto, defined in the family's Mid text. CorePrim lists each family's\nprimitives after its own, CoreInterp runs them and CoreToMid lowers\nthem, so that a family is added with no edit of any of the three but a\nline of CorePrim's.\n\nA primitive of a family takes arguments of `!Int`, `!Str` and `!Bool`,\nand the state token where it is an action, and gives an `Int`, a `Str`\nor a `Bool`; an action gives `(utuple World T)` of one, or `World`.\n\n",
+   "doc": "A family of Core's primitives, defined in a file of its own (the\nhaskell98 roadmap, M17, M18): each primitive with its type, what the\nCore interpreter does for it, and the Mid function Core to Mid lowers it\nto, defined in the family's Mid text. CorePrim lists each family's\nprimitives after its own, CoreInterp runs them and CoreToMid lowers\nthem, so that a family is added with no edit of any of the three but a\nline of CorePrim's.\n\nA primitive of a family takes arguments of `!Int`, `!Str`, `!Bool` and\n`!Double`, a function of them (the FFI's callbacks, CorePrimFfi), and\nthe state token where it is an action, and gives an `Int`, a `Str`, a\n`Bool` or a `Double`; an action gives `(utuple World T)` of one, or\n`World`.\n\n",
    "page": "sig/CORE_PRIM_FAMILY.md",
    "members": [
     {
      "kind": "datatype",
      "name": "value",
-     "spec": "datatype value = Int of int | Str of string | Bool of bool | Unit",
-     "doc": "An argument or a result of a primitive of a family.\n\n",
+     "spec": "datatype value = Int of int | Str of string | Bool of bool | Unit | Real of real | Fun of value list -> value",
+     "doc": "An argument or a result of a primitive of a family.\n\nA function argument is given its arguments, the state token left\nout, and gives its result, the token left out; the interpreter runs\nit, and what it raises passes through `run` to the interpreter\n(CoreInterp).\n\n",
      "page": "sig/CORE_PRIM_FAMILY.md#type-value"
     },
     {
@@ -2192,6 +2192,33 @@
     }
    ]
   },
+  "HS_DS_FOREIGN": {
+   "doc": "A foreign import's Core (the Report's 8.4 and 8.5; the haskell2010\nroadmap's M15, D31 and D32's A): a value over CorePrimFfi's primitives,\nwhich the VMs run over Rune's `foreign` and `foreign_callback`, and\nCore's interpreter over RuneForeign (D33's (ii)).\n\nAn argument is forced, left to right, when the call is made (\"External\nfunctions are strict in all arguments\", 8.4.2), taken through the\nnewtypes at its head to its basic foreign type and Core's\nrepresentation of it, and encoded in nine bytes, its type code and its\nvalue's eight. An IO import is an action that threads the state token;\na pure one makes its call with `real_world`'s, as `unsafe_perform_io`\ndoes, when its value is demanded. A static import's prepared call, and\nan `&` import's address, is a value of the top level of its own, made\nonce: the symbol looked up in the program's own namespace (G02), then\nin each library rhc's options name (`libraries`), in order, an IOError\nwhere none has it. A `dynamic` import prepares the call of its\nfunction pointer at each call, and releases it after. A `wrapper` makes\na callback whose trampoline (D31's, CorePrimFfi's) decodes the\narguments, runs the function, and encodes its result.\n\n",
+   "page": "sig/HS_DS_FOREIGN.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "Refused",
+     "spec": "exception Refused of string",
+     "doc": "A foreign import the desugarer cannot make: a type that is no\nmarshallable foreign type, which the checker refuses before.\n\n",
+     "page": "sig/HS_DS_FOREIGN.md#exn-refused"
+    },
+    {
+     "kind": "val",
+     "name": "libraries",
+     "spec": "val libraries : string list ref",
+     "doc": "`libraries` is the libraries rhc's options name, in order, by the\nnames RuneForeign opens them by.\n\nA static import's symbol is looked for in them after the program's\nown namespace.\n\n",
+     "page": "sig/HS_DS_FOREIGN.md#val-libraries"
+    },
+    {
+     "kind": "val",
+     "name": "import",
+     "spec": "val import : {name : string, var : string, convention : HsForeign.convention, entity : HsForeign.entity, ty : Core.ty}\n             -> {exp : Core.exp, values : (string * Core.ty * Core.exp) list}",
+     "doc": "`import {name, var, convention, entity, ty}` is the Core of the\nimport of the value of the top level `name`, of the Core type `ty`.\n\n`ty` has its foralls first, and `var` is its name in Haskell, for a\nmessage. The result is its expression, and the values of the top\nlevel it uses that it makes, each with its type and expression.\n\n",
+     "page": "sig/HS_DS_FOREIGN.md#val-import"
+    }
+   ]
+  },
   "HS_DUMP": {
    "doc": "The abstract syntax of Haskell 98 as text, for `rhc --dump-ast` and for\nthe tree round trip of a test that compares trees by their text.\n\nA node is a line: its constructor and what it holds that is not a node,\na name, a literal as written, an associativity; the nodes below it\nfollow, each on its line, two spaces further in. With spans, a node's\nline ends with its span, `@START-STOP` in bytes of its file; without\nthem, two trees print the same exactly where they are equal read with\nno annotations. A node's own tokens are not shown.\n\n",
    "page": "sig/HS_DUMP.md",
@@ -2326,6 +2353,89 @@
      "spec": "val resolve : {fixityOf : HsAst.qname -> fixity option} -> HsAst.module\n              -> HsAst.module * (HsSource.span * string) list",
      "doc": "`resolve {fixityOf} m` is the renamed module `m` with every sequence\nof operators resolved, and the errors of resolution in source order.\n\n`fixityOf q` is the fixity of the operator named `q` in the renamed\ntree, `NONE` for the default.\n\n",
      "page": "sig/HS_FIXITY.md#val-resolve"
+    }
+   ]
+  },
+  "HS_FOREIGN": {
+   "doc": "Haskell 2010's foreign declarations as rhc reads them (the Report's\nchapter 8; the haskell2010 roadmap's M15, D27, D28 and D32): the calling\nconventions rhc compiles, an import's entity (8.5.1), and the basic\nforeign types (8.4.2) with the codes RuneForeign passes them by\n(lib/basis/rune\\_foreign\\_sig.sml).\n\nThe renamer refuses what rhc does not compile (`read`), with D7's \"not\nsupported by rhc\" where the Report allows an implementation to leave a\nconvention or a form out: a `foreign export` (D28), a convention other\nthan `ccall`, and `stdcall` on a target without it (D27's (i)). The\nchecker and HsLint each hold 8.4.2's rule over the basic types named\nhere (D32); the desugarer makes an import's Core over CorePrimFfi.\n\n",
+   "page": "sig/HS_FOREIGN.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "convention",
+     "spec": "datatype convention = CCall | StdCall",
+     "doc": "A calling convention rhc compiles: `ccall`, and `stdcall` where the\ntarget has it, x86 Windows (8.4.1, 8.5.2; D27's (i)).\n\n",
+     "page": "sig/HS_FOREIGN.md#type-convention"
+    },
+    {
+     "kind": "datatype",
+     "name": "entity",
+     "spec": "datatype entity =\n    Static of {header : string option, symbol : string, address : bool}\n  | Dynamic\n  | Wrapper",
+     "doc": "An import's entity (8.5.1): a C function or object by its symbol,\n`dynamic` or `wrapper`.\n\nA static entity is a C function, or with `&` the address of a C\nobject, by its symbol, its header named or not; `dynamic` is a call\nof a function pointer; `wrapper`, a function pointer made of a\nHaskell function.\n\n",
+     "page": "sig/HS_FOREIGN.md#type-entity"
+    },
+    {
+     "kind": "datatype",
+     "name": "reading",
+     "spec": "datatype reading = Import of convention * entity | Refused of string",
+     "doc": "What `read` makes of a declaration: an import rhc compiles, or the\ntext of its refusal.\n\n",
+     "page": "sig/HS_FOREIGN.md#type-reading"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : {export : bool, convention : string, entity : string option, var : string} -> reading",
+     "doc": "`read {export, convention, entity, var}` reads a foreign declaration\nof the variable `var`.\n\n`var` is its name as written, `convention` its convention as\nwritten, and `entity` its entity's string where it has one. An\nimport whose entity is left out is the static import of the C\nfunction named as the variable (8.5.1). The safety, `safe` or\n`unsafe`, changes nothing (D27: a callback runs during the call\neither way).\n\n",
+     "page": "sig/HS_FOREIGN.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "ofDecl",
+     "spec": "val ofDecl : {export : bool, callconv : HsAst.name, entity : HsAst.lit option, var : HsAst.name} -> reading",
+     "doc": "`ofDecl {export, callconv, entity, var}` is `read` of a foreign\ndeclaration's tree, its entity's string by its code points.\n\nThe renamer, the checker, HsLint and the desugarer read it alike.\n\n",
+     "page": "sig/HS_FOREIGN.md#val-ofdecl"
+    },
+    {
+     "kind": "val",
+     "name": "abi",
+     "spec": "val abi : convention -> int",
+     "doc": "`abi c` is RuneForeign's ABI of the convention: 0 the target's, 1\nx86 Windows' stdcall.\n\n",
+     "page": "sig/HS_FOREIGN.md#val-abi"
+    },
+    {
+     "kind": "datatype",
+     "name": "basic",
+     "spec": "datatype basic =\n    Integral of {code : int, signed : bool}\n  | Floating of int\n  | Character\n  | Boolean\n  | Pointer",
+     "doc": "A basic foreign type (8.4.2), as a value of it is passed.\n\n",
+     "page": "sig/HS_FOREIGN.md#type-basic"
+    },
+    {
+     "kind": "val",
+     "name": "code",
+     "spec": "val code : basic -> int",
+     "doc": "`code b` is RuneForeign's type code of `b`: 1 to 8 the integers of 8\nto 64 bits, signed and unsigned in turn, 9 float, 10 double, 11 a\npointer.\n\n",
+     "page": "sig/HS_FOREIGN.md#val-code"
+    },
+    {
+     "kind": "val",
+     "name": "prelude",
+     "spec": "val prelude : string list",
+     "doc": "`prelude` is the names of the Prelude's basic types: `Char`, `Int`,\n`Double`, `Float` and `Bool`. `preludeBasic n` is the basic type of\nthe Prelude's type `n`.\n\n",
+     "page": "sig/HS_FOREIGN.md#val-prelude"
+    },
+    {
+     "kind": "val",
+     "name": "preludeBasic",
+     "spec": "val preludeBasic : string -> basic option",
+     "doc": "`prelude` is the names of the Prelude's basic types: `Char`, `Int`,\n`Double`, `Float` and `Bool`. `preludeBasic n` is the basic type of\nthe Prelude's type `n`.\n\n",
+     "page": "sig/HS_FOREIGN.md#val-preludebasic"
+    },
+    {
+     "kind": "val",
+     "name": "libraryBasic",
+     "spec": "val libraryBasic : string * string -> basic option",
+     "doc": "`libraryBasic (m, n)` is the basic type of the type `n` that the\nlibrary's module `m` defines.\n\nThey are `Ptr` and `FunPtr`, which PreludeRuntime2010 defines and\nForeign.Ptr exports (M15), and the `IntN` and `WordN` of Data.Int\nand Data.Word (M14).\n\n",
+     "page": "sig/HS_FOREIGN.md#val-librarybasic"
     }
    ]
   },
@@ -2505,6 +2615,13 @@
      "spec": "val setReaches : (string * string -> bool) -> unit",
      "doc": "`setReaches f` makes `f (m, n)` the checker's answer to 5.4's scope.\n\n`f (m, n)` is whether a chain of imports leads from the module `m` to\n`n`, `m` among those it reaches: an instance is in scope in a module\nonly where it reaches the instance's (R26). The driver sets it from\nthe program's graph; until it does, every instance is in scope\neverywhere.\n\n",
      "page": "sig/HS_INFER.md#val-setreaches"
+    },
+    {
+     "kind": "val",
+     "name": "setInScope",
+     "spec": "val setInScope : (string * string -> bool) -> unit",
+     "doc": "`setInScope f` makes `f (m, k)` the checker's answer to whether the\nentity of the key `k` is in scope in the module `m`, by any name.\n\nA newtype is a marshallable foreign type only where its constructor\nis (8.4.2; the haskell2010 roadmap's D32). The driver sets it from\nthe renamer's scopes; until it does, every entity is in scope\neverywhere.\n\n",
+     "page": "sig/HS_INFER.md#val-setinscope"
     },
     {
      "kind": "val",
@@ -4184,9 +4301,11 @@
   "HsDesugar": "HS_DESUGAR",
   "HsDsCore": "HS_DS_CORE",
   "HsDsEnv": "HS_DS_ENV",
+  "HsDsForeign": "HS_DS_FOREIGN",
   "HsDump": "HS_DUMP",
   "HsEvidence": "HS_EVIDENCE",
   "HsFixity": "HS_FIXITY",
+  "HsForeign": "HS_FOREIGN",
   "HsHeader": "HS_HEADER",
   "HsIface": "HS_IFACE",
   "HsInfer": "HS_INFER",
