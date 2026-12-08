@@ -1459,8 +1459,9 @@ and its refusals, DerivingStrategies' several clauses and each strategy, Standal
 their contexts as written, and each name off; GeneralizedNewtypeDeriving's (`derive.gnd.*`) and DerivingVia's
 (`derive.via.*`) instances, a newtype's field's or a written type's dictionary cast whole (D37), over a newtype
 its unit would box, made transparent, and their refusals; a class of several parameters given its types before
-the data type in a clause (`derive.*.mptc`, GHC's tcrun031 among them), its refusals and the clause without
-MultiParamTypeClasses (`derive.mptc.*`); and DefaultSignatures' (`defaultsignatures.*`) defaults at their own
+the data type in a clause (`derive.*.mptc`, GHC's tcrun031 among them, and `derive.kinded.mptc` with the class's
+parameters bound at their kinds, KindSignatures), its refusals and the clause without MultiParamTypeClasses
+(`derive.mptc.*`); and DefaultSignatures' (`defaultsignatures.*`) defaults at their own
 contexts, an instance that takes one and DeriveAnyClass's, and their refusals. EmptyDataDeriving's
 (`derive.empty.*`) derive for a data type of no constructor, which EmptyDataDecls reads (the roadmap's M7), and
 refuse it without the name.
