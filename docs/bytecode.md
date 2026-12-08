@@ -57,7 +57,9 @@ beside its code, for a target that keeps values out of their tagged slots
 of its registers holds, as a number -- `0` anything, `1` an int, `2` a
 word, `3` a real, `4` a char, `5` a nullary constructor (a bool, an
 order), `6` a value in the heap (a tuple, a string, an array, a ref, a
-closure, an exception, a datatype of non-nullary constructors only), `7`
+closure, an exception, a datatype of non-nullary constructors only; but a
+datatype whose values a front end makes by `unsafe_cast` of another type's,
+as rhc's transparent newtype's are its field's, may hold any word), `7`
 either a nullary constructor or a value in the heap (a list), `8` unit,
 `9` an `Int64.int` and `10` a `Word64.word` (64 bits where an int and a
 word are the VM's 63: an immediate, or a small object for a number past

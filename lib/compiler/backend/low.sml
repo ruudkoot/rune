@@ -20,8 +20,10 @@ struct
      docs/plans/jit.md M8, M9) needs to know. Any is a variable of a
      polymorphic type, or one nothing is known of; Con0 a datatype of
      nullary constructors only (bool, order: a T_CON0 value); Ptr a value
-     always in the heap (a tuple, a string, an array, a ref, a closure, an
-     exception, a datatype of non-nullary constructors only); Con a datatype
+     in the heap (a tuple, a string, an array, a ref, a closure, an
+     exception, a datatype of non-nullary constructors only), or any word
+     where a front end's unsafe_cast made a datatype's value of another
+     type's, as rhc's transparent newtype's is its field's; Con a datatype
      with both kinds of constructor (a list). The numbers are the file's
      (docs/bytecode.md, The representations). *)
   datatype rep = RAny | RInt | RWord | RReal | RChar | RCon0 | RPtr | RCon | RUnit | RInt64 | RWord64
