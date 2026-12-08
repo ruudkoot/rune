@@ -1,4 +1,6 @@
 Main.hs:9:1: error: an instance at the type synonym `List`, where an instance is at a data type or a newtype (4.3.2)
+hint: `TypeSynonymInstances` would allow it: -XTypeSynonymInstances on the command line (a module of Haskell 98 reads no extension from its header)
 Main.hs:9:1: error: an instance at the type synonym `List`, where an instance is at a data type or a newtype (4.3.2)
+hint: `TypeSynonymInstances` would allow it: -XTypeSynonymInstances on the command line (a module of Haskell 98 reads no extension from its header)
 Main.hs:13:15: error: no instance of `Size` for `[Char]`, which `size` needs in `main`
 status 1

@@ -1295,17 +1295,20 @@ A difference fails its job unless a line of the file `EXPECT`
     DECISION | ITEM-GLOB | PARTS | reason
 
 DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`, `D13a`,
-`D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `M18` for the two checker defects of the
-owner's answer 2, and `M31a` for the merge of master that moved rhc's
-bytecode), ITEM-GLOB a glob of *Expectations* over the items, and
-PARTS those the line lets move, by commas, or `*`. Each decision may move
-only its own parts at all: D11 `stderr` alone, its hint line, never a
+`D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `M18` for the two checker
+defects of the owner's answer 2, and `M31a` for the merge of master that
+moved rhc's bytecode), ITEM-GLOB a glob of *Expectations* over the items,
+and PARTS those the line lets move, by commas, or `*`. Each decision may
+move only its own parts at all: D11 `stderr` alone, its hint line, never a
 verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
 `fingerprint` alone, their primitives; D42 `bytes` and `entries`, rhc's
-code and its library's snapshot; D43 `status`, `stderr` and `bytes`,
-main's type before Rule 2; a line that asks more is refused, and
-a decision not in the list is refused too, since a move no decision names
-is the owner's. So the D11 change of M5 runs with a file of one line,
+code and its library's snapshot, by its parts (a) to (c) and (e), a `Bool`
+case of a default alone made its alternative once; D43 `status`, `stderr`
+and `bytes`, main's type before Rule 2; D44 `status`, `stderr` and
+`bytes`, a cast through a boxed newtype, whose programs 98's lint refused
+before; a line that asks more is refused, and a decision not in the list
+is refused too, since a move no decision names is the owner's. So the D11
+change of M5 runs with a file of one line,
 
     D11 | errors/* | stderr | the hint line in 98's refusals
 
@@ -1738,7 +1741,24 @@ warm compile makes are those the step names, the edited module's and no
 importer whose reads give what they gave; and the library's units are
 taken from the snapshot at every step. Two spellings of one set share a
 unit, and a feature turned on against a store made with it off is refused
-as without the store.
+as without the store. `hs/language/names` gives each of GHC 9.14.1's 148
+names of `tests/hs/language/names.tsv`, and the `No` form of each
+extension, as `-X` to `bin/rhc --dump-ast` of a module of 2010: what is
+supported or inert is taken, with its canonical name on (a supported `No`
+form's off), what is not supported is refused so, and a name of no row as
+unknown. `hs/language/resolution` compiles HsLanguage alone with
+`tests/hs/language/resolution.sml` on lib/test/unit and holds its
+resolution, GHC's replay of names over an edition's, to E13's 18 captures
+of GHC 9.4.7's `:show language` (the modifiers a command line shows against
+the edition it names, implications and a later `No` among them), and to E5's
+76 probes of resolution alone, each a file of `tests/hs/language/probes`
+whose header HsHeader reads after the probe's flags: the edition and the
+names of E13's 25 that GHC turned on. The cases
+`hint98-*` and `hint2010-*` hold D11's hints, a line after the refusal,
+naming `-X` or the edition in a module of 98. `hs/language/prints/NAME` compiles each module of
+`tests/hs/language/prints`, whose language its pragmas give, and its
+`--print` and `--print-layout`, to the same bytes, at level 2: the
+printers keep the header's pragmas (D6).
 
 ## The three oracles
 
@@ -2023,12 +2043,12 @@ by its own `--pass-stats=count` ([rhc.md](rhc.md)), on the paths `O1` and
 the haskell2010 roadmap's M31). Every stage is held, rhc's front end's
 from the first (`startup`, which reads, checks and derives; `desugar`;
 CoreLint's check; on `O2` the Core passes and their checks; `coretomid`)
-and those it shares with rune from Mid on, but on `O2` `core-cheap`, which
-still grows faster than linearly in a case's alternatives (M31, after
-M11b). On `O2` the Core simplifier merges the cases a match leaves from
-the innermost out, each told what the one below it holds, and floats the
-lets nested in a let's expression one by one, and Sestoft's order passes
-over the clauses whose first column the tree has refuted at once (M31).
+and those it shares with rune from Mid on. On `O2` the Core simplifier
+merges the cases a match leaves from the innermost out, each told what the
+one below it holds, and floats the lets nested in a let's expression one
+by one, Sestoft's order passes over the clauses whose first column the
+tree has refuted at once, and `core-cheap` finds a constructor's strict
+fields in a map made once (M31).
 On `O2`, `hs-fn` and
 `hs-case` at 20,000 are past the 400 inlinings rhc's own Core simplifier
 allowed a declaration before the haskell2010 roadmap's D42, which made a
@@ -2060,7 +2080,13 @@ datatype is declared, where the loaders would refuse the program
 and D10); and rhc's `args` at 65,537 (`--lang haskell`), whose
 constructor at position 65,536 has a field, more than rhc's tags of 16
 bits tell apart, is refused by rhc once, at that constructor (the
-haskell2010 roadmap's D42).
+haskell2010 roadmap's D42). `scale/hs-bools` holds rhc's bytecode linear
+in the `Bool`s a program evaluates and asks nothing of, each such case of
+which Core to Mid once made an `if` with the rest in both arms, nested
+k deep 2^k (D42 too): `rune-generate adt`'s `strict`, a constructor of k
+strict `Bool` fields built, and `seq`, a function that seqs k `Bool`
+arguments, compiled at 12 and 16 on `-O1` and `-O2` and run, may grow
+from 12 to 16 by 16/12 at most.
 
 A change that must leave what the compiler makes as it was -- each fix of
 the roadmap's milestones but those that change it on purpose -- holds it so

@@ -2344,22 +2344,50 @@
    ]
   },
   "HS_HEADER": {
-   "doc": "The header of a module of Haskell (the haskell2010 roadmap's D6): the\npragmas, comments and white space before its first token, which 12.3\ncalls the file-header pragmas' place (\"A file-header pragma must precede\nthe module keyword in a source file\"). It is read before the lexer, whose\noptions a module's language sets, from the program text, a literate\nfile's once unlit; its words keep their offsets in that text, which a\nliterate file's unlit text keeps too, so that a diagnostic of a name is\nsaid where the name is written.\n\nA pragma's keyword is read in any case, as GHC reads it; the names it\nwrites are case-sensitive, separated by commas. A pragma after the first\ntoken is not the header's.\n\n",
+   "doc": "The header of a module of Haskell (the haskell2010 roadmap's D6): the\npragmas, comments and white space before its first token, which 12.3\ncalls the file-header pragmas' place (\"A file-header pragma must precede\nthe module keyword in a source file\"). It is read before the lexer, whose\noptions a module's language sets, from the program text, a literate\nfile's once unlit; its words keep their offsets in that text, which a\nliterate file's unlit text keeps too, so that a diagnostic of a name is\nsaid where the name is written.\n\nA pragma's keyword is read in any case, as GHC reads it; the names it\nwrites are case-sensitive, separated by commas. Of OPTIONS\\_GHC and\nOPTIONS, a flag `-XNAME` is the name `NAME` and `-cpp` is `CPP`, as GHC\nreads them, and any other flag is one rhc does not read. A pragma after\nthe first token is not the header's.\n\n",
    "page": "sig/HS_HEADER.md",
    "members": [
     {
      "kind": "type",
      "name": "name",
      "spec": "type name = {name : string, at : int}",
-     "doc": "A name a pragma writes, and its offset in the text.\n\n",
+     "doc": "A word a pragma writes, and its offset in the text.\n\n",
      "page": "sig/HS_HEADER.md#type-name"
+    },
+    {
+     "kind": "datatype",
+     "name": "item",
+     "spec": "datatype item =\n    Name of name\n  | Flag of name",
+     "doc": "What the header says of the module's language.\n\nIt is a name of a LANGUAGE pragma, or of a flag of OPTIONS\\_GHC or\nOPTIONS that names one; or a flag of those that rhc does not read.\n\n",
+     "page": "sig/HS_HEADER.md#type-item"
+    },
+    {
+     "kind": "val",
+     "name": "items",
+     "spec": "val items : string -> item list",
+     "doc": "`items text` is what the pragmas of the header of the program text\n`text` say, in the order of the text.\n\n",
+     "page": "sig/HS_HEADER.md#val-items"
     },
     {
      "kind": "val",
      "name": "languages",
      "spec": "val languages : string -> name list",
-     "doc": "`languages text` is the names the LANGUAGE pragmas of the header of\nthe program text `text` write, in the order of the text.\n\n",
+     "doc": "`languages text` is the names of `items text`.\n\n",
      "page": "sig/HS_HEADER.md#val-languages"
+    },
+    {
+     "kind": "val",
+     "name": "texts",
+     "spec": "val texts : string -> string list",
+     "doc": "`texts text` is the header's LANGUAGE, OPTIONS\\_GHC and OPTIONS\npragmas of the program text `text`, each as written, in order.\n\nThey are what the printers print before the module (D6).\n\n",
+     "page": "sig/HS_HEADER.md#val-texts"
+    },
+    {
+     "kind": "val",
+     "name": "isLanguage",
+     "spec": "val isLanguage : string -> bool",
+     "doc": "`isLanguage text` is whether the text of a pragma, `{-#` to `#-}`, is\na LANGUAGE pragma's: one after the header, which rhc does not read.\n\n",
+     "page": "sig/HS_HEADER.md#val-islanguage"
     }
    ]
   },
@@ -2585,7 +2613,7 @@
    ]
   },
   "HS_LANGUAGE": {
-   "doc": "The language a module of Haskell is read and checked under (the\nhaskell2010 roadmap's D4, D5, D8 and D10): an edition, the Report of\nHaskell 98 or of Haskell 2010, and the set of rhc's features the module\nhas, resolved once from the command line and the module's header, as GHC\nresolves them. The edition is a base, the last named winning; a step\nturns a feature on or off, and the steps are replayed over the edition's\nown set in the order they are written, the command line's first, then\nthe header's. Every stage asks a module's language whether it has a\nfeature (`has`), the lexer and the parser of the file they read, the\nchecker and HsLint of the module a binding belongs to; never a setting\nof the run. A unit's key holds each member's set in its canonical form,\nwithout the edition (`key`), Haskell 98's own set as nothing, so that two\nspellings of one set are one key and a store of Haskell 98's keeps its\nkeys.\n\nA name a command line or a LANGUAGE pragma writes is read by `read`: an\nedition, a feature or its `No` form, or a name rhc does not know. In a\nmodule whose edition is Haskell 98 the header's names other than the\neditions are not read at all (`ofHeader`, the roadmap's D6), as the 98\nReport asks of a pragma an implementation does not handle; the command\nline's steps apply to every module of the program alike. The library is\nread under its own language, whatever the program's.\n\n",
+   "doc": "The language a module of Haskell is read and checked under (the\nhaskell2010 roadmap's D4, D5, D7, D8 and D10): an edition, the Report of\nHaskell 98 or of Haskell 2010, and the set of names it has, GHC 9.14.1's\nLANGUAGE names that rhc's table knows, resolved once from the command line\nand the module's header, as GHC resolves them. The edition is a base, the\nlast named winning; a step turns a name on or off, at once with what GHC\nsays the name implies, and the steps are replayed over the edition's own\nnames in the order they are written, the command line's first, then the\nheader's. rhc's features are the names it implements, and rhc's own\noptions, which no pragma can name.\n\nEvery stage asks a module's language whether it has a feature (`has`),\nthe lexer and the parser of the file they read, the checker and HsLint of\nthe module a binding belongs to; never a setting of the run. A unit's key\nholds each member's features in a canonical form, without the edition\n(`key`), Haskell 98's own as nothing, so that two spellings of one set\nare one key and a store of Haskell 98's keeps its keys.\n\nA name a command line or a pragma writes is read by `read` against the\nclosed table: an edition, a name of the table or its `No` form, which rhc\nsupports, accepts as inert or does not support, Safe Haskell's markers, or\na name rhc does not know. In a module whose edition is Haskell 98 the\nheader's names other than the editions are not read at all (`ofHeader`,\nD6), as the 98 Report asks of a pragma an implementation does not handle;\nthe command line's steps apply to every module of the program alike. The\nlibrary is read under its own language, whatever the program's.\n\n",
    "page": "sig/HS_LANGUAGE.md",
    "members": [
     {
@@ -2598,22 +2626,22 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | StandaloneDeriving\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
      "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax) in both, so that only their `No` forms change\na module; the two settings of a cycle are rhc's own options, set from\nthe command line alone (the roadmap's D8), and a cycle's modules agree\non them. The extensions (the roadmap's M19, M21, M22 and M23) are off\nunless a module asks for them; turning on MultiParamTypeClasses turns\non ConstrainedClassMethods, FunctionalDependencies\nMultiParamTypeClasses and so ConstrainedClassMethods, and\nFlexibleInstances TypeSynonymInstances, as GHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {
      "kind": "datatype",
      "name": "step",
-     "spec": "datatype step =\n    On of feature\n  | Off of feature",
-     "doc": "A step of a setting: a feature turned on, or off.\n\n",
+     "spec": "datatype step =\n    On of feature\n  | Off of feature\n  | Written of bool * string",
+     "doc": "A step of a setting.\n\n`On f` and `Off f` turn a feature of rhc's own options on or off;\n`Written (on, n)` is the name `n` of the table, canonical, as its form\nwas written, its implications after it where it is turned on.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-step"
     },
     {
      "kind": "type",
      "name": "t",
      "spec": "type t",
-     "doc": "A language resolved: its edition and its set of features.\n\n",
+     "doc": "A language resolved: its edition and its set of names.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-t"
     },
     {
@@ -2627,7 +2655,7 @@
      "kind": "val",
      "name": "resolve",
      "spec": "val resolve : edition * step list -> t",
-     "doc": "`resolve (e, steps)` is the language of the edition `e` with `steps`\nreplayed over its own set, the first first.\n\nA feature a step turns on is in it, one it turns off is not, whatever\nthe steps before.\n\n",
+     "doc": "`resolve (e, steps)` is the language of the edition `e` with `steps`\nreplayed over its own names, the first first.\n\nA name a step turns on is in it, with what it implies, one it turns\noff is not, whatever the steps before.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-resolve"
     },
     {
@@ -2641,8 +2669,15 @@
      "kind": "val",
      "name": "features",
      "spec": "val features : t -> feature list",
-     "doc": "`features t` is the set of `t`, in canonical order.\n\n",
+     "doc": "`features t` is the features of `t`, in canonical order.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-features"
+    },
+    {
+     "kind": "val",
+     "name": "names",
+     "spec": "val names : t -> string list",
+     "doc": "`names t` is the names of `t`, sorted.\n\nIts features' are among them, and those of the table rhc accepts or\ndoes not support that an implication turned on, which no stage reads.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-names"
     },
     {
      "kind": "val",
@@ -2655,21 +2690,21 @@
      "kind": "val",
      "name": "same",
      "spec": "val same : t * t -> bool",
-     "doc": "`same (a, b)` is whether `a` and `b` have one set, whatever their\neditions.\n\n",
+     "doc": "`same (a, b)` is whether `a` and `b` have one set of features,\nwhatever their editions.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-same"
     },
     {
      "kind": "val",
      "name": "canonical",
      "spec": "val canonical : t -> string",
-     "doc": "`canonical t` is the set of `t` as text: its features' names in order\nof their names, joined by commas, without the edition.\n\n",
+     "doc": "`canonical t` is the features of `t` as text: their names in order of\ntheir names, joined by commas, without the edition.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-canonical"
     },
     {
      "kind": "val",
      "name": "key",
      "spec": "val key : t -> string",
-     "doc": "`key t` is what a unit's key holds of a member under `t`.\n\nIt is nothing where `t`'s set is Haskell 98's own, and its canonical\nform in braces otherwise, the empty set's among them.\n\n",
+     "doc": "`key t` is what a unit's key holds of a member under `t`.\n\nIt is nothing where `t`'s features are Haskell 98's own, and its\ncanonical form in braces otherwise, the empty set's among them.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-key"
     },
     {
@@ -2688,9 +2723,23 @@
     },
     {
      "kind": "datatype",
+     "name": "use",
+     "spec": "datatype use =\n    Supported\n  | Inert\n  | Unsupported",
+     "doc": "What rhc makes of a form of a name of the table (D7).\n\n",
+     "page": "sig/HS_LANGUAGE.md#type-use"
+    },
+    {
+     "kind": "val",
+     "name": "useOf",
+     "spec": "val useOf : string -> use option",
+     "doc": "`useOf name` is what rhc makes of `name` as written, a name of the\ntable or its `No` form.\n\nIt is NONE for an edition, a mode of Safe Haskell, or a name the table\ndoes not have.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-useof"
+    },
+    {
+     "kind": "datatype",
      "name": "reading",
-     "spec": "datatype reading =\n    Edition of edition\n  | Steps of step list\n  | Unknown",
-     "doc": "What a name of a pragma or of `-X` on the command line means.\n\n",
+     "spec": "datatype reading =\n    Edition of edition\n  | Steps of step list\n  | Marker of string\n  | NotSupported of string * string\n  | Unknown of string list",
+     "doc": "What a name written on the command line or in a pragma means.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-reading"
     },
     {
@@ -2699,6 +2748,41 @@
      "spec": "val read : string -> reading",
      "doc": "`read name` is what `name` means, as it is written: names are\ncase-sensitive.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "replay",
+     "spec": "val replay : string list * string list -> string list",
+     "doc": "`replay (base, written)` is GHC's resolution of the names `written`,\nin order, over the names `base`, whatever rhc makes of them.\n\nA name or its `No` form is its canonical name turned on, at once with\nwhat it implies, or off, what it implied staying; an edition, a mode of\nSafe Haskell or a name rhc does not know is no step. It is what\n`resolve` does over an edition's own names, and what E13's model of GHC\ndoes, which hs/language/resolution holds to GHC's answers.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-replay"
+    },
+    {
+     "kind": "val",
+     "name": "deprecation",
+     "spec": "val deprecation : string -> string option",
+     "doc": "`deprecation name` is the warning GHC gives where `name` is written,\nwhere GHC deprecates its form.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-deprecation"
+    },
+    {
+     "kind": "val",
+     "name": "refusal",
+     "spec": "val refusal : string * string -> string option",
+     "doc": "`refusal (name, place)` is the message of an error at `name`, which\n`read` reads as not supported or unknown, written in `place`.\n\n`place` says where it was written: the module's header, `-X`. It is\nNONE where `read` reads the name otherwise.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-refusal"
+    },
+    {
+     "kind": "datatype",
+     "name": "wants",
+     "spec": "datatype wants =\n    One of string\n  | AnyOf of string list\n  | AllOf of string list",
+     "doc": "What would allow a construct a module's language refuses, in GHC's\nthree shapes: a name, any of several, all of several.\n\nA name is the table's, or HierarchicalModules, which `--dotted-names`\nand Haskell 2010 give.\n\n",
+     "page": "sig/HS_LANGUAGE.md#type-wants"
+    },
+    {
+     "kind": "val",
+     "name": "hint",
+     "spec": "val hint : t * wants -> string",
+     "doc": "`hint (t, wants)` is the line a refusal adds for a construct that\n`wants` would allow, in a module of `t`, which a diagnostic gives after\nits first line.\n\nIt names each name, says which rhc does not support, and how to turn\nthe rest on: in a module of Haskell 98 by `-X` on the command line, or\nthe edition where Haskell 2010 has them, never by a pragma, which such a\nmodule's header does not read (D6); in any other by a LANGUAGE pragma\nor `-X`. A hint is given only where rhc refuses already, so that it\nchanges nothing rhc accepts.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-hint"
     },
     {
      "kind": "type",
@@ -2731,8 +2815,8 @@
     {
      "kind": "val",
      "name": "ofHeader",
-     "spec": "val ofHeader : setting * {name : string, at : int} list -> t",
-     "doc": "`ofHeader (s, names)` is the language of a module under the setting\n`s` whose header's LANGUAGE pragmas write `names`.\n\nEach name is given with its offset in the module's text, in order. The\nedition is the last the header names, else `s`'s. Where it is Haskell\n98, the header's other names are dropped unread; else each is read, its\nsteps after `s`'s.\n\n**Raises** `Refused` for a name rhc does not know, in a module whose\nedition is not Haskell 98, with the name's offset and why (12.3: a\nrequest rhc cannot honour fails).\n\n",
+     "spec": "val ofHeader : setting * {name : string, at : int} list -> {language : t, warnings : (int * string) list}",
+     "doc": "`ofHeader (s, names)` is the language of a module under the setting\n`s` whose header's pragmas write `names`, and their warnings.\n\nEach name is given with its offset in the module's text, in order. The\nedition is the last the header names, else `s`'s. Where it is Haskell\n98, the header's other names are dropped unread, but an edition rhc does\nnot support, and there is no warning; else each is read, its steps\nafter `s`'s, and a deprecated name is warned of at its offset.\n\n**Raises** `Refused` at an edition rhc does not support; and in a module\nwhose edition is not Haskell 98, at a name rhc does not know or does not\nsupport, or at a second mode of Safe Haskell unlike the first; with the\nname's offset and why (12.3: a request rhc cannot honour fails).\n\n",
      "page": "sig/HS_LANGUAGE.md#val-ofheader"
     }
    ]

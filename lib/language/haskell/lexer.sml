@@ -440,6 +440,10 @@ struct
       if n >= 3 andalso String.substring (src, 0, 3) = "\239\187\191" then
         (i := 3; trivium (T.ByteOrderMark, 0))
       else ();
+      (* a first line `#!`, trivia where the module's language allows it *)
+      if HsLanguage.has (language, HsLanguage.ShebangLine) andalso byte (!i) = 35 andalso byte (!i + 1) = 33
+      then lineComment (!i)
+      else ();
       loop ();
       out := {token = T.EOF, start = n, stop = n, line = !line, column = 0, first = false,
               trivia = List.rev (!pre)} :: !out;

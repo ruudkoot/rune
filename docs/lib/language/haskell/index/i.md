@@ -15,6 +15,7 @@
 - `IncoherentPragma` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-incoherentpragma)
 - `index` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-index)
 - `Indexed` (con): [CORE_UNITS](../sig/CORE_UNITS.md#con-indexed)
+- `Inert` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-inert)
 - `infer` (val): [HS_KINDS](../sig/HS_KINDS.md#val-infer), [HS_LINT](../sig/HS_LINT.md#val-infer)
 - `inferKinds` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-inferkinds)
 - `INFIX` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-infix)
@@ -44,6 +45,7 @@
 - `ioTy` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-ioty)
 - `isEval` (val): [CORE](../sig/CORE.md#val-iseval)
 - `isIdent` (val): [HS_CHAR](../sig/HS_CHAR.md#val-isident)
+- `isLanguage` (val): [HS_HEADER](../sig/HS_HEADER.md#val-islanguage)
 - `isLibrary` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-islibrary), [HS_LIBRARY_NAMES](../sig/HS_LIBRARY_NAMES.md#val-islibrary)
 - `isLiterate` (val): [HS_LITERATE](../sig/HS_LITERATE.md#val-isliterate)
 - `isPrimType` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-isprimtype)
@@ -52,7 +54,8 @@
 - `isSymbol` (val): [HS_CHAR](../sig/HS_CHAR.md#val-issymbol)
 - `isSymbolic` (val): [HS_AST](../sig/HS_AST.md#val-issymbolic)
 - `Item` (con): [HS_USAGE](../sig/HS_USAGE.md#con-item)
-- `item` (type): [HS_TOKEN](../sig/HS_TOKEN.md#type-item)
+- `item` (type): [HS_HEADER](../sig/HS_HEADER.md#type-item), [HS_TOKEN](../sig/HS_TOKEN.md#type-item)
+- `items` (val): [HS_HEADER](../sig/HS_HEADER.md#val-items)
 
 ---
 

@@ -149,6 +149,9 @@ struct
      its own module's *)
   val languages : HsLanguage.t M.map ref = ref M.empty
   fun languageOf h = getOpt (M.find (!languages, h), HsLanguage.ofEdition HsLanguage.Haskell98)
+  (* a refusal of a construct that `wants` would allow in the module `h`:
+     its message, and the hint after it (the haskell2010 roadmap's D11) *)
+  fun hinted (h, msg, wants) = msg ^ "\n" ^ HsLanguage.hint (languageOf h, wants)
   val defaultsOf : (T.ty list * bool) M.map ref = ref M.empty   (* a module's default list, and whether written *)
   val fixityOfKey : (string -> (A.fixity * int) option) ref = ref (fn _ => NONE)
   val crossFixings : (string * string * HsSource.span * int) list ref = ref []   (* home, fixing module, where, variable *)
@@ -1758,9 +1761,11 @@ struct
                ((s0, _, sp0), b0) :: rest =>
                  List.app (fn ((s, _, _), b) =>
                              if sameContext (#ctx s0, #ctx s) then ()
-                             else once (sp0, "the signatures of `" ^ nameText (bname b0) ^ "` and `" ^
-                                             nameText (bname b) ^ "`, one declaration group, have contexts that differ, which " ^
-                                             "4.5.2 requires to be identical up to renaming (R21)"))
+                             else once (sp0, hinted (bhome b0,
+                                                     "the signatures of `" ^ nameText (bname b0) ^ "` and `" ^
+                                                     nameText (bname b) ^ "`, one declaration group, have contexts that " ^
+                                                     "differ, which 4.5.2 requires to be identical up to renaming (R21)",
+                                                     HsLanguage.One "RelaxedPolyRec")))
                    rest
              | [] => ())
           sccs
@@ -2432,8 +2437,9 @@ struct
                          (* ConstrainedClassMethods lifts 4.3.1's rule *)
                          val () =
                            if not constrained andalso List.exists (fn {tys, ...} => List.exists isParam tys) (#ctx own) then
-                             err (span, "a method's context constrains its class's " ^ (if n = 1 then "variable `" else "variables `") ^
-                                        vname ^ "` (4.3.1)")
+                             err (span, hinted (h, "a method's context constrains its class's " ^
+                                                   (if n = 1 then "variable `" else "variables `") ^ vname ^ "` (4.3.1)",
+                                                HsLanguage.One "ConstrainedClassMethods"))
                            else ()
                        in
                          List.map (fn m => (nameKey m, own)) ms
@@ -2488,8 +2494,9 @@ struct
             (case K.find (#tycons (!genv), K.keyOf n) of
                SOME {synonym = SOME _, ...} =>
                  if synonyms then ()
-                 else raise Fail (span, "an instance at the type synonym `" ^ nameText n ^ "`, where an instance is at a data type " ^
-                                        "or a newtype (4.3.2)")
+                 else raise Fail (span, hinted (!home, "an instance at the type synonym `" ^ nameText n ^ "`, where an instance " ^
+                                                       "is at a data type or a newtype (4.3.2)",
+                                                HsLanguage.One "TypeSynonymInstances"))
              | _ => ())
         | NONE => ()
       val names = K.tyVars t
@@ -2504,8 +2511,8 @@ struct
         T.TCon tc =>
           if distinct andalso length args = length names then SOME (tc, names)
           else if flexible then NONE
-          else raise Fail (span, shape)
-      | _ => if flexible then NONE else raise Fail (span, shape)
+          else raise Fail (span, hinted (!home, shape, HsLanguage.One "FlexibleInstances"))
+      | _ => if flexible then NONE else raise Fail (span, hinted (!home, shape, HsLanguage.One "FlexibleInstances"))
     end
 
   fun instanceHead (h, span, t) =
@@ -2554,8 +2561,9 @@ struct
           if not (HsLanguage.has (languageOf h, HsLanguage.FlexibleInstances)) andalso
              (List.exists (fn t => not (isSome (instanceHead (h, span, t)))) ts orelse
               length (headNames ts) <> length (List.concat (List.map K.tyVars ts)))
-          then raise Fail (span, "an instance's types are each a type constructor applied to distinct type variables, " ^
-                                 "all of them distinct, which FlexibleInstances lifts")
+          then raise Fail (span, hinted (h, "an instance's types are each a type constructor applied to distinct type " ^
+                                            "variables, all of them distinct, which FlexibleInstances lifts",
+                                         HsLanguage.One "FlexibleInstances"))
           else flexible ()
     end
 
@@ -2579,10 +2587,15 @@ struct
                     let val gens = List.mapPartial (fn T.TGen i => SOME i | _ => NONE) (all tys)
                     in
                       if List.exists (fn i => occ (i, tys) > occ (i, head)) gens orelse length (all tys) >= length hs then
-                        raise Fail (span, "the instance's context `" ^ T.showPred p ^ "` is no smaller than its head, so " ^
-                                          "solving it may not end (GHC's Paterson conditions), which UndecidableInstances lifts" ^
-                                          (if kept then " but for an instance of a class with functional dependencies (D35)"
-                                           else ""))
+                        let
+                          val msg = "the instance's context `" ^ T.showPred p ^ "` is no smaller than its head, so " ^
+                                    "solving it may not end (GHC's Paterson conditions), which UndecidableInstances lifts" ^
+                                    (if kept then " but for an instance of a class with functional dependencies (D35)" else "")
+                        in
+                          (* an instance of a class with functional dependencies
+                             keeps them under UndecidableInstances: no hint *)
+                          raise Fail (span, if kept then msg else hinted (h, msg, HsLanguage.One "UndecidableInstances"))
+                        end
                       else ()
                     end)
           ctx
@@ -2702,10 +2715,12 @@ struct
         in
           if null missing then ()
           else if not undecidable then
-            refuse ("the instance's determined " ^ (if length r = 1 then "argument has" else "arguments have") ^
-                    " the variable `" ^ nameOf (hd missing) ^ "`, which its determining ones have not: the Coverage " ^
-                    "Condition of the functional dependency " ^ depText (d, r) ^ " of " ^ cname ^ " (Sulzmann et al. " ^
-                    "2007, Def. 7), which UndecidableInstances relaxes to the Terminating Weak Coverage Condition (Def. 14)")
+            refuse (hinted (h, "the instance's determined " ^ (if length r = 1 then "argument has" else "arguments have") ^
+                               " the variable `" ^ nameOf (hd missing) ^ "`, which its determining ones have not: the " ^
+                               "Coverage Condition of the functional dependency " ^ depText (d, r) ^ " of " ^ cname ^
+                               " (Sulzmann et al. 2007, Def. 7), which UndecidableInstances relaxes to the Terminating " ^
+                               "Weak Coverage Condition (Def. 14)",
+                            HsLanguage.One "UndecidableInstances"))
           else if length (union (d, r)) < n then
             refuse ("an instance that breaks the Coverage Condition of the functional dependency " ^ depText (d, r) ^ " of " ^
                     cname ^ ", which is not full, even with the class's others of its left side (Sulzmann et al. 2007, " ^
@@ -2754,8 +2769,10 @@ struct
            val () = case shape of
                       Simple (tc, _) =>
                         (case K.find (#tycons (!genv), tc) of
-                           SOME {synonym = SOME _, ...} => raise Fail (span, "an instance at the type synonym `" ^ T.nameOfKey tc ^
-                                                                              "`, where an instance is at a data type or newtype (4.3.2)")
+                           SOME {synonym = SOME _, ...} =>
+                             raise Fail (span, hinted (h, "an instance at the type synonym `" ^ T.nameOfKey tc ^ "`, where an " ^
+                                                          "instance is at a data type or newtype (4.3.2)",
+                                                       HsLanguage.One "TypeSynonymInstances"))
                          | _ => ())
                     | Flexible _ => ()
            val vars = ref M.empty
@@ -2831,7 +2848,24 @@ struct
      own (DeriveAnyClass), or not, and why. With no strategy named, stock
      where the scheme has the class, else anyclass where DeriveAnyClass is
      on, as GHC chooses; never Functor's without DeriveFunctor *)
-  datatype how = ByStock | ByAnyclass | Refused of string
+  datatype how = ByStock | ByAnyclass | Refused of string * HsLanguage.wants option
+
+  (* what would derive a class rhc does not: GHC's deriving extensions,
+     and for any other class DeriveAnyClass or a newtype's
+     GeneralizedNewtypeDeriving (the haskell2010 roadmap's D11) *)
+  fun derivers cls =
+    case cls of
+      "Functor" => HsLanguage.One "DeriveFunctor"
+    | "Foldable" => HsLanguage.One "DeriveFoldable"
+    | "Traversable" => HsLanguage.AllOf ["DeriveTraversable", "DeriveFunctor", "DeriveFoldable"]
+    | "Data" => HsLanguage.One "DeriveDataTypeable"
+    | "Generic" => HsLanguage.One "DeriveGeneric"
+    | "Lift" => HsLanguage.One "DeriveLift"
+    | _ => HsLanguage.AnyOf ["DeriveAnyClass", "GeneralizedNewtypeDeriving"]
+
+  (* a refusal's message, with its hint where it has one *)
+  fun withHint (_, m, NONE) = m
+    | withHint (h, m, SOME w) = hinted (h, m, w)
 
   (* the classes chapter 10's scheme derives, looked up once for each
      declaration that derives and before any of its instances, in this
@@ -2853,17 +2887,20 @@ struct
       case strategy of
         SOME A.Stock =>
           if stock then ByStock
-          else Refused ("the class `" ^ nameText cn ^ "` cannot be derived by the stock strategy: " ^ only ^ " (DerivingStrategies)")
+          else Refused ("the class `" ^ nameText cn ^ "` cannot be derived by the stock strategy: " ^ only ^ " (DerivingStrategies)",
+                        case derivers (nameText cn) of HsLanguage.AnyOf _ => NONE | w => SOME w)
       | SOME A.Anyclass =>
           if anyOn then ByAnyclass
-          else Refused ("`" ^ nameText cn ^ "` is derived by the anyclass strategy, which needs DeriveAnyClass")
+          else Refused ("`" ^ nameText cn ^ "` is derived by the anyclass strategy, which needs DeriveAnyClass",
+                        SOME (HsLanguage.One "DeriveAnyClass"))
       | SOME A.Newtype =>
           Refused ("`" ^ nameText cn ^ "` cannot be derived for `" ^ tyName ^ "` by the newtype strategy, " ^
-                   "GeneralizedNewtypeDeriving's, which rhc does not have")
+                   "GeneralizedNewtypeDeriving's, which rhc does not have",
+                   SOME (HsLanguage.One "GeneralizedNewtypeDeriving"))
       | NONE =>
           if stock then ByStock
           else if anyOn andalso not isFunctor then ByAnyclass
-          else Refused ("the class `" ^ nameText cn ^ "` cannot be derived: " ^ only ^ " (10)")
+          else Refused ("the class `" ^ nameText cn ^ "` cannot be derived: " ^ only ^ " (10)", SOME (derivers (nameText cn)))
     end
 
   (* the derived instances' records, their contexts empty until the
@@ -2974,8 +3011,8 @@ struct
       (* EmptyDataDeriving: a deriving clause derives for a type of no
          constructor under it; a deriving declaration, always *)
       else if null cs andalso not (isSome written) andalso not (HsLanguage.has (languageOf h, HsLanguage.EmptyDataDeriving)) then
-        (err (nameSpan cn, "`" ^ nameText cn ^ "` cannot be derived for `" ^ nameText c ^ "`, a type of no constructor, " ^
-                           "but under EmptyDataDeriving"); NONE)
+        (err (nameSpan cn, hinted (h, "`" ^ nameText cn ^ "` cannot be derived for `" ^ nameText c ^ "`, a type of no " ^
+                                      "constructor, but under EmptyDataDeriving", HsLanguage.One "EmptyDataDeriving")); NONE)
       else if (cls = preludeClass "Enum") andalso not enumeration then
         (err (nameSpan cn, "`Enum` is derived only for an enumeration, a type whose constructors take no field (10.2)"); NONE)
       else if (cls = preludeClass "Bounded" orelse cls = preludeClass "Ix") andalso not enumeration andalso length cs <> 1 then
@@ -3000,7 +3037,7 @@ struct
            val tyName = T.nameOfKey tc
          in
            case howDerived (h, derivable (), strategy, cn, tyName) of
-             Refused m => (err (nameSpan cn, m); [])
+             Refused (m, w) => (err (nameSpan cn, withHint (h, m, w)); [])
            | ByAnyclass => Option.getOpt (Option.map (fn r => [r]) (anyclassInstance {h = h, tc = tc, tyName = tyName,
                                                                                      vars = length names, written = written} cn), [])
            | ByStock =>
@@ -3028,7 +3065,7 @@ struct
                              ByStock => stockInstance {h = h, parts = parts, written = NONE} cn
                            | ByAnyclass => anyclassInstance {h = h, tc = K.keyOf c, tyName = nameText c,
                                                            vars = length (typeVarNames vs) - classArity (K.keyOf cn), written = NONE} cn
-                           | Refused m => (err (nameSpan cn, m); NONE))
+                           | Refused (m, w) => (err (nameSpan cn, withHint (h, m, w)); NONE))
                         classes)
                    ds)
             end

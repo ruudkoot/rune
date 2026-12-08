@@ -1,2 +1,3 @@
 Main.hs:9:7: error: an n+k pattern, which Haskell 2010 does not have (NPlusKPatterns is off)
+hint: `NPlusKPatterns` would allow it: {-# LANGUAGE NPlusKPatterns #-} or -XNPlusKPatterns
 status 1

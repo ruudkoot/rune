@@ -1,2 +1,3 @@
 Main.hs:9:20: error: an instance head whose arguments are not type variables, which FlexibleInstances allows
+hint: `FlexibleInstances` would allow it: {-# LANGUAGE FlexibleInstances #-} or -XFlexibleInstances
 status 1

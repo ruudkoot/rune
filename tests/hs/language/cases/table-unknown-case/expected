@@ -1,0 +1,2 @@
+Main.hs:1:27: error: the language `Cpp`, in the module's header, which rhc does not know: a file that asks for it is refused (12.3); rhc knows `CPP`
+status 1
