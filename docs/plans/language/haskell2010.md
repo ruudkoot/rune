@@ -159,7 +159,7 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
 from 2026-11-25 to 2026-12-06. Merged as of 2026-12-08: M1, M2, M3 (with its hash manifest), M4, M5, M10, M13, M18, M23,
-M31 and M32; parts of M7, M11 (M11a, M11b), M12, M15, M16, M19, M20, M21, M22 and M26. Ten agents work. Pushed:
+M31, M32 and M33; parts of M7, M11 (M11a, M11b), M12, M15, M16, M19, M20, M21, M22 and M26. Ten agents work. Pushed:
 `642ac2fb5` (M12's groundwork), `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a,
 M20a's fix: `make check` 34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10, M22a, M20b's
 oracles: `make check` 34,932 of 34,932 and M3's check 53 of 53, 2026-12-07) and `805ef36d1` (M19a, M11b, the owner's
@@ -201,7 +201,7 @@ work found that the roadmap had wrong or did not know.
 | M30. `--names` removed; the least fixpoint recorded as rhc's reading | M | S | D8 (re-decided 2026-12-06) | after M5 (A) |
 | M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | M31a merged (`eb77d3518`, `4a01a9509`); M31b merged (`8b54ff48e`): every output held, rhc's shapes in the scaling guard; M31c merged (`d94d17e9e`): D42's (a), (b) and (c) in both modes, 98's Core and bytecode moved (843 rows of the manifest's Core), never an output; M31d merged (`59a4d2bd3`): `core-cheap` linear, D42's (e) in both modes (the bytecode of 89 of 98 mode's `-O2` programs moved, never an output), `scale/hs-bools` holding the Bool shapes linear, HM01 retargeted; M31 done |
 | M32. Rune's JIT at `--jit=all` on `rhc.rbc` | Rune | unknown | the owner's word (2026-12-07) | merged (`4d151edd8`): a known tail call's arguments written into the callee's slots by place; `--jit=all` runs rhc |
-| M33. Casts through a boxed newtype, in both modes | F | S | D44 (owner, 2026-12-07) | not started: prepared in scratch (T) |
+| M33. Casts through a boxed newtype, in both modes | F | S | D44 (owner, 2026-12-07) | merged (`0a8f34927`): Core to Mid's cast chosen by the newtype at its head, in both modes; five programs, H2's MaybeT over RWST among them, 210 runs of 210 on every VM way; of 98 mode only the new tests move |
 
 Gates: G0, the owner's decisions; G1, a 2010 hello with a pattern guard on the interpreter and the VM from the 2010
 snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; and the standing gate on 98 mode's
@@ -237,6 +237,12 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   another type constructor, and refusing GND through a box would lose mtl's use (the owner's, if the check fails).
 - **A 98 miscompile since haskell98's M10** (M21b's soundness check, T): a cast through a newtype that Core to Mid
   boxes picks its instruction by which side is a box; three valid programs crash or run by accident (D44, M33).
+  H2's MaybeT over RWST (M22b's mtl programs) is a fourth: refused by the Mid lint at -O1 and -O2, "expected closure
+  in call" at -O2 without it. M33 moved no program that was there before: against the tip's rhc before the fix, 10
+  of 2,396 `lang` items moved, all of them the new tests, which D44 moves in status, stderr and bytes, not in bytes
+  alone as the decision expected.
+- **The RPtr sentence is in `lib/compiler/backend/low.sml`** (:23; M33, T), not `src/opt/low.sml`, which does not
+  exist; `docs/bytecode.md`:59 words it as rep 6, "a value in the heap". *Every change to Rune*'s row is corrected.
 - **D41's estimate is low** (M13b, L): without a 2010 snapshot every compile reads the 2010 library, 2.6 s at least
   and 5.0 s the median, and M13b's 203 programs alone came to 2,987 s against D41's 2,259 s for the whole clause tier.
   The lead put hs2010's stack compile and typecheck jobs nightly (both compile again what the register way compiles),
@@ -11875,7 +11881,7 @@ are master's, and moves the fingerprint once more where M11a's primitives and bi
 | Wrapping `int` primitives beside the checked ones: add, sub, mul, neg and abs, quot and div at `minBound` by -1, and Integer's conversion to Int [inferred from D21's list] | `src/isa/prims.sml`, C bodies, `runtime/register/fastprim.h`, the JIT; a new fingerprint | small | a line each, not sized (98's D22 C) | D21 (C with B2) | `Int` modulo 2^63 in both modes, and cheap eagerness on it (M11) |
 | `int` bit primitives | `src/isa/prims.sml`, C bodies, `fastprim.h`, the JIT | small | not sized | D22 (B) | Bits on Int with no reinterpretation through `word`: they land with D21's in M11, by the owner's answer of 2026-11-24, one fingerprint change for both, and M14 uses them |
 | The JIT's abort at `--jit=all` on one function of `rhc.rbc` (a defect) | the register VM's JIT | small, a fix [estimate] | not sized | none: the owner's word (2026-12-07) | rhc under `--jit=all` (M32) |
-| "An `RPtr` value is always in the heap" amended: a transparent newtype's value is its field's, any word (M21b's GND, T's soundness check) | `docs/bytecode.md`, `src/opt/low.sml`'s comment | none: documents only | a sentence each | the owner's word (2026-12-07), under D37 | GND through a boxed newtype (M21b) |
+| "An `RPtr` value is always in the heap" amended: a transparent newtype's value is its field's, any word (M21b's GND, T's soundness check) | `docs/bytecode.md`, `lib/compiler/backend/low.sml`'s comment | none: documents only | a sentence each | the owner's word (2026-12-07), under D37 | GND through a boxed newtype (M21b) |
 | A White_Space table | `lib/unicode`, generated | small | not sized | D26 ((ii)) | 2010's `isSpace` (M13) and both modes' lexers' `uniWhite` (M7, where it lands) |
 | Rank-N types in Mid (a forall as a parameter's and a binder's type, predicative; `lib/compiler/core/midlint.sml:204-222`) | Mid, MidLint, `Workers`, `flattenJoin`, lifting, Lower | **large**: Mid is Rune's IR | not sized | D37 ((b), taken over boxing) | T5 (M26), before RankNTypes lands |
 | CPP's `#if` expressions through `lib/language/c`'s `CConst`, and whatever else a Haskell CPP can share, as a library under `lib/` | `lib/language/c`, a new library under `lib/` | none to small | not sized | D12 (with the owner's "consider reusing lib/language/c") | M20, as far as its examination finds a share |
