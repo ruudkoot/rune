@@ -3366,8 +3366,8 @@ lib.dataint.inst.storableint16	18.1	instance Storable Int16 exists and behaves a
 lib.dataint.inst.storableint32	18.1	instance Storable Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataint.inst.storableint64	18.1	instance Storable Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataint.inst.storableint8	18.1	instance Storable Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.modulo	18.1	Int, Int8, Int16, Int32 and Int64: all arithmetic is performed modulo 2^n, n the type's width	library	run	T10:12381-12382; against 6.4 (readings2010.md N on Int)	hand	Planned			-	new
-lib.dataint.shift.wide	18.1	Shifts by the width or more give 0 or -1 by the sign of the value shifted	library	run	T10:12387; readings2010.md (left shifts)	hand	Planned			-	new
+lib.dataint.modulo	18.1	Int, Int8, Int16, Int32 and Int64: all arithmetic is performed modulo 2^n, n the type's width	library	run	T10:12381-12382; against 6.4 (readings2010.md N on Int)	hand	Planned	N6		-	new
+lib.dataint.shift.wide	18.1	Shifts by the width or more give 0 or -1 by the sign of the value shifted	library	run	T10:12387; readings2010.md (left shifts)	hand	Planned	N6		-	new
 lib.dataix.export.ixrangecindexcinrangecrangesize	19	module Data.Ix exports Ix(range, index, inRange, rangeSize)	module	accept	rename Ix -> Data.Ix	generated	Supported			lib.ix.export.ixrangecindexcinrangecrangesize	changed
 lib.dataix.inst.ix	19	instance Ix () exists and behaves as the Report gives it	library	run	rename Ix -> Data.Ix; code -> prose; 98's lang/lib.ix.inst.ixchar_methods is not carried by the generator (it names lib.r.ix.law.map, which Haskell 2010 changes beyond a rename (lib.r.dataix.law.map))	generated	Supported			lib.ix.inst.ix	changed
 lib.dataix.inst.ixacb	19	instance (Ix a, Ix b) => Ix (a, b) exists and behaves as the Report gives it	library	run	rename Ix -> Data.Ix; code -> prose; 98's lang/lib.ix.inst.ixchar_methods is not carried by the generator (it names lib.r.ix.law.map, which Haskell 2010 changes beyond a rename (lib.r.dataix.law.map))	generated	Supported			lib.ix.inst.ixacb	changed
@@ -3836,7 +3836,7 @@ lib.dataword.inst.storableword64	23.1	instance Storable Word64 exists and behave
 lib.dataword.inst.storableword8	23.1	instance Storable Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataword.modulo	23.1	Word, Word8-Word64: all arithmetic is performed modulo 2^n	library	run	T10:13781	hand	Planned			-	new
 lib.dataword.shift.wide	23.1	Shifts by the width or more give 0	library	run		hand	Planned			-	new
-lib.dataword.size	23.1	Word is an unsigned integral type with the same size as Int	library	run	readings2010.md (Word and rhc's Int)	hand	Planned			-	new
+lib.dataword.size	23.1	Word is an unsigned integral type with the same size as Int	library	run	readings2010.md (Word and rhc's Int)	hand	Planned	N6		-	new
 lib.foreign.reexport	24	Foreign re-exports Data.Bits, Data.Int, Data.Word, Foreign.Ptr, Foreign.ForeignPtr, Foreign.StablePtr, Foreign.Storable and Foreign.Marshal	module	accept		hand	Planned			-	new
 lib.foreigncerror.export.errnotoioerror	26	module Foreign.C.Error exports errnoToIOError	module	accept	export with no 98 row	generated	Planned			-	new
 lib.foreigncerror.export.throwerrno	26	module Foreign.C.Error exports throwErrno	module	accept	export with no 98 row	generated	Planned			-	new

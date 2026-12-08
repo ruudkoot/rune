@@ -539,26 +539,28 @@ and `PreludeIO`, nor rhc's own.
 
 `share/rhc/haskell2010` is the Haskell 2010 Report's library as the
 haskell2010 roadmap builds it ([plans/language/haskell2010.md](plans/language/haskell2010.md),
-M12 and M13), which a program of `--language=haskell2010` reads: the
-Prelude, and the thirteen modules it may import, `Control.Monad`,
-`Data.Array`, `Data.Char`, `Data.Complex`, `Data.Ix`, `Data.List`,
-`Data.Maybe`, `Data.Ratio`, `Numeric`, `System.Environment`, `System.Exit`,
-`System.IO` and `System.IO.Error`. `Data.Bits`, `Data.Int`, `Data.Word` and
-the names of `System.IO` and `System.IO.Error` that reach the operating
-system are that roadmap's M14, and the `Foreign` modules its M16. The
+M12, M13 and M14), which a program of `--language=haskell2010` reads: the
+Prelude, and the sixteen modules it may import, `Control.Monad`,
+`Data.Array`, `Data.Bits`, `Data.Char`, `Data.Complex`, `Data.Int`,
+`Data.Ix`, `Data.List`, `Data.Maybe`, `Data.Ratio`, `Data.Word`, `Numeric`,
+`System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`. The
+names of `System.IO` and `System.IO.Error` that reach the operating system
+are still that roadmap's M14, and the `Foreign` modules its M16. The
 snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
-program takes them as a 98 program takes 98's. Its
-`Data.Char` is Unicode's: `generalCategory` and the predicates over it, and
-`isSpace` Unicode's White_Space property (D26). It is laid out as 98's: the code
-the Report prints, the Prelude's four modules and `Data.Array`,
-`Data.Complex`, `Data.Maybe` and `Data.Ratio`, is in `pristine/` as the
-Report's sources give it, and every place where rhc's differs is an entry
-of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it is
-read with, the sources' own and 98's errata; and `provenance.tsv` says where
-the code of each module the Report prints none for comes from. Its modules'
-names are hierarchical, as its language's are (D18): `Data/Ratio.hs` is the
-module `Data.Ratio`, a directory whose name is a `conid` holding the modules
-named by it and a dot, and one of another name, as `pristine/`, none.
+program takes them as a 98 program takes 98's. Its `Data.Char` is Unicode's:
+`generalCategory` and the predicates over it, and `isSpace` Unicode's
+White_Space property (D26). The arithmetic of its `Data.Int` and `Data.Word`
+types is modulo 2^n, n the type's bits, as chapters 18 and 23 say: `Word` is
+63 bits, the size of `Int`, and `Int64` and `Word64` are 64 (D22). It is laid
+out as 98's: the code the Report prints, the Prelude's four modules and
+`Data.Array`, `Data.Complex`, `Data.Maybe` and `Data.Ratio`, is in `pristine/`
+as the Report's sources give it, and every place where rhc's differs is an
+entry of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it
+is read with, the sources' own and 98's errata; and `provenance.tsv` says
+where the code of each module the Report prints none for comes from. Its
+modules' names are hierarchical, as its language's are (D18): `Data/Ratio.hs`
+is the module `Data.Ratio`, a directory whose name is a `conid` holding the
+modules named by it and a dot, and one of another name, as `pristine/`, none.
 
 ## Where rhc departs from the Report
 

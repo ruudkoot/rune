@@ -978,8 +978,8 @@ check and a compile stop with status 1, naming the library, its directories,
 the module at fault and its line (`docs/rhc.md`, *Diagnostics*).
 
 **rhc's library of Haskell 2010** (`share/rhc/haskell2010`, the haskell2010
-roadmap's M12 and M13: the code the 2010 Report prints, the Prelude's four
-modules and Data.Array, Data.Complex, Data.Maybe and Data.Ratio, as its
+roadmap's M12, M13 and M14: the code the 2010 Report prints, the Prelude's
+four modules and Data.Array, Data.Complex, Data.Maybe and Data.Ratio, as its
 sources give it in `pristine/`, with rhc's overlay applied; D23, D24, D38).
 The same file's jobs `hs2010/library/*` hold it as `hs/library/*` hold
 98's, the hierarchy's directories (`Data/Array.hs`) included: `overlay`,
@@ -994,8 +994,8 @@ naming its entry; and `pristine`,
 the transcription byte for byte as `pristine/MANIFEST.tsv` records it. And
 what a program of `--language=haskell2010` reads of it, from
 `tests/hs2010/library`: `exports`, the exports of the Prelude and the
-thirteen modules a program may import, by `bin/rhc --dump-names` of
-`All2010.hs`, which imports each, are the Report's (`exports.tsv`, 622
+sixteen modules a program may import, by `bin/rhc --dump-names` of
+`All2010.hs`, which imports each, are the Report's (`exports.tsv`, 650
 pairs from the pristine's export lists and T10's synopses), but for those a
 row marks with the later milestone that brings them (M14); `compile`,
 `All2010` on Core's interpreter and on the VM, its output and its status;
