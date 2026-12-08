@@ -9,3 +9,9 @@ lib.r.cputime.get  9.4  (register, O's at 9c758ea40 from the saved world; test 9
 std.enum.succ  3.9  (register; 4.2 test, 4.3 register-opt; hs/desugar/orders 134.6, 2.4 GB; T's on hs-t at 9c758ea40)
 std.eq.neither_loops  109  (Core's interpreter to its depth bound, 6.7 GB; the VM 0.1 s at its .vmargs; T's)
 std.tuple.size15.value  96.4  (hs/desugar/orders; the VM 0.8 s; T's)
+#
+# Programs of tests/hs2010/lang (the same list serves its tiers): new 2010 programs whose rows need none of them in
+# make check, nightly while the 2010 clause tier is near D41's budget (the lead, 2026-12-08: 2,178 s of 2,259 s)
+def.cond.standard.library_bits  -  (M11c: N9's pin; its row is Supported by def.cond.standard.library's own program)
+def.implicit_e8p01  -  (M11c: E8's probe p01; def.implicit is Supported by tests/hs's programs, shared)
+lib.foreignstorable.inst.storabledouble_default  -  (M11c: pending until M16; its row is Planned)
