@@ -120,9 +120,12 @@ struct
   (* the program's library *)
   val current = ref haskell98
 
+  (* the library of the edition `e` *)
+  fun ofEdition HsLanguage.Haskell98 = haskell98
+    | ofEdition HsLanguage.Haskell2010 = haskell2010
+
   (* `select e` makes the library of the edition `e` the program's *)
-  fun select HsLanguage.Haskell98 = current := haskell98
-    | select HsLanguage.Haskell2010 = current := haskell2010
+  fun select e = current := ofEdition e
 
   fun names () = #names (!current)
   fun language () = #language (!current)

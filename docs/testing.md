@@ -1712,7 +1712,10 @@ with a module of 2010; one cycle whose modules differ on RelaxedPolyRec,
 only the 98 module's bindings refused; a literate file's pragma, and one in
 its commentary; an unknown name in a module of 2010, at the name, and in
 one of 98, unread; the header's shapes; dotted imports by edition and
-by `--dotted-names`; the names of GHC's of the haskell2010 roadmap's
+by `--dotted-names`; a module of each edition in a program of the other,
+run over the program's library, and its import of a module only the other
+edition's library has, refused by name (`library-*`, the roadmap's M6);
+the names of GHC's of the haskell2010 roadmap's
 M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
 of 98, each on by `-X` and off by the header after it, one on and off by
 `-X`, NoTraditionalRecordSyntax and NoDatatypeContexts by pragma, and

@@ -394,6 +394,28 @@ struct
                    "the module `" ^ mn ^ "` cannot be imported: it is a part of rhc's library that a program does not " ^
                    "see (the Report's chapter 8)");
              NONE)
+          (* a module of the other edition's library, which a module of that
+             edition imports in a program of this one, is refused by name, and
+             rhc stops there, as GHC does, so that nothing the import would
+             have brought is missed after it: an edition sets its module's
+             rules and never its library (the haskell2010 roadmap's D2) *)
+          fun otherEdition () =
+            let
+              val own = HsLanguage.edition language
+              val program = HsLanguage.edition (RhcLibrary.language ())
+              fun prose e = case e of HsLanguage.Haskell98 => "Haskell 98" | HsLanguage.Haskell2010 => "Haskell 2010"
+              val file = #file span
+            in
+              if own = program orelse not (List.exists (fn m => m = mn) (#modules (RhcLibrary.ofEdition own))) then ()
+              else
+                (if isSome (textOf file) then ()
+                 else texts := M.insert (!texts, file, HsSource.text {file = file, bytes = readBytes file});
+                 raise HsSource.Error (span,
+                                       "no module `" ^ mn ^ "` in this program's library, " ^ prose program ^
+                                       "'s (--language=" ^ RhcLibrary.name () ^ "): `" ^ mn ^ "` is " ^ prose own ^
+                                       "'s, and this module's edition, " ^ HsLanguage.editionName own ^
+                                       ", sets its rules and never its library"))
+            end
           fun missing () =
             (diag (fromLibrary, span,
                    "no module `" ^ mn ^ "`: no file " ^ mn ^ ".hs or " ^ mn ^ ".lhs in " ^ progDir ^
@@ -409,7 +431,7 @@ struct
             | NONE =>
                 case library () of
                   SOME t => if RhcLibrary.isHidden mn then hidden () else SOME t
-                | NONE => missing ()
+                | NONE => (otherEdition (); missing ())
         end
 
       (* where the Prelude's implicit import is *)
