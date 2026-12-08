@@ -218,6 +218,8 @@ struct
      ("D43", ["status", "stderr", "bytes"],
       "main's type IO t taken before Rule 2's defaulting, GHC's order (M19): an unsigned main whose monad only that "
       ^ "type fixes runs, and `main = 1` is refused for Num (IO t)"),
+     ("D44", ["status", "stderr", "bytes"],
+      "Core to Mid's cast through a boxed newtype chosen by the newtype at its head, in both modes (M33)"),
      ("M18", allParts, "the two checker defects fixed, their programs refused in 98 mode (the owner's answer 2)"),
      ("M31a", ["bytes", "fingerprint", "entries"],
       "master merged, big-adts' shared Mid and back end with it: rhc's bytecode moves in both modes, its output and Core not"),
