@@ -372,7 +372,13 @@ struct
           A.Plain (e, w) => let val (w', env') = wheres w in A.Plain (exp env' e, w') end
         | A.Guarded (gs, w) =>
             let val (w', env') = wheres w
-            in A.Guarded (List.map (fn A.Guard (ga, g, e) => A.Guard (ga, exp env' g, exp env' e)) gs, w') end)
+            in
+              (* a guard's qualifiers in order, each in the scope of those
+                 before it, and its expression in the scope of all (2010's
+                 3.13), as a comprehension's *)
+              A.Guarded (List.map (fn A.Guard (ga, qs, e) => let val (qs', env'') = stmts (env', qs)
+                                                             in A.Guard (ga, qs', exp env'' e) end) gs, w')
+            end)
     end
 
   (* the arguments of an equation, and its right-hand side in their scope *)
@@ -623,7 +629,11 @@ struct
       | A.DDefault ts => A.DDefault (List.map ty ts)
       | A.DDeriving (st, cx, c, t) =>
           let val (c', _) = resolve (Mo.Type, M.empty, c)
-          in A.DDeriving (st, context cx, c', ty t) end)
+          in A.DDeriving (st, context cx, c', ty t) end
+      (* read, and refused here until the roadmap's M15 lowers it *)
+      | A.DForeign f =>
+          (err (#span a, "a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet");
+           A.DForeign f))
 
   (* two top-level definitions of a name, in its space *)
   fun checkTop (decls : A.decl list) =

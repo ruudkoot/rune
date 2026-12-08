@@ -385,7 +385,7 @@ struct
      `--lint[=N]` sets the level of the checks, as for Core (HsLint runs
      at 2). The compiler's own options that a compile of a file may have,
      `-o` and its file, `--target=`, `-O`, `--thunks=`, `--dump-after=`,
-     `--pass-stats[=count]`, `--strings=`, `--steps=`, `--depth=`, `--match=`,
+     `--pass-stats[=count]`, `--strings=`, `--steps=`, `--depth=`, `--match=`, `--guards=`,
      `--desugar-only`, `--desugar-units` and `--canonical-core`, are taken
      and given to `compile`. *)
   fun command (args : string list) : (unit -> OS.Process.status) option =
@@ -430,7 +430,8 @@ struct
               orelse String.isPrefix "--strings=" a orelse String.isPrefix "--steps=" a orelse String.isPrefix "--depth=" a
               orelse a = "--selectors=generalised" orelse a = "--selectors=monomorphic"
               orelse a = "--selector-shapes=on" orelse a = "--selector-shapes=off"
-              orelse String.isPrefix "--match=" a orelse a = "--desugar-only" orelse a = "--desugar-units"
+              orelse String.isPrefix "--match=" a orelse a = "--guards=tree" orelse a = "--guards=opaque"
+              orelse a = "--desugar-only" orelse a = "--desugar-units"
               orelse a = "--canonical-core"
               orelse String.isPrefix "--eta=" a orelse String.isPrefix "--strictness=" a orelse a = "--simplify-stats"
               orelse a = "--no-cheap-eagerness" orelse String.isPrefix "--fuel=" a orelse a = "--show-units"
@@ -456,6 +457,9 @@ struct
                                          SOME "--match=sestoft" => HsMatch.Sestoft
                                        | SOME _ => HsMatch.Report
                                        | NONE => if level >= 2 then HsMatch.Sestoft else HsMatch.Report)
+            (* and whether the trees test pattern guards, the last --guards's *)
+            val () = HsMatch.guardTests :=
+                       List.foldl (fn ("--guards=tree", _) => true | ("--guards=opaque", _) => false | (_, g) => g) true args
             (* --unfoldings at -O2, which the unit's configuration holds *)
             val () = RhcOptions.unfoldings := (List.exists (fn a => a = "--unfoldings") args andalso level >= 2)
             (* what is the compile's: the options not of the syntax, names

@@ -1,0 +1,3 @@
+Main.hs:5:28: error: an argument of `p` has the type `Bool`, where the function, of type `Char -> a`, takes another in `p, q`
+Main.hs:8:15: error: an argument of `p` has the type `[Char]`, where the function, of type `Char -> Char`, takes another in `main`
+status 1
