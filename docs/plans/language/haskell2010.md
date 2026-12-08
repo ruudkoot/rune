@@ -158,7 +158,7 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
-from 2026-11-25 to 2026-12-06. Merged as of 2026-12-07: M1, M2, M3 (with its hash manifest), M4, M10, M13, M18, M23 and M32;
+from 2026-11-25 to 2026-12-06. Merged as of 2026-12-08: M1, M2, M3 (with its hash manifest), M4, M5, M10, M13, M18, M23 and M32;
 parts of M7, M11 (M11a, M11b), M12, M15, M16, M19, M20, M21, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
 datatypes. Ten agents work. Pushed: `642ac2fb5` (M12's groundwork),
 `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a, M20a's fix: `make check`
@@ -174,7 +174,7 @@ wrong or did not know.
 | M2. Oracles and corpora for 2010 | T | M | D39, D40 | merged (`fa5c044f2`) |
 | M3. 98 mode held byte-identical, a standing check | T | S | the standing gate | merged (`951217349`, fixed by `45f6e2198`; the manifest as hashes, `a3bcee923`) |
 | M4. The language record and the library descriptor | M | L | D4, D8, D9, D10 | merged (`99d9becbf`), with pieces of M5, M7 and M9 |
-| M5. The header pre-scan, errors, diagnostics, printers | M | M | D5, D6, D7, D11 | in progress (A): M3's check passed before M31a |
+| M5. The header pre-scan, errors, diagnostics, printers | M | M | D5, D6, D7, D11 | merged (`9349a87de`): the header pre-scan, unknown and unsupported names refused, D11's hint line on 98's refusals naming the extension or 2010 feature that would accept them (M22b's and M23's included), the printers; M3's check 53 of 53 with D11's lines; M30 next (A) |
 | M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | M6a merged (`c5085e130`): rhc's one snapshot holds both libraries, each in configurations of its own; a 2010 compile now costs what a 98 one does (typecheck 2.34 to 0.52 s CPU, register compile 5.33 to 2.59 s); M6a2 merged (`391057ff5`): hs2010's stack compile, way test and check back in `make check`, the 2010 clause tier 1,504 s of CPU against D41's 2,259 s; M6b, the refusal of a module of the other edition's library, after M5 (R) |
 | M7. n+k off, DoAndIfThenElse, empty data, `foreign`; White_Space in the lexer | F | S | D15, D17, D26, D27 | White_Space merged (`6bae2d69e`): D26 in both modes, 98's two programs moved as D26 says; the rest drafted (F) |
 | M8. Pattern guards | F | S | D14 | drafted (F) |
