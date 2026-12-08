@@ -1280,19 +1280,10 @@ struct
           val binderTy = if isUnlifted st then st else TEval st
         in
           exp (env, scrut, {dup = false, tail = false, want = st,
-                            k = fn v => dispatch (bindVal (env, b, slotBinding (binderTy, v)), b, v, st, alts, c)})
+                            k = fn v => dispatch (bindVal (env, b, slotBinding (binderTy, v)), v, st, alts, c)})
         end
 
-      (* whether E begins by taking the tag of B: what con_tag's strict
-         argument makes of the methods an enumeration derives by its tags *)
-      and tagFirst (b, e) =
-        case e of
-          Prim ("con_tag", _, [Var x]) => x = b
-        | Case (s, _, _) => tagFirst (b, s)
-        | Let (_, _, s, _) => tagFirst (b, s)
-        | _ => false
-
-      and dispatch (env, b, v, st, alts, c) =
+      and dispatch (env, v, st, alts, c) =
         let
           fun default () =
             case List.find (fn AltDefault _ => true | _ => false) alts of
@@ -1326,13 +1317,13 @@ struct
                | _ => raise Fail "CoreToMid: the alternatives of an unboxed tuple")
           | _ =>
               case (spine st, alts) of
-                (* a Bool evaluated for its tag: the alternative once (as an
-                   if, it would be in both arms, and such cases nested, as the
-                   methods of a tuple of Bools make them, would grow as 2^n) *)
-                ((TCon "Bool", []), [AltDefault rhs]) =>
-                  if tagFirst (b, rhs) then exp (env, rhs, c)
-                  else branching (env, c, fn c => Join [Str ("(if " ^ v ^ " "), exp (env, rhs, c), Str " ",
-                                                        exp (env, rhs, c), Str ")"])
+                (* a Bool evaluated and nothing asked of it: the alternative
+                   once, the Bool already evaluated above (as an if, it would
+                   be in both arms, and such cases nested, as a constructor's
+                   strict Bool fields, Bools seq'd and the methods an
+                   enumeration derives by its tags make them, would grow as
+                   2^n; the haskell2010 roadmap's D42, (e)) *)
+                ((TCon "Bool", []), [AltDefault rhs]) => exp (env, rhs, c)
               | ((TCon "Bool", []), _) =>
                   let
                     fun rhsOf name = case List.find (fn AltCon (k, _, _) => k = name | _ => false) alts of

@@ -222,9 +222,9 @@ struct
      ("M31a", ["bytes", "fingerprint", "entries"],
       "master merged, big-adts' shared Mid and back end with it: rhc's bytecode moves in both modes, its output and Core not"),
      ("D42", ["bytes", "entries"],
-      "rhc's front end on big datatypes (M31c): a run of constructor clauses one case at -O1, an enumeration's "
-      ^ "derived Eq, Ord, Enum and Ix by its tags, the inline cap by a declaration's size; rhc's code, Core and "
-      ^ "snapshot move, its output not")]
+      "rhc on big datatypes (M31c, M31d): (a) a run of constructor clauses one case at -O1, (b) an enumeration's "
+      ^ "derived Eq, Ord, Enum and Ix by its tags, (c) the inline cap by a declaration's size, (e) a Bool case of "
+      ^ "only a default its alternative once; rhc's code, Core and snapshot move, its output not")]
 
   type line = {decision : string, glob : string, parts : string list, reason : string, place : string}
   fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))

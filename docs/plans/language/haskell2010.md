@@ -158,15 +158,14 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
-from 2026-11-25 to 2026-12-06. Merged as of 2026-12-08: M1, M2, M3 (with its hash manifest), M4, M5, M10, M13, M18, M23 and M32;
-parts of M7, M11 (M11a, M11b), M12, M15, M16, M19, M20, M21, M22 and M26; and M31a and M31b, master with big-adts merged and rhc's front end linear on big
-datatypes. Ten agents work. Pushed: `642ac2fb5` (M12's groundwork),
-`a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a, M20a's fix: `make check`
-34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10, M22a, M20b's oracles: `make check`
-34,932 of 34,932 and M3's check 53 of 53, 2026-12-07) and `805ef36d1` (M19a, M11b, the owner's answers of 2026-12-07:
-`make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load and passing four reruns, and
-M3's check 53 of 53, 2026-12-07). *Found while implementing*, below the table, has what the work found that the roadmap had
-wrong or did not know.
+from 2026-11-25 to 2026-12-06. Merged as of 2026-12-08: M1, M2, M3 (with its hash manifest), M4, M5, M10, M13, M18, M23,
+M31 and M32; parts of M7, M11 (M11a, M11b), M12, M15, M16, M19, M20, M21, M22 and M26. Ten agents work. Pushed:
+`642ac2fb5` (M12's groundwork), `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a,
+M20a's fix: `make check` 34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10, M22a, M20b's
+oracles: `make check` 34,932 of 34,932 and M3's check 53 of 53, 2026-12-07) and `805ef36d1` (M19a, M11b, the owner's
+answers of 2026-12-07: `make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load and
+passing four reruns, and M3's check 53 of 53, 2026-12-07). *Found while implementing*, below the table, has what the
+work found that the roadmap had wrong or did not know.
 
 | Milestone | Track | Size | Rests on | Status |
 |---|---|---|---|---|
@@ -175,7 +174,7 @@ wrong or did not know.
 | M3. 98 mode held byte-identical, a standing check | T | S | the standing gate | merged (`951217349`, fixed by `45f6e2198`; the manifest as hashes, `a3bcee923`) |
 | M4. The language record and the library descriptor | M | L | D4, D8, D9, D10 | merged (`99d9becbf`), with pieces of M5, M7 and M9 |
 | M5. The header pre-scan, errors, diagnostics, printers | M | M | D5, D6, D7, D11 | merged (`9349a87de`): the header pre-scan, unknown and unsupported names refused, D11's hint line on 98's refusals naming the extension or 2010 feature that would accept them (M22b's and M23's included), the printers; M3's check 53 of 53 with D11's lines; M30 next (A) |
-| M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | M6a merged (`c5085e130`): rhc's one snapshot holds both libraries, each in configurations of its own; a 2010 compile now costs what a 98 one does (typecheck 2.34 to 0.52 s CPU, register compile 5.33 to 2.59 s); M6a2 merged (`391057ff5`): hs2010's stack compile, way test and check back in `make check`, the 2010 clause tier 1,504 s of CPU against D41's 2,259 s; M6b, the refusal of a module of the other edition's library, after M5 (R) |
+| M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | M6a merged (`c5085e130`): rhc's one snapshot holds both libraries, each in configurations of its own; a 2010 compile now costs what a 98 one does (typecheck 2.34 to 0.52 s CPU, register compile 5.33 to 2.59 s); M6a2 merged (`391057ff5`): hs2010's stack compile, way test and check back in `make check`, the 2010 clause tier 1,504 s of CPU against D41's 2,259 s; M6b, the refusal of a module of the other edition's library, under way (B) |
 | M7. n+k off, DoAndIfThenElse, empty data, `foreign`; White_Space in the lexer | F | S | D15, D17, D26, D27 | White_Space merged (`6bae2d69e`): D26 in both modes, 98's two programs moved as D26 says; the rest drafted (F) |
 | M8. Pattern guards | F | S | D14 | drafted (F) |
 | M9. Relaxed dependency analysis | F | S | D16, D10, D7 | drafted (F); the edge cut landed with M4 |
@@ -189,7 +188,7 @@ wrong or did not know.
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests came with M7's White_Space (`6bae2d69e`) |
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | M19a merged (`b62319389`): LambdaCase, TupleSections, BlockArguments, ParallelListComp, PostfixOperators, NamedFieldPuns, ImportQualifiedPost and GADTSyntax for the Report's constructors, with the No forms of records and data type contexts; 98's bytes held. M19-main merged (`64146ffe2`): a `main` of a polymorphic or overloaded type instantiated at `IO t`, and D43, `main`'s type before Rule 2's defaulting (R160 in both readings files; no program that was there before moves its status, output or Core); the types group (M19a2, Z's next), NoImplicitPrelude (M19b) and the record names (M19c) after M22a, M5 and M30 |
-| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b's oracle side merged (the 91 admitted candidates judged by GHC under rhc's macros); rhc's switch after M5 (O) |
+| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b's oracle side merged (the 91 admitted candidates judged by GHC under rhc's macros); rhc's switch under way (O) |
 | M21. Deriving | X | L | D35, D37 | M21a merged (`eb156cfdb`): StandaloneDeriving, DeriveFunctor, DerivingStrategies, DeriveAnyClass and EmptyDataDeriving; GND, DerivingVia and DefaultSignatures after M22 and M33, GND through a box made transparent (T's check: sound) |
 | M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b merged (`ef1c23bd2`): overlap, FlexibleInstances and FlexibleContexts, TypeSynonymInstances, UndecidableInstances and ConstrainedClassMethods, in the checker and HsLint, nothing of 98 mode moved; OverloadedStrings is M22c |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | merged (`ef1c23bd2`): D35's (iii) as the owner confirmed it, in the checker and HsLint; mtl's classes with MonadRWS and its lifting instances accepted, `Mul` refused; GHC's should_compile 22 of 32, not the done-when's 27 (*Found while implementing*), should_fail 16 of 16; HD01 and HD02 retargeted to M21a's deriving code (`35aaa1f49`), `hs-mutants/prepare` applying every mutant again (H2) |
@@ -200,7 +199,7 @@ wrong or did not know.
 | M28. The default flip | D | S | D3 | not started |
 | M29. Retire | D | S | | not started |
 | M30. `--names` removed; the least fixpoint recorded as rhc's reading | M | S | D8 (re-decided 2026-12-06) | after M5 (A) |
-| M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | M31a merged (`eb77d3518`, `4a01a9509`); M31b merged (`8b54ff48e`): every output held, rhc's shapes in the scaling guard; M31c merged (`d94d17e9e`): D42's (a), (b) and (c) in both modes, 98's Core and bytecode moved (843 rows of the manifest's Core), never an output; M31d, core-cheap linear and D42's (e), the Bool case, next (B) |
+| M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | M31a merged (`eb77d3518`, `4a01a9509`); M31b merged (`8b54ff48e`): every output held, rhc's shapes in the scaling guard; M31c merged (`d94d17e9e`): D42's (a), (b) and (c) in both modes, 98's Core and bytecode moved (843 rows of the manifest's Core), never an output; M31d merged (`59a4d2bd3`): `core-cheap` linear, D42's (e) in both modes (the bytecode of 89 of 98 mode's `-O2` programs moved, never an output), `scale/hs-bools` holding the Bool shapes linear, HM01 retargeted; M31 done |
 | M32. Rune's JIT at `--jit=all` on `rhc.rbc` | Rune | unknown | the owner's word (2026-12-07) | merged (`4d151edd8`): a known tail call's arguments written into the callee's slots by place; `--jit=all` runs rhc |
 | M33. Casts through a boxed newtype, in both modes | F | S | D44 (owner, 2026-12-07) | not started: prepared in scratch (T) |
 
@@ -282,7 +281,17 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   fixed (R19); the checker had the same gap. Both refuse it now (`errors/mr.ex.nonsimple.sig_nocontext`).
 - **Two of rhc's -O2 stages stay quadratic on long matches** (M31b, B): Core simplify's case-merge (a function of
   5,000 to 20,000 clauses: 1.56e9 to 2.33e10 instructions) and `core-cheap` (1.49e8 to 2.23e9, 15 times for 4). The
-  scaling guard holds only the stages shared with `rune` for them at -O2 until M31c.
+  scaling guard holds only the stages shared with `rune` for them at -O2 until M31c. M31d made `core-cheap` linear (a
+  constructor's strict fields from a map made once), and the guard holds every stage at -O2 since.
+- **A constructor's strict Bool fields grew as 2^k at -O1 too** (M31d, B): k strict Bool fields compiled to 613,696
+  bytes of bytecode at k = 12 and 9,219,416 at k = 16 (750,311 and 14,107,463 at -O2), the same doubling as D42's
+  (e), which no `lang` program reached. (e)'s general fix holds it linear (110,395 and 110,563 bytes at -O1), and
+  `scale/hs-bools` guards it and `seq` on k Bools. (e) moves the bytecode of 89 of 98 mode's -O2 programs, not D42's
+  91: 88 of the 91 counted on 2026-12-06's base, and `std.int.bounded_wrap`; a `seq` of an undefined Bool still
+  fails, as it must.
+- **M31c broke the mutant HM01 and eleven `hs/names` fixtures on the tip** (B): HM01's old text left `match.sml`
+  with D42's (a), and D42's `con_tag` and `tag_con` joined PreludeRuntime's exports, neither in M31c's gate.
+  M31d fixed both; since 2026-12-08 every gate that touches rhc runs `hs-mutants/prepare`.
 - **`make -j basis-cache perf-check` is not safe** (M26a, Z): `perf-check` does not depend on `basis-cache`, so run side
   by side four runedoc budgets ran while `lib/cache` was remade and failed by 23M to 36M instructions; run one after
   the other, all 60 pass. V met the other half on 2026-11-25: a stale `lib/cache` failed 21 compile budgets.
