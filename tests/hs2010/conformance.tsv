@@ -764,7 +764,7 @@ dec.scope.topdecl.newtype	4	a newtype declaration is allowed only at the top lev
 dec.scope.topdecl.type	4	a type declaration is allowed only at the top level of a module	syntax	reject	`type T = Int` inside a let is refused	hand	Supported			dec.scope.topdecl.type	same
 dec.topdecls.empty	4	a module body with no top-level declaration: chapters 4 and 5.1 give topdecls n>=1, chapter 9.5 gives n>=0	syntax	accept	`module M where {}` parses under either body alternative; the bound differs between chapters, see readings.md	hand	Supported	R34		dec.topdecls.empty	same
 dec.vars.many	4	vars and ops take n>=1 names	syntax	accept	`x, y :: Int` and `infixl 6 +++, ---`	hand	Supported			dec.vars.many	same
-dec.topdecl.foreign	4	topdecl -> foreign fdecl	syntax	accept	T10:3502	hand	Planned			-	new
+dec.topdecl.foreign	4	topdecl -> foreign fdecl	syntax	accept	T10:3502	hand	Supported			-	new
 ty.class.constructor	4.1	type class includes constructor classes	static	accept	a class over a type constructor of kind *->* with an instance	hand	Supported			ty.class.constructor	same
 ty.class.intro	4.1	a class declaration introduces a class and its overloaded operations; an instance declaration makes a type an instance	static	accept	the simplified Num class of the section, with instances at two user types	hand	Supported			ty.class.intro	same
 ty.hm	4.1	the type system is Hindley-Milner polymorphism extended with type classes	static	accept	a let-polymorphic overloaded program with no signatures compiles	hand	Supported			ty.hm	same
@@ -1854,7 +1854,7 @@ ffi.typecheck	8.2.1	Consistency with the foreign types is not required to be che
 ffi.lex.chname	8.3	chname -> {chchar} . h; cid -> letter {letter | ascDigit}; chchar -> letter | ascSymbol<&>; letter -> ascSmall | ascLarge | _	lex	accept	T10:6742-6750; no digits in chname (readings2010.md)	hand	Supported			-	new
 ffi.lex.specialids	8.3	ccall, cplusplus, dotnet, jvm, stdcall (and safe, unsafe, export) are special only inside foreign declarations and ordinary identifiers elsewhere	lex	accept	T10:6734-6738	hand	Supported			-	new
 ffi.decl.entity.string	8.4	impent and expent are string literals; an empty one may be omitted entirely	syntax	accept	T10:6800-6810	hand	Supported			-	new
-ffi.decl.export	8.4	fdecl -> export callconv expent var :: ftype	syntax	accept	T10:6770-6780	hand	Planned			-	new
+ffi.decl.export	8.4	fdecl -> export callconv expent var :: ftype	syntax	accept	T10:6770-6780; Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
 ffi.decl.import	8.4	fdecl -> import callconv [safety] impent var :: ftype	syntax	accept	T10:6770-6780	hand	Supported			-	new
 ffi.decl.import.defines	8.4	An import declaration defines a new variable; an export declaration uses one already defined	static	accept		hand	Supported			-	new
 ffi.decl.safety	8.4	safety -> unsafe | safe	syntax	accept		hand	Supported			-	new
@@ -1874,14 +1874,14 @@ ffi.import.gc	8.4.3	During a safe call a garbage collection may happen; objects 
 ffi.import.meaning	8.4.3	foreign import c e v :: t defines v, evaluated by executing the external entity e under convention c	dynamic	run	T10:6926-6930	hand	Supported			-	new
 ffi.import.pure	8.4.3	A pure import (a result outside IO) asserts a true function: the same arguments give the same result	dynamic	run	T10:6940-6945	hand	Supported			-	new
 ffi.import.safety	8.4.3	The default is safe; a safe call may call back into Haskell; an unsafe call that calls back is undefined	dynamic	none	T10:6953-6960	hand	Supported			-	new
-ffi.export.exception	8.4.4	An exported evaluation that ends in an exception is undefined behaviour	dynamic	none	T10:6979-6983	hand	Planned			-	new
-ffi.export.meaning	8.4.4	foreign export c e v :: t makes v (a value, field or method, top-level here or imported) the external entity e; t must be an instance of v's type	dynamic	run	T10:6963-6976	hand	Planned			-	new
-ffi.export.types	8.4.4	One variable may be exported at several types under several names ((+) as addInt and addFloat)	static	accept	T10:6977-6978	hand	Planned			-	new
+ffi.export.exception	8.4.4	An exported evaluation that ends in an exception is undefined behaviour	dynamic	none	T10:6979-6983; Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
+ffi.export.meaning	8.4.4	foreign export c e v :: t makes v (a value, field or method, top-level here or imported) the external entity e; t must be an instance of v's type	dynamic	run	T10:6963-6976; Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
+ffi.export.types	8.4.4	One variable may be exported at several types under several names ((+) as addInt and addFloat)	static	accept	T10:6977-6978; Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
 ffi.ccall.address	8.5.1	An & import has type Ptr a or FunPtr a	static	reject		hand	Supported			-	new
 ffi.ccall.cid.default	8.5.1	An omitted cid defaults to the name of the imported Haskell variable	dynamic	run		hand	Supported			-	new
 ffi.ccall.dynamic	8.5.1	A dynamic stub has type FunPtr ft -> ft, ft a foreign type	static	reject		hand	Supported			-	new
 ffi.ccall.dynamic.run	8.5.1	A dynamic stub turns a C function pointer into a Haskell function	dynamic	run		hand	Supported			-	new
-ffi.ccall.expent	8.5.1	expent -> " [cid] "; omitted, the C name is the Haskell variable's	syntax	accept		hand	Planned			-	new
+ffi.ccall.expent	8.5.1	expent -> " [cid] "; omitted, the C name is the Haskell variable's	syntax	accept	Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
 ffi.ccall.header	8.5.1	chname names a header declaring cid; whether it is used is implementation-defined and it has no effect on semantics	dynamic	none	implementation-defined and without effect on a program's meaning (8.5.1): nothing a program can observe	hand	Supported			-	new
 ffi.ccall.impent	8.5.1	impent -> " [static] [chname] [&] [cid] " | " dynamic " | " wrapper "	syntax	accept	T10:7029-7033	hand	Supported			-	new
 ffi.ccall.impure	8.5.1	An impure function imported outside IO is undefined behaviour	dynamic	none	undefined behaviour (8.5.1): no program can be held to it	hand	Supported			-	new
@@ -1893,16 +1893,16 @@ ffi.ccall.wrapper	8.5.1	A wrapper stub has type ft -> IO (FunPtr ft), ft a forei
 ffi.ccall.wrapper.run	8.5.1	A wrapper turns a Haskell function into a C function pointer through which C calls back	dynamic	run		hand	Supported	N1	lang/ffi.ccall.wrapper.run_later	-	new
 ffi.stdcall	8.5.2	stdcall's external entities are as ccall's; only the generated code differs	dynamic	none	T10:7176-7182	hand	Supported			-	new
 ffi.marshal.modules	8.6	The modules Foreign and Foreign.C are available	module	accept	T10:7183-7267	hand	Planned			-	new
-ffi.hsffi.consts	8.7	All of Table 8.3 but HS_FLOAT_ROUND are constants usable in #if	dynamic	accept		hand	Planned			-	new
-ffi.hsffi.free	8.7	hs_free_stable_ptr and hs_free_fun_ptr are freeStablePtr and freeHaskellFunPtr for C	dynamic	run		hand	Planned			-	new
-ffi.hsffi.gc	8.7	hs_perform_gc advises a collection; it is not called from unsafe imports or finalizers	dynamic	none	HsFFI.h's C side, which rhc leaves out with foreign export (D28): nothing calls hs_perform_gc	hand	Planned			-	new
-ffi.hsffi.header	8.7	An implementation provides the C header HsFFI.h with Table 8.2's types and Table 8.3's constants	dynamic	accept	T10:7268-7459	hand	Planned			-	new
-ffi.hsffi.init	8.7	hs_init initialises the Haskell system before any Haskell function is called and removes the runtime's own arguments; NULL, NULL is allowed	dynamic	run	T10:7418-7430	hand	Planned			-	new
-ffi.hsffi.init.args	8.7	The arguments of the second and later hs_init calls are ignored	dynamic	run		hand	Planned			-	new
-ffi.hsffi.init.nested	8.7	hs_init may be called again if matched by as many hs_exit calls; the system may be re-initialised after hs_exit	dynamic	run	GHC does not support re-initialisation (bugs.rst)	hand	Planned			-	new
-ffi.hsffi.null	8.7	nullPtr is (HsPtr) NULL and nullFunPtr (HsFunPtr) NULL, both ways	dynamic	run		hand	Planned			-	new
-ffi.hsffi.setargv	8.7	hs_set_argv sets what getProgName and getArgs return; only after hs_init and before their first use	dynamic	run		hand	Planned			-	new
-ffi.hsffi.types	8.7	HsInt is a signed integral C type of at least 30 bits, HsInt8-64 and HsWord8-64 of their widths, HsBool an int, HsPtr a void *	dynamic	run	Table 8.2	hand	Planned			-	new
+ffi.hsffi.consts	8.7	All of Table 8.3 but HS_FLOAT_ROUND are constants usable in #if	dynamic	accept	Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
+ffi.hsffi.free	8.7	hs_free_stable_ptr and hs_free_fun_ptr are freeStablePtr and freeHaskellFunPtr for C	dynamic	run	Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
+ffi.hsffi.gc	8.7	hs_perform_gc advises a collection; it is not called from unsafe imports or finalizers	dynamic	none	HsFFI.h's C side, which rhc leaves out with foreign export (D28): nothing calls hs_perform_gc; Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
+ffi.hsffi.header	8.7	An implementation provides the C header HsFFI.h with Table 8.2's types and Table 8.3's constants	dynamic	accept	T10:7268-7459; Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
+ffi.hsffi.init	8.7	hs_init initialises the Haskell system before any Haskell function is called and removes the runtime's own arguments; NULL, NULL is allowed	dynamic	run	T10:7418-7430; Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
+ffi.hsffi.init.args	8.7	The arguments of the second and later hs_init calls are ignored	dynamic	run	Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
+ffi.hsffi.init.nested	8.7	hs_init may be called again if matched by as many hs_exit calls; the system may be re-initialised after hs_exit	dynamic	run	GHC does not support re-initialisation (bugs.rst); Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
+ffi.hsffi.null	8.7	nullPtr is (HsPtr) NULL and nullFunPtr (HsFunPtr) NULL, both ways	dynamic	run	Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
+ffi.hsffi.setargv	8.7	hs_set_argv sets what getProgName and getArgs return; only after hs_init and before their first use	dynamic	run	Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
+ffi.hsffi.types	8.7	HsInt is a signed integral C type of at least 30 bits, HsInt8-64 and HsWord8-64 of their widths, HsBool an int, HsPtr a void *	dynamic	run	Table 8.2; Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	hand	Planned			-	new
 pre.ampamp.def	9	&& (no signature in the Report) has its Report definition's meaning	prelude	run	differential against the literal definition	generated	Supported			pre.ampamp.def	same
 pre.astypeof	9	asTypeOf has its Report type and its Report definition's meaning	prelude	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported			pre.astypeof	same
 pre.caret	9	^ has its Report type and its Report definition's meaning	prelude	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported			pre.caret	same
@@ -2687,27 +2687,27 @@ syn.type.1	10.5	type -> btype [-> type] | (function type)	syntax	accept	a progra
 syn.var.1	10.5	var -> varid | ( varsym ) | (variable)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.var.1	same
 syn.varop.1	10.5	varop -> varsym | `varid ` | (variable operator)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.varop.1	same
 syn.vars.1	10.5	vars -> var1 , ..., varn | (n>=1)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.vars.1	same
-syn10.callconv.1	10.5	callconv -> ccall | stdcall | cplusplus | (calling convention)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.callconv.2	10.5	callconv -> jvm | dotnet	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.callconv.3	10.5	callconv -> system-specific calling conventions	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.expent.1	10.5	expent -> [string] | (see Section 8.5.1)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.fatype.1	10.5	fatype -> qtycon atype1 ... atypek | (k >= 0)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.fdecl.1	10.5	fdecl -> import callconv [safety] impent var :: ftype | (define variable)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.fdecl.2	10.5	fdecl -> export callconv expent var :: ftype | (expose variable)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.frtype.1	10.5	frtype -> fatype	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.frtype.2	10.5	frtype -> ()	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.ftype.1	10.5	ftype -> frtype	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.ftype.2	10.5	ftype -> fatype -> ftype	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
+syn10.callconv.1	10.5	callconv -> ccall | stdcall | cplusplus | (calling convention)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.callconv.2	10.5	callconv -> jvm | dotnet	syntax	accept	10.5 production with no 98 counterpart; a deviation conceded by the Report: 8.4.1 makes every convention but ccall optional, and rhc refuses jvm and dotnet (ffi.callconv.unknown)	generated	Supported		errors/syn10.callconv.2_refused	-	new
+syn10.callconv.3	10.5	callconv -> system-specific calling conventions	syntax	accept	10.5 production with no 98 counterpart; a deviation conceded by the Report: 8.4.1 leaves the set open and every convention but ccall optional, and rhc refuses one it does not implement (ffi.callconv.unknown)	generated	Supported		errors/syn10.callconv.3_refused	-	new
+syn10.expent.1	10.5	expent -> [string] | (see Section 8.5.1)	syntax	accept	10.5 production with no 98 counterpart; Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	generated	Planned			-	new
+syn10.fatype.1	10.5	fatype -> qtycon atype1 ... atypek | (k >= 0)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.fdecl.1	10.5	fdecl -> import callconv [safety] impent var :: ftype | (define variable)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.fdecl.2	10.5	fdecl -> export callconv expent var :: ftype | (expose variable)	syntax	accept	10.5 production with no 98 counterpart; Planned by D28's A, a declared gap at G2: rhc reads `foreign export` and refuses it with D7's "not supported by rhc", and ships no HsFFI.h	generated	Planned			-	new
+syn10.frtype.1	10.5	frtype -> fatype	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.frtype.2	10.5	frtype -> ()	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.ftype.1	10.5	ftype -> frtype	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.ftype.2	10.5	ftype -> fatype -> ftype	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
 syn10.guard.1	10.5	guard -> pat <- infixexp | (pattern guard)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
 syn10.guard.2	10.5	guard -> let decls | (local declaration)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
 syn10.guard.3	10.5	guard -> infixexp | (boolean guard)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
 syn10.guards.1	10.5	guards -> | guard1, ..., guardn | (n >= 1)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
-syn10.impent.1	10.5	impent -> [string] | (see Section 8.5.1)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
+syn10.impent.1	10.5	impent -> [string] | (see Section 8.5.1)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
 syn10.infixexp.1	10.5	infixexp -> lexp qop infixexp | (infix operator application)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
 syn10.infixexp.2	10.5	infixexp -> - infixexp | (prefix negation)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
 syn10.infixexp.3	10.5	infixexp -> lexp	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
-syn10.safety.1	10.5	safety -> unsafe | safe	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.topdecl.7	10.5	topdecl -> foreign fdecl	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
+syn10.safety.1	10.5	safety -> unsafe | safe	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.topdecl.7	10.5	topdecl -> foreign fdecl	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
 fix.resolve.rules	10.6	Infix expressions and patterns are resolved by the fixities of their operators, as 10.6's resolve does	syntax	run	T10:10543-10644 (an example implementation)	hand	Supported			exp.fix.disambig	new
 fix.resolve.illegal	10.6	Case (1): operators of one precedence with different associativities, or both non-associative, are illegal	syntax	reject		hand	Supported			exp.fix.mixlr	new
 fix.resolve.neg	10.6	Prefix negation is legal only after an operator of precedence below 6	syntax	reject		hand	Supported			exp.neg.afterop	new

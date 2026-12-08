@@ -1845,7 +1845,11 @@ import's call at `-O2`, over Haskell's own `abs`, to E10's marginal
 figures under `bin/runevm --count`: 146.6 instructions, 344 bytes and 19
 objects a call. Chapter 8's rows have programs of their own in
 `tests/hs2010` (`ffi.*`), over the Prelude's types, `Foreign.Ptr`'s and
-M14's `Data.Int` and `Data.Word` (`ffi.type.basic_intn`).
+M14's `Data.Int` and `Data.Word` (`ffi.type.basic_intn`), and 10.5's
+`foreign` productions a tour (`accept/syn10.fdecl.1_tour`) and two pins of
+the optional conventions rhc refuses (`errors/syn10.callconv.2_refused`,
+`.3_refused`); the rows of `foreign export` and HsFFI.h stay `Planned` by
+D28, which their `how` says.
 
 ## The three oracles
 

@@ -682,8 +682,13 @@ primitive, and Core's interpreter (`bin/rhc Main.hs`) over the same layer,
 so a program that imports C runs both ways.
 
 rhc refuses `foreign export` (8.4.4) and has no `HsFFI.h` (8.7): a program
-of Rune's bytecode has no symbol C can call (D28). It refuses a calling
-convention other than `ccall`, and `stdcall` but on x86 Windows (D27). A
+of Rune's bytecode has no symbol C can call (D28). Their rows of the 2010
+table, 8.4.4's and 8.7's and the export form's of 8.4, 8.5.1 and 10.5,
+stay `Planned`, a gap declared in each row's `how`. rhc refuses a calling
+convention other than `ccall`, and `stdcall` but on x86 Windows (D27),
+which 8.4.1 allows ("All other calling conventions are optional"), so
+10.5's `jvm`, `dotnet` and system-specific conventions are deviations on
+the ground "conceded by the Report" (`syn10.callconv.2` and `.3`). A
 callback C makes when no foreign call of the program runs, after the call
 that was given it returned (an `on_exit` handler) or from a signal handler,
 does not run Haskell: Rune refuses the entry and C sees the failure value
