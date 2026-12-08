@@ -220,7 +220,7 @@ struct
         | SOME (u, _) =>
             #name u ^ " " ^ (case List.find (fn (x, _) => x = n) (printsOf u) of SOME (_, f) => f | NONE => "?")
             ^ (case List.find (fn (x, _) => x = n) (#abi u) of SOME (_, a) => " " ^ RhcUnits.abiName a | NONE => "")
-            ^ (case List.find (fn (t, _) => t = n) (#newtypes u) of SOME (_, b) => if b then " box" else " bare" | NONE => "")
+            ^ (case List.find (fn (t, _) => t = n) (#newtypes u) of SOME (_, l) => " " ^ RhcUnits.layoutName l | NONE => "")
       (* what p takes of the units before it, the latest first *)
       fun taken (earlier : RhcUnits.compiled list, p : Core.program) : Core.program =
         let

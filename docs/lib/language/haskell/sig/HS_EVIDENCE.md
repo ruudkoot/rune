@@ -41,7 +41,8 @@ a dictionary of its subclass ("dict super").
 A node is the kind of record and the span of the node of the renamed
 tree it belongs to, `KIND@FILE:START-STOP`: the name of a variable or a
 constructor where it is used or bound, a literal, a negation, an
-enumeration, a `do`, a pattern, an instance declaration.
+enumeration, a `do`, a record update, a pattern, an instance
+declaration.
 
 ## Interface
 
@@ -59,6 +60,8 @@ sig
     | <a href="#con-binding">Binding</a> of {<a href="#fld-binding.scheme">scheme</a> : scheme, <a href="#fld-binding.params">params</a> : string list}
     | <a href="#con-mono">Mono</a> of HsTypes.ty
     | <a href="#con-instance">Instance</a> of {<a href="#fld-instance.inst">inst</a> : string, <a href="#fld-instance.vars">vars</a> : string list, <a href="#fld-instance.params">params</a> : string list, <a href="#fld-instance.supers">supers</a> : dict list}
+    | <a href="#con-via">Via</a> of {<a href="#fld-via.ty">ty</a> : HsTypes.ty, <a href="#fld-via.dict">dict</a> : dict}
+    | <a href="#con-defaultmethod">DefaultMethod</a> of {<a href="#fld-defaultmethod.method">method</a> : string, <a href="#fld-defaultmethod.vars">vars</a> : string list, <a href="#fld-defaultmethod.params">params</a> : string list, <a href="#fld-defaultmethod.dicts">dicts</a> : dict list}
     | <a href="#con-class">Class</a> of {<a href="#fld-class.param">param</a> : string}
     | <a href="#con-defaulted">Defaulted</a> of {<a href="#fld-defaulted.var">var</a> : string, <a href="#fld-defaulted.preds">preds</a> : HsTypes.pred list, <a href="#fld-defaulted.candidates">candidates</a> : HsTypes.ty list, <a href="#fld-defaulted.module_">module_</a> : string,
                     <a href="#fld-defaulted.choice">choice</a> : HsTypes.ty}
@@ -122,6 +125,8 @@ datatype record =
   | Binding of {scheme : scheme, params : string list}
   | Mono of HsTypes.ty
   | Instance of {inst : string, vars : string list, params : string list, supers : dict list}
+  | Via of {ty : HsTypes.ty, dict : dict}
+  | DefaultMethod of {method : string, vars : string list, params : string list, dicts : dict list}
   | Class of {param : string}
   | Defaulted of {var : string, preds : HsTypes.pred list, candidates : HsTypes.ty list, module_ : string,
                   choice : HsTypes.ty}
@@ -140,12 +145,20 @@ A record.
 | <a name="con-binding"></a>`Binding` | `{scheme : scheme, params : string list}` | a binder generalised: its scheme, and the dictionary parameters it is abstracted over, one for each predicate of the scheme's context, in order |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-binding.scheme"></a>`scheme` | `scheme` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-binding.params"></a>`params` | `string list` |  |
-| <a name="con-mono"></a>`Mono` | `HsTypes.ty` | a binder not generalised, of a lambda, a case, a generator, a restricted group, or an instance's method: its type |
+| <a name="con-mono"></a>`Mono` | `HsTypes.ty` | a binder not generalised, of a lambda, a case, a generator, a restricted group, or an instance's method: its type; and a record update's type (3.15.3, the haskell2010 roadmap's D46) |
 | <a name="con-instance"></a>`Instance` | `{inst : string, vars : string list, params : string list, supers : dict list}` | an instance declaration: its head's variables, the dictionary parameters of its context, in order, and the dictionaries of its class's direct superclasses at its type, in the class's order |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-instance.inst"></a>`inst` | `string` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-instance.vars"></a>`vars` | `string list` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-instance.params"></a>`params` | `string list` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-instance.supers"></a>`supers` | `dict list` |  |
+| <a name="con-via"></a>`Via` | `{ty : HsTypes.ty, dict : dict}` | beside it, an instance derived by GeneralizedNewtypeDeriving or DerivingVia: the type whose instance it reuses, its representation at the head's variables, and that instance's dictionary, which the instance's is, cast whole (D37) |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-via.ty"></a>`ty` | `HsTypes.ty` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-via.dict"></a>`dict` | `dict` |  |
+| <a name="con-defaultmethod"></a>`DefaultMethod` | `{method : string, vars : string list, params : string list, dicts : dict list}` | beside it, a method the instance leaves out whose default has a context of its own (DefaultSignatures): the method, the rigid variables and dictionary parameters its own type binds, and the dictionaries of the default's context at the instance's types |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-defaultmethod.method"></a>`method` | `string` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-defaultmethod.vars"></a>`vars` | `string list` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-defaultmethod.params"></a>`params` | `string list` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-defaultmethod.dicts"></a>`dicts` | `dict list` |  |
 | <a name="con-class"></a>`Class` | `{param : string}` | a class declaration's default methods: the dictionary parameter of the class |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-class.param"></a>`param` | `string` |  |
 | <a name="con-defaulted"></a>`Defaulted` | `{var : string, preds : HsTypes.pred list, candidates : HsTypes.ty list, module_ : string, choice : HsTypes.ty}` | a type variable defaulted (4.3.4): its predicates, the types the `default` in force offers, from the module named, and the type chosen |

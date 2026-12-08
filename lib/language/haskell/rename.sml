@@ -548,7 +548,12 @@ struct
       | A.CInfix (l, k, r) => A.CInfix (strict l, topName k, strict r)
       | A.CRec (k, fs) => A.CRec (topName k, List.map (fn A.Field (fa, vs, b, t) => A.Field (fa, List.map topName vs, b, ty t)) fs))
 
-  fun deriving ds = List.map (fn A.Deriv (a, st, p, cs) => A.Deriv (a, st, p, List.map tyName cs)) ds
+  (* a strategy's type, DerivingVia's, named as any type *)
+  fun strategy (SOME (A.Via t)) = SOME (A.Via (ty t))
+    | strategy st = st
+
+  fun deriving ds =
+    List.map (fn A.Deriv (a, st, p, cs) => A.Deriv (a, strategy st, p, List.map (fn (c, us) => (tyName c, List.map ty us)) cs)) ds
 
   (* the methods of a class, by its entity *)
   fun methodOf (cls : Mo.entity option, n) =
@@ -570,6 +575,8 @@ struct
         A.D (a,
           case x of
             A.DSig (vs, c, t) => A.DSig (List.map topName vs, context c, ty t)
+          (* DefaultSignatures: a default's signature is of a method of the class *)
+          | A.DDefaultSig (vs, c, t) => A.DDefaultSig (List.map (fn v => methodOf (cls, v)) vs, context c, ty t)
           (* 4.3.1: a class's fixity declarations are of its methods *)
           | A.DFixity (f, p, ops) =>
               A.DFixity (f, p, List.map (fn A.VarOp n => (ignore (methodOf (cls, n)); A.VarOp (topName n))
@@ -627,9 +634,11 @@ struct
           let val (c', cls) = resolve (Mo.Type, M.empty, c)
           in A.DInstance (ov, context cx, c', List.map ty ts, Option.map (fn ds => instanceBody (cls, ds)) body) end
       | A.DDefault ts => A.DDefault (List.map ty ts)
-      | A.DDeriving (st, cx, c, t) =>
+      | A.DDeriving (st, cx, c, us, t) =>
           let val (c', _) = resolve (Mo.Type, M.empty, c)
-          in A.DDeriving (st, context cx, c', ty t) end
+          in A.DDeriving (strategy st, context cx, c', List.map ty us, ty t) end
+      (* a class's body alone has a default signature (DefaultSignatures) *)
+      | A.DDefaultSig _ => x
       (* 8.4: an import's variable, which modules.sml defines, at its own
          type; an export (D28), a convention rhc has not (D27) and an
          entity 8.5.1 does not read are refused here (HsForeign) *)

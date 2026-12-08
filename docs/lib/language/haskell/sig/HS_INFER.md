@@ -60,6 +60,7 @@ sig
                <a href="#fld-check.prelude">prelude</a> : string * string -&gt; string option, <a href="#fld-check.fixity">fixity</a> : string -&gt; (HsAst.fixity * int) option,
                <a href="#fld-check.evidence">evidence</a> : HsEvidence.table, <a href="#fld-check.standard">standard</a> : string -&gt; bool}
               -&gt; {env : env, errors : (HsSource.span * string) list, derived : (string * string * HsAst.decl list) list}
+  val <a href="#val-warnings">warnings</a> : (HsSource.span * string) list ref
   val <a href="#val-renumber">renumber</a> : int -&gt; unit
   val <a href="#val-numberfrom">numberFrom</a> : int -&gt; unit
   type <a href="#type-part">part</a> = {<a href="#fld-part.values">values</a> : (string * HsTypes.scheme) list, <a href="#fld-part.tycons">tycons</a> : HsKinds.tycon list, <a href="#fld-part.classes">classes</a> : HsClasses.class list,
@@ -171,6 +172,18 @@ or a standard library defines (4.3.4): the program's library's
 | <a name="fld-check.fixity"></a>`fixity` | `string -> (HsAst.fixity * int) option` |  |
 | <a name="fld-check.evidence"></a>`evidence` | `HsEvidence.table` |  |
 | <a name="fld-check.standard"></a>`standard` | `string -> bool` |  |
+
+### <a name="val-warnings"></a>`warnings`
+
+```sml
+val warnings : (HsSource.span * string) list ref
+```
+
+[`warnings`](#val-warnings) is the warnings of the checks made, in order, each where
+it arose, until the client takes them.
+
+They are C6's: a newtype's class derived by DeriveAnyClass where
+GeneralizedNewtypeDeriving is on too, as GHC warns.
 
 ### <a name="val-renumber"></a>`renumber`
 

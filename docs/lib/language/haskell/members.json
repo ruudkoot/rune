@@ -208,7 +208,7 @@
      "kind": "val",
      "name": "rules",
      "spec": "val rules : (string * string) list",
-     "doc": "`rules` is each rule's name and what it holds, in the order they are\ndocumented:\n\n- `decl`, a name declared once, a newtype's field without `!`;\n- `scope`, every variable bound;\n- `tyscope`, every type variable bound, none with the name of a type\n  constructor, and none that a lambda binds bound already;\n- `tycon`, every type constructor declared or built in;\n- `kind`, every type of the kind its place wants;\n- `eval`, `!` only at a binder, a parameter, a field or a component of\n  an unboxed tuple, of a lifted type;\n- `instantiate`, a type argument a lifted type without `!`, of its\n  variable's kind;\n- `app`, a function applied to types and values its type takes;\n- `force`, an atom given where an evaluated value is wanted evaluated;\n- `lit`, a literal in its type's range;\n- `lambda`, a lambda that binds something, each name once;\n- `let`, a `let` of a lifted type, bound to an expression of it;\n- `case`, alternatives of the scrutinee's type, that cover it and agree;\n- `con`, a constructor of a data type, given its types and fields;\n- `prim`, a primitive of CorePrim, saturated;\n- `cast`, a cast into or out of a newtype at its head;\n- `val`, a value of the top level of its type;\n- `main`, `main` of type `World -> (utuple World T)`.\n\n",
+     "doc": "`rules` is each rule's name and what it holds, in the order they are\ndocumented:\n\n- `decl`, a name declared once, a newtype's field without `!`;\n- `scope`, every variable bound;\n- `tyscope`, every type variable bound, none with the name of a type\n  constructor, and none that a lambda binds bound already;\n- `tycon`, every type constructor declared or built in;\n- `kind`, every type of the kind its place wants;\n- `eval`, `!` only at a binder, a parameter, a field or a component of\n  an unboxed tuple, of a lifted type;\n- `instantiate`, a type argument a lifted type without `!`, of its\n  variable's kind;\n- `app`, a function applied to types and values its type takes;\n- `force`, an atom given where an evaluated value is wanted evaluated;\n- `lit`, a literal in its type's range;\n- `lambda`, a lambda that binds something, each name once;\n- `let`, a `let` of a lifted type, bound to an expression of it;\n- `case`, alternatives of the scrutinee's type, that cover it and agree;\n- `con`, a constructor of a data type, given its types and fields;\n- `prim`, a primitive of CorePrim, saturated;\n- `cast`, a cast into or out of a newtype at its head, or of a\n  dictionary to its class at a type of the same representation, the\n  two equal where each newtype that differs is unfolded, one given\n  fewer arguments than its parameters to its field less them (D37);\n- `val`, a value of the top level of its type;\n- `main`, `main` of type `World -> (utuple World T)`.\n\n",
      "page": "sig/CORE_LINT.md#val-rules"
     },
     {
@@ -604,10 +604,17 @@
      "page": "sig/CORE_TO_MID.md#type-abi"
     },
     {
+     "kind": "datatype",
+     "name": "layout",
+     "spec": "datatype layout = Bare | Box | Clear",
+     "doc": "How a newtype is laid out in Mid, an ABI fact of its unit's\ninterface.\n\n`Bare` is erased, its values its field's. `Box` is a datatype of one\nconstructor whose values are boxes of its field's, where the newtype\nreaches itself or is given fewer arguments than its parameters.\n`Clear` is such a datatype whose values are its field's, made and\ntaken apart by `unsafe_cast` alone: a box that a whole dictionary's\ncast unfolds (GND and DerivingVia, D37), where the type keeps its\nname.\n\n",
+     "page": "sig/CORE_TO_MID.md#type-layout"
+    },
+    {
      "kind": "val",
      "name": "unit",
-     "spec": "val unit : {fault : fault option, imports : (string * abi) list, makesShared : bool, newtypes : (string * bool) list}\n           * Core.program\n           -> {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * bool) list}",
-     "doc": "`unit ({fault, imports, makesShared}, p)` is the text of Mid of the\nunit `p` (the haskell98 roadmap's M21).\n\nEach import of another unit is bound as `imports` says that unit's\nCore to Mid made it, and each newtype of another unit is a box where\n`newtypes` says that unit made it one (an ABI fact, H9); its `boxed`\nsays so of each newtype the unit declares itself. Its `names` is the name in the text of each value of the top level,\nthe unit's own and its imports, by its Core name; its `abi` how each\nof its own is made. An import is declared in the text as a global of\nits scheme whose expression is a placeholder, which the client drops\nafter reading the text, its scheme MidLint's for the import\n(MidLint.importedScheme). The text calls `main` where the unit\ndefines it, as `program`'s does.\n\n**Raises** `Unsupported` where `p` needs what Mid has not got, or an\nimport `imports` does not give.\n\n",
+     "spec": "val unit : {fault : fault option, imports : (string * abi) list, makesShared : bool, newtypes : (string * layout) list}\n           * Core.program\n           -> {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * layout) list}",
+     "doc": "`unit ({fault, imports, makesShared}, p)` is the text of Mid of the\nunit `p` (the haskell98 roadmap's M21).\n\nEach import of another unit is bound as `imports` says that unit's\nCore to Mid made it, and each newtype of another unit is laid out as\n`newtypes` says that unit made it (an ABI fact, H9); its `boxed` says\nso of each newtype the unit declares itself. A whole dictionary's\ncast through a newtype of another unit that unit made a box is\nunsupported. Its `names` is the name in the text of each value of the top level,\nthe unit's own and its imports, by its Core name; its `abi` how each\nof its own is made. An import is declared in the text as a global of\nits scheme whose expression is a placeholder, which the client drops\nafter reading the text, its scheme MidLint's for the import\n(MidLint.importedScheme). The text calls `main` where the unit\ndefines it, as `program`'s does.\n\n**Raises** `Unsupported` where `p` needs what Mid has not got, or an\nimport `imports` does not give.\n\n",
      "page": "sig/CORE_TO_MID.md#val-unit"
     },
     {
@@ -898,7 +905,7 @@
     {
      "kind": "datatype",
      "name": "decl_",
-     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * binder list * ty\n  | DData of ty option * name * binder list * constr list * deriv list\n  | DNewtype of ty option * name * binder list * constr * deriv list\n  | DClass of ty option * name * (binder list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}\n  | DDeriving of strategy option * ty option * name * ty",
+     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DDefaultSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * binder list * ty\n  | DData of ty option * name * binder list * constr list * deriv list\n  | DNewtype of ty option * name * binder list * constr * deriv list\n  | DClass of ty option * name * (binder list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}\n  | DDeriving of strategy option * ty option * name * ty list * ty",
      "doc": "The forms of a declaration.\n\n",
      "page": "sig/HS_AST.md#type-decl_"
     },
@@ -947,15 +954,15 @@
     {
      "kind": "datatype",
      "name": "strategy",
-     "spec": "datatype strategy = Stock | Newtype | Anyclass",
-     "doc": "How a `deriving` clause or declaration derives (DerivingStrategies).\n\nBy the Report's scheme and DeriveFunctor's (`stock`), as an instance\nof no method of its own (`anyclass`), or through the newtype's\nrepresentation (`newtype`).\n\n",
+     "spec": "datatype strategy = Stock | Newtype | Anyclass | Via of ty",
+     "doc": "How a `deriving` clause or declaration derives (DerivingStrategies).\n\nBy the Report's scheme and DeriveFunctor's (`stock`), as an instance\nof no method of its own (`anyclass`), through the newtype's\nrepresentation (`newtype`), or as another type's instance of the same\nrepresentation (`via t`, DerivingVia).\n\n",
      "page": "sig/HS_AST.md#type-strategy"
     },
     {
      "kind": "datatype",
      "name": "deriv",
-     "spec": "datatype deriv = Deriv of ann * strategy option * bool * name list",
-     "doc": "A `deriving` clause: its strategy, if it names one, whether its\nclasses are in parentheses, and them.\n\n",
+     "spec": "datatype deriv = Deriv of ann * strategy option * bool * (name * ty list) list",
+     "doc": "A `deriving` clause: its strategy, if it names one, whether its\nclasses are in parentheses, and them.\n\nEach class comes with the arguments it is given before the type's\n(`deriving (C u)`, MultiParamTypeClasses).\n\n",
      "page": "sig/HS_AST.md#type-deriv"
     },
     {
@@ -2303,7 +2310,7 @@
    ]
   },
   "HS_EVIDENCE": {
-   "doc": "The evidence records of Haskell 98's checker (the haskell98 roadmap's\nD31, M13): what inference chose at each node of the renamed tree, by\nnode, in the manner of Rune's `Witness` (lib/compiler/elab/witness.sml),\nfor desugaring to Core (M15) to translate and HsLint (M16, D54) to\ncheck: each overloaded use's dictionaries, each binder's type and the\ndictionary parameters it is abstracted over, each instance's\ndictionaries, and each defaulting, with what it chose from.\n\nA type here is closed: a constructor applied to types and the type\nvariables of schemes, signatures and instance heads, each a rigid\nvariable with a name unique to the program (`HsTypes.TRigid`); a\nscheme's variables are those names. A dictionary is Faxén's `dict`\njudgement made explicit: a parameter in scope, an instance's dictionary\nfunction at the types of its head's variables applied to the\ndictionaries of its context (\"dict inst\"), or a superclass's taken from\na dictionary of its subclass (\"dict super\").\n\nA node is the kind of record and the span of the node of the renamed\ntree it belongs to, `KIND@FILE:START-STOP`: the name of a variable or a\nconstructor where it is used or bound, a literal, a negation, an\nenumeration, a `do`, a pattern, an instance declaration.\n\n",
+   "doc": "The evidence records of Haskell 98's checker (the haskell98 roadmap's\nD31, M13): what inference chose at each node of the renamed tree, by\nnode, in the manner of Rune's `Witness` (lib/compiler/elab/witness.sml),\nfor desugaring to Core (M15) to translate and HsLint (M16, D54) to\ncheck: each overloaded use's dictionaries, each binder's type and the\ndictionary parameters it is abstracted over, each instance's\ndictionaries, and each defaulting, with what it chose from.\n\nA type here is closed: a constructor applied to types and the type\nvariables of schemes, signatures and instance heads, each a rigid\nvariable with a name unique to the program (`HsTypes.TRigid`); a\nscheme's variables are those names. A dictionary is Faxén's `dict`\njudgement made explicit: a parameter in scope, an instance's dictionary\nfunction at the types of its head's variables applied to the\ndictionaries of its context (\"dict inst\"), or a superclass's taken from\na dictionary of its subclass (\"dict super\").\n\nA node is the kind of record and the span of the node of the renamed\ntree it belongs to, `KIND@FILE:START-STOP`: the name of a variable or a\nconstructor where it is used or bound, a literal, a negation, an\nenumeration, a `do`, a record update, a pattern, an instance\ndeclaration.\n\n",
    "page": "sig/HS_EVIDENCE.md",
    "members": [
     {
@@ -2323,7 +2330,7 @@
     {
      "kind": "datatype",
      "name": "record",
-     "spec": "datatype record =\n    Use of {tys : HsTypes.ty list, dicts : dict list}\n  | Overloaded of {ty : HsTypes.ty, dicts : (string * dict) list}\n  | Binding of {scheme : scheme, params : string list}\n  | Mono of HsTypes.ty\n  | Instance of {inst : string, vars : string list, params : string list, supers : dict list}\n  | Class of {param : string}\n  | Defaulted of {var : string, preds : HsTypes.pred list, candidates : HsTypes.ty list, module_ : string,\n                  choice : HsTypes.ty}",
+     "spec": "datatype record =\n    Use of {tys : HsTypes.ty list, dicts : dict list}\n  | Overloaded of {ty : HsTypes.ty, dicts : (string * dict) list}\n  | Binding of {scheme : scheme, params : string list}\n  | Mono of HsTypes.ty\n  | Instance of {inst : string, vars : string list, params : string list, supers : dict list}\n  | Via of {ty : HsTypes.ty, dict : dict}\n  | DefaultMethod of {method : string, vars : string list, params : string list, dicts : dict list}\n  | Class of {param : string}\n  | Defaulted of {var : string, preds : HsTypes.pred list, candidates : HsTypes.ty list, module_ : string,\n                  choice : HsTypes.ty}",
      "doc": "A record.\n\n",
      "page": "sig/HS_EVIDENCE.md#type-record"
     },
@@ -2639,6 +2646,13 @@
     },
     {
      "kind": "val",
+     "name": "warnings",
+     "spec": "val warnings : (HsSource.span * string) list ref",
+     "doc": "`warnings` is the warnings of the checks made, in order, each where\nit arose, until the client takes them.\n\nThey are C6's: a newtype's class derived by DeriveAnyClass where\nGeneralizedNewtypeDeriving is on too, as GHC warns.\n\n",
+     "page": "sig/HS_INFER.md#val-warnings"
+    },
+    {
+     "kind": "val",
      "name": "renumber",
      "spec": "val renumber : int -> unit",
      "doc": "`renumber n` makes the checker's next fresh variables, and HsTypes',\nnumber from `n`, where they have not passed it.\n\nA program's are then numbered alike however much of the library was\nchecked before them (rhc's saved world, a program checked by\ninterfaces), and stay apart from each other and from the library's,\nsince a dictionary's name is one of them.\n\n",
@@ -2792,7 +2806,7 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
      "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in\nboth, so that only their `No` forms change a module; the setting of a\ncycle, its one `default`, is rhc's own option, set from the command\nline alone (the roadmap's D8), and a cycle's modules agree on it. The\nextensions (the roadmap's M19, M21, M22 and M23) are off unless a\nmodule asks for them; turning on MultiParamTypeClasses turns on\nConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses\nand so ConstrainedClassMethods, and FlexibleInstances\nTypeSynonymInstances, as GHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },

@@ -935,7 +935,9 @@ RULE checks corrupted, refused with `[RULE]`, against the snapshot, with
 and `tests/hs/hslint/mptc.hs` and `flexdict.hs` the same with the faults
 of the rules whose paths of classes of several parameters and of instances
 found by matching they reach first, `dict super` and `super`, and `dict
-inst` (the haskell2010 roadmap's M22).
+inst` (the haskell2010 roadmap's M22), and `reuse.hs` with `dict inst` of
+a dictionary reused whole, GND's and DerivingVia's, and `dict tuple` of a
+default's own context (M21b).
 Against the snapshot, and in units, each unit made at level 2 is checked
 after the parts of the units before it, HsLint inferring the unit's own
 modules alone and replaying only their records; the library's parts come
@@ -1300,19 +1302,21 @@ A difference fails its job unless a line of the file `EXPECT`
     DECISION | ITEM-GLOB | PARTS | reason
 
 DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`, `D13a`,
-`D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `M18` for the two checker
-defects of the owner's answer 2, and `M31a` for the merge of master that
-moved rhc's bytecode), ITEM-GLOB a glob of *Expectations* over the items,
-and PARTS those the line lets move, by commas, or `*`. Each decision may
-move only its own parts at all: D11 `stderr` alone, its hint line, never a
-verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
+`D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `D46`, `M18` for the two
+checker defects of the owner's answer 2, and `M31a` for the merge of master
+that moved rhc's bytecode), ITEM-GLOB a glob of *Expectations* over the
+items, and PARTS those the line lets move, by commas, or `*`. Each decision
+may move only its own parts at all: D11 `stderr` alone, its hint line, never
+a verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
 `fingerprint` alone, their primitives; D42 `bytes` and `entries`, rhc's
 code and its library's snapshot, by its parts (a) to (c) and (e), a `Bool`
 case of a default alone made its alternative once; D43 `status`, `stderr`
 and `bytes`, main's type before Rule 2; D44 `status`, `stderr` and
 `bytes`, a cast through a boxed newtype, whose programs 98's lint refused
-before; a line that asks more is refused, and a decision not in the list
-is refused too, since a move no decision names is the owner's. So the D11
+before; D46 `status`, `stderr` and `bytes`, a record update of a type
+whose parameter no updated field has, whose programs Core's check refused
+before; a line that asks more is refused, and a decision not in the list is
+refused too, since a move no decision names is the owner's. So the D11
 change of M5 runs with a file of one line,
 
     D11 | errors/* | stderr | the hint line in 98's refusals
@@ -1454,9 +1458,15 @@ of its `.cargs` (`-XNAME`), in 98 mode until a 2010 Main compiles (the roadmap's
 each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of M21's deriving
 names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor's `fmap` over each shape of field
 and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
-their contexts as written, and each name off. EmptyDataDeriving's (`derive.empty.*`) are listed and pending until
-rhc reads a data type of no constructor (the roadmap's M7); their output is GHC's, which rhc's methods printed in a
-build that read one.
+their contexts as written, and each name off; GeneralizedNewtypeDeriving's (`derive.gnd.*`) and DerivingVia's
+(`derive.via.*`) instances, a newtype's field's or a written type's dictionary cast whole (D37), over a newtype
+its unit would box, made transparent, and their refusals; a class of several parameters given its types before
+the data type in a clause (`derive.*.mptc`, GHC's tcrun031 among them, and `derive.kinded.mptc` with the class's
+parameters bound at their kinds, KindSignatures), its refusals and the clause without MultiParamTypeClasses
+(`derive.mptc.*`); and DefaultSignatures' (`defaultsignatures.*`) defaults at their own
+contexts, an instance that takes one and DeriveAnyClass's, and their refusals. EmptyDataDeriving's
+(`derive.empty.*`) derive for a data type of no constructor, which EmptyDataDecls reads (the roadmap's M7), and
+refuse it without the name.
 
 ## rhc's Core
 
@@ -1740,7 +1750,10 @@ with a module of 2010; one cycle whose modules differ on RelaxedPolyRec,
 only the 98 module's bindings refused; a literate file's pragma, and one in
 its commentary; an unknown name in a module of 2010, at the name, and in
 one of 98, unread; the header's shapes; dotted imports by edition and
-by `--dotted-names`; the names of GHC's of the haskell2010 roadmap's
+by `--dotted-names`; a module of each edition in a program of the other,
+run over the program's library, and its import of a module only the other
+edition's library has, refused by name (`library-*`, the roadmap's M6);
+the names of GHC's of the haskell2010 roadmap's
 M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
 of 98, each on by `-X` and off by the header after it, one on and off by
 `-X`, NoTraditionalRecordSyntax and NoDatatypeContexts by pragma, and

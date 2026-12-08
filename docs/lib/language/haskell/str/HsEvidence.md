@@ -23,7 +23,7 @@ What each means is on [`HS_EVIDENCE`](../sig/HS_EVIDENCE.md); the types are this
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`dict`](../sig/HS_EVIDENCE.md#type-dict) | `DParam` &#124; `DInst` &#124; `DSuper` |
-| datatype | [`record`](../sig/HS_EVIDENCE.md#type-record) | `Use` &#124; `Overloaded` &#124; `Binding` &#124; `Mono` &#124; `Instance` &#124; `Class` &#124; `Defaulted` |
+| datatype | [`record`](../sig/HS_EVIDENCE.md#type-record) | `Use` &#124; `Overloaded` &#124; `Binding` &#124; `Mono` &#124; `Instance` &#124; `Via` &#124; `DefaultMethod` &#124; `Class` &#124; `Defaulted` |
 | type | [`scheme`](../sig/HS_EVIDENCE.md#type-scheme) | `{ctx : {cls : string, tys : HsTypes.ty list} list, ty : HsTypes.ty, vars : string list}` |
 | type | [`table`](../sig/HS_EVIDENCE.md#type-table) | *a type of its own* |
 | val | [`add`](../sig/HS_EVIDENCE.md#val-add) | `table * string * record -> unit` |

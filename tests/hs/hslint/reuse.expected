@@ -1,0 +1,9 @@
+KIND	Main	Age :: *
+KIND	Main	Describe :: *
+KIND	Main	Pair :: *
+KIND	Main	Size :: *
+KIND	Main	Twice :: *
+DERIVED	Main	Show Age
+DERIVED	Main	Size Age
+DERIVED	Main	Size Pair
+SIGNED	Main	main :: IO ()

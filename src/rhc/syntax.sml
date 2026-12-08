@@ -190,8 +190,11 @@ struct
                 in file ^ ":" ^ Int.toString line ^ ":" ^ Int.toString column ^ ": warning: " ^ msg end
     | NONE => file ^ ": warning: " ^ msg
 
-  (* the warnings of the modules read, once each *)
-  fun warn () = (List.app (fn w => eprint (warningLine w ^ "\n")) (!RhcGraph.warnings); RhcGraph.warnings := [])
+  (* the warnings of the modules read, once each, then the checker's *)
+  fun warn () =
+    (List.app (fn w => eprint (warningLine w ^ "\n")) (!RhcGraph.warnings); RhcGraph.warnings := [];
+     List.app (fn (span, msg) => eprint (warningLine {span = span, msg = msg} ^ "\n")) (!HsInfer.warnings);
+     HsInfer.warnings := [])
 
   (* --dump-language: each module of the program, its edition and its
      names, a line each, in the order of its groups *)

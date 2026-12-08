@@ -16,6 +16,7 @@
 - `VARID` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-varid)
 - `VarOp` (con): [HS_AST](../sig/HS_AST.md#con-varop)
 - `VARSYM` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-varsym)
+- `Via` (con): [HS_AST](../sig/HS_AST.md#con-via), [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-via)
 - `VLBRACE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-vlbrace)
 - `VRBRACE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-vrbrace)
 - `VSEMI` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-vsemi)

@@ -36,6 +36,7 @@ What each means is on [`HS_INFER`](../sig/HS_INFER.md); the types are this struc
 | val | [`setInScope`](../sig/HS_INFER.md#val-setinscope) | `(string * string -> bool) -> unit` |
 | val | [`setReaches`](../sig/HS_INFER.md#val-setreaches) | `(string * string -> bool) -> unit` |
 | val | [`valueScheme`](../sig/HS_INFER.md#val-valuescheme) | `env * string -> {ctx : {cls : string, tys : HsTypes.ty list} list, ty : HsTypes.ty, vars : int} option` |
+| val | [`warnings`](../sig/HS_INFER.md#val-warnings) | `({file : string, start : int, stop : int} * string) list ref` |
 
 ---
 

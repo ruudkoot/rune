@@ -1,0 +1,1 @@
+no instance of `Show` for `Hidden`, which the default of `describe` needs

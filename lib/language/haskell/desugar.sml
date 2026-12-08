@@ -377,7 +377,7 @@ struct
               in C.lam ([Core.ValBinder (y, yt)], C.appAtoms ((Core.Atom fa, ft), [C.var (y, yt), (Core.Atom va, vt)])) end)
           end)
     | A.ERecCon (c, fs) => recordCon (env, c, fs)
-    | A.ERecUpd (a, fs) => recordUpdate (env, a, fs)
+    | A.ERecUpd (a, fs) => recordUpdate (env, span, a, fs)
     | A.ESig (a, _, _) =>
         let
           val {tys, dicts} = V.useOf span
@@ -732,11 +732,20 @@ struct
           else C.con (cname, ctys, values)
     end
 
-  (* 3.15.3: e {bs} *)
-  and recordUpdate (env, a, fs) =
+  (* 3.15.3: e {bs}, of the type the checker gave it, so that a parameter no
+     updated field has is the checker's, kept or changed (the haskell2010
+     roadmap's D46); where it gave none, of the fields' new values *)
+  and recordUpdate (env, span, a, fs) =
     let
       val x = exp (env, NONE) a
       val (tycon, tin) = case C.dataArgs (#2 x) of SOME r => r | NONE => bug "an update of no record"
+      val given =
+        case V.records ("update", span) of
+          E.Mono ty :: _ =>
+            (case C.dataArgs (V.ty env ty) of
+               SOME (c, ts) => if c = tycon then SOME ts else NONE
+             | NONE => NONE)
+        | _ => NONE
     in
       case (C.unfold (#2 x), fs) of
         (* a newtype's field updated: the new value cast, since matching the
@@ -749,17 +758,20 @@ struct
             val names = List.map #1 params
             val inField = Core.freeTyVars (hd fields)
             val tout =
-              case V.matchType (hd fields, names, C.lazyTy (#2 v)) of
-                SOME ts => ListPair.map (fn ((n, u), w) => if List.exists (fn m => m = n) inField then u else w)
-                                        (ListPair.zip (names, ts), tin)
-              | NONE => tin
+              case given of
+                SOME ts => ts
+              | NONE =>
+                  case V.matchType (hd fields, names, C.lazyTy (#2 v)) of
+                    SOME ts => ListPair.map (fn ((n, u), w) => if List.exists (fn m => m = n) inField then u else w)
+                                            (ListPair.zip (names, ts), tin)
+                  | NONE => tin
           in
             C.cast (v, Core.apply (Core.TCon tycon, tout))
           end
-      | _ => recordUpdateData (env, x, tycon, tin, fs)
+      | _ => recordUpdateData (env, x, tycon, tin, given, fs)
     end
 
-  and recordUpdateData (env, x, tycon, tin, fs) =
+  and recordUpdateData (env, x, tycon, tin, given, fs) =
     let
       val updated = List.map (fn (f, _) => V.valueKey f) fs
       val values = List.map (fn (_, e) => exp (env, NONE) e) fs
@@ -795,7 +807,9 @@ struct
                  | NONE => NONE)
           NONE (ListPair.zip (updated, values))
       val tout =
-        ListPair.map (fn (p, t) => if List.exists (fn q => q = p) kept then t else getOpt (fromUpdates p, t)) (pnames, tin)
+        case given of
+          SOME ts => ts
+        | NONE => ListPair.map (fn (p, t) => if List.exists (fn q => q = p) kept then t else getOpt (fromUpdates p, t)) (pnames, tin)
       val resultTy = Core.apply (Core.TCon tycon, tout)
     in
       C.atom (x, fn (xa, xt) =>
@@ -1793,22 +1807,31 @@ struct
                 let
                   (* a data type's deriving clauses, and a deriving declaration
                      (StandaloneDeriving): the type they derive for, and the classes *)
-                  fun classesOf ds = List.concat (List.map (fn A.Deriv (_, _, _, cs) => cs) ds)
+                  fun classesOf ds = List.concat (List.map (fn A.Deriv (_, _, _, cs) => List.map #1 cs) ds)
                   val derived =
                     case x of
                       A.DData (_, name, _, _, ds as _ :: _) => SOME (K.keyOf name, classesOf ds)
                     | A.DNewtype (_, name, _, _, ds as _ :: _) => SOME (K.keyOf name, classesOf ds)
-                    | A.DDeriving (_, _, c, t) => Option.map (fn k => (k, [c])) (headKey t)
+                    | A.DDeriving (_, _, c, _, t) => Option.map (fn k => (k, [c])) (headKey t)
                     | _ => NONE
+                  (* the data type an instance is derived for: its head's,
+                     or with the class's other types (MultiParamTypeClasses)
+                     its head's last's, a class then known by the instance
+                     the checker recorded at it *)
+                  val flex = #tycon i = ""
+                  val tycon = if not flex then #tycon i
+                              else case T.spine (List.last (#head i)) of (T.TCon k, _) => k | _ => ""
+                  fun recorded c = List.exists (fn E.Instance {inst, ...} => inst = #id i | _ => false)
+                                     (V.records ("instance", nameSpan c))
                 in
                   case derived of
-                    SOME (tycon, cs) =>
-                      if id = #home i andalso tycon = #tycon i then
+                    SOME (tc, cs) =>
+                      if id = #home i andalso tc = tycon then
                         Option.map (fn c => case List.find (fn (_, inst, _) => inst = #id i) derivedMethods of
                                               (* the methods deriving made, desugared as a written instance's *)
                                               SOME (_, _, ds) => (V.records ("instance", nameSpan c), true, collect ds)
                                             | NONE => (V.records ("instance", nameSpan c), false, []))
-                          (List.find (fn c => K.keyOf c = #cls i) cs)
+                          (List.find (fn c => K.keyOf c = #cls i andalso (not flex orelse recorded c)) cs)
                       else NONE
                   | NONE => NONE
                 end
@@ -1816,9 +1839,9 @@ struct
           (* a written one first: deriving's, made as written, beside the
              clause that asks for it *)
           case (List.filter #2 (List.mapPartial written decls), List.mapPartial written decls) of
-            ((rs, w, bs) :: _, _) => (List.find (fn E.Instance _ => true | _ => false) rs, w, bs)
-          | ([], (rs, w, bs) :: _) => (List.find (fn E.Instance _ => true | _ => false) rs, w, bs)
-          | ([], []) => (NONE, false, [])
+            ((rs, w, bs) :: _, _) => (List.find (fn E.Instance _ => true | _ => false) rs, rs, w, bs)
+          | ([], (rs, w, bs) :: _) => (List.find (fn E.Instance _ => true | _ => false) rs, rs, w, bs)
+          | ([], []) => (NONE, [], false, [])
         end
       val () =
         List.app
@@ -1830,7 +1853,10 @@ struct
                  let
                    val (ks, body) = peel ty
                    val (dts0, _) = C.params (body, length (#ctx i))
-                   val (record, isWritten, bindings) = instanceSource i
+                   val (record, records, isWritten, bindings) = instanceSource i
+                   (* GND's and DerivingVia's: the dictionary the instance's
+                      is, cast whole (D37) *)
+                   val via = List.find (fn E.Via _ => true | _ => false) records
                    val (vars, params, supers) =
                      case record of
                        SOME (E.Instance {vars, params, supers, ...}) => (vars, params, SOME supers)
@@ -1868,6 +1894,25 @@ struct
                            val ownCount = length (#ctx (valOf (V.valueScheme m))) - 1
                            val (ownPs, _) = C.params (obody, ownCount)
                          in
+                           case List.find (fn E.DefaultMethod {method, ...} => method = m | _ => false) records of
+                             SOME (E.DefaultMethod {vars = dvs, params = dps, dicts, ...}) =>
+                               (* DefaultSignatures: the default at this instance,
+                                  given its own context's dictionaries *)
+                               let
+                                 val dm = V.defaultName m
+                                 val dmTy = valOf (C.valueType dm)
+                                 val tks' = ListPair.map (fn (v, (_, k)) => (v, k)) (dvs, oks)
+                                 val sub = ListPair.map (fn ((a, _), v) => (a, Core.TVar v)) (oks, dvs)
+                                 val ps' = List.map (fn t => Core.substTy (sub, t)) ownPs
+                                 val env3 = ListPair.foldl (fn (p, t, e) => V.bind (e, p, Core.Var p, t))
+                                                           (V.bindTypes (env2, tks')) (dps, ps')
+                               in
+                                 C.lam (List.map Core.TyBinder tks' @ ListPair.map Core.ValBinder (dps, ps'),
+                                        C.appAtoms (C.app (C.var (dm, dmTy),
+                                                           List.map Core.TyArg (headTys @ List.map (Core.TVar o #1) tks')),
+                                                    self :: List.map (V.dict env3) dicts))
+                               end
+                           | _ =>
                            if M.member (!defaults, m) andalso isSome record andalso isWritten then
                              (* the class's default, at this instance (4.3.2) *)
                              let
@@ -1887,7 +1932,11 @@ struct
                          end
                    val methodValues =
                      ListPair.map methodValue (methods, List.drop (fields, length superClasses))
-                   val dict = C.con (V.dictCon (#cls i), headTys, superValues @ methodValues)
+                   val dict =
+                     case via of
+                       (* D37: the representation's dictionary, cast whole *)
+                       SOME (E.Via {dict = d, ...}) => C.cast (V.dict env2 d, dictTy)
+                     | _ => C.con (V.dictCon (#cls i), headTys, superValues @ methodValues)
                  in
                    C.lam (List.map Core.TyBinder tks @ ListPair.map Core.ValBinder (params, dts),
                           if C.mentions (selfName, #1 dict) then C.let_ (selfName, dictTy, selfValue, dict) else dict)
