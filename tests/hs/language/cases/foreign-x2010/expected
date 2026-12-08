@@ -1,0 +1,7 @@
+Main.hs:4:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
+Main.hs:5:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
+Main.hs:6:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
+Main.hs:7:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
+Main.hs:8:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
+Main.hs:9:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
+status 1

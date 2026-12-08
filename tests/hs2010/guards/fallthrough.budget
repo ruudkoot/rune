@@ -1,0 +1,6 @@
+# rhc's policy (rule (c)'s `y`, 3.17.3; tests/runner/hsguards.sml): instructions under bin/runevm --count, the run on
+# stdin a against the run on stdin b; the fall-through evaluated only where its guard fails, the count barely moves;
+# evaluated where the guard holds too (as rhc's mutant HM09), it grows some 850 times.
+a: 40
+b: 20
+ratio: 2.6

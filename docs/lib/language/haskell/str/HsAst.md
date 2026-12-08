@@ -27,7 +27,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`constr`](../sig/HS_AST.md#type-constr) | `C` |
 | datatype | [`constr_`](../sig/HS_AST.md#type-constr_) | `CPlain` &#124; `CInfix` &#124; `CRec` |
 | datatype | [`decl`](../sig/HS_AST.md#type-decl) | `D` |
-| datatype | [`decl_`](../sig/HS_AST.md#type-decl_) | `DSig` &#124; `DFixity` &#124; `DFun` &#124; `DPat` &#124; `DType` &#124; `DData` &#124; `DNewtype` &#124; `DClass` &#124; `DInstance` &#124; `DDefault` &#124; `DDeriving` |
+| datatype | [`decl_`](../sig/HS_AST.md#type-decl_) | `DSig` &#124; `DFixity` &#124; `DFun` &#124; `DPat` &#124; `DType` &#124; `DData` &#124; `DNewtype` &#124; `DClass` &#124; `DInstance` &#124; `DDefault` &#124; `DForeign` &#124; `DDeriving` |
 | datatype | [`deriv`](../sig/HS_AST.md#type-deriv) | `Deriv` |
 | datatype | [`entity`](../sig/HS_AST.md#type-entity) | `Ent` |
 | datatype | [`entity_`](../sig/HS_AST.md#type-entity_) | `EntVar` &#124; `EntType` &#124; `EntModule` |

@@ -1,7 +1,8 @@
 {-# LANGUAGE Haskell2010, ScopedTypeVariables #-}
 -- ScopedTypeVariables (M24): a signature's `forall` over its binding, a
--- pattern's signature binding a name, an instance's head over its
--- methods, a class's variable and a method's `forall` over its default
+-- pattern's signature binding a name, in a pattern guard too, an
+-- instance's head over its methods, a class's variable and a method's
+-- `forall` over its default
 module Main (main) where
 
 rev :: forall a. [a] -> [a]
@@ -20,6 +21,13 @@ pairUp :: [Int] -> [(Int, Int)]
 pairUp = map (\(n :: k) -> let m :: k
                                m = n * 2
                            in (n, m))
+
+firstJust :: [Maybe Int] -> Int
+firstJust ms
+  | Just (n :: i) : _ <- ms = let twice :: i
+                                  twice = n + n
+                              in twice
+  | otherwise = 0
 
 class Container f where
   empty :: f a
@@ -56,3 +64,4 @@ main = do
   print (pairUp [1, 2])
   print (depth (fromL "abc"))
   print (Wrap True)
+  print (firstJust [Just 21, Nothing], firstJust [])

@@ -415,6 +415,16 @@ ghc | hs/lang/lib.io.data.iomode_derived::run | HOST-BUG | reject: GHC's IOMode 
 hugs | hs/lang/lib.io.data.iomode_derived::run | HOST-BUG | diff: Hugs shows two handles of different files alike, where 21.2 says the string should identify the handle
 nhc98 | hs/lang/lib.io.data.iomode_derived::run | HOST-BUG | diff: nhc98 takes two handles on one file as equal, where 21.2 makes a handle equal only to itself
 mhs | hs/lang/lib.io.data.iomode_derived::run | HOST-BUG | reject: MicroHs's IO has no hGetPosn (21.7.1)
+ghc | hs/lang/dec.newtype.basic_partial_over_partial::run | HOST-BUG | reject: GHC's base wants an Applicative instance for a Monad, which Haskell 98 has not
+mhs | hs/lang/dec.newtype.basic_partial_over_partial::run | HOST-BUG | reject: MicroHs wants an Applicative instance for a Monad, which Haskell 98 has not
+ghc | hs/lang/dec.newtype.basic_over_partial::run | HOST-BUG | reject: GHC's base wants an Applicative instance for a Monad, which Haskell 98 has not
+mhs | hs/lang/dec.newtype.basic_over_partial::run | HOST-BUG | reject: MicroHs wants an Applicative instance for a Monad, which Haskell 98 has not
+ghc | hs/lang/dec.newtype.basic_var_at_partial::run | HOST-BUG | reject: GHC's base wants an Applicative instance for a Monad, which Haskell 98 has not
+mhs | hs/lang/dec.newtype.basic_var_at_partial::run | HOST-BUG | reject: MicroHs wants an Applicative instance for a Monad, which Haskell 98 has not
+ghc | hs/lang/dec.newtype.basic_var_at_data::run | HOST-BUG | reject: GHC's base wants an Applicative instance for a Monad, which Haskell 98 has not
+mhs | hs/lang/dec.newtype.basic_var_at_data::run | HOST-BUG | reject: MicroHs wants an Applicative instance for a Monad, which Haskell 98 has not
+ghc | hs/lang/dec.newtype.basic_transformer_stack::run | HOST-BUG | reject: GHC's base wants an Applicative instance for a Monad, which Haskell 98 has not
+mhs | hs/lang/dec.newtype.basic_transformer_stack::run | HOST-BUG | reject: MicroHs wants an Applicative instance for a Monad, which Haskell 98 has not
 mhs | hs/lang/lib.io.stdin_types::run | HOST-BUG | reject: MicroHs's IO has no HandlePosn (21)
 nhc98 | hs/lang/lib.io.try_literal::run | HOST-BUG | exit: nhc98's IO has no hWaitForInput, so hReady fails (21.9.1)
 mhs | hs/lang/lib.io.try_literal::run | HOST-BUG | reject: MicroHs's IO has no hIsEOF (21.5)

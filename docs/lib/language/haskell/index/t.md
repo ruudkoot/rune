@@ -5,6 +5,7 @@
 - `T` (con): [HS_AST](../sig/HS_AST.md#con-t)
 - `t` (type): [HS_IFACE](../sig/HS_IFACE.md#type-t), [HS_LANGUAGE](../sig/HS_LANGUAGE.md#type-t), [HS_LIBRARY_NAMES](../sig/HS_LIBRARY_NAMES.md#type-t), [HS_MOD_IFACE](../sig/HS_MOD_IFACE.md#type-t)
 - `table` (type): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#type-table)
+- `takes` (val): [HS_MATCH](../sig/HS_MATCH.md#val-takes)
 - `TAp` (con): [HS_TYPES](../sig/HS_TYPES.md#con-tap)
 - `TApp` (con): [CORE](../sig/CORE.md#con-tapp), [HS_AST](../sig/HS_AST.md#con-tapp)
 - `target` (type): [HS_LINT](../sig/HS_LINT.md#type-target)

@@ -33,6 +33,8 @@ sig
     | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX
     | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE
     | UNDERSCORE                          (* `reservedid` *)
+    | FOREIGN                             (* Haskell 2010's `foreign` (8.3), reserved where the module's language
+                                             has ForeignFunctionInterface *)
     | VLBRACE                             (* layout's `{` *)
     | VSEMI                               (* layout's `;` *)
     | VRBRACE                             (* layout's `}` *)

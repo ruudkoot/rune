@@ -2,7 +2,7 @@
 # The Report's 20 modules, the overlay written: E16's 663 export pairs, 35 fixities and 164 instances, changed as
 # tests/hs/library/overlay.names says (737 pairs), with rhc's modules: the runtime's PreludeBuiltin and UnicodePrims (20
 # pairs), PreludeRuntime (187) and PreludeEnum (4).
-pairs 949
+pairs 951
 EXPORT	haskell98:Array	thaskell98:Array Array
 EXPORT	haskell98:Array	thaskell98:Ix Ix
 EXPORT	haskell98:Array	vhaskell98:Array !
@@ -682,6 +682,7 @@ EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime char_ord
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime command_arg
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime command_arg_count
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime command_name
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime con_tag
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime date_is_dst
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime date_offset
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime date_zone_name
@@ -840,6 +841,7 @@ EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime ref_new
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime ref_set
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime str_size
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime sys_errno
+EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime tag_con
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime time_cpu
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime time_now
 EXPORT	haskell98:PreludeRuntime	vhaskell98:PreludeRuntime unsafe_perform_io
