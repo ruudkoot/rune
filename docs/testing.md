@@ -1396,7 +1396,13 @@ M14 and M16 or with the reason in their `how` (rows E1 took from 98's text that 
 that no 2010 program can see without `system`, and three of no test with a reading, which no program may name);
 the generator's programs, 43 written by hand and the programs of `tests/hs` that those rows share run with them,
 about 3,000 s of CPU in all, about 1,300 s of it in `make check`. It reads N7 onto `lib.r.datachar.isspace` and
-`lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave no reading.
+`lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave no reading. M7, M8 and M9
+take their features' rows out: M8's 33 of pattern guards (E1's Delta 3), M9's 8 of relaxed dependency analysis
+(Delta 8), and M7's 69 of chapters 2 to 6, 10 and 11, for n+k patterns gone, DoAndIfThenElse, empty data
+declarations with condition 6, `foreign` reserved, White_Space, and fixity resolution with 10.5's productions (Deltas
+7 and 10), each with a program of `tests/hs2010` where 98's is not shared. Three rows that say a program is refused,
+`dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and `lay.parseerror.fixity.h2010`, test `reject`, as
+2010 has no deviation for the last two (98's R1 and R9 are its text).
 
 **Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
 clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
