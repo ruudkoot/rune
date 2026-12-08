@@ -168,10 +168,11 @@ agents work. Pushed: `642ac2fb5` (M12's groundwork), `a3bcee923` (M1 to M4), `07
 M18, M31b, M26a, M20a's fix: `make check` 34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10,
 M22a, M20b's oracles: `make check` 34,932 of 34,932 and M3's check 53 of 53, 2026-12-07), `805ef36d1` (M19a, M11b, the
 owner's answers of 2026-12-07: `make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load
-and passing four reruns, and M3's check 53 of 53, 2026-12-07) and `b75d843cc` (M23's mutants, M5, M31d and M33: `make
+and passing four reruns, and M3's check 53 of 53, 2026-12-07), `b75d843cc` (M23's mutants, M5, M31d and M33: `make
 check` 35,590 of 35,592, an SML/NJ test timing out twice under load and passing its rerun, and M3's check 53 of 53,
-2026-12-08). *Found while implementing*, below the table, has what the work found that the roadmap had wrong or did not
-know.
+2026-12-08) and `71a526937` (M7, M8 and M9 with their rows, M20c, M14a and G1: `make check` 35,776 of 35,777, the same
+SML/NJ test timing out under load and passing its rerun, and M3's check 53 of 53, 2026-12-08). *Found while
+implementing*, below the table, has what the work found that the roadmap had wrong or did not know.
 
 | Milestone | Track | Size | Rests on | Status |
 |---|---|---|---|---|
@@ -180,7 +181,7 @@ know.
 | M3. 98 mode held byte-identical, a standing check | T | S | the standing gate | merged (`951217349`, fixed by `45f6e2198`; the manifest as hashes, `a3bcee923`) |
 | M4. The language record and the library descriptor | M | L | D4, D8, D9, D10 | merged (`99d9becbf`), with pieces of M5, M7 and M9 |
 | M5. The header pre-scan, errors, diagnostics, printers | M | M | D5, D6, D7, D11 | merged (`9349a87de`): the header pre-scan, unknown and unsupported names refused, D11's hint line on 98's refusals naming the extension or 2010 feature that would accept them (M22b's and M23's included), the printers; M3's check 53 of 53 with D11's lines; M30 next (A) |
-| M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | M6a merged (`c5085e130`): rhc's one snapshot holds both libraries, each in configurations of its own; a 2010 compile now costs what a 98 one does (typecheck 2.34 to 0.52 s CPU, register compile 5.33 to 2.59 s); M6a2 merged (`391057ff5`): hs2010's stack compile, way test and check back in `make check`, the 2010 clause tier 1,504 s of CPU against D41's 2,259 s; M6b, the refusal of a module of the other edition's library, under way (B) |
+| M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | M6a merged (`c5085e130`): rhc's one snapshot holds both libraries, each in configurations of its own; a 2010 compile now costs what a 98 one does (typecheck 2.34 to 0.52 s CPU, register compile 5.33 to 2.59 s); M6a2 merged (`391057ff5`): hs2010's stack compile, way test and check back in `make check`, the 2010 clause tier 1,504 s of CPU against D41's 2,259 s; M6b merged (`d3d19ef5b`): a program's module importing from the other edition's library is refused at the import, naming the module's edition and the program's library, where it went on to a cascade of names out of scope; a module of 98 reads no dotted names, so in a program of 2010 it can import only the Prelude and `Numeric`; M6's done-when met: one program in one store under 98, 2010, 98, 2010 takes each library's unit from the one layer, and its own units and link from the store after the first compile in each language. Done |
 | M7. n+k off, DoAndIfThenElse, empty data, `foreign`; White_Space in the lexer | F | S | D15, D17, D26, D27 | White_Space merged (`6bae2d69e`): D26 in both modes, 98's two programs moved as D26 says; the rest merged (`cb15403f2`): n+k off, DoAndIfThenElse, empty data with condition 6 (M21a's EmptyDataDeriving refusal, citing the Report) and `foreign` reserved, each under its feature, M5's hint where a module lacks it; its 69 rows of chapters 2 to 6, 10 and 11 Supported (`2a2576c4d`), three rows' test column made `reject` as their statements ask (the lead's ruling; DV1 and DV8 conform in 2010); `foreign`'s rows wait for M15 (F) |
 | M8. Pattern guards | F | S | D14 | merged (`cb15403f2`): A's translation at `-O0` and `-O1`, C's tree at `-O2` with A as its oracle, in the checker, HsLint, both printers and the dump; `hs2010/guards/*` pass, the 2010 table's programs agreeing both ways; its 33 Δ3 rows Supported (`2a2576c4d`); G1's hello un-pended next (F) |
 | M9. Relaxed dependency analysis | F | S | D16, D10, D7 | merged (`cb15403f2`): the checker's and HsLint's groups by 4.5.1's relaxed rule; the edge cut landed with M4; C8's test, NoRelaxedPolyRec inert in a 2010 module, and its 8 Δ8 rows Supported (`2a2576c4d`); M9 done |
@@ -216,7 +217,20 @@ snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; a
 and SML's. G0 passed on 2026-11-24. G1's check, `hs2010/library/hello`, runs in `make check` since `e0b9ca076`
 (2026-12-08, F) and passes: the Report's hello with its guard prints `hello, world` on Core's interpreter and on both
 VMs' register and stack bytecode at `RUNE_LINT=2`, every unit taken from the 2010 snapshot, and 98 mode refuses the
-guard with M5's hint; G1 passes with the first tip check that holds 98 mode on it.
+guard with M5's hint; G1 passed with the tip check of `71a526937` (2026-12-08), which held 98 mode on it (M3's check 53
+of 53) and was pushed. G2's audit (T, merged `43c79f1af`): of the 2010 table's 5,255 rows, 3,785 are Supported, 2,123 of
+them flipped by the audit where their programs pass on the tip; of the 1,470 still Planned, M16 flips 800, M15 55 (and
+D28's 13 stay declared), M14b 36, and 545 have no milestone (`impl/t/g2/audit.md`). The lead's rulings on those: the 254
+`removed-in-2010` rows take a new status, `Removed`, allowed only on that delta, since they are no clause of 2010; 2010
+copies serve the 212 rows whose only programs are 98's and the 10 of reading N18; the 48 rows ruling 49 meets are
+flipped by reading, as in 98's table; M14's done-when's 32 rows that need Foreign.C.Types, Ptr or Storable move to M16;
+`foreign export`'s four syntax rows outside 8.4.4 and 8.7 count with D28's, pinned as refused. The rest, as ruled: the
+five 98 rows of `system` and `bracket` that 2010's text lacks are `removed-in-2010`, and its five buffering rows `none`
+(no 2010 program sees the file); N11's three rows and A6's 4.5.2 row get 2010 programs (the defect read as rhc reads it;
+a pattern binding of two signed variables of unequal contexts refused); `mod.preludemods.98` and the three `none` rows
+whose how gives no why are met by reading once how says why; the 13 rows with no program get table programs
+(pattern-guard rules t-v, the flat `pat`, the LANGUAGE pragma's cases); the five 98 programs that fail in 2010 mode are
+unshared, with 2010 programs where a row has no other; and hows citing 98's numbering are reworded.
 
 ## Found while implementing
 
@@ -312,6 +326,12 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **The row `lex.unicode.properties` read 98's general category in its `how`, where D26 put White_Space** (M7's
   rows, F): the statement is 2.1's, the same in both Reports; the `how` now gives R159's reading, and the row is
   Supported (G1's branch).
+- **The 2010 clause tier is near D41's budget** (G2's audit, T): with 2,123 rows' programs in, the 2010 clause
+  families take 2,178 s of CPU at the check tier against D41's 2,259 s (M6a2 measured 1,504 s); new 2010 programs go
+  to the nightly tier unless a row needs one in `make check`.
+- **The table's runner shares a 98 program that imports a 98 module mid-line** (G2's audit, T):
+  `tests/runner/hsconformance.sml`'s `importsOnly98` reads only lines that begin with `import`, so
+  `tests/hs/accept/mod.exp.trailing` (`... where { ; import Char`) is shared with 2010 and fails there.
 - **rhc's Core refuses two valid kinds that its checker accepts** (M34, F; reproduced by the lead on the tip with
   M19a2): a parameter whose kind only a later declaration of its own recursive group fixes (`data T f = T [U]; data
   U = U (T Maybe)`), and one whose kind only the data context fixes (`data Ref r => HT r = HT Int`, Ref's parameter
