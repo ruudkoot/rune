@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 13 of 13 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/modules\_sig.sml](../../../../../lib/language/haskell/modules_sig.sml) |
 
@@ -30,10 +30,11 @@ that defines it, by that module's identity, and its name. A name stands
 for zero, one or several entities, and is an error only where it is used
 and stands for other than one, in the manner of Diatchki, Jones and
 Hallgren 2002. Within a strongly connected group of modules the exports
-and the scopes are defined by each other, and are solved by iteration:
-from nothing, the least fixpoint (D29's A, the default), or from
-everything, the greatest. Instances are not names, and every instance a
-program declares is visible in all of it.
+and the scopes are defined by each other, and are solved by iteration
+from nothing: the least fixpoint, rhc's one reading of chapter 5 (D29's
+A; the haskell2010 roadmap's D8 and tests/hs/readings.md's R161), where
+no export justifies itself. Instances are not names, and every instance
+a program declares is visible in all of it.
 
 ## Interface
 
@@ -58,11 +59,9 @@ sig
   type <a href="#type-scope">scope</a> = entity list HsStringMap.map
   val <a href="#val-scopekey">scopeKey</a> : space * string * string -&gt; string
   val <a href="#val-lookup">lookup</a> : scope * space * string * string -&gt; entity list
-  datatype <a href="#type-fixpoint">fixpoint</a> = <a href="#con-least">Least</a> | <a href="#con-greatest">Greatest</a>
   type <a href="#type-solved">solved</a> = {<a href="#fld-solved.exports">exports</a> : entity list HsStringMap.map, <a href="#fld-solved.scopes">scopes</a> : scope HsStringMap.map,
                  <a href="#fld-solved.errors">errors</a> : (HsSource.span * string) list}
-  val <a href="#val-solve">solve</a> : {<a href="#fld-solve.group">group</a> : unit_ list, <a href="#fld-solve.exportsof">exportsOf</a> : string -&gt; entity list, <a href="#fld-solve.defof">defOf</a> : string -&gt; def option,
-               <a href="#fld-solve.universe">universe</a> : unit -&gt; entity list, <a href="#fld-solve.fixpoint">fixpoint</a> : fixpoint} -&gt; solved
+  val <a href="#val-solve">solve</a> : {<a href="#fld-solve.group">group</a> : unit_ list, <a href="#fld-solve.exportsof">exportsOf</a> : string -&gt; entity list, <a href="#fld-solve.defof">defOf</a> : string -&gt; def option} -&gt; solved
 end
 </pre>
 
@@ -215,19 +214,6 @@ val lookup : scope * space * string * string -> entity list
 `lookup (scope, space, qual, name)` is the entities the name stands
 for: none, one, or several.
 
-### <a name="type-fixpoint"></a>`fixpoint`
-
-```sml
-datatype fixpoint = Least | Greatest
-```
-
-The fixpoint to take where a group's exports admit several.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-least"></a>`Least` |  |  |
-| <a name="con-greatest"></a>`Greatest` |  |  |
-
 ### <a name="type-solved"></a>`solved`
 
 ```sml
@@ -247,30 +233,25 @@ identity, and the errors of the group's export and import lists.
 ### <a name="val-solve"></a>`solve`
 
 ```sml
-val solve : {group : unit_ list, exportsOf : string -> entity list, defOf : string -> def option,
-             universe : unit -> entity list, fixpoint : fixpoint} -> solved
+val solve : {group : unit_ list, exportsOf : string -> entity list, defOf : string -> def option} -> solved
 ```
 
-`solve {group, exportsOf, defOf, universe, fixpoint}` solves the
-exports and the scopes of the strongly connected group of modules
-`group`.
+`solve {group, exportsOf, defOf}` solves the exports and the scopes
+of the strongly connected group of modules `group`, at the least
+fixpoint.
 
 `exportsOf id` gives the exports of a module outside the group,
-solved before it, `defOf` gives the definition of every entity of the
-program, by [`key`](#val-key), and `universe` gives every entity of the program,
-from which the greatest fixpoint starts: it is asked for there alone,
-so that the least fixpoint does not pay for it. The errors are
-those of chapter 5: an export of what is not in scope, of a module
-that is not imported, two entities exported under one name, an import
-of what a module does not export.
+solved before it, and `defOf` gives the definition of every entity of
+the program, by [`key`](#val-key). The errors are those of chapter 5: an export
+of what is not in scope, of a module that is not imported, two
+entities exported under one name, an import of what a module does not
+export.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-solve.group"></a>`group` | `unit_ list` |  |
 | <a name="fld-solve.exportsof"></a>`exportsOf` | `string -> entity list` |  |
 | <a name="fld-solve.defof"></a>`defOf` | `string -> def option` |  |
-| <a name="fld-solve.universe"></a>`universe` | `unit -> entity list` |  |
-| <a name="fld-solve.fixpoint"></a>`fixpoint` | `fixpoint` |  |
 
 ---
 
