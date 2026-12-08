@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_INFER`](../sig/HS_INFER.md) |
 | Status | required |
-| Members | 14 |
+| Members | 15 |
 | Tests | not listed |
 | Source | [lib/language/haskell/infer.sml](../../../../../lib/language/haskell/infer.sml) |
 
