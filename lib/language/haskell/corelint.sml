@@ -337,6 +337,20 @@ struct
           val () = if length atoms = params inst then ()
                    else breach (env, "prim", p ^ " takes " ^ Int.toString (params inst) ^ " arguments, and is given "
                                             ^ Int.toString (length atoms))
+          (* a tag's primitives: con_tag's type a data type, tag_con's one
+             whose constructors take no field, which Core to Mid makes a
+             table of *)
+          fun data t =
+            case dataOf (env, t) of
+              SOME (_, {shape = DataT cons, ...}, _) => cons
+            | _ => breach (env, "prim", p ^ " at " ^ ty t ^ ", which is no data type")
+          val () =
+            case (p, tys) of
+              ("con_tag", [t]) => ignore (data t)
+            | ("tag_con", [t]) =>
+                if List.all (fn (_, fs) => null fs) (data t) then ()
+                else breach (env, "prim", "tag_con at " ^ ty t ^ ", a constructor of which takes a field")
+            | _ => ()
         in applied (env, "prim", p) (pt, List.map TyArg tys @ List.map ValArg atoms) end
     | UTuple atoms => TUTuple (List.map (fn a => atomTy (env, a)) atoms)
     | Cast (e, t) =>

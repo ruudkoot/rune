@@ -18,9 +18,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CORE_TEXT`](sig/CORE_TEXT.md) | 9 | 9 | 100% | 8 | 8 |
 | [`CORE_TO_MID`](sig/CORE_TO_MID.md) | 9 | 9 | 100% | 2 | 2 |
 | [`CORE_UNITS`](sig/CORE_UNITS.md) | 10 | 10 | 100% | 8 | 8 |
-| [`HS_AST`](sig/HS_AST.md) | 45 | 45 | 100% | 8 | 8 |
+| [`HS_AST`](sig/HS_AST.md) | 47 | 47 | 100% | 8 | 8 |
 | [`HS_CHAR`](sig/HS_CHAR.md) | 4 | 4 | 100% | 3 | 3 |
-| [`HS_CLASSES`](sig/HS_CLASSES.md) | 20 | 20 | 100% | 16 | 16 |
+| [`HS_CLASSES`](sig/HS_CLASSES.md) | 26 | 26 | 100% | 21 | 21 |
 | [`HS_CPP`](sig/HS_CPP.md) | 2 | 2 | 100% | 2 | 2 |
 | [`HS_DERIVE`](sig/HS_DERIVE.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_DESUGAR`](sig/HS_DESUGAR.md) | 15 | 15 | 100% | 9 | 9 |
@@ -51,7 +51,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_TOKEN`](sig/HS_TOKEN.md) | 9 | 9 | 100% | 5 | 5 |
 | [`HS_TYPES`](sig/HS_TYPES.md) | 46 | 46 | 100% | 32 | 32 |
 | [`HS_USAGE`](sig/HS_USAGE.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 548 | 548 | 100% | 359 | 359 |
+| **all** | 556 | 556 | 100% | 364 | 364 |
 
 ## Members a signature describes
 
@@ -60,7 +60,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-45 structures have a page, with 548 members, of which 548 (100%) are described by a signature.
+45 structures have a page, with 556 members, of which 556 (100%) are described by a signature.
 
 ## Examples that are run
 

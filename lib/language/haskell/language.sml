@@ -5,6 +5,7 @@ struct
 
   datatype feature =
       BlockArguments
+    | ConstrainedClassMethods
     | CycleDefaultScc
     | DatatypeContexts
     | DeriveAnyClass
@@ -13,14 +14,19 @@ struct
     | DoAndIfThenElse
     | EmptyDataDecls
     | EmptyDataDeriving
+    | FlexibleContexts
+    | FlexibleInstances
     | ForeignFunctionInterface
+    | FunctionalDependencies
     | GADTSyntax
     | GreatestFixpointNames
     | HierarchicalModules
     | ImportQualifiedPost
     | LambdaCase
+    | MultiParamTypeClasses
     | NPlusKPatterns
     | NamedFieldPuns
+    | OverlappingInstances
     | ParallelListComp
     | PatternGuards
     | PostfixOperators
@@ -29,6 +35,8 @@ struct
     | StandaloneDeriving
     | TraditionalRecordSyntax
     | TupleSections
+    | TypeSynonymInstances
+    | UndecidableInstances
 
   datatype step = On of feature | Off of feature | Written of bool * string
 
@@ -44,6 +52,7 @@ struct
   fun featureName f =
     case f of
       BlockArguments => "BlockArguments"
+    | ConstrainedClassMethods => "ConstrainedClassMethods"
     | CycleDefaultScc => "--cycle-default=scc"
     | DatatypeContexts => "DatatypeContexts"
     | DeriveAnyClass => "DeriveAnyClass"
@@ -52,14 +61,19 @@ struct
     | DoAndIfThenElse => "DoAndIfThenElse"
     | EmptyDataDecls => "EmptyDataDecls"
     | EmptyDataDeriving => "EmptyDataDeriving"
+    | FlexibleContexts => "FlexibleContexts"
+    | FlexibleInstances => "FlexibleInstances"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
+    | FunctionalDependencies => "FunctionalDependencies"
     | GADTSyntax => "GADTSyntax"
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | ImportQualifiedPost => "ImportQualifiedPost"
     | LambdaCase => "LambdaCase"
+    | MultiParamTypeClasses => "MultiParamTypeClasses"
     | NPlusKPatterns => "NPlusKPatterns"
     | NamedFieldPuns => "NamedFieldPuns"
+    | OverlappingInstances => "OverlappingInstances"
     | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
@@ -68,11 +82,16 @@ struct
     | StandaloneDeriving => "StandaloneDeriving"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
+    | TypeSynonymInstances => "TypeSynonymInstances"
+    | UndecidableInstances => "UndecidableInstances"
 
   fun editionName Haskell98 = "Haskell98"
     | editionName Haskell2010 = "Haskell2010"
 
-  fun member (x, xs) = List.exists (fn y => y = x) xs
+  (* by its own recursion, so that a test of a feature, which the lexer
+     and parser make often, builds no closure *)
+  fun member (_, []) = false
+    | member (x, y :: ys) = y = x orelse member (x, ys)
 
   (* strings in order, by insertion: the lists here are short *)
   fun sorted xs =
@@ -86,11 +105,12 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [BlockArguments, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
-                DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, ForeignFunctionInterface, GADTSyntax,
-                GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, LambdaCase, NPlusKPatterns,
-                NamedFieldPuns, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine,
-                StandaloneDeriving, TraditionalRecordSyntax, TupleSections]
+      val fs = [BlockArguments, ConstrainedClassMethods, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
+                DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
+                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
+                ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances,
+                ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine, StandaloneDeriving,
+                TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -129,7 +149,7 @@ struct
      row ("CApiFFI", U, U, [], NONE),
      alias ("CPP", "Cpp", U, U, [], NONE),
      row ("CUSKs", U, U, [], NONE),
-     row ("ConstrainedClassMethods", U, U, [], NONE),
+     row ("ConstrainedClassMethods", S, S, [], NONE),
      row ("ConstraintKinds", U, U, [], NONE),
      row ("DataKinds", U, U, [], NONE),
      row ("DatatypeContexts", S, S, [], SOME (OnForm, "")),
@@ -158,10 +178,10 @@ struct
      row ("ExtendedDefaultRules", U, U, [], NONE),
      row ("ExtendedLiterals", U, U, [], NONE),
      row ("FieldSelectors", S, U, [], NONE),
-     row ("FlexibleContexts", U, U, [], NONE),
-     row ("FlexibleInstances", U, U, [(true, "TypeSynonymInstances")], NONE),
+     row ("FlexibleContexts", S, S, [], NONE),
+     row ("FlexibleInstances", S, S, [(true, "TypeSynonymInstances")], NONE),
      row ("ForeignFunctionInterface", S, S, [], NONE),
-     row ("FunctionalDependencies", U, U, [(true, "MultiParamTypeClasses")], NONE),
+     row ("FunctionalDependencies", S, S, [(true, "MultiParamTypeClasses")], NONE),
      row ("GADTSyntax", S, S, [], NONE),
      row ("GADTs", U, U, [(true, "GADTSyntax"), (true, "MonoLocalBinds")], NONE),
      row ("GHCForeignImportPrim", U, U, [], NONE),
@@ -187,7 +207,7 @@ struct
      row ("MonadComprehensions", U, U, [(true, "ParallelListComp")], NONE),
      row ("MonoLocalBinds", U, U, [], NONE),
      row ("MonomorphismRestriction", S, U, [], NONE),
-     row ("MultiParamTypeClasses", U, U, [(true, "ConstrainedClassMethods")], NONE),
+     row ("MultiParamTypeClasses", S, S, [(true, "ConstrainedClassMethods")], NONE),
      row ("MultiWayIf", U, U, [], NONE),
      row ("MultilineStrings", U, U, [], NONE),
      row ("NPlusKPatterns", S, S, [], NONE),
@@ -200,7 +220,7 @@ struct
      row ("NumDecimals", U, U, [], NONE),
      row ("NumericUnderscores", U, U, [], NONE),
      row ("OrPatterns", U, U, [], NONE),
-     row ("OverlappingInstances", U, U, [], SOME (BothForms, "")),
+     row ("OverlappingInstances", S, S, [], SOME (BothForms, "")),
      row ("OverloadedLabels", U, U, [], NONE),
      row ("OverloadedLists", U, U, [], NONE),
      row ("OverloadedRecordDot", U, U, [], NONE),
@@ -251,10 +271,10 @@ struct
      row ("TypeInType", I, U, [(true, "DataKinds"), (true, "PolyKinds"), (true, "KindSignatures")],
           SOME (BothForms, "use DataKinds+PolyKinds")),
      row ("TypeOperators", U, U, [(true, "ExplicitNamespaces")], NONE),
-     row ("TypeSynonymInstances", U, U, [], NONE),
+     row ("TypeSynonymInstances", S, S, [], NONE),
      row ("UnboxedSums", U, U, [], NONE),
      row ("UnboxedTuples", U, U, [(true, "UnboxedSums")], NONE),
-     row ("UndecidableInstances", U, U, [], NONE),
+     row ("UndecidableInstances", S, S, [], NONE),
      row ("UndecidableSuperClasses", U, U, [], NONE),
      row ("UnicodeSyntax", U, U, [], NONE),
      row ("UnliftedDatatypes", U, U, [(true, "DataKinds"), (true, "StandaloneKindSignatures")], NONE),

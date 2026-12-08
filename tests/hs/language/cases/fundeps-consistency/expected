@@ -1,0 +1,2 @@
+Main.hs:12:1: error: the instance and `C Int Bool` agree on the determining arguments of the functional dependency at `Int -> Char` of `C` and not on the determined ones: the Consistency Condition (Sulzmann et al. 2007, Def. 6)
+status 1

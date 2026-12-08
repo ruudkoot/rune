@@ -1,6 +1,6 @@
 Main.hs:4:1: error: an instance at the type synonym `S`, where an instance is at a data type or a newtype (4.3.2)
-hint: `TypeSynonymInstances` would allow it, which rhc does not support
+hint: `TypeSynonymInstances` would allow it: -XTypeSynonymInstances on the command line (a module of Haskell 98 reads no extension from its header)
 Main.hs:4:1: error: an instance at the type synonym `S`, where an instance is at a data type or a newtype (4.3.2)
-hint: `TypeSynonymInstances` would allow it, which rhc does not support
+hint: `TypeSynonymInstances` would allow it: -XTypeSynonymInstances on the command line (a module of Haskell 98 reads no extension from its header)
 Main.hs:6:15: error: no instance of `C` for `Maybe Int`, which `c` needs in `main`
 status 1

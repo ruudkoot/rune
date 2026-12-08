@@ -15,7 +15,7 @@ BlockArguments	extension	BlockArguments	S	S
 CApiFFI	extension	CApiFFI	U	U
 CPP	extension	Cpp	U	U
 CUSKs	extension	CUSKs	U	U
-ConstrainedClassMethods	extension	ConstrainedClassMethods	U	U
+ConstrainedClassMethods	extension	ConstrainedClassMethods	S	S
 ConstraintKinds	extension	ConstraintKinds	U	U
 DataKinds	extension	DataKinds	U	U
 DatatypeContexts	extension	DatatypeContexts	S	S
@@ -44,10 +44,10 @@ ExplicitNamespaces	extension	ExplicitNamespaces	U	U
 ExtendedDefaultRules	extension	ExtendedDefaultRules	U	U
 ExtendedLiterals	extension	ExtendedLiterals	U	U
 FieldSelectors	extension	FieldSelectors	S	U
-FlexibleContexts	extension	FlexibleContexts	U	U
-FlexibleInstances	extension	FlexibleInstances	U	U
+FlexibleContexts	extension	FlexibleContexts	S	S
+FlexibleInstances	extension	FlexibleInstances	S	S
 ForeignFunctionInterface	extension	ForeignFunctionInterface	S	S
-FunctionalDependencies	extension	FunctionalDependencies	U	U
+FunctionalDependencies	extension	FunctionalDependencies	S	S
 GADTSyntax	extension	GADTSyntax	S	S
 GADTs	extension	GADTs	U	U
 GHC2021	edition	GHC2021	U	-
@@ -77,7 +77,7 @@ MagicHash	extension	MagicHash	U	U
 MonadComprehensions	extension	MonadComprehensions	U	U
 MonoLocalBinds	extension	MonoLocalBinds	U	U
 MonomorphismRestriction	extension	MonomorphismRestriction	S	U
-MultiParamTypeClasses	extension	MultiParamTypeClasses	U	U
+MultiParamTypeClasses	extension	MultiParamTypeClasses	S	S
 MultiWayIf	extension	MultiWayIf	U	U
 MultilineStrings	extension	MultilineStrings	U	U
 NPlusKPatterns	extension	NPlusKPatterns	S	S
@@ -90,7 +90,7 @@ NullaryTypeClasses	extension	NullaryTypeClasses	U	U
 NumDecimals	extension	NumDecimals	U	U
 NumericUnderscores	extension	NumericUnderscores	U	U
 OrPatterns	extension	OrPatterns	U	U
-OverlappingInstances	extension	OverlappingInstances	U	U
+OverlappingInstances	extension	OverlappingInstances	S	S
 OverloadedLabels	extension	OverloadedLabels	U	U
 OverloadedLists	extension	OverloadedLists	U	U
 OverloadedRecordDot	extension	OverloadedRecordDot	U	U
@@ -140,10 +140,10 @@ TypeFamilies	extension	TypeFamilies	U	U
 TypeFamilyDependencies	extension	TypeFamilyDependencies	U	U
 TypeInType	extension	TypeInType	I	U
 TypeOperators	extension	TypeOperators	U	U
-TypeSynonymInstances	extension	TypeSynonymInstances	U	U
+TypeSynonymInstances	extension	TypeSynonymInstances	S	S
 UnboxedSums	extension	UnboxedSums	U	U
 UnboxedTuples	extension	UnboxedTuples	U	U
-UndecidableInstances	extension	UndecidableInstances	U	U
+UndecidableInstances	extension	UndecidableInstances	S	S
 UndecidableSuperClasses	extension	UndecidableSuperClasses	U	U
 UnicodeSyntax	extension	UnicodeSyntax	U	U
 UnliftedDatatypes	extension	UnliftedDatatypes	U	U

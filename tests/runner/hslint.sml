@@ -47,7 +47,11 @@
      accepted, and with RHC_HSLINT_FAULT=RULE, which reads the first claim,
      record or Core type RULE checks corrupted, refused with `lint after
      hslint` and `[RULE]`; and the faults are the rules `bin/rhc
-     --hslint-rules` names, all three ways.
+     --hslint-rules` names, all three ways. tests/hs/hslint/mptc.hs and
+     flexdict.hs (the haskell2010 roadmap's M22) the same, with the
+     faults of the rules whose paths of classes of several parameters and
+     of instances found by matching they reach: `dict super` and `super`,
+     and `dict inst`.
 
    - `hs/hslint/lint-level`: the run's RUNE_LINT is 2, in make check and
      nightly, so that G2's line (HsLint, CoreLint and MidLint clean at level
@@ -262,6 +266,16 @@ struct
                 "bindg", "dict tuple", "dict var", "dict inst", "dict super", "super", "method", "slot", "scc",
                 "target", "dictionary", "dfun"]
 
+  (* the haskell2010 roadmap's M22: programs each held to its own
+     expected dump, with the faults of the rules whose new paths they
+     reach first: mptc.hs, a class of two parameters with superclasses and
+     instances found by matching, a superclass by its tagged selector
+     (`dict super`) and the superclasses of such an instance (`super`);
+     flexdict.hs, the dictionary of an instance at a head not of Haskell
+     98's shape (`dict inst`) *)
+  val more = [(dir ^ "/mptc.hs", dir ^ "/mptc.expected", ".mptc", ["dict super", "super"]),
+              (dir ^ "/flexdict.hs", dir ^ "/flexdict.expected", ".flexdict", ["dict inst"])]
+
   fun faultsAll () =
     let
       val out = run ^ "/hs-hslint/faults"
@@ -272,7 +286,7 @@ struct
          each time so that the program's unit is made: each fault refused
          all three ways *)
       datatype way = Snapshot | Whole | Units
-      fun rhcWith (fault, file, way) =
+      fun rhcWith ((program, claims), fault, file, way) =
         let
           val store = file ^ ".store"
           val () = rmTree store
@@ -283,7 +297,7 @@ struct
                       Snapshot => ["--desugar-only"]
                     | Whole => ["--whole", "--desugar-only"]
                     | Units => ["--units", "--store", store, "-o", file ^ ".rbc"]) @
-                   ["--lint=2", "--hslint-claims=" ^ faultClaims, faultProgram],
+                   ["--lint=2", "--hslint-claims=" ^ claims, program],
              dir = SOME root, stdin = "", stdout = file, stderr = file, timeout = 600}
           before rmTree store
         end
@@ -294,29 +308,33 @@ struct
       val rules = List.mapPartial (fn l => case String.fields (fn c => c = #"\t") l of r :: _ => SOME r | [] => NONE)
                     (lines (read listed))
       val clean = out ^ "/none.out"
+      fun program (prog, name, fs) =
+        List.app
+          (fn (how, way) =>
+             (if rhcWith (prog, "", clean ^ name ^ way, how) = 0 then ()
+              else fail ("hs/hslint/faults: the program" ^ name ^ " is refused with its own claims" ^ way ^ ": " ^
+                         firstLine (clean ^ name ^ way));
+              List.app
+                (fn f =>
+                   let
+                     val file = out ^ "/" ^ f ^ name ^ way ^ ".out"
+                     val status = rhcWith (prog, f, file, how)
+                     val text = read file
+                   in
+                     if status = 0 then fail ("hs/hslint/faults: " ^ f ^ name ^ way ^ ": accepted")
+                     else if String.isSubstring "lint after hslint" text andalso String.isSubstring ("[" ^ f ^ "]") text then ()
+                     else fail ("hs/hslint/faults: " ^ f ^ name ^ way ^ ": not refused by [" ^ f ^ "]: " ^ firstLine file)
+                   end)
+                fs))
+          ways
     in
       if null rules then fail ("hs/hslint/faults: bin/rhc --hslint-rules names no rule: " ^ firstLine (listed ^ ".err")) else ();
       List.app (fn r => if List.exists (fn f => f = r) faults then ()
                         else fail ("hs/hslint/faults: the rule " ^ r ^ " has no fault")) rules;
       List.app (fn f => if List.exists (fn r => r = f) rules then ()
                         else fail ("hs/hslint/faults: the fault " ^ f ^ " is no rule of bin/rhc --hslint-rules")) faults;
-      List.app
-        (fn (how, way) =>
-           (if rhcWith ("", clean ^ way, how) = 0 then ()
-            else fail ("hs/hslint/faults: the program is refused with its own claims" ^ way ^ ": " ^ firstLine (clean ^ way));
-            List.app
-              (fn f =>
-                 let
-                   val file = out ^ "/" ^ f ^ way ^ ".out"
-                   val status = rhcWith (f, file, how)
-                   val text = read file
-                 in
-                   if status = 0 then fail ("hs/hslint/faults: " ^ f ^ way ^ ": accepted")
-                   else if String.isSubstring "lint after hslint" text andalso String.isSubstring ("[" ^ f ^ "]") text then ()
-                   else fail ("hs/hslint/faults: " ^ f ^ way ^ ": not refused by [" ^ f ^ "]: " ^ firstLine file)
-                 end)
-              faults))
-        ways
+      program ((faultProgram, faultClaims), "", faults);
+      List.app (fn (prog, claims, name, fs) => program ((prog, claims), name, fs)) more
     end
 
   (* ---- a linted build is a plain one ---- *)

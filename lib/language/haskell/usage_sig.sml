@@ -26,7 +26,9 @@ sig
          export list reads them (H7) *)
     | Instance of {cls : string, tycon : string}
       (* the instance of a class at a type constructor, looked up by the
-         checker or by deriving's fixpoint, found or not (H2) *)
+         checker or by deriving's fixpoint, found or not (H2); at "", every
+         instance of the class, which the checker matches (the haskell2010
+         roadmap's M22) *)
     | Standard of {space : string, name : string}
       (* what the Prelude exports under a name the translations of the
          Report name, `Bool` or `>>=` (H9) *)

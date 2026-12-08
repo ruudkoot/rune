@@ -325,7 +325,7 @@ struct
            (1, fn () => T (A.TTuple [T (A.TVar (plainName "a")), T (A.TVar (plainName "b"))]))]
 
   fun classDecl d =
-    D (A.DClass (context true, plainName "C", tyvar (),
+    D (A.DClass (context true, plainName "C", ([tyvar ()], []),
                  if chance (1, 3) then NONE
                  else SOME (several (0, 3, fn () =>
                    oneOf [(2, sigDecl), (1, fixityDecl),
@@ -333,7 +333,7 @@ struct
                           (1, fn () => D (A.DPat (P (A.PVar (var ())), rhs (d, false))))]))))
 
   fun instanceDecl d =
-    D (A.DInstance (context true, if chance (1, 5) then name ("M", "Eq") else plainName (pick classes), inst (),
+    D (A.DInstance (NONE, context true, if chance (1, 5) then name ("M", "Eq") else plainName (pick classes), [inst ()],
                     if chance (1, 3) then NONE
                     else SOME (several (0, 3, fn () =>
                       oneOf [(2, fn () => D (A.DFun (funlhs d, rhs (d, false)))),

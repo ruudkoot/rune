@@ -320,8 +320,8 @@ struct
       case x of
         A.DFun (f, r) => A.DFun (funlhs f, rhs r)
       | A.DPat (p, r) => A.DPat (pat p, rhs r)
-      | A.DClass (cx, c, v, body) => A.DClass (cx, c, v, Option.map decls body)
-      | A.DInstance (cx, c, t, body) => A.DInstance (cx, c, t, Option.map decls body)
+      | A.DClass (cx, c, vs, body) => A.DClass (cx, c, vs, Option.map decls body)
+      | A.DInstance (ov, cx, c, ts, body) => A.DInstance (ov, cx, c, ts, Option.map decls body)
       | _ => x)
 
   and decls ds = List.map decl ds

@@ -111,7 +111,11 @@ struct
           {key = k, members = #methods c,
            text = String.concatWith "\n"
                     (("class " ^ k ^ " " ^ String.concatWith " " (List.map kind (#kinds c)) ^
-                      " (" ^ String.concatWith ", " supers ^ ")" ^ fixOf k)
+                      " (" ^ String.concatWith ", " supers ^ ")" ^ fixOf k ^
+                      (* its functional dependencies by their places (M23) *)
+                      String.concat (List.map (fn (xs, ys) => " | " ^ String.concatWith " " (List.map Int.toString xs) ^ " -> " ^
+                                                               String.concatWith " " (List.map Int.toString ys))
+                                       (#fundeps c)))
                      :: methodLines),
            mentions = mentionsPreds (#supers c) @
                       List.concat (List.map (fn m => case M.find (methods, m) of SOME {scheme = s, ...} => mentionsScheme s
@@ -131,7 +135,13 @@ struct
                     {key = #id i, members = [],
                      text = "instance " ^ #id i ^ " " ^ #cls i ^ " " ^ #tycon i ^ " " ^ Int.toString (#vars i) ^ " " ^
                             (if #tycon i = "" then "[" ^ String.concatWith ", " (List.map ty (#head i)) ^ "] " else "") ^
-                            context (#ctx i) ^ (if #derived i then " derived" else ""),
+                            context (#ctx i) ^ (if #derived i then " derived" else "") ^
+                            (case #overlap i of
+                               HsClasses.Exclusive => ""
+                             | HsClasses.Overlappable => " overlappable"
+                             | HsClasses.Overlapping => " overlapping"
+                             | HsClasses.Overlaps => " overlaps"
+                             | HsClasses.Incoherent => " incoherent"),
                      mentions = #cls i :: (if #tycon i = "" then List.concat (List.map mentionsTy (#head i)) else [#tycon i]) @
                                 mentionsPreds (#ctx i)})
           (#instances checked)
