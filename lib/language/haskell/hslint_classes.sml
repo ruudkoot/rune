@@ -263,6 +263,12 @@ struct
     dependent := M.foldl (fn (_, {more = SOME {fundeps = _ :: _, ...}, ...} : class, _) => true | (_, _, b) => b) false
                    (!classes)
 
+  (* the library's IsString and the Prelude's Char, where the program has
+     the class (M22c): OverloadedStrings' rule at a list, which
+     improvement applies too; HsLintInfer sets it *)
+  val stringRule : (T.id * T.ty) option ref = ref NONE
+  fun improving () = !dependent orelse isSome (!stringRule)
+
   (* an equation improvement cannot meet: the predicate, and what it would
      equate *)
   exception Improve of T.pred * T.ty * T.ty
@@ -399,8 +405,23 @@ struct
                (fundepsOf c)
       fun pairs [] = ()
         | pairs (p :: rest) = (List.app (fn q => byPair (T.zonkPred p, T.zonkPred q)) rest; pairs rest)
+      (* IsString at a list has Char elements (M22c): the rule of rhc's
+         that stands for base's later `instance (a ~ Char) => IsString
+         [a]`, the library's own instance being base 4.3's at [Char] *)
+      fun byString (p as T.IsIn (c, ts)) =
+        case (!stringRule, ts) of
+          (SOME (s, char), [t]) =>
+            if not (T.idEq (c, s)) then ()
+            else
+              (case T.prune t of
+                 T.TAp (l, a) => (case T.prune l of
+                                    T.TCon {id = {qual = "", name = "[]"}, ...} => equate (p, [a], [char], T.tvsList [t], [])
+                                  | _ => ())
+               | _ => ())
+        | _ => ()
     in
       List.app (byInsts o T.zonkPred) all;
+      List.app (byString o T.zonkPred) all;
       List.app (fn p => List.app (fn g => byPair (T.zonkPred p, T.zonkPred g)) given) all;
       pairs all;
       !changed
@@ -409,7 +430,7 @@ struct
   (* the rules again until nothing changes, at most 200 rounds *)
   fun improve (ps : T.pred list) =
     let fun go n = if n < 200 andalso improveOnce ps then go (n + 1) else ()
-    in if !dependent then go 0 else () end
+    in if improving () then go 0 else () end
 
   (* the variables that `vs` stand for now, once each: improvement may
      have bound one to another *)
@@ -509,6 +530,11 @@ struct
     List.map (fn v => (v, List.filter (fn p => mentions (v, p)) ps))
       (List.filter (fn v => not (List.exists (fn w => T.tvEq (v, w)) vs)) (T.predTvs ps))
 
+  (* whether the module whose defaults resolve an ambiguity is under
+     OverloadedStrings (M22c), IsString then counting as numeric (GHC's
+     rule); HsLintInfer sets it *)
+  val stringsNumeric = ref false
+
   (* the defaults that may resolve an ambiguity (4.3.4): each predicate
      on the variable alone, one class numeric, all standard, and each
      class held by the type *)
@@ -516,9 +542,11 @@ struct
     let
       val is = List.map (fn T.IsIn (i, _) => i) qs
       val ts = List.map (fn T.IsIn (_, ts) => ts) qs
+      fun numeric i =
+        isNumeric i orelse (!stringsNumeric andalso (case !stringRule of SOME (s, _) => T.idEq (i, s) | NONE => false))
     in
       if List.all (fn [t] => (case T.prune t of T.TVar w => T.tvEq (v, w) | _ => false) | _ => false) ts
-         andalso List.exists isNumeric is andalso List.all isStd is
+         andalso List.exists numeric is andalso List.all isStd is
       then List.filter (fn t' => List.all (fn i => entail [] (T.IsIn (i, [t']))) is) defaults
       else []
     end
@@ -540,7 +568,7 @@ struct
      (11.5) *)
   fun split (defaults, fs : T.tyvar list, gs : T.tyvar list, ps) =
     let
-      val ps' = if !dependent then reduceImproving ps else reduce ps
+      val ps' = if improving () then reduceImproving ps else reduce ps
       (* M23: what the dependencies determine from the fixed variables is
          fixed (Jones 2000, 6.4), and from the others not ambiguous (6.3) *)
       val (fs, gs) = if !dependent then (closeFd (current fs, ps'), closeFd (current (fs @ gs), ps')) else (fs, gs)

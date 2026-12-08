@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_DS_CORE`](../sig/HS_DS_CORE.md) |
 | Status | required |
-| Members | 50 |
+| Members | 51 |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_core.sml](../../../../../lib/language/haskell/desugar_core.sml) |
 
@@ -49,6 +49,7 @@ What each means is on [`HS_DS_CORE`](../sig/HS_DS_CORE.md); the types are this s
 | val | [`fresh`](../sig/HS_DS_CORE.md#val-fresh) | `string -> string` |
 | val | [`ifBool`](../sig/HS_DS_CORE.md#val-ifbool) | `texp * texp * texp -> texp` |
 | val | [`inferKinds`](../sig/HS_DS_CORE.md#val-inferkinds) | `string list * (string -> Core.kind option) * Core.ty list -> (string * Core.kind) list` |
+| val | [`inferKindsOf`](../sig/HS_DS_CORE.md#val-inferkindsof) | `(string * Core.kind option) list * (string -> Core.kind option) * Core.ty list -> (string * Core.kind) list` |
 | val | [`instantiate`](../sig/HS_DS_CORE.md#val-instantiate) | `Core.ty * Core.ty list -> Core.ty` |
 | val | [`kindOf`](../sig/HS_DS_CORE.md#val-kindof) | `(string * Core.kind) list * Core.ty -> Core.kind` |
 | val | [`lam`](../sig/HS_DS_CORE.md#val-lam) | `Core.binder list * texp -> texp` |

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 2 of 2 entries documented |
+| Documentation | 3 of 3 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/cpp\_sig.sml](../../../../../lib/language/haskell/cpp_sig.sml) |
 
@@ -43,6 +43,8 @@ sig
   val <a href="#val-reader">reader</a> : unit -&gt; Cpp.reader
   val <a href="#val-run">run</a> : {<a href="#fld-run.file">file</a> : string, <a href="#fld-run.text">text</a> : string, <a href="#fld-run.predefined">predefined</a> : (string * string) list, <a href="#fld-run.resolve">resolve</a> : Cpp.resolver} -&gt;
             {text : string, lines : Cpp.location vector, warnings : (Cpp.location * string) list, macros : string list}
+  val <a href="#val-program">program</a> : {<a href="#fld-program.file">file</a> : string, <a href="#fld-program.bytes">bytes</a> : string, <a href="#fld-program.root">root</a> : string} -&gt;
+                {text : HsSource.text, warnings : {at : int, msg : string} list}
 end
 </pre>
 
@@ -77,6 +79,36 @@ for every `p`, since rhc offers no package.
 | <a name="fld-run.text"></a>`text` | `string` |  |
 | <a name="fld-run.predefined"></a>`predefined` | `(string * string) list` |  |
 | <a name="fld-run.resolve"></a>`resolve` | `Cpp.resolver` |  |
+
+### <a name="val-program"></a>`program`
+
+```sml
+val program : {file : string, bytes : string, root : string} ->
+              {text : HsSource.text, warnings : {at : int, msg : string} list}
+```
+
+`program {file, bytes, root}` is the program text after CPP of the
+module of the file `file`, whose bytes are `bytes`.
+
+It is [`run`](#val-run)'s text, of GHC's unlit of a literate file
+([`HsLiterate.Kept`](../sig/HS_LITERATE.md#con-kept), the haskell2010 roadmap's C10) and of the bytes of
+another, with no macro predefined (no `__GLASGOW_HASKELL__`) and
+`#include` confined to the directory `root` ([`Cpp.confined`](../../cpp/sig/CPP.md#val-confined)): a quoted
+name beside the file that includes it, within `root`, and no other.
+The text says each line where the file has it
+([`HsSource.preprocessed`](../sig/HS_SOURCE.md#val-preprocessed)), a line an `#include` inserts at the
+`#include`; `warnings` are the `#warning`s, each at the start of its
+line in the text.
+
+**Raises** [`HsSource.Error`](../sig/HS_SOURCE.md#exn-error) where a literate file does not unlit, and at
+a CPP error, where the file has it; an error of a file it includes is
+at the file's start, and names that file's place.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-program.file"></a>`file` | `string` |  |
+| <a name="fld-program.bytes"></a>`bytes` | `string` |  |
+| <a name="fld-program.root"></a>`root` | `string` |  |
 
 ---
 

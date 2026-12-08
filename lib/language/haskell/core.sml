@@ -53,6 +53,7 @@ struct
 
   val builtinTypes =
     [("Int", Star), ("Integer", Star), ("Char", Star), ("Double", Star), ("Float", Star), ("Str", Star),
+     ("Word", Star), ("Word64", Star),
      ("Exn", Star), ("Bool", Star), ("World", Unlifted), ("Ref", Arrow (Star, Star)),
      ("Arr", Arrow (Star, Star)), ("->", Arrow (Star, Arrow (Star, Star)))]
 

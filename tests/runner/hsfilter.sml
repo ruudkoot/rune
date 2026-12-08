@@ -12,7 +12,7 @@
    runs code or reads files at compile time; in every copy that is compiled
    the pragmas ANN (which GHC evaluates), INCLUDE and OPTIONS are blanked.
    By D40's B the rule for CPP is a switch: CPP with #include stays out for
-   good, and CPP without it is admitted once rhc has CPP (M20 turns the
+   good, and CPP without it is admitted, rhc having CPP (M20 turned the
    switch), a Hackage candidate's cabal flags read first, each cpp-options
    word as the -optP flag Cabal makes of it, so that the option rule
    refuses them. *)
@@ -22,8 +22,8 @@ struct
   val isWord = HsSource.isWord
   val skip = HsSource.skip
 
-  (* D40's switch: off until M20 lands *)
-  val cppAdmitted = false
+  (* D40's switch: on since M20 gave rhc CPP *)
+  val cppAdmitted = true
 
   fun member x xs = List.exists (fn y => y = x) xs
   fun upper s = String.map Char.toUpper s

@@ -1,0 +1,2 @@
+Main.lhs:6:34: error: the extension `BangPatterns`, in the module's header, which rhc does not support: a file that asks for it is refused (12.3)
+status 1

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_LITERATE`](../sig/HS_LITERATE.md) |
 | Status | required |
-| Members | 2 |
+| Members | 4 |
 | Tests | not listed |
 | Source | [lib/language/haskell/literate.sml](../../../../../lib/language/haskell/literate.sml) |
 
@@ -22,8 +22,10 @@ What each means is on [`HS_LITERATE`](../sig/HS_LITERATE.md); the types are this
 
 |  | Member | Is |
 | --- | --- | --- |
+| datatype | [`hashes`](../sig/HS_LITERATE.md#type-hashes) | `Blanked` &#124; `Kept` |
 | val | [`isLiterate`](../sig/HS_LITERATE.md#val-isliterate) | `string -> bool` |
 | val | [`unlit`](../sig/HS_LITERATE.md#val-unlit) | `string * string -> string` |
+| val | [`unlitWith`](../sig/HS_LITERATE.md#val-unlitwith) | `hashes -> string * string -> string` |
 
 ---
 

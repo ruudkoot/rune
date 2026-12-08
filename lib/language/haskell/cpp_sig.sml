@@ -29,4 +29,23 @@ sig
      Raises: `Cpp.Error` as `Cpp.run` raises it. *)
   val run : {file : string, text : string, predefined : (string * string) list, resolve : Cpp.resolver} ->
             {text : string, lines : Cpp.location vector, warnings : (Cpp.location * string) list, macros : string list}
+
+  (* `program {file, bytes, root}` is the program text after CPP of the
+     module of the file `file`, whose bytes are `bytes`.
+
+     It is `run`'s text, of GHC's unlit of a literate file
+     (`HsLiterate.Kept`, the haskell2010 roadmap's C10) and of the bytes of
+     another, with no macro predefined (no `__GLASGOW_HASKELL__`) and
+     `#include` confined to the directory `root` (`Cpp.confined`): a quoted
+     name beside the file that includes it, within `root`, and no other.
+     The text says each line where the file has it
+     (`HsSource.preprocessed`), a line an `#include` inserts at the
+     `#include`; `warnings` are the `#warning`s, each at the start of its
+     line in the text.
+
+     Raises: `HsSource.Error` where a literate file does not unlit, and at
+     a CPP error, where the file has it; an error of a file it includes is
+     at the file's start, and names that file's place. *)
+  val program : {file : string, bytes : string, root : string} ->
+                {text : HsSource.text, warnings : {at : int, msg : string} list}
 end

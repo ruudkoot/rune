@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 60 of 60 entries documented |
+| Documentation | 62 of 62 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_env\_sig.sml](../../../../../lib/language/haskell/desugar_env_sig.sml) |
 
@@ -110,6 +110,7 @@ sig
   val <a href="#val-useof">useOf</a> : HsSource.span -&gt; {<a href="#fld-useof.tys">tys</a> : HsTypes.ty list, <a href="#fld-useof.dicts">dicts</a> : HsEvidence.dict list}
   val <a href="#val-bindof">bindOf</a> : HsSource.span -&gt; HsEvidence.record option
   val <a href="#val-overloadedof">overloadedOf</a> : string * HsSource.span -&gt; HsTypes.ty * (string * HsEvidence.dict) list
+  val <a href="#val-overloadedstring">overloadedString</a> : string * HsSource.span -&gt; (HsTypes.ty * (string * HsEvidence.dict) list) option
   val <a href="#val-dict">dict</a> : env -&gt; HsEvidence.dict -&gt; HsDsCore.texp
   val <a href="#val-instantiate">instantiate</a> : env -&gt; HsDsCore.texp * HsTypes.ty list * HsEvidence.dict list -&gt; HsDsCore.texp
   val <a href="#val-global">global</a> : string -&gt; HsDsCore.texp
@@ -118,6 +119,7 @@ sig
   val <a href="#val-integerlit">integerLit</a> : env -&gt; IntInf.int * HsTypes.ty * HsEvidence.dict -&gt; HsDsCore.texp
   val <a href="#val-rationallit">rationalLit</a> : env -&gt; string * HsTypes.ty * HsEvidence.dict -&gt; HsDsCore.texp
   val <a href="#val-stringlit">stringLit</a> : int list -&gt; HsDsCore.texp
+  val <a href="#val-fromstringlit">fromStringLit</a> : env -&gt; int list * HsTypes.ty * HsEvidence.dict -&gt; HsDsCore.texp
   val <a href="#val-tohaskell">toHaskell</a> : HsDsCore.texp * Core.ty -&gt; HsDsCore.texp
   val <a href="#val-matchtype">matchType</a> : Core.ty * string list * Core.ty -&gt; Core.ty list option
   val <a href="#val-haskellform">haskellForm</a> : Core.ty -&gt; Core.ty
@@ -592,6 +594,17 @@ val overloadedOf : string * HsSource.span -> HsTypes.ty * (string * HsEvidence.d
 `overloadedOf (kind, span)` is the type and the dictionaries by class
 of a construct the Report translates through a class.
 
+### <a name="val-overloadedstring"></a>`overloadedString`
+
+```sml
+val overloadedString : string * HsSource.span -> (HsTypes.ty * (string * HsEvidence.dict) list) option
+```
+
+`overloadedString (kind, span)` is [`overloadedOf`](#val-overloadedof)'s of an overloaded
+string literal (M22c) whose type is not String.
+
+NONE at String, or where the literal is not OverloadedStrings'.
+
 ## Expressions
 
 ### <a name="val-dict"></a>`dict`
@@ -676,6 +689,18 @@ val stringLit : int list -> HsDsCore.texp
 
 Its bytes in UTF-8 are unpacked lazily by the runtime's
 `primUnpackString` (D24's A).
+
+### <a name="val-fromstringlit"></a>`fromStringLit`
+
+```sml
+val fromStringLit : env -> int list * HsTypes.ty * HsEvidence.dict -> HsDsCore.texp
+```
+
+`fromStringLit env (chars, t, isString)` is `fromString` at `t` of
+the string of the code points `chars`.
+
+OverloadedStrings' literal (M22c), `isString` the dictionary of
+IsString at `t`.
 
 ### <a name="val-tohaskell"></a>`toHaskell`
 

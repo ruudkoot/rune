@@ -36,6 +36,15 @@ struct
   fun fromKind T.Star = KStar
     | fromKind (T.KFun (a, b)) = KArr (fromKind a, fromKind b)
 
+  (* the kind a binder's signature writes, `(a :: k)` (KindSignatures,
+     M19 of the haskell2010 roadmap), read here on HsLint's own *)
+  fun ofAst (A.K (_, A.KStar)) = KStar
+    | ofAst (A.K (_, A.KFun (a, b))) = KArr (ofAst a, ofAst b)
+    | ofAst (A.K (_, A.KParen k)) = ofAst k
+
+  (* a binder's kind: the one it writes, or a fresh one *)
+  fun ofBinder b = case A.binderKind b of SOME k => ofAst k | NONE => fresh ()
+
   (* the kind, with what is open made `*` (4.6) *)
   fun toKind k =
     case prune k of

@@ -37,19 +37,20 @@ sig
 
      Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
      Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-     TraditionalRecordSyntax) in both, so that only their `No` forms change
-     a module; the two settings of a cycle are rhc's own options, set from
-     the command line alone (the roadmap's D8), and a cycle's modules agree
-     on them. The extensions (the roadmap's M19, M21, M22, M23 and M24) are off
-     unless a module asks for them; turning on MultiParamTypeClasses turns
-     on ConstrainedClassMethods, FunctionalDependencies
-     MultiParamTypeClasses and so ConstrainedClassMethods,
-     FlexibleInstances TypeSynonymInstances, and ScopedTypeVariables
-     ExplicitForAll, as GHC's implications do. *)
+     TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
+     both, so that only their `No` forms change a module; the two settings
+     of a cycle are rhc's own options, set from the command line alone (the
+     roadmap's D8), and a cycle's modules agree on them. The extensions (the
+     roadmap's M19, M21, M22, M23 and M24) are off unless a module asks for
+     them; turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
+     FunctionalDependencies MultiParamTypeClasses and so
+     ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances, and
+     ScopedTypeVariables ExplicitForAll, as GHC's implications do. *)
   datatype feature =
       AllowAmbiguousTypes        (* a context on a variable the type lacks, a method's type without its class's (M24) *)
     | BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
     | ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
+    | Cpp                        (* the C preprocessor's directives, read before the module is lexed (M20; HsCpp) *)
     | CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
     | DatatypeContexts           (* a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one *)
     | DeriveAnyClass             (* `deriving` of a class chapter 11 does not name, as an instance of no method *)
@@ -68,11 +69,13 @@ sig
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
     | ImportQualifiedPost        (* `import M qualified`, the import `import qualified M` is *)
     | InstanceSigs               (* a method's signature in an instance, the head's variables over it (M24) *)
+    | KindSignatures             (* `(a :: k)` binding a declaration's type variable at the kind `k` *)
     | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
     | OverlappingInstances       (* every instance of the module overlappable and overlapping (M22) *)
+    | OverloadedStrings          (* a string literal `fromString "..."`, of IsString's types (M22c) *)
     | ParallelListComp           (* `[e | qs1 | qs2]`, the branches' bindings zipped *)
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
     | PostfixOperators           (* a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` *)
@@ -80,6 +83,7 @@ sig
     | ScopedTypeVariables        (* a `forall`'s, a class's, an instance's variables over a body; `(p :: t)` (M24) *)
     | ShebangLine                (* a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not *)
     | StandaloneDeriving         (* `deriving instance cx => C t`, a derived instance apart from its type *)
+    | StarIsType                 (* `*` in a kind is the kind of types; its No form refuses it, there being no `Type` *)
     | TraditionalRecordSyntax    (* records' syntax (2010's 3.15, 4.2.1); its No form refuses it *)
     | TupleSections              (* `(, e)` and `(e1, , e3)`, a tuple with components missing as a function *)
     | TypeApplications           (* `f @t`, a type for the next specified variable of `f`'s type (M24) *)

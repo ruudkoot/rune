@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_CPP`](../sig/HS_CPP.md) |
 | Status | required |
-| Members | 2 |
+| Members | 3 |
 | Tests | not listed |
 | Source | [lib/language/haskell/cpp.sml](../../../../../lib/language/haskell/cpp.sml) |
 
@@ -22,6 +22,7 @@ What each means is on [`HS_CPP`](../sig/HS_CPP.md); the types are this structure
 
 |  | Member | Is |
 | --- | --- | --- |
+| val | [`program`](../sig/HS_CPP.md#val-program) | `{bytes : string, file : string, root : string} -> {text : HsSource.text, warnings : {at : int, msg : string} list}` |
 | val | [`reader`](../sig/HS_CPP.md#val-reader) | `unit -> {continues : char -> bool, pieces : string -> Cpp.piece list, start : char -> bool}` |
 | val | [`run`](../sig/HS_CPP.md#val-run) | `{file : string, predefined : (string * string) list, resolve : {from : string, name : string, system : bool} -> {file : string, text : string} option, text : string} -> {lines : {column : int, file : string, line : int} vector, macros : string list, text : string, warnings : ({column : int, file : string, line : int} * string) list}` |
 

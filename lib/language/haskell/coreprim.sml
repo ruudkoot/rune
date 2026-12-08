@@ -64,9 +64,42 @@ struct
      ("int_lsr", binary ("Int", "Int"), "the 63 bits of the first shifted right by the second, zeros filling; 0 for a count of 63 or more, or a negative one"),
      ("int_asr", binary ("Int", "Int"), "the first shifted right by the second, its sign filling; 0 or -1 for a count of 63 or more, or a negative one")]
 
+
+  (* Word and Word64, Mid's word, 63 bits, and Word64.word (the haskell2010
+     roadmap's D22): Mid's primitives of the same names, word_eq and
+     word64_eq Mid's poly_eq; Int64 a Word64's bits read signed, int64_*
+     Mid's of word64_to_int64's *)
+  fun wordsOf (p, t, bits) =
+    List.map (fn (n, d) => (p ^ "_" ^ n, binary (t, t), d))
+             [("add", "the sum modulo " ^ bits), ("sub", "the difference modulo " ^ bits),
+              ("mul", "the product modulo " ^ bits), ("div", "the quotient, unsigned; Div for a divisor of 0"),
+              ("mod", "the remainder of div"), ("andb", "the bitwise and"), ("orb", "the bitwise or"),
+              ("xorb", "the bitwise exclusive or")]
+    @ [(p ^ "_neg", unary (t, t), "the negation modulo " ^ bits), (p ^ "_notb", unary (t, t), "the bitwise complement")]
+    @ comparisons (p, t)
+  val words =
+    wordsOf ("word", "Word", "2^63")
+    @ [("word_lsl", binary ("Word", "Word"), "the first shifted left by the second, below 63"),
+       ("word_lsr", binary ("Word", "Word"), "the first shifted right by the second, zeros filling, below 63"),
+       ("word_from_int", unary ("Int", "Word"), "the Word of an Int's 63 bits"),
+       ("word_to_int_x", unary ("Word", "Int"), "the Int of a Word's 63 bits, in two's complement")]
+    @ wordsOf ("word64", "Word64", "2^64")
+    @ [("word64_lsl", binary' ("Word64", "Word", "Word64"), "the first shifted left by the second; 0 for a count of 64 or more"),
+       ("word64_lsr", binary' ("Word64", "Word", "Word64"), "the first shifted right by the second, zeros filling; 0 for a count of 64 or more"),
+       ("word64_asr", binary' ("Word64", "Word", "Word64"), "the first shifted right by the second, its top bit filling, below 64"),
+       ("word64_from_int", unary ("Int", "Word64"), "the Int in two's complement, sign-extended to 64 bits"),
+       ("word64_to_int", unary ("Word64", "Int"), "the Int of the same number; Overflow past Int's range"),
+       ("word64_to_int_x", unary ("Word64", "Int"), "the Int of the 64 bits read signed; Overflow past Int's range")]
+    @ List.map (fn n => ("int64_" ^ n, binary ("Word64", "Bool"), "a comparison of the 64 bits read signed")) ["lt", "le", "gt", "ge"]
+    @ List.map (fn (n, d) => ("int64_" ^ n, binary ("Word64", "Word64"), d ^ ", of the 64 bits read signed"))
+               [("quot", "the quotient, rounded toward zero; Div for a divisor of 0, Overflow for the least by -1"),
+                ("rem", "the remainder of quot; Div for a divisor of 0"),
+                ("div", "the quotient, rounded down; Div for a divisor of 0, Overflow for the least by -1"),
+                ("mod", "the remainder of div; Div for a divisor of 0")]
   val table =
     numeric ("int", "Int")
     @ wrapping
+    @ words
     @ numeric ("integer", "Integer")
     @ [("integer_from_int", unary ("Int", "Integer"), "the Integer of an Int"),
        ("integer_to_int", unary ("Integer", "Int"), "the Int of an Integer; Overflow past Int's range")]

@@ -306,9 +306,11 @@ A program: what it declares, in order. `main`, of type
 val builtinTypes : (string * kind) list
 ```
 
-[`builtinTypes`](#val-builtintypes) is each type constructor built in with its kind: [`Int`](../../../basis/str/Int.md),
-`Integer`, [`Char`](../../../basis/str/Char.md), `Double`, `Float`, `Str`, `Exn`, [`Bool`](../../../basis/str/Bool.md), `World`,
-`Ref`, `Arr` and `->`.
+[`builtinTypes`](#val-builtintypes) is each type constructor built in, with its kind.
+
+They are [`Int`](../../../basis/str/Int.md), `Integer`, [`Char`](../../../basis/str/Char.md), `Double`, `Float`, `Str`, [`Word`](../../../basis/str/Word.md) and
+[`Word64`](../../../basis/str/Word64.md) (the haskell2010 roadmap's D22), `Exn`, [`Bool`](../../../basis/str/Bool.md), `World`, `Ref`,
+`Arr` and `->`.
 
 `->` is the function type's constructor, which a type holds given
 fewer than two arguments (Haskell's `(->)` in an instance's head, 4.3.2);

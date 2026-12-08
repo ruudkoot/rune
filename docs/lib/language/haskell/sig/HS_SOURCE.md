@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 10 of 10 entries documented |
+| Documentation | 11 of 11 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/source\_sig.sml](../../../../../lib/language/haskell/source_sig.sml) |
 
@@ -39,6 +39,7 @@ sig
   val <a href="#val-join">join</a> : span * span -&gt; span
   type <a href="#type-text">text</a>
   val <a href="#val-text">text</a> : {<a href="#fld-text.file">file</a> : string, <a href="#fld-text.bytes">bytes</a> : string} -&gt; text
+  val <a href="#val-preprocessed">preprocessed</a> : {<a href="#fld-preprocessed.file">file</a> : string, <a href="#fld-preprocessed.bytes">bytes</a> : string, <a href="#fld-preprocessed.lines">lines</a> : int vector} -&gt; text
   val <a href="#val-file">file</a> : text -&gt; string
   val <a href="#val-bytes">bytes</a> : text -&gt; string
   val <a href="#val-position">position</a> : text * int -&gt; {<a href="#fld-position.line">line</a> : int, <a href="#fld-position.column">column</a> : int}
@@ -100,6 +101,27 @@ val text : {file : string, bytes : string} -> text
 | <a name="fld-text.file"></a>`file` | `string` |  |
 | <a name="fld-text.bytes"></a>`bytes` | `string` |  |
 
+### <a name="val-preprocessed"></a>`preprocessed`
+
+```sml
+val preprocessed : {file : string, bytes : string, lines : int vector} -> text
+```
+
+`preprocessed {file, bytes, lines}` is the text `bytes` a
+preprocessor made of the file `file`, its lines numbered by `lines`.
+
+Its line k, from 0, is said to be the file's line
+`Vector.sub (lines, k)` (one past them all, the last's; where `lines`
+is empty, line k + 1, as [`text`](#val-text) has it), so that a position in it is
+said where it was written: CPP's text of a module (HsCpp.program), a
+line an `#include` inserts said at the `#include`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-preprocessed.file"></a>`file` | `string` |  |
+| <a name="fld-preprocessed.bytes"></a>`bytes` | `string` |  |
+| <a name="fld-preprocessed.lines"></a>`lines` | `int vector` |  |
+
 ### <a name="val-file"></a>`file`
 
 ```sml
@@ -125,9 +147,9 @@ val position : text * int -> {line : int, column : int}
 `position (t, offset)` is the line of the byte `offset`, from 1, and
 its column, from 1, counting the characters before it on its line.
 
-A code point of UTF-8 counts one, and so does a byte that is not
-UTF-8. A tab counts one, as rustc and Emacs count
-(docs/diagnostics.md).
+A preprocessed text's line is the one its `lines` say. A code point
+of UTF-8 counts one, and so does a byte that is not UTF-8. A tab
+counts one, as rustc and Emacs count (docs/diagnostics.md).
 
 | Field | Type | Description |
 | --- | --- | --- |

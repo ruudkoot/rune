@@ -136,7 +136,7 @@ struct
       | NONE => HsSource.noSpan
     end
 
-  type source = {names : A.qname M.map ref, lits : bool M.map ref, binders : HsSource.span M.map ref,
+  type source = {names : A.qname M.map ref, lits : string M.map ref, binders : HsSource.span M.map ref,
                  decls : (string * A.decl list) list ref, instances : (HsSource.span * string * A.decl list) list ref}
 
   fun nameSpan (A.Name ({span, ...}, _)) = span
@@ -149,9 +149,11 @@ struct
       fun name n = #names src := M.insert (!(#names src), spanKey (nameSpan n), nameOf n)
       (* a local's name is unique in its module alone: keyed by its file *)
       fun binder n = (name n; #binders src := M.insert (!(#binders src), #file (nameSpan n) ^ " " ^ T.idKey (nameOf n), nameSpan n))
+      (* a literal's class, which its translation names: a string's
+         IsString, where it has a record (OverloadedStrings, M22c) *)
       fun lit (span, A.Lit ({span = s, ...}, l)) =
-        let val frac = case l of A.LFloat _ => true | _ => false
-        in #lits src := M.insert (M.insert (!(#lits src), spanKey span, frac), spanKey s, frac) end
+        let val cls = case l of A.LFloat _ => "Fractional" | A.LString _ => "IsString" | _ => "Num"
+        in #lits src := M.insert (M.insert (!(#lits src), spanKey span, cls), spanKey s, cls) end
       fun pat (A.P ({span, ...}, x)) =
         case x of
           A.PVar n => binder n
@@ -593,14 +595,14 @@ struct
                       | NONE => ())
                  | (k, V.Overloaded {ty, dicts}) =>
                      let
-                       val frac = getOpt (M.find (!(#lits src), rest), false)
+                       val lit = getOpt (M.find (!(#lits src), rest), "Num")
                        val classes =
                          case k of
-                           "lit" => [if frac then "Fractional" else "Num"]
+                           "lit" => [lit]
                          | "neg" => ["Num"]
                          | "enum" => ["Enum"]
                          | "do" => ["Monad"]
-                         | "patlit" => ["Eq", if frac then "Fractional" else "Num"]
+                         | "patlit" => ["Eq", lit]
                          | "npk" => ["Integral"]
                          | _ => []
                        val got = List.map (fn (c, _) => #name (idOfKey c)) dicts

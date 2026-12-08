@@ -66,6 +66,7 @@ sig
       <a href="#con-allowambiguoustypes">AllowAmbiguousTypes</a>
     | <a href="#con-blockarguments">BlockArguments</a>
     | <a href="#con-constrainedclassmethods">ConstrainedClassMethods</a>
+    | <a href="#con-cpp">Cpp</a>
     | <a href="#con-cycledefaultscc">CycleDefaultScc</a>
     | <a href="#con-datatypecontexts">DatatypeContexts</a>
     | <a href="#con-deriveanyclass">DeriveAnyClass</a>
@@ -84,11 +85,13 @@ sig
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
     | <a href="#con-importqualifiedpost">ImportQualifiedPost</a>
     | <a href="#con-instancesigs">InstanceSigs</a>
+    | <a href="#con-kindsignatures">KindSignatures</a>
     | <a href="#con-lambdacase">LambdaCase</a>
     | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
     | <a href="#con-namedfieldpuns">NamedFieldPuns</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
     | <a href="#con-overlappinginstances">OverlappingInstances</a>
+    | <a href="#con-overloadedstrings">OverloadedStrings</a>
     | <a href="#con-parallellistcomp">ParallelListComp</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-postfixoperators">PostfixOperators</a>
@@ -96,6 +99,7 @@ sig
     | <a href="#con-scopedtypevariables">ScopedTypeVariables</a>
     | <a href="#con-shebangline">ShebangLine</a>
     | <a href="#con-standalonederiving">StandaloneDeriving</a>
+    | <a href="#con-staristype">StarIsType</a>
     | <a href="#con-traditionalrecordsyntax">TraditionalRecordSyntax</a>
     | <a href="#con-tuplesections">TupleSections</a>
     | <a href="#con-typeapplications">TypeApplications</a>
@@ -167,6 +171,7 @@ datatype feature =
     AllowAmbiguousTypes
   | BlockArguments
   | ConstrainedClassMethods
+  | Cpp
   | CycleDefaultScc
   | DatatypeContexts
   | DeriveAnyClass
@@ -185,11 +190,13 @@ datatype feature =
   | HierarchicalModules
   | ImportQualifiedPost
   | InstanceSigs
+  | KindSignatures
   | LambdaCase
   | MultiParamTypeClasses
   | NamedFieldPuns
   | NPlusKPatterns
   | OverlappingInstances
+  | OverloadedStrings
   | ParallelListComp
   | PatternGuards
   | PostfixOperators
@@ -197,6 +204,7 @@ datatype feature =
   | ScopedTypeVariables
   | ShebangLine
   | StandaloneDeriving
+  | StarIsType
   | TraditionalRecordSyntax
   | TupleSections
   | TypeApplications
@@ -208,21 +216,22 @@ A rule a stage of rhc tests, which a module's language has or not.
 
 Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
 Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-TraditionalRecordSyntax) in both, so that only their `No` forms change
-a module; the two settings of a cycle are rhc's own options, set from
-the command line alone (the roadmap's D8), and a cycle's modules agree
-on them. The extensions (the roadmap's M19, M21, M22, M23 and M24) are off
-unless a module asks for them; turning on MultiParamTypeClasses turns
-on ConstrainedClassMethods, FunctionalDependencies
-MultiParamTypeClasses and so ConstrainedClassMethods,
-FlexibleInstances TypeSynonymInstances, and ScopedTypeVariables
-ExplicitForAll, as GHC's implications do.
+TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
+both, so that only their `No` forms change a module; the two settings
+of a cycle are rhc's own options, set from the command line alone (the
+roadmap's D8), and a cycle's modules agree on them. The extensions (the
+roadmap's M19, M21, M22, M23 and M24) are off unless a module asks for
+them; turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
+FunctionalDependencies MultiParamTypeClasses and so
+ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances, and
+ScopedTypeVariables ExplicitForAll, as GHC's implications do.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-allowambiguoustypes"></a>`AllowAmbiguousTypes` |  | a context on a variable the type lacks, a method's type without its class's (M24) |
 | <a name="con-blockarguments"></a>`BlockArguments` |  | `do`, a lambda, `let`, `if` and `case` as an argument without parentheses |
 | <a name="con-constrainedclassmethods"></a>`ConstrainedClassMethods` |  | a method's context constrains its class's variables (M22) |
+| <a name="con-cpp"></a>`Cpp` |  | the C preprocessor's directives, read before the module is lexed (M20; HsCpp) |
 | <a name="con-cycledefaultscc"></a>`CycleDefaultScc` |  | one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) |
 | <a name="con-datatypecontexts"></a>`DatatypeContexts` |  | a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one |
 | <a name="con-deriveanyclass"></a>`DeriveAnyClass` |  | `deriving` of a class chapter 11 does not name, as an instance of no method |
@@ -241,11 +250,13 @@ ExplicitForAll, as GHC's implications do.
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-importqualifiedpost"></a>`ImportQualifiedPost` |  | `import M qualified`, the import `import qualified M` is |
 | <a name="con-instancesigs"></a>`InstanceSigs` |  | a method's signature in an instance, the head's variables over it (M24) |
+| <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |
 | <a name="con-lambdacase"></a>`LambdaCase` |  | `\case` alternatives and `\cases`, a lambda that matches |
 | <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |
 | <a name="con-namedfieldpuns"></a>`NamedFieldPuns` |  | `C {f}` for `C {f = f}`, in a pattern, a construction and an update |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
 | <a name="con-overlappinginstances"></a>`OverlappingInstances` |  | every instance of the module overlappable and overlapping (M22) |
+| <a name="con-overloadedstrings"></a>`OverloadedStrings` |  | a string literal `fromString "..."`, of IsString's types (M22c) |
 | <a name="con-parallellistcomp"></a>`ParallelListComp` |  | `[e \| qs1 \| qs2]`, the branches' bindings zipped |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |
@@ -253,6 +264,7 @@ ExplicitForAll, as GHC's implications do.
 | <a name="con-scopedtypevariables"></a>`ScopedTypeVariables` |  | a `forall`'s, a class's, an instance's variables over a body; `(p :: t)` (M24) |
 | <a name="con-shebangline"></a>`ShebangLine` |  | a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not |
 | <a name="con-standalonederiving"></a>`StandaloneDeriving` |  | `deriving instance cx => C t`, a derived instance apart from its type |
+| <a name="con-staristype"></a>`StarIsType` |  | `*` in a kind is the kind of types; its No form refuses it, there being no `Type` |
 | <a name="con-traditionalrecordsyntax"></a>`TraditionalRecordSyntax` |  | records' syntax (2010's 3.15, 4.2.1); its No form refuses it |
 | <a name="con-tuplesections"></a>`TupleSections` |  | `(, e)` and `(e1, , e3)`, a tuple with components missing as a function |
 | <a name="con-typeapplications"></a>`TypeApplications` |  | `f @t`, a type for the next specified variable of `f`'s type (M24) |

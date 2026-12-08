@@ -344,10 +344,33 @@ struct
          file's language, under the handler below: a file that does not
          unlit, or whose header asks for a language rhc does not have, is
          an error where it says *)
-      fun source () = if HsLiterate.isLiterate file then HsLiterate.unlit (file, bytes) else bytes
+      fun unlit () = if HsLiterate.isLiterate file then HsLiterate.unlit (file, bytes) else bytes
+      (* CPP's text where the language of the header's first read has Cpp,
+         a literate file's of GHC's unlit too, the header then read again
+         from it (HsCpp.program, RhcGraph) *)
+      val cpp : HsSource.text option option ref = ref NONE
+      (* one that names CPP with a name refused asks, the refusal said
+         after CPP, as RhcGraph has it *)
+      fun asks text =
+        HsLanguage.has (languageOf (file, text ()), HsLanguage.Cpp)
+        handle HsSource.Error _ =>
+          (List.exists (fn {name, ...} => name = "CPP") (HsHeader.languages (text ())) handle HsSource.Error _ => false)
+      fun preprocessed () =
+        case !cpp of
+          SOME c => c
+        | NONE =>
+            let
+              val c = if not (asks unlit orelse HsLiterate.isLiterate file
+                                                andalso asks (fn () => HsLiterate.unlitWith HsLiterate.Kept (file, bytes)))
+                      then NONE
+                      else SOME (#text (HsCpp.program {file = file, bytes = bytes,
+                                                       root = case OS.Path.dir file of "" => "." | d => d}))
+            in cpp := SOME c; c end
+      fun source () = case preprocessed () of SOME t => HsSource.bytes t | NONE => unlit ()
       fun lexer () = {language = languageOf (file, source ())}
       fun opts () : HsParser.options = {lexer = lexer (), annotations = HsParser.Full}
       fun tokensOf () = HsLexer.tokens (lexer (), file, source ())
+      fun parsed () = HsParser.parse (opts (), file, tokensOf ())
       (* the header's LANGUAGE and OPTIONS pragmas as written, which the
          explicit and implicit prints print before the module, so that a
          module printed keeps its language (the haskell2010 roadmap's D6) *)
@@ -365,19 +388,22 @@ struct
         end
     in
       (case mode of
-         ParseOnly => (ignore (HsParser.parseFile (opts (), file, bytes)); OS.Process.success)
-       | Print => (print (pragmas () ^ HsPrint.explicit (HsParser.parseFile (opts (), file, bytes))); OS.Process.success)
-       | PrintLayout => (print (pragmas () ^ HsPrint.implicit (HsParser.parseFile (opts (), file, bytes))); OS.Process.success)
-       | PrintExact => (print (HsPrint.exact (bytes, HsParser.parseFile (opts (), file, bytes))); OS.Process.success)
+         ParseOnly => (ignore (parsed ()); OS.Process.success)
+       | Print => (print (pragmas () ^ HsPrint.explicit (parsed ())); OS.Process.success)
+       | PrintLayout => (print (pragmas () ^ HsPrint.implicit (parsed ())); OS.Process.success)
+       | PrintExact =>
+           (print (HsPrint.exact (case preprocessed () of SOME t => HsSource.bytes t | NONE => bytes, parsed ()));
+            OS.Process.success)
        | DumpTokens =>
            let val (_, trace) = HsParser.parseTraced (opts (), file, tokensOf ())
            in
              List.app (fn HsToken.EOF => () | t => print (tokenLine t)) trace;
              OS.Process.success
            end
-       | DumpAst => (print (dumped (HsParser.parseFile (opts (), file, bytes))); OS.Process.success)
+       | DumpAst => (print (dumped (parsed ())); OS.Process.success)
        | _ => program (mode, [file], rest))
-      handle HsSource.Error (span, msg) => (eprint (HsSource.message (text, span, msg) ^ "\n"); OS.Process.failure)
+      handle HsSource.Error (span, msg) =>
+        (eprint (HsSource.message (case !cpp of SOME (SOME t) => t | _ => text, span, msg) ^ "\n"); OS.Process.failure)
     end
 
   (* `command args` is what rhc does with a command line that names a file
