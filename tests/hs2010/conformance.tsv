@@ -1005,7 +1005,7 @@ def.cond.formcv	4.3.4	v is defaultable only if it appears only in constraints of
 def.cond.numeric	4.3.4	at least one of the classes must be numeric, that is Num or a subclass of Num	static	reject	`show (read "1")` and `show []` are refused: no numeric class	hand	Supported			def.cond.numeric	same
 def.cond.numeric.each	4.3.4	each of Num, Real, Integral, Fractional, Floating, RealFrac, RealFloat counts as numeric	static	run	an otherwise ambiguous expression at each class defaults and prints	hand	Supported			def.cond.numeric.each	same
 def.cond.standard	4.3.4	all of the classes must be defined in the Prelude or a standard library	static	reject	with a user class C, `c 1` where `c :: (C a, Num a) => a -> Int` is refused	hand	Supported			def.cond.standard	same
-def.cond.standard.library	4.3.4	a class of a standard library counts	static	run	`range (1,3)` needs (Ix a, Num a) and defaults; `Random` likewise	hand	Supported			def.cond.standard.library	same
+def.cond.standard.library	4.3.4	a class of a standard library counts	static	run	`range (1,3)` needs (Ix a, Num a) and defaults; so does `shiftL 1 3 .|. 1`, Data.Bits's Bits having Num as its superclass (N9)	hand	Supported	N9		def.cond.standard.library	same
 def.decl.form	4.3.4	default (t1,...,tn), n>=0	syntax	accept	with zero, one and two types	hand	Supported			def.decl.form	same
 def.decl.num	4.3.4	each ti must be a type for which Num ti holds	static	reject	`default (Bool)` and `default (Int, Char)` are refused	hand	Supported			def.decl.num	same
 def.decl.rational	4.3.4	the ti are types, not only constructors	static	accept	`default (Ratio Integer)` with `import Ratio`	hand	Supported			def.decl.rational	same

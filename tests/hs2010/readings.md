@@ -50,7 +50,13 @@ The version of Unicode the text means, which it does not name (D26).
 
 ### N9. Defaulting reaches Bits
 
-4.3.4's standard classes now include those of the library's chapters, Bits among them (D20).
+4.3.4's standard classes now include those of the library's chapters, Bits among them (D20). Bits has Num as its
+superclass (T10:11629), so `print (shiftL 1 3 .|. 1)` is defaultable, and defaults to Integer and prints 9. GHC refuses
+it as ambiguous (E1's probe `n09a_default_bits`, GHC 9.4.7 under `-XHaskell2010`), since its base drops the superclass
+(`ghc/docs/users_guide/bugs.rst`); rhc follows the text, a departure from GHC, not from the Report
+(`tests/hs2010/lang/def.cond.standard.library_bits`). Storable (T10:15819) counts too, and has no instance at Integer,
+so `(Num a, Storable a)` defaults to Double: `tests/hs2010/lang/lib.foreignstorable.inst.storabledouble_default`, pending
+while its row is Planned, until the roadmap's M16 gives rhc Foreign.Storable.
 
 ### N10. `0**y`
 
