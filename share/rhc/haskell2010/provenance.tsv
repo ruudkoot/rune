@@ -6,7 +6,8 @@
 # modules), with 2010's changes; base 4.3's portable code for the names 98 has no code for; and rhc's own code where
 # neither serves. base 4.3 is the reading of the prose where the prose says nothing, and the Report is where it says
 # what base does not do (D24). A module of this directory with no pristine has a row here, and a row's file is a
-# module of this directory (hs2010/library/overlay).
+# module of this directory (hs2010/library/overlay). Data.String is no module of the Report: base 4.3's, the class of
+# OverloadedStrings' literals (the roadmap's M22), under base's licence alone, carrying no chapter of the Report.
 # Columns: module; file; source (98:FILE, a file of share/rhc/haskell98, the Haskell 98 Report's code with that
 # library's overlay; base-4.3.1.0:PATH:LINES, a file of base's 4.3.1.0 package; rhc, written for rhc); licence (the
 # notice the code is under besides the Haskell 2010 Report's, which every module here is, carrying its chapter's
@@ -23,6 +24,7 @@ Data.Ix	Data/Ix.hs	98:Ix.hs	report98	Ix and its instances: Char, Int, Integer, B
 Data.Ix	Data/Ix.hs	rhc	none	instance Ix GeneralCategory	Written as 11 derives an enumeration's instance, as 98's for Bool and Ordering are, here rather than derived in Data.Char (D23). The instances for Int8 to Word64 are M14's, with their types.
 Data.List	Data/List.hs	98:List.hs	report98	every name of 98's List: elemIndex to unfoldr, the generic functions, zip4 to unzip7, and the Prelude's names 20 re-exports	The module named Data.List and its export list 20's; Data.Maybe for 98's Maybe; genericLength's type 20's, Num i => [b] -> i, where 98's code has Integral (the roadmap's D13a aligns 98's too); 98's erratum on genericTake, genericDrop and genericSplitAt with its code (98's ov.list.generic).
 Data.List	Data/List.hs	base-4.3.1.0:Data/List.hs:237-240,302,429-430,753-778,975-996	base	intercalate, subsequences, permutations, foldl', foldl1', stripPrefix, isInfixOf	base's code; foldl' its portable branch, not the one for GHC; subsequences and permutations in base's order, which only 20's examples fix (T10:12707, 12712); foldl1' on [] an error of rhc's text.
+Data.String	Data/String.hs	base-4.3.1.0:Data/String.hs:16-30	base	IsString, fromString, instance IsString [Char]	base's code; FlexibleInstances by a pragma, which base's GHC did not need, for the instance at [Char]; base's import of GHC.Base, under its CPP, left out for the Prelude's String.
 Numeric	Numeric.hs	98:Numeric.hs	report98	every name of 98's Numeric	The export list 38's order; Data.Char and Data.Ratio for 98's Char and Ratio; the cache of powers of two an Arr of the runtime's, where 98's is an Array, so that Data.Array is not in the Prelude's unit (D23); readInt, readDec, readOct and readHex of type Num a, as 38 gives them, where 98's are Integral.
 System.Environment	System/Environment.hs	98:System.hs	report98	getArgs, getProgName, getEnv	98's code, the names 2010 gives System.Environment.
 System.Exit	System/Exit.hs	98:System.hs	report98	ExitCode, exitWith, exitFailure	98's code, the names 2010 gives System.Exit: exitWith (ExitFailure 0) raises the IOError of 98's ruling 57 (98's ov.system.exitzero), and how a program ends is 98's chapter 23's (N21, D38 (d)(i)).

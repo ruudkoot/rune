@@ -315,9 +315,15 @@ struct
           val pragmas =
             case kept of
               SOME h => #pragmas h
-            | NONE => if library then [] else (HsHeader.languages (program ()) handle HsSource.Error _ => [])
+            | NONE => HsHeader.languages (program ()) handle HsSource.Error _ => []
+          (* a library module's pragmas are read over the library's edition
+             (M22c: Data.String's FlexibleInstances, the one a library file
+             has) *)
           val language =
-            if library then RhcLibrary.language ()
+            if library then
+              case pragmas of
+                [] => RhcLibrary.language ()
+              | _ => HsLanguage.ofHeader ({edition = HsLanguage.edition (RhcLibrary.language ()), steps = []}, pragmas)
             else
               HsLanguage.ofHeader (setting, pragmas)
               handle HsLanguage.Refused (at, msg) =>

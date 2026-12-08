@@ -3,7 +3,8 @@
 # name rhc does not export yet. The Prelude's (its export list, with PreludeList's, PreludeText's and PreludeIO's,
 # which it re-exports) and the four printed modules' (Data.Array, Data.Complex, Data.Maybe, Data.Ratio) are their
 # export lists in the Report's own code (share/rhc/haskell2010/pristine/), the nine others' their synopses (T10's
-# lines, results/E9/exports/): 622 pairs.
+# lines, results/E9/exports/): 622 pairs. And Data.String's, which is no module of the Report: base 4.3's export list
+# (share/rhc/haskell2010/provenance.tsv; the roadmap's M22): 2 pairs.
 # hs2010/library/exports compares them with what `bin/rhc --language=haskell2010 --dump-names` exports, by name.
 Prelude	v	map	
 Prelude	v	++	
@@ -627,3 +628,5 @@ System.IO.Error	v	userErrorType	M14
 System.IO.Error	v	ioError	
 System.IO.Error	v	catch	
 System.IO.Error	v	try	
+Data.String	t	IsString	
+Data.String	v	fromString	
