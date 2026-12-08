@@ -2399,12 +2399,12 @@ struct
      ft -> ft` and a `wrapper` of `ft -> IO (FunPtr ft)`, `ft` a foreign
      function's type (8.5.1), an `&` import's type a pointer. The basic types are HsForeign's: the Prelude's `Char`,
      `Int`, `Double`, `Float` and `Bool`, and the library's `Ptr`, `FunPtr`,
-     `IntN` and `WordN`. *)
+     `IntN` and `WordN`, an integral one passed where an Int holds it. *)
   fun foreignImport (h, span, entity : HsForeign.entity, var : A.name, t : A.ty) =
     let
       val () = home := h
       val (s, names) = schemeOf (NONE, t)
-      datatype verdict = Basic of HsForeign.basic | Unit | Hidden of string * string | No
+      datatype verdict = Basic of HsForeign.basic | Unit | Hidden of string * string | Unpassed of string | No
       fun basicKey k =
         let val owner = homeOfKey k
         in
@@ -2424,6 +2424,15 @@ struct
                   | _ => NONE)
              | NONE => NONE)
         | _ => NONE
+      (* whether the type `k args` is an Int underneath, through newtypes
+         whatever their constructors' scope: an integral basic type rhc
+         passes as an Int, and Data.Int's Int64 and Data.Word's Word64, a
+         Word64's 64 bits (M14), it does not pass yet *)
+      fun overInt (k, args) =
+        prelude ("t", "Int") = SOME k orelse
+        (case newtypeOf (k, args) of
+           SOME (_, field) => (case T.spine (T.repr field) of (T.TCon k', args') => overInt (k', args') | _ => false)
+         | NONE => false)
       fun isUnit t = case T.spine (T.repr t) of (T.TCon k, []) => k = T.unitCon | _ => false
       fun ioArg t =
         case T.spine (T.repr t) of
@@ -2439,7 +2448,8 @@ struct
               case T.spine (T.repr t) of
                 (T.TCon k, args) =>
                   (case basicKey k of
-                     SOME b => Basic b
+                     SOME (b as HsForeign.Integral _) => if overInt (k, args) then Basic b else Unpassed k
+                   | SOME b => Basic b
                    | NONE =>
                        case newtypeOf (k, args) of
                          SOME (c, field) => if !entityInScope (h, c) then view (field, false, io) else Hidden (k, c)
@@ -2455,6 +2465,10 @@ struct
             err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", whose newtype `" ^ T.nameOfKey k ^
                        "` has its constructor `" ^ T.nameOfKey c ^ "` out of scope here, which makes it no marshallable " ^
                        "foreign " ^ kind ^ " (8.4.2)")
+        | Unpassed k =>
+            err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", a basic foreign type (8.4.2) " ^
+                       "that rhc does not pass yet: it passes the integral types an Int holds, and `" ^ T.nameOfKey k ^
+                       "` has 64 bits, more than an Int's 63")
         | _ =>
             err (span, "a foreign declaration's " ^ what ^ " of the type " ^ T.show t ^ ", which is no marshallable foreign " ^
                        kind ^ " (8.4.2)")

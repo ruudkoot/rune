@@ -1,0 +1,4 @@
+Main.hs:9:1: error: a foreign declaration's argument of the type Int64, a basic foreign type (8.4.2) that rhc does not pass yet: it passes the integral types an Int holds, and `Int64` has 64 bits, more than an Int's 63
+Main.hs:9:1: error: a foreign declaration's result of the type Int64, a basic foreign type (8.4.2) that rhc does not pass yet: it passes the integral types an Int holds, and `Int64` has 64 bits, more than an Int's 63
+Main.hs:10:1: error: a foreign declaration's result of the type IO Word64, a basic foreign type (8.4.2) that rhc does not pass yet: it passes the integral types an Int holds, and `Word64` has 64 bits, more than an Int's 63
+status 1

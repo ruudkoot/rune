@@ -79,6 +79,8 @@ sig
 
      They are `Ptr` and `FunPtr`, which PreludeRuntime2010 defines and
      Foreign.Ptr exports (M15), and the `IntN` and `WordN` of Data.Int
-     and Data.Word (M14). *)
+     and Data.Word (M14), `Word64` PreludeRuntime2010's, which Data.Word
+     exports. The checker and HsLint pass an integral one only where an
+     Int holds it, which `Int64` and `Word64` it does not (64 bits). *)
   val libraryBasic : string * string -> basic option
 end

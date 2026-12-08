@@ -1825,11 +1825,14 @@ after a call that Rune refuses; the basic types E10 had not, `Bool`,
 `tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
 `expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
 entities and shapes, 8.4.3's uniqueness, `stdcall`, `foreign export`, an
-unknown convention, and 98's parse error). `hs/ffi/cost` holds a pure
+unknown convention, and 98's parse error); a case with a file `plain` over
+`share/rhc` alone, M14's `Int64` and `Word64`, which rhc does not pass yet
+(64 bits, more than an `Int`'s 63; `Int64`). `hs/ffi/cost` holds a pure
 import's call at `-O2`, over Haskell's own `abs`, to E10's marginal
 figures under `bin/runevm --count`: 146.6 instructions, 344 bytes and 19
 objects a call. Chapter 8's rows have programs of their own in
-`tests/hs2010` (`ffi.*`), over the Prelude's types and `Foreign.Ptr`'s.
+`tests/hs2010` (`ffi.*`), over the Prelude's types, `Foreign.Ptr`'s and
+M14's `Data.Int` and `Data.Word` (`ffi.type.basic_intn`).
 
 ## The three oracles
 

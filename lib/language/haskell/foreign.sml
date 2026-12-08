@@ -134,5 +134,6 @@ struct
     | ("Data.Word", "Word16") => SOME (Integral {code = 4, signed = false})
     | ("Data.Word", "Word32") => SOME (Integral {code = 6, signed = false})
     | ("Data.Word", "Word64") => SOME (Integral {code = 8, signed = false})
+    | ("PreludeRuntime2010", "Word64") => SOME (Integral {code = 8, signed = false})
     | _ => NONE
 end

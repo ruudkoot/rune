@@ -610,7 +610,9 @@ static part, as glibc keeps `atexit`), then in each library
 The types are 8.4.2's: the Prelude's `Char` (C's 32-bit unsigned),
 `Int` (64 bits), `Double`, `Float` (passed as a `float`, never promoted)
 and `Bool` (an `int`); `Foreign.Ptr`'s `Ptr a` and `FunPtr a`;
-`Data.Int`'s and `Data.Word`'s sized integers, once the library has them;
+`Data.Int`'s `Int8`, `Int16` and `Int32` and `Data.Word`'s `Word8`,
+`Word16` and `Word32`, at their widths (`Int64` and `Word64`, 64 bits, more
+than an `Int` holds, are refused: rhc does not pass them yet);
 and a newtype of a marshallable type whose constructor is in scope where
 the import is, so that a newtype exported abstractly is marshallable in its
 own module alone. A result may also be `()`, and an import's type `IO` of

@@ -1058,6 +1058,14 @@ struct
                SOME {args = [field], ...} => SOME (T.inst (Vector.fromList args) field)
              | _ => NONE)
         | _ => NONE
+      (* whether `id args` is an Int underneath, through newtypes: an
+         integral basic type is passed as an Int, and one of 64 bits (Data.Int's
+         Int64, Data.Word's Word64) is not passed yet *)
+      fun overInt (id, args) =
+        T.idEq (id, E.preludeId "Int") orelse
+        (case newtypeField (id, args) of
+           SOME f => (case T.spine (T.prune f) of (T.TCon {id = id', ...}, args') => overInt (id', args') | _ => false)
+         | NONE => false)
       fun isUnit t = case T.spine (T.prune t) of (T.TCon {id, ...}, []) => T.idEq (id, T.builtin "()") | _ => false
       fun ioArg t =
         case T.spine (T.prune t) of
@@ -1073,7 +1081,8 @@ struct
               case T.spine (T.prune t) of
                 (T.TCon {id, ...}, args) =>
                   (case basicOf id of
-                     SOME b => SOME (SOME b)
+                     SOME (b as HsForeign.Integral _) => if overInt (id, args) then SOME (SOME b) else NONE
+                   | SOME b => SOME (SOME b)
                    | NONE => case newtypeField (id, args) of SOME f => view (f, false, io) | NONE => NONE)
               | _ => NONE
       fun arrows t =

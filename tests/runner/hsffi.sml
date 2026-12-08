@@ -151,8 +151,11 @@ struct
     let
       val src = fromRoot (dir ^ "/refused/" ^ name)
       val d = out ^ "/refused/" ^ name
-      val share = d ^ "/share"
-      val () = (rmTree d handle OS.SysErr _ => (); copyFiles (src, d); farm share)
+      (* a case with a file `plain` is compiled over share/rhc alone, the
+         library's own Data.Int and Data.Word, without the sliver *)
+      val plain = exists (src ^ "/plain")
+      val share = if plain then fromRoot "share/rhc" else d ^ "/share"
+      val () = (rmTree d handle OS.SysErr _ => (); copyFiles (src, d); if plain then () else farm share)
       val flags = if exists (d ^ "/flags") then String.tokens Char.isSpace (read (d ^ "/flags")) else ["--language=haskell2010"]
       fun way (args, log) =
         let val n = rhcIn (d, share, flags @ args @ ["Main.hs", "-o", d ^ "/" ^ log ^ ".rbc"], d ^ "/" ^ log)
