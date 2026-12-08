@@ -15,29 +15,31 @@ eagerness may speculate its arithmetic (D21, D22). Beyond 2010's own six, 66 mor
 of class constraints, as prototypes of tiers T1, T2, T4a and T5 showed (T3 and T8 were not prototyped); for T5, Mid
 gains rank-N types, a large change of Rune's IR (D37). CPP without `#include` joins the oracles' corpus once rhc has CPP
 (D40), and rhc's hints name a feature in 98 modules too (D11). D11, D14, D21, D22, D25, D26, D31, D33, D37 and D40 go
-against the recommendation, and each says what it changes. Ten decisions change 98 mode, each by what its record says:
-D2, a file naming `Haskell2010` read as 2010; D6, `--print` keeping header pragmas; D8, `--names=greatest` first kept
-from the library, one pinned test going from 958 pairs to 955, and then, re-decided on 2026-12-06, removed from rhc in
-both modes as unsound, the least fixpoint rhc's one reading of chapter 5 (M30); D11, 98's refusals gaining the hint
+against the recommendation, and each says what it changes. Eleven decisions change 98 mode, each by what its record
+says: D2, a file naming `Haskell2010` read as 2010; D6, `--print` keeping header pragmas; D8, `--names=greatest` first
+kept from the library, one pinned test going from 958 pairs to 955, and then, re-decided on 2026-12-06, removed from rhc
+in both modes as unsound, the least fixpoint rhc's one reading of chapter 5 (M30); D11, 98's refusals gaining the hint
 line; D13a, `genericLength`'s type; D21, `Int` wrapping, every overflow test flipped; and D26, 98's lexer reading
 White_Space as 2010's does, so that U+0085, U+2028 and U+2029 separate tokens, no test flipped; and D43, `main`'s type
-`IO t` applied before Rule 2's defaulting, so that a Main whose monad only that type fixes runs; and D44, a cast
-through a newtype that Core to Mid boxes chosen by the newtype at its head, so that three valid 98 programs no longer
-crash or run by accident; and D45, the shared runtime layer exporting a Handle's internals for 2010's System.IO, its
-interface and so 98's snapshot entries moved, and stdin's read-ahead taken by `getChar` and `getContents`, so that a
-program mixing them with `hLookAhead`, `hIsEOF`, `isEOF` or `hReady` reads what the Report says. Beside them, M18 fixes
-the two checker defects found at the pin, by the owner's word. Six change Rune: D21's and D22's `int` primitives,
-D26's White_Space table, D27's three FFI changes, D29's address family and D37's rank-N types in Mid. On 2026-12-06
-the owner added the big-adts roadmap's hand-over of rhc's front end, which is linear neither in a datatype's
-constructors nor in a function's clauses: M31, on master merged into this branch. Its fixes that keep every output
-need no decision; the three that move bytecode, with rhc's own bar on constructor tags, are D42, which the owner
-took as recommended the same day, as they took the five proposals of D29's safety review. On 2026-12-07 the owner
-took three of the implementation's findings: GHC's order for `main`'s type, recorded as a reading of an ambiguity in
-the Report (D43); the general fix of a Bool case that Core to Mid copied into both arms, which grew as 2^k nested k
-deep (D42's (e), M31d); and the fix, here, of Rune's JIT, which aborts at `--jit=all` on `rhc.rbc` (M32). The same day
-the owner had rhc's casts through a boxed newtype fixed in both modes (D44, M33), Rune's documented "an `RPtr` value is
+`IO t` applied before Rule 2's defaulting, so that a Main whose monad only that type fixes runs; and D44, a cast through
+a newtype that Core to Mid boxes chosen by the newtype at its head, so that three valid 98 programs no longer crash or
+run by accident; and D45, the shared runtime layer exporting a Handle's internals for 2010's System.IO, its interface
+and so 98's snapshot entries moved, and stdin's read-ahead taken by `getChar` and `getContents`, so that a program
+mixing them with `hLookAhead`, `hIsEOF`, `isEOF` or `hReady` reads what the Report says; and D46, a record update
+keeping the record's parameter where no updated field has it, so that a valid 98 program the desugarer typed at `()`
+compiles. Beside them, M18 fixes the two checker defects found at the pin, by the owner's word. Six change Rune: D21's
+and D22's `int` primitives, D26's White_Space table, D27's three FFI changes, D29's address family and D37's rank-N
+types in Mid. On 2026-12-06 the owner added the big-adts roadmap's hand-over of rhc's front end, which is linear neither
+in a datatype's constructors nor in a function's clauses: M31, on master merged into this branch. Its fixes that keep
+every output need no decision; the three that move bytecode, with rhc's own bar on constructor tags, are D42, which the
+owner took as recommended the same day, as they took the five proposals of D29's safety review. On 2026-12-07 the owner
+took three of the implementation's findings: GHC's order for `main`'s type, recorded as a reading of an ambiguity in the
+Report (D43); the general fix of a Bool case that Core to Mid copied into both arms, which grew as 2^k nested k deep
+(D42's (e), M31d); and the fix, here, of Rune's JIT, which aborts at `--jit=all` on `rhc.rbc` (M32). The same day the
+owner had rhc's casts through a boxed newtype fixed in both modes (D44, M33), Rune's documented "an `RPtr` value is
 always in the heap" amended for M21b's transparent boxes, and AGENTS.md's rule that no library takes `allowAddress`
-written; and later took D45 as recommended. Nothing is open with the owner.**
+written; and later took D45 as recommended. On 2026-12-08 the owner had a record update of a parameter no field has
+fixed in both modes (D46, M34). Nothing is open with the owner.**
 
 - **The 2010 language is front-end work.** Pattern guards, empty data declarations, DoAndIfThenElse, n+k removed,
   relaxed dependency analysis, `foreign` reserved, hierarchical names and the LANGUAGE pre-scan were prototyped in 350
@@ -202,6 +204,7 @@ work found that the roadmap had wrong or did not know.
 | M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | M31a merged (`eb77d3518`, `4a01a9509`); M31b merged (`8b54ff48e`): every output held, rhc's shapes in the scaling guard; M31c merged (`d94d17e9e`): D42's (a), (b) and (c) in both modes, 98's Core and bytecode moved (843 rows of the manifest's Core), never an output; M31d merged (`59a4d2bd3`): `core-cheap` linear, D42's (e) in both modes (the bytecode of 89 of 98 mode's `-O2` programs moved, never an output), `scale/hs-bools` holding the Bool shapes linear, HM01 retargeted; M31 done |
 | M32. Rune's JIT at `--jit=all` on `rhc.rbc` | Rune | unknown | the owner's word (2026-12-07) | merged (`4d151edd8`): a known tail call's arguments written into the callee's slots by place; `--jit=all` runs rhc |
 | M33. Casts through a boxed newtype, in both modes | F | S | D44 (owner, 2026-12-07) | merged (`0a8f34927`): Core to Mid's cast chosen by the newtype at its head, in both modes; five programs, H2's MaybeT over RWST among them, 210 runs of 210 on every VM way; of 98 mode only the new tests move |
+| M34. A record update of a parameter no field has, in both modes | F | S | D46 (owner, 2026-12-08) | under way (F) |
 
 Gates: G0, the owner's decisions; G1, a 2010 hello with a pattern guard on the interpreter and the VM from the 2010
 snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; and the standing gate on 98 mode's
@@ -615,6 +618,12 @@ The owner answered two more that evening (L's, found in M13b and M14b), in this 
 > 2. A runtime bug in both modes: getChar loses a character: A fix in both modes as recommended
 
 Both are D45, landing with M14b.
+
+The owner answered one more on 2026-12-08 (Z's, found in M19a2), in this message:
+
+> for the record update Fix it in both modes.
+
+It is D46, landing with M34.
 
 ## What the brief gets wrong, leaves open, or makes dangerous
 
@@ -9994,6 +10003,34 @@ Rune: none.
 both as one move of the shared layer; M14b's lines in M3's check name the snapshot entries that move, which L measures
 before it lands, and the test of (ii) runs in both modes.
 
+### D46. A record update of a type whose parameter no updated field has
+
+**Question.** 3.15.3 gives `e { f = v }` the record's type with each parameter an updated field has possibly changed;
+a parameter no updated field has keeps the record's. rhc's desugarer (`lib/language/haskell/desugar.sml`,
+`fromUpdates`) asks `matchType` of each updated field for every parameter, and `matchType` gives `()` to a variable
+its pattern lacks, so such a parameter becomes `()`. Under a signature the program is refused by Core's `[val]` check,
+in both modes, where GHC 9.4.7 prints 7:
+
+```haskell
+data HT ref = HT { kcount :: Int }
+setCount :: Int -> HT s -> HT s
+setCount n ht = ht { kcount = n }
+main = print (kcount (setCount 7 (HT 0 :: HT Int)))
+```
+
+With the parameter at kind `* -> *` (GHC's tc190, under KindSignatures), Core's lint refuses it at `[instantiate]`.
+The checker is right; the desugarer's Core is not (Z, M19a2, `impl/z/defects/update-phantom`). Rune: none.
+
+- **A. Fixed in both modes.** **Recommended.** `matchType` asked only of a field whose type has the parameter free,
+  the others keeping the record's: the program and its `* -> *` form compile at `RUNE_LINT=2` on Z's scratch build;
+  a refused valid program compiles, and no program that compiled moves [inferred until M34's check].
+- **B. Fixed in 2010 mode alone.** 98 keeps refusing a valid program, which none of the owner's grounds for a
+  deviation covers.
+- **C. Left, and recorded.**
+
+**Decided (owner, 2026-12-08).** A: "Fix it in both modes." M34 lands it; its lines in M3's check name the new tests,
+which the reference's rhc refuses.
+
 ## The milestones
 
 Each milestone is one commit or a few, and each commit leaves `make check` green. One that touches Rune (`runtime/`,
@@ -11343,6 +11380,17 @@ pass the standing gate.
   M3's decisions with the parts it moves.
 * **Done when:** the four programs run on both VMs at every level, `rhc --lint=1` clean; M3's check moves only what
   D44's lines name.
+
+### M34. A record update of a parameter no field has, in both modes (F; S; any time)
+
+* **Why:** D46: rhc refuses a valid 98 program, a record update of a type whose parameter no updated field has, under
+  a signature. The owner: "Fix it in both modes" (2026-12-08).
+* **What:** `fromUpdates` asks `matchType` only of a field whose type has the parameter free, the others keeping the
+  record's; Z's `Main.hs` and its `* -> *` form as tests in both modes, GHC's output their oracle; the record update
+  restored in `tests/hs/ext`'s `lang/kindsignatures` (dropped for it in M19a2); D46 in M3's decisions with the parts it
+  moves.
+* **Done when:** the programs run on both VMs at every level, `rhc --lint=1` clean; M3's check moves only what D46's
+  lines name.
 
 ## Gates
 
