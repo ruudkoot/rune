@@ -25,16 +25,19 @@ sig
      marshallable foreign type, which the checker refuses before. *)
   exception Refused of string
 
-  (* `libraries` is the libraries rhc's options name, by the names
-     RuneForeign opens them by, in order: a static import's symbol is
-     looked for in them after the program's own namespace. *)
+  (* `libraries` is the libraries rhc's options name, in order, by the
+     names RuneForeign opens them by.
+
+     A static import's symbol is looked for in them after the program's
+     own namespace. *)
   val libraries : string list ref
 
   (* `import {name, var, convention, entity, ty}` is the Core of the
-     import of the value of the top level `name`, of the Core type `ty`
-     (its foralls first), `var` its name in Haskell for a message: its
-     expression, and the values of the top level it uses that it makes,
-     each with its type and expression. *)
+     import of the value of the top level `name`, of the Core type `ty`.
+
+     `ty` has its foralls first, and `var` is its name in Haskell, for a
+     message. The result is its expression, and the values of the top
+     level it uses that it makes, each with its type and expression. *)
   val import : {name : string, var : string, convention : HsForeign.convention, entity : HsForeign.entity, ty : Core.ty}
                -> {exp : Core.exp, values : (string * Core.ty * Core.exp) list}
 end

@@ -15,10 +15,12 @@
    Area: Languages *)
 signature CORE_PRIM_FAMILY =
 sig
-  (* An argument or a result of a primitive of a family: a function
-     argument is given its arguments, the state token left out, and gives
-     its result, the token left out; the interpreter runs it, and what it
-     raises passes through `run` to the interpreter (CoreInterp). *)
+  (* An argument or a result of a primitive of a family.
+
+     A function argument is given its arguments, the state token left
+     out, and gives its result, the token left out; the interpreter runs
+     it, and what it raises passes through `run` to the interpreter
+     (CoreInterp). *)
   datatype value = Int of int | Str of string | Bool of bool | Unit | Real of real | Fun of value list -> value
 
   (* What a primitive raises in the interpreter where it fails: an

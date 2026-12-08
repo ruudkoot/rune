@@ -18,10 +18,13 @@ sig
      target has it, x86 Windows (8.4.1, 8.5.2; D27's (i)). *)
   datatype convention = CCall | StdCall
 
-  (* An import's entity (8.5.1): a C function, or with `&` the address of a
-     C object, by its symbol, its header named or not; `dynamic`, a call of
-     a function pointer; `wrapper`, a function pointer made of a Haskell
-     function. *)
+  (* An import's entity (8.5.1): a C function or object by its symbol,
+     `dynamic` or `wrapper`.
+
+     A static entity is a C function, or with `&` the address of a C
+     object, by its symbol, its header named or not; `dynamic` is a call
+     of a function pointer; `wrapper`, a function pointer made of a
+     Haskell function. *)
   datatype entity =
       Static of {header : string option, symbol : string, address : bool}
     | Dynamic
@@ -31,17 +34,21 @@ sig
      text of its refusal. *)
   datatype reading = Import of convention * entity | Refused of string
 
-  (* `read {export, convention, entity, var}` reads a foreign declaration of
-     the variable `var` (its name as written), its convention as written,
-     and its entity's string where it has one. An import whose entity is
-     left out is the static import of the C function named as the
-     variable (8.5.1). The safety, `safe` or `unsafe`, changes nothing
-     (D27: a callback runs during the call either way). *)
+  (* `read {export, convention, entity, var}` reads a foreign declaration
+     of the variable `var`.
+
+     `var` is its name as written, `convention` its convention as
+     written, and `entity` its entity's string where it has one. An
+     import whose entity is left out is the static import of the C
+     function named as the variable (8.5.1). The safety, `safe` or
+     `unsafe`, changes nothing (D27: a callback runs during the call
+     either way). *)
   val read : {export : bool, convention : string, entity : string option, var : string} -> reading
 
   (* `ofDecl {export, callconv, entity, var}` is `read` of a foreign
-     declaration's tree, its entity's string by its code points, which the
-     renamer, the checker, HsLint and the desugarer read alike. *)
+     declaration's tree, its entity's string by its code points.
+
+     The renamer, the checker, HsLint and the desugarer read it alike. *)
   val ofDecl : {export : bool, callconv : HsAst.name, entity : HsAst.lit option, var : HsAst.name} -> reading
 
   (* `abi c` is RuneForeign's ABI of the convention: 0 the target's, 1
@@ -68,8 +75,10 @@ sig
   val preludeBasic : string -> basic option
 
   (* `libraryBasic (m, n)` is the basic type of the type `n` that the
-     library's module `m` defines: `Ptr` and `FunPtr`, which
-     PreludeRuntime2010 defines and Foreign.Ptr exports (M15), and the
-     `IntN` and `WordN` of Data.Int and Data.Word (M14). *)
+     library's module `m` defines.
+
+     They are `Ptr` and `FunPtr`, which PreludeRuntime2010 defines and
+     Foreign.Ptr exports (M15), and the `IntN` and `WordN` of Data.Int
+     and Data.Word (M14). *)
   val libraryBasic : string * string -> basic option
 end
