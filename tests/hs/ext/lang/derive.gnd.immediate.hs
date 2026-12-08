@@ -18,7 +18,7 @@ sumTo acc n = sumTo (acc + n) (n - 1)
 
 main :: IO ()
 main = do
-  print (sumTo 0 100000)
+  print (sumTo 0 1000)
   print (fmap (* 2) (Id 21 + 0))
   print (runId (fmap show (Id 3 * Id 4 :: Id Integer)))
   print [Id 'x', Id 'y']
