@@ -524,6 +524,20 @@ descriptor names the library's modules of the roles the stages name (the
 Prelude, `Ratio`, `Ix` and the rest), its sources under `--share`, its
 hidden modules and the modules it offers.
 
+A module's edition sets its rules and never its library (the haskell2010
+roadmap's D2, M6): a module headed `{-# LANGUAGE Haskell98 #-}` in a
+program of `--language=haskell2010` is read under 98's rules over 2010's
+library, and one headed `Haskell2010` in a program of 98 under 2010's over
+98's. Its import of a module that only the other edition's library has,
+`Monad` or `List` from a module of 98 in a program of 2010, `Data.List`
+from one of 2010 in a program of 98, is refused at the import, naming the
+module, the program's library and the module's edition: "no module `Monad`
+in this program's library, Haskell 2010's (--language=haskell2010):
+`Monad` is Haskell 98's, and this module's edition, Haskell98, sets its
+rules and never its library". rhc stops there, as GHC does, and does not
+go on to what the import would have brought. A module of 98 reads no
+dotted name, so of 2010's library it imports the Prelude and `Numeric`.
+
 `--print` and `--print-layout` print the header's `LANGUAGE`, `OPTIONS_GHC`
 and `OPTIONS` pragmas as written before the module, so that a print keeps
 its language (D6), and `--dump-ast` begins with the module's language
