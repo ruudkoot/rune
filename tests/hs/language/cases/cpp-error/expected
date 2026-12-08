@@ -1,0 +1,2 @@
+Main.hs:4:1: error: #error rhc defines no __GLASGOW_HASKELL__
+status 1

@@ -13,7 +13,7 @@ BangPatterns	extension	BangPatterns	U	U
 BinaryLiterals	extension	BinaryLiterals	U	U
 BlockArguments	extension	BlockArguments	S	S
 CApiFFI	extension	CApiFFI	U	U
-CPP	extension	Cpp	U	U
+CPP	extension	Cpp	S	S
 CUSKs	extension	CUSKs	U	U
 ConstrainedClassMethods	extension	ConstrainedClassMethods	S	S
 ConstraintKinds	extension	ConstraintKinds	U	U

@@ -48,6 +48,7 @@ sig
   datatype feature =
       BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
     | ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
+    | Cpp                        (* the C preprocessor's directives, read before the module is lexed (M20; HsCpp) *)
     | CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
     | DatatypeContexts           (* a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one *)
     | DeriveAnyClass             (* `deriving` of a class chapter 11 does not name, as an instance of no method *)

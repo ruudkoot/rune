@@ -1038,10 +1038,10 @@ Core's interpreter and Core's text reader, these last seen by `hs/core`'s
 jobs; HK01 to HK05 the checker, seen by `hs/hslint`'s; HD01 to HD03
 deriving; HM01 to HM03 desugaring, seen by `hs/desugar`'s; HU01 to HU29
 the holes of rhc's units, seen by `hs/units/holes` (*rhc in units*); HW01 and
-HW02 strictness, its workers and wrappers, seen at -O2; HG01 and HG02 a
-module's language, its header read past the 98 rule and a unit's key
-without its members' languages, seen by `hs/language`'s (*A module's
-language*). F's parser
+HW02 strictness, its workers and wrappers, seen at -O2; HG01 to HG03 a
+module's language, its header read past the 98 rule, a unit's key
+without its members' languages, and a module's text after CPP hashed by
+its file's stat, seen by `hs/language`'s (*A module's language*). F's parser
 mutants (`tests/runner/hssyntax.sml`) are the in-process kind.
 
 **rhc's metamorphic relations** (D55; `tests/runner/hsmeta.sml`). Pairs of
@@ -1728,10 +1728,20 @@ Collection, at GHC's output, a class with dependencies used from another
 module through the store, an instance's context with a variable its
 dependencies determine, and each condition refused by name (the name off,
 coverage, GHC's `Mul`, a dependency not full, overlap, consistency,
-improvement from a given, and `cls.inst.ctx.vars`'s program).
+improvement from a given, and `cls.inst.ctx.vars`'s program); and M20's
+CPP (`cpp-*`): E5's P13a and P13b, a pragma under `#if 1` read and under
+`#if 0` not; P13c, `#if` before `LANGUAGE CPP` a parse error, and under
+`-XCPP` read; `LANGUAGE CPP` unread in a module of 98; an `#include` beside
+the module and another in the file it includes, a diagnostic after an
+`#include` at its own line, and a planted `#include` of a file outside the
+program's directory refused; a literate module whose `#` lines stand
+against its program lines, and one asking for CPP beside a name refused,
+the refusal said (C10); `#warning`, `#error`, no `__GLASGOW_HASKELL__` and
+`MIN_VERSION_` false; and `--print` of CPP's text.
 `hs/language/edits/PROGRAM` is E13's edit test:
-ten programs edited step by step, a pragma added, dropped or changed, an
-edition by pragma, an ordinary edit, the command line changed, each step
+eleven programs edited step by step, a pragma added, dropped or changed, an
+edition by pragma, an ordinary edit, a file CPP includes edited (an import
+it makes among it), the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at
 level 2: the same bytecode, or the same refusal; the program's units the
 warm compile makes are those the step names, the edited module's and no
