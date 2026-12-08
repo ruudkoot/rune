@@ -42,7 +42,10 @@ struct
      {build="examples/plot/math_gallery.build",libraries=["color","geom2d","math","opentype","image","png","tiff","svg","pdf","font","draw","plot"],sources=["examples/plot/math_gallery.sml"],gate=RuneOnly},
      {build="examples/plot/stats_gallery.build",libraries=["color","geom2d","math","opentype","image","png","tiff","svg","pdf","font","draw","plot"],sources=["examples/plot/stats_gallery.sml"],gate=RuneOnly},
      {build="examples/calendar/multi_calendar_pivot.build",libraries=["calendar"],sources=["examples/calendar/multi_calendar_pivot.sml"],gate=RuneOnly},
-     {build="examples/calendar/finance_schedule_and_plot.build",libraries=["color","opentype","image","png","svg","pdf","font","draw","calendar","plot"],sources=["examples/calendar/finance_schedule_and_plot.sml"],gate=RuneOnly}]
+     {build="examples/calendar/finance_schedule_and_plot.build",libraries=["color","opentype","image","png","svg","pdf","font","draw","calendar","plot"],sources=["examples/calendar/finance_schedule_and_plot.sml"],gate=RuneOnly},
+     {build="examples/finance/curves_surfaces_and_calibration.build",libraries=["random","math","color","opentype","image","png","svg","pdf","font","draw","calendar","plot","finance"],sources=["examples/finance/curves_surfaces_and_calibration.sml"],gate=RuneOnly},
+     {build="examples/finance/contracts_mc_and_pde.build",libraries=["random","math","color","opentype","image","png","svg","pdf","font","draw","calendar","plot","finance"],sources=["examples/finance/contracts_mc_and_pde.sml"],gate=RuneOnly},
+     {build="examples/finance/portfolio_xva_and_risk.build",libraries=["random","color","opentype","image","png","svg","pdf","font","draw","calendar","plot","finance"],sources=["examples/finance/portfolio_xva_and_risk.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

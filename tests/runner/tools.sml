@@ -518,6 +518,26 @@ struct
       else fail ("lib.calendar: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
+  fun libFinanceBombBound () =
+    let
+      val rbc = libOut ^ "/finance-bomb-bound.rbc"
+      val cerr = libOut ^ "/finance-bomb-bound.cerr"
+      val out = libOut ^ "/finance-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "random", "--library", "digest",
+                      "--library", "calendar", "--library", "math", "--library", "finance",
+                      fromRoot "tests/runner/finance-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.finance: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.finance: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
   fun libRuneOnlyExample build =
     case ExampleProjects.find build of
       NONE => fail ("lib.examples: unknown example project " ^ build)
@@ -1886,6 +1906,7 @@ struct
     | ["lib-pdf-bomb-bound"] => SOME libPdfBombBound
     | ["lib-plot-bomb-bound"] => SOME libPlotBombBound
     | ["lib-calendar-bomb-bound"] => SOME libCalendarBombBound
+    | ["lib-finance-bomb-bound"] => SOME libFinanceBombBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -1950,8 +1971,9 @@ struct
     | "pdf" => ["unicode", "encoding", "digest", "compress", "pretty", "xml", "color", "geom2d", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw"]
     | "calendar" => ["unicode"]
     | "plot" => ["unicode", "color", "geom2d", "geom3d", "math", "opentype", "font", "icc", "image", "draw", "calendar"]
+    | "finance" => ["unicode", "random", "digest", "math", "calendar"]
     | _ => []
-  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -2011,6 +2033,8 @@ struct
                                            then [job ("calendar/@bomb-bound", ["lib-calendar-bomb-bound"], [], 300, 600)]
                                            else if lib="plot"
                                            then [job ("plot/@bomb-bound", ["lib-plot-bomb-bound"], [], 300, 600)]
+                                           else if lib="finance"
+                                           then [job ("finance/@bomb-bound", ["lib-finance-bomb-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])

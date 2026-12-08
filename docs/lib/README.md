@@ -105,6 +105,12 @@ Library is what every program starts with.
 | --- | --- |
 | [Dates, times, and calendars](calendar/README.md) `calendar` | Pure Standard ML civil dates, wall-clock times, UTC instants, IANA time zones, discrete and continuous date ranges, twelve calendar systems, business-day calendars, RFC 5545 recurrences, format codecs, and temporal aggregations. |
 
+## Finance
+
+| Library |  |
+| --- | --- |
+| [Financial instruments, derivatives pricing, risk, and XVA](finance/README.md) `finance` | Pure native Standard ML quantitative finance, derivatives pricing, risk, and XVA library built over `lib/calendar`, `lib/math`, `lib/random`, `lib/digest`, and `lib/unicode`, with zero graphics dependencies and zero C FFI. |
+
 ## Languages
 
 | Library |  |

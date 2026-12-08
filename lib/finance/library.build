@@ -1,0 +1,45 @@
+(* Financial instruments, multi-curve and volatility calibration, derivative
+   contract combinators, Monte Carlo and PDE pricing, risk, and XVA
+   (docs/plans/lib/finance.md). *)
+requires unicode random digest math calendar end
+exports (structure Money, signature MONEY,
+         structure YieldCurve, signature YIELD_CURVE,
+         structure CreditCurve, signature CREDIT_CURVE,
+         structure VolSurface, signature VOL_SURFACE,
+         structure Market, signature MARKET,
+         structure SyntheticMarket, signature SYNTHETIC_MARKET,
+         structure Legal, signature LEGAL,
+         structure Contract, signature CONTRACT,
+         structure Instrument, signature INSTRUMENT,
+         structure MonteCarlo, signature MONTE_CARLO,
+         structure Pricing, signature PRICING,
+         structure Xva, signature XVA,
+         structure Risk, signature RISK)
+annotate "demand" in
+  money_sig.sml
+  money.sml
+  yield_curve_sig.sml
+  yield_curve.sml
+  credit_curve_sig.sml
+  credit_curve.sml
+  vol_surface_sig.sml
+  vol_surface.sml
+  market_sig.sml
+  market.sml
+  synthetic_market_sig.sml
+  synthetic_market.sml
+  legal_sig.sml
+  legal.sml
+  contract_sig.sml
+  contract.sml
+  instrument_sig.sml
+  instrument.sml
+  monte_carlo_sig.sml
+  monte_carlo.sml
+  pricing_sig.sml
+  pricing.sml
+  xva_sig.sml
+  xva.sml
+  risk_sig.sml
+  risk.sml
+end
