@@ -7,10 +7,11 @@
    for zero, one or several entities, and is an error only where it is used
    and stands for other than one, in the manner of Diatchki, Jones and
    Hallgren 2002. Within a strongly connected group of modules the exports
-   and the scopes are defined by each other, and are solved by iteration:
-   from nothing, the least fixpoint (D29's A, the default), or from
-   everything, the greatest. Instances are not names, and every instance a
-   program declares is visible in all of it.
+   and the scopes are defined by each other, and are solved by iteration
+   from nothing: the least fixpoint, rhc's one reading of chapter 5 (D29's
+   A; the haskell2010 roadmap's D8 and tests/hs/readings.md's R161), where
+   no export justifies itself. Instances are not names, and every instance
+   a program declares is visible in all of it.
 
    Area: Languages *)
 signature HS_MODULES =
@@ -73,26 +74,20 @@ sig
      for: none, one, or several. *)
   val lookup : scope * space * string * string -> entity list
 
-  (* The fixpoint to take where a group's exports admit several. *)
-  datatype fixpoint = Least | Greatest
-
   (* What `solve` makes of a group: each module's exports and scope, by
      identity, and the errors of the group's export and import lists. *)
   type solved = {exports : entity list HsStringMap.map, scopes : scope HsStringMap.map,
                  errors : (HsSource.span * string) list}
 
-  (* `solve {group, exportsOf, defOf, universe, fixpoint}` solves the
-     exports and the scopes of the strongly connected group of modules
-     `group`.
+  (* `solve {group, exportsOf, defOf}` solves the exports and the scopes
+     of the strongly connected group of modules `group`, at the least
+     fixpoint.
 
      `exportsOf id` gives the exports of a module outside the group,
-     solved before it, `defOf` gives the definition of every entity of the
-     program, by `key`, and `universe` gives every entity of the program,
-     from which the greatest fixpoint starts: it is asked for there alone,
-     so that the least fixpoint does not pay for it. The errors are
-     those of chapter 5: an export of what is not in scope, of a module
-     that is not imported, two entities exported under one name, an import
-     of what a module does not export. *)
-  val solve : {group : unit_ list, exportsOf : string -> entity list, defOf : string -> def option,
-               universe : unit -> entity list, fixpoint : fixpoint} -> solved
+     solved before it, and `defOf` gives the definition of every entity of
+     the program, by `key`. The errors are those of chapter 5: an export
+     of what is not in scope, of a module that is not imported, two
+     entities exported under one name, an import of what a module does not
+     export. *)
+  val solve : {group : unit_ list, exportsOf : string -> entity list, defOf : string -> def option} -> solved
 end

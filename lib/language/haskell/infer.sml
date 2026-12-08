@@ -164,12 +164,12 @@ struct
      them, left to right over its context and then its type, and says
      which of its values' variables a type argument names (the haskell2010
      roadmap's M24, D9): one whose set is not Haskell 98's own, but for the
-     98 roadmap's options of a run (--dotted-names, --names, --cycle-default),
-     with which a program of Haskell 98 keeps its bytes. A module of 98
+     98 roadmap's options of a run (--dotted-names, --cycle-default), with
+     which a program of Haskell 98 keeps its bytes. A module of 98
      keeps schemeOf's order, Core's order of its type binders. By the set
      alone, as a unit's key is (D9). *)
   local
-    val options = [HsLanguage.HierarchicalModules, HsLanguage.GreatestFixpointNames, HsLanguage.CycleDefaultScc]
+    val options = [HsLanguage.HierarchicalModules, HsLanguage.CycleDefaultScc]
     fun core l = List.filter (fn f => not (List.exists (fn g => g = f) options)) (HsLanguage.features l)
     val core98 = core (HsLanguage.ofEdition HsLanguage.Haskell98)
   in

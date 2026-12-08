@@ -153,7 +153,7 @@ struct
       fun start ifaces : N.state =
         let val s = N.install (N.initial leaves, ifaces)
         in
-          {defs = #defs s, universe = #universe s, fixities = #fixities s, library = #library s, exports = #exports s,
+          {defs = #defs s, fixities = #fixities s, library = #library s, exports = #exports s,
            scopes = #scopes s, diags = #diags s, modules = #modules s, derived = #derived s, evidence = evidence,
            types = #types s}
         end

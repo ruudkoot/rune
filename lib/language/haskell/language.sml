@@ -22,7 +22,6 @@ struct
     | ForeignFunctionInterface
     | FunctionalDependencies
     | GADTSyntax
-    | GreatestFixpointNames
     | HierarchicalModules
     | ImportQualifiedPost
     | InstanceSigs
@@ -78,7 +77,6 @@ struct
     | ForeignFunctionInterface => "ForeignFunctionInterface"
     | FunctionalDependencies => "FunctionalDependencies"
     | GADTSyntax => "GADTSyntax"
-    | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | ImportQualifiedPost => "ImportQualifiedPost"
     | InstanceSigs => "InstanceSigs"
@@ -126,8 +124,8 @@ struct
       val fs = [AllowAmbiguousTypes, BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc, DatatypeContexts,
                 DeriveAnyClass, DeriveFunctor, DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving,
                 ExplicitForAll, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface, FunctionalDependencies,
-                GADTSyntax, GreatestFixpointNames, HierarchicalModules, ImportQualifiedPost, InstanceSigs, KindSignatures,
-                LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances, OverloadedStrings,
+                GADTSyntax, HierarchicalModules, ImportQualifiedPost, InstanceSigs, KindSignatures, LambdaCase,
+                MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances, OverloadedStrings,
                 ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ScopedTypeVariables, ShebangLine,
                 StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeApplications,
                 TypeSynonymInstances, UndecidableInstances]

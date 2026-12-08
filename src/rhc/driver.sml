@@ -320,7 +320,7 @@ struct
   (* a state with the interfaces of the units before installed, as F's
      turns, and an evidence table of its own *)
   fun startOf evidence (s : N.state) : N.state =
-    {defs = #defs s, universe = #universe s, fixities = #fixities s, library = #library s, exports = #exports s,
+    {defs = #defs s, fixities = #fixities s, library = #library s, exports = #exports s,
      scopes = #scopes s, diags = #diags s, modules = #modules s, derived = #derived s, evidence = evidence,
      types = #types s}
 
@@ -500,9 +500,7 @@ struct
      stands for the entities it stood for, and only their fingerprints can
      have moved, which the units before give without the unit's modules
      read or named. Where one moved, the unit is named and each usage
-     asked, as before. Not for a unit whose cycle's exports are at the
-     greatest fixpoint (--names=greatest), whose start is every entity of
-     the program. *)
+     asked, as before. *)
   val scopePrefix = "scope "
   fun isScope (k : string) = String.isPrefix scopePrefix k
 
@@ -623,10 +621,6 @@ struct
         case M.find (!digests, m) of
           SOME d => d
         | NONE => let val d = scopeDigest (s, m) in digests := M.insert (!digests, m, d); d end
-      (* a unit judged in two phases: one whose cycle's exports are at the
-         least fixpoint *)
-      fun twoPhaseOf (found : G.found list) =
-        not (List.exists (fn (f : G.found) => HsLanguage.has (#language f, HsLanguage.GreatestFixpointNames)) found)
       (* RHC_HIT=asked: each usage of an entry asked, as a hit was judged
          before issue 37's A and B, what they keep kept alike: so that a
          test holds a hit to where it stood (hs/units/holes) *)
@@ -635,8 +629,10 @@ struct
          it, where each has an entry: a unit taken, or made and kept (keep),
          in order; NONE after one that has none, a unit made by this
          compile not yet kept *)
-      val greatestNames = HsLanguage.has (HsLanguage.ofSetting setting, HsLanguage.GreatestFixpointNames)
-      val namesSetting = "names " ^ (if greatestNames then "greatest" else "least")
+      (* the seed of the chain: the text the setting of names gave it while
+         rhc had --names (the haskell2010 roadmap's D8, M30), kept so that
+         no store entry moves *)
+      val namesSetting = "names least"
       fun priorAfter (p : string option, u : unit_) : string option =
         case (p, !(#entry u)) of
           (SOME p, SOME s) => SOME (RhcStore.priorNext (p, (#name u, #key u, s)))
@@ -647,7 +643,6 @@ struct
           val ids = List.map #id found
           val name = String.concatWith "+" ids
           val key = unitKey (name, found)
-          val twoPhase = twoPhaseOf found
           val nodes = once (fn () => List.map (fn (f : G.found) => #node f ()) found)
           fun own home = List.exists (fn i => i = home) ids
           fun answerIn s r = RhcIface.answer {state = s, fingerprint = fn k => M.find (prints, k), own = own} r
@@ -683,7 +678,7 @@ struct
           fun judge usages =
             let
               val (kept, reads) = List.partition (fn (k, _) => isScope k) usages
-              val same = twoPhase andalso not askAll andalso kept = scopes ()
+              val same = not askAll andalso kept = scopes ()
             in
               if same then
                 case RhcStore.differing cheap reads of
@@ -729,7 +724,7 @@ struct
               (u, SOME {name = name, key = key, ids = ids, nodes = nodes (), r = r, reads = reads, answer = fn x => answerIn (now ()) x,
                         earlier = done, mods = mods, prints = own', desugared = desugared, linted = linted, sum = sum,
                         stored = stored, index = length done,
-                        scopes = if twoPhase andalso isSome store then scopes () else []},
+                        scopes = if isSome store then scopes () else []},
                ds, #exports s)
             end
           (* a unit taken: its modules' exports those its entry keeps *)

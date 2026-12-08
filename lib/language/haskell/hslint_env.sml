@@ -78,7 +78,7 @@ struct
      run, numbers a signature's variables as written, a `forall`'s in its
      order, else left to right over its context and then its type *)
   local
-    val options = [HsLanguage.HierarchicalModules, HsLanguage.GreatestFixpointNames, HsLanguage.CycleDefaultScc]
+    val options = [HsLanguage.HierarchicalModules, HsLanguage.CycleDefaultScc]
     fun core l = List.filter (fn f => not (List.exists (fn g => g = f) options)) (HsLanguage.features l)
     val core98 = core (HsLanguage.ofEdition HsLanguage.Haskell98)
   in
