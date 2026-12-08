@@ -207,8 +207,11 @@ work found that the roadmap had wrong or did not know.
 | M34. A record update of a parameter no field has, in both modes | F | S | D46 (owner, 2026-12-08) | under way (F) |
 
 Gates: G0, the owner's decisions; G1, a 2010 hello with a pattern guard on the interpreter and the VM from the 2010
-snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; and the standing gate on 98 mode's
-bytes and SML's.
+snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; and the standing gate on 98 mode's bytes
+and SML's. G0 passed on 2026-11-24. G1's check, `hs2010/library/hello`, runs in `make check` since `e0b9ca076`
+(2026-12-08, F) and passes: the Report's hello with its guard prints `hello, world` on Core's interpreter and on both
+VMs' register and stack bytecode at `RUNE_LINT=2`, every unit taken from the 2010 snapshot, and 98 mode refuses the
+guard with M5's hint; G1 passes with the first tip check that holds 98 mode on it.
 
 ## Found while implementing
 
