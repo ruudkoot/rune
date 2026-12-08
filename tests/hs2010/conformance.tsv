@@ -3073,15 +3073,15 @@ lib.r.dataarray.rapid	14.5	A programmer may reasonably expect rapid access to th
 lib.dataarray.arrprec.def	14.6	arrPrec (no signature in the Report) has its Report definition's meaning	library	run	rename Array -> Data.Array; internal definition of the chapter's Specification code, kept	generated	Supported			lib.array.arrprec.def	changed
 lib.r.dataarray.show	14.6	show of an array is "array bounds assocs", parenthesised by arrPrec	library	run	rename Array -> Data.Array; 2010 prose	hand	Supported			lib.r.array.show	changed
 lib.dataarray.spec.header	14.6	14.6's code is headed module Array ( module Data.Ix, ... ): the module's 98 name	library	none	readings2010.md; M13b: kept Planned: a row of no test with a reading and no deviation has no program that may name it (rule 2) and pin the reading (rule 4)	hand	Planned	N11		-	new
-lib.databits.bit	15	bit :: Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.bitsize	15	bitSize :: a -> Int, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.class.bits	15	class Num a => Bits a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.clearbit	15	clearBit :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.complement	15	complement :: a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.complementbit	15	complementBit :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.dotampdot	15	(.&.) :: a -> a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.dotbardot	15	(.|.) :: a -> a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.export.bits	15	module Data.Bits exports Bits	module	accept	export with no 98 row	generated	Planned			-	new
+lib.databits.bit	15	bit :: Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.bitsize	15	bitSize :: a -> Int, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.class.bits	15	class Num a => Bits a is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.clearbit	15	clearBit :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.complement	15	complement :: a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.complementbit	15	complementBit :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.dotampdot	15	(.&.) :: a -> a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.dotbardot	15	(.|.) :: a -> a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.export.bits	15	module Data.Bits exports Bits	module	accept	export with no 98 row	generated	Supported			-	new
 lib.databits.inst.bitscchar	15	instance Bits CChar exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.databits.inst.bitscint	15	instance Bits CInt exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.databits.inst.bitscintmax	15	instance Bits CIntMax exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
@@ -3101,30 +3101,30 @@ lib.databits.inst.bitscullong	15	instance Bits CULLong exists and behaves as the
 lib.databits.inst.bitsculong	15	instance Bits CULong exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.databits.inst.bitscushort	15	instance Bits CUShort exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.databits.inst.bitscwchar	15	instance Bits CWchar exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.inst.bitsint	15	instance Bits Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.inst.bitsint16	15	instance Bits Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.inst.bitsint32	15	instance Bits Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.inst.bitsint64	15	instance Bits Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.inst.bitsint8	15	instance Bits Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.inst.bitsinteger	15	instance Bits Integer exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.databits.inst.bitsint	15	instance Bits Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.inst.bitsint16	15	instance Bits Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.inst.bitsint32	15	instance Bits Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.inst.bitsint64	15	instance Bits Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.inst.bitsint8	15	instance Bits Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.inst.bitsinteger	15	instance Bits Integer exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.inst.bitsintptr	15	instance Bits IntPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.inst.bitsword	15	instance Bits Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.inst.bitsword16	15	instance Bits Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.inst.bitsword32	15	instance Bits Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.inst.bitsword64	15	instance Bits Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.inst.bitsword8	15	instance Bits Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.databits.inst.bitsword	15	instance Bits Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.inst.bitsword16	15	instance Bits Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.inst.bitsword32	15	instance Bits Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.inst.bitsword64	15	instance Bits Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.inst.bitsword8	15	instance Bits Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.databits.inst.bitswordptr	15	instance Bits WordPtr exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.issigned	15	isSigned :: a -> Bool, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.rotate	15	rotate :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.rotatel	15	rotateL :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.rotater	15	rotateR :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.setbit	15	setBit :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.shift	15	shift :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.shiftl	15	shiftL :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.shiftr	15	shiftR :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.superclass	15	class Num a => Bits a: Bits has a Num superclass, so bit, testBit and popCount have defaults	library	accept	GHC's base drops the superclass (bugs.rst)	hand	Planned			-	new
-lib.databits.testbit	15	testBit :: a -> Int -> Bool, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.databits.xor	15	xor :: a -> a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.databits.issigned	15	isSigned :: a -> Bool, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.rotate	15	rotate :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.rotatel	15	rotateL :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.rotater	15	rotateR :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.setbit	15	setBit :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.shift	15	shift :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.shiftl	15	shiftL :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.shiftr	15	shiftR :: a -> Int -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.superclass	15	class Num a => Bits a: Bits has a Num superclass, so bit, testBit and popCount have defaults	library	accept	GHC's base drops the superclass (bugs.rst)	hand	Supported			-	new
+lib.databits.testbit	15	testBit :: a -> Int -> Bool, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.databits.xor	15	xor :: a -> a -> a, with the meaning its prose gives	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.datachar.export.char	16	module Data.Char exports Char	module	accept	rename Char -> Data.Char	generated	Supported			lib.char.export.char	changed
 lib.datachar.export.string	16	module Data.Char exports String	module	accept	rename Char -> Data.Char	generated	Supported			lib.char.export.string	changed
 lib.r.datachar.limited	16	Data.Char gives Unicode general categories (GeneralCategory, generalCategory) and the predicates over them	library	none	2010 adds the general-category view (16.2.2)	hand	Supported			lib.r.char.limited	changed
@@ -3293,81 +3293,81 @@ lib.datacomplex.export.conjugate	17.3	module Data.Complex exports conjugate	modu
 lib.r.datacomplex.conjugate	17.3	conjugate computes the conjugate	library	run	rename Complex -> Data.Complex; 2010 prose	hand	Supported			lib.r.complex.conjugate	changed
 lib.r.datacomplex.strict.imag	17.4	:+ is strict: a bottom imaginary part makes the number bottom	library	run	rename Complex -> Data.Complex; 2010 prose	hand	Supported			lib.r.complex.strict.imag	changed
 lib.r.datacomplex.strict.real	17.4	:+ is strict: a bottom real part makes the number bottom	library	run	rename Complex -> Data.Complex; 2010 prose	hand	Supported			lib.r.complex.strict.real	changed
-lib.dataint.export.int	18	module Data.Int exports Int	module	accept	export with no 98 row	generated	Planned			-	new
-lib.dataint.export.int16	18	module Data.Int exports Int16	module	accept	export with no 98 row	generated	Planned			-	new
-lib.dataint.export.int8	18	module Data.Int exports Int8	module	accept	export with no 98 row	generated	Planned			-	new
-lib.dataint.int.range	18.1	Int has at least the range [-2^29 .. 2^29-1]; minBound and maxBound give it	library	run		hand	Planned			std.int.range	new
-lib.dataint.coerce	18.1	fromIntegral coerces between integer types; word to and from integer types preserves representation, not sign	library	run		hand	Planned			-	new
-lib.dataint.data.int	18.1	data Int is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.data.int16	18.1	data Int16 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.data.int32	18.1	data Int32 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.data.int64	18.1	data Int64 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.data.int8	18.1	data Int8 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.enum	18.1	The Enum rules for bounded Int hold for Int8-Int64	library	run		hand	Planned			-	new
-lib.dataint.export.int32	18.1	module Data.Int exports Int32	module	accept	export with no 98 row	generated	Planned			-	new
-lib.dataint.export.int64	18.1	module Data.Int exports Int64	module	accept	export with no 98 row	generated	Planned			-	new
-lib.dataint.inst.bitsint	18.1	instance Bits Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.bitsint16	18.1	instance Bits Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.bitsint32	18.1	instance Bits Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.bitsint64	18.1	instance Bits Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.bitsint8	18.1	instance Bits Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.boundedint	18.1	instance Bounded Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.boundedint16	18.1	instance Bounded Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.boundedint32	18.1	instance Bounded Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.boundedint64	18.1	instance Bounded Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.boundedint8	18.1	instance Bounded Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.enumint	18.1	instance Enum Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.enumint16	18.1	instance Enum Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.enumint32	18.1	instance Enum Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.enumint64	18.1	instance Enum Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.enumint8	18.1	instance Enum Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.eqint	18.1	instance Eq Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.eqint16	18.1	instance Eq Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.eqint32	18.1	instance Eq Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.eqint64	18.1	instance Eq Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.eqint8	18.1	instance Eq Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.integralint	18.1	instance Integral Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.integralint16	18.1	instance Integral Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.integralint32	18.1	instance Integral Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.integralint64	18.1	instance Integral Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.integralint8	18.1	instance Integral Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.ixint	18.1	instance Ix Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.ixint16	18.1	instance Ix Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.ixint32	18.1	instance Ix Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.ixint64	18.1	instance Ix Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.ixint8	18.1	instance Ix Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.numint	18.1	instance Num Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.numint16	18.1	instance Num Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.numint32	18.1	instance Num Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.numint64	18.1	instance Num Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.numint8	18.1	instance Num Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.ordint	18.1	instance Ord Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.ordint16	18.1	instance Ord Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.ordint32	18.1	instance Ord Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.ordint64	18.1	instance Ord Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.ordint8	18.1	instance Ord Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.readint	18.1	instance Read Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.readint16	18.1	instance Read Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.readint32	18.1	instance Read Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.readint64	18.1	instance Read Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.readint8	18.1	instance Read Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.realint	18.1	instance Real Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.realint16	18.1	instance Real Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.realint32	18.1	instance Real Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.realint64	18.1	instance Real Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.realint8	18.1	instance Real Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.showint	18.1	instance Show Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.showint16	18.1	instance Show Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.showint32	18.1	instance Show Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.showint64	18.1	instance Show Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.inst.showint8	18.1	instance Show Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.dataint.export.int	18	module Data.Int exports Int	module	accept	export with no 98 row	generated	Supported			-	new
+lib.dataint.export.int16	18	module Data.Int exports Int16	module	accept	export with no 98 row	generated	Supported			-	new
+lib.dataint.export.int8	18	module Data.Int exports Int8	module	accept	export with no 98 row	generated	Supported			-	new
+lib.dataint.int.range	18.1	Int has at least the range [-2^29 .. 2^29-1]; minBound and maxBound give it	library	run		hand	Supported			std.int.range	new
+lib.dataint.coerce	18.1	fromIntegral coerces between integer types; word to and from integer types preserves representation, not sign	library	run		hand	Supported			-	new
+lib.dataint.data.int	18.1	data Int is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.data.int16	18.1	data Int16 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.data.int32	18.1	data Int32 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.data.int64	18.1	data Int64 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.data.int8	18.1	data Int8 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.enum	18.1	The Enum rules for bounded Int hold for Int8-Int64	library	run		hand	Supported			-	new
+lib.dataint.export.int32	18.1	module Data.Int exports Int32	module	accept	export with no 98 row	generated	Supported			-	new
+lib.dataint.export.int64	18.1	module Data.Int exports Int64	module	accept	export with no 98 row	generated	Supported			-	new
+lib.dataint.inst.bitsint	18.1	instance Bits Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.bitsint16	18.1	instance Bits Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.bitsint32	18.1	instance Bits Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.bitsint64	18.1	instance Bits Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.bitsint8	18.1	instance Bits Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.boundedint	18.1	instance Bounded Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.boundedint16	18.1	instance Bounded Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.boundedint32	18.1	instance Bounded Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.boundedint64	18.1	instance Bounded Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.boundedint8	18.1	instance Bounded Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.enumint	18.1	instance Enum Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.enumint16	18.1	instance Enum Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.enumint32	18.1	instance Enum Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.enumint64	18.1	instance Enum Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.enumint8	18.1	instance Enum Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.eqint	18.1	instance Eq Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.eqint16	18.1	instance Eq Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.eqint32	18.1	instance Eq Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.eqint64	18.1	instance Eq Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.eqint8	18.1	instance Eq Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.integralint	18.1	instance Integral Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.integralint16	18.1	instance Integral Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.integralint32	18.1	instance Integral Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.integralint64	18.1	instance Integral Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.integralint8	18.1	instance Integral Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.ixint	18.1	instance Ix Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.ixint16	18.1	instance Ix Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.ixint32	18.1	instance Ix Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.ixint64	18.1	instance Ix Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.ixint8	18.1	instance Ix Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.numint	18.1	instance Num Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.numint16	18.1	instance Num Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.numint32	18.1	instance Num Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.numint64	18.1	instance Num Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.numint8	18.1	instance Num Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.ordint	18.1	instance Ord Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.ordint16	18.1	instance Ord Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.ordint32	18.1	instance Ord Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.ordint64	18.1	instance Ord Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.ordint8	18.1	instance Ord Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.readint	18.1	instance Read Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.readint16	18.1	instance Read Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.readint32	18.1	instance Read Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.readint64	18.1	instance Read Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.readint8	18.1	instance Read Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.realint	18.1	instance Real Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.realint16	18.1	instance Real Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.realint32	18.1	instance Real Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.realint64	18.1	instance Real Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.realint8	18.1	instance Real Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.showint	18.1	instance Show Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.showint16	18.1	instance Show Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.showint32	18.1	instance Show Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.showint64	18.1	instance Show Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataint.inst.showint8	18.1	instance Show Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataint.inst.storableint	18.1	instance Storable Int exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataint.inst.storableint16	18.1	instance Storable Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataint.inst.storableint32	18.1	instance Storable Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataint.inst.storableint64	18.1	instance Storable Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataint.inst.storableint8	18.1	instance Storable Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.modulo	18.1	Int, Int8, Int16, Int32 and Int64: all arithmetic is performed modulo 2^n, n the type's width	library	run	T10:12381-12382; against 6.4 (readings2010.md N on Int)	hand	Planned	N6		-	new
-lib.dataint.shift.wide	18.1	Shifts by the width or more give 0 or -1 by the sign of the value shifted	library	run	T10:12387; readings2010.md (left shifts)	hand	Planned	N6		-	new
+lib.dataint.modulo	18.1	Int, Int8, Int16, Int32 and Int64: all arithmetic is performed modulo 2^n, n the type's width	library	run	T10:12381-12382; against 6.4 (readings2010.md N on Int)	hand	Supported	N6		-	new
+lib.dataint.shift.wide	18.1	Shifts by the width or more give 0 or -1 by the sign of the value shifted	library	run	T10:12387; readings2010.md (left shifts)	hand	Supported	N6		-	new
 lib.dataix.export.ixrangecindexcinrangecrangesize	19	module Data.Ix exports Ix(range, index, inRange, rangeSize)	module	accept	rename Ix -> Data.Ix	generated	Supported			lib.ix.export.ixrangecindexcinrangecrangesize	changed
 lib.dataix.inst.ix	19	instance Ix () exists and behaves as the Report gives it	library	run	rename Ix -> Data.Ix; code -> prose; 98's lang/lib.ix.inst.ixchar_methods is not carried by the generator (it names lib.r.ix.law.map, which Haskell 2010 changes beyond a rename (lib.r.dataix.law.map))	generated	Supported			lib.ix.inst.ix	changed
 lib.dataix.inst.ixacb	19	instance (Ix a, Ix b) => Ix (a, b) exists and behaves as the Report gives it	library	run	rename Ix -> Data.Ix; code -> prose; 98's lang/lib.ix.inst.ixchar_methods is not carried by the generator (it names lib.r.ix.law.map, which Haskell 2010 changes beyond a rename (lib.r.dataix.law.map))	generated	Supported			lib.ix.inst.ixacb	changed
@@ -3402,17 +3402,17 @@ lib.dataix.inst.ixa1cixa2cixa3cixa4cixa5eqgtixa1ca2ca3ca4ca5	19.1	instance (Ix a
 lib.dataix.inst.ixa1cixa2cixa3cixa4eqgtixa1ca2ca3ca4	19.1	instance (Ix a1, Ix a2, Ix a3, Ix a4) => Ix (a1, a2, a3, a4) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataix.inst.ixa1cixa2cixa3eqgtixa1ca2ca3	19.1	instance (Ix a1, Ix a2, Ix a3) => Ix (a1, a2, a3) exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataix.inst.ixgeneralcategory	19.1	instance Ix GeneralCategory exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.dataix.inst.ixint16	19.1	instance Ix Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataix.inst.ixint32	19.1	instance Ix Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataix.inst.ixint64	19.1	instance Ix Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataix.inst.ixint8	19.1	instance Ix Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.dataix.inst.ixint16	19.1	instance Ix Int16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataix.inst.ixint32	19.1	instance Ix Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataix.inst.ixint64	19.1	instance Ix Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataix.inst.ixint8	19.1	instance Ix Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataix.inst.ixiomode	19.1	instance Ix IOMode exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataix.inst.ixseekmode	19.1	instance Ix SeekMode exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
-lib.dataix.inst.ixword	19.1	instance Ix Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataix.inst.ixword16	19.1	instance Ix Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataix.inst.ixword32	19.1	instance Ix Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataix.inst.ixword64	19.1	instance Ix Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataix.inst.ixword8	19.1	instance Ix Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.dataix.inst.ixword	19.1	instance Ix Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataix.inst.ixword16	19.1	instance Ix Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataix.inst.ixword32	19.1	instance Ix Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataix.inst.ixword64	19.1	instance Ix Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataix.inst.ixword8	19.1	instance Ix Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.r.dataix.derive.constituent	19.2	A constituent must be an instance of Ix	static	reject	rename Ix -> Data.Ix; 2010 prose	hand	Supported			lib.r.ix.derive.constituent	changed
 lib.r.dataix.derive.index	19.2	For a single constructor, index is as shown for tuples	library	run	rename Ix -> Data.Ix; 2010 prose	hand	Supported			lib.r.ix.derive.index	changed
 lib.r.dataix.derive.inrange	19.2	For a single constructor, inRange is as shown for tuples	library	run	rename Ix -> Data.Ix; 2010 prose	hand	Supported			lib.r.ix.derive.inrange	changed
@@ -3764,79 +3764,79 @@ lib.dataratio.spec.show	22.1	22.1's Show (Ratio a) instance lacks an opening par
 lib.dataratio.percent	22.1	% has its Report type and its Report definition's meaning	library	run	rename Ratio -> Data.Ratio; code kept; 98's lang/lib.ratio.percent_literal is not carried by the generator (it names lib.r.ratio.approx.interval, which Haskell 2010 changes beyond a rename (lib.r.dataratio.approx.interval))	generated	Supported			lib.ratio.percent	changed
 lib.dataratio.ratprec.def	22.1	ratPrec (no signature in the Report) has its Report definition's meaning	library	run	rename Ratio -> Data.Ratio; internal definition of the chapter's Specification code, kept; 98's lang/lib.ratio.percent_literal is not carried by the generator (it names lib.r.ratio.approx.interval, which Haskell 2010 changes beyond a rename (lib.r.dataratio.approx.interval))	generated	Supported			lib.ratio.ratprec.def	changed
 lib.dataratio.reduce.def	22.1	reduce (no signature in the Report) has its Report definition's meaning	library	run	rename Ratio -> Data.Ratio; internal definition of the chapter's Specification code, kept; 98's lang/lib.ratio.percent_literal is not carried by the generator (it names lib.r.ratio.approx.interval, which Haskell 2010 changes beyond a rename (lib.r.dataratio.approx.interval))	generated	Supported			lib.ratio.reduce.def	changed
-lib.dataword.export.word	23	module Data.Word exports Word	module	accept	export with no 98 row	generated	Planned			-	new
-lib.dataword.export.word16	23	module Data.Word exports Word16	module	accept	export with no 98 row	generated	Planned			-	new
-lib.dataword.export.word8	23	module Data.Word exports Word8	module	accept	export with no 98 row	generated	Planned			-	new
-lib.dataword.data.word	23.1	data Word is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.data.word16	23.1	data Word16 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.data.word32	23.1	data Word32 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.data.word64	23.1	data Word64 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.data.word8	23.1	data Word8 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.export.word32	23.1	module Data.Word exports Word32	module	accept	export with no 98 row	generated	Planned			-	new
-lib.dataword.export.word64	23.1	module Data.Word exports Word64	module	accept	export with no 98 row	generated	Planned			-	new
-lib.dataword.inst.bitsword	23.1	instance Bits Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.bitsword16	23.1	instance Bits Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.bitsword32	23.1	instance Bits Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.bitsword64	23.1	instance Bits Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.bitsword8	23.1	instance Bits Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.boundedword	23.1	instance Bounded Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.boundedword16	23.1	instance Bounded Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.boundedword32	23.1	instance Bounded Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.boundedword64	23.1	instance Bounded Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.boundedword8	23.1	instance Bounded Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.enumword	23.1	instance Enum Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.enumword16	23.1	instance Enum Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.enumword32	23.1	instance Enum Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.enumword64	23.1	instance Enum Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.enumword8	23.1	instance Enum Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.eqword	23.1	instance Eq Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.eqword16	23.1	instance Eq Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.eqword32	23.1	instance Eq Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.eqword64	23.1	instance Eq Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.eqword8	23.1	instance Eq Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.integralword	23.1	instance Integral Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.integralword16	23.1	instance Integral Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.integralword32	23.1	instance Integral Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.integralword64	23.1	instance Integral Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.integralword8	23.1	instance Integral Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.ixword	23.1	instance Ix Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.ixword16	23.1	instance Ix Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.ixword32	23.1	instance Ix Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.ixword64	23.1	instance Ix Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.ixword8	23.1	instance Ix Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.numword	23.1	instance Num Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.numword16	23.1	instance Num Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.numword32	23.1	instance Num Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.numword64	23.1	instance Num Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.numword8	23.1	instance Num Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.ordword	23.1	instance Ord Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.ordword16	23.1	instance Ord Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.ordword32	23.1	instance Ord Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.ordword64	23.1	instance Ord Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.ordword8	23.1	instance Ord Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.readword	23.1	instance Read Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.readword16	23.1	instance Read Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.readword32	23.1	instance Read Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.readword64	23.1	instance Read Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.readword8	23.1	instance Read Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.realword	23.1	instance Real Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.realword16	23.1	instance Real Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.realword32	23.1	instance Real Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.realword64	23.1	instance Real Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.realword8	23.1	instance Real Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.showword	23.1	instance Show Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.showword16	23.1	instance Show Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.showword32	23.1	instance Show Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.showword64	23.1	instance Show Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.inst.showword8	23.1	instance Show Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
+lib.dataword.export.word	23	module Data.Word exports Word	module	accept	export with no 98 row	generated	Supported			-	new
+lib.dataword.export.word16	23	module Data.Word exports Word16	module	accept	export with no 98 row	generated	Supported			-	new
+lib.dataword.export.word8	23	module Data.Word exports Word8	module	accept	export with no 98 row	generated	Supported			-	new
+lib.dataword.data.word	23.1	data Word is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.data.word16	23.1	data Word16 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.data.word32	23.1	data Word32 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.data.word64	23.1	data Word64 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.data.word8	23.1	data Word8 is declared as the Report gives it	library	accept	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.export.word32	23.1	module Data.Word exports Word32	module	accept	export with no 98 row	generated	Supported			-	new
+lib.dataword.export.word64	23.1	module Data.Word exports Word64	module	accept	export with no 98 row	generated	Supported			-	new
+lib.dataword.inst.bitsword	23.1	instance Bits Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.bitsword16	23.1	instance Bits Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.bitsword32	23.1	instance Bits Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.bitsword64	23.1	instance Bits Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.bitsword8	23.1	instance Bits Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.boundedword	23.1	instance Bounded Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.boundedword16	23.1	instance Bounded Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.boundedword32	23.1	instance Bounded Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.boundedword64	23.1	instance Bounded Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.boundedword8	23.1	instance Bounded Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.enumword	23.1	instance Enum Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.enumword16	23.1	instance Enum Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.enumword32	23.1	instance Enum Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.enumword64	23.1	instance Enum Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.enumword8	23.1	instance Enum Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.eqword	23.1	instance Eq Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.eqword16	23.1	instance Eq Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.eqword32	23.1	instance Eq Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.eqword64	23.1	instance Eq Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.eqword8	23.1	instance Eq Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.integralword	23.1	instance Integral Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.integralword16	23.1	instance Integral Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.integralword32	23.1	instance Integral Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.integralword64	23.1	instance Integral Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.integralword8	23.1	instance Integral Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.ixword	23.1	instance Ix Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.ixword16	23.1	instance Ix Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.ixword32	23.1	instance Ix Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.ixword64	23.1	instance Ix Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.ixword8	23.1	instance Ix Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.numword	23.1	instance Num Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.numword16	23.1	instance Num Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.numword32	23.1	instance Num Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.numword64	23.1	instance Num Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.numword8	23.1	instance Num Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.ordword	23.1	instance Ord Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.ordword16	23.1	instance Ord Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.ordword32	23.1	instance Ord Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.ordword64	23.1	instance Ord Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.ordword8	23.1	instance Ord Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.readword	23.1	instance Read Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.readword16	23.1	instance Read Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.readword32	23.1	instance Read Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.readword64	23.1	instance Read Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.readword8	23.1	instance Read Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.realword	23.1	instance Real Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.realword16	23.1	instance Real Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.realword32	23.1	instance Real Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.realword64	23.1	instance Real Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.realword8	23.1	instance Real Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.showword	23.1	instance Show Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.showword16	23.1	instance Show Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.showword32	23.1	instance Show Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.showword64	23.1	instance Show Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
+lib.dataword.inst.showword8	23.1	instance Show Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Supported			-	new
 lib.dataword.inst.storableword	23.1	instance Storable Word exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataword.inst.storableword16	23.1	instance Storable Word16 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataword.inst.storableword32	23.1	instance Storable Word32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataword.inst.storableword64	23.1	instance Storable Word64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataword.inst.storableword8	23.1	instance Storable Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataword.modulo	23.1	Word, Word8-Word64: all arithmetic is performed modulo 2^n	library	run	T10:13781	hand	Planned			-	new
-lib.dataword.shift.wide	23.1	Shifts by the width or more give 0	library	run		hand	Planned			-	new
-lib.dataword.size	23.1	Word is an unsigned integral type with the same size as Int	library	run	readings2010.md (Word and rhc's Int)	hand	Planned	N6		-	new
+lib.dataword.modulo	23.1	Word, Word8-Word64: all arithmetic is performed modulo 2^n	library	run	T10:13781	hand	Supported			-	new
+lib.dataword.shift.wide	23.1	Shifts by the width or more give 0	library	run		hand	Supported			-	new
+lib.dataword.size	23.1	Word is an unsigned integral type with the same size as Int	library	run	readings2010.md (Word and rhc's Int)	hand	Supported	N6		-	new
 lib.foreign.reexport	24	Foreign re-exports Data.Bits, Data.Int, Data.Word, Foreign.Ptr, Foreign.ForeignPtr, Foreign.StablePtr, Foreign.Storable and Foreign.Marshal	module	accept		hand	Planned			-	new
 lib.foreigncerror.export.errnotoioerror	26	module Foreign.C.Error exports errnoToIOError	module	accept	export with no 98 row	generated	Planned			-	new
 lib.foreigncerror.export.throwerrno	26	module Foreign.C.Error exports throwErrno	module	accept	export with no 98 row	generated	Planned			-	new

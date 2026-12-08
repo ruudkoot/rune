@@ -1396,7 +1396,10 @@ M14 and M16 or with the reason in their `how` (rows E1 took from 98's text that 
 that no 2010 program can see without `system`, and three of no test with a reading, which no program may name);
 the generator's programs, 43 written by hand and the programs of `tests/hs` that those rows share run with them,
 about 3,000 s of CPU in all, about 1,300 s of it in `make check`. It reads N7 onto `lib.r.datachar.isspace` and
-`lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave no reading.
+`lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave no reading. M14a's
+commit after its merge takes the 178 rows of `Data.Bits`, `Data.Int` and `Data.Word` (chapters 15, 18 and 23, and
+19's of `Ix` at their types) out of `Planned` with its 11 programs, 61 jobs, about 64 s of CPU in `make check`'s
+tiers and 102 s nightly.
 
 **Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
 clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
