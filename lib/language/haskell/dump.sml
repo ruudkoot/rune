@@ -22,6 +22,11 @@ struct
   fun opt (label, f, x) = case x of NONE => () | SOME y => line (A.noAnn, label, fn () => f y)
 
   fun nameText (A.Name (_, q)) = A.nameText q
+
+  fun overlapText A.Overlappable = "{-# OVERLAPPABLE #-}"
+    | overlapText A.Overlapping = "{-# OVERLAPPING #-}"
+    | overlapText A.Overlaps = "{-# OVERLAPS #-}"
+    | overlapText A.Incoherent = "{-# INCOHERENT #-}"
   fun name label (n as A.Name (a, _)) = leafLine (a, label ^ " " ^ nameText n)
 
   fun litText l =
@@ -159,10 +164,14 @@ struct
         line (a, "DData " ^ simple (c, vs), fn () => (context cx; List.app constr cs; deriving d))
     | A.DNewtype (cx, c, vs, k, d) =>
         line (a, "DNewtype " ^ simple (c, vs), fn () => (context cx; constr k; deriving d))
-    | A.DClass (cx, c, v, b) =>
-        line (a, "DClass " ^ simple (c, [v]), fn () => (context cx; opt ("where", fn ds => List.app decl ds, b)))
-    | A.DInstance (cx, c, t, b) =>
-        line (a, "DInstance " ^ nameText c, fn () => (context cx; ty t; opt ("where", fn ds => List.app decl ds, b)))
+    | A.DClass (cx, c, (vs, fds), b) =>
+        line (a, "DClass " ^ simple (c, vs) ^
+                 String.concat (List.map (fn A.FunDep (l, r) => " | " ^ String.concatWith " " (List.map nameText l) ^ " -> " ^
+                                                                 String.concatWith " " (List.map nameText r)) fds),
+              fn () => (context cx; opt ("where", fn ds => List.app decl ds, b)))
+    | A.DInstance (ov, cx, c, ts, b) =>
+        line (a, "DInstance " ^ (case ov of SOME x => overlapText x ^ " " | NONE => "") ^ nameText c,
+              fn () => (context cx; List.app ty ts; opt ("where", fn ds => List.app decl ds, b)))
     | A.DDefault ts => line (a, "DDefault", fn () => List.app ty ts)
     | A.DDeriving (st, cx, c, t) => line (a, "DDeriving" ^ strategyText st ^ " " ^ nameText c, fn () => (context cx; ty t))
 

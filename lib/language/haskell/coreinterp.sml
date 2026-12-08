@@ -268,6 +268,7 @@ struct
         | ("arr_set", [a, i, x, _]) => (Array.update (arrOf a, int i, x); Return world)
         | ("arr_read", [a, i, _]) => Return (VUTuple (Vector.fromList [cell world, Array.sub (arrOf a, int i)]))
         | ("arr_size", [a]) => Return (VInt (Array.length (arrOf a)))
+        | ("con_tag", [x]) => (case value x of VCon (t, _) => Return (VInt t) | _ => stuck "con_tag of what is no constructor's")
 
         | ("exn_pattern", _) => Return (exn ("PatternMatchFail", str (one args)))
         | ("exn_kind", _) => (case exnOf (one args) of VExn (k, _, _) => Return (VInt k) | _ => stuck "exn_kind")
@@ -379,6 +380,10 @@ struct
                      | (_, m) => m)
                    CoreMap.empty (builtinData @ program)
       fun tagOf c = case CoreMap.find (tags, c) of SOME t => t | NONE => stuck ("no constructor " ^ c)
+      (* each data type's number of constructors, by name: tag_con's table *)
+      val counts =
+        List.foldl (fn (Data (t, _, cons), m) => CoreMap.insert (m, t, length cons) | (_, m) => m)
+                   CoreMap.empty (builtinData @ program)
       fun lookup (env, x) = case CoreMap.find (env, x) of SOME c => c | NONE => stuck ("the variable " ^ x ^ " is not bound")
       fun litValue l =
         case l of
@@ -473,6 +478,17 @@ struct
                  | Case (scrut, b, alts) => loop (Eval (scrut, env), Alts (b, alts, env) :: stack, depth + 1, steps)
                  | Con (c, _, atoms) =>
                      loop (Return (VCon (tagOf c, Vector.fromList (List.map (atomCell env) atoms))), stack, depth, steps)
+                 | Prim ("tag_con", [t], [a]) =>
+                     let
+                       val n = int (atomCell env a)
+                       val count = case spine t of (TCon c, _) => CoreMap.find (counts, c) | _ => NONE
+                     in
+                       case count of
+                         SOME k =>
+                           if n >= 0 andalso n < k then loop (Return (VCon (n, Vector.fromList [])), stack, depth, steps)
+                           else stuck ("tag_con of " ^ Int.toString n ^ ", no tag of " ^ CoreText.showTy t)
+                       | NONE => stuck ("tag_con at " ^ CoreText.showTy t ^ ", which is no data type")
+                     end
                  | Prim (p, _, atoms) =>
                      let
                        val used = ref steps

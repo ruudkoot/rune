@@ -827,7 +827,15 @@ configurations of the rhc that made it alone. `bin/rhc --whole` reads and
 checks the library too, the reference, as does any option that changes the
 library's reading. The jobs `hs/snapshot/*` hold the two to printing alike:
 `layer` that `bin/rhc.layer` holds the units of this rhc and no other's,
-newer than every file of `share/rhc`; `accept/K-of-4`, `errors/K-of-4` and
+newer than every file of `share/rhc`; `languages` that it holds every
+language's library (the roadmap's D1 and M6): of each, a `Main` of its
+language importing every module it lists (`--library-modules`), checked
+with no store, takes every unit of its library from the snapshot and names
+no other library's (`--show-units`), and a program of both languages,
+compiled under 98, 2010, 98 and 2010 with a store of its own, takes its
+library's units each time and every unit and the link the second time
+round, each language's configuration kept beside the other's (E13);
+`accept/K-of-4`, `errors/K-of-4` and
 `lang/K-of-8` every program of the directory checked both ways at
 `--lint=2`, with its `.cargs`, to the same standard output, standard error
 and status, so that HsLint replays each way the records of the modules the
@@ -921,7 +929,11 @@ superclass is right. `faults` holds each rule to refusing its fault, as
 with its records, its Core and its own expected dump, is accepted, and with
 `RHC_HSLINT_FAULT=RULE`, which reads the first claim, record or Core type
 RULE checks corrupted, refused with `[RULE]`, against the snapshot, with
-`--whole` and in units with a store (`--units`, one of its own each time).
+`--whole` and in units with a store (`--units`, one of its own each time);
+and `tests/hs/hslint/mptc.hs` and `flexdict.hs` the same with the faults
+of the rules whose paths of classes of several parameters and of instances
+found by matching they reach first, `dict super` and `super`, and `dict
+inst` (the haskell2010 roadmap's M22).
 Against the snapshot, and in units, each unit made at level 2 is checked
 after the parts of the units before it, HsLint inferring the unit's own
 modules alone and replaying only their records; the library's parts come
@@ -992,10 +1004,10 @@ White_Space, so true of U+0085, U+2028 and U+2029 (D26), and `toTitle`
 against `toUpper` where they differ, on the VM alone at `-O2`, about a
 minute and so in `check` but not `quick`, as Core's interpreter takes too
 long over 1,114,112 code points; and `ix`,
-Ix at a 15-tuple: each read by the driver in units with no store, as a 2010
-program reads its library until the snapshot holds it (the roadmap's M6);
+Ix at a 15-tuple: each read by the driver in units with no store, the
+library's units taken from the snapshot (the roadmap's M6);
 `hidden`, `PreludeList`, `PreludeText` and `PreludeIO` refused as 98's are;
-and `hello`, G1's check, pending until the roadmap's M6 and M8: its program,
+and `hello`, G1's check, pending until the roadmap's M8: its program,
 a pattern guard, on Core's interpreter with every unit of the library taken
 from the snapshot, compiled at `RUNE_LINT=2` on `bin/runevm` and
 `bin/runevm-stack`, and refused under `--language=haskell98` at the
@@ -1256,7 +1268,8 @@ it was made from by `OLD=haskell2010`.
 `hs-standing/@prepare` copies each side, its VM, `rhc.rbc` and library,
 into `OUT/old` and `OUT/new` (`OUT` is `RUNE_HS_STANDING_OUT`, or
 `hs-standing` in the run's directory), and makes each its snapshot there as
-make makes `bin/rhc.layer`, from the modules its rhc lists (`--library-modules`), or, for an rhc before the
+make makes Haskell 98's half of `bin/rhc.layer` (the check is 98's: the 2010
+library's half is not compared), from the modules its rhc lists (`--library-modules`), or, for an rhc before the
 roadmap's M4, its own Makefile names. Each
 side's rhc then runs as `bin/rhc` runs it, cold (`RHC_STORE` empty), at
 `RUNE_LINT=2`, from this tree's root, on this tree's programs. An item is
@@ -1281,14 +1294,20 @@ A difference fails its job unless a line of the file `EXPECT`
     DECISION | ITEM-GLOB | PARTS | reason
 
 DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`, `D13a`,
-`D21`, `D22`, `D26`, `D29`, and `M18` for the two checker defects of the
-owner's answer 2), ITEM-GLOB a glob of *Expectations* over the items, and
-PARTS those the line lets move, by commas, or `*`. Each decision may move
-only its own parts at all: D11 `stderr` alone, its hint line, never a
+`D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `M18` for the two checker
+defects of the owner's answer 2, and `M31a` for the merge of master that
+moved rhc's bytecode), ITEM-GLOB a glob of *Expectations* over the items,
+and PARTS those the line lets move, by commas, or `*`. Each decision may
+move only its own parts at all: D11 `stderr` alone, its hint line, never a
 verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
-`fingerprint` alone, their primitives; a line that asks more is refused, and
-a decision not in the list is refused too, since a move no decision names
-is the owner's. So the D11 change of M5 runs with a file of one line,
+`fingerprint` alone, their primitives; D42 `bytes` and `entries`, rhc's
+code and its library's snapshot, by its parts (a) to (c) and (e), a `Bool`
+case of a default alone made its alternative once; D43 `status`, `stderr`
+and `bytes`, main's type before Rule 2; D44 `status`, `stderr` and
+`bytes`, a cast through a boxed newtype, whose programs 98's lint refused
+before; a line that asks more is refused, and a decision not in the list
+is refused too, since a move no decision names is the owner's. So the D11
+change of M5 runs with a file of one line,
 
     D11 | errors/* | stderr | the hint line in 98's refusals
 
@@ -1359,23 +1378,22 @@ faults do, and those of a table beside 98's: a delta of no kind, a row from no r
 missing lines of `unshared.tsv`.
 
 The suites: `hs2010/...` compiles, runs and checks the programs of `tests/hs2010` with `bin/rhc
---language=haskell2010` in the tiers of 98's, but for three jobs of a program of `tests/hs2010/lang`, nightly until
-M6's snapshot: its stack compile, the way `test` that runs it, and its check (`--typecheck-only`), since each compile
-reads the 2010 library (5.3 s of CPU a program at M13b, where 98's D56 set its three ways for programs under 1 s) and
-the register compile checks the program too. `hs2010/shared/...` runs the programs of `tests/hs` the table shares,
-under the same flag, to the same siblings, their checks (`--typecheck-only`) in `make check` and their compiles and
-runs nightly, since `make check` runs them in 98 mode (D41). Every job of both is listed and pending until `bin/rhc
---language=haskell2010 --typecheck-only` accepts a Main of `main` alone, which it does once the roadmap's M10 and M12
-give it a 2010 Prelude (M4 gave it the flag; the probe's answer is kept in `tests/out/hs2010-probe` while
-`bin/rhc.rbc` and `share/rhc/haskell2010` are as they were), and then while every row it names is `Planned` in the
-2010 table, as every row is until its program has run under 2010. M13b takes the rows of the chapters of the library
-that 2010 continues or adds (the Prelude's 9, and 13, 14, 16, 17, 19 to 22 and 38 to 42) out of `Planned`: 1,551 are
-`Supported`, and 59 stay `Planned`, for M14 and M16 or with the reason in their `how` (rows E1 took from 98's text
-that 2010 does not have, buffering that no 2010 program can see without `system`, and three of no test with a
-reading, which no program may name); the generator's programs, 43 written by hand and the programs of `tests/hs`
-that those rows share run with them, about 3,000 s of CPU in all, about 1,300 s of it in `make check`. It reads N7 onto
-`lib.r.datachar.isspace` and `lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave
-no reading.
+--language=haskell2010` in the tiers of 98's, its library's units taken from the snapshot as 98's are (the
+roadmap's M6: a compile 2.5 s of CPU a program and a check 0.5 s, where reading the 2010 library had cost 5.3 s a
+compile and kept the stack compile, the way `test` and the check nightly from M13b to M6). `hs2010/shared/...`
+runs the programs of `tests/hs` the table shares, under the same flag, to the same siblings, their checks
+(`--typecheck-only`) in `make check` and their compiles and runs nightly, since `make check` runs them in 98 mode
+(D41). Every job of both is listed and pending until `bin/rhc --language=haskell2010 --typecheck-only` accepts a
+Main of `main` alone, which it does once the roadmap's M10 and M12 give it a 2010 Prelude (M4 gave it the flag;
+the probe's answer is kept in `tests/out/hs2010-probe` while `bin/rhc.rbc` and `share/rhc/haskell2010` are as they
+were), and then while every row it names is `Planned` in the 2010 table, as every row is until its program has
+run under 2010. M13b takes the rows of the chapters of the library that 2010 continues or adds (the Prelude's 9,
+and 13, 14, 16, 17, 19 to 22 and 38 to 42) out of `Planned`: 1,551 are `Supported`, and 59 stay `Planned`, for
+M14 and M16 or with the reason in their `how` (rows E1 took from 98's text that 2010 does not have, buffering
+that no 2010 program can see without `system`, and three of no test with a reading, which no program may name);
+the generator's programs, 43 written by hand and the programs of `tests/hs` that those rows share run with them,
+about 3,000 s of CPU in all, about 1,300 s of it in `make check`. It reads N7 onto `lib.r.datachar.isspace` and
+`lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave no reading.
 
 **The generator** (`tools/generate/hs2010.sml`; `bin/rune-generate hs2010-programs --out DIR [--root ROOT]`). A 98
 program that imports a module of 98's library, or names a row that 2010 keeps under a renamed module (812 of the
@@ -1539,7 +1557,14 @@ the other takes compiles that other, which takes it from there; and without
 it again the other's first entry is taken. `hs/units/abi` holds an
 interface's ABI facts (H9): a newtype its unit makes a box, which a unit
 that gives it all its arguments takes as a box too, and a value of one unit
-named as a constructor of another, taken as the value. `hs/units/warm-whole`
+named as a constructor of another, taken as the value. `hs/units/main-poly`
+compiles Mains whose main's type has `IO t` as an instance (5), a unit at
+a time into a store of its own, again with Main taken from it, and whole,
+each program as GHC runs it: main `undefined` with no signature, of type
+`forall a. a`, and of type `m ()`, each failing as `undefined` does; and
+main with a context, a class's instance at IO that prints, and a `Num`
+defaulted; and `main = return 1` with no signature, at IO by main's type
+before Rule 2 defaults its `Num` (D43, R160). `hs/units/warm-whole`
 is `hs/units/warm` with `--link=whole`, the roadmap's C (*rhc's units* in
 [units.md](units.md)): each unit is checked or taken, its Core kept, and the
 link joins the units' Core, keeps what `main` reaches and compiles it whole
@@ -1689,11 +1714,24 @@ with a module of 2010; one cycle whose modules differ on RelaxedPolyRec,
 only the 98 module's bindings refused; a literate file's pragma, and one in
 its commentary; an unknown name in a module of 2010, at the name, and in
 one of 98, unread; the header's shapes; dotted imports by edition and
-by `--dotted-names`; and the names of GHC's of the haskell2010 roadmap's
+by `--dotted-names`; the names of GHC's of the haskell2010 roadmap's
 M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
 of 98, each on by `-X` and off by the header after it, one on and off by
 `-X`, NoTraditionalRecordSyntax and NoDatatypeContexts by pragma, and
-TraditionalRecordSyntax off and on again by `-X`. `hs/language/edits/PROGRAM` is E13's edit test:
+TraditionalRecordSyntax off and on again by `-X`; M22's extensions of
+classes, each with a program it accepts, at GHC's output, and one refused
+without it: a class of two parameters used from another module through
+the store, instances at any types, an instance at a synonym, overlapping
+instances by pragma and by `-XOverlappingInstances`, a use two instances
+match refused, a context past the Paterson conditions and a method's
+context on its class's variable; and M23's functional dependencies: mtl's
+classes, MonadRWS and the lifting instances among them, and E12's
+Collection, at GHC's output, a class with dependencies used from another
+module through the store, an instance's context with a variable its
+dependencies determine, and each condition refused by name (the name off,
+coverage, GHC's `Mul`, a dependency not full, overlap, consistency,
+improvement from a given, and `cls.inst.ctx.vars`'s program).
+`hs/language/edits/PROGRAM` is E13's edit test:
 ten programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at
@@ -1702,7 +1740,24 @@ warm compile makes are those the step names, the edited module's and no
 importer whose reads give what they gave; and the library's units are
 taken from the snapshot at every step. Two spellings of one set share a
 unit, and a feature turned on against a store made with it off is refused
-as without the store.
+as without the store. `hs/language/names` gives each of GHC 9.14.1's 148
+names of `tests/hs/language/names.tsv`, and the `No` form of each
+extension, as `-X` to `bin/rhc --dump-ast` of a module of 2010: what is
+supported or inert is taken, with its canonical name on (a supported `No`
+form's off), what is not supported is refused so, and a name of no row as
+unknown. `hs/language/resolution` compiles HsLanguage alone with
+`tests/hs/language/resolution.sml` on lib/test/unit and holds its
+resolution, GHC's replay of names over an edition's, to E13's 18 captures
+of GHC 9.4.7's `:show language` (the modifiers a command line shows against
+the edition it names, implications and a later `No` among them), and to E5's
+76 probes of resolution alone, each a file of `tests/hs/language/probes`
+whose header HsHeader reads after the probe's flags: the edition and the
+names of E13's 25 that GHC turned on. The cases
+`hint98-*` and `hint2010-*` hold D11's hints, a line after the refusal,
+naming `-X` or the edition in a module of 98. `hs/language/prints/NAME` compiles each module of
+`tests/hs/language/prints`, whose language its pragmas give, and its
+`--print` and `--print-layout`, to the same bytes, at level 2: the
+printers keep the header's pragmas (D6).
 
 ## The foreign function interface
 
@@ -2020,16 +2075,22 @@ haskell`) are compiled by rhc, with its library's snapshot, and counted
 by its own `--pass-stats=count` ([rhc.md](rhc.md)), on the paths `O1` and
 `O2`, at 500 and 2,000; `hs-fn` and `hs-case` on `O2` at 5,000 and 20,000
 ([plans/performance/big-adts.md](plans/performance/big-adts.md), M11, and
-the haskell2010 roadmap's M31). On `O1` every stage is held, rhc's front
-end's from the first (`startup`, which reads, checks and derives;
-`desugar`; CoreLint's check; `coretomid`) and those it shares with rune
-from Mid on; on `O2` the shared stages alone, since the front end's Core
-passes there (the Core simplifier's merge of the cases a match leaves, and
-`core-cheap`) still grow faster than linearly. On `O2`, `hs-fn` and
-`hs-case` at 20,000 are past rhc's own Core simplifier's cap on inlining
-(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`), so the
-shared Simplify grows by 9.6, listed until the haskell2010 campaign takes
-the cap's term out. Their smoke compiles each at 50, and runs it.
+the haskell2010 roadmap's M31). Every stage is held, rhc's front end's
+from the first (`startup`, which reads, checks and derives; `desugar`;
+CoreLint's check; on `O2` the Core passes and their checks; `coretomid`)
+and those it shares with rune from Mid on. On `O2` the Core simplifier
+merges the cases a match leaves from the innermost out, each told what the
+one below it holds, and floats the lets nested in a let's expression one
+by one, Sestoft's order passes over the clauses whose first column the
+tree has refuted at once, and `core-cheap` finds a constructor's strict
+fields in a map made once (M31).
+On `O2`, `hs-fn` and
+`hs-case` at 20,000 are past the 400 inlinings rhc's own Core simplifier
+allowed a declaration before the haskell2010 roadmap's D42, which made a
+declaration's budget grow with its size (`budget`,
+`lib/language/haskell/coresimplify_simp.sml`): the shared Simplify, which
+grew by 9.8 across the cap, grows by 3.7. Their smoke compiles each at 50,
+and runs it.
 
 `tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
 path, stage and the milestone of the roadmap that fixes it -- and, as the
@@ -2051,7 +2112,16 @@ and `args` at 70,001 at `-O0`: `fn`, whose nullary constructors' tags pass
 argument than an object's header tells apart, is refused once, where its
 datatype is declared, where the loaders would refuse the program
 ([plans/performance/big-adts.md](plans/performance/big-adts.md), defect 1
-and D10).
+and D10); and rhc's `args` at 65,537 (`--lang haskell`), whose
+constructor at position 65,536 has a field, more than rhc's tags of 16
+bits tell apart, is refused by rhc once, at that constructor (the
+haskell2010 roadmap's D42). `scale/hs-bools` holds rhc's bytecode linear
+in the `Bool`s a program evaluates and asks nothing of, each such case of
+which Core to Mid once made an `if` with the rest in both arms, nested
+k deep 2^k (D42 too): `rune-generate adt`'s `strict`, a constructor of k
+strict `Bool` fields built, and `seq`, a function that seqs k `Bool`
+arguments, compiled at 12 and 16 on `-O1` and `-O2` and run, may grow
+from 12 to 16 by 16/12 at most.
 
 A change that must leave what the compiler makes as it was -- each fix of
 the roadmap's milestones but those that change it on purpose -- holds it so

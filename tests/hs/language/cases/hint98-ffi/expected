@@ -1,0 +1,3 @@
+Main.hs:2:9: error: expected `=` or a guard in a declaration, found `import`
+hint: `ForeignFunctionInterface` would allow it: -XForeignFunctionInterface or -XHaskell2010 on the command line (a module of Haskell 98 reads no extension from its header)
+status 1

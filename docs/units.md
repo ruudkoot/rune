@@ -1211,9 +1211,12 @@ parsed only where its unit is made or its usages are asked, and the
 library's, whose unit keeps none, never once it is taken.
 
 **The snapshot** (D45's A, rulings 66 and 67). `make bin/rhc` compiles
-the library once into a store, `bin/rhc.layer`, from a Main that imports
-every module of it, at `RUNE_LINT=2`, and `bin/rhc` names it
-(`--snapshot`). Every check and compile of `bin/rhc FILE.hs`, with `-o`,
+each language's library once into one store, `bin/rhc.layer`, from a Main
+of that language that imports every module of it, at `RUNE_LINT=2`, and
+`bin/rhc` names it (`--snapshot`) whatever `--language` says: the library
+is in a unit's configuration, so Haskell 98's units and Haskell 2010's are
+configurations of their own, side by side (the haskell2010 roadmap's D1
+and M6). Every check and compile of `bin/rhc FILE.hs`, with `-o`,
 `--typecheck-only` or neither (a run on Core's interpreter), takes the
 library's units from it, read only, and reads, names, checks and desugars
 the program's own modules a unit at a time (`RhcDriver.front`), and keeps

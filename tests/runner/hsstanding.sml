@@ -215,9 +215,18 @@ struct
      ("D22", ["fingerprint"], "the int bit primitives in Rune, with D21's (M11)"),
      ("D26", allParts, "98 mode's lexer reads White_Space: U+0085, U+2028 and U+2029 separate tokens (M7)"),
      ("D29", ["fingerprint"], "Ptr's address primitives in Rune (M16)"),
+     ("D43", ["status", "stderr", "bytes"],
+      "main's type IO t taken before Rule 2's defaulting, GHC's order (M19): an unsigned main whose monad only that "
+      ^ "type fixes runs, and `main = 1` is refused for Num (IO t)"),
+     ("D44", ["status", "stderr", "bytes"],
+      "Core to Mid's cast through a boxed newtype chosen by the newtype at its head, in both modes (M33)"),
      ("M18", allParts, "the two checker defects fixed, their programs refused in 98 mode (the owner's answer 2)"),
      ("M31a", ["bytes", "fingerprint", "entries"],
-      "master merged, big-adts' shared Mid and back end with it: rhc's bytecode moves in both modes, its output and Core not")]
+      "master merged, big-adts' shared Mid and back end with it: rhc's bytecode moves in both modes, its output and Core not"),
+     ("D42", ["bytes", "entries"],
+      "rhc on big datatypes (M31c, M31d): (a) a run of constructor clauses one case at -O1, (b) an enumeration's "
+      ^ "derived Eq, Ord, Enum and Ix by its tags, (c) the inline cap by a declaration's size, (e) a Bool case of "
+      ^ "only a default its alternative once; rhc's code, Core and snapshot move, its output not")]
 
   type line = {decision : string, glob : string, parts : string list, reason : string, place : string}
   fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))

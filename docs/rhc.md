@@ -10,8 +10,10 @@ bytecode an SML program becomes, run by the same `bin/runevm`. How the parts
 fit is in [architecture.md](architecture.md), *rhc*; the plan it was built to
 is [plans/language/haskell98.md](plans/language/haskell98.md).
 
-`make dist` ships rhc (`lib/rhc/rhc.rbc`), its Haskell 98 library
-(`lib/rhc/haskell98`) and its precompiled snapshot (`lib/rhc/rhc.layer`)
+`make dist` ships rhc (`lib/rhc/rhc.rbc`), its libraries
+(`lib/rhc/haskell98`, `lib/rhc/haskell2010` and the runtime layer both
+take, `lib/rhc/runtime`) and its precompiled snapshot of both
+(`lib/rhc/rhc.layer`)
 in both the Linux and Windows distribution archives, with launchers (`rhc` on
 Linux, `rhc.cmd` on Windows). `make install` installs them too when
 `bin/rhc.rbc` has been built (`make rhc`).
@@ -30,9 +32,14 @@ bin/rhc --typecheck-only Main.hs   # check it, and run nothing
 A program is a file and the modules it imports. A module `M` is the file
 `M.hs`, or `M.lhs`, a literate file, beside the first file given; failing
 that, the library's module `M`. The first file's module is the program's,
-which must be `Main` and export `main`, of a type `IO t` (5). A cycle of
-modules is allowed and compiled as one unit (5.7 leaves it to the
-implementation; D30).
+which must be `Main` and export `main`, of a type `IO t` (5), or of one
+with an instance `IO t`, `forall a. a` or `Monad m => m ()`, which runs
+at that instance, its context's dictionaries made there, as GHC's does.
+That type is taken before Rule 2's defaulting (4.5.5), in GHC's order
+(D43; `tests/hs/readings.md`, R160), so `main = return ()` with no
+signature is at `IO ()`, and `main = return 1` too, its `Num` then
+defaulted. A cycle of modules is allowed and compiled as one unit (5.7
+leaves it to the implementation; D30).
 
 `bin/rhc` is a script that runs `bin/rhc.rbc` on `bin/runevm` and gives it
 `--share` (where the library is) and `--snapshot` (the library compiled
@@ -58,9 +65,13 @@ literal's list is made a cell at a time as it is read (D24).
 ## The snapshot, `--whole` and units
 
 A program's compile would spend most of its front end on the library: the
-Prelude's closure alone is fourteen modules. So `make bin/rhc` compiles the
-library once, from a `Main` that imports every module of it, into a store:
-the snapshot, `bin/rhc.layer`. Every check, run and
+Prelude's closure alone is fourteen modules. So `make bin/rhc` compiles each
+language's library once, from a `Main` of that language that imports every
+module of it (`--library-modules`), into one store: the snapshot,
+`bin/rhc.layer`. The library is in a unit's configuration, so the snapshot
+holds Haskell 98's and Haskell 2010's units side by side, and `bin/rhc`
+names it whatever `--language` says (the haskell2010 roadmap's D1 and M6;
+`hs/snapshot/languages` in [testing.md](testing.md)). Every check, run and
 compile of `bin/rhc` takes the library's units from it, read only, and
 reads, names, checks and desugars the program's own modules alone, a group
 of its module graph at a time, each from the interfaces of those before it;
@@ -151,6 +162,7 @@ How a unit is kept, what its usages hold and what its compile costs are in
 | `--dump-hslint` | the type HsLint's second inference gives each binding of the top level, and the defaults it chose; `--dump-hslint=library` the library's unsigned ones too |
 | `--dump-iface` | each module's interface: its items' text and fingerprints |
 | `--dump-usages` | what each unit reads of its imports |
+| `--dump-language` | each module of the program, its edition and the names of its language, a line each (*A module's language*) |
 | `--dump-after=STAGE` | what a stage makes: `read`, `desugar` (the program's Core), `coretomid` (Mid's text), `mid`, a pass on Mid, `lower`, `registers` or `stack`, or `all` |
 | `--pass-stats` | the time and size of every stage, and of every check at the end (`check corelint`: CoreLint on the program's Core, after `desugar`), on standard error |
 | `--pass-stats=count` | and the instructions each stage and check ran and the bytes it allocated, where the runtime counts them (`runevm` does), as rune's does |
@@ -239,9 +251,18 @@ took on standard error. `RHC_STORE` names the store a program's units are
 kept in, in place of `.rhc`; empty, none (above).
 
 **The Core simplifier.** At `-O0` and `-O1` the Core is the desugaring's,
-the Report's translation taken literally. At `-O2` five passes rewrite it
+the Report's translation taken literally but in one thing: a run of
+clauses whose first patterns are each another constructor applied to
+variables is one case, which forces what the clauses would (the
+haskell2010 roadmap's D42). At every level an enumeration's derived
+`Eq`, `Ord`, `Enum` and `Ix` go by its constructors' tags (Core's
+`con_tag` and `tag_con`), each method of one size whatever the number
+of constructors, as GHC derives them (D42 too). At `-O2`
+five passes rewrite it
 before Core to Mid (M23; [ir.md](ir.md), *Above Mid*): `core-simplify`
-(inlining, case of a known constructor, case of case, let floating, and
+(inlining, at most 400 bodies into a declaration in a round, or one for
+every four nodes it had when the simplifier first met it where that is
+more, D42; case of a known constructor, case of case, let floating, and
 literals folded, `fromInteger` and `fromRational` at a known type among
 them), `core-specialise` (an overloaded function copied at the dictionaries
 a call gives it, the instance's methods then selected), `core-eta`,
@@ -250,7 +271,9 @@ evaluated made a case, which makes no suspension: a comparison, `Double`
 arithmetic, never `Int` arithmetic, which may raise, nor a call; D51;
 `--no-cheap-eagerness` leaves it a let) and `core-simplify-2`. Each is a
 stage: `--dump-after` names it, `--pass-stats` times it, and the lint checks
-what it makes. Eta-expansion follows the pedantic rule by default: a binding
+what it makes. Each takes time about linear in a datatype's constructors
+and a match's clauses (the haskell2010 roadmap's M31; the scaling guard,
+[testing.md](testing.md)). Eta-expansion follows the pedantic rule by default: a binding
 gains a lambda only where its expression is a value already, so that no
 `seq` can tell. `--eta=ghc` takes GHC's default instead, through a `case`
 and the I/O state, which departs from the Report: `seq` of a partial
@@ -284,22 +307,40 @@ belongs to. It is resolved once, as GHC resolves a module's, from
 2. the command line's steps in order: `-XNAME` and `-XNoNAME`, and rhc's
    own options of the language, `--dotted-names`, `--names=` and
    `--cycle-default=`; `-XHaskell2010` names an edition;
-3. the module's header: the `LANGUAGE` pragmas before its first token, a
-   literate file's once unlit, in the order of the text, their keyword in
-   any case and their names as written.
+3. the module's header, the pragmas before its first token, a literate
+   file's once unlit, in the order of the text, their keyword in any case and
+   their names as written: a `LANGUAGE` pragma's names, and of
+   `OPTIONS_GHC` and `OPTIONS` the flags `-XNAME`, and `-cpp` as `CPP`.
 
 The last edition named is the base; the steps are replayed over its own
-set, the command line's first. In a module whose edition is Haskell 98 the
-header's names other than the editions are not read at all, as rhc read no
-pragma before (D6): only `-X` gives such a module a feature. In any other a
-name rhc does not know is an error at the name (12.3). Haskell 98's own set
-has n+k patterns; Haskell 2010's has DoAndIfThenElse, EmptyDataDecls,
-ForeignFunctionInterface, HierarchicalModules, PatternGuards and
-RelaxedPolyRec, of which rhc so far reads HierarchicalModules and
-RelaxedPolyRec (a signature cuts a dependency, 4.5.1), and n+k patterns are
-off. The two settings of a cycle, `--names=greatest` and
-`--cycle-default=scc`, are features too, and a cycle's modules must agree
-on them.
+names, the command line's first, a name turned on at once with what GHC
+says it implies, one turned off leaving what it implied on (D5). In a module
+whose edition is Haskell 98 the header's names other than the editions are
+not read at all, as rhc read no pragma before (D6): only `-X` gives such a
+module a feature. Haskell 98's own set has n+k patterns; Haskell 2010's has
+DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface,
+HierarchicalModules, PatternGuards and RelaxedPolyRec, and a first line
+`#!` as GHC allows one (ShebangLine, rhc's own name), of which rhc so far
+reads HierarchicalModules and RelaxedPolyRec (a signature cuts a
+dependency, 4.5.1), and n+k patterns are off; both have the Report's rules
+that GHC names (ImplicitPrelude, MonomorphismRestriction, DatatypeContexts,
+TraditionalRecordSyntax, FieldSelectors, StarIsType). The two settings of a
+cycle, `--names=greatest` and `--cycle-default=scc`, are features too, and a
+cycle's modules must agree on them.
+
+The names are GHC 9.14.1's, a closed table (D4, D7;
+`tests/hs/language/names.tsv`): a name, or its `No` form, is supported, inert
+(accepted, setting nothing of its own: ParallelArrays, TypeInType,
+AutoDeriveTypeable, ImplicitStagePersistence, NoJavaScriptFFI, and
+NoRelaxedPolyRec, which leaves a module of 2010 its dependency analysis, as
+GHC does), or not supported, an error at the name, "which rhc does not
+support"; a name of no row is an error too, with the nearest names rhc knows
+(12.3). The editions GHC2021 and GHC2024 are refused wherever they are
+written (D5), and so is Safe; Trustworthy and Unsafe are markers rhc
+accepts, two unlike ones an error (C1). In a module whose edition is not
+Haskell 98 rhc warns of a name GHC deprecates, of a flag of `OPTIONS_GHC` or
+`OPTIONS` it does not read, and of a `LANGUAGE` pragma after the header,
+which it does not read; on the command line, of a deprecated `-X`.
 
 Of GHC's own names rhc reads the five of deriving that need nothing more
 of its classes (the haskell2010 roadmap's M21), each off in both editions
@@ -329,6 +370,50 @@ until `-X` or a header names it; the checker and HsLint each take them:
   its value, Read reading none); a declaration needs no name for it. rhc
   reads no such type before the roadmap's M7.
 
+Past the Reports, rhc reads GHC's names of the extensions of classes (the
+haskell2010 roadmap's M22), off in both editions:
+MultiParamTypeClasses, a class of several parameters, which turns on
+ConstrainedClassMethods, a method's context on its class's variables, as
+GHC's does; FlexibleInstances, an instance at any types, which turns on
+TypeSynonymInstances, an instance at a synonym; FlexibleContexts, an
+assertion on any types; UndecidableInstances, an instance's context past
+GHC's Paterson conditions, a chain of instances at most 200 long; and
+OverlappingInstances, every instance of the module overlapping and
+overlappable, beside the pragmas `OVERLAPPING`, `OVERLAPPABLE`, `OVERLAPS`
+and `INCOHERENT` after `instance`, which a module of Haskell 98 reads as
+comments. A class of several parameters, or one with an instance not of
+the Report's shape, has its instances found by matching, the most specific
+chosen as GHC chooses it; in a module under MultiParamTypeClasses,
+FlexibleInstances or FlexibleContexts a predicate no instance matches yet
+is kept while it has a type variable, and a binding's inferred context
+holds it. A class of one parameter keeps its bytes in an interface and a
+store, and a class without functional dependencies those M22 gave it.
+OverloadedStrings is not read: the roadmap's three points on it
+(`IsString`, which the 2010 library has not, and its defaulting) are open.
+
+FunctionalDependencies (M23), which turns on MultiParamTypeClasses, reads
+a class's dependencies, `class Collection c e | c -> e`. A predicate's
+determined types are found by unification from an instance whose
+determining types match its own, from the signature's context and from
+another predicate of the binding, superclasses included, again until
+nothing changes (improvement, Jones 2000, 6.2); a type is ambiguous only
+where its context names a variable its own do not determine (6.3), such a
+variable is generalised with them, and one the environment's determine is
+not (6.4). Improvement from a given, where the context with an instance
+or with itself would determine a type of the signature, is refused, as
+GHC refuses it (D34). An instance of a class with dependencies keeps the
+conditions of Sulzmann et al. 2007 (D35), each named where it is
+refused: the Coverage Condition of each dependency, those of one left side
+merged into one, which UndecidableInstances relaxes, for a dependency full
+once merged, to the Terminating Weak Coverage Condition, its determined
+types variables that the context's dependencies determine (so that
+`Add a b c => Add (S a) b (S c)` is refused, as GHC's looping `Mul` is);
+the Consistency and Bound Variable Conditions; GHC's Paterson conditions,
+which UndecidableInstances does not lift for it; and no overlap, which rhc
+does not support. Under FunctionalDependencies the context of an instance
+of a class without dependencies may name a variable its head does not,
+where the context's dependencies determine it from the head's.
+
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of
 Haskell 98's keeps its keys, two spellings of one set share a unit, and no
@@ -339,6 +424,12 @@ descriptor's, whatever the program's (`src/rhc/library.sml`): the
 descriptor names the library's modules of the roles the stages name (the
 Prelude, `Ratio`, `Ix` and the rest), its sources under `--share`, its
 hidden modules and the modules it offers.
+
+`--print` and `--print-layout` print the header's `LANGUAGE`, `OPTIONS_GHC`
+and `OPTIONS` pragmas as written before the module, so that a print keeps
+its language (D6), and `--dump-ast` begins with the module's language
+where it is not Haskell 98's own; `--dump-language` prints each module of
+the program, its edition and its names.
 
 Of GHC's names that need nothing of the checker (the haskell2010 roadmap's
 M19), rhc reads these, each off in both editions until `-X` or a header
@@ -410,9 +501,9 @@ Prelude, and the thirteen modules it may import, `Control.Monad`,
 `Data.Maybe`, `Data.Ratio`, `Numeric`, `System.Environment`, `System.Exit`,
 `System.IO` and `System.IO.Error`. `Data.Bits`, `Data.Int`, `Data.Word` and
 the names of `System.IO` and `System.IO.Error` that reach the operating
-system are that roadmap's M14, the `Foreign` modules its M16, and the
-snapshot of the 2010 library its M6: until then a 2010 program's library
-units are made where it is compiled, and kept in its store. Its
+system are that roadmap's M14, and the `Foreign` modules its M16. The
+snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
+program takes them as a 98 program takes 98's. Its
 `Data.Char` is Unicode's: `generalCategory` and the predicates over it, and
 `isSpace` Unicode's White_Space property (D26). It is laid out as 98's: the code
 the Report prints, the Prelude's four modules and `Data.Array`,
@@ -515,6 +606,35 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   `--dump-types` print them among their lines (`ERROR`, `LIBRARY-ERROR`).
 - A command line rhc does not take is `rhc: MESSAGE` and `rhc --help says
   what rhc takes`, status 1.
+- A refusal of a construct that a feature or an extension would allow is
+  followed by a hint line, `hint: ...`, in every module (the haskell2010
+  roadmap's D11): what would allow it, GHC's name, one, any of several or
+  all of several, which rhc does not support where it does not, and how to
+  turn it on: in a module of Haskell 2010 a `LANGUAGE` pragma or `-X`, in
+  one of Haskell 98 `-X` on the command line or `-XHaskell2010`, never a
+  pragma, which such a module's header does not read. The first line is
+  what it was; a hint is given only where rhc refuses already. rhc hints at
+  n+k patterns, pattern guards, `then` and `else` after a semicolon, a data
+  declaration with no constructors, `foreign import`, dotted module names
+  and 4.5.1's signatures (R21), and at tuple sections, `\case`, a pun in
+  a record's braces, a second branch of a comprehension, an existential's
+  `forall`, GADT syntax, record wildcards, deriving strategies, standalone
+  deriving, `via`, the classes only an extension derives, a deriving
+  strategy or a type of no constructor that needs another, a record or a
+  data type's context under NoTraditionalRecordSyntax or
+  NoDatatypeContexts, a `do` block or another expression as an argument
+  without parentheses, an import's `qualified` after its module, contexts
+  and instance heads of other forms, a class or an instance of several
+  parameters, functional dependencies, an instance at a synonym, a
+  method's context on its class's variables, and an instance's context
+  past the Paterson conditions or the Coverage Condition. Where Haskell
+  2010's first line already names what would allow it (M22's `, which
+  FlexibleContexts allows`), the hint says it again, with how to turn it
+  on.
+- A warning is a line `FILE:LINE:COL: warning: MESSAGE`, or `rhc: warning:
+  MESSAGE` of the command line, on standard error, before the errors; rhc
+  gives them of a module's header alone, in a module whose edition is not
+  Haskell 98 (*A module's language*).
 - A bug of rhc's, a check that refuses what the compile made, is `rhc: lint
   after STAGE: ...` (HsLint's with `[RULE]`), or `rhc: error: ...` from a
   compile in units, status 1. A program the checker accepts and HsLint
@@ -544,3 +664,7 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   `S(..)`; nor give chapter 21's I/O errors of a full device, a failed
   `hClose` and block buffering.
 - Read a dump against the snapshot or the store: the dumps read whole.
+- Take a constructor with fields past position 65,535 of its type: its
+  tag, its position among the type's constructors, is 16 bits in its
+  object, so rhc refuses it where it is declared (the haskell2010
+  roadmap's D42). A nullary constructor's tag may pass it.

@@ -69,11 +69,11 @@ struct
           "if false then fail (l, \"a word of the syntax where a name is wanted: \"",
           ["hs/core/text-keyword"]),
      one ("HD01", "deriving", "a derived instance's context leaves out its data type's own context (4.3.3)",
-          "infer.sml", "simplify (dataCtx @ List.concat", "simplify (List.concat",
+          "infer.sml", "val ctx = simplify (dataCtx @ List.concat", "val ctx = simplify (List.concat",
           ["hs/types/derive/module"]),
      one ("HD02", "deriving", "a derived instance's context too wide: each parameter's, not the fields' types' (10.1)",
-          "infer.sml", "reduce h {cls = cls, tys = [f]}) fields)",
-          "reduce h {cls = cls, tys = [f]}) (fields @ List.tabulate (vars, T.TGen)))",
+          "infer.sml", "else List.map (fn f => {cls = cls, tys = [f]}) fields",
+          "else List.map (fn f => {cls = cls, tys = [f]}) (fields @ List.tabulate (vars, T.TGen))",
           ["hs/types/derive/module"]),
      (* the roadmap's seeds for types and classes (M16), in F's checker, each
         seen by HsLint's second inference or its replay, as M16's done-when
@@ -104,9 +104,11 @@ struct
           ["hs/types/derive/module"]),
      (* D's seeds of M15 (rhc's desugaring, D34): each caught by
         tests/hs/desugar, the Report's translation run on the interpreter *)
-     one ("HM01", "desugaring", "a match's clauses tried last first: the Report's top-to-bottom order reversed (3.17.2, 4.4.3.1)",
-          "match.sml", "      case rows of\n        [] => raise Fail \"HsMatch: a match of no clause\"",
-          "      case List.rev rows of\n        [] => raise Fail \"HsMatch: a match of no clause\"",
+     one ("HM01", "desugaring",
+          "a match's clauses tried last first: the Report's top-to-bottom order reversed, in either order of matching (3.17.2, 4.4.3.1)",
+          "match.sml",
+          "      Report => report (env, occs, rows, failure)\n    | Sestoft => sestoft (env, occs, rows, failure)",
+          "      Report => report (env, occs, List.rev rows, failure)\n    | Sestoft => sestoft (env, occs, List.rev rows, failure)",
           ["hs/desugar/report/order", "hs/desugar/report/guards", "hs/desugar/report/patterns"]),
      one ("HM02", "desugaring", "~p made strict: an irrefutable pattern matched at once (3.17.2's 4, 3.17.3's rule (d))",
           "match.sml", "    | A.PLazy q =>\n        if lazy q then", "    | A.PLazy q =>\n        if true then",
@@ -280,8 +282,8 @@ struct
      (* a module's language (the haskell2010 roadmap's M4; tests/hs/language) *)
      one ("HG01", "language", "the 98 rule dropped: a module of Haskell 98 reads every name of its header, and refuses one " ^
                    "rhc does not know, which it must leave unread (the haskell2010 roadmap's D6)",
-          "language.sml", "val header = if e = Haskell98 then [] else List.foldl one [] names",
-          "val header = List.foldl one [] names", ["hs/language/cases/npk-98rule"]),
+          "language.sml", "if e = Haskell98 then ([], NONE, []) else List.foldl one ([], NONE, []) names",
+          "List.foldl one ([], NONE, []) names", ["hs/language/cases/npk-98rule"]),
      rhc ("HG02", "units", "a unit's key without its members' languages: a unit made under one setting is taken under " ^
                    "another of the same texts (the haskell2010 roadmap's D9)",
           "driver.sml", ", HsLanguage.key (#language f))", ", \"\")", ["hs/language/edits/p09-cmdline"])]

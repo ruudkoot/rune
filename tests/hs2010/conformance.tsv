@@ -1260,7 +1260,7 @@ prog.main.discard	5	The result of main, of type t, is discarded	dynamic	run	main
 prog.main.export	5	Module Main must export the value main	module	reject	module Main () where main = return (): refused	hand	Planned			prog.main.export	same
 prog.main.imported	5	main need only be exported by Main, so it may be imported and re-exported	module	accept	module Main (main) where import M (main); see readings.md, the text says export, not define	hand	Planned	R33		prog.main.imported	same
 prog.main.name	5	A program must contain a module called Main	module	reject	link a set of modules none of which is Main: refused	hand	Planned			prog.main.name	same
-prog.main.type	5	main must have type IO t for some type t	static	reject	main :: Int; main = 1: refused	hand	Planned			prog.main.type	same
+prog.main.type	5	main must have type IO t for some type t	static	reject	main :: Int; main = 1: refused	hand	Planned	R160		prog.main.type	same
 prog.main.type.any	5	The t of IO t is any type	static	accept	main :: IO Int; main = return 3	hand	Planned			prog.main.type.any	same
 prog.main.type.poly	5	A main of polymorphic type IO a instantiates to IO t	static	accept	main :: IO a; main = ioError (userError "x"); the exit status shows it ran	hand	Planned			prog.main.type.poly	same
 prog.main.value	5	The value of a program is main in Main; executing the program performs that computation	dynamic	run	output of a main that prints	hand	Planned			prog.main.value	same

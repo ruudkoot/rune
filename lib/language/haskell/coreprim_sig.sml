@@ -54,6 +54,11 @@ sig
      - on `Arr a`, an array of cells each holding a value, unforced, as
        `Ref a` does one: `arr_new`, `arr_set`, `arr_read`, `arr_get`,
        `arr_size`;
+     - on a data type, an enumeration's tags, by which rhc derives its Eq,
+       Ord, Enum and Ix (the haskell2010 roadmap's D42): `con_tag`, the
+       position of a value's constructor among its type's, from 0, Mid's
+       `tag`; and `tag_con`, the constructor at a position, of a type whose
+       constructors take no field, a table of them in Mid;
      - I/O: `print_str`, `print_err`, `exit`; the handles of files, 0 to 2
        standard input, output and error, `h_open`, `h_close`, `h_read`,
        `h_write`, `h_flush`, `h_error`; `interleave`, which defers an

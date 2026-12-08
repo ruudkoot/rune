@@ -818,16 +818,25 @@ bin/rhc.rbc: $(RUNE) rhc.build $(SOURCES_RHC) src/main/rhc-main.sml
 # and after each make holds the configurations of the rhc that made it
 # alone (--prune-store drops the others, file by file as the store's trim
 # drops what it drops).
-# The modules Main imports are those the library's descriptor lists
-# (src/rhc/library.sml, `rhc --library-modules`; the haskell2010 roadmap's
-# M4).
+# One snapshot holds every language's library (the haskell2010 roadmap's
+# D1 and M6): a Main for each, of its language, imports the modules its
+# library's descriptor lists (src/rhc/library.sml, `rhc --language=L
+# --library-modules`; that roadmap's M4), and the library is in a unit's
+# configuration, so that each language's units are configurations of
+# their own, both kept, and bin/rhc names the one snapshot whatever
+# --language says.
 RHC_SHARE := $(shell find share/rhc \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f -print 2>/dev/null)
+RHC_LANGUAGES := haskell98 haskell2010
 bin/rhc.layer: bin/rhc.rbc bin/runevm $(RHC_SHARE)
-	mkdir -p build/rhc-layer
-	ms=$$(bin/runevm bin/rhc.rbc --library-modules) && \
-	  { for m in $$ms; do echo "import $$m"; done; printf 'main :: IO ()\nmain = return ()\n'; } > build/rhc-layer/Main.hs
-	RUNE_LINT=2 bin/runevm bin/rhc.rbc --share "$(CURDIR)/bin/../share/rhc" --store $@ --match=report build/rhc-layer/Main.hs -o build/rhc-layer/main.rbc < /dev/null
-	RUNE_LINT=2 bin/runevm bin/rhc.rbc --share "$(CURDIR)/bin/../share/rhc" --store $@ --match=sestoft build/rhc-layer/Main.hs -o build/rhc-layer/main.rbc < /dev/null
+	for l in $(RHC_LANGUAGES); do \
+	  mkdir -p build/rhc-layer/$$l && \
+	  ms=$$(bin/runevm bin/rhc.rbc --language=$$l --library-modules) && \
+	  { for m in $$ms; do echo "import $$m"; done; printf 'main :: IO ()\nmain = return ()\n'; } > build/rhc-layer/$$l/Main.hs || exit 1; \
+	  for o in report sestoft; do \
+	    RUNE_LINT=2 bin/runevm bin/rhc.rbc --share "$(CURDIR)/bin/../share/rhc" --language=$$l --store $@ --match=$$o \
+	      build/rhc-layer/$$l/Main.hs -o build/rhc-layer/$$l/main.rbc < /dev/null || exit 1; \
+	  done; \
+	done
 	bin/runevm bin/rhc.rbc --prune-store $@
 	touch $@
 bin/rhc: bin/rhc.rbc bin/rhc.layer bin/runevm Makefile

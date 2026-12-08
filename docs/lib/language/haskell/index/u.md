@@ -2,6 +2,7 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) **u** [v](v.md) [w](w.md) [z](z.md)
 
+- `UndecidableInstances` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-undecidableinstances)
 - `UNDERSCORE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-underscore)
 - `unfold` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-unfold)
 - `unfoldings` (val): [CORE_SIMPLIFY](../sig/CORE_SIMPLIFY.md#val-unfoldings)
@@ -19,9 +20,11 @@
 - `Unlifted` (con): [CORE](../sig/CORE.md#con-unlifted)
 - `unlit` (val): [HS_LITERATE](../sig/HS_LITERATE.md#val-unlit)
 - `unresolved` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-unresolved)
+- `Unsupported` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-unsupported)
 - `Unsupported` (exn): [CORE_TO_MID](../sig/CORE_TO_MID.md#exn-unsupported)
 - `Use` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-use)
-- `useOf` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-useof)
+- `use` (type): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#type-use)
+- `useOf` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-useof), [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-useof)
 - `uses` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-uses)
 - `UTuple` (con): [CORE](../sig/CORE.md#con-utuple)
 
