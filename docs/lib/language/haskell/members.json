@@ -771,6 +771,27 @@
     },
     {
      "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind = K of ann * kind_",
+     "doc": "A kind, written in a binder's signature under KindSignatures.\n\n",
+     "page": "sig/HS_AST.md#type-kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "kind_",
+     "spec": "datatype kind_ =\n    KStar\n  | KFun of kind * kind\n  | KParen of kind",
+     "doc": "The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.\n\n",
+     "page": "sig/HS_AST.md#type-kind_"
+    },
+    {
+     "kind": "datatype",
+     "name": "binder",
+     "spec": "datatype binder =\n    Bare of name\n  | Kinded of ann * name * kind",
+     "doc": "A type variable a declaration's head binds: `a`, or under\nKindSignatures `(a :: k)`, its parentheses and `::` the annotation's\ntokens.\n\n",
+     "page": "sig/HS_AST.md#type-binder"
+    },
+    {
+     "kind": "datatype",
      "name": "pat",
      "spec": "datatype pat = P of ann * pat_",
      "doc": "A pattern.\n\n",
@@ -877,7 +898,7 @@
     {
      "kind": "datatype",
      "name": "decl_",
-     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * name list * ty\n  | DData of ty option * name * name list * constr list * deriv list\n  | DNewtype of ty option * name * name list * constr * deriv list\n  | DClass of ty option * name * (name list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}\n  | DDeriving of strategy option * ty option * name * ty",
+     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * binder list * ty\n  | DData of ty option * name * binder list * constr list * deriv list\n  | DNewtype of ty option * name * binder list * constr * deriv list\n  | DClass of ty option * name * (binder list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}\n  | DDeriving of strategy option * ty option * name * ty",
      "doc": "The forms of a declaration.\n\n",
      "page": "sig/HS_AST.md#type-decl_"
     },
@@ -1027,6 +1048,20 @@
      "spec": "val spanOfDecl : decl -> HsSource.span",
      "doc": "`spanOfExp e`, `spanOfPat p`, `spanOfTy t` and `spanOfDecl d` are the\nspans of the nodes.\n\n",
      "page": "sig/HS_AST.md#val-spanofdecl"
+    },
+    {
+     "kind": "val",
+     "name": "binderName",
+     "spec": "val binderName : binder -> name",
+     "doc": "`binderName b` is the type variable the binder `b` binds, bare or\nwith its kind.\n\n",
+     "page": "sig/HS_AST.md#val-bindername"
+    },
+    {
+     "kind": "val",
+     "name": "binderKind",
+     "spec": "val binderKind : binder -> kind option",
+     "doc": "`binderKind b` is the kind the binder `b` writes, `SOME k` for\n`(a :: k)`, and `NONE` for a bare `a`.\n\n",
+     "page": "sig/HS_AST.md#val-binderkind"
     }
    ]
   },
@@ -1567,6 +1602,13 @@
      "spec": "val inferKinds : string list * (string -> Core.kind option) * Core.ty list -> (string * Core.kind) list",
      "doc": "`inferKinds (vars, known, tys)` is the kind of each of `vars`, which\nthe types `tys` of kind `*` hold.\n\nEach is worked out from where it stands, and is `*` where nothing\nsays; `known` gives the kinds of the other variables.\n\n",
      "page": "sig/HS_DS_CORE.md#val-inferkinds"
+    },
+    {
+     "kind": "val",
+     "name": "inferKindsOf",
+     "spec": "val inferKindsOf : (string * Core.kind option) list * (string -> Core.kind option) * Core.ty list\n                   -> (string * Core.kind) list",
+     "doc": "`inferKindsOf (vars, known, tys)` is `inferKinds`, with a kind given\nwhere a variable has one: a parameter's kind signature\n(KindSignatures).\n\n",
+     "page": "sig/HS_DS_CORE.md#val-inferkindsof"
     },
     {
      "kind": "val",
@@ -2619,8 +2661,8 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
-     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax) in both, so that only their `No` forms change\na module; the two settings of a cycle are rhc's own options, set from\nthe command line alone (the roadmap's D8), and a cycle's modules agree\non them. The extensions (the roadmap's M19, M21, M22 and M23) are off\nunless a module asks for them; turning on MultiParamTypeClasses turns\non ConstrainedClassMethods, FunctionalDependencies\nMultiParamTypeClasses and so ConstrainedClassMethods, and\nFlexibleInstances TypeSynonymInstances, as GHC's implications do.\n\n",
+     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in\nboth, so that only their `No` forms change a module; the two settings\nof a cycle are rhc's own options, set from the command line alone (the\nroadmap's D8), and a cycle's modules agree on them. The extensions (the\nroadmap's M19, M21, M22 and M23) are off unless a module asks for them;\nturning on MultiParamTypeClasses turns on ConstrainedClassMethods,\nFunctionalDependencies MultiParamTypeClasses and so\nConstrainedClassMethods, and FlexibleInstances TypeSynonymInstances, as\nGHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {

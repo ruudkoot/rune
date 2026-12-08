@@ -23,6 +23,7 @@ struct
     | GreatestFixpointNames
     | HierarchicalModules
     | ImportQualifiedPost
+    | KindSignatures
     | LambdaCase
     | MultiParamTypeClasses
     | NPlusKPatterns
@@ -34,6 +35,7 @@ struct
     | RelaxedPolyRec
     | ShebangLine
     | StandaloneDeriving
+    | StarIsType
     | TraditionalRecordSyntax
     | TupleSections
     | TypeSynonymInstances
@@ -71,6 +73,7 @@ struct
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | ImportQualifiedPost => "ImportQualifiedPost"
+    | KindSignatures => "KindSignatures"
     | LambdaCase => "LambdaCase"
     | MultiParamTypeClasses => "MultiParamTypeClasses"
     | NPlusKPatterns => "NPlusKPatterns"
@@ -82,6 +85,7 @@ struct
     | RelaxedPolyRec => "RelaxedPolyRec"
     | ShebangLine => "ShebangLine"
     | StandaloneDeriving => "StandaloneDeriving"
+    | StarIsType => "StarIsType"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
     | TypeSynonymInstances => "TypeSynonymInstances"
@@ -110,9 +114,10 @@ struct
       val fs = [BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
                 DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
                 ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
-                ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances,
-                ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine, StandaloneDeriving,
-                TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
+                ImportQualifiedPost, KindSignatures, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns,
+                OverlappingInstances, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine,
+                StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances,
+                UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -199,7 +204,7 @@ struct
      row ("InstanceSigs", U, U, [], NONE),
      row ("InterruptibleFFI", U, U, [], NONE),
      row ("JavaScriptFFI", U, I, [(true, "InterruptibleFFI")], NONE),
-     row ("KindSignatures", U, U, [], NONE),
+     row ("KindSignatures", S, S, [], NONE),
      row ("LambdaCase", S, S, [], NONE),
      row ("LexicalNegation", U, U, [], NONE),
      row ("LiberalTypeSynonyms", U, U, [(true, "ExplicitForAll")], NONE),
@@ -255,7 +260,7 @@ struct
      row ("ScopedTypeVariables", U, U, [(true, "ExplicitForAll")], NONE),
      row ("StandaloneDeriving", S, S, [], NONE),
      row ("StandaloneKindSignatures", U, U, [(false, "CUSKs")], NONE),
-     row ("StarIsType", S, U, [], NONE),
+     row ("StarIsType", S, S, [], NONE),
      row ("StaticPointers", U, U, [], NONE),
      row ("Strict", U, U, [(true, "StrictData")], NONE),
      row ("StrictData", U, U, [], NONE),
@@ -294,9 +299,10 @@ struct
 
   (* ---- Languages ---- *)
 
-  (* the rules of the Reports that both editions have: DatatypeContexts and
-     TraditionalRecordSyntax are features, whose No forms rhc implements
-     (M19); the others rhc cannot yet turn off, names with no feature (D4) *)
+  (* the rules of the Reports that both editions have: DatatypeContexts,
+     StarIsType and TraditionalRecordSyntax are features, whose No forms rhc
+     implements (M19); the others rhc cannot yet turn off, names with no
+     feature (D4) *)
   val reportRules = ["DatatypeContexts", "FieldSelectors", "ImplicitPrelude", "MonomorphismRestriction", "StarIsType",
                      "TraditionalRecordSyntax"]
 

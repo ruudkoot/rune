@@ -68,6 +68,21 @@ sig
     | TTuple of ty list              (* `(t1, ..., tn)` *)
     | TParen of ty                   (* `(t)` *)
 
+  (* A kind, written in a binder's signature under KindSignatures. *)
+  datatype kind = K of ann * kind_
+  (* The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`. *)
+  and kind_ =
+      KStar
+    | KFun of kind * kind
+    | KParen of kind
+
+  (* A type variable a declaration's head binds: `a`, or under
+     KindSignatures `(a :: k)`, its parentheses and `::` the annotation's
+     tokens. *)
+  datatype binder =
+      Bare of name
+    | Kinded of ann * name * kind
+
   (* A pattern. *)
   datatype pat = P of ann * pat_
   (* The forms of a pattern. *)
@@ -157,10 +172,10 @@ sig
     | DFixity of fixity * lit option * qop list (* `infixl 6 +, -` *)
     | DFun of funlhs * rhs           (* an equation of a function *)
     | DPat of pat * rhs              (* a pattern binding, a variable's among them *)
-    | DType of name * name list * ty (* `type T a = t` *)
-    | DData of ty option * name * name list * constr list * deriv list (* `data`, with its deriving clauses *)
-    | DNewtype of ty option * name * name list * constr * deriv list (* `newtype`, with its deriving clauses *)
-    | DClass of ty option * name * (name list * fundep list) * decl list option
+    | DType of name * binder list * ty (* `type T a = t` *)
+    | DData of ty option * name * binder list * constr list * deriv list (* `data`, with its deriving clauses *)
+    | DNewtype of ty option * name * binder list * constr * deriv list (* `newtype`, with its deriving clauses *)
+    | DClass of ty option * name * (binder list * fundep list) * decl list option
                                      (* `class context => C a where ds`; `C a b` under MultiParamTypeClasses,
                                         and `C a b | a -> b` under FunctionalDependencies *)
     | DInstance of overlap option * ty option * name * ty list * decl list option
@@ -244,4 +259,12 @@ sig
   val spanOfPat : pat -> HsSource.span
   val spanOfTy : ty -> HsSource.span
   val spanOfDecl : decl -> HsSource.span
+
+  (* `binderName b` is the type variable the binder `b` binds, bare or
+     with its kind. *)
+  val binderName : binder -> name
+
+  (* `binderKind b` is the kind the binder `b` writes, `SOME k` for
+     `(a :: k)`, and `NONE` for a bare `a`. *)
+  val binderKind : binder -> kind option
 end

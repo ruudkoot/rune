@@ -510,11 +510,22 @@ desugarer see Haskell 2010 alone:
   types is refused: GADTs and ExistentialQuantification are the roadmap's
   M25.
 
-Two of the Report's rules that GHC names are features in both editions'
+KindSignatures, off in both editions until `-X` or a header names it, lets
+the head of a `data`, `newtype`, `type` or `class` declaration give a type
+variable its kind, `(a :: k)`: a kind is `*` or `k1 -> k2`, to the right,
+in parentheses as liked. The kind inference of the declaration's group
+(4.6) starts the variable at the kind written, in the checker, in HsLint by
+its own reading and in Core's declaration of a data type, so a parameter
+that nothing uses has that kind, not `*`. A kind variable (PolyKinds) and
+`Type` (Data.Kind's, which neither library has) are refused where written,
+and so, as yet, is a kind signature on a type, `(t :: k)`.
+
+Three of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,
-update and pattern, and NoDatatypeContexts a context on `data` or
-`newtype`.
+update and pattern, NoDatatypeContexts a context on `data` or `newtype`,
+and NoStarIsType a `*` in a kind (where it would be an operator, and no
+other name of the kind of types is in scope).
 
 ## The library
 
@@ -627,8 +638,9 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   without parentheses, an import's `qualified` after its module, contexts
   and instance heads of other forms, a class or an instance of several
   parameters, functional dependencies, an instance at a synonym, a
-  method's context on its class's variables, and an instance's context
-  past the Paterson conditions or the Coverage Condition. Where Haskell
+  method's context on its class's variables, an instance's context past
+  the Paterson conditions or the Coverage Condition, and a type variable
+  of a declaration's head with its kind, `(a :: k)`. Where Haskell
   2010's first line already names what would allow it (M22's `, which
   FlexibleContexts allows`), the hint says it again, with how to turn it
   on.
