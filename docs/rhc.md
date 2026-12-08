@@ -96,9 +96,10 @@ made again.
 - The order of a match changes the library's Core, so the snapshot holds
   the library's units in each, the Report's for `-O0` and `-O1` and
   Sestoft's trees for `-O2` (below). `--strings=whole` changes it too, and
-  so do `--unfoldings` at `-O2` (its units' interfaces) and
-  `--selectors=generalised`, and the snapshot
-  holds none of their units: they are made at the first compile, and kept
+  so do `--unfoldings` at `-O2` (its units' interfaces), `--guards=opaque`
+  at `-O2` (a 2010 module's pattern guards) and `--selectors=generalised`,
+  and the snapshot holds none of their units: they are made at the first
+  compile, and kept
   in the program's store (below).
 - `--store DIR` keeps the units in `DIR` in place of `.rhc`, and so does
   the environment's `RHC_STORE`, where an empty one keeps none;
@@ -209,6 +210,7 @@ of them is a bug of rhc's.
 | `--target=T` | the bytecode: `registers` (the default) or `stack` |
 | `--thunks=c` | suspensions in Mid by form C's primitives, the one form there is |
 | `--match=M` | the order of a match: `report`, the Report's, a clause after another, the default at `-O0` and `-O1`; or `sestoft`, decision trees that make no test the tests made decide, the default at `-O2` and above (D34, below) |
+| `--guards=G` | in Haskell 2010, where a match is Sestoft's trees, a clause's pattern guards: `tree` (the default), a guard `p <- v` of a variable of the clause's patterns a test of the tree, so that no clause after it tests again what it tested (the haskell2010 roadmap's D14, C; below); or `opaque`, each guard in its clause's right-hand side, as the Report's order has it, the trees' oracle; an entry so compiled kept apart from one without in the store |
 | `--selectors=S` | a local pattern binding the checker generalised, of two variables or more: `monomorphic` (the default), each variable a lazy match of its own (the Report's rule (d)); or `generalised`, the binding one tuple of its variables' components at every type, as its value is one suspension, and each variable that tuple's selector at its own types, marked for the collector (D17's C); off by default, an entry so desugared kept apart from one without in the store |
 | `--selector-shapes=S` | `on` (the default): a suspension whose code takes a field of a local by its shape -- `fst`, `snd`, a record's field, or `case p of K x1 ... xn -> xi` of a data type of one constructor -- is marked a selector at Core to Mid, as GHC's selector thunks are (D17's C); `off`, the desugaring's marks of pattern bindings alone. Core to Mid runs at the link, so a link's entry in the store holds it, where it is off; a unit's entry, Core, is the same either way |
 | `--strings=S` | a string literal's list: `lazy`, a cell as it is read (the default), or `whole`, for D24's measurement |
@@ -294,6 +296,17 @@ the corpus at `-O2` the trees run in 0.81 of the instructions and make
 within 1%. `--match=report` keeps the Report's order at `-O2`, and
 `--match=sestoft` takes the trees at `-O0` and `-O1`.
 
+In Haskell 2010 a clause's pattern guard `p <- v`, where `v` is a variable
+of the clause's patterns or of such a guard before it, is a test of the
+tree too (the haskell2010 roadmap's D14, the owner's decision of
+2026-11-24): made once the clause's patterns have matched, where the
+Report's order makes it, so that a guard or a clause after it does not
+test again what it tested. A clause with a `where` keeps its guards in its
+right-hand side, since its bindings, made once for all of its guards,
+would be made again for each test. `--guards=opaque` keeps every guard in
+its clause's right-hand side, the Report's translation, and
+`hs2010/guards` holds the trees to it ([testing.md](testing.md)).
+
 ## A module's language
 
 Every module has a language (the haskell2010 roadmap's *Tracking language
@@ -321,9 +334,16 @@ module a feature. Haskell 98's own set has n+k patterns; Haskell 2010's has
 DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface,
 HierarchicalModules, PatternGuards and RelaxedPolyRec, and a first line
 `#!` as GHC allows one (ShebangLine, rhc's own name), of which rhc so far
-reads HierarchicalModules and RelaxedPolyRec (a signature cuts a
-dependency, 4.5.1), and n+k patterns are off; both have the Report's rules
-that GHC names (ImplicitPrelude, MonomorphismRestriction, DatatypeContexts,
+reads DoAndIfThenElse (a semicolon before `then` and before `else`, 3.6),
+EmptyDataDecls (a type with no constructors, which derives no class but
+under EmptyDataDeriving, 4.2.1 and 11), the declarations of
+ForeignFunctionInterface (`foreign` a reserved word, and 8.4's declarations
+read and printed, then refused, as rhc compiles none yet),
+HierarchicalModules, PatternGuards (a guard of qualifiers, `pat <- exp`,
+`let` and booleans, 3.13) and RelaxedPolyRec (a signature cuts a
+dependency, a variable's of a pattern binding too, which is held to it,
+4.5.1), and n+k patterns are off; both have the Report's rules that GHC
+names (ImplicitPrelude, MonomorphismRestriction, DatatypeContexts,
 TraditionalRecordSyntax, FieldSelectors, StarIsType). The two settings of a
 cycle, `--names=greatest` and `--cycle-default=scc`, are features too, and a
 cycle's modules must agree on them.

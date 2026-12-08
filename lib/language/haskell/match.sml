@@ -436,6 +436,12 @@ struct
     | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => treeable (conPat (c, [l, r]))
     | _ => false
 
+  val guardTests = ref true
+
+  val takes = treeable
+
+  type arm = (A.name * A.pat) list * (V.env * C.texp -> C.texp)
+
   fun varName (Core.Var x) = x
     | varName (Core.Lit _) = ""
 
@@ -444,9 +450,33 @@ struct
      with several has it bound once outside the tree, a function of its
      variables and of what its guards fall to, so that none is copied. What
      a clause falls to is bound once its type is known, as in the Report's
-     order; the match that fails at the end, once the match's is. *)
-  fun sestoft (env, occs, rows, failure) =
+     order; the match that fails at the end, once the match's is.
+
+     The tree's rows are the clauses, but that a clause with arms (D14's C)
+     is a row for each arm, of the clause's patterns, the arm's tests and
+     its right-hand side: once an arm's tests fail, or its right-hand side
+     falls, the next row is its clause's next arm, whose patterns the tree
+     knows to match, so that it tests nothing again but what the arm
+     tested, and that only where it is unknown. An arm is reached where
+     the one before it falls too, so the leaves of what an arm with a next
+     falls to are counted as well. *)
+  fun sestoft (env, occs, clauses, failure) =
     let
+      (* each row: its patterns, its tests, the patterns whose variables are
+         in its scope (the clause's, then its tests'), its right-hand side,
+         and whether its clause has an arm after it *)
+      fun row (ps, tests, rhs, next) = {ps = ps, tests = tests, scope = ps @ List.map #2 tests, rhs = rhs, next = next}
+      fun armRows (ps, arms) =
+        case arms of
+          [] => []
+        | (tests, r) :: more => row (ps, tests, r, not (null more)) :: armRows (ps, more)
+      val rows =
+        List.concat
+          (List.map (fn ((ps, rhs), SOME (arms as _ :: _)) =>
+                          if !guardTests andalso List.all treeable ps then armRows (ps, arms) else [row (ps, [], rhs, false)]
+                      | ((ps, rhs), _) => [row (ps, [], rhs, false)])
+             clauses)
+      val rowAt = Vector.fromList rows
       val indexed = ListPair.zip (List.tabulate (length rows, fn i => i), rows)
       (* the constructor at the head of a pattern, where it has one the
          tree tests (a data type's, a newtype's not) *)
@@ -472,7 +502,7 @@ struct
       val nrows = length rows
       val firstKey = case occs of (a, _) :: _ => SOME (varName a) | [] => NONE
       val heads =
-        Vector.fromList (List.map (fn (p :: _, _) => if lazy p then NONE else headCon p | ([], _) => NONE) rows)
+        Vector.fromList (List.map (fn {ps = p :: _, ...} => if lazy p then NONE else headCon p | _ => NONE) rows)
       val suffixAt =
         let fun go (l, acc) = case l of [] => Vector.fromList (List.rev ([] :: acc)) | _ :: r => go (r, l :: acc)
         in go (indexed, []) end
@@ -509,9 +539,9 @@ struct
                    in SOME (Int.min (same, Array.sub (nextNone, i + 1))) end
              | _ => NONE)
         | _ => NONE
-      (* `tree (leaf, fails)`: the tree, a clause `i` matched being
+      (* `tree (leaf, fails)`: the tree, a row `i` matched being
          `leaf (i, var, rest)`, `var` what each variable is bound to and
-         `rest` what follows the clause, and a match that fails `fails ()` *)
+         `rest` what follows the row, and a match that fails `fails ()` *)
       fun tree (leaf, fails) =
         let
           (* a clause the tests made already refute: left to right, the
@@ -548,8 +578,8 @@ struct
           and clause (know, rows) =
             case rows of
               [] => fails ()
-            | (i, (ps, _)) :: rest =>
-                if List.all treeable ps then work (know, ListPair.zip (occs, ps), [], i, rest)
+            | (i, {ps, tests, ...}) :: rest =>
+                if List.all treeable ps then work (know, ListPair.zip (occs, ps), tests, [], i, rest)
                 else if refuted (know, ps) then compile (know, rest)
                 else
                   (* the Report's order for this clause, what was known forgotten *)
@@ -562,27 +592,35 @@ struct
                   in
                     if C.mentions (f, e) then C.let_ (f, t, compile (know, rest), (e, t)) else (e, t)
                   end
-          and work (know, todo, bound, i, rest) =
-            case todo of
-              [] =>
+          (* `todo` the occurrences to match against their patterns, then
+             `tests` those of an arm, each once those before it have
+             matched, its variable's occurrence by `bound` *)
+          and work (know, todo, tests, bound, i, rest) =
+            case (todo, tests) of
+              ([], []) =>
                 leaf (i, fn x => case List.find (fn (n, _) => n = x) bound of
                                    SOME (_, occ) => occ
                                  | NONE => raise Fail "HsMatch: a variable the tree did not bind",
                       fn () => compile (know, rest))
-            | ((a, t), A.P (_, x)) :: more =>
+            | ([], (v, p) :: more) =>
+                (case List.find (fn (n, _) => n = nameText v) bound of
+                   SOME (_, occ) => work (know, [(occ, p)], more, bound, i, rest)
+                 | NONE => raise Fail "HsMatch: a test of a variable the tree did not bind")
+            | (((a, t), A.P (_, x)) :: more, _) =>
                 case x of
-                  A.PVar v => work (know, more, (nameText v, (a, t)) :: bound, i, rest)
-                | A.PWild => work (know, more, bound, i, rest)
-                | A.PParen q => work (know, ((a, t), q) :: more, bound, i, rest)
-                | A.PAs (v, q) => work (know, ((a, t), q) :: more, (nameText v, (a, t)) :: bound, i, rest)
-                | A.PTuple ps => work (know, ((a, t), conPat (builtinName (HsTypes.tupleCon (length ps)), ps)) :: more, bound, i, rest)
-                | A.PList ps => work (know, ((a, t), listPat ps) :: more, bound, i, rest)
-                | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => work (know, ((a, t), conPat (c, [l, r])) :: more, bound, i, rest)
+                  A.PVar v => work (know, more, tests, (nameText v, (a, t)) :: bound, i, rest)
+                | A.PWild => work (know, more, tests, bound, i, rest)
+                | A.PParen q => work (know, ((a, t), q) :: more, tests, bound, i, rest)
+                | A.PAs (v, q) => work (know, ((a, t), q) :: more, tests, (nameText v, (a, t)) :: bound, i, rest)
+                | A.PTuple ps =>
+                    work (know, ((a, t), conPat (builtinName (HsTypes.tupleCon (length ps)), ps)) :: more, tests, bound, i, rest)
+                | A.PList ps => work (know, ((a, t), listPat ps) :: more, tests, bound, i, rest)
+                | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => work (know, ((a, t), conPat (c, [l, r])) :: more, tests, bound, i, rest)
                 | A.PCon (c, ps) =>
                     let
                       val k = V.conName (V.valueKey c)
                       val key = varName a
-                      fun matched (know', fields) = work (know', ListPair.zip (fields, ps) @ more, bound, i, rest)
+                      fun matched (know', fields) = work (know', ListPair.zip (fields, ps) @ more, tests, bound, i, rest)
                     in
                       case HsStringMap.find (know, key) of
                         SOME (Pos (k', fields)) => if k = k' then matched (know, fields) else compile (know, rest)
@@ -603,31 +641,35 @@ struct
           compile (HsStringMap.empty, indexed)
         end
 
-      (* the leaves of each clause, counted *)
+      (* the leaves of each row, counted *)
       val counts = Array.array (length rows, 0)
-      val _ = tree (fn (i, _, _) => (Array.update (counts, i, Array.sub (counts, i) + 1); C.unitVal ()), C.unitVal)
+      val _ = tree (fn (i, _, rest) => (Array.update (counts, i, Array.sub (counts, i) + 1);
+                                        if #next (Vector.sub (rowAt, i)) then ignore (rest ()) else ();
+                                        C.unitVal ()),
+                    C.unitVal)
 
       val result : Core.ty option ref = ref NONE
       fun typed t = case !result of NONE => result := SOME (C.lazyTy t) | SOME _ => ()
-      (* a clause's right-hand side in the scope of its variables, bound by
+      (* a row's right-hand side in the scope of its variables, bound by
          `var`, and what its guards fall to *)
-      fun made ((ps, rhs), var) =
+      fun made ({scope, rhs, ...} : {ps : A.pat list, tests : (A.name * A.pat) list, scope : A.pat list,
+                                      rhs : V.env * C.texp -> C.texp, next : bool}, var) =
         let
-          val vars = List.concat (List.map variables ps)
+          val vars = List.concat (List.map variables scope)
           val env' = List.foldl (fn (v, e) => let val (a, t) = var v in V.bind (e, nameText v, a, t) end) env vars
           val fl = C.fresh "fail"
           val (body, bt) = rhs (env', (Core.Atom (Core.Var fl), C.unitTy))
         in
           typed bt; (fl, (body, bt))
         end
-      (* each clause of several leaves, a function bound outside the tree *)
+      (* each row of several leaves, a function bound outside the tree *)
       val lifted =
         List.map
-          (fn (i, row as (ps, _)) =>
+          (fn (i, row as {scope, ...}) =>
              if Array.sub (counts, i) <= 1 then NONE
              else
                let
-                 val vars = List.concat (List.map variables ps)
+                 val vars = List.concat (List.map variables scope)
                  val vtys = List.map (fn v => varType (env, v)) vars
                  val names = List.map (fn _ => C.fresh "v") vars
                  val (fl, (body, bt)) =
@@ -640,9 +682,8 @@ struct
                end)
           indexed
       val ff = C.fresh "fail"
-      (* a clause's, by its number *)
+      (* a row's, by its number *)
       val liftedAt = Vector.fromList lifted
-      val rowAt = Vector.fromList rows
       fun leaf (i, var, rest) =
         case Vector.sub (liftedAt, i) of
           SOME {name, value, vars, falls} =>
@@ -666,9 +707,7 @@ struct
         | NONE =>
             (* no clause can match: the first's type, made only for it *)
             (case rows of
-               (ps, rhs) :: _ =>
-                 let val vars = List.concat (List.map variables ps)
-                 in #2 (#2 (made ((ps, rhs), fn v => (Core.Var (C.fresh "unreached"), varType (env, v))))) end
+               first :: _ => #2 (#2 (made (first, fn v => (Core.Var (C.fresh "unreached"), varType (env, v)))))
              | [] => raise Fail "HsMatch: a match of no clause")
       val r = C.lazyTy r
       (* The match that fails at the end, bound at the head of the tree, is
@@ -712,8 +751,10 @@ struct
       List.foldr (fn (SOME {name, value, ...}, b) => C.let_ (name, #2 value, value, b) | (NONE, b) => b) whole lifted
     end
 
-  fun clauses (env, occs, rows, failure) =
+  fun guarded (env, occs, rows, failure) =
     case !order of
-      Report => report (env, occs, rows, failure)
+      Report => report (env, occs, List.map #1 rows, failure)
     | Sestoft => sestoft (env, occs, rows, failure)
+
+  fun clauses (env, occs, rows, failure) = guarded (env, occs, List.map (fn r => (r, NONE)) rows, failure)
 end

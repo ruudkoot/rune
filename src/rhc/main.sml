@@ -343,13 +343,19 @@ struct
   (* --match=report|sestoft: the order of a match (D34), and the options
      without it; where none is given, the level's, which `byLevel` sets once
      the options have set the level: Sestoft's trees at -O2 and above, the
-     Report's order at -O0 and -O1 (the owner's decision of 2026-11-15) *)
+     Report's order at -O0 and -O1 (the owner's decision of 2026-11-15).
+     --guards=tree|opaque: whether the trees test a clause's pattern guards
+     (the haskell2010 roadmap's D14, C), the last given *)
   fun matchOptions (args : string list) : string list * (unit -> unit) =
     let
       val (orders, rest) = List.partition (String.isPrefix "--match=") args
       val () = List.app (fn "--match=report" => HsMatch.order := HsMatch.Report
                           | "--match=sestoft" => HsMatch.order := HsMatch.Sestoft
                           | a => raise RhcOptions.Usage ("--match takes report or sestoft: " ^ a)) orders
+      val (guards, rest) = List.partition (String.isPrefix "--guards=") rest
+      val () = List.app (fn "--guards=tree" => HsMatch.guardTests := true
+                          | "--guards=opaque" => HsMatch.guardTests := false
+                          | a => raise RhcOptions.Usage ("--guards takes tree or opaque: " ^ a)) guards
       fun byLevel () =
         if null orders then HsMatch.order := (if !Pass.level >= 2 then HsMatch.Sestoft else HsMatch.Report) else ()
     in (rest, byLevel) end

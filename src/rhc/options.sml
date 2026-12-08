@@ -184,6 +184,9 @@ struct
     \                        after another, the default at -O0 and -O1; or sestoft, decision\n\
     \                        trees that make no test the tests made decide, forcing what the\n\
     \                        Report's order forces, the default at -O2 and above (D34)\n\
+    \  --guards=G            in Haskell 2010, whether the trees test a clause's pattern guards:\n\
+    \                        tree, the default; or opaque, each guard in its clause's\n\
+    \                        right-hand side, as the Report's order has it (D14's oracle)\n\
     \  --lint-rules          print the name of each rule of CoreLint, one a line\n\
     \  --generate-core=SEED  print a well-typed Core program made from SEED (D55)\n\
     \  --version             print the version and the identity of rhc\n\
