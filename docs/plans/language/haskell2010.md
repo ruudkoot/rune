@@ -161,9 +161,9 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
 from 2026-11-25 to 2026-12-06. Merged as of 2026-12-08: M1, M2, M3 (with its hash manifest), M4, M5, M7, M8, M9, M10,
-M13, M18, M20, M22, M23, M31, M32 and M33; parts of M11 (M11a, M11b), M12, M15, M16, M19, M21 and M26. Ten agents work.
-Pushed: `642ac2fb5` (M12's groundwork), `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b,
-M26a, M20a's fix: `make check` 34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10, M22a,
+M13, M18, M20, M22, M23, M30, M31, M32 and M33; parts of M11 (M11a, M11b), M12, M15, M16, M19, M21 and M26. Ten agents
+work. Pushed: `642ac2fb5` (M12's groundwork), `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18,
+M31b, M26a, M20a's fix: `make check` 34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10, M22a,
 M20b's oracles: `make check` 34,932 of 34,932 and M3's check 53 of 53, 2026-12-07), `805ef36d1` (M19a, M11b, the owner's
 answers of 2026-12-07: `make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load and
 passing four reruns, and M3's check 53 of 53, 2026-12-07) and `b75d843cc` (M23's mutants, M5, M31d and M33: `make check`
@@ -202,7 +202,7 @@ know.
 | M27. T8 | X | S | D35, D36, D10 | under way (H2) |
 | M28. The default flip | D | S | D3 | not started |
 | M29. Retire | D | S | | not started |
-| M30. `--names` removed; the least fixpoint recorded as rhc's reading | M | S | D8 (re-decided 2026-12-06) | after M5 (A) |
+| M30. `--names` removed; the least fixpoint recorded as rhc's reading | M | S | D8 (re-decided 2026-12-06) | merged (`46c126723`): `--names` refused as an unknown option in both modes, GreatestFixpointNames, the greatest fixpoint's code and its two mutants (HU21, HU25) gone, the least fixpoint rhc's reading R161 in both readings files, `namesSetting` kept so no store entry moved; the lead's rulings on its three departures: the names mutant "the least fixpoint started above nothing" caught by a new fixture `cycimp`, R161's row in both tables by `joined`, and `accept/mod.recursive_least`; M3's check moved no item |
 | M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | M31a merged (`eb77d3518`, `4a01a9509`); M31b merged (`8b54ff48e`): every output held, rhc's shapes in the scaling guard; M31c merged (`d94d17e9e`): D42's (a), (b) and (c) in both modes, 98's Core and bytecode moved (843 rows of the manifest's Core), never an output; M31d merged (`59a4d2bd3`): `core-cheap` linear, D42's (e) in both modes (the bytecode of 89 of 98 mode's `-O2` programs moved, never an output), `scale/hs-bools` holding the Bool shapes linear, HM01 retargeted; M31 done |
 | M32. Rune's JIT at `--jit=all` on `rhc.rbc` | Rune | unknown | the owner's word (2026-12-07) | merged (`4d151edd8`): a known tail call's arguments written into the callee's slots by place; `--jit=all` runs rhc |
 | M33. Casts through a boxed newtype, in both modes | F | S | D44 (owner, 2026-12-07) | merged (`0a8f34927`): Core to Mid's cast chosen by the newtype at its head, in both modes; five programs, H2's MaybeT over RWST among them, 210 runs of 210 on every VM way; of 98 mode only the new tests move |
