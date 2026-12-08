@@ -508,7 +508,7 @@ desugarer see Haskell 2010 alone:
   module declares its fixity, as GHC has it. A constructor with a
   context, a `forall`, an existential type variable or a result of other
   types is refused: GADTs and ExistentialQuantification are the roadmap's
-  M25.
+  M25. `--print-exact` gives such a declaration back as it was written.
 
 KindSignatures, off in both editions until `-X` or a header names it, lets
 the head of a `data`, `newtype`, `type` or `class` declaration give a type

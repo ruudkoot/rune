@@ -1750,11 +1750,15 @@ struct
           | A.TTuple ts => A.TTuple (List.map (go c) ts)
           | A.TParen t => A.TParen (go c t)
           | A.TSig (t, k) => A.TSig (go c t, k))
+      (* a field of the Report's constructor is an atype: an application,
+         a btype in the signature, goes in parentheses (written nowhere) *)
+      fun atype (t as A.T ({span, ...}, A.TApp _)) = A.T ({span = span, toks = []}, A.TParen t)
+        | atype t = t
       fun one (c as A.Name (ca, {name, ...})) =
         case fields of
           GadtArgs fs =>
             (if length fs = 2 andalso String.isPrefix ":" name then gadtOps := name :: !gadtOps else ();
-             A.C (ca, A.CPlain (c, List.map (fn (s, t) => (s, go c t)) fs)))
+             A.C (ca, A.CPlain (c, List.map (fn (s, t) => (s, atype (go c t))) fs)))
         | GadtRecord fs => A.C (ca, A.CRec (c, List.map (fn A.Field (fa, ns, s, t) => A.Field (fa, ns, s, go c t)) fs))
     in
       List.map one cs

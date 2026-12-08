@@ -43,5 +43,6 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 
 The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`). `names.tsv` is the closed table
 as rhc classes it, which `hs/language/names` holds rhc to, name by name; `prints/NAME` a module whose `--print` and
-`--print-layout` must compile to its bytes. `probes/` are E5's probe files (results/E5/probes/cases of the haskell2010
+`--print-layout` must compile to its bytes, and whose `--print-exact`, where it is not literate, must be its text
+(`gadt-kinds`: declarations in GADT syntax and types with their kinds). `probes/` are E5's probe files (results/E5/probes/cases of the haskell2010
 drafts) whose resolution `resolution.sml` holds to GHC's.
