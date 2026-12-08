@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 50 of 50 entries documented |
+| Documentation | 51 of 51 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_core\_sig.sml](../../../../../lib/language/haskell/desugar_core_sig.sml) |
 
@@ -68,6 +68,8 @@ sig
   val <a href="#val-dataargs">dataArgs</a> : Core.ty -&gt; (string * Core.ty list) option
   val <a href="#val-kindof">kindOf</a> : (string * Core.kind) list * Core.ty -&gt; Core.kind
   val <a href="#val-inferkinds">inferKinds</a> : string list * (string -&gt; Core.kind option) * Core.ty list -&gt; (string * Core.kind) list
+  val <a href="#val-inferkindsof">inferKindsOf</a> : (string * Core.kind option) list * (string -&gt; Core.kind option) * Core.ty list
+                     -&gt; (string * Core.kind) list
   val <a href="#val-instantiate">instantiate</a> : Core.ty * Core.ty list -&gt; Core.ty
   val <a href="#val-applytype">applyType</a> : Core.ty * Core.arg list -&gt; Core.ty
   val <a href="#val-params">params</a> : Core.ty * int -&gt; Core.ty list * Core.ty
@@ -321,6 +323,17 @@ the types `tys` of kind `*` hold.
 
 Each is worked out from where it stands, and is `*` where nothing
 says; `known` gives the kinds of the other variables.
+
+### <a name="val-inferkindsof"></a>`inferKindsOf`
+
+```sml
+val inferKindsOf : (string * Core.kind option) list * (string -> Core.kind option) * Core.ty list
+                   -> (string * Core.kind) list
+```
+
+`inferKindsOf (vars, known, tys)` is [`inferKinds`](#val-inferkinds), with a kind given
+where a variable has one: a parameter's kind signature
+(KindSignatures).
 
 ### <a name="val-instantiate"></a>`instantiate`
 

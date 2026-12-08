@@ -5,7 +5,8 @@ online Report of 2010-07-20 (https://www.haskell.org/onlinereport/haskell2010/)
 was made from; with code carried from rhc's library of Haskell 98
 (share/rhc/haskell98), itself a modified version of the Haskell 98 Report, and
 code from GHC's library base, version 4.3, whose documentation the Report's
-library chapters are.
+library chapters are; and Data/String.hs, base's module of that name, which is
+no part of the Report.
 
 They are not a definition of the language Haskell 2010, and do not claim to be
 one: they are part of an implementation of it, rhc.
@@ -29,6 +30,12 @@ What was changed:
     chapters, are code written for what their chapters say, and provenance.tsv
     says where each one's comes from: rhc's library of Haskell 98, base, or
     rhc itself.
+  * Data/String.hs is no chapter of the Report: it is base's Data.String
+    (base 4.3.1.0, Data/String.hs:16-30), the class IsString that the
+    extension OverloadedStrings reads string literals with (the haskell2010
+    roadmap's M22c), changed only in its head, a pragma of FlexibleInstances
+    and a comment of rhc's for base's pragma and header, and in base's import
+    of GHC.Base under its CPP, left out for the Prelude's String.
 
 PreludeBuiltin and UnicodePrims, the modules of primitives the Report's code
 names and does not define, are no files here: they are rhc's runtime,
@@ -37,10 +44,12 @@ PreludeRuntime2010, rhc's modules of what the library builds on, are in
 share/rhc/runtime, the layer this library shares with share/rhc/haskell98
 (the haskell2010 roadmap's D25), under its own LICENSE.
 
-Each file of this directory is distributed under the Haskell 2010 Report's
-notice, whose code or chapter it carries, and also under the Haskell 98
-Report's where it holds code carried from rhc's library of Haskell 98, and
-under base's licence where it holds code from base, as provenance.tsv says.
+Each file of this directory but Data/String.hs is distributed under the
+Haskell 2010 Report's notice, whose code or chapter it carries, and also under
+the Haskell 98 Report's where it holds code carried from rhc's library of
+Haskell 98, and under base's licence where it holds code from base, as
+provenance.tsv says; Data/String.hs, which carries no code or chapter of the
+Report, only base's, is distributed under base's licence alone.
 The CC0 dedication of the rest of the Rune repository, in the LICENSE at its
 top, does not apply to them.
 

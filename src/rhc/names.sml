@@ -1,12 +1,11 @@
 (* The names of a program (the haskell98 roadmap's M12): each group of
    RhcGraph's, dependencies first, solved for its exports and scopes by
-   HsModules at the fixpoint its modules' language asks for (D29:
-   `--names=least`, the default, or `--names=greatest`, a cycle's setting,
-   on which its modules agree), each of its modules renamed by HsRename, and
-   then resolved by HsFixity, with the fixities of every entity of the
-   program, which their modules declare, read after names and with no
-   iteration. Instances are not names: every one a module declares is
-   visible to the whole program, and `--dump-names` lists them.
+   HsModules at the least fixpoint (D29's A; the haskell2010 roadmap's D8),
+   each of its modules renamed by HsRename, and then resolved by HsFixity,
+   with the fixities of every entity of the program, which their modules
+   declare, read after names and with no iteration. Instances are not
+   names: every one a module declares is visible to the whole program, and
+   `--dump-names` lists them.
 
    `rhc --dump-names FILE...` prints what this finds, sorted, a line each:
 
@@ -37,10 +36,9 @@ struct
   fun entityText ({space, home, name} : Mo.entity) = spaceText space ^ home ^ " " ^ name
 
   (* What the groups of a graph leave for the groups after them: the
-     tables of every module's entities and fixities (and the entities as
-     added, the latest first), whether a file is the library's, and what
-     names and the checker have found so far. *)
-  type state = {defs : Mo.def M.map, universe : Mo.entity list list, fixities : (A.fixity * int) M.map,
+     tables of every module's entities and fixities, whether a file is the
+     library's, and what names and the checker have found so far. *)
+  type state = {defs : Mo.def M.map, fixities : (A.fixity * int) M.map,
                 library : bool M.map, exports : Mo.entity list M.map, scopes : Mo.scope M.map, diags : G.diag list,
                 modules : (G.node * A.module) list, derived : (string * string * A.decl list) list,
                 evidence : HsEvidence.table, types : HsInfer.env}
@@ -64,7 +62,6 @@ struct
       val defs = List.concat (List.map (fn (n : G.node) => Mo.defs (#id n, #ast n)) nodes)
     in
       {defs = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) (#defs s) defs,
-       universe = List.map #entity defs :: #universe s,
        fixities = List.foldl (fn ((k, f), t) => M.insert (t, k, f)) (#fixities s)
                     (List.concat (List.map (fn (n : G.node) => HsRename.topFixities (#id n, #ast n)) nodes)),
        library = List.foldl (fn (n : G.node, t) => M.insert (t, #file n, #library n)) (#library s) nodes,
@@ -80,7 +77,6 @@ struct
     List.foldl
       (fn ({id, exports, defs, fixities, checked} : HsModIface.t, s : state) =>
          {defs = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) (#defs s) defs,
-          universe = List.map #entity defs :: #universe s,
           fixities = List.foldl (fn ((k, f), t) => M.insert (t, k, f)) (#fixities s) fixities,
           library = #library s, exports = M.insert (#exports s, id, exports), scopes = #scopes s, diags = #diags s,
           modules = #modules s, derived = #derived s, evidence = #evidence s, types = HsInfer.extend (#types s, checked)})
@@ -94,7 +90,7 @@ struct
                        (leafEntities leaves)
     in
       {defs = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) M.empty leafDefs,
-       universe = [List.map #entity leafDefs], fixities = M.empty, library = M.empty,
+       fixities = M.empty, library = M.empty,
        exports = List.foldl (fn ((l, names), m) =>
                                M.insert (m, RhcLibrary.identity l,
                                          List.map (fn n => {space = Mo.Value, home = RhcLibrary.identity l, name = n}) names))
@@ -148,10 +144,9 @@ struct
     end
 
   (* `ofCycle (members, f)`: whether the group `members` has the feature
-     `f` of a cycle's own (the haskell2010 roadmap's D8, D10: the fixpoint
-     of its exports, --names=greatest, and its one default,
-     --cycle-default=scc), and the error where its modules differ on it,
-     said at the first module's header (E13's combination C2) *)
+     `f` of a cycle's own (the haskell2010 roadmap's D8, D10: its one
+     default, --cycle-default=scc), and the error where its modules differ
+     on it, said at the first module's header (E13's combination C2) *)
   fun ofCycle (members : G.node list, f : HsLanguage.feature) : bool * (HsSource.span * string) list =
     let
       val ons = List.map (fn (n : G.node) => HsLanguage.has (#language n, f)) members
@@ -168,16 +163,12 @@ struct
   (* `groups (s, gs, check)`: each group of `gs` solved for its exports
      and scopes, its modules renamed and resolved, and with `check`, each
      group checked too, its types, classes and instances (HsInfer, M13),
-     each binding under its module's language, the fixpoint of a cycle's
-     exports and its default by its modules' agreement (ofCycle) *)
+     each binding under its module's language, a cycle's default by its
+     modules' agreement (ofCycle) *)
   fun groups (s : state, gs : G.node list list, check : bool) : state =
     let
       val defTable = #defs s
       fun defOf k = M.find (defTable, k)
-      (* every entity, which the greatest fixpoint of exports starts from:
-         Mo.solve asks for it there alone, so that the least pays nothing
-         for it and the fixpoint is chosen in one place *)
-      fun universe () = List.concat (List.rev (#universe s))
       val fixTable = #fixities s
       fun isLibrary (span : HsSource.span) = getOpt (M.find (#library s, #file span), false)
       val exports = ref (#exports s)
@@ -189,10 +180,11 @@ struct
       val derivedOut = ref (#derived s)
       val evidence = #evidence s
       val types = ref (#types s)
-      (* the entity the Prelude exports under a name; Ix's Ix too; and
-         PreludeRuntime's primitives of a data type's tags, by which an
-         enumeration's instances are derived (D42), read as entities no
-         program can shadow *)
+      (* the entity the Prelude exports under a name; Ix's Ix too, and
+         Data.String's IsString and fromString (M22c); and PreludeRuntime's
+         primitives of a data type's tags, by which an enumeration's
+         instances are derived (D42), read as entities no program can
+         shadow *)
       fun prelude (space, name) =
         let
           val sp = if space = "t" then Mo.Type else Mo.Value
@@ -206,6 +198,8 @@ struct
               val from =
                 if List.exists (fn n => n = name) ["Ix", "range", "index", "inRange", "rangeSize"]
                 then RhcLibrary.identity (RhcLibrary.roleModule "Ix")
+                else if name = "IsString" orelse name = "fromString"   (* OverloadedStrings' (M22c) *)
+                then RhcLibrary.identity "Data.String"
                 else RhcLibrary.identity (RhcLibrary.roleModule "Prelude")
             in
               HsUsage.read (HsUsage.Standard {space = space, name = name});
@@ -215,11 +209,9 @@ struct
       fun group members =
         let
           val units = List.map (fn (n : G.node) => {id = #id n, name = #name n, ast = #ast n, imports = #imports n}) members
-          val (greatest, gerrs) = ofCycle (members, HsLanguage.GreatestFixpointNames)
           val (scc, cerrs) = ofCycle (members, HsLanguage.CycleDefaultScc)
-          val () = add (gerrs @ cerrs)
-          val solved = Mo.solve {group = units, exportsOf = exportsOf, defOf = defOf, universe = universe,
-                                 fixpoint = if greatest then Mo.Greatest else Mo.Least}
+          val () = add cerrs
+          val solved = Mo.solve {group = units, exportsOf = exportsOf, defOf = defOf}
           val () = exports := M.foldl (fn (id, es, m) => M.insert (m, id, es)) (!exports) (#exports solved)
           val () = scopes := M.foldl (fn (id, sc, m) => M.insert (m, id, sc)) (!scopes) (#scopes solved)
           val () = add (#errors solved)
@@ -267,7 +259,7 @@ struct
         end
     in
       List.app group gs;
-      {defs = defTable, universe = #universe s, fixities = fixTable, library = #library s, exports = !exports,
+      {defs = defTable, fixities = fixTable, library = #library s, exports = !exports,
        scopes = !scopes, diags = !diags, modules = !out, derived = !derivedOut, evidence = evidence, types = !types}
     end
 

@@ -1,0 +1,2 @@
+Main.hs:10:15: error: `IsString` at a list, whose elements are `Char` (rhc's rule, as base's `instance (a ~ Char) => IsString [a]`): the type `Int` does not match `Char`
+status 1

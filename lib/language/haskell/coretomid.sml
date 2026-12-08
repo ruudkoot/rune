@@ -505,6 +505,8 @@ struct
         | TCon "Exn" => "exn"
         | TCon "World" => "unit"
         | TCon "Integer" => "IntInf.int"
+        | TCon "Word" => "word"
+        | TCon "Word64" => "Word64.word"
         | TFun (p, r) => "(" ^ slotTy env p ^ " -> " ^ valTy env r ^ ")"
         | TUTuple ts =>
             (case List.filter (not o isWorld) ts of
@@ -1758,6 +1760,43 @@ struct
                   if member (op', ["lt", "le", "gt", "ge"]) then mid ("intinf_" ^ op', n2 ^ " -> bool")
                   else mid ("intinf_" ^ op', n2 ^ " -> IntInf.int")
                 end
+              else if String.isPrefix "word_" p orelse String.isPrefix "word64_" p then
+                (* Word and Word64 (the haskell2010 roadmap's D22): Mid's
+                   primitives of the same names, equality poly_eq's *)
+                let
+                  val w64 = String.isPrefix "word64_" p
+                  val T = if w64 then "Word64.word" else "word"
+                  val T2 = "(" ^ T ^ " * " ^ T ^ ")"
+                  val op' = suffix (if w64 then "word64_" else "word_")
+                in
+                  case op' of
+                    "eq" => mid ("poly_eq", T2 ^ " -> bool")
+                  | "ne" => notOf ("poly_eq", T2 ^ " -> bool")
+                  | "from_int" => mid (p, "int -> " ^ T)
+                  | "to_int" => mid (p, T ^ " -> int")
+                  | "to_int_x" => mid (p, T ^ " -> int")
+                  | _ =>
+                      if member (op', ["neg", "notb"]) then mid (p, T ^ " -> " ^ T)
+                      else if member (op', ["lt", "le", "gt", "ge"]) then mid (p, T2 ^ " -> bool")
+                      else if w64 andalso member (op', ["lsl", "lsr", "asr"]) then mid (p, "(Word64.word * word) -> Word64.word")
+                      else mid (p, T2 ^ " -> " ^ T)
+                end
+              else if String.isPrefix "int64_" p then
+                (* Int64, a Word64's bits read signed (D22): Mid's int64
+                   primitive of word64_to_int64's, a quotient's back *)
+                atomSlots (env, atoms, ps, fn xs =>
+                  case xs of
+                    [a, b] =>
+                      letv ("Int64.int", "(prim word64_to_int64 " ^ a ^ " : Word64.word -> Int64.int)", fn a' =>
+                        letv ("Int64.int", "(prim word64_to_int64 " ^ b ^ " : Word64.word -> Int64.int)", fn b' =>
+                          let val I2 = "(Int64.int * Int64.int)"
+                          in
+                            if member (suffix "int64_", ["lt", "le", "gt", "ge"])
+                            then out (valTy env res, "(prim " ^ p ^ " " ^ a' ^ " " ^ b' ^ " : " ^ I2 ^ " -> bool)")
+                            else letv ("Int64.int", "(prim " ^ p ^ " " ^ a' ^ " " ^ b' ^ " : " ^ I2 ^ " -> Int64.int)", fn r =>
+                                   out ("Word64.word", "(prim word64_from_int64 " ^ r ^ " : Int64.int -> Word64.word)"))
+                          end))
+                  | _ => raise Fail "CoreToMid: int64's atoms")
               else if String.isPrefix "int_" p orelse String.isPrefix "char_" p then
                 let val op' = if String.isPrefix "int_" p then suffix "int_" else suffix "char_"
                 in

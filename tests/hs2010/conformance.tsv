@@ -14,15 +14,15 @@ lex.notation	2.1	Notational conventions for the lexical syntax; whitespace expli
 lex.unicode.charset	2.1	Haskell uses the Unicode character set	lex	run	a non-ASCII character in a string literal has its code point at run time	hand	Planned			lex.unicode.charset	same
 lex.unicode.encoding	2.1	The Report never says how source text is encoded as bytes	lex	run	a silence, not a clause: rhc must choose; see readings.md. E9's test was none; ruling 49 makes it a run (tests/hs/lang/lex.unicode.encoding): rhc reads its source text as UTF-8 (R5 in readings.md).	hand	Planned	R5		lex.unicode.encoding	same
 lex.unicode.newversions	2.1	Compilers are expected to use new versions of Unicode as they appear	lex	run	an expectation with no version or date; reference [11] says 3.0; rhc must pin one; see readings.md. E9's test was none; ruling 49 makes it a run (tests/hs/lang/lex.unicode.encoding): rhc follows Unicode 18.0.0, lib/unicode's version, so letters new in Unicode 16.0 are letters to the lexer and to Char (R5 in readings.md).	hand	Planned	R5		lex.unicode.newversions	same
-lex.unicode.properties	2.1	The syntax depends on properties of Unicode characters as defined by the Unicode consortium	lex	run	uniSmall, uniLarge, uniSymbol, uniDigit, uniWhite are each decided by the character's general category; one test character per class	hand	Planned			lex.unicode.properties	same
+lex.unicode.properties	2.1	The syntax depends on properties of Unicode characters as defined by the Unicode consortium	lex	run	uniSmall, uniLarge, uniSymbol, uniDigit are each decided by the character's general category, and uniWhite by the property White_Space (R159); one test character per class	hand	Supported			lex.unicode.properties	same
 lex.any.def	2.2	ANY -> graphic | whitechar	lex	accept	every class named holds in a nested comment	hand	Planned			lex.any.def	same
 lex.any.invalid	2.2	Characters not in ANY are not valid in programs and should give a lexing error	lex	reject	a raw U+0001, U+007F and NUL in a program, in a comment and in a literal are refused	hand	Planned			lex.any.invalid	same
-lex.any.linecomment	2.2	any -> graphic | space | tab: a line comment holds no other whitespace	lex	reject	VT or uniWhite inside `--` comment is outside the production; see readings.md	hand	Planned	R4	hs/accept/lex.any.linecomment_uniwhite	lex.any.linecomment	same
-lex.comment.dashcolon	2.2	`--:` is a varsym and begins no comment: comment -> dashes [any<symbol> {any}] newline, `:` being a symbol	lex	accept	an operator `--:` defined and used; the production as erratum Dec 2005 amends it	hand	Planned			lex.comment.dashcolon	same
+lex.any.linecomment	2.2	any -> graphic | space | tab: a line comment holds no other whitespace	lex	reject	VT or uniWhite inside `--` comment is outside the production; see readings.md	hand	Supported	R4	hs/accept/lex.any.linecomment_uniwhite	lex.any.linecomment	same
+lex.comment.dashcolon	2.2	`--:` is a varsym and begins no comment: comment -> dashes [any<symbol> {any}] newline, `:` being a symbol	lex	accept	an operator `--:` defined and used; the production as erratum Dec 2005 amends it	hand	Supported			lex.comment.dashcolon	same
 lex.delimiter	2.2	Any kind of whitespace is a proper delimiter for lexemes	lex	accept	`case` and `x` split by each whitechar and by a comment	hand	Planned			lex.delimiter	same
 lex.digit.asc	2.2	ascDigit 0 to 9	lex	accept	literals	hand	Planned			lex.digit.asc	same
 lex.digit.uni	2.2	digit includes uniDigit: any Unicode decimal digit	lex	accept	continues an identifier; as a numeral see lex.int.unidigit	hand	Planned			lex.digit.uni	same
-lex.graphic.classes	2.2	graphic -> small | large | symbol | digit | special | " | ' (`:` is now a symbol, so still graphic)	lex	accept	each in a comment	hand	Planned			lex.graphic.classes	same
+lex.graphic.classes	2.2	graphic -> small | large | symbol | digit | special | " | ' (`:` is now a symbol, so still graphic)	lex	accept	each in a comment	hand	Supported			lex.graphic.classes	same
 lex.graphic.gap	2.2	A Unicode letter neither lower, upper nor title case (Lo, Lm), a mark or a letter number is in no class, so outside graphic	lex	reject	by the letter a lexing error even in a comment or literal; GHC treats Lo as lower; see readings.md	hand	Planned	R5		lex.graphic.gap	same
 lex.hexit	2.2	hexit -> digit | A to F | a to f	lex	accept	both cases; note digit holds uniDigit	hand	Planned			lex.hexit	same
 lex.large.asc	2.2	large includes ascLarge A to Z	lex	accept	identifiers	hand	Planned			lex.large.asc	same
@@ -54,9 +54,9 @@ lex.special.rbrace	2.2	} is special	lex	accept	token dump	hand	Planned			lex.spe
 lex.special.rbracket	2.2	] is special	lex	accept	token dump	hand	Planned			lex.special.rbracket	same
 lex.special.rparen	2.2	) is special	lex	accept	`a)` is two tokens	hand	Planned			lex.special.rparen	same
 lex.special.semi	2.2	; is special	lex	accept	`a;b` is three tokens	hand	Planned			lex.special.semi	same
-lex.symbol.asc	2.2	ascSymbol is ! # $ % & * + . / < = > ? @ \ ^ | - ~	lex	accept	each alone or with another forms an operator or a reservedop as listed	hand	Planned			lex.symbol.asc	same
-lex.symbol.notcolon	2.2	`:` is an ascSymbol, yet varsym -> (symbol<:> {symbol})<reservedop | dashes> still keeps it from starting a varsym and lets it continue one	lex	accept	`+:` is a varsym, `:+` a consym	hand	Planned			lex.symbol.notcolon	same
-lex.symbol.uni	2.2	uniSymbol: any Unicode symbol or punctuation, less special, _, ", ' (`:` is ASCII and in ascSymbol)	lex	accept	U+2200 and U+00A7 form operators	hand	Planned			lex.symbol.uni	same
+lex.symbol.asc	2.2	ascSymbol is ! # $ % & * + . / < = > ? @ \ ^ | - ~	lex	accept	each alone or with another forms an operator or a reservedop as listed	hand	Supported			lex.symbol.asc	same
+lex.symbol.notcolon	2.2	`:` is an ascSymbol, yet varsym -> (symbol<:> {symbol})<reservedop | dashes> still keeps it from starting a varsym and lets it continue one	lex	accept	`+:` is a varsym, `:+` a consym	hand	Supported			lex.symbol.notcolon	same
+lex.symbol.uni	2.2	uniSymbol: any Unicode symbol or punctuation, less special, _, ", ' (`:` is ASCII and in ascSymbol)	lex	accept	U+2200 and U+00A7 form operators	hand	Supported			lex.symbol.uni	same
 lex.white.newline.cr	2.2	a lone return is a newline	lex	accept	layout and line numbers treat it as a line end	hand	Planned	R57		lex.white.newline.cr	same
 lex.white.newline.crlf	2.2	return linefeed is one newline	lex	accept	lines counted across CR LF; layout sees one line	hand	Planned			lex.white.newline.crlf	same
 lex.white.newline.ff	2.2	formfeed is a newline	lex	accept	layout treats the next character as column 1; a line comment ends at FF	hand	Planned	R57		lex.white.newline.ff	same
@@ -64,7 +64,7 @@ lex.white.newline.lf	2.2	linefeed is a newline	lex	accept	layout and line number
 lex.white.seq	2.2	whitespace -> whitestuff {whitestuff}; whitestuff -> whitechar | comment | ncomment	lex	accept	runs of mixed whitespace and comments separate lexemes	hand	Planned			lex.white.seq	same
 lex.white.space	2.2	a space is whitechar	lex	accept	token dump	hand	Planned			lex.white.space	same
 lex.white.tab	2.2	a horizontal tab is whitechar	lex	accept	token dump	hand	Planned			lex.white.tab	same
-lex.white.uniwhite	2.2	uniWhite: any Unicode character defined as whitespace is whitechar	lex	accept	U+00A0 and U+2003 between lexemes; "defined as whitespace" is not a category but Unicode's property White_Space, which adds U+0085, U+2028 and U+2029, none a newline, and every space separator between lexemes: see readings.md	hand	Planned	R4 R159		lex.white.uniwhite	same
+lex.white.uniwhite	2.2	uniWhite: any Unicode character defined as whitespace is whitechar	lex	accept	U+00A0 and U+2003 between lexemes; "defined as whitespace" is not a category but Unicode's property White_Space, which adds U+0085, U+2028 and U+2029, none a newline, and every space separator between lexemes: see readings.md	hand	Supported	R4 R159		lex.white.uniwhite	same
 lex.white.vertab	2.2	a vertical tab is whitechar	lex	accept	separates lexemes; 9.3 does not say how it moves the column: see readings.md	hand	Planned	R4		lex.white.vertab	same
 lex.comment.arrow	2.3	"-->" does not begin a comment	lex	accept	`-->` lexes as one varsym and may be defined	hand	Planned			lex.comment.arrow	same
 lex.comment.bardash	2.3	"|--" does not begin a comment	lex	accept	`|--` lexes as one varsym and may be defined	hand	Planned			lex.comment.bardash	same
@@ -76,7 +76,7 @@ lex.comment.interfere.line	2.3	{- or -} within an end-of-line comment in comment
 lex.comment.interfere.string	2.3	{- or -} within a string in commented-out code interferes with the nesting	lex	reject	`{- x = "-}" -}` ends early and the rest is a lexing or parse error	hand	Planned			lex.comment.interfere.string	same
 lex.comment.legallexeme	2.3	The dashes must not form part of a legal lexeme	lex	accept	see the four cases below	hand	Planned			lex.comment.legallexeme	same
 lex.comment.line	2.3	An ordinary comment begins with two or more dashes and extends to the following newline	lex	accept	text after `--` and after `-----` is ignored	hand	Planned			lex.comment.line	same
-lex.comment.line.eof	2.3	comment -> dashes [any<symbol> {any}] newline requires a newline, so a line comment ending at end of file is outside the production	lex	accept	accept as every implementation does; a pinned deviation; the production as erratum Dec 2005 amends it; see readings.md	hand	Planned	R4	hs/accept/lex.comment.line.eof_noeol	lex.comment.line.eof	same
+lex.comment.line.eof	2.3	comment -> dashes [any<symbol> {any}] newline requires a newline, so a line comment ending at end of file is outside the production	lex	accept	accept as every implementation does; a pinned deviation; the production as erratum Dec 2005 amends it; see readings.md	hand	Supported	R4	hs/accept/lex.comment.line.eof_noeol	lex.comment.line.eof	same
 lex.comment.nested	2.3	A nested comment begins with {- and ends with -}	lex	accept	text between is ignored	hand	Planned			lex.comment.nested	same
 lex.comment.nested.dashes	2.3	In a nested comment a sequence of dashes has no special significance	lex	accept	`{- -- -}` closes on that line	hand	Planned			lex.comment.nested.dashes	same
 lex.comment.nobrace	2.3	No legal lexeme starts with {-	lex	accept	`{-` never lexes as a brace followed by an operator	hand	Planned			lex.comment.nobrace	same
@@ -88,7 +88,7 @@ lex.comment.valid	2.3	Comments are valid whitespace	lex	accept	a comment separat
 der.enum.lexeme	2.4	`[Orange..]` without the space lexes as the qualified operator `Orange..`, not an enumeration	lex	reject	refused, unless Orange is a module qualifier in scope	hand	Planned			der.enum.lexeme	same
 lex.comment.dashesnotvarsym	2.4	varsym excludes dashes: `--` and `---` are never operators	lex	reject	defining `(--)` is refused	hand	Planned			lex.comment.dashesnotvarsym	same
 lex.conid	2.4	conid -> large {small | large | digit | '}	lex	accept	`A`, `Ab1'`, `A_b`	hand	Planned			lex.conid	same
-lex.consym	2.4	consym -> (: {symbol})<reservedop>	lex	accept	`:+`, `:::`, `:|`; `:` and `::` are not consyms	hand	Planned			lex.consym	same
+lex.consym	2.4	consym -> (: {symbol})<reservedop>	lex	accept	`:+`, `:::`, `:|`; `:` and `::` are not consyms	hand	Supported			lex.consym	same
 lex.ident.case	2.4	Identifiers are case sensitive: name, naMe and Name are three distinct identifiers	lex	accept	`name` and `naMe` bound differently; `Name` a constructor	hand	Planned			lex.ident.case	same
 lex.ident.namespaces	2.4	Identifiers are lexically distinguished by initial case into variable and constructor identifiers	lex	accept	token dump	hand	Planned			lex.ident.namespaces	same
 lex.ident.prose	2.4	Prose: an identifier is a letter followed by letters, digits, underscores and quotes	lex	accept	the production allows a leading underscore and overrides this sentence; see readings.md	hand	Planned	R8		lex.ident.prose	same
@@ -138,8 +138,8 @@ lex.reserved.instance	2.4	instance is reserved	lex	reject	refused as a variable 
 lex.reserved.let	2.4	let is reserved	lex	reject	refused as a variable name	hand	Planned			lex.reserved.let	same
 lex.reserved.module	2.4	module is reserved	lex	reject	refused as a variable name	hand	Planned			lex.reserved.module	same
 lex.reserved.newtype	2.4	newtype is reserved	lex	reject	refused as a variable name	hand	Planned			lex.reserved.newtype	same
-lex.reserved.notspecial.h2010	2.4	`foreign` is a reservedid; forall, mdo, proc, rec, family, role and the like are varids	lex	accept	`foreign` joins reservedid (T10:1741; 8.3 T10:6732); R62	hand	Planned			lex.reserved.notspecial	changed
-lex.reserved.foreign	2.4	foreign is a reservedid: it is no variable	lex	reject	T10:1741; R62	hand	Planned			lex.reserved.notspecial	new
+lex.reserved.notspecial.h2010	2.4	`foreign` is a reservedid; forall, mdo, proc, rec, family, role and the like are varids	lex	accept	`foreign` joins reservedid (T10:1741; 8.3 T10:6732); R62	hand	Supported			lex.reserved.notspecial	changed
+lex.reserved.foreign	2.4	foreign is a reservedid: it is no variable	lex	reject	T10:1741; R62	hand	Supported			lex.reserved.notspecial	new
 lex.reserved.of	2.4	of is reserved	lex	reject	refused as a variable name	hand	Planned			lex.reserved.of	same
 lex.reserved.then	2.4	then is reserved	lex	reject	refused as a variable name	hand	Planned			lex.reserved.then	same
 lex.reserved.type	2.4	type is reserved	lex	reject	refused as a variable name	hand	Planned			lex.reserved.type	same
@@ -158,7 +158,7 @@ lex.reservedop.notbang	2.4	! is not reserved (repeated in 4.2.1), nor are - and 
 lex.reservedop.rarrow	2.4	-> is reserved	lex	reject	refused as an operator definition	hand	Planned			lex.reservedop.rarrow	same
 lex.reservedop.tilde	2.4	~ is reserved	lex	reject	refused as an operator definition	hand	Planned	R59		lex.reservedop.tilde	same
 lex.varid	2.4	varid -> (small {small | large | digit | '})<reservedid>	lex	accept	`a`, `a1`, `aB`, `a_b`, `a'`, `a''b`	hand	Planned			lex.varid	same
-lex.varsym	2.4	varsym -> (symbol<:> {symbol})<reservedop | dashes>	lex	accept	`+`, `+:`, `<=>`, `.` , `!`, `#`	hand	Planned			lex.varsym	same
+lex.varsym	2.4	varsym -> (symbol<:> {symbol})<reservedop | dashes>	lex	accept	`+`, `+:`, `<=>`, `.` , `!`, `#`	hand	Supported			lex.varsym	same
 lex.others.wording	2.4	"the others by identifiers beginning with capitals; ... the other four do not": six name classes now, four without infix forms	lex	none	editorial (T10:1804-1805)	hand	Planned			-	new
 lex.qual.hier	2.4	A qualifier may be hierarchical: Data.Char.isSpace is one qvarid, Data.Ratio.% one qvarsym	lex	accept	qvarid -> [modid .] varid with the new modid	hand	Planned			-	new
 lex.qual.hier.con	2.4	A.B.C is one lexeme: the constructor C qualified by A.B where a qconid is expected, the module name A.B.C where a modid is	lex	accept	T10:1795, 1824-1829; see readings2010.md	hand	Planned			-	new
@@ -288,7 +288,7 @@ lay.parseerror.comma	2.7	A comma closes implicit blocks	layout	accept	`(case x o
 lay.parseerror.paren	2.7	A closing parenthesis closes implicit blocks	layout	accept	`(do a; b)`, `(case x of y -> y)`	hand	Planned			lay.parseerror.paren	same
 lay.parseerror.then	2.7	then, else, of close implicit blocks	layout	accept	`if do a then b else c`, `case do a of x -> x`	hand	Planned			lay.parseerror.then	same
 lay.parseerror.where	2.7	where closes an implicit do or let block it cannot belong to	layout	accept	`f = do a where a = b`	hand	Planned			lay.parseerror.where	same
-exp.exp10.arg	3	A lambda, let, if, case or do is a lexp, not an aexp, so it cannot stand as an unparenthesised function argument	syntax	reject	f \x -> x, f let {} in 1, f do {x}, f case x of {y -> y}, f if a then b else c	hand	Planned			exp.exp10.arg	same
+exp.exp10.arg	3	A lambda, let, if, case or do is a lexp, not an aexp, so it cannot stand as an unparenthesised function argument	syntax	reject	f \x -> x, f let {} in 1, f do {x}, f case x of {y -> y}, f if a then b else c	hand	Supported			exp.exp10.arg	same
 exp.exp10.operand	3	A lambda, let, if, case or do may be the right operand of an operator	syntax	accept	a + \x -> x, a >>= \x -> b, z + let {y = 1} in y	hand	Planned			exp.exp10.operand	same
 exp.fix.differentprec	3	The tighter precedence binds first; associativity matters only at equal precedence	syntax	run	a + b * c, a * b + c	hand	Planned			exp.fix.differentprec	same
 exp.fix.disambig	3	Expressions with infix operators are disambiguated by the operators' fixity	syntax	run	declared fixities change the value of an unparenthesised expression	hand	Planned			exp.fix.disambig	same
@@ -326,14 +326,14 @@ exp.neg.prec.fixed	3	Negation's precedence is 6 whatever the local - is declared
 exp.parse.fgapp	3	f x + g y parses as (f x) + (g y)	syntax	run	printer output of the AST, and value	hand	Planned			exp.parse.fgapp	same
 exp.parse.lambdasig	3	\ x -> a+b :: Int parses as \ x -> ((a+b) :: Int)	syntax	run	printer output of the AST	hand	Planned			exp.parse.lambdasig	same
 exp.parse.let	3	let { ... } in x + y parses as let { ... } in (x + y)	syntax	run	printer output of the AST	hand	Planned			exp.parse.let	same
-exp.parse.letnonassoc.h2010	3	let x = True in x == x == True is refused: by the meta-rule the let takes x == x == True, which fixity resolution rejects (== is non-associative)	syntax	run	98's "A note about parsing" (T98:15532-15543) is gone; R9's deviation becomes 2010's text	hand	Planned			exp.parse.letnonassoc	changed
+exp.parse.letnonassoc.h2010	3	let x = True in x == x == True is refused: by the meta-rule the let takes x == x == True, which fixity resolution rejects (== is non-associative)	syntax	reject	98's "A note about parsing" (T98:15532-15543) is gone; R9's deviation becomes 2010's text	hand	Supported			exp.parse.letnonassoc	changed
 exp.parse.negf	3	- f x + y parses as (- (f x)) + y	syntax	run	printer output of the AST, and value	hand	Planned			exp.parse.negf	same
 exp.parse.oplet	3	z + let { ... } in x + y parses as z + (let { ... } in (x + y))	syntax	run	printer output of the AST	hand	Planned			exp.parse.oplet	same
 exp.parse.sig	3	f x y :: Int parses as (f x y) :: Int	syntax	run	printer output of the AST	hand	Planned			exp.parse.sig	same
-exp.prec.family.h2010	3	exp -> infixexp :: [context =>] type | infixexp; infixexp -> lexp qop infixexp | - infixexp | lexp: no precedence-indexed families; operators are resolved by fixity afterwards (10.6)	syntax	accept	T10:2048-2071 against T98:15440-15468	hand	Planned			exp.prec.family	changed
-exp.infixexp.flat	3	infixexp -> lexp qop infixexp | - infixexp | lexp; the rest of chapter 3 assumes infix expressions resolved by the operators' fixities	syntax	accept	T10:2058-2071, 2172-2173	hand	Planned			exp.prec.family	new
+exp.prec.family.h2010	3	exp -> infixexp :: [context =>] type | infixexp; infixexp -> lexp qop infixexp | - infixexp | lexp: no precedence-indexed families; operators are resolved by fixity afterwards (10.6)	syntax	accept	T10:2048-2071 against T98:15440-15468	hand	Supported			exp.prec.family	changed
+exp.infixexp.flat	3	infixexp -> lexp qop infixexp | - infixexp | lexp; the rest of chapter 3 assumes infix expressions resolved by the operators' fixities	syntax	accept	T10:2058-2071, 2172-2173	hand	Supported			exp.prec.family	new
 exp.trans.preserve	3	Except for let, the translations preserve both the static and the dynamic semantics	static	run	a claim about the text and not about one program: the tr rows test each identity, and readings.md lists where the claim fails. E9's test was none; ruling 49 makes it a run: tr.lit.int's program names it and pins R14, the literals' translations to the Prelude's fromInteger and fromRational over R14's kernel constants keeping a program's meaning, and each identity's own tr.* row tests the rest.	hand	Planned	R14		exp.trans.preserve	same
-exp.fix.resolve.ref	3	An example algorithm for resolving expressions with infix operators is given in 10.6 (informative)	syntax	none	T10:2149-2150	hand	Planned			-	new
+exp.fix.resolve.ref	3	An example algorithm for resolving expressions with infix operators is given in 10.6 (informative)	syntax	none	T10:2149-2150. Nothing to meet (ruling 49): an informative pointer to 10.6's algorithm, whose rows, fix.resolve.*, hold rhc's resolution to it	hand	Supported			-	new
 exp.err.alltypes	3.1	All Haskell types include ⊥	dynamic	run	undefined bound at a function, data, tuple, list, newtype and Int type, unused, and the program finishes	hand	Planned			exp.err.alltypes	same
 exp.err.behaviour	3.1	The actual program behaviour when an error occurs is up to the implementation	dynamic	run	a licence: it weakens exp.err.terminate and has no expected output; see readings.md. E9's test was none; ruling 49 makes it a run: exp.err.terminate_stop's program names it and pins R37's choice, an error ending the program at once with status 1, what it wrote before flushed.	hand	Planned	R37		exp.err.behaviour	same
 exp.err.error.display	3.1	A call to error should display the string in some system-dependent manner	dynamic	run	the string appears on standard error	hand	Planned			exp.err.error.display	same
@@ -385,13 +385,13 @@ tr.lambda.fresh	3.3	The xi are new identifiers: they capture nothing in e	dynami
 tr.lambda.partial	3.3	Matching happens only when all n arguments are supplied	dynamic	run	(\(x,y) z -> 1) undefined is a function; seq of it succeeds; applied to one more it is ⊥	hand	Planned			tr.lambda.partial	same
 exp.infix.form	3.4	e1 qop e2 is the infix application of a binary operator	syntax	accept	any qop	hand	Planned			exp.infix.form	same
 exp.minus.rebind	3.4	The binary - need not be the Prelude's: it may be rebound by the module system	static	run	import Prelude hiding ((-)) with own -, used infix	hand	Planned			exp.minus.rebind	same
-exp.neg.afterop	3.4	Negation may not directly follow an operator of precedence 6 or higher (10.6's parseNeg guards prec < 6)	syntax	reject	a * - b, a ^ - b, a + - b, by lexp6 -> - exp7	hand	Planned			exp.neg.afterop	same
+exp.neg.afterop	3.4	Negation may not directly follow an operator of precedence 6 or higher (10.6's parseNeg guards prec < 6)	syntax	reject	a * - b, a ^ - b, a + - b, by lexp6 -> - exp7	hand	Supported			exp.neg.afterop	same
 exp.neg.afterop.low	3.4	Negation may follow an operator of lower precedence than 6	syntax	accept	a == - b, a && - b == c	hand	Planned			exp.neg.afterop.low	same
 exp.neg.double	3.4	- - e is refused (10.6: prefix negation after an operator of precedence 6)	syntax	reject	- - a	hand	Planned			exp.neg.double	same
 exp.neg.e1e2	3.4	e1-e2 parses as infix application of binary -	syntax	run	f-1 subtracts, printer output of the AST	hand	Planned			exp.neg.e1e2	same
 exp.neg.e1paren	3.4	e1(-e2) is the alternative parsing	syntax	run	f(-1) applies	hand	Planned			exp.neg.e1paren	same
 exp.neg.form	3.4	-e is prefix negation	syntax	accept	in the positions lexp6 allows	hand	Planned			exp.neg.form	same
-exp.neg.lefttail	3.4	- e + e' resolves as (- e) + e' (negation is left-associative at precedence 6)	syntax	accept	- a + b - c	hand	Planned			exp.neg.lefttail	same
+exp.neg.lefttail	3.4	- e + e' resolves as (- e) + e' (negation is left-associative at precedence 6)	syntax	accept	- a + b - c	hand	Supported			exp.neg.lefttail	same
 exp.neg.literal	3.4	-1 in an expression is negate (fromInteger 1), not a negative literal	dynamic	run	user Num instance logs the calls; see readings.md	hand	Planned	R10		exp.neg.literal	same
 exp.neg.minus.paren	3.4	(-) is (\ x y -> x-y) and does not denote (\ x -> -x)	dynamic	run	(-) 3 1 is 2	hand	Planned			exp.neg.minus.paren	same
 exp.neg.nolink	3.4	There is no link between the local meaning of - and unary negation	static	run	same module with own - at another type	hand	Planned			exp.neg.nolink	same
@@ -427,10 +427,10 @@ tr.sec.right	3.5	(op e) = \ x -> x op e, x not free in e	dynamic	run	literal tra
 tr.sec.sharing	3.5	The identities say nothing of sharing; an implementation may share e	dynamic	run	--count budget on map (expensive +) xs; a sharing test is a choice of rhc, not the Report's: see readings.md	hand	Planned	R11		tr.sec.sharing	same
 tr.sec.whnf	3.5	A section is a lambda, so it is a value whatever op and e are	dynamic	run	seq (+ undefined) () and seq (undefined +) () are (); see readings.md	hand	Planned	R11		tr.sec.whnf	same
 exp.if.bottom	3.6	The value is ⊥ otherwise	dynamic	run	if undefined then 1 else 2 terminates as error does	hand	Planned			exp.if.bottom	same
-exp.if.do.semi.h2010	3.6	Optional semicolons before then and before else: lexp -> if exp [;] then exp [;] else exp	syntax	reject	DoAndIfThenElse (T10:2083, 2434-2437); R12	hand	Planned			exp.if.do.semi	changed
-exp.if.semi.then	3.6	A semicolon may precede then: if e ; then e' else e''	syntax	accept	DoAndIfThenElse, T10:2083	hand	Planned			exp.if.do.semi	new
-exp.if.semi.else	3.6	A semicolon may precede else: if e then e' ; else e''	syntax	accept	DoAndIfThenElse	hand	Planned			exp.if.do.semi	new
-exp.if.semi.do	3.6	In a do block, then and else on lines of their own at the statement's indentation are accepted (layout's semicolons are absorbed)	layout	accept	the use the change was made for; R12	hand	Planned			exp.if.do.semi	new
+exp.if.do.semi.h2010	3.6	Optional semicolons before then and before else: lexp -> if exp [;] then exp [;] else exp	syntax	reject	DoAndIfThenElse (T10:2083, 2434-2437); R12	hand	Supported			exp.if.do.semi	changed
+exp.if.semi.then	3.6	A semicolon may precede then: if e ; then e' else e''	syntax	accept	DoAndIfThenElse, T10:2083	hand	Supported			exp.if.do.semi	new
+exp.if.semi.else	3.6	A semicolon may precede else: if e then e' ; else e''	syntax	accept	DoAndIfThenElse	hand	Supported			exp.if.do.semi	new
+exp.if.semi.do	3.6	In a do block, then and else on lines of their own at the statement's indentation are accepted (layout's semicolons are absorbed)	layout	accept	the use the change was made for; R12	hand	Supported			exp.if.do.semi	new
 exp.if.false	3.6	The value is e3 if e1 is False	dynamic	run	value; e2 not evaluated	hand	Planned			exp.if.false	same
 exp.if.form	3.6	lexp -> if exp [;] then exp [;] else exp	syntax	accept	all three present	hand	Planned			exp.if.form	same
 exp.if.noelse	3.6	else is not optional	syntax	reject	if a then b	hand	Planned			exp.if.noelse	same
@@ -514,17 +514,17 @@ exp.case.emptyalt	3.13	An alternative may be empty beside real alternatives	synt
 exp.case.env.decls	3.13	and then by the alternative's where bindings	static	run	where uses a pattern variable, guard uses the where variable; where shadows the pattern's	hand	Planned			exp.case.env.decls	same
 exp.case.env.pattern	3.13	Guards see the case's environment extended first by the pattern's bindings	static	run	guard uses a pattern variable	hand	Planned			exp.case.env.pattern	same
 exp.case.form	3.13	case e of { p1 match1 ; ... ; pn matchn }	syntax	accept	explicit and layout forms	hand	Planned			exp.case.form	same
-exp.case.gd.exp0	3.13	A boolean guard is an infixexp, not an exp: it has no top-level type signature	syntax	reject	case x of { y | y :: Bool -> 1 }	hand	Planned			exp.case.gd.exp0	same
-exp.guard.bool	3.13	guard -> infixexp (boolean guard)	syntax	accept	98's gd -> | exp0	hand	Planned			exp.case.gd.exp0	new
+exp.case.gd.exp0	3.13	A boolean guard is an infixexp, not an exp: it has no top-level type signature	syntax	reject	case x of { y | y :: Bool -> 1 }	hand	Supported			exp.case.gd.exp0	same
+exp.guard.bool	3.13	guard -> infixexp (boolean guard)	syntax	accept	98's gd -> | exp0	hand	Supported			exp.case.gd.exp0	new
 exp.case.gd.sigparen	3.13	A parenthesised signature is a legal guard	syntax	accept	case x of { y | (y :: Bool) -> 1 }	hand	Planned			exp.case.gd.sigparen	same
-exp.case.gd.terminal	3.13	In guards the | is a terminal	syntax	accept	printer round trip of a guard	hand	Planned			exp.case.gd.terminal	same
-exp.case.guard.body	3.13	If all guards of a guarded expression succeed, its body is evaluated in the environment extended with the guards' bindings	dynamic	run	value	hand	Planned			exp.case.guard.body	same
-exp.case.guard.fallthrough	3.13	If no guarded expression of an alternative succeeds, matching continues with the next alternative	dynamic	run	value, and the where is not an obstacle	hand	Planned			exp.case.guard.fallthrough	same
+exp.case.gd.terminal	3.13	In guards the | is a terminal	syntax	accept	printer round trip of a guard	hand	Supported			exp.case.gd.terminal	same
+exp.case.guard.body	3.13	If all guards of a guarded expression succeed, its body is evaluated in the environment extended with the guards' bindings	dynamic	run	value	hand	Supported			exp.case.guard.body	same
+exp.case.guard.fallthrough	3.13	If no guarded expression of an alternative succeeds, matching continues with the next alternative	dynamic	run	value, and the where is not an obstacle	hand	Supported			exp.case.guard.fallthrough	same
 exp.case.guards	3.13	A match is one or more guard-body pairs followed by optional where bindings	syntax	accept	several guards with where	hand	Planned			exp.case.guards	same
 exp.case.guards.seq	3.13	On a match, the alternative's guards are tried sequentially, top to bottom	dynamic	run	overlapping guards; an undefined guard after a True is unreached	hand	Planned			exp.case.guards.seq	same
 exp.case.nomatch	3.13	If no match succeeds the result is ⊥	dynamic	run	terminates as error does	hand	Planned			exp.case.nomatch	same
 exp.case.note.letsig	3.13	case x of { (a,_) | let b = not a in b :: Bool -> a } has the single parse case x of { (a,_) | (let b = not a in b :: Bool) -> a }	syntax	accept	the Report's note; limited lookahead must not reject it	hand	Planned	R65		exp.case.note.letsig	same
-exp.guard.let.parse	3.13	| let b = not a in b :: Bool -> a still has the single parse | (let b = not a in b :: Bool) -> a: a let guard has no in	syntax	accept	T10:2806-2814; R65; see readings2010.md	hand	Planned			exp.case.note.letsig	new
+exp.guard.let.parse	3.13	| let b = not a in b :: Bool -> a still has the single parse | (let b = not a in b :: Bool) -> a: a let guard has no in	syntax	accept	T10:2806-2814; R65; see readings2010.md	hand	Supported			exp.case.note.letsig	new
 exp.case.seq	3.13	Alternatives are tried sequentially, top to bottom	dynamic	run	overlapping patterns, the first wins	hand	Planned			exp.case.seq	same
 exp.case.shorthand	3.13	pat -> exp where decls is shorthand for pat | True -> exp where decls	dynamic	run	value	hand	Planned			exp.case.shorthand	same
 exp.case.type.bodies	3.13	Each body must have the same type	static	reject	case x of { 1 -> 'a'; _ -> True }	hand	Planned			exp.case.type.bodies	same
@@ -532,19 +532,19 @@ exp.case.type.pats	3.13	Every pattern is matched against e, so patterns have e's
 exp.case.type.result	3.13	The type of the whole expression is the bodies' type	static	accept	annotated	hand	Planned			exp.case.type.result	same
 exp.case.where.notother	3.13	They do not scope over other alternatives	static	reject	variable of one alternative's where used in the next	hand	Planned			exp.case.where.notother	same
 exp.case.where.scope	3.13	The where bindings scope over all guards and bodies of the alternative	static	accept	two guards share one where	hand	Planned			exp.case.where.scope	same
-exp.guard.where.scope	3.13	The where bindings of an alternative scope over all its guards, pattern guards included	static	accept	T10:2771	hand	Planned			exp.case.where.scope	new
-exp.guard.bool.equiv	3.13	A boolean guard g succeeds if it is True, binds nothing, and is equivalent to True <- g	dynamic	run	T10:2777-2779	hand	Planned			-	new
-exp.guard.lc.footnote	3.13	The syntax of a pattern guard is that of a list-comprehension generator; there e has type [t]	syntax	none	footnote T10:2815	hand	Planned			-	new
-exp.guard.lefttoright	3.13	The comma-separated guards of a guarded expression are tried left to right; the first that fails fails it	dynamic	run	T10:2798-2802	hand	Planned			-	new
-exp.guard.let	3.13	guard -> let decls (local declaration)	syntax	accept	PatternGuards	hand	Planned			-	new
-exp.guard.let.succeed	3.13	A let guard always succeeds and introduces the names its decls define	dynamic	run	T10:2775-2776	hand	Planned			-	new
-exp.guard.pattern	3.13	guard -> pat <- infixexp (pattern guard)	syntax	accept	PatternGuards	hand	Planned			-	new
-exp.guard.pattern.fail	3.13	A pattern guard whose match fails fails its guarded expression; the next guarded expression is tried	dynamic	run	T10:2800-2802	hand	Planned			-	new
-exp.guard.pattern.succeed	3.13	A pattern guard p <- e succeeds if e matches p, and introduces the pattern's bindings	dynamic	run	T10:2772-2774	hand	Planned			-	new
-exp.guard.pattern.type	3.13	In p <- e the pattern and the expression have one type (unlike a generator, where e has type [t])	static	reject	T10:2772 and footnote T10:2815-2816	hand	Planned			-	new
-exp.guard.scope	3.13	The bindings of a pattern or let guard are in scope in the following guards and the body	static	accept	T10:2800-2801	hand	Planned			-	new
-exp.guard.scope.before	3.13	A guard's bindings are not in scope in the guards before it	static	reject	implied by T10:2800-2801	hand	Planned			-	new
-exp.guards.syntax	3.13	gdpat -> guards -> exp [gdpat]; guards -> | guard1, ..., guardn (n >= 1)	syntax	accept	T10:2745-2758	hand	Planned			-	new
+exp.guard.where.scope	3.13	The where bindings of an alternative scope over all its guards, pattern guards included	static	accept	T10:2771	hand	Supported			exp.case.where.scope	new
+exp.guard.bool.equiv	3.13	A boolean guard g succeeds if it is True, binds nothing, and is equivalent to True <- g	dynamic	run	T10:2777-2779	hand	Supported			-	new
+exp.guard.lc.footnote	3.13	The syntax of a pattern guard is that of a list-comprehension generator; there e has type [t]	syntax	none	footnote T10:2815. Met through named rows' programs (ruling 49): a pattern guard is read as a generator is, which exp.guard.pattern's program shows, and its expression has the pattern's type, not a list of it, which exp.guard.pattern.type's shows with `Just x <- [m]` refused	hand	Supported			-	new
+exp.guard.lefttoright	3.13	The comma-separated guards of a guarded expression are tried left to right; the first that fails fails it	dynamic	run	T10:2798-2802	hand	Supported			-	new
+exp.guard.let	3.13	guard -> let decls (local declaration)	syntax	accept	PatternGuards	hand	Supported			-	new
+exp.guard.let.succeed	3.13	A let guard always succeeds and introduces the names its decls define	dynamic	run	T10:2775-2776	hand	Supported			-	new
+exp.guard.pattern	3.13	guard -> pat <- infixexp (pattern guard)	syntax	accept	PatternGuards	hand	Supported			-	new
+exp.guard.pattern.fail	3.13	A pattern guard whose match fails fails its guarded expression; the next guarded expression is tried	dynamic	run	T10:2800-2802	hand	Supported			-	new
+exp.guard.pattern.succeed	3.13	A pattern guard p <- e succeeds if e matches p, and introduces the pattern's bindings	dynamic	run	T10:2772-2774	hand	Supported			-	new
+exp.guard.pattern.type	3.13	In p <- e the pattern and the expression have one type (unlike a generator, where e has type [t])	static	reject	T10:2772 and footnote T10:2815-2816	hand	Supported			-	new
+exp.guard.scope	3.13	The bindings of a pattern or let guard are in scope in the following guards and the body	static	accept	T10:2800-2801	hand	Supported			-	new
+exp.guard.scope.before	3.13	A guard's bindings are not in scope in the guards before it	static	reject	implied by T10:2800-2801	hand	Supported			-	new
+exp.guards.syntax	3.13	gdpat -> guards -> exp [gdpat]; guards -> | guard1, ..., guardn (n >= 1)	syntax	accept	T10:2745-2758	hand	Supported			-	new
 exp.do.empty	3.14	A do has a final expression: it is not empty	syntax	reject	do {} and do { ; }	hand	Planned			exp.do.empty	same
 exp.do.emptystmt	3.14	Empty statements are allowed, and a trailing semicolon	syntax	accept	do { ; a ; ; b ; }	hand	Planned			exp.do.emptystmt	same
 exp.do.emptystmt.elim	3.14	Empty statements are eliminated before translating	dynamic	run	value equals the form without them	hand	Planned			exp.do.emptystmt.elim	same
@@ -646,7 +646,7 @@ pat.neg.funlhs	3.17.1	f -1 = 3 is a binding of the operator -, by funlhs, not a 
 pat.neg.int	3.17.1	A negative integer literal is a pattern: lpat -> - (integer | float)	syntax	accept	f (-1) = 0; case x of -1 -> 0	hand	Planned			pat.neg.int	same
 pat.neg.meaning	3.17.1	A negative literal pattern matches when v == the negated literal	dynamic	run	user Num logs; whether negate (fromInteger 1) or fromInteger (-1): no rule says; see readings.md	hand	Planned	R10		pat.neg.meaning	same
 pat.neg.only.literal	3.17.1	Only a literal may follow the - of a pattern	syntax	reject	f (-x) = 0	hand	Planned			pat.neg.only.literal	same
-pat.npk.refused	3.17.1	An n+k pattern is no pattern: f (n+1) = n is refused	syntax	reject	NoNPlusKPatterns; R15	hand	Planned			pat.npk.toplevel	new
+pat.npk.refused	3.17.1	An n+k pattern is no pattern: f (n+1) = n is refused	syntax	reject	NoNPlusKPatterns; R15	hand	Supported			pat.npk.toplevel	new
 pat.paren.form	3.17.1	( pat )	syntax	accept	((x))	hand	Planned			pat.paren.form	same
 pat.tuple.form	3.17.1	( pat1 , ... , patk ), k >= 2	syntax	accept	(x,y,z)	hand	Planned			pat.tuple.form	same
 pat.wild.expr	3.17.1	_ is no expression	syntax	reject	f = _	hand	Planned			pat.wild.expr	same
@@ -668,11 +668,11 @@ pat.ex.list.fail	3.17.2	['a','b'] against ['x',⊥]: 'a' fails against 'x', and 
 pat.ex.newtype	3.17.2	newtype N = N Bool: (\ (N True) -> True) ⊥ => ⊥	dynamic	run	the Report's example	hand	Planned			pat.ex.newtype	same
 pat.ex.strictcons	3.17.2	(\ (x:xs) -> x:x:xs) ⊥ => ⊥	dynamic	run	the Report's example	hand	Planned			pat.ex.strictcons	same
 pat.ex.strictpair	3.17.2	(\ (x,y) -> 0) ⊥ => ⊥	dynamic	run	the Report's example	hand	Planned			pat.ex.strictpair	same
-pat.guard.after	3.17.2	A guard is evaluated only after all arguments have matched (3.13 gives guards' syntax and semantics)	dynamic	run	f 0 y | undefined = 1; f 1 2 fails on the first argument without the guard	hand	Planned			pat.guard.after	same
-pat.guard.env	3.17.2	A guard's environment is that of the right-hand side, extended by earlier guards' bindings	static	run	guard uses the where bindings and the pattern variables	hand	Planned			pat.guard.env	same
+pat.guard.after	3.17.2	A guard is evaluated only after all arguments have matched (3.13 gives guards' syntax and semantics)	dynamic	run	f 0 y | undefined = 1; f 1 2 fails on the first argument without the guard	hand	Supported			pat.guard.after	same
+pat.guard.env	3.17.2	A guard's environment is that of the right-hand side, extended by earlier guards' bindings	static	run	guard uses the where bindings and the pattern variables	hand	Supported			pat.guard.env	same
 pat.guard.strict	3.17.2	An otherwise irrefutable pattern may be evaluated because of a guard	dynamic	run	f ~(x,y,z) [a] | (a == y) = 1 evaluates a and y: f undefined [1] terminates as error does, the Report's example	hand	Planned			pat.guard.strict	same
 pat.guard.toplevel	3.17.2	Top-level patterns of case, and the set of top-level patterns of function or pattern bindings, may have guards	syntax	accept	one row of each kind	hand	Planned			pat.guard.toplevel	same
-pat.guard.true	3.17.2	The guards must succeed for the overall match to succeed	dynamic	run	False guard falls to the next clause	hand	Planned			pat.guard.true	same
+pat.guard.true	3.17.2	The guards must succeed for the overall match to succeed	dynamic	run	False guard falls to the next clause	hand	Supported			pat.guard.true	same
 pat.irref.as	3.17.2	var@apat with apat irrefutable is irrefutable	dynamic	run	(\x@_ -> 1) undefined	hand	Planned			pat.irref.as	same
 pat.irref.def	3.17.2	Matching an irrefutable pattern is non-strict: it matches even if the value is ⊥	dynamic	run	each of the irrefutable forms below on undefined	hand	Planned			pat.irref.def	same
 pat.irref.lazy	3.17.2	~apat is irrefutable whether or not apat is	dynamic	run	(\ ~True -> 1) False	hand	Planned			pat.irref.lazy	same
@@ -715,10 +715,10 @@ pat.result	3.17.2	A match may fail, may succeed with a binding for each variable
 pat.static.type	3.17.2	Obvious static type constraints hold: matching a character against a boolean is a static error	static	reject	case True of 'a' -> 1	hand	Planned			pat.static.type	same
 tr.case.a	3.17.3	(a) case e of { alts } = (\v -> case v of { alts }) e, v new	dynamic	run	literal rule differenced; e evaluated at most once, sharing kept by the lambda	hand	Planned			tr.case.a	same
 tr.case.b	3.17.3	(b) case v of { p1 match1; ... ; pn matchn } = case v of { p1 match1 ; _ -> ... case v of { pn matchn ; _ -> error "No match" }...}	dynamic	run	literal rule differenced, for one to many alternatives	hand	Planned			tr.case.b	same
-tr.case.b.guards.h2010	3.17.3	In (b) each matchi is | gsi,1 -> ei,1 ; ... ; | gsi,mi -> ei,mi where { declsi }, gs a sequence of guards	dynamic	run	T10:3293 (Figure 3.1)	hand	Planned			tr.case.b.guards	changed
+tr.case.b.guards.h2010	3.17.3	In (b) each matchi is | gsi,1 -> ei,1 ; ... ; | gsi,mi -> ei,mi where { declsi }, gs a sequence of guards	dynamic	run	T10:3293 (Figure 3.1)	hand	Supported			tr.case.b.guards	changed
 tr.case.b.true	3.17.3	Rule (b) covers a case with no guards: True is substituted for the guards gsi,j	dynamic	run	value; see readings.md: (c) then produces an unguarded alternative that must not be re-expanded	hand	Planned	R16		tr.case.b.true	same
 tr.case.base	3.17.3	All pattern-matching constructs other than case are defined by identities to case, and case by a series of identities	dynamic	none	a statement of method; the rules' completeness is in translations.md. Met by construction (ruling 49): HsMatch compiles case by 3.17.3's identities, in the Report's order by default (D34 A), and HsDesugar takes every other matching construct to it, function clauses, lambdas, pattern bindings, do and comprehensions (desugar.sml's HsMatch.clauses and HsMatch.pattern); the tr.case.* rows' programs and tests/hs/desugar's hs/desugar/report jobs run them	hand	Planned			tr.case.base	same
-tr.case.c.h2010	3.17.3	(c) case v of { p | gs1 -> e1 ; ... | gsn -> en where { decls } ; _ -> e' } = case e' of { y -> case v of { p -> let { decls } in case () of { () | gs1 -> e1; _ -> ... case () of { () | gsn -> en; _ -> y } ... } _ -> y }}, y new	dynamic	run	Figure 3.1 rule (c) rewritten for guard sequences	hand	Planned			tr.case.c	changed
+tr.case.c.h2010	3.17.3	(c) case v of { p | gs1 -> e1 ; ... | gsn -> en where { decls } ; _ -> e' } = case e' of { y -> case v of { p -> let { decls } in case () of { () | gs1 -> e1; _ -> ... case () of { () | gsn -> en; _ -> y } ... } _ -> y }}, y new	dynamic	run	Figure 3.1 rule (c) rewritten for guard sequences	hand	Supported			tr.case.c	changed
 tr.case.d	3.17.3	(d) case v of { ~p -> e; _ -> e' } = (\x1 ... xn -> e ) (case v of { p-> x1 }) ... (case v of { p -> xn}), x1 ... xn all the variables of p	dynamic	run	literal rule differenced; see translations.md: n = 0 leaves a lambda of no arguments, and failure inside goes to error "No match"	hand	Planned			tr.case.d	same
 tr.case.d.lazy	3.17.3	Rule (d) drops e': a lazy pattern never falls through	dynamic	run	case undefined of { ~(x,y) -> 1; _ -> 2 } is 1	hand	Planned			tr.case.d.lazy	same
 tr.case.e	3.17.3	(e) case v of { x@p -> e; _ -> e' } = case v of { p -> ( \ x -> e ) v ; _ -> e' }	dynamic	run	literal rule differenced	hand	Planned			tr.case.e	same
@@ -743,7 +743,7 @@ tr.case.q	3.17.3	(q) case (K e1 ... en) of { K x1 ... xn -> e; _ -> e' } = (\x1 
 tr.case.r	3.17.3	(r) case ⊥ of { K x1 ... xn -> e; _ -> e' } = ⊥, K a data constructor of arity n	dynamic	run	bottom probe; arity 0 too	hand	Planned			tr.case.r	same
 tr.case.static	3.17.3	These identities all preserve the static semantics	static	none	a claim about the text; the monomorphism rows test its visible part. Met by construction (ruling 49): the checker types the program before it is desugared, and CoreLint types the desugared Core of every compile and interpretation (all but --lint=off; bin/rune-test sets RUNE_LINT=2) and, at --lint=3, the Core printed and read back, so an identity that changed a program's types fails its compile; the mr.* rows' programs are the visible part	hand	Planned			tr.case.static	same
 tr.case.terms	3.17.3	In the figures v, x, xi are variables; K, K' are data constructors, tuples included; N is a newtype constructor	dynamic	none	notation; pins that a tuple match is rule (g). Met by construction (ruling 49): a tuple is a data constructor in Core (HsDesugar declares (,) and kin as data), so HsMatch takes a tuple pattern as a constructor pattern by rule (g), and a newtype constructor by rules (k) and (l); tr.case.g's, tr.case.k's and tr.case.l's programs run them	hand	Planned			tr.case.terms	same
-tr.case.s.guards	3.17.3	(s) case () of { () | g1, ..., gn -> e; _ -> e' } = case () of { () | g1 -> ... case () of { () | gn -> e; _ -> e' } ... _ -> e' }	dynamic	run	Figure 3.3; its "where y is a new variable" names no y (readings2010.md)	hand	Planned	N24		-	new
+tr.case.s.guards	3.17.3	(s) case () of { () | g1, ..., gn -> e; _ -> e' } = case () of { () | g1 -> ... case () of { () | gn -> e; _ -> e' } ... _ -> e' }	dynamic	run	Figure 3.3; its "where y is a new variable" names no y (readings2010.md)	hand	Supported	N24		-	new
 tr.case.t	3.17.3	(t) case () of { () | p <- e0 -> e; _ -> e' } = case e0 of { p -> e; _ -> e' }	dynamic	run	Figure 3.3	hand	Planned			-	new
 tr.case.u	3.17.3	(u) case () of { () | let decls -> e; _ -> e' } = let decls in e	dynamic	run	Figure 3.3	hand	Planned			-	new
 tr.case.v	3.17.3	(v) case () of { () | e0 -> e; _ -> e' } = if e0 then e else e'	dynamic	run	Figure 3.3	hand	Planned			-	new
@@ -822,7 +822,7 @@ ty.sem.valid.one	4.1.4	`Eq a => a -> a` is a valid type	static	accept	a signatur
 ty.sem.valid.three	4.1.4	`(Eq (f a), Functor f) => (a -> b) -> f a -> f b -> Bool` is a valid type, whose constraint Eq (f a) cannot be simplified	static	accept	a signature at it	hand	Planned			ty.sem.valid.three	same
 ty.sem.valid.two	4.1.4	`(Eq a, Show a, Eq b) => [a] -> [b] -> String` is a valid type	static	accept	a signature at it	hand	Planned			ty.sem.valid.two	same
 dec.data.arity	4.2.1	a data constructor of arity k creates an object with k components	static	run	positional match on k components	hand	Planned			dec.data.arity	same
-dec.data.basic.h2010	4.2.1	an algebraic datatype declaration introduces a type constructor with zero or more data constructors	static	accept	EmptyDataDecls (T10:3911, "zero")	hand	Planned			dec.data.basic	changed
+dec.data.basic.h2010	4.2.1	an algebraic datatype declaration introduces a type constructor with zero or more data constructors	static	accept	EmptyDataDecls (T10:3911, "zero")	hand	Supported			dec.data.basic	changed
 dec.data.contype	4.2.1	Ki :: forall u1...uk. cxi => ti1 -> ... -> tiki -> (T u1...uk)	static	accept	each constructor used as a function at its type, partial application included	hand	Planned			dec.data.contype	same
 dec.data.ctx.construct	4.2.1	a constructor with an overloaded type can be applied only at instances of its context	static	reject	`ConsSet id NilSet` is refused	hand	Planned			dec.data.ctx.construct	same
 dec.data.ctx.inferred	4.2.1	the example's inferred type is Eq a => Set a -> a	static	accept	`f :: Eq a => Set a -> a` is accepted on that definition	hand	Planned			dec.data.ctx.inferred	same
@@ -836,8 +836,8 @@ dec.data.infix.backquote	4.2.1	a conop may be a back-quoted constructor	syntax	a
 dec.data.infix.prec	4.2.1	constructor application binds tighter than infix constructor application in a constr	syntax	accept	`data T = Int :+ Maybe Int` has (Maybe Int) as its right operand	hand	Planned			dec.data.infix.prec	same
 dec.data.infix.strict	4.2.1	the operands of an infix conop may be strict	syntax	accept	`data T = !Int :+ !Int`	hand	Planned			dec.data.infix.strict	same
 dec.data.kind	4.2.1	the new constant T has kind k1->...->kk->*, the ki given by kind inference	static	accept	`data T f a = C (f a)` used at kind (*->*)->*->*	hand	Planned			dec.data.kind	same
-dec.data.noconstructors.h2010	4.2.1	a data declaration may have no constructors: topdecl -> data [context =>] simpletype [= constrs] [deriving]	syntax	reject	EmptyDataDecls (T10:3860, 3496); R23	hand	Planned			dec.data.noconstructors	changed
-dec.data.empty.form	4.2.1	data [context =>] simpletype with no = constrs declares a type with no constructors (data T, data T a)	syntax	accept	EmptyDataDecls, T10:3860, 3911	hand	Planned			dec.data.noconstructors	new
+dec.data.noconstructors.h2010	4.2.1	a data declaration may have no constructors: topdecl -> data [context =>] simpletype [= constrs] [deriving]	syntax	reject	EmptyDataDecls (T10:3860, 3496); R23	hand	Supported			dec.data.noconstructors	changed
+dec.data.empty.form	4.2.1	data [context =>] simpletype with no = constrs declares a type with no constructors (data T, data T a)	syntax	accept	EmptyDataDecls, T10:3860, 3911	hand	Supported			dec.data.noconstructors	new
 dec.data.partial	4.2.1	T may be used in type expressions with anywhere between 0 and k arguments	static	accept	`instance Functor (Either a)`-like instances and `T` as an argument to a variable of higher kind	hand	Planned			dec.data.partial	same
 dec.data.prefix.op	4.2.1	a con may be a parenthesised consym in prefix form	syntax	accept	`data T = (:+) Int Int`	hand	Planned			dec.data.prefix.op	same
 dec.data.record.empty	4.2.1	a record constructor may have no fields (n>=0)	syntax	accept	`data T = C {}`	hand	Planned			dec.data.record.empty	same
@@ -868,7 +868,7 @@ tr.dec.strict.order	4.2.1	the translation forces the flagged arguments last-firs
 tr.dec.strict.partial	4.2.1	by that lambda a partial application is a value though an argument so far is ⊥	dynamic	run	`seq (K undefined) 1` is 1 for `data T = K !Int !Int`	hand	Planned			tr.dec.strict.partial	same
 tr.dec.strict.pattern	4.2.1	pattern matching on K is not affected by strictness flags	dynamic	run	a match on a value built through the wrapper behaves as on an ordinary constructor	hand	Planned			tr.dec.strict.pattern	same
 tr.dec.strict.prelude	4.2.1	the translation's $ and $! are the Prelude's, whatever is in scope	dynamic	accept	a strict constructor under `import Prelude ()`	hand	Planned			tr.dec.strict.prelude	same
-dec.data.empty.kind	4.2.1	An empty type's parameters get kinds by inference (defaulting to *) as any data type's	static	accept	implied by 4.6 (no constructor constrains them)	hand	Planned			-	new
+dec.data.empty.kind	4.2.1	An empty type's parameters get kinds by inference (defaulting to *) as any data type's	static	accept	implied by 4.6 (no constructor constrains them)	hand	Supported			-	new
 dec.type.basic	4.2.2	`type T u1...uk = t` introduces T, and (T t1...tk) is equivalent to t[t1/u1,...,tk/uk]	static	accept	a value used at both spellings	hand	Planned			dec.type.basic	same
 dec.type.higher	4.2.2	a synonym's right-hand side may have a higher kind	static	accept	`type List = []` then `xs :: List Int`	hand	Planned			dec.type.higher	same
 dec.type.interchange	4.2.2	a synonym and its definition are completely interchangeable, but for the instance type	static	accept	`f :: String -> [Char]; f x = x`	hand	Planned			dec.type.interchange	same
@@ -1105,19 +1105,19 @@ dec.bind.patvsfun	4.4.3	a binding is a pattern binding when the left-hand side i
 dec.fun.lhs.infix	4.4.3	funlhs may be an infix definition of a varop	syntax	accept	``x `plus` y = ...`` and `x +++ y = ...`	hand	Planned			dec.fun.lhs.infix	same
 dec.fun.lhs.nestedparen	4.4.3	the parenthesised form nests	syntax	accept	`((f x) y) z = ...`	hand	Planned			dec.fun.lhs.nestedparen	same
 dec.fun.lhs.paren	4.4.3	a parenthesised funlhs may be applied to further patterns	syntax	accept	``(x `plus` y) z = ...``	hand	Planned			dec.fun.lhs.paren	same
-dec.fun.lhs.prec	4.4.3	funlhs -> pat varop pat: fixity resolution of the left side must leave the varop being defined at the top	syntax	accept	with `infixl 6 +++`, `a :* b +++ c = ...`, and a left-associative chain of the operator in lpat position	hand	Planned	R68		dec.fun.lhs.prec	same
+dec.fun.lhs.prec	4.4.3	funlhs -> pat varop pat: fixity resolution of the left side must leave the varop being defined at the top	syntax	accept	with `infixl 6 +++`, `a :* b +++ c = ...`, and a left-associative chain of the operator in lpat position	hand	Supported	R68		dec.fun.lhs.prec	same
 dec.fun.lhs.prec.bad	4.4.3	an operand at a lower precedence than the operator is refused	syntax	reject	with `infixl 9 +++`, `a :+ b +++ c = ...` for a lower-level :+ is refused unparenthesised	hand	Planned			dec.fun.lhs.prec.bad	same
 dec.fun.lhs.qualified	4.4.3	the function's name is a var, unqualified	syntax	reject	`M.f x = 1` and ``x `M.f` y = 1`` are refused	hand	Planned			dec.fun.lhs.qualified	same
 dec.fun.lhs.var	4.4.3	funlhs may be a variable and one or more apats	syntax	accept	`f x (y:ys) = ...`	hand	Planned			dec.fun.lhs.var	same
-dec.guards.rhs	4.4.3	gdrhs -> guards = exp [gdrhs]: function and pattern bindings take pattern guards and let guards	syntax	accept	T10:4581-4603	hand	Planned			-	new
+dec.guards.rhs	4.4.3	gdrhs -> guards = exp [gdrhs]: function and pattern bindings take pattern guards and let guards	syntax	accept	T10:4581-4603	hand	Supported			-	new
 dec.fun.clauses	4.4.3.1	a function binding is one or more clauses tried in order	dynamic	run	overlapping clauses: the first that matches is taken	hand	Planned			dec.fun.clauses	same
 dec.fun.contiguous	4.4.3.1	all clauses defining a function must be contiguous	static	reject	`f 0 = 1; g = 2; f n = n` is refused	hand	Planned			dec.fun.contiguous	same
 dec.fun.contiguous.sig	4.4.3.1	a signature between clauses breaks contiguity	static	reject	`f 0 = 1; f :: Int -> Int; f n = n` is refused	hand	Planned			dec.fun.contiguous.sig	same
 dec.fun.equiv	4.4.3.1	the three definitions of plus are equivalent	dynamic	run	`plus x y z = x+y+z`, ``x `plus` y = \ z -> x+y+z``, ``(x `plus` y) z = x+y+z`` give the same results	hand	Planned			dec.fun.equiv	same
 dec.fun.guards	4.4.3.1	a clause may have guards, tried in order	dynamic	run	a guard falling through to the next clause	hand	Planned			dec.fun.guards	same
-tr.dec.fun.guards	4.4.3.1	A clause's guards are guard sequences gsi1 = ei1 ... gsimi = eimi, with 3.13's semantics	dynamic	run	T10:4623-4627	hand	Planned			dec.fun.guards	new
+tr.dec.fun.guards	4.4.3.1	A clause's guards are guard sequences gsi1 = ei1 ... gsimi = eimi, with 3.13's semantics	dynamic	run	T10:4623-4627	hand	Supported			dec.fun.guards	new
 dec.fun.guards.fallthrough	4.4.3.1	when all guards of a clause fail the next clause is tried	dynamic	run	by the translation's rule (c)	hand	Planned			dec.fun.guards.fallthrough	same
-dec.fun.fixity.resolution	4.4.3.1	Fixity resolution applies to an infix function binding's left side, which must leave the varop defined at the top: with infix 6 ##, a ## b : xs = exp is illegal	static	reject	T10:4647-4653	hand	Planned			dec.fun.lhs.prec	new
+dec.fun.fixity.resolution	4.4.3.1	Fixity resolution applies to an infix function binding's left side, which must leave the varop defined at the top: with infix 6 ##, a ## b : xs = exp is illegal	static	reject	T10:4647-4653	hand	Supported			dec.fun.lhs.prec	new
 dec.fun.linear	4.4.3.1	no variable may appear more than once in the set of patterns of a clause	static	reject	`f x x = 1` and `f (x, y) [x] = 1` are refused	hand	Planned			dec.fun.linear	same
 dec.fun.nomatch	4.4.3.1	a call matching no clause is ⊥	dynamic	run	bottom probe by exit status	hand	Planned			dec.fun.nomatch	same
 dec.fun.rebind	4.4.3.1	a variable may have one binding in a declaration list	static	reject	`x = 1; y = 2; x = 3` and `f x = 1; (f, y) = ...` are refused	hand	Planned			dec.fun.rebind	same
@@ -1134,7 +1134,7 @@ tr.dec.fun.seq.arity	4.4.3.1	arity is that of the patterns, not of a lambda afte
 dec.note.funbind.paren	4.4.3.2	`(x + 1) y = ...` is a function binding that defines (+)	syntax	run	the local + takes three arguments	hand	Planned			dec.note.funbind.paren	same
 dec.note.funbind.plus	4.4.3.2	`x + 1 = ...` is a function binding that defines (+): funlhs -> pat varop pat	syntax	run	the local + is applied, with Prelude.+ hidden from the use	hand	Planned			dec.note.funbind.plus	same
 dec.note.funbind.star	4.4.3.2	`(x + 1) * y = ...` is a function binding that defines (*)	syntax	run	the local * has an n+k first argument	hand	Planned			dec.note.funbind.star	same
-dec.note.patbind.npk.h2010	4.4.3.2	`(x + 1) = ...` is no binding: (x + 1) is no pattern without n+k, and no funlhs without a further apat	syntax	run	n+k removed; refused in 2010	hand	Planned			dec.note.patbind.npk	changed
+dec.note.patbind.npk.h2010	4.4.3.2	`(x + 1) = ...` is no binding: (x + 1) is no pattern without n+k, and no funlhs without a further apat	syntax	reject	n+k removed; refused in 2010	hand	Supported			dec.note.patbind.npk	changed
 dec.pat.guarded	4.4.3.2	a pattern binding may have guards and a where	dynamic	run	`(a, b) | c = (1, 2) | otherwise = (3, 4) where c = True`	hand	Planned			dec.pat.guarded	same
 dec.pat.guarded.var	4.4.3.2	that holds with a single variable	dynamic	run	`x | c = 1 | otherwise = 2`	hand	Planned			dec.pat.guarded.var	same
 dec.pat.lazy.demand	4.4.3.2	the match happens when a variable of p is demanded	dynamic	run	`let (x, y) = undefined in x` diverges: bottom probe	hand	Planned			dec.pat.lazy.demand	same
@@ -1144,23 +1144,23 @@ dec.pat.refutable	4.4.3.2	a failed match shows only on demand	dynamic	run	`let [
 dec.pat.simple.form	4.4.3.2	a simple pattern binding p = e is matched lazily, as if there were an implicit ~	dynamic	run	`let (x, y) = undefined in 1` is 1	hand	Planned			dec.pat.simple.form	same
 dec.pat.toplevel	4.4.3.2	a top-level pattern binding is as lazy	dynamic	run	`(a, b) = undefined; main = print 1` prints 1	hand	Planned			dec.pat.toplevel	same
 tr.dec.pat.fallthrough	4.4.3.2	a pattern binding has no next clause	dynamic	run	the error above rather than a fall-through	hand	Planned			tr.dec.pat.fallthrough	same
-tr.dec.pat.guards.h2010	4.4.3.2	`p | gs1 = e1 ... | gsm = em where decls` is p = let decls in case () of { () | gs1 -> e1 ; ... ; | gsm -> em ; _ -> error "Unmatched pattern" }	dynamic	run	translation via case () (T10:4688-4693 against T98:17639-17642)	hand	Planned			tr.dec.pat.guards	changed
+tr.dec.pat.guards.h2010	4.4.3.2	`p | gs1 = e1 ... | gsm = em where decls` is p = let decls in case () of { () | gs1 -> e1 ; ... ; | gsm -> em ; _ -> error "Unmatched pattern" }	dynamic	run	translation via case () (T10:4688-4693 against T98:17639-17642)	hand	Supported			tr.dec.pat.guards	changed
 tr.dec.pat.nomatch	4.4.3.2	when no guard holds the right-hand side is the error, on demand	dynamic	run	`x | False = 1` unused prints; used diverges	hand	Planned			tr.dec.pat.nomatch	same
 dec.dep.group.mutual	4.5.1	mutually recursive bindings are one group, monomorphic within it	static	reject	`f x = const x (g 1); g y = const y (f 'c', f True)` is refused, though it types if the recursion through g is cut	hand	Planned			dec.dep.group.mutual	same
 dec.dep.group.pattern	4.5.1	two variables of one pattern binding are in one group	static	reject	`(f, g) = (\ x -> x, f 1 + f 'c')`-shaped use at two types is refused	hand	Planned			dec.dep.group.pattern	same
-dec.dep.patbind.group	4.5.1	Variables bound by one pattern binding are one binding, so one group: two signatures on them with different contexts are refused (4.5.2)	static	reject	R21(b) stays live	hand	Planned			dec.dep.group.pattern	new
+dec.dep.patbind.group	4.5.1	Variables bound by one pattern binding are one binding, so one group: two signatures on them with different contexts are refused (4.5.2)	static	reject	R21(b) stays live	hand	Supported			dec.dep.group.pattern	new
 dec.dep.group.via	4.5.1	the recursion may be through other declarations	static	reject	a cycle of three bindings	hand	Planned			dec.dep.group.via	same
 dec.dep.hm	4.5.1	the static semantics of bindings are the normal Hindley-Milner rules after a dependency analysis	static	accept	the rows below	hand	Planned			dec.dep.hm	same
-dec.dep.group.minimal	4.5.1	A declaration group is a minimal set of mutually dependent bindings; Hindley-Milner inference is applied to each in dependency order	static	accept	T10:4713-4715	hand	Planned			dec.dep.hm	new
+dec.dep.group.minimal	4.5.1	A declaration group is a minimal set of mutually dependent bindings; Hindley-Milner inference is applied to each in dependency order	static	accept	T10:4713-4715	hand	Supported			dec.dep.hm	new
 dec.dep.order	4.5.1	the order of declarations in a where or let is irrelevant	static	accept	a use before its binding, in a let, a where and at top level	hand	Planned			dec.dep.order	same
 dec.dep.order.polymorphism	4.5.1	dependency analysis ignores written order for typing	static	accept	`a = (f 1, f 'c'); f x = x`, the use before the definition, is polymorphic	hand	Planned			dec.dep.order.polymorphism	same
-dec.dep.sig.group.h2010	4.5.1	a reference to a variable that has a type signature adds no dependency: mutual recursion through a signed binding does not make one group	static	accept	RelaxedPolyRec: 4.5.1 "free identifier that has no type signature" (T10:4711); R21(c)	hand	Planned			dec.dep.sig.group	changed
-dec.dep.sig.cut	4.5.1	A binding depends on another only through a free identifier that has no type signature and is bound by it (or transitively)	static	accept	T10:4710-4713; RelaxedPolyRec; ruling 55's programs	hand	Planned			dec.dep.sig.group	new
-dec.dep.sig.polyrec	4.5.1	a binding with a signature is used at its declared type	static	accept	the section's definition of a group makes no exception for signatures, 4.4.1 needs one; see readings.md	hand	Planned	R21		dec.dep.sig.polyrec	same
-dec.dep.split.h2010	4.5.1	Hindley-Milner inference is applied to each declaration group in dependency order (98's let-splitting transformation is gone)	static	accept	T10:4708-4714 against T98:17670-17686	hand	Planned			dec.dep.split	changed
+dec.dep.sig.group.h2010	4.5.1	a reference to a variable that has a type signature adds no dependency: mutual recursion through a signed binding does not make one group	static	accept	RelaxedPolyRec: 4.5.1 "free identifier that has no type signature" (T10:4711); R21(c)	hand	Supported			dec.dep.sig.group	changed
+dec.dep.sig.cut	4.5.1	A binding depends on another only through a free identifier that has no type signature and is bound by it (or transitively)	static	accept	T10:4710-4713; RelaxedPolyRec; ruling 55's programs	hand	Supported			dec.dep.sig.group	new
+dec.dep.sig.polyrec	4.5.1	a binding with a signature is used at its declared type	static	accept	the section's definition of a group makes no exception for signatures, 4.4.1 needs one; see readings.md	hand	Supported	R21		dec.dep.sig.polyrec	same
+dec.dep.split.h2010	4.5.1	Hindley-Milner inference is applied to each declaration group in dependency order (98's let-splitting transformation is gone)	static	accept	T10:4708-4714 against T98:17670-17686	hand	Supported			dec.dep.split	changed
 dec.dep.top	4.5.1	the analysis applies to the top level of a module	static	accept	the same as dec.dep.split at top level	hand	Planned			dec.dep.top	same
-dec.dep.sig.ctxdiff	4.5.1	Mutually recursive functions with signatures of different contexts are accepted: f :: Eq a => ..., g :: Ord a => ..., each calling the other	static	accept	follows from 4.5.1; 4.5.2's identical-contexts rule (T10:4752) binds only one group's signed variables	hand	Planned			dec.gen.sig.identical	new
-dec.gen.basic	4.5.2	the declaration groups are considered in dependency order; for each group the variables' types are inferred, then quantified unless associated with the environment	static	accept	`f x = let g y = (y,y) in (g 1, g 'c')`	hand	Planned			dec.gen.basic	same
+dec.dep.sig.ctxdiff	4.5.1	Mutually recursive functions with signatures of different contexts are accepted: f :: Eq a => ..., g :: Ord a => ..., each calling the other	static	accept	follows from 4.5.1; 4.5.2's identical-contexts rule (T10:4752) binds only one group's signed variables	hand	Supported			dec.gen.sig.identical	new
+dec.gen.basic	4.5.2	the declaration groups are considered in dependency order; for each group the variables' types are inferred, then quantified unless associated with the environment	static	accept	`f x = let g y = (y,y) in (g 1, g 'c')`	hand	Supported			dec.gen.basic	same
 dec.gen.group.ambiguous	4.5.2	one context for each variable makes a variable with a constraint its type does not mention ambiguous	static	reject	a group of two functions with type variables of their own and a constraint on one; see readings.md	hand	Planned	R21		dec.gen.group.ambiguous	same
 dec.gen.group.ctx	4.5.2	all the constraints of a group are collected to form the context of each variable	static	accept	g1 and g2 of the example both have forall a. (Ord a, Show a) => a -> a -> String	hand	Planned			dec.gen.group.ctx	same
 dec.gen.group.ctx.g2	4.5.2	g2 is overloaded as g1 is, though the operations are in g1	static	reject	g2 used at a type without Show is refused	hand	Planned			dec.gen.group.ctx.g2	same
@@ -1252,7 +1252,7 @@ mod.name.modid.h2010	5	A module name is a modid -> {conid .} conid	syntax	reject
 mod.name.hier	5	A module name may be hierarchical: module Data.Bool, import Foreign.Marshal.Alloc	module	accept	T10:5026-5039	hand	Planned			mod.name.modid	new
 mod.notfirstclass	5	Modules are not first-class values	module	reject	a module name used as an expression is refused: a conid with no constructor of that name	hand	Planned			mod.notfirstclass	same
 mod.prelude.default	5	Prelude is imported into all modules by default	module	accept	a module with no imports uses map	hand	Planned			mod.prelude.default	same
-mod.recursive	5	Modules may be mutually recursive	module	accept	two modules importing each other compile as one program and run; see readings.md for what 5.7 allows an implementation to demand	hand	Planned	R28 R29		mod.recursive	same
+mod.recursive	5	Modules may be mutually recursive	module	accept	two modules importing each other compile as one program and run; see readings.md for what 5.7 allows an implementation to demand	hand	Planned	R28 R29 R161		mod.recursive	same
 mod.recursive.instances	5	Mutual recursion covers instances, each module seeing the other's	module	accept	A defines a class, B an instance A's code uses through the cycle	hand	Planned			mod.recursive.instances	same
 mod.recursive.types	5	Mutual recursion covers types and classes as well as values	module	accept	a data type in A uses a type of B and the reverse	hand	Planned			mod.recursive.types	same
 prog.main.defined	5	Module Main must have a main in scope to export	module	reject	module Main (main) where x = 1: refused	hand	Planned			prog.main.defined	same
@@ -1301,6 +1301,7 @@ mod.exp.howexported	5.2	It makes no difference to an importer how an entity was 
 mod.exp.method	5.2	A class method may be named on its own	module	accept	module M (m) where class C a where m :: a	hand	Planned			mod.exp.method	same
 mod.exp.module.alias	5.2	The M of module M is matched against qualifiers, which an as clause sets	module	accept	import N as Q; module X (module Q); see readings.md for module N there	hand	Planned	R30		mod.exp.module.alias	same
 mod.exp.module.anyimport	5.2	The import naming M may be qualified or unqualified	module	accept	module X (module N) where import qualified N: accepted, with an empty set	hand	Planned			mod.exp.module.anyimport	same
+mod.exp.module.cycle	5.2	In a cycle whose modules export each other by module M, module M names what the least solution of the cycle's exports gives: an entity no module of it defines or imports from outside, which each would export only because another does, is not exported	module	reject	A (module B, a) and B (module A, b) import each other, C defines c, Main imports A and C qualified and uses c: refused, c not in scope; see readings.md	hand	Planned	R161		mod.exp.module.cycle	same
 mod.exp.module.empty	5.2	The set named by module M may be empty	module	accept	module X (module N) where import N (): accepted, nothing exported	hand	Planned			mod.exp.module.empty	same
 mod.exp.module.hidden	5.2	An entity hidden on import is not named by module M	module	reject	import N hiding (y); module X (module N); importer uses y: refused	hand	Planned			mod.exp.module.hidden	same
 mod.exp.module.mod1	5.2	Example: Mod1( module Mod1, module Mod2 ) with import Mod2 and import Mod3 exports local and Mod2 entities	module	accept	importer uses both	hand	Planned			mod.exp.module.mod1	same
@@ -2376,7 +2377,7 @@ pre.io.usererror	9.3	userError has its Report type and its Report definition's m
 pre.io.writefile	9.3	writeFile has its Report type and its Report definition's meaning	prelude	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported			pre.io.writefile	same
 pre.r.interact.buffering	9.3	interact sets stdin and stdout unbuffered first, for interactive behaviour	prelude	run	output appears before the pipe closes	hand	Supported	R83		pre.r.interact.buffering	same
 pre.r.interact.scope	9.3	interact is written with hSetBuffering, stdin, stdout and NoBuffering, none of which PreludeIO imports	prelude	run	the code as printed does not compile: see readings.md. E9's test was none; ruling 49 makes it a run: io.interact.example_ascii's program names it and pins R47, interact running with the overlay's imports of hSetBuffering, stdin, stdout and NoBuffering (R47 in readings.md).	hand	Supported	R47		pre.r.interact.scope	same
-syn.r.family.h2010	10.1	No precedence-indexed families: expressions are parsed as infixexp and patterns as pat, then resolved by fixity (10.6)	syntax	accept	98's 9.1 paragraph (T98:21-31) gone; 10.6 new	hand	Planned			syn.r.family	changed
+syn.r.family.h2010	10.1	No precedence-indexed families: expressions are parsed as infixexp and patterns as pat, then resolved by fixity (10.6)	syntax	accept	98's 9.1 paragraph (T98:21-31) gone; 10.6 new	hand	Supported			syn.r.family	changed
 syn.r.metarule	10.1	Ambiguities are resolved by making phrases as long as possible, left to right (shift on shift/reduce)	syntax	accept	see the cases below	hand	Planned			syn.r.metarule	same
 syn.r.metarule.cond	10.1	Conditionals extend to the right as far as possible	syntax	accept	`if a then b else c + 1` holds the `+ 1` in the else	hand	Planned			syn.r.metarule.cond	same
 syn.r.metarule.lambda	10.1	Lambda abstractions extend to the right as far as possible	syntax	accept	`\x -> x + 1`	hand	Planned			syn.r.metarule.lambda	same
@@ -2444,11 +2445,11 @@ lay.note6.explicit	10.3	Note 6: it is an error to be within a non-layout context
 lay.note6.pending	10.3	Note 6: at end of input any pending close-braces are inserted	layout	accept	a file ending inside nested wheres	hand	Planned			lay.note6.pending	same
 lay.op.linestart	10.3	A line starting with an operator at the block's column gets a ; and is refused	layout	reject	`do` block continuation at the same column: consequence of equation 1	hand	Planned			lay.op.linestart	same
 lay.parseerror.advice	10.3	Programmers are advised to avoid code needing a closing brace in such situations	layout	none	advice to programmers. Nothing to meet (ruling 49): advice to programmers.	hand	Planned			lay.parseerror.advice	same
-lay.parseerror.doif.h2010	10.3	`do { if a ; then b ; else c }` is accepted: DoAndIfThenElse lets a semicolon stand before then and before else (3.6), as exp.if.semi.then and exp.if.semi.else say	layout	accept	E1 kept it same; DoAndIfThenElse (3.6, T10:2560-2575) accepts it, as E1's own exp.if.semi.* rows say (W8; the roadmap's D38 (f))	hand	Planned			lay.parseerror.doif	changed
-lay.parseerror.fixity.h2010	10.3	`do a == b == c` has no parse: parse-error(t) closes no block on fixity grounds, and resolution of a == b == c fails	layout	accept	98's paragraph (T98:317-324, 9.3) is gone; Note 5 kept (T10:9758); R1's deviation becomes 2010's text	hand	Planned			lay.parseerror.fixity	changed
+lay.parseerror.doif.h2010	10.3	`do { if a ; then b ; else c }` is accepted: DoAndIfThenElse lets a semicolon stand before then and before else (3.6), as exp.if.semi.then and exp.if.semi.else say	layout	accept	E1 kept it same; DoAndIfThenElse (3.6, T10:2560-2575) accepts it, as E1's own exp.if.semi.* rows say (W8; the roadmap's D38 (f))	hand	Supported			lay.parseerror.doif	changed
+lay.parseerror.fixity.h2010	10.3	`do a == b == c` has no parse: parse-error(t) closes no block on fixity grounds, and resolution of a == b == c fails	layout	reject	98's paragraph (T98:317-324, 9.3) is gone; Note 5 kept (T10:9758); R1's deviation becomes 2010's text	hand	Supported			lay.parseerror.fixity	changed
 lay.parseerror.let	10.3	`let x = e; y = x in e'` is valid and translates to `let { x = e; y = x } in e'`	layout	accept	expansion; the prose calls this Note 1, it is Note 5: see readings.md	hand	Planned	R1		lay.parseerror.let	same
 lay.parseerror.multiline	10.3	`if` in a do block with then and else indented more parses	layout	accept	no semicolons arise	hand	Planned			lay.parseerror.multiline	same
-lay.parseerror.thensamecol.h2010	10.3	`then` at the do block's column gets a ; from layout, which DoAndIfThenElse's optional semicolon takes: accepted (3.6, exp.if.semi.do)	layout	accept	E1 kept it same; DoAndIfThenElse (3.6, T10:2560-2575) accepts it, as E1's own exp.if.semi.* rows say (W8; the roadmap's D38 (f))	hand	Planned			lay.parseerror.thensamecol	changed
+lay.parseerror.thensamecol.h2010	10.3	`then` at the do block's column gets a ; from layout, which DoAndIfThenElse's optional semicolon takes: accepted (3.6, exp.if.semi.do)	layout	accept	E1 kept it same; DoAndIfThenElse (3.6, T10:2560-2575) accepts it, as E1's own exp.if.semi.* rows say (W8; the roadmap's D38 (f))	hand	Supported			lay.parseerror.thensamecol	changed
 lay.semi.empty	10.3	Layout's ; before an empty item is harmless where the grammar has empty items	layout	accept	blank-free consecutive `;` in decls, alts, stmts, impdecls	hand	Planned			lay.semi.empty	same
 lay.semi.explicit	10.3	Explicit semicolons may stand in an implicit block	layout	accept	`do a; b` on one line with further lines	hand	Planned			lay.semi.explicit	same
 lay.stack.positive	10.3	A positive context is the indentation column of the enclosing layout context	layout	accept	stack dump	hand	Planned			lay.stack.positive	same
@@ -2476,7 +2477,7 @@ lit.latex.sameext	10.4	This style uses the same file extension	lex	accept	.lhs h
 lit.latex.unterminated	10.4	The Report does not say what an unterminated \begin{code} means	lex	reject	silence: rhc refuses or runs to end of file; see readings.md. E9's test was none; ruling 49 makes it a refusal (tests/hs/errors/lit.latex.unterminated): rhc refuses a \begin{code} that no \end{code} closes, R53's seed (R53 in readings.md).	hand	Planned	R53		lit.latex.unterminated	same
 lit.mixed	10.4	It is not advisable to mix the two styles in one file	lex	none	advice; what a mixed file means is unspecified; rhc chooses and documents it. Met by construction (ruling 49): the passage is advice; rhc reads a file that mixes the two styles line by line, a > line and a \begin{code} block's lines alike program text, as HsLiterate's signature says.	hand	Planned			lit.mixed	same
 syn.aexp.1	10.5	aexp -> qvar | (variable)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.aexp.1	same
-syn10.aexp.10	10.5	aexp -> ( qop<-> infixexp ) | (right section)	syntax	accept	production differs in 10.5	generated	Planned			syn.aexp.10	changed
+syn10.aexp.10	10.5	aexp -> ( qop<-> infixexp ) | (right section)	syntax	accept	production differs in 10.5	generated	Supported			syn.aexp.10	changed
 syn.aexp.13	10.5	aexp -> qcon { fbind1 , ... , fbindn } | (labeled construction, n>=0)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.aexp.13	same
 syn.aexp.14	10.5	aexp -> aexp<qcon> { fbind1 , ... , fbindn } | (labeled update, n >= 1)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.aexp.14	same
 syn.aexp.2	10.5	aexp -> gcon | (general constructor)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.aexp.2	same
@@ -2486,7 +2487,7 @@ syn.aexp.5	10.5	aexp -> ( exp1 , ... , expk ) | (tuple, k>=2)	syntax	accept	a pr
 syn.aexp.6	10.5	aexp -> [ exp1 , ... , expk ] | (list, k>=1)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.aexp.6	same
 syn.aexp.7	10.5	aexp -> [ exp1 [, exp2] .. [exp3] ] | (arithmetic sequence)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.aexp.7	same
 syn.aexp.8	10.5	aexp -> [ exp | qual1 , ... , qualn ] | (list comprehension, n>=1)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.aexp.8	same
-syn10.aexp.9	10.5	aexp -> ( infixexp qop ) | (left section)	syntax	accept	production differs in 10.5	generated	Planned			syn.aexp.9	changed
+syn10.aexp.9	10.5	aexp -> ( infixexp qop ) | (left section)	syntax	accept	production differs in 10.5	generated	Supported			syn.aexp.9	changed
 syn.alt.1	10.5	alt -> pat -> exp [where decls]	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.alt.1	same
 syn.alt.2	10.5	alt -> pat gdpat [where decls]	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.alt.2	same
 syn.alt.3	10.5	alt -> (empty alternative)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.alt.3	same
@@ -2525,17 +2526,17 @@ syn.context.1	10.5	context -> class	syntax	accept	a program using this alternati
 syn.context.2	10.5	context -> ( class1 , ... , classn ) | (n>=0)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.context.2	same
 syn.dclass.1	10.5	dclass -> qtycls	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.dclass.1	same
 syn.decl.1	10.5	decl -> gendecl	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.decl.1	same
-syn10.decl.2	10.5	decl -> (funlhs | pat) rhs	syntax	accept	production differs in 10.5	generated	Planned			syn.decl.2	changed
+syn10.decl.2	10.5	decl -> (funlhs | pat) rhs	syntax	accept	production differs in 10.5	generated	Supported			syn.decl.2	changed
 syn.decls.1	10.5	decls -> { decl1 ; ... ; decln } | (n>=0)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.decls.1	same
 syn.deriving.1	10.5	deriving -> deriving (dclass | (dclass1, ... , dclassn)) | (n>=0)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.deriving.1	same
-syn10.exp.1	10.5	exp -> infixexp :: [context =>] type | (expression type signature)	syntax	accept	production differs in 10.5	generated	Planned			syn.exp.1	changed
-syn10.exp.2	10.5	exp -> infixexp	syntax	accept	production differs in 10.5	generated	Planned			syn.exp.2	changed
-syn10.lexp.1	10.5	lexp -> \ apat1 ... apatn -> exp | (lambda abstraction, n >= 1)	syntax	accept	nonterminal exp10 renamed lexp	generated	Planned			syn.exp10.1	changed
-syn10.lexp.2	10.5	lexp -> let decls in exp | (let expression)	syntax	accept	nonterminal exp10 renamed lexp	generated	Planned			syn.exp10.2	changed
-syn10.lexp.3	10.5	lexp -> if exp [;] then exp [;] else exp | (conditional)	syntax	accept	nonterminal exp10 renamed lexp; optional semicolons (DoAndIfThenElse)	generated	Planned			syn.exp10.3	changed
-syn10.lexp.4	10.5	lexp -> case exp of { alts } | (case expression)	syntax	accept	nonterminal exp10 renamed lexp	generated	Planned			syn.exp10.4	changed
-syn10.lexp.5	10.5	lexp -> do { stmts } | (do expression)	syntax	accept	nonterminal exp10 renamed lexp	generated	Planned			syn.exp10.5	changed
-syn10.lexp.6	10.5	lexp -> fexp	syntax	accept	nonterminal exp10 renamed lexp	generated	Planned			syn.exp10.6	changed
+syn10.exp.1	10.5	exp -> infixexp :: [context =>] type | (expression type signature)	syntax	accept	production differs in 10.5	generated	Supported			syn.exp.1	changed
+syn10.exp.2	10.5	exp -> infixexp	syntax	accept	production differs in 10.5	generated	Supported			syn.exp.2	changed
+syn10.lexp.1	10.5	lexp -> \ apat1 ... apatn -> exp | (lambda abstraction, n >= 1)	syntax	accept	nonterminal exp10 renamed lexp	generated	Supported			syn.exp10.1	changed
+syn10.lexp.2	10.5	lexp -> let decls in exp | (let expression)	syntax	accept	nonterminal exp10 renamed lexp	generated	Supported			syn.exp10.2	changed
+syn10.lexp.3	10.5	lexp -> if exp [;] then exp [;] else exp | (conditional)	syntax	accept	nonterminal exp10 renamed lexp; optional semicolons (DoAndIfThenElse)	generated	Supported			syn.exp10.3	changed
+syn10.lexp.4	10.5	lexp -> case exp of { alts } | (case expression)	syntax	accept	nonterminal exp10 renamed lexp	generated	Supported			syn.exp10.4	changed
+syn10.lexp.5	10.5	lexp -> do { stmts } | (do expression)	syntax	accept	nonterminal exp10 renamed lexp	generated	Supported			syn.exp10.5	changed
+syn10.lexp.6	10.5	lexp -> fexp	syntax	accept	nonterminal exp10 renamed lexp	generated	Supported			syn.exp10.6	changed
 syn.export.1	10.5	export -> qvar	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.export.1	same
 syn.export.2	10.5	export -> qtycon [(..) | ( cname1 , ... , cnamen )] | (n>=0)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.export.2	same
 syn.export.3	10.5	export -> qtycls [(..) | ( var1 , ... , varn )] | (n>=0)	syntax	accept	a program using this alternative parses, and prints back to the same AST; the production as erratum Sept 2004 amends it	generated	Planned	N18		syn.export.3	same
@@ -2547,15 +2548,15 @@ syn.fielddecl.1	10.5	fielddecl -> vars :: (type | ! atype)	syntax	accept	a progr
 syn.fixity.1	10.5	fixity -> infixl | infixr | infix	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.fixity.1	same
 syn.fpat.1	10.5	fpat -> qvar = pat	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.fpat.1	same
 syn.funlhs.1	10.5	funlhs -> var apat {apat }	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.funlhs.1	same
-syn10.funlhs.2	10.5	funlhs -> pat varop pat	syntax	accept	production differs in 10.5	generated	Planned			syn.funlhs.2	changed
+syn10.funlhs.2	10.5	funlhs -> pat varop pat	syntax	accept	production differs in 10.5	generated	Supported			syn.funlhs.2	changed
 syn.funlhs.5	10.5	funlhs -> ( funlhs ) apat {apat }	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.funlhs.5	same
 syn.gcon.1	10.5	gcon -> ()	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gcon.1	same
 syn.gcon.2	10.5	gcon -> []	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gcon.2	same
 syn.gcon.3	10.5	gcon -> (,{,})	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gcon.3	same
 syn.gcon.4	10.5	gcon -> qcon	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gcon.4	same
 syn.gconsym.1	10.5	gconsym -> : | qconsym	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gconsym.1	same
-syn10.gdpat.1	10.5	gdpat -> guards -> exp [ gdpat ]	syntax	accept	production differs in 10.5	generated	Planned			syn.gdpat.1	changed
-syn10.gdrhs.1	10.5	gdrhs -> guards = exp [gdrhs]	syntax	accept	production differs in 10.5	generated	Planned			syn.gdrhs.1	changed
+syn10.gdpat.1	10.5	gdpat -> guards -> exp [ gdpat ]	syntax	accept	production differs in 10.5	generated	Supported			syn.gdpat.1	changed
+syn10.gdrhs.1	10.5	gdrhs -> guards = exp [gdrhs]	syntax	accept	production differs in 10.5	generated	Supported			syn.gdrhs.1	changed
 syn.gendecl.1	10.5	gendecl -> vars :: [context =>] type | (type signature)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gendecl.1	same
 syn.gendecl.2	10.5	gendecl -> fixity [integer] ops | (fixity declaration)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gendecl.2	same
 syn.gendecl.3	10.5	gendecl -> (empty declaration)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gendecl.3	same
@@ -2580,17 +2581,17 @@ syn.inst.2	10.5	inst -> ( gtycon tyvar1 ... tyvark ) | (k>=0, tyvars distinct)	s
 syn.inst.3	10.5	inst -> ( tyvar1 , ... , tyvark ) | (k>=2, tyvars distinct)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.inst.3	same
 syn.inst.4	10.5	inst -> [ tyvar ]	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.inst.4	same
 syn.inst.5	10.5	inst -> ( tyvar1 -> tyvar2 ) | tyvar1 and tyvar2 distinct	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.inst.5	same
-syn10.lpat.2	10.5	lpat -> - (integer | float) | (negative literal)	syntax	accept	nonterminal lpat6 renamed lpat	generated	Planned			syn.lpat6.1	changed
+syn10.lpat.2	10.5	lpat -> - (integer | float) | (negative literal)	syntax	accept	nonterminal lpat6 renamed lpat	generated	Supported			syn.lpat6.1	changed
 syn.module.1	10.5	module -> module modid [exports] where body	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.module.1	same
 syn.module.2	10.5	module -> body	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.module.2	same
 syn.newconstr.1	10.5	newconstr -> con atype	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.newconstr.1	same
 syn.newconstr.2	10.5	newconstr -> con { var :: type }	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.newconstr.2	same
 syn.op.1	10.5	op -> varop | conop | (operator)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.op.1	same
 syn.ops.1	10.5	ops -> op1 , ... , opn | (n>=1)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.ops.1	same
-syn10.pat.1	10.5	pat -> lpat qconop pat | (infix constructor)	syntax	accept	production differs in 10.5	generated	Planned			syn.pat.1	changed
+syn10.pat.1	10.5	pat -> lpat qconop pat | (infix constructor)	syntax	accept	production differs in 10.5	generated	Supported			syn.pat.1	changed
 syn10.pat.2	10.5	pat -> lpat	syntax	accept	production differs in 10.5	generated	Planned			syn.pat.2	changed
-syn10.lpat.1	10.5	lpat -> apat	syntax	accept	nonterminal pat10 renamed lpat	generated	Planned			syn.pat10.1	changed
-syn10.lpat.3	10.5	lpat -> gcon apat1 ... apatk | (arity gcon = k, k >= 1)	syntax	accept	nonterminal pat10 renamed lpat	generated	Planned			syn.pat10.2	changed
+syn10.lpat.1	10.5	lpat -> apat	syntax	accept	nonterminal pat10 renamed lpat	generated	Supported			syn.pat10.1	changed
+syn10.lpat.3	10.5	lpat -> gcon apat1 ... apatk | (arity gcon = k, k >= 1)	syntax	accept	nonterminal pat10 renamed lpat	generated	Supported			syn.pat10.2	changed
 syn.qcon.1	10.5	qcon -> qconid | ( gconsym ) | (qualified constructor)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.qcon.1	same
 syn.qconop.1	10.5	qconop -> gconsym | `qconid ` | (qualified constructor operator)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.qconop.1	same
 syn.qop.1	10.5	qop -> qvarop | qconop | (qualified operator)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.qop.1	same
@@ -2609,14 +2610,14 @@ syn.r.constr.strict.infix	10.5	Infix constructor with strict flags: (btype | ! a
 syn.r.construct.empty	10.5	Labeled construction has n>=0	syntax	accept	`C {}`	hand	Planned			syn.r.construct.empty	same
 syn.r.context.position	10.5	class and instance take scontext: tyvar assertions only	syntax	reject	`class Eq [a] => C a`, `instance Eq (f a) => C [f]`	hand	Planned			syn.r.context.position	same
 syn.r.ctx.class.app	10.5	class -> qtycls ( tyvar atype1 ... atypen ), n>=1	syntax	accept	`(Eq (f a), Functor f) => ...`	hand	Planned			syn.r.ctx.class.app	same
-syn.r.dataconstrs.h2010	10.5	data may have no constructors: topdecl -> data [context =>] simpletype [= constrs] [deriving]	syntax	reject	EmptyDataDecls (T10 10.5); R23	hand	Planned			syn.r.dataconstrs	changed
-syn.r.decl.pat0.h2010	10.5	decl -> (funlhs | pat) rhs	syntax	accept	pat0 and n+k gone (T10 10.5)	hand	Planned			syn.r.decl.pat0	changed
+syn.r.dataconstrs.h2010	10.5	data may have no constructors: topdecl -> data [context =>] simpletype [= constrs] [deriving]	syntax	reject	EmptyDataDecls (T10 10.5); R23	hand	Supported			syn.r.dataconstrs	changed
+syn.r.decl.pat0.h2010	10.5	decl -> (funlhs | pat) rhs	syntax	accept	pat0 and n+k gone (T10 10.5)	hand	Supported			syn.r.decl.pat0	changed
 syn.r.decls.empty	10.5	decls has n>=0	syntax	accept	`let {} in e`, `f = x where {}`	hand	Planned			syn.r.decls.empty	same
 syn.r.deriving.qualified	10.5	dclass -> qtycls: a deriving class may be qualified	syntax	accept	`deriving Prelude.Eq`	hand	Planned			syn.r.deriving.qualified	same
 syn.r.deriving.single	10.5	deriving takes a single class without parentheses, or a parenthesised list of n>=0	syntax	accept	`deriving Eq`, `deriving (Eq)`, `deriving ()`	hand	Planned			syn.r.deriving.single	same
 syn.r.exp.mixassoc	10.5	Left and right associative operators of one precedence do not mix (10.6, case (1))	syntax	reject	user `infixl 6 +++` with `infixr 6 ***`	hand	Planned			syn.r.exp.mixassoc	same
 syn.r.exp.nonassoc	10.5	Non-associative operators do not chain (10.6, case (1))	syntax	reject	`a == b == c`	hand	Planned			syn.r.exp.nonassoc	same
-syn.r.exp.sigprec	10.5	exp -> infixexp :: [context =>] type is outermost in exp	syntax	accept	`a + b :: Int` signs the sum	hand	Planned			syn.r.exp.sigprec	same
+syn.r.exp.sigprec	10.5	exp -> infixexp :: [context =>] type is outermost in exp	syntax	accept	`a + b :: Int` signs the sum	hand	Supported			syn.r.exp.sigprec	same
 syn.r.exp10.opoperand	10.5	lexp forms may be the right operand of an operator	syntax	accept	`a + \x -> x`, `a >>= \x -> b`, `z + let y = 1 in y`	hand	Planned			syn.r.exp10.opoperand	same
 syn.r.export.classqvar	10.5	export -> qtycls [(..) | (var1, ..., varn)], as 5.2 prints it	syntax	reject	a qualified subordinate name in a class export is refused; the production as erratum Sept 2004 amends it	hand	Planned	R72 N18		syn.r.export.classqvar	same
 syn.r.exports.trailing	10.5	An export list may end in a comma, and with n=0 may be only a comma	syntax	accept	`module M (a,) where`, `module M (,) where`	hand	Planned			syn.r.exports.trailing	same
@@ -2626,7 +2627,7 @@ syn.r.fielddecl.strict	10.5	fielddecl -> vars :: (type | ! atype)	syntax	accept	
 syn.r.fixity.prec	10.5	fixity [integer] ops: the integer token, any radix	syntax	accept	`infixl 6 +++`, `infixl 0x6 +++`, by the production; see readings.md	hand	Planned	R9		syn.r.fixity.prec	same
 syn.r.funlhs.oneapat	10.5	funlhs -> var apat {apat}: at least one pattern	syntax	accept	`f x = ...` is a function binding, `f = ...` a pattern binding	hand	Planned			syn.r.funlhs.oneapat	same
 syn.r.funlhs.paren	10.5	( funlhs ) apat {apat}	syntax	accept	`(x `f` y) z = ...`, `(f x) y = ...`	hand	Planned			syn.r.funlhs.paren	same
-syn.r.funlhs.prec.h2010	10.5	Infix funlhs -> pat varop pat: fixity resolution must leave the varop being defined at the top (4.4.3.1)	syntax	reject	precedence-indexed pats gone	hand	Planned			syn.r.funlhs.prec	changed
+syn.r.funlhs.prec.h2010	10.5	Infix funlhs -> pat varop pat: fixity resolution must leave the varop being defined at the top (4.4.3.1)	syntax	reject	precedence-indexed pats gone	hand	Supported			syn.r.funlhs.prec	changed
 syn.r.gcon.arity	10.5	lpat -> gcon apat1 ... apatk (arity gcon = k): the grammar depends on an arity	syntax	reject	a constructor applied to too few or too many patterns; the parser cannot know it: a renamer check	hand	Planned			syn.r.gcon.arity	same
 syn.r.gd.exp0	10.5	guard -> infixexp (boolean guard): a guard ends without a type signature	syntax	reject	`f x | x :: Bool = 1` is refused; parenthesised it holds	hand	Planned	R65		syn.r.gd.exp0	same
 syn.r.idecl.nosig	10.5	idecl has no gendecl	syntax	reject	a signature or fixity declaration in an instance body	hand	Planned			syn.r.idecl.nosig	same
@@ -2641,7 +2642,7 @@ syn.r.inst.spelled	10.5	gtycon includes (), [], (->), (,) in instance heads	synt
 syn.r.list.nonempty	10.5	[ exp1, ..., expk ] has k>=1; [] is a gcon	syntax	accept	token dump	hand	Planned			syn.r.list.nonempty	same
 syn.r.neg.lowerop	10.5	Prefix minus may follow a lower-precedence operator	syntax	accept	`a == - b`, `a && - b > c`	hand	Planned			syn.r.neg.lowerop	same
 syn.r.neg.operand	10.5	Prefix minus is not an operand of a tighter or equal operator	syntax	reject	`a * - b`, `a + - b`, `- - a`, `a ^ - b` are refused	hand	Planned			syn.r.neg.operand	same
-syn.r.neg.prec	10.5	Prefix minus has precedence 6 and is left associative (10.6)	syntax	accept	`- a * b` is `-(a*b)`, `- a + b` is `(-a)+b`	hand	Planned			syn.r.neg.prec	same
+syn.r.neg.prec	10.5	Prefix minus has precedence 6 and is left associative (10.6)	syntax	accept	`- a * b` is `-(a*b)`, `- a + b` is `(-a)+b`	hand	Supported			syn.r.neg.prec	same
 syn.r.newconstr.onefield	10.5	newconstr has exactly one field, unflagged	syntax	reject	`newtype N = N Int Int`, `newtype N = N !Int`, `newtype N = N { a, b :: Int }`	hand	Planned			syn.r.newconstr.onefield	same
 syn.r.nominalnames	10.5	as, qualified, hiding are varids and may be variables	syntax	accept	see 5.3; `as = 1`, `qualified x = x`, `hiding = 2`	hand	Planned			syn.r.nominalnames	same
 syn.r.pat.lambda	10.5	Lambda patterns are apats	syntax	reject	`\x:xs -> x` is refused, `\(x:xs) -> x` holds	hand	Planned			syn.r.pat.lambda	same
@@ -2651,7 +2652,7 @@ syn.r.qcon.gconsym	10.5	qcon -> qconid | ( gconsym ), gconsym -> : | qconsym	syn
 syn.r.qconop.colon	10.5	qconop -> gconsym | `qconid`	syntax	accept	`a : b`, `` a `M.C` b ``	hand	Planned			syn.r.qconop.colon	same
 syn.r.scontext.parens	10.5	A context may be empty in parentheses	syntax	accept	`() => ` in class, instance, data, signature and expression signature	hand	Planned			syn.r.scontext.parens	same
 syn.r.section.left.level	10.5	Left section operand must bind tighter, or be left-associative at the level	syntax	reject	`(a + b *)` is refused; `(a * b +)` holds	hand	Planned			syn.r.section.left.level	same
-syn.r.section.minus	10.5	( qop<-> infixexp ): - is excluded from right sections	syntax	accept	`(- 1)` is a number	hand	Planned			syn.r.section.minus	same
+syn.r.section.minus	10.5	( qop<-> infixexp ): - is excluded from right sections	syntax	accept	`(- 1)` is a number	hand	Supported			syn.r.section.minus	same
 syn.r.section.neg	10.5	`(-5 *)` is refused: `-5 * x` does not parse as `(-5) * x`	syntax	reject	`(-5 +)` holds, as ( lexp6 qop(l,6) ); see readings.md	hand	Planned	R10		syn.r.section.neg	same
 syn.r.section.right.level	10.5	Right section operand likewise	syntax	reject	`(* a + b)` is refused; `(+ a * b)` holds	hand	Planned			syn.r.section.right.level	same
 syn.r.stmts.emptystmt	10.5	stmt may be just ;	syntax	accept	`do { ; a ; ; b ; }`	hand	Planned			syn.r.stmts.emptystmt	same
@@ -2675,7 +2676,7 @@ syn.stmt.3	10.5	stmt -> let decls ;	syntax	accept	a program using this alternati
 syn.stmt.4	10.5	stmt -> ; | (empty statement)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.stmt.4	same
 syn.stmts.1	10.5	stmts -> stmt1 ... stmtn exp [;] | (n>=0)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.stmts.1	same
 syn.topdecl.1	10.5	topdecl -> type simpletype = type	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.topdecl.1	same
-syn10.topdecl.2	10.5	topdecl -> data [context =>] simpletype [= constrs] [deriving]	syntax	accept	production differs in 10.5	generated	Planned			syn.topdecl.2	changed
+syn10.topdecl.2	10.5	topdecl -> data [context =>] simpletype [= constrs] [deriving]	syntax	accept	production differs in 10.5	generated	Supported			syn.topdecl.2	changed
 syn.topdecl.3	10.5	topdecl -> newtype [context =>] simpletype = newconstr [deriving]	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.topdecl.3	same
 syn.topdecl.4	10.5	topdecl -> class [scontext =>] tycls tyvar [where cdecls]	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.topdecl.4	same
 syn.topdecl.5	10.5	topdecl -> instance [scontext =>] qtycls inst [where idecls]	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.topdecl.5	same
@@ -2697,21 +2698,21 @@ syn10.frtype.1	10.5	frtype -> fatype	syntax	accept	10.5 production with no 98 co
 syn10.frtype.2	10.5	frtype -> ()	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
 syn10.ftype.1	10.5	ftype -> frtype	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
 syn10.ftype.2	10.5	ftype -> fatype -> ftype	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.guard.1	10.5	guard -> pat <- infixexp | (pattern guard)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.guard.2	10.5	guard -> let decls | (local declaration)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.guard.3	10.5	guard -> infixexp | (boolean guard)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.guards.1	10.5	guards -> | guard1, ..., guardn | (n >= 1)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
+syn10.guard.1	10.5	guard -> pat <- infixexp | (pattern guard)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.guard.2	10.5	guard -> let decls | (local declaration)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.guard.3	10.5	guard -> infixexp | (boolean guard)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.guards.1	10.5	guards -> | guard1, ..., guardn | (n >= 1)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
 syn10.impent.1	10.5	impent -> [string] | (see Section 8.5.1)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.infixexp.1	10.5	infixexp -> lexp qop infixexp | (infix operator application)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.infixexp.2	10.5	infixexp -> - infixexp | (prefix negation)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.infixexp.3	10.5	infixexp -> lexp	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
+syn10.infixexp.1	10.5	infixexp -> lexp qop infixexp | (infix operator application)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.infixexp.2	10.5	infixexp -> - infixexp | (prefix negation)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.infixexp.3	10.5	infixexp -> lexp	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
 syn10.safety.1	10.5	safety -> unsafe | safe	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
 syn10.topdecl.7	10.5	topdecl -> foreign fdecl	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-fix.resolve.rules	10.6	Infix expressions and patterns are resolved by the fixities of their operators, as 10.6's resolve does	syntax	run	T10:10543-10644 (an example implementation)	hand	Planned			exp.fix.disambig	new
-fix.resolve.illegal	10.6	Case (1): operators of one precedence with different associativities, or both non-associative, are illegal	syntax	reject		hand	Planned			exp.fix.mixlr	new
-fix.resolve.neg	10.6	Prefix negation is legal only after an operator of precedence below 6	syntax	reject		hand	Planned			exp.neg.afterop	new
-fix.resolve.patterns	10.6	Fixity resolution also applies to patterns	syntax	run		hand	Planned			pat.infix.fixity	new
-fix.resolve.range	10.6	The algorithm does not depend on the range of precedences ("1 to 10" in the text, though levels are 0 to 9)	syntax	none	readings2010.md	hand	Planned			-	new
+fix.resolve.rules	10.6	Infix expressions and patterns are resolved by the fixities of their operators, as 10.6's resolve does	syntax	run	T10:10543-10644 (an example implementation)	hand	Supported			exp.fix.disambig	new
+fix.resolve.illegal	10.6	Case (1): operators of one precedence with different associativities, or both non-associative, are illegal	syntax	reject		hand	Supported			exp.fix.mixlr	new
+fix.resolve.neg	10.6	Prefix negation is legal only after an operator of precedence below 6	syntax	reject		hand	Supported			exp.neg.afterop	new
+fix.resolve.patterns	10.6	Fixity resolution also applies to patterns	syntax	run		hand	Supported			pat.infix.fixity	new
+fix.resolve.range	10.6	The algorithm does not depend on the range of precedences ("1 to 10" in the text, though levels are 0 to 9)	syntax	none	readings2010.md. Met by construction (ruling 49): rhc's resolver (HsFixity, 10.6's algorithm over tokens) compares precedences and nothing else, its bottom below every level, so it assumes no range; a fixity declaration gives 0 to 9 (4.4.2), as fix.resolve.rules' program uses	hand	Supported			-	new
 der.cond.bounded.enum	11	Condition 3: Bounded on an enumeration	static	accept	`data T = A | B | C deriving Bounded` compiles	hand	Planned			der.cond.bounded.enum	same
 der.cond.bounded.neither	11	Condition 3: Bounded on neither an enumeration nor a single constructor	static	reject	`data T = A Int | B deriving Bounded` is refused	hand	Planned			der.cond.bounded.neither	same
 der.cond.bounded.single	11	Condition 3: Bounded on a single constructor with fields	static	accept	`data T = T Bool Char deriving Bounded` compiles	hand	Planned			der.cond.bounded.single	same
@@ -2753,8 +2754,8 @@ der.newtype.enum	11	A newtype is a single constructor with a field, so not an en
 der.newtype.record	11	A newtype with a field label derives Show as record syntax	dynamic	run	`show (Age {unAge = 3})` uses braces	hand	Planned			der.newtype.record	same
 der.newtype.show	11	A derived Show of a newtype shows its constructor	dynamic	run	`show (N 1)` is "N 1"	hand	Planned			der.newtype.show	same
 der.static.impossible	11	If the derived instance is impossible for any Ci a static error results	static	reject	`data T = T (Int->Int) deriving (Show, Eq)` is refused	hand	Planned			der.static.impossible	same
-der.cond.empty	11	Condition 6: a data declaration with no constructors derives no class: data T deriving Eq is refused	static	reject	T10:10670	hand	Planned			-	new
-der.cond.empty.unit	11	An empty data declaration may carry deriving () (m = 0)	static	accept	T10:10670	hand	Planned			-	new
+der.cond.empty	11	Condition 6: a data declaration with no constructors derives no class: data T deriving Eq is refused	static	reject	T10:10670	hand	Supported			-	new
+der.cond.empty.unit	11	An empty data declaration may carry deriving () (m = 0)	static	accept	T10:10670	hand	Supported			-	new
 der.eq.diffcon	11.1	Values of different constructors are unequal without evaluating fields	dynamic	run	`A undefined == B undefined` is False	hand	Planned			der.eq.diffcon	same
 der.eq.example.1	11.1	Example: (1,undefined) == (2,undefined) is False	dynamic	run	prints False	hand	Planned			der.eq.example.1	same
 der.eq.example.2	11.1	Example: (undefined,1) == (undefined,2) is _|_	dynamic	run	exits as error	hand	Planned			der.eq.example.2	same
@@ -3366,8 +3367,8 @@ lib.dataint.inst.storableint16	18.1	instance Storable Int16 exists and behaves a
 lib.dataint.inst.storableint32	18.1	instance Storable Int32 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataint.inst.storableint64	18.1	instance Storable Int64 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataint.inst.storableint8	18.1	instance Storable Int8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
-lib.dataint.modulo	18.1	Int, Int8, Int16, Int32 and Int64: all arithmetic is performed modulo 2^n, n the type's width	library	run	T10:12381-12382; against 6.4 (readings2010.md N on Int)	hand	Planned			-	new
-lib.dataint.shift.wide	18.1	Shifts by the width or more give 0 or -1 by the sign of the value shifted	library	run	T10:12387; readings2010.md (left shifts)	hand	Planned			-	new
+lib.dataint.modulo	18.1	Int, Int8, Int16, Int32 and Int64: all arithmetic is performed modulo 2^n, n the type's width	library	run	T10:12381-12382; against 6.4 (readings2010.md N on Int)	hand	Planned	N6		-	new
+lib.dataint.shift.wide	18.1	Shifts by the width or more give 0 or -1 by the sign of the value shifted	library	run	T10:12387; readings2010.md (left shifts)	hand	Planned	N6		-	new
 lib.dataix.export.ixrangecindexcinrangecrangesize	19	module Data.Ix exports Ix(range, index, inRange, rangeSize)	module	accept	rename Ix -> Data.Ix	generated	Supported			lib.ix.export.ixrangecindexcinrangecrangesize	changed
 lib.dataix.inst.ix	19	instance Ix () exists and behaves as the Report gives it	library	run	rename Ix -> Data.Ix; code -> prose; 98's lang/lib.ix.inst.ixchar_methods is not carried by the generator (it names lib.r.ix.law.map, which Haskell 2010 changes beyond a rename (lib.r.dataix.law.map))	generated	Supported			lib.ix.inst.ix	changed
 lib.dataix.inst.ixacb	19	instance (Ix a, Ix b) => Ix (a, b) exists and behaves as the Report gives it	library	run	rename Ix -> Data.Ix; code -> prose; 98's lang/lib.ix.inst.ixchar_methods is not carried by the generator (it names lib.r.ix.law.map, which Haskell 2010 changes beyond a rename (lib.r.dataix.law.map))	generated	Supported			lib.ix.inst.ixacb	changed
@@ -3836,7 +3837,7 @@ lib.dataword.inst.storableword64	23.1	instance Storable Word64 exists and behave
 lib.dataword.inst.storableword8	23.1	instance Storable Word8 exists and behaves as the Report gives it	library	run	2010 library entity with no 98 row	generated	Planned			-	new
 lib.dataword.modulo	23.1	Word, Word8-Word64: all arithmetic is performed modulo 2^n	library	run	T10:13781	hand	Planned			-	new
 lib.dataword.shift.wide	23.1	Shifts by the width or more give 0	library	run		hand	Planned			-	new
-lib.dataword.size	23.1	Word is an unsigned integral type with the same size as Int	library	run	readings2010.md (Word and rhc's Int)	hand	Planned			-	new
+lib.dataword.size	23.1	Word is an unsigned integral type with the same size as Int	library	run	readings2010.md (Word and rhc's Int)	hand	Planned	N6		-	new
 lib.foreign.reexport	24	Foreign re-exports Data.Bits, Data.Int, Data.Word, Foreign.Ptr, Foreign.ForeignPtr, Foreign.StablePtr, Foreign.Storable and Foreign.Marshal	module	accept		hand	Planned			-	new
 lib.foreigncerror.export.errnotoioerror	26	module Foreign.C.Error exports errnoToIOError	module	accept	export with no 98 row	generated	Planned			-	new
 lib.foreigncerror.export.throwerrno	26	module Foreign.C.Error exports throwErrno	module	accept	export with no 98 row	generated	Planned			-	new

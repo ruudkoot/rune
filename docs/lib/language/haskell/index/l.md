@@ -23,7 +23,6 @@
 - `learned` (type): [HS_DESUGAR](../sig/HS_DESUGAR.md#type-learned)
 - `learnedNone` (val): [HS_DESUGAR](../sig/HS_DESUGAR.md#val-learnednone)
 - `learnMore` (val): [HS_DESUGAR](../sig/HS_DESUGAR.md#val-learnmore)
-- `Least` (con): [HS_MODULES](../sig/HS_MODULES.md#con-least)
 - `LET` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-let)
 - `Let` (con): [CORE](../sig/CORE.md#con-let)
 - `let_` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-let_)

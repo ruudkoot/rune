@@ -258,6 +258,16 @@ struct
 
   fun nameText (A.Name (_, {name, ...})) = name
 
+  (* a kind as KindSignatures writes it *)
+  fun kindOf (A.K (_, x)) =
+    case x of
+      A.KStar => T.KStar
+    | A.KFun (a, b) => T.KFun (kindOf a, kindOf b)
+    | A.KParen k => kindOf k
+
+  (* a binder's provisional kind: its signature's, or one to infer *)
+  fun binderKind b = case A.binderKind b of SOME k => kindOf k | NONE => T.newKind ()
+
   fun infer {env, classKind, decls} =
     let
       val errors : (HsSource.span * string) list ref = ref []
@@ -278,10 +288,10 @@ struct
                  let val (_, A.D (_, x)) = valOf (M.find (byKey, k))
                  in
                    case x of
-                     A.DData (_, _, vs, _, _) => (k, List.map (fn _ => T.newKind ()) vs, T.KStar, false)
-                   | A.DNewtype (_, _, vs, _, _) => (k, List.map (fn _ => T.newKind ()) vs, T.KStar, false)
-                   | A.DType (_, vs, _) => (k, List.map (fn _ => T.newKind ()) vs, T.newKind (), false)
-                   | A.DClass (_, _, (vs, _), _) => (k, List.map (fn _ => T.newKind ()) vs, T.KStar, true)
+                     A.DData (_, _, vs, _, _) => (k, List.map binderKind vs, T.KStar, false)
+                   | A.DNewtype (_, _, vs, _, _) => (k, List.map binderKind vs, T.KStar, false)
+                   | A.DType (_, vs, _) => (k, List.map binderKind vs, T.newKind (), false)
+                   | A.DClass (_, _, (vs, _), _) => (k, List.map binderKind vs, T.KStar, true)
                    | _ => (k, [], T.KStar, false)
                  end)
               keys
@@ -293,7 +303,7 @@ struct
                                                  newtype = false}))
               provisional
           fun vars (names, ks) =
-            ref (ListPair.foldl (fn (n, k, m) => M.insert (m, nameText n, k)) M.empty (names, ks))
+            ref (ListPair.foldl (fn (n, k, m) => M.insert (m, nameText (A.binderName n), k)) M.empty (names, ks))
           fun kenv vs : kenv = {env = !env, classKind = ck, vars = vs}
           fun constrTypes (A.C (_, k)) =
             case k of
@@ -354,7 +364,7 @@ struct
         case x of
           A.DType (_, vs, t) =>
             let
-              val names = List.map nameText vs
+              val names = List.map (nameText o A.binderName) vs
               fun var n =
                 case List.find (fn (m, _) => m = n) (ListPair.zip (names, List.tabulate (length names, fn i => i))) of
                   SOME (_, i) => T.TGen i

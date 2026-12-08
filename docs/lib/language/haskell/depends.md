@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 271 requirements between the 90 files become 122 arrows.
+library and not a wall of lines: the 274 requirements between the 90 files become 124 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -125,7 +125,9 @@ flowchart TD
   n5 --> n4
   n7 --> n6
   n7 --> n1
+  n8 --> n1
   n9 --> n8
+  n9 --> n7
   n11 --> n10
   n13 --> n12
   n15 --> n14

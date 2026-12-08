@@ -1,0 +1,3 @@
+(True,True,('c',True),'c')
+Main.hs:1:27: warning: `NoRelaxedPolyRec` turns nothing off: a module of Haskell 2010 keeps its dependency analysis, as under GHC, which says "You can't turn off RelaxedPolyRec any more"
+status 0

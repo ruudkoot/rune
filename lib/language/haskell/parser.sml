@@ -174,6 +174,14 @@ struct
   (* whether the module's language lacks the feature `f` *)
   fun lacking f = not (on f)
 
+  (* a type variable of a declaration's head with its kind, `(a :: k)`,
+     found where a module lacking KindSignatures refuses it (D11) *)
+  fun kindSigned tok =
+    if tok = T.LPAREN andalso lacking HsLanguage.KindSignatures
+       andalso (case (L.peek 0, L.peek 1) of (T.VARID _, T.DCOLON) => true | _ => false)
+    then SOME (HsLanguage.One "KindSignatures")
+    else NONE
+
   (* a field without `= e`, at the `,` or `}` after it: a pun, which
      NamedFieldPuns allows *)
   fun punned t = if t = T.COMMA orelse t = T.RBRACE then SOME (HsLanguage.One "NamedFieldPuns") else NONE
@@ -1453,12 +1461,55 @@ struct
 
   (* ---- declarations of the top level ---- *)
 
+  (* a kind (KindSignatures): `*` under StarIsType, `k1 -> k2`, to the
+     right, and a kind in parentheses; no kind variable (PolyKinds) and no
+     `Type`, which neither library has *)
+  fun kind () : A.kind =
+    let
+      val s = mark ()
+      val k = katom ()
+    in
+      case !cur of
+        T.RARROW => (advance (); let val r = kind () in A.K (ann s, A.KFun (k, r)) end)
+      | _ => k
+    end
+
+  and katom () : A.kind =
+    let val s = mark ()
+    in
+      case !cur of
+        T.VARSYM "*" =>
+          if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
+          else fail ("`*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types has no "
+                     ^ "other name here (no module has Data.Kind's `Type`)")
+      | T.LPAREN =>
+          (advance ();
+           let val k = kind ()
+           in expect (T.RPAREN, "after a kind in parentheses"); A.K (ann s, A.KParen k) end)
+      | _ => expected ("a kind, `*` or `k1 -> k2`", "")
+    end
+
+  (* `(a :: k)`, a type variable a declaration's head binds at the kind `k`
+     (KindSignatures) *)
+  fun kinded ctx : A.binder =
+    let
+      val s = mark ()
+      val () = advance ()
+      val v = varid ctx
+      val () = expect (T.DCOLON, "after the type variable of a kind signature")
+      val k = kind ()
+      val () = expect (T.RPAREN, "after a kind signature")
+    in
+      A.Kinded (ann s, v, k)
+    end
+
   fun simpletype ctx =
     let
       val c = conid ctx
       fun tvs acc =
         case !cur of
-          T.VARID v => let val m = mark () in advance (); tvs (mkName m (q0 v) :: acc) end
+          T.VARID v => let val m = mark () in advance (); tvs (A.Bare (mkName m (q0 v)) :: acc) end
+        | T.LPAREN => if on HsLanguage.KindSignatures then tvs (kinded ctx :: acc) else List.rev acc
         | _ => List.rev acc
     in
       (c, tvs [])
@@ -1667,7 +1718,7 @@ struct
       fun distinct [] = true
         | distinct (n :: ns) = not (List.exists (fn m => m = n) ns) andalso distinct ns
       val () = if length names = length vs andalso distinct names then () else notOurs ()
-      val sigma = ListPair.zip (names, vs)
+      val sigma = ListPair.zip (names, List.map A.binderName vs)
       fun conName (A.Name (_, {name, ...})) = name
       fun go c (A.T (a, x)) =
         A.T (a,
@@ -1942,7 +1993,7 @@ struct
           (advance ();
            let
              val (c, vs) = simpletype "in a type synonym declaration"
-             val () = expect (T.EQUALS, "in a type synonym declaration")
+             val () = expectOr (T.EQUALS, "in a type synonym declaration", kindSigned)
              val t = ty ()
            in
              mkD s (A.DType (c, vs, t))
@@ -1963,7 +2014,7 @@ struct
                           orelse t = T.DERIVING
              fun wants T.WHERE = SOME (HsLanguage.One "GADTSyntax")
                | wants t = if ends t andalso lacking HsLanguage.EmptyDataDecls then SOME (HsLanguage.One "EmptyDataDecls")
-                           else NONE
+                           else kindSigned t
              val cs =
                if !cur = T.WHERE andalso on HsLanguage.GADTSyntax then
                  case gadtDecl (c, vs) of
@@ -1990,7 +2041,7 @@ struct
                    [k] => k
                  | _ => failFrom (s, "a `newtype` in GADT syntax with other than one constructor")
                else (expectOr (T.EQUALS, "in a `newtype` declaration",
-                               fn T.WHERE => SOME (HsLanguage.One "GADTSyntax") | _ => NONE);
+                               fn T.WHERE => SOME (HsLanguage.One "GADTSyntax") | t => kindSigned t);
                      constr ())
              val () =
                case k of
@@ -2008,7 +2059,11 @@ struct
                contextThen true (fn () =>
                  let
                    val c = conid "in a class declaration"
-                   val v = varid "after the name of a class"
+                   (* KindSignatures: a variable of the head `(a :: k)` *)
+                   fun binder ctx = if !cur = T.LPAREN then kinded ctx else A.Bare (varid ctx)
+                   val v = if !cur = T.LPAREN andalso on HsLanguage.KindSignatures then kinded "after the name of a class"
+                           else if !cur = T.LPAREN then expectedOr ("a variable", "after the name of a class", kindSigned)
+                           else A.Bare (varid "after the name of a class")
                    (* MultiParamTypeClasses: the class's further variables;
                       without it, a module of Haskell 2010 told so (one of 98
                       reads to the end of its module as before, its refusal
@@ -2016,12 +2071,14 @@ struct
                    val multi = HsLanguage.One "MultiParamTypeClasses"
                    fun more acc =
                      case !cur of
-                       T.VARID _ =>
-                         if on HsLanguage.MultiParamTypeClasses then more (varid "" :: acc)
-                         else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
-                           fail (hinted ("a class of several parameters, which MultiParamTypeClasses allows", multi))
-                         else (leave multi; List.rev acc)
+                       T.VARID _ => further acc
+                     | T.LPAREN => if on HsLanguage.KindSignatures then further acc else List.rev acc
                      | _ => List.rev acc
+                   and further acc =
+                     if on HsLanguage.MultiParamTypeClasses then more (binder "" :: acc)
+                     else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+                       fail (hinted ("a class of several parameters, which MultiParamTypeClasses allows", multi))
+                     else (leave multi; List.rev acc)
                    val vs = more [v]
                    (* FunctionalDependencies: `| a b -> c, c -> a`, each
                       side's variables any number, as GHC reads them;

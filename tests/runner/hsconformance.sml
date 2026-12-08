@@ -31,8 +31,9 @@
       message, so that a program refused for another reason fails.
    And the table and the list of errata it applies (tests/hs/errata.tsv,
    D38): their headers, a row's form, no id twice, every row accounted
-   for -- E9's 3,901 and what an erratum adds -- and every row whose text
-   names an erratum listed by one, and back.
+   for -- E9's 3,901, what an erratum adds and what a reading adds
+   (R161's `mod.exp.module.cycle`, which carries it) -- and every row whose
+   text names an erratum listed by one, and back.
 
    `hs/conformance/table` checks the tree's; `hs/conformance/faults` plants
    a breach of each rule, and of the table's form, in a private tree, and
@@ -41,8 +42,9 @@
    A table is an edition's (the haskell2010 roadmap's M1 and D38): Haskell
    98's, above, and Haskell 2010's, tests/hs2010/conformance.tsv, E1's
    5,259 rows with W8's corrections, less the five of 98's chapter 23 that
-   leave it (N21), every row Planned, with two more columns: map98, the 98
-   rows a row comes from, and delta (same, changed, new or removed-in-2010).
+   leave it (N21), and R161's row, every row Planned, with two more
+   columns: map98, the 98 rows a row comes from, and delta (same, changed,
+   new or removed-in-2010).
    Its errata are none (the Report of 2010 has none published), its
    readings R1 to R54 and 98's later ones, and N1 to N21 of E1 with those
    tests/hs2010/readings.md heads; its programs are tests/hs2010's, and
@@ -73,17 +75,23 @@ struct
   val dirs = ["lang", "accept", "errors"]
 
   (* ---- the tables, an edition each: its name; its jobs' family; where its
-     files are; its header; the rows it was made with and those a decision
-     took out of it, each with the 98 row it came from; its errata; its
-     readings (a letter, how many its experiment numbered, and the file whose
-     headings name more); and where the programs are whose ids it shares, if
-     another table's *)
+     files are; its header; the rows it was made with, those a decision
+     took out of it, each with the 98 row it came from, and those a reading
+     added to it, each with the reading; its errata; its readings (a
+     letter, how many its experiment numbered, and the file whose headings
+     name more); and where the programs are whose ids it shares, if another
+     table's *)
   type edition =
     {name : string, group : string, root : string, header : string list, clauses : int,
-     left : (string * string) list, errataCount : int, readings : (string * int * string) list, shared : string option}
+     left : (string * string) list, joined : (string * string) list, errataCount : int,
+     readings : (string * int * string) list, shared : string option}
+  (* the rows a reading added to both tables: R161's, the owner's of
+     2026-12-06 (the haskell2010 roadmap's D8, M30), a program that tells a
+     cycle's least exports from a larger solution's *)
+  val joined = [("mod.exp.module.cycle", "R161")]
   val edition98 : edition =
     {name = "98", group = "hs/conformance", root = "tests/hs", header = header, clauses = clauses, left = [],
-     errataCount = errataCount, readings = [("R", readings, "tests/hs/readings.md")], shared = NONE}
+     joined = joined, errataCount = errataCount, readings = [("R", readings, "tests/hs/readings.md")], shared = NONE}
   val deltas = ["same", "changed", "new", "removed-in-2010"]
   (* Haskell 2010's (D38): E1's rows, less 98's chapter 23's that leave it
      under N21 (D38's (d)(i): 98's behaviour kept as rhc's documented choice),
@@ -96,7 +104,7 @@ struct
              ("lib.r.systemexit.term.normal", "lib.r.system.term.normal"),
              ("lib.r.systemenvironment.exitwith.close", "lib.r.system.exitwith.close"),
              ("lib.r.systemenvironment.term.loop", "lib.r.system.term.loop")],
-     errataCount = 0, readings = [("R", readings, "tests/hs/readings.md"), ("N", 21, "tests/hs2010/readings.md")],
+     joined = joined, errataCount = 0, readings = [("R", readings, "tests/hs/readings.md"), ("N", 21, "tests/hs2010/readings.md")],
      shared = SOME "tests/hs"}
   val unsharedHeader = ["program", "why"]
 
@@ -433,10 +441,16 @@ struct
       val () = List.app (fn id => if isSome (row id) then () else fail ("errata: an erratum names " ^ id ^ ", which is no row")) listed
       val clausesText = if null (#left ed) then Int.toString (#clauses ed)
                         else Int.toString (#clauses ed) ^ " less the " ^ Int.toString (length (#left ed)) ^ " that left it"
-      val () = if length rows = #clauses ed - length (#left ed) + length added then ()
-               else fail ("table: " ^ Int.toString (length rows) ^ " rows, where E9's " ^ clausesText ^ " and the "
+      val joinedText = if null (#joined ed) then "" else ", the " ^ Int.toString (length (#joined ed)) ^ " readings add"
+      val () = if length rows = #clauses ed - length (#left ed) + length added + length (#joined ed) then ()
+               else fail ("table: " ^ Int.toString (length rows) ^ " rows, where E9's " ^ clausesText ^ joinedText ^ " and the "
                           ^ Int.toString (length added) ^ " the errata add are "
-                          ^ Int.toString (#clauses ed - length (#left ed) + length added))
+                          ^ Int.toString (#clauses ed - length (#left ed) + length added + length (#joined ed)))
+      val () = List.app (fn (id, rd) => case row id of
+                                          NONE => fail ("table: " ^ id ^ ", which the reading " ^ rd ^ " added, is no row")
+                                        | SOME r => if member (rd, #reading r) then ()
+                                                    else fail ("table: " ^ id ^ ", which the reading " ^ rd
+                                                               ^ " added, does not have it")) (#joined ed)
       fun namesErratum (r : row) =
         let fun has s = String.isSubstring "errat" (String.map Char.toLower s) in has (#statement r) orelse has (#how r) end
       (* a table with errata of its own holds each row that names one to it;

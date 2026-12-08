@@ -175,6 +175,7 @@ struct
                                                 ruleTwo = ruleTwo, span = span})
                     defaults,
        classes = classes,
+       strings = fn m => HsLanguage.has (HsLintEnv.languageOf m, HsLanguage.OverloadedStrings),
        fault = fault}
       claims
     handle T.Refuse (span, msg) => raise Refused (span, msg)
