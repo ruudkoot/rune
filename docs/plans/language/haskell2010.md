@@ -199,7 +199,7 @@ know.
 | M24. T3 | X | M to L | D34, D9, D36 | not started |
 | M25. T4a, existentials | X | L | D34, D37 | not started |
 | M26. Rank-N types in Mid, then T5, RankNTypes | X | L to XL | D34, D37 | M26a merged (`10d6f2439`): rank-N types in Mid, predicative, SML's bytes held; T5 waits for M24 |
-| M27. T8 | X | S | D35, D36, D10 | not started |
+| M27. T8 | X | S | D35, D36, D10 | under way (H2) |
 | M28. The default flip | D | S | D3 | not started |
 | M29. Retire | D | S | | not started |
 | M30. `--names` removed; the least fixpoint recorded as rhc's reading | M | S | D8 (re-decided 2026-12-06) | after M5 (A) |
@@ -309,6 +309,10 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **The row `lex.unicode.properties` read 98's general category in its `how`, where D26 put White_Space** (M7's
   rows, F): the statement is 2.1's, the same in both Reports; the `how` now gives R159's reading, and the row is
   Supported (G1's branch).
+- **OverloadedStrings departs from GHC twice** (M22c, H2): `length "abc"` gives 3, where GHC refuses it through
+  Foldable's class, which 2010's `length` does not have; and a use of a user's `IsString [Int]` is refused by the
+  improvement `IsString [t]` to t := Char, where GHC reports an overlap. With the pragma on, four refusals of
+  `tests/hs/errors` name IsString and one reports a variable's type as `a`, not `Char`; with it off, no program moves.
 - **`--print-exact` of a declaration in GADT syntax does not give its text back** (M19a2, Z): the tree holds the
   Report's form; compiling is unaffected and no test prints one. M19a3 fixes it.
 - **A generated page's counts are not only in its table** (the lead): `docs/lib/language/haskell/coverage.md` says
