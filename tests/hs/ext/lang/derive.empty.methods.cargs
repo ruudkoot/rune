@@ -1,1 +1,1 @@
--XEmptyDataDeriving -XDeriveFunctor -XStandaloneDeriving
+-XEmptyDataDecls -XEmptyDataDeriving -XDeriveFunctor -XStandaloneDeriving

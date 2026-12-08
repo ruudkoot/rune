@@ -1451,8 +1451,8 @@ its unit would box, made transparent, and their refusals; a class of several par
 the data type in a clause (`derive.*.mptc`, GHC's tcrun031 among them), its refusals and the clause without
 MultiParamTypeClasses (`derive.mptc.*`); and DefaultSignatures' (`defaultsignatures.*`) defaults at their own
 contexts, an instance that takes one and DeriveAnyClass's, and their refusals. EmptyDataDeriving's
-(`derive.empty.*`) are listed and pending until rhc reads a data type of no constructor (the roadmap's M7); their
-output is GHC's, which rhc's methods printed in a build that read one.
+(`derive.empty.*`) derive for a data type of no constructor, which EmptyDataDecls reads (the roadmap's M7), and
+refuse it without the name.
 
 ## rhc's Core
 
