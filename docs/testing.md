@@ -1008,7 +1008,7 @@ long over 1,114,112 code points; and `ix`,
 Ix at a 15-tuple: each read by the driver in units with no store, the
 library's units taken from the snapshot (the roadmap's M6);
 `hidden`, `PreludeList`, `PreludeText` and `PreludeIO` refused as 98's are;
-and `hello`, G1's check, pending until the roadmap's M8: its program,
+and `hello`, G1's check: its program,
 a pattern guard, on Core's interpreter with every unit of the library taken
 from the snapshot, compiled at `RUNE_LINT=2` on `bin/runevm` and
 `bin/runevm-stack`, and refused under `--language=haskell98` at the
