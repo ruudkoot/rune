@@ -1468,10 +1468,10 @@ pins stays where a row it names carries it, and `deviation` goes. Its siblings a
 one it would have. A program that names a row 2010 removes, or changes beyond a rename, is left out, for its 2010
 program is written by hand, and so is one that names a row of no test, which no program may name (rule 2: the five
 rows of buffering that G2's follow-up gives no test); `DIR/skipped.tsv` says why of each, and `DIR/generated.tsv`
-what was written. Over this tree it writes 234 programs and leaves out 72. What it wrote once the 2010 library had
+what was written. Over this tree it writes 235 programs and leaves out 73. What it wrote once the 2010 library had
 the modules (the roadmap's M12 and M13) is in `tests/hs2010` (M13b), but for two programs whose code uses a name
 2010 drops, `lang/lib.systemio.stdin_types` (`bracket`, `bracket_`) and `lang/lib.r.systemio.encoding_utf8`
-(`system`), where no row they name is removed; each row of the library chapters that one of the 72 or the two
+(`system`), where no row they name is removed; each row of the library chapters that one of the 73 or the two
 names says so in its `how`, and its 2010 program is written by hand. `hs2010/generate/tree` holds what
 it writes over this tree to the 2010 table's rules where it would land, with no import left of a module 2010
 renames or drops, and `hs2010/generate/faults` holds it to planted programs: a multi-line import list, a
