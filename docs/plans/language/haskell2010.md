@@ -15,7 +15,7 @@ eagerness may speculate its arithmetic (D21, D22). Beyond 2010's own six, 66 mor
 of class constraints, as prototypes of tiers T1, T2, T4a and T5 showed (T3 and T8 were not prototyped); for T5, Mid
 gains rank-N types, a large change of Rune's IR (D37). CPP without `#include` joins the oracles' corpus once rhc has CPP
 (D40), and rhc's hints name a feature in 98 modules too (D11). D11, D14, D21, D22, D25, D26, D31, D33, D37 and D40 go
-against the recommendation, and each says what it changes. Eleven decisions change 98 mode, each by what its record
+against the recommendation, and each says what it changes. Twelve decisions change 98 mode, each by what its record
 says: D2, a file naming `Haskell2010` read as 2010; D6, `--print` keeping header pragmas; D8, `--names=greatest` first
 kept from the library, one pinned test going from 958 pairs to 955, and then, re-decided on 2026-12-06, removed from rhc
 in both modes as unsound, the least fixpoint rhc's one reading of chapter 5 (M30); D11, 98's refusals gaining the hint
@@ -27,19 +27,21 @@ run by accident; and D45, the shared runtime layer exporting a Handle's internal
 and so 98's snapshot entries moved, and stdin's read-ahead taken by `getChar` and `getContents`, so that a program
 mixing them with `hLookAhead`, `hIsEOF`, `isEOF` or `hReady` reads what the Report says; and D46, a record update
 keeping the record's parameter where no updated field has it, so that a valid 98 program the desugarer typed at `()`
-compiles. Beside them, M18 fixes the two checker defects found at the pin, by the owner's word. Six change Rune: D21's
-and D22's `int` primitives, D26's White_Space table, D27's three FFI changes, D29's address family and D37's rank-N
-types in Mid. On 2026-12-06 the owner added the big-adts roadmap's hand-over of rhc's front end, which is linear neither
-in a datatype's constructors nor in a function's clauses: M31, on master merged into this branch. Its fixes that keep
-every output need no decision; the three that move bytecode, with rhc's own bar on constructor tags, are D42, which the
-owner took as recommended the same day, as they took the five proposals of D29's safety review. On 2026-12-07 the owner
-took three of the implementation's findings: GHC's order for `main`'s type, recorded as a reading of an ambiguity in the
-Report (D43); the general fix of a Bool case that Core to Mid copied into both arms, which grew as 2^k nested k deep
-(D42's (e), M31d); and the fix, here, of Rune's JIT, which aborts at `--jit=all` on `rhc.rbc` (M32). The same day the
-owner had rhc's casts through a boxed newtype fixed in both modes (D44, M33), Rune's documented "an `RPtr` value is
-always in the heap" amended for M21b's transparent boxes, and AGENTS.md's rule that no library takes `allowAddress`
-written; and later took D45 as recommended. On 2026-12-08 the owner had a record update of a parameter no field has
-fixed in both modes (D46, M34). Nothing is open with the owner.**
+compiles; and D47, Core's kinds as the Report's 4.6 gives them, so that a parameter whose kind a later declaration of
+its group or its data context fixes compiles. Beside them, M18 fixes the two checker defects found at the pin, by the
+owner's word. Six change Rune: D21's and D22's `int` primitives, D26's White_Space table, D27's three FFI changes, D29's
+address family and D37's rank-N types in Mid. On 2026-12-06 the owner added the big-adts roadmap's hand-over of rhc's
+front end, which is linear neither in a datatype's constructors nor in a function's clauses: M31, on master merged into
+this branch. Its fixes that keep every output need no decision; the three that move bytecode, with rhc's own bar on
+constructor tags, are D42, which the owner took as recommended the same day, as they took the five proposals of D29's
+safety review. On 2026-12-07 the owner took three of the implementation's findings: GHC's order for `main`'s type,
+recorded as a reading of an ambiguity in the Report (D43); the general fix of a Bool case that Core to Mid copied into
+both arms, which grew as 2^k nested k deep (D42's (e), M31d); and the fix, here, of Rune's JIT, which aborts at
+`--jit=all` on `rhc.rbc` (M32). The same day the owner had rhc's casts through a boxed newtype fixed in both modes (D44,
+M33), Rune's documented "an `RPtr` value is always in the heap" amended for M21b's transparent boxes, and AGENTS.md's
+rule that no library takes `allowAddress` written; and later took D45 as recommended. On 2026-12-08 the owner had a
+record update of a parameter no field has fixed in both modes (D46, M34), and Core's refusal of two valid kinds that the
+checker accepts (D47, M35). Nothing is open with the owner.**
 
 - **The 2010 language is front-end work.** Pattern guards, empty data declarations, DoAndIfThenElse, n+k removed,
   relaxed dependency analysis, `foreign` reserved, hierarchical names and the LANGUAGE pre-scan were prototyped in 350
@@ -207,6 +209,7 @@ know.
 | M32. Rune's JIT at `--jit=all` on `rhc.rbc` | Rune | unknown | the owner's word (2026-12-07) | merged (`4d151edd8`): a known tail call's arguments written into the callee's slots by place; `--jit=all` runs rhc |
 | M33. Casts through a boxed newtype, in both modes | F | S | D44 (owner, 2026-12-07) | merged (`0a8f34927`): Core to Mid's cast chosen by the newtype at its head, in both modes; five programs, H2's MaybeT over RWST among them, 210 runs of 210 on every VM way; of 98 mode only the new tests move |
 | M34. A record update of a parameter no field has, in both modes | F | S | D46 (owner, 2026-12-08) | merged (`db87c59c8`): the checker records each update's type and the desugarer makes its Core at it, in both modes (not D46's A text's mechanism: see D46); three programs, 126 runs of 126 on every VM way; of 98 mode only the new tests move; M34 done |
+| M35. Core's kinds as 4.6 gives them, in both modes | F | S | D47 (owner, 2026-12-08) | under way (F) |
 
 Gates: G0, the owner's decisions; G1, a 2010 hello with a pattern guard on the interpreter and the VM from the 2010
 snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; and the standing gate on 98 mode's bytes
@@ -313,7 +316,7 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   M19a2): a parameter whose kind only a later declaration of its own recursive group fixes (`data T f = T [U]; data
   U = U (T Maybe)`), and one whose kind only the data context fixes (`data Ref r => HT r = HT Int`, Ref's parameter
   of kind `* -> *`). `--typecheck-only` accepts both; a compile stops at Core's `[kind]` check, in both modes, where
-  GHC accepts both. Both are Haskell 98 (4.6); a fix moves 98 mode, so it is the owner's to decide.
+  GHC accepts both. Both are Haskell 98 (4.6); the owner had it fixed in both modes (D47, M35).
 - **OverloadedStrings departs from GHC twice** (M22c, H2): `length "abc"` gives 3, where GHC refuses it through
   Foldable's class, which 2010's `length` does not have; and a use of a user's `IsString [Int]` is refused by the
   improvement `IsString [t]` to t := Char, where GHC reports an overlap. With the pragma on, four refusals of
@@ -644,6 +647,12 @@ The owner answered one more on 2026-12-08 (Z's, found in M19a2), in this message
 > for the record update Fix it in both modes.
 
 It is D46, landing with M34.
+
+The owner answered one more the same day (F's, found in M34), in this message:
+
+> Fix it in both modes
+
+It is D47, landing with M35.
 
 ## What the brief gets wrong, leaves open, or makes dangerous
 
@@ -10058,6 +10067,31 @@ defect. M34 records the type the checker gives each update (an evidence record o
 update's Core at it, for data and newtypes; twelve shapes probed compile and run, of which the tip refused eight.
 The owner's decision was the fix in both modes; the mechanism is the lead's call (F, `impl/f/m34/`).
 
+### D47. Core's kinds of a parameter fixed by a later declaration of its group, or by a data context
+
+**Question.** 4.6 infers kinds by dependency group, from every declaration of the group and from contexts, defaulting
+to `*` only what nothing fixes. rhc's checker does so; Core's kinds of a data type's parameters do not, so two valid
+programs pass `--typecheck-only` and stop at Core's `[kind]` check, in both modes, where GHC accepts them:
+
+```haskell
+data T f = T [U]                  -- f is * -> * only by U, later in the same group
+data U = U (T Maybe)
+
+class Ref r where new :: a -> r a
+data Ref r => HT r = HT Int       -- r is * -> * only by the data context
+```
+
+(F, M34; reproduced by the lead on the tip with M19a2.) Rune: none.
+
+- **A. Fixed in both modes.** **Recommended.** Core's kinds as 4.6 gives them, by group and with contexts, or taken
+  from the checker's; a refused valid program compiles, and no program that compiled moves [inferred until M35's
+  check].
+- **B. Fixed in 2010 mode alone.** 98 keeps refusing valid programs, which none of the owner's grounds covers.
+- **C. Left, and recorded.**
+
+**Decided (owner, 2026-12-08).** A: "Fix it in both modes". M35 lands it; its lines in M3's check name the new tests,
+which the reference's rhc refuses.
+
 ## The milestones
 
 Each milestone is one commit or a few, and each commit leaves `make check` green. One that touches Rune (`runtime/`,
@@ -11417,6 +11451,15 @@ pass the standing gate.
   restored in `tests/hs/ext`'s `lang/kindsignatures` (dropped for it in M19a2); D46 in M3's decisions with the parts it
   moves.
 * **Done when:** the programs run on both VMs at every level, `rhc --lint=1` clean; M3's check moves only what D46's
+  lines name.
+
+### M35. Core's kinds as 4.6 gives them, in both modes (F; S; any time)
+
+* **Why:** D47: rhc's Core refuses two valid 98 programs whose checker accepts them, a parameter whose kind a later
+  declaration of its group or its data context fixes. The owner: "Fix it in both modes" (2026-12-08).
+* **What:** Core's data kinds by dependency group with contexts, or the checker's taken; the two programs and their
+  variants as tests in both modes, GHC's output their oracle; D47 in M3's decisions with the parts it moves.
+* **Done when:** the programs run on both VMs at every level, `rhc --lint=1` clean; M3's check moves only what D47's
   lines name.
 
 ## Gates
