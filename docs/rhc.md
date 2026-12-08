@@ -361,6 +361,31 @@ Haskell 98 rhc warns of a name GHC deprecates, of a flag of `OPTIONS_GHC` or
 `OPTIONS` it does not read, and of a `LANGUAGE` pragma after the header,
 which it does not read; on the command line, of a deprecated `-X`.
 
+CPP (the haskell2010 roadmap's M20, D12's A) is off unless a module asks
+for it: by `LANGUAGE CPP`, `OPTIONS_GHC -cpp` or `-XCPP` in its header, or by
+`-XCPP` on the command line, the only way a module of Haskell 98 has it. A
+module whose language, read from its header as above, has CPP is
+preprocessed before it is lexed, by `lib/language/cpp`'s traditional
+preprocessor over lines read as Haskell reads them (HsCpp): the conditionals
+`#if`, `#ifdef`, `#ifndef`, `#elif`, `#else` and `#endif`, over C's integer
+expressions and `defined`; object- and function-like `#define`, and
+`#undef`, expanded in code and not in a string, a character literal or a
+comment; `#include "FILE"`, beside the file that includes it and only within
+the program's directory, the directory of the first file rhc is given
+(`<FILE>`, an absolute name and a file outside it are refused); `#line`;
+`#error`; and `#warning`, a warning. Every directive line and every line a
+conditional skips is left empty, so that a line keeps its number, and a line
+an `#include` inserts is said at the `#include`. rhc defines no macro: no
+`__GLASGOW_HASKELL__`, and `MIN_VERSION_p(a,b,c)` is false for every `p`,
+rhc offering no package. The header is then read again from CPP's text, as
+GHC reads it, and that read gives the module its language, the first read's
+warnings dropped. A literate file is unlit first as GHC's unlit does it
+(C10): a line whose first byte is `#` kept for CPP, parting a program line
+from commentary as a blank line does, and a `#!` line blanked; with CPP off,
+rhc reads such a line as the Report does, as commentary. A unit's key holds
+the module's text after CPP, so that an edit of what it includes makes it
+again.
+
 Of GHC's own names rhc reads the five of deriving that need nothing more
 of its classes (the haskell2010 roadmap's M21), each off in both editions
 until `-X` or a header names it; the checker and HsLint each take them:

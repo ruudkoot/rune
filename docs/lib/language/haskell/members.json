@@ -1269,6 +1269,13 @@
      "spec": "val run : {file : string, text : string, predefined : (string * string) list, resolve : Cpp.resolver} ->\n          {text : string, lines : Cpp.location vector, warnings : (Cpp.location * string) list, macros : string list}",
      "doc": "`run {file, text, predefined, resolve}` preprocesses the text of the\nmodule `file` as rhc does, giving `Cpp.run`'s result.\n\n`predefined` are the macros defined first, as for `Cpp.run`; no\ncondition is wider than 64 bits; and `MIN_VERSION_p (a, b, c)` is 0\nfor every `p`, since rhc offers no package.\n\n**Raises** `Cpp.Error` as `Cpp.run` raises it.\n\n",
      "page": "sig/HS_CPP.md#val-run"
+    },
+    {
+     "kind": "val",
+     "name": "program",
+     "spec": "val program : {file : string, bytes : string, root : string} ->\n              {text : HsSource.text, warnings : {at : int, msg : string} list}",
+     "doc": "`program {file, bytes, root}` is the program text after CPP of the\nmodule of the file `file`, whose bytes are `bytes`.\n\nIt is `run`'s text, of GHC's unlit of a literate file\n(`HsLiterate.Kept`, the haskell2010 roadmap's C10) and of the bytes of\nanother, with no macro predefined (no `__GLASGOW_HASKELL__`) and\n`#include` confined to the directory `root` (`Cpp.confined`): a quoted\nname beside the file that includes it, within `root`, and no other.\nThe text says each line where the file has it\n(`HsSource.preprocessed`), a line an `#include` inserts at the\n`#include`; `warnings` are the `#warning`s, each at the start of its\nline in the text.\n\n**Raises** `HsSource.Error` where a literate file does not unlit, and at\na CPP error, where the file has it; an error of a file it includes is\nat the file's start, and names that file's place.\n\n",
+     "page": "sig/HS_CPP.md#val-program"
     }
    ]
   },
@@ -2612,7 +2619,7 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
      "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax) in both, so that only their `No` forms change\na module; the two settings of a cycle are rhc's own options, set from\nthe command line alone (the roadmap's D8), and a cycle's modules agree\non them. The extensions (the roadmap's M19, M21, M22 and M23) are off\nunless a module asks for them; turning on MultiParamTypeClasses turns\non ConstrainedClassMethods, FunctionalDependencies\nMultiParamTypeClasses and so ConstrainedClassMethods, and\nFlexibleInstances TypeSynonymInstances, as GHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
@@ -3177,6 +3184,20 @@
      "spec": "val unlit : string * string -> string",
      "doc": "`unlit (file, bytes)` is the program text of the literate file\n`file`, whose bytes are `bytes`.\n\nA line that begins with `>` is a program line, and so is every line\nbetween a line that begins with `\\begin{code}` and one that begins\nwith `\\end{code}`; every other line is commentary.\n\n**Raises** `HsSource.Error` for a program line next to a line of\ncommentary that is not blank, for a `\\begin{code}` that no\n`\\end{code}` closes, and for an `\\end{code}` that no `\\begin{code}`\nopened.\n\n",
      "page": "sig/HS_LITERATE.md#val-unlit"
+    },
+    {
+     "kind": "datatype",
+     "name": "hashes",
+     "spec": "datatype hashes = Blanked | Kept",
+     "doc": "How unlit reads a line whose first byte is `#`.\n\n`Blanked` reads it as the Report's commentary, blanked, as `unlit`\ndoes; `Kept` as GHC's unlit, which keeps it for CPP: byte for byte but\na `#!` line, which is blanked, and parting a program line from a line\nof commentary, as a blank line does. A `#` after the line's first\nbyte, as in a program line `>#if`, is read alike by both.\n\n",
+     "page": "sig/HS_LITERATE.md#type-hashes"
+    },
+    {
+     "kind": "val",
+     "name": "unlitWith",
+     "spec": "val unlitWith : hashes -> string * string -> string",
+     "doc": "`unlitWith hashes (file, bytes)` is `unlit (file, bytes)`, its `#`\nlines read as `hashes` says.\n\nUnder `Kept` it is the program text of a literate file before CPP\n(the haskell2010 roadmap's C10, HsCpp).\n\n**Raises** `HsSource.Error` as `unlit` does, but for a `#` line beside a\nprogram line under `Kept`.\n\n",
+     "page": "sig/HS_LITERATE.md#val-unlitwith"
     }
    ]
   },
@@ -3648,6 +3669,13 @@
     },
     {
      "kind": "val",
+     "name": "preprocessed",
+     "spec": "val preprocessed : {file : string, bytes : string, lines : int vector} -> text",
+     "doc": "`preprocessed {file, bytes, lines}` is the text `bytes` a\npreprocessor made of the file `file`, its lines numbered by `lines`.\n\nIts line k, from 0, is said to be the file's line\n`Vector.sub (lines, k)` (one past them all, the last's; where `lines`\nis empty, line k + 1, as `text` has it), so that a position in it is\nsaid where it was written: CPP's text of a module (HsCpp.program), a\nline an `#include` inserts said at the `#include`.\n\n",
+     "page": "sig/HS_SOURCE.md#val-preprocessed"
+    },
+    {
+     "kind": "val",
      "name": "file",
      "spec": "val file : text -> string",
      "doc": "`file t` is the name `t` was made with.\n\n",
@@ -3664,7 +3692,7 @@
      "kind": "val",
      "name": "position",
      "spec": "val position : text * int -> {line : int, column : int}",
-     "doc": "`position (t, offset)` is the line of the byte `offset`, from 1, and\nits column, from 1, counting the characters before it on its line.\n\nA code point of UTF-8 counts one, and so does a byte that is not\nUTF-8. A tab counts one, as rustc and Emacs count\n(docs/diagnostics.md).\n\n",
+     "doc": "`position (t, offset)` is the line of the byte `offset`, from 1, and\nits column, from 1, counting the characters before it on its line.\n\nA preprocessed text's line is the one its `lines` say. A code point\nof UTF-8 counts one, and so does a byte that is not UTF-8. A tab\ncounts one, as rustc and Emacs count (docs/diagnostics.md).\n\n",
      "page": "sig/HS_SOURCE.md#val-position"
     },
     {

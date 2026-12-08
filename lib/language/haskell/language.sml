@@ -6,6 +6,7 @@ struct
   datatype feature =
       BlockArguments
     | ConstrainedClassMethods
+    | Cpp
     | CycleDefaultScc
     | DatatypeContexts
     | DeriveAnyClass
@@ -53,6 +54,7 @@ struct
     case f of
       BlockArguments => "BlockArguments"
     | ConstrainedClassMethods => "ConstrainedClassMethods"
+    | Cpp => "Cpp"
     | CycleDefaultScc => "--cycle-default=scc"
     | DatatypeContexts => "DatatypeContexts"
     | DeriveAnyClass => "DeriveAnyClass"
@@ -105,7 +107,7 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [BlockArguments, ConstrainedClassMethods, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
+      val fs = [BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
                 DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
                 ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
                 ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances,
@@ -147,7 +149,7 @@ struct
      row ("BinaryLiterals", U, U, [], NONE),
      row ("BlockArguments", S, S, [], NONE),
      row ("CApiFFI", U, U, [], NONE),
-     alias ("CPP", "Cpp", U, U, [], NONE),
+     alias ("CPP", "Cpp", S, S, [], NONE),
      row ("CUSKs", U, U, [], NONE),
      row ("ConstrainedClassMethods", S, S, [], NONE),
      row ("ConstraintKinds", U, U, [], NONE),

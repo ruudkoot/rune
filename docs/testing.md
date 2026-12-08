@@ -466,8 +466,9 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   difference is a failure unless a line of `tests/hs/oracles.txt` explains it, its reason beginning with the outcome
   (`g10 | limits/L04_show_record::h10probe | HOST-BUG | output: ...`); `@stale` fails a line that explains no failure
   of a job that ran. Their output is under `RUNE_HS2010_OUT` (the run's `hs-oracles2010/` if unset).
-  `hs-oracles2010/ORACLE/judge-cpp` (g10, gbase, gext) asks them of the 91 candidates D40's switch admits, with the
-  switch on and `-XCPP` under rhc's macros, held to `tests/hs2010/corpus/cpp-admitted.tsv` (M20).
+  With D40's switch on (M20), `judge-SET` asks g10, gbase and gext of the 91 candidates it admits among the set's,
+  with `-XCPP` under rhc's macros, held to `tests/hs2010/corpus/cpp-admitted.tsv`, and asks the other oracles of
+  none of them; `hs-oracle2010 judge-cpp ORACLE` asks of the 91 alone, the switch on whatever the filter's is.
 - `hs2010-corpus/data` (in `check` and `quick`): the data is whole and agrees with itself, the run tier's licences
   are surveyed and only its 25 new 2010 programs are vendored, under their trees' `LICENSE` files, nothing else lands
   under `tests/hs2010/corpus/`, and the 2010 lines of `tests/hs/oracles.txt` agree with the record, every departure
@@ -479,9 +480,9 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples` holds rhc's CPP to `ghc -cpp -E` line
   by line on E3's sixteen samples, but at the lines `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
 
-A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 judge-cpp g10`,
-`hs-oracle2010 probes hugs`, `hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`,
-`hs-oracle2010 mhs-cache`;
+A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 probes hugs`,
+`hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`; and
+`hs-oracle2010 judge-cpp g10` is a command alone;
 `RUNE_HS_ONLY` narrows a job to the candidates its glob names.
 
 ## Generated functor programs
@@ -1040,10 +1041,10 @@ deriving; HM01 to HM03 desugaring, seen by `hs/desugar`'s; HM04 to HM09 a
 pattern guard's tests in Sestoft's trees and its fall-through, seen by
 `hs2010/guards`'s (*Pattern guards in the trees*, below); HU01 to HU29
 the holes of rhc's units, seen by `hs/units/holes` (*rhc in units*); HW01 and
-HW02 strictness, its workers and wrappers, seen at -O2; HG01 and HG02 a
-module's language, its header read past the 98 rule and a unit's key
-without its members' languages, seen by `hs/language`'s (*A module's
-language*). F's parser
+HW02 strictness, its workers and wrappers, seen at -O2; HG01 to HG03 a
+module's language, its header read past the 98 rule, a unit's key
+without its members' languages, and a module's text after CPP hashed by
+its file's stat, seen by `hs/language`'s (*A module's language*). F's parser
 mutants (`tests/runner/hssyntax.sml`) are the in-process kind.
 
 **rhc's metamorphic relations** (D55; `tests/runner/hsmeta.sml`). Pairs of
@@ -1747,10 +1748,20 @@ Collection, at GHC's output, a class with dependencies used from another
 module through the store, an instance's context with a variable its
 dependencies determine, and each condition refused by name (the name off,
 coverage, GHC's `Mul`, a dependency not full, overlap, consistency,
-improvement from a given, and `cls.inst.ctx.vars`'s program).
+improvement from a given, and `cls.inst.ctx.vars`'s program); and M20's
+CPP (`cpp-*`): E5's P13a and P13b, a pragma under `#if 1` read and under
+`#if 0` not; P13c, `#if` before `LANGUAGE CPP` a parse error, and under
+`-XCPP` read; `LANGUAGE CPP` unread in a module of 98; an `#include` beside
+the module and another in the file it includes, a diagnostic after an
+`#include` at its own line, and a planted `#include` of a file outside the
+program's directory refused; a literate module whose `#` lines stand
+against its program lines, and one asking for CPP beside a name refused,
+the refusal said (C10); `#warning`, `#error`, no `__GLASGOW_HASKELL__` and
+`MIN_VERSION_` false; and `--print` of CPP's text.
 `hs/language/edits/PROGRAM` is E13's edit test:
-ten programs edited step by step, a pragma added, dropped or changed, an
-edition by pragma, an ordinary edit, the command line changed, each step
+eleven programs edited step by step, a pragma added, dropped or changed, an
+edition by pragma, an ordinary edit, a file CPP includes edited (an import
+it makes among it), the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at
 level 2: the same bytecode, or the same refusal; the program's units the
 warm compile makes are those the step names, the edited module's and no

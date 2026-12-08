@@ -203,7 +203,18 @@ struct
        st ("-XHaskell2010 -XNoNPlusKPatterns: the same set", [], ["-XHaskell2010", "-XNoNPlusKPatterns"], Made []),
        st ("no flag: Haskell 98's sets, first made here", [], [], Made ["A", "Main"]),
        st ("-XNPlusKPatterns: Haskell 98's own set", [], ["-XNPlusKPatterns"], Made []),
-       st ("--dotted-names -XHaskell2010: Haskell 2010's set", [], ["--dotted-names", "-XHaskell2010"], Made [])])]
+       st ("--dotted-names -XHaskell2010: Haskell 2010's set", [], ["--dotted-names", "-XHaskell2010"], Made [])]),
+     ("p11-cpp", [("Main.hs", mainA),
+                  ("A.hs", "{-# LANGUAGE Haskell2010, CPP #-}\nmodule A (a) where\n#include \"defs.h\"\n#ifdef VIA_B\n" ^
+                           "import B (b)\na :: Int -> Int\na = b\n#else\na :: Int -> Int\na n = n * N\n#endif\n"),
+                  ("B.hs", "module B (b) where\nb :: Int -> Int\nb n = n + 100\n"), ("defs.h", "#define N 2\n")],
+      [st ("the first compile: A's CPP includes defs.h", [], [], All),
+       st ("defs.h: N becomes 3, which A's file does not show", [Replace ("defs.h", "N 2", "N 3")], [], Made ["A"]),
+       st ("defs.h: N 2 again (step 0's)", [Replace ("defs.h", "N 3", "N 2")], [], Made []),
+       st ("defs.h: VIA_B defined, so that A imports B", [Replace ("defs.h", "N 2\n", "N 2\n#define VIA_B\n")], [],
+           Made ["A", "B"]),
+       st ("defs.h: VIA_B dropped (step 0's)", [Replace ("defs.h", "#define VIA_B\n", "")], [], Made []),
+       st ("command line -XCPP: Main's set has Cpp too, A's the same", [], ["-XCPP"], Made ["Main"])])]
 
   fun programNames () = List.map #1 programs
 

@@ -26,6 +26,16 @@ sig
   (* `text {file, bytes}` is the text of a file, with its table of lines. *)
   val text : {file : string, bytes : string} -> text
 
+  (* `preprocessed {file, bytes, lines}` is the text `bytes` a
+     preprocessor made of the file `file`, its lines numbered by `lines`.
+
+     Its line k, from 0, is said to be the file's line
+     `Vector.sub (lines, k)` (one past them all, the last's; where `lines`
+     is empty, line k + 1, as `text` has it), so that a position in it is
+     said where it was written: CPP's text of a module (HsCpp.program), a
+     line an `#include` inserts said at the `#include`. *)
+  val preprocessed : {file : string, bytes : string, lines : int vector} -> text
+
   (* `file t` is the name `t` was made with. *)
   val file : text -> string
 
@@ -35,9 +45,9 @@ sig
   (* `position (t, offset)` is the line of the byte `offset`, from 1, and
      its column, from 1, counting the characters before it on its line.
 
-     A code point of UTF-8 counts one, and so does a byte that is not
-     UTF-8. A tab counts one, as rustc and Emacs count
-     (docs/diagnostics.md). *)
+     A preprocessed text's line is the one its `lines` say. A code point
+     of UTF-8 counts one, and so does a byte that is not UTF-8. A tab
+     counts one, as rustc and Emacs count (docs/diagnostics.md). *)
   val position : text * int -> {line : int, column : int}
 
   (* An error of the front end: where, and what, in a message that starts

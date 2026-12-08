@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 2 of 2 entries documented |
+| Documentation | 4 of 4 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/literate\_sig.sml](../../../../../lib/language/haskell/literate_sig.sml) |
 
@@ -38,6 +38,8 @@ signature HS_LITERATE =
 sig
   val <a href="#val-isliterate">isLiterate</a> : string -&gt; bool
   val <a href="#val-unlit">unlit</a> : string * string -&gt; string
+  datatype <a href="#type-hashes">hashes</a> = <a href="#con-blanked">Blanked</a> | <a href="#con-kept">Kept</a>
+  val <a href="#val-unlitwith">unlitWith</a> : hashes -&gt; string * string -&gt; string
 end
 </pre>
 
@@ -67,6 +69,40 @@ with `\end{code}`; every other line is commentary.
 commentary that is not blank, for a `\begin{code}` that no
 `\end{code}` closes, and for an `\end{code}` that no `\begin{code}`
 opened.
+
+### <a name="type-hashes"></a>`hashes`
+
+```sml
+datatype hashes = Blanked | Kept
+```
+
+How unlit reads a line whose first byte is `#`.
+
+[`Blanked`](#con-blanked) reads it as the Report's commentary, blanked, as [`unlit`](#val-unlit)
+does; [`Kept`](#con-kept) as GHC's unlit, which keeps it for CPP: byte for byte but
+a `#!` line, which is blanked, and parting a program line from a line
+of commentary, as a blank line does. A `#` after the line's first
+byte, as in a program line `>#if`, is read alike by both.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-blanked"></a>`Blanked` |  |  |
+| <a name="con-kept"></a>`Kept` |  |  |
+
+### <a name="val-unlitwith"></a>`unlitWith`
+
+```sml
+val unlitWith : hashes -> string * string -> string
+```
+
+`unlitWith hashes (file, bytes)` is `unlit (file, bytes)`, its `#`
+lines read as `hashes` says.
+
+Under [`Kept`](#con-kept) it is the program text of a literate file before CPP
+(the haskell2010 roadmap's C10, HsCpp).
+
+**Raises** [`HsSource.Error`](../sig/HS_SOURCE.md#exn-error) as [`unlit`](#val-unlit) does, but for a `#` line beside a
+program line under [`Kept`](#con-kept).
 
 ---
 
