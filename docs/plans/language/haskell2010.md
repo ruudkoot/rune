@@ -218,7 +218,13 @@ and SML's. G0 passed on 2026-11-24. G1's check, `hs2010/library/hello`, runs in 
 (2026-12-08, F) and passes: the Report's hello with its guard prints `hello, world` on Core's interpreter and on both
 VMs' register and stack bytecode at `RUNE_LINT=2`, every unit taken from the 2010 snapshot, and 98 mode refuses the
 guard with M5's hint; G1 passed with the tip check of `71a526937` (2026-12-08), which held 98 mode on it (M3's check 53
-of 53) and was pushed.
+of 53) and was pushed. G2's audit (T, merged `43c79f1af`): of the 2010 table's 5,255 rows, 3,785 are Supported, 2,123 of
+them flipped by the audit where their programs pass on the tip; of the 1,470 still Planned, M16 flips 800, M15 55 (and
+D28's 13 stay declared), M14b 36, and 545 have no milestone (`impl/t/g2/audit.md`). The lead's rulings on those: the 254
+`removed-in-2010` rows take a new status, `Removed`, allowed only on that delta, since they are no clause of 2010; 2010
+copies serve the 212 rows whose only programs are 98's and the 10 of reading N18; the 48 rows ruling 49 meets are
+flipped by reading, as in 98's table; M14's done-when's 32 rows that need Foreign.C.Types, Ptr or Storable move to M16;
+`foreign export`'s four syntax rows outside 8.4.4 and 8.7 count with D28's, pinned as refused.
 
 ## Found while implementing
 
@@ -314,6 +320,12 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **The row `lex.unicode.properties` read 98's general category in its `how`, where D26 put White_Space** (M7's
   rows, F): the statement is 2.1's, the same in both Reports; the `how` now gives R159's reading, and the row is
   Supported (G1's branch).
+- **The 2010 clause tier is near D41's budget** (G2's audit, T): with 2,123 rows' programs in, the 2010 clause
+  families take 2,178 s of CPU at the check tier against D41's 2,259 s (M6a2 measured 1,504 s); new 2010 programs go
+  to the nightly tier unless a row needs one in `make check`.
+- **The table's runner shares a 98 program that imports a 98 module mid-line** (G2's audit, T):
+  `tests/runner/hsconformance.sml`'s `importsOnly98` reads only lines that begin with `import`, so
+  `tests/hs/accept/mod.exp.trailing` (`... where { ; import Char`) is shared with 2010 and fails there.
 - **rhc's Core refuses two valid kinds that its checker accepts** (M34, F; reproduced by the lead on the tip with
   M19a2): a parameter whose kind only a later declaration of its own recursive group fixes (`data T f = T [U]; data
   U = U (T Maybe)`), and one whose kind only the data context fixes (`data Ref r => HT r = HT Int`, Ref's parameter
