@@ -1,5 +1,5 @@
 # One cycle of three modules, no error.
-pairs 807
+pairs 809
 EXPORT	A	tA A
 EXPORT	A	vA A
 EXPORT	A	vA a
