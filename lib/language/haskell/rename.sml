@@ -92,7 +92,8 @@ struct
       | A.TFun (f, b) => A.TFun (ty f, ty b)
       | A.TList t => A.TList (ty t)
       | A.TTuple ts => A.TTuple (List.map ty ts)
-      | A.TParen t => A.TParen (ty t))
+      | A.TParen t => A.TParen (ty t)
+      | A.TSig (t, k) => A.TSig (ty t, k))
 
   fun context c = Option.map ty c
 

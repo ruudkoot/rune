@@ -213,6 +213,14 @@ struct
 
   (* ---- types ---- *)
 
+  (* a kind (KindSignatures) *)
+  fun kind (A.K (a, x)) =
+    node a (fn () =>
+      case x of
+        A.KStar => kw "*"
+      | A.KFun (k1, k2) => (kind k1; kw "->"; kind k2)
+      | A.KParen k => (tk ("(", Open); kind k; tk (")", Close)))
+
   fun ty (A.T (a, x)) =
     node a (fn () =>
       case x of
@@ -222,7 +230,8 @@ struct
       | A.TFun (f, b) => (ty f; kw "->"; ty b)
       | A.TList t => (tk ("[", Open); ty t; tk ("]", Close))
       | A.TTuple ts => (tk ("(", Open); commas ty ts; tk (")", Close))
-      | A.TParen t => (tk ("(", Open); ty t; tk (")", Close)))
+      | A.TParen t => (tk ("(", Open); ty t; tk (")", Close))
+      | A.TSig (t, k) => (tk ("(", Open); ty t; kw "::"; kind k; tk (")", Close)))
 
   fun context NONE = ()
     | context (SOME c) = (ty c; kw "=>")
@@ -344,13 +353,6 @@ struct
   (* a binder of a declaration's head: bare, or `(a :: k)` (KindSignatures) *)
   and binder (A.Bare v) = plain v
     | binder (A.Kinded (a, v, k)) = node a (fn () => (tk ("(", Open); plain v; kw "::"; kind k; tk (")", Close)))
-
-  and kind (A.K (a, x)) =
-    node a (fn () =>
-      case x of
-        A.KStar => kw "*"
-      | A.KFun (k1, k2) => (kind k1; kw "->"; kind k2)
-      | A.KParen k => (tk ("(", Open); kind k; tk (")", Close)))
 
   and body what NONE = ()
     | body what (SOME ds) = (kw "where"; block (ds, decl))

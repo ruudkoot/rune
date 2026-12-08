@@ -344,6 +344,34 @@ struct
       (f () before stopArrow := old) handle e => (stopArrow := old; raise e)
     end
 
+  (* a kind (KindSignatures): `*` under StarIsType, `k1 -> k2`, to the
+     right, and a kind in parentheses; no kind variable (PolyKinds) and no
+     `Type`, which neither library has *)
+  fun kind () : A.kind =
+    let
+      val s = mark ()
+      val k = katom ()
+    in
+      case !cur of
+        T.RARROW => (advance (); let val r = kind () in A.K (ann s, A.KFun (k, r)) end)
+      | _ => k
+    end
+
+  and katom () : A.kind =
+    let val s = mark ()
+    in
+      case !cur of
+        T.VARSYM "*" =>
+          if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
+          else fail ("`*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types has no "
+                     ^ "other name here (no module has Data.Kind's `Type`)")
+      | T.LPAREN =>
+          (advance ();
+           let val k = kind ()
+           in expect (T.RPAREN, "after a kind in parentheses"); A.K (ann s, A.KParen k) end)
+      | _ => expected ("a kind, `*` or `k1 -> k2`", "")
+    end
+
   fun ty () : A.ty =
     let
       val s = mark ()
@@ -391,6 +419,15 @@ struct
                in
                  case !cur of
                    T.RPAREN => (advance (); mkT s (A.TParen t))
+                 (* KindSignatures: `(t :: k)`, `t` of the kind `k`; without
+                    it refused with D11's hint *)
+                 | T.DCOLON =>
+                     if on HsLanguage.KindSignatures then
+                       (advance ();
+                        let val k = kind ()
+                        in expect (T.RPAREN, "after a kind signature"); mkT s (A.TSig (t, k)) end)
+                     else expectedOr ("`,` or `)`", "in a type in parentheses",
+                                      fn _ => SOME (HsLanguage.One "KindSignatures"))
                  | T.COMMA =>
                      let
                        fun more acc =
@@ -428,6 +465,7 @@ struct
      instance's context a variable applied, in parentheses *)
   fun plainArg simple (A.T (_, A.TVar _)) = true
     | plainArg simple (A.T (_, A.TParen (t as A.T (_, A.TApp _)))) = not simple andalso headVar t
+    | plainArg simple (A.T (_, A.TSig (t, _))) = plainArg simple t
     | plainArg _ _ = false
 
   fun checkClass simple (t0 as A.T (a, x)) =
@@ -463,6 +501,8 @@ struct
     in
       case x of
         A.TApp (A.T (_, A.TCon _), A.T (_, A.TVar _)) => ()
+      (* KindSignatures: a variable with its kind, `(a :: k)` *)
+      | A.TApp (A.T (_, A.TCon _), A.T (_, A.TSig (A.T (_, A.TVar _), _))) => ()
       | A.TApp (A.T (_, A.TCon _), A.T (pa, A.TParen t)) =>
           if simple then
             flexible (pa, "a class assertion on other than a type variable, in the context of a class or an instance declaration")
@@ -1461,34 +1501,6 @@ struct
 
   (* ---- declarations of the top level ---- *)
 
-  (* a kind (KindSignatures): `*` under StarIsType, `k1 -> k2`, to the
-     right, and a kind in parentheses; no kind variable (PolyKinds) and no
-     `Type`, which neither library has *)
-  fun kind () : A.kind =
-    let
-      val s = mark ()
-      val k = katom ()
-    in
-      case !cur of
-        T.RARROW => (advance (); let val r = kind () in A.K (ann s, A.KFun (k, r)) end)
-      | _ => k
-    end
-
-  and katom () : A.kind =
-    let val s = mark ()
-    in
-      case !cur of
-        T.VARSYM "*" =>
-          if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
-          else fail ("`*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types has no "
-                     ^ "other name here (no module has Data.Kind's `Type`)")
-      | T.LPAREN =>
-          (advance ();
-           let val k = kind ()
-           in expect (T.RPAREN, "after a kind in parentheses"); A.K (ann s, A.KParen k) end)
-      | _ => expected ("a kind, `*` or `k1 -> k2`", "")
-    end
-
   (* `(a :: k)`, a type variable a declaration's head binds at the kind `k`
      (KindSignatures) *)
   fun kinded ctx : A.binder =
@@ -1698,6 +1710,7 @@ struct
       fun spine (A.T (_, x), acc) =
         case x of
           A.TParen t => spine (t, acc)
+        | A.TSig (t, _) => spine (t, acc)
         | A.TApp (f, a) => spine (f, a :: acc)
         | A.TCon (A.Name (_, {qual = "", name})) => if name = tycon then SOME acc else NONE
         | _ => NONE
@@ -1705,6 +1718,7 @@ struct
         case x of
           A.TVar (A.Name (_, {name, ...})) => SOME name
         | A.TParen t => var t
+        | A.TSig (t, _) => var t
         | _ => NONE
       fun notOurs () =
         failAt (ra, "a constructor's signature in GADT syntax whose result is `" ^ tycon ^ "` of other than a " ^
@@ -1734,7 +1748,8 @@ struct
           | A.TFun (f, b) => A.TFun (go c f, go c b)
           | A.TList t => A.TList (go c t)
           | A.TTuple ts => A.TTuple (List.map (go c) ts)
-          | A.TParen t => A.TParen (go c t))
+          | A.TParen t => A.TParen (go c t)
+          | A.TSig (t, k) => A.TSig (go c t, k))
       fun one (c as A.Name (ca, {name, ...})) =
         case fields of
           GadtArgs fs =>
@@ -1880,6 +1895,7 @@ struct
          FlexibleInstances allows, with D11's hint *)
       fun flexible (at, msg) = failAt (at, hinted (msg ^ allows "FlexibleInstances", HsLanguage.One "FlexibleInstances"))
       fun tv (A.T (_, A.TVar (A.Name (_, {name, ...})))) = name
+        | tv (A.T (_, A.TSig (t, _))) = tv t
         | tv (A.T (a, _)) = flexible (a, "an instance head whose arguments are not type variables")
       fun distinct vs =
         case vs of
@@ -1889,10 +1905,17 @@ struct
             else distinct rest
       fun spine (A.T (_, A.TApp (h, a)), acc) = spine (h, tv a :: acc)
         | spine (A.T (_, A.TCon _), acc) = acc
+        | spine (A.T (_, A.TSig (h, _)), acc) = spine (h, acc)
         | spine (A.T (a, _), _) = flexible (a, "an instance head that is not a type constructor applied to type variables")
     in
       case x of
         A.TCon _ => ()
+      (* KindSignatures' `(t :: k)`: `t` as in parentheses *)
+      | A.TSig (t as A.T (_, y), _) =>
+          (case y of
+             A.TApp _ => distinct (spine (t, []))
+           | A.TFun (a, b) => distinct [tv a, tv b]
+           | _ => checkInst t)
       | A.TList t => ignore (tv t)
       | A.TParen (A.T (_, A.TFun (a, b))) => distinct [tv a, tv b]
       | A.TParen (h as A.T (_, A.TApp _)) => distinct (spine (h, []))

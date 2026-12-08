@@ -27,8 +27,8 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `misplaced-2010` | a LANGUAGE pragma after the header, warned of in a module of 2010 |
 | `dump-mixed` | `--dump-language` of a program of both editions |
 | `implications` | inert names implying names rhc does not support, which stand in the set and set no feature (C4) |
-| `hint98-*` | D11's hint in a module of Haskell 98, naming `-X` or the edition, at each 2010 construct it refuses, and at contexts, instance heads, instances at a synonym and a class's variable with its kind (`hint98-kindsig`) |
-| `hint2010-*` | D11's hint in a module of Haskell 2010: n+k patterns, and E5's probes of extensions rhc does not support |
+| `hint98-*` | D11's hint in a module of Haskell 98, naming `-X` or the edition, at each 2010 construct it refuses, and at contexts, instance heads, instances at a synonym, a class's variable with its kind (`hint98-kindsig`) and a type with its kind (`hint98-tsig`) |
+| `hint2010-*` | D11's hint in a module of Haskell 2010: n+k patterns, a type with its kind (`hint2010-tsig`), and E5's probes of extensions rhc does not support |
 | `unknown-view`, `unsupported-view`, `unknown-literate` | a name refused at its line and column in a view and in a literate file |
 | `shebang-*` | a first line `#!`, which a module of Haskell 2010 may have and one of 98 not |
 | `ext-*` | GHC's names of the haskell2010 roadmap's M19: on by a pragma in a module of 2010 (`ext-pragma-*`) and unread in one of 98 (`ext-98rule`); each on by `-X` and off by the header after it (`ext-off-pragma-*`); on and off by `-X` (`ext-x-off`); NoTraditionalRecordSyntax, NoDatatypeContexts and NoStarIsType by pragma (`ext-no-pragma-*`), and TraditionalRecordSyntax off and on again by `-X` (`ext-no-x-records`) |

@@ -1309,6 +1309,7 @@ struct
       A.TCon n => SOME (K.keyOf n)
     | A.TApp (f, _) => headKey f
     | A.TParen t => headKey t
+    | A.TSig (t, _) => headKey t
     | A.TList _ => SOME T.listCon
     | A.TTuple ts => SOME (T.tupleCon (length ts))
     | A.TFun _ => SOME T.arrowCon

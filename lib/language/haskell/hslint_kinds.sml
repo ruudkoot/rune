@@ -94,5 +94,7 @@ struct
       | A.TList a => (want (a, KStar); KStar)
       | A.TTuple ts => (List.app (fn t' => want (t', KStar)) ts; KStar)
       | A.TParen t' => infer {con = con, var = var} t'
+      (* KindSignatures: `t` at the kind written *)
+      | A.TSig (t', k) => let val w = ofAst k in want (t', w); w end
     end
 end

@@ -151,7 +151,10 @@ struct
 
   (* ---- types of the source ---- *)
 
+  (* a type without its parentheses, and without its kind signature
+     (KindSignatures), which the kinds checked already *)
   fun strip (A.T (_, A.TParen t)) = strip t
+    | strip (A.T (_, A.TSig (t, _))) = strip t
     | strip t = t
 
   (* the head of an application of the source and its arguments *)
@@ -174,6 +177,7 @@ struct
     | A.TList a => tyNames (a, acc)
     | A.TTuple ts => List.foldl tyNames acc ts
     | A.TParen t => tyNames (t, acc)
+    | A.TSig (t, _) => tyNames (t, acc)
     | A.TVar _ => acc
 
   (* a context's predicates: each class with its types, one in Haskell
@@ -879,6 +883,7 @@ struct
         | A.TList t => go (t, acc)
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
+        | A.TSig (t, _) => go (t, acc)
     in
       List.foldl go [] ts
     end

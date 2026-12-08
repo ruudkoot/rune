@@ -62,7 +62,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`sub`](../sig/HS_AST.md#type-sub) | `SubAll` &#124; `SubList` |
 | type | [`tok`](../sig/HS_AST.md#type-tok) | `{start : int, stop : int, trivia : {kind : HsToken.trivia, start : int, stop : int} list}` |
 | datatype | [`ty`](../sig/HS_AST.md#type-ty) | `T` |
-| datatype | [`ty_`](../sig/HS_AST.md#type-ty_) | `TVar` &#124; `TCon` &#124; `TApp` &#124; `TFun` &#124; `TList` &#124; `TTuple` &#124; `TParen` |
+| datatype | [`ty_`](../sig/HS_AST.md#type-ty_) | `TVar` &#124; `TCon` &#124; `TApp` &#124; `TFun` &#124; `TList` &#124; `TTuple` &#124; `TParen` &#124; `TSig` |
 | val | [`binderKind`](../sig/HS_AST.md#val-binderkind) | `binder -> kind option` |
 | val | [`binderName`](../sig/HS_AST.md#val-bindername) | `binder -> name` |
 | val | [`isSpecial`](../sig/HS_AST.md#val-isspecial) | `qname -> bool` |

@@ -58,6 +58,11 @@ sig
     | <a href="#con-lstring">LString</a> of int list * string
   datatype <a href="#type-lit">lit</a> = <a href="#con-lit">Lit</a> of ann * lit_
   datatype <a href="#type-qop">qop</a> = <a href="#con-varop">VarOp</a> of name | <a href="#con-conop">ConOp</a> of name
+  datatype <a href="#type-kind">kind</a> = <a href="#con-k">K</a> of ann * kind_
+  and <a href="#type-kind_">kind_</a> =
+      <a href="#con-kstar">KStar</a>
+    | <a href="#con-kfun">KFun</a> of kind * kind
+    | <a href="#con-kparen">KParen</a> of kind
   datatype <a href="#type-ty">ty</a> = <a href="#con-t">T</a> of ann * ty_
   and <a href="#type-ty_">ty_</a> =
       <a href="#con-tvar">TVar</a> of name
@@ -67,11 +72,7 @@ sig
     | <a href="#con-tlist">TList</a> of ty
     | <a href="#con-ttuple">TTuple</a> of ty list
     | <a href="#con-tparen">TParen</a> of ty
-  datatype <a href="#type-kind">kind</a> = <a href="#con-k">K</a> of ann * kind_
-  and <a href="#type-kind_">kind_</a> =
-      <a href="#con-kstar">KStar</a>
-    | <a href="#con-kfun">KFun</a> of kind * kind
-    | <a href="#con-kparen">KParen</a> of kind
+    | <a href="#con-tsig">TSig</a> of ty * kind
   datatype <a href="#type-binder">binder</a> =
       <a href="#con-bare">Bare</a> of name
     | <a href="#con-kinded">Kinded</a> of ann * name * kind
@@ -298,6 +299,36 @@ or a constructor's, `:+` or `` `Cons` ``.
 | <a name="con-varop"></a>`VarOp` | `name` |  |
 | <a name="con-conop"></a>`ConOp` | `name` |  |
 
+### <a name="type-kind"></a>`kind`
+
+```sml
+datatype kind = K of ann * kind_
+```
+
+A kind, written in a binder's signature or a type's under
+KindSignatures.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-k"></a>`K` | `ann * kind_` |  |
+
+### <a name="type-kind_"></a>`kind_`
+
+```sml
+datatype kind_ =
+    KStar
+  | KFun of kind * kind
+  | KParen of kind
+```
+
+The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-kstar"></a>`KStar` |  |  |
+| <a name="con-kfun"></a>`KFun` | `kind * kind` |  |
+| <a name="con-kparen"></a>`KParen` | `kind` |  |
+
 ### <a name="type-ty"></a>`ty`
 
 ```sml
@@ -321,6 +352,7 @@ datatype ty_ =
   | TList of ty
   | TTuple of ty list
   | TParen of ty
+  | TSig of ty * kind
 ```
 
 The forms of a type.
@@ -334,35 +366,7 @@ The forms of a type.
 | <a name="con-tlist"></a>`TList` | `ty` | `[t]` |
 | <a name="con-ttuple"></a>`TTuple` | `ty list` | `(t1, ..., tn)` |
 | <a name="con-tparen"></a>`TParen` | `ty` | `(t)` |
-
-### <a name="type-kind"></a>`kind`
-
-```sml
-datatype kind = K of ann * kind_
-```
-
-A kind, written in a binder's signature under KindSignatures.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-k"></a>`K` | `ann * kind_` |  |
-
-### <a name="type-kind_"></a>`kind_`
-
-```sml
-datatype kind_ =
-    KStar
-  | KFun of kind * kind
-  | KParen of kind
-```
-
-The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-kstar"></a>`KStar` |  |  |
-| <a name="con-kfun"></a>`KFun` | `kind * kind` |  |
-| <a name="con-kparen"></a>`KParen` | `kind` |  |
+| <a name="con-tsig"></a>`TSig` | `ty * kind` | `(t :: k)` under KindSignatures: `t`, of the kind `k` |
 
 ### <a name="type-binder"></a>`binder`
 

@@ -516,9 +516,12 @@ variable its kind, `(a :: k)`: a kind is `*` or `k1 -> k2`, to the right,
 in parentheses as liked. The kind inference of the declaration's group
 (4.6) starts the variable at the kind written, in the checker, in HsLint by
 its own reading and in Core's declaration of a data type, so a parameter
-that nothing uses has that kind, not `*`. A kind variable (PolyKinds) and
-`Type` (Data.Kind's, which neither library has) are refused where written,
-and so, as yet, is a kind signature on a type, `(t :: k)`.
+that nothing uses has that kind, not `*`. A type in parentheses may be
+given its kind too, `(t :: k)`, wherever a type is written: the checker
+and HsLint check the type at that kind, and it is otherwise the type
+itself, so that a type variable with its kind is a type variable in a
+context or an instance's head. A kind variable (PolyKinds) and `Type`
+(Data.Kind's, which neither library has) are refused where written.
 
 Three of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
@@ -640,7 +643,8 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   parameters, functional dependencies, an instance at a synonym, a
   method's context on its class's variables, an instance's context past
   the Paterson conditions or the Coverage Condition, and a type variable
-  of a declaration's head with its kind, `(a :: k)`. Where Haskell
+  of a declaration's head with its kind, `(a :: k)`, or a type with its
+  kind, `(t :: k)`. Where Haskell
   2010's first line already names what would allow it (M22's `, which
   FlexibleContexts allows`), the hint says it again, with how to turn it
   on.

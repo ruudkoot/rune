@@ -56,6 +56,15 @@ sig
      or a constructor's, `:+` or `` `Cons` ``. *)
   datatype qop = VarOp of name | ConOp of name
 
+  (* A kind, written in a binder's signature or a type's under
+     KindSignatures. *)
+  datatype kind = K of ann * kind_
+  (* The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`. *)
+  and kind_ =
+      KStar
+    | KFun of kind * kind
+    | KParen of kind
+
   (* A type, a context among them, as written. *)
   datatype ty = T of ann * ty_
   (* The forms of a type. *)
@@ -67,14 +76,7 @@ sig
     | TList of ty                    (* `[t]` *)
     | TTuple of ty list              (* `(t1, ..., tn)` *)
     | TParen of ty                   (* `(t)` *)
-
-  (* A kind, written in a binder's signature under KindSignatures. *)
-  datatype kind = K of ann * kind_
-  (* The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`. *)
-  and kind_ =
-      KStar
-    | KFun of kind * kind
-    | KParen of kind
+    | TSig of ty * kind              (* `(t :: k)` under KindSignatures: `t`, of the kind `k` *)
 
   (* A type variable a declaration's head binds: `a`, or under
      KindSignatures `(a :: k)`, its parentheses and `::` the annotation's

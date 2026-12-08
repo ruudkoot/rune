@@ -17,6 +17,12 @@ struct
 
   datatype qop = VarOp of name | ConOp of name
 
+  datatype kind = K of ann * kind_
+  and kind_ =
+      KStar
+    | KFun of kind * kind
+    | KParen of kind
+
   datatype ty = T of ann * ty_
   and ty_ =
       TVar of name
@@ -26,12 +32,7 @@ struct
     | TList of ty
     | TTuple of ty list
     | TParen of ty
-
-  datatype kind = K of ann * kind_
-  and kind_ =
-      KStar
-    | KFun of kind * kind
-    | KParen of kind
+    | TSig of ty * kind
 
   datatype binder =
       Bare of name
