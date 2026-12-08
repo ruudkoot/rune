@@ -224,7 +224,13 @@ D28's 13 stay declared), M14b 36, and 545 have no milestone (`impl/t/g2/audit.md
 `removed-in-2010` rows take a new status, `Removed`, allowed only on that delta, since they are no clause of 2010; 2010
 copies serve the 212 rows whose only programs are 98's and the 10 of reading N18; the 48 rows ruling 49 meets are
 flipped by reading, as in 98's table; M14's done-when's 32 rows that need Foreign.C.Types, Ptr or Storable move to M16;
-`foreign export`'s four syntax rows outside 8.4.4 and 8.7 count with D28's, pinned as refused.
+`foreign export`'s four syntax rows outside 8.4.4 and 8.7 count with D28's, pinned as refused. The rest, as ruled: the
+five 98 rows of `system` and `bracket` that 2010's text lacks are `removed-in-2010`, and its five buffering rows `none`
+(no 2010 program sees the file); N11's three rows and A6's 4.5.2 row get 2010 programs (the defect read as rhc reads it;
+a pattern binding of two signed variables of unequal contexts refused); `mod.preludemods.98` and the three `none` rows
+whose how gives no why are met by reading once how says why; the 13 rows with no program get table programs
+(pattern-guard rules t-v, the flat `pat`, the LANGUAGE pragma's cases); the five 98 programs that fail in 2010 mode are
+unshared, with 2010 programs where a row has no other; and hows citing 98's numbering are reworded.
 
 ## Found while implementing
 
