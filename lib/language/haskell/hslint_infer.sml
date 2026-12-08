@@ -31,7 +31,9 @@
      not both constrain one variable; under `--cycle-default=scc` the
      cycle closes as one, with one `default`;
    - by each binding's module (the haskell2010 roadmap's M27, D10), a
-     pattern binding restricts its group only under the restriction, and
+     pattern binding restricts its group only under the restriction (a
+     signed variable of one in a group not restricted typed by its
+     signature, as the checker types it, where it has no context), and
      under MonoLocalBinds a local group none of whose variables but its own
      is closed generalises nothing (GHC's NoGen), its predicates deferred.
 
@@ -923,7 +925,7 @@ struct
               rest
         | [] => ()
       val env' = extend (env, List.map (fn (id, sc) => (T.idKey id, sc)) declared)
-      val (ds1, inferred) = if null impls then ([], []) else tiImpls (env', impls, restricted, span, signed, generalise)
+      val (ds1, inferred) = if null impls then ([], []) else tiImpls (env', impls, restricted, span, sigOf, generalise)
       val env'' = extend (env', List.mapPartial (fn (id, sc) => if signed id then NONE else SOME (T.idKey id, sc)) inferred)
       val ds2 =
         List.concat
@@ -963,9 +965,13 @@ struct
      variables that its types mention are neither generalized nor
      defaulted here, but deferred (R20); where not `generalise`, nothing
      is generalized, defaulted or split, every predicate deferred (M27,
-     GHC's NoGen) *)
-  and tiImpls (env : env, bs : bind list, restricted, span, signed, generalise) =
+     GHC's NoGen); in a group not restricted, a signature without a context
+     is its variable's type, as the checker's implicitGroup has it (M27,
+     under NoMonomorphismRestriction), a restricted group's being held to
+     theirs after (tiGroup) *)
+  and tiImpls (env : env, bs : bind list, restricted, span, sigOf, generalise) =
     let
+      fun signed id = isSome (sigOf id)
       fun assume b =
         case b of
           Fun {id, ...} => let val t = T.newTVar T.Star in ([(id, t)], NONE) end
@@ -981,7 +987,15 @@ struct
             val () =
               ListPair.app
                 (fn (Fun {id, clauses, span}, ([(_, t)], _)) => tiClauses (env', clauses, t, span)
-                  | (Pat {rhs, span, ...}, (_, SOME t)) => unify (span, "a pattern binding", tiRhs (env', rhs), t)
+                  | (Pat {rhs, span, ...}, (vars, SOME t)) =>
+                      (unify (span, "a pattern binding", tiRhs (env', rhs), t);
+                       if restricted then ()
+                       else List.app (fn (id, v) =>
+                                        case sigOf id of
+                                          SOME (sc as T.Forall (_, ([], _))) =>
+                                            unify (span, "`" ^ plain id ^ "`'s signature", v, instantiate sc)
+                                        | _ => ())
+                              vars)
                   | _ => ())
                 (bs, assumed)
           in
