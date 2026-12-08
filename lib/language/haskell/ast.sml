@@ -54,6 +54,7 @@ struct
     | PSeq of patitem list
     | PJux of pat list
     | PPun
+    | PRecWild
   and patitem = PA of pat | PO of qop
 
   datatype exp = E of ann * exp_
@@ -84,6 +85,7 @@ struct
     | EParComp of exp * stmt list list
     | EPostfixSec of exp * qop
     | EPun
+    | ERecWild
   and expitem = EA of exp | EO of qop | ENeg
   and stmt = S of ann * stmt_
   and stmt_ =

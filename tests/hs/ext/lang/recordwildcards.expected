@@ -1,0 +1,6 @@
+(7,Point {x = -4, y = 3},Point {x = 1, y = 2},Point {x = 0, y = 0},Point {x = 5, y = 7})
+[12,12]
+[Circle {centre = Point {x = 11, y = 2}, radius = 3},Rect {corner = Point {x = 10, y = 1}, width = 3, height = 4}]
+-12
+13
+(8,9)

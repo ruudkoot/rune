@@ -12,9 +12,12 @@ struct
     | DeriveAnyClass
     | DeriveFunctor
     | DerivingStrategies
+    | DisambiguateRecordFields
     | DoAndIfThenElse
+    | DuplicateRecordFields
     | EmptyDataDecls
     | EmptyDataDeriving
+    | FieldSelectors
     | FlexibleContexts
     | FlexibleInstances
     | ForeignFunctionInterface
@@ -32,6 +35,7 @@ struct
     | ParallelListComp
     | PatternGuards
     | PostfixOperators
+    | RecordWildCards
     | RelaxedPolyRec
     | ShebangLine
     | StandaloneDeriving
@@ -62,9 +66,12 @@ struct
     | DeriveAnyClass => "DeriveAnyClass"
     | DeriveFunctor => "DeriveFunctor"
     | DerivingStrategies => "DerivingStrategies"
+    | DisambiguateRecordFields => "DisambiguateRecordFields"
     | DoAndIfThenElse => "DoAndIfThenElse"
+    | DuplicateRecordFields => "DuplicateRecordFields"
     | EmptyDataDecls => "EmptyDataDecls"
     | EmptyDataDeriving => "EmptyDataDeriving"
+    | FieldSelectors => "FieldSelectors"
     | FlexibleContexts => "FlexibleContexts"
     | FlexibleInstances => "FlexibleInstances"
     | ForeignFunctionInterface => "ForeignFunctionInterface"
@@ -82,6 +89,7 @@ struct
     | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
+    | RecordWildCards => "RecordWildCards"
     | RelaxedPolyRec => "RelaxedPolyRec"
     | ShebangLine => "ShebangLine"
     | StandaloneDeriving => "StandaloneDeriving"
@@ -112,10 +120,11 @@ struct
   val all =
     let
       val fs = [BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
-                DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
-                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, HierarchicalModules, ImportQualifiedPost,
-                KindSignatures, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances,
-                OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine,
+                DerivingStrategies, DisambiguateRecordFields, DoAndIfThenElse, DuplicateRecordFields, EmptyDataDecls,
+                EmptyDataDeriving, FieldSelectors, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
+                FunctionalDependencies, GADTSyntax, HierarchicalModules, ImportQualifiedPost, KindSignatures, LambdaCase,
+                MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances, OverloadedStrings,
+                ParallelListComp, PatternGuards, PostfixOperators, RecordWildCards, RelaxedPolyRec, ShebangLine,
                 StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances,
                 UndecidableInstances]
       fun insert (f, []) = [f]
@@ -171,10 +180,10 @@ struct
      row ("DeriveTraversable", U, U, [(true, "DeriveFunctor"), (true, "DeriveFoldable")], NONE),
      row ("DerivingStrategies", S, S, [], NONE),
      row ("DerivingVia", U, U, [(true, "DerivingStrategies")], NONE),
-     row ("DisambiguateRecordFields", U, U, [], NONE),
+     row ("DisambiguateRecordFields", S, S, [], NONE),
      row ("DoAndIfThenElse", S, S, [], NONE),
      alias ("DoRec", "RecursiveDo", U, U, [], SOME (BothForms, "use RecursiveDo")),
-     row ("DuplicateRecordFields", U, U, [(true, "DisambiguateRecordFields")], NONE),
+     row ("DuplicateRecordFields", S, S, [(true, "DisambiguateRecordFields")], NONE),
      row ("EmptyCase", U, U, [], NONE),
      row ("EmptyDataDecls", S, S, [], NONE),
      row ("EmptyDataDeriving", S, S, [], NONE),
@@ -184,7 +193,7 @@ struct
      row ("ExplicitNamespaces", U, U, [], NONE),
      row ("ExtendedDefaultRules", U, U, [], NONE),
      row ("ExtendedLiterals", U, U, [], NONE),
-     row ("FieldSelectors", S, U, [], NONE),
+     row ("FieldSelectors", S, S, [], NONE),
      row ("FlexibleContexts", S, S, [], NONE),
      row ("FlexibleInstances", S, S, [(true, "TypeSynonymInstances")], NONE),
      row ("ForeignFunctionInterface", S, S, [], NONE),
@@ -251,7 +260,7 @@ struct
      row ("RankNTypes", U, U, [(true, "ExplicitForAll")], NONE),
      row ("RebindableSyntax", U, U, [(false, "ImplicitPrelude")], NONE),
      alias ("RecordPuns", "NamedFieldPuns", S, S, [], SOME (BothForms, "use NamedFieldPuns")),
-     row ("RecordWildCards", U, U, [(true, "DisambiguateRecordFields")], NONE),
+     row ("RecordWildCards", S, S, [(true, "DisambiguateRecordFields")], NONE),
      row ("RecursiveDo", U, U, [], NONE),
      row ("RelaxedLayout", U, U, [], NONE),
      row ("RelaxedPolyRec", S, I, [], SOME (OffForm, "")),
@@ -300,9 +309,9 @@ struct
   (* ---- Languages ---- *)
 
   (* the rules of the Reports that both editions have: DatatypeContexts,
-     StarIsType and TraditionalRecordSyntax are features, whose No forms rhc
-     implements (M19); the others rhc cannot yet turn off, names with no
-     feature (D4) *)
+     FieldSelectors, StarIsType and TraditionalRecordSyntax are features,
+     whose No forms rhc implements (M19); the others rhc cannot yet turn
+     off, names with no feature (D4) *)
   val reportRules = ["DatatypeContexts", "FieldSelectors", "ImplicitPrelude", "MonomorphismRestriction", "StarIsType",
                      "TraditionalRecordSyntax"]
 

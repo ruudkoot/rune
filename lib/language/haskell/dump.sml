@@ -70,6 +70,7 @@ struct
     | A.PSeq items => line (a, "PSeq", fn () => List.app (fn A.PA p => pat p | A.PO q => qop q) items)
     | A.PJux ps => line (a, "PJux", fn () => List.app pat ps)
     | A.PPun => leafLine (a, "PPun")
+    | A.PRecWild => leafLine (a, "PRecWild")
 
   fun exp (A.E (a, x)) =
     case x of
@@ -103,6 +104,7 @@ struct
         line (a, "EParComp", fn () => (exp e; List.app (fn qs => line (A.noAnn, "branch", fn () => List.app stmt qs)) bs))
     | A.EPostfixSec (e, q) => line (a, "EPostfixSec", fn () => (exp e; qop q))
     | A.EPun => leafLine (a, "EPun")
+    | A.ERecWild => leafLine (a, "ERecWild")
 
   and fields fs = List.app (fn (f, e) => line (A.noAnn, "field " ^ nameText f, fn () => exp e)) fs
 

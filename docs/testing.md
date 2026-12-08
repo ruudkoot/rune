@@ -1454,7 +1454,13 @@ of its `.cargs` (`-XNAME`), in 98 mode until a 2010 Main compiles (the roadmap's
 each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of M21's deriving
 names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor's `fmap` over each shape of field
 and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
-their contexts as written, and each name off. EmptyDataDeriving's (`derive.empty.*`) are listed and pending until
+their contexts as written, and each name off. Those of M19c's record names (`recordwildcards.*`,
+`duplicaterecordfields.*`, `disambiguaterecordfields.*`, `nofieldselectors.*`, `fieldselectors.*`): `..` in each place
+a pattern or a construction stands, over records of other modules by what is in scope, and its refusals; fields of one
+name in several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field
+named by its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors'
+probe, the Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the
+extension corpus GHC's rn065 and T24381. EmptyDataDeriving's (`derive.empty.*`) are listed and pending until
 rhc reads a data type of no constructor (the roadmap's M7); their output is GHC's, which rhc's methods printed in a
 build that read one.
 

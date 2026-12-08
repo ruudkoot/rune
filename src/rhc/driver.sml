@@ -506,7 +506,8 @@ struct
 
   fun sortText s =
     case s of
-      HsModules.Var => "var" | HsModules.Con => "con" | HsModules.Field => "field" | HsModules.Method => "method"
+      HsModules.Var => "var" | HsModules.Con => "con" | HsModules.Field => "field" | HsModules.Label => "label"
+    | HsModules.Method => "method"
     | HsModules.TyCon => "tycon" | HsModules.Synonym => "synonym" | HsModules.Class => "class"
 
   (* the digest of what the module m exports in the state s, of the units

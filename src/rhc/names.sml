@@ -59,7 +59,7 @@ struct
      which follow its groups *)
   fun extend (s : state, nodes : G.node list) : state =
     let
-      val defs = List.concat (List.map (fn (n : G.node) => Mo.defs (#id n, #ast n)) nodes)
+      val defs = List.concat (List.map (fn (n : G.node) => Mo.defs (#id n, #language n, #ast n)) nodes)
     in
       {defs = List.foldl (fn (d : Mo.def, t) => M.insert (t, Mo.key (#entity d), d)) (#defs s) defs,
        fixities = List.foldl (fn ((k, f), t) => M.insert (t, k, f)) (#fixities s)
@@ -206,9 +206,40 @@ struct
               Option.map Mo.key (exported from)
             end
         end
+      (* the fields of each constructor declared with fields, by its key
+         (RecordWildCards' `C {..}`): of the modules named before, by their
+         trees, and of those present by their interfaces, by the checker's
+         part of them *)
+      val recordFields : string list M.map ref =
+        ref (List.foldl (fn ((n : G.node, m), t) =>
+                           List.foldl (fn ((k, fs), t) => M.insert (t, k, fs)) t (Mo.recordFields (#id n, #language n, m)))
+               M.empty (#modules s))
+      val partsRead : unit M.map ref = ref M.empty
+      fun fieldsOf k =
+        case M.find (!recordFields, k) of
+          SOME fs => SOME fs
+        | NONE =>
+            let
+              val home = case CharVector.findi (fn (_, c) => c = #"\t") k of SOME (i, _) => String.substring (k, 1, i - 1) | NONE => ""
+              fun after key = case CharVector.findi (fn (_, c) => c = #"\t") key of SOME (i, _) => String.extract (key, i + 1, NONE) | NONE => key
+            in
+              if home = "" orelse M.member (!partsRead, home) then NONE
+              else
+                (partsRead := M.insert (!partsRead, home, ());
+                 List.app (fn (ck, {fields, ...}) =>
+                             if List.exists (fn f => f <> "") fields then recordFields := M.insert (!recordFields, ck, List.map after fields)
+                             else ())
+                   (#cons (HsInfer.part (!types, home)));
+                 M.find (!recordFields, k))
+            end
       fun group members =
         let
-          val units = List.map (fn (n : G.node) => {id = #id n, name = #name n, ast = #ast n, imports = #imports n}) members
+          val units = List.map (fn (n : G.node) => {id = #id n, name = #name n, language = #language n, ast = #ast n,
+                                                     imports = #imports n}) members
+          val () = List.app (fn (n : G.node) =>
+                               List.app (fn (k, fs) => recordFields := M.insert (!recordFields, k, fs))
+                                 (Mo.recordFields (#id n, #language n, #ast n)))
+                     members
           val (scc, cerrs) = ofCycle (members, HsLanguage.CycleDefaultScc)
           val () = add cerrs
           val solved = Mo.solve {group = units, exportsOf = exportsOf, defOf = defOf}
@@ -218,7 +249,8 @@ struct
           fun one (n : G.node) =
             let
               val scope = getOpt (M.find (#scopes solved, #id n), M.empty)
-              val r = HsRename.rename {id = #id n, scope = scope, defOf = defOf} (#ast n)
+              val r = HsRename.rename {id = #id n, scope = scope, defOf = defOf, language = #language n, fieldsOf = fieldsOf}
+                        (#ast n)
               val () = add (#errors r)
               fun fixityOf ({qual, name} : A.qname) =
                 if qual = "" then
@@ -386,7 +418,7 @@ struct
                                   case (sort, HsInfer.valueScheme (env, Mo.key entity)) of
                                     (Mo.Var, SOME s) => SOME ("TYPE\t" ^ #id n ^ "\t" ^ #name entity ^ "\t" ^ HsTypes.showScheme s)
                                   | _ => NONE)
-                               (Mo.defs (#id n, #ast n)))
+                               (Mo.defs (#id n, #language n, #ast n)))
                  (#modules r))
           val idOfFile = List.foldl (fn (n : G.node, s) => M.insert (s, #file n, #id n)) M.empty (List.concat (#groups g))
           val programIds = List.mapPartial (fn (n : G.node, _) => if #library n then NONE else SOME (#id n)) (#modules r)

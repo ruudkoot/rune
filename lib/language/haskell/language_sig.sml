@@ -37,15 +37,17 @@ sig
 
      Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
      Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-     TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
-     both, so that only their `No` forms change a module; the setting of a
+     FieldSelectors, TraditionalRecordSyntax, and StarIsType, the kind of
+     types as `*`) in both, so that only their `No` forms change a module;
+     the setting of a
      cycle, its one `default`, is rhc's own option, set from the command
      line alone (the roadmap's D8), and a cycle's modules agree on it. The
      extensions (the roadmap's M19, M21, M22 and M23) are off unless a
      module asks for them; turning on MultiParamTypeClasses turns on
      ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
-     and so ConstrainedClassMethods, and FlexibleInstances
-     TypeSynonymInstances, as GHC's implications do. *)
+     and so ConstrainedClassMethods, FlexibleInstances
+     TypeSynonymInstances, and RecordWildCards and DuplicateRecordFields
+     DisambiguateRecordFields, as GHC's implications do. *)
   datatype feature =
       BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
     | ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
@@ -55,9 +57,12 @@ sig
     | DeriveAnyClass             (* `deriving` of a class chapter 11 does not name, as an instance of no method *)
     | DeriveFunctor              (* `deriving Functor`, `fmap` over a type's last parameter *)
     | DerivingStrategies         (* `deriving stock`, `anyclass` or `newtype`, and several `deriving` clauses *)
+    | DisambiguateRecordFields   (* a field of `C {f = e}` one of C's, and an update's fields among the fields alone *)
     | DoAndIfThenElse            (* `then` and `else` after a semicolon (2010's 3.14) *)
+    | DuplicateRecordFields      (* one name for fields of several types of a module, an update told by its fields *)
     | EmptyDataDecls             (* a data declaration without constructors (2010's 4.2.1) *)
     | EmptyDataDeriving          (* Eq, Ord, Read and Show derived for a type without constructors *)
+    | FieldSelectors             (* a field is a function, its selector (2010's 3.15.1); its No form keeps it a field *)
     | FlexibleContexts           (* a context's assertion on any types, not a variable's alone (M22) *)
     | FlexibleInstances          (* an instance's head of any types, not a constructor at distinct variables (M22) *)
     | ForeignFunctionInterface   (* `foreign` declarations (2010's chapter 8) *)
@@ -75,6 +80,7 @@ sig
     | ParallelListComp           (* `[e | qs1 | qs2]`, the branches' bindings zipped *)
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
     | PostfixOperators           (* a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` *)
+    | RecordWildCards            (* `C {f1 = e1, ..}`, the fields not named each the variable of its name *)
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
     | ShebangLine                (* a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not *)
     | StandaloneDeriving         (* `deriving instance cx => C t`, a derived instance apart from its type *)
