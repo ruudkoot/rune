@@ -377,7 +377,7 @@ struct
               in C.lam ([Core.ValBinder (y, yt)], C.appAtoms ((Core.Atom fa, ft), [C.var (y, yt), (Core.Atom va, vt)])) end)
           end)
     | A.ERecCon (c, fs) => recordCon (env, c, fs)
-    | A.ERecUpd (a, fs) => recordUpdate (env, a, fs)
+    | A.ERecUpd (a, fs) => recordUpdate (env, span, a, fs)
     | A.ESig (a, _, _) =>
         let
           val {tys, dicts} = V.useOf span
@@ -732,11 +732,20 @@ struct
           else C.con (cname, ctys, values)
     end
 
-  (* 3.15.3: e {bs} *)
-  and recordUpdate (env, a, fs) =
+  (* 3.15.3: e {bs}, of the type the checker gave it, so that a parameter no
+     updated field has is the checker's, kept or changed (the haskell2010
+     roadmap's D46); where it gave none, of the fields' new values *)
+  and recordUpdate (env, span, a, fs) =
     let
       val x = exp (env, NONE) a
       val (tycon, tin) = case C.dataArgs (#2 x) of SOME r => r | NONE => bug "an update of no record"
+      val given =
+        case V.records ("update", span) of
+          E.Mono ty :: _ =>
+            (case C.dataArgs (V.ty env ty) of
+               SOME (c, ts) => if c = tycon then SOME ts else NONE
+             | NONE => NONE)
+        | _ => NONE
     in
       case (C.unfold (#2 x), fs) of
         (* a newtype's field updated: the new value cast, since matching the
@@ -749,17 +758,20 @@ struct
             val names = List.map #1 params
             val inField = Core.freeTyVars (hd fields)
             val tout =
-              case V.matchType (hd fields, names, C.lazyTy (#2 v)) of
-                SOME ts => ListPair.map (fn ((n, u), w) => if List.exists (fn m => m = n) inField then u else w)
-                                        (ListPair.zip (names, ts), tin)
-              | NONE => tin
+              case given of
+                SOME ts => ts
+              | NONE =>
+                  case V.matchType (hd fields, names, C.lazyTy (#2 v)) of
+                    SOME ts => ListPair.map (fn ((n, u), w) => if List.exists (fn m => m = n) inField then u else w)
+                                            (ListPair.zip (names, ts), tin)
+                  | NONE => tin
           in
             C.cast (v, Core.apply (Core.TCon tycon, tout))
           end
-      | _ => recordUpdateData (env, x, tycon, tin, fs)
+      | _ => recordUpdateData (env, x, tycon, tin, given, fs)
     end
 
-  and recordUpdateData (env, x, tycon, tin, fs) =
+  and recordUpdateData (env, x, tycon, tin, given, fs) =
     let
       val updated = List.map (fn (f, _) => V.valueKey f) fs
       val values = List.map (fn (_, e) => exp (env, NONE) e) fs
@@ -795,7 +807,9 @@ struct
                  | NONE => NONE)
           NONE (ListPair.zip (updated, values))
       val tout =
-        ListPair.map (fn (p, t) => if List.exists (fn q => q = p) kept then t else getOpt (fromUpdates p, t)) (pnames, tin)
+        case given of
+          SOME ts => ts
+        | NONE => ListPair.map (fn (p, t) => if List.exists (fn q => q = p) kept then t else getOpt (fromUpdates p, t)) (pnames, tin)
       val resultTy = Core.apply (Core.TCon tycon, tout)
     in
       C.atom (x, fn (xa, xt) =>
