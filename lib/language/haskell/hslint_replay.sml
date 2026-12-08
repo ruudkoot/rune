@@ -923,6 +923,17 @@ struct
                             | _ => NONE)
                        | NONE => NONE)
                     (List.concat (List.map HsLintInfer.bound (HsLintInfer.bindsOf decls)))
+                  (* a foreign import's variable, at its own type (8.4) *)
+                  @ List.mapPartial
+                      (fn A.D (_, A.DForeign {export = false, var, ...}) =>
+                            let val id = nameOf var
+                            in
+                              case V.find (records, V.node ("bind", nameSpan var)) of
+                                V.Binding {scheme, ...} :: _ => SOME {module = #qual id, name = #name id, scheme = text scheme, signed = true}
+                              | _ => NONE
+                            end
+                        | _ => NONE)
+                      decls
                 end)
              program)
       (* the program's files, and those of its derived instances' methods *)

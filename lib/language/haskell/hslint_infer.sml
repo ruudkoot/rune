@@ -1156,6 +1156,17 @@ struct
                                                                     restricted = restricted, span = bindSpan (hd bs)})
                                     schemes
         end
+      (* each foreign import's variable at its own type (8.4), before the
+         groups that use it *)
+      val () =
+        List.app (fn {id, ast = A.Module (_, {decls, ...}), library, ...} : E.module =>
+                    List.app (fn A.D ({span, ...}, A.DForeign {export = false, callconv, entity, var, ty, ...}) =>
+                                   (case HsForeign.ofDecl {export = false, callconv = callconv, entity = entity, var = var} of
+                                      HsForeign.Import (_, e) => (current := id; inLibrary := library; foreignImport (id, span, e, var, ty))
+                                    | HsForeign.Refused m => refuseWith (span, fn () => m ^ " (ffi.decl)"))
+                               | _ => ())
+                      decls)
+          group
       (* under RelaxedPolyRec, where any module of the group has it, every
          signed binding's signature in scope from the start, as Typing
          Haskell in Haskell's tiBindGroup has its explicitly typed

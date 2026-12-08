@@ -3477,6 +3477,15 @@ struct
                                            decls)
       val underived = deriveContexts derived
       val () = List.app defaultDecl decls
+      (* each foreign import's variable at its own type (8.4), before the
+         values that use it *)
+      val () =
+        List.app (fn (h, A.D ({span, ...}, A.DForeign {export = false, callconv, entity, var, ty, ...})) =>
+                       (case HsForeign.ofDecl {export = false, callconv = callconv, entity = entity, var = var} of
+                          HsForeign.Import (_, e) => (foreignImport (h, span, e, var, ty) handle Fail e => err e | HsSource.Error e => err e)
+                        | HsForeign.Refused _ => ())
+                   | _ => ())
+          decls
       (* the values of the unit, joined *)
       val values = List.filter (fn (_, A.D (_, x)) => case x of A.DFun _ => true | A.DPat _ => true | A.DSig _ => true | _ => false) decls
       val () = groupsOf (values, true)

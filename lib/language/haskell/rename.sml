@@ -630,16 +630,39 @@ struct
       | A.DDeriving (st, cx, c, t) =>
           let val (c', _) = resolve (Mo.Type, M.empty, c)
           in A.DDeriving (st, context cx, c', ty t) end
-      (* read, and refused here until the roadmap's M15 lowers it *)
-      | A.DForeign f =>
-          (err (#span a, "a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet");
-           A.DForeign f))
+      (* 8.4: an import's variable, which modules.sml defines, at its own
+         type; an export (D28), a convention rhc has not (D27) and an
+         entity 8.5.1 does not read are refused here (HsForeign) *)
+      | A.DForeign {export, callconv, safety, entity, var = v, ty = t} =>
+          ((case HsForeign.ofDecl {export = export, callconv = callconv, entity = entity, var = v} of
+              HsForeign.Refused m => err (#span a, m)
+            | HsForeign.Import _ => ());
+           A.DForeign {export = export, callconv = callconv, safety = safety, entity = entity,
+                       var = if export then v else topName v, ty = ty t}))
 
   (* two top-level definitions of a name, in its space *)
   fun checkTop (decls : A.decl list) =
     let
       val vals = groupBinders decls
-      val seenV = List.foldl (fn (n, s) => M.insert (s, nameOf n, ())) M.empty vals
+      (* 8.4.3: a foreign import's variable has no other declaration of the
+         top level, a signature among them *)
+      val foreigns = List.mapPartial (fn A.D (_, A.DForeign {export = false, var, ...}) => SOME var | _ => NONE) decls
+      fun once (n, s) =
+        if M.member (s, nameOf n) then
+          (err (spanOf n, "conflicting definitions of `" ^ nameOf n ^ "`: the variable a foreign import defines has no " ^
+                          "other declaration of the top level (8.4.3)");
+           s)
+        else M.insert (s, nameOf n, ())
+      val seenV = List.foldl once (List.foldl (fn (n, s) => M.insert (s, nameOf n, ())) M.empty vals) foreigns
+      val () =
+        List.app (fn A.D (_, A.DSig (vs, _, _)) =>
+                       List.app (fn v => if List.exists (fn f => nameOf f = nameOf v) foreigns then
+                                           err (spanOf v, "a type signature for `" ^ nameOf v ^ "`, which a foreign import " ^
+                                                          "defines at its own type (8.4.3)")
+                                         else ())
+                         vs
+                   | _ => ())
+          decls
       fun addV (s, n) =
         if M.member (s, nameOf n) then (err (spanOf n, "conflicting definitions of `" ^ nameOf n ^ "`"); s)
         else M.insert (s, nameOf n, ())

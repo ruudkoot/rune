@@ -1601,6 +1601,24 @@ struct
                                    end) vs
                    | _ => ())
           decls
+      (* a foreign import: its value over CorePrimFfi, and the values of the
+         top level it makes, its call's identity (HsDsForeign) *)
+      val () =
+        List.app (fn (_, _, A.D (_, A.DForeign {export = false, callconv, entity, var = v, ...})) =>
+                       (case HsForeign.ofDecl {export = false, callconv = callconv, entity = entity, var = v} of
+                          HsForeign.Import (c, e) =>
+                            let
+                              val t = recordType (V.empty, V.bindOf (nameSpan v))
+                              val {exp, values = made} =
+                                HsDsForeign.import {name = topName v, var = nameText v, convention = c, entity = e, ty = t}
+                                handle HsDsForeign.Refused m => bug m
+                            in
+                              List.app (fn (x, xt, xe) => value (x, xt, fn () => (xe, xt))) made;
+                              value (topName v, t, fn () => (exp, t))
+                            end
+                        | HsForeign.Refused m => bug m)
+                   | _ => ())
+          decls
       (* the leaves' values, of their own types as Haskell sees them *)
       val () =
         List.app (fn (id, names) =>
