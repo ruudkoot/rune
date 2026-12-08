@@ -208,7 +208,7 @@ struct
      it may move, and what it is; a move no decision names is the owner's *)
   val decisions =
     [("D6", ["stdout"], "the printers print a module's header pragmas (M5)"),
-     ("D8", allParts, "--names=greatest no longer reaches the library (M4)"),
+     ("D8", allParts, "--names=greatest no longer reaches the library (M4); --names, least and greatest, removed in both modes (M30)"),
      ("D11", ["stderr"], "a refusal in a 98 module gains the hint line, its verdict and code held (M5)"),
      ("D13a", allParts, "genericLength :: Num i => [b] -> i in 98 mode (M18)"),
      ("D21", allParts, "Int wraps modulo 2^63 over wrapping int primitives, which cheap eagerness takes (M11)"),

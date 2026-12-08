@@ -175,7 +175,6 @@ and the library never sees (*A module's language*, below).
 |---|---|
 | `--language=haskell98\|haskell2010` | the edition every module of the program starts from, and the program's library, `DIR/EDITION` of `--share` (the haskell2010 roadmap's D1); `haskell98` by default. The 2010 library is written by that roadmap's M12 to M16 |
 | `-XNAME`, `-XNoNAME` | a feature of the language on or off in every module of the program, as a `LANGUAGE` pragma names it; `-XHaskell98` and `-XHaskell2010` an edition, which leaves the library to `--language` |
-| `--names=least\|greatest` | the solution of a cycle's exports: the least fixpoint (the default) or the greatest; chapter 5 is met by either (D29). A cycle's own setting: the library's cycle keeps the least |
 | `--cycle-default=module\|scc` | in a cycle of modules, each module's `default` declaration and Rule 2 at its end (the default), or the cycle's, an extension (D30) |
 | `--dotted-names` | read a module name with dots, `Data.List`, as one, which Haskell 98's `modid` is not; module `A.B` is the file `A/B.hs` (D35): HierarchicalModules in the record |
 | `--by-interface` | with `--typecheck-only`, check each group of the program from the interfaces of the groups before it, the library's computed too |
@@ -305,8 +304,8 @@ belongs to. It is resolved once, as GHC resolves a module's, from
 
 1. the edition `--language` names, `haskell98` by default;
 2. the command line's steps in order: `-XNAME` and `-XNoNAME`, and rhc's
-   own options of the language, `--dotted-names`, `--names=` and
-   `--cycle-default=`; `-XHaskell2010` names an edition;
+   own options of the language, `--dotted-names` and `--cycle-default=`;
+   `-XHaskell2010` names an edition;
 3. the module's header, the pragmas before its first token, a literate
    file's once unlit, in the order of the text, their keyword in any case and
    their names as written: a `LANGUAGE` pragma's names, and of
@@ -324,9 +323,12 @@ HierarchicalModules, PatternGuards and RelaxedPolyRec, and a first line
 reads HierarchicalModules and RelaxedPolyRec (a signature cuts a
 dependency, 4.5.1), and n+k patterns are off; both have the Report's rules
 that GHC names (ImplicitPrelude, MonomorphismRestriction, DatatypeContexts,
-TraditionalRecordSyntax, FieldSelectors, StarIsType). The two settings of a
-cycle, `--names=greatest` and `--cycle-default=scc`, are features too, and a
-cycle's modules must agree on them.
+TraditionalRecordSyntax, FieldSelectors, StarIsType). The setting of a
+cycle, `--cycle-default=scc`, is a feature too, and a cycle's modules must
+agree on it. A cycle's exports are the least fixpoint of chapter 5's
+equations, rhc's one reading (`tests/hs/readings.md`'s R161): `--names`,
+which offered the greatest, was removed in both modes as unsound (the
+haskell2010 roadmap's D8, M30), and is refused as any unknown option is.
 
 The names are GHC 9.14.1's, a closed table (D4, D7;
 `tests/hs/language/names.tsv`): a name, or its `No` form, is supported, inert

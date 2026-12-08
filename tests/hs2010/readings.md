@@ -3,11 +3,11 @@
 The readings of the 2010 table, `tests/hs2010/conformance.tsv` (the haskell2010 roadmap's D38 and M1): places where
 the text of 2010 is wrong, contradictory, ambiguous or underspecified, or where rhc reads it with a correction the
 Report's editors made and never published. A row names its readings in its column `reading`, and a program that pins
-one names it on its first line (`-- rows: N22`), as 98's do with `tests/hs/readings.md`, whose readings R1 to R160 the
+one names it on its first line (`-- rows: N22`), as 98's do with `tests/hs/readings.md`, whose readings R1 to R161 the
 2010 table also uses on the rows whose text 2010 keeps. N1 to N21 are E1's (the roadmap's *The readings of 2010*,
 which argues each and gives its probe); N22 to N25 are the four corrections of the Report's sources that the owner
-had 2010's text read with (answer 4 of 2026-11-24; D38's record). R160, the owner's of 2026-12-07 on text both
-editions share, is written in both files.
+had 2010's text read with (answer 4 of 2026-11-24; D38's record). R160 and R161, the owner's of 2026-12-07 and
+2026-12-06 on text both editions share, are written in both files.
 
 ### N1. The FFI chapter is underspecified
 
@@ -138,3 +138,12 @@ first, as GHC 9.4.7 does in both modes, by the owner's D43 (2026-12-07), so `mai
 and `main = mapM_ return []` with no signature run, their monad made IO before Rule 2, and `main = 1` is refused for
 want of `Num (IO t)`; Hugs takes Rule 2 first and refuses them. A program accepted before keeps its meaning. The
 argument and the oracles are in `tests/hs/readings.md`, R160. Rows: `prog.main.type`.
+
+### R161. A cycle's exports are the least solution of chapter 5's equations
+
+Chapter 5 lets modules be mutually recursive, and 5.2's `module M` names what is in scope as both `e` and `M.e`; in a
+cycle what each module exports and what is in scope in each are defined by each other, and 2010 keeps 98's text, which
+does not say which solution of those equations it means. rhc takes the least, iterated from nothing, the Prelude not
+importing itself, by the owner's D8 (2026-12-06, re-decided; M30), so that a cycle exports only what its modules
+define or import from outside it; `--names=greatest`, which let an export justify itself, is gone in both editions.
+The argument is in `tests/hs/readings.md`, R161. Rows: `mod.recursive`, `mod.exp.module.cycle`.

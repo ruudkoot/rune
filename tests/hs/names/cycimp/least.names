@@ -1,0 +1,7 @@
+# 5 pairs at the least fixpoint: C's c, in scope in A and B, exported by neither (R161).
+pairs 5
+EXPORT	A	vA a
+EXPORT	A	vB b
+EXPORT	B	vA a
+EXPORT	B	vB b
+EXPORT	C	vC c

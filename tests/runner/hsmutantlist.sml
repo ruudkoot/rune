@@ -221,17 +221,6 @@ struct
                    "are: an instance given or taken on the way moves no default",
           "driver.sml", "| SOME r => answerIn installed r", "| SOME r => v",
           [holes ^ "instance-chain", holes ^ "h2-default"]),
-     rhc ("HU21", "units",
-          "equivalent: a hit in two phases under the greatest fixpoint of a cycle's exports, which starts from every " ^
-          "entity of the program. Not seen by any program: a cycle's exports move with the fixpoint only where its members " ^
-          "export each other by `module M`, and such a cycle exports at the greatest every entity of the program, the " ^
-          "library's among them, which has two of some names (primAppendFile, PreludeBuiltin's and PreludeRuntime's), and " ^
-          "is refused (5.2); every cycle accepted exports the same at both, so its scopes are what its imports' exports " ^
-          "make them, as at the least",
-          "driver.sml",
-          "not (List.exists (fn (f : G.found) => HsLanguage.has (#language f, HsLanguage.GreatestFixpointNames)) found)",
-          "true",
-          []),
      rhc ("HU22", "units", "B: the digest of the units before asked before the lint's level: an entry checked at level 0 " ^
                    "taken by a compile at level 2",
           "store.sml",
@@ -253,13 +242,6 @@ struct
           "store.sml", "else if b <> \"\" andalso prior () = SOME b then S.Stands",
           "else if b <> \"\" andalso (case prior () of SOME x => x = b | NONE => true) then S.Stands",
           [holes ^ "a-exports", holes ^ "h1-name"]),
-     rhc ("HU25", "units",
-          "equivalent: the digest of the units before without the fixpoint of a cycle's exports. Not seen by any program, as " ^
-          "HU21: a unit accepted at both fixpoints has the same exports and scopes at each",
-          "driver.sml",
-          "val namesSetting = \"names \" ^ (if greatestNames then \"greatest\" else \"least\")",
-          "val namesSetting = \"names\"",
-          []),
      one ("HU26", "units", "a value's type in its unit's interface as the checker numbered its variables, not named by " ^
                    "place: a unit that imports it, taken after the unit grew a value before it, is other Core than compiling " ^
                    "it gives (issue 40)",
