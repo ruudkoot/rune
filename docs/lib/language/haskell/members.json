@@ -2497,7 +2497,7 @@
      "kind": "val",
      "name": "libraryBasic",
      "spec": "val libraryBasic : string * string -> basic option",
-     "doc": "`libraryBasic (m, n)` is the basic type of the type `n` that the\nlibrary's module `m` defines.\n\nThey are `Ptr` and `FunPtr`, which PreludeRuntime2010 defines and\nForeign.Ptr exports (M15), and the `IntN` and `WordN` of Data.Int\nand Data.Word (M14).\n\n",
+     "doc": "`libraryBasic (m, n)` is the basic type of the type `n` that the\nlibrary's module `m` defines.\n\nThey are `Ptr` and `FunPtr`, which PreludeRuntime2010 defines and\nForeign.Ptr exports (M15), and the `IntN` and `WordN` of Data.Int\nand Data.Word (M14), `Word64` PreludeRuntime2010's, which Data.Word\nexports. The checker and HsLint pass an integral one only where an\nInt holds it, which `Int64` and `Word64` it does not (64 bits).\n\n",
      "page": "sig/HS_FOREIGN.md#val-librarybasic"
     }
    ]
