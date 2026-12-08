@@ -515,16 +515,16 @@ exp.case.env.decls	3.13	and then by the alternative's where bindings	static	run	
 exp.case.env.pattern	3.13	Guards see the case's environment extended first by the pattern's bindings	static	run	guard uses a pattern variable	hand	Planned			exp.case.env.pattern	same
 exp.case.form	3.13	case e of { p1 match1 ; ... ; pn matchn }	syntax	accept	explicit and layout forms	hand	Planned			exp.case.form	same
 exp.case.gd.exp0	3.13	A boolean guard is an infixexp, not an exp: it has no top-level type signature	syntax	reject	case x of { y | y :: Bool -> 1 }	hand	Planned			exp.case.gd.exp0	same
-exp.guard.bool	3.13	guard -> infixexp (boolean guard)	syntax	accept	98's gd -> | exp0	hand	Planned			exp.case.gd.exp0	new
+exp.guard.bool	3.13	guard -> infixexp (boolean guard)	syntax	accept	98's gd -> | exp0	hand	Supported			exp.case.gd.exp0	new
 exp.case.gd.sigparen	3.13	A parenthesised signature is a legal guard	syntax	accept	case x of { y | (y :: Bool) -> 1 }	hand	Planned			exp.case.gd.sigparen	same
-exp.case.gd.terminal	3.13	In guards the | is a terminal	syntax	accept	printer round trip of a guard	hand	Planned			exp.case.gd.terminal	same
-exp.case.guard.body	3.13	If all guards of a guarded expression succeed, its body is evaluated in the environment extended with the guards' bindings	dynamic	run	value	hand	Planned			exp.case.guard.body	same
-exp.case.guard.fallthrough	3.13	If no guarded expression of an alternative succeeds, matching continues with the next alternative	dynamic	run	value, and the where is not an obstacle	hand	Planned			exp.case.guard.fallthrough	same
+exp.case.gd.terminal	3.13	In guards the | is a terminal	syntax	accept	printer round trip of a guard	hand	Supported			exp.case.gd.terminal	same
+exp.case.guard.body	3.13	If all guards of a guarded expression succeed, its body is evaluated in the environment extended with the guards' bindings	dynamic	run	value	hand	Supported			exp.case.guard.body	same
+exp.case.guard.fallthrough	3.13	If no guarded expression of an alternative succeeds, matching continues with the next alternative	dynamic	run	value, and the where is not an obstacle	hand	Supported			exp.case.guard.fallthrough	same
 exp.case.guards	3.13	A match is one or more guard-body pairs followed by optional where bindings	syntax	accept	several guards with where	hand	Planned			exp.case.guards	same
 exp.case.guards.seq	3.13	On a match, the alternative's guards are tried sequentially, top to bottom	dynamic	run	overlapping guards; an undefined guard after a True is unreached	hand	Planned			exp.case.guards.seq	same
 exp.case.nomatch	3.13	If no match succeeds the result is ⊥	dynamic	run	terminates as error does	hand	Planned			exp.case.nomatch	same
 exp.case.note.letsig	3.13	case x of { (a,_) | let b = not a in b :: Bool -> a } has the single parse case x of { (a,_) | (let b = not a in b :: Bool) -> a }	syntax	accept	the Report's note; limited lookahead must not reject it	hand	Planned	R65		exp.case.note.letsig	same
-exp.guard.let.parse	3.13	| let b = not a in b :: Bool -> a still has the single parse | (let b = not a in b :: Bool) -> a: a let guard has no in	syntax	accept	T10:2806-2814; R65; see readings2010.md	hand	Planned			exp.case.note.letsig	new
+exp.guard.let.parse	3.13	| let b = not a in b :: Bool -> a still has the single parse | (let b = not a in b :: Bool) -> a: a let guard has no in	syntax	accept	T10:2806-2814; R65; see readings2010.md	hand	Supported			exp.case.note.letsig	new
 exp.case.seq	3.13	Alternatives are tried sequentially, top to bottom	dynamic	run	overlapping patterns, the first wins	hand	Planned			exp.case.seq	same
 exp.case.shorthand	3.13	pat -> exp where decls is shorthand for pat | True -> exp where decls	dynamic	run	value	hand	Planned			exp.case.shorthand	same
 exp.case.type.bodies	3.13	Each body must have the same type	static	reject	case x of { 1 -> 'a'; _ -> True }	hand	Planned			exp.case.type.bodies	same
@@ -532,19 +532,19 @@ exp.case.type.pats	3.13	Every pattern is matched against e, so patterns have e's
 exp.case.type.result	3.13	The type of the whole expression is the bodies' type	static	accept	annotated	hand	Planned			exp.case.type.result	same
 exp.case.where.notother	3.13	They do not scope over other alternatives	static	reject	variable of one alternative's where used in the next	hand	Planned			exp.case.where.notother	same
 exp.case.where.scope	3.13	The where bindings scope over all guards and bodies of the alternative	static	accept	two guards share one where	hand	Planned			exp.case.where.scope	same
-exp.guard.where.scope	3.13	The where bindings of an alternative scope over all its guards, pattern guards included	static	accept	T10:2771	hand	Planned			exp.case.where.scope	new
-exp.guard.bool.equiv	3.13	A boolean guard g succeeds if it is True, binds nothing, and is equivalent to True <- g	dynamic	run	T10:2777-2779	hand	Planned			-	new
-exp.guard.lc.footnote	3.13	The syntax of a pattern guard is that of a list-comprehension generator; there e has type [t]	syntax	none	footnote T10:2815	hand	Planned			-	new
-exp.guard.lefttoright	3.13	The comma-separated guards of a guarded expression are tried left to right; the first that fails fails it	dynamic	run	T10:2798-2802	hand	Planned			-	new
-exp.guard.let	3.13	guard -> let decls (local declaration)	syntax	accept	PatternGuards	hand	Planned			-	new
-exp.guard.let.succeed	3.13	A let guard always succeeds and introduces the names its decls define	dynamic	run	T10:2775-2776	hand	Planned			-	new
-exp.guard.pattern	3.13	guard -> pat <- infixexp (pattern guard)	syntax	accept	PatternGuards	hand	Planned			-	new
-exp.guard.pattern.fail	3.13	A pattern guard whose match fails fails its guarded expression; the next guarded expression is tried	dynamic	run	T10:2800-2802	hand	Planned			-	new
-exp.guard.pattern.succeed	3.13	A pattern guard p <- e succeeds if e matches p, and introduces the pattern's bindings	dynamic	run	T10:2772-2774	hand	Planned			-	new
-exp.guard.pattern.type	3.13	In p <- e the pattern and the expression have one type (unlike a generator, where e has type [t])	static	reject	T10:2772 and footnote T10:2815-2816	hand	Planned			-	new
-exp.guard.scope	3.13	The bindings of a pattern or let guard are in scope in the following guards and the body	static	accept	T10:2800-2801	hand	Planned			-	new
-exp.guard.scope.before	3.13	A guard's bindings are not in scope in the guards before it	static	reject	implied by T10:2800-2801	hand	Planned			-	new
-exp.guards.syntax	3.13	gdpat -> guards -> exp [gdpat]; guards -> | guard1, ..., guardn (n >= 1)	syntax	accept	T10:2745-2758	hand	Planned			-	new
+exp.guard.where.scope	3.13	The where bindings of an alternative scope over all its guards, pattern guards included	static	accept	T10:2771	hand	Supported			exp.case.where.scope	new
+exp.guard.bool.equiv	3.13	A boolean guard g succeeds if it is True, binds nothing, and is equivalent to True <- g	dynamic	run	T10:2777-2779	hand	Supported			-	new
+exp.guard.lc.footnote	3.13	The syntax of a pattern guard is that of a list-comprehension generator; there e has type [t]	syntax	none	footnote T10:2815. Met through named rows' programs (ruling 49): a pattern guard is read as a generator is, which exp.guard.pattern's program shows, and its expression has the pattern's type, not a list of it, which exp.guard.pattern.type's shows with `Just x <- [m]` refused	hand	Supported			-	new
+exp.guard.lefttoright	3.13	The comma-separated guards of a guarded expression are tried left to right; the first that fails fails it	dynamic	run	T10:2798-2802	hand	Supported			-	new
+exp.guard.let	3.13	guard -> let decls (local declaration)	syntax	accept	PatternGuards	hand	Supported			-	new
+exp.guard.let.succeed	3.13	A let guard always succeeds and introduces the names its decls define	dynamic	run	T10:2775-2776	hand	Supported			-	new
+exp.guard.pattern	3.13	guard -> pat <- infixexp (pattern guard)	syntax	accept	PatternGuards	hand	Supported			-	new
+exp.guard.pattern.fail	3.13	A pattern guard whose match fails fails its guarded expression; the next guarded expression is tried	dynamic	run	T10:2800-2802	hand	Supported			-	new
+exp.guard.pattern.succeed	3.13	A pattern guard p <- e succeeds if e matches p, and introduces the pattern's bindings	dynamic	run	T10:2772-2774	hand	Supported			-	new
+exp.guard.pattern.type	3.13	In p <- e the pattern and the expression have one type (unlike a generator, where e has type [t])	static	reject	T10:2772 and footnote T10:2815-2816	hand	Supported			-	new
+exp.guard.scope	3.13	The bindings of a pattern or let guard are in scope in the following guards and the body	static	accept	T10:2800-2801	hand	Supported			-	new
+exp.guard.scope.before	3.13	A guard's bindings are not in scope in the guards before it	static	reject	implied by T10:2800-2801	hand	Supported			-	new
+exp.guards.syntax	3.13	gdpat -> guards -> exp [gdpat]; guards -> | guard1, ..., guardn (n >= 1)	syntax	accept	T10:2745-2758	hand	Supported			-	new
 exp.do.empty	3.14	A do has a final expression: it is not empty	syntax	reject	do {} and do { ; }	hand	Planned			exp.do.empty	same
 exp.do.emptystmt	3.14	Empty statements are allowed, and a trailing semicolon	syntax	accept	do { ; a ; ; b ; }	hand	Planned			exp.do.emptystmt	same
 exp.do.emptystmt.elim	3.14	Empty statements are eliminated before translating	dynamic	run	value equals the form without them	hand	Planned			exp.do.emptystmt.elim	same
@@ -668,11 +668,11 @@ pat.ex.list.fail	3.17.2	['a','b'] against ['x',⊥]: 'a' fails against 'x', and 
 pat.ex.newtype	3.17.2	newtype N = N Bool: (\ (N True) -> True) ⊥ => ⊥	dynamic	run	the Report's example	hand	Planned			pat.ex.newtype	same
 pat.ex.strictcons	3.17.2	(\ (x:xs) -> x:x:xs) ⊥ => ⊥	dynamic	run	the Report's example	hand	Planned			pat.ex.strictcons	same
 pat.ex.strictpair	3.17.2	(\ (x,y) -> 0) ⊥ => ⊥	dynamic	run	the Report's example	hand	Planned			pat.ex.strictpair	same
-pat.guard.after	3.17.2	A guard is evaluated only after all arguments have matched (3.13 gives guards' syntax and semantics)	dynamic	run	f 0 y | undefined = 1; f 1 2 fails on the first argument without the guard	hand	Planned			pat.guard.after	same
-pat.guard.env	3.17.2	A guard's environment is that of the right-hand side, extended by earlier guards' bindings	static	run	guard uses the where bindings and the pattern variables	hand	Planned			pat.guard.env	same
+pat.guard.after	3.17.2	A guard is evaluated only after all arguments have matched (3.13 gives guards' syntax and semantics)	dynamic	run	f 0 y | undefined = 1; f 1 2 fails on the first argument without the guard	hand	Supported			pat.guard.after	same
+pat.guard.env	3.17.2	A guard's environment is that of the right-hand side, extended by earlier guards' bindings	static	run	guard uses the where bindings and the pattern variables	hand	Supported			pat.guard.env	same
 pat.guard.strict	3.17.2	An otherwise irrefutable pattern may be evaluated because of a guard	dynamic	run	f ~(x,y,z) [a] | (a == y) = 1 evaluates a and y: f undefined [1] terminates as error does, the Report's example	hand	Planned			pat.guard.strict	same
 pat.guard.toplevel	3.17.2	Top-level patterns of case, and the set of top-level patterns of function or pattern bindings, may have guards	syntax	accept	one row of each kind	hand	Planned			pat.guard.toplevel	same
-pat.guard.true	3.17.2	The guards must succeed for the overall match to succeed	dynamic	run	False guard falls to the next clause	hand	Planned			pat.guard.true	same
+pat.guard.true	3.17.2	The guards must succeed for the overall match to succeed	dynamic	run	False guard falls to the next clause	hand	Supported			pat.guard.true	same
 pat.irref.as	3.17.2	var@apat with apat irrefutable is irrefutable	dynamic	run	(\x@_ -> 1) undefined	hand	Planned			pat.irref.as	same
 pat.irref.def	3.17.2	Matching an irrefutable pattern is non-strict: it matches even if the value is ⊥	dynamic	run	each of the irrefutable forms below on undefined	hand	Planned			pat.irref.def	same
 pat.irref.lazy	3.17.2	~apat is irrefutable whether or not apat is	dynamic	run	(\ ~True -> 1) False	hand	Planned			pat.irref.lazy	same
@@ -715,10 +715,10 @@ pat.result	3.17.2	A match may fail, may succeed with a binding for each variable
 pat.static.type	3.17.2	Obvious static type constraints hold: matching a character against a boolean is a static error	static	reject	case True of 'a' -> 1	hand	Planned			pat.static.type	same
 tr.case.a	3.17.3	(a) case e of { alts } = (\v -> case v of { alts }) e, v new	dynamic	run	literal rule differenced; e evaluated at most once, sharing kept by the lambda	hand	Planned			tr.case.a	same
 tr.case.b	3.17.3	(b) case v of { p1 match1; ... ; pn matchn } = case v of { p1 match1 ; _ -> ... case v of { pn matchn ; _ -> error "No match" }...}	dynamic	run	literal rule differenced, for one to many alternatives	hand	Planned			tr.case.b	same
-tr.case.b.guards.h2010	3.17.3	In (b) each matchi is | gsi,1 -> ei,1 ; ... ; | gsi,mi -> ei,mi where { declsi }, gs a sequence of guards	dynamic	run	T10:3293 (Figure 3.1)	hand	Planned			tr.case.b.guards	changed
+tr.case.b.guards.h2010	3.17.3	In (b) each matchi is | gsi,1 -> ei,1 ; ... ; | gsi,mi -> ei,mi where { declsi }, gs a sequence of guards	dynamic	run	T10:3293 (Figure 3.1)	hand	Supported			tr.case.b.guards	changed
 tr.case.b.true	3.17.3	Rule (b) covers a case with no guards: True is substituted for the guards gsi,j	dynamic	run	value; see readings.md: (c) then produces an unguarded alternative that must not be re-expanded	hand	Planned	R16		tr.case.b.true	same
 tr.case.base	3.17.3	All pattern-matching constructs other than case are defined by identities to case, and case by a series of identities	dynamic	none	a statement of method; the rules' completeness is in translations.md. Met by construction (ruling 49): HsMatch compiles case by 3.17.3's identities, in the Report's order by default (D34 A), and HsDesugar takes every other matching construct to it, function clauses, lambdas, pattern bindings, do and comprehensions (desugar.sml's HsMatch.clauses and HsMatch.pattern); the tr.case.* rows' programs and tests/hs/desugar's hs/desugar/report jobs run them	hand	Planned			tr.case.base	same
-tr.case.c.h2010	3.17.3	(c) case v of { p | gs1 -> e1 ; ... | gsn -> en where { decls } ; _ -> e' } = case e' of { y -> case v of { p -> let { decls } in case () of { () | gs1 -> e1; _ -> ... case () of { () | gsn -> en; _ -> y } ... } _ -> y }}, y new	dynamic	run	Figure 3.1 rule (c) rewritten for guard sequences	hand	Planned			tr.case.c	changed
+tr.case.c.h2010	3.17.3	(c) case v of { p | gs1 -> e1 ; ... | gsn -> en where { decls } ; _ -> e' } = case e' of { y -> case v of { p -> let { decls } in case () of { () | gs1 -> e1; _ -> ... case () of { () | gsn -> en; _ -> y } ... } _ -> y }}, y new	dynamic	run	Figure 3.1 rule (c) rewritten for guard sequences	hand	Supported			tr.case.c	changed
 tr.case.d	3.17.3	(d) case v of { ~p -> e; _ -> e' } = (\x1 ... xn -> e ) (case v of { p-> x1 }) ... (case v of { p -> xn}), x1 ... xn all the variables of p	dynamic	run	literal rule differenced; see translations.md: n = 0 leaves a lambda of no arguments, and failure inside goes to error "No match"	hand	Planned			tr.case.d	same
 tr.case.d.lazy	3.17.3	Rule (d) drops e': a lazy pattern never falls through	dynamic	run	case undefined of { ~(x,y) -> 1; _ -> 2 } is 1	hand	Planned			tr.case.d.lazy	same
 tr.case.e	3.17.3	(e) case v of { x@p -> e; _ -> e' } = case v of { p -> ( \ x -> e ) v ; _ -> e' }	dynamic	run	literal rule differenced	hand	Planned			tr.case.e	same
@@ -743,7 +743,7 @@ tr.case.q	3.17.3	(q) case (K e1 ... en) of { K x1 ... xn -> e; _ -> e' } = (\x1 
 tr.case.r	3.17.3	(r) case ⊥ of { K x1 ... xn -> e; _ -> e' } = ⊥, K a data constructor of arity n	dynamic	run	bottom probe; arity 0 too	hand	Planned			tr.case.r	same
 tr.case.static	3.17.3	These identities all preserve the static semantics	static	none	a claim about the text; the monomorphism rows test its visible part. Met by construction (ruling 49): the checker types the program before it is desugared, and CoreLint types the desugared Core of every compile and interpretation (all but --lint=off; bin/rune-test sets RUNE_LINT=2) and, at --lint=3, the Core printed and read back, so an identity that changed a program's types fails its compile; the mr.* rows' programs are the visible part	hand	Planned			tr.case.static	same
 tr.case.terms	3.17.3	In the figures v, x, xi are variables; K, K' are data constructors, tuples included; N is a newtype constructor	dynamic	none	notation; pins that a tuple match is rule (g). Met by construction (ruling 49): a tuple is a data constructor in Core (HsDesugar declares (,) and kin as data), so HsMatch takes a tuple pattern as a constructor pattern by rule (g), and a newtype constructor by rules (k) and (l); tr.case.g's, tr.case.k's and tr.case.l's programs run them	hand	Planned			tr.case.terms	same
-tr.case.s.guards	3.17.3	(s) case () of { () | g1, ..., gn -> e; _ -> e' } = case () of { () | g1 -> ... case () of { () | gn -> e; _ -> e' } ... _ -> e' }	dynamic	run	Figure 3.3; its "where y is a new variable" names no y (readings2010.md)	hand	Planned	N24		-	new
+tr.case.s.guards	3.17.3	(s) case () of { () | g1, ..., gn -> e; _ -> e' } = case () of { () | g1 -> ... case () of { () | gn -> e; _ -> e' } ... _ -> e' }	dynamic	run	Figure 3.3; its "where y is a new variable" names no y (readings2010.md)	hand	Supported	N24		-	new
 tr.case.t	3.17.3	(t) case () of { () | p <- e0 -> e; _ -> e' } = case e0 of { p -> e; _ -> e' }	dynamic	run	Figure 3.3	hand	Planned			-	new
 tr.case.u	3.17.3	(u) case () of { () | let decls -> e; _ -> e' } = let decls in e	dynamic	run	Figure 3.3	hand	Planned			-	new
 tr.case.v	3.17.3	(v) case () of { () | e0 -> e; _ -> e' } = if e0 then e else e'	dynamic	run	Figure 3.3	hand	Planned			-	new
@@ -1109,13 +1109,13 @@ dec.fun.lhs.prec	4.4.3	funlhs -> pat varop pat: fixity resolution of the left si
 dec.fun.lhs.prec.bad	4.4.3	an operand at a lower precedence than the operator is refused	syntax	reject	with `infixl 9 +++`, `a :+ b +++ c = ...` for a lower-level :+ is refused unparenthesised	hand	Planned			dec.fun.lhs.prec.bad	same
 dec.fun.lhs.qualified	4.4.3	the function's name is a var, unqualified	syntax	reject	`M.f x = 1` and ``x `M.f` y = 1`` are refused	hand	Planned			dec.fun.lhs.qualified	same
 dec.fun.lhs.var	4.4.3	funlhs may be a variable and one or more apats	syntax	accept	`f x (y:ys) = ...`	hand	Planned			dec.fun.lhs.var	same
-dec.guards.rhs	4.4.3	gdrhs -> guards = exp [gdrhs]: function and pattern bindings take pattern guards and let guards	syntax	accept	T10:4581-4603	hand	Planned			-	new
+dec.guards.rhs	4.4.3	gdrhs -> guards = exp [gdrhs]: function and pattern bindings take pattern guards and let guards	syntax	accept	T10:4581-4603	hand	Supported			-	new
 dec.fun.clauses	4.4.3.1	a function binding is one or more clauses tried in order	dynamic	run	overlapping clauses: the first that matches is taken	hand	Planned			dec.fun.clauses	same
 dec.fun.contiguous	4.4.3.1	all clauses defining a function must be contiguous	static	reject	`f 0 = 1; g = 2; f n = n` is refused	hand	Planned			dec.fun.contiguous	same
 dec.fun.contiguous.sig	4.4.3.1	a signature between clauses breaks contiguity	static	reject	`f 0 = 1; f :: Int -> Int; f n = n` is refused	hand	Planned			dec.fun.contiguous.sig	same
 dec.fun.equiv	4.4.3.1	the three definitions of plus are equivalent	dynamic	run	`plus x y z = x+y+z`, ``x `plus` y = \ z -> x+y+z``, ``(x `plus` y) z = x+y+z`` give the same results	hand	Planned			dec.fun.equiv	same
 dec.fun.guards	4.4.3.1	a clause may have guards, tried in order	dynamic	run	a guard falling through to the next clause	hand	Planned			dec.fun.guards	same
-tr.dec.fun.guards	4.4.3.1	A clause's guards are guard sequences gsi1 = ei1 ... gsimi = eimi, with 3.13's semantics	dynamic	run	T10:4623-4627	hand	Planned			dec.fun.guards	new
+tr.dec.fun.guards	4.4.3.1	A clause's guards are guard sequences gsi1 = ei1 ... gsimi = eimi, with 3.13's semantics	dynamic	run	T10:4623-4627	hand	Supported			dec.fun.guards	new
 dec.fun.guards.fallthrough	4.4.3.1	when all guards of a clause fail the next clause is tried	dynamic	run	by the translation's rule (c)	hand	Planned			dec.fun.guards.fallthrough	same
 dec.fun.fixity.resolution	4.4.3.1	Fixity resolution applies to an infix function binding's left side, which must leave the varop defined at the top: with infix 6 ##, a ## b : xs = exp is illegal	static	reject	T10:4647-4653	hand	Planned			dec.fun.lhs.prec	new
 dec.fun.linear	4.4.3.1	no variable may appear more than once in the set of patterns of a clause	static	reject	`f x x = 1` and `f (x, y) [x] = 1` are refused	hand	Planned			dec.fun.linear	same
@@ -1144,7 +1144,7 @@ dec.pat.refutable	4.4.3.2	a failed match shows only on demand	dynamic	run	`let [
 dec.pat.simple.form	4.4.3.2	a simple pattern binding p = e is matched lazily, as if there were an implicit ~	dynamic	run	`let (x, y) = undefined in 1` is 1	hand	Planned			dec.pat.simple.form	same
 dec.pat.toplevel	4.4.3.2	a top-level pattern binding is as lazy	dynamic	run	`(a, b) = undefined; main = print 1` prints 1	hand	Planned			dec.pat.toplevel	same
 tr.dec.pat.fallthrough	4.4.3.2	a pattern binding has no next clause	dynamic	run	the error above rather than a fall-through	hand	Planned			tr.dec.pat.fallthrough	same
-tr.dec.pat.guards.h2010	4.4.3.2	`p | gs1 = e1 ... | gsm = em where decls` is p = let decls in case () of { () | gs1 -> e1 ; ... ; | gsm -> em ; _ -> error "Unmatched pattern" }	dynamic	run	translation via case () (T10:4688-4693 against T98:17639-17642)	hand	Planned			tr.dec.pat.guards	changed
+tr.dec.pat.guards.h2010	4.4.3.2	`p | gs1 = e1 ... | gsm = em where decls` is p = let decls in case () of { () | gs1 -> e1 ; ... ; | gsm -> em ; _ -> error "Unmatched pattern" }	dynamic	run	translation via case () (T10:4688-4693 against T98:17639-17642)	hand	Supported			tr.dec.pat.guards	changed
 tr.dec.pat.nomatch	4.4.3.2	when no guard holds the right-hand side is the error, on demand	dynamic	run	`x | False = 1` unused prints; used diverges	hand	Planned			tr.dec.pat.nomatch	same
 dec.dep.group.mutual	4.5.1	mutually recursive bindings are one group, monomorphic within it	static	reject	`f x = const x (g 1); g y = const y (f 'c', f True)` is refused, though it types if the recursion through g is cut	hand	Planned			dec.dep.group.mutual	same
 dec.dep.group.pattern	4.5.1	two variables of one pattern binding are in one group	static	reject	`(f, g) = (\ x -> x, f 1 + f 'c')`-shaped use at two types is refused	hand	Planned			dec.dep.group.pattern	same
@@ -2554,8 +2554,8 @@ syn.gcon.2	10.5	gcon -> []	syntax	accept	a program using this alternative parses
 syn.gcon.3	10.5	gcon -> (,{,})	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gcon.3	same
 syn.gcon.4	10.5	gcon -> qcon	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gcon.4	same
 syn.gconsym.1	10.5	gconsym -> : | qconsym	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gconsym.1	same
-syn10.gdpat.1	10.5	gdpat -> guards -> exp [ gdpat ]	syntax	accept	production differs in 10.5	generated	Planned			syn.gdpat.1	changed
-syn10.gdrhs.1	10.5	gdrhs -> guards = exp [gdrhs]	syntax	accept	production differs in 10.5	generated	Planned			syn.gdrhs.1	changed
+syn10.gdpat.1	10.5	gdpat -> guards -> exp [ gdpat ]	syntax	accept	production differs in 10.5	generated	Supported			syn.gdpat.1	changed
+syn10.gdrhs.1	10.5	gdrhs -> guards = exp [gdrhs]	syntax	accept	production differs in 10.5	generated	Supported			syn.gdrhs.1	changed
 syn.gendecl.1	10.5	gendecl -> vars :: [context =>] type | (type signature)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gendecl.1	same
 syn.gendecl.2	10.5	gendecl -> fixity [integer] ops | (fixity declaration)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gendecl.2	same
 syn.gendecl.3	10.5	gendecl -> (empty declaration)	syntax	accept	a program using this alternative parses, and prints back to the same AST	generated	Planned			syn.gendecl.3	same
@@ -2697,10 +2697,10 @@ syn10.frtype.1	10.5	frtype -> fatype	syntax	accept	10.5 production with no 98 co
 syn10.frtype.2	10.5	frtype -> ()	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
 syn10.ftype.1	10.5	ftype -> frtype	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
 syn10.ftype.2	10.5	ftype -> fatype -> ftype	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.guard.1	10.5	guard -> pat <- infixexp | (pattern guard)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.guard.2	10.5	guard -> let decls | (local declaration)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.guard.3	10.5	guard -> infixexp | (boolean guard)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
-syn10.guards.1	10.5	guards -> | guard1, ..., guardn | (n >= 1)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
+syn10.guard.1	10.5	guard -> pat <- infixexp | (pattern guard)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.guard.2	10.5	guard -> let decls | (local declaration)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.guard.3	10.5	guard -> infixexp | (boolean guard)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
+syn10.guards.1	10.5	guards -> | guard1, ..., guardn | (n >= 1)	syntax	accept	10.5 production with no 98 counterpart	generated	Supported			-	new
 syn10.impent.1	10.5	impent -> [string] | (see Section 8.5.1)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
 syn10.infixexp.1	10.5	infixexp -> lexp qop infixexp | (infix operator application)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
 syn10.infixexp.2	10.5	infixexp -> - infixexp | (prefix negation)	syntax	accept	10.5 production with no 98 counterpart	generated	Planned			-	new
