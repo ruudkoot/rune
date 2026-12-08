@@ -740,8 +740,9 @@ rows it covers (a production's rows, a definition's), the readings it pins
 
 With those, the table's form: its header and the errata list's, no row or id
 twice, the classes, tests, statuses and sources of E9's columns, readings R1
-to R54 or headed in `tests/hs/readings.md`, every row accounted for (3,901
-and what the errata add), and every row whose text names an erratum listed
+to R54 or headed in `tests/hs/readings.md`, every row accounted for (3,901,
+what the errata add, and `mod.exp.module.cycle`, which R161 adds and
+carries), and every row whose text names an erratum listed
 by one, and back. A program's first line ends at Haskell's first newline, a
 return, a line feed or a form feed.
 `hs/conformance/faults` plants each breach in a private tree and wants it
@@ -796,12 +797,12 @@ in `share/rhc/haskell98` and `share/rhc/runtime` (the wrapper `bin/rhc` passes `
 exports and scopes, every name, fixity, and (M13) kinds, types and classes. `tests/runner/hsnames.sml`'s jobs
 `hs/names/*` compare `bin/rhc --dump-names` of each fixture of
 `tests/hs/names` with its expected files: the Report's 20 modules whole,
-against E16's export pairs, fixities and instances; E16's fixtures under both
-fixpoints (`--names=least|greatest`); a program's own `Char`; fixity by
-entity; a cycle of three signed modules; a dotted module name. And
-`hs/names/mutants` (nightly) builds the dump with one edit at a time, each of which a
-fixture must catch: the greatest fixpoint for the least, a hidden module
-importable, fixity read before names.
+against E16's export pairs, fixities and instances; E16's fixtures at the
+least fixpoint, rhc's one (R161); a cycle that imports from outside it; a
+program's own `Char`; fixity by entity; a cycle of three signed modules; a
+dotted module name. And `hs/names/mutants` (nightly) builds the dump with one
+edit at a time, each of which a fixture must catch: the least fixpoint
+started above nothing, a hidden module importable, fixity read before names.
 
 **Kinds, types and classes** (`lib/language/haskell`'s `types.build`, the
 roadmap's M13 and M14; [tests/hs/types/README.md](../tests/hs/types/README.md)).
@@ -934,7 +935,9 @@ RULE checks corrupted, refused with `[RULE]`, against the snapshot, with
 and `tests/hs/hslint/mptc.hs` and `flexdict.hs` the same with the faults
 of the rules whose paths of classes of several parameters and of instances
 found by matching they reach first, `dict super` and `super`, and `dict
-inst` (the haskell2010 roadmap's M22).
+inst` (the haskell2010 roadmap's M22), and `reuse.hs` with `dict inst` of
+a dictionary reused whole, GND's and DerivingVia's, and `dict tuple` of a
+default's own context (M21b).
 Against the snapshot, and in units, each unit made at level 2 is checked
 after the parts of the units before it, HsLint inferring the unit's own
 modules alone and replaying only their records; the library's parts come
@@ -994,9 +997,10 @@ naming its entry; and `pristine`,
 the transcription byte for byte as `pristine/MANIFEST.tsv` records it. And
 what a program of `--language=haskell2010` reads of it, from
 `tests/hs2010/library`: `exports`, the exports of the Prelude and the
-sixteen modules a program may import, by `bin/rhc --dump-names` of
+seventeen modules a program may import, by `bin/rhc --dump-names` of
 `All2010.hs`, which imports each, are the Report's (`exports.tsv`, 650
-pairs from the pristine's export lists and T10's synopses), but for those a
+pairs from the pristine's export lists and T10's synopses) and Data.String's,
+which is base 4.3's (2 pairs, M22's OverloadedStrings), but for those a
 row marks with the later milestone that brings them (M14); `compile`,
 `All2010` on Core's interpreter and on the VM, its output and its status;
 `chars`, Data.Char's predicates over every code point against their
@@ -1040,6 +1044,7 @@ jobs; HK01 to HK05 the checker, seen by `hs/hslint`'s; HD01 to HD03
 deriving; HM01 to HM03 desugaring, seen by `hs/desugar`'s; HM04 to HM09 a
 pattern guard's tests in Sestoft's trees and its fall-through, seen by
 `hs2010/guards`'s (*Pattern guards in the trees*, below); HU01 to HU29
+(HU21 and HU25 gone with `--names`, the haskell2010 roadmap's M30)
 the holes of rhc's units, seen by `hs/units/holes` (*rhc in units*); HW01 and
 HW02 strictness, its workers and wrappers, seen at -O2; HG01 to HG03 a
 module's language, its header read past the 98 rule, a unit's key
@@ -1297,19 +1302,21 @@ A difference fails its job unless a line of the file `EXPECT`
     DECISION | ITEM-GLOB | PARTS | reason
 
 DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`, `D13a`,
-`D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `M18` for the two checker
-defects of the owner's answer 2, and `M31a` for the merge of master that
-moved rhc's bytecode), ITEM-GLOB a glob of *Expectations* over the items,
-and PARTS those the line lets move, by commas, or `*`. Each decision may
-move only its own parts at all: D11 `stderr` alone, its hint line, never a
-verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
+`D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `D46`, `M18` for the two
+checker defects of the owner's answer 2, and `M31a` for the merge of master
+that moved rhc's bytecode), ITEM-GLOB a glob of *Expectations* over the
+items, and PARTS those the line lets move, by commas, or `*`. Each decision
+may move only its own parts at all: D11 `stderr` alone, its hint line, never
+a verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
 `fingerprint` alone, their primitives; D42 `bytes` and `entries`, rhc's
 code and its library's snapshot, by its parts (a) to (c) and (e), a `Bool`
 case of a default alone made its alternative once; D43 `status`, `stderr`
 and `bytes`, main's type before Rule 2; D44 `status`, `stderr` and
 `bytes`, a cast through a boxed newtype, whose programs 98's lint refused
-before; a line that asks more is refused, and a decision not in the list
-is refused too, since a move no decision names is the owner's. So the D11
+before; D46 `status`, `stderr` and `bytes`, a record update of a type
+whose parameter no updated field has, whose programs Core's check refused
+before; a line that asks more is refused, and a decision not in the list is
+refused too, since a move no decision names is the owner's. So the D11
 change of M5 runs with a file of one line,
 
     D11 | errors/* | stderr | the hint line in 98's refusals
@@ -1361,7 +1368,8 @@ them (W8); `lex.qual.modname` is `removed-in-2010`, since 2010's modid is dotted
 an erratum of 98's alone are 98's again (`same`), since 98's errata are read onto 2010's identical text, the reading
 N18 on the 13 rows they touch; `dec.gen.sig.identical` has no test, since no function binding reaches 4.5.2's rule
 under relaxed groups; and the five rows of 98's chapter 23 leave the table (N21), each named in
-`HsConformance.edition2010`, so that it holds 5,254. Its errata are none, and its readings R1 to R54 and 98's later
+`HsConformance.edition2010`, so that it held 5,254, and R161 adds `mod.exp.module.cycle` to both tables (the
+haskell2010 roadmap's M30), 5,255. Its errata are none, and its readings R1 to R54 and 98's later
 ones on the rows whose text 2010 keeps, and N1 to N25 of `tests/hs2010/readings.md`: E1's N1 to N21 and the
 sources' corrections N22 to N25. `tests/hs2010/deviations.tsv` holds 98's six deviations on rows 2010 keeps (98's
 two others, R1's and R9's, are 2010's text) and IEEE's `0 ** (-1)` against the corrected 6.4.3, pinned by
@@ -1450,9 +1458,15 @@ of its `.cargs` (`-XNAME`), in 98 mode until a 2010 Main compiles (the roadmap's
 each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of M21's deriving
 names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor's `fmap` over each shape of field
 and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
-their contexts as written, and each name off. EmptyDataDeriving's (`derive.empty.*`) are listed and pending until
-rhc reads a data type of no constructor (the roadmap's M7); their output is GHC's, which rhc's methods printed in a
-build that read one.
+their contexts as written, and each name off; GeneralizedNewtypeDeriving's (`derive.gnd.*`) and DerivingVia's
+(`derive.via.*`) instances, a newtype's field's or a written type's dictionary cast whole (D37), over a newtype
+its unit would box, made transparent, and their refusals; a class of several parameters given its types before
+the data type in a clause (`derive.*.mptc`, GHC's tcrun031 among them, and `derive.kinded.mptc` with the class's
+parameters bound at their kinds, KindSignatures), its refusals and the clause without MultiParamTypeClasses
+(`derive.mptc.*`); and DefaultSignatures' (`defaultsignatures.*`) defaults at their own
+contexts, an instance that takes one and DeriveAnyClass's, and their refusals. EmptyDataDeriving's
+(`derive.empty.*`) derive for a data type of no constructor, which EmptyDataDecls reads (the roadmap's M7), and
+refuse it without the name.
 
 ## rhc's Core
 
@@ -1656,8 +1670,7 @@ Prelude's names of `hs/iface/usages`, `HU11` a unit fingerprinted module by
 module; `HU18` to `HU20`, `HU22` and `HU24` the wrong hits A and B would
 make, caught by these cases and `hs/units/configs`), caught by its case;
 `HU10`, a unit taken keeping its fingerprints unasked, `HU17`, A's digest
-without each export's parent and sort, `HU21` and `HU25`, A and B under
-the greatest fixpoint of a cycle's exports as under the least, and `HU23`,
+without each export's parent and sort, and `HU23`,
 B's digest without the entries' sums, are `EQUIVALENT`, each with its
 argument; `HU26` to `HU28`, what a unit gives with its type variables
 as the checker numbered them or its source wrote them, are caught by
@@ -1698,8 +1711,7 @@ another path: it takes every unit and the link, to the same program, and
 `--verify-store` holds every entry, the snapshot's library among them, to
 what it makes of its copy (issue 31). `hs/units/configs` compiles one
 program, a cycle among its units, through one store at levels 0 and 2 of
-the lint, -O2 and both fixpoints of a cycle's exports, coming back to
-each, and through a twin store whose hits ask every usage: each unit and
+the lint and -O2, coming back to each, and through a twin store whose hits ask every usage: each unit and
 the link taken or made alike, and each program the bytes a compile without
 a store gives (issue 37). `hs/units/verify-scopes` grows an import by
 an entity its client does not name: the client stands by its usages, its
@@ -1738,7 +1750,10 @@ with a module of 2010; one cycle whose modules differ on RelaxedPolyRec,
 only the 98 module's bindings refused; a literate file's pragma, and one in
 its commentary; an unknown name in a module of 2010, at the name, and in
 one of 98, unread; the header's shapes; dotted imports by edition and
-by `--dotted-names`; the names of GHC's of the haskell2010 roadmap's
+by `--dotted-names`; a module of each edition in a program of the other,
+run over the program's library, and its import of a module only the other
+edition's library has, refused by name (`library-*`, the roadmap's M6);
+the names of GHC's of the haskell2010 roadmap's
 M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
 of 98, each on by `-X` and off by the header after it, one on and off by
 `-X`, NoTraditionalRecordSyntax and NoDatatypeContexts by pragma, and

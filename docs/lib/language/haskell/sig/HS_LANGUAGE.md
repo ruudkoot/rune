@@ -69,8 +69,10 @@ sig
     | <a href="#con-cycledefaultscc">CycleDefaultScc</a>
     | <a href="#con-datatypecontexts">DatatypeContexts</a>
     | <a href="#con-deriveanyclass">DeriveAnyClass</a>
+    | <a href="#con-defaultsignatures">DefaultSignatures</a>
     | <a href="#con-derivefunctor">DeriveFunctor</a>
     | <a href="#con-derivingstrategies">DerivingStrategies</a>
+    | <a href="#con-derivingvia">DerivingVia</a>
     | <a href="#con-doandifthenelse">DoAndIfThenElse</a>
     | <a href="#con-emptydatadecls">EmptyDataDecls</a>
     | <a href="#con-emptydataderiving">EmptyDataDeriving</a>
@@ -79,7 +81,7 @@ sig
     | <a href="#con-foreignfunctioninterface">ForeignFunctionInterface</a>
     | <a href="#con-functionaldependencies">FunctionalDependencies</a>
     | <a href="#con-gadtsyntax">GADTSyntax</a>
-    | <a href="#con-greatestfixpointnames">GreatestFixpointNames</a>
+    | <a href="#con-generalizednewtypederiving">GeneralizedNewtypeDeriving</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
     | <a href="#con-importqualifiedpost">ImportQualifiedPost</a>
     | <a href="#con-kindsignatures">KindSignatures</a>
@@ -88,6 +90,7 @@ sig
     | <a href="#con-namedfieldpuns">NamedFieldPuns</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
     | <a href="#con-overlappinginstances">OverlappingInstances</a>
+    | <a href="#con-overloadedstrings">OverloadedStrings</a>
     | <a href="#con-parallellistcomp">ParallelListComp</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-postfixoperators">PostfixOperators</a>
@@ -168,8 +171,10 @@ datatype feature =
   | CycleDefaultScc
   | DatatypeContexts
   | DeriveAnyClass
+  | DefaultSignatures
   | DeriveFunctor
   | DerivingStrategies
+  | DerivingVia
   | DoAndIfThenElse
   | EmptyDataDecls
   | EmptyDataDeriving
@@ -178,7 +183,7 @@ datatype feature =
   | ForeignFunctionInterface
   | FunctionalDependencies
   | GADTSyntax
-  | GreatestFixpointNames
+  | GeneralizedNewtypeDeriving
   | HierarchicalModules
   | ImportQualifiedPost
   | KindSignatures
@@ -187,6 +192,7 @@ datatype feature =
   | NamedFieldPuns
   | NPlusKPatterns
   | OverlappingInstances
+  | OverloadedStrings
   | ParallelListComp
   | PatternGuards
   | PostfixOperators
@@ -205,14 +211,14 @@ A rule a stage of rhc tests, which a module's language has or not.
 Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
 Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
 TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
-both, so that only their `No` forms change a module; the two settings
-of a cycle are rhc's own options, set from the command line alone (the
-roadmap's D8), and a cycle's modules agree on them. The extensions (the
-roadmap's M19, M21, M22 and M23) are off unless a module asks for them;
-turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
-FunctionalDependencies MultiParamTypeClasses and so
-ConstrainedClassMethods, and FlexibleInstances TypeSynonymInstances, as
-GHC's implications do.
+both, so that only their `No` forms change a module; the setting of a
+cycle, its one `default`, is rhc's own option, set from the command
+line alone (the roadmap's D8), and a cycle's modules agree on it. The
+extensions (the roadmap's M19, M21, M22 and M23) are off unless a
+module asks for them; turning on MultiParamTypeClasses turns on
+ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
+and so ConstrainedClassMethods, and FlexibleInstances
+TypeSynonymInstances, as GHC's implications do.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -222,8 +228,10 @@ GHC's implications do.
 | <a name="con-cycledefaultscc"></a>`CycleDefaultScc` |  | one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) |
 | <a name="con-datatypecontexts"></a>`DatatypeContexts` |  | a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one |
 | <a name="con-deriveanyclass"></a>`DeriveAnyClass` |  | `deriving` of a class chapter 11 does not name, as an instance of no method |
+| <a name="con-defaultsignatures"></a>`DefaultSignatures` |  | `default m :: t` in a class, a default method's own context |
 | <a name="con-derivefunctor"></a>`DeriveFunctor` |  | `deriving Functor`, `fmap` over a type's last parameter |
 | <a name="con-derivingstrategies"></a>`DerivingStrategies` |  | `deriving stock`, `anyclass` or `newtype`, and several `deriving` clauses |
+| <a name="con-derivingvia"></a>`DerivingVia` |  | `deriving C via t`, an instance that is t's at the type's representation |
 | <a name="con-doandifthenelse"></a>`DoAndIfThenElse` |  | `then` and `else` after a semicolon (2010's 3.14) |
 | <a name="con-emptydatadecls"></a>`EmptyDataDecls` |  | a data declaration without constructors (2010's 4.2.1) |
 | <a name="con-emptydataderiving"></a>`EmptyDataDeriving` |  | Eq, Ord, Read and Show derived for a type without constructors |
@@ -232,7 +240,7 @@ GHC's implications do.
 | <a name="con-foreignfunctioninterface"></a>`ForeignFunctionInterface` |  | `foreign` declarations (2010's chapter 8) |
 | <a name="con-functionaldependencies"></a>`FunctionalDependencies` |  | a class's functional dependencies, `\| a -> b` (M23) |
 | <a name="con-gadtsyntax"></a>`GADTSyntax` |  | `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's |
-| <a name="con-greatestfixpointnames"></a>`GreatestFixpointNames` |  | a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) |
+| <a name="con-generalizednewtypederiving"></a>`GeneralizedNewtypeDeriving` |  | a newtype's instance that is its field's type's, the dictionary cast whole |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-importqualifiedpost"></a>`ImportQualifiedPost` |  | `import M qualified`, the import `import qualified M` is |
 | <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |
@@ -241,6 +249,7 @@ GHC's implications do.
 | <a name="con-namedfieldpuns"></a>`NamedFieldPuns` |  | `C {f}` for `C {f = f}`, in a pattern, a construction and an update |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
 | <a name="con-overlappinginstances"></a>`OverlappingInstances` |  | every instance of the module overlappable and overlapping (M22) |
+| <a name="con-overloadedstrings"></a>`OverloadedStrings` |  | a string literal `fromString "..."`, of IsString's types (M22c) |
 | <a name="con-parallellistcomp"></a>`ParallelListComp` |  | `[e \| qs1 \| qs2]`, the branches' bindings zipped |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |
@@ -534,7 +543,7 @@ edition and steps.
 
 The edition is the last it names (`--language=`, `-XHaskell2010`),
 haskell98 where it names none; the steps are in its order (`-X`,
-`--dotted-names`, `--names=`, `--cycle-default=`).
+`--dotted-names`, `--cycle-default=`).
 
 | Field | Type | Description |
 | --- | --- | --- |

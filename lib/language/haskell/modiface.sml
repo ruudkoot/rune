@@ -96,11 +96,14 @@ struct
           (* a default, which an instance elsewhere that leaves the method
              out is made of (build-cache-issues.md, issue 25) *)
           fun defaultOf m = if List.exists (fn d => d = m) (#defaults c) then " default" else ""
+          (* and the default's own signature (DefaultSignatures), where it
+             has one *)
+          fun defaultSigOf m = case M.find (methods, m ^ " default") of SOME {scheme = s, ...} => " :: " ^ scheme s | NONE => ""
           val methodLines =
             List.map (fn m =>
                         "  method " ^ m ^ " " ^
                         (case M.find (methods, m) of SOME {scheme = s, ...} => scheme s | NONE => valueText m) ^ fixOf m
-                        ^ defaultOf m)
+                        ^ defaultOf m ^ defaultSigOf m)
               (#methods c)
           (* a class of one parameter whose superclasses are at it, as
              Haskell 98's, by its superclasses' names *)

@@ -208,7 +208,7 @@ struct
      it may move, and what it is; a move no decision names is the owner's *)
   val decisions =
     [("D6", ["stdout"], "the printers print a module's header pragmas (M5)"),
-     ("D8", allParts, "--names=greatest no longer reaches the library (M4)"),
+     ("D8", allParts, "--names=greatest no longer reaches the library (M4); --names, least and greatest, removed in both modes (M30)"),
      ("D11", ["stderr"], "a refusal in a 98 module gains the hint line, its verdict and code held (M5)"),
      ("D13a", allParts, "genericLength :: Num i => [b] -> i in 98 mode (M18)"),
      ("D21", allParts, "Int wraps modulo 2^63 over wrapping int primitives, which cheap eagerness takes (M11)"),
@@ -220,6 +220,8 @@ struct
       ^ "type fixes runs, and `main = 1` is refused for Num (IO t)"),
      ("D44", ["status", "stderr", "bytes"],
       "Core to Mid's cast through a boxed newtype chosen by the newtype at its head, in both modes (M33)"),
+     ("D46", ["status", "stderr", "bytes"],
+      "a record update of the type the checker gave it, a parameter no updated field has kept or changed, in both modes (M34)"),
      ("M18", allParts, "the two checker defects fixed, their programs refused in 98 mode (the owner's answer 2)"),
      ("M31a", ["bytes", "fingerprint", "entries"],
       "master merged, big-adts' shared Mid and back end with it: rhc's bytecode moves in both modes, its output and Core not"),

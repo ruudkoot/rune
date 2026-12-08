@@ -202,6 +202,7 @@ core/accept/mod.libraries.required	0	0ec0684308f1e2a7	e3b0c44298fc1c14
 core/accept/mod.prel.implicit	0	c7074d45bcdd2430	e3b0c44298fc1c14
 core/accept/mod.qual.toplevel	0	c24acc409aac3eff	e3b0c44298fc1c14
 core/accept/mod.recursive	0	84757697b7fddd3f	e3b0c44298fc1c14
+core/accept/mod.recursive_least	0	0bd71e6126b3ba0d	e3b0c44298fc1c14
 core/accept/mod.sep.sigs	0	5b17fddcfa69e54f	e3b0c44298fc1c14
 core/accept/mod.shadow.example	0	c7302a07c3f5ffc1	e3b0c44298fc1c14
 core/accept/mod.structure.braces	0	560cc54065c6983d	e3b0c44298fc1c14
@@ -1258,6 +1259,7 @@ errors/mod.exp.con.sametype	1	e3b0c44298fc1c14	3670a389ab26a99e
 errors/mod.exp.distinct	1	e3b0c44298fc1c14	84128400ba2fedbd
 errors/mod.exp.distinct.b	1	e3b0c44298fc1c14	064998b06cbb10d6
 errors/mod.exp.distinct.g	1	e3b0c44298fc1c14	ac6cbe47213f39cd
+errors/mod.exp.module.cycle	1	e3b0c44298fc1c14	66339791f74f4d3b
 errors/mod.exp.module.hidden	1	e3b0c44298fc1c14	5898b18e29a2b5fb
 errors/mod.exp.module.mod3	1	e3b0c44298fc1c14	85a8dd30dd2d643f
 errors/mod.exp.module.notimported	1	e3b0c44298fc1c14	fdd29d2e60b0bbe5
@@ -2538,6 +2540,18 @@ views/accept/mod.recursive/Main.hs/dump-ast	0	b275463a2a9316b2	e3b0c44298fc1c14
 views/accept/mod.recursive/Main.hs/print	0	c58cadf7082f9a44	e3b0c44298fc1c14
 views/accept/mod.recursive/Main.hs/print-exact	0	ffb5fe1c80cb5540	e3b0c44298fc1c14
 views/accept/mod.recursive/Main.hs/print-layout	0	698638b1b8f43824	e3b0c44298fc1c14
+views/accept/mod.recursive_least/A.hs/dump-ast	0	3140617cfa845ad1	e3b0c44298fc1c14
+views/accept/mod.recursive_least/A.hs/print	0	b4979294d7a5cbae	e3b0c44298fc1c14
+views/accept/mod.recursive_least/A.hs/print-exact	0	fa903a2b83d1091d	e3b0c44298fc1c14
+views/accept/mod.recursive_least/A.hs/print-layout	0	b63b4beb6e6b27ff	e3b0c44298fc1c14
+views/accept/mod.recursive_least/B.hs/dump-ast	0	5b82c3a276c60181	e3b0c44298fc1c14
+views/accept/mod.recursive_least/B.hs/print	0	0e291158b2dde14a	e3b0c44298fc1c14
+views/accept/mod.recursive_least/B.hs/print-exact	0	8535121763a60ca5	e3b0c44298fc1c14
+views/accept/mod.recursive_least/B.hs/print-layout	0	9c065e86b7815c95	e3b0c44298fc1c14
+views/accept/mod.recursive_least/Main.hs/dump-ast	0	60bb676fc7718648	e3b0c44298fc1c14
+views/accept/mod.recursive_least/Main.hs/print	0	c5b91bec1cc5db8d	e3b0c44298fc1c14
+views/accept/mod.recursive_least/Main.hs/print-exact	0	4fbb21a25b3fb90e	e3b0c44298fc1c14
+views/accept/mod.recursive_least/Main.hs/print-layout	0	5f1ac1715be6372b	e3b0c44298fc1c14
 views/accept/mod.sep.sigs/A.hs/dump-ast	0	8f000ca84ef9fc90	e3b0c44298fc1c14
 views/accept/mod.sep.sigs/A.hs/print	0	0cf3c9e4acb52341	e3b0c44298fc1c14
 views/accept/mod.sep.sigs/A.hs/print-exact	0	ec2578ffa9e082b7	e3b0c44298fc1c14

@@ -51,10 +51,10 @@
 
    and what a 2010 program reads of it (bin/rhc --language=haskell2010):
 
-   - hs2010/library/exports: the exports of the Prelude and the sixteen
+   - hs2010/library/exports: the exports of the Prelude and the seventeen
      modules a program may import, by `bin/rhc --dump-names` of
-     tests/hs2010/library/All2010.hs, are T10's
-     (tests/hs2010/library/exports.tsv, 650 pairs), but those a row marks
+     tests/hs2010/library/All2010.hs, are T10's and Data.String's
+     (tests/hs2010/library/exports.tsv, 652 pairs), but those a row marks
      with a later milestone's name, which are not exported yet.
    - hs2010/library/compile: All2010, which uses a name of each module,
      on Core's interpreter and on the VM, prints All2010.expected and ends
@@ -737,7 +737,7 @@ struct
   val modules2010 =
     ["Prelude", "Data.Array", "Data.Complex", "Data.Maybe", "Data.Ratio", "Control.Monad", "Data.Bits", "Data.Char",
      "Data.Int", "Data.Ix", "Data.List", "Data.Word", "Numeric", "System.Environment", "System.Exit", "System.IO",
-     "System.IO.Error"]
+     "System.IO.Error", "Data.String"]
 
   (* exports: the 2010 library's exports, by `bin/rhc --language=haskell2010
      --dump-names` of tests/hs2010/library/All2010.hs, which imports every
@@ -793,7 +793,7 @@ struct
 
   val both2010 = bothIn programs2010
 
-  (* compile: the sixteen modules compiled, All2010 on Core's interpreter
+  (* compile: the seventeen modules compiled, All2010 on Core's interpreter
      and on the VM, its status the 3 of its exitWith *)
   fun compile2010 () =
     (both2010 {interp = true, flags = []} ("compile", "All2010", 3);

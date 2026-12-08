@@ -1,8 +1,8 @@
 (* The names of rhc's programs (tests/hs/names/README.md; the haskell98
    roadmap's M12): for each fixture of tests/hs/names, a directory whose
    All.hs imports the rest, what `bin/rhc --dump-names` prints of it under
-   each mode its expected files name, `least.names`, `greatest.names` or
-   `dotted.names` (`--names=least` with `--dotted-names`); the mutants of
+   each mode its expected files name, `least.names` (the least fixpoint,
+   rhc's one) or `dotted.names` (with `--dotted-names`); the mutants of
    names and fixity, each caught by some fixture; and for each fixture of
    tests/hs/types (M13), what `bin/rhc --dump-types` says of it under each
    setting of `--cycle-default`. Each is a job of bin/rune-test that prints
@@ -16,13 +16,12 @@ struct
 
   val dir = "tests/hs/names"
 
-  val modes = ["least", "greatest", "dotted"]
+  val modes = ["least", "dotted"]
 
   fun flags mode =
     case mode of
-      "greatest" => ["--names=greatest"]
-    | "dotted" => ["--names=least", "--dotted-names"]
-    | _ => ["--names=least"]
+      "dotted" => ["--dotted-names"]
+    | _ => []
 
   (* the fixtures, and the modes each has an expected file of *)
   fun fixtures () =
@@ -115,8 +114,10 @@ struct
   type mutant = {name : string, file : string, old : string, new : string, count : int}
 
   val mutants : mutant list =
-    [{name = "greatest for least fixpoint", file = "lib/modules.sml",
-      old = "        case fixpoint of\n          Least =>", new = "        case (ignore fixpoint; Greatest) of\n          Least =>",
+    [{name = "the least fixpoint started above nothing", file = "lib/modules.sml",
+      old = "M.insert (s, #id u, M.empty)) M.empty group",
+      new = "M.insert (s, #id u, setOf (List.concat (List.map (fn (_, i) => if M.member (inGroup, i) then [] " ^
+            "else exportsOf i) (#imports u))))) M.empty group",
       count = 1},
      {name = "a hidden module importable", file = "src/library.sml",
       old = "fun isHidden m = List.exists (fn h => h = m) (#hidden (!current))", new = "fun isHidden (_ : string) = false",

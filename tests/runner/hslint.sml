@@ -51,7 +51,8 @@
      flexdict.hs (the haskell2010 roadmap's M22) the same, with the
      faults of the rules whose paths of classes of several parameters and
      of instances found by matching they reach: `dict super` and `super`,
-     and `dict inst`.
+     and `dict inst`; and reuse.hs (M21b) the same, with `dict inst` of a
+     dictionary reused whole and `dict tuple` of a default's own context.
 
    - `hs/hslint/lint-level`: the run's RUNE_LINT is 2, in make check and
      nightly, so that G2's line (HsLint, CoreLint and MidLint clean at level
@@ -272,9 +273,13 @@ struct
      instances found by matching, a superclass by its tagged selector
      (`dict super`) and the superclasses of such an instance (`super`);
      flexdict.hs, the dictionary of an instance at a head not of Haskell
-     98's shape (`dict inst`) *)
+     98's shape (`dict inst`); and M21b's reuse.hs, a dictionary reused
+     whole, GND's and DerivingVia's, held to HsLint's representation
+     (`dict inst`), and a default's dictionaries to its own context
+     (`dict tuple`) *)
   val more = [(dir ^ "/mptc.hs", dir ^ "/mptc.expected", ".mptc", ["dict super", "super"]),
-              (dir ^ "/flexdict.hs", dir ^ "/flexdict.expected", ".flexdict", ["dict inst"])]
+              (dir ^ "/flexdict.hs", dir ^ "/flexdict.expected", ".flexdict", ["dict inst"]),
+              (dir ^ "/reuse.hs", dir ^ "/reuse.expected", ".reuse", ["dict inst", "dict tuple"])]
 
   fun faultsAll () =
     let

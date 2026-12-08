@@ -294,7 +294,7 @@ struct
 
      Raises: `HsLintTypes.Refuse` at the first breach. *)
   fun compare {kinds : kind list, derived : derived list, bindings : found list, defaults : chosen list,
-               classes : string -> {numeric : bool, standard : bool} option, fault = f}
+               classes : string -> {numeric : bool, standard : bool} option, strings : string -> bool, fault = f}
               (claims : claims) =
     let
       val () = fault := f
@@ -355,8 +355,11 @@ struct
           (fn (c : default) =>
              let
                val cs = List.map classes (classesOf (#preds c))
+               (* under OverloadedStrings, IsString with the numeric classes
+                  (GHC's rule, M22c) *)
+               val string = strings (#module c) andalso List.exists (fn n => n = "IsString") (classesOf (#preds c))
              in
-               if not (List.exists (fn SOME {numeric = true, ...} => true | _ => false) cs) then
+               if not (string orelse List.exists (fn SOME {numeric = true, ...} => true | _ => false) cs) then
                  breach (here, "numeric", "a default to " ^ #choice c ^ " is claimed at " ^ #place c ^ " for " ^ #preds c ^
                                           ", which has no numeric class")
                else if not (List.all (fn SOME {standard = true, ...} => true | _ => false) cs) then
