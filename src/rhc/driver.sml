@@ -235,15 +235,18 @@ struct
      pragmas are kept where it has any, so that a header without is the
      bytes it was before the language was read (the haskell2010
      roadmap's D9) *)
-  fun headerText ({name, at, imports, pragmas} : G.header) : string =
+  fun headerText ({name, at, imports, pragmas, misplaced} : G.header) : string =
     let
       val w = Pickle.writer ()
       fun span (w, {start, stop, ...} : HsSource.span) = (Pickle.int (w, start); Pickle.int (w, stop))
+      fun item (w, i) =
+        let val (tag, {name, at}) = case i of HsHeader.Name n => ("n", n) | HsHeader.Flag n => ("f", n)
+        in Pickle.string (w, tag); Pickle.string (w, name); Pickle.int (w, at) end
     in
       Pickle.string (w, name); span (w, at);
       Pickle.list (fn (w, (m, s)) => (Pickle.string (w, m); span (w, s))) (w, imports);
-      if null pragmas then ()
-      else Pickle.list (fn (w, {name, at} : HsHeader.name) => (Pickle.string (w, name); Pickle.int (w, at))) (w, pragmas);
+      if null pragmas andalso null misplaced then ()
+      else (Pickle.list item (w, pragmas); Pickle.list Pickle.int (w, misplaced));
       Pickle.contents w
     end
 
@@ -254,10 +257,19 @@ struct
       val name = Pickle.rstring r
       val at = span r
       val imports = Pickle.rlist (fn r => let val m = Pickle.rstring r in (m, span r) end) r
-      val pragmas = if Pickle.atEnd r then []
-                    else Pickle.rlist (fn r => let val n = Pickle.rstring r in {name = n, at = Pickle.rint r} end) r
+      fun item r =
+        let
+          val tag = Pickle.rstring r
+          val n = Pickle.rstring r
+          val a = Pickle.rint r
+        in
+          if tag = "f" then HsHeader.Flag {name = n, at = a} else HsHeader.Name {name = n, at = a}
+        end
+      val (pragmas, misplaced) = if Pickle.atEnd r then ([], [])
+                                 else let val p = Pickle.rlist item r in (p, Pickle.rlist Pickle.rint r) end
     in
-      if Pickle.atEnd r then SOME {name = name, at = at, imports = imports, pragmas = pragmas} else NONE
+      if Pickle.atEnd r then SOME {name = name, at = at, imports = imports, pragmas = pragmas, misplaced = misplaced}
+      else NONE
     end
     handle Pickle.Bad _ => NONE | Subscript => NONE | Overflow => NONE
 

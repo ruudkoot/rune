@@ -1737,7 +1737,24 @@ warm compile makes are those the step names, the edited module's and no
 importer whose reads give what they gave; and the library's units are
 taken from the snapshot at every step. Two spellings of one set share a
 unit, and a feature turned on against a store made with it off is refused
-as without the store.
+as without the store. `hs/language/names` gives each of GHC 9.14.1's 148
+names of `tests/hs/language/names.tsv`, and the `No` form of each
+extension, as `-X` to `bin/rhc --dump-ast` of a module of 2010: what is
+supported or inert is taken, with its canonical name on (a supported `No`
+form's off), what is not supported is refused so, and a name of no row as
+unknown. `hs/language/resolution` compiles HsLanguage alone with
+`tests/hs/language/resolution.sml` on lib/test/unit and holds its
+resolution, GHC's replay of names over an edition's, to E13's 18 captures
+of GHC 9.4.7's `:show language` (the modifiers a command line shows against
+the edition it names, implications and a later `No` among them), and to E5's
+76 probes of resolution alone, each a file of `tests/hs/language/probes`
+whose header HsHeader reads after the probe's flags: the edition and the
+names of E13's 25 that GHC turned on. The cases
+`hint98-*` and `hint2010-*` hold D11's hints, a line after the refusal,
+naming `-X` or the edition in a module of 98. `hs/language/prints/NAME` compiles each module of
+`tests/hs/language/prints`, whose language its pragmas give, and its
+`--print` and `--print-layout`, to the same bytes, at level 2: the
+printers keep the header's pragmas (D6).
 
 ## The three oracles
 

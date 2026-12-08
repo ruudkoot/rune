@@ -20,9 +20,11 @@
 - `Unlifted` (con): [CORE](../sig/CORE.md#con-unlifted)
 - `unlit` (val): [HS_LITERATE](../sig/HS_LITERATE.md#val-unlit)
 - `unresolved` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-unresolved)
+- `Unsupported` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-unsupported)
 - `Unsupported` (exn): [CORE_TO_MID](../sig/CORE_TO_MID.md#exn-unsupported)
 - `Use` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-use)
-- `useOf` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-useof)
+- `use` (type): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#type-use)
+- `useOf` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-useof), [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-useof)
 - `uses` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-uses)
 - `UTuple` (con): [CORE](../sig/CORE.md#con-utuple)
 

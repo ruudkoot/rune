@@ -3,6 +3,8 @@ structure HsHeader :> HS_HEADER =
 struct
   type name = {name : string, at : int}
 
+  datatype item = Name of name | Flag of name
+
   (* each pragma of the header of src: the offset after its `{-#` and the
      offset of its `#-}` (or of its end, where the text ends inside it) *)
   fun pragmas (src : string) : (int * int) list =
@@ -38,31 +40,75 @@ struct
           then go (lineEnd i, acc)
           else List.rev acc
         end
+      (* where the header begins: past a byte order mark, and past a first
+         line `#!`, which a module of Haskell 2010 may have (and the lexer
+         refuses in one of 98) *)
+      val head = if byte 0 = 239 andalso byte 1 = 187 andalso byte 2 = 191 then 3 else 0
+      val start = if byte head = 35 andalso byte (head + 1) = 33 then lineEnd head else 0
     in
-      go (0, [])
+      go (start, [])
     end
 
+  fun sep c = Char.isSpace c orelse c = #","
+
   (* the words of src from a to b, each with its offset: runs of what is
-     neither white space nor a comma *)
-  fun words (src, a, b) : name list =
+     neither white space nor, where `commas`, a comma *)
+  fun words (src, a, b, commas) : name list =
     let
-      fun sep c = Char.isSpace c orelse c = #","
+      fun brk c = Char.isSpace c orelse (commas andalso c = #",")
       fun go (i, acc) =
         if i >= b then List.rev acc
-        else if sep (String.sub (src, i)) then go (i + 1, acc)
+        else if brk (String.sub (src, i)) then go (i + 1, acc)
         else
-          let fun stop j = if j < b andalso not (sep (String.sub (src, j))) then stop (j + 1) else j
+          let fun stop j = if j < b andalso not (brk (String.sub (src, j))) then stop (j + 1) else j
               val j = stop i
           in go (j, {name = String.substring (src, i, j - i), at = i} :: acc) end
     in
       go (a, [])
     end
 
-  fun languages src =
+  fun upper s = String.map Char.toUpper s
+
+  (* a pragma's words: its keyword, and the rest *)
+  fun keywordOf (src, a, b) =
+    case words (src, a, b, false) of
+      {name, at} :: _ =>
+        let val k = upper name
+        in SOME (k, at + size name) end
+    | [] => NONE
+
+  fun items src =
     List.concat
-      (List.map (fn (a, b) =>
-                   case words (src, a, b) of
-                     {name, ...} :: rest => if String.map Char.toUpper name = "LANGUAGE" then rest else []
-                   | [] => [])
+      (List.map
+         (fn (a, b) =>
+            case keywordOf (src, a, b) of
+              SOME ("LANGUAGE", c) => List.map Name (words (src, c, b, true))
+            | SOME (k, c) =>
+                if k = "OPTIONS_GHC" orelse k = "OPTIONS" then
+                  List.map (fn {name, at} =>
+                              if String.isPrefix "-X" name andalso size name > 2 then
+                                Name {name = String.extract (name, 2, NONE), at = at + 2}
+                              else if name = "-cpp" then Name {name = "CPP", at = at}
+                              else Flag {name = name, at = at})
+                    (words (src, c, b, false))
+                else []
+            | NONE => [])
          (pragmas src))
+
+  fun languages src = List.mapPartial (fn Name n => SOME n | Flag _ => NONE) (items src)
+
+  fun texts src =
+    List.mapPartial
+      (fn (a, b) =>
+         case keywordOf (src, a, b) of
+           SOME (k, _) =>
+             if k = "LANGUAGE" orelse k = "OPTIONS_GHC" orelse k = "OPTIONS" then
+               SOME (String.substring (src, a - 3, Int.min (b + 3, size src) - (a - 3)))
+             else NONE
+         | NONE => NONE)
+      (pragmas src)
+
+  fun isLanguage text =
+    String.isPrefix "{-#" text andalso
+    (case keywordOf (text, 3, size text) of SOME ("LANGUAGE", _) => true | _ => false)
 end

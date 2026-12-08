@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_LANGUAGE`](../sig/HS_LANGUAGE.md) |
 | Status | required |
-| Members | 21 |
+| Members | 29 |
 | Tests | not listed |
 | Source | [lib/language/haskell/language.sml](../../../../../lib/language/haskell/language.sml) |
 
@@ -23,26 +23,34 @@ What each means is on [`HS_LANGUAGE`](../sig/HS_LANGUAGE.md); the types are this
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`edition`](../sig/HS_LANGUAGE.md#type-edition) | `Haskell98` &#124; `Haskell2010` |
-| datatype | [`feature`](../sig/HS_LANGUAGE.md#type-feature) | `BlockArguments` &#124; `ConstrainedClassMethods` &#124; `CycleDefaultScc` &#124; `DatatypeContexts` &#124; `DeriveAnyClass` &#124; `DeriveFunctor` &#124; `DerivingStrategies` &#124; `DoAndIfThenElse` &#124; `EmptyDataDecls` &#124; `EmptyDataDeriving` &#124; `FlexibleContexts` &#124; `FlexibleInstances` &#124; `ForeignFunctionInterface` &#124; `FunctionalDependencies` &#124; `GADTSyntax` &#124; `GreatestFixpointNames` &#124; `HierarchicalModules` &#124; `ImportQualifiedPost` &#124; `LambdaCase` &#124; `MultiParamTypeClasses` &#124; `NamedFieldPuns` &#124; `NPlusKPatterns` &#124; `OverlappingInstances` &#124; `ParallelListComp` &#124; `PatternGuards` &#124; `PostfixOperators` &#124; `RelaxedPolyRec` &#124; `StandaloneDeriving` &#124; `TraditionalRecordSyntax` &#124; `TupleSections` &#124; `TypeSynonymInstances` &#124; `UndecidableInstances` |
-| datatype | [`reading`](../sig/HS_LANGUAGE.md#type-reading) | `Edition` &#124; `Steps` &#124; `Unknown` |
+| datatype | [`feature`](../sig/HS_LANGUAGE.md#type-feature) | `BlockArguments` &#124; `ConstrainedClassMethods` &#124; `CycleDefaultScc` &#124; `DatatypeContexts` &#124; `DeriveAnyClass` &#124; `DeriveFunctor` &#124; `DerivingStrategies` &#124; `DoAndIfThenElse` &#124; `EmptyDataDecls` &#124; `EmptyDataDeriving` &#124; `FlexibleContexts` &#124; `FlexibleInstances` &#124; `ForeignFunctionInterface` &#124; `FunctionalDependencies` &#124; `GADTSyntax` &#124; `GreatestFixpointNames` &#124; `HierarchicalModules` &#124; `ImportQualifiedPost` &#124; `LambdaCase` &#124; `MultiParamTypeClasses` &#124; `NamedFieldPuns` &#124; `NPlusKPatterns` &#124; `OverlappingInstances` &#124; `ParallelListComp` &#124; `PatternGuards` &#124; `PostfixOperators` &#124; `RelaxedPolyRec` &#124; `ShebangLine` &#124; `StandaloneDeriving` &#124; `TraditionalRecordSyntax` &#124; `TupleSections` &#124; `TypeSynonymInstances` &#124; `UndecidableInstances` |
+| datatype | [`reading`](../sig/HS_LANGUAGE.md#type-reading) | `Edition` &#124; `Steps` &#124; `Marker` &#124; `NotSupported` &#124; `Unknown` |
 | type | [`setting`](../sig/HS_LANGUAGE.md#type-setting) | `{edition : edition, steps : step list}` |
-| datatype | [`step`](../sig/HS_LANGUAGE.md#type-step) | `On` &#124; `Off` |
+| datatype | [`step`](../sig/HS_LANGUAGE.md#type-step) | `On` &#124; `Off` &#124; `Written` |
 | type | [`t`](../sig/HS_LANGUAGE.md#type-t) | *a type of its own* |
+| datatype | [`use`](../sig/HS_LANGUAGE.md#type-use) | `Supported` &#124; `Inert` &#124; `Unsupported` |
+| datatype | [`wants`](../sig/HS_LANGUAGE.md#type-wants) | `One` &#124; `AnyOf` &#124; `AllOf` |
 | exception | [`Refused`](../sig/HS_LANGUAGE.md#exn-refused) | `of int * string` |
 | val | [`canonical`](../sig/HS_LANGUAGE.md#val-canonical) | `t -> string` |
+| val | [`deprecation`](../sig/HS_LANGUAGE.md#val-deprecation) | `string -> string option` |
 | val | [`edition`](../sig/HS_LANGUAGE.md#val-edition) | `t -> edition` |
 | val | [`editionName`](../sig/HS_LANGUAGE.md#val-editionname) | `edition -> string` |
 | val | [`featureName`](../sig/HS_LANGUAGE.md#val-featurename) | `feature -> string` |
 | val | [`features`](../sig/HS_LANGUAGE.md#val-features) | `t -> feature list` |
 | val | [`has`](../sig/HS_LANGUAGE.md#val-has) | `t * feature -> bool` |
+| val | [`hint`](../sig/HS_LANGUAGE.md#val-hint) | `t * wants -> string` |
 | val | [`key`](../sig/HS_LANGUAGE.md#val-key) | `t -> string` |
+| val | [`names`](../sig/HS_LANGUAGE.md#val-names) | `t -> string list` |
 | val | [`ofEdition`](../sig/HS_LANGUAGE.md#val-ofedition) | `edition -> t` |
-| val | [`ofHeader`](../sig/HS_LANGUAGE.md#val-ofheader) | `setting * {at : int, name : string} list -> t` |
+| val | [`ofHeader`](../sig/HS_LANGUAGE.md#val-ofheader) | `setting * {at : int, name : string} list -> {language : t, warnings : (int * string) list}` |
 | val | [`ofSetting`](../sig/HS_LANGUAGE.md#val-ofsetting) | `setting -> t` |
 | val | [`read`](../sig/HS_LANGUAGE.md#val-read) | `string -> reading` |
+| val | [`refusal`](../sig/HS_LANGUAGE.md#val-refusal) | `string * string -> string option` |
+| val | [`replay`](../sig/HS_LANGUAGE.md#val-replay) | `string list * string list -> string list` |
 | val | [`resolve`](../sig/HS_LANGUAGE.md#val-resolve) | `edition * step list -> t` |
 | val | [`same`](../sig/HS_LANGUAGE.md#val-same) | `t * t -> bool` |
 | val | [`settingKey`](../sig/HS_LANGUAGE.md#val-settingkey) | `setting -> string` |
+| val | [`useOf`](../sig/HS_LANGUAGE.md#val-useof) | `string -> use option` |
 
 ---
 

@@ -1,3 +1,4 @@
 Main.hs:12:1: error: the instance's context `Pretty (Maybe a)` is no smaller than its head, so solving it may not end (GHC's Paterson conditions), which UndecidableInstances lifts
+hint: `UndecidableInstances` would allow it: {-# LANGUAGE UndecidableInstances #-} or -XUndecidableInstances
 Main.hs:17:13: error: no instance of `Pretty` for `[Int]`, which `pretty` needs in `main`
 status 1

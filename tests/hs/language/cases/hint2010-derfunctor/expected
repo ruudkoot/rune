@@ -1,0 +1,3 @@
+Main.hs:2:25: error: the class `Functor` cannot be derived: only Eq, Ord, Enum, Bounded, Show, Read and Ix can (10)
+hint: `DeriveFunctor` would allow it: {-# LANGUAGE DeriveFunctor #-} or -XDeriveFunctor
+status 1

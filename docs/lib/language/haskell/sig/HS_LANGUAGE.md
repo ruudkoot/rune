@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 21 of 21 entries documented |
+| Documentation | 29 of 29 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/language\_sig.sml](../../../../../lib/language/haskell/language_sig.sml) |
 
@@ -22,31 +22,36 @@ structure HsLanguage :> HS_LANGUAGE
 | [`HsLanguage`](../str/HsLanguage.md) |  | [lib/language/haskell/language.sml](../../../../../lib/language/haskell/language.sml) |
 
 The language a module of Haskell is read and checked under (the
-haskell2010 roadmap's D4, D5, D8 and D10): an edition, the Report of
-Haskell 98 or of Haskell 2010, and the set of rhc's features the module
-has, resolved once from the command line and the module's header, as GHC
-resolves them. The edition is a base, the last named winning; a step
-turns a feature on or off, and the steps are replayed over the edition's
-own set in the order they are written, the command line's first, then
-the header's. Every stage asks a module's language whether it has a
-feature ([`has`](#val-has)), the lexer and the parser of the file they read, the
-checker and HsLint of the module a binding belongs to; never a setting
-of the run. A unit's key holds each member's set in its canonical form,
-without the edition ([`key`](#val-key)), Haskell 98's own set as nothing, so that two
-spellings of one set are one key and a store of Haskell 98's keeps its
-keys.
+haskell2010 roadmap's D4, D5, D7, D8 and D10): an edition, the Report of
+Haskell 98 or of Haskell 2010, and the set of names it has, GHC 9.14.1's
+LANGUAGE names that rhc's table knows, resolved once from the command line
+and the module's header, as GHC resolves them. The edition is a base, the
+last named winning; a step turns a name on or off, at once with what GHC
+says the name implies, and the steps are replayed over the edition's own
+names in the order they are written, the command line's first, then the
+header's. rhc's features are the names it implements, and rhc's own
+options, which no pragma can name.
 
-A name a command line or a LANGUAGE pragma writes is read by [`read`](#val-read): an
-edition, a feature or its `No` form, or a name rhc does not know. In a
-module whose edition is Haskell 98 the header's names other than the
-editions are not read at all ([`ofHeader`](#val-ofheader), the roadmap's D6), as the 98
-Report asks of a pragma an implementation does not handle; the command
-line's steps apply to every module of the program alike. The library is
-read under its own language, whatever the program's.
+Every stage asks a module's language whether it has a feature ([`has`](#val-has)),
+the lexer and the parser of the file they read, the checker and HsLint of
+the module a binding belongs to; never a setting of the run. A unit's key
+holds each member's features in a canonical form, without the edition
+([`key`](#val-key)), Haskell 98's own as nothing, so that two spellings of one set
+are one key and a store of Haskell 98's keeps its keys.
+
+A name a command line or a pragma writes is read by [`read`](#val-read) against the
+closed table: an edition, a name of the table or its `No` form, which rhc
+supports, accepts as inert or does not support, Safe Haskell's markers, or
+a name rhc does not know. In a module whose edition is Haskell 98 the
+header's names other than the editions are not read at all ([`ofHeader`](#val-ofheader),
+D6), as the 98 Report asks of a pragma an implementation does not handle;
+the command line's steps apply to every module of the program alike. The
+library is read under its own language, whatever the program's.
 
 ## Contents
 
 [Names](#names) &middot;
+[Hints (D11)](#hints-d11) &middot;
 [A module's language](#a-modules-language)
 
 ## Interface
@@ -85,6 +90,7 @@ sig
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-postfixoperators">PostfixOperators</a>
     | <a href="#con-relaxedpolyrec">RelaxedPolyRec</a>
+    | <a href="#con-shebangline">ShebangLine</a>
     | <a href="#con-standalonederiving">StandaloneDeriving</a>
     | <a href="#con-traditionalrecordsyntax">TraditionalRecordSyntax</a>
     | <a href="#con-tuplesections">TupleSections</a>
@@ -93,27 +99,44 @@ sig
   datatype <a href="#type-step">step</a> =
       <a href="#con-on">On</a> of feature
     | <a href="#con-off">Off</a> of feature
+    | <a href="#con-written">Written</a> of bool * string
   type <a href="#type-t">t</a>
   val <a href="#val-ofedition">ofEdition</a> : edition -&gt; t
   val <a href="#val-resolve">resolve</a> : edition * step list -&gt; t
   val <a href="#val-edition">edition</a> : t -&gt; edition
   val <a href="#val-features">features</a> : t -&gt; feature list
+  val <a href="#val-names">names</a> : t -&gt; string list
   val <a href="#val-has">has</a> : t * feature -&gt; bool
   val <a href="#val-same">same</a> : t * t -&gt; bool
   val <a href="#val-canonical">canonical</a> : t -&gt; string
   val <a href="#val-key">key</a> : t -&gt; string
   val <a href="#val-editionname">editionName</a> : edition -&gt; string
   val <a href="#val-featurename">featureName</a> : feature -&gt; string
+  datatype <a href="#type-use">use</a> =
+      <a href="#con-supported">Supported</a>
+    | <a href="#con-inert">Inert</a>
+    | <a href="#con-unsupported">Unsupported</a>
+  val <a href="#val-useof">useOf</a> : string -&gt; use option
   datatype <a href="#type-reading">reading</a> =
       <a href="#con-edition">Edition</a> of edition
     | <a href="#con-steps">Steps</a> of step list
-    | <a href="#con-unknown">Unknown</a>
+    | <a href="#con-marker">Marker</a> of string
+    | <a href="#con-notsupported">NotSupported</a> of string * string
+    | <a href="#con-unknown">Unknown</a> of string list
   val <a href="#val-read">read</a> : string -&gt; reading
+  val <a href="#val-replay">replay</a> : string list * string list -&gt; string list
+  val <a href="#val-deprecation">deprecation</a> : string -&gt; string option
+  val <a href="#val-refusal">refusal</a> : string * string -&gt; string option
+  datatype <a href="#type-wants">wants</a> =
+      <a href="#con-one">One</a> of string
+    | <a href="#con-anyof">AnyOf</a> of string list
+    | <a href="#con-allof">AllOf</a> of string list
+  val <a href="#val-hint">hint</a> : t * wants -&gt; string
   type <a href="#type-setting">setting</a> = {<a href="#fld-setting.edition">edition</a> : edition, <a href="#fld-setting.steps">steps</a> : step list}
   val <a href="#val-ofsetting">ofSetting</a> : setting -&gt; t
   val <a href="#val-settingkey">settingKey</a> : setting -&gt; string
   exception <a href="#exn-refused">Refused</a> of int * string
-  val <a href="#val-ofheader">ofHeader</a> : setting * {<a href="#fld-ofheader.name">name</a> : string, <a href="#fld-ofheader.at">at</a> : int} list -&gt; t
+  val <a href="#val-ofheader">ofHeader</a> : setting * {<a href="#fld-ofheader.name">name</a> : string, <a href="#fld-ofheader.at">at</a> : int} list -&gt; {language : t, warnings : (int * string) list}
 end
 </pre>
 
@@ -163,6 +186,7 @@ datatype feature =
   | PatternGuards
   | PostfixOperators
   | RelaxedPolyRec
+  | ShebangLine
   | StandaloneDeriving
   | TraditionalRecordSyntax
   | TupleSections
@@ -212,6 +236,7 @@ FlexibleInstances TypeSynonymInstances, as GHC's implications do.
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |
 | <a name="con-relaxedpolyrec"></a>`RelaxedPolyRec` |  | a signature cuts a dependency between bindings (2010's 4.5.1) |
+| <a name="con-shebangline"></a>`ShebangLine` |  | a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not |
 | <a name="con-standalonederiving"></a>`StandaloneDeriving` |  | `deriving instance cx => C t`, a derived instance apart from its type |
 | <a name="con-traditionalrecordsyntax"></a>`TraditionalRecordSyntax` |  | records' syntax (2010's 3.15, 4.2.1); its No form refuses it |
 | <a name="con-tuplesections"></a>`TupleSections` |  | `(, e)` and `(e1, , e3)`, a tuple with components missing as a function |
@@ -224,14 +249,20 @@ FlexibleInstances TypeSynonymInstances, as GHC's implications do.
 datatype step =
     On of feature
   | Off of feature
+  | Written of bool * string
 ```
 
-A step of a setting: a feature turned on, or off.
+A step of a setting.
+
+`On f` and `Off f` turn a feature of rhc's own options on or off;
+`Written (on, n)` is the name `n` of the table, canonical, as its form
+was written, its implications after it where it is turned on.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-on"></a>`On` | `feature` |  |
 | <a name="con-off"></a>`Off` | `feature` |  |
+| <a name="con-written"></a>`Written` | `bool * string` |  |
 
 ### <a name="type-t"></a>`t`
 
@@ -239,7 +270,7 @@ A step of a setting: a feature turned on, or off.
 type t
 ```
 
-A language resolved: its edition and its set of features.
+A language resolved: its edition and its set of names.
 
 ### <a name="val-ofedition"></a>`ofEdition`
 
@@ -256,10 +287,10 @@ val resolve : edition * step list -> t
 ```
 
 `resolve (e, steps)` is the language of the edition `e` with `steps`
-replayed over its own set, the first first.
+replayed over its own names, the first first.
 
-A feature a step turns on is in it, one it turns off is not, whatever
-the steps before.
+A name a step turns on is in it, with what it implies, one it turns
+off is not, whatever the steps before.
 
 ### <a name="val-edition"></a>`edition`
 
@@ -275,7 +306,18 @@ val edition : t -> edition
 val features : t -> feature list
 ```
 
-`features t` is the set of `t`, in canonical order.
+`features t` is the features of `t`, in canonical order.
+
+### <a name="val-names"></a>`names`
+
+```sml
+val names : t -> string list
+```
+
+`names t` is the names of `t`, sorted.
+
+Its features' are among them, and those of the table rhc accepts or
+does not support that an implication turned on, which no stage reads.
 
 ### <a name="val-has"></a>`has`
 
@@ -291,8 +333,8 @@ val has : t * feature -> bool
 val same : t * t -> bool
 ```
 
-`same (a, b)` is whether `a` and `b` have one set, whatever their
-editions.
+`same (a, b)` is whether `a` and `b` have one set of features,
+whatever their editions.
 
 ### <a name="val-canonical"></a>`canonical`
 
@@ -300,8 +342,8 @@ editions.
 val canonical : t -> string
 ```
 
-`canonical t` is the set of `t` as text: its features' names in order
-of their names, joined by commas, without the edition.
+`canonical t` is the features of `t` as text: their names in order of
+their names, joined by commas, without the edition.
 
 ### <a name="val-key"></a>`key`
 
@@ -311,8 +353,8 @@ val key : t -> string
 
 `key t` is what a unit's key holds of a member under `t`.
 
-It is nothing where `t`'s set is Haskell 98's own, and its canonical
-form in braces otherwise, the empty set's among them.
+It is nothing where `t`'s features are Haskell 98's own, and its
+canonical form in braces otherwise, the empty set's among them.
 
 ### <a name="val-editionname"></a>`editionName`
 
@@ -334,22 +376,55 @@ sets it.
 
 ## Names
 
+### <a name="type-use"></a>`use`
+
+```sml
+datatype use =
+    Supported
+  | Inert
+  | Unsupported
+```
+
+What rhc makes of a form of a name of the table (D7).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-supported"></a>`Supported` |  | rhc implements it |
+| <a name="con-inert"></a>`Inert` |  | accepted, setting nothing of its own; what it implies is a step all the same |
+| <a name="con-unsupported"></a>`Unsupported` |  | known, and not implemented by rhc: an error |
+
+### <a name="val-useof"></a>`useOf`
+
+```sml
+val useOf : string -> use option
+```
+
+`useOf name` is what rhc makes of `name` as written, a name of the
+table or its `No` form.
+
+It is NONE for an edition, a mode of Safe Haskell, or a name the table
+does not have.
+
 ### <a name="type-reading"></a>`reading`
 
 ```sml
 datatype reading =
     Edition of edition
   | Steps of step list
-  | Unknown
+  | Marker of string
+  | NotSupported of string * string
+  | Unknown of string list
 ```
 
-What a name of a pragma or of `-X` on the command line means.
+What a name written on the command line or in a pragma means.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-edition"></a>`Edition` | `edition` | an edition, which replaces the edition |
-| <a name="con-steps"></a>`Steps` | `step list` | a feature's name or its `No` form: steps, in order |
-| <a name="con-unknown"></a>`Unknown` |  | no name rhc knows |
+| <a name="con-edition"></a>`Edition` | `edition` | an edition rhc reads by, which replaces the edition |
+| <a name="con-steps"></a>`Steps` | `step list` | a name of the table or its `No` form that rhc accepts |
+| <a name="con-marker"></a>`Marker` | `string` | Trustworthy or Unsafe, Safe Haskell's markers, which nothing reads |
+| <a name="con-notsupported"></a>`NotSupported` | `string * string` | a name rhc knows and does not support: what it is, and why not |
+| <a name="con-unknown"></a>`Unknown` | `string list` | a name rhc does not know, and the nearest it does |
 
 ### <a name="val-read"></a>`read`
 
@@ -359,6 +434,82 @@ val read : string -> reading
 
 `read name` is what `name` means, as it is written: names are
 case-sensitive.
+
+### <a name="val-replay"></a>`replay`
+
+```sml
+val replay : string list * string list -> string list
+```
+
+`replay (base, written)` is GHC's resolution of the names `written`,
+in order, over the names `base`, whatever rhc makes of them.
+
+A name or its `No` form is its canonical name turned on, at once with
+what it implies, or off, what it implied staying; an edition, a mode of
+Safe Haskell or a name rhc does not know is no step. It is what
+[`resolve`](#val-resolve) does over an edition's own names, and what E13's model of GHC
+does, which hs/language/resolution holds to GHC's answers.
+
+### <a name="val-deprecation"></a>`deprecation`
+
+```sml
+val deprecation : string -> string option
+```
+
+`deprecation name` is the warning GHC gives where `name` is written,
+where GHC deprecates its form.
+
+### <a name="val-refusal"></a>`refusal`
+
+```sml
+val refusal : string * string -> string option
+```
+
+`refusal (name, place)` is the message of an error at `name`, which
+[`read`](#val-read) reads as not supported or unknown, written in `place`.
+
+`place` says where it was written: the module's header, `-X`. It is
+NONE where [`read`](#val-read) reads the name otherwise.
+
+## Hints (D11)
+
+### <a name="type-wants"></a>`wants`
+
+```sml
+datatype wants =
+    One of string
+  | AnyOf of string list
+  | AllOf of string list
+```
+
+What would allow a construct a module's language refuses, in GHC's
+three shapes: a name, any of several, all of several.
+
+A name is the table's, or HierarchicalModules, which `--dotted-names`
+and Haskell 2010 give.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-one"></a>`One` | `string` |  |
+| <a name="con-anyof"></a>`AnyOf` | `string list` |  |
+| <a name="con-allof"></a>`AllOf` | `string list` |  |
+
+### <a name="val-hint"></a>`hint`
+
+```sml
+val hint : t * wants -> string
+```
+
+`hint (t, wants)` is the line a refusal adds for a construct that
+`wants` would allow, in a module of `t`, which a diagnostic gives after
+its first line.
+
+It names each name, says which rhc does not support, and how to turn
+the rest on: in a module of Haskell 98 by `-X` on the command line, or
+the edition where Haskell 2010 has them, never by a pragma, which such a
+module's header does not read (D6); in any other by a LANGUAGE pragma
+or `-X`. A hint is given only where rhc refuses already, so that it
+changes nothing rhc accepts.
 
 ## A module's language
 
@@ -410,20 +561,22 @@ why.
 ### <a name="val-ofheader"></a>`ofHeader`
 
 ```sml
-val ofHeader : setting * {name : string, at : int} list -> t
+val ofHeader : setting * {name : string, at : int} list -> {language : t, warnings : (int * string) list}
 ```
 
 `ofHeader (s, names)` is the language of a module under the setting
-`s` whose header's LANGUAGE pragmas write `names`.
+`s` whose header's pragmas write `names`, and their warnings.
 
 Each name is given with its offset in the module's text, in order. The
 edition is the last the header names, else `s`'s. Where it is Haskell
-98, the header's other names are dropped unread; else each is read, its
-steps after `s`'s.
+98, the header's other names are dropped unread, but an edition rhc does
+not support, and there is no warning; else each is read, its steps
+after `s`'s, and a deprecated name is warned of at its offset.
 
-**Raises** [`Refused`](#exn-refused) for a name rhc does not know, in a module whose
-edition is not Haskell 98, with the name's offset and why (12.3: a
-request rhc cannot honour fails).
+**Raises** [`Refused`](#exn-refused) at an edition rhc does not support; and in a module
+whose edition is not Haskell 98, at a name rhc does not know or does not
+support, or at a second mode of Safe Haskell unlike the first; with the
+name's offset and why (12.3: a request rhc cannot honour fails).
 
 | Field | Type | Description |
 | --- | --- | --- |
