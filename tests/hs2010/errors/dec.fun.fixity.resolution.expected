@@ -1,0 +1,1 @@
+by precedence this left-hand side does not define `##` (infix 6): `:` (infixr 5) in an operand binds more loosely; put the operand in parentheses

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_MODULES`](../sig/HS_MODULES.md) |
 | Status | required |
-| Members | 14 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/language/haskell/modules.sml](../../../../../lib/language/haskell/modules.sml) |
 
@@ -24,7 +24,6 @@ What each means is on [`HS_MODULES`](../sig/HS_MODULES.md); the types are this s
 | --- | --- | --- |
 | type | [`def`](../sig/HS_MODULES.md#type-def) | `{arity : int, entity : entity, parent : entity option, sort : sort, span : {file : string, start : int, stop : int}}` |
 | type | [`entity`](../sig/HS_MODULES.md#type-entity) | `{home : string, name : string, space : space}` |
-| datatype | [`fixpoint`](../sig/HS_MODULES.md#type-fixpoint) | `Least` &#124; `Greatest` |
 | type | [`scope`](../sig/HS_MODULES.md#type-scope) | `entity list HsStringMap.map` |
 | type | [`solved`](../sig/HS_MODULES.md#type-solved) | `{errors : ({file : string, start : int, stop : int} * string) list, exports : scope, scopes : scope HsStringMap.map}` |
 | datatype | [`sort`](../sig/HS_MODULES.md#type-sort) | `Var` &#124; `Con` &#124; `Field` &#124; `Method` &#124; `TyCon` &#124; `Synonym` &#124; `Class` |
@@ -35,7 +34,7 @@ What each means is on [`HS_MODULES`](../sig/HS_MODULES.md); the types are this s
 | val | [`lookup`](../sig/HS_MODULES.md#val-lookup) | `scope * space * string * string -> entity list` |
 | val | [`moduleName`](../sig/HS_MODULES.md#val-modulename) | `string -> string` |
 | val | [`scopeKey`](../sig/HS_MODULES.md#val-scopekey) | `space * string * string -> string` |
-| val | [`solve`](../sig/HS_MODULES.md#val-solve) | `{defOf : string -> def option, exportsOf : string -> entity list, fixpoint : fixpoint, group : unit_ list, universe : unit -> entity list} -> solved` |
+| val | [`solve`](../sig/HS_MODULES.md#val-solve) | `{defOf : string -> def option, exportsOf : string -> entity list, group : unit_ list} -> solved` |
 
 ---
 

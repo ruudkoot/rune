@@ -1188,7 +1188,8 @@ Asking a usage names the unit's modules, its own scopes, and an entry is
 judged in up to two cheaper ways first, which stand exactly where asking
 every usage stands (issue 37). B: an entry's head keeps a digest of the
 units before it in its compile, each one's name, key and entry's sum
-(`RhcStore.priorOf`, with the fixpoint of a cycle's exports), and where the
+(`RhcStore.priorOf`, seeded with the text `names least`, the setting of
+names while rhc had `--names`), and where the
 units before it now are those entries, every usage gives what it gave,
 and the entry stands asking none; after a unit made by this compile, which
 has no entry yet, or another, it is asked. A: a module's scope is a
@@ -1200,8 +1201,7 @@ every name a usage asked stands for the entities it stood for, and only
 their fingerprints are asked, of the units before, with nothing of the
 unit read or named; where one moved, the unit is named and its usages
 asked. The scope's usages are not the entry's own: one moved refuses
-nothing. Under `--names=greatest`, which starts a cycle's exports from
-every entity of the program, A is not taken. `RHC_HIT=asked` judges each
+nothing. `RHC_HIT=asked` judges each
 entry by asking every usage, keeping the same entries: the holes' cases and
 `hs/units/configs` hold each hit of A and B to where it asks one.
 The graph is read by its modules' headers (`RhcGraph.scan`): a module's

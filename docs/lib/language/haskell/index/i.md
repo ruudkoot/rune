@@ -18,6 +18,7 @@
 - `Inert` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-inert)
 - `infer` (val): [HS_KINDS](../sig/HS_KINDS.md#val-infer), [HS_LINT](../sig/HS_LINT.md#val-infer)
 - `inferKinds` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-inferkinds)
+- `inferKindsOf` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-inferkindsof)
 - `INFIX` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-infix)
 - `Infix` (con): [HS_AST](../sig/HS_AST.md#con-infix)
 - `INFIXL` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-infixl)

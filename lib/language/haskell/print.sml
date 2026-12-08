@@ -332,14 +332,32 @@ struct
     | strategy (SOME A.Stock) = tk ("stock", Word)
     | strategy (SOME A.Anyclass) = tk ("anyclass", Word)
     | strategy (SOME A.Newtype) = kw "newtype"
+    | strategy (SOME (A.Via t)) = (tk ("via", Word); ty t)
 
+  (* a clause's `via t` follows its classes; another strategy precedes them *)
   and deriving ds =
     List.app (fn A.Deriv (a, st, paren, cs) =>
                 node a (fn () =>
-                  (kw "deriving"; strategy st;
-                   if paren then (tk ("(", Open); commas plain cs; tk (")", Close)) else commas plain cs))) ds
+                  (kw "deriving";
+                   (case st of SOME (A.Via _) => () | _ => strategy st);
+                   if paren then (tk ("(", Open); commas derived cs; tk (")", Close)) else commas derived cs;
+                   (case st of SOME (A.Via _) => strategy st | _ => ())))) ds
 
-  and simple (c, vs) = (plain c; List.app plain vs)
+  (* a clause's class, with the types it is given before the data type *)
+  and derived (c, us) = (plain c; List.app ty us)
+
+  and simple (c, vs) = (plain c; List.app binder vs)
+
+  (* a binder of a declaration's head: bare, or `(a :: k)` (KindSignatures) *)
+  and binder (A.Bare v) = plain v
+    | binder (A.Kinded (a, v, k)) = node a (fn () => (tk ("(", Open); plain v; kw "::"; kind k; tk (")", Close)))
+
+  and kind (A.K (a, x)) =
+    node a (fn () =>
+      case x of
+        A.KStar => kw "*"
+      | A.KFun (k1, k2) => (kind k1; kw "->"; kind k2)
+      | A.KParen k => (tk ("(", Open); kind k; tk (")", Close)))
 
   and body what NONE = ()
     | body what (SOME ds) = (kw "where"; block (ds, decl))
@@ -348,6 +366,7 @@ struct
     node a (fn () =>
       case x of
         A.DSig (vs, c, t) => (commas var vs; kw "::"; context c; ty t)
+      | A.DDefaultSig (vs, c, t) => (kw "default"; commas var vs; kw "::"; context c; ty t)
       | A.DFixity (f, p, ops) =>
           (kw (case f of A.Infix => "infix" | A.Infixl => "infixl" | A.Infixr => "infixr");
            (case p of SOME n => lit n | NONE => ());
@@ -362,7 +381,7 @@ struct
       | A.DNewtype (cx, c, vs, k, d) =>
           (kw "newtype"; context cx; simple (c, vs); kw "="; constr k; deriving d)
       | A.DClass (cx, c, (vs, fds), b) =>
-          (kw "class"; context cx; plain c; List.app plain vs;
+          (kw "class"; context cx; plain c; List.app binder vs;
            (case fds of
               [] => ()
             | _ => (kw "|"; commas (fn A.FunDep (l, r) => (List.app plain l; kw "->"; List.app plain r)) fds));
@@ -377,7 +396,7 @@ struct
             | SOME A.Incoherent => kw "{-# INCOHERENT #-}"
             | NONE => ());
            context cx; plain c; List.app ty ts; body "instance" b)
-      | A.DDeriving (st, cx, c, t) => (kw "deriving"; strategy st; kw "instance"; context cx; plain c; ty t)
+      | A.DDeriving (st, cx, c, us, t) => (kw "deriving"; strategy st; kw "instance"; context cx; plain c; List.app ty us; ty t)
       | A.DDefault ts => (kw "default"; tk ("(", Open); commas ty ts; tk (")", Close))
       | A.DForeign {export, callconv, safety, entity, var = v, ty = t} =>
           (kw "foreign"; kw (if export then "export" else "import"); plain callconv; Option.app plain safety;

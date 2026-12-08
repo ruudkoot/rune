@@ -309,8 +309,8 @@ struct
 
   fun deriving () =
     if chance (2, 3) then []
-    else if chance (1, 3) then [A.Deriv (noAnn, NONE, false, [plainName (pick classes)])]
-    else [A.Deriv (noAnn, NONE, true, several (0, 3, fn () => plainName (pick classes)))]
+    else if chance (1, 3) then [A.Deriv (noAnn, NONE, false, [(plainName (pick classes), [])])]
+    else [A.Deriv (noAnn, NONE, true, several (0, 3, fn () => (plainName (pick classes), [])))]
 
   fun tyvars () = several (0, 2, tyvar)
 
@@ -325,7 +325,7 @@ struct
            (1, fn () => T (A.TTuple [T (A.TVar (plainName "a")), T (A.TVar (plainName "b"))]))]
 
   fun classDecl d =
-    D (A.DClass (context true, plainName "C", ([tyvar ()], []),
+    D (A.DClass (context true, plainName "C", ([A.Bare (tyvar ())], []),
                  if chance (1, 3) then NONE
                  else SOME (several (0, 3, fn () =>
                    oneOf [(2, sigDecl), (1, fixityDecl),
@@ -341,10 +341,10 @@ struct
 
   fun topdecl d =
     oneOf [(6, fn () => decl d),
-           (1, fn () => D (A.DType (plainName (pick tyCons), tyvars (), ty 3))),
-           (2, fn () => D (A.DData (context false, plainName (pick tyCons), tyvars (), several (1, 3, fn () => constr d),
+           (1, fn () => D (A.DType (plainName (pick tyCons), List.map A.Bare (tyvars ()), ty 3))),
+           (2, fn () => D (A.DData (context false, plainName (pick tyCons), List.map A.Bare (tyvars ()), several (1, 3, fn () => constr d),
                                     deriving ()))),
-           (1, fn () => D (A.DNewtype (context false, plainName "N", tyvars (),
+           (1, fn () => D (A.DNewtype (context false, plainName "N", List.map A.Bare (tyvars ()),
                                        if chance (1, 2) then A.C (noAnn, A.CPlain (plainName "N", [(false, atype 1)]))
                                        else A.C (noAnn, A.CRec (plainName "N", [A.Field (noAnn, [var ()], false, ty 2)])),
                                        deriving ()))),

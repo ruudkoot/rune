@@ -1,0 +1,2 @@
+./Old.hs:4:1: error: no module `Monad` in this program's library, Haskell 2010's (--language=haskell2010): `Monad` is Haskell 98's, and this module's edition, Haskell98, sets its rules and never its library
+status 1

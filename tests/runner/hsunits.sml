@@ -911,22 +911,18 @@ struct
     end
 
   (* a store shared by compiles of one program at other levels of the
-     lint, optimisations and fixpoints of a cycle's exports, each through
-     one store and a twin of it whose hits are judged by every usage asked
-     (RHC_HIT=asked): each unit and the link taken or made alike, and the
-     program the build without a store's (build-cache-issues.md, issue
-     37's B: a digest of the units before is no hit at a level its entry
-     was not checked at) *)
+     lint and optimisations, each through one store and a twin of it
+     whose hits are judged by every usage asked (RHC_HIT=asked): each unit
+     and the link taken or made alike, and the program the build without a
+     store's (build-cache-issues.md, issue 37's B: a digest of the units
+     before is no hit at a level its entry was not checked at) *)
   fun configs () =
     let
       fun no why = say ("FAIL hs.units.configs: " ^ why ^ "\n")
       val d = out ^ "/configs"
       fun f x = d ^ "/" ^ x
       val () = (rmTree d; mkdirs d)
-      (* a cycle whose exports name each other's entities: a cycle that
-         exports itself by `module M` exports, at the greatest fixpoint,
-         every entity of the program, the library's two of some names
-         among them, and is refused (5.2) *)
+      (* a cycle whose exports name each other's entities *)
       val () = write (f "A.hs", "module A (a, b) where\n\nimport B\n\na :: Int\na = 1\n")
       val () = write (f "B.hs", "module B (b) where\n\nimport A\n\nb :: Int\nb = a + 1\n")
       val () = write (f "C.hs", "module C (c) where\n\nimport A\n\nc :: Int\nc = a + b\n")
@@ -941,8 +937,7 @@ struct
                                  | "rhc:" :: "link:" :: what :: _ => SOME ("link " ^ wordOf what)
                                  | _ => NONE)
           (lines (read (f (log ^ ".log"))))
-      val settings = [["--lint=0"], ["--lint=2"], ["--lint=0"], ["--lint=2", "-O2"], ["-O2"], ["--names=greatest"],
-                      ["--names=least"], ["--names=greatest", "--lint=2"], ["--lint=0"]]
+      val settings = [["--lint=0"], ["--lint=2"], ["--lint=0"], ["--lint=2", "-O2"], ["-O2"], ["--lint=0"]]
       fun one (i, opts) =
         let
           val n = Int.toString i

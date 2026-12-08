@@ -118,6 +118,12 @@ sig
      says; `known` gives the kinds of the other variables. *)
   val inferKinds : string list * (string -> Core.kind option) * Core.ty list -> (string * Core.kind) list
 
+  (* `inferKindsOf (vars, known, tys)` is `inferKinds`, with a kind given
+     where a variable has one: a parameter's kind signature
+     (KindSignatures). *)
+  val inferKindsOf : (string * Core.kind option) list * (string -> Core.kind option) * Core.ty list
+                     -> (string * Core.kind) list
+
   (* `instantiate (t, tys)` is `t` without its first foralls, their
      variables replaced by `tys`, in order. *)
   val instantiate : Core.ty * Core.ty list -> Core.ty

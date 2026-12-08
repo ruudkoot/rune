@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_DS_ENV`](../sig/HS_DS_ENV.md) |
 | Status | required |
-| Members | 60 |
+| Members | 62 |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_env.sml](../../../../../lib/language/haskell/desugar_env.sml) |
 
@@ -43,6 +43,7 @@ What each means is on [`HS_DS_ENV`](../sig/HS_DS_ENV.md); the types are this str
 | val | [`empty`](../sig/HS_DS_ENV.md#val-empty) | `env` |
 | val | [`fieldsOf`](../sig/HS_DS_ENV.md#val-fieldsof) | `string -> string list` |
 | val | [`forget`](../sig/HS_DS_ENV.md#val-forget) | `unit -> unit` |
+| val | [`fromStringLit`](../sig/HS_DS_ENV.md#val-fromstringlit) | `env -> int list * HsTypes.ty * HsEvidence.dict -> Core.exp * Core.ty` |
 | val | [`genScheme`](../sig/HS_DS_ENV.md#val-genscheme) | `{ctx : {cls : string, tys : HsTypes.ty list} list, ty : HsTypes.ty, vars : int} -> Core.ty` |
 | val | [`global`](../sig/HS_DS_ENV.md#val-global) | `string -> Core.exp * Core.ty` |
 | val | [`haskellForm`](../sig/HS_DS_ENV.md#val-haskellform) | `Core.ty -> Core.ty` |
@@ -61,6 +62,7 @@ What each means is on [`HS_DS_ENV`](../sig/HS_DS_ENV.md); the types are this str
 | val | [`method`](../sig/HS_DS_ENV.md#val-method) | `env -> string * Core.ty list * (Core.exp * Core.ty) list -> Core.exp * Core.ty` |
 | val | [`nameOf`](../sig/HS_DS_ENV.md#val-nameof) | `string -> string` |
 | val | [`overloadedOf`](../sig/HS_DS_ENV.md#val-overloadedof) | `string * {file : string, start : int, stop : int} -> HsTypes.ty * (string * HsEvidence.dict) list` |
+| val | [`overloadedString`](../sig/HS_DS_ENV.md#val-overloadedstring) | `string * {file : string, start : int, stop : int} -> (HsTypes.ty * (string * HsEvidence.dict) list) option` |
 | val | [`predTy`](../sig/HS_DS_ENV.md#val-predty) | `env -> {cls : string, tys : HsTypes.ty list} -> Core.ty` |
 | val | [`prelude`](../sig/HS_DS_ENV.md#val-prelude) | `string * string -> string` |
 | val | [`primType`](../sig/HS_DS_ENV.md#val-primtype) | `string * string -> unit` |

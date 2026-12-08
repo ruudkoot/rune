@@ -55,8 +55,17 @@ struct
   fun deep p =
     "the instances' contexts do not end: solving " ^ T.showPred p ^ " meets a chain of 200 instances (UndecidableInstances' bound)"
 
-  (* M23: an equation of improvement that does not hold *)
-  fun improving (p, a, b) =
+  (* M23: an equation of improvement that does not hold; M22c: IsString's
+     rule at a list *)
+  fun improving (p as T.IsIn (c, _), a, b) =
+    case !C.stringRule of
+      SOME (s, _) =>
+        if T.idEq (c, s) then
+          T.showPred p ^ ": IsString at a list has Char elements (rhc's rule, as base's instance (a ~ Char) => " ^
+          "IsString [a]), and " ^ T.showTy a ^ " is not " ^ T.showTy b
+        else fundep (p, a, b)
+    | NONE => fundep (p, a, b)
+  and fundep (p, a, b) =
     "the functional dependency of " ^ T.showPred p ^ " equates " ^ T.showTy a ^ " with " ^ T.showTy b ^
     ", which do not unify, or one of which is a variable of a signature: improvement from a given is refused (D34)"
 
@@ -261,12 +270,24 @@ struct
 
   (* ---- literals ---- *)
 
-  fun tiLit (A.Lit (_, l)) =
+  (* OverloadedStrings' class (M22c): IsString, of the library's
+     Data.String *)
+  fun isStringId () = {qual = E.libraryId "Data.String", name = "IsString"} : T.id
+
+  (* whether a string literal is OverloadedStrings', `fromString "..."`:
+     its module under the feature, and the literal not a derived
+     instance's, whose are String's as GHC's are *)
+  fun stringsIn mid = HsLanguage.has (E.languageOf mid, HsLanguage.OverloadedStrings)
+  fun overloadedString ({span, ...} : A.ann) = stringsIn (!current) andalso not (String.isPrefix "derived " (#file span))
+
+  fun tiLit (A.Lit (ann, l)) =
     case l of
       A.LInt _ => let val a = T.newTVar T.Star in push [T.IsIn (cls "Num", [a])]; a end
     | A.LFloat _ => let val a = T.newTVar T.Star in push [T.IsIn (cls "Fractional", [a])]; a end
     | A.LChar _ => tChar ()
-    | A.LString _ => T.list (tChar ())
+    | A.LString _ =>
+        if overloadedString ann then let val a = T.newTVar T.Star in push [T.IsIn (isStringId (), [a])]; a end
+        else T.list (tChar ())
 
   (* ---- patterns (11.2) ---- *)
 
@@ -274,6 +295,10 @@ struct
     case x of
       A.PVar n => let val t = T.newTVar T.Star in ([(key n, t)], t) end
     | A.PWild => ([], T.newTVar T.Star)
+    | A.PLit (l as A.Lit (ann, A.LString _)) =>
+        (* compared by `==`, IsString having no superclass to give Eq *)
+        if overloadedString ann then let val t = tiLit l in push [T.IsIn (cls "Eq", [t])]; ([], t) end
+        else ([], tiLit l)
     | A.PLit l => ([], tiLit l)
     | A.PNegLit l => ([], tiLit l)
     | A.PCon (c, ps) => conPat (span, c, ps)
@@ -780,7 +805,7 @@ struct
          then gives, before or after reduction, not wanted *)
       val (ps', (ds, rs, defs)) =
         (let
-           val () = if !C.dependent then C.improve (List.map T.zonkPred ps) else ()
+           val () = if C.improving () then C.improve (List.map T.zonkPred ps) else ()
            val ps' = List.filter (not o C.entail qs') (List.map T.zonkPred ps)
            val (ds, rs, defs) = split (span, fs, gs, ps')
          in
@@ -801,7 +826,7 @@ struct
 
   (* split, its predicates' failures worded (11.5) *)
   and split (span, fs, gs, ps) =
-    C.split (E.defaultsOf (!current), fs, gs, ps)
+    (C.stringsNumeric := stringsIn (!current); C.split (E.defaultsOf (!current), fs, gs, ps))
     handle C.NoInstance p => refuseWith (span, fn () => "no instance " ^ T.showPred p ^ " (dec.ctx.noinstance)")
          | C.Improve x => refuseWith (span, fn () => improving x)
          | C.Overlap (p, hs) => refuseWith (span, fn () => overlapping (p, hs))
@@ -1028,8 +1053,10 @@ struct
           [HsLanguage.FlexibleContexts, HsLanguage.FlexibleInstances, HsLanguage.MultiParamTypeClasses]
       val () = C.deferring := (fn () => !current <> "" andalso deferringIn (!current))
       (* M23: whether a class has functional dependencies, which
-         improvement waits for *)
+         improvement waits for; M22c: whether the program has the
+         library's IsString, whose rule at a list improvement applies *)
       val () = C.noteDependent ()
+      val () = C.stringRule := (case C.findClass (isStringId ()) of SOME _ => SOME (isStringId (), tChar ()) | NONE => NONE)
       val mods = Vector.fromList group
       (* the bindings of the top level, each with its module *)
       val tagged =
@@ -1106,10 +1133,14 @@ struct
       val () =
         List.app (fn {class, decls, module} =>
                     if inGroup module then
-                      List.app (fn b => case M.find (!E.methods, T.idKey (hd (bound b))) of
-                                          SOME {scheme, ...} => method (module, b, scheme)
-                                        | NONE => refuse (bindSpan b, "`" ^ plain (hd (bound b)) ^ "` is not a method of `" ^
-                                                                      plain class ^ "`"))
+                      (* a default at its own signature where it has one
+                         (DefaultSignatures) *)
+                      List.app (fn b => case (M.find (!E.methods, T.idKey (hd (bound b)) ^ " default"),
+                                              M.find (!E.methods, T.idKey (hd (bound b)))) of
+                                          (SOME {scheme, ...}, _) => method (module, b, scheme)
+                                        | (NONE, SOME {scheme, ...}) => method (module, b, scheme)
+                                        | (NONE, NONE) => refuse (bindSpan b, "`" ^ plain (hd (bound b)) ^ "` is not a method of `" ^
+                                                                              plain class ^ "`"))
                         (bindsOf decls)
                     else ())
           (!E.classDecls)
@@ -1146,13 +1177,25 @@ struct
                       let
                         val (class, tc) = E.ofInstanceId inst
                         val span = case decls of A.D ({span, ...}, _) :: _ => span | [] => HsSource.noSpan
+                        (* of a class of several parameters, found by its head,
+                           `CLS@{HEAD}` (MultiParamTypeClasses) *)
+                        val flex = case CharVector.findi (fn (_, ch) => ch = #"@") inst of
+                                     SOME (k, _) => if k + 1 < size inst andalso String.sub (inst, k + 1) = #"{"
+                                                    then SOME (String.extract (inst, k + 1, NONE)) else NONE
+                                   | NONE => NONE
                       in
-                        case (case M.find (!C.heads, C.headKey (class, tc)) of
-                                SOME (i as {derived = true, ...}) => SOME i
-                              | _ => NONE) of
+                        case (case flex of
+                                SOME key => List.find (fn i as {derived, head, ...} : C.inst =>
+                                                         derived andalso not (C.simpleInst i) andalso E.flexKey head = key)
+                                              (C.instsOf class)
+                              | NONE =>
+                                  case M.find (!C.heads, C.headKey (class, tc)) of
+                                    SOME (i as {derived = true, ...}) => SOME i
+                                  | _ => NONE) of
                           SOME {head = T.IsIn (_, hs), context, arity, ...} =>
                             instanceMethods (module, class, hs, NONE, context, arity, decls)
-                        | NONE => refuse (span, "a derived instance of `" ^ plain class ^ "` at `" ^ plain tc ^
+                        | NONE => refuse (span, "a derived instance of `" ^ plain class ^ "` at `" ^
+                                                (case flex of SOME key => key | NONE => plain tc) ^
                                                 "` is made, which no deriving clause asks for")
                       end
                     else ())
@@ -1240,6 +1283,7 @@ struct
              val qs = List.map #1 mine
            in
              current := hd ms;
+             C.stringsNumeric := stringsIn (if cycleDefault then #id (Vector.sub (mods, 0)) else hd ms);
              case C.candidates (ds, (v, qs)) of
                t :: _ => (chosen := !chosen @ [{module = hd ms, span = sp, preds = List.map (generic v) (C.simplify qs),
                                                 choice = t, ruleTwo = true}];

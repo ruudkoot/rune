@@ -93,8 +93,6 @@ struct
     \                        of the program starts from, and its library, DIR/EDITION\n\
     \  -XNAME, -XNoNAME      a feature of every module's language on or off, as a LANGUAGE\n\
     \                        pragma names it; -XHaskell98, -XHaskell2010 an edition\n\
-    \  --names=least|greatest  the solution of a cycle's exports (D29): the least fixpoint,\n\
-    \                        the default, or the greatest; chapter 5 is met by either\n\
     \  --cycle-default=module|scc  in a cycle of modules, each module's default declaration\n\
     \                        and Rule 2 at its end, the default, or the cycle's (D30: an\n\
     \                        extension, which the checker of M13 reads)\n\

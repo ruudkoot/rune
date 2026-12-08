@@ -234,6 +234,12 @@ sig
      of a construct the Report translates through a class. *)
   val overloadedOf : string * HsSource.span -> HsTypes.ty * (string * HsEvidence.dict) list
 
+  (* `overloadedString (kind, span)` is `overloadedOf`'s of an overloaded
+     string literal (M22c) whose type is not String.
+
+     NONE at String, or where the literal is not OverloadedStrings'. *)
+  val overloadedString : string * HsSource.span -> (HsTypes.ty * (string * HsEvidence.dict) list) option
+
   (* ---- Expressions ---- *)
 
   (* `dict env d` is the dictionary `d`. *)
@@ -278,6 +284,13 @@ sig
      Its bytes in UTF-8 are unpacked lazily by the runtime's
      `primUnpackString` (D24's A). *)
   val stringLit : int list -> HsDsCore.texp
+
+  (* `fromStringLit env (chars, t, isString)` is `fromString` at `t` of
+     the string of the code points `chars`.
+
+     OverloadedStrings' literal (M22c), `isString` the dictionary of
+     IsString at `t`. *)
+  val fromStringLit : env -> int list * HsTypes.ty * HsEvidence.dict -> HsDsCore.texp
 
   (* `toHaskell (x, want)` is `x`, a value of a type of Core's own making,
      as a value of `want`, the Core type of a Haskell type.

@@ -174,6 +174,14 @@ struct
   (* whether the module's language lacks the feature `f` *)
   fun lacking f = not (on f)
 
+  (* a type variable of a declaration's head with its kind, `(a :: k)`,
+     found where a module lacking KindSignatures refuses it (D11) *)
+  fun kindSigned tok =
+    if tok = T.LPAREN andalso lacking HsLanguage.KindSignatures
+       andalso (case (L.peek 0, L.peek 1) of (T.VARID _, T.DCOLON) => true | _ => false)
+    then SOME (HsLanguage.One "KindSignatures")
+    else NONE
+
   (* a field without `= e`, at the `,` or `}` after it: a pun, which
      NamedFieldPuns allows *)
   fun punned t = if t = T.COMMA orelse t = T.RBRACE then SOME (HsLanguage.One "NamedFieldPuns") else NONE
@@ -1453,12 +1461,55 @@ struct
 
   (* ---- declarations of the top level ---- *)
 
+  (* a kind (KindSignatures): `*` under StarIsType, `k1 -> k2`, to the
+     right, and a kind in parentheses; no kind variable (PolyKinds) and no
+     `Type`, which neither library has *)
+  fun kind () : A.kind =
+    let
+      val s = mark ()
+      val k = katom ()
+    in
+      case !cur of
+        T.RARROW => (advance (); let val r = kind () in A.K (ann s, A.KFun (k, r)) end)
+      | _ => k
+    end
+
+  and katom () : A.kind =
+    let val s = mark ()
+    in
+      case !cur of
+        T.VARSYM "*" =>
+          if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
+          else fail ("`*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types has no "
+                     ^ "other name here (no module has Data.Kind's `Type`)")
+      | T.LPAREN =>
+          (advance ();
+           let val k = kind ()
+           in expect (T.RPAREN, "after a kind in parentheses"); A.K (ann s, A.KParen k) end)
+      | _ => expected ("a kind, `*` or `k1 -> k2`", "")
+    end
+
+  (* `(a :: k)`, a type variable a declaration's head binds at the kind `k`
+     (KindSignatures) *)
+  fun kinded ctx : A.binder =
+    let
+      val s = mark ()
+      val () = advance ()
+      val v = varid ctx
+      val () = expect (T.DCOLON, "after the type variable of a kind signature")
+      val k = kind ()
+      val () = expect (T.RPAREN, "after a kind signature")
+    in
+      A.Kinded (ann s, v, k)
+    end
+
   fun simpletype ctx =
     let
       val c = conid ctx
       fun tvs acc =
         case !cur of
-          T.VARID v => let val m = mark () in advance (); tvs (mkName m (q0 v) :: acc) end
+          T.VARID v => let val m = mark () in advance (); tvs (A.Bare (mkName m (q0 v)) :: acc) end
+        | T.LPAREN => if on HsLanguage.KindSignatures then tvs (kinded ctx :: acc) else List.rev acc
         | _ => List.rev acc
     in
       (c, tvs [])
@@ -1667,7 +1718,7 @@ struct
       fun distinct [] = true
         | distinct (n :: ns) = not (List.exists (fn m => m = n) ns) andalso distinct ns
       val () = if length names = length vs andalso distinct names then () else notOurs ()
-      val sigma = ListPair.zip (names, vs)
+      val sigma = ListPair.zip (names, List.map A.binderName vs)
       fun conName (A.Name (_, {name, ...})) = name
       fun go c (A.T (a, x)) =
         A.T (a,
@@ -1750,6 +1801,24 @@ struct
         | _ => NONE
     end
 
+  (* a class of a `deriving` clause in parentheses, with the types it is
+     given before the data type (MultiParamTypeClasses, `deriving (C u)`);
+     without the extension 98's refusal of a type there stands, and 2010's
+     hints it *)
+  fun derivClass () =
+    let
+      val c = qtycls "in a `deriving` clause"
+      fun more acc =
+        if not (startsAtype (!cur)) then List.rev acc
+        else if on HsLanguage.MultiParamTypeClasses then more (atype () :: acc)
+        else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+          fail (hinted ("a class given types in a `deriving` clause, which MultiParamTypeClasses allows",
+                        HsLanguage.One "MultiParamTypeClasses"))
+        else List.rev acc
+    in
+      (c, more [])
+    end
+
   (* the deriving clauses of a data type: one, or with DerivingStrategies
      several, each with its strategy *)
   fun deriving () =
@@ -1766,18 +1835,29 @@ struct
                  case !cur of
                    T.RPAREN => (advance (); A.Deriv (ann m, st, true, []))
                  | _ =>
-                     let val cs = commaList (fn () => qtycls "in a `deriving` clause", T.RPAREN, "in a `deriving` clause")
+                     let val cs = commaList (derivClass, T.RPAREN, "in a `deriving` clause")
                      in A.Deriv (ann m, st, true, cs) end)
             (* a strategy, which DerivingStrategies allows *)
             | T.VARID w =>
                 if (w = "stock" orelse w = "anyclass") andalso lacking HsLanguage.DerivingStrategies then
                   expectedOr ("a class", "after `deriving`", fn _ => SOME (HsLanguage.One "DerivingStrategies"))
-                else let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [c]) end
+                else let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [(c, [])]) end
             | T.NEWTYPE =>
                 expectedOr ("a class", "after `deriving`",
                             fn _ => if lacking HsLanguage.DerivingStrategies then SOME (HsLanguage.One "DerivingStrategies")
                                     else NONE)
-            | _ => let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [c]) end
+            | _ => let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [(c, [])]) end
+          (* DerivingVia: `via t` after the classes, the clause's strategy;
+             without it `via` is left, and the declaration ends there *)
+          val d =
+            case (!cur, d) of
+              (T.VARID "via", A.Deriv (a, NONE, paren, cs)) =>
+                if on HsLanguage.DerivingVia then (advance (); A.Deriv (a, SOME (A.Via (btype ())), paren, cs)) else d
+            | (T.VARID "via", A.Deriv (a, SOME _, _, _)) =>
+                if on HsLanguage.DerivingVia
+                then failAt (a, "a `deriving` clause with a strategy before its classes and `via` after them")
+                else d
+            | _ => d
           (* a second clause with DerivingStrategies; without, the
              declaration ends, as 98's does *)
           val rest = case !cur of
@@ -1869,6 +1949,32 @@ struct
       T.WHERE => (advance (); SOME (block ("a declaration", what, startsDecl, decl)))
     | _ => NONE
 
+  (* a declaration of a class's body: decl's, and with DefaultSignatures
+     `default v :: [context =>] t`, the default method's own signature;
+     without it `default` ends the body, as 98's does, and the module's end
+     is wanted there, with the hint *)
+  fun cdecl () =
+    case !cur of
+      T.DEFAULT =>
+        let
+          val s = mark ()
+          val () = advance ()
+          val v = var "after `default` in a class"
+          val () = expect (T.DCOLON, "after the variable of a default signature")
+          val (c, t) = ctype ()
+        in
+          mkD s (A.DDefaultSig ([v], c, t))
+        end
+    | _ => decl ()
+
+  fun classDeclBody what =
+    case !cur of
+      T.WHERE =>
+        (advance ();
+         SOME (block ("a declaration", what, fn t => startsDecl t orelse (t = T.DEFAULT andalso on HsLanguage.DefaultSignatures),
+                      cdecl)))
+    | _ => NONE
+
   (* a context of `data` or `newtype`, refused where DatatypeContexts is
      off (NoDatatypeContexts) *)
   fun datatypeContext cx =
@@ -1887,7 +1993,7 @@ struct
           (advance ();
            let
              val (c, vs) = simpletype "in a type synonym declaration"
-             val () = expect (T.EQUALS, "in a type synonym declaration")
+             val () = expectOr (T.EQUALS, "in a type synonym declaration", kindSigned)
              val t = ty ()
            in
              mkD s (A.DType (c, vs, t))
@@ -1908,7 +2014,7 @@ struct
                           orelse t = T.DERIVING
              fun wants T.WHERE = SOME (HsLanguage.One "GADTSyntax")
                | wants t = if ends t andalso lacking HsLanguage.EmptyDataDecls then SOME (HsLanguage.One "EmptyDataDecls")
-                           else NONE
+                           else kindSigned t
              val cs =
                if !cur = T.WHERE andalso on HsLanguage.GADTSyntax then
                  case gadtDecl (c, vs) of
@@ -1935,7 +2041,7 @@ struct
                    [k] => k
                  | _ => failFrom (s, "a `newtype` in GADT syntax with other than one constructor")
                else (expectOr (T.EQUALS, "in a `newtype` declaration",
-                               fn T.WHERE => SOME (HsLanguage.One "GADTSyntax") | _ => NONE);
+                               fn T.WHERE => SOME (HsLanguage.One "GADTSyntax") | t => kindSigned t);
                      constr ())
              val () =
                case k of
@@ -1953,7 +2059,11 @@ struct
                contextThen true (fn () =>
                  let
                    val c = conid "in a class declaration"
-                   val v = varid "after the name of a class"
+                   (* KindSignatures: a variable of the head `(a :: k)` *)
+                   fun binder ctx = if !cur = T.LPAREN then kinded ctx else A.Bare (varid ctx)
+                   val v = if !cur = T.LPAREN andalso on HsLanguage.KindSignatures then kinded "after the name of a class"
+                           else if !cur = T.LPAREN then expectedOr ("a variable", "after the name of a class", kindSigned)
+                           else A.Bare (varid "after the name of a class")
                    (* MultiParamTypeClasses: the class's further variables;
                       without it, a module of Haskell 2010 told so (one of 98
                       reads to the end of its module as before, its refusal
@@ -1961,12 +2071,14 @@ struct
                    val multi = HsLanguage.One "MultiParamTypeClasses"
                    fun more acc =
                      case !cur of
-                       T.VARID _ =>
-                         if on HsLanguage.MultiParamTypeClasses then more (varid "" :: acc)
-                         else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
-                           fail (hinted ("a class of several parameters, which MultiParamTypeClasses allows", multi))
-                         else (leave multi; List.rev acc)
+                       T.VARID _ => further acc
+                     | T.LPAREN => if on HsLanguage.KindSignatures then further acc else List.rev acc
                      | _ => List.rev acc
+                   and further acc =
+                     if on HsLanguage.MultiParamTypeClasses then more (binder "" :: acc)
+                     else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+                       fail (hinted ("a class of several parameters, which MultiParamTypeClasses allows", multi))
+                     else (leave multi; List.rev acc)
                    val vs = more [v]
                    (* FunctionalDependencies: `| a b -> c, c -> a`, each
                       side's variables any number, as GHC reads them;
@@ -1990,28 +2102,40 @@ struct
                          else (leave (HsLanguage.One "FunctionalDependencies"); [])
                      | _ => []
                  in (c, (vs, fds)) end)
-             val body = Option.map (List.map checkCdecl) (classBody "the body of a class")
+             val body = Option.map (List.map checkCdecl) (classDeclBody "the body of a class")
            in
              mkD s (A.DClass (cx, c, params, body))
            end)
       | T.DERIVING =>
           if not (on HsLanguage.StandaloneDeriving) then decl ()
           else
-          (* StandaloneDeriving: `deriving [strategy] instance [cx =>] C t` *)
+          (* StandaloneDeriving: `deriving [strategy] instance [cx =>] C t`,
+             and with DerivingVia `deriving via t instance ...`; `C u t`
+             under MultiParamTypeClasses, the type the last *)
           let
             val () = advance ()
-            val st = strategy ()
+            val st = case !cur of
+                       T.VARID "via" => if on HsLanguage.DerivingVia then (advance (); SOME (A.Via (btype ()))) else strategy ()
+                     | _ => strategy ()
             val () = expect (T.INSTANCE, "in a `deriving` declaration")
-            val (cx, (c, t)) =
+            val (cx, (c, us, t)) =
               contextThen true (fn () =>
                 let
                   val c = qtycls "in a `deriving` declaration"
-                  val t = atype ()
+                  fun more acc =
+                    if not (startsAtype (!cur)) then List.rev acc
+                    else if on HsLanguage.MultiParamTypeClasses then more (atype () :: acc)
+                    else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+                      fail (hinted ("a deriving declaration at several types, which MultiParamTypeClasses allows",
+                                    HsLanguage.One "MultiParamTypeClasses"))
+                    else List.rev acc
+                  val ts = more [atype ()]
+                  val t = List.last ts
                 in
-                  checkInst t; (c, t)
+                  checkInst t; (c, List.take (ts, length ts - 1), t)
                 end)
           in
-            mkD s (A.DDeriving (st, cx, c, t))
+            mkD s (A.DDeriving (st, cx, c, us, t))
           end
       | T.INSTANCE =>
           (advance ();
@@ -2215,6 +2339,7 @@ struct
     | _ => expectedOr ("the end of the module", "",
                        fn T.DERIVING => SOME (HsLanguage.One "StandaloneDeriving")
                         | T.VARID "via" => SOME (HsLanguage.One "DerivingVia")
+                        | T.DEFAULT => if on HsLanguage.DefaultSignatures then NONE else SOME (HsLanguage.One "DefaultSignatures")
                         | t => leftUnread t)
 
   fun moduleTop () : A.module =
