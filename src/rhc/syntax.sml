@@ -349,7 +349,12 @@ struct
          a literate file's of GHC's unlit too, the header then read again
          from it (HsCpp.program, RhcGraph) *)
       val cpp : HsSource.text option option ref = ref NONE
-      fun asks text = HsLanguage.has (languageOf (file, text ()), HsLanguage.Cpp) handle HsSource.Error _ => false
+      (* one that names CPP with a name refused asks, the refusal said
+         after CPP, as RhcGraph has it *)
+      fun asks text =
+        HsLanguage.has (languageOf (file, text ()), HsLanguage.Cpp)
+        handle HsSource.Error _ =>
+          (List.exists (fn {name, ...} => name = "CPP") (HsHeader.languages (text ())) handle HsSource.Error _ => false)
       fun preprocessed () =
         case !cpp of
           SOME c => c
