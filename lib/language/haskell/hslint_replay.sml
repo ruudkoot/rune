@@ -8,7 +8,11 @@
      dictionary. His Definition 2 reads a simple pattern binding as a
      single variable; it is amended to 4.5.5's, guards allowed and `(x)`
      and `~x` not simple (R18, D32), as his deviations of 2.2, 4.2 and 4.3
-     are.
+     are. By the module (the haskell2010 roadmap's M27): only where it has
+     the restriction; and where it has MonoLocalBinds, a local group that
+     names a variable of an argument, a lambda, a case alternative, a
+     generator or a statement abstracts over nothing (GHC's NoGen; the
+     closedness through let-bound variables is HsLint's inference's).
    - [dict tuple], [dict var], [dict inst], [dict super] (his fig. 28):
      every dictionary a record holds proves the predicate its place wants:
      a use's, one for each predicate of its variable's context at the
@@ -137,7 +141,8 @@ struct
     end
 
   type source = {names : A.qname M.map ref, lits : string M.map ref, binders : HsSource.span M.map ref,
-                 decls : (string * A.decl list) list ref, instances : (HsSource.span * string * A.decl list) list ref}
+                 args : unit M.map ref, decls : (string * A.decl list) list ref,
+                 instances : (HsSource.span * string * A.decl list) list ref}
 
   fun nameSpan (A.Name ({span, ...}, _)) = span
   fun nameOf (A.Name (_, q)) = q
@@ -147,8 +152,15 @@ struct
   fun walkDecls (mid, decls, src : source) =
     let
       fun name n = #names src := M.insert (!(#names src), spanKey (nameSpan n), nameOf n)
-      (* a local's name is unique in its module alone: keyed by its file *)
-      fun binder n = (name n; #binders src := M.insert (!(#binders src), #file (nameSpan n) ^ " " ^ T.idKey (nameOf n), nameSpan n))
+      (* a local's name is unique in its module alone: keyed by its file;
+         one an argument's pattern binds (`inArg`) also in `args` (M27) *)
+      val inArg = ref false
+      fun binder n =
+        let val k = #file (nameSpan n) ^ " " ^ T.idKey (nameOf n)
+        in
+          name n; #binders src := M.insert (!(#binders src), k, nameSpan n);
+          if !inArg then #args src := M.insert (!(#args src), k, ()) else ()
+        end
       (* a literal's class, which its translation names: a string's
          IsString, where it has a record (OverloadedStrings, M22c) *)
       fun lit (span, A.Lit ({span = s, ...}, l)) =
@@ -171,6 +183,9 @@ struct
         | _ => ()
       fun qop (A.VarOp n) = name n
         | qop (A.ConOp n) = name n
+      (* patterns of arguments, lambdas, alternatives, generators and
+         statements, which bind no expression inside *)
+      fun argPat p = (inArg := true; pat p; inArg := false)
       fun exp (A.E ({span, ...}, x)) =
         case x of
           A.EVar n => name n
@@ -178,10 +193,10 @@ struct
         | A.ELit l => lit (span, l)
         | A.EApp (f, a) => (exp f; exp a)
         | A.ESeq items => List.app (fn A.EA e => exp e | A.EO q => qop q | A.ENeg => ()) items
-        | A.ELam (ps, b) => (List.app pat ps; exp b)
+        | A.ELam (ps, b) => (List.app argPat ps; exp b)
         | A.ELet (ds, b) => (locals ds; exp b)
         | A.EIf (a, b, c) => (exp a; exp b; exp c)
-        | A.ECase (e, alts) => (exp e; List.app (fn A.Alt (_, p, r) => (pat p; rhs r)) alts)
+        | A.ECase (e, alts) => (exp e; List.app (fn A.Alt (_, p, r) => (argPat p; rhs r)) alts)
         | A.EDo ss => stmts ss
         | A.ETuple es => List.app exp es
         | A.EParen e => exp e
@@ -195,7 +210,7 @@ struct
         | A.ESig (e, _, _) => exp e
         | _ => raise Fail "HsLintReplay: an extension's form, which the renamer rewrites (HsRename)"
       and stmts ss =
-        List.app (fn A.S (_, s) => case s of A.SBind (p, e) => (exp e; pat p) | A.SLet ds => locals ds | A.SExp e => exp e) ss
+        List.app (fn A.S (_, s) => case s of A.SBind (p, e) => (exp e; argPat p) | A.SLet ds => locals ds | A.SExp e => exp e) ss
       and rhs (A.Rhs (_, x)) =
         case x of
           A.Plain (e, w) => (Option.app locals w; exp e)
@@ -209,10 +224,10 @@ struct
         | _ => ()
       and lhs l =
         case l of
-          A.FPrefix (f, ps) => (binder f; List.app pat ps)
-        | A.FInfix (p1, A.VarOp f, p2) => (binder f; pat p1; pat p2)
-        | A.FInfix (p1, A.ConOp f, p2) => (binder f; pat p1; pat p2)
-        | A.FParen (A.F (_, l'), ps) => (lhs l'; List.app pat ps)
+          A.FPrefix (f, ps) => (binder f; List.app argPat ps)
+        | A.FInfix (p1, A.VarOp f, p2) => (binder f; argPat p1; argPat p2)
+        | A.FInfix (p1, A.ConOp f, p2) => (binder f; argPat p1; argPat p2)
+        | A.FParen (A.F (_, l'), ps) => (lhs l'; List.app argPat ps)
       and locals ds = (#decls src := (mid, ds) :: !(#decls src); List.app decl ds)
     in
       List.app decl decls
@@ -264,7 +279,8 @@ struct
   (* ---- the rules ---- *)
 
   val rules =
-    [("bindg", "a restricted group abstracts over no dictionary (Rule 1; Faxen 2002, bindg and Definition 2, p 338)"),
+    [("bindg", "a restricted group abstracts over no dictionary (Rule 1; Faxen 2002, bindg and Definition 2, p 338), " ^
+               "and a local group of MonoLocalBinds' naming an argument's variable over nothing (M27)"),
      ("dict tuple", "a use or a construct has one dictionary for each predicate it needs (Faxen 2002, fig. 28, dict tuple)"),
      ("dict var", "a dictionary parameter is one of an enclosing abstraction, of the predicate wanted (fig. 28, dict var)"),
      ("dict inst", "an instance's dictionary is the wanted class's at the wanted type, of its context's (fig. 28, dict inst)"),
@@ -282,7 +298,7 @@ struct
               derived : (string * string * A.decl list) list, fault = f} =
     let
       val () = fault := f
-      val src : source = {names = ref M.empty, lits = ref M.empty, binders = ref M.empty, decls = ref [],
+      val src : source = {names = ref M.empty, lits = ref M.empty, binders = ref M.empty, args = ref M.empty, decls = ref [],
                           instances = ref []}
       val () = List.app (fn {id, ast, ...} => walk (id, ast, src)) modules
       (* the records of the modules given, and of their derived instances'
@@ -701,20 +717,74 @@ struct
         case firstBinder (decls, id) of
           SOME s => (s, recordsAt ("bind", s))
         | NONE => (HsSource.noSpan, [])
-      (* [bindg]: each group of each list of declarations, Rule 1 *)
+      (* [bindg]: each group of each list of declarations, Rule 1 where
+         the module has the restriction (M27) *)
       fun group (mid, decls) =
         let
           val signed = List.concat (List.map (fn A.D (_, A.DSig (vs, _, _)) => List.map nameOf vs | _ => []) decls)
           fun isSigned id = List.exists (fn s => T.idEq (s, id)) signed
+          val restriction = HsLanguage.has (E.languageOf mid, HsLanguage.MonomorphismRestriction)
+          val monoLocal = HsLanguage.has (E.languageOf mid, HsLanguage.MonoLocalBinds)
         in
           List.app
             (fn g =>
                let
                  val restricted =
+                   restriction andalso
                    List.exists (fn HsLintInfer.Pat {simple = false, ...} => true
                                  | HsLintInfer.Pat {simple = true, vars, ...} => List.exists (not o isSigned) vars
                                  | HsLintInfer.Fun _ => false)
                      g
+                 (* M27: under MonoLocalBinds, a group naming a variable an
+                    argument's pattern binds generalises nothing *)
+                 val () =
+                   if not monoLocal then ()
+                   else
+                     let
+                       val ownIds = List.concat (List.map HsLintInfer.bound g)
+                       fun ours i = List.exists (fn i' => T.idEq (i, i')) ownIds
+                       val own = List.map T.idKey ownIds
+                       val file = #file (HsLintInfer.bindSpan (hd g))
+                       (* the group's own clauses, whose variables are bound
+                          inside it, not free in it *)
+                       val clauses =
+                         List.mapPartial (fn A.D ({span, ...}, A.DFun (f, _)) =>
+                                               if ours (nameOf (HsLintInfer.funName f)) then SOME span else NONE
+                                           | A.D ({span, ...}, A.DPat (p, _)) =>
+                                               if List.exists ours (HsLintInfer.binders p) then SOME span else NONE
+                                           | _ => NONE)
+                           decls
+                       fun inside (sp : HsSource.span) =
+                         List.exists (fn (c : HsSource.span) => #file c = #file sp andalso #start c <= #start sp andalso
+                                                                #stop sp <= #stop c)
+                           clauses
+                       fun argOutside k =
+                         not (List.exists (fn k' => k' = k) own) andalso M.member (!(#args src), file ^ " " ^ k) andalso
+                         (case M.find (!(#binders src), file ^ " " ^ k) of SOME sp => not (inside sp) | NONE => false)
+                       val arg = List.find argOutside (List.concat (List.map HsLintInfer.fvBind g))
+                     in
+                       case arg of
+                         NONE => ()
+                       | SOME k =>
+                           List.app
+                             (fn id =>
+                                let val (s, recs) = bindRecord (decls, id)
+                                in
+                                  List.app
+                                    (fn V.Binding {params, scheme = {vars, ctx, ...}} =>
+                                          if null params andalso null ctx andalso null vars then ()
+                                          else breach (s, "bindg", "`" ^ HsLintInfer.plain id ^ "` is bound by a group of a " ^
+                                                                   "module under MonoLocalBinds that names `" ^
+                                                                   HsLintInfer.plain {qual = "", name = String.extract (k, 1, NONE)} ^
+                                                                   "`, an argument's " ^
+                                                                   "variable, and is generalised over " ^
+                                                                   String.concatWith ", " (vars @ params) ^
+                                                                   ": the group is not closed (GHC's NoGen)")
+                                      | _ => ())
+                                    recs
+                                end)
+                             (List.concat (List.map HsLintInfer.bound g))
+                     end
                in
                  if not restricted then ()
                  else

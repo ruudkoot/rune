@@ -25,6 +25,8 @@ struct
     | ImportQualifiedPost
     | KindSignatures
     | LambdaCase
+    | MonoLocalBinds
+    | MonomorphismRestriction
     | MultiParamTypeClasses
     | NPlusKPatterns
     | NamedFieldPuns
@@ -76,6 +78,8 @@ struct
     | ImportQualifiedPost => "ImportQualifiedPost"
     | KindSignatures => "KindSignatures"
     | LambdaCase => "LambdaCase"
+    | MonoLocalBinds => "MonoLocalBinds"
+    | MonomorphismRestriction => "MonomorphismRestriction"
     | MultiParamTypeClasses => "MultiParamTypeClasses"
     | NPlusKPatterns => "NPlusKPatterns"
     | NamedFieldPuns => "NamedFieldPuns"
@@ -116,10 +120,10 @@ struct
       val fs = [BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
                 DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
                 ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
-                ImportQualifiedPost, KindSignatures, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns,
-                OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
-                ShebangLine, StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances,
-                UndecidableInstances]
+                ImportQualifiedPost, KindSignatures, LambdaCase, MonoLocalBinds, MonomorphismRestriction,
+                MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances, OverloadedStrings,
+                ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine, StandaloneDeriving,
+                StarIsType, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -214,8 +218,8 @@ struct
      row ("ListTuplePuns", U, U, [], NONE),
      row ("MagicHash", U, U, [], NONE),
      row ("MonadComprehensions", U, U, [(true, "ParallelListComp")], NONE),
-     row ("MonoLocalBinds", U, U, [], NONE),
-     row ("MonomorphismRestriction", S, U, [], NONE),
+     row ("MonoLocalBinds", S, S, [], NONE),
+     row ("MonomorphismRestriction", S, S, [], NONE),
      row ("MultiParamTypeClasses", S, S, [(true, "ConstrainedClassMethods")], NONE),
      row ("MultiWayIf", U, U, [], NONE),
      row ("MultilineStrings", U, U, [], NONE),
@@ -303,8 +307,8 @@ struct
 
   (* the rules of the Reports that both editions have: DatatypeContexts,
      StarIsType and TraditionalRecordSyntax are features, whose No forms rhc
-     implements (M19); the others rhc cannot yet turn off, names with no
-     feature (D4) *)
+     implements (M19), and MonomorphismRestriction (M27); the others rhc
+     cannot yet turn off, names with no feature (D4) *)
   val reportRules = ["DatatypeContexts", "FieldSelectors", "ImplicitPrelude", "MonomorphismRestriction", "StarIsType",
                      "TraditionalRecordSyntax"]
 

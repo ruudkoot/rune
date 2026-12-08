@@ -1,0 +1,2 @@
+Main.hs:6:37: error: an argument of `g` has the type `Bool`, where the function, of type `Char -> (Char, a)`, takes another in `f`
+status 1

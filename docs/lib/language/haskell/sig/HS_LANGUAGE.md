@@ -84,6 +84,8 @@ sig
     | <a href="#con-importqualifiedpost">ImportQualifiedPost</a>
     | <a href="#con-kindsignatures">KindSignatures</a>
     | <a href="#con-lambdacase">LambdaCase</a>
+    | <a href="#con-monolocalbinds">MonoLocalBinds</a>
+    | <a href="#con-monomorphismrestriction">MonomorphismRestriction</a>
     | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
     | <a href="#con-namedfieldpuns">NamedFieldPuns</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
@@ -184,6 +186,8 @@ datatype feature =
   | ImportQualifiedPost
   | KindSignatures
   | LambdaCase
+  | MonoLocalBinds
+  | MonomorphismRestriction
   | MultiParamTypeClasses
   | NamedFieldPuns
   | NPlusKPatterns
@@ -239,6 +243,8 @@ GHC's implications do.
 | <a name="con-importqualifiedpost"></a>`ImportQualifiedPost` |  | `import M qualified`, the import `import qualified M` is |
 | <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |
 | <a name="con-lambdacase"></a>`LambdaCase` |  | `\case` alternatives and `\cases`, a lambda that matches |
+| <a name="con-monolocalbinds"></a>`MonoLocalBinds` |  | a local group generalised only where its free variables are closed (M27) |
+| <a name="con-monomorphismrestriction"></a>`MonomorphismRestriction` |  | Rule 1 and Rule 2 (4.5.5); its No form generalises a restricted group (M27) |
 | <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |
 | <a name="con-namedfieldpuns"></a>`NamedFieldPuns` |  | `C {f}` for `C {f = f}`, in a pattern, a construction and an update |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |

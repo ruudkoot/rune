@@ -68,6 +68,8 @@ sig
     | ImportQualifiedPost        (* `import M qualified`, the import `import qualified M` is *)
     | KindSignatures             (* `(a :: k)` binding a declaration's type variable at the kind `k` *)
     | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
+    | MonoLocalBinds             (* a local group generalised only where its free variables are closed (M27) *)
+    | MonomorphismRestriction    (* Rule 1 and Rule 2 (4.5.5); its No form generalises a restricted group (M27) *)
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
