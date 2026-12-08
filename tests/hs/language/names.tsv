@@ -20,7 +20,7 @@ ConstraintKinds	extension	ConstraintKinds	U	U
 DataKinds	extension	DataKinds	U	U
 DatatypeContexts	extension	DatatypeContexts	S	S
 DeepSubsumption	extension	DeepSubsumption	U	U
-DefaultSignatures	extension	DefaultSignatures	U	U
+DefaultSignatures	extension	DefaultSignatures	S	S
 DeriveAnyClass	extension	DeriveAnyClass	S	S
 DeriveDataTypeable	extension	DeriveDataTypeable	U	U
 DeriveFoldable	extension	DeriveFoldable	U	U
@@ -29,7 +29,7 @@ DeriveGeneric	extension	DeriveGeneric	U	U
 DeriveLift	extension	DeriveLift	U	U
 DeriveTraversable	extension	DeriveTraversable	U	U
 DerivingStrategies	extension	DerivingStrategies	S	S
-DerivingVia	extension	DerivingVia	U	U
+DerivingVia	extension	DerivingVia	S	S
 DisambiguateRecordFields	extension	DisambiguateRecordFields	U	U
 DoAndIfThenElse	extension	DoAndIfThenElse	S	S
 DoRec	deprecated	RecursiveDo	U	U
@@ -53,8 +53,8 @@ GADTs	extension	GADTs	U	U
 GHC2021	edition	GHC2021	U	-
 GHC2024	edition	GHC2024	U	-
 GHCForeignImportPrim	extension	GHCForeignImportPrim	U	U
-GeneralisedNewtypeDeriving	alternate	GeneralizedNewtypeDeriving	U	U
-GeneralizedNewtypeDeriving	extension	GeneralizedNewtypeDeriving	U	U
+GeneralisedNewtypeDeriving	alternate	GeneralizedNewtypeDeriving	S	S
+GeneralizedNewtypeDeriving	extension	GeneralizedNewtypeDeriving	S	S
 Haskell2010	edition	Haskell2010	E	-
 Haskell98	edition	Haskell98	E	-
 HexFloatLiterals	extension	HexFloatLiterals	U	U

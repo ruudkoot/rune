@@ -194,12 +194,6 @@ struct
      make check's *)
   val coversExt = ["covers:tests/hs/ext/*", "covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:rhc.build",
                    "covers:rhc.plan"]
-  (* EmptyDataDeriving's programs wait for a data type of no constructor,
-     the haskell2010 roadmap's M7 *)
-  fun extPending (p : Lang.program) =
-    if String.isPrefix "derive.empty." (#name p) then SOME "until rhc reads a data type of no constructor (haskell2010 M7)"
-    else NONE
-
   val rhcExt : Lang.suite =
     {group = "hs/ext", lang = "tests/hs/ext/lang", errors = "tests/hs/ext/errors", accept = SOME "tests/hs/ext/accept",
      suffixes = suffixes, mains = mains,
@@ -214,7 +208,7 @@ struct
      wayTags = fn (w : Lang.way) => ["hs"],
      needs = fn (_ : string) => Test.requires ["rhc"],
      wayNeeds = fn _ => fn t => t,
-     selected = fn _ => fn _ => true, pending = extPending, programTags = fn _ => fn _ => ["check"]}
+     selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = fn _ => fn _ => ["check"]}
 
   val capabilities =
     [{name = "rhc", probe = "test -x bin/rhc", hint = "run: make bin/rhc (rhc.build; docs/testing.md, rhc's tests)"},

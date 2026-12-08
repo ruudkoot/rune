@@ -1,3 +1,3 @@
 Main.hs:3:21: error: the class `C` cannot be derived: only Eq, Ord, Enum, Bounded, Show, Read and Ix can (10)
-hint: `DeriveAnyClass` or `GeneralizedNewtypeDeriving` would allow it (`GeneralizedNewtypeDeriving`, which rhc does not support): {-# LANGUAGE DeriveAnyClass #-} or -XDeriveAnyClass
+hint: `DeriveAnyClass` would allow it: {-# LANGUAGE DeriveAnyClass #-} or -XDeriveAnyClass
 status 1

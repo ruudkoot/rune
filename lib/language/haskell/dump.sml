@@ -145,11 +145,26 @@ struct
     | strategyText (SOME A.Stock) = " stock"
     | strategyText (SOME A.Anyclass) = " anyclass"
     | strategyText (SOME A.Newtype) = " newtype"
+    | strategyText (SOME (A.Via _)) = " via"
 
+  (* a via strategy's type, its line's child *)
+  and viaType (SOME (A.Via t)) = ty t
+    | viaType _ = ()
+
+  (* a clause's classes by name; the types a class is given before the
+     data type (MultiParamTypeClasses), and a via strategy's, its children *)
   and deriving ds =
     List.app (fn A.Deriv (a, st, paren, cs) =>
-                leafLine (a, "Deriv" ^ strategyText st ^ (if paren then " (" else " ") ^ String.concatWith " " (List.map nameText cs)
-                             ^ (if paren then ")" else ""))) ds
+                let
+                  val text = "Deriv" ^ strategyText st ^ (if paren then " (" else " ") ^
+                             String.concatWith " " (List.map (nameText o #1) cs) ^ (if paren then ")" else "")
+                  val args = List.concat (List.map #2 cs)
+                in
+                  case (st, args) of
+                    (SOME (A.Via _), _) => line (a, text, fn () => (List.app ty args; viaType st))
+                  | (_, _ :: _) => line (a, text, fn () => List.app ty args)
+                  | _ => leafLine (a, text)
+                end) ds
 
   (* a declaration's head: a bare binder by its name, as before kinds; one
      with KindSignatures' kind in its parentheses *)
@@ -167,6 +182,7 @@ struct
   and decl (A.D (a, x)) =
     case x of
       A.DSig (vs, c, t) => line (a, "DSig " ^ String.concatWith " " (List.map nameText vs), fn () => (context c; ty t))
+    | A.DDefaultSig (vs, c, t) => line (a, "DDefaultSig " ^ String.concatWith " " (List.map nameText vs), fn () => (context c; ty t))
     | A.DFixity (f, p, ops) =>
         line (a, (case f of A.Infix => "DFixity infix" | A.Infixl => "DFixity infixl" | A.Infixr => "DFixity infixr"),
               fn () => (opt ("precedence", lit, p); List.app qop ops))
@@ -190,7 +206,8 @@ struct
         line (a, "DForeign " ^ (if export then "export " else "import ") ^ nameText callconv ^
                  (case safety of SOME n => " " ^ nameText n | NONE => "") ^ " " ^ nameText v,
               fn () => (opt ("entity", lit, entity); ty t))
-    | A.DDeriving (st, cx, c, t) => line (a, "DDeriving" ^ strategyText st ^ " " ^ nameText c, fn () => (context cx; ty t))
+    | A.DDeriving (st, cx, c, us, t) =>
+        line (a, "DDeriving" ^ strategyText st ^ " " ^ nameText c, fn () => (viaType st; context cx; List.app ty us; ty t))
 
   fun entity (A.Ent (a, x)) =
     case x of

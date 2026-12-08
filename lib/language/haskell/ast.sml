@@ -104,6 +104,7 @@ struct
   and decl = D of ann * decl_
   and decl_ =
       DSig of name list * ty option * ty
+    | DDefaultSig of name list * ty option * ty
     | DFixity of fixity * lit option * qop list
     | DFun of funlhs * rhs
     | DPat of pat * rhs
@@ -114,7 +115,7 @@ struct
     | DInstance of overlap option * ty option * name * ty list * decl list option
     | DDefault of ty list
     | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
-    | DDeriving of strategy option * ty option * name * ty
+    | DDeriving of strategy option * ty option * name * ty list * ty
   and fixity = Infix | Infixl | Infixr
   and overlap = Overlappable | Overlapping | Overlaps | Incoherent
   and fundep = FunDep of name list * name list
@@ -124,8 +125,8 @@ struct
     | CInfix of (bool * ty) * name * (bool * ty)
     | CRec of name * field list
   and field = Field of ann * name list * bool * ty
-  and strategy = Stock | Newtype | Anyclass
-  and deriv = Deriv of ann * strategy option * bool * name list
+  and strategy = Stock | Newtype | Anyclass | Via of ty
+  and deriv = Deriv of ann * strategy option * bool * (name * ty list) list
 
   datatype entity = Ent of ann * entity_
   and entity_ =

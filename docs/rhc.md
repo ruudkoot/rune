@@ -176,7 +176,6 @@ and the library never sees (*A module's language*, below).
 |---|---|
 | `--language=haskell98\|haskell2010` | the edition every module of the program starts from, and the program's library, `DIR/EDITION` of `--share` (the haskell2010 roadmap's D1); `haskell98` by default. The 2010 library is written by that roadmap's M12 to M16 |
 | `-XNAME`, `-XNoNAME` | a feature of the language on or off in every module of the program, as a `LANGUAGE` pragma names it; `-XHaskell98` and `-XHaskell2010` an edition, which leaves the library to `--language` |
-| `--names=least\|greatest` | the solution of a cycle's exports: the least fixpoint (the default) or the greatest; chapter 5 is met by either (D29). A cycle's own setting: the library's cycle keeps the least |
 | `--cycle-default=module\|scc` | in a cycle of modules, each module's `default` declaration and Rule 2 at its end (the default), or the cycle's, an extension (D30) |
 | `--dotted-names` | read a module name with dots, `Data.List`, as one, which Haskell 98's `modid` is not; module `A.B` is the file `A/B.hs` (D35): HierarchicalModules in the record |
 | `--by-interface` | with `--typecheck-only`, check each group of the program from the interfaces of the groups before it, the library's computed too |
@@ -317,8 +316,8 @@ belongs to. It is resolved once, as GHC resolves a module's, from
 
 1. the edition `--language` names, `haskell98` by default;
 2. the command line's steps in order: `-XNAME` and `-XNoNAME`, and rhc's
-   own options of the language, `--dotted-names`, `--names=` and
-   `--cycle-default=`; `-XHaskell2010` names an edition;
+   own options of the language, `--dotted-names` and `--cycle-default=`;
+   `-XHaskell2010` names an edition;
 3. the module's header, the pragmas before its first token, a literate
    file's once unlit, in the order of the text, their keyword in any case and
    their names as written: a `LANGUAGE` pragma's names, and of
@@ -343,9 +342,12 @@ HierarchicalModules, PatternGuards (a guard of qualifiers, `pat <- exp`,
 dependency, a variable's of a pattern binding too, which is held to it,
 4.5.1), and n+k patterns are off; both have the Report's rules that GHC
 names (ImplicitPrelude, MonomorphismRestriction, DatatypeContexts,
-TraditionalRecordSyntax, FieldSelectors, StarIsType). The two settings of a
-cycle, `--names=greatest` and `--cycle-default=scc`, are features too, and a
-cycle's modules must agree on them.
+TraditionalRecordSyntax, FieldSelectors, StarIsType). The setting of a
+cycle, `--cycle-default=scc`, is a feature too, and a cycle's modules must
+agree on it. A cycle's exports are the least fixpoint of chapter 5's
+equations, rhc's one reading (`tests/hs/readings.md`'s R161): `--names`,
+which offered the greatest, was removed in both modes as unsound (the
+haskell2010 roadmap's D8, M30), and is refused as any unknown option is.
 
 The names are GHC 9.14.1's, a closed table (D4, D7;
 `tests/hs/language/names.tsv`): a name, or its `No` form, is supported, inert
@@ -393,7 +395,8 @@ until `-X` or a header names it; the checker and HsLint each take them:
 - DeriveAnyClass: a deriving clause names a class chapter 11 does not
   derive, and its instance has no method of its own, at the type less the
   parameters the class's argument takes, its context what the class's
-  superclasses need there (GHC's rule without DefaultSignatures).
+  superclasses and its methods' default signatures need there, as GHC
+  infers it.
 - DeriveFunctor: `deriving Functor` maps the last parameter where a field
   holds it, as itself, as the last argument of a type (by that type's
   `fmap`), in a tuple, or as a function's result, and is refused where it
@@ -401,9 +404,10 @@ until `-X` or a header names it; the checker and HsLint each take them:
 - DerivingStrategies: a data type may have several deriving clauses, and
   a clause or a declaration may name its strategy: `stock`, chapter 11's
   scheme and DeriveFunctor's; `anyclass`, DeriveAnyClass's, which must be
-  on; `newtype`, refused until GeneralizedNewtypeDeriving (the roadmap's
-  M22). With none named, a class of the scheme is stock's, and any other
-  anyclass's where DeriveAnyClass is on.
+  on; `newtype`, GeneralizedNewtypeDeriving's, which must be on. With none
+  named, a class of the scheme is stock's, and any other anyclass's where
+  DeriveAnyClass is on, else a newtype's by GeneralizedNewtypeDeriving where
+  it is on.
 - StandaloneDeriving: `deriving [STRATEGY] instance [CONTEXT =>] C (T a1
   ... an)` derives an instance apart from its type, with the context as
   written, which must give what the fields need: by the scheme for a data
@@ -413,6 +417,43 @@ until `-X` or a header names it; the checker and HsLint each take them:
   a type of no constructor, by GHC's methods (any two equal, Show forcing
   its value, Read reading none); a declaration needs no name for it. rhc
   reads no such type before the roadmap's M7.
+
+Three more need more of its classes (M21b), off in both editions too:
+
+- GeneralizedNewtypeDeriving (or GeneralisedNewtypeDeriving): a newtype's
+  instance is its field's type's, the field less the newtype's last
+  parameters that the class's argument takes (a field that does not end in
+  them is refused), its dictionary that type's cast whole (Core's `Cast` of
+  a dictionary, D37), its context what that instance needs. With no
+  strategy named, the scheme's classes stay stock's (E5's P18n) but Enum,
+  which the scheme derives for an enumeration alone; with DeriveAnyClass on
+  too, a class the scheme has not is anyclass's, with GHC's warning (C6).
+- DerivingVia, which turns on DerivingStrategies: `deriving C via T` after
+  a clause's classes, and `deriving via T instance ...`, derive the
+  instance at T for the type, data type or newtype, whose representation T
+  must have: the two the same where each newtype that differs is unfolded
+  to its field, as GHC's Coercible has it without roles.
+- DefaultSignatures: `default m :: [CONTEXT =>] t` in a class's body gives
+  the default method of `m` a context of its own, its type the method's;
+  an instance that takes the default gives that context at its types,
+  refused where it cannot, and a class with one keeps it in its interface.
+
+Under MultiParamTypeClasses a deriving clause gives a class of several
+parameters its types before the data type, `deriving (C t1 ... tn)` in
+parentheses, and a deriving declaration `deriving instance C t1 ... tn T`,
+for the instance `C t1 ... tn (T a1 ... ak)`, found by matching: by a
+newtype's field or a `via` type, whose instance at the same types is
+cast whole, or as anyclass's. The types may name the type's parameters
+the head keeps and variables of their own, none it drops. Without the
+extension a type there is refused as before, with 2010's hint.
+
+A newtype that Core to Mid would box, given fewer arguments than its
+parameters somewhere or reaching itself, and that such a cast unfolds, is
+made transparent in its unit: Mid keeps its datatype for the name, and its
+values are its field's, made and taken apart by `unsafe_cast`, a fact of
+the unit's interface (`newtype clear`). A program of Haskell reaches Core
+to Mid whole, at its link; a box of another unit of Core's `--units`
+cannot be cast through.
 
 Past the Reports, rhc reads GHC's names of the extensions of classes (the
 haskell2010 roadmap's M22), off in both editions:
@@ -516,6 +557,20 @@ descriptor's, whatever the program's (`src/rhc/library.sml`): the
 descriptor names the library's modules of the roles the stages name (the
 Prelude, `Ratio`, `Ix` and the rest), its sources under `--share`, its
 hidden modules and the modules it offers.
+
+A module's edition sets its rules and never its library (the haskell2010
+roadmap's D2, M6): a module headed `{-# LANGUAGE Haskell98 #-}` in a
+program of `--language=haskell2010` is read under 98's rules over 2010's
+library, and one headed `Haskell2010` in a program of 98 under 2010's over
+98's. Its import of a module that only the other edition's library has,
+`Monad` or `List` from a module of 98 in a program of 2010, `Data.List`
+from one of 2010 in a program of 98, is refused at the import, naming the
+module, the program's library and the module's edition: "no module `Monad`
+in this program's library, Haskell 2010's (--language=haskell2010):
+`Monad` is Haskell 98's, and this module's edition, Haskell98, sets its
+rules and never its library". rhc stops there, as GHC does, and does not
+go on to what the import would have brought. A module of 98 reads no
+dotted name, so of 2010's library it imports the Prelude and `Numeric`.
 
 `--print` and `--print-layout` print the header's `LANGUAGE`, `OPTIONS_GHC`
 and `OPTIONS` pragmas as written before the module, so that a print keeps
