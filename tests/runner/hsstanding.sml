@@ -220,6 +220,9 @@ struct
       ^ "type fixes runs, and `main = 1` is refused for Num (IO t)"),
      ("D44", ["status", "stderr", "bytes"],
       "Core to Mid's cast through a boxed newtype chosen by the newtype at its head, in both modes (M33)"),
+     ("D45", ["bytes", "entries"],
+      "the runtime layer both modes share (M14b): PreludeRuntime exports a Handle's parts for 2010's System.IO, and "
+      ^ "getChar and getContents take stdin's read-ahead, so a program that reaches them, and the snapshot, move"),
      ("M18", allParts, "the two checker defects fixed, their programs refused in 98 mode (the owner's answer 2)"),
      ("M31a", ["bytes", "fingerprint", "entries"],
       "master merged, big-adts' shared Mid and back end with it: rhc's bytecode moves in both modes, its output and Core not"),

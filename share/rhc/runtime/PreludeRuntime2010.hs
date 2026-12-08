@@ -28,7 +28,8 @@ module PreludeRuntime2010 (
     int64_lt, int64_le, int64_gt, int64_ge,
     int64_quot, int64_rem, int64_div, int64_mod,
     bits64, minus64, low32, count64, rotate64,
-    interleave
+    interleave,
+    h_set_size, h_is_terminal, h_get_echo, h_set_echo
   ) where
 
 import PreludeRuntime                      -- Handle, IOError's details (rhc's)
@@ -149,3 +150,11 @@ rotate64 x i = case i `mod` 64 of
 -- an action whose value is a suspension that runs it (D25): PreludeRuntime's
 -- primitive, declared again here for System.IO's fixIO, as 98's exports stay
 interleave        :: IO a -> IO a
+
+-- Core's primitives of a handle's file and terminal (the io family's,
+-- M14): its size set, 0 or -1; whether it is a terminal's; its echo, 1, 0
+-- or -1, and set, 0 or -1; sys_errno saying why where one fails
+h_set_size        :: Int -> Int -> IO Int
+h_is_terminal     :: Int -> IO Bool
+h_get_echo        :: Int -> IO Int
+h_set_echo        :: Int -> Bool -> IO Int

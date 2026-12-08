@@ -580,7 +580,7 @@ System.IO	v	readFile
 System.IO	v	writeFile	
 System.IO	v	appendFile	
 System.IO	v	hFileSize	
-System.IO	v	hSetFileSize	M14
+System.IO	v	hSetFileSize	
 System.IO	v	hIsEOF	
 System.IO	v	isEOF	
 System.IO	t	BufferMode	
@@ -604,10 +604,10 @@ System.IO	v	hIsClosed
 System.IO	v	hIsReadable	
 System.IO	v	hIsWritable	
 System.IO	v	hIsSeekable	
-System.IO	v	hIsTerminalDevice	M14
-System.IO	v	hSetEcho	M14
-System.IO	v	hGetEcho	M14
-System.IO	v	hShow	M14
+System.IO	v	hIsTerminalDevice	
+System.IO	v	hSetEcho	
+System.IO	v	hGetEcho	
+System.IO	v	hShow	
 System.IO	v	hWaitForInput	
 System.IO	v	hReady	
 System.IO	v	hGetChar	

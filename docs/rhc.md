@@ -544,9 +544,7 @@ Prelude, and the sixteen modules it may import, `Control.Monad`,
 `Data.Array`, `Data.Bits`, `Data.Char`, `Data.Complex`, `Data.Int`,
 `Data.Ix`, `Data.List`, `Data.Maybe`, `Data.Ratio`, `Data.Word`, `Numeric`,
 `System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`. The
-names of `System.IO` that reach a handle's file or terminal, `hSetFileSize`,
-`hIsTerminalDevice`, `hSetEcho`, `hGetEcho` and `hShow`, are still that
-roadmap's M14, and the `Foreign` modules its M16. The snapshot holds its units
+`Foreign` modules are that roadmap's M16. The snapshot holds its units
 beside 98's (*The snapshot*, above), so a 2010 program takes them as a 98
 program takes 98's. Its `Data.Char` is Unicode's: `generalCategory` and the
 predicates over it, and `isSpace` Unicode's White_Space property (D26). The
