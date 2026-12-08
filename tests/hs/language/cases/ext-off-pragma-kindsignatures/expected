@@ -1,2 +1,3 @@
 Main.hs:5:14: error: expected `=` in a `newtype` declaration, found `(`
+hint: `KindSignatures` would allow it: {-# LANGUAGE KindSignatures #-} or -XKindSignatures
 status 1

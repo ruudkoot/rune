@@ -592,8 +592,9 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   without parentheses, an import's `qualified` after its module, contexts
   and instance heads of other forms, a class or an instance of several
   parameters, functional dependencies, an instance at a synonym, a
-  method's context on its class's variables, and an instance's context
-  past the Paterson conditions or the Coverage Condition. Where Haskell
+  method's context on its class's variables, an instance's context past
+  the Paterson conditions or the Coverage Condition, and a type variable
+  of a declaration's head with its kind, `(a :: k)`. Where Haskell
   2010's first line already names what would allow it (M22's `, which
   FlexibleContexts allows`), the hint says it again, with how to turn it
   on.

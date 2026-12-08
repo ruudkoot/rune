@@ -174,6 +174,14 @@ struct
   (* whether the module's language lacks the feature `f` *)
   fun lacking f = not (on f)
 
+  (* a type variable of a declaration's head with its kind, `(a :: k)`,
+     found where a module lacking KindSignatures refuses it (D11) *)
+  fun kindSigned tok =
+    if tok = T.LPAREN andalso lacking HsLanguage.KindSignatures
+       andalso (case (L.peek 0, L.peek 1) of (T.VARID _, T.DCOLON) => true | _ => false)
+    then SOME (HsLanguage.One "KindSignatures")
+    else NONE
+
   (* a field without `= e`, at the `,` or `}` after it: a pun, which
      NamedFieldPuns allows *)
   fun punned t = if t = T.COMMA orelse t = T.RBRACE then SOME (HsLanguage.One "NamedFieldPuns") else NONE
@@ -1901,7 +1909,7 @@ struct
           (advance ();
            let
              val (c, vs) = simpletype "in a type synonym declaration"
-             val () = expect (T.EQUALS, "in a type synonym declaration")
+             val () = expectOr (T.EQUALS, "in a type synonym declaration", kindSigned)
              val t = ty ()
            in
              mkD s (A.DType (c, vs, t))
@@ -1922,7 +1930,7 @@ struct
                           orelse t = T.DERIVING
              fun wants T.WHERE = SOME (HsLanguage.One "GADTSyntax")
                | wants t = if ends t andalso lacking HsLanguage.EmptyDataDecls then SOME (HsLanguage.One "EmptyDataDecls")
-                           else NONE
+                           else kindSigned t
              val cs =
                if !cur = T.WHERE andalso on HsLanguage.GADTSyntax then
                  case gadtDecl (c, vs) of
@@ -1944,7 +1952,7 @@ struct
                    [k] => k
                  | _ => failFrom (s, "a `newtype` in GADT syntax with other than one constructor")
                else (expectOr (T.EQUALS, "in a `newtype` declaration",
-                               fn T.WHERE => SOME (HsLanguage.One "GADTSyntax") | _ => NONE);
+                               fn T.WHERE => SOME (HsLanguage.One "GADTSyntax") | t => kindSigned t);
                      constr ())
              val () =
                case k of
@@ -1965,6 +1973,7 @@ struct
                    (* KindSignatures: a variable of the head `(a :: k)` *)
                    fun binder ctx = if !cur = T.LPAREN then kinded ctx else A.Bare (varid ctx)
                    val v = if !cur = T.LPAREN andalso on HsLanguage.KindSignatures then kinded "after the name of a class"
+                           else if !cur = T.LPAREN then expectedOr ("a variable", "after the name of a class", kindSigned)
                            else A.Bare (varid "after the name of a class")
                    (* MultiParamTypeClasses: the class's further variables;
                       without it, a module of Haskell 2010 told so (one of 98
