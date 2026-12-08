@@ -1,10 +1,11 @@
 (* Pure native 2D and 3D mathematical and statistical plotting library
-   (docs/plans/lib/plot.md, M12-M14). *)
-requires unicode color geom2d geom3d math opentype font icc image draw end
+   (docs/plans/lib/plot.md, M12-M14; PlotCalendar bridge docs/plans/lib/calendar.md, M10). *)
+requires unicode color geom2d geom3d math opentype font icc image draw calendar end
 exports (structure PlotScale, signature PLOT_SCALE,
          structure PlotTheme, signature PLOT_THEME,
          structure Plot, signature PLOT,
-         structure PlotStat, signature PLOT_STAT)
+         structure PlotStat, signature PLOT_STAT,
+         structure PlotCalendar, signature PLOT_CALENDAR)
 annotate "demand" in
   plot_scale_sig.sml
   plot_scale.sml
@@ -18,4 +19,6 @@ annotate "demand" in
   plot.sml
   plot_stat_sig.sml
   plot_stat.sml
+  plot_calendar_sig.sml
+  plot_calendar.sml
 end

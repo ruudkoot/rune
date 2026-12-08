@@ -40,7 +40,9 @@ struct
      {build="examples/draw/vector_2d_svg_pdf.build",libraries=["color","geom2d","image","png","svg","pdf","font","draw"],sources=["examples/draw/vector_2d_svg_pdf.sml"],gate=RuneOnly},
      {build="examples/draw/scene_3d_projection.build",libraries=["color","geom2d","geom3d","image","png","svg","pdf","font","draw"],sources=["examples/draw/scene_3d_projection.sml"],gate=RuneOnly},
      {build="examples/plot/math_gallery.build",libraries=["color","geom2d","math","opentype","image","png","tiff","svg","pdf","font","draw","plot"],sources=["examples/plot/math_gallery.sml"],gate=RuneOnly},
-     {build="examples/plot/stats_gallery.build",libraries=["color","geom2d","math","opentype","image","png","tiff","svg","pdf","font","draw","plot"],sources=["examples/plot/stats_gallery.sml"],gate=RuneOnly}]
+     {build="examples/plot/stats_gallery.build",libraries=["color","geom2d","math","opentype","image","png","tiff","svg","pdf","font","draw","plot"],sources=["examples/plot/stats_gallery.sml"],gate=RuneOnly},
+     {build="examples/calendar/multi_calendar_pivot.build",libraries=["calendar"],sources=["examples/calendar/multi_calendar_pivot.sml"],gate=RuneOnly},
+     {build="examples/calendar/finance_schedule_and_plot.build",libraries=["color","opentype","image","png","svg","pdf","font","draw","calendar","plot"],sources=["examples/calendar/finance_schedule_and_plot.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

@@ -1,11 +1,15 @@
 # Index: B
 
-[Overview](../README.md) &middot; [a](a.md) **b** [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) **b** [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `bar` (val): [PLOT](../sig/PLOT.md#val-bar)
 - `boxplot` (val): [PLOT](../sig/PLOT.md#val-boxplot)
 - `boxplotBy` (val): [PLOT_STAT](../sig/PLOT_STAT.md#val-boxplotby)
 - `bubble` (val): [PLOT](../sig/PLOT.md#val-bubble)
+- `business_day_axis` (type): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#type-business_day_axis)
+- `businessDateToX` (val): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#val-businessdatetox)
+- `businessDayAxis` (val): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#val-businessdayaxis)
+- `businessSeries2d` (val): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#val-businessseries2d)
 
 ---
 

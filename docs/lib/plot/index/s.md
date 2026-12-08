@@ -1,6 +1,6 @@
 # Index: S
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) **s** [t](t.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) **s** [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `sampleColor` (val): [PLOT_SCALE](../sig/PLOT_SCALE.md#val-samplecolor)
 - `scatter` (val): [PLOT](../sig/PLOT.md#val-scatter)
@@ -17,6 +17,7 @@
 - `Sqrt` (con): [PLOT_SCALE](../sig/PLOT_SCALE.md#con-sqrt)
 - `stackedBar` (val): [PLOT](../sig/PLOT.md#val-stackedbar)
 - `step` (val): [PLOT](../sig/PLOT.md#val-step)
+- `stepHold2d` (val): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#val-stephold2d)
 - `stream2d` (val): [PLOT](../sig/PLOT.md#val-stream2d)
 - `stripJitter` (val): [PLOT](../sig/PLOT.md#val-stripjitter)
 - `surface3d` (val): [PLOT](../sig/PLOT.md#val-surface3d)

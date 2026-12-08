@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 104 of 104 entries documented |
+| Documentation | 106 of 106 entries documented |
 | Tests | not listed |
 | Source | [lib/plot/plot\_sig.sml](../../../../lib/plot/plot_sig.sml) |
 
@@ -189,6 +189,8 @@ sig
   val <a href="#val-withylim">withYLim</a> : real * real -&gt; plot2d -&gt; plot2d
   val <a href="#val-withxscale">withXScale</a> : PlotScale.continuous -&gt; plot2d -&gt; plot2d
   val <a href="#val-withyscale">withYScale</a> : PlotScale.continuous -&gt; plot2d -&gt; plot2d
+  val <a href="#val-withxticks">withXTicks</a> : PlotScale.tick list option -&gt; plot2d -&gt; plot2d
+  val <a href="#val-withyticks">withYTicks</a> : PlotScale.tick list option -&gt; plot2d -&gt; plot2d
   val <a href="#val-withaspectequal">withAspectEqual</a> : bool -&gt; plot2d -&gt; plot2d
   val <a href="#val-withlegend">withLegend</a> : legend_pos -&gt; plot2d -&gt; plot2d
   val <a href="#val-withtheme">withTheme</a> : PlotTheme.t -&gt; plot2d -&gt; plot2d
@@ -1163,6 +1165,22 @@ val withYScale : PlotScale.continuous -> plot2d -> plot2d
 ```
 
 `withYScale sc p` sets the continuous vertical axis scale of `p`.
+
+### <a name="val-withxticks"></a>`withXTicks`
+
+```sml
+val withXTicks : PlotScale.tick list option -> plot2d -> plot2d
+```
+
+`withXTicks ticksOpt p` overrides the horizontal axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`.
+
+### <a name="val-withyticks"></a>`withYTicks`
+
+```sml
+val withYTicks : PlotScale.tick list option -> plot2d -> plot2d
+```
+
+`withYTicks ticksOpt p` overrides the vertical axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`.
 
 ### <a name="val-withaspectequal"></a>`withAspectEqual`
 

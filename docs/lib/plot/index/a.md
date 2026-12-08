@@ -1,8 +1,11 @@
 # Index: A
 
-[Overview](../README.md) &middot; **a** [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; **a** [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `abline` (val): [PLOT](../sig/PLOT.md#val-abline)
+- `applyBusinessDayXAxis` (val): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#val-applybusinessdayxaxis)
+- `applyDateXAxis` (val): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#val-applydatexaxis)
+- `applyInstantXAxis` (val): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#val-applyinstantxaxis)
 
 ---
 

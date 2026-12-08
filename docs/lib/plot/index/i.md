@@ -1,9 +1,13 @@
 # Index: I
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) **i** [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) **i** [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `implicit2d` (val): [PLOT](../sig/PLOT.md#val-implicit2d)
 - `inequality2d` (val): [PLOT](../sig/PLOT.md#val-inequality2d)
+- `instant_axis` (type): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#type-instant_axis)
+- `instantAxis` (val): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#val-instantaxis)
+- `instantSeries2d` (val): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#val-instantseries2d)
+- `instantToX` (val): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#val-instanttox)
 - `inverse` (val): [PLOT_SCALE](../sig/PLOT_SCALE.md#val-inverse)
 
 ---

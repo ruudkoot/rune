@@ -559,6 +559,20 @@
     },
     {
      "kind": "val",
+     "name": "withXTicks",
+     "spec": "val withXTicks : PlotScale.tick list option -> plot2d -> plot2d",
+     "doc": "`withXTicks ticksOpt p` overrides the horizontal axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`.\n\n",
+     "page": "sig/PLOT.md#val-withxticks"
+    },
+    {
+     "kind": "val",
+     "name": "withYTicks",
+     "spec": "val withYTicks : PlotScale.tick list option -> plot2d -> plot2d",
+     "doc": "`withYTicks ticksOpt p` overrides the vertical axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`.\n\n",
+     "page": "sig/PLOT.md#val-withyticks"
+    },
+    {
+     "kind": "val",
      "name": "withAspectEqual",
      "spec": "val withAspectEqual : bool -> plot2d -> plot2d",
      "doc": "`withAspectEqual flag p` enforces equal data-unit aspect ratio along X and Y when `flag` is `true`.\n\n",
@@ -731,6 +745,180 @@
      "spec": "val toImage : FontBook.t * {dpi : real} -> figure -> Image.t",
      "doc": "`toImage (book, cfg) fig` compiles `fig` and rasterizes it at `#dpi cfg` into a pure native `Image.t`.\n\n",
      "page": "sig/PLOT.md#val-toimage"
+    }
+   ]
+  },
+  "PLOT_CALENDAR": {
+   "doc": "Demand-loaded economic and financial time-series plotting bridge over\n`lib/calendar` and `lib/plot`: multi-scale hierarchical calendar axes,\nbusiness-day gap-compressed axes, step-hold policy-rate curves, OHLC\ncandlesticks, and NBER-style recession/event shading bands.\n\n",
+   "page": "sig/PLOT_CALENDAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "date_axis",
+     "spec": "type date_axis",
+     "doc": "Calendar x-axis coordinate mapping between `CivilDate.t` and plot X `real`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#type-date_axis"
+    },
+    {
+     "kind": "type",
+     "name": "instant_axis",
+     "spec": "type instant_axis",
+     "doc": "Instant x-axis coordinate mapping between `DateTime.instant` and plot X `real`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#type-instant_axis"
+    },
+    {
+     "kind": "type",
+     "name": "business_day_axis",
+     "spec": "type business_day_axis",
+     "doc": "Business-day compressed x-axis collapsing weekends and holidays into\nuniform contiguous integer slots (`businessDaysBetween(origin, d)`).\n\n",
+     "page": "sig/PLOT_CALENDAR.md#type-business_day_axis"
+    },
+    {
+     "kind": "type",
+     "name": "ohlc_bar",
+     "spec": "type ohlc_bar = {\n  date : CivilDate.t,\n  openVal : real,\n  highVal : real,\n  lowVal : real,\n  closeVal : real\n}",
+     "doc": "OHLC bar rendered by `candlestick2d` and `ohlcBars2d`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#type-ohlc_bar"
+    },
+    {
+     "kind": "val",
+     "name": "dateAxis",
+     "spec": "val dateAxis : {\n  system : CalendarSystem.system,\n  locale : CalendarFormat.locale,\n  first : CivilDate.t,\n  last : CivilDate.t,\n  targetTicks : int\n} -> date_axis",
+     "doc": "`dateAxis cfg` builds a calendar `date_axis` spanning `[#first cfg .. #last cfg]` with hierarchical ticks in `#system cfg`.\n\n**Example** `let val d0 = CivilDate.fromYmd {year = 2026, month = 1, day = 1} val d1 = CivilDate.fromYmd {year = 2026, month = 12, day = 31} val ax = dateAxis {system = CalendarSystem.Gregorian, locale = CalendarFormat.enUsLocale, first = d0, last = d1, targetTicks = 6} in xToDate ax (dateToX ax d0) = d0 end`\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-dateaxis"
+    },
+    {
+     "kind": "val",
+     "name": "instantAxis",
+     "spec": "val instantAxis : {\n  zone : TimeZone.t,\n  locale : CalendarFormat.locale,\n  start : DateTime.instant,\n  stop : DateTime.instant,\n  targetTicks : int\n} -> instant_axis",
+     "doc": "`instantAxis cfg` builds a timezone-aware `instant_axis` spanning `[#start cfg, #stop cfg]` with hierarchical ticks in `#zone cfg`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-instantaxis"
+    },
+    {
+     "kind": "val",
+     "name": "businessDayAxis",
+     "spec": "val businessDayAxis : {\n  calendar : BusinessCalendar.t,\n  locale : CalendarFormat.locale,\n  first : CivilDate.t,\n  last : CivilDate.t,\n  targetTicks : int\n} -> business_day_axis",
+     "doc": "`businessDayAxis cfg` builds a gap-compressed `business_day_axis` collapsing non-business days in `#calendar cfg`.\n\n**Example** `let val fri = CivilDate.fromYmd {year = 2026, month = 1, day = 9} val mon = CivilDate.fromYmd {year = 2026, month = 1, day = 12} val ax = businessDayAxis {calendar = BusinessCalendar.isoWeekends, locale = CalendarFormat.enUsLocale, first = fri, last = mon, targetTicks = 4} in Real.== (businessDateToX ax mon - businessDateToX ax fri, 1.0) end`\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-businessdayaxis"
+    },
+    {
+     "kind": "val",
+     "name": "dateToX",
+     "spec": "val dateToX : date_axis -> CivilDate.t -> real",
+     "doc": "`dateToX axis d` maps civil date `d` to its horizontal plot coordinate along `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-datetox"
+    },
+    {
+     "kind": "val",
+     "name": "xToDate",
+     "spec": "val xToDate : date_axis -> real -> CivilDate.t",
+     "doc": "`xToDate axis x` maps finite plot coordinate `x` back to the nearest `CivilDate.t` on `axis`.\n\n**Raises** `CivilDate.CalendarError` if `x` is non-finite or out of range.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-xtodate"
+    },
+    {
+     "kind": "val",
+     "name": "instantToX",
+     "spec": "val instantToX : instant_axis -> DateTime.instant -> real",
+     "doc": "`instantToX axis inst` maps UTC instant `inst` to its horizontal plot coordinate along `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-instanttox"
+    },
+    {
+     "kind": "val",
+     "name": "xToInstant",
+     "spec": "val xToInstant : instant_axis -> real -> DateTime.instant",
+     "doc": "`xToInstant axis x` maps finite plot coordinate `x` back to a UTC `DateTime.instant` on `axis`.\n\n**Raises** `CivilDate.CalendarError` if `x` is non-finite or out of range.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-xtoinstant"
+    },
+    {
+     "kind": "val",
+     "name": "businessDateToX",
+     "spec": "val businessDateToX : business_day_axis -> CivilDate.t -> real",
+     "doc": "`businessDateToX axis d` maps civil date `d` to its compressed business-day slot index on `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-businessdatetox"
+    },
+    {
+     "kind": "val",
+     "name": "xToBusinessDate",
+     "spec": "val xToBusinessDate : business_day_axis -> real -> CivilDate.t",
+     "doc": "`xToBusinessDate axis x` maps finite slot coordinate `x` back to the nearest business day on `axis`.\n\n**Raises** `CivilDate.CalendarError` if `x` is non-finite or out of range.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-xtobusinessdate"
+    },
+    {
+     "kind": "val",
+     "name": "timeSeries2d",
+     "spec": "val timeSeries2d : date_axis -> real CalendarSeries.timed vector -> Plot.layer2d",
+     "doc": "`timeSeries2d axis obs` builds a 2D line layer plotting date-stamped observations `obs` along `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-timeseries2d"
+    },
+    {
+     "kind": "val",
+     "name": "instantSeries2d",
+     "spec": "val instantSeries2d : instant_axis -> real CalendarSeries.instant_obs vector -> Plot.layer2d",
+     "doc": "`instantSeries2d axis obs` builds a 2D line layer plotting instant-stamped observations `obs` along `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-instantseries2d"
+    },
+    {
+     "kind": "val",
+     "name": "businessSeries2d",
+     "spec": "val businessSeries2d : business_day_axis -> real CalendarSeries.timed vector -> Plot.layer2d",
+     "doc": "`businessSeries2d axis obs` builds a 2D line layer plotting observations `obs` on gap-compressed `axis`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-businessseries2d"
+    },
+    {
+     "kind": "val",
+     "name": "stepHold2d",
+     "spec": "val stepHold2d : date_axis -> real CalendarSeries.timed vector -> Plot.layer2d",
+     "doc": "`stepHold2d axis obs` builds a zero-order-hold post-step layer along `axis` for policy rates and discrete schedules.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-stephold2d"
+    },
+    {
+     "kind": "val",
+     "name": "candlestick2d",
+     "spec": "val candlestick2d : {\n  axis : business_day_axis,\n  upColor : Color.t,\n  downColor : Color.t,\n  bodyWidthRatio : real\n} -> ohlc_bar vector -> Plot.layer2d list",
+     "doc": "`candlestick2d cfg bars` builds 2D candlestick wick and body layers for OHLC `bars` on `#axis cfg`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-candlestick2d"
+    },
+    {
+     "kind": "val",
+     "name": "ohlcBars2d",
+     "spec": "val ohlcBars2d : {\n  axis : business_day_axis,\n  upColor : Color.t,\n  downColor : Color.t\n} -> ohlc_bar vector -> Plot.layer2d list",
+     "doc": "`ohlcBars2d cfg bars` builds 2D high-low range bars with open/close ticks for `bars` on `#axis cfg`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-ohlcbars2d"
+    },
+    {
+     "kind": "val",
+     "name": "eventBands2d",
+     "spec": "val eventBands2d : {\n  axis : date_axis,\n  yRange : real * real,\n  color : Color.t,\n  opacity : real\n} -> DateRange.t list -> Plot.layer2d list",
+     "doc": "`eventBands2d cfg ranges` builds translucent vertical shading bands across `#yRange cfg` for each date range in `ranges`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-eventbands2d"
+    },
+    {
+     "kind": "val",
+     "name": "verticalEvents2d",
+     "spec": "val verticalEvents2d : {\n  axis : date_axis,\n  color : Color.t,\n  dash : real list\n} -> (CivilDate.t * string) list -> Plot.layer2d list",
+     "doc": "`verticalEvents2d cfg events` builds vertical dashed marker lines with optional legend labels for `(date, label)` entries in `events`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-verticalevents2d"
+    },
+    {
+     "kind": "val",
+     "name": "applyDateXAxis",
+     "spec": "val applyDateXAxis : date_axis -> Plot.plot2d -> Plot.plot2d",
+     "doc": "`applyDateXAxis axis plot` locks X limits and installs the hierarchical calendar ticks of `axis` onto `plot`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-applydatexaxis"
+    },
+    {
+     "kind": "val",
+     "name": "applyInstantXAxis",
+     "spec": "val applyInstantXAxis : instant_axis -> Plot.plot2d -> Plot.plot2d",
+     "doc": "`applyInstantXAxis axis plot` locks X limits and installs the zoned instant ticks of `axis` onto `plot`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-applyinstantxaxis"
+    },
+    {
+     "kind": "val",
+     "name": "applyBusinessDayXAxis",
+     "spec": "val applyBusinessDayXAxis : business_day_axis -> Plot.plot2d -> Plot.plot2d",
+     "doc": "`applyBusinessDayXAxis axis plot` locks X limits and installs the gap-compressed business-day ticks of `axis` onto `plot`.\n\n",
+     "page": "sig/PLOT_CALENDAR.md#val-applybusinessdayxaxis"
     }
    ]
   },
@@ -937,6 +1125,7 @@
  },
  "structures": {
   "Plot": "PLOT",
+  "PlotCalendar": "PLOT_CALENDAR",
   "PlotScale": "PLOT_SCALE",
   "PlotStat": "PLOT_STAT",
   "PlotTheme": "PLOT_THEME"

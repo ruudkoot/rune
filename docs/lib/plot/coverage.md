@@ -6,11 +6,12 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`PLOT`](sig/PLOT.md) | 104 | 104 | 100% | 93 | 93 |
+| [`PLOT`](sig/PLOT.md) | 106 | 106 | 100% | 95 | 95 |
+| [`PLOT_CALENDAR`](sig/PLOT_CALENDAR.md) | 24 | 24 | 100% | 20 | 20 |
 | [`PLOT_SCALE`](sig/PLOT_SCALE.md) | 7 | 7 | 100% | 4 | 4 |
 | [`PLOT_STAT`](sig/PLOT_STAT.md) | 12 | 12 | 100% | 11 | 11 |
 | [`PLOT_THEME`](sig/PLOT_THEME.md) | 7 | 7 | 100% | 0 | 0 |
-| **all** | 130 | 130 | 100% | 108 | 108 |
+| **all** | 156 | 156 | 100% | 130 | 130 |
 
 ## Members a signature describes
 
@@ -19,12 +20,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-4 structures have a page, with 130 members, of which 130 (100%) are described by a signature.
+5 structures have a page, with 156 members, of which 156 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 14 of them, in [`PLOT`](sig/PLOT.md) (2), [`PLOT_SCALE`](sig/PLOT_SCALE.md) (4), [`PLOT_STAT`](sig/PLOT_STAT.md) (2), [`PLOT_THEME`](sig/PLOT_THEME.md) (6).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`PLOT`](sig/PLOT.md) (2), [`PLOT_CALENDAR`](sig/PLOT_CALENDAR.md) (2), [`PLOT_SCALE`](sig/PLOT_SCALE.md) (4), [`PLOT_STAT`](sig/PLOT_STAT.md) (2), [`PLOT_THEME`](sig/PLOT_THEME.md) (6).
 
 ---
 

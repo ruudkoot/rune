@@ -13,18 +13,21 @@ discontinuity splitting, asymptotic-decider Marching Squares contours,
 Jobard-Lefer streamlines, ODE phase portraits, `Oklch` complex domain coloring,
 3D surfaces and attractors, R and ggplot2 statistical layers, multi-panel grids,
 and interaction-ready [`Plot.compile`](sig/PLOT.md#val-compile) with inverse transforms and geometric
-`hitTestFigure`; and [`PlotStat`](str/PlotStat.md) for polymorphic record-projected aesthetics and
-`facetWrap`/`facetGrid` small multiples. Pure native with zero external file
-format dependencies and Rune-only (see `docs/plans/lib/plot.md`, decisions D2,
-D3, D6-D9, and D11).
+`hitTestFigure`; [`PlotStat`](str/PlotStat.md) for polymorphic record-projected aesthetics and
+`facetWrap`/`facetGrid` small multiples; and demand-loaded [`PlotCalendar`](str/PlotCalendar.md) over
+`lib/calendar` for civil-date, instant, and gap-compressed business-day axes,
+recession bands, step-hold series, and OHLC candlesticks. Pure native with zero
+external file format dependencies and Rune-only (see `docs/plans/lib/plot.md`,
+decisions D2, D3, D6-D9, and D11).
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [v](index/v.md) [w](index/w.md) [x](index/x.md)
 
 ## Graphics
 
 | Signature |  |
 | --- | --- |
 | [`PLOT`](sig/PLOT.md) | State-of-the-art functional mathematical and statistical 2D/3D plotting library with delayed adaptive SML closure sampling, pole splitting, Marching Squares contours, Jobard-Lefer streamlines, ODE phase portraits, Oklch complex domain coloring, R statistical layers, multi-panel grids, and pure native Draw.scene / Image.t output. |
+| [`PLOT_CALENDAR`](sig/PLOT_CALENDAR.md) | Demand-loaded economic and financial time-series plotting bridge over `lib/calendar` and `lib/plot`: multi-scale hierarchical calendar axes, business-day gap-compressed axes, step-hold policy-rate curves, OHLC candlesticks, and NBER-style recession/event shading bands. |
 | [`PLOT_SCALE`](sig/PLOT_SCALE.md) | Continuous, logarithmic, symlog, categorical, and perceptual colormap scales with Talbot-Lin-Hanrahan (2010) Extended Wilkinson tick placement. |
 | [`PLOT_STAT`](sig/PLOT_STAT.md) | Polymorphic typed-record Grammar-of-Graphics aesthetics and small-multiple faceting over arbitrary SML row datasets with zero stringly-typed column lookups. |
 | [`PLOT_THEME`](sig/PLOT_THEME.md) | Publication and scientific plot visual themes controlling typography, colorblind-safe series cycles, spines, gridlines, and layout margins. |

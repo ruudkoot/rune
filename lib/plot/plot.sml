@@ -158,6 +158,8 @@ struct
     yLim : (real * real) option,
     xScale : PlotScale.continuous,
     yScale : PlotScale.continuous,
+    xTicks : PlotScale.tick list option,
+    yTicks : PlotScale.tick list option,
     aspectEqual : bool,
     legend : legend_pos,
     theme : PlotTheme.t,
@@ -308,6 +310,8 @@ struct
     yLim = NONE,
     xScale = PlotScale.Linear,
     yScale = PlotScale.Linear,
+    xTicks = NONE,
+    yTicks = NONE,
     aspectEqual = false,
     legend = LegendAuto,
     theme = PlotTheme.publication,
@@ -324,18 +328,20 @@ struct
     sizePt = NONE
   }
 
-  fun withTitle s (p : plot2d) : plot2d = {layers = #layers p, title = SOME s, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
-  fun withSubtitle s (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = SOME s, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
-  fun withXLabel s (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = SOME s, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
-  fun withYLabel s (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = SOME s, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
-  fun withXLim lim (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = SOME lim, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
-  fun withYLim lim (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = SOME lim, xScale = #xScale p, yScale = #yScale p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
-  fun withXScale sc (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = sc, yScale = #yScale p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
-  fun withYScale sc (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = sc, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
-  fun withAspectEqual b (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, aspectEqual = b, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
-  fun withLegend pos (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, aspectEqual = #aspectEqual p, legend = pos, theme = #theme p, sizePt = #sizePt p}
-  fun withTheme th (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, aspectEqual = #aspectEqual p, legend = #legend p, theme = th, sizePt = #sizePt p}
-  fun withSizePt sz (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = SOME sz}
+  fun withTitle s (p : plot2d) : plot2d = {layers = #layers p, title = SOME s, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withSubtitle s (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = SOME s, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withXLabel s (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = SOME s, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withYLabel s (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = SOME s, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withXLim lim (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = SOME lim, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withYLim lim (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = SOME lim, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withXScale sc (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = sc, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withYScale sc (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = sc, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withXTicks tks (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = tks, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withYTicks tks (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = tks, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withAspectEqual b (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = b, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withLegend pos (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = pos, theme = #theme p, sizePt = #sizePt p}
+  fun withTheme th (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = th, sizePt = #sizePt p}
+  fun withSizePt sz (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = SOME sz}
 
   fun withTitle3d s (p : plot3d) : plot3d = {layers = #layers p, title = SOME s, axisLabels = #axisLabels p, cameraCfg = #cameraCfg p, hsr = #hsr p, theme = #theme p, sizePt = #sizePt p}
   fun withAxisLabels3d ls (p : plot3d) : plot3d = {layers = #layers p, title = #title p, axisLabels = ls, cameraCfg = #cameraCfg p, hsr = #hsr p, theme = #theme p, sizePt = #sizePt p}
@@ -1131,14 +1137,17 @@ struct
         List.tabulate (Vector.length v, fn i => {value = Real.fromInt i, label = Vector.sub (v, i), major = true})
 
       val preYTicks =
-        case !yCatR of
-          SOME v => catTicks v
+        case #yTicks p of
+          SOME tks => tks
         | NONE =>
-            PlotScale.ticks {
-              scale = yScale, minVal = yLo0, maxVal = yHi0,
-              targetCount = Int.max (3, Int.min (8, Real.round (estAvailH / 34.0))),
-              availablePt = estAvailH, labelSizePt = #tickLabelSizePt theme
-            }
+            (case !yCatR of
+               SOME v => catTicks v
+             | NONE =>
+                 PlotScale.ticks {
+                   scale = yScale, minVal = yLo0, maxVal = yHi0,
+                   targetCount = Int.max (3, Int.min (8, Real.round (estAvailH / 34.0))),
+                   availablePt = estAvailH, labelSizePt = #tickLabelSizePt theme
+                 })
 
       val maxYTickW =
         List.foldl (fn (tk, mw) =>
@@ -1235,24 +1244,30 @@ struct
 
       (* Recompute ticks against final plotBox and resolved limits *)
       val xTicks =
-        case !xCatR of
-          SOME v => catTicks v
+        case #xTicks p of
+          SOME tks => tks
         | NONE =>
-            PlotScale.ticks {
-              scale = xScale, minVal = xLo, maxVal = xHi,
-              targetCount = Int.max (3, Int.min (9, Real.round (plotW / 55.0))),
-              availablePt = plotW, labelSizePt = #tickLabelSizePt theme
-            }
+            (case !xCatR of
+               SOME v => catTicks v
+             | NONE =>
+                 PlotScale.ticks {
+                   scale = xScale, minVal = xLo, maxVal = xHi,
+                   targetCount = Int.max (3, Int.min (9, Real.round (plotW / 55.0))),
+                   availablePt = plotW, labelSizePt = #tickLabelSizePt theme
+                 })
 
       val yTicks =
-        case !yCatR of
-          SOME v => catTicks v
+        case #yTicks p of
+          SOME tks => tks
         | NONE =>
-            PlotScale.ticks {
-              scale = yScale, minVal = yLo, maxVal = yHi,
-              targetCount = Int.max (3, Int.min (8, Real.round (plotH / 34.0))),
-              availablePt = plotH, labelSizePt = #tickLabelSizePt theme
-            }
+            (case !yCatR of
+               SOME v => catTicks v
+             | NONE =>
+                 PlotScale.ticks {
+                   scale = yScale, minVal = yLo, maxVal = yHi,
+                   targetCount = Int.max (3, Int.min (8, Real.round (plotH / 34.0))),
+                   availablePt = plotH, labelSizePt = #tickLabelSizePt theme
+                 })
 
       (* ---- Pass 2: Render Data Layers ---- *)
       fun polylineNodes (runs : (real * real) list list, col : Color.t,

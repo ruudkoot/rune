@@ -326,6 +326,12 @@ sig
   (* `withYScale sc p` sets the continuous vertical axis scale of `p`. *)
   val withYScale : PlotScale.continuous -> plot2d -> plot2d
 
+  (* `withXTicks ticksOpt p` overrides the horizontal axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`. *)
+  val withXTicks : PlotScale.tick list option -> plot2d -> plot2d
+
+  (* `withYTicks ticksOpt p` overrides the vertical axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`. *)
+  val withYTicks : PlotScale.tick list option -> plot2d -> plot2d
+
   (* `withAspectEqual flag p` enforces equal data-unit aspect ratio along X and Y when `flag` is `true`. *)
   val withAspectEqual : bool -> plot2d -> plot2d
 

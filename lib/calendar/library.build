@@ -1,0 +1,36 @@
+(* Human, astronomical, and financial calendars, civil time, time zones,
+   ranges, recurrences, formatting, and time series (docs/plans/lib/calendar.md). *)
+requires unicode end
+exports (structure CivilDate, signature CIVIL_DATE,
+         structure TimeOfDay, signature TIME_OF_DAY,
+         structure DateTime, signature DATE_TIME,
+         structure TimeZone, signature TIME_ZONE,
+         structure DateRange, signature DATE_RANGE,
+         structure CalendarSystem, signature CALENDAR_SYSTEM,
+         structure BusinessCalendar, signature BUSINESS_CALENDAR,
+         structure CalendarRecurrence, signature CALENDAR_RECURRENCE,
+         structure CalendarFormat, signature CALENDAR_FORMAT,
+         structure CalendarSeries, signature CALENDAR_SERIES)
+annotate "demand" in
+  civil_date_sig.sml
+  civil_date.sml
+  time_of_day_sig.sml
+  time_of_day.sml
+  date_time_sig.sml
+  date_time.sml
+  time_zone_sig.sml
+  time_zone.sml
+  date_range_sig.sml
+  date_range.sml
+  cal_astro.sml
+  calendar_system_sig.sml
+  calendar_system.sml
+  business_calendar_sig.sml
+  business_calendar.sml
+  calendar_recurrence_sig.sml
+  calendar_recurrence.sml
+  calendar_format_sig.sml
+  calendar_format.sml
+  calendar_series_sig.sml
+  calendar_series.sml
+end

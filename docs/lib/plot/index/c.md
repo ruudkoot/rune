@@ -1,7 +1,8 @@
 # Index: C
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) **c** [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) **c** [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
+- `candlestick2d` (val): [PLOT_CALENDAR](../sig/PLOT_CALENDAR.md#val-candlestick2d)
 - `Categorical` (con): [PLOT_SCALE](../sig/PLOT_SCALE.md#con-categorical)
 - `classic` (val): [PLOT_THEME](../sig/PLOT_THEME.md#val-classic)
 - `col` (val): [PLOT](../sig/PLOT.md#val-col)

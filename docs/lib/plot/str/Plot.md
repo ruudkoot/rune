@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PLOT`](../sig/PLOT.md) |
 | Status | required |
-| Members | 104 |
+| Members | 106 |
 | Tests | not listed |
 | Source | [lib/plot/plot.sml](../../../../lib/plot/plot.sml) |
 
@@ -123,9 +123,11 @@ What each means is on [`PLOT`](../sig/PLOT.md); the types are this structure's o
 | val | [`withXLabel`](../sig/PLOT.md#val-withxlabel) | `string -> plot2d -> plot2d` |
 | val | [`withXLim`](../sig/PLOT.md#val-withxlim) | `real * real -> plot2d -> plot2d` |
 | val | [`withXScale`](../sig/PLOT.md#val-withxscale) | `PlotScale.continuous -> plot2d -> plot2d` |
+| val | [`withXTicks`](../sig/PLOT.md#val-withxticks) | `{label : string, major : bool, value : real} list option -> plot2d -> plot2d` |
 | val | [`withYLabel`](../sig/PLOT.md#val-withylabel) | `string -> plot2d -> plot2d` |
 | val | [`withYLim`](../sig/PLOT.md#val-withylim) | `real * real -> plot2d -> plot2d` |
 | val | [`withYScale`](../sig/PLOT.md#val-withyscale) | `PlotScale.continuous -> plot2d -> plot2d` |
+| val | [`withYTicks`](../sig/PLOT.md#val-withyticks) | `{label : string, major : bool, value : real} list option -> plot2d -> plot2d` |
 
 ---
 

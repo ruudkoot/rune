@@ -1,6 +1,6 @@
 # Index: W
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) **w**
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) **w** [x](x.md)
 
 - `withAspectEqual` (val): [PLOT](../sig/PLOT.md#val-withaspectequal)
 - `withAxisLabels3d` (val): [PLOT](../sig/PLOT.md#val-withaxislabels3d)
@@ -29,9 +29,11 @@
 - `withXLabel` (val): [PLOT](../sig/PLOT.md#val-withxlabel)
 - `withXLim` (val): [PLOT](../sig/PLOT.md#val-withxlim)
 - `withXScale` (val): [PLOT](../sig/PLOT.md#val-withxscale)
+- `withXTicks` (val): [PLOT](../sig/PLOT.md#val-withxticks)
 - `withYLabel` (val): [PLOT](../sig/PLOT.md#val-withylabel)
 - `withYLim` (val): [PLOT](../sig/PLOT.md#val-withylim)
 - `withYScale` (val): [PLOT](../sig/PLOT.md#val-withyscale)
+- `withYTicks` (val): [PLOT](../sig/PLOT.md#val-withyticks)
 
 ---
 

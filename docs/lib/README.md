@@ -99,6 +99,12 @@ Library is what every program starts with.
 | --- | --- |
 | [Numerical mathematics and statistics](math/README.md) `math` | Pure Standard ML numerical analysis, special mathematical functions, dense linear algebra, piecewise cubic and monotone splines, adaptive stiff and non-stiff ODE solvers, continuous probability distributions, and R-compatible statistical computing. |
 
+## Date and time
+
+| Library |  |
+| --- | --- |
+| [Dates, times, and calendars](calendar/README.md) `calendar` | Pure Standard ML civil dates, wall-clock times, UTC instants, IANA time zones, discrete and continuous date ranges, twelve calendar systems, business-day calendars, RFC 5545 recurrences, format codecs, and temporal aggregations. |
+
 ## Languages
 
 | Library |  |
