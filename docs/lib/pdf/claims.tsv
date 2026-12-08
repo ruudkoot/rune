@@ -2,6 +2,7 @@ name	kind	signature	realisations	status	origin	source
 PDF	signature			required	declared	lib/pdf/pdf_sig.sml
 PDF_CONTENT	signature			required	declared	lib/pdf/pdf_content_sig.sml
 PDF_COS	signature			required	declared	lib/pdf/pdf_cos_sig.sml
+PDF_DRAW	signature			required	declared	lib/pdf/pdf_draw_sig.sml
 PDF_EDIT	signature			required	declared	lib/pdf/pdf_edit_sig.sml
 PDF_FILTER	signature			required	declared	lib/pdf/pdf_filter_sig.sml
 PDF_FONT	signature			required	declared	lib/pdf/pdf_font_sig.sml
@@ -11,6 +12,7 @@ PDF_VALIDATE	signature			required	declared	lib/pdf/pdf_validate_sig.sml
 Pdf	structure	PDF		required	claimed	lib/pdf/pdf.sml
 PdfContent	structure	PDF_CONTENT		required	claimed	lib/pdf/pdf_content.sml
 PdfCos	structure	PDF_COS		required	claimed	lib/pdf/pdf_cos.sml
+PdfDraw	structure	PDF_DRAW		required	claimed	lib/pdf/pdf_draw.sml
 PdfEdit	structure	PDF_EDIT		required	claimed	lib/pdf/pdf_edit.sml
 PdfFilter	structure	PDF_FILTER		required	claimed	lib/pdf/pdf_filter.sml
 PdfFont	structure	PDF_FONT		required	claimed	lib/pdf/pdf_font.sml

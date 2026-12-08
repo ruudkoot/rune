@@ -439,7 +439,11 @@ keep these invariants:
   (docs/plans/language/haskell98.md, D42): Rune alone is required to build
   them, and their tests run on Rune; the other hosts are informational, so
   `make test-lib-hosts`, the host builds and `make check-cross` leave them
-  out.
+  out. The same Rune-only policy applies to `lib/geom3d`, `lib/math`,
+  `lib/font`, `lib/draw`, `lib/plot`, and their `RuneOnly` examples under
+  `examples/{font,draw,plot}/` (`docs/plans/lib/plot.md`, D9): Rune alone
+  builds and tests them (`make test-lib`), while `make test-lib-hosts`, the
+  host builds, and `make check-cross` leave them out.
   The compiler library retains the compiler's existing documented host
   compatibility adaptations when its sources move under `lib/compiler`;
   this extraction exception does not authorize workarounds in other

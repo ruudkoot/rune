@@ -16,6 +16,7 @@ SVG 1.1 / CSS Transforms 1 transform lists.
 | --- | --- |
 | [`SVG`](sig/SVG.md) | Typed W3C SVG 1.1 (Second Edition) and SVG 2 (Candidate Recommendation) DOM, dual-profile XML and `Pretty` codec, and native `.svgz` compression I/O. |
 | [`SVG_BUILD`](sig/SVG_BUILD.md) | Ergonomic plotting and diagram builder DSL for constructing typed [`Svg`](str/Svg.md) documents with composable attribute modifiers and a collision-free `<defs>` ID registry. |
+| [`SVG_DRAW`](sig/SVG_DRAW.md) | Demand-loaded bidirectional SVG 1.1/2 \<-\> Draw.scene bridge and pure-SML SVG software rasterizer inside lib/svg (lib/svg -\> lib/draw -\> lib/image). |
 | [`SVG_EDIT`](sig/SVG_EDIT.md) | Pure Huet zipper navigation, CSS selector querying, algebraic SVG transformations, analytical vector bounding boxes, and XSS/amplification sanitization over [`Svg.document`](sig/SVG.md#type-document). |
 | [`SVG_NUM`](sig/SVG_NUM.md) | Finite ASCII numeric formatting and SVG/CSS number and point-list parsing. |
 | [`SVG_PATH`](sig/SVG_PATH.md) | W3C SVG 1.1 and SVG 2 path data parsing, formatting, curve algebra, and shape-to-path constructors. |

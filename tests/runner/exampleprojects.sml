@@ -4,7 +4,7 @@
 structure ExampleProjects =
 struct
   open Sh
-  datatype gate = Ordinary | Sdl | NativeWin32
+  datatype gate = Ordinary | Sdl | NativeWin32 | RuneOnly
   type project={build:string,libraries:string list,sources:string list,gate:gate}
   val projects : project list =
     [{build="examples/win32/mock.build",libraries=["ffi/win32/mock"],
@@ -34,7 +34,13 @@ struct
      {build="examples/tiff/multipage_archive.build",libraries=["icc","exif","image","tiff"],sources=["examples/tiff/multipage_archive.sml"],gate=Ordinary},
      {build="examples/opentype/font_inspector_subset.build",libraries=["geom2d","opentype"],sources=["examples/opentype/font_inspector_subset.sml"],gate=Ordinary},
      {build="examples/pdf/typeset_report.build",libraries=["color","geom2d","icc","image","png","jpeg","tiff","opentype","pdf"],sources=["examples/pdf/typeset_report.sml"],gate=Ordinary},
-     {build="examples/pdf/merge_stamp_incremental.build",libraries=["geom2d","opentype","pdf"],sources=["examples/pdf/merge_stamp_incremental.sml"],gate=Ordinary}]
+     {build="examples/pdf/merge_stamp_incremental.build",libraries=["geom2d","opentype","pdf"],sources=["examples/pdf/merge_stamp_incremental.sml"],gate=Ordinary},
+     {build="examples/font/shaping_and_math.build",libraries=["unicode","color","geom2d","opentype","image","png","svg","font","draw"],sources=["examples/font/shaping_and_math.sml"],gate=RuneOnly},
+     {build="examples/font/glyph_atlas_hinting.build",libraries=["opentype","image","png","font"],sources=["examples/font/glyph_atlas_hinting.sml"],gate=RuneOnly},
+     {build="examples/draw/vector_2d_svg_pdf.build",libraries=["color","geom2d","image","png","svg","pdf","font","draw"],sources=["examples/draw/vector_2d_svg_pdf.sml"],gate=RuneOnly},
+     {build="examples/draw/scene_3d_projection.build",libraries=["color","geom2d","geom3d","image","png","svg","pdf","font","draw"],sources=["examples/draw/scene_3d_projection.sml"],gate=RuneOnly},
+     {build="examples/plot/math_gallery.build",libraries=["color","geom2d","math","opentype","image","png","tiff","svg","pdf","font","draw","plot"],sources=["examples/plot/math_gallery.sml"],gate=RuneOnly},
+     {build="examples/plot/stats_gallery.build",libraries=["color","geom2d","math","opentype","image","png","tiff","svg","pdf","font","draw","plot"],sources=["examples/plot/stats_gallery.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=
@@ -84,7 +90,7 @@ struct
           need(programs()=expected andalso List.all(not o OS.Path.isAbsolute)(programs()),
             "isolated working directory changed logical example paths");cleanup())handle error=>(cleanup();raise error))
         fun description(p:project)= #build p ^ " -> " ^ (case #gate p of Ordinary=>"check-cross/check-positions"
-          | Sdl=>"test-sdl-hosts" | NativeWin32=>"test-win32-hosts")
+          | Sdl=>"test-sdl-hosts" | NativeWin32=>"test-win32-hosts" | RuneOnly=>"test-lib/examples")
         val ()=List.app(fn project=>say("CLASSIFY " ^ description project ^ "\n"))projects
     in say("PASS example projects: " ^ Int.toString(length standalone) ^ " standalone, " ^
        Int.toString(length ordinary) ^ " ordinary project; fragments and generated-provider gates explicit\n") end

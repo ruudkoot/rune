@@ -1,0 +1,21 @@
+# Mathematical and statistical plotting
+
+<!-- Area: Graphics -->
+
+Pure native Standard ML 2D and 3D mathematical function plotting, statistical
+graphics, and typed Grammar-of-Graphics faceting over `lib/math`, `lib/font`,
+and `lib/draw`.
+
+Provides `PlotScale` for continuous, logarithmic, symlog, square-root, and
+perceptual colormap scales with Talbot-Lin-Hanrahan (2010) Extended Wilkinson
+tick placement; `PlotTheme` for publication and scientific visual themes backed
+by `FontBook.latinModernPair` optical typography and inline LaTeX math; `Plot`
+for delayed adaptive SML closure sampling with automatic pole and jump
+discontinuity splitting, asymptotic-decider Marching Squares contours,
+Jobard-Lefer streamlines, ODE phase portraits, `Oklch` complex domain coloring,
+3D surfaces and attractors, R and ggplot2 statistical layers, multi-panel grids,
+and interaction-ready `Plot.compile` with inverse transforms and geometric
+`hitTestFigure`; and `PlotStat` for polymorphic record-projected aesthetics and
+`facetWrap`/`facetGrid` small multiples. Pure native with zero external file
+format dependencies and Rune-only (see `docs/plans/lib/plot.md`, decisions D2,
+D3, D6-D9, and D11).

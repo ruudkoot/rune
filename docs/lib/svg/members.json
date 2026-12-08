@@ -838,6 +838,54 @@
     }
    ]
   },
+  "SVG_DRAW": {
+   "doc": "Demand-loaded bidirectional SVG 1.1/2 \\<-\\> Draw.scene bridge and pure-SML\nSVG software rasterizer inside lib/svg (lib/svg -\\> lib/draw -\\> lib/image).\n\n",
+   "page": "sig/SVG_DRAW.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "import_limits",
+     "spec": "type import_limits = {maxUseDepth : int, maxNodes : int}",
+     "doc": "Safety caps bounding `<use>` reference nesting depth and total emitted scene nodes.\n\n",
+     "page": "sig/SVG_DRAW.md#type-import_limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultImportLimits",
+     "spec": "val defaultImportLimits : import_limits",
+     "doc": "Default SVG import limits: `maxUseDepth = 32` and `maxNodes = 100000`.\n\n**Example** `#maxUseDepth defaultImportLimits = 32 andalso #maxNodes defaultImportLimits = 100000`\n\n",
+     "page": "sig/SVG_DRAW.md#val-defaultimportlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t -> Svg.document -> Draw.scene",
+     "doc": "`toDraw book doc` converts SVG 1.1/2 document `doc` into a `Draw.scene` using `book`.\n\nUses `defaultImportLimits` and applies CSS Level 4 cascading, `<defs>`/`<use>`,\n`<clipPath>`, `<mask>`, gradients, patterns, images, and text shaping.\n\n**Raises** `Svg.SvgError` if `<use>` cycles or expansion exceed `defaultImportLimits`.\n\n**Example** `let val b = FontBook.default () val sc = toDraw b (SvgBuild.doc {width = 100.0, height = 50.0} [SvgBuild.rect [SvgBuild.fillColor Color.black] {x = 0.0, y = 0.0, width = 20.0, height = 10.0}]) in Real.== (#widthPt sc, 100.0) andalso Real.== (#heightPt sc, 50.0) end`\n\n",
+     "page": "sig/SVG_DRAW.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toDrawWithLimits",
+     "spec": "val toDrawWithLimits : FontBook.t * import_limits -> Svg.document -> Draw.scene",
+     "doc": "`toDrawWithLimits (book, lim) doc` converts SVG document `doc` into a `Draw.scene` under `lim`.\n\n**Raises** `Svg.SvgError` with code `\"USE-EXPANSION-LIMIT\"` when `<use>` nesting, cycles,\nor expanded node counts exceed `lim`.\n\n**Example** `let val b = FontBook.default () val sc = toDrawWithLimits (b, {maxUseDepth = 8, maxNodes = 1000}) (SvgBuild.doc {width = 40.0, height = 30.0} []) in Real.== (#widthPt sc, 40.0) andalso Real.== (#heightPt sc, 30.0) end`\n\n",
+     "page": "sig/SVG_DRAW.md#val-todrawwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromDraw",
+     "spec": "val fromDraw : Draw.scene -> Svg.document",
+     "doc": "`fromDraw sc` exports native 2D scene `sc` into an SVG 2 `Svg.document`.\n\nPreserves vector contours, solid/gradient/pattern paints, clips, masks, opacity,\nblend modes, tagged IDs, raster images, and text/math outlines.\n\n**Example** `let val sc : Draw.scene = {widthPt = 64.0, heightPt = 32.0, background = SOME Color.white, root = Draw.Fill {contours = DrawPath.rect {minX = 4.0, minY = 4.0, maxX = 20.0, maxY = 12.0}, rule = Draw.NonZero, paint = Draw.Solid Color.black}} val d = fromDraw sc in Option.isSome (#viewBox (#root d)) end`\n\n",
+     "page": "sig/SVG_DRAW.md#val-fromdraw"
+    },
+    {
+     "kind": "val",
+     "name": "rasterize",
+     "spec": "val rasterize : FontBook.t * DrawRaster.options -> Svg.document -> Image.t",
+     "doc": "`rasterize (book, opts) doc` converts `doc` via `toDraw` and rasterizes it to `Image.t`.\n\nComposes `DrawRaster.rasterize (book, opts)` with `toDraw book doc`.\n\n**Raises** `Svg.SvgError` on exceeded import limits, or `DrawRaster.RasterLimitError` on exceeded raster limits.\n\n**Example** `let val b = FontBook.default () val opts : DrawRaster.options = {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits} val img = rasterize (b, opts) (SvgBuild.doc {width = 16.0, height = 12.0} [SvgBuild.rect [SvgBuild.fillColor Color.black] {x = 0.0, y = 0.0, width = 16.0, height = 12.0}]) in Image.width img = 16 andalso Image.height img = 12 end`\n\n",
+     "page": "sig/SVG_DRAW.md#val-rasterize"
+    }
+   ]
+  },
   "SVG_EDIT": {
    "doc": "Pure Huet zipper navigation, CSS selector querying, algebraic SVG\ntransformations, analytical vector bounding boxes, and XSS/amplification\nsanitization over `Svg.document`.\n\nProvides O(1) pure tree navigation (`cursor`), CSS Selectors Level 3/4\nquerying (`select`), stylesheet inlining via `CssCascade`, shape-to-path and\npath normalization, safe transform flattening, dead-`<defs>` pruning,\ncollision-free multi-figure `prefixIds`, exact transformed curve bounding\nboxes with `<use>` DAG amplification guards and optional `text_measurer`,\nand security sanitization for untrusted SVGs.\n\n",
    "page": "sig/SVG_EDIT.md",
@@ -1515,6 +1563,7 @@
  "structures": {
   "Svg": "SVG",
   "SvgBuild": "SVG_BUILD",
+  "SvgDraw": "SVG_DRAW",
   "SvgEdit": "SVG_EDIT",
   "SvgNum": "SVG_NUM",
   "SvgPath": "SVG_PATH",

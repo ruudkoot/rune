@@ -4,6 +4,7 @@
 
 - `id` (val): [SVG_BUILD](../sig/SVG_BUILD.md#val-id)
 - `Image` (con): [SVG](../sig/SVG.md#con-image)
+- `import_limits` (type): [SVG_DRAW](../sig/SVG_DRAW.md#type-import_limits)
 - `inlineStylesheets` (val): [SVG_EDIT](../sig/SVG_EDIT.md#val-inlinestylesheets)
 - `insertAfter` (val): [SVG_EDIT](../sig/SVG_EDIT.md#val-insertafter)
 - `insertBefore` (val): [SVG_EDIT](../sig/SVG_EDIT.md#val-insertbefore)

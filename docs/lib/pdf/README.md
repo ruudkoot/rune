@@ -39,6 +39,7 @@ conformance against PDF 1.7, PDF 2.0, and PDF/A-4 profiles.
 | [`PDF`](sig/PDF.md) | High-level PDF 1.7 and PDF 2.0 (ISO 32000-2:2020) document reader, author, XMP/OutputIntent/Outline/StructTree builder, and text extractor. |
 | [`PDF_CONTENT`](sig/PDF_CONTENT.md) | Bidirectional PDF page and Form XObject graphics content-stream AST. |
 | [`PDF_COS`](sig/PDF_COS.md) | Low-level PDF COS (Carousel Object System) object model, cycle-safe indirect object store, non-exponential number formatting, and text string codecs. |
+| [`PDF_DRAW`](sig/PDF_DRAW.md) | Demand-loaded one-way vector Draw.scene -\> PDF 2.0 exporter inside lib/pdf with subsetted OpenType Unicode font embedding and vector shading (lib/pdf -\> lib/draw; future PDF rendering adds toDraw / rasterizePage). |
 | [`PDF_EDIT`](sig/PDF_EDIT.md) | PDF structural modification: merging, splitting, reordering, Form XObject imposition/stamping, and unreachable-object garbage collection. |
 | [`PDF_FILTER`](sig/PDF_FILTER.md) | PDF 1.7 and PDF 2.0 stream filter pipelines with bounded output and chain-depth protection against decompression bombs. |
 | [`PDF_FONT`](sig/PDF_FONT.md) | PDF Standard 14 and subsetted OpenType Unicode /Type0 CIDFont embedding with /Identity-H and Adobe /ToUnicode CMap generation. |

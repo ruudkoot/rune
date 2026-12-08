@@ -79,6 +79,7 @@ Library is what every program starts with.
 | --- | --- |
 | [Color](color/README.md) `color` | CSS Color Level 3 and Level 4 color spaces, conversions, lexical parsing, profile-aware formatting, WCAG 2.1 contrast metrics, and scientific palettes. |
 | [2D geometry](geom2d/README.md) `geom2d` | Pure 2D points, vectors, monoidal bounding boxes, 3x3 affine matrices, SVG viewBox transforms, Bezier curves, and W3C SVG elliptical arcs. |
+| [3D geometry](geom3d/README.md) `geom3d` | Pure 3D points, vectors, monoidal bounding boxes, unit quaternions, column-major 4x4 homogeneous transforms, cameras, frustum clipping, and 3D plane splitting. |
 | [SVG](svg/README.md) `svg` | Pure Standard ML SVG 1.1 and SVG 2 library providing finite ASCII numeric formatting, W3C path data parsing and curve algebra, and 2D transform lists. |
 | [ICC Color Management](icc/README.md) `icc` | Pure Standard ML ICC.1:2022-05 (profile version 4.4.0.0) and backward-compatible ICC v2.4 color profile parsing, validation, Profile Connection Space (PCS) transforms, and canonical v4.4 profile emitters. |
 | [Exif Metadata](exif/README.md) `exif` | Pure-SML TIFF 6.0 and Exif 2.32 IFD metadata reader and writer shared by PNG-3 `eXIf` chunks and JPEG `APP1` segments. |
@@ -87,7 +88,16 @@ Library is what every program starts with.
 | [JPEG Codec](jpeg/README.md) `jpeg` | Pure-SML ITU-T T.81 JPEG, JFIF 1.02, Exif `APP1`, multi-chunk ICC `APP2`, and Adobe `APP14` raster image codec. |
 | [TIFF 6.0 and BigTIFF](tiff/README.md) `tiff` | Pure-SML multi-page TIFF 6.0 (`0x002A`) and 64-bit BigTIFF (`0x002B`) image reader, header inspector, writer, and tag-preserving codec over `lib/image`, `lib/icc`, and `lib/exif`. |
 | [OpenType and TrueType Fonts](opentype/README.md) `opentype` | Pure Standard ML OpenType 1.9.1 and Apple TrueType font reader, outline extractor, font author, layout inspector, and subsetter. |
+| [Font shaping, LaTeX math, and rasterization](font/README.md) `font` | Pure Standard ML font discovery, Unicode UAX \#9/14/24 segmentation, OpenType `GDEF`/`GSUB`/`GPOS` shaping, LaTeX math and OpenType `MATH` typesetting, Knuth-Plass paragraph layout, and analytical glyph rasterization. |
+| [2D and 3D vector graphics](draw/README.md) `draw` | Pure native Standard ML 2D and 3D scalable vector graphics, Kurbo parallel Bezier stroke expansion, analytical scanline software rasterization to `Image.t`, and 3D BSP vector projection and Z-buffer rendering. |
 | [PDF 1.7 and PDF 2.0](pdf/README.md) `pdf` | Pure Standard ML Portable Document Format (ISO 32000-2:2020) reader, author, structural editor, and PDF/A-4 validator. |
+| [Mathematical and statistical plotting](plot/README.md) `plot` | Pure native Standard ML 2D and 3D mathematical function plotting, statistical graphics, and typed Grammar-of-Graphics faceting over `lib/math`, `lib/font`, and `lib/draw`. |
+
+## Mathematics
+
+| Library |  |
+| --- | --- |
+| [Numerical mathematics and statistics](math/README.md) `math` | Pure Standard ML numerical analysis, special mathematical functions, dense linear algebra, piecewise cubic and monotone splines, adaptive stiff and non-stiff ODE solvers, continuous probability distributions, and R-compatible statistical computing. |
 
 ## Languages
 

@@ -19,6 +19,8 @@
 - `toCompactString` (val): [SVG_PATH](../sig/SVG_PATH.md#val-tocompactstring)
 - `toDeclarations` (val): [SVG_STYLE](../sig/SVG_STYLE.md#val-todeclarations)
 - `toDocument` (val): [SVG_EDIT](../sig/SVG_EDIT.md#val-todocument)
+- `toDraw` (val): [SVG_DRAW](../sig/SVG_DRAW.md#val-todraw)
+- `toDrawWithLimits` (val): [SVG_DRAW](../sig/SVG_DRAW.md#val-todrawwithlimits)
 - `toMatrix` (val): [SVG_TRANSFORM](../sig/SVG_TRANSFORM.md#val-tomatrix)
 - `toRelative` (val): [SVG_PATH](../sig/SVG_PATH.md#val-torelative)
 - `toString` (val): [SVG](../sig/SVG.md#val-tostring), [SVG_PATH](../sig/SVG_PATH.md#val-tostring), [SVG_TRANSFORM](../sig/SVG_TRANSFORM.md#val-tostring)

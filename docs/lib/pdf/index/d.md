@@ -5,6 +5,7 @@
 - `decodeStream` (val): [PDF_FILTER](../sig/PDF_FILTER.md#val-decodestream)
 - `decodeTextString` (val): [PDF_COS](../sig/PDF_COS.md#val-decodetextstring)
 - `defaultLimits` (val): [PDF](../sig/PDF.md#val-defaultlimits), [PDF_FILTER](../sig/PDF_FILTER.md#val-defaultlimits)
+- `defaultOptions` (val): [PDF_DRAW](../sig/PDF_DRAW.md#val-defaultoptions)
 - `defaultWriteOptions` (val): [PDF](../sig/PDF.md#val-defaultwriteoptions)
 - `diagnostic` (type): [PDF_VALIDATE](../sig/PDF_VALIDATE.md#type-diagnostic)
 - `Dict` (con): [PDF_COS](../sig/PDF_COS.md#con-dict)

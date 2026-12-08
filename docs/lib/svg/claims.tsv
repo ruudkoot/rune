@@ -1,6 +1,7 @@
 name	kind	signature	realisations	status	origin	source
 SVG	signature			required	declared	lib/svg/svg_sig.sml
 SVG_BUILD	signature			required	declared	lib/svg/svg_build_sig.sml
+SVG_DRAW	signature			required	declared	lib/svg/svg_draw_sig.sml
 SVG_EDIT	signature			required	declared	lib/svg/svg_edit_sig.sml
 SVG_NUM	signature			required	declared	lib/svg/svg_num_sig.sml
 SVG_PATH	signature			required	declared	lib/svg/svg_path_sig.sml
@@ -9,6 +10,7 @@ SVG_TRANSFORM	signature			required	declared	lib/svg/svg_transform_sig.sml
 SVG_VALIDATE	signature			required	declared	lib/svg/svg_validate_sig.sml
 Svg	structure	SVG		required	claimed	lib/svg/svg.sml
 SvgBuild	structure	SVG_BUILD		required	claimed	lib/svg/svg_build.sml
+SvgDraw	structure	SVG_DRAW		required	claimed	lib/svg/svg_draw.sml
 SvgEdit	structure	SVG_EDIT		required	claimed	lib/svg/svg_edit.sml
 SvgNum	structure	SVG_NUM		required	claimed	lib/svg/svg_num.sml
 SvgPath	structure	SVG_PATH		required	claimed	lib/svg/svg_path.sml

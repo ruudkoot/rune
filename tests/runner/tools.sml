@@ -476,6 +476,51 @@ struct
       else fail ("lib.pdf: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
+  fun libPlotBombBound () =
+    let
+      val rbc = libOut ^ "/plot-bomb-bound.rbc"
+      val cerr = libOut ^ "/plot-bomb-bound.cerr"
+      val out = libOut ^ "/plot-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "unicode", "--library", "color",
+                      "--library", "geom2d", "--library", "geom3d", "--library", "math",
+                      "--library", "opentype", "--library", "image",
+                      "--library", "font", "--library", "draw",
+                      "--library", "svg", "--library", "pdf", "--library", "plot",
+                      fromRoot "tests/runner/plot-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.plot: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.plot: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libRuneOnlyExample build =
+    case ExampleProjects.find build of
+      NONE => fail ("lib.examples: unknown example project " ^ build)
+    | SOME project =>
+        let
+          val slug = String.translate (fn #"/" => "-" | c => str c) (ExampleProjects.name build)
+          val rbc = libOut ^ "/" ^ slug ^ ".rbc"
+          val cerr = libOut ^ "/" ^ slug ^ ".cerr"
+          val out = libOut ^ "/" ^ slug ^ ".out"
+        in
+          mkdirs libOut;
+          if exec {cmd = [fromRoot "bin/rune"] @ ExampleProjects.arguments project @ ["-o", rbc],
+                   dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+          then fail ("lib.examples: " ^ build ^ " failed to compile: " ^ firstLine cerr)
+          else if read cerr <> ""
+          then fail ("lib.examples: " ^ build ^ " compiled with warnings: " ^ firstLine cerr)
+          else if exec {cmd = [fromRoot "bin/runevm", rbc],
+                        dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+          then ()
+          else fail ("lib.examples: " ^ build ^ " failed to run: " ^ firstLine out)
+        end
+
   (* ---- tests/flexrec *)
   val flexModes =
     [("binding", [0, 0, 0, 0, 0]), ("declaration", [1, 0, 0, 0, 0]), ("topdec-monomorphic", [1, 1, 1, 2, 0]),
@@ -1820,6 +1865,8 @@ struct
     | ["lib-xslt-stream-bound"] => SOME libXsltStreamBound
     | ["lib-image-bomb-bound"] => SOME libImageBombBound
     | ["lib-pdf-bomb-bound"] => SOME libPdfBombBound
+    | ["lib-plot-bomb-bound"] => SOME libPlotBombBound
+    | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
     | ["overloading-one", option, mode, p, how] => SOME (fn () => overloadingOne (option, mode, p, how))
@@ -1868,17 +1915,22 @@ struct
     | "xslt" => ["unicode", "regex", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
     | "xproc" => ["unicode", "regex", "digest", "encoding", "uri", "json", "xml", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt"]
     | "color" => ["unicode"]
+    | "geom3d" => ["geom2d"]
+    | "math" => ["unicode"]
     | "css" => ["unicode", "uri", "pretty", "color", "xml"]
-    | "svg" => ["unicode", "encoding", "uri", "pretty", "compress", "xml", "xlink", "color", "geom2d", "css"]
+    | "svg" => ["unicode", "encoding", "uri", "pretty", "compress", "xml", "xlink", "color", "geom2d", "css", "icc", "image", "opentype", "font", "draw"]
     | "icc" => ["unicode", "color"]
     | "image" => ["unicode", "color", "icc"]
     | "png" => ["unicode", "compress", "color", "icc", "exif", "image"]
     | "jpeg" => ["unicode", "color", "icc", "exif", "image"]
     | "tiff" => ["unicode", "compress", "color", "icc", "exif", "image", "jpeg"]
     | "opentype" => ["unicode", "compress", "geom2d"]
-    | "pdf" => ["unicode", "encoding", "digest", "compress", "pretty", "xml", "color", "geom2d", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype"]
+    | "font" => ["unicode", "color", "geom2d", "opentype", "icc", "image"]
+    | "draw" => ["unicode", "color", "geom2d", "geom3d", "opentype", "font", "icc", "image"]
+    | "pdf" => ["unicode", "encoding", "digest", "compress", "pretty", "xml", "color", "geom2d", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw"]
+    | "plot" => ["unicode", "color", "geom2d", "geom3d", "math", "opentype", "font", "icc", "image", "draw"]
     | _ => []
-  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "css", "svg", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "pdf", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "plot", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -1934,10 +1986,16 @@ struct
                                            then [job ("image/@bomb-bound", ["lib-image-bomb-bound"], [], 300, 600)]
                                            else if lib="pdf"
                                            then [job ("pdf/@bomb-bound", ["lib-pdf-bomb-bound"], [], 300, 600)]
+                                           else if lib="plot"
+                                           then [job ("plot/@bomb-bound", ["lib-plot-bomb-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])
-                                     replLibs))),
+                                     replLibs)
+             @ List.map (fn p : ExampleProjects.project =>
+                           job (ExampleProjects.name (#build p),
+                                ["lib-rune-only-example", #build p], [], 500, 600))
+                        (List.filter (fn p => #gate p = ExampleProjects.RuneOnly) ExampleProjects.projects))),
        tagged ["check", "test-incremental", "covers:tests/flexrec/*"]
          (Test.describe "flexrec"
             (List.concat (List.map (fn (mode, _) =>

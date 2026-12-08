@@ -4,6 +4,7 @@
 
 - `RadialGradient` (con): [SVG](../sig/SVG.md#con-radialgradient)
 - `radialGradient` (val): [SVG_BUILD](../sig/SVG_BUILD.md#val-radialgradient)
+- `rasterize` (val): [SVG_DRAW](../sig/SVG_DRAW.md#val-rasterize)
 - `rawAttr` (val): [SVG_BUILD](../sig/SVG_BUILD.md#val-rawattr)
 - `RawElement` (con): [SVG](../sig/SVG.md#con-rawelement)
 - `Rect` (con): [SVG](../sig/SVG.md#con-rect)

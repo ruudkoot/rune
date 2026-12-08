@@ -9,6 +9,8 @@
 - `flateEncode` (val): [PDF_FILTER](../sig/PDF_FILTER.md#val-flateencode)
 - `font_handle` (type): [PDF_FONT](../sig/PDF_FONT.md#type-font_handle)
 - `formatReal` (val): [PDF_COS](../sig/PDF_COS.md#val-formatreal)
+- `fromDraw` (val): [PDF_DRAW](../sig/PDF_DRAW.md#val-fromdraw)
+- `fromDrawBytes` (val): [PDF_DRAW](../sig/PDF_DRAW.md#val-fromdrawbytes)
 - `fromGeom2dSegments` (val): [PDF_CONTENT](../sig/PDF_CONTENT.md#val-fromgeom2dsegments)
 - `fromOpenType` (val): [PDF_FONT](../sig/PDF_FONT.md#val-fromopentype)
 

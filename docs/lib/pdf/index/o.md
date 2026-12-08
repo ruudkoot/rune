@@ -6,6 +6,7 @@
 - `obj_ref` (type): [PDF_COS](../sig/PDF_COS.md#type-obj_ref)
 - `objectRefs` (val): [PDF_COS](../sig/PDF_COS.md#val-objectrefs)
 - `op_code` (type): [PDF_CONTENT](../sig/PDF_CONTENT.md#type-op_code)
+- `options` (type): [PDF_DRAW](../sig/PDF_DRAW.md#type-options)
 - `outline_item` (type): [PDF](../sig/PDF.md#type-outline_item)
 - `OutlineItem` (con): [PDF](../sig/PDF.md#con-outlineitem)
 - `output_intent` (type): [PDF](../sig/PDF.md#type-output_intent)

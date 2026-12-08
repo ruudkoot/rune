@@ -46,6 +46,7 @@
 - `formatWith` (val): [SVG_NUM](../sig/SVG_NUM.md#val-formatwith)
 - `fromDeclarations` (val): [SVG_STYLE](../sig/SVG_STYLE.md#val-fromdeclarations)
 - `fromDocument` (val): [SVG_EDIT](../sig/SVG_EDIT.md#val-fromdocument)
+- `fromDraw` (val): [SVG_DRAW](../sig/SVG_DRAW.md#val-fromdraw)
 - `fromXml` (val): [SVG](../sig/SVG.md#val-fromxml)
 
 ---

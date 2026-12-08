@@ -1,0 +1,15 @@
+name	kind	signature	realisations	status	origin	source
+COMPLEX	signature			required	declared	lib/math/complex_sig.sml
+DIST	signature			required	declared	lib/math/dist_sig.sml
+LIN_ALG	signature			required	declared	lib/math/linalg_sig.sml
+ODE	signature			required	declared	lib/math/ode_sig.sml
+SPECIAL	signature			required	declared	lib/math/special_sig.sml
+SPLINE	signature			required	declared	lib/math/spline_sig.sml
+STATS	signature			required	declared	lib/math/stats_sig.sml
+Complex	structure	COMPLEX		required	claimed	lib/math/complex.sml
+Dist	structure	DIST		required	claimed	lib/math/dist.sml
+LinAlg	structure	LIN_ALG		required	claimed	lib/math/linalg.sml
+Ode	structure	ODE		required	claimed	lib/math/ode.sml
+Special	structure	SPECIAL		required	claimed	lib/math/special.sml
+Spline	structure	SPLINE		required	claimed	lib/math/spline.sml
+Stats	structure	STATS		required	claimed	lib/math/stats.sml

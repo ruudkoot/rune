@@ -536,6 +536,40 @@
     }
    ]
   },
+  "PDF_DRAW": {
+   "doc": "Demand-loaded one-way vector Draw.scene -\\> PDF 2.0 exporter inside lib/pdf\nwith subsetted OpenType Unicode font embedding and vector shading\n(lib/pdf -\\> lib/draw; future PDF rendering adds toDraw / rasterizePage).\n\n",
+   "page": "sig/PDF_DRAW.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  version : Pdf.version,\n  title : string option,\n  author : string option,\n  embedOutlineFallback : bool\n}",
+     "doc": "Configuration options controlling PDF version, XMP metadata, and text outline fallback.\n\n",
+     "page": "sig/PDF_DRAW.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default PDF export options: `Pdf.Pdf2_0`, no title or author, `embedOutlineFallback = false`.\n\n**Example** `#version defaultOptions = Pdf.Pdf2_0 andalso not (#embedOutlineFallback defaultOptions)`\n\n",
+     "page": "sig/PDF_DRAW.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "fromDraw",
+     "spec": "val fromDraw : FontBook.t * options -> Draw.scene -> Pdf.document",
+     "doc": "`fromDraw (book, opts) sc` exports 2D vector scene `sc` into a single-page `Pdf.document`.\n\nMaps top-down point coordinates to PDF bottom-up user space and emits vector paths,\nshadings, extended graphics states, embedded images, and subsetted OpenType Unicode fonts.\n\n**Raises** `PdfCos.PdfError` if scene dimensions are non-finite or non-positive.\n\n**Example** `let val b = FontBook.default () val sc : Draw.scene = {widthPt = 100.0, heightPt = 80.0, background = SOME Color.white, root = Draw.Fill {contours = DrawPath.rect {minX = 10.0, minY = 10.0, maxX = 50.0, maxY = 40.0}, rule = Draw.NonZero, paint = Draw.Solid Color.black}} val d = fromDraw (b, defaultOptions) sc in Pdf.pageCount d = 1 andalso PdfValidate.isValid PdfValidate.ProfilePdf2_0 d end`\n\n",
+     "page": "sig/PDF_DRAW.md#val-fromdraw"
+    },
+    {
+     "kind": "val",
+     "name": "fromDrawBytes",
+     "spec": "val fromDrawBytes : FontBook.t * options -> Draw.scene -> Word8Vector.vector",
+     "doc": "`fromDrawBytes (book, opts) sc` exports `sc` and serializes it to deterministic PDF bytes.\n\nHonors `#version opts` (`%PDF-2.0` or `%PDF-1.7`).\n\n**Raises** `PdfCos.PdfError` if scene dimensions are non-finite or non-positive.\n\n**Example** `let val b = FontBook.default () val sc : Draw.scene = {widthPt = 64.0, heightPt = 64.0, background = SOME Color.white, root = Draw.Empty} val bytes = fromDrawBytes (b, defaultOptions) sc in Pdf.pageCount (Pdf.parse bytes) = 1 end`\n\n",
+     "page": "sig/PDF_DRAW.md#val-fromdrawbytes"
+    }
+   ]
+  },
   "PDF_EDIT": {
    "doc": "PDF structural modification: merging, splitting, reordering, Form XObject\nimposition/stamping, and unreachable-object garbage collection.\n\nAll structural edits preserve indirect resource sharing cleanly across\nremapped COS object stores without reference collisions, wrap stamped page\ncontent in balanced graphics-state `q ... Q` frames, and support mark-and-sweep\ngarbage collection of unreachable indirect objects.\n\n",
    "page": "sig/PDF_EDIT.md",
@@ -969,6 +1003,7 @@
   "Pdf": "PDF",
   "PdfContent": "PDF_CONTENT",
   "PdfCos": "PDF_COS",
+  "PdfDraw": "PDF_DRAW",
   "PdfEdit": "PDF_EDIT",
   "PdfFilter": "PDF_FILTER",
   "PdfFont": "PDF_FONT",

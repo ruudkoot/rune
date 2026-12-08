@@ -1,0 +1,29 @@
+(* Unicode BiDi/script/line-break segmentation, HarfBuzz-model OpenType GDEF/GSUB/GPOS
+   shaping, LaTeX math and ISO/IEC 14496-22 OpenType MATH layout, Knuth-Plass paragraph
+   layout, and FreeType-style auto-hinting and analytical glyph rasterization
+   (docs/plans/lib/plot.md, M4-M7). *)
+requires unicode color geom2d opentype icc image end
+exports (structure FontBook, signature FONT_BOOK,
+         structure FontBidi, signature FONT_BIDI,
+         structure FontShape, signature FONT_SHAPE,
+         structure FontMath, signature FONT_MATH,
+         structure FontLayout, signature FONT_LAYOUT,
+         structure FontRaster, signature FONT_RASTER)
+annotate "demand" in
+  font_ucd_tables.sml
+  font_ot_tables.sml
+  font_builtin.sml
+  font_book_sig.sml
+  font_book.sml
+  font_bidi_sig.sml
+  font_bidi.sml
+  font_shape_sig.sml
+  font_shape.sml
+  font_math_sig.sml
+  font_math.sml
+  font_layout_sig.sml
+  font_layout.sml
+  font_autohint.sml
+  font_raster_sig.sml
+  font_raster.sml
+end

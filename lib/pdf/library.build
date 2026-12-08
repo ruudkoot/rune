@@ -1,6 +1,6 @@
 (* PDF 1.7 and PDF 2.0 (ISO 32000-2:2020) reader, author, structural editor,
    and PDF/A-4 validator (docs/plans/lib/pdf.md, M6-M10). *)
-requires unicode encoding digest compress pretty xml color geom2d icc image png jpeg tiff opentype end
+requires unicode encoding digest compress pretty xml color geom2d icc image png jpeg tiff opentype font draw end
 exports (structure PdfCos, signature PDF_COS,
          structure PdfFilter, signature PDF_FILTER,
          structure PdfContent, signature PDF_CONTENT,
@@ -9,7 +9,8 @@ exports (structure PdfCos, signature PDF_COS,
          structure PdfPage, signature PDF_PAGE,
          structure Pdf, signature PDF,
          structure PdfEdit, signature PDF_EDIT,
-         structure PdfValidate, signature PDF_VALIDATE)
+         structure PdfValidate, signature PDF_VALIDATE,
+         structure PdfDraw, signature PDF_DRAW)
 annotate "demand" in
   pdf_lex.sml
   pdf_cos_sig.sml
@@ -33,4 +34,6 @@ annotate "demand" in
   pdf_edit.sml
   pdf_validate_sig.sml
   pdf_validate.sml
+  pdf_draw_sig.sml
+  pdf_draw.sml
 end
