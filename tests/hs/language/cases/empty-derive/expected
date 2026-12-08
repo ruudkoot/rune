@@ -1,2 +1,3 @@
 Main.hs:3:20: error: `Show` cannot be derived for `Void`, a type of no constructor, but under EmptyDataDeriving (Haskell 2010's chapter 11, condition 6)
+hint: `EmptyDataDeriving` would allow it: {-# LANGUAGE EmptyDataDeriving #-} or -XEmptyDataDeriving
 status 1

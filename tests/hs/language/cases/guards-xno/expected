@@ -1,2 +1,3 @@
 Main.hs:6:12: error: expected `=` after a guard of a declaration, found `<-`
+hint: `PatternGuards` would allow it: {-# LANGUAGE PatternGuards #-} or -XPatternGuards
 status 1

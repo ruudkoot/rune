@@ -3,10 +3,11 @@
 The readings of the 2010 table, `tests/hs2010/conformance.tsv` (the haskell2010 roadmap's D38 and M1): places where
 the text of 2010 is wrong, contradictory, ambiguous or underspecified, or where rhc reads it with a correction the
 Report's editors made and never published. A row names its readings in its column `reading`, and a program that pins
-one names it on its first line (`-- rows: N22`), as 98's do with `tests/hs/readings.md`, whose readings R1 to R158 the
+one names it on its first line (`-- rows: N22`), as 98's do with `tests/hs/readings.md`, whose readings R1 to R160 the
 2010 table also uses on the rows whose text 2010 keeps. N1 to N21 are E1's (the roadmap's *The readings of 2010*,
 which argues each and gives its probe); N22 to N25 are the four corrections of the Report's sources that the owner
-had 2010's text read with (answer 4 of 2026-11-24; D38's record).
+had 2010's text read with (answer 4 of 2026-11-24; D38's record). R160, the owner's of 2026-12-07 on text both
+editions share, is written in both files.
 
 ### N1. The FFI chapter is underspecified
 
@@ -127,3 +128,13 @@ names no y: the rule keeps its copies of e', as the editor meant (D14).
 
 Commit 14de79f (2010-11-17) typesets 8.4.2's `ftype -> fatype -> ftype` with the function arrow, not the grammar's
 production arrow; the PDF of 2010-11-17 has it, the HTML of 2010-07-20 does not.
+
+### R160. `main`'s type `IO t` before Rule 2's defaulting
+
+Chapter 5 says `main` "must be a computation of type IO τ for some type τ", and 4.5.5's Rule 2 resolves "any
+monomorphic type variables that remain when type inference for an entire module is complete" by the defaulting rules;
+2010 keeps both as 98 has them, and neither says which applies first: the text is ambiguous. rhc takes main's type
+first, as GHC 9.4.7 does in both modes, by the owner's D43 (2026-12-07), so `main = return ()`, `main = return 1`
+and `main = mapM_ return []` with no signature run, their monad made IO before Rule 2, and `main = 1` is refused for
+want of `Num (IO t)`; Hugs takes Rule 2 first and refuses them. A program accepted before keeps its meaning. The
+argument and the oracles are in `tests/hs/readings.md`, R160. Rows: `prog.main.type`.

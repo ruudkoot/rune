@@ -949,21 +949,48 @@ struct
                  end
              | _ => raise Fail "CoreToMid: an unboxed tuple where none is wanted")
         | Cast (e, t) =>
+            (* into or out of the newtype at a head, as CoreLint's rule
+               reads it: into the one at t's head where its field is the
+               value's type, out of the one at the value's where its field is
+               t. A box is made or taken apart; an erased one is nothing.
+               Both ways at once is a cycle of newtypes, whose one value is
+               bottom, so no value reaches the cast: retyped alone. *)
             let
               val from = stripEval (typeOf env e)
-              fun boxOf t = case spine t of
-                              (TCon n, _) => (case tyconInfo n of SOME {shape = BoxT _, ...} => SOME n | _ => NONE)
-                            | _ => NONE
+              (* SOME whether it is a box, where the newtype at a's head has
+                 the field b *)
+              fun unfoldsTo (a, b) =
+                case spine a of
+                  (TCon n, args) =>
+                    (case tyconInfo n of
+                       SOME {shape = BoxT (_, field), params, ...} =>
+                         if length params = length args andalso equalTy (hd (instFields (params, args, [field])), b)
+                         then SOME true else NONE
+                     | SOME {shape = NewT field, params, ...} =>
+                         if length params = length args andalso equalTy (hd (instFields (params, args, [field])), b)
+                         then SOME false else NONE
+                     | _ => NONE)
+                | _ => NONE
+              fun same () = exp (env, e, {dup = #dup c, tail = #tail c, want = from, k = #k c})
             in
-              case (boxOf from, boxOf t) of
-                (NONE, SOME _) =>
+              case (unfoldsTo (t, from), unfoldsTo (from, t)) of
+                (SOME true, NONE) =>
                   (* into a box: the value, boxed *)
                   exp (env, e, {dup = false, tail = false, want = from,
                                 k = fn v => letv (valTy env t, "(con 0 " ^ v ^ " : " ^ valTy env t ^ ")", fn b => deliver (env, c, b, t))})
-              | (SOME _, NONE) =>
+              | (NONE, SOME true) =>
                   exp (env, e, {dup = false, tail = false, want = from,
                                 k = fn v => letv (valTy env t, "(decon 0 " ^ v ^ " : " ^ valTy env from ^ ")", fn u => deliver (env, c, u, t))})
-              | _ => exp (env, e, {dup = #dup c, tail = #tail c, want = from, k = #k c})
+              | (SOME false, NONE) => same ()
+              | (NONE, SOME false) => same ()
+              | (SOME _, SOME _) =>
+                  if valTy env from = valTy env t then same ()
+                  else
+                    exp (env, e, {dup = false, tail = false, want = from,
+                                  k = fn v => letv (valTy env t, "(prim unsafe_cast " ^ v ^ " : (" ^ valTy env from ^ ") -> ("
+                                                                  ^ valTy env t ^ "))", fn u => deliver (env, c, u, t))})
+              | (NONE, NONE) => raise Fail ("CoreToMid: a cast from " ^ CoreText.showTy from ^ " to " ^ CoreText.showTy t
+                                            ^ " unfolds no newtype at its head")
             end
 
       (* a function applied: its type arguments to its binding, its value
@@ -1317,7 +1344,14 @@ struct
                | _ => raise Fail "CoreToMid: the alternatives of an unboxed tuple")
           | _ =>
               case (spine st, alts) of
-                ((TCon "Bool", []), _) =>
+                (* a Bool evaluated and nothing asked of it: the alternative
+                   once, the Bool already evaluated above (as an if, it would
+                   be in both arms, and such cases nested, as a constructor's
+                   strict Bool fields, Bools seq'd and the methods an
+                   enumeration derives by its tags make them, would grow as
+                   2^n; the haskell2010 roadmap's D42, (e)) *)
+                ((TCon "Bool", []), [AltDefault rhs]) => exp (env, rhs, c)
+              | ((TCon "Bool", []), _) =>
                   let
                     fun rhsOf name = case List.find (fn AltCon (k, _, _) => k = name | _ => false) alts of
                                        SOME (AltCon (_, _, rhs)) => rhs
@@ -1500,6 +1534,32 @@ struct
           | "char_ne" => notOf ("poly_eq", i2 ^ " -> bool")
           | "char_ord" => atomSlots (env, atoms, ps, fn [x] => deliver (env, c, x, res) | _ => raise Fail "char_ord")
           | "char_chr" => call "grtChr"
+          | "con_tag" => atomSlots (env, atoms, ps, fn [x] => out ("int", "(tag " ^ x ^ ")") | _ => raise Fail "con_tag")
+          | "tag_con" =>
+              (* the type's table of constructors: Mid's case on the tag,
+                 which Lower makes a switch, an arm a constructor; a tag of
+                 none a case's fault *)
+              (case tys of
+                 [t] =>
+                   let
+                     val T = valTy env t
+                     val n = case spine t of
+                               (TCon tc, _) => (case tyconInfo tc of
+                                                  SOME {shape = DataT cs, ...} => length cs
+                                                | _ => raise Fail ("CoreToMid: tag_con of " ^ tc))
+                             | _ => raise Fail "CoreToMid: tag_con of no data type"
+                     fun arm c i = Join [Str ("(" ^ Int.toString i ^ " "),
+                                         deliver (env, c, "(con0 " ^ Int.toString i ^ " : " ^ T ^ ")", res), Str ")"]
+                   in
+                     atomSlots (env, atoms, ps, fn [x] =>
+                                                   branching (env, c, fn c =>
+                                                     Join [Str ("(case " ^ x ^ " "),
+                                                           joinWith " " (List.tabulate (n, arm c)
+                                                                         @ [Join [Str "(else ", raiseBuiltin 0, Str ")"]]),
+                                                           Str ")"])
+                                                 | _ => raise Fail "tag_con")
+                   end
+               | _ => raise Fail "CoreToMid: tag_con's types")
           | "double_neg" => mid ("real_neg", "real -> real")
           | "double_eq" => mid ("real_eq", r2 ^ " -> bool")
           | "double_ne" => notOf ("real_eq", r2 ^ " -> bool")

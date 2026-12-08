@@ -21,5 +21,26 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `empty-*` | a type with no constructors (4.2.1) the same way, run through to a bottom; condition 6 of chapter 11 refusing `deriving Show` for one (`empty-derive`) and accepting `deriving ()` (`empty-derive-unit`) |
 | `foreign-*` | `foreign` a variable in 98 and a reserved word under the FFI, so a program of 98 that defines one is refused in 2010 (`foreign-x2010-var`); 8.4's declarations read, printed by `--print`, and refused after reading, as rhc does not compile them yet |
 | `guards-*` | a guard of qualifiers (3.13), a pattern's, a `let`'s and a boolean: refused in 98, read under Haskell 2010 or `-XPatternGuards`, refused by `-XNoPatternGuards`, and by a module's own `{-# LANGUAGE Haskell98 #-}` whatever the command line says (`guards-pragma98`) |
+| `table-*` | the closed table (M5): a name not supported, refused in a module of 2010 and unread in one of 98; an unknown name with the nearest rhc knows; inert names, deprecated ones warned of; the Report's rules on in rhc's editions and their `No` forms; `NoRelaxedPolyRec` inert with GHC's warning (C8); GHC2021 and GHC2024 refused, by pragma and by `-X`; Safe refused |
+| `safe-*` | Trustworthy and Unsafe, markers rhc accepts, two unlike ones refused (C1), by pragma and by `-X` |
+| `options-*` | `OPTIONS_GHC` and `OPTIONS`: `-X` read in order among the LANGUAGE pragmas, an edition among them; `-cpp` as CPP; other flags warned of in a module of 2010 and unread in one of 98 |
+| `misplaced-2010` | a LANGUAGE pragma after the header, warned of in a module of 2010 |
+| `dump-mixed` | `--dump-language` of a program of both editions |
+| `implications` | inert names implying names rhc does not support, which stand in the set and set no feature (C4) |
+| `hint98-*` | D11's hint in a module of Haskell 98, naming `-X` or the edition, at each 2010 construct it refuses, and at contexts, instance heads and instances at a synonym |
+| `hint2010-*` | D11's hint in a module of Haskell 2010: n+k patterns, and E5's probes of extensions rhc does not support |
+| `unknown-view`, `unsupported-view`, `unknown-literate` | a name refused at its line and column in a view and in a literate file |
+| `shebang-*` | a first line `#!`, which a module of Haskell 2010 may have and one of 98 not |
+| `ext-*` | GHC's names of the haskell2010 roadmap's M19: on by a pragma in a module of 2010 (`ext-pragma-*`) and unread in one of 98 (`ext-98rule`); each on by `-X` and off by the header after it (`ext-off-pragma-*`); on and off by `-X` (`ext-x-off`); NoTraditionalRecordSyntax and NoDatatypeContexts by pragma (`ext-no-pragma-*`), and TraditionalRecordSyntax off and on again by `-X` (`ext-no-x-records`) |
+| `mptc-*` | a class of several parameters (the roadmap's M22): used from another module through the store, refused in a module of 2010 without MultiParamTypeClasses, used at too few types, and a method whose type leaves out a parameter |
+| `flexible-*`, `contexts-off` | instances at types other than a constructor at distinct variables (FlexibleInstances) and an assertion on such a type (FlexibleContexts), each refused without its name |
+| `synonym-*` | an instance at a type synonym under `-XTypeSynonymInstances`, refused in 98 without it |
+| `overlap-*` | overlapping instances: the most specific chosen where the pragmas allow, every instance both overlapping and overlappable under `-XOverlappingInstances`, and a use two instances match, neither the more specific, refused |
+| `undecidable-*` | an instance's context no smaller than its head, refused without UndecidableInstances |
+| `constrained-*` | a method's context on its class's variable, refused without ConstrainedClassMethods |
+| `fundeps-*` | functional dependencies (the roadmap's M23): mtl's classes, MonadRWS and their lifting instances (`mtl`), E12's Collection (`collection`), at GHC's output; a class with dependencies used from another module through the store (`units`); an instance's context with a variable the context's dependencies determine (`determined`); refused: the name off (`off`), each condition of D35 by name (`coverage`, `mul`, `full`, `overlap`, `consistency`), improvement from a given (`given`), and `cls.inst.ctx.vars`'s program, its message under the name (`ctx-vars`) |
 
-The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`).
+The edit test's programs are written in the runner itself (`HsLanguageJobs.programs`). `names.tsv` is the closed table
+as rhc classes it, which `hs/language/names` holds rhc to, name by name; `prints/NAME` a module whose `--print` and
+`--print-layout` must compile to its bytes. `probes/` are E5's probe files (results/E5/probes/cases of the haskell2010
+drafts) whose resolution `resolution.sml` holds to GHC's.

@@ -53,7 +53,7 @@ struct
 
   datatype mode =
       ParseOnly | Print | PrintLayout | PrintExact | DumpTokens | DumpAst | DumpNames | DumpTypes | DumpEvidence
-    | DumpDerived | DumpBinders | DumpHsLint of bool | DumpIface | DumpUsages | Check | Compile
+    | DumpDerived | DumpBinders | DumpHsLint of bool | DumpIface | DumpUsages | DumpLanguage | Check | Compile
 
   fun isSource a = String.isSuffix ".hs" a orelse String.isSuffix ".lhs" a
 
@@ -72,6 +72,7 @@ struct
     | "--dump-binders" => SOME DumpBinders
     | "--dump-iface" => SOME DumpIface
     | "--dump-usages" => SOME DumpUsages
+    | "--dump-language" => SOME DumpLanguage
     | "--dump-hslint" => SOME (DumpHsLint false)
     | "--dump-hslint=library" => SOME (DumpHsLint true)
     | _ => NONE
@@ -80,6 +81,8 @@ struct
      last edition it names and its steps in order *)
   val edition = ref HsLanguage.Haskell98
   val steps : HsLanguage.step list ref = ref []
+  (* the mode of Safe Haskell -X gave, a marker, which two unlike refuse *)
+  val marker : string option ref = ref NONE
   fun setting () : HsLanguage.setting = {edition = !edition, steps = !steps}
 
   (* `languageOption a` reads the option `a` of the language into the
@@ -100,12 +103,23 @@ struct
           if String.isPrefix "--language=" a then
             raise RhcOptions.Usage ("--language takes haskell98 or haskell2010: " ^ String.extract (a, size "--language=", NONE))
           else if String.isPrefix "-X" a then
-            let val name = String.extract (a, 2, NONE)
+            let
+              val name = String.extract (a, 2, NONE)
+              val () = case HsLanguage.deprecation name of
+                         SOME w => eprint ("rhc: warning: -X" ^ name ^ ": " ^ w ^ "\n")
+                       | NONE => ()
             in
               case HsLanguage.read name of
                 HsLanguage.Edition e => (edition := e; true)
               | HsLanguage.Steps ss => (steps := !steps @ ss; true)
-              | HsLanguage.Unknown => raise RhcOptions.Usage ("-X" ^ name ^ ": no language or extension " ^ name ^ " that rhc knows")
+              | HsLanguage.Marker m =>
+                  (case !marker of
+                     NONE => (marker := SOME m; true)
+                   | SOME m' =>
+                       if m' = m then true
+                       else raise RhcOptions.Usage ("-X" ^ name ^ ": Safe Haskell's `" ^ m ^ "` after `" ^ m' ^ "`, two " ^
+                                                    "modes that exclude each other: a combination rhc cannot support (12.3)"))
+              | _ => raise RhcOptions.Usage ("-X" ^ name ^ ": " ^ valOf (HsLanguage.refusal (name, "-X")))
             end
           else false
     end
@@ -116,8 +130,9 @@ struct
 
      Raises: `HsSource.Error` at a name of its header rhc does not know. *)
   fun languageOf (file, text) =
-    HsLanguage.ofHeader (setting (), HsHeader.languages text)
+    #language (HsLanguage.ofHeader (setting (), HsHeader.languages text))
     handle HsLanguage.Refused (at, msg) => raise HsSource.Error ({file = file, start = at, stop = at}, msg)
+
 
   (* bin/rhc's snapshot, the layers a check or a compile takes the
      library's units from (RhcMain sets it from --snapshot); --whole, a
@@ -170,6 +185,33 @@ struct
       SOME t => HsSource.message (t, span, msg)
     | NONE => (if #file span = "" then file else #file span) ^ ": error: " ^ msg
 
+  (* a warning of a module's header, `FILE:LINE:COLUMN: warning: MESSAGE` *)
+  fun warningLine ({span = {file, start, ...}, msg} : {span : HsSource.span, msg : string}) =
+    case RhcGraph.textOf file of
+      SOME t => let val {line, column} = HsSource.position (t, start)
+                in file ^ ":" ^ Int.toString line ^ ":" ^ Int.toString column ^ ": warning: " ^ msg end
+    | NONE => file ^ ": warning: " ^ msg
+
+  (* the warnings of the modules read, once each *)
+  fun warn () = (List.app (fn w => eprint (warningLine w ^ "\n")) (!RhcGraph.warnings); RhcGraph.warnings := [])
+
+  (* --dump-language: each module of the program, its edition and its
+     names, a line each, in the order of its groups *)
+  fun dumpLanguage files =
+    let
+      val g = RhcGraph.load {roots = files, setting = setting ()}
+      fun line (n : RhcGraph.node) =
+        if #library n then ()
+        else print (#name n ^ "\t" ^ HsLanguage.editionName (HsLanguage.edition (#language n)) ^ "\t" ^
+                    String.concatWith "," (HsLanguage.names (#language n)) ^ "\n")
+    in
+      warn ();
+      List.app (fn {span, msg, library} => if library then () else eprint (message (hd files, span, msg) ^ "\n")) (#diags g);
+      List.app line (List.concat (#groups g));
+      if List.exists (fn d => not (#library d)) (#diags g) then OS.Process.failure else OS.Process.success
+    end
+    handle HsSource.Error (span, msg) => (eprint (message (hd files, span, msg) ^ "\n"); OS.Process.failure)
+
   (* A program: its diagnostics, the library's aside, in the order of
      its groups and, in a file, of the source; a check or a compile stops
      at the library's (RhcDriver.libraryErrors). *)
@@ -214,6 +256,8 @@ struct
             else
               let val g = RhcGraph.load {roots = files, setting = setting ()}
               in (g, RhcNames.run (g, check)) end
+      (* the warnings of the modules' headers, before anything else *)
+      val () = warn ()
       val fileOrder =
         #2 (List.foldl (fn ({file, ...} : RhcGraph.node, (k, m)) => (k + 1, HsStringMap.insert (m, file, k)))
               (0, HsStringMap.empty) (List.concat (#groups g)))
@@ -304,11 +348,26 @@ struct
       fun lexer () = {language = languageOf (file, source ())}
       fun opts () : HsParser.options = {lexer = lexer (), annotations = HsParser.Full}
       fun tokensOf () = HsLexer.tokens (lexer (), file, source ())
+      (* the header's LANGUAGE and OPTIONS pragmas as written, which the
+         explicit and implicit prints print before the module, so that a
+         module printed keeps its language (the haskell2010 roadmap's D6) *)
+      fun pragmas () = String.concat (List.map (fn p => p ^ "\n") (HsHeader.texts (source ())))
+      (* the tree's dump, after the module's language where it is not
+         Haskell 98's own, which a print that dropped a pragma would change
+         (the round trip's tree test) *)
+      fun dumped (ast : HsAst.module) =
+        let val language = #language (lexer ())
+        in
+          (if HsLanguage.key language = "" then ""
+           else "language " ^ HsLanguage.editionName (HsLanguage.edition language) ^ " " ^
+                String.concatWith "," (HsLanguage.names language) ^ "\n")
+          ^ HsDump.module {spans = spans} ast
+        end
     in
       (case mode of
          ParseOnly => (ignore (HsParser.parseFile (opts (), file, bytes)); OS.Process.success)
-       | Print => (print (HsPrint.explicit (HsParser.parseFile (opts (), file, bytes))); OS.Process.success)
-       | PrintLayout => (print (HsPrint.implicit (HsParser.parseFile (opts (), file, bytes))); OS.Process.success)
+       | Print => (print (pragmas () ^ HsPrint.explicit (HsParser.parseFile (opts (), file, bytes))); OS.Process.success)
+       | PrintLayout => (print (pragmas () ^ HsPrint.implicit (HsParser.parseFile (opts (), file, bytes))); OS.Process.success)
        | PrintExact => (print (HsPrint.exact (bytes, HsParser.parseFile (opts (), file, bytes))); OS.Process.success)
        | DumpTokens =>
            let val (_, trace) = HsParser.parseTraced (opts (), file, tokensOf ())
@@ -316,7 +375,7 @@ struct
              List.app (fn HsToken.EOF => () | t => print (tokenLine t)) trace;
              OS.Process.success
            end
-       | DumpAst => (print (HsDump.module {spans = spans} (HsParser.parseFile (opts (), file, bytes))); OS.Process.success)
+       | DumpAst => (print (dumped (HsParser.parseFile (opts (), file, bytes))); OS.Process.success)
        | _ => program (mode, [file], rest))
       handle HsSource.Error (span, msg) => (eprint (HsSource.message (text, span, msg) ^ "\n"); OS.Process.failure)
     end
@@ -418,7 +477,7 @@ struct
               | _ => raise RhcOptions.Usage
                        ("one of --parse-only, --print, --print-layout, --print-exact, --dump-tokens, --dump-ast, " ^
                         "--dump-names, --dump-types, --dump-evidence, --dump-derived, --dump-binders, --dump-hslint, " ^
-                        "--dump-iface and --dump-usages")
+                        "--dump-iface, --dump-usages and --dump-language")
           in
             case (mode, files) of
               (_, []) => raise RhcOptions.Usage "no file of Haskell to read: give FILE.hs"
@@ -429,6 +488,7 @@ struct
             | (DumpBinders, [file]) => program (DumpBinders, [file], rest)
             | (DumpIface, _) => program (DumpIface, files, rest)
             | (DumpUsages, _) => program (DumpUsages, files, rest)
+            | (DumpLanguage, _) => dumpLanguage files
             | (_, [file]) => go (mode, spans, file, rest)
             | _ => raise RhcOptions.Usage "one file of Haskell at a time, the program's Main, but for --dump-names"
           end)

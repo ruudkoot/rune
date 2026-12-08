@@ -16,6 +16,7 @@
 - `texp` (type): [HS_DS_CORE](../sig/HS_DS_CORE.md#type-texp)
 - `text` (type): [HS_SOURCE](../sig/HS_SOURCE.md#type-text)
 - `text` (val): [HS_SOURCE](../sig/HS_SOURCE.md#val-text)
+- `texts` (val): [HS_HEADER](../sig/HS_HEADER.md#val-texts)
 - `TForall` (con): [CORE](../sig/CORE.md#con-tforall)
 - `TFun` (con): [CORE](../sig/CORE.md#con-tfun), [HS_AST](../sig/HS_AST.md#con-tfun)
 - `TGen` (con): [HS_TYPES](../sig/HS_TYPES.md#con-tgen)
@@ -59,6 +60,7 @@
 - `tyGen` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-tygen)
 - `TYPE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-type)
 - `Type` (con): [HS_MODULES](../sig/HS_MODULES.md#con-type)
+- `TypeSynonymInstances` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-typesynonyminstances)
 - `typeVars` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-typevars)
 - `tyVars` (val): [HS_KINDS](../sig/HS_KINDS.md#val-tyvars)
 

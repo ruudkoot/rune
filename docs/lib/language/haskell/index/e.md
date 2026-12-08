@@ -59,6 +59,7 @@
 - `ETupleSec` (con): [HS_AST](../sig/HS_AST.md#con-etuplesec)
 - `EVar` (con): [HS_AST](../sig/HS_AST.md#con-evar)
 - `exact` (val): [HS_PRINT](../sig/HS_PRINT.md#val-exact)
+- `Exclusive` (con): [HS_CLASSES](../sig/HS_CLASSES.md#con-exclusive)
 - `Exit` (con): [CORE_INTERP](../sig/CORE_INTERP.md#con-exit)
 - `exnKinds` (val): [CORE_PRIM](../sig/CORE_PRIM.md#val-exnkinds)
 - `exp` (type): [CORE](../sig/CORE.md#type-exp), [HS_AST](../sig/HS_AST.md#type-exp)

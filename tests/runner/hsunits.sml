@@ -1049,6 +1049,48 @@ struct
         end
     end
 
+  (* Mains whose main's type has IO t as an instance (5), each compiled a
+     unit at a time into a store of the job's, again with Main taken from
+     it, and whole with no store, each program as GHC runs it: one whose
+     main has no signature and is `undefined`, of type forall a. a, and one
+     of type m (), each failing as `undefined` does, status 1, where the
+     desugarer gave every type variable of main's type (); and two with a
+     context, which the desugarer had no dictionary for: one whose class's
+     instance at IO prints, and one whose Num is defaulted; and one with no
+     signature whose monad main's type makes IO before Rule 2's defaulting
+     (D43, R160), and whose Num Rule 2 then defaults *)
+  fun mainPoly () =
+    let
+      fun no why = say ("FAIL hs.units.main-poly: " ^ why ^ "\n")
+      fun one (name, text, status, says) =
+        let
+          val d = out ^ "/main-poly/" ^ name
+          fun f x = d ^ "/" ^ x
+          val () = (rmTree d; mkdirs d; write (f "Main.hs", "module Main (main) where\n\n" ^ text))
+          fun run (label, args) =
+            let
+              val log = label ^ ".log"
+              val got = rhcIn (d, NONE, args @ ["Main.hs"], log)
+              val said = read (f log)
+            in
+              if got = status andalso String.isSubstring says said andalso not (String.isSubstring "a bug of rhc's" said) then ()
+              else no (name ^ ", " ^ label ^ ": status " ^ Int.toString got ^ ", where " ^ Int.toString status ^
+                       (if says = "" then "" else " and " ^ String.toString says) ^ " are wanted: " ^ firstLine (f log))
+            end
+        in
+          run ("units", ["--store", "st"]);
+          run ("taken", ["--store", "st"]);
+          run ("whole", ["--whole", "--no-store"])
+        end
+    in
+      one ("undefined", "main = undefined\n", 1, "Prelude.undefined");
+      one ("monad", "main :: m ()\nmain = undefined\n", 1, "Prelude.undefined");
+      one ("context", "class Hello m where\n  hello :: m ()\n\ninstance Hello IO where\n  hello = putStrLn \"hello\"\n\n"
+                      ^ "main :: (Monad m, Hello m) => m ()\nmain = hello >> hello\n", 0, "hello\nhello\n");
+      one ("defaulted", "main :: (Monad m, Num a) => m a\nmain = return 2\n", 0, "");
+      one ("unsigned", "main = return 1\n", 0, "")
+    end
+
   fun command args =
     case args of
       ["hs-units-drive"] => SOME drive
@@ -1071,6 +1113,7 @@ struct
     | ["hs-units-store"] => SOME store
     | ["hs-units-named"] => SOME named
     | ["hs-units-core", src] => SOME (fn () => coreOne src)
+    | ["hs-units-main-poly"] => SOME mainPoly
     | _ => NONE
 
   val covers = ["covers:src/rhc/store.sml", "covers:src/rhc/units.sml", "covers:src/rhc/driver.sml", "covers:lib/compiler/driver/unitstore.sml",
@@ -1092,7 +1135,8 @@ struct
          Tools.job ("elsewhere", ["hs-units-elsewhere"], [], 600, 3600),
          Tools.job ("configs", ["hs-units-configs"], [], 900, 3600),
          Tools.job ("verify-scopes", ["hs-units-verify-scopes"], [], 300, 900),
-         Tools.job ("verify-order", ["hs-units-verify-order"], [], 300, 900)]
+         Tools.job ("verify-order", ["hs-units-verify-order"], [], 300, 900),
+         Tools.job ("main-poly", ["hs-units-main-poly"], [], 300, 900)]
         @ List.map (fn c => Tools.job ("holes/" ^ c, ["hs-units-hole", c], [], 600, 3600)) (holeCases ())
         @ List.map (fn s => Tools.job ("core/" ^ HsCore.nameOf s, ["hs-units-core", s], [], 500, 1200)) (coreTests ())
       val nightly = List.map (fn c => Tools.job ("random/" ^ c, ["hs-units-random", c], [], 900, 3600)) (holeCases ())

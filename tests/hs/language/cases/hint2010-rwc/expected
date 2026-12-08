@@ -1,0 +1,3 @@
+Main.hs:4:5: error: expected a variable as a field of a record pattern, found `..`
+hint: `RecordWildCards` would allow it, which rhc does not support
+status 1

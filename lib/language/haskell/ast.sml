@@ -100,12 +100,14 @@ struct
     | DType of name * name list * ty
     | DData of ty option * name * name list * constr list * deriv list
     | DNewtype of ty option * name * name list * constr * deriv list
-    | DClass of ty option * name * name * decl list option
-    | DInstance of ty option * name * ty * decl list option
+    | DClass of ty option * name * (name list * fundep list) * decl list option
+    | DInstance of overlap option * ty option * name * ty list * decl list option
     | DDefault of ty list
     | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
     | DDeriving of strategy option * ty option * name * ty
   and fixity = Infix | Infixl | Infixr
+  and overlap = Overlappable | Overlapping | Overlaps | Incoherent
+  and fundep = FunDep of name list * name list
   and constr = C of ann * constr_
   and constr_ =
       CPlain of name * (bool * ty) list

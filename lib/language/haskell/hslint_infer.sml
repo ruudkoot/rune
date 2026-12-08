@@ -50,6 +50,20 @@ struct
   (* a refusal whose text shows types: their variables named afresh *)
   fun refuseWith (span, f) = raise T.Refuse (span, T.message f)
 
+  (* M22: several instances match a predicate, none the most specific
+     that may stand for the others *)
+  fun deep p =
+    "the instances' contexts do not end: solving " ^ T.showPred p ^ " meets a chain of 200 instances (UndecidableInstances' bound)"
+
+  (* M23: an equation of improvement that does not hold *)
+  fun improving (p, a, b) =
+    "the functional dependency of " ^ T.showPred p ^ " equates " ^ T.showTy a ^ " with " ^ T.showTy b ^
+    ", which do not unify, or one of which is a variable of a signature: improvement from a given is refused (D34)"
+
+  fun overlapping (p, heads) =
+    "the instances " ^ String.concatWith " and " (List.map T.showPred heads) ^ " overlap at " ^ T.showPred p ^
+    ", and neither is more specific with a pragma that lets it stand for the other (OVERLAPPING, OVERLAPPABLE, OVERLAPS)"
+
   fun nameOf (A.Name (_, q)) = q
   fun spanOfName (A.Name ({span, ...}, _)) = span
   (* a name as the source writes it: a local's without the renamer's `#n` *)
@@ -174,6 +188,17 @@ struct
      is `forall a. a` *)
   val anything = T.Forall ([T.Star], ([], T.TGen 0))
 
+  (* PreludeRuntime's primitives of a data type's tags, which an
+     enumeration's derived instances name (D42), at their own types:
+     `con_tag :: a -> Int` and `tag_con :: Int -> a` *)
+  fun tagPrimitive ({qual, name} : T.id) =
+    if qual <> E.libraryId "PreludeRuntime" then NONE
+    else
+      case name of
+        "con_tag" => SOME (T.Forall ([T.Star], ([], T.fn_ (T.TGen 0, E.preludeTy "Int"))))
+      | "tag_con" => SOME (T.Forall ([T.Star], ([], T.fn_ (E.preludeTy "Int", T.TGen 0))))
+      | _ => NONE
+
   fun lookup (env : env, n as A.Name ({span, ...}, q)) : T.scheme =
     let val k = T.idKey q
     in
@@ -189,9 +214,12 @@ struct
                   case M.find (!E.fields, k) of
                     SOME {scheme, ...} => scheme
                   | NONE =>
-                      if #qual q <> "" andalso not (M.member (!E.programModules, #qual q)) then anything
-                      else if !inLibrary then anything
-                      else refuse (span, "hslint has no type for `" ^ A.nameText q ^ "`")
+                      case tagPrimitive q of
+                        SOME sc => sc
+                      | NONE =>
+                          if #qual q <> "" andalso not (M.member (!E.programModules, #qual q)) then anything
+                          else if !inLibrary then anything
+                          else refuse (span, "hslint has no type for `" ^ A.nameText q ^ "`")
     end
 
   (* a constructor's instance: its arguments, its result and its context,
@@ -733,14 +761,34 @@ struct
                         "variable of the group be generalized (mr.rule1.constrained, mr.ex.nonsimple.sig)")
         else ()
       val (qs, t) = T.freshInst sc
+      (* the signature's own variables, which stand for themselves *)
+      val own = T.tvsList (t :: List.concat (List.map (fn T.IsIn (_, us) => us) qs))
       val ((), ps) = collecting (fn () => body t)
       val qs' = List.map T.zonkPred qs
       val t' = T.zonk t
       val fs = fixedVars env
-      val gs = minus (T.tvs t', fs)
+      (* M23: and the context's variables the type's determine (Jones 2000,
+         6.3) *)
+      val gs = if !C.dependent then minus (C.closeFd (T.tvs t', qs'), fs) else minus (T.tvs t', fs)
       val sc' = T.quantify (gs, (qs', t'))
-      val ps' = List.filter (not o C.entail qs') (List.map T.zonkPred ps)
-      val (ds, rs, defs) = split (span, fs, gs, ps')
+      (* M22: its context given, where a predicate a given could be is not
+         solved by an instance (HsLintClasses.givens) *)
+      val saved = (!C.givens, !C.rigid)
+      fun restore () = (C.givens := #1 saved; C.rigid := #2 saved)
+      val () = (C.givens := qs'; C.rigid := (fn v => List.exists (fn w => T.tvEq (v, w)) own))
+      (* M23: improved first, by the context too, and what the context
+         then gives, before or after reduction, not wanted *)
+      val (ps', (ds, rs, defs)) =
+        (let
+           val () = if !C.dependent then C.improve (List.map T.zonkPred ps) else ()
+           val ps' = List.filter (not o C.entail qs') (List.map T.zonkPred ps)
+           val (ds, rs, defs) = split (span, fs, gs, ps')
+         in
+           (ps', (ds, if !C.dependent then List.filter (not o C.entail qs') (List.map T.zonkPred rs) else rs, defs))
+         end
+         handle C.Improve x => (restore (); refuseWith (span, fn () => improving x))
+              | e => (restore (); raise e))
+      val () = restore ()
     in
       if not (T.schemeEq (sc, sc')) then
         refuseWith (span, fn () => what ^ ": the signature " ^ T.showScheme sc ^ " is more general than the type inferred, " ^
@@ -755,6 +803,9 @@ struct
   and split (span, fs, gs, ps) =
     C.split (E.defaultsOf (!current), fs, gs, ps)
     handle C.NoInstance p => refuseWith (span, fn () => "no instance " ^ T.showPred p ^ " (dec.ctx.noinstance)")
+         | C.Improve x => refuseWith (span, fn () => improving x)
+         | C.Overlap (p, hs) => refuseWith (span, fn () => overlapping (p, hs))
+         | C.Deep p => refuseWith (span, fn () => deep p)
          | C.Ambiguous (v, qs) =>
              refuseWith (span, fn () => "an ambiguous type variable, constrained by " ^
                                         String.concatWith ", " (List.map T.showPred qs) ^
@@ -870,6 +921,10 @@ struct
       val gs = minus (union vss, fs)
       val (ds, rs, defs) = split (span, fs, if restricted then union vss else intersect vss, ps')
       val () = bindDefaults (span, defs)
+      (* M23: generalised over the retained predicates' variables the types'
+         determine too, and not over those the environment's determine
+         (Jones 2000, 6.4) *)
+      val gs = if !C.dependent then minus (C.closeFd (C.current gs, rs), C.closeFd (C.current fs, ps')) else gs
     in
       if restricted then
         let val gs' = minus (gs, T.predTvs rs)
@@ -931,17 +986,21 @@ struct
 
   (* ---- the top level of a group of modules (11.6.4) ---- *)
 
-  (* the scheme a method of `cls` has in an instance of type `head` over
-     generic variables with the context `context` *)
-  fun methodInInstance ({scheme, ...} : E.method, head, context, arity, kinds) =
+  (* the scheme a method of `cls` has in an instance of types `heads`
+     (one in Haskell 98) over generic variables with the context
+     `context` *)
+  fun methodInInstance ({scheme, ...} : E.method, heads, context, arity, kinds, self) =
     let
       val ws = Vector.fromList (List.map T.newTVar kinds)
       val (ps, t) = T.freshInst scheme
-      val h = T.inst ws head
       val () = case ps of
-                 p :: _ => T.unify (T.oneArg p, h)
+                 T.IsIn (_, ts) :: _ => ListPair.appEq (fn (a, h) => T.unify (a, T.inst ws h)) (ts, heads)
                | [] => ()
-      val qual = (List.map (T.instPred ws) context @ List.drop (ps, 1), t)
+      (* M22: where instances are found by matching, the instance's own
+         head is given in its methods (GHC's Note [Subtle interaction of
+         recursion and overlap]) *)
+      val mine = case (self, ps) of (true, p :: _) => [p] | _ => []
+      val qual = (List.map (T.instPred ws) context @ mine @ List.drop (ps, 1), t)
       val vs = T.tvsList (t :: List.concat (List.map (fn T.IsIn (_, us) => us) (#1 qual)))
     in
       T.quantify (vs, qual)
@@ -962,6 +1021,15 @@ struct
       (* 5.4: an instance in scope where the inference is, by the imports
          of the module it infers (R26) *)
       val () = C.inScope := (fn i => !current = "" orelse E.reaches (!current, E.moduleOfInst i))
+      (* M22: where a wanted predicate no instance holds yet is kept, by
+         the module inferred, as the checker's `deferring` *)
+      fun deferringIn mid =
+        List.exists (fn f => HsLanguage.has (E.languageOf mid, f))
+          [HsLanguage.FlexibleContexts, HsLanguage.FlexibleInstances, HsLanguage.MultiParamTypeClasses]
+      val () = C.deferring := (fn () => !current <> "" andalso deferringIn (!current))
+      (* M23: whether a class has functional dependencies, which
+         improvement waits for *)
+      val () = C.noteDependent ()
       val mods = Vector.fromList group
       (* the bindings of the top level, each with its module *)
       val tagged =
@@ -1046,17 +1114,21 @@ struct
                     else ())
           (!E.classDecls)
       (* an instance's methods, each at its class's type for the instance *)
-      fun instanceMethods (module, class, head, context, arity, decls) =
+      fun instanceMethods (module, class, heads, kinds, context, arity, decls) =
         let
-          val kinds = case T.spine head of
-                        (T.TCon {kind, ...}, _) => (List.take (E.argKinds kind, arity) handle Subscript => [])
-                      | _ => []
+          val kinds =
+            case (kinds, heads) of
+              (SOME ks, _) => ks
+            | (NONE, [head]) => (case T.spine head of
+                                   (T.TCon {kind, ...}, _) => (List.take (E.argKinds kind, arity) handle Subscript => [])
+                                 | _ => [])
+            | _ => []
         in
           List.app (fn b =>
                       case M.find (!E.methods, T.idKey (hd (bound b))) of
                         SOME (m as {class = c, ...}) =>
                           if T.idEq (c, class) then
-                            method (module, b, methodInInstance (m, head, context, arity, kinds))
+                            method (module, b, methodInInstance (m, heads, context, arity, kinds, C.isMatching class))
                           else refuse (bindSpan b, "`" ^ plain (hd (bound b)) ^ "` is not a method of `" ^
                                                    plain class ^ "`")
                       | NONE => refuse (bindSpan b, "`" ^ plain (hd (bound b)) ^ "` is not a method of `" ^
@@ -1064,8 +1136,8 @@ struct
             (bindsOf decls)
         end
       val () =
-        List.app (fn {class, head, context, arity, decls, module, span} =>
-                    if inGroup module then instanceMethods (module, class, head, context, arity, decls) else ())
+        List.app (fn {class, heads, kinds, context, arity, decls, module, span} =>
+                    if inGroup module then instanceMethods (module, class, heads, SOME kinds, context, arity, decls) else ())
           (!E.instances)
       (* a derived instance's methods, at what this inference derived *)
       val () =
@@ -1078,14 +1150,15 @@ struct
                         case (case M.find (!C.heads, C.headKey (class, tc)) of
                                 SOME (i as {derived = true, ...}) => SOME i
                               | _ => NONE) of
-                          SOME {head, context, arity, ...} =>
-                            instanceMethods (module, class, T.oneArg head, context, arity, decls)
+                          SOME {head = T.IsIn (_, hs), context, arity, ...} =>
+                            instanceMethods (module, class, hs, NONE, context, arity, decls)
                         | NONE => refuse (span, "a derived instance of `" ^ plain class ^ "` at `" ^ plain tc ^
                                                 "` is made, which no deriving clause asks for")
                       end
                     else ())
           derived
-      (* main has the type IO t (5) *)
+      (* main has the type IO t (5), taken before Rule 2 below, GHC's
+         order (D43, R160): `main = return ()`'s monad is IO by it *)
       val () =
         case main of
           SOME mid =>
@@ -1106,6 +1179,9 @@ struct
               | NONE => ()
             else ()
         | NONE => ()
+      (* M23: improvement over all that is left, first *)
+      val () = C.improve (List.map (T.zonkPred o #1) (!deferred))
+               handle C.Improve x => refuseWith (HsSource.noSpan, fn () => improving x)
       (* Rule 2: what is left is defaulted, each module's predicates by its
          own default (D30), or the group's under --cycle-default=scc *)
       val reduced =
@@ -1120,7 +1196,9 @@ struct
                                  (List.map (fn (p, _, sp) =>
                                               List.map (fn q => (q, id, sp)) (C.toHnfs [T.zonkPred p])
                                               handle C.NoInstance q =>
-                                                refuseWith (sp, fn () => "no instance " ^ T.showPred q ^ " (dec.ctx.noinstance)"))
+                                                       refuseWith (sp, fn () => "no instance " ^ T.showPred q ^ " (dec.ctx.noinstance)")
+                                                   | C.Overlap (q, hs) => refuseWith (sp, fn () => overlapping (q, hs))
+                                                   | C.Deep q => refuseWith (sp, fn () => deep q))
                                     mine)
                            in
                              rs :: acc
