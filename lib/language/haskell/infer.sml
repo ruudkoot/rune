@@ -1526,6 +1526,10 @@ struct
                             | NONE => ()
                           end)
                        fs;
+                     (* the update's type, for the desugarer: a parameter no
+                        updated field has is what this check made it (3.15.3,
+                        the haskell2010 roadmap's D46) *)
+                     record ("update", span, fn () => E.Mono (T.zonk (T.apply (T.TCon tycon, tout))));
                      T.apply (T.TCon tycon, tout)
                    end
          end

@@ -41,7 +41,8 @@ a dictionary of its subclass ("dict super").
 A node is the kind of record and the span of the node of the renamed
 tree it belongs to, `KIND@FILE:START-STOP`: the name of a variable or a
 constructor where it is used or bound, a literal, a negation, an
-enumeration, a `do`, a pattern, an instance declaration.
+enumeration, a `do`, a record update, a pattern, an instance
+declaration.
 
 ## Interface
 
@@ -140,7 +141,7 @@ A record.
 | <a name="con-binding"></a>`Binding` | `{scheme : scheme, params : string list}` | a binder generalised: its scheme, and the dictionary parameters it is abstracted over, one for each predicate of the scheme's context, in order |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-binding.scheme"></a>`scheme` | `scheme` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-binding.params"></a>`params` | `string list` |  |
-| <a name="con-mono"></a>`Mono` | `HsTypes.ty` | a binder not generalised, of a lambda, a case, a generator, a restricted group, or an instance's method: its type |
+| <a name="con-mono"></a>`Mono` | `HsTypes.ty` | a binder not generalised, of a lambda, a case, a generator, a restricted group, or an instance's method: its type; and a record update's type (3.15.3, the haskell2010 roadmap's D46) |
 | <a name="con-instance"></a>`Instance` | `{inst : string, vars : string list, params : string list, supers : dict list}` | an instance declaration: its head's variables, the dictionary parameters of its context, in order, and the dictionaries of its class's direct superclasses at its type, in the class's order |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-instance.inst"></a>`inst` | `string` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-instance.vars"></a>`vars` | `string list` |  |

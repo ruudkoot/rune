@@ -18,7 +18,8 @@
    A node is the kind of record and the span of the node of the renamed
    tree it belongs to, `KIND@FILE:START-STOP`: the name of a variable or a
    constructor where it is used or bound, a literal, a negation, an
-   enumeration, a `do`, a pattern, an instance declaration.
+   enumeration, a `do`, a record update, a pattern, an instance
+   declaration.
 
    Area: Languages *)
 signature HS_EVIDENCE =
@@ -52,7 +53,8 @@ sig
          context, in order *)
     | Binding of {scheme : scheme, params : string list}
       (* a binder not generalised, of a lambda, a case, a generator, a
-         restricted group, or an instance's method: its type *)
+         restricted group, or an instance's method: its type; and a record
+         update's type (3.15.3, the haskell2010 roadmap's D46) *)
     | Mono of HsTypes.ty
       (* an instance declaration: its head's variables, the dictionary
          parameters of its context, in order, and the dictionaries of its
