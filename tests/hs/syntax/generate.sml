@@ -252,7 +252,7 @@ struct
     A.Rhs (noAnn,
       if chance (1, 3) then
         (* before an alternative's `->`, a guard's type would go on *)
-        A.Guarded (several (1, 2, fn () => A.Guard (noAnn, opExpWith (d, inAlt), exp d)), wheres d)
+        A.Guarded (several (1, 2, fn () => A.Guard (noAnn, [S (A.SExp (opExpWith (d, inAlt)))], exp d)), wheres d)
       else A.Plain (exp d, wheres d))
 
   and wheres d = if d > 0 andalso chance (1, 4) then SOME (decls (d - 1)) else NONE

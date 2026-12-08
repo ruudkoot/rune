@@ -65,6 +65,7 @@ sig
   datatype <a href="#type-feature">feature</a> =
       <a href="#con-blockarguments">BlockArguments</a>
     | <a href="#con-constrainedclassmethods">ConstrainedClassMethods</a>
+    | <a href="#con-cpp">Cpp</a>
     | <a href="#con-cycledefaultscc">CycleDefaultScc</a>
     | <a href="#con-datatypecontexts">DatatypeContexts</a>
     | <a href="#con-deriveanyclass">DeriveAnyClass</a>
@@ -163,6 +164,7 @@ The Reports rhc reads a module by.
 datatype feature =
     BlockArguments
   | ConstrainedClassMethods
+  | Cpp
   | CycleDefaultScc
   | DatatypeContexts
   | DeriveAnyClass
@@ -216,6 +218,7 @@ GHC's implications do.
 | --- | --- | --- |
 | <a name="con-blockarguments"></a>`BlockArguments` |  | `do`, a lambda, `let`, `if` and `case` as an argument without parentheses |
 | <a name="con-constrainedclassmethods"></a>`ConstrainedClassMethods` |  | a method's context constrains its class's variables (M22) |
+| <a name="con-cpp"></a>`Cpp` |  | the C preprocessor's directives, read before the module is lexed (M20; HsCpp) |
 | <a name="con-cycledefaultscc"></a>`CycleDefaultScc` |  | one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) |
 | <a name="con-datatypecontexts"></a>`DatatypeContexts` |  | a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one |
 | <a name="con-deriveanyclass"></a>`DeriveAnyClass` |  | `deriving` of a class chapter 11 does not name, as an instance of no method |

@@ -95,7 +95,7 @@ struct
   and rhs_ =
       Plain of exp * decl list option
     | Guarded of guard list * decl list option
-  and guard = Guard of ann * exp * exp
+  and guard = Guard of ann * stmt list * exp
   and funlhs = F of ann * funlhs_
   and funlhs_ =
       FPrefix of name * pat list
@@ -113,6 +113,7 @@ struct
     | DClass of ty option * name * (binder list * fundep list) * decl list option
     | DInstance of overlap option * ty option * name * ty list * decl list option
     | DDefault of ty list
+    | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
     | DDeriving of strategy option * ty option * name * ty
   and fixity = Infix | Infixl | Infixr
   and overlap = Overlappable | Overlapping | Overlaps | Incoherent

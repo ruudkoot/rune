@@ -20,8 +20,10 @@
    D10): the library's is its descriptor's, whatever the program's; a
    program's is the setting of the command line with its header's
    LANGUAGE pragmas after it (HsHeader, read from its text before it is
-   lexed), and it decides how the module is lexed and parsed, where the
-   modules it imports are looked for, and how it is checked. *)
+   lexed; where that language has Cpp, read again from its text after CPP,
+   HsCpp.program, which is then the module's text), and it decides how the
+   module is lexed and parsed, where the modules it imports are looked for,
+   and how it is checked. *)
 structure RhcGraph =
 struct
   structure A = HsAst
@@ -291,19 +293,24 @@ struct
       val progDir = case roots of r :: _ => (case OS.Path.dir r of "" => "." | d => d) | [] => "."
       fun diag (library, span, msg) = diags := {span = span, msg = msg, library = library} :: !diags
 
-      (* a module's text parsed, and where a LANGUAGE pragma stands after
-         its header, which a module of Haskell 98 does not look for *)
-      fun parse (file, library, language, raw) : A.module * int list =
+      (* a module's text parsed, CPP's where it has one, and where a
+         LANGUAGE pragma stands after its header, which a module of Haskell
+         98 does not look for *)
+      fun parse (file, library, language, raw, cpp : HsSource.text option) : A.module * int list =
         let
           val bytes = if library then RhcLibrary.normalise raw else raw
-          val () = texts := M.insert (!texts, file, HsSource.text {file = file, bytes = bytes})
+          val () = texts := M.insert (!texts, file, case cpp of SOME t => t | NONE => HsSource.text {file = file, bytes = bytes})
           val opts : HsParser.options = {lexer = {language = language}, annotations = HsParser.Full}
+          val ninetyEight = HsLanguage.edition language = HsLanguage.Haskell98
         in
           if library then (RhcLibrary.primitives (HsParser.parseFile (opts, file, bytes), RhcLibrary.mentionsElided bytes), [])
-          else if HsLanguage.edition language = HsLanguage.Haskell98 then (withHeader (HsParser.parseFile (opts, file, bytes)), [])
+          else if ninetyEight andalso not (isSome cpp) then (withHeader (HsParser.parseFile (opts, file, bytes)), [])
           else
             let
-              val text = if HsLiterate.isLiterate file then HsLiterate.unlit (file, bytes) else bytes
+              val text =
+                case cpp of
+                  SOME t => HsSource.bytes t
+                | NONE => if HsLiterate.isLiterate file then HsLiterate.unlit (file, bytes) else bytes
               val items = HsLexer.tokens ({language = language}, file, text)
               val misplaced =
                 List.concat
@@ -316,8 +323,42 @@ struct
                                          | _ => NONE)
                          (#trivia (Vector.sub (items, i)))))
             in
-              (withHeader (HsParser.parse (opts, file, items)), misplaced)
+              (withHeader (HsParser.parse (opts, file, items)), if ninetyEight then [] else misplaced)
             end
+        end
+
+      (* A module's text after CPP (HsCpp.program), where the language of
+         its header's first read has Cpp, as GHC reads one: its header read
+         again from that text, the first read's warnings dropped, and the
+         module hashed and its header kept by that text, which holds what it
+         includes, an `#include` read only from the program's directory (the
+         haskell2010 roadmap's M20) *)
+      fun names pragmas = List.mapPartial (fn HsHeader.Name n => SOME n | HsHeader.Flag _ => NONE) pragmas
+      (* whether the header's pragmas `pragmas` ask for CPP: one that names
+         it with a name refused asks, the refusal said after CPP *)
+      fun asks pragmas =
+        HsLanguage.has (#language (HsLanguage.ofHeader (setting, names pragmas)), HsLanguage.Cpp)
+        handle HsLanguage.Refused _ => List.exists (fn n => #name n = "CPP") (names pragmas)
+
+      fun preprocess (file, name, mode, text : unit -> string) =
+        let
+          fun said t = texts := M.insert (!texts, file, t)
+          val {text = t, warnings = warned} =
+            HsCpp.program {file = file, bytes = text (), root = progDir}
+            handle e as HsSource.Error _ => (said (HsSource.text {file = file, bytes = text ()}); raise e)
+          val mode = mode ^ " cpp"
+          val hash = #hash reader {file = file, mode = mode, text = fn () => HsSource.bytes t}
+          val kept = #header reader {file = file, name = name, mode = mode, hash = hash}
+          val pragmas =
+            case kept of
+              SOME h => #pragmas h
+            | NONE => HsHeader.items (HsSource.bytes t) handle HsSource.Error _ => []
+          val {language, warnings} =
+            HsLanguage.ofHeader (setting, names pragmas)
+            handle HsLanguage.Refused (at, msg) => (said t; raise HsSource.Error ({file = file, start = at, stop = at}, msg))
+        in
+          {text = t, warned = warned, mode = mode, hash = hash, kept = kept, pragmas = pragmas, language = language,
+           named = warnings, said = fn () => said t}
         end
 
       (* a module's file read: its header, the reader's or its tree's, its
@@ -351,7 +392,26 @@ struct
             else
               HsLanguage.ofHeader (setting, List.mapPartial (fn HsHeader.Name n => SOME n | HsHeader.Flag _ => NONE) pragmas)
               handle HsLanguage.Refused (at, msg) => (said (); raise HsSource.Error ({file = file, start = at, stop = at}, msg))
-          val parsedTree = once (fn () => (parsed := true; parse (file, library, language, text ())))
+          (* the header read again after CPP, where the first read asks for
+             it: the read above, or a literate file's of GHC's unlit, whose
+             `#` lines the Report's refuses beside program lines (C10), its
+             pragmas kept by the file's own text where they ask *)
+          val asking =
+            if library then NONE
+            else if HsLanguage.has (language, HsLanguage.Cpp) then SOME pragmas
+            else if isSome kept orelse not (HsLiterate.isLiterate file) then NONE
+            else
+              let val ps = HsHeader.items (HsLiterate.unlitWith HsLiterate.Kept (file, text ())) handle HsSource.Error _ => []
+              in if asks ps then SOME ps else NONE end
+          val (cpp, first) =
+            case asking of
+              NONE => (NONE, NONE)
+            | SOME ps => (SOME (preprocess (file, name, mode, text)), SOME {mode = mode, hash = hash, kept = kept, pragmas = ps})
+          val (mode, hash, kept, pragmas, language, named, said) =
+            case cpp of
+              SOME c => (#mode c, #hash c, #kept c, #pragmas c, #language c, #named c, #said c)
+            | NONE => (mode, hash, kept, pragmas, language, named, said)
+          val parsedTree = once (fn () => (parsed := true; parse (file, library, language, text (), Option.map #text cpp)))
           val tree = fn () => #1 (parsedTree ())
           val header =
             case kept of
@@ -359,12 +419,22 @@ struct
             | NONE =>
                 let val h = headerOf (tree (), pragmas, #2 (parsedTree ()))
                 in #keep reader ({file = file, name = name, mode = mode, hash = hash}, h); h end
+          (* and by the file's own text, with the first read's pragmas, by
+             which the module asks for CPP before its text is read *)
+          val () =
+            case first of
+              SOME {mode, hash, kept = NONE, pragmas} =>
+                #keep reader ({file = file, name = name, mode = mode, hash = hash},
+                              {name = #name header, at = #at header, imports = #imports header, pragmas = pragmas,
+                               misplaced = #misplaced header})
+            | _ => ()
           (* its warnings, in a module whose edition is not Haskell 98 *)
           fun warn (at, msg) = warnings := !warnings @ [{span = {file = file, start = at, stop = at}, msg = msg}]
           val () =
             if library orelse HsLanguage.edition language = HsLanguage.Haskell98 then ()
             else
               (said ();
+               List.app (fn {at, msg} => warn (at, msg)) (case cpp of SOME c => #warned c | NONE => []);
                List.app warn named;
                List.app (fn HsHeader.Flag {name = flag, at} =>
                               warn (at, "the flag `" ^ flag ^ "` of an OPTIONS pragma, which rhc does not read: of " ^

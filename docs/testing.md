@@ -466,8 +466,9 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   difference is a failure unless a line of `tests/hs/oracles.txt` explains it, its reason beginning with the outcome
   (`g10 | limits/L04_show_record::h10probe | HOST-BUG | output: ...`); `@stale` fails a line that explains no failure
   of a job that ran. Their output is under `RUNE_HS2010_OUT` (the run's `hs-oracles2010/` if unset).
-  `hs-oracles2010/ORACLE/judge-cpp` (g10, gbase, gext) asks them of the 91 candidates D40's switch admits, with the
-  switch on and `-XCPP` under rhc's macros, held to `tests/hs2010/corpus/cpp-admitted.tsv` (M20).
+  With D40's switch on (M20), `judge-SET` asks g10, gbase and gext of the 91 candidates it admits among the set's,
+  with `-XCPP` under rhc's macros, held to `tests/hs2010/corpus/cpp-admitted.tsv`, and asks the other oracles of
+  none of them; `hs-oracle2010 judge-cpp ORACLE` asks of the 91 alone, the switch on whatever the filter's is.
 - `hs2010-corpus/data` (in `check` and `quick`): the data is whole and agrees with itself, the run tier's licences
   are surveyed and only its 25 new 2010 programs are vendored, under their trees' `LICENSE` files, nothing else lands
   under `tests/hs2010/corpus/`, and the 2010 lines of `tests/hs/oracles.txt` agree with the record, every departure
@@ -479,9 +480,9 @@ The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
   the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples` holds rhc's CPP to `ghc -cpp -E` line
   by line on E3's sixteen samples, but at the lines `tests/hs2010/corpus/cpp-samples.tsv` names (M20).
 
-A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 judge-cpp g10`,
-`hs-oracle2010 probes hugs`, `hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`,
-`hs-oracle2010 mhs-cache`;
+A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 probes hugs`,
+`hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`; and
+`hs-oracle2010 judge-cpp g10` is a command alone;
 `RUNE_HS_ONLY` narrows a job to the candidates its glob names.
 
 ## Generated functor programs
@@ -977,8 +978,8 @@ check and a compile stop with status 1, naming the library, its directories,
 the module at fault and its line (`docs/rhc.md`, *Diagnostics*).
 
 **rhc's library of Haskell 2010** (`share/rhc/haskell2010`, the haskell2010
-roadmap's M12 and M13: the code the 2010 Report prints, the Prelude's four
-modules and Data.Array, Data.Complex, Data.Maybe and Data.Ratio, as its
+roadmap's M12, M13 and M14: the code the 2010 Report prints, the Prelude's
+four modules and Data.Array, Data.Complex, Data.Maybe and Data.Ratio, as its
 sources give it in `pristine/`, with rhc's overlay applied; D23, D24, D38).
 The same file's jobs `hs2010/library/*` hold it as `hs/library/*` hold
 98's, the hierarchy's directories (`Data/Array.hs`) included: `overlay`,
@@ -993,8 +994,8 @@ naming its entry; and `pristine`,
 the transcription byte for byte as `pristine/MANIFEST.tsv` records it. And
 what a program of `--language=haskell2010` reads of it, from
 `tests/hs2010/library`: `exports`, the exports of the Prelude and the
-thirteen modules a program may import, by `bin/rhc --dump-names` of
-`All2010.hs`, which imports each, are the Report's (`exports.tsv`, 622
+sixteen modules a program may import, by `bin/rhc --dump-names` of
+`All2010.hs`, which imports each, are the Report's (`exports.tsv`, 650
 pairs from the pristine's export lists and T10's synopses), but for those a
 row marks with the later milestone that brings them (M14); `compile`,
 `All2010` on Core's interpreter and on the VM, its output and its status;
@@ -1036,12 +1037,14 @@ mutant's tree for a job to be run against it by hand). The first fourteen
 seed rhc's lexer, its literate reader, its layout and its parser, CoreLint,
 Core's interpreter and Core's text reader, these last seen by `hs/core`'s
 jobs; HK01 to HK05 the checker, seen by `hs/hslint`'s; HD01 to HD03
-deriving; HM01 to HM03 desugaring, seen by `hs/desugar`'s; HU01 to HU29
+deriving; HM01 to HM03 desugaring, seen by `hs/desugar`'s; HM04 to HM09 a
+pattern guard's tests in Sestoft's trees and its fall-through, seen by
+`hs2010/guards`'s (*Pattern guards in the trees*, below); HU01 to HU29
 the holes of rhc's units, seen by `hs/units/holes` (*rhc in units*); HW01 and
-HW02 strictness, its workers and wrappers, seen at -O2; HG01 and HG02 a
-module's language, its header read past the 98 rule and a unit's key
-without its members' languages, seen by `hs/language`'s (*A module's
-language*). F's parser
+HW02 strictness, its workers and wrappers, seen at -O2; HG01 to HG03 a
+module's language, its header read past the 98 rule, a unit's key
+without its members' languages, and a module's text after CPP hashed by
+its file's stat, seen by `hs/language`'s (*A module's language*). F's parser
 mutants (`tests/runner/hssyntax.sml`) are the in-process kind.
 
 **rhc's metamorphic relations** (D55; `tests/runner/hsmeta.sml`). Pairs of
@@ -1294,17 +1297,20 @@ A difference fails its job unless a line of the file `EXPECT`
     DECISION | ITEM-GLOB | PARTS | reason
 
 DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`, `D13a`,
-`D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `M18` for the two checker defects of the
-owner's answer 2, and `M31a` for the merge of master that moved rhc's
-bytecode), ITEM-GLOB a glob of *Expectations* over the items, and
-PARTS those the line lets move, by commas, or `*`. Each decision may move
-only its own parts at all: D11 `stderr` alone, its hint line, never a
+`D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `M18` for the two checker
+defects of the owner's answer 2, and `M31a` for the merge of master that
+moved rhc's bytecode), ITEM-GLOB a glob of *Expectations* over the items,
+and PARTS those the line lets move, by commas, or `*`. Each decision may
+move only its own parts at all: D11 `stderr` alone, its hint line, never a
 verdict or a byte; D6 `stdout` alone, the printed pragmas; D22 and D29 the
 `fingerprint` alone, their primitives; D42 `bytes` and `entries`, rhc's
-code and its library's snapshot; D43 `status`, `stderr` and `bytes`,
-main's type before Rule 2; a line that asks more is refused, and
-a decision not in the list is refused too, since a move no decision names
-is the owner's. So the D11 change of M5 runs with a file of one line,
+code and its library's snapshot, by its parts (a) to (c) and (e), a `Bool`
+case of a default alone made its alternative once; D43 `status`, `stderr`
+and `bytes`, main's type before Rule 2; D44 `status`, `stderr` and
+`bytes`, a cast through a boxed newtype, whose programs 98's lint refused
+before; a line that asks more is refused, and a decision not in the list
+is refused too, since a move no decision names is the owner's. So the D11
+change of M5 runs with a file of one line,
 
     D11 | errors/* | stderr | the hint line in 98's refusals
 
@@ -1390,7 +1396,28 @@ M14 and M16 or with the reason in their `how` (rows E1 took from 98's text that 
 that no 2010 program can see without `system`, and three of no test with a reading, which no program may name);
 the generator's programs, 43 written by hand and the programs of `tests/hs` that those rows share run with them,
 about 3,000 s of CPU in all, about 1,300 s of it in `make check`. It reads N7 onto `lib.r.datachar.isspace` and
-`lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave no reading.
+`lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave no reading. M7, M8 and M9
+take their features' rows out: M8's 33 of pattern guards (E1's Delta 3), M9's 8 of relaxed dependency analysis
+(Delta 8), and M7's 69 of chapters 2 to 6, 10 and 11, for n+k patterns gone, DoAndIfThenElse, empty data
+declarations with condition 6, `foreign` reserved, White_Space, and fixity resolution with 10.5's productions (Deltas
+7 and 10), each with a program of `tests/hs2010` where 98's is not shared. Three rows that say a program is refused,
+`dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and `lay.parseerror.fixity.h2010`, test `reject`, as
+2010 has no deviation for the last two (98's R1 and R9 are its text).
+
+**Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
+clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
+`bin/rhc --guards=opaque` keeps A's translation, each guard in its clause's right-hand side, as the trees' oracle.
+Each job compiles a program at `-O2` both ways and wants the two bytecodes to print the same and end the same, a
+value or a bottom: `hs2010/guards/NAME` the programs of `tests/hs2010/guards`, under `-XHaskell2010` over 98's
+library, to GHC 9.4.7's output, each changed by the trees but one with a sharing budget of `hs/perf`'s form, which
+each way's bytecode keeps; `hs2010/guards/table` the run programs of `tests/hs2010/lang` that have a pattern guard
+(an `SBind` of a `Guard` in `--dump-ast`); and `hs2010/guards/corpus`, nightly, the 2010 corpus's run tier, run, and
+its accept tier, compiled (Hackage's packages only with `RUNE_HS_HACKAGE`). The last two take
+`--language=haskell2010` and are pending until it checks a program. HM04 to HM08 of rhc's mutants (a clause's arms
+after its first dropped, an arm's test of the wrong variable, a clause with a `where` taken as arms, a run of guards
+tried last first, a clause the tree does not take apart taken as arms) are each caught by `hs2010/guards/arms` or
+`hs2010/guards/where`, and HM09, a guard's fall-through evaluated where the guard holds too (rule (c)'s `y` bound
+strictly), by `hs2010/guards/fallthrough`'s budget.
 
 **The generator** (`tools/generate/hs2010.sml`; `bin/rune-generate hs2010-programs --out DIR [--root ROOT]`). A 98
 program that imports a module of 98's library, or names a row that 2010 keeps under a renamed module (812 of the
@@ -1727,10 +1754,20 @@ Collection, at GHC's output, a class with dependencies used from another
 module through the store, an instance's context with a variable its
 dependencies determine, and each condition refused by name (the name off,
 coverage, GHC's `Mul`, a dependency not full, overlap, consistency,
-improvement from a given, and `cls.inst.ctx.vars`'s program).
+improvement from a given, and `cls.inst.ctx.vars`'s program); and M20's
+CPP (`cpp-*`): E5's P13a and P13b, a pragma under `#if 1` read and under
+`#if 0` not; P13c, `#if` before `LANGUAGE CPP` a parse error, and under
+`-XCPP` read; `LANGUAGE CPP` unread in a module of 98; an `#include` beside
+the module and another in the file it includes, a diagnostic after an
+`#include` at its own line, and a planted `#include` of a file outside the
+program's directory refused; a literate module whose `#` lines stand
+against its program lines, and one asking for CPP beside a name refused,
+the refusal said (C10); `#warning`, `#error`, no `__GLASGOW_HASKELL__` and
+`MIN_VERSION_` false; and `--print` of CPP's text.
 `hs/language/edits/PROGRAM` is E13's edit test:
-ten programs edited step by step, a pragma added, dropped or changed, an
-edition by pragma, an ordinary edit, the command line changed, each step
+eleven programs edited step by step, a pragma added, dropped or changed, an
+edition by pragma, an ordinary edit, a file CPP includes edited (an import
+it makes among it), the command line changed, each step
 compiled against a store kept from step to step and with `--no-store`, at
 level 2: the same bytecode, or the same refusal; the program's units the
 warm compile makes are those the step names, the edited module's and no
@@ -2039,12 +2076,12 @@ by its own `--pass-stats=count` ([rhc.md](rhc.md)), on the paths `O1` and
 the haskell2010 roadmap's M31). Every stage is held, rhc's front end's
 from the first (`startup`, which reads, checks and derives; `desugar`;
 CoreLint's check; on `O2` the Core passes and their checks; `coretomid`)
-and those it shares with rune from Mid on, but on `O2` `core-cheap`, which
-still grows faster than linearly in a case's alternatives (M31, after
-M11b). On `O2` the Core simplifier merges the cases a match leaves from
-the innermost out, each told what the one below it holds, and floats the
-lets nested in a let's expression one by one, and Sestoft's order passes
-over the clauses whose first column the tree has refuted at once (M31).
+and those it shares with rune from Mid on. On `O2` the Core simplifier
+merges the cases a match leaves from the innermost out, each told what the
+one below it holds, and floats the lets nested in a let's expression one
+by one, Sestoft's order passes over the clauses whose first column the
+tree has refuted at once, and `core-cheap` finds a constructor's strict
+fields in a map made once (M31).
 On `O2`, `hs-fn` and
 `hs-case` at 20,000 are past the 400 inlinings rhc's own Core simplifier
 allowed a declaration before the haskell2010 roadmap's D42, which made a
@@ -2076,7 +2113,13 @@ datatype is declared, where the loaders would refuse the program
 and D10); and rhc's `args` at 65,537 (`--lang haskell`), whose
 constructor at position 65,536 has a field, more than rhc's tags of 16
 bits tell apart, is refused by rhc once, at that constructor (the
-haskell2010 roadmap's D42).
+haskell2010 roadmap's D42). `scale/hs-bools` holds rhc's bytecode linear
+in the `Bool`s a program evaluates and asks nothing of, each such case of
+which Core to Mid once made an `if` with the rest in both arms, nested
+k deep 2^k (D42 too): `rune-generate adt`'s `strict`, a constructor of k
+strict `Bool` fields built, and `seq`, a function that seqs k `Bool`
+arguments, compiled at 12 and 16 on `-O1` and `-O2` and run, may grow
+from 12 to 16 by 16/12 at most.
 
 A change that must leave what the compiler makes as it was -- each fix of
 the roadmap's milestones but those that change it on purpose -- holds it so

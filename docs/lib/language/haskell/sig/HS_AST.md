@@ -132,7 +132,7 @@ sig
   and <a href="#type-rhs_">rhs_</a> =
       <a href="#con-plain">Plain</a> of exp * decl list option
     | <a href="#con-guarded">Guarded</a> of guard list * decl list option
-  and <a href="#type-guard">guard</a> = <a href="#con-guard">Guard</a> of ann * exp * exp
+  and <a href="#type-guard">guard</a> = <a href="#con-guard">Guard</a> of ann * stmt list * exp
   and <a href="#type-funlhs">funlhs</a> = <a href="#con-f">F</a> of ann * funlhs_
   and <a href="#type-funlhs_">funlhs_</a> =
       <a href="#con-fprefix">FPrefix</a> of name * pat list
@@ -150,6 +150,7 @@ sig
     | <a href="#con-dclass">DClass</a> of ty option * name * (binder list * fundep list) * decl list option
     | <a href="#con-dinstance">DInstance</a> of overlap option * ty option * name * ty list * decl list option
     | <a href="#con-ddefault">DDefault</a> of ty list
+    | <a href="#con-dforeign">DForeign</a> of {<a href="#fld-dforeign.export">export</a> : bool, <a href="#fld-dforeign.callconv">callconv</a> : name, <a href="#fld-dforeign.safety">safety</a> : name option, <a href="#fld-dforeign.entity">entity</a> : lit option, <a href="#fld-dforeign.var">var</a> : name, <a href="#fld-dforeign.ty">ty</a> : ty}
     | <a href="#con-dderiving">DDeriving</a> of strategy option * ty option * name * ty
   and <a href="#type-fixity">fixity</a> = <a href="#con-infix">Infix</a> | <a href="#con-infixl">Infixl</a> | <a href="#con-infixr">Infixr</a>
   and <a href="#type-overlap">overlap</a> = <a href="#con-overlappable">Overlappable</a> | <a href="#con-overlapping">Overlapping</a> | <a href="#con-overlaps">Overlaps</a> | <a href="#con-incoherent">Incoherent</a>
@@ -607,14 +608,16 @@ The forms of a right-hand side.
 ### <a name="type-guard"></a>`guard`
 
 ```sml
-datatype guard = Guard of ann * exp * exp
+datatype guard = Guard of ann * stmt list * exp
 ```
 
-A guard and its expression: `| g = e`.
+A guard and its expression: `| g = e`, the guard its qualifiers,
+Haskell 2010's pattern guards (3.13): a boolean guard, Haskell 98's
+only one, is a single [`SExp`](#con-sexp).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-guard"></a>`Guard` | `ann * exp * exp` |  |
+| <a name="con-guard"></a>`Guard` | `ann * stmt list * exp` |  |
 
 ### <a name="type-funlhs"></a>`funlhs`
 
@@ -671,6 +674,7 @@ datatype decl_ =
   | DClass of ty option * name * (binder list * fundep list) * decl list option
   | DInstance of overlap option * ty option * name * ty list * decl list option
   | DDefault of ty list
+  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
   | DDeriving of strategy option * ty option * name * ty
 ```
 
@@ -688,7 +692,14 @@ The forms of a declaration.
 | <a name="con-dclass"></a>`DClass` | `ty option * name * (binder list * fundep list) * decl list option` |  |
 | <a name="con-dinstance"></a>`DInstance` | `overlap option * ty option * name * ty list * decl list option` | `class context => C a where ds`; `C a b` under MultiParamTypeClasses, and `C a b \| a -> b` under FunctionalDependencies |
 | <a name="con-ddefault"></a>`DDefault` | `ty list` | `instance context => C t where ds`; `C t u` under MultiParamTypeClasses, and a pragma of overlap after `instance`<br><br>`default (t1, ..., tn)` |
-| <a name="con-dderiving"></a>`DDeriving` | `strategy option * ty option * name * ty` | `deriving [strategy] instance context => C t` (StandaloneDeriving) |
+| <a name="con-dforeign"></a>`DForeign` | `{export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.export"></a>`export` | `bool` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.callconv"></a>`callconv` | `name` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.safety"></a>`safety` | `name option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.entity"></a>`entity` | `lit option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.var"></a>`var` | `name` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.ty"></a>`ty` | `ty` |  |
+| <a name="con-dderiving"></a>`DDeriving` | `strategy option * ty option * name * ty` | Haskell 2010's `foreign import callconv [safety] [entity] var :: ftype` and `foreign export callconv [entity] var :: ftype` (8.4): the calling convention and the safety as written, the entity a string<br><br>`deriving [strategy] instance context => C t` (StandaloneDeriving) |
 
 ### <a name="type-fixity"></a>`fixity`
 

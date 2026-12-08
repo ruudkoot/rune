@@ -100,9 +100,11 @@ sig
 
   (* ---- What is built in ---- *)
 
-  (* `builtinTypes` is each type constructor built in with its kind: `Int`,
-     `Integer`, `Char`, `Double`, `Float`, `Str`, `Exn`, `Bool`, `World`,
-     `Ref`, `Arr` and `->`.
+  (* `builtinTypes` is each type constructor built in, with its kind.
+
+     They are `Int`, `Integer`, `Char`, `Double`, `Float`, `Str`, `Word` and
+     `Word64` (the haskell2010 roadmap's D22), `Exn`, `Bool`, `World`, `Ref`,
+     `Arr` and `->`.
 
      `->` is the function type's constructor, which a type holds given
      fewer than two arguments (Haskell's `(->)` in an instance's head, 4.3.2);

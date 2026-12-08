@@ -54,12 +54,12 @@ or names in its options a preprocessor, a plugin or an option file (`-F`, `-pgm.
 and OPTIONS are blanked, LANGUAGE too but in gext's copy. It kept 167 of the 3,217 out (CPP 129, TemplateHaskell 30,
 QuasiQuotes 4, `capi` 3, options 4).
 
-**By D40's B its CPP rule is a switch** (`HsFilter.cppAdmitted`, off until M20): CPP with `#include` stays out for
-good; CPP without it is admitted to the oracles once rhc has CPP, a Hackage component's cabal flags read first (every
+**By D40's B its CPP rule is a switch** (`HsFilter.cppAdmitted`, on since M20 gave rhc CPP): CPP with `#include` stays
+out for good; CPP without it is admitted to the oracles, a Hackage component's cabal flags read first (every
 `ghc-options` word, and every `cpp-options` word as the `-optP` flag Cabal passes), so that the option rule refuses
 them. With the switch off the filter is E8's as built. Counted on the trees by the filter as landed: of the 129 CPP
 candidates, 37 include a file (ghc-h2010 2, h98-accept 18, nofib-2025 17) and 92 do not (nofib-2025 47, h98-accept
-37, h98-corpus 5, ghc-h2010, hackage and mhs-tests 1 each); with the switch on 91 would be admitted, the Hackage one,
+37, h98-corpus 5, ghc-h2010, hackage and mhs-tests 1 each); with the switch on 91 are admitted, the Hackage one,
 graphula's README, staying out for its cabal file's `-pgmL`. E8's `untrusted` column says `CPP#include` of 19 only,
 since it names a module with a LANGUAGE CPP pragma `CPP` whatever it includes, so the roadmap's "110 without
 `#include`, 63 of nofib's 64" is 92 and 47.
@@ -75,7 +75,7 @@ define (against GHC's C preprocessor with GHC's other flags and no version macro
 assembler-with-cpp`, they agree on every line), and in s08 at one comment, whose macro GHC's C preprocessor expands and
 rhc's CPP, which leaves a Haskell comment as it stands, does not. The samples are read from the trees, never vendored.
 
-**The candidates the switch admits** are recorded before M20 turns it, in `cpp-admitted.tsv`: the 91 of E8's
+**The candidates the switch admits** are recorded in `cpp-admitted.tsv`, judged before M20 turned it: the 91 of E8's
 "CPP" that include no file (ghc-h2010 1, h98-accept 37, h98-corpus 5, mhs-tests 1, nofib-2025 47), each with how
 it asks for CPP: a module's LANGUAGE pragma (74), its OPTIONS (3), its suite's flags (4), or directive lines alone
 (14; three ask in two ways). GHC's three oracles judge them, gext all but h98-accept's as E8 asked, with `-XCPP`
@@ -86,9 +86,10 @@ macros stay, as GCC will not undefine them quietly and no Haskell program tests 
 `MIN_VERSION_` macro, which rhc takes as false and GHC's cpp would refuse undefined. MicroHs, Hugs and nhc98 are
 not asked of them. Before GHC's cpp runs, the harness looks again for a line that would have it read a file
 (`#include` and its kin, a `#pragma`, `__has_include`), and keeps such a candidate out.
-`hs-oracles2010/ORACLE/judge-cpp` (nightly, g10, gbase and gext) asks the oracles of the 91 with the switch on
-whatever the filter's is, held to the file, and `hs2010-corpus/filter` holds the file's candidates and their ways of
-asking to the filter on the trees. g10 accepts 11 of the 91 and refuses 80, 54 of them at nofib's common
+With the switch on, `hs-oracles2010/ORACLE/judge-SET` (nightly) asks g10, gbase and gext of those among its set's
+candidates, held to the file (`bin/rune-test hs-oracle2010 judge-cpp ORACLE` asks of the 91 alone, the switch on
+whatever the filter's is), and `hs2010-corpus/filter` holds the file's candidates and their ways of asking to the
+filter on the trees. g10 accepts 11 of the 91 and refuses 80, 54 of them at nofib's common
 `NofibUtils`, whose `<$>` and `pure` the Report's Prelude does not have; gbase accepts 54, and gext 31 of the 54 it
 is asked.
 

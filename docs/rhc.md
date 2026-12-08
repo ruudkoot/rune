@@ -96,9 +96,10 @@ made again.
 - The order of a match changes the library's Core, so the snapshot holds
   the library's units in each, the Report's for `-O0` and `-O1` and
   Sestoft's trees for `-O2` (below). `--strings=whole` changes it too, and
-  so do `--unfoldings` at `-O2` (its units' interfaces) and
-  `--selectors=generalised`, and the snapshot
-  holds none of their units: they are made at the first compile, and kept
+  so do `--unfoldings` at `-O2` (its units' interfaces), `--guards=opaque`
+  at `-O2` (a 2010 module's pattern guards) and `--selectors=generalised`,
+  and the snapshot holds none of their units: they are made at the first
+  compile, and kept
   in the program's store (below).
 - `--store DIR` keeps the units in `DIR` in place of `.rhc`, and so does
   the environment's `RHC_STORE`, where an empty one keeps none;
@@ -209,6 +210,7 @@ of them is a bug of rhc's.
 | `--target=T` | the bytecode: `registers` (the default) or `stack` |
 | `--thunks=c` | suspensions in Mid by form C's primitives, the one form there is |
 | `--match=M` | the order of a match: `report`, the Report's, a clause after another, the default at `-O0` and `-O1`; or `sestoft`, decision trees that make no test the tests made decide, the default at `-O2` and above (D34, below) |
+| `--guards=G` | in Haskell 2010, where a match is Sestoft's trees, a clause's pattern guards: `tree` (the default), a guard `p <- v` of a variable of the clause's patterns a test of the tree, so that no clause after it tests again what it tested (the haskell2010 roadmap's D14, C; below); or `opaque`, each guard in its clause's right-hand side, as the Report's order has it, the trees' oracle; an entry so compiled kept apart from one without in the store |
 | `--selectors=S` | a local pattern binding the checker generalised, of two variables or more: `monomorphic` (the default), each variable a lazy match of its own (the Report's rule (d)); or `generalised`, the binding one tuple of its variables' components at every type, as its value is one suspension, and each variable that tuple's selector at its own types, marked for the collector (D17's C); off by default, an entry so desugared kept apart from one without in the store |
 | `--selector-shapes=S` | `on` (the default): a suspension whose code takes a field of a local by its shape -- `fst`, `snd`, a record's field, or `case p of K x1 ... xn -> xi` of a data type of one constructor -- is marked a selector at Core to Mid, as GHC's selector thunks are (D17's C); `off`, the desugaring's marks of pattern bindings alone. Core to Mid runs at the link, so a link's entry in the store holds it, where it is off; a unit's entry, Core, is the same either way |
 | `--strings=S` | a string literal's list: `lazy`, a cell as it is read (the default), or `whole`, for D24's measurement |
@@ -271,8 +273,7 @@ arithmetic, never `Int` arithmetic, which may raise, nor a call; D51;
 `--no-cheap-eagerness` leaves it a let) and `core-simplify-2`. Each is a
 stage: `--dump-after` names it, `--pass-stats` times it, and the lint checks
 what it makes. Each takes time about linear in a datatype's constructors
-and a match's clauses but `core-cheap`, which a case of many alternatives
-still makes quadratic (the haskell2010 roadmap's M31; the scaling guard,
+and a match's clauses (the haskell2010 roadmap's M31; the scaling guard,
 [testing.md](testing.md)). Eta-expansion follows the pedantic rule by default: a binding
 gains a lambda only where its expression is a value already, so that no
 `seq` can tell. `--eta=ghc` takes GHC's default instead, through a `case`
@@ -293,6 +294,17 @@ the corpus at `-O2` the trees run in 0.81 of the instructions and make
 0.69 of the suspensions; their code is a little smaller and its compile
 within 1%. `--match=report` keeps the Report's order at `-O2`, and
 `--match=sestoft` takes the trees at `-O0` and `-O1`.
+
+In Haskell 2010 a clause's pattern guard `p <- v`, where `v` is a variable
+of the clause's patterns or of such a guard before it, is a test of the
+tree too (the haskell2010 roadmap's D14, the owner's decision of
+2026-11-24): made once the clause's patterns have matched, where the
+Report's order makes it, so that a guard or a clause after it does not
+test again what it tested. A clause with a `where` keeps its guards in its
+right-hand side, since its bindings, made once for all of its guards,
+would be made again for each test. `--guards=opaque` keeps every guard in
+its clause's right-hand side, the Report's translation, and
+`hs2010/guards` holds the trees to it ([testing.md](testing.md)).
 
 ## A module's language
 
@@ -321,9 +333,16 @@ module a feature. Haskell 98's own set has n+k patterns; Haskell 2010's has
 DoAndIfThenElse, EmptyDataDecls, ForeignFunctionInterface,
 HierarchicalModules, PatternGuards and RelaxedPolyRec, and a first line
 `#!` as GHC allows one (ShebangLine, rhc's own name), of which rhc so far
-reads HierarchicalModules and RelaxedPolyRec (a signature cuts a
-dependency, 4.5.1), and n+k patterns are off; both have the Report's rules
-that GHC names (ImplicitPrelude, MonomorphismRestriction, DatatypeContexts,
+reads DoAndIfThenElse (a semicolon before `then` and before `else`, 3.6),
+EmptyDataDecls (a type with no constructors, which derives no class but
+under EmptyDataDeriving, 4.2.1 and 11), the declarations of
+ForeignFunctionInterface (`foreign` a reserved word, and 8.4's declarations
+read and printed, then refused, as rhc compiles none yet),
+HierarchicalModules, PatternGuards (a guard of qualifiers, `pat <- exp`,
+`let` and booleans, 3.13) and RelaxedPolyRec (a signature cuts a
+dependency, a variable's of a pattern binding too, which is held to it,
+4.5.1), and n+k patterns are off; both have the Report's rules that GHC
+names (ImplicitPrelude, MonomorphismRestriction, DatatypeContexts,
 TraditionalRecordSyntax, FieldSelectors, StarIsType). The two settings of a
 cycle, `--names=greatest` and `--cycle-default=scc`, are features too, and a
 cycle's modules must agree on them.
@@ -341,6 +360,31 @@ accepts, two unlike ones an error (C1). In a module whose edition is not
 Haskell 98 rhc warns of a name GHC deprecates, of a flag of `OPTIONS_GHC` or
 `OPTIONS` it does not read, and of a `LANGUAGE` pragma after the header,
 which it does not read; on the command line, of a deprecated `-X`.
+
+CPP (the haskell2010 roadmap's M20, D12's A) is off unless a module asks
+for it: by `LANGUAGE CPP`, `OPTIONS_GHC -cpp` or `-XCPP` in its header, or by
+`-XCPP` on the command line, the only way a module of Haskell 98 has it. A
+module whose language, read from its header as above, has CPP is
+preprocessed before it is lexed, by `lib/language/cpp`'s traditional
+preprocessor over lines read as Haskell reads them (HsCpp): the conditionals
+`#if`, `#ifdef`, `#ifndef`, `#elif`, `#else` and `#endif`, over C's integer
+expressions and `defined`; object- and function-like `#define`, and
+`#undef`, expanded in code and not in a string, a character literal or a
+comment; `#include "FILE"`, beside the file that includes it and only within
+the program's directory, the directory of the first file rhc is given
+(`<FILE>`, an absolute name and a file outside it are refused); `#line`;
+`#error`; and `#warning`, a warning. Every directive line and every line a
+conditional skips is left empty, so that a line keeps its number, and a line
+an `#include` inserts is said at the `#include`. rhc defines no macro: no
+`__GLASGOW_HASKELL__`, and `MIN_VERSION_p(a,b,c)` is false for every `p`,
+rhc offering no package. The header is then read again from CPP's text, as
+GHC reads it, and that read gives the module its language, the first read's
+warnings dropped. A literate file is unlit first as GHC's unlit does it
+(C10): a line whose first byte is `#` kept for CPP, parting a program line
+from commentary as a blank line does, and a `#!` line blanked; with CPP off,
+rhc reads such a line as the Report does, as commentary. A unit's key holds
+the module's text after CPP, so that an edit of what it includes makes it
+again.
 
 Of GHC's own names rhc reads the five of deriving that need nothing more
 of its classes (the haskell2010 roadmap's M21), each off in both editions
@@ -506,26 +550,28 @@ and `PreludeIO`, nor rhc's own.
 
 `share/rhc/haskell2010` is the Haskell 2010 Report's library as the
 haskell2010 roadmap builds it ([plans/language/haskell2010.md](plans/language/haskell2010.md),
-M12 and M13), which a program of `--language=haskell2010` reads: the
-Prelude, and the thirteen modules it may import, `Control.Monad`,
-`Data.Array`, `Data.Char`, `Data.Complex`, `Data.Ix`, `Data.List`,
-`Data.Maybe`, `Data.Ratio`, `Numeric`, `System.Environment`, `System.Exit`,
-`System.IO` and `System.IO.Error`. `Data.Bits`, `Data.Int`, `Data.Word` and
-the names of `System.IO` and `System.IO.Error` that reach the operating
-system are that roadmap's M14, and the `Foreign` modules its M16. The
+M12, M13 and M14), which a program of `--language=haskell2010` reads: the
+Prelude, and the sixteen modules it may import, `Control.Monad`,
+`Data.Array`, `Data.Bits`, `Data.Char`, `Data.Complex`, `Data.Int`,
+`Data.Ix`, `Data.List`, `Data.Maybe`, `Data.Ratio`, `Data.Word`, `Numeric`,
+`System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`. The
+names of `System.IO` and `System.IO.Error` that reach the operating system
+are still that roadmap's M14, and the `Foreign` modules its M16. The
 snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
-program takes them as a 98 program takes 98's. Its
-`Data.Char` is Unicode's: `generalCategory` and the predicates over it, and
-`isSpace` Unicode's White_Space property (D26). It is laid out as 98's: the code
-the Report prints, the Prelude's four modules and `Data.Array`,
-`Data.Complex`, `Data.Maybe` and `Data.Ratio`, is in `pristine/` as the
-Report's sources give it, and every place where rhc's differs is an entry
-of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it is
-read with, the sources' own and 98's errata; and `provenance.tsv` says where
-the code of each module the Report prints none for comes from. Its modules'
-names are hierarchical, as its language's are (D18): `Data/Ratio.hs` is the
-module `Data.Ratio`, a directory whose name is a `conid` holding the modules
-named by it and a dot, and one of another name, as `pristine/`, none.
+program takes them as a 98 program takes 98's. Its `Data.Char` is Unicode's:
+`generalCategory` and the predicates over it, and `isSpace` Unicode's
+White_Space property (D26). The arithmetic of its `Data.Int` and `Data.Word`
+types is modulo 2^n, n the type's bits, as chapters 18 and 23 say: `Word` is
+63 bits, the size of `Int`, and `Int64` and `Word64` are 64 (D22). It is laid
+out as 98's: the code the Report prints, the Prelude's four modules and
+`Data.Array`, `Data.Complex`, `Data.Maybe` and `Data.Ratio`, is in `pristine/`
+as the Report's sources give it, and every place where rhc's differs is an
+entry of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it
+is read with, the sources' own and 98's errata; and `provenance.tsv` says
+where the code of each module the Report prints none for comes from. Its
+modules' names are hierarchical, as its language's are (D18): `Data/Ratio.hs`
+is the module `Data.Ratio`, a directory whose name is a `conid` holding the
+modules named by it and a dot, and one of another name, as `pristine/`, none.
 
 ## Where rhc departs from the Report
 
