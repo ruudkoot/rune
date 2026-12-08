@@ -161,13 +161,13 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
 from 2026-11-25 to 2026-12-06. Merged as of 2026-12-08: M1, M2, M3 (with its hash manifest), M4, M5, M7, M8, M9, M10,
-M13, M18, M20, M21, M22, M23, M30, M31, M32 and M33; parts of M11 (M11a, M11b), M12, M15, M16, M19 and M26. Ten agents
-work. Pushed: `642ac2fb5` (M12's groundwork), `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18,
-M31b, M26a, M20a's fix: `make check` 34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10, M22a,
-M20b's oracles: `make check` 34,932 of 34,932 and M3's check 53 of 53, 2026-12-07), `805ef36d1` (M19a, M11b, the owner's
-answers of 2026-12-07: `make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load and
-passing four reruns, and M3's check 53 of 53, 2026-12-07) and `b75d843cc` (M23's mutants, M5, M31d and M33: `make check`
-35,590 of 35,592, an SML/NJ test timing out twice under load and passing its rerun, and M3's check 53 of 53,
+M13, M18, M20, M21, M22, M23, M30, M31, M32, M33 and M34; parts of M11 (M11a, M11b), M12, M15, M16, M19 and M26. Ten
+agents work. Pushed: `642ac2fb5` (M12's groundwork), `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c,
+M18, M31b, M26a, M20a's fix: `make check` 34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10,
+M22a, M20b's oracles: `make check` 34,932 of 34,932 and M3's check 53 of 53, 2026-12-07), `805ef36d1` (M19a, M11b, the
+owner's answers of 2026-12-07: `make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load
+and passing four reruns, and M3's check 53 of 53, 2026-12-07) and `b75d843cc` (M23's mutants, M5, M31d and M33: `make
+check` 35,590 of 35,592, an SML/NJ test timing out twice under load and passing its rerun, and M3's check 53 of 53,
 2026-12-08). *Found while implementing*, below the table, has what the work found that the roadmap had wrong or did not
 know.
 
@@ -206,7 +206,7 @@ know.
 | M31. rhc's front end on big datatypes: master merged, then big-adts' hand-over | B | M | D42 | M31a merged (`eb77d3518`, `4a01a9509`); M31b merged (`8b54ff48e`): every output held, rhc's shapes in the scaling guard; M31c merged (`d94d17e9e`): D42's (a), (b) and (c) in both modes, 98's Core and bytecode moved (843 rows of the manifest's Core), never an output; M31d merged (`59a4d2bd3`): `core-cheap` linear, D42's (e) in both modes (the bytecode of 89 of 98 mode's `-O2` programs moved, never an output), `scale/hs-bools` holding the Bool shapes linear, HM01 retargeted; M31 done |
 | M32. Rune's JIT at `--jit=all` on `rhc.rbc` | Rune | unknown | the owner's word (2026-12-07) | merged (`4d151edd8`): a known tail call's arguments written into the callee's slots by place; `--jit=all` runs rhc |
 | M33. Casts through a boxed newtype, in both modes | F | S | D44 (owner, 2026-12-07) | merged (`0a8f34927`): Core to Mid's cast chosen by the newtype at its head, in both modes; five programs, H2's MaybeT over RWST among them, 210 runs of 210 on every VM way; of 98 mode only the new tests move |
-| M34. A record update of a parameter no field has, in both modes | F | S | D46 (owner, 2026-12-08) | under way (F) |
+| M34. A record update of a parameter no field has, in both modes | F | S | D46 (owner, 2026-12-08) | merged (`db87c59c8`): the checker records each update's type and the desugarer makes its Core at it, in both modes (not D46's A text's mechanism: see D46); three programs, 126 runs of 126 on every VM way; of 98 mode only the new tests move; M34 done |
 
 Gates: G0, the owner's decisions; G1, a 2010 hello with a pattern guard on the interpreter and the VM from the 2010
 snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; and the standing gate on 98 mode's bytes
@@ -309,6 +309,11 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **The row `lex.unicode.properties` read 98's general category in its `how`, where D26 put White_Space** (M7's
   rows, F): the statement is 2.1's, the same in both Reports; the `how` now gives R159's reading, and the row is
   Supported (G1's branch).
+- **rhc's Core refuses two valid kinds that its checker accepts** (M34, F; reproduced by the lead on the tip with
+  M19a2): a parameter whose kind only a later declaration of its own recursive group fixes (`data T f = T [U]; data
+  U = U (T Maybe)`), and one whose kind only the data context fixes (`data Ref r => HT r = HT Int`, Ref's parameter
+  of kind `* -> *`). `--typecheck-only` accepts both; a compile stops at Core's `[kind]` check, in both modes, where
+  GHC accepts both. Both are Haskell 98 (4.6); a fix moves 98 mode, so it is the owner's to decide.
 - **OverloadedStrings departs from GHC twice** (M22c, H2): `length "abc"` gives 3, where GHC refuses it through
   Foldable's class, which 2010's `length` does not have; and a use of a user's `IsString [Int]` is refused by the
   improvement `IsString [t]` to t := Char, where GHC reports an overlap. With the pragma on, four refusals of
@@ -10045,6 +10050,13 @@ The checker is right; the desugarer's Core is not (Z, M19a2, `impl/z/defects/upd
 
 **Decided (owner, 2026-12-08).** A: "Fix it in both modes." M34 lands it; its lines in M3's check name the new tests,
 which the reference's rhc refuses.
+
+**Landed (M34, 2026-12-08), by another mechanism than A's text names.** Asking `matchType` only of a field that has
+the parameter free still refused an unsigned update, which the checker types `HT a -> HT b` as GHC does, and newly
+refused three shapes the tip compiled, `kcount (ht {kcount = 5})` among them; a newtype's update had the same
+defect. M34 records the type the checker gives each update (an evidence record of kind "update") and makes the
+update's Core at it, for data and newtypes; twelve shapes probed compile and run, of which the tip refused eight.
+The owner's decision was the fix in both modes; the mechanism is the lead's call (F, `impl/f/m34/`).
 
 ## The milestones
 
