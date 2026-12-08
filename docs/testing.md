@@ -935,7 +935,9 @@ RULE checks corrupted, refused with `[RULE]`, against the snapshot, with
 and `tests/hs/hslint/mptc.hs` and `flexdict.hs` the same with the faults
 of the rules whose paths of classes of several parameters and of instances
 found by matching they reach first, `dict super` and `super`, and `dict
-inst` (the haskell2010 roadmap's M22).
+inst` (the haskell2010 roadmap's M22), and `reuse.hs` with `dict inst` of
+a dictionary reused whole, GND's and DerivingVia's, and `dict tuple` of a
+default's own context (M21b).
 Against the snapshot, and in units, each unit made at level 2 is checked
 after the parts of the units before it, HsLint inferring the unit's own
 modules alone and replaying only their records; the library's parts come
@@ -1454,9 +1456,15 @@ of its `.cargs` (`-XNAME`), in 98 mode until a 2010 Main compiles (the roadmap's
 each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of M21's deriving
 names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor's `fmap` over each shape of field
 and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
-their contexts as written, and each name off. EmptyDataDeriving's (`derive.empty.*`) are listed and pending until
-rhc reads a data type of no constructor (the roadmap's M7); their output is GHC's, which rhc's methods printed in a
-build that read one.
+their contexts as written, and each name off; GeneralizedNewtypeDeriving's (`derive.gnd.*`) and DerivingVia's
+(`derive.via.*`) instances, a newtype's field's or a written type's dictionary cast whole (D37), over a newtype
+its unit would box, made transparent, and their refusals; a class of several parameters given its types before
+the data type in a clause (`derive.*.mptc`, GHC's tcrun031 among them, and `derive.kinded.mptc` with the class's
+parameters bound at their kinds, KindSignatures), its refusals and the clause without MultiParamTypeClasses
+(`derive.mptc.*`); and DefaultSignatures' (`defaultsignatures.*`) defaults at their own
+contexts, an instance that takes one and DeriveAnyClass's, and their refusals. EmptyDataDeriving's
+(`derive.empty.*`) derive for a data type of no constructor, which EmptyDataDecls reads (the roadmap's M7), and
+refuse it without the name.
 
 ## rhc's Core
 

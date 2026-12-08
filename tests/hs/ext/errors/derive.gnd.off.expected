@@ -1,0 +1,1 @@
+the class `Num` cannot be derived: only Eq, Ord, Enum, Bounded, Show, Read and Ix can

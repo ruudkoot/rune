@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/coretomid\_sig.sml](../../../../../lib/language/haskell/coretomid_sig.sml) |
 
@@ -60,9 +60,10 @@ sig
   exception <a href="#exn-unsupported">Unsupported</a> of string
   val <a href="#val-program">program</a> : {<a href="#fld-program.fault">fault</a> : fault option} * Core.program -&gt; string
   datatype <a href="#type-abi">abi</a> = <a href="#con-function">Function</a> | <a href="#con-suspension">Suspension</a> | <a href="#con-literal">Literal</a>
-  val <a href="#val-unit">unit</a> : {<a href="#fld-unit.fault">fault</a> : fault option, <a href="#fld-unit.imports">imports</a> : (string * abi) list, <a href="#fld-unit.makesshared">makesShared</a> : bool, <a href="#fld-unit.newtypes">newtypes</a> : (string * bool) list}
+  datatype <a href="#type-layout">layout</a> = <a href="#con-bare">Bare</a> | <a href="#con-box">Box</a> | <a href="#con-clear">Clear</a>
+  val <a href="#val-unit">unit</a> : {<a href="#fld-unit.fault">fault</a> : fault option, <a href="#fld-unit.imports">imports</a> : (string * abi) list, <a href="#fld-unit.makesshared">makesShared</a> : bool, <a href="#fld-unit.newtypes">newtypes</a> : (string * layout) list}
              * Core.program
-             -&gt; {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * bool) list}
+             -&gt; {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * layout) list}
   val <a href="#val-shared">shared</a> : string list
 end
 </pre>
@@ -172,21 +173,46 @@ suspension in a global (a CAF), or a literal in a global.
 | <a name="con-suspension"></a>`Suspension` |  |  |
 | <a name="con-literal"></a>`Literal` |  |  |
 
+### <a name="type-layout"></a>`layout`
+
+```sml
+datatype layout = Bare | Box | Clear
+```
+
+How a newtype is laid out in Mid, an ABI fact of its unit's
+interface.
+
+[`Bare`](#con-bare) is erased, its values its field's. [`Box`](#con-box) is a datatype of one
+constructor whose values are boxes of its field's, where the newtype
+reaches itself or is given fewer arguments than its parameters.
+[`Clear`](#con-clear) is such a datatype whose values are its field's, made and
+taken apart by `unsafe_cast` alone: a box that a whole dictionary's
+cast unfolds (GND and DerivingVia, D37), where the type keeps its
+name.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-bare"></a>`Bare` |  |  |
+| <a name="con-box"></a>`Box` |  |  |
+| <a name="con-clear"></a>`Clear` |  |  |
+
 ### <a name="val-unit"></a>`unit`
 
 ```sml
-val unit : {fault : fault option, imports : (string * abi) list, makesShared : bool, newtypes : (string * bool) list}
+val unit : {fault : fault option, imports : (string * abi) list, makesShared : bool, newtypes : (string * layout) list}
            * Core.program
-           -> {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * bool) list}
+           -> {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * layout) list}
 ```
 
 `unit ({fault, imports, makesShared}, p)` is the text of Mid of the
 unit `p` (the haskell98 roadmap's M21).
 
 Each import of another unit is bound as `imports` says that unit's
-Core to Mid made it, and each newtype of another unit is a box where
-`newtypes` says that unit made it one (an ABI fact, H9); its `boxed`
-says so of each newtype the unit declares itself. Its `names` is the name in the text of each value of the top level,
+Core to Mid made it, and each newtype of another unit is laid out as
+`newtypes` says that unit made it (an ABI fact, H9); its `boxed` says
+so of each newtype the unit declares itself. A whole dictionary's
+cast through a newtype of another unit that unit made a box is
+unsupported. Its `names` is the name in the text of each value of the top level,
 the unit's own and its imports, by its Core name; its [`abi`](#type-abi) how each
 of its own is made. An import is declared in the text as a global of
 its scheme whose expression is a placeholder, which the client drops
@@ -202,7 +228,7 @@ import `imports` does not give.
 | <a name="fld-unit.fault"></a>`fault` | `fault option` |  |
 | <a name="fld-unit.imports"></a>`imports` | `(string * abi) list` |  |
 | <a name="fld-unit.makesshared"></a>`makesShared` | `bool` |  |
-| <a name="fld-unit.newtypes"></a>`newtypes` | `(string * bool) list` |  |
+| <a name="fld-unit.newtypes"></a>`newtypes` | `(string * layout) list` |  |
 
 ### <a name="val-shared"></a>`shared`
 

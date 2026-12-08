@@ -1,0 +1,7 @@
+; fail: [cast] in val sizeBool: a cast from (Size Int) to (Size Bool) unfolds no newtype at its head, nor is it a dictionary's to its class at a type of its representation
+; CoreLint, cast: a whole dictionary is cast only to its class at a type of
+; the same representation (D37): Int's dictionary is not Bool's
+(data Size (a) (%dict:Size (-> a Int)))
+(val sizeInt (Size Int)
+  (let (f (-> Int Int) (\ ((n Int)) n)) (con %dict:Size @Int f)))
+(val sizeBool (Size Bool) (cast sizeInt (Size Bool)))

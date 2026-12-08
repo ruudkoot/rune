@@ -332,12 +332,19 @@ struct
     | strategy (SOME A.Stock) = tk ("stock", Word)
     | strategy (SOME A.Anyclass) = tk ("anyclass", Word)
     | strategy (SOME A.Newtype) = kw "newtype"
+    | strategy (SOME (A.Via t)) = (tk ("via", Word); ty t)
 
+  (* a clause's `via t` follows its classes; another strategy precedes them *)
   and deriving ds =
     List.app (fn A.Deriv (a, st, paren, cs) =>
                 node a (fn () =>
-                  (kw "deriving"; strategy st;
-                   if paren then (tk ("(", Open); commas plain cs; tk (")", Close)) else commas plain cs))) ds
+                  (kw "deriving";
+                   (case st of SOME (A.Via _) => () | _ => strategy st);
+                   if paren then (tk ("(", Open); commas derived cs; tk (")", Close)) else commas derived cs;
+                   (case st of SOME (A.Via _) => strategy st | _ => ())))) ds
+
+  (* a clause's class, with the types it is given before the data type *)
+  and derived (c, us) = (plain c; List.app ty us)
 
   and simple (c, vs) = (plain c; List.app binder vs)
 
@@ -359,6 +366,7 @@ struct
     node a (fn () =>
       case x of
         A.DSig (vs, c, t) => (commas var vs; kw "::"; context c; ty t)
+      | A.DDefaultSig (vs, c, t) => (kw "default"; commas var vs; kw "::"; context c; ty t)
       | A.DFixity (f, p, ops) =>
           (kw (case f of A.Infix => "infix" | A.Infixl => "infixl" | A.Infixr => "infixr");
            (case p of SOME n => lit n | NONE => ());
@@ -388,7 +396,7 @@ struct
             | SOME A.Incoherent => kw "{-# INCOHERENT #-}"
             | NONE => ());
            context cx; plain c; List.app ty ts; body "instance" b)
-      | A.DDeriving (st, cx, c, t) => (kw "deriving"; strategy st; kw "instance"; context cx; plain c; ty t)
+      | A.DDeriving (st, cx, c, us, t) => (kw "deriving"; strategy st; kw "instance"; context cx; plain c; List.app ty us; ty t)
       | A.DDefault ts => (kw "default"; tk ("(", Open); commas ty ts; tk (")", Close))
       | A.DForeign {export, callconv, safety, entity, var = v, ty = t} =>
           (kw "foreign"; kw (if export then "export" else "import"); plain callconv; Option.app plain safety;

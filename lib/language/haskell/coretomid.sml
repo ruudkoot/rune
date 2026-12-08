@@ -26,6 +26,7 @@ struct
   exception Unsupported of string
 
   datatype abi = Function | Suspension | Literal
+  datatype layout = Bare | Box | Clear
 
   (* ---- What is not lowered ---- *)
 
@@ -53,7 +54,9 @@ struct
   (* a newtype is erased, but one that reaches itself through newtypes,
      which System F cannot say (D2), is a box: a datatype of one
      constructor, whose field is the evaluated value it wraps *)
-  datatype shape = DataT of (string * ty list) list | NewT of ty | BoxT of string * ty | Builtin
+  (* a newtype erased (NewT), a box (BoxT), or a box made transparent
+     (ClearT): its values its field's, through unsafe_cast alone *)
+  datatype shape = DataT of (string * ty list) list | NewT of ty | BoxT of string * ty | ClearT of string * ty | Builtin
   type tycon = {name : string, params : (string * kind) list, shape : shape}
 
   (* ---- Mid's text, as it is made ---- *)
@@ -286,8 +289,8 @@ struct
   (* a program compiled whole (imports NONE), or a unit, each import bound
      as its interface says *)
   fun compile ({fault : fault option, imports : (string * abi) list option, makesShared : bool,
-                newtypes : (string * bool) list}, prog : program)
-              : {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * bool) list} =
+                newtypes : (string * layout) list}, prog : program)
+              : {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * layout) list} =
     let
       (* a whole program has no import *)
       val () =
@@ -372,10 +375,10 @@ struct
          never given fewer here *)
       fun boxedNewtype t =
         case List.find (fn (n, _) => n = t) newtypes of
-          SOME (_, b) => b
+          SOME (_, l) => l <> Bare
         | NONE => recursiveNewtype t orelse member (t, partialNewtypes)
       val () =
-        List.app (fn (t, false) => if member (t, partialNewtypes)
+        List.app (fn (t, Bare) => if member (t, partialNewtypes)
                                    then raise Unsupported ("the newtype " ^ t ^ " of another unit, which that unit does not box, "
                                                            ^ "given fewer arguments than its parameters")
                                    else ()
@@ -394,7 +397,10 @@ struct
                    | Data (t, ps, cons) => tycons := CoreMap.insert (!tycons, t, {name = midName t, params = ps, shape = DataT cons})
                    | Newtype (t, ps, c, field) =>
                        tycons := CoreMap.insert (!tycons, t, {name = if boxedNewtype t then midName t else t, params = ps,
-                                                              shape = if boxedNewtype t then BoxT (c, field) else NewT field})
+                                                              shape = if not (boxedNewtype t) then NewT field
+                                                                      else if List.exists (fn (n, l) => n = t andalso l = Clear) newtypes
+                                                                      then ClearT (c, field)
+                                                                      else BoxT (c, field)})
                    | Val _ => ()
                    | Import _ => ())
                  decls
@@ -412,6 +418,69 @@ struct
       fun tyconInfo c = CoreMap.find (!tycons, c)
       fun instFields (params : (string * kind) list, args, fields) =
         List.map (fn f => substTy (ListPair.map (fn ((a, _), t) => (a, t)) (params, args), f)) fields
+
+      (* ---- A whole dictionary's cast (D37) ---- *)
+
+      (* the newtype at t's head and t unfolded once: given its parameters,
+         its field; given fewer, its field less the parameters it is not
+         given, where the field ends in them and names them nowhere else,
+         as CoreLint unfolds it *)
+      fun unfoldOne t =
+        case spine t of
+          (TCon n, args) =>
+            (case tyconInfo n of
+               SOME {shape, params, ...} =>
+                 let
+                   val field = case shape of NewT f => SOME f | BoxT (_, f) => SOME f | ClearT (_, f) => SOME f | _ => NONE
+                   val k = length args
+                 in
+                   case field of
+                     NONE => NONE
+                   | SOME f =>
+                       if k = length params then SOME (n, hd (instFields (params, args, [f])))
+                       else if k > length params then NONE
+                       else
+                         let
+                           val missing = List.map #1 (List.drop (params, k))
+                           val (h, fargs) = spine f
+                           val j = length fargs - length missing
+                           fun isVar (TVar a, b) = a = b
+                             | isVar _ = false
+                           fun names u = List.exists (fn a => member (a, missing)) (freeTyVars u)
+                         in
+                           if j >= 0 andalso ListPair.allEq isVar (List.drop (fargs, j), missing)
+                              andalso not (List.exists names (h :: List.take (fargs, j)))
+                           then SOME (n, substTy (ListPair.map (fn ((a, _), u) => (a, u)) (List.take (params, k), args),
+                                                  apply (h, List.take (fargs, j))))
+                           else NONE
+                         end
+                 end
+             | NONE => NONE)
+        | _ => NONE
+      (* where a and b have one representation, equal where each newtype at
+         a head that differs is unfolded (CoreLint's rule), the newtypes
+         unfolded; NONE where they have not *)
+      fun unfoldedBetween (a, b) =
+        let
+          fun go (a, b, fuel, acc) =
+            if fuel = 0 then NONE
+            else if equalTy (a, b) then SOME acc
+            else
+              let
+                val ((ha, xs), (hb, ys)) = (spine a, spine b)
+                val byArgs =
+                  if equalTy (ha, hb) andalso length xs = length ys then
+                    ListPair.foldl (fn (x, y, SOME acc) => go (x, y, fuel - 1, acc) | (_, _, NONE) => NONE) (SOME acc) (xs, ys)
+                  else NONE
+              in
+                case byArgs of
+                  SOME acc => SOME acc
+                | NONE =>
+                    case unfoldOne a of
+                      SOME (n, a') => go (a', b, fuel - 1, n :: acc)
+                    | NONE => (case unfoldOne b of SOME (n, b') => go (a, b', fuel - 1, n :: acc) | NONE => NONE)
+              end
+        in go (a, b, 50, []) end
 
       (* ---- Names ---- *)
       val counter = ref 0
@@ -954,45 +1023,65 @@ struct
             (* into or out of the newtype at a head, as CoreLint's rule
                reads it: into the one at t's head where its field is the
                value's type, out of the one at the value's where its field is
-               t. A box is made or taken apart; an erased one is nothing.
-               Both ways at once is a cycle of newtypes, whose one value is
-               bottom, so no value reaches the cast: retyped alone. *)
+               t. A box is made or taken apart; an erased one is nothing; a
+               transparent one, whose values are its field's, is an
+               unsafe_cast between the two, evaluated. Both ways at once is
+               a cycle of newtypes, whose one value is bottom, so no value
+               reaches the cast: retyped alone. Else a whole dictionary's,
+               to its class at a type of its representation (D37), through
+               erased and transparent newtypes alone: an unsafe_cast. *)
             let
               val from = stripEval (typeOf env e)
-              (* SOME whether it is a box, where the newtype at a's head has
+              (* SOME how the newtype at a's head is laid out, where it has
                  the field b *)
               fun unfoldsTo (a, b) =
                 case spine a of
                   (TCon n, args) =>
                     (case tyconInfo n of
-                       SOME {shape = BoxT (_, field), params, ...} =>
-                         if length params = length args andalso equalTy (hd (instFields (params, args, [field])), b)
-                         then SOME true else NONE
-                     | SOME {shape = NewT field, params, ...} =>
-                         if length params = length args andalso equalTy (hd (instFields (params, args, [field])), b)
-                         then SOME false else NONE
-                     | _ => NONE)
+                       SOME {shape, params, ...} =>
+                         let
+                           val (layout, field) = case shape of NewT f => (Bare, SOME f) | BoxT (_, f) => (Box, SOME f)
+                                                             | ClearT (_, f) => (Clear, SOME f) | _ => (Bare, NONE)
+                         in
+                           case field of
+                             SOME f => if length params = length args andalso equalTy (hd (instFields (params, args, [f])), b)
+                                       then SOME layout else NONE
+                           | NONE => NONE
+                         end
+                     | NONE => NONE)
                 | _ => NONE
               fun same () = exp (env, e, {dup = #dup c, tail = #tail c, want = from, k = #k c})
+              fun unsafeCast () =
+                if valTy env from = valTy env t then same ()
+                else
+                  exp (env, e, {dup = false, tail = false, want = from,
+                                k = fn v => letv (valTy env t, "(prim unsafe_cast " ^ v ^ " : (" ^ valTy env from ^ ") -> ("
+                                                                ^ valTy env t ^ "))", fn u => deliver (env, c, u, t))})
+              fun transparent n = case tyconInfo n of SOME {shape = BoxT _, ...} => false | _ => true
             in
               case (unfoldsTo (t, from), unfoldsTo (from, t)) of
-                (SOME true, NONE) =>
+                (SOME Box, NONE) =>
                   (* into a box: the value, boxed *)
                   exp (env, e, {dup = false, tail = false, want = from,
                                 k = fn v => letv (valTy env t, "(con 0 " ^ v ^ " : " ^ valTy env t ^ ")", fn b => deliver (env, c, b, t))})
-              | (NONE, SOME true) =>
+              | (NONE, SOME Box) =>
                   exp (env, e, {dup = false, tail = false, want = from,
                                 k = fn v => letv (valTy env t, "(decon 0 " ^ v ^ " : " ^ valTy env from ^ ")", fn u => deliver (env, c, u, t))})
-              | (SOME false, NONE) => same ()
-              | (NONE, SOME false) => same ()
-              | (SOME _, SOME _) =>
-                  if valTy env from = valTy env t then same ()
-                  else
-                    exp (env, e, {dup = false, tail = false, want = from,
-                                  k = fn v => letv (valTy env t, "(prim unsafe_cast " ^ v ^ " : (" ^ valTy env from ^ ") -> ("
-                                                                  ^ valTy env t ^ "))", fn u => deliver (env, c, u, t))})
-              | (NONE, NONE) => raise Fail ("CoreToMid: a cast from " ^ CoreText.showTy from ^ " to " ^ CoreText.showTy t
-                                            ^ " unfolds no newtype at its head")
+              | (SOME Bare, NONE) => same ()
+              | (NONE, SOME Bare) => same ()
+              | (SOME Clear, NONE) => unsafeCast ()
+              | (NONE, SOME Clear) => unsafeCast ()
+              | (SOME _, SOME _) => unsafeCast ()
+              | (NONE, NONE) =>
+                  case (spine from, spine t, unfoldedBetween (from, t)) of
+                    ((TCon a, _), (TCon b, _), SOME ns) =>
+                      if a = b andalso (case tyconInfo a of SOME {shape = DataT _, ...} => true | _ => false)
+                         andalso List.all transparent ns
+                      then unsafeCast ()
+                      else raise Fail ("CoreToMid: a cast from " ^ CoreText.showTy from ^ " to " ^ CoreText.showTy t
+                                       ^ " through a box")
+                  | _ => raise Fail ("CoreToMid: a cast from " ^ CoreText.showTy from ^ " to " ^ CoreText.showTy t
+                                     ^ " unfolds no newtype at its head")
             end
 
       (* a function applied: its type arguments to its binding, its value
@@ -1797,6 +1886,65 @@ struct
                    genv importGlobals
       val () = globalMid := List.foldl (fn (g, m) => CoreMap.insert (m, g, ()))
                               CoreMap.empty (List.map #4 globals @ List.map #3 importGlobals)
+      (* D37: each box a whole dictionary's cast unfolds made transparent,
+         its values its field's, before any is lowered; one of another unit
+         that unit made a box cannot be *)
+      val () =
+        let
+          fun erased (env, x, t) = bindVal (env, x, {rep = Erased, ty = t, arity = 0})
+          fun walk (env, e, acc) =
+            case e of
+              Atom _ => acc
+            | App (f, _) => walk (env, f, acc)
+            | Lam (bs, b) =>
+                walk (List.foldl (fn (TyBinder (a, _), env) => bindTyvar (env, a, "'?")
+                                   | (ValBinder (x, t), env) => erased (env, x, t)) env bs, b, acc)
+            | Let (x, t, r, b) => walk (erased (env, x, t), b, walk (env, r, acc))
+            | LetRec (bs, b) =>
+                let val env' = List.foldl (fn ((x, t, _), env) => erased (env, x, t)) env bs
+                in walk (env', b, List.foldl (fn ((_, _, r), acc) => walk (env', r, acc)) acc bs) end
+            | Case (scrut, b, alts) =>
+                let
+                  val st = stripEval (typeOf env scrut)
+                  val env' = erased (env, b, if isUnlifted st then st else TEval st)
+                  fun alt (AltCon (k, xs, r), acc) =
+                        let val {params, fields, ...} = conInfo k
+                        in walk (ListPair.foldl (fn (x, f, env) => erased (env, x, f)) env' (xs, instFields (params, #2 (spine st), fields)),
+                                 r, acc)
+                        end
+                    | alt (AltUTuple (xs, r), acc) =
+                        (case st of
+                           TUTuple ts => walk (ListPair.foldl (fn (x, t, env) => erased (env, x, t)) env' (xs, ts), r, acc)
+                         | _ => walk (env', r, acc))
+                    | alt (AltLit (_, r), acc) = walk (env', r, acc)
+                    | alt (AltDefault r, acc) = walk (env', r, acc)
+                in List.foldl alt (walk (env, scrut, acc)) alts end
+            | Cast (b, t) =>
+                let
+                  val from = stripEval (typeOf env b)
+                  val acc = walk (env, b, acc)
+                in
+                  case (spine from, spine t) of
+                    ((TCon x, _), (TCon y, _)) =>
+                      if x = y andalso not (equalTy (from, t)) andalso
+                         (case tyconInfo x of SOME {shape = DataT _, ...} => true | _ => false)
+                      then (case unfoldedBetween (from, t) of SOME ns => ns @ acc | NONE => acc)
+                      else acc
+                  | _ => acc
+                end
+            | _ => acc
+          val unfolded = List.foldl (fn ((_, _, e, _), acc) => walk (genv, e, acc)) [] globals
+        in
+          List.app (fn n =>
+                      case tyconInfo n of
+                        SOME {name, params, shape = BoxT b} =>
+                          if List.exists (fn (m, _) => m = n) newtypes then
+                            raise Unsupported ("a whole dictionary cast through the newtype " ^ n ^ " of another unit, which " ^
+                                               "that unit makes a box, not transparent (D37)")
+                          else tycons := CoreMap.insert (!tycons, n, {name = name, params = params, shape = ClearT b})
+                      | _ => ())
+            unfolded
+        end
       (* an import declared at its scheme, the exporter's: its type under
          its leading foralls, a suspension's in its susp; the expression a
          placeholder the client drops *)
@@ -1965,8 +2113,12 @@ struct
        abi = List.map (fn (x, _, e, _) => (x, if isFunction e then Function
                                                else case e of Atom (Lit _) => Literal | _ => Suspension)) globals
              @ (if makesShared then List.map (fn g => (g, Literal)) shared else []),
-       boxed = List.mapPartial (fn Newtype (t, _, _, _) => if List.exists (fn (n, _) => n = t) newtypes then NONE
-                                                          else SOME (t, boxedNewtype t)
+       boxed = List.mapPartial (fn Newtype (t, _, _, _) =>
+                                    if List.exists (fn (n, _) => n = t) newtypes then NONE
+                                    else SOME (t, case tyconInfo t of
+                                                    SOME {shape = ClearT _, ...} => Clear
+                                                  | SOME {shape = BoxT _, ...} => Box
+                                                  | _ => Bare)
                                  | _ => NONE) prog}
     end
 
