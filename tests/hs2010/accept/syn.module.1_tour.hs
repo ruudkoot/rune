@@ -1,4 +1,4 @@
--- rows: syn.body.1 syn.impdecls.1 syn.exports.1 syn.export.1 syn.export.2 syn.export.3 syn.export.4 syn.impdecl.1 syn.impdecl.2 syn.impspec.1 syn.impspec.2 syn.import.1 syn.import.2 syn.import.3 syn.cname.1 syn.topdecls.1 syn.r.exports.trailing syn.r.impspec.trailing syn.r.impdecl.empty syn.r.nominalnames
+-- rows: syn.body.1 syn.impdecls.1 syn.exports.1 syn.export.1 syn.export.2 syn.export.3 syn.export.4 syn.impdecl.1 syn.impdecl.2 syn.impspec.1 syn.impspec.2 syn.import.1 syn.import.2 syn.import.3 syn.cname.1 syn.topdecls.1 syn.r.exports.trailing syn.r.impspec.trailing syn.r.impdecl.empty syn.r.nominalnames N18
 -- Report 9.5: module -> module modid [exports] where body; body -> { impdecls ; topdecls }; exports, export, impdecl,
 -- impspec and import in each of their forms, a trailing comma in an export and an import list, an empty
 -- import (the ; ; below), and as, qualified and hiding used as variables.

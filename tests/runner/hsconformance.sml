@@ -44,13 +44,18 @@
    5,259 rows with W8's corrections, less the five of 98's chapter 23 that
    leave it (N21), and R161's row, every row Planned, with two more
    columns: map98, the 98 rows a row comes from, and delta (same, changed,
-   new or removed-in-2010).
+   new or removed-in-2010), and a fourth status, Removed, which a row of
+   it has exactly when its delta is removed-in-2010 (the lead's ruling on
+   G2's audit, 2026-12-08: such a row is no clause of 2010, so it is
+   neither Planned nor Supported, and no program names it); 98's table
+   never takes it.
    Its errata are none (the Report of 2010 has none published), its
    readings R1 to R54 and 98's later ones, and N1 to N21 of E1 with those
    tests/hs2010/readings.md heads; its programs are tests/hs2010's, and
    those of tests/hs it shares by clause id: a program of tests/hs serves
    it when every row the program names is a row of it that its text keeps
-   (not removed-in-2010), but those tests/hs2010/unshared.tsv names, each
+   (not removed-in-2010) and that imports no module of 98's library that
+   2010's renames or drops, but those tests/hs2010/unshared.tsv names, each
    with why it stays 98's. The same five rules hold of it, each program
    judged by its own table, and `hs2010/conformance/table` and `faults` are
    its jobs. *)
@@ -67,6 +72,9 @@ struct
   val classes = ["dynamic", "layout", "lex", "library", "module", "prelude", "static", "syntax"]
   val testKinds = ["accept", "reject", "run", "none"]
   val statuses = ["Supported", "Partial", "Planned"]
+  (* the status of a row of a table beside 98's whose delta is
+     removed-in-2010, and of no other row *)
+  val removed = "Removed"
   val sources = ["hand", "generated"]
   val grounds = ["wrong", "contradictory", "ambiguous", "conceded by the Report"]
   (* E9's readings, which its readings.md in the drafts holds; those after
@@ -179,18 +187,23 @@ struct
                 "Ratio", "System", "Time"]
   (* whether a program imports one of them, in any of its modules: such a
      program stays 98's, and its 2010 program is written with its imports
-     rewritten (bin/rune-generate hs2010-programs) *)
+     rewritten (bin/rune-generate hs2010-programs).  An import is seen at a
+     line's start and after any `{` or `;` of it, where a module written
+     without layout puts one (`module Main where { ; import Char ;`; G2's
+     audit found one read past) *)
   fun importsOnly98 (p : Lang.program) =
     let
       val files = if isDir (#base p) then glob (#base p, ".hs") @ glob (#base p, ".lhs") else [#src p]
+      fun names98 seg =
+        case String.tokens Char.isSpace seg of
+          "import" :: "qualified" :: m :: _ => member (hd (String.fields (fn ch => ch = #"(") m), only98)
+        | "import" :: m :: _ => member (hd (String.fields (fn ch => ch = #"(") m), only98)
+        | _ => false
       fun imports file =
         List.exists (fn l =>
           let val c = if String.isSuffix ".lhs" file then (if String.isPrefix "> " l then String.extract (l, 2, NONE) else "") else l
-          in case String.tokens Char.isSpace c of
-               "import" :: "qualified" :: m :: _ => member (hd (String.fields (fn ch => ch = #"(" orelse ch = #";") m), only98)
-             | "import" :: m :: _ => member (hd (String.fields (fn ch => ch = #"(" orelse ch = #";") m), only98)
-             | _ => false
-          end) (String.fields (fn c => c = #"\n") (read file))
+          in List.exists names98 (String.fields (fn ch => ch = #"{" orelse ch = #";") c) end)
+          (String.fields (fn c => c = #"\n") (read file))
     in List.exists imports files end
   (* the first line of the file f, to Haskell's first newline: a return, a
      line feed or a form feed (2.2) *)
@@ -390,8 +403,17 @@ struct
               else fail ("table: " ^ id ^ " has the " ^ name ^ " " ^ get name ^ ", not one of " ^ String.concatWith ", " allowed)
           in
             if goodId id then () else fail ("table: the id " ^ id ^ " is not lower-case letters, digits and dots");
-            one ("class", classes); one ("test", testKinds); one ("status", statuses); one ("source", sources);
+            one ("class", classes); one ("test", testKinds); one ("source", sources);
+            one ("status", if hasDelta then statuses @ [removed] else statuses);
             if hasDelta then one ("delta", deltas) else ();
+            (* a row of a table beside 98's is Removed exactly when 2010
+               removed its clause *)
+            if not hasDelta then ()
+            else if get "delta" = "removed-in-2010" andalso get "status" <> removed then
+              fail ("table: " ^ id ^ " is removed-in-2010, and its status is " ^ get "status" ^ ", not " ^ removed)
+            else if get "delta" <> "removed-in-2010" andalso get "status" = removed then
+              fail ("table: " ^ id ^ " is " ^ removed ^ ", and its delta is " ^ get "delta" ^ ", not removed-in-2010")
+            else ();
             List.app (fn r => if goodReadingOf ed more r then ()
                               else fail ("table: " ^ id ^ " has the reading " ^ r ^ ", " ^ readingsText)) reading;
             {id = id, section = get "section", statement = get "statement", test = get "test",
@@ -500,7 +522,7 @@ struct
                           ^ (case #shared ed of SOME other => ", or of " ^ other ^ " that it shares," | NONE => "")
       (* rule 1 *)
       val () = List.app (fn (r : row) =>
-                           if #status r = "Planned" orelse #test r = "none" then ()
+                           if #status r = "Planned" orelse #status r = removed orelse #test r = "none" then ()
                            else if List.exists (fn (p : program) => member (#dir p, serves (#test r)) orelse pins (p, r))
                                                (programsOf (#id r)) then ()
                            else fail ("rule 1: " ^ #id r ^ " is " ^ #status r ^ ", and no program of "
@@ -510,7 +532,9 @@ struct
                            List.app (fn id =>
                                        case row id of
                                          NONE => fail ("rule 2: " ^ #path p ^ " names " ^ id ^ ", which is no row")
-                                       | SOME r => if member (#dir p, serves (#test r)) orelse pins (p, r) then ()
+                                       | SOME r => if #status r = removed then
+                                                     fail ("rule 2: " ^ #path p ^ " names " ^ id ^ ", which is " ^ removed)
+                                                   else if member (#dir p, serves (#test r)) orelse pins (p, r) then ()
                                                    else fail ("rule 2: " ^ #path p ^ " names " ^ id ^ ", whose test is " ^ #test r
                                                               ^ ", which " ^ dirOf p ^ " does not serve"))
                                     (#ids p)) progs
@@ -519,7 +543,7 @@ struct
                                            fail ("rule 3: " ^ #id r ^ " has no test, and how gives no reason") else ()) rows
       (* rule 4: readings *)
       val () = List.app (fn (r : row) =>
-                           if #status r = "Planned" then ()
+                           if #status r = "Planned" orelse #status r = removed then ()
                            else List.app (fn rd => if List.exists (fn (p : program) => member (rd, #pins p)) (programsOf (#id r)) then ()
                                                    else fail ("rule 4: " ^ #id r ^ " has the reading " ^ rd ^ ", and no program that names it pins it"))
                                          (#reading r)) rows
@@ -581,7 +605,8 @@ struct
                    case String.fields (fn c => c = #"\t") line of
                      fs as _ :: _ =>
                        if length fs <> length (#header ed) orelse hd fs = "id" then line
-                       else String.concatWith "\t" (List.take (fs, 7) @ ["Planned", List.nth (fs, 8), ""] @ List.drop (fs, 10))
+                       else String.concatWith "\t" (List.take (fs, 7) @ [if List.nth (fs, 7) = removed then removed else "Planned",
+                                                                          List.nth (fs, 8), ""] @ List.drop (fs, 10))
                    | [] => line)
                 (String.fields (fn c => c = #"\n") (read (fromRoot (#root ed ^ "/conformance.tsv")))))
   fun tableText () = tableTextOf edition98
@@ -730,14 +755,16 @@ struct
       (* a table that shares another's programs: its own columns, its rows
          against 98's, and what it shares *)
       case #shared ed of
-        NONE => ()
+        NONE =>
+          (* 98's table has no Removed row: its statuses are three *)
+          attemptWith "the status Removed" ("a-row-Removed", table [(accept, "status", removed)], [], "table")
       | SOME _ =>
           let
             val (leftId, left98) = hd (#left ed)
             val leftLine = String.concatWith "\t" [leftId, "40", "planted", "library", "run", "", "hand", "Planned", "", "", left98,
                                                    "changed"]
-            val removed = valOf (List.find (fn l => String.isSubstring "\tremoved-in-2010" l) (String.fields (fn c => c = #"\n") text))
-            val removedId = hd (String.fields (fn c => c = #"\t") removed)
+            val removedLine = valOf (List.find (fn l => String.isSubstring "\tremoved-in-2010" l) (String.fields (fn c => c = #"\n") text))
+            val removedId = hd (String.fields (fn c => c = #"\t") removedLine)
           in
             attemptWith "the delta moved" ("a-delta-of-no-kind", table [(accept, "delta", "moved")], [], "table");
             attemptWith "which is no row of 98's" ("a-map98-of-no-row", table [(accept, "map98", "no.such.row")], [], "table");
@@ -746,6 +773,13 @@ struct
             attemptWith "is the same as 98's, and comes from" ("a-same-row-from-another", table [(accept, "map98", none)], [],
                                                                "table");
             attemptWith "left the table by a decision" ("a-row-that-left", [(t, text ^ leftLine ^ "\n")], [], "table");
+            (* a row 2010 removes is Removed, and no other row is; no
+               program of the table's own names one *)
+            attemptWith "is removed-in-2010, and its status is Planned"
+                        ("a-removed-row-Planned", table [(removedId, "status", "Planned")], [], "table");
+            attemptWith "is Removed, and its delta is" ("a-kept-row-Removed", table [(accept, "status", removed)], [], "table");
+            attemptWith "which is Removed" ("an-own-program-of-a-Removed-row", [],
+                                            [("accept/" ^ removedId ^ "_own", "-- a removed row's", NONE)], "rule 2");
             (* 98's program of a row 2010 keeps is shared, and held to 2010's
                table: here it names a row of another class *)
             attempt ("a-shared-program-of-another-class", table [(reject, "test", "run")],
@@ -753,6 +787,11 @@ struct
             (* one that names a row 2010 removes is not shared at all *)
             attempt ("a-program-of-a-removed-row", [],
                      [("hs/errors/" ^ removedId ^ "_raw", "-- a removed row's", SOME "x")], "");
+            (* one that imports a module of 98's library past a brace, as a
+               module without layout does, is not shared: else its row's
+               class would refuse it *)
+            attempt ("a-program-importing-98s-after-a-brace", table [(reject, "test", "run")],
+                     [("hs/errors/" ^ reject ^ "_brace", "module Main where { ; import Char (ord) ;", SOME "x")], "");
             attempt ("an-unshared-program-shared-by-none",
                      [(b ^ "/unshared.tsv", String.concatWith "\t" unsharedHeader ^ "\nhs/errors/" ^ removedId ^ "_raw\tplanted\n")],
                      [("hs/errors/" ^ removedId ^ "_raw", "-- a removed row's", SOME "x")], "unshared");
@@ -771,10 +810,12 @@ struct
     let
       val (errors, rows, progs) = checkWith ed root
       fun count s = Int.toString (length (List.filter (fn (r : row) => #status r = s) rows))
+      val removedText = if #name ed = "98" then "" else "; " ^ count removed ^ " " ^ removed
     in
       List.app (fn m => say ("FAIL " ^ m ^ "\n")) errors;
       say ("hs-conformance" ^ (if #name ed = "98" then "" else " " ^ #name ed) ^ ": " ^ Int.toString (length rows)
-           ^ " rows (" ^ count "Supported" ^ " Supported, " ^ count "Partial" ^ " Partial, " ^ count "Planned" ^ " Planned), "
+           ^ " rows (" ^ count "Supported" ^ " Supported, " ^ count "Partial" ^ " Partial, " ^ count "Planned" ^ " Planned"
+           ^ removedText ^ "), "
            ^ Int.toString (length progs) ^ " programs\n")
     end
 
@@ -845,12 +886,21 @@ struct
      ("lang/x.y_z.hs", "import List\nmain = return ()\n",
       "skipped\tit names x.y, which Haskell 2010 changes beyond a rename (x.y.h2010): its 2010 program is written by hand"),
      ("errors/lib.io.hclose_bad.hs", "import IO (nosuch)\nmain = return ()\n",
-      "skipped\tit imports nosuch of IO, which no module of System.IO or System.IO.Error exports")]
+      "skipped\tit imports nosuch of IO, which no module of System.IO or System.IO.Error exports"),
+     (* a row renamed and then given no test, which no program may name
+        (G2's follow-up: the buffering 2010 cannot show), and one E1
+        renamed that 2010 removes (its system and bracket) *)
+     ("lang/lib.io.hflush_shown.hs", "import IO\nmain = return ()\n",
+      "skipped\tit names lib.io.hflush, whose 2010 row lib.systemio.hflush has no test, so that no program may name it"),
+     ("lang/lib.io.bracket_normal.hs", "import IO\nmain = return ()\n",
+      "skipped\tit names lib.io.bracket, which Haskell 2010 removes (lib.systemio.bracket)")]
   val plantedTable =
     String.concatWith "\t" (#header edition2010) ^ "\n"
     ^ String.concat (List.map (fn (id, statement, how, reading, map98, delta) =>
-                                 String.concatWith "\t" [id, "1", statement, "library", "run", how, "hand", "Planned", reading, "", map98,
-                                                         delta] ^ "\n")
+                                 String.concatWith "\t" [id, "1", statement, "library",
+                                                         if String.isSuffix "hflush" id then "none" else "run", how, "hand",
+                                                         if delta = "removed-in-2010" then removed else "Planned", reading, "",
+                                                         map98, delta] ^ "\n")
         [("a.same", "a row kept", "", "R7", "a.same", "same"),
          ("lib.datalist.sort", "sort", "rename List -> Data.List", "", "lib.list.sort", "changed"),
          ("lib.datachar.toupper", "toUpper", "rename Char -> Data.Char", "", "lib.char.toupper", "changed"),
@@ -860,6 +910,9 @@ struct
          ("lib.systemio.export.iomode", "module System.IO exports IOMode(ReadMode,WriteMode)", "", "", "-", "new"),
          ("lib.systemioerror.export.ioerror", "module System.IO.Error exports ioError", "", "", "-", "new"),
          ("pat.npk.toplevel", "n+k", "removed in 2010", "", "pat.npk.toplevel", "removed-in-2010"),
+         ("lib.systemio.hflush", "hFlush", "rename IO -> System.IO; no test", "", "lib.io.hflush", "changed"),
+         ("lib.systemio.bracket", "bracket", "removed-in-2010: no 2010 module has bracket", "", "lib.io.bracket",
+          "removed-in-2010"),
          ("x.y.h2010", "changed", "a change", "", "x.y", "changed")])
 
   fun generatorFaults () =

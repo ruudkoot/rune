@@ -1373,20 +1373,27 @@ haskell2010 roadmap's M30), 5,255. Its errata are none, and its readings R1 to R
 ones on the rows whose text 2010 keeps, and N1 to N25 of `tests/hs2010/readings.md`: E1's N1 to N21 and the
 sources' corrections N22 to N25. `tests/hs2010/deviations.tsv` holds 98's six deviations on rows 2010 keeps (98's
 two others, R1's and R9's, are 2010's text) and IEEE's `0 ** (-1)` against the corrected 6.4.3, pinned by
-`tests/hs2010/lang/std.pow.undefined.h2010_ieee`.
+`tests/hs2010/lang/std.pow.undefined.h2010_ieee`. A fourth status, `Removed`, is the 2010 table's alone: a row has
+it exactly when its delta is `removed-in-2010` (the lead's ruling on G2's audit), such a row being no clause of 2010,
+so that rules 1 and 4 ask nothing of it and no program of `tests/hs2010` may name it (rule 2); 98's table takes no
+`Removed` row.
 
-The table also holds each row against 98's (`hs2010/conformance/table`): its delta is one of the four, each of
+The table also holds each row against 98's (`hs2010/conformance/table`): its delta is one of the four, a row is
+`Removed` where its delta is `removed-in-2010` and nowhere else, each of
 its 98 rows is one of 98's, a `same` row is the 98 row of its id, and every row of 98's is some row's `map98` or
 one of a row that left. Its programs are those of `tests/hs2010/{lang,accept,errors}`, paths `lang/NAME`, and the
 programs of `tests/hs/{lang,accept,errors}` it shares, paths `hs/lang/NAME`: a program of `tests/hs` serves the
 2010 table when every row it names is a row of 2010's that its text keeps (not `removed-in-2010`), it imports no
-module of 98's library that 2010's renames or drops (all but Numeric: D38's (e)), and `tests/hs2010/unshared.tsv`
+module of 98's library that 2010's renames or drops (all but Numeric: D38's (e)), an import read at a line's start
+and after any `{` or `;` of it, where a module written without layout puts one, and `tests/hs2010/unshared.tsv`
 does not name it; a line there says why a program stays 98's (one that 2010 refuses elsewhere, or no longer reaches
 its clause), and fails where its program would not be shared anyway. So E3's 21 programs that 2010 flips are all 98's: 19 name a row 2010 changes or removes, and two
 are named there, beside `errors/dec.gen.sig.identical`, which 2010 refuses for another clause. `hs2010/conformance/faults` plants each of the five rules' breaches in a private tree as 98's
 faults do, and those of a table beside 98's: a delta of no kind, a row from no row of 98's, a 98 row unmapped, a
-`same` row from another, a row that left back in it, a shared program of a row of another class, and stale and
-missing lines of `unshared.tsv`.
+`same` row from another, a row that left back in it, a `removed-in-2010` row not `Removed` and a kept row
+`Removed`, a program of its own of a `Removed` row, a shared program of a row of another class, a program of
+`tests/hs` that imports 98's `Char` after `where { ;`, not shared, and stale and missing lines of `unshared.tsv`;
+98's faults plant a `Removed` row in 98's table.
 
 The suites: `hs2010/...` compiles, runs and checks the programs of `tests/hs2010` with `bin/rhc
 --language=haskell2010` in the tiers of 98's, its library's units taken from the snapshot as 98's are (the
@@ -1411,6 +1418,24 @@ declarations with condition 6, `foreign` reserved, White_Space, and fixity resol
 7 and 10), each with a program of `tests/hs2010` where 98's is not shared. Three rows that say a program is refused,
 `dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and `lay.parseerror.fixity.h2010`, test `reject`, as
 2010 has no deviation for the last two (98's R1 and R9 are its text).
+
+G2's audit (the roadmap's Status) took the 2,123 rows whose programs passed on the tip out of `Planned`, and its
+follow-up, by the lead's rulings on it, the rows no milestone holds. The 254 `removed-in-2010` rows are `Removed`, and
+five more with them, 98's `system` and `bracket`, which E1 mapped onto 2010's System.Environment and System.IO as
+renames though no 2010 module has them. Five rows of buffering that no 2010 program can see (2010 has no `system`, and
+41.3.4 gives a file open for writing one handle) have no test, and are met by reading, as are 48 rows of ruling 49 and
+three whose `how` now says why. 2010's copies of 13 programs of `tests/hs` that name 98's ids, use n+k patterns or
+import 98's modules serve 212 rows (`dec.note.funbind.star` stays `Planned`: its `(n + 1) * y = ...` is an n+k
+pattern, which 2010 refuses, and its note is not in 2010's text), and copies of seven that cannot pin N18, with two
+programs of its own that now pin it, serve that reading's ten rows, the seven then named in `unshared.tsv`; programs
+of the table serve the flat `pat`, rules (t) to (v) of pattern guards and the LANGUAGE pragma's cases
+(`tests/hs/language`'s, copied), N11's three rows as rhc reads the defects, `dec.gen.sig.identical` (a pattern binding
+of two signed variables of unequal contexts, which 4.5.5 refuses before 4.5.2) and `mod.preludemods.98` (an import of
+PreludeIO refused, pinning N23); and of the five programs of `tests/hs` that failed in 2010 mode, `mod.exp.trailing`
+is no longer shared, its import after `{ ;` now seen, with a 2010 copy, and four are named in `unshared.tsv`, their
+rows' other programs passing. Its new programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a
+2010 row's id), and `tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause
+families stood near D41's 2,259 s in `make check`.
 
 **Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
 clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
@@ -1438,16 +1463,18 @@ the program moves; CPUTime, Directory, Locale, Random and Time, which 2010 drops
 become 2010's: the row of the same id where 2010 keeps it, else the renamed row that comes from it; a reading it
 pins stays where a row it names carries it, and `deviation` goes. Its siblings are copied with its path made the
 one it would have. A program that names a row 2010 removes, or changes beyond a rename, is left out, for its 2010
-program is written by hand; `DIR/skipped.tsv` says why of each, and `DIR/generated.tsv` what was written. Over this
-tree it writes 239 programs and leaves out 67. What it wrote once the 2010 library had the modules (the roadmap's
-M12 and M13) is in `tests/hs2010` (M13b), but for seven programs whose code uses a name 2010 drops (`system`,
-`bracket`, `bracket_`) where no row they name is removed; each row of the library chapters that one of the 67 or
-the seven names says so in its `how`, and its 2010 program is written by hand. `hs2010/generate/tree` holds what
+program is written by hand, and so is one that names a row of no test, which no program may name (rule 2: the five
+rows of buffering that G2's follow-up gives no test); `DIR/skipped.tsv` says why of each, and `DIR/generated.tsv`
+what was written. Over this tree it writes 234 programs and leaves out 72. What it wrote once the 2010 library had
+the modules (the roadmap's M12 and M13) is in `tests/hs2010` (M13b), but for two programs whose code uses a name
+2010 drops, `lang/lib.systemio.stdin_types` (`bracket`, `bracket_`) and `lang/lib.r.systemio.encoding_utf8`
+(`system`), where no row they name is removed; each row of the library chapters that one of the 72 or the two
+names says so in its `how`, and its 2010 program is written by hand. `hs2010/generate/tree` holds what
 it writes over this tree to the 2010 table's rules where it would land, with no import left of a module 2010
 renames or drops, and `hs2010/generate/faults` holds it to planted programs: a multi-line import list, a
 qualified import with an alias, a literate module, a split import with a list, with a hiding list and qualified, a
-dropped module, a removed row, a row changed beyond a rename, a name no 2010 module exports, and a program that
-needs nothing of 2010.
+dropped module, a removed row, a row changed beyond a rename, a row of no test, a row renamed that 2010 removes, a
+name no 2010 module exports, and a program that needs nothing of 2010.
 
 ### The extensions' programs
 
