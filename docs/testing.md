@@ -609,7 +609,10 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   and its check, unless `tests/hs/lang-nightly.txt` names it (a program
   over D56's second in any of the three ways, or whose run on Core's
   interpreter, as `hs/desugar/orders` makes it, is past a minute, with its
-  measured time), when all its jobs are `nightly`, in every family;
+  measured time), when all its jobs are `nightly`, in every family; a
+  program of `tests/hs2010/lang`, whose tiers are these, is nightly too
+  where the list names it (a new 2010 program no row needs in `check`,
+  while the 2010 clause tier is near D41's budget);
   `hs/errors/register/NAME` is `check` and `hs/errors/typecheck/NAME`
   `nightly`; `hs/accept/NAME` is `check`. The register way and the refused
   programs are also `quick`. The families that repeat a program

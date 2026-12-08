@@ -25,3 +25,9 @@ std.enum.strict.float_seq_h2010  11.2  (2010's copy pinning N18)
 std.coerce.ceiling_h2010  8.5  (2010's copy pinning N18)
 tr.case.t  5.9  (the table's program of Figure 3.3's rules (t) to (v))
 lib.dataratio.spec.show  5.8  (the table's program of N11's Show (Ratio a))
+#
+# Programs of tests/hs2010/lang (the same list serves its tiers): new 2010 programs whose rows need none of them in
+# make check, nightly while the 2010 clause tier is near D41's budget (the lead, 2026-12-08: 2,178 s of 2,259 s)
+def.cond.standard.library_bits  -  (M11c: N9's pin; its row is Supported by def.cond.standard.library's own program)
+def.implicit_e8p01  -  (M11c: E8's probe p01; def.implicit is Supported by tests/hs's programs, shared)
+lib.foreignstorable.inst.storabledouble_default  -  (M11c: pending until M16; its row is Planned)
