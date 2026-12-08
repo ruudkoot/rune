@@ -271,8 +271,7 @@ arithmetic, never `Int` arithmetic, which may raise, nor a call; D51;
 `--no-cheap-eagerness` leaves it a let) and `core-simplify-2`. Each is a
 stage: `--dump-after` names it, `--pass-stats` times it, and the lint checks
 what it makes. Each takes time about linear in a datatype's constructors
-and a match's clauses but `core-cheap`, which a case of many alternatives
-still makes quadratic (the haskell2010 roadmap's M31; the scaling guard,
+and a match's clauses (the haskell2010 roadmap's M31; the scaling guard,
 [testing.md](testing.md)). Eta-expansion follows the pedantic rule by default: a binding
 gains a lambda only where its expression is a value already, so that no
 `seq` can tell. `--eta=ghc` takes GHC's default instead, through a `case`

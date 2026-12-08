@@ -104,9 +104,11 @@ struct
           ["hs/types/derive/module"]),
      (* D's seeds of M15 (rhc's desugaring, D34): each caught by
         tests/hs/desugar, the Report's translation run on the interpreter *)
-     one ("HM01", "desugaring", "a match's clauses tried last first: the Report's top-to-bottom order reversed (3.17.2, 4.4.3.1)",
-          "match.sml", "      case rows of\n        [] => raise Fail \"HsMatch: a match of no clause\"",
-          "      case List.rev rows of\n        [] => raise Fail \"HsMatch: a match of no clause\"",
+     one ("HM01", "desugaring",
+          "a match's clauses tried last first: the Report's top-to-bottom order reversed, in either order of matching (3.17.2, 4.4.3.1)",
+          "match.sml",
+          "      Report => report (env, occs, rows, failure)\n    | Sestoft => sestoft (env, occs, rows, failure)",
+          "      Report => report (env, occs, List.rev rows, failure)\n    | Sestoft => sestoft (env, occs, List.rev rows, failure)",
           ["hs/desugar/report/order", "hs/desugar/report/guards", "hs/desugar/report/patterns"]),
      one ("HM02", "desugaring", "~p made strict: an irrefutable pattern matched at once (3.17.2's 4, 3.17.3's rule (d))",
           "match.sml", "    | A.PLazy q =>\n        if lazy q then", "    | A.PLazy q =>\n        if true then",
