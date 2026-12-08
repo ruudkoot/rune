@@ -562,7 +562,7 @@ System.Exit	v	exitWith
 System.Exit	v	exitFailure	
 System.Exit	v	exitSuccess	
 System.IO	t	IO	
-System.IO	v	fixIO	M14
+System.IO	v	fixIO	
 System.IO	t	FilePath	
 System.IO	t	Handle	
 System.IO	v	stdin	
@@ -630,8 +630,8 @@ System.IO	v	readIO
 System.IO	v	readLn	
 System.IO.Error	t	IOError	
 System.IO.Error	v	userError	
-System.IO.Error	v	mkIOError	M14
-System.IO.Error	v	annotateIOError	M14
+System.IO.Error	v	mkIOError	
+System.IO.Error	v	annotateIOError	
 System.IO.Error	v	isAlreadyExistsError	
 System.IO.Error	v	isDoesNotExistError	
 System.IO.Error	v	isAlreadyInUseError	
@@ -643,15 +643,15 @@ System.IO.Error	v	isUserError
 System.IO.Error	v	ioeGetErrorString	
 System.IO.Error	v	ioeGetHandle	
 System.IO.Error	v	ioeGetFileName	
-System.IO.Error	t	IOErrorType	M14
-System.IO.Error	v	alreadyExistsErrorType	M14
-System.IO.Error	v	doesNotExistErrorType	M14
-System.IO.Error	v	alreadyInUseErrorType	M14
-System.IO.Error	v	fullErrorType	M14
-System.IO.Error	v	eofErrorType	M14
-System.IO.Error	v	illegalOperationErrorType	M14
-System.IO.Error	v	permissionErrorType	M14
-System.IO.Error	v	userErrorType	M14
+System.IO.Error	t	IOErrorType	
+System.IO.Error	v	alreadyExistsErrorType	
+System.IO.Error	v	doesNotExistErrorType	
+System.IO.Error	v	alreadyInUseErrorType	
+System.IO.Error	v	fullErrorType	
+System.IO.Error	v	eofErrorType	
+System.IO.Error	v	illegalOperationErrorType	
+System.IO.Error	v	permissionErrorType	
+System.IO.Error	v	userErrorType	
 System.IO.Error	v	ioError	
 System.IO.Error	v	catch	
 System.IO.Error	v	try	

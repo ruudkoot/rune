@@ -1,13 +1,13 @@
 -- Module System.IO, chapter 41 of the Haskell 2010 Report, which prints no
 -- code for it: rhc's library of Haskell 98's IO, the names 2010 gives this
--- module, and base 4.3's withFile, as provenance.tsv says. A modified
--- version of the Report and of 98's code, which does not define Haskell
--- 2010: LICENSE says what was changed. fixIO, hSetFileSize,
+-- module, and base 4.3's withFile and fixIO, as provenance.tsv says. A
+-- modified version of the Report and of 98's code, which does not define
+-- Haskell 2010: LICENSE says what was changed. hSetFileSize,
 -- hIsTerminalDevice, hSetEcho, hGetEcho and hShow are M14's, over
 -- primitives of the runtime this module cannot reach yet.
 
 module System.IO (
-    IO,
+    IO, fixIO,
     FilePath,
     Handle, stdin, stdout, stderr,
     withFile, openFile, IOMode(ReadMode, WriteMode, AppendMode, ReadWriteMode),
@@ -109,6 +109,17 @@ bracket before after m = do
         case rs of
            Right r -> return r
            Left  e -> ioError e
+
+-- fixIO: base 4.3's (System/IO.hs:459-465), the runtime's cell for its
+-- IORef and interleave for unsafeInterleaveIO; the result forced before
+-- the action gives it an error, where base's raises NonTermination
+fixIO          :: (a -> IO a) -> IO a
+fixIO k        =  do r      <- ref_new early
+                     ans    <- interleave (ref_get r)
+                     result <- k ans
+                     ref_set r result
+                     return result
+  where early  =  error "System.IO.fixIO: the result is needed before it is given"
 
 withFile       :: FilePath -> IOMode -> (Handle -> IO r) -> IO r
 withFile name mode = bracket (openFile name mode) hClose

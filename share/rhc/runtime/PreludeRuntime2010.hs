@@ -27,7 +27,8 @@ module PreludeRuntime2010 (
     word64_from_int, word64_to_int, word64_to_int_x,
     int64_lt, int64_le, int64_gt, int64_ge,
     int64_quot, int64_rem, int64_div, int64_mod,
-    bits64, minus64, low32, count64, rotate64
+    bits64, minus64, low32, count64, rotate64,
+    interleave
   ) where
 
 import PreludeRuntime                      -- Handle, IOError's details (rhc's)
@@ -144,3 +145,7 @@ rotate64 :: Word64 -> Int -> Word64
 rotate64 x i = case i `mod` 64 of
                  0 -> x
                  k -> word64_orb (word64_lsl x (word_from_int k)) (word64_lsr x (word_from_int (64 - k)))
+
+-- an action whose value is a suspension that runs it (D25): PreludeRuntime's
+-- primitive, declared again here for System.IO's fixIO, as 98's exports stay
+interleave        :: IO a -> IO a
