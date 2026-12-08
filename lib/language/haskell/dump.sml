@@ -119,7 +119,9 @@ struct
       A.Plain (e, w) => line (a, "Plain", fn () => (exp e; opt ("where", fn ds => List.app decl ds, w)))
     | A.Guarded (gs, w) =>
         line (a, "Guarded", fn () =>
-          (List.app (fn A.Guard (ga, g, e) => line (ga, "Guard", fn () => (exp g; exp e))) gs;
+          (List.app (fn A.Guard (ga, [A.S (_, A.SExp g)], e) => line (ga, "Guard", fn () => (exp g; exp e))
+                      (* a guard of qualifiers (2010's 3.13): each a statement *)
+                      | A.Guard (ga, qs, e) => line (ga, "Guard", fn () => (List.app stmt qs; exp e))) gs;
            opt ("where", fn ds => List.app decl ds, w)))
 
   and funlhs (A.F (a, x)) =
@@ -189,6 +191,10 @@ struct
         line (a, "DInstance " ^ (case ov of SOME x => overlapText x ^ " " | NONE => "") ^ nameText c,
               fn () => (context cx; List.app ty ts; opt ("where", fn ds => List.app decl ds, b)))
     | A.DDefault ts => line (a, "DDefault", fn () => List.app ty ts)
+    | A.DForeign {export, callconv, safety, entity, var = v, ty = t} =>
+        line (a, "DForeign " ^ (if export then "export " else "import ") ^ nameText callconv ^
+                 (case safety of SOME n => " " ^ nameText n | NONE => "") ^ " " ^ nameText v,
+              fn () => (opt ("entity", lit, entity); ty t))
     | A.DDeriving (st, cx, c, us, t) =>
         line (a, "DDeriving" ^ strategyText st ^ " " ^ nameText c, fn () => (viaType st; context cx; List.app ty us; ty t))
 

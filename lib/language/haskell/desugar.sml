@@ -132,7 +132,7 @@ struct
       and rh (A.Rhs (_, x)) =
         case x of
           A.Plain (x, w) => (e x; Option.app (List.app d) w)
-        | A.Guarded (gs, w) => (List.app (fn A.Guard (_, g, x) => (e g; e x)) gs; Option.app (List.app d) w)
+        | A.Guarded (gs, w) => (List.app (fn A.Guard (_, qs, x) => (List.app st qs; e x)) gs; Option.app (List.app d) w)
       and d (A.D (_, x)) = case x of A.DFun (_, r) => rh r | A.DPat (_, r) => rh r | _ => ()
     in
       (case b of FunB {clauses, ...} => List.app (fn (_, r) => rh r) clauses | PatB {rhs = r, ...} => rh r);
@@ -523,7 +523,8 @@ struct
            | [] => raise Untyped ("a case's scrutinee at " ^ #file (A.spanOfExp s) ^ ":" ^ Int.toString (#start (A.spanOfExp s))))
     in
       C.atom (scrut, fn (a, t) =>
-        Mt.clauses (env, [(a, C.lazyTy t)], List.map (fn A.Alt (_, p, r) => ([p], fn (env', fl) => rhs (env', want, r, fl))) alts,
+        Mt.guarded (env, [(a, C.lazyTy t)],
+                    List.map (fn A.Alt (_, p, r) => (([p], fn (env', fl) => rhs (env', want, r, fl)), arms (want, [p], r))) alts,
                     fn t => C.fail ("exn_pattern", "no match in a case", t)))
     end
 
@@ -532,10 +533,94 @@ struct
       A.Plain (e, w) => withWhere (env, w, fn env' => exp (env', want) e)
     | A.Guarded (gs, w) => withWhere (env, w, fn env' => guards (env', want, gs, fl))
 
+  (* The arms of a clause's guards, as Sestoft's tree takes them at -O2
+     (the haskell2010 roadmap's D14, C; `HsMatch.guarded`): a guard whose
+     first qualifiers are `p <- v`, `v` a variable of the clause's
+     patterns `ps` or of such a `p` before it and `p` a pattern the tree
+     takes apart, an arm of those tests and the rest of the guard; the
+     guards between such guards an arm of no test, as `rhs` makes them.
+     NONE where no guard is such a guard, or where the clause has a
+     `where`: its bindings are made once for all its guards, and an arm
+     would make them again, each arm its own, so that what one guard
+     forced the next would make again *)
+  and arms (want, ps, A.Rhs (_, x)) =
+    case x of
+      A.Guarded (gs, w) =>
+        if isSome w then NONE
+        else
+          let
+            fun varOf (A.E (_, A.EVar n)) = SOME n
+              | varOf (A.E (_, A.EParen e)) = varOf e
+              | varOf _ = NONE
+            (* a guard's tests and its other qualifiers, `known` the variables
+               a test may take *)
+            fun tests (known, qs) =
+              case qs of
+                A.S (_, A.SBind (p, x)) :: rest =>
+                  (case varOf x of
+                     SOME v =>
+                       if List.exists (fn k => k = nameText v) known andalso Mt.takes p then
+                         let val (ts, qs') = tests (List.map nameText (Mt.variables p) @ known, rest)
+                         in ((v, p) :: ts, qs') end
+                       else ([], qs)
+                   | NONE => ([], qs))
+              | _ => ([], qs)
+            val known = List.map nameText (List.concat (List.map Mt.variables ps))
+            fun arm (ts, gs) = (ts, fn (env', fl) => withWhere (env', w, fn env'' => guards (env'', want, gs, fl)))
+            fun plain [] = []
+              | plain run = [arm ([], List.rev run)]
+            fun go (run, gs) =
+              case gs of
+                [] => plain run
+              | (g as A.Guard (ann, qs, e)) :: more =>
+                  case tests (known, qs) of
+                    ([], _) => go (g :: run, more)
+                  | (ts, qs') => plain run @ arm (ts, [A.Guard (ann, qs', e)]) :: go ([], more)
+            val result = go ([], gs)
+          in
+            if List.exists (fn (ts, _) => not (null ts)) result then SOME result else NONE
+          end
+    | _ => NONE
+
+  (* A guarded right-hand side, its guards in order, the last falling to
+     `fl`, what the clause falls to (an atom where a match made it). A
+     guard of one boolean, Haskell 98's only guard, is an `if`, as before.
+     Haskell 2010's guard of qualifiers (3.13) is 3.17.3's rules (s) to (v)
+     after Erwig and Peyton Jones: its qualifiers left to right, each that
+     can fail falling to what the guard falls to, which is bound once, a
+     lazy `let` (rule (c)'s `y`), so that none is copied: the guards after
+     it, or the clause's own failure *)
   and guards (env, want, gs, fl) =
     case gs of
       [] => fl
-    | A.Guard (_, g, e) :: rest => C.ifBool (exp (env, SOME boolTy) g, exp (env, want) e, guards (env, want, rest, fl))
+    | A.Guard (_, [A.S (_, A.SExp g)], e) :: rest =>
+        C.ifBool (exp (env, SOME boolTy) g, exp (env, want) e, guards (env, want, rest, fl))
+    | A.Guard (_, qs, e) :: rest =>
+        let val body = fn env' => exp (env', want) e
+        in
+          case (rest, fl) of
+            ([], (Core.Atom _, _)) => quals (env, qs, body, fl)
+          | _ =>
+              let
+                val f = C.fresh "fail"
+                val (b, t) = quals (env, qs, body, (Core.Atom (Core.Var f), C.unitTy))
+              in
+                if C.mentions (f, b) then C.let_ (f, t, guards (env, want, rest, fl), (b, t)) else (b, t)
+              end
+        end
+
+  (* a guard's qualifiers, each in the scope of those before it, then `k`;
+     `fl` where one fails: a boolean false, a pattern that does not match
+     its value (matched in the Report's way, whatever the order of a
+     function's clauses), and `let` never *)
+  and quals (env, qs, k, fl) =
+    case qs of
+      [] => k env
+    | A.S (_, A.SExp g) :: rest => C.ifBool (exp (env, SOME boolTy) g, quals (env, rest, k, fl), fl)
+    | A.S (_, A.SLet ds) :: rest => localBindings (env, ds, fn env' => quals (env', rest, k, fl))
+    | A.S (_, A.SBind (p, x)) :: rest =>
+        let val xe = exp (env, NONE) x handle Untyped _ => exp (env, SOME (patType env p)) x
+        in C.atom (xe, fn (a, t) => Mt.pattern (env, (a, C.lazyTy t), p, fn env' => quals (env', rest, k, fl), fl)) end
 
   and withWhere (env, NONE, k) = k env
     | withWhere (env, SOME ds, k) = localBindings (env, ds, k)
@@ -754,8 +839,10 @@ struct
       val ptys = List.map C.lazyTy ptys
       val names = List.map (fn _ => C.fresh "a") ptys
       val occs = ListPair.map (fn (n, t) => (Core.Var n, t)) (names, ptys)
-      val rows = List.map (fn (lhs, r) => (funArgs lhs, fn (env', fl) => rhs (env', SOME rty, r, fl))) clauses
-      val m = Mt.clauses (env, occs, rows, fn t => C.fail ("exn_pattern", "no match in " ^ what, t))
+      val rows =
+        List.map (fn (lhs, r) => ((funArgs lhs, fn (env', fl) => rhs (env', SOME rty, r, fl)), arms (SOME rty, funArgs lhs, r)))
+          clauses
+      val m = Mt.guarded (env, occs, rows, fn t => C.fail ("exn_pattern", "no match in " ^ what, t))
     in
       C.lam (ListPair.map Core.ValBinder (names, ptys), m)
     end

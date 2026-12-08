@@ -1038,7 +1038,9 @@ mutant's tree for a job to be run against it by hand). The first fourteen
 seed rhc's lexer, its literate reader, its layout and its parser, CoreLint,
 Core's interpreter and Core's text reader, these last seen by `hs/core`'s
 jobs; HK01 to HK05 the checker, seen by `hs/hslint`'s; HD01 to HD03
-deriving; HM01 to HM03 desugaring, seen by `hs/desugar`'s; HU01 to HU29
+deriving; HM01 to HM03 desugaring, seen by `hs/desugar`'s; HM04 to HM09 a
+pattern guard's tests in Sestoft's trees and its fall-through, seen by
+`hs2010/guards`'s (*Pattern guards in the trees*, below); HU01 to HU29
 the holes of rhc's units, seen by `hs/units/holes` (*rhc in units*); HW01 and
 HW02 strictness, its workers and wrappers, seen at -O2; HG01 and HG02 a
 module's language, its header read past the 98 rule and a unit's key
@@ -1396,6 +1398,21 @@ that no 2010 program can see without `system`, and three of no test with a readi
 the generator's programs, 43 written by hand and the programs of `tests/hs` that those rows share run with them,
 about 3,000 s of CPU in all, about 1,300 s of it in `make check`. It reads N7 onto `lib.r.datachar.isspace` and
 `lib.datachar.isspace.def` and N15 onto `lib.r.dataratio.approx.interval`, which E1 gave no reading.
+
+**Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
+clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
+`bin/rhc --guards=opaque` keeps A's translation, each guard in its clause's right-hand side, as the trees' oracle.
+Each job compiles a program at `-O2` both ways and wants the two bytecodes to print the same and end the same, a
+value or a bottom: `hs2010/guards/NAME` the programs of `tests/hs2010/guards`, under `-XHaskell2010` over 98's
+library, to GHC 9.4.7's output, each changed by the trees but one with a sharing budget of `hs/perf`'s form, which
+each way's bytecode keeps; `hs2010/guards/table` the run programs of `tests/hs2010/lang` that have a pattern guard
+(an `SBind` of a `Guard` in `--dump-ast`); and `hs2010/guards/corpus`, nightly, the 2010 corpus's run tier, run, and
+its accept tier, compiled (Hackage's packages only with `RUNE_HS_HACKAGE`). The last two take
+`--language=haskell2010` and are pending until it checks a program. HM04 to HM08 of rhc's mutants (a clause's arms
+after its first dropped, an arm's test of the wrong variable, a clause with a `where` taken as arms, a run of guards
+tried last first, a clause the tree does not take apart taken as arms) are each caught by `hs2010/guards/arms` or
+`hs2010/guards/where`, and HM09, a guard's fall-through evaluated where the guard holds too (rule (c)'s `y` bound
+strictly), by `hs2010/guards/fallthrough`'s budget.
 
 **The generator** (`tools/generate/hs2010.sml`; `bin/rune-generate hs2010-programs --out DIR [--root ROOT]`). A 98
 program that imports a module of 98's library, or names a row that 2010 keeps under a renamed module (812 of the

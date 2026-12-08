@@ -29,7 +29,11 @@
    variables, so that none is copied. Its only freedom is in tests on
    values already forced (D34). A clause with a pattern it does not take
    apart (a literal, `~p`, `n+k`, a newtype's or a record's) is matched
-   from there on in the Report's way.
+   from there on in the Report's way. A pattern guard whose expression is
+   a variable of the clause's patterns is a test of the tree too, made
+   once the clause's patterns have matched, where the Report's order
+   makes it, so that what a guard that fails tested is known to the
+   clauses after it (the haskell2010 roadmap's D14, C).
 
    Area: Languages *)
 signature HS_MATCH =
@@ -104,6 +108,44 @@ sig
      right-hand side of the first clause that matches, or `failure t` where
      none does, `t` the type of the match. *)
   val clauses : HsDsEnv.env * occurrence list * clause list * (Core.ty -> HsDsCore.texp) -> HsDsCore.texp
+
+  (* `guardTests` is whether Sestoft's order takes a clause's arms (the
+     haskell2010 roadmap's D14, C): true unless set.
+
+     rhc sets it false by `--guards=opaque`, which keeps every guard in its
+     clause's right-hand side at every order, A's translation, the oracle
+     of D14's test. *)
+  val guardTests : bool ref
+
+  (* `takes p` is whether Sestoft's tree takes `p` apart.
+
+     It takes a variable, `_`, `x@q`, a tuple, a list or a data type's
+     constructor, of such patterns; not a literal, `~q`, `n+k`, a newtype's
+     constructor or a record. *)
+  val takes : HsAst.pat -> bool
+
+  (* An arm of a clause's guards, as Sestoft's tree takes them: its tests
+     and its right-hand side.
+
+     Each test is a variable and a pattern, and the right-hand side is made
+     in the scope of the clause's variables and the tests' and given what
+     to do where it fails. A test's variable is one the clause's patterns
+     bind or one a test before it in the arm binds, and its pattern one the
+     tree takes apart (`takes`). *)
+  type arm = (HsAst.name * HsAst.pat) list * (HsDsEnv.env * HsDsCore.texp -> HsDsCore.texp)
+
+  (* `guarded (env, occurrences, rows, failure)` is `clauses`, each clause
+     with its arms or NONE.
+
+     In Sestoft's order, with `guardTests`, a clause whose patterns the
+     tree takes apart and that has arms is matched as them, in turn: once
+     its patterns match, an arm's tests are made in order, and where each
+     matches the arm's right-hand side, which falls to the next arm, and
+     where one does not the next arm, the clause's last falling to the
+     next clause. The arms are to mean what the clause's own right-hand
+     side means, which the Report's order makes. *)
+  val guarded : HsDsEnv.env * occurrence list * (clause * arm list option) list * (Core.ty -> HsDsCore.texp)
+                -> HsDsCore.texp
 
   (* `pattern (env, occurrence, p, success, failure)` matches one
      occurrence against `p` in the Report's way.

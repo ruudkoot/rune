@@ -208,7 +208,7 @@
      "kind": "val",
      "name": "rules",
      "spec": "val rules : (string * string) list",
-     "doc": "`rules` is each rule's name and what it holds, in the order they are\ndocumented:\n\n- `decl`, a name declared once, a newtype's field without `!`;\n- `scope`, every variable bound;\n- `tyscope`, every type variable bound, none with the name of a type\n  constructor, and none that a lambda binds bound already;\n- `tycon`, every type constructor declared or built in;\n- `kind`, every type of the kind its place wants;\n- `eval`, `!` only at a binder, a parameter, a field or a component of\n  an unboxed tuple, of a lifted type;\n- `instantiate`, a type argument a lifted type without `!`, of its\n  variable's kind;\n- `app`, a function applied to types and values its type takes;\n- `force`, an atom given where an evaluated value is wanted evaluated;\n- `lit`, a literal in its type's range;\n- `lambda`, a lambda that binds something, each name once;\n- `let`, a `let` of a lifted type, bound to an expression of it;\n- `case`, alternatives of the scrutinee's type, that cover it and agree;\n- `con`, a constructor of a data type, given its types and fields;\n- `prim`, a primitive of CorePrim, saturated;\n- `cast`, a cast into or out of a newtype at its head, or of a\n  dictionary to its class at a type of the same representation, the\n  two equal where each newtype that differs is unfolded, one given\n  fewer arguments than its parameters to its field less them (D37);\n- `val`, a value of the top level of its type;\n- `main`, `main` of type `World -> (utuple World T)`.\n\n",
+     "doc": "`rules` is each rule's name and what it holds, in the order they are\ndocumented:\n\n- `decl`, a name declared once, a newtype's field without `!`;\n- `scope`, every variable bound;\n- `tyscope`, every type variable bound, none with the name of a type\n  constructor, and none that a lambda binds bound already;\n- `tycon`, every type constructor declared or built in;\n- `kind`, every type of the kind its place wants;\n- `eval`, `!` only at a binder, a parameter, a field or a component of\n  an unboxed tuple, of a lifted type;\n- `instantiate`, a type argument a lifted type without `!`, of its\n  variable's kind;\n- `app`, a function applied to types and values its type takes;\n- `force`, an atom given where an evaluated value is wanted evaluated;\n- `lit`, a literal in its type's range;\n- `lambda`, a lambda that binds something, each name once;\n- `let`, a `let` of a lifted type, bound to an expression of it;\n- `case`, alternatives of the scrutinee's type, that cover it and agree;\n- `con`, a constructor of a data type, given its types and fields;\n- `prim`, a primitive of CorePrim, saturated;\n- `cast`, a cast into or out of a newtype at its head;\n- `val`, a value of the top level of its type;\n- `main`, `main` of type `World -> (utuple World T)`.\n\n",
      "page": "sig/CORE_LINT.md#val-rules"
     },
     {
@@ -604,17 +604,10 @@
      "page": "sig/CORE_TO_MID.md#type-abi"
     },
     {
-     "kind": "datatype",
-     "name": "layout",
-     "spec": "datatype layout = Bare | Box | Clear",
-     "doc": "How a newtype is laid out in Mid, an ABI fact of its unit's\ninterface.\n\n`Bare` is erased, its values its field's. `Box` is a datatype of one\nconstructor whose values are boxes of its field's, where the newtype\nreaches itself or is given fewer arguments than its parameters.\n`Clear` is such a datatype whose values are its field's, made and\ntaken apart by `unsafe_cast` alone: a box that a whole dictionary's\ncast unfolds (GND and DerivingVia, D37), where the type keeps its\nname.\n\n",
-     "page": "sig/CORE_TO_MID.md#type-layout"
-    },
-    {
      "kind": "val",
      "name": "unit",
-     "spec": "val unit : {fault : fault option, imports : (string * abi) list, makesShared : bool, newtypes : (string * layout) list}\n           * Core.program\n           -> {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * layout) list}",
-     "doc": "`unit ({fault, imports, makesShared}, p)` is the text of Mid of the\nunit `p` (the haskell98 roadmap's M21).\n\nEach import of another unit is bound as `imports` says that unit's\nCore to Mid made it, and each newtype of another unit is laid out as\n`newtypes` says that unit made it (an ABI fact, H9); its `boxed` says\nso of each newtype the unit declares itself. A whole dictionary's\ncast through a newtype of another unit that unit made a box is\nunsupported. Its `names` is the name in the text of each value of the top level,\nthe unit's own and its imports, by its Core name; its `abi` how each\nof its own is made. An import is declared in the text as a global of\nits scheme whose expression is a placeholder, which the client drops\nafter reading the text, its scheme MidLint's for the import\n(MidLint.importedScheme). The text calls `main` where the unit\ndefines it, as `program`'s does.\n\n**Raises** `Unsupported` where `p` needs what Mid has not got, or an\nimport `imports` does not give.\n\n",
+     "spec": "val unit : {fault : fault option, imports : (string * abi) list, makesShared : bool, newtypes : (string * bool) list}\n           * Core.program\n           -> {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * bool) list}",
+     "doc": "`unit ({fault, imports, makesShared}, p)` is the text of Mid of the\nunit `p` (the haskell98 roadmap's M21).\n\nEach import of another unit is bound as `imports` says that unit's\nCore to Mid made it, and each newtype of another unit is a box where\n`newtypes` says that unit made it one (an ABI fact, H9); its `boxed`\nsays so of each newtype the unit declares itself. Its `names` is the name in the text of each value of the top level,\nthe unit's own and its imports, by its Core name; its `abi` how each\nof its own is made. An import is declared in the text as a global of\nits scheme whose expression is a placeholder, which the client drops\nafter reading the text, its scheme MidLint's for the import\n(MidLint.importedScheme). The text calls `main` where the unit\ndefines it, as `program`'s does.\n\n**Raises** `Unsupported` where `p` needs what Mid has not got, or an\nimport `imports` does not give.\n\n",
      "page": "sig/CORE_TO_MID.md#val-unit"
     },
     {
@@ -856,8 +849,8 @@
     {
      "kind": "datatype",
      "name": "guard",
-     "spec": "datatype guard = Guard of ann * exp * exp",
-     "doc": "A guard and its expression: `| g = e`.\n\n",
+     "spec": "datatype guard = Guard of ann * stmt list * exp",
+     "doc": "A guard and its expression: `| g = e`, the guard its qualifiers,\nHaskell 2010's pattern guards (3.13): a boolean guard, Haskell 98's\nonly one, is a single `SExp`.\n\n",
      "page": "sig/HS_AST.md#type-guard"
     },
     {
@@ -884,7 +877,7 @@
     {
      "kind": "datatype",
      "name": "decl_",
-     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DDefaultSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * name list * ty\n  | DData of ty option * name * name list * constr list * deriv list\n  | DNewtype of ty option * name * name list * constr * deriv list\n  | DClass of ty option * name * (name list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DDeriving of strategy option * ty option * name * ty",
+     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * name list * ty\n  | DData of ty option * name * name list * constr list * deriv list\n  | DNewtype of ty option * name * name list * constr * deriv list\n  | DClass of ty option * name * (name list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}\n  | DDeriving of strategy option * ty option * name * ty",
      "doc": "The forms of a declaration.\n\n",
      "page": "sig/HS_AST.md#type-decl_"
     },
@@ -933,8 +926,8 @@
     {
      "kind": "datatype",
      "name": "strategy",
-     "spec": "datatype strategy = Stock | Newtype | Anyclass | Via of ty",
-     "doc": "How a `deriving` clause or declaration derives (DerivingStrategies).\n\nBy the Report's scheme and DeriveFunctor's (`stock`), as an instance\nof no method of its own (`anyclass`), through the newtype's\nrepresentation (`newtype`), or as another type's instance of the same\nrepresentation (`via t`, DerivingVia).\n\n",
+     "spec": "datatype strategy = Stock | Newtype | Anyclass",
+     "doc": "How a `deriving` clause or declaration derives (DerivingStrategies).\n\nBy the Report's scheme and DeriveFunctor's (`stock`), as an instance\nof no method of its own (`anyclass`), or through the newtype's\nrepresentation (`newtype`).\n\n",
      "page": "sig/HS_AST.md#type-strategy"
     },
     {
@@ -2240,7 +2233,7 @@
     {
      "kind": "datatype",
      "name": "record",
-     "spec": "datatype record =\n    Use of {tys : HsTypes.ty list, dicts : dict list}\n  | Overloaded of {ty : HsTypes.ty, dicts : (string * dict) list}\n  | Binding of {scheme : scheme, params : string list}\n  | Mono of HsTypes.ty\n  | Instance of {inst : string, vars : string list, params : string list, supers : dict list}\n  | Via of {ty : HsTypes.ty, dict : dict}\n  | DefaultMethod of {method : string, vars : string list, params : string list, dicts : dict list}\n  | Class of {param : string}\n  | Defaulted of {var : string, preds : HsTypes.pred list, candidates : HsTypes.ty list, module_ : string,\n                  choice : HsTypes.ty}",
+     "spec": "datatype record =\n    Use of {tys : HsTypes.ty list, dicts : dict list}\n  | Overloaded of {ty : HsTypes.ty, dicts : (string * dict) list}\n  | Binding of {scheme : scheme, params : string list}\n  | Mono of HsTypes.ty\n  | Instance of {inst : string, vars : string list, params : string list, supers : dict list}\n  | Class of {param : string}\n  | Defaulted of {var : string, preds : HsTypes.pred list, candidates : HsTypes.ty list, module_ : string,\n                  choice : HsTypes.ty}",
      "doc": "A record.\n\n",
      "page": "sig/HS_EVIDENCE.md#type-record"
     },
@@ -2473,13 +2466,6 @@
     },
     {
      "kind": "val",
-     "name": "warnings",
-     "spec": "val warnings : (HsSource.span * string) list ref",
-     "doc": "`warnings` is the warnings of the checks made, in order, each where\nit arose, until the client takes them.\n\nThey are C6's: a newtype's class derived by DeriveAnyClass where\nGeneralizedNewtypeDeriving is on too, as GHC warns.\n\n",
-     "page": "sig/HS_INFER.md#val-warnings"
-    },
-    {
-     "kind": "val",
      "name": "renumber",
      "spec": "val renumber : int -> unit",
      "doc": "`renumber n` makes the checker's next fresh variables, and HsTypes',\nnumber from `n`, where they have not passed it.\n\nA program's are then numbered alike however much of the library was\nchecked before them (rhc's saved world, a program checked by\ninterfaces), and stay apart from each other and from the library's,\nsince a dictionary's name is one of them.\n\n",
@@ -2626,7 +2612,7 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
      "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax) in both, so that only their `No` forms change\na module; the two settings of a cycle are rhc's own options, set from\nthe command line alone (the roadmap's D8), and a cycle's modules agree\non them. The extensions (the roadmap's M19, M21, M22 and M23) are off\nunless a module asks for them; turning on MultiParamTypeClasses turns\non ConstrainedClassMethods, FunctionalDependencies\nMultiParamTypeClasses and so ConstrainedClassMethods, and\nFlexibleInstances TypeSynonymInstances, as GHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
@@ -3195,7 +3181,7 @@
    ]
   },
   "HS_MATCH": {
-   "doc": "Pattern matching in the Report's order (the haskell98 roadmap's M15,\nD34), and decision trees in Sestoft's order.\n\nThe rules of 3.17.3 are taken literally at `-O0` and `-O1`; the trees\nare rhc's at `-O2` and above (D34, the owner's decision of 2026-11-15).\n\nThe Report's order: the clauses one after another, and in each the\npatterns from left to right, each from the outside in (3.17.2). A\nclause that fails goes to the next, which a lazy `let` of the rest of\nthe match holds (rule (c)'s `y`), so no clause is copied (defect 14).\nA constructor's pattern forces its value and matches its fields left\nto right (rule (g)); a newtype's casts and forces nothing (rules (k),\n(l)); a numeric literal compares by `==` at its type with the\ndictionaries the checker chose (rule (h)), a character literal by a\ncase on its code point, a string literal as the list of its characters\n(defect 7); `~p` binds each variable of `p` to a match of its own that\nis made only when the variable is forced (rule (d)), but where `p` has\ntwo variables or more, the tuple form's selectors (`tupleForm`), and\nwhere its one variable is a field of what a variable holds, that\nfield's selector (`oneField`), each marked for the collector (the\nroadmap's D17, C); `x@p` binds `x`\nto the value (rule (e)); `n+k` compares by `>=` and binds `n` to the\nvalue less `k` (rule (s)); a record pattern tests its constructor and\nmatches its fields in the pattern's order (rules (m) to (o)).\n\nSestoft's order (Sestoft 1996) matches the same patterns in the same\norder, but makes no test whose outcome the tests made already decide:\na decision tree whose right-hand sides are functions of their\nvariables, so that none is copied. Its only freedom is in tests on\nvalues already forced (D34). A clause with a pattern it does not take\napart (a literal, `~p`, `n+k`, a newtype's or a record's) is matched\nfrom there on in the Report's way.\n\n",
+   "doc": "Pattern matching in the Report's order (the haskell98 roadmap's M15,\nD34), and decision trees in Sestoft's order.\n\nThe rules of 3.17.3 are taken literally at `-O0` and `-O1`; the trees\nare rhc's at `-O2` and above (D34, the owner's decision of 2026-11-15).\n\nThe Report's order: the clauses one after another, and in each the\npatterns from left to right, each from the outside in (3.17.2). A\nclause that fails goes to the next, which a lazy `let` of the rest of\nthe match holds (rule (c)'s `y`), so no clause is copied (defect 14).\nA constructor's pattern forces its value and matches its fields left\nto right (rule (g)); a newtype's casts and forces nothing (rules (k),\n(l)); a numeric literal compares by `==` at its type with the\ndictionaries the checker chose (rule (h)), a character literal by a\ncase on its code point, a string literal as the list of its characters\n(defect 7); `~p` binds each variable of `p` to a match of its own that\nis made only when the variable is forced (rule (d)), but where `p` has\ntwo variables or more, the tuple form's selectors (`tupleForm`), and\nwhere its one variable is a field of what a variable holds, that\nfield's selector (`oneField`), each marked for the collector (the\nroadmap's D17, C); `x@p` binds `x`\nto the value (rule (e)); `n+k` compares by `>=` and binds `n` to the\nvalue less `k` (rule (s)); a record pattern tests its constructor and\nmatches its fields in the pattern's order (rules (m) to (o)).\n\nSestoft's order (Sestoft 1996) matches the same patterns in the same\norder, but makes no test whose outcome the tests made already decide:\na decision tree whose right-hand sides are functions of their\nvariables, so that none is copied. Its only freedom is in tests on\nvalues already forced (D34). A clause with a pattern it does not take\napart (a literal, `~p`, `n+k`, a newtype's or a record's) is matched\nfrom there on in the Report's way. A pattern guard whose expression is\na variable of the clause's patterns is a test of the tree too, made\nonce the clause's patterns have matched, where the Report's order\nmakes it, so that what a guard that fails tested is known to the\nclauses after it (the haskell2010 roadmap's D14, C).\n\n",
    "page": "sig/HS_MATCH.md",
    "members": [
     {
@@ -3281,6 +3267,34 @@
      "spec": "val clauses : HsDsEnv.env * occurrence list * clause list * (Core.ty -> HsDsCore.texp) -> HsDsCore.texp",
      "doc": "`clauses (env, occurrences, rows, failure)` matches the occurrences\nagainst each clause of `rows` in turn.\n\nEach pattern is matched against its occurrence; the match is the\nright-hand side of the first clause that matches, or `failure t` where\nnone does, `t` the type of the match.\n\n",
      "page": "sig/HS_MATCH.md#val-clauses"
+    },
+    {
+     "kind": "val",
+     "name": "guardTests",
+     "spec": "val guardTests : bool ref",
+     "doc": "`guardTests` is whether Sestoft's order takes a clause's arms (the\nhaskell2010 roadmap's D14, C): true unless set.\n\nrhc sets it false by `--guards=opaque`, which keeps every guard in its\nclause's right-hand side at every order, A's translation, the oracle\nof D14's test.\n\n",
+     "page": "sig/HS_MATCH.md#val-guardtests"
+    },
+    {
+     "kind": "val",
+     "name": "takes",
+     "spec": "val takes : HsAst.pat -> bool",
+     "doc": "`takes p` is whether Sestoft's tree takes `p` apart.\n\nIt takes a variable, `_`, `x@q`, a tuple, a list or a data type's\nconstructor, of such patterns; not a literal, `~q`, `n+k`, a newtype's\nconstructor or a record.\n\n",
+     "page": "sig/HS_MATCH.md#val-takes"
+    },
+    {
+     "kind": "type",
+     "name": "arm",
+     "spec": "type arm = (HsAst.name * HsAst.pat) list * (HsDsEnv.env * HsDsCore.texp -> HsDsCore.texp)",
+     "doc": "An arm of a clause's guards, as Sestoft's tree takes them: its tests\nand its right-hand side.\n\nEach test is a variable and a pattern, and the right-hand side is made\nin the scope of the clause's variables and the tests' and given what\nto do where it fails. A test's variable is one the clause's patterns\nbind or one a test before it in the arm binds, and its pattern one the\ntree takes apart (`takes`).\n\n",
+     "page": "sig/HS_MATCH.md#type-arm"
+    },
+    {
+     "kind": "val",
+     "name": "guarded",
+     "spec": "val guarded : HsDsEnv.env * occurrence list * (clause * arm list option) list * (Core.ty -> HsDsCore.texp)\n              -> HsDsCore.texp",
+     "doc": "`guarded (env, occurrences, rows, failure)` is `clauses`, each clause\nwith its arms or NONE.\n\nIn Sestoft's order, with `guardTests`, a clause whose patterns the\ntree takes apart and that has arms is matched as them, in turn: once\nits patterns match, an arm's tests are made in order, and where each\nmatches the arm's right-hand side, which falls to the next arm, and\nwhere one does not the next arm, the clause's last falling to the\nnext clause. The arms are to mean what the clause's own right-hand\nside means, which the Report's order makes.\n\n",
+     "page": "sig/HS_MATCH.md#val-guarded"
     },
     {
      "kind": "val",
@@ -3745,7 +3759,7 @@
     {
      "kind": "datatype",
      "name": "token",
-     "spec": "datatype token =\n    VARID of string\n  | CONID of string\n  | QVARID of string * string\n  | QCONID of string * string\n  | VARSYM of string\n  | CONSYM of string\n  | QVARSYM of string * string\n  | QCONSYM of string * string\n  | INTEGER of IntInf.int * string\n  | FLOAT of string\n  | CHAR of int * string\n  | STRING of int list * string\n  | LPAREN | RPAREN | COMMA | SEMI | LBRACKET | RBRACKET | BACKQUOTE | LBRACE\n  | RBRACE\n  | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE\n  | DARROW\n  | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX\n  | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE\n  | UNDERSCORE\n  | VLBRACE\n  | VSEMI\n  | VRBRACE\n  | EOF",
+     "spec": "datatype token =\n    VARID of string\n  | CONID of string\n  | QVARID of string * string\n  | QCONID of string * string\n  | VARSYM of string\n  | CONSYM of string\n  | QVARSYM of string * string\n  | QCONSYM of string * string\n  | INTEGER of IntInf.int * string\n  | FLOAT of string\n  | CHAR of int * string\n  | STRING of int list * string\n  | LPAREN | RPAREN | COMMA | SEMI | LBRACKET | RBRACKET | BACKQUOTE | LBRACE\n  | RBRACE\n  | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE\n  | DARROW\n  | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX\n  | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE\n  | UNDERSCORE\n  | FOREIGN\n  | VLBRACE\n  | VSEMI\n  | VRBRACE\n  | EOF",
      "doc": "A lexeme. A qualified name is its qualifier and its name; a literal\nkeeps its value and its text as written.\n\n",
      "page": "sig/HS_TOKEN.md#type-token"
     },

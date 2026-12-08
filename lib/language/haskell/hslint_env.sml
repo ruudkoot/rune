@@ -1484,12 +1484,13 @@ struct
                           cs'
           val enumeration = not (null arities) andalso List.all (fn a => a = 0) arities
           (* a type of no constructor: by a deriving clause under
-             EmptyDataDeriving alone, by a declaration always *)
+             EmptyDataDeriving alone (Haskell 2010's chapter 11, condition
+             6, where it is off), by a declaration always *)
           val () =
             if stock andalso null cs' andalso not (isSome written) andalso
                not (HsLanguage.has (languageOf module, HsLanguage.EmptyDataDeriving)) then
               refuse (spanOfName c, "a deriving clause derives for `" ^ plain id ^ "`, a type of no constructor, under " ^
-                                    "EmptyDataDeriving alone (cls.derive.empty)")
+                                    "EmptyDataDeriving alone (der.cond.empty)")
             else ()
           val () =
             case (stock, plain cls) of

@@ -44,6 +44,7 @@
 - `DerivingVia` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-derivingvia)
 - `describe` (val): [HS_TOKEN](../sig/HS_TOKEN.md#val-describe)
 - `DFixity` (con): [HS_AST](../sig/HS_AST.md#con-dfixity)
+- `DForeign` (con): [HS_AST](../sig/HS_AST.md#con-dforeign)
 - `DFun` (con): [HS_AST](../sig/HS_AST.md#con-dfun)
 - `dfunName` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-dfunname)
 - `dict` (type): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#type-dict)
