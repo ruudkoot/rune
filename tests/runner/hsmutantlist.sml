@@ -107,8 +107,8 @@ struct
      one ("HM01", "desugaring",
           "a match's clauses tried last first: the Report's top-to-bottom order reversed, in either order of matching (3.17.2, 4.4.3.1)",
           "match.sml",
-          "      Report => report (env, occs, rows, failure)\n    | Sestoft => sestoft (env, occs, rows, failure)",
-          "      Report => report (env, occs, List.rev rows, failure)\n    | Sestoft => sestoft (env, occs, List.rev rows, failure)",
+          "      Report => report (env, occs, List.map #1 rows, failure)\n    | Sestoft => sestoft (env, occs, rows, failure)",
+          "      Report => report (env, occs, List.rev (List.map #1 rows), failure)\n    | Sestoft => sestoft (env, occs, List.rev rows, failure)",
           ["hs/desugar/report/order", "hs/desugar/report/guards", "hs/desugar/report/patterns"]),
      one ("HM02", "desugaring", "~p made strict: an irrefutable pattern matched at once (3.17.2's 4, 3.17.3's rule (d))",
           "match.sml", "    | A.PLazy q =>\n        if lazy q then", "    | A.PLazy q =>\n        if true then",
@@ -120,6 +120,37 @@ struct
           "              SOME rep => C.atom (C.cast ((Core.Atom a, t), rep),\n" ^
           "                                  fn occ' => C.force ((Core.Atom (#1 occ'), #2 occ'), fn (v, vt) => pattern (env, (Core.Var v, vt), hd ps, success, failure)))",
           ["hs/desugar/report/newtype"]),
+     (* F's seeds of the haskell2010 roadmap's M8 (D14's C: a pattern
+        guard's test in Sestoft's trees at -O2), HM04 to HM08 each caught
+        by D14's oracle test, tests/hs2010/guards, the trees held to A's
+        translation; HM09, A's own, by a sharing budget there *)
+     one ("HM04", "desugaring", "a clause's arms after its first dropped: the guards after one a tree's test leads never tried " ^
+                   "(D14's C)",
+          "match.sml", "        | (tests, r) :: more => row (ps, tests, r, not (null more)) :: armRows (ps, more)",
+          "        | (tests, r) :: more => [row (ps, tests, r, false)]",
+          ["hs2010/guards/arms"]),
+     one ("HM05", "desugaring", "an arm's test made of the variable the tree bound last, not of the guard's own (D14's C)",
+          "match.sml", "                (case List.find (fn (n, _) => n = nameText v) bound of",
+          "                (case List.find (fn _ => true) bound of",
+          ["hs2010/guards/arms"]),
+     one ("HM06", "desugaring", "a clause with a where taken as arms: its bindings made again in each, so that what one " ^
+                   "guard forced the next makes again (D14's C)",
+          "desugar.sml", "        if isSome w then NONE", "        if false then NONE",
+          ["hs2010/guards/where"]),
+     one ("HM07", "desugaring", "a run of guards with no test, an arm of its own, tried last first (D14's C)",
+          "desugar.sml", "            | plain run = [arm ([], List.rev run)]", "            | plain run = [arm ([], run)]",
+          ["hs2010/guards/arms"]),
+     one ("HM08", "desugaring", "a clause the tree does not take apart taken as arms, their tests never made (D14's C)",
+          "match.sml",
+          "                          if !guardTests andalso List.all treeable ps then armRows (ps, arms) else [row (ps, [], rhs, false)]",
+          "                          if !guardTests then armRows (ps, arms) else [row (ps, [], rhs, false)]",
+          ["hs2010/guards/arms"]),
+     one ("HM09", "desugaring", "a pattern guard's fall-through evaluated before its guard, so where the guard holds too: " ^
+                   "rule (c)'s `y` bound strictly, its work done twice down a recursion (3.17.3)",
+          "desugar.sml",
+          "if C.mentions (f, b) then C.let_ (f, t, guards (env, want, rest, fl), (b, t)) else (b, t)",
+          "if C.mentions (f, b) then C.force (guards (env, want, rest, fl), fn (g, gt) => C.let_ (f, t, C.var (g, gt), (b, t))) else (b, t)",
+          ["hs2010/guards/fallthrough"]),
      (* P's seeds of M23 (the Core simplifier; D51: what stops a copy of a
         thunk), the first of P's HS01 to HS06 *)
      one ("HS01", "simplifier", "a thunk copied into a lambda: a binding used once inside a lambda is inlined there though it is no value",

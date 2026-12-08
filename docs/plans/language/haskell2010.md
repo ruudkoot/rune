@@ -158,13 +158,13 @@ M31 added, and D42, M31's choices, decided as recommended the same day.
 
 **Implementation** started on 2026-11-24 ("go"), with nine agents in worktrees of their own and the lead merging into
 `haskell2010`, which is pushed after each merge that `make check` and M3's check pass. A rate limit stopped every agent
-from 2026-11-25 to 2026-12-06. Merged as of 2026-12-08: M1, M2, M3 (with its hash manifest), M4, M5, M10, M13, M18, M23,
-M31, M32 and M33; parts of M7, M11 (M11a, M11b), M12, M15, M16, M19, M20, M21, M22 and M26. Ten agents work. Pushed:
-`642ac2fb5` (M12's groundwork), `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b, M26a,
-M20a's fix: `make check` 34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10, M22a, M20b's
-oracles: `make check` 34,932 of 34,932 and M3's check 53 of 53, 2026-12-07) and `805ef36d1` (M19a, M11b, the owner's
-answers of 2026-12-07: `make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load and
-passing four reruns, and M3's check 53 of 53, 2026-12-07). *Found while implementing*, below the table, has what the
+from 2026-11-25 to 2026-12-06. Merged as of 2026-12-08: M1, M2, M3 (with its hash manifest), M4, M5, M7, M8, M9, M10,
+M13, M18, M23, M31, M32 and M33; parts of M11 (M11a, M11b), M12, M15, M16, M19, M20, M21, M22 and M26. Ten agents work.
+Pushed: `642ac2fb5` (M12's groundwork), `a3bcee923` (M1 to M4), `07c5c7ee1` (M31a, M15-rune, M12b and M12c, M18, M31b,
+M26a, M20a's fix: `make check` 34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10, M22a,
+M20b's oracles: `make check` 34,932 of 34,932 and M3's check 53 of 53, 2026-12-07) and `805ef36d1` (M19a, M11b, the
+owner's answers of 2026-12-07: `make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load
+and passing four reruns, and M3's check 53 of 53, 2026-12-07). *Found while implementing*, below the table, has what the
 work found that the roadmap had wrong or did not know.
 
 | Milestone | Track | Size | Rests on | Status |
@@ -175,9 +175,9 @@ work found that the roadmap had wrong or did not know.
 | M4. The language record and the library descriptor | M | L | D4, D8, D9, D10 | merged (`99d9becbf`), with pieces of M5, M7 and M9 |
 | M5. The header pre-scan, errors, diagnostics, printers | M | M | D5, D6, D7, D11 | merged (`9349a87de`): the header pre-scan, unknown and unsupported names refused, D11's hint line on 98's refusals naming the extension or 2010 feature that would accept them (M22b's and M23's included), the printers; M3's check 53 of 53 with D11's lines; M30 next (A) |
 | M6. `--language`, edition pragmas, the 2010 snapshot | M | S | D1, D2 | M6a merged (`c5085e130`): rhc's one snapshot holds both libraries, each in configurations of its own; a 2010 compile now costs what a 98 one does (typecheck 2.34 to 0.52 s CPU, register compile 5.33 to 2.59 s); M6a2 merged (`391057ff5`): hs2010's stack compile, way test and check back in `make check`, the 2010 clause tier 1,504 s of CPU against D41's 2,259 s; M6b, the refusal of a module of the other edition's library, under way (B) |
-| M7. n+k off, DoAndIfThenElse, empty data, `foreign`; White_Space in the lexer | F | S | D15, D17, D26, D27 | White_Space merged (`6bae2d69e`): D26 in both modes, 98's two programs moved as D26 says; the rest drafted (F) |
-| M8. Pattern guards | F | S | D14 | drafted (F) |
-| M9. Relaxed dependency analysis | F | S | D16, D10, D7 | drafted (F); the edge cut landed with M4 |
+| M7. n+k off, DoAndIfThenElse, empty data, `foreign`; White_Space in the lexer | F | S | D15, D17, D26, D27 | White_Space merged (`6bae2d69e`): D26 in both modes, 98's two programs moved as D26 says; the rest merged (`cb15403f2`): n+k off, DoAndIfThenElse, empty data with condition 6 (M21a's EmptyDataDeriving refusal, citing the Report) and `foreign` reserved, each under its feature, M5's hint where a module lacks it; its rows flip once the 2010 judges have seen them (F) |
+| M8. Pattern guards | F | S | D14 | merged (`cb15403f2`): A's translation at `-O0` and `-O1`, C's tree at `-O2` with A as its oracle, in the checker, HsLint, both printers and the dump; `hs2010/guards/*` pass, the 2010 table's programs agreeing both ways; the Δ3 rows flip next (F) |
+| M9. Relaxed dependency analysis | F | S | D16, D10, D7 | merged (`cb15403f2`): the checker's and HsLint's groups by 4.5.1's relaxed rule; the edge cut landed with M4; C8's test, NoRelaxedPolyRec inert in a 2010 module, next now that M5 is in (F) |
 | M10. Hierarchical names in 2010 | F | S | D18, D8 | merged (`6bae2d69e`): the 2010 library's modules read from its directories |
 | M11. Defaulting per edition; `Int` wrapping in both modes, cheap eagerness; Rune's `int` primitives | F | S to M | D20, D21, D22 | M11a merged (`ce75486ba`): Rune's 15 wrapping and bit `int` primitives, the fingerprint moved once; M11b merged (`3c2617e0e`): `Int` modulo 2^63 in both Preludes, cheap eagerness on the wrapping primitives at -O2, three 98 tests flipped (R81, R93), 98's bytecode moved as D21 says; defaulting per edition (M11c) not started |
 | M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; a library that does not compile stops rhc (`fab265b8c`); M12d merged (`1bffe8545`): a 2010 program imports the 2010 library's thirteen modules |
@@ -298,6 +298,18 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
 - **M31c broke the mutant HM01 and eleven `hs/names` fixtures on the tip** (B): HM01's old text left `match.sml`
   with D42's (a), and D42's `con_tag` and `tag_con` joined PreludeRuntime's exports, neither in M31c's gate.
   M31d fixed both; since 2026-12-08 every gate that touches rhc runs `hs-mutants/prepare`.
+- **M8's `--count` line holds for a shared fall-through, not for E3's `h`** (M8, F): `h`'s desugared Core tests `Just`
+  once with C's tree and twice with A's, but `-O2`'s simplifier removes A's second test, so `--count` is the same
+  both ways. Where a guard's fall-through is reached from several places C wins: two guards over a four-constructor
+  type falling into four clauses cost 29.5 instructions, 12 bytes and 0.75 objects a call with the tree against
+  54.5, 108 and 3.75 with A's translation (`impl/f/m8/count/results.txt`, outputs equal and GHC's). The lead took the
+  done-when as met in substance.
+- **A clause with `where` keeps A's translation inside C's tree** (M8, F): its guards stay A's join points, a choice
+  within D14's C; `hs2010/guards/where`'s budget holds it, and catches the mutant HM06 (922,760,461 instructions
+  against 238,861).
+- **"A fall-through evaluated twice" is read as its work done twice down a recursion** (M8, F): in a lazy language a
+  fall-through in tail position cannot run twice on one path. The mutant HM09 binds A's fall-through strictly, so it
+  is evaluated where the guard holds too, and `hs2010/guards/fallthrough`'s sharing budget catches it.
 - **`make -j basis-cache perf-check` is not safe** (M26a, Z): `perf-check` does not depend on `basis-cache`, so run side
   by side four runedoc budgets ran while `lib/cache` was remade and failed by 23M to 36M instructions; run one after
   the other, all 60 pass. V met the other half on 2026-11-25: a stale `lib/cache` failed 21 compile budgets.

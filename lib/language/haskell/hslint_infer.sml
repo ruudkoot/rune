@@ -475,7 +475,7 @@ struct
     case x of
       A.Plain (e, w) => fvExp (e, case w of SOME ds => fvDecls (ds, acc) | NONE => acc)
     | A.Guarded (gs, w) =>
-        List.foldl (fn (A.Guard (_, g, e), acc) => fvExp (e, fvExp (g, acc)))
+        List.foldl (fn (A.Guard (_, qs, e), acc) => fvExp (e, fvStmts (qs, acc)))
           (case w of SOME ds => fvDecls (ds, acc) | NONE => acc) gs
   and fvDecls (ds, acc) =
     List.foldl (fn (A.D (_, x), acc) =>
@@ -738,10 +738,27 @@ struct
         let
           val env' = case w of SOME ds => tiDecls (env, ds) | NONE => env
           val r = T.newTVar T.Star
+          (* a guard's qualifiers, each extending the environment of those
+             after it (2010's 3.13): a boolean of Bool, `p <- g` with `p` at
+             `g`'s type (one type, not a generator's list), a `let`, as a
+             comprehension's qualifiers *)
+          fun quals (env, []) = env
+            | quals (env, A.S (_, q) :: rest) =
+                case q of
+                  A.SExp g => (unify (A.spanOfExp g, "a guard", tiExp env g, tBool ()); quals (env, rest))
+                | A.SBind (p, g) =>
+                    let
+                      val tg = tiExp env g
+                      val (binds, tp) = tiPat p
+                    in
+                      unify (A.spanOfExp g, "a pattern guard (exp.guard.pattern.type)", tg, tp);
+                      quals (extendMono (env, binds), rest)
+                    end
+                | A.SLet ds => quals (tiDecls (env, ds), rest)
         in
-          List.app (fn A.Guard (_, g, e) =>
-                      (unify (A.spanOfExp g, "a guard", tiExp env' g, tBool ());
-                       unify (A.spanOfExp e, "the bodies of a guarded right-hand side", tiExp env' e, r)))
+          List.app (fn A.Guard (_, qs, e) =>
+                      let val env'' = quals (env', qs)
+                      in unify (A.spanOfExp e, "the bodies of a guarded right-hand side", tiExp env'' e, r) end)
             gs;
           r
         end

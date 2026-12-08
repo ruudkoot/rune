@@ -1,0 +1,6 @@
+# rhc's policy (D14's C; tests/runner/hsguards.sml): instructions under bin/runevm --count, the run on stdin a
+# against the run on stdin b; the where's binding made once, the count about doubles; made again for each guard,
+# it grows some 3,900 times (rhc's mutant HM06).
+a: 24
+b: 12
+ratio: 2.6

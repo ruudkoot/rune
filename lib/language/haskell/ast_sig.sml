@@ -138,8 +138,10 @@ sig
   and rhs_ =
       Plain of exp * decl list option (* `= e where ds` *)
     | Guarded of guard list * decl list option (* `| g1 = e1 ... where ds` *)
-  (* A guard and its expression: `| g = e`. *)
-  and guard = Guard of ann * exp * exp
+  (* A guard and its expression: `| g = e`, the guard its qualifiers,
+     Haskell 2010's pattern guards (3.13): a boolean guard, Haskell 98's
+     only one, is a single `SExp`. *)
+  and guard = Guard of ann * stmt list * exp
   (* The left-hand side of a function's equation. *)
   and funlhs = F of ann * funlhs_
   (* The forms of a left-hand side. *)
@@ -165,7 +167,12 @@ sig
                                      (* `instance context => C t where ds`; `C t u` under MultiParamTypeClasses,
                                         and a pragma of overlap after `instance` *)
     | DDefault of ty list            (* `default (t1, ..., tn)` *)
+    | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
+                                     (* Haskell 2010's `foreign import callconv [safety] [entity] var :: ftype` and
+                                        `foreign export callconv [entity] var :: ftype` (8.4): the calling convention
+                                        and the safety as written, the entity a string *)
     | DDeriving of strategy option * ty option * name * ty (* `deriving [strategy] instance context => C t` (StandaloneDeriving) *)
+
   (* The associativity of a fixity declaration. *)
   and fixity = Infix | Infixl | Infixr
   (* The pragma of an instance that may overlap another: `{-# OVERLAPPABLE #-}`
