@@ -98,6 +98,8 @@ struct
             end
         | A.DFun (f, _) => ignore (add (Value, funName f, Var, NONE, 0))
         | A.DPat (p, _) => List.app (fn v => ignore (add (Value, v, Var, NONE, 0))) (patVars p)
+        (* a foreign import defines its variable (8.4) *)
+        | A.DForeign {export = false, var = v, ...} => ignore (add (Value, v, Var, NONE, 0))
         | _ => ()
     in
       List.app one decls;

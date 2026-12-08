@@ -174,6 +174,14 @@ struct
   (* whether the module's language lacks the feature `f` *)
   fun lacking f = not (on f)
 
+  (* a type variable of a declaration's head with its kind, `(a :: k)`,
+     found where a module lacking KindSignatures refuses it (D11) *)
+  fun kindSigned tok =
+    if tok = T.LPAREN andalso lacking HsLanguage.KindSignatures
+       andalso (case (L.peek 0, L.peek 1) of (T.VARID _, T.DCOLON) => true | _ => false)
+    then SOME (HsLanguage.One "KindSignatures")
+    else NONE
+
   (* a field without `= e`, at the `,` or `}` after it: a pun, which
      NamedFieldPuns allows *)
   fun punned t = if t = T.COMMA orelse t = T.RBRACE then SOME (HsLanguage.One "NamedFieldPuns") else NONE
@@ -881,15 +889,19 @@ struct
       | T.IF =>
           (advance ();
            let
-             (* a semicolon before `then` or `else`, which DoAndIfThenElse
-                allows (2010's 3.14), refused with its hint where the module
-                lacks it *)
-             fun semi t tok = if lacking HsLanguage.DoAndIfThenElse andalso semiBefore t tok
-                              then SOME (HsLanguage.One "DoAndIfThenElse") else NONE
+             (* DoAndIfThenElse (Haskell 2010's 3.6, `if exp [;] then exp [;]
+                else exp`): a semicolon before `then` or `else`, written or
+                layout's, in any block a conditional is in (N13); refused
+                with its hint where the module lacks it (2010's 3.14) *)
+             fun semi t = if on HsLanguage.DoAndIfThenElse andalso semiBefore t (!cur) then advance () else ()
+             fun lacks t tok = if lacking HsLanguage.DoAndIfThenElse andalso semiBefore t tok
+                               then SOME (HsLanguage.One "DoAndIfThenElse") else NONE
              val c = exp ()
-             val () = expectOr (T.THEN, "after the condition of `if`", semi T.THEN)
+             val () = semi T.THEN
+             val () = expectOr (T.THEN, "after the condition of `if`", lacks T.THEN)
              val a = exp ()
-             val () = expectOr (T.ELSE, "after the `then` branch of `if`", semi T.ELSE)
+             val () = semi T.ELSE
+             val () = expectOr (T.ELSE, "after the `then` branch of `if`", lacks T.ELSE)
              val b = exp ()
            in
              mkE s (A.EIf (c, a, b))
@@ -1236,7 +1248,11 @@ struct
      tried first; failing it, or with no `<-` after it, the stream goes
      back and an expression is read. A pattern holds no block, so no
      implicit close happens in the try. *)
-  and stmt () : A.stmt =
+  and stmt () : A.stmt = stmtWith exp
+
+  (* a statement, its expressions (but a `let`'s body) read by `expr`: `exp`
+     in `do`, a guard's `infixexp` (opExp) in a guard *)
+  and stmtWith (expr : unit -> A.exp) : A.stmt =
     let val s = mark ()
     in
       case !cur of
@@ -1264,8 +1280,8 @@ struct
             case tried of
               SOME p =>
                 let val q = toPat true p
-                in advance (); let val e = exp () in mkS s (A.SBind (q, e)) end end
-            | NONE => (restore st; let val e = exp () in mkS s (A.SExp e) end)
+                in advance (); let val e = expr () in mkS s (A.SBind (q, e)) end end
+            | NONE => (restore st; let val e = expr () in mkS s (A.SExp e) end)
           end
     end
 
@@ -1297,15 +1313,15 @@ struct
                        `| let b = not a in b :: Bool -> a` (3.13's note). *)
                     val st = save ()
                     val c =
-                      if sep <> T.RARROW then opExp ()
+                      if sep <> T.RARROW then guardQuals ()
                       else
-                        case ((let val c = opExp () in if !cur = sep then SOME c else NONE end)
+                        case ((let val c = guardQuals () in if !cur = sep then SOME c else NONE end)
                               handle HsSource.Error _ => NONE) of
                           SOME c => c
                         | NONE =>
                             (restore st;
                              stopArrow := true;
-                             (opExp () before stopArrow := false) handle e => (stopArrow := false; raise e))
+                             (guardQuals () before stopArrow := false) handle e => (stopArrow := false; raise e))
                     (* a pattern guard's `<-`, or a guard's qualifiers'
                        `,`, which PatternGuards allows (2010's 3.13) *)
                     val () = expectOr (sep, "after a guard of " ^ whose,
@@ -1337,6 +1353,27 @@ struct
                                           then SOME (HsLanguage.One "ForeignFunctionInterface") else NONE
                             | _ => NONE)
     end
+
+  (* A guard's qualifiers. Haskell 98's guard is one boolean, an
+     `infixexp`, a single `SExp`; where the module's language has
+     PatternGuards (Haskell 2010's 3.13), `guard1, ..., guardn`, each
+     `pat <- infixexp`, `let decls` or `infixexp`, read as a statement of
+     `do` is (the pattern tried first), a `let` whose block no `}` closes
+     ending at the `,`, `=` or `->` after it by layout's parse-error(t), as
+     `block` does *)
+  and guardQuals () : A.stmt list =
+    if not (on HsLanguage.PatternGuards) then let val s = mark () val e = opExp () in [mkS s (A.SExp e)] end
+    else
+      let
+        fun more acc =
+          case !cur of
+            T.COMMA => (advance (); more (guardQual () :: acc))
+          | _ => List.rev acc
+      in
+        more [guardQual ()]
+      end
+
+  and guardQual () : A.stmt = stmtWith opExp
 
   and maybeWhere () =
     case !cur of
@@ -1424,12 +1461,55 @@ struct
 
   (* ---- declarations of the top level ---- *)
 
+  (* a kind (KindSignatures): `*` under StarIsType, `k1 -> k2`, to the
+     right, and a kind in parentheses; no kind variable (PolyKinds) and no
+     `Type`, which neither library has *)
+  fun kind () : A.kind =
+    let
+      val s = mark ()
+      val k = katom ()
+    in
+      case !cur of
+        T.RARROW => (advance (); let val r = kind () in A.K (ann s, A.KFun (k, r)) end)
+      | _ => k
+    end
+
+  and katom () : A.kind =
+    let val s = mark ()
+    in
+      case !cur of
+        T.VARSYM "*" =>
+          if on HsLanguage.StarIsType then (advance (); A.K (ann s, A.KStar))
+          else fail ("`*` in a kind, with StarIsType off: `*` is then an operator, and the kind of types has no "
+                     ^ "other name here (no module has Data.Kind's `Type`)")
+      | T.LPAREN =>
+          (advance ();
+           let val k = kind ()
+           in expect (T.RPAREN, "after a kind in parentheses"); A.K (ann s, A.KParen k) end)
+      | _ => expected ("a kind, `*` or `k1 -> k2`", "")
+    end
+
+  (* `(a :: k)`, a type variable a declaration's head binds at the kind `k`
+     (KindSignatures) *)
+  fun kinded ctx : A.binder =
+    let
+      val s = mark ()
+      val () = advance ()
+      val v = varid ctx
+      val () = expect (T.DCOLON, "after the type variable of a kind signature")
+      val k = kind ()
+      val () = expect (T.RPAREN, "after a kind signature")
+    in
+      A.Kinded (ann s, v, k)
+    end
+
   fun simpletype ctx =
     let
       val c = conid ctx
       fun tvs acc =
         case !cur of
-          T.VARID v => let val m = mark () in advance (); tvs (mkName m (q0 v) :: acc) end
+          T.VARID v => let val m = mark () in advance (); tvs (A.Bare (mkName m (q0 v)) :: acc) end
+        | T.LPAREN => if on HsLanguage.KindSignatures then tvs (kinded ctx :: acc) else List.rev acc
         | _ => List.rev acc
     in
       (c, tvs [])
@@ -1638,7 +1718,7 @@ struct
       fun distinct [] = true
         | distinct (n :: ns) = not (List.exists (fn m => m = n) ns) andalso distinct ns
       val () = if length names = length vs andalso distinct names then () else notOurs ()
-      val sigma = ListPair.zip (names, vs)
+      val sigma = ListPair.zip (names, List.map A.binderName vs)
       fun conName (A.Name (_, {name, ...})) = name
       fun go c (A.T (a, x)) =
         A.T (a,
@@ -1858,7 +1938,7 @@ struct
           (advance ();
            let
              val (c, vs) = simpletype "in a type synonym declaration"
-             val () = expect (T.EQUALS, "in a type synonym declaration")
+             val () = expectOr (T.EQUALS, "in a type synonym declaration", kindSigned)
              val t = ty ()
            in
              mkD s (A.DType (c, vs, t))
@@ -1879,12 +1959,17 @@ struct
                           orelse t = T.DERIVING
              fun wants T.WHERE = SOME (HsLanguage.One "GADTSyntax")
                | wants t = if ends t andalso lacking HsLanguage.EmptyDataDecls then SOME (HsLanguage.One "EmptyDataDecls")
-                           else NONE
+                           else kindSigned t
              val cs =
                if !cur = T.WHERE andalso on HsLanguage.GADTSyntax then
                  case gadtDecl (c, vs) of
                    [] => failFrom (s, "a `data` declaration in GADT syntax with no constructors")
                  | cs => cs
+               (* EmptyDataDecls (Haskell 2010's 4.2.1, `data [context =>]
+                  simpletype [= constrs] [deriving]`): a type with no
+                  constructors where the declaration ends or `deriving`
+                  follows *)
+               else if on HsLanguage.EmptyDataDecls andalso ends (!cur) then []
                else (expectOr (T.EQUALS, "in a `data` declaration", wants); more [constr ()])
              val d = deriving ()
            in
@@ -1901,7 +1986,7 @@ struct
                    [k] => k
                  | _ => failFrom (s, "a `newtype` in GADT syntax with other than one constructor")
                else (expectOr (T.EQUALS, "in a `newtype` declaration",
-                               fn T.WHERE => SOME (HsLanguage.One "GADTSyntax") | _ => NONE);
+                               fn T.WHERE => SOME (HsLanguage.One "GADTSyntax") | t => kindSigned t);
                      constr ())
              val () =
                case k of
@@ -1919,7 +2004,11 @@ struct
                contextThen true (fn () =>
                  let
                    val c = conid "in a class declaration"
-                   val v = varid "after the name of a class"
+                   (* KindSignatures: a variable of the head `(a :: k)` *)
+                   fun binder ctx = if !cur = T.LPAREN then kinded ctx else A.Bare (varid ctx)
+                   val v = if !cur = T.LPAREN andalso on HsLanguage.KindSignatures then kinded "after the name of a class"
+                           else if !cur = T.LPAREN then expectedOr ("a variable", "after the name of a class", kindSigned)
+                           else A.Bare (varid "after the name of a class")
                    (* MultiParamTypeClasses: the class's further variables;
                       without it, a module of Haskell 2010 told so (one of 98
                       reads to the end of its module as before, its refusal
@@ -1927,12 +2016,14 @@ struct
                    val multi = HsLanguage.One "MultiParamTypeClasses"
                    fun more acc =
                      case !cur of
-                       T.VARID _ =>
-                         if on HsLanguage.MultiParamTypeClasses then more (varid "" :: acc)
-                         else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
-                           fail (hinted ("a class of several parameters, which MultiParamTypeClasses allows", multi))
-                         else (leave multi; List.rev acc)
+                       T.VARID _ => further acc
+                     | T.LPAREN => if on HsLanguage.KindSignatures then further acc else List.rev acc
                      | _ => List.rev acc
+                   and further acc =
+                     if on HsLanguage.MultiParamTypeClasses then more (binder "" :: acc)
+                     else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+                       fail (hinted ("a class of several parameters, which MultiParamTypeClasses allows", multi))
+                     else (leave multi; List.rev acc)
                    val vs = more [v]
                    (* FunctionalDependencies: `| a b -> c, c -> a`, each
                       side's variables any number, as GHC reads them;
@@ -2012,6 +2103,31 @@ struct
            case !cur of
              T.RPAREN => (advance (); mkD s (A.DDefault []))
            | _ => mkD s (A.DDefault (commaList (ty, T.RPAREN, "in a default declaration"))))
+      | T.FOREIGN =>
+          (* Haskell 2010's 8.4: `foreign import callconv [safety] impent var
+             :: ftype` and `foreign export callconv expent var :: ftype`, an
+             entity a string; `safe` and `unsafe` are a safety where a
+             variable follows, and the variable where `::` does *)
+          (advance ();
+           let
+             val export =
+               case !cur of
+                 T.IMPORT => (advance (); false)
+               | T.VARID "export" => (advance (); true)
+               | _ => expected ("`import` or `export`", "after `foreign`")
+             val cc = varid "for the calling convention of a foreign declaration"
+             val safety =
+               case (export, !cur, L.peek 0) of
+                 (false, T.VARID "safe", t) => if t = T.DCOLON then NONE else SOME (varid "")
+               | (false, T.VARID "unsafe", t) => if t = T.DCOLON then NONE else SOME (varid "")
+               | _ => NONE
+             val entity = case !cur of T.STRING _ => SOME (literal "") | _ => NONE
+             val v = var "in a foreign declaration"
+             val () = expect (T.DCOLON, "in a foreign declaration")
+             val t = ty ()
+           in
+             mkD s (A.DForeign {export = export, callconv = cc, safety = safety, entity = entity, var = v, ty = t})
+           end)
       | _ => decl ()
     end
 
@@ -2130,7 +2246,8 @@ struct
     startsDecl t orelse
     (case t of
        T.IMPORT => true | T.TYPE => true | T.DATA => true | T.NEWTYPE => true
-     | T.CLASS => true | T.INSTANCE => true | T.DEFAULT => true | T.DERIVING => on HsLanguage.StandaloneDeriving
+     | T.CLASS => true | T.INSTANCE => true | T.DEFAULT => true | T.FOREIGN => true
+     | T.DERIVING => on HsLanguage.StandaloneDeriving
      | _ => false)
 
   fun body () : A.import list * A.decl list =

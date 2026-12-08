@@ -86,4 +86,43 @@ struct
     Cpp.run {source = {file = file, text = text}, predefined = predefined, reader = reader, resolve = resolve,
              call = fn (name, _) => if String.isPrefix "MIN_VERSION_" name then SOME 0 else NONE,
              width = 64, maxDepth = 32, maxExpansions = 100000}
+
+  (* where line `line` of `s` starts, from 1 (`size s` past its last) *)
+  fun lineStart (s, line) =
+    let fun go (i, l) = if l >= line orelse i >= size s then i
+                        else go (i + 1, if String.sub (s, i) = #"\n" then l + 1 else l)
+    in go (0, 1) end
+
+  fun program {file, bytes, root} =
+    let
+      val source = if HsLiterate.isLiterate file then HsLiterate.unlitWith HsLiterate.Kept (file, bytes) else bytes
+      fun place ({file = f, line, column} : Cpp.location) =
+        if f = file then (Int.min (lineStart (source, line) + column - 1, size source), "")
+        else (0, ", in " ^ f ^ ":" ^ Int.toString line ^ ":" ^ Int.toString column ^ ", a file the module includes")
+      val {text, lines, warnings, ...} =
+        run {file = file, text = source, predefined = [], resolve = Cpp.confined root}
+        handle Cpp.Error (loc, msg) =>
+          let val (at, where') = place loc
+          in raise HsSource.Error ({file = file, start = at, stop = at}, msg ^ where') end
+      (* each line's number in the file: an included line the line before's *)
+      val numbers =
+        let
+          val n = Vector.length lines
+          val out = Array.array (n, 1)
+          fun go (k, prev) =
+            if k >= n then ()
+            else
+              let val {file = f, line, ...} = Vector.sub (lines, k)
+                  val v = if f = file then line else prev
+              in Array.update (out, k, v); go (k + 1, v) end
+        in go (0, 1); Array.vector out end
+      (* a #warning at its line of the text *)
+      fun warning (loc as {file = f, line, ...} : Cpp.location, msg) =
+        let
+          val k = getOpt (Option.map #1 (Vector.findi (fn (_, l) => l = loc) lines), 0)
+          val also = if f = file then "" else ", in " ^ f ^ ":" ^ Int.toString line
+        in {at = lineStart (text, k + 1), msg = "#warning " ^ msg ^ also} end
+    in
+      {text = HsSource.preprocessed {file = file, bytes = text, lines = numbers}, warnings = List.map warning warnings}
+    end
 end

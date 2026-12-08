@@ -10,6 +10,8 @@
 - `Guard` (con): [HS_AST](../sig/HS_AST.md#con-guard)
 - `guard` (type): [HS_AST](../sig/HS_AST.md#type-guard)
 - `Guarded` (con): [HS_AST](../sig/HS_AST.md#con-guarded)
+- `guarded` (val): [HS_MATCH](../sig/HS_MATCH.md#val-guarded)
+- `guardTests` (val): [HS_MATCH](../sig/HS_MATCH.md#val-guardtests)
 
 ---
 

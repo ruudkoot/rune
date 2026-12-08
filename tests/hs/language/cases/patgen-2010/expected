@@ -1,0 +1,2 @@
+Main.hs:6:2: error: `p`: its signature, `a -> a`, is more general than the type its pattern binding gives it, `Bool -> Bool` (4.4.1)
+status 1

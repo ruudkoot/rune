@@ -3,8 +3,12 @@
    hand-derived expectations: Haskell's strings, characters, primes,
    comments and gaps read as Haskell reads them; E5's probe P13b (a pragma
    under #if 0 is gone after CPP); the conditions rhc decides, no
-   __GLASGOW_HASKELL__ and MIN_VERSION_p false; and the kinds of directive
-   E3's sixteen samples of the corpora use. Run from the top of the tree. *)
+   __GLASGOW_HASKELL__ and MIN_VERSION_p false; the kinds of directive
+   E3's sixteen samples of the corpora use; a literate file unlit as GHC's
+   unlit for CPP (C10: nofib's ray and knights); and a module's text after
+   CPP as rhc reads it (HsCpp.program), its lines where the file has them,
+   its #warning, its errors, an #include out of the root refused. Run from
+   the top of the tree. *)
 structure HsCppTests =
 struct
   val checks = ref 0
@@ -73,6 +77,50 @@ struct
   val () = check ("the lines' count", Vector.length (#lines (run p13b)) = 7)
   val () = check ("an error's place", (ignore (run "x\n#if\n#endif\n"); false)
                                      handle Cpp.Error ({file, line, ...}, _) => file = "M.hs" andalso line = 2)
+
+  (* ---- C10: a literate file unlit as GHC's unlit, for CPP (HsLiterate.Kept) ---- *)
+  fun kept t = HsLiterate.unlitWith HsLiterate.Kept ("M.lhs", t)
+  fun spaces n = CharVector.tabulate (n, fn _ => #" ")
+  fun refused f = (ignore (f ()); false) handle HsSource.Error _ => true
+  (* nofib's parallel/ray: #if lines against program lines *)
+  val ray = lines ["> f = x", "#ifdef A", ">   where x = 1", "#else", ">   where x = 2", "#endif"]
+  val () = check ("ray's #if against program lines, kept",
+                  kept ray = lines ["  f = x", "#ifdef A", "    where x = 1", "#else", "    where x = 2", "#endif"])
+  val () = check ("ray's #if against program lines, which the Report's unlit refuses",
+                  refused (fn () => HsLiterate.unlit ("M.lhs", ray)))
+  (* nofib's spectral/knights: a #define in commentary *)
+  val knights = lines ["text", "", "#define fail ioError", "", "> g = fail"]
+  val () = check ("a #define in commentary, kept", kept knights = lines [spaces 4, "", "#define fail ioError", "", "  g = fail"])
+  val () = check ("#! blanked on any line", kept (lines ["#!/bin/x", "> a = 1", "", "#! b"]) = lines [spaces 8, "  a = 1", "", spaces 4])
+  val () = check ("a code block's # lines as they stand",
+                  kept (lines ["\\begin{code}", "#if 1", "a = 1", "#endif", "\\end{code}"])
+                  = lines [spaces 12, "#if 1", "a = 1", "#endif", spaces 10])
+  val () = check ("a # after the line's start is commentary", kept (lines [" #if 1", "", "> a"]) = lines [spaces 6, "", "  a"])
+  val () = check ("the file's length", size (kept ray) = size ray andalso size (kept knights) = size knights)
+  val () = check ("a line of commentary next to a program line, refused still",
+                  refused (fn () => kept (lines ["> a = 1", "text"])))
+  val () = check ("Blanked is unlit", HsLiterate.unlitWith HsLiterate.Blanked ("M.lhs", knights) = HsLiterate.unlit ("M.lhs", knights))
+
+  (* ---- HsCpp.program: a module's text after CPP ---- *)
+  fun program (file, t) = HsCpp.program {file = file, bytes = t, root = "."}
+  fun startOf (s, k) = let fun go (i, l) = if l >= k then i else go (i + 1, if String.sub (s, i) = #"\n" then l + 1 else l)
+                       in go (0, 1) end
+  val lit = program ("M.lhs", lines ["> {-# LANGUAGE CPP #-}", "#define N 3", "> x = N", "#warning look"])
+  val litText = HsSource.bytes (#text lit)
+  val () = check ("a literate module's text: unlit as GHC's, then CPP",
+                  litText = lines ["  {-# LANGUAGE CPP #-}", "", "  x = 3", ""])
+  val () = check ("a #warning at its line", #warnings lit = [{at = startOf (litText, 4), msg = "#warning look"}])
+  val () = check ("a position where the file has it", HsSource.position (#text lit, startOf (litText, 3) + 6) = {line = 3, column = 7})
+  val moved = program ("M.hs", lines ["a", "#line 10 \"M.hs\"", "b", "#line 7 \"Other.hs\"", "c"])
+  val () = check ("#line's lines said where it says",
+                  List.map (fn k => #line (HsSource.position (#text moved, startOf (HsSource.bytes (#text moved), k)))) [1, 3, 5]
+                  = [1, 10, 11])
+  fun errorAt (file, t) = (ignore (program (file, t)); NONE) handle HsSource.Error ({start, ...}, msg) => SOME (start, msg)
+  val () = check ("a CPP error at its place in the file", Option.map #1 (errorAt ("M.hs", "x\n#if\n#endif\n")) = SOME 2)
+  val () = check ("an absolute #include refused", Option.map #1 (errorAt ("M.hs", "x\n#include \"/etc/hostname\"\n")) = SOME 2)
+  val () = check ("an #include outside the root refused", Option.map #1 (errorAt ("M.hs", "#include \"../M.h\"\n")) = SOME 0)
+  val () = check ("an #include <...> refused", isSome (errorAt ("M.hs", "#include <stdio.h>\n")))
+  val () = check ("a literate file that does not unlit", isSome (errorAt ("M.lhs", lines ["> a = 1", "text"])))
 
   val () = print ("PASS HsCpp: " ^ Int.toString (!checks) ^ " checks\n")
 end

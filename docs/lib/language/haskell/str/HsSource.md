@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_SOURCE`](../sig/HS_SOURCE.md) |
 | Status | required |
-| Members | 10 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/language/haskell/source.sml](../../../../../lib/language/haskell/source.sml) |
 
@@ -31,6 +31,7 @@ What each means is on [`HS_SOURCE`](../sig/HS_SOURCE.md); the types are this str
 | val | [`message`](../sig/HS_SOURCE.md#val-message) | `text * span * string -> string` |
 | val | [`noSpan`](../sig/HS_SOURCE.md#val-nospan) | `span` |
 | val | [`position`](../sig/HS_SOURCE.md#val-position) | `text * int -> {column : int, line : int}` |
+| val | [`preprocessed`](../sig/HS_SOURCE.md#val-preprocessed) | `{bytes : string, file : string, lines : int vector} -> text` |
 | val | [`text`](../sig/HS_SOURCE.md#val-text) | `{bytes : string, file : string} -> text` |
 
 ---

@@ -1557,9 +1557,25 @@ struct
               val () = wh w
               val r = newMeta ()
             in
-              List.app (fn A.Guard ({span = gsp, ...}, g, e) =>
-                          (unifyAt (gsp, "a guard") (exp g, bool ()) handle Fail e => err e;
-                           unifyAt (gsp, "a guarded expression") (r, exp e) handle Fail e => err e))
+              (* a guard's qualifiers, each in the scope of those before it
+                 (2010's 3.13), and its expression in the scope of all: a
+                 boolean, of Bool, Haskell 98's only guard; `p <- e`, `p` of
+                 `e`'s type; `let`, as a comprehension's *)
+              List.app (fn A.Guard ({span = gsp, ...}, qs, e) =>
+                          let
+                            val inner = !locals
+                          in
+                            List.app (fn A.S ({span = ssp, ...}, q) =>
+                                        case q of
+                                          A.SExp g => (unifyAt (gsp, "a guard") (exp g, bool ()) handle Fail e => err e)
+                                        | A.SBind (p, g) =>
+                                            (let val tg = exp g in unifyAt (ssp, "a pattern guard") (tg, pat binderOf p) end
+                                             handle Fail e => err e)
+                                        | A.SLet ds => bindings (ds, false))
+                              qs;
+                            unifyAt (gsp, "a guarded expression") (r, exp e) handle Fail e => err e;
+                            locals := inner
+                          end)
                 gs;
               r
             end
@@ -1660,7 +1676,7 @@ struct
           and rh (A.Rhs (_, x)) =
             case x of
               A.Plain (x, w) => (e x; Option.app (List.app d) w)
-            | A.Guarded (gs, w) => (List.app (fn A.Guard (_, g, x) => (e g; e x)) gs; Option.app (List.app d) w)
+            | A.Guarded (gs, w) => (List.app (fn A.Guard (_, qs, x) => (List.app st qs; e x)) gs; Option.app (List.app d) w)
           and d (A.D (_, x)) = case x of A.DFun (_, r) => rh r | A.DPat (_, r) => rh r | _ => ()
         in
           (case b of FunB {clauses, ...} => List.app (fn (_, r) => rh r) clauses | PatB {rhs = r, ...} => rh r);
@@ -1668,8 +1684,10 @@ struct
         end
       val keys = List.map bkey bs
       (* under RelaxedPolyRec (2010's 4.5.1), by the language of the
-         binding's module, a use of an explicitly typed binding makes no
-         dependency *)
+         binding's module, a use of a variable with a signature makes no
+         dependency: an explicitly typed binding's, or a variable of a
+         pattern binding that is not simple (the haskell2010 roadmap's
+         D16, (i)) *)
       fun relaxed b = HsLanguage.has (languageOf (bhome b), HsLanguage.RelaxedPolyRec)
       fun deps k =
         case M.find (byKey, k) of
@@ -1677,7 +1695,7 @@ struct
             let val r = relaxed b
             in
               List.mapPartial (fn v => case M.find (byKey, v) of
-                                         SOME b' => if r andalso explicit b' then NONE else SOME (bkey b')
+                                         SOME b' => if r andalso M.member (sigs, v) then NONE else SOME (bkey b')
                                        | NONE => NONE)
                 (freeVars b)
             end
@@ -1710,13 +1728,27 @@ struct
          context *)
       val () = List.app (fn group => restrictedGroup (List.mapPartial (fn k => M.find (byKey, k)) group, explicit, sigs)) sccs
       fun bindVar (k, b) = if top then unitValues := M.insert (!unitValues, k, b) else locals := M.insert (!locals, k, b)
+      (* the signatures in scope before the groups: an explicitly typed
+         binding's, and, where a binding is relaxed, a signed variable's of
+         a pattern binding that is not simple, whose use there made no
+         dependency, so that its group may be typed before the variable's
+         own, which then holds the binding to the signature
+         (`implicitGroup`, `patternSignature`) *)
+      val anyRelaxed = List.exists relaxed bs
       val () =
-        List.app (fn b => if explicit b then
-                            List.app (fn k => case M.find (sigs, k) of SOME (s, _, _) => bindVar (k, Poly s) | NONE => ()) (bkeys b)
-                          else ())
+        List.app (fn b => List.app (fn k => case M.find (sigs, k) of
+                                              SOME (s, _, _) => if explicit b orelse anyRelaxed then bindVar (k, Poly s) else ()
+                                            | NONE => ())
+                            (bkeys b))
           bs
-      (* R21(c): a declaration group is made by binding alone (4.5.1), a
-         signature cutting nothing, and its implicitly typed bindings are
+      (* such a variable keeps its signature in its own group too, where
+         every binding of the group is relaxed, since then no use of it
+         makes a dependency, its own binding's included; in a group with a
+         binding of Haskell 98 it is monomorphic (R21(c)) *)
+      fun assumedIn group = if List.all relaxed group then fn k => M.member (sigs, k) else fn _ => false
+      (* R21(c): a declaration group is made by binding alone (98's
+         4.5.1), a signature cutting nothing but under RelaxedPolyRec
+         (`deps`), and its implicitly typed bindings are
          typed as one, each monomorphic in the group (4.4.1; Typing Haskell
          in Haskell's conformant form, 11.6.3), not split again by their
          dependencies on one another *)
@@ -1725,7 +1757,9 @@ struct
         List.filter (not o null)
           (List.map (List.filter (fn k => List.exists (fn w => w = k) implicitKeys)) sccs)
     in
-      List.app (fn g => implicitGroup (List.map (fn k => valOf (M.find (byKey, k))) g, bindVar, sigOf)) groups;
+      List.app (fn g => let val group = List.map (fn k => valOf (M.find (byKey, k))) g
+                        in implicitGroup (group, bindVar, sigOf, assumedIn group) end)
+        groups;
       List.app (fn b => if explicit b then explicitBinding (b, valOf (M.find (sigs, bkey b))) else ()) bs
     end
 
@@ -1858,8 +1892,11 @@ struct
     end
 
   (* An implicitly typed group: inferred, then generalised, its
-     constrained variables left open where Rule 1 restricts it. *)
-  and implicitGroup (bs : binding list, bindVar, sigOf : string -> (T.scheme * string list * HsSource.span) option) =
+     constrained variables left open where Rule 1 restricts it. A signed
+     variable `assumed` says of keeps the signature it has in scope, its
+     uses in the group not monomorphic (`groupsOf`). *)
+  and implicitGroup (bs : binding list, bindVar, sigOf : string -> (T.scheme * string list * HsSource.span) option,
+                     assumed : string -> bool) =
     let
       val errorsBefore = length (!errors)
       val outerBinding = !curBinding
@@ -1873,7 +1910,7 @@ struct
           (List.map (fn b => case b of
                                FunB {name, ...} => [(name, newMeta (), ref [])]
                              | PatB {vars, ...} => List.map (fn v => (v, newMeta (), ref [])) vars) bs)
-      val () = List.app (fn (n, t, uses) => bindVar (nameKey n, Rec (t, uses))) binders
+      val () = List.app (fn (n, t, uses) => if assumed (nameKey n) then () else bindVar (nameKey n, Rec (t, uses))) binders
       fun typeOf n = case List.find (fn (m, _, _) => nameKey m = nameKey n) binders of SOME (_, t, _) => t | NONE => newMeta ()
       val () =
         List.app
@@ -2043,9 +2080,9 @@ struct
      where the group unified the variable with one (`implicitGroup`), so
      the two are then one up to renaming. The match makes no variable, so
      that what follows is numbered as before. A signature with a context
-     is R19's refusal (`groupsOf`), not this. 98's groups call it from
-     `implicitGroup`; 2010's, which cut the edge to `v` (D16's (i)), are
-     to call it too *)
+     is R19's refusal (`groupsOf`), not this. `implicitGroup` calls it in
+     both modes; under RelaxedPolyRec, which cuts the edge to `v` (D16's
+     (i)), the groups that use `v` have its signature *)
   and patternSignature (v : A.name, (s : T.scheme, names : string list, _ : HsSource.span), inferred : T.scheme) : unit =
     let
       (* `inferred`'s variables to the parts of `s` they stand for *)
@@ -2161,9 +2198,9 @@ struct
         | fieldsOnce _ = ()
     in
       case x of
-        A.DData (_, c, vs, cs, _) => (params (c, vs); List.app fieldsOnce cs)
-      | A.DNewtype (_, c, vs, k, _) => (params (c, vs); fieldsOnce k)
-      | A.DType (c, vs, _) => params (c, vs)
+        A.DData (_, c, vs, cs, _) => (params (c, List.map A.binderName vs); List.app fieldsOnce cs)
+      | A.DNewtype (_, c, vs, k, _) => (params (c, List.map A.binderName vs); fieldsOnce k)
+      | A.DType (c, vs, _) => params (c, List.map A.binderName vs)
       | _ => ()
     end
 
@@ -2193,8 +2230,8 @@ struct
     let
       val (cx, c, vs, cs) =
         case x of
-          A.DData (cx, c, vs, cs, _) => (cx, c, vs, cs)
-        | A.DNewtype (cx, c, vs, k, _) => (cx, c, vs, [k])
+          A.DData (cx, c, vs, cs, _) => (cx, c, List.map A.binderName vs, cs)
+        | A.DNewtype (cx, c, vs, k, _) => (cx, c, List.map A.binderName vs, [k])
         | _ => raise Fail (span, "")
       val names = typeVarNames vs
       val tycon = K.keyOf c
@@ -2279,8 +2316,9 @@ struct
     | t' => [t']
 
   (* a class: its superclasses and methods *)
-  fun classDecl (h, A.D ({span, ...}, A.DClass (cx, c, (vs, fds), body)), kinds) =
+  fun classDecl (h, A.D ({span, ...}, A.DClass (cx, c, (bs, fds), body)), kinds) =
         let
+          val vs = List.map A.binderName bs
           val key = K.keyOf c
           val vnames = List.map (fn A.Name (_, {name, ...}) => name) vs
           val n = length vnames
@@ -2772,8 +2810,8 @@ struct
      parameters, constructors and deriving clauses *)
   fun dataParts x =
     case x of
-      A.DData (cx, c, vs, cs, ds) => SOME ((cx, c, vs, cs), ds)
-    | A.DNewtype (cx, c, vs, k, ds) => SOME ((cx, c, vs, [k]), ds)
+      A.DData (cx, c, vs, cs, ds) => SOME ((cx, c, List.map A.binderName vs, cs), ds)
+    | A.DNewtype (cx, c, vs, k, ds) => SOME ((cx, c, List.map A.binderName vs, [k]), ds)
     | _ => NONE
 
   (* how a class is derived (DerivingStrategies): by the scheme, chapter
@@ -2942,10 +2980,12 @@ struct
     in
       if HsLanguage.has (languageOf h, HsLanguage.DeriveFunctor) andalso SOME cls = prelude ("t", "Functor") then stockFunctor ()
       (* EmptyDataDeriving: a deriving clause derives for a type of no
-         constructor under it; a deriving declaration, always *)
+         constructor under it, where Haskell 2010's chapter 11, condition 6
+         derives no class for one; a deriving declaration, always *)
       else if null cs andalso not (isSome written) andalso not (HsLanguage.has (languageOf h, HsLanguage.EmptyDataDeriving)) then
         (err (nameSpan cn, hinted (h, "`" ^ nameText cn ^ "` cannot be derived for `" ^ nameText c ^ "`, a type of no " ^
-                                      "constructor, but under EmptyDataDeriving", HsLanguage.One "EmptyDataDeriving")); NONE)
+                                      "constructor, but under EmptyDataDeriving (Haskell 2010's chapter 11, condition 6)",
+                                   HsLanguage.One "EmptyDataDeriving")); NONE)
       else if (cls = preludeClass "Enum") andalso not enumeration then
         (err (nameSpan cn, "`Enum` is derived only for an enumeration, a type whose constructors take no field (10.2)"); NONE)
       else if (cls = preludeClass "Bounded" orelse cls = preludeClass "Ix") andalso not enumeration andalso length cs <> 1 then
@@ -3195,8 +3235,9 @@ struct
     | instanceBodies _ = ()
 
   (* the default methods of a class *)
-  fun classBodies (h, A.D ({span, ...}, A.DClass (_, c, (vs, _), body))) =
+  fun classBodies (h, A.D ({span, ...}, A.DClass (_, c, (bs, _), body))) =
         let
+          val vs = List.map A.binderName bs
           val cls = K.keyOf c
           val vnames = List.map (fn A.Name (_, {name, ...}) => name) vs
           val p = fresh "d"

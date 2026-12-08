@@ -27,6 +27,7 @@
 - `apply` (val): [CORE](../sig/CORE.md#val-apply), [HS_TYPES](../sig/HS_TYPES.md#val-apply)
 - `applyType` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-applytype)
 - `arg` (type): [CORE](../sig/CORE.md#type-arg)
+- `arm` (type): [HS_MATCH](../sig/HS_MATCH.md#type-arm)
 - `Arrow` (con): [CORE](../sig/CORE.md#con-arrow)
 - `arrowCon` (val): [HS_TYPES](../sig/HS_TYPES.md#val-arrowcon)
 - `AT` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-at)

@@ -61,6 +61,7 @@
 - `StandaloneDeriving` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-standalonederiving)
 - `Standard` (con): [HS_USAGE](../sig/HS_USAGE.md#con-standard)
 - `Star` (con): [CORE](../sig/CORE.md#con-star)
+- `StarIsType` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-staristype)
 - `start` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-start), [HS_LAYOUT](../sig/HS_LAYOUT.md#val-start)
 - `step` (type): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#type-step)
 - `Steps` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-steps)

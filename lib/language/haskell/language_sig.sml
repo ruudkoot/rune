@@ -37,18 +37,19 @@ sig
 
      Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
      Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-     TraditionalRecordSyntax) in both, so that only their `No` forms change
-     a module; the setting of a cycle, its one `default`, is rhc's own
-     option, set from the command line alone (the roadmap's D8), and a
-     cycle's modules agree on it. The extensions (the roadmap's M19, M21,
-     M22 and M23) are off unless a module asks for them; turning on
-     MultiParamTypeClasses turns on ConstrainedClassMethods,
-     FunctionalDependencies MultiParamTypeClasses and so
-     ConstrainedClassMethods, and FlexibleInstances TypeSynonymInstances, as
-     GHC's implications do. *)
+     TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
+     both, so that only their `No` forms change a module; the setting of a
+     cycle, its one `default`, is rhc's own option, set from the command
+     line alone (the roadmap's D8), and a cycle's modules agree on it. The
+     extensions (the roadmap's M19, M21, M22 and M23) are off unless a
+     module asks for them; turning on MultiParamTypeClasses turns on
+     ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
+     and so ConstrainedClassMethods, and FlexibleInstances
+     TypeSynonymInstances, as GHC's implications do. *)
   datatype feature =
       BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
     | ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
+    | Cpp                        (* the C preprocessor's directives, read before the module is lexed (M20; HsCpp) *)
     | CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
     | DatatypeContexts           (* a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one *)
     | DeriveAnyClass             (* `deriving` of a class chapter 11 does not name, as an instance of no method *)
@@ -64,6 +65,7 @@ sig
     | GADTSyntax                 (* `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
     | ImportQualifiedPost        (* `import M qualified`, the import `import qualified M` is *)
+    | KindSignatures             (* `(a :: k)` binding a declaration's type variable at the kind `k` *)
     | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
@@ -75,6 +77,7 @@ sig
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
     | ShebangLine                (* a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not *)
     | StandaloneDeriving         (* `deriving instance cx => C t`, a derived instance apart from its type *)
+    | StarIsType                 (* `*` in a kind is the kind of types; its No form refuses it, there being no `Type` *)
     | TraditionalRecordSyntax    (* records' syntax (2010's 3.15, 4.2.1); its No form refuses it *)
     | TupleSections              (* `(, e)` and `(e1, , e3)`, a tuple with components missing as a function *)
     | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_AST`](../sig/HS_AST.md) |
 | Status | required |
-| Members | 47 |
+| Members | 52 |
 | Tests | not listed |
 | Source | [lib/language/haskell/ast.sml](../../../../../lib/language/haskell/ast.sml) |
 
@@ -24,10 +24,11 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | --- | --- | --- |
 | datatype | [`alt`](../sig/HS_AST.md#type-alt) | `Alt` |
 | type | [`ann`](../sig/HS_AST.md#type-ann) | `{span : {file : string, start : int, stop : int}, toks : tok list}` |
+| datatype | [`binder`](../sig/HS_AST.md#type-binder) | `Bare` &#124; `Kinded` |
 | datatype | [`constr`](../sig/HS_AST.md#type-constr) | `C` |
 | datatype | [`constr_`](../sig/HS_AST.md#type-constr_) | `CPlain` &#124; `CInfix` &#124; `CRec` |
 | datatype | [`decl`](../sig/HS_AST.md#type-decl) | `D` |
-| datatype | [`decl_`](../sig/HS_AST.md#type-decl_) | `DSig` &#124; `DFixity` &#124; `DFun` &#124; `DPat` &#124; `DType` &#124; `DData` &#124; `DNewtype` &#124; `DClass` &#124; `DInstance` &#124; `DDefault` &#124; `DDeriving` |
+| datatype | [`decl_`](../sig/HS_AST.md#type-decl_) | `DSig` &#124; `DFixity` &#124; `DFun` &#124; `DPat` &#124; `DType` &#124; `DData` &#124; `DNewtype` &#124; `DClass` &#124; `DInstance` &#124; `DDefault` &#124; `DForeign` &#124; `DDeriving` |
 | datatype | [`deriv`](../sig/HS_AST.md#type-deriv) | `Deriv` |
 | datatype | [`entity`](../sig/HS_AST.md#type-entity) | `Ent` |
 | datatype | [`entity_`](../sig/HS_AST.md#type-entity_) | `EntVar` &#124; `EntType` &#124; `EntModule` |
@@ -41,6 +42,8 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`funlhs_`](../sig/HS_AST.md#type-funlhs_) | `FPrefix` &#124; `FInfix` &#124; `FParen` |
 | datatype | [`guard`](../sig/HS_AST.md#type-guard) | `Guard` |
 | datatype | [`import`](../sig/HS_AST.md#type-import) | `Import` |
+| datatype | [`kind`](../sig/HS_AST.md#type-kind) | `K` |
+| datatype | [`kind_`](../sig/HS_AST.md#type-kind_) | `KStar` &#124; `KFun` &#124; `KParen` |
 | datatype | [`lit`](../sig/HS_AST.md#type-lit) | `Lit` |
 | datatype | [`lit_`](../sig/HS_AST.md#type-lit_) | `LInt` &#124; `LFloat` &#124; `LChar` &#124; `LString` |
 | datatype | [`module`](../sig/HS_AST.md#type-module) | `Module` |
@@ -60,6 +63,8 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | type | [`tok`](../sig/HS_AST.md#type-tok) | `{start : int, stop : int, trivia : {kind : HsToken.trivia, start : int, stop : int} list}` |
 | datatype | [`ty`](../sig/HS_AST.md#type-ty) | `T` |
 | datatype | [`ty_`](../sig/HS_AST.md#type-ty_) | `TVar` &#124; `TCon` &#124; `TApp` &#124; `TFun` &#124; `TList` &#124; `TTuple` &#124; `TParen` |
+| val | [`binderKind`](../sig/HS_AST.md#val-binderkind) | `binder -> kind option` |
+| val | [`binderName`](../sig/HS_AST.md#val-bindername) | `binder -> name` |
 | val | [`isSpecial`](../sig/HS_AST.md#val-isspecial) | `qname -> bool` |
 | val | [`isSymbolic`](../sig/HS_AST.md#val-issymbolic) | `qname -> bool` |
 | val | [`nameText`](../sig/HS_AST.md#val-nametext) | `qname -> string` |

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 47 of 47 entries documented |
+| Documentation | 52 of 52 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/ast\_sig.sml](../../../../../lib/language/haskell/ast_sig.sml) |
 
@@ -67,6 +67,14 @@ sig
     | <a href="#con-tlist">TList</a> of ty
     | <a href="#con-ttuple">TTuple</a> of ty list
     | <a href="#con-tparen">TParen</a> of ty
+  datatype <a href="#type-kind">kind</a> = <a href="#con-k">K</a> of ann * kind_
+  and <a href="#type-kind_">kind_</a> =
+      <a href="#con-kstar">KStar</a>
+    | <a href="#con-kfun">KFun</a> of kind * kind
+    | <a href="#con-kparen">KParen</a> of kind
+  datatype <a href="#type-binder">binder</a> =
+      <a href="#con-bare">Bare</a> of name
+    | <a href="#con-kinded">Kinded</a> of ann * name * kind
   datatype <a href="#type-pat">pat</a> = <a href="#con-p">P</a> of ann * pat_
   and <a href="#type-pat_">pat_</a> =
       <a href="#con-pvar">PVar</a> of name
@@ -124,7 +132,7 @@ sig
   and <a href="#type-rhs_">rhs_</a> =
       <a href="#con-plain">Plain</a> of exp * decl list option
     | <a href="#con-guarded">Guarded</a> of guard list * decl list option
-  and <a href="#type-guard">guard</a> = <a href="#con-guard">Guard</a> of ann * exp * exp
+  and <a href="#type-guard">guard</a> = <a href="#con-guard">Guard</a> of ann * stmt list * exp
   and <a href="#type-funlhs">funlhs</a> = <a href="#con-f">F</a> of ann * funlhs_
   and <a href="#type-funlhs_">funlhs_</a> =
       <a href="#con-fprefix">FPrefix</a> of name * pat list
@@ -136,12 +144,13 @@ sig
     | <a href="#con-dfixity">DFixity</a> of fixity * lit option * qop list
     | <a href="#con-dfun">DFun</a> of funlhs * rhs
     | <a href="#con-dpat">DPat</a> of pat * rhs
-    | <a href="#con-dtype">DType</a> of name * name list * ty
-    | <a href="#con-ddata">DData</a> of ty option * name * name list * constr list * deriv list
-    | <a href="#con-dnewtype">DNewtype</a> of ty option * name * name list * constr * deriv list
-    | <a href="#con-dclass">DClass</a> of ty option * name * (name list * fundep list) * decl list option
+    | <a href="#con-dtype">DType</a> of name * binder list * ty
+    | <a href="#con-ddata">DData</a> of ty option * name * binder list * constr list * deriv list
+    | <a href="#con-dnewtype">DNewtype</a> of ty option * name * binder list * constr * deriv list
+    | <a href="#con-dclass">DClass</a> of ty option * name * (binder list * fundep list) * decl list option
     | <a href="#con-dinstance">DInstance</a> of overlap option * ty option * name * ty list * decl list option
     | <a href="#con-ddefault">DDefault</a> of ty list
+    | <a href="#con-dforeign">DForeign</a> of {<a href="#fld-dforeign.export">export</a> : bool, <a href="#fld-dforeign.callconv">callconv</a> : name, <a href="#fld-dforeign.safety">safety</a> : name option, <a href="#fld-dforeign.entity">entity</a> : lit option, <a href="#fld-dforeign.var">var</a> : name, <a href="#fld-dforeign.ty">ty</a> : ty}
     | <a href="#con-dderiving">DDeriving</a> of strategy option * ty option * name * ty
   and <a href="#type-fixity">fixity</a> = <a href="#con-infix">Infix</a> | <a href="#con-infixl">Infixl</a> | <a href="#con-infixr">Infixr</a>
   and <a href="#type-overlap">overlap</a> = <a href="#con-overlappable">Overlappable</a> | <a href="#con-overlapping">Overlapping</a> | <a href="#con-overlaps">Overlaps</a> | <a href="#con-incoherent">Incoherent</a>
@@ -172,6 +181,8 @@ sig
   val <a href="#val-spanofpat">spanOfPat</a> : pat -&gt; HsSource.span
   val <a href="#val-spanofty">spanOfTy</a> : ty -&gt; HsSource.span
   val <a href="#val-spanofdecl">spanOfDecl</a> : decl -&gt; HsSource.span
+  val <a href="#val-bindername">binderName</a> : binder -&gt; name
+  val <a href="#val-binderkind">binderKind</a> : binder -&gt; kind option
 end
 </pre>
 
@@ -323,6 +334,52 @@ The forms of a type.
 | <a name="con-tlist"></a>`TList` | `ty` | `[t]` |
 | <a name="con-ttuple"></a>`TTuple` | `ty list` | `(t1, ..., tn)` |
 | <a name="con-tparen"></a>`TParen` | `ty` | `(t)` |
+
+### <a name="type-kind"></a>`kind`
+
+```sml
+datatype kind = K of ann * kind_
+```
+
+A kind, written in a binder's signature under KindSignatures.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-k"></a>`K` | `ann * kind_` |  |
+
+### <a name="type-kind_"></a>`kind_`
+
+```sml
+datatype kind_ =
+    KStar
+  | KFun of kind * kind
+  | KParen of kind
+```
+
+The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-kstar"></a>`KStar` |  |  |
+| <a name="con-kfun"></a>`KFun` | `kind * kind` |  |
+| <a name="con-kparen"></a>`KParen` | `kind` |  |
+
+### <a name="type-binder"></a>`binder`
+
+```sml
+datatype binder =
+    Bare of name
+  | Kinded of ann * name * kind
+```
+
+A type variable a declaration's head binds: `a`, or under
+KindSignatures `(a :: k)`, its parentheses and `::` the annotation's
+tokens.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-bare"></a>`Bare` | `name` |  |
+| <a name="con-kinded"></a>`Kinded` | `ann * name * kind` |  |
 
 ### <a name="type-pat"></a>`pat`
 
@@ -551,14 +608,16 @@ The forms of a right-hand side.
 ### <a name="type-guard"></a>`guard`
 
 ```sml
-datatype guard = Guard of ann * exp * exp
+datatype guard = Guard of ann * stmt list * exp
 ```
 
-A guard and its expression: `| g = e`.
+A guard and its expression: `| g = e`, the guard its qualifiers,
+Haskell 2010's pattern guards (3.13): a boolean guard, Haskell 98's
+only one, is a single [`SExp`](#con-sexp).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-guard"></a>`Guard` | `ann * exp * exp` |  |
+| <a name="con-guard"></a>`Guard` | `ann * stmt list * exp` |  |
 
 ### <a name="type-funlhs"></a>`funlhs`
 
@@ -609,12 +668,13 @@ datatype decl_ =
   | DFixity of fixity * lit option * qop list
   | DFun of funlhs * rhs
   | DPat of pat * rhs
-  | DType of name * name list * ty
-  | DData of ty option * name * name list * constr list * deriv list
-  | DNewtype of ty option * name * name list * constr * deriv list
-  | DClass of ty option * name * (name list * fundep list) * decl list option
+  | DType of name * binder list * ty
+  | DData of ty option * name * binder list * constr list * deriv list
+  | DNewtype of ty option * name * binder list * constr * deriv list
+  | DClass of ty option * name * (binder list * fundep list) * decl list option
   | DInstance of overlap option * ty option * name * ty list * decl list option
   | DDefault of ty list
+  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
   | DDeriving of strategy option * ty option * name * ty
 ```
 
@@ -626,13 +686,20 @@ The forms of a declaration.
 | <a name="con-dfixity"></a>`DFixity` | `fixity * lit option * qop list` | `infixl 6 +, -` |
 | <a name="con-dfun"></a>`DFun` | `funlhs * rhs` | an equation of a function |
 | <a name="con-dpat"></a>`DPat` | `pat * rhs` | a pattern binding, a variable's among them |
-| <a name="con-dtype"></a>`DType` | `name * name list * ty` | `type T a = t` |
-| <a name="con-ddata"></a>`DData` | `ty option * name * name list * constr list * deriv list` | `data`, with its deriving clauses |
-| <a name="con-dnewtype"></a>`DNewtype` | `ty option * name * name list * constr * deriv list` | `newtype`, with its deriving clauses |
-| <a name="con-dclass"></a>`DClass` | `ty option * name * (name list * fundep list) * decl list option` |  |
+| <a name="con-dtype"></a>`DType` | `name * binder list * ty` | `type T a = t` |
+| <a name="con-ddata"></a>`DData` | `ty option * name * binder list * constr list * deriv list` | `data`, with its deriving clauses |
+| <a name="con-dnewtype"></a>`DNewtype` | `ty option * name * binder list * constr * deriv list` | `newtype`, with its deriving clauses |
+| <a name="con-dclass"></a>`DClass` | `ty option * name * (binder list * fundep list) * decl list option` |  |
 | <a name="con-dinstance"></a>`DInstance` | `overlap option * ty option * name * ty list * decl list option` | `class context => C a where ds`; `C a b` under MultiParamTypeClasses, and `C a b \| a -> b` under FunctionalDependencies |
 | <a name="con-ddefault"></a>`DDefault` | `ty list` | `instance context => C t where ds`; `C t u` under MultiParamTypeClasses, and a pragma of overlap after `instance`<br><br>`default (t1, ..., tn)` |
-| <a name="con-dderiving"></a>`DDeriving` | `strategy option * ty option * name * ty` | `deriving [strategy] instance context => C t` (StandaloneDeriving) |
+| <a name="con-dforeign"></a>`DForeign` | `{export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.export"></a>`export` | `bool` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.callconv"></a>`callconv` | `name` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.safety"></a>`safety` | `name option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.entity"></a>`entity` | `lit option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.var"></a>`var` | `name` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.ty"></a>`ty` | `ty` |  |
+| <a name="con-dderiving"></a>`DDeriving` | `strategy option * ty option * name * ty` | Haskell 2010's `foreign import callconv [safety] [entity] var :: ftype` and `foreign export callconv [entity] var :: ftype` (8.4): the calling convention and the safety as written, the entity a string<br><br>`deriving [strategy] instance context => C t` (StandaloneDeriving) |
 
 ### <a name="type-fixity"></a>`fixity`
 
@@ -868,6 +935,24 @@ val spanOfDecl : decl -> HsSource.span
 
 `spanOfExp e`, `spanOfPat p`, `spanOfTy t` and `spanOfDecl d` are the
 spans of the nodes.
+
+### <a name="val-bindername"></a>`binderName`
+
+```sml
+val binderName : binder -> name
+```
+
+`binderName b` is the type variable the binder `b` binds, bare or
+with its kind.
+
+### <a name="val-binderkind"></a>`binderKind`
+
+```sml
+val binderKind : binder -> kind option
+```
+
+`binderKind b` is the kind the binder `b` writes, `SOME k` for
+`(a :: k)`, and `NONE` for a bare `a`.
 
 ---
 

@@ -303,7 +303,7 @@ struct
       case x of
         A.Plain (e, w) => (kw sep; exp e; wheres w)
       | A.Guarded (gs, w) =>
-          (List.app (fn A.Guard (ga, g, e) => node ga (fn () => (kw "|"; exp g; kw sep; exp e))) gs;
+          (List.app (fn A.Guard (ga, qs, e) => node ga (fn () => (kw "|"; commas stmt qs; kw sep; exp e))) gs;
            wheres w))
 
   and wheres NONE = ()
@@ -339,7 +339,18 @@ struct
                   (kw "deriving"; strategy st;
                    if paren then (tk ("(", Open); commas plain cs; tk (")", Close)) else commas plain cs))) ds
 
-  and simple (c, vs) = (plain c; List.app plain vs)
+  and simple (c, vs) = (plain c; List.app binder vs)
+
+  (* a binder of a declaration's head: bare, or `(a :: k)` (KindSignatures) *)
+  and binder (A.Bare v) = plain v
+    | binder (A.Kinded (a, v, k)) = node a (fn () => (tk ("(", Open); plain v; kw "::"; kind k; tk (")", Close)))
+
+  and kind (A.K (a, x)) =
+    node a (fn () =>
+      case x of
+        A.KStar => kw "*"
+      | A.KFun (k1, k2) => (kind k1; kw "->"; kind k2)
+      | A.KParen k => (tk ("(", Open); kind k; tk (")", Close)))
 
   and body what NONE = ()
     | body what (SOME ds) = (kw "where"; block (ds, decl))
@@ -356,11 +367,13 @@ struct
       | A.DPat (p, r) => (pat p; rhs "=" r)
       | A.DType (c, vs, t) => (kw "type"; simple (c, vs); kw "="; ty t)
       | A.DData (cx, c, vs, cs, d) =>
-          (kw "data"; context cx; simple (c, vs); kw "="; sepBy (constr, fn () => kw "|") cs; deriving d)
+          (kw "data"; context cx; simple (c, vs);
+           (* an empty data declaration (2010's 4.2.1) has no `=` *)
+           if null cs then () else kw "="; sepBy (constr, fn () => kw "|") cs; deriving d)
       | A.DNewtype (cx, c, vs, k, d) =>
           (kw "newtype"; context cx; simple (c, vs); kw "="; constr k; deriving d)
       | A.DClass (cx, c, (vs, fds), b) =>
-          (kw "class"; context cx; plain c; List.app plain vs;
+          (kw "class"; context cx; plain c; List.app binder vs;
            (case fds of
               [] => ()
             | _ => (kw "|"; commas (fn A.FunDep (l, r) => (List.app plain l; kw "->"; List.app plain r)) fds));
@@ -376,7 +389,10 @@ struct
             | NONE => ());
            context cx; plain c; List.app ty ts; body "instance" b)
       | A.DDeriving (st, cx, c, t) => (kw "deriving"; strategy st; kw "instance"; context cx; plain c; ty t)
-      | A.DDefault ts => (kw "default"; tk ("(", Open); commas ty ts; tk (")", Close)))
+      | A.DDefault ts => (kw "default"; tk ("(", Open); commas ty ts; tk (")", Close))
+      | A.DForeign {export, callconv, safety, entity, var = v, ty = t} =>
+          (kw "foreign"; kw (if export then "export" else "import"); plain callconv; Option.app plain safety;
+           Option.app lit entity; var v; kw "::"; ty t))
 
   (* ---- modules ---- *)
 

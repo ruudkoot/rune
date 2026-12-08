@@ -13,7 +13,7 @@ BangPatterns	extension	BangPatterns	U	U
 BinaryLiterals	extension	BinaryLiterals	U	U
 BlockArguments	extension	BlockArguments	S	S
 CApiFFI	extension	CApiFFI	U	U
-CPP	extension	Cpp	U	U
+CPP	extension	Cpp	S	S
 CUSKs	extension	CUSKs	U	U
 ConstrainedClassMethods	extension	ConstrainedClassMethods	S	S
 ConstraintKinds	extension	ConstraintKinds	U	U
@@ -67,7 +67,7 @@ IncoherentInstances	extension	IncoherentInstances	U	U
 InstanceSigs	extension	InstanceSigs	U	U
 InterruptibleFFI	extension	InterruptibleFFI	U	U
 JavaScriptFFI	extension	JavaScriptFFI	U	I
-KindSignatures	extension	KindSignatures	U	U
+KindSignatures	extension	KindSignatures	S	S
 LambdaCase	extension	LambdaCase	S	S
 LexicalNegation	extension	LexicalNegation	U	U
 LiberalTypeSynonyms	extension	LiberalTypeSynonyms	U	U
@@ -123,7 +123,7 @@ Safe	safety	Safe	U	-
 ScopedTypeVariables	extension	ScopedTypeVariables	U	U
 StandaloneDeriving	extension	StandaloneDeriving	S	S
 StandaloneKindSignatures	extension	StandaloneKindSignatures	U	U
-StarIsType	extension	StarIsType	S	U
+StarIsType	extension	StarIsType	S	S
 StaticPointers	extension	StaticPointers	U	U
 Strict	extension	Strict	U	U
 StrictData	extension	StrictData	U	U
