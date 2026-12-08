@@ -249,7 +249,9 @@ struct
       | A.DNewtype (cx, _, _, c, _) => constr (c, ctx (cx, []))
       | A.DType (_, _, t) => ty (t, [])
       | A.DClass (cx, _, _, body) =>
-          List.foldl (fn (A.D (_, A.DSig (_, c, t)), acc) => ty (t, ctx (c, acc)) | (_, acc) => acc) (ctx (cx, []))
+          List.foldl (fn (A.D (_, A.DSig (_, c, t)), acc) => ty (t, ctx (c, acc))
+                       | (A.D (_, A.DDefaultSig (_, c, t)), acc) => ty (t, ctx (c, acc))
+                       | (_, acc) => acc) (ctx (cx, []))
             (getOpt (body, []))
       | _ => []
     end
@@ -321,6 +323,9 @@ struct
                        (guard (fn () => checkContext (kenv (vars (vs, ps))) cx);
                         List.app
                           (fn A.D (_, A.DSig (_, c, t)) =>
+                                let val vm = vars (vs, ps)
+                                in guard (fn () => (checkContext (kenv vm) c; checkType (kenv vm) (t, T.KStar))) end
+                            | A.D (_, A.DDefaultSig (_, c, t)) =>
                                 let val vm = vars (vs, ps)
                                 in guard (fn () => (checkContext (kenv vm) c; checkType (kenv vm) (t, T.KStar))) end
                             | _ => ())

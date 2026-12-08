@@ -61,6 +61,9 @@ struct
   val classArity : int M.map ref = ref M.empty
   val defaults : T.ty list M.map ref = ref M.empty
   val instances : instance list ref = ref []
+  (* a derived instance's representation, GND's or DerivingVia's, over its
+     head's variables, by `CLASS\tTYCON` of their keys (D37) *)
+  val reps : T.ty M.map ref = ref M.empty
   val classDecls : classDecl list ref = ref []
   (* the identity of the Prelude, and the modules of the program *)
   val prelude = ref ""
@@ -81,7 +84,7 @@ struct
 
   fun reset () =
     (tydefs := M.empty; cons := M.empty; fields := M.empty; methods := M.empty; classKinds := M.empty;
-     classArity := M.empty; defaults := M.empty; instances := []; classDecls := []; prelude := "";
+     classArity := M.empty; defaults := M.empty; instances := []; reps := M.empty; classDecls := []; prelude := "";
      programModules := M.empty; languages := M.empty; imports := M.empty; fileModule := M.empty; closures := M.empty;
      C.reset ())
 
@@ -779,8 +782,40 @@ struct
               List.app (fn v => methods := M.insert (!methods, T.idKey (nameOf v), {id = nameOf v, class = id, scheme = scheme}))
                 vs
             end
+          (* DefaultSignatures: a default method's own signature, the
+             method's type with a context of its own, which may constrain
+             the class's variables; kept beside the method's, by its key and
+             " default" *)
+          fun defaultSig (A.D ({span = sp, ...}, A.DDefaultSig (vs, c, t))) =
+                let
+                  val {vars, preds, ty} = typeSig {fixed = ListPair.zip (names, as_), context = c, ty = t, span = sp}
+                  val scheme = T.quantify (avs @ vars, (T.IsIn (id, as_) :: preds, ty))
+                in
+                  List.app (fn v =>
+                              case M.find (!methods, T.idKey (nameOf v)) of
+                                SOME {class, scheme = own, ...} =>
+                                  if not (T.idEq (class, id)) then
+                                    refuse (sp, "the default signature of `" ^ text v ^ "` is of no method of `" ^ plain id ^
+                                                "` (cls.default.sig)")
+                                  else
+                                    let
+                                      val (_, a) = T.freshInst own
+                                      val (_, b) = T.freshInst scheme
+                                    in
+                                      (T.unify (a, b) handle T.Unify _ =>
+                                         refuse (sp, "the default signature of `" ^ text v ^ "` is not the method's type with " ^
+                                                     "a context of its own (cls.default.sig)"));
+                                      methods := M.insert (!methods, T.idKey (nameOf v) ^ " default",
+                                                           {id = nameOf v, class = id, scheme = scheme})
+                                    end
+                              | NONE => refuse (sp, "the default signature of `" ^ text v ^ "` is of no method of `" ^
+                                                    plain id ^ "` (cls.default.sig)"))
+                    vs
+                end
+            | defaultSig _ = ()
         in
           List.app method (sigsOf decls);
+          List.app defaultSig decls;
           classDecls := !classDecls @ [{class = id, decls = decls, module = module}]
         end
     in
@@ -1285,15 +1320,23 @@ struct
       SOME k => let fun go (T.KFun (_, r)) = 1 + go r | go _ = 0 in go k end
     | NONE => 0
 
+  (* what a derived instance's dictionary is: made by the scheme or as
+     DeriveAnyClass's, or a representation's, cast whole (D37): a
+     newtype's field's (GND) or a type's written after `via` *)
+  datatype reuse = Made | Field | Via of A.ty
+
   (* how a class is derived (DerivingStrategies): by the scheme, chapter
-     10's and DeriveFunctor's (stock), or as an instance of no method of
-     its own (DeriveAnyClass); with no strategy named, stock where the
-     scheme has the class, else anyclass under DeriveAnyClass, never
-     Functor's without DeriveFunctor; the newtype strategy is refused.
+     10's and DeriveFunctor's (stock), as an instance of no method of its
+     own (DeriveAnyClass), or a representation's instance reused
+     (GeneralizedNewtypeDeriving for a newtype, DerivingVia); with no
+     strategy named, stock where the scheme has the class (but Enum of a
+     newtype under GND), else anyclass under DeriveAnyClass, else a
+     newtype's by GND, never Functor's without DeriveFunctor.
      HsLint's specification of each name is GHC's users guide (D41):
      exts/deriving_strategies.rst, derive_any_class.rst, deriving_extra.rst
-     (DeriveFunctor), standalone_deriving.rst and empty_data_deriving.rst *)
-  fun how (module, strategy, c) =
+     (DeriveFunctor), standalone_deriving.rst, empty_data_deriving.rst,
+     newtype_deriving.rst and deriving_via.rst *)
+  fun how (module, strategy, c, isNewtype) =
     let
       val cls = nameOf c
       val lang = languageOf module
@@ -1301,35 +1344,97 @@ struct
       val functorOn = isFunctor andalso HsLanguage.has (lang, HsLanguage.DeriveFunctor)
       val stock = functorOn orelse (C.isStd cls andalso List.exists (fn n => n = plain cls) derivable)
       val anyOn = HsLanguage.has (lang, HsLanguage.DeriveAnyClass)
+      val gndOn = HsLanguage.has (lang, HsLanguage.GeneralizedNewtypeDeriving)
+      val byField = gndOn andalso isNewtype
     in
       case strategy of
         SOME A.Stock =>
-          if stock then {anyclass = false, functor_ = functorOn}
+          if stock then {anyclass = false, functor_ = functorOn, reuse = Made}
           else refuse (spanOfName c, "the stock strategy derives Eq, Ord, Enum, Bounded, Show, Read and Ix, and Functor " ^
                                      "under DeriveFunctor, not `" ^ text c ^ "` (cls.derive.strategy)")
       | SOME A.Anyclass =>
-          if anyOn then {anyclass = true, functor_ = false}
+          if anyOn then {anyclass = true, functor_ = false, reuse = Made}
           else refuse (spanOfName c, "the anyclass strategy derives under DeriveAnyClass alone (cls.derive.strategy)")
       | SOME A.Newtype =>
-          refuse (spanOfName c, "the newtype strategy derives by GeneralizedNewtypeDeriving, which HsLint does not take " ^
-                                "(cls.derive.strategy)")
+          if byField then {anyclass = false, functor_ = false, reuse = Field}
+          else if gndOn then refuse (spanOfName c, "the newtype strategy derives for a newtype alone (cls.derive.newtype)")
+          else refuse (spanOfName c, "the newtype strategy derives under GeneralizedNewtypeDeriving alone (cls.derive.strategy)")
+      | SOME (A.Via t) =>
+          if HsLanguage.has (lang, HsLanguage.DerivingVia) then {anyclass = false, functor_ = false, reuse = Via t}
+          else refuse (spanOfName c, "a `via` type derives under DerivingVia alone (cls.derive.via)")
       | NONE =>
-          if stock then {anyclass = false, functor_ = functorOn}
-          else if anyOn andalso not isFunctor then {anyclass = true, functor_ = false}
+          if stock andalso not (byField andalso C.isStd cls andalso plain cls = "Enum") then
+            {anyclass = false, functor_ = functorOn, reuse = Made}
+          else if anyOn andalso not isFunctor andalso not stock then {anyclass = true, functor_ = false, reuse = Made}
+          else if byField andalso not (isFunctor andalso anyOn) then {anyclass = false, functor_ = false, reuse = Field}
           else refuse (spanOfName c, "the class `" ^ text c ^ "` cannot be derived: only Eq, Ord, Enum, Bounded, " ^
                                      "Show, Read and Ix can (cls.derive.user)")
     end
+
+  (* a newtype at t's head unfolded once: given its parameters, to its
+     field; given fewer, to its field less the parameters it is not given,
+     where the field ends in them and names them nowhere else *)
+  fun unfoldNewtype t =
+    case T.spine t of
+      (T.TCon {id, kind}, args) =>
+        (case M.find (!tydefs, T.idKey id) of
+           SOME (Data {newtype = true, cons = [k], ...}) =>
+             (case M.find (!cons, T.idKey k) of
+                SOME {args = [f], ...} =>
+                  let
+                    val n = length (argKinds kind)
+                    val given = length args
+                  in
+                    if given = n then SOME (T.inst (Vector.fromList args) f)
+                    else if given > n then NONE
+                    else Option.map (T.inst (Vector.fromList args)) (etaReduce (f, n, n - given))
+                  end
+              | _ => NONE)
+         | _ => NONE)
+    | _ => NONE
+  (* f over TGen 0 to TGen (n - 1) less its last m arguments, where they are
+     TGen (n - m) to TGen (n - 1) and the rest names none of them *)
+  and etaReduce (f, n, m) =
+    let
+      val (h, args) = T.spine f
+      val k = length args
+      fun gens t = case t of T.TGen i => [i] | T.TAp (a, b) => gens a @ gens b | _ => []
+      fun dropped i = i >= n - m
+    in
+      if k < m then NONE
+      else if ListPair.allEq (fn (T.TGen i, j) => i = j | _ => false) (List.drop (args, k - m), List.tabulate (m, fn i => n - m + i))
+              andalso not (List.exists (fn t => List.exists dropped (gens t)) (h :: List.take (args, k - m)))
+      then SOME (List.foldl (fn (a, g) => T.TAp (g, a)) h (List.take (args, k - m)))
+      else NONE
+    end
+
+  (* whether a and b have one representation: the same where each newtype
+     at a head that differs is unfolded (unfoldNewtype), Coercible without
+     roles (D37) *)
+  fun sameRepresentation (a, b) =
+    let
+      fun go (a, b, fuel) =
+        fuel > 0 andalso
+        (T.same (a, b) orelse
+         (let val ((ha, xs), (hb, ys)) = (T.spine a, T.spine b)
+          in T.same (ha, hb) andalso length xs = length ys andalso ListPair.all (fn (x, y) => go (x, y, fuel - 1)) (xs, ys) end)
+         orelse
+         (case unfoldNewtype a of
+            SOME a' => go (a', b, fuel - 1)
+          | NONE => (case unfoldNewtype b of SOME b' => go (a, b', fuel - 1) | NONE => false)))
+    in go (a, b, 50) end
 
   fun derived (ds : tdecl list, modules : module list) =
     let
       (* what is to be derived: the class, the type constructor, its
          arity and constructors, where; a deriving declaration's context,
          as written (StandaloneDeriving) *)
-      fun item {module, strategy, c, tycon = id, params, cons = cs', cx, written} =
+      fun item {module, strategy, c, tycon = id, params, cons = cs', cx, written, newtype} =
         let
           val cls = nameOf c
-          val {anyclass, functor_} = how (module, strategy, c)
-          val stock = not anyclass andalso not functor_
+          val {anyclass, functor_, reuse} = how (module, strategy, c, newtype)
+          val reused = case reuse of Made => false | _ => true
+          val stock = not anyclass andalso not functor_ andalso not reused
           (* M22: a type derives a class of one parameter, a deriving
              clause naming the class alone *)
           val () = if arityOf cls = 1 then ()
@@ -1337,7 +1442,7 @@ struct
                                               "where a type derives a class of one (cls.derive.anyclass)")
           (* DeriveAnyClass's head is the type less the parameters its
              class's argument takes; DeriveFunctor's, less its last *)
-          val takes = if anyclass then classTakes cls else if functor_ then 1 else 0
+          val takes = if anyclass orelse reused then classTakes cls else if functor_ then 1 else 0
           val () = if takes <= length params then ()
                    else refuse (spanOfName c, "`" ^ text c ^ "` takes a type of more parameters than `" ^ plain id ^
                                               "` has (cls.derive.anyclass)")
@@ -1367,16 +1472,54 @@ struct
                               else refuse (spanOfName c, "Ix is derived for an enumeration or a type of one constructor " ^
                                                          "(cls.derive.impossible)")
             | _ => ()
+          (* GND's and DerivingVia's representation, over the head's
+             variables: the newtype's field eta reduced, or the `via` type,
+             of the type's representation (D37) *)
+          val n = length params
+          val kept = n - takes
+          val headTy = List.foldl (fn (i, f) => T.TAp (f, T.TGen i)) (T.TCon {id = id, kind = getOpt (tyconKind id, T.Star)})
+                                  (List.tabulate (n, fn i => i))
+          val rep =
+            case reuse of
+              Made => NONE
+            | Field =>
+                (case List.map (fn k => #args (valOf (M.find (!cons, T.idKey (nameOf (#1 (conArgs k))))))) cs' of
+                   [[f]] =>
+                     (case etaReduce (f, n, takes) of
+                        SOME r => SOME r
+                      | NONE => refuse (spanOfName c, "`" ^ text c ^ "` cannot be derived for `" ^ plain id ^ "` by its newtype: " ^
+                                                      "its field does not end in the parameters the class's argument takes " ^
+                                                      "(cls.derive.newtype)"))
+                 | _ => refuse (spanOfName c, "the newtype strategy derives for a newtype alone (cls.derive.newtype)"))
+            | Via t =>
+                let
+                  val byName = ListPair.map (fn (p, i) => (plain (nameOf p), T.TGen i)) (List.take (params, kept),
+                                                                                         List.tabulate (kept, fn i => i))
+                  fun var (A.Name ({span, ...}, {name, ...})) =
+                    case List.find (fn (m, _) => m = name) byName of
+                      SOME (_, t) => t
+                    | NONE => refuse (span, "the `via` type names `" ^ name ^ "`, no parameter the instance's head keeps " ^
+                                            "(cls.derive.via)")
+                  val r = convert var t
+                in
+                  if sameRepresentation (headTy, List.foldl (fn (i, f) => T.TAp (f, T.TGen i)) r (List.tabulate (takes, fn i => kept + i)))
+                  then SOME r
+                  else refuse (spanOfName c, "`" ^ text c ^ "` cannot be derived for `" ^ plain id ^ "` via a type of another " ^
+                                             "representation (cls.derive.via)")
+                end
+          val () = case rep of
+                     SOME r => reps := M.insert (!reps, T.idKey cls ^ "\t" ^ T.idKey id, r)
+                   | NONE => ()
         in
           {cls = cls, tycon = id, arity = length params - takes, cx = cx, params = params,
            cons = List.map (fn k => nameOf (#1 (conArgs k))) cs', span = spanOfName c, anyclass = anyclass,
-           functor_ = functor_, written = Option.map #1 written}
+           functor_ = functor_, written = Option.map #1 written, rep = rep}
         end
-      fun clauses (TData {id, deriv, params, cons, cx, module, ...}) =
+      fun clauses (TData {id, deriv, params, cons, cx, module, newtype, ...}) =
             List.concat
               (List.map (fn A.Deriv (_, strategy, _, cs) =>
                            List.map (fn c => item {module = module, strategy = strategy, c = c, tycon = id, params = params,
-                                                   cons = cons, cx = cx, written = NONE})
+                                                   cons = cons, cx = cx, written = NONE, newtype = newtype})
                              cs)
                  deriv)
         | clauses _ = []
@@ -1387,14 +1530,14 @@ struct
               val {cls, tc, vs, context, ...} = instanceHead (span, cx, c, ty)
             in
               case List.find (fn TData {id, ...} => T.idKey id = T.idKey tc | _ => false) ds of
-                SOME (TData {params, cons, cx = dcx, ...}) =>
+                SOME (TData {params, cons, cx = dcx, newtype, ...}) =>
                   [item {module = mid, strategy = strategy, c = c, tycon = tc, params = params, cons = cons, cx = dcx,
-                         written = SOME (context, length vs)}]
+                         written = SOME (context, length vs), newtype = newtype}]
               | _ =>
-                  case how (mid, strategy, c) of
+                  case how (mid, strategy, c, false) of
                     {anyclass = true, ...} =>
                       [{cls = cls, tycon = tc, arity = length vs, cx = NONE, params = [], cons = [], span = spanOfName c,
-                        anyclass = true, functor_ = false, written = SOME context}]
+                        anyclass = true, functor_ = false, written = SOME context, rep = NONE}]
                   | _ => refuse (spanOfName c, "a deriving declaration derives by the scheme for a data type of the " ^
                                                "program's alone (cls.derive.standalone)")
             end
@@ -1422,14 +1565,14 @@ struct
       (* the least context: each field's type in the class, with the data
          type's own context (10.1's cx), reduced to predicates on the
          type's variables (dec.ctx.derive.simple) *)
-      fun contextOf {cls, tycon, arity, cons = ks, span, cx, params, anyclass, functor_, ...} =
+      fun contextOf {cls, tycon, arity, cons = ks, span, cx, params, anyclass, functor_, rep, ...} =
         let
           val kinds = List.take (argKinds (getOpt (tyconKind tycon, T.Star)), arity)
           val vs = List.map T.newTVar kinds
           val ts = Vector.fromList vs
           (* the fields' types, at the variables; none for DeriveAnyClass,
              whose head may take fewer variables than the fields name *)
-          val fieldTys = if anyclass orelse functor_ then []
+          val fieldTys = if anyclass orelse functor_ orelse isSome rep then []
                          else List.concat (List.map (fn k => List.map (T.inst ts) (#args (valOf (M.find (!cons, T.idKey k))))) ks)
           (* Functor's: each field at the variables and the last parameter,
              and Functor of each type whose last argument holds it, where fmap
@@ -1478,11 +1621,29 @@ struct
               SOME (_, t) => t
             | NONE => refuse (span, "the type variable `" ^ name ^ "` is not a parameter of the declaration " ^
                                     "(dec.data.vars.ctx)")
-          val dataCtx = List.map (fn (c, ts) => T.IsIn (nameOf c, List.map (convert var) ts)) (predsOf cx)
-          (* what must hold: each field's type in the class (10.1), or, for
-             DeriveAnyClass, the class's superclasses at the head, as GHC
-             infers it where no method has a default signature *)
-          val needed = if anyclass then List.map (fn s => T.IsIn (s, [head])) (C.supers cls)
+          val dataCtx = if isSome rep then [] else List.map (fn (c, ts) => T.IsIn (nameOf c, List.map (convert var) ts)) (predsOf cx)
+          (* DefaultSignatures: what the defaults' own contexts need of the
+             class's variable alone, at the head, which the instance takes
+             (GHC infers DeriveAnyClass's context from them) *)
+          fun ofClassVar t = case t of T.TGen i => i = 0 | T.TAp (a, b) => ofClassVar a andalso ofClassVar b | _ => true
+          val defaultNeeds =
+            if not anyclass then []
+            else
+              M.foldl (fn (k, {class, scheme = T.Forall (_, (_ :: preds, _)), ...} : method, acc) =>
+                            if String.isSuffix " default" k andalso T.idEq (class, cls) then
+                              acc @ List.mapPartial (fn p as T.IsIn (_, us) =>
+                                                        if List.all ofClassVar us then SOME (T.instPred (Vector.fromList [head]) p)
+                                                        else NONE)
+                                                    preds
+                            else acc
+                        | (_, _, acc) => acc)
+                [] (!methods)
+          (* what must hold: each field's type in the class (10.1); for
+             DeriveAnyClass, the class's superclasses at the head and what
+             the defaults need, as GHC infers it; for a representation's
+             dictionary (GND, DerivingVia), the class at the representation *)
+          val needed = if anyclass then List.map (fn s => T.IsIn (s, [head])) (C.supers cls) @ defaultNeeds
+                       else if isSome rep then [T.IsIn (cls, [T.inst ts (valOf rep)])]
                        else if functor_ then functorNeeds @ dataCtx
                        else List.map (fn t => T.IsIn (cls, [t])) fieldTys @ dataCtx
           val reduced = C.reduce needed

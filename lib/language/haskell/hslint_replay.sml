@@ -415,6 +415,9 @@ struct
                        ListPair.app addParam (ps, ctx)
                      end
                  | V.Class {param} => addParam (param, NONE)
+                 (* a default taken by an instance: the method's own
+                    context's parameters (DefaultSignatures) *)
+                 | V.DefaultMethod {params = ps, ...} => List.app (fn p => addParam (p, NONE)) ps
                  | _ => ())
                recs)
           all
@@ -672,6 +675,61 @@ struct
                               | NONE => proves (span, d, T.IsIn (s, [head])))
                            (supers, wantedSupers)
                      end
+                 | ("instance", V.DefaultMethod {method, vars = mvs, dicts, ...}) =>
+                     (* DefaultSignatures: the default's own context at the
+                        instance's types, each predicate's dictionary *)
+                     (case List.find (fn V.Instance _ => true | _ => false) recs of
+                        SOME (V.Instance {inst, vars, ...}) =>
+                          if isFlex inst then ()
+                          else
+                            let
+                              val (_, tc) = E.ofInstanceId inst
+                              val head = List.foldl (fn (v, f) => T.TAp (f, rigid v))
+                                                    (T.TCon {id = tc, kind = getOpt (E.tyconKind tc, T.Star)}) vars
+                            in
+                              case M.find (!E.methods, T.idKey (E.idOfKey method) ^ " default") of
+                                SOME {scheme = T.Forall (_, (_ :: preds, _)), ...} =>
+                                  let
+                                    val ts = Vector.fromList (head :: List.map rigid mvs)
+                                    val dicts = if not (null dicts) andalso faulty "dict tuple" then List.take (dicts, length dicts - 1)
+                                                else dicts
+                                  in
+                                    if length preds <> length dicts then
+                                      breach (span, "dict tuple", "the default of " ^ #name (E.idOfKey method) ^ " is given " ^
+                                                                  Int.toString (length dicts) ^ " dictionaries, and its " ^
+                                                                  "context has " ^ Int.toString (length preds) ^ " predicates")
+                                    else ListPair.app (fn (d, p) => proves (span, d, T.instPred ts p)) (dicts, preds)
+                                  end
+                              | _ => breach (span, "dict tuple", "the default of " ^ #name (E.idOfKey method) ^ " has no " ^
+                                                                 "default signature")
+                            end
+                      | _ => breach (span, "dict tuple", "a default's dictionaries with no instance"))
+                 | ("instance", V.Via {ty, dict}) =>
+                     (* GND's and DerivingVia's: the representation's
+                        dictionary, which the instance's is, cast whole: the
+                        representation HsLint's own (D37), the dictionary of
+                        the class at it *)
+                     (case List.find (fn V.Instance _ => true | _ => false) recs of
+                        SOME (V.Instance {inst, vars, ...}) =>
+                          let
+                            val (cls, tc) = E.ofInstanceId inst
+                          in
+                            case M.find (!HsLintEnv.reps, T.idKey cls ^ "\t" ^ T.idKey tc) of
+                              SOME r =>
+                                let
+                                  val mine = T.inst (Vector.fromList (List.map rigid vars)) r
+                                  val reused = if faulty "dict inst" then T.TCon {id = {qual = "", name = "Fault"}, kind = T.Star}
+                                               else conv ty
+                                in
+                                  if T.same (mine, reused) then proves (span, dict, T.IsIn (cls, [mine]))
+                                  else breach (span, "dict inst", "the instance " ^ #name cls ^ " " ^ #name tc ^ " reuses the " ^
+                                                                  "dictionary at " ^ T.showTy reused ^ ", and its " ^
+                                                                  "representation is " ^ T.showTy mine)
+                                end
+                            | NONE => breach (span, "dict inst", "the instance " ^ #name cls ^ " " ^ #name tc ^ " reuses a " ^
+                                                                "dictionary, and it is derived by no representation")
+                          end
+                      | _ => breach (span, "dict inst", "a reused dictionary with no instance"))
                  | ("default", V.Defaulted {module_, ...}) =>
                        let
                          val home = List.find (fn {ast = A.Module ({span = s, ...}, _), ...} : E.module => #file s = #file span)

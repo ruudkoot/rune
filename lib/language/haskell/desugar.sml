@@ -1701,9 +1701,9 @@ struct
           (* a written one first: deriving's, made as written, beside the
              clause that asks for it *)
           case (List.filter #2 (List.mapPartial written decls), List.mapPartial written decls) of
-            ((rs, w, bs) :: _, _) => (List.find (fn E.Instance _ => true | _ => false) rs, w, bs)
-          | ([], (rs, w, bs) :: _) => (List.find (fn E.Instance _ => true | _ => false) rs, w, bs)
-          | ([], []) => (NONE, false, [])
+            ((rs, w, bs) :: _, _) => (List.find (fn E.Instance _ => true | _ => false) rs, rs, w, bs)
+          | ([], (rs, w, bs) :: _) => (List.find (fn E.Instance _ => true | _ => false) rs, rs, w, bs)
+          | ([], []) => (NONE, [], false, [])
         end
       val () =
         List.app
@@ -1715,7 +1715,10 @@ struct
                  let
                    val (ks, body) = peel ty
                    val (dts0, _) = C.params (body, length (#ctx i))
-                   val (record, isWritten, bindings) = instanceSource i
+                   val (record, records, isWritten, bindings) = instanceSource i
+                   (* GND's and DerivingVia's: the dictionary the instance's
+                      is, cast whole (D37) *)
+                   val via = List.find (fn E.Via _ => true | _ => false) records
                    val (vars, params, supers) =
                      case record of
                        SOME (E.Instance {vars, params, supers, ...}) => (vars, params, SOME supers)
@@ -1753,6 +1756,25 @@ struct
                            val ownCount = length (#ctx (valOf (V.valueScheme m))) - 1
                            val (ownPs, _) = C.params (obody, ownCount)
                          in
+                           case List.find (fn E.DefaultMethod {method, ...} => method = m | _ => false) records of
+                             SOME (E.DefaultMethod {vars = dvs, params = dps, dicts, ...}) =>
+                               (* DefaultSignatures: the default at this instance,
+                                  given its own context's dictionaries *)
+                               let
+                                 val dm = V.defaultName m
+                                 val dmTy = valOf (C.valueType dm)
+                                 val tks' = ListPair.map (fn (v, (_, k)) => (v, k)) (dvs, oks)
+                                 val sub = ListPair.map (fn ((a, _), v) => (a, Core.TVar v)) (oks, dvs)
+                                 val ps' = List.map (fn t => Core.substTy (sub, t)) ownPs
+                                 val env3 = ListPair.foldl (fn (p, t, e) => V.bind (e, p, Core.Var p, t))
+                                                           (V.bindTypes (env2, tks')) (dps, ps')
+                               in
+                                 C.lam (List.map Core.TyBinder tks' @ ListPair.map Core.ValBinder (dps, ps'),
+                                        C.appAtoms (C.app (C.var (dm, dmTy),
+                                                           List.map Core.TyArg (headTys @ List.map (Core.TVar o #1) tks')),
+                                                    self :: List.map (V.dict env3) dicts))
+                               end
+                           | _ =>
                            if M.member (!defaults, m) andalso isSome record andalso isWritten then
                              (* the class's default, at this instance (4.3.2) *)
                              let
@@ -1772,7 +1794,11 @@ struct
                          end
                    val methodValues =
                      ListPair.map methodValue (methods, List.drop (fields, length superClasses))
-                   val dict = C.con (V.dictCon (#cls i), headTys, superValues @ methodValues)
+                   val dict =
+                     case via of
+                       (* D37: the representation's dictionary, cast whole *)
+                       SOME (E.Via {dict = d, ...}) => C.cast (V.dict env2 d, dictTy)
+                     | _ => C.con (V.dictCon (#cls i), headTys, superValues @ methodValues)
                  in
                    C.lam (List.map Core.TyBinder tks @ ListPair.map Core.ValBinder (params, dts),
                           if C.mentions (selfName, #1 dict) then C.let_ (selfName, dictTy, selfValue, dict) else dict)

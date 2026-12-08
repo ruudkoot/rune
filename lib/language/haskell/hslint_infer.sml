@@ -1089,10 +1089,14 @@ struct
       val () =
         List.app (fn {class, decls, module} =>
                     if inGroup module then
-                      List.app (fn b => case M.find (!E.methods, T.idKey (hd (bound b))) of
-                                          SOME {scheme, ...} => method (module, b, scheme)
-                                        | NONE => refuse (bindSpan b, "`" ^ plain (hd (bound b)) ^ "` is not a method of `" ^
-                                                                      plain class ^ "`"))
+                      (* a default at its own signature where it has one
+                         (DefaultSignatures) *)
+                      List.app (fn b => case (M.find (!E.methods, T.idKey (hd (bound b)) ^ " default"),
+                                              M.find (!E.methods, T.idKey (hd (bound b)))) of
+                                          (SOME {scheme, ...}, _) => method (module, b, scheme)
+                                        | (NONE, SOME {scheme, ...}) => method (module, b, scheme)
+                                        | (NONE, NONE) => refuse (bindSpan b, "`" ^ plain (hd (bound b)) ^ "` is not a method of `" ^
+                                                                              plain class ^ "`"))
                         (bindsOf decls)
                     else ())
           (!E.classDecls)

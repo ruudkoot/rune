@@ -143,17 +143,29 @@ struct
     | strategyText (SOME A.Stock) = " stock"
     | strategyText (SOME A.Anyclass) = " anyclass"
     | strategyText (SOME A.Newtype) = " newtype"
+    | strategyText (SOME (A.Via _)) = " via"
+
+  (* a via strategy's type, its line's child *)
+  and viaType (SOME (A.Via t)) = ty t
+    | viaType _ = ()
 
   and deriving ds =
     List.app (fn A.Deriv (a, st, paren, cs) =>
-                leafLine (a, "Deriv" ^ strategyText st ^ (if paren then " (" else " ") ^ String.concatWith " " (List.map nameText cs)
-                             ^ (if paren then ")" else ""))) ds
+                let
+                  val text = "Deriv" ^ strategyText st ^ (if paren then " (" else " ") ^ String.concatWith " " (List.map nameText cs)
+                             ^ (if paren then ")" else "")
+                in
+                  case st of
+                    SOME (A.Via t) => line (a, text, fn () => ty t)
+                  | _ => leafLine (a, text)
+                end) ds
 
   and simple (c, vs) = String.concatWith " " (List.map nameText (c :: vs))
 
   and decl (A.D (a, x)) =
     case x of
       A.DSig (vs, c, t) => line (a, "DSig " ^ String.concatWith " " (List.map nameText vs), fn () => (context c; ty t))
+    | A.DDefaultSig (vs, c, t) => line (a, "DDefaultSig " ^ String.concatWith " " (List.map nameText vs), fn () => (context c; ty t))
     | A.DFixity (f, p, ops) =>
         line (a, (case f of A.Infix => "DFixity infix" | A.Infixl => "DFixity infixl" | A.Infixr => "DFixity infixr"),
               fn () => (opt ("precedence", lit, p); List.app qop ops))
@@ -173,7 +185,7 @@ struct
         line (a, "DInstance " ^ (case ov of SOME x => overlapText x ^ " " | NONE => "") ^ nameText c,
               fn () => (context cx; List.app ty ts; opt ("where", fn ds => List.app decl ds, b)))
     | A.DDefault ts => line (a, "DDefault", fn () => List.app ty ts)
-    | A.DDeriving (st, cx, c, t) => line (a, "DDeriving" ^ strategyText st ^ " " ^ nameText c, fn () => (context cx; ty t))
+    | A.DDeriving (st, cx, c, t) => line (a, "DDeriving" ^ strategyText st ^ " " ^ nameText c, fn () => (viaType st; context cx; ty t))
 
   fun entity (A.Ent (a, x)) =
     case x of

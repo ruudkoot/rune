@@ -152,6 +152,7 @@ sig
   (* The forms of a declaration. *)
   and decl_ =
       DSig of name list * ty option * ty (* `v1, ..., vn :: context => t` *)
+    | DDefaultSig of name list * ty option * ty (* `default v :: context => t` in a class (DefaultSignatures) *)
     | DFixity of fixity * lit option * qop list (* `infixl 6 +, -` *)
     | DFun of funlhs * rhs           (* an equation of a function *)
     | DPat of pat * rhs              (* a pattern binding, a variable's among them *)
@@ -186,9 +187,10 @@ sig
   (* How a `deriving` clause or declaration derives (DerivingStrategies).
 
      By the Report's scheme and DeriveFunctor's (`stock`), as an instance
-     of no method of its own (`anyclass`), or through the newtype's
-     representation (`newtype`). *)
-  and strategy = Stock | Newtype | Anyclass
+     of no method of its own (`anyclass`), through the newtype's
+     representation (`newtype`), or as another type's instance of the same
+     representation (`via t`, DerivingVia). *)
+  and strategy = Stock | Newtype | Anyclass | Via of ty
   (* A `deriving` clause: its strategy, if it names one, whether its
      classes are in parentheses, and them. *)
   and deriv = Deriv of ann * strategy option * bool * name list

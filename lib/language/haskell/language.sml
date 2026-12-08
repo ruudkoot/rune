@@ -9,8 +9,10 @@ struct
     | CycleDefaultScc
     | DatatypeContexts
     | DeriveAnyClass
+    | DefaultSignatures
     | DeriveFunctor
     | DerivingStrategies
+    | DerivingVia
     | DoAndIfThenElse
     | EmptyDataDecls
     | EmptyDataDeriving
@@ -19,6 +21,7 @@ struct
     | ForeignFunctionInterface
     | FunctionalDependencies
     | GADTSyntax
+    | GeneralizedNewtypeDeriving
     | GreatestFixpointNames
     | HierarchicalModules
     | ImportQualifiedPost
@@ -56,8 +59,10 @@ struct
     | CycleDefaultScc => "--cycle-default=scc"
     | DatatypeContexts => "DatatypeContexts"
     | DeriveAnyClass => "DeriveAnyClass"
+    | DefaultSignatures => "DefaultSignatures"
     | DeriveFunctor => "DeriveFunctor"
     | DerivingStrategies => "DerivingStrategies"
+    | DerivingVia => "DerivingVia"
     | DoAndIfThenElse => "DoAndIfThenElse"
     | EmptyDataDecls => "EmptyDataDecls"
     | EmptyDataDeriving => "EmptyDataDeriving"
@@ -66,6 +71,7 @@ struct
     | ForeignFunctionInterface => "ForeignFunctionInterface"
     | FunctionalDependencies => "FunctionalDependencies"
     | GADTSyntax => "GADTSyntax"
+    | GeneralizedNewtypeDeriving => "GeneralizedNewtypeDeriving"
     | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | ImportQualifiedPost => "ImportQualifiedPost"
@@ -105,9 +111,10 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [BlockArguments, ConstrainedClassMethods, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
-                DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
-                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
+      val fs = [BlockArguments, ConstrainedClassMethods, CycleDefaultScc, DatatypeContexts, DefaultSignatures, DeriveAnyClass,
+                DeriveFunctor, DerivingStrategies, DerivingVia, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving,
+                FlexibleContexts, FlexibleInstances, ForeignFunctionInterface, FunctionalDependencies, GADTSyntax,
+                GeneralizedNewtypeDeriving, GreatestFixpointNames, HierarchicalModules,
                 ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances,
                 ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine, StandaloneDeriving,
                 TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
@@ -154,7 +161,7 @@ struct
      row ("DataKinds", U, U, [], NONE),
      row ("DatatypeContexts", S, S, [], SOME (OnForm, "")),
      row ("DeepSubsumption", U, U, [], NONE),
-     row ("DefaultSignatures", U, U, [], NONE),
+     row ("DefaultSignatures", S, S, [], NONE),
      row ("DeriveAnyClass", S, S, [], NONE),
      row ("DeriveDataTypeable", U, U, [], NONE),
      row ("DeriveFoldable", U, U, [], NONE),
@@ -163,7 +170,7 @@ struct
      row ("DeriveLift", U, U, [], NONE),
      row ("DeriveTraversable", U, U, [(true, "DeriveFunctor"), (true, "DeriveFoldable")], NONE),
      row ("DerivingStrategies", S, S, [], NONE),
-     row ("DerivingVia", U, U, [(true, "DerivingStrategies")], NONE),
+     row ("DerivingVia", S, S, [(true, "DerivingStrategies")], NONE),
      row ("DisambiguateRecordFields", U, U, [], NONE),
      row ("DoAndIfThenElse", S, S, [], NONE),
      alias ("DoRec", "RecursiveDo", U, U, [], SOME (BothForms, "use RecursiveDo")),
@@ -185,8 +192,8 @@ struct
      row ("GADTSyntax", S, S, [], NONE),
      row ("GADTs", U, U, [(true, "GADTSyntax"), (true, "MonoLocalBinds")], NONE),
      row ("GHCForeignImportPrim", U, U, [], NONE),
-     alias ("GeneralisedNewtypeDeriving", "GeneralizedNewtypeDeriving", U, U, [], NONE),
-     row ("GeneralizedNewtypeDeriving", U, U, [], NONE),
+     alias ("GeneralisedNewtypeDeriving", "GeneralizedNewtypeDeriving", S, S, [], NONE),
+     row ("GeneralizedNewtypeDeriving", S, S, [], NONE),
      row ("HexFloatLiterals", U, U, [], NONE),
      row ("ImplicitParams", U, U, [], NONE),
      row ("ImplicitPrelude", S, U, [], NONE),

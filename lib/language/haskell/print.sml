@@ -332,12 +332,16 @@ struct
     | strategy (SOME A.Stock) = tk ("stock", Word)
     | strategy (SOME A.Anyclass) = tk ("anyclass", Word)
     | strategy (SOME A.Newtype) = kw "newtype"
+    | strategy (SOME (A.Via t)) = (tk ("via", Word); ty t)
 
+  (* a clause's `via t` follows its classes; another strategy precedes them *)
   and deriving ds =
     List.app (fn A.Deriv (a, st, paren, cs) =>
                 node a (fn () =>
-                  (kw "deriving"; strategy st;
-                   if paren then (tk ("(", Open); commas plain cs; tk (")", Close)) else commas plain cs))) ds
+                  (kw "deriving";
+                   (case st of SOME (A.Via _) => () | _ => strategy st);
+                   if paren then (tk ("(", Open); commas plain cs; tk (")", Close)) else commas plain cs;
+                   (case st of SOME (A.Via _) => strategy st | _ => ())))) ds
 
   and simple (c, vs) = (plain c; List.app plain vs)
 
@@ -348,6 +352,7 @@ struct
     node a (fn () =>
       case x of
         A.DSig (vs, c, t) => (commas var vs; kw "::"; context c; ty t)
+      | A.DDefaultSig (vs, c, t) => (kw "default"; commas var vs; kw "::"; context c; ty t)
       | A.DFixity (f, p, ops) =>
           (kw (case f of A.Infix => "infix" | A.Infixl => "infixl" | A.Infixr => "infixr");
            (case p of SOME n => lit n | NONE => ());

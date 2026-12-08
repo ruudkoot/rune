@@ -1749,6 +1749,17 @@ struct
                             fn _ => if lacking HsLanguage.DerivingStrategies then SOME (HsLanguage.One "DerivingStrategies")
                                     else NONE)
             | _ => let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [c]) end
+          (* DerivingVia: `via t` after the classes, the clause's strategy;
+             without it `via` is left, and the declaration ends there *)
+          val d =
+            case (!cur, d) of
+              (T.VARID "via", A.Deriv (a, NONE, paren, cs)) =>
+                if on HsLanguage.DerivingVia then (advance (); A.Deriv (a, SOME (A.Via (btype ())), paren, cs)) else d
+            | (T.VARID "via", A.Deriv (a, SOME _, _, _)) =>
+                if on HsLanguage.DerivingVia
+                then failAt (a, "a `deriving` clause with a strategy before its classes and `via` after them")
+                else d
+            | _ => d
           (* a second clause with DerivingStrategies; without, the
              declaration ends, as 98's does *)
           val rest = case !cur of
@@ -1838,6 +1849,32 @@ struct
   fun classBody what =
     case !cur of
       T.WHERE => (advance (); SOME (block ("a declaration", what, startsDecl, decl)))
+    | _ => NONE
+
+  (* a declaration of a class's body: decl's, and with DefaultSignatures
+     `default v :: [context =>] t`, the default method's own signature;
+     without it `default` ends the body, as 98's does, and the module's end
+     is wanted there, with the hint *)
+  fun cdecl () =
+    case !cur of
+      T.DEFAULT =>
+        let
+          val s = mark ()
+          val () = advance ()
+          val v = var "after `default` in a class"
+          val () = expect (T.DCOLON, "after the variable of a default signature")
+          val (c, t) = ctype ()
+        in
+          mkD s (A.DDefaultSig ([v], c, t))
+        end
+    | _ => decl ()
+
+  fun classDeclBody what =
+    case !cur of
+      T.WHERE =>
+        (advance ();
+         SOME (block ("a declaration", what, fn t => startsDecl t orelse (t = T.DEFAULT andalso on HsLanguage.DefaultSignatures),
+                      cdecl)))
     | _ => NONE
 
   (* a context of `data` or `newtype`, refused where DatatypeContexts is
@@ -1956,17 +1993,20 @@ struct
                          else (leave (HsLanguage.One "FunctionalDependencies"); [])
                      | _ => []
                  in (c, (vs, fds)) end)
-             val body = Option.map (List.map checkCdecl) (classBody "the body of a class")
+             val body = Option.map (List.map checkCdecl) (classDeclBody "the body of a class")
            in
              mkD s (A.DClass (cx, c, params, body))
            end)
       | T.DERIVING =>
           if not (on HsLanguage.StandaloneDeriving) then decl ()
           else
-          (* StandaloneDeriving: `deriving [strategy] instance [cx =>] C t` *)
+          (* StandaloneDeriving: `deriving [strategy] instance [cx =>] C t`,
+             and with DerivingVia `deriving via t instance ...` *)
           let
             val () = advance ()
-            val st = strategy ()
+            val st = case !cur of
+                       T.VARID "via" => if on HsLanguage.DerivingVia then (advance (); SOME (A.Via (btype ()))) else strategy ()
+                     | _ => strategy ()
             val () = expect (T.INSTANCE, "in a `deriving` declaration")
             val (cx, (c, t)) =
               contextThen true (fn () =>
@@ -2155,6 +2195,7 @@ struct
     | _ => expectedOr ("the end of the module", "",
                        fn T.DERIVING => SOME (HsLanguage.One "StandaloneDeriving")
                         | T.VARID "via" => SOME (HsLanguage.One "DerivingVia")
+                        | T.DEFAULT => if on HsLanguage.DefaultSignatures then NONE else SOME (HsLanguage.One "DefaultSignatures")
                         | t => leftUnread t)
 
   fun moduleTop () : A.module =

@@ -94,6 +94,7 @@ struct
   and decl = D of ann * decl_
   and decl_ =
       DSig of name list * ty option * ty
+    | DDefaultSig of name list * ty option * ty
     | DFixity of fixity * lit option * qop list
     | DFun of funlhs * rhs
     | DPat of pat * rhs
@@ -113,7 +114,7 @@ struct
     | CInfix of (bool * ty) * name * (bool * ty)
     | CRec of name * field list
   and field = Field of ann * name list * bool * ty
-  and strategy = Stock | Newtype | Anyclass
+  and strategy = Stock | Newtype | Anyclass | Via of ty
   and deriv = Deriv of ann * strategy option * bool * name list
 
   datatype entity = Ent of ann * entity_

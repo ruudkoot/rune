@@ -542,7 +542,11 @@ struct
       | A.CInfix (l, k, r) => A.CInfix (strict l, topName k, strict r)
       | A.CRec (k, fs) => A.CRec (topName k, List.map (fn A.Field (fa, vs, b, t) => A.Field (fa, List.map topName vs, b, ty t)) fs))
 
-  fun deriving ds = List.map (fn A.Deriv (a, st, p, cs) => A.Deriv (a, st, p, List.map tyName cs)) ds
+  (* a strategy's type, DerivingVia's, named as any type *)
+  fun strategy (SOME (A.Via t)) = SOME (A.Via (ty t))
+    | strategy st = st
+
+  fun deriving ds = List.map (fn A.Deriv (a, st, p, cs) => A.Deriv (a, strategy st, p, List.map tyName cs)) ds
 
   (* the methods of a class, by its entity *)
   fun methodOf (cls : Mo.entity option, n) =
@@ -564,6 +568,8 @@ struct
         A.D (a,
           case x of
             A.DSig (vs, c, t) => A.DSig (List.map topName vs, context c, ty t)
+          (* DefaultSignatures: a default's signature is of a method of the class *)
+          | A.DDefaultSig (vs, c, t) => A.DDefaultSig (List.map (fn v => methodOf (cls, v)) vs, context c, ty t)
           (* 4.3.1: a class's fixity declarations are of its methods *)
           | A.DFixity (f, p, ops) =>
               A.DFixity (f, p, List.map (fn A.VarOp n => (ignore (methodOf (cls, n)); A.VarOp (topName n))
@@ -623,7 +629,7 @@ struct
       | A.DDefault ts => A.DDefault (List.map ty ts)
       | A.DDeriving (st, cx, c, t) =>
           let val (c', _) = resolve (Mo.Type, M.empty, c)
-          in A.DDeriving (st, context cx, c', ty t) end)
+          in A.DDeriving (strategy st, context cx, c', ty t) end)
 
   (* two top-level definitions of a name, in its space *)
   fun checkTop (decls : A.decl list) =
