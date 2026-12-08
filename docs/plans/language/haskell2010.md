@@ -15,7 +15,7 @@ eagerness may speculate its arithmetic (D21, D22). Beyond 2010's own six, 66 mor
 of class constraints, as prototypes of tiers T1, T2, T4a and T5 showed (T3 and T8 were not prototyped); for T5, Mid
 gains rank-N types, a large change of Rune's IR (D37). CPP without `#include` joins the oracles' corpus once rhc has CPP
 (D40), and rhc's hints name a feature in 98 modules too (D11). D11, D14, D21, D22, D25, D26, D31, D33, D37 and D40 go
-against the recommendation, and each says what it changes. Nine decisions change 98 mode, each by what its record says:
+against the recommendation, and each says what it changes. Ten decisions change 98 mode, each by what its record says:
 D2, a file naming `Haskell2010` read as 2010; D6, `--print` keeping header pragmas; D8, `--names=greatest` first kept
 from the library, one pinned test going from 958 pairs to 955, and then, re-decided on 2026-12-06, removed from rhc in
 both modes as unsound, the least fixpoint rhc's one reading of chapter 5 (M30); D11, 98's refusals gaining the hint
@@ -23,7 +23,9 @@ line; D13a, `genericLength`'s type; D21, `Int` wrapping, every overflow test fli
 White_Space as 2010's does, so that U+0085, U+2028 and U+2029 separate tokens, no test flipped; and D43, `main`'s type
 `IO t` applied before Rule 2's defaulting, so that a Main whose monad only that type fixes runs; and D44, a cast
 through a newtype that Core to Mid boxes chosen by the newtype at its head, so that three valid 98 programs no longer
-crash or run by accident. Beside them, M18 fixes
+crash or run by accident; and D45, the shared runtime layer exporting a Handle's internals for 2010's System.IO, its
+interface and so 98's snapshot entries moved, and stdin's read-ahead taken by `getChar` and `getContents`, so that a
+program mixing them with `hLookAhead`, `hIsEOF`, `isEOF` or `hReady` reads what the Report says. Beside them, M18 fixes
 the two checker defects found at the pin, by the owner's word. Six change Rune: D21's and D22's `int` primitives,
 D26's White_Space table, D27's three FFI changes, D29's address family and D37's rank-N types in Mid. On 2026-12-06
 the owner added the big-adts roadmap's hand-over of rhc's front end, which is linear neither in a datatype's
@@ -32,10 +34,10 @@ need no decision; the three that move bytecode, with rhc's own bar on constructo
 took as recommended the same day, as they took the five proposals of D29's safety review. On 2026-12-07 the owner
 took three of the implementation's findings: GHC's order for `main`'s type, recorded as a reading of an ambiguity in
 the Report (D43); the general fix of a Bool case that Core to Mid copied into both arms, which grew as 2^k nested k
-deep (D42's (e), M31d); and the fix, here, of Rune's JIT, which aborts at `--jit=all` on `rhc.rbc` (M32). The same day the owner had rhc's casts through a
-boxed newtype fixed in both modes (D44, M33), Rune's documented "an `RPtr` value is always in the heap" amended for
-M21b's transparent boxes, and AGENTS.md's rule that no library takes `allowAddress` written. Nothing is open with the
-owner.**
+deep (D42's (e), M31d); and the fix, here, of Rune's JIT, which aborts at `--jit=all` on `rhc.rbc` (M32). The same day
+the owner had rhc's casts through a boxed newtype fixed in both modes (D44, M33), Rune's documented "an `RPtr` value is
+always in the heap" amended for M21b's transparent boxes, and AGENTS.md's rule that no library takes `allowAddress`
+written; and later took D45 as recommended. Nothing is open with the owner.**
 
 - **The 2010 language is front-end work.** Pattern guards, empty data declarations, DoAndIfThenElse, n+k removed,
   relaxed dependency analysis, `foreign` reserved, hierarchical names and the LANGUAGE pre-scan were prototyped in 350
@@ -181,7 +183,7 @@ wrong or did not know.
 | M11. Defaulting per edition; `Int` wrapping in both modes, cheap eagerness; Rune's `int` primitives | F | S to M | D20, D21, D22 | M11a merged (`ce75486ba`): Rune's 15 wrapping and bit `int` primitives, the fingerprint moved once; M11b merged (`3c2617e0e`): `Int` modulo 2^63 in both Preludes, cheap eagerness on the wrapping primitives at -O2, three 98 tests flipped (R81, R93), 98's bytecode moved as D21 says; defaulting per edition (M11c) not started |
 | M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; a library that does not compile stops rhc (`fab265b8c`); M12d merged (`1bffe8545`): a 2010 program imports the 2010 library's thirteen modules |
 | M13. The nine continuing modules | L | L | D24, D26 | the three UnicodePrims merged (`1bffe8545`): Data.Char over the general category and White_Space, Data.Ix at a 15-tuple; M13b merged (`2af6c7924`): 1,551 of the library chapters' 1,610 rows Supported (59 Planned: M14a's 9, M14b's 36, M16's 1, 13 with the reason in how), hs2010's stack compiles and checks nightly until M6; M14a next (L) |
-| M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21 | not started |
+| M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21, D45 | M14a, Data.Bits, Data.Int and Data.Word over Core's Word and Word64, gating (L); M14b, System.*'s additions with D45 (owner, 2026-12-07), after it |
 | M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
 | M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | Rune's part merged (`b2edf67b8`): D29's eleven address primitives, the fingerprint moved once, the elaborator's wall with `allowAddress`, the null page, the image refusal, the heap guard; rhc's part (the door's file, CoreInterp, Foreign.*) not started |
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
@@ -190,7 +192,7 @@ wrong or did not know.
 | M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b's oracle side merged (the 91 admitted candidates judged by GHC under rhc's macros); rhc's switch after M5 (O) |
 | M21. Deriving | X | L | D35, D37 | M21a merged (`eb156cfdb`): StandaloneDeriving, DeriveFunctor, DerivingStrategies, DeriveAnyClass and EmptyDataDeriving; GND, DerivingVia and DefaultSignatures after M22 and M33, GND through a box made transparent (T's check: sound) |
 | M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b merged (`ef1c23bd2`): overlap, FlexibleInstances and FlexibleContexts, TypeSynonymInstances, UndecidableInstances and ConstrainedClassMethods, in the checker and HsLint, nothing of 98 mode moved; OverloadedStrings is M22c |
-| M23. T2, FunctionalDependencies | X | M | D34, D35 | merged (`ef1c23bd2`): D35's (iii) as the owner confirmed it, in the checker and HsLint; mtl's classes with MonadRWS and its lifting instances accepted, `Mul` refused; GHC's should_compile 22 of 32, not the done-when's 27 (*Found while implementing*), should_fail 16 of 16; its mutants wait on `hs-mutants/prepare`'s HD01 and HD02 (H2) |
+| M23. T2, FunctionalDependencies | X | M | D34, D35 | merged (`ef1c23bd2`): D35's (iii) as the owner confirmed it, in the checker and HsLint; mtl's classes with MonadRWS and its lifting instances accepted, `Mul` refused; GHC's should_compile 22 of 32, not the done-when's 27 (*Found while implementing*), should_fail 16 of 16; HD01 and HD02 retargeted to M21a's deriving code (`35aaa1f49`), `hs-mutants/prepare` applying every mutant again (H2) |
 | M24. T3 | X | M to L | D34, D9, D36 | not started |
 | M25. T4a, existentials | X | L | D34, D37 | not started |
 | M26. Rank-N types in Mid, then T5, RankNTypes | X | L to XL | D34, D37 | M26a merged (`10d6f2439`): rank-N types in Mid, predicative, SML's bytes held; T5 waits for M24 |
@@ -209,6 +211,8 @@ bytes and SML's.
 ## Found while implementing
 
 From the merged milestones and the agents' reports, as of 2026-12-06; each names where it came from.
+- **`getChar` and `getContents` skip stdin's read-ahead, in both modes** (M13b, L): after `hLookAhead`, `hIsEOF`,
+  `isEOF` or `hReady`, so that `isEOF >> getChar` on `abc` gives `'b'`; the owner had it fixed in both modes (D45).
 - **M23's 27 of GHC's 32 should_compile tests do not hold under D35's (iii) as confirmed** (M23, H2,
   `impl/h/m23/ghc/summary.txt`): E12 counted 27 before the owner took the papers' conditions (2026-11-24). Under them
   rhc accepts 22: Terminating Weak Coverage refuses tc125, tc126 and tc180 (Peano addition shaped like `Mul`), and the
@@ -566,6 +570,14 @@ sentence on `RPtr` that M21b makes false; and D29's AGENTS.md rule, which V left
 
 The first is D44 and M33; the second is a row of *Every change to Rune*, landing with M21b; the third is AGENTS.md's
 rule beside the one that keeps `_prim` out of libraries.
+
+The owner answered two more that evening (L's, found in M13b and M14b), in this message:
+
+> i decide:
+> 1. The new System.IO functions need a Handle's internals: A as recommended
+> 2. A runtime bug in both modes: getChar loses a character: A fix in both modes as recommended
+
+Both are D45, landing with M14b.
 
 ## What the brief gets wrong, leaves open, or makes dangerous
 
@@ -9916,6 +9928,35 @@ wherever a newtype sits over a box; M21b needs it for 2010's whole-dictionary ca
 
 **Decided (owner, 2026-12-07).** A: "fix it in both modes". M33 lands it before M21b.
 
+### D45. The shared runtime layer: a Handle's internals for 2010's System.IO, and stdin's read-ahead
+
+**Question.** Two changes to the runtime layer both editions share (`share/rhc/runtime/PreludeRuntime.hs`, D25), each
+moving 98's snapshot entries, which D25's answer holds unless a decision says by how much. (i) 2010's System.IO adds
+`hSetFileSize`, `hIsTerminalDevice`, `hGetEcho`, `hSetEcho` and `hShow`, which need a Handle's descriptor, state and
+modes; PreludeRuntime keeps them unexported (`handleFd`, `handleName`, `handleReads`, `handleWrites`, `handleSeeks`,
+`handleState`, `handleMode`, `handleSize`, `checkOpen`, `flushed`), and Handle is abstract outside it, so
+PreludeRuntime2010 cannot reach them (L, M14b). (ii) After `hLookAhead`, `hIsEOF`, `isEOF` or `hReady` on stdin,
+`getChar` and `getContents` skip the character read ahead, in both modes: they are the runtime's `primGetChar` and
+`primGetContents` (`share/rhc/haskell98/PreludeIO.hs:68`, `76`), which do not look at stdin's `handleAhead`, where
+`hGetChar stdin` and `getLine` do. With `abc\ndef\n` on stdin, `do e <- isEOF; c <- getChar; e2 <- hReady stdin;
+l <- getLine; e3 <- isEOF; r <- getContents; print (e, c, e2, l, e3, r)` prints `(False,'b',True,"ac",False,"ef\n")`
+where the Report's meaning is `(False,'a',True,"bc",False,"def\n")` (L, M13b; reproduced by the lead at `805ef36d1`).
+Rune: none.
+
+- **(i) A. PreludeRuntime's export list grows by those names, no code changed.** **Recommended.** 98's outputs and code
+  stay; PreludeRuntime's interface moves, and with it the snapshot entries of every unit that reads its digest.
+- **(i) B. Five primitive functions added to PreludeRuntime and exported.** The same move, and 98's file grows by code
+  98 never calls.
+- **(i) C. The five left out of 2010 mode.** System.IO requires them, and the owner's grounds for a deviation do not
+  cover leaving out a required name.
+- **(ii) A. Fixed in both modes.** **Recommended.** `getChar` and `getContents` take stdin's read-ahead first; only a
+  program that mixes them with a read-ahead moves, and its output was wrong; the layer moves with (i)'s move.
+- **(ii) B. Fixed in 2010 mode alone.** 98 keeps the defect.
+
+**Decided (owner, 2026-12-07).** (i) A and (ii) A: "A as recommended", "A fix in both modes as recommended". M14b lands
+both as one move of the shared layer; M14b's lines in M3's check name the snapshot entries that move, which L measures
+before it lands, and the test of (ii) runs in both modes.
+
 ## The milestones
 
 Each milestone is one commit or a few, and each commit leaves `make check` green. One that touches Rune (`runtime/`,
@@ -10667,6 +10708,8 @@ pass the standing gate.
     `annotateIOError` (base replaces the location under GHC and appends under nhc98: a reading), IOErrorType and its
     values; System.Exit's `exitSuccess`. How a program ends keeps 98's chapter 23 behaviour, implementation-defined and
     documented (N21), and what `ExitFailure 0` does is a recorded choice.
+  - **D45 (owner, 2026-12-07), in M14b:** PreludeRuntime's export list grown by a Handle's internals for the five
+    System.IO names that need them, and `getChar` and `getContents` taking stdin's read-ahead, in both modes.
 * **Starts from:** no patch. `results/E9/modules.md` (*Primitives*), `sources.tsv`; E10's `progs/Wide.hs`.
 * **Rests on:** D22 (B); D21 for ``minBound `quot` (-1)`` and the wrapping primitives; M11's primitives, both
   decisions'.
@@ -10682,7 +10725,8 @@ pass the standing gate.
   - Integer's bits agree with a reference on random values, on a VM built without GMP too;
   - E8's `L12_bits_num` holds, and M11's Bits defaulting test passes;
   - the 200 changed and new rows of chapters 15, 18 and 23 leave `Planned`, and the rows of System.*'s new names;
-  - M3's check holds.
+  - D45's read-ahead program prints the Report's answer in both modes;
+  - M3's check holds, D45's lines naming the snapshot entries the shared layer's interface moves.
 * **Size:** Haskell: Data.Int about 280, Data.Word about 370 and Data.Bits about 90 (E9's estimate, on Hugs's 281 and
   370 code lines; the Hugs files alone are 268 and 359: W2), and about 87 for System.*'s additions
   (`results/E9/modules.tsv`). SML about 150 to 300 over CorePrim, CoreToMid, CoreInterp and CoreLint [inferred, E9].
