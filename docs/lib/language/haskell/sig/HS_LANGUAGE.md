@@ -69,19 +69,19 @@ sig
     | <a href="#con-cycledefaultscc">CycleDefaultScc</a>
     | <a href="#con-datatypecontexts">DatatypeContexts</a>
     | <a href="#con-deriveanyclass">DeriveAnyClass</a>
+    | <a href="#con-defaultsignatures">DefaultSignatures</a>
     | <a href="#con-derivefunctor">DeriveFunctor</a>
     | <a href="#con-derivingstrategies">DerivingStrategies</a>
-    | <a href="#con-disambiguaterecordfields">DisambiguateRecordFields</a>
+    | <a href="#con-derivingvia">DerivingVia</a>
     | <a href="#con-doandifthenelse">DoAndIfThenElse</a>
-    | <a href="#con-duplicaterecordfields">DuplicateRecordFields</a>
     | <a href="#con-emptydatadecls">EmptyDataDecls</a>
     | <a href="#con-emptydataderiving">EmptyDataDeriving</a>
-    | <a href="#con-fieldselectors">FieldSelectors</a>
     | <a href="#con-flexiblecontexts">FlexibleContexts</a>
     | <a href="#con-flexibleinstances">FlexibleInstances</a>
     | <a href="#con-foreignfunctioninterface">ForeignFunctionInterface</a>
     | <a href="#con-functionaldependencies">FunctionalDependencies</a>
     | <a href="#con-gadtsyntax">GADTSyntax</a>
+    | <a href="#con-generalizednewtypederiving">GeneralizedNewtypeDeriving</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
     | <a href="#con-importqualifiedpost">ImportQualifiedPost</a>
     | <a href="#con-kindsignatures">KindSignatures</a>
@@ -94,7 +94,6 @@ sig
     | <a href="#con-parallellistcomp">ParallelListComp</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-postfixoperators">PostfixOperators</a>
-    | <a href="#con-recordwildcards">RecordWildCards</a>
     | <a href="#con-relaxedpolyrec">RelaxedPolyRec</a>
     | <a href="#con-shebangline">ShebangLine</a>
     | <a href="#con-standalonederiving">StandaloneDeriving</a>
@@ -172,19 +171,19 @@ datatype feature =
   | CycleDefaultScc
   | DatatypeContexts
   | DeriveAnyClass
+  | DefaultSignatures
   | DeriveFunctor
   | DerivingStrategies
-  | DisambiguateRecordFields
+  | DerivingVia
   | DoAndIfThenElse
-  | DuplicateRecordFields
   | EmptyDataDecls
   | EmptyDataDeriving
-  | FieldSelectors
   | FlexibleContexts
   | FlexibleInstances
   | ForeignFunctionInterface
   | FunctionalDependencies
   | GADTSyntax
+  | GeneralizedNewtypeDeriving
   | HierarchicalModules
   | ImportQualifiedPost
   | KindSignatures
@@ -197,7 +196,6 @@ datatype feature =
   | ParallelListComp
   | PatternGuards
   | PostfixOperators
-  | RecordWildCards
   | RelaxedPolyRec
   | ShebangLine
   | StandaloneDeriving
@@ -212,17 +210,15 @@ A rule a stage of rhc tests, which a module's language has or not.
 
 Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
 Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-FieldSelectors, TraditionalRecordSyntax, and StarIsType, the kind of
-types as `*`) in both, so that only their `No` forms change a module;
-the setting of a
+TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
+both, so that only their `No` forms change a module; the setting of a
 cycle, its one `default`, is rhc's own option, set from the command
 line alone (the roadmap's D8), and a cycle's modules agree on it. The
 extensions (the roadmap's M19, M21, M22 and M23) are off unless a
 module asks for them; turning on MultiParamTypeClasses turns on
 ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
-and so ConstrainedClassMethods, FlexibleInstances
-TypeSynonymInstances, and RecordWildCards and DuplicateRecordFields
-DisambiguateRecordFields, as GHC's implications do.
+and so ConstrainedClassMethods, and FlexibleInstances
+TypeSynonymInstances, as GHC's implications do.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -232,19 +228,19 @@ DisambiguateRecordFields, as GHC's implications do.
 | <a name="con-cycledefaultscc"></a>`CycleDefaultScc` |  | one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) |
 | <a name="con-datatypecontexts"></a>`DatatypeContexts` |  | a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one |
 | <a name="con-deriveanyclass"></a>`DeriveAnyClass` |  | `deriving` of a class chapter 11 does not name, as an instance of no method |
+| <a name="con-defaultsignatures"></a>`DefaultSignatures` |  | `default m :: t` in a class, a default method's own context |
 | <a name="con-derivefunctor"></a>`DeriveFunctor` |  | `deriving Functor`, `fmap` over a type's last parameter |
 | <a name="con-derivingstrategies"></a>`DerivingStrategies` |  | `deriving stock`, `anyclass` or `newtype`, and several `deriving` clauses |
-| <a name="con-disambiguaterecordfields"></a>`DisambiguateRecordFields` |  | a field of `C {f = e}` one of C's, and an update's fields among the fields alone |
+| <a name="con-derivingvia"></a>`DerivingVia` |  | `deriving C via t`, an instance that is t's at the type's representation |
 | <a name="con-doandifthenelse"></a>`DoAndIfThenElse` |  | `then` and `else` after a semicolon (2010's 3.14) |
-| <a name="con-duplicaterecordfields"></a>`DuplicateRecordFields` |  | one name for fields of several types of a module, an update told by its fields |
 | <a name="con-emptydatadecls"></a>`EmptyDataDecls` |  | a data declaration without constructors (2010's 4.2.1) |
 | <a name="con-emptydataderiving"></a>`EmptyDataDeriving` |  | Eq, Ord, Read and Show derived for a type without constructors |
-| <a name="con-fieldselectors"></a>`FieldSelectors` |  | a field is a function, its selector (2010's 3.15.1); its No form keeps it a field |
 | <a name="con-flexiblecontexts"></a>`FlexibleContexts` |  | a context's assertion on any types, not a variable's alone (M22) |
 | <a name="con-flexibleinstances"></a>`FlexibleInstances` |  | an instance's head of any types, not a constructor at distinct variables (M22) |
 | <a name="con-foreignfunctioninterface"></a>`ForeignFunctionInterface` |  | `foreign` declarations (2010's chapter 8) |
 | <a name="con-functionaldependencies"></a>`FunctionalDependencies` |  | a class's functional dependencies, `\| a -> b` (M23) |
 | <a name="con-gadtsyntax"></a>`GADTSyntax` |  | `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's |
+| <a name="con-generalizednewtypederiving"></a>`GeneralizedNewtypeDeriving` |  | a newtype's instance that is its field's type's, the dictionary cast whole |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-importqualifiedpost"></a>`ImportQualifiedPost` |  | `import M qualified`, the import `import qualified M` is |
 | <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |
@@ -257,7 +253,6 @@ DisambiguateRecordFields, as GHC's implications do.
 | <a name="con-parallellistcomp"></a>`ParallelListComp` |  | `[e \| qs1 \| qs2]`, the branches' bindings zipped |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |
-| <a name="con-recordwildcards"></a>`RecordWildCards` |  | `C {f1 = e1, ..}`, the fields not named each the variable of its name |
 | <a name="con-relaxedpolyrec"></a>`RelaxedPolyRec` |  | a signature cuts a dependency between bindings (2010's 4.5.1) |
 | <a name="con-shebangline"></a>`ShebangLine` |  | a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not |
 | <a name="con-standalonederiving"></a>`StandaloneDeriving` |  | `deriving instance cx => C t`, a derived instance apart from its type |

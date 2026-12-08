@@ -1,0 +1,17 @@
+; refuse: --units --read-core tests/hs/core/lib/base.core --read-core tests/hs/units/abi/lib.core | a whole dictionary cast through the newtype N of another unit, which that unit makes a box, not transparent (D37)
+; D37's whole dictionary through a newtype of another unit, compiled in
+; units: hs/units/abi's lib.core makes N a box, a fact of its interface, so
+; that N's values are not its field's, and Size's dictionary at Int is no
+; dictionary at N Int there: refused, where one unit would make N
+; transparent (cast-dict.core)
+(data Size (a) (%dict:Size (-> a Int)))
+(val sizeInt (Size Int)
+  (let (f (-> Int Int) (\ ((n Int)) (case n k (_ (prim int_add k 1))))) (con %dict:Size @Int f)))
+(val sizeN (Size (N Int)) (cast sizeInt (Size (N Int))))
+(val main (-> World (utuple World Unit))
+  (\ ((w World))
+    (case sizeN d
+      ((%dict:Size g)
+        (let (n (N Int) (wrap 2))
+        (let (r Int (g n))
+          (printInt r w)))))))

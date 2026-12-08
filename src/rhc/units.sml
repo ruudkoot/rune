@@ -34,7 +34,7 @@ struct
      made (CoreToMid.abi), and the values it exports, which are all its
      own *)
   type compiled = {name : string, code : Link.unitCode option, abi : (string * CoreToMid.abi) list, exports : string list,
-                   iface : Core.program, newtypes : (string * bool) list}
+                   iface : Core.program, newtypes : (string * CoreToMid.layout) list}
 
   (* The unit p compiled, named name, against the units compiled before it
      (earlier): each import's owner and making from the latest of them that
@@ -56,8 +56,8 @@ struct
       val importAbi = List.map (fn x => case List.find (fn (y, _) => y = x) (#abi (ownerOf x)) of
                                           SOME (_, a) => (x, a)
                                         | NONE => raise Error ("no making of " ^ x)) imports
-      (* each newtype p copies of another unit, a box where that unit made
-         it one: the latest unit before this one that declares it *)
+      (* each newtype p copies of another unit, laid out as that unit made
+         it: the latest unit before this one that declares it *)
       val copied =
         List.mapPartial (fn Core.Newtype (t, _, _, _) =>
                               List.foldl (fn (u : compiled, found) =>
@@ -138,6 +138,7 @@ struct
 
   (* ---- a unit kept in the store (RhcStore) ---- *)
 
+  fun layoutName l = case l of CoreToMid.Bare => "bare" | CoreToMid.Box => "box" | CoreToMid.Clear => "clear"
   fun abiName a = case a of CoreToMid.Function => "Function" | CoreToMid.Suspension => "Suspension" | CoreToMid.Literal => "Literal"
   fun abiOf s =
     case s of
@@ -150,7 +151,7 @@ struct
      interface's Core *)
   fun ifaceText ({abi, iface, newtypes, ...} : compiled) : string =
     String.concat (List.map (fn (x, a) => "abi " ^ abiName a ^ " " ^ x ^ "\n") abi)
-    ^ String.concat (List.map (fn (t, b) => "newtype " ^ (if b then "box" else "bare") ^ " " ^ t ^ "\n") newtypes)
+    ^ String.concat (List.map (fn (t, l) => "newtype " ^ layoutName l ^ " " ^ t ^ "\n") newtypes)
     ^ "---\n" ^ CoreText.show iface
 
   (* its code's section: its unit file's bytes *)
@@ -169,7 +170,10 @@ struct
                                   | ["newtype", _, _] => NONE
                                   | l => raise Error ("the entry of " ^ name ^ " has a line " ^ String.concatWith " " l))
                                 facts
-      val newtypes = List.mapPartial (fn ["newtype", b, t] => SOME (t, b = "box") | _ => NONE) facts
+      val newtypes = List.mapPartial (fn ["newtype", "box", t] => SOME (t, CoreToMid.Box)
+                                       | ["newtype", "clear", t] => SOME (t, CoreToMid.Clear)
+                                       | ["newtype", _, t] => SOME (t, CoreToMid.Bare)
+                                       | _ => NONE) facts
       val program = CoreText.parse core
                     handle CoreText.Error (_, msg) => raise Error ("the entry of " ^ name ^ ": " ^ msg)
       val (fp, u) = UnitFile.read (parts 0) handle UnitFile.Bad msg => raise Error ("the entry of " ^ name ^ ": " ^ msg)

@@ -25,7 +25,7 @@ struct
      ("case", "alternatives of the scrutinee's type, that cover it and agree on their type"),
      ("con", "a constructor of a data type, given its types and fields"),
      ("prim", "a primitive of CorePrim, saturated"),
-     ("cast", "a cast into or out of a newtype at its head"),
+     ("cast", "a cast into or out of a newtype at its head, or of a dictionary to its class at a type of the same representation"),
      ("val", "a value of the top level of its type"),
      ("main", "main of type World -> (utuple World T)")]
 
@@ -256,6 +256,57 @@ struct
       SOME (_, {params, shape = NewT (_, field), ...}, args) => SOME (hd (instFields (params, args, [field])))
     | _ => NONE
 
+  (* t unfolded once where a newtype is at its head, given its parameters
+     (its field) or fewer (its field less the parameters it is not given,
+     where the field ends in them and names them nowhere else): the
+     unfolding of a whole dictionary's cast (D37) *)
+  fun unfoldAny (env : env, t) =
+    case spine t of
+      (TCon c, args) =>
+        (case CoreMap.find (#tycons (#g env), c) of
+           SOME {params, shape = NewT (_, field), ...} =>
+             if length args = length params then SOME (hd (instFields (params, args, [field])))
+             else if length args > length params then NONE
+             else
+               let
+                 val k = length args
+                 val missing = List.map #1 (List.drop (params, k))
+                 val (h, fargs) = spine field
+                 val j = length fargs - length missing
+                 fun isVar (TVar a, b) = a = b
+                   | isVar _ = false
+                 fun names t = List.exists (fn a => List.exists (fn b => a = b) missing) (freeTyVars t)
+               in
+                 if j < 0 then NONE
+                 else if ListPair.allEq isVar (List.drop (fargs, j), missing) andalso not (List.exists names (h :: List.take (fargs, j)))
+                 then SOME (substTy (ListPair.map (fn ((a, _), t) => (a, t)) (List.take (params, k), args), apply (h, List.take (fargs, j))))
+                 else NONE
+               end
+         | _ => NONE)
+    | _ => NONE
+
+  (* whether a and b have one representation: equal where each newtype at a
+     head that differs is unfolded (unfoldAny), a cycle of newtypes so far *)
+  fun sameRep (env : env, a, b) =
+    let
+      fun same (a, b, fuel) =
+        fuel > 0 andalso
+        (equalTy (a, b) orelse
+         (let val ((ha, xs), (hb, ys)) = (spine a, spine b)
+          in equalTy (ha, hb) andalso length xs = length ys andalso ListPair.all (fn (x, y) => same (x, y, fuel - 1)) (xs, ys) end)
+         orelse
+         (case unfoldAny (env, a) of
+            SOME a' => same (a', b, fuel - 1)
+          | NONE => (case unfoldAny (env, b) of SOME b' => same (a, b', fuel - 1) | NONE => false)))
+    in same (a, b, 50) end
+
+  (* the arguments of t where it is a class's dictionary, a data type of one
+     constructor named %dict:..., as desugaring makes a class's *)
+  fun dictOf (env : env, t) =
+    case dataOf (env, t) of
+      SOME (c, {shape = DataT [(k, _)], ...}, args) => if String.isPrefix "%dict:" k then SOME (c, args) else NONE
+    | _ => NONE
+
   fun isUnlifted (env : env, t) =
     case t of
       TUTuple _ => true
@@ -358,9 +409,17 @@ struct
           val () = lifted (env, "the type of a cast", "cast") t
           val te = stripEval (typeOf env e)
           fun to (a, b) = case unfold (env, a) of SOME u => equalTy (u, b) | NONE => false
+          (* D37: a whole dictionary, to its class at a type of the same
+             representation (GND, DerivingVia) *)
+          fun whole () =
+            case (dictOf (env, te), dictOf (env, t)) of
+              (SOME (c, xs), SOME (d, ys)) =>
+                c = d andalso length xs = length ys andalso ListPair.all (fn (x, y) => sameRep (env, x, y)) (xs, ys)
+            | _ => false
         in
-          if to (te, t) orelse to (t, te) then t
-          else breach (env, "cast", "a cast from " ^ ty te ^ " to " ^ ty t ^ " unfolds no newtype at its head")
+          if to (te, t) orelse to (t, te) orelse whole () then t
+          else breach (env, "cast", "a cast from " ^ ty te ^ " to " ^ ty t ^ " unfolds no newtype at its head, nor is it a " ^
+                                    "dictionary's to its class at a type of its representation")
         end
 
   and caseOf env (scrut, b, alts) =

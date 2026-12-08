@@ -1,0 +1,44 @@
+; run: --read-core tests/hs/core/lib/base.core
+; D37's whole dictionary: GND's and DerivingVia's instance is another's
+; dictionary cast whole, to the class at a type of the same representation,
+; which CoreLint takes where each newtype that differs is unfolded, one
+; given fewer arguments than its parameters to its field less them; Core to
+; Mid makes a newtype that it boxes and such a cast unfolds transparent, its
+; values its field's by unsafe_cast (Wrap, given no argument in Count Wrap):
+;   class Size a where size :: a -> Int
+;   instance Size Int where size n = n + 1
+;   newtype Age = MkAge Int deriving newtype Size
+;   class Count f where count :: f Int -> Int
+;   instance Count [] where count = length
+;   newtype Wrap a = MkWrap [a] deriving newtype Count
+;   print (size (MkAge 41)); print (count (MkWrap [1, 2, 3]))        42, 3
+(data Size (a) (%dict:Size (-> a Int)))
+(data Count ((f (-> * *))) (%dict:Count (-> (f Int) Int)))
+(newtype Age () MkAge Int)
+(newtype Wrap (a) MkWrap (List a))
+
+(val size (forall (a) (-> (Size a) a Int)) (\ (@a (d (Size a)) (x a)) (case d e ((%dict:Size f) (f x)))))
+(val count (forall ((f (-> * *))) (-> (Count f) (f Int) Int))
+  (\ (@(f (-> * *)) (d (Count f)) (x (f Int))) (case d e ((%dict:Count g) (g x)))))
+
+(val sizeInt (Size Int)
+  (let (f (-> Int Int) (\ ((n Int)) (case n k (_ (prim int_add k 1))))) (con %dict:Size @Int f)))
+(val sizeAge (Size Age) (cast sizeInt (Size Age)))
+
+(val countList (Count List)
+  (let (g (-> (List Int) Int) (\ ((xs (List Int))) (length @Int xs))) (con %dict:Count @List g)))
+(val countWrap (Count Wrap) (cast countList (Count Wrap)))
+
+(val main (-> World (utuple World Unit))
+  (\ ((w World))
+    (let (a Age (cast 41 Age))
+    (let (s Int (size @Age sizeAge a))
+    (case (printInt s w) o
+      ((utuple w1 _)
+        (let (l0 (List Int) (con Nil @Int))
+        (let (l1 (List Int) (con Cons @Int 3 l0))
+        (let (l2 (List Int) (con Cons @Int 2 l1))
+        (let (l3 (List Int) (con Cons @Int 1 l2))
+        (let (x (Wrap Int) (cast l3 (Wrap Int)))
+        (let (c Int (count @Wrap countWrap x))
+          (printInt c w1)))))))))))))

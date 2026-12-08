@@ -82,13 +82,27 @@ sig
      suspension in a global (a CAF), or a literal in a global. *)
   datatype abi = Function | Suspension | Literal
 
+  (* How a newtype is laid out in Mid, an ABI fact of its unit's
+     interface.
+
+     `Bare` is erased, its values its field's. `Box` is a datatype of one
+     constructor whose values are boxes of its field's, where the newtype
+     reaches itself or is given fewer arguments than its parameters.
+     `Clear` is such a datatype whose values are its field's, made and
+     taken apart by `unsafe_cast` alone: a box that a whole dictionary's
+     cast unfolds (GND and DerivingVia, D37), where the type keeps its
+     name. *)
+  datatype layout = Bare | Box | Clear
+
   (* `unit ({fault, imports, makesShared}, p)` is the text of Mid of the
      unit `p` (the haskell98 roadmap's M21).
 
      Each import of another unit is bound as `imports` says that unit's
-     Core to Mid made it, and each newtype of another unit is a box where
-     `newtypes` says that unit made it one (an ABI fact, H9); its `boxed`
-     says so of each newtype the unit declares itself. Its `names` is the name in the text of each value of the top level,
+     Core to Mid made it, and each newtype of another unit is laid out as
+     `newtypes` says that unit made it (an ABI fact, H9); its `boxed` says
+     so of each newtype the unit declares itself. A whole dictionary's
+     cast through a newtype of another unit that unit made a box is
+     unsupported. Its `names` is the name in the text of each value of the top level,
      the unit's own and its imports, by its Core name; its `abi` how each
      of its own is made. An import is declared in the text as a global of
      its scheme whose expression is a placeholder, which the client drops
@@ -98,9 +112,9 @@ sig
 
      Raises: `Unsupported` where `p` needs what Mid has not got, or an
      import `imports` does not give. *)
-  val unit : {fault : fault option, imports : (string * abi) list, makesShared : bool, newtypes : (string * bool) list}
+  val unit : {fault : fault option, imports : (string * abi) list, makesShared : bool, newtypes : (string * layout) list}
              * Core.program
-             -> {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * bool) list}
+             -> {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * layout) list}
 
   (* `shared` is the globals of every text's prelude that have an
      identity, Core's exceptions, which one unit of a program makes.
