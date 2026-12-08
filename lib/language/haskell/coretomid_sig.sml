@@ -82,14 +82,16 @@ sig
      suspension in a global (a CAF), or a literal in a global. *)
   datatype abi = Function | Suspension | Literal
 
-  (* How a newtype is in Mid, an ABI fact of its unit's interface: erased,
-     its values its field's (`Bare`); a datatype of one constructor whose
-     values are boxes of its field's (`Box`), where it reaches itself or
-     is given fewer arguments than its parameters; or such a datatype whose
-     values are its field's, made and taken apart by `unsafe_cast` alone
-     (`Clear`), a box that a whole dictionary's cast unfolds (GND and
-     DerivingVia, D37): the type keeps its name, and its values are its
-     field's. *)
+  (* How a newtype is laid out in Mid, an ABI fact of its unit's
+     interface.
+
+     `Bare` is erased, its values its field's. `Box` is a datatype of one
+     constructor whose values are boxes of its field's, where the newtype
+     reaches itself or is given fewer arguments than its parameters.
+     `Clear` is such a datatype whose values are its field's, made and
+     taken apart by `unsafe_cast` alone: a box that a whole dictionary's
+     cast unfolds (GND and DerivingVia, D37), where the type keeps its
+     name. *)
   datatype layout = Bare | Box | Clear
 
   (* `unit ({fault, imports, makesShared}, p)` is the text of Mid of the

@@ -23,7 +23,8 @@ prints, a unit at a time and `--whole` alike, at level 2: standard output, stand
 | `dump-mixed` | `--dump-language` of a program of both editions |
 | `implications` | inert names implying names rhc does not support, which stand in the set and set no feature (C4) |
 | `hint98-*` | D11's hint in a module of Haskell 98, naming `-X` or the edition, at each 2010 construct it refuses, and at contexts, instance heads and instances at a synonym |
-| `hint2010-*` | D11's hint in a module of Haskell 2010: n+k patterns, and E5's probes of extensions rhc does not support |
+| `hint2010-*` | D11's hint in a module of Haskell 2010: n+k patterns, and E5's probes of extensions, each named as rhc has it (GND's, DerivingVia's and DeriveAnyClass's supported since M21b, the hint saying how to turn them on) |
+| `c6-anyclass-gnd` | C6: DeriveAnyClass and GeneralizedNewtypeDeriving both on, a class the scheme has not derived for a newtype with no strategy named: anyclass's, with GHC's warning (M21b) |
 | `unknown-view`, `unsupported-view`, `unknown-literate` | a name refused at its line and column in a view and in a literate file |
 | `shebang-*` | a first line `#!`, which a module of Haskell 2010 may have and one of 98 not |
 | `ext-*` | GHC's names of the haskell2010 roadmap's M19: on by a pragma in a module of 2010 (`ext-pragma-*`) and unread in one of 98 (`ext-98rule`); each on by `-X` and off by the header after it (`ext-off-pragma-*`); on and off by `-X` (`ext-x-off`); NoTraditionalRecordSyntax and NoDatatypeContexts by pragma (`ext-no-pragma-*`), and TraditionalRecordSyntax off and on again by `-X` (`ext-no-x-records`) |

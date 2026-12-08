@@ -74,9 +74,10 @@ sig
               -> {env : env, errors : (HsSource.span * string) list, derived : (string * string * HsAst.decl list) list}
 
   (* `warnings` is the warnings of the checks made, in order, each where
-     it arose, until the client takes them: C6's, a newtype's class
-     derived by DeriveAnyClass where GeneralizedNewtypeDeriving is on too,
-     as GHC warns. *)
+     it arose, until the client takes them.
+
+     They are C6's: a newtype's class derived by DeriveAnyClass where
+     GeneralizedNewtypeDeriving is on too, as GHC warns. *)
   val warnings : (HsSource.span * string) list ref
 
   (* `renumber n` makes the checker's next fresh variables, and HsTypes',

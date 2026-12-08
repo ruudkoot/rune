@@ -4,6 +4,7 @@
 
 - `GADTSyntax` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-gadtsyntax)
 - `generalisedSelectors` (val): [HS_DESUGAR](../sig/HS_DESUGAR.md#val-generalisedselectors)
+- `GeneralizedNewtypeDeriving` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-generalizednewtypederiving)
 - `genScheme` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-genscheme)
 - `Ghc` (con): [CORE_SIMPLIFY](../sig/CORE_SIMPLIFY.md#con-ghc)
 - `global` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-global)

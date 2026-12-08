@@ -133,6 +133,7 @@ sig
   and <a href="#type-decl">decl</a> = <a href="#con-d">D</a> of ann * decl_
   and <a href="#type-decl_">decl_</a> =
       <a href="#con-dsig">DSig</a> of name list * ty option * ty
+    | <a href="#con-ddefaultsig">DDefaultSig</a> of name list * ty option * ty
     | <a href="#con-dfixity">DFixity</a> of fixity * lit option * qop list
     | <a href="#con-dfun">DFun</a> of funlhs * rhs
     | <a href="#con-dpat">DPat</a> of pat * rhs
@@ -152,7 +153,7 @@ sig
     | <a href="#con-cinfix">CInfix</a> of (bool * ty) * name * (bool * ty)
     | <a href="#con-crec">CRec</a> of name * field list
   and <a href="#type-field">field</a> = <a href="#con-field">Field</a> of ann * name list * bool * ty
-  and <a href="#type-strategy">strategy</a> = <a href="#con-stock">Stock</a> | <a href="#con-newtype">Newtype</a> | <a href="#con-anyclass">Anyclass</a>
+  and <a href="#type-strategy">strategy</a> = <a href="#con-stock">Stock</a> | <a href="#con-newtype">Newtype</a> | <a href="#con-anyclass">Anyclass</a> | <a href="#con-via">Via</a> of ty
   and <a href="#type-deriv">deriv</a> = <a href="#con-deriv">Deriv</a> of ann * strategy option * bool * name list
   datatype <a href="#type-entity">entity</a> = <a href="#con-ent">Ent</a> of ann * entity_
   and <a href="#type-entity_">entity_</a> =
@@ -606,6 +607,7 @@ A declaration.
 ```sml
 datatype decl_ =
     DSig of name list * ty option * ty
+  | DDefaultSig of name list * ty option * ty
   | DFixity of fixity * lit option * qop list
   | DFun of funlhs * rhs
   | DPat of pat * rhs
@@ -623,6 +625,7 @@ The forms of a declaration.
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-dsig"></a>`DSig` | `name list * ty option * ty` | `v1, ..., vn :: context => t` |
+| <a name="con-ddefaultsig"></a>`DDefaultSig` | `name list * ty option * ty` | `default v :: context => t` in a class (DefaultSignatures) |
 | <a name="con-dfixity"></a>`DFixity` | `fixity * lit option * qop list` | `infixl 6 +, -` |
 | <a name="con-dfun"></a>`DFun` | `funlhs * rhs` | an equation of a function |
 | <a name="con-dpat"></a>`DPat` | `pat * rhs` | a pattern binding, a variable's among them |
@@ -721,20 +724,22 @@ The fields of a record constructor that one type has.
 ### <a name="type-strategy"></a>`strategy`
 
 ```sml
-datatype strategy = Stock | Newtype | Anyclass
+datatype strategy = Stock | Newtype | Anyclass | Via of ty
 ```
 
 How a `deriving` clause or declaration derives (DerivingStrategies).
 
 By the Report's scheme and DeriveFunctor's (`stock`), as an instance
-of no method of its own (`anyclass`), or through the newtype's
-representation (`newtype`).
+of no method of its own (`anyclass`), through the newtype's
+representation (`newtype`), or as another type's instance of the same
+representation (`via t`, DerivingVia).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-stock"></a>`Stock` |  |  |
 | <a name="con-newtype"></a>`Newtype` |  |  |
 | <a name="con-anyclass"></a>`Anyclass` |  |  |
+| <a name="con-via"></a>`Via` | `ty` |  |
 
 ### <a name="type-deriv"></a>`deriv`
 
