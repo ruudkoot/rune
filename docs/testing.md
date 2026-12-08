@@ -1734,8 +1734,8 @@ changes only under ScopedTypeVariables; `forall` in a binding's, a local's
 and an expression's signature, and a variable it leaves unbound refused;
 a signature's, a pattern's and a class's variables in scope; type
 arguments in a signature's order, and from another module through the
-store, refused for a value of a module of 98, one without a signature and
-without the name; a method that does not mention its class's variable,
+store, refused for a value of a module of 98, one without a signature,
+one whose type has no variable and without the name; a method that does not mention its class's variable,
 refused without AllowAmbiguousTypes; and an instance's signatures, one
 more general than the method's type refused, and without the name.
 `hs/language/edits/PROGRAM` is E13's edit test:

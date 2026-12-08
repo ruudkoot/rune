@@ -57,7 +57,11 @@ struct
        classes = C.classesAt (#classes env, prefixes),
        instances = C.instancesOf (#classes env, [id]),
        cons = own (#cons env), fields = own (#fields env), methods = own (#methods env),
-       specified = List.mapPartial (fn (k, _) => if M.member (#specified env, k) then SOME k else NONE) values}
+       (* a value of no type variable is marked by none, so that a module's
+          interface keeps its bytes where only its edition changes and its
+          values have no variable (M24) *)
+       specified = List.mapPartial (fn (k, s : T.scheme) =>
+                                      if #vars s > 0 andalso M.member (#specified env, k) then SOME k else NONE) values}
     end
 
   fun extend (env : env, p : part) : env =
@@ -1666,10 +1670,11 @@ struct
       val origin = "`" ^ nameText n ^ "`"
       (* the value's scheme, and why it has no specified variable *)
       val here = "it has no signature, or its module is of Haskell 98's own set, which numbers no variable as written"
+      val notGeneralised = "its type is not generalised"
       fun bound b =
         case b of
           Poly s => SOME (s, if M.member (!specifiedHere, k) then NONE else SOME here)
-        | _ => SOME ({vars = 0, ctx = [], ty = T.unit}, SOME "its type is not generalised")
+        | _ => SOME ({vars = 0, ctx = [], ty = T.unit}, SOME notGeneralised)
       val found =
         case (if qual = "" then M.find (!locals, k) else NONE) of
           SOME b => bound b
@@ -1684,7 +1689,14 @@ struct
                 | NONE => case (if qual = "" then builtinCon name else NONE) of SOME s => SOME (s, NONE) | NONE => NONE
     in
       case found of
-        SOME (s, NONE) =>
+        SOME ({vars = 0, ty, ...}, why) =>
+          (* a type of no variable, which no interface marks *)
+          raise Fail (span, origin ^ " has no specified type variable for a type argument to name: " ^
+                            (case why of
+                               SOME w => if w = notGeneralised then w else "its type, `" ^ T.show ty ^ "`, has none"
+                             | NONE => "its type, `" ^ T.show ty ^ "`, has none") ^
+                            " (TypeApplications)")
+      | SOME (s, NONE) =>
           if length args > #vars s then
             raise Fail (span, origin ^ " has " ^ Int.toString (#vars s) ^ " specified type " ^
                               (if #vars s = 1 then "variable" else "variables") ^ ", and is given " ^
