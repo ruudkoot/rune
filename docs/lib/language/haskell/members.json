@@ -78,7 +78,7 @@
      "kind": "val",
      "name": "builtinTypes",
      "spec": "val builtinTypes : (string * kind) list",
-     "doc": "`builtinTypes` is each type constructor built in with its kind: `Int`,\n`Integer`, `Char`, `Double`, `Float`, `Str`, `Exn`, `Bool`, `World`,\n`Ref`, `Arr` and `->`.\n\n`->` is the function type's constructor, which a type holds given\nfewer than two arguments (Haskell's `(->)` in an instance's head, 4.3.2);\ngiven both it is the function type, `TFun`, which `apply` and\n`substTy` make it.\n\n",
+     "doc": "`builtinTypes` is each type constructor built in, with its kind.\n\nThey are `Int`, `Integer`, `Char`, `Double`, `Float`, `Str`, `Word` and\n`Word64` (the haskell2010 roadmap's D22), `Exn`, `Bool`, `World`, `Ref`,\n`Arr` and `->`.\n\n`->` is the function type's constructor, which a type holds given\nfewer than two arguments (Haskell's `(->)` in an instance's head, 4.3.2);\ngiven both it is the function type, `TFun`, which `apply` and\n`substTy` make it.\n\n",
      "page": "sig/CORE.md#val-builtintypes"
     },
     {
@@ -235,7 +235,7 @@
      "kind": "val",
      "name": "prims",
      "spec": "val prims : prim list",
-     "doc": "`prims` is every primitive, in the order of this list:\n\n- on `Int`: `int_add`, `int_sub`, `int_mul`, `int_quot`, `int_rem`,\n  `int_div`, `int_mod`, `int_neg`, and the comparisons `int_eq`,\n  `int_ne`, `int_lt`, `int_le`, `int_gt`, `int_ge`;\n- on `Int` modulo 2^63, its 63 bits in two's complement, which the\n  Prelude's `Int` is over (the haskell2010 roadmap's D21 and D22):\n  `int_add_wrap`, `int_sub_wrap`, `int_mul_wrap`, `int_quot_wrap`,\n  `int_div_wrap`, `int_neg_wrap`, `int_abs_wrap` and\n  `integer_to_int_wrap`, none raising `Overflow`; and the bits,\n  `int_andb`, `int_orb`, `int_xorb`, `int_notb`, `int_lsl`, `int_lsr`\n  and `int_asr`;\n- on `Integer`: the same, `integer_add` to `integer_ge`, and\n  `integer_from_int`, `integer_to_int`;\n- on `Char`: `char_ord`, `char_chr`, and `char_eq` to `char_ge`;\n- on `Double`: `double_add`, `double_sub`, `double_mul`, `double_div`,\n  `double_neg`, `double_eq` to `double_ge`, `double_from_int` and\n  `double_to_str`; then the elementary functions `double_sqrt`,\n  `double_exp`, `double_log`, `double_sin`, `double_cos`, `double_tan`,\n  `double_atan`, `double_sinh`, `double_cosh`, `double_tanh` and\n  `double_atan2`; the conversions to `Int` `double_truncate`,\n  `double_round` (to even at a half), `double_ceiling`, `double_floor`;\n  the classes `double_is_nan`, `double_is_infinite`,\n  `double_is_negative_zero`, `double_is_denormalized`;\n  `double_decode` and `double_encode`, a mantissa of 53 bits; and\n  `double_pow`;\n- on `Float`, a `Double` that binary32 represents, every result of\n  arithmetic rounded to binary32 by Mid's `real_to_single` (D23):\n  `float_add`, `float_sub`, `float_mul`, `float_div`, `float_neg`,\n  `float_eq` to `float_ge`, `float_from_int`, `float_from_double`,\n  `float_to_double`, `float_to_str`, and the functions of `Double`\n  from the elementary ones on, `float_sqrt` to `float_encode`, a\n  mantissa of 24 bits;\n- on `Str`: `str_size`, `str_byte`, `str_concat`, `str_from_char`,\n  `str_extract`, `str_eq`;\n- on `Arr a`, an array of cells each holding a value, unforced, as\n  `Ref a` does one: `arr_new`, `arr_set`, `arr_read`, `arr_get`,\n  `arr_size`;\n- on a data type, an enumeration's tags, by which rhc derives its Eq,\n  Ord, Enum and Ix (the haskell2010 roadmap's D42): `con_tag`, the\n  position of a value's constructor among its type's, from 0, Mid's\n  `tag`; and `tag_con`, the constructor at a position, of a type whose\n  constructors take no field, a table of them in Mid;\n- I/O: `print_str`, `print_err`, `exit`; the handles of files, 0 to 2\n  standard input, output and error, `h_open`, `h_close`, `h_read`,\n  `h_write`, `h_flush`, `h_error`; `interleave`, which defers an\n  action until its value is forced (D25's one interleaving\n  primitive); `ref_new`, `ref_get`, `ref_set`, `real_world`;\n  `sel_mark`, which marks a pattern binding's selector for the\n  collector (the roadmap's D17, C: Wadler's rule);\n- exceptions: `raise`, `raise_io`, `exn_error`, `exn_io`, `exn_io_full`,\n  `exn_io_code`, `exn_io_file`, `exn_io_handle`, `exn_pattern`,\n  `exn_kind`, `exn_name`, `exn_message` and `catch`;\n- then each family's, in the order of `families`.\n\n",
+     "doc": "`prims` is every primitive, in the order of this list:\n\n- on `Int`: `int_add`, `int_sub`, `int_mul`, `int_quot`, `int_rem`,\n  `int_div`, `int_mod`, `int_neg`, and the comparisons `int_eq`,\n  `int_ne`, `int_lt`, `int_le`, `int_gt`, `int_ge`;\n- on `Int` modulo 2^63, its 63 bits in two's complement, which the\n  Prelude's `Int` is over (the haskell2010 roadmap's D21 and D22):\n  `int_add_wrap`, `int_sub_wrap`, `int_mul_wrap`, `int_quot_wrap`,\n  `int_div_wrap`, `int_neg_wrap`, `int_abs_wrap` and\n  `integer_to_int_wrap`, none raising `Overflow`; and the bits,\n  `int_andb`, `int_orb`, `int_xorb`, `int_notb`, `int_lsl`, `int_lsr`\n  and `int_asr`;\n- on `Word`, Mid's 63-bit word, and `Word64`, Mid's Word64.word,\n  modulo 2^63 and 2^64 (the haskell2010 roadmap's D22): `word_add`,\n  `word_sub`, `word_mul`, `word_div`, `word_mod` (unsigned),\n  `word_andb`, `word_orb`, `word_xorb`, `word_neg`, `word_notb`,\n  `word_eq` to `word_ge`, `word_lsl`, `word_lsr`, `word_from_int`\n  and `word_to_int_x`; `word64_add` to `word64_ge` the same, and\n  `word64_lsl`, `word64_lsr`, `word64_asr` (a count a Word),\n  `word64_from_int`, `word64_to_int`, `word64_to_int_x`; and of a\n  Word64's bits read signed, Data.Int's Int64, `int64_lt` to\n  `int64_ge`, `int64_quot`, `int64_rem`, `int64_div` and `int64_mod`;\n- on `Integer`: the same, `integer_add` to `integer_ge`, and\n  `integer_from_int`, `integer_to_int`;\n- on `Char`: `char_ord`, `char_chr`, and `char_eq` to `char_ge`;\n- on `Double`: `double_add`, `double_sub`, `double_mul`, `double_div`,\n  `double_neg`, `double_eq` to `double_ge`, `double_from_int` and\n  `double_to_str`; then the elementary functions `double_sqrt`,\n  `double_exp`, `double_log`, `double_sin`, `double_cos`, `double_tan`,\n  `double_atan`, `double_sinh`, `double_cosh`, `double_tanh` and\n  `double_atan2`; the conversions to `Int` `double_truncate`,\n  `double_round` (to even at a half), `double_ceiling`, `double_floor`;\n  the classes `double_is_nan`, `double_is_infinite`,\n  `double_is_negative_zero`, `double_is_denormalized`;\n  `double_decode` and `double_encode`, a mantissa of 53 bits; and\n  `double_pow`;\n- on `Float`, a `Double` that binary32 represents, every result of\n  arithmetic rounded to binary32 by Mid's `real_to_single` (D23):\n  `float_add`, `float_sub`, `float_mul`, `float_div`, `float_neg`,\n  `float_eq` to `float_ge`, `float_from_int`, `float_from_double`,\n  `float_to_double`, `float_to_str`, and the functions of `Double`\n  from the elementary ones on, `float_sqrt` to `float_encode`, a\n  mantissa of 24 bits;\n- on `Str`: `str_size`, `str_byte`, `str_concat`, `str_from_char`,\n  `str_extract`, `str_eq`;\n- on `Arr a`, an array of cells each holding a value, unforced, as\n  `Ref a` does one: `arr_new`, `arr_set`, `arr_read`, `arr_get`,\n  `arr_size`;\n- on a data type, an enumeration's tags, by which rhc derives its Eq,\n  Ord, Enum and Ix (the haskell2010 roadmap's D42): `con_tag`, the\n  position of a value's constructor among its type's, from 0, Mid's\n  `tag`; and `tag_con`, the constructor at a position, of a type whose\n  constructors take no field, a table of them in Mid;\n- I/O: `print_str`, `print_err`, `exit`; the handles of files, 0 to 2\n  standard input, output and error, `h_open`, `h_close`, `h_read`,\n  `h_write`, `h_flush`, `h_error`; `interleave`, which defers an\n  action until its value is forced (D25's one interleaving\n  primitive); `ref_new`, `ref_get`, `ref_set`, `real_world`;\n  `sel_mark`, which marks a pattern binding's selector for the\n  collector (the roadmap's D17, C: Wadler's rule);\n- exceptions: `raise`, `raise_io`, `exn_error`, `exn_io`, `exn_io_full`,\n  `exn_io_code`, `exn_io_file`, `exn_io_handle`, `exn_pattern`,\n  `exn_kind`, `exn_name`, `exn_message` and `catch`;\n- then each family's, in the order of `families`.\n\n",
      "page": "sig/CORE_PRIM.md#val-prims"
     },
     {
@@ -771,6 +771,27 @@
     },
     {
      "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind = K of ann * kind_",
+     "doc": "A kind, written in a binder's signature under KindSignatures.\n\n",
+     "page": "sig/HS_AST.md#type-kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "kind_",
+     "spec": "datatype kind_ =\n    KStar\n  | KFun of kind * kind\n  | KParen of kind",
+     "doc": "The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.\n\n",
+     "page": "sig/HS_AST.md#type-kind_"
+    },
+    {
+     "kind": "datatype",
+     "name": "binder",
+     "spec": "datatype binder =\n    Bare of name\n  | Kinded of ann * name * kind",
+     "doc": "A type variable a declaration's head binds: `a`, or under\nKindSignatures `(a :: k)`, its parentheses and `::` the annotation's\ntokens.\n\n",
+     "page": "sig/HS_AST.md#type-binder"
+    },
+    {
+     "kind": "datatype",
      "name": "pat",
      "spec": "datatype pat = P of ann * pat_",
      "doc": "A pattern.\n\n",
@@ -877,7 +898,7 @@
     {
      "kind": "datatype",
      "name": "decl_",
-     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * name list * ty\n  | DData of ty option * name * name list * constr list * deriv list\n  | DNewtype of ty option * name * name list * constr * deriv list\n  | DClass of ty option * name * (name list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}\n  | DDeriving of strategy option * ty option * name * ty",
+     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * binder list * ty\n  | DData of ty option * name * binder list * constr list * deriv list\n  | DNewtype of ty option * name * binder list * constr * deriv list\n  | DClass of ty option * name * (binder list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}\n  | DDeriving of strategy option * ty option * name * ty",
      "doc": "The forms of a declaration.\n\n",
      "page": "sig/HS_AST.md#type-decl_"
     },
@@ -1027,6 +1048,20 @@
      "spec": "val spanOfDecl : decl -> HsSource.span",
      "doc": "`spanOfExp e`, `spanOfPat p`, `spanOfTy t` and `spanOfDecl d` are the\nspans of the nodes.\n\n",
      "page": "sig/HS_AST.md#val-spanofdecl"
+    },
+    {
+     "kind": "val",
+     "name": "binderName",
+     "spec": "val binderName : binder -> name",
+     "doc": "`binderName b` is the type variable the binder `b` binds, bare or\nwith its kind.\n\n",
+     "page": "sig/HS_AST.md#val-bindername"
+    },
+    {
+     "kind": "val",
+     "name": "binderKind",
+     "spec": "val binderKind : binder -> kind option",
+     "doc": "`binderKind b` is the kind the binder `b` writes, `SOME k` for\n`(a :: k)`, and `NONE` for a bare `a`.\n\n",
+     "page": "sig/HS_AST.md#val-binderkind"
     }
    ]
   },
@@ -1269,6 +1304,13 @@
      "spec": "val run : {file : string, text : string, predefined : (string * string) list, resolve : Cpp.resolver} ->\n          {text : string, lines : Cpp.location vector, warnings : (Cpp.location * string) list, macros : string list}",
      "doc": "`run {file, text, predefined, resolve}` preprocesses the text of the\nmodule `file` as rhc does, giving `Cpp.run`'s result.\n\n`predefined` are the macros defined first, as for `Cpp.run`; no\ncondition is wider than 64 bits; and `MIN_VERSION_p (a, b, c)` is 0\nfor every `p`, since rhc offers no package.\n\n**Raises** `Cpp.Error` as `Cpp.run` raises it.\n\n",
      "page": "sig/HS_CPP.md#val-run"
+    },
+    {
+     "kind": "val",
+     "name": "program",
+     "spec": "val program : {file : string, bytes : string, root : string} ->\n              {text : HsSource.text, warnings : {at : int, msg : string} list}",
+     "doc": "`program {file, bytes, root}` is the program text after CPP of the\nmodule of the file `file`, whose bytes are `bytes`.\n\nIt is `run`'s text, of GHC's unlit of a literate file\n(`HsLiterate.Kept`, the haskell2010 roadmap's C10) and of the bytes of\nanother, with no macro predefined (no `__GLASGOW_HASKELL__`) and\n`#include` confined to the directory `root` (`Cpp.confined`): a quoted\nname beside the file that includes it, within `root`, and no other.\nThe text says each line where the file has it\n(`HsSource.preprocessed`), a line an `#include` inserts at the\n`#include`; `warnings` are the `#warning`s, each at the start of its\nline in the text.\n\n**Raises** `HsSource.Error` where a literate file does not unlit, and at\na CPP error, where the file has it; an error of a file it includes is\nat the file's start, and names that file's place.\n\n",
+     "page": "sig/HS_CPP.md#val-program"
     }
    ]
   },
@@ -1560,6 +1602,13 @@
      "spec": "val inferKinds : string list * (string -> Core.kind option) * Core.ty list -> (string * Core.kind) list",
      "doc": "`inferKinds (vars, known, tys)` is the kind of each of `vars`, which\nthe types `tys` of kind `*` hold.\n\nEach is worked out from where it stands, and is `*` where nothing\nsays; `known` gives the kinds of the other variables.\n\n",
      "page": "sig/HS_DS_CORE.md#val-inferkinds"
+    },
+    {
+     "kind": "val",
+     "name": "inferKindsOf",
+     "spec": "val inferKindsOf : (string * Core.kind option) list * (string -> Core.kind option) * Core.ty list\n                   -> (string * Core.kind) list",
+     "doc": "`inferKindsOf (vars, known, tys)` is `inferKinds`, with a kind given\nwhere a variable has one: a parameter's kind signature\n(KindSignatures).\n\n",
+     "page": "sig/HS_DS_CORE.md#val-inferkindsof"
     },
     {
      "kind": "val",
@@ -2626,8 +2675,8 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
-     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax) in both, so that only their `No` forms change\na module; the two settings of a cycle are rhc's own options, set from\nthe command line alone (the roadmap's D8), and a cycle's modules agree\non them. The extensions (the roadmap's M19, M21, M22 and M23) are off\nunless a module asks for them; turning on MultiParamTypeClasses turns\non ConstrainedClassMethods, FunctionalDependencies\nMultiParamTypeClasses and so ConstrainedClassMethods, and\nFlexibleInstances TypeSynonymInstances, as GHC's implications do.\n\n",
+     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in\nboth, so that only their `No` forms change a module; the two settings\nof a cycle are rhc's own options, set from the command line alone (the\nroadmap's D8), and a cycle's modules agree on them. The extensions (the\nroadmap's M19, M21, M22 and M23) are off unless a module asks for them;\nturning on MultiParamTypeClasses turns on ConstrainedClassMethods,\nFunctionalDependencies MultiParamTypeClasses and so\nConstrainedClassMethods, and FlexibleInstances TypeSynonymInstances, as\nGHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {
@@ -3191,6 +3240,20 @@
      "spec": "val unlit : string * string -> string",
      "doc": "`unlit (file, bytes)` is the program text of the literate file\n`file`, whose bytes are `bytes`.\n\nA line that begins with `>` is a program line, and so is every line\nbetween a line that begins with `\\begin{code}` and one that begins\nwith `\\end{code}`; every other line is commentary.\n\n**Raises** `HsSource.Error` for a program line next to a line of\ncommentary that is not blank, for a `\\begin{code}` that no\n`\\end{code}` closes, and for an `\\end{code}` that no `\\begin{code}`\nopened.\n\n",
      "page": "sig/HS_LITERATE.md#val-unlit"
+    },
+    {
+     "kind": "datatype",
+     "name": "hashes",
+     "spec": "datatype hashes = Blanked | Kept",
+     "doc": "How unlit reads a line whose first byte is `#`.\n\n`Blanked` reads it as the Report's commentary, blanked, as `unlit`\ndoes; `Kept` as GHC's unlit, which keeps it for CPP: byte for byte but\na `#!` line, which is blanked, and parting a program line from a line\nof commentary, as a blank line does. A `#` after the line's first\nbyte, as in a program line `>#if`, is read alike by both.\n\n",
+     "page": "sig/HS_LITERATE.md#type-hashes"
+    },
+    {
+     "kind": "val",
+     "name": "unlitWith",
+     "spec": "val unlitWith : hashes -> string * string -> string",
+     "doc": "`unlitWith hashes (file, bytes)` is `unlit (file, bytes)`, its `#`\nlines read as `hashes` says.\n\nUnder `Kept` it is the program text of a literate file before CPP\n(the haskell2010 roadmap's C10, HsCpp).\n\n**Raises** `HsSource.Error` as `unlit` does, but for a `#` line beside a\nprogram line under `Kept`.\n\n",
+     "page": "sig/HS_LITERATE.md#val-unlitwith"
     }
    ]
   },
@@ -3662,6 +3725,13 @@
     },
     {
      "kind": "val",
+     "name": "preprocessed",
+     "spec": "val preprocessed : {file : string, bytes : string, lines : int vector} -> text",
+     "doc": "`preprocessed {file, bytes, lines}` is the text `bytes` a\npreprocessor made of the file `file`, its lines numbered by `lines`.\n\nIts line k, from 0, is said to be the file's line\n`Vector.sub (lines, k)` (one past them all, the last's; where `lines`\nis empty, line k + 1, as `text` has it), so that a position in it is\nsaid where it was written: CPP's text of a module (HsCpp.program), a\nline an `#include` inserts said at the `#include`.\n\n",
+     "page": "sig/HS_SOURCE.md#val-preprocessed"
+    },
+    {
+     "kind": "val",
      "name": "file",
      "spec": "val file : text -> string",
      "doc": "`file t` is the name `t` was made with.\n\n",
@@ -3678,7 +3748,7 @@
      "kind": "val",
      "name": "position",
      "spec": "val position : text * int -> {line : int, column : int}",
-     "doc": "`position (t, offset)` is the line of the byte `offset`, from 1, and\nits column, from 1, counting the characters before it on its line.\n\nA code point of UTF-8 counts one, and so does a byte that is not\nUTF-8. A tab counts one, as rustc and Emacs count\n(docs/diagnostics.md).\n\n",
+     "doc": "`position (t, offset)` is the line of the byte `offset`, from 1, and\nits column, from 1, counting the characters before it on its line.\n\nA preprocessed text's line is the one its `lines` say. A code point\nof UTF-8 counts one, and so does a byte that is not UTF-8. A tab\ncounts one, as rustc and Emacs count (docs/diagnostics.md).\n\n",
      "page": "sig/HS_SOURCE.md#val-position"
     },
     {

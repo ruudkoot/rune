@@ -1,0 +1,7 @@
+(Pair 'x' True,True)
+(Just 3,"ab")
+Wrap [Wrap 'w']
+Just 5
+7
+[1,2]
+Just 4

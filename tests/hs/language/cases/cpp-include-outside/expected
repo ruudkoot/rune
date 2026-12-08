@@ -1,0 +1,2 @@
+prog/Main.hs:3:1: error: #include "../Secret.h": not found, or not to be read
+status 1

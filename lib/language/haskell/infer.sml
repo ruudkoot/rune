@@ -2264,9 +2264,9 @@ struct
         | fieldsOnce _ = ()
     in
       case x of
-        A.DData (_, c, vs, cs, _) => (params (c, vs); List.app fieldsOnce cs)
-      | A.DNewtype (_, c, vs, k, _) => (params (c, vs); fieldsOnce k)
-      | A.DType (c, vs, _) => params (c, vs)
+        A.DData (_, c, vs, cs, _) => (params (c, List.map A.binderName vs); List.app fieldsOnce cs)
+      | A.DNewtype (_, c, vs, k, _) => (params (c, List.map A.binderName vs); fieldsOnce k)
+      | A.DType (c, vs, _) => params (c, List.map A.binderName vs)
       | _ => ()
     end
 
@@ -2296,8 +2296,8 @@ struct
     let
       val (cx, c, vs, cs) =
         case x of
-          A.DData (cx, c, vs, cs, _) => (cx, c, vs, cs)
-        | A.DNewtype (cx, c, vs, k, _) => (cx, c, vs, [k])
+          A.DData (cx, c, vs, cs, _) => (cx, c, List.map A.binderName vs, cs)
+        | A.DNewtype (cx, c, vs, k, _) => (cx, c, List.map A.binderName vs, [k])
         | _ => raise Fail (span, "")
       val names = typeVarNames vs
       val tycon = K.keyOf c
@@ -2382,8 +2382,9 @@ struct
     | t' => [t']
 
   (* a class: its superclasses and methods *)
-  fun classDecl (h, A.D ({span, ...}, A.DClass (cx, c, (vs, fds), body)), kinds) =
+  fun classDecl (h, A.D ({span, ...}, A.DClass (cx, c, (bs, fds), body)), kinds) =
         let
+          val vs = List.map A.binderName bs
           val key = K.keyOf c
           val vnames = List.map (fn A.Name (_, {name, ...}) => name) vs
           val n = length vnames
@@ -2876,8 +2877,8 @@ struct
      parameters, constructors and deriving clauses *)
   fun dataParts x =
     case x of
-      A.DData (cx, c, vs, cs, ds) => SOME ((cx, c, vs, cs), ds)
-    | A.DNewtype (cx, c, vs, k, ds) => SOME ((cx, c, vs, [k]), ds)
+      A.DData (cx, c, vs, cs, ds) => SOME ((cx, c, List.map A.binderName vs, cs), ds)
+    | A.DNewtype (cx, c, vs, k, ds) => SOME ((cx, c, List.map A.binderName vs, [k]), ds)
     | _ => NONE
 
   (* how a class is derived (DerivingStrategies): by the scheme, chapter
@@ -3301,8 +3302,9 @@ struct
     | instanceBodies _ = ()
 
   (* the default methods of a class *)
-  fun classBodies (h, A.D ({span, ...}, A.DClass (_, c, (vs, _), body))) =
+  fun classBodies (h, A.D ({span, ...}, A.DClass (_, c, (bs, _), body))) =
         let
+          val vs = List.map A.binderName bs
           val cls = K.keyOf c
           val vnames = List.map (fn A.Name (_, {name, ...}) => name) vs
           val p = fresh "d"

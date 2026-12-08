@@ -1,0 +1,3 @@
+Main.hs:6:15: error: no instance of `Num` for `Char`, which a literal needs in `main`
+Main.hs:6:18: error: no instance of `Num` for `Char`, which `+` needs in `main`
+status 1

@@ -2,6 +2,7 @@
 ('y',[UppercaseLetter,LowercaseLetter,TitlecaseLetter])
 ("ff",255,1 % 3)
 (5.0,[2,3])
+(-128,65535,True,255)
 True
 1
 2

@@ -38,7 +38,7 @@
      roadmap's M12c).
 
    rhc's library of Haskell 2010, share/rhc/haskell2010 (the haskell2010
-   roadmap's M12 and M13; D23, D24, D38), the same way:
+   roadmap's M12, M13 and M14; D23, D24, D38), the same way:
 
    - hs2010/library/overlay: as hs/library/overlay, each module against
      the Report's code as printed, the hierarchy's directories (Data/Array.hs)
@@ -51,10 +51,10 @@
 
    and what a 2010 program reads of it (bin/rhc --language=haskell2010):
 
-   - hs2010/library/exports: the exports of the Prelude and the fourteen
+   - hs2010/library/exports: the exports of the Prelude and the seventeen
      modules a program may import, by `bin/rhc --dump-names` of
      tests/hs2010/library/All2010.hs, are T10's and Data.String's
-     (tests/hs2010/library/exports.tsv, 624 pairs), but those a row marks
+     (tests/hs2010/library/exports.tsv, 652 pairs), but those a row marks
      with a later milestone's name, which are not exported yet.
    - hs2010/library/compile: All2010, which uses a name of each module,
      on Core's interpreter and on the VM, prints All2010.expected and ends
@@ -69,7 +69,7 @@
    - hs2010/library/hello: G1's check (Hello.hs, a pattern guard): on
      Core's interpreter with the library's units taken from the snapshot,
      compiled at RUNE_LINT=2 on bin/runevm and bin/runevm-stack, and refused
-     by 98 at the guard's `<-`; pending until the roadmap's M8.
+     by 98 at the guard's `<-`.
 
    The programs of compile, chars and ix are read by the driver in units
    with no store, the library's units taken from the snapshot, which
@@ -729,14 +729,15 @@ struct
         end
     end
 
-  (* ---- rhc's library of Haskell 2010 (the haskell2010 roadmap's M12 and
-     M13), read by the driver as a 2010 program reads it ---- *)
+  (* ---- rhc's library of Haskell 2010 (the haskell2010 roadmap's M12, M13
+     and M14), read by the driver as a 2010 program reads it ---- *)
 
   (* the modules a 2010 program may import, the Prelude among them, whose
      exports tests/hs2010/library/exports.tsv gives *)
   val modules2010 =
-    ["Prelude", "Data.Array", "Data.Complex", "Data.Maybe", "Data.Ratio", "Control.Monad", "Data.Char", "Data.Ix",
-     "Data.List", "Numeric", "System.Environment", "System.Exit", "System.IO", "System.IO.Error", "Data.String"]
+    ["Prelude", "Data.Array", "Data.Complex", "Data.Maybe", "Data.Ratio", "Control.Monad", "Data.Bits", "Data.Char",
+     "Data.Int", "Data.Ix", "Data.List", "Data.Word", "Numeric", "System.Environment", "System.Exit", "System.IO",
+     "System.IO.Error", "Data.String"]
 
   (* exports: the 2010 library's exports, by `bin/rhc --language=haskell2010
      --dump-names` of tests/hs2010/library/All2010.hs, which imports every
@@ -792,7 +793,7 @@ struct
 
   val both2010 = bothIn programs2010
 
-  (* compile: the fourteen modules compiled, All2010 on Core's interpreter
+  (* compile: the seventeen modules compiled, All2010 on Core's interpreter
      and on the VM, its status the 3 of its exitWith *)
   fun compile2010 () =
     (both2010 {interp = true, flags = []} ("compile", "All2010", 3);
@@ -846,8 +847,7 @@ struct
      unit of the library from the snapshot; compiled at RUNE_LINT=2 to
      register and to stack bytecode, it prints the same on bin/runevm and
      bin/runevm-stack; under --language=haskell98 it is refused at the
-     guard's `<-`, its line 5, column 26. It waits for the roadmap's M8
-     (pattern guards) *)
+     guard's `<-`, its line 5, column 26 *)
   fun hello2010 () =
     let
       val job = "hs2010/library/hello: "
@@ -935,8 +935,7 @@ struct
             (Test.describe ""
                [job ("exports", "hs2010-library-exports"), job ("compile", "hs2010-library-compile"),
                 job ("ix", "hs2010-library-ix"), job ("hidden", "hs2010-library-hidden"),
-                Test.pending "G1's check waits for the haskell2010 roadmap's M8 (pattern guards)"
-                  (job ("hello", "hs2010-library-hello"))]),
+                job ("hello", "hs2010-library-hello")]),
           (* a minute of the VM's: in check, not quick *)
           tagged (["check", "hs"] @ covers2010) (job ("chars", "hs2010-library-chars"))]]
 

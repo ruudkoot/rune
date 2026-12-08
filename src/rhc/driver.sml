@@ -281,14 +281,16 @@ struct
      store by that hash, else made and kept where `keep` keeps, so that a
      module whose unit is taken with no usage asked of its modules is never
      read past its stat, and none is parsed but where its unit is made or
-     its usages asked *)
+     its usages asked; a module's text after CPP, which holds what it
+     includes, is hashed each time (RhcGraph's mode ` cpp`) *)
   fun readerOf ({memo, lookup, keep}
                 : {memo : UnitStore.memo option,
                    lookup : string * (RhcStore.head -> UnitStore.verdict) -> (RhcStore.head, RhcStore.sections) UnitStore.found option,
                    keep : string * RhcStore.sections -> unit}) : G.reader =
-    {hash = fn ({file, text, ...} : {file : string, mode : string, text : unit -> string}) =>
+    {hash = fn ({file, mode, text} : {file : string, mode : string, text : unit -> string}) =>
               case memo of
-                SOME m => UnitStore.hashBy m (file, "rhc", text, Pickle.hash)
+                SOME m => if String.isSuffix " cpp" mode then Pickle.hash (text ())
+                          else UnitStore.hashBy m (file, "rhc", text, Pickle.hash)
               | NONE => Pickle.hash (text ()),
      header = fn (k as {file, ...} : headerAt) =>
                 case lookup (headerKey k, fn _ => UnitStore.Stands) of

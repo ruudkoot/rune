@@ -1,10 +1,10 @@
-# The exports of the Haskell 2010 Report's modules that rhc's 2010 library has (the haskell2010 roadmap's M12, M13):
-# module, namespace (t a type or class, v a value, a constructor or a method), name, and the milestone that brings a
-# name rhc does not export yet. The Prelude's (its export list, with PreludeList's, PreludeText's and PreludeIO's,
-# which it re-exports) and the four printed modules' (Data.Array, Data.Complex, Data.Maybe, Data.Ratio) are their
-# export lists in the Report's own code (share/rhc/haskell2010/pristine/), the nine others' their synopses (T10's
-# lines, results/E9/exports/): 622 pairs. And Data.String's, which is no module of the Report: base 4.3's export list
-# (share/rhc/haskell2010/provenance.tsv; the roadmap's M22): 2 pairs.
+# The exports of the Haskell 2010 Report's modules that rhc's 2010 library has (the haskell2010 roadmap's M12, M13,
+# M14): module, namespace (t a type or class, v a value, a constructor or a method), name, and the milestone that
+# brings a name rhc does not export yet. The Prelude's (its export list, with PreludeList's, PreludeText's and
+# PreludeIO's, which it re-exports) and the four printed modules' (Data.Array, Data.Complex, Data.Maybe, Data.Ratio)
+# are their export lists in the Report's own code (share/rhc/haskell2010/pristine/), the twelve others' their
+# synopses (T10's lines, results/E9/exports/): 650 pairs. And Data.String's, which is no module of the Report: base
+# 4.3's export list (share/rhc/haskell2010/provenance.tsv; the roadmap's M22): 2 pairs.
 # hs2010/library/exports compares them with what `bin/rhc --language=haskell2010 --dump-names` exports, by name.
 Prelude	v	map	
 Prelude	v	++	
@@ -327,6 +327,24 @@ Control.Monad	v	liftM3
 Control.Monad	v	liftM4	
 Control.Monad	v	liftM5	
 Control.Monad	v	ap	
+Data.Bits	t	Bits	
+Data.Bits	v	.&.	
+Data.Bits	v	.|.	
+Data.Bits	v	xor	
+Data.Bits	v	complement	
+Data.Bits	v	shift	
+Data.Bits	v	rotate	
+Data.Bits	v	bit	
+Data.Bits	v	setBit	
+Data.Bits	v	clearBit	
+Data.Bits	v	complementBit	
+Data.Bits	v	testBit	
+Data.Bits	v	bitSize	
+Data.Bits	v	isSigned	
+Data.Bits	v	shiftL	
+Data.Bits	v	shiftR	
+Data.Bits	v	rotateL	
+Data.Bits	v	rotateR	
 Data.Char	t	Char	
 Data.Char	t	String	
 Data.Char	v	isControl	
@@ -391,6 +409,11 @@ Data.Char	v	showLitChar
 Data.Char	v	lexLitChar	
 Data.Char	v	readLitChar	
 Data.Char	v	intToDigit	
+Data.Int	t	Int	
+Data.Int	t	Int8	
+Data.Int	t	Int16	
+Data.Int	t	Int32	
+Data.Int	t	Int64	
 Data.Ix	t	Ix	
 Data.Ix	v	range	
 Data.Ix	v	index	
@@ -507,6 +530,11 @@ Data.List	v	genericDrop
 Data.List	v	genericSplitAt	
 Data.List	v	genericIndex	
 Data.List	v	genericReplicate	
+Data.Word	t	Word	
+Data.Word	t	Word8	
+Data.Word	t	Word16	
+Data.Word	t	Word32	
+Data.Word	t	Word64	
 Numeric	v	showSigned	
 Numeric	v	showIntAtBase	
 Numeric	v	showInt	
