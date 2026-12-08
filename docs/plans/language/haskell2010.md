@@ -188,7 +188,7 @@ work found that the roadmap had wrong or did not know.
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests came with M7's White_Space (`6bae2d69e`) |
 | M19. Front-end and T0 extensions | X | L | D35, D36, D7 | M19a merged (`b62319389`): LambdaCase, TupleSections, BlockArguments, ParallelListComp, PostfixOperators, NamedFieldPuns, ImportQualifiedPost and GADTSyntax for the Report's constructors, with the No forms of records and data type contexts; 98's bytes held. M19-main merged (`64146ffe2`): a `main` of a polymorphic or overloaded type instantiated at `IO t`, and D43, `main`'s type before Rule 2's defaulting (R160 in both readings files; no program that was there before moves its status, output or Core); the types group (M19a2, Z's next), NoImplicitPrelude (M19b) and the record names (M19c) after M22a, M5 and M30 |
-| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b's oracle side merged (the 91 admitted candidates judged by GHC under rhc's macros); rhc's switch under way (O) |
+| M20. CPP | X | M to L | D12 | first part merged (`e7faecea6`): a traditional C preprocessor, `lib/language/cpp`; its two failing jobs fixed (`98f4fb402`); M20b's oracle side merged (the 91 admitted candidates judged by GHC under rhc's macros); M20c merged (`cd738f92b`): rhc's CPP, off unless asked (the pragma, `OPTIONS -cpp`, `-XCPP`), no macro defined and `MIN_VERSION_x` false for every x, the header read again after it, `#include` confined to the program's directory, a literate file through GHC's unlit keeping `#` lines (C10), D40's switch turned; nothing of 98 mode moved; M20 done |
 | M21. Deriving | X | L | D35, D37 | M21a merged (`eb156cfdb`): StandaloneDeriving, DeriveFunctor, DerivingStrategies, DeriveAnyClass and EmptyDataDeriving; M21b, GND, DerivingVia and DefaultSignatures, GND through a box made transparent (T's check: sound), under way (T) |
 | M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b merged (`ef1c23bd2`): overlap, FlexibleInstances and FlexibleContexts, TypeSynonymInstances, UndecidableInstances and ConstrainedClassMethods, in the checker and HsLint, nothing of 98 mode moved; OverloadedStrings is M22c |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | merged (`ef1c23bd2`): D35's (iii) as the owner confirmed it, in the checker and HsLint; mtl's classes with MonadRWS and its lifting instances accepted, `Mul` refused; GHC's should_compile 22 of 32, not the done-when's 27 (*Found while implementing*), should_fail 16 of 16; HD01 and HD02 retargeted to M21a's deriving code (`35aaa1f49`), `hs-mutants/prepare` applying every mutant again (H2) |
@@ -320,6 +320,14 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   `__GLASGOW_HASKELL__` and its kin, so they judge the text rhc reads; seven of the 91 admitted candidates test
   `__GLASGOW_HASKELL__`. A `MIN_VERSION_` test, in none of the 91, would be refused by GHC's cpp and read as false by
   rhc's. GHC's own unlit refuses nofib's `gc/happy` ProduceCode.lhs at line 95, so all three oracles reject it.
+- **CPP's done-when, "nofib's filtered programs that use conditionals only compile", holds as "none fails at CPP"**
+  (M20c, O): of the 47 nofib programs among the 91 admitted candidates, rhc compiles knights and calendar, the two
+  that GHC with the 2010 library accepts; the other 45 fail for causes not CPP's (NofibUtils' `<$>`, which 2010's
+  Prelude lacks, BangPatterns and other extensions, Control.Parallel and DeepSeq), and GHC refuses them too. Of the
+  91, both accept 8 and both refuse 80; rhc refuses 3 that GHC accepts: SafeLang18 (Safe Haskell) and two copies of
+  read039, which needs `foreign import` (M15). The roadmap's 110 candidates are 91 (M20b). MicroHs, Hugs and nhc98
+  are never asked about a CPP candidate, and with CPP off rhc reads a literate file's `#` lines as commentary, as
+  the Report does, where GHC keeps them and fails (`impl/o/m20c/sweep-summary.txt`).
 - **`hShow` waits for M14 too** (M12b, L): base's answer names the handle's state ("writable (append)"), which rhc
   does not expose; M14's list in *Milestones* lacks it.
 - **The tree moved twice under the roadmap:** M4 landed pieces of M5 (the pre-scan, `--language`), M7 (n+k off) and M9
