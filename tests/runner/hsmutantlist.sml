@@ -175,8 +175,8 @@ struct
         caught by its case of tests/hs/units/holes, the units' compile
         against the whole one (M21) *)
      one ("HU01", "units", "H1: a name looked up is no read: a name an import comes to give, or to clash with, is not seen (5.5.2)",
-          "rename.sml", "case (HsUsage.read (HsUsage.Name {within = !home, space = spaceText space, qual = qual, name = name});",
-          "case ((); ", [holes ^ "h1-name"]),
+          "rename.sml", "(HsUsage.read (HsUsage.Name {within = !home, space = spaceText space, qual = qual, name = name});",
+          "((); ", [holes ^ "h1-name"]),
      one ("HU02", "units", "H2: an instance looked up is no read: one absent, then present two imports away, moves no default (4.3.4)",
           "classes.sml", "(HsUsage.read (HsUsage.Instance {cls = cls, tycon = tycon}); M.find (instances, instanceId (cls, tycon)))",
           "(M.find (instances, instanceId (cls, tycon)))", [holes ^ "h2-default", holes ^ "h5-context"]),
