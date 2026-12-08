@@ -201,8 +201,10 @@ sig
      representation (`via t`, DerivingVia). *)
   and strategy = Stock | Newtype | Anyclass | Via of ty
   (* A `deriving` clause: its strategy, if it names one, whether its
-     classes are in parentheses, and them, each with the arguments it is
-     given before the type's (`deriving (C u)`, MultiParamTypeClasses). *)
+     classes are in parentheses, and them.
+
+     Each class comes with the arguments it is given before the type's
+     (`deriving (C u)`, MultiParamTypeClasses). *)
   and deriv = Deriv of ann * strategy option * bool * (name * ty list) list
 
   (* What an export or an import names. *)

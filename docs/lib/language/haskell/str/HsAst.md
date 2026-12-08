@@ -27,7 +27,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`constr`](../sig/HS_AST.md#type-constr) | `C` |
 | datatype | [`constr_`](../sig/HS_AST.md#type-constr_) | `CPlain` &#124; `CInfix` &#124; `CRec` |
 | datatype | [`decl`](../sig/HS_AST.md#type-decl) | `D` |
-| datatype | [`decl_`](../sig/HS_AST.md#type-decl_) | `DSig` &#124; `DFixity` &#124; `DFun` &#124; `DPat` &#124; `DType` &#124; `DData` &#124; `DNewtype` &#124; `DClass` &#124; `DInstance` &#124; `DDefault` &#124; `DForeign` &#124; `DDeriving` |
+| datatype | [`decl_`](../sig/HS_AST.md#type-decl_) | `DSig` &#124; `DDefaultSig` &#124; `DFixity` &#124; `DFun` &#124; `DPat` &#124; `DType` &#124; `DData` &#124; `DNewtype` &#124; `DClass` &#124; `DInstance` &#124; `DDefault` &#124; `DForeign` &#124; `DDeriving` |
 | datatype | [`deriv`](../sig/HS_AST.md#type-deriv) | `Deriv` |
 | datatype | [`entity`](../sig/HS_AST.md#type-entity) | `Ent` |
 | datatype | [`entity_`](../sig/HS_AST.md#type-entity_) | `EntVar` &#124; `EntType` &#124; `EntModule` |
@@ -55,7 +55,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`rhs_`](../sig/HS_AST.md#type-rhs_) | `Plain` &#124; `Guarded` |
 | datatype | [`stmt`](../sig/HS_AST.md#type-stmt) | `S` |
 | datatype | [`stmt_`](../sig/HS_AST.md#type-stmt_) | `SBind` &#124; `SLet` &#124; `SExp` |
-| datatype | [`strategy`](../sig/HS_AST.md#type-strategy) | `Stock` &#124; `Newtype` &#124; `Anyclass` |
+| datatype | [`strategy`](../sig/HS_AST.md#type-strategy) | `Stock` &#124; `Newtype` &#124; `Anyclass` &#124; `Via` |
 | datatype | [`sub`](../sig/HS_AST.md#type-sub) | `SubAll` &#124; `SubList` |
 | type | [`tok`](../sig/HS_AST.md#type-tok) | `{start : int, stop : int, trivia : {kind : HsToken.trivia, start : int, stop : int} list}` |
 | datatype | [`ty`](../sig/HS_AST.md#type-ty) | `T` |

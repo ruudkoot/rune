@@ -144,7 +144,7 @@ sig
     | <a href="#con-dinstance">DInstance</a> of overlap option * ty option * name * ty list * decl list option
     | <a href="#con-ddefault">DDefault</a> of ty list
     | <a href="#con-dforeign">DForeign</a> of {<a href="#fld-dforeign.export">export</a> : bool, <a href="#fld-dforeign.callconv">callconv</a> : name, <a href="#fld-dforeign.safety">safety</a> : name option, <a href="#fld-dforeign.entity">entity</a> : lit option, <a href="#fld-dforeign.var">var</a> : name, <a href="#fld-dforeign.ty">ty</a> : ty}
-    | <a href="#con-dderiving">DDeriving</a> of strategy option * ty option * name * ty
+    | <a href="#con-dderiving">DDeriving</a> of strategy option * ty option * name * ty list * ty
   and <a href="#type-fixity">fixity</a> = <a href="#con-infix">Infix</a> | <a href="#con-infixl">Infixl</a> | <a href="#con-infixr">Infixr</a>
   and <a href="#type-overlap">overlap</a> = <a href="#con-overlappable">Overlappable</a> | <a href="#con-overlapping">Overlapping</a> | <a href="#con-overlaps">Overlaps</a> | <a href="#con-incoherent">Incoherent</a>
   and <a href="#type-fundep">fundep</a> = <a href="#con-fundep">FunDep</a> of name list * name list
@@ -155,7 +155,7 @@ sig
     | <a href="#con-crec">CRec</a> of name * field list
   and <a href="#type-field">field</a> = <a href="#con-field">Field</a> of ann * name list * bool * ty
   and <a href="#type-strategy">strategy</a> = <a href="#con-stock">Stock</a> | <a href="#con-newtype">Newtype</a> | <a href="#con-anyclass">Anyclass</a> | <a href="#con-via">Via</a> of ty
-  and <a href="#type-deriv">deriv</a> = <a href="#con-deriv">Deriv</a> of ann * strategy option * bool * name list
+  and <a href="#type-deriv">deriv</a> = <a href="#con-deriv">Deriv</a> of ann * strategy option * bool * (name * ty list) list
   datatype <a href="#type-entity">entity</a> = <a href="#con-ent">Ent</a> of ann * entity_
   and <a href="#type-entity_">entity_</a> =
       <a href="#con-entvar">EntVar</a> of name
@@ -621,7 +621,7 @@ datatype decl_ =
   | DInstance of overlap option * ty option * name * ty list * decl list option
   | DDefault of ty list
   | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
-  | DDeriving of strategy option * ty option * name * ty
+  | DDeriving of strategy option * ty option * name * ty list * ty
 ```
 
 The forms of a declaration.
@@ -646,7 +646,10 @@ The forms of a declaration.
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.entity"></a>`entity` | `lit option` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.var"></a>`var` | `name` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dforeign.ty"></a>`ty` | `ty` |  |
-| <a name="con-dderiving"></a>`DDeriving` | `strategy option * ty option * name * ty` | Haskell 2010's `foreign import callconv [safety] [entity] var :: ftype` and `foreign export callconv [entity] var :: ftype` (8.4): the calling convention and the safety as written, the entity a string<br><br>`deriving [strategy] instance context => C t` (StandaloneDeriving) |
+| <a name="con-dderiving"></a>`DDeriving` | `strategy option * ty option * name * ty list * ty` | Haskell 2010's `foreign import callconv [safety] [entity] var :: ftype` and `foreign export callconv [entity] var :: ftype` (8.4): the calling convention and the safety as written, the entity a string |
+
+`deriving [strategy] instance context => C t` (StandaloneDeriving); `C u t`
+under MultiParamTypeClasses, the class's arguments before the type's
 
 ### <a name="type-fixity"></a>`fixity`
 
@@ -755,15 +758,18 @@ representation (`via t`, DerivingVia).
 ### <a name="type-deriv"></a>`deriv`
 
 ```sml
-datatype deriv = Deriv of ann * strategy option * bool * name list
+datatype deriv = Deriv of ann * strategy option * bool * (name * ty list) list
 ```
 
 A `deriving` clause: its strategy, if it names one, whether its
 classes are in parentheses, and them.
 
+Each class comes with the arguments it is given before the type's
+(`deriving (C u)`, MultiParamTypeClasses).
+
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-deriv"></a>`Deriv` | `ann * strategy option * bool * name list` |  |
+| <a name="con-deriv"></a>`Deriv` | `ann * strategy option * bool * (name * ty list) list` |  |
 
 ### <a name="type-entity"></a>`entity`
 
