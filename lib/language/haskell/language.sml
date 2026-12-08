@@ -20,7 +20,6 @@ struct
     | ForeignFunctionInterface
     | FunctionalDependencies
     | GADTSyntax
-    | GreatestFixpointNames
     | HierarchicalModules
     | ImportQualifiedPost
     | KindSignatures
@@ -71,7 +70,6 @@ struct
     | ForeignFunctionInterface => "ForeignFunctionInterface"
     | FunctionalDependencies => "FunctionalDependencies"
     | GADTSyntax => "GADTSyntax"
-    | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | ImportQualifiedPost => "ImportQualifiedPost"
     | KindSignatures => "KindSignatures"
@@ -115,10 +113,10 @@ struct
     let
       val fs = [BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
                 DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
-                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
-                ImportQualifiedPost, KindSignatures, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns,
-                OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
-                ShebangLine, StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances,
+                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, HierarchicalModules, ImportQualifiedPost,
+                KindSignatures, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances,
+                OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine,
+                StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances,
                 UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)

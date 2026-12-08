@@ -120,8 +120,6 @@ struct
       NONE => M.insert (s, k, [e])
     | SOME es => if List.exists (fn x => key x = key e) es then s else M.insert (s, k, es @ [e])
 
-  datatype fixpoint = Least | Greatest
-
   type solved = {exports : entity list M.map, scopes : scope M.map, errors : (HsSource.span * string) list}
 
   (* a set of entities, by key *)
@@ -129,7 +127,7 @@ struct
   fun itemsOf (s : entity M.map) = List.map #2 (M.listItems s)
   fun sameSet (a : entity M.map, b : entity M.map) = List.map #1 (M.listItems a) = List.map #1 (M.listItems b)
 
-  fun solve {group : unit_ list, exportsOf, defOf : string -> def option, universe : unit -> entity list, fixpoint} : solved =
+  fun solve {group : unit_ list, exportsOf, defOf : string -> def option} : solved =
     let
       val errors : (HsSource.span * string) list ref = ref []
       val reporting = ref false
@@ -307,12 +305,8 @@ struct
       fun nowFrom (state : entity M.map M.map) id =
         if M.member (inGroup, id) then itemsOf (getOpt (M.find (state, id), M.empty)) else exportsOf id
 
-      val start : entity M.map M.map =
-        case fixpoint of
-          Least => List.foldl (fn (u : unit_, s) => M.insert (s, #id u, M.empty)) M.empty group
-        | Greatest =>
-            let val everything = setOf (universe ())
-            in List.foldl (fn (u : unit_, s) => M.insert (s, #id u, everything)) M.empty group end
+      (* from nothing: the least fixpoint, where no export justifies itself *)
+      val start : entity M.map M.map = List.foldl (fn (u : unit_, s) => M.insert (s, #id u, M.empty)) M.empty group
 
       fun round state =
         List.foldl

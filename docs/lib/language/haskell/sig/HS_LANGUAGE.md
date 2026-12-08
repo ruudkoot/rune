@@ -79,7 +79,6 @@ sig
     | <a href="#con-foreignfunctioninterface">ForeignFunctionInterface</a>
     | <a href="#con-functionaldependencies">FunctionalDependencies</a>
     | <a href="#con-gadtsyntax">GADTSyntax</a>
-    | <a href="#con-greatestfixpointnames">GreatestFixpointNames</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
     | <a href="#con-importqualifiedpost">ImportQualifiedPost</a>
     | <a href="#con-kindsignatures">KindSignatures</a>
@@ -179,7 +178,6 @@ datatype feature =
   | ForeignFunctionInterface
   | FunctionalDependencies
   | GADTSyntax
-  | GreatestFixpointNames
   | HierarchicalModules
   | ImportQualifiedPost
   | KindSignatures
@@ -207,14 +205,14 @@ A rule a stage of rhc tests, which a module's language has or not.
 Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
 Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
 TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
-both, so that only their `No` forms change a module; the two settings
-of a cycle are rhc's own options, set from the command line alone (the
-roadmap's D8), and a cycle's modules agree on them. The extensions (the
-roadmap's M19, M21, M22 and M23) are off unless a module asks for them;
-turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
-FunctionalDependencies MultiParamTypeClasses and so
-ConstrainedClassMethods, and FlexibleInstances TypeSynonymInstances, as
-GHC's implications do.
+both, so that only their `No` forms change a module; the setting of a
+cycle, its one `default`, is rhc's own option, set from the command
+line alone (the roadmap's D8), and a cycle's modules agree on it. The
+extensions (the roadmap's M19, M21, M22 and M23) are off unless a
+module asks for them; turning on MultiParamTypeClasses turns on
+ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
+and so ConstrainedClassMethods, and FlexibleInstances
+TypeSynonymInstances, as GHC's implications do.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -234,7 +232,6 @@ GHC's implications do.
 | <a name="con-foreignfunctioninterface"></a>`ForeignFunctionInterface` |  | `foreign` declarations (2010's chapter 8) |
 | <a name="con-functionaldependencies"></a>`FunctionalDependencies` |  | a class's functional dependencies, `\| a -> b` (M23) |
 | <a name="con-gadtsyntax"></a>`GADTSyntax` |  | `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's |
-| <a name="con-greatestfixpointnames"></a>`GreatestFixpointNames` |  | a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-importqualifiedpost"></a>`ImportQualifiedPost` |  | `import M qualified`, the import `import qualified M` is |
 | <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |
@@ -537,7 +534,7 @@ edition and steps.
 
 The edition is the last it names (`--language=`, `-XHaskell2010`),
 haskell98 where it names none; the steps are in its order (`-X`,
-`--dotted-names`, `--names=`, `--cycle-default=`).
+`--dotted-names`, `--cycle-default=`).
 
 | Field | Type | Description |
 | --- | --- | --- |

@@ -23,7 +23,6 @@
 - `FInfix` (con): [HS_AST](../sig/HS_AST.md#con-finfix)
 - `fingerprints` (val): [CORE_UNITS](../sig/CORE_UNITS.md#val-fingerprints), [HS_MOD_IFACE](../sig/HS_MOD_IFACE.md#val-fingerprints)
 - `fixity` (type): [HS_AST](../sig/HS_AST.md#type-fixity), [HS_FIXITY](../sig/HS_FIXITY.md#type-fixity), [HS_RENAME](../sig/HS_RENAME.md#type-fixity)
-- `fixpoint` (type): [HS_MODULES](../sig/HS_MODULES.md#type-fixpoint)
 - `Flag` (con): [HS_HEADER](../sig/HS_HEADER.md#con-flag)
 - `FlexibleContexts` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-flexiblecontexts)
 - `FlexibleInstances` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-flexibleinstances)

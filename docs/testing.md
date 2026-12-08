@@ -740,8 +740,9 @@ rows it covers (a production's rows, a definition's), the readings it pins
 
 With those, the table's form: its header and the errata list's, no row or id
 twice, the classes, tests, statuses and sources of E9's columns, readings R1
-to R54 or headed in `tests/hs/readings.md`, every row accounted for (3,901
-and what the errata add), and every row whose text names an erratum listed
+to R54 or headed in `tests/hs/readings.md`, every row accounted for (3,901,
+what the errata add, and `mod.exp.module.cycle`, which R161 adds and
+carries), and every row whose text names an erratum listed
 by one, and back. A program's first line ends at Haskell's first newline, a
 return, a line feed or a form feed.
 `hs/conformance/faults` plants each breach in a private tree and wants it
@@ -796,12 +797,12 @@ in `share/rhc/haskell98` and `share/rhc/runtime` (the wrapper `bin/rhc` passes `
 exports and scopes, every name, fixity, and (M13) kinds, types and classes. `tests/runner/hsnames.sml`'s jobs
 `hs/names/*` compare `bin/rhc --dump-names` of each fixture of
 `tests/hs/names` with its expected files: the Report's 20 modules whole,
-against E16's export pairs, fixities and instances; E16's fixtures under both
-fixpoints (`--names=least|greatest`); a program's own `Char`; fixity by
-entity; a cycle of three signed modules; a dotted module name. And
-`hs/names/mutants` (nightly) builds the dump with one edit at a time, each of which a
-fixture must catch: the greatest fixpoint for the least, a hidden module
-importable, fixity read before names.
+against E16's export pairs, fixities and instances; E16's fixtures at the
+least fixpoint, rhc's one (R161); a cycle that imports from outside it; a
+program's own `Char`; fixity by entity; a cycle of three signed modules; a
+dotted module name. And `hs/names/mutants` (nightly) builds the dump with one
+edit at a time, each of which a fixture must catch: the least fixpoint
+started above nothing, a hidden module importable, fixity read before names.
 
 **Kinds, types and classes** (`lib/language/haskell`'s `types.build`, the
 roadmap's M13 and M14; [tests/hs/types/README.md](../tests/hs/types/README.md)).
@@ -1041,6 +1042,7 @@ jobs; HK01 to HK05 the checker, seen by `hs/hslint`'s; HD01 to HD03
 deriving; HM01 to HM03 desugaring, seen by `hs/desugar`'s; HM04 to HM09 a
 pattern guard's tests in Sestoft's trees and its fall-through, seen by
 `hs2010/guards`'s (*Pattern guards in the trees*, below); HU01 to HU29
+(HU21 and HU25 gone with `--names`, the haskell2010 roadmap's M30)
 the holes of rhc's units, seen by `hs/units/holes` (*rhc in units*); HW01 and
 HW02 strictness, its workers and wrappers, seen at -O2; HG01 to HG03 a
 module's language, its header read past the 98 rule, a unit's key
@@ -1362,7 +1364,8 @@ them (W8); `lex.qual.modname` is `removed-in-2010`, since 2010's modid is dotted
 an erratum of 98's alone are 98's again (`same`), since 98's errata are read onto 2010's identical text, the reading
 N18 on the 13 rows they touch; `dec.gen.sig.identical` has no test, since no function binding reaches 4.5.2's rule
 under relaxed groups; and the five rows of 98's chapter 23 leave the table (N21), each named in
-`HsConformance.edition2010`, so that it holds 5,254. Its errata are none, and its readings R1 to R54 and 98's later
+`HsConformance.edition2010`, so that it held 5,254, and R161 adds `mod.exp.module.cycle` to both tables (the
+haskell2010 roadmap's M30), 5,255. Its errata are none, and its readings R1 to R54 and 98's later
 ones on the rows whose text 2010 keeps, and N1 to N25 of `tests/hs2010/readings.md`: E1's N1 to N21 and the
 sources' corrections N22 to N25. `tests/hs2010/deviations.tsv` holds 98's six deviations on rows 2010 keeps (98's
 two others, R1's and R9's, are 2010's text) and IEEE's `0 ** (-1)` against the corrected 6.4.3, pinned by
@@ -1657,8 +1660,7 @@ Prelude's names of `hs/iface/usages`, `HU11` a unit fingerprinted module by
 module; `HU18` to `HU20`, `HU22` and `HU24` the wrong hits A and B would
 make, caught by these cases and `hs/units/configs`), caught by its case;
 `HU10`, a unit taken keeping its fingerprints unasked, `HU17`, A's digest
-without each export's parent and sort, `HU21` and `HU25`, A and B under
-the greatest fixpoint of a cycle's exports as under the least, and `HU23`,
+without each export's parent and sort, and `HU23`,
 B's digest without the entries' sums, are `EQUIVALENT`, each with its
 argument; `HU26` to `HU28`, what a unit gives with its type variables
 as the checker numbered them or its source wrote them, are caught by
@@ -1699,8 +1701,7 @@ another path: it takes every unit and the link, to the same program, and
 `--verify-store` holds every entry, the snapshot's library among them, to
 what it makes of its copy (issue 31). `hs/units/configs` compiles one
 program, a cycle among its units, through one store at levels 0 and 2 of
-the lint, -O2 and both fixpoints of a cycle's exports, coming back to
-each, and through a twin store whose hits ask every usage: each unit and
+the lint and -O2, coming back to each, and through a twin store whose hits ask every usage: each unit and
 the link taken or made alike, and each program the bytes a compile without
 a store gives (issue 37). `hs/units/verify-scopes` grows an import by
 an entity its client does not name: the client stands by its usages, its

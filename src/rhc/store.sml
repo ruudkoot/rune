@@ -97,12 +97,12 @@ struct
     holdsBy {level = level, prior = fn () => NONE, judge = differing (fn (k, _) => current k)}
 
   (* The digest of the units before a unit: each one's name, key and
-     entry's sum, in the order of the compile, after what else names their
-     modules (the fixpoint of a cycle's exports), each unit's on the digest
-     of those before it, so that a compile makes each unit's at the cost of
-     one. The sum covers an entry's head and every section (UnitStore), so
-     where each is the same entry, every usage of the unit after them gives
-     what it gave *)
+     entry's sum, in the order of the compile, after the text of the
+     setting of names (`names least`, the one there is), each unit's on
+     the digest of those before it, so that a compile makes each unit's at
+     the cost of one. The sum covers an entry's head and every section
+     (UnitStore), so where each is the same entry, every usage of the unit
+     after them gives what it gave *)
   fun priorStart (setting : string) : string = P.hash ("prior " ^ setting)
   fun priorNext (p : string, (name : string, k : string, sum : string)) : string =
     P.hash (String.concatWith "\n" [p, name, k, sum])

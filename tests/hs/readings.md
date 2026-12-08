@@ -641,3 +641,23 @@ for the missing instance, not for main's type. The 2010 Report keeps both clause
 so in both editions. Rows: `prog.main.type` (`errors/prog.main.type_before_rule2`; and
 `lang/prog.main.type.any_unsigned_unit`, `lang/prog.main.type.any_unsigned_num`,
 `lang/prog.main.type.any_unsigned_mapm`, which run).
+
+## The owner's reading of 2026-12-06 (the haskell2010 roadmap, D8)
+
+### R161. A cycle's exports are the least solution of chapter 5's equations
+> Modules may be mutually recursive. (5)
+> The form "module M" names the set of all entities that are in scope with both an unqualified name "e" and a
+> qualified name "M.e". (5.2)
+
+**What the text says.** In a cycle of modules what each exports and what is in scope in each are defined by each
+other, and chapter 5 does not say which solution of those equations it means. Where A exports `module B` and B
+exports `module A`, an entity can be exported by both for no reason but that each exports it: a larger solution keeps
+it, the least does not. **rhc's choice** (the owner, 2026-12-06: "record our reading as the least fixpoint"): the
+least solution, as Diatchki, Jones and Hallgren 2002 define it, the Prelude not importing itself (the haskell98
+roadmap's D29 A, rhc's default since 2026-11-09), iterated from nothing, so that a cycle exports only what its modules
+define or import from outside it. The greatest, `--names=greatest`, started from every entity of the program and let
+an export justify itself, which leaked names into libraries; the owner removed it, and `--names` with it, in both
+modes, as unsound (D8, re-decided; M30). No oracle compiles a cycle as written (R94). Rows: `mod.recursive`
+(`accept/mod.recursive_least`: A and B export each other's module, and at the least A exports B's `b` as well as its
+own `a`), `mod.exp.module.cycle` (`errors/mod.exp.module.cycle`: the same A and B, and a C that neither imports, whose
+`c` Main uses through A, as `hs/names/cyc` has them export it at the greatest, 7 pairs to the least's 5).

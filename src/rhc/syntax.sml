@@ -41,12 +41,12 @@
    `haskell2010`, the edition every module starts from (and the library,
    which RhcMain selects); `-XNAME` and `-XNoNAME`, a feature on or off in
    every module of the program, `-XHaskell2010` an edition; and rhc's own,
-   each a feature too: `--names=least` or `greatest` (D29),
-   `--cycle-default=module` or `scc` (D30), `--dotted-names` (D35). A
-   module's LANGUAGE pragmas apply after them (RhcGraph). At `--lint=2` (or `RUNE_LINT=2`) a
-   program whose names resolve is checked by HsLint too (RhcLint, M16), held
-   to a record's claims with `--hslint-claims=FILE`; `rhc --hslint-rules`
-   names the rules of that comparison. *)
+   each a feature too: `--cycle-default=module` or `scc` (D30),
+   `--dotted-names` (D35). A module's LANGUAGE pragmas apply after them
+   (RhcGraph). At `--lint=2` (or `RUNE_LINT=2`) a program whose names
+   resolve is checked by HsLint too (RhcLint, M16), held to a record's
+   claims with `--hslint-claims=FILE`; `rhc --hslint-rules` names the rules
+   of that comparison. *)
 structure RhcSyntax =
 struct
   fun eprint s = TextIO.output (TextIO.stdErr, s)
@@ -92,9 +92,7 @@ struct
       fun step s = (steps := !steps @ [s]; true)
     in
       case a of
-        "--names=least" => step (HsLanguage.Off HsLanguage.GreatestFixpointNames)
-      | "--names=greatest" => step (HsLanguage.On HsLanguage.GreatestFixpointNames)
-      | "--cycle-default=module" => step (HsLanguage.Off HsLanguage.CycleDefaultScc)
+        "--cycle-default=module" => step (HsLanguage.Off HsLanguage.CycleDefaultScc)
       | "--cycle-default=scc" => step (HsLanguage.On HsLanguage.CycleDefaultScc)
       | "--dotted-names" => step (HsLanguage.On HsLanguage.HierarchicalModules)
       | "--language=haskell98" => (edition := HsLanguage.Haskell98; true)
@@ -435,8 +433,7 @@ struct
                   if String.isPrefix "--hslint-claims=" a then
                     (RhcLint.claims := SOME (String.extract (a, size "--hslint-claims=", NONE)); true)
                   else
-                  if String.isPrefix "--names=" a then raise RhcOptions.Usage ("--names takes least or greatest: " ^ a)
-                  else if String.isPrefix "--cycle-default=" a then
+                  if String.isPrefix "--cycle-default=" a then
                     raise RhcOptions.Usage ("--cycle-default takes module or scc: " ^ a)
                   else if String.isPrefix "--lint=" a then
                     let val l = String.extract (a, size "--lint=", NONE)
@@ -492,7 +489,7 @@ struct
                and the language *)
             fun own a =
               isSource a orelse isSome (modeOf a) orelse a = "--no-spans" orelse a = "--typecheck-only"
-              orelse a = "--dotted-names" orelse a = "--by-interface" orelse String.isPrefix "--names=" a
+              orelse a = "--dotted-names" orelse a = "--by-interface"
               orelse String.isPrefix "--cycle-default=" a orelse String.isPrefix "--language=" a orelse String.isPrefix "-X" a
               orelse String.isPrefix "--hslint-claims=" a
             val rest = List.filter (not o own) args
