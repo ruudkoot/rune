@@ -81,12 +81,42 @@ struct
   fun field (w, {id = i, tycon, scheme = s, cons} : E.field) =
     (id (w, i); id (w, tycon); scheme (w, s); list (fn (w, (c, n)) => (id (w, c); nat (w, n))) (w, cons))
   fun method (w, {id = i, class, scheme = s} : E.method) = (id (w, i); id (w, class); scheme (w, s))
-  fun instance (w, {class, head, context, arity, module, span = sp, ...} : E.instance) =
-    (id (w, class); ty (w, head); list pred (w, context); nat (w, arity); string (w, module); span (w, sp))
+  (* the kinds of the variables of an instance of Haskell 98's head, its
+     type constructor's *)
+  fun kindsOf (h, arity) =
+    case T.spine h of
+      (T.TCon {kind = k, ...}, _) => (List.take (E.argKinds k, arity) handle Subscript => [])
+    | _ => []
+  (* an instance of one type whose variables' kinds are its type
+     constructor's as Haskell 98's, so that a Haskell 98 unit's part keeps
+     its bytes; another's types and kinds after the mark 4 (M22) *)
+  fun instance (w, {class, heads, kinds, context, arity, module, span = sp, ...} : E.instance) =
+    (id (w, class);
+     case heads of
+       [h] => if kinds = kindsOf (h, arity) then ty (w, h) else (byte (w, 4); list ty (w, heads); list kind (w, kinds))
+     | _ => (byte (w, 4); list ty (w, heads); list kind (w, kinds));
+     list pred (w, context); nat (w, arity); string (w, module); span (w, sp))
   fun classDecl (w, {class, module, ...} : E.classDecl) = (id (w, class); string (w, module))
-  fun cls (w, {id = i, kind = k, supers, std} : C.class) = (id (w, i); kind (w, k); list id (w, supers); bool (w, std))
-  fun inst (w, {head, context, arity, span = sp, derived} : C.inst) =
-    (pred (w, head); list pred (w, context); nat (w, arity); span (w, sp); bool (w, derived))
+  (* a class of Haskell 98's form as before; another's `more` after its
+     mark, 2 or 3 for whether it is standard (M22), and 5 or 6 where it has
+     functional dependencies, which follow (M23) *)
+  fun cls (w, {id = i, kind = k, supers, std, more} : C.class) =
+    (id (w, i); kind (w, k); list id (w, supers);
+     case more of
+       NONE => bool (w, std)
+     | SOME {kinds, supers = sps, fundeps} =>
+         (byte (w, (if std then 3 else 2) + (if null fundeps then 0 else 3)); list kind (w, kinds);
+          list (fn (w, (p, tag)) => (pred (w, p); string (w, tag))) (w, sps);
+          if null fundeps then () else list (fn (w, (xs, ys)) => (list nat (w, xs); list nat (w, ys))) (w, fundeps)))
+  fun overlapCode C.Exclusive = 0
+    | overlapCode C.Overlappable = 2
+    | overlapCode C.Overlapping = 3
+    | overlapCode C.Overlaps = 4
+    | overlapCode C.Incoherent = 5
+  (* whether derived, 0 or 1, or written that may overlap, from 2 (M22) *)
+  fun inst (w, {head, context, arity, span = sp, derived, overlap} : C.inst) =
+    (pred (w, head); list pred (w, context); nat (w, arity); span (w, sp);
+     case overlap of C.Exclusive => bool (w, derived) | o' => byte (w, overlapCode o'))
 
   fun env (w, s : E.saved) =
     (map tydef (w, #tydefs s); map con (w, #cons s); map field (w, #fields s); map method (w, #methods s);
@@ -120,8 +150,13 @@ struct
   fun valued (w, (x, t, n)) = (string (w, x); cty (w, t); nat (w, n))
   fun target (w, {values, classes, dfuns} : G.target) =
     (list valued (w, values);
-     list (fn (w, {name, con, kind = k, fields}) =>
-             (string (w, name); string (w, con); ckind (w, k); list (fn (w, (t, n)) => (cty (w, t); nat (w, n))) (w, fields)))
+     (* a class of one parameter as Haskell 98's, so that its part keeps
+        its bytes; one of several, its parameters' kinds after the mark 3,
+        which no kind begins with (M22) *)
+     list (fn (w, {name, con, kinds, fields}) =>
+             (string (w, name); string (w, con);
+              case kinds of [k] => ckind (w, k) | _ => (byte (w, 3); list ckind (w, kinds));
+              list (fn (w, (t, n)) => (cty (w, t); nat (w, n))) (w, fields)))
        (w, classes);
      list valued (w, dfuns))
 
@@ -196,15 +231,42 @@ struct
     let val i = rid r val tc = rid r val s = rscheme r
     in {id = i, tycon = tc, scheme = s, cons = rlist (fn r => let val c = rid r in (c, rnat r) end) r} end
   fun rmethod r : E.method = let val i = rid r val c = rid r in {id = i, class = c, scheme = rscheme r} end
-  fun rinstance r : E.instance =
-    let val c = rid r val h = rty r val cx = rlist rpred r val n = rnat r val m = rstring r
-    in {class = c, head = h, context = cx, arity = n, decls = [], module = m, span = rspan r} end
+  fun rinstance (r as {s, pos, ...} : reader) : E.instance =
+    let
+      val c = rid r
+      val (hs, ks) =
+        if !pos < size s andalso String.sub (s, !pos) = Char.chr 4 then
+          (pos := !pos + 1; let val hs = rlist rty r in (hs, rlist rkind r) end)
+        else ([rty r], [])
+      val cx = rlist rpred r val n = rnat r val m = rstring r
+      val ks = case (ks, hs) of ([], [h]) => kindsOf (h, n) | _ => ks
+    in {class = c, heads = hs, kinds = ks, context = cx, arity = n, decls = [], module = m, span = rspan r} end
   fun rclassDecl r : E.classDecl = let val c = rid r in {class = c, decls = [], module = rstring r} end
   fun rcls r : C.class =
-    let val i = rid r val k = rkind r val ss = rlist rid r in {id = i, kind = k, supers = ss, std = rbool r} end
+    let val i = rid r val k = rkind r val ss = rlist rid r
+    in
+      case rbyte r of
+        0 => {id = i, kind = k, supers = ss, std = false, more = NONE}
+      | 1 => {id = i, kind = k, supers = ss, std = true, more = NONE}
+      | b => if b >= 2 andalso b <= 6 andalso b <> 4 then
+               let val ks = rlist rkind r
+                   val sps = rlist (fn r => let val p = rpred r in (p, rstring r) end) r
+                   val fds = if b >= 5 then rlist (fn r => let val xs = rlist rnat r in (xs, rlist rnat r) end) r else []
+               in {id = i, kind = k, supers = ss, std = b = 3 orelse b = 6, more = SOME {kinds = ks, supers = sps, fundeps = fds}} end
+             else raise Bad "a class"
+    end
   fun rinst r : C.inst =
     let val h = rpred r val cx = rlist rpred r val n = rnat r val sp = rspan r
-    in {head = h, context = cx, arity = n, span = sp, derived = rbool r} end
+        val (derived, overlap) =
+          case rbyte r of
+            0 => (false, C.Exclusive)
+          | 1 => (true, C.Exclusive)
+          | 2 => (false, C.Overlappable)
+          | 3 => (false, C.Overlapping)
+          | 4 => (false, C.Overlaps)
+          | 5 => (false, C.Incoherent)
+          | _ => raise Bad "an instance"
+    in {head = h, context = cx, arity = n, span = sp, derived = derived, overlap = overlap} end
 
   fun renv r : E.saved =
     let
@@ -250,9 +312,12 @@ struct
   fun rtarget r : G.target =
     let
       val values = rlist rvalued r
-      val classes = rlist (fn r => let val n = rstring r val c = rstring r val k = rckind r
-                                   in {name = n, con = c, kind = k,
-                                       fields = rlist (fn r => let val t = rcty r in (t, rnat r) end) r} end) r
+      val classes = rlist (fn r as {s, pos, ...} : reader =>
+                             let val n = rstring r val c = rstring r
+                                 val ks = if !pos < size s andalso String.sub (s, !pos) = Char.chr 3 then (pos := !pos + 1; rlist rckind r)
+                                          else [rckind r]
+                             in {name = n, con = c, kinds = ks,
+                                 fields = rlist (fn r => let val t = rcty r in (t, rnat r) end) r} end) r
     in {values = values, classes = classes, dfuns = rlist rvalued r} end
 
   fun decode (s : string) : part =

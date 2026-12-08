@@ -44,6 +44,10 @@ sig
     | LineComment    (* `--` to the end of the line *)
     | BlockComment   (* `{-` to its `-}` *)
     | Pragma         (* `{-#` to its `#-}`, which the Report's chapter 11 reads as a comment *)
+    | OverlappingPragma   (* `{-# OVERLAPPING #-}`, GHC's pragma of an instance that may overlap, read after `instance` *)
+    | OverlappablePragma  (* `{-# OVERLAPPABLE #-}`, likewise *)
+    | OverlapsPragma      (* `{-# OVERLAPS #-}`, likewise *)
+    | IncoherentPragma    (* `{-# INCOHERENT #-}`, likewise *)
     | ByteOrderMark  (* the bytes EF BB BF at the head of the file *)
 
   (* A stretch of trivia, by the bytes of the file it covers. *)

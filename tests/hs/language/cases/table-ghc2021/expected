@@ -1,0 +1,2 @@
+Main.hs:1:14: error: the edition `GHC2021`, in the module's header, which rhc does not support (it needs rank-N types, kinds and type families: the haskell2010 roadmap's D5): a file that asks for it is refused (12.3)
+status 1

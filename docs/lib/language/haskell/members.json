@@ -235,7 +235,7 @@
      "kind": "val",
      "name": "prims",
      "spec": "val prims : prim list",
-     "doc": "`prims` is every primitive, in the order of this list:\n\n- on `Int`: `int_add`, `int_sub`, `int_mul`, `int_quot`, `int_rem`,\n  `int_div`, `int_mod`, `int_neg`, and the comparisons `int_eq`,\n  `int_ne`, `int_lt`, `int_le`, `int_gt`, `int_ge`;\n- on `Int` modulo 2^63, its 63 bits in two's complement, which the\n  Prelude's `Int` is over (the haskell2010 roadmap's D21 and D22):\n  `int_add_wrap`, `int_sub_wrap`, `int_mul_wrap`, `int_quot_wrap`,\n  `int_div_wrap`, `int_neg_wrap`, `int_abs_wrap` and\n  `integer_to_int_wrap`, none raising `Overflow`; and the bits,\n  `int_andb`, `int_orb`, `int_xorb`, `int_notb`, `int_lsl`, `int_lsr`\n  and `int_asr`;\n- on `Integer`: the same, `integer_add` to `integer_ge`, and\n  `integer_from_int`, `integer_to_int`;\n- on `Char`: `char_ord`, `char_chr`, and `char_eq` to `char_ge`;\n- on `Double`: `double_add`, `double_sub`, `double_mul`, `double_div`,\n  `double_neg`, `double_eq` to `double_ge`, `double_from_int` and\n  `double_to_str`; then the elementary functions `double_sqrt`,\n  `double_exp`, `double_log`, `double_sin`, `double_cos`, `double_tan`,\n  `double_atan`, `double_sinh`, `double_cosh`, `double_tanh` and\n  `double_atan2`; the conversions to `Int` `double_truncate`,\n  `double_round` (to even at a half), `double_ceiling`, `double_floor`;\n  the classes `double_is_nan`, `double_is_infinite`,\n  `double_is_negative_zero`, `double_is_denormalized`;\n  `double_decode` and `double_encode`, a mantissa of 53 bits; and\n  `double_pow`;\n- on `Float`, a `Double` that binary32 represents, every result of\n  arithmetic rounded to binary32 by Mid's `real_to_single` (D23):\n  `float_add`, `float_sub`, `float_mul`, `float_div`, `float_neg`,\n  `float_eq` to `float_ge`, `float_from_int`, `float_from_double`,\n  `float_to_double`, `float_to_str`, and the functions of `Double`\n  from the elementary ones on, `float_sqrt` to `float_encode`, a\n  mantissa of 24 bits;\n- on `Str`: `str_size`, `str_byte`, `str_concat`, `str_from_char`,\n  `str_extract`, `str_eq`;\n- on `Arr a`, an array of cells each holding a value, unforced, as\n  `Ref a` does one: `arr_new`, `arr_set`, `arr_read`, `arr_get`,\n  `arr_size`;\n- I/O: `print_str`, `print_err`, `exit`; the handles of files, 0 to 2\n  standard input, output and error, `h_open`, `h_close`, `h_read`,\n  `h_write`, `h_flush`, `h_error`; `interleave`, which defers an\n  action until its value is forced (D25's one interleaving\n  primitive); `ref_new`, `ref_get`, `ref_set`, `real_world`;\n  `sel_mark`, which marks a pattern binding's selector for the\n  collector (the roadmap's D17, C: Wadler's rule);\n- exceptions: `raise`, `raise_io`, `exn_error`, `exn_io`, `exn_io_full`,\n  `exn_io_code`, `exn_io_file`, `exn_io_handle`, `exn_pattern`,\n  `exn_kind`, `exn_name`, `exn_message` and `catch`;\n- then each family's, in the order of `families`.\n\n",
+     "doc": "`prims` is every primitive, in the order of this list:\n\n- on `Int`: `int_add`, `int_sub`, `int_mul`, `int_quot`, `int_rem`,\n  `int_div`, `int_mod`, `int_neg`, and the comparisons `int_eq`,\n  `int_ne`, `int_lt`, `int_le`, `int_gt`, `int_ge`;\n- on `Int` modulo 2^63, its 63 bits in two's complement, which the\n  Prelude's `Int` is over (the haskell2010 roadmap's D21 and D22):\n  `int_add_wrap`, `int_sub_wrap`, `int_mul_wrap`, `int_quot_wrap`,\n  `int_div_wrap`, `int_neg_wrap`, `int_abs_wrap` and\n  `integer_to_int_wrap`, none raising `Overflow`; and the bits,\n  `int_andb`, `int_orb`, `int_xorb`, `int_notb`, `int_lsl`, `int_lsr`\n  and `int_asr`;\n- on `Integer`: the same, `integer_add` to `integer_ge`, and\n  `integer_from_int`, `integer_to_int`;\n- on `Char`: `char_ord`, `char_chr`, and `char_eq` to `char_ge`;\n- on `Double`: `double_add`, `double_sub`, `double_mul`, `double_div`,\n  `double_neg`, `double_eq` to `double_ge`, `double_from_int` and\n  `double_to_str`; then the elementary functions `double_sqrt`,\n  `double_exp`, `double_log`, `double_sin`, `double_cos`, `double_tan`,\n  `double_atan`, `double_sinh`, `double_cosh`, `double_tanh` and\n  `double_atan2`; the conversions to `Int` `double_truncate`,\n  `double_round` (to even at a half), `double_ceiling`, `double_floor`;\n  the classes `double_is_nan`, `double_is_infinite`,\n  `double_is_negative_zero`, `double_is_denormalized`;\n  `double_decode` and `double_encode`, a mantissa of 53 bits; and\n  `double_pow`;\n- on `Float`, a `Double` that binary32 represents, every result of\n  arithmetic rounded to binary32 by Mid's `real_to_single` (D23):\n  `float_add`, `float_sub`, `float_mul`, `float_div`, `float_neg`,\n  `float_eq` to `float_ge`, `float_from_int`, `float_from_double`,\n  `float_to_double`, `float_to_str`, and the functions of `Double`\n  from the elementary ones on, `float_sqrt` to `float_encode`, a\n  mantissa of 24 bits;\n- on `Str`: `str_size`, `str_byte`, `str_concat`, `str_from_char`,\n  `str_extract`, `str_eq`;\n- on `Arr a`, an array of cells each holding a value, unforced, as\n  `Ref a` does one: `arr_new`, `arr_set`, `arr_read`, `arr_get`,\n  `arr_size`;\n- on a data type, an enumeration's tags, by which rhc derives its Eq,\n  Ord, Enum and Ix (the haskell2010 roadmap's D42): `con_tag`, the\n  position of a value's constructor among its type's, from 0, Mid's\n  `tag`; and `tag_con`, the constructor at a position, of a type whose\n  constructors take no field, a table of them in Mid;\n- I/O: `print_str`, `print_err`, `exit`; the handles of files, 0 to 2\n  standard input, output and error, `h_open`, `h_close`, `h_read`,\n  `h_write`, `h_flush`, `h_error`; `interleave`, which defers an\n  action until its value is forced (D25's one interleaving\n  primitive); `ref_new`, `ref_get`, `ref_set`, `real_world`;\n  `sel_mark`, which marks a pattern binding's selector for the\n  collector (the roadmap's D17, C: Wadler's rule);\n- exceptions: `raise`, `raise_io`, `exn_error`, `exn_io`, `exn_io_full`,\n  `exn_io_code`, `exn_io_file`, `exn_io_handle`, `exn_pattern`,\n  `exn_kind`, `exn_name`, `exn_message` and `catch`;\n- then each family's, in the order of `families`.\n\n",
      "page": "sig/CORE_PRIM.md#val-prims"
     },
     {
@@ -898,7 +898,7 @@
     {
      "kind": "datatype",
      "name": "decl_",
-     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * binder list * ty\n  | DData of ty option * name * binder list * constr list * deriv list\n  | DNewtype of ty option * name * binder list * constr * deriv list\n  | DClass of ty option * name * binder * decl list option\n  | DInstance of ty option * name * ty * decl list option\n  | DDefault of ty list\n  | DDeriving of strategy option * ty option * name * ty",
+     "spec": "datatype decl_ =\n    DSig of name list * ty option * ty\n  | DFixity of fixity * lit option * qop list\n  | DFun of funlhs * rhs\n  | DPat of pat * rhs\n  | DType of name * binder list * ty\n  | DData of ty option * name * binder list * constr list * deriv list\n  | DNewtype of ty option * name * binder list * constr * deriv list\n  | DClass of ty option * name * (binder list * fundep list) * decl list option\n  | DInstance of overlap option * ty option * name * ty list * decl list option\n  | DDefault of ty list\n  | DDeriving of strategy option * ty option * name * ty",
      "doc": "The forms of a declaration.\n\n",
      "page": "sig/HS_AST.md#type-decl_"
     },
@@ -908,6 +908,20 @@
      "spec": "datatype fixity = Infix | Infixl | Infixr",
      "doc": "The associativity of a fixity declaration.\n\n",
      "page": "sig/HS_AST.md#type-fixity"
+    },
+    {
+     "kind": "datatype",
+     "name": "overlap",
+     "spec": "datatype overlap = Overlappable | Overlapping | Overlaps | Incoherent",
+     "doc": "The pragma of an instance that may overlap another: `{-# OVERLAPPABLE #-}`\nand the rest, GHC's.\n\n",
+     "page": "sig/HS_AST.md#type-overlap"
+    },
+    {
+     "kind": "datatype",
+     "name": "fundep",
+     "spec": "datatype fundep = FunDep of name list * name list",
+     "doc": "A functional dependency of a class: `a1 ... ak -> b1 ... bm`, the\nparameters that determine and those they determine.\n\n",
+     "page": "sig/HS_AST.md#type-fundep"
     },
     {
      "kind": "datatype",
@@ -1092,15 +1106,22 @@
     {
      "kind": "type",
      "name": "class",
-     "spec": "type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,\n              defaults : string list}",
-     "doc": "A class: its key, its direct superclasses' assertions, its methods'\nkeys, in order, the kinds of its parameters, and the methods it gives\na default.\n\nA class of Haskell 98 has one parameter, and each of its superclasses'\nassertions is at it. The assertions are over the parameters, `TGen 0`\nto `TGen (n - 1)`. The defaults are keys, in the methods' order: what\nan instance of another module that leaves a method out is made of\n(4.3.2), so that a default given or taken away moves the class's\nfingerprint.\n\n",
+     "spec": "type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,\n              defaults : string list, fundeps : (int list * int list) list}",
+     "doc": "A class: its key, its superclasses' assertions, its methods' keys,\nin order, its parameters' kinds, its defaults and its dependencies.\n\nA class of Haskell 98 has one parameter, and each of its superclasses'\nassertions is at it. The assertions are over the parameters, `TGen 0`\nto `TGen (n - 1)`. The defaults are keys, in the methods' order: what\nan instance of another module that leaves a method out is made of\n(4.3.2), so that a default given or taken away moves the class's\nfingerprint. The superclasses are the direct ones, and the defaults\nthe methods it gives a default. A functional dependency is the places\nof the parameters that determine and of those they determine, each in\norder, as the class writes it (the haskell2010 roadmap's M23); a class\nwithout FunctionalDependencies has none.\n\n",
      "page": "sig/HS_CLASSES.md#type-class"
+    },
+    {
+     "kind": "datatype",
+     "name": "overlap",
+     "spec": "datatype overlap = Exclusive | Overlappable | Overlapping | Overlaps | Incoherent",
+     "doc": "How an instance may overlap another, by GHC's pragmas (the roadmap's\nM22).\n\nNot at all, as Haskell 98's; a more specific one may take its place\n(OVERLAPPABLE); it may take a less specific one's (OVERLAPPING); both\n(OVERLAPS, and every instance of a module under OverlappingInstances);\nor both, and chosen whatever another that is not chosen could match\nonce a type is known (INCOHERENT).\n\n",
+     "page": "sig/HS_CLASSES.md#type-overlap"
     },
     {
      "kind": "type",
      "name": "instance",
-     "spec": "type instance = {id : string, cls : string, tycon : string, vars : int, head : HsTypes.ty list,\n                 ctx : HsTypes.pred list, derived : bool, home : string}",
-     "doc": "An instance `C t1 ... tn`: its identity, class, type constructor,\nnumber of variables, and head over `TGen 0` to `TGen (vars - 1)`.\n\nWith them, its context over the same variables, whether it is\nderived, and the module that declares it. The type constructor is\nthat of a head of Haskell 98's shape, `C (T a1 ... ak)`, by which\n`findInstance` finds it; \"\" for a head of another shape.\n\n",
+     "spec": "type instance = {id : string, cls : string, tycon : string, vars : int, head : HsTypes.ty list,\n                 ctx : HsTypes.pred list, derived : bool, home : string, overlap : overlap}",
+     "doc": "An instance `C t1 ... tn`: its identity, class, type constructor,\nnumber of variables, and head over `TGen 0` to `TGen (vars - 1)`.\n\nWith them, its context over the same variables, whether it is\nderived, the module that declares it, and how it may overlap another.\nThe type constructor is that of a head of Haskell 98's shape,\n`C (T a1 ... ak)`, by which `findInstance` finds it, where the\ninstance overlaps none; \"\" for any other, found by matching its head\n(`ofClass`), whose identity is its head written flat (`flexId`).\n\n",
      "page": "sig/HS_CLASSES.md#type-instance"
     },
     {
@@ -1109,6 +1130,27 @@
      "spec": "val simpleHead : string * int -> HsTypes.ty list",
      "doc": "`simpleHead (tycon, vars)` is the head of Haskell 98's shape at\n`tycon`, of `vars` variables: `[T a1 ... ak]`.\n\n",
      "page": "sig/HS_CLASSES.md#val-simplehead"
+    },
+    {
+     "kind": "val",
+     "name": "flexId",
+     "spec": "val flexId : string * HsTypes.ty list -> string",
+     "doc": "`flexId (cls, head)` is the identity of an instance found by\nmatching: its class and its head written flat, as Core reads one\nname, `C@{Prelude.Int,g0}`.\n\n",
+     "page": "sig/HS_CLASSES.md#val-flexid"
+    },
+    {
+     "kind": "val",
+     "name": "isSimple",
+     "spec": "val isSimple : class -> bool",
+     "doc": "`isSimple c` is whether `c` is of Haskell 98's shape: one parameter,\neach superclass's assertion at it.\n\nIts superclasses' dictionaries are named by their classes; another\nclass's by `superTag`.\n\n",
+     "page": "sig/HS_CLASSES.md#val-issimple"
+    },
+    {
+     "kind": "val",
+     "name": "superTag",
+     "spec": "val superTag : class * (int * HsTypes.pred) -> string",
+     "doc": "`superTag (c, (i, s))` names the field of `c`'s dictionary of its\n`i`th superclass assertion `s`: the class of `s` where `c` is simple,\nelse that and `i`, `S/i`.\n\n",
+     "page": "sig/HS_CLASSES.md#val-supertag"
     },
     {
      "kind": "val",
@@ -1179,6 +1221,20 @@
      "spec": "val instanceById : env * string -> instance option",
      "doc": "`instanceById (env, id)` is the instance `id`, a read of nothing.\n\n",
      "page": "sig/HS_CLASSES.md#val-instancebyid"
+    },
+    {
+     "kind": "val",
+     "name": "ofClass",
+     "spec": "val ofClass : env * string -> instance list",
+     "doc": "`ofClass (env, cls)` is every instance of the class `cls`, by their\nidentities, a read of them all (HsUsage's instance of `cls` at \"\",\nthe roadmap's M22).\n\n",
+     "page": "sig/HS_CLASSES.md#val-ofclass"
+    },
+    {
+     "kind": "val",
+     "name": "byMatching",
+     "spec": "val byMatching : env * string -> bool",
+     "doc": "`byMatching (env, cls)` is whether the instances of `cls` are found by\nmatching their heads.\n\nThey are where the class has several parameters, or an instance of it\nis not of Haskell 98's shape or may overlap.\n\n",
+     "page": "sig/HS_CLASSES.md#val-bymatching"
     },
     {
      "kind": "val",
@@ -2316,22 +2372,50 @@
    ]
   },
   "HS_HEADER": {
-   "doc": "The header of a module of Haskell (the haskell2010 roadmap's D6): the\npragmas, comments and white space before its first token, which 12.3\ncalls the file-header pragmas' place (\"A file-header pragma must precede\nthe module keyword in a source file\"). It is read before the lexer, whose\noptions a module's language sets, from the program text, a literate\nfile's once unlit; its words keep their offsets in that text, which a\nliterate file's unlit text keeps too, so that a diagnostic of a name is\nsaid where the name is written.\n\nA pragma's keyword is read in any case, as GHC reads it; the names it\nwrites are case-sensitive, separated by commas. A pragma after the first\ntoken is not the header's.\n\n",
+   "doc": "The header of a module of Haskell (the haskell2010 roadmap's D6): the\npragmas, comments and white space before its first token, which 12.3\ncalls the file-header pragmas' place (\"A file-header pragma must precede\nthe module keyword in a source file\"). It is read before the lexer, whose\noptions a module's language sets, from the program text, a literate\nfile's once unlit; its words keep their offsets in that text, which a\nliterate file's unlit text keeps too, so that a diagnostic of a name is\nsaid where the name is written.\n\nA pragma's keyword is read in any case, as GHC reads it; the names it\nwrites are case-sensitive, separated by commas. Of OPTIONS\\_GHC and\nOPTIONS, a flag `-XNAME` is the name `NAME` and `-cpp` is `CPP`, as GHC\nreads them, and any other flag is one rhc does not read. A pragma after\nthe first token is not the header's.\n\n",
    "page": "sig/HS_HEADER.md",
    "members": [
     {
      "kind": "type",
      "name": "name",
      "spec": "type name = {name : string, at : int}",
-     "doc": "A name a pragma writes, and its offset in the text.\n\n",
+     "doc": "A word a pragma writes, and its offset in the text.\n\n",
      "page": "sig/HS_HEADER.md#type-name"
+    },
+    {
+     "kind": "datatype",
+     "name": "item",
+     "spec": "datatype item =\n    Name of name\n  | Flag of name",
+     "doc": "What the header says of the module's language.\n\nIt is a name of a LANGUAGE pragma, or of a flag of OPTIONS\\_GHC or\nOPTIONS that names one; or a flag of those that rhc does not read.\n\n",
+     "page": "sig/HS_HEADER.md#type-item"
+    },
+    {
+     "kind": "val",
+     "name": "items",
+     "spec": "val items : string -> item list",
+     "doc": "`items text` is what the pragmas of the header of the program text\n`text` say, in the order of the text.\n\n",
+     "page": "sig/HS_HEADER.md#val-items"
     },
     {
      "kind": "val",
      "name": "languages",
      "spec": "val languages : string -> name list",
-     "doc": "`languages text` is the names the LANGUAGE pragmas of the header of\nthe program text `text` write, in the order of the text.\n\n",
+     "doc": "`languages text` is the names of `items text`.\n\n",
      "page": "sig/HS_HEADER.md#val-languages"
+    },
+    {
+     "kind": "val",
+     "name": "texts",
+     "spec": "val texts : string -> string list",
+     "doc": "`texts text` is the header's LANGUAGE, OPTIONS\\_GHC and OPTIONS\npragmas of the program text `text`, each as written, in order.\n\nThey are what the printers print before the module (D6).\n\n",
+     "page": "sig/HS_HEADER.md#val-texts"
+    },
+    {
+     "kind": "val",
+     "name": "isLanguage",
+     "spec": "val isLanguage : string -> bool",
+     "doc": "`isLanguage text` is whether the text of a pragma, `{-#` to `#-}`, is\na LANGUAGE pragma's: one after the header, which rhc does not read.\n\n",
+     "page": "sig/HS_HEADER.md#val-islanguage"
     }
    ]
   },
@@ -2557,7 +2641,7 @@
    ]
   },
   "HS_LANGUAGE": {
-   "doc": "The language a module of Haskell is read and checked under (the\nhaskell2010 roadmap's D4, D5, D8 and D10): an edition, the Report of\nHaskell 98 or of Haskell 2010, and the set of rhc's features the module\nhas, resolved once from the command line and the module's header, as GHC\nresolves them. The edition is a base, the last named winning; a step\nturns a feature on or off, and the steps are replayed over the edition's\nown set in the order they are written, the command line's first, then\nthe header's. Every stage asks a module's language whether it has a\nfeature (`has`), the lexer and the parser of the file they read, the\nchecker and HsLint of the module a binding belongs to; never a setting\nof the run. A unit's key holds each member's set in its canonical form,\nwithout the edition (`key`), Haskell 98's own set as nothing, so that two\nspellings of one set are one key and a store of Haskell 98's keeps its\nkeys.\n\nA name a command line or a LANGUAGE pragma writes is read by `read`: an\nedition, a feature or its `No` form, or a name rhc does not know. In a\nmodule whose edition is Haskell 98 the header's names other than the\neditions are not read at all (`ofHeader`, the roadmap's D6), as the 98\nReport asks of a pragma an implementation does not handle; the command\nline's steps apply to every module of the program alike. The library is\nread under its own language, whatever the program's.\n\n",
+   "doc": "The language a module of Haskell is read and checked under (the\nhaskell2010 roadmap's D4, D5, D7, D8 and D10): an edition, the Report of\nHaskell 98 or of Haskell 2010, and the set of names it has, GHC 9.14.1's\nLANGUAGE names that rhc's table knows, resolved once from the command line\nand the module's header, as GHC resolves them. The edition is a base, the\nlast named winning; a step turns a name on or off, at once with what GHC\nsays the name implies, and the steps are replayed over the edition's own\nnames in the order they are written, the command line's first, then the\nheader's. rhc's features are the names it implements, and rhc's own\noptions, which no pragma can name.\n\nEvery stage asks a module's language whether it has a feature (`has`),\nthe lexer and the parser of the file they read, the checker and HsLint of\nthe module a binding belongs to; never a setting of the run. A unit's key\nholds each member's features in a canonical form, without the edition\n(`key`), Haskell 98's own as nothing, so that two spellings of one set\nare one key and a store of Haskell 98's keeps its keys.\n\nA name a command line or a pragma writes is read by `read` against the\nclosed table: an edition, a name of the table or its `No` form, which rhc\nsupports, accepts as inert or does not support, Safe Haskell's markers, or\na name rhc does not know. In a module whose edition is Haskell 98 the\nheader's names other than the editions are not read at all (`ofHeader`,\nD6), as the 98 Report asks of a pragma an implementation does not handle;\nthe command line's steps apply to every module of the program alike. The\nlibrary is read under its own language, whatever the program's.\n\n",
    "page": "sig/HS_LANGUAGE.md",
    "members": [
     {
@@ -2570,22 +2654,22 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    BlockArguments\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ForeignFunctionInterface\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | KindSignatures\n  | LambdaCase\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections",
-     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in\nboth, so that only their `No` forms change a module; the two settings\nof a cycle are rhc's own options, set from the command line alone (the\nroadmap's D8), and a cycle's modules agree on them. The extensions\n(the roadmap's M19) are off unless a module asks for them.\n\n",
+     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in\nboth, so that only their `No` forms change a module; the two settings\nof a cycle are rhc's own options, set from the command line alone (the\nroadmap's D8), and a cycle's modules agree on them. The extensions (the\nroadmap's M19, M21, M22 and M23) are off unless a module asks for them;\nturning on MultiParamTypeClasses turns on ConstrainedClassMethods,\nFunctionalDependencies MultiParamTypeClasses and so\nConstrainedClassMethods, and FlexibleInstances TypeSynonymInstances, as\nGHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {
      "kind": "datatype",
      "name": "step",
-     "spec": "datatype step =\n    On of feature\n  | Off of feature",
-     "doc": "A step of a setting: a feature turned on, or off.\n\n",
+     "spec": "datatype step =\n    On of feature\n  | Off of feature\n  | Written of bool * string",
+     "doc": "A step of a setting.\n\n`On f` and `Off f` turn a feature of rhc's own options on or off;\n`Written (on, n)` is the name `n` of the table, canonical, as its form\nwas written, its implications after it where it is turned on.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-step"
     },
     {
      "kind": "type",
      "name": "t",
      "spec": "type t",
-     "doc": "A language resolved: its edition and its set of features.\n\n",
+     "doc": "A language resolved: its edition and its set of names.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-t"
     },
     {
@@ -2599,7 +2683,7 @@
      "kind": "val",
      "name": "resolve",
      "spec": "val resolve : edition * step list -> t",
-     "doc": "`resolve (e, steps)` is the language of the edition `e` with `steps`\nreplayed over its own set, the first first.\n\nA feature a step turns on is in it, one it turns off is not, whatever\nthe steps before.\n\n",
+     "doc": "`resolve (e, steps)` is the language of the edition `e` with `steps`\nreplayed over its own names, the first first.\n\nA name a step turns on is in it, with what it implies, one it turns\noff is not, whatever the steps before.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-resolve"
     },
     {
@@ -2613,8 +2697,15 @@
      "kind": "val",
      "name": "features",
      "spec": "val features : t -> feature list",
-     "doc": "`features t` is the set of `t`, in canonical order.\n\n",
+     "doc": "`features t` is the features of `t`, in canonical order.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-features"
+    },
+    {
+     "kind": "val",
+     "name": "names",
+     "spec": "val names : t -> string list",
+     "doc": "`names t` is the names of `t`, sorted.\n\nIts features' are among them, and those of the table rhc accepts or\ndoes not support that an implication turned on, which no stage reads.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-names"
     },
     {
      "kind": "val",
@@ -2627,21 +2718,21 @@
      "kind": "val",
      "name": "same",
      "spec": "val same : t * t -> bool",
-     "doc": "`same (a, b)` is whether `a` and `b` have one set, whatever their\neditions.\n\n",
+     "doc": "`same (a, b)` is whether `a` and `b` have one set of features,\nwhatever their editions.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-same"
     },
     {
      "kind": "val",
      "name": "canonical",
      "spec": "val canonical : t -> string",
-     "doc": "`canonical t` is the set of `t` as text: its features' names in order\nof their names, joined by commas, without the edition.\n\n",
+     "doc": "`canonical t` is the features of `t` as text: their names in order of\ntheir names, joined by commas, without the edition.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-canonical"
     },
     {
      "kind": "val",
      "name": "key",
      "spec": "val key : t -> string",
-     "doc": "`key t` is what a unit's key holds of a member under `t`.\n\nIt is nothing where `t`'s set is Haskell 98's own, and its canonical\nform in braces otherwise, the empty set's among them.\n\n",
+     "doc": "`key t` is what a unit's key holds of a member under `t`.\n\nIt is nothing where `t`'s features are Haskell 98's own, and its\ncanonical form in braces otherwise, the empty set's among them.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-key"
     },
     {
@@ -2660,9 +2751,23 @@
     },
     {
      "kind": "datatype",
+     "name": "use",
+     "spec": "datatype use =\n    Supported\n  | Inert\n  | Unsupported",
+     "doc": "What rhc makes of a form of a name of the table (D7).\n\n",
+     "page": "sig/HS_LANGUAGE.md#type-use"
+    },
+    {
+     "kind": "val",
+     "name": "useOf",
+     "spec": "val useOf : string -> use option",
+     "doc": "`useOf name` is what rhc makes of `name` as written, a name of the\ntable or its `No` form.\n\nIt is NONE for an edition, a mode of Safe Haskell, or a name the table\ndoes not have.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-useof"
+    },
+    {
+     "kind": "datatype",
      "name": "reading",
-     "spec": "datatype reading =\n    Edition of edition\n  | Steps of step list\n  | Unknown",
-     "doc": "What a name of a pragma or of `-X` on the command line means.\n\n",
+     "spec": "datatype reading =\n    Edition of edition\n  | Steps of step list\n  | Marker of string\n  | NotSupported of string * string\n  | Unknown of string list",
+     "doc": "What a name written on the command line or in a pragma means.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-reading"
     },
     {
@@ -2671,6 +2776,41 @@
      "spec": "val read : string -> reading",
      "doc": "`read name` is what `name` means, as it is written: names are\ncase-sensitive.\n\n",
      "page": "sig/HS_LANGUAGE.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "replay",
+     "spec": "val replay : string list * string list -> string list",
+     "doc": "`replay (base, written)` is GHC's resolution of the names `written`,\nin order, over the names `base`, whatever rhc makes of them.\n\nA name or its `No` form is its canonical name turned on, at once with\nwhat it implies, or off, what it implied staying; an edition, a mode of\nSafe Haskell or a name rhc does not know is no step. It is what\n`resolve` does over an edition's own names, and what E13's model of GHC\ndoes, which hs/language/resolution holds to GHC's answers.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-replay"
+    },
+    {
+     "kind": "val",
+     "name": "deprecation",
+     "spec": "val deprecation : string -> string option",
+     "doc": "`deprecation name` is the warning GHC gives where `name` is written,\nwhere GHC deprecates its form.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-deprecation"
+    },
+    {
+     "kind": "val",
+     "name": "refusal",
+     "spec": "val refusal : string * string -> string option",
+     "doc": "`refusal (name, place)` is the message of an error at `name`, which\n`read` reads as not supported or unknown, written in `place`.\n\n`place` says where it was written: the module's header, `-X`. It is\nNONE where `read` reads the name otherwise.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-refusal"
+    },
+    {
+     "kind": "datatype",
+     "name": "wants",
+     "spec": "datatype wants =\n    One of string\n  | AnyOf of string list\n  | AllOf of string list",
+     "doc": "What would allow a construct a module's language refuses, in GHC's\nthree shapes: a name, any of several, all of several.\n\nA name is the table's, or HierarchicalModules, which `--dotted-names`\nand Haskell 2010 give.\n\n",
+     "page": "sig/HS_LANGUAGE.md#type-wants"
+    },
+    {
+     "kind": "val",
+     "name": "hint",
+     "spec": "val hint : t * wants -> string",
+     "doc": "`hint (t, wants)` is the line a refusal adds for a construct that\n`wants` would allow, in a module of `t`, which a diagnostic gives after\nits first line.\n\nIt names each name, says which rhc does not support, and how to turn\nthe rest on: in a module of Haskell 98 by `-X` on the command line, or\nthe edition where Haskell 2010 has them, never by a pragma, which such a\nmodule's header does not read (D6); in any other by a LANGUAGE pragma\nor `-X`. A hint is given only where rhc refuses already, so that it\nchanges nothing rhc accepts.\n\n",
+     "page": "sig/HS_LANGUAGE.md#val-hint"
     },
     {
      "kind": "type",
@@ -2703,8 +2843,8 @@
     {
      "kind": "val",
      "name": "ofHeader",
-     "spec": "val ofHeader : setting * {name : string, at : int} list -> t",
-     "doc": "`ofHeader (s, names)` is the language of a module under the setting\n`s` whose header's LANGUAGE pragmas write `names`.\n\nEach name is given with its offset in the module's text, in order. The\nedition is the last the header names, else `s`'s. Where it is Haskell\n98, the header's other names are dropped unread; else each is read, its\nsteps after `s`'s.\n\n**Raises** `Refused` for a name rhc does not know, in a module whose\nedition is not Haskell 98, with the name's offset and why (12.3: a\nrequest rhc cannot honour fails).\n\n",
+     "spec": "val ofHeader : setting * {name : string, at : int} list -> {language : t, warnings : (int * string) list}",
+     "doc": "`ofHeader (s, names)` is the language of a module under the setting\n`s` whose header's pragmas write `names`, and their warnings.\n\nEach name is given with its offset in the module's text, in order. The\nedition is the last the header names, else `s`'s. Where it is Haskell\n98, the header's other names are dropped unread, but an edition rhc does\nnot support, and there is no warning; else each is read, its steps\nafter `s`'s, and a deprecated name is warned of at its offset.\n\n**Raises** `Refused` at an edition rhc does not support; and in a module\nwhose edition is not Haskell 98, at a name rhc does not know or does not\nsupport, or at a second mode of Safe Haskell unlike the first; with the\nname's offset and why (12.3: a request rhc cannot honour fails).\n\n",
      "page": "sig/HS_LANGUAGE.md#val-ofheader"
     }
    ]
@@ -3640,7 +3780,7 @@
     {
      "kind": "datatype",
      "name": "trivia",
-     "spec": "datatype trivia =\n    Whitespace\n  | LineComment\n  | BlockComment\n  | Pragma\n  | ByteOrderMark",
+     "spec": "datatype trivia =\n    Whitespace\n  | LineComment\n  | BlockComment\n  | Pragma\n  | OverlappingPragma\n  | OverlappablePragma\n  | OverlapsPragma\n  | IncoherentPragma\n  | ByteOrderMark",
      "doc": "What a stretch of trivia is.\n\n",
      "page": "sig/HS_TOKEN.md#type-trivia"
     },

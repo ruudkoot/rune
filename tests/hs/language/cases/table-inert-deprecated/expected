@@ -1,0 +1,4 @@
+1
+Main.hs:1:27: warning: `TypeInType`, which GHC deprecates: use DataKinds+PolyKinds
+Main.hs:1:39: warning: `AutoDeriveTypeable`, which GHC deprecates
+status 0

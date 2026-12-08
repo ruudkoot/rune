@@ -359,12 +359,13 @@ head and key of rhc's (`RhcStore`), keeps its interfaces (`HsIface`), its
 desugaring's interface, HsLint's part of it and its Core, and is taken
 again where every read its compile made (`HsUsage`) gives what it gave.
 The link joins the units' Core and compiles what `main` reaches whole,
-behind a memo of its own. The library is compiled once by make into a
-store, the snapshot `bin/rhc.layer`, from which every check and compile of
-`bin/rhc` takes the library's units, so that a program's compile reads its
-own modules alone (`RhcDriver.front`); `--whole` reads the library too, the
-reference. [units.md](units.md), *rhc's units*, has the store's details
-and what a compile costs.
+behind a memo of its own. Each language's library is compiled once by make
+into one store, the snapshot `bin/rhc.layer`, from which every check and
+compile of `bin/rhc` takes the library's units, whatever `--language`
+says, so that a program's compile reads its own modules alone
+(`RhcDriver.front`); `--whole` reads the library too, the reference.
+[units.md](units.md), *rhc's units*, has the store's details and what a
+compile costs.
 
 **Tests** are `tests/hs` and the `hs*` families of `tests/runner`
 ([testing.md](testing.md), *rhc's tests*): the Report's statements as rows

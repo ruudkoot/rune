@@ -1,25 +1,29 @@
 (* The language a module of Haskell is read and checked under (the
-   haskell2010 roadmap's D4, D5, D8 and D10): an edition, the Report of
-   Haskell 98 or of Haskell 2010, and the set of rhc's features the module
-   has, resolved once from the command line and the module's header, as GHC
-   resolves them. The edition is a base, the last named winning; a step
-   turns a feature on or off, and the steps are replayed over the edition's
-   own set in the order they are written, the command line's first, then
-   the header's. Every stage asks a module's language whether it has a
-   feature (`has`), the lexer and the parser of the file they read, the
-   checker and HsLint of the module a binding belongs to; never a setting
-   of the run. A unit's key holds each member's set in its canonical form,
-   without the edition (`key`), Haskell 98's own set as nothing, so that two
-   spellings of one set are one key and a store of Haskell 98's keeps its
-   keys.
+   haskell2010 roadmap's D4, D5, D7, D8 and D10): an edition, the Report of
+   Haskell 98 or of Haskell 2010, and the set of names it has, GHC 9.14.1's
+   LANGUAGE names that rhc's table knows, resolved once from the command line
+   and the module's header, as GHC resolves them. The edition is a base, the
+   last named winning; a step turns a name on or off, at once with what GHC
+   says the name implies, and the steps are replayed over the edition's own
+   names in the order they are written, the command line's first, then the
+   header's. rhc's features are the names it implements, and rhc's own
+   options, which no pragma can name.
 
-   A name a command line or a LANGUAGE pragma writes is read by `read`: an
-   edition, a feature or its `No` form, or a name rhc does not know. In a
-   module whose edition is Haskell 98 the header's names other than the
-   editions are not read at all (`ofHeader`, the roadmap's D6), as the 98
-   Report asks of a pragma an implementation does not handle; the command
-   line's steps apply to every module of the program alike. The library is
-   read under its own language, whatever the program's.
+   Every stage asks a module's language whether it has a feature (`has`),
+   the lexer and the parser of the file they read, the checker and HsLint of
+   the module a binding belongs to; never a setting of the run. A unit's key
+   holds each member's features in a canonical form, without the edition
+   (`key`), Haskell 98's own as nothing, so that two spellings of one set
+   are one key and a store of Haskell 98's keeps its keys.
+
+   A name a command line or a pragma writes is read by `read` against the
+   closed table: an edition, a name of the table or its `No` form, which rhc
+   supports, accepts as inert or does not support, Safe Haskell's markers, or
+   a name rhc does not know. In a module whose edition is Haskell 98 the
+   header's names other than the editions are not read at all (`ofHeader`,
+   D6), as the 98 Report asks of a pragma an implementation does not handle;
+   the command line's steps apply to every module of the program alike. The
+   library is read under its own language, whatever the program's.
 
    Area: Languages *)
 signature HS_LANGUAGE =
@@ -36,10 +40,15 @@ sig
      TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
      both, so that only their `No` forms change a module; the two settings
      of a cycle are rhc's own options, set from the command line alone (the
-     roadmap's D8), and a cycle's modules agree on them. The extensions
-     (the roadmap's M19) are off unless a module asks for them. *)
+     roadmap's D8), and a cycle's modules agree on them. The extensions (the
+     roadmap's M19, M21, M22 and M23) are off unless a module asks for them;
+     turning on MultiParamTypeClasses turns on ConstrainedClassMethods,
+     FunctionalDependencies MultiParamTypeClasses and so
+     ConstrainedClassMethods, and FlexibleInstances TypeSynonymInstances, as
+     GHC's implications do. *)
   datatype feature =
       BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
+    | ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
     | CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
     | DatatypeContexts           (* a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one *)
     | DeriveAnyClass             (* `deriving` of a class chapter 11 does not name, as an instance of no method *)
@@ -48,63 +57,82 @@ sig
     | DoAndIfThenElse            (* `then` and `else` after a semicolon (2010's 3.14) *)
     | EmptyDataDecls             (* a data declaration without constructors (2010's 4.2.1) *)
     | EmptyDataDeriving          (* Eq, Ord, Read and Show derived for a type without constructors *)
+    | FlexibleContexts           (* a context's assertion on any types, not a variable's alone (M22) *)
+    | FlexibleInstances          (* an instance's head of any types, not a constructor at distinct variables (M22) *)
     | ForeignFunctionInterface   (* `foreign` declarations (2010's chapter 8) *)
+    | FunctionalDependencies     (* a class's functional dependencies, `| a -> b` (M23) *)
     | GADTSyntax                 (* `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's *)
     | GreatestFixpointNames      (* a cycle's exports at the greatest fixpoint: --names=greatest (98's D29) *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
     | ImportQualifiedPost        (* `import M qualified`, the import `import qualified M` is *)
     | KindSignatures             (* `(a :: k)` binding a declaration's type variable at the kind `k` *)
     | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
+    | MultiParamTypeClasses      (* a class of several parameters (M22) *)
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
+    | OverlappingInstances       (* every instance of the module overlappable and overlapping (M22) *)
     | ParallelListComp           (* `[e | qs1 | qs2]`, the branches' bindings zipped *)
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
     | PostfixOperators           (* a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` *)
     | RelaxedPolyRec             (* a signature cuts a dependency between bindings (2010's 4.5.1) *)
+    | ShebangLine                (* a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not *)
     | StandaloneDeriving         (* `deriving instance cx => C t`, a derived instance apart from its type *)
     | StarIsType                 (* `*` in a kind is the kind of types; its No form refuses it, there being no `Type` *)
     | TraditionalRecordSyntax    (* records' syntax (2010's 3.15, 4.2.1); its No form refuses it *)
     | TupleSections              (* `(, e)` and `(e1, , e3)`, a tuple with components missing as a function *)
+    | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)
+    | UndecidableInstances       (* an instance's context past the Paterson conditions, a depth of 200 (M22) *)
 
-  (* A step of a setting: a feature turned on, or off. *)
+  (* A step of a setting.
+
+     `On f` and `Off f` turn a feature of rhc's own options on or off;
+     `Written (on, n)` is the name `n` of the table, canonical, as its form
+     was written, its implications after it where it is turned on. *)
   datatype step =
       On of feature
     | Off of feature
+    | Written of bool * string
 
-  (* A language resolved: its edition and its set of features. *)
+  (* A language resolved: its edition and its set of names. *)
   type t
 
   (* `ofEdition e` is the language of the edition `e`, no step after it. *)
   val ofEdition : edition -> t
 
   (* `resolve (e, steps)` is the language of the edition `e` with `steps`
-     replayed over its own set, the first first.
+     replayed over its own names, the first first.
 
-     A feature a step turns on is in it, one it turns off is not, whatever
-     the steps before. *)
+     A name a step turns on is in it, with what it implies, one it turns
+     off is not, whatever the steps before. *)
   val resolve : edition * step list -> t
 
   (* `edition t` is the edition of `t`, which only a message names. *)
   val edition : t -> edition
 
-  (* `features t` is the set of `t`, in canonical order. *)
+  (* `features t` is the features of `t`, in canonical order. *)
   val features : t -> feature list
+
+  (* `names t` is the names of `t`, sorted.
+
+     Its features' are among them, and those of the table rhc accepts or
+     does not support that an implication turned on, which no stage reads. *)
+  val names : t -> string list
 
   (* `has (t, f)` is whether `t` has the feature `f`. *)
   val has : t * feature -> bool
 
-  (* `same (a, b)` is whether `a` and `b` have one set, whatever their
-     editions. *)
+  (* `same (a, b)` is whether `a` and `b` have one set of features,
+     whatever their editions. *)
   val same : t * t -> bool
 
-  (* `canonical t` is the set of `t` as text: its features' names in order
-     of their names, joined by commas, without the edition. *)
+  (* `canonical t` is the features of `t` as text: their names in order of
+     their names, joined by commas, without the edition. *)
   val canonical : t -> string
 
   (* `key t` is what a unit's key holds of a member under `t`.
 
-     It is nothing where `t`'s set is Haskell 98's own, and its canonical
-     form in braces otherwise, the empty set's among them. *)
+     It is nothing where `t`'s features are Haskell 98's own, and its
+     canonical form in braces otherwise, the empty set's among them. *)
   val key : t -> string
 
   (* `editionName e` is the name of `e` that a pragma writes. *)
@@ -117,15 +145,75 @@ sig
 
   (* ---- Names ---- *)
 
-  (* What a name of a pragma or of `-X` on the command line means. *)
+  (* What rhc makes of a form of a name of the table (D7). *)
+  datatype use =
+      Supported     (* rhc implements it *)
+    | Inert         (* accepted, setting nothing of its own; what it implies is a step all the same *)
+    | Unsupported   (* known, and not implemented by rhc: an error *)
+
+  (* `useOf name` is what rhc makes of `name` as written, a name of the
+     table or its `No` form.
+
+     It is NONE for an edition, a mode of Safe Haskell, or a name the table
+     does not have. *)
+  val useOf : string -> use option
+
+  (* What a name written on the command line or in a pragma means. *)
   datatype reading =
-      Edition of edition         (* an edition, which replaces the edition *)
-    | Steps of step list         (* a feature's name or its `No` form: steps, in order *)
-    | Unknown                    (* no name rhc knows *)
+      Edition of edition              (* an edition rhc reads by, which replaces the edition *)
+    | Steps of step list              (* a name of the table or its `No` form that rhc accepts *)
+    | Marker of string                (* Trustworthy or Unsafe, Safe Haskell's markers, which nothing reads *)
+    | NotSupported of string * string (* a name rhc knows and does not support: what it is, and why not *)
+    | Unknown of string list          (* a name rhc does not know, and the nearest it does *)
 
   (* `read name` is what `name` means, as it is written: names are
      case-sensitive. *)
   val read : string -> reading
+
+  (* `replay (base, written)` is GHC's resolution of the names `written`,
+     in order, over the names `base`, whatever rhc makes of them.
+
+     A name or its `No` form is its canonical name turned on, at once with
+     what it implies, or off, what it implied staying; an edition, a mode of
+     Safe Haskell or a name rhc does not know is no step. It is what
+     `resolve` does over an edition's own names, and what E13's model of GHC
+     does, which hs/language/resolution holds to GHC's answers. *)
+  val replay : string list * string list -> string list
+
+  (* `deprecation name` is the warning GHC gives where `name` is written,
+     where GHC deprecates its form. *)
+  val deprecation : string -> string option
+
+  (* `refusal (name, place)` is the message of an error at `name`, which
+     `read` reads as not supported or unknown, written in `place`.
+
+     `place` says where it was written: the module's header, `-X`. It is
+     NONE where `read` reads the name otherwise. *)
+  val refusal : string * string -> string option
+
+  (* ---- Hints (D11) ---- *)
+
+  (* What would allow a construct a module's language refuses, in GHC's
+     three shapes: a name, any of several, all of several.
+
+     A name is the table's, or HierarchicalModules, which `--dotted-names`
+     and Haskell 2010 give. *)
+  datatype wants =
+      One of string
+    | AnyOf of string list
+    | AllOf of string list
+
+  (* `hint (t, wants)` is the line a refusal adds for a construct that
+     `wants` would allow, in a module of `t`, which a diagnostic gives after
+     its first line.
+
+     It names each name, says which rhc does not support, and how to turn
+     the rest on: in a module of Haskell 98 by `-X` on the command line, or
+     the edition where Haskell 2010 has them, never by a pragma, which such a
+     module's header does not read (D6); in any other by a LANGUAGE pragma
+     or `-X`. A hint is given only where rhc refuses already, so that it
+     changes nothing rhc accepts. *)
+  val hint : t * wants -> string
 
   (* ---- A module's language ---- *)
 
@@ -150,15 +238,17 @@ sig
   exception Refused of int * string
 
   (* `ofHeader (s, names)` is the language of a module under the setting
-     `s` whose header's LANGUAGE pragmas write `names`.
+     `s` whose header's pragmas write `names`, and their warnings.
 
      Each name is given with its offset in the module's text, in order. The
      edition is the last the header names, else `s`'s. Where it is Haskell
-     98, the header's other names are dropped unread; else each is read, its
-     steps after `s`'s.
+     98, the header's other names are dropped unread, but an edition rhc does
+     not support, and there is no warning; else each is read, its steps
+     after `s`'s, and a deprecated name is warned of at its offset.
 
-     Raises: `Refused` for a name rhc does not know, in a module whose
-     edition is not Haskell 98, with the name's offset and why (12.3: a
-     request rhc cannot honour fails). *)
-  val ofHeader : setting * {name : string, at : int} list -> t
+     Raises: `Refused` at an edition rhc does not support; and in a module
+     whose edition is not Haskell 98, at a name rhc does not know or does not
+     support, or at a second mode of Safe Haskell unlike the first; with the
+     name's offset and why (12.3: a request rhc cannot honour fails). *)
+  val ofHeader : setting * {name : string, at : int} list -> {language : t, warnings : (int * string) list}
 end

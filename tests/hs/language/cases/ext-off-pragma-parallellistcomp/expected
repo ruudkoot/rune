@@ -1,2 +1,3 @@
 Main.hs:6:34: error: expected `,` or `]` in the qualifiers of a list comprehension, found `|`
+hint: `ParallelListComp` would allow it: {-# LANGUAGE ParallelListComp #-} or -XParallelListComp
 status 1

@@ -264,6 +264,32 @@ struct
     | A.PSeq [A.PA _, A.PO (A.ConOp c), A.PA _] => conType (env, c)
     | _ => raise Untyped ("a pattern at " ^ #file span ^ ":" ^ Int.toString (#start span))
 
+  (* a primitive as a function of Core: its type lambda and parameters,
+     applied *)
+  fun primFunction (name, ty) =
+    let
+      val (ks, body) = peel ty
+      fun params (Core.TFun (p, r)) = let val (ps, res) = params r in (p :: ps, res) end
+        | params t = ([], t)
+      val (ps, res) = params body
+      val xs = List.map (fn _ => C.fresh "x") ps
+      val call = (Core.Prim (name, List.map (Core.TVar o #1) ks, List.map Core.Var xs), res)
+    in
+      if null ks andalso null ps then call
+      else C.lam (List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (xs, ps), call)
+    end
+
+  (* con_tag and tag_con, PreludeRuntime's primitives of a data type's tags
+     (D42): where they are used, the primitive itself, so that Core has it
+     at the type of the use, whose table Core to Mid makes *)
+  fun tagPrimitive key =
+    let val n = V.nameOf key
+    in
+      if (n = "con_tag" orelse n = "tag_con") andalso key = V.libraryEntity ("v", "PreludeRuntime", n) then
+        Option.map (fn {ty, ...} => V.toHaskell (primFunction (n, ty), #2 (V.global key))) (CorePrim.find n)
+      else NONE
+    end
+
   (* ---- Expressions ---- *)
 
   fun exp (env, want) (e as A.E ({span, ...}, x)) : C.texp =
@@ -379,7 +405,10 @@ struct
         let val key = V.valueKey n
         in
           if M.member (!leafKeys, key) then leaf (env, key, tys)
-          else V.instantiate env (V.global key, tys, dicts)
+          else
+            case tagPrimitive key of
+              SOME f => V.instantiate env (f, tys, dicts)
+            | NONE => V.instantiate env (V.global key, tys, dicts)
         end
     end
 
@@ -1035,21 +1064,6 @@ struct
       (T.TCon c, [a, b]) => if c = T.arrowCon then let val (args, r) = arrows b in (a :: args, r) end else ([], t)
     | _ => ([], t)
 
-  (* a primitive as a function of Core: its type lambda and parameters,
-     applied *)
-  fun primFunction (name, ty) =
-    let
-      val (ks, body) = peel ty
-      fun params (Core.TFun (p, r)) = let val (ps, res) = params r in (p :: ps, res) end
-        | params t = ([], t)
-      val (ps, res) = params body
-      val xs = List.map (fn _ => C.fresh "x") ps
-      val call = (Core.Prim (name, List.map (Core.TVar o #1) ks, List.map Core.Var xs), res)
-    in
-      if null ks andalso null ps then call
-      else C.lam (List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (xs, ps), call)
-    end
-
   (* a value of the type `want`, a primitive's of Core or of the runtime
      named `name`, made a function of Haskell's types; one that Core has
      not, an error where it is used *)
@@ -1446,14 +1460,14 @@ struct
         end
       val () =
         List.app
-          (fn (k, {supers, methods, kinds, ...} : HsClasses.class) =>
+          (fn (k, c as {supers, methods, kinds, ...} : HsClasses.class) =>
              let
                val n = length kinds
                val gs = List.tabulate (n, fn i => "g" ^ Int.toString (i + 1))
                val gvs = List.map Core.TVar gs
              in
-               List.app (fn (i, {cls = s, tys}) =>
-                           selector (k, n, V.superName (k, s),
+               List.app (fn (i, sp as {cls = s, tys}) =>
+                           selector (k, n, V.superName (k, HsClasses.superTag (c, (i, sp))),
                                      foralls (ListPair.zip (gs, List.map coreKind kinds),
                                               Core.TFun (V.dictTy (k, gvs), V.dictTy (s, List.map (V.tyGen (V.empty, gvs)) tys))),
                                      i, 0))
@@ -1536,11 +1550,18 @@ struct
                     let
                       fun withClass r =
                         case r of
-                          SOME (E.Binding {scheme = {vars = cv :: own, ctx, ty}, params}) =>
+                          SOME (E.Binding {scheme = {vars = vars as _ :: _, ctx, ty}, params}) =>
                             if length params = length ctx + 1 then
-                              SOME (E.Binding {scheme = {vars = cv :: own, ctx = {cls = cls, tys = [T.TRigid {id = 0, name = cv}]} :: ctx,
-                                                         ty = ty},
-                                               params = params})
+                              let
+                                (* the class's variables, first: one, or (M22) several *)
+                                val n = case HsClasses.findClass (V.classes (), cls) of SOME {kinds, ...} => length kinds | NONE => 1
+                                val cvs = List.take (vars, Int.min (n, length vars))
+                              in
+                                SOME (E.Binding {scheme = {vars = vars,
+                                                           ctx = {cls = cls, tys = List.map (fn v => T.TRigid {id = 0, name = v}) cvs} :: ctx,
+                                                           ty = ty},
+                                                 params = params})
+                              end
                             else r
                         | _ => r
                     in
@@ -1650,8 +1671,13 @@ struct
          of its body *)
       fun instanceSource (i : HsClasses.instance) =
         let
-          fun written (id, _, A.D ({span, ...}, A.DInstance (_, c, t, body))) =
-                if id = #home i andalso K.keyOf c = #cls i andalso headKey t = SOME (#tycon i) then
+          fun written (id, _, A.D ({span, ...}, A.DInstance (_, _, c, ts, body))) =
+                if id = #home i andalso K.keyOf c = #cls i andalso
+                   (* a head of 98's shape by its constructor; else (M22: one not
+                      of 98's shape, or at a synonym) the instance the checker
+                      recorded at the declaration *)
+                   ((case (#tycon i, ts) of (tc, [t]) => headKey t = SOME tc | _ => false) orelse
+                    List.exists (fn E.Instance {inst, ...} => inst = #id i | _ => false) (V.records ("instance", span))) then
                   SOME (V.records ("instance", span), true, collect (getOpt (body, [])))
                 else NONE
             | written (id, _, A.D (_, x)) =

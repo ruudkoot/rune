@@ -173,12 +173,22 @@ sig
     | DType of name * binder list * ty (* `type T a = t` *)
     | DData of ty option * name * binder list * constr list * deriv list (* `data`, with its deriving clauses *)
     | DNewtype of ty option * name * binder list * constr * deriv list (* `newtype`, with its deriving clauses *)
-    | DClass of ty option * name * binder * decl list option (* `class context => C a where ds` *)
-    | DInstance of ty option * name * ty * decl list option (* `instance context => C t where ds` *)
+    | DClass of ty option * name * (binder list * fundep list) * decl list option
+                                     (* `class context => C a where ds`; `C a b` under MultiParamTypeClasses,
+                                        and `C a b | a -> b` under FunctionalDependencies *)
+    | DInstance of overlap option * ty option * name * ty list * decl list option
+                                     (* `instance context => C t where ds`; `C t u` under MultiParamTypeClasses,
+                                        and a pragma of overlap after `instance` *)
     | DDefault of ty list            (* `default (t1, ..., tn)` *)
     | DDeriving of strategy option * ty option * name * ty (* `deriving [strategy] instance context => C t` (StandaloneDeriving) *)
   (* The associativity of a fixity declaration. *)
   and fixity = Infix | Infixl | Infixr
+  (* The pragma of an instance that may overlap another: `{-# OVERLAPPABLE #-}`
+     and the rest, GHC's. *)
+  and overlap = Overlappable | Overlapping | Overlaps | Incoherent
+  (* A functional dependency of a class: `a1 ... ak -> b1 ... bm`, the
+     parameters that determine and those they determine. *)
+  and fundep = FunDep of name list * name list
   (* A constructor of `data` or `newtype`. *)
   and constr = C of ann * constr_
   (* The forms of a constructor. *)

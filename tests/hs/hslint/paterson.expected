@@ -1,0 +1,1 @@
+REFUSED tests/hs/hslint/paterson.hs:10:1: the instance's context C b a is no smaller than its head, so solving it may not end (the Paterson conditions), which UndecidableInstances lifts

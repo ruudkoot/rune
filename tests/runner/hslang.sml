@@ -150,26 +150,17 @@ struct
      Prelude), and then while the rows it tests are Planned in
      tests/hs2010/conformance.tsv
      (HsConformance.pending2010). tests/hs2010's programs take the tiers of
-     98's (tiers2010); a shared program is checked (--typecheck-only) in
-     make check and compiled and run nightly, since make check runs it in 98
-     mode (D41) *)
+     98's; a shared program is checked (--typecheck-only) in make check and
+     compiled and run nightly, since make check runs it in 98 mode (D41).
+     From M13b to M6's snapshot of the 2010 library a program of
+     tests/hs2010/lang had its stack compile, the way test and its
+     --typecheck-only check nightly, since each compile read the 2010
+     library, 5.3 s of CPU a program; against the snapshot a compile is 2.5
+     s and a check 0.5 s, as 98's are, and the three are in make check
+     again (the haskell2010 roadmap's M6) *)
   val rhc2010 = "bin/rhc --language=haskell2010"
   val covers2010 = ["covers:tests/hs2010/*", "covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*",
                     "covers:rhc.build", "covers:rhc.plan"]
-  (* tests/hs2010's tiers: 98's, except that three jobs of a program of
-     tests/hs2010/lang run nightly only: its stack compile, the way test
-     (that compile's output on the stack VM) and its --typecheck-only check
-     (the lead's ruling on M13b's cost, D41). Until M6's snapshot each
-     compile reads the 2010 library, 5.3 s of CPU a program and 2.6 s at
-     least at M13b, where 98's three ways (98's D56) were set for programs
-     under 1 s; and the register compile checks the program as
-     --typecheck-only does. Measured at M13b, the three took 1,569 s of
-     CPU, of the 2,987 s taken by all the jobs of the programs it added.
-     All three come back to make check, measured again, once M6's snapshot
-     lands and a compile's floor falls *)
-  fun tiers2010 kind p =
-    if kind = "compile/stack" orelse kind = "lang/test" orelse kind = "lang/typecheck" then ["nightly"]
-    else tiers kind p
   fun sharedTiers kind (_ : Lang.program) =
     if kind = "accept" orelse String.isSuffix "/typecheck" kind then ["check"] else ["nightly"]
   fun suite2010 (group, base, covers, selected, programTags) : Lang.suite =
@@ -187,7 +178,7 @@ struct
      needs = fn (n : string) => Test.requires (["rhc"] @ (if String.isSubstring ".err.perm" n then ["unprivileged"] else [])),
      wayNeeds = fn _ => fn t => t,
      selected = selected, pending = HsConformance.pending2010, programTags = programTags}
-  val rhcOwn2010 = suite2010 ("hs2010", "tests/hs2010", covers2010, fn _ => fn _ => true, tiers2010)
+  val rhcOwn2010 = suite2010 ("hs2010", "tests/hs2010", covers2010, fn _ => fn _ => true, tiers)
   val rhcShared2010 =
     suite2010 ("hs2010/shared", "tests/hs", covers @ covers2010,
                fn kind => fn name =>

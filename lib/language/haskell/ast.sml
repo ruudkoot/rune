@@ -110,11 +110,13 @@ struct
     | DType of name * binder list * ty
     | DData of ty option * name * binder list * constr list * deriv list
     | DNewtype of ty option * name * binder list * constr * deriv list
-    | DClass of ty option * name * binder * decl list option
-    | DInstance of ty option * name * ty * decl list option
+    | DClass of ty option * name * (binder list * fundep list) * decl list option
+    | DInstance of overlap option * ty option * name * ty list * decl list option
     | DDefault of ty list
     | DDeriving of strategy option * ty option * name * ty
   and fixity = Infix | Infixl | Infixr
+  and overlap = Overlappable | Overlapping | Overlaps | Incoherent
+  and fundep = FunDep of name list * name list
   and constr = C of ann * constr_
   and constr_ =
       CPlain of name * (bool * ty) list

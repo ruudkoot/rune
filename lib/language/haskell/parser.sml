@@ -130,10 +130,60 @@ struct
 
   fun q0 n : A.qname = {qual = "", name = n}
 
-  fun expected (what, ctx) =
-    fail ("expected " ^ what ^ (if ctx = "" then "" else " " ^ ctx) ^ ", found " ^ T.describe (!cur))
+  (* the language of the module being read (HsLanguage), which `run` sets
+     for each file: what a feature allows is the module's own *)
+  val language = ref (HsLanguage.ofEdition HsLanguage.Haskell98)
+  fun on f = HsLanguage.has (!language, f)
+
+  (* a construct an extension would read, which a module lacking it leaves
+     unread where it starts, so that the module's body ends there: the
+     token's offset, and what would allow it (D11) *)
+  val leftOver : (int * HsLanguage.wants) option ref = ref NONE
+  fun leave wants = leftOver := SOME (L.currentStart (), wants)
+
+  fun expectedText (what, ctx) = "expected " ^ what ^ (if ctx = "" then "" else " " ^ ctx) ^ ", found " ^ T.describe (!cur)
+
+  fun expected (what, ctx) = fail (expectedText (what, ctx))
 
   fun expect (t, ctx) = if !cur = t then advance () else expected ("`" ^ T.show t ^ "`", ctx)
+
+  (* A refusal of a construct that `wants` would allow (the haskell2010
+     roadmap's D11): its message, its first line as it was, and the hint
+     after it, which names what would allow it and how to turn that on *)
+  fun hinted (msg, wants) = msg ^ "\n" ^ HsLanguage.hint (!language, wants)
+
+  (* `expect`, with the hint `wantsOf` gives of the token found instead,
+     where it gives one *)
+  fun expectOr (t, ctx, wantsOf) =
+    if !cur = t then advance ()
+    else
+      case wantsOf (!cur) of
+        SOME wants => fail (hinted (expectedText ("`" ^ T.show t ^ "`", ctx), wants))
+      | NONE => expected ("`" ^ T.show t ^ "`", ctx)
+
+  (* `expected`, with the hint `wantsOf` gives of the token found *)
+  fun expectedOr (what, ctx, wantsOf) =
+    case wantsOf (!cur) of
+      SOME wants => fail (hinted (expectedText (what, ctx), wants))
+    | NONE => expected (what, ctx)
+
+  (* whether the token found is a semicolon, an explicit one or layout's,
+     before `t` *)
+  fun semiBefore t tok = (tok = T.SEMI orelse tok = T.VSEMI) andalso L.peek 0 = t
+
+  (* whether the module's language lacks the feature `f` *)
+  fun lacking f = not (on f)
+
+  (* a field without `= e`, at the `,` or `}` after it: a pun, which
+     NamedFieldPuns allows *)
+  fun punned t = if t = T.COMMA orelse t = T.RBRACE then SOME (HsLanguage.One "NamedFieldPuns") else NONE
+
+  (* what would allow the construct left unread at the token found, where
+     the module's body ends at it *)
+  fun leftUnread (_ : T.token) =
+    case !leftOver of
+      SOME (at, wants) => if at = L.currentStart () then SOME wants else NONE
+    | NONE => NONE
 
   (* ---- names ---- *)
 
@@ -157,21 +207,18 @@ struct
     | _ => expected ("a constructor", ctx)
 
   val dotted = ref false
-  (* the language of the module being read (HsLanguage), which `run` sets
-     for each file: what a feature allows is the module's own *)
-  val language = ref (HsLanguage.ofEdition HsLanguage.Haskell98)
-  fun on f = HsLanguage.has (!language, f)
 
   (* the record syntax at the current token refused (NoTraditionalRecordSyntax) *)
-  fun noRecords what = fail (what ^ ", with TraditionalRecordSyntax turned off")
+  fun noRecords what =
+    fail (hinted (what ^ ", with TraditionalRecordSyntax turned off", HsLanguage.One "TraditionalRecordSyntax"))
 
   fun modid ctx =
     case !cur of
       T.CONID s => let val m = mark () in advance (); mkName m (q0 s) end
     | T.QCONID (q, s) =>
         if !dotted then let val m = mark () in advance (); mkName m (q0 (q ^ "." ^ s)) end
-        else fail ("a dotted module name" ^ (if ctx = "" then "" else " " ^ ctx) ^ ", `" ^ q ^ "." ^ s ^
-                   "`, which Haskell 98 does not have")
+        else fail (hinted ("a dotted module name" ^ (if ctx = "" then "" else " " ^ ctx) ^ ", `" ^ q ^ "." ^ s ^
+                           "`, which Haskell 98 does not have", HsLanguage.One "HierarchicalModules"))
     | _ => expected ("a module name", ctx)
 
   (* var: varid or ( varsym ) *)
@@ -351,34 +398,76 @@ struct
       | _ => expected ("a type", "")
     end
 
+  (* in a module of Haskell 2010, the name of GHC's that would allow what
+     is refused (M22); one of 98 told as before *)
+  fun allows name =
+    if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then ", which " ^ name ^ " allows" else ""
+
   (* Is the type a class assertion? The Report's `class` is `qtycls tyvar`
      or `qtycls (tyvar atype ...)`; `simpleclass` the first alone, in the
      context of a class or an instance declaration. *)
-  fun checkClass simple (A.T (a, x)) =
+  (* the number of types a class assertion applies its class to, ~1 where
+     it is no class applied; and those types *)
+  fun classArgs (A.T (_, A.TApp (f, _))) = (case classArgs f of ~1 => ~1 | n => n + 1)
+    | classArgs (A.T (_, A.TCon _)) = 0
+    | classArgs _ = ~1
+  fun argsOf (A.T (_, A.TApp (f, arg)), acc) = argsOf (f, arg :: acc)
+    | argsOf (_, acc) = acc
+  fun headVar (A.T (_, A.TVar _)) = true
+    | headVar (A.T (_, A.TApp (h, _))) = headVar h
+    | headVar _ = false
+  (* an argument Haskell 98 allows: a variable, or outside a class's and an
+     instance's context a variable applied, in parentheses *)
+  fun plainArg simple (A.T (_, A.TVar _)) = true
+    | plainArg simple (A.T (_, A.TParen (t as A.T (_, A.TApp _)))) = not simple andalso headVar t
+    | plainArg _ _ = false
+
+  fun checkClass simple (t0 as A.T (a, x)) =
     let
       val cls = case x of A.TApp (A.T (_, A.TCon (A.Name (_, q))), _) => " (`" ^ A.nameText q ^ "`)" | _ => ""
+      val n = classArgs t0
     in
-    case x of
-      A.TApp (A.T (_, A.TCon _), A.T (_, A.TVar _)) => ()
-    | A.TApp (A.T (_, A.TCon _), A.T (pa, A.TParen t)) =>
-        if simple then
-          failAt (pa, "a class assertion on other than a type variable, in the context of a class or an instance declaration" ^ cls)
+      (* MultiParamTypeClasses: a class of several types, each a
+         variable's, or any under FlexibleContexts *)
+      if n >= 2 then
+        if not (on HsLanguage.MultiParamTypeClasses) then
+          failAt (a, hinted ("a context that is not class assertions, a class applied to a type variable",
+                             HsLanguage.One "MultiParamTypeClasses"))
+        else if on HsLanguage.FlexibleContexts orelse List.all (plainArg simple) (argsOf (t0, [])) then ()
         else
-          let
-            fun headVar (A.T (_, A.TVar _)) = true
-              | headVar (A.T (_, A.TApp (h, _))) = headVar h
-              | headVar _ = false
-          in
-            case t of
-              A.T (_, A.TApp _) =>
-                if headVar t then () else failAt (pa, "a class assertion on a type that a type variable does not head" ^ cls)
-            | _ => failAt (pa, "a class assertion on a type that is neither a type variable nor one applied" ^ cls)
-          end
-    | A.TApp (A.T (_, A.TCon _), A.T (pa, _)) =>
-        if simple then
-          failAt (pa, "a class assertion on other than a type variable, in the context of a class or an instance declaration" ^ cls)
-        else failAt (pa, "a class assertion on a type that is neither a type variable nor one applied, in parentheses" ^ cls)
-    | _ => failAt (a, "a context that is not class assertions, a class applied to a type variable")
+          failAt (a, hinted ("a class assertion on types other than type variables" ^ cls ^ ", which FlexibleContexts allows",
+                             HsLanguage.One "FlexibleContexts"))
+      (* FlexibleContexts: a class at any type *)
+      else if n = 1 andalso on HsLanguage.FlexibleContexts then ()
+      else checkClass98 simple (a, x, cls)
+    end
+
+  (* a refusal of a context 98 does not allow, with D11's hint: what would
+     allow it, FlexibleContexts, and a class of several parameters
+     MultiParamTypeClasses *)
+  and checkClass98 simple (a, x, cls) =
+    let
+      val flexibleContexts = HsLanguage.One "FlexibleContexts"
+      val other = case x of
+                    A.TApp (A.T (_, A.TApp _), _) => HsLanguage.One "MultiParamTypeClasses"
+                  | _ => flexibleContexts
+      fun flexible (at, msg) = failAt (at, hinted (msg ^ cls ^ allows "FlexibleContexts", flexibleContexts))
+    in
+      case x of
+        A.TApp (A.T (_, A.TCon _), A.T (_, A.TVar _)) => ()
+      | A.TApp (A.T (_, A.TCon _), A.T (pa, A.TParen t)) =>
+          if simple then
+            flexible (pa, "a class assertion on other than a type variable, in the context of a class or an instance declaration")
+          else
+            (case t of
+               A.T (_, A.TApp _) =>
+                 if headVar t then () else flexible (pa, "a class assertion on a type that a type variable does not head")
+             | _ => flexible (pa, "a class assertion on a type that is neither a type variable nor one applied"))
+      | A.TApp (A.T (_, A.TCon _), A.T (pa, _)) =>
+          if simple then
+            flexible (pa, "a class assertion on other than a type variable, in the context of a class or an instance declaration")
+          else flexible (pa, "a class assertion on a type that is neither a type variable nor one applied, in parentheses")
+      | _ => failAt (a, hinted ("a context that is not class assertions, a class applied to a type variable", other))
     end
 
   fun checkContext simple (t as A.T (a, x)) =
@@ -439,10 +528,14 @@ struct
       val () = if on HsLanguage.TraditionalRecordSyntax then () else noRecords "a record pattern"
       val () = advance ()
       fun fld () =
-        let val f = qvar "as a field of a record pattern"
+        let
+          val f = case !cur of
+                    T.DOTDOT => expectedOr ("a variable", "as a field of a record pattern",
+                                            fn _ => SOME (HsLanguage.One "RecordWildCards"))
+                  | _ => qvar "as a field of a record pattern"
         in
           if on HsLanguage.NamedFieldPuns andalso (!cur = T.COMMA orelse !cur = T.RBRACE) then (f, mkP (mark ()) A.PPun)
-          else (expect (T.EQUALS, "after a field of a record pattern"); (f, toPat true (lseq ())))
+          else (expectOr (T.EQUALS, "after a field of a record pattern", punned); (f, toPat true (lseq ())))
         end
       val fs =
         case !cur of
@@ -575,9 +668,11 @@ struct
         if not nk then failAt (sp, "an n+k pattern where only an atomic pattern or a constructor's may stand")
         (* Haskell 2010 removed them (its preface), and -XNoNPlusKPatterns turns them off *)
         else if not (on HsLanguage.NPlusKPatterns) then
-          failAt (sp, case HsLanguage.edition (!language) of
-                        HsLanguage.Haskell2010 => "an n+k pattern, which Haskell 2010 does not have (NPlusKPatterns is off)"
-                      | HsLanguage.Haskell98 => "an n+k pattern, with NPlusKPatterns turned off")
+          failAt (sp, hinted (case HsLanguage.edition (!language) of
+                                HsLanguage.Haskell2010 => "an n+k pattern, which Haskell 2010 does not have (NPlusKPatterns " ^
+                                                          "is off)"
+                              | HsLanguage.Haskell98 => "an n+k pattern, with NPlusKPatterns turned off",
+                              HsLanguage.One "NPlusKPatterns"))
         (* 3.17.2's positive integer literal, over the grammar's integer (R15, as Hugs) *)
         else if kv = IntInf.fromInt 0 then failAt (ka, "an n+k pattern's k is a positive integer literal (3.17.2), and 0 is not")
         else A.P (absorb (sp, mergeToks (toksOf va, mergeToks (toksOf pa, toksOf ka))), A.PNPlusK (v, k))
@@ -682,7 +777,7 @@ struct
            in
              case !cur of
                T.RBRACE => (advance (); xs)
-             | _ => expected ("`;` or `}`", "after " ^ what ^ " in " ^ whose)
+             | _ => expectedOr ("`;` or `}`", "after " ^ what ^ " in " ^ whose, leftUnread)
            end)
       | T.VLBRACE =>
           (advance ();
@@ -692,7 +787,7 @@ struct
                T.VRBRACE => (advance (); xs)
              | _ =>
                  if L.closeImplicit () then (noteClose (); xs)
-                 else expected ("the end of the layout block", "of " ^ whose)
+                 else expectedOr ("the end of the layout block", "of " ^ whose, leftUnread)
            end)
       | _ => expected (whose, "")
     end
@@ -786,10 +881,15 @@ struct
       | T.IF =>
           (advance ();
            let
+             (* a semicolon before `then` or `else`, which DoAndIfThenElse
+                allows (2010's 3.14), refused with its hint where the module
+                lacks it *)
+             fun semi t tok = if lacking HsLanguage.DoAndIfThenElse andalso semiBefore t tok
+                              then SOME (HsLanguage.One "DoAndIfThenElse") else NONE
              val c = exp ()
-             val () = expect (T.THEN, "after the condition of `if`")
+             val () = expectOr (T.THEN, "after the condition of `if`", semi T.THEN)
              val a = exp ()
-             val () = expect (T.ELSE, "after the `then` branch of `if`")
+             val () = expectOr (T.ELSE, "after the `then` branch of `if`", semi T.ELSE)
              val b = exp ()
            in
              mkE s (A.EIf (c, a, b))
@@ -824,7 +924,9 @@ struct
       fun pats acc = if startsApat (!cur) then pats (toPat false (apat ()) :: acc) else List.rev acc
       val ps = pats []
     in
-      if null ps then expected ("a pattern", "after the `\\` of a lambda") else ();
+      if null ps then expectedOr ("a pattern", "after the `\\` of a lambda",
+                                  fn T.CASE => SOME (HsLanguage.One "LambdaCase") | _ => NONE)
+      else ();
       expect (T.RARROW, "after the patterns of a lambda");
       let val b = exp () in mkE s (A.ELam (ps, b)) end
     end
@@ -857,7 +959,9 @@ struct
           case open' (!cur) of
             SOME what =>
               if on HsLanguage.BlockArguments then let val a = exp10 () in loop (mkE s (A.EApp (acc, a))) end
-              else fail (what ^ " as the argument of an application: Haskell 98 wants it in parentheses")
+              else
+                fail (hinted (what ^ " as the argument of an application: Haskell 98 wants it in parentheses",
+                              HsLanguage.One "BlockArguments"))
           | NONE => acc
     in
       loop (aexp ())
@@ -872,7 +976,7 @@ struct
         let val f = qvar "as a field"
         in
           if on HsLanguage.NamedFieldPuns andalso (!cur = T.COMMA orelse !cur = T.RBRACE) then (f, mkE (mark ()) A.EPun)
-          else (expect (T.EQUALS, "after a field"); (f, exp ()))
+          else (expectOr (T.EQUALS, "after a field", punned); (f, exp ()))
         end
     in
       case !cur of
@@ -920,7 +1024,19 @@ struct
     case !cur of
       T.RPAREN => (advance (); mkE s (A.ECon (mkName s (q0 "()"))))
     | T.COMMA =>
-        if on HsLanguage.TupleSections andalso not (onlyCommas 0) then tupleSection (s, [NONE])
+        if not (onlyCommas 0) then
+          if on HsLanguage.TupleSections then tupleSection (s, [NONE])
+          else
+            (* a tuple section, which TupleSections allows: refused where
+               commaTuple refuses it, with the hint *)
+            let
+              fun go () =
+                case !cur of
+                  T.COMMA => (advance (); go ())
+                | _ => expectedOr ("`,` or `)`", "in a tuple constructor", fn _ => SOME (HsLanguage.One "TupleSections"))
+            in
+              go ()
+            end
         else let val n = commaTuple () in mkE s (A.ECon (mkName s (q0 n))) end
     | t =>
         if isOpTok t andalso not (isMinus t andalso (case L.peek 0 of T.RPAREN => false | _ => true)) then
@@ -981,7 +1097,14 @@ struct
                         let
                           fun more acc =
                             case !cur of
-                              T.COMMA => (advance (); more (exp () :: acc))
+                              T.COMMA =>
+                                (advance ();
+                                 (* a tuple section, which TupleSections allows *)
+                                 (case !cur of
+                                    T.RPAREN => expectedOr ("an expression", "", fn _ => SOME (HsLanguage.One "TupleSections"))
+                                  | T.COMMA => expectedOr ("an expression", "", fn _ => SOME (HsLanguage.One "TupleSections"))
+                                  | _ => ());
+                                 more (exp () :: acc))
                             | T.RPAREN => (advance (); List.rev acc)
                             | _ => expected ("`,` or `)`", "in a tuple")
                         in
@@ -1074,7 +1197,18 @@ struct
                      [qs] => mkE s (A.EComp (e1, qs))
                    | bs => mkE s (A.EParComp (e1, bs))
                  end
-               else mkE s (A.EComp (e1, commaList (stmt, T.RBRACKET, "in the qualifiers of a list comprehension"))))
+               else
+                 let
+                   (* a second branch, which ParallelListComp allows *)
+                   fun more acc =
+                     case !cur of
+                       T.COMMA => (advance (); more (stmt () :: acc))
+                     | T.RBRACKET => (advance (); List.rev acc)
+                     | _ => expectedOr ("`,` or `]`", "in the qualifiers of a list comprehension",
+                                        fn T.BAR => SOME (HsLanguage.One "ParallelListComp") | _ => NONE)
+                 in
+                   mkE s (A.EComp (e1, more [stmt ()]))
+                 end)
           | T.COMMA =>
               let
                 val () = advance ()
@@ -1172,7 +1306,11 @@ struct
                             (restore st;
                              stopArrow := true;
                              (opExp () before stopArrow := false) handle e => (stopArrow := false; raise e))
-                    val () = expect (sep, "after a guard of " ^ whose)
+                    (* a pattern guard's `<-`, or a guard's qualifiers'
+                       `,`, which PatternGuards allows (2010's 3.13) *)
+                    val () = expectOr (sep, "after a guard of " ^ whose,
+                                       fn t => if lacking HsLanguage.PatternGuards andalso (t = T.LARROW orelse t = T.COMMA)
+                                               then SOME (HsLanguage.One "PatternGuards") else NONE)
                     val e = exp ()
                   in
                     gds (A.Guard (ann g, c, e) :: acc)
@@ -1192,7 +1330,12 @@ struct
              in
                A.Rhs (ann s, A.Plain (e, w))
              end)
-          else expected ("`" ^ T.show sep ^ "` or a guard", "in " ^ whose)
+          (* `foreign import`, a declaration ForeignFunctionInterface
+             allows (2010's chapter 8) *)
+          else expectedOr ("`" ^ T.show sep ^ "` or a guard", "in " ^ whose,
+                           fn T.IMPORT => if lacking HsLanguage.ForeignFunctionInterface
+                                          then SOME (HsLanguage.One "ForeignFunctionInterface") else NONE
+                            | _ => NONE)
     end
 
   and maybeWhere () =
@@ -1429,7 +1572,14 @@ struct
             end
           else
             (restore st;
-             let val c = conid "in a constructor declaration"
+             let
+               (* an existential's `forall`, which ExistentialQuantification
+                  or GADTs allows *)
+               val c = case !cur of
+                         T.VARID "forall" =>
+                           expectedOr ("a constructor", "in a constructor declaration",
+                                       fn _ => SOME (HsLanguage.AnyOf ["ExistentialQuantification", "GADTs"]))
+                       | _ => conid "in a constructor declaration"
              in
                case !cur of
                  T.LBRACE => mkC s (recordCon c)
@@ -1632,6 +1782,15 @@ struct
                  | _ =>
                      let val cs = commaList (fn () => qtycls "in a `deriving` clause", T.RPAREN, "in a `deriving` clause")
                      in A.Deriv (ann m, st, true, cs) end)
+            (* a strategy, which DerivingStrategies allows *)
+            | T.VARID w =>
+                if (w = "stock" orelse w = "anyclass") andalso lacking HsLanguage.DerivingStrategies then
+                  expectedOr ("a class", "after `deriving`", fn _ => SOME (HsLanguage.One "DerivingStrategies"))
+                else let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [c]) end
+            | T.NEWTYPE =>
+                expectedOr ("a class", "after `deriving`",
+                            fn _ => if lacking HsLanguage.DerivingStrategies then SOME (HsLanguage.One "DerivingStrategies")
+                                    else NONE)
             | _ => let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [c]) end
           (* a second clause with DerivingStrategies; without, the
              declaration ends, as 98's does *)
@@ -1680,17 +1839,20 @@ struct
   (* Is the type a legal `inst`? *)
   fun checkInst (A.T (ia, x)) =
     let
+      (* a refusal of an instance head of another form, which
+         FlexibleInstances allows, with D11's hint *)
+      fun flexible (at, msg) = failAt (at, hinted (msg ^ allows "FlexibleInstances", HsLanguage.One "FlexibleInstances"))
       fun tv (A.T (_, A.TVar (A.Name (_, {name, ...})))) = name
-        | tv (A.T (a, _)) = failAt (a, "an instance head whose arguments are not type variables")
+        | tv (A.T (a, _)) = flexible (a, "an instance head whose arguments are not type variables")
       fun distinct vs =
         case vs of
           [] => ()
         | v :: rest =>
-            if List.exists (fn w => w = v) rest then failAt (ia, "the type variable `" ^ v ^ "` twice in an instance head")
+            if List.exists (fn w => w = v) rest then flexible (ia, "the type variable `" ^ v ^ "` twice in an instance head")
             else distinct rest
       fun spine (A.T (_, A.TApp (h, a)), acc) = spine (h, tv a :: acc)
         | spine (A.T (_, A.TCon _), acc) = acc
-        | spine (A.T (a, _), _) = failAt (a, "an instance head that is not a type constructor applied to type variables")
+        | spine (A.T (a, _), _) = flexible (a, "an instance head that is not a type constructor applied to type variables")
     in
       case x of
         A.TCon _ => ()
@@ -1699,8 +1861,22 @@ struct
       | A.TParen (h as A.T (_, A.TApp _)) => distinct (spine (h, []))
       | A.TParen (A.T (_, A.TCon _)) => ()
       | A.TTuple ts => distinct (List.map tv ts)
-      | _ => failAt (ia, "an instance head that is not a type constructor applied to type variables")
+      | _ => flexible (ia, "an instance head that is not a type constructor applied to type variables")
     end
+
+  (* GHC's pragma of overlap after `instance`, which a module of Haskell
+     98 reads as a comment (the roadmap's D6) *)
+  fun overlapPragma () =
+    if HsLanguage.edition (!language) = HsLanguage.Haskell98 then NONE
+    else
+      List.foldl (fn ({kind, ...} : T.trivium, acc) =>
+                    case kind of
+                      T.OverlappingPragma => SOME A.Overlapping
+                    | T.OverlappablePragma => SOME A.Overlappable
+                    | T.OverlapsPragma => SOME A.Overlaps
+                    | T.IncoherentPragma => SOME A.Incoherent
+                    | _ => acc)
+        NONE (L.trivia ())
 
   fun classBody what =
     case !cur of
@@ -1713,7 +1889,8 @@ struct
     case cx of
       SOME (A.T (a, _)) =>
         if on HsLanguage.DatatypeContexts then ()
-        else failAt (a, "a context on a data type, with DatatypeContexts turned off")
+        else failAt (a, hinted ("a context on a data type, with DatatypeContexts turned off",
+                                HsLanguage.One "DatatypeContexts"))
     | NONE => ()
 
   fun topdecl () : A.decl =
@@ -1738,12 +1915,20 @@ struct
                case !cur of
                  T.BAR => (advance (); more (constr () :: acc))
                | _ => List.rev acc
+             (* a declaration with no constructors, which EmptyDataDecls
+                allows (2010's 4.2.1), and GADT syntax's `where`, which
+                GADTSyntax allows *)
+             fun ends t = t = T.SEMI orelse t = T.VSEMI orelse t = T.RBRACE orelse t = T.VRBRACE orelse t = T.EOF
+                          orelse t = T.DERIVING
+             fun wants T.WHERE = SOME (HsLanguage.One "GADTSyntax")
+               | wants t = if ends t andalso lacking HsLanguage.EmptyDataDecls then SOME (HsLanguage.One "EmptyDataDecls")
+                           else NONE
              val cs =
                if !cur = T.WHERE andalso on HsLanguage.GADTSyntax then
                  case gadtDecl (c, vs) of
                    [] => failFrom (s, "a `data` declaration in GADT syntax with no constructors")
                  | cs => cs
-               else (expect (T.EQUALS, "in a `data` declaration"); more [constr ()])
+               else (expectOr (T.EQUALS, "in a `data` declaration", wants); more [constr ()])
              val d = deriving ()
            in
              mkD s (A.DData (cx, c, vs, cs, d))
@@ -1758,7 +1943,9 @@ struct
                  case gadtDecl (c, vs) of
                    [k] => k
                  | _ => failFrom (s, "a `newtype` in GADT syntax with other than one constructor")
-               else (expect (T.EQUALS, "in a `newtype` declaration"); constr ())
+               else (expectOr (T.EQUALS, "in a `newtype` declaration",
+                               fn T.WHERE => SOME (HsLanguage.One "GADTSyntax") | _ => NONE);
+                     constr ())
              val () =
                case k of
                  A.C (_, A.CPlain (_, [(false, _)])) => ()
@@ -1771,16 +1958,55 @@ struct
       | T.CLASS =>
           (advance ();
            let
-             val (cx, (c, v)) =
+             val (cx, (c, params)) =
                contextThen true (fn () =>
                  let
                    val c = conid "in a class declaration"
+                   (* KindSignatures: a variable of the head `(a :: k)` *)
+                   fun binder ctx = if !cur = T.LPAREN then kinded ctx else A.Bare (varid ctx)
                    val v = if !cur = T.LPAREN andalso on HsLanguage.KindSignatures then kinded "after the name of a class"
                            else A.Bare (varid "after the name of a class")
-                 in (c, v) end)
+                   (* MultiParamTypeClasses: the class's further variables;
+                      without it, a module of Haskell 2010 told so (one of 98
+                      reads to the end of its module as before, its refusal
+                      hinted there) *)
+                   val multi = HsLanguage.One "MultiParamTypeClasses"
+                   fun more acc =
+                     case !cur of
+                       T.VARID _ => further acc
+                     | T.LPAREN => if on HsLanguage.KindSignatures then further acc else List.rev acc
+                     | _ => List.rev acc
+                   and further acc =
+                     if on HsLanguage.MultiParamTypeClasses then more (binder "" :: acc)
+                     else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+                       fail (hinted ("a class of several parameters, which MultiParamTypeClasses allows", multi))
+                     else (leave multi; List.rev acc)
+                   val vs = more [v]
+                   (* FunctionalDependencies: `| a b -> c, c -> a`, each
+                      side's variables any number, as GHC reads them;
+                      without it, a module of Haskell 2010 told so *)
+                   fun side acc = case !cur of T.VARID _ => side (varid "" :: acc) | _ => List.rev acc
+                   fun fundep () =
+                     let
+                       val l = side []
+                       val () = expect (T.RARROW, "in a functional dependency")
+                     in
+                       A.FunDep (l, side [])
+                     end
+                   fun fundeps acc = case !cur of T.COMMA => (advance (); fundeps (fundep () :: acc)) | _ => List.rev acc
+                   val fds =
+                     case !cur of
+                       T.BAR =>
+                         if on HsLanguage.FunctionalDependencies then (advance (); fundeps [fundep ()])
+                         else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+                           fail (hinted ("a class's functional dependencies, which FunctionalDependencies allows",
+                                         HsLanguage.One "FunctionalDependencies"))
+                         else (leave (HsLanguage.One "FunctionalDependencies"); [])
+                     | _ => []
+                 in (c, (vs, fds)) end)
              val body = Option.map (List.map checkCdecl) (classBody "the body of a class")
            in
-             mkD s (A.DClass (cx, c, v, body))
+             mkD s (A.DClass (cx, c, params, body))
            end)
       | T.DERIVING =>
           if not (on HsLanguage.StandaloneDeriving) then decl ()
@@ -1804,17 +2030,29 @@ struct
       | T.INSTANCE =>
           (advance ();
            let
-             val (cx, (c, t)) =
+             val overlap = overlapPragma ()
+             val (cx, (c, ts)) =
                contextThen true (fn () =>
                  let
                    val c = qtycls "in an instance declaration"
                    val t = atype ()
+                   (* MultiParamTypeClasses: the head's further types *)
+                   fun more acc =
+                     if not (startsAtype (!cur)) then List.rev acc
+                     else if on HsLanguage.MultiParamTypeClasses then more (atype () :: acc)
+                     else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+                       fail (hinted ("an instance at several types, which MultiParamTypeClasses allows",
+                                     HsLanguage.One "MultiParamTypeClasses"))
+                     else (leave (HsLanguage.One "MultiParamTypeClasses"); List.rev acc)
+                   val ts = more [t]
                  in
-                   checkInst t; (c, t)
+                   (* FlexibleInstances: a head of any types *)
+                   if on HsLanguage.FlexibleInstances then () else List.app checkInst ts;
+                   (c, ts)
                  end)
              val body = Option.map (List.map checkIdecl) (classBody "the body of an instance")
            in
-             mkD s (A.DInstance (cx, c, t, body))
+             mkD s (A.DInstance (overlap, cx, c, ts, body))
            end)
       | T.DEFAULT =>
           (advance ();
@@ -1920,7 +2158,7 @@ struct
       val qualified =
         case !cur of
           T.VARID "qualified" =>
-            if not (on HsLanguage.ImportQualifiedPost) then qualified
+            if not (on HsLanguage.ImportQualifiedPost) then (leave (HsLanguage.One "ImportQualifiedPost"); qualified)
             else if qualified then fail "`qualified` twice in an import"
             else (advance (); true)
         | _ => qualified
@@ -1961,7 +2199,11 @@ struct
     case !cur of
       T.EOF => note (T.EOF, fn () => let val a = L.currentStart () in {trivia = L.trivia (), start = a, stop = a} end)
     | T.RBRACE => fail "a `}` that no `{` opened"
-    | _ => expected ("the end of the module", "")
+    (* a top-level `deriving`, which StandaloneDeriving allows *)
+    | _ => expectedOr ("the end of the module", "",
+                       fn T.DERIVING => SOME (HsLanguage.One "StandaloneDeriving")
+                        | T.VARID "via" => SOME (HsLanguage.One "DerivingVia")
+                        | t => leftUnread t)
 
   fun moduleTop () : A.module =
     let val s = mark ()
@@ -1986,7 +2228,7 @@ struct
 
   fun run ({lexer = {language = lang}, annotations} : options, f, items, traced) =
     (mode := annotations; file := (if f = "" then "<input>" else f);
-     language := lang; dotted := HsLanguage.has (lang, HsLanguage.HierarchicalModules);
+     language := lang; dotted := HsLanguage.has (lang, HsLanguage.HierarchicalModules); leftOver := NONE;
      seq := 0; pending := []; tracing := traced; trace := []; stopArrow := false; gadtOps := [];
      starts := (case annotations of Bare => Array.array (0, 0) | _ => Array.array (2 * Vector.length items + 64, 0));
      L.start (!file, items, lang);
