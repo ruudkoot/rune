@@ -71,6 +71,7 @@ sig
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
     | OverlappingInstances       (* every instance of the module overlappable and overlapping (M22) *)
+    | OverloadedStrings          (* a string literal `fromString "..."`, of IsString's types (M22c) *)
     | ParallelListComp           (* `[e | qs1 | qs2]`, the branches' bindings zipped *)
     | PatternGuards              (* a guard of qualifiers (2010's 3.13) *)
     | PostfixOperators           (* a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` *)

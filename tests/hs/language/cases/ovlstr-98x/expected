@@ -1,0 +1,2 @@
+Main.hs:4:8: error: no module `Data.String`: no file Data.String.hs or Data.String.lhs in ., and the library has none
+status 1

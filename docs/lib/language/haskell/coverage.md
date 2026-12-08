@@ -25,7 +25,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_DERIVE`](sig/HS_DERIVE.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_DESUGAR`](sig/HS_DESUGAR.md) | 15 | 15 | 100% | 9 | 9 |
 | [`HS_DS_CORE`](sig/HS_DS_CORE.md) | 51 | 51 | 100% | 46 | 46 |
-| [`HS_DS_ENV`](sig/HS_DS_ENV.md) | 60 | 60 | 100% | 55 | 55 |
+| [`HS_DS_ENV`](sig/HS_DS_ENV.md) | 62 | 62 | 100% | 57 | 57 |
 | [`HS_DUMP`](sig/HS_DUMP.md) | 2 | 2 | 100% | 2 | 2 |
 | [`HS_EVIDENCE`](sig/HS_EVIDENCE.md) | 11 | 11 | 100% | 7 | 7 |
 | [`HS_FIXITY`](sig/HS_FIXITY.md) | 4 | 4 | 100% | 2 | 2 |
@@ -40,7 +40,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_LINT`](sig/HS_LINT.md) | 26 | 26 | 100% | 11 | 11 |
 | [`HS_LITERATE`](sig/HS_LITERATE.md) | 4 | 4 | 100% | 3 | 3 |
 | [`HS_MATCH`](sig/HS_MATCH.md) | 19 | 19 | 100% | 13 | 13 |
-| [`HS_MODULES`](sig/HS_MODULES.md) | 13 | 13 | 100% | 6 | 6 |
+| [`HS_MODULES`](sig/HS_MODULES.md) | 14 | 14 | 100% | 6 | 6 |
 | [`HS_MOD_IFACE`](sig/HS_MOD_IFACE.md) | 4 | 4 | 100% | 3 | 3 |
 | [`HS_PARSER`](sig/HS_PARSER.md) | 6 | 6 | 100% | 3 | 3 |
 | [`HS_PRINT`](sig/HS_PRINT.md) | 7 | 7 | 100% | 7 | 7 |
@@ -51,7 +51,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_TOKEN`](sig/HS_TOKEN.md) | 9 | 9 | 100% | 5 | 5 |
 | [`HS_TYPES`](sig/HS_TYPES.md) | 46 | 46 | 100% | 32 | 32 |
 | [`HS_USAGE`](sig/HS_USAGE.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 569 | 569 | 100% | 372 | 372 |
+| **all** | 572 | 572 | 100% | 374 | 374 |
 
 ## Members a signature describes
 
@@ -60,7 +60,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-45 structures have a page, with 569 members, of which 569 (100%) are described by a signature.
+45 structures have a page, with 572 members, of which 572 (100%) are described by a signature.
 
 ## Examples that are run
 

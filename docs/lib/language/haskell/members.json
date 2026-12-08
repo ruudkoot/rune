@@ -2164,6 +2164,13 @@
     },
     {
      "kind": "val",
+     "name": "overloadedString",
+     "spec": "val overloadedString : string * HsSource.span -> (HsTypes.ty * (string * HsEvidence.dict) list) option",
+     "doc": "`overloadedString (kind, span)` is `overloadedOf`'s of an overloaded\nstring literal (M22c) whose type is not String.\n\nNONE at String, or where the literal is not OverloadedStrings'.\n\n",
+     "page": "sig/HS_DS_ENV.md#val-overloadedstring"
+    },
+    {
+     "kind": "val",
      "name": "dict",
      "spec": "val dict : env -> HsEvidence.dict -> HsDsCore.texp",
      "doc": "`dict env d` is the dictionary `d`.\n\n",
@@ -2217,6 +2224,13 @@
      "spec": "val stringLit : int list -> HsDsCore.texp",
      "doc": "`stringLit chars` is a string literal of the code points `chars`.\n\nIts bytes in UTF-8 are unpacked lazily by the runtime's\n`primUnpackString` (D24's A).\n\n",
      "page": "sig/HS_DS_ENV.md#val-stringlit"
+    },
+    {
+     "kind": "val",
+     "name": "fromStringLit",
+     "spec": "val fromStringLit : env -> int list * HsTypes.ty * HsEvidence.dict -> HsDsCore.texp",
+     "doc": "`fromStringLit env (chars, t, isString)` is `fromString` at `t` of\nthe string of the code points `chars`.\n\nOverloadedStrings' literal (M22c), `isString` the dictionary of\nIsString at `t`.\n\n",
+     "page": "sig/HS_DS_ENV.md#val-fromstringlit"
     },
     {
      "kind": "val",
@@ -2661,8 +2675,8 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
-     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in\nboth, so that only their `No` forms change a module; the setting of a\ncycle, its one `default`, is rhc's own option, set from the command\nline alone (the roadmap's D8), and a cycle's modules agree on it. The\nextensions (the roadmap's M19, M21, M22 and M23) are off unless a\nmodule asks for them; turning on MultiParamTypeClasses turns on\nConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses\nand so ConstrainedClassMethods, and FlexibleInstances\nTypeSynonymInstances, as GHC's implications do.\n\n",
+     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in\nboth, so that only their `No` forms change a module; the two settings\nof a cycle are rhc's own options, set from the command line alone (the\nroadmap's D8), and a cycle's modules agree on them. The extensions (the\nroadmap's M19, M21, M22 and M23) are off unless a module asks for them;\nturning on MultiParamTypeClasses turns on ConstrainedClassMethods,\nFunctionalDependencies MultiParamTypeClasses and so\nConstrainedClassMethods, and FlexibleInstances TypeSynonymInstances, as\nGHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {
@@ -2823,7 +2837,7 @@
      "kind": "type",
      "name": "setting",
      "spec": "type setting = {edition : edition, steps : step list}",
-     "doc": "The setting the command line gives every module of a program: an\nedition and steps.\n\nThe edition is the last it names (`--language=`, `-XHaskell2010`),\nhaskell98 where it names none; the steps are in its order (`-X`,\n`--dotted-names`, `--cycle-default=`).\n\n",
+     "doc": "The setting the command line gives every module of a program: an\nedition and steps.\n\nThe edition is the last it names (`--language=`, `-XHaskell2010`),\nhaskell98 where it names none; the steps are in its order (`-X`,\n`--dotted-names`, `--names=`, `--cycle-default=`).\n\n",
      "page": "sig/HS_LANGUAGE.md#type-setting"
     },
     {
@@ -3383,7 +3397,7 @@
    ]
   },
   "HS_MODULES": {
-   "doc": "The names of Haskell 98's modules (the Report's chapter 5; the haskell98\nroadmap's D29, D30): what each module defines, what it exports, and what\nis in scope in it, over a group of modules that import one another.\n\nAn entity is a thing a name can stand for: its name space, the module\nthat defines it, by that module's identity, and its name. A name stands\nfor zero, one or several entities, and is an error only where it is used\nand stands for other than one, in the manner of Diatchki, Jones and\nHallgren 2002. Within a strongly connected group of modules the exports\nand the scopes are defined by each other, and are solved by iteration\nfrom nothing: the least fixpoint, rhc's one reading of chapter 5 (D29's\nA; the haskell2010 roadmap's D8 and tests/hs/readings.md's R161), where\nno export justifies itself. Instances are not names, and every instance\na program declares is visible in all of it.\n\n",
+   "doc": "The names of Haskell 98's modules (the Report's chapter 5; the haskell98\nroadmap's D29, D30): what each module defines, what it exports, and what\nis in scope in it, over a group of modules that import one another.\n\nAn entity is a thing a name can stand for: its name space, the module\nthat defines it, by that module's identity, and its name. A name stands\nfor zero, one or several entities, and is an error only where it is used\nand stands for other than one, in the manner of Diatchki, Jones and\nHallgren 2002. Within a strongly connected group of modules the exports\nand the scopes are defined by each other, and are solved by iteration:\nfrom nothing, the least fixpoint (D29's A, the default), or from\neverything, the greatest. Instances are not names, and every instance a\nprogram declares is visible in all of it.\n\n",
    "page": "sig/HS_MODULES.md",
    "members": [
     {
@@ -3464,6 +3478,13 @@
      "page": "sig/HS_MODULES.md#val-lookup"
     },
     {
+     "kind": "datatype",
+     "name": "fixpoint",
+     "spec": "datatype fixpoint = Least | Greatest",
+     "doc": "The fixpoint to take where a group's exports admit several.\n\n",
+     "page": "sig/HS_MODULES.md#type-fixpoint"
+    },
+    {
      "kind": "type",
      "name": "solved",
      "spec": "type solved = {exports : entity list HsStringMap.map, scopes : scope HsStringMap.map,\n               errors : (HsSource.span * string) list}",
@@ -3473,8 +3494,8 @@
     {
      "kind": "val",
      "name": "solve",
-     "spec": "val solve : {group : unit_ list, exportsOf : string -> entity list, defOf : string -> def option} -> solved",
-     "doc": "`solve {group, exportsOf, defOf}` solves the exports and the scopes\nof the strongly connected group of modules `group`, at the least\nfixpoint.\n\n`exportsOf id` gives the exports of a module outside the group,\nsolved before it, and `defOf` gives the definition of every entity of\nthe program, by `key`. The errors are those of chapter 5: an export\nof what is not in scope, of a module that is not imported, two\nentities exported under one name, an import of what a module does not\nexport.\n\n",
+     "spec": "val solve : {group : unit_ list, exportsOf : string -> entity list, defOf : string -> def option,\n             universe : unit -> entity list, fixpoint : fixpoint} -> solved",
+     "doc": "`solve {group, exportsOf, defOf, universe, fixpoint}` solves the\nexports and the scopes of the strongly connected group of modules\n`group`.\n\n`exportsOf id` gives the exports of a module outside the group,\nsolved before it, `defOf` gives the definition of every entity of the\nprogram, by `key`, and `universe` gives every entity of the program,\nfrom which the greatest fixpoint starts: it is asked for there alone,\nso that the least fixpoint does not pay for it. The errors are\nthose of chapter 5: an export of what is not in scope, of a module\nthat is not imported, two entities exported under one name, an import\nof what a module does not export.\n\n",
      "page": "sig/HS_MODULES.md#val-solve"
     }
    ]

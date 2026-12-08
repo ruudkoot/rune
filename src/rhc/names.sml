@@ -180,10 +180,11 @@ struct
       val derivedOut = ref (#derived s)
       val evidence = #evidence s
       val types = ref (#types s)
-      (* the entity the Prelude exports under a name; Ix's Ix too; and
-         PreludeRuntime's primitives of a data type's tags, by which an
-         enumeration's instances are derived (D42), read as entities no
-         program can shadow *)
+      (* the entity the Prelude exports under a name; Ix's Ix too, and
+         Data.String's IsString and fromString (M22c); and PreludeRuntime's
+         primitives of a data type's tags, by which an enumeration's
+         instances are derived (D42), read as entities no program can
+         shadow *)
       fun prelude (space, name) =
         let
           val sp = if space = "t" then Mo.Type else Mo.Value
@@ -197,6 +198,8 @@ struct
               val from =
                 if List.exists (fn n => n = name) ["Ix", "range", "index", "inRange", "rangeSize"]
                 then RhcLibrary.identity (RhcLibrary.roleModule "Ix")
+                else if name = "IsString" orelse name = "fromString"   (* OverloadedStrings' (M22c) *)
+                then RhcLibrary.identity "Data.String"
                 else RhcLibrary.identity (RhcLibrary.roleModule "Prelude")
             in
               HsUsage.read (HsUsage.Standard {space = space, name = name});

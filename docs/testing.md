@@ -995,9 +995,10 @@ naming its entry; and `pristine`,
 the transcription byte for byte as `pristine/MANIFEST.tsv` records it. And
 what a program of `--language=haskell2010` reads of it, from
 `tests/hs2010/library`: `exports`, the exports of the Prelude and the
-sixteen modules a program may import, by `bin/rhc --dump-names` of
+seventeen modules a program may import, by `bin/rhc --dump-names` of
 `All2010.hs`, which imports each, are the Report's (`exports.tsv`, 650
-pairs from the pristine's export lists and T10's synopses), but for those a
+pairs from the pristine's export lists and T10's synopses) and Data.String's,
+which is base 4.3's (2 pairs, M22's OverloadedStrings), but for those a
 row marks with the later milestone that brings them (M14); `compile`,
 `All2010` on Core's interpreter and on the VM, its output and its status;
 `chars`, Data.Char's predicates over every code point against their

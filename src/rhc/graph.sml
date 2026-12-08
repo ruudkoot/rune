@@ -95,6 +95,12 @@ struct
     A.Import (A.noAnn, {qualified = false, module = A.Name (A.noAnn, {qual = "", name = "Prelude"}), as_ = NONE,
                         hiding = false, spec = NONE})
 
+  (* OverloadedStrings' import (M22c): Data.String, for its IsString, which
+     a string literal is of, with no name in scope (GHC's) *)
+  fun implicitStrings () =
+    A.Import (A.noAnn, {qualified = false, module = A.Name (A.noAnn, {qual = "", name = "Data.String"}), as_ = NONE,
+                        hiding = false, spec = SOME []})
+
   fun member (x, xs) = List.exists (fn y => y = x) xs
 
   (* `xs` in order of `key`, by insertion: the lists here are short *)
@@ -385,10 +391,18 @@ struct
           val pragmas =
             case kept of
               SOME h => #pragmas h
-            | NONE => if library then [] else (HsHeader.items (program ()) handle HsSource.Error _ => [])
+            | NONE => HsHeader.items (program ()) handle HsSource.Error _ => []
           fun said () = texts := M.insert (!texts, file, HsSource.text {file = file, bytes = text ()})
+          (* a library module's pragmas are read over the library's edition
+             (M22c: Data.String's FlexibleInstances, the one a library file
+             has) *)
           val {language, warnings = named} =
-            if library then {language = RhcLibrary.language (), warnings = []}
+            if library then
+              (case List.mapPartial (fn HsHeader.Name n => SOME n | HsHeader.Flag _ => NONE) pragmas of
+                 [] => {language = RhcLibrary.language (), warnings = []}
+               | names => {language = #language (HsLanguage.ofHeader ({edition = HsLanguage.edition (RhcLibrary.language ()),
+                                                                      steps = []}, names)),
+                           warnings = []})
             else
               HsLanguage.ofHeader (setting, List.mapPartial (fn HsHeader.Name n => SOME n | HsHeader.Flag _ => NONE) pragmas)
               handle HsLanguage.Refused (at, msg) => (said (); raise HsSource.Error ({file = file, start = at, stop = at}, msg))
@@ -499,13 +513,16 @@ struct
                            "the file " ^ file ^ " holds the module `" ^ name ^ "`, and it is read for an import of `" ^ m ^ "`")
             | NONE => ()
           val implicit = not (name = "Prelude" orelse List.exists (fn (m, _) => m = "Prelude") explicit)
-          val all = if implicit then explicit @ [("Prelude", implicitAt)] else explicit
+          val strings = not library andalso HsLanguage.has (language, HsLanguage.OverloadedStrings)
+          val all = (if implicit then explicit @ [("Prelude", implicitAt)] else explicit) @
+                    (if strings then [("Data.String", at)] else [])
           val targets = List.map (fn (m, span) => target (library, language, m, span)) all
           (* the node, its imports the tree's, each with its target *)
           fun node () =
             let
               val ast as A.Module (_, {imports = written, ...}) = tree ()
-              val withPrelude = if implicit then written @ [implicitPrelude ()] else written
+              val withPrelude = (if implicit then written @ [implicitPrelude ()] else written) @
+                                (if strings then [implicitStrings ()] else [])
               val imports =
                 ListPair.foldrEq (fn (i, SOME (t, _), acc) => (i, t) :: acc | (_, NONE, acc) => acc) [] (withPrelude, targets)
                 handle ListPair.UnequalLengths => raise Fail ("RhcGraph: the header kept of " ^ file ^ " is not its tree's")
