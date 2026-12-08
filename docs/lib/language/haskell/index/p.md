@@ -41,6 +41,7 @@
 - `PPun` (con): [HS_AST](../sig/HS_AST.md#con-ppun)
 - `Pragma` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-pragma)
 - `PRec` (con): [HS_AST](../sig/HS_AST.md#con-prec)
+- `PRecWild` (con): [HS_AST](../sig/HS_AST.md#con-precwild)
 - `pred` (type): [HS_TYPES](../sig/HS_TYPES.md#type-pred)
 - `predMetas` (val): [HS_TYPES](../sig/HS_TYPES.md#val-predmetas)
 - `predTy` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-predty)
