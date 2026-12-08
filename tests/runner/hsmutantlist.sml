@@ -209,8 +209,8 @@ struct
           []),
      rhc ("HU18", "units", "A: the digests of the modules an entry names, not whether those are the modules imported now: " ^
                    "an import that comes to name the program's own module in place of the library's keeps its scope",
-          "driver.sml", "val same = twoPhase andalso not askAll andalso kept = scopes ()",
-          "val same = twoPhase andalso not askAll andalso " ^
+          "driver.sml", "val same = not askAll andalso kept = scopes ()",
+          "val same = not askAll andalso " ^
           "List.all (fn (k, v) => digestIn installed (String.extract (k, size scopePrefix, NONE)) = v) kept",
           [holes ^ "a-shadow"]),
      rhc ("HU19", "units", "A: a name's entities as they were, their fingerprints with them: an operator's fixity moved " ^
