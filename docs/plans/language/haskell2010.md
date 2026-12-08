@@ -168,10 +168,11 @@ agents work. Pushed: `642ac2fb5` (M12's groundwork), `a3bcee923` (M1 to M4), `07
 M18, M31b, M26a, M20a's fix: `make check` 34,904 of 34,904 and M3's check 53 of 53) `b592e60a1` (M7's White_Space, M10,
 M22a, M20b's oracles: `make check` 34,932 of 34,932 and M3's check 53 of 53, 2026-12-07), `805ef36d1` (M19a, M11b, the
 owner's answers of 2026-12-07: `make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load
-and passing four reruns, and M3's check 53 of 53, 2026-12-07) and `b75d843cc` (M23's mutants, M5, M31d and M33: `make
+and passing four reruns, and M3's check 53 of 53, 2026-12-07), `b75d843cc` (M23's mutants, M5, M31d and M33: `make
 check` 35,590 of 35,592, an SML/NJ test timing out twice under load and passing its rerun, and M3's check 53 of 53,
-2026-12-08). *Found while implementing*, below the table, has what the work found that the roadmap had wrong or did not
-know.
+2026-12-08) and `71a526937` (M7, M8 and M9 with their rows, M20c, M14a and G1: `make check` 35,776 of 35,777, the same
+SML/NJ test timing out under load and passing its rerun, and M3's check 53 of 53, 2026-12-08). *Found while
+implementing*, below the table, has what the work found that the roadmap had wrong or did not know.
 
 | Milestone | Track | Size | Rests on | Status |
 |---|---|---|---|---|
@@ -216,7 +217,8 @@ snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; a
 and SML's. G0 passed on 2026-11-24. G1's check, `hs2010/library/hello`, runs in `make check` since `e0b9ca076`
 (2026-12-08, F) and passes: the Report's hello with its guard prints `hello, world` on Core's interpreter and on both
 VMs' register and stack bytecode at `RUNE_LINT=2`, every unit taken from the 2010 snapshot, and 98 mode refuses the
-guard with M5's hint; G1 passes with the first tip check that holds 98 mode on it.
+guard with M5's hint; G1 passed with the tip check of `71a526937` (2026-12-08), which held 98 mode on it (M3's check 53
+of 53) and was pushed.
 
 ## Found while implementing
 
