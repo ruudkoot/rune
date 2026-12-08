@@ -503,6 +503,26 @@ struct
      did *)
   val dependent = ref false
 
+  (* the library's IsString (M22c), where the program has it: the class of
+     OverloadedStrings' literals, Data.String's; improvement waits for it
+     too *)
+  val stringClass : string option ref = ref NONE
+
+  (* IsString at a list (M22c, the lead's ruling on the roadmap's open
+     point, X2): its elements are Char, as base's later `instance (a ~
+     Char) => IsString [a]` makes them; the library's instance stays base
+     4.3's, at [Char]. The element's type of such a predicate *)
+  fun listElement (p : T.pred) =
+    case (!stringClass, #tys p) of
+      (SOME k, [t]) =>
+        if #cls p <> k then NONE
+        else
+          (case T.repr t of
+             T.TAp (l, a) => (case T.repr l of T.TCon c => if c = T.listCon then SOME a else NONE | _ => NONE)
+           | _ => NONE)
+    | _ => NONE
+  val listRule = "`IsString` at a list, whose elements are `Char` (rhc's rule, as base's `instance (a ~ Char) => IsString [a]`)"
+
   (* a class's dependencies, each the places of the parameters that
      determine and of those they determine *)
   fun fundepsOf cls =
@@ -612,6 +632,11 @@ struct
                           (at (#tys p, ys), at (#tys q, ys))
                       else ())
             (fundepsOf (#cls p))
+      (* IsString at a list, its elements Char (M22c) *)
+      fun stringList (w : wanted, p : T.pred) =
+        case listElement p of
+          SOME a => equate (w, listRule, T.metas a, []) ([a], [preludeTy "Char"])
+        | NONE => ()
       fun zonked p = T.mapPred T.zonk p
       val all = List.concat (List.map (fn w => List.map (fn p => (w, p)) (withSupers (zonked (#pred w)))) ws)
       val given = List.concat (List.map (withSupers o #1) (!givens))
@@ -619,6 +644,7 @@ struct
         | pairs ((w, p) :: rest) = (List.app (fn (_, q) => byPred (w, zonked p) (zonked q, "the predicate")) rest; pairs rest)
     in
       List.app (fn (w, p) => byInstances (w, zonked p)) all;
+      List.app (fn (w, p) => stringList (w, zonked p)) all;
       List.app (fn (w, p) => List.app (fn g => byPred (w, zonked p) (g, "the context's")) given) all;
       pairs all;
       !changed
@@ -669,7 +695,17 @@ struct
       fun one depth (w as {pred, cell, span, home = h, origin, binding} : wanted, acc) =
         let val p = T.mapPred T.zonk pred
         in
-          case fromGivens p of
+          (* IsString at a list has Char elements before any instance is
+             looked for, a program's at another list never chosen (M22c) *)
+          case listElement p of
+            SOME a =>
+              if (unifyAt (span, listRule) (a, preludeTy "Char"); true) handle Fail e => (once e; false)
+              then solved depth (w, T.mapPred T.zonk p, acc)
+              else acc
+          | NONE => solved depth (w, p, acc)
+        end
+      and solved depth (w as {cell, span, home = h, origin, binding, ...} : wanted, p : T.pred, acc) =
+          (case fromGivens p of
             SOME d => (cell := Solved d; acc)
           | NONE =>
               if byMatching (h, #cls p) then matched depth (w, p, acc)
@@ -684,8 +720,7 @@ struct
                   (once (span, noInstance (p, origin, binding) ^ ", and the context in scope does not give it: a signature's " ^
                                "context must say it");
                    acc)
-              | _ => defer (w, p, acc)
-        end
+              | _ => defer (w, p, acc))
       (* A+: a predicate a given could be once its variables are known, or
          that no instance matches yet, deferred; one of no variable that
          no instance holds refused *)
@@ -754,14 +789,14 @@ struct
     end
 
   (* Solving and improving, again until improvement solves nothing more
-     (M23), at most 200 times; without a class with dependencies in the
-     program, solving once *)
+     (M23), at most 200 times; without a class with dependencies or the
+     library's IsString in the program, solving once *)
   fun solve (ws : wanted list) : wanted list =
     let
       fun go (ws, n) =
         let val ws' = solveOnce ws
         in
-          if not (!dependent) orelse null ws' orelse n >= 200 then ws'
+          if not (!dependent orelse isSome (!stringClass)) orelse null ws' orelse n >= 200 then ws'
           else if improve ws' then go (ws', n + 1) else ws'
         end
     in
@@ -772,6 +807,9 @@ struct
 
   val standard : (string -> bool) ref = ref (fn _ => false)
   fun isStandard cls = !standard cls
+
+  (* whether a class is the library's IsString (M22c) *)
+  fun isLibraryString key = isStandard key andalso String.isSuffix ":Data.String\tIsString" key
 
   fun isNumeric cls =
     let val num = preludeClass "Num"
@@ -790,8 +828,16 @@ struct
       List.all (fn {cls, ...} => holds 0 {cls = cls, tys = [t]}) preds
     end
 
-  (* the default list for a module *)
-  fun defaultsFor m = case M.find (!defaultsOf, m) of SOME (ts, _) => ts | NONE => [preludeTy "Integer", preludeTy "Double"]
+  (* whether a module is under OverloadedStrings (M22c) *)
+  fun stringsIn m = HsLanguage.has (languageOf m, HsLanguage.OverloadedStrings)
+
+  (* the default list for a module: under OverloadedStrings with no
+     `default` of its own, String after 4.3.4's two (GHC's rule,
+     `overloaded_strings.rst`) *)
+  fun defaultsFor m =
+    case M.find (!defaultsOf, m) of
+      SOME (ts, _) => ts
+    | NONE => [preludeTy "Integer", preludeTy "Double"] @ (if stringsIn m then [T.list (preludeTy "Char")] else [])
 
   fun sameDefaults (a, b) = ListPair.allEq eqTy (defaultsFor a, defaultsFor b)
 
@@ -812,8 +858,11 @@ struct
         case !cycle of
           PerModule => List.all (fn h => sameDefaults (h, hd homes)) homes
         | PerGroup => List.all (fn h => sameDefaults (h, hd (!unitModules))) (!unitModules)
+      (* under OverloadedStrings, IsString with the numeric classes (GHC's
+         rule, M22c) *)
+      fun numeric c = isNumeric c orelse (stringsIn m andalso isLibraryString c)
     in
-      if not simple orelse not (List.exists isNumeric classes) orelse not (List.all isStandard classes) then false
+      if not simple orelse not (List.exists numeric classes) orelse not (List.all isStandard classes) then false
       else if not agree then
         (err (span, "the type variable of `" ^ showPreds preds ^ "` arose in " ^
                     (case !cycle of PerModule => "modules" | PerGroup => "a cycle of modules") ^
@@ -1090,12 +1139,23 @@ struct
       record (kind, span, fn () => E.Overloaded {ty = T.zonk ty, dicts = List.map (fn (c, cell) => (c, finalCell cell)) cells})
     end
 
+  (* whether the string literal at `span` is OverloadedStrings' (M22c),
+     `fromString "..."`: of a type of IsString's, IsString of Data.String,
+     which the module's implicit `import Data.String ()` brings, as a
+     numeric literal's is of Num's; a derived instance's literals are
+     String's, as GHC's are *)
+  fun overloadedStrings (span : HsSource.span) =
+    HsLanguage.has (languageOf (!home), HsLanguage.OverloadedStrings) andalso not (String.isPrefix "derived " (#file span))
+    andalso isSome (prelude ("t", "IsString"))    (* where the library has it: not 98's, whose lack the graph says *)
+
   fun litType (A.Lit ({span, ...}, l)) =
     case l of
       A.LInt _ => let val t = newMeta () in litPred (span, "lit", t, [preludeClass "Num"]); t end
     | A.LFloat _ => let val t = newMeta () in litPred (span, "lit", t, [preludeClass "Fractional"]); t end
     | A.LChar _ => preludeTy "Char"
-    | A.LString _ => T.list (preludeTy "Char")
+    | A.LString _ =>
+        if overloadedStrings span then let val t = newMeta () in litPred (span, "lit", t, [preludeClass "IsString"]); t end
+        else T.list (preludeTy "Char")
 
   (* `pat bind p` is the type of p; `bind (name, ty)` binds a variable *)
   fun pat (bind : A.name * T.ty -> unit) (p as A.P ({span, ...}, x)) : T.ty =
@@ -1107,6 +1167,12 @@ struct
          (case lit of
             A.LInt _ => let val t = newMeta () in litPred (ls, "patlit", t, [preludeClass "Eq", preludeClass "Num"]); t end
           | A.LFloat _ => let val t = newMeta () in litPred (ls, "patlit", t, [preludeClass "Eq", preludeClass "Fractional"]); t end
+          | A.LString _ =>
+              if overloadedStrings ls then
+                (* compared by `==` as a number is, unless at String
+                   (GHC's, `overloaded_strings.rst`) *)
+                let val t = newMeta () in litPred (ls, "patlit", t, [preludeClass "Eq", preludeClass "IsString"]); t end
+              else litType l
           | _ => litType l)
      | A.PNegLit (A.Lit (_, lit)) =>
          let val t = newMeta ()
@@ -2206,9 +2272,9 @@ struct
         | fieldsOnce _ = ()
     in
       case x of
-        A.DData (_, c, vs, cs, _) => (params (c, vs); List.app fieldsOnce cs)
-      | A.DNewtype (_, c, vs, k, _) => (params (c, vs); fieldsOnce k)
-      | A.DType (c, vs, _) => params (c, vs)
+        A.DData (_, c, vs, cs, _) => (params (c, List.map A.binderName vs); List.app fieldsOnce cs)
+      | A.DNewtype (_, c, vs, k, _) => (params (c, List.map A.binderName vs); fieldsOnce k)
+      | A.DType (c, vs, _) => params (c, List.map A.binderName vs)
       | _ => ()
     end
 
@@ -2238,8 +2304,8 @@ struct
     let
       val (cx, c, vs, cs) =
         case x of
-          A.DData (cx, c, vs, cs, _) => (cx, c, vs, cs)
-        | A.DNewtype (cx, c, vs, k, _) => (cx, c, vs, [k])
+          A.DData (cx, c, vs, cs, _) => (cx, c, List.map A.binderName vs, cs)
+        | A.DNewtype (cx, c, vs, k, _) => (cx, c, List.map A.binderName vs, [k])
         | _ => raise Fail (span, "")
       val names = typeVarNames vs
       val tycon = K.keyOf c
@@ -2436,8 +2502,9 @@ struct
     end
 
   (* a class: its superclasses and methods *)
-  fun classDecl (h, A.D ({span, ...}, A.DClass (cx, c, (vs, fds), body)), kinds) =
+  fun classDecl (h, A.D ({span, ...}, A.DClass (cx, c, (bs, fds), body)), kinds) =
         let
+          val vs = List.map A.binderName bs
           val key = K.keyOf c
           val vnames = List.map (fn A.Name (_, {name, ...}) => name) vs
           val n = length vnames
@@ -2471,6 +2538,7 @@ struct
               [] ns
           val fundeps = List.map (fn A.FunDep (l, r) => (places l, places r)) fds
           val () = if null fundeps then () else dependent := true
+          val () = if isLibraryString key then stringClass := SOME key else ()
           (* the parameters the ones of `have` determine by the class's
              dependencies and its superclasses' (Jones 2000, 6.3) *)
           fun determinedBy (have : int list) : int list =
@@ -2929,8 +2997,8 @@ struct
      parameters, constructors and deriving clauses *)
   fun dataParts x =
     case x of
-      A.DData (cx, c, vs, cs, ds) => SOME ((cx, c, vs, cs), ds)
-    | A.DNewtype (cx, c, vs, k, ds) => SOME ((cx, c, vs, [k]), ds)
+      A.DData (cx, c, vs, cs, ds) => SOME ((cx, c, List.map A.binderName vs, cs), ds)
+    | A.DNewtype (cx, c, vs, k, ds) => SOME ((cx, c, List.map A.binderName vs, [k]), ds)
     | _ => NONE
 
   (* how a class is derived (DerivingStrategies): by the scheme, chapter
@@ -3354,8 +3422,9 @@ struct
     | instanceBodies _ = ()
 
   (* the default methods of a class *)
-  fun classBodies (h, A.D ({span, ...}, A.DClass (_, c, (vs, _), body))) =
+  fun classBodies (h, A.D ({span, ...}, A.DClass (_, c, (bs, _), body))) =
         let
+          val vs = List.map A.binderName bs
           val cls = K.keyOf c
           val vnames = List.map (fn A.Name (_, {name, ...}) => name) vs
           val p = fresh "d"
@@ -3392,7 +3461,8 @@ struct
 
   (* a module's `default` (4.3.4): each type an instance of Num, by an
      instance in scope in the module, which a chain of its imports reaches
-     (5.4), as defaulting asks *)
+     (5.4), as defaulting asks; under OverloadedStrings, of Num or of
+     IsString (GHC's rule, M22c) *)
   fun defaultDecl (h, A.D ({span, ...}, A.DDefault ts)) =
         let
           val tys = List.map (fn t => (K.checkType {env = #tycons (!genv), classKind = classKindOf, vars = ref M.empty} (t, T.KStar);
@@ -3400,9 +3470,13 @@ struct
                     handle HsSource.Error e => (err e; []) | Fail e => (err e; [])
           val num = preludeClass "Num"
           fun scope t = case T.spine t of (T.TCon tc, _) => outOfScope (h, num, tc) | _ => ""
+          val string = if stringsIn h then !stringClass else NONE
+          fun isString t = case string of SOME k => holdsAt (h, [{cls = k, tys = [t]}], t) | NONE => false
         in
-          List.app (fn t => if holdsAt (h, [{cls = num, tys = [t]}], t) then () else
-                              err (span, "the default type `" ^ T.show t ^ "` is not an instance of `Num` (4.3.4)" ^ scope t)) tys;
+          List.app (fn t => if holdsAt (h, [{cls = num, tys = [t]}], t) orelse isString t then () else
+                              err (span, "the default type `" ^ T.show t ^ "` is not an instance of `Num` " ^
+                                         (if isSome string then "or of `IsString` (4.3.4, and OverloadedStrings' rule)"
+                                          else "(4.3.4)") ^ scope t)) tys;
           if M.member (!defaultsOf, h) then err (span, "two `default` declarations in one module (4.3.4)")
           else defaultsOf := M.insert (!defaultsOf, h, (tys, true))
         end
@@ -3423,7 +3497,8 @@ struct
                 crossFixings := []; locals := M.empty; unitValues := M.empty; fixityOfKey := fixity;
                 standard := std;
                 languages := List.foldl (fn (m : module_, t) => M.insert (t, #id m, #language m)) M.empty unit;
-                dependent := List.exists (fn {fundeps, ...} => not (null fundeps)) (C.classList (#classes env)))
+                dependent := List.exists (fn {fundeps, ...} => not (null fundeps)) (C.classList (#classes env));
+                stringClass := Option.map #key (List.find (fn {key, ...} => isLibraryString key) (C.classList (#classes env))))
       val decls = List.concat (List.map declsOf unit)
       (* kinds, then the type constructors, classes, constructors *)
       val typeDecls = List.filter (fn (_, A.D (_, x)) => case x of A.DData _ => true | A.DNewtype _ => true | A.DType _ => true

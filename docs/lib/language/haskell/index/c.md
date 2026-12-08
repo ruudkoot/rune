@@ -56,6 +56,7 @@
 - `counterOf` (val): [HS_LINT](../sig/HS_LINT.md#val-counterof)
 - `counts` (val): [CORE_SIMPLIFY](../sig/CORE_SIMPLIFY.md#val-counts)
 - `CPlain` (con): [HS_AST](../sig/HS_AST.md#con-cplain)
+- `Cpp` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-cpp)
 - `CRec` (con): [HS_AST](../sig/HS_AST.md#con-crec)
 - `current` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-current)
 - `currentStart` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-currentstart)

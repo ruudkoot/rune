@@ -193,6 +193,18 @@ struct
       SOME (E.Overloaded {ty = t, dicts}) => (t, dicts)
     | _ => raise Fail ("HsDsEnv: no record " ^ E.node (kind, span))
 
+  (* a string literal's record under OverloadedStrings (M22c), where its
+     type is not String: at String it is the string itself, as GHC's is
+     (its shortCutLit and tidyNPat) *)
+  fun overloadedString (kind, span) =
+    case List.find (fn E.Overloaded _ => true | _ => false) (records (kind, span)) of
+      SOME (E.Overloaded {ty = t, dicts}) =>
+        (case t of
+           T.TAp (T.TCon l, T.TCon c) =>
+             if l = T.listCon andalso SOME c = #prelude (prog ()) ("t", "Char") then NONE else SOME (t, dicts)
+         | _ => SOME (t, dicts))
+    | _ => NONE
+
   (* ---- Expressions ---- *)
 
   fun declared name =
@@ -326,6 +338,10 @@ struct
   fun stringLit [] = C.con ("[]", [Core.TCon "Char"], [])
     | stringLit cs =
         C.appAtoms (declared "primUnpackString", [litAtom (Core.LStr (String.concat (List.map utf8 cs)))])
+
+  fun fromStringLit env (cs, t, isString) =
+    C.appAtoms (method env (libraryEntity ("v", "Data.String", "fromString"), [ty env t], [dict env isString]),
+                [stringLit cs])
 
   (* ---- Core's own types as Haskell sees them ---- *)
 

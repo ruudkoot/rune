@@ -176,7 +176,6 @@ and the library never sees (*A module's language*, below).
 |---|---|
 | `--language=haskell98\|haskell2010` | the edition every module of the program starts from, and the program's library, `DIR/EDITION` of `--share` (the haskell2010 roadmap's D1); `haskell98` by default. The 2010 library is written by that roadmap's M12 to M16 |
 | `-XNAME`, `-XNoNAME` | a feature of the language on or off in every module of the program, as a `LANGUAGE` pragma names it; `-XHaskell98` and `-XHaskell2010` an edition, which leaves the library to `--language` |
-| `--names=least\|greatest` | the solution of a cycle's exports: the least fixpoint (the default) or the greatest; chapter 5 is met by either (D29). A cycle's own setting: the library's cycle keeps the least |
 | `--cycle-default=module\|scc` | in a cycle of modules, each module's `default` declaration and Rule 2 at its end (the default), or the cycle's, an extension (D30) |
 | `--dotted-names` | read a module name with dots, `Data.List`, as one, which Haskell 98's `modid` is not; module `A.B` is the file `A/B.hs` (D35): HierarchicalModules in the record |
 | `--by-interface` | with `--typecheck-only`, check each group of the program from the interfaces of the groups before it, the library's computed too |
@@ -318,8 +317,8 @@ belongs to. It is resolved once, as GHC resolves a module's, from
 
 1. the edition `--language` names, `haskell98` by default;
 2. the command line's steps in order: `-XNAME` and `-XNoNAME`, and rhc's
-   own options of the language, `--dotted-names`, `--names=` and
-   `--cycle-default=`; `-XHaskell2010` names an edition;
+   own options of the language, `--dotted-names` and `--cycle-default=`;
+   `-XHaskell2010` names an edition;
 3. the module's header, the pragmas before its first token, a literate
    file's once unlit, in the order of the text, their keyword in any case and
    their names as written: a `LANGUAGE` pragma's names, and of
@@ -344,9 +343,12 @@ HierarchicalModules, PatternGuards (a guard of qualifiers, `pat <- exp`,
 dependency, a variable's of a pattern binding too, which is held to it,
 4.5.1), and n+k patterns are off; both have the Report's rules that GHC
 names (ImplicitPrelude, MonomorphismRestriction, DatatypeContexts,
-TraditionalRecordSyntax, FieldSelectors, StarIsType). The two settings of a
-cycle, `--names=greatest` and `--cycle-default=scc`, are features too, and a
-cycle's modules must agree on them.
+TraditionalRecordSyntax, FieldSelectors, StarIsType). The setting of a
+cycle, `--cycle-default=scc`, is a feature too, and a cycle's modules must
+agree on it. A cycle's exports are the least fixpoint of chapter 5's
+equations, rhc's one reading (`tests/hs/readings.md`'s R161): `--names`,
+which offered the greatest, was removed in both modes as unsound (the
+haskell2010 roadmap's D8, M30), and is refused as any unknown option is.
 
 The names are GHC 9.14.1's, a closed table (D4, D7;
 `tests/hs/language/names.tsv`): a name, or its `No` form, is supported, inert
@@ -361,6 +363,31 @@ accepts, two unlike ones an error (C1). In a module whose edition is not
 Haskell 98 rhc warns of a name GHC deprecates, of a flag of `OPTIONS_GHC` or
 `OPTIONS` it does not read, and of a `LANGUAGE` pragma after the header,
 which it does not read; on the command line, of a deprecated `-X`.
+
+CPP (the haskell2010 roadmap's M20, D12's A) is off unless a module asks
+for it: by `LANGUAGE CPP`, `OPTIONS_GHC -cpp` or `-XCPP` in its header, or by
+`-XCPP` on the command line, the only way a module of Haskell 98 has it. A
+module whose language, read from its header as above, has CPP is
+preprocessed before it is lexed, by `lib/language/cpp`'s traditional
+preprocessor over lines read as Haskell reads them (HsCpp): the conditionals
+`#if`, `#ifdef`, `#ifndef`, `#elif`, `#else` and `#endif`, over C's integer
+expressions and `defined`; object- and function-like `#define`, and
+`#undef`, expanded in code and not in a string, a character literal or a
+comment; `#include "FILE"`, beside the file that includes it and only within
+the program's directory, the directory of the first file rhc is given
+(`<FILE>`, an absolute name and a file outside it are refused); `#line`;
+`#error`; and `#warning`, a warning. Every directive line and every line a
+conditional skips is left empty, so that a line keeps its number, and a line
+an `#include` inserts is said at the `#include`. rhc defines no macro: no
+`__GLASGOW_HASKELL__`, and `MIN_VERSION_p(a,b,c)` is false for every `p`,
+rhc offering no package. The header is then read again from CPP's text, as
+GHC reads it, and that read gives the module its language, the first read's
+warnings dropped. A literate file is unlit first as GHC's unlit does it
+(C10): a line whose first byte is `#` kept for CPP, parting a program line
+from commentary as a blank line does, and a `#!` line blanked; with CPP off,
+rhc reads such a line as the Report does, as commentary. A unit's key holds
+the module's text after CPP, so that an edit of what it includes makes it
+again.
 
 Of GHC's own names rhc reads the five of deriving that need nothing more
 of its classes (the haskell2010 roadmap's M21), each off in both editions
@@ -408,8 +435,22 @@ FlexibleInstances or FlexibleContexts a predicate no instance matches yet
 is kept while it has a type variable, and a binding's inferred context
 holds it. A class of one parameter keeps its bytes in an interface and a
 store, and a class without functional dependencies those M22 gave it.
-OverloadedStrings is not read: the roadmap's three points on it
-(`IsString`, which the 2010 library has not, and its defaulting) are open.
+
+OverloadedStrings (M22) makes a string literal `fromString "..."`, of a
+type of `IsString`'s, as GHC's does: the class is Data.String's, base 4.3's
+module, which the 2010 library holds, with its one instance at `[Char]`
+(Haskell 98's library has none, so that under `--language=haskell98
+-XOverloadedStrings` the module is not found). A module under the name
+imports Data.String with no name of it in scope; a string pattern there is
+compared by `==`, as a number is. `IsString` at a list has `Char` elements
+by a rule of rhc's, which stands for base's later `instance (a ~ Char) =>
+IsString [a]`: `length "abc"` and `"a" ++ "b"` are Strings, and a use at
+`[Int]` is refused, whatever instance a program declares. Defaulting
+(4.3.4) learns GHC's three rules in a module under the name: `IsString`
+counts with the numeric classes, String follows Integer and Double where
+the module declares no default, and a `default` may name an instance of
+`IsString`. A literal at String is the string itself, so that `print
+"hello"` compiles to the bytes it does without the name.
 
 FunctionalDependencies (M23), which turns on MultiParamTypeClasses, reads
 a class's dependencies, `class Collection c e | c -> e`. A predicate's
@@ -486,11 +527,22 @@ desugarer see Haskell 2010 alone:
   types is refused: GADTs and ExistentialQuantification are the roadmap's
   M25.
 
-Two of the Report's rules that GHC names are features in both editions'
+KindSignatures, off in both editions until `-X` or a header names it, lets
+the head of a `data`, `newtype`, `type` or `class` declaration give a type
+variable its kind, `(a :: k)`: a kind is `*` or `k1 -> k2`, to the right,
+in parentheses as liked. The kind inference of the declaration's group
+(4.6) starts the variable at the kind written, in the checker, in HsLint by
+its own reading and in Core's declaration of a data type, so a parameter
+that nothing uses has that kind, not `*`. A kind variable (PolyKinds) and
+`Type` (Data.Kind's, which neither library has) are refused where written,
+and so, as yet, is a kind signature on a type, `(t :: k)`.
+
+Three of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,
-update and pattern, and NoDatatypeContexts a context on `data` or
-`newtype`.
+update and pattern, NoDatatypeContexts a context on `data` or `newtype`,
+and NoStarIsType a `*` in a kind (where it would be an operator, and no
+other name of the kind of types is in scope).
 
 ## The library
 
@@ -515,26 +567,28 @@ and `PreludeIO`, nor rhc's own.
 
 `share/rhc/haskell2010` is the Haskell 2010 Report's library as the
 haskell2010 roadmap builds it ([plans/language/haskell2010.md](plans/language/haskell2010.md),
-M12 and M13), which a program of `--language=haskell2010` reads: the
-Prelude, and the thirteen modules it may import, `Control.Monad`,
-`Data.Array`, `Data.Char`, `Data.Complex`, `Data.Ix`, `Data.List`,
-`Data.Maybe`, `Data.Ratio`, `Numeric`, `System.Environment`, `System.Exit`,
-`System.IO` and `System.IO.Error`. `Data.Bits`, `Data.Int`, `Data.Word` and
-the names of `System.IO` and `System.IO.Error` that reach the operating
-system are that roadmap's M14, and the `Foreign` modules its M16. The
+M12, M13 and M14), which a program of `--language=haskell2010` reads: the
+Prelude, and the sixteen modules it may import, `Control.Monad`,
+`Data.Array`, `Data.Bits`, `Data.Char`, `Data.Complex`, `Data.Int`,
+`Data.Ix`, `Data.List`, `Data.Maybe`, `Data.Ratio`, `Data.Word`, `Numeric`,
+`System.Environment`, `System.Exit`, `System.IO` and `System.IO.Error`. The
+names of `System.IO` and `System.IO.Error` that reach the operating system
+are still that roadmap's M14, and the `Foreign` modules its M16. The
 snapshot holds its units beside 98's (*The snapshot*, above), so a 2010
-program takes them as a 98 program takes 98's. Its
-`Data.Char` is Unicode's: `generalCategory` and the predicates over it, and
-`isSpace` Unicode's White_Space property (D26). It is laid out as 98's: the code
-the Report prints, the Prelude's four modules and `Data.Array`,
-`Data.Complex`, `Data.Maybe` and `Data.Ratio`, is in `pristine/` as the
-Report's sources give it, and every place where rhc's differs is an entry
-of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it is
-read with, the sources' own and 98's errata; and `provenance.tsv` says where
-the code of each module the Report prints none for comes from. Its modules'
-names are hierarchical, as its language's are (D18): `Data/Ratio.hs` is the
-module `Data.Ratio`, a directory whose name is a `conid` holding the modules
-named by it and a dot, and one of another name, as `pristine/`, none.
+program takes them as a 98 program takes 98's. Its `Data.Char` is Unicode's:
+`generalCategory` and the predicates over it, and `isSpace` Unicode's
+White_Space property (D26). The arithmetic of its `Data.Int` and `Data.Word`
+types is modulo 2^n, n the type's bits, as chapters 18 and 23 say: `Word` is
+63 bits, the size of `Int`, and `Int64` and `Word64` are 64 (D22). It is laid
+out as 98's: the code the Report prints, the Prelude's four modules and
+`Data.Array`, `Data.Complex`, `Data.Maybe` and `Data.Ratio`, is in `pristine/`
+as the Report's sources give it, and every place where rhc's differs is an
+entry of `overlay.tsv`; `corrections.tsv` lists the corrections of the text it
+is read with, the sources' own and 98's errata; and `provenance.tsv` says
+where the code of each module the Report prints none for comes from. Its
+modules' names are hierarchical, as its language's are (D18): `Data/Ratio.hs`
+is the module `Data.Ratio`, a directory whose name is a `conid` holding the
+modules named by it and a dot, and one of another name, as `pristine/`, none.
 
 ## Foreign imports
 
@@ -646,8 +700,9 @@ where no default does: `--eta=ghc` breaks `seq` on a partial application
   without parentheses, an import's `qualified` after its module, contexts
   and instance heads of other forms, a class or an instance of several
   parameters, functional dependencies, an instance at a synonym, a
-  method's context on its class's variables, and an instance's context
-  past the Paterson conditions or the Coverage Condition. Where Haskell
+  method's context on its class's variables, an instance's context past
+  the Paterson conditions or the Coverage Condition, and a type variable
+  of a declaration's head with its kind, `(a :: k)`. Where Haskell
   2010's first line already names what would allow it (M22's `, which
   FlexibleContexts allows`), the hint says it again, with how to turn it
   on.

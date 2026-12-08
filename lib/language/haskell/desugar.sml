@@ -256,7 +256,8 @@ struct
     | A.PTuple ps => Core.apply (Core.TCon (T.tupleCon (length ps)), List.map (patType env) ps)
     | A.PList (p :: _) => listTy (patType env p)
     | A.PLit (A.Lit (_, A.LChar _)) => Core.TCon "Char"
-    | A.PLit (A.Lit (_, A.LString _)) => listTy (Core.TCon "Char")
+    | A.PLit (A.Lit ({span = ls, ...}, A.LString _)) =>
+        (case V.overloadedString ("patlit", ls) of SOME (t, _) => V.ty env t | NONE => listTy (Core.TCon "Char"))
     | A.PLit (A.Lit ({span = ls, ...}, _)) => V.ty env (#1 (V.overloadedOf ("patlit", ls)))
     | A.PNegLit _ => V.ty env (#1 (V.overloadedOf ("patlit", span)))
     | A.PLazy p => patType env p
@@ -449,7 +450,10 @@ struct
       A.LInt (i, _) => let val (t, ds) = V.overloadedOf ("lit", span) in V.integerLit env (i, t, #2 (hd ds)) end
     | A.LFloat text => let val (t, ds) = V.overloadedOf ("lit", span) in V.rationalLit env (text, t, #2 (hd ds)) end
     | A.LChar (c, _) => (Core.Atom (Core.Lit (Core.LChar c)), Core.TEval (Core.TCon "Char"))
-    | A.LString (cs, _) => V.stringLit cs
+    | A.LString (cs, _) =>
+        (case V.overloadedString ("lit", span) of
+           SOME (t, [(_, d)]) => V.fromStringLit env (cs, t, d)
+         | _ => V.stringLit cs)
 
   (* a function applied: its parameters' types are wanted of its arguments *)
   and applyTo (env, f, args) =
@@ -1321,6 +1325,11 @@ struct
       T.KFun (a, b) => Core.Arrow (coreKind a, coreKind b)
     | _ => Core.Star
 
+  (* the kind a parameter's signature writes (KindSignatures) *)
+  fun astKind (A.K (_, A.KStar)) = Core.Star
+    | astKind (A.K (_, A.KFun (a, b))) = Core.Arrow (astKind a, astKind b)
+    | astKind (A.K (_, A.KParen k)) = astKind k
+
   (* the declarations of a part of the program, the library's (`first`, with
      Core's own types and the leaves') or a program's, after the library's:
      the types they declare and the values they define, in order, and, in a
@@ -1409,8 +1418,8 @@ struct
                    else
                      let
                        val tname = V.tyconName (K.keyOf name)
-                       val params = List.map nameText vs
-                       val gens = List.map Core.TVar params
+                       val params = List.map (fn b => (nameText (A.binderName b), Option.map astKind (A.binderKind b))) vs
+                       val gens = List.map (Core.TVar o #1) params
                        fun one c =
                          let
                            val (n, stricts, fields) = constrParts c
@@ -1436,12 +1445,13 @@ struct
             [(_, c, [f])] => Core.Newtype (tname, ks, c, C.lazyTy f)
           | _ => bug ("the newtype " ^ tname)
         else Core.Data (tname, ks, List.map (fn (_, c, fs) => (c, fs)) cons)
-      val () = List.app (fn (t, ps, cs, n) => C.declare (dataDecl (t, cs, n, List.map (fn p => (p, Core.Star)) ps))) dataDecls
+      val () = List.app (fn (t, ps, cs, n) => C.declare (dataDecl (t, cs, n, List.map (fn (p, k) => (p, getOpt (k, Core.Star))) ps)))
+                 dataDecls
       fun kindRound () =
         List.foldl
           (fn ((t, ps, cs, n), changed) =>
              let
-               val ks = C.inferKinds (ps, fn _ => NONE, List.concat (List.map (fn (_, _, fs) => List.map C.lazyTy fs) cs))
+               val ks = C.inferKindsOf (ps, fn _ => NONE, List.concat (List.map (fn (_, _, fs) => List.map C.lazyTy fs) cs))
                val old = case C.tycon t of SOME (p, _) => p | NONE => []
              in
                if old = ks then changed else (C.declare (dataDecl (t, cs, n, ks)); true)

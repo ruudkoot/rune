@@ -1,0 +1,4 @@
+module C (c) where
+
+c :: Int
+c = 3

@@ -1,7 +1,7 @@
--- rows: tr.case.b.guards.h2010 tr.case.s.guards tr.dec.pat.guards.h2010
+-- rows: tr.case.b.guards.h2010 tr.case.s.guards tr.dec.pat.guards.h2010 N24
 -- Report 2010 3.17.3: rule (c), an alternative of guard sequences, each falling to the next and the last to `e'`
--- bound once as `y`; rule (s), a guard of several qualifiers as nested cases, each falling to `e'`; and 4.4.3.2, a
--- pattern binding's guards. Each guarded form beside its translation, which agree on every argument.
+-- bound once as `y`; rule (s), a guard of several qualifiers as nested cases, each falling to a copy of `e'` (N24);
+-- and 4.4.3.2, a pattern binding's guards. Each guarded form beside its translation, which agree on every argument.
 module Main (main) where
 
 guarded :: Maybe Int -> String

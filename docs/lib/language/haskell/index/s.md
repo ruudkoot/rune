@@ -62,6 +62,7 @@
 - `StandaloneDeriving` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-standalonederiving)
 - `Standard` (con): [HS_USAGE](../sig/HS_USAGE.md#con-standard)
 - `Star` (con): [CORE](../sig/CORE.md#con-star)
+- `StarIsType` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-staristype)
 - `start` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-start), [HS_LAYOUT](../sig/HS_LAYOUT.md#val-start)
 - `Static` (con): [HS_FOREIGN](../sig/HS_FOREIGN.md#con-static)
 - `StdCall` (con): [HS_FOREIGN](../sig/HS_FOREIGN.md#con-stdcall)

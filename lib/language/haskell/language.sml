@@ -6,6 +6,7 @@ struct
   datatype feature =
       BlockArguments
     | ConstrainedClassMethods
+    | Cpp
     | CycleDefaultScc
     | DatatypeContexts
     | DeriveAnyClass
@@ -19,20 +20,22 @@ struct
     | ForeignFunctionInterface
     | FunctionalDependencies
     | GADTSyntax
-    | GreatestFixpointNames
     | HierarchicalModules
     | ImportQualifiedPost
+    | KindSignatures
     | LambdaCase
     | MultiParamTypeClasses
     | NPlusKPatterns
     | NamedFieldPuns
     | OverlappingInstances
+    | OverloadedStrings
     | ParallelListComp
     | PatternGuards
     | PostfixOperators
     | RelaxedPolyRec
     | ShebangLine
     | StandaloneDeriving
+    | StarIsType
     | TraditionalRecordSyntax
     | TupleSections
     | TypeSynonymInstances
@@ -53,6 +56,7 @@ struct
     case f of
       BlockArguments => "BlockArguments"
     | ConstrainedClassMethods => "ConstrainedClassMethods"
+    | Cpp => "Cpp"
     | CycleDefaultScc => "--cycle-default=scc"
     | DatatypeContexts => "DatatypeContexts"
     | DeriveAnyClass => "DeriveAnyClass"
@@ -66,20 +70,22 @@ struct
     | ForeignFunctionInterface => "ForeignFunctionInterface"
     | FunctionalDependencies => "FunctionalDependencies"
     | GADTSyntax => "GADTSyntax"
-    | GreatestFixpointNames => "--names=greatest"
     | HierarchicalModules => "HierarchicalModules"
     | ImportQualifiedPost => "ImportQualifiedPost"
+    | KindSignatures => "KindSignatures"
     | LambdaCase => "LambdaCase"
     | MultiParamTypeClasses => "MultiParamTypeClasses"
     | NPlusKPatterns => "NPlusKPatterns"
     | NamedFieldPuns => "NamedFieldPuns"
     | OverlappingInstances => "OverlappingInstances"
+    | OverloadedStrings => "OverloadedStrings"
     | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
     | RelaxedPolyRec => "RelaxedPolyRec"
     | ShebangLine => "ShebangLine"
     | StandaloneDeriving => "StandaloneDeriving"
+    | StarIsType => "StarIsType"
     | TraditionalRecordSyntax => "TraditionalRecordSyntax"
     | TupleSections => "TupleSections"
     | TypeSynonymInstances => "TypeSynonymInstances"
@@ -105,12 +111,13 @@ struct
   (* every feature, in order of its name: the canonical order *)
   val all =
     let
-      val fs = [BlockArguments, ConstrainedClassMethods, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
+      val fs = [BlockArguments, ConstrainedClassMethods, Cpp, CycleDefaultScc, DatatypeContexts, DeriveAnyClass, DeriveFunctor,
                 DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
-                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
-                ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances,
-                ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine, StandaloneDeriving,
-                TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
+                ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, HierarchicalModules, ImportQualifiedPost,
+                KindSignatures, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns, OverlappingInstances,
+                OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine,
+                StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances,
+                UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -147,7 +154,7 @@ struct
      row ("BinaryLiterals", U, U, [], NONE),
      row ("BlockArguments", S, S, [], NONE),
      row ("CApiFFI", U, U, [], NONE),
-     alias ("CPP", "Cpp", U, U, [], NONE),
+     alias ("CPP", "Cpp", S, S, [], NONE),
      row ("CUSKs", U, U, [], NONE),
      row ("ConstrainedClassMethods", S, S, [], NONE),
      row ("ConstraintKinds", U, U, [], NONE),
@@ -197,7 +204,7 @@ struct
      row ("InstanceSigs", U, U, [], NONE),
      row ("InterruptibleFFI", U, U, [], NONE),
      row ("JavaScriptFFI", U, I, [(true, "InterruptibleFFI")], NONE),
-     row ("KindSignatures", U, U, [], NONE),
+     row ("KindSignatures", S, S, [], NONE),
      row ("LambdaCase", S, S, [], NONE),
      row ("LexicalNegation", U, U, [], NONE),
      row ("LiberalTypeSynonyms", U, U, [(true, "ExplicitForAll")], NONE),
@@ -225,7 +232,7 @@ struct
      row ("OverloadedLists", U, U, [], NONE),
      row ("OverloadedRecordDot", U, U, [], NONE),
      row ("OverloadedRecordUpdate", U, U, [], NONE),
-     row ("OverloadedStrings", U, U, [], NONE),
+     row ("OverloadedStrings", S, S, [], NONE),
      row ("PackageImports", U, U, [], NONE),
      row ("ParallelArrays", I, U, [(true, "ParallelListComp")], NONE),
      row ("ParallelListComp", S, S, [], NONE),
@@ -253,7 +260,7 @@ struct
      row ("ScopedTypeVariables", U, U, [(true, "ExplicitForAll")], NONE),
      row ("StandaloneDeriving", S, S, [], NONE),
      row ("StandaloneKindSignatures", U, U, [(false, "CUSKs")], NONE),
-     row ("StarIsType", S, U, [], NONE),
+     row ("StarIsType", S, S, [], NONE),
      row ("StaticPointers", U, U, [], NONE),
      row ("Strict", U, U, [(true, "StrictData")], NONE),
      row ("StrictData", U, U, [], NONE),
@@ -292,9 +299,10 @@ struct
 
   (* ---- Languages ---- *)
 
-  (* the rules of the Reports that both editions have: DatatypeContexts and
-     TraditionalRecordSyntax are features, whose No forms rhc implements
-     (M19); the others rhc cannot yet turn off, names with no feature (D4) *)
+  (* the rules of the Reports that both editions have: DatatypeContexts,
+     StarIsType and TraditionalRecordSyntax are features, whose No forms rhc
+     implements (M19); the others rhc cannot yet turn off, names with no
+     feature (D4) *)
   val reportRules = ["DatatypeContexts", "FieldSelectors", "ImplicitPrelude", "MonomorphismRestriction", "StarIsType",
                      "TraditionalRecordSyntax"]
 
