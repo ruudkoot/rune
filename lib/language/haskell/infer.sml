@@ -28,6 +28,7 @@ struct
 
   fun valueScheme ({values, ...} : env, k) = M.find (values, k)
   fun classes ({classes, ...} : env) = classes
+  fun tyconKind ({tycons, ...} : env, k) = Option.map #kind (K.find (tycons, k))
 
   (* ---- a module's part of the environment (M21's interfaces) ---- *)
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/infer\_sig.sml](../../../../../lib/language/haskell/infer_sig.sml) |
 
@@ -72,6 +72,7 @@ sig
   val <a href="#val-extend">extend</a> : env * part -&gt; env
   val <a href="#val-setreaches">setReaches</a> : (string * string -&gt; bool) -&gt; unit
   val <a href="#val-valuescheme">valueScheme</a> : env * string -&gt; HsTypes.scheme option
+  val <a href="#val-tyconkind">tyconKind</a> : env * string -&gt; HsTypes.kind option
   val <a href="#val-classes">classes</a> : env -&gt; HsClasses.env
 end
 </pre>
@@ -281,6 +282,18 @@ val valueScheme : env * string -> HsTypes.scheme option
 ```
 
 `valueScheme (env, key)` is the type of the value of `key`.
+
+### <a name="val-tyconkind"></a>`tyconKind`
+
+```sml
+val tyconKind : env * string -> HsTypes.kind option
+```
+
+`tyconKind (env, key)` is the kind the checker gave the type
+constructor `key`.
+
+4\.6 gives it by dependency group, from every declaration of the group
+and from contexts, and `*` where nothing fixes it.
 
 ### <a name="val-classes"></a>`classes`
 

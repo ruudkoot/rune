@@ -1926,6 +1926,13 @@
     },
     {
      "kind": "val",
+     "name": "tyconKind",
+     "spec": "val tyconKind : string -> HsTypes.kind option",
+     "doc": "`tyconKind key` is the kind the checker gave the type constructor\n`key` (4.6).\n\n",
+     "page": "sig/HS_DS_ENV.md#val-tyconkind"
+    },
+    {
+     "kind": "val",
      "name": "prelude",
      "spec": "val prelude : string * string -> string",
      "doc": "`prelude (space, name)` is the key of what the Prelude exports.\n\n**Raises** `Fail` where it exports no such name, a fault of the\nlibrary.\n\n",
@@ -2589,6 +2596,13 @@
      "spec": "val valueScheme : env * string -> HsTypes.scheme option",
      "doc": "`valueScheme (env, key)` is the type of the value of `key`.\n\n",
      "page": "sig/HS_INFER.md#val-valuescheme"
+    },
+    {
+     "kind": "val",
+     "name": "tyconKind",
+     "spec": "val tyconKind : env * string -> HsTypes.kind option",
+     "doc": "`tyconKind (env, key)` is the kind the checker gave the type\nconstructor `key`.\n\n4\\.6 gives it by dependency group, from every declaration of the group\nand from contexts, and `*` where nothing fixes it.\n\n",
+     "page": "sig/HS_INFER.md#val-tyconkind"
     },
     {
      "kind": "val",

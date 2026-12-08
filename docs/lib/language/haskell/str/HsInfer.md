@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_INFER`](../sig/HS_INFER.md) |
 | Status | required |
-| Members | 14 |
+| Members | 15 |
 | Tests | not listed |
 | Source | [lib/language/haskell/infer.sml](../../../../../lib/language/haskell/infer.sml) |
 
@@ -34,6 +34,7 @@ What each means is on [`HS_INFER`](../sig/HS_INFER.md); the types are this struc
 | val | [`part`](../sig/HS_INFER.md#val-part) | `env * string -> part` |
 | val | [`renumber`](../sig/HS_INFER.md#val-renumber) | `int -> unit` |
 | val | [`setReaches`](../sig/HS_INFER.md#val-setreaches) | `(string * string -> bool) -> unit` |
+| val | [`tyconKind`](../sig/HS_INFER.md#val-tyconkind) | `env * string -> HsTypes.kind option` |
 | val | [`valueScheme`](../sig/HS_INFER.md#val-valuescheme) | `env * string -> {ctx : {cls : string, tys : HsTypes.ty list} list, ty : HsTypes.ty, vars : int} option` |
 | val | [`warnings`](../sig/HS_INFER.md#val-warnings) | `({file : string, start : int, stop : int} * string) list ref` |
 
