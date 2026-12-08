@@ -87,6 +87,12 @@ struct
     A.Import (A.noAnn, {qualified = false, module = A.Name (A.noAnn, {qual = "", name = "Prelude"}), as_ = NONE,
                         hiding = false, spec = NONE})
 
+  (* OverloadedStrings' import (M22c): Data.String, for its IsString, which
+     a string literal is of, with no name in scope (GHC's) *)
+  fun implicitStrings () =
+    A.Import (A.noAnn, {qualified = false, module = A.Name (A.noAnn, {qual = "", name = "Data.String"}), as_ = NONE,
+                        hiding = false, spec = SOME []})
+
   fun member (x, xs) = List.exists (fn y => y = x) xs
 
   (* `xs` in order of `key`, by insertion: the lists here are short *)
@@ -391,13 +397,16 @@ struct
                            "the file " ^ file ^ " holds the module `" ^ name ^ "`, and it is read for an import of `" ^ m ^ "`")
             | NONE => ()
           val implicit = not (name = "Prelude" orelse List.exists (fn (m, _) => m = "Prelude") explicit)
-          val all = if implicit then explicit @ [("Prelude", implicitAt)] else explicit
+          val strings = not library andalso HsLanguage.has (language, HsLanguage.OverloadedStrings)
+          val all = (if implicit then explicit @ [("Prelude", implicitAt)] else explicit) @
+                    (if strings then [("Data.String", at)] else [])
           val targets = List.map (fn (m, span) => target (library, language, m, span)) all
           (* the node, its imports the tree's, each with its target *)
           fun node () =
             let
               val ast as A.Module (_, {imports = written, ...}) = tree ()
-              val withPrelude = if implicit then written @ [implicitPrelude ()] else written
+              val withPrelude = (if implicit then written @ [implicitPrelude ()] else written) @
+                                (if strings then [implicitStrings ()] else [])
               val imports =
                 ListPair.foldrEq (fn (i, SOME (t, _), acc) => (i, t) :: acc | (_, NONE, acc) => acc) [] (withPrelude, targets)
                 handle ListPair.UnequalLengths => raise Fail ("RhcGraph: the header kept of " ^ file ^ " is not its tree's")

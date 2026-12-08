@@ -272,7 +272,9 @@ struct
         in
           (Core.Case (Core.Atom a, C.fresh "c", [Core.AltLit (Core.LChar c, s), Core.AltDefault (#1 failure)]), C.lazyTy st)
         end
-    | A.PLit (A.Lit (_, A.LString (cs, _))) => pattern (env, occ, listPat (List.map charPat cs), success, failure)
+    | A.PLit (A.Lit ({span = ls, ...}, l as A.LString (cs, _))) =>
+        if isSome (V.overloadedString ("patlit", ls)) then equals (env, occ, ls, l, false, success, failure)
+        else pattern (env, occ, listPat (List.map charPat cs), success, failure)
     | A.PLit (A.Lit ({span = ls, ...}, l)) => equals (env, occ, ls, l, false, success, failure)
     | A.PNegLit (A.Lit (_, l)) => equals (env, occ, span, l, true, success, failure)
     | A.PNPlusK (v, A.Lit (_, A.LInt (k, _))) =>
@@ -296,14 +298,16 @@ struct
     | A.PJux _ => raise Fail "HsMatch: juxtaposed patterns"
     | A.PPun => raise Fail "HsMatch: a field's pun, which the renamer rewrites (HsRename)"
 
-  (* rule (h): a numeric literal, compared by == at its type *)
+  (* rule (h): a numeric literal, compared by == at its type; and
+     OverloadedStrings' string literal at a type not String (M22c) *)
   and equals (env, (a, t), span, l, negative, success, failure) =
     let
       val (hty, dicts) = V.overloadedOf ("patlit", span)
-      fun dictOf name =
-        case List.find (fn (c, _) => c = V.prelude ("t", name)) dicts of
+      fun dictOfKey (name, key) =
+        case List.find (fn (c, _) => c = key) dicts of
           SOME (_, d) => d
         | NONE => raise Fail ("HsMatch: a literal pattern with no " ^ name ^ " dictionary")
+      fun dictOf name = dictOfKey (name, V.prelude ("t", name))
       val ct = V.ty env hty
       val eq = dictOf "Eq"
       val value =
@@ -323,6 +327,8 @@ struct
             in
               if negative then C.appAtoms (V.method env (V.prelude ("v", "negate"), [ct], [V.dict env num]), [r]) else r
             end
+        | A.LString (cs, _) =>
+            V.fromStringLit env (cs, hty, dictOfKey ("IsString", V.libraryEntity ("t", "Data.String", "IsString")))
         | _ => raise Fail "HsMatch: a literal pattern of no number"
       val test = C.appAtoms (V.method env (V.prelude ("v", "=="), [ct], [V.dict env eq]), [(Core.Atom a, t), value])
     in
@@ -457,7 +463,8 @@ struct
         | A.PTuple ps => headCon (conPat (builtinName (HsTypes.tupleCon (length ps)), ps))
         | A.PList ps => headCon (listPat ps)
         | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => headCon (conPat (c, [l, r]))
-        | A.PLit (A.Lit (_, A.LString (cs, _))) => headCon (listPat (List.map charPat cs))
+        | A.PLit (A.Lit ({span = ls, ...}, A.LString (cs, _))) =>
+            if isSome (V.overloadedString ("patlit", ls)) then NONE else headCon (listPat (List.map charPat cs))
         | A.PCon (c, _) => if newtypeOf (V.valueKey c) then NONE else SOME (V.conName (V.valueKey c))
         | _ => NONE
       (* A row whose first pattern has a constructor other than the one the

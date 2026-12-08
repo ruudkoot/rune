@@ -27,6 +27,7 @@ struct
     | NamedFieldPuns
     | NPlusKPatterns
     | OverlappingInstances
+    | OverloadedStrings
     | ParallelListComp
     | PatternGuards
     | PostfixOperators
@@ -70,6 +71,7 @@ struct
     | NamedFieldPuns => "NamedFieldPuns"
     | NPlusKPatterns => "NPlusKPatterns"
     | OverlappingInstances => "OverlappingInstances"
+    | OverloadedStrings => "OverloadedStrings"
     | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
@@ -90,8 +92,8 @@ struct
                 DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
                 ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
                 ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NamedFieldPuns, NPlusKPatterns, OverlappingInstances,
-                ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, StandaloneDeriving, TraditionalRecordSyntax,
-                TupleSections, TypeSynonymInstances, UndecidableInstances]
+                OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, StandaloneDeriving,
+                TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
@@ -152,8 +154,9 @@ struct
   val named = [BlockArguments, ConstrainedClassMethods, DatatypeContexts, DeriveAnyClass, DeriveFunctor, DerivingStrategies,
                DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances, ForeignFunctionInterface,
                FunctionalDependencies, GADTSyntax, ImportQualifiedPost, LambdaCase, MultiParamTypeClasses, NamedFieldPuns,
-               NPlusKPatterns, OverlappingInstances, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
-               StandaloneDeriving, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances, UndecidableInstances]
+               NPlusKPatterns, OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators,
+               RelaxedPolyRec, StandaloneDeriving, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances,
+               UndecidableInstances]
 
   (* the features a feature turns on with it, as GHC's implications do
      (`Flags.hs`), and theirs: MultiParamTypeClasses ConstrainedClassMethods,

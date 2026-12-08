@@ -25,7 +25,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_DERIVE`](sig/HS_DERIVE.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_DESUGAR`](sig/HS_DESUGAR.md) | 15 | 15 | 100% | 9 | 9 |
 | [`HS_DS_CORE`](sig/HS_DS_CORE.md) | 50 | 50 | 100% | 45 | 45 |
-| [`HS_DS_ENV`](sig/HS_DS_ENV.md) | 60 | 60 | 100% | 55 | 55 |
+| [`HS_DS_ENV`](sig/HS_DS_ENV.md) | 62 | 62 | 100% | 57 | 57 |
 | [`HS_DUMP`](sig/HS_DUMP.md) | 2 | 2 | 100% | 2 | 2 |
 | [`HS_EVIDENCE`](sig/HS_EVIDENCE.md) | 11 | 11 | 100% | 7 | 7 |
 | [`HS_FIXITY`](sig/HS_FIXITY.md) | 4 | 4 | 100% | 2 | 2 |
@@ -51,7 +51,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_TOKEN`](sig/HS_TOKEN.md) | 9 | 9 | 100% | 5 | 5 |
 | [`HS_TYPES`](sig/HS_TYPES.md) | 46 | 46 | 100% | 32 | 32 |
 | [`HS_USAGE`](sig/HS_USAGE.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 544 | 544 | 100% | 355 | 355 |
+| **all** | 546 | 546 | 100% | 357 | 357 |
 
 ## Members a signature describes
 
@@ -60,7 +60,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-45 structures have a page, with 544 members, of which 544 (100%) are described by a signature.
+45 structures have a page, with 546 members, of which 546 (100%) are described by a signature.
 
 ## Examples that are run
 

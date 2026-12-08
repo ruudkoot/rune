@@ -1590,10 +1590,14 @@ struct
 
   (* ---- default declarations (4.3.4) ---- *)
 
+  (* a module's: under OverloadedStrings with no declaration, String after
+     4.3.4's two (GHC's rule, M22c) *)
   fun defaultsOf mid =
     case M.find (!defaults, mid) of
       SOME ts => ts
-    | NONE => [preludeTy "Integer", preludeTy "Double"]
+    | NONE =>
+        [preludeTy "Integer", preludeTy "Double"] @
+        (if HsLanguage.has (languageOf mid, HsLanguage.OverloadedStrings) then [tString ()] else [])
 
   fun defaultDecls (modules : module list) =
     List.app
@@ -1605,11 +1609,18 @@ struct
                val {vars, ty = t', ...} = typeSig {fixed = [], context = NONE, ty = t, span = A.spanOfTy t}
                val () = if null vars then () else refuse (A.spanOfTy t, "a default type has no type variable (def.decl)")
                val num = preludeId "Num"
-               (* whether Num t' holds by the instances `scope` takes *)
+               (* under OverloadedStrings, Num or IsString (GHC's rule, M22c) *)
+               val classes =
+                 num :: (if HsLanguage.has (languageOf mid, HsLanguage.OverloadedStrings)
+                         then [{qual = libraryId "Data.String", name = "IsString"}] else [])
+               val what = if length classes > 1 then "Num or of IsString" else "Num"
+               (* whether Num t' (or IsString t') holds by the instances `scope` takes *)
                fun holds scope =
                  let val was = !C.inScope
                  in
-                   (C.inScope := scope; C.entail [] (T.IsIn (num, [t'])) before C.inScope := was)
+                   (C.inScope := scope;
+                    List.exists (fn c => C.entail [] (T.IsIn (c, [t']))) classes
+                    before C.inScope := was)
                    handle e => (C.inScope := was; raise e)
                  end
              in
@@ -1617,9 +1628,10 @@ struct
                   its imports reaching theirs *)
                if holds (fn i => reaches (mid, moduleOfInst i)) then t'
                else if holds (fn _ => true) then
-                 refuse (A.spanOfTy t, "a default type is an instance of Num where its declaration is, and the instance " ^
-                                       "of " ^ T.showTy t' ^ " is not in scope there (def.decl.num)")
-               else refuse (A.spanOfTy t, "a default type is an instance of Num, and " ^ T.showTy t' ^ " is not (def.decl.num)")
+                 refuse (A.spanOfTy t, "a default type is an instance of " ^ what ^ " where its declaration is, and the " ^
+                                       "instance of " ^ T.showTy t' ^ " is not in scope there (def.decl.num)")
+               else refuse (A.spanOfTy t, "a default type is an instance of " ^ what ^ ", and " ^ T.showTy t' ^
+                                          " is not (def.decl.num)")
              end
          in
            case ds of
@@ -1756,13 +1768,15 @@ struct
          implicit import with them, and each module's file *)
       val () =
         List.app
-          (fn {id, ast = A.Module ({span, ...}, {imports = is, ...}), ...} : module =>
+          (fn {id, ast = A.Module ({span, ...}, {imports = is, ...}), language, ...} : module =>
              let
                val named = List.map (fn A.Import (_, {module = A.Name (_, {name, ...}), ...}) => name) is
                val ids = List.mapPartial moduleId named
                val implicit = HsModules.moduleName id <> "Prelude" andalso not (List.exists (fn n => n = "Prelude") named)
+               (* OverloadedStrings' implicit import of Data.String (M22c) *)
+               val strings = if HsLanguage.has (language, HsLanguage.OverloadedStrings) then [libraryId "Data.String"] else []
              in
-               imports := M.insert (!imports, id, if implicit then ids @ [!prelude] else ids);
+               imports := M.insert (!imports, id, (if implicit then ids @ [!prelude] else ids) @ strings);
                closures := M.empty;
                fileModule := M.insert (!fileModule, #file span, id)
              end)

@@ -2115,6 +2115,13 @@
     },
     {
      "kind": "val",
+     "name": "overloadedString",
+     "spec": "val overloadedString : string * HsSource.span -> (HsTypes.ty * (string * HsEvidence.dict) list) option",
+     "doc": "`overloadedString (kind, span)` is `overloadedOf`'s of an overloaded\nstring literal (M22c) whose type is not String.\n\nNONE at String, or where the literal is not OverloadedStrings'.\n\n",
+     "page": "sig/HS_DS_ENV.md#val-overloadedstring"
+    },
+    {
+     "kind": "val",
      "name": "dict",
      "spec": "val dict : env -> HsEvidence.dict -> HsDsCore.texp",
      "doc": "`dict env d` is the dictionary `d`.\n\n",
@@ -2168,6 +2175,13 @@
      "spec": "val stringLit : int list -> HsDsCore.texp",
      "doc": "`stringLit chars` is a string literal of the code points `chars`.\n\nIts bytes in UTF-8 are unpacked lazily by the runtime's\n`primUnpackString` (D24's A).\n\n",
      "page": "sig/HS_DS_ENV.md#val-stringlit"
+    },
+    {
+     "kind": "val",
+     "name": "fromStringLit",
+     "spec": "val fromStringLit : env -> int list * HsTypes.ty * HsEvidence.dict -> HsDsCore.texp",
+     "doc": "`fromStringLit env (chars, t, isString)` is `fromString` at `t` of\nthe string of the code points `chars`.\n\nOverloadedStrings' literal (M22c), `isString` the dictionary of\nIsString at `t`.\n\n",
+     "page": "sig/HS_DS_ENV.md#val-fromstringlit"
     },
     {
      "kind": "val",
@@ -2584,7 +2598,7 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | StandaloneDeriving\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DeriveFunctor\n  | DerivingStrategies\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GreatestFixpointNames\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | StandaloneDeriving\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
      "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax) in both, so that only their `No` forms change\na module; the two settings of a cycle are rhc's own options, set from\nthe command line alone (the roadmap's D8), and a cycle's modules agree\non them. The extensions (the roadmap's M19, M21, M22 and M23) are off\nunless a module asks for them; turning on MultiParamTypeClasses turns\non ConstrainedClassMethods, FunctionalDependencies\nMultiParamTypeClasses and so ConstrainedClassMethods, and\nFlexibleInstances TypeSynonymInstances, as GHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },

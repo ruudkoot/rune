@@ -369,8 +369,22 @@ FlexibleInstances or FlexibleContexts a predicate no instance matches yet
 is kept while it has a type variable, and a binding's inferred context
 holds it. A class of one parameter keeps its bytes in an interface and a
 store, and a class without functional dependencies those M22 gave it.
-OverloadedStrings is not read: the roadmap's three points on it
-(`IsString`, which the 2010 library has not, and its defaulting) are open.
+
+OverloadedStrings (M22) makes a string literal `fromString "..."`, of a
+type of `IsString`'s, as GHC's does: the class is Data.String's, base 4.3's
+module, which the 2010 library holds, with its one instance at `[Char]`
+(Haskell 98's library has none, so that under `--language=haskell98
+-XOverloadedStrings` the module is not found). A module under the name
+imports Data.String with no name of it in scope; a string pattern there is
+compared by `==`, as a number is. `IsString` at a list has `Char` elements
+by a rule of rhc's, which stands for base's later `instance (a ~ Char) =>
+IsString [a]`: `length "abc"` and `"a" ++ "b"` are Strings, and a use at
+`[Int]` is refused, whatever instance a program declares. Defaulting
+(4.3.4) learns GHC's three rules in a module under the name: `IsString`
+counts with the numeric classes, String follows Integer and Double where
+the module declares no default, and a `default` may name an instance of
+`IsString`. A literal at String is the string itself, so that `print
+"hello"` compiles to the bytes it does without the name.
 
 FunctionalDependencies (M23), which turns on MultiParamTypeClasses, reads
 a class's dependencies, `class Collection c e | c -> e`. A predicate's
