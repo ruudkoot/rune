@@ -215,8 +215,15 @@ struct
                   (List.map (fn m =>
                                case M.find (!E.methods, T.idKey m) of
                                  SOME {scheme, ...} =>
-                                   let val (t, n) = schemeTy [] scheme
-                                   in [(coreName m, t, n), ("%dm:" ^ coreName m, t, n)] end
+                                   let
+                                     val (t, n) = schemeTy [] scheme
+                                     (* a default of a signature of its own
+                                        takes its context's dictionaries
+                                        too (DefaultSignatures) *)
+                                     val (dt, dn) = case M.find (!E.methods, T.idKey m ^ " default") of
+                                                      SOME {scheme = d, ...} => schemeTy [] d
+                                                    | NONE => (t, n)
+                                   in [(coreName m, t, n), ("%dm:" ^ coreName m, dt, dn)] end
                                | NONE => [])
                      (methodsOf cls))
                 @ (case C.moreOf cls of

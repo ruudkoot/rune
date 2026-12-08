@@ -11,6 +11,7 @@
 - `LARROW` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-larrow)
 - `Last` (con): [HS_DERIVE](../sig/HS_DERIVE.md#con-last)
 - `lastStop` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-laststop)
+- `layout` (type): [CORE_TO_MID](../sig/CORE_TO_MID.md#type-layout)
 - `Lazy` (con): [CORE_RUNTIME](../sig/CORE_RUNTIME.md#con-lazy)
 - `lazy` (val): [HS_MATCH](../sig/HS_MATCH.md#val-lazy)
 - `lazyTy` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-lazyty)

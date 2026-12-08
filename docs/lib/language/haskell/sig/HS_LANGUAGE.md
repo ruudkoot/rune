@@ -70,8 +70,10 @@ sig
     | <a href="#con-cycledefaultscc">CycleDefaultScc</a>
     | <a href="#con-datatypecontexts">DatatypeContexts</a>
     | <a href="#con-deriveanyclass">DeriveAnyClass</a>
+    | <a href="#con-defaultsignatures">DefaultSignatures</a>
     | <a href="#con-derivefunctor">DeriveFunctor</a>
     | <a href="#con-derivingstrategies">DerivingStrategies</a>
+    | <a href="#con-derivingvia">DerivingVia</a>
     | <a href="#con-doandifthenelse">DoAndIfThenElse</a>
     | <a href="#con-emptydatadecls">EmptyDataDecls</a>
     | <a href="#con-emptydataderiving">EmptyDataDeriving</a>
@@ -81,6 +83,7 @@ sig
     | <a href="#con-foreignfunctioninterface">ForeignFunctionInterface</a>
     | <a href="#con-functionaldependencies">FunctionalDependencies</a>
     | <a href="#con-gadtsyntax">GADTSyntax</a>
+    | <a href="#con-generalizednewtypederiving">GeneralizedNewtypeDeriving</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
     | <a href="#con-importqualifiedpost">ImportQualifiedPost</a>
     | <a href="#con-instancesigs">InstanceSigs</a>
@@ -174,8 +177,10 @@ datatype feature =
   | CycleDefaultScc
   | DatatypeContexts
   | DeriveAnyClass
+  | DefaultSignatures
   | DeriveFunctor
   | DerivingStrategies
+  | DerivingVia
   | DoAndIfThenElse
   | EmptyDataDecls
   | EmptyDataDeriving
@@ -185,6 +190,7 @@ datatype feature =
   | ForeignFunctionInterface
   | FunctionalDependencies
   | GADTSyntax
+  | GeneralizedNewtypeDeriving
   | HierarchicalModules
   | ImportQualifiedPost
   | InstanceSigs
@@ -233,8 +239,10 @@ and ScopedTypeVariables ExplicitForAll, as GHC's implications do.
 | <a name="con-cycledefaultscc"></a>`CycleDefaultScc` |  | one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) |
 | <a name="con-datatypecontexts"></a>`DatatypeContexts` |  | a context on `data` and `newtype` (2010's 4.2.1); its No form refuses one |
 | <a name="con-deriveanyclass"></a>`DeriveAnyClass` |  | `deriving` of a class chapter 11 does not name, as an instance of no method |
+| <a name="con-defaultsignatures"></a>`DefaultSignatures` |  | `default m :: t` in a class, a default method's own context |
 | <a name="con-derivefunctor"></a>`DeriveFunctor` |  | `deriving Functor`, `fmap` over a type's last parameter |
 | <a name="con-derivingstrategies"></a>`DerivingStrategies` |  | `deriving stock`, `anyclass` or `newtype`, and several `deriving` clauses |
+| <a name="con-derivingvia"></a>`DerivingVia` |  | `deriving C via t`, an instance that is t's at the type's representation |
 | <a name="con-doandifthenelse"></a>`DoAndIfThenElse` |  | `then` and `else` after a semicolon (2010's 3.14) |
 | <a name="con-emptydatadecls"></a>`EmptyDataDecls` |  | a data declaration without constructors (2010's 4.2.1) |
 | <a name="con-emptydataderiving"></a>`EmptyDataDeriving` |  | Eq, Ord, Read and Show derived for a type without constructors |
@@ -244,6 +252,7 @@ and ScopedTypeVariables ExplicitForAll, as GHC's implications do.
 | <a name="con-foreignfunctioninterface"></a>`ForeignFunctionInterface` |  | `foreign` declarations (2010's chapter 8) |
 | <a name="con-functionaldependencies"></a>`FunctionalDependencies` |  | a class's functional dependencies, `\| a -> b` (M23) |
 | <a name="con-gadtsyntax"></a>`GADTSyntax` |  | `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's |
+| <a name="con-generalizednewtypederiving"></a>`GeneralizedNewtypeDeriving` |  | a newtype's instance that is its field's type's, the dictionary cast whole |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-importqualifiedpost"></a>`ImportQualifiedPost` |  | `import M qualified`, the import `import qualified M` is |
 | <a name="con-instancesigs"></a>`InstanceSigs` |  | a method's signature in an instance, the head's variables over it (M24) |

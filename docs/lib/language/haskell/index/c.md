@@ -29,6 +29,7 @@
 - `classList` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-classlist)
 - `clause` (type): [HS_MATCH](../sig/HS_MATCH.md#type-clause)
 - `clauses` (val): [HS_MATCH](../sig/HS_MATCH.md#val-clauses)
+- `Clear` (con): [CORE_TO_MID](../sig/CORE_TO_MID.md#con-clear)
 - `closeImplicit` (val): [HS_LAYOUT](../sig/HS_LAYOUT.md#val-closeimplicit)
 - `COLON` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-colon)
 - `Colon` (con): [HS_CHAR](../sig/HS_CHAR.md#con-colon)

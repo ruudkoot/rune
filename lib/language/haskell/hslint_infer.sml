@@ -1317,16 +1317,24 @@ struct
       val () =
         List.app (fn {class, decls, module} =>
                     if inGroup module then
-                      List.app (fn b => case M.find (!E.methods, T.idKey (hd (bound b))) of
-                                          SOME {scheme, ...} =>
-                                            (* M24: under ScopedTypeVariables, its class's
-                                               variables and its `forall`'s over it *)
-                                            method (module, b, scheme,
-                                                    if E.feature (module, HsLanguage.ScopedTypeVariables) then
-                                                      M.find (!E.methodScopes, T.idKey (hd (bound b)))
-                                                    else NONE)
-                                        | NONE => refuse (bindSpan b, "`" ^ plain (hd (bound b)) ^ "` is not a method of `" ^
-                                                                      plain class ^ "`"))
+                      (* a default at its own signature where it has one
+                         (DefaultSignatures); M24: under ScopedTypeVariables,
+                         its class's variables over it, and the method's
+                         `forall`'s over a default of no signature of its
+                         own *)
+                      List.app (fn b =>
+                                  let
+                                    val k = T.idKey (hd (bound b))
+                                    val stv = E.feature (module, HsLanguage.ScopedTypeVariables)
+                                  in
+                                    case (M.find (!E.methods, k ^ " default"), M.find (!E.methods, k)) of
+                                      (SOME {scheme, ...}, _) =>
+                                        method (module, b, scheme, if stv then M.find (!E.methodScopes, k ^ " default") else NONE)
+                                    | (NONE, SOME {scheme, ...}) =>
+                                        method (module, b, scheme, if stv then M.find (!E.methodScopes, k) else NONE)
+                                    | (NONE, NONE) => refuse (bindSpan b, "`" ^ plain (hd (bound b)) ^ "` is not a method of `" ^
+                                                                          plain class ^ "`")
+                                  end)
                         (bindsOf decls)
                     else ())
           (!E.classDecls)
@@ -1454,13 +1462,25 @@ struct
                       let
                         val (class, tc) = E.ofInstanceId inst
                         val span = case decls of A.D ({span, ...}, _) :: _ => span | [] => HsSource.noSpan
+                        (* of a class of several parameters, found by its head,
+                           `CLS@{HEAD}` (MultiParamTypeClasses) *)
+                        val flex = case CharVector.findi (fn (_, ch) => ch = #"@") inst of
+                                     SOME (k, _) => if k + 1 < size inst andalso String.sub (inst, k + 1) = #"{"
+                                                    then SOME (String.extract (inst, k + 1, NONE)) else NONE
+                                   | NONE => NONE
                       in
-                        case (case M.find (!C.heads, C.headKey (class, tc)) of
-                                SOME (i as {derived = true, ...}) => SOME i
-                              | _ => NONE) of
+                        case (case flex of
+                                SOME key => List.find (fn i as {derived, head, ...} : C.inst =>
+                                                         derived andalso not (C.simpleInst i) andalso E.flexKey head = key)
+                                              (C.instsOf class)
+                              | NONE =>
+                                  case M.find (!C.heads, C.headKey (class, tc)) of
+                                    SOME (i as {derived = true, ...}) => SOME i
+                                  | _ => NONE) of
                           SOME {head = T.IsIn (_, hs), context, arity, ...} =>
                             instanceMethods (module, class, hs, NONE, context, arity, decls, [])
-                        | NONE => refuse (span, "a derived instance of `" ^ plain class ^ "` at `" ^ plain tc ^
+                        | NONE => refuse (span, "a derived instance of `" ^ plain class ^ "` at `" ^
+                                                (case flex of SOME key => key | NONE => plain tc) ^
                                                 "` is made, which no deriving clause asks for")
                       end
                     else ())

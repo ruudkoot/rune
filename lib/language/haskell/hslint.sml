@@ -113,8 +113,10 @@ struct
          | ps => "(" ^ String.concatWith ", " ps ^ ") => ")
         ^ T.showPred head
       (* the module of the type constructor of an instance's head of one
-         argument *)
-      fun headModule (T.IsIn (_, [h])) = (case T.spine h of (T.TCon {id = {qual, ...}, ...}, _) => SOME qual | _ => NONE)
+         argument; of a derived one of several, of its last, the data type
+         (MultiParamTypeClasses) *)
+      fun headModule (T.IsIn (_, hs as _ :: _)) =
+            (case T.spine (List.last hs) of (T.TCon {id = {qual, ...}, ...}, _) => SOME qual | _ => NONE)
         | headModule _ = NONE
       fun takes ({head, derived, ...} : HsLintClasses.inst) =
         derived andalso (case headModule head of SOME qual => qual <> "" andalso mine qual | NONE => false)
