@@ -88,6 +88,7 @@ sig
     | <a href="#con-namedfieldpuns">NamedFieldPuns</a>
     | <a href="#con-npluskpatterns">NPlusKPatterns</a>
     | <a href="#con-overlappinginstances">OverlappingInstances</a>
+    | <a href="#con-overloadedstrings">OverloadedStrings</a>
     | <a href="#con-parallellistcomp">ParallelListComp</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-postfixoperators">PostfixOperators</a>
@@ -187,6 +188,7 @@ datatype feature =
   | NamedFieldPuns
   | NPlusKPatterns
   | OverlappingInstances
+  | OverloadedStrings
   | ParallelListComp
   | PatternGuards
   | PostfixOperators
@@ -241,6 +243,7 @@ GHC's implications do.
 | <a name="con-namedfieldpuns"></a>`NamedFieldPuns` |  | `C {f}` for `C {f = f}`, in a pattern, a construction and an update |
 | <a name="con-npluskpatterns"></a>`NPlusKPatterns` |  | n+k patterns (98's 3.17.2), which 2010 removes |
 | <a name="con-overlappinginstances"></a>`OverlappingInstances` |  | every instance of the module overlappable and overlapping (M22) |
+| <a name="con-overloadedstrings"></a>`OverloadedStrings` |  | a string literal `fromString "..."`, of IsString's types (M22c) |
 | <a name="con-parallellistcomp"></a>`ParallelListComp` |  | `[e \| qs1 \| qs2]`, the branches' bindings zipped |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |

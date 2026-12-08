@@ -85,7 +85,7 @@ struct
           "infer.sml", "      wanted := deferred @ savedW\n    end", "      (defaultAll (deferred, \" by group\"); wanted := savedW)\n    end",
           ["hs/hslint/dump/rule2", "hs/types/rule2/module"]),
      one ("HK03", "checker", "defaulting without a numeric class: an ambiguity of standard classes alone is defaulted (4.3.4, R22)",
-          "infer.sml", "if not simple orelse not (List.exists isNumeric classes) orelse not (List.all isStandard classes) then false",
+          "infer.sml", "if not simple orelse not (List.exists numeric classes) orelse not (List.all isStandard classes) then false",
           "if not simple orelse not (List.all isStandard classes) then false",
           ["hs/hslint/dump/ambiguous"]),
      one ("HK04", "checker", "a superclass path wrong: the path to a superclass drops its steps (4.3.1)",

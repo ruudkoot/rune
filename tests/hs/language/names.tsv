@@ -95,7 +95,7 @@ OverloadedLabels	extension	OverloadedLabels	U	U
 OverloadedLists	extension	OverloadedLists	U	U
 OverloadedRecordDot	extension	OverloadedRecordDot	U	U
 OverloadedRecordUpdate	extension	OverloadedRecordUpdate	U	U
-OverloadedStrings	extension	OverloadedStrings	U	U
+OverloadedStrings	extension	OverloadedStrings	S	S
 PackageImports	extension	PackageImports	U	U
 ParallelArrays	extension	ParallelArrays	I	U
 ParallelListComp	extension	ParallelListComp	S	S

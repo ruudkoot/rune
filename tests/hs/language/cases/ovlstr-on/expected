@@ -1,0 +1,2 @@
+Main.hs:11:17: error: the type of `c` and a literal, the argument of `c`, here is ambiguous: the type variable of `(IsString a, C a)`, of the classes `IsString` and `C`, is ambiguous (in `main`), and no default resolves it (4.3.4: a numeric class among its classes, all of them standard, and a type of the default list an instance of each)
+status 1

@@ -29,6 +29,8 @@
 - `OverlapsPragma` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-overlapspragma)
 - `Overloaded` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-overloaded)
 - `overloadedOf` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-overloadedof)
+- `overloadedString` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-overloadedstring)
+- `OverloadedStrings` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-overloadedstrings)
 
 ---
 

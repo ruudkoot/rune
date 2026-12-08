@@ -256,7 +256,8 @@ struct
     | A.PTuple ps => Core.apply (Core.TCon (T.tupleCon (length ps)), List.map (patType env) ps)
     | A.PList (p :: _) => listTy (patType env p)
     | A.PLit (A.Lit (_, A.LChar _)) => Core.TCon "Char"
-    | A.PLit (A.Lit (_, A.LString _)) => listTy (Core.TCon "Char")
+    | A.PLit (A.Lit ({span = ls, ...}, A.LString _)) =>
+        (case V.overloadedString ("patlit", ls) of SOME (t, _) => V.ty env t | NONE => listTy (Core.TCon "Char"))
     | A.PLit (A.Lit ({span = ls, ...}, _)) => V.ty env (#1 (V.overloadedOf ("patlit", ls)))
     | A.PNegLit _ => V.ty env (#1 (V.overloadedOf ("patlit", span)))
     | A.PLazy p => patType env p
@@ -449,7 +450,10 @@ struct
       A.LInt (i, _) => let val (t, ds) = V.overloadedOf ("lit", span) in V.integerLit env (i, t, #2 (hd ds)) end
     | A.LFloat text => let val (t, ds) = V.overloadedOf ("lit", span) in V.rationalLit env (text, t, #2 (hd ds)) end
     | A.LChar (c, _) => (Core.Atom (Core.Lit (Core.LChar c)), Core.TEval (Core.TCon "Char"))
-    | A.LString (cs, _) => V.stringLit cs
+    | A.LString (cs, _) =>
+        (case V.overloadedString ("lit", span) of
+           SOME (t, [(_, d)]) => V.fromStringLit env (cs, t, d)
+         | _ => V.stringLit cs)
 
   (* a function applied: its parameters' types are wanted of its arguments *)
   and applyTo (env, f, args) =

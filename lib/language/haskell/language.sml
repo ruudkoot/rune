@@ -29,6 +29,7 @@ struct
     | NPlusKPatterns
     | NamedFieldPuns
     | OverlappingInstances
+    | OverloadedStrings
     | ParallelListComp
     | PatternGuards
     | PostfixOperators
@@ -79,6 +80,7 @@ struct
     | NPlusKPatterns => "NPlusKPatterns"
     | NamedFieldPuns => "NamedFieldPuns"
     | OverlappingInstances => "OverlappingInstances"
+    | OverloadedStrings => "OverloadedStrings"
     | ParallelListComp => "ParallelListComp"
     | PatternGuards => "PatternGuards"
     | PostfixOperators => "PostfixOperators"
@@ -115,8 +117,8 @@ struct
                 DerivingStrategies, DoAndIfThenElse, EmptyDataDecls, EmptyDataDeriving, FlexibleContexts, FlexibleInstances,
                 ForeignFunctionInterface, FunctionalDependencies, GADTSyntax, GreatestFixpointNames, HierarchicalModules,
                 ImportQualifiedPost, KindSignatures, LambdaCase, MultiParamTypeClasses, NPlusKPatterns, NamedFieldPuns,
-                OverlappingInstances, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec, ShebangLine,
-                StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances,
+                OverlappingInstances, OverloadedStrings, ParallelListComp, PatternGuards, PostfixOperators, RelaxedPolyRec,
+                ShebangLine, StandaloneDeriving, StarIsType, TraditionalRecordSyntax, TupleSections, TypeSynonymInstances,
                 UndecidableInstances]
       fun insert (f, []) = [f]
         | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
@@ -232,7 +234,7 @@ struct
      row ("OverloadedLists", U, U, [], NONE),
      row ("OverloadedRecordDot", U, U, [], NONE),
      row ("OverloadedRecordUpdate", U, U, [], NONE),
-     row ("OverloadedStrings", U, U, [], NONE),
+     row ("OverloadedStrings", S, S, [], NONE),
      row ("PackageImports", U, U, [], NONE),
      row ("ParallelArrays", I, U, [(true, "ParallelListComp")], NONE),
      row ("ParallelListComp", S, S, [], NONE),
