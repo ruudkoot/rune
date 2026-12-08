@@ -1,2 +1,3 @@
 Main.hs:5:17: error: a class of several parameters, which MultiParamTypeClasses allows
+hint: `MultiParamTypeClasses` would allow it: {-# LANGUAGE MultiParamTypeClasses #-} or -XMultiParamTypeClasses
 status 1

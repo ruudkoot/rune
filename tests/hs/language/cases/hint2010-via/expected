@@ -1,0 +1,3 @@
+Main.hs:2:33: error: expected the end of the module, found `via`
+hint: `DerivingVia` would allow it, which rhc does not support
+status 1

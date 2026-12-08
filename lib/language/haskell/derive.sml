@@ -92,6 +92,16 @@ struct
                                              (constrs, List.tabulate (length constrs, fn i => i))))),
                    NONE, intType ()))
       val enumeration = List.all (fn (c : constr) => #arity c = 0) constrs
+      (* an enumeration's tag and the constructor of a tag, Core's
+         primitives con_tag and tag_con, which PreludeRuntime declares: so
+         that each method of an enumeration is of one size at any number of
+         constructors, as GHC derives them (D42, A of (b)) *)
+      fun conTag x = app (var "con_tag", [x])
+      fun tagCon x = app (var "tag_con", [x])
+      fun lastTag () = int (length constrs - 1)
+      (* Eq and Ord by tags: an enumeration of a constructor at least, so
+         that a type of none keeps its own methods *)
+      val tagged = enumeration andalso not (null constrs)
       (* the first and last constructors, of a type that has one *)
       fun first () = hd constrs
       fun last () = List.last constrs
@@ -106,6 +116,8 @@ struct
          else if null constrs andalso is "Show" then
            [clause ("showsPrec", [pwild (), pvar "z"], binop (lvar "z", "seq", var "undefined"))]
          else if null constrs andalso is "Read" then [clause ("readsPrec", [pwild (), pwild ()], e (A.EList []))]
+         else if is "Eq" andalso tagged then
+           [clause ("==", [pvar "a", pvar "b"], binop (conTag (lvar "a"), "==", conTag (lvar "b")))]
          else if is "Eq" then
            List.map (fn c =>
                        let val (xs, ys) = bothArgs c
@@ -114,6 +126,8 @@ struct
                                  conj (ListPair.map (fn (x, y) => binop (lvar x, "==", lvar y)) (xs, ys)))
                        end) constrs
            @ (if length constrs > 1 then [clause ("==", [pwild (), pwild ()], gcon "False")] else [])
+         else if is "Ord" andalso tagged then
+           [clause ("compare", [pvar "a", pvar "b"], app (var "compare", [conTag (lvar "a"), conTag (lvar "b")]))]
          else if is "Ord" then
            List.map (fn c =>
                        let
@@ -129,10 +143,11 @@ struct
            @ (if length constrs > 1 then [clause ("compare", [pvar "x", pvar "y"], app (var "compare", [tag (lvar "x"), tag (lvar "y")]))]
               else [])
          else if is "Enum" then
-           ListPair.map (fn (c, i) => clause ("fromEnum", [pcon (c, [])], int i)) (constrs, List.tabulate (length constrs, fn i => i))
-           @ [clause ("toEnum", [pvar "n"],
-                      ecase (lvar "n", ListPair.map (fn (c, i) => alt (pint i, econ c)) (constrs, List.tabulate (length constrs, fn i => i))
-                                       @ [alt (pwild (), app (var "error", [str "toEnum: bad argument"]))])),
+           [clause ("fromEnum", [pvar "a"], conTag (lvar "a")),
+            clause ("toEnum", [pvar "n"],
+                    e (A.EIf (binop (binop (lvar "n", ">=", int 0), "&&", binop (lvar "n", "<=", lastTag ())),
+                              tagCon (lvar "n"),
+                              app (var "error", [str "toEnum: bad argument"])))),
               clause ("enumFrom", [pvar "x"], app (var "enumFromTo", [lvar "x", econ (last ())])),
               clause ("enumFromThen", [pvar "x", pvar "y"],
                       app (var "enumFromThenTo",
@@ -147,15 +162,14 @@ struct
          else if is "Ix" then
            if enumeration then
              [clause ("range", [ptuple [pvar "a", pvar "b"]],
-                      e (A.EComp (lvar "c", [gen (pvar "c", e (A.EList (List.map econ constrs))),
-                                             guard (binop (tag (lvar "c"), ">=", tag (lvar "a"))),
-                                             guard (binop (tag (lvar "c"), "<=", tag (lvar "b")))]))),
+                      app (var "map", [var "tag_con", app (var "enumFromTo", [conTag (lvar "a"), conTag (lvar "b")])])),
               clause ("index", [ptuple [pvar "a", pvar "b"], pvar "c"],
                       e (A.EIf (app (var "inRange", [e (A.ETuple [lvar "a", lvar "b"]), lvar "c"]),
-                                binop (tag (lvar "c"), "-", tag (lvar "a")),
+                                binop (conTag (lvar "c"), "-", conTag (lvar "a")),
                                 app (var "error", [str "Ix.index: index out of range"])))),
               clause ("inRange", [ptuple [pvar "a", pvar "b"], pvar "c"],
-                      binop (binop (tag (lvar "c"), ">=", tag (lvar "a")), "&&", binop (tag (lvar "c"), "<=", tag (lvar "b"))))]
+                      binop (binop (conTag (lvar "c"), ">=", conTag (lvar "a")), "&&",
+                             binop (conTag (lvar "c"), "<=", conTag (lvar "b"))))]
            else
              let
                val c = first ()

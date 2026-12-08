@@ -85,6 +85,8 @@ struct
     \  --dump-iface          print each of FILE.hs's modules' interface: its items' text and\n\
     \                        fingerprints (M21)\n\
     \  --dump-usages         print what each unit of FILE.hs's program reads of its imports (M21)\n\
+    \  --dump-language       print each module of FILE.hs's program, its edition and the names\n\
+    \                        of its language, as its header and the command line resolve them\n\
     \  --by-interface        with --typecheck-only, check each group of the program from the\n\
     \                        interfaces of the groups before it (M21)\n\
     \  --language=EDITION    haskell98 (the default) or haskell2010: the edition every module\n\

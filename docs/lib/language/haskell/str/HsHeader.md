@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_HEADER`](../sig/HS_HEADER.md) |
 | Status | required |
-| Members | 2 |
+| Members | 6 |
 | Tests | not listed |
 | Source | [lib/language/haskell/header.sml](../../../../../lib/language/haskell/header.sml) |
 
@@ -22,8 +22,12 @@ What each means is on [`HS_HEADER`](../sig/HS_HEADER.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
+| datatype | [`item`](../sig/HS_HEADER.md#type-item) | `Name` &#124; `Flag` |
 | type | [`name`](../sig/HS_HEADER.md#type-name) | `{at : int, name : string}` |
+| val | [`isLanguage`](../sig/HS_HEADER.md#val-islanguage) | `string -> bool` |
+| val | [`items`](../sig/HS_HEADER.md#val-items) | `string -> item list` |
 | val | [`languages`](../sig/HS_HEADER.md#val-languages) | `string -> name list` |
+| val | [`texts`](../sig/HS_HEADER.md#val-texts) | `string -> string list` |
 
 ---
 

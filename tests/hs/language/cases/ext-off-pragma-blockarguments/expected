@@ -1,2 +1,3 @@
 Main.hs:6:20: error: a `do` block as the argument of an application: Haskell 98 wants it in parentheses
+hint: `BlockArguments` would allow it: {-# LANGUAGE BlockArguments #-} or -XBlockArguments
 status 1

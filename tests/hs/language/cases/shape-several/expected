@@ -1,2 +1,3 @@
 3628800
+Main.hs:2:17: warning: the flag `-Wall` of an OPTIONS pragma, which rhc does not read: of OPTIONS_GHC and OPTIONS it reads -X and -cpp alone
 status 0

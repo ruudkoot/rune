@@ -1,2 +1,3 @@
 Main.hs:5:13: error: a class's functional dependencies, which FunctionalDependencies allows
+hint: `FunctionalDependencies` would allow it: {-# LANGUAGE FunctionalDependencies #-} or -XFunctionalDependencies
 status 1

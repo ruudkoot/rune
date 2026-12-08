@@ -1280,10 +1280,19 @@ struct
           val binderTy = if isUnlifted st then st else TEval st
         in
           exp (env, scrut, {dup = false, tail = false, want = st,
-                            k = fn v => dispatch (bindVal (env, b, slotBinding (binderTy, v)), v, st, alts, c)})
+                            k = fn v => dispatch (bindVal (env, b, slotBinding (binderTy, v)), b, v, st, alts, c)})
         end
 
-      and dispatch (env, v, st, alts, c) =
+      (* whether E begins by taking the tag of B: what con_tag's strict
+         argument makes of the methods an enumeration derives by its tags *)
+      and tagFirst (b, e) =
+        case e of
+          Prim ("con_tag", _, [Var x]) => x = b
+        | Case (s, _, _) => tagFirst (b, s)
+        | Let (_, _, s, _) => tagFirst (b, s)
+        | _ => false
+
+      and dispatch (env, b, v, st, alts, c) =
         let
           fun default () =
             case List.find (fn AltDefault _ => true | _ => false) alts of
@@ -1317,7 +1326,14 @@ struct
                | _ => raise Fail "CoreToMid: the alternatives of an unboxed tuple")
           | _ =>
               case (spine st, alts) of
-                ((TCon "Bool", []), _) =>
+                (* a Bool evaluated for its tag: the alternative once (as an
+                   if, it would be in both arms, and such cases nested, as the
+                   methods of a tuple of Bools make them, would grow as 2^n) *)
+                ((TCon "Bool", []), [AltDefault rhs]) =>
+                  if tagFirst (b, rhs) then exp (env, rhs, c)
+                  else branching (env, c, fn c => Join [Str ("(if " ^ v ^ " "), exp (env, rhs, c), Str " ",
+                                                        exp (env, rhs, c), Str ")"])
+              | ((TCon "Bool", []), _) =>
                   let
                     fun rhsOf name = case List.find (fn AltCon (k, _, _) => k = name | _ => false) alts of
                                        SOME (AltCon (_, _, rhs)) => rhs
@@ -1500,6 +1516,32 @@ struct
           | "char_ne" => notOf ("poly_eq", i2 ^ " -> bool")
           | "char_ord" => atomSlots (env, atoms, ps, fn [x] => deliver (env, c, x, res) | _ => raise Fail "char_ord")
           | "char_chr" => call "grtChr"
+          | "con_tag" => atomSlots (env, atoms, ps, fn [x] => out ("int", "(tag " ^ x ^ ")") | _ => raise Fail "con_tag")
+          | "tag_con" =>
+              (* the type's table of constructors: Mid's case on the tag,
+                 which Lower makes a switch, an arm a constructor; a tag of
+                 none a case's fault *)
+              (case tys of
+                 [t] =>
+                   let
+                     val T = valTy env t
+                     val n = case spine t of
+                               (TCon tc, _) => (case tyconInfo tc of
+                                                  SOME {shape = DataT cs, ...} => length cs
+                                                | _ => raise Fail ("CoreToMid: tag_con of " ^ tc))
+                             | _ => raise Fail "CoreToMid: tag_con of no data type"
+                     fun arm c i = Join [Str ("(" ^ Int.toString i ^ " "),
+                                         deliver (env, c, "(con0 " ^ Int.toString i ^ " : " ^ T ^ ")", res), Str ")"]
+                   in
+                     atomSlots (env, atoms, ps, fn [x] =>
+                                                   branching (env, c, fn c =>
+                                                     Join [Str ("(case " ^ x ^ " "),
+                                                           joinWith " " (List.tabulate (n, arm c)
+                                                                         @ [Join [Str "(else ", raiseBuiltin 0, Str ")"]]),
+                                                           Str ")"])
+                                                 | _ => raise Fail "tag_con")
+                   end
+               | _ => raise Fail "CoreToMid: tag_con's types")
           | "double_neg" => mid ("real_neg", "real -> real")
           | "double_eq" => mid ("real_eq", r2 ^ " -> bool")
           | "double_ne" => notOf ("real_eq", r2 ^ " -> bool")
