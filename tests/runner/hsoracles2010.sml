@@ -429,8 +429,9 @@ struct
          | Bad m => tell ("FAIL " ^ oracle ^ " judge " ^ set ^ ": " ^ m ^ "\n")
 
   (* the candidates of cpp-admitted.tsv, judged by a GHC oracle with D40's
-     switch on whatever the filter's is, held to that record: until M20
-     turns the switch, the one job that asks the oracles of them *)
+     switch on whatever the filter's is, held to that record: a command
+     that asks the oracles of them alone, which judge-SET asks among their
+     sets' since M20 turned the switch *)
   fun judgeCpp oracle =
     let
       val saved = !cpp
@@ -1010,7 +1011,8 @@ struct
   (* ---- The filter on planted text, and before a fake oracle ---- *)
 
   fun eq (what, got, want) = need (got = want, what ^ ": " ^ String.toString got ^ ", not " ^ String.toString want)
-  fun why text = HsFilter.reasons (HsFilter.scanText ("M.hs", text), [])
+  (* the filter's reasons with D40's switch off: what its scan finds *)
+  fun why text = HsFilter.reasonsWith {cpp = false} (HsFilter.scanText ("M.hs", text), [])
 
   fun source () =
     let
@@ -1021,7 +1023,9 @@ struct
       val () = is ("#include", "module M where\n#include \"evil.h\"\n", "CPP#include")
       val () = is ("CPP's pragma", "{-# LANGUAGE CPP #-}\n#if 0\n#endif\nmain = x\n", "CPP")
       val () = is ("a directive alone", "#ifdef X\nmain = x\n#endif\n", "CPP")
-      val () = eq ("a directive in a literate file", String.concatWith "," (HsFilter.reasons (HsFilter.scanText ("M.lhs", "> main = x\n#ifdef X\n#endif\n"), [])), "CPP")
+      val () = eq ("a directive in a literate file",
+                   String.concatWith "," (HsFilter.reasonsWith {cpp = false} (HsFilter.scanText ("M.lhs", "> main = x\n#ifdef X\n#endif\n"), [])),
+                   "CPP")
       val () = is ("capi", "foreign import capi \"m.h f\" f :: Int\n", "capi")
       val () = is ("a plugin", "{-# OPTIONS_GHC -fplugin=Evil #-}\nmain = x\n", "option:-fplugin=Evil")
       val () = is ("a preprocessor", "{-# OPTIONS_GHC -F -pgmF evil #-}\nmain = x\n", "option:-F")
@@ -1035,6 +1039,7 @@ struct
       fun on (s, flags) = HsFilter.untrustedWith {cpp = true} ([s], flags)
       val () = eq ("CPP with the switch on", on (cppOnly, []), "")
       val () = eq ("CPP with #include, the switch on", on (included, []), "CPP")
+      val () = eq ("the switch turned by M20", HsFilter.untrusted ([cppOnly], []) ^ "/" ^ HsFilter.untrusted ([included], []), "/CPP")
       val cabal = "library\n  exposed-modules: M\n  cpp-options: -DX\n     -include evil.h\nexecutable e\n  GHC-Options: -O2 -optP-Ievil\n"
       val () = eq ("a cabal file's flags", String.concatWith " " (HsFilter.cabalFlags cabal), "-optP-DX -optP-include -optPevil.h -O2 -optP-Ievil")
       val () = eq ("a cabal file's -optP, the switch on", on (cppOnly, HsFilter.cabalFlags cabal), "option:-optP-DX")
@@ -1213,17 +1218,14 @@ struct
       val judges = List.map (fn s => Test.requires [capabilityOf s] (job ("judge-" ^ s, ["hs-oracle2010", "judge", oracle, s], deps, 14400, 2000)))
                             judgeSets
       val probeJobs = if oracle = "gext" then [] else [job ("probes", ["hs-oracle2010", "probes", oracle], deps, 3600, 2000)]
-      val cppJobs = if member oracle cppOracles
-                    then [Test.requires ["hs2010-corpus", "hs-corpus"] (job ("judge-cpp", ["hs-oracle2010", "judge-cpp", oracle], deps, 3600, 2000))]
-                    else []
       val runJobs = if member oracle ["g10", "gbase"] then [Test.requires ["hs2010-corpus"] (job ("run", ["hs-oracle2010", "run", oracle], deps, 14400, 2000))]
                     else []
-      val names = List.map (fn s => "judge-" ^ s) judgeSets @ (if member oracle cppOracles then ["judge-cpp"] else [])
+      val names = List.map (fn s => "judge-" ^ s) judgeSets
                   @ (if oracle = "gext" then [] else ["probes"])
                   @ (if member oracle ["g10", "gbase"] then ["run"] else [])
     in
       Test.requires [oracleCapability oracle]
-        (Test.describe oracle (judges @ cppJobs @ probeJobs @ runJobs
+        (Test.describe oracle (judges @ probeJobs @ runJobs
                                @ [job ("@stale", ["hs-oracle2010", "stale", oracle], List.map (fn n => "hs-oracles2010/" ^ oracle ^ "/" ^ n) names,
                                        300, 100)]))
     end
