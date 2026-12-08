@@ -69,7 +69,7 @@
    - hs2010/library/hello: G1's check (Hello.hs, a pattern guard): on
      Core's interpreter with the library's units taken from the snapshot,
      compiled at RUNE_LINT=2 on bin/runevm and bin/runevm-stack, and refused
-     by 98 at the guard's `<-`; pending until the roadmap's M8.
+     by 98 at the guard's `<-`.
 
    The programs of compile, chars and ix are read by the driver in units
    with no store, the library's units taken from the snapshot, which
@@ -847,8 +847,7 @@ struct
      unit of the library from the snapshot; compiled at RUNE_LINT=2 to
      register and to stack bytecode, it prints the same on bin/runevm and
      bin/runevm-stack; under --language=haskell98 it is refused at the
-     guard's `<-`, its line 5, column 26. It waits for the roadmap's M8
-     (pattern guards) *)
+     guard's `<-`, its line 5, column 26 *)
   fun hello2010 () =
     let
       val job = "hs2010/library/hello: "
@@ -936,8 +935,7 @@ struct
             (Test.describe ""
                [job ("exports", "hs2010-library-exports"), job ("compile", "hs2010-library-compile"),
                 job ("ix", "hs2010-library-ix"), job ("hidden", "hs2010-library-hidden"),
-                Test.pending "G1's check waits for the haskell2010 roadmap's M8 (pattern guards)"
-                  (job ("hello", "hs2010-library-hello"))]),
+                job ("hello", "hs2010-library-hello")]),
           (* a minute of the VM's: in check, not quick *)
           tagged (["check", "hs"] @ covers2010) (job ("chars", "hs2010-library-chars"))]]
 
