@@ -1721,6 +1721,24 @@ struct
         | _ => NONE
     end
 
+  (* a class of a `deriving` clause in parentheses, with the types it is
+     given before the data type (MultiParamTypeClasses, `deriving (C u)`);
+     without the extension 98's refusal of a type there stands, and 2010's
+     hints it *)
+  fun derivClass () =
+    let
+      val c = qtycls "in a `deriving` clause"
+      fun more acc =
+        if not (startsAtype (!cur)) then List.rev acc
+        else if on HsLanguage.MultiParamTypeClasses then more (atype () :: acc)
+        else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+          fail (hinted ("a class given types in a `deriving` clause, which MultiParamTypeClasses allows",
+                        HsLanguage.One "MultiParamTypeClasses"))
+        else List.rev acc
+    in
+      (c, more [])
+    end
+
   (* the deriving clauses of a data type: one, or with DerivingStrategies
      several, each with its strategy *)
   fun deriving () =
@@ -1737,18 +1755,18 @@ struct
                  case !cur of
                    T.RPAREN => (advance (); A.Deriv (ann m, st, true, []))
                  | _ =>
-                     let val cs = commaList (fn () => qtycls "in a `deriving` clause", T.RPAREN, "in a `deriving` clause")
+                     let val cs = commaList (derivClass, T.RPAREN, "in a `deriving` clause")
                      in A.Deriv (ann m, st, true, cs) end)
             (* a strategy, which DerivingStrategies allows *)
             | T.VARID w =>
                 if (w = "stock" orelse w = "anyclass") andalso lacking HsLanguage.DerivingStrategies then
                   expectedOr ("a class", "after `deriving`", fn _ => SOME (HsLanguage.One "DerivingStrategies"))
-                else let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [c]) end
+                else let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [(c, [])]) end
             | T.NEWTYPE =>
                 expectedOr ("a class", "after `deriving`",
                             fn _ => if lacking HsLanguage.DerivingStrategies then SOME (HsLanguage.One "DerivingStrategies")
                                     else NONE)
-            | _ => let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [c]) end
+            | _ => let val c = qtycls "after `deriving`" in A.Deriv (ann m, st, false, [(c, [])]) end
           (* DerivingVia: `via t` after the classes, the clause's strategy;
              without it `via` is left, and the declaration ends there *)
           val d =
@@ -2001,23 +2019,32 @@ struct
           if not (on HsLanguage.StandaloneDeriving) then decl ()
           else
           (* StandaloneDeriving: `deriving [strategy] instance [cx =>] C t`,
-             and with DerivingVia `deriving via t instance ...` *)
+             and with DerivingVia `deriving via t instance ...`; `C u t`
+             under MultiParamTypeClasses, the type the last *)
           let
             val () = advance ()
             val st = case !cur of
                        T.VARID "via" => if on HsLanguage.DerivingVia then (advance (); SOME (A.Via (btype ()))) else strategy ()
                      | _ => strategy ()
             val () = expect (T.INSTANCE, "in a `deriving` declaration")
-            val (cx, (c, t)) =
+            val (cx, (c, us, t)) =
               contextThen true (fn () =>
                 let
                   val c = qtycls "in a `deriving` declaration"
-                  val t = atype ()
+                  fun more acc =
+                    if not (startsAtype (!cur)) then List.rev acc
+                    else if on HsLanguage.MultiParamTypeClasses then more (atype () :: acc)
+                    else if HsLanguage.edition (!language) = HsLanguage.Haskell2010 then
+                      fail (hinted ("a deriving declaration at several types, which MultiParamTypeClasses allows",
+                                    HsLanguage.One "MultiParamTypeClasses"))
+                    else List.rev acc
+                  val ts = more [atype ()]
+                  val t = List.last ts
                 in
-                  checkInst t; (c, t)
+                  checkInst t; (c, List.take (ts, length ts - 1), t)
                 end)
           in
-            mkD s (A.DDeriving (st, cx, c, t))
+            mkD s (A.DDeriving (st, cx, c, us, t))
           end
       | T.INSTANCE =>
           (advance ();

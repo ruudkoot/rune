@@ -546,7 +546,8 @@ struct
   fun strategy (SOME (A.Via t)) = SOME (A.Via (ty t))
     | strategy st = st
 
-  fun deriving ds = List.map (fn A.Deriv (a, st, p, cs) => A.Deriv (a, strategy st, p, List.map tyName cs)) ds
+  fun deriving ds =
+    List.map (fn A.Deriv (a, st, p, cs) => A.Deriv (a, strategy st, p, List.map (fn (c, us) => (tyName c, List.map ty us)) cs)) ds
 
   (* the methods of a class, by its entity *)
   fun methodOf (cls : Mo.entity option, n) =
@@ -627,9 +628,11 @@ struct
           let val (c', cls) = resolve (Mo.Type, M.empty, c)
           in A.DInstance (ov, context cx, c', List.map ty ts, Option.map (fn ds => instanceBody (cls, ds)) body) end
       | A.DDefault ts => A.DDefault (List.map ty ts)
-      | A.DDeriving (st, cx, c, t) =>
+      | A.DDeriving (st, cx, c, us, t) =>
           let val (c', _) = resolve (Mo.Type, M.empty, c)
-          in A.DDeriving (strategy st, context cx, c', ty t) end)
+          in A.DDeriving (strategy st, context cx, c', List.map ty us, ty t) end
+      (* a class's body alone has a default signature (DefaultSignatures) *)
+      | A.DDefaultSig _ => x)
 
   (* two top-level definitions of a name, in its space *)
   fun checkTop (decls : A.decl list) =

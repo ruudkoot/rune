@@ -104,7 +104,7 @@ struct
     | DClass of ty option * name * (name list * fundep list) * decl list option
     | DInstance of overlap option * ty option * name * ty list * decl list option
     | DDefault of ty list
-    | DDeriving of strategy option * ty option * name * ty
+    | DDeriving of strategy option * ty option * name * ty list * ty
   and fixity = Infix | Infixl | Infixr
   and overlap = Overlappable | Overlapping | Overlaps | Incoherent
   and fundep = FunDep of name list * name list
@@ -115,7 +115,7 @@ struct
     | CRec of name * field list
   and field = Field of ann * name list * bool * ty
   and strategy = Stock | Newtype | Anyclass | Via of ty
-  and deriv = Deriv of ann * strategy option * bool * name list
+  and deriv = Deriv of ann * strategy option * bool * (name * ty list) list
 
   datatype entity = Ent of ann * entity_
   and entity_ =

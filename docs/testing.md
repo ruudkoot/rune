@@ -1430,7 +1430,9 @@ names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor
 and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
 their contexts as written, and each name off; GeneralizedNewtypeDeriving's (`derive.gnd.*`) and DerivingVia's
 (`derive.via.*`) instances, a newtype's field's or a written type's dictionary cast whole (D37), over a newtype
-its unit boxes too, and their refusals; and DefaultSignatures' (`defaultsignatures.*`) defaults at their own
+its unit would box, made transparent, and their refusals; a class of several parameters given its types before
+the data type in a clause (`derive.*.mptc`, GHC's tcrun031 among them), its refusals and the clause without
+MultiParamTypeClasses (`derive.mptc.*`); and DefaultSignatures' (`defaultsignatures.*`) defaults at their own
 contexts, an instance that takes one and DeriveAnyClass's, and their refusals. EmptyDataDeriving's
 (`derive.empty.*`) are listed and pending until rhc reads a data type of no constructor (the roadmap's M7); their
 output is GHC's, which rhc's methods printed in a build that read one.

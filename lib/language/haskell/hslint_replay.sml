@@ -713,21 +713,28 @@ struct
                         SOME (V.Instance {inst, vars, ...}) =>
                           let
                             val (cls, tc) = E.ofInstanceId inst
+                            (* of a class of several parameters, by its head
+                               (MultiParamTypeClasses) *)
+                            val key = case (isFlex inst, CharVector.findi (fn (_, ch) => ch = #"@") inst) of
+                                        (true, SOME (i, _)) => T.idKey cls ^ "\t" ^ String.extract (inst, i + 1, NONE)
+                                      | _ => T.idKey cls ^ "\t" ^ T.idKey tc
+                            val named = if isFlex inst then inst else #name cls ^ " " ^ #name tc
                           in
-                            case M.find (!HsLintEnv.reps, T.idKey cls ^ "\t" ^ T.idKey tc) of
-                              SOME r =>
+                            case M.find (!HsLintEnv.reps, key) of
+                              SOME (tys as _ :: _) =>
                                 let
-                                  val mine = T.inst (Vector.fromList (List.map rigid vars)) r
+                                  val all = List.map (T.inst (Vector.fromList (List.map rigid vars))) tys
+                                  val mine = List.last all
                                   val reused = if faulty "dict inst" then T.TCon {id = {qual = "", name = "Fault"}, kind = T.Star}
                                                else conv ty
                                 in
-                                  if T.same (mine, reused) then proves (span, dict, T.IsIn (cls, [mine]))
-                                  else breach (span, "dict inst", "the instance " ^ #name cls ^ " " ^ #name tc ^ " reuses the " ^
+                                  if T.same (mine, reused) then proves (span, dict, T.IsIn (cls, all))
+                                  else breach (span, "dict inst", "the instance " ^ named ^ " reuses the " ^
                                                                   "dictionary at " ^ T.showTy reused ^ ", and its " ^
                                                                   "representation is " ^ T.showTy mine)
                                 end
-                            | NONE => breach (span, "dict inst", "the instance " ^ #name cls ^ " " ^ #name tc ^ " reuses a " ^
-                                                                "dictionary, and it is derived by no representation")
+                            | _ => breach (span, "dict inst", "the instance " ^ named ^ " reuses a " ^
+                                                             "dictionary, and it is derived by no representation")
                           end
                       | _ => breach (span, "dict inst", "a reused dictionary with no instance"))
                  | ("default", V.Defaulted {module_, ...}) =>

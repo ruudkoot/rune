@@ -166,7 +166,9 @@ sig
                                      (* `instance context => C t where ds`; `C t u` under MultiParamTypeClasses,
                                         and a pragma of overlap after `instance` *)
     | DDefault of ty list            (* `default (t1, ..., tn)` *)
-    | DDeriving of strategy option * ty option * name * ty (* `deriving [strategy] instance context => C t` (StandaloneDeriving) *)
+    | DDeriving of strategy option * ty option * name * ty list * ty
+                                     (* `deriving [strategy] instance context => C t` (StandaloneDeriving); `C u t`
+                                        under MultiParamTypeClasses, the class's arguments before the type's *)
   (* The associativity of a fixity declaration. *)
   and fixity = Infix | Infixl | Infixr
   (* The pragma of an instance that may overlap another: `{-# OVERLAPPABLE #-}`
@@ -192,8 +194,9 @@ sig
      representation (`via t`, DerivingVia). *)
   and strategy = Stock | Newtype | Anyclass | Via of ty
   (* A `deriving` clause: its strategy, if it names one, whether its
-     classes are in parentheses, and them. *)
-  and deriv = Deriv of ann * strategy option * bool * name list
+     classes are in parentheses, and them, each with the arguments it is
+     given before the type's (`deriving (C u)`, MultiParamTypeClasses). *)
+  and deriv = Deriv of ann * strategy option * bool * (name * ty list) list
 
   (* What an export or an import names. *)
   datatype entity = Ent of ann * entity_

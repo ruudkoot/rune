@@ -62,8 +62,10 @@ struct
   val defaults : T.ty list M.map ref = ref M.empty
   val instances : instance list ref = ref []
   (* a derived instance's representation, GND's or DerivingVia's, over its
-     head's variables, by `CLASS\tTYCON` of their keys (D37) *)
-  val reps : T.ty M.map ref = ref M.empty
+     head's variables, by `CLASS\tTYCON` of their keys, or by `CLASS\t{HEAD}`
+     (flexKey) where the class has several parameters (D37): the types of
+     the dictionary it reuses, the class's others before the representation *)
+  val reps : T.ty list M.map ref = ref M.empty
   val classDecls : classDecl list ref = ref []
   (* the identity of the Prelude, and the modules of the program *)
   val prelude = ref ""
@@ -1181,10 +1183,9 @@ struct
   (* an instance's head and context, written or a deriving declaration's:
      the class, the type constructor, its variables, the head at them and
      the context on them (4.3.2) *)
-  fun instanceHead (span, cx, c, ty) =
+  fun instanceHeadAt (ckind, span, cx, c, ty) =
     let
       val cls = nameOf c
-      val ckind = classKind c
       fun var t =
         case strip t of
           A.T (_, A.TVar v) => v
@@ -1244,6 +1245,9 @@ struct
     in
       {cls = cls, tc = tc, vs = vs, head = head, context = context}
     end
+  (* at the class's kind; a deriving declaration's at its last parameter's
+     (MultiParamTypeClasses) *)
+  fun instanceHead (span, cx, c, ty) = instanceHeadAt (classKind c, span, cx, c, ty)
 
   fun written (modules : module list) =
     let
@@ -1314,11 +1318,35 @@ struct
   val derivable = ["Eq", "Ord", "Enum", "Bounded", "Show", "Read", "Ix"]
 
   (* the parameters a class's argument takes, by its kind: 0 for a class of
-     types, 1 for one of type constructors *)
+     types, 1 for one of type constructors; of a class of several
+     parameters, its last's, which a deriving gives the data type *)
   fun classTakes (cls : T.id) =
-    case M.find (!classKinds, T.idKey cls) of
-      SOME k => let fun go (T.KFun (_, r)) = 1 + go r | go _ = 0 in go k end
-    | NONE => 0
+    case List.rev (paramKindsOf cls) of
+      k :: _ => let fun go (T.KFun (_, r)) = 1 + go r | go _ = 0 in go k end
+    | [] => 0
+
+  (* the types a deriving gives a class before the data type
+     (MultiParamTypeClasses), over the head's variables: the type's
+     parameters it keeps, `names`, then the others the types name, in
+     order (HsKinds.tyVars); with the number of those others. None names
+     a parameter of `dropped`, which the class's argument takes *)
+  fun classArgsOf (c, tyName, us : A.ty list, names : string list, dropped : string list) =
+    let
+      val named = List.map (fn v => plain (nameOf v)) (tyVarsOf us)
+      fun member (v, vs) = List.exists (fn w => w = v) vs
+      val others = List.filter (fn v => not (member (v, names))) named
+      val () = case List.find (fn v => member (v, dropped)) others of
+                 SOME v => refuse (spanOfName c, "a type the deriving gives `" ^ text c ^ "` names `" ^ v ^ "`, a parameter of `" ^
+                                                 tyName ^ "` that its argument takes (cls.derive.anyclass)")
+               | NONE => ()
+      val all = ListPair.zip (names @ others, List.tabulate (length names + length others, fn i => i))
+      fun var (A.Name ({span, ...}, {name, ...})) =
+        case List.find (fn (m, _) => m = name) all of
+          SOME (_, i) => T.TGen i
+        | NONE => refuse (span, "the type variable `" ^ name ^ "` is not a parameter of the deriving (kind.checked)")
+    in
+      (List.map (convert var) us, length others)
+    end
 
   (* what a derived instance's dictionary is: made by the scheme or as
      DeriveAnyClass's, or a representation's, cast whole (D37): a
@@ -1429,17 +1457,19 @@ struct
       (* what is to be derived: the class, the type constructor, its
          arity and constructors, where; a deriving declaration's context,
          as written (StandaloneDeriving) *)
-      fun item {module, strategy, c, tycon = id, params, cons = cs', cx, written, newtype} =
+      fun item {module, strategy, c, us, names = written_names, tycon = id, params, cons = cs', cx, written, newtype} =
         let
           val cls = nameOf c
           val {anyclass, functor_, reuse} = how (module, strategy, c, newtype)
           val reused = case reuse of Made => false | _ => true
           val stock = not anyclass andalso not functor_ andalso not reused
-          (* M22: a type derives a class of one parameter, a deriving
-             clause naming the class alone *)
-          val () = if arityOf cls = 1 then ()
+          (* M22: a deriving gives a class as many types as it has
+             parameters, those written with it (MultiParamTypeClasses) and
+             then the data type *)
+          val () = if arityOf cls = length us + 1 then ()
                    else refuse (spanOfName c, "`" ^ text c ^ "` is a class of " ^ Int.toString (arityOf cls) ^ " parameters, " ^
-                                              "where a type derives a class of one (cls.derive.anyclass)")
+                                              "and the deriving gives it " ^ Int.toString (length us + 1) ^ ": the types " ^
+                                              "written with it, then the data type (cls.derive.anyclass)")
           (* DeriveAnyClass's head is the type less the parameters its
              class's argument takes; DeriveFunctor's, less its last *)
           val takes = if anyclass orelse reused then classTakes cls else if functor_ then 1 else 0
@@ -1477,8 +1507,20 @@ struct
              of the type's representation (D37) *)
           val n = length params
           val kept = n - takes
-          val headTy = List.foldl (fn (i, f) => T.TAp (f, T.TGen i)) (T.TCon {id = id, kind = getOpt (tyconKind id, T.Star)})
-                                  (List.tabulate (n, fn i => i))
+          (* the class's other types, over the kept parameters' names (a
+             deriving declaration's, as its type writes them) and then theirs *)
+          val keptNames = case written_names of
+                            SOME vs => vs
+                          | NONE => List.map (fn p => plain (nameOf p)) (List.take (params, kept))
+          val (args, extra) = classArgsOf (c, plain id, us, keptNames,
+                                           case written_names of
+                                             SOME _ => []
+                                           | NONE => List.map (fn p => plain (nameOf p)) (List.drop (params, kept)))
+          (* the type, its parameters the class's argument takes after the
+             variables the class's other types name *)
+          fun taken i = T.TGen (kept + extra + i)
+          val headTy = List.foldl (fn (t, f) => T.TAp (f, t)) (T.TCon {id = id, kind = getOpt (tyconKind id, T.Star)})
+                                  (List.tabulate (kept, T.TGen) @ List.tabulate (takes, taken))
           val rep =
             case reuse of
               Made => NONE
@@ -1493,8 +1535,10 @@ struct
                  | _ => refuse (spanOfName c, "the newtype strategy derives for a newtype alone (cls.derive.newtype)"))
             | Via t =>
                 let
-                  val byName = ListPair.map (fn (p, i) => (plain (nameOf p), T.TGen i)) (List.take (params, kept),
-                                                                                         List.tabulate (kept, fn i => i))
+                  val named = List.map (fn v => plain (nameOf v)) (tyVarsOf us)
+                  val byName = ListPair.map (fn (m, i) => (m, T.TGen i))
+                                 (keptNames @ List.filter (fn v => not (List.exists (fn w => w = v) keptNames)) named,
+                                  List.tabulate (kept + extra, fn i => i))
                   fun var (A.Name ({span, ...}, {name, ...})) =
                     case List.find (fn (m, _) => m = name) byName of
                       SOME (_, t) => t
@@ -1502,42 +1546,58 @@ struct
                                             "(cls.derive.via)")
                   val r = convert var t
                 in
-                  if sameRepresentation (headTy, List.foldl (fn (i, f) => T.TAp (f, T.TGen i)) r (List.tabulate (takes, fn i => kept + i)))
+                  if sameRepresentation (headTy, List.foldl (fn (t, f) => T.TAp (f, t)) r (List.tabulate (takes, taken)))
                   then SOME r
                   else refuse (spanOfName c, "`" ^ text c ^ "` cannot be derived for `" ^ plain id ^ "` via a type of another " ^
                                              "representation (cls.derive.via)")
                 end
+          val keptHead = List.foldl (fn (i, f) => T.TAp (f, T.TGen i)) (T.TCon {id = id, kind = getOpt (tyconKind id, T.Star)})
+                                    (List.tabulate (kept, fn i => i))
           val () = case rep of
-                     SOME r => reps := M.insert (!reps, T.idKey cls ^ "\t" ^ T.idKey id, r)
+                     SOME r => reps := M.insert (!reps, if null args then T.idKey cls ^ "\t" ^ T.idKey id
+                                                        else T.idKey cls ^ "\t" ^ flexKey (T.IsIn (cls, args @ [keptHead])),
+                                                 args @ [r])
                    | NONE => ()
         in
           {cls = cls, tycon = id, arity = length params - takes, cx = cx, params = params,
            cons = List.map (fn k => nameOf (#1 (conArgs k))) cs', span = spanOfName c, anyclass = anyclass,
-           functor_ = functor_, written = Option.map #1 written, rep = rep}
+           functor_ = functor_, written = Option.map #1 written, rep = rep, args = args, extra = extra}
         end
       fun clauses (TData {id, deriv, params, cons, cx, module, newtype, ...}) =
             List.concat
               (List.map (fn A.Deriv (_, strategy, _, cs) =>
-                           List.map (fn c => item {module = module, strategy = strategy, c = c, tycon = id, params = params,
-                                                   cons = cons, cx = cx, written = NONE, newtype = newtype})
+                           List.map (fn (c, us) => item {module = module, strategy = strategy, c = c, us = us, names = NONE,
+                                                         tycon = id, params = params, cons = cons, cx = cx, written = NONE,
+                                                         newtype = newtype})
                              cs)
                  deriv)
         | clauses _ = []
       (* a deriving declaration: by the scheme for a data type of these
          modules, as anyclass's for any type *)
-      fun declaration mid (A.D ({span, ...}, A.DDeriving (strategy, cx, c, ty))) =
+      fun declaration mid (A.D ({span, ...}, A.DDeriving (strategy, cx, c, us, ty))) =
             let
-              val {cls, tc, vs, context, ...} = instanceHead (span, cx, c, ty)
+              val {cls, tc, vs, context, ...} =
+                instanceHeadAt (case List.rev (paramKinds c) of k :: _ => k | [] => classKind c, span, cx, c, ty)
+              val names = List.map (fn v => plain (nameOf v)) vs
             in
               case List.find (fn TData {id, ...} => T.idKey id = T.idKey tc | _ => false) ds of
                 SOME (TData {params, cons, cx = dcx, newtype, ...}) =>
-                  [item {module = mid, strategy = strategy, c = c, tycon = tc, params = params, cons = cons, cx = dcx,
-                         written = SOME (context, length vs), newtype = newtype}]
+                  [item {module = mid, strategy = strategy, c = c, us = us, names = SOME names, tycon = tc, params = params,
+                         cons = cons, cx = dcx, written = SOME (context, length vs), newtype = newtype}]
               | _ =>
                   case how (mid, strategy, c, false) of
                     {anyclass = true, ...} =>
-                      [{cls = cls, tycon = tc, arity = length vs, cx = NONE, params = [], cons = [], span = spanOfName c,
-                        anyclass = true, functor_ = false, written = SOME context, rep = NONE}]
+                      let
+                        val () = if arityOf cls = length us + 1 then ()
+                                 else refuse (spanOfName c, "`" ^ text c ^ "` is a class of " ^ Int.toString (arityOf cls) ^
+                                                            " parameters, and the deriving gives it " ^
+                                                            Int.toString (length us + 1) ^ ": the types written with it, " ^
+                                                            "then the data type (cls.derive.anyclass)")
+                        val (args, extra) = classArgsOf (c, plain tc, us, names, [])
+                      in
+                        [{cls = cls, tycon = tc, arity = length vs, cx = NONE, params = [], cons = [], span = spanOfName c,
+                          anyclass = true, functor_ = false, written = SOME context, rep = NONE, args = args, extra = extra}]
+                      end
                   | _ => refuse (spanOfName c, "a deriving declaration derives by the scheme for a data type of the " ^
                                                "program's alone (cls.derive.standalone)")
             end
@@ -1554,22 +1614,26 @@ struct
       fun headOf {tycon, arity, ...} =
         let val k = getOpt (tyconKind tycon, T.Star)
         in List.foldl (fn (i, f) => T.TAp (f, T.TGen i)) (T.TCon {id = tycon, kind = k}) (List.tabulate (arity, fn i => i)) end
+      (* the head's types: the class's others, then the data type's *)
+      fun headsOf (d as {args, ...}) = args @ [headOf d]
       fun install () =
         (C.insts := writtenInsts;
          C.added := writtenAdded;
          C.heads := writtenHeads;
-         Vector.appi (fn (i, d as {cls, arity, span, written, ...}) =>
-                        C.addInst {head = T.IsIn (cls, [headOf d]), context = getOpt (written, Array.sub (contexts, i)), arity = arity,
-                                   span = span, derived = true, overlap = C.Exclusive})
+         Vector.appi (fn (i, d as {cls, arity, extra, span, written, ...}) =>
+                        C.addInst {head = T.IsIn (cls, headsOf d), context = getOpt (written, Array.sub (contexts, i)),
+                                   arity = arity + extra, span = span, derived = true, overlap = C.Exclusive})
            todo)
       (* the least context: each field's type in the class, with the data
          type's own context (10.1's cx), reduced to predicates on the
          type's variables (dec.ctx.derive.simple) *)
-      fun contextOf {cls, tycon, arity, cons = ks, span, cx, params, anyclass, functor_, rep, ...} =
+      fun contextOf {cls, tycon, arity, cons = ks, span, cx, params, anyclass, functor_, rep, args, extra, ...} =
         let
           val kinds = List.take (argKinds (getOpt (tyconKind tycon, T.Star)), arity)
           val vs = List.map T.newTVar kinds
-          val ts = Vector.fromList vs
+          (* the variables the class's other types name besides *)
+          val others = List.tabulate (extra, fn _ => T.newTVar T.Star)
+          val ts = Vector.fromList (vs @ others)
           (* the fields' types, at the variables; none for DeriveAnyClass,
              whose head may take fewer variables than the fields name *)
           val fieldTys = if anyclass orelse functor_ orelse isSome rep then []
@@ -1608,11 +1672,13 @@ struct
                 List.concat (List.map (fn k => List.concat (List.map (walk o T.inst all) (#args (valOf (M.find (!cons, T.idKey k))))))
                                       ks)
               end
-          (* the instance's head at the fresh variables *)
+          (* the instance's head at the fresh variables; with the class's
+             other types before it, its types *)
           val head = List.foldl (fn (v, f) => T.TAp (f, v)) (T.TCon {id = tycon, kind = getOpt (tyconKind tycon, T.Star)}) vs
+          val heads = List.map (T.inst ts) args @ [head]
           (* a predicate with the type's variables as its parameters, a, b *)
           fun shown (T.IsIn (d, ts)) =
-            T.showPred (T.IsIn (d, List.map (abstract (List.mapPartial (fn T.TVar v => SOME v | _ => NONE) vs)) ts))
+            T.showPred (T.IsIn (d, List.map (abstract (List.mapPartial (fn T.TVar v => SOME v | _ => NONE) (vs @ others))) ts))
           (* the data declaration's own context, cx of 10.1's
              `instance (cx, cx') => C (T u1 ... uk)` *)
           val byName = ListPair.map (fn (p, v) => (plain (nameOf p), v)) (params, vs)
@@ -1625,14 +1691,14 @@ struct
           (* DefaultSignatures: what the defaults' own contexts need of the
              class's variable alone, at the head, which the instance takes
              (GHC infers DeriveAnyClass's context from them) *)
-          fun ofClassVar t = case t of T.TGen i => i = 0 | T.TAp (a, b) => ofClassVar a andalso ofClassVar b | _ => true
+          fun ofClassVar t = case t of T.TGen i => i < length heads | T.TAp (a, b) => ofClassVar a andalso ofClassVar b | _ => true
           val defaultNeeds =
             if not anyclass then []
             else
               M.foldl (fn (k, {class, scheme = T.Forall (_, (_ :: preds, _)), ...} : method, acc) =>
                             if String.isSuffix " default" k andalso T.idEq (class, cls) then
                               acc @ List.mapPartial (fn p as T.IsIn (_, us) =>
-                                                        if List.all ofClassVar us then SOME (T.instPred (Vector.fromList [head]) p)
+                                                        if List.all ofClassVar us then SOME (T.instPred (Vector.fromList heads) p)
                                                         else NONE)
                                                     preds
                             else acc
@@ -1642,8 +1708,9 @@ struct
              DeriveAnyClass, the class's superclasses at the head and what
              the defaults need, as GHC infers it; for a representation's
              dictionary (GND, DerivingVia), the class at the representation *)
-          val needed = if anyclass then List.map (fn s => T.IsIn (s, [head])) (C.supers cls) @ defaultNeeds
-                       else if isSome rep then [T.IsIn (cls, [T.inst ts (valOf rep)])]
+          val needed = if anyclass then (if null args then List.map (fn s => T.IsIn (s, [head])) (C.supers cls)
+                                         else List.map #1 (C.superPreds (T.IsIn (cls, heads)))) @ defaultNeeds
+                       else if isSome rep then [T.IsIn (cls, List.map (T.inst ts) args @ [T.inst ts (valOf rep)])]
                        else if functor_ then functorNeeds @ dataCtx
                        else List.map (fn t => T.IsIn (cls, [t])) fieldTys @ dataCtx
           val reduced = C.reduce needed
@@ -1661,10 +1728,19 @@ struct
                 (case T.prune t of T.TVar w => if T.tvEq (v, w) then SOME i else position (v, i + 1, rest) | _ => position (v, i + 1, rest))
           fun simple (p as T.IsIn (d, ts)) =
             case List.map T.prune ts of
-              [T.TVar v] => (case position (v, 0, vs) of SOME i => (T.idKey d ^ "/" ^ Int.toString i, T.IsIn (d, [T.TGen i]))
-                                                     | NONE => refuse (span, "a derived context of a variable not the type's"))
-            | _ => refuse (span, "the derived instance of `" ^ plain cls ^ "` for `" ^ plain tycon ^ "` would need the context " ^
-                                 shown p ^ ", which is not simple (dec.ctx.derive.simple)")
+              [T.TVar v] => (case position (v, 0, vs @ others) of
+                               SOME i => (T.idKey d ^ "/" ^ Int.toString i, T.IsIn (d, [T.TGen i]))
+                             | NONE => refuse (span, "a derived context of a variable not the type's"))
+            | us =>
+                (* of a class of several parameters, each a variable *)
+                let val is = List.map (fn T.TVar v => position (v, 0, vs @ others) | _ => NONE) us
+                in
+                  if length us > 1 andalso List.all isSome is then
+                    (T.idKey d ^ "/" ^ String.concatWith "," (List.map (Int.toString o valOf) is),
+                     T.IsIn (d, List.map (T.TGen o valOf) is))
+                  else refuse (span, "the derived instance of `" ^ plain cls ^ "` for `" ^ plain tycon ^ "` would need the " ^
+                                     "context " ^ shown p ^ ", which is not simple (dec.ctx.derive.simple)")
+                end
           val keyed = List.map simple reduced
           val sorted = List.foldl (fn ((k, p), acc) =>
                                      if List.exists (fn (k', _) => k' = k) acc then acc
@@ -1694,10 +1770,10 @@ struct
         end
       (* a deriving declaration's context gives what the scheme's would:
          each predicate of the least context, by the written one *)
-      fun gives (d as {written = SOME ctx, anyclass = false, cls, tycon, span, arity, ...}) =
+      fun gives (d as {written = SOME ctx, anyclass = false, cls, tycon, span, arity, extra, ...}) =
             let
               val kinds = List.take (argKinds (getOpt (tyconKind tycon, T.Star)), arity) handle Subscript => []
-              val ts = Vector.fromList (List.map T.newTVar (kinds @ List.tabulate (arity - length kinds, fn _ => T.Star)))
+              val ts = Vector.fromList (List.map T.newTVar (kinds @ List.tabulate (arity + extra - length kinds, fn _ => T.Star)))
               val given = List.map (T.instPred ts) ctx
             in
               List.app (fn p => if C.entail given (T.instPred ts p) then ()
@@ -1710,10 +1786,14 @@ struct
     in
       (* a derived instance beside a written one (cls.derive.explicit.also),
          or a declaration's beside another (cls.inst.once) *)
-      Vector.app (fn {cls, tycon, span, written, ...} =>
-                    (duplicate (span, cls, tycon, if isSome written then "cls.inst.once" else "cls.derive.explicit.also");
-                     C.addInst {head = T.IsIn (cls, [T.TCon {id = tycon, kind = T.Star}]), context = [], arity = 0,
-                                span = span, derived = true, overlap = C.Exclusive}))
+      Vector.app (fn d as {cls, tycon, span, written, args, arity, extra, ...} =>
+                    if null args then
+                      (duplicate (span, cls, tycon, if isSome written then "cls.inst.once" else "cls.derive.explicit.also");
+                       C.addInst {head = T.IsIn (cls, [T.TCon {id = tycon, kind = T.Star}]), context = [], arity = 0,
+                                  span = span, derived = true, overlap = C.Exclusive})
+                    (* MultiParamTypeClasses: another instance whose head is the
+                       same, its variables apart (cls.inst.once) *)
+                    else twin (span, cls, headsOf d, arity + extra))
         todo;
       loop ();
       Vector.app gives todo

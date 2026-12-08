@@ -391,6 +391,15 @@ Three more need more of its classes (M21b), off in both editions too:
   an instance that takes the default gives that context at its types,
   refused where it cannot, and a class with one keeps it in its interface.
 
+Under MultiParamTypeClasses a deriving clause gives a class of several
+parameters its types before the data type, `deriving (C t1 ... tn)` in
+parentheses, and a deriving declaration `deriving instance C t1 ... tn T`,
+for the instance `C t1 ... tn (T a1 ... ak)`, found by matching: by a
+newtype's field or a `via` type, whose instance at the same types is
+cast whole, or as anyclass's. The types may name the type's parameters
+the head keeps and variables of their own, none it drops. Without the
+extension a type there is refused as before, with 2010's hint.
+
 A newtype that Core to Mid would box, given fewer arguments than its
 parameters somewhere or reaching itself, and that such a cast unfolds, is
 made transparent in its unit: Mid keeps its datatype for the name, and its

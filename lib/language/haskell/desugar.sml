@@ -1678,22 +1678,31 @@ struct
                 let
                   (* a data type's deriving clauses, and a deriving declaration
                      (StandaloneDeriving): the type they derive for, and the classes *)
-                  fun classesOf ds = List.concat (List.map (fn A.Deriv (_, _, _, cs) => cs) ds)
+                  fun classesOf ds = List.concat (List.map (fn A.Deriv (_, _, _, cs) => List.map #1 cs) ds)
                   val derived =
                     case x of
                       A.DData (_, name, _, _, ds as _ :: _) => SOME (K.keyOf name, classesOf ds)
                     | A.DNewtype (_, name, _, _, ds as _ :: _) => SOME (K.keyOf name, classesOf ds)
-                    | A.DDeriving (_, _, c, t) => Option.map (fn k => (k, [c])) (headKey t)
+                    | A.DDeriving (_, _, c, _, t) => Option.map (fn k => (k, [c])) (headKey t)
                     | _ => NONE
+                  (* the data type an instance is derived for: its head's,
+                     or with the class's other types (MultiParamTypeClasses)
+                     its head's last's, a class then known by the instance
+                     the checker recorded at it *)
+                  val flex = #tycon i = ""
+                  val tycon = if not flex then #tycon i
+                              else case T.spine (List.last (#head i)) of (T.TCon k, _) => k | _ => ""
+                  fun recorded c = List.exists (fn E.Instance {inst, ...} => inst = #id i | _ => false)
+                                     (V.records ("instance", nameSpan c))
                 in
                   case derived of
-                    SOME (tycon, cs) =>
-                      if id = #home i andalso tycon = #tycon i then
+                    SOME (tc, cs) =>
+                      if id = #home i andalso tc = tycon then
                         Option.map (fn c => case List.find (fn (_, inst, _) => inst = #id i) derivedMethods of
                                               (* the methods deriving made, desugared as a written instance's *)
                                               SOME (_, _, ds) => (V.records ("instance", nameSpan c), true, collect ds)
                                             | NONE => (V.records ("instance", nameSpan c), false, []))
-                          (List.find (fn c => K.keyOf c = #cls i) cs)
+                          (List.find (fn c => K.keyOf c = #cls i andalso (not flex orelse recorded c)) cs)
                       else NONE
                   | NONE => NONE
                 end

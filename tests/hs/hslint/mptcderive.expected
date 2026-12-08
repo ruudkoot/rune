@@ -1,1 +1,1 @@
-REFUSED tests/hs/hslint/mptcderive.hs:9:35: `Convert` is a class of 2 parameters, where a type derives a class of one (cls.derive.anyclass)
+REFUSED tests/hs/hslint/mptcderive.hs:9:35: `Convert` is a class of 2 parameters, and the deriving gives it 1: the types written with it, then the data type (cls.derive.anyclass)

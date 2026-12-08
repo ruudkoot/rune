@@ -303,17 +303,20 @@ struct
   fun instances (n : G.node, A.Module (_, {decls, ...})) =
     let
       fun line (cls : A.qname, ty, how) = "INSTANCE\t" ^ #id n ^ "\t" ^ typeText cls ^ "\t" ^ ty ^ "\t" ^ how
+      fun heads ts = List.map (fn t => case headOf t of SOME q => typeText q | NONE => "?") ts
+      (* a derived instance's types: those its class is given before the
+         data type's (MultiParamTypeClasses), then the data type's *)
+      fun clauses (tq, ds) =
+        List.concat (List.map (fn A.Deriv (_, _, _, cs) =>
+                                 List.map (fn (A.Name (_, c), us) => line (c, String.concatWith " " (heads us @ [typeText tq]), "derived"))
+                                   cs)
+                       ds)
       fun one (A.D (_, x)) =
         case x of
-          A.DInstance (_, _, A.Name (_, cls), ts, _) =>
-            [line (cls, String.concatWith " " (List.map (fn t => case headOf t of SOME q => typeText q | NONE => "?") ts),
-                   "written")]
-        | A.DData (_, A.Name (_, tq), _, _, ds) =>
-            List.concat (List.map (fn A.Deriv (_, _, _, cs) => List.map (fn A.Name (_, c) => line (c, typeText tq, "derived")) cs) ds)
-        | A.DNewtype (_, A.Name (_, tq), _, _, ds) =>
-            List.concat (List.map (fn A.Deriv (_, _, _, cs) => List.map (fn A.Name (_, c) => line (c, typeText tq, "derived")) cs) ds)
-        | A.DDeriving (_, _, A.Name (_, cls), t) =>
-            [line (cls, case headOf t of SOME q => typeText q | NONE => "?", "derived")]
+          A.DInstance (_, _, A.Name (_, cls), ts, _) => [line (cls, String.concatWith " " (heads ts), "written")]
+        | A.DData (_, A.Name (_, tq), _, _, ds) => clauses (tq, ds)
+        | A.DNewtype (_, A.Name (_, tq), _, _, ds) => clauses (tq, ds)
+        | A.DDeriving (_, _, A.Name (_, cls), us, t) => [line (cls, String.concatWith " " (heads (us @ [t])), "derived")]
         | _ => []
     in
       List.concat (List.map one decls)

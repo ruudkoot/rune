@@ -2805,11 +2805,12 @@ struct
     {name = name, arity = arity, fields = fields, isInfix = isInfix, fixity = fixity, shapes = shapes}
 
   (* the number of parameters a class's argument takes: 0 for a class of
-     types, 1 for one of type constructors as Functor *)
+     types, 1 for one of type constructors as Functor; of a class of
+     several parameters, its last's, the data type's in a deriving *)
   fun classArity cls =
     case C.findClass (#classes (!genv), cls) of
-      SOME {kinds = [kind], ...} =>
-        let fun go k = case T.kindRepr k of T.KFun (_, r) => 1 + go r | _ => 0 in go kind end
+      SOME {kinds = kinds as _ :: _, ...} =>
+        let fun go k = case T.kindRepr k of T.KFun (_, r) => 1 + go r | _ => 0 in go (List.last kinds) end
     | _ => 0
 
   (* a data type's declaration as deriving reads it: its context, name,
@@ -2915,35 +2916,83 @@ struct
 
   (* the derived instances' records, their contexts empty until the
      fixpoint (deriveContexts) but a deriving declaration's, as written;
-     `written` is that context with the number of its type's variables *)
-  fun derivedRecord {h, cls, tc, vars, written, rest} =
-    let val id = C.instanceId (cls, tc)
+     `written` is that context with the number of its type's variables.
+     `args` is the types the class is given before the data type's and
+     the number of variables they name besides its `vars`
+     (MultiParamTypeClasses, classArgs): with them the head is found by
+     matching, its variables the type's and then theirs *)
+  fun derivedRecord {h, cls, tc, vars, args = (args, extra), written, rest} =
+    let
+      val head = args @ C.simpleHead (tc, vars)
+      val flex = not (null args)
+      val id = if flex then C.flexId (cls, head) else C.instanceId (cls, tc)
+      val all = vars + extra
     in
-      addInstance ({id = id, cls = cls, tycon = tc, vars = vars, head = C.simpleHead (tc, vars),
+      if flex andalso not (null (fundepsOf cls)) then
+        fundepConditions (h, #span rest, cls, NONE, List.tabulate (all, fn i => "a" ^ Int.toString (i + 1)), all, head, [])
+      else ();
+      addInstance ({id = id, cls = cls, tycon = if flex then "" else tc, vars = all, head = head,
                     ctx = case written of SOME (ps, _) => ps | NONE => [], derived = true, home = h,
                     overlap = C.Exclusive}, #span rest);
-      {id = id, cls = cls, vars = vars, fields = #fields rest, dataCtx = #dataCtx rest, span = #span rest, home = h, tycon = tc,
-       constrs = #constrs rest, anyclass = #anyclass rest, needs = #needs rest, standalone = isSome written, via = #via rest}
+      {id = id, cls = cls, vars = all, head = head, fields = #fields rest, dataCtx = #dataCtx rest, span = #span rest, home = h,
+       tycon = tc, constrs = #constrs rest, anyclass = #anyclass rest, needs = #needs rest, standalone = isSome written,
+       via = #via rest}
+    end
+
+  (* the types a deriving clause or declaration gives a class before the
+     data type (MultiParamTypeClasses, `deriving (C u)`), over the
+     instance's variables: of the type's parameters `names`, the `kept`
+     first, which the head keeps, then the others the types name, in
+     order; each kind checked at its parameter of the class. With them
+     the number of those others and every name in order; NONE where the
+     class's parameters are not the types and the data type, or a type
+     names a parameter the class's argument takes, said *)
+  fun classArgs {cn, tyName, names, kept, us} =
+    let
+      val cls = K.keyOf cn
+      val keptNames = List.take (names, kept) handle Subscript => names
+      val dropped = List.drop (names, kept) handle Subscript => []
+      fun member (v, vs) = List.exists (fn w => w = v) vs
+      val named = List.foldl (fn (v, acc) => if member (v, acc) then acc else acc @ [v]) [] (List.concat (List.map K.tyVars us))
+      val extra = List.filter (fn v => not (member (v, keptNames))) named
+      fun refuse msg = (err (nameSpan cn, "`" ^ nameText cn ^ "` cannot be derived for `" ^ tyName ^ "`: " ^ msg ^
+                                          " (MultiParamTypeClasses)"); NONE)
+    in
+      case classKindOf cls of
+        NONE => SOME ([], 0, keptNames)
+      | SOME ks =>
+          if length ks <> length us + 1 then
+            refuse ("it is a class of " ^ Int.toString (length ks) ^ " parameter" ^ (if length ks = 1 then "" else "s") ^
+                    ", and the deriving gives it " ^ Int.toString (length us + 1) ^ ", the types written with it and then `" ^
+                    tyName ^ "`")
+          else
+            case List.find (fn v => member (v, dropped)) extra of
+              SOME v => refuse ("a type it is given names `" ^ v ^ "`, a parameter of `" ^ tyName ^ "` that the class's " ^
+                                "argument takes")
+            | NONE =>
+                let
+                  val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = ref M.empty}
+                  val () = ListPair.app (fn (u, k) => K.checkType kenv (u, k)) (us, ks)
+                  val all = keptNames @ extra
+                in
+                  SOME (List.map (K.convert (#tycons (!genv), varIndex all)) us, length extra, all)
+                end
     end
 
   (* DeriveAnyClass: an instance of the class with no method of its own, at
      the type less the parameters the class's argument takes; its context
      what its superclasses need, found with the others' (deriveContexts) *)
-  fun anyclassInstance {h, tc, tyName, vars, written} cn =
+  fun anyclassInstance {h, tc, tyName, vars, args, written} cn =
     let val cls = K.keyOf cn
     in
       if not (isSome (C.findClass (#classes (!genv), cls))) then
         (err (nameSpan cn, "`" ^ nameText cn ^ "` is no class, and only a class is derived"); NONE)
-      else if (case classKindOf cls of SOME [_] => false | _ => true) then
-        (err (nameSpan cn, "`" ^ nameText cn ^ "` cannot be derived for `" ^ tyName ^ "`: it is a class of more than one " ^
-                           "parameter, where a type derives a class of one (DeriveAnyClass)");
-         NONE)
       else if vars < 0 then
         (err (nameSpan cn, "`" ^ nameText cn ^ "` cannot be derived for `" ^ tyName ^ "`: its argument takes more " ^
                            "parameters than the type has (DeriveAnyClass)");
          NONE)
       else
-        SOME (derivedRecord {h = h, cls = cls, tc = tc, vars = vars, written = written,
+        SOME (derivedRecord {h = h, cls = cls, tc = tc, vars = vars, args = args, written = written,
                              rest = {fields = [], dataCtx = [], span = nameSpan cn, constrs = [], anyclass = true, needs = NONE,
                                      via = NONE}})
     end
@@ -2964,11 +3013,12 @@ struct
       fun record (vars, rest) =
         case written of
           SOME (_, n) =>
-            if n = vars then SOME (derivedRecord {h = h, cls = cls, tc = tc, vars = vars, written = written, rest = rest})
+            if n = vars then SOME (derivedRecord {h = h, cls = cls, tc = tc, vars = vars, args = ([], 0), written = written,
+                                                  rest = rest})
             else (err (nameSpan cn, "`" ^ nameText cn ^ "` is derived at `" ^ nameText c ^ "` applied to " ^ Int.toString n ^
                                     " type variables, where its scheme takes " ^ Int.toString vars ^ " (StandaloneDeriving)");
                   NONE)
-        | NONE => SOME (derivedRecord {h = h, cls = cls, tc = tc, vars = vars, written = written, rest = rest})
+        | NONE => SOME (derivedRecord {h = h, cls = cls, tc = tc, vars = vars, args = ([], 0), written = written, rest = rest})
       (* DeriveFunctor: Functor at the type less its last parameter, fmap
          made by how each field holds that parameter; its context Functor of
          what applies to it, found with the others' *)
@@ -3102,7 +3152,7 @@ struct
      the type's representation. Its context is what the
      representation's instance needs, found with the others'
      (deriveContexts) *)
-  fun newtypeInstance {h, parts = (_, c, vs, cs), written, via} cn =
+  fun newtypeInstance {h, parts = (_, c, vs, cs), written, via, args = (args, extra, argNames)} cn =
     let
       val cls = K.keyOf cn
       val names = typeVarNames vs
@@ -3116,7 +3166,10 @@ struct
         case cs of
           [k] => (case constrParts k of (_, [t], _) => SOME (K.convert (#tycons (!genv), varIndex names) t) | _ => NONE)
         | _ => NONE
-      val arg = T.apply (T.TCon (K.keyOf c), List.tabulate (n, T.TGen))
+      (* the type at the head's variables, then the parameters the class's
+         argument takes, after the variables the class's other types name *)
+      fun taken i = T.TGen (n - m + extra + i)
+      fun arg () = T.apply (T.TCon (K.keyOf c), List.tabulate (n - m, T.TGen) @ List.tabulate (m, taken))
       (* the instance, of the representation r over the head's variables;
          a deriving declaration's type takes the variables the class leaves *)
       fun record (vars, r) =
@@ -3127,14 +3180,12 @@ struct
             else instance (vars, r)
         | NONE => instance (vars, r)
       and instance (vars, r) =
-        SOME (derivedRecord {h = h, cls = cls, tc = K.keyOf c, vars = vars, written = written,
+        SOME (derivedRecord {h = h, cls = cls, tc = K.keyOf c, vars = vars, args = (args, extra), written = written,
                              rest = {fields = [], dataCtx = [], span = nameSpan cn, constrs = [], anyclass = false,
-                                     needs = SOME [{cls = cls, tys = [r]}], via = SOME r}})
+                                     needs = SOME [{cls = cls, tys = args @ [r]}], via = SOME r}})
     in
       if not (isSome (C.findClass (#classes (!genv), cls))) then
         (err (nameSpan cn, "`" ^ nameText cn ^ "` is no class, and only a class is derived"); NONE)
-      else if (case classKindOf cls of SOME [_] => false | _ => true) then
-        refuse "it is a class of more than one parameter, where a type derives a class of one"
       else if m > n then refuse "its argument takes more parameters than the type has"
       else
         case (via, field) of
@@ -3148,13 +3199,13 @@ struct
              | SOME r => record (n - m, r))
         | (SOME t, _) =>
             let
-              val r = K.convert (#tycons (!genv), varIndex (List.take (names, n - m))) t
+              val r = K.convert (#tycons (!genv), varIndex argNames) t
                       handle Fail (_, msg) => raise Fail (nameSpan cn, msg ^ ", where a `via` type names the parameters the " ^
                                                                    "instance's head keeps (DerivingVia)")
               val () = K.checkType {env = #tycons (!genv), classKind = classKindOf, vars = ref M.empty}
-                                   (t, case classKindOf cls of SOME [k] => k | _ => T.KStar)
+                                   (t, case classKindOf cls of SOME (ks as _ :: _) => List.last ks | _ => T.KStar)
             in
-              if sameRepresentation (arg, T.apply (r, List.tabulate (m, fn i => T.TGen (n - m + i)))) then record (n - m, r)
+              if sameRepresentation (arg (), T.apply (r, List.tabulate (m, taken))) then record (n - m, r)
               else refuse ("the `via` type `" ^ T.show r ^ "` does not have the representation of `" ^
                            T.show (T.apply (T.TCon (K.keyOf c), List.tabulate (n - m, T.TGen))) ^ "`")
             end
@@ -3165,14 +3216,19 @@ struct
      data type of the unit's for the scheme, any type for anyclass *)
   fun derivedInstances declOf (h, A.D ({span, ...}, x)) =
     case x of
-      A.DDeriving (strategy, cx, cn, t) =>
+      A.DDeriving (strategy, cx, cn, us, t) =>
         (let
            val cls = K.keyOf cn
            val (tc, names) = valOf (headOfShape ({synonyms = false, flexible = false}, span, t))
-           val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = ref M.empty}
-           val () = (K.checkContext kenv cx; case classKindOf cls of SOME [k] => K.checkType kenv (t, k) | _ => ())
-           val written = SOME (K.contextPreds (#tycons (!genv), varIndex names) cx, length names)
            val tyName = T.nameOfKey tc
+         in
+           case classArgs {cn = cn, tyName = tyName, names = names, kept = length names, us = us} of
+             NONE => []
+           | SOME (args, extra, all) =>
+         let
+           val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = ref M.empty}
+           val () = (K.checkContext kenv cx; case classKindOf cls of SOME (ks as _ :: _) => K.checkType kenv (t, List.last ks) | _ => ())
+           val written = SOME (K.contextPreds (#tycons (!genv), varIndex all) cx, length names)
            val isNewtype = case K.find (#tycons (!genv), tc) of SOME {newtype, ...} => newtype | NONE => false
            fun ofUnit (what, f) =
              case declOf tc of
@@ -3185,10 +3241,14 @@ struct
            case howDerived (h, derivable (), strategy, cn, tyName, isNewtype) of
              Refused (m, w) => (err (nameSpan cn, withHint (h, m, w)); [])
            | ByAnyclass => Option.getOpt (Option.map (fn r => [r]) (anyclassInstance {h = h, tc = tc, tyName = tyName,
-                                                                                     vars = length names, written = written} cn), [])
+                                                                                     vars = length names, args = (args, extra),
+                                                                                     written = written} cn), [])
            | ByStock => ofUnit ("by the scheme", fn parts => stockInstance {h = h, parts = parts, written = written} cn)
-           | ByNewtype => ofUnit ("by its newtype", fn parts => newtypeInstance {h = h, parts = parts, written = written, via = NONE} cn)
-           | ByVia t => ofUnit ("via a type", fn parts => newtypeInstance {h = h, parts = parts, written = written, via = SOME t} cn)
+           | ByNewtype => ofUnit ("by its newtype", fn parts => newtypeInstance {h = h, parts = parts, written = written, via = NONE,
+                                                                                 args = (args, extra, all)} cn)
+           | ByVia t => ofUnit ("via a type", fn parts => newtypeInstance {h = h, parts = parts, written = written, via = SOME t,
+                                                                            args = (args, extra, all)} cn)
+         end
          end
          handle Fail e => (err e; []) | HsSource.Error e => (err e; []))
     | _ =>
@@ -3204,14 +3264,24 @@ struct
                 (List.map
                    (fn A.Deriv (_, strategy, _, classes) =>
                       List.mapPartial
-                        (fn cn =>
-                           case howDerived (h, scheme, strategy, cn, nameText c, isNewtype) of
-                             ByStock => stockInstance {h = h, parts = parts, written = NONE} cn
-                           | ByAnyclass => anyclassInstance {h = h, tc = K.keyOf c, tyName = nameText c,
-                                                           vars = length (typeVarNames vs) - classArity (K.keyOf cn), written = NONE} cn
-                           | ByNewtype => newtypeInstance {h = h, parts = parts, written = NONE, via = NONE} cn
-                           | ByVia t => newtypeInstance {h = h, parts = parts, written = NONE, via = SOME t} cn
-                           | Refused (m, w) => (err (nameSpan cn, withHint (h, m, w)); NONE))
+                        (fn (cn, us) =>
+                           let
+                             val names = typeVarNames vs
+                             val kept = length names - classArity (K.keyOf cn)
+                           in
+                             case classArgs {cn = cn, tyName = nameText c, names = names, kept = kept, us = us} of
+                               NONE => NONE
+                             | SOME (args, extra, all) =>
+                                 case howDerived (h, scheme, strategy, cn, nameText c, isNewtype) of
+                                   ByStock => stockInstance {h = h, parts = parts, written = NONE} cn
+                                 | ByAnyclass => anyclassInstance {h = h, tc = K.keyOf c, tyName = nameText c, vars = kept,
+                                                                   args = (args, extra), written = NONE} cn
+                                 | ByNewtype => newtypeInstance {h = h, parts = parts, written = NONE, via = NONE,
+                                                                 args = (args, extra, all)} cn
+                                 | ByVia t => newtypeInstance {h = h, parts = parts, written = NONE, via = SOME t,
+                                                               args = (args, extra, all)} cn
+                                 | Refused (m, w) => (err (nameSpan cn, withHint (h, m, w)); NONE)
+                           end)
                         classes)
                    ds)
             end
@@ -3232,6 +3302,16 @@ struct
                  if vars = length args then List.concat (List.map (fn q => reduce h (T.mapPred (fn t => T.substGen (args, t)) q)) ctx)
                  else raise NoInstance p
              | NONE => raise NoInstance p)
+        | spines as _ :: _ :: _ =>
+            (* a class of several parameters (MultiParamTypeClasses): kept
+               where each type is a variable, else by the one instance in
+               scope whose head matches *)
+            if List.all (fn (T.TGen _, []) => true | _ => false) spines then [p]
+            else
+              (case List.mapPartial (fn i => if inScope (h, i) then Option.map (fn ts => (i, ts)) (matches (i, tys)) else NONE)
+                                    (C.ofClass (#classes (!genv), cls)) of
+                 [({ctx, ...}, ts)] => List.concat (List.map (fn q => reduce h (T.mapPred (fn t => T.substGen (ts, t)) q)) ctx)
+               | _ => raise NoInstance p)
         | _ => raise NoInstance p
       fun simplify ps =
         let
@@ -3247,7 +3327,7 @@ struct
             let
               val changed =
                 List.foldl
-                  (fn ({id, cls, vars, fields, span, dataCtx, home = h, anyclass, tycon, needs, standalone, via, ...}, changed) =>
+                  (fn ({id, cls, fields, span, dataCtx, home = h, anyclass, head, needs, standalone, via, ...}, changed) =>
                      (* a deriving declaration's context is as written *)
                      if standalone orelse List.exists (fn f => f = id) (!failed) then changed
                      else
@@ -3256,10 +3336,9 @@ struct
                             instance's head, as GHC infers it where no method has a
                             default signature of its own *)
                          val supers = case C.findClass (#classes (!genv), cls) of SOME {supers, ...} => supers | NONE => []
-                         val headTy = T.apply (T.TCon tycon, List.tabulate (vars, fn i => T.TGen i))
                          (* and, where a method's default has a context of its
                                 own (DefaultSignatures), that context's predicates
-                                at the type alone, as GHC infers it *)
+                                at the head's types alone, as GHC infers it *)
                          val defaultCtx =
                            case C.findClass (#classes (!genv), cls) of
                              SOME {methods, ...} =>
@@ -3267,7 +3346,8 @@ struct
                                  (List.map (fn m => case M.find (#methods (!genv), m ^ " default") of
                                                       SOME {scheme = {ctx, ...}, ...} =>
                                                         List.filter (fn {tys, ...} =>
-                                                                       List.all (fn t => List.all (fn T.TGen i => i = 0 | _ => true)
+                                                                       List.all (fn t => List.all (fn T.TGen i => i < length head
+                                                                                                    | _ => true)
                                                                                                   (gensOf t)) tys)
                                                           ctx
                                                     | NONE => [])
@@ -3275,7 +3355,7 @@ struct
                            | NONE => []
                          val wanted = case needs of
                                         SOME ps => ps
-                                      | NONE => if anyclass then List.map (T.mapPred (fn t => T.substGen ([headTy], t)))
+                                      | NONE => if anyclass then List.map (T.mapPred (fn t => T.substGen (head, t)))
                                                                           (supers @ defaultCtx)
                                                 else List.map (fn f => {cls = cls, tys = [f]}) fields
                          val ctx = simplify (dataCtx @ List.concat (List.map (reduce h) wanted))
@@ -3360,7 +3440,10 @@ struct
       val reused =
         Option.map (fn r => let val c = ref Pending
                                 val t = T.substGen (rigids, r)
-                            in wanted := {pred = {cls = #cls i, tys = [t]}, cell = c, span = span, home = #home i,
+                                (* the class's types before the data type's
+                                   (MultiParamTypeClasses), as the head has them *)
+                                val others = List.take (head, length head - 1)
+                            in wanted := {pred = {cls = #cls i, tys = others @ [t]}, cell = c, span = span, home = #home i,
                                           origin = "the instance's representation", binding = ""} :: !wanted;
                                (t, c)
                             end)
@@ -3633,7 +3716,7 @@ struct
          HsDerive (D33's C) and checked as a user's (M14) *)
       val generated =
         List.mapPartial
-          (fn {id, cls, vars, span, home = h, tycon, constrs, anyclass, via, ...} =>
+          (fn {id, cls, vars, span, home = h, constrs, anyclass, via, ...} =>
              if List.exists (fn f => f = id) underived then NONE      (* an instance that cannot be derived, said *)
              else
              case C.instanceById (#classes (!genv), id) of
@@ -3647,11 +3730,14 @@ struct
                    if isSome via then SOME (h, id, [])
                    else
                    case (if anyclass then SOME [] else HsDerive.methods {cls = cls, constrs = constrs, entity = !preludeKey, file = file}) of
-                     SOME ds => (home := h;
-                                 checkMethods (h, span, cls, [T.apply (T.TCon tycon, rigids)], params, ds);
-                                 if anyclass then defaultEvidence (h, span, cls, [T.apply (T.TCon tycon, rigids)], params, ds)
-                                 else ();
-                                 SOME (h, id, ds))
+                     SOME ds =>
+                       let val headTys = List.map (fn t => T.substGen (rigids, t)) (#head i)
+                       in
+                         home := h;
+                         checkMethods (h, span, cls, headTys, params, ds);
+                         if anyclass then defaultEvidence (h, span, cls, headTys, params, ds) else ();
+                         SOME (h, id, ds)
+                       end
                    | NONE => NONE
                  end
              | NONE => NONE)

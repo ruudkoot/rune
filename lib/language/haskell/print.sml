@@ -340,8 +340,11 @@ struct
                 node a (fn () =>
                   (kw "deriving";
                    (case st of SOME (A.Via _) => () | _ => strategy st);
-                   if paren then (tk ("(", Open); commas plain cs; tk (")", Close)) else commas plain cs;
+                   if paren then (tk ("(", Open); commas derived cs; tk (")", Close)) else commas derived cs;
                    (case st of SOME (A.Via _) => strategy st | _ => ())))) ds
+
+  (* a clause's class, with the types it is given before the data type *)
+  and derived (c, us) = (plain c; List.app ty us)
 
   and simple (c, vs) = (plain c; List.app plain vs)
 
@@ -380,7 +383,7 @@ struct
             | SOME A.Incoherent => kw "{-# INCOHERENT #-}"
             | NONE => ());
            context cx; plain c; List.app ty ts; body "instance" b)
-      | A.DDeriving (st, cx, c, t) => (kw "deriving"; strategy st; kw "instance"; context cx; plain c; ty t)
+      | A.DDeriving (st, cx, c, us, t) => (kw "deriving"; strategy st; kw "instance"; context cx; plain c; List.app ty us; ty t)
       | A.DDefault ts => (kw "default"; tk ("(", Open); commas ty ts; tk (")", Close)))
 
   (* ---- modules ---- *)

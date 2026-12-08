@@ -149,14 +149,18 @@ struct
   and viaType (SOME (A.Via t)) = ty t
     | viaType _ = ()
 
+  (* a clause's classes by name; the types a class is given before the
+     data type (MultiParamTypeClasses), and a via strategy's, its children *)
   and deriving ds =
     List.app (fn A.Deriv (a, st, paren, cs) =>
                 let
-                  val text = "Deriv" ^ strategyText st ^ (if paren then " (" else " ") ^ String.concatWith " " (List.map nameText cs)
-                             ^ (if paren then ")" else "")
+                  val text = "Deriv" ^ strategyText st ^ (if paren then " (" else " ") ^
+                             String.concatWith " " (List.map (nameText o #1) cs) ^ (if paren then ")" else "")
+                  val args = List.concat (List.map #2 cs)
                 in
-                  case st of
-                    SOME (A.Via t) => line (a, text, fn () => ty t)
+                  case (st, args) of
+                    (SOME (A.Via _), _) => line (a, text, fn () => (List.app ty args; viaType st))
+                  | (_, _ :: _) => line (a, text, fn () => List.app ty args)
                   | _ => leafLine (a, text)
                 end) ds
 
@@ -185,7 +189,8 @@ struct
         line (a, "DInstance " ^ (case ov of SOME x => overlapText x ^ " " | NONE => "") ^ nameText c,
               fn () => (context cx; List.app ty ts; opt ("where", fn ds => List.app decl ds, b)))
     | A.DDefault ts => line (a, "DDefault", fn () => List.app ty ts)
-    | A.DDeriving (st, cx, c, t) => line (a, "DDeriving" ^ strategyText st ^ " " ^ nameText c, fn () => (viaType st; context cx; ty t))
+    | A.DDeriving (st, cx, c, us, t) =>
+        line (a, "DDeriving" ^ strategyText st ^ " " ^ nameText c, fn () => (viaType st; context cx; List.app ty us; ty t))
 
   fun entity (A.Ent (a, x)) =
     case x of

@@ -1133,13 +1133,25 @@ struct
                       let
                         val (class, tc) = E.ofInstanceId inst
                         val span = case decls of A.D ({span, ...}, _) :: _ => span | [] => HsSource.noSpan
+                        (* of a class of several parameters, found by its head,
+                           `CLS@{HEAD}` (MultiParamTypeClasses) *)
+                        val flex = case CharVector.findi (fn (_, ch) => ch = #"@") inst of
+                                     SOME (k, _) => if k + 1 < size inst andalso String.sub (inst, k + 1) = #"{"
+                                                    then SOME (String.extract (inst, k + 1, NONE)) else NONE
+                                   | NONE => NONE
                       in
-                        case (case M.find (!C.heads, C.headKey (class, tc)) of
-                                SOME (i as {derived = true, ...}) => SOME i
-                              | _ => NONE) of
+                        case (case flex of
+                                SOME key => List.find (fn i as {derived, head, ...} : C.inst =>
+                                                         derived andalso not (C.simpleInst i) andalso E.flexKey head = key)
+                                              (C.instsOf class)
+                              | NONE =>
+                                  case M.find (!C.heads, C.headKey (class, tc)) of
+                                    SOME (i as {derived = true, ...}) => SOME i
+                                  | _ => NONE) of
                           SOME {head = T.IsIn (_, hs), context, arity, ...} =>
                             instanceMethods (module, class, hs, NONE, context, arity, decls)
-                        | NONE => refuse (span, "a derived instance of `" ^ plain class ^ "` at `" ^ plain tc ^
+                        | NONE => refuse (span, "a derived instance of `" ^ plain class ^ "` at `" ^
+                                                (case flex of SOME key => key | NONE => plain tc) ^
                                                 "` is made, which no deriving clause asks for")
                       end
                     else ())
