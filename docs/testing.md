@@ -1503,7 +1503,13 @@ parameters bound at their kinds, KindSignatures), its refusals and the clause wi
 (`derive.mptc.*`); and DefaultSignatures' (`defaultsignatures.*`) defaults at their own
 contexts, an instance that takes one and DeriveAnyClass's, and their refusals. EmptyDataDeriving's
 (`derive.empty.*`) derive for a data type of no constructor, which EmptyDataDecls reads (the roadmap's M7), and
-refuse it without the name.
+refuse it without the name. Those of M19c's record names (`recordwildcards.*`, `duplicaterecordfields.*`,
+`disambiguaterecordfields.*`, `nofieldselectors.*`, `fieldselectors.*`): `..` in each place a pattern or a
+construction stands, over records of other modules by what is in scope, and its refusals; fields of one name in
+several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
+its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
+Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
+corpus GHC's rn065 and T24381.
 
 ## rhc's Core
 

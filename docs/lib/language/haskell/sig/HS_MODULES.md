@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/modules\_sig.sml](../../../../../lib/language/haskell/modules_sig.sml) |
 
@@ -49,13 +49,18 @@ sig
       <a href="#con-var">Var</a>
     | <a href="#con-con">Con</a>
     | <a href="#con-field">Field</a>
+    | <a href="#con-label">Label</a>
     | <a href="#con-method">Method</a>
     | <a href="#con-tycon">TyCon</a>
     | <a href="#con-synonym">Synonym</a>
     | <a href="#con-class">Class</a>
   type <a href="#type-def">def</a> = {<a href="#fld-def.entity">entity</a> : entity, <a href="#fld-def.sort">sort</a> : sort, <a href="#fld-def.parent">parent</a> : entity option, <a href="#fld-def.arity">arity</a> : int, <a href="#fld-def.span">span</a> : HsSource.span}
-  val <a href="#val-defs">defs</a> : string * HsAst.module -&gt; def list
-  type <a href="#type-unit_">unit_</a> = {<a href="#fld-unit_.id">id</a> : string, <a href="#fld-unit_.name">name</a> : string, <a href="#fld-unit_.ast">ast</a> : HsAst.module, <a href="#fld-unit_.imports">imports</a> : (HsAst.import * string) list}
+  val <a href="#val-defs">defs</a> : string * HsLanguage.t * HsAst.module -&gt; def list
+  val <a href="#val-fieldname">fieldName</a> : string * string -&gt; string
+  val <a href="#val-label">label</a> : string -&gt; string
+  val <a href="#val-recordfields">recordFields</a> : string * HsLanguage.t * HsAst.module -&gt; (string * string list) list
+  type <a href="#type-unit_">unit_</a> = {<a href="#fld-unit_.id">id</a> : string, <a href="#fld-unit_.name">name</a> : string, <a href="#fld-unit_.language">language</a> : HsLanguage.t, <a href="#fld-unit_.ast">ast</a> : HsAst.module,
+                <a href="#fld-unit_.imports">imports</a> : (HsAst.import * string) list}
   type <a href="#type-scope">scope</a> = entity list HsStringMap.map
   val <a href="#val-scopekey">scopeKey</a> : space * string * string -&gt; string
   val <a href="#val-lookup">lookup</a> : scope * space * string * string -&gt; entity list
@@ -122,6 +127,7 @@ datatype sort =
     Var
   | Con
   | Field
+  | Label
   | Method
   | TyCon
   | Synonym
@@ -135,6 +141,7 @@ What a top-level definition is.
 | <a name="con-var"></a>`Var` |  | a variable |
 | <a name="con-con"></a>`Con` |  | a data constructor |
 | <a name="con-field"></a>`Field` |  | a field of a record |
+| <a name="con-label"></a>`Label` |  | a field of a record without its selector, which names no value but in a record (NoFieldSelectors) |
 | <a name="con-method"></a>`Method` |  | a class's method |
 | <a name="con-tycon"></a>`TyCon` |  | a type constructor of `data` or `newtype` |
 | <a name="con-synonym"></a>`Synonym` |  | a type synonym |
@@ -162,20 +169,58 @@ or a method, and the number of arguments a constructor takes.
 ### <a name="val-defs"></a>`defs`
 
 ```sml
-val defs : string * HsAst.module -> def list
+val defs : string * HsLanguage.t * HsAst.module -> def list
 ```
 
-`defs (id, m)` is what the module `m` of identity `id` defines at its
-top level, each once, in the order of the source.
+`defs (id, language, m)` is what the module `m` of identity `id`,
+read under `language`, defines at its top level, each once, in the
+order of the source.
+
+A field's entity has the field's name, unless a field of another type
+of the module has it too, under DuplicateRecordFields, or another
+value of the module, under NoFieldSelectors: then [`fieldName`](#val-fieldname) of the
+name and its type's.
+
+### <a name="val-fieldname"></a>`fieldName`
+
+```sml
+val fieldName : string * string -> string
+```
+
+`fieldName (label, tycon)` is the name of the entity of the field
+`label` of the type `tycon` where its own is another's: no name of the
+source has it.
+
+### <a name="val-label"></a>`label`
+
+```sml
+val label : string -> string
+```
+
+`label name` is the name of an entity as the source writes it: a
+field's own, where it is [`fieldName`](#val-fieldname)'s; any other name itself.
+
+### <a name="val-recordfields"></a>`recordFields`
+
+```sml
+val recordFields : string * HsLanguage.t * HsAst.module -> (string * string list) list
+```
+
+`recordFields (id, language, m)` is the fields of each constructor
+of `m` declared with fields, `C {...}`, by its key.
+
+Each constructor's fields are in order, each named as [`defs`](#val-defs) names
+it; `m` is the module of identity `id`.
 
 ### <a name="type-unit_"></a>`unit_`
 
 ```sml
-type unit_ = {id : string, name : string, ast : HsAst.module, imports : (HsAst.import * string) list}
+type unit_ = {id : string, name : string, language : HsLanguage.t, ast : HsAst.module,
+              imports : (HsAst.import * string) list}
 ```
 
-A module as resolution reads it: its identity, its name, its tree,
-and its imports.
+A module as resolution reads it: its identity, its name, its
+language, its tree, and its imports.
 
 Each import has the identity of the module it names, the implicit
 import of the Prelude among them where the module has one.
@@ -184,6 +229,7 @@ import of the Prelude among them where the module has one.
 | --- | --- | --- |
 | <a name="fld-unit_.id"></a>`id` | `string` |  |
 | <a name="fld-unit_.name"></a>`name` | `string` |  |
+| <a name="fld-unit_.language"></a>`language` | `HsLanguage.t` |  |
 | <a name="fld-unit_.ast"></a>`ast` | `HsAst.module` |  |
 | <a name="fld-unit_.imports"></a>`imports` | `(HsAst.import * string) list` |  |
 
