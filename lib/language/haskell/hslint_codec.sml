@@ -240,7 +240,7 @@ struct
         else ([rty r], [])
       val cx = rlist rpred r val n = rnat r val m = rstring r
       val ks = case (ks, hs) of ([], [h]) => kindsOf (h, n) | _ => ks
-    in {class = c, heads = hs, kinds = ks, context = cx, arity = n, decls = [], module = m, span = rspan r} end
+    in {class = c, heads = hs, kinds = ks, context = cx, arity = n, decls = [], module = m, span = rspan r, names = []} end
   fun rclassDecl r : E.classDecl = let val c = rid r in {class = c, decls = [], module = rstring r} end
   fun rcls r : C.class =
     let val i = rid r val k = rkind r val ss = rlist rid r

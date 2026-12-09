@@ -23,6 +23,7 @@ struct
      components already, which the selectors take apart with no match *)
   fun plainTuple (A.P (_, A.PTuple ps)) = List.all (fn A.P (_, A.PVar _) => true | _ => false) ps
     | plainTuple (A.P (_, A.PParen p)) = plainTuple p
+    | plainTuple (A.P (_, A.PSig (p, _))) = plainTuple p
     | plainTuple _ = false
 
   (* the selector of the i-th of the variables `vs` (Core names and types)
@@ -76,6 +77,7 @@ struct
     | A.PTuple ps => List.concat (List.map variables ps)
     | A.PList ps => List.concat (List.map variables ps)
     | A.PParen p => variables p
+    | A.PSig (p, _) => variables p
     | A.PAs (v, p) => v :: variables p
     | A.PLazy p => variables p
     | A.PNPlusK (v, _) => [v]
@@ -89,6 +91,7 @@ struct
     | A.PWild => true
     | A.PLazy _ => true
     | A.PParen p => lazy p
+    | A.PSig (p, _) => lazy p
     | A.PAs (_, p) => lazy p
     | _ => false
 
@@ -115,6 +118,7 @@ struct
           A.PVar _ => SOME true
         | A.PWild => SOME false
         | A.PParen p => leaf p
+        | A.PSig (p, _) => leaf p
         | A.PLazy p => leaf p
         | _ => NONE
       (* the index of the one variable of ps, every other `_` *)
@@ -131,6 +135,7 @@ struct
     in
       case x of
         A.PParen p => oneField p
+      | A.PSig (p, _) => oneField p
       | A.PTuple ps => Option.map (fn i => (HsTypes.tupleCon (length ps), i)) (at ps)
       | A.PCon (c, ps) => constructor (c, ps)
       | A.PSeq [A.PA l, A.PO (A.ConOp c), A.PA r] => constructor (c, [l, r])
@@ -162,6 +167,7 @@ struct
       A.PVar v => success (V.bind (env, nameText v, a, t))
     | A.PWild => success env
     | A.PParen q => pattern (env, occ, q, success, failure)
+    | A.PSig (q, _) => pattern (env, occ, q, success, failure)
     | A.PAs (v, q) => pattern (V.bind (env, nameText v, a, t), occ, q, success, failure)
     | A.PLazy q =>
         if lazy q then pattern (env, occ, q, success, failure)
@@ -435,6 +441,7 @@ struct
       A.PVar _ => true
     | A.PWild => true
     | A.PParen p => treeable p
+    | A.PSig (p, _) => treeable p
     | A.PAs (_, p) => treeable p
     | A.PTuple ps => List.all treeable ps
     | A.PList ps => List.all treeable ps
@@ -489,6 +496,7 @@ struct
       fun headCon (A.P (_, x)) =
         case x of
           A.PParen q => headCon q
+        | A.PSig (q, _) => headCon q
         | A.PAs (_, q) => headCon q
         | A.PTuple ps => headCon (conPat (builtinName (HsTypes.tupleCon (length ps)), ps))
         | A.PList ps => headCon (listPat ps)
@@ -618,6 +626,7 @@ struct
                   A.PVar v => work (know, more, tests, (nameText v, (a, t)) :: bound, i, rest)
                 | A.PWild => work (know, more, tests, bound, i, rest)
                 | A.PParen q => work (know, ((a, t), q) :: more, tests, bound, i, rest)
+                | A.PSig (q, _) => work (know, ((a, t), q) :: more, tests, bound, i, rest)
                 | A.PAs (v, q) => work (know, ((a, t), q) :: more, tests, (nameText v, (a, t)) :: bound, i, rest)
                 | A.PTuple ps =>
                     work (know, ((a, t), conPat (builtinName (HsTypes.tupleCon (length ps)), ps)) :: more, tests, bound, i, rest)

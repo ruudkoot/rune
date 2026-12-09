@@ -703,7 +703,7 @@
    ]
   },
   "HS_AST": {
-   "doc": "The abstract syntax of Haskell 98, the Report's chapter 10, before\nnames and fixity are resolved (the haskell98 roadmap's D28).\n\nIt keeps what the source says: a span on every node, parentheses as\nnodes, operators in flat sequences with negation as an item (fixity is\nresolved after names, D29), literals and contexts as written. Every\nnode also has an annotation that holds its own tokens, those of the\nsource that are not in a node below it, each with the trivia before\nit: comments, pragmas, white space, and the braces and semicolons of\nlayout, written or not. From the annotations `HsPrint.exact` prints a\nmodule as its file, byte for byte. A node that a tool makes has\n`noAnn`, and is printed as `HsPrint.explicit` prints it.\n\nPatterns are read relaxed and checked after, so a sequence of patterns\nwith operators, `PSeq`, holds constructor operators only, and `PJux`\nnever leaves the parser but as the patterns of a `\\cases` alternative.\nThe forms of the extensions a module asks for (the haskell2010\nroadmap's M19) are nodes of their own, which the renamer rewrites to\nthe Report's forms (HsRename): no stage after it sees them.\n\n",
+   "doc": "The abstract syntax of Haskell 98, the Report's chapter 10, before\nnames and fixity are resolved (the haskell98 roadmap's D28).\n\nIt keeps what the source says: a span on every node, parentheses as\nnodes, operators in flat sequences with negation as an item (fixity is\nresolved after names, D29), literals and contexts as written. Every\nnode also has an annotation that holds its own tokens, those of the\nsource that are not in a node below it, each with the trivia before\nit: comments, pragmas, white space, and the braces and semicolons of\nlayout, written or not. From the annotations `HsPrint.exact` prints a\nmodule as its file, byte for byte. A node that a tool makes has\n`noAnn`, and is printed as `HsPrint.explicit` prints it.\n\nPatterns are read relaxed and checked after, so a sequence of patterns\nwith operators, `PSeq`, holds constructor operators only, and `PJux`\nnever leaves the parser but as the patterns of a `\\cases` alternative.\nThe forms of the extensions a module asks for (the haskell2010\nroadmap's M19) are nodes of their own, which the renamer rewrites to\nthe Report's forms (HsRename): no stage after it sees them. Those\nthat carry a type for the checker (M24's `forall`, a pattern's\nsignature, a type argument) stay, and every stage reads them.\n\n",
    "page": "sig/HS_AST.md",
    "members": [
     {
@@ -772,7 +772,7 @@
     {
      "kind": "datatype",
      "name": "ty_",
-     "spec": "datatype ty_ =\n    TVar of name\n  | TCon of name\n  | TApp of ty * ty\n  | TFun of ty * ty\n  | TList of ty\n  | TTuple of ty list\n  | TParen of ty",
+     "spec": "datatype ty_ =\n    TVar of name\n  | TCon of name\n  | TApp of ty * ty\n  | TFun of ty * ty\n  | TList of ty\n  | TTuple of ty list\n  | TParen of ty\n  | TForall of name list * ty option * ty",
      "doc": "The forms of a type.\n\n",
      "page": "sig/HS_AST.md#type-ty_"
     },
@@ -807,7 +807,7 @@
     {
      "kind": "datatype",
      "name": "pat_",
-     "spec": "datatype pat_ =\n    PVar of name\n  | PWild\n  | PLit of lit\n  | PNegLit of lit\n  | PCon of name * pat list\n  | PRec of name * (name * pat) list\n  | PTuple of pat list\n  | PList of pat list\n  | PParen of pat\n  | PAs of name * pat\n  | PLazy of pat\n  | PNPlusK of name * lit\n  | PSeq of patitem list\n  | PJux of pat list\n  | PPun",
+     "spec": "datatype pat_ =\n    PVar of name\n  | PWild\n  | PLit of lit\n  | PNegLit of lit\n  | PCon of name * pat list\n  | PRec of name * (name * pat) list\n  | PTuple of pat list\n  | PList of pat list\n  | PParen of pat\n  | PAs of name * pat\n  | PLazy of pat\n  | PNPlusK of name * lit\n  | PSeq of patitem list\n  | PJux of pat list\n  | PPun\n  | PSig of pat * ty",
      "doc": "The forms of a pattern.\n\n",
      "page": "sig/HS_AST.md#type-pat_"
     },
@@ -828,7 +828,7 @@
     {
      "kind": "datatype",
      "name": "exp_",
-     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty\n  | ELamCase of alt list\n  | ELamCases of alt list\n  | ETupleSec of exp option list\n  | EParComp of exp * stmt list list\n  | EPostfixSec of exp * qop\n  | EPun",
+     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty\n  | ELamCase of alt list\n  | ELamCases of alt list\n  | ETupleSec of exp option list\n  | EParComp of exp * stmt list list\n  | EPostfixSec of exp * qop\n  | EPun\n  | ETyApp of exp * ty option",
      "doc": "The forms of an expression.\n\n",
      "page": "sig/HS_AST.md#type-exp_"
     },
@@ -2668,8 +2668,8 @@
     {
      "kind": "type",
      "name": "part",
-     "spec": "type part = {values : (string * HsTypes.scheme) list, tycons : HsKinds.tycon list, classes : HsClasses.class list,\n             instances : HsClasses.instance list,\n             cons : (string * {tycon : string, arity : int, fields : string list, strict : bool list}) list,\n             fields : (string * {tycon : string, ty : HsTypes.ty, cons : (string * int) list}) list,\n             methods : (string * {cls : string, scheme : HsTypes.scheme}) list}",
-     "doc": "What the environment holds of one module's entities, by key.\n\nThat is its values' types (its constructors', fields' and methods'\namong them), its type constructors and synonyms, its classes, the\ninstances it declares or derives, and what the checker keeps of its\nconstructors, fields and methods. A unit's interface holds its\nmodules' parts (HsModIface, the haskell98 roadmap's M21).\n\n",
+     "spec": "type part = {values : (string * HsTypes.scheme) list, tycons : HsKinds.tycon list, classes : HsClasses.class list,\n             instances : HsClasses.instance list,\n             cons : (string * {tycon : string, arity : int, fields : string list, strict : bool list}) list,\n             fields : (string * {tycon : string, ty : HsTypes.ty, cons : (string * int) list}) list,\n             methods : (string * {cls : string, scheme : HsTypes.scheme}) list, specified : string list}",
+     "doc": "What the environment holds of one module's entities, by key.\n\nThat is its values' types (its constructors', fields' and methods'\namong them), its type constructors and synonyms, its classes, the\ninstances it declares or derives, and what the checker keeps of its\nconstructors, fields and methods. A unit's interface holds its\nmodules' parts (HsModIface, the haskell98 roadmap's M21). `specified`\nare the keys of its values whose variables a type argument names, in\ntheir scheme's order (the haskell2010 roadmap's M24).\n\n",
      "page": "sig/HS_INFER.md#type-part"
     },
     {
@@ -2806,8 +2806,8 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
-     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in\nboth, so that only their `No` forms change a module; the setting of a\ncycle, its one `default`, is rhc's own option, set from the command\nline alone (the roadmap's D8), and a cycle's modules agree on it. The\nextensions (the roadmap's M19, M21, M22 and M23) are off unless a\nmodule asks for them; turning on MultiParamTypeClasses turns on\nConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses\nand so ConstrainedClassMethods, and FlexibleInstances\nTypeSynonymInstances, as GHC's implications do.\n\n",
+     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExplicitForAll\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in\nboth, so that only their `No` forms change a module; the setting of a\ncycle, its one `default`, is rhc's own option, set from the command\nline alone (the roadmap's D8), and a cycle's modules agree on it. The\nextensions (the roadmap's M19, M21, M22, M23 and M24) are off unless a\nmodule asks for them; turning on MultiParamTypeClasses turns on\nConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses\nand so ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,\nand ScopedTypeVariables ExplicitForAll, as GHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {
@@ -3046,6 +3046,13 @@
      "spec": "val lastStop : unit -> int",
      "doc": "`lastStop ()` is where the last written token that `advance` passed\nends: 0 before the first.\n\n",
      "page": "sig/HS_LAYOUT.md#val-laststop"
+    },
+    {
+     "kind": "val",
+     "name": "nextTight",
+     "spec": "val nextTight : unit -> bool",
+     "doc": "`nextTight ()` is whether the next written token begins where the\ncurrent one ends (TypeApplications' `@t`).\n\nNo space and no comment stands between them.\n\n",
+     "page": "sig/HS_LAYOUT.md#val-nexttight"
     },
     {
      "kind": "val",

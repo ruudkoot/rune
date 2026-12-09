@@ -103,12 +103,14 @@ sig
      among them), its type constructors and synonyms, its classes, the
      instances it declares or derives, and what the checker keeps of its
      constructors, fields and methods. A unit's interface holds its
-     modules' parts (HsModIface, the haskell98 roadmap's M21). *)
+     modules' parts (HsModIface, the haskell98 roadmap's M21). `specified`
+     are the keys of its values whose variables a type argument names, in
+     their scheme's order (the haskell2010 roadmap's M24). *)
   type part = {values : (string * HsTypes.scheme) list, tycons : HsKinds.tycon list, classes : HsClasses.class list,
                instances : HsClasses.instance list,
                cons : (string * {tycon : string, arity : int, fields : string list, strict : bool list}) list,
                fields : (string * {tycon : string, ty : HsTypes.ty, cons : (string * int) list}) list,
-               methods : (string * {cls : string, scheme : HsTypes.scheme}) list}
+               methods : (string * {cls : string, scheme : HsTypes.scheme}) list, specified : string list}
 
   (* `part (env, id)` is what `env` holds of the entities of the module
      `id`, and of the instances it declares.

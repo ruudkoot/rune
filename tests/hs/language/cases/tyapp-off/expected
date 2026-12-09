@@ -1,0 +1,2 @@
+Main.hs:6:20: error: expected `)` to close an expression in parentheses, found `@`
+status 1
