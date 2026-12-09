@@ -1,2 +1,3 @@
 Main.hs:7:3: error: the type of the method `empty` does not mention the class's variable `a`, so a use of it does not say its instance: an ambiguous type (MultiParamTypeClasses, without functional dependencies)
+hint: `AllowAmbiguousTypes` would allow it: {-# LANGUAGE AllowAmbiguousTypes #-} or -XAllowAmbiguousTypes
 status 1

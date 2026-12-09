@@ -1185,9 +1185,11 @@ struct
             [] => ()
           | v :: _ =>
               raise Fail (case ctx of SOME (A.T ({span, ...}, _)) => span | NONE => HsSource.noSpan,
-                          "the signature's context names `" ^ v ^ "`, which its type does not" ^
-                          (if !dependent then ", nor do the context's functional dependencies determine it from the type's"
-                           else "") ^ ": an ambiguous type (4.3.4)")
+                          hinted (!home,
+                                  "the signature's context names `" ^ v ^ "`, which its type does not" ^
+                                  (if !dependent then ", nor do the context's functional dependencies determine it from the type's"
+                                   else "") ^ ": an ambiguous type (4.3.4)",
+                                  HsLanguage.One "AllowAmbiguousTypes"))
     in
       {scheme = {vars = length all, ctx = preds, ty = K.convert (#tycons (!genv), var) t}, names = all,
        kinds = List.map (fn n => case M.find (!vars, n) of SOME k => T.defaultKind k | NONE => T.KStar) all,
@@ -2845,9 +2847,12 @@ struct
                            | _ => (NONE, mc0, mt0)
                          fun isClassVar m = List.exists (fn v => v = m) vnames
                          val ctxVars = case mc of SOME t => K.tyVars t | NONE => []
+                         (* a variable a `forall` leaves unbound, refused
+                            below, after its binders, so that the rest is
+                            read (M24b) *)
                          val written =
                            case binders of
-                             SOME bs => bs
+                             SOME bs => bs @ List.filter (fn m => not (List.exists (fn b => b = m) bs)) (ctxVars @ K.tyVars mt)
                            | NONE => if ordered h then ctxVars @ K.tyVars mt else K.tyVars mt @ ctxVars
                          val () =
                            case binders of
@@ -2897,14 +2902,16 @@ struct
                              (true, _) => ()
                            | (_, []) => ()
                            | (_, missing) =>
-                               List.app (fn m => err (nameSpan m, "the type of the method `" ^ nameText m ^
-                                                                  "` does not mention the class's variable `" ^
-                                                                  (if n = 1 then vname ^ "` (4.3.1)"
-                                                                   else hd missing ^ "`, so a use of it does not say its " ^
-                                                                        "instance: an ambiguous type (MultiParamTypeClasses" ^
-                                                                        (if null fundeps then ", without functional dependencies)"
-                                                                         else ", nor do the class's functional dependencies " ^
-                                                                              "determine it)"))))
+                               List.app (fn m => err (nameSpan m,
+                                                      hinted (h, "the type of the method `" ^ nameText m ^
+                                                                 "` does not mention the class's variable `" ^
+                                                                 (if n = 1 then vname ^ "` (4.3.1)"
+                                                                  else hd missing ^ "`, so a use of it does not say its " ^
+                                                                       "instance: an ambiguous type (MultiParamTypeClasses" ^
+                                                                       (if null fundeps then ", without functional dependencies)"
+                                                                        else ", nor do the class's functional dependencies " ^
+                                                                             "determine it)")),
+                                                              HsLanguage.One "AllowAmbiguousTypes")))
                                  ms
                          (* ConstrainedClassMethods lifts 4.3.1's rule *)
                          val () =
@@ -2935,23 +2942,94 @@ struct
           val defaultSigs =
             List.concat
               (List.map
-                 (fn A.D ({span = dspan, ...}, A.DDefaultSig (ms, mc, mt)) =>
+                 (fn A.D ({span = dspan, ...}, A.DDefaultSig (ms, mc0, mt0)) =>
                        let
-                         val others = List.filter (fn m => not (List.exists (fn v => v = m) vnames))
-                                        (K.tyVars mt @ (case mc of SOME t => K.tyVars t | NONE => []))
+                         (* M24b: its `forall` binds its own variables, as a
+                            method's does, every one it names but its
+                            class's *)
+                         val (binders, mc, mt) =
+                           case (mc0, mt0) of
+                             (NONE, A.T (_, A.TForall (bs, c, t))) => (SOME (List.map (fn A.Name (_, {name, ...}) => name) bs), c, t)
+                           | _ => (NONE, mc0, mt0)
+                         fun isClassVar m = List.exists (fn v => v = m) vnames
+                         val ctxVars = case mc of SOME t => K.tyVars t | NONE => []
+                         val () =
+                           case binders of
+                             SOME bs =>
+                               (case List.find isClassVar bs of
+                                  SOME v => err (A.spanOfTy mt0, "the `forall` of the default signature of `" ^
+                                                                 nameText (hd ms) ^ "` binds the class's variable `" ^ v ^
+                                                                 "`, which its class binds")
+                                | NONE =>
+                                    case List.find (fn m => not (isClassVar m) andalso not (List.exists (fn b => b = m) bs))
+                                           (K.tyVars mt @ ctxVars) of
+                                      SOME v => err (A.spanOfTy mt0, "the type variable `" ^ v ^ "` is not in scope: a " ^
+                                                                     "signature with `forall` binds every variable it " ^
+                                                                     "names but those in scope (ExplicitForAll)")
+                                    | NONE => ())
+                           | NONE => ()
+                         val others =
+                           List.filter (fn m => not (isClassVar m))
+                             (case binders of
+                                SOME bs => bs @ List.filter (fn m => not (List.exists (fn b => b = m) bs)) (K.tyVars mt @ ctxVars)
+                              | NONE => K.tyVars mt @ ctxVars)
                          val others = List.foldl (fn (n, acc) => if List.exists (fn m => m = n) acc then acc else acc @ [n]) [] others
                          (* M24: in its method's order, which a module that
                             orders them may take from a `forall` or a
-                            context, so that the same type compares equal *)
+                            context, so that the same type compares equal:
+                            each of the method's own variables is the
+                            default's that stands where it does in the two
+                            types (M24b: a default signature may name them
+                            otherwise), else the default's of its name *)
                          val order = case ms of m :: _ => getOpt (M.find (!ownOrder, nameKey m), []) | [] => []
-                         val others = List.filter (fn n => List.exists (fn x => x = n) others) order @
-                                      List.filter (fn n => not (List.exists (fn x => x = n) order)) others
+                         val ownTy = case ms of
+                                       m :: _ => Option.map (fn (_, own : T.scheme) => #ty own)
+                                                   (List.find (fn (k, _) => k = nameKey m) methods)
+                                     | [] => NONE
+                         fun walk (a, b, acc) =
+                           case (T.repr a, T.repr b) of
+                             (T.TGen i, T.TGen j) =>
+                               if i < n orelse j < n then acc
+                               else
+                                 let val d = List.nth (others, j - n)
+                                 in if List.exists (fn (i', d') => i' = i orelse d' = d) acc then acc else acc @ [(i, d)] end
+                           | (T.TAp (f, x), T.TAp (g, y)) => walk (x, y, walk (f, g, acc))
+                           | _ => acc
+                         val walked =
+                           case ownTy of
+                             SOME t => (walk (t, K.convert (#tycons (!genv), varIndex (vnames @ others)) mt, [])
+                                        handle HsSource.Error _ => [] | Fail _ => [])
+                           | NONE => []
+                         val matched = List.map #2 walked
+                         val inOrder =
+                           List.mapPartial
+                             (fn (m, i) =>
+                                case List.find (fn (i', _) => i' = i) walked of
+                                  SOME (_, d) => SOME d
+                                | NONE =>
+                                    if List.exists (fn d => d = m) others andalso not (List.exists (fn d => d = m) matched)
+                                    then SOME m
+                                    else NONE)
+                             (ListPair.zip (order, List.tabulate (length order, fn k => n + k)))
+                         val others = inOrder @ List.filter (fn d => not (List.exists (fn x => x = d) inOrder)) others
                          val names = vnames @ others
                          val vars = ref (ListPair.foldl (fn (v, k, m) => M.insert (m, v, k)) M.empty (vnames, kinds))
                          val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = vars}
                          val () = (K.checkContext kenv mc; K.checkType kenv (mt, T.KStar)) handle HsSource.Error e => err e
                          val dflt = {vars = length names, ctx = K.contextPreds (#tycons (!genv), varIndex names) mc,
                                      ty = K.convert (#tycons (!genv), varIndex names) mt}
+                         (* M24b: under ScopedTypeVariables a `forall`'s
+                            variables stand over the default, in its
+                            scheme's order, as a method's over its *)
+                         val () =
+                           if isSome binders andalso feature (h, HsLanguage.ScopedTypeVariables) then
+                             List.app (fn m => methodScopes := M.insert (!methodScopes, nameKey m ^ " default",
+                                                                          (others, List.map (fn x => case M.find (!vars, x) of
+                                                                                                       SOME k => T.defaultKind k
+                                                                                                     | NONE => T.KStar)
+                                                                                     others)))
+                               ms
+                           else ()
                        in
                          List.mapPartial
                            (fn m =>
@@ -4246,10 +4324,11 @@ struct
                         (* DefaultSignatures: the default at its own signature;
                            M24: under ScopedTypeVariables the method's `forall`
                            over a default of no signature of its own, its
-                           class's variables over either *)
+                           class's variables over either, and M24b: a default
+                           signature's `forall` over its default *)
                         val (own, ownScope) =
                           case M.find (#methods (!genv), nameKey n ^ " default") of
-                            SOME {scheme, ...} => (scheme, NONE)
+                            SOME {scheme, ...} => (scheme, if stv then M.find (!methodScopes, nameKey n ^ " default") else NONE)
                           | NONE => (own, if stv then M.find (!methodScopes, nameKey n) else NONE)
                         val outerLevel = !level
                         val () = level := outerLevel + 1

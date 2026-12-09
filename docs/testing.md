@@ -1788,12 +1788,17 @@ changes only under ScopedTypeVariables; `forall` in a binding's, a local's
 and an expression's signature, and a variable it leaves unbound refused;
 a signature's, a pattern's and a class's variables in scope, over a
 default at a default signature too, whose variables take its method's
-order (`stv-defaultsig`); type arguments in a signature's order, and from another module through the
+order (`stv-defaultsig`), and a default signature's own `forall`'s over
+its default, named otherwise than its method's (`stv-defaultsig-forall`,
+M24b); type arguments in a signature's order, and from another module through the
 store, refused for a value of a module of 98, one without a signature,
 one whose type has no variable and without the name; a method that does
 not mention its class's variable, refused without AllowAmbiguousTypes;
 and an instance's signatures, one more general than the method's type
-refused, and without the name.
+refused, and without the name. M24b adds D11's hint at each name's
+refusal, in a module of 98 (`hint98-forall`, `hint98-patsig`) and of 2010
+(`hint2010-forall`, `hint2010-patbind`, `hint2010-tyapp`,
+`ambiguous-sig-off`, and the `-off` cases above).
 `hs/language/edits/PROGRAM` is E13's edit test:
 eleven programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, a file CPP includes edited (an import
