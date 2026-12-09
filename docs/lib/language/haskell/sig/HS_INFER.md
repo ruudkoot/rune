@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/infer\_sig.sml](../../../../../lib/language/haskell/infer_sig.sml) |
 
@@ -71,6 +71,7 @@ sig
   val <a href="#val-part">part</a> : env * string -&gt; part
   val <a href="#val-extend">extend</a> : env * part -&gt; env
   val <a href="#val-setreaches">setReaches</a> : (string * string -&gt; bool) -&gt; unit
+  val <a href="#val-setinscope">setInScope</a> : (string * string -&gt; bool) -&gt; unit
   val <a href="#val-valuescheme">valueScheme</a> : env * string -&gt; HsTypes.scheme option
   val <a href="#val-classes">classes</a> : env -&gt; HsClasses.env
 end
@@ -272,6 +273,20 @@ val setReaches : (string * string -> bool) -> unit
 `n`, `m` among those it reaches: an instance is in scope in a module
 only where it reaches the instance's (R26). The driver sets it from
 the program's graph; until it does, every instance is in scope
+everywhere.
+
+### <a name="val-setinscope"></a>`setInScope`
+
+```sml
+val setInScope : (string * string -> bool) -> unit
+```
+
+`setInScope f` makes `f (m, k)` the checker's answer to whether the
+entity of the key `k` is in scope in the module `m`, by any name.
+
+A newtype is a marshallable foreign type only where its constructor
+is (8.4.2; the haskell2010 roadmap's D32). The driver sets it from
+the renamer's scopes; until it does, every entity is in scope
 everywhere.
 
 ### <a name="val-valuescheme"></a>`valueScheme`

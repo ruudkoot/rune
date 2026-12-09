@@ -1,0 +1,5 @@
+Main.hs:6:1: error: the entity "stdlib.h abs extra", which is none of 8.5.1's: `static`, a header ending in `.h`, `&` and a C identifier, each optional and in that order, or `dynamic`, or `wrapper`
+Main.hs:7:1: error: the entity "1abs", whose `1abs` is no C identifier (8.5.1)
+Main.hs:9:1: error: the entity "abs stdlib.h", which is none of 8.5.1's: `static`, a header ending in `.h`, `&` and a C identifier, each optional and in that order, or `dynamic`, or `wrapper`
+Main.hs:10:1: error: the entity "ab\233s", which is not ASCII, where a C identifier and a header's name are (8.5.1)
+status 1
