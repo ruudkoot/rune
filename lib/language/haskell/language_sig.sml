@@ -37,15 +37,16 @@ sig
 
      Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
      Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-     TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
-     both, so that only their `No` forms change a module; the setting of a
-     cycle, its one `default`, is rhc's own option, set from the command
-     line alone (the roadmap's D8), and a cycle's modules agree on it. The
-     extensions (the roadmap's M19, M21, M22, M23 and M24) are off unless a
-     module asks for them; turning on MultiParamTypeClasses turns on
-     ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
-     and so ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
-     and ScopedTypeVariables ExplicitForAll, as GHC's implications do. *)
+     TraditionalRecordSyntax, MonomorphismRestriction, and StarIsType, the
+     kind of types as `*`) in both, so that only their `No` forms change a
+     module; the setting of a cycle, its one `default`, is rhc's own option,
+     set from the command line alone (the roadmap's D8), and a cycle's
+     modules agree on it. The extensions (the roadmap's M19, M21, M22, M23,
+     M24 and M27) are off unless a module asks for them; turning on
+     MultiParamTypeClasses turns on ConstrainedClassMethods,
+     FunctionalDependencies MultiParamTypeClasses and so
+     ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances, and
+     ScopedTypeVariables ExplicitForAll, as GHC's implications do. *)
   datatype feature =
       AllowAmbiguousTypes        (* a context on a variable the type lacks, a method's type without its class's (M24) *)
     | BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
