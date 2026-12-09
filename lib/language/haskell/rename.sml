@@ -16,6 +16,12 @@ struct
   val home = ref ""
   val theScope : Mo.scope ref = ref M.empty
   val theDefOf : (string -> Mo.def option) ref = ref (fn _ => NONE)
+  (* the module's language, and the fields of a constructor declared with
+     fields, by its key (RecordWildCards) *)
+  val language = ref (HsLanguage.ofEdition HsLanguage.Haskell98)
+  val theFieldsOf : (string -> string list option) ref = ref (fn _ => NONE)
+
+  fun on f = HsLanguage.has (!language, f)
 
   fun err (span, msg) = errors := (span, msg) :: !errors
 
@@ -53,22 +59,59 @@ struct
 
   type env = string M.map
 
+  fun defOf (e : Mo.entity) = !theDefOf (Mo.key e)
+  fun parentOf e = case defOf e of SOME {parent, ...} => parent | NONE => NONE
+  fun isField e = case defOf e of SOME {sort = Mo.Field, ...} => true | SOME {sort = Mo.Label, ...} => true | _ => false
+  (* a field without its selector (NoFieldSelectors) *)
+  fun isLabel e = case defOf e of SOME {sort = Mo.Label, ...} => true | _ => false
+  fun parentKey e = case parentOf e of SOME p => Mo.key p | NONE => ""
+
+  (* the entities a name of the scope stands for, the read noted (HsUsage) *)
+  fun candidates (space, {qual, name} : A.qname) =
+    (HsUsage.read (HsUsage.Name {within = !home, space = spaceText space, qual = qual, name = name});
+     Mo.lookup (!theScope, space, qual, name))
+
+  (* the entities a name stands for, as an ambiguity names them: by their
+     modules, and two fields of a module by their types *)
+  fun whose (es : Mo.entity list) =
+    List.map (fn e =>
+                case (List.exists (fn e' => Mo.key e' <> Mo.key e andalso #home e' = #home e) es, isField e, parentOf e) of
+                  (true, true, SOME p) => "the field of " ^ Mo.moduleName (#home e) ^ "'s `" ^ #name p ^ "`"
+                | _ => Mo.moduleName (#home e) ^ "'s")
+      es
+
+  (* an ambiguity, with the hint of the extension that would tell it, if
+     any (D11) *)
+  fun ambiguousFor (a : A.ann, q, es, wants) =
+    err (#span a, "`" ^ A.nameText q ^ "` is ambiguous: it is " ^ String.concatWith " and " (whose es) ^
+                  (case wants of SOME w => "\n" ^ HsLanguage.hint (!language, HsLanguage.One w) | NONE => ""))
+  fun ambiguous (a, q, es) = ambiguousFor (a, q, es, NONE)
+
+  (* the one entity of those a name stands for *)
+  fun chosen (space, n as A.Name (a, q as {name, ...}), es) : A.name * Mo.entity option =
+    case es of
+      [e] => (A.Name (a, {qual = #home e, name = #name e}), SOME e)
+    | [] => (err (#span a, what (space, name) ^ " `" ^ A.nameText q ^ "` is not in scope"); (n, NONE))
+    | _ => (ambiguous (a, q, es); (n, NONE))
+
   (* A name in an expression, a pattern's head or a type: a local first,
-     where it is an unqualified variable, then what the module's scope has. *)
+     where it is an unqualified variable, then what the module's scope has,
+     but a field without its selector, which names no value *)
   fun resolve (space, env : env, n as A.Name (a, q as {qual, name})) : A.name * Mo.entity option =
     if qual = "" andalso builtin name then (n, NONE)
     else
       case (if qual = "" andalso space = Mo.Value then M.find (env, name) else NONE) of
         SOME u => (A.Name (a, {qual = "", name = u}), NONE)
       | NONE =>
-          case (HsUsage.read (HsUsage.Name {within = !home, space = spaceText space, qual = qual, name = name});
-                Mo.lookup (!theScope, space, qual, name)) of
-            [e] => (A.Name (a, {qual = #home e, name = #name e}), SOME e)
-          | [] => (err (#span a, what (space, name) ^ " `" ^ A.nameText q ^ "` is not in scope"); (n, NONE))
-          | es =>
-              (err (#span a, "`" ^ A.nameText q ^ "` is ambiguous: it is " ^
-                             String.concatWith " and " (List.map (fn e => Mo.moduleName (#home e) ^ "'s") es));
+          case List.partition isLabel (candidates (space, q)) of
+            (l :: _, []) =>
+              (err (#span a, "`" ^ A.nameText q ^ "` is a field of `" ^ (case parentOf l of SOME p => #name p | NONE => "?") ^
+                             "` without its selector (NoFieldSelectors), which names it in a record's construction, " ^
+                             "pattern or update alone" ^
+                             (if #home l = !home then "\n" ^ HsLanguage.hint (!language, HsLanguage.One "FieldSelectors")
+                              else ""));
                (n, NONE))
+          | (_, es) => chosen (space, n, es)
 
   fun value (env, n) = #1 (resolve (Mo.Value, env, n))
   fun tyName n = #1 (resolve (Mo.Type, M.empty, n))
@@ -117,12 +160,110 @@ struct
      field's being the field's *)
   fun punned (A.Name (a, {name, ...})) = madeName (a, name)
 
+  (* an occurrence of the entity `e` the renamer makes, at a span of its own *)
+  fun madeEntity (a : A.ann, e : Mo.entity) =
+    let val A.Name (a', _) = madeName (a, #name e) in A.Name (a', {qual = #home e, name = #name e}) end
+
+  (* the qualifiers of the module's scope, "" among them *)
+  val theQualifiers : string list option ref = ref NONE
+  fun qualifiers () =
+    case !theQualifiers of
+      SOME qs => qs
+    | NONE =>
+        let
+          fun qualOf k = case CharVector.findi (fn (_, c) => c = #"\t") k of SOME (i, _) => String.substring (k, 1, i - 1)
+                                                                       | NONE => ""
+          val qs = M.foldl (fn (k, _, s) => M.insert (s, qualOf k, ())) (M.insert (M.empty, "", ())) (!theScope)
+          val qs = List.map #1 (M.listItems qs)
+        in
+          theQualifiers := SOME qs; qs
+        end
+
+  (* whether the field `e` is in scope, by its name `l` qualified by any
+     qualifier or none, each read noted *)
+  fun fieldInScope (e : Mo.entity, l) =
+    List.exists (fn q => List.exists (fn x => Mo.key x = Mo.key e) (candidates (Mo.Value, {qual = q, name = l}))) (qualifiers ())
+
+  (* the field `l` of the type `p`, by its name or fieldName's *)
+  fun fieldOfType (p : Mo.entity, l) =
+    List.find (fn e => isField e andalso parentKey e = Mo.key p)
+      [{space = Mo.Value, home = #home p, name = l}, {space = Mo.Value, home = #home p, name = Mo.fieldName (l, #name p)}]
+
+  (* A field of a record's construction or pattern, `C {f = ...}`: under
+     DisambiguateRecordFields, the field of C's type of what `f` stands
+     for, or unqualified, its field of that name, in scope by any name
+     (GHC's lookupRecFieldOcc); else as the Report has it. *)
+  fun conField (con : Mo.entity option, n as A.Name (a, q as {qual, name})) =
+    let
+      val owner = case con of SOME c => parentOf c | NONE => NONE
+      (* the field DisambiguateRecordFields finds *)
+      fun told () =
+        case owner of
+          SOME p =>
+            (case List.filter (fn e => isField e andalso parentKey e = Mo.key p) (candidates (Mo.Value, q)) of
+               [e] => SOME e
+             | _ =>
+                 if qual <> "" then NONE
+                 else
+                   case fieldOfType (p, name) of
+                     SOME e => if fieldInScope (e, name) then SOME e else NONE
+                   | NONE => NONE)
+        | NONE => NONE
+    in
+      case (if on HsLanguage.DisambiguateRecordFields then told () else NONE) of
+        SOME e => A.Name (a, {qual = #home e, name = #name e})
+      | NONE =>
+          case candidates (Mo.Value, q) of
+            es as _ :: _ :: _ =>
+              (* ambiguous: with the hint where DisambiguateRecordFields would tell it *)
+              (ambiguousFor (a, q, es, if not (on HsLanguage.DisambiguateRecordFields) andalso isSome (told ())
+                                       then SOME "DisambiguateRecordFields" else NONE);
+               n)
+          | es => #1 (chosen (Mo.Value, n, es))
+    end
+
+  (* the fields named before a record's `..` *)
+  fun namedBefore fs = List.mapPartial (fn (_, A.P (_, A.PRecWild)) => NONE | (f, _) => SOME (nameOf f)) fs
+
+  (* The fields `C {..}` stands for (RecordWildCards): C's, in order, but
+     those `named` before the `..`, each in scope by its name, qualified or
+     not, with its name; NONE where C has no fields. *)
+  fun wildFields (con : Mo.entity option, named : string list) =
+    case con of
+      NONE => SOME []
+    | SOME c =>
+        case !theFieldsOf (Mo.key c) of
+          NONE => NONE
+        | SOME names =>
+            SOME (List.mapPartial
+                    (fn n =>
+                       let
+                         val e = {space = Mo.Value, home = #home c, name = n}
+                         val l = Mo.label n
+                       in
+                         if List.exists (fn m => m = l) named orelse not (fieldInScope (e, l)) then NONE else SOME (e, l)
+                       end)
+                    names)
+
+  fun noFields (d, c) =
+    err (spanOf d, "`..` in a record of `" ^ textOf c ^ "`, a constructor without fields (RecordWildCards)")
+
+  (* the constructor a pattern's name stands for, found quietly *)
+  fun quietCon (A.Name (_, {qual, name})) =
+    case Mo.lookup (!theScope, Mo.Value, qual, name) of [e] => SOME e | _ => NONE
+
   (* the variables a pattern binds, in order *)
   fun binders (A.P (_, x)) =
     case x of
       A.PVar v => [v]
     | A.PCon (_, ps) => List.concat (List.map binders ps)
-    | A.PRec (_, fs) => List.concat (List.map (fn (f, A.P (_, A.PPun)) => [punned f] | (_, p) => binders p) fs)
+    | A.PRec (c, fs) =>
+        List.concat (List.map (fn (f, A.P (_, A.PPun)) => [punned f]
+                                | (A.Name (a, _), A.P (_, A.PRecWild)) =>
+                                    (case wildFields (quietCon c, namedBefore fs) of
+                                       SOME xs => List.map (fn (_, l) => madeName (a, l)) xs
+                                     | NONE => [])
+                                | (_, p) => binders p) fs)
     | A.PTuple ps => List.concat (List.map binders ps)
     | A.PList ps => List.concat (List.map binders ps)
     | A.PParen p => binders p
@@ -161,8 +302,6 @@ struct
                             Int.toString given)
     | NONE => ()
 
-  fun field (env, n) = value (M.empty, n)
-
   (* `bind` renames a binder *)
   fun pat bind (A.P (a, x)) =
     A.P (a,
@@ -172,9 +311,18 @@ struct
           let val (c', ent) = resolve (Mo.Value, M.empty, c)
           in checkArity (c, ent, length ps); A.PCon (c', List.map (pat bind) ps) end
       | A.PRec (c, fs) =>
-          A.PRec (value (M.empty, c),
-                  List.map (fn (f, A.P (pa, A.PPun)) => (field (M.empty, f), A.P (pa, A.PVar (bind (punned f))))
-                             | (f, p) => (field (M.empty, f), pat bind p)) fs)
+          let
+            val (c', con) = resolve (Mo.Value, M.empty, c)
+            fun one (f, A.P (pa, A.PPun)) = [(conField (con, f), A.P (pa, A.PVar (bind (punned f))))]
+              | one (d as A.Name (da, _), A.P (_, A.PRecWild)) =
+                  (case wildFields (con, namedBefore fs) of
+                     SOME xs => List.map (fn (e, l) => (madeEntity (da, e), A.P ({span = #span da, toks = []},
+                                                                                  A.PVar (bind (madeName (da, l)))))) xs
+                   | NONE => (noFields (d, c); []))
+              | one (f, p) = [(conField (con, f), pat bind p)]
+          in
+            A.PRec (c', List.concat (List.map one fs))
+          end
       | A.PTuple ps => A.PTuple (List.map (pat bind) ps)
       | A.PList ps => A.PList (List.map (pat bind) ps)
       | A.PParen p => A.PParen (pat bind p)
@@ -253,8 +401,23 @@ struct
           in A.EComp (exp env' e, qs') end
       | A.ELeftSec (e, q) => A.ELeftSec (exp env e, qop env q)
       | A.ERightSec (q, e) => A.ERightSec (qop env q, exp env e)
-      | A.ERecCon (c, fs) => A.ERecCon (value (M.empty, c), List.map (fieldValue env) fs)
-      | A.ERecUpd (e, fs) => A.ERecUpd (exp env e, List.map (fieldValue env) fs)
+      | A.ERecCon (c, fs) =>
+          let
+            val (c', con) = resolve (Mo.Value, M.empty, c)
+            val named = List.mapPartial (fn (_, A.E (_, A.ERecWild)) => NONE | (f, _) => SOME (nameOf f)) fs
+            (* `..`: each field whose name a local binds, that local's
+               value (RecordWildCards) *)
+            fun one (d as A.Name (da, _), A.E (_, A.ERecWild)) =
+                  (case wildFields (con, named) of
+                     SOME xs =>
+                       List.mapPartial (fn (e, l) => Option.map (fn u => (madeEntity (da, e), madeE (da, A.EVar (madeName (da, u)))))
+                                                       (M.find (env, l))) xs
+                   | NONE => (noFields (d, c); []))
+              | one (f, e) = [(conField (con, f), fieldExp env (f, e))]
+          in
+            A.ERecCon (c', List.concat (List.map one fs))
+          end
+      | A.ERecUpd (e, fs) => A.ERecUpd (exp env e, updateFields env fs)
       | A.ESig (e, c, t) => A.ESig (exp env e, context c, ty t)
       | A.ETyApp (e, t) => A.ETyApp (exp env e, Option.map ty t)
       (* `\case alts`: `\x -> case x of alts` *)
@@ -335,10 +498,64 @@ struct
           in
             A.EParen (madeE (a, A.EApp (f, exp env e)))
           end
-      | A.EPun => raise Fail "HsRename: a field's pun outside a record")
+      | A.EPun => raise Fail "HsRename: a field's pun outside a record"
+      | A.ERecWild => raise Fail "HsRename: a record's `..` outside a record")
 
-  and fieldValue env (f, A.E (ea, A.EPun)) = (field (env, f), A.E (made ea, A.EVar (value (env, punned f))))
-    | fieldValue env (f, e) = (field (env, f), exp env e)
+  and fieldExp env (f, A.E (ea, A.EPun)) = A.E (made ea, A.EVar (value (env, punned f)))
+    | fieldExp env (_, e) = exp env e
+
+  (* The fields of an update `e {f1 = e1, ...}`, as the Report has them;
+     under DisambiguateRecordFields, each of what it stands for among the
+     fields alone; and under DuplicateRecordFields, a name that stands for
+     several types' fields stands for the one of the type that has a field
+     of each name the update gives, where one type has. *)
+  and updateFields env fs =
+    let
+      (* without DisambiguateRecordFields, as the Report has it, an
+         ambiguity hinted where the fields alone would tell it *)
+      fun plain (n as A.Name (a, q)) =
+        case candidates (Mo.Value, q) of
+          es as _ :: _ :: _ =>
+            (ambiguousFor (a, q, es, case List.filter isField es of
+                                       [_] => SOME "DisambiguateRecordFields"
+                                     | _ => NONE);
+             n)
+        | es => #1 (chosen (Mo.Value, n, es))
+    in
+      if not (on HsLanguage.DisambiguateRecordFields) then List.map (fn (f, e) => (plain f, fieldExp env (f, e))) fs
+      else
+        let
+          val cands = List.map (fn (A.Name (_, q), _) => List.filter isField (candidates (Mo.Value, q))) fs
+          val owners =
+            case cands of
+              [] => []
+            | c :: cs =>
+                List.filter (fn k => List.all (fn c' => List.exists (fn e => parentKey e = k) c') cs)
+                  (List.foldr (fn (e, ks) => if List.exists (fn k => k = parentKey e) ks then ks else parentKey e :: ks) [] c)
+          (* the field of the one type that has a field of each name *)
+          fun byOwner c = case (owners, List.find (fn x => [parentKey x] = owners) c) of ([_], SOME x) => SOME x | _ => NONE
+          fun one ((f as A.Name (a, q), e), c) =
+            (case c of
+               [x] => A.Name (a, {qual = #home x, name = #name x})
+             | [] => plain f
+             | _ =>
+                 if not (on HsLanguage.DuplicateRecordFields) then
+                   (ambiguousFor (a, q, c, if isSome (byOwner c) then SOME "DuplicateRecordFields" else NONE); f)
+                 else
+                   case byOwner c of
+                     SOME x => A.Name (a, {qual = #home x, name = #name x})
+                   | NONE =>
+                       (err (#span a, "the record update is ambiguous: `" ^ A.nameText q ^ "` is a field of " ^
+                                      String.concatWith " and " (List.map (fn x => "`" ^ (case parentOf x of SOME p => #name p
+                                                                                                    | NONE => "?") ^ "`") c) ^
+                                      ", and no one type has a field of each name it gives (DuplicateRecordFields tells " ^
+                                      "an update's type by its fields, rhc not by a type, as GHC does)");
+                        f),
+             fieldExp env (f, e))
+        in
+          ListPair.map one (fs, cands)
+        end
+    end
 
   (* statements in order, each in the scope of those before it *)
   and stmts (env, ss) =
@@ -546,12 +763,22 @@ struct
 
   fun strict (b, t) = (b, ty t)
 
-  fun constr (A.C (a, x)) =
+  (* a field of the type `tycon`: its entity, by the field's name or
+     fieldName's (HsModules.defs) *)
+  fun topField tycon (f as A.Name (a, _)) =
+    let val n = Mo.fieldName (nameOf f, nameOf tycon)
+    in
+      if isSome (!theDefOf (Mo.key {space = Mo.Value, home = !home, name = n})) then A.Name (a, {qual = !home, name = n})
+      else topName f
+    end
+
+  fun constr tycon (A.C (a, x)) =
     A.C (a,
       case x of
         A.CPlain (k, args) => A.CPlain (topName k, List.map strict args)
       | A.CInfix (l, k, r) => A.CInfix (strict l, topName k, strict r)
-      | A.CRec (k, fs) => A.CRec (topName k, List.map (fn A.Field (fa, vs, b, t) => A.Field (fa, List.map topName vs, b, ty t)) fs))
+      | A.CRec (k, fs) =>
+          A.CRec (topName k, List.map (fn A.Field (fa, vs, b, t) => A.Field (fa, List.map (topField tycon) vs, b, ty t)) fs))
 
   (* a strategy's type, DerivingVia's, named as any type *)
   fun strategy (SOME (A.Via t)) = SOME (A.Via (ty t))
@@ -633,8 +860,8 @@ struct
       | A.DFun (f, r) => let val (f', r') = equation (M.empty, topName) (f, r) in A.DFun (f', r') end
       | A.DPat (p, r) => A.DPat (pat topName p, rhs M.empty r)
       | A.DType (c, vs, t) => A.DType (topName c, vs, ty t)
-      | A.DData (cx, c, vs, cs, d) => A.DData (context cx, topName c, vs, List.map constr cs, deriving d)
-      | A.DNewtype (cx, c, vs, k, d) => A.DNewtype (context cx, topName c, vs, constr k, deriving d)
+      | A.DData (cx, c, vs, cs, d) => A.DData (context cx, topName c, vs, List.map (constr c) cs, deriving d)
+      | A.DNewtype (cx, c, vs, k, d) => A.DNewtype (context cx, topName c, vs, constr c k, deriving d)
       | A.DClass (cx, c, vs, body) =>
           let val cls = SOME {space = Mo.Type, home = !home, name = nameOf c}
           in A.DClass (context cx, topName c, vs, Option.map (fn ds => classBody (cls, ds)) body) end
@@ -657,7 +884,9 @@ struct
            A.DForeign {export = export, callconv = callconv, safety = safety, entity = entity,
                        var = if export then v else topName v, ty = ty t}))
 
-  (* two top-level definitions of a name, in its space *)
+  (* two top-level definitions of a name, in its space: of values, a field
+     of a type and one of another under DuplicateRecordFields, and a field
+     and another value under NoFieldSelectors, are not *)
   fun checkTop (decls : A.decl list) =
     let
       val vals = groupBinders decls
@@ -669,8 +898,9 @@ struct
           (err (spanOf n, "conflicting definitions of `" ^ nameOf n ^ "`: the variable a foreign import defines has no " ^
                           "other declaration of the top level (8.4.3)");
            s)
-        else M.insert (s, nameOf n, ())
-      val seenV = List.foldl once (List.foldl (fn (n, s) => M.insert (s, nameOf n, ())) M.empty vals) foreigns
+        else M.insert (s, nameOf n, [NONE])
+      (* each value's name, with what it is: a field of a type, or NONE *)
+      val seenV = List.foldl once (List.foldl (fn (n, s) => M.insert (s, nameOf n, [NONE])) M.empty vals) foreigns
       val () =
         List.app (fn A.D (_, A.DSig (vs, _, _)) =>
                        List.app (fn v => if List.exists (fn f => nameOf f = nameOf v) foreigns then
@@ -680,9 +910,30 @@ struct
                          vs
                    | _ => ())
           decls
-      fun addV (s, n) =
+      fun conflict (n, wants) =
+        err (spanOf n, "conflicting definitions of `" ^ nameOf n ^ "`" ^
+                       (case wants of SOME w => "\n" ^ HsLanguage.hint (!language, HsLanguage.One w) | NONE => ""))
+      fun addAs (s, n, kind) =
+        let
+          (* what would allow the two, where an extension would *)
+          fun clash k =
+            case (k, kind) of
+              (NONE, NONE) => SOME NONE
+            | (SOME t, SOME t') =>
+                if t = t' orelse on HsLanguage.DuplicateRecordFields then NONE else SOME (SOME "DuplicateRecordFields")
+            | _ => if on HsLanguage.FieldSelectors then SOME (SOME "NoFieldSelectors") else NONE
+        in
+          case M.find (s, nameOf n) of
+            NONE => M.insert (s, nameOf n, [kind])
+          | SOME ks =>
+              case List.mapPartial clash ks of
+                w :: _ => (conflict (n, w); s)
+              | [] => M.insert (s, nameOf n, kind :: ks)
+        end
+      fun addV (s, n) = addAs (s, n, NONE)
+      fun addT (s, n) =
         if M.member (s, nameOf n) then (err (spanOf n, "conflicting definitions of `" ^ nameOf n ^ "`"); s)
-        else M.insert (s, nameOf n, ())
+        else M.insert (s, nameOf n, [NONE])
       fun conNames (A.C (_, x)) =
         case x of
           A.CPlain (k, _) => ([k], [])
@@ -690,14 +941,14 @@ struct
         | A.CRec (k, fs) => ([k], List.concat (List.map (fn A.Field (_, vs, _, _) => vs) fs))
       fun one (A.D (_, x), (sv, st)) =
         case x of
-          A.DType (c, _, _) => (sv, addV (st, c))
+          A.DType (c, _, _) => (sv, addT (st, c))
         | A.DData (_, c, _, cs, _) => datas (sv, st, c, cs)
         | A.DNewtype (_, c, _, k, _) => datas (sv, st, c, [k])
         | A.DClass (_, c, _, body) =>
             let
               val ms = List.concat (List.map (fn A.D (_, A.DSig (vs, _, _)) => vs | _ => []) (getOpt (body, [])))
             in
-              (List.foldl (fn (m, s) => addV (s, m)) sv ms, addV (st, c))
+              (List.foldl (fn (m, s) => addV (s, m)) sv ms, addT (st, c))
             end
         | _ => (sv, st)
       and datas (sv, st, c, cs) =
@@ -707,8 +958,9 @@ struct
           (* a field may stand in several constructors of its type *)
           val fs = List.foldl (fn (f, (acc, s)) => if M.member (s, nameOf f) then (acc, s) else (f :: acc, M.insert (s, nameOf f, ())))
                      ([], M.empty) (List.concat (List.map #2 parts))
+          val sv' = List.foldl (fn (n, s) => addV (s, n)) sv ks
         in
-          (List.foldl (fn (n, s) => addV (s, n)) sv (ks @ List.rev (#1 fs)), addV (st, c))
+          (List.foldl (fn (f, s) => addAs (s, f, SOME (nameOf c))) sv' (List.rev (#1 fs)), addT (st, c))
         end
       (* 4.4.2: one fixity declaration for a name, a class's for its
          methods among them *)
@@ -730,17 +982,71 @@ struct
       checkSignatures decls
     end
 
-  fun rename {id, scope, defOf} (A.Module (a, {name, exports, imports, decls})) : renamed =
+  (* A record's `..` in a pattern binding of the top level, or of a class
+     or an instance, refused, and the pattern without it: the names it
+     binds are the module's, which are known before its records' fields *)
+  fun topWild ds =
+    let
+      fun wild (A.P (_, x)) =
+        case x of
+          A.PRec (_, fs) =>
+            (case List.find (fn (_, A.P (_, A.PRecWild)) => true | _ => false) fs of
+               SOME (d, _) => SOME d
+             | NONE => List.foldl (fn ((_, p), found) => case found of SOME _ => found | NONE => wild p) NONE fs)
+        | A.PCon (_, ps) => wilds ps
+        | A.PTuple ps => wilds ps
+        | A.PList ps => wilds ps
+        | A.PParen p => wild p
+        | A.PAs (_, p) => wild p
+        | A.PLazy p => wild p
+        | A.PSeq items => wilds (List.mapPartial (fn A.PA p => SOME p | A.PO _ => NONE) items)
+        | A.PJux ps => wilds ps
+        | A.PSig (p, _) => wild p
+        | _ => NONE
+      and wilds ps = List.foldl (fn (p, found) => case found of SOME _ => found | NONE => wild p) NONE ps
+      fun strip (A.P (a, x)) =
+        A.P (a,
+          case x of
+            A.PRec (c, fs) => A.PRec (c, List.mapPartial (fn (_, A.P (_, A.PRecWild)) => NONE | (f, p) => SOME (f, strip p)) fs)
+          | A.PCon (c, ps) => A.PCon (c, List.map strip ps)
+          | A.PTuple ps => A.PTuple (List.map strip ps)
+          | A.PList ps => A.PList (List.map strip ps)
+          | A.PParen p => A.PParen (strip p)
+          | A.PAs (v, p) => A.PAs (v, strip p)
+          | A.PLazy p => A.PLazy (strip p)
+          | A.PSeq items => A.PSeq (List.map (fn A.PA p => A.PA (strip p) | item => item) items)
+          | A.PJux ps => A.PJux (List.map strip ps)
+          | A.PSig (p, t) => A.PSig (strip p, t)
+          | _ => x)
+      fun one (d as A.D (a, x)) =
+        case x of
+          A.DPat (p, r) =>
+            (case wild p of
+               SOME dots =>
+                 (err (spanOf dots, "a record's `..` in a pattern binding of the top level, a class or an instance, which " ^
+                                    "rhc does not support: what it binds is the module's own (RecordWildCards)");
+                  A.D (a, A.DPat (strip p, r)))
+             | NONE => d)
+        | A.DClass (cx, c, vs, SOME body) => A.D (a, A.DClass (cx, c, vs, SOME (List.map one body)))
+        | A.DInstance (ov, cx, c, ts, SOME body) => A.D (a, A.DInstance (ov, cx, c, ts, SOME (List.map one body)))
+        | _ => d
+    in
+      List.map one ds
+    end
+
+  fun rename {id, scope, defOf, language = lang, fieldsOf} (A.Module (a, {name, exports, imports, decls})) : renamed =
     let
       val () = (errors := []; counter := 0; localFix := M.empty; home := id; theScope := scope; theDefOf := defOf;
-                madeStop := #stop (#span a))
+                language := lang; theFieldsOf := fieldsOf; theQualifiers := NONE; madeStop := #stop (#span a))
+      val decls = topWild decls
       val () = checkTop decls
       val decls' = List.map topDecl decls
       val result = {module = A.Module (a, {name = name, exports = exports, imports = imports, decls = decls'}),
                     localFixities = !localFix,
                     errors = List.rev (!errors)}
     in
-      errors := []; localFix := M.empty; theScope := M.empty; theDefOf := (fn _ => NONE);
+      errors := []; localFix := M.empty; theScope := M.empty; theDefOf := (fn _ => NONE); theFieldsOf := (fn _ => NONE);
+      theQualifiers := NONE;
       result
     end
 

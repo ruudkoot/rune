@@ -109,6 +109,8 @@ sig
     | PSeq of patitem list           (* operands and constructor operators, before fixity *)
     | PJux of pat list               (* juxtaposed patterns: the parser's, and a `\cases` alternative's *)
     | PPun                           (* a punned field's pattern, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
+    | PRecWild                       (* the last field of `C {f1 = p1, ..}`, named `..`: each field not named the
+                                        variable of its name (RecordWildCards) *)
     | PSig of pat * ty               (* `p :: t`, in parentheses or before `<-` (ScopedTypeVariables) *)
   (* An item of a sequence of patterns. *)
   and patitem = PA of pat | PO of qop
@@ -143,6 +145,8 @@ sig
     | EParComp of exp * stmt list list (* `[e | quals1 | quals2 ...]` (ParallelListComp) *)
     | EPostfixSec of exp * qop       (* `(e op)` that means `op e` (PostfixOperators) *)
     | EPun                           (* a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
+    | ERecWild                       (* the last field of `C {f1 = e1, ..}`, named `..`: each field not named the
+                                        variable of its name bound there (RecordWildCards) *)
     | ETyApp of exp * ty option      (* `e @t`, a type argument, `NONE` for `@_` (TypeApplications) *)
   (* An item of a sequence: an operand, an operator, or `-` as negation. *)
   and expitem = EA of exp | EO of qop | ENeg

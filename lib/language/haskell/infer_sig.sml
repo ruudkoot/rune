@@ -144,6 +144,13 @@ sig
   (* `valueScheme (env, key)` is the type of the value of `key`. *)
   val valueScheme : env * string -> HsTypes.scheme option
 
+  (* `tyconKind (env, key)` is the kind the checker gave the type
+     constructor `key`.
+
+     4.6 gives it by dependency group, from every declaration of the group
+     and from contexts, and `*` where nothing fixes it. *)
+  val tyconKind : env * string -> HsTypes.kind option
+
   (* `classes env` is the classes and instances of `env`. *)
   val classes : env -> HsClasses.env
 end

@@ -1,0 +1,3 @@
+Main.hs:7:15: error: `a` is a field of `R` without its selector (NoFieldSelectors), which names it in a record's construction, pattern or update alone
+hint: `FieldSelectors` would allow it: {-# LANGUAGE FieldSelectors #-} or -XFieldSelectors
+status 1

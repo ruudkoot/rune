@@ -268,7 +268,9 @@ struct
       | A.PNegLit l => (kw "-"; lit l)
       | A.PCon (c, ps) => (var c; List.app pat ps)
       | A.PRec (c, fs) =>
-          (var c; kw "{"; commas (fn (f, A.P (_, A.PPun)) => var f | (f, p) => (var f; kw "="; pat p)) fs; kw "}")
+          (var c; kw "{";
+           commas (fn (f, A.P (_, A.PPun)) => var f | (_, p as A.P (_, A.PRecWild)) => pat p | (f, p) => (var f; kw "="; pat p)) fs;
+           kw "}")
       | A.PTuple ps => (tk ("(", Open); commas pat ps; tk (")", Close))
       | A.PList ps => (tk ("[", Open); commas pat ps; tk ("]", Close))
       | A.PParen p => (tk ("(", Open); pat p; tk (")", Close))
@@ -278,6 +280,7 @@ struct
       | A.PSeq items => List.app (fn A.PA p => pat p | A.PO q => qop q) items
       | A.PJux ps => List.app pat ps
       | A.PPun => ()
+      | A.PRecWild => kw ".."
       | A.PSig (p, t) => (pat p; kw "::"; ty t))
 
   (* ---- expressions and declarations ---- *)
@@ -317,9 +320,12 @@ struct
       | A.EParComp (e, bs) => (tk ("[", Open); exp e; List.app (fn qs => (kw "|"; commas stmt qs)) bs; tk ("]", Close))
       | A.EPostfixSec (e, q) => (tk ("(", Open); exp e; qop q; tk (")", Close))
       | A.EPun => ()
+      | A.ERecWild => kw ".."
       | A.ETyApp (e, t) => (exp e; tk ("@", Prefix); case t of SOME t => ty t | NONE => kw "_"))
 
-  and fields fs = (kw "{"; commas (fn (f, A.E (_, A.EPun)) => var f | (f, e) => (var f; kw "="; exp e)) fs; kw "}")
+  and fields fs =
+    (kw "{"; commas (fn (f, A.E (_, A.EPun)) => var f | (_, e as A.E (_, A.ERecWild)) => exp e | (f, e) => (var f; kw "="; exp e)) fs;
+     kw "}")
 
   and stmt (A.S (a, x)) =
     node a (fn () =>
