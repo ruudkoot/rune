@@ -99,7 +99,7 @@ sig
     | TypeApplications           (* `f @t`, a type for the next specified variable of `f`'s type (M24) *)
     | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)
     | UndecidableInstances       (* an instance's context past the Paterson conditions, a depth of 200 (M22) *)
-    | UnicodeSyntax              (* `∷`, `⇒`, `→`, `←` as `::`, `=>`, `->`, `<-`, and `★` as `*` in a kind *)
+    | UnicodeSyntax              (* `∷`, `⇒`, `→`, `←` as `::`, `=>`, `->`, `<-`, `★` as `*` in a kind, `∀` as `forall` *)
 
   (* A step of a setting.
 

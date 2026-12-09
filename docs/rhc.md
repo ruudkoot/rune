@@ -665,8 +665,9 @@ does, so `0b1` is `0` applied to `b1` and `1_000` is `1` applied to `_000`
   dropped, before its escapes are read. A tab is allowed only in a line's
   indentation, as a step to a multiple of eight.
 - UnicodeSyntax: `∷`, `⇒`, `→` and `←`, each a symbol alone, are `::`,
-  `=>`, `->` and `<-`, and `★` in a kind is `*`. `∀` and `⊸` are refused,
-  as rhc reads neither `forall` nor the linear arrow.
+  `=>`, `->` and `<-`, and `★` in a kind is `*`. `∀` is `forall` under
+  ExplicitForAll and refused without it, as GHC refuses it in a type; `⊸`
+  is refused, as rhc does not read the linear arrow.
 - NumDecimals: a float of integral value whose exponent, less its
   fraction's digits, lies between -100 and 100 is an integer literal, so
   `1e3 :: Int` is 1000.

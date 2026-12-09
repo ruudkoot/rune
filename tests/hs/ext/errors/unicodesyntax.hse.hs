@@ -1,7 +1,8 @@
 -- haskell-src-exts's tests/examples/UnicodeSyntax.hs (the extension corpus,
--- tests/hs2010/corpus/extcorpus.tsv): `∀` is ExplicitForAll's `forall`, which
--- rhc does not support, so it refuses it; the Report's `System` for its
--- `System.Environment`. GHC 9.4.7 accepts it, with ExplicitForAll.
+-- tests/hs2010/corpus/extcorpus.tsv), without the ExplicitForAll it names:
+-- `∀` is ExplicitForAll's `forall`, so rhc refuses it, as GHC 9.4.7 does;
+-- accept/unicodesyntax.hsesyntax has it with ExplicitForAll. The Report's
+-- `System` for its `System.Environment`.
 module UnicodeSyntax where
 
 import System (getArgs)

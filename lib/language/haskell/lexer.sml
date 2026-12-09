@@ -88,6 +88,9 @@ struct
       val negLiterals = lexicalNeg orelse HsLanguage.has (language, HsLanguage.NegativeLiterals)
       val multilines = HsLanguage.has (language, HsLanguage.MultilineStrings)
       val unicodeSyntax = HsLanguage.has (language, HsLanguage.UnicodeSyntax)
+      (* UnicodeSyntax's `forall`, a keyword only where ExplicitForAll is
+         (the haskell2010 roadmap's D36) *)
+      val explicitForAll = HsLanguage.has (language, HsLanguage.ExplicitForAll)
       val n = size src
       val i = ref 0
       val line = ref 1
@@ -486,11 +489,15 @@ struct
         end
 
       (* UnicodeSyntax's reserved symbols, GHC's (`Lexer.x`'s
-         reservedSymsFM), each a lexeme alone; `★` is the parser's *)
+         reservedSymsFM), each a lexeme alone; `★` is the parser's. `∀` is
+         `forall`'s token where ExplicitForAll is on, as GHC has one token
+         for both; where it is off, a refusal anywhere: GHC 9.4.7 refuses
+         it in a type ("Illegal symbol") and reads it in an expression as
+         the variable `forall`, which GHC 9.14.1 refuses. *)
       fun unicodeSym (s, a, sl, sc, b) =
         let
           val (cp, w) = decode a
-          fun unsupported what = failAt (a, !i, "`" ^ s ^ "`, which UnicodeSyntax reads as " ^ what)
+          fun refused what = failAt (a, !i, "`" ^ s ^ "`, which UnicodeSyntax reads as " ^ what)
         in
           if w <> size s then emit (T.VARSYM s, a, sl, sc, b)
           else
@@ -499,8 +506,12 @@ struct
             | 0x21D2 => emit (T.DARROW, a, sl, sc, b)
             | 0x2192 => emit (T.RARROW, a, sl, sc, b)
             | 0x2190 => emit (T.LARROW, a, sl, sc, b)
-            | 0x2200 => unsupported "`forall`, ExplicitForAll's, which rhc does not support"
-            | 0x22B8 => unsupported "the linear arrow, LinearTypes', which rhc does not support"
+            | 0x2200 =>
+                if explicitForAll then emit (T.VARID "forall", a, sl, sc, b)
+                else
+                  refused ("`forall`, a keyword only where ExplicitForAll is on\n" ^
+                           HsLanguage.hint (language, HsLanguage.One "ExplicitForAll"))
+            | 0x22B8 => refused "the linear arrow, LinearTypes', which rhc does not support"
             | _ => emit (T.VARSYM s, a, sl, sc, b)
         end
 

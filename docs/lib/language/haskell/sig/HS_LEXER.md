@@ -77,10 +77,11 @@ NumericUnderscores' `1_000`; NegativeLiterals' and LexicalNegation's
 negative literal, a `-` and a digit after no closing token, its value
 and its text with the sign; LexicalNegation's `PREFIXMINUS`, the
 other `-` a `VARSYM`; MultilineStrings' `"""`; and UnicodeSyntax's
-symbols for `::`, `=>`, `->` and `<-`, refusing those for `forall`
-and the linear arrow, which rhc does not support. Each changes how
-some valid program of the Report is read, so a module without it
-is read as the Report reads it.
+symbols for `::`, `=>`, `->` and `<-`, and for `forall` where
+ExplicitForAll is on (refused where it is off), refusing that for the
+linear arrow, which rhc does not support. Each changes how some valid
+program of the Report is read, so a module without it is read as the
+Report reads it.
 
 | Field | Type | Description |
 | --- | --- | --- |
