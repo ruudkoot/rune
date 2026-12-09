@@ -48,7 +48,13 @@
    it has exactly when its delta is removed-in-2010 (the lead's ruling on
    G2's audit, 2026-12-08: such a row is no clause of 2010, so it is
    neither Planned nor Supported, and no program names it); 98's table
-   never takes it.
+   never takes it. Seventeen of its rows are Planned by a decision, D28's
+   A: a declared gap at G2 each, `gaps` lists them (8.4.4's and 8.7's
+   thirteen and the four of foreign export's syntax, M15's), each must be
+   a Planned row, and G2's "no row of the 2010 table Planned" holds only
+   when the Planned rows are exactly those, Removed apart (G2's
+   follow-up, 2026-12-09), which the table's job says: a `how` that calls
+   a row a declared gap does not make it one.
    Its errata are none (the Report of 2010 has none published), its
    readings R1 to R54 and 98's later ones, and N1 to N21 of E1 with those
    tests/hs2010/readings.md heads; its programs are tests/hs2010's, and
@@ -91,14 +97,14 @@ struct
      table's *)
   type edition =
     {name : string, group : string, root : string, header : string list, clauses : int,
-     left : (string * string) list, joined : (string * string) list, errataCount : int,
+     left : (string * string) list, gaps : string list, joined : (string * string) list, errataCount : int,
      readings : (string * int * string) list, shared : string option}
   (* the rows a reading added to both tables: R161's, the owner's of
      2026-12-06 (the haskell2010 roadmap's D8, M30), a program that tells a
      cycle's least exports from a larger solution's *)
   val joined = [("mod.exp.module.cycle", "R161")]
   val edition98 : edition =
-    {name = "98", group = "hs/conformance", root = "tests/hs", header = header, clauses = clauses, left = [],
+    {name = "98", group = "hs/conformance", root = "tests/hs", header = header, clauses = clauses, left = [], gaps = [],
      joined = joined, errataCount = errataCount, readings = [("R", readings, "tests/hs/readings.md")], shared = NONE}
   val deltas = ["same", "changed", "new", "removed-in-2010"]
   (* Haskell 2010's (D38): E1's rows, less 98's chapter 23's that leave it
@@ -112,6 +118,12 @@ struct
              ("lib.r.systemexit.term.normal", "lib.r.system.term.normal"),
              ("lib.r.systemenvironment.exitwith.close", "lib.r.system.exitwith.close"),
              ("lib.r.systemenvironment.term.loop", "lib.r.system.term.loop")],
+     (* the rows Planned by D28's A, foreign export and HsFFI.h's C side
+        left out of the roadmap, each a declared gap at G2 *)
+     gaps = ["ffi.decl.export", "ffi.export.meaning", "ffi.export.types", "ffi.export.exception", "ffi.ccall.expent",
+             "ffi.hsffi.header", "ffi.hsffi.types", "ffi.hsffi.consts", "ffi.hsffi.init", "ffi.hsffi.init.args",
+             "ffi.hsffi.init.nested", "ffi.hsffi.setargv", "ffi.hsffi.null", "ffi.hsffi.free", "ffi.hsffi.gc",
+             "syn10.fdecl.2", "syn10.expent.1"],
      joined = joined, errataCount = 0, readings = [("R", readings, "tests/hs/readings.md"), ("N", 21, "tests/hs2010/readings.md")],
      shared = SOME "tests/hs"}
   val unsharedHeader = ["program", "why"]
@@ -430,6 +442,12 @@ struct
          is one some row comes from, or one that left *)
       val () = List.app (fn (id, _) => if isSome (row id) then fail ("table: " ^ id ^ " left the table by a decision, and is in it")
                                        else ()) (#left ed)
+      (* a declared gap at G2 is a Planned row *)
+      val () = List.app (fn id => case row id of
+                                    NONE => fail ("table: " ^ id ^ ", a declared gap at G2 (D28's A), is no row")
+                                  | SOME r => if #status r = "Planned" then ()
+                                              else fail ("table: " ^ id ^ " is a declared gap at G2 (D28's A), and its status is "
+                                                         ^ #status r ^ ", not Planned")) (#gaps ed)
       val () =
         if not hasDelta then ()
         else
@@ -658,6 +676,13 @@ struct
       {accept = "lex.comment.dashcolon", run = "lex.string.list", runReading = "R14", reject = "lex.any.invalid",
        reject2 = "lex.comment.unterminated", none = "intro.implementation"}
 
+  (* G2's "no row of the 2010 table Planned", its declared gaps apart:
+     the Planned rows that are no gap, and the gaps that are no Planned
+     row; it holds when both are none *)
+  fun g2Planned (ed : edition) (rows : row list) =
+    (List.map #id (List.filter (fn (r : row) => #status r = "Planned" andalso not (member (#id r, #gaps ed))) rows),
+     List.filter (fn id => not (List.exists (fn (r : row) => #id r = id andalso #status r = "Planned") rows)) (#gaps ed))
+
   fun faultsOf (ed : edition) =
     let
       val base = run ^ "/hs-conformance-faults" ^ (if #name ed = "98" then "" else "-" ^ #name ed)
@@ -780,6 +805,26 @@ struct
             attemptWith "is Removed, and its delta is" ("a-kept-row-Removed", table [(accept, "status", removed)], [], "table");
             attemptWith "which is Removed" ("an-own-program-of-a-Removed-row", [],
                                             [("accept/" ^ removedId ^ "_own", "-- a removed row's", NONE)], "rule 2");
+            (* a declared gap at G2 is a Planned row, and G2's "no row
+               Planned" holds of rows whose Planned are its gaps alone, not
+               of one more Planned row nor of a gap made Supported *)
+            attemptWith "is a declared gap at G2 (D28's A), and its status is Supported"
+                        ("a-declared-gap-Supported", table [(hd (#gaps ed), "status", "Supported")], [], "table");
+            let
+              fun r (id, status) = {id = id, section = "", statement = "", test = "none", how = "", status = status,
+                                    reading = [], deviation = "", map98 = [], delta = "new"} : row
+              val gapRows = List.map (fn id => r (id, "Planned")) (#gaps ed)
+              val kept = r (accept, "Supported")
+              fun holds rows = g2Planned ed rows = ([], [])
+              fun g2 (name, rows, want) =
+                if holds rows = want then ()
+                else say ("FAIL " ^ what ^ " fault " ^ name ^ ": G2's no row Planned " ^ (if want then "does not hold" else "holds")
+                          ^ " of it\n")
+            in
+              g2 ("g2-the-gaps-alone-Planned", kept :: gapRows, true);
+              g2 ("g2-a-row-Planned-beyond-the-gaps", r (none, "Planned") :: kept :: gapRows, false);
+              g2 ("g2-a-gap-Supported", kept :: r (hd (#gaps ed), "Supported") :: tl gapRows, false)
+            end;
             (* 98's program of a row 2010 keeps is shared, and held to 2010's
                table: here it names a row of another class *)
             attempt ("a-shared-program-of-another-class", table [(reject, "test", "run")],
@@ -811,12 +856,23 @@ struct
       val (errors, rows, progs) = checkWith ed root
       fun count s = Int.toString (length (List.filter (fn (r : row) => #status r = s) rows))
       val removedText = if #name ed = "98" then "" else "; " ^ count removed ^ " " ^ removed
+      val gaps = Int.toString (length (#gaps ed))
+      val gapsText = if null (#gaps ed) then "" else ", " ^ gaps ^ " of them declared gaps at G2"
+      (* G2's line of the table, where it has declared gaps *)
+      val g2Text =
+        if null (#gaps ed) then ""
+        else case g2Planned ed rows of
+               ([], []) => "; G2's no row Planned holds: the Planned rows are its " ^ gaps ^ " declared gaps"
+             | (beyond, missing) =>
+                 "; G2's no row Planned does not hold: " ^ Int.toString (length beyond) ^ " Planned rows beyond its "
+                 ^ gaps ^ " declared gaps" ^ (if null missing then ""
+                                             else ", and " ^ String.concatWith ", " missing ^ " no Planned row")
     in
       List.app (fn m => say ("FAIL " ^ m ^ "\n")) errors;
       say ("hs-conformance" ^ (if #name ed = "98" then "" else " " ^ #name ed) ^ ": " ^ Int.toString (length rows)
            ^ " rows (" ^ count "Supported" ^ " Supported, " ^ count "Partial" ^ " Partial, " ^ count "Planned" ^ " Planned"
-           ^ removedText ^ "), "
-           ^ Int.toString (length progs) ^ " programs\n")
+           ^ gapsText ^ removedText ^ "), "
+           ^ Int.toString (length progs) ^ " programs" ^ g2Text ^ "\n")
     end
 
   (* ---- the generator of 2010's programs (tools/generate/hs2010.sml),

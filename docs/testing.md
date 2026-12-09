@@ -1380,6 +1380,11 @@ two others, R1's and R9's, are 2010's text) and IEEE's `0 ** (-1)` against the c
 it exactly when its delta is `removed-in-2010` (the lead's ruling on G2's audit), such a row being no clause of 2010,
 so that rules 1 and 4 ask nothing of it and no program of `tests/hs2010` may name it (rule 2); 98's table takes no
 `Removed` row.
+Seventeen of its rows are `Planned` by D28's A, which leaves `foreign export` and HsFFI.h's C side out of the
+roadmap: `gaps` in `tests/runner/hsconformance.sml` lists them, the declared gaps at G2 (8.4.4's and 8.7's thirteen
+and the four of `foreign export`'s syntax). Each must be a `Planned` row (`hs2010/conformance/table`), and G2's "no
+row of the 2010 table `Planned`" holds only when the `Planned` rows are exactly those, `Removed` apart, which the
+table's job says at the end of its line; a `how` that calls a row a declared gap does not make it one.
 
 The table also holds each row against 98's (`hs2010/conformance/table`): its delta is one of the four, a row is
 `Removed` where its delta is `removed-in-2010` and nowhere else, each of
@@ -1394,7 +1399,9 @@ its clause), and fails where its program would not be shared anyway. So E3's 21 
 are named there, beside `errors/dec.gen.sig.identical`, which 2010 refuses for another clause. `hs2010/conformance/faults` plants each of the five rules' breaches in a private tree as 98's
 faults do, and those of a table beside 98's: a delta of no kind, a row from no row of 98's, a 98 row unmapped, a
 `same` row from another, a row that left back in it, a `removed-in-2010` row not `Removed` and a kept row
-`Removed`, a program of its own of a `Removed` row, a shared program of a row of another class, a program of
+`Removed`, a program of its own of a `Removed` row, a declared gap `Supported` (and G2's count holds of rows whose
+`Planned` are the gaps alone, not of one more nor of a gap `Supported`), a shared program of a row of another
+class, a program of
 `tests/hs` that imports 98's `Char` after `where { ;`, not shared, and stale and missing lines of `unshared.tsv`;
 98's faults plant a `Removed` row in 98's table.
 
