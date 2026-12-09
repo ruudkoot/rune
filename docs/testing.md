@@ -1435,8 +1435,9 @@ five more with them, 98's `system` and `bracket`, which E1 mapped onto 2010's Sy
 renames though no 2010 module has them. Five rows of buffering that no 2010 program can see (2010 has no `system`, and
 41.3.4 gives a file open for writing one handle) have no test, and are met by reading, as are 48 rows of ruling 49 and
 three whose `how` now says why. 2010's copies of 13 programs of `tests/hs` that name 98's ids, use n+k patterns or
-import 98's modules serve 212 rows (`dec.note.funbind.star` stays `Planned`: its `(n + 1) * y = ...` is an n+k
-pattern, which 2010 refuses, and its note is not in 2010's text), and copies of seven that cannot pin N18, with two
+import 98's modules serve 212 rows (`dec.note.funbind.star` is `Removed` by the lead's ruling on the follow-up: its
+`(n + 1) * y = ...` is an n+k pattern, which 2010 refuses, and its note is not in 2010's text, a map of E1's as wrong
+as `system`'s), and copies of seven that cannot pin N18, with two
 programs of its own that now pin it, serve that reading's ten rows, the seven then named in `unshared.tsv`; programs
 of the table serve the flat `pat`, rules (t) to (v) of pattern guards and the LANGUAGE pragma's cases
 (`tests/hs/language`'s, copied), N11's three rows as rhc reads the defects, `dec.gen.sig.identical` (a pattern binding
