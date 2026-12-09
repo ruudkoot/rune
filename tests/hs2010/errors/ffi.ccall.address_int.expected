@@ -1,0 +1,1 @@
+a foreign declaration's address (`&`) of the type Int, where 8.5.1 has `Ptr a` or `FunPtr a`

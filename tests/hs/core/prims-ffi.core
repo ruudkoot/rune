@@ -1,0 +1,153 @@
+; run: --read-core tests/hs/core/lib/base.core
+; The primitives of the foreign function interface (CorePrimFfi, the
+; haskell2010 roadmap's M15), as a foreign import's Core uses them: C's abs,
+; sqrt and sqrtf, found in the program's own namespace (G02), prepared and
+; called, an int32_t, a double and a float each way; the errno close leaves;
+; a symbol no library has, 0; storage, written, read and viewed; qsort with
+; a callback that reads its arguments' storage, and with one that raises,
+; its exception kept by the trampoline and raised when qsort has returned
+; (D31), the later callbacks of the call refused, and the callbacks of the
+; next call run; and a resource released.
+
+(val say (-> !Str !Int World (utuple World Unit))
+  (\ ((l !Str) (n !Int) (w World))
+    (case (showInt n) s (_ (case (prim str_concat l s) t (_ (putStrLn t w)))))))
+
+(val sayDouble (-> !Str !Double World (utuple World Unit))
+  (\ ((l !Str) (d !Double) (w World))
+    (case (prim double_to_str d) s (_ (case (prim str_concat l s) t (_ (putStrLn t w)))))))
+
+; a C function of the program's namespace, prepared at a metadata string:
+; its ABI, its result's code and its arguments'
+(val prepared (-> !Str !Str World (utuple World !Int))
+  (\ ((sym !Str) (m !Str) (w World))
+    (case (prim ffi_lookup "" sym w) r
+      ((utuple w1 i) (prim ffi_prepare i m w1)))))
+
+(val testAbs (-> World (utuple World Unit))
+  (\ ((w World))
+    (case (prepared "abs" "\000\005\005" w) r
+      ((utuple w1 c)
+        (case (prim ffi_enc_int 5 -7) a
+          (_ (case (prim ffi_call c a w1) r2 ((utuple w2 n) (say "abs -7: " n w2)))))))))
+
+(val testSqrt (-> World (utuple World Unit))
+  (\ ((w World))
+    (case (prepared "sqrt" "\000\010\010" w) r
+      ((utuple w1 c)
+        (case (prim ffi_enc_real 10 2.25) a
+          (_ (case (prim ffi_call_real c a w1) r2 ((utuple w2 d) (sayDouble "sqrt 2.25: " d w2)))))))))
+
+(val testSqrtf (-> World (utuple World Unit))
+  (\ ((w World))
+    (case (prepared "sqrtf" "\000\009\009" w) r
+      ((utuple w1 c)
+        (case (prim ffi_enc_real 9 6.25) a
+          (_ (case (prim ffi_call_real c a w1) r2 ((utuple w2 d) (sayDouble "sqrtf 6.25: " d w2)))))))))
+
+; close(-1) fails with EBADF, 9
+(val testErrno (-> World (utuple World Unit))
+  (\ ((w World))
+    (case (prepared "close" "\000\005\005" w) r
+      ((utuple w1 c)
+        (case (prim ffi_enc_int 5 -1) a
+          (_ (case (prim ffi_call c a w1) r2
+               ((utuple w2 n)
+                 (case (say "close -1: " n w2) r3
+                   ((utuple w3 _)
+                     (case (prim ffi_errno w3) r4 ((utuple w4 e) (say "errno: " e w4)))))))))))))
+
+(val testMissing (-> World (utuple World Unit))
+  (\ ((w World))
+    (case (prim ffi_lookup "" "rhc_no_such_symbol" w) r ((utuple w1 i) (say "a symbol no library has: " i w1)))))
+
+; four int32_t, 4 3 2 1, little-endian
+(val four Str "\004\000\000\000\003\000\000\000\002\000\000\000\001\000\000\000")
+
+; the int32_t of the storage p at byte k, small and positive
+(val peek (-> !Int !Int World (utuple World !Int))
+  (\ ((p !Int) (k !Int) (w World))
+    (case (prim ffi_read p k 4 w) r
+      ((utuple w1 b) (case (prim str_byte b 0) x (_ (utuple w1 x)))))))
+
+(val printFour (-> !Int World (utuple World Unit))
+  (\ ((p !Int) (w World))
+    (case (peek p 0 w) r0 ((utuple w0 a)
+    (case (peek p 4 w0) r1 ((utuple w1 b)
+    (case (peek p 8 w1) r2 ((utuple w2 c)
+    (case (peek p 12 w2) r3 ((utuple w3 d)
+    (let (l0 (List Int) (con Nil @Int))
+    (let (l1 (List Int) (con Cons @Int d l0))
+    (let (l2 (List Int) (con Cons @Int c l1))
+    (let (l3 (List Int) (con Cons @Int b l2))
+    (let (l4 (List Int) (con Cons @Int a l3))
+    (case (showIntList l4) s
+      (_ (putStrLn s w3))))))))))))))))))
+
+; qsort's comparator: its arguments two pointers, borrowed during the call
+(val compare (-> !Str World (utuple World !Str))
+  (\ ((s !Str) (w World))
+    (case (prim ffi_dec_int s 1) a (_
+    (case (prim ffi_dec_int s 10) b (_
+    (case (peek a 0 w) ra ((utuple w1 x)
+    (case (peek b 0 w1) rb ((utuple w2 y)
+    (case (prim int_sub x y) d (_
+    (case (prim ffi_enc_int 5 d) e (_ (utuple w2 e)))))))))))))))
+
+; one that raises: an IOError, at every call
+(val boom (-> !Str World (utuple World !Str))
+  (\ ((s !Str) (w World))
+    (case (prim exn_io "raised in the comparator") e
+      (_ (case (prim raise_io @Str e w) r ((utuple w1 x) (case x y (_ (utuple w1 y)))))))))
+
+; qsort of the storage p, four int32_t, with the callback f
+(val qsort (-> !Int !(-> !Str World (utuple World !Str)) World (utuple World Unit))
+  (\ ((p !Int) (f !(-> !Str World (utuple World !Str))) (w World))
+    (case (prim ffi_wrap "\000\005\011\011" "\005\000\000\000\000\000\000\000\000" f w) r
+      ((utuple w1 cb)
+        (case (prepared "qsort" "\000\000\011\008\008\011" w1) r2
+          ((utuple w2 c)
+            (case (prim ffi_enc_int 11 p) a1 (_
+            (case (prim ffi_enc_int 8 4) a2 (_
+            (case (prim ffi_enc_int 11 cb) a3 (_
+            (case (prim str_concat a1 a2) b1 (_
+            (case (prim str_concat b1 a2) b2 (_
+            (case (prim str_concat b2 a3) b3 (_
+            (case (prim ffi_call c b3 w2) r3
+              ((utuple w3 _) (case (prim ffi_release cb w3) w4 (_ (let (u Unit (con Unit)) (utuple w4 u))))))))))))))))))))))))
+
+(val testQsort (-> World (utuple World Unit))
+  (\ ((w World))
+    (case (prim ffi_alloc 16 w) r ((utuple w1 p)
+    (case four f (_
+    (case (prim ffi_write p 0 f w1) w2 (_
+    (case (printFour p w2) r3 ((utuple w3 _)
+    (case compare h (_
+    (case (qsort p h w3) r4 ((utuple w4 _)
+    (case (printFour p w4) r5 ((utuple w5 _)
+    (case (prim ffi_view p 8 4 w5) r6 ((utuple w6 q)
+    (case (peek q 0 w6) r7 ((utuple w7 x)
+    (case (say "a view of the third: " x w7) r8 ((utuple w8 _)
+    (case (prim ffi_same q q w8) r9 ((utuple w9 same)
+    (case (printBool same w9) r10 ((utuple w10 _)
+    (case (prim ffi_live w10) r11 ((utuple w11 before)
+    (case (prim ffi_release q w11) w12 (_
+    (case (prim ffi_live w12) r13 ((utuple w13 after)
+    (case (prim int_sub before after) gone (_
+    (case (say "released: " gone w13) r14 ((utuple w14 _)
+    (case boom bad (_
+    (let (act (-> World (utuple World Unit)) (\ ((v World)) (qsort p bad v)))
+      (let (handler (-> Str World (utuple World Unit)) (\ ((m Str) (v World)) (case m mv (_ (case (prim str_concat "caught: " mv) t (_ (putStrLn t v)))))))
+        (case (catchIO @Unit act handler w14) r15 ((utuple w15 _)
+        (case (prim ffi_write p 0 f w15) w15b (_
+        (case (qsort p h w15b) r16 ((utuple w16 _)
+          (printFour p w16)))))))))))))))))))))))))))))))))))))))))))))))
+
+(val main (-> World (utuple World Unit))
+  (\ ((w World))
+    (case (testAbs w) r1 ((utuple w1 _)
+    (case (testSqrt w1) r2 ((utuple w2 _)
+    (case (testSqrtf w2) r3 ((utuple w3 _)
+    (case (testErrno w3) r4 ((utuple w4 _)
+    (case (testMissing w4) r5 ((utuple w5 _)
+      (testQsort w5)))))))))))))

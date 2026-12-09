@@ -32,7 +32,7 @@
 - `ENeg` (con): [HS_AST](../sig/HS_AST.md#con-eneg)
 - `Ent` (con): [HS_AST](../sig/HS_AST.md#con-ent)
 - `Entity` (con): [HS_USAGE](../sig/HS_USAGE.md#con-entity)
-- `entity` (type): [HS_AST](../sig/HS_AST.md#type-entity), [HS_MODULES](../sig/HS_MODULES.md#type-entity)
+- `entity` (type): [HS_AST](../sig/HS_AST.md#type-entity), [HS_FOREIGN](../sig/HS_FOREIGN.md#type-entity), [HS_MODULES](../sig/HS_MODULES.md#type-entity)
 - `entity` (val): [HS_LIBRARY_NAMES](../sig/HS_LIBRARY_NAMES.md#val-entity)
 - `entity_` (type): [HS_AST](../sig/HS_AST.md#type-entity_)
 - `EntModule` (con): [HS_AST](../sig/HS_AST.md#con-entmodule)

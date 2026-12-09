@@ -1,0 +1,1 @@
+a dynamic import of the type FunPtr (Int -> Int) -> Double -> Int, where 8.5.1 has `FunPtr ft -> ft`

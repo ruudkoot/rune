@@ -1031,6 +1031,105 @@ struct
       T.quantify (vs, qual)
     end
 
+  (* ---- a foreign import (the Report's 8.4.2; the haskell2010 roadmap's D32, G33) ---- *)
+
+  (* HsLint's own reading of 8.4.2's rule on the import of `var` at the
+     type `t` in the module `mid`, whose entity is `entity`, and its
+     variable bound at that type, as a signature binds it: an argument a
+     basic foreign type or a newtype of a marshallable type, unfolded by
+     this environment's newtypes; a result also `()`, and `IO` of either; a
+     `dynamic` import of the type `FunPtr ft -> ft` and a `wrapper` of `ft
+     -> IO (FunPtr ft)`, `ft` a foreign function's type (8.5.1), an `&`
+     import's type a pointer. The basic types are
+     HsForeign's. That a newtype's constructor is in scope is the
+     checker's, which has the renamer's scopes. *)
+  fun foreignImport (mid : string, span : HsSource.span, entity : HsForeign.entity, var : A.name, t : A.ty) =
+    let
+      val sc = E.sigScheme {context = NONE, ty = t, span = span}
+      val T.Forall (_, (_, ty)) = sc
+      fun basicOf (id as {qual, name} : T.id) =
+        if List.exists (fn n => T.idEq (id, E.preludeId n)) HsForeign.prelude then HsForeign.preludeBasic name
+        else if CharVector.exists (fn c => c = #":") qual then HsForeign.libraryBasic (HsModules.moduleName qual, name)
+        else NONE
+      fun newtypeField (id, args) =
+        case M.find (!E.tydefs, T.idKey id) of
+          SOME (E.Data {newtype = true, cons = [c], ...}) =>
+            (case M.find (!E.cons, T.idKey c) of
+               SOME {args = [field], ...} => SOME (T.inst (Vector.fromList args) field)
+             | _ => NONE)
+        | _ => NONE
+      (* whether `id args` is an Int underneath, through newtypes: an
+         integral basic type is passed as an Int, and one of 64 bits (Data.Int's
+         Int64, Data.Word's Word64) is not passed yet *)
+      fun overInt (id, args) =
+        T.idEq (id, E.preludeId "Int") orelse
+        (case newtypeField (id, args) of
+           SOME f => (case T.spine (T.prune f) of (T.TCon {id = id', ...}, args') => overInt (id', args') | _ => false)
+         | NONE => false)
+      fun isUnit t = case T.spine (T.prune t) of (T.TCon {id, ...}, []) => T.idEq (id, T.builtin "()") | _ => false
+      fun ioArg t =
+        case T.spine (T.prune t) of
+          (T.TCon {id, ...}, [a]) => if T.idEq (id, E.preludeId "IO") then SOME a else NONE
+        | _ => NONE
+      (* the basic type `t` is passed as: `()` where `unit`, `IO` where `io` *)
+      fun view (t, unit, io) =
+        if unit andalso isUnit t then SOME NONE
+        else
+          case (io, ioArg t) of
+            (true, SOME a) => view (a, true, false)
+          | _ =>
+              case T.spine (T.prune t) of
+                (T.TCon {id, ...}, args) =>
+                  (case basicOf id of
+                     SOME (b as HsForeign.Integral _) => if overInt (id, args) then SOME (SOME b) else NONE
+                   | SOME b => SOME (SOME b)
+                   | NONE => case newtypeField (id, args) of SOME f => view (f, false, io) | NONE => NONE)
+              | _ => NONE
+      fun arrows t =
+        case T.spine (T.prune t) of
+          (T.TCon {id = {qual = "", name = "(->)"}, ...}, [a, b]) => let val (xs, r) = arrows b in (a :: xs, r) end
+        | _ => ([], t)
+      fun no (what, t, kind) =
+        refuseWith (span, fn () => "a foreign declaration's " ^ what ^ " of the type " ^ T.showTy t ^
+                                   ", which is no marshallable foreign " ^ kind ^ " (ffi.marshal)")
+      fun argument t = case view (t, false, false) of SOME (SOME _) => () | _ => no ("argument", t, "type")
+      fun result t = case view (t, true, true) of SOME _ => () | NONE => no ("result", t, "result type")
+      fun function t = let val (args, r) = arrows t in List.app argument args; result r end
+      fun pointer (what, t) =
+        case view (t, false, false) of
+          SOME (SOME HsForeign.Pointer) => ()
+        | _ => refuseWith (span, fn () => "a foreign declaration's " ^ what ^ " of the type " ^ T.showTy t ^
+                                          ", where 8.5.1 has `Ptr a` or `FunPtr a` (ffi.marshal)")
+      fun shape what = refuseWith (span, fn () => "a " ^ what ^ " of the type " ^ T.showTy ty ^ " (ffi.marshal)")
+      fun funPtrArg t =
+        case T.spine (T.prune t) of
+          (T.TCon {id, ...}, [a]) => if basicOf id = SOME HsForeign.Pointer andalso #name id = "FunPtr" then SOME a else NONE
+        | _ => NONE
+      fun sameTy (a, b) =
+        case (T.prune a, T.prune b) of
+          (T.TCon {id = x, ...}, T.TCon {id = y, ...}) => T.idEq (x, y)
+        | (T.TAp (f, x), T.TAp (g, y)) => sameTy (f, g) andalso sameTy (x, y)
+        | (T.TGen i, T.TGen j) => i = j
+        | _ => false
+      fun pointsTo (t, ft) = case funPtrArg t of SOME a => sameTy (a, ft) | NONE => false
+      fun isArrow id = T.idEq (id, {qual = "", name = "(->)"})
+      val () =
+        case (entity, T.spine (T.prune ty)) of
+          (HsForeign.Static {address = true, ...}, _) => pointer ("address (`&`)", ty)
+        | (HsForeign.Static _, _) => function ty
+        | (HsForeign.Dynamic, (T.TCon {id, ...}, [fp, ft])) =>
+            if isArrow id andalso pointsTo (fp, ft) then function ft
+            else shape "dynamic import, where 8.5.1 has `FunPtr ft -> ft`,"
+        | (HsForeign.Dynamic, _) => shape "dynamic import, where 8.5.1 has `FunPtr ft -> ft`,"
+        | (HsForeign.Wrapper, (T.TCon {id, ...}, [ft, r])) =>
+            if isArrow id andalso (case ioArg r of SOME p => pointsTo (p, ft) | NONE => false) then function ft
+            else shape "wrapper, where 8.5.1 has `ft -> IO (FunPtr ft)`,"
+        | (HsForeign.Wrapper, _) => shape "wrapper, where 8.5.1 has `ft -> IO (FunPtr ft)`,"
+    in
+      tops := M.insert (!tops, key var, sc);
+      bindings := !bindings @ [{module = mid, id = nameOf var, scheme = sc, signed = true, restricted = false, span = span}]
+    end
+
   (* `modules {group, main, derived}`: a strongly connected
      group of modules (tiProgram): the declaration groups of its top level
      in their order, then its classes' default methods and its instances'
@@ -1093,6 +1192,17 @@ struct
                                                                     restricted = restricted, span = bindSpan (hd bs)})
                                     schemes
         end
+      (* each foreign import's variable at its own type (8.4), before the
+         groups that use it *)
+      val () =
+        List.app (fn {id, ast = A.Module (_, {decls, ...}), library, ...} : E.module =>
+                    List.app (fn A.D ({span, ...}, A.DForeign {export = false, callconv, entity, var, ty, ...}) =>
+                                   (case HsForeign.ofDecl {export = false, callconv = callconv, entity = entity, var = var} of
+                                      HsForeign.Import (_, e) => (current := id; inLibrary := library; foreignImport (id, span, e, var, ty))
+                                    | HsForeign.Refused m => refuseWith (span, fn () => m ^ " (ffi.decl)"))
+                               | _ => ())
+                      decls)
+          group
       (* under RelaxedPolyRec, where any module of the group has it, every
          signed binding's signature in scope from the start, as Typing
          Haskell in Haskell's tiBindGroup has its explicitly typed
