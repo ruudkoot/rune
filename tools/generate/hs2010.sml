@@ -27,8 +27,10 @@
    Its name is its name's row's 2010 id and the rest of its name; its
    siblings are copied with its path, tests/hs/DIR/NAME, made the path it
    would have, tests/hs2010/DIR/NEW. A program is left out, with why, where
-   a module it imports is dropped, a row it names has no 2010 row, or a name
-   it imports of a split module none of its 2010 modules exports.
+   a module it imports is dropped, a row it names has no 2010 row, or one
+   of no test, which no program may name (the table's rule 2: the buffering
+   rows 2010 cannot show, G2's follow-up), or a name it imports of a split
+   module none of its 2010 modules exports.
 
    `hs2010-programs --out DIR [--root ROOT]` writes them under DIR/lang,
    DIR/accept and DIR/errors, with DIR/generated.tsv (each program written:
@@ -45,7 +47,8 @@ struct
   fun dedup xs = List.foldl (fn (x, acc) => if member x acc then acc else acc @ [x]) [] xs
 
   (* ---- the 2010 table *)
-  type row = {id : string, delta : string, map98 : string list, how : string, statement : string, reading : string list}
+  type row = {id : string, delta : string, map98 : string list, how : string, statement : string, reading : string list,
+              test : string}
   fun table root : row list =
     case Sh.lines (Sh.read (root ^ "/tests/hs2010/conformance.tsv")) of
       [] => raise MeasureCommon.Failed ("no " ^ root ^ "/tests/hs2010/conformance.tsv")
@@ -58,7 +61,7 @@ struct
           List.map (fn l => let val fs = tabs l
                             in {id = col (fs, "id"), delta = col (fs, "delta"), map98 = String.tokens Char.isSpace (col (fs, "map98")),
                                 how = col (fs, "how"), statement = col (fs, "statement"),
-                                reading = String.tokens Char.isSpace (col (fs, "reading"))} end) rest
+                                reading = String.tokens Char.isSpace (col (fs, "reading")), test = col (fs, "test")} end) rest
         end
 
   (* the modules of Haskell 98's library, the Report's chapters 12 to 27 *)
@@ -105,17 +108,23 @@ struct
      beyond a rename, has no program written so *)
   fun renamedFrom (rows : row list) id =
     List.find (fn (r : row) => #delta r = "changed" andalso member id (#map98 r) andalso isSome (renameOf r)) rows
+  fun tested id (r : row) =
+    if #test r = "none" then raise Skip ("it names " ^ id ^ ", whose 2010 row " ^ #id r ^ " has no test, so that no program "
+                                         ^ "may name it")
+    else #id r
   fun mapId (rows : row list) id =
     case List.find (fn (r : row) => #id r = id) rows of
-      SOME r => if #delta r = "same" then id
+      SOME r => if #delta r = "same" then tested id r
                 else raise Skip ("it names " ^ id ^ ", which Haskell 2010 removes")
     | NONE =>
         case renamedFrom rows id of
-          SOME r => #id r
+          SOME r => tested id r
         | NONE =>
             case List.find (fn (r : row) => member id (#map98 r)) rows of
-              SOME r => raise Skip ("it names " ^ id ^ ", which Haskell 2010 changes beyond a rename (" ^ #id r
-                                    ^ "): its 2010 program is written by hand")
+              SOME r => if #delta r = "removed-in-2010"
+                        then raise Skip ("it names " ^ id ^ ", which Haskell 2010 removes (" ^ #id r ^ ")")
+                        else raise Skip ("it names " ^ id ^ ", which Haskell 2010 changes beyond a rename (" ^ #id r
+                                         ^ "): its 2010 program is written by hand")
             | NONE => raise Skip ("it names " ^ id ^ ", which has no row in Haskell 2010's table")
 
   (* ---- a program's first line, as hsconformance.sml reads it *)

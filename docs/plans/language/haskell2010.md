@@ -170,9 +170,11 @@ M22a, M20b's oracles: `make check` 34,932 of 34,932 and M3's check 53 of 53, 202
 owner's answers of 2026-12-07: `make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load
 and passing four reruns, and M3's check 53 of 53, 2026-12-07), `b75d843cc` (M23's mutants, M5, M31d and M33: `make
 check` 35,590 of 35,592, an SML/NJ test timing out twice under load and passing its rerun, and M3's check 53 of 53,
-2026-12-08) and `71a526937` (M7, M8 and M9 with their rows, M20c, M14a and G1: `make check` 35,776 of 35,777, the same
-SML/NJ test timing out under load and passing its rerun, and M3's check 53 of 53, 2026-12-08). *Found while
-implementing*, below the table, has what the work found that the roadmap had wrong or did not know.
+2026-12-08), `71a526937` (M7, M8 and M9 with their rows, M20c, M14a and G1: `make check` 35,776 of 35,777, the same
+SML/NJ test timing out under load and passing its rerun, and M3's check 53 of 53, 2026-12-08) and `e60bcf3e1` (M19a2,
+M22c, M30, M21b, M34, G2's audit and M6b: `make check` 37,191 of 37,223 with 30 skipped, the SML/NJ test timing out
+twice under load and passing its rerun, and M3's check 53 of 53, 2026-12-09). *Found while implementing*, below the
+table, has what the work found that the roadmap had wrong or did not know.
 
 | Milestone | Track | Size | Rests on | Status |
 |---|---|---|---|---|
@@ -190,7 +192,7 @@ implementing*, below the table, has what the work found that the roadmap had wro
 | M12. The 2010 Prelude and the printed modules | L | L | D23, D24, D25 | groundwork merged (`642ac2fb5`); the runtime layer's split merged (`bec4eff57`), with M13's drafts of the nine continuing modules; a library that does not compile stops rhc (`fab265b8c`); M12d merged (`1bffe8545`): a 2010 program imports the 2010 library's thirteen modules |
 | M13. The nine continuing modules | L | L | D24, D26 | the three UnicodePrims merged (`1bffe8545`): Data.Char over the general category and White_Space, Data.Ix at a 15-tuple; M13b merged (`2af6c7924`): 1,551 of the library chapters' 1,610 rows Supported (59 Planned: M14a's 9, M14b's 36, M16's 1, 13 with the reason in how), hs2010's stack compiles and checks nightly until M6; M14a next (L) |
 | M14. Data.Bits, Data.Int, Data.Word, System.* | L | L | D22, D21, D45 | M14a merged (`fc30b0098`): Data.Bits, Data.Int and Data.Word over Core's Word and Word64 and the `int` bit primitives, with the reading N6, nothing of 98 mode moved; M14b, System.*'s additions with D45 (owner, 2026-12-07), next (L) |
-| M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); the Core part not started. D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29) |
+| M15. The FFI in Core, and Rune's three small changes | V | M | D27, D31, D32 | Rune's part merged (f21febc8d); D29's safety review, `docs/ffi/addresses.md`, answered by the owner (D29); the Core part merged (`04b8000f1`): static, `&`, `dynamic` and `wrapper` imports lowered through CorePrimFfi to Rune's `foreign`, marshallability in the checker and HsLint, `Ptr` and `FunPtr`, `--foreign-library`; E10's programs give their exits and outputs at every level, whole and by units, on both VMs and the interpreter; of its 69 rows 47 Supported by programs, 3 by deviations (D31's wrapper, and `jvm`/`dotnet` and system-specific conventions, 8.4.1 making them optional, the ground "conceded"), `ffi.type.basic` Partial (Int64 and Word64 refused until M16), `ffi.marshal.modules` M16's, and 17 Planned by D28 (its 13 and `foreign export`'s four syntax rows), declared at G2; nothing of 98 mode moved. M15 done |
 | M16. Foreign.*, Ptr, finalizers, StablePtr | V | L to XL | D29, D30, D33 | Rune's part merged (`b2edf67b8`): D29's eleven address primitives, the fingerprint moved once, the elaborator's wall with `allowAddress`, the null page, the image refusal, the heap guard; rhc's part (the door's file, CoreInterp, Foreign.*) not started |
 | M17. `foreign export` and HsFFI.h: not taken (D28) | V | M | D28 | not in this roadmap |
 | M18. 98 mode: `genericLength`, two checker defects, D26's 98 tests | H | S | D13a, D26 | merged (`a5a45385b`): D13a and the two defects, 36 items of 98 mode moved as the decisions name; D26's 98 tests came with M7's White_Space (`6bae2d69e`) |
@@ -199,7 +201,7 @@ implementing*, below the table, has what the work found that the roadmap had wro
 | M21. Deriving | X | L | D35, D37 | M21a merged (`eb156cfdb`): StandaloneDeriving, DeriveFunctor, DerivingStrategies, DeriveAnyClass and EmptyDataDeriving; M21b merged (`ac533c72a`): GND, DerivingVia and DefaultSignatures, a reused dictionary cast whole through a box made transparent (T's check: sound), classes of several parameters in a deriving clause (`deriving newtype (MonadState s)`), HsLint's replay of each, EmptyDataDeriving's programs run under EmptyDataDecls; the 2010 and 98 corpora byte-identical with each name on, GHC's tcrun031 running; M21 done |
 | M22. A+ and T1 | X | L | D34, D35, D7 | M22a merged: predicates of n parameters, 98's bytes held; M22b merged (`ef1c23bd2`): overlap, FlexibleInstances and FlexibleContexts, TypeSynonymInstances, UndecidableInstances and ConstrainedClassMethods, in the checker and HsLint, nothing of 98 mode moved; M22c merged (`09ea72955`): OverloadedStrings, with the lead's rulings on its four open points (an improvement `IsString [t]` gives t := Char, the instance staying `[Char]`; Data.String from base 4.3.1.0 in the 2010 library under base's licence alone, a library's LANGUAGE pragmas read on top of its edition, and `import Data.String ()` implied under the feature; 98 mode as M19's other names; GHC's three defaulting rules under the pragma alone, no ExtendedDefaultRules), every program byte-identical with it off and GHC's verdicts with it on; M22 done |
 | M23. T2, FunctionalDependencies | X | M | D34, D35 | merged (`ef1c23bd2`): D35's (iii) as the owner confirmed it, in the checker and HsLint; mtl's classes with MonadRWS and its lifting instances accepted, `Mul` refused; GHC's should_compile 22 of 32, not the done-when's 27 (*Found while implementing*), should_fail 16 of 16; HD01 and HD02 retargeted to M21a's deriving code (`35aaa1f49`), `hs-mutants/prepare` applying every mutant again (H2) |
-| M24. T3 | X | M to L | D34, D9, D36 | not started |
+| M24. T3 | X | M to L | D34, D9, D36 | merged (`246791f62`): ExplicitForAll, ScopedTypeVariables, TypeApplications, AllowAmbiguousTypes and InstanceSigs, each on and off, `forall.hs` judged by the Report and `stv.hs`'s change of meaning only when on, a TypeApplications client in another unit; HsLint's rigid type variables, its verdicts on every 98 program unchanged; the lead's rulings on R's six questions: (1) outside 98's own set a scheme numbers its variables in the order written, D9 read as the defining module's language, so the 2010 snapshot's Core moves where a context leads (`mapM`) and no output does; (2) a value of a module of 98's own set has no specified variables, so `read @Int` under `--language=haskell98 -XTypeApplications` is refused, saying why; (3) `forall` prenex only, as GHC without RankNTypes; (4) an instance signature more general than the method's type at the instance refused, a departure from GHC (`instances.rst:721`); (5) a method's own `forall` scopes over its default method; (6) HsLint's rigid variables move only a refusal's wording; the interface marks specified schemes by a negative count, so 98's interfaces keep their bytes; DefaultSignatures' variables follow their method's order (an interaction with M21b, found and fixed in the merge); nothing of 98 mode moved, its manifest unchanged. M24 done |
 | M25. T4a, existentials | X | L | D34, D37 | not started |
 | M26. Rank-N types in Mid, then T5, RankNTypes | X | L to XL | D34, D37 | M26a merged (`10d6f2439`): rank-N types in Mid, predicative, SML's bytes held; T5 waits for M24 |
 | M27. T8 | X | S | D35, D36, D10 | under way (H2) |
@@ -230,7 +232,11 @@ five 98 rows of `system` and `bracket` that 2010's text lacks are `removed-in-20
 a pattern binding of two signed variables of unequal contexts refused); `mod.preludemods.98` and the three `none` rows
 whose how gives no why are met by reading once how says why; the 13 rows with no program get table programs
 (pattern-guard rules t-v, the flat `pat`, the LANGUAGE pragma's cases); the five 98 programs that fail in 2010 mode are
-unshared, with 2010 programs where a row has no other; and hows citing 98's numbering are reworded.
+unshared, with 2010 programs where a row has no other; and hows citing 98's numbering are reworded. G2's follow-up (T,
+merged `c50ef4860`) did so: the table is 4,140 Supported, 1 Partial, 259 Removed and 855 Planned, 17 of them D28's
+declared gaps, listed by id in the runner, whose 2010 job now says whether G2's "no row Planned" holds (838 rows short
+of it); `dec.note.funbind.star` is a further mis-map of E1's (98's note, which 2010 lacks), `mod.preludemods.98` a
+reject row pinning N23, and `dec.gen.sig.identical` refused by 4.5.5 (R19) before 4.5.2's rule, as its how says.
 
 ## Found while implementing
 
@@ -331,12 +337,18 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   DeriveAnyClass's hint at M21b's merge (6) had no line in `tests/hs/manifest.tsv`, which `docs/testing.md` asks of
   any commit that moves an item. The manifest is nightly, so `make check` and M3's check never saw it; M11c wrote it
   again (`d7587659a`), and the lead now asks each gate that adds or moves a 98 item for `make hs-manifest`.
-- **The 2010 clause tier is near D41's budget** (G2's audit, T): with 2,123 rows' programs in, the 2010 clause
-  families take 2,178 s of CPU at the check tier against D41's 2,259 s (M6a2 measured 1,504 s); new 2010 programs go
-  to the nightly tier unless a row needs one in `make check`.
+- **The 2010 clause tier is at D41's estimate with 838 rows to go** (G2's audit and its follow-up, T): the 2010
+  clause families take 2,268 s of CPU at the check tier on `988e385f5` (two samples; one taken beside M3's check
+  read 2,938 s, so a figure is only good on a quiet machine), against D41's 2,259 s, which counted every changed and
+  new row; M6a2 measured 1,504 s, G2's audit 2,178 s, M15 added 48 s. M16's 767 rows are still to come, so the tier
+  will pass D41's figure; the lead measures it again when M16 lands and brings the owner the figure and the options
+  (more of the shared programs' 2010 jobs nightly, or the budget raised) before it passes the estimate by a tenth.
 - **The table's runner shares a 98 program that imports a 98 module mid-line** (G2's audit, T):
   `tests/runner/hsconformance.sml`'s `importsOnly98` reads only lines that begin with `import`, so
-  `tests/hs/accept/mod.exp.trailing` (`... where { ; import Char`) is shared with 2010 and fails there.
+  `tests/hs/accept/mod.exp.trailing` (`... where { ; import Char`) is shared with 2010 and fails there. Fixed by
+  G2's follow-up (`c50ef4860`), which also leaves unshared the 98 programs that 2010 judges otherwise.
+- **2010 mode's refusal of an import of part of the Prelude cites the Report's chapter 8** (G2's follow-up, T;
+  `impl/t/defects/g2b-preludeparts-chapter8.txt`): 2010's Prelude is its chapter 9.
 - **rhc's Core refuses two valid kinds that its checker accepts** (M34, F; reproduced by the lead on the tip with
   M19a2): a parameter whose kind only a later declaration of its own recursive group fixes (`data T f = T [U]; data
   U = U (T Maybe)`), and one whose kind only the data context fixes (`data Ref r => HT r = HT Int`, Ref's parameter

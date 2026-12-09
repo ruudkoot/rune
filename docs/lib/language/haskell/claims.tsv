@@ -19,9 +19,11 @@ HS_DERIVE	signature			required	declared	lib/language/haskell/derive_sig.sml
 HS_DESUGAR	signature			required	declared	lib/language/haskell/desugar_sig.sml
 HS_DS_CORE	signature			required	declared	lib/language/haskell/desugar_core_sig.sml
 HS_DS_ENV	signature			required	declared	lib/language/haskell/desugar_env_sig.sml
+HS_DS_FOREIGN	signature			required	declared	lib/language/haskell/desugar_ffi_sig.sml
 HS_DUMP	signature			required	declared	lib/language/haskell/dump_sig.sml
 HS_EVIDENCE	signature			required	declared	lib/language/haskell/evidence_sig.sml
 HS_FIXITY	signature			required	declared	lib/language/haskell/fixity_sig.sml
+HS_FOREIGN	signature			required	declared	lib/language/haskell/foreign_sig.sml
 HS_HEADER	signature			required	declared	lib/language/haskell/header_sig.sml
 HS_IFACE	signature			required	declared	lib/language/haskell/hsiface_sig.sml
 HS_INFER	signature			required	declared	lib/language/haskell/infer_sig.sml
@@ -64,9 +66,11 @@ HsDerive	structure	HS_DERIVE		required	claimed	lib/language/haskell/derive.sml
 HsDesugar	structure	HS_DESUGAR		required	claimed	lib/language/haskell/desugar.sml
 HsDsCore	structure	HS_DS_CORE		required	claimed	lib/language/haskell/desugar_core.sml
 HsDsEnv	structure	HS_DS_ENV		required	claimed	lib/language/haskell/desugar_env.sml
+HsDsForeign	structure	HS_DS_FOREIGN		required	ascribed	lib/language/haskell/desugar_ffi.sml
 HsDump	structure	HS_DUMP		required	claimed	lib/language/haskell/dump.sml
 HsEvidence	structure	HS_EVIDENCE		required	claimed	lib/language/haskell/evidence.sml
 HsFixity	structure	HS_FIXITY		required	claimed	lib/language/haskell/fixity.sml
+HsForeign	structure	HS_FOREIGN		required	ascribed	lib/language/haskell/foreign.sml
 HsHeader	structure	HS_HEADER		required	claimed	lib/language/haskell/header.sml
 HsIface	structure	HS_IFACE		required	ascribed	lib/language/haskell/hsiface.sml
 HsInfer	structure	HS_INFER		required	claimed	lib/language/haskell/infer.sml

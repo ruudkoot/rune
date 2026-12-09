@@ -6,6 +6,7 @@
 - `Occurs` (exn): [HS_TYPES](../sig/HS_TYPES.md#exn-occurs)
 - `OF` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-of)
 - `ofClass` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-ofclass)
+- `ofDecl` (val): [HS_FOREIGN](../sig/HS_FOREIGN.md#val-ofdecl)
 - `ofEdition` (val): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-ofedition)
 - `Off` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-off)
 - `ofHeader` (val): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#val-ofheader)

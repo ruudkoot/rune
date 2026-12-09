@@ -1376,20 +1376,34 @@ haskell2010 roadmap's M30), 5,255. Its errata are none, and its readings R1 to R
 ones on the rows whose text 2010 keeps, and N1 to N25 of `tests/hs2010/readings.md`: E1's N1 to N21 and the
 sources' corrections N22 to N25. `tests/hs2010/deviations.tsv` holds 98's six deviations on rows 2010 keeps (98's
 two others, R1's and R9's, are 2010's text) and IEEE's `0 ** (-1)` against the corrected 6.4.3, pinned by
-`tests/hs2010/lang/std.pow.undefined.h2010_ieee`.
+`tests/hs2010/lang/std.pow.undefined.h2010_ieee`. A fourth status, `Removed`, is the 2010 table's alone: a row has
+it exactly when its delta is `removed-in-2010` (the lead's ruling on G2's audit), such a row being no clause of 2010,
+so that rules 1 and 4 ask nothing of it and no program of `tests/hs2010` may name it (rule 2); 98's table takes no
+`Removed` row.
+Seventeen of its rows are `Planned` by D28's A, which leaves `foreign export` and HsFFI.h's C side out of the
+roadmap: `gaps` in `tests/runner/hsconformance.sml` lists them, the declared gaps at G2 (8.4.4's and 8.7's thirteen
+and the four of `foreign export`'s syntax). Each must be a `Planned` row (`hs2010/conformance/table`), and G2's "no
+row of the 2010 table `Planned`" holds only when the `Planned` rows are exactly those, `Removed` apart, which the
+table's job says at the end of its line; a `how` that calls a row a declared gap does not make it one.
 
-The table also holds each row against 98's (`hs2010/conformance/table`): its delta is one of the four, each of
+The table also holds each row against 98's (`hs2010/conformance/table`): its delta is one of the four, a row is
+`Removed` where its delta is `removed-in-2010` and nowhere else, each of
 its 98 rows is one of 98's, a `same` row is the 98 row of its id, and every row of 98's is some row's `map98` or
 one of a row that left. Its programs are those of `tests/hs2010/{lang,accept,errors}`, paths `lang/NAME`, and the
 programs of `tests/hs/{lang,accept,errors}` it shares, paths `hs/lang/NAME`: a program of `tests/hs` serves the
 2010 table when every row it names is a row of 2010's that its text keeps (not `removed-in-2010`), it imports no
-module of 98's library that 2010's renames or drops (all but Numeric: D38's (e)), and `tests/hs2010/unshared.tsv`
+module of 98's library that 2010's renames or drops (all but Numeric: D38's (e)), an import read at a line's start
+and after any `{` or `;` of it, where a module written without layout puts one, and `tests/hs2010/unshared.tsv`
 does not name it; a line there says why a program stays 98's (one that 2010 refuses elsewhere, or no longer reaches
 its clause), and fails where its program would not be shared anyway. So E3's 21 programs that 2010 flips are all 98's: 19 name a row 2010 changes or removes, and two
 are named there, beside `errors/dec.gen.sig.identical`, which 2010 refuses for another clause. `hs2010/conformance/faults` plants each of the five rules' breaches in a private tree as 98's
 faults do, and those of a table beside 98's: a delta of no kind, a row from no row of 98's, a 98 row unmapped, a
-`same` row from another, a row that left back in it, a shared program of a row of another class, and stale and
-missing lines of `unshared.tsv`.
+`same` row from another, a row that left back in it, a `removed-in-2010` row not `Removed` and a kept row
+`Removed`, a program of its own of a `Removed` row, a declared gap `Supported` (and G2's count holds of rows whose
+`Planned` are the gaps alone, not of one more nor of a gap `Supported`), a shared program of a row of another
+class, a program of
+`tests/hs` that imports 98's `Char` after `where { ;`, not shared, and stale and missing lines of `unshared.tsv`;
+98's faults plant a `Removed` row in 98's table.
 
 The suites: `hs2010/...` compiles, runs and checks the programs of `tests/hs2010` with `bin/rhc
 --language=haskell2010` in the tiers of 98's, its library's units taken from the snapshot as 98's are (the
@@ -1414,6 +1428,24 @@ declarations with condition 6, `foreign` reserved, White_Space, and fixity resol
 7 and 10), each with a program of `tests/hs2010` where 98's is not shared. Three rows that say a program is refused,
 `dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and `lay.parseerror.fixity.h2010`, test `reject`, as
 2010 has no deviation for the last two (98's R1 and R9 are its text).
+
+G2's audit (the roadmap's Status) took the 2,123 rows whose programs passed on the tip out of `Planned`, and its
+follow-up, by the lead's rulings on it, the rows no milestone holds. The 254 `removed-in-2010` rows are `Removed`, and
+five more with them, 98's `system` and `bracket`, which E1 mapped onto 2010's System.Environment and System.IO as
+renames though no 2010 module has them. Five rows of buffering that no 2010 program can see (2010 has no `system`, and
+41.3.4 gives a file open for writing one handle) have no test, and are met by reading, as are 48 rows of ruling 49 and
+three whose `how` now says why. 2010's copies of 13 programs of `tests/hs` that name 98's ids, use n+k patterns or
+import 98's modules serve 212 rows (`dec.note.funbind.star` stays `Planned`: its `(n + 1) * y = ...` is an n+k
+pattern, which 2010 refuses, and its note is not in 2010's text), and copies of seven that cannot pin N18, with two
+programs of its own that now pin it, serve that reading's ten rows, the seven then named in `unshared.tsv`; programs
+of the table serve the flat `pat`, rules (t) to (v) of pattern guards and the LANGUAGE pragma's cases
+(`tests/hs/language`'s, copied), N11's three rows as rhc reads the defects, `dec.gen.sig.identical` (a pattern binding
+of two signed variables of unequal contexts, which 4.5.5 refuses before 4.5.2) and `mod.preludemods.98` (an import of
+PreludeIO refused, pinning N23); and of the five programs of `tests/hs` that failed in 2010 mode, `mod.exp.trailing`
+is no longer shared, its import after `{ ;` now seen, with a 2010 copy, and four are named in `unshared.tsv`, their
+rows' other programs passing. Its new programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a
+2010 row's id), and `tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause
+families stood near D41's 2,259 s in `make check`.
 
 **Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
 clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
@@ -1441,16 +1473,18 @@ the program moves; CPUTime, Directory, Locale, Random and Time, which 2010 drops
 become 2010's: the row of the same id where 2010 keeps it, else the renamed row that comes from it; a reading it
 pins stays where a row it names carries it, and `deviation` goes. Its siblings are copied with its path made the
 one it would have. A program that names a row 2010 removes, or changes beyond a rename, is left out, for its 2010
-program is written by hand; `DIR/skipped.tsv` says why of each, and `DIR/generated.tsv` what was written. Over this
-tree it writes 239 programs and leaves out 67. What it wrote once the 2010 library had the modules (the roadmap's
-M12 and M13) is in `tests/hs2010` (M13b), but for seven programs whose code uses a name 2010 drops (`system`,
-`bracket`, `bracket_`) where no row they name is removed; each row of the library chapters that one of the 67 or
-the seven names says so in its `how`, and its 2010 program is written by hand. `hs2010/generate/tree` holds what
+program is written by hand, and so is one that names a row of no test, which no program may name (rule 2: the five
+rows of buffering that G2's follow-up gives no test); `DIR/skipped.tsv` says why of each, and `DIR/generated.tsv`
+what was written. Over this tree it writes 235 programs and leaves out 73. What it wrote once the 2010 library had
+the modules (the roadmap's M12 and M13) is in `tests/hs2010` (M13b), but for two programs whose code uses a name
+2010 drops, `lang/lib.systemio.stdin_types` (`bracket`, `bracket_`) and `lang/lib.r.systemio.encoding_utf8`
+(`system`), where no row they name is removed; each row of the library chapters that one of the 73 or the two
+names says so in its `how`, and its 2010 program is written by hand. `hs2010/generate/tree` holds what
 it writes over this tree to the 2010 table's rules where it would land, with no import left of a module 2010
 renames or drops, and `hs2010/generate/faults` holds it to planted programs: a multi-line import list, a
 qualified import with an alias, a literate module, a split import with a list, with a hiding list and qualified, a
-dropped module, a removed row, a row changed beyond a rename, a name no 2010 module exports, and a program that
-needs nothing of 2010.
+dropped module, a removed row, a row changed beyond a rename, a row of no test, a row renamed that 2010 removes, a
+name no 2010 module exports, and a program that needs nothing of 2010.
 
 ### The extensions' programs
 
@@ -1782,6 +1816,18 @@ program's directory refused; a literate module whose `#` lines stand
 against its program lines, and one asking for CPP beside a name refused,
 the refusal said (C10); `#warning`, `#error`, no `__GLASGOW_HASKELL__` and
 `MIN_VERSION_` false; and `--print` of CPP's text.
+M24's cases are X1's `forall.hs`, `forall` a type variable as the Report
+reads it and refused under ExplicitForAll, and its `stv.hs`, whose meaning
+changes only under ScopedTypeVariables; `forall` in a binding's, a local's
+and an expression's signature, and a variable it leaves unbound refused;
+a signature's, a pattern's and a class's variables in scope, over a
+default at a default signature too, whose variables take its method's
+order (`stv-defaultsig`); type arguments in a signature's order, and from another module through the
+store, refused for a value of a module of 98, one without a signature,
+one whose type has no variable and without the name; a method that does
+not mention its class's variable, refused without AllowAmbiguousTypes;
+and an instance's signatures, one more general than the method's type
+refused, and without the name.
 `hs/language/edits/PROGRAM` is E13's edit test:
 eleven programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, a file CPP includes edited (an import
@@ -1810,6 +1856,49 @@ naming `-X` or the edition in a module of 98. `hs/language/prints/NAME` compiles
 `tests/hs/language/prints`, whose language its pragmas give, and its
 `--print` and `--print-layout`, to the same bytes, at level 2: the
 printers keep the header's pragmas (D6).
+
+## The foreign function interface
+
+rhc's foreign imports (the haskell2010 roadmap's M15; [rhc.md](rhc.md),
+*Foreign imports*) have the family `hs/ffi/*` (`tests/runner/hsffi.sml`,
+tier `check`, where `rhc` and `ffi-runtime` are; pending, as the 2010
+suites' programs are, until `bin/rhc` checks a 2010 Main). Each program is compiled
+with `--language=haskell2010` over a farm of `share/rhc` with
+`tests/hs/ffi/share` laid over it: a test's sliver of Foreign.*
+(`FfiSliver`, `Data.Int` and `Data.Word`, E10's prototype's), C's types
+newtypes of `Int` and storage over CorePrimFfi's identities, which M14 and
+M16 replace. `hs/ffi/programs/NAME` compiles each program of
+`tests/hs/ffi/programs`, a directory with its `Main.hs` and modules, in
+each of its ways, the lines of its `ways` or `-O0`, `-O1`, `-O2`, `-O1
+--target=stack`, `units -O1` (a unit at a time into a store of its own)
+and `interp` (checked and run on Core's interpreter), the words after
+`units` and `interp` rhc's options, at level 2, and runs
+each compiled program twice: every run prints the program's `expected`,
+its standard output, its standard error's lines marked `stderr: `, then
+`status N` (written again with `--accept`). They are E10's matrix programs
+(`results/E10`): the four kinds of import, a pure import's strictness,
+`<<loop>>` from a callback, nested calls and callbacks, a callback's
+exception raised after the call and caught around it, 70 of them and in
+another unit (`TwoUnits`), Opt's evaluation order in its seven
+configurations, the gaps Rune's G02, G06 and G07 closed, and the callbacks
+after a call that Rune refuses; the basic types E10 had not, `Bool`,
+`Float` and `Char`; and a symbol of a library `--foreign-library` names
+(zlib's `crc32`, `Libraries`). `hs/ffi/refused/NAME` compiles each program of
+`tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
+`expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
+entities and shapes, 8.4.3's uniqueness, `stdcall`, `foreign export`, an
+unknown convention, and 98's parse error); a case with a file `plain` over
+`share/rhc` alone, M14's `Int64` and `Word64`, which rhc does not pass yet
+(64 bits, more than an `Int`'s 63; `Int64`). `hs/ffi/cost` holds a pure
+import's call at `-O2`, over Haskell's own `abs`, to E10's marginal
+figures under `bin/runevm --count`: 146.6 instructions, 344 bytes and 19
+objects a call. Chapter 8's rows have programs of their own in
+`tests/hs2010` (`ffi.*`), over the Prelude's types, `Foreign.Ptr`'s and
+M14's `Data.Int` and `Data.Word` (`ffi.type.basic_intn`), and 10.5's
+`foreign` productions a tour (`accept/syn10.fdecl.1_tour`) and two pins of
+the optional conventions rhc refuses (`errors/syn10.callconv.2_refused`,
+`.3_refused`); the rows of `foreign export` and HsFFI.h stay `Planned` by
+D28, which their `how` says.
 
 ## The three oracles
 

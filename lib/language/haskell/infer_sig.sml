@@ -103,12 +103,14 @@ sig
      among them), its type constructors and synonyms, its classes, the
      instances it declares or derives, and what the checker keeps of its
      constructors, fields and methods. A unit's interface holds its
-     modules' parts (HsModIface, the haskell98 roadmap's M21). *)
+     modules' parts (HsModIface, the haskell98 roadmap's M21). `specified`
+     are the keys of its values whose variables a type argument names, in
+     their scheme's order (the haskell2010 roadmap's M24). *)
   type part = {values : (string * HsTypes.scheme) list, tycons : HsKinds.tycon list, classes : HsClasses.class list,
                instances : HsClasses.instance list,
                cons : (string * {tycon : string, arity : int, fields : string list, strict : bool list}) list,
                fields : (string * {tycon : string, ty : HsTypes.ty, cons : (string * int) list}) list,
-               methods : (string * {cls : string, scheme : HsTypes.scheme}) list}
+               methods : (string * {cls : string, scheme : HsTypes.scheme}) list, specified : string list}
 
   (* `part (env, id)` is what `env` holds of the entities of the module
      `id`, and of the instances it declares.
@@ -129,6 +131,15 @@ sig
      the program's graph; until it does, every instance is in scope
      everywhere. *)
   val setReaches : (string * string -> bool) -> unit
+
+  (* `setInScope f` makes `f (m, k)` the checker's answer to whether the
+     entity of the key `k` is in scope in the module `m`, by any name.
+
+     A newtype is a marshallable foreign type only where its constructor
+     is (8.4.2; the haskell2010 roadmap's D32). The driver sets it from
+     the renamer's scopes; until it does, every entity is in scope
+     everywhere. *)
+  val setInScope : (string * string -> bool) -> unit
 
   (* `valueScheme (env, key)` is the type of the value of `key`. *)
   val valueScheme : env * string -> HsTypes.scheme option

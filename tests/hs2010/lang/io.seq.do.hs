@@ -1,3 +1,4 @@
+-- rows: N18
 -- Report 7.2: the Report's example with do, its prompts by putStrLn (erratum of February 2008), the input file made
 -- first and the output read back.
 module Main (main) where
