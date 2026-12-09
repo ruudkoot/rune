@@ -94,12 +94,17 @@ struct
         val n = case token of T.EOF => 0 | _ => column
         fun openBlock () = (ctx := n :: !ctx; setVirtual T.VLBRACE)
         fun emptyBlock () = (pendClose := true; setVirtual T.VLBRACE)
+        (* NondecreasingIndentation: a `do` block opens at its context's
+           column too, as GHC's new_layout_context opens one *)
+        val nondecreasingDo =
+          !nondecreasing andalso
+          (case !ctx of m :: _ => n = m andalso #token (item (!idx - 1)) = T.DO | [] => false)
       in
-        case !ctx of
-          m :: _ =>
-            if n > m orelse (!nondecreasing andalso n = m andalso #token (item (!idx - 1)) = T.DO) then openBlock ()
-            else emptyBlock ()
-        | [] => if n > 0 then openBlock () else emptyBlock ()
+        if nondecreasingDo then openBlock ()
+        else
+          case !ctx of
+            m :: _ => if n > m then openBlock () else emptyBlock ()
+          | [] => if n > 0 then openBlock () else emptyBlock ()
       end
     else if !pendClose then
       (pendClose := false;
