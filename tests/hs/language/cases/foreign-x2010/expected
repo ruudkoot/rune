@@ -1,7 +1,3 @@
-Main.hs:4:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
-Main.hs:5:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
-Main.hs:6:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
-Main.hs:7:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
-Main.hs:8:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
-Main.hs:9:1: error: a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet
+Main.hs:7:1: error: the calling convention `stdcall` is not supported by rhc on this target: x86 Windows alone has it (8.5.2; D27)
+Main.hs:8:1: error: a foreign export (8.4.4) is not supported by rhc: a program of Rune's bytecode has no symbol C can call (D28)
 status 1

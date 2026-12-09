@@ -36,7 +36,11 @@ function it is lowered to: `CorePrimIo` gives the IO library's positions of
 files and errors of the system's, over `CoreFiles`, the interpreter's files;
 `CorePrimSys` the operating system's file system, process, environment,
 clock, time zone and randomness, which Directory, System, Time, CPUTime and
-Random read (the roadmap's M18), each over a primitive of Mid's.
+Random read (the roadmap's M18), each over a primitive of Mid's;
+`CorePrimFfi` Haskell 2010's foreign function interface (the haskell2010
+roadmap's M15): C's functions and objects looked up, prepared and called,
+callbacks, and storage, over Rune's `foreign` and `foreign_callback`, and on
+the interpreter over RuneForeign, a callback a machine of its own.
 
 [`CoreSimplify`](str/CoreSimplify.md) is rhc's optimiser (`simplify.build`, the roadmap's M23;
 D47-D49), on Core at -O2: a simplifier that inlines, reduces cases of what
@@ -81,6 +85,12 @@ the checker's evidence records give them (D31). [`HsMatch`](str/HsMatch.md) matc
 in the Report's order, or as decision trees in Sestoft's order, rhc's at
 `-O2` (D34); [`HsDsEnv`](str/HsDsEnv.md) is what desugaring knows of the program, its names,
 types and records in Core, and [`HsDsCore`](str/HsDsCore.md) builds Core with its types.
+[`HsDsForeign`](str/HsDsForeign.md) makes a foreign import's Core over `CorePrimFfi`'s primitives
+(the haskell2010 roadmap's M15, D32), its arguments forced and encoded, an
+IO import's call threading the state token; [`HsForeign`](str/HsForeign.md) is what the
+renamer, the checker, HsLint and the desugarer read of a foreign
+declaration alike: the conventions rhc compiles, the entity of 8.5.1, and
+the basic foreign types of 8.4.2.
 
 The roadmaps are `docs/plans/language/haskell98.md` and `docs/plans/language/haskell2010.md`.
 
@@ -110,9 +120,11 @@ The roadmaps are `docs/plans/language/haskell98.md` and `docs/plans/language/has
 | [`HS_DESUGAR`](sig/HS_DESUGAR.md) | Desugaring to Core (the haskell98 roadmap's M15, D34): a checked program made the Core program it means. |
 | [`HS_DS_CORE`](sig/HS_DS_CORE.md) | Core as desugaring builds it (the haskell98 roadmap's M15): each expression with its type. |
 | [`HS_DS_ENV`](sig/HS_DS_ENV.md) | What desugaring knows of a checked program (the haskell98 roadmap's M15): its names, types, records and dictionaries in Core. |
+| [`HS_DS_FOREIGN`](sig/HS_DS_FOREIGN.md) | A foreign import's Core (the Report's 8.4 and 8.5; the haskell2010 roadmap's M15, D31 and D32's A): a value over CorePrimFfi's primitives, which the VMs run over Rune's `foreign` and `foreign_callback`, and Core's interpreter over RuneForeign (D33's (ii)). |
 | [`HS_DUMP`](sig/HS_DUMP.md) | The abstract syntax of Haskell 98 as text, for `rhc --dump-ast` and for the tree round trip of a test that compares trees by their text. |
 | [`HS_EVIDENCE`](sig/HS_EVIDENCE.md) | The evidence records of Haskell 98's checker (the haskell98 roadmap's D31, M13): what inference chose at each node of the renamed tree, by node, in the manner of Rune's `Witness` (lib/compiler/elab/witness.sml), for desugaring to Core (M15) to translate and HsLint (M16, D54) to check: each overloaded use's dictionaries, each binder's type and the dictionary parameters it is abstracted over, each instance's dictionaries, and each defaulting, with what it chose from. |
 | [`HS_FIXITY`](sig/HS_FIXITY.md) | Haskell 98's fixity resolution (the Report's 10.6, 3.4, 3.5 and 4.4.2; the haskell98 roadmap's M12): the flat sequences of operators the parser leaves, [`HsAst.ESeq`](sig/HS_AST.md#con-eseq) and [`HsAst.PSeq`](sig/HS_AST.md#con-pseq), made into trees by the fixities of the operators' entities, read after names (D29), so that a renamed tree is resolved with no iteration. |
+| [`HS_FOREIGN`](sig/HS_FOREIGN.md) | Haskell 2010's foreign declarations as rhc reads them (the Report's chapter 8; the haskell2010 roadmap's M15, D27, D28 and D32): the calling conventions rhc compiles, an import's entity (8.5.1), and the basic foreign types (8.4.2) with the codes RuneForeign passes them by (lib/basis/rune\_foreign\_sig.sml). |
 | [`HS_HEADER`](sig/HS_HEADER.md) | The header of a module of Haskell (the haskell2010 roadmap's D6): the pragmas, comments and white space before its first token, which 12.3 calls the file-header pragmas' place ("A file-header pragma must precede the module keyword in a source file"). It is read before the lexer, whose options a module's language sets, from the program text, a literate file's once unlit; its words keep their offsets in that text, which a literate file's unlit text keeps too, so that a diagnostic of a name is said where the name is written. |
 | [`HS_IFACE`](sig/HS_IFACE.md) | HsIface, rhc's interface of a unit (the haskell98 roadmap's M21, D44): what a store keeps of a unit for a client, written and read back. Each of its modules' interfaces as the renamer and the checker make them (HsModIface). The unfoldings section is in the format from the start and empty until M23 (D44's C). The desugaring's part, its Core among it, is the desugaring's own text, which a client keeps beside this one: rhc's driver keeps it as a section of its own, read only where a unit is desugared after it. The strictness section (M24) is each function's strictness signature, by its Core name, in CoreStrict.show's text; empty below -O2. |
 | [`HS_INFER`](sig/HS_INFER.md) | Haskell 98's type checker (the haskell98 roadmap's M13, D30, D31, D32, D33): one inference over the renamed, fixity-resolved trees of a unit, the modules of one strongly connected group, joined, so that a binding group or a type group may cross its modules, with what it chose recorded by node in HsEvidence's table. |

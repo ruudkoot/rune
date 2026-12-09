@@ -1,0 +1,15 @@
+a dynamic call of a wrapper's FunPtr: 0
+a dynamic call of an & import's FunPtr (free): ok
+peek at an & import of data (optind): 1
+an & import of errno (a macro in glibc): 2
+getenv twice: == on identities, and samePtr: False True
+peekCString of a pointer C returned (no known extent): True
+strchr into our allocation, then peekCString: world
+plusPtr into our allocation, passed to C: 5
+plusPtr into our allocation, peeked by Haskell: IOError: foreign: foreign memory range is out of bounds
+plusPtr past the end of our allocation: IOError: foreign: foreign memory range is out of bounds
+a C malloc'd block peeked and poked (no extent known): 77
+live identities after 1000 getenv calls: 1000
+a wrapper given to atexit, run after main: IOError: foreign: the symbol atexit, which neither the program nor a library named has (8.5.1)
+live identities at the end: 0 -> 1026
+status 0

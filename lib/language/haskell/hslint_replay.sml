@@ -168,6 +168,7 @@ struct
         | A.PLazy p => pat p
         | A.PNPlusK (n, l) => (binder n; lit (span, l))
         | A.PSeq items => List.app (fn A.PA p => pat p | A.PO (A.ConOp c) => name c | A.PO (A.VarOp v) => name v) items
+        | A.PSig (p, _) => pat p
         | _ => ()
       fun qop (A.VarOp n) = name n
         | qop (A.ConOp n) = name n
@@ -193,6 +194,7 @@ struct
         | A.ERecCon (c, fs) => (name c; List.app (fn (f, e) => (name f; exp e)) fs)
         | A.ERecUpd (e, fs) => (exp e; List.app (fn (f, e) => (name f; exp e)) fs)
         | A.ESig (e, _, _) => exp e
+        | A.ETyApp (e, _) => exp e
         | _ => raise Fail "HsLintReplay: an extension's form, which the renamer rewrites (HsRename)"
       and stmts ss =
         List.app (fn A.S (_, s) => case s of A.SBind (p, e) => (exp e; pat p) | A.SLet ds => locals ds | A.SExp e => exp e) ss
@@ -246,6 +248,7 @@ struct
         | A.PAs (n, p) => if T.idEq (nameOf n, id) then SOME (nameSpan n) else inPat p
         | A.PLazy p => inPat p
         | A.PSeq items => first (List.mapPartial (fn A.PA p => SOME p | _ => NONE) items)
+        | A.PSig (p, _) => inPat p
         | _ => NONE
       and first [] = NONE
         | first (p :: ps) = case inPat p of SOME s => SOME s | NONE => first ps
@@ -990,6 +993,17 @@ struct
                             | _ => NONE)
                        | NONE => NONE)
                     (List.concat (List.map HsLintInfer.bound (HsLintInfer.bindsOf decls)))
+                  (* a foreign import's variable, at its own type (8.4) *)
+                  @ List.mapPartial
+                      (fn A.D (_, A.DForeign {export = false, var, ...}) =>
+                            let val id = nameOf var
+                            in
+                              case V.find (records, V.node ("bind", nameSpan var)) of
+                                V.Binding {scheme, ...} :: _ => SOME {module = #qual id, name = #name id, scheme = text scheme, signed = true}
+                              | _ => NONE
+                            end
+                        | _ => NONE)
+                      decls
                 end)
              program)
       (* the program's files, and those of its derived instances' methods *)

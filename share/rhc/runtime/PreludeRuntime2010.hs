@@ -29,7 +29,8 @@ module PreludeRuntime2010 (
     int64_quot, int64_rem, int64_div, int64_mod,
     bits64, minus64, low32, count64, rotate64,
     interleave,
-    h_set_size, h_is_terminal, h_get_echo, h_set_echo
+    h_set_size, h_is_terminal, h_get_echo, h_set_echo,
+    Ptr(Ptr), FunPtr(FunPtr)
   ) where
 
 import PreludeRuntime                      -- Handle, IOError's details (rhc's)
@@ -158,3 +159,10 @@ h_set_size        :: Int -> Int -> IO Int
 h_is_terminal     :: Int -> IO Bool
 h_get_echo        :: Int -> IO Int
 h_set_echo        :: Int -> Bool -> IO Int
+
+-- The pointers of Haskell 2010's FFI, basic foreign types (8.4.2), which
+-- Foreign.Ptr exports abstractly (31): here a resource's identity of Rune's
+-- foreign layer, 0 for none, as the family CorePrimFfi passes them (the
+-- haskell2010 roadmap's M15; M16 makes them addresses, D29).
+newtype Ptr a     =  Ptr Int
+newtype FunPtr a  =  FunPtr Int

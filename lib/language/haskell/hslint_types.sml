@@ -123,16 +123,29 @@ struct
 
   fun foreign v = !ruleTwo <> "" andalso ownerOf v <> "" andalso ownerOf v <> !ruleTwo
 
+  (* The rigid variables (the haskell2010 roadmap's M24): a signature's
+     own, while its binding is checked, each standing for itself, which
+     unification binds to nothing but another variable is bound to. Where
+     Typing Haskell in Haskell lets them be bound and holds the binding's
+     scheme to the signature after, they are refused where they are bound,
+     the same verdict; a scoped type variable names one. *)
+  val rigids : int list ref = ref []
+  fun isRigid v = List.exists (fn i => i = tvId v) (!rigids)
+
   fun varBind (v as TV {link, kind, ...}, t) =
     case prune t of
       TVar (w as TV {link = wl, ...}) =>
         if tvEq (v, w) then ()
         else if kind <> tvKind w then raise Unify "kinds do not match"
+        else if isRigid v andalso isRigid w then raise Unify "two rigid type variables, each standing for itself"
+        else if isRigid v then wl := SOME (TVar v)
+        else if isRigid w then link := SOME t
         (* a monomorphic variable of a binding stays the representative *)
         else if ownerOf v <> "" andalso ownerOf w = "" then wl := SOME (TVar v)
         else link := SOME t
     | t' =>
-        if occurs (v, t') then raise Unify "occurs check: an infinite type"
+        if isRigid v then raise Unify "a rigid type variable, standing for itself"
+        else if occurs (v, t') then raise Unify "occurs check: an infinite type"
         else if kindOf t' <> kind then raise Unify "kinds do not match"
         else if foreign v then
           raise Unify ("the monomorphic type of a binding of the module " ^ ownerOf v ^ " is fixed by a use in " ^ !ruleTwo ^
@@ -213,6 +226,22 @@ struct
         | t' => t'
     in
       Forall (List.map tvKind vs', (List.map (fn IsIn (c, ts) => IsIn (c, List.map gen ts)) ps, gen t))
+    end
+
+  (* `quantifyInOrder (vs, (ps, t))`: the scheme over the variables of
+     `vs`, in their order, each of them, whether or not the type has it: a
+     signature's, whose order a type argument follows (M24) *)
+  fun quantifyInOrder (vs : tyvar list, (ps, t)) =
+    let
+      fun index (v, i, []) = NONE
+        | index (v, i, w :: ws) = if tvEq (v, w) then SOME i else index (v, i + 1, ws)
+      fun gen t =
+        case prune t of
+          TVar v => (case index (v, 0, vs) of SOME i => TGen i | NONE => TVar v)
+        | TAp (a, b) => TAp (gen a, gen b)
+        | t' => t'
+    in
+      Forall (List.map tvKind vs, (List.map (fn IsIn (c, ts) => IsIn (c, List.map gen ts)) ps, gen t))
     end
 
   fun freshInst (Forall (ks, (ps, t))) =

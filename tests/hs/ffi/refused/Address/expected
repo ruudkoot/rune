@@ -1,0 +1,4 @@
+Main.hs:8:1: error: a foreign declaration's address (`&`) of the type Int, where 8.5.1 has `Ptr a` or `FunPtr a`
+Main.hs:9:1: error: a foreign declaration's address (`&`) of the type Int -> Int, where 8.5.1 has `Ptr a` or `FunPtr a`
+Main.hs:10:1: error: a foreign declaration's address (`&`) of the type IO (Ptr Int), where 8.5.1 has `Ptr a` or `FunPtr a`
+status 1
