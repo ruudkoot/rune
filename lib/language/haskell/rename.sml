@@ -1000,6 +1000,7 @@ struct
         | A.PLazy p => wild p
         | A.PSeq items => wilds (List.mapPartial (fn A.PA p => SOME p | A.PO _ => NONE) items)
         | A.PJux ps => wilds ps
+        | A.PSig (p, _) => wild p
         | _ => NONE
       and wilds ps = List.foldl (fn (p, found) => case found of SOME _ => found | NONE => wild p) NONE ps
       fun strip (A.P (a, x)) =
@@ -1014,6 +1015,7 @@ struct
           | A.PLazy p => A.PLazy (strip p)
           | A.PSeq items => A.PSeq (List.map (fn A.PA p => A.PA (strip p) | item => item) items)
           | A.PJux ps => A.PJux (List.map strip ps)
+          | A.PSig (p, t) => A.PSig (strip p, t)
           | _ => x)
       fun one (d as A.D (a, x)) =
         case x of
