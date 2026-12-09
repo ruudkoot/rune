@@ -103,15 +103,22 @@ src=$root/runtime/$arch/runevm
 bindir=$prefix/bin
 libdir=$prefix/lib/rune
 rhclibdir=$prefix/lib/rhc
+rprologlibdir=$prefix/lib/rprolog
 [ -d "$libdir" ] && chmod -R u+w "$libdir"
 rm -rf "$libdir"
 [ -d "$rhclibdir" ] && chmod -R u+w "$rhclibdir"
 rm -rf "$rhclibdir"
+[ -d "$rprologlibdir" ] && chmod -R u+w "$rprologlibdir"
+rm -rf "$rprologlibdir"
 mkdir -p "$bindir" "$libdir"
 cp -R "$root/lib/rune/." "$libdir/"
 if [ -d "$root/lib/rhc" ]; then
   mkdir -p "$rhclibdir"
   cp -R "$root/lib/rhc/." "$rhclibdir/"
+fi
+if [ -d "$root/lib/rprolog" ]; then
+  mkdir -p "$rprologlibdir"
+  cp -R "$root/lib/rprolog/." "$rprologlibdir/"
 fi
 cp "$src" "$bindir/runevm"
 chmod 755 "$bindir/runevm"
@@ -141,10 +148,23 @@ if [ -f "$rhclibdir/rhc.rbc" ]; then
     > "$bindir/rhc"
   chmod 755 "$bindir/rhc"
 fi
+if [ -f "$rprologlibdir/rprolog.rbc" ]; then
+  printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
+    'if [ -d "$d/../lib/rprolog/rprolog.layer" ] && [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" --support \"\$d/../lib/rprolog/rprolog.support.layer\" --snapshot \"\$d/../lib/rprolog/rprolog.layer\" \"\$@\"" \
+    'fi' \
+    'if [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" --support \"\$d/../lib/rprolog/rprolog.support.layer\" \"\$@\"" \
+    'fi' \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" \"\$@\"" \
+    > "$bindir/rprolog"
+  chmod 755 "$bindir/rprolog"
+fi
 
 tmp=$(mktemp)
 set -- "$bindir" "$libdir"
 [ -d "$rhclibdir" ] && set -- "$@" "$rhclibdir"
+[ -d "$rprologlibdir" ] && set -- "$@" "$rprologlibdir"
 find "$@" -type f ! -name DISTMANIFEST | while IFS= read -r file; do
   case "$file" in
     "$prefix"/*) printf '%s\n' "${file#"$prefix"/}" ;;

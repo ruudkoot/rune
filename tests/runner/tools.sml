@@ -1994,8 +1994,10 @@ struct
     | "plot" => ["unicode", "color", "geom2d", "geom3d", "math", "opentype", "font", "icc", "image", "draw", "calendar"]
     | "finance" => ["unicode", "random", "digest", "math", "calendar"]
     | "logic" => ["unicode", "pretty", "random", "digest"]
+    | "simplex" => ["rational"]
+    | "language/prolog" => ["unicode", "rational", "bdd", "simplex", "fd"]
     | _ => []
-  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "zmtp", "jupyter", "lsp", "rational", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =

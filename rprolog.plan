@@ -1,0 +1,349 @@
+rune-plan 1
+basis demand
+library unicode lib/unicode
+  form open
+  unit unicode:utf8_sig.sml lib/unicode/utf8_sig.sml ascii demand
+  unit unicode:utf8.sml lib/unicode/utf8.sml ascii demand
+  unit unicode:width_data.sml lib/unicode/width_data.sml ascii demand
+  unit unicode:display_width_sig.sml lib/unicode/display_width_sig.sml ascii demand
+  unit unicode:display_width.sml lib/unicode/display_width.sml ascii demand
+  unit unicode:grapheme_data.sml lib/unicode/grapheme_data.sml ascii demand
+  unit unicode:grapheme_sig.sml lib/unicode/grapheme_sig.sml ascii demand
+  unit unicode:grapheme.sml lib/unicode/grapheme.sml ascii demand
+  unit unicode:normalize_data.sml lib/unicode/normalize_data.sml ascii demand
+  unit unicode:normalize_sig.sml lib/unicode/normalize_sig.sml ascii demand
+  unit unicode:normalize.sml lib/unicode/normalize.sml ascii demand
+  unit unicode:identifier_data.sml lib/unicode/identifier_data.sml ascii demand
+  unit unicode:identifier_sig.sml lib/unicode/identifier_sig.sml ascii demand
+  unit unicode:identifier.sml lib/unicode/identifier.sml ascii demand
+  unit unicode:security_data.sml lib/unicode/security_data.sml ascii demand
+  unit unicode:security_sig.sml lib/unicode/security_sig.sml ascii demand
+  unit unicode:security.sml lib/unicode/security.sml ascii demand
+  unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
+  unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
+  unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
+end
+library rational lib/rational
+  form header
+  export signature RATIONAL
+  export structure Rational
+  unit rational:rational_sig.sml lib/rational/rational_sig.sml ascii demand
+  unit rational:rational.sml lib/rational/rational.sml ascii demand
+end
+library bdd lib/bdd
+  form header
+  export signature BDD
+  export structure Bdd
+  unit bdd:bdd_sig.sml lib/bdd/bdd_sig.sml ascii demand
+  unit bdd:bdd.sml lib/bdd/bdd.sml ascii demand
+end
+library simplex lib/simplex
+  form header
+  requires rational
+  export functor SimplexFn
+  export signature SIMPLEX
+  export signature SIMPLEX_FIELD
+  export structure FloatSimplex
+  export structure RationalSimplex
+  unit simplex:simplex_field_sig.sml lib/simplex/simplex_field_sig.sml ascii demand
+  unit simplex:simplex_sig.sml lib/simplex/simplex_sig.sml ascii demand
+  unit simplex:simplex_fn.sml lib/simplex/simplex_fn.sml ascii demand
+  unit simplex:rational_simplex.sml lib/simplex/rational_simplex.sml ascii demand
+  unit simplex:float_simplex.sml lib/simplex/float_simplex.sml ascii demand
+end
+library fd lib/fd
+  form header
+  export signature FD_DOMAIN
+  export signature FD_SOLVER
+  export structure FdDomain
+  export structure FdSolver
+  unit fd:fd_domain_sig.sml lib/fd/fd_domain_sig.sml ascii demand
+  unit fd:fd_domain.sml lib/fd/fd_domain.sml ascii demand
+  unit fd:fd_solver_sig.sml lib/fd/fd_solver_sig.sml ascii demand
+  unit fd:fd_solver.sml lib/fd/fd_solver.sml ascii demand
+end
+library language/prolog lib/language/prolog
+  form header
+  requires unicode
+  requires rational
+  requires bdd
+  requires simplex
+  requires fd
+  export signature PL_ARITH
+  export signature PL_AST
+  export signature PL_BUILTINS
+  export signature PL_CHR
+  export signature PL_COMPILE
+  export signature PL_DB
+  export signature PL_DCG
+  export signature PL_IO
+  export signature PL_LEXER
+  export signature PL_MODULE
+  export signature PL_OP
+  export signature PL_PARSER
+  export signature PL_PRINT
+  export signature PL_SOLVERS
+  export signature PL_SOURCE
+  export signature PL_SUPPORT
+  export signature PL_TABLE_EXPAND
+  export signature PL_TABLING
+  export signature PL_TERM
+  export signature PL_TOKEN
+  export signature WAM
+  export signature WAM_INTERP
+  export signature WAM_LINT
+  export signature WAM_TEXT
+  export structure PlArith
+  export structure PlAst
+  export structure PlBuiltins
+  export structure PlChr
+  export structure PlCompile
+  export structure PlDb
+  export structure PlDcg
+  export structure PlIo
+  export structure PlLexer
+  export structure PlModule
+  export structure PlOp
+  export structure PlParser
+  export structure PlPrint
+  export structure PlSolvers
+  export structure PlSource
+  export structure PlSupport
+  export structure PlTableExpand
+  export structure PlTabling
+  export structure PlTerm
+  export structure PlToken
+  export structure Wam
+  export structure WamInterp
+  export structure WamLint
+  export structure WamText
+  friend ../../../rprolog.build
+  friend ../../../tests/pl/abi/support_abi.build
+  use lib/language/prolog/syntax/syntax.build
+    unit language/prolog:syntax/source_sig.sml lib/language/prolog/syntax/source_sig.sml ascii demand
+    unit language/prolog:syntax/source.sml lib/language/prolog/syntax/source.sml ascii demand
+    unit language/prolog:syntax/token_sig.sml lib/language/prolog/syntax/token_sig.sml ascii demand
+    unit language/prolog:syntax/token.sml lib/language/prolog/syntax/token.sml ascii demand
+    unit language/prolog:syntax/op_sig.sml lib/language/prolog/syntax/op_sig.sml ascii demand
+    unit language/prolog:syntax/op.sml lib/language/prolog/syntax/op.sml ascii demand
+    unit language/prolog:syntax/ast_sig.sml lib/language/prolog/syntax/ast_sig.sml ascii demand
+    unit language/prolog:syntax/ast.sml lib/language/prolog/syntax/ast.sml ascii demand
+    unit language/prolog:syntax/lexer_sig.sml lib/language/prolog/syntax/lexer_sig.sml ascii demand
+    unit language/prolog:syntax/lexer.sml lib/language/prolog/syntax/lexer.sml ascii demand
+    unit language/prolog:syntax/parser_sig.sml lib/language/prolog/syntax/parser_sig.sml ascii demand
+    unit language/prolog:syntax/parser.sml lib/language/prolog/syntax/parser.sml ascii demand
+    unit language/prolog:syntax/print_sig.sml lib/language/prolog/syntax/print_sig.sml ascii demand
+    unit language/prolog:syntax/print.sml lib/language/prolog/syntax/print.sml ascii demand
+  end
+  use lib/language/prolog/modules/modules.build
+    unit language/prolog:modules/module_sig.sml lib/language/prolog/modules/module_sig.sml ascii demand
+    unit language/prolog:modules/module.sml lib/language/prolog/modules/module.sml ascii demand
+  end
+  use lib/language/prolog/expand/expand.build
+    unit language/prolog:expand/dcg_sig.sml lib/language/prolog/expand/dcg_sig.sml ascii demand
+    unit language/prolog:expand/dcg.sml lib/language/prolog/expand/dcg.sml ascii demand
+    unit language/prolog:expand/chr_sig.sml lib/language/prolog/expand/chr_sig.sml ascii demand
+    unit language/prolog:expand/chr.sml lib/language/prolog/expand/chr.sml ascii demand
+    unit language/prolog:expand/table_expand_sig.sml lib/language/prolog/expand/table_expand_sig.sml ascii demand
+    unit language/prolog:expand/table_expand.sml lib/language/prolog/expand/table_expand.sml ascii demand
+  end
+  use lib/language/prolog/wam/wam.build
+    unit language/prolog:wam/pl_term_sig.sml lib/language/prolog/wam/pl_term_sig.sml ascii demand
+    unit language/prolog:wam/pl_term.sml lib/language/prolog/wam/pl_term.sml ascii demand
+    unit language/prolog:wam/wam_sig.sml lib/language/prolog/wam/wam_sig.sml ascii demand
+    unit language/prolog:wam/wam.sml lib/language/prolog/wam/wam.sml ascii demand
+    unit language/prolog:wam/wam_text_sig.sml lib/language/prolog/wam/wam_text_sig.sml ascii demand
+    unit language/prolog:wam/wam_text.sml lib/language/prolog/wam/wam_text.sml ascii demand
+    unit language/prolog:wam/wam_lint_sig.sml lib/language/prolog/wam/wam_lint_sig.sml ascii demand
+    unit language/prolog:wam/wam_lint.sml lib/language/prolog/wam/wam_lint.sml ascii demand
+    unit language/prolog:wam/wam_interp_sig.sml lib/language/prolog/wam/wam_interp_sig.sml ascii demand
+    unit language/prolog:wam/wam_interp.sml lib/language/prolog/wam/wam_interp.sml ascii demand
+  end
+  use lib/language/prolog/compile/compile.build
+    unit language/prolog:compile/compile_sig.sml lib/language/prolog/compile/compile_sig.sml ascii demand
+    unit language/prolog:compile/compile.sml lib/language/prolog/compile/compile.sml ascii demand
+  end
+  use lib/language/prolog/runtime/runtime.build
+    unit language/prolog:runtime/pl_arith_sig.sml lib/language/prolog/runtime/pl_arith_sig.sml ascii demand
+    unit language/prolog:runtime/pl_arith.sml lib/language/prolog/runtime/pl_arith.sml ascii demand
+    unit language/prolog:runtime/pl_io_sig.sml lib/language/prolog/runtime/pl_io_sig.sml ascii demand
+    unit language/prolog:runtime/pl_io.sml lib/language/prolog/runtime/pl_io.sml ascii demand
+    unit language/prolog:runtime/pl_db_sig.sml lib/language/prolog/runtime/pl_db_sig.sml ascii demand
+    unit language/prolog:runtime/pl_db.sml lib/language/prolog/runtime/pl_db.sml ascii demand
+    unit language/prolog:runtime/pl_solvers_sig.sml lib/language/prolog/runtime/pl_solvers_sig.sml ascii demand
+    unit language/prolog:runtime/pl_solvers.sml lib/language/prolog/runtime/pl_solvers.sml ascii demand
+    unit language/prolog:runtime/pl_tabling_sig.sml lib/language/prolog/runtime/pl_tabling_sig.sml ascii demand
+    unit language/prolog:runtime/pl_tabling.sml lib/language/prolog/runtime/pl_tabling.sml ascii demand
+    unit language/prolog:runtime/pl_builtins_sig.sml lib/language/prolog/runtime/pl_builtins_sig.sml ascii demand
+    unit language/prolog:runtime/pl_builtins.sml lib/language/prolog/runtime/pl_builtins.sml ascii demand
+    unit language/prolog:runtime/pl_support_sig.sml lib/language/prolog/runtime/pl_support_sig.sml ascii demand
+    unit language/prolog:runtime/pl_support.sml lib/language/prolog/runtime/pl_support.sml ascii demand
+  end
+end
+library json lib/json
+  form header
+  requires unicode
+  export signature JSON
+  export structure Json
+  unit json:json_sig.sml lib/json/json_sig.sml ascii demand
+  unit json:json.sml lib/json/json.sml ascii demand
+end
+library terminal lib/terminal
+  form header
+  requires unicode
+  export functor LineEditFn
+  export functor TerminalSessionFn
+  export signature DEVICE
+  export signature EMULATOR
+  export signature HISTORY
+  export signature KEY
+  export signature LINE_EDIT
+  export signature STYLE
+  export signature TERMINAL_SESSION
+  export structure Device
+  export structure Emulator
+  export structure History
+  export structure Key
+  export structure LineEdit
+  export structure PosixDevice
+  export structure Style
+  export structure TerminalSession
+  unit terminal:style_sig.sml lib/terminal/style_sig.sml ascii demand
+  unit terminal:style.sml lib/terminal/style.sml ascii demand
+  unit terminal:key_sig.sml lib/terminal/key_sig.sml ascii demand
+  unit terminal:key.sml lib/terminal/key.sml ascii demand
+  unit terminal:device_sig.sml lib/terminal/device_sig.sml ascii demand
+  unit terminal:device.sml lib/terminal/device.sml ascii demand host=no
+  unit terminal:posix_device.sml lib/terminal/posix_device.sml ascii demand
+  unit terminal:emulator_sig.sml lib/terminal/emulator_sig.sml ascii demand
+  unit terminal:emulator.sml lib/terminal/emulator.sml ascii demand
+  unit terminal:history_sig.sml lib/terminal/history_sig.sml ascii demand
+  unit terminal:history.sml lib/terminal/history.sml ascii demand
+  unit terminal:line_edit_sig.sml lib/terminal/line_edit_sig.sml ascii demand
+  unit terminal:line_edit_fn.sml lib/terminal/line_edit_fn.sml ascii demand
+  unit terminal:session_sig.sml lib/terminal/session_sig.sml ascii demand
+  unit terminal:session_fn.sml lib/terminal/session_fn.sml ascii demand
+  unit terminal:line_edit.sml lib/terminal/line_edit.sml ascii demand host=no
+  unit terminal:session.sml lib/terminal/session.sml ascii demand host=no
+end
+library pretty lib/pretty
+  form header
+  requires unicode
+  export signature PRETTY
+  export structure Pretty
+  unit pretty:pretty_sig.sml lib/pretty/pretty_sig.sml ascii demand
+  unit pretty:pretty.sml lib/pretty/pretty.sml ascii demand
+end
+program
+  requires language/prolog
+  requires unicode
+  requires rational
+  requires bdd
+  requires simplex
+  requires fd
+  requires json
+  requires terminal
+  requires pretty
+  unit src/rprolog/config.sml src/rprolog/config.sml ascii
+  use lib/compiler/mid.build
+    use lib/compiler/util.build
+      unit compiler:util/scon.sml lib/compiler/util/scon.sml ascii
+      unit compiler:util/ordmap.sml lib/compiler/util/ordmap.sml ascii
+      unit compiler:util/inttable.sml lib/compiler/util/inttable.sml ascii
+      unit compiler:state_sig.sml lib/compiler/state_sig.sml ascii
+      unit compiler:state.sml lib/compiler/state.sml ascii
+      unit compiler:util/stamp.sml lib/compiler/util/stamp.sml ascii
+      unit compiler:util/literal.sml lib/compiler/util/literal.sml ascii
+      unit compiler:util/ident.sml lib/compiler/util/ident.sml ascii
+      unit compiler:util/source.sml lib/compiler/util/source.sml ascii
+      unit compiler:util/error.sml lib/compiler/util/error.sml ascii
+      unit compiler:util/color.sml lib/compiler/util/color.sml ascii
+      unit compiler:util/diagnostic.sml lib/compiler/util/diagnostic.sml ascii
+      unit compiler:util/pass.sml lib/compiler/util/pass.sml ascii
+      unit compiler:util/usage.sml lib/compiler/util/usage.sml ascii
+      unit compiler:util/pickle.sml lib/compiler/util/pickle.sml ascii
+    end
+    unit compiler:elab/types.sml lib/compiler/elab/types.sml ascii
+    unit compiler:core/ty.sml lib/compiler/core/ty.sml ascii
+    unit compiler:backend/opcodes.sml lib/compiler/backend/opcodes.sml ascii
+    unit compiler:backend/prims.sml lib/compiler/backend/prims.sml ascii
+    unit compiler:settings.sml lib/compiler/settings.sml ascii
+    unit compiler:driver/unitstore.sml lib/compiler/driver/unitstore.sml ascii
+    unit compiler:driver/storepolicy.sml lib/compiler/driver/storepolicy.sml ascii
+    unit compiler:core/lambda.sml lib/compiler/core/lambda.sml ascii
+    unit compiler:core/irrules.sml lib/compiler/core/irrules.sml ascii
+    unit compiler:core/mid.sml lib/compiler/core/mid.sml ascii
+    unit compiler:core/midlint.sml lib/compiler/core/midlint.sml ascii
+    unit compiler:core/midtext.sml lib/compiler/core/midtext.sml ascii
+    unit compiler:core/midcodec.sml lib/compiler/core/midcodec.sml ascii
+    unit compiler:core/midcanon.sml lib/compiler/core/midcanon.sml ascii
+    unit compiler:core/target.sml lib/compiler/core/target.sml ascii
+    unit compiler:core/shake.sml lib/compiler/core/shake.sml ascii
+    unit compiler:core/lift.sml lib/compiler/core/lift.sml ascii
+    unit compiler:core/simplify.sml lib/compiler/core/simplify.sml ascii
+    unit compiler:core/workers.sml lib/compiler/core/workers.sml ascii
+    unit compiler:core/refs.sml lib/compiler/core/refs.sml ascii
+    unit compiler:backend/code.sml lib/compiler/backend/code.sml ascii
+    unit compiler:backend/low.sml lib/compiler/backend/low.sml ascii
+    unit compiler:backend/target.sml lib/compiler/backend/target.sml ascii
+    unit compiler:backend/lowlint.sml lib/compiler/backend/lowlint.sml ascii
+    unit compiler:backend/rep.sml lib/compiler/backend/rep.sml ascii
+    unit compiler:backend/results.sml lib/compiler/backend/results.sml ascii
+    unit compiler:backend/lower.sml lib/compiler/backend/lower.sml ascii
+    unit compiler:backend/lowshapes.sml lib/compiler/backend/lowshapes.sml ascii
+    unit compiler:backend/fault.sml lib/compiler/backend/fault.sml ascii
+    unit compiler:backend/stack.sml lib/compiler/backend/stack.sml ascii
+    unit compiler:backend/regcodes.sml lib/compiler/backend/regcodes.sml ascii
+    unit compiler:backend/regs.sml lib/compiler/backend/regs.sml ascii
+    unit compiler:backend/regverify.sml lib/compiler/backend/regverify.sml ascii
+    unit compiler:backend/emit.sml lib/compiler/backend/emit.sml ascii
+    unit compiler:backend/link.sml lib/compiler/backend/link.sml ascii
+    unit compiler:backend/unitfile.sml lib/compiler/backend/unitfile.sml ascii
+    unit compiler:driver/midpipeline.sml lib/compiler/driver/midpipeline.sml ascii
+  end
+  use lib/language/prolog/lower/lower.build
+    unit language/prolog:lower/support_abi_sig.sml lib/language/prolog/lower/support_abi_sig.sml ascii
+    unit language/prolog:lower/support_abi.sml lib/language/prolog/lower/support_abi.sml ascii
+    unit language/prolog:lower/wam_to_mid_sig.sml lib/language/prolog/lower/wam_to_mid_sig.sml ascii
+    unit language/prolog:lower/wam_to_mid.sml lib/language/prolog/lower/wam_to_mid.sml ascii
+  end
+  unit src/rprolog/options.sml src/rprolog/options.sml ascii
+  unit src/rprolog/iface.sml src/rprolog/iface.sml ascii
+  unit src/rprolog/store.sml src/rprolog/store.sml ascii
+  unit src/rprolog/units.sml src/rprolog/units.sml ascii
+  unit src/rprolog/driver.sml src/rprolog/driver.sml ascii
+  unit src/rprolog/repl/repl_session.sml src/rprolog/repl/repl_session.sml ascii
+  unit src/rprolog/repl/repl_front.sml src/rprolog/repl/repl_front.sml ascii
+  unit src/rprolog/repl/repl_scan.sml src/rprolog/repl/repl_scan.sml ascii
+  unit src/rprolog/repl/repl_highlight.sml src/rprolog/repl/repl_highlight.sml ascii
+  unit src/rprolog/repl/repl_complete.sml src/rprolog/repl/repl_complete.sml ascii
+  unit src/rprolog/repl/repl_answer.sml src/rprolog/repl/repl_answer.sml ascii
+  unit src/rprolog/repl/repl_help.sml src/rprolog/repl/repl_help.sml ascii
+  unit src/rprolog/repl/repl_debug.sml src/rprolog/repl/repl_debug.sml ascii
+  unit src/rprolog/repl/repl_loader.sml src/rprolog/repl/repl_loader.sml ascii
+  unit src/rprolog/repl/repl_commands.sml src/rprolog/repl/repl_commands.sml ascii
+  unit src/rprolog/repl/repl_loop.sml src/rprolog/repl/repl_loop.sml ascii
+  unit src/rprolog/main.sml src/rprolog/main.sml ascii
+  unit src/main/rprolog-main.sml src/main/rprolog-main.sml ascii
+end
+provenance
+  input rprolog.build def0e02d46b95230508f720e415187015fc0fc18a028b5129e5bb76d2fea9233
+  input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
+  input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
+  input lib/language/prolog/lower/lower.build 982ac429849f7cce78bbce5f568476818a316012ca58738117359159342027a3
+  input lib/unicode/library.build 339b3ce2dbb3bff56f65814d0445946d858df37560b70c03d028015893b75b8f
+  input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
+  input lib/bdd/library.build 865e86c899cc557af987647f171e40ae84978f42c6b7d8580e0fbc8b9f22bd7a
+  input lib/simplex/library.build 6206524e85c73138a3ff80dfaebaa504638e282fb5a2a0e1cc66f9742be65979
+  input lib/fd/library.build b4266ee3d164601e74b61c6a1216eeb69c6dced61eac72e57ccf178209e5b267
+  input lib/language/prolog/library.build 31f4cad24eb94f5287e494500988bb78c11cfef85531eaa9fea28b90d12f8a97
+  input lib/language/prolog/syntax/syntax.build 80bac996c30a1640838f84a4a298af5ec0ece79daee2b171063735817686dcb4
+  input lib/language/prolog/modules/modules.build fd0b04e9cc4c08b5092934a98b8e5d9afffdc2afc79f41fdbb1bf01c06afd4b2
+  input lib/language/prolog/expand/expand.build 7be97f28fba53636235ea9f450885e04afb2230bd23aceacb9ef34c7488a2862
+  input lib/language/prolog/wam/wam.build cd98b01d6b89d2c65ebf14e2fb8cdcaa534c48be237b5ab26cf09c1a84030f77
+  input lib/language/prolog/compile/compile.build e838b9b698fe861c4dabd83649f71ca3c8dc78eba5a6f99d9726fa6f8b85bbdb
+  input lib/language/prolog/runtime/runtime.build 8a580835fcab1d5103d88efd361ea4d999e429a3410e2a7b5d83a047594c7b57
+  input lib/json/library.build 535eacfae52659f77ab2fc08720620f8810bced49f70b23e2e124b4d692d10ac
+  input lib/terminal/library.build 06efbe3845a9a965d938d96c4e65d089cdde926021ef88eebbcf811493c29324
+  input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
+end

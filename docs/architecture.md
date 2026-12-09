@@ -372,6 +372,64 @@ of `tests/hs/conformance.tsv`, each held by tests, the corpus against the
 oracles, and the snapshot, the units and the interpreter against the whole
 compile.
 
+## rprolog
+
+rprolog, the ISO Prolog compiler with opt-in SWI-Prolog 9.0.4 extensions
+([rprolog.md](rprolog.md) for its use), is a second-class language front end
+in the style of rhc, built by Rune alone (`rprolog.build`, D17 of
+[plans/language/prolog.md](plans/language/prolog.md)):
+
+```text
+FILE.pl ──► PlLexer, PlParser ──► PlModule ──► PlDcg, PlChr, ──► PlCompile ──► Wam ──► WamToMid ──► Mid ──► MidPipeline
+            UTF-8 / WD TS         ISO 13211-2  PlTableExpand     indexing,    WamText  hybrid       MidLint (Rune's passes,
+            13211-4, dynamic op   or Quintus   DCGs, CHR w_r,    cuts, det &  WamLint  2-cont CPS   MidText  Lower, a target,
+            table, Pratt AST      module IR    SLG tabling       shift-free   WamInterp + direct             Link.unitCode)
+                                                                                                                  ▲
+                                                                                bin/rprolog.support.layer ────────┘
+```
+
+**Where it joins.** Like rhc, rprolog meets Rune's compiler at Mid (D1) through
+`lib/compiler/mid.build` (with `rprolog.build` listed in `friends` of
+`lib/compiler/library.build`) and a `Config` of its own (`src/rprolog/config.sml`
+over `rprolog.plan`), with **zero changes** to `Mid`, `Low`, the bytecodes, or
+the VM.
+
+**The front end, WAM-lite IR, and driver.** `lib/language/prolog` holds the
+reusable Prolog compiler library in layered sub-builds (`library.build`):
+`syntax/syntax.build` (`PlSource`, `PlToken`, `PlOp`, `PlAst`, `PlLexer`,
+`PlParser`, `PlPrint`), `modules/modules.build` (`PlModule`, supporting strict
+ISO/IEC 13211-2:2000 by default and Quintus/SWI modules under
+`--modules=quintus`), `expand/expand.build` (`PlDcg` for ISO TS 13211-3 DCGs,
+`PlChr` for CHR $\omega_r$, and `PlTableExpand` for SLG tabling),
+`wam/wam.build` (`PlTerm`, `Wam`, `WamText`, `WamLint`, and the `WamInterp`
+reference interpreter), `compile/compile.build` (`PlCompile`), and
+`runtime/runtime.build` (`PlArith`, `PlIo`, `PlDb`, `PlSolvers`, `PlTabling`,
+`PlBuiltins`, `PlSupport`). `lower/lower.build` (`WamToMid`, `SupportAbi`) is
+used by friend build `rprolog.build` alongside `src/rprolog` (`RprologOptions`,
+`RprologIface`, `RprologStore`, `RprologUnits`, `RprologDriver`,
+`RprologMain`).
+
+**Standalone solver libraries and Prolog libraries.** Four standalone,
+Rune-only SML libraries live directly under `lib/` (D5, D17): `lib/rational`,
+`lib/bdd`, `lib/simplex`, and `lib/fd`. Prolog source libraries live under
+`share/rprolog/`: `iso/` (`boot.pl`, `iso_modules.pl`) and `ext/` (`lists.pl`,
+`dcg.pl`, `attvar.pl`, `coroutining.pl`, `chr.pl`, `clpb.pl`, `clpq.pl`,
+`clpr.pl`, `clpfd.pl`, `tabling.pl`, `tables.pl`, `increval.pl`, `swi.pl`).
+
+**Support layer, snapshot, and units.** `make rprolog` precompiles
+`lib/language/prolog/runtime/support_entry.sml` (and its closure over
+`lib/{unicode,rational,bdd,simplex,fd}`) with `bin/rune --units` into a frozen
+SML support layer `bin/rprolog.support.layer` (`registers/` and `stack/`, each
+with a `support.abi` manifest) that compiled Prolog programs link through
+Rune's `Link.unitCode` (D6). Prolog modules are cached individually in
+`RprologStore` (over Rune's `UnitStore`) with target-independent `RprologIface`
+and `WamText` entries, prebuilt for `share/rprolog` into `bin/rprolog.layer`
+([units.md](units.md), *rprolog's units*).
+
+**Tests** are `tests/pl` (`make test-rprolog`; [testing.md](testing.md),
+*rprolog's tests*) and `tests/lib/{rational,bdd,simplex,fd}` (`make test-lib`,
+Rune-only).
+
 ## Adding a language feature (checklist)
 
 1. Lexer/parser/AST as needed; elaboration (types + annotations); translation

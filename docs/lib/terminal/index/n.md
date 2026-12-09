@@ -11,6 +11,8 @@
 - `NextLine` (con): [LINE_EDIT](../sig/LINE_EDIT.md#con-nextline)
 - `none` (val): [KEY](../sig/KEY.md#val-none)
 - `normal` (val): [LINE_EDIT](../sig/LINE_EDIT.md#val-normal)
+- `noteHolding` (val): [TERMINAL_SESSION](../sig/TERMINAL_SESSION.md#val-noteholding)
+- `noteRunning` (val): [TERMINAL_SESSION](../sig/TERMINAL_SESSION.md#val-noterunning)
 
 ---
 

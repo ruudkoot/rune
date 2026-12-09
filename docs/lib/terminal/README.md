@@ -17,12 +17,14 @@ editor draws one line or many.
 | [`KEY`](sig/KEY.md) | Keys: the bytes a terminal sends turned into the keys that were pressed. |
 | [`LINE_EDIT`](sig/LINE_EDIT.md) | A line editor: what is typed at a prompt, edited with Emacs's keys, drawn on a terminal, of one line or many. |
 | [`STYLE`](sig/STYLE.md) | The look of text on a terminal: colours and attributes, the escapes of ECMA-48's SGR that give them, and whether a program should use them at all. |
+| [`TERMINAL_SESSION`](sig/TERMINAL_SESSION.md) | Terminal session state shared by interactive loops: OSC 133 marks, partial-line markers, terminal width, and holding the terminal quiet. |
 
 ## Functors
 
 | Functor |  |
 | --- | --- |
 | [`LineEditFn`](fun/LineEditFn.md) | LineEditFn: the line editor over a terminal device; LineEdit is it over Device, and a program on another compiler applies it to PosixDevice. |
+| [`TerminalSessionFn`](fun/TerminalSessionFn.md) | TerminalSessionFn: terminal session management over a terminal device; TerminalSession is it over Device, and a program on another compiler applies it to PosixDevice. |
 
 ---
 

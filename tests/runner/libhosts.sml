@@ -30,6 +30,8 @@ struct
        ("terminal.style", ["unicode", "terminal"], "terminal/style"),
        ("terminal.emulator", ["unicode", "terminal"], "terminal/emulator"),
        ("terminal.edit", ["unicode", "terminal"], "terminal/edit"),
+       ("terminal.readkey", ["unicode", "terminal"], "terminal/readkey"),
+       ("terminal.session", ["unicode", "terminal"], "terminal/session"),
        ("digest.digest", ["digest"], "digest/digest"),
        ("jsonrpc.jsonrpc", ["unicode", "json", "jsonrpc"], "jsonrpc/jsonrpc"),
        ("lsp.protocol", ["unicode", "json", "jsonrpc", "lsp"], "lsp/protocol"),

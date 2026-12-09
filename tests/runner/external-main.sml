@@ -120,10 +120,11 @@ struct
     | main ("calendarconf" :: args) = CalendarConf.run args
     | main ("financeconf" :: args) = FinanceConf.run args
     | main ("logicconf" :: args) = LogicConf.run args
+    | main ("plconf" :: args) = PlConf.main args
     | main (suite :: args) = if List.exists (fn x => x = suite) ["regression","benchmark","probe"] then options suite args
-                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR] | fontconf [OPTIONS] | drawconf [OPTIONS] | plotconf [OPTIONS] | calendarconf [OPTIONS] | financeconf [OPTIONS] | logicconf [OPTIONS]"
-    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR] | fontconf [OPTIONS] | drawconf [OPTIONS] | plotconf [OPTIONS] | calendarconf [OPTIONS] | financeconf [OPTIONS] | logicconf [OPTIONS]"
+                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR] | fontconf [OPTIONS] | drawconf [OPTIONS] | plotconf [OPTIONS] | calendarconf [OPTIONS] | financeconf [OPTIONS] | logicconf [OPTIONS] | plconf [OPTIONS] [DIR]"
+    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR] | fontconf [OPTIONS] | drawconf [OPTIONS] | plotconf [OPTIONS] | calendarconf [OPTIONS] | financeconf [OPTIONS] | logicconf [OPTIONS] | plconf [OPTIONS] [DIR]"
 end
 val () = ((case ExternalMain.command (CommandLine.arguments ()) of SOME action => action ()
            | NONE => ExternalMain.main (CommandLine.arguments ())) handle e =>
-    (Sh.say ("FAIL external controller: " ^ (case e of ExternalMain.Usage text => text | ExternalChecks.Failed text => text | _ => General.exnMessage e) ^ "\n"); Posix.Process.exit 0w2))
+    (Sh.say ("FAIL external controller: " ^ (case e of ExternalMain.Usage text => text | PlConf.Usage text => text | ExternalChecks.Failed text => text | _ => General.exnMessage e) ^ "\n"); Posix.Process.exit 0w2))

@@ -68,6 +68,7 @@ fi
 bindir=$destdir$prefix/bin
 libdir=$destdir$prefix/lib/rune
 rhclibdir=$destdir$prefix/lib/rhc
+rprologlibdir=$destdir$prefix/lib/rprolog
 mandir=$destdir$prefix/share/man/man1
 bashdir=$destdir$prefix/share/bash-completion/completions
 zshdir=$destdir$prefix/share/zsh/site-functions
@@ -82,12 +83,14 @@ if [ "$uninstall" = 1 ]; then
         "$bindir/runeopt" "$bindir/runeopt-mlton" "$bindir/runeopt-smlnj-legacy" \
         "$bindir/runeopt-smlnj-dev" "$bindir/runeopt-polyml" "$bindir/runeopt-mlkit" \
         "$bindir/runeffi" "$bindir/runeffi-mlton" "$bindir/runeffi-polyml" \
-        "$bindir/rhc" \
+        "$bindir/rhc" "$bindir/rprolog" \
         "$bindir/rune-repl" "$bindir/rune-dap" "$bindir/rune-kernel"
   [ -d "$libdir" ] && chmod -R u+w "$libdir"   # the frozen Basis is read-only
   rm -rf "$libdir"
   [ -d "$rhclibdir" ] && chmod -R u+w "$rhclibdir"
   rm -rf "$rhclibdir"
+  [ -d "$rprologlibdir" ] && chmod -R u+w "$rprologlibdir"
+  rm -rf "$rprologlibdir"
   rm -f "$mandir/rune.1" "$mandir/runevm-stack.1" "$mandir/runevm.1" "$mandir/runedoc.1" "$mandir/runeopt.1"
   rm -f "$bashdir/rune" "$bashdir/runedoc" "$bashdir/runeopt"
   rm -f "$zshdir/_rune" "$zshdir/_runevm" "$zshdir/_runedoc" "$zshdir/_runeopt"
@@ -142,7 +145,11 @@ manpage() { # args PROG
 
 mkdir -p "$bindir" "$libdir/basis" "$mandir" "$bashdir" "$zshdir"
 
-"$root/bin/rune-build" package-runtime --out "$libdir/rebuild"
+if [ -e "$root/bin/rune-build.rbc" ]; then
+  RUNE_BUILD_ROOT="$root" "$root/bin/runevm" "$root/bin/rune-build.rbc" package-runtime --out "$libdir/rebuild"
+else
+  "$root/bin/rune-build" package-runtime --out "$libdir/rebuild"
+fi
 
 copy "$root/bin/runevm-stack" "$bindir/runevm-stack" 755
 copy "$root/bin/runevm" "$bindir/runevm" 755
@@ -258,6 +265,53 @@ if [ -e "$root/bin/rhc.rbc" ] && [ -e "$root/share/rhc/haskell98/Prelude.hs" ]; 
     > "$bindir/rhc"
   chmod 755 "$bindir/rhc"
   rhc=rhc
+fi
+
+# rprolog, the ISO Prolog + SWI-Prolog extensions compiler, when it is built
+# (make rprolog), with its Prolog library, frozen SML support layer, and
+# precompiled snapshot.
+rprolog=""
+if [ -e "$root/bin/rprolog.rbc" ] && [ -e "$root/share/rprolog/iso/boot.pl" ]; then
+  [ -d "$rprologlibdir" ] && chmod -R u+w "$rprologlibdir"
+  rm -rf "$rprologlibdir"
+  mkdir -p "$rprologlibdir"
+  copy "$root/bin/rprolog.rbc" "$rprologlibdir/rprolog.rbc" 644
+  (cd "$root/share/rprolog" && find . ! -path . \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f ! -name '.*' ! -name '*.rbc' ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+    mkdir -p "$(dirname "$rprologlibdir/$f")"
+    copy "$root/share/rprolog/$f" "$rprologlibdir/$f" 644
+  done
+  if [ -d "$root/bin/rprolog.support.layer" ]; then
+    mkdir -p "$rprologlibdir/rprolog.support.layer"
+    for sub in registers stack; do
+      if [ -d "$root/bin/rprolog.support.layer/$sub" ]; then
+        cp -R "$root/bin/rprolog.support.layer/$sub" "$rprologlibdir/rprolog.support.layer/$sub"
+      fi
+    done
+    find "$rprologlibdir/rprolog.support.layer" -type f \( -name '.*' -o -name '*.tmp-*' \) -exec rm -f {} +
+    find "$rprologlibdir/rprolog.support.layer" -type f -exec chmod 444 {} +
+  fi
+  if [ -d "$root/bin/rprolog.layer" ]; then
+    for cfg in "$root/bin/rprolog.layer"/*; do
+      [ -d "$cfg" ] && [ ! -L "$cfg" ] || continue
+      name=${cfg##*/}
+      case "$name" in memo|steps|.*) continue ;; esac
+      (cd "$cfg" && find . -type f ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+        mkdir -p "$(dirname "$rprologlibdir/rprolog.layer/$name/$f")"
+        copy "$cfg/$f" "$rprologlibdir/rprolog.layer/$name/$f" 444
+      done
+    done
+  fi
+  printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
+    'if [ -d "$d/../lib/rprolog/rprolog.layer" ] && [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" --support \"\$d/../lib/rprolog/rprolog.support.layer\" --snapshot \"\$d/../lib/rprolog/rprolog.layer\" \"\$@\"" \
+    'fi' \
+    'if [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" --support \"\$d/../lib/rprolog/rprolog.support.layer\" \"\$@\"" \
+    'fi' \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" \"\$@\"" \
+    > "$bindir/rprolog"
+  chmod 755 "$bindir/rprolog"
+  rprolog=rprolog
 fi
 
 # runedoc, when it is built: the same kind of build as rune.
@@ -399,7 +453,7 @@ if [ -n "$opt" ]; then
   copy "$root/share/completions/_runeopt" "$zshdir/_runeopt" 644
 fi
 
-echo "installed $installed${doc:+, runedoc}${opt:+, runeopt}${rhc:+, rhc}${repl:+, $repl}, runevm and runevm-stack in $prefix/bin, the basis library in $prefix/lib/rune"
+echo "installed $installed${doc:+, runedoc}${opt:+, runeopt}${rhc:+, rhc}${rprolog:+, rprolog}${repl:+, $repl}, runevm and runevm-stack in $prefix/bin, the basis library in $prefix/lib/rune"
 if sml=$(sml_for_host "$host"); then
   echo "note: rune-$host runs with $sml"
 fi
