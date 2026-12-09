@@ -6,11 +6,11 @@
    them, so that a family is added with no edit of any of the three but a
    line of CorePrim's.
 
-   A primitive of a family takes arguments of `!Int`, `!Str`, `!Bool` and
-   `!Double`, a function of them (the FFI's callbacks, CorePrimFfi), and
-   the state token where it is an action, and gives an `Int`, a `Str`, a
-   `Bool` or a `Double`; an action gives `(utuple World T)` of one, or
-   `World`.
+   A primitive of a family takes arguments of `!Int`, `!Str`, `!Bool`,
+   `!Double` and `!Word64`, a function of them (the FFI's callbacks,
+   CorePrimFfi), and the state token where it is an action, and gives an
+   `Int`, a `Str`, a `Bool`, a `Double` or a `Word64`; an action gives
+   `(utuple World T)` of one, or `World`.
 
    Area: Languages *)
 signature CORE_PRIM_FAMILY =
@@ -21,7 +21,8 @@ sig
      out, and gives its result, the token left out; the interpreter runs
      it, and what it raises passes through `run` to the interpreter
      (CoreInterp). *)
-  datatype value = Int of int | Str of string | Bool of bool | Unit | Real of real | Fun of value list -> value
+  datatype value = Int of int | Str of string | Bool of bool | Unit | Real of real | Word of Word64.word
+                 | Fun of value list -> value
 
   (* What a primitive raises in the interpreter where it fails: an
      `IOError` of a code, a text, a file and a handle, as `exn_io_full`

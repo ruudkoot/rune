@@ -1,4 +1,7 @@
--- E10's item 4 (results/E10/progs/Gaps.hs), for Haskell 2010: probes of Foreign.*'s requirements against Rune's model.
+-- E10's item 4 (results/E10/progs/Gaps.hs), for Haskell 2010: probes of Foreign.*'s requirements against Rune's model,
+-- and, since M16 made a Ptr a raw address (D29), its pointer cases as addresses: order, difference, alignment, a
+-- pointer peeked from memory (environ, C's array of the environment's strings), a peek past an allocation's end read
+-- as C reads it, and no identity a pointer C returns.
 module Main (main) where
 
 import FfiSliver
@@ -19,6 +22,7 @@ foreign import ccall "dynamic" callFree :: FunPtr (Ptr CInt -> IO ()) -> Ptr CIn
 foreign import ccall "atexit" c_atexit :: FunPtr (IO ()) -> IO CInt
 foreign import ccall "wrapper" mkAction :: IO () -> IO (FunPtr (IO ()))
 foreign import ccall "close" c_close :: CInt -> IO CInt
+foreign import ccall "&environ" p_environ :: Ptr (Ptr CString)
 
 probe :: String -> IO () -> IO ()
 probe what act = do
@@ -45,11 +49,10 @@ main = do
     v <- peekCInt p_errno
     print v
   name <- newCString "HOME"
-  probe "getenv twice: == on identities, and samePtr" $ do
+  probe "getenv twice: == on addresses" $ do
     p <- c_getenv name
     q <- c_getenv name
-    same <- samePtr p q
-    putStrLn (show (p == q) ++ " " ++ show same)
+    print (p == q)
   probe "peekCString of a pointer C returned (no known extent)" $ do
     p <- c_getenv name
     s <- peekCString p
@@ -67,13 +70,22 @@ main = do
   probe "plusPtr past the end of our allocation" $ do
     let p = plusPtr hello 64 :: Ptr CChar
     p `seq` putStrLn "made"
+  probe "order and difference of addresses" $ do
+    let p = plusPtr hello 6 :: Ptr CChar
+    print (compare hello p, compare p hello, nullPtr < hello, p `minusPtr` hello, hello `minusPtr` p)
+  probe "alignment of malloc's block and past it" $ do
+    print (alignPtr hello 8 == hello, alignPtr (plusPtr hello 1) 8 `minusPtr` hello, alignPtr (plusPtr hello 8) 8 `minusPtr` hello)
+  probe "a pointer peeked from memory (environ)" $ do
+    env <- peek p_environ
+    s <- peek env >>= peekCString
+    print (env /= nullPtr, '=' `elem` s)
   probe "a C malloc'd block peeked and poked (no extent known)" $ do
     p <- c_malloc 16
     pokeElemOffCInt p 3 77
     v <- peekElemOffCInt p 3
     c_free p
     print v
-  probe "live identities after 1000 getenv calls" $ do
+  probe "live identities after 1000 getenv calls (none: an address is no identity)" $ do
     m0 <- liveResources
     mapM_ (\_ -> c_getenv name) [1 .. 1000 :: Int]
     m1 <- liveResources

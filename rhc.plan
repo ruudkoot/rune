@@ -382,6 +382,7 @@ program
     unit compiler:backend/unitfile.sml lib/compiler/backend/unitfile.sml ascii
     unit compiler:driver/midpipeline.sml lib/compiler/driver/midpipeline.sml ascii
   end
+  unit src/rhc/address.sml src/rhc/address.sml ascii allowPrim allowAddress
   unit src/rhc/options.sml src/rhc/options.sml ascii
   unit src/rhc/library.sml src/rhc/library.sml ascii
   unit src/rhc/graph.sml src/rhc/graph.sml ascii
@@ -399,7 +400,7 @@ program
   unit src/main/rhc-main.sml src/main/rhc-main.sml ascii
 end
 provenance
-  input rhc.build 6054e9cd867b10d0d8c594888fb7cf00c5826199097fe4551326842965445858
+  input rhc.build 9a0a073dea69e2b356df290b1150be4ff6d752cf00e6192a9fd9ac458c19fc2b
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
   input lib/unicode/library.build 7b736e15dc7e851606840552ab8321ad57625e2ff6ace8673e1fc502bac5e0c1
