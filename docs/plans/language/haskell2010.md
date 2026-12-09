@@ -345,7 +345,10 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   (more of the shared programs' 2010 jobs nightly, or the budget raised) before it passes the estimate by a tenth.
 - **The table's runner shares a 98 program that imports a 98 module mid-line** (G2's audit, T):
   `tests/runner/hsconformance.sml`'s `importsOnly98` reads only lines that begin with `import`, so
-  `tests/hs/accept/mod.exp.trailing` (`... where { ; import Char`) is shared with 2010 and fails there.
+  `tests/hs/accept/mod.exp.trailing` (`... where { ; import Char`) is shared with 2010 and fails there. Fixed by
+  G2's follow-up (`c50ef4860`), which also leaves unshared the 98 programs that 2010 judges otherwise.
+- **2010 mode's refusal of an import of part of the Prelude cites the Report's chapter 8** (G2's follow-up, T;
+  `impl/t/defects/g2b-preludeparts-chapter8.txt`): 2010's Prelude is its chapter 9.
 - **rhc's Core refuses two valid kinds that its checker accepts** (M34, F; reproduced by the lead on the tip with
   M19a2): a parameter whose kind only a later declaration of its own recursive group fixes (`data T f = T [U]; data
   U = U (T Maybe)`), and one whose kind only the data context fixes (`data Ref r => HT r = HT Int`, Ref's parameter
