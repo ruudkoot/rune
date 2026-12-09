@@ -214,7 +214,7 @@ wrong or did not know.
 | M32. Rune's JIT at `--jit=all` on `rhc.rbc` | Rune | unknown | the owner's word (2026-12-07) | merged (`4d151edd8`): a known tail call's arguments written into the callee's slots by place; `--jit=all` runs rhc |
 | M33. Casts through a boxed newtype, in both modes | F | S | D44 (owner, 2026-12-07) | merged (`0a8f34927`): Core to Mid's cast chosen by the newtype at its head, in both modes; five programs, H2's MaybeT over RWST among them, 210 runs of 210 on every VM way; of 98 mode only the new tests move |
 | M34. A record update of a parameter no field has, in both modes | F | S | D46 (owner, 2026-12-08) | merged (`db87c59c8`): the checker records each update's type and the desugarer makes its Core at it, in both modes (not D46's A text's mechanism: see D46); three programs, 126 runs of 126 on every VM way; of 98 mode only the new tests move; M34 done |
-| M35. Core's kinds as 4.6 gives them, in both modes | F | S | D47 (owner, 2026-12-08) | under way (F) |
+| M35. Core's kinds as 4.6 gives them, in both modes | F | S | D47 (owner, 2026-12-08) | merged (`40f63e0b7`): Core takes a data type's parameter kinds from the checker, as it took a class's, about 25 lines; a parameter fixed by a later declaration of its group, or by a data context, now compiles in both modes as GHC's -XHaskell98 and -XHaskell2010 run it, 84 runs of 84 on every way; of 98 mode only the two new programs move (D47's lines), every other program's Core and bytes the tip's; the manifest gains their ten items. M35 done |
 
 Gates: G0, the owner's decisions; G1, a 2010 hello with a pattern guard on the interpreter and the VM from the 2010
 snapshot, 98 byte-identical; G2, the 2010 Report's exit; G3, the default flip; and the standing gate on 98 mode's bytes
@@ -351,7 +351,7 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   G2's follow-up (`c50ef4860`), which also leaves unshared the 98 programs that 2010 judges otherwise.
 - **2010 mode's refusal of an import of part of the Prelude cites the Report's chapter 8** (G2's follow-up, T;
   `impl/t/defects/g2b-preludeparts-chapter8.txt`): 2010's Prelude is its chapter 9.
-- **rhc's Core refuses two valid kinds that its checker accepts** (M34, F; reproduced by the lead on the tip with
+- **rhc's Core refuses two valid kinds that its checker accepts** (fixed by M35, D47; M34, F; reproduced by the lead on the tip with
   M19a2): a parameter whose kind only a later declaration of its own recursive group fixes (`data T f = T [U]; data
   U = U (T Maybe)`), and one whose kind only the data context fixes (`data Ref r => HT r = HT Int`, Ref's parameter
   of kind `* -> *`). `--typecheck-only` accepts both; a compile stops at Core's `[kind]` check, in both modes, where
