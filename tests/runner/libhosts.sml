@@ -143,8 +143,25 @@ struct
      Hosts.build). compiler.syntax's large declaration (E20's reproducer)
      takes SML/NJ 2026.2 to 2.07 GB at its peak, which 2 GiB stopped
      ("unable to allocate minimum size", the nightly of 2026-11-07), and
-     MLton's build of it to 2.07 GB too *)
-  fun memoryOf label = if label = "compiler.syntax" then 3072 else 2048
+     MLton's build of it to 2.07 GB too. compiler.analysis, on the same
+     libraries, peaks at 1.82 to 1.89 GB resident on SML/NJ 2026.2 and
+     2.09 GB on MLton, the latter 6 MB short of 2 GiB; SML/NJ 2026.2 exited with
+     status 1 at 1.89 GB in the nightly of 2026-12-08 (run 47978393137)
+     and passed the night before on the same commit *)
+  fun memoryOf label =
+    if label = "compiler.syntax" orelse label = "compiler.analysis" then 3072 else 2048
+
+  (* The last lines of a session's log, for the line of its failure: the
+     runner keeps a failed job's stdout, not its build directory, so what a
+     host said last (SML/NJ's "Fatal error -- unable to allocate minimum
+     size" or a bogus fault) would go with the directory (the nightlies
+     44860744095 and 47978393137) *)
+  fun logEnd text =
+    let
+      val ls = lines text
+      val ls = List.drop (ls, Int.max (0, length ls - 5))
+      fun clip l = if size l > 200 then String.substring (l, 0, 200) ^ "..." else l
+    in if null ls then "" else "; log ends: " ^ String.concatWith " | " (List.map clip ls) end
 
   fun one (host, label) =
     let
@@ -163,17 +180,18 @@ struct
                              (read (out ^ "/random-kat.expected"))
                              fingerprint
       val () = write (dir ^ "/result", if passed then "PASS\n" else "FAIL\n")
+      val log = logEnd (if #built result then #output result else #messages result)
     in
       if passed then ()
       else case explains (Expectations.read deviations) host label of
         SOME l => if generatorHostBug host label {built = #built result, status = #status result, output = output} then
           say ("EXPLAINED " ^ host ^ " " ^ label ^ ": " ^ #category l ^ ": " ^ #reason l ^ "\n")
-        else say ("FAIL " ^ host ^ " " ^ label ^ ": failure differs from the recorded generator HOST-BUG (see " ^ dir ^ ")\n")
+        else say ("FAIL " ^ host ^ " " ^ label ^ ": failure differs from the recorded generator HOST-BUG (see " ^ dir ^ ")" ^ log ^ "\n")
       | NONE => say ("FAIL " ^ host ^ " " ^ label ^ ": "
                     ^ (if not (#built result) then "does not build" else if #status result <> 0 then
                          (if #status result = 125 then "left a process behind" else "exited with " ^ Int.toString (#status result))
                          else "the " ^ #judge t ^ " oracle differs")
-                    ^ " (see " ^ dir ^ ")\n")
+                    ^ " (see " ^ dir ^ ")" ^ log ^ "\n")
     end
 
   fun unused ls host failed =
