@@ -99,6 +99,9 @@ struct
     \  --dotted-names        read a module name with dots, Data.List, as one, which Haskell\n\
     \                        98's modid is not (D35); module A.B is the file A/B.hs\n\
     \  --share DIR           where rhc's libraries are, DIR/haskell98 (bin/rhc gives it)\n\
+    \  --foreign-library NAME  a library a foreign import's symbol is looked for in, after\n\
+    \                        the program's own namespace, by the name the system opens it\n\
+    \                        by (libz.so.1); given again, in order (D27)\n\
     \  --library-modules     print the modules a program may import of the library\n\
     \                        --language selects\n\
     \  --read-core FILE      read FILE as Core text; given again, the files make one program\n\
