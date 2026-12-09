@@ -170,9 +170,11 @@ M22a, M20b's oracles: `make check` 34,932 of 34,932 and M3's check 53 of 53, 202
 owner's answers of 2026-12-07: `make check` 34,956 of 34,957, `compiler/polyml`'s CPU-time bound failing once under load
 and passing four reruns, and M3's check 53 of 53, 2026-12-07), `b75d843cc` (M23's mutants, M5, M31d and M33: `make
 check` 35,590 of 35,592, an SML/NJ test timing out twice under load and passing its rerun, and M3's check 53 of 53,
-2026-12-08) and `71a526937` (M7, M8 and M9 with their rows, M20c, M14a and G1: `make check` 35,776 of 35,777, the same
-SML/NJ test timing out under load and passing its rerun, and M3's check 53 of 53, 2026-12-08). *Found while
-implementing*, below the table, has what the work found that the roadmap had wrong or did not know.
+2026-12-08), `71a526937` (M7, M8 and M9 with their rows, M20c, M14a and G1: `make check` 35,776 of 35,777, the same
+SML/NJ test timing out under load and passing its rerun, and M3's check 53 of 53, 2026-12-08) and `e60bcf3e1` (M19a2,
+M22c, M30, M21b, M34, G2's audit and M6b: `make check` 37,191 of 37,223 with 30 skipped, the SML/NJ test timing out
+twice under load and passing its rerun, and M3's check 53 of 53, 2026-12-09). *Found while implementing*, below the
+table, has what the work found that the roadmap had wrong or did not know.
 
 | Milestone | Track | Size | Rests on | Status |
 |---|---|---|---|---|
