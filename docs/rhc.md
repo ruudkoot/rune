@@ -526,6 +526,44 @@ does not support. Under FunctionalDependencies the context of an instance
 of a class without dependencies may name a variable its head does not,
 where the context's dependencies determine it from the head's.
 
+
+ExplicitForAll, ScopedTypeVariables, TypeApplications, AllowAmbiguousTypes
+and InstanceSigs (the haskell2010 roadmap's M24) are off in both editions.
+Under ExplicitForAll (which ScopedTypeVariables turns on) a signature's
+type may begin with `forall a b.`, in a binding's, a method's, a local's
+and an expression's signature, and then binds every variable it names but
+those in scope; `forall` anywhere else in a type is refused (a type of
+higher rank, RankNTypes), and without the name it is an ordinary variable,
+as the Report has it. A module whose set is not Haskell 98's own numbers a
+signature's variables as GHC does, a `forall`'s in its order and else left
+to right over its context and then its type; Haskell 98's own set keeps
+the order of the type first, Core's order of type binders, so that its
+bytes hold. Under ScopedTypeVariables a `forall`'s variables stand over
+its binding (or the expression), a class's over its default methods with a
+method's own `forall`'s (a default at a default signature, DefaultSignatures,
+has its class's alone), an instance's head's over its methods, and a
+pattern's signature `(p :: t)` binds a variable not in scope to the type
+it meets, where the pattern's variables are in scope. A default
+signature's variables take its method's order, so that the method's type
+with a context of its own compares equal to the method's. Under
+TypeApplications `f @t1 @t2` gives a variable or constructor its specified
+variables in that order (`@_` leaves one to inference), each a type of its
+variable's kind over the variables in scope: a value with a signature in a
+module that numbers them so, a method (its class's first), a constructor
+and a field (their type's parameters); a value with no signature, or of a
+module of Haskell 98's own set, has none, and is refused. An interface
+marks such a value where its type has variables, so a client in another
+unit names the order its module wrote, and a module whose values have none
+keeps its interface's bytes under either edition. `@` is a type argument
+only with a space before it and none after (GHC's proposal 229); in a
+pattern it is the Report's as-pattern. AllowAmbiguousTypes lifts 4.3.4's
+rule on a signature's context and 4.3.1's on a method that does not
+mention its class's variable. InstanceSigs lets an instance give a
+method's signature, its head's variables in scope, which must be the
+method's type at the instance up to its variables' names; GHC takes one
+more general, and rhc refuses it. HsLint holds a signature's variables
+rigid while it infers its binding, and reads the same scope and order.
+
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of
 Haskell 98's keeps its keys, two spellings of one set share a unit, and no

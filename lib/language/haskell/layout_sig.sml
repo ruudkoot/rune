@@ -53,6 +53,12 @@ sig
      ends: 0 before the first. *)
   val lastStop : unit -> int
 
+  (* `nextTight ()` is whether the next written token begins where the
+     current one ends (TypeApplications' `@t`).
+
+     No space and no comment stands between them. *)
+  val nextTight : unit -> bool
+
   (* `advance ()` passes the current token and reads the next.
 
      Raises: `HsSource.Error` for a `}` that no `{` opened, and for the

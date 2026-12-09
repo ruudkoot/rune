@@ -11,6 +11,7 @@
 - `scheme` (type): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#type-scheme), [HS_TYPES](../sig/HS_TYPES.md#type-scheme)
 - `scheme` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-scheme)
 - `scope` (type): [HS_MODULES](../sig/HS_MODULES.md#type-scope)
+- `ScopedTypeVariables` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-scopedtypevariables)
 - `scopeKey` (val): [HS_MODULES](../sig/HS_MODULES.md#val-scopekey)
 - `selector` (val): [HS_MATCH](../sig/HS_MATCH.md#val-selector)
 - `selectorShapes` (val): [CORE_TO_MID](../sig/CORE_TO_MID.md#val-selectorshapes)
