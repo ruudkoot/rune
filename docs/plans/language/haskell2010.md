@@ -232,7 +232,11 @@ five 98 rows of `system` and `bracket` that 2010's text lacks are `removed-in-20
 a pattern binding of two signed variables of unequal contexts refused); `mod.preludemods.98` and the three `none` rows
 whose how gives no why are met by reading once how says why; the 13 rows with no program get table programs
 (pattern-guard rules t-v, the flat `pat`, the LANGUAGE pragma's cases); the five 98 programs that fail in 2010 mode are
-unshared, with 2010 programs where a row has no other; and hows citing 98's numbering are reworded.
+unshared, with 2010 programs where a row has no other; and hows citing 98's numbering are reworded. G2's follow-up (T,
+merged `c50ef4860`) did so: the table is 4,140 Supported, 1 Partial, 259 Removed and 855 Planned, 17 of them D28's
+declared gaps, listed by id in the runner, whose 2010 job now says whether G2's "no row Planned" holds (838 rows short
+of it); `dec.note.funbind.star` is a further mis-map of E1's (98's note, which 2010 lacks), `mod.preludemods.98` a
+reject row pinning N23, and `dec.gen.sig.identical` refused by 4.5.5 (R19) before 4.5.2's rule, as its how says.
 
 ## Found while implementing
 
@@ -333,12 +337,18 @@ From the merged milestones and the agents' reports, as of 2026-12-06; each names
   DeriveAnyClass's hint at M21b's merge (6) had no line in `tests/hs/manifest.tsv`, which `docs/testing.md` asks of
   any commit that moves an item. The manifest is nightly, so `make check` and M3's check never saw it; M11c wrote it
   again (`d7587659a`), and the lead now asks each gate that adds or moves a 98 item for `make hs-manifest`.
-- **The 2010 clause tier is near D41's budget** (G2's audit, T): with 2,123 rows' programs in, the 2010 clause
-  families take 2,178 s of CPU at the check tier against D41's 2,259 s (M6a2 measured 1,504 s); new 2010 programs go
-  to the nightly tier unless a row needs one in `make check`.
+- **The 2010 clause tier is at D41's estimate with 838 rows to go** (G2's audit and its follow-up, T): the 2010
+  clause families take 2,268 s of CPU at the check tier on `988e385f5` (two samples; one taken beside M3's check
+  read 2,938 s, so a figure is only good on a quiet machine), against D41's 2,259 s, which counted every changed and
+  new row; M6a2 measured 1,504 s, G2's audit 2,178 s, M15 added 48 s. M16's 767 rows are still to come, so the tier
+  will pass D41's figure; the lead measures it again when M16 lands and brings the owner the figure and the options
+  (more of the shared programs' 2010 jobs nightly, or the budget raised) before it passes the estimate by a tenth.
 - **The table's runner shares a 98 program that imports a 98 module mid-line** (G2's audit, T):
   `tests/runner/hsconformance.sml`'s `importsOnly98` reads only lines that begin with `import`, so
-  `tests/hs/accept/mod.exp.trailing` (`... where { ; import Char`) is shared with 2010 and fails there.
+  `tests/hs/accept/mod.exp.trailing` (`... where { ; import Char`) is shared with 2010 and fails there. Fixed by
+  G2's follow-up (`c50ef4860`), which also leaves unshared the 98 programs that 2010 judges otherwise.
+- **2010 mode's refusal of an import of part of the Prelude cites the Report's chapter 8** (G2's follow-up, T;
+  `impl/t/defects/g2b-preludeparts-chapter8.txt`): 2010's Prelude is its chapter 9.
 - **rhc's Core refuses two valid kinds that its checker accepts** (M34, F; reproduced by the lead on the tip with
   M19a2): a parameter whose kind only a later declaration of its own recursive group fixes (`data T f = T [U]; data
   U = U (T Maybe)`), and one whose kind only the data context fixes (`data Ref r => HT r = HT Int`, Ref's parameter
