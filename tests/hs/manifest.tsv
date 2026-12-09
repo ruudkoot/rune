@@ -292,8 +292,11 @@ core/lang/dec.strict.flagged	0	0089e48dec005131	e3b0c44298fc1c14
 core/lang/dec.strict.mixed	0	edbee9366b48ae45	e3b0c44298fc1c14
 core/lang/dec.strict.vars	0	36d51622f5600b8a	e3b0c44298fc1c14
 core/lang/def.cond.standard.library	0	75a2cf1975a958a5	e3b0c44298fc1c14
+core/lang/def.cond.standard.library_random	0	d80d5c056cf41e7e	e3b0c44298fc1c14
+core/lang/def.implicit_e8p01_98	0	68d5d19efdde0b56	e3b0c44298fc1c14
 core/lang/def.literal.int	0	f3b6216bfa6565e9	e3b0c44298fc1c14
 core/lang/def.one.scope	0	7c97ac45b5edc9a5	e3b0c44298fc1c14
+core/lang/def.pick.first_e8p06	0	aaf4f30b295bd813	e3b0c44298fc1c14
 core/lang/def.pick.first_overflow	0	87b1677180826647	e3b0c44298fc1c14
 core/lang/der.enum.numbering	0	c8ead67f206d08ab	e3b0c44298fc1c14
 core/lang/der.enum.pred.min	0	44299220767bf35c	e3b0c44298fc1c14
@@ -2977,6 +2980,14 @@ views/lang/def.cond.standard.library.hs/dump-ast	0	6644d313f58b78da	e3b0c44298fc
 views/lang/def.cond.standard.library.hs/print	0	61d67e6838ef050f	e3b0c44298fc1c14
 views/lang/def.cond.standard.library.hs/print-exact	0	fc3a585656784f0c	e3b0c44298fc1c14
 views/lang/def.cond.standard.library.hs/print-layout	0	66739c449ad9d5c5	e3b0c44298fc1c14
+views/lang/def.cond.standard.library_random.hs/dump-ast	0	1c0d0667fac0bf9a	e3b0c44298fc1c14
+views/lang/def.cond.standard.library_random.hs/print	0	22f4fe7f4435d755	e3b0c44298fc1c14
+views/lang/def.cond.standard.library_random.hs/print-exact	0	7769b1ef03283982	e3b0c44298fc1c14
+views/lang/def.cond.standard.library_random.hs/print-layout	0	a8b0f21e9ce73a23	e3b0c44298fc1c14
+views/lang/def.implicit_e8p01_98.hs/dump-ast	0	51b868116d162e5e	e3b0c44298fc1c14
+views/lang/def.implicit_e8p01_98.hs/print	0	38c9e69afb414523	e3b0c44298fc1c14
+views/lang/def.implicit_e8p01_98.hs/print-exact	0	20facaa32f717005	e3b0c44298fc1c14
+views/lang/def.implicit_e8p01_98.hs/print-layout	0	f5d02c775a66bb9e	e3b0c44298fc1c14
 views/lang/def.literal.int.hs/dump-ast	0	78cc30c5532e2f82	e3b0c44298fc1c14
 views/lang/def.literal.int.hs/print	0	6d98643b8125e8de	e3b0c44298fc1c14
 views/lang/def.literal.int.hs/print-exact	0	de86471ab55a6f87	e3b0c44298fc1c14
@@ -2989,6 +3000,10 @@ views/lang/def.one.scope/Main.hs/dump-ast	0	e0d019cb5b8acd82	e3b0c44298fc1c14
 views/lang/def.one.scope/Main.hs/print	0	fa7c3d48ad0c67e9	e3b0c44298fc1c14
 views/lang/def.one.scope/Main.hs/print-exact	0	240ab89721f797e1	e3b0c44298fc1c14
 views/lang/def.one.scope/Main.hs/print-layout	0	0ee007046f204382	e3b0c44298fc1c14
+views/lang/def.pick.first_e8p06.hs/dump-ast	0	eb14ce97047e50f0	e3b0c44298fc1c14
+views/lang/def.pick.first_e8p06.hs/print	0	7f4b099503404561	e3b0c44298fc1c14
+views/lang/def.pick.first_e8p06.hs/print-exact	0	80ac2426013d1e9b	e3b0c44298fc1c14
+views/lang/def.pick.first_e8p06.hs/print-layout	0	cc5deb0474df259b	e3b0c44298fc1c14
 views/lang/def.pick.first_overflow.hs/dump-ast	0	a38fe19c3c190173	e3b0c44298fc1c14
 views/lang/def.pick.first_overflow.hs/print	0	3b39414dfda93412	e3b0c44298fc1c14
 views/lang/def.pick.first_overflow.hs/print-exact	0	5a16dbae4f1d00d6	e3b0c44298fc1c14
