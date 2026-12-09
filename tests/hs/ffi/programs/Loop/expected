@@ -1,0 +1,3 @@
+True
+stderr: rhc: bottom: NonTermination: <<loop>>
+status 1

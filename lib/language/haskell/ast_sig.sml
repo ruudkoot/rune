@@ -16,7 +16,9 @@
    never leaves the parser but as the patterns of a `\cases` alternative.
    The forms of the extensions a module asks for (the haskell2010
    roadmap's M19) are nodes of their own, which the renamer rewrites to
-   the Report's forms (HsRename): no stage after it sees them.
+   the Report's forms (HsRename): no stage after it sees them. Those
+   that carry a type for the checker (M24's `forall`, a pattern's
+   signature, a type argument) stay, and every stage reads them.
 
    Area: Languages *)
 signature HS_AST =
@@ -67,6 +69,9 @@ sig
     | TList of ty                    (* `[t]` *)
     | TTuple of ty list              (* `(t1, ..., tn)` *)
     | TParen of ty                   (* `(t)` *)
+    | TForall of name list * ty option * ty
+                                     (* `forall a b. context => t`, heading a signature's type (ExplicitForAll); a
+                                        signature that has one is `DSig (vs, NONE, T (_, TForall _))` *)
 
   (* A kind, written in a binder's signature under KindSignatures. *)
   datatype kind = K of ann * kind_
@@ -104,6 +109,7 @@ sig
     | PPun                           (* a punned field's pattern, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
     | PRecWild                       (* the last field of `C {f1 = p1, ..}`, named `..`: each field not named the
                                         variable of its name (RecordWildCards) *)
+    | PSig of pat * ty               (* `p :: t`, in parentheses or before `<-` (ScopedTypeVariables) *)
   (* An item of a sequence of patterns. *)
   and patitem = PA of pat | PO of qop
 
@@ -139,6 +145,7 @@ sig
     | EPun                           (* a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
     | ERecWild                       (* the last field of `C {f1 = e1, ..}`, named `..`: each field not named the
                                         variable of its name bound there (RecordWildCards) *)
+    | ETyApp of exp * ty option      (* `e @t`, a type argument, `NONE` for `@_` (TypeApplications) *)
   (* An item of a sequence: an operand, an operator, or `-` as negation. *)
   and expitem = EA of exp | EO of qop | ENeg
   (* A statement of `do`, or a qualifier of a comprehension. *)

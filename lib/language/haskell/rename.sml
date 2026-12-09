@@ -135,7 +135,8 @@ struct
       | A.TFun (f, b) => A.TFun (ty f, ty b)
       | A.TList t => A.TList (ty t)
       | A.TTuple ts => A.TTuple (List.map ty ts)
-      | A.TParen t => A.TParen (ty t))
+      | A.TParen t => A.TParen (ty t)
+      | A.TForall (bs, c, t) => A.TForall (bs, Option.map ty c, ty t))
 
   fun context c = Option.map ty c
 
@@ -270,6 +271,7 @@ struct
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => binders p | A.PO _ => []) items)
     | A.PJux ps => List.concat (List.map binders ps)
+    | A.PSig (p, _) => binders p
     | _ => []
 
   (* names bound twice in one group *)
@@ -335,6 +337,7 @@ struct
               | A.PO (A.VarOp v) => A.PO (A.VarOp (value (M.empty, v))))
             items)
       | A.PJux ps => A.PJux (List.map (pat bind) ps)
+      | A.PSig (p, t) => A.PSig (pat bind p, ty t)
       | _ => x)
 
   (* patterns that bind locally, a lambda's or an alternative's *)
@@ -415,6 +418,7 @@ struct
           end
       | A.ERecUpd (e, fs) => A.ERecUpd (exp env e, updateFields env fs)
       | A.ESig (e, c, t) => A.ESig (exp env e, context c, ty t)
+      | A.ETyApp (e, t) => A.ETyApp (exp env e, Option.map ty t)
       (* `\case alts`: `\x -> case x of alts` *)
       | A.ELamCase alts =>
           let val v = fresh "x"
@@ -837,8 +841,11 @@ struct
           case x of
             A.DFun (f, r) => let val (f', r') = equation (M.empty, fn n => inScopeMethod (cls, n)) (f, r) in A.DFun (f', r') end
           | A.DPat (p, r) => A.DPat (pat (fn n => inScopeMethod (cls, n)) p, rhs M.empty r)
+          (* InstanceSigs: a method's signature, by the method's name (M24) *)
+          | A.DSig (vs, c, t) => A.DSig (List.map (fn n => inScopeMethod (cls, n)) vs, context c, ty t)
           | _ => x)
     in
+      checkSignatures ds;
       List.map one ds
     end
 
@@ -866,10 +873,15 @@ struct
           in A.DDeriving (strategy st, context cx, c', List.map ty us, ty t) end
       (* a class's body alone has a default signature (DefaultSignatures) *)
       | A.DDefaultSig _ => x
-      (* read, and refused here until the roadmap's M15 lowers it *)
-      | A.DForeign f =>
-          (err (#span a, "a foreign declaration (Haskell 2010's chapter 8), which rhc reads and does not compile yet");
-           A.DForeign f))
+      (* 8.4: an import's variable, which modules.sml defines, at its own
+         type; an export (D28), a convention rhc has not (D27) and an
+         entity 8.5.1 does not read are refused here (HsForeign) *)
+      | A.DForeign {export, callconv, safety, entity, var = v, ty = t} =>
+          ((case HsForeign.ofDecl {export = export, callconv = callconv, entity = entity, var = v} of
+              HsForeign.Refused m => err (#span a, m)
+            | HsForeign.Import _ => ());
+           A.DForeign {export = export, callconv = callconv, safety = safety, entity = entity,
+                       var = if export then v else topName v, ty = ty t}))
 
   (* two top-level definitions of a name, in its space: of values, a field
      of a type and one of another under DuplicateRecordFields, and a field
@@ -877,8 +889,26 @@ struct
   fun checkTop (decls : A.decl list) =
     let
       val vals = groupBinders decls
+      (* 8.4.3: a foreign import's variable has no other declaration of the
+         top level, a signature among them *)
+      val foreigns = List.mapPartial (fn A.D (_, A.DForeign {export = false, var, ...}) => SOME var | _ => NONE) decls
+      fun once (n, s) =
+        if M.member (s, nameOf n) then
+          (err (spanOf n, "conflicting definitions of `" ^ nameOf n ^ "`: the variable a foreign import defines has no " ^
+                          "other declaration of the top level (8.4.3)");
+           s)
+        else M.insert (s, nameOf n, [NONE])
       (* each value's name, with what it is: a field of a type, or NONE *)
-      val seenV = List.foldl (fn (n, s) => M.insert (s, nameOf n, [NONE])) M.empty vals
+      val seenV = List.foldl once (List.foldl (fn (n, s) => M.insert (s, nameOf n, [NONE])) M.empty vals) foreigns
+      val () =
+        List.app (fn A.D (_, A.DSig (vs, _, _)) =>
+                       List.app (fn v => if List.exists (fn f => nameOf f = nameOf v) foreigns then
+                                           err (spanOf v, "a type signature for `" ^ nameOf v ^ "`, which a foreign import " ^
+                                                          "defines at its own type (8.4.3)")
+                                         else ())
+                         vs
+                   | _ => ())
+          decls
       fun conflict (n, wants) =
         err (spanOf n, "conflicting definitions of `" ^ nameOf n ^ "`" ^
                        (case wants of SOME w => "\n" ^ HsLanguage.hint (!language, HsLanguage.One w) | NONE => ""))

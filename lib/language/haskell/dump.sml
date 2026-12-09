@@ -50,8 +50,10 @@ struct
     | A.TList t => line (a, "TList", fn () => ty t)
     | A.TTuple ts => line (a, "TTuple", fn () => List.app ty ts)
     | A.TParen t => line (a, "TParen", fn () => ty t)
+    | A.TForall (bs, c, t) =>
+        line (a, "TForall " ^ String.concatWith " " (List.map nameText bs), fn () => (context c; ty t))
 
-  fun context c = opt ("context", ty, c)
+  and context c = opt ("context", ty, c)
 
   fun pat (A.P (a, x)) =
     case x of
@@ -71,6 +73,7 @@ struct
     | A.PJux ps => line (a, "PJux", fn () => List.app pat ps)
     | A.PPun => leafLine (a, "PPun")
     | A.PRecWild => leafLine (a, "PRecWild")
+    | A.PSig (p, t) => line (a, "PSig", fn () => (pat p; ty t))
 
   fun exp (A.E (a, x)) =
     case x of
@@ -105,6 +108,7 @@ struct
     | A.EPostfixSec (e, q) => line (a, "EPostfixSec", fn () => (exp e; qop q))
     | A.EPun => leafLine (a, "EPun")
     | A.ERecWild => leafLine (a, "ERecWild")
+    | A.ETyApp (e, t) => line (a, "ETyApp", fn () => (exp e; case t of SOME t => ty t | NONE => leafLine (A.noAnn, "wildcard")))
 
   and fields fs = List.app (fn (f, e) => line (A.noAnn, "field " ^ nameText f, fn () => exp e)) fs
 

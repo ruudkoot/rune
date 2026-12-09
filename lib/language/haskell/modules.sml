@@ -56,6 +56,7 @@ struct
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => patVars p | A.PO _ => []) items)
     | A.PJux ps => List.concat (List.map patVars ps)
+    | A.PSig (p, _) => patVars p
     | _ => []
 
   fun funName (A.F (_, x)) =

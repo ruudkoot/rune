@@ -1,0 +1,5 @@
+Main.hs:12:1: error: a foreign declaration's argument of the type Box, which is no marshallable foreign type (8.4.2)
+Main.hs:13:1: error: a foreign declaration's argument of the type [Char], which is no marshallable foreign type (8.4.2)
+Main.hs:14:1: error: a foreign declaration's result of the type IO Box, which is no marshallable foreign result type (8.4.2)
+Main.hs:15:1: error: a foreign declaration's argument of the type Integer, which is no marshallable foreign type (8.4.2)
+status 1

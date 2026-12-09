@@ -33,7 +33,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`entity`](../sig/HS_AST.md#type-entity) | `Ent` |
 | datatype | [`entity_`](../sig/HS_AST.md#type-entity_) | `EntVar` &#124; `EntType` &#124; `EntModule` |
 | datatype | [`exp`](../sig/HS_AST.md#type-exp) | `E` |
-| datatype | [`exp_`](../sig/HS_AST.md#type-exp_) | `EVar` &#124; `ECon` &#124; `ELit` &#124; `EApp` &#124; `ESeq` &#124; `ELam` &#124; `ELet` &#124; `EIf` &#124; `ECase` &#124; `EDo` &#124; `ETuple` &#124; `EParen` &#124; `EList` &#124; `EEnum` &#124; `EComp` &#124; `ELeftSec` &#124; `ERightSec` &#124; `ERecCon` &#124; `ERecUpd` &#124; `ESig` &#124; `ELamCase` &#124; `ELamCases` &#124; `ETupleSec` &#124; `EParComp` &#124; `EPostfixSec` &#124; `EPun` &#124; `ERecWild` |
+| datatype | [`exp_`](../sig/HS_AST.md#type-exp_) | `EVar` &#124; `ECon` &#124; `ELit` &#124; `EApp` &#124; `ESeq` &#124; `ELam` &#124; `ELet` &#124; `EIf` &#124; `ECase` &#124; `EDo` &#124; `ETuple` &#124; `EParen` &#124; `EList` &#124; `EEnum` &#124; `EComp` &#124; `ELeftSec` &#124; `ERightSec` &#124; `ERecCon` &#124; `ERecUpd` &#124; `ESig` &#124; `ELamCase` &#124; `ELamCases` &#124; `ETupleSec` &#124; `EParComp` &#124; `EPostfixSec` &#124; `EPun` &#124; `ETyApp` |
 | datatype | [`expitem`](../sig/HS_AST.md#type-expitem) | `EA` &#124; `EO` &#124; `ENeg` |
 | datatype | [`field`](../sig/HS_AST.md#type-field) | `Field` |
 | datatype | [`fixity`](../sig/HS_AST.md#type-fixity) | `Infix` &#124; `Infixl` &#124; `Infixr` |
@@ -50,7 +50,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`name`](../sig/HS_AST.md#type-name) | `Name` |
 | datatype | [`overlap`](../sig/HS_AST.md#type-overlap) | `Overlappable` &#124; `Overlapping` &#124; `Overlaps` &#124; `Incoherent` |
 | datatype | [`pat`](../sig/HS_AST.md#type-pat) | `P` |
-| datatype | [`pat_`](../sig/HS_AST.md#type-pat_) | `PVar` &#124; `PWild` &#124; `PLit` &#124; `PNegLit` &#124; `PCon` &#124; `PRec` &#124; `PTuple` &#124; `PList` &#124; `PParen` &#124; `PAs` &#124; `PLazy` &#124; `PNPlusK` &#124; `PSeq` &#124; `PJux` &#124; `PPun` &#124; `PRecWild` |
+| datatype | [`pat_`](../sig/HS_AST.md#type-pat_) | `PVar` &#124; `PWild` &#124; `PLit` &#124; `PNegLit` &#124; `PCon` &#124; `PRec` &#124; `PTuple` &#124; `PList` &#124; `PParen` &#124; `PAs` &#124; `PLazy` &#124; `PNPlusK` &#124; `PSeq` &#124; `PJux` &#124; `PPun` &#124; `PSig` |
 | datatype | [`patitem`](../sig/HS_AST.md#type-patitem) | `PA` &#124; `PO` |
 | type | [`qname`](../sig/HS_AST.md#type-qname) | `{name : string, qual : string}` |
 | datatype | [`qop`](../sig/HS_AST.md#type-qop) | `VarOp` &#124; `ConOp` |
@@ -62,7 +62,7 @@ What each means is on [`HS_AST`](../sig/HS_AST.md); the types are this structure
 | datatype | [`sub`](../sig/HS_AST.md#type-sub) | `SubAll` &#124; `SubList` |
 | type | [`tok`](../sig/HS_AST.md#type-tok) | `{start : int, stop : int, trivia : {kind : HsToken.trivia, start : int, stop : int} list}` |
 | datatype | [`ty`](../sig/HS_AST.md#type-ty) | `T` |
-| datatype | [`ty_`](../sig/HS_AST.md#type-ty_) | `TVar` &#124; `TCon` &#124; `TApp` &#124; `TFun` &#124; `TList` &#124; `TTuple` &#124; `TParen` |
+| datatype | [`ty_`](../sig/HS_AST.md#type-ty_) | `TVar` &#124; `TCon` &#124; `TApp` &#124; `TFun` &#124; `TList` &#124; `TTuple` &#124; `TParen` &#124; `TForall` |
 | val | [`binderKind`](../sig/HS_AST.md#val-binderkind) | `binder -> kind option` |
 | val | [`binderName`](../sig/HS_AST.md#val-bindername) | `binder -> name` |
 | val | [`isSpecial`](../sig/HS_AST.md#val-isspecial) | `qname -> bool` |

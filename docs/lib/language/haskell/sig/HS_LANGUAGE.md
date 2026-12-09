@@ -63,7 +63,8 @@ sig
       <a href="#con-haskell98">Haskell98</a>
     | <a href="#con-haskell2010">Haskell2010</a>
   datatype <a href="#type-feature">feature</a> =
-      <a href="#con-blockarguments">BlockArguments</a>
+      <a href="#con-allowambiguoustypes">AllowAmbiguousTypes</a>
+    | <a href="#con-blockarguments">BlockArguments</a>
     | <a href="#con-constrainedclassmethods">ConstrainedClassMethods</a>
     | <a href="#con-cpp">Cpp</a>
     | <a href="#con-cycledefaultscc">CycleDefaultScc</a>
@@ -73,12 +74,10 @@ sig
     | <a href="#con-derivefunctor">DeriveFunctor</a>
     | <a href="#con-derivingstrategies">DerivingStrategies</a>
     | <a href="#con-derivingvia">DerivingVia</a>
-    | <a href="#con-disambiguaterecordfields">DisambiguateRecordFields</a>
     | <a href="#con-doandifthenelse">DoAndIfThenElse</a>
-    | <a href="#con-duplicaterecordfields">DuplicateRecordFields</a>
     | <a href="#con-emptydatadecls">EmptyDataDecls</a>
     | <a href="#con-emptydataderiving">EmptyDataDeriving</a>
-    | <a href="#con-fieldselectors">FieldSelectors</a>
+    | <a href="#con-explicitforall">ExplicitForAll</a>
     | <a href="#con-flexiblecontexts">FlexibleContexts</a>
     | <a href="#con-flexibleinstances">FlexibleInstances</a>
     | <a href="#con-foreignfunctioninterface">ForeignFunctionInterface</a>
@@ -87,6 +86,7 @@ sig
     | <a href="#con-generalizednewtypederiving">GeneralizedNewtypeDeriving</a>
     | <a href="#con-hierarchicalmodules">HierarchicalModules</a>
     | <a href="#con-importqualifiedpost">ImportQualifiedPost</a>
+    | <a href="#con-instancesigs">InstanceSigs</a>
     | <a href="#con-kindsignatures">KindSignatures</a>
     | <a href="#con-lambdacase">LambdaCase</a>
     | <a href="#con-multiparamtypeclasses">MultiParamTypeClasses</a>
@@ -97,13 +97,14 @@ sig
     | <a href="#con-parallellistcomp">ParallelListComp</a>
     | <a href="#con-patternguards">PatternGuards</a>
     | <a href="#con-postfixoperators">PostfixOperators</a>
-    | <a href="#con-recordwildcards">RecordWildCards</a>
     | <a href="#con-relaxedpolyrec">RelaxedPolyRec</a>
+    | <a href="#con-scopedtypevariables">ScopedTypeVariables</a>
     | <a href="#con-shebangline">ShebangLine</a>
     | <a href="#con-standalonederiving">StandaloneDeriving</a>
     | <a href="#con-staristype">StarIsType</a>
     | <a href="#con-traditionalrecordsyntax">TraditionalRecordSyntax</a>
     | <a href="#con-tuplesections">TupleSections</a>
+    | <a href="#con-typeapplications">TypeApplications</a>
     | <a href="#con-typesynonyminstances">TypeSynonymInstances</a>
     | <a href="#con-undecidableinstances">UndecidableInstances</a>
   datatype <a href="#type-step">step</a> =
@@ -169,7 +170,8 @@ The Reports rhc reads a module by.
 
 ```sml
 datatype feature =
-    BlockArguments
+    AllowAmbiguousTypes
+  | BlockArguments
   | ConstrainedClassMethods
   | Cpp
   | CycleDefaultScc
@@ -179,12 +181,10 @@ datatype feature =
   | DeriveFunctor
   | DerivingStrategies
   | DerivingVia
-  | DisambiguateRecordFields
   | DoAndIfThenElse
-  | DuplicateRecordFields
   | EmptyDataDecls
   | EmptyDataDeriving
-  | FieldSelectors
+  | ExplicitForAll
   | FlexibleContexts
   | FlexibleInstances
   | ForeignFunctionInterface
@@ -193,6 +193,7 @@ datatype feature =
   | GeneralizedNewtypeDeriving
   | HierarchicalModules
   | ImportQualifiedPost
+  | InstanceSigs
   | KindSignatures
   | LambdaCase
   | MultiParamTypeClasses
@@ -203,13 +204,14 @@ datatype feature =
   | ParallelListComp
   | PatternGuards
   | PostfixOperators
-  | RecordWildCards
   | RelaxedPolyRec
+  | ScopedTypeVariables
   | ShebangLine
   | StandaloneDeriving
   | StarIsType
   | TraditionalRecordSyntax
   | TupleSections
+  | TypeApplications
   | TypeSynonymInstances
   | UndecidableInstances
 ```
@@ -218,20 +220,19 @@ A rule a stage of rhc tests, which a module's language has or not.
 
 Haskell 2010's are on in its edition, Haskell 98's n+k patterns in
 Haskell 98's, and the Reports' rules that GHC names (DatatypeContexts,
-FieldSelectors, TraditionalRecordSyntax, and StarIsType, the kind of
-types as `*`) in both, so that only their `No` forms change a module;
-the setting of a
+TraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in
+both, so that only their `No` forms change a module; the setting of a
 cycle, its one `default`, is rhc's own option, set from the command
 line alone (the roadmap's D8), and a cycle's modules agree on it. The
-extensions (the roadmap's M19, M21, M22 and M23) are off unless a
+extensions (the roadmap's M19, M21, M22, M23 and M24) are off unless a
 module asks for them; turning on MultiParamTypeClasses turns on
 ConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses
-and so ConstrainedClassMethods, FlexibleInstances
-TypeSynonymInstances, and RecordWildCards and DuplicateRecordFields
-DisambiguateRecordFields, as GHC's implications do.
+and so ConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,
+and ScopedTypeVariables ExplicitForAll, as GHC's implications do.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
+| <a name="con-allowambiguoustypes"></a>`AllowAmbiguousTypes` |  | a context on a variable the type lacks, a method's type without its class's (M24) |
 | <a name="con-blockarguments"></a>`BlockArguments` |  | `do`, a lambda, `let`, `if` and `case` as an argument without parentheses |
 | <a name="con-constrainedclassmethods"></a>`ConstrainedClassMethods` |  | a method's context constrains its class's variables (M22) |
 | <a name="con-cpp"></a>`Cpp` |  | the C preprocessor's directives, read before the module is lexed (M20; HsCpp) |
@@ -242,12 +243,10 @@ DisambiguateRecordFields, as GHC's implications do.
 | <a name="con-derivefunctor"></a>`DeriveFunctor` |  | `deriving Functor`, `fmap` over a type's last parameter |
 | <a name="con-derivingstrategies"></a>`DerivingStrategies` |  | `deriving stock`, `anyclass` or `newtype`, and several `deriving` clauses |
 | <a name="con-derivingvia"></a>`DerivingVia` |  | `deriving C via t`, an instance that is t's at the type's representation |
-| <a name="con-disambiguaterecordfields"></a>`DisambiguateRecordFields` |  | a field of `C {f = e}` one of C's, and an update's fields among the fields alone |
 | <a name="con-doandifthenelse"></a>`DoAndIfThenElse` |  | `then` and `else` after a semicolon (2010's 3.14) |
-| <a name="con-duplicaterecordfields"></a>`DuplicateRecordFields` |  | one name for fields of several types of a module, an update told by its fields |
 | <a name="con-emptydatadecls"></a>`EmptyDataDecls` |  | a data declaration without constructors (2010's 4.2.1) |
 | <a name="con-emptydataderiving"></a>`EmptyDataDeriving` |  | Eq, Ord, Read and Show derived for a type without constructors |
-| <a name="con-fieldselectors"></a>`FieldSelectors` |  | a field is a function, its selector (2010's 3.15.1); its No form keeps it a field |
+| <a name="con-explicitforall"></a>`ExplicitForAll` |  | `forall a b.` heading a signature's type, `forall` a keyword in types (M24) |
 | <a name="con-flexiblecontexts"></a>`FlexibleContexts` |  | a context's assertion on any types, not a variable's alone (M22) |
 | <a name="con-flexibleinstances"></a>`FlexibleInstances` |  | an instance's head of any types, not a constructor at distinct variables (M22) |
 | <a name="con-foreignfunctioninterface"></a>`ForeignFunctionInterface` |  | `foreign` declarations (2010's chapter 8) |
@@ -256,6 +255,7 @@ DisambiguateRecordFields, as GHC's implications do.
 | <a name="con-generalizednewtypederiving"></a>`GeneralizedNewtypeDeriving` |  | a newtype's instance that is its field's type's, the dictionary cast whole |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-importqualifiedpost"></a>`ImportQualifiedPost` |  | `import M qualified`, the import `import qualified M` is |
+| <a name="con-instancesigs"></a>`InstanceSigs` |  | a method's signature in an instance, the head's variables over it (M24) |
 | <a name="con-kindsignatures"></a>`KindSignatures` |  | `(a :: k)` binding a declaration's type variable at the kind `k` |
 | <a name="con-lambdacase"></a>`LambdaCase` |  | `\case` alternatives and `\cases`, a lambda that matches |
 | <a name="con-multiparamtypeclasses"></a>`MultiParamTypeClasses` |  | a class of several parameters (M22) |
@@ -266,13 +266,14 @@ DisambiguateRecordFields, as GHC's implications do.
 | <a name="con-parallellistcomp"></a>`ParallelListComp` |  | `[e \| qs1 \| qs2]`, the branches' bindings zipped |
 | <a name="con-patternguards"></a>`PatternGuards` |  | a guard of qualifiers (2010's 3.13) |
 | <a name="con-postfixoperators"></a>`PostfixOperators` |  | a left section `(e op)` is `op e`, not 3.5's `\y -> e op y` |
-| <a name="con-recordwildcards"></a>`RecordWildCards` |  | `C {f1 = e1, ..}`, the fields not named each the variable of its name |
 | <a name="con-relaxedpolyrec"></a>`RelaxedPolyRec` |  | a signature cuts a dependency between bindings (2010's 4.5.1) |
+| <a name="con-scopedtypevariables"></a>`ScopedTypeVariables` |  | a `forall`'s, a class's, an instance's variables over a body; `(p :: t)` (M24) |
 | <a name="con-shebangline"></a>`ShebangLine` |  | a first line `#!`, as GHC allows one (the haskell2010 roadmap's D6), which 98 has not |
 | <a name="con-standalonederiving"></a>`StandaloneDeriving` |  | `deriving instance cx => C t`, a derived instance apart from its type |
 | <a name="con-staristype"></a>`StarIsType` |  | `*` in a kind is the kind of types; its No form refuses it, there being no `Type` |
 | <a name="con-traditionalrecordsyntax"></a>`TraditionalRecordSyntax` |  | records' syntax (2010's 3.15, 4.2.1); its No form refuses it |
 | <a name="con-tuplesections"></a>`TupleSections` |  | `(, e)` and `(e1, , e3)`, a tuple with components missing as a function |
+| <a name="con-typeapplications"></a>`TypeApplications` |  | `f @t`, a type for the next specified variable of `f`'s type (M24) |
 | <a name="con-typesynonyminstances"></a>`TypeSynonymInstances` |  | an instance at a type synonym, expanded (M22) |
 | <a name="con-undecidableinstances"></a>`UndecidableInstances` |  | an instance's context past the Paterson conditions, a depth of 200 (M22) |
 

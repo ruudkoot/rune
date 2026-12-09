@@ -249,6 +249,7 @@ of them is a bug of rhc's.
 | Option | What it does |
 |---|---|
 | `--share DIR` | where the libraries are, `DIR/haskell98` and `DIR/haskell2010`, and the runtime layer both take, `DIR/runtime` (`bin/rhc` gives it) |
+| `--foreign-library NAME` | a library a foreign import's symbol is looked for in, after the program's own namespace, by the name the system opens it by (`libz.so.1`); given again, in order (the haskell2010 roadmap's D27). A unit's configuration in the store holds them |
 | `--library-modules` | print the modules a program may import of the library `--language` selects, which make's snapshot imports |
 | `--snapshot DIR` | the store the library's units are taken from, read only (`bin/rhc` gives it) |
 | `--whole` | read, check and desugar the library too, not take it from the snapshot |
@@ -525,6 +526,44 @@ does not support. Under FunctionalDependencies the context of an instance
 of a class without dependencies may name a variable its head does not,
 where the context's dependencies determine it from the head's.
 
+
+ExplicitForAll, ScopedTypeVariables, TypeApplications, AllowAmbiguousTypes
+and InstanceSigs (the haskell2010 roadmap's M24) are off in both editions.
+Under ExplicitForAll (which ScopedTypeVariables turns on) a signature's
+type may begin with `forall a b.`, in a binding's, a method's, a local's
+and an expression's signature, and then binds every variable it names but
+those in scope; `forall` anywhere else in a type is refused (a type of
+higher rank, RankNTypes), and without the name it is an ordinary variable,
+as the Report has it. A module whose set is not Haskell 98's own numbers a
+signature's variables as GHC does, a `forall`'s in its order and else left
+to right over its context and then its type; Haskell 98's own set keeps
+the order of the type first, Core's order of type binders, so that its
+bytes hold. Under ScopedTypeVariables a `forall`'s variables stand over
+its binding (or the expression), a class's over its default methods with a
+method's own `forall`'s (a default at a default signature, DefaultSignatures,
+has its class's alone), an instance's head's over its methods, and a
+pattern's signature `(p :: t)` binds a variable not in scope to the type
+it meets, where the pattern's variables are in scope. A default
+signature's variables take its method's order, so that the method's type
+with a context of its own compares equal to the method's. Under
+TypeApplications `f @t1 @t2` gives a variable or constructor its specified
+variables in that order (`@_` leaves one to inference), each a type of its
+variable's kind over the variables in scope: a value with a signature in a
+module that numbers them so, a method (its class's first), a constructor
+and a field (their type's parameters); a value with no signature, or of a
+module of Haskell 98's own set, has none, and is refused. An interface
+marks such a value where its type has variables, so a client in another
+unit names the order its module wrote, and a module whose values have none
+keeps its interface's bytes under either edition. `@` is a type argument
+only with a space before it and none after (GHC's proposal 229); in a
+pattern it is the Report's as-pattern. AllowAmbiguousTypes lifts 4.3.4's
+rule on a signature's context and 4.3.1's on a method that does not
+mention its class's variable. InstanceSigs lets an instance give a
+method's signature, its head's variables in scope, which must be the
+method's type at the instance up to its variables' names; GHC takes one
+more general, and rhc refuses it. HsLint holds a signature's variables
+rigid while it infers its binding, and reads the same scope and order.
+
 A unit's key holds each member's set in a canonical form, without the
 edition, and Haskell 98's own set as nothing (D9): a store or a snapshot of
 Haskell 98's keeps its keys, two spellings of one set share a unit, and no
@@ -678,6 +717,58 @@ where the code of each module the Report prints none for comes from. Its
 modules' names are hierarchical, as its language's are (D18): `Data/Ratio.hs`
 is the module `Data.Ratio`, a directory whose name is a `conid` holding the
 modules named by it and a dot, and one of another name, as `pristine/`, none.
+
+## Foreign imports
+
+A module of Haskell 2010 may import C's functions and variables (the
+Report's chapter 8; the haskell2010 roadmap's M15): `foreign import ccall
+[safe|unsafe] "ENTITY" var :: type`, where `safe` and `unsafe` are read and
+change nothing. The entity is 8.5.1's: `static`, a header ending in `.h`,
+taken as written and not read, `&` and a C identifier, each optional and in
+that order, the identifier the variable's name where it is left out, the
+address of the C entity where `&` is; `dynamic`, a call through a function
+pointer, of the type `FunPtr ft -> ft`; or `wrapper`, a Haskell function
+made a C function pointer, of the type `ft -> IO (FunPtr ft)`. A static
+import's symbol is looked up when the program first uses it, in the
+program's own namespace (Rune's: the VM's executable and the libraries of
+global scope, glibc's among them, but not what a C library keeps in its
+static part, as glibc keeps `atexit`), then in each library
+`--foreign-library NAME` names, in order, an IOError where none has it.
+
+The types are 8.4.2's: the Prelude's `Char` (C's 32-bit unsigned),
+`Int` (64 bits), `Double`, `Float` (passed as a `float`, never promoted)
+and `Bool` (an `int`); `Foreign.Ptr`'s `Ptr a` and `FunPtr a`;
+`Data.Int`'s `Int8`, `Int16` and `Int32` and `Data.Word`'s `Word8`,
+`Word16` and `Word32`, at their widths (`Int64` and `Word64`, 64 bits, more
+than an `Int` holds, are refused: rhc does not pass them yet);
+and a newtype of a marshallable type whose constructor is in scope where
+the import is, so that a newtype exported abstractly is marshallable in its
+own module alone. A result may also be `()`, and an import's type `IO` of
+its result. The checker refuses any other, and HsLint checks the rule again
+(`ffi.marshal`).
+
+An argument is forced when the call is made, left to right (8.4.2). An
+`IO` import is an action, which the optimiser keeps in its place among the
+program's; a pure import's call is made when its value is demanded, and
+once for a value shared. An exception a wrapper's function raises while C
+runs is kept, C given a failure value, and raised when the foreign call
+that ran it returns (D31). The VMs run the imports over Rune's `foreign`
+primitive, and Core's interpreter (`bin/rhc Main.hs`) over the same layer,
+so a program that imports C runs both ways.
+
+rhc refuses `foreign export` (8.4.4) and has no `HsFFI.h` (8.7): a program
+of Rune's bytecode has no symbol C can call (D28). Their rows of the 2010
+table, 8.4.4's and 8.7's and the export form's of 8.4, 8.5.1 and 10.5,
+stay `Planned`, a gap declared in each row's `how`. rhc refuses a calling
+convention other than `ccall`, and `stdcall` but on x86 Windows (D27),
+which 8.4.1 allows ("All other calling conventions are optional"), so
+10.5's `jvm`, `dotnet` and system-specific conventions are deviations on
+the ground "conceded by the Report" (`syn10.callconv.2` and `.3`). A
+callback C makes when no foreign call of the program runs, after the call
+that was given it returned (an `on_exit` handler) or from a signal handler,
+does not run Haskell: Rune refuses the entry and C sees the failure value
+(D31's B; `ffi.ccall.wrapper.run`, a deviation on the ground "ambiguous").
+Foreign.*'s modules, the Report's chapters 24 to 37, are the roadmap's M16.
 
 ## Where rhc departs from the Report
 

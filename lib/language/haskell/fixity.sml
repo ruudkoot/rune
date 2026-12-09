@@ -230,6 +230,7 @@ struct
     | A.ERecCon (c, fs) => A.ERecCon (c, List.map (fn (f, e) => (f, exp e)) fs)
     | A.ERecUpd (e, fs) => A.ERecUpd (exp e, List.map (fn (f, e) => (f, exp e)) fs)
     | A.ESig (e, c, t) => A.ESig (exp e, c, t)
+    | A.ETyApp (e, t) => A.ETyApp (exp e, t)
     | _ => x
 
   and stmt (A.S (a, s)) =
@@ -292,6 +293,7 @@ struct
     | A.PAs (v, p) => A.P (a, A.PAs (v, pat p))
     | A.PLazy p => A.P (a, A.PLazy (pat p))
     | A.PJux ps => A.P (a, A.PJux (List.map pat ps))
+    | A.PSig (p, t) => A.P (a, A.PSig (pat p, t))
     | _ => A.P (a, x)
 
   (* `p1 op p2` on the left of an equation: op at the root, by precedence *)
