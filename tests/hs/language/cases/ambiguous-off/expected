@@ -1,0 +1,2 @@
+Main.hs:7:3: error: the type of the method `name` does not mention the class's variable `a` (4.3.1)
+status 1

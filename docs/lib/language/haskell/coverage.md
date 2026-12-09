@@ -25,7 +25,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_DERIVE`](sig/HS_DERIVE.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_DESUGAR`](sig/HS_DESUGAR.md) | 15 | 15 | 100% | 9 | 9 |
 | [`HS_DS_CORE`](sig/HS_DS_CORE.md) | 51 | 51 | 100% | 46 | 46 |
-| [`HS_DS_ENV`](sig/HS_DS_ENV.md) | 63 | 63 | 100% | 58 | 58 |
+| [`HS_DS_ENV`](sig/HS_DS_ENV.md) | 62 | 62 | 100% | 57 | 57 |
 | [`HS_DS_FOREIGN`](sig/HS_DS_FOREIGN.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_DUMP`](sig/HS_DUMP.md) | 2 | 2 | 100% | 2 | 2 |
 | [`HS_EVIDENCE`](sig/HS_EVIDENCE.md) | 11 | 11 | 100% | 7 | 7 |
@@ -33,10 +33,10 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_FOREIGN`](sig/HS_FOREIGN.md) | 11 | 11 | 100% | 6 | 6 |
 | [`HS_HEADER`](sig/HS_HEADER.md) | 6 | 6 | 100% | 4 | 4 |
 | [`HS_IFACE`](sig/HS_IFACE.md) | 6 | 6 | 100% | 4 | 4 |
-| [`HS_INFER`](sig/HS_INFER.md) | 16 | 16 | 100% | 11 | 11 |
+| [`HS_INFER`](sig/HS_INFER.md) | 15 | 15 | 100% | 10 | 10 |
 | [`HS_KINDS`](sig/HS_KINDS.md) | 10 | 10 | 100% | 8 | 8 |
 | [`HS_LANGUAGE`](sig/HS_LANGUAGE.md) | 29 | 29 | 100% | 20 | 20 |
-| [`HS_LAYOUT`](sig/HS_LAYOUT.md) | 13 | 13 | 100% | 11 | 11 |
+| [`HS_LAYOUT`](sig/HS_LAYOUT.md) | 14 | 14 | 100% | 12 | 12 |
 | [`HS_LEXER`](sig/HS_LEXER.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_LIBRARY_NAMES`](sig/HS_LIBRARY_NAMES.md) | 5 | 5 | 100% | 3 | 3 |
 | [`HS_LINT`](sig/HS_LINT.md) | 26 | 26 | 100% | 11 | 11 |
@@ -53,7 +53,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_TOKEN`](sig/HS_TOKEN.md) | 9 | 9 | 100% | 5 | 5 |
 | [`HS_TYPES`](sig/HS_TYPES.md) | 46 | 46 | 100% | 32 | 32 |
 | [`HS_USAGE`](sig/HS_USAGE.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 590 | 590 | 100% | 384 | 384 |
+| **all** | 589 | 589 | 100% | 383 | 383 |
 
 ## Members a signature describes
 
@@ -62,7 +62,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-47 structures have a page, with 590 members, of which 590 (100%) are described by a signature.
+47 structures have a page, with 589 members, of which 589 (100%) are described by a signature.
 
 ## Examples that are run
 

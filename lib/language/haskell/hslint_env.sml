@@ -45,7 +45,7 @@ struct
      (one in Haskell 98) and context over generic variables, their kinds,
      its bindings and module *)
   type instance = {class : T.id, heads : T.ty list, kinds : T.kind list, context : T.pred list, arity : int,
-                   decls : A.decl list, module : string, span : HsSource.span}
+                   decls : A.decl list, module : string, span : HsSource.span, names : string list}
 
   (* a class declaration, for its default methods *)
   type classDecl = {class : T.id, decls : A.decl list, module : string}
@@ -76,6 +76,28 @@ struct
   fun libraryId m = HsLibraryNames.identity (!names, m)
   val languages : HsLanguage.t M.map ref = ref M.empty
   fun languageOf id = getOpt (M.find (!languages, id), HsLanguage.ofEdition HsLanguage.Haskell98)
+  fun feature (id, f) = HsLanguage.has (languageOf id, f)
+
+  (* the haskell2010 roadmap's M24, as HsInfer's `ordered`: a module whose
+     set is not Haskell 98's own, but for the 98 roadmap's options of a
+     run, numbers a signature's variables as written, a `forall`'s in its
+     order, else left to right over its context and then its type *)
+  local
+    val options = [HsLanguage.HierarchicalModules, HsLanguage.CycleDefaultScc]
+    fun core l = List.filter (fn f => not (List.exists (fn g => g = f) options)) (HsLanguage.features l)
+    val core98 = core (HsLanguage.ofEdition HsLanguage.Haskell98)
+  in
+    fun ordered id = core (languageOf id) <> core98
+  end
+
+  (* ScopedTypeVariables' type variables in scope (M24): each name with
+     the type it stands for, the innermost first *)
+  val tyScope : (string * T.ty) list ref = ref []
+
+  (* a method's class's variables and its own, by its key, in its
+     scheme's order, where its signature's `forall` puts them in scope
+     over its default (M24) *)
+  val methodScopes : string list M.map ref = ref M.empty
 
   (* each module's imports, the Prelude's implicit one among them, and the
      module of each file: 5.4's scope of instances (R26) *)
@@ -88,7 +110,7 @@ struct
     (tydefs := M.empty; cons := M.empty; fields := M.empty; methods := M.empty; classKinds := M.empty;
      classArity := M.empty; defaults := M.empty; instances := []; reps := M.empty; classDecls := []; prelude := "";
      programModules := M.empty; languages := M.empty; imports := M.empty; fileModule := M.empty; closures := M.empty;
-     C.reset ())
+     tyScope := []; methodScopes := M.empty; C.reset ())
 
   fun refuse (span, msg) = raise T.Refuse (span, msg)
 
@@ -180,6 +202,7 @@ struct
     | A.TTuple ts => List.foldl tyNames acc ts
     | A.TParen t => tyNames (t, acc)
     | A.TVar _ => acc
+    | A.TForall (_, c, t) => tyNames (t, case c of SOME c => tyNames (c, acc) | NONE => acc)
 
   (* a context's predicates: each class with its types, one in Haskell
      98 *)
@@ -237,6 +260,7 @@ struct
                   | A.TFun (a, b) => T.fn_ (go a, go b)
                   | A.TList a => T.list (go a)
                   | A.TTuple ts => T.tuple (List.map go ts)
+                  | A.TForall _ => refuse (A.spanOfTy h, "`forall` inside a type: a type of higher rank (RankNTypes)")
                   | _ => refuse (A.spanOfTy h, "a type of a form HsLint does not know")
               in
                 List.foldl (fn (a, f) => T.TAp (f, go a)) hd args
@@ -279,10 +303,51 @@ struct
      each with a fresh variable of the kind its use gives it, those of
      `fixed` (a class's variable) as given, then its predicates and type.
      The type has kind `*`; a predicate's type its class's kind. *)
+  (* the variables a type names, each once, in order *)
+  fun namesOf (ts : A.ty list) : string list =
+    let
+      fun go (A.T (_, x), acc) =
+        case x of
+          A.TVar (A.Name (_, {name, ...})) => if List.exists (fn m => m = name) acc then acc else acc @ [name]
+        | A.TCon _ => acc
+        | A.TApp (f, a) => go (a, go (f, acc))
+        | A.TFun (a, b) => go (b, go (a, acc))
+        | A.TList t => go (t, acc)
+        | A.TTuple ts => List.foldl go acc ts
+        | A.TParen t => go (t, acc)
+        | A.TForall (_, c, t) => go (t, case c of SOME c => go (c, acc) | NONE => acc)
+    in
+      List.foldl go [] ts
+    end
+
   fun typeSig {fixed : (string * T.ty) list, context : A.ty option, ty : A.ty, span : HsSource.span} =
     let
+      val {vars, preds, ty = t, ...} =
+        typeSigWith {fixed = fixed, context = context, ty = ty, span = span, binders = NONE, scoped = [], lifted = false}
+    in
+      {vars = vars, preds = preds, ty = t}
+    end
+
+  (* M24: `binders`, a `forall`'s, each a variable of the signature's own
+     even where its type does not name it, and every variable it names
+     but those of `fixed`; `scoped`, the names of `fixed` in scope by
+     ScopedTypeVariables, which no ambiguity concerns; `lifted`, whether
+     AllowAmbiguousTypes lifts 4.3.4's rule *)
+  and typeSigWith {fixed : (string * T.ty) list, context : A.ty option, ty : A.ty, span : HsSource.span,
+                   binders : string list option, scoped : string list, lifted : bool} =
+    let
+      val () =
+        case binders of
+          SOME bs =>
+            (case List.find (fn n => not (List.exists (fn b => b = n) bs) andalso not (List.exists (fn (m, _) => m = n) fixed))
+                    (namesOf (ty :: (case context of SOME c => [c] | NONE => []))) of
+               SOME n => refuse (span, "the type variable `" ^ n ^ "` is not in scope: a signature with `forall` binds every " ^
+                                       "variable it names but those in scope (ExplicitForAll)")
+             | NONE => ())
+        | NONE => ()
       val kinds : (string * K.ikind) list ref =
-        ref (List.map (fn (n, t) => (n, K.fromKind (T.kindOf t))) fixed)
+        ref (List.map (fn (n, t) => (n, K.fromKind (T.kindOf t))) fixed @
+             (case binders of SOME bs => List.map (fn b => (b, K.fresh ())) bs | NONE => []))
       fun var (A.Name (_, {name, ...})) =
         case List.find (fn (n, _) => n = name) (!kinds) of
           SOME (_, k) => k
@@ -323,21 +388,63 @@ struct
       val mentioned =
         if List.all (fn v => T.occurs (v, t)) (T.predTvs ps) then T.tvs t
         else C.closeFd (T.tvs t, ps)
+      (* M24: a variable in scope is not the signature's, nor ambiguous;
+         AllowAmbiguousTypes lifts the rule *)
+      val outer = List.mapPartial (fn (n, t) => if List.exists (fn m => m = n) scoped
+                                                then (case T.prune t of T.TVar v => SOME v | _ => NONE) else NONE) fixed
       val () =
-        List.app (fn v => if List.exists (fn w => T.tvEq (v, w)) mentioned then ()
-                          else refuse (span, "the context of a signature constrains a type variable its type does not " ^
-                                             "mention, an ambiguous type (ty.sem.form, def.ambig.def_written)"))
-          (T.predTvs ps)
-      val own = List.mapPartial (fn (n, t) => if List.exists (fn (m, _) => m = n) fixed then NONE
-                                              else case T.prune t of T.TVar v => SOME v | _ => NONE) vars
+        if lifted then ()
+        else
+          List.app (fn v => if List.exists (fn w => T.tvEq (v, w)) (mentioned @ outer) then ()
+                            else refuse (span, "the context of a signature constrains a type variable its type does not " ^
+                                               "mention, an ambiguous type (ty.sem.form, def.ambig.def_written)"))
+            (T.predTvs ps)
+      val named = List.mapPartial (fn (n, t) => if List.exists (fn (m, _) => m = n) fixed then NONE
+                                                else case T.prune t of T.TVar v => SOME (n, v) | _ => NONE) vars
     in
-      {vars = own, preds = ps, ty = t}
+      {vars = List.map #2 named, preds = ps, ty = t, named = named}
     end
 
   (* the scheme of a signature, over all its variables *)
   fun sigScheme {context, ty, span} =
     let val {vars, preds, ty = t} = typeSig {fixed = [], context = context, ty = ty, span = span}
     in T.quantify (vars, (preds, t)) end
+
+  (* M24: the signature of a value in the module `module`: its scheme,
+     the names of its variables in order, and whether they are in scope
+     over its binding (a `forall`'s, under ScopedTypeVariables). Its
+     variables are numbered as HsInfer numbers them in a module that
+     orders them (`ordered`), as a type argument names them, and else as
+     `sigScheme`; the names in scope stand for their types *)
+  fun signatureOf {context, ty, span, module} =
+    let
+      val (binders, context, ty) =
+        case (context, ty) of
+          (NONE, A.T (_, A.TForall (bs, c, t))) => (SOME (List.map text bs), c, t)
+        | _ => (NONE, context, ty)
+      val scope =
+        List.foldl (fn ((n, t), acc) => if List.exists (fn (m, _) => m = n) acc then acc else acc @ [(n, t)]) []
+          (List.filter (fn (n, _) => case binders of SOME bs => not (List.exists (fn b => b = n) bs) | NONE => true)
+             (!tyScope))
+      val {vars, preds, ty = t, named} =
+        typeSigWith {fixed = scope, context = context, ty = ty, span = span, binders = binders, scoped = List.map #1 scope,
+                     lifted = feature (module, HsLanguage.AllowAmbiguousTypes)}
+      val ordering =
+        case binders of
+          SOME bs => SOME bs
+        | NONE => if ordered module then SOME (namesOf ((case context of SOME c => [c] | NONE => []) @ [ty])) else NONE
+    in
+      case ordering of
+        SOME ns =>
+          let
+            val names = List.filter (fn n => List.exists (fn (m, _) => m = n) named) ns
+            val vs = List.map (fn n => #2 (valOf (List.find (fn (m, _) => m = n) named))) names
+          in
+            {scheme = T.quantifyInOrder (vs, (preds, t)), names = names,
+             scoped = isSome binders andalso feature (module, HsLanguage.ScopedTypeVariables)}
+          end
+      | NONE => {scheme = T.quantify (vars, (preds, t)), names = [], scoped = false}
+    end
 
   (* ---- the declarations of type constructors and classes ---- *)
 
@@ -774,9 +881,39 @@ struct
           val avs = List.map (fn T.TVar v => v | _ => raise Fail "a class's variable") as_
           val names = List.map (plain o nameOf) params
           val constrained = HsLanguage.has (languageOf module, HsLanguage.ConstrainedClassMethods)
-          fun method (vs, c, t, sp) =
+          fun method (vs, c0, t0, sp) =
             let
-              val {vars, preds, ty} = typeSig {fixed = ListPair.zip (names, as_), context = c, ty = t, span = sp}
+              (* M24: a `forall` binds the method's own variables, in its
+                 order, and not its class's; a module that orders them
+                 takes them as written, else as Typing Haskell in Haskell *)
+              val (binders, c, t) =
+                case (c0, t0) of
+                  (NONE, A.T (_, A.TForall (bs, c', t'))) => (SOME (List.map text bs), c', t')
+                | _ => (NONE, c0, t0)
+              val () =
+                case binders of
+                  SOME bs => (case List.find (fn b => List.exists (fn n => n = b) names) bs of
+                                SOME b => refuse (sp, "the `forall` of a method's type binds its class's variable `" ^ b ^ "`")
+                              | NONE => ())
+                | NONE => ()
+              val lifted = HsLanguage.has (languageOf module, HsLanguage.AllowAmbiguousTypes)
+              val {vars, preds, ty, named} =
+                typeSigWith {fixed = ListPair.zip (names, as_), context = c, ty = t, span = sp, binders = binders, scoped = [],
+                             lifted = lifted}
+              val order =
+                case binders of
+                  SOME bs => SOME bs
+                | NONE => if ordered module then SOME (namesOf ((case c of SOME c => [c] | NONE => []) @ [t])) else NONE
+              val ownNames = case order of SOME ns => List.filter (fn n => List.exists (fn (m, _) => m = n) named) ns
+                                         | NONE => []
+              (* under ScopedTypeVariables, its class's variables over its
+                 default, and its own where a `forall` binds them *)
+              val () =
+                if HsLanguage.has (languageOf module, HsLanguage.ScopedTypeVariables) then
+                  List.app (fn v => methodScopes := M.insert (!methodScopes, T.idKey (nameOf v),
+                                                              names @ List.map (fn n => if isSome binders then n else "") ownNames))
+                    vs
+                else ()
               val () =
                 case List.find (fn (av, _) => List.exists (fn v => T.tvEq (v, av)) (T.predTvs preds)) (ListPair.zip (avs, names)) of
                   SOME (_, name) =>
@@ -791,13 +928,17 @@ struct
                 else C.closeFd (List.filter (fn av => T.occurs (av, ty)) avs, [T.IsIn (id, as_)])
               val () =
                 List.app (fn (av, name) =>
-                            if List.exists (fn v => T.tvEq (v, av)) mentioned then ()
+                            if lifted orelse List.exists (fn v => T.tvEq (v, av)) mentioned then ()
                             else if length names = 1 then
                               refuse (sp, "a method's type mentions the class's variable `" ^ name ^ "` (cls.method.mentions)")
                             else refuse (sp, "a method's type mentions every parameter of its class, and not `" ^ name ^
                                              "`: its uses would be ambiguous (MultiParamTypeClasses)"))
                   (ListPair.zip (avs, names))
-              val scheme = T.quantify (avs @ vars, (T.IsIn (id, as_) :: preds, ty))
+              val scheme =
+                case order of
+                  SOME _ => T.quantifyInOrder (avs @ List.map (fn n => #2 (valOf (List.find (fn (m, _) => m = n) named))) ownNames,
+                                               (T.IsIn (id, as_) :: preds, ty))
+                | NONE => T.quantify (avs @ vars, (T.IsIn (id, as_) :: preds, ty))
             in
               List.app (fn v => methods := M.insert (!methods, T.idKey (nameOf v), {id = nameOf v, class = id, scheme = scheme}))
                 vs
@@ -826,7 +967,12 @@ struct
                                          refuse (sp, "the default signature of `" ^ text v ^ "` is not the method's type with " ^
                                                      "a context of its own (cls.default.sig)"));
                                       methods := M.insert (!methods, T.idKey (nameOf v) ^ " default",
-                                                           {id = nameOf v, class = id, scheme = scheme})
+                                                           {id = nameOf v, class = id, scheme = scheme});
+                                      (* M24: under ScopedTypeVariables, its
+                                         class's variables over its default *)
+                                      if HsLanguage.has (languageOf module, HsLanguage.ScopedTypeVariables) then
+                                        methodScopes := M.insert (!methodScopes, T.idKey (nameOf v) ^ " default", names)
+                                      else ()
                                     end
                               | NONE => refuse (sp, "the default signature of `" ^ text v ^ "` is of no method of `" ^
                                                     plain id ^ "` (cls.default.sig)"))
@@ -916,6 +1062,7 @@ struct
         | A.TList t => go (t, acc)
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
+        | A.TForall (_, c, t) => go (t, case c of SOME c => go (c, acc) | NONE => acc)
     in
       List.foldl go [] ts
     end
@@ -1195,7 +1342,7 @@ struct
       C.addInst {head = T.IsIn (cls, heads), context = context, arity = length kvs, span = span, derived = false,
                  overlap = overlap};
       instances := !instances @ [{class = cls, heads = heads, kinds = kinds, context = context, arity = length kvs,
-                                  decls = getOpt (body, []), module = mid, span = span}]
+                                  decls = getOpt (body, []), module = mid, span = span, names = List.map #1 kvs}]
     end
 
   (* an instance's head and context, written or a deriving declaration's:
@@ -1296,7 +1443,8 @@ struct
               C.addInst {head = T.IsIn (cls, [head]), context = context, arity = length vs, span = span, derived = false,
                          overlap = C.Exclusive};
               instances := !instances @ [{class = cls, heads = [head], kinds = List.take (ks, length vs), context = context,
-                                          arity = length vs, decls = getOpt (body, []), module = mid, span = span}]
+                                          arity = length vs, decls = getOpt (body, []), module = mid, span = span,
+                                          names = List.map (fn v => plain (nameOf v)) vs}]
             end
     in
       List.app (fn {id, ast = A.Module (_, {decls, ...}), ...} => List.app (one id) decls) modules

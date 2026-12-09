@@ -1784,6 +1784,18 @@ program's directory refused; a literate module whose `#` lines stand
 against its program lines, and one asking for CPP beside a name refused,
 the refusal said (C10); `#warning`, `#error`, no `__GLASGOW_HASKELL__` and
 `MIN_VERSION_` false; and `--print` of CPP's text.
+M24's cases are X1's `forall.hs`, `forall` a type variable as the Report
+reads it and refused under ExplicitForAll, and its `stv.hs`, whose meaning
+changes only under ScopedTypeVariables; `forall` in a binding's, a local's
+and an expression's signature, and a variable it leaves unbound refused;
+a signature's, a pattern's and a class's variables in scope, over a
+default at a default signature too, whose variables take its method's
+order (`stv-defaultsig`); type arguments in a signature's order, and from another module through the
+store, refused for a value of a module of 98, one without a signature,
+one whose type has no variable and without the name; a method that does
+not mention its class's variable, refused without AllowAmbiguousTypes;
+and an instance's signatures, one more general than the method's type
+refused, and without the name.
 `hs/language/edits/PROGRAM` is E13's edit test:
 eleven programs edited step by step, a pragma added, dropped or changed, an
 edition by pragma, an ordinary edit, a file CPP includes edited (an import

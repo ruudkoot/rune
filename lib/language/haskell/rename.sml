@@ -92,7 +92,8 @@ struct
       | A.TFun (f, b) => A.TFun (ty f, ty b)
       | A.TList t => A.TList (ty t)
       | A.TTuple ts => A.TTuple (List.map ty ts)
-      | A.TParen t => A.TParen (ty t))
+      | A.TParen t => A.TParen (ty t)
+      | A.TForall (bs, c, t) => A.TForall (bs, Option.map ty c, ty t))
 
   fun context c = Option.map ty c
 
@@ -129,6 +130,7 @@ struct
     | A.PNPlusK (v, _) => [v]
     | A.PSeq items => List.concat (List.map (fn A.PA p => binders p | A.PO _ => []) items)
     | A.PJux ps => List.concat (List.map binders ps)
+    | A.PSig (p, _) => binders p
     | _ => []
 
   (* names bound twice in one group *)
@@ -187,6 +189,7 @@ struct
               | A.PO (A.VarOp v) => A.PO (A.VarOp (value (M.empty, v))))
             items)
       | A.PJux ps => A.PJux (List.map (pat bind) ps)
+      | A.PSig (p, t) => A.PSig (pat bind p, ty t)
       | _ => x)
 
   (* patterns that bind locally, a lambda's or an alternative's *)
@@ -252,6 +255,7 @@ struct
       | A.ERecCon (c, fs) => A.ERecCon (value (M.empty, c), List.map (fieldValue env) fs)
       | A.ERecUpd (e, fs) => A.ERecUpd (exp env e, List.map (fieldValue env) fs)
       | A.ESig (e, c, t) => A.ESig (exp env e, context c, ty t)
+      | A.ETyApp (e, t) => A.ETyApp (exp env e, Option.map ty t)
       (* `\case alts`: `\x -> case x of alts` *)
       | A.ELamCase alts =>
           let val v = fresh "x"
@@ -610,8 +614,11 @@ struct
           case x of
             A.DFun (f, r) => let val (f', r') = equation (M.empty, fn n => inScopeMethod (cls, n)) (f, r) in A.DFun (f', r') end
           | A.DPat (p, r) => A.DPat (pat (fn n => inScopeMethod (cls, n)) p, rhs M.empty r)
+          (* InstanceSigs: a method's signature, by the method's name (M24) *)
+          | A.DSig (vs, c, t) => A.DSig (List.map (fn n => inScopeMethod (cls, n)) vs, context c, ty t)
           | _ => x)
     in
+      checkSignatures ds;
       List.map one ds
     end
 
