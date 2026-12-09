@@ -1,0 +1,4 @@
+Main.hs:7:1: error: a wrapper of the type (Int -> Int) -> FunPtr (Int -> Int), where 8.5.1 has `ft -> IO (FunPtr ft)`
+Main.hs:8:1: error: a wrapper of the type (Int -> Int) -> IO (FunPtr (Double -> Int)), where 8.5.1 has `ft -> IO (FunPtr ft)`
+Main.hs:9:1: error: a foreign declaration's argument of the type Integer, which is no marshallable foreign type (8.4.2)
+status 1

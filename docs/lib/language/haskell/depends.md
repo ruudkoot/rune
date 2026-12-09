@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 274 requirements between the 90 files become 124 arrows.
+library and not a wall of lines: the 289 requirements between the 94 files become 133 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Languages<br>(88)"]
+  a0["Languages<br>(92)"]
   a1["Collections<br>(2)"]
   a0 -- 5 --> a1
 ```
@@ -64,62 +64,66 @@ flowchart TD
   n29["HsUsage"]
   n32(["HS_MODULES"])
   n33["HsModules"]
-  n34(["HS_FIXITY"])
-  n35["HsFixity"]
-  n36(["HS_RENAME"])
-  n37["HsRename"]
-  n38(["HS_SCC"])
-  n39["HsScc"]
-  n40(["HS_TYPES"])
-  n41["HsTypes"]
-  n42(["HS_CLASSES"])
-  n43["HsClasses"]
-  n44(["HS_EVIDENCE"])
-  n45["HsEvidence"]
-  n46(["HS_KINDS"])
-  n47["HsKinds"]
-  n48(["HS_DERIVE"])
-  n49["HsDerive"]
-  n50(["HS_INFER"])
-  n51["HsInfer"]
-  n52(["HS_MOD_IFACE"])
-  n53["HsModIface"]
-  n54(["HS_IFACE"])
-  n55["HsIface"]
-  n56(["CORE"])
-  n57["Core"]
-  n58(["CORE_TEXT"])
-  n59["CoreText"]
-  n60(["CORE_UNITS"])
-  n61["CoreUnits"]
-  n62(["CORE_PRIM_FAMILY"])
-  n63["CorePrimFamily"]
-  n64(["CORE_PRIM"])
-  n65["CorePrim"]
-  n66(["CORE_RUNTIME"])
-  n67["CoreRuntime"]
-  n68(["CORE_LINT"])
-  n69["CoreLint"]
-  n70(["CORE_INTERP"])
-  n71["CoreInterp"]
-  n72(["CORE_GEN"])
-  n73["CoreGen"]
-  n74(["CORE_TO_MID"])
-  n75["CoreToMid"]
-  n76(["CORE_STRICT"])
-  n77["CoreStrict"]
-  n78(["CORE_SIMPLIFY"])
-  n79["CoreSimplify"]
-  n80(["HS_LINT"])
-  n81["HsLint"]
-  n82(["HS_DS_CORE"])
-  n83["HsDsCore"]
-  n84(["HS_DS_ENV"])
-  n85["HsDsEnv"]
-  n86(["HS_MATCH"])
-  n87["HsMatch"]
-  n88(["HS_DESUGAR"])
-  n89["HsDesugar"]
+  n34(["HS_FOREIGN"])
+  n35["HsForeign"]
+  n36(["HS_FIXITY"])
+  n37["HsFixity"]
+  n38(["HS_RENAME"])
+  n39["HsRename"]
+  n40(["HS_SCC"])
+  n41["HsScc"]
+  n42(["HS_TYPES"])
+  n43["HsTypes"]
+  n44(["HS_CLASSES"])
+  n45["HsClasses"]
+  n46(["HS_EVIDENCE"])
+  n47["HsEvidence"]
+  n48(["HS_KINDS"])
+  n49["HsKinds"]
+  n50(["HS_DERIVE"])
+  n51["HsDerive"]
+  n52(["HS_INFER"])
+  n53["HsInfer"]
+  n54(["HS_MOD_IFACE"])
+  n55["HsModIface"]
+  n56(["HS_IFACE"])
+  n57["HsIface"]
+  n58(["CORE"])
+  n59["Core"]
+  n60(["CORE_TEXT"])
+  n61["CoreText"]
+  n62(["CORE_UNITS"])
+  n63["CoreUnits"]
+  n64(["CORE_PRIM_FAMILY"])
+  n65["CorePrimFamily"]
+  n66(["CORE_PRIM"])
+  n67["CorePrim"]
+  n68(["CORE_RUNTIME"])
+  n69["CoreRuntime"]
+  n70(["CORE_LINT"])
+  n71["CoreLint"]
+  n72(["CORE_INTERP"])
+  n73["CoreInterp"]
+  n74(["CORE_GEN"])
+  n75["CoreGen"]
+  n76(["CORE_TO_MID"])
+  n77["CoreToMid"]
+  n78(["CORE_STRICT"])
+  n79["CoreStrict"]
+  n80(["CORE_SIMPLIFY"])
+  n81["CoreSimplify"]
+  n82(["HS_LINT"])
+  n83["HsLint"]
+  n84(["HS_DS_CORE"])
+  n85["HsDsCore"]
+  n86(["HS_DS_ENV"])
+  n87["HsDsEnv"]
+  n88(["HS_DS_FOREIGN"])
+  n89["HsDsForeign"]
+  n90(["HS_MATCH"])
+  n91["HsMatch"]
+  n92(["HS_DESUGAR"])
+  n93["HsDesugar"]
   n1 --> n0
   n3 --> n2
   n5 --> n4
@@ -160,84 +164,93 @@ flowchart TD
   n33 --> n29
   n34 --> n21
   n35 --> n34
-  n36 --> n33
+  n36 --> n21
   n37 --> n36
+  n38 --> n33
   n39 --> n38
+  n39 --> n35
   n41 --> n40
-  n42 --> n41
   n43 --> n42
-  n43 --> n29
-  n44 --> n1
-  n44 --> n41
+  n44 --> n43
   n45 --> n44
-  n45 --> n43
-  n46 --> n21
-  n46 --> n41
+  n45 --> n29
+  n46 --> n1
+  n46 --> n43
   n47 --> n46
-  n47 --> n33
-  n47 --> n39
+  n47 --> n45
   n48 --> n21
+  n48 --> n43
   n49 --> n48
-  n50 --> n45
-  n50 --> n47
-  n50 --> n11
+  n49 --> n33
+  n49 --> n41
+  n50 --> n21
   n51 --> n50
-  n51 --> n49
-  n52 --> n51
+  n52 --> n47
+  n52 --> n49
+  n52 --> n11
   n53 --> n52
+  n53 --> n51
+  n53 --> n35
   n54 --> n53
   n55 --> n54
+  n56 --> n55
   n57 --> n56
-  n58 --> n57
   n59 --> n58
-  n60 --> n57
+  n60 --> n59
   n61 --> n60
-  n61 --> n59
+  n62 --> n59
   n63 --> n62
-  n64 --> n57
-  n64 --> n63
+  n63 --> n61
   n65 --> n64
-  n65 --> n59
-  n66 --> n57
+  n66 --> n59
+  n66 --> n65
   n67 --> n66
-  n67 --> n59
-  n68 --> n57
+  n67 --> n61
+  n68 --> n59
   n69 --> n68
-  n69 --> n65
-  n70 --> n57
+  n69 --> n61
+  n70 --> n59
   n71 --> n70
-  n71 --> n65
-  n72 --> n57
+  n71 --> n67
+  n72 --> n59
   n73 --> n72
-  n73 --> n59
-  n74 --> n57
+  n73 --> n67
+  n74 --> n59
   n75 --> n74
-  n75 --> n65
-  n76 --> n57
+  n75 --> n61
+  n76 --> n59
   n77 --> n76
-  n77 --> n65
-  n77 --> n13
-  n78 --> n57
-  n78 --> n13
+  n77 --> n67
+  n78 --> n59
   n79 --> n78
-  n79 --> n77
-  n80 --> n57
-  n80 --> n51
+  n79 --> n67
+  n79 --> n13
+  n80 --> n59
   n80 --> n13
   n81 --> n80
-  n82 --> n57
-  n83 --> n59
+  n81 --> n79
+  n82 --> n59
+  n82 --> n53
+  n82 --> n13
   n83 --> n82
-  n84 --> n83
-  n84 --> n51
+  n84 --> n59
+  n85 --> n61
   n85 --> n84
   n86 --> n85
+  n86 --> n53
   n87 --> n86
-  n88 --> n57
-  n88 --> n51
-  n89 --> n65
+  n88 --> n59
+  n88 --> n35
   n89 --> n88
-  n89 --> n87
+  n89 --> n85
+  n90 --> n87
+  n91 --> n90
+  n92 --> n59
+  n92 --> n53
+  n93 --> n67
+  n93 --> n92
+  n93 --> n89
+  n93 --> n91
 ```
 
 It also needs Collections (5).

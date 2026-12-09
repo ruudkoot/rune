@@ -1,0 +1,9 @@
+-O0
+-O1
+-O2
+-O2 --no-cheap-eagerness
+-O2 --eta=ghc
+-O2 --strictness=off
+-O1 --target=stack
+units -O1
+interp

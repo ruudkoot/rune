@@ -1811,6 +1811,49 @@ naming `-X` or the edition in a module of 98. `hs/language/prints/NAME` compiles
 `--print` and `--print-layout`, to the same bytes, at level 2: the
 printers keep the header's pragmas (D6).
 
+## The foreign function interface
+
+rhc's foreign imports (the haskell2010 roadmap's M15; [rhc.md](rhc.md),
+*Foreign imports*) have the family `hs/ffi/*` (`tests/runner/hsffi.sml`,
+tier `check`, where `rhc` and `ffi-runtime` are; pending, as the 2010
+suites' programs are, until `bin/rhc` checks a 2010 Main). Each program is compiled
+with `--language=haskell2010` over a farm of `share/rhc` with
+`tests/hs/ffi/share` laid over it: a test's sliver of Foreign.*
+(`FfiSliver`, `Data.Int` and `Data.Word`, E10's prototype's), C's types
+newtypes of `Int` and storage over CorePrimFfi's identities, which M14 and
+M16 replace. `hs/ffi/programs/NAME` compiles each program of
+`tests/hs/ffi/programs`, a directory with its `Main.hs` and modules, in
+each of its ways, the lines of its `ways` or `-O0`, `-O1`, `-O2`, `-O1
+--target=stack`, `units -O1` (a unit at a time into a store of its own)
+and `interp` (checked and run on Core's interpreter), the words after
+`units` and `interp` rhc's options, at level 2, and runs
+each compiled program twice: every run prints the program's `expected`,
+its standard output, its standard error's lines marked `stderr: `, then
+`status N` (written again with `--accept`). They are E10's matrix programs
+(`results/E10`): the four kinds of import, a pure import's strictness,
+`<<loop>>` from a callback, nested calls and callbacks, a callback's
+exception raised after the call and caught around it, 70 of them and in
+another unit (`TwoUnits`), Opt's evaluation order in its seven
+configurations, the gaps Rune's G02, G06 and G07 closed, and the callbacks
+after a call that Rune refuses; the basic types E10 had not, `Bool`,
+`Float` and `Char`; and a symbol of a library `--foreign-library` names
+(zlib's `crc32`, `Libraries`). `hs/ffi/refused/NAME` compiles each program of
+`tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
+`expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
+entities and shapes, 8.4.3's uniqueness, `stdcall`, `foreign export`, an
+unknown convention, and 98's parse error); a case with a file `plain` over
+`share/rhc` alone, M14's `Int64` and `Word64`, which rhc does not pass yet
+(64 bits, more than an `Int`'s 63; `Int64`). `hs/ffi/cost` holds a pure
+import's call at `-O2`, over Haskell's own `abs`, to E10's marginal
+figures under `bin/runevm --count`: 146.6 instructions, 344 bytes and 19
+objects a call. Chapter 8's rows have programs of their own in
+`tests/hs2010` (`ffi.*`), over the Prelude's types, `Foreign.Ptr`'s and
+M14's `Data.Int` and `Data.Word` (`ffi.type.basic_intn`), and 10.5's
+`foreign` productions a tour (`accept/syn10.fdecl.1_tour`) and two pins of
+the optional conventions rhc refuses (`errors/syn10.callconv.2_refused`,
+`.3_refused`); the rows of `foreign export` and HsFFI.h stay `Planned` by
+D28, which their `how` says.
+
 ## The three oracles
 
 **The output.** A program under `tests/` runs with `--checked` and its

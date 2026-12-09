@@ -1,0 +1,2 @@
+Main.hs:4:1: error: the calling convention `stdcall` is not supported by rhc on this target: x86 Windows alone has it (8.5.2; D27)
+status 1

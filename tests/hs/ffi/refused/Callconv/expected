@@ -1,0 +1,3 @@
+Main.hs:4:1: error: the calling convention `jvm` is not supported by rhc, which has `ccall`, and `stdcall` on x86 Windows (8.4.1)
+Main.hs:5:1: error: the calling convention `cplusplus` is not supported by rhc, which has `ccall`, and `stdcall` on x86 Windows (8.4.1)
+status 1

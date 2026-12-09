@@ -1,0 +1,1 @@
+a foreign declaration's result of the type IO [Char], which is no marshallable foreign result type (8.4.2)

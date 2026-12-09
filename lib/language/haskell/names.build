@@ -1,7 +1,8 @@
 (* The names of Haskell 98 (the haskell98 roadmap's M12): modules, their
    exports and scopes over a recursive group by a fixpoint, the renamer
-   that resolves every name of a module's tree to its entity, and fixity
-   resolution, read after names. It is written on the Basis Library and
+   that resolves every name of a module's tree to its entity, what a
+   foreign declaration says (HsForeign, the haskell2010 roadmap's M15),
+   and fixity resolution, read after names. It is written on the Basis Library and
    syntax.build alone, and is used by the library's library.build. *)
 files
   usage_sig.sml
@@ -10,6 +11,8 @@ files
   strmap.sml
   modules_sig.sml
   modules.sml
+  foreign_sig.sml
+  foreign.sml
   fixity_sig.sml
   fixity.sml
   rename_sig.sml

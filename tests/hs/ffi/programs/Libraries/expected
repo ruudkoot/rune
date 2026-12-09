@@ -1,0 +1,5 @@
+crc32 of abc: 891568578 (891568578)
+abs: 5
+missing: foreign: the symbol rhc_no_such_symbol, which neither the program nor a library named has (8.5.1)
+missing gave -1
+status 0

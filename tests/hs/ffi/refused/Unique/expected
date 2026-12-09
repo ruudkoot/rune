@@ -1,0 +1,4 @@
+Main.hs:5:29: error: conflicting definitions of `c_abs`: the variable a foreign import defines has no other declaration of the top level (8.4.3)
+Main.hs:7:1: error: a type signature for `c_labs`, which a foreign import defines at its own type (8.4.3)
+Main.hs:9:29: error: conflicting definitions of `c_labs`: the variable a foreign import defines has no other declaration of the top level (8.4.3)
+status 1

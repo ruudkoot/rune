@@ -1,0 +1,2 @@
+Main.hs:7:1: error: a foreign export (8.4.4) is not supported by rhc: a program of Rune's bytecode has no symbol C can call (D28)
+status 1

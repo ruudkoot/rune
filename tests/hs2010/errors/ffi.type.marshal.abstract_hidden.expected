@@ -1,0 +1,1 @@
+whose newtype `Age` has its constructor `Age` out of scope here, which makes it no marshallable foreign type (8.4.2)

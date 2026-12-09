@@ -64,6 +64,7 @@
 - `DSuper` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-dsuper)
 - `DType` (con): [HS_AST](../sig/HS_AST.md#con-dtype)
 - `dump` (val): [HS_LINT](../sig/HS_LINT.md#val-dump)
+- `Dynamic` (con): [HS_FOREIGN](../sig/HS_FOREIGN.md#con-dynamic)
 
 ---
 

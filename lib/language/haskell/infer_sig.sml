@@ -130,6 +130,15 @@ sig
      everywhere. *)
   val setReaches : (string * string -> bool) -> unit
 
+  (* `setInScope f` makes `f (m, k)` the checker's answer to whether the
+     entity of the key `k` is in scope in the module `m`, by any name.
+
+     A newtype is a marshallable foreign type only where its constructor
+     is (8.4.2; the haskell2010 roadmap's D32). The driver sets it from
+     the renamer's scopes; until it does, every entity is in scope
+     everywhere. *)
+  val setInScope : (string * string -> bool) -> unit
+
   (* `valueScheme (env, key)` is the type of the value of `key`. *)
   val valueScheme : env * string -> HsTypes.scheme option
 

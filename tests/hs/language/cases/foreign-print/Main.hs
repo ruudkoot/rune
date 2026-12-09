@@ -1,4 +1,4 @@
--- Haskell 2010's FFI declarations (8.4): read, printed, and refused after reading (no lowering yet)
+-- Haskell 2010's FFI declarations (8.4): read, printed, and the stdcall import (D27) and the export (D28) refused
 module Main where
 
 foreign import ccall unsafe "math.h sin" c_sin :: Double -> Double
