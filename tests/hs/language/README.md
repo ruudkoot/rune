@@ -4,8 +4,9 @@ The tests of rhc's record of each module's edition and features (the haskell2010
 settings*; [docs/rhc.md](../../../docs/rhc.md), *A module's language*), run by `hs/language/*`
 (`tests/runner/hslanguage.sml`; [docs/testing.md](../../../docs/testing.md), *A module's language*).
 
-`cases/NAME` is a program and `cmd`, the arguments of `bin/rhc`, the program's root among them; `expected` is what it
-prints, a unit at a time and `--whole` alike, at level 2: standard output, standard error, `status N`.
+`cases/NAME` is a program and `cmd`, the arguments of `bin/rhc`, the program's root among them, its language
+among them where it is not Haskell 98, the language `bin/rune-test` gives rhc (`RHC_LANGUAGE=haskell98`, the roadmap's
+D3); `expected` is what it prints, a unit at a time and `--whole` alike, at level 2: standard output, standard error, `status N`.
 
 | Cases | What they show |
 |---|---|

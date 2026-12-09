@@ -399,7 +399,8 @@ A job is also a command: `bin/rune-test hs-oracle conformance hugs`, `hs-oracle 
 `hs-oracle run nhc98 jhc`, `hs-oracle stale ghc`, `hs-oracle ghc-shim`; `RUNE_HS_OUT` moves their output from the
 run's directory.
 
-rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.sml`), in the tier `nightly`:
+rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.sml`) as Haskell 98, the
+`RHC_LANGUAGE` of `bin/rune-test` (*rhc's tests*), in the tier `nightly`:
 
 - `hs-rhc-corpus/m13-SET` and `rest-SET`, needing `rhc` and `hs-corpus`: each program of
   `tests/hs/corpus/accept.tsv`, prepared in the variants the oracles judge it in and last under D35's
@@ -568,6 +569,17 @@ in `tests/hs` and every compile of a test's is made from its sources. A job
 that tests the store names one of its own, `--store DIR` in its own
 directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
 `RHC_STORE` there (`hs/units/default`, `hs/units/concurrent`).
+
+The jobs' rhc is Haskell 98's: `bin/rune-test` sets `RHC_LANGUAGE` to
+`haskell98` for itself and its jobs too ([rhc.md](rhc.md); the
+haskell2010 roadmap's D3), so that a command of `bin/rhc` this file names
+without a language, and a job's that names none, is of Haskell 98 whatever
+rhc's default is. A job of Haskell 2010 names it: `--language=haskell2010`
+(the 2010 suites and `hs/ffi/*`, *Haskell 2010's table and suites*),
+`-XHaskell2010`, the 2010 language over 98's library
+(`hs/guards/*`), or a case's `cmd` (`hs/language/*`).
+`hs/language/environment` holds rhc to the variable (*A module's
+language*).
 
 * **Programs.** A program is a file `NAME.hs` or `NAME.lhs`, or a directory
   `NAME` with a `Main.hs` or `Main.lhs` in it, whose other modules rhc finds
@@ -1282,8 +1294,11 @@ into `OUT/old` and `OUT/new` (`OUT` is `RUNE_HS_STANDING_OUT`, or
 make makes Haskell 98's half of `bin/rhc.layer` (the check is 98's: the 2010
 library's half is not compared), from the modules its rhc lists (`--library-modules`), or, for an rhc before the
 roadmap's M4, its own Makefile names. Each
-side's rhc then runs as `bin/rhc` runs it, cold (`RHC_STORE` empty), at
-`RUNE_LINT=2`, from this tree's root, on this tree's programs. An item is
+side's rhc then runs as `bin/rhc` runs it, cold (`RHC_STORE` empty), as
+Haskell 98 by `bin/rune-test`'s `RHC_LANGUAGE` (an rhc from before the
+haskell2010 roadmap's M28a reads no such variable, and is 98's by
+default), at `RUNE_LINT=2`, from this tree's root, on this tree's
+programs. An item is
 one run of rhc on both sides, and it differs by the parts that do:
 `status`, `stdout`, `stderr` (each side's own directory read as one),
 `bytes`, or `fingerprint` where two bytecode files differ in the
@@ -1855,7 +1870,12 @@ names of E13's 25 that GHC turned on. The cases
 naming `-X` or the edition in a module of 98. `hs/language/prints/NAME` compiles each module of
 `tests/hs/language/prints`, whose language its pragmas give, and its
 `--print` and `--print-layout`, to the same bytes, at level 2: the
-printers keep the header's pragmas (D6).
+printers keep the header's pragmas (D6). `hs/language/environment` runs
+`bin/rhc` with `RHC_LANGUAGE` unset, empty, `haskell98`, `haskell2010` and
+`haskell2011` (D3, the roadmap's M28a): each value gives its edition
+(`--dump-language`) and its library (`--library-modules`), `--language`
+wins over it either way, an empty one is an unset one, another value is
+refused with status 1, and `bin/rune-test` itself sets it to `haskell98`.
 
 ## The foreign function interface
 

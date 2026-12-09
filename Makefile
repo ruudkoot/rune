@@ -824,7 +824,9 @@ bin/rhc.rbc: $(RUNE) rhc.build $(SOURCES_RHC) src/main/rhc-main.sml
 # --library-modules`; that roadmap's M4), and the library is in a unit's
 # configuration, so that each language's units are configurations of
 # their own, both kept, and bin/rhc names the one snapshot whatever
-# --language says.
+# --language says. Each line of rhc here names its language, or is of
+# none (--prune-store), so that neither RHC_LANGUAGE nor rhc's default
+# reaches the snapshot (the haskell2010 roadmap's D3 and M28).
 RHC_SHARE := $(shell find share/rhc \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f -print 2>/dev/null)
 RHC_LANGUAGES := haskell98 haskell2010
 bin/rhc.layer: bin/rhc.rbc bin/runevm $(RHC_SHARE)
@@ -2284,8 +2286,11 @@ bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
 # no store (RHC_STORE empty, the haskell98 roadmap's D58), so that none
 # writes a .rhc beside a test's program; a job that tests the store names
 # one of its own (--store) or unsets RHC_STORE in a directory of its own.
+# They run bin/rhc under Haskell 98 unless they name a language
+# (RHC_LANGUAGE=haskell98, the haskell2010 roadmap's D3): a 2010 job passes
+# --language=haskell2010, so that the default's flip (M28b) moves no job.
 bin/rune-test: bin/rune-test.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\n: "$${RUNE_LINT=2}"\nexport RUNE_LINT\nRHC_STORE=\nexport RHC_STORE\nexec "$$d/runevm" "$$d/rune-test.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\n: "$${RUNE_LINT=2}"\nexport RUNE_LINT\nRHC_STORE=\nexport RHC_STORE\nRHC_LANGUAGE=haskell98\nexport RHC_LANGUAGE\nexec "$$d/runevm" "$$d/rune-test.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # The syntax of Haskell 98 in lib/language/haskell (the haskell98 roadmap's
