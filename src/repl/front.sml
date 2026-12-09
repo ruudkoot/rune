@@ -141,6 +141,7 @@ struct
 
   (* ---- what the REPL shows, in the palette's roles ---- *)
 
+  val session : TerminalSession.t ref = ref (TerminalSession.create {editing = false})
   (* whether entries are read with the editor; else the basic mode *)
   val editing = ref false
   (* whether the terminal takes the marks of OSC 133 *)
@@ -153,19 +154,7 @@ struct
 
   (* a mark for the terminal: A before the prompt, C before the output, D
      and the status after it *)
-  fun mark (code : string) = if !marking then out ("\027]133;" ^ code ^ "\027\\") else ()
-
-  (* the terminals known to take OSC 133's marks; never under Emacs, a dumb
-     terminal or a pipe *)
-  fun marksTaken () : bool =
-    let
-      val tty = (Posix.ProcEnv.isatty Posix.FileSys.stdout) handle _ => false
-      val program = env "TERM_PROGRAM"
-    in
-      tty andalso env "TERM" <> "dumb" andalso env "INSIDE_EMACS" = ""
-      andalso (env "WT_SESSION" <> "" orelse program = "vscode" orelse program = "WezTerm"
-               orelse program = "iTerm.app" orelse program = "ghostty" orelse env "TERM" = "xterm-kitty")
-    end
+  fun mark (code : string) = TerminalSession.mark (!session, code)
 
   (* Where the program left a line unfinished, what the REPL says next goes
      on a line of its own: on a terminal, the mark of a partial line (zsh's
@@ -173,17 +162,9 @@ struct
      what the REPL writes after code has run -- a `%` and the line's width
      of blanks, which wrap only where the cursor was not at the start, and
      are taken back there. *)
-  val fresh = ref true
-  fun freshLine () =
-    if !editing andalso not (!fresh) then
-      (fresh := true;
-       out (paint "repl.partial-line" "%"
-            ^ CharVector.tabulate (Int.max (0, (case Terminal.size () of SOME {columns, ...} => columns | NONE => 80) - 1),
-                                   fn _ => #" ")
-            ^ "\r\027[K"))
-    else ()
+  fun freshLine () = TerminalSession.freshLine (!session, paint "repl.partial-line" "%")
   (* code is about to run, which may leave a line unfinished *)
-  fun running () = fresh := false
+  fun running () = TerminalSession.noteRunning (!session)
 
   (* ---- documents laid out (D16) ---- *)
 
@@ -220,9 +201,7 @@ struct
 
   (* how wide what the REPL prints is laid out: the terminal's width where
      entries are edited, else Compiler.lineLength *)
-  fun width () : int =
-    if !editing then (case Terminal.size () of SOME {columns, ...} => if columns > 1 then columns else 80 | NONE => 80)
-    else Int.max (1, !RuneCompiler.lineLength)
+  fun width () : int = TerminalSession.width (!session, !RuneCompiler.lineLength)
 
   (* a document laid out, in the palette's styles where there are colours,
      its annotations given their roles by roleOf *)
@@ -274,36 +253,21 @@ struct
   val holding = ref false
 
   (* the terminal quiet while a declaration or command runs *)
-  fun hold () =
-    if !editing andalso not (!holding) then ((Terminal.quiet (); holding := true) handle OS.SysErr _ => ()) else ()
+  fun hold () = (TerminalSession.hold (!session); holding := TerminalSession.holding (!session))
 
-  fun release () =
-    if !holding then ((Terminal.leave (); holding := false) handle OS.SysErr _ => holding := false) else ()
+  fun release () = (TerminalSession.release (!session); holding := TerminalSession.holding (!session))
 
   (* f () with the terminal as at a shell, where it is held quiet: a read of
      the standard input by the program *)
   fun shellLike (f : unit -> 'a) : 'a =
-    if not (!holding) then f ()
-    else (release (); (f () before hold ()) handle e => (hold (); raise e))
+    (TerminalSession.shellLike (!session, fn () =>
+       (holding := TerminalSession.holding (!session); f ()))
+     before (holding := TerminalSession.holding (!session)))
+    handle e => (holding := TerminalSession.holding (!session); raise e)
 
   (* TextIO.stdIn over a reader that reads as at a shell (shellLike); what the
      stream had read ahead is kept in front of it *)
-  fun wrapStdIn () : unit =
-    let
-      val (TextPrimIO.RD {name, chunkSize, readVec, readArr, readVecNB, readArrNB, block, canInput, avail,
-                          getPos, setPos, endPos, verifyPos, close, ioDesc}, ahead) =
-        TextIO.StreamIO.getReader (TextIO.getInstream TextIO.stdIn)
-      val reader =
-        TextPrimIO.RD {name = name, chunkSize = chunkSize,
-                       readVec = Option.map (fn f => fn n => shellLike (fn () => f n)) readVec,
-                       readArr = Option.map (fn f => fn a => shellLike (fn () => f a)) readArr,
-                       readVecNB = readVecNB, readArrNB = readArrNB,
-                       block = Option.map (fn f => fn () => shellLike f) block, canInput = canInput, avail = avail,
-                       getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos, close = close,
-                       ioDesc = ioDesc}
-    in
-      TextIO.setInstream (TextIO.stdIn, TextIO.StreamIO.mkInstream (reader, ahead))
-    end
+  fun wrapStdIn () : unit = TerminalSession.wrapStdIn (!session)
 
   (* ---- reading an entry with the editor ---- *)
 
@@ -346,11 +310,12 @@ struct
          (* keepRaw has already made every accepted line quiet, including
             commands and blanks. Record that ownership so shellLike can
             release it for an external program or a read of standard input. *)
-         (holding := true; mark "C"; Entry t)
-     | LineEdit.Interrupted => (holding := false; Interrupted)
-     | LineEdit.End => (holding := false; EndOfInput))
+         (TerminalSession.noteHolding (!session, true); holding := true; mark "C"; Entry t)
+     | LineEdit.Interrupted => (TerminalSession.noteHolding (!session, false); holding := false; Interrupted)
+     | LineEdit.End => (TerminalSession.noteHolding (!session, false); holding := false; EndOfInput))
     handle SML90.Interrupt =>
-      (holding := false; (Terminal.leave () handle OS.SysErr _ => ()); Interrupted)
+      (TerminalSession.noteHolding (!session, false); holding := false;
+       (Device.leave () handle OS.SysErr _ => ()); Interrupted)
 
   (* what an entry ended with, for the terminal's mark *)
   fun ended (ok : bool) = mark (if ok then "D;0" else "D;1")
@@ -365,13 +330,16 @@ struct
       val () = Diagnostic.install {color = color, full = NONE, json = NONE}
       val () = ReplHighlight.theme := Color.decide (color, Posix.FileSys.stdout)
       val canEdit = not basic andalso not (LineEdit.basic LineEdit.defaults)
+      val s = TerminalSession.create {editing = canEdit}
     in
       RuneCompiler.echoHook := echo;
-      editing := canEdit;
+      session := s;
+      editing := TerminalSession.editing s;
+      marking := TerminalSession.marking s;
+      holding := TerminalSession.holding s;
       if not canEdit then ()
       else
         (LineEdit.keepRaw := true;
-         marking := marksTaken ();
          LineEdit.beforePrompt := (fn () => mark "A");
          history := SOME (History.load {file = History.defaultFile (), limit = 1000});
          wrapStdIn ();

@@ -1,0 +1,11 @@
+(* Finite-domain constraint solver library (docs/plans/language/prolog.md, M4):
+   arbitrary-precision integer domains, trail-reversible constraint store,
+   global propagators, and backtracking search with branch-and-bound. *)
+exports (structure FdDomain, structure FdSolver,
+         signature FD_DOMAIN, signature FD_SOLVER)
+annotate "demand" in
+  fd_domain_sig.sml
+  fd_domain.sml
+  fd_solver_sig.sml
+  fd_solver.sml
+end

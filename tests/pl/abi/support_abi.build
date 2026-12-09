@@ -1,0 +1,10 @@
+(* End-to-end ABI, Mid lowering, and frozen SML support-layer tests for
+   `WamToMid` and `SupportAbi` (docs/plans/language/prolog.md, M8, M9b, M18). *)
+libraries unicode json test/unit end
+../../../lib/compiler/config.sml
+use ../../../lib/compiler/mid.build
+use ../../../lib/language/prolog/wam/wam.build
+use ../../../lib/language/prolog/lower/lower.build
+files
+  support_abi.sml
+end

@@ -59,6 +59,26 @@ Library is what every program starts with.
 | --- | --- |
 | [C declaration frontend](language/c/README.md) `language/c` | This library preprocesses and parses C interface descriptions in Standard ML. It has no dependency on a C compiler or an FFI runtime. Include loading is an explicit resolver, and target predefinitions and expression widths are caller-supplied. It does not infer SML names, ownership or errors. |
 | [Haskell 98 front end](language/haskell/README.md) `language/haskell` | This library is the front end and the intermediate language of rhc, the Haskell 98 compiler of the haskell98 roadmap. Rune alone builds it (the roadmap's D42): the other SML systems may compile it, and nothing holds them to it. |
+| [Prolog front end and WAM-lite compiler](language/prolog/README.md) `language/prolog` | This library is the front end, WAM-lite intermediate representation, clause compiler, and runtime support layer of `rprolog`, the ISO Prolog compiler with SWI-Prolog extensions planned in `docs/plans/language/prolog.md`. Rune alone builds it (decision D17, matching `rhc` D42). |
+
+## Mathematics
+
+| Library |  |
+| --- | --- |
+| [Rational numbers](rational/README.md) `rational` | Arbitrary-precision exact rational numbers over `IntInf.int`, stored in canonical reduced form with positive denominators. |
+| [Simplex linear solver](simplex/README.md) `simplex` | Incremental dual and primal Simplex linear constraint solver over ordered fields, with exact rational (`RationalSimplex`) and floating-point (`FloatSimplex`) instantiations. |
+
+## Constraint solvers
+
+| Library |  |
+| --- | --- |
+| [Binary decision diagrams](bdd/README.md) `bdd` | Reduced Ordered Binary Decision Diagrams (ROBDDs): canonical representation of boolean functions with hash-consed unique tables, ITE memoization, cardinality constraints, quantification, unit implication, exact model counting, weighted maximization, and Rudell dynamic variable sifting. |
+
+## Solvers
+
+| Library |  |
+| --- | --- |
+| [Finite-domain constraint solver](fd/README.md) `fd` | Finite-domain constraint satisfaction and optimization over arbitrary-precision integers (`IntInf.int`), with canonical interval-set domains, trail-reversible backtracking, global propagators, and branch-and-bound search. |
 
 ## Foreign interfaces
 

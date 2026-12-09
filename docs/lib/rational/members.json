@@ -1,0 +1,265 @@
+{
+ "signatures": {
+  "RATIONAL": {
+   "doc": "Arbitrary-precision exact rational numbers over `IntInf.int`, maintained in\ncanonical reduced form with positive denominators.\n\nEvery value `r` of type `t` satisfies `den r > 0`, `gcd (|num r|, den r) = 1`,\nand `num r = 0` implies `den r = 1`. Because the representation is canonical,\nstructural equality `=` on `t` agrees with mathematical equality.\n\n",
+   "page": "sig/RATIONAL.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "The type of canonical exact rational numbers, admitting structural equality.\n\n",
+     "page": "sig/RATIONAL.md#type-t"
+    },
+    {
+     "kind": "exception",
+     "name": "DivByZero",
+     "spec": "exception DivByZero",
+     "doc": "Raised when constructing a rational with denominator zero or dividing by zero.\n\n",
+     "page": "sig/RATIONAL.md#exn-divbyzero"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : t",
+     "doc": "The rational number zero (`0/1`).\n\n",
+     "page": "sig/RATIONAL.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : t",
+     "doc": "The rational number one (`1/1`).\n\n",
+     "page": "sig/RATIONAL.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "fromInt",
+     "spec": "val fromInt : int -> t",
+     "doc": "`fromInt n` is the integer `n` as a rational number `n/1`.\n\n**Example** `toString (fromInt ~7) = \"-7\"`\n\n",
+     "page": "sig/RATIONAL.md#val-fromint"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntInf",
+     "spec": "val fromIntInf : IntInf.int -> t",
+     "doc": "`fromIntInf n` is the arbitrary-precision integer `n` as a rational `n/1`.\n\n",
+     "page": "sig/RATIONAL.md#val-fromintinf"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : IntInf.int * IntInf.int -> t",
+     "doc": "`make (p, q)` is the canonical reduced rational representing `p / q`.\n\n**Raises** `DivByZero` if `q` is zero.\n\n**Example** `toString (make (IntInf.fromInt 6, IntInf.fromInt ~4)) = \"-3/2\"`\n\n",
+     "page": "sig/RATIONAL.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "num",
+     "spec": "val num : t -> IntInf.int",
+     "doc": "`num r` is the signed numerator of `r` in canonical reduced form.\n\n**Example** `num (make (IntInf.fromInt 6, IntInf.fromInt ~4)) = IntInf.fromInt ~3`\n\n",
+     "page": "sig/RATIONAL.md#val-num"
+    },
+    {
+     "kind": "val",
+     "name": "den",
+     "spec": "val den : t -> IntInf.int",
+     "doc": "`den r` is the strictly positive denominator of `r` in canonical reduced form.\n\n**Example** `den (make (IntInf.fromInt 6, IntInf.fromInt ~4)) = IntInf.fromInt 2`\n\n",
+     "page": "sig/RATIONAL.md#val-den"
+    },
+    {
+     "kind": "val",
+     "name": "isInt",
+     "spec": "val isInt : t -> bool",
+     "doc": "`isInt r` is `true` when `r` is an integer (`den r = 1`).\n\n**Example** `isInt (fromInt 3) andalso not (isInt (make (IntInf.fromInt 3, IntInf.fromInt 2)))`\n\n",
+     "page": "sig/RATIONAL.md#val-isint"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : t -> bool",
+     "doc": "`isZero r` is `true` when `r` equals `zero`.\n\n**Example** `isZero zero andalso not (isZero one)`\n\n",
+     "page": "sig/RATIONAL.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "sign",
+     "spec": "val sign : t -> int",
+     "doc": "`sign r` is `~1`, `0`, or `1` as `r` is negative, zero, or positive.\n\n**Example** `sign (fromInt ~5) = ~1 andalso sign zero = 0 andalso sign one = 1`\n\n",
+     "page": "sig/RATIONAL.md#val-sign"
+    },
+    {
+     "kind": "val",
+     "name": "+",
+     "spec": "val + : t * t -> t",
+     "doc": "`x + y` is the exact sum of `x` and `y`.\n\n**Example** `toString (make (IntInf.fromInt 1, IntInf.fromInt 2) + make (IntInf.fromInt 1, IntInf.fromInt 3)) = \"5/6\"`\n\n",
+     "page": "sig/RATIONAL.md#val-op-plus"
+    },
+    {
+     "kind": "val",
+     "name": "-",
+     "spec": "val - : t * t -> t",
+     "doc": "`x - y` is the exact difference of `x` and `y`.\n\n**Example** `toString (make (IntInf.fromInt 1, IntInf.fromInt 2) - make (IntInf.fromInt 1, IntInf.fromInt 3)) = \"1/6\"`\n\n",
+     "page": "sig/RATIONAL.md#val-op-minus"
+    },
+    {
+     "kind": "val",
+     "name": "*",
+     "spec": "val * : t * t -> t",
+     "doc": "`x * y` is the exact product of `x` and `y`.\n\n**Example** `toString (make (IntInf.fromInt 2, IntInf.fromInt 3) * make (IntInf.fromInt 9, IntInf.fromInt 4)) = \"3/2\"`\n\n",
+     "page": "sig/RATIONAL.md#val-op-star"
+    },
+    {
+     "kind": "val",
+     "name": "/",
+     "spec": "val / : t * t -> t",
+     "doc": "`x / y` is the exact quotient of `x` divided by `y`.\n\n**Raises** `DivByZero` if `y` is zero.\n\n**Example** `toString (make (IntInf.fromInt 2, IntInf.fromInt 3) / make (IntInf.fromInt 4, IntInf.fromInt 9)) = \"3/2\"`\n\n",
+     "page": "sig/RATIONAL.md#val-op-slash"
+    },
+    {
+     "kind": "val",
+     "name": "~",
+     "spec": "val ~ : t -> t",
+     "doc": "`~x` is the additive inverse of `x`.\n\n**Example** `~ (fromInt 3) = fromInt ~3`\n\n",
+     "page": "sig/RATIONAL.md#val-op-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : t -> t",
+     "doc": "`abs x` is the non-negative magnitude of `x`.\n\n**Example** `abs (fromInt ~4) = fromInt 4`\n\n",
+     "page": "sig/RATIONAL.md#val-abs"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : t -> t",
+     "doc": "`inv x` is the multiplicative inverse `1 / x`.\n\n**Raises** `DivByZero` if `x` is zero.\n\n**Example** `toString (inv (make (IntInf.fromInt ~2, IntInf.fromInt 3))) = \"-3/2\"`\n\n",
+     "page": "sig/RATIONAL.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * int -> t",
+     "doc": "`pow (x, n)` is `x` raised to the integer power `n`, with `pow (x, 0) = one`.\n\nNegative exponents invert `x` before exponentiating.\n\n**Raises** `DivByZero` if `x` is zero and `n` is negative.\n\n**Example** `toString (pow (make (IntInf.fromInt 2, IntInf.fromInt 3), ~2)) = \"9/4\"`\n\n",
+     "page": "sig/RATIONAL.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (x, y)` compares `x` and `y` in the standard total order on rationals.\n\n**Example** `compare (make (IntInf.fromInt 1, IntInf.fromInt 3), make (IntInf.fromInt 1, IntInf.fromInt 2)) = LESS`\n\n",
+     "page": "sig/RATIONAL.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "<",
+     "spec": "val < : t * t -> bool",
+     "doc": "`x < y` is `true` when `x` is strictly less than `y`.\n\n",
+     "page": "sig/RATIONAL.md#val-op-lt"
+    },
+    {
+     "kind": "val",
+     "name": "<=",
+     "spec": "val <= : t * t -> bool",
+     "doc": "`x <= y` is `true` when `x` is less than or equal to `y`.\n\n",
+     "page": "sig/RATIONAL.md#val-op-lt-eq"
+    },
+    {
+     "kind": "val",
+     "name": ">",
+     "spec": "val > : t * t -> bool",
+     "doc": "`x > y` is `true` when `x` is strictly greater than `y`.\n\n",
+     "page": "sig/RATIONAL.md#val-op-gt"
+    },
+    {
+     "kind": "val",
+     "name": ">=",
+     "spec": "val >= : t * t -> bool",
+     "doc": "`x >= y` is `true` when `x` is greater than or equal to `y`.\n\n",
+     "page": "sig/RATIONAL.md#val-op-gt-eq"
+    },
+    {
+     "kind": "val",
+     "name": "min",
+     "spec": "val min : t * t -> t",
+     "doc": "`min (x, y)` is the smaller of `x` and `y`.\n\n",
+     "page": "sig/RATIONAL.md#val-min"
+    },
+    {
+     "kind": "val",
+     "name": "max",
+     "spec": "val max : t * t -> t",
+     "doc": "`max (x, y)` is the larger of `x` and `y`.\n\n",
+     "page": "sig/RATIONAL.md#val-max"
+    },
+    {
+     "kind": "val",
+     "name": "floor",
+     "spec": "val floor : t -> IntInf.int",
+     "doc": "`floor x` is the greatest integer less than or equal to `x`.\n\n**Example** `floor (make (IntInf.fromInt ~7, IntInf.fromInt 2)) = IntInf.fromInt ~4`\n\n",
+     "page": "sig/RATIONAL.md#val-floor"
+    },
+    {
+     "kind": "val",
+     "name": "ceil",
+     "spec": "val ceil : t -> IntInf.int",
+     "doc": "`ceil x` is the least integer greater than or equal to `x`.\n\n**Example** `ceil (make (IntInf.fromInt 7, IntInf.fromInt 2)) = IntInf.fromInt 4`\n\n",
+     "page": "sig/RATIONAL.md#val-ceil"
+    },
+    {
+     "kind": "val",
+     "name": "trunc",
+     "spec": "val trunc : t -> IntInf.int",
+     "doc": "`trunc x` is `x` rounded toward zero to an integer.\n\n**Example** `trunc (make (IntInf.fromInt ~7, IntInf.fromInt 2)) = IntInf.fromInt ~3`\n\n",
+     "page": "sig/RATIONAL.md#val-trunc"
+    },
+    {
+     "kind": "val",
+     "name": "round",
+     "spec": "val round : t -> IntInf.int",
+     "doc": "`round x` is the integer nearest to `x`, breaking half-integer ties to even.\n\n**Example** `round (make (IntInf.fromInt 5, IntInf.fromInt 2)) = IntInf.fromInt 2`\n\n",
+     "page": "sig/RATIONAL.md#val-round"
+    },
+    {
+     "kind": "val",
+     "name": "toReal",
+     "spec": "val toReal : t -> real",
+     "doc": "`toReal x` is the IEEE-754 binary64 floating-point value nearest to `x`.\n\nUses bit-length scaling and single nearest-even rounding so large\nnumerators and denominators do not spuriously overflow.\n\n**Example** `Real.== (toReal (make (IntInf.fromInt 3, IntInf.fromInt 4)), 0.75)`\n\n",
+     "page": "sig/RATIONAL.md#val-toreal"
+    },
+    {
+     "kind": "val",
+     "name": "fromRealExact",
+     "spec": "val fromRealExact : real -> t option",
+     "doc": "`fromRealExact x` is the exact rational value of the finite binary64 `x`, or `NONE` for NaN and infinities.\n\nDecomposes `x` exactly via `Real.toManExp`, handling normal and subnormal\nvalues without rounding loss.\n\n**Example** `fromRealExact 0.75 = SOME (make (IntInf.fromInt 3, IntInf.fromInt 4))`\n\n",
+     "page": "sig/RATIONAL.md#val-fromrealexact"
+    },
+    {
+     "kind": "val",
+     "name": "rationalize",
+     "spec": "val rationalize : real * real -> t option",
+     "doc": "`rationalize (x, eps)` is the simplest rational within `eps` of `x`, or `NONE` on invalid inputs.\n\nReturns `NONE` when `x` or `eps` is non-finite or `eps` is negative.\nOtherwise returns the unique fraction `p/q` in `[x - eps, x + eps]`\nminimizing `q > 0` and then `|p|`, computed via continued fractions.\n\n**Example** `Option.map toString (rationalize (3.141592653589793, 1.0E~6)) = SOME \"355/113\"`\n\n",
+     "page": "sig/RATIONAL.md#val-rationalize"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString x` formats `x` as `\"p\"` when integral or `\"p/q\"` otherwise, using ASCII `\"-\"` for negatives.\n\n**Example** `toString (make (IntInf.fromInt ~3, IntInf.fromInt 4)) = \"-3/4\"`\n\n",
+     "page": "sig/RATIONAL.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : string -> t option",
+     "doc": "`fromString s` parses a rational from `s`, returning `NONE` if malformed or if the denominator is zero.\n\nAccepts optional leading and trailing whitespace, leading `\"+\"`, `\"-\"`,\nor `\"~\"` signs, integer form `\"p\"`, fraction form `\"p/q\"`, and Prolog\nrational form `\"p r q\"` or `\"prq\"`.\n\n**Example** `Option.map toString (fromString \" ~6 / 4 \") = SOME \"-3/2\"`\n\n",
+     "page": "sig/RATIONAL.md#val-fromstring"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Rational": "RATIONAL"
+ }
+}

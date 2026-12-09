@@ -1774,8 +1774,15 @@ struct
      header does not show a client: the client names them (docs/build.md, A
      library's header) *)
   fun exampleLibraries lib =
-    case lib of "terminal" => ["unicode"] | "jsonrpc" => ["json"] | "dap" => ["json"] | "lsp" => ["json"] | _ => []
-  val replLibs = ["unicode", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "zmtp", "jupyter", "lsp", "language/c", "language/haskell", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+    case lib of
+      "terminal" => ["unicode"]
+    | "jsonrpc" => ["json"]
+    | "dap" => ["json"]
+    | "lsp" => ["json"]
+    | "simplex" => ["rational"]
+    | "language/prolog" => ["unicode", "rational", "bdd", "simplex", "fd"]
+    | _ => []
+  val replLibs = ["unicode", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "zmtp", "jupyter", "lsp", "rational", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
