@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/infer\_sig.sml](../../../../../lib/language/haskell/infer_sig.sml) |
 
