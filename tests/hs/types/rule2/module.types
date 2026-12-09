@@ -1,5 +1,6 @@
 # rule2 under --cycle-default=module
 tests/hs/types/rule2/B.hs:6:5: error: `x` of A, which its restriction leaves monomorphic (4.5.5), takes its type from a use in B, while Rule 2 closes it at the end of its own module (D30; --cycle-default=scc closes it at the end of the cycle)
+hint: `NoMonomorphismRestriction` would allow it: -XNoMonomorphismRestriction on the command line (a module of Haskell 98 reads no extension from its header)
 TYPE	A	double	Int
 TYPE	A	x	Int
 TYPE	B	y	Int
