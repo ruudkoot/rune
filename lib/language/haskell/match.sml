@@ -303,6 +303,7 @@ struct
     | A.PSeq _ => raise Fail "HsMatch: a sequence of patterns fixity did not resolve"
     | A.PJux _ => raise Fail "HsMatch: juxtaposed patterns"
     | A.PPun => raise Fail "HsMatch: a field's pun, which the renamer rewrites (HsRename)"
+    | A.PRecWild => raise Fail "HsMatch: a record's `..`, which the renamer rewrites (HsRename)"
 
   (* rule (h): a numeric literal, compared by == at its type; and
      OverloadedStrings' string literal at a type not String (M22c) *)

@@ -40,6 +40,7 @@ sig
       Var        (* a variable *)
     | Con        (* a data constructor *)
     | Field      (* a field of a record *)
+    | Label      (* a field of a record without its selector, which names no value but in a record (NoFieldSelectors) *)
     | Method     (* a class's method *)
     | TyCon      (* a type constructor of `data` or `newtype` *)
     | Synonym    (* a type synonym *)
@@ -51,16 +52,39 @@ sig
      or a method, and the number of arguments a constructor takes. *)
   type def = {entity : entity, sort : sort, parent : entity option, arity : int, span : HsSource.span}
 
-  (* `defs (id, m)` is what the module `m` of identity `id` defines at its
-     top level, each once, in the order of the source. *)
-  val defs : string * HsAst.module -> def list
+  (* `defs (id, language, m)` is what the module `m` of identity `id`,
+     read under `language`, defines at its top level, each once, in the
+     order of the source.
 
-  (* A module as resolution reads it: its identity, its name, its tree,
-     and its imports.
+     A field's entity has the field's name, unless a field of another type
+     of the module has it too, under DuplicateRecordFields, or another
+     value of the module, under NoFieldSelectors: then `fieldName` of the
+     name and its type's. *)
+  val defs : string * HsLanguage.t * HsAst.module -> def list
+
+  (* `fieldName (label, tycon)` is the name of the entity of the field
+     `label` of the type `tycon` where its own is another's: no name of the
+     source has it. *)
+  val fieldName : string * string -> string
+
+  (* `label name` is the name of an entity as the source writes it: a
+     field's own, where it is `fieldName`'s; any other name itself. *)
+  val label : string -> string
+
+  (* `recordFields (id, language, m)` is the fields of each constructor
+     of `m` declared with fields, `C {...}`, by its key.
+
+     Each constructor's fields are in order, each named as `defs` names
+     it; `m` is the module of identity `id`. *)
+  val recordFields : string * HsLanguage.t * HsAst.module -> (string * string list) list
+
+  (* A module as resolution reads it: its identity, its name, its
+     language, its tree, and its imports.
 
      Each import has the identity of the module it names, the implicit
      import of the Prelude among them where the module has one. *)
-  type unit_ = {id : string, name : string, ast : HsAst.module, imports : (HsAst.import * string) list}
+  type unit_ = {id : string, name : string, language : HsLanguage.t, ast : HsAst.module,
+                imports : (HsAst.import * string) list}
 
   (* What is in scope in a module: the entities a name stands for, by
      `scopeKey`. *)

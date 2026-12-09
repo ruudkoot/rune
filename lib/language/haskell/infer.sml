@@ -1063,14 +1063,15 @@ struct
     if qual = "" then name else Mo.key {space = Mo.Value, home = qual, name = name}
 
   fun nameSpan (A.Name ({span, ...}, _)) = span
-  (* a name as the source wrote it: a local's without the renamer's `#n` *)
+  (* a name as the source wrote it: a local's without the renamer's `#n`,
+     a field's without its type (HsModules.label) *)
   fun nameText (A.Name (_, {name, ...})) =
     let
       fun go i =
         if i < 0 then name
         else if Char.isDigit (String.sub (name, i)) then go (i - 1)
         else if String.sub (name, i) = #"#" andalso i > 0 andalso i < size name - 1 then String.substring (name, 0, i)
-        else name
+        else Mo.label name
     in
       go (size name - 1)
     end
@@ -1322,6 +1323,7 @@ struct
      | A.PSeq items => (List.app (fn A.PA q => ignore (pat bind q) | _ => ()) items; newMeta ())
      | A.PJux ps => (List.app (fn q => ignore (pat bind q)) ps; newMeta ())
      | A.PPun => raise General.Fail "HsInfer: a field's pun, which the renamer rewrites (HsRename)"
+     | A.PRecWild => raise General.Fail "HsInfer: a record's `..`, which the renamer rewrites (HsRename)"
      (* ScopedTypeVariables: a pattern's signature, each name not in scope
         bound here to whatever type it stands for (GHC 8.8 on), in scope
         where the pattern's variables are (M24) *)
@@ -1661,7 +1663,7 @@ struct
                         err (span, "the construction `" ^ nameText c ^ " {}` leaves out a strict field of `" ^ nameText c ^
                                    "`, where a strict field must be given (3.15.2)")
                       else
-                        err (span, "the construction of `" ^ nameText c ^ "` leaves out its strict field `" ^ T.nameOfKey fk ^
+                        err (span, "the construction of `" ^ nameText c ^ "` leaves out its strict field `" ^ Mo.label (T.nameOfKey fk) ^
                                    "` (3.15.2)")
                 end
             | NONE => ());

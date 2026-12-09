@@ -1,0 +1,1 @@
+-XRecordWildCards -XDuplicateRecordFields -XNoRecordWildCards -XNoDuplicateRecordFields Main.hs

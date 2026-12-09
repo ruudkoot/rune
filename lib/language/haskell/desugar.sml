@@ -1774,7 +1774,8 @@ struct
                             C.caseCon (Core.Var r, hd ps,
                                        List.map (fn k => (V.conName k, fn fields => let val (f, t) = List.nth (fields, index k) in C.var (f, t) end))
                                          holders,
-                                       SOME (C.fail ("exn_pattern", "no match in the field " ^ V.nameOf fk, C.lazyTy (#2 (C.params (body, 1)))))))
+                                       SOME (C.fail ("exn_pattern", "no match in the field " ^ HsModules.label (V.nameOf fk),
+                                                     C.lazyTy (#2 (C.params (body, 1)))))))
                  in
                    value (V.coreName fk, ty, mk)
                  end

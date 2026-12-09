@@ -30,10 +30,10 @@ DeriveLift	extension	DeriveLift	U	U
 DeriveTraversable	extension	DeriveTraversable	U	U
 DerivingStrategies	extension	DerivingStrategies	S	S
 DerivingVia	extension	DerivingVia	S	S
-DisambiguateRecordFields	extension	DisambiguateRecordFields	U	U
+DisambiguateRecordFields	extension	DisambiguateRecordFields	S	S
 DoAndIfThenElse	extension	DoAndIfThenElse	S	S
 DoRec	deprecated	RecursiveDo	U	U
-DuplicateRecordFields	extension	DuplicateRecordFields	U	U
+DuplicateRecordFields	extension	DuplicateRecordFields	S	S
 EmptyCase	extension	EmptyCase	U	U
 EmptyDataDecls	extension	EmptyDataDecls	S	S
 EmptyDataDeriving	extension	EmptyDataDeriving	S	S
@@ -43,7 +43,7 @@ ExplicitLevelImports	extension	ExplicitLevelImports	U	U
 ExplicitNamespaces	extension	ExplicitNamespaces	U	U
 ExtendedDefaultRules	extension	ExtendedDefaultRules	U	U
 ExtendedLiterals	extension	ExtendedLiterals	U	U
-FieldSelectors	extension	FieldSelectors	S	U
+FieldSelectors	extension	FieldSelectors	S	S
 FlexibleContexts	extension	FlexibleContexts	S	S
 FlexibleInstances	extension	FlexibleInstances	S	S
 ForeignFunctionInterface	extension	ForeignFunctionInterface	S	S
@@ -113,7 +113,7 @@ Rank2Types	alternate	RankNTypes	U	U
 RankNTypes	extension	RankNTypes	U	U
 RebindableSyntax	extension	RebindableSyntax	U	U
 RecordPuns	deprecated	NamedFieldPuns	S	S
-RecordWildCards	extension	RecordWildCards	U	U
+RecordWildCards	extension	RecordWildCards	S	S
 RecursiveDo	extension	RecursiveDo	U	U
 RelaxedLayout	extension	RelaxedLayout	U	U
 RelaxedPolyRec	extension	RelaxedPolyRec	S	I

@@ -2,6 +2,8 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) **l** [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [z](z.md)
 
+- `Label` (con): [HS_MODULES](../sig/HS_MODULES.md#con-label)
+- `label` (val): [HS_MODULES](../sig/HS_MODULES.md#val-label)
 - `Lam` (con): [CORE](../sig/CORE.md#con-lam)
 - `lam` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-lam)
 - `LambdaCase` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-lambdacase)

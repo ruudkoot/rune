@@ -807,7 +807,7 @@
     {
      "kind": "datatype",
      "name": "pat_",
-     "spec": "datatype pat_ =\n    PVar of name\n  | PWild\n  | PLit of lit\n  | PNegLit of lit\n  | PCon of name * pat list\n  | PRec of name * (name * pat) list\n  | PTuple of pat list\n  | PList of pat list\n  | PParen of pat\n  | PAs of name * pat\n  | PLazy of pat\n  | PNPlusK of name * lit\n  | PSeq of patitem list\n  | PJux of pat list\n  | PPun\n  | PSig of pat * ty",
+     "spec": "datatype pat_ =\n    PVar of name\n  | PWild\n  | PLit of lit\n  | PNegLit of lit\n  | PCon of name * pat list\n  | PRec of name * (name * pat) list\n  | PTuple of pat list\n  | PList of pat list\n  | PParen of pat\n  | PAs of name * pat\n  | PLazy of pat\n  | PNPlusK of name * lit\n  | PSeq of patitem list\n  | PJux of pat list\n  | PPun\n  | PRecWild\n  | PSig of pat * ty",
      "doc": "The forms of a pattern.\n\n",
      "page": "sig/HS_AST.md#type-pat_"
     },
@@ -828,7 +828,7 @@
     {
      "kind": "datatype",
      "name": "exp_",
-     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty\n  | ELamCase of alt list\n  | ELamCases of alt list\n  | ETupleSec of exp option list\n  | EParComp of exp * stmt list list\n  | EPostfixSec of exp * qop\n  | EPun\n  | ETyApp of exp * ty option",
+     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty\n  | ELamCase of alt list\n  | ELamCases of alt list\n  | ETupleSec of exp option list\n  | EParComp of exp * stmt list list\n  | EPostfixSec of exp * qop\n  | EPun\n  | ERecWild\n  | ETyApp of exp * ty option",
      "doc": "The forms of an expression.\n\n",
      "page": "sig/HS_AST.md#type-exp_"
     },
@@ -2806,8 +2806,8 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExplicitForAll\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | MonoLocalBinds\n  | MonomorphismRestriction\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeSynonymInstances\n  | UndecidableInstances",
-     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax, MonomorphismRestriction, and StarIsType, the\nkind of types as `*`) in both, so that only their `No` forms change a\nmodule; the setting of a cycle, its one `default`, is rhc's own option,\nset from the command line alone (the roadmap's D8), and a cycle's\nmodules agree on it. The extensions (the roadmap's M19, M21, M22, M23,\nM24 and M27) are off unless a module asks for them; turning on\nMultiParamTypeClasses turns on ConstrainedClassMethods,\nFunctionalDependencies MultiParamTypeClasses and so\nConstrainedClassMethods, FlexibleInstances TypeSynonymInstances, and\nScopedTypeVariables ExplicitForAll, as GHC's implications do.\n\n",
+     "spec": "datatype feature =\n    AllowAmbiguousTypes\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DisambiguateRecordFields\n  | DoAndIfThenElse\n  | DuplicateRecordFields\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | ExplicitForAll\n  | FieldSelectors\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | InstanceSigs\n  | KindSignatures\n  | LambdaCase\n  | MonoLocalBinds\n  | MonomorphismRestriction\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RecordWildCards\n  | RelaxedPolyRec\n  | ScopedTypeVariables\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeApplications\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nFieldSelectors, TraditionalRecordSyntax, MonomorphismRestriction, and\nStarIsType, the kind of types as `*`) in both, so that only their `No`\nforms change a module; the setting of a cycle, its one `default`, is\nrhc's own option, set from the command line alone (the roadmap's D8),\nand a cycle's modules agree on it. The extensions (the roadmap's M19,\nM21, M22, M23, M24 and M27) are off unless a module asks for them;\nturning on MultiParamTypeClasses turns on ConstrainedClassMethods,\nFunctionalDependencies MultiParamTypeClasses and so\nConstrainedClassMethods, FlexibleInstances TypeSynonymInstances,\nScopedTypeVariables ExplicitForAll, and RecordWildCards and\nDuplicateRecordFields DisambiguateRecordFields, as GHC's implications\ndo.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
     {
@@ -3569,7 +3569,7 @@
     {
      "kind": "datatype",
      "name": "sort",
-     "spec": "datatype sort =\n    Var\n  | Con\n  | Field\n  | Method\n  | TyCon\n  | Synonym\n  | Class",
+     "spec": "datatype sort =\n    Var\n  | Con\n  | Field\n  | Label\n  | Method\n  | TyCon\n  | Synonym\n  | Class",
      "doc": "What a top-level definition is.\n\n",
      "page": "sig/HS_MODULES.md#type-sort"
     },
@@ -3583,15 +3583,36 @@
     {
      "kind": "val",
      "name": "defs",
-     "spec": "val defs : string * HsAst.module -> def list",
-     "doc": "`defs (id, m)` is what the module `m` of identity `id` defines at its\ntop level, each once, in the order of the source.\n\n",
+     "spec": "val defs : string * HsLanguage.t * HsAst.module -> def list",
+     "doc": "`defs (id, language, m)` is what the module `m` of identity `id`,\nread under `language`, defines at its top level, each once, in the\norder of the source.\n\nA field's entity has the field's name, unless a field of another type\nof the module has it too, under DuplicateRecordFields, or another\nvalue of the module, under NoFieldSelectors: then `fieldName` of the\nname and its type's.\n\n",
      "page": "sig/HS_MODULES.md#val-defs"
+    },
+    {
+     "kind": "val",
+     "name": "fieldName",
+     "spec": "val fieldName : string * string -> string",
+     "doc": "`fieldName (label, tycon)` is the name of the entity of the field\n`label` of the type `tycon` where its own is another's: no name of the\nsource has it.\n\n",
+     "page": "sig/HS_MODULES.md#val-fieldname"
+    },
+    {
+     "kind": "val",
+     "name": "label",
+     "spec": "val label : string -> string",
+     "doc": "`label name` is the name of an entity as the source writes it: a\nfield's own, where it is `fieldName`'s; any other name itself.\n\n",
+     "page": "sig/HS_MODULES.md#val-label"
+    },
+    {
+     "kind": "val",
+     "name": "recordFields",
+     "spec": "val recordFields : string * HsLanguage.t * HsAst.module -> (string * string list) list",
+     "doc": "`recordFields (id, language, m)` is the fields of each constructor\nof `m` declared with fields, `C {...}`, by its key.\n\nEach constructor's fields are in order, each named as `defs` names\nit; `m` is the module of identity `id`.\n\n",
+     "page": "sig/HS_MODULES.md#val-recordfields"
     },
     {
      "kind": "type",
      "name": "unit_",
-     "spec": "type unit_ = {id : string, name : string, ast : HsAst.module, imports : (HsAst.import * string) list}",
-     "doc": "A module as resolution reads it: its identity, its name, its tree,\nand its imports.\n\nEach import has the identity of the module it names, the implicit\nimport of the Prelude among them where the module has one.\n\n",
+     "spec": "type unit_ = {id : string, name : string, language : HsLanguage.t, ast : HsAst.module,\n              imports : (HsAst.import * string) list}",
+     "doc": "A module as resolution reads it: its identity, its name, its\nlanguage, its tree, and its imports.\n\nEach import has the identity of the module it names, the implicit\nimport of the Prelude among them where the module has one.\n\n",
      "page": "sig/HS_MODULES.md#type-unit_"
     },
     {
@@ -3769,7 +3790,7 @@
    ]
   },
   "HS_RENAME": {
-   "doc": "Haskell 98's renamer (the haskell98 roadmap's M12): every name of a\nmodule's tree resolved to what it stands for, in the scope that\n`HsModules` gives the module and the scopes its own bindings make.\n\nThe renamed tree is a tree of `HsAst`, with every name rewritten: a name\nof the top level is its entity, qualified by the identity of the module\nthat defines it (`{qual = home, name = name}`), and a local one, a\nvariable a pattern or a local declaration binds, is unqualified and made\nunique with a `#` and a number, which no name of the source can hold.\nType variables and the built-in names (`()`, `[]`, `:`, the tuples',\n`(->)`) stay as they are written. The static checks that need names\nare made here: a name in scope, and standing for one entity; a\nconstructor applied to as many patterns as it takes; one definition of a\nname in a group of bindings, its clauses together; a signature or a\nfixity declaration only for what its group defines; an instance's method\none of its class's.\n\n",
+   "doc": "Haskell 98's renamer (the haskell98 roadmap's M12): every name of a\nmodule's tree resolved to what it stands for, in the scope that\n`HsModules` gives the module and the scopes its own bindings make.\n\nThe renamed tree is a tree of `HsAst`, with every name rewritten: a name\nof the top level is its entity, qualified by the identity of the module\nthat defines it (`{qual = home, name = name}`), and a local one, a\nvariable a pattern or a local declaration binds, is unqualified and made\nunique with a `#` and a number, which no name of the source can hold.\nType variables and the built-in names (`()`, `[]`, `:`, the tuples',\n`(->)`) stay as they are written. The static checks that need names\nare made here: a name in scope, and standing for one entity; a\nconstructor applied to as many patterns as it takes; one definition of a\nname in a group of bindings, its clauses together; a signature or a\nfixity declaration only for what its group defines; an instance's method\none of its class's.\n\nGHC's names of records (the haskell2010 roadmap's M19) are read here\ntoo: a field of a construction or a pattern is one of its constructor's\ntype (DisambiguateRecordFields), a name of an update's that stands for\nseveral types' fields the one of the type that has a field of each name\nit gives (DuplicateRecordFields), a record's `..` the constructor's\nfields (RecordWildCards), and a field without its selector names no\nvalue (NoFieldSelectors).\n\n",
    "page": "sig/HS_RENAME.md",
    "members": [
     {
@@ -3789,8 +3810,8 @@
     {
      "kind": "val",
      "name": "rename",
-     "spec": "val rename : {id : string, scope : HsModules.scope, defOf : string -> HsModules.def option}\n             -> HsAst.module -> renamed",
-     "doc": "`rename {id, scope, defOf} m` renames the module `m` of identity\n`id`, whose scope is `scope`.\n\n`defOf` gives the definition of every entity of the program by\n`HsModules.key`.\n\n",
+     "spec": "val rename : {id : string, scope : HsModules.scope, defOf : string -> HsModules.def option, language : HsLanguage.t,\n              fieldsOf : string -> string list option}\n             -> HsAst.module -> renamed",
+     "doc": "`rename {id, scope, defOf, language, fieldsOf} m` renames the module\n`m` of identity `id`, whose scope is `scope`, read under `language`.\n\n`defOf` gives the definition of every entity of the program by\n`HsModules.key`, and `fieldsOf` the fields' names of a constructor\ndeclared with fields, in order, by its key (HsModules.recordFields),\nNONE for any other.\n\n",
      "page": "sig/HS_RENAME.md#val-rename"
     },
     {
