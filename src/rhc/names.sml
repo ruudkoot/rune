@@ -243,6 +243,13 @@ struct
                 val resolved = List.filter (fn (n, _) => List.exists (fn (m : G.node) => #id m = #id n) members) (!out)
                 (* 5.4: an instance in scope where imports reach it *)
                 val () = HsInfer.setReaches RhcGraph.reaches
+                (* 8.4.2: a newtype's constructor in scope where a foreign
+                   declaration passes it, by the renamer's scopes *)
+                val () = HsInfer.setInScope (fn (m, k) =>
+                                               case M.find (!scopes, m) of
+                                                 SOME sc => M.foldl (fn (_, es, found) => found orelse List.exists (fn e => Mo.key e = k) es)
+                                                              false sc
+                                               | NONE => true)
                 val {env, errors, derived} =
                   HsInfer.check {env = !types, cycleDefault = if scc then HsInfer.PerGroup else HsInfer.PerModule,
                                  prelude = prelude, evidence = evidence, fixity = fn k => M.find (fixTable, k),
@@ -290,6 +297,7 @@ struct
     | A.TTuple ts => SOME {qual = "", name = "(" ^ CharVector.tabulate (length ts - 1, fn _ => #",") ^ ")"}
     | A.TFun _ => SOME {qual = "", name = "(->)"}
     | A.TVar _ => NONE
+    | A.TForall _ => NONE
 
   fun typeText ({qual, name} : A.qname) = "t" ^ qual ^ " " ^ name
 

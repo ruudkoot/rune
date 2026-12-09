@@ -58,8 +58,10 @@ struct
     | A.TTuple ts => line (a, "TTuple", fn () => List.app ty ts)
     | A.TParen t => line (a, "TParen", fn () => ty t)
     | A.TSig (t, k) => line (a, "TSig " ^ kindText k, fn () => ty t)
+    | A.TForall (bs, c, t) =>
+        line (a, "TForall " ^ String.concatWith " " (List.map nameText bs), fn () => (context c; ty t))
 
-  fun context c = opt ("context", ty, c)
+  and context c = opt ("context", ty, c)
 
   fun pat (A.P (a, x)) =
     case x of
@@ -78,6 +80,7 @@ struct
     | A.PSeq items => line (a, "PSeq", fn () => List.app (fn A.PA p => pat p | A.PO q => qop q) items)
     | A.PJux ps => line (a, "PJux", fn () => List.app pat ps)
     | A.PPun => leafLine (a, "PPun")
+    | A.PSig (p, t) => line (a, "PSig", fn () => (pat p; ty t))
 
   fun exp (A.E (a, x)) =
     case x of
@@ -111,6 +114,7 @@ struct
         line (a, "EParComp", fn () => (exp e; List.app (fn qs => line (A.noAnn, "branch", fn () => List.app stmt qs)) bs))
     | A.EPostfixSec (e, q) => line (a, "EPostfixSec", fn () => (exp e; qop q))
     | A.EPun => leafLine (a, "EPun")
+    | A.ETyApp (e, t) => line (a, "ETyApp", fn () => (exp e; case t of SOME t => ty t | NONE => leafLine (A.noAnn, "wildcard")))
 
   and fields fs = List.app (fn (f, e) => line (A.noAnn, "field " ^ nameText f, fn () => exp e)) fs
 

@@ -42,6 +42,9 @@ struct
     | A.TTuple ts => "(" ^ String.concatWith ", " (List.map showTy ts) ^ ")"
     | A.TParen t => "(" ^ showTy t ^ ")"
     | A.TSig (t, k) => "(" ^ showTy t ^ " :: " ^ T.showKind (writtenKind k) ^ ")"
+    | A.TForall (bs, c, t) =>
+        "forall " ^ String.concatWith " " (List.map (fn A.Name (_, {name, ...}) => name) bs) ^ ". " ^
+        (case c of SOME c => showTy c ^ " => " | NONE => "") ^ showTy t
   and showAtom (t as A.T (_, x)) =
     case x of
       A.TApp _ => "(" ^ showTy t ^ ")"
@@ -60,6 +63,16 @@ struct
         | A.TTuple ts => List.foldl go acc ts
         | A.TParen t => go (t, acc)
         | A.TSig (t, _) => go (t, acc)
+        (* a `forall`'s variables in its order, then those it does not bind
+           (M24) *)
+        | A.TForall (bs, c, t) =>
+            let
+              val bound = List.map (fn A.Name (_, {name, ...}) => name) bs
+              val inner = go (t, case c of SOME c => go (c, []) | NONE => [])
+              fun add (v, acc) = if List.exists (fn w => w = v) acc then acc else acc @ [v]
+            in
+              List.foldl add (List.foldl add acc bound) (List.filter (fn v => not (List.exists (fn b => b = v) bound)) inner)
+            end
     in
       go (t, [])
     end
@@ -153,6 +166,26 @@ struct
         | A.TParen t => kind t
         (* KindSignatures: `t` at the kind written *)
         | A.TSig (t, k) => let val w = writtenKind k in check (t, w); w end
+        (* a signature's `forall` (M24): its variables, its context's
+           assertions at their classes' kinds, its type of kind * *)
+        | A.TForall (bs, c, t) =>
+            (List.app (fn A.Name (_, {name, ...}) =>
+                         if M.member (!vars, name) then () else vars := M.insert (!vars, name, T.newKind ())) bs;
+             List.app (fn a =>
+                         case splitAssertion a of
+                           SOME (cls, args) =>
+                             (case classKind (keyOf cls) of
+                                SOME ks =>
+                                  if length ks = length args then ListPair.app check (args, ks)
+                                  else err (spanOfTy a, "the class `" ^ T.nameOfKey (keyOf cls) ^ "` has " ^
+                                                        Int.toString (length ks) ^
+                                                        (if length ks = 1 then " parameter" else " parameters") ^
+                                                        ", and the assertion gives it " ^ Int.toString (length args))
+                              | NONE => List.app (fn arg => ignore (go arg)) args)
+                         | NONE => ())
+               (assertionsOf c);
+             check (t, T.KStar);
+             T.KStar)
       and check (t, want) =
         let val k = go t
         in
@@ -203,6 +236,7 @@ struct
         | A.TTuple ts => T.tuple (List.map go ts)
         | A.TParen t => go t
         | A.TSig (t, _) => go t
+        | A.TForall _ => err (span, "`forall` inside a type: a type of higher rank (RankNTypes)")
       and app (A.T ({span, ...}, x), args) =
         case x of
           A.TApp (f, a) => app (f, a :: args)
@@ -255,6 +289,7 @@ struct
         | A.TParen t => ty (t, acc)
         | A.TSig (t, _) => ty (t, acc)
         | A.TVar _ => acc
+        | A.TForall (_, c, t) => ty (t, case c of SOME c => ty (c, acc) | NONE => acc)
       fun ctx (c, acc) = case c of SOME t => ty (t, acc) | NONE => acc
       fun constr (A.C (_, k), acc) =
         case k of

@@ -39,7 +39,9 @@ with operators, [`PSeq`](#con-pseq), holds constructor operators only, and [`PJu
 never leaves the parser but as the patterns of a `\cases` alternative.
 The forms of the extensions a module asks for (the haskell2010
 roadmap's M19) are nodes of their own, which the renamer rewrites to
-the Report's forms (HsRename): no stage after it sees them.
+the Report's forms (HsRename): no stage after it sees them. Those
+that carry a type for the checker (M24's `forall`, a pattern's
+signature, a type argument) stay, and every stage reads them.
 
 ## Interface
 
@@ -58,11 +60,6 @@ sig
     | <a href="#con-lstring">LString</a> of int list * string
   datatype <a href="#type-lit">lit</a> = <a href="#con-lit">Lit</a> of ann * lit_
   datatype <a href="#type-qop">qop</a> = <a href="#con-varop">VarOp</a> of name | <a href="#con-conop">ConOp</a> of name
-  datatype <a href="#type-kind">kind</a> = <a href="#con-k">K</a> of ann * kind_
-  and <a href="#type-kind_">kind_</a> =
-      <a href="#con-kstar">KStar</a>
-    | <a href="#con-kfun">KFun</a> of kind * kind
-    | <a href="#con-kparen">KParen</a> of kind
   datatype <a href="#type-ty">ty</a> = <a href="#con-t">T</a> of ann * ty_
   and <a href="#type-ty_">ty_</a> =
       <a href="#con-tvar">TVar</a> of name
@@ -72,7 +69,12 @@ sig
     | <a href="#con-tlist">TList</a> of ty
     | <a href="#con-ttuple">TTuple</a> of ty list
     | <a href="#con-tparen">TParen</a> of ty
-    | <a href="#con-tsig">TSig</a> of ty * kind
+    | <a href="#con-tforall">TForall</a> of name list * ty option * ty
+  datatype <a href="#type-kind">kind</a> = <a href="#con-k">K</a> of ann * kind_
+  and <a href="#type-kind_">kind_</a> =
+      <a href="#con-kstar">KStar</a>
+    | <a href="#con-kfun">KFun</a> of kind * kind
+    | <a href="#con-kparen">KParen</a> of kind
   datatype <a href="#type-binder">binder</a> =
       <a href="#con-bare">Bare</a> of name
     | <a href="#con-kinded">Kinded</a> of ann * name * kind
@@ -93,6 +95,7 @@ sig
     | <a href="#con-pseq">PSeq</a> of patitem list
     | <a href="#con-pjux">PJux</a> of pat list
     | <a href="#con-ppun">PPun</a>
+    | <a href="#con-psig">PSig</a> of pat * ty
   and <a href="#type-patitem">patitem</a> = <a href="#con-pa">PA</a> of pat | <a href="#con-po">PO</a> of qop
   datatype <a href="#type-exp">exp</a> = <a href="#con-e">E</a> of ann * exp_
   and <a href="#type-exp_">exp_</a> =
@@ -122,6 +125,7 @@ sig
     | <a href="#con-eparcomp">EParComp</a> of exp * stmt list list
     | <a href="#con-epostfixsec">EPostfixSec</a> of exp * qop
     | <a href="#con-epun">EPun</a>
+    | <a href="#con-etyapp">ETyApp</a> of exp * ty option
   and <a href="#type-expitem">expitem</a> = <a href="#con-ea">EA</a> of exp | <a href="#con-eo">EO</a> of qop | <a href="#con-eneg">ENeg</a>
   and <a href="#type-stmt">stmt</a> = <a href="#con-s">S</a> of ann * stmt_
   and <a href="#type-stmt_">stmt_</a> =
@@ -300,36 +304,6 @@ or a constructor's, `:+` or `` `Cons` ``.
 | <a name="con-varop"></a>`VarOp` | `name` |  |
 | <a name="con-conop"></a>`ConOp` | `name` |  |
 
-### <a name="type-kind"></a>`kind`
-
-```sml
-datatype kind = K of ann * kind_
-```
-
-A kind, written in a binder's signature or a type's under
-KindSignatures.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-k"></a>`K` | `ann * kind_` |  |
-
-### <a name="type-kind_"></a>`kind_`
-
-```sml
-datatype kind_ =
-    KStar
-  | KFun of kind * kind
-  | KParen of kind
-```
-
-The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-kstar"></a>`KStar` |  |  |
-| <a name="con-kfun"></a>`KFun` | `kind * kind` |  |
-| <a name="con-kparen"></a>`KParen` | `kind` |  |
-
 ### <a name="type-ty"></a>`ty`
 
 ```sml
@@ -353,7 +327,7 @@ datatype ty_ =
   | TList of ty
   | TTuple of ty list
   | TParen of ty
-  | TSig of ty * kind
+  | TForall of name list * ty option * ty
 ```
 
 The forms of a type.
@@ -367,7 +341,39 @@ The forms of a type.
 | <a name="con-tlist"></a>`TList` | `ty` | `[t]` |
 | <a name="con-ttuple"></a>`TTuple` | `ty list` | `(t1, ..., tn)` |
 | <a name="con-tparen"></a>`TParen` | `ty` | `(t)` |
-| <a name="con-tsig"></a>`TSig` | `ty * kind` | `(t :: k)` under KindSignatures: `t`, of the kind `k` |
+| <a name="con-tforall"></a>`TForall` | `name list * ty option * ty` |  |
+
+`forall a b. context => t`, heading a signature's type (ExplicitForAll); a
+signature that has one is `DSig (vs, NONE, T (_, TForall _))`
+
+### <a name="type-kind"></a>`kind`
+
+```sml
+datatype kind = K of ann * kind_
+```
+
+A kind, written in a binder's signature under KindSignatures.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-k"></a>`K` | `ann * kind_` |  |
+
+### <a name="type-kind_"></a>`kind_`
+
+```sml
+datatype kind_ =
+    KStar
+  | KFun of kind * kind
+  | KParen of kind
+```
+
+The forms of a kind: `*` under StarIsType, `k1 -> k2`, `(k)`.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-kstar"></a>`KStar` |  |  |
+| <a name="con-kfun"></a>`KFun` | `kind * kind` |  |
+| <a name="con-kparen"></a>`KParen` | `kind` |  |
 
 ### <a name="type-binder"></a>`binder`
 
@@ -417,6 +423,7 @@ datatype pat_ =
   | PSeq of patitem list
   | PJux of pat list
   | PPun
+  | PSig of pat * ty
 ```
 
 The forms of a pattern.
@@ -438,6 +445,7 @@ The forms of a pattern.
 | <a name="con-pseq"></a>`PSeq` | `patitem list` | operands and constructor operators, before fixity |
 | <a name="con-pjux"></a>`PJux` | `pat list` | juxtaposed patterns: the parser's, and a `\cases` alternative's |
 | <a name="con-ppun"></a>`PPun` |  | a punned field's pattern, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
+| <a name="con-psig"></a>`PSig` | `pat * ty` | `p :: t`, in parentheses or before `<-` (ScopedTypeVariables) |
 
 ### <a name="type-patitem"></a>`patitem`
 
@@ -494,6 +502,7 @@ datatype exp_ =
   | EParComp of exp * stmt list list
   | EPostfixSec of exp * qop
   | EPun
+  | ETyApp of exp * ty option
 ```
 
 The forms of an expression.
@@ -526,6 +535,7 @@ The forms of an expression.
 | <a name="con-eparcomp"></a>`EParComp` | `exp * stmt list list` | `[e \| quals1 \| quals2 ...]` (ParallelListComp) |
 | <a name="con-epostfixsec"></a>`EPostfixSec` | `exp * qop` | `(e op)` that means `op e` (PostfixOperators) |
 | <a name="con-epun"></a>`EPun` |  | a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
+| <a name="con-etyapp"></a>`ETyApp` | `exp * ty option` | `e @t`, a type argument, `NONE` for `@_` (TypeApplications) |
 
 ### <a name="type-expitem"></a>`expitem`
 

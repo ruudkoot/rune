@@ -398,7 +398,11 @@ struct
     let val s = mark ()
     in
       case !cur of
-        T.VARID v => (advance (); mkT s (A.TVar (mkName s (q0 v))))
+        T.VARID "forall" =>
+          if on HsLanguage.ExplicitForAll then
+            fail "`forall` inside a type, where only a signature's type may begin with it: a type of higher rank (RankNTypes)"
+          else (advance (); mkT s (A.TVar (mkName s (q0 "forall"))))
+      | T.VARID v => (advance (); mkT s (A.TVar (mkName s (q0 v))))
       | T.CONID c => (advance (); mkT s (A.TCon (mkName s (q0 c))))
       | T.QCONID (q, c) => (advance (); mkT s (A.TCon (mkName s {qual = q, name = c})))
       | T.LBRACKET =>
@@ -535,6 +539,33 @@ struct
       | _ => (NONE, t)
     end
 
+  (* [forall tyvar ... .] [context =>] type: a signature's type, its
+     `forall` under ExplicitForAll (M24), the context then inside it *)
+  fun sigtype () : A.ty option * A.ty =
+    case !cur of
+      T.VARID "forall" =>
+        if not (on HsLanguage.ExplicitForAll) then ctype ()
+        else
+          let
+            val s = mark ()
+            val () = advance ()
+            fun binders acc =
+              case !cur of
+                T.VARID "forall" => fail "`forall` as a variable of `forall`, where it is a keyword (ExplicitForAll)"
+              | T.VARID v =>
+                  if List.exists (fn A.Name (_, {name, ...}) => name = v) acc then
+                    fail ("the type variable `" ^ v ^ "` twice in one `forall`")
+                  else let val m = mark () in advance (); binders (mkName m (q0 v) :: acc) end
+              | T.VARSYM "." => (advance (); List.rev acc)
+              | T.LPAREN => fail "a variable of `forall` with a kind, which rhc does not read (KindSignatures)"
+              | _ => expected ("a type variable or `.`", "after `forall`")
+            val bs = binders []
+            val (c, t) = ctype ()
+          in
+            (NONE, mkT s (A.TForall (bs, c, t)))
+          end
+    | _ => ctype ()
+
   (* ---- patterns ---- *)
 
   fun startsApat t =
@@ -648,8 +679,22 @@ struct
       T.LBRACE => fieldPats s n
     | _ => mkP s (A.PCon (n, []))
 
+  (* a pattern in parentheses, or a tuple's: under ScopedTypeVariables
+     with a signature, `p :: t` (M24) *)
+  and sigPat () =
+    let
+      val s = mark ()
+      val p = lseq ()
+    in
+      case !cur of
+        T.DCOLON =>
+          if on HsLanguage.ScopedTypeVariables then (advance (); let val t = inside ty in mkP s (A.PSig (p, t)) end)
+          else p
+      | _ => p
+    end
+
   and parenPat s =
-    let val p = lseq ()
+    let val p = sigPat ()
     in
       case !cur of
         T.RPAREN => (advance (); mkP s (A.PParen p))
@@ -657,7 +702,7 @@ struct
           let
             fun more acc =
               case !cur of
-                T.COMMA => (advance (); more (lseq () :: acc))
+                T.COMMA => (advance (); more (sigPat () :: acc))
               | T.RPAREN => (advance (); List.rev acc)
               | _ => expected ("`,` or `)`", "in a tuple pattern")
           in
@@ -737,6 +782,7 @@ struct
     | A.PAs (v, p) => A.P (sp, A.PAs (v, toPat false p))
     | A.PLazy p => A.P (sp, A.PLazy (toPat false p))
     | A.PRec (c, fs) => A.P (sp, A.PRec (c, fs))
+    | A.PSig (p, t) => A.P (sp, A.PSig (toPat true p, t))
     | _ => A.P (sp, x)
 
   fun pat () = toPat true (lseq ())
@@ -846,7 +892,7 @@ struct
       val e = opExp ()
     in
       case !cur of
-        T.DCOLON => (advance (); let val (c, t) = ctype () in mkE s (A.ESig (e, c, t)) end)
+        T.DCOLON => (advance (); let val (c, t) = sigtype () in mkE s (A.ESig (e, c, t)) end)
       | _ => e
     end
 
@@ -1007,6 +1053,7 @@ struct
         | _ => NONE
       fun loop acc =
         if startsAexp (!cur) then let val a = aexp () in loop (mkE s (A.EApp (acc, a))) end
+        else if !cur = T.AT andalso on HsLanguage.TypeApplications then loop (typeArg (s, acc))
         else
           case open' (!cur) of
             SOME what =>
@@ -1018,6 +1065,19 @@ struct
     in
       loop (aexp ())
     end
+
+  (* `@t` after an expression, `@` a prefix occurrence, a space before it
+     and none after (GHC's proposal 229), `_` for no type (TypeApplications) *)
+  and typeArg (s, f) =
+    if L.currentStart () <= L.lastStop () then
+      fail "`@` right after an expression: a type argument is `f @t`, a space before `@` and none after it"
+    else if not (L.nextTight ()) then
+      fail "`@` and a space: a type argument is `f @t`, a space before `@` and none after it"
+    else
+      (advance ();
+       case !cur of
+         T.UNDERSCORE => (advance (); mkE s (A.ETyApp (f, NONE)))
+       | _ => let val t = atype () in mkE s (A.ETyApp (f, SOME t)) end)
 
   and fbinds () =
     (* at its { *)
@@ -1138,7 +1198,7 @@ struct
                   val e1 = seqToExp s2 items
                   val e =
                     case !cur of
-                      T.DCOLON => (advance (); let val (c, ty') = ctype () in mkE s2 (A.ESig (e1, c, ty')) end)
+                      T.DCOLON => (advance (); let val (c, ty') = sigtype () in mkE s2 (A.ESig (e1, c, ty')) end)
                     | _ => e1
                 in
                   case !cur of
@@ -1312,7 +1372,16 @@ struct
             val st = save ()
             val tried =
               if canBePat then
-                ((let val p = lseq ()
+                ((let
+                    val p = lseq ()
+                    (* `p :: t <- e` under ScopedTypeVariables (M24) *)
+                    val p =
+                      case !cur of
+                        T.DCOLON =>
+                          if on HsLanguage.ScopedTypeVariables then
+                            (advance (); let val t = ty () in mkP s (A.PSig (p, t)) end)
+                          else p
+                      | _ => p
                   in case !cur of T.LARROW => SOME p | _ => NONE end)
                  handle HsSource.Error _ => NONE)
               else NONE
@@ -1491,7 +1560,7 @@ struct
         | _ => List.rev acc
       val vs = more [v]
       val () = expect (T.DCOLON, "after the variables of a type signature")
-      val (c, t) = ctype ()
+      val (c, t) = sigtype ()
     in
       A.D (absorb (ann s, toksOf pa), A.DSig (vs, c, t))
     end
@@ -1749,7 +1818,9 @@ struct
           | A.TList t => A.TList (go c t)
           | A.TTuple ts => A.TTuple (List.map (go c) ts)
           | A.TParen t => A.TParen (go c t)
-          | A.TSig (t, k) => A.TSig (go c t, k))
+          | A.TSig (t, k) => A.TSig (go c t, k)
+          | A.TForall _ => failAt (a, "a `forall` in the signature of `" ^ conName c ^ "`, which rhc does not read in " ^
+                                      "GADT syntax"))
       (* a field of the Report's constructor is an atype: an application,
          a btype in the signature, goes in parentheses (written nowhere) *)
       fun atype (t as A.T ({span, ...}, A.TApp _)) = A.T ({span = span, toks = []}, A.TParen t)
@@ -1917,7 +1988,9 @@ struct
       A.DFun _ => d
     | A.DPat (A.P (_, A.PVar _), _) => d
     | A.DPat _ => failAt (a, "a pattern binding in an instance declaration")
-    | A.DSig _ => failAt (a, "a type signature in an instance declaration")
+    | A.DSig _ =>
+        if on HsLanguage.InstanceSigs then d
+        else failAt (a, "a type signature in an instance declaration" ^ allows "InstanceSigs")
     | A.DFixity _ => failAt (a, "a fixity declaration in an instance declaration")
     | _ => d
 

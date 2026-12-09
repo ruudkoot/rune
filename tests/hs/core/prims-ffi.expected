@@ -1,0 +1,13 @@
+abs -7: 7
+sqrt 2.25: 1.5
+sqrtf 6.25: 2.5
+close -1: -1
+errno: 9
+a symbol no library has: 0
+[4,3,2,1]
+[1,2,3,4]
+a view of the third: 3
+True
+released: 1
+caught: raised in the comparator
+[1,2,3,4]

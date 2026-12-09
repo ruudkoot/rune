@@ -1,0 +1,2 @@
+Main.hs:9:15: error: `ident` has no specified type variable for a type argument to name: it has no signature, or its module is of Haskell 98's own set, which numbers no variable as written (TypeApplications)
+status 1
