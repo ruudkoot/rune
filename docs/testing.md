@@ -1475,8 +1475,10 @@ The lexer's and layout's names (M19d: `binaryliterals.*`, `hexfloatliterals.*`, 
 `nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the
 name's on (`*.off`, `*.on`), and GHC's own tests of the name where it has them (`*.ghc`: BinaryLiterals1,
 HexFloatLiterals, NumericUnderscores0, LexNegLit; `multilinestrings` GHC 9.14.1's MultilineStrings, judged from its
-source, as 9.4.7 has no MultilineStrings); a negative literal of zero (`negativeliterals.zero`), NumDecimals' typing
-and its bounds, and the lexer's refusals: `∀` and `⊸`, an unterminated multiline string and a tab inside one.
+source, as 9.4.7 has no MultilineStrings); the extension corpus's Unicode.hs and UnicodeSyntax.hs of
+haskell-src-exts, accepted and refused at its `∀` (`unicodesyntax.hse`); a negative literal of zero
+(`negativeliterals.zero`), NumDecimals' typing and its bounds, and the lexer's refusals: `∀` and `⊸`, an
+unterminated multiline string and a tab inside one.
 
 ## rhc's Core
 
