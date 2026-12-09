@@ -10,6 +10,22 @@ std.enum.succ  3.9  (register; 4.2 test, 4.3 register-opt; hs/desugar/orders 134
 std.eq.neither_loops  109  (Core's interpreter to its depth bound, 6.7 GB; the VM 0.1 s at its .vmargs; T's)
 std.tuple.size15.value  96.4  (hs/desugar/orders; the VM 0.8 s; T's)
 #
+# Haskell 2010's programs of tests/hs2010/lang that G2's follow-up adds, 2010's copies of 98's programs and the
+# table's own, are here by the lead's word on D41's budget (2026-12-08), not by their time: the 2010 clause families
+# stood at 2,178 s of make check's 2,259 s. Their names are none of tests/hs/lang's, so 98's jobs keep their tiers.
+# NAME  SECONDS  (CPU seconds of its six jobs, two compiles, three ways and the check, 2026-12-08, a loaded machine)
+tr.case.a_h2010  5.6  (2010's copy of tests/hs/lang/tr.case.a)
+exp.case.shorthand_h2010  7.3  (2010's copy of tests/hs/lang/exp.case.shorthand)
+dec.note.funbind.plus_h2010  6.1  (2010's copy of tests/hs/lang/dec.note.funbind.plus, without n+k)
+exp.free.eq_h2010  5.7  (2010's copy of tests/hs/lang/exp.free.eq, without n+k)
+pat.m.label.order_h2010  6.0  (2010's copy pinning N18)
+pat.m.data.left_h2010  5.8  (2010's copy pinning N18)
+dec.fix.table.bangbang_h2010  9.9  (2010's copy pinning N18)
+std.enum.strict.float_seq_h2010  11.2  (2010's copy pinning N18)
+std.coerce.ceiling_h2010  8.5  (2010's copy pinning N18)
+tr.case.t  5.9  (the table's program of Figure 3.3's rules (t) to (v))
+lib.dataratio.spec.show  5.8  (the table's program of N11's Show (Ratio a))
+#
 # Programs of tests/hs2010/lang (the same list serves its tiers): new 2010 programs whose rows need none of them in
 # make check, nightly while the 2010 clause tier is near D41's budget (the lead, 2026-12-08: 2,178 s of 2,259 s)
 def.cond.standard.library_bits  -  (M11c: N9's pin; its row is Supported by def.cond.standard.library's own program)

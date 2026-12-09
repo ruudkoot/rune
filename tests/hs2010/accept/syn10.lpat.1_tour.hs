@@ -1,4 +1,4 @@
--- rows: syn10.lpat.2 syn10.lpat.3 syn10.pat.1 syn10.decl.2 syn10.funlhs.2 syn.r.decl.pat0.h2010 syn10.topdecl.2
+-- rows: syn10.lpat.2 syn10.lpat.3 syn10.pat.1 syn10.decl.2 syn10.funlhs.2 syn.r.decl.pat0.h2010 syn10.topdecl.2 syn10.pat.2 pat.grammar.flat
 -- Report 2010 10.5: pat -> lpat qconop pat | lpat; lpat -> apat | - (integer | float) | gcon apat1 ... apatk, with no
 -- n+k pattern and no family indexed by precedence, a chain of constructor operators resolved by fixity (10.6);
 -- decl -> (funlhs | pat) rhs, so `x + 1 = ...` defines (+), and funlhs -> pat varop pat; and topdecl's data with and
