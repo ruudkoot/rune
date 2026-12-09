@@ -56,6 +56,7 @@
 - `TyCon` (con): [HS_MODULES](../sig/HS_MODULES.md#con-tycon)
 - `tycon` (type): [HS_KINDS](../sig/HS_KINDS.md#type-tycon)
 - `tycon` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-tycon)
+- `tyconKind` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-tyconkind), [HS_INFER](../sig/HS_INFER.md#val-tyconkind)
 - `tyconName` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-tyconname)
 - `tyGen` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-tygen)
 - `TYPE` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-type)
