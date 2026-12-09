@@ -432,9 +432,8 @@ struct
               [d] => d
             | _ => fail ("XD0006", "p:viewport requires a single input document, got " ^ Int.toString (List.length inDocs))
           val rootN = requireXmlNode ("p:viewport", doc)
-          val sc = buildStaticContext (nsCtx, NONE)
           val dc = mkDynCtx (env, nsCtx, SOME doc)
-          val allMatched = matchNodes (sc, dc, rootN, match)
+          val allMatched = matchNodes (nsCtx, dc, rootN, match)
           val targets = outermostNodes allMatched
           val sz = List.length targets
 

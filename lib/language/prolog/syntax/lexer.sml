@@ -7,87 +7,18 @@ struct
   datatype double_quotes = DQCodes | DQChars | DQAtom | DQSwiString
   datatype back_quotes = BQCodes | BQChars | BQAtom | BQString
 
-  (* Immutable AVL map from int -> int for char_conversion/2. *)
-  datatype cc_tree =
-      CCLeaf
-    | CCNode of int * int * int * cc_tree * cc_tree
+  type char_conv = int IntMap.map
 
-  type char_conv = cc_tree
-
-  val emptyCharConv : char_conv = CCLeaf
-
-  fun ccHeight CCLeaf = 0
-    | ccHeight (CCNode (h, _, _, _, _)) = h
-
-  fun ccNode (k, v, l, r) =
-    CCNode (1 + Int.max (ccHeight l, ccHeight r), k, v, l, r)
-
-  fun ccBf CCLeaf = 0
-    | ccBf (CCNode (_, _, _, l, r)) = ccHeight l - ccHeight r
-
-  fun ccRotRight (CCNode (_, k, v, CCNode (_, lk, lv, ll, lr), r)) =
-        ccNode (lk, lv, ll, ccNode (k, v, lr, r))
-    | ccRotRight t = t
-
-  fun ccRotLeft (CCNode (_, k, v, l, CCNode (_, rk, rv, rl, rr))) =
-        ccNode (rk, rv, ccNode (k, v, l, rl), rr)
-    | ccRotLeft t = t
-
-  fun ccRebalance (k, v, l, r) =
-    let
-      val t = ccNode (k, v, l, r)
-      val bf = ccBf t
-    in
-      if bf > 1 then
-        if ccBf l < 0 then ccRotRight (ccNode (k, v, ccRotLeft l, r))
-        else ccRotRight t
-      else if bf < ~1 then
-        if ccBf r > 0 then ccRotLeft (ccNode (k, v, l, ccRotRight r))
-        else ccRotLeft t
-      else t
-    end
-
-  fun ccInsert (CCLeaf, key, v) = CCNode (1, key, v, CCLeaf, CCLeaf)
-    | ccInsert (CCNode (_, k, old, l, r), key, v) =
-        if key < k then ccRebalance (k, old, ccInsert (l, key, v), r)
-        else if key > k then ccRebalance (k, old, l, ccInsert (r, key, v))
-        else ccNode (k, v, l, r)
-
-  fun ccRemoveMin (CCNode (_, k, v, CCLeaf, r)) = (k, v, r)
-    | ccRemoveMin (CCNode (_, k, v, l, r)) =
-        let val (mk, mv, l') = ccRemoveMin l
-        in (mk, mv, ccRebalance (k, v, l', r)) end
-    | ccRemoveMin CCLeaf = raise Fail "PlLexer.ccRemoveMin: impossible"
-
-  fun ccDelete (CCLeaf, _) = CCLeaf
-    | ccDelete (CCNode (_, k, v, l, r), key) =
-        if key < k then ccRebalance (k, v, ccDelete (l, key), r)
-        else if key > k then ccRebalance (k, v, l, ccDelete (r, key))
-        else
-          case (l, r) of
-            (CCLeaf, _) => r
-          | (_, CCLeaf) => l
-          | _ =>
-              let val (mk, mv, r') = ccRemoveMin r
-              in ccRebalance (mk, mv, l, r') end
+  val emptyCharConv : char_conv = IntMap.empty
 
   fun setCharConv (tbl, fromCp, toCp) =
-    if fromCp = toCp then ccDelete (tbl, fromCp)
-    else ccInsert (tbl, fromCp, toCp)
+    if fromCp = toCp then IntMap.remove (tbl, fromCp)
+    else IntMap.insert (tbl, fromCp, toCp)
 
-  fun lookupCharConv (CCLeaf, cp) = cp
-    | lookupCharConv (CCNode (_, k, v, l, r), cp) =
-        if cp < k then lookupCharConv (l, cp)
-        else if cp > k then lookupCharConv (r, cp)
-        else v
+  fun lookupCharConv (tbl, cp) =
+    Option.getOpt (IntMap.find (tbl, cp), cp)
 
-  fun allCharConv tbl =
-    let
-      fun go (CCLeaf, acc) = acc
-        | go (CCNode (_, k, v, l, r), acc) = go (l, (k, v) :: go (r, acc))
-    in
-      go (tbl, [])
-    end
+  fun allCharConv tbl = IntMap.listItemsi tbl
 
   type config = {
     doubleQuotes : double_quotes,
@@ -690,7 +621,7 @@ struct
                                 (T.TokInt (IntInf.fromInt 39), off4, line4, col4)
                               end
                           | _ =>
-                              (* ISO/IEC 13211-1 TC2 §6.4.4 permits unescaped `0''` alongside `0'''` and `0'\'`. *)
+                              (* ISO/IEC 13211-1 TC2 section 6.4.4 permits unescaped `0''` alongside `0'''` and `0'\'`. *)
                               (T.TokInt (IntInf.fromInt 39), off3, line3, col3)
                         end
                       else if cp1 = 92 andalso #characterEscapes cfg then

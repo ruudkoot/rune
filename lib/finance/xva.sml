@@ -83,63 +83,9 @@ struct
     wrongWayCorrelation = true
   }
 
-  (* ---- Persistent AVL Map ---- *)
+  (* ---- Persistent Ordered Maps (lib/collections) ---- *)
 
-  datatype ('k, 'v) avl =
-      AvlEmpty
-    | AvlNode of int * 'k * 'v * ('k, 'v) avl * ('k, 'v) avl
-
-  fun avlHeight AvlEmpty = 0
-    | avlHeight (AvlNode (h, _, _, _, _)) = h
-
-  fun avlNode (k, v, l, r) =
-    AvlNode (1 + Int.max (avlHeight l, avlHeight r), k, v, l, r)
-
-  fun avlRotR (AvlNode (_, k, v, AvlNode (_, lk, lv, ll, lr), r)) =
-        avlNode (lk, lv, ll, avlNode (k, v, lr, r))
-    | avlRotR t = t
-
-  fun avlRotL (AvlNode (_, k, v, l, AvlNode (_, rk, rv, rl, rr))) =
-        avlNode (rk, rv, avlNode (k, v, l, rl), rr)
-    | avlRotL t = t
-
-  fun avlBalance (k, v, l, r) =
-    let
-      val bf = avlHeight l - avlHeight r
-    in
-      if bf > 1 then
-        case l of
-          AvlNode (_, _, _, ll, lr) =>
-            if avlHeight ll >= avlHeight lr then avlRotR (avlNode (k, v, l, r))
-            else avlRotR (avlNode (k, v, avlRotL l, r))
-        | AvlEmpty => avlNode (k, v, l, r)
-      else if bf < ~1 then
-        case r of
-          AvlNode (_, _, _, rl, rr) =>
-            if avlHeight rr >= avlHeight rl then avlRotL (avlNode (k, v, l, r))
-            else avlRotL (avlNode (k, v, l, avlRotR r))
-        | AvlEmpty => avlNode (k, v, l, r)
-      else
-        avlNode (k, v, l, r)
-    end
-
-  fun avlInsert (cmp, t, k, v) =
-    case t of
-      AvlEmpty => AvlNode (1, k, v, AvlEmpty, AvlEmpty)
-    | AvlNode (_, tk, tv, l, r) =>
-        (case cmp (k, tk) of
-           LESS => avlBalance (tk, tv, avlInsert (cmp, l, k, v), r)
-         | GREATER => avlBalance (tk, tv, l, avlInsert (cmp, r, k, v))
-         | EQUAL => avlNode (k, v, l, r))
-
-  fun avlFind (cmp, t, k) =
-    case t of
-      AvlEmpty => NONE
-    | AvlNode (_, tk, tv, l, r) =>
-        (case cmp (k, tk) of
-           LESS => avlFind (cmp, l, k)
-         | GREATER => avlFind (cmp, r, k)
-         | EQUAL => SOME tv)
+  structure CcyMap = FinanceUtil.CurrencyMap
 
   (* ---- Internal Constants, Validation & Math Helpers ---- *)
 
@@ -371,52 +317,10 @@ struct
             Real.max (0.0, df * ((strike - forward) * Dist.sf stdNormal d + s * nd))
       end
 
-  (* ---- In-Place Heapsort & Empirical Quantile (Zero Extra Allocation) ---- *)
+  (* ---- In-Place Sort & Empirical Quantile (Zero Extra Allocation) ---- *)
 
   fun heapsortReals (arr : real Array.array, n : int) : unit =
-    if n <= 1 then ()
-    else
-      let
-        fun siftDown (root : int, lim : int) : unit =
-          let
-            val child = 2 * root + 1
-          in
-            if child >= lim then ()
-            else
-              let
-                val rChild = child + 1
-                val best =
-                  if rChild < lim andalso Array.sub (arr, rChild) > Array.sub (arr, child) then rChild
-                  else child
-                val vr = Array.sub (arr, root)
-                val vb = Array.sub (arr, best)
-              in
-                if vb > vr then
-                  (Array.update (arr, root, vb);
-                   Array.update (arr, best, vr);
-                   siftDown (best, lim))
-                else ()
-              end
-          end
-        fun buildHeap i =
-          if i < 0 then ()
-          else (siftDown (i, n); buildHeap (i - 1))
-        fun extract lim =
-          if lim <= 1 then ()
-          else
-            let
-              val top = Array.sub (arr, 0)
-              val last = Array.sub (arr, lim - 1)
-            in
-              Array.update (arr, 0, last);
-              Array.update (arr, lim - 1, top);
-              siftDown (0, lim - 1);
-              extract (lim - 1)
-            end
-      in
-        buildHeap ((n div 2) - 1);
-        extract n
-      end
+    ArraySort.sortSliceInPlace Real.compare (arr, 0, n)
 
   fun quantileSorted (sorted : real Array.array, n : int, q : real) : real =
     if n <= 0 then 0.0
@@ -693,19 +597,10 @@ struct
   fun findStepFloor (dates : CivilDate.t vector, d : CivilDate.t) : int =
     let
       val n = Vector.length dates
-      fun bsearch (lo, hi) =
-        if lo >= hi then lo
-        else
-          let
-            val mid = lo + (hi - lo + 1) div 2
-          in
-            if CivilDate.compare (Vector.sub (dates, mid), d) <> GREATER then bsearch (mid, hi)
-            else bsearch (lo, mid - 1)
-          end
     in
       if CivilDate.compare (d, Vector.sub (dates, 0)) = LESS then 0
       else if CivilDate.compare (d, Vector.sub (dates, n - 1)) <> LESS then n - 1
-      else bsearch (0, n - 1)
+      else BinarySearch.upperBound CivilDate.compare (dates, d) - 1
     end
 
   fun findStepNearest (dates : CivilDate.t vector, d : CivilDate.t) : int =
@@ -2123,19 +2018,7 @@ struct
     in
       if n <= 1 orelse tTarget <= Vector.sub (times, 0) then 0
       else if tTarget >= Vector.sub (times, n - 1) then Int.max (0, n - 2)
-      else
-        let
-          fun bsearch (lo, hi) =
-            if hi - lo <= 1 then lo
-            else
-              let val mid = lo + (hi - lo) div 2
-              in
-                if tTarget < Vector.sub (times, mid) then bsearch (lo, mid)
-                else bsearch (mid, hi)
-              end
-        in
-          bsearch (0, n - 1)
-        end
+      else BinarySearch.partitionPoint (fn j => Vector.sub (times, j) <= tTarget) (1, n - 1) - 1
     end
 
   fun targetCsaCollateral (
@@ -2516,8 +2399,8 @@ struct
         }
       else
         let
-          val tradeMap : (string, Instrument.trade) avl =
-            Vector.foldl (fn (tr, acc) => avlInsert (String.compare, acc, #id tr, tr)) AvlEmpty trades
+          val tradeMap : Instrument.trade StringMap.map =
+            Vector.foldl (fn (tr, acc) => StringMap.insert (acc, #id tr, tr)) StringMap.empty trades
           val nettingSetsList = Legal.resolveNettingSets {
             asOf = asOf,
             ourParty = ourP,
@@ -2636,7 +2519,7 @@ struct
                       List.app (fn tid =>
                         let
                           val tr =
-                            case avlFind (String.compare, tradeMap, tid) of
+                            case StringMap.find (tradeMap, tid) of
                               SOME t => t
                             | NONE => fail (whereName, "internal error: missing trade " ^ tid)
                         in
@@ -3091,15 +2974,15 @@ struct
       val dates = MonteCarlo.cubeDates cube
       val numSteps = Vector.length dates
       val yearFracs = Vector.tabulate (numSteps, fn k => act365Frac (asOf, Vector.sub (dates, k)))
-      val hwCacheRef : (Money.currency, hw_ccy_cache) avl ref = ref (AvlEmpty : (Money.currency, hw_ccy_cache) avl)
+      val hwCacheRef : hw_ccy_cache CcyMap.map ref = ref CcyMap.empty
       fun getHwCache (ccy : Money.currency) : hw_ccy_cache =
-        case avlFind (Money.compareCurrency, !hwCacheRef, ccy) of
+        case CcyMap.find (!hwCacheRef, ccy) of
           SOME hc => hc
         | NONE =>
             let
               val hc = buildHwCcyCache (cube, simMarket, depCurveIds, #model (#mc cfg), asOf, dates, yearFracs, ccy)
             in
-              hwCacheRef := avlInsert (Money.compareCurrency, !hwCacheRef, ccy, hc);
+              hwCacheRef := CcyMap.insert (!hwCacheRef, ccy, hc);
               hc
             end
     in

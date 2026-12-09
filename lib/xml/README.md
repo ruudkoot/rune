@@ -1,6 +1,6 @@
 # XML
 
-<!-- Area: Text and terminals -->
+<!-- Area: XML and Web -->
 
 Strict XML 1.0 (Fifth Edition) and XML 1.1 (Second Edition) streaming and
 tree-based parsing, Namespaces in XML 1.0 (Third Edition) and 1.1 (Second

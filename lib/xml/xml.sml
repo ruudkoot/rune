@@ -681,26 +681,6 @@ struct
     | W3cC14n1_0 of {withComments : bool}
     | W3cC14n1_1 of {withComments : bool}
 
-  fun mergeSort cmp xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            case cmp (x, y) of
-              GREATER => y :: merge (x :: xs, ys)
-            | _ => x :: merge (xs, y :: ys)
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ys =
-            let val (a, b) = split (ys, [], [])
-            in merge (sort a, sort b) end
-    in
-      sort xs
-    end
-
   (* James Clark's Canonical XML (Second Canonical Form used by W3C xmlconf):
      - No XMLDecl; no comments; optional <!DOCTYPE name [ <!NOTATION ...> ]> when notations exist
      - Always <tag ...>...</tag>
@@ -778,7 +758,7 @@ struct
         case #doctype doc of
           SOME {name, notations = ns as (_ :: _), ...} =>
             let
-              val sorted = mergeSort (fn (a : XmlDtd.notation_info, b) => String.compare (#name a, #name b)) ns
+              val sorted = ListSort.sort (fn (a : XmlDtd.notation_info, b) => String.compare (#name a, #name b)) ns
             in
               emit ("<!DOCTYPE " ^ name ^ " [\n");
               List.app
@@ -812,7 +792,7 @@ struct
           val attPairs =
             List.map (fn {name, value, ...} => (XmlName.qualifiedName name, value)) (#attributes e)
           val allSorted =
-            mergeSort (fn ((k1, _), (k2, _)) => String.compare (k1, k2)) (nsPairs @ attPairs)
+            ListSort.sort (fn ((k1, _), (k2, _)) => String.compare (k1, k2)) (nsPairs @ attPairs)
         in
           emit ("<" ^ qstr);
           List.app (fn (k, v) => emit (" " ^ k ^ "=\"" ^ escJC v ^ "\"")) allSorted;
@@ -944,8 +924,8 @@ struct
               (#namespaces e)
 
           val sortedPrefs =
-            mergeSort (fn ((p1, _), (p2, _)) => String.compare (p1, p2)) (!emitPrefsRev)
-          val sortedAttrs = mergeSort cmpAttr (#attributes e)
+            ListSort.sort (fn ((p1, _), (p2, _)) => String.compare (p1, p2)) (!emitPrefsRev)
+          val sortedAttrs = ListSort.sort cmpAttr (#attributes e)
         in
           emit ("<" ^ qstr);
           (case !emitDefRef of

@@ -179,7 +179,7 @@ struct
           SOME m => mapEntriesToAttrs (#nsCtx ctx, m)
         | NONE => []
       val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
-      val matched = matchNodes (sc, dc, rootN, matchPat)
+      val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
       val wrapNs = addNsForQName (wrapQ, [])
 
       fun mkWrapper (chs : Xdm.node list) : Xdm.node =
@@ -308,8 +308,8 @@ struct
       val doc = reqSingleDoc ("p:unwrap", #inputs ctx, "source")
       val rootN = requireXmlNode ("p:unwrap", doc)
       val matchPat = Option.getOpt (optString (#options ctx, "match"), "/*")
-      val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
-      val matched = matchNodes (sc, dc, rootN, matchPat)
+      val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
+      val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
       fun xform (n : Xdm.node) : Xdm.node list =
         case Xdm.nodeKind n of
           Xdm.DocumentNode =>
@@ -343,8 +343,8 @@ struct
           SOME q => q
         | NONE => fail ("XS0018", "p:add-attribute requires option 'attribute-name'")
       val attrVal = reqOptString ("p:add-attribute", #options ctx, "attribute-value")
-      val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
-      val matched = matchNodes (sc, dc, rootN, matchPat)
+      val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
+      val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
       val () =
         List.app (fn n =>
           if Xdm.nodeKind n <> Xdm.ElementNode then
@@ -382,8 +382,8 @@ struct
           SOME m => m
         | NONE => fail ("XS0018", "p:set-attributes requires map option 'attributes'")
       val addAttrs = mapEntriesToAttrs (#nsCtx ctx, attrMap)
-      val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
-      val matched = matchNodes (sc, dc, rootN, matchPat)
+      val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
+      val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
       val () =
         List.app (fn n =>
           if Xdm.nodeKind n <> Xdm.ElementNode then
@@ -468,8 +468,8 @@ struct
             (case getPropString (#properties doc, "base-uri") of
                SOME b => SOME b
              | NONE => Option.map Uri.toString (Xdm.baseUri rootN))
-      val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
-      val matched = matchNodes (sc, dc, rootN, matchPat)
+      val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
+      val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
       fun resolveVal (nodeBase : string option, raw : string) : string =
         let
           val bOpt = case baseOverrideOpt of SOME _ => baseOverrideOpt | NONE =>
@@ -515,8 +515,8 @@ struct
       val doc = reqSingleDoc ("p:delete", #inputs ctx, "source")
       val rootN = requireXmlNode ("p:delete", doc)
       val matchPat = reqOptString ("p:delete", #options ctx, "match")
-      val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
-      val matched = matchNodes (sc, dc, rootN, matchPat)
+      val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
+      val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
       fun xform (n : Xdm.node) : Xdm.node list =
         if nodeInSet (n, matched) andalso Xdm.nodeKind n <> Xdm.DocumentNode then []
         else
@@ -560,8 +560,8 @@ struct
         | "before" => "before"
         | "after" => "after"
         | other => fail ("XD0028", "Invalid p:insert position: " ^ other)
-      val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
-      val matched = matchNodes (sc, dc, rootN, matchPat)
+      val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
+      val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
       fun freshIns () = List.map Xdm.copySubtree insNodes
 
       fun xform (n : Xdm.node) : Xdm.node list =
@@ -613,8 +613,8 @@ struct
         case optQName (#nsCtx ctx, #options ctx, "new-name") of
           SOME q => q
         | NONE => fail ("XS0018", "p:rename requires option 'new-name'")
-      val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
-      val matched = matchNodes (sc, dc, rootN, matchPat)
+      val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
+      val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
       fun xform (n : Xdm.node) : Xdm.node =
         case Xdm.nodeKind n of
           Xdm.DocumentNode =>
@@ -655,8 +655,8 @@ struct
       val repDoc = reqSingleDoc ("p:replace", #inputs ctx, "replacement")
       val repNodes = docChildrenOf repDoc
       val matchPat = reqOptString ("p:replace", #options ctx, "match")
-      val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
-      val matched = matchNodes (sc, dc, rootN, matchPat)
+      val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
+      val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
       fun freshRep () = List.map Xdm.copySubtree repNodes
       fun xform (n : Xdm.node) : Xdm.node list =
         if nodeInSet (n, matched) then
@@ -690,7 +690,7 @@ struct
       val matchPat = reqOptString ("p:string-replace", #options ctx, "match")
       val repExpr = reqOptString ("p:string-replace", #options ctx, "replace")
       val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
-      val matched = matchNodes (sc, dc, rootN, matchPat)
+      val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
       fun evalRep (n : Xdm.node) : string =
         seqToSimpleString (evalXPath (sc, XPath.withContextItem (Xdm.Node n) dc, repExpr))
       fun xform (n : Xdm.node) : Xdm.node list =
@@ -758,7 +758,7 @@ struct
       val labelExpr = Option.getOpt (optString (#options ctx, "label"), "concat('_', $p:index)")
       val replaceFlag = optBool (#options ctx, "replace", true)
       val (sc, dc0) = mkContexts (ctx, SOME doc, 1, 1)
-      val matched = matchNodes (sc, dc0, rootN, matchPat)
+      val matched = matchNodes (#nsCtx ctx, dc0, rootN, matchPat)
       val counter = ref 0
       fun hasAttr (n : Xdm.node, q : XmlName.qname) : bool =
         List.exists (fn a => case Xdm.nodeName a of SOME qa => XmlName.equalExpanded (qa, q) | NONE => false) (Xdm.attributes n)

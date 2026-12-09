@@ -1,6 +1,6 @@
 # URIs and IRIs
 
-<!-- Area: Protocols -->
+<!-- Area: XML and Web -->
 
 RFC 3986 Uniform Resource Identifiers (URIs) and RFC 3987 Internationalized
 Resource Identifiers (IRIs): strict syntax parsing, component extraction,

@@ -182,27 +182,6 @@ struct
   fun formatError {span, kind, message} =
     S.formatSpan span ^ ": module_" ^ kind ^ ": " ^ message
 
-  (* Deterministic list sorting (merge sort) *)
-  fun sortBy cmp xs =
-    let
-      fun split [] = ([], [])
-        | split [x] = ([x], [])
-        | split (x :: y :: rest) =
-            let val (a, b) = split rest in (x :: a, y :: b) end
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            case cmp (x, y) of
-              GREATER => y :: merge (x :: xs, ys)
-            | _ => x :: merge (xs, y :: ys)
-      fun ms [] = []
-        | ms [x] = [x]
-        | ms l =
-            let val (a, b) = split l in merge (ms a, ms b) end
-    in
-      ms xs
-    end
-
   fun piCmp (a : pi, b : pi) =
     case String.compare (#name a, #name b) of
       EQUAL => Int.compare (#arity a, #arity b)
@@ -218,17 +197,7 @@ struct
   fun opEntryEq (a : O.entry, b : O.entry) =
     #priority a = #priority b andalso #fixity a = #fixity b andalso #name a = #name b
 
-  fun dedupStrings xs =
-    let
-      val sorted = sortBy String.compare xs
-      fun go ([], acc) = List.rev acc
-        | go ([x], acc) = List.rev (x :: acc)
-        | go (x :: y :: rest, acc) =
-            if x = y then go (y :: rest, acc)
-            else go (y :: rest, x :: acc)
-    in
-      go (sorted, [])
-    end
+  fun dedupStrings xs = ListSort.sortUnique String.compare xs
 
   fun parseArity (n : IntInf.int, sp : S.span) : int =
     if IntInf.< (n, IntInf.fromInt 0) orelse IntInf.> (n, IntInf.fromInt 1000000) then
@@ -2881,7 +2850,7 @@ struct
                     if List.exists (fn q => piEq (p, q)) acc then dedup (ps, acc)
                     else dedup (ps, p :: acc)
             in
-              sortBy piCmp (dedup (raw, []))
+              ListSort.sort piCmp (dedup (raw, []))
             end
 
           fun clausesForPi (p : pi) =
@@ -2932,7 +2901,7 @@ struct
             end
 
           val sortedExpPreds =
-            sortBy (fn ((p1, _), (p2, _)) => piCmp (p1, p2))
+            ListSort.sort (fn ((p1, _), (p2, _)) => piCmp (p1, p2))
               (List.map (fn e => (#localPi e, #origin e)) (!(#expPreds t)))
 
           val exportedMeta =

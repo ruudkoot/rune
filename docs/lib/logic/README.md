@@ -3,8 +3,9 @@
 Pure native Standard ML computational logic, universal algebra, general mixfix
 parsing, unification modulo theories, term rewriting, completion, SAT/ROBDD,
 first-order superposition, modal tableaux, and Buchberger Groebner basis
-library built over `lib/unicode`, `lib/pretty`, `lib/random`, and `lib/digest`,
-with zero graphics dependencies and zero C FFI.
+library built over `lib/collections`, `lib/binary`, `lib/unicode`, `lib/pretty`,
+`lib/random`, `lib/digest`, `lib/rational`, and `lib/bdd`, with zero graphics
+dependencies and zero C FFI.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [z](index/z.md)
 
@@ -21,7 +22,7 @@ with zero graphics dependencies and zero C FFI.
 | [`MODAL`](sig/MODAL.md) | Propositional and multi-modal logics (K, T, D, B, K4, S4, S5, K\_n): Kripke semantic tableaux with subset/ancestor blocking returning closed proofs or finite Kripke countermodels, plus Standard Translation to FOL. |
 | [`PROOF_EXPORT`](sig/PROOF_EXPORT.md) | Pure-text proof and graph exporters: Rocq / Coq 9.3.0 `.v` proof scripts for equational, rewrite, propositional, and lambda proofs, plus Graphviz DOT diagrams for FOL refutations, Kripke models, ROBDDs, and congruence graphs. |
 | [`REWRITE`](sig/REWRITE.md) | First-order and AC-modulo term rewriting systems (TRS), verifiable rewrite proof chains, critical pairs, and Newman local-confluence checks. |
-| [`SAT`](sig/SAT.md) | Efficient propositional logic representations and solvers: Tseitin and standard CNF, DIMACS codec, classic DPLL, production CDCL (2-watched literals, 1-UIP, VSIDS, RUP proofs), and canonical hash-consed ROBDDs. |
+| [`SAT`](sig/SAT.md) | Efficient propositional logic representations and solvers: Tseitin and standard CNF, DIMACS codec, classic DPLL, production CDCL (2-watched literals, 1-UIP, VSIDS, Luby restarts, RUP proofs), and `Term.t <-> Bdd` conversion over `lib/bdd`. |
 | [`SIGNATURE`](sig/SIGNATURE.md) | Many-sorted first-order signatures with algebraic theory properties and general mixfix operator syntax declarations. |
 | [`TERM`](sig/TERM.md) | Binder-free many-sorted first-order terms, positions, equations, and substitutions for unification, rewriting, completion, and clausal ATP. |
 | [`TERM_ORDER`](sig/TERM_ORDER.md) | Reduction and simplification orders over first-order terms: Lexicographic Path Order (LPO), Knuth-Bendix Order (KBO) with weight-admissibility checking, and Multiset Path Order (MPO). |

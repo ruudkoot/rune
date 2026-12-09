@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `EncodingError`: [`decodeChunk`](sig/ENCODING.md#val-decodechunk) of ENCODING, [`finishDecode`](sig/ENCODING.md#val-finishdecode) of ENCODING, [`decodeBytes`](sig/ENCODING.md#val-decodebytes) of ENCODING, [`encodeString`](sig/ENCODING.md#val-encodestring) of ENCODING
+- `EncodingError`: [`decodeChunk`](sig/ENCODING.md#val-decodechunk) of ENCODING, [`finishDecode`](sig/ENCODING.md#val-finishdecode) of ENCODING, [`decodeBytes`](sig/ENCODING.md#val-decodebytes) of ENCODING, [`decodeBytesWith`](sig/ENCODING.md#val-decodebyteswith) of ENCODING, [`encodeString`](sig/ENCODING.md#val-encodestring) of ENCODING
 
 ---
 

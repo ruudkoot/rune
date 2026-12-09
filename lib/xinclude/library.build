@@ -1,7 +1,7 @@
 (* The XInclude 1.1 library (docs/plans/lib/xml-part2.md, M3): W3C XML
    Inclusions 1.1 and W3C XPointer Framework over lib/encoding, lib/uri and
    lib/xml. *)
-requires encoding uri xml end
+requires unicode encoding uri xml end
 exports (structure XInclude, signature XINCLUDE)
 annotate "demand" in
   xinclude_sig.sml

@@ -1,6 +1,6 @@
 # XSLT
 
-<!-- Area: Text and terminals -->
+<!-- Area: XML and Web -->
 
 XSL Transformations (XSLT) 3.0 compiler, package linker, and transformation
 engine over `lib/xml`, `lib/xdm`, and `lib/xpath`.

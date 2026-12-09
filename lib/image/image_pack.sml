@@ -63,18 +63,13 @@ struct
     Word8.toInt (Word8Array.sub (a, off))
 
   fun readU16LeVec (v : Word8Vector.vector, off : int) : int =
-    u8Vec (v, off) + u8Vec (v, off + 1) * 256
+    Binary.getU16LE (v, off)
 
   fun readU16LeArr (a : Word8Array.array, off : int) : int =
     u8Arr (a, off) + u8Arr (a, off + 1) * 256
 
   fun writeU16LeArr (a : Word8Array.array, off : int, n : int) : unit =
-    let
-      val c = clampInt (0, 65535, n)
-    in
-      Word8Array.update (a, off, Word8.fromInt (c mod 256));
-      Word8Array.update (a, off + 1, Word8.fromInt (c div 256))
-    end
+    Binary.setU16LE (a, off, clampInt (0, 65535, n))
 
   (* ---- IEEE-754 binary32 little-endian readers and writers ---- *)
 
@@ -82,38 +77,19 @@ struct
     if off mod 4 = 0 then
       Real32.toLarge (PackReal32Little.subVec (v, off div 4))
     else
-      let
-        val tmp = Word8Vector.tabulate (4, fn k => Word8Vector.sub (v, off + k))
-      in
-        Real32.toLarge (PackReal32Little.fromBytes tmp)
-      end
+      BinaryFloat.getF32LE (v, off)
 
   fun readF32LeArr (a : Word8Array.array, off : int) : real =
     if off mod 4 = 0 then
       Real32.toLarge (PackReal32Little.subArr (a, off div 4))
     else
-      let
-        val tmp = Word8Vector.tabulate (4, fn k => Word8Array.sub (a, off + k))
-      in
-        Real32.toLarge (PackReal32Little.fromBytes tmp)
-      end
+      BinaryFloat.getF32LE (Word8ArraySlice.vector (Word8ArraySlice.slice (a, off, SOME 4)), 0)
 
   fun writeF32LeArr (a : Word8Array.array, off : int, x : real) : unit =
-    let
-      val r32 = Real32.fromLarge IEEEReal.TO_NEAREST x
-    in
-      if off mod 4 = 0 then
-        PackReal32Little.update (a, off div 4, r32)
-      else
-        let
-          val b = PackReal32Little.toBytes r32
-        in
-          Word8Array.update (a, off, Word8Vector.sub (b, 0));
-          Word8Array.update (a, off + 1, Word8Vector.sub (b, 1));
-          Word8Array.update (a, off + 2, Word8Vector.sub (b, 2));
-          Word8Array.update (a, off + 3, Word8Vector.sub (b, 3))
-        end
-    end
+    if off mod 4 = 0 then
+      PackReal32Little.update (a, off div 4, Real32.fromLarge IEEEReal.TO_NEAREST x)
+    else
+      BinaryFloat.setF32LE (a, off, x)
 
   (* ---- IEEE-754 binary64 little-endian readers and writers ---- *)
 
@@ -121,21 +97,13 @@ struct
     if off mod 8 = 0 then
       PackReal64Little.subVec (v, off div 8)
     else
-      let
-        val tmp = Word8Vector.tabulate (8, fn k => Word8Vector.sub (v, off + k))
-      in
-        PackReal64Little.fromBytes tmp
-      end
+      PackReal64Little.fromBytes (Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME 8)))
 
   fun readF64LeArr (a : Word8Array.array, off : int) : real =
     if off mod 8 = 0 then
       PackReal64Little.subArr (a, off div 8)
     else
-      let
-        val tmp = Word8Vector.tabulate (8, fn k => Word8Array.sub (a, off + k))
-      in
-        PackReal64Little.fromBytes tmp
-      end
+      PackReal64Little.fromBytes (Word8ArraySlice.vector (Word8ArraySlice.slice (a, off, SOME 8)))
 
   fun writeF64LeArr (a : Word8Array.array, off : int, x : real) : unit =
     if off mod 8 = 0 then
@@ -143,12 +111,10 @@ struct
     else
       let
         val b = PackReal64Little.toBytes x
-        fun go k =
-          if k >= 8 then ()
-          else (Word8Array.update (a, off + k, Word8Vector.sub (b, k)); go (k + 1))
-      in
-        go 0
-      end
+        fun cp k =
+          if k = 8 then ()
+          else (Word8Array.update (a, off + k, Word8Vector.sub (b, k)); cp (k + 1))
+      in cp 0 end
 
   (* ---- Naive device CMYK <-> RGB helpers for getRgba8 / setRgba8 ---- *)
 

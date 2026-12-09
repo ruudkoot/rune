@@ -176,12 +176,86 @@ struct
       check ("named function ref concat#3 with apply", evalStr (NONE, qNamedRef) = "X-Y")
     end
 
+  fun testArithmeticConsolidationRegressions () =
+    let
+      (* Dynamic implicit timezone +02:00 for Bug 6 regression *)
+      val dtPlus2 =
+        case #value (XdmAtomic.parseLexical (XdmAtomic.DateTime, "2026-06-01T12:00:00+02:00")) of
+          XdmAtomic.ADateTime dt => dt
+        | _ => raise Fail "expected dateTime"
+      val dcPlus2 = XPath.withCurrentDateTime dtPlus2 XPath.defaultDynamic
+      fun evalWithDc (dc, src) =
+        let
+          val q = XQuery.compile XQuery.defaultConfig src
+          val res = XQuery.evaluate dc q
+        in
+          XdmSerialize.serializeString (XdmSerialize.withMethod XdmSerialize.Text XdmSerialize.default) (#value res)
+        end
+    in
+      (* Bug 1: duration + date, duration + dateTime, and duration + time *)
+      check ("Bug 1a: yearMonthDuration + date",
+        evalStr (NONE, "string(xs:yearMonthDuration('P1M') + xs:date('2026-01-31'))") = "2026-02-28");
+      check ("Bug 1b: dayTimeDuration + dateTime",
+        evalStr (NONE, "string(xs:dayTimeDuration('PT2H') + xs:dateTime('2026-06-01T10:00:00Z'))") = "2026-06-01T12:00:00Z");
+      check ("Bug 1c: dayTimeDuration + time",
+        evalStr (NONE, "string(xs:dayTimeDuration('PT30M') + xs:time('10:00:00'))") = "10:30:00");
+
+      (* Bug 2: time - time *)
+      check ("Bug 2: time - time yields dayTimeDuration",
+        evalStr (NONE, "string(xs:time('14:30:00Z') - xs:time('12:00:00Z'))") = "PT2H30M");
+
+      (* Bug 3: duration div duration *)
+      check ("Bug 3a: dayTimeDuration div dayTimeDuration",
+        evalStr (NONE, "string(xs:dayTimeDuration('PT3H') div xs:dayTimeDuration('PT30M'))") = "6");
+      check ("Bug 3b: yearMonthDuration div yearMonthDuration",
+        evalStr (NONE, "string(xs:yearMonthDuration('P2Y') div xs:yearMonthDuration('P6M'))") = "4");
+      check ("Bug 3c: duration div zero duration raises FOAR0001",
+        evalStr (NONE, "try { xs:dayTimeDuration('PT1H') div xs:dayTimeDuration('PT0S') } catch err:FOAR0001 { 'FOAR0001' }") = "FOAR0001");
+
+      (* Bug 4: number * duration *)
+      check ("Bug 4a: number * dayTimeDuration",
+        evalStr (NONE, "string(3 * xs:dayTimeDuration('PT1H30M'))") = "PT4H30M");
+      check ("Bug 4b: number * yearMonthDuration",
+        evalStr (NONE, "string(2 * xs:yearMonthDuration('P1Y2M'))") = "P2Y4M");
+
+      (* Bug 5: duration subtype checks *)
+      check ("Bug 5a: yearMonthDuration + dayTimeDuration raises XPTY0004",
+        evalStr (NONE, "try { xs:yearMonthDuration('P1M') + xs:dayTimeDuration('P1D') } catch err:XPTY0004 { 'XPTY0004' }") = "XPTY0004");
+      check ("Bug 5b: general xs:duration + xs:duration raises XPTY0004",
+        evalStr (NONE, "try { xs:duration('P1Y1D') + xs:duration('P1Y1D') } catch err:XPTY0004 { 'XPTY0004' }") = "XPTY0004");
+      check ("Bug 5c: time + yearMonthDuration raises XPTY0004",
+        evalStr (NONE, "try { xs:time('10:00:00') + xs:yearMonthDuration('P1M') } catch err:XPTY0004 { 'XPTY0004' }") = "XPTY0004");
+
+      (* Bug 6: dynamic implicit timezone in dateTime/date/time subtraction *)
+      check ("Bug 6a: dynamic implicit timezone +02:00 on dateTime subtraction",
+        evalWithDc (dcPlus2, "string(xs:dateTime('2026-06-01T12:00:00') - xs:dateTime('2026-06-01T12:00:00Z'))") = "-PT2H");
+      check ("Bug 6b: dynamic implicit timezone +02:00 on time subtraction",
+        evalWithDc (dcPlus2, "string(xs:time('12:00:00') - xs:time('12:00:00Z'))") = "-PT2H");
+
+      (* Additional numeric promotion, untypedAtomic, decimal div, idiv/mod, and node-set checks *)
+      check ("xs:float promotion and double promotion",
+        evalStr (NONE, "((xs:float('1.5') + 2) instance of xs:float) and ((xs:float('1.5') + xs:double('2.5')) instance of xs:double)") = "true");
+      check ("xs:untypedAtomic promotes to xs:double",
+        evalStr (NONE, "let $x := xs:untypedAtomic('3.5') + 1.5 return ($x instance of xs:double) and ($x eq 5.0)") = "true");
+      check ("integer div produces xs:decimal",
+        evalStr (NONE, "let $d := 10 div 4 return ($d instance of xs:decimal) and ($d eq 2.5)") = "true");
+      check ("idiv and mod edge cases including INF and zero",
+        evalStr (NONE, "(-10 idiv 3 eq -3) and (-10 mod 3 eq -1) and (xs:double('5.5') mod xs:double('INF') eq 5.5) and (string(xs:double('1.0') mod xs:double('0.0')) eq 'NaN')") = "true");
+      check ("union, intersect, except delegated to XPathEval.combineNodes",
+        evalStr (NONE,
+          "let $d := <r><a/><b/><c/></r> return " ^
+          "string-join(($d/c | $d/a) ! local-name(), ',') || '|' || " ^
+          "string-join((($d/a, $d/b) intersect ($d/b, $d/c)) ! local-name(), ',') || '|' || " ^
+          "string-join(($d/* except $d/b) ! local-name(), ',')") = "a,c|b|a,c")
+    end
+
   val tests =
     Test.describe "xquery/flwor"
       [Test.it "generalized-flwor" testGeneralizedFlwor,
        Test.it "tumbling-and-sliding-windows" testWindows,
        Test.it "switch-typeswitch-try-string-ctor" testControlFlowAndStringConstructors,
-       Test.it "xpath31-arrows-maps-arrays-hof" testXPath31Integration]
+       Test.it "xpath31-arrows-maps-arrays-hof" testXPath31Integration,
+       Test.it "arithmetic-consolidation-regressions" testArithmeticConsolidationRegressions]
 end
 
 structure XQueryFlworTestsMain = Main (struct val name = "xquery/flwor" val tests = XQueryFlworTests.tests end)

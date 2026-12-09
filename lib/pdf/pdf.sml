@@ -1514,12 +1514,12 @@ struct
       val byPage =
         List.foldl (fn ((pIdx, mcidVal, eRef), m) =>
           let
-            val prev = case PdfCmap.imapFind (m, pIdx) of SOME xs => xs | NONE => []
+            val prev = case IntMap.find (m, pIdx) of SOME xs => xs | NONE => []
           in
-            PdfCmap.imapInsert (m, pIdx, (mcidVal, eRef) :: prev)
-          end) PdfCmap.E (!parentMapRef)
+            IntMap.insert (m, pIdx, (mcidVal, eRef) :: prev)
+          end) IntMap.empty (!parentMapRef)
 
-      val pageEntries = PdfCmap.imapFoldr (fn (pIdx, items, acc) => (pIdx, items) :: acc) [] byPage
+      val pageEntries = IntMap.listItemsi byPage
 
       val (st3, numsAcc, maxKey) =
         List.foldl (fn ((pIdx, items), (sAcc, nums, mk)) =>
@@ -1565,7 +1565,7 @@ struct
   datatype font_decoder =
       ToUnicodeDec of {
         codeWidth : int,
-        tbl : int list PdfCmap.imap
+        tbl : int list IntMap.map
       }
     | SingleByteDec of int list vector
 
@@ -1621,9 +1621,7 @@ struct
                    let
                      val rawCmap = PdfFilter.decodeStream flim (st, dict, rawData)
                      val {codeLens, entries} = PdfCmap.parseToUnicodeCMapFull rawCmap
-                     val tbl =
-                       List.foldl (fn ((code, cps), m) => PdfCmap.imapInsert (m, code, cps))
-                         PdfCmap.E entries
+                     val tbl = IntMap.fromList entries
                      val width =
                        if List.exists (fn l => l = 2) codeLens orelse isType0 then 2
                        else 1
@@ -1633,7 +1631,7 @@ struct
                | _ => SingleByteDec (buildSingleByteTable (PdfCmap.winAnsiToUnicode, NONE, st)))
           | NONE =>
               if isType0 then
-                ToUnicodeDec {codeWidth = 2, tbl = PdfCmap.E}
+                ToUnicodeDec {codeWidth = 2, tbl = IntMap.empty}
               else
                 let
                   val baseFontName =
@@ -1693,10 +1691,9 @@ struct
               if i + 1 >= n then ()
               else
                 let
-                  val code = Word8.toInt (Word8Vector.sub (bytes, i)) * 256
-                             + Word8.toInt (Word8Vector.sub (bytes, i + 1))
+                  val code = Binary.getU16BE (bytes, i)
                 in
-                  (case PdfCmap.imapFind (tbl, code) of
+                  (case IntMap.find (tbl, code) of
                      SOME cps => emitCps cps
                    | NONE =>
                        if code >= 0x20 andalso code <= 0x7E then emitCps [code] else ());
@@ -1713,7 +1710,7 @@ struct
               else
                 let val code = Word8.toInt (Word8Vector.sub (bytes, i))
                 in
-                  (case PdfCmap.imapFind (tbl, code) of
+                  (case IntMap.find (tbl, code) of
                      SOME cps => emitCps cps
                    | NONE => emitCps [PdfCmap.winAnsiToUnicode code]);
                   lp (i + 1)

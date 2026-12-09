@@ -4,6 +4,7 @@
 
 - `lbeta` (val): [SPECIAL](../sig/SPECIAL.md#val-lbeta)
 - `leastSquaresQr` (val): [LIN_ALG](../sig/LIN_ALG.md#val-leastsquaresqr)
+- `levenbergMarquardt` (val): [OPTIMIZE](../sig/OPTIMIZE.md#val-levenbergmarquardt)
 - `lgamma` (val): [SPECIAL](../sig/SPECIAL.md#val-lgamma)
 - `ln` (val): [COMPLEX](../sig/COMPLEX.md#val-ln)
 - `loess` (val): [STATS](../sig/STATS.md#val-loess)

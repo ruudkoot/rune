@@ -573,29 +573,7 @@ struct
   fun lowerCaseUnicode (s : string) : string =
     Utf8.implode (List.map CodePoint.toLower (Utf8.explode s))
 
-  fun hexDigit (n : int) : char =
-    String.sub ("0123456789ABCDEF", n)
-
-  fun percentEncodeByte (b : int) : string =
-    String.implode [#"%", hexDigit (b div 16), hexDigit (b mod 16)]
-
-  fun encodeForUri (s : string) : string =
-    let
-      fun isUnreserved c =
-        (c >= #"A" andalso c <= #"Z") orelse
-        (c >= #"a" andalso c <= #"z") orelse
-        (c >= #"0" andalso c <= #"9") orelse
-        c = #"-" orelse c = #"_" orelse c = #"." orelse c = #"~"
-      val n = size s
-      fun loop (i, acc) =
-        if i >= n then String.concat (List.rev acc)
-        else
-          let val c = String.sub (s, i)
-          in
-            if isUnreserved c then loop (i + 1, str c :: acc)
-            else loop (i + 1, percentEncodeByte (Char.ord c) :: acc)
-          end
-    in loop (0, []) end
+  val encodeForUri = Uri.encodeForUri
 
   fun iriToUri (s : string) : string =
     let
@@ -607,30 +585,11 @@ struct
           c <> #"{" andalso c <> #"}" andalso c <> #"|" andalso
           c <> #"\\" andalso c <> #"^" andalso c <> #"`"
         end
-      val n = size s
-      fun loop (i, acc) =
-        if i >= n then String.concat (List.rev acc)
-        else
-          let val c = String.sub (s, i)
-          in
-            if keepChar c then loop (i + 1, str c :: acc)
-            else loop (i + 1, percentEncodeByte (Char.ord c) :: acc)
-          end
-    in loop (0, []) end
+    in
+      Uri.percentEncode keepChar s
+    end
 
-  fun escapeHtmlUri (s : string) : string =
-    let
-      val n = size s
-      fun loop (i, acc) =
-        if i >= n then String.concat (List.rev acc)
-        else
-          let val c = String.sub (s, i)
-              val o' = Char.ord c
-          in
-            if o' >= 0x20 andalso o' <= 0x7E then loop (i + 1, str c :: acc)
-            else loop (i + 1, percentEncodeByte o' :: acc)
-          end
-    in loop (0, []) end
+  val escapeHtmlUri = Uri.escapeHtmlUri
 
   fun parseRegexFlags (flagStr : string) : Regex.flags =
     let
@@ -1369,67 +1328,57 @@ struct
 
   (* ---- Serialization parameter mapping (fn:serialize) ---- *)
 
-  fun methodFromString (s : string) : XdmSerialize.method =
-    case s of
-      "xml" => XdmSerialize.Xml
-    | "xhtml" => XdmSerialize.Xhtml
-    | "html" => XdmSerialize.Html
-    | "text" => XdmSerialize.Text
-    | "json" => XdmSerialize.Json
-    | "adaptive" => XdmSerialize.Adaptive
-    | _ => XPathAst.fail ("SEPM0016", "Unknown serialization method '" ^ s ^ "'", NONE)
+  fun applySerParam (kv : string * string, p : XdmSerialize.params) : XdmSerialize.params =
+    XdmSerialize.applyParam (kv, p)
+    handle XdmSerialize.SerializationError {code, message} =>
+      XPathAst.fail (code, message, NONE)
+
+  fun formatQNameSeq (s : Xdm.seq) : string =
+    let
+      fun fmt a =
+        case #value a of
+          XdmAtomic.AQName {uri = SOME u, localName, ...} => "Q{" ^ u ^ "}" ^ localName
+        | XdmAtomic.AQName {uri = NONE, localName, ...} => localName
+        | _ => XdmAtomic.canonicalString a
+    in
+      String.concatWith " " (List.map fmt (atomize s))
+    end
+
+  fun parseCharMapFromXdm (cm : Xdm.xdm_map) : (int * string) list =
+    List.mapPartial (fn (kA, vS) =>
+      let val ks = XdmAtomic.canonicalString kA
+      in
+        case Utf8.decode (ks, 0) of
+          SOME (cp, _) => SOME (cp, String.concatWith " " (List.map XdmAtomic.canonicalString (atomize vS)))
+        | NONE => NONE
+      end) (Xdm.mapEntries cm)
 
   fun paramsFromMap (m : Xdm.xdm_map) : XdmSerialize.params =
-    let
-      fun getStr k =
-        case Xdm.mapGet (m, mkString k) of
-          NONE => NONE
-        | SOME s => optStringOpt (s, "fn:serialize")
-      fun getBool k =
-        case Xdm.mapGet (m, mkString k) of
-          NONE => NONE
-        | SOME s =>
-            (case optSingleAtomic (s, "fn:serialize") of
-               NONE => NONE
-             | SOME a =>
-                 (case #value a of
-                    XdmAtomic.ABool b => SOME b
-                  | XdmAtomic.AString "yes" => SOME true
-                  | XdmAtomic.AString "no" => SOME false
-                  | XdmAtomic.AString "true" => SOME true
-                  | XdmAtomic.AString "false" => SOME false
-                  | _ => SOME (ebv s)))
-      val p0 = XdmSerialize.default
-      val p1 = case getStr "method" of SOME s => XdmSerialize.withMethod (methodFromString s) p0 | NONE => p0
-      val p2 = case getStr "version" of SOME s => XdmSerialize.withVersion s p1 | NONE => p1
-      val p3 = case getStr "html-version" of SOME s => XdmSerialize.withHtmlVersion s p2 | NONE => p2
-      val p4 =
-        case getStr "encoding" of
-          SOME encName =>
-            (case Encoding.fromName encName of
-               SOME sc => XdmSerialize.withEncoding sc p3
-             | NONE => XPathAst.fail ("SESU0007", "Unknown encoding '" ^ encName ^ "'", NONE))
-        | NONE => p3
-      val p5 = case getBool "indent" of SOME b => XdmSerialize.withIndent b p4 | NONE => p4
-      val p6 = case getBool "omit-xml-declaration" of SOME b => XdmSerialize.withOmitXmlDecl b p5 | NONE => p5
-      val p7 =
-        case getStr "standalone" of
-          SOME "omit" => XdmSerialize.withStandalone NONE p6
-        | _ => (case getBool "standalone" of SOME b => XdmSerialize.withStandalone (SOME b) p6 | NONE => p6)
-      val p8 =
-        case (getStr "doctype-public", getStr "doctype-system") of
-          (NONE, NONE) => p7
-        | (pub, sys) => XdmSerialize.withDoctype (SOME {publicId = pub, systemId = sys}) p7
-      val p9 = case getStr "item-separator" of SOME s => XdmSerialize.withItemSeparator (SOME s) p8 | NONE => p8
-      val p10 = case getBool "allow-duplicate-names" of SOME b => XdmSerialize.withAllowDuplicateNames b p9 | NONE => p9
-      val p11 = case getStr "normalization-form" of SOME s => XdmSerialize.withNormalizationForm (SOME s) p10 | NONE => p10
-      val p12 = case getBool "byte-order-mark" of SOME b => XdmSerialize.withByteOrderMark b p11 | NONE => p11
-      val p13 = case getBool "undeclare-prefixes" of SOME b => XdmSerialize.withUndeclarePrefixes b p12 | NONE => p12
-      val p14 = case getBool "include-content-type" of SOME b => XdmSerialize.withIncludeContentType b p13 | NONE => p13
-      val p15 = case getStr "json-node-output-method" of SOME s => XdmSerialize.withJsonNodeOutputMethod (methodFromString s) p14 | NONE => p14
-    in
-      p15
-    end
+    List.foldl (fn ((kA, vSeq), p) =>
+      let
+        val k =
+          case #value kA of
+            XdmAtomic.AQName q => #localName q
+          | _ => XdmAtomic.canonicalString kA
+      in
+        if k = "use-character-maps" then
+          (case Xdm.head vSeq of
+             SOME (Xdm.Map cm) => XdmSerialize.withCharacterMap (parseCharMapFromXdm cm) p
+           | _ => p)
+        else if Xdm.isEmpty vSeq then
+          p
+        else if k = "cdata-section-elements" orelse k = "suppress-indentation" then
+          applySerParam ((k, formatQNameSeq vSeq), p)
+        else
+          let
+            val v =
+              case optSingleAtomic (vSeq, "fn:serialize") of
+                SOME a => XdmAtomic.canonicalString a
+              | NONE => ""
+          in
+            applySerParam ((k, v), p)
+          end
+      end) XdmSerialize.default (Xdm.mapEntries m)
 
   fun paramsFromElement (n : Xdm.node) : XdmSerialize.params =
     let
@@ -1439,22 +1388,11 @@ struct
           (Xdm.attributes el) of
           SOME a => SOME (Xdm.stringValue a)
         | NONE => NONE
-      fun boolVal "yes" = true
-        | boolVal "true" = true
-        | boolVal "1" = true
-        | boolVal _ = false
       fun step (c, p) =
         if Xdm.nodeKind c <> Xdm.ElementNode then p
         else
           case (Xdm.nodeName c, attrVal (c, "value")) of
-            (SOME {localName = "method", ...}, SOME v) => XdmSerialize.withMethod (methodFromString v) p
-          | (SOME {localName = "version", ...}, SOME v) => XdmSerialize.withVersion v p
-          | (SOME {localName = "html-version", ...}, SOME v) => XdmSerialize.withHtmlVersion v p
-          | (SOME {localName = "indent", ...}, SOME v) => XdmSerialize.withIndent (boolVal v) p
-          | (SOME {localName = "omit-xml-declaration", ...}, SOME v) => XdmSerialize.withOmitXmlDecl (boolVal v) p
-          | (SOME {localName = "item-separator", ...}, SOME v) => XdmSerialize.withItemSeparator (SOME v) p
-          | (SOME {localName = "allow-duplicate-names", ...}, SOME v) => XdmSerialize.withAllowDuplicateNames (boolVal v) p
-          | (SOME {localName = "normalization-form", ...}, SOME v) => XdmSerialize.withNormalizationForm (SOME v) p
+            (SOME {localName, ...}, SOME v) => applySerParam ((localName, v), p)
           | _ => p
     in
       List.foldl step XdmSerialize.default (Xdm.children n)
@@ -1482,26 +1420,7 @@ struct
           | other => other
         end
 
-  fun stableMergeSort (cmpFn : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun merge (ls, []) = ls
-        | merge ([], rs) = rs
-        | merge (l :: ls, r :: rs) =
-            (case cmpFn (l, r) of
-               GREATER => r :: merge (l :: ls, rs)
-             | _ => l :: merge (ls, r :: rs))
-      fun split (ys, n) = (List.take (ys, n), List.drop (ys, n))
-      fun msort ys =
-        let val len = List.length ys
-        in
-          if len <= 1 then ys
-          else
-            let val (l, r) = split (ys, len div 2)
-            in merge (msort l, msort r) end
-        end
-    in
-      msort xs
-    end
+  fun stableMergeSort cmpFn xs = ListSort.sort cmpFn xs
 
   (* ---- Resolve URI helper ---- *)
 

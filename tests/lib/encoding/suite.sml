@@ -1,6 +1,6 @@
 (* libraries: test/unit unicode *)
-(* Encoding: unit tests for all 11 schemes, BOM sniffing, IANA names,
-   streaming chunk boundaries and strict error rejection. *)
+(* Encoding: unit tests for all 12 schemes (including MacRoman), BOM sniffing,
+   IANA names, streaming chunk boundaries, and Strict vs Replace error modes. *)
 structure EncodingSuite =
 struct
   val check = Expect.that
@@ -25,13 +25,20 @@ struct
                            andalso Encoding.fromName "ISO-8859-1" = SOME Encoding.Iso8859_1
                            andalso Encoding.fromName "ISO-8859-15" = SOME Encoding.Iso8859_15
                            andalso Encoding.fromName "windows-1252" = SOME Encoding.Windows1252
-                           andalso Encoding.fromName "cp1252" = SOME Encoding.Windows1252);
+                           andalso Encoding.fromName "cp1252" = SOME Encoding.Windows1252
+                           andalso Encoding.fromName "macintosh" = SOME Encoding.MacRoman
+                           andalso Encoding.fromName "mac" = SOME Encoding.MacRoman
+                           andalso Encoding.fromName "csMacintosh" = SOME Encoding.MacRoman
+                           andalso Encoding.fromName "x-mac-roman" = SOME Encoding.MacRoman
+                           andalso Encoding.fromName "MacRoman" = SOME Encoding.MacRoman
+                           andalso Encoding.fromName "mac-roman" = SOME Encoding.MacRoman);
      check ("unknown", Encoding.fromName "ebcdic-cp-us" = NONE andalso Encoding.fromName "" = NONE);
      check ("canonical names round-trip",
             List.all (fn s => Encoding.fromName (Encoding.name s) = SOME s)
               [Encoding.Utf8, Encoding.Utf16, Encoding.Utf16BE, Encoding.Utf16LE,
                Encoding.Utf32, Encoding.Utf32BE, Encoding.Utf32LE,
-               Encoding.Ascii, Encoding.Iso8859_1, Encoding.Iso8859_15, Encoding.Windows1252]))
+               Encoding.Ascii, Encoding.Iso8859_1, Encoding.Iso8859_15,
+               Encoding.Windows1252, Encoding.MacRoman]))
 
   fun bomSniffing () =
     (check ("utf-8 bom", Encoding.sniffBom (Word8VectorSlice.full (bytes [0xEF, 0xBB, 0xBF, 0x3C])) = SOME (Encoding.BomUtf8, 3));
@@ -121,6 +128,122 @@ struct
          Encoding.Utf32, Encoding.Utf32BE, Encoding.Utf32LE]
     end
 
+  fun macRomanCases () =
+    let
+      val expectedHi = [
+        0x00C4, 0x00C5, 0x00C7, 0x00C9, 0x00D1, 0x00D6, 0x00DC, 0x00E1,
+        0x00E0, 0x00E2, 0x00E4, 0x00E3, 0x00E5, 0x00E7, 0x00E9, 0x00E8,
+        0x00EA, 0x00EB, 0x00ED, 0x00EC, 0x00EE, 0x00EF, 0x00F1, 0x00F3,
+        0x00F2, 0x00F4, 0x00F6, 0x00F5, 0x00FA, 0x00F9, 0x00FB, 0x00FC,
+        0x2020, 0x00B0, 0x00A2, 0x00A3, 0x00A7, 0x2022, 0x00B6, 0x00DF,
+        0x00AE, 0x00A9, 0x2122, 0x00B4, 0x00A8, 0x2260, 0x00C6, 0x00D8,
+        0x221E, 0x00B1, 0x2264, 0x2265, 0x00A5, 0x00B5, 0x2202, 0x2211,
+        0x220F, 0x03C0, 0x222B, 0x00AA, 0x00BA, 0x03A9, 0x00E6, 0x00F8,
+        0x00BF, 0x00A1, 0x00AC, 0x221A, 0x0192, 0x2248, 0x2206, 0x00AB,
+        0x00BB, 0x2026, 0x00A0, 0x00C0, 0x00C3, 0x00D5, 0x0152, 0x0153,
+        0x2013, 0x2014, 0x201C, 0x201D, 0x2018, 0x2019, 0x00F7, 0x25CA,
+        0x00FF, 0x0178, 0x2044, 0x20AC, 0x2039, 0x203A, 0xFB01, 0xFB02,
+        0x2021, 0x00B7, 0x201A, 0x201E, 0x2030, 0x00C2, 0x00CA, 0x00C1,
+        0x00CB, 0x00C8, 0x00CD, 0x00CE, 0x00CF, 0x00CC, 0x00D3, 0x00D4,
+        0xF8FF, 0x00D2, 0x00DA, 0x00DB, 0x00D9, 0x0131, 0x02C6, 0x02DC,
+        0x00AF, 0x02D8, 0x02D9, 0x02DA, 0x00B8, 0x02DD, 0x02DB, 0x02C7
+      ]
+      val allAscii = Word8Vector.tabulate (128, Word8.fromInt)
+      val allHi = Word8Vector.tabulate (128, fn i => Word8.fromInt (0x80 + i))
+      val all256 = Word8Vector.tabulate (256, Word8.fromInt)
+      val decAscii = Encoding.decodeBytes (Encoding.MacRoman, allAscii)
+      val decHi = Encoding.decodeBytes (Encoding.MacRoman, allHi)
+      val decAll = Encoding.decodeBytes (Encoding.MacRoman, all256)
+      val decAllRep = Encoding.decodeBytesWith (Encoding.MacRoman, Encoding.Replace, all256)
+    in
+      check ("MacRoman 0x00..0x7F identity",
+             Utf8.explode decAscii = List.tabulate (128, fn i => i));
+      check ("MacRoman all 128 high bytes match Apple/Unicode table",
+             Utf8.explode decHi = expectedHi);
+      check ("MacRoman 0xDB is Euro and 0xF0 is Apple logo",
+             Encoding.decodeBytes (Encoding.MacRoman, bytes [0xDB, 0xF0])
+             = Utf8.implode [0x20AC, 0xF8FF]);
+      check ("MacRoman 256-byte round-trip",
+             Encoding.encodeString (Encoding.MacRoman, decAll) = all256);
+      check ("MacRoman Strict and Replace match on all 256 bytes", decAll = decAllRep);
+      raisesEncoding ("MacRoman encode rejects unmappable U+0100",
+        fn () => Encoding.encodeString (Encoding.MacRoman, Utf8.encode 0x0100));
+      raisesEncoding ("MacRoman encode rejects emoji U+1F600",
+        fn () => Encoding.encodeString (Encoding.MacRoman, Utf8.encode 0x1F600))
+    end
+
+  fun replaceModes () =
+    let
+      val r = "\239\191\189" (* U+FFFD *)
+      fun streamOne (scheme, mode, raw) =
+        let
+          val n = Word8Vector.length raw
+          fun go (i, d, acc) =
+            if i >= n then String.concat (List.rev (Encoding.finishDecode d :: acc))
+            else
+              let val (chunk, d') = Encoding.decodeChunk (d, Word8VectorSlice.slice (raw, i, SOME 1))
+              in go (i + 1, d', chunk :: acc) end
+        in
+          go (0, Encoding.decoderWith (scheme, mode), [])
+        end
+      fun checkReplace (label, scheme, rawList, expected) =
+        let
+          val raw = bytes rawList
+          val whole = Encoding.decodeBytesWith (scheme, Encoding.Replace, raw)
+          val streamed = streamOne (scheme, Encoding.Replace, raw)
+        in
+          check (label ^ " (whole)", whole = expected);
+          check (label ^ " (1-byte stream)", streamed = expected);
+          raisesEncoding (label ^ " (Strict rejects)",
+            fn () => Encoding.decodeBytesWith (scheme, Encoding.Strict, raw))
+        end
+    in
+      (* UTF-8 maximal subpart replacement *)
+      checkReplace ("utf8 overlong 2-byte", Encoding.Utf8, [0xC0, 0xAF], r ^ r);
+      checkReplace ("utf8 overlong 3-byte", Encoding.Utf8, [0xE0, 0x80, 0xAF], r ^ r ^ r);
+      checkReplace ("utf8 overlong 4-byte", Encoding.Utf8, [0xF0, 0x80, 0x80, 0xAF], r ^ r ^ r ^ r);
+      checkReplace ("utf8 surrogate", Encoding.Utf8, [0xED, 0xA0, 0x80], r ^ r ^ r);
+      checkReplace ("utf8 above 0x10FFFF", Encoding.Utf8, [0xF4, 0x90, 0x80, 0x80], r ^ r ^ r ^ r);
+      checkReplace ("utf8 truncated then ASCII", Encoding.Utf8, [0xE2, 0x82, 0x41], r ^ "A");
+      checkReplace ("utf8 truncated at EOF", Encoding.Utf8, [0x41, 0xF0, 0x9F, 0x98], "A" ^ r);
+      checkReplace ("utf8 Unicode Table 3-11", Encoding.Utf8,
+                    [0xE1, 0x80, 0xE2, 0xF0, 0x91, 0x92, 0xF1, 0xBF, 0x41],
+                    r ^ r ^ r ^ r ^ "A");
+      (* UTF-16BE / UTF-16LE / UTF-16 surrogate & odd-byte replacement *)
+      checkReplace ("utf16be lone high + ASCII", Encoding.Utf16BE,
+                    [0xD8, 0x00, 0x00, 0x41], r ^ "A");
+      checkReplace ("utf16be lone high at EOF", Encoding.Utf16BE,
+                    [0x00, 0x41, 0xD8, 0x00], "A" ^ r);
+      checkReplace ("utf16be double high + valid low", Encoding.Utf16BE,
+                    [0xD8, 0x00, 0xD8, 0x3D, 0xDE, 0x00], r ^ "\240\159\152\128");
+      checkReplace ("utf16be lone low", Encoding.Utf16BE,
+                    [0x00, 0x41, 0xDC, 0x00, 0x00, 0x42], "A" ^ r ^ "B");
+      checkReplace ("utf16be reversed surrogate pair", Encoding.Utf16BE,
+                    [0xDC, 0x00, 0xD8, 0x00], r ^ r);
+      checkReplace ("utf16be trailing odd byte", Encoding.Utf16BE,
+                    [0x00, 0x41, 0x00], "A" ^ r);
+      checkReplace ("utf16be lone high + odd byte", Encoding.Utf16BE,
+                    [0xD8, 0x00, 0x00], r ^ r);
+      checkReplace ("utf16le lone low + valid pair", Encoding.Utf16LE,
+                    [0x00, 0xDC, 0x3D, 0xD8, 0x00, 0xDE], r ^ "\240\159\152\128");
+      checkReplace ("utf16le lone high + ASCII", Encoding.Utf16LE,
+                    [0x00, 0xD8, 0x41, 0x00], r ^ "A");
+      checkReplace ("utf16 auto-BOM single byte", Encoding.Utf16, [0xFE], r);
+      (* UTF-32 *)
+      checkReplace ("utf32be surrogate + valid", Encoding.Utf32BE,
+                    [0x00, 0x00, 0xD8, 0x00, 0x00, 0x00, 0x00, 0x41], r ^ "A");
+      checkReplace ("utf32be > 0x10FFFF", Encoding.Utf32BE,
+                    [0x00, 0x11, 0x00, 0x00], r);
+      checkReplace ("utf32le truncated", Encoding.Utf32LE,
+                    [0x41, 0x00, 0x00, 0x00, 0x42, 0x00], "A" ^ r);
+      (* Single-byte Ascii and Windows-1252 *)
+      checkReplace ("ascii non-ascii bytes", Encoding.Ascii,
+                    [0x41, 0x80, 0xFF, 0x42], "A" ^ r ^ r ^ "B");
+      checkReplace ("cp1252 undefined bytes", Encoding.Windows1252,
+                    [0x41, 0x81, 0x8D, 0x8F, 0x90, 0x9D, 0x42],
+                    "A" ^ r ^ r ^ r ^ r ^ r ^ "B")
+    end
+
   val tests =
     Test.describe "encoding/suite"
       [Test.it "iana-names" ianaNames,
@@ -128,6 +251,8 @@ struct
        Test.it "utf8" utf8Cases,
        Test.it "utf16-and-utf32" utf16And32,
        Test.it "single-byte" singleByteEncodings,
+       Test.it "mac-roman" macRomanCases,
+       Test.it "replace-modes" replaceModes,
        Test.it "one-byte-streaming" oneByteStreaming]
 end
 

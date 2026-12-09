@@ -60,7 +60,6 @@ struct
   fun mkInt iv = XdmAtomic.mkAtomic (XdmAtomic.Integer, XdmAtomic.AInteger iv)
   fun mkIntFromInt n = mkInt (IntInf.fromInt n)
   fun mkDec d = XdmAtomic.mkAtomic (XdmAtomic.Decimal, XdmAtomic.ADecimal d)
-  fun mkFlt f = XdmAtomic.mkAtomic (XdmAtomic.Float, XdmAtomic.AFloat f)
   fun mkDbl r = XdmAtomic.mkAtomic (XdmAtomic.Double, XdmAtomic.ADouble r)
   fun mkBool b = XdmAtomic.mkAtomic (XdmAtomic.Boolean, XdmAtomic.ABool b)
   fun mkStr s = XdmAtomic.mkAtomic (XdmAtomic.String, XdmAtomic.AString s)
@@ -86,59 +85,15 @@ struct
     | XdmAtomic.AFloat f => Real32.isNan f
     | _ => false
 
-  fun parseBoolOpt (s : string) : bool =
-    case String.map Char.toLower s of
-      "yes" => true | "true" => true | "1" => true
-    | "no" => false | "false" => false | "0" => false
-    | _ => fail ("SEPM0016", "Invalid boolean serialization option '" ^ s ^ "'", NONE)
-
-  fun parseMethodOpt (s : string) : XdmSerialize.method =
-    case String.map Char.toLower s of
-      "xml" => XdmSerialize.Xml
-    | "xhtml" => XdmSerialize.Xhtml
-    | "html" => XdmSerialize.Html
-    | "text" => XdmSerialize.Text
-    | "json" => XdmSerialize.Json
-    | "adaptive" => XdmSerialize.Adaptive
-    | _ => fail ("SEPM0016", "Unknown serialization method '" ^ s ^ "'", NONE)
-
   fun extractSerializationParams (prolog : prolog_decl list) : XdmSerialize.params =
     let
-      val pubRef = ref (NONE : string option)
-      val sysRef = ref (NONE : string option)
-      fun applyOpt (DeclOption {name, value}, p) =
-            if #uri name <> SOME outputNs then p
-            else
-              (case #localName name of
-                 "method" => XdmSerialize.withMethod (parseMethodOpt value) p
-               | "version" => XdmSerialize.withVersion value p
-               | "html-version" => XdmSerialize.withHtmlVersion value p
-               | "encoding" =>
-                   (case Encoding.fromName value of
-                      SOME enc => XdmSerialize.withEncoding enc p
-                    | NONE => fail ("SESU0007", "Unsupported serialization encoding '" ^ value ^ "'", NONE))
-               | "indent" => XdmSerialize.withIndent (parseBoolOpt value) p
-               | "omit-xml-declaration" => XdmSerialize.withOmitXmlDecl (parseBoolOpt value) p
-               | "standalone" =>
-                   (case String.map Char.toLower value of
-                      "omit" => XdmSerialize.withStandalone NONE p
-                    | _ => XdmSerialize.withStandalone (SOME (parseBoolOpt value)) p)
-               | "doctype-public" => (pubRef := SOME value; p)
-               | "doctype-system" => (sysRef := SOME value; p)
-               | "item-separator" => XdmSerialize.withItemSeparator (SOME value) p
-               | "allow-duplicate-names" => XdmSerialize.withAllowDuplicateNames (parseBoolOpt value) p
-               | "normalization-form" => XdmSerialize.withNormalizationForm (SOME value) p
-               | "byte-order-mark" => XdmSerialize.withByteOrderMark (parseBoolOpt value) p
-               | "undeclare-prefixes" => XdmSerialize.withUndeclarePrefixes (parseBoolOpt value) p
-               | "include-content-type" => XdmSerialize.withIncludeContentType (parseBoolOpt value) p
-               | "json-node-output-method" => XdmSerialize.withJsonNodeOutputMethod (parseMethodOpt value) p
-               | _ => p)
-        | applyOpt (_, p) = p
-      val p1 = List.foldl applyOpt XdmSerialize.default prolog
+      val pairs =
+        List.mapPartial (fn DeclOption {name, value} =>
+            if #uri name = SOME outputNs then SOME (#localName name, value) else NONE
+          | _ => NONE) prolog
     in
-      case (!pubRef, !sysRef) of
-        (NONE, NONE) => p1
-      | (pu, sy) => XdmSerialize.withDoctype (SOME {publicId = pu, systemId = sy}) p1
+      XdmSerialize.fromPairs pairs
+      handle XdmSerialize.SerializationError {code, message} => fail (code, message, NONE)
     end
 
   fun extractSettings (cfg : config, prolog : prolog_decl list, modNsOpt : (string * string) option) : prolog_settings =
@@ -386,180 +341,22 @@ struct
       finalizeModule (cfg, m)
     end
 
-  (* ---- Arithmetic & Casting (XPath/XQuery 3.1 exact promotion rules) ---- *)
+  (* ---- Arithmetic & Casting (delegated to shared XPathEval core) ---- *)
 
-  fun promoteNumericPair (a : XdmAtomic.atomic, b : XdmAtomic.atomic) : XdmAtomic.atomic * XdmAtomic.atomic =
-    let
-      fun normUntyped x =
-        case #value x of
-          XdmAtomic.AUntyped _ => XdmAtomic.castBuiltin (x, XdmAtomic.Double)
-        | _ => x
-      val x = normUntyped a
-      val y = normUntyped b
-      fun rank v =
-        case #value v of
-          XdmAtomic.AInteger _ => 0
-        | XdmAtomic.ADecimal _ => 1
-        | XdmAtomic.AFloat _ => 2
-        | XdmAtomic.ADouble _ => 3
-        | _ => ~1
-      val rx = rank x
-      val ry = rank y
-      fun toRank (v, r) =
-        case r of
-          0 => v
-        | 1 => XdmAtomic.castBuiltin (v, XdmAtomic.Decimal)
-        | 2 => XdmAtomic.castBuiltin (v, XdmAtomic.Float)
-        | _ => XdmAtomic.castBuiltin (v, XdmAtomic.Double)
-    in
-      if rx < 0 orelse ry < 0 then (x, y)
-      else
-        let val target = Int.max (rx, ry)
-        in (toRank (x, target), toRank (y, target)) end
-    end
+  fun arithOpName (oper : bin_op) : string =
+    case oper of
+      OpAdd => "+"
+    | OpSub => "-"
+    | OpMul => "*"
+    | OpDiv => "div"
+    | OpIDiv => "idiv"
+    | OpMod => "mod"
+    | _ => fail ("XPTY0004", "Unsupported binary arithmetic operator", NONE)
 
-  fun evalArith (oper : bin_op, s1 : Xdm.seq, s2 : Xdm.seq) : Xdm.seq =
-    let
-      val a1 = XPathEval.atomize s1
-      val a2 = XPathEval.atomize s2
-    in
-      case (a1, a2) of
-        ([], _) => Xdm.empty
-      | (_, []) => Xdm.empty
-      | ([x0], [y0]) =>
-          let val (x, y) = promoteNumericPair (x0, y0)
-          in
-            case (#value x, #value y) of
-              (XdmAtomic.AInteger i1, XdmAtomic.AInteger i2) =>
-                (case oper of
-                   OpAdd => seqInt (IntInf.+ (i1, i2))
-                 | OpSub => seqInt (IntInf.- (i1, i2))
-                 | OpMul => seqInt (IntInf.* (i1, i2))
-                 | OpDiv =>
-                     if i2 = IntInf.fromInt 0 then fail ("FOAR0001", "Integer division by zero", NONE)
-                     else seqAtomic (mkDec (XdmDecimal.divWithPrecision 18 (XdmDecimal.fromIntInf i1, XdmDecimal.fromIntInf i2)))
-                 | OpIDiv =>
-                     if i2 = IntInf.fromInt 0 then fail ("FOAR0001", "Integer idiv by zero", NONE)
-                     else seqInt (IntInf.quot (i1, i2))
-                 | OpMod =>
-                     if i2 = IntInf.fromInt 0 then fail ("FOAR0001", "Integer mod by zero", NONE)
-                     else seqInt (IntInf.rem (i1, i2))
-                 | _ => fail ("XPTY0004", "Unsupported integer operator", NONE))
-            | (XdmAtomic.ADecimal d1, XdmAtomic.ADecimal d2) =>
-                (case oper of
-                   OpAdd => seqAtomic (mkDec (XdmDecimal.add (d1, d2)))
-                 | OpSub => seqAtomic (mkDec (XdmDecimal.sub (d1, d2)))
-                 | OpMul => seqAtomic (mkDec (XdmDecimal.mul (d1, d2)))
-                 | OpDiv =>
-                     (seqAtomic (mkDec (XdmDecimal.divWithPrecision 18 (d1, d2)))
-                      handle XdmDecimal.DivideByZero => fail ("FOAR0001", "Decimal division by zero", NONE))
-                 | OpIDiv =>
-                     (seqInt (XdmDecimal.idiv (d1, d2))
-                      handle XdmDecimal.DivideByZero => fail ("FOAR0001", "Decimal idiv by zero", NONE))
-                 | OpMod =>
-                     (seqAtomic (mkDec (XdmDecimal.rem (d1, d2)))
-                      handle XdmDecimal.DivideByZero => fail ("FOAR0001", "Decimal mod by zero", NONE))
-                 | _ => fail ("XPTY0004", "Unsupported decimal operator", NONE))
-            | (XdmAtomic.AFloat f1, XdmAtomic.AFloat f2) =>
-                (case oper of
-                   OpAdd => seqAtomic (mkFlt (Real32.+ (f1, f2)))
-                 | OpSub => seqAtomic (mkFlt (Real32.- (f1, f2)))
-                 | OpMul => seqAtomic (mkFlt (Real32.* (f1, f2)))
-                 | OpDiv => seqAtomic (mkFlt (Real32./ (f1, f2)))
-                 | OpIDiv =>
-                     let val q = Real32./ (f1, f2)
-                     in
-                       if Real32.== (f2, Real32.fromInt 0) then fail ("FOAR0001", "Float idiv by zero", NONE)
-                       else if Real32.isNan q orelse not (Real32.isFinite q) then fail ("FOAR0002", "Invalid float idiv result", NONE)
-                       else seqInt (Real.toLargeInt IEEEReal.TO_ZERO (Real32.toLarge q))
-                     end
-                 | OpMod =>
-                     let val q = Real32./ (f1, f2)
-                         val t = Real32.fromLarge IEEEReal.TO_NEAREST (Real.realTrunc (Real32.toLarge q))
-                     in seqAtomic (mkFlt (Real32.- (f1, Real32.* (f2, t)))) end
-                 | _ => fail ("XPTY0004", "Unsupported float operator", NONE))
-            | (XdmAtomic.ADouble r1, XdmAtomic.ADouble r2) =>
-                (case oper of
-                   OpAdd => seqDbl (r1 + r2)
-                 | OpSub => seqDbl (r1 - r2)
-                 | OpMul => seqDbl (r1 * r2)
-                 | OpDiv => seqDbl (r1 / r2)
-                 | OpIDiv =>
-                     let val q = r1 / r2
-                     in
-                       if Real.== (r2, 0.0) then fail ("FOAR0001", "Double idiv by zero", NONE)
-                       else if Real.isNan q orelse not (Real.isFinite q) then fail ("FOAR0002", "Invalid double idiv result", NONE)
-                       else seqInt (Real.toLargeInt IEEEReal.TO_ZERO q)
-                     end
-                 | OpMod =>
-                     let val t = Real.realTrunc (r1 / r2)
-                     in seqDbl (r1 - r2 * t) end
-                 | _ => fail ("XPTY0004", "Unsupported double operator", NONE))
-            | (XdmAtomic.ADate dt, XdmAtomic.ADuration dur) =>
-                (case oper of
-                   OpAdd => seqAtomic (XdmAtomic.mkAtomic (XdmAtomic.Date, XdmAtomic.ADate (XdmAtomic.addDurationToDateTime (dt, dur))))
-                 | OpSub => seqAtomic (XdmAtomic.mkAtomic (XdmAtomic.Date, XdmAtomic.ADate (XdmAtomic.addDurationToDateTime (dt, XdmAtomic.negDuration dur))))
-                 | _ => fail ("XPTY0004", "Unsupported date/duration arithmetic", NONE))
-            | (XdmAtomic.ADateTime dt, XdmAtomic.ADuration dur) =>
-                (case oper of
-                   OpAdd => seqAtomic (XdmAtomic.mkAtomic (XdmAtomic.DateTime, XdmAtomic.ADateTime (XdmAtomic.addDurationToDateTime (dt, dur))))
-                 | OpSub => seqAtomic (XdmAtomic.mkAtomic (XdmAtomic.DateTime, XdmAtomic.ADateTime (XdmAtomic.addDurationToDateTime (dt, XdmAtomic.negDuration dur))))
-                 | _ => fail ("XPTY0004", "Unsupported dateTime/duration arithmetic", NONE))
-            | (XdmAtomic.ATime dt, XdmAtomic.ADuration dur) =>
-                (case oper of
-                   OpAdd => seqAtomic (XdmAtomic.mkAtomic (XdmAtomic.Time, XdmAtomic.ATime (XdmAtomic.addDurationToDateTime (dt, dur))))
-                 | OpSub => seqAtomic (XdmAtomic.mkAtomic (XdmAtomic.Time, XdmAtomic.ATime (XdmAtomic.addDurationToDateTime (dt, XdmAtomic.negDuration dur))))
-                 | _ => fail ("XPTY0004", "Unsupported time/duration arithmetic", NONE))
-            | (XdmAtomic.ADate d1, XdmAtomic.ADate d2) =>
-                if oper = OpSub then
-                  seqAtomic (XdmAtomic.mkAtomic (XdmAtomic.DayTimeDuration, XdmAtomic.ADuration (XdmAtomic.subDateTimes (d1, d2, SOME 0))))
-                else fail ("XPTY0004", "Only subtraction is valid on xs:date", NONE)
-            | (XdmAtomic.ADateTime d1, XdmAtomic.ADateTime d2) =>
-                if oper = OpSub then
-                  seqAtomic (XdmAtomic.mkAtomic (XdmAtomic.DayTimeDuration, XdmAtomic.ADuration (XdmAtomic.subDateTimes (d1, d2, SOME 0))))
-                else fail ("XPTY0004", "Only subtraction is valid on xs:dateTime", NONE)
-            | (XdmAtomic.ADuration du1, XdmAtomic.ADuration du2) =>
-                (case oper of
-                   OpAdd => seqAtomic (XdmAtomic.mkAtomic (#builtin x0, XdmAtomic.ADuration (XdmAtomic.addDurations (du1, du2))))
-                 | OpSub => seqAtomic (XdmAtomic.mkAtomic (#builtin x0, XdmAtomic.ADuration (XdmAtomic.subDurations (du1, du2))))
-                 | _ => fail ("XPTY0004", "Unsupported duration arithmetic", NONE))
-            | (XdmAtomic.ADuration dur, _) =>
-                if isNumericAtomic y0 then
-                  let val d = case #value (XdmAtomic.castBuiltin (y0, XdmAtomic.Double)) of XdmAtomic.ADouble r => r | _ => 1.0
-                  in
-                    case oper of
-                      OpMul => seqAtomic (XdmAtomic.mkAtomic (#builtin x0, XdmAtomic.ADuration (XdmAtomic.mulDuration (dur, d))))
-                    | OpDiv => seqAtomic (XdmAtomic.mkAtomic (#builtin x0, XdmAtomic.ADuration (XdmAtomic.divDuration (dur, d))))
-                    | _ => fail ("XPTY0004", "Unsupported duration/number arithmetic", NONE)
-                  end
-                else fail ("XPTY0004", "Incompatible arithmetic operands", NONE)
-            | _ => fail ("XPTY0004", "Incompatible types for arithmetic operator", NONE)
-          end
-      | _ => fail ("XPTY0004", "Arithmetic operands must be singletons", NONE)
-    end
-
-  fun evalUnary (oper : unary_op, s : Xdm.seq) : Xdm.seq =
-    case XPathEval.atomize s of
-      [] => Xdm.empty
-    | [a0] =>
-        let
-          val a =
-            case #value a0 of
-              XdmAtomic.AUntyped _ => XdmAtomic.castBuiltin (a0, XdmAtomic.Double)
-            | _ => a0
-        in
-          case (oper, #value a) of
-            (UPlus, XdmAtomic.AInteger i) => seqInt i
-          | (UPlus, XdmAtomic.ADecimal d) => seqAtomic (mkDec d)
-          | (UPlus, XdmAtomic.AFloat f) => seqAtomic (mkFlt f)
-          | (UPlus, XdmAtomic.ADouble r) => seqDbl r
-          | (UMinus, XdmAtomic.AInteger i) => seqInt (IntInf.~ i)
-          | (UMinus, XdmAtomic.ADecimal d) => seqAtomic (mkDec (XdmDecimal.neg d))
-          | (UMinus, XdmAtomic.AFloat f) => seqAtomic (mkFlt (Real32.~ f))
-          | (UMinus, XdmAtomic.ADouble r) => seqDbl (~ r)
-          | _ => fail ("XPTY0004", "Unary +/- requires a numeric operand", NONE)
-        end
-    | _ => fail ("XPTY0004", "Unary +/- operand must be singleton", NONE)
+  fun unaryOpName (oper : unary_op) : string =
+    case oper of
+      UPlus => "+"
+    | UMinus => "-"
 
   fun castAtomicToType (schemaOpt : Xsd.schema option, targetName : XmlName.qname, a : XdmAtomic.atomic) : XdmAtomic.atomic =
     if #uri targetName = SOME xsNs then
@@ -816,12 +613,7 @@ struct
 
       and parseDynQName (defaultUri : string option, s0 : string, nsList : (string * string) list) : XmlName.qname =
         let
-          val n = size s0
-          fun lo i = if i < n andalso Char.isSpace (String.sub (s0, i)) then lo (i + 1) else i
-          fun hi i = if i > 0 andalso Char.isSpace (String.sub (s0, i - 1)) then hi (i - 1) else i
-          val a = lo 0
-          val b = hi n
-          val s = if a >= b then "" else String.substring (s0, a, b - a)
+          val s = Ascii.trim s0
         in
           if String.isPrefix "Q{" s then
             let
@@ -1493,20 +1285,9 @@ struct
                         end
                     | cmpKeys _ = EQUAL
 
-                  (* Stable merge sort *)
-                  fun merge ([], ys) = ys
-                    | merge (xs, []) = xs
-                    | merge (x :: xs, y :: ys) =
-                        if cmpKeys (#2 x, #2 y) <> GREATER then x :: merge (xs, y :: ys)
-                        else y :: merge (x :: xs, ys)
-                  fun msort [] = []
-                    | msort [x] = [x]
-                    | msort xs =
-                        let
-                          val h = List.length xs div 2
-                        in merge (msort (List.take (xs, h)), msort (List.drop (xs, h))) end
+                  val sorted = ListSort.sort (fn (x, y) => cmpKeys (#2 x, #2 y)) keyed
                 in
-                  List.map #1 (msort keyed)
+                  List.map #1 sorted
                 end
 
             | CountClause v =>
@@ -1719,7 +1500,7 @@ struct
                     CompNameStatic q => #localName q
                   | CompNameExpr e => atomString e
                 val () =
-                  if not (XmlName.isNCName tStr) orelse String.map Char.toLower tStr = "xml" then
+                  if not (XmlName.isNCName tStr) orelse Ascii.eqIgnoreCase (tStr, "xml") then
                     fail ("XQDY0064", "Invalid processing instruction target '" ^ tStr ^ "'", NONE)
                   else ()
                 val raw = case content of NONE => "" | SOME e => atomString e
@@ -1728,9 +1509,7 @@ struct
                     fail ("XQDY0026", "Processing instruction content cannot contain '?>'", NONE)
                   else ()
                 (* Strip leading whitespace per XQuery 3.1 section 3.9.3.5 *)
-                val n = size raw
-                fun skipLead i = if i < n andalso Char.isSpace (String.sub (raw, i)) then skipLead (i + 1) else i
-                val data = String.extract (raw, skipLead 0, NONE)
+                val data = Ascii.trimLeft raw
               in
                 Xdm.singleton (Xdm.Node (Xdm.makePI {target = tStr, data = data}))
               end
@@ -1912,7 +1691,7 @@ struct
                   Xdm.ElementNode => (addPrim (XQueryUpdate.PRename {target = t, newName = nm}); Xdm.empty)
                 | Xdm.AttributeNode => (addPrim (XQueryUpdate.PRename {target = t, newName = nm}); Xdm.empty)
                 | Xdm.PINode =>
-                    if #uri nm <> NONE orelse String.map Char.toLower (#localName nm) = "xml" then
+                    if #uri nm <> NONE orelse Ascii.eqIgnoreCase (#localName nm, "xml") then
                       fail ("XQDY0064", "Invalid processing-instruction rename target", NONE)
                     else (addPrim (XQueryUpdate.PRename {target = t, newName = nm}); Xdm.empty)
                 | _ => fail ("XUTY0012", "Rename target must be an element, attribute, or PI node", NONE)
@@ -2138,11 +1917,11 @@ struct
                            in gen hi [] end
                      | _ => Xdm.empty
                    end
-               | OpUnion => evalNodeSet (OpUnion, ev a, ev b)
-               | OpIntersect => evalNodeSet (OpIntersect, ev a, ev b)
-               | OpExcept => evalNodeSet (OpExcept, ev a, ev b)
-               | _ => evalArith (oper, ev a, ev b))
-          | EUnary (oper, a) => evalUnary (oper, ev a)
+               | OpUnion => (XPathEval.combineNodes ("union", ev a, ev b) handle ex => raise fromXPathError ex)
+               | OpIntersect => (XPathEval.combineNodes ("intersect", ev a, ev b) handle ex => raise fromXPathError ex)
+               | OpExcept => (XPathEval.combineNodes ("except", ev a, ev b) handle ex => raise fromXPathError ex)
+               | _ => (XPathEval.evalArith dc (arithOpName oper, ev a, ev b) handle ex => raise fromXPathError ex))
+          | EUnary (oper, a) => (XPathEval.evalUnary (unaryOpName oper, ev a) handle ex => raise fromXPathError ex)
           | ESimpleMap (a, b) =>
               let
                 val items = Xdm.toList (ev a)
@@ -2429,25 +2208,6 @@ struct
                      | OpNodeAfter => Xdm.compareOrder (n1, n2) = GREATER
                      | _ => false)
         | _ => fail ("XPTY0004", "Node comparison requires singleton node operands", NONE)
-
-      and evalNodeSet (oper, s1, s2) =
-        let
-          fun reqNodes s =
-            List.map (fn Xdm.Node n => n
-                       | _ => fail ("XPTY0004", "Set operator requires sequences of nodes", NONE)) (Xdm.toList s)
-          val n1 = reqNodes s1
-          val n2 = reqNodes s2
-          val out =
-            case oper of
-              OpUnion => XPathEval.sortDocumentOrder (n1 @ n2)
-            | OpIntersect =>
-                XPathEval.sortDocumentOrder (List.filter (fn a => List.exists (fn b => Xdm.sameNode (a, b)) n2) n1)
-            | OpExcept =>
-                XPathEval.sortDocumentOrder (List.filter (fn a => not (List.exists (fn b => Xdm.sameNode (a, b)) n2)) n1)
-            | _ => []
-        in
-          Xdm.fromList (List.map Xdm.Node out)
-        end
 
       (* Register all publicly visible user functions on dc so F&O 3.1 HOFs can call them *)
       val dcWithFuncs =

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 17 of 17 entries documented |
+| Documentation | 21 of 21 entries documented |
 | Tests | not listed |
 | Source | [lib/math/linalg\_sig.sml](../../../../lib/math/linalg_sig.sml) |
 
@@ -21,8 +21,9 @@ structure LinAlg :> LIN_ALG
 | --- | --- | --- |
 | [`LinAlg`](../str/LinAlg.md) |  | [lib/math/linalg.sml](../../../../lib/math/linalg.sml) |
 
-Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR
-least squares, 2x2 SVD, and symmetric 3x3 eigensolver.
+Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR,
+2x2 SVD, general symmetric Jacobi eigensolver, PSD factor, and Thomas
+tridiagonal solver.
 
 ## Interface
 
@@ -55,7 +56,11 @@ sig
     <a href="#fld-svd2x2.s2">s2</a> : real,
     <a href="#fld-svd2x2.vt">vt</a> : real * real * real * real
   }
-  val <a href="#val-symeigen3x3">symEigen3x3</a> : mat -&gt; {<a href="#fld-symeigen3x3.values">values</a> : real vector, <a href="#fld-symeigen3x3.vectors">vectors</a> : mat}
+  val <a href="#val-choleskyfactor">choleskyFactor</a> : mat -&gt; mat
+  val <a href="#val-qrfactor">qrFactor</a> : mat -&gt; {<a href="#fld-qrfactor.q">q</a> : mat, <a href="#fld-qrfactor.r">r</a> : mat}
+  val <a href="#val-psdlowerfactor">psdLowerFactor</a> : mat -&gt; mat
+  val <a href="#val-solvetridiagonal">solveTridiagonal</a> : {<a href="#fld-solvetridiagonal.lower">lower</a> : real vector, <a href="#fld-solvetridiagonal.diag">diag</a> : real vector, <a href="#fld-solvetridiagonal.upper">upper</a> : real vector, <a href="#fld-solvetridiagonal.rhs">rhs</a> : real vector} -&gt; real vector
+  val <a href="#val-symeigen">symEigen</a> : mat -&gt; {<a href="#fld-symeigen.values">values</a> : real vector, <a href="#fld-symeigen.vectors">vectors</a> : mat}
 end
 </pre>
 
@@ -245,24 +250,88 @@ val svd2x2 : (real * real * real * real) -> {
 | <a name="fld-svd2x2.s2"></a>`s2` | `real` |  |
 | <a name="fld-svd2x2.vt"></a>`vt` | `real * real * real * real` |  |
 
-### <a name="val-symeigen3x3"></a>`symEigen3x3`
+### <a name="val-choleskyfactor"></a>`choleskyFactor`
 
 ```sml
-val symEigen3x3 : mat -> {values : real vector, vectors : mat}
+val choleskyFactor : mat -> mat
 ```
 
-`symEigen3x3 m` computes the eigenvalues and orthonormal column eigenvectors of a real symmetric 3x3 matrix `m`.
+`choleskyFactor a` computes lower-triangular `L` with `a = L * L^T` for symmetric positive-definite `a`.
 
-Eigenvalues are sorted in ascending order using cyclic Jacobi rotations.
+**Raises** [`DimensionMismatch`](#exn-dimensionmismatch) if `a` is not square.
 
-**Raises** [`DimensionMismatch`](#exn-dimensionmismatch) if `m` is not 3x3.
+**Raises** [`SingularMatrix`](#exn-singularmatrix) if `a` is not symmetric, contains non-finite entries, or is not positive definite.
+
+### <a name="val-qrfactor"></a>`qrFactor`
+
+```sml
+val qrFactor : mat -> {q : mat, r : mat}
+```
+
+`qrFactor a` computes thin Householder QR factorization `a = q * r` (`rows a >= cols a`).
+
+Returns `q` (`rows a`\-by-`cols a` with orthonormal columns) and upper-triangular `r` (`cols a`\-by-`cols a`).
+
+**Raises** [`DimensionMismatch`](#exn-dimensionmismatch) if `rows a < cols a`.
+
+**Raises** [`SingularMatrix`](#exn-singularmatrix) if `a` contains non-finite entries.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-qrfactor.q"></a>`q` | `mat` |  |
+| <a name="fld-qrfactor.r"></a>`r` | `mat` |  |
+
+### <a name="val-psdlowerfactor"></a>`psdLowerFactor`
+
+```sml
+val psdLowerFactor : mat -> mat
+```
+
+`psdLowerFactor a` computes lower-triangular `L` with `L * L^T = a` for symmetric positive-semidefinite `a` (Cholesky with spectral-QR fallback).
+
+**Raises** [`DimensionMismatch`](#exn-dimensionmismatch) if `a` is not square.
+
+**Raises** [`SingularMatrix`](#exn-singularmatrix) if `a` is not symmetric or contains non-finite entries.
+
+### <a name="val-solvetridiagonal"></a>`solveTridiagonal`
+
+```sml
+val solveTridiagonal : {lower : real vector, diag : real vector, upper : real vector, rhs : real vector} -> real vector
+```
+
+`solveTridiagonal {lower, diag, upper, rhs}` solves a tridiagonal linear system in O(n) via the Thomas algorithm.
+
+Solves `lower[i - 1] * x[i - 1] + diag[i] * x[i] + upper[i] * x[i + 1] = rhs[i]` where `lower` and `upper` have length `max (0, n - 1)`.
+
+**Raises** [`DimensionMismatch`](#exn-dimensionmismatch) if vector lengths are inconsistent.
+
+**Raises** [`SingularMatrix`](#exn-singularmatrix) if a pivot is zero or an entry is non-finite.
+
+**Example** `Real.abs (Vector.sub (solveTridiagonal {lower = Vector.fromList [~1.0], diag = Vector.fromList [2.0, 2.0], upper = Vector.fromList [~1.0], rhs = Vector.fromList [1.0, 1.0]}, 0) - 1.0) < 1.0e~12`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-solvetridiagonal.lower"></a>`lower` | `real vector` |  |
+| <a name="fld-solvetridiagonal.diag"></a>`diag` | `real vector` |  |
+| <a name="fld-solvetridiagonal.upper"></a>`upper` | `real vector` |  |
+| <a name="fld-solvetridiagonal.rhs"></a>`rhs` | `real vector` |  |
+
+### <a name="val-symeigen"></a>`symEigen`
+
+```sml
+val symEigen : mat -> {values : real vector, vectors : mat}
+```
+
+`symEigen m` computes ascending eigenvalues and orthonormal column eigenvectors of any real symmetric `n`\-by-`n` matrix `m`.
+
+**Raises** [`DimensionMismatch`](#exn-dimensionmismatch) if `m` is not square.
 
 **Raises** [`SingularMatrix`](#exn-singularmatrix) if `m` is not symmetric or contains non-finite entries.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-symeigen3x3.values"></a>`values` | `real vector` |  |
-| <a name="fld-symeigen3x3.vectors"></a>`vectors` | `mat` |  |
+| <a name="fld-symeigen.values"></a>`values` | `real vector` |  |
+| <a name="fld-symeigen.vectors"></a>`vectors` | `mat` |  |
 
 ---
 

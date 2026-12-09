@@ -1,6 +1,6 @@
 # Index: H
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [f](f.md) **h** [i](i.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [f](f.md) **h** [i](i.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `hsl` (type): [COLOR](../sig/COLOR.md#type-hsl)
 - `hwb` (type): [COLOR](../sig/COLOR.md#type-hwb)

@@ -1,9 +1,10 @@
 # Index: B
 
-[Overview](../README.md) &middot; [a](a.md) **b** [c](c.md) [f](f.md) [h](h.md) [i](i.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) **b** [c](c.md) [d](d.md) [f](f.md) [h](h.md) [i](i.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `bestTextColor` (val): [COLOR](../sig/COLOR.md#val-besttextcolor)
 - `black` (val): [COLOR](../sig/COLOR.md#val-black)
+- `bradfordMatrix` (val): [COLOR_SPACE](../sig/COLOR_SPACE.md#val-bradfordmatrix)
 
 ---
 

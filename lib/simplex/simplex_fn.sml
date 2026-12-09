@@ -883,13 +883,12 @@ struct
   (* Deduplicate a variable list preserving first-occurrence order. *)
   fun dedupVars (vs : var list) : var list =
     let
-      fun seen (v, xs) = List.exists (fn u => u = v) xs
-      fun go ([], acc) = List.rev acc
-        | go (v :: rest, acc) =
-            if seen (v, acc) then go (rest, acc)
-            else go (rest, v :: acc)
+      fun go ([], _, acc) = List.rev acc
+        | go (v :: rest, seen, acc) =
+            if IntSet.member (seen, v) then go (rest, seen, acc)
+            else go (rest, IntSet.add (seen, v), v :: acc)
     in
-      go (vs, [])
+      go (vs, IntSet.empty, [])
     end
 
   (* Branch-and-bound mixed-integer minimization. *)
@@ -1140,18 +1139,7 @@ struct
                   end
             end
 
-      fun sortByVar [] = []
-        | sortByVar (p :: rest) =
-            let
-              fun ins (x, []) = [x]
-                | ins (x, y :: ys) =
-                    if Int.<= (#1 x, #1 y) then x :: y :: ys
-                    else y :: ins (x, ys)
-            in
-              ins (p, sortByVar rest)
-            end
-
-      val pivots = sortByVar (elim (eqs, []))
+      val pivots = ListSort.sort (fn ((v1, _), (v2, _)) => Int.compare (v1, v2)) (elim (eqs, []))
     in
       List.map
         (fn (pv, (rhsTerms, rhsC)) =>

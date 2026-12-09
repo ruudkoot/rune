@@ -478,248 +478,45 @@ struct
   fun vecSumSq (v : real vector) : real =
     Vector.foldl (fn (x : real, acc : real) => acc + x * x) 0.0 v
 
-  fun vecNormInf (v : real vector) : real =
-    Vector.foldl (fn (x : real, acc : real) => Real.max (acc, Real.abs x)) 0.0 v
-
-  fun vecAdd (a : real vector, b : real vector) : real vector =
-    Vector.tabulate (Vector.length a, fn i => Vector.sub (a, i) + Vector.sub (b, i))
-
-  fun perturbVec (u : real vector, j : int, delta : real) : real vector =
-    Vector.tabulate (Vector.length u, fn i =>
-      if i = j then Vector.sub (u, i) + delta else Vector.sub (u, i))
-
   fun levenbergMarquardt (
-    dim : int,
-    nRes : int,
+    _ : int,
+    _ : int,
     residuals : real vector -> real vector,
     uInit : real vector,
     maxIter : int
   ) : real vector * real =
     let
-      val r0 = residuals uInit
-      val sse0 = vecSumSq r0
-      val invN = 1.0 / Real.fromInt nRes
-      fun loop (iter : int, u : real vector, r : real vector, sse : real, lambda : real) : real vector * real =
-        if iter >= maxIter orelse not (Real.isFinite sse) orelse Math.sqrt (sse * invN) < 1.0e~12 then
-          (u, sse)
-        else
-          let
-            val jacCols = Vector.tabulate (dim, fn j =>
-              let
-                val uj = Vector.sub (u, j)
-                val h = 1.0e~6 * Real.max (1.0, Real.abs uj)
-                val rP = residuals (perturbVec (u, j, h))
-                val rM = residuals (perturbVec (u, j, ~h))
-                val inv2h = 0.5 / h
-              in
-                Vector.tabulate (nRes, fn i => (Vector.sub (rP, i) - Vector.sub (rM, i)) * inv2h)
-              end)
-            (* Normal matrix A = J^T J and negative gradient b = -J^T r *)
-            val aData = Array.array (dim * dim, 0.0)
-            val negGrad = Array.array (dim, 0.0)
-            fun fillNormal j =
-              if j >= dim then ()
-              else
-                let
-                  val colJ = Vector.sub (jacCols, j)
-                  fun dotWith (other : real vector) =
-                    let
-                      fun go (i, acc) =
-                        if i >= nRes then acc
-                        else go (i + 1, acc + Vector.sub (colJ, i) * Vector.sub (other, i))
-                    in go (0, 0.0) end
-                  val () = Array.update (negGrad, j, ~(dotWith r))
-                  fun fillRow k =
-                    if k >= dim then ()
-                    else
-                      let
-                        val v = dotWith (Vector.sub (jacCols, k))
-                      in
-                        Array.update (aData, j * dim + k, v);
-                        Array.update (aData, k * dim + j, v);
-                        fillRow (k + 1)
-                      end
-                in
-                  fillRow j;
-                  fillNormal (j + 1)
-                end
-            val () = fillNormal 0
-            val rhs = Vector.tabulate (dim, fn j => Array.sub (negGrad, j))
-          in
-            if vecNormInf rhs < 1.0e~15 then (u, sse)
-            else
-              let
-                fun tryStep (tries : int, lam : real) : (real vector * real vector * real * real) option =
-                  if tries >= 10 orelse lam > 1.0e12 then NONE
-                  else
-                    let
-                      val mat = LinAlg.tabulate (dim, dim, fn (row, col) =>
-                        let val base = Array.sub (aData, row * dim + col)
-                        in
-                          if row = col then base + lam * Real.max (1.0, base)
-                          else base
-                        end)
-                      val stepOpt : real vector option =
-                        (SOME (LinAlg.solveLu (mat, rhs)))
-                        handle LinAlg.SingularMatrix _ => NONE
-                             | LinAlg.DimensionMismatch _ => NONE
-                    in
-                      case stepOpt of
-                        NONE => tryStep (tries + 1, lam * 10.0)
-                      | SOME delta =>
-                          let
-                            val uCand = vecAdd (u, delta)
-                            val rCand = residuals uCand
-                            val sseCand = vecSumSq rCand
-                          in
-                            if Real.isFinite sseCand andalso sseCand < sse then
-                              SOME (uCand, rCand, sseCand, lam)
-                            else
-                              tryStep (tries + 1, lam * 10.0)
-                          end
-                    end
-              in
-                case tryStep (0, lambda) of
-                  NONE => (u, sse)
-                | SOME (uNew, rNew, sseNew, lamUsed) =>
-                    let
-                      val stepMag = vecNormInf (Vector.tabulate (dim, fn j =>
-                        Vector.sub (uNew, j) - Vector.sub (u, j)))
-                      val relImp = (sse - sseNew) / Real.max (1.0e~16, sse)
-                    in
-                      if stepMag < 1.0e~12 * (1.0 + vecNormInf u) andalso relImp < 1.0e~12 then
-                        (uNew, sseNew)
-                      else
-                        loop (iter + 1, uNew, rNew, sseNew, Real.max (1.0e~9, lamUsed * 0.3))
-                    end
-              end
-          end
+      val res = Optimize.levenbergMarquardt {
+        residuals = residuals,
+        initial = uInit,
+        tol = 1.0e~12,
+        maxIter = maxIter
+      }
     in
-      loop (0, uInit, r0, sse0, 1.0e~3)
+      (#params res, 2.0 * #objective res)
     end
+    handle Optimize.OptimizationError _ => (uInit, vecSumSq (residuals uInit))
 
   fun nelderMead (
-    dim : int,
+    _ : int,
     obj : real vector -> real,
     uInit : real vector,
     stepScale : real,
     maxIter : int
   ) : real vector * real =
     let
-      val nVerts = dim + 1
-      val verts : (real vector * real) array = Array.array (nVerts, (uInit, obj uInit))
-      fun initV i =
-        if i >= dim then ()
-        else
-          let
-            val ui = Vector.sub (uInit, i)
-            val h = stepScale * Real.max (0.1, Real.abs ui)
-            val v = perturbVec (uInit, i, h)
-          in
-            Array.update (verts, i + 1, (v, obj v));
-            initV (i + 1)
-          end
-      val () = initV 0
-
-      (* Insertion sort vertices ascending by objective value. *)
-      fun sortVerts () =
-        let
-          fun outer i =
-            if i >= nVerts then ()
-            else
-              let
-                val key = Array.sub (verts, i)
-                val keyF = #2 key
-                fun inner j =
-                  if j < 0 then Array.update (verts, 0, key)
-                  else
-                    let val cur = Array.sub (verts, j)
-                    in
-                      if #2 cur > keyF then
-                        (Array.update (verts, j + 1, cur); inner (j - 1))
-                      else
-                        Array.update (verts, j + 1, key)
-                    end
-              in
-                inner (i - 1);
-                outer (i + 1)
-              end
-        in
-          outer 1
-        end
-
-      fun centroid () : real vector =
-        let val invDim = 1.0 / Real.fromInt dim
-        in
-          Vector.tabulate (dim, fn j =>
-            let
-              fun sum (i, acc) =
-                if i >= dim then acc * invDim
-                else sum (i + 1, acc + Vector.sub (#1 (Array.sub (verts, i)), j))
-            in sum (0, 0.0) end)
-        end
-
-      fun linComb (a : real, va : real vector, b : real, vb : real vector) : real vector =
-        Vector.tabulate (dim, fn j => a * Vector.sub (va, j) + b * Vector.sub (vb, j))
-
-      fun loop iter =
-        let
-          val () = sortVerts ()
-          val (bestU, bestF) = Array.sub (verts, 0)
-          val (worstU, worstF) = Array.sub (verts, dim)
-          val (_, secondWorstF) = Array.sub (verts, dim - 1)
-        in
-          if iter >= maxIter orelse (worstF - bestF) < 1.0e~18 then
-            (bestU, bestF)
-          else
-            let
-              val c = centroid ()
-              val uRefl = linComb (2.0, c, ~1.0, worstU)
-              val fRefl = obj uRefl
-            in
-              if fRefl < bestF then
-                let
-                  val uExp = linComb (~1.0, c, 2.0, uRefl)
-                  val fExp = obj uExp
-                in
-                  if fExp < fRefl then Array.update (verts, dim, (uExp, fExp))
-                  else Array.update (verts, dim, (uRefl, fRefl));
-                  loop (iter + 1)
-                end
-              else if fRefl < secondWorstF then
-                (Array.update (verts, dim, (uRefl, fRefl)); loop (iter + 1))
-              else
-                let
-                  val (uContr, fContr) =
-                    if fRefl < worstF then
-                      let val uc = linComb (0.5, c, 0.5, uRefl) in (uc, obj uc) end
-                    else
-                      let val uc = linComb (0.5, c, 0.5, worstU) in (uc, obj uc) end
-                in
-                  if fContr < Real.min (fRefl, worstF) then
-                    (Array.update (verts, dim, (uContr, fContr)); loop (iter + 1))
-                  else
-                    let
-                      fun shrink i =
-                        if i >= nVerts then ()
-                        else
-                          let
-                            val ui = #1 (Array.sub (verts, i))
-                            val us = linComb (0.5, bestU, 0.5, ui)
-                          in
-                            Array.update (verts, i, (us, obj us));
-                            shrink (i + 1)
-                          end
-                    in
-                      shrink 1;
-                      loop (iter + 1)
-                    end
-                end
-            end
-        end
+      val step = Vector.map (fn ui => stepScale * Real.max (0.1, Real.abs ui)) uInit
+      val res = Optimize.nelderMead {
+        objective = obj,
+        initial = uInit,
+        step = step,
+        tol = 1.0e~18,
+        maxIter = maxIter
+      }
     in
-      loop 0
+      (#params res, #objective res)
     end
+    handle Optimize.OptimizationError _ => (uInit, obj uInit)
 
   (* ---- SVI Slice Calibration ---- *)
 
@@ -1356,18 +1153,7 @@ struct
         else Real.max (1.0e~16, Spline.eval (spline, x))
 
   fun findBracket (xs : real vector, t : real) : int =
-    let
-      fun bsearch (lo, hi) =
-        if hi - lo <= 1 then lo
-        else
-          let val mid = lo + (hi - lo) div 2
-          in
-            if t < Vector.sub (xs, mid) then bsearch (lo, mid)
-            else bsearch (mid, hi)
-          end
-    in
-      bsearch (0, Vector.length xs - 1)
-    end
+    BinarySearch.partitionPoint (fn j => Vector.sub (xs, j) <= t) (1, Vector.length xs - 1) - 1
 
   (* Linear interpolation in total variance with constant vol below T_0 and flat forward variance above T_last. *)
   fun interpTotalVarTime (expiries : real vector, evalSliceW : int -> real, t : real) : real =

@@ -1,6 +1,6 @@
 # Index: R
 
-[Overview](../README.md) &middot; [c](c.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) [o](o.md) **r** [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
+[Overview](../README.md) &middot; [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) [m](m.md) [n](n.md) [o](o.md) **r** [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
 
 - `reorderSift` (val): [BDD](../sig/BDD.md#val-reordersift)
 - `restrict` (val): [BDD](../sig/BDD.md#val-restrict)

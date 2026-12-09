@@ -94,8 +94,7 @@ struct
 
   (* ---- String & metadata helpers ---- *)
 
-  fun toLower (s : string) : string =
-    CharVector.map Char.toLower s
+  val toLower = Ascii.toLower
 
   fun containsSub (hay : string, needle : string) : bool =
     let
@@ -310,11 +309,8 @@ struct
         in ext = ".ttf" orelse ext = ".otf" orelse ext = ".ttc" orelse ext = ".otc" end
     end
 
-  fun sortStrings (xs : string list) : string list =
-    let
-      fun ins (x, []) = [x]
-        | ins (x, y :: ys) = if x <= y then x :: y :: ys else y :: ins (x, ys)
-    in List.foldl ins [] xs end
+  val sortStrings : string list -> string list =
+    ListSort.sort String.compare
 
   fun collectFontFiles (dir : string, depth : int) : string list =
     if depth > 6 then []

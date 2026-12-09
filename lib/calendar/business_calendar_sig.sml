@@ -192,10 +192,10 @@ sig
      Raises: `CivilDate.CalendarError` on invalid bounds, non-positive tenor, or exceeding `maxPeriods`. *)
   val generateSchedule : schedule_spec -> CivilDate.t list
 
-  (* `yearFractionRational dc (d1, d2)` computes the exact reduced rational day-count fraction from `d1` to `d2`.
+  (* `yearFractionRational dc (d1, d2)` computes the exact reduced `Rational.t` day-count fraction from `d1` to `d2`.
 
-     Example: `yearFractionRational Act360 (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1}) = {num = IntInf.fromInt 1, den = IntInf.fromInt 4}` *)
-  val yearFractionRational : day_count -> CivilDate.t * CivilDate.t -> {num : IntInf.int, den : IntInf.int}
+     Example: `yearFractionRational Act360 (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1}) = yearFractionRational Thirty360Us (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1})` *)
+  val yearFractionRational : day_count -> CivilDate.t * CivilDate.t -> Rational.t
 
   (* `yearFraction dc (d1, d2)` computes the floating-point day-count fraction from `d1` to `d2`. *)
   val yearFraction : day_count -> CivilDate.t * CivilDate.t -> real

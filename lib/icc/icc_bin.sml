@@ -22,88 +22,85 @@ struct
     else if x >= hi then hi
     else x
 
-  fun cbrt (x : real) : real =
-    if not (Real.isFinite x) then 0.0
-    else if x < 0.0 then ~(Math.pow (~x, 1.0 / 3.0))
-    else if x > 0.0 then Math.pow (x, 1.0 / 3.0)
-    else 0.0
-
-  (* ---- Big-endian readers ---- *)
+  (* ---- Big-endian readers (via lib/binary) ---- *)
 
   fun u8 (v : Word8Vector.vector, off : int) : int =
-    Word8.toInt (Word8Vector.sub (v, off))
+    Binary.getU8 (v, off)
 
   fun u16 (v : Word8Vector.vector, off : int) : int =
-    u8 (v, off) * 256 + u8 (v, off + 1)
+    Binary.getU16BE (v, off)
 
   fun u32w (v : Word8Vector.vector, off : int) : Word32.word =
-    let
-      val b0 = Word32.fromInt (u8 (v, off))
-      val b1 = Word32.fromInt (u8 (v, off + 1))
-      val b2 = Word32.fromInt (u8 (v, off + 2))
-      val b3 = Word32.fromInt (u8 (v, off + 3))
-    in
-      Word32.orb (
-        Word32.orb (Word32.<< (b0, 0w24), Word32.<< (b1, 0w16)),
-        Word32.orb (Word32.<< (b2, 0w8), b3))
-    end
+    Binary.getU32BE (v, off)
 
   (* Safe unsigned 32-bit to int conversion (portable to 31-bit SML Int). *)
   fun u32IntOpt (v : Word8Vector.vector, off : int) : int option =
-    let
-      val w = u32w (v, off)
-    in
-      if Word32.> (w, 0wx3FFFFFFF) then NONE
-      else SOME (Word32.toInt w)
-    end
+    Binary.u32ToInt (Binary.getU32BE (v, off))
 
   (* Exact s15Fixed16Number decoded without 31-bit integer overflow. *)
   fun s15Fixed16 (v : Word8Vector.vector, off : int) : real =
-    let
-      val hi = u16 (v, off)
-      val lo = u16 (v, off + 2)
-      val sHi = if hi >= 32768 then hi - 65536 else hi
-    in
-      Real.fromInt sHi + Real.fromInt lo / 65536.0
-    end
+    Real.fromInt (Binary.getI16BE (v, off))
+    + Real.fromInt (Binary.getU16BE (v, off + 2)) / 65536.0
 
   fun u16Fixed16 (v : Word8Vector.vector, off : int) : real =
-    let
-      val hi = u16 (v, off)
-      val lo = u16 (v, off + 2)
-    in
-      Real.fromInt hi + Real.fromInt lo / 65536.0
-    end
+    Real.fromInt (Binary.getU16BE (v, off))
+    + Real.fromInt (Binary.getU16BE (v, off + 2)) / 65536.0
 
   fun u8Fixed8 (v : Word8Vector.vector, off : int) : real =
-    Real.fromInt (u16 (v, off)) / 256.0
+    Real.fromInt (Binary.getU16BE (v, off)) / 256.0
 
   fun fourCC (v : Word8Vector.vector, off : int) : string =
-    CharVector.tabulate (4, fn i => Char.chr (u8 (v, off + i)))
+    CharVector.tabulate (4, fn i => Char.chr (Binary.getU8 (v, off + i)))
 
   fun sliceBytes (v : Word8Vector.vector, off : int, len : int) : Word8Vector.vector =
     Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME len))
 
-  (* ---- Big-endian writers ---- *)
+  (* ---- ICC.1:2022-05 section 7.2.18 MD5 Profile ID (via lib/digest) ---- *)
 
-  fun w8 (n : int) : Word8.word =
-    Word8.fromInt (n mod 256)
+  val zero4 : Word8Vector.vector = Word8Vector.tabulate (4, fn _ => 0w0)
+  val zero16 : Word8Vector.vector = Word8Vector.tabulate (16, fn _ => 0w0)
 
-  fun be16 (n : int) : Word8Vector.vector =
-    Word8Vector.fromList [w8 (n div 256), w8 n]
-
-  fun be32w (w : Word32.word) : Word8Vector.vector =
+  fun computeProfileId (v : Word8Vector.vector) : Word8Vector.vector =
     let
-      fun byteAt sh =
-        Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, sh), 0wxFF)))
+      val n = Word8Vector.length v
     in
-      Word8Vector.fromList [byteAt 0w24, byteAt 0w16, byteAt 0w8, byteAt 0w0]
+      if n >= 100 then
+        let
+          val c0 = Md5.updateSlice (Md5.empty, Word8VectorSlice.slice (v, 0, SOME 44))
+          val c1 = Md5.updateBytes (c0, zero4)
+          val c2 = Md5.updateSlice (c1, Word8VectorSlice.slice (v, 48, SOME 16))
+          val c3 = Md5.updateBytes (c2, zero4)
+          val c4 = Md5.updateSlice (c3, Word8VectorSlice.slice (v, 68, SOME 16))
+          val c5 = Md5.updateBytes (c4, zero16)
+          val c6 = Md5.updateSlice (c5, Word8VectorSlice.slice (v, 100, NONE))
+        in
+          Md5.finishBytes c6
+        end
+      else
+        Md5.digestBytes (Word8Vector.tabulate (n, fn i =>
+          if (i >= 44 andalso i < 48)
+             orelse (i >= 64 andalso i < 68)
+             orelse (i >= 84 andalso i < 100)
+          then 0w0
+          else Word8Vector.sub (v, i)))
     end
 
-  fun be32 (n : int) : Word8Vector.vector =
-    be32w (Word32.fromInt n)
+  (* ---- Big-endian writers (via lib/binary) ---- *)
 
-  fun encS15Fixed16 (x : real) : Word8Vector.vector =
+  fun pushFourCC (b : ByteBuf.t, s : string) : unit =
+    let
+      val n = String.size s
+      fun go i =
+        if i >= 4 then ()
+        else (
+          ByteBuf.pushByte (b, if i < n then Byte.charToByte (String.sub (s, i)) else 0wx20);
+          go (i + 1)
+        )
+    in
+      go 0
+    end
+
+  fun pushS15Fixed16 (b : ByteBuf.t, x : real) : unit =
     let
       val v = clampRange (~32768.0, 32767.99998474121, finiteOr0 x)
       val f = Real.realFloor v
@@ -118,176 +115,41 @@ struct
         else hi0
       val hiU = if hi1 < 0 then hi1 + 65536 else hi1
     in
-      Word8Vector.fromList [w8 (hiU div 256), w8 hiU, w8 (lo0 div 256), w8 lo0]
+      ByteBuf.pushU16BE (b, hiU);
+      ByteBuf.pushU16BE (b, lo0)
     end
-
-  fun encFourCC (s : string) : Word8Vector.vector =
-    Word8Vector.tabulate (4, fn i =>
-      if i < String.size s then Word8.fromInt (Char.ord (String.sub (s, i)))
-      else 0wx20)
-
-  fun zeros (n : int) : Word8Vector.vector =
-    Word8Vector.tabulate (n, fn _ => 0w0)
 
   fun pad4Vec (v : Word8Vector.vector) : Word8Vector.vector =
     let
-      val r = Word8Vector.length v mod 4
+      val n = Word8Vector.length v
+      val r = n mod 4
     in
       if r = 0 then v
-      else Word8Vector.concat [v, zeros (4 - r)]
+      else
+        let val b = ByteBuf.new (n + (4 - r))
+        in ByteBuf.pushBytes (b, v); ByteBuf.padAlign (b, 4); ByteBuf.toVector b end
     end
 
-  (* ---- ICC D50 illuminant, CIE Lab <-> XYZ, and Bradford adaptation ---- *)
+  (* ---- ICC D50 illuminant, CIE Lab <-> XYZ, and 3x3 matrix helpers (via ColorSpace) ---- *)
 
-  (* Exact ICC.1:2022-05 D50 PCS illuminant:
-     X = 0x0000F6D6 / 65536, Y = 0x00010000 / 65536, Z = 0x0000D32D / 65536. *)
-  val d50X : real = 63190.0 / 65536.0
-  val d50Y : real = 1.0
-  val d50Z : real = 54061.0 / 65536.0
+  val (d50X, d50Y, d50Z) = ColorSpace.d50Icc
   val d50 : xyz = {x = d50X, y = d50Y, z = d50Z}
 
-  val labEps : real = 216.0 / 24389.0    (* (6/29)^3 *)
-  val labKappa : real = 24389.0 / 27.0   (* (29/3)^3 *)
-  val labDelta : real = 6.0 / 29.0
-
-  fun labFwdF (t : real) : real =
-    if t > labEps then cbrt t
-    else (labKappa * t + 16.0) / 116.0
-
-  fun labInvF (t : real) : real =
-    if t > labDelta then t * t * t
-    else (116.0 * t - 16.0) / labKappa
-
   fun xyzD50ToLab ({x, y, z} : xyz) : real * real * real =
-    let
-      val fx = labFwdF (finiteOr0 x / d50X)
-      val fy = labFwdF (finiteOr0 y / d50Y)
-      val fz = labFwdF (finiteOr0 z / d50Z)
-    in
-      (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
-    end
+    ColorSpace.xyzToLab ColorSpace.d50Icc (x, y, z)
 
-  fun labToXyzD50 (l : real, a : real, b : real) : xyz =
-    let
-      val fy = (finiteOr0 l + 16.0) / 116.0
-      val fx = fy + finiteOr0 a / 500.0
-      val fz = fy - finiteOr0 b / 200.0
-    in
-      {x = labInvF fx * d50X, y = labInvF fy * d50Y, z = labInvF fz * d50Z}
-    end
+  fun labToXyzD50 (lab : real * real * real) : xyz =
+    let val (x, y, z) = ColorSpace.labToXyz ColorSpace.d50Icc lab
+    in {x = x, y = y, z = z} end
 
-  (* 3x3 row-major matrix represented as a 9-element real vector. *)
-  fun mat3MulVec (m : real vector, (x, y, z) : real * real * real)
-      : real * real * real =
-    let
-      fun g i = Vector.sub (m, i)
-    in
-      (g 0 * x + g 1 * y + g 2 * z,
-       g 3 * x + g 4 * y + g 5 * z,
-       g 6 * x + g 7 * y + g 8 * z)
-    end
+  fun s15Mat3 (v : Word8Vector.vector, off : int) : ColorSpace.mat3 =
+    ((s15Fixed16 (v, off),      s15Fixed16 (v, off + 4),  s15Fixed16 (v, off + 8)),
+     (s15Fixed16 (v, off + 12), s15Fixed16 (v, off + 16), s15Fixed16 (v, off + 20)),
+     (s15Fixed16 (v, off + 24), s15Fixed16 (v, off + 28), s15Fixed16 (v, off + 32)))
 
-  fun mat3MulMat (a : real vector, b : real vector) : real vector =
-    Vector.tabulate (9, fn idx =>
-      let
-        val r = idx div 3
-        val c = idx mod 3
-        val r3 = r * 3
-      in
-        Vector.sub (a, r3) * Vector.sub (b, c)
-        + Vector.sub (a, r3 + 1) * Vector.sub (b, 3 + c)
-        + Vector.sub (a, r3 + 2) * Vector.sub (b, 6 + c)
-      end)
-
-  fun mat3Invert (m : real vector) : real vector option =
-    let
-      val a = Vector.sub (m, 0)
-      val b = Vector.sub (m, 1)
-      val c = Vector.sub (m, 2)
-      val d = Vector.sub (m, 3)
-      val e = Vector.sub (m, 4)
-      val f = Vector.sub (m, 5)
-      val g = Vector.sub (m, 6)
-      val h = Vector.sub (m, 7)
-      val k = Vector.sub (m, 8)
-      val c00 = e * k - f * h
-      val c01 = ~(d * k - f * g)
-      val c02 = d * h - e * g
-      val det = a * c00 + b * c01 + c * c02
-    in
-      if not (Real.isFinite det) orelse Real.abs det < 1e~15 then NONE
-      else
-        let
-          val inv = 1.0 / det
-          val c10 = ~(b * k - c * h)
-          val c11 = a * k - c * g
-          val c12 = ~(a * h - b * g)
-          val c20 = b * f - c * e
-          val c21 = ~(a * f - c * d)
-          val c22 = a * e - b * d
-        in
-          SOME (Vector.fromList [
-            c00 * inv, c10 * inv, c20 * inv,
-            c01 * inv, c11 * inv, c21 * inv,
-            c02 * inv, c12 * inv, c22 * inv
-          ])
-        end
-    end
-
-  (* ICC.1:2022-05 Annex E.3 Bradford cone response matrix. *)
-  val mBradford : real vector = Vector.fromList [
-     0.8951,  0.2664, ~0.1614,
-    ~0.7502,  1.7135,  0.0367,
-     0.0389, ~0.0685,  1.0296
-  ]
-
-  val mBradfordInv : real vector =
-    case mat3Invert mBradford of
-      SOME m => m
-    | NONE => mBradford
-
-  fun xyToXyz (x : real, y : real) : real * real * real =
-    (x / y, 1.0, (1.0 - x - y) / y)
-
-  fun bradfordMatrix (srcW : real * real * real, dstW : real * real * real)
+  fun mat3ToVec (((m00, m01, m02), (m10, m11, m12), (m20, m21, m22)) : ColorSpace.mat3)
       : real vector =
-    let
-      val (sr, sg, sb) = mat3MulVec (mBradford, srcW)
-      val (dr, dg, db) = mat3MulVec (mBradford, dstW)
-      val diag = Vector.fromList [
-        dr / sr, 0.0, 0.0,
-        0.0, dg / sg, 0.0,
-        0.0, 0.0, db / sb
-      ]
-    in
-      mat3MulMat (mBradfordInv, mat3MulMat (diag, mBradford))
-    end
-
-  fun rgbPrimariesToD50 {rx, ry, gx, gy, bx, by, wx, wy} : real vector =
-    let
-      val (xr, yr, zr) = xyToXyz (rx, ry)
-      val (xg, yg, zg) = xyToXyz (gx, gy)
-      val (xb, yb, zb) = xyToXyz (bx, by)
-      val (xw, yw, zw) = xyToXyz (wx, wy)
-      val pMat = Vector.fromList [
-        xr, xg, xb,
-        yr, yg, yb,
-        zr, zg, zb
-      ]
-      val pInv =
-        case mat3Invert pMat of
-          SOME m => m
-        | NONE => pMat
-      val (sr, sg, sb) = mat3MulVec (pInv, (xw, yw, zw))
-      val mSrc = Vector.fromList [
-        xr * sr, xg * sg, xb * sb,
-        yr * sr, yg * sg, yb * sb,
-        zr * sr, zg * sg, zb * sb
-      ]
-      val adapt = bradfordMatrix ((xw, yw, zw), (d50X, d50Y, d50Z))
-    in
-      mat3MulMat (adapt, mSrc)
-    end
+    Vector.fromList [m00, m01, m02, m10, m11, m12, m20, m21, m22]
 
   (* ---- Metadata tag decoders ---- *)
 
@@ -319,64 +181,22 @@ struct
         fullRange = u8 (v, off + 11) <> 0
       }
 
-  (* Encode a single Unicode scalar value into UTF-8 bytes in reverse order. *)
-  fun pushUtf8 (cp : int, acc : Word8.word list) : Word8.word list =
-    if cp <= 0x7F then
-      Word8.fromInt cp :: acc
-    else if cp <= 0x7FF then
-      let
-        val b0 = Word8.fromInt (0xC0 + (cp div 64))
-        val b1 = Word8.fromInt (0x80 + (cp mod 64))
-      in
-        b1 :: b0 :: acc
-      end
-    else if cp <= 0xFFFF then
-      let
-        val b0 = Word8.fromInt (0xE0 + (cp div 4096))
-        val b1 = Word8.fromInt (0x80 + ((cp div 64) mod 64))
-        val b2 = Word8.fromInt (0x80 + (cp mod 64))
-      in
-        b2 :: b1 :: b0 :: acc
-      end
-    else
-      let
-        val b0 = Word8.fromInt (0xF0 + (cp div 262144))
-        val b1 = Word8.fromInt (0x80 + ((cp div 4096) mod 64))
-        val b2 = Word8.fromInt (0x80 + ((cp div 64) mod 64))
-        val b3 = Word8.fromInt (0x80 + (cp mod 64))
-      in
-        b3 :: b2 :: b1 :: b0 :: acc
-      end
-
   fun decodeUtf16Be (v : Word8Vector.vector, off : int, len : int) : string =
     let
       val units = len div 2
-      fun loop (i, acc) =
-        if i >= units then Byte.bytesToString (Word8Vector.fromList (List.rev acc))
-        else
-          let
-            val u = u16 (v, off + i * 2)
-          in
-            if u = 0 then
-              Byte.bytesToString (Word8Vector.fromList (List.rev acc))
-            else if u >= 0xD800 andalso u <= 0xDBFF andalso i + 1 < units then
-              let
-                val lo = u16 (v, off + (i + 1) * 2)
-              in
-                if lo >= 0xDC00 andalso lo <= 0xDFFF then
-                  let
-                    val cp = 0x10000 + (u - 0xD800) * 1024 + (lo - 0xDC00)
-                  in
-                    loop (i + 2, pushUtf8 (cp, acc))
-                  end
-                else
-                  loop (i + 1, pushUtf8 (0xFFFD, acc))
-              end
-            else
-              loop (i + 1, pushUtf8 (u, acc))
-          end
+      fun findNul i =
+        if i >= units then units
+        else if u16 (v, off + i * 2) = 0 then i
+        else findNul (i + 1)
+      val n = findNul 0
     in
-      loop (0, [])
+      if n = 0 then ""
+      else
+        let
+          val sub = Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME (n * 2)))
+        in
+          Encoding.decodeBytesWith (Encoding.Utf16BE, Encoding.Replace, sub)
+        end
     end
 
   fun decodeAsciiZ (v : Word8Vector.vector, off : int, maxLen : int) : string =
@@ -456,60 +276,66 @@ struct
   (* ---- Tag encoders for canonical v4.4 builders ---- *)
 
   fun encodeXyz ({x, y, z} : xyz) : Word8Vector.vector =
-    Word8Vector.concat [
-      encFourCC "XYZ ",
-      zeros 4,
-      encS15Fixed16 x,
-      encS15Fixed16 y,
-      encS15Fixed16 z
-    ]
+    let val b = ByteBuf.new 20
+    in
+      pushFourCC (b, "XYZ ");
+      ByteBuf.pushZeros (b, 4);
+      pushS15Fixed16 (b, x);
+      pushS15Fixed16 (b, y);
+      pushS15Fixed16 (b, z);
+      ByteBuf.toVector b
+    end
 
   fun encodeSf32 (vals : real vector) : Word8Vector.vector =
-    let
-      val parts = List.tabulate (Vector.length vals, fn i =>
-        encS15Fixed16 (Vector.sub (vals, i)))
+    let val b = ByteBuf.new (8 + Vector.length vals * 4)
     in
-      Word8Vector.concat (encFourCC "sf32" :: zeros 4 :: parts)
+      pushFourCC (b, "sf32");
+      ByteBuf.pushZeros (b, 4);
+      Vector.app (fn v => pushS15Fixed16 (b, v)) vals;
+      ByteBuf.toVector b
     end
 
   fun encodeCicp ({primaries, transfer, matrix, fullRange} : cicp_info)
       : Word8Vector.vector =
-    Word8Vector.concat [
-      encFourCC "cicp",
-      zeros 4,
-      Word8Vector.fromList [
-        w8 primaries,
-        w8 transfer,
-        w8 matrix,
-        if fullRange then 0w1 else 0w0
-      ]
-    ]
+    let val b = ByteBuf.new 12
+    in
+      pushFourCC (b, "cicp");
+      ByteBuf.pushZeros (b, 4);
+      ByteBuf.pushIntByte (b, primaries);
+      ByteBuf.pushIntByte (b, transfer);
+      ByteBuf.pushIntByte (b, matrix);
+      ByteBuf.pushByte (b, if fullRange then 0w1 else 0w0);
+      ByteBuf.toVector b
+    end
 
   fun encodeMlucAscii (s : string) : Word8Vector.vector =
     let
       val n = String.size s
       val byteLen = n * 2
-      val utf16 = Word8Vector.tabulate (byteLen, fn i =>
-        if i mod 2 = 0 then 0w0
-        else Word8.fromInt (Char.ord (String.sub (s, i div 2))))
+      val b = ByteBuf.new (28 + byteLen)
+      fun pushChars i =
+        if i >= n then ()
+        else (ByteBuf.pushU16BE (b, Char.ord (String.sub (s, i))); pushChars (i + 1))
     in
-      Word8Vector.concat [
-        encFourCC "mluc",
-        zeros 4,
-        be32 1,
-        be32 12,
-        encFourCC "enUS",
-        be32 byteLen,
-        be32 28,
-        utf16
-      ]
+      pushFourCC (b, "mluc");
+      ByteBuf.pushZeros (b, 4);
+      ByteBuf.pushU32BE (b, 0w1);
+      ByteBuf.pushU32BE (b, 0w12);
+      pushFourCC (b, "enUS");
+      ByteBuf.pushU32BE (b, Word32.fromInt byteLen);
+      ByteBuf.pushU32BE (b, 0w28);
+      pushChars 0;
+      ByteBuf.toVector b
     end
 
   fun encodePara (funcType : int, params : real list) : Word8Vector.vector =
-    Word8Vector.concat (
-      encFourCC "para" ::
-      zeros 4 ::
-      be16 funcType ::
-      zeros 2 ::
-      List.map encS15Fixed16 params)
+    let val b = ByteBuf.new (12 + List.length params * 4)
+    in
+      pushFourCC (b, "para");
+      ByteBuf.pushZeros (b, 4);
+      ByteBuf.pushU16BE (b, funcType);
+      ByteBuf.pushZeros (b, 2);
+      List.app (fn p => pushS15Fixed16 (b, p)) params;
+      ByteBuf.toVector b
+    end
 end

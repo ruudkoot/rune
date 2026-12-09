@@ -44,61 +44,6 @@ struct
     trailerInfo : PdfCos.obj_ref option
   }
 
-  (* ---- Local O(log n) int-keyed AVL map ---- *)
-
-  datatype 'a imap =
-      E
-    | N of int * int * 'a * 'a imap * 'a imap
-
-  fun ih E = 0
-    | ih (N (h, _, _, _, _)) = h
-
-  fun mkN (k, v, l, r) = N (1 + Int.max (ih l, ih r), k, v, l, r)
-
-  fun bf E = 0
-    | bf (N (_, _, _, l, r)) = ih l - ih r
-
-  fun rotR (N (_, k, v, N (_, lk, lv, ll, lr), r)) = mkN (lk, lv, ll, mkN (k, v, lr, r))
-    | rotR t = t
-
-  fun rotL (N (_, k, v, l, N (_, rk, rv, rl, rr))) = mkN (rk, rv, mkN (k, v, l, rl), rr)
-    | rotL t = t
-
-  fun rebal (k, v, l, r) =
-    let
-      val n = mkN (k, v, l, r)
-      val b = bf n
-    in
-      if b > 1 then
-        if bf l < 0 then rotR (mkN (k, v, rotL l, r)) else rotR n
-      else if b < ~1 then
-        if bf r > 0 then rotL (mkN (k, v, l, rotR r)) else rotL n
-      else n
-    end
-
-  fun imapFind (E, _ : int) = NONE
-    | imapFind (N (_, k, v, l, r), key) =
-        if key < k then imapFind (l, key)
-        else if key > k then imapFind (r, key)
-        else SOME v
-
-  fun imapInsert (E, key, value) = N (1, key, value, E, E)
-    | imapInsert (N (_, k, v, l, r), key, value) =
-        if key < k then rebal (k, v, imapInsert (l, key, value), r)
-        else if key > k then rebal (k, v, l, imapInsert (r, key, value))
-        else mkN (k, value, l, r)
-
-  fun imapFoldr _ acc E = acc
-    | imapFoldr f acc (N (_, k, v, l, r)) =
-        imapFoldr f (f (k, v, imapFoldr f acc r)) l
-
-  fun imapApp _ E = ()
-    | imapApp f (N (_, k, v, l, r)) = (
-        imapApp f l;
-        f (k, v);
-        imapApp f r
-      )
-
   (* ---- XRef entry representation ---- *)
 
   datatype xref_entry =
@@ -262,16 +207,16 @@ struct
       val totalLen = Word8Vector.length v
       val startXrefOff = findStartXref v
 
-      val xrefMapRef : xref_entry imap ref = ref E
+      val xrefMapRef : xref_entry IntMap.map ref = ref IntMap.empty
       val inUseCountRef : int ref = ref 0
       val maxObjNumRef : int ref = ref 0
       val maxSizeRef : int ref = ref 0
       val visitedOffsetsRef : int list ref = ref []
       val sectionCountRef : int ref = ref 0
-      val xrefObjNumsRef : unit imap ref = ref E
+      val xrefObjNumsRef : IntSet.set ref = ref IntSet.empty
 
       fun recordEntry (objNum : int, entry : xref_entry, off : int) : unit =
-        case imapFind (!xrefMapRef, objNum) of
+        case IntMap.find (!xrefMapRef, objNum) of
           SOME _ => () (* Newer revision wins *)
         | NONE =>
             let
@@ -287,7 +232,7 @@ struct
                   )
             in
               if objNum > !maxObjNumRef then maxObjNumRef := objNum else ();
-              xrefMapRef := imapInsert (!xrefMapRef, objNum, entry)
+              xrefMapRef := IntMap.insert (!xrefMapRef, objNum, entry)
             end
 
       fun parseClassicXrefAt (off : int, pAfterXref : int) : (string * PdfCos.obj) list =
@@ -406,7 +351,7 @@ struct
             (PdfLex.parseIndirectDefAt (v, off, fn _ => NONE)
              handle PdfCos.PdfError {code = PdfCos.SyntaxError, offset, message} =>
                PdfLex.fail PdfCos.InvalidXref offset ("invalid /XRef stream: " ^ message))
-          val () = xrefObjNumsRef := imapInsert (!xrefObjNumsRef, #objNum xrefRef, ())
+          val () = xrefObjNumsRef := IntSet.add (!xrefObjNumsRef, #objNum xrefRef)
           val (dict, rawData) =
             case ob of
               PdfCos.Stream {dict = d, rawData = r} => (d, r)
@@ -536,12 +481,12 @@ struct
 
       (* ---- On-demand memoized object & /ObjStm loader ---- *)
 
-      val loadedMapRef : (PdfCos.obj_ref * PdfCos.obj) imap ref = ref E
-      val objStmCacheRef : (int * PdfCos.obj) vector imap ref = ref E
-      val objStmNumsRef : unit imap ref = ref E
+      val loadedMapRef : (PdfCos.obj_ref * PdfCos.obj) IntMap.map ref = ref IntMap.empty
+      val objStmCacheRef : (int * PdfCos.obj) vector IntMap.map ref = ref IntMap.empty
+      val objStmNumsRef : IntSet.set ref = ref IntSet.empty
 
       fun loadIndirect (visited : int list, objNum : int) : (PdfCos.obj_ref * PdfCos.obj) option =
-        case imapFind (!loadedMapRef, objNum) of
+        case IntMap.find (!loadedMapRef, objNum) of
           SOME found => SOME found
         | NONE =>
             if List.exists (fn k => k = objNum) visited then
@@ -551,7 +496,7 @@ struct
               PdfLex.fail PdfCos.CyclicReference NONE
                 "indirect object loading depth exceeded maxRefDepth"
             else
-              case imapFind (!xrefMapRef, objNum) of
+              case IntMap.find (!xrefMapRef, objNum) of
                 NONE => NONE
               | SOME (XrefFree _) => NONE
               | SOME (XrefInUse {offset, gen}) =>
@@ -574,7 +519,7 @@ struct
                       else ()
                     val entry = (parsedRef, ob)
                   in
-                    loadedMapRef := imapInsert (!loadedMapRef, objNum, entry);
+                    loadedMapRef := IntMap.insert (!loadedMapRef, objNum, entry);
                     SOME entry
                   end
               | SOME (XrefCompressed {objStmNum, index}) =>
@@ -594,7 +539,7 @@ struct
                       else ()
                     val entry = ({objNum = objNum, gen = 0}, ob)
                   in
-                    loadedMapRef := imapInsert (!loadedMapRef, objNum, entry);
+                    loadedMapRef := IntMap.insert (!loadedMapRef, objNum, entry);
                     SOME entry
                   end
 
@@ -622,12 +567,12 @@ struct
         end
 
       and getObjStm (visited : int list, stmNum : int) : (int * PdfCos.obj) vector =
-        case imapFind (!objStmCacheRef, stmNum) of
+        case IntMap.find (!objStmCacheRef, stmNum) of
           SOME vec => vec
         | NONE =>
             let
               val () =
-                case imapFind (!xrefMapRef, stmNum) of
+                case IntMap.find (!xrefMapRef, stmNum) of
                   SOME (XrefInUse _) => ()
                 | _ =>
                     PdfLex.fail PdfCos.InvalidObjectStream NONE
@@ -644,7 +589,7 @@ struct
                 | _ =>
                     PdfLex.fail PdfCos.InvalidObjectStream NONE
                       ("object stream " ^ PdfLex.formatInt stmNum ^ " missing /Type /ObjStm")
-              val () = objStmNumsRef := imapInsert (!objStmNumsRef, stmNum, ())
+              val () = objStmNumsRef := IntSet.add (!objStmNumsRef, stmNum)
               val nObjs =
                 case getIntField (dict, "N") of
                   SOME k =>
@@ -729,20 +674,19 @@ struct
                   in
                     (num, ob)
                   end) pairs)
-              val () = objStmCacheRef := imapInsert (!objStmCacheRef, stmNum, vec)
+              val () = objStmCacheRef := IntMap.insert (!objStmCacheRef, stmNum, vec)
             in
               vec
             end
 
       (* Load all non-free entries from the merged xref table *)
       val () =
-        imapApp (fn (objNum, entry) =>
+        IntMap.appi (fn (objNum, entry) =>
           case entry of
             XrefFree _ => ()
           | _ =>
-              case imapFind (!xrefObjNumsRef, objNum) of
-                SOME () => ()
-              | NONE => ignore (loadIndirect ([], objNum))) (!xrefMapRef)
+              if IntSet.member (!xrefObjNumsRef, objNum) then ()
+              else ignore (loadIndirect ([], objNum))) (!xrefMapRef)
 
       (* Exclude /XRef and /ObjStm container objects from the logical document store *)
       fun isContainerStream (PdfCos.Stream {dict, ...}) =
@@ -753,15 +697,12 @@ struct
         | isContainerStream _ = false
 
       val cleanEntries =
-        imapFoldr (fn (objNum, entry as (_, ob), acc) =>
-          if isContainerStream ob then acc
-          else
-            case imapFind (!xrefObjNumsRef, objNum) of
-              SOME () => acc
-            | NONE =>
-                (case imapFind (!objStmNumsRef, objNum) of
-                   SOME () => acc
-                 | NONE => entry :: acc)) [] (!loadedMapRef)
+        IntMap.foldri (fn (objNum, entry as (_, ob), acc) =>
+          if isContainerStream ob
+             orelse IntSet.member (!xrefObjNumsRef, objNum)
+             orelse IntSet.member (!objStmNumsRef, objNum)
+          then acc
+          else entry :: acc) [] (!loadedMapRef)
 
       val origSize = Int.max (Int.max (!maxSizeRef, !maxObjNumRef + 1), 1)
       val store =
@@ -943,15 +884,9 @@ struct
     let
       val startXref = PdfLex.bufLength b
       val allEntries =
-        let
-          fun insertSorted ([], x) = [x]
-            | insertSorted ((k, v) :: rest, x as (xk, _)) =
-                if xk < k then x :: (k, v) :: rest
-                else if xk = k then x :: rest
-                else (k, v) :: insertSorted (rest, x)
-        in
-          insertSorted (sortedEntries, (xrefObjNum, XrefInUse {offset = startXref, gen = 0}))
-        end
+        IntMap.listItemsi
+          (IntMap.insert (IntMap.fromList sortedEntries,
+                          xrefObjNum, XrefInUse {offset = startXref, gen = 0}))
       val sizeVal = xrefObjNum + 1
       val runs = groupContiguous allEntries
 
@@ -1038,11 +973,7 @@ struct
     end
 
   fun computeDeterministicId (bodyVec : Word8Vector.vector) : Word8Vector.vector =
-    let
-      val digestStr = Sha256.digest (Byte.bytesToString bodyVec)
-    in
-      Byte.stringToBytes (String.substring (digestStr, 0, 16))
-    end
+    Word8VectorSlice.vector (Word8VectorSlice.slice (Sha256.digestBytes bodyVec, 0, SOME 16))
 
   (* ---- Full writer ---- *)
 
@@ -1068,8 +999,8 @@ struct
       val maxEntryNum =
         List.foldl (fn (({objNum, ...}, _), m) => Int.max (m, objNum)) 0 entries
 
-      val xrefMapRef : xref_entry imap ref =
-        ref (imapInsert (E, 0, XrefFree {nextFree = 0, gen = 65535}))
+      val xrefMapRef : xref_entry IntMap.map ref =
+        ref (IntMap.singleton (0, XrefFree {nextFree = 0, gen = 65535}))
       val nextAuxNumRef : int ref = ref (maxEntryNum + 1)
 
       fun isStreamObj (PdfCos.Stream _) = true
@@ -1086,8 +1017,8 @@ struct
                   val ob' = maybeCompressStream (compressStreams, ob)
                   val off = writeIndirectObj (b, r, ob')
                 in
-                  xrefMapRef := imapInsert (!xrefMapRef, #objNum r,
-                                            XrefInUse {offset = off, gen = #gen r})
+                  xrefMapRef := IntMap.insert (!xrefMapRef, #objNum r,
+                                               XrefInUse {offset = off, gen = #gen r})
                 end) directList
 
             fun splitChunks ([], _) = []
@@ -1117,8 +1048,8 @@ struct
                         PdfLex.bufPushString (hdrBuf, PdfLex.formatInt num ^ " " ^ PdfLex.formatInt relOff);
                         PdfLex.bufPushVec (bodyBuf, vec);
                         PdfLex.bufPushIntByte (bodyBuf, 0x0A);
-                        xrefMapRef := imapInsert (!xrefMapRef, num,
-                                                  XrefCompressed {objStmNum = stmNum, index = idx});
+                        xrefMapRef := IntMap.insert (!xrefMapRef, num,
+                                                     XrefCompressed {objStmNum = stmNum, index = idx});
                         buildAll (rest, idx + 1)
                       end
                 val () = buildAll (serialized, 0)
@@ -1140,7 +1071,7 @@ struct
                   writeIndirectObj (b, {objNum = stmNum, gen = 0},
                                     PdfCos.Stream {dict = stmDict, rawData = payload})
               in
-                xrefMapRef := imapInsert (!xrefMapRef, stmNum, XrefInUse {offset = stmOff, gen = 0})
+                xrefMapRef := IntMap.insert (!xrefMapRef, stmNum, XrefInUse {offset = stmOff, gen = 0})
               end
           in
             List.app emitObjStmChunk (splitChunks (compList, 100))
@@ -1151,16 +1082,15 @@ struct
               val ob' = maybeCompressStream (compressStreams, ob)
               val off = writeIndirectObj (b, r, ob')
             in
-              xrefMapRef := imapInsert (!xrefMapRef, #objNum r,
-                                        XrefInUse {offset = off, gen = #gen r})
+              xrefMapRef := IntMap.insert (!xrefMapRef, #objNum r,
+                                           XrefInUse {offset = off, gen = #gen r})
             end) entries
 
       val idBytesOpt =
         if deterministicId then SOME (computeDeterministicId (PdfLex.bufToVector b))
         else NONE
 
-      val sortedEntries =
-        imapFoldr (fn (num, e, acc) => (num, e) :: acc) [] (!xrefMapRef)
+      val sortedEntries = IntMap.listItemsi (!xrefMapRef)
     in
       if useXrefStream then
         let val xrefObjNum = !nextAuxNumRef
@@ -1191,12 +1121,12 @@ struct
           PdfLex.bufPushIntByte (b, 0x0A)
         else ()
 
-      (* Deduplicate & sort modifiedRefs by ascending objNum via AVL map *)
+      (* Deduplicate & sort modifiedRefs by ascending objNum via IntMap *)
       val refMap =
-        List.foldl (fn (r, m) => imapInsert (m, #objNum r, r)) E modifiedRefs
-      val sortedRefs = imapFoldr (fn (_, r, acc) => r :: acc) [] refMap
+        List.foldl (fn (r, m) => IntMap.insert (m, #objNum r, r)) IntMap.empty modifiedRefs
+      val sortedRefs = IntMap.listItems refMap
 
-      val deltaMapRef : xref_entry imap ref = ref E
+      val deltaMapRef : xref_entry IntMap.map ref = ref IntMap.empty
       val maxNumRef : int ref = ref (Int.max (origSize - 1, 0))
 
       val () =
@@ -1209,17 +1139,16 @@ struct
               SOME ob =>
                 let val off = writeIndirectObj (b, r, ob)
                 in
-                  deltaMapRef := imapInsert (!deltaMapRef, n,
-                                             XrefInUse {offset = off, gen = #gen r})
+                  deltaMapRef := IntMap.insert (!deltaMapRef, n,
+                                                XrefInUse {offset = off, gen = #gen r})
                 end
             | NONE =>
-                deltaMapRef := imapInsert (!deltaMapRef, n,
-                                           XrefFree {nextFree = 0, gen = #gen r + 1})
+                deltaMapRef := IntMap.insert (!deltaMapRef, n,
+                                              XrefFree {nextFree = 0, gen = #gen r + 1})
           end) sortedRefs
 
       val newSize = Int.max (origSize, !maxNumRef + 1)
-      val sortedDelta =
-        imapFoldr (fn (num, e, acc) => (num, e) :: acc) [] (!deltaMapRef)
+      val sortedDelta = IntMap.listItemsi (!deltaMapRef)
     in
       if useXrefStream then
         let val xrefObjNum = newSize

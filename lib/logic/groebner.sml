@@ -3,99 +3,32 @@
    criteria and Sugar selection, canonical reduced bases, cofactor certificates,
    ideal operations, and Term <-> Poly conversion (docs/plans/lib/logic.md, M12). *)
 
-(* RatField: exact arbitrary-precision rational field Q.
+(* RatField: exact arbitrary-precision rational field Q backed by `Rational.t`.
 
-   Implements: COEFF_FIELD *)
-structure RatField :> COEFF_FIELD =
+   Implements: COEFF_FIELD where type t = Rational.t *)
+structure RatField :> COEFF_FIELD where type t = Rational.t =
 struct
-  val zeroI : IntInf.int = IntInf.fromInt 0
-  val oneI : IntInf.int = IntInf.fromInt 1
+  type t = Rational.t
 
-  (* Invariant: (n, d) with d > 0, gcd(|n|, d) = 1, and n = 0 => d = 1. *)
-  type t = IntInf.int * IntInf.int
+  val zero : t = Rational.zero
+  val one : t = Rational.one
+  val fromInt : IntInf.int -> t = Rational.fromIntInf
+  val isZero : t -> bool = Rational.isZero
+  val add : t * t -> t = Rational.+
+  val sub : t * t -> t = Rational.-
+  val neg : t -> t = Rational.~
+  val mul : t * t -> t = Rational.*
 
-  fun gcdPos (a : IntInf.int, b : IntInf.int) : IntInf.int =
-    if b = zeroI then a
-    else gcdPos (b, IntInf.rem (a, b))
+  fun inv (x : t) : t =
+    Rational.inv x
+    handle Rational.DivByZero => raise Signature.LogicError "RatField.inv: division by zero"
 
-  fun mkRat (n : IntInf.int, d : IntInf.int) : t =
-    if d = zeroI then
-      raise Signature.LogicError "RatField: division by zero"
-    else if n = zeroI then
-      (zeroI, oneI)
-    else
-      let
-        val (n1, d1) =
-          if IntInf.< (d, zeroI) then (IntInf.~ n, IntInf.~ d)
-          else (n, d)
-        val g = gcdPos (IntInf.abs n1, d1)
-      in
-        if g = oneI then (n1, d1)
-        else (IntInf.quot (n1, g), IntInf.quot (d1, g))
-      end
+  fun divF (a : t, b : t) : t =
+    Rational./ (a, b)
+    handle Rational.DivByZero => raise Signature.LogicError "RatField.divF: division by zero"
 
-  val zero : t = (zeroI, oneI)
-  val one : t = (oneI, oneI)
-
-  fun fromInt (n : IntInf.int) : t = (n, oneI)
-
-  fun isZero ((n, _) : t) : bool = (n = zeroI)
-
-  fun add ((n1, d1) : t, (n2, d2) : t) : t =
-    if n1 = zeroI then (n2, d2)
-    else if n2 = zeroI then (n1, d1)
-    else if d1 = d2 then
-      if d1 = oneI then (IntInf.+ (n1, n2), oneI)
-      else mkRat (IntInf.+ (n1, n2), d1)
-    else
-      let
-        val g = gcdPos (d1, d2)
-        val d1' = IntInf.quot (d1, g)
-        val d2' = IntInf.quot (d2, g)
-        val num = IntInf.+ (IntInf.* (n1, d2'), IntInf.* (n2, d1'))
-        val den = IntInf.* (d1', d2)
-      in
-        mkRat (num, den)
-      end
-
-  fun neg ((n, d) : t) : t = (IntInf.~ n, d)
-
-  fun sub (a : t, b : t) : t = add (a, neg b)
-
-  fun mul ((n1, d1) : t, (n2, d2) : t) : t =
-    if n1 = zeroI orelse n2 = zeroI then zero
-    else
-      let
-        val g1 = gcdPos (IntInf.abs n1, d2)
-        val g2 = gcdPos (IntInf.abs n2, d1)
-        val n1' = if g1 = oneI then n1 else IntInf.quot (n1, g1)
-        val d2' = if g1 = oneI then d2 else IntInf.quot (d2, g1)
-        val n2' = if g2 = oneI then n2 else IntInf.quot (n2, g2)
-        val d1' = if g2 = oneI then d1 else IntInf.quot (d1, g2)
-      in
-        (IntInf.* (n1', n2'), IntInf.* (d1', d2'))
-      end
-
-  fun inv ((n, d) : t) : t =
-    if n = zeroI then
-      raise Signature.LogicError "RatField.inv: division by zero"
-    else if IntInf.< (n, zeroI) then
-      (IntInf.~ d, IntInf.~ n)
-    else
-      (d, n)
-
-  fun divF (a : t, b : t) : t = mul (a, inv b)
-
-  fun intInfToAscii (x : IntInf.int) : string =
-    if IntInf.< (x, zeroI) then "-" ^ IntInf.toString (IntInf.~ x)
-    else IntInf.toString x
-
-  fun toString ((n, d) : t) : string =
-    if d = oneI then intInfToAscii n
-    else intInfToAscii n ^ "/" ^ IntInf.toString d
-
-  fun compare ((n1, d1) : t, (n2, d2) : t) : order =
-    IntInf.compare (IntInf.* (n1, d2), IntInf.* (n2, d1))
+  val toString : t -> string = Rational.toString
+  val compare : t * t -> order = Rational.compare
 end
 
 (* Gf2Field: finite prime field GF(2).
@@ -737,20 +670,24 @@ struct
 
   fun normalizeRawTerms (cmp : mono * mono -> order) (raw : term list) : term list =
     let
-      val filtered = List.filter (fn (c, _) => not (F.isZero c)) raw
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort xs =
-            let
-              val (l, r) = split (xs, [], [])
-            in
-              addTerms cmp (sort l, sort r)
-            end
+      val sorted =
+        ListSort.sort
+          (fn ((_, m1), (_, m2)) => cmp (m2, m1))
+          (List.filter (fn (c, _) => not (F.isZero c)) raw)
+      fun combine ([], acc) = List.rev acc
+        | combine ([t], acc) = List.rev (t :: acc)
+        | combine ((c1, m1) :: (c2, m2) :: rest, acc) =
+            if cmp (m1, m2) = EQUAL then
+              let
+                val c = F.add (c1, c2)
+              in
+                if F.isZero c then combine (rest, acc)
+                else combine ((c, m1) :: rest, acc)
+              end
+            else
+              combine ((c2, m2) :: rest, (c1, m1) :: acc)
     in
-      sort filtered
+      combine (sorted, [])
     end
 
   fun termsStats (ts : term list) : int * int =
@@ -1050,28 +987,7 @@ struct
       go active
     end
 
-  fun mergeSortBy (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun merge ([], bs, acc) = List.revAppend (acc, bs)
-        | merge (as0, [], acc) = List.revAppend (acc, as0)
-        | merge (a :: arest, b :: brest, acc) =
-            (case cmp (a, b) of
-               GREATER => merge (a :: arest, brest, b :: acc)
-             | _ => merge (arest, b :: brest, a :: acc))
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ls =
-            let
-              val (l, r) = split (ls, [], [])
-            in
-              merge (sort l, sort r, [])
-            end
-    in
-      sort xs
-    end
+  val mergeSortBy = ListSort.sort
 
   fun runBuchberger (bdg : budget, r : ring, gens : poly list, trackCofs : bool)
       : buchberger_out =
@@ -1086,36 +1002,19 @@ struct
       val maxCofTerms = Int.max (maxTerms * 10, 40000)
 
       (* Growable table of all basis entries ever created, indexed by id. *)
-      val storeRef : basis_entry option Array.array ref = ref (Array.array (32, NONE))
-      val nextEntryId : int ref = ref 0
+      val store : basis_entry option DynArray.t = DynArray.new (32, NONE)
       val nextPairId : int ref = ref 0
       val sPolysReduced : int ref = ref 0
       val criteriaSkipped : int ref = ref 0
 
       fun getEntry (id : int) : basis_entry =
-        case Array.sub (!storeRef, id) of
+        case DynArray.sub (store, id) of
           SOME e => e
         | NONE => raise Signature.LogicError "Groebner: internal basis entry lookup error"
 
       fun addEntry (terms : term list, sugar : int, cofs : term list vector option) : basis_entry =
         let
-          val id = !nextEntryId
-          val () = nextEntryId := id + 1
-          val arr = !storeRef
-          val cap = Array.length arr
-          val arr' =
-            if id < cap then arr
-            else
-              let
-                val newArr : basis_entry option Array.array = Array.array (cap * 2, NONE)
-                fun copy i =
-                  if i >= cap then ()
-                  else (Array.update (newArr, i, Array.sub (arr, i)); copy (i + 1))
-              in
-                copy 0;
-                storeRef := newArr;
-                newArr
-              end
+          val id = DynArray.length store
           val lm =
             case terms of
               (_, m) :: _ => m
@@ -1130,7 +1029,7 @@ struct
             cofs = cofs
           }
         in
-          Array.update (arr', id, SOME e);
+          DynArray.push (store, SOME e);
           e
         end
 
@@ -2195,7 +2094,7 @@ struct
           let
             val ch = String.sub (s, i)
           in
-            if ch >= #"0" andalso ch <= #"9" then
+            if Ascii.isDigit ch then
               let
                 val d = IntInf.fromInt (Char.ord ch - Char.ord #"0")
               in

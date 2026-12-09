@@ -607,10 +607,78 @@ struct
       check ("self-contained W3C testdescr.xml catalog passes all cases", ok)
     end
 
+  fun testStrictUtf8Rejection () =
+    let
+      fun mkBytes xs = Word8Vector.fromList (List.map Word8.fromInt xs)
+      val badCases = [
+        ("overlong 2-byte slash", [0xC0, 0xAF]),
+        ("overlong 2-byte max", [0xC1, 0xBF]),
+        ("overlong 3-byte slash", [0xE0, 0x80, 0xAF]),
+        ("overlong 3-byte 0x7FF", [0xE0, 0x9F, 0xBF]),
+        ("overlong 4-byte slash", [0xF0, 0x80, 0x80, 0xAF]),
+        ("overlong 4-byte 0xFFFF", [0xF0, 0x8F, 0xBF, 0xBF]),
+        ("UTF-8 high surrogate U+D800", [0xED, 0xA0, 0x80]),
+        ("UTF-8 low surrogate U+DFFF", [0xED, 0xBF, 0xBF]),
+        ("UTF-8 above U+10FFFF", [0xF4, 0x90, 0x80, 0x80]),
+        ("invalid 2-byte continuation", [0xC2, 0x20]),
+        ("invalid 3-byte continuation", [0xE2, 0x20, 0x80]),
+        ("invalid 4-byte continuation", [0xF0, 0x9F, 0x20, 0x80]),
+        ("truncated 2-byte tail", [0x41, 0xC2]),
+        ("truncated 3-byte tail", [0x41, 0xE2, 0x82]),
+        ("truncated 4-byte tail", [0x41, 0xF0, 0x9F, 0x98])
+      ]
+      val validMulti = Byte.stringToBytes "A\195\169\226\130\172\240\159\152\128Z"
+      val illegalXmlChar = mkBytes [0xEF, 0xBF, 0xBE] (* U+FFFE: valid UTF-8, illegal XML 1.0 Char *)
+      val resEntries =
+        ("http://ex.org/multi.txt", XInclude.TextBytes {bytes = validMulti, encoding = SOME Encoding.Utf8})
+        :: ("http://ex.org/fffe.txt", XInclude.TextBytes {bytes = illegalXmlChar, encoding = SOME Encoding.Utf8})
+        :: List.map (fn (nm, bs) =>
+             ("http://ex.org/" ^ nm, XInclude.TextBytes {bytes = mkBytes bs, encoding = SOME Encoding.Utf8}))
+             badCases
+      fun mkResolver () =
+        fn req =>
+          let val k = Uri.toString (#uri req)
+          in
+            case List.find (fn (u, _) => u = k) resEntries of
+              SOME (_, c) => SOME c
+            | NONE => NONE
+          end
+      val cfg = XInclude.withResolver (mkResolver ()) XInclude.default
+      fun checkBad (nm, bs) =
+        let
+          val uri = "http://ex.org/bad.txt"
+          val oneCfg =
+            XInclude.withResolver
+              (memResolver [(uri, XInclude.TextBytes {bytes = mkBytes bs, encoding = SOME Encoding.Utf8})])
+              XInclude.default
+          val docNoFb = parseAt ("http://ex.org/m.xml",
+            "<d " ^ xi ^ "><xi:include href=\"bad.txt\" parse=\"text\"/></d>")
+          val docFb = parseAt ("http://ex.org/m.xml",
+            "<d " ^ xi ^ "><xi:include href=\"bad.txt\" parse=\"text\"><xi:fallback>fb</xi:fallback></xi:include></d>")
+          val outFb = XInclude.process oneCfg docFb
+        in
+          raisesCode ("strict UTF-8 rejects " ^ nm, "XI-DECODE-ERROR", fn () =>
+            ignore (XInclude.process oneCfg docNoFb));
+          check ("strict UTF-8 triggers fallback on " ^ nm,
+                 #children (#root outFb) = [Xml.Text "fb"])
+        end
+      val dSlice = XInclude.process cfg (parseAt ("http://ex.org/m.xml",
+        "<d " ^ xi ^ "><xi:include href=\"multi.txt\" parse=\"text\" fragid=\"char=1,4\"/></d>"))
+    in
+      List.app checkBad badCases;
+      check ("RFC 5147 char=1,4 slices 2/3/4-byte UTF-8 code points cleanly",
+             #children (#root dSlice) = [Xml.Text "\195\169\226\130\172\240\159\152\128"]);
+      raisesCode ("U+FFFE valid UTF-8 is fatal XI-INVALID-XML-CHAR even with fallback",
+                  "XI-INVALID-XML-CHAR", fn () =>
+        ignore (XInclude.process cfg (parseAt ("http://ex.org/m.xml",
+          "<d " ^ xi ^ "><xi:include href=\"fffe.txt\" parse=\"text\"><xi:fallback>no</xi:fallback></xi:include></d>"))))
+    end
+
   val tests =
     Test.describe "xinclude"
       [Test.it "basic-xml-and-media-types" testBasicXmlAndMediaTypes,
        Test.it "text-inclusion-and-encodings" testTextInclusionAndEncodings,
+       Test.it "strict-utf8-rejection" testStrictUtf8Rejection,
        Test.it "xinclude-11-features" testXInclude11Features,
        Test.it "fallback-and-static-errors" testFallbackAndStaticErrors,
        Test.it "loops-and-depth" testLoopsAndDepth,

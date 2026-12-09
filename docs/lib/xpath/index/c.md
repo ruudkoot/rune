@@ -1,9 +1,10 @@
 # Index: C
 
-[Overview](../README.md) &middot; [a](a.md) **c** [d](d.md) [e](e.md) [g](g.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) **c** [d](d.md) [e](e.md) [g](g.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `callBuiltin` (val): [XPATH_EVAL](../sig/XPATH_EVAL.md#val-callbuiltin)
 - `coerceSequenceType` (val): [XPATH_EVAL](../sig/XPATH_EVAL.md#val-coercesequencetype)
+- `combineNodes` (val): [XPATH_EVAL](../sig/XPATH_EVAL.md#val-combinenodes)
 - `CommentKind` (con): [XPATH_EVAL](../sig/XPATH_EVAL.md#con-commentkind)
 - `compareWithCollation` (val): [XPATH_EVAL](../sig/XPATH_EVAL.md#val-comparewithcollation)
 - `compile` (val): [XPATH](../sig/XPATH.md#val-compile)

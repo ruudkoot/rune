@@ -466,10 +466,164 @@
      "page": "sig/COLOR_PALETTE.md#val-coolwarm"
     }
    ]
+  },
+  "COLOR_SPACE": {
+   "doc": "Low-level scalar and 3x3 color-science transforms shared by `color`, `icc`, `image`, `font`, and `draw`.\n\nExplicitly separates CSS Color 4 D50 (`d50Css`) from ICC.1:2022-05\ns15Fixed16 D50 (`d50Icc`) so both W3C and Little CMS bit-exact tests hold.\n\n",
+   "page": "sig/COLOR_SPACE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "xyz",
+     "spec": "type xyz = real * real * real",
+     "doc": "A 3D tristimulus vector or white point `(x, y, z)`.\n\n",
+     "page": "sig/COLOR_SPACE.md#type-xyz"
+    },
+    {
+     "kind": "type",
+     "name": "mat3",
+     "spec": "type mat3 = (real * real * real) * (real * real * real) * (real * real * real)",
+     "doc": "A row-major 3x3 linear color matrix `((r0), (r1), (r2))`.\n\n",
+     "page": "sig/COLOR_SPACE.md#type-mat3"
+    },
+    {
+     "kind": "val",
+     "name": "d50Css",
+     "spec": "val d50Css : xyz",
+     "doc": "CSS Color 4 D50 white point (`0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585`).\n\n",
+     "page": "sig/COLOR_SPACE.md#val-d50css"
+    },
+    {
+     "kind": "val",
+     "name": "d50Icc",
+     "spec": "val d50Icc : xyz",
+     "doc": "ICC.1:2022-05 D50 PCS white point (`0.96420288, 1.0, 0.82490540`).\n\n",
+     "page": "sig/COLOR_SPACE.md#val-d50icc"
+    },
+    {
+     "kind": "val",
+     "name": "d65",
+     "spec": "val d65 : xyz",
+     "doc": "CIE standard illuminant D65 white point (`0.95047, 1.0, 1.08883`).\n\n",
+     "page": "sig/COLOR_SPACE.md#val-d65"
+    },
+    {
+     "kind": "val",
+     "name": "mat3MulVec",
+     "spec": "val mat3MulVec : mat3 * xyz -> xyz",
+     "doc": "`mat3MulVec (m, v)` multiplies 3x3 matrix `m` by 3-vector `v`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-mat3mulvec"
+    },
+    {
+     "kind": "val",
+     "name": "mat3MulMat",
+     "spec": "val mat3MulMat : mat3 * mat3 -> mat3",
+     "doc": "`mat3MulMat (a, b)` multiplies 3x3 matrices `a` and `b`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-mat3mulmat"
+    },
+    {
+     "kind": "val",
+     "name": "mat3Invert",
+     "spec": "val mat3Invert : mat3 -> mat3 option",
+     "doc": "`mat3Invert m` inverts 3x3 matrix `m`, or returns `NONE` if singular.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-mat3invert"
+    },
+    {
+     "kind": "val",
+     "name": "bradfordMatrix",
+     "spec": "val bradfordMatrix : xyz * xyz -> mat3",
+     "doc": "`bradfordMatrix (srcWhite, dstWhite)` computes the Bradford chromatic adaptation matrix from `srcWhite` to `dstWhite`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-bradfordmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "xyToXyz",
+     "spec": "val xyToXyz : real * real -> xyz",
+     "doc": "`xyToXyz (x, y)` converts CIE xy chromaticity to XYZ with `Y = 1`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-xytoxyz"
+    },
+    {
+     "kind": "val",
+     "name": "rgbPrimariesToD50",
+     "spec": "val rgbPrimariesToD50 : {\n  red : real * real,\n  green : real * real,\n  blue : real * real,\n  white : real * real,\n  d50 : xyz\n} -> mat3",
+     "doc": "`rgbPrimariesToD50 spec` computes the 3x3 linear-RGB-to-XYZ-D50 matrix adapted via Bradford from `white` to `d50`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-rgbprimariestod50"
+    },
+    {
+     "kind": "val",
+     "name": "xyzToLab",
+     "spec": "val xyzToLab : xyz -> xyz -> real * real * real",
+     "doc": "`xyzToLab white (x, y, z)` converts CIE XYZ to CIE L\\*a\\*b\\* relative to `white`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-xyztolab"
+    },
+    {
+     "kind": "val",
+     "name": "labToXyz",
+     "spec": "val labToXyz : xyz -> real * real * real -> xyz",
+     "doc": "`labToXyz white (l, a, b)` converts CIE L\\*a\\*b\\* relative to `white` back to CIE XYZ.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-labtoxyz"
+    },
+    {
+     "kind": "val",
+     "name": "srgbToLinear",
+     "spec": "val srgbToLinear : real -> real",
+     "doc": "`srgbToLinear c` applies the IEC 61966-2-1 extended sRGB EOTF (sign-preserving).\n\n**Example** `Real.abs (ColorSpace.srgbToLinear 1.0 - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/COLOR_SPACE.md#val-srgbtolinear"
+    },
+    {
+     "kind": "val",
+     "name": "linearToSrgb",
+     "spec": "val linearToSrgb : real -> real",
+     "doc": "`linearToSrgb c` applies the IEC 61966-2-1 extended sRGB OETF (sign-preserving).\n\n",
+     "page": "sig/COLOR_SPACE.md#val-lineartosrgb"
+    },
+    {
+     "kind": "val",
+     "name": "srgb8ToLinear",
+     "spec": "val srgb8ToLinear : int -> real",
+     "doc": "`srgb8ToLinear b` converts an 8-bit sRGB channel `0..255` to linear light via a 256-entry LUT.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-srgb8tolinear"
+    },
+    {
+     "kind": "val",
+     "name": "linearToSrgb8Fast",
+     "spec": "val linearToSrgb8Fast : real -> int",
+     "doc": "`linearToSrgb8Fast c` converts linear light `c` in `[0, 1]` to 8-bit sRGB `0..255` via a fast LUT without `Math.pow`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-lineartosrgb8fast"
+    },
+    {
+     "kind": "val",
+     "name": "linSrgbToOklab",
+     "spec": "val linSrgbToOklab : real * real * real -> real * real * real",
+     "doc": "`linSrgbToOklab (r, g, b)` converts linear sRGB to Bjorn Ottosson's Oklab `(L, a, b)`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-linsrgbtooklab"
+    },
+    {
+     "kind": "val",
+     "name": "oklabToLinSrgb",
+     "spec": "val oklabToLinSrgb : real * real * real -> real * real * real",
+     "doc": "`oklabToLinSrgb (l, a, b)` converts Oklab `(L, a, b)` to linear sRGB `(r, g, b)`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-oklabtolinsrgb"
+    },
+    {
+     "kind": "val",
+     "name": "deviceCmykToSrgb",
+     "spec": "val deviceCmykToSrgb : real * real * real * real -> real * real * real",
+     "doc": "`deviceCmykToSrgb (c, m, y, k)` converts naive device CMYK channels to sRGB `(r, g, b)`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-devicecmyktosrgb"
+    },
+    {
+     "kind": "val",
+     "name": "srgbToDeviceCmyk",
+     "spec": "val srgbToDeviceCmyk : real * real * real -> real * real * real * real",
+     "doc": "`srgbToDeviceCmyk (r, g, b)` converts sRGB channels to naive device CMYK `(c, m, y, k)`.\n\n",
+     "page": "sig/COLOR_SPACE.md#val-srgbtodevicecmyk"
+    }
+   ]
   }
  },
  "structures": {
   "Color": "COLOR",
-  "ColorPalette": "COLOR_PALETTE"
+  "ColorPalette": "COLOR_PALETTE",
+  "ColorSpace": "COLOR_SPACE"
  }
 }

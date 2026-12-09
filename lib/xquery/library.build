@@ -1,7 +1,7 @@
 (* The XQuery 3.1 library (docs/plans/lib/xml-part2.md, M8-M9): XQuery 3.1
    compiler and evaluator, direct bidirectional XQueryX 3.1 XML AST codec,
    XQuery Update Facility 3.0 functional PULs, and Full Text 3.0. *)
-requires unicode regex digest random uri encoding json xml xdm xpath xsd end
+requires collections unicode regex digest random uri encoding json xml xdm xpath xsd end
 exports (structure XQuery, signature XQUERY)
 annotate "demand" in
   xquery_ast.sml

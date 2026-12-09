@@ -45,27 +45,13 @@ struct
 
       val body = Deflate.compress level data
       val adler = Adler32.compute data
-      val b0 = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (adler, 0w24), 0wxFF)))
-      val b1 = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (adler, 0w16), 0wxFF)))
-      val b2 = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (adler, 0w8), 0wxFF)))
-      val b3 = Word8.fromInt (Word32.toInt (Word32.andb (adler, 0wxFF)))
-
-      val hdr = Word8Vector.fromList [Word8.fromInt cmf, Word8.fromInt flg]
-      val trl = Word8Vector.fromList [b0, b1, b2, b3]
+      val out = ByteBuf.new (Word8Vector.length body + 6)
     in
-      Word8Vector.concat [hdr, body, trl]
-    end
-
-  fun readU32BE (v, off) =
-    let
-      val b0 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off)))
-      val b1 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 1)))
-      val b2 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 2)))
-      val b3 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 3)))
-    in
-      Word32.orb (
-        Word32.orb (Word32.<< (b0, 0w24), Word32.<< (b1, 0w16)),
-        Word32.orb (Word32.<< (b2, 0w8), b3))
+      ByteBuf.pushIntByte (out, cmf);
+      ByteBuf.pushIntByte (out, flg);
+      ByteBuf.pushBytes (out, body);
+      ByteBuf.pushU32BE (out, adler);
+      ByteBuf.toVector out
     end
 
   fun decompressWithLimit maxOut v =
@@ -96,7 +82,7 @@ struct
         if trlPos + 4 > n then
           fail ("TRUNCATED", "truncated zlib Adler-32 trailer", trlPos)
         else ()
-      val expected = readU32BE (v, trlPos)
+      val expected = Binary.getU32BE (v, trlPos)
       val actual = Adler32.compute data
       val () =
         if actual <> expected then

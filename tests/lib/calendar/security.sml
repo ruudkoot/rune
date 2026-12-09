@@ -1,4 +1,4 @@
-(* libraries: test/unit calendar *)
+(* libraries: test/unit rational calendar *)
 (* Security, DoS hardening, and resource-bound negative tests across all six
    adversarial bomb classes of lib/calendar (docs/plans/lib/calendar.md,
    Security & M11), designed to pass cleanly inside a 16 MiB fixed heap
@@ -234,8 +234,10 @@ struct
           andalso (ignore (CalendarSystem.isLeapYear (sys, 1, maxI));
                    ignore (CalendarSystem.isLeapYear (sys, 0, minI));
                    true)) allSys
-        andalso IntInf.> (#num extActAct, IntInf.fromInt 1999999999)
-        andalso IntInf.> (#den extActAct, IntInf.fromInt 0))
+        andalso IntInf.> (Rational.num extActAct, IntInf.fromInt 1999999999)
+        andalso IntInf.> (Rational.den extActAct, IntInf.fromInt 0)
+        andalso Real.isFinite (BusinessCalendar.yearFraction BusinessCalendar.ActActIsda (CivilDate.minDate, CivilDate.maxDate))
+        andalso BusinessCalendar.yearFraction BusinessCalendar.ActActIsda (CivilDate.minDate, CivilDate.maxDate) > 1.9e9)
     end
 
   (* ---- Bomb Class 3: Pathological RFC 5545 RRULE Starvation & Expansion Bombs ---- *)

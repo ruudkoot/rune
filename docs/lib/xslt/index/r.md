@@ -1,6 +1,6 @@
 # Index: R
 
-[Overview](../README.md) &middot; [c](c.md) [d](d.md) [o](o.md) **r** [t](t.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [c](c.md) [d](d.md) [m](m.md) [o](o.md) **r** [s](s.md) [t](t.md) [w](w.md) [x](x.md)
 
 - `run_config` (type): [XSLT](../sig/XSLT.md#type-run_config)
 

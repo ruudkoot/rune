@@ -10,12 +10,18 @@ all 148 CSS Color 4 and SVG 1.1 named colors plus `"transparent"`, CSS Color 3
 and 4 parsing and serialization, SVG 1.1 alpha-splitting downgrade, and WCAG
 2\.1 relative luminance and contrast ratios.
 
+[`ColorSpace`](str/ColorSpace.md) provides low-level scalar and 3x3 color-science transforms shared
+across `color`, `icc`, `image`, `font`, and `draw`, explicitly separating CSS
+Color 4 D50 (`d50Css`) from ICC.1:2022-05 D50 (`d50Icc`), along with Bradford
+chromatic adaptation, fast sRGB 8-bit/12-bit LUTs (`srgb8ToLinear`,
+`linearToSrgb8Fast`), CIE Lab, Oklab, and naive device CMYK.
+
 [`ColorPalette`](str/ColorPalette.md) provides perceptual color interpolation (`InterpOklab`,
 `InterpOklch`, `InterpLinearRgb`, `InterpSrgb`), piecewise multi-stop ramps,
 even sampling, and curated colorblind-safe and perceptually uniform palettes
 (`okabeIto`, `tableau10`, `viridis`, `cividis`, `magma`, `plasma`, `coolwarm`).
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [v](index/v.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [v](index/v.md) [w](index/w.md) [x](index/x.md)
 
 ## Graphics
 
@@ -23,6 +29,7 @@ even sampling, and curated colorblind-safe and perceptually uniform palettes
 | --- | --- |
 | [`COLOR`](sig/COLOR.md) | CSS Color Level 3 and Level 4 color spaces, conversions, lexical parsing, profile-aware formatting, and WCAG 2.1 contrast metrics. |
 | [`COLOR_PALETTE`](sig/COLOR_PALETTE.md) | Perceptual color interpolation, piecewise multi-stop color ramps, and curated colorblind-safe and perceptually uniform scientific palettes. |
+| [`COLOR_SPACE`](sig/COLOR_SPACE.md) | Low-level scalar and 3x3 color-science transforms shared by `color`, `icc`, `image`, `font`, and `draw`. |
 
 ---
 

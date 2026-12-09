@@ -373,7 +373,7 @@ struct
          since a second compiler's build reaches into the compiler's library
          as rune.build does (docs/build.md, Reaching in); the rest is the
          checkout's, its scripts among them *)
-      val () = List.app link ["scripts", "src", "lib/basis", "lib/json", "lib/digest"]
+      val () = List.app link ["scripts", "src", "lib/basis", "lib/json", "lib/digest", "lib/binary"]
       val () = List.app (fn (d, own) => List.app (fn f => if List.exists (fn o' => o' = f) own then () else link (d ^ "/" ^ f))
                                                  (entries (fromRoot d)))
                  [("lib/unicode", ["utf8.sml"]), ("lib/compiler", ["config.sml", "library.build"])]
@@ -388,8 +388,8 @@ struct
       val written = String.fields (fn c => c = #"\n") (read (fromRoot "rune.build"))
       val through =
         if List.exists (String.isPrefix "libraries ") written then written
-        else "libraries unicode json digest end" ::
-             List.filter (fn l => not (List.exists (fn p => String.isPrefix p l) ["  lib/unicode/", "  lib/json/", "  lib/digest/"])) written
+        else "libraries unicode json digest binary end" ::
+             List.filter (fn l => not (List.exists (fn p => String.isPrefix p l) ["  lib/unicode/", "  lib/json/", "  lib/digest/", "  lib/binary/"])) written
       val () = write (tree ^ "/rune.build", String.concatWith "\n" through)
       val () = need (List.exists (fn l => l = "build/config.sml") through, "rune.build names build/config.sml on no line of its own")
       val () = write (tree ^ "/toy.build", String.concatWith "\n"

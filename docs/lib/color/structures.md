@@ -16,6 +16,7 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Color`](str/Color.md) | :> | [`COLOR`](sig/COLOR.md) |  |  | [lib/color/color.sml](../../../lib/color/color.sml) |
 | [`ColorPalette`](str/ColorPalette.md) | : | [`COLOR_PALETTE`](sig/COLOR_PALETTE.md) |  |  | [lib/color/color\_palette.sml](../../../lib/color/color_palette.sml) |
+| [`ColorSpace`](str/ColorSpace.md) | :> | [`COLOR_SPACE`](sig/COLOR_SPACE.md) |  |  | [lib/color/color\_space.sml](../../../lib/color/color_space.sml) |
 
 ---
 

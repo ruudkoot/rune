@@ -41,20 +41,11 @@ struct
 
   fun pow2 n = Word.toInt (Word.<< (0w1, Word.fromInt n))
 
-  val rev8 : int vector =
-    Vector.tabulate (256, fn x =>
-      let
-        fun go (0, _, acc) = acc
-          | go (k, v, acc) = go (k - 1, v div 2, acc * 2 + (v mod 2))
-      in
-        go (8, x, 0)
-      end)
-
   fun reverseBits (code, nbits) =
     let
-      val lo = code mod 256
-      val hi = code div 256
-      val r16 = Vector.sub (rev8, lo) * 256 + Vector.sub (rev8, hi)
+      val lo = Word8.toInt (Binary.reverseBitsByte (Word8.fromInt (code mod 256)))
+      val hi = Word8.toInt (Binary.reverseBitsByte (Word8.fromInt (code div 256)))
+      val r16 = lo * 256 + hi
       val shift = Word.fromInt (16 - nbits)
     in
       Word.toInt (Word.>> (Word.fromInt r16, shift))
@@ -347,26 +338,12 @@ struct
         if wx <= wy then (wx, cx) :: mergeCoins (xr, ys)
         else (wy, cy) :: mergeCoins (xs, yr)
 
-  fun sortLeaves xs =
-    let
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: r, a, b) = split (r, x :: a, y :: b)
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (xs as ((fx, sx) :: xr), ys as ((fy, sy) :: yr)) =
-            if fx < fy orelse (fx = fy andalso sx <= sy) then
-              (fx, sx) :: merge (xr, ys)
-            else
-              (fy, sy) :: merge (xs, yr)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort l =
-            let val (a, b) = split (l, [], [])
-            in merge (msort a, msort b) end
-    in
-      msort xs
-    end
+  fun compareLeaf ((fx, sx), (fy, sy)) =
+    case Int.compare (fx, fy) of
+      EQUAL => Int.compare (sx, sy)
+    | c => c
+
+  fun sortLeaves xs = ListSort.sort compareLeaf xs
 
   fun pairCoins [] = []
     | pairCoins [_] = []

@@ -86,35 +86,11 @@ struct
       else if dir >= 0.0 then
         if t <= Vector.sub (ts, 0) then 0
         else if t >= Vector.sub (ts, nSegs) then nSegs - 1
-        else
-          let
-            fun bsearch (lo, hi) =
-              if hi - lo <= 1 then lo
-              else
-                let val mid = lo + (hi - lo) div 2
-                in
-                  if t < Vector.sub (ts, mid) then bsearch (lo, mid)
-                  else bsearch (mid, hi)
-                end
-          in
-            bsearch (0, nSegs)
-          end
+        else BinarySearch.partitionPoint (fn j => Vector.sub (ts, j) <= t) (1, nSegs) - 1
       else
         if t >= Vector.sub (ts, 0) then 0
         else if t <= Vector.sub (ts, nSegs) then nSegs - 1
-        else
-          let
-            fun bsearch (lo, hi) =
-              if hi - lo <= 1 then lo
-              else
-                let val mid = lo + (hi - lo) div 2
-                in
-                  if t > Vector.sub (ts, mid) then bsearch (lo, mid)
-                  else bsearch (mid, hi)
-                end
-          in
-            bsearch (0, nSegs)
-          end
+        else BinarySearch.partitionPoint (fn j => Vector.sub (ts, j) >= t) (1, nSegs) - 1
     end
 
   (* Hairer-Norsett-Wanner initial step estimator. *)

@@ -1,10 +1,12 @@
 # Index: C
 
-[Overview](../README.md) &middot; **c** [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) [o](o.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
+[Overview](../README.md) &middot; **c** [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) [m](m.md) [n](n.md) [o](o.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
 
 - `card` (val): [BDD](../sig/BDD.md#val-card)
+- `compare` (val): [BDD](../sig/BDD.md#val-compare)
 - `conj` (val): [BDD](../sig/BDD.md#val-conj)
 - `create` (val): [BDD](../sig/BDD.md#val-create)
+- `createWithLimit` (val): [BDD](../sig/BDD.md#val-createwithlimit)
 
 ---
 

@@ -1,6 +1,7 @@
 (* Efficient propositional logic representations and solvers: Tseitin and
    standard CNF, DIMACS codec, classic DPLL, production CDCL (2-watched
-   literals, 1-UIP, VSIDS, RUP proofs), and canonical hash-consed ROBDDs.
+   literals, 1-UIP, VSIDS, Luby restarts, RUP proofs), and `Term.t <-> Bdd`
+   conversion over `lib/bdd`.
 
    Area: Logic *)
 signature SAT =
@@ -40,20 +41,6 @@ sig
       DpllSat of model
     | DpllUnsat of dpll_proof
     | DpllUnknown of string
-
-  (* Mutable hash-consed Reduced Ordered Binary Decision Diagram manager with node cap. *)
-  type bdd_mgr
-
-  (* Opaque canonical ROBDD node handle belonging to a `bdd_mgr`. *)
-  eqtype bdd_node
-
-  (* Binary Boolean operator for `bddApply`. *)
-  datatype bdd_op =
-      BddAnd  (* Conjunction `a /\ b`. *)
-    | BddOr   (* Disjunction `a \/ b`. *)
-    | BddXor  (* Exclusive-or `a (+) b`. *)
-    | BddImpl (* Implication `a -> b`. *)
-    | BddIff  (* Biconditional `a <-> b`. *)
 
   (* Propositional signature-symbol mapping for lossless `Term.t <-> Cnf/Bdd` conversion. *)
   type prop_encoding = {
@@ -111,48 +98,9 @@ sig
   (* `verifyDpllProof (cnf, pf)` independently verifies a `dpll_proof` refutation tree against `cnf`. *)
   val verifyDpllProof : cnf * dpll_proof -> bool
 
-  (* `newBddMgr {maxNodes}` allocates a hash-consed ROBDD manager capped at `maxNodes`. *)
-  val newBddMgr : {maxNodes : int} -> bdd_mgr
+  (* `bddFromTerm (mgr, enc, tm)` compiles a propositional `Term.t` into a canonical `Bdd.node` + var map. *)
+  val bddFromTerm : Bdd.manager * prop_encoding * Term.t -> Bdd.node * (Term.var * int) list
 
-  (* `bddFalse mgr` returns the canonical false ROBDD terminal node. *)
-  val bddFalse : bdd_mgr -> bdd_node
-
-  (* `bddTrue mgr` returns the canonical true ROBDD terminal node. *)
-  val bddTrue : bdd_mgr -> bdd_node
-
-  (* `bddVar (mgr, varIdx)` returns the canonical ROBDD node for positive variable `varIdx >= 1`. *)
-  val bddVar : bdd_mgr * int -> bdd_node
-
-  (* `bddNot (mgr, n)` returns the ROBDD negation of `n`. *)
-  val bddNot : bdd_mgr * bdd_node -> bdd_node
-
-  (* `bddApply (mgr, oper, a, b)` computes the canonical ROBDD for `oper(a, b)`. *)
-  val bddApply : bdd_mgr * bdd_op * bdd_node * bdd_node -> bdd_node
-
-  (* `bddRestrict (mgr, n, varIdx, value)` computes Shannon cofactor `n[varIdx := value]`. *)
-  val bddRestrict : bdd_mgr * bdd_node * int * bool -> bdd_node
-
-  (* `bddExists (mgr, n, varIdx)` existentially quantifies `varIdx` out of `n`. *)
-  val bddExists : bdd_mgr * bdd_node * int -> bdd_node
-
-  (* `bddForall (mgr, n, varIdx)` universally quantifies `varIdx` out of `n`. *)
-  val bddForall : bdd_mgr * bdd_node * int -> bdd_node
-
-  (* `bddEquiv (a, b)` tests exact semantic equivalence in O(1) via canonical ROBDD identity. *)
-  val bddEquiv : bdd_node * bdd_node -> bool
-
-  (* `bddSatCount (mgr, n, numVars)` counts all satisfying assignments over `1..numVars` using `IntInf`. *)
-  val bddSatCount : bdd_mgr * bdd_node * int -> IntInf.int
-
-  (* `bddAnySat (mgr, n)` returns `SOME assignment` satisfying `n`, or `NONE` if `n` is false. *)
-  val bddAnySat : bdd_mgr * bdd_node -> model option
-
-  (* `bddFromTerm (mgr, enc, tm)` compiles a propositional `Term.t` into a canonical ROBDD + var map. *)
-  val bddFromTerm : bdd_mgr * prop_encoding * Term.t -> bdd_node * (Term.var * int) list
-
-  (* `bddToTerm (mgr, enc, varMap, n)` reads an ROBDD back into a propositional `Term.t`. *)
-  val bddToTerm : bdd_mgr * prop_encoding * (int * Term.var) list * bdd_node -> Term.t
-
-  (* `bddNodeCount mgr` returns the total number of unique nodes currently allocated in `mgr`. *)
-  val bddNodeCount : bdd_mgr -> int
+  (* `bddToTerm (mgr, enc, varMap, n)` reads a `Bdd.node` back into a propositional `Term.t`. *)
+  val bddToTerm : Bdd.manager * prop_encoding * (int * Term.var) list * Bdd.node -> Term.t
 end

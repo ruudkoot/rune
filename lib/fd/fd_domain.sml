@@ -65,26 +65,6 @@ struct
   fun interval (lo, hi) : t =
     if validInterval (lo, hi) then [(lo, hi)] else []
 
-  (* Deterministic bottom-up merge sort. *)
-  fun sortBy (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            if cmp (x, y) <> GREATER then x :: merge (xs, y :: ys)
-            else y :: merge (x :: xs, ys)
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort zs =
-            let val (a, b) = split (zs, [], [])
-            in merge (msort a, msort b) end
-    in
-      msort xs
-    end
-
   fun mergeSortedIntervals (xs : (bound * bound) list) : t =
     let
       fun go ([], acc) = List.rev acc
@@ -106,12 +86,12 @@ struct
           EQUAL => compareBound (h1, h2)
         | ord => ord
     in
-      mergeSortedIntervals (sortBy cmpIv valid)
+      mergeSortedIntervals (ListSort.sort cmpIv valid)
     end
 
   fun fromList (xs : IntInf.int list) : t =
     let
-      val sorted = sortBy IntInf.compare xs
+      val sorted = ListSort.sort IntInf.compare xs
       fun go ([], acc) = List.rev acc
         | go (x :: rest, []) = go (rest, [(Finite x, Finite x)])
         | go (x :: rest, (lo, Finite hi) :: acc) =

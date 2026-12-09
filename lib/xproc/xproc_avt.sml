@@ -7,106 +7,22 @@ struct
   open XProcAst
   open XProcUtil
 
-  datatype raw_part =
-      RawLit of string
-    | RawExpr of string
-
-  fun parseRaw (src : string) : raw_part list =
-    let
-      val n = size src
-
-      fun scanExpr (startIdx : int) : string * int =
-        let
-          fun loop (i : int, braceDepth : int) =
-            if i >= n then
-              fail ("XS0107", "Unclosed '{' in XProc value template")
-            else
-              let val c = String.sub (src, i)
-              in
-                if c = #"'" orelse c = #"\"" then
-                  let
-                    val q = c
-                    fun skipStr j =
-                      if j >= n then
-                        fail ("XS0107", "Unterminated string literal in XProc value template")
-                      else if String.sub (src, j) = q then
-                        if j + 1 < n andalso String.sub (src, j + 1) = q then skipStr (j + 2)
-                        else j + 1
-                      else skipStr (j + 1)
-                  in
-                    loop (skipStr (i + 1), braceDepth)
-                  end
-                else if c = #"(" andalso i + 1 < n andalso String.sub (src, i + 1) = #":" then
-                  let
-                    fun skipComment (j, depth) =
-                      if j >= n then
-                        fail ("XS0107", "Unterminated XPath comment in XProc value template")
-                      else if String.sub (src, j) = #"(" andalso j + 1 < n andalso String.sub (src, j + 1) = #":" then
-                        skipComment (j + 2, depth + 1)
-                      else if String.sub (src, j) = #":" andalso j + 1 < n andalso String.sub (src, j + 1) = #")" then
-                        if depth = 1 then j + 2 else skipComment (j + 2, depth - 1)
-                      else skipComment (j + 1, depth)
-                  in
-                    loop (skipComment (i + 2, 1), braceDepth)
-                  end
-                else if c = #"{" then
-                  loop (i + 1, braceDepth + 1)
-                else if c = #"}" then
-                  if braceDepth = 0 then
-                    (String.substring (src, startIdx, i - startIdx), i + 1)
-                  else
-                    loop (i + 1, braceDepth - 1)
-                else
-                  loop (i + 1, braceDepth)
-              end
-        in
-          loop (startIdx, 0)
-        end
-
-      fun flushLit (litChars : char list, acc : raw_part list) : raw_part list =
-        case litChars of
-          [] => acc
-        | _ => RawLit (String.implode (List.rev litChars)) :: acc
-
-      fun loop (i : int, litChars : char list, acc : raw_part list) : raw_part list =
-        if i >= n then
-          List.rev (flushLit (litChars, acc))
-        else
-          let val c = String.sub (src, i)
-          in
-            if c = #"{" then
-              if i + 1 < n andalso String.sub (src, i + 1) = #"{" then
-                loop (i + 2, #"{" :: litChars, acc)
-              else
-                let
-                  val acc1 = flushLit (litChars, acc)
-                  val (exprSrc, nextI) = scanExpr (i + 1)
-                in
-                  loop (nextI, [], RawExpr exprSrc :: acc1)
-                end
-            else if c = #"}" then
-              if i + 1 < n andalso String.sub (src, i + 1) = #"}" then
-                loop (i + 2, #"}" :: litChars, acc)
-              else
-                fail ("XS0107", "Unmatched '}' in XProc value template")
-            else
-              loop (i + 1, c :: litChars, acc)
-          end
-    in
-      loop (0, [], [])
-    end
+  fun parseRaw (src : string) : XPathEval.template_part list =
+    XPathEval.parseValueTemplate src
+    handle XPath.XPathError {message, ...} =>
+      fail ("XS0107", message)
 
   fun hasExpr (expand : bool, raw : string) : bool =
     if not expand then false
-    else List.exists (fn RawExpr _ => true | RawLit _ => false) (parseRaw raw)
+    else List.exists (fn XPathEval.TemplateExpr _ => true | XPathEval.TemplateLit _ => false) (parseRaw raw)
 
   fun evalString (sc : XPath.static_context, dc : XPath.dynamic_context, expand : bool, raw : string) : string =
     if not expand then raw
     else
       let
         val parts = parseRaw raw
-        fun evalPart (RawLit s) = s
-          | evalPart (RawExpr eSrc) =
+        fun evalPart (XPathEval.TemplateLit s) = s
+          | evalPart (XPathEval.TemplateExpr eSrc) =
               let val t = trim eSrc
               in
                 if t = "" then ""
@@ -131,9 +47,9 @@ struct
         else
           let
             val parts = parseRaw s
-            fun evalPart (RawLit lit) =
+            fun evalPart (XPathEval.TemplateLit lit) =
                   if lit = "" then [] else [Xdm.makeText lit]
-              | evalPart (RawExpr eSrc) =
+              | evalPart (XPathEval.TemplateExpr eSrc) =
                   let val t = trim eSrc
                   in
                     if t = "" then []

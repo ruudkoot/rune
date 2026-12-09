@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode digest logic *)
+(* libraries: test/unit unicode digest bdd logic *)
 (* Milestone M9 unit test suite: Sat (Tseitin CNF, DIMACS, DPLL, CDCL + RUP, ROBDD)
    (docs/plans/lib/logic.md, M9). *)
 structure LogicSatTests =
@@ -107,26 +107,35 @@ struct
         else false
 
   (* Compile a CNF directly into an ROBDD for 3-way cross-verification. *)
-  fun cnfToBdd (mgr : Sat.bdd_mgr, {numVars = _, clauses} : Sat.cnf) : Sat.bdd_node =
+  fun vars1To (n : int) : int list =
+    List.tabulate (n, fn i => i + 1)
+
+  fun raisesDomain (f : unit -> 'a) : bool =
+    (ignore (f ()); false) handle Domain => true
+
+  fun raisesNodeLimit (f : unit -> 'a) : bool =
+    (ignore (f ()); false) handle Bdd.NodeLimit => true
+
+  fun cnfToBdd (mgr : Bdd.manager, {numVars = _, clauses} : Sat.cnf) : Bdd.node =
     let
       val nCl = Vector.length clauses
-      fun litBdd (l : Sat.lit) : Sat.bdd_node =
-        if l > 0 then Sat.bddVar (mgr, l)
-        else Sat.bddNot (mgr, Sat.bddVar (mgr, ~l))
-      fun clauseBdd (cl : Sat.clause) : Sat.bdd_node =
+      fun litBdd (l : Sat.lit) : Bdd.node =
+        if l > 0 then Bdd.var (mgr, l)
+        else Bdd.neg (mgr, Bdd.var (mgr, ~l))
+      fun clauseBdd (cl : Sat.clause) : Bdd.node =
         let
           val m = Vector.length cl
           fun loop (j, acc) =
             if j >= m then acc
-            else loop (j + 1, Sat.bddApply (mgr, Sat.BddOr, acc, litBdd (Vector.sub (cl, j))))
+            else loop (j + 1, Bdd.disj (mgr, acc, litBdd (Vector.sub (cl, j))))
         in
-          loop (0, Sat.bddFalse mgr)
+          loop (0, Bdd.zero mgr)
         end
       fun allLoop (i, acc) =
         if i >= nCl then acc
-        else allLoop (i + 1, Sat.bddApply (mgr, Sat.BddAnd, acc, clauseBdd (Vector.sub (clauses, i))))
+        else allLoop (i + 1, Bdd.conj (mgr, acc, clauseBdd (Vector.sub (clauses, i))))
     in
-      allLoop (0, Sat.bddTrue mgr)
+      allLoop (0, Bdd.one mgr)
     end
 
   (* ---- Benchmark Generators: Pigeonhole Principle & N-Queens ---- *)
@@ -516,12 +525,12 @@ struct
       val revNames = [(1, vp), (2, vq), (3, vr)]
       val tmFull = Sat.cnfToTerm (enc, revNames, testCnf)
       val tmMin = Sat.cnfToTerm (minEnc, revNames, testCnf)
-      val mgr = Sat.newBddMgr {maxNodes = 4096}
+      val mgr = Bdd.createWithLimit {maxNodes = 4096}
       val (bFull, _) = Sat.bddFromTerm (mgr, enc, tmFull)
       val (bMin, _) = Sat.bddFromTerm (mgr, minEnc, tmMin)
       val bDirect = cnfToBdd (mgr, testCnf)
-      val () = check ("cnfToTerm full == direct BDD", Sat.bddEquiv (bFull, bDirect))
-      val () = check ("cnfToTerm min == direct BDD", Sat.bddEquiv (bMin, bDirect))
+      val () = check ("cnfToTerm full == direct BDD", bFull = bDirect)
+      val () = check ("cnfToTerm min == direct BDD", bMin = bDirect)
 
       (* Empty CNF and empty clause in cnfToTerm (with and without topSym/botSym) *)
       val tmEmptyFull = Sat.cnfToTerm (enc, revNames, mkCnf (0, []))
@@ -532,10 +541,10 @@ struct
       val (bEM, _) = Sat.bddFromTerm (mgr, minEnc, tmEmptyMin)
       val (bBF, _) = Sat.bddFromTerm (mgr, enc, tmBotFull)
       val (bBM, _) = Sat.bddFromTerm (mgr, minEnc, tmBotMin)
-      val () = check ("cnfToTerm empty full is True", Sat.bddEquiv (bEF, Sat.bddTrue mgr))
-      val () = check ("cnfToTerm empty min is True", Sat.bddEquiv (bEM, Sat.bddTrue mgr))
-      val () = check ("cnfToTerm empty clause full is False", Sat.bddEquiv (bBF, Sat.bddFalse mgr))
-      val () = check ("cnfToTerm empty clause min is False", Sat.bddEquiv (bBM, Sat.bddFalse mgr))
+      val () = check ("cnfToTerm empty full is True", bEF = Bdd.one mgr)
+      val () = check ("cnfToTerm empty min is True", bEM = Bdd.one mgr)
+      val () = check ("cnfToTerm empty clause full is False", bBF = Bdd.zero mgr)
+      val () = check ("cnfToTerm empty clause min is False", bBM = Bdd.zero mgr)
 
       (* Error handling on wrong sort / unsupported symbol *)
       val wrongSortVar = Term.Var (Term.mkVar ("x", #iSort f))
@@ -571,9 +580,9 @@ struct
 
       fun checkEdge (label, cnf0, expSat) =
         let
-          val mgr = Sat.newBddMgr {maxNodes = 4096}
+          val mgr = Bdd.createWithLimit {maxNodes = 4096}
           val b = cnfToBdd (mgr, cnf0)
-          val bSat = not (Sat.bddEquiv (b, Sat.bddFalse mgr))
+          val bSat = not (b = Bdd.zero mgr)
           val () = check (label ^ " BDD agrees", bSat = expSat)
           val () =
             case Sat.solveDpll Sat.defaultBudget cnf0 of
@@ -653,9 +662,9 @@ struct
                 (check (lbl ^ " CDCL UNSAT", not expSat);
                  check (lbl ^ " CDCL RUP valid", Sat.verifyRupProof (qCnf, pf)))
             | Sat.CdclUnknown _ => check (lbl ^ " CDCL unknown", false)
-          val mgr = Sat.newBddMgr {maxNodes = 50000}
+          val mgr = Bdd.createWithLimit {maxNodes = 50000}
           val b = cnfToBdd (mgr, qCnf)
-          val cnt = Sat.bddSatCount (mgr, b, #numVars qCnf)
+          val cnt = Bdd.satCount (mgr, vars1To (#numVars qCnf), b)
           val () = check (lbl ^ " BDD exact solution count",
                           cnt = IntInf.fromInt expectedCount)
         in
@@ -735,14 +744,14 @@ struct
             val () =
               if withBdd then
                 let
-                  val mgr = Sat.newBddMgr {maxNodes = 40000}
+                  val mgr = Bdd.createWithLimit {maxNodes = 40000}
                   val b = cnfToBdd (mgr, cnf0)
-                  val cnt = Sat.bddSatCount (mgr, b, numVars)
+                  val cnt = Bdd.satCount (mgr, vars1To numVars, b)
                   val isSatBdd = IntInf.> (cnt, IntInf.fromInt 0)
                 in
                   check (lbl ^ " BDD == CDCL", isSatBdd = isSatCdcl);
-                  check (lbl ^ " bddAnySat agrees",
-                         Option.isSome (Sat.bddAnySat (mgr, b)) = isSatCdcl)
+                  check (lbl ^ " Bdd.satOne agrees",
+                         Option.isSome (Bdd.satOne (mgr, b)) = isSatCdcl)
                 end
               else
                 ()
@@ -875,145 +884,131 @@ struct
   fun testRobdd () =
     let
       (* Manager validation *)
-      val () = check ("newBddMgr rejects maxNodes = 0",
-                      raisesLogicError (fn () => Sat.newBddMgr {maxNodes = 0}))
-      val () = check ("newBddMgr rejects maxNodes = 1",
-                      raisesLogicError (fn () => Sat.newBddMgr {maxNodes = 1}))
+      val () = check ("createWithLimit rejects maxNodes = 0",
+                      raisesDomain (fn () => Bdd.createWithLimit {maxNodes = 0}))
+      val () = check ("createWithLimit rejects maxNodes = 1",
+                      raisesDomain (fn () => Bdd.createWithLimit {maxNodes = 1}))
 
-      val mgr = Sat.newBddMgr {maxNodes = 10000}
-      val () = check ("initial bddNodeCount = 2", Sat.bddNodeCount mgr = 2)
-      val bF = Sat.bddFalse mgr
-      val bT = Sat.bddTrue mgr
-      val () = check ("bddFalse <> bddTrue", not (Sat.bddEquiv (bF, bT)))
-      val () = check ("bddNot False = True", Sat.bddEquiv (Sat.bddNot (mgr, bF), bT))
-      val () = check ("bddNot True = False", Sat.bddEquiv (Sat.bddNot (mgr, bT), bF))
+      val mgr = Bdd.createWithLimit {maxNodes = 10000}
+      val () = check ("initial nodeCount = 2", Bdd.nodeCount mgr = 2)
+      val bF = Bdd.zero mgr
+      val bT = Bdd.one mgr
+      val () = check ("zero <> one", bF <> bT)
+      val () = check ("neg zero = one", Bdd.neg (mgr, bF) = bT)
+      val () = check ("neg one = zero", Bdd.neg (mgr, bT) = bF)
 
-      (* Exhaustive truth table check on all 5 bddApply operations over terminals *)
+      (* Exhaustive truth table check on all 5 binary operations over terminals *)
       val pairs = [(false, false), (false, true), (true, false), (true, true)]
       fun toB true = bT | toB false = bF
       fun checkOp (name, oper, sem) =
         List.app (fn (a, b) =>
           check ("terminal " ^ name,
-                 Sat.bddEquiv (Sat.bddApply (mgr, oper, toB a, toB b), toB (sem (a, b)))))
+                 oper (mgr, toB a, toB b) = toB (sem (a, b))))
           pairs
-      val () = checkOp ("And", Sat.BddAnd, fn (a, b) => a andalso b)
-      val () = checkOp ("Or", Sat.BddOr, fn (a, b) => a orelse b)
-      val () = checkOp ("Xor", Sat.BddXor, fn (a, b) => a <> b)
-      val () = checkOp ("Impl", Sat.BddImpl, fn (a, b) => (not a) orelse b)
-      val () = checkOp ("Iff", Sat.BddIff, fn (a, b) => a = b)
+      val () = checkOp ("conj", Bdd.conj, fn (a, b) => a andalso b)
+      val () = checkOp ("disj", Bdd.disj, fn (a, b) => a orelse b)
+      val () = checkOp ("xor", Bdd.xor, fn (a, b) => a <> b)
+      val () = checkOp ("imp", Bdd.imp, fn (a, b) => (not a) orelse b)
+      val () = checkOp ("iff", Bdd.iff, fn (a, b) => a = b)
 
       (* Algebraic identities & hash-consing canonical identity *)
-      val x1 = Sat.bddVar (mgr, 1)
-      val x2 = Sat.bddVar (mgr, 2)
-      val x3 = Sat.bddVar (mgr, 3)
-      val nBefore = Sat.bddNodeCount mgr
-      val x1Again = Sat.bddVar (mgr, 1)
-      val () = check ("hash-consing reuses x1", Sat.bddEquiv (x1, x1Again))
-      val () = check ("hash-consing adds 0 nodes", Sat.bddNodeCount mgr = nBefore)
+      val x1 = Bdd.var (mgr, 1)
+      val x2 = Bdd.var (mgr, 2)
+      val x3 = Bdd.var (mgr, 3)
+      val nBefore = Bdd.nodeCount mgr
+      val x1Again = Bdd.var (mgr, 1)
+      val () = check ("hash-consing reuses x1", x1 = x1Again)
+      val () = check ("hash-consing adds 0 nodes", Bdd.nodeCount mgr = nBefore)
       val () = check ("double negation canonical",
-                      Sat.bddEquiv (Sat.bddNot (mgr, Sat.bddNot (mgr, x1)), x1))
+                      Bdd.neg (mgr, Bdd.neg (mgr, x1)) = x1)
       val () = check ("and commutativity",
-                      Sat.bddEquiv (Sat.bddApply (mgr, Sat.BddAnd, x1, x2),
-                                    Sat.bddApply (mgr, Sat.BddAnd, x2, x1)))
+                      Bdd.conj (mgr, x1, x2) = Bdd.conj (mgr, x2, x1))
       val () = check ("or associativity",
-                      Sat.bddEquiv (
-                        Sat.bddApply (mgr, Sat.BddOr, Sat.bddApply (mgr, Sat.BddOr, x1, x2), x3),
-                        Sat.bddApply (mgr, Sat.BddOr, x1, Sat.bddApply (mgr, Sat.BddOr, x2, x3))))
+                      Bdd.disj (mgr, Bdd.disj (mgr, x1, x2), x3)
+                      = Bdd.disj (mgr, x1, Bdd.disj (mgr, x2, x3)))
       val () = check ("distributivity",
-                      Sat.bddEquiv (
-                        Sat.bddApply (mgr, Sat.BddAnd, x1, Sat.bddApply (mgr, Sat.BddOr, x2, x3)),
-                        Sat.bddApply (mgr, Sat.BddOr,
-                          Sat.bddApply (mgr, Sat.BddAnd, x1, x2),
-                          Sat.bddApply (mgr, Sat.BddAnd, x1, x3))))
+                      Bdd.conj (mgr, x1, Bdd.disj (mgr, x2, x3))
+                      = Bdd.disj (mgr, Bdd.conj (mgr, x1, x2), Bdd.conj (mgr, x1, x3)))
       val () = check ("De Morgan",
-                      Sat.bddEquiv (
-                        Sat.bddNot (mgr, Sat.bddApply (mgr, Sat.BddAnd, x1, x2)),
-                        Sat.bddApply (mgr, Sat.BddOr, Sat.bddNot (mgr, x1), Sat.bddNot (mgr, x2))))
-      val () = check ("impl == ~a \\/ b",
-                      Sat.bddEquiv (
-                        Sat.bddApply (mgr, Sat.BddImpl, x1, x2),
-                        Sat.bddApply (mgr, Sat.BddOr, Sat.bddNot (mgr, x1), x2)))
+                      Bdd.neg (mgr, Bdd.conj (mgr, x1, x2))
+                      = Bdd.disj (mgr, Bdd.neg (mgr, x1), Bdd.neg (mgr, x2)))
+      val () = check ("imp == ~a \\/ b",
+                      Bdd.imp (mgr, x1, x2) = Bdd.disj (mgr, Bdd.neg (mgr, x1), x2))
       val () = check ("iff == ~(a (+) b)",
-                      Sat.bddEquiv (
-                        Sat.bddApply (mgr, Sat.BddIff, x1, x2),
-                        Sat.bddNot (mgr, Sat.bddApply (mgr, Sat.BddXor, x1, x2))))
-      val () = check ("xor self == False",
-                      Sat.bddEquiv (Sat.bddApply (mgr, Sat.BddXor, x1, x1), bF))
-      val () = check ("iff self == True",
-                      Sat.bddEquiv (Sat.bddApply (mgr, Sat.BddIff, x1, x1), bT))
+                      Bdd.iff (mgr, x1, x2) = Bdd.neg (mgr, Bdd.xor (mgr, x1, x2)))
+      val () = check ("xor self == False", Bdd.xor (mgr, x1, x1) = bF)
+      val () = check ("iff self == True", Bdd.iff (mgr, x1, x1) = bT)
 
       (* Restrict / Shannon expansion *)
       val formula =
-        Sat.bddApply (mgr, Sat.BddXor,
-          Sat.bddApply (mgr, Sat.BddAnd, x1, x2),
-          Sat.bddApply (mgr, Sat.BddImpl, x2, x3))
-      val fLo = Sat.bddRestrict (mgr, formula, 2, false)
-      val fHi = Sat.bddRestrict (mgr, formula, 2, true)
+        Bdd.xor (mgr, Bdd.conj (mgr, x1, x2), Bdd.imp (mgr, x2, x3))
+      val fLo = Bdd.restrict (mgr, formula, 2, false)
+      val fHi = Bdd.restrict (mgr, formula, 2, true)
       val shannon =
-        Sat.bddApply (mgr, Sat.BddOr,
-          Sat.bddApply (mgr, Sat.BddAnd, x2, fHi),
-          Sat.bddApply (mgr, Sat.BddAnd, Sat.bddNot (mgr, x2), fLo))
-      val () = check ("Shannon expansion identity", Sat.bddEquiv (formula, shannon))
+        Bdd.disj (mgr,
+          Bdd.conj (mgr, x2, fHi),
+          Bdd.conj (mgr, Bdd.neg (mgr, x2), fLo))
+      val () = check ("Shannon expansion identity", formula = shannon)
       val () = check ("restrict absent var is no-op",
-                      Sat.bddEquiv (Sat.bddRestrict (mgr, formula, 5, true), formula))
+                      Bdd.restrict (mgr, formula, 5, true) = formula)
 
       (* Existential & universal quantifier elimination *)
       val () = check ("exists x1. (x1 /\\ x2) == x2",
-                      Sat.bddEquiv (Sat.bddExists (mgr, Sat.bddApply (mgr, Sat.BddAnd, x1, x2), 1), x2))
+                      Bdd.exists (mgr, [1], Bdd.conj (mgr, x1, x2)) = x2)
       val () = check ("forall x1. (x1 \\/ x2) == x2",
-                      Sat.bddEquiv (Sat.bddForall (mgr, Sat.bddApply (mgr, Sat.BddOr, x1, x2), 1), x2))
+                      Bdd.forall (mgr, [1], Bdd.disj (mgr, x1, x2)) = x2)
       val () = check ("exists x1. (x1 (+) x2) == True",
-                      Sat.bddEquiv (Sat.bddExists (mgr, Sat.bddApply (mgr, Sat.BddXor, x1, x2), 1), bT))
+                      Bdd.exists (mgr, [1], Bdd.xor (mgr, x1, x2)) = bT)
       val () = check ("forall x1. (x1 (+) x2) == False",
-                      Sat.bddEquiv (Sat.bddForall (mgr, Sat.bddApply (mgr, Sat.BddXor, x1, x2), 1), bF))
+                      Bdd.forall (mgr, [1], Bdd.xor (mgr, x1, x2)) = bF)
       val () = check ("quantifier duality forall == ~exists~",
-                      Sat.bddEquiv (
-                        Sat.bddForall (mgr, formula, 2),
-                        Sat.bddNot (mgr, Sat.bddExists (mgr, Sat.bddNot (mgr, formula), 2))))
+                      Bdd.forall (mgr, [2], formula)
+                      = Bdd.neg (mgr, Bdd.exists (mgr, [2], Bdd.neg (mgr, formula))))
 
-      (* Exact IntInf bddSatCount: 2^50, 2^49, 2^48, parity 2^19 *)
+      (* Exact IntInf satCount: 2^50, 2^49, 2^48, parity 2^19 *)
       fun pow2 (0, acc) = acc
         | pow2 (k, acc) = pow2 (k - 1, IntInf.* (acc, IntInf.fromInt 2))
       val p50 = pow2 (50, IntInf.fromInt 1)
       val p49 = pow2 (49, IntInf.fromInt 1)
       val p48 = pow2 (48, IntInf.fromInt 1)
-      val () = check ("bddSatCount True 50 vars = 2^50",
-                      Sat.bddSatCount (mgr, bT, 50) = p50)
-      val () = check ("bddSatCount False 50 vars = 0",
-                      Sat.bddSatCount (mgr, bF, 50) = IntInf.fromInt 0)
-      val () = check ("bddSatCount x1 50 vars = 2^49",
-                      Sat.bddSatCount (mgr, x1, 50) = p49)
-      val x25 = Sat.bddVar (mgr, 25)
-      val x50 = Sat.bddVar (mgr, 50)
-      val x25and50 = Sat.bddApply (mgr, Sat.BddAnd, x25, x50)
-      val () = check ("bddSatCount (x25 /\\ x50) 50 vars = 2^48",
-                      Sat.bddSatCount (mgr, x25and50, 50) = p48)
+      val vars50 = vars1To 50
+      val () = check ("satCount True 50 vars = 2^50",
+                      Bdd.satCount (mgr, vars50, bT) = p50)
+      val () = check ("satCount False 50 vars = 0",
+                      Bdd.satCount (mgr, vars50, bF) = IntInf.fromInt 0)
+      val () = check ("satCount x1 50 vars = 2^49",
+                      Bdd.satCount (mgr, vars50, x1) = p49)
+      val x25 = Bdd.var (mgr, 25)
+      val x50 = Bdd.var (mgr, 50)
+      val x25and50 = Bdd.conj (mgr, x25, x50)
+      val () = check ("satCount (x25 /\\ x50) 50 vars = 2^48",
+                      Bdd.satCount (mgr, vars50, x25and50) = p48)
 
       (* 20-variable XOR parity chain: exact 2^19 models, tiny linear BDD! *)
       fun mkParity (i, n, acc) =
         if i > n then acc
-        else mkParity (i + 1, n, Sat.bddApply (mgr, Sat.BddXor, acc, Sat.bddVar (mgr, i)))
+        else mkParity (i + 1, n, Bdd.xor (mgr, acc, Bdd.var (mgr, i)))
       val parity20 = mkParity (1, 20, bF)
-      val () = check ("bddSatCount 20-var parity = 2^19",
-                      Sat.bddSatCount (mgr, parity20, 20) = pow2 (19, IntInf.fromInt 1))
-      val () = check ("bddSatCount rejects var > numVars",
-                      raisesLogicError (fn () => Sat.bddSatCount (mgr, x25, 24)))
+      val () = check ("satCount 20-var parity = 2^19",
+                      Bdd.satCount (mgr, vars1To 20, parity20) = pow2 (19, IntInf.fromInt 1))
+      val () = check ("satCount rejects negative var",
+                      raisesDomain (fn () => Bdd.satCount (mgr, [~1], x25)))
 
-      (* bddAnySat verification *)
-      val () = check ("bddAnySat False = NONE", not (Option.isSome (Sat.bddAnySat (mgr, bF))))
-      val () = check ("bddAnySat True = SOME []",
-                      case Sat.bddAnySat (mgr, bT) of SOME [] => true | _ => false)
+      (* satOne verification *)
+      val () = check ("satOne False = NONE", not (Option.isSome (Bdd.satOne (mgr, bF))))
+      val () = check ("satOne True = SOME []",
+                      case Bdd.satOne (mgr, bT) of SOME [] => true | _ => false)
       val () =
-        case Sat.bddAnySat (mgr, formula) of
-          NONE => check ("bddAnySat formula expected SOME", false)
+        case Bdd.satOne (mgr, formula) of
+          NONE => check ("satOne formula expected SOME", false)
         | SOME assign =>
             let
               fun applyModel (u, []) = u
                 | applyModel (u, (v, b) :: rest) =
-                    applyModel (Sat.bddRestrict (mgr, u, v, b), rest)
+                    applyModel (Bdd.restrict (mgr, u, v, b), rest)
             in
-              check ("bddAnySat satisfies formula",
-                     Sat.bddEquiv (applyModel (formula, assign), bT))
+              check ("satOne satisfies formula",
+                     applyModel (formula, assign) = bT)
             end
 
       (* bddFromTerm / bddToTerm round-trip *)
@@ -1035,48 +1030,52 @@ struct
       val rtTermMin = Sat.bddToTerm (mgr, #minEnc fx, revVm1, b1)
       val (b2, _) = Sat.bddFromTerm (mgr, #enc fx, rtTermFull)
       val (b3, _) = Sat.bddFromTerm (mgr, #minEnc fx, rtTermMin)
-      val () = check ("bddFromTerm/bddToTerm full roundtrip", Sat.bddEquiv (b1, b2))
-      val () = check ("bddFromTerm/bddToTerm min roundtrip", Sat.bddEquiv (b1, b3))
+      val () = check ("bddFromTerm/bddToTerm full roundtrip", b1 = b2)
+      val () = check ("bddFromTerm/bddToTerm min roundtrip", b1 = b3)
 
       (* bddToTerm on terminals and with missing varMap entries *)
       val (bTtFull, _) = Sat.bddFromTerm (mgr, #enc fx, Sat.bddToTerm (mgr, #enc fx, [], bT))
       val (bTfFull, _) = Sat.bddFromTerm (mgr, #enc fx, Sat.bddToTerm (mgr, #enc fx, [], bF))
       val (bTtMin, _) = Sat.bddFromTerm (mgr, #minEnc fx, Sat.bddToTerm (mgr, #minEnc fx, [], bT))
       val (bTfMin, _) = Sat.bddFromTerm (mgr, #minEnc fx, Sat.bddToTerm (mgr, #minEnc fx, [], bF))
-      val () = check ("bddToTerm True full", Sat.bddEquiv (bTtFull, bT))
-      val () = check ("bddToTerm False full", Sat.bddEquiv (bTfFull, bF))
-      val () = check ("bddToTerm True min", Sat.bddEquiv (bTtMin, bT))
-      val () = check ("bddToTerm False min", Sat.bddEquiv (bTfMin, bF))
+      val () = check ("bddToTerm True full", bTtFull = bT)
+      val () = check ("bddToTerm False full", bTfFull = bF)
+      val () = check ("bddToTerm True min", bTtMin = bT)
+      val () = check ("bddToTerm False min", bTfMin = bF)
       val (bSyn, _) = Sat.bddFromTerm (mgr, #enc fx, Sat.bddToTerm (mgr, #enc fx, [], x1))
-      val () = check ("bddToTerm fallback var synth", Sat.bddEquiv (bSyn, x1))
+      val () = check ("bddToTerm fallback var synth", bSyn = x1)
 
-      (* Invalid var index / invalid node handle checks *)
-      val () = check ("bddVar 0 raises", raisesLogicError (fn () => Sat.bddVar (mgr, 0)))
-      val () = check ("bddVar ~1 raises", raisesLogicError (fn () => Sat.bddVar (mgr, ~1)))
-      val () = check ("bddRestrict var 0 raises",
-                      raisesLogicError (fn () => Sat.bddRestrict (mgr, x1, 0, true)))
+      (* Invalid var index / foreign node checks *)
+      val () = check ("Bdd.var 0 valid", Bdd.isValid (mgr, Bdd.var (mgr, 0)))
+      val () = check ("Bdd.var ~1 raises Domain", raisesDomain (fn () => Bdd.var (mgr, ~1)))
+      val () = check ("Bdd.restrict var ~1 raises Domain",
+                      raisesDomain (fn () => Bdd.restrict (mgr, x1, ~1, true)))
+      val otherMgr = Bdd.create ()
+      val foreignNode = Bdd.var (otherMgr, 1)
+      val () = check ("bddToTerm rejects foreign node",
+                      raisesLogicError (fn () => Sat.bddToTerm (mgr, #enc fx, [], foreignNode)))
 
       (* maxNodes DoS bomb guard: interleaved (x_i <-> x_{i+k}) blows up as 2^k *)
-      val smallMgr = Sat.newBddMgr {maxNodes = 250}
-      fun buildInterleavedBomb (k : int) : Sat.bdd_node =
+      val smallMgr = Bdd.createWithLimit {maxNodes = 250}
+      fun buildInterleavedBomb (k : int) : Bdd.node =
         let
           fun loop (i, acc) =
             if i > k then acc
             else
               let
-                val eqi = Sat.bddApply (smallMgr, Sat.BddIff,
-                            Sat.bddVar (smallMgr, i),
-                            Sat.bddVar (smallMgr, i + k))
+                val eqi = Bdd.iff (smallMgr,
+                            Bdd.var (smallMgr, i),
+                            Bdd.var (smallMgr, i + k))
               in
-                loop (i + 1, Sat.bddApply (smallMgr, Sat.BddAnd, acc, eqi))
+                loop (i + 1, Bdd.conj (smallMgr, acc, eqi))
               end
         in
-          loop (1, Sat.bddTrue smallMgr)
+          loop (1, Bdd.one smallMgr)
         end
-      val () = check ("ROBDD maxNodes bomb guard triggers cleanly",
-                      raisesLogicError (fn () => buildInterleavedBomb 14))
+      val () = check ("ROBDD maxNodes bomb guard triggers Bdd.NodeLimit cleanly",
+                      raisesNodeLimit (fn () => buildInterleavedBomb 14))
       val () = check ("ROBDD node count never exceeds maxNodes",
-                      Sat.bddNodeCount smallMgr <= 250)
+                      Bdd.nodeCount smallMgr <= 250)
     in
       ()
     end

@@ -14,64 +14,11 @@ struct
     maxNodes = 100000
   }
 
-  (* ---- Small AVL string map for deterministic O(log n) ID lookup ---- *)
+  (* ---- Deterministic O(log n) ID lookup (via lib/collections StringMap) ---- *)
 
-  datatype 'a smap =
-      MEmpty
-    | MNode of int * string * 'a * 'a smap * 'a smap
-
-  fun mHeight MEmpty = 0
-    | mHeight (MNode (h, _, _, _, _)) = h
-
-  fun mkMNode (k, v, l, r) =
-    let val hl = mHeight l; val hr = mHeight r
-    in MNode ((if hl > hr then hl else hr) + 1, k, v, l, r) end
-
-  fun mBalance (k, v, l, r) =
-    let val hl = mHeight l; val hr = mHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           MNode (_, lk, lv, ll, lr) =>
-             if mHeight ll >= mHeight lr then
-               mkMNode (lk, lv, ll, mkMNode (k, v, lr, r))
-             else
-               (case lr of
-                  MNode (_, lrk, lrv, lrl, lrr) =>
-                    mkMNode (lrk, lrv, mkMNode (lk, lv, ll, lrl), mkMNode (k, v, lrr, r))
-                | MEmpty => mkMNode (k, v, l, r))
-         | MEmpty => mkMNode (k, v, l, r))
-      else if hr > hl + 1 then
-        (case r of
-           MNode (_, rk, rv, rl, rr) =>
-             if mHeight rr >= mHeight rl then
-               mkMNode (rk, rv, mkMNode (k, v, l, rl), rr)
-             else
-               (case rl of
-                  MNode (_, rlk, rlv, rll, rlr) =>
-                    mkMNode (rlk, rlv, mkMNode (k, v, l, rll), mkMNode (rk, rv, rlr, rr))
-                | MEmpty => mkMNode (k, v, l, r))
-         | MEmpty => mkMNode (k, v, l, r))
-      else mkMNode (k, v, l, r)
-    end
-
-  fun mapInsertFirst (m : 'a smap, k : string, v : 'a) : 'a smap =
-    case m of
-      MEmpty => MNode (1, k, v, MEmpty, MEmpty)
-    | MNode (_, nk, nv, l, r) =>
-        (case String.compare (k, nk) of
-           LESS => mBalance (nk, nv, mapInsertFirst (l, k, v), r)
-         | GREATER => mBalance (nk, nv, l, mapInsertFirst (r, k, v))
-         | EQUAL => m)
-
-  fun mapFind (m : 'a smap, k : string) : 'a option =
-    case m of
-      MEmpty => NONE
-    | MNode (_, nk, nv, l, r) =>
-        (case String.compare (k, nk) of
-           LESS => mapFind (l, k)
-         | GREATER => mapFind (r, k)
-         | EQUAL => SOME nv)
+  type 'a smap = 'a StringMap.map
+  val mapInsertFirst = StringMap.insertIfAbsent
+  val mapFind = StringMap.find
 
   (* ---- Numeric, ASCII, and URI utilities ---- *)
 
@@ -104,25 +51,8 @@ struct
     andalso Real.abs c <= 1.0e~12 andalso Real.abs (d - 1.0) <= 1.0e~12
     andalso Real.abs e <= 1.0e~12 andalso Real.abs f <= 1.0e~12
 
-  fun asciiLowerChar (c : char) : char =
-    if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
-
-  fun asciiLower (s : string) : string =
-    CharVector.tabulate (String.size s, fn i => asciiLowerChar (String.sub (s, i)))
-
-  fun isWsp (c : char) : bool =
-    c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\f"
-
-  fun trimAscii (s : string) : string =
-    let
-      val n = String.size s
-      fun lo i = if i < n andalso isWsp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isWsp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
+  val asciiLower = Ascii.toLower
+  val trimAscii = Ascii.trim
 
   fun extractLocalId (raw : string) : string option =
     let
@@ -148,21 +78,10 @@ struct
 
   fun hashIdToTagInt (s : string) : int =
     let
-      val n = String.size s
-      fun lp (i, h : Word.word) =
-        if i >= n then
-          let val v = Word.toInt (Word.andb (h, 0wx3FFFFFFF))
-          in if v = 0 then 1 else v end
-        else
-          let
-            val b = Word.fromInt (Char.ord (String.sub (s, i)))
-            val h1 = Word.xorb (h, b)
-            val h2 = Word.andb (Word.* (h1, 0w16777619), 0wx7FFFFFFF)
-          in
-            lp (i + 1, h2)
-          end
+      val h = Fnv1a.hash32 s
+      val v = Word32.toInt (Word32.andb (h, 0wx3FFFFFFF))
     in
-      lp (0, 0w2166136261)
+      if v = 0 then 1 else v
     end
 
   fun parseSignedAsciiInt (s : string) : int option =
@@ -191,343 +110,27 @@ struct
         end
     end
 
-  (* ---- Pure-SML Base64 & Minimal PNG Data-URI Codec (using lib/compress) ---- *)
+  (* ---- Base64 & PNG-3 Data-URI Codec (via lib/binary Base64 & lib/png) ---- *)
 
-  val b64Alphabet : string =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-
-  fun b64Encode (data : Word8Vector.vector) : string =
-    let
-      val n = Word8Vector.length data
-      val outLen = ((n + 2) div 3) * 4
-      val arr = CharArray.array (outLen, #"=")
-      fun encChar k = String.sub (b64Alphabet, k)
-      fun lp (i, j) =
-        if i >= n then ()
-        else
-          let
-            val b0 = Word8.toInt (Word8Vector.sub (data, i))
-            val has1 = i + 1 < n
-            val has2 = i + 2 < n
-            val b1 = if has1 then Word8.toInt (Word8Vector.sub (data, i + 1)) else 0
-            val b2 = if has2 then Word8.toInt (Word8Vector.sub (data, i + 2)) else 0
-            val triple = b0 * 65536 + b1 * 256 + b2
-          in
-            CharArray.update (arr, j, encChar ((triple div 262144) mod 64));
-            CharArray.update (arr, j + 1, encChar ((triple div 4096) mod 64));
-            if has1 then CharArray.update (arr, j + 2, encChar ((triple div 64) mod 64)) else ();
-            if has2 then CharArray.update (arr, j + 3, encChar (triple mod 64)) else ();
-            lp (i + 3, j + 4)
-          end
-      val () = lp (0, 0)
-    in
-      CharArray.vector arr
-    end
-
-  fun b64Val (c : char) : int =
-    if c >= #"A" andalso c <= #"Z" then Char.ord c - Char.ord #"A"
-    else if c >= #"a" andalso c <= #"z" then Char.ord c - Char.ord #"a" + 26
-    else if c >= #"0" andalso c <= #"9" then Char.ord c - Char.ord #"0" + 52
-    else if c = #"+" orelse c = #"-" then 62
-    else if c = #"/" orelse c = #"_" then 63
-    else ~1
+  val b64Encode = Base64.encode
 
   fun b64Decode (s : string) : Word8Vector.vector option =
-    let
-      val n = String.size s
-      fun collect (i, acc) =
-        if i >= n then List.rev acc
-        else
-          let val c = String.sub (s, i)
-          in
-            if isWsp c then collect (i + 1, acc)
-            else collect (i + 1, c :: acc)
-          end
-      val chars = collect (0, [])
-      val m = List.length chars
-      val cv = Vector.fromList chars
-      fun go (i, outRev) =
-        if i >= m then SOME (Word8Vector.fromList (List.rev outRev))
-        else if i + 1 >= m then NONE
-        else
-          let
-            val c0 = Vector.sub (cv, i)
-            val c1 = Vector.sub (cv, i + 1)
-            val c2 = if i + 2 < m then Vector.sub (cv, i + 2) else #"="
-            val c3 = if i + 3 < m then Vector.sub (cv, i + 3) else #"="
-            val v0 = b64Val c0
-            val v1 = b64Val c1
-          in
-            if v0 < 0 orelse v1 < 0 then NONE
-            else
-              let
-                val b0 = Word8.fromInt ((v0 * 4) + (v1 div 16))
-              in
-                if c2 = #"=" then
-                  SOME (Word8Vector.fromList (List.rev (b0 :: outRev)))
-                else
-                  let val v2 = b64Val c2
-                  in
-                    if v2 < 0 then NONE
-                    else
-                      let val b1 = Word8.fromInt (((v1 mod 16) * 16) + (v2 div 4))
-                      in
-                        if c3 = #"=" then
-                          SOME (Word8Vector.fromList (List.rev (b1 :: b0 :: outRev)))
-                        else
-                          let val v3 = b64Val c3
-                          in
-                            if v3 < 0 then NONE
-                            else
-                              let val b2 = Word8.fromInt (((v2 mod 4) * 64) + v3)
-                              in go (i + 4, b2 :: b1 :: b0 :: outRev) end
-                          end
-                      end
-                  end
-              end
-          end
-    in
-      if m = 0 then SOME (Word8Vector.fromList [])
-      else go (0, [])
-    end
-
-  fun u32BeBytes (w : Word32.word) : Word8Vector.vector =
-    Word8Vector.fromList [
-      Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w24), 0wxFF))),
-      Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w16), 0wxFF))),
-      Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w8), 0wxFF))),
-      Word8.fromInt (Word32.toInt (Word32.andb (w, 0wxFF)))
-    ]
-
-  fun readU32Be (v : Word8Vector.vector, off : int) : int =
-    Word8.toInt (Word8Vector.sub (v, off)) * 16777216
-    + Word8.toInt (Word8Vector.sub (v, off + 1)) * 65536
-    + Word8.toInt (Word8Vector.sub (v, off + 2)) * 256
-    + Word8.toInt (Word8Vector.sub (v, off + 3))
-
-  fun pngChunk (chunkType : string, payload : Word8Vector.vector) : Word8Vector.vector =
-    let
-      val typeBytes = Byte.stringToBytes chunkType
-      val crc = Crc32.finish (Crc32.update (Crc32.update (Crc32.init, typeBytes), payload))
-    in
-      Word8Vector.concat [
-        u32BeBytes (Word32.fromInt (Word8Vector.length payload)),
-        typeBytes,
-        payload,
-        u32BeBytes crc
-      ]
-    end
+    Base64.decodeWith Base64.standardLenient s
 
   fun encodeImageToPng (img : Image.t) : Word8Vector.vector =
-    let
-      val w = Image.width img
-      val h = Image.height img
-      val aMode = Image.alphaMode img
-      val isOpaque = (aMode = Image.Opaque)
-      val colors = if isOpaque then 3 else 4
-      val raw = Word8Array.array (w * h * colors, 0w0)
-      fun fillRow y =
-        if y >= h then ()
-        else
-          let
-            fun fillCol x =
-              if x >= w then ()
-              else
-                let
-                  val (rb, gb, bb, ab) = Image.getRgba8 (img, x, y)
-                  val (r', g', b', a') =
-                    case aMode of
-                      Image.Premultiplied =>
-                        let val ai = Word8.toInt ab
-                        in
-                          if ai = 0 then (0w0, 0w0, 0w0, 0w0)
-                          else if ai = 255 then (rb, gb, bb, ab)
-                          else
-                            let
-                              fun unp v =
-                                Word8.fromInt (Int.min (255, (Word8.toInt v * 255 + ai div 2) div ai))
-                            in (unp rb, unp gb, unp bb, ab) end
-                        end
-                    | Image.Opaque => (rb, gb, bb, 0w255)
-                    | Image.Unassociated => (rb, gb, bb, ab)
-                  val off = (y * w + x) * colors
-                in
-                  Word8Array.update (raw, off, r');
-                  Word8Array.update (raw, off + 1, g');
-                  Word8Array.update (raw, off + 2, b');
-                  if not isOpaque then Word8Array.update (raw, off + 3, a') else ();
-                  fillCol (x + 1)
-                end
-          in
-            fillCol 0;
-            fillRow (y + 1)
-          end
-      val () = fillRow 0
-      val packed = Word8Array.vector raw
-      val filtered =
-        Predictor.apply {
-          kind = Predictor.PngOptimum,
-          columns = w,
-          colors = colors,
-          bitsPerComponent = 8
-        } packed
-      val idatPayload = Zlib.compress Deflate.Default filtered
-      val colorType = if isOpaque then 0w2 else 0w6
-      val ihdrPayload = Word8Vector.concat [
-        u32BeBytes (Word32.fromInt w),
-        u32BeBytes (Word32.fromInt h),
-        Word8Vector.fromList [0w8, colorType, 0w0, 0w0, 0w0]
-      ]
-      val pngSig = Word8Vector.fromList [0wx89, 0wx50, 0wx4E, 0wx47, 0wx0D, 0wx0A, 0wx1A, 0wx0A]
-    in
-      Word8Vector.concat [
-        pngSig,
-        pngChunk ("IHDR", ihdrPayload),
-        pngChunk ("IDAT", idatPayload),
-        pngChunk ("IEND", Word8Vector.fromList [])
-      ]
-    end
+    Png.encode img
+
+  val pngDataUriLimits : Png.limits = {
+    maxWidth = 16384,
+    maxHeight = 16384,
+    maxPixels = 64 * 1024 * 1024,
+    maxMetadataBytes = #maxMetadataBytes Png.defaultLimits,
+    maxFrames = #maxFrames Png.defaultLimits
+  }
 
   fun decodePngToImage (bytes : Word8Vector.vector) : Image.t option =
-    let
-      val n = Word8Vector.length bytes
-      val pngSig = Word8Vector.fromList [0wx89, 0wx50, 0wx4E, 0wx47, 0wx0D, 0wx0A, 0wx1A, 0wx0A]
-      fun sigOk i =
-        if i >= 8 then true
-        else Word8Vector.sub (bytes, i) = Word8Vector.sub (pngSig, i) andalso sigOk (i + 1)
-    in
-      if n < 33 orelse not (sigOk 0) then NONE
-      else
-        let
-          fun parseChunks (pos, ihdrOpt, plteOpt, trnsOpt, idatsRev) =
-            if pos + 12 > n then (ihdrOpt, plteOpt, trnsOpt, List.rev idatsRev)
-            else
-              let
-                val clen = readU32Be (bytes, pos)
-              in
-                if clen < 0 orelse pos + 12 + clen > n then
-                  (ihdrOpt, plteOpt, trnsOpt, List.rev idatsRev)
-                else
-                  let
-                    val ctype = Byte.unpackStringVec (Word8VectorSlice.slice (bytes, pos + 4, SOME 4))
-                    val cdata = Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, pos + 8, SOME clen))
-                    val nextPos = pos + 12 + clen
-                  in
-                    if ctype = "IHDR" andalso clen = 13 then
-                      parseChunks (nextPos, SOME cdata, plteOpt, trnsOpt, idatsRev)
-                    else if ctype = "PLTE" then
-                      parseChunks (nextPos, ihdrOpt, SOME cdata, trnsOpt, idatsRev)
-                    else if ctype = "tRNS" then
-                      parseChunks (nextPos, ihdrOpt, plteOpt, SOME cdata, idatsRev)
-                    else if ctype = "IDAT" then
-                      parseChunks (nextPos, ihdrOpt, plteOpt, trnsOpt, cdata :: idatsRev)
-                    else if ctype = "IEND" then
-                      (ihdrOpt, plteOpt, trnsOpt, List.rev idatsRev)
-                    else
-                      parseChunks (nextPos, ihdrOpt, plteOpt, trnsOpt, idatsRev)
-                  end
-              end
-          val (ihdrOpt, plteOpt, trnsOpt, idats) = parseChunks (8, NONE, NONE, NONE, [])
-        in
-          case ihdrOpt of
-            NONE => NONE
-          | SOME ihdr =>
-              let
-                val w = readU32Be (ihdr, 0)
-                val h = readU32Be (ihdr, 4)
-                val bitDepth = Word8.toInt (Word8Vector.sub (ihdr, 8))
-                val colorType = Word8.toInt (Word8Vector.sub (ihdr, 9))
-                val comp = Word8.toInt (Word8Vector.sub (ihdr, 10))
-                val filt = Word8.toInt (Word8Vector.sub (ihdr, 11))
-                val interlace = Word8.toInt (Word8Vector.sub (ihdr, 12))
-                val colorsOpt =
-                  case colorType of
-                    0 => SOME 1
-                  | 2 => SOME 3
-                  | 3 => SOME 1
-                  | 4 => SOME 2
-                  | 6 => SOME 4
-                  | _ => NONE
-              in
-                if w <= 0 orelse h <= 0 orelse w > 16384 orelse h > 16384
-                   orelse w > Int.quot (64 * 1024 * 1024, h)
-                   orelse bitDepth <> 8 orelse comp <> 0 orelse filt <> 0 orelse interlace <> 0
-                   orelse List.null idats then NONE
-                else
-                  case colorsOpt of
-                    NONE => NONE
-                  | SOME colors =>
-                      let
-                        val expectedBytes = h * (1 + w * colors)
-                        val inflated = Zlib.decompressWithLimit (SOME expectedBytes) (Word8Vector.concat idats)
-                        val raw =
-                          Predictor.unapply {
-                            kind = Predictor.PngNone,
-                            columns = w,
-                            colors = colors,
-                            bitsPerComponent = 8
-                          } inflated
-                      in
-                        case colorType of
-                          0 => SOME (Image.fromBytes {
-                                 width = w, height = h, layout = Image.Gray8,
-                                 colorSpace = Image.SGray, alpha = Image.Opaque, bytes = raw
-                               })
-                        | 2 => SOME (Image.fromBytes {
-                                 width = w, height = h, layout = Image.Rgb8,
-                                 colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = raw
-                               })
-                        | 4 => SOME (Image.fromBytes {
-                                 width = w, height = h, layout = Image.GrayAlpha8,
-                                 colorSpace = Image.SGray, alpha = Image.Unassociated, bytes = raw
-                               })
-                        | 6 => SOME (Image.fromBytes {
-                                 width = w, height = h, layout = Image.Rgba8,
-                                 colorSpace = Image.SRgb, alpha = Image.Unassociated, bytes = raw
-                               })
-                        | 3 =>
-                            (case plteOpt of
-                               NONE => NONE
-                             | SOME plte =>
-                                 let
-                                   val nEnt = Word8Vector.length plte div 3
-                                   val out = Word8Array.array (w * h * 4, 0w255)
-                                   fun expand i =
-                                     if i >= w * h then ()
-                                     else
-                                       let
-                                         val idx = Word8.toInt (Word8Vector.sub (raw, i))
-                                         val ci = if idx < nEnt then idx else 0
-                                         val r = if nEnt > 0 then Word8Vector.sub (plte, ci * 3) else 0w0
-                                         val g = if nEnt > 0 then Word8Vector.sub (plte, ci * 3 + 1) else 0w0
-                                         val b = if nEnt > 0 then Word8Vector.sub (plte, ci * 3 + 2) else 0w0
-                                         val a =
-                                           case trnsOpt of
-                                             SOME tr =>
-                                               if ci < Word8Vector.length tr then Word8Vector.sub (tr, ci)
-                                               else 0w255
-                                           | NONE => 0w255
-                                       in
-                                         Word8Array.update (out, i * 4, r);
-                                         Word8Array.update (out, i * 4 + 1, g);
-                                         Word8Array.update (out, i * 4 + 2, b);
-                                         Word8Array.update (out, i * 4 + 3, a);
-                                         expand (i + 1)
-                                       end
-                                   val () = expand 0
-                                 in
-                                   SOME (Image.fromBytes {
-                                     width = w, height = h, layout = Image.Rgba8,
-                                     colorSpace = Image.SRgb, alpha = Image.Unassociated,
-                                     bytes = Word8Array.vector out
-                                   })
-                                 end)
-                        | _ => NONE
-                      end
-                      handle _ => NONE
-              end
-        end
-    end
+    SOME (Png.decodeWithLimits pngDataUriLimits bytes)
+    handle Png.PngError _ => NONE
 
   fun decodeDataUriImage (href : string) : Image.t option =
     let
@@ -1118,7 +721,7 @@ struct
         else rawDoc
 
       val root = #root doc
-      val idMap = indexIds (#children root, MEmpty)
+      val idMap = indexIds (#children root, StringMap.empty)
       val nodeCountRef = ref 0
 
       fun bumpNode () : unit = (

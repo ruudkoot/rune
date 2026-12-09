@@ -1,5 +1,6 @@
-(* Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR
-   least squares, 2x2 SVD, and symmetric 3x3 eigensolver.
+(* Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR,
+   2x2 SVD, general symmetric Jacobi eigensolver, PSD factor, and Thomas
+   tridiagonal solver.
 
    Area: Mathematics *)
 signature LIN_ALG =
@@ -96,12 +97,44 @@ sig
     vt : real * real * real * real
   }
 
-  (* `symEigen3x3 m` computes the eigenvalues and orthonormal column eigenvectors of a real symmetric 3x3 matrix `m`.
+  (* `choleskyFactor a` computes lower-triangular `L` with `a = L * L^T` for symmetric positive-definite `a`.
 
-     Eigenvalues are sorted in ascending order using cyclic Jacobi rotations.
+     Raises: `DimensionMismatch` if `a` is not square.
 
-     Raises: `DimensionMismatch` if `m` is not 3x3.
+     Raises: `SingularMatrix` if `a` is not symmetric, contains non-finite entries, or is not positive definite. *)
+  val choleskyFactor : mat -> mat
+
+  (* `qrFactor a` computes thin Householder QR factorization `a = q * r` (`rows a >= cols a`).
+
+     Returns `q` (`rows a`-by-`cols a` with orthonormal columns) and upper-triangular `r` (`cols a`-by-`cols a`).
+
+     Raises: `DimensionMismatch` if `rows a < cols a`.
+
+     Raises: `SingularMatrix` if `a` contains non-finite entries. *)
+  val qrFactor : mat -> {q : mat, r : mat}
+
+  (* `psdLowerFactor a` computes lower-triangular `L` with `L * L^T = a` for symmetric positive-semidefinite `a` (Cholesky with spectral-QR fallback).
+
+     Raises: `DimensionMismatch` if `a` is not square.
+
+     Raises: `SingularMatrix` if `a` is not symmetric or contains non-finite entries. *)
+  val psdLowerFactor : mat -> mat
+
+  (* `solveTridiagonal {lower, diag, upper, rhs}` solves a tridiagonal linear system in O(n) via the Thomas algorithm.
+
+     Solves `lower[i - 1] * x[i - 1] + diag[i] * x[i] + upper[i] * x[i + 1] = rhs[i]` where `lower` and `upper` have length `max (0, n - 1)`.
+
+     Raises: `DimensionMismatch` if vector lengths are inconsistent.
+
+     Raises: `SingularMatrix` if a pivot is zero or an entry is non-finite.
+
+     Example: `Real.abs (Vector.sub (solveTridiagonal {lower = Vector.fromList [~1.0], diag = Vector.fromList [2.0, 2.0], upper = Vector.fromList [~1.0], rhs = Vector.fromList [1.0, 1.0]}, 0) - 1.0) < 1.0e~12` *)
+  val solveTridiagonal : {lower : real vector, diag : real vector, upper : real vector, rhs : real vector} -> real vector
+
+  (* `symEigen m` computes ascending eigenvalues and orthonormal column eigenvectors of any real symmetric `n`-by-`n` matrix `m`.
+
+     Raises: `DimensionMismatch` if `m` is not square.
 
      Raises: `SingularMatrix` if `m` is not symmetric or contains non-finite entries. *)
-  val symEigen3x3 : mat -> {values : real vector, vectors : mat}
+  val symEigen : mat -> {values : real vector, vectors : mat}
 end

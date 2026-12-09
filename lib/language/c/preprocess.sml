@@ -9,14 +9,12 @@ struct
   fun run {source, predefined, resolve, width, maxDepth, maxExpansions} =
     let
       (* Headers contain thousands of names. Lookup must not scan every
-         previously defined macro for each identifier. Bucket arithmetic
-         stays below a 31-bit SML int on every host. Definition order is
+         previously defined macro for each identifier. Definition order is
          retained separately from the table's traversal order. *)
-      val table = Array.array (4093, [] : (string * macro * int) list)
+      val table : (macro * int) StringTable.table = StringTable.create 256
       val definitions = ref ([] : (macro * int) list)
       val serial = ref 0
-      fun hash name = CharVector.foldl (fn (c, n) => (n * 33 + Char.ord c) mod 4093) 0 name
-      fun entry name = List.find (fn (n, _, _) => n = name) (Array.sub (table, hash name))
+      fun entry name = StringTable.find (table, name)
       val dependencies = ref ([] : string list)
       val once = ref ([] : string list)
       val expansions = ref 0
@@ -33,11 +31,10 @@ struct
       fun mark t : marked = {token = t, hide = []}
       fun fresh (t : CLex.token) kind spelling : CLex.token =
         {kind = kind, text = spelling, space = #space t, location = #location t, origins = #origins t}
-      fun find name = case entry name of SOME (_, m, _) => SOME m | NONE => NONE
+      fun find name = Option.map #1 (entry name)
       fun builtin name = contains ["__LINE__", "__FILE__", "__COUNTER__", "__has_include"] name
       fun defined name = builtin name orelse isSome (find name)
-      fun remove name = let val i = hash name
-        in Array.update (table, i, List.filter (fn (n, _, _) => n <> name) (Array.sub (table, i))) end
+      fun remove name = ignore (StringTable.remove (table, name))
       fun significant tokens = List.filter (fn (t : CLex.token) => #kind t <> CLex.Newline) tokens
       fun stringLiteral s = "\"" ^ String.translate (fn #"\\" => "\\\\" | #"\"" => "\\\"" | #"\n" => "\\n" | c => str c) s ^ "\""
       fun unquote (t : CLex.token) =
@@ -46,8 +43,8 @@ struct
       fun add (m : macro) =
         let fun equal (a : CLex.token list, b : CLex.token list) = List.map #text a = List.map #text b
         in case find (#name m) of NONE =>
-            let val i = hash (#name m) val id = !serial val () = serial := id + 1
-            in Array.update (table, i, (#name m, m, id) :: Array.sub (table, i));
+            let val id = !serial val () = serial := id + 1
+            in StringTable.insert (table, #name m, (m, id));
                definitions := (m, id) :: !definitions end
           | SOME old => if #parameters old = #parameters m andalso #variadic old = #variadic m andalso equal (#body old, #body m)
                         then () else raise Error (#location m, "incompatible macro redefinition: " ^ #name m) end
@@ -297,7 +294,7 @@ struct
         in process (lines (scanned, [], []), [], []) end
       val tokens = file 0 source
       val macros = List.mapPartial (fn (m : macro, id) => case entry (#name m) of
-        SOME (_, _, current) => if current = id then SOME m else NONE | NONE => NONE) (rev (!definitions))
+        SOME (_, current) => if current = id then SOME m else NONE | NONE => NONE) (rev (!definitions))
     in {tokens = tokens, dependencies = !dependencies, macros = macros} end
     handle CLex.Error p => raise Error p | CConst.Error p => raise Error p
 end

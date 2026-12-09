@@ -626,49 +626,25 @@ struct
 
   fun solverTrailHooks (env : runtime_env) : {mark : unit -> int, restore : int -> unit} =
     let
-      val snaps : (PlSolvers.mark * int) option array ref = ref (Array.array (32, NONE))
-      val count = ref 0
-      fun grow needed =
-        let
-          val old = !snaps
-          val n = Array.length old
-        in
-          if needed < n then ()
-          else
-            let
-              fun nextCap c = if needed < c then c else nextCap (c * 2)
-              val sz = nextCap (if n < 32 then 32 else n)
-              val next = Array.array (sz, NONE)
-              fun cp i =
-                if i >= n then ()
-                else (Array.update (next, i, Array.sub (old, i)); cp (i + 1))
-            in
-              cp 0;
-              snaps := next
-            end
-        end
+      val snaps : (PlSolvers.mark * int) option DynArray.t = DynArray.new (32, NONE)
       fun mark () =
         let
-          val id = !count
-          val () = count := id + 1
-          val () = grow id
+          val id = DynArray.length snaps
           val sm = PlSolvers.checkpointAll (#solvers env)
           val dm = dictTrailMark env
         in
-          Array.update (!snaps, id, SOME (sm, dm));
+          DynArray.push (snaps, SOME (sm, dm));
           id
         end
       fun restore id =
-        let val arr = !snaps in
-          if id < 0 orelse id >= !count then ()
-          else
-            case Array.sub (arr, id) of
-              SOME (sm, dm) =>
-                (PlSolvers.restoreAll (#solvers env, sm);
-                 dictTrailUndo (env, dm);
-                 count := id)
-            | NONE => ()
-        end
+        if id < 0 orelse id >= DynArray.length snaps then ()
+        else
+          case DynArray.sub (snaps, id) of
+            SOME (sm, dm) =>
+              (PlSolvers.restoreAll (#solvers env, sm);
+               dictTrailUndo (env, dm);
+               DynArray.truncate (snaps, id))
+          | NONE => ()
     in
       {mark = mark, restore = restore}
     end
@@ -676,51 +652,11 @@ struct
   (* ---- Sorting helpers (deterministic merge sort) ---- *)
 
   fun sortTerms (st : PlTerm.state, xs : PlTerm.term list) : PlTerm.term list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            case PlTerm.termCompare st (x, y) of
-              LESS => x :: merge (xs, y :: ys)
-            | EQUAL => x :: merge (xs, ys)
-            | GREATER => y :: merge (x :: xs, ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ls =
-            let
-              fun split ([], a, b) = (a, b)
-                | split (x :: r, a, b) = split (r, b, x :: a)
-              val (l, r) = split (ls, [], [])
-            in
-              merge (msort l, msort r)
-            end
-    in
-      msort xs
-    end
+    ListSort.sortUnique (PlTerm.termCompare st) xs
 
   fun keysortPairs (st : PlTerm.state, pairs : (PlTerm.term * PlTerm.term) list)
                    : (PlTerm.term * PlTerm.term) list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge ((p1 as (k1, _)) :: xs, (p2 as (k2, _)) :: ys) =
-            (* Stable: preserve left-to-right order on equal keys *)
-            if PlTerm.termCompare st (k1, k2) <> GREATER then p1 :: merge (xs, p2 :: ys)
-            else p2 :: merge (p1 :: xs, ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ls =
-            let
-              val n = List.length ls
-              val half = n div 2
-              val left = List.take (ls, half)
-              val right = List.drop (ls, half)
-            in
-              merge (msort left, msort right)
-            end
-    in
-      msort pairs
-    end
+    ListSort.sort (fn ((k1, _), (k2, _)) => PlTerm.termCompare st (k1, k2)) pairs
 
   (* ---- ISO TC2 8.2.4 subsumes_term/2 (cycle-safe, freezes Specific vars) ---- *)
 
@@ -1173,47 +1109,10 @@ struct
   (* ---- SWI-7 Dict helpers ---- *)
 
   fun sortDictPairs (pairs : (int * PlTerm.term) list) : (int * PlTerm.term) vector =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge ((k1, v1) :: xs, (k2, v2) :: ys) =
-            if k1 < k2 then (k1, v1) :: merge (xs, (k2, v2) :: ys)
-            else if k1 = k2 then (k2, v2) :: merge (xs, ys) (* later entry wins *)
-            else (k2, v2) :: merge ((k1, v1) :: xs, ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ls =
-            let
-              val n = List.length ls
-              val half = n div 2
-            in
-              merge (msort (List.take (ls, half)), msort (List.drop (ls, half)))
-            end
-    in
-      Vector.fromList (msort pairs)
-    end
+    Vector.fromList (IntMap.listItemsi (IntMap.fromList pairs))
 
   fun sortDictPairsByName (st : PlTerm.state, pairs : (int * PlTerm.term) list) : (int * PlTerm.term) list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge ((p1 as (k1, _)) :: xs, (p2 as (k2, _)) :: ys) =
-            if String.compare (atomStr (st, k1), atomStr (st, k2)) <> GREATER then
-              p1 :: merge (xs, p2 :: ys)
-            else
-              p2 :: merge (p1 :: xs, ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ls =
-            let
-              val n = List.length ls
-              val half = n div 2
-            in
-              merge (msort (List.take (ls, half)), msort (List.drop (ls, half)))
-            end
-    in
-      msort pairs
-    end
+    ListSort.sort (fn ((k1, _), (k2, _)) => String.compare (atomStr (st, k1), atomStr (st, k2))) pairs
 
   fun expectDict (st : PlTerm.state, t : PlTerm.term, ctx : string) : PlTerm.term * (int * PlTerm.term) vector =
     case PlTerm.deref t of
@@ -1229,21 +1128,9 @@ struct
     | other => errType (st, "dict", other, ctx)
 
   fun dictLookupKey (kvs : (int * PlTerm.term) vector, keyId : int) : PlTerm.term option =
-    let
-      fun bsearch (lo, hi) =
-        if lo > hi then NONE
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val (k, v) = Vector.sub (kvs, mid)
-          in
-            if k = keyId then SOME v
-            else if keyId < k then bsearch (lo, mid - 1)
-            else bsearch (mid + 1, hi)
-          end
-    in
-      bsearch (0, Vector.length kvs - 1)
-    end
+    Option.map
+      (fn i => #2 (Vector.sub (kvs, i)))
+      (BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (kvs, keyId))
 
   fun dictPutOne (kvs : (int * PlTerm.term) vector, keyId : int, v : PlTerm.term) : (int * PlTerm.term) vector =
     let

@@ -1,6 +1,6 @@
 # Index: F
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) **f** [h](h.md) [i](i.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) **f** [h](h.md) [i](i.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `fromCmyk` (val): [COLOR](../sig/COLOR.md#val-fromcmyk)
 - `fromHex` (val): [COLOR](../sig/COLOR.md#val-fromhex)

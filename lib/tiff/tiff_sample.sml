@@ -85,90 +85,59 @@ struct
              TiffIfd.fail (TiffIfd.EDecompressionFailed, NONE, code ^ ": " ^ message)
 
   fun swap16 (v : Word8Vector.vector) : Word8Vector.vector =
-    let
-      val n = Word8Vector.length v
-      val arr = Word8Array.array (n, 0w0)
-      fun go i =
-        if i + 1 >= n then
-          (if i < n then Word8Array.update (arr, i, Word8Vector.sub (v, i)) else ())
-        else
-          (Word8Array.update (arr, i, Word8Vector.sub (v, i + 1));
-           Word8Array.update (arr, i + 1, Word8Vector.sub (v, i));
-           go (i + 2))
-    in
-      go 0;
-      Word8Array.vector arr
-    end
+    if Word8Vector.length v mod 2 = 0 then Binary.swap16 v
+    else TiffIfd.fail (TiffIfd.EDecompressionFailed, NONE, "16-bit strip length is not a multiple of 2")
 
   fun swap32 (v : Word8Vector.vector) : Word8Vector.vector =
-    let
-      val n = Word8Vector.length v
-      val arr = Word8Array.array (n, 0w0)
-      fun go i =
-        if i + 3 >= n then
-          let
-            fun rem j =
-              if j >= n then ()
-              else (Word8Array.update (arr, j, Word8Vector.sub (v, j)); rem (j + 1))
-          in rem i end
-        else
-          (Word8Array.update (arr, i, Word8Vector.sub (v, i + 3));
-           Word8Array.update (arr, i + 1, Word8Vector.sub (v, i + 2));
-           Word8Array.update (arr, i + 2, Word8Vector.sub (v, i + 1));
-           Word8Array.update (arr, i + 3, Word8Vector.sub (v, i));
-           go (i + 4))
-    in
-      go 0;
-      Word8Array.vector arr
-    end
+    if Word8Vector.length v mod 4 = 0 then Binary.swap32 v
+    else TiffIfd.fail (TiffIfd.EDecompressionFailed, NONE, "32-bit strip length is not a multiple of 4")
 
   val f32OneLe : Word8Vector.vector =
-    PackReal32Little.toBytes (Real32.fromLarge IEEEReal.TO_NEAREST 1.0)
+    BinaryFloat.encodeF32 (Binary.LittleEndian, 1.0)
 
   val f64OneLe : Word8Vector.vector =
     PackReal64Little.toBytes 1.0
 
   fun readF32 (order : TiffIfd.byte_order, v : Word8Vector.vector, off : int) : real =
-    let
-      val b4 = Word8Vector.tabulate (4, fn k => Word8Vector.sub (v, off + k))
-    in
+    if off mod 4 = 0 then
       case order of
-        TiffIfd.LittleEndian => Real32.toLarge (PackReal32Little.fromBytes b4)
-      | TiffIfd.BigEndian => Real32.toLarge (PackReal32Big.fromBytes b4)
-    end
+        TiffIfd.LittleEndian => Real32.toLarge (PackReal32Little.subVec (v, off div 4))
+      | TiffIfd.BigEndian => Real32.toLarge (PackReal32Big.subVec (v, off div 4))
+    else
+      BinaryFloat.getF32 (TiffIfd.toBinOrder order) (v, off)
 
   fun readF64 (order : TiffIfd.byte_order, v : Word8Vector.vector, off : int) : real =
-    let
-      val b8 = Word8Vector.tabulate (8, fn k => Word8Vector.sub (v, off + k))
-    in
+    if off mod 8 = 0 then
       case order of
-        TiffIfd.LittleEndian => PackReal64Little.fromBytes b8
-      | TiffIfd.BigEndian => PackReal64Big.fromBytes b8
-    end
+        TiffIfd.LittleEndian => PackReal64Little.subVec (v, off div 8)
+      | TiffIfd.BigEndian => PackReal64Big.subVec (v, off div 8)
+    else
+      let val b = Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME 8))
+      in
+        case order of
+          TiffIfd.LittleEndian => PackReal64Little.fromBytes b
+        | TiffIfd.BigEndian => PackReal64Big.fromBytes b
+      end
 
   fun writeF32Le (arr : Word8Array.array, off : int, x : real) : unit =
-    let
-      val b = PackReal32Little.toBytes (Real32.fromLarge IEEEReal.TO_NEAREST x)
-    in
-      Word8Array.update (arr, off, Word8Vector.sub (b, 0));
-      Word8Array.update (arr, off + 1, Word8Vector.sub (b, 1));
-      Word8Array.update (arr, off + 2, Word8Vector.sub (b, 2));
-      Word8Array.update (arr, off + 3, Word8Vector.sub (b, 3))
-    end
+    if off mod 4 = 0 then
+      PackReal32Little.update (arr, off div 4, Real32.fromLarge IEEEReal.TO_NEAREST x)
+    else
+      BinaryFloat.setF32LE (arr, off, x)
 
   fun writeF64Le (arr : Word8Array.array, off : int, x : real) : unit =
-    let
-      val b = PackReal64Little.toBytes x
-      fun go k =
-        if k >= 8 then ()
-        else (Word8Array.update (arr, off + k, Word8Vector.sub (b, k)); go (k + 1))
-    in
-      go 0
-    end
+    if off mod 8 = 0 then
+      PackReal64Little.update (arr, off div 8, x)
+    else
+      let
+        val b = PackReal64Little.toBytes x
+        fun cp k =
+          if k = 8 then ()
+          else (Word8Array.update (arr, off + k, Word8Vector.sub (b, k)); cp (k + 1))
+      in cp 0 end
 
   fun writeU16Le (arr : Word8Array.array, off : int, n : int) : unit =
-    (Word8Array.update (arr, off, Word8.fromInt (n mod 256));
-     Word8Array.update (arr, off + 1, Word8.fromInt ((n div 256) mod 256)))
+    Binary.setU16LE (arr, off, n)
 
   fun copyFloatElem (srcOrder : TiffIfd.byte_order, dstOrder : TiffIfd.byte_order,
                      src : Word8Vector.vector, sOff : int,
@@ -189,17 +158,8 @@ struct
                 go (k + 1))
       in go 0 end
 
-  fun reverseBitsByte (b : int) : int =
-    let
-      fun go (i, v, acc) =
-        if i >= 8 then acc
-        else go (i + 1, v div 2, acc * 2 + (v mod 2))
-    in
-      go (0, b, 0)
-    end
-
-  fun reverseBitsVec (v : Word8Vector.vector) : Word8Vector.vector =
-    Word8Vector.map (fn w => Word8.fromInt (reverseBitsByte (Word8.toInt w))) v
+  val reverseBitsVec : Word8Vector.vector -> Word8Vector.vector =
+    Binary.reverseBitsVec
 
   fun startsWithEol (lsbFirst : bool, v : Word8Vector.vector) : bool =
     let

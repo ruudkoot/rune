@@ -114,26 +114,6 @@ struct
 
   (* ---- General deterministic utilities ---- *)
 
-  fun sortBy cmp xs =
-    let
-      fun split [] = ([], [])
-        | split [x] = ([x], [])
-        | split (x :: y :: rest) =
-            let val (a, b) = split rest in (x :: a, y :: b) end
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            case cmp (x, y) of
-              GREATER => y :: merge (x :: xs, ys)
-            | _ => x :: merge (xs, y :: ys)
-      fun ms [] = []
-        | ms [x] = [x]
-        | ms l =
-            let val (a, b) = split l in merge (ms a, ms b) end
-    in
-      ms xs
-    end
-
   fun strMember (x : string, xs : string list) : bool =
     List.exists (fn y => y = x) xs
 
@@ -1111,7 +1091,7 @@ struct
   fun finishProc (pb : proc_builder, entryLbl : int, isDynamic : bool) : W.proc =
     let
       val sortedBlocks =
-        sortBy (fn (a : W.block, b : W.block) => Int.compare (#label a, #label b))
+        ListSort.sort (fn (a : W.block, b : W.block) => Int.compare (#label a, #label b))
                (!(#blocks pb))
     in
       {pi = #pi pb,
@@ -2541,7 +2521,7 @@ struct
               if strMember (m, acc) then acc else m :: acc
             end
         in
-          sortBy String.compare (List.foldl addMod [] callable)
+          ListSort.sort String.compare (List.foldl addMod [] callable)
         end
 
       (* Emit a dispatch tree inside `pb` for `modReg` (0), `goalReg` (1),
@@ -2701,7 +2681,7 @@ struct
 
           val () =
             let
-              (* `,`/2 — cut passes transparently via `cutReg` *)
+              (* `,`/2 -- cut passes transparently via `cutReg` *)
               val lConj = freshLbl pb
               val lConj2 = freshLbl pb
               val rA = freshReg pb
@@ -2713,7 +2693,7 @@ struct
               val () = emitSingleBlock (pb, lConj2, [W.Execute (metaCallCut3Pi, [modReg, rB, cutReg])])
               val () = addStrEntry (",", 2, lConj)
 
-              (* `;`/2 — `(C -> T) ; E` (opaque C, transparent T/E) vs plain `A ; B` *)
+              (* `;`/2 -- `(C -> T) ; E` (opaque C, transparent T/E) vs plain `A ; B` *)
               val lDisj = freshLbl pb
               val lTryIte = freshLbl pb
               val lIteTry = freshLbl pb
@@ -2791,7 +2771,7 @@ struct
               val () = emitSingleBlock (pb, lOnceFail, [W.Fail])
               val () = addStrEntry ("once", 1, lOnce)
 
-              (* `call`/1 — fresh opaque cut barrier *)
+              (* `call`/1 -- fresh opaque cut barrier *)
               val lCall1 = freshLbl pb
               val rCG = freshReg pb
               val () = emitSingleBlock (pb, lCall1, [
@@ -2821,7 +2801,7 @@ struct
               ])
               val () = addStrEntry ("\\=", 2, lNeq)
 
-              (* `:`/2 — switch module while preserving `cutReg` *)
+              (* `:`/2 -- switch module while preserving `cutReg` *)
               val lCol = freshLbl pb
               val rM = freshReg pb
               val rInner = freshReg pb
@@ -3761,7 +3741,7 @@ struct
 
       (* Synthesize undefined-predicate stubs for any unresolved referenced PIs *)
       val undefinedPis =
-        sortBy W.piCompare
+        ListSort.sort W.piCompare
           (List.filter (fn pi => not (isDefinedProc (cx, pi))) (!(#referencedPis cx)))
       val stubProcs =
         List.map (fn pi => (registerDefinedProc (cx, pi); synthesizeUndefinedStub (cx, pi))) undefinedPis
@@ -3817,23 +3797,8 @@ struct
 
   (* ---- Query parsing and module qualification ---- *)
 
-  fun trimTrailingSpace (s : string) : string =
-    let
-      val n = String.size s
-      fun scan i =
-        if i <= 0 then 0
-        else
-          let val c = String.sub (s, i - 1) in
-            if c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" then
-              scan (i - 1)
-            else i
-          end
-    in
-      String.substring (s, 0, scan n)
-    end
-
   fun ensureFullStop (s : string) : string =
-    let val t = trimTrailingSpace s in
+    let val t = Ascii.trimRightWith (fn c => c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r") s in
       if String.size t = 0 then "true."
       else if String.sub (t, String.size t - 1) = #"." then t
       else t ^ " ."

@@ -1,6 +1,6 @@
 # XML Schema
 
-<!-- Area: Text and terminals -->
+<!-- Area: XML and Web -->
 
 XML Schema Definition Language (XSD) 1.1 Part 1 (Structures) and Part 2
 (user-defined Datatypes, facets and assertions) compiler, Counting Automaton

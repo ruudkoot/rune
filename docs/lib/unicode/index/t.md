@@ -4,9 +4,17 @@
 
 - `Technical` (con): [UNICODE_SECURITY](../sig/UNICODE_SECURITY.md#con-technical)
 - `TitlecaseLetter` (con): [CODE_POINT](../sig/CODE_POINT.md#con-titlecaseletter)
-- `toLower` (val): [CODE_POINT](../sig/CODE_POINT.md#val-tolower)
+- `toLower` (val): [ASCII](../sig/ASCII.md#val-tolower), [CODE_POINT](../sig/CODE_POINT.md#val-tolower)
+- `toLowerChar` (val): [ASCII](../sig/ASCII.md#val-tolowerchar)
 - `toTitle` (val): [CODE_POINT](../sig/CODE_POINT.md#val-totitle)
-- `toUpper` (val): [CODE_POINT](../sig/CODE_POINT.md#val-toupper)
+- `toUpper` (val): [ASCII](../sig/ASCII.md#val-toupper), [CODE_POINT](../sig/CODE_POINT.md#val-toupper)
+- `toUpperChar` (val): [ASCII](../sig/ASCII.md#val-toupperchar)
+- `trim` (val): [ASCII](../sig/ASCII.md#val-trim)
+- `trimLeft` (val): [ASCII](../sig/ASCII.md#val-trimleft)
+- `trimLeftWith` (val): [ASCII](../sig/ASCII.md#val-trimleftwith)
+- `trimRight` (val): [ASCII](../sig/ASCII.md#val-trimright)
+- `trimRightWith` (val): [ASCII](../sig/ASCII.md#val-trimrightwith)
+- `trimWith` (val): [ASCII](../sig/ASCII.md#val-trimwith)
 - `types` (val): [UNICODE_SECURITY](../sig/UNICODE_SECURITY.md#val-types)
 
 ---

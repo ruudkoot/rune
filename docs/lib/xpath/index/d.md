@@ -1,6 +1,6 @@
 # Index: D
 
-[Overview](../README.md) &middot; [a](a.md) [c](c.md) **d** [e](e.md) [g](g.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [c](c.md) **d** [e](e.md) [g](g.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `deepEqual` (val): [XPATH_EVAL](../sig/XPATH_EVAL.md#val-deepequal)
 - `defaultDynamic` (val): [XPATH](../sig/XPATH.md#val-defaultdynamic)

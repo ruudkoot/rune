@@ -140,7 +140,7 @@ struct
         end
     end
 
-  (* ---- Analytical Signed-Trapezoid Scanline Rasterizer (ftgrays/zeno) ---- *)
+  (* ---- Analytical Scanline Rasterization & SDF (via Geom2d / Geom2dRaster) ---- *)
 
   fun clamp01 (x : real) : real =
     if x <= 0.0 then 0.0 else if x >= 1.0 then 1.0 else x
@@ -148,237 +148,29 @@ struct
   fun toByte (x : real) : Word8.word =
     Word8.fromInt (Int.max (0, Int.min (255, Real.round (clamp01 x * 255.0))))
 
-  fun flattenContour (tol : real) (segs : G.segment list) : (real * real * real * real) list =
-    let
-      fun segEdges (seg, acc) =
-        let
-          val pts = G.flattenSegment (tol, seg)
-          fun pairs ([], a) = a
-            | pairs ([_], a) = a
-            | pairs (p0 :: (rest as (p1 :: _)), a) =
-                pairs (rest, (#x p0, #y p0, #x p1, #y p1) :: a)
-        in pairs (pts, acc) end
-    in
-      List.rev (List.foldl segEdges [] segs)
-    end
-
-  (* Rasterize closed contours (in bitmap-local Y-down coords [0..w] x [0..h])
-     into exact analytical per-pixel coverage array of length w * h in [0, 1]. *)
-  fun rasterizeAnalytical (w : int, h : int, edges : (real * real * real * real) list)
-      : real array =
-    let
-      val nPix = w * h
-      val cover = Array.array (nPix, 0.0)
-      val area = Array.array (nPix, 0.0)
-      val leftCover = Array.array (h, 0.0)
-      val wf = Real.fromInt w
-      val hf = Real.fromInt h
-
-      (* Deposit a single monotonic segment within a single integer scanline row iy *)
-      fun depositRowSeg (iy : int, x0 : real, y0 : real, x1 : real, y1 : real) : unit =
-        let
-          val dy = y1 - y0
-        in
-          if Real.abs dy < 1.0e~12 then ()
-          else
-            let
-              val rowOff = iy * w
-              fun addCell (ix : int, cx0 : real, cx1 : real, cdy : real) =
-                if ix < 0 then
-                  Array.update (leftCover, iy, Array.sub (leftCover, iy) + cdy)
-                else if ix >= w then ()
-                else
-                  let
-                    val fx0 = cx0 - Real.fromInt ix
-                    val fx1 = cx1 - Real.fromInt ix
-                    val idx = rowOff + ix
-                  in
-                    Array.update (cover, idx, Array.sub (cover, idx) + cdy);
-                    Array.update (area, idx, Array.sub (area, idx) + cdy * 0.5 * (fx0 + fx1))
-                  end
-
-              val dx = x1 - x0
-            in
-              if Real.abs dx < 1.0e~12 then
-                let val ix = Real.floor x0
-                in addCell (ix, x0, x1, dy) end
-              else
-                let
-                  val goingRight = x1 > x0
-                  val xStart = x0
-                  val xEnd = x1
-                  val stepX = if goingRight then 1 else ~1
-                  val firstIx =
-                    if goingRight then Real.floor xStart
-                    else
-                      let val fl = Real.floor xStart
-                      in if Real.== (Real.fromInt fl, xStart) then fl - 1 else fl end
-                  val lastIx =
-                    if goingRight then
-                      let val fl = Real.floor xEnd
-                      in if Real.== (Real.fromInt fl, xEnd) then fl - 1 else fl end
-                    else Real.floor xEnd
-
-                  fun walkCols (ix : int, curX : real, curY : real) =
-                    if ix = lastIx then
-                      addCell (ix, curX, xEnd, y1 - curY)
-                    else
-                      let
-                        val nextX = Real.fromInt (if goingRight then ix + 1 else ix)
-                        val t = (nextX - x0) / dx
-                        val nextY = y0 + t * dy
-                      in
-                        addCell (ix, curX, nextX, nextY - curY);
-                        walkCols (ix + stepX, nextX, nextY)
-                      end
-                in
-                  if firstIx = lastIx then addCell (firstIx, xStart, xEnd, dy)
-                  else walkCols (firstIx, xStart, y0)
-                end
-            end
-        end
-
-      (* Clip & step an oriented edge across integer scanline rows [0, h-1] *)
-      fun rasterEdge (x0 : real, y0 : real, x1 : real, y1 : real) : unit =
-        let val dy = y1 - y0
-        in
-          if Real.abs dy < 1.0e~12 then ()
-          else
-            let
-              val minY = Real.min (y0, y1)
-              val maxY = Real.max (y0, y1)
-            in
-              if maxY <= 0.0 orelse minY >= hf then ()
-              else
-                let
-                  val goingDown = y1 > y0
-                  val dx = x1 - x0
-                  fun xAtY y = x0 + (y - y0) * dx / dy
-                  (* Clip vertically to [0, hf] *)
-                  val (cy0, cx0) =
-                    if goingDown then
-                      if y0 < 0.0 then (0.0, xAtY 0.0) else (y0, x0)
-                    else
-                      if y0 > hf then (hf, xAtY hf) else (y0, x0)
-                  val (cy1, cx1) =
-                    if goingDown then
-                      if y1 > hf then (hf, xAtY hf) else (y1, x1)
-                    else
-                      if y1 < 0.0 then (0.0, xAtY 0.0) else (y1, x1)
-
-                  val firstIy =
-                    if goingDown then Int.max (0, Int.min (h - 1, Real.floor cy0))
-                    else
-                      let val fl = Real.floor cy0
-                          val raw = if Real.== (Real.fromInt fl, cy0) then fl - 1 else fl
-                      in Int.max (0, Int.min (h - 1, raw)) end
-                  val lastIy =
-                    if goingDown then
-                      let val fl = Real.floor cy1
-                          val raw = if Real.== (Real.fromInt fl, cy1) then fl - 1 else fl
-                      in Int.max (0, Int.min (h - 1, raw)) end
-                    else Int.max (0, Int.min (h - 1, Real.floor cy1))
-                  val stepY = if goingDown then 1 else ~1
-
-                  fun walkRows (iy : int, curX : real, curY : real) =
-                    if iy = lastIy then
-                      depositRowSeg (iy, curX, curY, cx1, cy1)
-                    else
-                      let
-                        val nextY = Real.fromInt (if goingDown then iy + 1 else iy)
-                        val nextX = xAtY nextY
-                      in
-                        depositRowSeg (iy, curX, curY, nextX, nextY);
-                        walkRows (iy + stepY, nextX, nextY)
-                      end
-                in
-                  if Real.abs (cy1 - cy0) < 1.0e~12 then ()
-                  else if firstIy = lastIy then depositRowSeg (firstIy, cx0, cy0, cx1, cy1)
-                  else walkRows (firstIy, cx0, cy0)
-                end
-            end
-        end
-
-      val () = List.app rasterEdge edges
-      val out = Array.array (nPix, 0.0)
-      fun sweepRow iy =
-        if iy >= h then ()
-        else
-          let
-            val rowOff = iy * w
-            fun sweepCol (ix, pref) =
-              if ix >= w then ()
-              else
-                let
-                  val idx = rowOff + ix
-                  val pref' = pref + Array.sub (cover, idx)
-                  val cov = clamp01 (Real.abs (pref' - Array.sub (area, idx)))
-                in
-                  Array.update (out, idx, cov);
-                  sweepCol (ix + 1, pref')
-                end
-          in
-            sweepCol (0, Array.sub (leftCover, iy));
-            sweepRow (iy + 1)
-          end
-      val () = sweepRow 0
-      val _ = wf
-    in
-      out
-    end
-
-  (* ---- Exact Signed Euclidean Distance Field (Sdf) ---- *)
-
-  fun pointToSegDistSq (px : real, py : real, x0 : real, y0 : real, x1 : real, y1 : real) : real =
-    let
-      val dx = x1 - x0
-      val dy = y1 - y0
-      val lenSq = dx * dx + dy * dy
-    in
-      if lenSq < 1.0e~12 then
-        let val ex = px - x0; val ey = py - y0 in ex * ex + ey * ey end
-      else
-        let
-          val t = clamp01 (((px - x0) * dx + (py - y0) * dy) / lenSq)
-          val cx = x0 + t * dx
-          val cy = y0 + t * dy
-          val ex = px - cx
-          val ey = py - cy
-        in ex * ex + ey * ey end
-    end
-
-  fun windingAt (px : real, py : real, edges : (real * real * real * real) list) : int =
-    let
-      fun step ((x0, y0, x1, y1), w) =
-        if y0 <= py then
-          if y1 > py andalso (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) > 0.0 then w + 1
-          else w
-        else
-          if y1 <= py andalso (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) < 0.0 then w - 1
-          else w
-    in List.foldl step 0 edges end
-
-  fun rasterizeSdf (w : int, h : int, spreadPx : real, edges : (real * real * real * real) list)
-      : Word8Vector.vector =
+  fun rasterizeSdf (x0I : int, y0I : int, w : int, h : int, spreadPx : real,
+                    edges : (G.point * G.point) list) : Word8Vector.vector =
     let
       val sp = Real.max (0.5, spreadPx)
+      val ox = Real.fromInt x0I
+      val oy = Real.fromInt y0I
       val arr = Word8Array.array (w * h, 0w0)
       fun row iy =
         if iy >= h then ()
         else
           let
-            val py = Real.fromInt iy + 0.5
+            val py = oy + Real.fromInt iy + 0.5
             fun col ix =
               if ix >= w then ()
               else
                 let
-                  val px = Real.fromInt ix + 0.5
+                  val p = G.pt (ox + Real.fromInt ix + 0.5, py)
                   val minSq =
-                    List.foldl (fn ((x0, y0, x1, y1), best) =>
-                      Real.min (best, pointToSegDistSq (px, py, x0, y0, x1, y1)))
+                    List.foldl (fn ((p0, p1), best) =>
+                      Real.min (best, G.pointToSegDistSq (p, p0, p1)))
                       (sp * sp * 4.0) edges
                   val d = Math.sqrt minSq
-                  val inside = windingAt (px, py, edges) <> 0
+                  val inside = G.windingNumber (p, edges) <> 0
                   val sd = if inside then d else ~d
                   val norm = clamp01 (0.5 + 0.5 * (sd / sp))
                 in
@@ -426,20 +218,20 @@ struct
             val screenContours =
               List.map (List.map (fn seg => G.transformSegment (toScreenMat, seg))) hintedUp
 
-            val rawEdges = List.concat (List.map (flattenContour 0.05) screenContours)
+            val rawEdges = G.flattenContours (0.05, screenContours)
           in
             case rawEdges of
               [] => emptyBitmap kind
-            | (ax0, ay0, ax1, ay1) :: rest =>
+            | (ap0, ap1) :: rest =>
                 let
                   val (minX, minY, maxX, maxY) =
-                    List.foldl (fn ((x0, y0, x1, y1), (lx, ly, hx, hy)) =>
-                      (Real.min (lx, Real.min (x0, x1)),
-                       Real.min (ly, Real.min (y0, y1)),
-                       Real.max (hx, Real.max (x0, x1)),
-                       Real.max (hy, Real.max (y0, y1))))
-                      (Real.min (ax0, ax1), Real.min (ay0, ay1),
-                       Real.max (ax0, ax1), Real.max (ay0, ay1)) rest
+                    List.foldl (fn ((p0, p1), (lx, ly, hx, hy)) =>
+                      (Real.min (lx, Real.min (#x p0, #x p1)),
+                       Real.min (ly, Real.min (#y p0, #y p1)),
+                       Real.max (hx, Real.max (#x p0, #x p1)),
+                       Real.max (hy, Real.max (#y p0, #y p1))))
+                      (Real.min (#x ap0, #x ap1), Real.min (#y ap0, #y ap1),
+                       Real.max (#x ap0, #x ap1), Real.max (#y ap0, #y ap1)) rest
                   val xMinI = Real.floor minX
                   val xMaxI = Real.ceil maxX
                   val yMinI = Real.floor minY
@@ -454,11 +246,14 @@ struct
                     case kind of
                       GrayscaleAA =>
                         let
-                          val ox = Real.fromInt xMinI
-                          val oy = Real.fromInt yMinI
-                          val localEdges =
-                            List.map (fn (x0, y0, x1, y1) => (x0 - ox, y0 - oy, x1 - ox, y1 - oy)) rawEdges
-                          val cov = rasterizeAnalytical (rawW, rawH, localEdges)
+                          val edges =
+                            List.map (fn (p0, p1) =>
+                              {x0 = #x p0, y0 = #y p0, x1 = #x p1, y1 = #y p1}) rawEdges
+                          val cov = Geom2dRaster.rasterizeEdges {
+                            region = {x0 = xMinI, y0 = yMinI, width = rawW, height = rawH},
+                            fillRule = Geom2dRaster.NonZero,
+                            edges = edges
+                          }
                           val data = Word8Vector.tabulate (rawW * rawH, fn i => toByte (Array.sub (cov, i)))
                         in
                           {
@@ -476,12 +271,14 @@ struct
                           (* 1-pixel horizontal apron on each side for 5-tap FIR filter *)
                           val wPx = rawW + 2
                           val subW = wPx * 3
-                          val ox = Real.fromInt (xMinI - 1)
-                          val oy = Real.fromInt yMinI
                           val subEdges =
-                            List.map (fn (x0, y0, x1, y1) =>
-                              ((x0 - ox) * 3.0, y0 - oy, (x1 - ox) * 3.0, y1 - oy)) rawEdges
-                          val cov3 = rasterizeAnalytical (subW, rawH, subEdges)
+                            List.map (fn (p0, p1) =>
+                              {x0 = #x p0 * 3.0, y0 = #y p0, x1 = #x p1 * 3.0, y1 = #y p1}) rawEdges
+                          val cov3 = Geom2dRaster.rasterizeEdges {
+                            region = {x0 = (xMinI - 1) * 3, y0 = yMinI, width = subW, height = rawH},
+                            fillRule = Geom2dRaster.NonZero,
+                            edges = subEdges
+                          }
                           (* 5-tap FreeType Harmony/ClearType energy-conserving FIR [8, 77, 86, 77, 8] / 256 *)
                           val w0 = 8.0 / 256.0
                           val w1 = 77.0 / 256.0
@@ -534,11 +331,7 @@ struct
                             emptyBitmap kind
                           else
                             let
-                              val ox = Real.fromInt (xMinI - pad)
-                              val oy = Real.fromInt (yMinI - pad)
-                              val localEdges =
-                                List.map (fn (x0, y0, x1, y1) => (x0 - ox, y0 - oy, x1 - ox, y1 - oy)) rawEdges
-                              val data = rasterizeSdf (wSdf, hSdf, spreadPx, localEdges)
+                              val data = rasterizeSdf (xMinI - pad, yMinI - pad, wSdf, hSdf, spreadPx, rawEdges)
                             in
                               {
                                 leftPx = xMinI - pad,
@@ -582,22 +375,13 @@ struct
             in bm end
       end
 
-  (* ---- Linear-Light sRGB Compositing Helpers ---- *)
+  (* ---- Linear-Light sRGB Compositing Helpers (via ColorSpace LUTs) ---- *)
 
   fun srgbByteToLin (b : Word8.word) : real =
-    let val c = Real.fromInt (Word8.toInt b) / 255.0
-    in
-      if c <= 0.04045 then c / 12.92
-      else Math.pow ((c + 0.055) / 1.055, 2.4)
-    end
+    ColorSpace.srgb8ToLinear (Word8.toInt b)
 
   fun linToSrgbByte (v : real) : Word8.word =
-    let
-      val c = clamp01 v
-      val s =
-        if c <= 0.0031308 then c * 12.92
-        else 1.055 * Math.pow (c, 1.0 / 2.4) - 0.055
-    in toByte s end
+    Word8.fromInt (ColorSpace.linearToSrgb8Fast v)
 
   fun blendPixelGray (buf : Image.Buffer.buffer, x : int, y : int,
                       fgR : real, fgG : real, fgB : real, effA : real) : unit =

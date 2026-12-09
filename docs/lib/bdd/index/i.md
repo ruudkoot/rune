@@ -1,11 +1,13 @@
 # Index: I
 
-[Overview](../README.md) &middot; [c](c.md) [d](d.md) [e](e.md) [f](f.md) **i** [m](m.md) [n](n.md) [o](o.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
+[Overview](../README.md) &middot; [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) **i** [m](m.md) [n](n.md) [o](o.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
 
 - `iff` (val): [BDD](../sig/BDD.md#val-iff)
 - `imp` (val): [BDD](../sig/BDD.md#val-imp)
 - `impliedUnits` (val): [BDD](../sig/BDD.md#val-impliedunits)
+- `inspect` (val): [BDD](../sig/BDD.md#val-inspect)
 - `isOne` (val): [BDD](../sig/BDD.md#val-isone)
+- `isValid` (val): [BDD](../sig/BDD.md#val-isvalid)
 - `isZero` (val): [BDD](../sig/BDD.md#val-iszero)
 - `ite` (val): [BDD](../sig/BDD.md#val-ite)
 

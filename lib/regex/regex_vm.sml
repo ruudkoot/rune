@@ -7,6 +7,18 @@ structure RegexVm =
 struct
   exception StepLimitExceeded
 
+  structure MemoTable = HashTableFn (
+  struct
+    type hash_key = int * int * int vector
+    fun hash (pc, pos, rk) = Hash.triple (Hash.int, Hash.int, Hash.vector Hash.int) (pc, pos, rk)
+    fun same ((p1, pos1, rk1), (p2, pos2, rk2)) =
+      p1 = p2 andalso pos1 = pos2 andalso
+      let
+        val len = Vector.length rk1
+        fun go i = i >= len orelse (Vector.sub (rk1, i) = Vector.sub (rk2, i) andalso go (i + 1))
+      in len = Vector.length rk2 andalso go 0 end
+  end)
+
   datatype inst =
       IChar of int
     | ICharCI of int
@@ -70,33 +82,12 @@ struct
                expr : RegexAst.expr, numGroups : int, hasBackref : bool, maxSteps : int} : program =
     let
       val errCode = RegexAst.errCodeOf dialect
-      val buf = ref (Array.array (64, IMatch))
-      val count = ref 0
+      val buf : inst DynArray.t = DynArray.new (64, IMatch)
       val refGroupList : int list ref = ref []
-
-      fun grow needed =
-        let
-          val arr = !buf
-          val cap = Array.length arr
-        in
-          if needed <= cap then ()
-          else
-            let
-              fun nextCap c = if c >= needed then c else nextCap (c * 2)
-              val newCap = nextCap cap
-              val newArr = Array.array (newCap, IMatch)
-              fun copy i =
-                if i >= !count then ()
-                else (Array.update (newArr, i, Array.sub (arr, i)); copy (i + 1))
-            in
-              copy 0;
-              buf := newArr
-            end
-        end
 
       fun emit (ins : inst) : int =
         let
-          val pc = !count
+          val pc = DynArray.length buf
         in
           if pc >= maxCompiledInsts then
             raise RegexAst.SyntaxError {
@@ -105,14 +96,12 @@ struct
               message = "compiled regular expression exceeds size limit"
             }
           else
-            (grow (pc + 1);
-             Array.update (!buf, pc, ins);
-             count := pc + 1;
+            (DynArray.push (buf, ins);
              pc)
         end
 
       fun patch (pc : int, ins : inst) : unit =
-        Array.update (!buf, pc, ins)
+        DynArray.update (buf, pc, ins)
 
       fun addRefGroup g =
         if List.exists (fn x => x = g) (!refGroupList) then ()
@@ -139,12 +128,12 @@ struct
         | RegexAst.Alt (first :: rest) =>
             let
               val splitPc = emit (ISplit (0, 0))
-              val l1 = !count
+              val l1 = DynArray.length buf
               val () = compileExpr first
               val jmpPc = emit (IJmp 0)
-              val l2 = !count
+              val l2 = DynArray.length buf
               val () = compileExpr (RegexAst.Alt rest)
-              val lEnd = !count
+              val lEnd = DynArray.length buf
             in
               patch (splitPc, ISplit (l1, l2));
               patch (jmpPc, IJmp lEnd)
@@ -158,9 +147,9 @@ struct
         | (0, SOME 1) =>
             let
               val splitPc = emit (ISplit (0, 0))
-              val lBody = !count
+              val lBody = DynArray.length buf
               val () = compileExpr body
-              val lAfter = !count
+              val lAfter = DynArray.length buf
             in
               if greedy then patch (splitPc, ISplit (lBody, lAfter))
               else patch (splitPc, ISplit (lAfter, lBody))
@@ -168,20 +157,20 @@ struct
         | (0, NONE) =>
             let
               val splitPc = emit (ISplit (0, 0))
-              val lBody = !count
+              val lBody = DynArray.length buf
               val () = compileExpr body
               val _ = emit (IJmp splitPc)
-              val lAfter = !count
+              val lAfter = DynArray.length buf
             in
               if greedy then patch (splitPc, ISplit (lBody, lAfter))
               else patch (splitPc, ISplit (lAfter, lBody))
             end
         | (1, NONE) =>
             let
-              val lBody = !count
+              val lBody = DynArray.length buf
               val () = compileExpr body
               val splitPc = emit (ISplit (0, 0))
-              val lAfter = !count
+              val lAfter = DynArray.length buf
             in
               if greedy then patch (splitPc, ISplit (lBody, lAfter))
               else patch (splitPc, ISplit (lAfter, lBody))
@@ -204,13 +193,13 @@ struct
                 | emitOpt (r, splits) =
                     let
                       val sp = emit (ISplit (0, 0))
-                      val lBody = !count
+                      val lBody = DynArray.length buf
                       val () = compileExpr body
                     in
                       emitOpt (r - 1, (sp, lBody) :: splits)
                     end
               val splits = emitOpt (optCount, [])
-              val lAfter = !count
+              val lAfter = DynArray.length buf
             in
               List.app (fn (sp, lBody) =>
                 if greedy then patch (sp, ISplit (lBody, lAfter))
@@ -224,8 +213,8 @@ struct
       val () = if anchored then ignore (emit IInputEnd) else ()
       val _ = emit (ISave 1)
       val _ = emit IMatch
-      val insts = Vector.tabulate (!count, fn i => Array.sub (!buf, i))
-      val refGroups = Vector.fromList (RegexClass.sortBy (op <) (!refGroupList))
+      val insts = DynArray.toVector buf
+      val refGroups = Vector.fromList (ListSort.sort Int.compare (!refGroupList))
     in
       {insts = insts,
        numGroups = numGroups,
@@ -455,11 +444,8 @@ struct
 
       (* Bounded failure memo table keyed by (pc, pos, referencedGroupSlots)
          queried/inserted ONLY when epsVisited is empty for exact soundness. *)
-      val memoBuckets = 4096
-      val memoMask = 0w4095
       val memoCap = 65536
-      val memoCount = ref 0
-      val memoTable : (int * int * int vector) list array = Array.array (memoBuckets, [])
+      val memoTable : unit MemoTable.table = MemoTable.create 256
 
       fun captureRefKey () : int vector =
         Vector.tabulate (2 * numRefGroups, fn idx =>
@@ -468,41 +454,12 @@ struct
             val slotIdx = 2 * g + (idx mod 2)
           in Array.sub (slots, slotIdx) end)
 
-      fun hashKey (pc : int, pos : int, rk : int vector) : int =
-        let
-          fun mix (h : Word.word, x : int) : Word.word =
-            Word.* (Word.xorb (h, Word.fromInt x), 0w16777619)
-          val h0 = mix (mix (0w2166136261, pc), pos)
-          val hFinal = Vector.foldl (fn (v, h) => mix (h, v)) h0 rk
-        in
-          Word.toInt (Word.andb (hFinal, memoMask))
-        end
+      fun memoHasFailed key : bool =
+        MemoTable.member (memoTable, key)
 
-      fun vecEq (a : int vector, b : int vector) : bool =
-        let
-          val len = Vector.length a
-          fun go i = i >= len orelse (Vector.sub (a, i) = Vector.sub (b, i) andalso go (i + 1))
-        in go 0 end
-
-      fun memoHasFailed (pc, pos, rk) : bool =
-        let
-          val b = hashKey (pc, pos, rk)
-          fun search [] = false
-            | search ((p0, pos0, rk0) :: rest) =
-                (p0 = pc andalso pos0 = pos andalso vecEq (rk0, rk)) orelse search rest
-        in
-          search (Array.sub (memoTable, b))
-        end
-
-      fun memoRecordFailed (pc, pos, rk) : unit =
-        if !memoCount >= memoCap then ()
-        else
-          let
-            val b = hashKey (pc, pos, rk)
-          in
-            Array.update (memoTable, b, (pc, pos, rk) :: Array.sub (memoTable, b));
-            memoCount := !memoCount + 1
-          end
+      fun memoRecordFailed key : unit =
+        if MemoTable.size memoTable >= memoCap then ()
+        else MemoTable.insert (memoTable, key, ())
 
       fun memInt (x : int, xs : int list) : bool =
         List.exists (fn y => y = x) xs

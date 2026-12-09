@@ -150,8 +150,7 @@ struct
         cursor : int ref
       }
     | BkStringOut of {
-        buf : Word8Array.array ref,
-        len : int ref,
+        buf : ByteBuf.t,
         cursor : int ref
       }
 
@@ -174,41 +173,18 @@ struct
   }
 
   type state = {
-    streams : stream_entry option array ref,
-    nextId : int ref,
+    streams : stream_entry option DynArray.t,
     aliases : (string * stream_id) list ref,
     curIn : stream_id ref,
     curOut : stream_id ref
   }
 
-  fun growStreams (io : state, needed : int) : unit =
-    let
-      val old = !(#streams io)
-      val n = Array.length old
-    in
-      if needed < n then ()
-      else
-        let
-          fun nextSize sz = if needed < sz then sz else nextSize (sz * 2)
-          val sz = nextSize (if n < 16 then 16 else n)
-          val arr = Array.array (sz, NONE)
-          fun copy i =
-            if i >= n then ()
-            else (Array.update (arr, i, Array.sub (old, i)); copy (i + 1))
-        in
-          copy 0;
-          #streams io := arr
-        end
-    end
-
   fun allocStream (io : state, mkEntry : stream_id -> stream_entry) : stream_id =
     let
-      val id = !(#nextId io)
-      val () = #nextId io := id + 1
-      val () = growStreams (io, id)
+      val id = DynArray.length (#streams io)
       val entry = mkEntry id
     in
-      Array.update (!(#streams io), id, SOME entry);
+      DynArray.push (#streams io, SOME entry);
       id
     end
 
@@ -241,11 +217,11 @@ struct
 
   fun getEntryOpt (io : state, id : stream_id) : stream_entry option =
     let
-      val arr = !(#streams io)
+      val arr = #streams io
     in
-      if id < 0 orelse id >= Array.length arr then NONE
+      if id < 0 orelse id >= DynArray.length arr then NONE
       else
-        case Array.sub (arr, id) of
+        case DynArray.sub (arr, id) of
           SOME e => if !(#closed e) then NONE else SOME e
         | NONE => NONE
     end
@@ -258,8 +234,7 @@ struct
   fun create () : state =
     let
       val io : state = {
-        streams = ref (Array.array (16, NONE)),
-        nextId = ref 0,
+        streams = DynArray.new (16, NONE),
         aliases = ref [],
         curIn = ref userInputId,
         curOut = ref userOutputId
@@ -366,12 +341,12 @@ struct
 
   fun allStreams (io : state) : stream_id list =
     let
-      val arr = !(#streams io)
-      val n = !(#nextId io)
+      val arr = #streams io
+      val n = DynArray.length arr
       fun go (i, acc) =
         if i >= n then List.rev acc
         else
-          case Array.sub (arr, i) of
+          case DynArray.sub (arr, i) of
             SOME e =>
               if !(#closed e) then go (i + 1, acc)
               else go (i + 1, #id e :: acc)
@@ -504,7 +479,7 @@ struct
         lineCount = ref 1,
         linePos = ref 0,
         peekBuf = ref [],
-        backend = BkStringOut {buf = ref (Word8Array.array (64, 0w0)), len = ref 0, cursor = ref 0}
+        backend = BkStringOut {buf = ByteBuf.new 64, cursor = ref 0}
       })
       val () =
         case #alias opts of
@@ -516,20 +491,14 @@ struct
 
   fun getStringOut (io : state, id : stream_id) : string =
     let
-      val arr = !(#streams io)
+      val arr = #streams io
     in
-      if id < 0 orelse id >= Array.length arr then raise Subscript
+      if id < 0 orelse id >= DynArray.length arr then raise Subscript
       else
-        case Array.sub (arr, id) of
+        case DynArray.sub (arr, id) of
           SOME e =>
             (case #backend e of
-               BkStringOut {buf, len, ...} =>
-                 let
-                   val b = !buf
-                   val n = !len
-                 in
-                   CharVector.tabulate (n, fn i => Char.chr (Word8.toInt (Word8Array.sub (b, i))))
-                 end
+               BkStringOut {buf, ...} => Byte.bytesToString (ByteBuf.toVector buf)
              | _ => raise Subscript)
         | NONE => raise Subscript
     end
@@ -670,37 +639,26 @@ struct
                    handle IO.Io _ => errPermission (plSt, "output", "stream", streamTerm (#id e), ctx)
                  end
              | NONE => errPermission (plSt, "output", "stream", streamTerm (#id e), ctx))
-        | BkStringOut {buf, len, cursor} =>
+        | BkStringOut {buf, cursor} =>
             let
               val cur = !cursor
-              val need = cur + n
-              val arr0 = !buf
-              val cap0 = Word8Array.length arr0
-              val arr =
-                if need <= cap0 then arr0
-                else
-                  let
-                    fun nextCap c = if need <= c then c else nextCap (c * 2)
-                    val nc = nextCap (if cap0 < 64 then 64 else cap0)
-                    val a' = Word8Array.array (nc, 0w0)
-                    val oldLen = !len
-                    fun cp i =
-                      if i >= oldLen then ()
-                      else (Word8Array.update (a', i, Word8Array.sub (arr0, i)); cp (i + 1))
-                  in
-                    cp 0;
-                    buf := a';
-                    a'
-                  end
-              fun writeLoop i =
-                if i >= n then ()
-                else
-                  (Word8Array.update (arr, cur + i, Word8.fromInt (Char.ord (String.sub (s, i))));
-                   writeLoop (i + 1))
+              val curLen = ByteBuf.length buf
             in
-              writeLoop 0;
-              cursor := need;
-              if need > !len then len := need else ()
+              if cur = curLen then
+                ByteBuf.pushString (buf, s)
+              else
+                let
+                  val ov = Int.min (n, curLen - cur)
+                  fun overwrite i =
+                    if i >= ov then ()
+                    else
+                      (ByteBuf.update (buf, cur + i, Word8.fromInt (Char.ord (String.sub (s, i))));
+                       overwrite (i + 1))
+                in
+                  overwrite 0;
+                  if ov < n then ByteBuf.pushString (buf, String.extract (s, ov, NONE)) else ()
+                end;
+              cursor := cur + n
             end
         | _ => errPermission (plSt, "output", "stream", streamTerm (#id e), ctx)
     end
@@ -735,8 +693,11 @@ struct
             let val clamped = if target > String.size data then String.size data else target in
               cursor := clamped
             end
-        | BkStringOut {len, cursor, ...} =>
-            let val clamped = if target > !len then !len else target in
+        | BkStringOut {buf, cursor} =>
+            let
+              val curLen = ByteBuf.length buf
+              val clamped = if target > curLen then curLen else target
+            in
               cursor := clamped
             end
         | BkFileIn {rd = BinPrimIO.RD {setPos, ...}, buf, bufPos} =>
@@ -923,13 +884,6 @@ struct
          #charCount e := !(#charCount e) + 1)
     end
 
-  fun utf8LeadLen (b0 : int) : int =
-    if b0 < 0x80 then 1
-    else if b0 >= 0xC2 andalso b0 <= 0xDF then 2
-    else if b0 >= 0xE0 andalso b0 <= 0xEF then 3
-    else if b0 >= 0xF0 andalso b0 <= 0xF4 then 4
-    else ~1
-
   fun decodeNextUtf8 (plSt : PlTerm.state, e : stream_entry, consume : bool, ctx : string) : int =
     if checkPastEof (plSt, e, ctx) then ~1
     else
@@ -938,44 +892,41 @@ struct
           (if consume then #eofState e := EofPast else ();
            ~1)
       | b0 :: _ =>
-          let
-            val wantLen = utf8LeadLen b0
-          in
-            if wantLen < 0 then errRepresentation (plSt, "character", ctx)
-            else if wantLen = 1 then
-              (if consume then
-                 (dropPeekBytes (e, 1);
-                  #byteOffset e := !(#byteOffset e) + 1;
-                  #charCount e := !(#charCount e) + 1;
-                  if b0 = 10 then (#lineCount e := !(#lineCount e) + 1; #linePos e := 0)
-                  else #linePos e := !(#linePos e) + 1)
-               else ();
-               b0)
-            else
-              let
-                val bs = ensurePeekBytes (e, wantLen)
-                fun take (0, _, acc) = List.rev acc
-                  | take (_, [], acc) = List.rev acc
-                  | take (k, x :: xs, acc) = take (k - 1, xs, Char.chr x :: acc)
-                val chars = take (wantLen, bs, [])
-                val s = String.implode chars
-              in
-                if List.length chars < wantLen then
-                  errRepresentation (plSt, "character", ctx)
-                else
-                  case Utf8.decode (s, 0) of
-                    SOME (cp, w) =>
-                      (if consume then
-                         (dropPeekBytes (e, w);
-                          #byteOffset e := !(#byteOffset e) + w;
-                          #charCount e := !(#charCount e) + 1;
-                          if cp = 10 then (#lineCount e := !(#lineCount e) + 1; #linePos e := 0)
-                          else #linePos e := !(#linePos e) + 1)
-                       else ();
-                       cp)
-                  | NONE => errRepresentation (plSt, "character", ctx)
-              end
-          end
+          (case Utf8.leadWidth b0 of
+             NONE => errRepresentation (plSt, "character", ctx)
+           | SOME 1 =>
+               (if consume then
+                  (dropPeekBytes (e, 1);
+                   #byteOffset e := !(#byteOffset e) + 1;
+                   #charCount e := !(#charCount e) + 1;
+                   if b0 = 10 then (#lineCount e := !(#lineCount e) + 1; #linePos e := 0)
+                   else #linePos e := !(#linePos e) + 1)
+                else ();
+                b0)
+           | SOME wantLen =>
+               let
+                 val bs = ensurePeekBytes (e, wantLen)
+                 fun take (0, _, acc) = List.rev acc
+                   | take (_, [], acc) = List.rev acc
+                   | take (k, x :: xs, acc) = take (k - 1, xs, Char.chr x :: acc)
+                 val chars = take (wantLen, bs, [])
+                 val s = String.implode chars
+               in
+                 if List.length chars < wantLen then
+                   errRepresentation (plSt, "character", ctx)
+                 else
+                   case Utf8.decode (s, 0) of
+                     SOME (cp, w) =>
+                       (if consume then
+                          (dropPeekBytes (e, w);
+                           #byteOffset e := !(#byteOffset e) + w;
+                           #charCount e := !(#charCount e) + 1;
+                           if cp = 10 then (#lineCount e := !(#lineCount e) + 1; #linePos e := 0)
+                           else #linePos e := !(#linePos e) + 1)
+                        else ();
+                        cp)
+                   | NONE => errRepresentation (plSt, "character", ctx)
+               end)
 
   fun getCode (plSt : PlTerm.state, io : state, id : stream_id) : int =
     let
@@ -1066,25 +1017,7 @@ struct
   (* ---- PlAst <-> PlTerm conversion (with cycle safety) ---- *)
 
   fun sortDictPairs (pairs : (int * PlTerm.term) list) : (int * PlTerm.term) vector =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge ((k1, v1) :: xs, (k2, v2) :: ys) =
-            if k1 <= k2 then (k1, v1) :: merge (xs, (k2, v2) :: ys)
-            else (k2, v2) :: merge ((k1, v1) :: xs, ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort xs =
-            let
-              fun split ([], a, b) = (a, b)
-                | split (x :: rest, a, b) = split (rest, b, x :: a)
-              val (l, r) = split (xs, [], [])
-            in
-              merge (msort l, msort r)
-            end
-    in
-      Vector.fromList (msort pairs)
-    end
+    Vector.fromList (ListSort.sort (fn ((k1, _), (k2, _)) => Int.compare (k1, k2)) pairs)
 
   fun astToTerm (plSt : PlTerm.state, ast : PlAst.term) : read_result =
     let
@@ -1297,23 +1230,10 @@ struct
                 val tagAst = go (depth + 1) tag
                 val rawPairs =
                   Vector.foldr (fn ((ka, v), acc) => (atomStr ka, go (depth + 1) v) :: acc) [] (!kvsRef)
-                fun mergeStr ([], ys) = ys
-                  | mergeStr (xs, []) = xs
-                  | mergeStr ((p1 as (k1, _)) :: xs, (p2 as (k2, _)) :: ys) =
-                      if String.compare (k1, k2) <> GREATER then p1 :: mergeStr (xs, p2 :: ys)
-                      else p2 :: mergeStr (p1 :: xs, ys)
-                fun sortStr [] = []
-                  | sortStr [x] = [x]
-                  | sortStr xs =
-                      let
-                        fun split ([], a, b) = (a, b)
-                          | split (x :: rest, a, b) = split (rest, b, x :: a)
-                        val (l, r) = split (xs, [], [])
-                      in
-                        mergeStr (sortStr l, sortStr r)
-                      end
+                val sortedPairs =
+                  ListSort.sort (fn ((k1, _), (k2, _)) => String.compare (k1, k2)) rawPairs
               in
-                PlAst.Dict (tagAst, sortStr rawPairs, ns)
+                PlAst.Dict (tagAst, sortedPairs, ns)
               end
 
       val res = (go 0 root) handle ex => (restoreAll (!saved); raise ex)
@@ -1491,7 +1411,7 @@ struct
                     in
                       if c2 < 0 then String.concat (List.rev acc2)
                       else if c2 = 120 orelse (c2 >= 48 andalso c2 <= 55) then
-                        (* \xHEX\ or \OCT\ — consume until closing '\' *)
+                        (* \xHEX\ or \OCT\ -- consume until closing '\' *)
                         let
                           fun readUntilBackslash a =
                             let val ch = next () in
@@ -1505,7 +1425,7 @@ struct
                       else readBody (pushCp (c2, acc2), false, false)
                     end
                   else if c1 = 39 then
-                    (* 0'' — ISO doubled quote char code *)
+                    (* 0'' -- ISO doubled quote char code *)
                     let
                       val acc2 = pushCp (c1, acc1)
                       val p = peek ()

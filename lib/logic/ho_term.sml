@@ -39,94 +39,6 @@ struct
 
   val maxBetaSteps : int = 200000
 
-  (* ---- Internal Persistent AVL Map ---- *)
-
-  datatype ('k, 'v) avl =
-      Empty
-    | Node of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
-
-  fun avlHeight Empty = 0
-    | avlHeight (Node (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      Node (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  Node (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  Node (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      Empty => NONE
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      Empty => Node (1, Empty, key, value, Empty)
-    | Node (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => Node (h, l, key, value, r))
-
-  fun avlFoldr (f : 'k * 'v * 'a -> 'a) (acc : 'a) (tree : ('k, 'v) avl) : 'a =
-    case tree of
-      Empty => acc
-    | Node (_, l, k, v, r) =>
-        let
-          val accR = avlFoldr f acc r
-          val accM = f (k, v, accR)
-        in
-          avlFoldr f accM l
-        end
-
-  type ho_sig = {
-    fo : Signature.t,
-    symCount : int,
-    symsById : (ho_sym_id, ho_sym_info) avl,
-    symsByName : (string, ho_sym_id) avl,
-    foToHo : (Signature.symbol_id, ho_sym_id) avl,
-    hoToFo : (ho_sym_id, Signature.symbol_id) avl
-  }
-
-  type meta_subst = (meta_var, t) avl
-
   (* ---- Types & Ordering ---- *)
 
   fun mkArrow (args : ty list, res : ty) : ty =
@@ -166,6 +78,22 @@ struct
            EQUAL => compareTy (#ty a, #ty b)
          | ord => ord)
     | ord => ord
+
+  structure SymMap = LogicMaps.SymMap
+  structure HoVarSet = OrdSetFn (struct type ord_key = ho_var val compare = compareVar end)
+  structure MetaMap = OrdMapFn (struct type ord_key = meta_var val compare = compareMeta end)
+  structure MetaSet = OrdSetFn (struct type ord_key = meta_var val compare = compareMeta end)
+
+  type ho_sig = {
+    fo : Signature.t,
+    symCount : int,
+    symsById : ho_sym_info IntMap.map,
+    symsByName : ho_sym_id StringMap.map,
+    foToHo : ho_sym_id SymMap.map,
+    hoToFo : Signature.symbol_id IntMap.map
+  }
+
+  type meta_subst = t MetaMap.map
 
   fun equalVar (a : ho_var, b : ho_var) : bool =
     #index a = #index b andalso #name a = #name b andalso #ty a = #ty b
@@ -273,10 +201,10 @@ struct
       val emptyHs : ho_sig = {
         fo = fo0,
         symCount = 0,
-        symsById = Empty,
-        symsByName = Empty,
-        foToHo = Empty,
-        hoToFo = Empty
+        symsById = IntMap.empty,
+        symsByName = StringMap.empty,
+        foToHo = SymMap.empty,
+        hoToFo = IntMap.empty
       }
       fun liftOne (foSym : Signature.symbol_id, hs : ho_sig) : ho_sig =
         let
@@ -294,10 +222,10 @@ struct
           {
             fo = #fo hs,
             symCount = id + 1,
-            symsById = avlInsert Int.compare (#symsById hs, id, hinfo),
-            symsByName = avlInsert String.compare (#symsByName hs, #name finfo, id),
-            foToHo = avlInsert Signature.compareSymbol (#foToHo hs, foSym, id),
-            hoToFo = avlInsert Int.compare (#hoToFo hs, id, foSym)
+            symsById = IntMap.insert (#symsById hs, id, hinfo),
+            symsByName = StringMap.insert (#symsByName hs, #name finfo, id),
+            foToHo = SymMap.insert (#foToHo hs, foSym, id),
+            hoToFo = IntMap.insert (#hoToFo hs, id, foSym)
           }
         end
     in
@@ -322,7 +250,7 @@ struct
     end
 
   fun findConst (hs : ho_sig, name : string) : ho_sym_id option =
-    avlLookup String.compare (#symsByName hs, name)
+    StringMap.find (#symsByName hs, name)
 
   fun requireConst (hs : ho_sig, name : string) : ho_sym_id =
     case findConst (hs, name) of
@@ -330,7 +258,7 @@ struct
     | NONE => raise Signature.LogicError ("HoTerm.requireConst: unknown constant \"" ^ name ^ "\"")
 
   fun constInfo (hs : ho_sig, id : ho_sym_id) : ho_sym_info =
-    case avlLookup Int.compare (#symsById hs, id) of
+    case IntMap.find (#symsById hs, id) of
       SOME info => info
     | NONE =>
         raise Signature.LogicError ("HoTerm.constInfo: unknown ho_sym_id " ^ Int.toString id)
@@ -377,8 +305,8 @@ struct
             val hs' : ho_sig = {
               fo = #fo hs,
               symCount = id + 1,
-              symsById = avlInsert Int.compare (#symsById hs, id, info),
-              symsByName = avlInsert String.compare (#symsByName hs, name, id),
+              symsById = IntMap.insert (#symsById hs, id, info),
+              symsByName = StringMap.insert (#symsByName hs, name, id),
               foToHo = #foToHo hs,
               hoToFo = #hoToFo hs
             }
@@ -591,14 +519,13 @@ struct
       fun loop ([], seen) = seen
         | loop (Bound _ :: stack, seen) = loop (stack, seen)
         | loop (Free v :: stack, seen) =
-            loop (stack, avlInsert compareVar (seen, v, ()))
+            loop (stack, HoVarSet.add (seen, v))
         | loop (Meta _ :: stack, seen) = loop (stack, seen)
         | loop (Const _ :: stack, seen) = loop (stack, seen)
         | loop (Lam (_, _, b) :: stack, seen) = loop (b :: stack, seen)
         | loop (App (f, a) :: stack, seen) = loop (f :: a :: stack, seen)
-      val seen = loop ([tm], Empty)
     in
-      avlFoldr (fn (v, (), acc) => v :: acc) [] seen
+      HoVarSet.toList (loop ([tm], HoVarSet.empty))
     end
 
   fun metaVars (tm : t) : meta_var list =
@@ -607,13 +534,12 @@ struct
         | loop (Bound _ :: stack, seen) = loop (stack, seen)
         | loop (Free _ :: stack, seen) = loop (stack, seen)
         | loop (Meta mv :: stack, seen) =
-            loop (stack, avlInsert compareMeta (seen, mv, ()))
+            loop (stack, MetaSet.add (seen, mv))
         | loop (Const _ :: stack, seen) = loop (stack, seen)
         | loop (Lam (_, _, b) :: stack, seen) = loop (b :: stack, seen)
         | loop (App (f, a) :: stack, seen) = loop (f :: a :: stack, seen)
-      val seen = loop ([tm], Empty)
     in
-      avlFoldr (fn (mv, (), acc) => mv :: acc) [] seen
+      MetaSet.toList (loop ([tm], MetaSet.empty))
     end
 
   (* ---- Capture-Avoiding Substitutions ---- *)
@@ -720,150 +646,148 @@ struct
       go (0, 0, tm)
     end
 
-  val emptyMetaSubst : meta_subst = Empty
+  val emptyMetaSubst : meta_subst = MetaMap.empty
 
   fun extendMetaSubst (sub : meta_subst, mv : meta_var, tm : t) : meta_subst =
-    avlInsert compareMeta (sub, mv, tm)
+    MetaMap.insert (sub, mv, tm)
 
   fun lookupMetaSubst (sub : meta_subst, mv : meta_var) : t option =
-    avlLookup compareMeta (sub, mv)
+    MetaMap.find (sub, mv)
 
   fun metaSubstToList (sub : meta_subst) : (meta_var * t) list =
-    avlFoldr (fn (mv, tm, acc) => (mv, tm) :: acc) [] sub
+    MetaMap.listItemsi sub
 
   fun applyMetaSubst (sub : meta_subst, tm : t) : t =
-    case sub of
-      Empty => (checkBoundsOnly ("HoTerm.applyMetaSubst", tm); tm)
-    | _ =>
-        let
-          val nodes : int ref = ref 0
-          val rhsCache : (meta_var, int * int * bool) avl ref = ref Empty
-          fun go (curDepth : int, lamDepth : int, node : t) : t =
-            let
-              val () =
-                if curDepth > Term.maxTermDepth then
-                  raise Signature.LogicError "HoTerm.applyMetaSubst: maximum term depth exceeded"
-                else ()
-            in
-              case node of
-                Meta mv =>
-                  (case avlLookup compareMeta (sub, mv) of
-                     NONE =>
-                       let
-                         val n = !nodes + 1
-                       in
-                         if n > Term.maxTermNodes then
-                           raise Signature.LogicError
-                             "HoTerm.applyMetaSubst: maximum term node count exceeded"
-                         else (nodes := n; node)
-                       end
-                   | SOME rhs =>
-                       let
-                         val (rNodes, rDepth, rClosed) =
-                           case avlLookup compareMeta (!rhsCache, mv) of
-                             SOME info => info
-                           | NONE =>
-                               let
-                                 val info =
-                                   measureBounded
-                                     ("HoTerm.applyMetaSubst",
-                                      Term.maxTermNodes - !nodes,
-                                      Term.maxTermDepth - curDepth,
-                                      rhs)
-                               in
-                                 rhsCache := avlInsert compareMeta (!rhsCache, mv, info);
-                                 info
-                               end
-                         val n = !nodes + rNodes
-                       in
-                         if n > Term.maxTermNodes then
-                           raise Signature.LogicError
-                             "HoTerm.applyMetaSubst: maximum term node count exceeded"
-                         else if curDepth + rDepth > Term.maxTermDepth then
-                           raise Signature.LogicError
-                             "HoTerm.applyMetaSubst: maximum term depth exceeded"
-                         else
-                           (nodes := n;
-                            if lamDepth = 0 orelse rClosed then rhs
-                            else shift (lamDepth, 0, rhs))
-                       end)
-              | Bound _ =>
-                  let
-                    val n = !nodes + 1
-                  in
+    if MetaMap.isEmpty sub then
+      (checkBoundsOnly ("HoTerm.applyMetaSubst", tm); tm)
+    else
+      let
+        val nodes : int ref = ref 0
+        val rhsCache : (int * int * bool) MetaMap.map ref = ref MetaMap.empty
+        fun go (curDepth : int, lamDepth : int, node : t) : t =
+          let
+            val () =
+              if curDepth > Term.maxTermDepth then
+                raise Signature.LogicError "HoTerm.applyMetaSubst: maximum term depth exceeded"
+              else ()
+          in
+            case node of
+              Meta mv =>
+                (case MetaMap.find (sub, mv) of
+                   NONE =>
+                     let
+                       val n = !nodes + 1
+                     in
+                       if n > Term.maxTermNodes then
+                         raise Signature.LogicError
+                           "HoTerm.applyMetaSubst: maximum term node count exceeded"
+                       else (nodes := n; node)
+                     end
+                 | SOME rhs =>
+                     let
+                       val (rNodes, rDepth, rClosed) =
+                         case MetaMap.find (!rhsCache, mv) of
+                           SOME info => info
+                         | NONE =>
+                             let
+                               val info =
+                                 measureBounded
+                                   ("HoTerm.applyMetaSubst",
+                                    Term.maxTermNodes - !nodes,
+                                    Term.maxTermDepth - curDepth,
+                                    rhs)
+                             in
+                               rhsCache := MetaMap.insert (!rhsCache, mv, info);
+                               info
+                             end
+                       val n = !nodes + rNodes
+                     in
+                       if n > Term.maxTermNodes then
+                         raise Signature.LogicError
+                           "HoTerm.applyMetaSubst: maximum term node count exceeded"
+                       else if curDepth + rDepth > Term.maxTermDepth then
+                         raise Signature.LogicError
+                           "HoTerm.applyMetaSubst: maximum term depth exceeded"
+                       else
+                         (nodes := n;
+                          if lamDepth = 0 orelse rClosed then rhs
+                          else shift (lamDepth, 0, rhs))
+                     end)
+            | Bound _ =>
+                let
+                  val n = !nodes + 1
+                in
+                  if n > Term.maxTermNodes then
+                    raise Signature.LogicError
+                      "HoTerm.applyMetaSubst: maximum term node count exceeded"
+                  else (nodes := n; node)
+                end
+            | Free _ =>
+                let
+                  val n = !nodes + 1
+                in
+                  if n > Term.maxTermNodes then
+                    raise Signature.LogicError
+                      "HoTerm.applyMetaSubst: maximum term node count exceeded"
+                  else (nodes := n; node)
+                end
+            | Const _ =>
+                let
+                  val n = !nodes + 1
+                in
+                  if n > Term.maxTermNodes then
+                    raise Signature.LogicError
+                      "HoTerm.applyMetaSubst: maximum term node count exceeded"
+                  else (nodes := n; node)
+                end
+            | Lam (name, ty, b) =>
+                let
+                  val n = !nodes + 1
+                  val () =
                     if n > Term.maxTermNodes then
                       raise Signature.LogicError
                         "HoTerm.applyMetaSubst: maximum term node count exceeded"
-                    else (nodes := n; node)
-                  end
-              | Free _ =>
-                  let
-                    val n = !nodes + 1
-                  in
+                    else nodes := n
+                in
+                  Lam (name, ty, go (curDepth + 1, lamDepth + 1, b))
+                end
+            | App (f, a) =>
+                let
+                  val n = !nodes + 1
+                  val () =
                     if n > Term.maxTermNodes then
                       raise Signature.LogicError
                         "HoTerm.applyMetaSubst: maximum term node count exceeded"
-                    else (nodes := n; node)
-                  end
-              | Const _ =>
-                  let
-                    val n = !nodes + 1
-                  in
-                    if n > Term.maxTermNodes then
-                      raise Signature.LogicError
-                        "HoTerm.applyMetaSubst: maximum term node count exceeded"
-                    else (nodes := n; node)
-                  end
-              | Lam (name, ty, b) =>
-                  let
-                    val n = !nodes + 1
-                    val () =
-                      if n > Term.maxTermNodes then
-                        raise Signature.LogicError
-                          "HoTerm.applyMetaSubst: maximum term node count exceeded"
-                      else nodes := n
-                  in
-                    Lam (name, ty, go (curDepth + 1, lamDepth + 1, b))
-                  end
-              | App (f, a) =>
-                  let
-                    val n = !nodes + 1
-                    val () =
-                      if n > Term.maxTermNodes then
-                        raise Signature.LogicError
-                          "HoTerm.applyMetaSubst: maximum term node count exceeded"
-                      else nodes := n
-                    val f' = go (curDepth + 1, lamDepth, f)
-                    val a' = go (curDepth + 1, lamDepth, a)
-                  in
-                    App (f', a')
-                  end
-            end
-        in
-          go (0, 0, tm)
-        end
+                    else nodes := n
+                  val f' = go (curDepth + 1, lamDepth, f)
+                  val a' = go (curDepth + 1, lamDepth, a)
+                in
+                  App (f', a')
+                end
+          end
+      in
+        go (0, 0, tm)
+      end
 
   fun composeMetaSubst (s2 : meta_subst, s1 : meta_subst) : meta_subst =
     let
       val afterS1 =
-        avlFoldr
+        MetaMap.foldri
           (fn (mv, tm, acc) =>
              let
                val tm' = applyMetaSubst (s2, tm)
              in
                if alphaEqual (tm', Meta mv) then acc
-               else avlInsert compareMeta (acc, mv, tm')
+               else MetaMap.insert (acc, mv, tm')
              end)
-          Empty
+          MetaMap.empty
           s1
     in
-      avlFoldr
+      MetaMap.foldri
         (fn (mv, tm, acc) =>
-           case avlLookup compareMeta (s1, mv) of
-             SOME _ => acc
-           | NONE =>
-               if alphaEqual (tm, Meta mv) then acc
-               else avlInsert compareMeta (acc, mv, tm))
+           if MetaMap.member (s1, mv) then acc
+           else if alphaEqual (tm, Meta mv) then acc
+           else MetaMap.insert (acc, mv, tm))
         afterS1
         s2
     end
@@ -1108,7 +1032,7 @@ struct
           Term.Var v =>
             Free {name = #name v, index = #index v, ty = Base (#sort v)}
         | Term.App (foSym, args) =>
-            (case avlLookup Signature.compareSymbol (#foToHo hs, foSym) of
+            (case SymMap.find (#foToHo hs, foSym) of
                SOME hoSym => mkApp (Const hoSym, List.map go args)
              | NONE =>
                  raise Signature.LogicError
@@ -1143,7 +1067,7 @@ struct
         in
           case head of
             Const hoSym =>
-              (case avlLookup Int.compare (#hoToFo hs, hoSym) of
+              (case IntMap.find (#hoToFo hs, hoSym) of
                  NONE => NONE
                | SOME foSym =>
                    let

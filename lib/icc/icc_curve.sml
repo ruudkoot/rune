@@ -156,26 +156,8 @@ struct
       else if y0 >= last then 1.0
       else
         let
-          (* Smallest index i in [0, n-1] with tbl[i] >= y0 *)
-          fun lowerBound (lo, hi) =
-            if lo >= hi then lo
-            else
-              let val mid = lo + (hi - lo) div 2
-              in
-                if Vector.sub (tbl, mid) < y0 then lowerBound (mid + 1, hi)
-                else lowerBound (lo, mid)
-              end
-          (* Largest index i in [0, n-1] with tbl[i] <= y0 *)
-          fun upperBound (lo, hi) =
-            if lo >= hi then lo
-            else
-              let val mid = lo + (hi - lo + 1) div 2
-              in
-                if Vector.sub (tbl, mid) <= y0 then upperBound (mid, hi)
-                else upperBound (lo, mid - 1)
-              end
-          val firstGe = lowerBound (0, n - 1)
-          val lastLe = upperBound (0, n - 1)
+          val firstGe = BinarySearch.lowerBound Real.compare (tbl, y0)
+          val lastLe = BinarySearch.upperBound Real.compare (tbl, y0) - 1
           val denom = Real.fromInt (n - 1)
         in
           if firstGe <= lastLe then

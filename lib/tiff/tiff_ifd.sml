@@ -94,65 +94,22 @@ struct
   fun fail (k : err_kind, off : int option, msg : string) : 'a =
     raise InternalError (k, off, msg)
 
-  (* ---- Overflow-safe binary readers and writers ---- *)
+  (* ---- Overflow-safe binary readers and writers (via lib/binary) ---- *)
+
+  fun toBinOrder LittleEndian = Binary.LittleEndian
+    | toBinOrder BigEndian = Binary.BigEndian
 
   fun u8 (v : Word8Vector.vector, off : int) : int =
-    Word8.toInt (Word8Vector.sub (v, off))
+    Binary.getU8 (v, off)
 
   fun u16 (order : byte_order, v : Word8Vector.vector, off : int) : int =
-    let
-      val b0 = u8 (v, off)
-      val b1 = u8 (v, off + 1)
-    in
-      case order of
-        LittleEndian => b0 + b1 * 256
-      | BigEndian => b0 * 256 + b1
-    end
+    Binary.getU16 (toBinOrder order) (v, off)
 
   fun i16 (order : byte_order, v : Word8Vector.vector, off : int) : int =
-    let val u = u16 (order, v, off)
-    in if u >= 32768 then u - 65536 else u end
+    Binary.getI16 (toBinOrder order) (v, off)
 
   fun u32w (order : byte_order, v : Word8Vector.vector, off : int) : Word32.word =
-    let
-      val b0 = Word32.fromInt (u8 (v, off))
-      val b1 = Word32.fromInt (u8 (v, off + 1))
-      val b2 = Word32.fromInt (u8 (v, off + 2))
-      val b3 = Word32.fromInt (u8 (v, off + 3))
-    in
-      case order of
-        LittleEndian =>
-          Word32.orb (
-            Word32.orb (b0, Word32.<< (b1, 0w8)),
-            Word32.orb (Word32.<< (b2, 0w16), Word32.<< (b3, 0w24)))
-      | BigEndian =>
-          Word32.orb (
-            Word32.orb (Word32.<< (b0, 0w24), Word32.<< (b1, 0w16)),
-            Word32.orb (Word32.<< (b2, 0w8), b3))
-    end
-
-  fun u64w (order : byte_order, v : Word8Vector.vector, off : int) : Word64.word =
-    let
-      fun b k = Word64.fromInt (u8 (v, off + k))
-    in
-      case order of
-        LittleEndian =>
-          Word64.orb (
-            Word64.orb (
-              Word64.orb (b 0, Word64.<< (b 1, 0w8)),
-              Word64.orb (Word64.<< (b 2, 0w16), Word64.<< (b 3, 0w24))),
-            Word64.orb (
-              Word64.orb (Word64.<< (b 4, 0w32), Word64.<< (b 5, 0w40)),
-              Word64.orb (Word64.<< (b 6, 0w48), Word64.<< (b 7, 0w56))))
-      | BigEndian =>
-          Word64.orb (
-            Word64.orb (
-              Word64.orb (Word64.<< (b 0, 0w56), Word64.<< (b 1, 0w48)),
-              Word64.orb (Word64.<< (b 2, 0w40), Word64.<< (b 3, 0w32))),
-            Word64.orb (
-              Word64.orb (Word64.<< (b 4, 0w24), Word64.<< (b 5, 0w16)),
-              Word64.orb (Word64.<< (b 6, 0w8), b 7)))
-    end
+    Binary.getU32 (toBinOrder order) (v, off)
 
   fun w32ToW64 (w : Word32.word) : Word64.word =
     let
@@ -162,6 +119,24 @@ struct
       Word64.orb (Word64.<< (Word64.fromInt hi, 0w16), Word64.fromInt lo)
     end
 
+  fun w64Low32 (w : Word64.word) : Word32.word =
+    let
+      val hi = Word64.toInt (Word64.andb (Word64.>> (w, 0w16), 0wxFFFF))
+      val lo = Word64.toInt (Word64.andb (w, 0wxFFFF))
+    in
+      Word32.orb (Word32.<< (Word32.fromInt hi, 0w16), Word32.fromInt lo)
+    end
+
+  fun u64w (order : byte_order, v : Word8Vector.vector, off : int) : Word64.word =
+    let
+      val (lo, hi) =
+        case order of
+          LittleEndian => (Binary.getU32LE (v, off), Binary.getU32LE (v, off + 4))
+        | BigEndian => (Binary.getU32BE (v, off + 4), Binary.getU32BE (v, off))
+    in
+      Word64.orb (Word64.<< (w32ToW64 hi, 0w32), w32ToW64 lo)
+    end
+
   fun w64ToIntChecked (w : Word64.word, off : int option, maxAllowed : int,
                        err : err_kind, msg : string) : int =
     if maxAllowed < 0 orelse Word64.> (w, Word64.fromInt maxAllowed) then
@@ -169,90 +144,24 @@ struct
     else
       Word64.toInt w
 
-  fun word32ToInt32 (w : Word32.word) : Int32.int =
-    let
-      val hi = Word32.toInt (Word32.>> (w, 0w16))
-      val lo = Word32.toInt (Word32.andb (w, 0wxFFFF))
-      val hiS = if hi >= 32768 then hi - 65536 else hi
-    in
-      Int32.+ (Int32.* (Int32.fromInt hiS, 65536), Int32.fromInt lo)
-    end
-
-  fun int32ToWord32 (x : Int32.int) : Word32.word =
-    let
-      val q = Int32.toInt (Int32.div (x, 65536))
-      val r = Int32.toInt (Int32.mod (x, 65536))
-      val hi = if q < 0 then q + 65536 else q
-    in
-      Word32.orb (Word32.<< (Word32.fromInt hi, 0w16), Word32.fromInt r)
-    end
-
-  fun word32ToReal (w : Word32.word) : real =
-    let
-      val hi = Word32.toInt (Word32.>> (w, 0w16))
-      val lo = Word32.toInt (Word32.andb (w, 0wxFFFF))
-    in
-      Real.fromInt hi * 65536.0 + Real.fromInt lo
-    end
+  val word32ToInt32 = Binary.word32ToInt32
+  val int32ToWord32 = Binary.int32ToWord32
+  val word32ToReal = Binary.word32ToReal
 
   fun writeU16 (order : byte_order, arr : Word8Array.array, off : int, n : int) : unit =
-    let
-      val lo = Word8.fromInt (n mod 256)
-      val hi = Word8.fromInt ((n div 256) mod 256)
-    in
-      case order of
-        LittleEndian =>
-          (Word8Array.update (arr, off, lo);
-           Word8Array.update (arr, off + 1, hi))
-      | BigEndian =>
-          (Word8Array.update (arr, off, hi);
-           Word8Array.update (arr, off + 1, lo))
-    end
+    Binary.setU16 (toBinOrder order) (arr, off, n)
 
   fun writeU32w (order : byte_order, arr : Word8Array.array, off : int, w : Word32.word) : unit =
-    let
-      val b0 = Word8.fromInt (Word32.toInt (Word32.andb (w, 0wxFF)))
-      val b1 = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w8), 0wxFF)))
-      val b2 = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w16), 0wxFF)))
-      val b3 = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w24), 0wxFF)))
-    in
-      case order of
-        LittleEndian =>
-          (Word8Array.update (arr, off, b0);
-           Word8Array.update (arr, off + 1, b1);
-           Word8Array.update (arr, off + 2, b2);
-           Word8Array.update (arr, off + 3, b3))
-      | BigEndian =>
-          (Word8Array.update (arr, off, b3);
-           Word8Array.update (arr, off + 1, b2);
-           Word8Array.update (arr, off + 2, b1);
-           Word8Array.update (arr, off + 3, b0))
-    end
+    Binary.setU32 (toBinOrder order) (arr, off, w)
 
   fun writeU64w (order : byte_order, arr : Word8Array.array, off : int, w : Word64.word) : unit =
     let
-      fun byteAt shift =
-        Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (w, shift), 0wxFF)))
+      val lo = w64Low32 w
+      val hi = w64Low32 (Word64.>> (w, 0w32))
     in
       case order of
-        LittleEndian =>
-          (Word8Array.update (arr, off, byteAt 0w0);
-           Word8Array.update (arr, off + 1, byteAt 0w8);
-           Word8Array.update (arr, off + 2, byteAt 0w16);
-           Word8Array.update (arr, off + 3, byteAt 0w24);
-           Word8Array.update (arr, off + 4, byteAt 0w32);
-           Word8Array.update (arr, off + 5, byteAt 0w40);
-           Word8Array.update (arr, off + 6, byteAt 0w48);
-           Word8Array.update (arr, off + 7, byteAt 0w56))
-      | BigEndian =>
-          (Word8Array.update (arr, off, byteAt 0w56);
-           Word8Array.update (arr, off + 1, byteAt 0w48);
-           Word8Array.update (arr, off + 2, byteAt 0w40);
-           Word8Array.update (arr, off + 3, byteAt 0w32);
-           Word8Array.update (arr, off + 4, byteAt 0w24);
-           Word8Array.update (arr, off + 5, byteAt 0w16);
-           Word8Array.update (arr, off + 6, byteAt 0w8);
-           Word8Array.update (arr, off + 7, byteAt 0w0))
+        LittleEndian => (Binary.setU32LE (arr, off, lo); Binary.setU32LE (arr, off + 4, hi))
+      | BigEndian => (Binary.setU32BE (arr, off, hi); Binary.setU32BE (arr, off + 4, lo))
     end
 
   fun sliceBytes (v : Word8Vector.vector, off : int, len : int) : Word8Vector.vector =
@@ -370,8 +279,8 @@ struct
               "invalid TIFF magic number (expected 0x002A or 0x002B)")
     end
 
-  fun isVisited (visited : int list, off : int) : bool =
-    List.exists (fn x => x = off) visited
+  fun isVisited (visited : IntSet.set, off : int) : bool =
+    IntSet.member (visited, off)
 
   fun accountMeta (metaRef : int ref, maxMeta : int, n : int, off : int) : unit =
     if maxMeta < 0 orelse n > maxMeta - !metaRef then
@@ -385,7 +294,7 @@ struct
         headerSize : int,
         bytes : Word8Vector.vector,
         ifdOff : int,
-        visitedRef : int list ref,
+        visitedRef : IntSet.set ref,
         metaBytesRef : int ref,
         maxMetadataBytes : int,
         countAllAsMeta : bool
@@ -396,7 +305,7 @@ struct
         if isVisited (!visitedRef, ifdOff) then
           fail (ECyclicIfd, SOME ifdOff, "cyclic IFD offset detected")
         else
-          visitedRef := ifdOff :: !visitedRef
+          visitedRef := IntSet.add (!visitedRef, ifdOff)
 
       val (count, entriesStart, entrySize, inlineCap, countFieldBytes, nextFieldBytes) =
         if bigTiff then
@@ -516,7 +425,7 @@ struct
         bigTiff : bool,
         headerSize : int,
         ifds : parsed_ifd vector,
-        visitedRef : int list ref,
+        visitedRef : IntSet.set ref,
         metaBytesRef : int ref
       } =
     let
@@ -525,7 +434,7 @@ struct
           fail (ELimitExceeded, SOME 0, "maxPages limit must be positive")
         else ()
       val {order, bigTiff, headerSize, firstIfdOff} = parseHeader bytes
-      val visitedRef = ref ([] : int list)
+      val visitedRef = ref IntSet.empty
       val metaBytesRef = ref 0
 
       fun walk (ifdOff, pageCount, acc) =
@@ -570,7 +479,7 @@ struct
         bigTiff : bool,
         headerSize : int,
         ifd : parsed_ifd,
-        visitedRef : int list ref,
+        visitedRef : IntSet.set ref,
         metaBytesRef : int ref
       } =
     let
@@ -579,7 +488,7 @@ struct
           fail (ELimitExceeded, SOME 0, "maxPages limit must be positive")
         else ()
       val {order, bigTiff, headerSize, firstIfdOff} = parseHeader bytes
-      val visitedRef = ref ([] : int list)
+      val visitedRef = ref IntSet.empty
       val metaBytesRef = ref 0
       val (ifd, nextOpt) = parseSingleIfd {
         order = order,
@@ -822,7 +731,7 @@ struct
         headerSize : int,
         bytes : Word8Vector.vector,
         mainTags : raw_tag list,
-        visitedRef : int list ref,
+        visitedRef : IntSet.set ref,
         metaBytesRef : int ref,
         maxMetadataBytes : int
       } : Exif.t option =
@@ -1058,14 +967,12 @@ struct
                  ^ Int.toString tag)
          else ())
 
-  fun insertTagSorted (t : raw_tag, []) = [t]
-    | insertTagSorted (t, (x : raw_tag) :: xs) =
-        if #tag t < #tag x then t :: x :: xs
-        else if #tag t = #tag x then t :: xs
-        else x :: insertTagSorted (t, xs)
+  fun validateTagMap (bigTiff : bool, tags : raw_tag list) : raw_tag IntMap.map =
+    List.foldl (fn (t : raw_tag, acc) =>
+      (validateRawTag (bigTiff, t); IntMap.insert (acc, #tag t, t))) IntMap.empty tags
 
   fun sortAndValidateTags (bigTiff : bool, tags : raw_tag list) : raw_tag list =
-    List.foldl (fn (t, acc) => (validateRawTag (bigTiff, t); insertTagSorted (t, acc))) [] tags
+    IntMap.listItems (validateTagMap (bigTiff, tags))
 
   fun ifdBlockSize (bigTiff : bool, tags : raw_tag list) : int =
     let
@@ -1145,15 +1052,16 @@ struct
                 val hasExif = Option.isSome exifSub orelse hasInterop
                 val hasGps = Option.isSome gpsSub
 
-                val mainTags0 =
+                val mainMap0 =
                   let
                     val t1 = dummyChunkTag :: tags
                     val t2 = if hasExif then makeIfdPtrTag (order, bigTiff, tagExifIfd, 0) :: t1 else t1
                     val t3 = if hasGps then makeIfdPtrTag (order, bigTiff, tagGpsIfd, 0) :: t2 else t2
                   in
-                    sortAndValidateTags (bigTiff, t3)
+                    validateTagMap (bigTiff, t3)
                   end
-                val exifTags0 =
+                val mainTags0 = IntMap.listItems mainMap0
+                val exifMap0 =
                   if hasExif then
                     let
                       val base = Option.getOpt (exifSub, [])
@@ -1161,9 +1069,10 @@ struct
                         if hasInterop then makeIfdPtrTag (order, bigTiff, tagInteropIfd, 0) :: base
                         else base
                     in
-                      sortAndValidateTags (bigTiff, withInterop)
+                      validateTagMap (bigTiff, withInterop)
                     end
-                  else []
+                  else IntMap.empty
+                val exifTags0 = IntMap.listItems exifMap0
                 val interopTags0 =
                   case interopSub of
                     SOME ts => sortAndValidateTags (bigTiff, ts)
@@ -1196,15 +1105,15 @@ struct
                 val realChunkTag = makeOffsetTag (order, bigTiff, chunkOffsetsTag, chunkOffs)
                 val mainTagsFinal =
                   let
-                    val t1 = insertTagSorted (realChunkTag, mainTags0)
-                    val t2 = if hasExif then insertTagSorted (makeIfdPtrTag (order, bigTiff, tagExifIfd, exifOff), t1) else t1
-                    val t3 = if hasGps then insertTagSorted (makeIfdPtrTag (order, bigTiff, tagGpsIfd, gpsOff), t2) else t2
+                    val m1 = IntMap.insert (mainMap0, #tag realChunkTag, realChunkTag)
+                    val m2 = if hasExif then IntMap.insert (m1, tagExifIfd, makeIfdPtrTag (order, bigTiff, tagExifIfd, exifOff)) else m1
+                    val m3 = if hasGps then IntMap.insert (m2, tagGpsIfd, makeIfdPtrTag (order, bigTiff, tagGpsIfd, gpsOff)) else m2
                   in
-                    t3
+                    IntMap.listItems m3
                   end
                 val exifTagsFinal =
                   if hasExif andalso hasInterop then
-                    insertTagSorted (makeIfdPtrTag (order, bigTiff, tagInteropIfd, interopOff), exifTags0)
+                    IntMap.listItems (IntMap.insert (exifMap0, tagInteropIfd, makeIfdPtrTag (order, bigTiff, tagInteropIfd, interopOff)))
                   else exifTags0
 
                 val plan = {

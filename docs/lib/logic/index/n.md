@@ -4,7 +4,6 @@
 
 - `neg` (val): [COEFF_FIELD](../sig/COEFF_FIELD.md#val-neg)
 - `negPoly` (val): [GROEBNER](../sig/GROEBNER.md#val-negpoly)
-- `newBddMgr` (val): [SAT](../sig/SAT.md#val-newbddmgr)
 - `nonVarPositions` (val): [TERM](../sig/TERM.md#val-nonvarpositions)
 - `normalize` (val): [REWRITE](../sig/REWRITE.md#val-normalize)
 - `normalizeAc` (val): [REWRITE](../sig/REWRITE.md#val-normalizeac)

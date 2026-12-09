@@ -287,14 +287,9 @@ struct
   fun isXmlSpace (c : char) : bool =
     c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
 
-  fun isAsciiDigit (c : char) : bool =
-    c >= #"0" andalso c <= #"9"
-
-  fun isAsciiAlpha (c : char) : bool =
-    (c >= #"a" andalso c <= #"z") orelse (c >= #"A" andalso c <= #"Z")
-
-  fun isAsciiAlphaNum (c : char) : bool =
-    isAsciiAlpha c orelse isAsciiDigit c
+  val isAsciiDigit = Ascii.isDigit
+  val isAsciiAlpha = Ascii.isAlpha
+  val isAsciiAlphaNum = Ascii.isAlphaNum
 
   fun wsReplace (s : string) : string =
     CharVector.map (fn c => if isXmlSpace c then #" " else c) s
@@ -928,137 +923,21 @@ struct
 
   (* ---- HexBinary and Base64Binary ---- *)
 
-  fun hexVal (c : char) : int option =
-    if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - Char.ord #"0")
-    else if c >= #"a" andalso c <= #"f" then SOME (10 + Char.ord c - Char.ord #"a")
-    else if c >= #"A" andalso c <= #"F" then SOME (10 + Char.ord c - Char.ord #"A")
-    else NONE
-
   fun parseHexBinary (raw : string) : Word8Vector.vector =
-    let
-      val s = wsCollapse raw
-      val n = size s
-    in
-      if n mod 2 <> 0 then fail ("FORG0001", "odd length xs:hexBinary: " ^ raw)
-      else
-        Word8Vector.tabulate (n div 2, fn i =>
-          case (hexVal (String.sub (s, 2 * i)), hexVal (String.sub (s, 2 * i + 1))) of
-            (SOME hi, SOME lo) => Word8.fromInt (hi * 16 + lo)
-          | _ => fail ("FORG0001", "invalid hex character in xs:hexBinary: " ^ raw))
-    end
-
-  val hexDigits = "0123456789ABCDEF"
+    case Hex.decodeBytes (wsCollapse raw) of
+      SOME bv => bv
+    | NONE => fail ("FORG0001", "invalid xs:hexBinary: " ^ raw)
 
   fun formatHexBinary (bv : Word8Vector.vector) : string =
-    let val n = Word8Vector.length bv
-    in
-      CharVector.tabulate (n * 2, fn i =>
-        let val b = Word8.toInt (Word8Vector.sub (bv, i div 2))
-        in String.sub (hexDigits, if i mod 2 = 0 then b div 16 else b mod 16) end)
-    end
-
-  val b64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-
-  fun b64Val (c : char) : int option =
-    if c >= #"A" andalso c <= #"Z" then SOME (Char.ord c - Char.ord #"A")
-    else if c >= #"a" andalso c <= #"z" then SOME (26 + Char.ord c - Char.ord #"a")
-    else if c >= #"0" andalso c <= #"9" then SOME (52 + Char.ord c - Char.ord #"0")
-    else if c = #"+" then SOME 62
-    else if c = #"/" then SOME 63
-    else NONE
+    Hex.encodeBytesUpper bv
 
   fun parseBase64Binary (raw : string) : Word8Vector.vector =
-    let
-      (* Strip all XML whitespace *)
-      val nRaw = size raw
-      fun strip (i, acc) =
-        if i >= nRaw then String.implode (List.rev acc)
-        else
-          let val c = String.sub (raw, i)
-          in if isXmlSpace c then strip (i + 1, acc) else strip (i + 1, c :: acc) end
-      val s = strip (0, [])
-      val n = size s
-      fun bad () = fail ("FORG0001", "invalid xs:base64Binary: " ^ raw)
-    in
-      if n mod 4 <> 0 then bad ()
-      else
-        let
-          fun decodeBlock (i, accRev) =
-            if i >= n then Word8Vector.fromList (List.rev accRev)
-            else
-              let
-                val c0 = String.sub (s, i)
-                val c1 = String.sub (s, i + 1)
-                val c2 = String.sub (s, i + 2)
-                val c3 = String.sub (s, i + 3)
-                val isLast = (i + 4 = n)
-              in
-                case (b64Val c0, b64Val c1) of
-                  (SOME v0, SOME v1) =>
-                    if c2 = #"=" andalso c3 = #"=" then
-                      if isLast andalso (v1 mod 16) = 0 then
-                        let val b0 = Word8.fromInt (v0 * 4 + v1 div 16)
-                        in decodeBlock (i + 4, b0 :: accRev) end
-                      else bad ()
-                    else if c3 = #"=" then
-                      (case b64Val c2 of
-                         SOME v2 =>
-                           if isLast andalso (v2 mod 4) = 0 then
-                             let
-                               val b0 = Word8.fromInt (v0 * 4 + v1 div 16)
-                               val b1 = Word8.fromInt ((v1 mod 16) * 16 + v2 div 4)
-                             in decodeBlock (i + 4, b1 :: b0 :: accRev) end
-                           else bad ()
-                       | NONE => bad ())
-                    else
-                      (case (b64Val c2, b64Val c3) of
-                         (SOME v2, SOME v3) =>
-                           let
-                             val b0 = Word8.fromInt (v0 * 4 + v1 div 16)
-                             val b1 = Word8.fromInt ((v1 mod 16) * 16 + v2 div 4)
-                             val b2 = Word8.fromInt ((v2 mod 4) * 64 + v3)
-                           in decodeBlock (i + 4, b2 :: b1 :: b0 :: accRev) end
-                       | _ => bad ())
-                | _ => bad ()
-              end
-        in
-          decodeBlock (0, [])
-        end
-    end
+    case Base64.decode raw of
+      SOME bv => bv
+    | NONE => fail ("FORG0001", "invalid xs:base64Binary: " ^ raw)
 
   fun formatBase64Binary (bv : Word8Vector.vector) : string =
-    let
-      val n = Word8Vector.length bv
-      fun ch i = String.sub (b64Alphabet, i)
-      fun loop (i, acc) =
-        if i >= n then String.implode (List.rev acc)
-        else
-          let
-            val b0 = Word8.toInt (Word8Vector.sub (bv, i))
-            val c0 = ch (b0 div 4)
-          in
-            if i + 1 >= n then
-              let val c1 = ch ((b0 mod 4) * 16)
-              in loop (i + 3, #"=" :: #"=" :: c1 :: c0 :: acc) end
-            else
-              let
-                val b1 = Word8.toInt (Word8Vector.sub (bv, i + 1))
-                val c1 = ch ((b0 mod 4) * 16 + b1 div 16)
-              in
-                if i + 2 >= n then
-                  let val c2 = ch ((b1 mod 16) * 4)
-                  in loop (i + 3, #"=" :: c2 :: c1 :: c0 :: acc) end
-                else
-                  let
-                    val b2 = Word8.toInt (Word8Vector.sub (bv, i + 2))
-                    val c2 = ch ((b1 mod 16) * 4 + b2 div 64)
-                    val c3 = ch (b2 mod 64)
-                  in loop (i + 3, c3 :: c2 :: c1 :: c0 :: acc) end
-              end
-          end
-    in
-      loop (0, [])
-    end
+    Base64.encode bv
 
   (* ---- Integer lexical parsing ---- *)
 

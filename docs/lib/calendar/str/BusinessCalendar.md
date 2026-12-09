@@ -62,7 +62,7 @@ What each means is on [`BUSINESS_CALENDAR`](../sig/BUSINESS_CALENDAR.md); the ty
 | val | [`withExtraHolidays`](../sig/BUSINESS_CALENDAR.md#val-withextraholidays) | `t * (CivilDate.t * string) list -> t` |
 | val | [`withExtraWorkingDays`](../sig/BUSINESS_CALENDAR.md#val-withextraworkingdays) | `t * (CivilDate.t * string) list -> t` |
 | val | [`yearFraction`](../sig/BUSINESS_CALENDAR.md#val-yearfraction) | `day_count -> CivilDate.t * CivilDate.t -> real` |
-| val | [`yearFractionRational`](../sig/BUSINESS_CALENDAR.md#val-yearfractionrational) | `day_count -> CivilDate.t * CivilDate.t -> {den : IntInf.int, num : IntInf.int}` |
+| val | [`yearFractionRational`](../sig/BUSINESS_CALENDAR.md#val-yearfractionrational) | `day_count -> CivilDate.t * CivilDate.t -> Rational.t` |
 
 ---
 

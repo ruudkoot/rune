@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `Domain`: [`rasterizeEdges`](sig/GEOM2D_RASTER.md#val-rasterizeedges) of GEOM2D_RASTER
 
 ---
 

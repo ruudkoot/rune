@@ -158,7 +158,7 @@ struct
   fun hmsn (h, m, s, n) = TimeOfDay.fromHmsNano {hour = h, minute = m, second = s, nanosecond = n}
   fun mkPlain (y, m, d, hh, mm, ss) = DateTime.makePlain (ymd (y, m, d), hms (hh, mm, ss))
   fun utcInst (y, m, d, hh, mm, ss) = DateTime.instantFromUtcPlain (mkPlain (y, m, d, hh, mm, ss))
-  fun rat (n, d) = {num = IntInf.fromInt n, den = IntInf.fromInt d}
+  fun rat (n, d) = Rational.make (IntInf.fromInt n, IntInf.fromInt d)
 
   fun raisesCalendarError f =
     (ignore (f ()); false) handle CivilDate.CalendarError _ => true

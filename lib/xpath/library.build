@@ -1,7 +1,7 @@
 (* The XPath 3.1 library (docs/plans/lib/xml-part2.md, M6): context-sensitive
    XPath 3.1 parser, static/dynamic context, shared XPATH_EVAL core,
    collations, typed sequence evaluator, and Functions and Operators 3.1. *)
-requires unicode regex digest random uri encoding json xml xdm end
+requires collections unicode regex digest random uri encoding json xml xdm end
 exports (structure XPath, signature XPATH,
          structure XPathEval, signature XPATH_EVAL)
 annotate "demand" in

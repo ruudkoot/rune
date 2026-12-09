@@ -1,4 +1,4 @@
-(* libraries: test/unit calendar *)
+(* libraries: test/unit rational calendar *)
 (* BusinessCalendar compiled bitmap, declarative holiday/regime rules, joint FX
    calendars, ISDA roll conventions, tenors, coupon schedules, and exact ISDA/ICMA
    day-count fractions (docs/plans/lib/calendar.md, M7). *)
@@ -11,7 +11,7 @@ struct
 
   fun ymd (y, m, d) = CivilDate.fromYmd {year = y, month = m, day = d}
 
-  fun rat (n, d) = {num = IntInf.fromInt n, den = IntInf.fromInt d}
+  fun rat (n, d) = Rational.make (IntInf.fromInt n, IntInf.fromInt d)
 
   fun approxEq (a : real, b : real, eps : real) : bool =
     Real.abs (a - b) <= eps
@@ -596,8 +596,12 @@ struct
         andalso rActActLeap = rat (1, 1)
         andalso rActActCross = rat (66703, 66795)
         andalso rActActMulti = rat (369, 365)
-        andalso IntInf.> (#num rActActExtreme, IntInf.fromInt 1999999999)
-        andalso IntInf.> (#den rActActExtreme, IntInf.fromInt 0)
+        andalso IntInf.> (Rational.num rActActExtreme, IntInf.fromInt 1999999999)
+        andalso IntInf.> (Rational.den rActActExtreme, IntInf.fromInt 0)
+        andalso Real.isFinite (BusinessCalendar.yearFraction BusinessCalendar.ActActIsda (CivilDate.minDate, CivilDate.maxDate))
+        andalso BusinessCalendar.yearFraction BusinessCalendar.ActActIsda (CivilDate.minDate, CivilDate.maxDate) > 1.9e9
+        andalso Real.isFinite (BusinessCalendar.yearFraction BusinessCalendar.Act360 (CivilDate.minDate, CivilDate.maxDate))
+        andalso Real.isFinite (BusinessCalendar.yearFraction BusinessCalendar.Thirty360Us (CivilDate.minDate, CivilDate.maxDate))
         andalso rIcma = rat (45, 181)
         andalso rIcmaFull = rat (1, 2)
         andalso raisesCalendarError (fn () =>
@@ -651,7 +655,11 @@ struct
         andalso not (BusinessCalendar.isBusinessDay (BusinessCalendar.isoWeekends, CivilDate.fromYmd {year = 2026, month = 12, day = 6}))
         andalso BusinessCalendar.yearFractionRational BusinessCalendar.Act360
                   (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1})
-                = {num = IntInf.fromInt 1, den = IntInf.fromInt 4})
+                = rat (1, 4)
+        andalso BusinessCalendar.yearFractionRational BusinessCalendar.Act360
+                  (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1})
+                = BusinessCalendar.yearFractionRational BusinessCalendar.Thirty360Us
+                    (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1}))
     end
 
   val tests =

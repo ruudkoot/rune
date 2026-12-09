@@ -33,61 +33,17 @@ struct
   val nanosPerHour : int = TimeOfDay.nanosPerHour
   val nanosPerDay : int = TimeOfDay.nanosPerDay
 
-  (* ---- Stack-Safe Stable Bottom-Up Merge Sort ---- *)
+  (* ---- Stack-Safe Stable Sorting ---- *)
 
-  fun merge cmp (xs, ys) =
-    let
-      fun loop ([], bs, acc) = List.revAppend (acc, bs)
-        | loop (as_, [], acc) = List.revAppend (acc, as_)
-        | loop (a :: ar, b :: br, acc) =
-            (case cmp (a, b) of
-               GREATER => loop (a :: ar, br, b :: acc)
-             | _ => loop (ar, b :: br, a :: acc))
-    in
-      loop (xs, ys, [])
-    end
-
-  fun stableSort cmp xs =
-    let
-      fun init ([], acc) = List.rev acc
-        | init ([a], acc) = List.rev ([a] :: acc)
-        | init (a :: b :: rest, acc) =
-            (case cmp (a, b) of
-               GREATER => init (rest, [b, a] :: acc)
-             | _ => init (rest, [a, b] :: acc))
-      fun mergePairs ([], acc) = List.rev acc
-        | mergePairs ([r], acc) = List.rev (r :: acc)
-        | mergePairs (r1 :: r2 :: rest, acc) =
-            mergePairs (rest, merge cmp (r1, r2) :: acc)
-      fun pass [] = []
-        | pass [r] = r
-        | pass runs = pass (mergePairs (runs, []))
-    in
-      pass (init (xs, []))
-    end
+  fun stableSort cmp xs = ListSort.sort cmp xs
 
   fun vectorToList v = Vector.foldr op:: [] v
 
-  fun isSortedByDate (xs : 'a timed vector) : bool =
-    let
-      val n = Vector.length xs
-      fun loop i =
-        if i + 1 >= n then true
-        else if CivilDate.compare (#date (Vector.sub (xs, i)), #date (Vector.sub (xs, i + 1))) = GREATER then
-          false
-        else
-          loop (i + 1)
-    in
-      loop 0
-    end
+  fun cmpTimed (a : 'a timed, b : 'a timed) = CivilDate.compare (#date a, #date b)
 
-  fun sortByDate (xs : 'a timed vector) : 'a timed vector =
-    if isSortedByDate xs then xs
-    else
-      Vector.fromList
-        (stableSort
-          (fn (a : 'a timed, b : 'a timed) => CivilDate.compare (#date a, #date b))
-          (vectorToList xs))
+  fun isSortedByDate (xs : 'a timed vector) : bool = VectorSort.isSorted cmpTimed xs
+
+  fun sortByDate (xs : 'a timed vector) : 'a timed vector = VectorSort.sort cmpTimed xs
 
   (* ---- Pivot-Table Grouping & Gap Filling ---- *)
 

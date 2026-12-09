@@ -296,8 +296,8 @@ struct
   val menuSize = 8
   fun fuzzyScore (query : string, entry : string) : int option =
     let
-      val q = String.map Char.toLower query
-      val e = String.map Char.toLower entry
+      val q = Ascii.toLower query
+      val e = Ascii.toLower entry
       fun go (qi, ei, prev, score) =
         if qi >= size q then SOME score
         else if ei >= size e then NONE
@@ -477,8 +477,8 @@ struct
             in
               cont (edit (s, setLine (b, swapped, q), Other))
             end
-      | UpcaseWord => cont (caseWord (s, String.map Char.toUpper))
-      | DowncaseWord => cont (caseWord (s, String.map Char.toLower))
+      | UpcaseWord => cont (caseWord (s, Ascii.toUpper))
+      | DowncaseWord => cont (caseWord (s, Ascii.toLower))
       | CapitalizeWord => cont (caseWord (s, capitalize))
       | Undo =>
           (case #undo s of
@@ -796,18 +796,8 @@ struct
       end) (Grapheme.clusters t))
 
   (* spans by where they begin, those that begin together in their order *)
-  fun sortSpans [] = []
-    | sortSpans [x] = [x]
-    | sortSpans xs =
-        let
-          val half = List.length xs div 2
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge ((x as (a, _, _)) :: xs', (y as (b, _, _)) :: ys') =
-                if b < a then y :: merge (x :: xs', ys') else x :: merge (xs', y :: ys')
-        in
-          merge (sortSpans (List.take (xs, half)), sortSpans (List.drop (xs, half)))
-        end
+  fun sortSpans xs =
+    ListSort.sort (fn ((a, _, _), (b, _, _)) => Int.compare (a, b)) xs
 
   fun trimRow cells =
     let

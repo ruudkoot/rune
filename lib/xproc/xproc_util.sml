@@ -8,22 +8,11 @@ struct
 
   (* ---- String and ASCII helpers ---- *)
 
-  fun trim (s : string) : string =
-    let
-      val n = size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
-
-  fun toLowerAscii (s : string) : string =
-    String.map Char.toLower s
+  val trim = Ascii.trim
+  val toLowerAscii = Ascii.toLower
 
   fun splitTokens (s : string) : string list =
-    String.tokens Char.isSpace s
+    String.tokens Ascii.isSpace s
 
   fun isBlank (s : string) : bool =
     trim s = ""
@@ -379,119 +368,16 @@ struct
     | XmlPayload n => Xdm.stringValue n
     | _ => fail ("XC0030", stepName ^ " requires a text document, got " ^ #contentType d)
 
-  (* ---- Base64 (RFC 4648) ---- *)
+  (* ---- Base64 (RFC 4648 via lib/binary) ---- *)
 
-  val b64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-
-  fun base64Encode (bv : Word8Vector.vector) : string =
-    let
-      val n = Word8Vector.length bv
-      fun bAt i = Word8.toInt (Word8Vector.sub (bv, i))
-      fun ch idx = String.sub (b64Alphabet, idx)
-      fun loop (i : int, acc : char list) : string =
-        if i >= n then String.implode (List.rev acc)
-        else
-          let
-            val b0 = bAt i
-            val has1 = i + 1 < n
-            val has2 = i + 2 < n
-            val b1 = if has1 then bAt (i + 1) else 0
-            val b2 = if has2 then bAt (i + 2) else 0
-            val c0 = ch (b0 div 4)
-            val c1 = ch (((b0 mod 4) * 16) + (b1 div 16))
-            val c2 = if has1 then ch (((b1 mod 16) * 4) + (b2 div 64)) else #"="
-            val c3 = if has2 then ch (b2 mod 64) else #"="
-          in
-            loop (i + 3, c3 :: c2 :: c1 :: c0 :: acc)
-          end
-    in
-      loop (0, [])
-    end
-
-  fun base64Val (c : char) : int option =
-    let val code = Char.ord c
-    in
-      if code >= 65 andalso code <= 90 then SOME (code - 65)
-      else if code >= 97 andalso code <= 122 then SOME (code - 97 + 26)
-      else if code >= 48 andalso code <= 57 then SOME (code - 48 + 52)
-      else if c = #"+" then SOME 62
-      else if c = #"/" then SOME 63
-      else NONE
-    end
+  val base64Encode = Base64.encode
 
   fun base64Decode (src : string) : Word8Vector.vector =
-    let
-      val chars = List.filter (fn c => not (Char.isSpace c)) (String.explode src)
-      val len = List.length chars
-      val () =
-        if len mod 4 <> 0 then
-          fail ("XC0071", "Invalid Base64 length (must be a multiple of 4)")
-        else ()
-      fun loop ([], acc) = Word8Vector.fromList (List.rev acc)
-        | loop (c0 :: c1 :: c2 :: c3 :: rest, acc) =
-            (case (base64Val c0, base64Val c1) of
-               (SOME v0, SOME v1) =>
-                 let
-                   val byte0 = Word8.fromInt (v0 * 4 + (v1 div 16))
-                 in
-                   if c2 = #"=" then
-                     if c3 = #"=" andalso null rest then
-                       Word8Vector.fromList (List.rev (byte0 :: acc))
-                     else
-                       fail ("XC0071", "Invalid Base64 padding")
-                   else
-                     (case base64Val c2 of
-                        NONE => fail ("XC0071", "Invalid Base64 character")
-                      | SOME v2 =>
-                          let val byte1 = Word8.fromInt (((v1 mod 16) * 16) + (v2 div 4))
-                          in
-                            if c3 = #"=" then
-                              if null rest then
-                                Word8Vector.fromList (List.rev (byte1 :: byte0 :: acc))
-                              else
-                                fail ("XC0071", "Invalid Base64 padding before end")
-                            else
-                              (case base64Val c3 of
-                                 NONE => fail ("XC0071", "Invalid Base64 character")
-                               | SOME v3 =>
-                                   let val byte2 = Word8.fromInt (((v2 mod 4) * 64) + v3)
-                                   in loop (rest, byte2 :: byte1 :: byte0 :: acc) end)
-                          end)
-                 end
-             | _ => fail ("XC0071", "Invalid Base64 character"))
-        | loop _ = fail ("XC0071", "Invalid Base64 data")
-    in
-      loop (chars, [])
-    end
+    case Base64.decode src of
+      SOME bv => bv
+    | NONE => fail ("XC0071", "Invalid Base64 data")
 
   (* ---- JSON <-> XDM conversions ---- *)
-
-  fun jsonValToXdmSeq (v : Json.value) : Xdm.seq =
-    case v of
-      Json.Null => Xdm.empty
-    | Json.Bool b => seqBool b
-    | Json.Number numStr =>
-        let
-          val a =
-            XdmAtomic.parseLexical (XdmAtomic.Double, numStr)
-            handle _ => mkDoubleAtomic 0.0
-        in
-          Xdm.singleton (Xdm.Atomic a)
-        end
-    | Json.String s => seqString s
-    | Json.Array elems =>
-        Xdm.singleton (Xdm.Array (Xdm.arrayFromList (List.map jsonValToXdmSeq elems)))
-    | Json.Object members =>
-        let
-          fun addMember ((k, mv), acc) =
-            let val keyA = mkStringAtomic k
-            in
-              if Xdm.mapContains (acc, keyA) then acc
-              else Xdm.mapPut (acc, keyA, jsonValToXdmSeq mv)
-            end
-        in
-          Xdm.singleton (Xdm.Map (List.foldl addMember Xdm.mapEmpty members))
-        end
 
   fun parseJsonToDoc (ct : string, props : Xdm.xdm_map, src : string) : port_doc =
     let
@@ -503,7 +389,7 @@ struct
         case jv of
           Json.Null => jsonNullItem
         | _ =>
-            (case Xdm.head (jsonValToXdmSeq jv) of
+            (case Xdm.head (XPathEval.jsonToXdm jv) of
                SOME x => x
              | NONE => jsonNullItem)
     in
@@ -809,61 +695,29 @@ struct
       String.concatWith " " (List.map XdmAtomic.canonicalString atomics)
     end
 
-  (* ---- XSLT/XPath selection pattern matching ---- *)
+  (* ---- XSLT 3.0 selection pattern matching (delegated to lib/xslt) ---- *)
 
-  fun splitTopLevelUnion (pat : string) : string list =
-    let
-      val n = size pat
-      fun loop (i, start, pDepth, bDepth, acc) =
-        if i >= n then
-          List.rev (trim (String.substring (pat, start, n - start)) :: acc)
-        else
-          let val c = String.sub (pat, i)
-          in
-            if c = #"'" orelse c = #"\"" then
-              let
-                fun skip j =
-                  if j >= n then j
-                  else if String.sub (pat, j) = c then j + 1
-                  else skip (j + 1)
-              in loop (skip (i + 1), start, pDepth, bDepth, acc) end
-            else if c = #"(" then loop (i + 1, start, pDepth + 1, bDepth, acc)
-            else if c = #")" then loop (i + 1, start, Int.max (0, pDepth - 1), bDepth, acc)
-            else if c = #"[" then loop (i + 1, start, pDepth, bDepth + 1, acc)
-            else if c = #"]" then loop (i + 1, start, pDepth, Int.max (0, bDepth - 1), acc)
-            else if c = #"|" andalso pDepth = 0 andalso bDepth = 0 then
-              let val part = trim (String.substring (pat, start, i - start))
-              in loop (i + 1, i + 1, 0, 0, part :: acc) end
-            else loop (i + 1, start, pDepth, bDepth, acc)
-          end
-    in
-      List.filter (fn s => s <> "") (loop (0, 0, 0, 0, []))
-    end
-
-  fun matchNodes (sc : XPath.static_context, dc : XPath.dynamic_context, docNode : Xdm.node, pattern : string) : Xdm.node list =
+  fun matchNodes (nsCtx : (string * string) list, dc : XPath.dynamic_context, docNode : Xdm.node, pattern : string) : Xdm.node list =
     let
       val rootN = ensureDocNode docNode
-      val dcRoot = XPath.withContextItem (Xdm.Node rootN) dc
-      val branches = splitTopLevelUnion pattern
-      fun evalBranch (b : string) : Xdm.node list =
-        if b = "/" orelse b = "document-node()" then [rootN]
-        else if b = "." then rootN :: Xdm.descendants rootN
-        else
-          let
-            val expr =
-              if String.isPrefix "/" b orelse String.isPrefix "id(" b orelse String.isPrefix "key(" b then
-                b
-              else if String.isPrefix "." b then
-                "descendant-or-self::node()/self::node()" ^ String.extract (b, 1, NONE)
-              else
-                "descendant-or-self::node()/" ^ b
-            val seq = evalXPath (sc, dcRoot, expr)
-          in
-            List.mapPartial (fn Xdm.Node n => SOME n | _ => NONE) (Xdm.toList seq)
-          end
-      val allMatched = List.concat (List.map evalBranch branches)
+      fun resolveForPat p =
+        case resolveNsPrefix (nsCtx, p) of
+          SOME u => SOME u
+        | NONE =>
+            if p = "p" then SOME pNs
+            else if p = "c" then SOME cNs
+            else if p = "err" then SOME errNs
+            else NONE
+      val compiled =
+        Xslt.compilePattern (resolveForPat, pattern)
+        handle Xslt.XsltError {code, message, span} =>
+          raise XProcError {code = code, message = "Pattern error in '" ^ pattern ^ "': " ^ message, span = span}
     in
-      XPathEval.sortDocumentOrder allMatched
+      Xslt.selectMatchingNodes (dc, compiled, rootN)
+      handle Xslt.XsltError {code, message, span} =>
+        raise XProcError {code = code, message = "Pattern match error in '" ^ pattern ^ "': " ^ message, span = span}
+           | XPath.XPathError {code, message, span} =>
+        raise XProcError {code = code, message = "Pattern eval error in '" ^ pattern ^ "': " ^ message, span = span}
     end
 
   fun nodeInSet (n : Xdm.node, set : Xdm.node list) : bool =

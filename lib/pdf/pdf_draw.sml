@@ -123,11 +123,8 @@ struct
       val pairs =
         List.mapPartial (fn {offset, color} =>
           if Real.isFinite offset then SOME (clamp01 offset, color) else NONE) stops
-      fun insert (x as (ox, _), []) = [x]
-        | insert (x as (ox, _), (y as (oy, _)) :: ys) =
-            if ox <= oy then x :: y :: ys else y :: insert (x, ys)
     in
-      List.foldl insert [] pairs
+      ListSort.sort (fn ((ox, _), (oy, _)) => Real.compare (ox, oy)) pairs
     end
 
   (* Ensure sorted stops cover [0.0, 1.0] *)
@@ -205,9 +202,9 @@ struct
       val b = PdfLex.mkBuf (String.size psName + Vector.length retainedGids * 4 + 8)
       val () = PdfLex.bufPushString (b, psName ^ ":")
       val () = Vector.app (fn g => PdfLex.bufPushString (b, PdfLex.formatInt g ^ ",")) retainedGids
-      val digest = Sha256.digest (Byte.bytesToString (PdfLex.bufToVector b))
+      val digest = Sha256.digestBytes (PdfLex.bufToVector b)
       fun letter i =
-        Char.chr (Char.ord #"A" + (Char.ord (String.sub (digest, i)) mod 26))
+        Char.chr (Char.ord #"A" + (Word8.toInt (Word8Vector.sub (digest, i)) mod 26))
     in
       CharVector.tabulate (6, letter)
     end
@@ -242,16 +239,13 @@ struct
     fontRef : PdfCos.obj_ref,
     font : OpenType.font,
     usedGids : (int * int option) list ref,
-    revCmap : int PdfCmap.imap
+    revCmap : int IntMap.map
   }
 
-  fun buildRevCmap (font : OpenType.font) : int PdfCmap.imap =
+  fun buildRevCmap (font : OpenType.font) : int IntMap.map =
     List.foldl (fn ((cp, gid), m) =>
-      if gid > 0 andalso cp > 0 then
-        case PdfCmap.imapFind (m, gid) of
-          SOME _ => m
-        | NONE => PdfCmap.imapInsert (m, gid, cp)
-      else m) PdfCmap.E (OpenType.cmapEntries font)
+      if gid > 0 andalso cp > 0 then IntMap.insertIfAbsent (m, gid, cp)
+      else m) IntMap.empty (OpenType.cmapEntries font)
 
   fun embedFontEntry (st0 : PdfCos.store, fe : font_entry) : PdfCos.store =
     let
@@ -264,22 +258,22 @@ struct
         List.foldl (fn ((gid, cpOpt), (gs, cm)) =>
           if gid > 0 andalso gid < nGlyphs then
             let
-              val gs' = PdfCmap.imapInsert (gs, gid, ())
+              val gs' = IntSet.add (gs, gid)
               val effCpOpt =
                 case cpOpt of
-                  SOME cp => if cp > 0 then SOME cp else PdfCmap.imapFind (revCmap, gid)
-                | NONE => PdfCmap.imapFind (revCmap, gid)
+                  SOME cp => if cp > 0 then SOME cp else IntMap.find (revCmap, gid)
+                | NONE => IntMap.find (revCmap, gid)
               val cm' =
-                case (effCpOpt, PdfCmap.imapFind (cm, gid)) of
-                  (SOME cp, NONE) => PdfCmap.imapInsert (cm, gid, cp)
-                | _ => cm
+                case effCpOpt of
+                  SOME cp => IntMap.insertIfAbsent (cm, gid, cp)
+                | NONE => cm
             in
               (gs', cm')
             end
-          else (gs, cm)) (PdfCmap.E, PdfCmap.E) (List.rev (!(#usedGids fe)))
+          else (gs, cm)) (IntSet.empty, IntMap.empty) (List.rev (!(#usedGids fe)))
 
-      val reqGids = PdfCmap.imapFoldr (fn (g, (), acc) => g :: acc) [] gidSet
-      val toUnicodePairs = PdfCmap.imapFoldr (fn (g, cp, acc) => (g, cp) :: acc) [] cpMap
+      val reqGids = IntSet.toList gidSet
+      val toUnicodePairs = IntMap.listItemsi cpMap
 
       val subRes =
         OpenTypeSubset.subsetByGlyphIds {retainGids = true, dropHinting = true} (font, reqGids)

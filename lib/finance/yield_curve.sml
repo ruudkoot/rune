@@ -444,19 +444,7 @@ struct
   (* Returns index i in 0 .. n - 2 with times[i] < t <= times[i + 1],
      given times[0] < t <= times[n - 1] and n >= 2. *)
   fun findBracketIdx (times : real vector, tYears : real) : int =
-    let
-      fun go (lo, hi) =
-        if hi - lo <= 1 then lo
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-          in
-            if tYears <= Vector.sub (times, mid) then go (lo, mid)
-            else go (mid, hi)
-          end
-    in
-      go (0, Vector.length times - 1)
-    end
+    BinarySearch.partitionPoint (fn j => Vector.sub (times, j) < tYears) (1, Vector.length times - 1) - 1
 
   fun evalLogDf (c : t, tYears : real) : real =
     if Real.== (tYears, 0.0) then 0.0
@@ -781,77 +769,7 @@ struct
       tol : real,
       maxIter : int
     ) : real =
-    if Real.== (fa0, 0.0) then a0
-    else if Real.== (fb0, 0.0) then b0
-    else if (fa0 > 0.0 andalso fb0 > 0.0) orelse (fa0 < 0.0 andalso fb0 < 0.0) then
-      fail (whereName ^ ": root is not bracketed")
-    else
-      let
-        fun loop (
-            iter : int,
-            a : real, fa : real,
-            b : real, fb : real,
-            c : real, fc : real,
-            d : real, e : real
-          ) : real =
-          let
-            val (c1, fc1, d1, e1) =
-              if (fb > 0.0 andalso fc > 0.0) orelse (fb < 0.0 andalso fc < 0.0) then
-                (a, fa, b - a, b - a)
-              else
-                (c, fc, d, e)
-            val (a2, fa2, b2, fb2, c2, fc2) =
-              if Real.abs fc1 < Real.abs fb then
-                (b, fb, c1, fc1, b, fb)
-              else
-                (a, fa, b, fb, c1, fc1)
-            val tol1 = 2.0 * epsMach * Real.abs b2 + 0.5 * tol
-            val xm = 0.5 * (c2 - b2)
-          in
-            if Real.abs xm <= tol1 orelse Real.== (fb2, 0.0) then
-              b2
-            else if iter >= maxIter then
-              if Real.abs fb2 <= 1.0e~10 then b2
-              else fail (whereName ^ ": Brent solver failed to converge")
-            else
-              let
-                val (d2, e2) =
-                  if Real.abs e1 >= tol1 andalso Real.abs fa2 > Real.abs fb2 then
-                    let
-                      val s = fb2 / fa2
-                      val (pRaw, qRaw) =
-                        if Real.== (a2, c2) then
-                          (2.0 * xm * s, 1.0 - s)
-                        else
-                          let
-                            val q0 = fa2 / fc2
-                            val r0 = fb2 / fc2
-                          in
-                            (s * (2.0 * xm * q0 * (q0 - r0) - (b2 - a2) * (r0 - 1.0)),
-                             (q0 - 1.0) * (r0 - 1.0) * (s - 1.0))
-                          end
-                      val (p, q) =
-                        if pRaw > 0.0 then (pRaw, Real.~ qRaw)
-                        else (Real.~ pRaw, qRaw)
-                      val cond1 = 2.0 * p < 3.0 * xm * q - Real.abs (tol1 * q)
-                      val cond2 = 2.0 * p < Real.abs (e1 * q)
-                    in
-                      if cond1 andalso cond2 then (p / q, d1)
-                      else (xm, xm)
-                    end
-                  else
-                    (xm, xm)
-                val bNext =
-                  if Real.abs d2 > tol1 then b2 + d2
-                  else b2 + (if xm > 0.0 then tol1 else Real.~ tol1)
-                val fbNext = checkFinite (whereName, f bNext)
-              in
-                loop (iter + 1, b2, fb2, bNext, fbNext, c2, fc2, d2, e2)
-              end
-          end
-      in
-        loop (0, a0, fa0, b0, fb0, a0, fa0, b0 - a0, b0 - a0)
-      end
+    FinanceUtil.brentSolve (fail, whereName, f, a0, fa0, b0, fb0, tol, maxIter, 1.0e~10)
 
   fun oppositeSign (x : real, y : real) : bool =
     (x < 0.0 andalso y > 0.0) orelse (x > 0.0 andalso y < 0.0)
@@ -1174,27 +1092,7 @@ struct
           }
         end
 
-  fun mergeSort cmp xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs', []) = xs'
-        | merge (x :: xt, y :: yt) =
-            if cmp (x, y) <> GREATER then x :: merge (xt, y :: yt)
-            else y :: merge (x :: xt, yt)
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ys =
-            let
-              val (l, r) = split (ys, [], [])
-            in
-              merge (sort l, sort r)
-            end
-    in
-      sort xs
-    end
+  fun mergeSort cmp xs = ListSort.sort cmp xs
 
   fun evalFloatLeg (
       anchor : CivilDate.t,

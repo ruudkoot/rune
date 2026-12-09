@@ -6,24 +6,6 @@ struct
     let val made = ref NONE
     in fn () => case !made of SOME v => v | NONE => let val v = build () in made := SOME v; v end end
 
-  (* Deterministic O(n log n) merge sort *)
-  fun sortBy (lt : 'a * 'a -> bool) (xs : 'a list) : 'a list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs', y :: ys') =
-            if lt (y, x) then y :: merge (x :: xs', ys')
-            else x :: merge (xs', y :: ys')
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun ms [] = []
-        | ms [x] = [x]
-        | ms l =
-            let val (a, b) = split (l, [], [])
-            in merge (ms a, ms b) end
-    in ms xs end
-
   (* ---- Unicode CaseFolding (C + S) ---- *)
 
   fun foldCodePoint (cp : int) : int =
@@ -33,19 +15,10 @@ struct
     else
       let
         val tbl = RegexUnicodeData.caseFoldTable ()
-        fun bsearch (lo, hi) =
-          if lo > hi then cp
-          else
-            let
-              val mid = lo + (hi - lo) div 2
-              val (k, v) = Vector.sub (tbl, mid)
-            in
-              if cp < k then bsearch (lo, mid - 1)
-              else if cp > k then bsearch (mid + 1, hi)
-              else v
-            end
       in
-        bsearch (0, Vector.length tbl - 1)
+        case BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (tbl, cp) of
+          SOME i => #2 (Vector.sub (tbl, i))
+        | NONE => cp
       end
 
   fun sameFolded (a : int, b : int) : bool =
@@ -61,7 +34,11 @@ struct
         else
           let val (src, dst) = Vector.sub (cf, i)
           in collect (i + 1, (dst, src) :: acc) end
-      val pairs = sortBy (fn ((d1, s1), (d2, s2)) => d1 < d2 orelse (d1 = d2 andalso s1 < s2)) (collect (0, []))
+      fun cmpPair ((d1, s1), (d2, s2)) =
+        case Int.compare (d1, d2) of
+          EQUAL => Int.compare (s1, s2)
+        | ord => ord
+      val pairs = ListSort.sort cmpPair (collect (0, []))
       fun group ([], acc) = List.rev acc
         | group ((dst, src) :: rest, acc) =
             let
@@ -70,7 +47,7 @@ struct
                     if d = dst then takeSame (xs, s :: ms)
                     else ((d, s) :: xs, ms)
               val (rem, ms) = takeSame (rest, [src])
-              val all = sortBy (op <) (dst :: ms)
+              val all = ListSort.sort Int.compare (dst :: ms)
             in
               group (rem, (dst, all) :: acc)
             end
@@ -90,7 +67,7 @@ struct
             val (dst, ms) = Vector.sub (eqs, i)
             val acc' = List.foldl (fn (m, a) => (m, dst) :: a) acc ms
           in collect (i + 1, acc') end
-      val sorted = sortBy (fn ((m1, _), (m2, _)) => m1 < m2) (collect (0, []))
+      val sorted = ListSort.sort (fn ((m1, _), (m2, _)) => Int.compare (m1, m2)) (collect (0, []))
     in
       Vector.fromList sorted
     end)
@@ -98,19 +75,9 @@ struct
   fun lookupEquivByCanon (canon : int) : int list option =
     let
       val tbl = equivTable ()
-      fun bsearch (lo, hi) =
-        if lo > hi then NONE
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val (k, ms) = Vector.sub (tbl, mid)
-          in
-            if canon < k then bsearch (lo, mid - 1)
-            else if canon > k then bsearch (mid + 1, hi)
-            else SOME ms
-          end
     in
-      bsearch (0, Vector.length tbl - 1)
+      Option.map (fn i => #2 (Vector.sub (tbl, i)))
+        (BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (tbl, canon))
     end
 
   fun equivClass (cp : int) : int list =
@@ -125,7 +92,11 @@ struct
 
   fun normalizeRanges (rs : (int * int) list) : (int * int) list =
     let
-      val sorted = sortBy (fn ((a1, b1), (a2, b2)) => a1 < a2 orelse (a1 = a2 andalso b1 < b2)) rs
+      fun cmpRange ((a1, b1), (a2, b2)) =
+        case Int.compare (a1, a2) of
+          EQUAL => Int.compare (b1, b2)
+        | ord => ord
+      val sorted = ListSort.sort cmpRange rs
       fun merge ([], acc) = List.rev acc
         | merge ((lo, hi) :: rest, []) = merge (rest, [(lo, hi)])
         | merge ((lo, hi) :: rest, (plo, phi) :: acc) =
@@ -136,19 +107,7 @@ struct
     end
 
   fun lowerBoundMembers (tbl : (int * int) vector, target : int) : int =
-    let
-      fun go (lo, hi) =
-        if lo >= hi then lo
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val (m, _) = Vector.sub (tbl, mid)
-          in
-            if m < target then go (mid + 1, hi) else go (lo, mid)
-          end
-    in
-      go (0, Vector.length tbl)
-    end
+    BinarySearch.lowerBound (fn ((m, _), t) => Int.compare (m, t)) (tbl, target)
 
   fun expandCaseRanges (rs : (int * int) list) : (int * int) list =
     let
@@ -200,21 +159,9 @@ struct
     let
       val key = normalizeBlockName rawName
       val tbl = RegexUnicodeData.blocksTable ()
-      fun bsearch (lo, hi) =
-        if lo > hi then NONE
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val (name, bLo, bHi) = Vector.sub (tbl, mid)
-          in
-            case String.compare (key, name) of
-              LESS => bsearch (lo, mid - 1)
-            | GREATER => bsearch (mid + 1, hi)
-            | EQUAL => SOME (bLo, bHi)
-          end
     in
-      case bsearch (0, Vector.length tbl - 1) of
-        SOME r => SOME r
+      case BinarySearch.find (fn ((name, _, _), k) => String.compare (name, k)) (tbl, key) of
+        SOME i => let val (_, bLo, bHi) = Vector.sub (tbl, i) in SOME (bLo, bHi) end
       | NONE =>
           (* XSD 1.0 / Unicode 3.1 legacy block names retained for Appendix G *)
           (case key of
@@ -323,21 +270,10 @@ struct
     end
 
   fun inRanges (v : (int * int) vector, cp : int) : bool =
-    let
-      fun bsearch (lo, hi) =
-        if lo > hi then false
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val (a, b) = Vector.sub (v, mid)
-          in
-            if cp < a then bsearch (lo, mid - 1)
-            else if cp > b then bsearch (mid + 1, hi)
-            else true
-          end
-    in
-      bsearch (0, Vector.length v - 1)
-    end
+    Option.isSome
+      (BinarySearch.find
+         (fn ((a, b), c) => if c < a then GREATER else if c > b then LESS else EQUAL)
+         (v, cp))
 
   fun evalPred (p : pred, cp : int) : bool =
     case p of

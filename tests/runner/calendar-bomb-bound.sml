@@ -264,19 +264,23 @@ struct
           DateTime.durationAdd (DateTime.durationFromDaysNanos (maxI, 0), DateTime.durationFromDaysNanos (1, 0)))
         andalso raisesCalError (fn () => DateTime.durationFromNanos (IntInf.pow (IntInf.fromInt 10, 40)))
 
-      (* 2d. Extreme yearFractionRational spans across full 2-billion-year [minDate, maxDate] *)
-      val zeroBig = IntInf.fromInt 0
-      fun posRat {num, den} = IntInf.> (num, zeroBig) andalso IntInf.> (den, zeroBig)
+      (* 2d. Extreme yearFractionRational & yearFraction spans across full 2-billion-year [minDate, maxDate] *)
       val span = (CivilDate.minDate, CivilDate.maxDate)
-      val q360 = BusinessCalendar.yearFractionRational BusinessCalendar.Act360 span
-      val q365 = BusinessCalendar.yearFractionRational BusinessCalendar.Act365Fixed span
-      val qIsda = BusinessCalendar.yearFractionRational BusinessCalendar.ActActIsda span
-      val q30Us = BusinessCalendar.yearFractionRational BusinessCalendar.Thirty360Us span
-      val q30Eu = BusinessCalendar.yearFractionRational BusinessCalendar.ThirtyE360Eurobond span
-      val q30Is = BusinessCalendar.yearFractionRational (BusinessCalendar.ThirtyE360Isda {isMaturity = true}) span
+      val qZero = BusinessCalendar.yearFractionRational BusinessCalendar.Act360 (CivilDate.minDate, CivilDate.minDate)
+      fun checkSpan dc =
+        let
+          val q = BusinessCalendar.yearFractionRational dc span
+          val f = BusinessCalendar.yearFraction dc span
+        in
+          q <> qZero andalso Real.isFinite f andalso f > 1.9e9
+        end
       val ratOk =
-        posRat q360 andalso posRat q365 andalso posRat qIsda
-        andalso posRat q30Us andalso posRat q30Eu andalso posRat q30Is
+        checkSpan BusinessCalendar.Act360
+        andalso checkSpan BusinessCalendar.Act365Fixed
+        andalso checkSpan BusinessCalendar.ActActIsda
+        andalso checkSpan BusinessCalendar.Thirty360Us
+        andalso checkSpan BusinessCalendar.ThirtyE360Eurobond
+        andalso checkSpan (BusinessCalendar.ThirtyE360Isda {isMaturity = true})
         andalso raisesCalError (fn () =>
           BusinessCalendar.yearFractionRational
             (BusinessCalendar.ActActIcma {frequency = 0, refStart = ymd (2026, 1, 1), refEnd = ymd (2026, 7, 1)})

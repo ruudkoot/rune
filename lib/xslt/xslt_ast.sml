@@ -628,13 +628,10 @@ struct
     | NtLocalWild loc => #localName q = loc
     | NtQName target => XmlName.equalExpanded (target, q)
 
-  fun trim (s : string) : string =
-    Substring.string
-      (Substring.dropl Char.isSpace
-        (Substring.dropr Char.isSpace (Substring.full s)))
+  val trim = Ascii.trim
 
   fun splitWs (s : string) : string list =
-    List.filter (fn x => x <> "") (String.tokens Char.isSpace s)
+    String.tokens Ascii.isSpace s
 
   fun parseBoolAttr (attrName : string, s : string, spanOpt : XmlPos.span option) : bool =
     case trim s of

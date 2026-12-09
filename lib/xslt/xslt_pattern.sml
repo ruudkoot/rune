@@ -245,11 +245,11 @@ struct
 
   (* ---- Pattern Parser ---- *)
 
-  fun compile (sc : XPath.static_context,
-               nsMap : (string * string) list,
-               defaultElemNs : string option,
-               src : string,
-               spanOpt : XmlPos.span option) : pattern =
+  fun compileWithResolver (sc : XPath.static_context,
+                           resolveNs : string -> string option,
+                           defaultElemNs : string option,
+                           src : string,
+                           spanOpt : XmlPos.span option) : pattern =
     let
       val trimmed = trim src
       val () = if trimmed = "" then fail ("XTSE0340", "Empty match pattern", spanOpt) else ()
@@ -263,8 +263,8 @@ struct
         if k < tLen then #pos (Vector.sub (toks, k)) else size trimmed
 
       fun resolvePrefix p =
-        case List.find (fn (k, _) => k = p) nsMap of
-          SOME (_, u) => SOME u
+        case resolveNs p of
+          SOME u => SOME u
         | NONE =>
             if p = "xml" then SOME xmlNs
             else if p = "xs" then SOME xsNs
@@ -635,6 +635,63 @@ struct
       | _ => fail ("XTSE0340", "Trailing tokens in match pattern '" ^ trimmed ^ "'", spanOpt)
     end
 
+  fun compile (sc : XPath.static_context,
+               nsMap : (string * string) list,
+               defaultElemNs : string option,
+               src : string,
+               spanOpt : XmlPos.span option) : pattern =
+    let
+      fun resolveNs p =
+        case List.find (fn (k, _) => k = p) nsMap of
+          SOME (_, u) => SOME u
+        | NONE => NONE
+    in
+      compileWithResolver (sc, resolveNs, defaultElemNs, src, spanOpt)
+    end
+
+  fun collectPrefixHints (src : string) : string list =
+    let
+      val n = size src
+      fun scanIdent i =
+        if i >= n then i
+        else
+          case Utf8.decode (src, i) of
+            SOME (cp, len) => if isNCNameChar cp then scanIdent (i + len) else i
+          | NONE => i
+      fun loop (i, acc) =
+        if i >= n then acc
+        else
+          case Utf8.decode (src, i) of
+            SOME (cp, len) =>
+              if isNCNameStart cp then
+                let val stop = scanIdent (i + len)
+                in
+                  if stop < n andalso String.sub (src, stop) = #":" andalso
+                     (stop + 1 >= n orelse String.sub (src, stop + 1) <> #":") then
+                    let val pref = String.substring (src, i, stop - i)
+                    in loop (stop + 1, pref :: acc) end
+                  else
+                    loop (stop, acc)
+                end
+              else
+                loop (i + len, acc)
+          | NONE => loop (i + 1, acc)
+    in
+      loop (0, [])
+    end
+
+  fun compileStandalone (resolveNs : string -> string option, src : string) : pattern =
+    let
+      val hints = collectPrefixHints src
+      val sc =
+        List.foldl (fn (p, acc) =>
+          case resolveNs p of
+            SOME u => XPath.withNamespace (p, u) acc
+          | NONE => acc) XPath.defaultStatic hints
+    in
+      compileWithResolver (sc, resolveNs, NONE, src, NONE)
+    end
+
   (* ---- Splitting Top-Level Union Patterns & Default Priority (section 6.4) ---- *)
 
   fun splitUnion (PatUnion ps) : pattern list = List.concat (List.map splitUnion ps)
@@ -929,4 +986,42 @@ struct
 
   fun matches (dc : XPath.dynamic_context, pat : pattern, item : Xdm.item) : bool =
     matchesWithSchemas ([], dc, pat, item)
+
+  fun mayMatchNamespace (pat : pattern) : bool =
+    case pat of
+      PatPredicate _ => false
+    | PatUnion ps => List.exists mayMatchNamespace ps
+    | PatIntersect (p1, p2) => mayMatchNamespace p1 andalso mayMatchNamespace p2
+    | PatExcept (p1, _) => mayMatchNamespace p1
+    | PatGroup {inner, ...} => mayMatchNamespace inner
+    | PatPath {root, steps} =>
+        List.exists (fn (_, PatStep {axis, ...}) => axis = PatNamespace) steps orelse
+        (case root of PatSubRoot sub => mayMatchNamespace sub | _ => false)
+
+  fun selectMatchingNodes (dc : XPath.dynamic_context, pat : pattern, root : Xdm.node) : Xdm.node list =
+    let
+      val checkNs = mayMatchNamespace pat
+      fun testNode (n, acc) =
+        if matches (dc, pat, Xdm.Node n) then n :: acc else acc
+      fun walk (n : Xdm.node, acc : Xdm.node list) : Xdm.node list =
+        let
+          val acc1 = testNode (n, acc)
+        in
+          case Xdm.nodeKind n of
+            Xdm.ElementNode =>
+              let
+                val acc2 =
+                  if checkNs then List.foldl testNode acc1 (Xdm.namespaceNodes n)
+                  else acc1
+                val acc3 = List.foldl testNode acc2 (Xdm.attributes n)
+              in
+                List.foldl walk acc3 (Xdm.children n)
+              end
+          | Xdm.DocumentNode =>
+              List.foldl walk acc1 (Xdm.children n)
+          | _ => acc1
+        end
+    in
+      List.rev (walk (root, []))
+    end
 end

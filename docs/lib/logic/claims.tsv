@@ -25,7 +25,7 @@ Mixfix	structure	MIXFIX		required	claimed	lib/logic/mixfix.sml
 Modal	structure	MODAL		required	claimed	lib/logic/modal.sml
 PrimeFieldFn	functor	COEFF_FIELD		required	claimed	lib/logic/groebner.sml
 ProofExport	structure	PROOF_EXPORT		required	claimed	lib/logic/proof_export.sml
-RatField	structure	COEFF_FIELD		required	claimed	lib/logic/groebner.sml
+RatField	structure	COEFF_FIELD	where type t = Rational.t	required	claimed	lib/logic/groebner.sml
 RatGroebner	structure	GROEBNER	where type coeff = RatField.t	required	claimed	lib/logic/groebner.sml
 Rewrite	structure	REWRITE		required	claimed	lib/logic/rewrite.sml
 Sat	structure	SAT		required	claimed	lib/logic/sat.sml

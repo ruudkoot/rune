@@ -68,96 +68,16 @@ struct
     maxDepth = 256
   }
 
-  (* ---- Internal Persistent AVL Map ---- *)
-
-  datatype ('k, 'v) avl =
-      Empty
-    | Node of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
-
-  fun avlHeight Empty = 0
-    | avlHeight (Node (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      Node (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  Node (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  Node (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      Empty => NONE
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlMem (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : bool =
-    Option.isSome (avlLookup cmp (tree, key))
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      Empty => Node (1, Empty, key, value, Empty)
-    | Node (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => Node (h, l, key, value, r))
-
-  fun avlFoldr (f : 'k * 'v * 'a -> 'a) (acc : 'a) (tree : ('k, 'v) avl) : 'a =
-    case tree of
-      Empty => acc
-    | Node (_, l, k, v, r) =>
-        let
-          val accR = avlFoldr f acc r
-          val accM = f (k, v, accR)
-        in
-          avlFoldr f accM l
-        end
-
-  fun avlKeys (tree : ('k, 'v) avl) : 'k list =
-    avlFoldr (fn (k, _, acc) => k :: acc) [] tree
-
-  fun cmpEdge ((a1, u1, v1) : string * int * int, (a2, u2, v2) : string * int * int) : order =
-    case String.compare (a1, a2) of
-      EQUAL =>
-        (case Int.compare (u1, u2) of
-           EQUAL => Int.compare (v1, v2)
-         | ord => ord)
-    | ord => ord
+  structure EdgeSet = OrdSetFn(struct
+    type ord_key = string * int * int
+    fun compare ((a1, u1, v1), (a2, u2, v2)) =
+      case String.compare (a1, a2) of
+        EQUAL =>
+          (case Int.compare (u1, u2) of
+             EQUAL => Int.compare (v1, v2)
+           | ord => ord)
+      | ord => ord
+  end)
 
   (* ---- Section 1: Term.t <-> Modal.formula Bridge ---- *)
 
@@ -353,26 +273,24 @@ struct
     let
       val ws = #worlds model
       val rels = #relations model
-      val wSet =
-        List.foldl (fn (w, acc) => avlInsert Int.compare (acc, w, ())) Empty ws
-      val edgeSet =
-        List.foldl (fn (e, acc) => avlInsert cmpEdge (acc, e, ())) Empty rels
+      val wSet = IntSet.fromList ws
+      val edgeSet = EdgeSet.fromList rels
 
       val validEndpoints =
         not (null ws)
         andalso List.all
-          (fn (_, u, v) => avlMem Int.compare (wSet, u) andalso avlMem Int.compare (wSet, v))
+          (fn (_, u, v) => IntSet.member (wSet, u) andalso IntSet.member (wSet, v))
           rels
 
       val agentsInRels =
-        List.foldl (fn ((ag, _, _), acc) => avlInsert String.compare (acc, ag, ())) Empty rels
+        List.foldl (fn ((ag, _, _), acc) => StringSet.add (acc, ag)) StringSet.empty rels
       val agentsToCheck =
         case sys of
           SysK => []
         | SysMultiK => []
-        | _ => avlKeys (avlInsert String.compare (agentsInRels, "", ()))
+        | _ => StringSet.toList (StringSet.add (agentsInRels, ""))
 
-      fun hasEdge (ag, u, v) = avlMem cmpEdge (edgeSet, (ag, u, v))
+      fun hasEdge (ag, u, v) = EdgeSet.member (edgeSet, (ag, u, v))
 
       fun isReflexive ag =
         List.all (fn w => hasEdge (ag, w, w)) ws
@@ -464,6 +382,11 @@ struct
     | (NDia (ag1, f1), NDia (ag2, f2)) =>
         (case String.compare (ag1, ag2) of EQUAL => compareNnf (f1, f2) | ord => ord)
 
+  structure NnfMap = OrdMapFn(struct
+    type ord_key = nnf
+    val compare = compareNnf
+  end)
+
   fun toNnf (pol : bool, phi : formula) : nnf =
     case phi of
       MTop => if pol then NTop else NBot
@@ -513,13 +436,13 @@ struct
 
   fun buildSubformulaPool (rootNnf : nnf) : subformula_pool =
     let
-      val idMapRef : (nnf, int) avl ref = ref Empty
+      val idMapRef : int NnfMap.map ref = ref NnfMap.empty
       val revEntriesRef : sub_entry list ref = ref ([] : sub_entry list)
-      val agentsRef : (string, unit) avl ref = ref Empty
+      val agentsRef : StringSet.set ref = ref StringSet.empty
       val nextIdRef : int ref = ref 0
 
       fun intern (f : nnf) : int =
-        case avlLookup compareNnf (!idMapRef, f) of
+        case NnfMap.find (!idMapRef, f) of
           SOME id => id
         | NONE =>
             let
@@ -532,13 +455,13 @@ struct
                 | NAnd (a, b) => SAnd (intern a, intern b)
                 | NOr (a, b) => SOr (intern a, intern b)
                 | NBox (ag, a) =>
-                    (agentsRef := avlInsert String.compare (!agentsRef, ag, ());
+                    (agentsRef := StringSet.add (!agentsRef, ag);
                      SBox (ag, intern a))
                 | NDia (ag, a) =>
-                    (agentsRef := avlInsert String.compare (!agentsRef, ag, ());
+                    (agentsRef := StringSet.add (!agentsRef, ag);
                      SDia (ag, intern a))
             in
-              case avlLookup compareNnf (!idMapRef, f) of
+              case NnfMap.find (!idMapRef, f) of
                 SOME id => id
               | NONE =>
                   let
@@ -548,7 +471,7 @@ struct
                         raise Signature.LogicError "Modal: formula size exceeds maximum limit"
                       else ()
                     val () = nextIdRef := id + 1
-                    val () = idMapRef := avlInsert compareNnf (!idMapRef, f, id)
+                    val () = idMapRef := NnfMap.insert (!idMapRef, f, id)
                     val () = revEntriesRef := entry :: !revEntriesRef
                   in
                     id
@@ -559,7 +482,7 @@ struct
     in
       {rootId = rootId,
        entries = Vector.fromList (List.rev (!revEntriesRef)),
-       agents = avlKeys (!agentsRef)}
+       agents = StringSet.toList (!agentsRef)}
     end
 
   fun isReflexiveSys sys =
@@ -583,14 +506,14 @@ struct
       SysK4 => true | SysS4 => true | _ => false
 
   (* Undirected component reachability over ag-edges (for S5). *)
-  fun sameUndirectedComponent (edges : (string * int * int, unit) avl,
+  fun sameUndirectedComponent (edges : EdgeSet.set,
                                ag : string,
                                src : int,
                                dst : int) : bool =
     if src = dst then true
     else
       let
-        val edgeList = avlKeys edges
+        val edgeList = EdgeSet.toList edges
         fun neighbors (u : int) : int list =
           List.foldr
             (fn ((a, x, y), acc) =>
@@ -610,15 +533,15 @@ struct
                   val (q', vis') =
                     List.foldl
                       (fn (v, (q, vis)) =>
-                         if avlMem Int.compare (vis, v) then (q, vis)
-                         else (v :: q, avlInsert Int.compare (vis, v, ())))
+                         if IntSet.member (vis, v) then (q, vis)
+                         else (v :: q, IntSet.add (vis, v)))
                       (rest, visited)
                       ns
                 in
                   bfs (q', vis')
                 end
       in
-        bfs ([src], avlInsert Int.compare (Empty, src, ()))
+        bfs ([src], IntSet.singleton src)
       end
 
   (* ---- Section 4: Kripke Semantic Tableaux with Ancestor Blocking ---- *)
@@ -626,28 +549,28 @@ struct
   type branch = {
     nextWorld : int,
     worlds : int list,
-    parent : (int, string * int) avl,
-    formulas : (int, (int, unit) avl) avl,
-    edges : (string * int * int, unit) avl
+    parent : (string * int) IntMap.map,
+    formulas : IntSet.set IntMap.map,
+    edges : EdgeSet.set
   }
 
-  fun worldFormulas (br : branch, w : int) : (int, unit) avl =
-    case avlLookup Int.compare (#formulas br, w) of
+  fun worldFormulas (br : branch, w : int) : IntSet.set =
+    case IntMap.find (#formulas br, w) of
       SOME s => s
-    | NONE => Empty
+    | NONE => IntSet.empty
 
   fun hasFormula (br : branch, w : int, fid : int) : bool =
-    avlMem Int.compare (worldFormulas (br, w), fid)
+    IntSet.member (worldFormulas (br, w), fid)
 
   fun addFormula (br : branch, w : int, fid : int) : branch =
     let
       val cur = worldFormulas (br, w)
-      val cur' = avlInsert Int.compare (cur, fid, ())
+      val cur' = IntSet.add (cur, fid)
     in
       {nextWorld = #nextWorld br,
        worlds = #worlds br,
        parent = #parent br,
-       formulas = avlInsert Int.compare (#formulas br, w, cur'),
+       formulas = IntMap.insert (#formulas br, w, cur'),
        edges = #edges br}
     end
 
@@ -657,27 +580,24 @@ struct
       val wNew = #nextWorld br
       val fSet =
         case initFidOpt of
-          NONE => Empty
-        | SOME fid => avlInsert Int.compare (Empty, fid, ())
+          NONE => IntSet.empty
+        | SOME fid => IntSet.singleton fid
       val br' : branch = {
         nextWorld = wNew + 1,
         worlds = #worlds br @ [wNew],
-        parent = avlInsert Int.compare (#parent br, wNew, (ag, parentW)),
-        formulas = avlInsert Int.compare (#formulas br, wNew, fSet),
-        edges = avlInsert cmpEdge (#edges br, (ag, parentW, wNew), ())
+        parent = IntMap.insert (#parent br, wNew, (ag, parentW)),
+        formulas = IntMap.insert (#formulas br, wNew, fSet),
+        edges = EdgeSet.add (#edges br, (ag, parentW, wNew))
       }
     in
       (wNew, br')
     end
 
-  fun isSubsetIntSet (small : (int, unit) avl, big : (int, unit) avl) : bool =
-    avlFoldr (fn (k, _, ok) => ok andalso avlMem Int.compare (big, k)) true small
-
   (* Find a same-agent ancestor wAnc such that formulas[w] <= formulas[wAnc]. *)
   fun findBlockingAncestor (sys : logic_system, br : branch, w : int) : int option =
     if not (usesBlockingSys sys) then NONE
     else
-      case avlLookup Int.compare (#parent br, w) of
+      case IntMap.find (#parent br, w) of
         NONE => NONE
       | SOME (edgeAg, p0) =>
           let
@@ -686,9 +606,9 @@ struct
               let
                 val curSet = worldFormulas (br, cur)
               in
-                if isSubsetIntSet (wSet, curSet) then SOME cur
+                if IntSet.isSubset (wSet, curSet) then SOME cur
                 else
-                  case avlLookup Int.compare (#parent br, cur) of
+                  case IntMap.find (#parent br, cur) of
                     NONE => NONE
                   | SOME (pAg, pNext) =>
                       if pAg = edgeAg then walk pNext else NONE
@@ -713,72 +633,70 @@ struct
       val keptWorlds =
         List.filter (fn w => not (Option.isSome (findBlockingAncestor (sys, br, w)))) allWorlds
 
-      val keptSet =
-        List.foldl (fn (w, acc) => avlInsert Int.compare (acc, w, ())) Empty keptWorlds
+      val keptSet = IntSet.fromList keptWorlds
 
       val activeAgents =
         let
-          val base =
-            List.foldl (fn (ag, acc) => avlInsert String.compare (acc, ag, ())) Empty (#agents pool)
+          val base = StringSet.fromList (#agents pool)
           val withDefault =
             case sys of
               SysK => base
             | SysMultiK => base
-            | _ => avlInsert String.compare (base, "", ())
+            | _ => StringSet.add (base, "")
         in
-          avlKeys withDefault
+          StringSet.toList withDefault
         end
 
       (* Redirect edges from non-blocked worlds through resolveWorld. *)
       val baseEdges0 =
         List.foldl
           (fn ((ag, u, v), acc) =>
-             if avlMem Int.compare (keptSet, u) then
+             if IntSet.member (keptSet, u) then
                let
                  val v' = resolveWorld v
                in
-                 if avlMem Int.compare (keptSet, v') then
-                   avlInsert cmpEdge (acc, (ag, u, v'), ())
+                 if IntSet.member (keptSet, v') then
+                   EdgeSet.add (acc, (ag, u, v'))
                  else acc
                end
              else acc)
-          Empty
-          (avlKeys (#edges br))
+          EdgeSet.empty
+          (EdgeSet.toList (#edges br))
 
-      fun addReflexive (edgeSet : (string * int * int, unit) avl) =
+      fun addReflexive (edgeSet : EdgeSet.set) =
         List.foldl
           (fn (ag, acc) =>
-             List.foldl (fn (w, a) => avlInsert cmpEdge (a, (ag, w, w), ())) acc keptWorlds)
+             List.foldl (fn (w, a) => EdgeSet.add (a, (ag, w, w))) acc keptWorlds)
           edgeSet
           activeAgents
 
-      fun addSerialLoops (edgeSet : (string * int * int, unit) avl) =
+      fun addSerialLoops (edgeSet : EdgeSet.set) =
         let
-          val edgeList = avlKeys edgeSet
+          val edgeList = EdgeSet.toList edgeSet
         in
           List.foldl
             (fn (ag, acc) =>
                List.foldl
                  (fn (w, a) =>
                     if List.exists (fn (a1, u, _) => a1 = ag andalso u = w) edgeList then a
-                    else avlInsert cmpEdge (a, (ag, w, w), ()))
+                    else EdgeSet.add (a, (ag, w, w)))
                  acc
                  keptWorlds)
             edgeSet
             activeAgents
         end
 
-      fun addSymmetric (edgeSet : (string * int * int, unit) avl) =
+      fun addSymmetric (edgeSet : EdgeSet.set) =
         List.foldl
-          (fn ((ag, u, v), acc) => avlInsert cmpEdge (acc, (ag, v, u), ()))
+          (fn ((ag, u, v), acc) => EdgeSet.add (acc, (ag, v, u)))
           edgeSet
-          (avlKeys edgeSet)
+          (EdgeSet.toList edgeSet)
 
-      fun addTransitive (edgeSet : (string * int * int, unit) avl) =
+      fun addTransitive (edgeSet : EdgeSet.set) =
         let
-          fun step (es : (string * int * int, unit) avl) : (string * int * int, unit) avl * bool =
+          fun step (es : EdgeSet.set) : EdgeSet.set * bool =
             let
-              val lst = avlKeys es
+              val lst = EdgeSet.toList es
               val changedRef : bool ref = ref false
               val es' =
                 List.foldl
@@ -786,8 +704,8 @@ struct
                      List.foldl
                        (fn ((ag2, v2, w), acc2) =>
                           if ag1 = ag2 andalso v = v2
-                             andalso not (avlMem cmpEdge (acc2, (ag1, u, w))) then
-                            (changedRef := true; avlInsert cmpEdge (acc2, (ag1, u, w), ()))
+                             andalso not (EdgeSet.member (acc2, (ag1, u, w))) then
+                            (changedRef := true; EdgeSet.add (acc2, (ag1, u, w)))
                           else acc2)
                        acc1
                        lst)
@@ -819,21 +737,21 @@ struct
 
       fun worldValuation (w : int) : int * string list =
         let
-          val fids = avlKeys (worldFormulas (br, w))
+          val fids = IntSet.toList (worldFormulas (br, w))
           val posSet =
             List.foldl
               (fn (fid, acc) =>
                  case Vector.sub (entries, fid) of
-                   SPos p => avlInsert String.compare (acc, p, ())
+                   SPos p => StringSet.add (acc, p)
                  | _ => acc)
-              Empty
+              StringSet.empty
               fids
         in
-          (w, avlKeys posSet)
+          (w, StringSet.toList posSet)
         end
     in
       {worlds = keptWorlds,
-       relations = avlKeys finalEdges,
+       relations = EdgeSet.toList finalEdges,
        valuation = List.map worldValuation keptWorlds,
        rootWorld = 0}
     end
@@ -863,24 +781,24 @@ struct
         let
           fun checkWorld w =
             let
-              val fids = avlKeys (worldFormulas (br, w))
+              val fids = IntSet.toList (worldFormulas (br, w))
               fun scan ([], _, _) = NONE
                 | scan (fid :: rest, posSet, negSet) =
                     (case Vector.sub (entries, fid) of
                        SBot => SOME {world = w, atom = "bot"}
                      | SPos p =>
-                         if avlMem String.compare (negSet, p) then
+                         if StringSet.member (negSet, p) then
                            SOME {world = w, atom = p}
                          else
-                           scan (rest, avlInsert String.compare (posSet, p, ()), negSet)
+                           scan (rest, StringSet.add (posSet, p), negSet)
                      | SNeg p =>
-                         if avlMem String.compare (posSet, p) then
+                         if StringSet.member (posSet, p) then
                            SOME {world = w, atom = p}
                          else
-                           scan (rest, posSet, avlInsert String.compare (negSet, p, ()))
+                           scan (rest, posSet, StringSet.add (negSet, p))
                      | _ => scan (rest, posSet, negSet))
             in
-              scan (fids, Empty, Empty)
+              scan (fids, StringSet.empty, StringSet.empty)
             end
           fun go [] = NONE
             | go (w :: ws) = (case checkWorld w of SOME r => SOME r | NONE => go ws)
@@ -892,12 +810,12 @@ struct
       fun findBoxPropagation (br : branch) : (string * int * int) option =
         let
           val ws = #worlds br
-          val edgeList = avlKeys (#edges br)
+          val edgeList = EdgeSet.toList (#edges br)
 
           fun tryWorld [] = NONE
             | tryWorld (u :: uRest) =
                 let
-                  val fids = avlKeys (worldFormulas (br, u))
+                  val fids = IntSet.toList (worldFormulas (br, u))
                   fun tryFid [] = tryWorld uRest
                     | tryFid (fid :: fRest) =
                         (case Vector.sub (entries, fid) of
@@ -972,7 +890,7 @@ struct
           fun tryWorld [] = NONE
             | tryWorld (w :: ws) =
                 let
-                  val fids = avlKeys (worldFormulas (br, w))
+                  val fids = IntSet.toList (worldFormulas (br, w))
                   fun tryFid [] = tryWorld ws
                     | tryFid (fid :: rest) =
                         (case Vector.sub (entries, fid) of
@@ -996,7 +914,7 @@ struct
                 if Option.isSome (findBlockingAncestor (sys, br, w)) then tryWorld ws
                 else
                   let
-                    val fids = avlKeys (worldFormulas (br, w))
+                    val fids = IntSet.toList (worldFormulas (br, w))
                     fun tryFid [] = tryWorld ws
                       | tryFid (fid :: rest) =
                           (case Vector.sub (entries, fid) of
@@ -1015,7 +933,7 @@ struct
       (* Priority 4: Diamond witness creation on non-blocked worlds. *)
       fun findDiaRule (br : branch) : (int * int * string * int) option =
         let
-          val edgeList = avlKeys (#edges br)
+          val edgeList = EdgeSet.toList (#edges br)
           val ws = #worlds br
 
           fun isWitnessed (w : int, ag : string, inner : int) : bool =
@@ -1041,7 +959,7 @@ struct
                 if Option.isSome (findBlockingAncestor (sys, br, w)) then tryWorld rest
                 else
                   let
-                    val fids = avlKeys (worldFormulas (br, w))
+                    val fids = IntSet.toList (worldFormulas (br, w))
                     fun tryFid [] = tryWorld rest
                       | tryFid (fid :: fRest) =
                           (case Vector.sub (entries, fid) of
@@ -1061,14 +979,14 @@ struct
         if sys <> SysD then NONE
         else
           let
-            val edgeList = avlKeys (#edges br)
+            val edgeList = EdgeSet.toList (#edges br)
             fun hasOut (w, ag) =
               List.exists (fn (eAg, u, _) => eAg = ag andalso u = w) edgeList
 
             fun tryWorld [] = NONE
               | tryWorld (w :: ws) =
                   let
-                    val fids = avlKeys (worldFormulas (br, w))
+                    val fids = IntSet.toList (worldFormulas (br, w))
                     fun tryFid [] = tryWorld ws
                       | tryFid (fid :: fRest) =
                           (case Vector.sub (entries, fid) of
@@ -1164,9 +1082,9 @@ struct
       val initBranch : branch = {
         nextWorld = 1,
         worlds = [0],
-        parent = Empty,
-        formulas = avlInsert Int.compare (Empty, 0, avlInsert Int.compare (Empty, #rootId pool, ())),
-        edges = Empty
+        parent = IntMap.empty,
+        formulas = IntMap.singleton (0, IntSet.singleton (#rootId pool)),
+        edges = EdgeSet.empty
       }
     in
       search (0, initBranch)
@@ -1255,7 +1173,7 @@ struct
             if not (hasWorld (br, world)) then false
             else
               let
-                val fids = avlKeys (worldFormulas (br, world))
+                val fids = IntSet.toList (worldFormulas (br, world))
                 val hasBot =
                   atom = "bot"
                   andalso List.exists
@@ -1297,10 +1215,9 @@ struct
                                  val br' : branch = {
                                    nextWorld = Int.max (#nextWorld br, wNew + 1),
                                    worlds = #worlds br @ [wNew],
-                                   parent = avlInsert Int.compare (#parent br, wNew, (ag, w)),
-                                   formulas = avlInsert Int.compare (#formulas br, wNew,
-                                                avlInsert Int.compare (Empty, inner, ())),
-                                   edges = avlInsert cmpEdge (#edges br, (ag, w, wNew), ())
+                                   parent = IntMap.insert (#parent br, wNew, (ag, w)),
+                                   formulas = IntMap.insert (#formulas br, wNew, IntSet.singleton inner),
+                                   edges = EdgeSet.add (#edges br, (ag, w, wNew))
                                  }
                                in
                                  check (br', sub)
@@ -1318,9 +1235,9 @@ struct
                               val br' : branch = {
                                 nextWorld = Int.max (#nextWorld br, wNew + 1),
                                 worlds = #worlds br @ [wNew],
-                                parent = avlInsert Int.compare (#parent br, wNew, (ag, w)),
-                                formulas = avlInsert Int.compare (#formulas br, wNew, Empty),
-                                edges = avlInsert cmpEdge (#edges br, (ag, w, wNew), ())
+                                parent = IntMap.insert (#parent br, wNew, (ag, w)),
+                                formulas = IntMap.insert (#formulas br, wNew, IntSet.empty),
+                                edges = EdgeSet.add (#edges br, (ag, w, wNew))
                               }
                             in
                               check (br', sub)
@@ -1334,7 +1251,7 @@ struct
                            andalso validFid fid andalso hasFormula (br, u, fid) then
                           (case Vector.sub (entries, fid) of
                              SBox (ag, inner) =>
-                               if avlMem cmpEdge (#edges br, (ag, u, v)) then
+                               if EdgeSet.member (#edges br, (ag, u, v)) then
                                  check (addFormula (br, v, inner), sub)
                                else false
                            | _ => false)
@@ -1360,7 +1277,7 @@ struct
                              andalso validFid fid andalso hasFormula (br, u, fid) then
                             (case Vector.sub (entries, fid) of
                                SBox (ag, inner) =>
-                                 if avlMem cmpEdge (#edges br, (ag, v, u)) then
+                                 if EdgeSet.member (#edges br, (ag, v, u)) then
                                    check (addFormula (br, v, inner), sub)
                                  else false
                              | _ => false)
@@ -1375,7 +1292,7 @@ struct
                              andalso validFid fid andalso hasFormula (br, u, fid) then
                             (case Vector.sub (entries, fid) of
                                SBox (ag, _) =>
-                                 if avlMem cmpEdge (#edges br, (ag, u, v)) then
+                                 if EdgeSet.member (#edges br, (ag, u, v)) then
                                    check (addFormula (br, v, fid), sub)
                                  else false
                              | _ => false)
@@ -1415,9 +1332,9 @@ struct
       val initBranch : branch = {
         nextWorld = 1,
         worlds = [0],
-        parent = Empty,
-        formulas = avlInsert Int.compare (Empty, 0, avlInsert Int.compare (Empty, #rootId pool, ())),
-        edges = Empty
+        parent = IntMap.empty,
+        formulas = IntMap.singleton (0, IntSet.singleton (#rootId pool)),
+        edges = EdgeSet.empty
       }
     in
       check (initBranch, pf)
@@ -1436,13 +1353,13 @@ struct
       val (s1, oSort) = Signature.addSort (s0, "o")
 
       fun collect (f : formula,
-                   ags : (string, unit) avl,
-                   props : (string, unit) avl)
-            : (string, unit) avl * (string, unit) avl =
+                   ags : StringSet.set,
+                   props : StringSet.set)
+            : StringSet.set * StringSet.set =
         case f of
           MTop => (ags, props)
         | MBot => (ags, props)
-        | MVar p => (ags, avlInsert String.compare (props, p, ()))
+        | MVar p => (ags, StringSet.add (props, p))
         | MNot a => collect (a, ags, props)
         | MAnd (a, b) =>
             let val (a1, p1) = collect (a, ags, props) in collect (b, a1, p1) end
@@ -1452,17 +1369,17 @@ struct
             let val (a1, p1) = collect (a, ags, props) in collect (b, a1, p1) end
         | MIff (a, b) =>
             let val (a1, p1) = collect (a, ags, props) in collect (b, a1, p1) end
-        | MBox (ag, a) => collect (a, avlInsert String.compare (ags, ag, ()), props)
-        | MDiamond (ag, a) => collect (a, avlInsert String.compare (ags, ag, ()), props)
+        | MBox (ag, a) => collect (a, StringSet.add (ags, ag), props)
+        | MDiamond (ag, a) => collect (a, StringSet.add (ags, ag), props)
 
-      val (ags0, props0) = collect (phi, Empty, Empty)
+      val (ags0, props0) = collect (phi, StringSet.empty, StringSet.empty)
       val ags1 =
         case sys of
           SysMultiK => ags0
-        | _ => avlInsert String.compare (ags0, "", ())
+        | _ => StringSet.add (ags0, "")
 
-      val agentList = avlKeys ags1
-      val propList = avlKeys props0
+      val agentList = StringSet.toList ags1
+      val propList = StringSet.toList props0
 
       val sigRef : Signature.t ref = ref s1
 
@@ -1493,9 +1410,9 @@ struct
                val base = if ag = "" then "R" else "R_" ^ ag
                val sym = declareUnique (base, [wSort, wSort])
              in
-               avlInsert String.compare (acc, ag, sym)
+               StringMap.insert (acc, ag, sym)
              end)
-          Empty
+          StringMap.empty
           agentList
 
       val propMap =
@@ -1504,18 +1421,18 @@ struct
              let
                val sym = declareUnique ("P_" ^ p, [wSort])
              in
-               avlInsert String.compare (acc, p, sym)
+               StringMap.insert (acc, p, sym)
              end)
-          Empty
+          StringMap.empty
           propList
 
       fun relSym ag =
-        case avlLookup String.compare (relMap, ag) of
+        case StringMap.find (relMap, ag) of
           SOME s => s
         | NONE => raise Signature.LogicError "Modal.standardTranslation: internal missing relation"
 
       fun propSym p =
-        case avlLookup String.compare (propMap, p) of
+        case StringMap.find (propMap, p) of
           SOME s => s
         | NONE => raise Signature.LogicError "Modal.standardTranslation: internal missing prop"
 

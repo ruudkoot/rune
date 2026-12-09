@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 19 of 19 entries documented |
+| Documentation | 25 of 25 entries documented |
 | Tests | not listed |
 | Source | [lib/xpath/xpath\_eval\_sig.sml](../../../../lib/xpath/xpath_eval_sig.sml) |
 
@@ -95,6 +95,14 @@ sig
   val <a href="#val-lookupbuiltin">lookupBuiltin</a> : XmlName.qname * int -&gt; (XPath.dynamic_context * Xdm.seq list -&gt; Xdm.seq) option
   val <a href="#val-parsesequencetype">parseSequenceType</a> : (string -&gt; string option) * string -&gt; sequence_type
   val <a href="#val-evaluateaxis">evaluateAxis</a> : string * Xdm.node -&gt; Xdm.node list
+  datatype <a href="#type-template_part">template_part</a> =
+      <a href="#con-templatelit">TemplateLit</a> of string
+    | <a href="#con-templateexpr">TemplateExpr</a> of string
+  val <a href="#val-evalarith">evalArith</a> : XPath.dynamic_context -&gt; string * Xdm.seq * Xdm.seq -&gt; Xdm.seq
+  val <a href="#val-evalunary">evalUnary</a> : string * Xdm.seq -&gt; Xdm.seq
+  val <a href="#val-combinenodes">combineNodes</a> : string * Xdm.seq * Xdm.seq -&gt; Xdm.seq
+  val <a href="#val-parsevaluetemplate">parseValueTemplate</a> : string -&gt; template_part list
+  val <a href="#val-jsontoxdm">jsonToXdm</a> : Json.value -&gt; Xdm.seq
 end
 </pre>
 
@@ -378,6 +386,88 @@ val evaluateAxis : string * Xdm.node -> Xdm.node list
 from `node` in axis proximity order (reverse document order for reverse axes).
 
 **Raises** [`XPath.XPathError`](../sig/XPATH.md#exn-xpatherror) (`XPST0003`) if `axisName` is not one of the 13 XPath axes.
+
+### <a name="type-template_part"></a>`template_part`
+
+```sml
+datatype template_part =
+    TemplateLit of string
+  | TemplateExpr of string
+```
+
+A parsed piece of an Attribute Value Template (AVT) or Text Value Template (TVT).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-templatelit"></a>`TemplateLit` | `string` | literal text segment with `{{`/`}}` unescaped |
+| <a name="con-templateexpr"></a>`TemplateExpr` | `string` | raw XPath expression source between `{` and `}` |
+
+### <a name="val-evalarith"></a>`evalArith`
+
+```sml
+val evalArith : XPath.dynamic_context -> string * Xdm.seq * Xdm.seq -> Xdm.seq
+```
+
+`evalArith ctx (opName, s1, s2)` evaluates XPath 3.1 binary arithmetic on `s1` and `s2`.
+
+Supports `"+"`, `"-"`, `"*"`, `"div"`, `"idiv"`, and `"mod"`, including
+numeric promotion, `xs:untypedAtomic` casting, and date/time/duration
+operations using the implicit timezone from `ctx`.
+
+**Raises** [`XPath.XPathError`](../sig/XPATH.md#exn-xpatherror) (`FOAR0001`, `FOAR0002`, `XPTY0004`, `XPST0003`, `FORG0001`) on arithmetic, type or operator errors.
+
+**Example** `stringValueOfItem (valOf (Xdm.head (evalArith XPath.defaultDynamic ("+", Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, "2"))), Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, "3"))))))) = "5"`
+
+### <a name="val-evalunary"></a>`evalUnary`
+
+```sml
+val evalUnary : string * Xdm.seq -> Xdm.seq
+```
+
+`evalUnary (opName, s)` evaluates XPath 3.1 unary `"+"` or `"-"` on `s`.
+
+**Raises** [`XPath.XPathError`](../sig/XPATH.md#exn-xpatherror) (`XPTY0004`, `XPST0003`, `FORG0001`) on non-numeric or invalid operands.
+
+**Example** `stringValueOfItem (valOf (Xdm.head (evalUnary ("-", Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, "7"))))))) = "-7"`
+
+### <a name="val-combinenodes"></a>`combineNodes`
+
+```sml
+val combineNodes : string * Xdm.seq * Xdm.seq -> Xdm.seq
+```
+
+`combineNodes (opName, s1, s2)` evaluates XPath 3.1 node-set combination
+(`"union"` / `"|"`, `"intersect"`, or `"except"`) in forward document order.
+
+**Raises** [`XPath.XPathError`](../sig/XPATH.md#exn-xpatherror) (`XPTY0004`, `XPST0003`) if operands contain non-nodes or `opName` is unknown.
+
+### <a name="val-parsevaluetemplate"></a>`parseValueTemplate`
+
+```sml
+val parseValueTemplate : string -> template_part list
+```
+
+`parseValueTemplate s` parses an AVT or TVT string into alternating literal and expression parts.
+
+Handles doubled `{{`/`}}` escapes, quoted strings, nested `(: ... :)`
+XPath comments, and nested `{ ... }` braces.
+
+**Raises** [`XPath.XPathError`](../sig/XPATH.md#exn-xpatherror) (`XPST0003`) on unclosed `{`, unmatched `}`, or unterminated string/comment.
+
+**Example** `parseValueTemplate "a{1 + 2}{{b}}" = [TemplateLit "a", TemplateExpr "1 + 2", TemplateLit "{b}"]`
+
+### <a name="val-jsontoxdm"></a>`jsonToXdm`
+
+```sml
+val jsonToXdm : Json.value -> Xdm.seq
+```
+
+`jsonToXdm v` converts a [`Json.value`](../../json/sig/JSON.md#type-value) into its XDM 3.1 sequence representation.
+
+Maps [`Json.Null`](../../json/sig/JSON.md#con-null) to the empty sequence, numbers to `xs:double`, objects to
+maps with `use-first` duplicate handling, and arrays to XDM arrays.
+
+**Example** `Xdm.isEmpty (jsonToXdm Json.Null)`
 
 ---
 

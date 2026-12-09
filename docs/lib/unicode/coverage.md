@@ -6,14 +6,15 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`ASCII`](sig/ASCII.md) | 19 | 19 | 100% | 19 | 19 |
 | [`CODE_POINT`](sig/CODE_POINT.md) | 10 | 10 | 100% | 7 | 7 |
 | [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) | 4 | 4 | 100% | 3 | 3 |
 | [`GRAPHEME`](sig/GRAPHEME.md) | 6 | 6 | 100% | 4 | 4 |
 | [`IDENTIFIER`](sig/IDENTIFIER.md) | 9 | 9 | 100% | 7 | 7 |
 | [`NORMALIZE`](sig/NORMALIZE.md) | 11 | 11 | 100% | 9 | 9 |
 | [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) | 12 | 12 | 100% | 8 | 8 |
-| [`UTF8`](sig/UTF8.md) | 10 | 10 | 100% | 9 | 9 |
-| **all** | 62 | 62 | 100% | 47 | 47 |
+| [`UTF8`](sig/UTF8.md) | 11 | 11 | 100% | 10 | 10 |
+| **all** | 82 | 82 | 100% | 67 | 67 |
 
 ## Members a signature describes
 
@@ -22,7 +23,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 121 members, of which 62 (51%) are described by a signature.
+14 structures have a page, with 141 members, of which 82 (58%) are described by a signature.
 
 | Structure | Members | Described |  |
 | --- | --- | --- | --- |
@@ -36,7 +37,7 @@ is one a program can name and nothing explains: it is a name beyond the signatur
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 62 of them, 1 of them counterexamples, in [`CODE_POINT`](sig/CODE_POINT.md) (14), [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) (4), [`GRAPHEME`](sig/GRAPHEME.md) (6), [`IDENTIFIER`](sig/IDENTIFIER.md) (9), [`NORMALIZE`](sig/NORMALIZE.md) (8), [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) (11), [`UTF8`](sig/UTF8.md) (10).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 66 of them, 1 of them counterexamples, in [`ASCII`](sig/ASCII.md) (3), [`CODE_POINT`](sig/CODE_POINT.md) (14), [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) (4), [`GRAPHEME`](sig/GRAPHEME.md) (6), [`IDENTIFIER`](sig/IDENTIFIER.md) (9), [`NORMALIZE`](sig/NORMALIZE.md) (8), [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) (11), [`UTF8`](sig/UTF8.md) (11).
 
 ## Laws that are run
 

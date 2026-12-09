@@ -44,33 +44,19 @@ struct
     limits = defaultLimits
   }
 
-  (* ---- Color space helpers (IEC 61966-2-1 sRGB <-> linear sRGB) ---- *)
+  (* ---- Color space helpers (via ColorSpace LUTs) ---- *)
 
   fun clamp01 (x : real) : real =
     if x <= 0.0 then 0.0 else if x >= 1.0 then 1.0 else x
 
   fun srgbToLinVal (c : real) : real =
-    let val v = clamp01 c
-    in
-      if v <= 0.04045 then v / 12.92
-      else Math.pow ((v + 0.055) / 1.055, 2.4)
-    end
-
-  fun linToSrgbVal (v : real) : real =
-    let val c = clamp01 v
-    in
-      if c <= 0.0031308 then c * 12.92
-      else 1.055 * Math.pow (c, 1.0 / 2.4) - 0.055
-    end
-
-  val srgbByteLut : real vector =
-    Vector.tabulate (256, fn i => srgbToLinVal (Real.fromInt i / 255.0))
+    ColorSpace.srgbToLinear (clamp01 c)
 
   fun toByte (x : real) : Word8.word =
     Word8.fromInt (Int.max (0, Int.min (255, Real.round (clamp01 x * 255.0))))
 
   fun linToSrgbByte (v : real) : Word8.word =
-    toByte (linToSrgbVal v)
+    Word8.fromInt (ColorSpace.linearToSrgb8Fast v)
 
   fun colorToPremulLin (c : Color.t) : real * real * real * real =
     let
@@ -239,7 +225,7 @@ struct
               end
           end
 
-  (* ---- Analytical Signed-Trapezoid Scanline Rasterizer ---- *)
+  (* ---- Analytical Signed-Trapezoid Scanline Rasterizer (via Geom2dRaster) ---- *)
 
   fun isFiniteMat ({a, b, c, d, e, f} : G.matrix) : bool =
     Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c
@@ -248,55 +234,21 @@ struct
   (* Flatten contours (in global pixel coordinates) into closed edge segments
      with strict recursion bound and finite validation. *)
   fun flattenContoursToEdges (tol : real, m : G.matrix, contours : G.segment list list)
-      : (real * real * real * real) list =
+      : Geom2dRaster.edge list =
     if not (isFiniteMat m) then []
     else
       let
         val safeTol = Real.max (0.005, tol)
-        fun contourEdges (segs : G.segment list) =
-          let
-            fun collectPts ([], acc) = List.rev acc
-              | collectPts (s :: rest, acc) =
-                  if not (K.isFiniteSeg s) then collectPts (rest, acc)
-                  else
-                    let
-                      val s' = G.transformSegment (m, s)
-                    in
-                      if not (K.isFiniteSeg s') then collectPts (rest, acc)
-                      else
-                        let
-                          val pts = G.flattenSegment (safeTol, s')
-                          val ptsToAdd =
-                            case (acc, pts) of
-                              (_ :: _, _ :: tl) => tl
-                            | _ => pts
-                        in
-                          collectPts (rest, List.revAppend (ptsToAdd, acc))
-                        end
-                    end
-            val pts = collectPts (segs, [])
-            fun toPairs ([], acc) = List.rev acc
-              | toPairs ([_], acc) = List.rev acc
-              | toPairs (p0 :: (rest as (p1 :: _)), acc) =
-                  toPairs (rest, (#x p0, #y p0, #x p1, #y p1) :: acc)
-            val base = toPairs (pts, [])
-          in
-            case pts of
-              first :: _ =>
-                let
-                  fun lastOf [x] = x
-                    | lastOf (_ :: xs) = lastOf xs
-                    | lastOf [] = first
-                  val last = lastOf pts
-                in
-                  if G.dist (first, last) > 1.0e~9 then
-                    base @ [(#x last, #y last, #x first, #y first)]
-                  else base
-                end
-            | [] => []
-          end
+        val xContours =
+          List.map (fn segs =>
+            List.mapPartial (fn s =>
+              if K.isFiniteSeg s then
+                let val s' = G.transformSegment (m, s)
+                in if K.isFiniteSeg s' then SOME s' else NONE end
+              else NONE) segs) contours
+        val pairs = G.flattenContours (safeTol, xContours)
       in
-        List.concat (List.map contourEdges contours)
+        List.map (fn (p0, p1) => {x0 = #x p0, y0 = #y p0, x1 = #x p1, y1 = #y p1}) pairs
       end
 
   type coverage_region = {
@@ -308,17 +260,17 @@ struct
   }
 
   (* Rasterize global-pixel-space edges clipped to global viewport [ox, ox+w) x [oy, oy+h)
-     using exact analytical signed-trapezoid coverage. *)
+     using Geom2dRaster analytical signed-trapezoid coverage. *)
   fun rasterizeEdgesRegion (ox : int, oy : int, w : int, h : int,
                             rule : Draw.fill_rule,
-                            edges : (real * real * real * real) list)
+                            edges : Geom2dRaster.edge list)
       : coverage_region option =
     case edges of
       [] => NONE
-    | (ax0, ay0, ax1, ay1) :: rest =>
+    | {x0 = ax0, y0 = ay0, x1 = ax1, y1 = ay1} :: rest =>
         let
           val (eMinX, eMinY, eMaxX, eMaxY) =
-            List.foldl (fn ((x0, y0, x1, y1), (lx, ly, hx, hy)) =>
+            List.foldl (fn ({x0, y0, x1, y1}, (lx, ly, hx, hy)) =>
               (Real.min (lx, Real.min (x0, x1)),
                Real.min (ly, Real.min (y0, y1)),
                Real.max (hx, Real.max (x0, x1)),
@@ -353,211 +305,15 @@ struct
               if rw <= 0 orelse rh <= 0 then NONE
               else
                 let
-                  val nPix = rw * rh
-                  val cover = Array.array (nPix, 0.0)
-                  val area = Array.array (nPix, 0.0)
-                  val leftCover = Array.array (rh, 0.0)
-                  val rx0F = Real.fromInt rx0
-                  val rx1F = Real.fromInt rx1
-                  val ry0F = Real.fromInt ry0
-                  val ry1F = Real.fromInt ry1
-
-                  fun addCell (ly : int, gx : int, cx0 : real, cx1 : real, cdy : real) : unit =
-                    if gx < rx0 then
-                      Array.update (leftCover, ly, Array.sub (leftCover, ly) + cdy)
-                    else if gx >= rx1 then ()
-                    else
-                      let
-                        val lx = gx - rx0
-                        val fx0 = cx0 - Real.fromInt gx
-                        val fx1 = cx1 - Real.fromInt gx
-                        val idx = ly * rw + lx
-                      in
-                        Array.update (cover, idx, Array.sub (cover, idx) + cdy);
-                        Array.update (area, idx, Array.sub (area, idx) + cdy * 0.5 * (fx0 + fx1))
-                      end
-
-                  fun depositRowSeg (gy : int, x0 : real, y0 : real, x1 : real, y1 : real) : unit =
-                    let
-                      val dy = y1 - y0
-                      val ly = gy - ry0
-                    in
-                      if Real.abs dy < 1.0e~12 orelse ly < 0 orelse ly >= rh then ()
-                      else if x0 <= rx0F andalso x1 <= rx0F then
-                        Array.update (leftCover, ly, Array.sub (leftCover, ly) + dy)
-                      else if x0 >= rx1F andalso x1 >= rx1F then ()
-                      else
-                        let
-                          val dx = x1 - x0
-                        in
-                          if Real.abs dx < 1.0e~12 then
-                            let val gx = Real.floor x0
-                            in addCell (ly, gx, x0, x1, dy) end
-                          else
-                            let
-                              val goingRight = x1 > x0
-                              fun yAtX x = y0 + (x - x0) * dy / dx
-                              (* Clip horizontally against [rx0F, rx1F] while crediting leftCover *)
-                              val (sx0, sy0, sx1, sy1) =
-                                if goingRight then
-                                  let
-                                    val (a0, b0) =
-                                      if x0 < rx0F then
-                                        let val ym = yAtX rx0F
-                                            val () = Array.update (leftCover, ly, Array.sub (leftCover, ly) + (ym - y0))
-                                        in (rx0F, ym) end
-                                      else (x0, y0)
-                                    val (a1, b1) =
-                                      if x1 > rx1F then (rx1F, yAtX rx1F) else (x1, y1)
-                                  in (a0, b0, a1, b1) end
-                                else
-                                  let
-                                    val (a0, b0) =
-                                      if x0 > rx1F then (rx1F, yAtX rx1F) else (x0, y0)
-                                    val (a1, b1) =
-                                      if x1 < rx0F then
-                                        let val ym = yAtX rx0F
-                                            val () = Array.update (leftCover, ly, Array.sub (leftCover, ly) + (y1 - ym))
-                                        in (rx0F, ym) end
-                                      else (x1, y1)
-                                  in (a0, b0, a1, b1) end
-                              val sdy = sy1 - sy0
-                            in
-                              if Real.abs sdy < 1.0e~12 then ()
-                              else
-                                let
-                                  val stepX = if goingRight then 1 else ~1
-                                  val firstGx =
-                                    if goingRight then Int.max (rx0, Int.min (rx1 - 1, Real.floor sx0))
-                                    else
-                                      let val fl = Real.floor sx0
-                                          val raw = if Real.== (Real.fromInt fl, sx0) then fl - 1 else fl
-                                      in Int.max (rx0, Int.min (rx1 - 1, raw)) end
-                                  val lastGx =
-                                    if goingRight then
-                                      let val fl = Real.floor sx1
-                                          val raw = if Real.== (Real.fromInt fl, sx1) then fl - 1 else fl
-                                      in Int.max (rx0, Int.min (rx1 - 1, raw)) end
-                                    else Int.max (rx0, Int.min (rx1 - 1, Real.floor sx1))
-
-                                  fun walkCols (gx : int, curX : real, curY : real) =
-                                    if gx = lastGx then
-                                      addCell (ly, gx, curX, sx1, sy1 - curY)
-                                    else
-                                      let
-                                        val nextX = Real.fromInt (if goingRight then gx + 1 else gx)
-                                        val nextY = yAtX nextX
-                                      in
-                                        addCell (ly, gx, curX, nextX, nextY - curY);
-                                        walkCols (gx + stepX, nextX, nextY)
-                                      end
-                                in
-                                  if firstGx = lastGx then addCell (ly, firstGx, sx0, sx1, sdy)
-                                  else walkCols (firstGx, sx0, sy0)
-                                end
-                            end
-                        end
-                    end
-
-                  fun rasterEdge (x0 : real, y0 : real, x1 : real, y1 : real) : unit =
-                    let
-                      val dy = y1 - y0
-                    in
-                      if Real.abs dy < 1.0e~12 then ()
-                      else
-                        let
-                          val minY = Real.min (y0, y1)
-                          val maxY = Real.max (y0, y1)
-                        in
-                          if maxY <= ry0F orelse minY >= ry1F then ()
-                          else
-                            let
-                              val goingDown = y1 > y0
-                              val dx = x1 - x0
-                              fun xAtY y = x0 + (y - y0) * dx / dy
-                              val (cy0, cx0) =
-                                if goingDown then
-                                  if y0 < ry0F then (ry0F, xAtY ry0F) else (y0, x0)
-                                else
-                                  if y0 > ry1F then (ry1F, xAtY ry1F) else (y0, x0)
-                              val (cy1, cx1) =
-                                if goingDown then
-                                  if y1 > ry1F then (ry1F, xAtY ry1F) else (y1, x1)
-                                else
-                                  if y1 < ry0F then (ry0F, xAtY ry0F) else (y1, x1)
-                            in
-                              if Real.abs (cy1 - cy0) < 1.0e~12 then ()
-                              else
-                                let
-                                  val firstGy =
-                                    if goingDown then Int.max (ry0, Int.min (ry1 - 1, Real.floor cy0))
-                                    else
-                                      let val fl = Real.floor cy0
-                                          val raw = if Real.== (Real.fromInt fl, cy0) then fl - 1 else fl
-                                      in Int.max (ry0, Int.min (ry1 - 1, raw)) end
-                                  val lastGy =
-                                    if goingDown then
-                                      let val fl = Real.floor cy1
-                                          val raw = if Real.== (Real.fromInt fl, cy1) then fl - 1 else fl
-                                      in Int.max (ry0, Int.min (ry1 - 1, raw)) end
-                                    else Int.max (ry0, Int.min (ry1 - 1, Real.floor cy1))
-                                  val stepY = if goingDown then 1 else ~1
-
-                                  fun walkRows (gy : int, curX : real, curY : real) =
-                                    if gy = lastGy then
-                                      depositRowSeg (gy, curX, curY, cx1, cy1)
-                                    else
-                                      let
-                                        val nextY = Real.fromInt (if goingDown then gy + 1 else gy)
-                                        val nextX = xAtY nextY
-                                      in
-                                        depositRowSeg (gy, curX, curY, nextX, nextY);
-                                        walkRows (gy + stepY, nextX, nextY)
-                                      end
-                                in
-                                  if firstGy = lastGy then depositRowSeg (firstGy, cx0, cy0, cx1, cy1)
-                                  else walkRows (firstGy, cx0, cy0)
-                                end
-                            end
-                        end
-                    end
-
-                  val () = List.app rasterEdge edges
-                  val out = Array.array (nPix, 0.0)
-                  val isEvenOdd = case rule of Draw.EvenOdd => true | Draw.NonZero => false
-
-                  fun windingToCov (wVal : real) : real =
-                    if isEvenOdd then
-                      let
-                        val a = Real.abs wVal
-                        val m = a - 2.0 * Real.fromInt (Real.floor (a * 0.5))
-                      in
-                        if m <= 1.0 then m else 2.0 - m
-                      end
-                    else
-                      clamp01 (Real.abs wVal)
-
-                  fun sweepRow ly =
-                    if ly >= rh then ()
-                    else
-                      let
-                        val rowOff = ly * rw
-                        fun sweepCol (lx, pref) =
-                          if lx >= rw then ()
-                          else
-                            let
-                              val idx = rowOff + lx
-                              val pref' = pref + Array.sub (cover, idx)
-                              val c = windingToCov (pref' - Array.sub (area, idx))
-                            in
-                              Array.update (out, idx, c);
-                              sweepCol (lx + 1, pref')
-                            end
-                      in
-                        sweepCol (0, Array.sub (leftCover, ly));
-                        sweepRow (ly + 1)
-                      end
-                  val () = sweepRow 0
+                  val fillRule =
+                    case rule of
+                      Draw.NonZero => Geom2dRaster.NonZero
+                    | Draw.EvenOdd => Geom2dRaster.EvenOdd
+                  val out = Geom2dRaster.rasterizeEdges {
+                    region = {x0 = rx0, y0 = ry0, width = rw, height = rh},
+                    fillRule = fillRule,
+                    edges = edges
+                  }
                 in
                   SOME {rx0 = rx0, ry0 = ry0, rw = rw, rh = rh, cov = out}
                 end
@@ -608,14 +364,14 @@ struct
                       in
                         case aMode of
                           Image.Opaque =>
-                            (Vector.sub (srgbByteLut, Word8.toInt rb),
-                             Vector.sub (srgbByteLut, Word8.toInt gb),
-                             Vector.sub (srgbByteLut, Word8.toInt bb),
+                            (ColorSpace.srgb8ToLinear (Word8.toInt rb),
+                             ColorSpace.srgb8ToLinear (Word8.toInt gb),
+                             ColorSpace.srgb8ToLinear (Word8.toInt bb),
                              1.0)
                         | Image.Unassociated =>
-                            (Vector.sub (srgbByteLut, Word8.toInt rb) * av,
-                             Vector.sub (srgbByteLut, Word8.toInt gb) * av,
-                             Vector.sub (srgbByteLut, Word8.toInt bb) * av,
+                            (ColorSpace.srgb8ToLinear (Word8.toInt rb) * av,
+                             ColorSpace.srgb8ToLinear (Word8.toInt gb) * av,
+                             ColorSpace.srgb8ToLinear (Word8.toInt bb) * av,
                              av)
                         | Image.Premultiplied =>
                             if av <= 1.0e~9 then (0.0, 0.0, 0.0, 0.0)
@@ -698,11 +454,8 @@ struct
       val pairs =
         List.mapPartial (fn {offset, color} =>
           if Real.isFinite offset then SOME (clamp01 offset, color) else NONE) stops
-      fun insert (x as (ox, _), []) = [x]
-        | insert (x as (ox, _), (y as (oy, _)) :: ys) =
-            if ox <= oy then x :: y :: ys else y :: insert (x, ys)
     in
-      List.foldl insert [] pairs
+      ListSort.sort (fn ((ox, _), (oy, _)) => Real.compare (ox, oy)) pairs
     end
 
   fun hasSharpStop (pairs : (real * Color.t) list) : bool =

@@ -305,18 +305,6 @@ struct
 
   (* ---- Lanczos complex Gamma (g = 7, N = 9) ---- *)
 
-  val lanczosP : real vector = Vector.fromList [
-    0.99999999999980993,
-    676.5203681218851,
-    ~1259.1392167224028,
-    771.32342877765313,
-    ~176.61502916214059,
-    12.507343278686905,
-    ~0.13857109526572012,
-    9.9843695780195716e~6,
-    1.5056327351493116e~7
-  ]
-
   fun lgammaRight (z : t) : t =
     let
       val w = sub (z, one)
@@ -324,13 +312,13 @@ struct
         if k >= 9 then acc
         else
           let
-            val pk = Vector.sub (lanczosP, k)
+            val pk = Vector.sub (MathInternal.lanczosP, k)
             val denom = add (w, fromReal (Real.fromInt k))
             val term = cdiv (fromReal pk, denom)
           in
             sumLoop (k + 1, add (acc, term))
           end
-      val x = sumLoop (1, fromReal (Vector.sub (lanczosP, 0)))
+      val x = sumLoop (1, fromReal (Vector.sub (MathInternal.lanczosP, 0)))
       val tVal = add (w, fromReal 7.5)
       val wHalf = add (w, fromReal 0.5)
     in

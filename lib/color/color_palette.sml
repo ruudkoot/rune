@@ -102,18 +102,12 @@ struct
             end
     end
 
-  (* Stable insertion sort by stop position ascending. *)
+  (* Stable sort by stop position ascending (NaN-safe). *)
   fun sortStops stops =
-    let
-      fun insert (x as (tx : real, _), []) = [x]
-        | insert (x as (tx, _), y :: ys) =
-            let val (ty, _) = y
-            in if tx < ty then x :: y :: ys else y :: insert (x, ys) end
-      fun go ([], acc) = acc
-        | go (x :: xs, acc) = go (xs, insert (x, acc))
-    in
-      go (stops, [])
-    end
+    ListSort.sort
+      (fn ((tx : real, _), (ty : real, _)) =>
+         if tx < ty then LESS else if tx > ty then GREATER else EQUAL)
+      stops
 
   fun ramp space stops t =
     case sortStops stops of

@@ -303,102 +303,19 @@ struct
       | NONE => #termination spec
     end
 
-  (* ---- Deterministic Sorting & Balanced AVL String Set ---- *)
+  (* ---- Deterministic Sorting & Balanced String Set ---- *)
 
   fun sortAndDedup (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs', []) = xs'
-        | merge (x :: xt, y :: yt) =
-            (case cmp (x, y) of
-               LESS => x :: merge (xt, y :: yt)
-             | GREATER => y :: merge (x :: xt, yt)
-             | EQUAL => x :: merge (xt, yt))
-      fun split [] = ([], [])
-        | split [x] = ([x], [])
-        | split (x :: y :: rest) =
-            let val (l, r) = split rest
-            in (x :: l, y :: r) end
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ys =
-            let val (l, r) = split ys
-            in merge (msort l, msort r) end
-    in
-      msort xs
-    end
-
-  datatype sset =
-      SEmpty
-    | SNode of int * string * sset * sset
-
-  fun ssetHeight SEmpty = 0
-    | ssetHeight (SNode (h, _, _, _)) = h
-
-  fun ssetMk (k, l, r) =
-    SNode (1 + Int.max (ssetHeight l, ssetHeight r), k, l, r)
-
-  fun ssetRotRight (SNode (_, k, SNode (_, lk, ll, lr), r)) =
-        ssetMk (lk, ll, ssetMk (k, lr, r))
-    | ssetRotRight tr = tr
-
-  fun ssetRotLeft (SNode (_, k, l, SNode (_, rk, rl, rr))) =
-        ssetMk (rk, ssetMk (k, l, rl), rr)
-    | ssetRotLeft tr = tr
-
-  fun ssetBalance (k, l, r) =
-    let
-      val hl = ssetHeight l
-      val hr = ssetHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           SNode (_, _, ll, lr) =>
-             if ssetHeight lr > ssetHeight ll then
-               ssetRotRight (ssetMk (k, ssetRotLeft l, r))
-             else
-               ssetRotRight (ssetMk (k, l, r))
-         | SEmpty => ssetMk (k, l, r))
-      else if hr > hl + 1 then
-        (case r of
-           SNode (_, _, rl, rr) =>
-             if ssetHeight rl > ssetHeight rr then
-               ssetRotLeft (ssetMk (k, l, ssetRotRight r))
-             else
-               ssetRotLeft (ssetMk (k, l, r))
-         | SEmpty => ssetMk (k, l, r))
-      else
-        ssetMk (k, l, r)
-    end
-
-  fun ssetMember (SEmpty, _) = false
-    | ssetMember (SNode (_, nk, l, r), k) =
-        (case String.compare (k, nk) of
-           LESS => ssetMember (l, k)
-         | GREATER => ssetMember (r, k)
-         | EQUAL => true)
-
-  fun ssetInsert (SEmpty, k) = SNode (1, k, SEmpty, SEmpty)
-    | ssetInsert (SNode (_, nk, l, r), k) =
-        (case String.compare (k, nk) of
-           LESS => ssetBalance (nk, ssetInsert (l, k), r)
-         | GREATER => ssetBalance (nk, l, ssetInsert (r, k))
-         | EQUAL => ssetMk (k, l, r))
+    ListSort.sortUnique cmp xs
 
   fun countDistinctStrings (v : string vector) : int =
     let
       val len = Vector.length v
-      fun go (i, seen, acc) =
-        if i >= len then acc
-        else
-          let
-            val s = Vector.sub (v, i)
-          in
-            if ssetMember (seen, s) then go (i + 1, seen, acc)
-            else go (i + 1, ssetInsert (seen, s), acc + 1)
-          end
+      fun go (i, seen) =
+        if i >= len then StringSet.numItems seen
+        else go (i + 1, StringSet.add (seen, Vector.sub (v, i)))
     in
-      go (0, SEmpty, 0)
+      go (0, StringSet.empty)
     end
 
   (* ---- Structural Validation Helpers ---- *)
@@ -2042,7 +1959,7 @@ struct
             val tid = #id tr
             val () = checkNonEmpty ("validatePortfolio", "trade.id", tid)
             val () =
-              if ssetMember (seen, tid) then
+              if StringSet.member (seen, tid) then
                 fail ("validatePortfolio", "duplicate trade id: " ^ tid)
               else ()
             val () = checkNonEmpty ("validatePortfolio", "trade.ourParty", #ourParty tr)
@@ -2066,10 +1983,10 @@ struct
               | SOME cid => checkNonEmpty ("validatePortfolio", "trade.csaId", cid)
             val () = validateInstrument ("validatePortfolio (" ^ tid ^ ")", #instrument tr)
           in
-            go (i + 1, ssetInsert (seen, tid))
+            go (i + 1, StringSet.add (seen, tid))
           end
     in
-      go (0, SEmpty)
+      go (0, StringSet.empty)
     end
 
   fun toLegalRefs (pf : portfolio) : Legal.trade_ref list =

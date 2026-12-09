@@ -5,7 +5,7 @@ boolean functions with hash-consed unique tables, ITE memoization, cardinality
 constraints, quantification, unit implication, exact model counting, weighted
 maximization, and Rudell dynamic variable sifting.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [i](index/i.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [r](index/r.md) [s](index/s.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [z](index/z.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [r](index/r.md) [s](index/s.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [z](index/z.md)
 
 ## Binary decision diagrams
 

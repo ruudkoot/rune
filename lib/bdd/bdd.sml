@@ -12,40 +12,13 @@
 structure Bdd :> BDD =
 struct
   type var = int
-  type node = int
+  type node = int * int
 
-  (* ---- Deterministic bottom-up merge sort ---- *)
+  exception NodeLimit
 
-  fun merge cmp ([], ys) = ys
-    | merge cmp (xs, []) = xs
-    | merge cmp (x :: xs, y :: ys) =
-        (case cmp (x, y) of
-           GREATER => y :: merge cmp (x :: xs, ys)
-         | _ => x :: merge cmp (xs, y :: ys))
+  val nextMgrId : int ref = ref 1
 
-  fun mergeSort cmp xs =
-    let
-      fun init [] = []
-        | init (x :: rest) = [x] :: init rest
-      fun pass [] = []
-        | pass [a] = [a]
-        | pass (a :: b :: rest) = merge cmp (a, b) :: pass rest
-      fun loop [] = []
-        | loop [a] = a
-        | loop runs = loop (pass runs)
-    in
-      loop (init xs)
-    end
-
-  fun sortUniqueInts xs =
-    let
-      fun dedup [] = []
-        | dedup [x] = [x]
-        | dedup (x :: (rest as y :: _)) =
-            if x = y then dedup rest else x :: dedup rest
-    in
-      dedup (mergeSort Int.compare xs)
-    end
+  fun sortUniqueInts xs = ListSort.sortUnique Int.compare xs
 
   fun sortedDiff ([], _) = []
     | sortedDiff (xs, []) = xs
@@ -62,14 +35,6 @@ struct
     List.app checkVar vs
 
   (* ---- Word hashing (31-bit safe constants, no Overflow) ---- *)
-
-  fun mix1 (a : int) : word =
-    let
-      val x = Word.fromInt a
-      val h = Word.* (x, 0w1640531527)
-    in
-      Word.xorb (h, Word.>> (h, 0w16))
-    end
 
   fun mix2 (a : int, b : int) : word =
     let
@@ -94,178 +59,10 @@ struct
   fun bucketIdx (cap : int, h : word) : int =
     Word.toInt (Word.andb (h, Word.fromInt (cap - 1)))
 
-  (* ---- Local open-addressed int-keyed hash table (keys >= 0) ---- *)
-
-  type 'a int_tbl = {
-    keys : int array ref,
-    vals : 'a array ref,
-    used : int ref,
-    emptyVal : 'a
-  }
-
-  fun intTblCreate (emptyVal : 'a) : 'a int_tbl =
-    {keys = ref (Array.array (16, ~1)),
-     vals = ref (Array.array (16, emptyVal)),
-     used = ref 0,
-     emptyVal = emptyVal}
-
-  fun intTblFind ({keys, vals, ...} : 'a int_tbl, k : int) : 'a option =
-    let
-      val ks = !keys
-      val cap = Array.length ks
-      val mask = Word.fromInt (cap - 1)
-      fun probe idx =
-        let val ck = Array.sub (ks, idx)
-        in
-          if ck = k then SOME (Array.sub (!vals, idx))
-          else if ck = ~1 then NONE
-          else probe (Word.toInt (Word.andb (Word.fromInt (idx + 1), mask)))
-        end
-    in
-      probe (bucketIdx (cap, mix1 k))
-    end
-
-  fun intTblGrow ({keys, vals, used, emptyVal} : 'a int_tbl) : unit =
-    let
-      val oldKs = !keys
-      val oldVs = !vals
-      val oldCap = Array.length oldKs
-      val newCap = oldCap * 2
-      val newKs = Array.array (newCap, ~1)
-      val newVs = Array.array (newCap, emptyVal)
-      val mask = Word.fromInt (newCap - 1)
-      fun insertNew (k, v) =
-        let
-          fun probe idx =
-            if Array.sub (newKs, idx) = ~1 then
-              (Array.update (newKs, idx, k);
-               Array.update (newVs, idx, v))
-            else probe (Word.toInt (Word.andb (Word.fromInt (idx + 1), mask)))
-        in
-          probe (bucketIdx (newCap, mix1 k))
-        end
-      fun loop i =
-        if i = oldCap then ()
-        else
-          let val k = Array.sub (oldKs, i)
-          in
-            if k <> ~1 then insertNew (k, Array.sub (oldVs, i)) else ();
-            loop (i + 1)
-          end
-    in
-      loop 0;
-      keys := newKs;
-      vals := newVs;
-      ignore used
-    end
-
-  fun intTblInsert (tbl as {keys, vals, used, ...} : 'a int_tbl, k : int, v : 'a) : unit =
-    let
-      val cap = Array.length (!keys)
-      val () = if (!used + 1) * 2 > cap then intTblGrow tbl else ()
-      val ks = !keys
-      val vs = !vals
-      val cap = Array.length ks
-      val mask = Word.fromInt (cap - 1)
-      fun probe idx =
-        let val ck = Array.sub (ks, idx)
-        in
-          if ck = ~1 then
-            (Array.update (ks, idx, k);
-             Array.update (vs, idx, v);
-             used := !used + 1)
-          else if ck = k then
-            Array.update (vs, idx, v)
-          else probe (Word.toInt (Word.andb (Word.fromInt (idx + 1), mask)))
-        end
-    in
-      probe (bucketIdx (cap, mix1 k))
-    end
-
-  (* ---- External var -> internal varIdx hash table ---- *)
-
-  type ext_map = {
-    keys : int array ref,
-    vals : int array ref,
-    used : int ref
-  }
-
-  fun extMapCreate () : ext_map =
-    {keys = ref (Array.array (16, ~1)),
-     vals = ref (Array.array (16, ~1)),
-     used = ref 0}
-
-  fun extLookup ({keys, vals, ...} : ext_map, extV : int) : int =
-    let
-      val ks = !keys
-      val cap = Array.length ks
-      val mask = Word.fromInt (cap - 1)
-      fun probe idx =
-        let val ck = Array.sub (ks, idx)
-        in
-          if ck = extV then Array.sub (!vals, idx)
-          else if ck = ~1 then ~1
-          else probe (Word.toInt (Word.andb (Word.fromInt (idx + 1), mask)))
-        end
-    in
-      probe (bucketIdx (cap, mix1 extV))
-    end
-
-  fun extGrow ({keys, vals, ...} : ext_map) : unit =
-    let
-      val oldKs = !keys
-      val oldVs = !vals
-      val oldCap = Array.length oldKs
-      val newCap = oldCap * 2
-      val newKs = Array.array (newCap, ~1)
-      val newVs = Array.array (newCap, ~1)
-      val mask = Word.fromInt (newCap - 1)
-      fun insertNew (k, v) =
-        let
-          fun probe idx =
-            if Array.sub (newKs, idx) = ~1 then
-              (Array.update (newKs, idx, k);
-               Array.update (newVs, idx, v))
-            else probe (Word.toInt (Word.andb (Word.fromInt (idx + 1), mask)))
-        in
-          probe (bucketIdx (newCap, mix1 k))
-        end
-      fun loop i =
-        if i = oldCap then ()
-        else
-          let val k = Array.sub (oldKs, i)
-          in
-            if k <> ~1 then insertNew (k, Array.sub (oldVs, i)) else ();
-            loop (i + 1)
-          end
-    in
-      loop 0;
-      keys := newKs;
-      vals := newVs
-    end
-
-  fun extInsert (m as {keys, vals, used} : ext_map, extV : int, vi : int) : unit =
-    let
-      val cap = Array.length (!keys)
-      val () = if (!used + 1) * 2 > cap then extGrow m else ()
-      val ks = !keys
-      val vs = !vals
-      val cap = Array.length ks
-      val mask = Word.fromInt (cap - 1)
-      fun probe idx =
-        let val ck = Array.sub (ks, idx)
-        in
-          if ck = ~1 then
-            (Array.update (ks, idx, extV);
-             Array.update (vs, idx, vi);
-             used := !used + 1)
-          else if ck = extV then
-            Array.update (vs, idx, vi)
-          else probe (Word.toInt (Word.andb (Word.fromInt (idx + 1), mask)))
-        end
-    in
-      probe (bucketIdx (cap, mix1 extV))
-    end
+  fun extLookup (m : int IntTable.table, extV : int) : int =
+    case IntTable.find (m, extV) of
+      SOME vi => vi
+    | NONE => ~1
 
   (* ---- 4-way associative ITE cache ---- *)
 
@@ -423,6 +220,7 @@ struct
   (* ---- Manager ---- *)
 
   type manager = {
+    mgrId : int,
     nodeVar : int array ref,
     nodeLow : int array ref,
     nodeHigh : int array ref,
@@ -430,18 +228,20 @@ struct
     nodeNeg : int array ref,
     nodeExported : bool array ref,
     nextId : int ref,
+    liveNodes : int ref,
+    maxNodes : int option,
     freeIds : int list ref,
     numVars : int ref,
     varToLevel : int array ref,
     levelToVar : int array ref,
     varIdxToExt : int array ref,
     varTables : var_table array ref,
-    extMap : ext_map,
+    extMap : int IntTable.table,
     reordered : bool ref,
     iteCache : ite_cache
   }
 
-  fun create () : manager =
+  fun createInternal (limitOpt : int option) : manager =
     let
       val initNodes = 32
       val initVars = 8
@@ -452,25 +252,47 @@ struct
       val () = Array.update (nHigh, 1, 1)
       val () = Array.update (nNeg, 0, 1)
       val () = Array.update (nNeg, 1, 0)
+      val mid = !nextMgrId
+      val () = nextMgrId := mid + 1
       val dummyVt = vtCreate ()
     in
-      {nodeVar = ref (Array.array (initNodes, ~1)),
+      {mgrId = mid,
+       nodeVar = ref (Array.array (initNodes, ~1)),
        nodeLow = ref nLow,
        nodeHigh = ref nHigh,
        nodeNext = ref (Array.array (initNodes, ~1)),
        nodeNeg = ref nNeg,
        nodeExported = ref (Array.array (initNodes, false)),
        nextId = ref 2,
+       liveNodes = ref 2,
+       maxNodes = limitOpt,
        freeIds = ref [],
        numVars = ref 0,
        varToLevel = ref (Array.array (initVars, 0)),
        levelToVar = ref (Array.array (initVars, 0)),
        varIdxToExt = ref (Array.array (initVars, 0)),
        varTables = ref (Array.array (initVars, dummyVt)),
-       extMap = extMapCreate (),
+       extMap = IntTable.create 16,
        reordered = ref false,
        iteCache = iteCacheCreate ()}
     end
+
+  fun create () : manager = createInternal NONE
+
+  fun createWithLimit ({maxNodes} : {maxNodes : int}) : manager =
+    if maxNodes < 2 then raise Domain
+    else createInternal (SOME maxNodes)
+
+  fun nodeCount (mgr : manager) : int = !(#liveNodes mgr)
+
+  fun isValid (mgr : manager, (mid, id) : node) : bool =
+    mid = #mgrId mgr
+    andalso (id = 0 orelse id = 1
+             orelse (id >= 2 andalso id < !(#nextId mgr)
+                     andalso Array.sub (!(#nodeVar mgr), id) <> ~1))
+
+  fun unwrapNode (mgr : manager, n as (_, id) : node) : int =
+    if isValid (mgr, n) then id else raise Domain
 
   fun growIntArray (arrRef : int array ref, default : int) : unit =
     let
@@ -511,9 +333,9 @@ struct
       #varTables mgr := newVt
     end
 
-  fun exportNode (mgr : manager, id : node) : node =
+  fun exportNode (mgr : manager, id : int) : node =
     (if id >= 2 then Array.update (!(#nodeExported mgr), id, true) else ();
-     id)
+     (#mgrId mgr, id))
 
   (* ---- Unique table operations ---- *)
 
@@ -631,6 +453,11 @@ struct
 
   fun allocNode (mgr : manager, vi : int, lo : int, hi : int) : int =
     let
+      val curLive = !(#liveNodes mgr)
+      val () =
+        case #maxNodes mgr of
+          SOME lim => if curLive >= lim then raise NodeLimit else ()
+        | NONE => ()
       val id =
         case !(#freeIds mgr) of
           x :: rest => (#freeIds mgr := rest; x)
@@ -643,6 +470,7 @@ struct
               nid
             end
     in
+      #liveNodes mgr := curLive + 1;
       Array.update (!(#nodeVar mgr), id, vi);
       Array.update (!(#nodeLow mgr), id, lo);
       Array.update (!(#nodeHigh mgr), id, hi);
@@ -652,7 +480,7 @@ struct
       id
     end
 
-  fun mk (mgr : manager, vi : int, lo : int, hi : int) : node =
+  fun mk (mgr : manager, vi : int, lo : int, hi : int) : int =
     if lo = hi then lo
     else
       let
@@ -684,7 +512,7 @@ struct
           val v2e = !(#varIdxToExt mgr)
           val () = Array.update (v2e, vi, extV)
           val () = Array.update (!(#varTables mgr), vi, vtCreate ())
-          val () = extInsert (#extMap mgr, extV, vi)
+          val () = IntTable.insert (#extMap mgr, extV, vi)
         in
           if !(#reordered mgr) orelse vi = 0
              orelse Array.sub (v2e, Array.sub (l2v, vi - 1)) < extV then
@@ -716,20 +544,41 @@ struct
 
   (* ---- Basic constructors and identity ---- *)
 
-  fun zero (_ : manager) : node = 0
-  fun one (_ : manager) : node = 1
+  fun zero (mgr : manager) : node = (#mgrId mgr, 0)
+  fun one (mgr : manager) : node = (#mgrId mgr, 1)
 
   fun var (mgr : manager, extV : var) : node =
     let val vi = ensureVar (mgr, extV)
     in exportNode (mgr, mk (mgr, vi, 0, 1)) end
 
   fun same (a : node, b : node) : bool = a = b
-  fun isZero (_ : manager, f : node) : bool = f = 0
-  fun isOne (_ : manager, f : node) : bool = f = 1
+  fun compare ((m1, i1) : node, (m2, i2) : node) : order =
+    case Int.compare (m1, m2) of
+      EQUAL => Int.compare (i1, i2)
+    | ord => ord
+  fun hash ((m, i) : node) : Word32.word = Hash.combine (Hash.int m, Hash.int i)
+  fun isZero (mgr : manager, f : node) : bool = unwrapNode (mgr, f) = 0
+  fun isOne (mgr : manager, f : node) : bool = unwrapNode (mgr, f) = 1
+
+  fun inspect (mgr : manager, f : node) : (var * node * node) option =
+    let
+      val id = unwrapNode (mgr, f)
+    in
+      if id <= 1 then NONE
+      else
+        let
+          val vi = Array.sub (!(#nodeVar mgr), id)
+          val extV = Array.sub (!(#varIdxToExt mgr), vi)
+          val lo = exportNode (mgr, Array.sub (!(#nodeLow mgr), id))
+          val hi = exportNode (mgr, Array.sub (!(#nodeHigh mgr), id))
+        in
+          SOME (extV, lo, hi)
+        end
+    end
 
   (* ---- Internal negation and ITE ---- *)
 
-  fun negRec (mgr : manager, f : node) : node =
+  fun negRec (mgr : manager, f : int) : int =
     if f = 0 then 1
     else if f = 1 then 0
     else
@@ -749,7 +598,7 @@ struct
           end
       end
 
-  fun iteRec (mgr : manager, f : node, g : node, h : node) : node =
+  fun iteRec (mgr : manager, f : int, g : int, h : int) : int =
     if f = 1 then g
     else if f = 0 then h
     else if g = h then g
@@ -818,34 +667,50 @@ struct
           end
       end
 
-  fun neg (mgr : manager, f : node) : node = exportNode (mgr, negRec (mgr, f))
-  fun ite (mgr : manager, f : node, g : node, h : node) : node = exportNode (mgr, iteRec (mgr, f, g, h))
-  fun conj (mgr : manager, f : node, g : node) : node = exportNode (mgr, iteRec (mgr, f, g, 0))
-  fun disj (mgr : manager, f : node, g : node) : node = exportNode (mgr, iteRec (mgr, f, 1, g))
-  fun imp (mgr : manager, f : node, g : node) : node = exportNode (mgr, iteRec (mgr, f, g, 1))
+  fun neg (mgr : manager, f : node) : node =
+    exportNode (mgr, negRec (mgr, unwrapNode (mgr, f)))
+  fun ite (mgr : manager, f : node, g : node, h : node) : node =
+    exportNode (mgr, iteRec (mgr, unwrapNode (mgr, f), unwrapNode (mgr, g), unwrapNode (mgr, h)))
+  fun conj (mgr : manager, f : node, g : node) : node =
+    exportNode (mgr, iteRec (mgr, unwrapNode (mgr, f), unwrapNode (mgr, g), 0))
+  fun disj (mgr : manager, f : node, g : node) : node =
+    exportNode (mgr, iteRec (mgr, unwrapNode (mgr, f), 1, unwrapNode (mgr, g)))
+  fun imp (mgr : manager, f : node, g : node) : node =
+    exportNode (mgr, iteRec (mgr, unwrapNode (mgr, f), unwrapNode (mgr, g), 1))
 
-  fun xor (mgr : manager, f : node, g : node) : node =
-    exportNode (mgr,
-      if f = g then 0
-      else if f = 0 then g
-      else if f = 1 then negRec (mgr, g)
-      else if g = 0 then f
-      else if g = 1 then negRec (mgr, f)
-      else iteRec (mgr, f, negRec (mgr, g), g))
+  fun xor (mgr : manager, f0 : node, g0 : node) : node =
+    let
+      val f = unwrapNode (mgr, f0)
+      val g = unwrapNode (mgr, g0)
+    in
+      exportNode (mgr,
+        if f = g then 0
+        else if f = 0 then g
+        else if f = 1 then negRec (mgr, g)
+        else if g = 0 then f
+        else if g = 1 then negRec (mgr, f)
+        else iteRec (mgr, f, negRec (mgr, g), g))
+    end
 
-  fun iff (mgr : manager, f : node, g : node) : node =
-    exportNode (mgr,
-      if f = g then 1
-      else if f = 0 then negRec (mgr, g)
-      else if f = 1 then g
-      else if g = 0 then negRec (mgr, f)
-      else if g = 1 then f
-      else iteRec (mgr, f, g, negRec (mgr, g)))
+  fun iff (mgr : manager, f0 : node, g0 : node) : node =
+    let
+      val f = unwrapNode (mgr, f0)
+      val g = unwrapNode (mgr, g0)
+    in
+      exportNode (mgr,
+        if f = g then 1
+        else if f = 0 then negRec (mgr, g)
+        else if f = 1 then g
+        else if g = 0 then negRec (mgr, f)
+        else if g = 1 then f
+        else iteRec (mgr, f, g, negRec (mgr, g)))
+    end
 
   (* ---- Cardinality constraint via bottom-up DP ---- *)
 
-  fun card (mgr : manager, ranges : (int * int) list, nodes : node list) : node =
+  fun card (mgr : manager, ranges : (int * int) list, nodes0 : node list) : node =
     let
+      val nodes = List.map (fn u => unwrapNode (mgr, u)) nodes0
       fun strip ([], ones, acc) = (ones, acc)
         | strip (u :: rest, ones, acc) =
             if u = 0 then strip (rest, ones, acc)
@@ -863,8 +728,8 @@ struct
           in checkAll (i + 1, allT andalso a, allF andalso not a) end
       val (allT, allF) = checkAll (0, true, true)
     in
-      if allT then 1
-      else if allF then 0
+      if allT then one mgr
+      else if allF then zero mgr
       else
         let
           val nVar = !(#nodeVar mgr)
@@ -878,7 +743,7 @@ struct
                 EQUAL => Int.compare (a, b)
               | ord => ord
             end
-          val sorted = Vector.fromList (mergeSort cmpNode nonConst)
+          val sorted = Vector.fromList (ListSort.sort cmpNode nonConst)
           val dp = Array.tabulate (m + 1, fn s => if Array.sub (allowed, s) then 1 else 0)
           fun outer i =
             if i < 0 then ()
@@ -905,16 +770,17 @@ struct
 
   (* ---- Restriction and quantification ---- *)
 
-  fun restrict (mgr : manager, f : node, extV : var, b : bool) : node =
+  fun restrict (mgr : manager, f0 : node, extV : var, b : bool) : node =
     let
+      val f = unwrapNode (mgr, f0)
       val () = checkVar extV
       val vi = extLookup (#extMap mgr, extV)
     in
-      if vi < 0 orelse f <= 1 then f
+      if vi < 0 orelse f <= 1 then f0
       else
         let
           val targetLvl = Array.sub (!(#varToLevel mgr), vi)
-          val memo = intTblCreate ~1
+          val memo : int IntTable.table = IntTable.create 16
           fun go u =
             if u <= 1 then u
             else
@@ -926,7 +792,7 @@ struct
                 else if uv = vi then
                   if b then Array.sub (!(#nodeHigh mgr), u) else Array.sub (!(#nodeLow mgr), u)
                 else
-                  case intTblFind (memo, u) of
+                  case IntTable.find (memo, u) of
                     SOME r => r
                   | NONE =>
                       let
@@ -934,7 +800,7 @@ struct
                         val hi = go (Array.sub (!(#nodeHigh mgr), u))
                         val r = mk (mgr, uv, lo, hi)
                       in
-                        intTblInsert (memo, u, r);
+                        IntTable.insert (memo, u, r);
                         r
                       end
               end
@@ -943,7 +809,7 @@ struct
         end
     end
 
-  fun quantifyRec (mgr : manager, isExists : bool, vars : var list, f : node) : node =
+  fun quantifyRec (mgr : manager, isExists : bool, vars : var list, f : int) : int =
     let
       val () = checkVars vars
     in
@@ -973,7 +839,7 @@ struct
           if stopLvl < 0 then f
           else
             let
-              val memo = intTblCreate ~1
+              val memo : int IntTable.table = IntTable.create 16
               fun go u =
                 if u <= 1 then u
                 else
@@ -983,7 +849,7 @@ struct
                   in
                     if ul > stopLvl then u
                     else
-                      case intTblFind (memo, u) of
+                      case IntTable.find (memo, u) of
                         SOME r => r
                       | NONE =>
                           let
@@ -1006,7 +872,7 @@ struct
                                   mk (mgr, uv, lo, hi)
                                 end
                           in
-                            intTblInsert (memo, u, r);
+                            IntTable.insert (memo, u, r);
                             r
                           end
                   end
@@ -1017,33 +883,31 @@ struct
     end
 
   fun exists (mgr : manager, vars : var list, f : node) : node =
-    exportNode (mgr, quantifyRec (mgr, true, vars, f))
+    exportNode (mgr, quantifyRec (mgr, true, vars, unwrapNode (mgr, f)))
 
   fun forall (mgr : manager, vars : var list, f : node) : node =
-    exportNode (mgr, quantifyRec (mgr, false, vars, f))
+    exportNode (mgr, quantifyRec (mgr, false, vars, unwrapNode (mgr, f)))
 
   (* ---- Support and linear-time implied units ---- *)
 
-  fun support (mgr : manager, f : node) : var list =
+  fun supportInternal (mgr : manager, f : int) : var list =
     if f <= 1 then []
     else
       let
         val nVars = !(#numVars mgr)
         val seenVar = Array.array (nVars, false)
-        val visited = intTblCreate false
+        val visited : unit IntTable.table = IntTable.create 16
         val nVar = !(#nodeVar mgr)
         val nLow = !(#nodeLow mgr)
         val nHigh = !(#nodeHigh mgr)
         fun dfs u =
           if u <= 1 then ()
+          else if IntTable.member (visited, u) then ()
           else
-            case intTblFind (visited, u) of
-              SOME _ => ()
-            | NONE =>
-                (intTblInsert (visited, u, true);
-                 Array.update (seenVar, Array.sub (nVar, u), true);
-                 dfs (Array.sub (nLow, u));
-                 dfs (Array.sub (nHigh, u)))
+            (IntTable.insert (visited, u, ());
+             Array.update (seenVar, Array.sub (nVar, u), true);
+             dfs (Array.sub (nLow, u));
+             dfs (Array.sub (nHigh, u)))
         val () = dfs f
         val v2e = !(#varIdxToExt mgr)
         fun collect (i, acc) =
@@ -1051,11 +915,17 @@ struct
           else if Array.sub (seenVar, i) then collect (i + 1, Array.sub (v2e, i) :: acc)
           else collect (i + 1, acc)
       in
-        mergeSort Int.compare (collect (0, []))
+        ListSort.sort Int.compare (collect (0, []))
       end
 
-  fun impliedUnits (mgr : manager, f : node) : (var * bool) list =
-    if f <= 1 then []
+  fun support (mgr : manager, f : node) : var list =
+    supportInternal (mgr, unwrapNode (mgr, f))
+
+  fun impliedUnits (mgr : manager, f0 : node) : (var * bool) list =
+    let
+      val f = unwrapNode (mgr, f0)
+    in
+      if f <= 1 then []
     else
       let
         val nVars = !(#numVars mgr)
@@ -1069,7 +939,7 @@ struct
         val skipDiff = Array.array (nVars + 1, 0)
         val hasLow = Array.array (nVars, false)
         val hasHigh = Array.array (nVars, false)
-        val visited = intTblCreate false
+        val visited : unit IntTable.table = IntTable.create 16
         fun childLevel c =
           if c = 1 then nVars else Array.sub (v2l, Array.sub (nVar, c))
         fun addSkip (ul, cl) =
@@ -1079,27 +949,25 @@ struct
           else ()
         fun dfs u =
           if u <= 1 then ()
+          else if IntTable.member (visited, u) then ()
           else
-            case intTblFind (visited, u) of
-              SOME _ => ()
-            | NONE =>
-                let
-                  val () = intTblInsert (visited, u, true)
-                  val ul = Array.sub (v2l, Array.sub (nVar, u))
-                  val lo = Array.sub (nLow, u)
-                  val hi = Array.sub (nHigh, u)
-                in
-                  if lo <> 0 then
-                    (Array.update (hasLow, ul, true);
-                     addSkip (ul, childLevel lo);
-                     if lo >= 2 then dfs lo else ())
-                  else ();
-                  if hi <> 0 then
-                    (Array.update (hasHigh, ul, true);
-                     addSkip (ul, childLevel hi);
-                     if hi >= 2 then dfs hi else ())
-                  else ()
-                end
+            let
+              val () = IntTable.insert (visited, u, ())
+              val ul = Array.sub (v2l, Array.sub (nVar, u))
+              val lo = Array.sub (nLow, u)
+              val hi = Array.sub (nHigh, u)
+            in
+              if lo <> 0 then
+                (Array.update (hasLow, ul, true);
+                 addSkip (ul, childLevel lo);
+                 if lo >= 2 then dfs lo else ())
+              else ();
+              if hi <> 0 then
+                (Array.update (hasHigh, ul, true);
+                 addSkip (ul, childLevel hi);
+                 if hi >= 2 then dfs hi else ())
+              else ()
+            end
         val () = dfs f
         fun sweep (lvl, active, acc) =
           if lvl = nVars then acc
@@ -1124,40 +992,46 @@ struct
             end
         val units = sweep (fl, 0, [])
       in
-        mergeSort (fn ((a, _), (b, _)) => Int.compare (a, b)) units
+        ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) units
       end
+    end
 
   (* ---- Satisfiability, exact counting, weighted max, and model folding ---- *)
 
-  fun satOne (mgr : manager, f : node) : (var * bool) list option =
-    if f = 0 then NONE
-    else if f = 1 then SOME []
-    else
-      let
-        val nVar = !(#nodeVar mgr)
-        val nLow = !(#nodeLow mgr)
-        val nHigh = !(#nodeHigh mgr)
-        val v2e = !(#varIdxToExt mgr)
-        fun walk (u, acc) =
-          if u = 1 then acc
-          else
-            let
-              val v = Array.sub (v2e, Array.sub (nVar, u))
-              val lo = Array.sub (nLow, u)
-            in
-              if lo <> 0 then walk (lo, (v, false) :: acc)
-              else walk (Array.sub (nHigh, u), (v, true) :: acc)
-            end
-        val path = walk (f, [])
-      in
-        SOME (mergeSort (fn ((a, _), (b, _)) => Int.compare (a, b)) path)
-      end
+  fun satOne (mgr : manager, f0 : node) : (var * bool) list option =
+    let
+      val f = unwrapNode (mgr, f0)
+    in
+      if f = 0 then NONE
+      else if f = 1 then SOME []
+      else
+        let
+          val nVar = !(#nodeVar mgr)
+          val nLow = !(#nodeLow mgr)
+          val nHigh = !(#nodeHigh mgr)
+          val v2e = !(#varIdxToExt mgr)
+          fun walk (u, acc) =
+            if u = 1 then acc
+            else
+              let
+                val v = Array.sub (v2e, Array.sub (nVar, u))
+                val lo = Array.sub (nLow, u)
+              in
+                if lo <> 0 then walk (lo, (v, false) :: acc)
+                else walk (Array.sub (nHigh, u), (v, true) :: acc)
+              end
+          val path = walk (f, [])
+        in
+          SOME (ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) path)
+        end
+    end
 
   fun pow2 (k : int) : IntInf.int =
     IntInf.<< (IntInf.fromInt 1, Word.fromInt k)
 
-  fun satCount (mgr : manager, vars : var list, f : node) : IntInf.int =
+  fun satCount (mgr : manager, vars : var list, f0 : node) : IntInf.int =
     let
+      val f = unwrapNode (mgr, f0)
       val () = checkVars vars
       val uniqVars = sortUniqueInts vars
     in
@@ -1165,7 +1039,7 @@ struct
       else if f = 1 then pow2 (List.length uniqVars)
       else
         let
-          val extra = sortedDiff (support (mgr, f), uniqVars)
+          val extra = sortedDiff (supportInternal (mgr, f), uniqVars)
           val f' = if List.null extra then f else quantifyRec (mgr, true, extra, f)
         in
           if f' = 0 then IntInf.fromInt 0
@@ -1202,12 +1076,12 @@ struct
                 if u = 1 then nVars else Array.sub (v2l, Array.sub (nVar, u))
               val zeroInf = IntInf.fromInt 0
               val oneInf = IntInf.fromInt 1
-              val memo = intTblCreate zeroInf
+              val memo : IntInf.int IntTable.table = IntTable.create 16
               fun count u =
                 if u = 0 then zeroInf
                 else if u = 1 then oneInf
                 else
-                  case intTblFind (memo, u) of
+                  case IntTable.find (memo, u) of
                     SOME c => c
                   | NONE =>
                       let
@@ -1223,7 +1097,7 @@ struct
                           else IntInf.<< (count hi, Word.fromInt (Array.sub (prefix, lvlOf hi) - nextPref))
                         val res = IntInf.+ (cLo, cHi)
                       in
-                        intTblInsert (memo, u, res);
+                        IntTable.insert (memo, u, res);
                         res
                       end
               val fl = Array.sub (v2l, Array.sub (nVar, f'))
@@ -1237,7 +1111,7 @@ struct
   fun consolidateWeights (weights : (var * IntInf.int) list) : (var * IntInf.int) list =
     let
       val () = List.app (fn (v, _) => checkVar v) weights
-      val sorted = mergeSort (fn ((a, _), (b, _)) => Int.compare (a, b)) weights
+      val sorted = ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) weights
       fun combine [] = []
         | combine [x] = [x]
         | combine ((v1, w1) :: (v2, w2) :: rest) =
@@ -1247,9 +1121,10 @@ struct
       combine sorted
     end
 
-  fun weightedMax (mgr : manager, weights : (var * IntInf.int) list, f : node)
+  fun weightedMax (mgr : manager, weights : (var * IntInf.int) list, f0 : node)
       : (IntInf.int * (var * bool) list) option =
     let
+      val f = unwrapNode (mgr, f0)
       val uniqWeights = consolidateWeights weights
       val zeroInf = IntInf.fromInt 0
     in
@@ -1302,11 +1177,11 @@ struct
             if u = 1 then nVars else Array.sub (v2l, Array.sub (nVar, u))
           fun skipGain (fromLvl, toLvl) =
             IntInf.- (Array.sub (posPrefix, toLvl), Array.sub (posPrefix, fromLvl))
-          val memo = intTblCreate (zeroInf, false)
+          val memo : (IntInf.int * bool) IntTable.table = IntTable.create 16
           fun best u =
             if u = 1 then (zeroInf, false)
             else
-              case intTblFind (memo, u) of
+              case IntTable.find (memo, u) of
                 SOME r => r
               | NONE =>
                   let
@@ -1339,7 +1214,7 @@ struct
                           if IntInf.> (vh, vl) then (vh, true) else (vl, false)
                         end
                   in
-                    intTblInsert (memo, u, res);
+                    IntTable.insert (memo, u, res);
                     res
                   end
           val (rootBest, _) = best f
@@ -1352,7 +1227,7 @@ struct
               let
                 val ul = Array.sub (v2l, Array.sub (nVar, u))
                 val (_, tookHi) =
-                  case intTblFind (memo, u) of
+                  case IntTable.find (memo, u) of
                     SOME r => r
                   | NONE => (zeroInf, false)
               in
@@ -1374,16 +1249,17 @@ struct
         end
     end
 
-  fun foldModels (mgr : manager, vars : var list, f : node)
+  fun foldModels (mgr : manager, vars : var list, f0 : node)
       (step : (var * bool) list * 'a -> 'a) (init : 'a) : 'a =
     let
+      val f = unwrapNode (mgr, f0)
       val () = checkVars vars
       val uniqVars = sortUniqueInts vars
     in
       if f = 0 then init
       else
         let
-          val extra = sortedDiff (support (mgr, f), uniqVars)
+          val extra = sortedDiff (supportInternal (mgr, f), uniqVars)
           val f' = if List.null extra then f else quantifyRec (mgr, true, extra, f)
         in
           if f' = 0 then init
@@ -1408,7 +1284,7 @@ struct
               val ordered =
                 Vector.fromList
                   (List.map (fn (viOpt, _, pos) => (viOpt, pos))
-                     (mergeSort (fn ((_, l1, _), (_, l2, _)) => Int.compare (l1, l2)) tagged))
+                     (ListSort.sort (fn ((_, l1, _), (_, l2, _)) => Int.compare (l1, l2)) tagged))
               val vals = Array.array (numUniq, false)
               fun buildModel () =
                 List.tabulate (numUniq, fn i => (Vector.sub (sortedVars, i), Array.sub (vals, i)))
@@ -1439,8 +1315,9 @@ struct
 
   (* ---- Rudell dynamic variable sifting ---- *)
 
-  fun reorderSift (mgr : manager, roots : node list) : unit =
+  fun reorderSift (mgr : manager, roots0 : node list) : unit =
     let
+      val roots = List.map (fn r => unwrapNode (mgr, r)) roots0
       val nVars = !(#numVars mgr)
     in
       if nVars <= 1 orelse List.null roots then ()
@@ -1530,6 +1407,7 @@ struct
                     val () = Array.update (!(#nodeNeg mgr), id, ~1)
                     val () = Array.update (!(#nodeExported mgr), id, false)
                     val () = #freeIds mgr := id :: !(#freeIds mgr)
+                    val () = #liveNodes mgr := !(#liveNodes mgr) - 1
                   in
                     decAllRef (vtY, y, lo);
                     decAllRef (vtY, y, hi)
@@ -1560,7 +1438,8 @@ struct
                    Array.update (!(#nodeVar mgr), id, ~1);
                    Array.update (!(#nodeNeg mgr), id, ~1);
                    Array.update (!(#nodeExported mgr), id, false);
-                   #freeIds mgr := id :: !(#freeIds mgr))
+                   #freeIds mgr := id :: !(#freeIds mgr);
+                   #liveNodes mgr := !(#liveNodes mgr) - 1)
                 else ();
                 sweepDead (id + 1)
               end
@@ -1593,7 +1472,7 @@ struct
               end
           val varsToSift =
             List.map #1
-              (mergeSort
+              (ListSort.sort
                  (fn ((_, c1, e1), (_, c2, e2)) =>
                     case Int.compare (c2, c1) of
                       EQUAL => Int.compare (e1, e2)
@@ -1696,6 +1575,17 @@ struct
               fun withinBudget () =
                 !liveSize <= maxLive andalso !totalSize <= maxTotal
 
+              fun canSwap k =
+                case #maxNodes mgr of
+                  NONE => true
+                | SOME lim =>
+                    let
+                      val x = Array.sub (!(#levelToVar mgr), k)
+                      val vtX = Array.sub (!(#varTables mgr), x)
+                    in
+                      !(#liveNodes mgr) + 2 * !(#count vtX) <= lim
+                    end
+
               fun recordBest () =
                 if !liveSize < !bestSize then
                   (bestSize := !liveSize;
@@ -1703,7 +1593,9 @@ struct
                 else ()
 
               fun moveUp checkLimit =
-                if !curLvl > 0 andalso (not checkLimit orelse !curLvl > startLvl orelse withinBudget ()) then
+                if !curLvl > 0
+                   andalso canSwap (!curLvl - 1)
+                   andalso (not checkLimit orelse !curLvl > startLvl orelse withinBudget ()) then
                   (swapLevels (!curLvl - 1);
                    curLvl := !curLvl - 1;
                    recordBest ();
@@ -1711,7 +1603,9 @@ struct
                 else ()
 
               fun moveDown checkLimit =
-                if !curLvl < nVars - 1 andalso (not checkLimit orelse !curLvl < startLvl orelse withinBudget ()) then
+                if !curLvl < nVars - 1
+                   andalso canSwap (!curLvl)
+                   andalso (not checkLimit orelse !curLvl < startLvl orelse withinBudget ()) then
                   (swapLevels (!curLvl);
                    curLvl := !curLvl + 1;
                    recordBest ();

@@ -1,6 +1,6 @@
 # Simplex linear solver
 
-<!-- Area: Mathematics -->
+<!-- Area: Logic and solvers -->
 
 Incremental dual and primal Simplex linear constraint solver over ordered
 fields, with exact rational (`RationalSimplex`) and floating-point

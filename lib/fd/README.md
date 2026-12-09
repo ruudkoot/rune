@@ -1,6 +1,6 @@
 # Finite-domain constraint solver
 
-<!-- Area: Solvers -->
+<!-- Area: Logic and solvers -->
 
 Finite-domain constraint satisfaction and optimization over arbitrary-precision
 integers (`IntInf.int`), with canonical interval-set domains, trail-reversible

@@ -229,25 +229,7 @@ struct
     hasProp (db, pi, PropStatic) orelse hasProp (db, pi, PropBuiltIn)
 
   fun sortPis (pis : Wam.pi list) : Wam.pi list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            if Wam.piCompare (x, y) <> GREATER then x :: merge (xs, y :: ys)
-            else y :: merge (x :: xs, ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort xs =
-            let
-              fun split ([], a, b) = (a, b)
-                | split (x :: rest, a, b) = split (rest, b, x :: a)
-              val (l, r) = split (xs, [], [])
-            in
-              merge (msort l, msort r)
-            end
-    in
-      msort pis
-    end
+    ListSort.sort Wam.piCompare pis
 
   fun currentPredicates (db : state) : Wam.pi list =
     let

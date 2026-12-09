@@ -1,6 +1,6 @@
 # Index: N
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [f](f.md) [h](h.md) [i](i.md) [l](l.md) [m](m.md) **n** [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [f](f.md) [h](h.md) [i](i.md) [l](l.md) [m](m.md) **n** [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `named` (val): [COLOR](../sig/COLOR.md#val-named)
 - `namedList` (val): [COLOR](../sig/COLOR.md#val-namedlist)

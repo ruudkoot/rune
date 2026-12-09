@@ -944,9 +944,8 @@ struct
         (* Leading "<?" already consumed. *)
         let
           val target = readName ()
-          val lowTarget = String.map Char.toLower target
           val () =
-            if lowTarget = "xml" then
+            if Ascii.eqIgnoreCase (target, "xml") then
               fail XmlPos.WellFormedness "WFC-PI-TARGET" "PI target 'xml' is reserved"
             else if namespaces andalso not (XmlName.isNCName target) then
               fail XmlPos.Namespace "NSC-PI-TARGET" ("PI target '" ^ target ^ "' must be an NCName")

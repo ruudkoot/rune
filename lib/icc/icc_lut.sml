@@ -20,14 +20,14 @@ struct
         baseOff : int
       }
 
-  type matrix34 = {m : real vector, bias : real * real * real}
+  type matrix34 = {m : ColorSpace.mat3, bias : real * real * real}
 
   datatype lut =
       LutMft of {
         enc : encoding,
         inChans : int,
         outChans : int,
-        matrix : real vector,
+        matrix : ColorSpace.mat3,
         inLuts : IccCurve.curve vector,
         clut : clut,
         outLuts : IccCurve.curve vector
@@ -101,8 +101,7 @@ struct
           Truncated "mft1 has zero channels or grid points"
         else
           let
-            val mat = Vector.tabulate (9, fn i =>
-              IccBin.s15Fixed16 (v, off + 12 + i * 4))
+            val mat = IccBin.s15Mat3 (v, off + 12)
             val inBytes = inC * 256
             val outBytes = outC * 256
             val remAfterLuts = len - 48 - inBytes - outBytes
@@ -162,8 +161,7 @@ struct
           Truncated "mft2 has invalid channel, grid, or LUT entry counts"
         else
           let
-            val mat = Vector.tabulate (9, fn i =>
-              IccBin.s15Fixed16 (v, off + 12 + i * 4))
+            val mat = IccBin.s15Mat3 (v, off + 12)
             val inBytes = inC * inEnt * 2
             val outBytes = outC * outEnt * 2
             val remAfterLuts = len - 52 - inBytes - outBytes
@@ -288,7 +286,7 @@ struct
     else
       let
         val base = tagOff + relOff
-        val m = Vector.tabulate (9, fn i => IccBin.s15Fixed16 (v, base + i * 4))
+        val m = IccBin.s15Mat3 (v, base)
         val e10 = IccBin.s15Fixed16 (v, base + 36)
         val e11 = IccBin.s15Fixed16 (v, base + 40)
         val e12 = IccBin.s15Fixed16 (v, base + 44)
@@ -684,14 +682,14 @@ struct
     Vector.tabulate (Vector.length cs, fn i =>
       IccCurve.eval (Vector.sub (cs, i)) (Vector.sub (inp, i)))
 
-  fun applyMatrix3 (m : real vector, inp : real vector) : real vector =
+  fun applyMatrix3 (m : ColorSpace.mat3, inp : real vector) : real vector =
     if Vector.length inp <> 3 then inp
     else
       let
         val (x', y', z') =
-          IccBin.mat3MulVec (m, (Vector.sub (inp, 0),
-                                 Vector.sub (inp, 1),
-                                 Vector.sub (inp, 2)))
+          ColorSpace.mat3MulVec (m, (Vector.sub (inp, 0),
+                                     Vector.sub (inp, 1),
+                                     Vector.sub (inp, 2)))
       in
         Vector.fromList [IccBin.clamp01 x', IccBin.clamp01 y', IccBin.clamp01 z']
       end
@@ -702,9 +700,9 @@ struct
     else
       let
         val (x', y', z') =
-          IccBin.mat3MulVec (m, (Vector.sub (inp, 0),
-                                 Vector.sub (inp, 1),
-                                 Vector.sub (inp, 2)))
+          ColorSpace.mat3MulVec (m, (Vector.sub (inp, 0),
+                                     Vector.sub (inp, 1),
+                                     Vector.sub (inp, 2)))
       in
         Vector.fromList [
           IccBin.clamp01 (x' + e10),

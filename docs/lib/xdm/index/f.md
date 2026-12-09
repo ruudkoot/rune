@@ -11,6 +11,7 @@
 - `fromInt` (val): [XDM_DECIMAL](../sig/XDM_DECIMAL.md#val-fromint)
 - `fromIntInf` (val): [XDM_DECIMAL](../sig/XDM_DECIMAL.md#val-fromintinf)
 - `fromList` (val): [XDM](../sig/XDM.md#val-fromlist)
+- `fromPairs` (val): [XDM_SERIALIZE](../sig/XDM_SERIALIZE.md#val-frompairs)
 - `fromReal` (val): [XDM_DECIMAL](../sig/XDM_DECIMAL.md#val-fromreal)
 - `fromStream` (val): [XDM](../sig/XDM.md#val-fromstream)
 - `fromString` (val): [XDM_DECIMAL](../sig/XDM_DECIMAL.md#val-fromstring)

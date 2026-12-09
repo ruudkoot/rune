@@ -149,22 +149,7 @@ struct
           fromUnits (fp0, List.map #2 loaded)
         end
 
-  fun trimLine (s : string) : string =
-    let
-      val n = String.size s
-      fun left i =
-        if i >= n then n
-        else if Char.isSpace (String.sub (s, i)) then left (i + 1)
-        else i
-      fun right i =
-        if i <= 0 then 0
-        else if Char.isSpace (String.sub (s, i - 1)) then right (i - 1)
-        else i
-      val l = left 0
-      val r = right n
-    in
-      if r <= l then "" else String.substring (s, l, r - l)
-    end
+  fun trimLine (s : string) : string = Ascii.trimWith Char.isSpace s
 
   fun fileExists (p : string) : bool =
     OS.FileSys.access (p, []) handle OS.SysErr _ => false

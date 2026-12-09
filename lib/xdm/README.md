@@ -1,6 +1,6 @@
 # XDM
 
-<!-- Area: Text and terminals -->
+<!-- Area: XML and Web -->
 
 XQuery and XPath Data Model (XDM) 3.1, XML Schema (XSD) 1.1 Part 2 built-in
 atomic types and exact decimal arithmetic, preorder-indexed `TinyTree` node

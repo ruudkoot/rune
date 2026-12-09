@@ -22,7 +22,7 @@ the signature names and no others.
 | [`Mixfix`](str/Mixfix.md) | :> | [`MIXFIX`](sig/MIXFIX.md) |  |  | [lib/logic/mixfix.sml](../../../lib/logic/mixfix.sml) |
 | [`Modal`](str/Modal.md) | :> | [`MODAL`](sig/MODAL.md) |  |  | [lib/logic/modal.sml](../../../lib/logic/modal.sml) |
 | [`ProofExport`](str/ProofExport.md) | :> | [`PROOF_EXPORT`](sig/PROOF_EXPORT.md) |  |  | [lib/logic/proof\_export.sml](../../../lib/logic/proof_export.sml) |
-| [`RatField`](str/RatField.md) | :> | [`COEFF_FIELD`](sig/COEFF_FIELD.md) |  |  | [lib/logic/groebner.sml](../../../lib/logic/groebner.sml) |
+| [`RatField`](str/RatField.md) | :> | [`COEFF_FIELD`](sig/COEFF_FIELD.md) | `where type t = Rational.t` |  | [lib/logic/groebner.sml](../../../lib/logic/groebner.sml) |
 | [`RatGroebner`](str/RatGroebner.md) | : | [`GROEBNER`](sig/GROEBNER.md) | `where type coeff = RatField.t` | an application of `GroebnerFn` | [lib/logic/groebner.sml](../../../lib/logic/groebner.sml) |
 | [`Rewrite`](str/Rewrite.md) | :> | [`REWRITE`](sig/REWRITE.md) |  |  | [lib/logic/rewrite.sml](../../../lib/logic/rewrite.sml) |
 | [`Sat`](str/Sat.md) | :> | [`SAT`](sig/SAT.md) |  |  | [lib/logic/sat.sml](../../../lib/logic/sat.sml) |

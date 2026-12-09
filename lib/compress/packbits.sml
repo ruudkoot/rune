@@ -10,29 +10,7 @@ struct
     let
       val n = Word8Vector.length data
       val initCap = Int.max (16, n + (n div 128) + 2)
-      val outBuf = ref (Word8Array.array (initCap, 0w0))
-      val outLen = ref 0
-
-      fun reserve need =
-        let
-          val cur = !outLen
-          val cap = Word8Array.length (!outBuf)
-        in
-          if cur + need > cap then
-            let
-              val newCap = Int.max (cur + need, Int.max (64, cap * 2))
-              val newArr = Word8Array.array (newCap, 0w0)
-            in
-              Word8Array.copy {src = !outBuf, dst = newArr, di = 0};
-              outBuf := newArr
-            end
-          else ()
-        end
-
-      fun emitByte b =
-        (reserve 1;
-         Word8Array.update (!outBuf, !outLen, b);
-         outLen := !outLen + 1)
+      val out = ByteBuf.new initCap
 
       fun runLengthAt i =
         let
@@ -60,10 +38,8 @@ struct
             val r = runLengthAt i
           in
             if r >= 3 orelse (r = 2 andalso (i + 2 = n orelse hasRun2 (i + 2))) then
-              (reserve 2;
-               Word8Array.update (!outBuf, !outLen, Word8.fromInt (257 - r));
-               Word8Array.update (!outBuf, !outLen + 1, Word8Vector.sub (data, i));
-               outLen := !outLen + 2;
+              (ByteBuf.pushIntByte (out, 257 - r);
+               ByteBuf.pushByte (out, Word8Vector.sub (data, i));
                encode (i + r))
             else
               let
@@ -75,22 +51,16 @@ struct
                 val stop = scanLit (i + 1)
                 val litLen = stop - i
               in
-                reserve (1 + litLen);
-                Word8Array.update (!outBuf, !outLen, Word8.fromInt (litLen - 1));
-                Word8ArraySlice.copyVec {
-                  src = Word8VectorSlice.slice (data, i, SOME litLen),
-                  dst = !outBuf,
-                  di = !outLen + 1
-                };
-                outLen := !outLen + 1 + litLen;
+                ByteBuf.pushIntByte (out, litLen - 1);
+                ByteBuf.pushSlice (out, Word8VectorSlice.slice (data, i, SOME litLen));
                 encode stop
               end
           end
 
       val () = encode 0
-      val () = if appendEod then emitByte 0wx80 else ()
+      val () = if appendEod then ByteBuf.pushByte (out, 0wx80) else ()
     in
-      Word8ArraySlice.vector (Word8ArraySlice.slice (!outBuf, 0, SOME (!outLen)))
+      ByteBuf.toVector out
     end
 
   fun compress data = compressCore (false, data)
@@ -115,44 +85,10 @@ struct
             SOME m => Int.min (guess, m)
           | NONE => guess
         end
-      val outBuf = ref (Word8Array.array (initCap, 0w0))
-      val outLen = ref 0
-
-      fun reserve (need, off) =
-        let
-          val cur = !outLen
-          val () =
-            case maxOutput of
-              SOME m =>
-                if need > m - cur then
-                  fail ("OUTPUT-LIMIT", "PackBits output exceeds maxOutput limit", off)
-                else ()
-            | NONE => ()
-          val cap = Word8Array.length (!outBuf)
-        in
-          if cur + need > cap then
-            let
-              val grown = Int.max (cur + need, Int.max (64, cap * 2))
-              val newCap =
-                case maxOutput of
-                  SOME m => Int.min (grown, m)
-                | NONE => grown
-              val newArr = Word8Array.array (newCap, 0w0)
-            in
-              Word8Array.copy {src = !outBuf, dst = newArr, di = 0};
-              outBuf := newArr
-            end
-          else ()
-        end
-
-      fun fillRun (dst, di, count, b) =
-        let
-          fun go k =
-            if k >= count then ()
-            else (Word8Array.update (dst, di + k, b); go (k + 1))
-        in
-          go 0
-        end
+      val out =
+        case maxOutput of
+          SOME m => ByteBuf.newBounded {initial = initCap, maxBytes = m}
+        | NONE => ByteBuf.new initCap
 
       fun decode i =
         if i >= n then ()
@@ -167,13 +103,9 @@ struct
                 if i + 1 + litLen > n then
                   fail ("TRUNCATED", "truncated PackBits literal run", i)
                 else
-                  (reserve (litLen, i);
-                   Word8ArraySlice.copyVec {
-                     src = Word8VectorSlice.slice (data, i + 1, SOME litLen),
-                     dst = !outBuf,
-                     di = !outLen
-                   };
-                   outLen := !outLen + litLen;
+                  (ByteBuf.pushSlice (out, Word8VectorSlice.slice (data, i + 1, SOME litLen))
+                   handle ByteBuf.CapacityExceeded =>
+                     fail ("OUTPUT-LIMIT", "PackBits output exceeds maxOutput limit", i);
                    decode (i + 1 + litLen))
               end
             else if b = 128 then
@@ -189,9 +121,11 @@ struct
                   let
                     val v = Word8Vector.sub (data, i + 1)
                   in
-                    reserve (runLen, i);
-                    fillRun (!outBuf, !outLen, runLen, v);
-                    outLen := !outLen + runLen;
+                    (ByteBuf.reserve (out, runLen);
+                     ByteBuf.pushByte (out, v);
+                     if runLen > 1 then ByteBuf.copySelf (out, 1, runLen - 1) else ())
+                    handle ByteBuf.CapacityExceeded =>
+                      fail ("OUTPUT-LIMIT", "PackBits output exceeds maxOutput limit", i);
                     decode (i + 2)
                   end
               end
@@ -199,7 +133,7 @@ struct
 
       val () = decode 0
     in
-      Word8ArraySlice.vector (Word8ArraySlice.slice (!outBuf, 0, SOME (!outLen)))
+      ByteBuf.toVector out
     end
 
   fun decompress data =

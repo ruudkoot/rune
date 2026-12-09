@@ -166,49 +166,36 @@ struct
   val pngSignature : Word8Vector.vector =
     Word8Vector.fromList [0wx89, 0wx50, 0wx4E, 0wx47, 0wx0D, 0wx0A, 0wx1A, 0wx0A]
 
-  (* ---- Binary big-endian helpers ---- *)
+  (* ---- Binary big-endian helpers (via lib/binary) ---- *)
 
   fun u8 (v : Word8Vector.vector, off : int) : int =
-    Word8.toInt (Word8Vector.sub (v, off))
+    Binary.getU8 (v, off)
 
   fun u16be (v : Word8Vector.vector, off : int) : int =
-    u8 (v, off) * 256 + u8 (v, off + 1)
+    Binary.getU16BE (v, off)
 
   fun u32beW (v : Word8Vector.vector, off : int) : Word32.word =
-    let
-      val b0 = Word32.fromInt (u8 (v, off))
-      val b1 = Word32.fromInt (u8 (v, off + 1))
-      val b2 = Word32.fromInt (u8 (v, off + 2))
-      val b3 = Word32.fromInt (u8 (v, off + 3))
-    in
-      Word32.orb (
-        Word32.orb (Word32.<< (b0, 0w24), Word32.<< (b1, 0w16)),
-        Word32.orb (Word32.<< (b2, 0w8), b3))
-    end
+    Binary.getU32BE (v, off)
 
   fun u32beReal (v : Word8Vector.vector, off : int) : real =
-    Real.fromInt (u16be (v, off)) * 65536.0 + Real.fromInt (u16be (v, off + 2))
+    Binary.word32ToReal (Binary.getU32BE (v, off))
 
   fun u32be31 (v : Word8Vector.vector, off : int, code : error_code, msg : string) : int =
     let
-      val w = u32beW (v, off)
+      val w = Binary.getU32BE (v, off)
     in
       if Word32.> (w, 0wx7FFFFFFF) then fail (code, SOME off, msg)
       else Word32.toInt w
     end
 
   fun setU16be (a : Word8Array.array, off : int, n : int) : unit =
-    (Word8Array.update (a, off, Word8.fromInt ((n div 256) mod 256));
-     Word8Array.update (a, off + 1, Word8.fromInt (n mod 256)))
+    Binary.setU16BE (a, off, n)
 
   fun setU32beW (a : Word8Array.array, off : int, w : Word32.word) : unit =
-    (Word8Array.update (a, off, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w24), 0wxFF))));
-     Word8Array.update (a, off + 1, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w16), 0wxFF))));
-     Word8Array.update (a, off + 2, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w8), 0wxFF))));
-     Word8Array.update (a, off + 3, Word8.fromInt (Word32.toInt (Word32.andb (w, 0wxFF)))))
+    Binary.setU32BE (a, off, w)
 
   fun setU32be (a : Word8Array.array, off : int, n : int) : unit =
-    setU32beW (a, off, Word32.fromInt n)
+    Binary.setU32BE (a, off, Word32.fromInt n)
 
   fun roundU16 (x : real, code : error_code, msg : string) : int =
     if not (Real.isFinite x) orelse x < 0.0 then fail (code, NONE, msg)

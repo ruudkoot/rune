@@ -17,7 +17,12 @@ struct
      {label = "unit.core", libraries = ["unit"], source = "tests/lib/unit/core.sml", judge = "props"}]
     @ List.map (fn (label, libraries, source) => {label = label, libraries = "unit" :: libraries,
                                                source = "tests/lib/" ^ source ^ ".sml", judge = "props"})
-      [("unicode.utf8", ["unicode"], "unicode/utf8"),
+      [("collections.collections", ["collections"], "collections/collections"),
+       ("collections.props", ["collections"], "collections/props"),
+       ("binary.binary", ["binary"], "binary/binary"),
+       ("binary.props", ["binary"], "binary/props"),
+       ("unicode.utf8", ["unicode"], "unicode/utf8"),
+       ("unicode.ascii", ["unicode"], "unicode/ascii"),
        ("unicode.graphemes", ["unicode"], "unicode/graphemes"),
        ("unicode.normalize", ["unicode"], "unicode/normalize"),
        ("unicode.normalize-props", ["unicode"], "unicode/normalize_props"),
@@ -26,13 +31,13 @@ struct
        ("unicode.code-point", ["unicode"], "unicode/code_point"),
        ("json.suite", ["unicode", "json"], "json/suite"),
        ("json.roundtrip", ["unicode", "json"], "json/roundtrip"),
-       ("terminal.key", ["unicode", "terminal"], "terminal/key"),
-       ("terminal.style", ["unicode", "terminal"], "terminal/style"),
-       ("terminal.emulator", ["unicode", "terminal"], "terminal/emulator"),
-       ("terminal.edit", ["unicode", "terminal"], "terminal/edit"),
-       ("terminal.readkey", ["unicode", "terminal"], "terminal/readkey"),
-       ("terminal.session", ["unicode", "terminal"], "terminal/session"),
-       ("digest.digest", ["digest"], "digest/digest"),
+       ("terminal.key", ["collections", "unicode", "terminal"], "terminal/key"),
+       ("terminal.style", ["collections", "unicode", "terminal"], "terminal/style"),
+       ("terminal.emulator", ["collections", "unicode", "terminal"], "terminal/emulator"),
+       ("terminal.edit", ["collections", "unicode", "terminal"], "terminal/edit"),
+       ("terminal.readkey", ["collections", "unicode", "terminal"], "terminal/readkey"),
+       ("terminal.session", ["collections", "unicode", "terminal"], "terminal/session"),
+       ("digest.digest", ["binary", "digest"], "digest/digest"),
        ("jsonrpc.jsonrpc", ["unicode", "json", "jsonrpc"], "jsonrpc/jsonrpc"),
        ("lsp.protocol", ["unicode", "json", "jsonrpc", "lsp"], "lsp/protocol"),
        ("lsp.position", ["unicode", "json", "jsonrpc", "lsp"], "lsp/position"),
@@ -43,17 +48,17 @@ struct
        ("compiler.analysis", ["unicode", "json", "compiler"], "compiler/analysis"),
        ("dap.dap", ["unicode", "json", "jsonrpc", "dap"], "dap/dap"),
        ("pretty.pretty", ["unicode", "pretty"], "pretty/pretty"),
-       ("markdown.spec", ["unicode", "json", "pretty", "entities", "markdown"], "markdown/spec"),
-       ("zmtp.zmtp", ["zmtp"], "zmtp/zmtp"),
-       ("jupyter.jupyter", ["unicode", "json", "digest", "zmtp", "jupyter"], "jupyter/jupyter"),
-       ("language.c.frontend", ["language/c"], "language/c/frontend"),
-       ("language.c.target", ["language/c"], "language/c/target"),
-       ("language.c.analysis", ["language/c"], "language/c/analysis"),
-       ("ffi.marshal.core", ["unicode", "ffi/marshal"], "ffi/marshal/core"),
-       ("ffi.model.shim", ["unicode", "json", "language/c", "ffi/model"], "ffi/model/shim"),
-       ("ffi.model.target", ["unicode", "json", "language/c", "ffi/model"], "ffi/model/target"),
-       ("ffi.model.generate", ["unicode", "json", "language/c", "ffi/model"], "ffi/model/generate"),
-       ("ffi.model.policy", ["unicode", "json", "language/c", "ffi/model"], "ffi/model/policy"),
+       ("markdown.spec", ["collections", "unicode", "json", "pretty", "entities", "markdown"], "markdown/spec"),
+       ("zmtp.zmtp", ["binary", "zmtp"], "zmtp/zmtp"),
+       ("jupyter.jupyter", ["unicode", "json", "binary", "digest", "zmtp", "jupyter"], "jupyter/jupyter"),
+       ("language.c.frontend", ["collections", "language/c"], "language/c/frontend"),
+       ("language.c.target", ["collections", "language/c"], "language/c/target"),
+       ("language.c.analysis", ["collections", "language/c"], "language/c/analysis"),
+       ("ffi.marshal.core", ["unicode", "binary", "ffi/marshal"], "ffi/marshal/core"),
+       ("ffi.model.shim", ["collections", "unicode", "json", "language/c", "ffi/model"], "ffi/model/shim"),
+       ("ffi.model.target", ["collections", "unicode", "json", "language/c", "ffi/model"], "ffi/model/target"),
+       ("ffi.model.generate", ["collections", "unicode", "json", "language/c", "ffi/model"], "ffi/model/generate"),
+       ("ffi.model.policy", ["collections", "unicode", "json", "language/c", "ffi/model"], "ffi/model/policy"),
        ("ffi.win32.common", ["ffi/win32/common"], "ffi/win32/common/core"),
        ("ffi.win32.values", ["ffi/win32/common"], "ffi/win32/common/values")]
   fun files libraries =
@@ -123,7 +128,7 @@ struct
       val () = Posix.FileSys.chmod (wrapper, Posix.FileSys.S.flags
         [Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr, Posix.FileSys.S.ixusr])
       val result = Hosts.build {host = {name = "mlkit", program = wrapper, library = #library host},
-        name = "generate-no-ri", sources = files ["unit", "unicode", "json", "language/c", "ffi/model"]
+        name = "generate-no-ri", sources = files ["unit", "collections", "unicode", "json", "language/c", "ffi/model"]
           @ ["tests/lib/ffi/model/generate.sml"], dir = dir, runDir = root, timeout = 600, memory = 2048}
       val expected = read "tests/lib/ffi/model/generate.smlnj.expected"
       (* The positive comparison still checks every named verdict, in order. *)

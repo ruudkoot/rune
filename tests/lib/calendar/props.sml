@@ -1,4 +1,4 @@
-(* libraries: test/unit calendar *)
+(* libraries: test/unit rational calendar *)
 (* Deterministic QuickCheck-style randomized property laws for lib/calendar
    (docs/plans/lib/calendar.md, M11):
      1. CivilDate bijections (YMD, Ordinal, ISO week, JDN/MJD/UnixDays),
@@ -424,17 +424,6 @@ struct
 
   (* ---- Property Group 5: BusinessCalendar & Exact Rational Day-Count Laws ---- *)
 
-  fun ratAdd ({num = n1, den = d1}, {num = n2, den = d2}) =
-    let
-      val num = IntInf.+ (IntInf.* (n1, d2), IntInf.* (n2, d1))
-      val den = IntInf.* (d1, d2)
-      fun gcd (a, b) =
-        if b = IntInf.fromInt 0 then a else gcd (b, IntInf.mod (a, b))
-      val g = gcd (IntInf.abs num, IntInf.abs den)
-    in
-      {num = IntInf.div (num, g), den = IntInf.div (den, g)}
-    end
-
   fun gcdBig (a, b) =
     if b = IntInf.fromInt 0 then a else gcdBig (b, IntInf.mod (a, b))
 
@@ -491,8 +480,8 @@ struct
           val rBC = BusinessCalendar.yearFractionRational dc (dB, dC)
           val rAC = BusinessCalendar.yearFractionRational dc (dA, dC)
           val yfReal = BusinessCalendar.yearFraction dc (s1, s2)
-          val ratReal = Real.fromLargeInt (#num r12) / Real.fromLargeInt (#den r12)
-          val g12 = gcdBig (IntInf.abs (#num r12), #den r12)
+          val ratReal = Rational.toReal r12
+          val g12 = gcdBig (IntInf.abs (Rational.num r12), Rational.den r12)
         in
           if not (BusinessCalendar.isBusinessDay (cal, moved)) then SOME "addBusinessDays returned non-business day"
           else if BusinessCalendar.businessDaysBetween (cal, bizD, moved) <> n then
@@ -503,12 +492,12 @@ struct
                   <> BusinessCalendar.businessDaysBetween (cal, dA, dC) then
             SOME "businessDaysBetween additivity failed"
           else if adj1 <> adj2 orelse not adjBizOk then SOME "adjust idempotence or business-day postcondition failed"
-          else if IntInf.< (#num r12, IntInf.fromInt 0) orelse IntInf.<= (#den r12, IntInf.fromInt 0) then
+          else if IntInf.< (Rational.num r12, IntInf.fromInt 0) orelse IntInf.<= (Rational.den r12, IntInf.fromInt 0) then
             SOME "yearFractionRational non-negativity failed"
           else if g12 <> IntInf.fromInt 1 then SOME "yearFractionRational not reduced"
-          else if #num r21 <> IntInf.~ (#num r12) orelse #den r21 <> #den r12 then
+          else if r21 <> Rational.~ r12 then
             SOME "yearFractionRational antisymmetry failed"
-          else if ratAdd (rAB, rBC) <> rAC then SOME "yearFractionRational additivity failed"
+          else if Rational.+ (rAB, rBC) <> rAC then SOME "yearFractionRational additivity failed"
           else if not (Real.isFinite yfReal) orelse Real.abs (yfReal - ratReal) > 1.0E~12 then
             SOME "yearFraction float disagrees with exact rational"
           else NONE

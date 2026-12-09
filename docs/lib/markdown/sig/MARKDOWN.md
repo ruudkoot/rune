@@ -23,7 +23,7 @@ structure Markdown :> MARKDOWN
 
 Markdown: CommonMark's (0.31.2) blocks and inlines, with GitHub's
 tables, parsed into a tree; written back as the HTML of CommonMark's
-reference implementation, or laid out as a document of `Pretty` whose
+reference implementation, or laid out as a document of [`Pretty`](../../pretty/str/Pretty.md) whose
 annotations say what each piece is, for a terminal or plain text.
 
 It reads what runedoc writes -- headings, paragraphs, fenced code,

@@ -235,8 +235,117 @@ struct
 
   (* ---- Common string, encoding, normalization and character-map helpers ---- *)
 
-  fun toLowerAscii (s : string) : string =
-    CharVector.map Char.toLower s
+  val toLowerAscii = Ascii.toLower
+
+  fun methodFromString (s : string) : method option =
+    case Ascii.toLower (Ascii.trim s) of
+      "xml" => SOME Xml
+    | "xhtml" => SOME Xhtml
+    | "html" => SOME Html
+    | "text" => SOME Text
+    | "json" => SOME Json
+    | "adaptive" => SOME Adaptive
+    | _ => NONE
+
+  fun parseBoolParam (name : string, s : string) : bool =
+    case Ascii.toLower (Ascii.trim s) of
+      "yes" => true
+    | "true" => true
+    | "1" => true
+    | "no" => false
+    | "false" => false
+    | "0" => false
+    | _ => fail ("SEPM0016", "Invalid boolean serialization parameter '" ^ name ^ "': '" ^ s ^ "'")
+
+  fun parseQNameTok (tok : string) : XmlName.qname =
+    let
+      val n = size tok
+      fun findClose i =
+        if i >= n then ~1
+        else if String.sub (tok, i) = #"}" then i
+        else findClose (i + 1)
+    in
+      if n >= 3 andalso String.sub (tok, 0) = #"Q" andalso String.sub (tok, 1) = #"{" then
+        let val ci = findClose 2
+        in
+          if ci < 0 then {uri = NONE, localName = tok, prefix = NONE}
+          else
+            let
+              val u = Ascii.trim (String.substring (tok, 2, ci - 2))
+              val loc = String.extract (tok, ci + 1, NONE)
+            in
+              {uri = if u = "" then NONE else SOME u, localName = loc, prefix = NONE}
+            end
+        end
+      else if n >= 2 andalso String.sub (tok, 0) = #"{" then
+        let val ci = findClose 1
+        in
+          if ci < 0 then {uri = NONE, localName = tok, prefix = NONE}
+          else
+            let
+              val u = Ascii.trim (String.substring (tok, 1, ci - 1))
+              val loc = String.extract (tok, ci + 1, NONE)
+            in
+              {uri = if u = "" then NONE else SOME u, localName = loc, prefix = NONE}
+            end
+        end
+      else
+        {uri = NONE, localName = tok, prefix = NONE}
+    end
+
+  fun parseQNameList (s : string) : XmlName.qname list =
+    List.map parseQNameTok (String.tokens Ascii.isSpace s)
+
+  fun applyParam ((key : string, value : string), p : params) : params =
+    case key of
+      "method" =>
+        (case methodFromString value of
+           SOME m => withMethod m p
+         | NONE => fail ("SEPM0016", "Unknown serialization method '" ^ value ^ "'"))
+    | "version" => withVersion (Ascii.trim value) p
+    | "html-version" => withHtmlVersion (Ascii.trim value) p
+    | "encoding" =>
+        (case Encoding.fromName (Ascii.trim value) of
+           SOME enc => withEncoding enc p
+         | NONE => fail ("SESU0007", "Unsupported serialization encoding '" ^ value ^ "'"))
+    | "indent" => withIndent (parseBoolParam ("indent", value)) p
+    | "omit-xml-declaration" => withOmitXmlDecl (parseBoolParam ("omit-xml-declaration", value)) p
+    | "standalone" =>
+        if Ascii.eqIgnoreCase (Ascii.trim value, "omit") then withStandalone NONE p
+        else withStandalone (SOME (parseBoolParam ("standalone", value))) p
+    | "doctype-public" =>
+        let val sys = case #doctype p of SOME {systemId, ...} => systemId | NONE => NONE
+        in withDoctype (SOME {publicId = SOME value, systemId = sys}) p end
+    | "doctype-system" =>
+        let val pub = case #doctype p of SOME {publicId, ...} => publicId | NONE => NONE
+        in withDoctype (SOME {publicId = pub, systemId = SOME value}) p end
+    | "cdata-section-elements" =>
+        withCdataElements (#cdataElements p @ parseQNameList value) p
+    | "suppress-indentation" =>
+        withSuppressIndentation (#suppressIndentation p @ parseQNameList value) p
+    | "item-separator" =>
+        if value = "#absent" then withItemSeparator NONE p
+        else withItemSeparator (SOME value) p
+    | "allow-duplicate-names" =>
+        withAllowDuplicateNames (parseBoolParam ("allow-duplicate-names", value)) p
+    | "normalization-form" =>
+        let val nf = Ascii.trim value
+        in
+          if Ascii.eqIgnoreCase (nf, "none") then withNormalizationForm NONE p
+          else withNormalizationForm (SOME nf) p
+        end
+    | "byte-order-mark" => withByteOrderMark (parseBoolParam ("byte-order-mark", value)) p
+    | "undeclare-prefixes" => withUndeclarePrefixes (parseBoolParam ("undeclare-prefixes", value)) p
+    | "include-content-type" => withIncludeContentType (parseBoolParam ("include-content-type", value)) p
+    | "json-node-output-method" =>
+        (case methodFromString value of
+           SOME m => withJsonNodeOutputMethod m p
+         | NONE => fail ("SEPM0016", "Unknown json-node-output-method '" ^ value ^ "'"))
+    | "media-type" => p
+    | _ => p
+
+  fun fromPairs (pairs : (string * string) list) : params =
+    List.foldl applyParam default pairs
 
   val hexChars = "0123456789ABCDEF"
 
@@ -286,6 +395,10 @@ struct
         cp = 0x201D orelse cp = 0x2022 orelse cp = 0x2013 orelse cp = 0x2014 orelse
         cp = 0x02DC orelse cp = 0x2122 orelse cp = 0x0161 orelse cp = 0x203A orelse
         cp = 0x0153 orelse cp = 0x017E orelse cp = 0x0178
+    | Encoding.MacRoman =>
+        cp <= 0x7F orelse
+        ((ignore (Encoding.encodeString (Encoding.MacRoman, Utf8.encode cp)); true)
+         handle Encoding.EncodingError _ => false)
 
   fun applyNormForm (nfOpt : string option, s : string) : string =
     case nfOpt of

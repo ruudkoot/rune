@@ -79,7 +79,7 @@ struct
               end
         val res = go (n, table, [])
       in
-        if upper then res else String.map Char.toLower res
+        if upper then res else Ascii.toLower res
       end
 
   fun toAlpha (n : IntInf.int, upper : bool) : string =
@@ -165,7 +165,7 @@ struct
     end
 
   fun allDigits s =
-    size s > 0 andalso List.all Char.isDigit (String.explode s)
+    size s > 0 andalso CharVector.all Ascii.isDigit s
 
   fun formatOne (n : IntInf.int, tok : string, sepOpt : string option, sizeOpt : int option) : string =
     if tok = "a" then toAlpha (n, false)
@@ -173,12 +173,12 @@ struct
     else if tok = "i" then toRoman (n, false)
     else if tok = "I" then toRoman (n, true)
     else if tok = "w" then toWordsEn n
-    else if tok = "W" then String.map Char.toUpper (toWordsEn n)
+    else if tok = "W" then Ascii.toUpper (toWordsEn n)
     else if tok = "Ww" then
       let val w = toWordsEn n
       in
         if size w = 0 then w
-        else str (Char.toUpper (String.sub (w, 0))) ^ String.extract (w, 1, NONE)
+        else str (Ascii.toUpperChar (String.sub (w, 0))) ^ String.extract (w, 1, NONE)
       end
     else if allDigits tok then
       formatDecimal (n, size tok, sepOpt, sizeOpt)

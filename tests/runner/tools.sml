@@ -507,7 +507,7 @@ struct
     in
       mkdirs libOut;
       if exec {cmd = [fromRoot "bin/rune", "-O2",
-                      "--library", "calendar",
+                      "--library", "rational", "--library", "calendar",
                       fromRoot "tests/runner/calendar-bomb-bound.sml", "-o", rbc],
                dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
       then fail ("lib.calendar: bomb-bound failed to compile: " ^ firstLine cerr)
@@ -518,6 +518,25 @@ struct
       else fail ("lib.calendar: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
+  fun libBinaryBombBound () =
+    let
+      val rbc = libOut ^ "/binary-bomb-bound.rbc"
+      val cerr = libOut ^ "/binary-bomb-bound.cerr"
+      val out = libOut ^ "/binary-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "collections", "--library", "binary",
+                      fromRoot "tests/runner/binary-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.binary: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.binary: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
   fun libFinanceBombBound () =
     let
       val rbc = libOut ^ "/finance-bomb-bound.rbc"
@@ -526,7 +545,7 @@ struct
     in
       mkdirs libOut;
       if exec {cmd = [fromRoot "bin/rune", "-O2",
-                      "--library", "random", "--library", "digest",
+                      "--library", "random", "--library", "binary", "--library", "digest",
                       "--library", "calendar", "--library", "math", "--library", "finance",
                       fromRoot "tests/runner/finance-bomb-bound.sml", "-o", rbc],
                dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
@@ -546,8 +565,9 @@ struct
     in
       mkdirs libOut;
       if exec {cmd = [fromRoot "bin/rune", "-O2",
-                      "--library", "unicode", "--library", "pretty",
-                      "--library", "random", "--library", "digest", "--library", "logic",
+                      "--library", "collections", "--library", "unicode", "--library", "pretty",
+                      "--library", "random", "--library", "binary", "--library", "digest",
+                      "--library", "rational", "--library", "bdd", "--library", "logic",
                       fromRoot "tests/runner/logic-bomb-bound.sml", "-o", rbc],
                dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
       then fail ("lib.logic: bomb-bound failed to compile: " ^ firstLine cerr)
@@ -1926,6 +1946,7 @@ struct
     | ["lib-pdf-bomb-bound"] => SOME libPdfBombBound
     | ["lib-plot-bomb-bound"] => SOME libPlotBombBound
     | ["lib-calendar-bomb-bound"] => SOME libCalendarBombBound
+    | ["lib-binary-bomb-bound"] => SOME libBinaryBombBound
     | ["lib-finance-bomb-bound"] => SOME libFinanceBombBound
     | ["lib-logic-bomb-bound"] => SOME libLogicBombBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
@@ -1963,41 +1984,52 @@ struct
      library's header) *)
   fun exampleLibraries lib =
     case lib of
-      "terminal" => ["unicode"]
+      "terminal" => ["collections", "unicode"]
     | "jsonrpc" => ["json"]
     | "dap" => ["json"]
     | "lsp" => ["json"]
-    | "xml" => ["encoding", "uri", "entities", "pretty"]
+    | "xml" => ["collections", "unicode", "encoding", "uri", "entities", "pretty"]
     | "xlink" => ["uri", "xml"]
-    | "xinclude" => ["encoding", "uri", "xml"]
-    | "xdm" => ["unicode", "regex", "encoding", "uri", "entities", "json", "pretty", "xml"]
-    | "xpath" => ["unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm"]
-    | "xsd" => ["unicode", "regex", "uri", "encoding", "xml", "xdm", "xpath"]
-    | "xquery" => ["unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
-    | "xslt" => ["unicode", "regex", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
-    | "xproc" => ["unicode", "regex", "digest", "encoding", "uri", "json", "xml", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt"]
-    | "color" => ["unicode"]
+    | "xinclude" => ["unicode", "encoding", "uri", "xml"]
+    | "xdm" => ["collections", "binary", "unicode", "regex", "encoding", "uri", "entities", "json", "pretty", "xml"]
+    | "xpath" => ["collections", "unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm"]
+    | "xsd" => ["collections", "unicode", "regex", "uri", "encoding", "xml", "xdm", "xpath"]
+    | "xquery" => ["collections", "unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
+    | "xslt" => ["collections", "unicode", "regex", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
+    | "xproc" => ["collections", "unicode", "regex", "binary", "digest", "encoding", "uri", "json", "xml", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt"]
+    | "color" => ["collections", "unicode"]
     | "geom3d" => ["geom2d"]
-    | "math" => ["unicode"]
-    | "css" => ["unicode", "uri", "pretty", "color", "xml"]
-    | "svg" => ["unicode", "encoding", "uri", "pretty", "compress", "xml", "xlink", "color", "geom2d", "css", "icc", "image", "opentype", "font", "draw"]
-    | "icc" => ["unicode", "color"]
-    | "image" => ["unicode", "color", "icc"]
-    | "png" => ["unicode", "compress", "color", "icc", "exif", "image"]
-    | "jpeg" => ["unicode", "color", "icc", "exif", "image"]
-    | "tiff" => ["unicode", "compress", "color", "icc", "exif", "image", "jpeg"]
-    | "opentype" => ["unicode", "compress", "geom2d"]
-    | "font" => ["unicode", "color", "geom2d", "opentype", "icc", "image"]
-    | "draw" => ["unicode", "color", "geom2d", "geom3d", "opentype", "font", "icc", "image"]
-    | "pdf" => ["unicode", "encoding", "digest", "compress", "pretty", "xml", "color", "geom2d", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw"]
-    | "calendar" => ["unicode"]
-    | "plot" => ["unicode", "color", "geom2d", "geom3d", "math", "opentype", "font", "icc", "image", "draw", "calendar"]
-    | "finance" => ["unicode", "random", "digest", "math", "calendar"]
-    | "logic" => ["unicode", "pretty", "random", "digest"]
-    | "simplex" => ["rational"]
-    | "language/prolog" => ["unicode", "rational", "bdd", "simplex", "fd"]
+    | "math" => ["collections", "unicode"]
+    | "css" => ["collections", "unicode", "uri", "pretty", "color", "xml"]
+    | "svg" => ["binary", "collections", "unicode", "digest", "encoding", "uri", "pretty", "compress", "xml", "xlink", "color", "geom2d", "css", "icc", "image", "png", "opentype", "font", "draw"]
+    | "icc" => ["binary", "collections", "digest", "encoding", "unicode", "color"]
+    | "image" => ["binary", "collections", "unicode", "color", "icc"]
+    | "png" => ["binary", "unicode", "compress", "color", "icc", "exif", "image"]
+    | "jpeg" => ["binary", "unicode", "color", "icc", "exif", "image"]
+    | "tiff" => ["binary", "collections", "unicode", "compress", "color", "icc", "exif", "image", "jpeg"]
+    | "opentype" => ["binary", "collections", "encoding", "unicode", "compress", "geom2d"]
+    | "font" => ["collections", "unicode", "color", "geom2d", "opentype", "icc", "image"]
+    | "draw" => ["collections", "unicode", "color", "geom2d", "geom3d", "opentype", "font", "icc", "image"]
+    | "pdf" => ["binary", "collections", "unicode", "encoding", "digest", "compress", "pretty", "xml", "color", "geom2d", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw"]
+    | "calendar" => ["collections", "binary", "rational", "unicode"]
+    | "plot" => ["collections", "random", "unicode", "color", "geom2d", "geom3d", "math", "opentype", "font", "icc", "image", "draw", "calendar"]
+    | "finance" => ["collections", "unicode", "random", "binary", "digest", "math", "calendar"]
+    | "logic" => ["collections", "unicode", "pretty", "random", "binary", "digest", "rational", "bdd"]
+    | "jupyter" => ["zmtp", "json", "binary", "digest"]
+    | "bdd" => ["collections"]
+    | "fd" => ["collections"]
+    | "simplex" => ["collections", "rational"]
+    | "language/prolog" => ["collections", "binary", "unicode", "digest", "rational", "bdd", "simplex", "fd"]
+    | "language/c" => ["collections"]
+    | "ffi/model" => ["collections", "json", "language/c"]
+    | "ffi/marshal" => ["unicode", "binary"]
+    | "zmtp" => ["binary"]
+    | "compress" => ["binary", "collections"]
+    | "exif" => ["binary", "collections"]
+    | "markdown" => ["collections", "pretty", "unicode", "entities"]
+    | "regex" => ["collections", "unicode"]
     | _ => []
-  val replLibs = ["unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "zmtp", "jupyter", "lsp", "rational", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "zmtp", "jupyter", "lsp", "rational", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -2059,6 +2091,8 @@ struct
                                            then [job ("plot/@bomb-bound", ["lib-plot-bomb-bound"], [], 300, 600)]
                                            else if lib="finance"
                                            then [job ("finance/@bomb-bound", ["lib-finance-bomb-bound"], [], 300, 600)]
+                                           else if lib="binary"
+                                           then [job ("binary/@bomb-bound", ["lib-binary-bomb-bound"], [], 300, 600)]
                                            else if lib="logic"
                                            then [job ("logic/@bomb-bound", ["lib-logic-bomb-bound"], [], 300, 600)]
                                            else [])

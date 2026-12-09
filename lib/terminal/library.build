@@ -2,7 +2,7 @@
    styles, keys, the terminal device, and the line editor; its files in
    load order, in the form of lib/basis/library.build. It is written on
    lib/unicode, for UTF-8 and the widths of what it draws: *)
-requires unicode end
+requires collections unicode end
 (* exports: what the library's clients use (tools/migrate; docs/build.md, Migrating a tree) *)
 exports (structure Device, structure Emulator, structure History, structure Key, structure LineEdit,
          structure PosixDevice, structure Style, structure TerminalSession, signature DEVICE,

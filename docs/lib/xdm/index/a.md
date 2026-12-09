@@ -28,6 +28,7 @@
 - `AnyAtomicType` (con): [XDM_ATOMIC](../sig/XDM_ATOMIC.md#con-anyatomictype)
 - `AnyURI` (con): [XDM_ATOMIC](../sig/XDM_ATOMIC.md#con-anyuri)
 - `append` (val): [XDM](../sig/XDM.md#val-append)
+- `applyParam` (val): [XDM_SERIALIZE](../sig/XDM_SERIALIZE.md#val-applyparam)
 - `AQName` (con): [XDM_ATOMIC](../sig/XDM_ATOMIC.md#con-aqname)
 - `Array` (con): [XDM](../sig/XDM.md#con-array)
 - `arrayAppend` (val): [XDM](../sig/XDM.md#val-arrayappend)

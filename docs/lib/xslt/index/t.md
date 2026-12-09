@@ -1,6 +1,6 @@
 # Index: T
 
-[Overview](../README.md) &middot; [c](c.md) [d](d.md) [o](o.md) [r](r.md) **t** [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [c](c.md) [d](d.md) [m](m.md) [o](o.md) [r](r.md) [s](s.md) **t** [w](w.md) [x](x.md)
 
 - `transform` (val): [XSLT](../sig/XSLT.md#val-transform)
 - `transformStream` (val): [XSLT](../sig/XSLT.md#val-transformstream)

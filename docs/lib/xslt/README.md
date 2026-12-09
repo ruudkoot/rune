@@ -16,7 +16,7 @@ dispatch, `<xsl:for-each-group>`, `<xsl:iterate>`, `<xsl:merge>`,
 maps mapped onto `XdmSerialize`, Text and Attribute Value Templates, and
 sandbox-gated `<xsl:evaluate>`.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [d](index/d.md) [o](index/o.md) [r](index/r.md) [t](index/t.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [d](index/d.md) [m](index/m.md) [o](index/o.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [w](index/w.md) [x](index/x.md)
 
 ## XSLT
 

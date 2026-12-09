@@ -1,6 +1,6 @@
 # Binary decision diagrams
 
-<!-- Area: Constraint solvers -->
+<!-- Area: Logic and solvers -->
 
 Reduced Ordered Binary Decision Diagrams (ROBDDs): canonical representation of
 boolean functions with hash-consed unique tables, ITE memoization, cardinality

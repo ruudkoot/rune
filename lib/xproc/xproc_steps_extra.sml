@@ -608,34 +608,69 @@ struct
   (* ---- p:cast-content-type ---- *)
 
   fun serializeParamsFromMap (baseParams : XdmSerialize.params, mOpt : Xdm.xdm_map option) : XdmSerialize.params =
-    case mOpt of
-      NONE => baseParams
-    | SOME m =>
-        List.foldl (fn ((kA, vSeq), p) =>
-          let
-            val k =
-              case #value kA of
-                XdmAtomic.AQName q => #localName q
-              | _ => XdmAtomic.canonicalString kA
-            val v = trim (seqToSimpleString vSeq)
+    let
+      fun fmtQNameSeq (s : Xdm.seq) : string =
+        let
+          val atomics =
+            XPathEval.atomize s
+            handle XPath.XPathError {code, message, span} =>
+              raise XProcError {code = code, message = message, span = span}
+          fun fmt a =
+            case #value a of
+              XdmAtomic.AQName {uri = SOME u, localName, ...} => "Q{" ^ u ^ "}" ^ localName
+            | XdmAtomic.AQName {uri = NONE, localName, ...} => localName
+            | _ => XdmAtomic.canonicalString a
+        in
+          String.concatWith " " (List.map fmt atomics)
+        end
+      fun parseCharMap (cm : Xdm.xdm_map) : (int * string) list =
+        List.mapPartial (fn (chA, replSeq) =>
+          let val ks = XdmAtomic.canonicalString chA
           in
-            case k of
-              "indent" => XdmSerialize.withIndent (parseBoolAttr ("indent", v)) p
-            | "omit-xml-declaration" => XdmSerialize.withOmitXmlDecl (parseBoolAttr ("omit-xml-declaration", v)) p
-            | "version" => XdmSerialize.withVersion v p
-            | "html-version" => XdmSerialize.withHtmlVersion v p
-            | "method" =>
-                (case toLowerAscii v of
-                   "xml" => XdmSerialize.withMethod XdmSerialize.Xml p
-                 | "xhtml" => XdmSerialize.withMethod XdmSerialize.Xhtml p
-                 | "html" => XdmSerialize.withMethod XdmSerialize.Html p
-                 | "text" => XdmSerialize.withMethod XdmSerialize.Text p
-                 | "json" => XdmSerialize.withMethod XdmSerialize.Json p
-                 | "adaptive" => XdmSerialize.withMethod XdmSerialize.Adaptive p
+            case Utf8.decode (ks, 0) of
+              SOME (cp, _) => SOME (cp, seqToSimpleString replSeq)
+            | NONE => NONE
+          end) (Xdm.mapEntries cm)
+    in
+      case mOpt of
+        NONE => baseParams
+      | SOME m =>
+          List.foldl (fn ((kA, vSeq), p) =>
+            let
+              val k =
+                case #value kA of
+                  XdmAtomic.AQName q => #localName q
+                | _ => XdmAtomic.canonicalString kA
+            in
+              if k = "use-character-maps" then
+                (case Xdm.head vSeq of
+                   SOME (Xdm.Map cm) => XdmSerialize.withCharacterMap (parseCharMap cm) p
                  | _ => p)
-            | _ => p
-          end
-        ) baseParams (Xdm.mapEntries m)
+              else if Xdm.isEmpty vSeq then
+                if k = "item-separator" then XdmSerialize.withItemSeparator NONE p
+                else p
+              else
+                let
+                  val v =
+                    if k = "cdata-section-elements" orelse k = "suppress-indentation" then
+                      fmtQNameSeq vSeq
+                    else
+                      seqToSimpleString vSeq
+                in
+                  XdmSerialize.applyParam ((k, v), p)
+                  handle XdmSerialize.SerializationError {code, message} => fail (code, message)
+                end
+            end
+          ) baseParams (Xdm.mapEntries m)
+    end
+
+  fun runSerializeString (sp : XdmSerialize.params, seq : Xdm.seq) : string =
+    XdmSerialize.serializeString sp seq
+    handle XdmSerialize.SerializationError {code, message} => fail (code, message)
+
+  fun runSerializeBytes (sp : XdmSerialize.params, seq : Xdm.seq) : Word8Vector.vector =
+    XdmSerialize.serializeBytes sp seq
+    handle XdmSerialize.SerializationError {code, message} => fail (code, message)
 
   fun stepCastContentType (ctx : step_ctx) =
     let
@@ -727,7 +762,7 @@ struct
               else if targetHtml then
                 let
                   val sp = serializeParamsFromMap (XdmSerialize.withMethod XdmSerialize.Html XdmSerialize.default, paramsOpt)
-                  val htmlStr = XdmSerialize.serializeString sp (Xdm.singleton (Xdm.Node dn))
+                  val htmlStr = runSerializeString (sp, Xdm.singleton (Xdm.Node dn))
                 in
                   textDocWith (targetCt, props', htmlStr)
                 end
@@ -737,7 +772,7 @@ struct
                 let
                   val sp = serializeParamsFromMap
                     (XdmSerialize.withOmitXmlDecl true (XdmSerialize.withMethod XdmSerialize.Xml XdmSerialize.default), paramsOpt)
-                  val txt = XdmSerialize.serializeString sp (Xdm.singleton (Xdm.Node dn))
+                  val txt = runSerializeString (sp, Xdm.singleton (Xdm.Node dn))
                 in
                   textDocWith (targetCt, props', txt)
                 end
@@ -748,7 +783,7 @@ struct
                      let
                        val sp = serializeParamsFromMap
                          (XdmSerialize.withOmitXmlDecl true (XdmSerialize.withMethod XdmSerialize.Xml XdmSerialize.default), paramsOpt)
-                       val bv = XdmSerialize.serializeBytes sp (Xdm.singleton (Xdm.Node dn))
+                       val bv = runSerializeBytes (sp, Xdm.singleton (Xdm.Node dn))
                      in
                        binaryDocWith (targetCt, props', bv)
                      end)
@@ -762,14 +797,14 @@ struct
             else if targetText orelse targetHtml then
               let
                 val sp = serializeParamsFromMap (XdmSerialize.withMethod XdmSerialize.Json XdmSerialize.default, paramsOpt)
-                val txt = XdmSerialize.serializeString sp (docToXdmSeq doc)
+                val txt = runSerializeString (sp, docToXdmSeq doc)
               in
                 textDocWith (targetCt, props', txt)
               end
             else (* targetBinary *)
               let
                 val sp = serializeParamsFromMap (XdmSerialize.withMethod XdmSerialize.Json XdmSerialize.default, paramsOpt)
-                val bv = XdmSerialize.serializeBytes sp (docToXdmSeq doc)
+                val bv = runSerializeBytes (sp, docToXdmSeq doc)
               in
                 binaryDocWith (targetCt, props', bv)
               end
@@ -929,26 +964,6 @@ struct
       [("result", [textDocWith (#contentType doc, #properties doc, out)])]
     end
 
-  fun mergeSort (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun split ([], a, b) = (List.rev a, List.rev b)
-        | split ([x], a, b) = (List.rev (x :: a), List.rev b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            (case cmp (x, y) of
-               GREATER => y :: merge (x :: xs, ys)
-             | _ => x :: merge (xs, y :: ys))
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ls =
-            let val (l, r) = split (ls, [], [])
-            in merge (sort l, sort r) end
-    in
-      sort xs
-    end
-
   fun stepTextSort (ctx : step_ctx) =
     let
       val doc = reqSingleDoc ("p:text-sort", #inputs ctx, "source")
@@ -985,7 +1000,7 @@ struct
             case c of LESS => GREATER | GREATER => LESS | EQUAL => EQUAL
           else c
         end
-      val sorted = List.map #2 (mergeSort cmp keyed)
+      val sorted = List.map #2 (ListSort.sort cmp keyed)
     in
       [("result", [textDocWith (#contentType doc, #properties doc, joinLines sorted)])]
     end
@@ -1007,9 +1022,32 @@ struct
                SOME k => SOME k
              | NONE => optString (#options ctx, "key"))
 
+      val verNorm = Option.map (fn v => toLowerAscii (trim v)) verOpt
       val digestHex =
-        if alg = "hmac" orelse alg = "hmac-sha-256" orelse alg = "hmac-sha256" orelse
-           ((alg = "sha" orelse alg = "sha-256" orelse alg = "sha256") andalso isSome keyOpt) then
+        if alg = "hmac-md5" orelse
+           (alg = "hmac" andalso verNorm = SOME "md5") orelse
+           ((alg = "md5" orelse alg = "md") andalso isSome keyOpt) then
+          (case (alg, verNorm) of
+             ("md", SOME "5") => ()
+           | ("md", NONE) => ()
+           | ("md", SOME "") => ()
+           | ("md", SOME v) => fail ("XC0036", "p:hash unsupported MD version '" ^ v ^ "' (supported: 5)")
+           | ("md5", SOME "5") => ()
+           | ("md5", NONE) => ()
+           | ("md5", SOME "") => ()
+           | ("md5", SOME v) => fail ("XC0036", "p:hash unsupported MD version '" ^ v ^ "' (supported: 5)")
+           | _ => ();
+           case keyOpt of
+             SOME k => Hex.fromBytes (HmacMd5.mac {key = k, message = value})
+           | NONE => fail ("XC0036", "p:hash HMAC-MD5 requires 'key' in parameters map"))
+        else if alg = "md5" orelse alg = "md" then
+          (case verNorm of
+             NONE => Hex.fromBytes (Md5.digest value)
+           | SOME "" => Hex.fromBytes (Md5.digest value)
+           | SOME "5" => Hex.fromBytes (Md5.digest value)
+           | SOME v => fail ("XC0036", "p:hash unsupported MD version '" ^ v ^ "' (supported: 5)"))
+        else if alg = "hmac" orelse alg = "hmac-sha-256" orelse alg = "hmac-sha256" orelse
+                ((alg = "sha" orelse alg = "sha-256" orelse alg = "sha256") andalso isSome keyOpt) then
           (case keyOpt of
              SOME k => Hex.fromBytes (HmacSha256.mac {key = k, message = value})
            | NONE => fail ("XC0036", "p:hash HMAC requires 'key' in parameters map"))
@@ -1020,15 +1058,15 @@ struct
                if trim v = "256" orelse trim v = "" then Hex.fromBytes (Sha256.digest value)
                else fail ("XC0036", "p:hash unsupported SHA version '" ^ v ^ "' (supported: 256)"))
         else
-          fail ("XC0036", "p:hash unsupported algorithm '" ^ alg ^ "' (supported: sha-256, hmac-sha-256)")
+          fail ("XC0036", "p:hash unsupported algorithm '" ^ alg ^ "' (supported: md5, hmac-md5, sha-256, hmac-sha-256)")
     in
       case #payload doc of
         XmlPayload n =>
           let
             val rootN = ensureDocNode n
             val matchPat = Option.getOpt (optString (#options ctx, "match"), "/*")
-            val (sc, dc) = mkContexts (ctx, SOME doc, 1, 1)
-            val matched = matchNodes (sc, dc, rootN, matchPat)
+            val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
+            val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
             fun xform (nd : Xdm.node) : Xdm.node list =
               if nodeInSet (nd, matched) andalso Xdm.nodeKind nd <> Xdm.DocumentNode then
                 [Xdm.makeText digestHex]

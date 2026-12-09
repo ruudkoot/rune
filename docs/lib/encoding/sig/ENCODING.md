@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 12 of 12 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/encoding/encoding\_sig.sml](../../../../lib/encoding/encoding_sig.sml) |
 
@@ -21,16 +21,17 @@ structure Encoding :> ENCODING
 | --- | --- | --- |
 | [`Encoding`](../str/Encoding.md) |  | [lib/encoding/encoding.sml](../../../../lib/encoding/encoding.sml) |
 
-Character encodings: streaming and whole-buffer byte codecs that decode
-strictly into UTF-8 strings and encode UTF-8 strings back to bytes, with
-byte-order mark detection and IANA charset alias lookup.
+Character encodings: streaming and whole-buffer byte codecs over `lib/unicode`,
+BOM detection, and IANA charset alias lookup.
 
 Decoders are immutable values: [`decodeChunk`](#val-decodechunk) reads a slice of bytes and
 returns the UTF-8 decoded so far together with the updated decoder holding
-any incomplete trailing bytes or pending UTF-16 high surrogate. All
-malformed byte sequences, overlong UTF-8 forms, lone surrogates, code points
-above 0x10FFFF, non-ASCII bytes in [`Ascii`](#con-ascii), undefined Windows-1252 bytes
-and truncated trailing sequences raise [`EncodingError`](#exn-encodingerror).
+any incomplete trailing bytes or pending UTF-16 high surrogate. In [`Strict`](#con-strict)
+mode (the default), all malformed byte sequences, overlong UTF-8 forms, lone
+surrogates, code points above 0x10FFFF, non-ASCII bytes in [`Ascii`](#con-ascii), undefined
+Windows-1252 bytes and truncated trailing sequences raise [`EncodingError`](#exn-encodingerror). In
+[`Replace`](#con-replace) mode ([`decoderWith`](#val-decoderwith), [`decodeBytesWith`](#val-decodebyteswith)), each ill-formed maximal
+subpart or unpaired code unit is replaced with U+FFFD.
 
 ## Interface
 
@@ -49,6 +50,8 @@ sig
     | <a href="#con-iso8859_1">Iso8859_1</a>
     | <a href="#con-iso8859_15">Iso8859_15</a>
     | <a href="#con-windows1252">Windows1252</a>
+    | <a href="#con-macroman">MacRoman</a>
+  datatype <a href="#type-error_mode">error_mode</a> = <a href="#con-strict">Strict</a> | <a href="#con-replace">Replace</a>
   datatype <a href="#type-bom">bom</a> =
       <a href="#con-bomutf8">BomUtf8</a>
     | <a href="#con-bomutf16be">BomUtf16BE</a>
@@ -65,9 +68,11 @@ sig
   val <a href="#val-sniffbom">sniffBom</a> : Word8VectorSlice.slice -&gt; (bom * int) option
   type <a href="#type-decoder">decoder</a>
   val <a href="#val-decoder">decoder</a> : scheme -&gt; decoder
+  val <a href="#val-decoderwith">decoderWith</a> : scheme * error_mode -&gt; decoder
   val <a href="#val-decodechunk">decodeChunk</a> : decoder * Word8VectorSlice.slice -&gt; string * decoder
   val <a href="#val-finishdecode">finishDecode</a> : decoder -&gt; string
   val <a href="#val-decodebytes">decodeBytes</a> : scheme * Word8Vector.vector -&gt; string
+  val <a href="#val-decodebyteswith">decodeBytesWith</a> : scheme * error_mode * Word8Vector.vector -&gt; string
   val <a href="#val-encodestring">encodeString</a> : scheme * string -&gt; Word8Vector.vector
 end
 </pre>
@@ -87,6 +92,7 @@ datatype scheme =
   | Iso8859_1
   | Iso8859_15
   | Windows1252
+  | MacRoman
 ```
 
 A character encoding scheme.
@@ -108,6 +114,20 @@ never strip a BOM.
 | <a name="con-iso8859_1"></a>`Iso8859_1` |  |  |
 | <a name="con-iso8859_15"></a>`Iso8859_15` |  |  |
 | <a name="con-windows1252"></a>`Windows1252` |  |  |
+| <a name="con-macroman"></a>`MacRoman` |  |  |
+
+### <a name="type-error_mode"></a>`error_mode`
+
+```sml
+datatype error_mode = Strict | Replace
+```
+
+Error handling policy for byte decoding.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-strict"></a>`Strict` |  |  |
+| <a name="con-replace"></a>`Replace` |  |  |
 
 ### <a name="type-bom"></a>`bom`
 
@@ -199,7 +219,15 @@ Immutable streaming decoder state.
 val decoder : scheme -> decoder
 ```
 
-`decoder s` is a fresh streaming decoder for `s` at byte offset 0.
+`decoder s` is a fresh strict streaming decoder for `s` at byte offset 0.
+
+### <a name="val-decoderwith"></a>`decoderWith`
+
+```sml
+val decoderWith : scheme * error_mode -> decoder
+```
+
+`decoderWith (s, mode)` creates a streaming decoder under `s` and error policy `mode`.
 
 ### <a name="val-decodechunk"></a>`decodeChunk`
 
@@ -213,7 +241,7 @@ returning UTF-8 text and the updated decoder.
 Any incomplete trailing bytes or pending UTF-16 high surrogate remain in
 the returned decoder.
 
-**Raises** [`EncodingError`](#exn-encodingerror) if `slice` contains an ill-formed sequence.
+**Raises** [`EncodingError`](#exn-encodingerror) if `slice` contains an ill-formed sequence under [`Strict`](#con-strict) mode.
 
 ### <a name="val-finishdecode"></a>`finishDecode`
 
@@ -225,7 +253,7 @@ val finishDecode : decoder -> string
 remaining buffered text.
 
 **Raises** [`EncodingError`](#exn-encodingerror) if `d` ends mid-character or with an unpaired
-UTF-16 high surrogate.
+UTF-16 high surrogate under [`Strict`](#con-strict) mode.
 
 ### <a name="val-decodebytes"></a>`decodeBytes`
 
@@ -239,6 +267,18 @@ string.
 **Raises** [`EncodingError`](#exn-encodingerror) if `bytes` is not well-formed under `s`.
 
 **Example** `decodeBytes (Iso8859_1, Word8Vector.fromList [0wx63, 0wx61, 0wx66, 0wxE9]) = "caf\195\169"`
+
+### <a name="val-decodebyteswith"></a>`decodeBytesWith`
+
+```sml
+val decodeBytesWith : scheme * error_mode * Word8Vector.vector -> string
+```
+
+`decodeBytesWith (s, mode, bytes)` decodes `bytes` under `s` and `mode` (emitting U+FFFD on invalid bytes when `mode = Replace`).
+
+**Raises** [`EncodingError`](#exn-encodingerror) if `mode = Strict` and `bytes` is not well-formed under `s`.
+
+**Example** `decodeBytesWith (Utf16BE, Replace, Word8Vector.fromList [0wxDC, 0wx00, 0wx00, 0wx41]) = "\239\191\189A"`
 
 ### <a name="val-encodestring"></a>`encodeString`
 

@@ -94,122 +94,23 @@ struct
     maxTermNodes = 200000
   }
 
-  (* ---- Internal Persistent AVL Map ---- *)
+  structure SymMap = LogicMaps.SymMap
+  structure SymSet = LogicMaps.SymSet
+  structure VarMap = LogicMaps.VarMap
+  structure VarSet = LogicMaps.VarSet
 
-  datatype ('k, 'v) avl =
-      Empty
-    | Node of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
-
-  fun avlHeight Empty = 0
-    | avlHeight (Node (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      Node (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  Node (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  Node (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      Empty => NONE
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlMem (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : bool =
-    Option.isSome (avlLookup cmp (tree, key))
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      Empty => Node (1, Empty, key, value, Empty)
-    | Node (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => Node (h, l, key, value, r))
-
-  fun avlExtractMin (tree : ('k, 'v) avl) : ('k * 'v * ('k, 'v) avl) option =
-    case tree of
-      Empty => NONE
-    | Node (_, Empty, k, v, r) => SOME (k, v, r)
-    | Node (_, l, k, v, r) =>
-        (case avlExtractMin l of
-           NONE => SOME (k, v, r)
-         | SOME (mk, mv, l') => SOME (mk, mv, avlBalance (l', k, v, r)))
-
-  fun avlDelete (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : ('k, 'v) avl =
-    case tree of
-      Empty => Empty
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlDelete cmp (l, key), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlDelete cmp (r, key))
-         | EQUAL =>
-             (case avlExtractMin r of
-                NONE => l
-              | SOME (mk, mv, r') => avlBalance (l, mk, mv, r')))
-
-  fun avlFoldr (f : 'k * 'v * 'a -> 'a) (acc : 'a) (tree : ('k, 'v) avl) : 'a =
-    case tree of
-      Empty => acc
-    | Node (_, l, k, v, r) =>
-        let
-          val accR = avlFoldr f acc r
-          val accM = f (k, v, accR)
-        in
-          avlFoldr f accM l
-        end
-
-  fun avlKeys (tree : ('k, 'v) avl) : 'k list =
-    avlFoldr (fn (k, _, acc) => k :: acc) [] tree
-
-  fun avlValues (tree : ('k, 'v) avl) : 'v list =
-    avlFoldr (fn (_, v, acc) => v :: acc) [] tree
+  structure IntPairMap = OrdMapFn(struct
+    type ord_key = int * int
+    fun compare ((a1, b1), (a2, b2)) =
+      case Int.compare (a1, a2) of
+        EQUAL => Int.compare (b1, b2)
+      | ord => ord
+  end)
 
   (* ---- Small Generic Helpers ---- *)
 
   fun eqVar (a : Term.var, b : Term.var) : bool =
     Term.compareVar (a, b) = EQUAL
-
-  fun cmpIntPair ((a1, b1) : int * int, (a2, b2) : int * int) : order =
-    case Int.compare (a1, a2) of
-      EQUAL => Int.compare (b1, b2)
-    | ord => ord
 
   fun compareTermList ([], []) = EQUAL
     | compareTermList ([], _ :: _) = LESS
@@ -363,26 +264,25 @@ struct
   fun applySubstLits (sub : Term.subst, lits : literal list) : literal list =
     List.map (fn l => applySubstLit (sub, l)) lits
 
-  fun addTermVars (tm : Term.t, acc : (Term.var, unit) avl) : (Term.var, unit) avl =
-    List.foldl (fn (v, s) => avlInsert Term.compareVar (s, v, ())) acc (Term.vars tm)
+  fun addTermVars (tm : Term.t, acc : VarSet.set) : VarSet.set =
+    List.foldl (fn (v, s) => VarSet.add (s, v)) acc (Term.vars tm)
 
-  fun addAtomVars (a : atom, acc : (Term.var, unit) avl) : (Term.var, unit) avl =
+  fun addAtomVars (a : atom, acc : VarSet.set) : VarSet.set =
     case a of
       Pred (_, args) => List.foldl addTermVars acc args
     | Eq (s, t) => addTermVars (t, addTermVars (s, acc))
 
   fun varsOfLits (lits : literal list) : Term.var list =
-    avlKeys (List.foldl (fn (l, acc) => addAtomVars (#atom l, acc)) Empty lits)
+    VarSet.toList (List.foldl (fn (l, acc) => addAtomVars (#atom l, acc)) VarSet.empty lits)
 
   fun maxVarIndexOfLits (lits : literal list) : int =
     List.foldl (fn (v, m) => Int.max (#index v, m)) 0 (varsOfLits lits)
 
   fun varsDisjoint (vs1 : Term.var list, vs2 : Term.var list) : bool =
     let
-      val set1 =
-        List.foldl (fn (v, acc) => avlInsert Term.compareVar (acc, v, ())) Empty vs1
+      val set1 = VarSet.fromList vs1
     in
-      not (List.exists (fn v => avlMem Term.compareVar (set1, v)) vs2)
+      not (List.exists (fn v => VarSet.member (set1, v)) vs2)
     end
 
   fun shiftTermVars (offset : int, tm : Term.t) : Term.t =
@@ -571,19 +471,18 @@ struct
 
   fun freeVarsFormula (phi : formula) : Term.var list =
     let
-      fun go (bound : (Term.var, unit) avl, f : formula, acc : (Term.var, unit) avl)
-            : (Term.var, unit) avl =
+      fun go (bound : VarSet.set, f : formula, acc : VarSet.set) : VarSet.set =
         case f of
           FTrue => acc
         | FFalse => acc
         | FAtom a =>
             let
-              val vs = avlKeys (addAtomVars (a, Empty))
+              val vs = VarSet.toList (addAtomVars (a, VarSet.empty))
             in
               List.foldl
                 (fn (v, s) =>
-                   if avlMem Term.compareVar (bound, v) then s
-                   else avlInsert Term.compareVar (s, v, ()))
+                   if VarSet.member (bound, v) then s
+                   else VarSet.add (s, v))
                 acc
                 vs
             end
@@ -592,10 +491,10 @@ struct
         | FOr (a, b) => go (bound, b, go (bound, a, acc))
         | FImpl (a, b) => go (bound, b, go (bound, a, acc))
         | FIff (a, b) => go (bound, b, go (bound, a, acc))
-        | FForall (v, body) => go (avlInsert Term.compareVar (bound, v, ()), body, acc)
-        | FExists (v, body) => go (avlInsert Term.compareVar (bound, v, ()), body, acc)
+        | FForall (v, body) => go (VarSet.add (bound, v), body, acc)
+        | FExists (v, body) => go (VarSet.add (bound, v), body, acc)
     in
-      avlKeys (go (Empty, phi, Empty))
+      VarSet.toList (go (VarSet.empty, phi, VarSet.empty))
     end
 
   fun occursFreeInFormula (v : Term.var, phi : formula) : bool =
@@ -757,13 +656,13 @@ struct
       (* Standardize every bound variable in phi to a fresh globally unique variable. *)
       fun standardizeApart (phi : formula) : formula =
         let
-          fun go (env : (Term.var, Term.t) avl, f : formula) : formula =
+          fun go (env : Term.t VarMap.map, f : formula) : formula =
             case f of
               FTrue => FTrue
             | FFalse => FFalse
             | FAtom a =>
                 let
-                  val sub = Term.substFromList (avlFoldr (fn (k, v, acc) => (k, v) :: acc) [] env)
+                  val sub = Term.substFromList (VarMap.listItemsi env)
                 in
                   FAtom (applySubstAtom (sub, a))
                 end
@@ -775,19 +674,19 @@ struct
             | FForall (v, body) =>
                 let
                   val v' = freshVar v
-                  val env' = avlInsert Term.compareVar (env, v, Term.Var v')
+                  val env' = VarMap.insert (env, v, Term.Var v')
                 in
                   FForall (v', go (env', body))
                 end
             | FExists (v, body) =>
                 let
                   val v' = freshVar v
-                  val env' = avlInsert Term.compareVar (env, v, Term.Var v')
+                  val env' = VarMap.insert (env, v, Term.Var v')
                 in
                   FExists (v', go (env', body))
                 end
         in
-          go (Empty, phi)
+          go (VarMap.empty, phi)
         end
 
       (* Definitional splitting for nested FIff so deep biconditionals (e.g. Pelletier 34)
@@ -1151,32 +1050,32 @@ struct
         else raise Signature.LogicError "Fol.fromHoTerm: term does not have propSort"
 
       fun freshBinderVar (hint : string, sid : Signature.sort_id,
-                          avoid : (Term.var, unit) avl) : Term.var =
+                          avoid : VarSet.set) : Term.var =
         let
           val nm = if hint = "" then "x" else hint
           fun tryIdx k =
             let
               val cand : Term.var = {name = nm, index = k, sort = sid}
             in
-              if avlMem Term.compareVar (avoid, cand) then tryIdx (k + 1)
+              if VarSet.member (avoid, cand) then tryIdx (k + 1)
               else cand
             end
         in
           tryIdx 0
         end
 
-      fun addHoFreeVars (body : HoTerm.t, avoid : (Term.var, unit) avl) : (Term.var, unit) avl =
+      fun addHoFreeVars (body : HoTerm.t, avoid : VarSet.set) : VarSet.set =
         List.foldl
           (fn (hv, acc) =>
              case #ty hv of
                HoTerm.Base s =>
-                 avlInsert Term.compareVar (acc, {name = #name hv, index = #index hv, sort = s}, ())
+                 VarSet.add (acc, {name = #name hv, index = #index hv, sort = s})
              | HoTerm.Arrow _ => acc)
           avoid
           (HoTerm.freeVars body)
 
       fun openBinder (sid : Signature.sort_id, arg : HoTerm.t,
-                      inScope : (Term.var, unit) avl) : Term.var * HoTerm.t =
+                      inScope : VarSet.set) : Term.var * HoTerm.t =
         case arg of
           HoTerm.Lam (hint, HoTerm.Base domSort, body) =>
             if domSort <> sid then
@@ -1200,7 +1099,7 @@ struct
               (v, HoTerm.App (arg, HoTerm.Free hoV))
             end
 
-      fun go (inScope : (Term.var, unit) avl, node : HoTerm.t) : formula =
+      fun go (inScope : VarSet.set, node : HoTerm.t) : formula =
         let
           val (head, args) = HoTerm.stripApp node
         in
@@ -1235,7 +1134,7 @@ struct
                         [arg] =>
                           let
                             val (v, opened) = openBinder (sid, arg, inScope)
-                            val inScope' = avlInsert Term.compareVar (inScope, v, ())
+                            val inScope' = VarSet.add (inScope, v)
                           in
                             FForall (v, go (inScope', opened))
                           end
@@ -1247,7 +1146,7 @@ struct
                              [arg] =>
                                let
                                  val (v, opened) = openBinder (sid, arg, inScope)
-                                 val inScope' = avlInsert Term.compareVar (inScope, v, ())
+                                 val inScope' = VarSet.add (inScope, v)
                                in
                                  FExists (v, go (inScope', opened))
                                end
@@ -1283,7 +1182,7 @@ struct
               raise Signature.LogicError "Fol.fromHoTerm: formula head must be a constant"
         end
     in
-      go (Empty, tm)
+      go (VarSet.empty, tm)
     end
 
   (* ---- Section 3: TPTP FOF & CNF Codec ---- *)
@@ -2029,11 +1928,11 @@ struct
   (* ---- Section 4: Fast Precompiled Term & Literal Ordering ---- *)
 
   datatype compiled_order =
-      CompLpo of (Signature.symbol_id, int) avl
-    | CompMpo of (Signature.symbol_id, int) avl
+      CompLpo of int SymMap.map
+    | CompMpo of int SymMap.map
     | CompKbo of {
-        ranks : (Signature.symbol_id, int) avl,
-        wMap : (Signature.symbol_id, int) avl,
+        ranks : int SymMap.map,
+        wMap : int SymMap.map,
         varWeight : int,
         defaultWeight : int
       }
@@ -2043,10 +1942,9 @@ struct
       val allSyms = Signature.symbols sig0
       fun extendPrec (prec : Signature.symbol_id list) : Signature.symbol_id list =
         let
-          val present =
-            List.foldl (fn (s, acc) => avlInsert Signature.compareSymbol (acc, s, ())) Empty prec
+          val present = SymSet.fromList prec
           val missing =
-            List.filter (fn s => not (avlMem Signature.compareSymbol (present, s))) allSyms
+            List.filter (fn s => not (SymSet.member (present, s))) allSyms
         in
           prec @ missing
         end
@@ -2058,12 +1956,12 @@ struct
           let
             val prec' = extendPrec precedence
             val wPresent =
-              List.foldl (fn ((s, _), acc) => avlInsert Signature.compareSymbol (acc, s, ()))
-                Empty symbolWeights
+              List.foldl (fn ((s, _), acc) => SymSet.add (acc, s))
+                SymSet.empty symbolWeights
             val extraWeights =
               List.foldr
                 (fn (s, acc) =>
-                   if avlMem Signature.compareSymbol (wPresent, s) then acc
+                   if SymSet.member (wPresent, s) then acc
                    else
                      let
                        val ar = Signature.arity (sig0, s)
@@ -2094,13 +1992,13 @@ struct
       val ordExt = extendOrderForSig (sig0, ord)
       val () = TermOrder.validateOrder (sig0, ordExt)
 
-      fun buildRanks (prec : Signature.symbol_id list) : (Signature.symbol_id, int) avl =
+      fun buildRanks (prec : Signature.symbol_id list) : int SymMap.map =
         let
           fun go ([], _, acc) = acc
             | go (s :: rest, r, acc) =
-                go (rest, r + 1, avlInsert Signature.compareSymbol (acc, s, r))
+                go (rest, r + 1, SymMap.insert (acc, s, r))
         in
-          go (prec, 0, Empty)
+          go (prec, 0, SymMap.empty)
         end
     in
       case ordExt of
@@ -2111,21 +2009,20 @@ struct
             val ranks = buildRanks precedence
             val wMap =
               List.foldl
-                (fn ((s, w), acc) => avlInsert Signature.compareSymbol (acc, s, w))
-                Empty
+                (fn ((s, w), acc) => SymMap.insert (acc, s, w))
+                SymMap.empty
                 symbolWeights
           in
             CompKbo {ranks = ranks, wMap = wMap, varWeight = varWeight, defaultWeight = defaultWeight}
           end
     end
 
-  fun precGt (ranks : (Signature.symbol_id, int) avl,
+  fun precGt (ranks : int SymMap.map,
               f : Signature.symbol_id,
               g : Signature.symbol_id) : bool =
     if f = g then false
     else
-      case (avlLookup Signature.compareSymbol (ranks, f),
-            avlLookup Signature.compareSymbol (ranks, g)) of
+      case (SymMap.find (ranks, f), SymMap.find (ranks, g)) of
         (SOME rf, SOME rg) => rf < rg
       | _ => false
 
@@ -2201,18 +2098,18 @@ struct
       | CompKbo {ranks, wMap, varWeight, defaultWeight} =>
           let
             fun weightOf sym =
-              case avlLookup Signature.compareSymbol (wMap, sym) of
+              case SymMap.find (wMap, sym) of
                 SOME w => w
               | NONE => defaultWeight
 
             fun addCount (v, d, counts) =
               let
                 val prev =
-                  case avlLookup Term.compareVar (counts, v) of
+                  case VarMap.find (counts, v) of
                     SOME c => c
                   | NONE => 0
               in
-                avlInsert Term.compareVar (counts, v, prev + d)
+                VarMap.insert (counts, v, prev + d)
               end
 
             fun analyze (tm, sign, wAcc, counts) =
@@ -2226,7 +2123,7 @@ struct
                   end
 
             fun allNonNeg counts =
-              avlFoldr (fn (_, c, ok) => ok andalso c >= 0) true counts
+              VarMap.foldr (fn (c, ok) => ok andalso c >= 0) true counts
 
             fun isUnaryZeroPower (s, t) =
               case s of
@@ -2238,7 +2135,7 @@ struct
               if Term.equal (s, t) then false
               else
                 let
-                  val (wS, cS) = analyze (s, 1, 0, Empty)
+                  val (wS, cS) = analyze (s, 1, 0, VarMap.empty)
                   val (wDiff, cDiff) = analyze (t, ~1, wS, cS)
                 in
                   if not (allNonNeg cDiff) then false
@@ -2362,16 +2259,16 @@ struct
   (* ---- Section 5: Matching, Variant Checking & Subsumption ---- *)
 
   fun matchTermExt (sig0 : Signature.t,
-                    env : (Term.var, Term.t) avl,
+                    env : Term.t VarMap.map,
                     pat : Term.t,
-                    tgt : Term.t) : (Term.var, Term.t) avl option =
+                    tgt : Term.t) : Term.t VarMap.map option =
     case pat of
       Term.Var v =>
-        (case avlLookup Term.compareVar (env, v) of
+        (case VarMap.find (env, v) of
            SOME bound => if Term.equal (bound, tgt) then SOME env else NONE
          | NONE =>
              if Term.sortOf (sig0, tgt) = #sort v then
-               SOME (avlInsert Term.compareVar (env, v, tgt))
+               SOME (VarMap.insert (env, v, tgt))
              else NONE)
     | Term.App (f, pargs) =>
         (case tgt of
@@ -2387,9 +2284,9 @@ struct
     | matchTermListExt _ = NONE
 
   fun matchLitExt (sig0 : Signature.t,
-                   env : (Term.var, Term.t) avl,
+                   env : Term.t VarMap.map,
                    pat : literal,
-                   tgt : literal) : (Term.var, Term.t) avl list =
+                   tgt : literal) : Term.t VarMap.map list =
     if #positive pat <> #positive tgt then []
     else
       case (#atom pat, #atom tgt) of
@@ -2461,7 +2358,7 @@ struct
                         tryTargets d
                       end
             in
-              search (c, Empty)
+              search (c, VarMap.empty)
             end
         end
     end
@@ -2479,23 +2376,22 @@ struct
         List.all (fn a => List.exists (fn b => equalLitSym (a, b)) l2) l1
         andalso List.all (fn b => List.exists (fn a => equalLitSym (a, b)) l1) l2
 
-      fun matchBijectiveTerm (fwd : (Term.var, Term.var) avl,
-                              revMap : (Term.var, Term.var) avl,
+      fun matchBijectiveTerm (fwd : Term.var VarMap.map,
+                              revMap : Term.var VarMap.map,
                               a : Term.t,
                               b : Term.t)
-            : ((Term.var, Term.var) avl * (Term.var, Term.var) avl) option =
+            : (Term.var VarMap.map * Term.var VarMap.map) option =
         case (a, b) of
           (Term.Var va, Term.Var vb) =>
             if #sort va <> #sort vb then NONE
             else
-              (case (avlLookup Term.compareVar (fwd, va),
-                     avlLookup Term.compareVar (revMap, vb)) of
+              (case (VarMap.find (fwd, va), VarMap.find (revMap, vb)) of
                  (SOME mappedB, SOME mappedA) =>
                    if eqVar (mappedB, vb) andalso eqVar (mappedA, va) then SOME (fwd, revMap)
                    else NONE
                | (NONE, NONE) =>
-                   SOME (avlInsert Term.compareVar (fwd, va, vb),
-                         avlInsert Term.compareVar (revMap, vb, va))
+                   SOME (VarMap.insert (fwd, va, vb),
+                         VarMap.insert (revMap, vb, va))
                | _ => NONE)
         | (Term.App (f, fa), Term.App (g, ga)) =>
             if f = g then matchBijectiveList (fwd, revMap, fa, ga) else NONE
@@ -2509,7 +2405,7 @@ struct
         | matchBijectiveList _ = NONE
 
       fun matchBijectiveLit (fwd, revMap, a : literal, b : literal)
-            : ((Term.var, Term.var) avl * (Term.var, Term.var) avl) list =
+            : (Term.var VarMap.map * Term.var VarMap.map) list =
         if #positive a <> #positive b then []
         else
           case (#atom a, #atom b) of
@@ -2563,7 +2459,7 @@ struct
                   end
             | search _ = false
         in
-          search (l1, l2, Empty, Empty)
+          search (l1, l2, VarMap.empty, VarMap.empty)
         end
     end
 
@@ -2615,7 +2511,7 @@ struct
           else false
         end
 
-      fun checkStep (verified : (int, clause) avl, {clause, why} : proof_step) : bool =
+      fun checkStep (verified : clause IntMap.map, {clause, why} : proof_step) : bool =
         let
           val () = validateClause ("Fol.verifyRefutation", sign, clause)
           val derivedLits = #literals clause
@@ -2626,8 +2522,7 @@ struct
           | JResolution (id1, idx1, id2, idx2, subst) =>
               if not (substWellSorted (sign, subst)) then false
               else
-                (case (avlLookup Int.compare (verified, id1),
-                       avlLookup Int.compare (verified, id2)) of
+                (case (IntMap.find (verified, id1), IntMap.find (verified, id2)) of
                    (SOME c1, SOME c2) =>
                      checkPairWithSub
                        (#literals c1, #literals c2,
@@ -2654,7 +2549,7 @@ struct
           | JFactor (cid, idx1, idx2, subst) =>
               if idx1 = idx2 orelse not (substWellSorted (sign, subst)) then false
               else
-                (case avlLookup Int.compare (verified, cid) of
+                (case IntMap.find (verified, cid) of
                    NONE => false
                  | SOME c =>
                      let
@@ -2681,7 +2576,7 @@ struct
           | JEqResolution (cid, idx, subst) =>
               if not (substWellSorted (sign, subst)) then false
               else
-                (case avlLookup Int.compare (verified, cid) of
+                (case IntMap.find (verified, cid) of
                    NONE => false
                  | SOME c =>
                      let
@@ -2706,7 +2601,7 @@ struct
           | JEqFactor (cid, idx1, idx2, subst) =>
               if idx1 = idx2 orelse not (substWellSorted (sign, subst)) then false
               else
-                (case avlLookup Int.compare (verified, cid) of
+                (case IntMap.find (verified, cid) of
                    NONE => false
                  | SOME c =>
                      let
@@ -2744,8 +2639,7 @@ struct
           | JSuperposition {fromId, fromLit, fromLtr, intoId, intoLit, pos, subst} =>
               if not (substWellSorted (sign, subst)) then false
               else
-                (case (avlLookup Int.compare (verified, fromId),
-                       avlLookup Int.compare (verified, intoId)) of
+                (case (IntMap.find (verified, fromId), IntMap.find (verified, intoId)) of
                    (SOME cFrom, SOME cInto) =>
                      checkPairWithSub
                        (#literals cFrom, #literals cInto,
@@ -2783,8 +2677,8 @@ struct
               if not (substWellSorted (sign, subst)) then false
               else
                 (case (pos,
-                       avlLookup Int.compare (verified, targetId),
-                       avlLookup Int.compare (verified, unitId)) of
+                       IntMap.find (verified, targetId),
+                       IntMap.find (verified, unitId)) of
                    (litIdx :: atomPos, SOME cTgt, SOME {literals = [{positive = true, atom = Eq (l0, r0)}], ...}) =>
                      let
                        val tgtLits = #literals cTgt
@@ -2822,7 +2716,7 @@ struct
         end
         handle Signature.LogicError _ => false
 
-      fun walk (i : int, verified : (int, clause) avl) : bool =
+      fun walk (i : int, verified : clause IntMap.map) : bool =
         if i >= nSteps then
           let
             val lastStep = Vector.sub (steps, nSteps - 1)
@@ -2834,13 +2728,13 @@ struct
             val step = Vector.sub (steps, i)
             val cid = #id (#clause step)
           in
-            if avlMem Int.compare (verified, cid) then false
+            if IntMap.member (verified, cid) then false
             else if not (checkStep (verified, step)) then false
-            else walk (i + 1, avlInsert Int.compare (verified, cid, #clause step))
+            else walk (i + 1, IntMap.insert (verified, cid, #clause step))
           end
     in
       if nSteps = 0 then false
-      else walk (0, Empty)
+      else walk (0, IntMap.empty)
     end
 
   (* ---- Section 7: Given-Clause Prover (Pure / Ordered / Superposition) ---- *)
@@ -2870,10 +2764,10 @@ struct
     | JEqFactor (a, _, _, _) => [a]
     | JDemodulate (a, b, _, _) => if a = b then [a] else [a, b]
 
-  fun remapJustification (idMap : (int, int) avl, why : justification) : justification =
+  fun remapJustification (idMap : int IntMap.map, why : justification) : justification =
     let
       fun lk i =
-        case avlLookup Int.compare (idMap, i) of
+        case IntMap.find (idMap, i) of
           SOME j => j
         | NONE => i
     in
@@ -2897,17 +2791,17 @@ struct
     end
 
   fun extractProof (sig0 : Signature.t,
-                    history : (int, proof_step) avl,
+                    history : proof_step IntMap.map,
                     emptyId : int) : refutation_proof =
     let
-      val visited : (int, unit) avl ref = ref Empty
+      val visited : IntSet.set ref = ref IntSet.empty
       val revOrder : proof_step list ref = ref ([] : proof_step list)
 
       fun dfs (cid : int) : unit =
-        if avlMem Int.compare (!visited, cid) then ()
+        if IntSet.member (!visited, cid) then ()
         else
-          (visited := avlInsert Int.compare (!visited, cid, ());
-           case avlLookup Int.compare (history, cid) of
+          (visited := IntSet.add (!visited, cid);
+           case IntMap.find (history, cid) of
              NONE => ()
            | SOME step =>
                (List.app dfs (parentIdsOf (#why step));
@@ -2919,7 +2813,7 @@ struct
       fun renumber ([], _, idMap, revSteps) = Vector.fromList (List.rev revSteps)
         | renumber ({clause, why} :: rest, newId, idMap, revSteps) =
             let
-              val idMap' = avlInsert Int.compare (idMap, #id clause, newId)
+              val idMap' = IntMap.insert (idMap, #id clause, newId)
               val step' : proof_step = {
                 clause = {id = newId, literals = #literals clause},
                 why = remapJustification (idMap, why)
@@ -2928,11 +2822,12 @@ struct
               renumber (rest, newId + 1, idMap', step' :: revSteps)
             end
     in
-      {sign = sig0, steps = renumber (ordered, 0, Empty, [])}
+      {sign = sig0, steps = renumber (ordered, 0, IntMap.empty, [])}
     end
 
   exception FoundEmpty of int
   exception HitBudget of string
+  exception FoundSubsumer
 
   fun prove (bdg : prover_budget)
             {mode : prover_mode,
@@ -2949,16 +2844,16 @@ struct
       val maxLits = #maxClauseLiterals bdg
       val maxNodes = Int.min (#maxTermNodes bdg, Term.maxTermNodes)
 
-      val historyRef : (int, proof_step) avl ref = ref Empty
+      val historyRef : proof_step IntMap.map ref = ref IntMap.empty
       val nextIdRef : int ref = ref 0
       val nextVarRef : int ref = ref 1
       val keptCountRef : int ref = ref 0
       val processedRef : int ref = ref 0
       val droppedForLimitRef : bool ref = ref false
 
-      val activeRef : (int, active_clause) avl ref = ref Empty
-      val passiveByWeightRef : (int * int, active_clause) avl ref = ref Empty
-      val passiveByAgeRef : (int, active_clause) avl ref = ref Empty
+      val activeRef : active_clause IntMap.map ref = ref IntMap.empty
+      val passiveByWeightRef : active_clause IntPairMap.map ref = ref IntPairMap.empty
+      val passiveByAgeRef : active_clause IntMap.map ref = ref IntMap.empty
       val demodsRef : demod_rule list ref = ref ([] : demod_rule list)
 
       fun recordStep (lits : literal list, why : justification) : clause =
@@ -2966,7 +2861,7 @@ struct
           val cid = !nextIdRef
           val () = nextIdRef := cid + 1
           val cl : clause = {id = cid, literals = lits}
-          val () = historyRef := avlInsert Int.compare (!historyRef, cid, {clause = cl, why = why})
+          val () = historyRef := IntMap.insert (!historyRef, cid, {clause = cl, why = why})
         in
           if null lits then raise FoundEmpty cid
           else cl
@@ -3027,8 +2922,8 @@ struct
           val cid = #id (#clause ac)
           val w = #weight ac
         in
-          passiveByWeightRef := avlInsert cmpIntPair (!passiveByWeightRef, (w, cid), ac);
-          passiveByAgeRef := avlInsert Int.compare (!passiveByAgeRef, cid, ac)
+          passiveByWeightRef := IntPairMap.insert (!passiveByWeightRef, (w, cid), ac);
+          passiveByAgeRef := IntMap.insert (!passiveByAgeRef, cid, ac)
         end
 
       fun passiveDelete (ac : active_clause) : unit =
@@ -3036,24 +2931,24 @@ struct
           val cid = #id (#clause ac)
           val w = #weight ac
         in
-          passiveByWeightRef := avlDelete cmpIntPair (!passiveByWeightRef, (w, cid));
-          passiveByAgeRef := avlDelete Int.compare (!passiveByAgeRef, cid)
+          passiveByWeightRef := IntPairMap.remove (!passiveByWeightRef, (w, cid));
+          passiveByAgeRef := IntMap.remove (!passiveByAgeRef, cid)
         end
 
       fun popGiven (pickNum : int) : active_clause option =
         if pickNum mod 5 = 4 then
-          (case avlExtractMin (!passiveByAgeRef) of
+          (case IntMap.minView (!passiveByAgeRef) of
              NONE => NONE
-           | SOME (cid, ac, ageRest) =>
+           | SOME ((cid, ac), ageRest) =>
                (passiveByAgeRef := ageRest;
-                passiveByWeightRef := avlDelete cmpIntPair (!passiveByWeightRef, (#weight ac, cid));
+                passiveByWeightRef := IntPairMap.remove (!passiveByWeightRef, (#weight ac, cid));
                 SOME ac))
         else
-          (case avlExtractMin (!passiveByWeightRef) of
+          (case IntPairMap.minView (!passiveByWeightRef) of
              NONE => NONE
-           | SOME ((_, cid), ac, wRest) =>
+           | SOME (((_, cid), ac), wRest) =>
                (passiveByWeightRef := wRest;
-                passiveByAgeRef := avlDelete Int.compare (!passiveByAgeRef, cid);
+                passiveByAgeRef := IntMap.remove (!passiveByAgeRef, cid);
                 SOME ac))
 
       (* One step of unit demodulation on a clause using active oriented demodulators. *)
@@ -3191,11 +3086,11 @@ struct
             | Superposition =>
                 (fn existing => subsumesLits (sig0, #literals (#clause existing), lits))
 
-          fun existsInTree Empty = false
-            | existsInTree (Node (_, l, _, v, r)) =
-                checkSub v orelse existsInTree l orelse existsInTree r
+          fun existsInMap m =
+            (IntMap.app (fn v => if checkSub v then raise FoundSubsumer else ()) m; false)
+            handle FoundSubsumer => true
         in
-          existsInTree (!activeRef) orelse existsInTree (!passiveByAgeRef)
+          existsInMap (!activeRef) orelse existsInMap (!passiveByAgeRef)
         end
 
       fun admitDerived (litsRaw : literal list, why : justification) : unit =
@@ -3616,7 +3511,7 @@ struct
           let
             val gId = #id (#clause given)
             val gLits = #literals (#clause given)
-            val activeList = avlValues (!activeRef)
+            val activeList = IntMap.listItems (!activeRef)
             val () =
               List.app
                 (fn ac =>
@@ -3624,12 +3519,12 @@ struct
                      val aid = #id (#clause ac)
                    in
                      if aid <> gId andalso subsumesLits (sig0, gLits, #literals (#clause ac)) then
-                       (activeRef := avlDelete Int.compare (!activeRef, aid);
+                       (activeRef := IntMap.remove (!activeRef, aid);
                         demodsRef := List.filter (fn d => #clauseId d <> aid) (!demodsRef))
                      else ()
                    end)
                 activeList
-            val passiveList = avlValues (!passiveByAgeRef)
+            val passiveList = IntMap.listItems (!passiveByAgeRef)
             val () =
               List.app
                 (fn pc =>
@@ -3659,7 +3554,7 @@ struct
                 | SOME rule =>
                     let
                       val () = demodsRef := rule :: !demodsRef
-                      val activeList = avlValues (!activeRef)
+                      val activeList = IntMap.listItems (!activeRef)
                     in
                       List.app
                         (fn ac =>
@@ -3671,7 +3566,7 @@ struct
                                case demodOneStep (#clause ac, [rule]) of
                                  NONE => ()
                                | SOME simplified0 =>
-                                   (activeRef := avlDelete Int.compare (!activeRef, aid);
+                                   (activeRef := IntMap.remove (!activeRef, aid);
                                     demodsRef := List.filter (fn d => #clauseId d <> aid) (!demodsRef);
                                     let
                                       val s1 = forwardDemodulate simplified0
@@ -3719,7 +3614,7 @@ struct
                 else
                   Saturated {
                     sign = sig0,
-                    clauses = List.map #clause (avlValues (!activeRef))
+                    clauses = List.map #clause (IntMap.listItems (!activeRef))
                   }
             | SOME given =>
                 let
@@ -3750,14 +3645,14 @@ struct
                             if #id gCl1 = #id (#clause given) then given
                             else classifyClause gCl1
                           val () = backwardSubsumption given'
-                          val () = activeRef := avlInsert Int.compare (!activeRef, #id (#clause given'), given')
+                          val () = activeRef := IntMap.insert (!activeRef, #id (#clause given'), given')
                           val () = registerDemodulatorAndBackwardSimplify given'
 
                           (* Generate inferences with Active (including self). *)
                           val () = runEqResolution given'
                           val () = runFactoring given'
                           val () = runEqFactoring given'
-                          val snapshot = avlValues (!activeRef)
+                          val snapshot = IntMap.listItems (!activeRef)
                           val () =
                             List.app
                               (fn act =>

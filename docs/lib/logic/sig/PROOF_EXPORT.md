@@ -61,7 +61,7 @@ sig
   } -&gt; string
   val <a href="#val-folprooftodot">folProofToDot</a> : Signature.t * Fol.refutation_proof -&gt; string
   val <a href="#val-kripkemodeltodot">kripkeModelToDot</a> : Modal.kripke_model -&gt; string
-  val <a href="#val-bddtodot">bddToDot</a> : Sat.bdd_mgr * (int * string) list * Sat.bdd_node -&gt; string
+  val <a href="#val-bddtodot">bddToDot</a> : Bdd.manager * (int * string) list * Bdd.node -&gt; string
   val <a href="#val-rewriteprooftodot">rewriteProofToDot</a> : Signature.t * Rewrite.rewrite_proof -&gt; string
 end
 </pre>
@@ -187,7 +187,7 @@ val kripkeModelToDot : Modal.kripke_model -> string
 ### <a name="val-bddtodot"></a>`bddToDot`
 
 ```sml
-val bddToDot : Sat.bdd_mgr * (int * string) list * Sat.bdd_node -> string
+val bddToDot : Bdd.manager * (int * string) list * Bdd.node -> string
 ```
 
 `bddToDot (mgr, varNames, root)` renders a canonical ROBDD subgraph rooted at `root` in DOT format.

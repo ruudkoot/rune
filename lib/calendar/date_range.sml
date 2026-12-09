@@ -213,22 +213,7 @@ struct
       EQUAL => CivilDate.compare (a2, b2)
     | other => other
 
-  fun mergeSortSpans [] = []
-    | mergeSortSpans [x] = [x]
-    | mergeSortSpans xs =
-        let
-          fun split ([], l, r) = (l, r)
-            | split ([x], l, r) = (x :: l, r)
-            | split (x :: y :: rest, l, r) = split (rest, x :: l, y :: r)
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge (x :: xs', y :: ys') =
-                if compareSpan (x, y) <> GREATER then x :: merge (xs', y :: ys')
-                else y :: merge (x :: xs', ys')
-          val (l, r) = split (xs, [], [])
-        in
-          merge (mergeSortSpans l, mergeSortSpans r)
-        end
+  fun mergeSortSpans xs = ListSort.sort compareSpan xs
 
   fun pushCoalesced (sp as {first = b1, last = b2}, []) = [sp]
     | pushCoalesced (sp as {first = b1, last = b2}, {first = a1, last = a2} :: rest) =
@@ -259,24 +244,17 @@ struct
     | spanOf Empty = raise CivilDate.CalendarError "DateRange: internal invariant violation"
 
   fun setMember (s, d) =
-    let
-      fun search (lo, hi) =
-        if lo > hi then false
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val {first, last} = spanOf (Vector.sub (s, mid))
-          in
-            case CivilDate.compare (d, first) of
-              LESS => search (lo, mid - 1)
-            | _ =>
-                (case CivilDate.compare (d, last) of
-                   GREATER => search (mid + 1, hi)
-                 | _ => true)
-          end
-    in
-      search (0, Vector.length s - 1)
-    end
+    Option.isSome (BinarySearch.find (fn (r, target) =>
+      let
+        val {first, last} = spanOf r
+      in
+        case CivilDate.compare (target, first) of
+          LESS => GREATER
+        | _ =>
+            (case CivilDate.compare (target, last) of
+               GREATER => LESS
+             | _ => EQUAL)
+      end) (s, d))
 
   fun setUnion (a, b) =
     let

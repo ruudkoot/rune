@@ -90,15 +90,13 @@ struct
 
   (* ---- Basic Character & Integer Helpers ---- *)
 
-  fun isAsciiDigit c = c >= #"0" andalso c <= #"9"
-
-  fun isAsciiUpper c = c >= #"A" andalso c <= #"Z"
+  val isAsciiDigit = Ascii.isDigit
 
   fun isAsciiLower c = c >= #"a" andalso c <= #"z"
 
-  fun isAsciiAlpha c = isAsciiUpper c orelse isAsciiLower c
+  val isAsciiAlpha = Ascii.isAlpha
 
-  fun isAsciiAlnum c = isAsciiAlpha c orelse isAsciiDigit c
+  val isAsciiAlnum = Ascii.isAlphaNum
 
   fun isSafeZoneChar c =
     isAsciiAlnum c
@@ -113,8 +111,7 @@ struct
 
   fun digitVal c = Char.ord c - 48
 
-  fun toLowerChar c =
-    if isAsciiUpper c then Char.chr (Char.ord c + 32) else c
+  val toLowerChar = Ascii.toLowerChar
 
   fun padZero (width, n) =
     let
@@ -1385,14 +1382,7 @@ struct
     end
 
   fun sortByLenDesc xs =
-    let
-      fun insert (item as (s, _), []) = [item]
-        | insert (item as (s, _), (h as (hs, _)) :: t) =
-            if String.size s >= String.size hs then item :: h :: t
-            else h :: insert (item, t)
-    in
-      List.foldl insert [] xs
-    end
+    ListSort.sort (fn ((a, _), (b, _)) => Int.compare (String.size b, String.size a)) xs
 
   fun matchLongestCandidate (text, len, pos, candidates) =
     let

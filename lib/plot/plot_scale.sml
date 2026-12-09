@@ -561,14 +561,16 @@ struct
 
   fun sortTicks (ts : tick list) : tick list =
     let
-      fun insert (t : tick, []) = [t]
-        | insert (t, x :: xs) =
-            if #value t < #value x then t :: x :: xs
-            else if Real.abs (#value t - #value x) <= 1.0e~13 * Real.max (1.0, Real.abs (#value t)) then
-              if #major t andalso not (#major x) then t :: xs else x :: xs
-            else x :: insert (t, xs)
+      val sorted = ListSort.sort (fn (a : tick, b : tick) => Real.compare (#value a, #value b)) ts
+      fun dedup ([], acc) = List.rev acc
+        | dedup (t :: rest, []) = dedup (rest, [t])
+        | dedup (t :: rest, x :: xs) =
+            if Real.abs (#value t - #value x) <= 1.0e~13 * Real.max (1.0, Real.abs (#value t)) then
+              if #major t andalso not (#major x) then dedup (rest, t :: xs)
+              else dedup (rest, x :: xs)
+            else dedup (rest, t :: x :: xs)
     in
-      List.foldl insert [] ts
+      dedup (sorted, [])
     end
 
   fun ticks {scale, minVal, maxVal, targetCount, availablePt, labelSizePt} : tick list =

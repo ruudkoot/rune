@@ -54,254 +54,68 @@ struct
   val blobSolver = 3
   val blobTable = 4
 
-  (* ---- Hash helpers (internal only; never exposed to iteration order) ---- *)
+  (* ---- Interned atom and functor tables ---- *)
 
-  fun hashString (s : string) : word =
-    let
-      val n = String.size s
-      fun go (i, h) =
-        if i >= n then h
-        else
-          let
-            val c = Word.fromInt (Char.ord (String.sub (s, i)))
-            val h' = Word.xorb (h, c)
-          in
-            go (i + 1, Word.* (h', 0w16777619))
-          end
-    in
-      go (0, 0w2166136261)
-    end
+  structure PairKey =
+  struct
+    type hash_key = int * int
+    fun hash (a, b) = Hash.pair (Hash.int, Hash.int) (a, b)
+    fun same ((a1, b1), (a2, b2)) = a1 = a2 andalso b1 = b2
+  end
 
-  fun hashPair (a : int, b : int) : word =
-    let
-      val wa = Word.fromInt a
-      val wb = Word.fromInt b
-    in
-      Word.xorb (Word.* (wa, 0w2654435761), Word.* (wb, 0w2246822519))
-    end
+  structure FunctorIntern = InternTableFn (PairKey)
+  structure PairTable = HashTableFn (PairKey)
 
-  fun bucketIndex (h : word, len : int) : int =
-    Word.toInt (Word.mod (h, Word.fromInt len))
-
-  (* ---- Interned atom table ---- *)
-
-  type atom_table = {
-    names : string array ref,
-    count : int ref,
-    buckets : (string * int) list array ref
-  }
-
-  fun growAtomNames (tbl : atom_table) : unit =
-    let
-      val old = !(#names tbl)
-      val n = Array.length old
-      val next = Array.array (n * 2, "")
-      fun copy i =
-        if i >= n then ()
-        else (Array.update (next, i, Array.sub (old, i)); copy (i + 1))
-    in
-      copy 0;
-      #names tbl := next
-    end
-
-  fun rehashAtoms (tbl : atom_table) : unit =
-    let
-      val old = !(#buckets tbl)
-      val newLen = Array.length old * 2
-      val next = Array.array (newLen, [])
-      fun insert (s, id) =
-        let
-          val idx = bucketIndex (hashString s, newLen)
-        in
-          Array.update (next, idx, (s, id) :: Array.sub (next, idx))
-        end
-      val cnt = !(#count tbl)
-      val names = !(#names tbl)
-      fun go i =
-        if i >= cnt then ()
-        else (insert (Array.sub (names, i), i); go (i + 1))
-    in
-      go 0;
-      #buckets tbl := next
-    end
-
-  fun emptyAtomTable () : atom_table =
-    {names = ref (Array.array (64, "")),
-     count = ref 0,
-     buckets = ref (Array.array (128, []))}
+  type atom_table = StringIntern.table
 
   fun lookupAtom (tbl : atom_table, name : string) : int option =
-    let
-      val bs = !(#buckets tbl)
-      val idx = bucketIndex (hashString name, Array.length bs)
-      fun find [] = NONE
-        | find ((s, id) :: rest) = if s = name then SOME id else find rest
-    in
-      find (Array.sub (bs, idx))
-    end
+    StringIntern.lookup (tbl, name)
 
   fun internAtom (tbl : atom_table, name : string) : int =
-    case lookupAtom (tbl, name) of
-      SOME id => id
-    | NONE =>
-        let
-          val id = !(#count tbl)
-          val () = if id >= Array.length (!(#names tbl)) then growAtomNames tbl else ()
-          val () = Array.update (!(#names tbl), id, name)
-          val () = #count tbl := id + 1
-          val () =
-            if (id + 1) * 2 > Array.length (!(#buckets tbl)) then rehashAtoms tbl
-            else
-              let
-                val bs = !(#buckets tbl)
-                val idx = bucketIndex (hashString name, Array.length bs)
-              in
-                Array.update (bs, idx, (name, id) :: Array.sub (bs, idx))
-              end
-        in
-          id
-        end
+    StringIntern.intern (tbl, name)
 
   fun newAtomTable () : atom_table =
     let
-      val tbl = emptyAtomTable ()
-      val () = List.app (fn s => ignore (internAtom (tbl, s))) wellKnownAtoms
+      val tbl = StringIntern.create 128
+      val () = List.app (fn s => ignore (StringIntern.intern (tbl, s))) wellKnownAtoms
     in
       tbl
     end
 
   fun atomTableFromVector (v : string vector) : atom_table =
-    let
-      val tbl = emptyAtomTable ()
-      val n = Vector.length v
-      fun go i =
-        if i >= n then ()
-        else (ignore (internAtom (tbl, Vector.sub (v, i))); go (i + 1))
-    in
-      go 0;
-      tbl
-    end
+    StringIntern.fromVector v
 
   fun atomName (tbl : atom_table, id : int) : string =
-    if id < 0 orelse id >= !(#count tbl) then raise Subscript
-    else Array.sub (!(#names tbl), id)
+    StringIntern.get (tbl, id)
 
-  fun atomCount (tbl : atom_table) : int = !(#count tbl)
+  fun atomCount (tbl : atom_table) : int =
+    StringIntern.count tbl
 
   fun atomTableToVector (tbl : atom_table) : string vector =
-    let
-      val names = !(#names tbl)
-    in
-      Vector.tabulate (!(#count tbl), fn i => Array.sub (names, i))
-    end
+    StringIntern.toVector tbl
 
-  (* ---- Interned functor table ---- *)
-
-  type functor_table = {
-    entries : (int * int) array ref,
-    count : int ref,
-    buckets : ((int * int) * int) list array ref
-  }
+  type functor_table = FunctorIntern.table
 
   fun newFunctorTable () : functor_table =
-    {entries = ref (Array.array (32, (0, 0))),
-     count = ref 0,
-     buckets = ref (Array.array (64, []))}
-
-  fun growFunctorEntries (tbl : functor_table) : unit =
-    let
-      val old = !(#entries tbl)
-      val n = Array.length old
-      val next = Array.array (n * 2, (0, 0))
-      fun copy i =
-        if i >= n then ()
-        else (Array.update (next, i, Array.sub (old, i)); copy (i + 1))
-    in
-      copy 0;
-      #entries tbl := next
-    end
-
-  fun rehashFunctors (tbl : functor_table) : unit =
-    let
-      val old = !(#buckets tbl)
-      val newLen = Array.length old * 2
-      val next = Array.array (newLen, [])
-      val cnt = !(#count tbl)
-      val entries = !(#entries tbl)
-      fun go i =
-        if i >= cnt then ()
-        else
-          let
-            val key = Array.sub (entries, i)
-            val idx = bucketIndex (hashPair key, newLen)
-          in
-            Array.update (next, idx, (key, i) :: Array.sub (next, idx));
-            go (i + 1)
-          end
-    in
-      go 0;
-      #buckets tbl := next
-    end
+    FunctorIntern.create 64
 
   fun lookupFunctor (tbl : functor_table, atomId : int, arity : int) : int option =
-    let
-      val bs = !(#buckets tbl)
-      val idx = bucketIndex (hashPair (atomId, arity), Array.length bs)
-      fun find [] = NONE
-        | find (((a, ar), id) :: rest) =
-            if a = atomId andalso ar = arity then SOME id else find rest
-    in
-      find (Array.sub (bs, idx))
-    end
+    FunctorIntern.lookup (tbl, (atomId, arity))
 
   fun internFunctor (tbl : functor_table, atomId : int, arity : int) : int =
-    case lookupFunctor (tbl, atomId, arity) of
-      SOME id => id
-    | NONE =>
-        let
-          val id = !(#count tbl)
-          val () = if id >= Array.length (!(#entries tbl)) then growFunctorEntries tbl else ()
-          val () = Array.update (!(#entries tbl), id, (atomId, arity))
-          val () = #count tbl := id + 1
-          val () =
-            if (id + 1) * 2 > Array.length (!(#buckets tbl)) then rehashFunctors tbl
-            else
-              let
-                val bs = !(#buckets tbl)
-                val idx = bucketIndex (hashPair (atomId, arity), Array.length bs)
-              in
-                Array.update (bs, idx, ((atomId, arity), id) :: Array.sub (bs, idx))
-              end
-        in
-          id
-        end
+    FunctorIntern.intern (tbl, (atomId, arity))
 
   fun functorTableFromVector (v : (int * int) vector) : functor_table =
-    let
-      val tbl = newFunctorTable ()
-      val n = Vector.length v
-      fun go i =
-        if i >= n then ()
-        else
-          let val (a, ar) = Vector.sub (v, i)
-          in ignore (internFunctor (tbl, a, ar)); go (i + 1) end
-    in
-      go 0;
-      tbl
-    end
+    FunctorIntern.fromVector v
 
   fun functorInfo (tbl : functor_table, fid : int) : int * int =
-    if fid < 0 orelse fid >= !(#count tbl) then raise Subscript
-    else Array.sub (!(#entries tbl), fid)
+    FunctorIntern.get (tbl, fid)
 
-  fun functorCount (tbl : functor_table) : int = !(#count tbl)
+  fun functorCount (tbl : functor_table) : int =
+    FunctorIntern.count tbl
 
   fun functorTableToVector (tbl : functor_table) : (int * int) vector =
-    let
-      val entries = !(#entries tbl)
-    in
-      Vector.tabulate (!(#count tbl), fn i => Array.sub (entries, i))
-    end
+    FunctorIntern.toVector tbl
 
   (* ---- Runtime state and trail ---- *)
 
@@ -316,8 +130,7 @@ struct
   type state = {
     atoms : atom_table,
     functors : functor_table,
-    trail : (binding ref * binding) option array ref,
-    trail_top : int ref,
+    trail : (binding ref * binding) option DynArray.t,
     cp_gen : int ref,
     prompt_depth : int ref,
     next_var_id : int ref,
@@ -328,8 +141,7 @@ struct
   fun newStateWith {atoms, functors, occurs_check} : state =
     {atoms = atoms,
      functors = functors,
-     trail = ref (Array.array (64, NONE)),
-     trail_top = ref 0,
+     trail = DynArray.new (64, NONE),
      cp_gen = ref 0,
      prompt_depth = ref 0,
      next_var_id = ref 0,
@@ -355,27 +167,7 @@ struct
   fun setOccursCheck (st : state, m : occurs_check) = #occurs_check st := m
 
   fun pushTrail (st : state, entry : binding ref * binding) : unit =
-    let
-      val top = !(#trail_top st)
-      val arr = !(#trail st)
-      val arr' =
-        if top < Array.length arr then arr
-        else
-          let
-            val n = Array.length arr
-            val next = Array.array (n * 2, NONE)
-            fun copy i =
-              if i >= n then ()
-              else (Array.update (next, i, Array.sub (arr, i)); copy (i + 1))
-          in
-            copy 0;
-            #trail st := next;
-            next
-          end
-    in
-      Array.update (arr', top, SOME entry);
-      #trail_top st := top + 1
-    end
+    DynArray.push (#trail st, SOME entry)
 
   fun freshVar (st : state) : term =
     let
@@ -480,52 +272,48 @@ struct
 
   fun clearWakeups (st : state) : unit = #wakeups st := []
 
-  fun trailMark (st : state) : int = !(#trail_top st)
+  fun trailMark (st : state) : int = DynArray.length (#trail st)
 
   fun trailUndo (st : state) (mark : int) : unit =
     let
-      val arr = !(#trail st)
+      val tr = #trail st
       fun loop i =
         if i < mark then ()
         else
-          (case Array.sub (arr, i) of
-             SOME (cell, old) => (cell := old; Array.update (arr, i, NONE))
+          (case DynArray.sub (tr, i) of
+             SOME (cell, old) => cell := old
            | NONE => ();
            loop (i - 1))
-      val top = !(#trail_top st)
+      val top = DynArray.length tr
     in
       if mark < top then
         (loop (top - 1);
-         #trail_top st := mark)
+         DynArray.truncate (tr, mark))
       else ()
     end
 
   fun tidyTrail (st : state, mark : int, cutGen : int) : unit =
     let
       val m = if mark < 0 then 0 else mark
-      val top = !(#trail_top st)
+      val tr = #trail st
+      val top = DynArray.length tr
     in
       if top <= m orelse !(#prompt_depth st) > 0 then ()
       else
         let
-          val arr = !(#trail st)
-          fun clear i =
-            if i >= top then ()
-            else (Array.update (arr, i, NONE); clear (i + 1))
           fun compact (r, w) =
             if r >= top then
-              (clear w;
-               #trail_top st := w)
+              DynArray.truncate (tr, w)
             else
-              case Array.sub (arr, r) of
+              case DynArray.sub (tr, r) of
                 NONE => compact (r + 1, w)
               | entry as SOME (_, Unbound (_, vgen, _)) =>
                   if vgen >= cutGen then compact (r + 1, w)
                   else
-                    (if w <> r then Array.update (arr, w, entry) else ();
+                    (if w <> r then DynArray.update (tr, w, entry) else ();
                      compact (r + 1, w + 1))
               | entry as SOME (_, Bound _) =>
-                  (if w <> r then Array.update (arr, w, entry) else ();
+                  (if w <> r then DynArray.update (tr, w, entry) else ();
                    compact (r + 1, w + 1))
         in
           compact (m, m)
@@ -534,14 +322,14 @@ struct
 
   fun trailSlice (st : state) (mark : int) : forward_trail =
     let
-      val arr = !(#trail st)
-      val top = !(#trail_top st)
+      val tr = #trail st
+      val top = DynArray.length tr
       fun contains ([], _) = false
         | contains ((c, _) :: rest, cell) = c = cell orelse contains (rest, cell)
       fun go (i, acc) =
         if i >= top then Vector.fromList (List.rev acc)
         else
-          case Array.sub (arr, i) of
+          case DynArray.sub (tr, i) of
             NONE => go (i + 1, acc)
           | SOME (cell, _) =>
               if contains (acc, cell) then go (i + 1, acc)
@@ -727,33 +515,14 @@ struct
 
   fun extractGraph (stOpt : state option, t1 : term, t2 : term) : gnode array * int * int * int =
     let
-      val nodes : gnode array ref = ref (Array.array (32, GAtom 0))
-      val count : int ref = ref 0
+      val nodes : gnode DynArray.t = DynArray.new (32, GAtom 0)
       val saved : (binding ref * binding) list ref = ref []
       fun alloc gn =
-        let
-          val id = !count
-          val arr = !nodes
-          val arr' =
-            if id < Array.length arr then arr
-            else
-              let
-                val n = Array.length arr
-                val next = Array.array (n * 2, GAtom 0)
-                fun copy i =
-                  if i >= n then ()
-                  else (Array.update (next, i, Array.sub (arr, i)); copy (i + 1))
-              in
-                copy 0;
-                nodes := next;
-                next
-              end
-        in
-          Array.update (arr', id, gn);
-          count := id + 1;
+        let val id = DynArray.length nodes in
+          DynArray.push (nodes, gn);
           id
         end
-      fun setNode (id, gn) = Array.update (!nodes, id, gn)
+      fun setNode (id, gn) = DynArray.update (nodes, id, gn)
       fun isConsFid fid =
         case stOpt of
           NONE => false
@@ -813,8 +582,8 @@ struct
             end
       val (n1, n2) = (intern t1, intern t2) handle e => (restoreCells (!saved); raise e)
       val () = restoreCells (!saved)
-      val n = !count
-      val arr = Array.tabulate (n, fn i => Array.sub (!nodes, i))
+      val n = DynArray.length nodes
+      val arr = Array.tabulate (n, fn i => DynArray.sub (nodes, i))
     in
       (arr, n, n1, n2)
     end
@@ -1263,17 +1032,10 @@ struct
   fun termEqGraph (t1 : term, t2 : term) : bool =
     let
       val (nodes, n, n1, n2) = extractGraph (NONE, t1, t2)
-      val buckets = Array.array (128, [])
-      fun pairKey (u, v) = Word.xorb (Word.* (Word.fromInt u, 0w2654435761), Word.fromInt v)
+      val seenTbl : unit PairTable.table = PairTable.create 128
       fun seen (u, v) =
-        let
-          val idx = bucketIndex (pairKey (u, v), 128)
-          fun find [] = false
-            | find ((x, y) :: rest) = (x = u andalso y = v) orelse find rest
-        in
-          if find (Array.sub (buckets, idx)) then true
-          else (Array.update (buckets, idx, (u, v) :: Array.sub (buckets, idx)); false)
-        end
+        if PairTable.member (seenTbl, (u, v)) then true
+        else (PairTable.insert (seenTbl, (u, v), ()); false)
       fun eqNode (u, v) =
         if u = v then true
         else if seen (u, v) then true
@@ -1435,17 +1197,10 @@ struct
   fun termCompareGraph (st : state, t1 : term, t2 : term) : order =
     let
       val (nodes, _, n1, n2) = extractGraph (SOME st, t1, t2)
-      val buckets = Array.array (128, [])
-      fun pairKey (u, v) = Word.xorb (Word.* (Word.fromInt u, 0w2654435761), Word.fromInt v)
+      val seenTbl : unit PairTable.table = PairTable.create 128
       fun seen (u, v) =
-        let
-          val idx = bucketIndex (pairKey (u, v), 128)
-          fun find [] = false
-            | find ((x, y) :: rest) = (x = u andalso y = v) orelse find rest
-        in
-          if find (Array.sub (buckets, idx)) then true
-          else (Array.update (buckets, idx, (u, v) :: Array.sub (buckets, idx)); false)
-        end
+        if PairTable.member (seenTbl, (u, v)) then true
+        else (PairTable.insert (seenTbl, (u, v), ()); false)
       fun cmpCompound (a1, ar1, args1, a2, ar2, args2) =
         case Int.compare (ar1, ar2) of
           EQUAL =>
@@ -1802,38 +1557,13 @@ struct
       : term list * (term * int * term) list =
     let
       val saved : (binding ref * binding) list ref = ref []
-      val copies : term array ref = ref (Array.array (32, Atom 0))
-      val used : bool array ref = ref (Array.array (32, false))
-      val count : int ref = ref 0
+      val copies : term DynArray.t = DynArray.new (32, Atom 0)
+      val used : bool DynArray.t = DynArray.new (32, false)
       val attrQueue : (term * attr_entry) list ref = ref []
       fun allocSlot (t : term) : int =
-        let
-          val id = !count
-          val cArr = !copies
-          val uArr = !used
-          val (cArr', uArr') =
-            if id < Array.length cArr then (cArr, uArr)
-            else
-              let
-                val n = Array.length cArr
-                val nc = Array.array (n * 2, Atom 0)
-                val nu = Array.array (n * 2, false)
-                fun cp i =
-                  if i >= n then ()
-                  else
-                    (Array.update (nc, i, Array.sub (cArr, i));
-                     Array.update (nu, i, Array.sub (uArr, i));
-                     cp (i + 1))
-              in
-                cp 0;
-                copies := nc;
-                used := nu;
-                (nc, nu)
-              end
-        in
-          Array.update (cArr', id, t);
-          Array.update (uArr', id, false);
-          count := id + 1;
+        let val id = DynArray.length copies in
+          DynArray.push (copies, t);
+          DynArray.push (used, false);
           id
         end
       fun go t =
@@ -1841,8 +1571,8 @@ struct
           Var cell =>
             (case !cell of
                Unbound (idx, ~1, _) =>
-                 (Array.update (!used, idx, true);
-                  Array.sub (!copies, idx))
+                 (DynArray.update (used, idx, true);
+                  DynArray.sub (copies, idx))
              | old as Unbound (_, _, attrs) =>
                  let
                    val fresh = freshVar st
@@ -1864,11 +1594,11 @@ struct
                    val () = cell := Unbound (idx, ~1, AttrNil)
                    val inner' = go inner
                  in
-                   if Array.sub (!used, idx) then
+                   if DynArray.sub (used, idx) then
                      (knotCell := Bound inner';
                       knot)
                    else
-                     (Array.update (!copies, idx, inner');
+                     (DynArray.update (copies, idx, inner');
                       inner')
                  end)
         | List (h, tl) => List (go h, go tl)

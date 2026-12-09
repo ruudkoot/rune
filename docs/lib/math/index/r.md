@@ -15,6 +15,7 @@
 - `regBetaI` (val): [SPECIAL](../sig/SPECIAL.md#val-regbetai)
 - `regGammaP` (val): [SPECIAL](../sig/SPECIAL.md#val-reggammap)
 - `regGammaQ` (val): [SPECIAL](../sig/SPECIAL.md#val-reggammaq)
+- `root_result` (type): [OPTIMIZE](../sig/OPTIMIZE.md#type-root_result)
 - `Rosenbrock23Stiff` (con): [ODE](../sig/ODE.md#con-rosenbrock23stiff)
 - `rows` (val): [LIN_ALG](../sig/LIN_ALG.md#val-rows)
 

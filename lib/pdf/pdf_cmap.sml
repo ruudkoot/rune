@@ -4,54 +4,6 @@
    AFM advance-width tables. *)
 structure PdfCmap =
 struct
-  (* ---- Local O(log n) int-keyed AVL map ---- *)
-
-  datatype 'a imap =
-      E
-    | N of int * int * 'a * 'a imap * 'a imap
-
-  fun ih E = 0
-    | ih (N (h, _, _, _, _)) = h
-
-  fun mkN (k, v, l, r) = N (1 + Int.max (ih l, ih r), k, v, l, r)
-
-  fun bf E = 0
-    | bf (N (_, _, _, l, r)) = ih l - ih r
-
-  fun rotR (N (_, k, v, N (_, lk, lv, ll, lr), r)) = mkN (lk, lv, ll, mkN (k, v, lr, r))
-    | rotR t = t
-
-  fun rotL (N (_, k, v, l, N (_, rk, rv, rl, rr))) = mkN (rk, rv, mkN (k, v, l, rl), rr)
-    | rotL t = t
-
-  fun rebal (k, v, l, r) =
-    let
-      val n = mkN (k, v, l, r)
-      val b = bf n
-    in
-      if b > 1 then
-        if bf l < 0 then rotR (mkN (k, v, rotL l, r)) else rotR n
-      else if b < ~1 then
-        if bf r > 0 then rotL (mkN (k, v, l, rotR r)) else rotL n
-      else n
-    end
-
-  fun imapFind (E, _ : int) = NONE
-    | imapFind (N (_, k, v, l, r), key) =
-        if key < k then imapFind (l, key)
-        else if key > k then imapFind (r, key)
-        else SOME v
-
-  fun imapInsert (E, key, value) = N (1, key, value, E, E)
-    | imapInsert (N (_, k, v, l, r), key, value) =
-        if key < k then rebal (k, v, imapInsert (l, key, value), r)
-        else if key > k then rebal (k, v, l, imapInsert (r, key, value))
-        else mkN (k, value, l, r)
-
-  fun imapFoldr _ acc E = acc
-    | imapFoldr f acc (N (_, k, v, l, r)) =
-        imapFoldr f (f (k, v, imapFoldr f acc r)) l
-
   (* ---- Hex formatting helpers ---- *)
 
   fun hex4 (n : int) : string =
@@ -81,11 +33,9 @@ struct
       val tbl =
         List.foldl (fn ((gid, cp), m) =>
           if gid >= 0 andalso gid <= 0xFFFF andalso Utf8.isScalar cp then
-            case imapFind (m, gid) of
-              SOME _ => m
-            | NONE => imapInsert (m, gid, cp)
-          else m) E pairs
-      val sorted = imapFoldr (fn (gid, cp, acc) => (gid, cp) :: acc) [] tbl
+            IntMap.insertIfAbsent (m, gid, cp)
+          else m) IntMap.empty pairs
+      val sorted = IntMap.listItemsi tbl
 
       fun splitChunks ([], _) = []
         | splitChunks (xs, k) =
@@ -232,31 +182,21 @@ struct
   fun decodeUtf16BeCps (bs : Word8Vector.vector) : int list =
     let
       val n = Word8Vector.length bs
-      fun u16 i = Word8.toInt (Word8Vector.sub (bs, i)) * 256
-                  + Word8.toInt (Word8Vector.sub (bs, i + 1))
-      fun lp (i, acc) =
-        if i >= n then List.rev acc
-        else if i + 1 >= n then
-          List.rev (Word8.toInt (Word8Vector.sub (bs, i)) :: acc)
-        else
-          let val u = u16 i
-          in
-            if u >= 0xD800 andalso u <= 0xDBFF andalso i + 3 < n then
-              let val lo = u16 (i + 2)
-              in
-                if lo >= 0xDC00 andalso lo <= 0xDFFF then
-                  let val cp = 0x10000 + (u - 0xD800) * 1024 + (lo - 0xDC00)
-                  in lp (i + 4, cp :: acc) end
-                else
-                  lp (i + 2, 0xFFFD :: acc)
-              end
-            else if u >= 0xDC00 andalso u <= 0xDFFF then
-              lp (i + 2, 0xFFFD :: acc)
-            else
-              lp (i + 2, u :: acc)
-          end
     in
-      lp (0, [])
+      if n = 0 then []
+      else if n mod 2 = 0 then
+        Utf8.explode (Encoding.decodeBytesWith (Encoding.Utf16BE, Encoding.Replace, bs))
+      else
+        let
+          val headCps =
+            if n = 1 then []
+            else
+              Utf8.explode (Encoding.decodeBytesWith (
+                Encoding.Utf16BE, Encoding.Replace,
+                Word8VectorSlice.vector (Word8VectorSlice.slice (bs, 0, SOME (n - 1)))))
+        in
+          headCps @ [Word8.toInt (Word8Vector.sub (bs, n - 1))]
+        end
     end
 
   (* Increment the final UTF-16BE code unit / byte of `base` by `delta` *)
@@ -310,7 +250,7 @@ struct
               val code = bytesToInt src
               val cps = decodeUtf16BeCps dst
             in
-              parseBfChar (rest, imapInsert (m, code, cps))
+              parseBfChar (rest, IntMap.insert (m, code, cps))
             end
         | parseBfChar (_ :: rest, m) = parseBfChar (rest, m)
 
@@ -333,7 +273,7 @@ struct
                     val bs = incrementHexBytes (dstB, k)
                     val cps = decodeUtf16BeCps bs
                   in
-                    fill (k + 1, imapInsert (acc, lo + k, cps))
+                    fill (k + 1, IntMap.insert (acc, lo + k, cps))
                   end
             in
               parseBfRange (rest, fill (0, m))
@@ -346,7 +286,7 @@ struct
               fun fill (_, [], acc) = acc
                 | fill (code, h :: hs, acc) =
                     if code > hi then acc
-                    else fill (code + 1, hs, imapInsert (acc, code, decodeUtf16BeCps h))
+                    else fill (code + 1, hs, IntMap.insert (acc, code, decodeUtf16BeCps h))
             in
               parseBfRange (afterArr, fill (lo, items, m))
             end
@@ -364,8 +304,8 @@ struct
             in scan (rest', lens, m') end
         | scan (_ :: rest, lens, m) = scan (rest, lens, m)
 
-      val (lens, tbl) = scan (toks, [], E)
-      val entries = imapFoldr (fn (k, cps, acc) => (k, cps) :: acc) [] tbl
+      val (lens, tbl) = scan (toks, [], IntMap.empty)
+      val entries = IntMap.listItemsi tbl
     in
       {codeLens = List.rev lens, entries = entries}
     end
@@ -449,24 +389,11 @@ struct
 
   (* ---- MacRomanEncoding (ISO 32000-2 Annex D.2) ---- *)
 
-  val macRomanHigh128 : int vector = Vector.fromList [
-    0x00C4, 0x00C5, 0x00C7, 0x00C9, 0x00D1, 0x00D6, 0x00DC, 0x00E1,
-    0x00E0, 0x00E2, 0x00E4, 0x00E3, 0x00E5, 0x00E7, 0x00E9, 0x00E8,
-    0x00EA, 0x00EB, 0x00ED, 0x00EC, 0x00EE, 0x00EF, 0x00F1, 0x00F3,
-    0x00F2, 0x00F4, 0x00F6, 0x00F5, 0x00FA, 0x00F9, 0x00FB, 0x00FC,
-    0x2020, 0x00B0, 0x00A2, 0x00A3, 0x00A7, 0x2022, 0x00B6, 0x00DF,
-    0x00AE, 0x00A9, 0x2122, 0x00B4, 0x00A8, 0x2260, 0x00C6, 0x00D8,
-    0x221E, 0x00B1, 0x2264, 0x2265, 0x00A5, 0x00B5, 0x2202, 0x2211,
-    0x220F, 0x03C0, 0x222B, 0x00AA, 0x00BA, 0x03A9, 0x00E6, 0x00F8,
-    0x00BF, 0x00A1, 0x00AC, 0x221A, 0x0192, 0x2248, 0x2206, 0x00AB,
-    0x00BB, 0x2026, 0x00A0, 0x00C0, 0x00C3, 0x00D5, 0x0152, 0x0153,
-    0x2013, 0x2014, 0x201C, 0x201D, 0x2018, 0x2019, 0x00F7, 0x25CA,
-    0x00FF, 0x0178, 0x2044, 0x20AC, 0x2039, 0x203A, 0xFB01, 0xFB02,
-    0x2021, 0x00B7, 0x201A, 0x201E, 0x2030, 0x00C2, 0x00CA, 0x00C1,
-    0x00CB, 0x00C8, 0x00CD, 0x00CE, 0x00CF, 0x00CC, 0x00D3, 0x00D4,
-    0xF8FF, 0x00D2, 0x00DA, 0x00DB, 0x00D9, 0x0131, 0x02C6, 0x02DC,
-    0x00AF, 0x02D8, 0x02D9, 0x02DA, 0x00B8, 0x02DD, 0x02DB, 0x02C7
-  ]
+  val macRomanHigh128 : int vector =
+    Vector.fromList (Utf8.explode (
+      Encoding.decodeBytesWith (
+        Encoding.MacRoman, Encoding.Replace,
+        Word8Vector.tabulate (128, fn i => Word8.fromInt (0x80 + i)))))
 
   fun macRomanToUnicode (b : int) : int =
     if b >= 0 andalso b < 0x80 then b
@@ -547,7 +474,7 @@ struct
         fun lp (i, acc) =
           if i >= len then SOME acc
           else
-            case PdfLex.hexDigitVal (Char.ord (String.sub (s, start + i))) of
+            case Hex.digitVal (String.sub (s, start + i)) of
               SOME d => lp (i + 1, acc * 16 + d)
             | NONE => NONE
       in

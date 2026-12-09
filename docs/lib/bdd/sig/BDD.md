@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 28 of 28 entries documented |
+| Documentation | 35 of 35 entries documented |
 | Tests | not listed |
 | Source | [lib/bdd/bdd\_sig.sml](../../../../lib/bdd/bdd_sig.sml) |
 
@@ -48,13 +48,20 @@ every live handle.
 signature BDD =
 sig
   type <a href="#type-manager">manager</a>
-  type <a href="#type-node">node</a>
+  eqtype <a href="#type-node">node</a>
   type <a href="#type-var">var</a> = int
+  exception <a href="#exn-nodelimit">NodeLimit</a>
   val <a href="#val-create">create</a> : unit -&gt; manager
+  val <a href="#val-createwithlimit">createWithLimit</a> : {<a href="#fld-createwithlimit.maxnodes">maxNodes</a> : int} -&gt; manager
+  val <a href="#val-nodecount">nodeCount</a> : manager -&gt; int
+  val <a href="#val-isvalid">isValid</a> : manager * node -&gt; bool
+  val <a href="#val-inspect">inspect</a> : manager * node -&gt; (var * node * node) option
   val <a href="#val-zero">zero</a> : manager -&gt; node
   val <a href="#val-one">one</a> : manager -&gt; node
   val <a href="#val-var">var</a> : manager * var -&gt; node
   val <a href="#val-same">same</a> : node * node -&gt; bool
+  val <a href="#val-compare">compare</a> : node * node -&gt; order
+  val <a href="#val-hash">hash</a> : node -&gt; Word32.word
   val <a href="#val-iszero">isZero</a> : manager * node -&gt; bool
   val <a href="#val-isone">isOne</a> : manager * node -&gt; bool
   val <a href="#val-neg">neg</a> : manager * node -&gt; node
@@ -92,14 +99,14 @@ operation caches.
 ### <a name="type-node"></a>`node`
 
 ```sml
-type node
+eqtype node
 ```
 
 A canonical handle to a boolean function managed by a [`manager`](#type-manager).
 
 Handles belonging to the same manager represent the same boolean function
-if and only if [`same`](#val-same) returns `true`. Handles remain valid with identical
-semantics across [`reorderSift`](#val-reordersift).
+if and only if `=` (or [`same`](#val-same)) returns `true`. Handles remain valid with
+identical semantics across [`reorderSift`](#val-reordersift).
 
 ### <a name="type-var"></a>`var`
 
@@ -108,6 +115,14 @@ type var = int
 ```
 
 A 0-indexed boolean variable identifier (must be non-negative).
+
+### <a name="exn-nodelimit"></a>`NodeLimit`
+
+```sml
+exception NodeLimit
+```
+
+Raised when node allocation would exceed a manager's configured `maxNodes` limit.
 
 ## Construction and identity
 
@@ -118,6 +133,52 @@ val create : unit -> manager
 ```
 
 `create ()` is a fresh empty ROBDD manager.
+
+### <a name="val-createwithlimit"></a>`createWithLimit`
+
+```sml
+val createWithLimit : {maxNodes : int} -> manager
+```
+
+`createWithLimit {maxNodes}` allocates a manager capped at `maxNodes` live nodes (`maxNodes >= 2`).
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `maxNodes < 2`.
+
+**Example** `let val m = createWithLimit {maxNodes = 16} in nodeCount m = 2 end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-createwithlimit.maxnodes"></a>`maxNodes` | `int` |  |
+
+### <a name="val-nodecount"></a>`nodeCount`
+
+```sml
+val nodeCount : manager -> int
+```
+
+`nodeCount mgr` returns the count of live nodes in `mgr` (including terminals [`zero`](#val-zero) and [`one`](#val-one)).
+
+### <a name="val-isvalid"></a>`isValid`
+
+```sml
+val isValid : manager * node -> bool
+```
+
+`isValid (mgr, f)` reports whether `f` is a live node handle belonging to `mgr`.
+
+**Example** `let val m = create () in isValid (m, zero m) andalso isValid (m, var (m, 0)) end`
+
+### <a name="val-inspect"></a>`inspect`
+
+```sml
+val inspect : manager * node -> (var * node * node) option
+```
+
+`inspect (mgr, f)` returns `NONE` for terminals or `SOME (v, lo, hi)` in O(1) for internal nodes.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `f` is not a valid live node of `mgr`.
+
+**Example** `let val m = create () val x = var (m, 3) in inspect (m, x) = SOME (3, zero m, one m) end`
 
 ### <a name="val-zero"></a>`zero`
 
@@ -161,6 +222,24 @@ val same : node * node -> bool
 
 Comparing handles from the same manager tests exact semantic equivalence
 of their boolean functions in constant time.
+
+### <a name="val-compare"></a>`compare`
+
+```sml
+val compare : node * node -> order
+```
+
+`compare (a, b)` defines a deterministic total order on canonical node handles.
+
+Handles keep their relative order across [`reorderSift`](#val-reordersift).
+
+### <a name="val-hash"></a>`hash`
+
+```sml
+val hash : node -> Word32.word
+```
+
+`hash f` returns a deterministic 32-bit hash of node handle `f` stable across [`reorderSift`](#val-reordersift).
 
 ### <a name="val-iszero"></a>`isZero`
 

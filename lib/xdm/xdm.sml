@@ -64,12 +64,17 @@ struct
 
   type node = {tree : tree_data, id : node_ref}
 
+  structure AtomicMap = OrdMapFn (struct
+    type ord_key = XdmAtomic.atomic
+    val compare = XdmAtomic.compareSameKey
+  end)
+
   (* ---- Mutually recursive item, seq, map, array, func_item ---- *)
 
   datatype item =
       Node of node
     | Atomic of XdmAtomic.atomic
-    | Map of xdm_map
+    | Map of seq_cell ref AtomicMap.map
     | Array of xdm_array
     | Func of func_item
 
@@ -78,17 +83,6 @@ struct
     | Cons of item * seq_cell ref
     | Thunk of unit -> seq_cell
     | Append of seq_cell ref * seq_cell ref
-
-  and xdm_map =
-      MEmpty
-    | MNode of {
-        height : int,
-        count : int,
-        key : XdmAtomic.atomic,
-        value : seq_cell ref,
-        left : xdm_map,
-        right : xdm_map
-      }
 
   and arr_node =
       ALeaf of seq_cell ref vector
@@ -105,6 +99,7 @@ struct
       }
 
   type seq = seq_cell ref
+  type xdm_map = seq AtomicMap.map
 
   (* ---- Global monotonic tree id ---- *)
 
@@ -257,51 +252,25 @@ struct
 
   (* ---- Growable array buffer for single-pass TinyTree construction ---- *)
 
-  type 'a buf = {arr : 'a array ref, len : int ref, dummy : 'a}
+  type 'a buf = 'a DynArray.t
 
   fun mkBuf (dummy : 'a) : 'a buf =
-    {arr = ref (Array.array (16, dummy)), len = ref 0, dummy = dummy}
+    DynArray.new (16, dummy)
 
-  fun bufLen (b : 'a buf) : int = !(#len b)
+  fun bufLen (b : 'a buf) : int = DynArray.length b
 
   fun bufPush (b : 'a buf, x : 'a) : int =
-    let
-      val n = !(#len b)
-      val a = !(#arr b)
-      val cap = Array.length a
-      val a' =
-        if n < cap then a
-        else
-          let
-            val newCap = cap * 2
-            val na = Array.array (newCap, #dummy b)
-            fun cp i =
-              if i >= n then ()
-              else (Array.update (na, i, Array.sub (a, i)); cp (i + 1))
-          in
-            cp 0;
-            (#arr b) := na;
-            na
-          end
-    in
-      Array.update (a', n, x);
-      (#len b) := n + 1;
-      n
-    end
+    let val idx = DynArray.length b
+    in DynArray.push (b, x); idx end
 
   fun bufUpdate (b : 'a buf, i : int, x : 'a) : unit =
-    Array.update (!(#arr b), i, x)
+    DynArray.update (b, i, x)
 
   fun bufSub (b : 'a buf, i : int) : 'a =
-    Array.sub (!(#arr b), i)
+    DynArray.sub (b, i)
 
   fun bufToVector (b : 'a buf) : 'a vector =
-    let
-      val n = !(#len b)
-      val a = !(#arr b)
-    in
-      Vector.tabulate (n, fn i => Array.sub (a, i))
-    end
+    DynArray.toVector b
 
   (* ---- Namespace scope and xml:base helpers ---- *)
 
@@ -1760,111 +1729,14 @@ struct
 
   (* ---- Persistent AVL Map (keyed by XdmAtomic.compareSameKey) ---- *)
 
-  val mapEmpty : xdm_map = MEmpty
-
-  fun mapHeight MEmpty = 0
-    | mapHeight (MNode r) = #height r
-
-  fun mapSize MEmpty = 0
-    | mapSize (MNode r) = #count r
-
-  fun mkMNode (k, v, l, r) =
-    MNode {
-      height = 1 + Int.max (mapHeight l, mapHeight r),
-      count = 1 + mapSize l + mapSize r,
-      key = k,
-      value = v,
-      left = l,
-      right = r
-    }
-
-  fun rotRight (MNode {key, value, left = MNode l, right, ...}) =
-        mkMNode (#key l, #value l, #left l, mkMNode (key, value, #right l, right))
-    | rotRight m = m
-
-  fun rotLeft (MNode {key, value, left, right = MNode r, ...}) =
-        mkMNode (#key r, #value r, mkMNode (key, value, left, #left r), #right r)
-    | rotLeft m = m
-
-  fun balanceM (k, v, l, r) =
-    let val bf = mapHeight l - mapHeight r
-    in
-      if bf > 1 then
-        case l of
-          MNode lr =>
-            if mapHeight (#left lr) < mapHeight (#right lr) then
-              rotRight (mkMNode (k, v, rotLeft l, r))
-            else rotRight (mkMNode (k, v, l, r))
-        | MEmpty => mkMNode (k, v, l, r)
-      else if bf < ~1 then
-        case r of
-          MNode rr =>
-            if mapHeight (#right rr) < mapHeight (#left rr) then
-              rotLeft (mkMNode (k, v, l, rotRight r))
-            else rotLeft (mkMNode (k, v, l, r))
-        | MEmpty => mkMNode (k, v, l, r)
-      else mkMNode (k, v, l, r)
-    end
-
-  fun mapGet (m : xdm_map, k : XdmAtomic.atomic) : seq option =
-    case m of
-      MEmpty => NONE
-    | MNode {key, value, left, right, ...} =>
-        (case XdmAtomic.compareSameKey (k, key) of
-           EQUAL => SOME value
-         | LESS => mapGet (left, k)
-         | GREATER => mapGet (right, k))
-
-  fun mapContains (m : xdm_map, k : XdmAtomic.atomic) : bool =
-    isSome (mapGet (m, k))
-
-  fun mapPut (m : xdm_map, k : XdmAtomic.atomic, v : seq) : xdm_map =
-    case m of
-      MEmpty => mkMNode (k, v, MEmpty, MEmpty)
-    | MNode {key, value, left, right, ...} =>
-        (case XdmAtomic.compareSameKey (k, key) of
-           EQUAL => mkMNode (k, v, left, right)
-         | LESS => balanceM (key, value, mapPut (left, k, v), right)
-         | GREATER => balanceM (key, value, left, mapPut (right, k, v)))
-
-  fun deleteMinM (MNode {key, value, left = MEmpty, right, ...}) = (key, value, right)
-    | deleteMinM (MNode {key, value, left, right, ...}) =
-        let val (mk, mv, l') = deleteMinM left
-        in (mk, mv, balanceM (key, value, l', right)) end
-    | deleteMinM MEmpty = raise Domain
-
-  fun mapRemove (m : xdm_map, k : XdmAtomic.atomic) : xdm_map =
-    case m of
-      MEmpty => MEmpty
-    | MNode {key, value, left, right, ...} =>
-        (case XdmAtomic.compareSameKey (k, key) of
-           LESS => balanceM (key, value, mapRemove (left, k), right)
-         | GREATER => balanceM (key, value, left, mapRemove (right, k))
-         | EQUAL =>
-             (case (left, right) of
-                (MEmpty, _) => right
-              | (_, MEmpty) => left
-              | _ =>
-                  let val (mk, mv, r') = deleteMinM right
-                  in balanceM (mk, mv, left, r') end))
-
-  fun mapEntries (m : xdm_map) : (XdmAtomic.atomic * seq) list =
-    let
-      fun walk (MEmpty, acc) = acc
-        | walk (MNode {key, value, left, right, ...}, acc) =
-            walk (left, (key, value) :: walk (right, acc))
-    in
-      walk (m, [])
-    end
-
-  fun mapKeys (m : xdm_map) : XdmAtomic.atomic list =
-    let
-      fun walk (MEmpty, acc) = acc
-        | walk (MNode {key, left, right, ...}, acc) =
-            walk (left, key :: walk (right, acc))
-    in
-      walk (m, [])
-    end
+  val mapEmpty : xdm_map = AtomicMap.empty
+  fun mapSize (m : xdm_map) : int = AtomicMap.numItems m
+  fun mapGet (m : xdm_map, k : XdmAtomic.atomic) : seq option = AtomicMap.find (m, k)
+  fun mapContains (m : xdm_map, k : XdmAtomic.atomic) : bool = AtomicMap.member (m, k)
+  fun mapPut (m : xdm_map, k : XdmAtomic.atomic, v : seq) : xdm_map = AtomicMap.insert (m, k, v)
+  fun mapRemove (m : xdm_map, k : XdmAtomic.atomic) : xdm_map = AtomicMap.remove (m, k)
+  fun mapEntries (m : xdm_map) : (XdmAtomic.atomic * seq) list = AtomicMap.listItemsi m
+  fun mapKeys (m : xdm_map) : XdmAtomic.atomic list = AtomicMap.listKeys m
 
   (* ---- Persistent 16-way Radix Vector Array (1-based) ---- *)
 

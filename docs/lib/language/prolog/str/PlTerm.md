@@ -25,13 +25,13 @@ What each means is on [`PL_TERM`](../sig/PL_TERM.md); the types are this structu
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`atom_table`](../sig/PL_TERM.md#type-atom_table) | `{buckets : (string * int) list array ref, count : int ref, names : string array ref}` |
+| type | [`atom_table`](../sig/PL_TERM.md#type-atom_table) | `StringIntern.table` |
 | datatype | [`attr_entry`](../sig/PL_TERM.md#type-attr_entry) | `AttrEntry` &#124; `AttrNil` |
 | datatype | [`binding`](../sig/PL_TERM.md#type-binding) | `Unbound` &#124; `Bound` |
 | type | [`forward_trail`](../sig/PL_TERM.md#type-forward_trail) | `(binding ref * binding) vector` |
-| type | [`functor_table`](../sig/PL_TERM.md#type-functor_table) | `{buckets : ((int * int) * int) list array ref, count : int ref, entries : (int * int) array ref}` |
+| type | [`functor_table`](../sig/PL_TERM.md#type-functor_table) | `table` |
 | datatype | [`occurs_check`](../sig/PL_TERM.md#type-occurs_check) | `OccursFalse` &#124; `OccursTrue` &#124; `OccursError` |
-| type | [`state`](../sig/PL_TERM.md#type-state) | `{atoms : atom_table, cp_gen : int ref, functors : functor_table, next_var_id : int ref, occurs_check : occurs_check ref, prompt_depth : int ref, trail : (binding ref * binding) option array ref, trail_top : int ref, wakeups : wakeup list ref}` |
+| type | [`state`](../sig/PL_TERM.md#type-state) | `{atoms : StringIntern.table, cp_gen : int ref, functors : table, next_var_id : int ref, occurs_check : occurs_check ref, prompt_depth : int ref, trail : (binding ref * binding) option DynArray.t, wakeups : wakeup list ref}` |
 | datatype | [`term`](../sig/PL_TERM.md#type-term) | `Atom` &#124; `Blob` &#124; `Dict` &#124; `Float` &#124; `Int` &#124; `List` &#124; `Rat` &#124; `Str` &#124; `Str1` &#124; `Str2` &#124; `Str3` &#124; `String` &#124; `Var` |
 | datatype | [`unify_result`](../sig/PL_TERM.md#type-unify_result) | `UnifyOk` &#124; `UnifyFail` &#124; `UnifyOccursError` |
 | type | [`wakeup`](../sig/PL_TERM.md#type-wakeup) | `binding ref * attr_entry * term` |
@@ -41,22 +41,22 @@ What each means is on [`PL_TERM`](../sig/PL_TERM.md); the types are this structu
 | val | [`atomColon`](../sig/PL_TERM.md#val-atomcolon) | `int` |
 | val | [`atomComma`](../sig/PL_TERM.md#val-atomcomma) | `int` |
 | val | [`atomCons`](../sig/PL_TERM.md#val-atomcons) | `int` |
-| val | [`atomCount`](../sig/PL_TERM.md#val-atomcount) | `atom_table -> int` |
+| val | [`atomCount`](../sig/PL_TERM.md#val-atomcount) | `StringIntern.table -> int` |
 | val | [`atomCurly`](../sig/PL_TERM.md#val-atomcurly) | `int` |
 | val | [`atomCut`](../sig/PL_TERM.md#val-atomcut) | `int` |
 | val | [`atomEq`](../sig/PL_TERM.md#val-atomeq) | `int` |
 | val | [`atomError`](../sig/PL_TERM.md#val-atomerror) | `int` |
 | val | [`atomFail`](../sig/PL_TERM.md#val-atomfail) | `int` |
 | val | [`atomFalse`](../sig/PL_TERM.md#val-atomfalse) | `int` |
-| val | [`atomName`](../sig/PL_TERM.md#val-atomname) | `atom_table * int -> string` |
+| val | [`atomName`](../sig/PL_TERM.md#val-atomname) | `StringIntern.table * int -> string` |
 | val | [`atomNeck`](../sig/PL_TERM.md#val-atomneck) | `int` |
 | val | [`atomNil`](../sig/PL_TERM.md#val-atomnil) | `int` |
 | val | [`atomSemi`](../sig/PL_TERM.md#val-atomsemi) | `int` |
-| val | [`atomTableFromVector`](../sig/PL_TERM.md#val-atomtablefromvector) | `string vector -> atom_table` |
-| val | [`atomTableToVector`](../sig/PL_TERM.md#val-atomtabletovector) | `atom_table -> string vector` |
+| val | [`atomTableFromVector`](../sig/PL_TERM.md#val-atomtablefromvector) | `string vector -> StringIntern.table` |
+| val | [`atomTableToVector`](../sig/PL_TERM.md#val-atomtabletovector) | `StringIntern.table -> string vector` |
 | val | [`atomTrue`](../sig/PL_TERM.md#val-atomtrue) | `int` |
 | val | [`atomUser`](../sig/PL_TERM.md#val-atomuser) | `int` |
-| val | [`atoms`](../sig/PL_TERM.md#val-atoms) | `state -> atom_table` |
+| val | [`atoms`](../sig/PL_TERM.md#val-atoms) | `state -> StringIntern.table` |
 | val | [`bind`](../sig/PL_TERM.md#val-bind) | `state -> binding ref * term -> unit` |
 | val | [`blobCont`](../sig/PL_TERM.md#val-blobcont) | `int` |
 | val | [`blobCut`](../sig/PL_TERM.md#val-blobcut) | `int` |
@@ -73,26 +73,26 @@ What each means is on [`PL_TERM`](../sig/PL_TERM.md); the types are this structu
 | val | [`deref`](../sig/PL_TERM.md#val-deref) | `term -> term` |
 | val | [`enterPrompt`](../sig/PL_TERM.md#val-enterprompt) | `state -> unit` |
 | val | [`freshVar`](../sig/PL_TERM.md#val-freshvar) | `state -> term` |
-| val | [`functorCount`](../sig/PL_TERM.md#val-functorcount) | `functor_table -> int` |
-| val | [`functorInfo`](../sig/PL_TERM.md#val-functorinfo) | `functor_table * int -> int * int` |
-| val | [`functorTableFromVector`](../sig/PL_TERM.md#val-functortablefromvector) | `(int * int) vector -> functor_table` |
-| val | [`functorTableToVector`](../sig/PL_TERM.md#val-functortabletovector) | `functor_table -> (int * int) vector` |
-| val | [`functors`](../sig/PL_TERM.md#val-functors) | `state -> functor_table` |
+| val | [`functorCount`](../sig/PL_TERM.md#val-functorcount) | `table -> int` |
+| val | [`functorInfo`](../sig/PL_TERM.md#val-functorinfo) | `table * int -> int * int` |
+| val | [`functorTableFromVector`](../sig/PL_TERM.md#val-functortablefromvector) | `(int * int) vector -> table` |
+| val | [`functorTableToVector`](../sig/PL_TERM.md#val-functortabletovector) | `table -> (int * int) vector` |
+| val | [`functors`](../sig/PL_TERM.md#val-functors) | `state -> table` |
 | val | [`getAttr`](../sig/PL_TERM.md#val-getattr) | `term * int -> term option` |
 | val | [`ground`](../sig/PL_TERM.md#val-ground) | `term -> bool` |
 | val | [`hasWakeups`](../sig/PL_TERM.md#val-haswakeups) | `state -> bool` |
-| val | [`internAtom`](../sig/PL_TERM.md#val-internatom) | `atom_table * string -> int` |
-| val | [`internFunctor`](../sig/PL_TERM.md#val-internfunctor) | `functor_table * int * int -> int` |
+| val | [`internAtom`](../sig/PL_TERM.md#val-internatom) | `StringIntern.table * string -> int` |
+| val | [`internFunctor`](../sig/PL_TERM.md#val-internfunctor) | `table * int * int -> int` |
 | val | [`leavePrompt`](../sig/PL_TERM.md#val-leaveprompt) | `state -> unit` |
-| val | [`lookupAtom`](../sig/PL_TERM.md#val-lookupatom) | `atom_table * string -> int option` |
-| val | [`lookupFunctor`](../sig/PL_TERM.md#val-lookupfunctor) | `functor_table * int * int -> int option` |
+| val | [`lookupAtom`](../sig/PL_TERM.md#val-lookupatom) | `StringIntern.table * string -> int option` |
+| val | [`lookupFunctor`](../sig/PL_TERM.md#val-lookupfunctor) | `table * int * int -> int option` |
 | val | [`makeList`](../sig/PL_TERM.md#val-makelist) | `term list -> term` |
 | val | [`makeStr`](../sig/PL_TERM.md#val-makestr) | `state -> int * term vector -> term` |
 | val | [`mkStr`](../sig/PL_TERM.md#val-mkstr) | `int * term vector -> term` |
-| val | [`newAtomTable`](../sig/PL_TERM.md#val-newatomtable) | `unit -> atom_table` |
-| val | [`newFunctorTable`](../sig/PL_TERM.md#val-newfunctortable) | `unit -> functor_table` |
+| val | [`newAtomTable`](../sig/PL_TERM.md#val-newatomtable) | `unit -> StringIntern.table` |
+| val | [`newFunctorTable`](../sig/PL_TERM.md#val-newfunctortable) | `unit -> table` |
 | val | [`newState`](../sig/PL_TERM.md#val-newstate) | `unit -> state` |
-| val | [`newStateWith`](../sig/PL_TERM.md#val-newstatewith) | `{atoms : atom_table, functors : functor_table, occurs_check : occurs_check} -> state` |
+| val | [`newStateWith`](../sig/PL_TERM.md#val-newstatewith) | `{atoms : StringIntern.table, functors : table, occurs_check : occurs_check} -> state` |
 | val | [`occursCheck`](../sig/PL_TERM.md#val-occurscheck) | `state -> occurs_check` |
 | val | [`promptDepth`](../sig/PL_TERM.md#val-promptdepth) | `state -> int` |
 | val | [`putAttr`](../sig/PL_TERM.md#val-putattr) | `state -> term * int * term -> bool` |

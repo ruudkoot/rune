@@ -449,14 +449,13 @@ struct
         end
 
   fun u16leVec (v : Word8Vector.vector, off : int) : int =
-    Word8.toInt (Word8Vector.sub (v, off)) + Word8.toInt (Word8Vector.sub (v, off + 1)) * 256
+    Binary.getU16LE (v, off)
 
   fun u16leArr (a : Word8Array.array, off : int) : int =
     Word8.toInt (Word8Array.sub (a, off)) + Word8.toInt (Word8Array.sub (a, off + 1)) * 256
 
   fun setU16leArr (a : Word8Array.array, off : int, n : int) : unit =
-    (Word8Array.update (a, off, Word8.fromInt (n mod 256));
-     Word8Array.update (a, off + 1, Word8.fromInt ((n div 256) mod 256)))
+    Binary.setU16LE (a, off, n)
 
   fun blendRect16 (canvas : Word8Array.array, cw : int,
                    src : Word8Vector.vector,

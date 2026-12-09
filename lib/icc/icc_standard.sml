@@ -55,53 +55,48 @@ struct
 
       val (totalSize, entries, dataChunks) = layout (tags, dataStart, [], [], [])
 
-      fun makeHeader (profId : Word8Vector.vector) : Word8Vector.vector =
-        Word8Vector.concat [
-          IccBin.be32 totalSize,                 (* 0..3: profile size *)
-          IccBin.zeros 4,                        (* 4..7: preferred CMM *)
-          Word8Vector.fromList [0w4, 0wx40, 0w0, 0w0], (* 8..11: v4.4.0.0 *)
-          IccBin.encFourCC deviceClass,          (* 12..15: device class *)
-          IccBin.encFourCC dataSpace,            (* 16..19: data color space *)
-          IccBin.encFourCC pcs,                  (* 20..23: PCS *)
-          IccBin.be16 2022, IccBin.be16 5, IccBin.be16 1, (* 24..29: 2022-05-01 *)
-          IccBin.be16 0, IccBin.be16 0, IccBin.be16 0,    (* 30..35: 00:00:00 *)
-          IccBin.encFourCC "acsp",               (* 36..39: signature *)
-          IccBin.zeros 4,                        (* 40..43: platform *)
-          IccBin.zeros 4,                        (* 44..47: flags *)
-          IccBin.zeros 4,                        (* 48..51: manufacturer *)
-          IccBin.zeros 4,                        (* 52..55: model *)
-          IccBin.zeros 8,                        (* 56..63: device attributes *)
-          IccBin.be32 intent,                    (* 64..67: rendering intent *)
-          IccBin.encS15Fixed16 IccBin.d50X,      (* 68..71: PCS illuminant X *)
-          IccBin.encS15Fixed16 IccBin.d50Y,      (* 72..75: PCS illuminant Y *)
-          IccBin.encS15Fixed16 IccBin.d50Z,      (* 76..79: PCS illuminant Z *)
-          IccBin.encFourCC "RUNE",               (* 80..83: creator *)
-          profId,                                (* 84..99: MD5 profile ID *)
-          IccBin.zeros 28                        (* 100..127: reserved *)
-        ]
-
-      val tagTable =
-        Word8Vector.concat (
-          IccBin.be32 tagCount ::
-          List.map (fn (sig4, off, sz) =>
-            Word8Vector.concat [IccBin.encFourCC sig4, IccBin.be32 off, IccBin.be32 sz])
-            entries)
-
-      val body = Word8Vector.concat (tagTable :: dataChunks)
-      val draft = Word8Vector.concat [makeHeader (IccBin.zeros 16), body]
-      val md5Id = IccMd5.computeProfileId draft
+      val out = ByteBuf.new totalSize
+      val () = (
+        ByteBuf.pushU32BE (out, Word32.fromInt totalSize); (* 0..3: profile size *)
+        ByteBuf.pushZeros (out, 4);                        (* 4..7: preferred CMM *)
+        ByteBuf.pushByte (out, 0w4); ByteBuf.pushByte (out, 0wx40);
+        ByteBuf.pushZeros (out, 2);                        (* 8..11: v4.4.0.0 *)
+        IccBin.pushFourCC (out, deviceClass);              (* 12..15: device class *)
+        IccBin.pushFourCC (out, dataSpace);                (* 16..19: data color space *)
+        IccBin.pushFourCC (out, pcs);                      (* 20..23: PCS *)
+        ByteBuf.pushU16BE (out, 2022); ByteBuf.pushU16BE (out, 5); ByteBuf.pushU16BE (out, 1);
+        ByteBuf.pushZeros (out, 6);                        (* 30..35: 00:00:00 *)
+        IccBin.pushFourCC (out, "acsp");                   (* 36..39: signature *)
+        ByteBuf.pushZeros (out, 24);                       (* 40..63: platform/flags/mfr/model/attr *)
+        ByteBuf.pushU32BE (out, Word32.fromInt intent);    (* 64..67: rendering intent *)
+        IccBin.pushS15Fixed16 (out, IccBin.d50X);          (* 68..71: PCS illuminant X *)
+        IccBin.pushS15Fixed16 (out, IccBin.d50Y);          (* 72..75: PCS illuminant Y *)
+        IccBin.pushS15Fixed16 (out, IccBin.d50Z);          (* 76..79: PCS illuminant Z *)
+        IccBin.pushFourCC (out, "RUNE");                   (* 80..83: creator *)
+        ByteBuf.pushZeros (out, 44);                       (* 84..99: profile ID + 100..127: reserved *)
+        ByteBuf.pushU32BE (out, Word32.fromInt tagCount);
+        List.app (fn (sig4, off, sz) => (
+          IccBin.pushFourCC (out, sig4);
+          ByteBuf.pushU32BE (out, Word32.fromInt off);
+          ByteBuf.pushU32BE (out, Word32.fromInt sz))) entries;
+        List.app (fn c => ByteBuf.pushBytes (out, c)) dataChunks
+      )
+      val draft = ByteBuf.toVector out
+      val md5Id = IccBin.computeProfileId draft
+      val () = Word8Vector.appi (fn (i, b) => ByteBuf.update (out, 84 + i, b)) md5Id
     in
-      Word8Vector.concat [makeHeader md5Id, body]
+      ByteBuf.toVector out
     end
 
   (* D65 (0.3127, 0.3290) -> ICC D50 Bradford chromatic adaptation matrix. *)
-  val d65W = IccBin.xyToXyz (0.3127, 0.3290)
+  val d65W = ColorSpace.xyToXyz (0.3127, 0.3290)
   val chadD65ToD50 : real vector =
-    IccBin.bradfordMatrix (d65W, (IccBin.d50X, IccBin.d50Y, IccBin.d50Z))
+    IccBin.mat3ToVec (ColorSpace.bradfordMatrix (d65W, ColorSpace.d50Icc))
 
   (* Quantize a 3x3 D50 RGB-to-XYZ matrix to s15Fixed16 ticks so each row sums
      exactly to the ICC D50 PCS illuminant (0xF6D6, 0x10000, 0xD32D). *)
-  fun exactD50Columns (m : real vector) : IccBin.xyz * IccBin.xyz * IccBin.xyz =
+  fun exactD50Columns (((m00, m01, m02), (m10, m11, m12), (m20, m21, m22)) : ColorSpace.mat3)
+      : IccBin.xyz * IccBin.xyz * IccBin.xyz =
     let
       fun adjustRow (a, b, c, targetTicks) =
         let
@@ -121,12 +116,9 @@ struct
            Real.fromInt qb' / 65536.0,
            Real.fromInt qc' / 65536.0)
         end
-      val (rx, gx, bx) =
-        adjustRow (Vector.sub (m, 0), Vector.sub (m, 1), Vector.sub (m, 2), 63190)
-      val (ry, gy, by) =
-        adjustRow (Vector.sub (m, 3), Vector.sub (m, 4), Vector.sub (m, 5), 65536)
-      val (rz, gz, bz) =
-        adjustRow (Vector.sub (m, 6), Vector.sub (m, 7), Vector.sub (m, 8), 54061)
+      val (rx, gx, bx) = adjustRow (m00, m01, m02, 63190)
+      val (ry, gy, by) = adjustRow (m10, m11, m12, 65536)
+      val (rz, gz, bz) = adjustRow (m20, m21, m22, 54061)
     in
       ({x = rx, y = ry, z = rz},
        {x = gx, y = gy, z = gz},
@@ -157,7 +149,14 @@ struct
         cicpOpt : IccBin.cicp_info option
       } : Word8Vector.vector =
     let
-      val (rXyz, gXyz, bXyz) = exactD50Columns (IccBin.rgbPrimariesToD50 prims)
+      val (rXyz, gXyz, bXyz) =
+        exactD50Columns (ColorSpace.rgbPrimariesToD50 {
+          red = (#rx prims, #ry prims),
+          green = (#gx prims, #gy prims),
+          blue = (#bx prims, #by prims),
+          white = (#wx prims, #wy prims),
+          d50 = ColorSpace.d50Icc
+        })
       val baseTags = [
         ("desc", IccBin.encodeMlucAscii desc),
         ("cprt", cprtTag),

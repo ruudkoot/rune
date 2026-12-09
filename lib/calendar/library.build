@@ -1,6 +1,6 @@
 (* Human, astronomical, and financial calendars, civil time, time zones,
    ranges, recurrences, formatting, and time series (docs/plans/lib/calendar.md). *)
-requires unicode end
+requires unicode rational binary collections end
 exports (structure CivilDate, signature CIVIL_DATE,
          structure TimeOfDay, signature TIME_OF_DAY,
          structure DateTime, signature DATE_TIME,

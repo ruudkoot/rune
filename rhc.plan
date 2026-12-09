@@ -22,6 +22,8 @@ library unicode lib/unicode
   unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
   unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
   unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
+  unit unicode:ascii_sig.sml lib/unicode/ascii_sig.sml ascii demand
+  unit unicode:ascii.sml lib/unicode/ascii.sml ascii demand
 end
 library language/haskell lib/language/haskell
   form header
@@ -316,7 +318,7 @@ provenance
   input rhc.build 6054e9cd867b10d0d8c594888fb7cf00c5826199097fe4551326842965445858
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
-  input lib/unicode/library.build 339b3ce2dbb3bff56f65814d0445946d858df37560b70c03d028015893b75b8f
+  input lib/unicode/library.build 42cdca6c7a42751aa157daed9075addeab517255c0921fa97608db708344edcc
   input lib/language/haskell/library.build 1f17587958ad901893a6f0ccdc4292b5d986f73d348bf87d8ca6e122da591368
   input lib/language/haskell/syntax.build ae53aa318e52bbb664485875f438073846ed42768f79bb86ce94ac5e969c7021
   input lib/language/haskell/names.build 865f359abc0c0d488bf56afea3d97d8ed86edc3c53b7c39997433996a9119960

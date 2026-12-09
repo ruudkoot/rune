@@ -239,13 +239,55 @@ struct
       check ("serializeToStream roundtrip", Byte.bytesToString bytes = "<ok/>")
     end
 
+  fun testParamParsing () =
+    let
+      val doc = parseNode "<root><code xmlns='urn:ex'>a &lt; b</code><plain>x</plain></root>"
+      val p = fromPairs [
+        ("method", "XML"),
+        ("omit-xml-declaration", "yes"),
+        ("cdata-section-elements", "Q{urn:ex}code"),
+        ("indent", "false"),
+        ("media-type", "application/xml")
+      ]
+      val pDoc = fromPairs [
+        ("omit-xml-declaration", "no"),
+        ("standalone", "yes"),
+        ("doctype-public", "-//T//EN"),
+        ("doctype-system", "t.dtd")
+      ]
+      val pItem = applyParam (("item-separator", " | "), fromPairs [("method", "text")])
+      val out1 = serializeString p (Xdm.singleton doc)
+      val out2 = serializeString pDoc (Xdm.singleton (parseNode "<r/>"))
+      val out3 = serializeString pItem (Xdm.fromList [aStr "a", aStr "b"])
+    in
+      check ("methodFromString case-insensitive",
+        methodFromString "xml" = SOME Xml andalso
+        methodFromString "HTML" = SOME Html andalso
+        methodFromString " json " = SOME Json andalso
+        methodFromString "bogus" = NONE);
+      check ("fromPairs applies EQName cdata-section-elements",
+        String.isSubstring "<![CDATA[a < b]]>" out1);
+      check ("fromPairs merges doctype-public and doctype-system",
+        String.isSubstring "standalone=\"yes\"" out2 andalso
+        String.isSubstring "<!DOCTYPE r PUBLIC \"-//T//EN\" \"t.dtd\">" out2);
+      check ("applyParam preserves whitespace in item-separator",
+        out3 = "a | b");
+      check ("applyParam rejects unknown method with SEPM0016",
+        expectSerCode ("SEPM0016", fn () => ignore (applyParam (("method", "nope"), default))));
+      check ("applyParam rejects bad boolean with SEPM0016",
+        expectSerCode ("SEPM0016", fn () => ignore (applyParam (("indent", "maybe"), default))));
+      check ("applyParam rejects unknown encoding with SESU0007",
+        expectSerCode ("SESU0007", fn () => ignore (applyParam (("encoding", "nonexistent-enc"), default))))
+    end
+
   val tests =
     Test.describe "xdm/serialize"
       [Test.it "xml-method" testXmlMethod,
        Test.it "xhtml-and-html-methods" testXhtmlAndHtmlMethods,
        Test.it "text-method" testTextMethod,
        Test.it "json-method" testJsonMethod,
-       Test.it "adaptive-and-stream" testAdaptiveAndStream]
+       Test.it "adaptive-and-stream" testAdaptiveAndStream,
+       Test.it "param-parsing" testParamParsing]
 end
 
 structure XdmSerializeTestsMain = Main (struct val name = "xdm/serialize" val tests = XdmSerializeTests.tests end)

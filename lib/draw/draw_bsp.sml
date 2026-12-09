@@ -272,27 +272,16 @@ struct
     | PrimArrow {origin, tip, ...} => 0.5 * (ndcDepthOf (vp, origin) + ndcDepthOf (vp, tip))
     | PrimBillboard {anchor, ...} => ndcDepthOf (vp, anchor)
 
-  (* Deterministic merge sort back-to-front (higher NDC z first; coplanar tie by rank) *)
+  (* Deterministic stable sort back-to-front (higher NDC z first; coplanar tie by rank) *)
   fun painterSort (vp : G3.mat4, prims : prim list) : prim list =
     let
       val keyed = List.map (fn p => (primDepth (vp, p), primSortRank p, p)) prims
-      fun comesBefore ((z1, r1, _), (z2, r2, _)) =
-        if Real.abs (z1 - z2) > 1.0e~9 then z1 > z2 else r1 <= r2
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            if comesBefore (x, y) then x :: merge (xs, y :: ys)
-            else y :: merge (x :: xs, ys)
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort xs =
-            let val (a, b) = split (xs, [], [])
-            in merge (msort a, msort b) end
+      fun cmp ((z1, r1, _), (z2, r2, _)) =
+        if Real.abs (z1 - z2) > 1.0e~9 then
+          if z1 > z2 then LESS else GREATER
+        else Int.compare (r1, r2)
     in
-      List.map #3 (msort keyed)
+      List.map #3 (ListSort.sort cmp keyed)
     end
 
   (* ---- Extract Clipped World-Space Primitives from scene3d ---- *)
@@ -1557,19 +1546,12 @@ struct
       (* Sort and blend translucent triangles back-to-front against opaque Z-buffer *)
       val () =
         let
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge ((x : screen_tri) :: xs, (y : screen_tri) :: ys) =
-                if #avgZ x >= #avgZ y then x :: merge (xs, y :: ys)
-                else y :: merge (x :: xs, ys)
-          fun split ([], a, b) = (a, b)
-            | split ([x], a, b) = (x :: a, b)
-            | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-          fun msort [] = []
-            | msort [x] = [x]
-            | msort xs = let val (a, b) = split (xs, [], []) in merge (msort a, msort b) end
+          fun cmp (x : screen_tri, y : screen_tri) =
+            if #avgZ x > #avgZ y then LESS
+            else if #avgZ x < #avgZ y then GREATER
+            else EQUAL
         in
-          List.app (fn t => rasterTri (t, false)) (msort (!transTris))
+          List.app (fn t => rasterTri (t, false)) (ListSort.sort cmp (!transTris))
         end
 
       (* Downsample ss x ss linear-sRGB canvas to outW x outH *)

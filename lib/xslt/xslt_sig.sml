@@ -24,6 +24,9 @@ sig
   (* A compiled, linked XSLT 3.0 stylesheet ready for transformation. *)
   type compiled_stylesheet
 
+  (* A compiled standalone XSLT 3.0 match pattern (section 5.5). *)
+  type compiled_pattern
+
   (* Transformation result carrying the principal output sequence, its
      serialization parameters, and any `<xsl:result-document>` secondary outputs. *)
   type output_result = {
@@ -109,4 +112,32 @@ sig
 
      Raises: `XsltError` on transformation errors (XML well-formedness errors propagate from the underlying stream). *)
   val transformStream : run_config -> compiled_stylesheet -> XmlStream.reader * XmlStream.writer -> unit
+
+  (* ---- Standalone XSLT 3.0 pattern matching ---- *)
+
+  (* `compilePattern (resolveNs, src)` parses and compiles an XSLT 3.0 match pattern `src`.
+
+     Supports unions, `intersect`/`except`, predicates, parenthesized groups,
+     root patterns, and `id()`/`key()`, resolving prefixes via `resolveNs`.
+
+     Raises: `XsltError` (`XTSE0340`) on invalid pattern syntax or undeclared namespace prefixes.
+
+     Example: `let val p = compilePattern (fn _ => NONE, "item[@ok='1']") val doc = Xdm.fromDocument (Xml.parse "<r><item ok='1'/><item ok='0'/></r>") in length (selectMatchingNodes (XPath.defaultDynamic, p, doc)) = 1 end` *)
+  val compilePattern : (string -> string option) * string -> compiled_pattern
+
+  (* `matchPattern (dc, pat, item)` reports whether XDM `item` matches compiled
+     pattern `pat` under dynamic context `dc`.
+
+     Raises: `XsltError` or `XPath.XPathError` if evaluating a pattern predicate fails.
+
+     Example: `let val p = compilePattern (fn _ => NONE, "/") val doc = Xdm.fromDocument (Xml.parse "<a/>") in matchPattern (XPath.defaultDynamic, p, Xdm.Node doc) end` *)
+  val matchPattern : XPath.dynamic_context * compiled_pattern * Xdm.item -> bool
+
+  (* `selectMatchingNodes (dc, pat, root)` returns every node matching `pat` in `root`'s subtree.
+
+     Includes attributes and returns matches in forward document order without
+     duplicates.
+
+     Raises: `XsltError` or `XPath.XPathError` if evaluating a pattern predicate fails. *)
+  val selectMatchingNodes : XPath.dynamic_context * compiled_pattern * Xdm.node -> Xdm.node list
 end

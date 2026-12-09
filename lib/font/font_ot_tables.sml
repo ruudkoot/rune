@@ -85,42 +85,37 @@ struct
         let val fmt = u16 (v, covOff)
         in
           if fmt = 1 then
-            let
-              val cnt = u16 (v, covOff + 2)
-              fun bsearch (lo, hi) =
-                if lo > hi then NONE
-                else
-                  let
-                    val mid = lo + (hi - lo) div 2
-                    val g = u16 (v, covOff + 4 + mid * 2)
-                  in
-                    if gid < g then bsearch (lo, mid - 1)
-                    else if gid > g then bsearch (mid + 1, hi)
-                    else SOME mid
-                  end
+            let val cnt = u16 (v, covOff + 2)
             in
               if covOff + 4 + cnt * 2 > len then NONE
-              else bsearch (0, cnt - 1)
+              else
+                let
+                  val idx = BinarySearch.partitionPoint
+                    (fn i => u16 (v, covOff + 4 + i * 2) < gid) (0, cnt)
+                in
+                  if idx < cnt andalso u16 (v, covOff + 4 + idx * 2) = gid then SOME idx
+                  else NONE
+                end
             end
           else if fmt = 2 then
-            let
-              val cnt = u16 (v, covOff + 2)
-              fun bsearch (lo, hi) =
-                if lo > hi then NONE
-                else
-                  let
-                    val mid = lo + (hi - lo) div 2
-                    val rOff = covOff + 4 + mid * 6
-                    val sg = u16 (v, rOff)
-                    val eg = u16 (v, rOff + 2)
-                  in
-                    if gid < sg then bsearch (lo, mid - 1)
-                    else if gid > eg then bsearch (mid + 1, hi)
-                    else SOME (u16 (v, rOff + 4) + (gid - sg))
-                  end
+            let val cnt = u16 (v, covOff + 2)
             in
               if covOff + 4 + cnt * 6 > len then NONE
-              else bsearch (0, cnt - 1)
+              else
+                let
+                  val idx = BinarySearch.partitionPoint
+                    (fn i => u16 (v, covOff + 4 + i * 6 + 2) < gid) (0, cnt)
+                in
+                  if idx < cnt then
+                    let
+                      val rOff = covOff + 4 + idx * 6
+                      val sg = u16 (v, rOff)
+                    in
+                      if gid >= sg then SOME (u16 (v, rOff + 4) + (gid - sg))
+                      else NONE
+                    end
+                  else NONE
+                end
             end
           else NONE
         end
@@ -146,24 +141,23 @@ struct
                 else 0
               end
           else if fmt = 2 then
-            let
-              val cnt = u16 (v, cdOff + 2)
-              fun bsearch (lo, hi) =
-                if lo > hi then 0
-                else
-                  let
-                    val mid = lo + (hi - lo) div 2
-                    val rOff = cdOff + 4 + mid * 6
-                    val sg = u16 (v, rOff)
-                    val eg = u16 (v, rOff + 2)
-                  in
-                    if gid < sg then bsearch (lo, mid - 1)
-                    else if gid > eg then bsearch (mid + 1, hi)
-                    else u16 (v, rOff + 4)
-                  end
+            let val cnt = u16 (v, cdOff + 2)
             in
               if cdOff + 4 + cnt * 6 > len then 0
-              else bsearch (0, cnt - 1)
+              else
+                let
+                  val idx = BinarySearch.partitionPoint
+                    (fn i => u16 (v, cdOff + 4 + i * 6 + 2) < gid) (0, cnt)
+                in
+                  if idx < cnt then
+                    let
+                      val rOff = cdOff + 4 + idx * 6
+                      val sg = u16 (v, rOff)
+                    in
+                      if gid >= sg then u16 (v, rOff + 4) else 0
+                    end
+                  else 0
+                end
             end
           else 0
         end
@@ -920,22 +914,10 @@ struct
   } : Word8Vector.vector =
     let
       fun sortByGid xs =
-        let
-          fun ins (x, []) = [x]
-            | ins (x as (g1, _), y :: ys) =
-                if g1 < #1 y then x :: y :: ys
-                else if g1 = #1 y then x :: ys
-                else y :: ins (x, ys)
-        in List.foldl ins [] xs end
+        ListSort.sortUnique (fn ((g1, _), (g2, _)) => Int.compare (g1, g2)) (List.rev xs)
 
       fun sortConstructions xs =
-        let
-          fun ins (x, []) = [x]
-            | ins (x as (g1, _, _), y :: ys) =
-                if g1 < #1 y then x :: y :: ys
-                else if g1 = #1 y then x :: ys
-                else y :: ins (x, ys)
-        in List.foldl ins [] xs end
+        ListSort.sortUnique (fn ((g1, _, _), (g2, _, _)) => Int.compare (g1, g2)) (List.rev xs)
 
       fun mvrBytes v = putI16 v @ putU16 0
 

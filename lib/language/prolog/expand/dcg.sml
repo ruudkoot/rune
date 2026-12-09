@@ -156,28 +156,9 @@ struct
         end
     | _ => NONE
 
-  (* Deterministic sorted string set for collision-free variable generation. *)
-  datatype str_set =
-      SEmpty
-    | SNode of string * str_set * str_set
-
-  fun setMember (SEmpty, _) = false
-    | setMember (SNode (k, l, r), x) =
-        case String.compare (x, k) of
-          LESS => setMember (l, x)
-        | GREATER => setMember (r, x)
-        | EQUAL => true
-
-  fun setInsert (SEmpty, x) = SNode (x, SEmpty, SEmpty)
-    | setInsert (SNode (k, l, r), x) =
-        case String.compare (x, k) of
-          LESS => SNode (k, setInsert (l, x), r)
-        | GREATER => SNode (k, l, setInsert (r, x))
-        | EQUAL => SNode (k, l, r)
-
   fun collectVars (term, acc) =
     case term of
-      A.Var (name, _) => setInsert (acc, name)
+      A.Var (name, _) => StringSet.add (acc, name)
     | A.Anon _ => acc
     | A.Atom _ => acc
     | A.Int _ => acc
@@ -197,7 +178,7 @@ struct
           val () = counter := n + 1
           val candidate = "_S" ^ Int.toString n
         in
-          if setMember (usedSet, candidate) then next sp
+          if StringSet.member (usedSet, candidate) then next sp
           else A.Var (candidate, sp)
         end
     in
@@ -401,7 +382,7 @@ struct
 
   fun expandBody (body, sIn, sOut) =
     let
-      val used = collectVars (sOut, collectVars (sIn, collectVars (body, SEmpty)))
+      val used = collectVars (sOut, collectVars (sIn, collectVars (body, StringSet.empty)))
       val fresh = makeFreshGen used
       val (gOpt, _) = expandBodyCore (fresh, NONE, body, sIn, SOME sOut)
     in
@@ -413,7 +394,7 @@ struct
       A.Compound ("-->", [headTerm, bodyTerm], ruleSpan) =>
         let
           val {module, name, args, headSpan, pushback} = parseHead headTerm
-          val used = collectVars (bodyTerm, collectVars (headTerm, SEmpty))
+          val used = collectVars (bodyTerm, collectVars (headTerm, StringSet.empty))
           val fresh = makeFreshGen used
           val s0 = fresh headSpan
           val sOut = fresh headSpan

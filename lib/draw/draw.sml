@@ -296,104 +296,51 @@ struct
 
   fun bounds (n : node) : G.bbox = boundsAt (0, G.identity, n)
 
-  (* ---- Geometric Hit Testing ---- *)
+  (* ---- Geometric Hit Testing (via Geom2d helpers) ---- *)
 
-  fun flattenEdges (closeSubpath : bool, tol : real, contours : G.segment list list)
-      : (real * real * real * real) list =
+  fun flattenOpenEdges (tol : real, contours : G.segment list list) : (G.point * G.point) list =
     let
-      fun contourEdges (segs : G.segment list) =
+      fun contourEdges (segs : G.segment list, acc : (G.point * G.point) list) =
         let
-          fun collectPts ([], acc) = List.rev acc
-            | collectPts (s :: rest, acc) =
-                if not (K.isFiniteSeg s) then collectPts (rest, acc)
+          fun collectPts ([], ptsRev) = List.rev ptsRev
+            | collectPts (s :: rest, ptsRev) =
+                if not (K.isFiniteSeg s) then collectPts (rest, ptsRev)
                 else
                   let
                     val pts = G.flattenSegment (tol, s)
                     val ptsToAdd =
-                      case (acc, pts) of
-                        (_ :: _, _ :: tl) => tl
+                      case (ptsRev, pts) of
+                        (prev :: _, first :: tl) =>
+                          if G.dist (prev, first) <= 1.0e~12 then tl else pts
                       | _ => pts
                   in
-                    collectPts (rest, List.revAppend (ptsToAdd, acc))
+                    collectPts (rest, List.revAppend (ptsToAdd, ptsRev))
                   end
-          val pts = collectPts (segs, [])
-          fun toPairs ([], acc) = List.rev acc
-            | toPairs ([_], acc) = List.rev acc
-            | toPairs (p0 :: (rest as (p1 :: _)), acc) =
-                toPairs (rest, (#x p0, #y p0, #x p1, #y p1) :: acc)
-          val baseEdges = toPairs (pts, [])
+          fun toPairs ([], a) = a
+            | toPairs ([_], a) = a
+            | toPairs (p0 :: (rest as (p1 :: _)), a) = toPairs (rest, (p0, p1) :: a)
         in
-          if closeSubpath then
-            case pts of
-              first :: _ =>
-                let
-                  fun lastOf [x] = x
-                    | lastOf (_ :: xs) = lastOf xs
-                    | lastOf [] = first
-                  val last = lastOf pts
-                in
-                  if G.dist (first, last) > 1.0e~9 then
-                    baseEdges @ [(#x last, #y last, #x first, #y first)]
-                  else baseEdges
-                end
-            | [] => []
-          else baseEdges
+          toPairs (collectPts (segs, []), acc)
         end
     in
-      List.concat (List.map contourEdges contours)
-    end
-
-  fun windingNumber (pt : G.point, edges : (real * real * real * real) list) : int =
-    let
-      val px = #x pt
-      val py = #y pt
-      fun step ((x0, y0, x1, y1), w) =
-        if y0 <= py then
-          if y1 > py andalso (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) > 0.0 then w + 1
-          else w
-        else
-          if y1 <= py andalso (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) < 0.0 then w - 1
-          else w
-    in
-      List.foldl step 0 edges
+      List.rev (List.foldl contourEdges [] contours)
     end
 
   fun pointInContours (rule : fill_rule, contours : G.segment list list, pt : G.point) : bool =
     let
-      val edges = flattenEdges (true, 0.05, contours)
-      val w = windingNumber (pt, edges)
+      val edges = G.flattenContours (0.05, contours)
+      val w = G.windingNumber (pt, edges)
     in
       case rule of
         NonZero => w <> 0
       | EvenOdd => (Int.abs w) mod 2 = 1
     end
 
-  fun pointToSegDistSq (px : real, py : real, x0 : real, y0 : real, x1 : real, y1 : real) : real =
-    let
-      val dx = x1 - x0
-      val dy = y1 - y0
-      val lenSq = dx * dx + dy * dy
-    in
-      if lenSq <= 1.0e~18 then
-        let val ex = px - x0; val ey = py - y0 in ex * ex + ey * ey end
-      else
-        let
-          val tRaw = ((px - x0) * dx + (py - y0) * dy) / lenSq
-          val t = if tRaw <= 0.0 then 0.0 else if tRaw >= 1.0 then 1.0 else tRaw
-          val ex = px - (x0 + t * dx)
-          val ey = py - (y0 + t * dy)
-        in
-          ex * ex + ey * ey
-        end
-    end
-
-  fun pointNearEdges (pt : G.point, tol : real, edges : (real * real * real * real) list) : bool =
+  fun pointNearEdges (pt : G.point, tol : real, edges : (G.point * G.point) list) : bool =
     let
       val tolSq = tol * tol
-      val px = #x pt
-      val py = #y pt
     in
-      List.exists (fn (x0, y0, x1, y1) => pointToSegDistSq (px, py, x0, y0, x1, y1) <= tolSq) edges
+      List.exists (fn (p0, p1) => G.pointToSegDistSq (pt, p0, p1) <= tolSq) edges
     end
 
   fun hitBox (m : G.matrix, boxOpt : G.bbox, worldPt : G.point, tol : real) : bool =
@@ -416,7 +363,7 @@ struct
                   let
                     val rectContours = transformContours (m, DrawPath.rect nb)
                   in
-                    pointNearEdges (worldPt, tol, flattenEdges (true, 0.2, rectContours))
+                    pointNearEdges (worldPt, tol, G.flattenContours (0.2, rectContours))
                   end
               end
           | NONE => false
@@ -439,20 +386,19 @@ struct
               else DrawPath.dashContours (#dash style, #dashOffset style) contours
             val xDashed = transformContours (m, dashed)
           in
-            pointNearEdges (worldPt, tol, flattenEdges (false, 0.1, xDashed))
-            orelse pointNearEdges (worldPt, tol, flattenEdges (true, 0.1, xFilled))
+            pointNearEdges (worldPt, tol, flattenOpenEdges (0.1, xDashed))
+            orelse pointNearEdges (worldPt, tol, G.flattenContours (0.1, xFilled))
           end
       end
 
   fun dedupPreserveOrder (xs : int list) : int list =
     let
-      fun mem (_, []) = false
-        | mem (y, z :: zs) = (y = z) orelse mem (y, zs)
-      fun loop ([], acc) = List.rev acc
-        | loop (y :: ys, acc) =
-            if mem (y, acc) then loop (ys, acc) else loop (ys, y :: acc)
+      fun loop ([], _, acc) = List.rev acc
+        | loop (y :: ys, seen, acc) =
+            if IntSet.member (seen, y) then loop (ys, seen, acc)
+            else loop (ys, IntSet.add (seen, y), y :: acc)
     in
-      loop (xs, [])
+      loop (xs, IntSet.empty, [])
     end
 
   fun hitTest (sc : scene, pt : G.point, tolPt : real) : int list =

@@ -1,6 +1,6 @@
 # Index: T
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [f](f.md) [h](h.md) [i](i.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) **t** [v](v.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [f](f.md) [h](h.md) [i](i.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) **t** [v](v.md) [w](w.md) [x](x.md)
 
 - `t` (type): [COLOR](../sig/COLOR.md#type-t)
 - `tableau10` (val): [COLOR_PALETTE](../sig/COLOR_PALETTE.md#val-tableau10)

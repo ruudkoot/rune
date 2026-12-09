@@ -4,98 +4,17 @@
 (* Implements: SVG_EDIT *)
 structure SvgEdit :> SVG_EDIT =
 struct
-  (* ---- Small deterministic AVL map keyed by string ---- *)
+  (* ---- Deterministic string map/set & ASCII helpers (via lib/collections & Ascii) ---- *)
 
-  datatype 'a smap =
-      Empty
-    | Node of int * string * 'a * 'a smap * 'a smap
+  type 'a smap = 'a StringMap.map
+  val mapInsert = StringMap.insert
+  val mapFind = StringMap.find
+  fun setMem (s : unit smap, k : string) : bool = StringMap.member (s, k)
+  fun setAdd (s : unit smap, k : string) : unit smap = StringMap.insert (s, k, ())
 
-  fun height Empty = 0
-    | height (Node (h, _, _, _, _)) = h
-
-  fun mkNode (k, v, l, r) =
-    let
-      val hl = height l
-      val hr = height r
-    in
-      Node ((if hl > hr then hl else hr) + 1, k, v, l, r)
-    end
-
-  fun balance (k, v, l, r) =
-    let
-      val hl = height l
-      val hr = height r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, lk, lv, ll, lr) =>
-             if height ll >= height lr then
-               mkNode (lk, lv, ll, mkNode (k, v, lr, r))
-             else
-               (case lr of
-                  Node (_, lrk, lrv, lrl, lrr) =>
-                    mkNode (lrk, lrv, mkNode (lk, lv, ll, lrl), mkNode (k, v, lrr, r))
-                | Empty => mkNode (k, v, l, r))
-         | Empty => mkNode (k, v, l, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rk, rv, rl, rr) =>
-             if height rr >= height rl then
-               mkNode (rk, rv, mkNode (k, v, l, rl), rr)
-             else
-               (case rl of
-                  Node (_, rlk, rlv, rll, rlr) =>
-                    mkNode (rlk, rlv, mkNode (k, v, l, rll), mkNode (rk, rv, rlr, rr))
-                | Empty => mkNode (k, v, l, r))
-         | Empty => mkNode (k, v, l, r))
-      else mkNode (k, v, l, r)
-    end
-
-  fun mapInsert (m : 'a smap, k : string, v : 'a) : 'a smap =
-    case m of
-      Empty => Node (1, k, v, Empty, Empty)
-    | Node (_, nk, nv, l, r) =>
-        (case String.compare (k, nk) of
-           LESS => balance (nk, nv, mapInsert (l, k, v), r)
-         | GREATER => balance (nk, nv, l, mapInsert (r, k, v))
-         | EQUAL => mkNode (k, v, l, r))
-
-  fun mapFind (m : 'a smap, k : string) : 'a option =
-    case m of
-      Empty => NONE
-    | Node (_, nk, nv, l, r) =>
-        (case String.compare (k, nk) of
-           LESS => mapFind (l, k)
-         | GREATER => mapFind (r, k)
-         | EQUAL => SOME nv)
-
-  fun setMem (s : unit smap, k : string) : bool =
-    Option.isSome (mapFind (s, k))
-
-  fun setAdd (s : unit smap, k : string) : unit smap =
-    mapInsert (s, k, ())
-
-  (* ---- Small ASCII / XML / CSS helpers ---- *)
-
-  fun asciiLowerChar (c : char) : char =
-    if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
-
-  fun asciiLower (s : string) : string =
-    CharVector.tabulate (String.size s, fn i => asciiLowerChar (String.sub (s, i)))
-
-  fun isWsp (c : char) : bool =
-    c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\f"
-
-  fun trimAscii (s : string) : string =
-    let
-      val n = String.size s
-      fun left i = if i < n andalso isWsp (String.sub (s, i)) then left (i + 1) else i
-      fun right i = if i > 0 andalso isWsp (String.sub (s, i - 1)) then right (i - 1) else i
-      val l = left 0
-      val r = right n
-    in
-      if l >= r then "" else String.substring (s, l, r - l)
-    end
+  val asciiLowerChar = Ascii.toLowerChar
+  val asciiLower = Ascii.toLower
+  val trimAscii = Ascii.trim
 
   fun pxLen (v : real) : CssValue.length =
     CssValue.DimLen (v, CssValue.Px)
@@ -821,7 +740,7 @@ struct
             val st = Vector.sub (computedVec, idx)
             (* Collect property names from all matching active stylesheet rules. *)
             val propNamesRef = ref ([] : string list)
-            val seenRef = ref (Empty : unit smap)
+            val seenRef = ref (StringMap.empty : unit smap)
             fun addPropName p =
               let val lp = asciiLower p
               in
@@ -1763,7 +1682,7 @@ struct
             List.app (fn ch =>
               let
                 val defIds = collectDefinedIdsInNode (ch, [])
-                val outRefs = collectLocalRefsInNode false (ch, Empty)
+                val outRefs = collectLocalRefsInNode false (ch, StringMap.empty)
               in
                 defEntriesRev := (defIds, outRefs) :: !defEntriesRev;
                 scanDefs ch
@@ -1776,21 +1695,16 @@ struct
       val defEntries = List.rev (!defEntriesRev)
 
       (* 2. Seed reachable IDs from everything outside <defs>. *)
-      val seed0 = collectLocalRefsInCommon (#common (#root doc), Empty)
+      val seed0 = collectLocalRefsInCommon (#common (#root doc), StringMap.empty)
       val seed = List.foldl (collectLocalRefsInNode true) seed0 (#children (#root doc))
 
       (* 3. Fixed-point reachability across transitive <defs> references. *)
       fun unionSet (src : unit smap, dst : unit smap, changed : bool) : unit smap * bool =
-        case src of
-          Empty => (dst, changed)
-        | Node (_, k, (), l, r) =>
-            let
-              val (d1, c1) = unionSet (l, dst, changed)
-              val (d2, c2) =
-                if setMem (d1, k) then (d1, c1) else (setAdd (d1, k), true)
-            in
-              unionSet (r, d2, c2)
-            end
+        let
+          val u = StringMap.unionWith (fn ((), ()) => ()) (dst, src)
+        in
+          (u, changed orelse StringMap.numItems u > StringMap.numItems dst)
+        end
 
       fun fixpoint (reach : unit smap) : unit smap =
         let
@@ -2151,29 +2065,13 @@ struct
     textMeasurer = NONE
   }
 
-  fun countUtf8Codepoints (s : string) : int =
-    let
-      val n = String.size s
-      fun loop (i, acc) =
-        if i >= n then acc
-        else
-          let
-            val b = Word8.fromInt (Char.ord (String.sub (s, i)))
-            val isCont = Word8.andb (b, 0wxC0) = 0wx80
-          in
-            loop (i + 1, if isCont then acc else acc + 1)
-          end
-    in
-      loop (0, 0)
-    end
-
   fun heuristicTextMeasurer
         ({text, fontFamily = _, fontSizePx, fontWeight = _, anchor} :
           {text : string, fontFamily : string option, fontSizePx : real,
            fontWeight : string option, anchor : SvgStyle.text_anchor})
       : Geom2d.box =
     let
-      val nChars = Real.fromInt (countUtf8Codepoints text)
+      val nChars = Real.fromInt (Utf8.size text)
       val w = 0.6 * fontSizePx * nChars
       val ascent = 0.8 * fontSizePx
       val descent = 0.2 * fontSizePx
@@ -2200,7 +2098,7 @@ struct
           | NONE => m1
         end
     in
-      List.foldl addNode Empty (#children (#root doc))
+      List.foldl addNode StringMap.empty (#children (#root doc))
     end
 
   fun collectTextContent (tcs : Svg.text_child list) : string =
@@ -2643,7 +2541,7 @@ struct
       if isDisplayNone rootStyle then Geom2d.EmptyBox
       else
         walkList (SvgTransform.toMatrix (#transform (#common (#root doc))),
-                  initInh, 0, Empty, #children (#root doc))
+                  initInh, 0, StringMap.empty, #children (#root doc))
     end
 
   fun bounds (doc : Svg.document) : Geom2d.bbox =
@@ -2788,7 +2686,7 @@ struct
                  end
              | NONE => ())
     in
-      List.app (fn ch => checkNode (Empty, ch)) (#children (#root doc))
+      List.app (fn ch => checkNode (StringMap.empty, ch)) (#children (#root doc))
     end
 
   fun sanitize (cfg : sanitize_config) (doc : Svg.document) : Svg.document =

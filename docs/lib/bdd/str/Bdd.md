@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BDD`](../sig/BDD.md) |
 | Status | required |
-| Members | 28 |
+| Members | 35 |
 | Tests | not listed |
 | Source | [lib/bdd/bdd.sml](../../../../lib/bdd/bdd.sml) |
 
@@ -25,20 +25,27 @@ What each means is on [`BDD`](../sig/BDD.md); the types are this structure's own
 | type | [`manager`](../sig/BDD.md#type-manager) | *a type of its own* |
 | type | [`node`](../sig/BDD.md#type-node) | *a type of its own* |
 | type | [`var`](../sig/BDD.md#type-var) | `int` |
+| exception | [`NodeLimit`](../sig/BDD.md#exn-nodelimit) |  |
 | val | [`card`](../sig/BDD.md#val-card) | `manager * (int * int) list * node list -> node` |
+| val | [`compare`](../sig/BDD.md#val-compare) | `node * node -> order` |
 | val | [`conj`](../sig/BDD.md#val-conj) | `manager * node * node -> node` |
 | val | [`create`](../sig/BDD.md#val-create) | `unit -> manager` |
+| val | [`createWithLimit`](../sig/BDD.md#val-createwithlimit) | `{maxNodes : int} -> manager` |
 | val | [`disj`](../sig/BDD.md#val-disj) | `manager * node * node -> node` |
 | val | [`exists`](../sig/BDD.md#val-exists) | `manager * int list * node -> node` |
 | val | [`foldModels`](../sig/BDD.md#val-foldmodels) | `manager * int list * node -> ((int * bool) list * 'a -> 'a) -> 'a -> 'a` |
 | val | [`forall`](../sig/BDD.md#val-forall) | `manager * int list * node -> node` |
+| val | [`hash`](../sig/BDD.md#val-hash) | `node -> Word32.word` |
 | val | [`iff`](../sig/BDD.md#val-iff) | `manager * node * node -> node` |
 | val | [`imp`](../sig/BDD.md#val-imp) | `manager * node * node -> node` |
 | val | [`impliedUnits`](../sig/BDD.md#val-impliedunits) | `manager * node -> (int * bool) list` |
+| val | [`inspect`](../sig/BDD.md#val-inspect) | `manager * node -> (int * node * node) option` |
 | val | [`isOne`](../sig/BDD.md#val-isone) | `manager * node -> bool` |
+| val | [`isValid`](../sig/BDD.md#val-isvalid) | `manager * node -> bool` |
 | val | [`isZero`](../sig/BDD.md#val-iszero) | `manager * node -> bool` |
 | val | [`ite`](../sig/BDD.md#val-ite) | `manager * node * node * node -> node` |
 | val | [`neg`](../sig/BDD.md#val-neg) | `manager * node -> node` |
+| val | [`nodeCount`](../sig/BDD.md#val-nodecount) | `manager -> int` |
 | val | [`one`](../sig/BDD.md#val-one) | `manager -> node` |
 | val | [`reorderSift`](../sig/BDD.md#val-reordersift) | `manager * node list -> unit` |
 | val | [`restrict`](../sig/BDD.md#val-restrict) | `manager * node * int * bool -> node` |

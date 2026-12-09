@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`LIN_ALG`](../sig/LIN_ALG.md) |
 | Status | required |
-| Members | 17 |
+| Members | 21 |
 | Tests | not listed |
 | Source | [lib/math/linalg.sml](../../../../lib/math/linalg.sml) |
 
@@ -25,18 +25,22 @@ What each means is on [`LIN_ALG`](../sig/LIN_ALG.md); the types are this structu
 | type | [`mat`](../sig/LIN_ALG.md#type-mat) | *a type of its own* |
 | exception | [`DimensionMismatch`](../sig/LIN_ALG.md#exn-dimensionmismatch) | `of string` |
 | exception | [`SingularMatrix`](../sig/LIN_ALG.md#exn-singularmatrix) | `of string` |
+| val | [`choleskyFactor`](../sig/LIN_ALG.md#val-choleskyfactor) | `mat -> mat` |
 | val | [`cols`](../sig/LIN_ALG.md#val-cols) | `mat -> int` |
 | val | [`fromRows`](../sig/LIN_ALG.md#val-fromrows) | `real vector vector -> mat` |
 | val | [`identity`](../sig/LIN_ALG.md#val-identity) | `int -> mat` |
 | val | [`leastSquaresQr`](../sig/LIN_ALG.md#val-leastsquaresqr) | `mat * real vector -> {coeffs : real vector, rMatrix : mat, residuals : real vector, rss : real}` |
 | val | [`matMul`](../sig/LIN_ALG.md#val-matmul) | `mat * mat -> mat` |
 | val | [`matVec`](../sig/LIN_ALG.md#val-matvec) | `mat * real vector -> real vector` |
+| val | [`psdLowerFactor`](../sig/LIN_ALG.md#val-psdlowerfactor) | `mat -> mat` |
+| val | [`qrFactor`](../sig/LIN_ALG.md#val-qrfactor) | `mat -> {q : mat, r : mat}` |
 | val | [`rows`](../sig/LIN_ALG.md#val-rows) | `mat -> int` |
 | val | [`solveCholesky`](../sig/LIN_ALG.md#val-solvecholesky) | `mat * real vector -> real vector` |
 | val | [`solveLu`](../sig/LIN_ALG.md#val-solvelu) | `mat * real vector -> real vector` |
+| val | [`solveTridiagonal`](../sig/LIN_ALG.md#val-solvetridiagonal) | `{diag : real vector, lower : real vector, rhs : real vector, upper : real vector} -> real vector` |
 | val | [`sub`](../sig/LIN_ALG.md#val-sub) | `mat * int * int -> real` |
 | val | [`svd2x2`](../sig/LIN_ALG.md#val-svd2x2) | `real * real * real * real -> {s1 : real, s2 : real, u : real * real * real * real, vt : real * real * real * real}` |
-| val | [`symEigen3x3`](../sig/LIN_ALG.md#val-symeigen3x3) | `mat -> {values : real vector, vectors : mat}` |
+| val | [`symEigen`](../sig/LIN_ALG.md#val-symeigen) | `mat -> {values : real vector, vectors : mat}` |
 | val | [`tabulate`](../sig/LIN_ALG.md#val-tabulate) | `int * int * (int * int -> real) -> mat` |
 | val | [`transpose`](../sig/LIN_ALG.md#val-transpose) | `mat -> mat` |
 

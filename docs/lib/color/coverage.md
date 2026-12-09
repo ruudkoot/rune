@@ -8,7 +8,8 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`COLOR`](sig/COLOR.md) | 54 | 54 | 100% | 38 | 38 |
 | [`COLOR_PALETTE`](sig/COLOR_PALETTE.md) | 11 | 11 | 100% | 3 | 3 |
-| **all** | 65 | 65 | 100% | 41 | 41 |
+| [`COLOR_SPACE`](sig/COLOR_SPACE.md) | 21 | 21 | 100% | 16 | 16 |
+| **all** | 86 | 86 | 100% | 57 | 57 |
 
 ## Members a signature describes
 
@@ -17,12 +18,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 65 members, of which 65 (100%) are described by a signature.
+3 structures have a page, with 86 members, of which 86 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 37 of them, in [`COLOR`](sig/COLOR.md) (27), [`COLOR_PALETTE`](sig/COLOR_PALETTE.md) (10).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 38 of them, in [`COLOR`](sig/COLOR.md) (27), [`COLOR_PALETTE`](sig/COLOR_PALETTE.md) (10), [`COLOR_SPACE`](sig/COLOR_SPACE.md) (1).
 
 ---
 

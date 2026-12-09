@@ -57,96 +57,37 @@ struct
     thetaDays = 1
   }
 
-  (* ---- Persistent AVL Map ---- *)
+  (* ---- Persistent Ordered Maps (lib/collections) ---- *)
 
-  datatype ('k, 'v) avl =
-      AvlEmpty
-    | AvlNode of int * 'k * 'v * ('k, 'v) avl * ('k, 'v) avl
+  structure MarketIdMap = FinanceUtil.MarketIdMap
 
-  fun avlHeight AvlEmpty = 0
-    | avlHeight (AvlNode (h, _, _, _, _)) = h
-
-  fun avlNode (k, v, l, r) =
-    AvlNode (1 + Int.max (avlHeight l, avlHeight r), k, v, l, r)
-
-  fun avlRotR (AvlNode (_, k, v, AvlNode (_, lk, lv, ll, lr), r)) =
-        avlNode (lk, lv, ll, avlNode (k, v, lr, r))
-    | avlRotR t = t
-
-  fun avlRotL (AvlNode (_, k, v, l, AvlNode (_, rk, rv, rl, rr))) =
-        avlNode (rk, rv, avlNode (k, v, l, rl), rr)
-    | avlRotL t = t
-
-  fun avlBalance (k, v, l, r) =
-    let
-      val bf = avlHeight l - avlHeight r
-    in
-      if bf > 1 then
-        case l of
-          AvlNode (_, _, _, ll, lr) =>
-            if avlHeight ll >= avlHeight lr then avlRotR (avlNode (k, v, l, r))
-            else avlRotR (avlNode (k, v, avlRotL l, r))
-        | AvlEmpty => avlNode (k, v, l, r)
-      else if bf < ~1 then
-        case r of
-          AvlNode (_, _, _, rl, rr) =>
-            if avlHeight rr >= avlHeight rl then avlRotL (avlNode (k, v, l, r))
-            else avlRotL (avlNode (k, v, l, avlRotR r))
-        | AvlEmpty => avlNode (k, v, l, r)
-      else
-        avlNode (k, v, l, r)
-    end
-
-  fun avlInsert (cmp, t, k, v) =
-    case t of
-      AvlEmpty => AvlNode (1, k, v, AvlEmpty, AvlEmpty)
-    | AvlNode (_, tk, tv, l, r) =>
-        (case cmp (k, tk) of
-           LESS => avlBalance (tk, tv, avlInsert (cmp, l, k, v), r)
-         | GREATER => avlBalance (tk, tv, l, avlInsert (cmp, r, k, v))
-         | EQUAL => avlNode (k, v, l, r))
-
-  fun avlFind (cmp, t, k) =
-    case t of
-      AvlEmpty => NONE
-    | AvlNode (_, tk, tv, l, r) =>
-        (case cmp (k, tk) of
-           LESS => avlFind (cmp, l, k)
-         | GREATER => avlFind (cmp, r, k)
-         | EQUAL => SOME tv)
-
-  fun avlFoldl (f, acc, t) =
-    case t of
-      AvlEmpty => acc
-    | AvlNode (_, k, v, l, r) =>
-        let
-          val acc1 = avlFoldl (f, acc, l)
-          val acc2 = f (k, v, acc1)
-        in
-          avlFoldl (f, acc2, r)
-        end
-
-  fun avlToList t =
-    List.rev (avlFoldl (fn (k, v, acc) => (k, v) :: acc, [], t))
+  structure StrPairMap = OrdMapFn (
+    struct
+      type ord_key = string * string
+      fun compare ((e1, k1), (e2, k2)) =
+        case String.compare (e1, e2) of
+          EQUAL => String.compare (k1, k2)
+        | ord => ord
+    end)
 
   (* ---- Mutable Incremental Valuation Cache ---- *)
 
   type valuation_cache = {
-    entries : (string, Money.amount) avl ref,
+    entries : Money.amount StringMap.map ref,
     tradeHits : int ref,
     tradeMisses : int ref,
     curveRebuildsSaved : int ref
   }
 
   fun newCache () : valuation_cache = {
-    entries = ref (AvlEmpty : (string, Money.amount) avl),
+    entries = ref StringMap.empty,
     tradeHits = ref 0,
     tradeMisses = ref 0,
     curveRebuildsSaved = ref 0
   }
 
   fun clearCache (c : valuation_cache) : unit =
-    (#entries c := (AvlEmpty : (string, Money.amount) avl);
+    (#entries c := StringMap.empty;
      #tradeHits c := 0;
      #tradeMisses c := 0;
      #curveRebuildsSaved c := 0)
@@ -186,35 +127,9 @@ struct
       Hex.fromBytes (Sha256.finish ctx)
     end
 
-  fun mergeSort cmp xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs', []) = xs'
-        | merge (x :: xt, y :: yt) =
-            if cmp (x, y) <> GREATER then x :: merge (xt, y :: yt)
-            else y :: merge (x :: xt, yt)
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ys =
-            let val (l, r) = split (ys, [], [])
-            in merge (sort l, sort r) end
-    in
-      sort xs
-    end
+  fun mergeSort cmp xs = ListSort.sort cmp xs
 
-  fun dedupSorted cmp xs =
-    let
-      fun go ([], acc) = List.rev acc
-        | go ([x], acc) = List.rev (x :: acc)
-        | go (x :: (rest as y :: _), acc) =
-            if cmp (x, y) = EQUAL then go (rest, acc)
-            else go (rest, x :: acc)
-    in
-      go (mergeSort cmp xs, [])
-    end
+  fun dedupSorted cmp xs = ListSort.sortUnique cmp xs
 
   fun checkPosFinite (whereName : string, label : string, x : real) : unit =
     if Real.isFinite x andalso x > 0.0 then ()
@@ -407,14 +322,14 @@ struct
       val n = Vector.length trades
 
       (* Per-call fingerprint memo so shared curves/surfaces are hashed at most once per market. *)
-      val fpMemo : (Money.market_id, string) avl ref = ref (AvlEmpty : (Money.market_id, string) avl)
+      val fpMemo : string MarketIdMap.map ref = ref MarketIdMap.empty
       fun getFp (id : Money.market_id) : string =
-        case avlFind (Money.compareMarketId, !fpMemo, id) of
+        case MarketIdMap.find (!fpMemo, id) of
           SOME fp => fp
         | NONE =>
             let val fp = Market.componentFingerprint (market, id)
             in
-              fpMemo := avlInsert (Money.compareMarketId, !fpMemo, id, fp);
+              fpMemo := MarketIdMap.insert (!fpMemo, id, fp);
               fp
             end
 
@@ -434,7 +349,7 @@ struct
             ] @ depParts
           )
         in
-          case avlFind (String.compare, ! (#entries cache), key) of
+          case StringMap.find (! (#entries cache), key) of
             SOME amt =>
               (#tradeHits cache := ! (#tradeHits cache) + 1;
                (#id tr, amt))
@@ -448,7 +363,7 @@ struct
                   perspective = ourP
                 } tr
                 val amt = #npv v
-                val () = #entries cache := avlInsert (String.compare, ! (#entries cache), key, amt)
+                val () = #entries cache := StringMap.insert (! (#entries cache), key, amt)
               in
                 (#id tr, amt)
               end
@@ -467,18 +382,18 @@ struct
 
   (* ---- CRIF Metadata & Factor Relevance Analysis ---- *)
 
-  fun buildVolSurfaceTickerMap (market : Market.t) : (string, string) avl =
+  fun buildVolSurfaceTickerMap (market : Market.t) : string StringMap.map =
     List.foldl (fn (fk, acc) =>
       case fk of
         Money.EquitySpotFactor {ticker} =>
           (case tryOpt (fn () => Market.equity (market, ticker)) of
-             SOME eq => avlInsert (String.compare, acc, #volSurfaceId eq, ticker)
+             SOME eq => StringMap.insert (acc, #volSurfaceId eq, ticker)
            | NONE => acc)
-      | _ => acc) (AvlEmpty : (string, string) avl) (Market.riskFactors market)
+      | _ => acc) StringMap.empty (Market.riskFactors market)
 
   fun crifMetadata (
       market : Market.t,
-      volToTicker : (string, string) avl,
+      volToTicker : string StringMap.map,
       fk : Money.risk_factor_key
     ) : {
       riskClass : Money.risk_class,
@@ -513,7 +428,7 @@ struct
       | Money.VolFactor {surfaceId, expiry, strikeOrDelta} =>
           let
             val bkt =
-              case avlFind (String.compare, volToTicker, surfaceId) of
+              case StringMap.find (volToTicker, surfaceId) of
                 SOME tkr => tkr
               | NONE => surfaceId
             val tenOpt = if isParallelTag expiry then NONE else SOME expiry
@@ -530,7 +445,7 @@ struct
 
   fun mkSensitivity (
       market : Market.t,
-      volToTicker : (string, string) avl,
+      volToTicker : string StringMap.map,
       repCcy : Money.currency,
       fk : Money.risk_factor_key,
       meas : measure_kind,
@@ -1069,9 +984,9 @@ struct
         }
       else
         let
-          val tradeMap : (string, Instrument.trade) avl =
-            Vector.foldl (fn (tr, acc) => avlInsert (String.compare, acc, #id tr, tr))
-              (AvlEmpty : (string, Instrument.trade) avl) trades
+          val tradeMap : Instrument.trade StringMap.map =
+            Vector.foldl (fn (tr, acc) => StringMap.insert (acc, #id tr, tr))
+              StringMap.empty trades
           val nettingSets = Legal.resolveNettingSets {
             asOf = asOf,
             ourParty = ourP,
@@ -1092,7 +1007,7 @@ struct
               let
                 val nsTrades =
                   Vector.fromList (List.map (fn tid =>
-                    case avlFind (String.compare, tradeMap, tid) of
+                    case StringMap.find (tradeMap, tid) of
                       SOME t => t
                     | NONE => fail (whereName, "internal error: missing trade " ^ tid)) (#allTradeIds ns))
                 val subPf : Instrument.portfolio = {
@@ -1431,14 +1346,10 @@ struct
           case (#measure s, #factor s) of
             (DeltaMeasure, Money.RatePillar {curveId = cid, tenor}) =>
               if cid = curveId andalso not (isParallelTag tenor) then
-                let
-                  val prev = case avlFind (String.compare, acc, tenor) of SOME v => v | NONE => 0.0
-                in
-                  avlInsert (String.compare, acc, tenor, prev + #value s)
-                end
+                StringMap.insertWith (op +) (acc, tenor, #value s)
               else acc
-          | _ => acc) (AvlEmpty : (string, real) avl) risks
-      val sorted = mergeSort (fn ((t1, _), (t2, _)) => compareTenorLabel (t1, t2)) (avlToList sums)
+          | _ => acc) StringMap.empty risks
+      val sorted = mergeSort (fn ((t1, _), (t2, _)) => compareTenorLabel (t1, t2)) (StringMap.listItemsi sums)
     in
       Vector.fromList sorted
     end
@@ -1450,14 +1361,10 @@ struct
           case (#measure s, #factor s) of
             (DeltaMeasure, Money.CreditPillar {entityId = eid, tenor}) =>
               if eid = entityId andalso not (isParallelTag tenor) then
-                let
-                  val prev = case avlFind (String.compare, acc, tenor) of SOME v => v | NONE => 0.0
-                in
-                  avlInsert (String.compare, acc, tenor, prev + #value s)
-                end
+                StringMap.insertWith (op +) (acc, tenor, #value s)
               else acc
-          | _ => acc) (AvlEmpty : (string, real) avl) risks
-      val sorted = mergeSort (fn ((t1, _), (t2, _)) => compareTenorLabel (t1, t2)) (avlToList sums)
+          | _ => acc) StringMap.empty risks
+      val sorted = mergeSort (fn ((t1, _), (t2, _)) => compareTenorLabel (t1, t2)) (StringMap.listItemsi sums)
     in
       Vector.fromList sorted
     end
@@ -1470,13 +1377,12 @@ struct
             (DeltaMeasure, Money.FxSpotFactor {base, quote}) =>
               let
                 val pair = Money.currencyCode base ^ "/" ^ Money.currencyCode quote
-                val prev = case avlFind (String.compare, acc, pair) of SOME v => v | NONE => 0.0
               in
-                avlInsert (String.compare, acc, pair, prev + #value s)
+                StringMap.insertWith (op +) (acc, pair, #value s)
               end
-          | _ => acc) (AvlEmpty : (string, real) avl) risks
+          | _ => acc) StringMap.empty risks
     in
-      Vector.fromList (List.map (fn (p, d) => {pair = p, delta = d}) (avlToList sums))
+      Vector.fromList (List.map (fn (p, d) => {pair = p, delta = d}) (StringMap.listItemsi sums))
     end
 
   fun eqGreeksTable (risks : sensitivity vector) : {ticker : string, delta : real, gamma : real, vega : real} vector =
@@ -1485,19 +1391,13 @@ struct
       val knownTickers =
         Vector.foldl (fn (s : sensitivity, acc) =>
           case #factor s of
-            Money.EquitySpotFactor {ticker} => avlInsert (String.compare, acc, ticker, ())
-          | Money.DividendFactor {ticker} => avlInsert (String.compare, acc, ticker, ())
-          | _ => acc) (AvlEmpty : (string, unit) avl) risks
+            Money.EquitySpotFactor {ticker} => StringSet.add (acc, ticker)
+          | Money.DividendFactor {ticker} => StringSet.add (acc, ticker)
+          | _ => acc) StringSet.empty risks
 
-      fun updateRow (m : (string, real * real * real) avl, tkr : string, dd : real, dg : real, dv : real) =
-        let
-          val (d0, g0, v0) =
-            case avlFind (String.compare, m, tkr) of
-              SOME row => row
-            | NONE => (0.0, 0.0, 0.0)
-        in
-          avlInsert (String.compare, m, tkr, (d0 + dd, g0 + dg, v0 + dv))
-        end
+      fun updateRow (m : (real * real * real) StringMap.map, tkr : string, dd : real, dg : real, dv : real) =
+        StringMap.insertWith (fn ((d0, g0, v0), (d1, g1, v1)) => (d0 + d1, g0 + g1, v0 + v1))
+          (m, tkr, (dd, dg, dv))
 
       val table =
         Vector.foldl (fn (s : sensitivity, acc) =>
@@ -1507,16 +1407,16 @@ struct
           | (VegaMeasure, Money.VolFactor {surfaceId, ...}) =>
               let
                 val bkt = #bucket s
-                val isKnown = Option.isSome (avlFind (String.compare, knownTickers, bkt))
+                val isKnown = StringSet.member (knownTickers, bkt)
                 val isMappedEq = (#riskClass s = Money.EquityRisk) andalso (bkt <> surfaceId)
               in
                 if isKnown orelse isMappedEq then updateRow (acc, bkt, 0.0, 0.0, #value s)
                 else acc
               end
-          | _ => acc) (AvlEmpty : (string, real * real * real) avl) risks
+          | _ => acc) StringMap.empty risks
     in
       Vector.fromList (List.map (fn (tkr, (d, g, v)) =>
-        {ticker = tkr, delta = d, gamma = g, vega = v}) (avlToList table))
+        {ticker = tkr, delta = d, gamma = g, vega = v}) (StringMap.listItemsi table))
     end
 
   fun vegaMatrix (risks : sensitivity vector, surfaceId : string) : {
@@ -1525,23 +1425,15 @@ struct
         values : LinAlg.mat
       } =
     let
-      fun cmpCell ((e1, k1), (e2, k2)) =
-        case String.compare (e1, e2) of
-          EQUAL => String.compare (k1, k2)
-        | ord => ord
-
       val (expRaw, strRaw, cellMap) =
         Vector.foldl (fn (s : sensitivity, (es, ks, cm)) =>
           case (#measure s, #factor s) of
             (VegaMeasure, Money.VolFactor {surfaceId = sid, expiry, strikeOrDelta}) =>
               if sid = surfaceId then
-                let
-                  val prev = case avlFind (cmpCell, cm, (expiry, strikeOrDelta)) of SOME v => v | NONE => 0.0
-                in
-                  (expiry :: es, strikeOrDelta :: ks, avlInsert (cmpCell, cm, (expiry, strikeOrDelta), prev + #value s))
-                end
+                (expiry :: es, strikeOrDelta :: ks,
+                 StrPairMap.insertWith (op +) (cm, (expiry, strikeOrDelta), #value s))
               else (es, ks, cm)
-          | _ => (es, ks, cm)) ([], [], AvlEmpty : (string * string, real) avl) risks
+          | _ => (es, ks, cm)) ([], [], StrPairMap.empty) risks
 
       val expVec = Vector.fromList (dedupSorted compareTenorLabel expRaw)
       val strVec = Vector.fromList (dedupSorted compareStrikeLabel strRaw)
@@ -1549,7 +1441,7 @@ struct
       val nS = Vector.length strVec
       val mat =
         LinAlg.tabulate (nE, nS, fn (i, j) =>
-          case avlFind (cmpCell, cellMap, (Vector.sub (expVec, i), Vector.sub (strVec, j))) of
+          case StrPairMap.find (cellMap, (Vector.sub (expVec, i), Vector.sub (strVec, j))) of
             SOME v => v
           | NONE => 0.0)
     in

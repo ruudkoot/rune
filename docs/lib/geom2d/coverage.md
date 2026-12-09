@@ -6,8 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`GEOM2D`](sig/GEOM2D.md) | 62 | 62 | 100% | 48 | 48 |
-| **all** | 62 | 62 | 100% | 48 | 48 |
+| [`GEOM2D`](sig/GEOM2D.md) | 65 | 65 | 100% | 51 | 51 |
+| [`GEOM2D_RASTER`](sig/GEOM2D_RASTER.md) | 5 | 5 | 100% | 2 | 2 |
+| **all** | 70 | 70 | 100% | 53 | 53 |
 
 ## Members a signature describes
 
@@ -16,12 +17,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 62 members, of which 62 (100%) are described by a signature.
+2 structures have a page, with 70 members, of which 70 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 50 of them, in [`GEOM2D`](sig/GEOM2D.md) (50).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 54 of them, in [`GEOM2D`](sig/GEOM2D.md) (53), [`GEOM2D_RASTER`](sig/GEOM2D_RASTER.md) (1).
 
 ---
 

@@ -64,82 +64,12 @@ struct
     eligibleProducts : product_class list option
   }
 
-  (* Balanced AVL map keyed by string for O(log n) lookup/insert and
-     deterministic lexicographic iteration. *)
-  datatype 'a smap =
-      SEmpty
-    | SNode of int * string * 'a * 'a smap * 'a smap
-
-  fun smapHeight SEmpty = 0
-    | smapHeight (SNode (h, _, _, _, _)) = h
-
-  fun smapMk (k, v, l, r) =
-    SNode (1 + Int.max (smapHeight l, smapHeight r), k, v, l, r)
-
-  fun smapRotRight (SNode (_, k, v, SNode (_, lk, lv, ll, lr), r)) =
-        smapMk (lk, lv, ll, smapMk (k, v, lr, r))
-    | smapRotRight t = t
-
-  fun smapRotLeft (SNode (_, k, v, l, SNode (_, rk, rv, rl, rr))) =
-        smapMk (rk, rv, smapMk (k, v, l, rl), rr)
-    | smapRotLeft t = t
-
-  fun smapBalance (k, v, l, r) =
-    let
-      val hl = smapHeight l
-      val hr = smapHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           SNode (_, _, _, ll, lr) =>
-             if smapHeight lr > smapHeight ll then
-               smapRotRight (smapMk (k, v, smapRotLeft l, r))
-             else
-               smapRotRight (smapMk (k, v, l, r))
-         | SEmpty => smapMk (k, v, l, r))
-      else if hr > hl + 1 then
-        (case r of
-           SNode (_, _, _, rl, rr) =>
-             if smapHeight rl > smapHeight rr then
-               smapRotLeft (smapMk (k, v, l, smapRotRight r))
-             else
-               smapRotLeft (smapMk (k, v, l, r))
-         | SEmpty => smapMk (k, v, l, r))
-      else
-        smapMk (k, v, l, r)
-    end
-
-  fun smapInsert (SEmpty, k, v) = SNode (1, k, v, SEmpty, SEmpty)
-    | smapInsert (SNode (_, nk, nv, l, r), k, v) =
-        (case String.compare (k, nk) of
-           LESS => smapBalance (nk, nv, smapInsert (l, k, v), r)
-         | GREATER => smapBalance (nk, nv, l, smapInsert (r, k, v))
-         | EQUAL => smapMk (k, v, l, r))
-
-  fun smapFind (SEmpty, _) = NONE
-    | smapFind (SNode (_, nk, nv, l, r), k) =
-        (case String.compare (k, nk) of
-           LESS => smapFind (l, k)
-         | GREATER => smapFind (r, k)
-         | EQUAL => SOME nv)
-
-  fun smapToList t =
-    let
-      fun go (SEmpty, acc) = acc
-        | go (SNode (_, k, v, l, r), acc) =
-            go (l, (k, v) :: go (r, acc))
-    in
-      go (t, [])
-    end
-
-  fun smapValues t =
-    let
-      fun go (SEmpty, acc) = acc
-        | go (SNode (_, _, v, l, r), acc) =
-            go (l, v :: go (r, acc))
-    in
-      go (t, [])
-    end
+  (* Balanced AVL string map from lib/collections. *)
+  type 'a smap = 'a StringMap.map
+  val smapInsert = StringMap.insert
+  val smapFind = StringMap.find
+  val smapToList = StringMap.listItemsi
+  val smapValues = StringMap.listItems
 
   type book = {
     parties : party smap,
@@ -173,27 +103,7 @@ struct
 
   (* ---- Deterministic Sorting Helpers ---- *)
 
-  fun sortStrings xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs', []) = xs'
-        | merge (x :: xt, y :: yt) =
-            (case String.compare (x, y) of
-               GREATER => y :: merge (x :: xt, yt)
-             | _ => x :: merge (xt, y :: yt))
-      fun split [] = ([], [])
-        | split [x] = ([x], [])
-        | split (x :: y :: rest) =
-            let val (l, r) = split rest
-            in (x :: l, y :: r) end
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ys =
-            let val (l, r) = split ys
-            in merge (msort l, msort r) end
-    in
-      msort xs
-    end
+  fun sortStrings xs = ListSort.sort String.compare xs
 
   (* ---- Validation Helpers ---- *)
 
@@ -226,9 +136,9 @@ struct
   (* ---- Legal Book Construction & Lookups ---- *)
 
   val emptyBook : book = {
-    parties = SEmpty,
-    masterAgreements = SEmpty,
-    csas = SEmpty
+    parties = StringMap.empty,
+    masterAgreements = StringMap.empty,
+    csas = StringMap.empty
   }
 
   fun withParty (b : book, p : party) : book =
@@ -353,7 +263,7 @@ struct
   fun reverseListMap (m : 'a list smap) : 'a list smap =
     List.foldl
       (fn ((k, vs), acc) => smapInsert (acc, k, List.rev vs))
-      SEmpty
+      StringMap.empty
       (smapToList m)
 
   fun resolveNettingSets {
@@ -381,7 +291,7 @@ struct
                      acc
                  else
                    acc)
-              SEmpty
+              StringMap.empty
               (smapValues (#masterAgreements legalBook))
         in
           reverseListMap raw
@@ -397,7 +307,7 @@ struct
                    appendToListMap (acc, #masterAgreementId annex, annex)
                  else
                    acc)
-              SEmpty
+              StringMap.empty
               (smapValues (#csas legalBook))
         in
           reverseListMap raw
@@ -421,7 +331,7 @@ struct
           case smapFind (nettedMap, nsId) of
             NONE =>
               let
-                val pools0 = smapInsert (SEmpty, poolId, {csa = csaOpt, tradeIds = [tid]})
+                val pools0 = smapInsert (StringMap.empty, poolId, {csa = csaOpt, tradeIds = [tid]})
               in
                 smapInsert (nettedMap, nsId, {
                   counterparty = cpty,
@@ -554,7 +464,7 @@ struct
         end
 
       val (_, nettedMap, unnettedMap) =
-        List.foldl stepTrade (SEmpty, SEmpty, SEmpty) trades
+        List.foldl stepTrade (StringMap.empty, StringMap.empty, StringMap.empty) trades
 
       val allMap : netting_set smap =
         List.foldl

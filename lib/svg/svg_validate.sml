@@ -12,103 +12,17 @@ struct
     elementId : string option
   }
 
-  (* ---- Small deterministic AVL map keyed by string ---- *)
+  (* ---- Deterministic string map/set & ASCII helpers (via lib/collections & Ascii) ---- *)
 
-  datatype 'a smap =
-      Empty
-    | Node of int * string * 'a * 'a smap * 'a smap
+  type 'a smap = 'a StringMap.map
+  val mapInsert = StringMap.insert
+  val mapFind = StringMap.find
+  val mapKeys = StringMap.listKeys
+  fun setMem (s : unit smap, k : string) : bool = StringMap.member (s, k)
+  fun setAdd (s : unit smap, k : string) : unit smap = StringMap.insert (s, k, ())
 
-  fun height Empty = 0
-    | height (Node (h, _, _, _, _)) = h
-
-  fun mkNode (k, v, l, r) =
-    let
-      val hl = height l
-      val hr = height r
-    in
-      Node ((if hl > hr then hl else hr) + 1, k, v, l, r)
-    end
-
-  fun balance (k, v, l, r) =
-    let
-      val hl = height l
-      val hr = height r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, lk, lv, ll, lr) =>
-             if height ll >= height lr then
-               mkNode (lk, lv, ll, mkNode (k, v, lr, r))
-             else
-               (case lr of
-                  Node (_, lrk, lrv, lrl, lrr) =>
-                    mkNode (lrk, lrv, mkNode (lk, lv, ll, lrl), mkNode (k, v, lrr, r))
-                | Empty => mkNode (k, v, l, r))
-         | Empty => mkNode (k, v, l, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rk, rv, rl, rr) =>
-             if height rr >= height rl then
-               mkNode (rk, rv, mkNode (k, v, l, rl), rr)
-             else
-               (case rl of
-                  Node (_, rlk, rlv, rll, rlr) =>
-                    mkNode (rlk, rlv, mkNode (k, v, l, rll), mkNode (rk, rv, rlr, rr))
-                | Empty => mkNode (k, v, l, r))
-         | Empty => mkNode (k, v, l, r))
-      else mkNode (k, v, l, r)
-    end
-
-  fun mapInsert (m : 'a smap, k : string, v : 'a) : 'a smap =
-    case m of
-      Empty => Node (1, k, v, Empty, Empty)
-    | Node (_, nk, nv, l, r) =>
-        (case String.compare (k, nk) of
-           LESS => balance (nk, nv, mapInsert (l, k, v), r)
-         | GREATER => balance (nk, nv, l, mapInsert (r, k, v))
-         | EQUAL => mkNode (k, v, l, r))
-
-  fun mapFind (m : 'a smap, k : string) : 'a option =
-    case m of
-      Empty => NONE
-    | Node (_, nk, nv, l, r) =>
-        (case String.compare (k, nk) of
-           LESS => mapFind (l, k)
-         | GREATER => mapFind (r, k)
-         | EQUAL => SOME nv)
-
-  fun mapKeys (m : 'a smap) : string list =
-    let
-      fun go (Empty, acc) = acc
-        | go (Node (_, k, _, l, r), acc) = go (l, k :: go (r, acc))
-    in
-      go (m, [])
-    end
-
-  fun setMem (s : unit smap, k : string) : bool = Option.isSome (mapFind (s, k))
-  fun setAdd (s : unit smap, k : string) : unit smap = mapInsert (s, k, ())
-
-  (* ---- Small ASCII / CSS / XML helpers ---- *)
-
-  fun asciiLowerChar (c : char) : char =
-    if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
-
-  fun asciiLower (s : string) : string =
-    CharVector.tabulate (String.size s, fn i => asciiLowerChar (String.sub (s, i)))
-
-  fun isWsp (c : char) : bool =
-    c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\f"
-
-  fun trimAscii (s : string) : string =
-    let
-      val n = String.size s
-      fun left i = if i < n andalso isWsp (String.sub (s, i)) then left (i + 1) else i
-      fun right i = if i > 0 andalso isWsp (String.sub (s, i - 1)) then right (i - 1) else i
-      val l = left 0
-      val r = right n
-    in
-      if l >= r then "" else String.substring (s, l, r - l)
-    end
+  val asciiLower = Ascii.toLower
+  val trimAscii = Ascii.trim
 
   fun localFragmentOf (uri : string) : string option =
     let val t = trimAscii uri
@@ -313,7 +227,7 @@ struct
 
       (* ---- Pass 1: collect all IDs & flag duplicates ---- *)
 
-      val definedIds = ref (Empty : unit smap)
+      val definedIds = ref (StringMap.empty : unit smap)
 
       fun registerId (idStr : string) : unit =
         if idStr = "" then ()
@@ -392,7 +306,7 @@ struct
 
       (* ---- Pass 2: dangling refs, ref graph edges, clipPath model, profile checks ---- *)
 
-      val adjMap = ref (Empty : string list smap)
+      val adjMap = ref (StringMap.empty : string list smap)
 
       fun addEdge (src : string, dst : string) : unit =
         let
@@ -659,8 +573,8 @@ struct
       (* ---- Pass 3: cycle detection over reference graph ---- *)
 
       datatype color = Gray | Black
-      val state = ref (Empty : color smap)
-      val reportedCycles = ref (Empty : unit smap)
+      val state = ref (StringMap.empty : color smap)
+      val reportedCycles = ref (StringMap.empty : unit smap)
 
       fun dfs (u : string) : unit =
         case mapFind (!state, u) of

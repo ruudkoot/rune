@@ -38,23 +38,7 @@ struct
   (* ---- ASCIIHexDecode / Encode (ISO 32000-2 section 7.4.2) ---- *)
 
   fun asciiHexEncode (v : Word8Vector.vector) : Word8Vector.vector =
-    let
-      val n = Word8Vector.length v
-      val b = PdfLex.mkBuf (n * 2 + 1)
-      fun loop i =
-        if i >= n then ()
-        else
-          let val c = Word8.toInt (Word8Vector.sub (v, i))
-          in
-            PdfLex.bufPushIntByte (b, Char.ord (PdfLex.hexCharUpper (c div 16)));
-            PdfLex.bufPushIntByte (b, Char.ord (PdfLex.hexCharUpper (c mod 16)));
-            loop (i + 1)
-          end
-    in
-      loop 0;
-      PdfLex.bufPushIntByte (b, 0x3E); (* '>' *)
-      PdfLex.bufToVector b
-    end
+    Byte.stringToBytes (Hex.encodeBytesUpper v ^ ">")
 
   fun asciiHexDecode (maxOut : int option) (v : Word8Vector.vector) : Word8Vector.vector =
     let
@@ -136,7 +120,7 @@ struct
         if i >= n then ()
         else if i + 4 <= n then
           let
-            val w = pack4 (byteOr0 i, byteOr0 (i + 1), byteOr0 (i + 2), byteOr0 (i + 3))
+            val w = Binary.getU32BE (v, i)
           in
             if w = 0w0 then PdfLex.bufPushIntByte (b, 0x7A) (* 'z' *)
             else emit5 (w, 5);

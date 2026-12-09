@@ -1,6 +1,6 @@
 # Index: S
 
-[Overview](../README.md) &middot; [c](c.md) [h](h.md) [i](i.md) [p](p.md) [r](r.md) **s** [t](t.md)
+[Overview](../README.md) &middot; [c](c.md) [e](e.md) [h](h.md) [i](i.md) [p](p.md) [r](r.md) **s** [t](t.md)
 
 - `syntax` (type): [URI](../sig/URI.md#type-syntax)
 

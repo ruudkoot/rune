@@ -58,8 +58,7 @@ struct
   fun isXmlSpace (c : char) : bool =
     c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
 
-  fun isDigit (c : char) : bool =
-    c >= #"0" andalso c <= #"9"
+  val isDigit = Ascii.isDigit
 
   fun fromString (s : string) : decimal option =
     let

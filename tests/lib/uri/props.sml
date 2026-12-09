@@ -68,9 +68,39 @@ struct
              go (300, Random.fromSeed 0w773311))
     end
 
+  fun percentRoundTrip () =
+    let
+      fun drawBytes (0, g, acc) = (String.implode (List.rev acc), g)
+        | drawBytes (k, g, acc) =
+            let val (b, g) = Random.int (0, 255) g
+            in drawBytes (k - 1, g, Char.chr b :: acc) end
+      fun go (0, _) = true
+        | go (k, g) =
+            let
+              val (n, g) = Random.int (0, 32) g
+              val (s, g) = drawBytes (n, g, [])
+              val e1 = Uri.encodeForUri s
+              val e2 = Uri.escapeHtmlUri s
+              val e3 = Uri.percentEncode (fn _ => false) s
+              val ok1 = Uri.percentDecode e1 = SOME s
+              val ok2 =
+                Uri.escapeHtmlUri e2 = e2
+                andalso CharVector.all (fn c => Char.ord c >= 0x20 andalso Char.ord c <= 0x7E) e2
+                andalso (CharVector.exists (fn c => c = #"%") s orelse Uri.percentDecode e2 = SOME s)
+              val ok3 = Uri.percentDecode e3 = SOME s andalso size e3 = 3 * n
+              val okChars1 = CharVector.all (fn c => Uri.isUnreserved c orelse c = #"%") e1
+            in
+              ok1 andalso ok2 andalso ok3 andalso okChars1 andalso go (k - 1, g)
+            end
+    in
+      check ("random byte strings round-trip through percentEncode/encodeForUri/escapeHtmlUri/percentDecode",
+             go (300, Random.fromSeed 0w884422))
+    end
+
   val tests =
     Test.describe "uri/props"
-      [Test.it "iri-to-uri-and-resolve" iriToUriValid]
+      [Test.it "iri-to-uri-and-resolve" iriToUriValid,
+       Test.it "percent-roundtrip" percentRoundTrip]
 end
 
 structure UriPropsMain = Main (struct val name = "uri/props" val tests = UriProps.tests end)

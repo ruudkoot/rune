@@ -387,4 +387,21 @@ sig
 
      Example: `Real.== (#x (evalSegment (transformSegment (translate (5.0, 0.0), SegLine (pt (1.0, 0.0), pt (2.0, 0.0))), 1.0)), 7.0)` *)
   val transformSegment : matrix * segment -> segment
+
+  (* ---- Distance, winding, and contour flattening ---- *)
+
+  (* `pointToSegDistSq (p, a, b)` returns the squared Euclidean distance from point `p` to segment `a -> b`.
+
+     Example: `Real.== (pointToSegDistSq (pt (0.0, 3.0), pt (~2.0, 0.0), pt (2.0, 0.0)), 9.0)` *)
+  val pointToSegDistSq : point * point * point -> real
+
+  (* `windingNumber (p, edges)` computes the exact integer winding number of closed edge list `edges` around `p`.
+
+     Example: `windingNumber (pt (1.0, 1.0), [(pt (0.0, 0.0), pt (2.0, 0.0)), (pt (2.0, 0.0), pt (2.0, 2.0)), (pt (2.0, 2.0), pt (0.0, 2.0)), (pt (0.0, 2.0), pt (0.0, 0.0))]) = 1` *)
+  val windingNumber : point * (point * point) list -> int
+
+  (* `flattenContours (tolerance, contours)` flattens closed segment contours into straight `(start, end)` edges.
+
+     Example: `List.length (flattenContours (0.1, [[SegLine (pt (0.0, 0.0), pt (2.0, 0.0)), SegLine (pt (2.0, 0.0), pt (2.0, 2.0))]])) = 3` *)
+  val flattenContours : real * segment list list -> (point * point) list
 end

@@ -139,7 +139,7 @@ sig
   val <a href="#val-nextimmdate">nextImmDate</a> : CivilDate.t -&gt; CivilDate.t
   val <a href="#val-advancetenor">advanceTenor</a> : t * roll_convention -&gt; CivilDate.t * tenor -&gt; CivilDate.t
   val <a href="#val-generateschedule">generateSchedule</a> : schedule_spec -&gt; CivilDate.t list
-  val <a href="#val-yearfractionrational">yearFractionRational</a> : day_count -&gt; CivilDate.t * CivilDate.t -&gt; {<a href="#fld-yearfractionrational.num">num</a> : IntInf.int, <a href="#fld-yearfractionrational.den">den</a> : IntInf.int}
+  val <a href="#val-yearfractionrational">yearFractionRational</a> : day_count -&gt; CivilDate.t * CivilDate.t -&gt; Rational.t
   val <a href="#val-yearfraction">yearFraction</a> : day_count -&gt; CivilDate.t * CivilDate.t -&gt; real
   val <a href="#val-isoweekends">isoWeekends</a> : t
   val <a href="#val-target2">target2</a> : t
@@ -645,17 +645,12 @@ val generateSchedule : schedule_spec -> CivilDate.t list
 ### <a name="val-yearfractionrational"></a>`yearFractionRational`
 
 ```sml
-val yearFractionRational : day_count -> CivilDate.t * CivilDate.t -> {num : IntInf.int, den : IntInf.int}
+val yearFractionRational : day_count -> CivilDate.t * CivilDate.t -> Rational.t
 ```
 
-`yearFractionRational dc (d1, d2)` computes the exact reduced rational day-count fraction from `d1` to `d2`.
+`yearFractionRational dc (d1, d2)` computes the exact reduced [`Rational.t`](../../rational/sig/RATIONAL.md#type-t) day-count fraction from `d1` to `d2`.
 
-**Example** `yearFractionRational Act360 (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1}) = {num = IntInf.fromInt 1, den = IntInf.fromInt 4}`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-yearfractionrational.num"></a>`num` | `IntInf.int` |  |
-| <a name="fld-yearfractionrational.den"></a>`den` | `IntInf.int` |  |
+**Example** `yearFractionRational Act360 (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1}) = yearFractionRational Thirty360Us (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1})`
 
 ### <a name="val-yearfraction"></a>`yearFraction`
 

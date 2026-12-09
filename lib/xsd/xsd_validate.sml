@@ -8,69 +8,17 @@ struct
 
   (* ---- Balanced AVL map keyed by Xdm.compareOrder ---- *)
 
-  datatype 'v nmap =
-      NE
-    | NN of int * Xdm.node * 'v * 'v nmap * 'v nmap
+  structure NodeMap = OrdMapFn (struct
+    type ord_key = Xdm.node
+    val compare = Xdm.compareOrder
+  end)
 
-  val nEmpty : 'v nmap = NE
+  type 'v nmap = 'v NodeMap.map
 
-  fun nHeight NE = 0
-    | nHeight (NN (h, _, _, _, _)) = h
-
-  fun nMk (k, v, l, r) =
-    let
-      val hl = nHeight l
-      val hr = nHeight r
-    in
-      NN ((if hl > hr then hl else hr) + 1, k, v, l, r)
-    end
-
-  fun nRotL (NN (_, k, v, l, NN (_, rk, rv, rl, rr))) =
-        nMk (rk, rv, nMk (k, v, l, rl), rr)
-    | nRotL t = t
-
-  fun nRotR (NN (_, k, v, NN (_, lk, lv, ll, lr), r)) =
-        nMk (lk, lv, ll, nMk (k, v, lr, r))
-    | nRotR t = t
-
-  fun nBalance (k, v, l, r) =
-    let val bf = nHeight l - nHeight r
-    in
-      if bf > 1 then
-        case l of
-          NN (_, _, _, ll, lr) =>
-            if nHeight ll >= nHeight lr then nRotR (nMk (k, v, l, r))
-            else nRotR (nMk (k, v, nRotL l, r))
-        | NE => nMk (k, v, l, r)
-      else if bf < ~1 then
-        case r of
-          NN (_, _, _, rl, rr) =>
-            if nHeight rr >= nHeight rl then nRotL (nMk (k, v, l, r))
-            else nRotL (nMk (k, v, l, nRotR r))
-        | NE => nMk (k, v, l, r)
-      else nMk (k, v, l, r)
-    end
-
-  fun nInsert (m : 'v nmap, k : Xdm.node, v : 'v) : 'v nmap =
-    case m of
-      NE => NN (1, k, v, NE, NE)
-    | NN (h, mk, mv, l, r) =>
-        (case Xdm.compareOrder (k, mk) of
-           LESS => nBalance (mk, mv, nInsert (l, k, v), r)
-         | GREATER => nBalance (mk, mv, l, nInsert (r, k, v))
-         | EQUAL => NN (h, k, v, l, r))
-
-  fun nFind (m : 'v nmap, k : Xdm.node) : 'v option =
-    case m of
-      NE => NONE
-    | NN (_, mk, mv, l, r) =>
-        (case Xdm.compareOrder (k, mk) of
-           LESS => nFind (l, k)
-         | GREATER => nFind (r, k)
-         | EQUAL => SOME mv)
-
-  fun nIsEmpty NE = true
-    | nIsEmpty _ = false
+  val nEmpty : 'v nmap = NodeMap.empty
+  fun nInsert (m : 'v nmap, k : Xdm.node, v : 'v) : 'v nmap = NodeMap.insert (m, k, v)
+  fun nFind (m : 'v nmap, k : Xdm.node) : 'v option = NodeMap.find (m, k)
+  fun nIsEmpty (m : 'v nmap) : bool = NodeMap.isEmpty m
 
   (* ---- Helpers ---- *)
 

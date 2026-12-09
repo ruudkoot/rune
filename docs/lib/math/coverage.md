@@ -8,12 +8,13 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`COMPLEX`](sig/COMPLEX.md) | 35 | 35 | 100% | 31 | 31 |
 | [`DIST`](sig/DIST.md) | 9 | 9 | 100% | 7 | 7 |
-| [`LIN_ALG`](sig/LIN_ALG.md) | 17 | 17 | 100% | 14 | 14 |
+| [`LIN_ALG`](sig/LIN_ALG.md) | 21 | 21 | 100% | 18 | 18 |
 | [`ODE`](sig/ODE.md) | 6 | 6 | 100% | 1 | 1 |
+| [`OPTIMIZE`](sig/OPTIMIZE.md) | 6 | 6 | 100% | 3 | 3 |
 | [`SPECIAL`](sig/SPECIAL.md) | 15 | 15 | 100% | 15 | 15 |
 | [`SPLINE`](sig/SPLINE.md) | 9 | 9 | 100% | 6 | 6 |
 | [`STATS`](sig/STATS.md) | 26 | 26 | 100% | 16 | 16 |
-| **all** | 117 | 117 | 100% | 90 | 90 |
+| **all** | 127 | 127 | 100% | 97 | 97 |
 
 ## Members a signature describes
 
@@ -22,12 +23,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-7 structures have a page, with 117 members, of which 117 (100%) are described by a signature.
+8 structures have a page, with 127 members, of which 127 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 25 of them, in [`COMPLEX`](sig/COMPLEX.md) (5), [`DIST`](sig/DIST.md) (3), [`LIN_ALG`](sig/LIN_ALG.md) (4), [`ODE`](sig/ODE.md) (1), [`SPECIAL`](sig/SPECIAL.md) (8), [`SPLINE`](sig/SPLINE.md) (1), [`STATS`](sig/STATS.md) (3).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 27 of them, in [`COMPLEX`](sig/COMPLEX.md) (5), [`DIST`](sig/DIST.md) (3), [`LIN_ALG`](sig/LIN_ALG.md) (5), [`ODE`](sig/ODE.md) (1), [`OPTIMIZE`](sig/OPTIMIZE.md) (1), [`SPECIAL`](sig/SPECIAL.md) (8), [`SPLINE`](sig/SPLINE.md) (1), [`STATS`](sig/STATS.md) (3).
 
 ---
 

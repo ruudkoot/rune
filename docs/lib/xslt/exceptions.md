@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `XsltError`: [`compilePackage`](sig/XSLT.md#val-compilepackage) of XSLT, [`compileStylesheet`](sig/XSLT.md#val-compilestylesheet) of XSLT, [`transform`](sig/XSLT.md#val-transform) of XSLT, [`transformStream`](sig/XSLT.md#val-transformstream) of XSLT
+- `XsltError`: [`compilePackage`](sig/XSLT.md#val-compilepackage) of XSLT, [`compileStylesheet`](sig/XSLT.md#val-compilestylesheet) of XSLT, [`transform`](sig/XSLT.md#val-transform) of XSLT, [`transformStream`](sig/XSLT.md#val-transformstream) of XSLT, [`compilePattern`](sig/XSLT.md#val-compilepattern) of XSLT, [`matchPattern`](sig/XSLT.md#val-matchpattern) of XSLT, [`selectMatchingNodes`](sig/XSLT.md#val-selectmatchingnodes) of XSLT
 
 ---
 

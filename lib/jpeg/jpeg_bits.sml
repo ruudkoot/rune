@@ -27,10 +27,10 @@ struct
     if x < lo then lo else if x > hi then hi else x
 
   fun u8 (v : Word8Vector.vector, off : int) : int =
-    Word8.toInt (Word8Vector.sub (v, off))
+    Binary.getU8 (v, off)
 
   fun u16 (v : Word8Vector.vector, off : int) : int =
-    u8 (v, off) * 256 + u8 (v, off + 1)
+    Binary.getU16BE (v, off)
 
   fun sliceBytes (v : Word8Vector.vector, off : int, len : int) : Word8Vector.vector =
     Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME len))
@@ -55,88 +55,24 @@ struct
   fun shiftLeftSigned (x : int, s : int) : int =
     if s <= 0 then x else x * pow2 s
 
-  (* ---- Growable byte buffer ---- *)
+  (* ---- Growable byte buffer (via lib/binary ByteBuf) ---- *)
 
-  type buf = {
-    arr : Word8Array.array ref,
-    len : int ref
-  }
+  type buf = ByteBuf.t
 
   fun bufNew (cap : int) : buf =
-    let val c = if cap < 64 then 64 else cap
-    in {arr = ref (Word8Array.array (c, 0w0)), len = ref 0} end
+    ByteBuf.new (if cap < 64 then 64 else cap)
 
-  fun bufLen (b : buf) : int = !(#len b)
+  fun bufLen (b : buf) : int = ByteBuf.length b
 
-  fun bufEnsure (b : buf, extra : int) : unit =
-    let
-      val a = !(#arr b)
-      val n = !(#len b)
-      val need = n + extra
-      val cap = Word8Array.length a
-    in
-      if need <= cap then ()
-      else
-        let
-          fun nextCap c = if c >= need then c else nextCap (c * 2)
-          val newCap = nextCap (cap * 2)
-          val na = Word8Array.array (newCap, 0w0)
-          val () = Word8ArraySlice.copy {
-            src = Word8ArraySlice.slice (a, 0, SOME n),
-            dst = na,
-            di = 0
-          }
-        in
-          #arr b := na
-        end
-    end
+  fun bufEnsure (b : buf, extra : int) : unit = ByteBuf.reserve (b, extra)
 
-  fun bufPush8 (b : buf, x : int) : unit =
-    let
-      val () = bufEnsure (b, 1)
-      val n = !(#len b)
-    in
-      Word8Array.update (!(#arr b), n, Word8.fromInt (x mod 256));
-      #len b := n + 1
-    end
+  fun bufPush8 (b : buf, x : int) : unit = ByteBuf.pushIntByte (b, x)
 
-  fun bufPush16 (b : buf, x : int) : unit =
-    let
-      val () = bufEnsure (b, 2)
-      val n = !(#len b)
-      val a = !(#arr b)
-    in
-      Word8Array.update (a, n, Word8.fromInt ((x div 256) mod 256));
-      Word8Array.update (a, n + 1, Word8.fromInt (x mod 256));
-      #len b := n + 2
-    end
+  fun bufPush16 (b : buf, x : int) : unit = ByteBuf.pushU16BE (b, x)
 
-  fun bufPushBytes (b : buf, v : Word8Vector.vector) : unit =
-    let
-      val vlen = Word8Vector.length v
-      val () = bufEnsure (b, vlen)
-      val n = !(#len b)
-    in
-      Word8Array.copyVec {src = v, dst = !(#arr b), di = n};
-      #len b := n + vlen
-    end
+  fun bufPushBytes (b : buf, v : Word8Vector.vector) : unit = ByteBuf.pushBytes (b, v)
 
-  fun bufPushString (b : buf, s : string) : unit =
-    let
-      val slen = String.size s
-      val () = bufEnsure (b, slen)
-      val n = !(#len b)
-      val a = !(#arr b)
-      fun loop i =
-        if i >= slen then ()
-        else (
-          Word8Array.update (a, n + i, Word8.fromInt (Char.ord (String.sub (s, i))));
-          loop (i + 1)
-        )
-    in
-      loop 0;
-      #len b := n + slen
-    end
+  fun bufPushString (b : buf, s : string) : unit = ByteBuf.pushString (b, s)
 
   fun bufMarker (b : buf, marker : int, payload : Word8Vector.vector) : unit =
     let
@@ -145,15 +81,14 @@ struct
       if plen > 65533 then
         fail (ELimitExceeded, NONE, "JPEG marker segment exceeds 65535-byte limit")
       else (
-        bufPush8 (b, 0xFF);
-        bufPush8 (b, marker);
-        bufPush16 (b, plen + 2);
-        bufPushBytes (b, payload)
+        ByteBuf.pushIntByte (b, 0xFF);
+        ByteBuf.pushIntByte (b, marker);
+        ByteBuf.pushU16BE (b, plen + 2);
+        ByteBuf.pushBytes (b, payload)
       )
     end
 
-  fun bufToVector (b : buf) : Word8Vector.vector =
-    Word8ArraySlice.vector (Word8ArraySlice.slice (!(#arr b), 0, SOME (!(#len b))))
+  fun bufToVector (b : buf) : Word8Vector.vector = ByteBuf.toVector b
 
   (* ---- ITU-T T.81 MSB-first byte-stuffed entropy bit reader ---- *)
 

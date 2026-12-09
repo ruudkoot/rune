@@ -9,8 +9,8 @@ documented when a comment describes it, alone or together with the entry before 
 | [`XDM`](sig/XDM.md) | 88 | 88 | 100% | 77 | 77 |
 | [`XDM_ATOMIC`](sig/XDM_ATOMIC.md) | 25 | 25 | 100% | 18 | 18 |
 | [`XDM_DECIMAL`](sig/XDM_DECIMAL.md) | 26 | 26 | 100% | 21 | 21 |
-| [`XDM_SERIALIZE`](sig/XDM_SERIALIZE.md) | 25 | 25 | 100% | 21 | 21 |
-| **all** | 164 | 164 | 100% | 137 | 137 |
+| [`XDM_SERIALIZE`](sig/XDM_SERIALIZE.md) | 28 | 28 | 100% | 24 | 24 |
+| **all** | 167 | 167 | 100% | 140 | 140 |
 
 ## Members a signature describes
 
@@ -19,12 +19,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-4 structures have a page, with 164 members, of which 164 (100%) are described by a signature.
+4 structures have a page, with 167 members, of which 167 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 39 of them, in [`XDM`](sig/XDM.md) (6), [`XDM_ATOMIC`](sig/XDM_ATOMIC.md) (9), [`XDM_DECIMAL`](sig/XDM_DECIMAL.md) (21), [`XDM_SERIALIZE`](sig/XDM_SERIALIZE.md) (3).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 42 of them, in [`XDM`](sig/XDM.md) (6), [`XDM_ATOMIC`](sig/XDM_ATOMIC.md) (9), [`XDM_DECIMAL`](sig/XDM_DECIMAL.md) (21), [`XDM_SERIALIZE`](sig/XDM_SERIALIZE.md) (6).
 
 ---
 

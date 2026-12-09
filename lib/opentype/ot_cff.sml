@@ -339,19 +339,13 @@ struct
     | FdFmt0 v => if gid >= 0 andalso gid < Vector.length v then Vector.sub (v, gid) else 0
     | FdRanges ranges =>
         let
-          fun bsearch (lo, hi) =
-            if lo > hi then 0
-            else
-              let
-                val mid = lo + (hi - lo) div 2
-                val (s, e, fd) = Vector.sub (ranges, mid)
-              in
-                if gid < s then bsearch (lo, mid - 1)
-                else if gid >= e then bsearch (mid + 1, hi)
-                else fd
-              end
+          val n = Vector.length ranges
+          val i = BinarySearch.partitionPoint (fn m => #2 (Vector.sub (ranges, m)) <= gid) (0, n)
         in
-          bsearch (0, Vector.length ranges - 1)
+          if i < n then
+            let val (s, e, fd) = Vector.sub (ranges, i)
+            in if gid >= s andalso gid < e then fd else 0 end
+          else 0
         end
 
   fun parseCharset (cff : Word8Vector.vector, off : int, nGlyphs : int) : int vector =

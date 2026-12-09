@@ -1,15 +1,17 @@
 # Index: E
 
-[Overview](../README.md) &middot; [a](a.md) [c](c.md) [d](d.md) **e** [g](g.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [c](c.md) [d](d.md) **e** [g](g.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `ebv` (val): [XPATH_EVAL](../sig/XPATH_EVAL.md#val-ebv)
 - `ElementKind` (con): [XPATH_EVAL](../sig/XPATH_EVAL.md#con-elementkind)
 - `errorQName` (val): [XPATH](../sig/XPATH.md#val-errorqname)
 - `eval` (val): [XPATH](../sig/XPATH.md#val-eval)
+- `evalArith` (val): [XPATH_EVAL](../sig/XPATH_EVAL.md#val-evalarith)
 - `evalBool` (val): [XPATH](../sig/XPATH.md#val-evalbool)
 - `evalString` (val): [XPATH](../sig/XPATH.md#val-evalstring)
 - `evaluate` (val): [XPATH](../sig/XPATH.md#val-evaluate)
 - `evaluateAxis` (val): [XPATH_EVAL](../sig/XPATH_EVAL.md#val-evaluateaxis)
+- `evalUnary` (val): [XPATH_EVAL](../sig/XPATH_EVAL.md#val-evalunary)
 
 ---
 

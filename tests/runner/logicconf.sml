@@ -1061,12 +1061,12 @@ struct
       go (nc, [], Random.fromSeed seed)
     end
 
-  fun cnfToBddNode (mgr : Sat.bdd_mgr, cnf : Sat.cnf) : Sat.bdd_node =
+  fun cnfToBddNode (mgr : Bdd.manager, cnf : Sat.cnf) : Bdd.node =
     let
-      fun litN l = if l > 0 then Sat.bddVar (mgr, l) else Sat.bddNot (mgr, Sat.bddVar (mgr, ~l))
-      fun clN cl = Vector.foldl (fn (l, acc) => Sat.bddApply (mgr, Sat.BddOr, acc, litN l)) (Sat.bddFalse mgr) cl
+      fun litN l = if l > 0 then Bdd.var (mgr, l) else Bdd.neg (mgr, Bdd.var (mgr, ~l))
+      fun clN cl = Vector.foldl (fn (l, acc) => Bdd.disj (mgr, acc, litN l)) (Bdd.zero mgr) cl
     in
-      Vector.foldl (fn (cl, acc) => Sat.bddApply (mgr, Sat.BddAnd, acc, clN cl)) (Sat.bddTrue mgr) (#clauses cnf)
+      Vector.foldl (fn (cl, acc) => Bdd.conj (mgr, acc, clN cl)) (Bdd.one mgr) (#clauses cnf)
     end
 
   fun cnfToSmt2 (cnf : Sat.cnf) : string =
@@ -1143,9 +1143,9 @@ struct
                  val (bddOk, bddCntOpt) =
                    if #numVars rtCnf <= 12 then
                      let
-                       val mgr = Sat.newBddMgr {maxNodes = 16384}
+                       val mgr = Bdd.createWithLimit {maxNodes = 16384}
                        val node = cnfToBddNode (mgr, rtCnf)
-                       val cnt = Sat.bddSatCount (mgr, node, #numVars rtCnf)
+                       val cnt = Bdd.satCount (mgr, List.tabulate (#numVars rtCnf, fn i => i + 1), node)
                        val bSat = IntInf.> (cnt, IntInf.fromInt 0)
                      in
                        (bSat = cdclSat, SOME cnt)
@@ -1223,7 +1223,7 @@ struct
                 runShellCapture (dir, "sat_sympy", "/usr/bin/python3 " ^ shQuote pyPath)
               val sympyOk = rcPy = 0 andalso trim outPy = "OK_SYMPY"
 
-              (* 4. SWI-Prolog library(clpb) sat/1 + sat_count/2 == Sat.bddSatCount on <= 9-var instances *)
+              (* 4. SWI-Prolog library(clpb) sat/1 + sat_count/2 == Bdd.satCount on <= 9-var instances *)
               val clpbInsts = List.filter (fn (_, cnf, sm, _, _, _) => sm andalso #numVars cnf <= 9) evaluated
               fun cnfToClpbExpr (cnf : Sat.cnf) : string =
                 let

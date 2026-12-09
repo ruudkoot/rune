@@ -1,6 +1,6 @@
 # Index: M
 
-[Overview](../README.md) &middot; [c](c.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) **m** [n](n.md) [o](o.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
+[Overview](../README.md) &middot; [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) **m** [n](n.md) [o](o.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
 
 - `manager` (type): [BDD](../sig/BDD.md#type-manager)
 

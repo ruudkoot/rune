@@ -273,10 +273,8 @@ struct
         (vc * 65535 + (maxIn div 2)) div maxIn
       end
 
-  fun putU16LE (arr : Word8Array.array, off : int, v : int) : unit = (
-    Word8Array.update (arr, off, Word8.fromInt (v mod 256));
-    Word8Array.update (arr, off + 1, Word8.fromInt ((v div 256) mod 256))
-  )
+  fun putU16LE (arr : Word8Array.array, off : int, v : int) : unit =
+    Binary.setU16LE (arr, off, v)
 
   (* Assemble full-resolution planes into a validated Image.t. *)
   fun assembleImage (width : int, height : int, precision : int,

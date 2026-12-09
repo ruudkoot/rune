@@ -66,79 +66,20 @@ struct
 
   (* ---- Sorting & Deduplication Helpers ---- *)
 
-  fun mergeSort cmp xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs', []) = xs'
-        | merge (x :: xr, y :: yr) =
-            if cmp (x, y) <> GREATER then x :: merge (xr, y :: yr)
-            else y :: merge (x :: xr, yr)
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort lst =
-            let
-              val (l, r) = split (lst, [], [])
-            in
-              merge (sort l, sort r)
-            end
-    in
-      sort xs
-    end
+  fun mergeSort cmp xs = ListSort.sort cmp xs
 
-  fun dedupSortedInts [] = []
-    | dedupSortedInts [x] = [x]
-    | dedupSortedInts (x :: y :: rest) =
-        if x = y then dedupSortedInts (y :: rest)
-        else x :: dedupSortedInts (y :: rest)
-
-  fun sortDedupInts xs = dedupSortedInts (mergeSort Int.compare xs)
+  fun sortDedupInts xs = ListSort.sortUnique Int.compare xs
 
   fun intVecMember (vec : int vector, target : int) : bool =
-    let
-      fun go (lo, hi) =
-        if lo > hi then false
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val v = Vector.sub (vec, mid)
-          in
-            if target = v then true
-            else if target < v then go (lo, mid - 1)
-            else go (mid + 1, hi)
-          end
-    in
-      go (0, Vector.length vec - 1)
-    end
+    Option.isSome (BinarySearch.find Int.compare (vec, target))
 
-  fun mergeSortedDedupInts ([], ys) = ys
-    | mergeSortedDedupInts (xs, []) = xs
-    | mergeSortedDedupInts (x :: xr, y :: yr) =
-        if x < y then x :: mergeSortedDedupInts (xr, y :: yr)
-        else if y < x then y :: mergeSortedDedupInts (x :: xr, yr)
-        else x :: mergeSortedDedupInts (xr, yr)
+  fun mergeSortedDedupInts (xs, ys) = ListSort.mergeUnique Int.compare (xs, ys)
 
   (* ---- ASCII Parsing & Formatting Helpers ---- *)
 
-  fun isSpace c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
+  val trim = Ascii.trim
 
-  fun trim (s : string) : string =
-    let
-      val n = String.size s
-      fun findStart i = if i < n andalso isSpace (String.sub (s, i)) then findStart (i + 1) else i
-      fun findEnd i = if i >= 0 andalso isSpace (String.sub (s, i)) then findEnd (i - 1) else i
-      val st = findStart 0
-      val en = findEnd (n - 1)
-    in
-      if st > en then "" else String.substring (s, st, en - st + 1)
-    end
-
-  fun toUpperAscii (s : string) : string =
-    String.map (fn c =>
-      if c >= #"a" andalso c <= #"z" then Char.chr (Char.ord c - 32)
-      else c) s
+  val toUpperAscii = Ascii.toUpper
 
   fun splitOn (sep : char) (s : string) : string list =
     let

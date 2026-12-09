@@ -81,4 +81,29 @@ sig
 
      Example: `toString (iriToUri (parse (Rfc3987, "http://example.org/caf\195\169"))) = "http://example.org/caf%C3%A9"` *)
   val iriToUri : t -> t
+
+  (* `isUnreserved c` is `true` for RFC 3986 unreserved characters (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`).
+
+     Example: `isUnreserved #"~" andalso not (isUnreserved #"/")` *)
+  val isUnreserved : char -> bool
+
+  (* `percentEncode keep s` percent-encodes every byte of `s` where `keep c` is `false` using uppercase `%HH`.
+
+     Example: `percentEncode isUnreserved "a b" = "a%20b"` *)
+  val percentEncode : (char -> bool) -> string -> string
+
+  (* `percentDecode s` decodes `%HH` escapes in `s`, returning `NONE` on malformed escapes.
+
+     Example: `percentDecode "caf%c3%a9" = SOME "caf\195\169" andalso percentDecode "%2" = NONE` *)
+  val percentDecode : string -> string option
+
+  (* `encodeForUri s` implements F&O 3.1 `fn:encode-for-uri` (keeps RFC 3986 unreserved characters only).
+
+     Example: `encodeForUri "100% organic" = "100%25%20organic"` *)
+  val encodeForUri : string -> string
+
+  (* `escapeHtmlUri s` implements F&O 3.1 `fn:escape-html-uri` (keeps printable ASCII `0x20..0x7E`).
+
+     Example: `escapeHtmlUri "a b\195\169" = "a b%C3%A9"` *)
+  val escapeHtmlUri : string -> string
 end

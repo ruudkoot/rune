@@ -194,7 +194,7 @@ struct
       val () =
         if not (XmlName.isName target) then
           raise serError "SER-PI" ("invalid PI target '" ^ target ^ "'")
-        else if String.map Char.toLower target = "xml" then
+        else if Ascii.eqIgnoreCase (target, "xml") then
           raise serError "SER-PI" "PI target 'xml' is reserved"
         else ()
       val () = validateTextChars (ver, data)
@@ -1262,7 +1262,7 @@ struct
         if not (XmlName.isName target) then
           raiseErr (st, XmlPos.WellFormedness, "WFC-PI-TARGET",
             "invalid PI target '" ^ target ^ "'", spStart, spEnd)
-        else if String.map Char.toLower target = "xml" then
+        else if Ascii.eqIgnoreCase (target, "xml") then
           raiseErr (st, XmlPos.WellFormedness, "WFC-PI-TARGET",
             "PI target 'xml' is reserved (XMLDecl allowed only at start of document)", spStart, spEnd)
         else if XmlConfig.namespacesOf cfg andalso not (XmlName.isNCName target) then

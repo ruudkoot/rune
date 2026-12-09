@@ -32,12 +32,8 @@ struct
     let
       val n = Vector.length ds
       val keysRev = ref ([] : string list)
-      val buckets = ref ([] : (string * 'row list ref) list)
+      val buckets = ref (StringMap.empty : 'row list ref StringMap.map)
       val countR = ref 0
-
-      fun findBucket (_, []) = NONE
-        | findBucket (k, (bk, br) :: rest) =
-            if bk = k then SOME br else findBucket (k, rest)
 
       fun addRow i =
         if i >= n then ()
@@ -46,13 +42,13 @@ struct
             val row = Vector.sub (ds, i)
             val k = keyFn row
           in
-            case findBucket (k, !buckets) of
+            case StringMap.find (!buckets, k) of
               SOME br => br := row :: !br
             | NONE =>
                 if !countR < maxGroups then (
                   countR := !countR + 1;
                   keysRev := k :: !keysRev;
-                  buckets := (k, ref [row]) :: !buckets
+                  buckets := StringMap.insert (!buckets, k, ref [row])
                 ) else ();
             addRow (i + 1)
           end
@@ -60,7 +56,7 @@ struct
       val () = addRow 0
     in
       List.map (fn k =>
-        case findBucket (k, !buckets) of
+        case StringMap.find (!buckets, k) of
           SOME br => (k, Vector.fromList (List.rev (!br)))
         | NONE => (k, Vector.fromList [])) (List.rev (!keysRev))
     end
@@ -72,26 +68,15 @@ struct
     | SOME gFn =>
         List.map (fn (k, sub) => (SOME k, sub)) (groupRows (64, gFn, ds))
 
+  fun cmpPairX ((x1 : real, _), (x2 : real, _)) : order =
+    if x1 < x2 then LESS
+    else if x1 > x2 then GREATER
+    else if Real.isNan x1 then (if Real.isNan x2 then EQUAL else GREATER)
+    else if Real.isNan x2 then LESS
+    else EQUAL
+
   fun sortPairsByX (pts : (real * real) vector) : (real * real) vector =
-    let
-      val arr = Array.tabulate (Vector.length pts, fn i => Vector.sub (pts, i))
-      val n = Array.length arr
-      fun ins i =
-        if i >= n then ()
-        else
-          let
-            val cur = Array.sub (arr, i)
-            val cx = #1 cur
-            fun shift j =
-              if j > 0 andalso #1 (Array.sub (arr, j - 1)) > cx then (
-                Array.update (arr, j, Array.sub (arr, j - 1));
-                shift (j - 1)
-              ) else Array.update (arr, j, cur)
-          in shift i; ins (i + 1) end
-    in
-      ins 1;
-      Array.vector arr
-    end
+    VectorSort.sort cmpPairX pts
 
   fun applyOptLabel (NONE, lay) = lay
     | applyOptLabel (SOME s, lay) = Plot.withLabel s lay

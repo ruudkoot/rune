@@ -13,22 +13,6 @@ struct
   val maxPoints3d : int = 16384
   val nan : real = 0.0 / 0.0
 
-  (* Deterministic SplitMix64 PRNG for non-aliasing jittered initial seeds. *)
-  fun splitMix64 (state : Word64.word) : Word64.word * real =
-    let
-      val s = Word64.+ (state, 0wx9e3779b97f4a7c15)
-      val z1 = Word64.* (Word64.xorb (s, Word64.>> (s, 0w30)), 0wxbf58476d1ce4e5b9)
-      val z2 = Word64.* (Word64.xorb (z1, Word64.>> (z1, 0w27)), 0wx94d049bb133111eb)
-      val z3 = Word64.xorb (z2, Word64.>> (z2, 0w31))
-      (* Top 53 bits mapped to [0, 1) *)
-      val hi53 = Word64.>> (z3, 0w11)
-      val hi26 = Word64.toInt (Word64.>> (hi53, 0w27))
-      val lo27 = Word64.toInt (Word64.andb (hi53, 0wx7ffffff))
-      val u = (Real.fromInt hi26 * 134217728.0 + Real.fromInt lo27) / 9007199254740992.0
-    in
-      (s, u)
-    end
-
   fun safeEval1 (f : real -> real) (x : real) : real =
     if not (Real.isFinite x) then nan
     else
@@ -55,72 +39,7 @@ struct
         else NONE
       end
 
-  fun sortReals (xs : real list) : real vector =
-    let
-      val arr = Array.fromList xs
-      val n = Array.length arr
-      fun swap (i, j) =
-        let val tmp = Array.sub (arr, i)
-        in Array.update (arr, i, Array.sub (arr, j)); Array.update (arr, j, tmp) end
-      fun qsort (lo, hi) =
-        if hi - lo <= 16 then
-          let
-            fun ins i =
-              if i > hi then ()
-              else
-                let
-                  val v = Array.sub (arr, i)
-                  fun shift j =
-                    if j > lo andalso Array.sub (arr, j - 1) > v then (
-                      Array.update (arr, j, Array.sub (arr, j - 1));
-                      shift (j - 1)
-                    ) else Array.update (arr, j, v)
-                in shift i; ins (i + 1) end
-          in ins (lo + 1) end
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val () = if Array.sub (arr, mid) < Array.sub (arr, lo) then swap (lo, mid) else ()
-            val () = if Array.sub (arr, hi) < Array.sub (arr, lo) then swap (lo, hi) else ()
-            val () = if Array.sub (arr, hi) < Array.sub (arr, mid) then swap (mid, hi) else ()
-            val piv = Array.sub (arr, mid)
-            val () = swap (mid, hi - 1)
-            fun part (i, j) =
-              let
-                fun incI k = if Array.sub (arr, k) < piv then incI (k + 1) else k
-                fun decJ k = if Array.sub (arr, k) > piv then decJ (k - 1) else k
-                val i' = incI (i + 1)
-                val j' = decJ (j - 1)
-              in
-                if i' < j' then (swap (i', j'); part (i', j'))
-                else i'
-              end
-            val p = part (lo, hi - 1)
-            val () = swap (p, hi - 1)
-          in
-            qsort (lo, p - 1);
-            qsort (p + 1, hi)
-          end
-    in
-      if n > 1 then qsort (0, n - 1) else ();
-      Array.vector arr
-    end
-
-  fun quantileSorted (v : real vector, p : real) : real =
-    let
-      val n = Vector.length v
-    in
-      if n = 0 then 0.0
-      else if n = 1 then Vector.sub (v, 0)
-      else
-        let
-          val h = p * Real.fromInt (n - 1)
-          val i = Int.max (0, Int.min (n - 2, Real.floor h))
-          val f = h - Real.fromInt i
-        in
-          Vector.sub (v, i) * (1.0 - f) + Vector.sub (v, i + 1) * f
-        end
-    end
+  val rangeProbs : real vector = Vector.fromList [0.0, 0.05, 0.25, 0.75, 0.95, 1.0]
 
   (* Robust auto Y-range estimation that resists pole explosions like tan(x), 1/x. *)
   fun estimateFunYRange (xScale : PlotScale.continuous, xMin : real, xMax : real,
@@ -137,7 +56,7 @@ struct
             if i > n then acc
             else
               let
-                val (st', u) = splitMix64 st
+                val (u, st') = Random.real st
                 val frac =
                   if i = 0 then 0.0
                   else if i = n then 1.0
@@ -149,20 +68,21 @@ struct
                 if Real.isFinite y then collect (i + 1, st', y :: acc)
                 else collect (i + 1, st', acc)
               end
-          val ys = collect (0, 0wx517cc1b727220a95, [])
+          val ys = collect (0, Random.fromSeed 0wx517cc1b727220a95, [])
         in
           case ys of
             [] => NONE
           | _ =>
               let
-                val sv = sortReals ys
-                val len = Vector.length sv
-                val loAll = Vector.sub (sv, 0)
-                val hiAll = Vector.sub (sv, len - 1)
-                val q05 = quantileSorted (sv, 0.05)
-                val q25 = quantileSorted (sv, 0.25)
-                val q75 = quantileSorted (sv, 0.75)
-                val q95 = quantileSorted (sv, 0.95)
+                val yv = Vector.fromList ys
+                val len = Vector.length yv
+                val qs = Stats.quantiles Stats.R7 (yv, rangeProbs)
+                val loAll = Vector.sub (qs, 0)
+                val q05 = Vector.sub (qs, 1)
+                val q25 = Vector.sub (qs, 2)
+                val q75 = Vector.sub (qs, 3)
+                val q95 = Vector.sub (qs, 4)
+                val hiAll = Vector.sub (qs, 5)
                 val iqr = Real.max (q75 - q25, q95 - q05)
                 val robustSpan = Real.max (1.0e~9, iqr)
                 val fullSpan = hiAll - loAll
@@ -270,7 +190,7 @@ struct
             if i > nInit then List.rev acc
             else
               let
-                val (st', r) = splitMix64 st
+                val (r, st') = Random.real st
                 val frac =
                   if i = 0 then 0.0
                   else if i = nInit then 1.0
@@ -280,7 +200,7 @@ struct
                 buildSeeds (i + 1, st', ux :: acc)
               end
 
-          val seedUs = buildSeeds (0, 0wx243f6a8885a308d3, [])
+          val seedUs = buildSeeds (0, Random.fromSeed 0wx243f6a8885a308d3, [])
           val seedPts = List.map (fn ux => (budget := !budget + 1; (ux, evalAtU ux))) seedUs
 
           (* Quick linear short-circuit check: if all seed points are finite and collinear,
@@ -557,7 +477,7 @@ struct
           if i > nInit then List.rev acc
           else
             let
-              val (st', r) = splitMix64 st
+              val (r, st') = Random.real st
               val frac =
                 if i = 0 then 0.0
                 else if i = nInit then 1.0
@@ -567,7 +487,7 @@ struct
               buildSeeds (i + 1, st', t :: acc)
             end
 
-        val seeds = List.map (fn t => (budget := !budget + 1; (t, evalT t))) (buildSeeds (0, 0wx13198a2e03707344, []))
+        val seeds = List.map (fn t => (budget := !budget + 1; (t, evalT t))) (buildSeeds (0, Random.fromSeed 0wx13198a2e03707344, []))
 
         fun refine (depth : int, ta : real, pa : sample_pt, tb : real, pb : sample_pt)
                    : (real * sample_pt) list =

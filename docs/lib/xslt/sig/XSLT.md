@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 22 of 22 entries documented |
+| Documentation | 26 of 26 entries documented |
 | Tests | not listed |
 | Source | [lib/xslt/xslt\_sig.sml](../../../../lib/xslt/xslt_sig.sml) |
 
@@ -37,7 +37,8 @@ sandbox-gated `<xsl:evaluate>`.
 [Compilation configuration](#compilation-configuration) &middot;
 [Compilation](#compilation) &middot;
 [Runtime configuration](#runtime-configuration) &middot;
-[Transformation](#transformation)
+[Transformation](#transformation) &middot;
+[Standalone XSLT 3.0 pattern matching](#standalone-xslt-30-pattern-matching)
 
 ## Interface
 
@@ -48,6 +49,7 @@ sig
   type <a href="#type-run_config">run_config</a>
   type <a href="#type-compiled_package">compiled_package</a>
   type <a href="#type-compiled_stylesheet">compiled_stylesheet</a>
+  type <a href="#type-compiled_pattern">compiled_pattern</a>
   type <a href="#type-output_result">output_result</a> = {
     <a href="#fld-output_result.principal">principal</a> : Xdm.seq,
     <a href="#fld-output_result.principalformat">principalFormat</a> : XdmSerialize.params,
@@ -74,6 +76,9 @@ sig
   val <a href="#val-withlimits">withLimits</a> : XPath.limits -&gt; run_config -&gt; run_config
   val <a href="#val-transform">transform</a> : run_config -&gt; compiled_stylesheet -&gt; Xdm.node option -&gt; output_result
   val <a href="#val-transformstream">transformStream</a> : run_config -&gt; compiled_stylesheet -&gt; XmlStream.reader * XmlStream.writer -&gt; unit
+  val <a href="#val-compilepattern">compilePattern</a> : (string -&gt; string option) * string -&gt; compiled_pattern
+  val <a href="#val-matchpattern">matchPattern</a> : XPath.dynamic_context * compiled_pattern * Xdm.item -&gt; bool
+  val <a href="#val-selectmatchingnodes">selectMatchingNodes</a> : XPath.dynamic_context * compiled_pattern * Xdm.node -&gt; Xdm.node list
 end
 </pre>
 
@@ -108,6 +113,14 @@ type compiled_stylesheet
 ```
 
 A compiled, linked XSLT 3.0 stylesheet ready for transformation.
+
+### <a name="type-compiled_pattern"></a>`compiled_pattern`
+
+```sml
+type compiled_pattern
+```
+
+A compiled standalone XSLT 3.0 match pattern (section 5.5).
 
 ### <a name="type-output_result"></a>`output_result`
 
@@ -296,6 +309,49 @@ val transformStream : run_config -> compiled_stylesheet -> XmlStream.reader * Xm
 `transformStream cfg ss (reader, writer)` transforms XML events from `reader` into `writer` using `ss` under `cfg`.
 
 **Raises** [`XsltError`](#exn-xslterror) on transformation errors (XML well-formedness errors propagate from the underlying stream).
+
+## Standalone XSLT 3.0 pattern matching
+
+### <a name="val-compilepattern"></a>`compilePattern`
+
+```sml
+val compilePattern : (string -> string option) * string -> compiled_pattern
+```
+
+`compilePattern (resolveNs, src)` parses and compiles an XSLT 3.0 match pattern `src`.
+
+Supports unions, `intersect`/`except`, predicates, parenthesized groups,
+root patterns, and `id()`/`key()`, resolving prefixes via `resolveNs`.
+
+**Raises** [`XsltError`](#exn-xslterror) (`XTSE0340`) on invalid pattern syntax or undeclared namespace prefixes.
+
+**Example** `let val p = compilePattern (fn _ => NONE, "item[@ok='1']") val doc = Xdm.fromDocument (Xml.parse "<r><item ok='1'/><item ok='0'/></r>") in length (selectMatchingNodes (XPath.defaultDynamic, p, doc)) = 1 end`
+
+### <a name="val-matchpattern"></a>`matchPattern`
+
+```sml
+val matchPattern : XPath.dynamic_context * compiled_pattern * Xdm.item -> bool
+```
+
+`matchPattern (dc, pat, item)` reports whether XDM `item` matches compiled
+pattern `pat` under dynamic context `dc`.
+
+**Raises** [`XsltError`](#exn-xslterror) or [`XPath.XPathError`](../../xpath/sig/XPATH.md#exn-xpatherror) if evaluating a pattern predicate fails.
+
+**Example** `let val p = compilePattern (fn _ => NONE, "/") val doc = Xdm.fromDocument (Xml.parse "<a/>") in matchPattern (XPath.defaultDynamic, p, Xdm.Node doc) end`
+
+### <a name="val-selectmatchingnodes"></a>`selectMatchingNodes`
+
+```sml
+val selectMatchingNodes : XPath.dynamic_context * compiled_pattern * Xdm.node -> Xdm.node list
+```
+
+`selectMatchingNodes (dc, pat, root)` returns every node matching `pat` in `root`'s subtree.
+
+Includes attributes and returns matches in forward document order without
+duplicates.
+
+**Raises** [`XsltError`](#exn-xslterror) or [`XPath.XPathError`](../../xpath/sig/XPATH.md#exn-xpatherror) if evaluating a pattern predicate fails.
 
 ---
 

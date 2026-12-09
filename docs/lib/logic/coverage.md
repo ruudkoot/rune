@@ -15,14 +15,14 @@ documented when a comment describes it, alone or together with the entry before 
 | [`MODAL`](sig/MODAL.md) | 17 | 17 | 100% | 9 | 9 |
 | [`PROOF_EXPORT`](sig/PROOF_EXPORT.md) | 9 | 9 | 100% | 9 | 9 |
 | [`REWRITE`](sig/REWRITE.md) | 17 | 17 | 100% | 9 | 9 |
-| [`SAT`](sig/SAT.md) | 40 | 40 | 100% | 25 | 25 |
+| [`SAT`](sig/SAT.md) | 24 | 24 | 100% | 12 | 12 |
 | [`SIGNATURE`](sig/SIGNATURE.md) | 37 | 37 | 100% | 25 | 25 |
 | [`TERM`](sig/TERM.md) | 36 | 36 | 100% | 28 | 28 |
 | [`TERM_ORDER`](sig/TERM_ORDER.md) | 11 | 11 | 100% | 6 | 6 |
 | [`THEORIES`](sig/THEORIES.md) | 26 | 26 | 100% | 2 | 2 |
 | [`UNIFY`](sig/UNIFY.md) | 19 | 19 | 100% | 14 | 14 |
 | [`UNIVERSAL_ALGEBRA`](sig/UNIVERSAL_ALGEBRA.md) | 20 | 20 | 100% | 13 | 13 |
-| **all** | 381 | 381 | 100% | 236 | 236 |
+| **all** | 365 | 365 | 100% | 223 | 223 |
 
 ## Members a signature describes
 
@@ -31,7 +31,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-18 structures have a page, with 431 members, of which 431 (100%) are described by a signature.
+18 structures have a page, with 415 members, of which 415 (100%) are described by a signature.
 
 ## Examples that are run
 

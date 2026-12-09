@@ -40,7 +40,7 @@ struct
   fun isXmlSpaceByte b =
     b = #" " orelse b = #"\t" orelse b = #"\r" orelse b = #"\n"
 
-  fun isDigit c = c >= #"0" andalso c <= #"9"
+  val isDigit = Ascii.isDigit
 
   fun isNCNameStart cp =
     cp <> 0x3A andalso XmlName.isNameStartChar cp

@@ -17,85 +17,6 @@ struct
   val maxTermDepth : int = 512
   val maxTermNodes : int = 200000
 
-  (* ---- Internal Persistent AVL Map ---- *)
-
-  datatype ('k, 'v) avl =
-      Empty
-    | Node of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
-
-  fun avlHeight Empty = 0
-    | avlHeight (Node (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      Node (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  Node (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  Node (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      Empty => NONE
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      Empty => Node (1, Empty, key, value, Empty)
-    | Node (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => Node (h, l, key, value, r))
-
-  fun avlFoldr (f : 'k * 'v * 'a -> 'a) (acc : 'a) (tree : ('k, 'v) avl) : 'a =
-    case tree of
-      Empty => acc
-    | Node (_, l, k, v, r) =>
-        let
-          val accR = avlFoldr f acc r
-          val accM = f (k, v, accR)
-        in
-          avlFoldr f accM l
-        end
-
-  type subst = (var, t) avl
-
   (* ---- Constructors, Ordering & Structural Equality ---- *)
 
   fun mkVar (name : string, sort : Signature.sort_id) : var =
@@ -111,6 +32,11 @@ struct
            EQUAL => Signature.compareSort (#sort a, #sort b)
          | ord => ord)
     | ord => ord
+
+  structure VarMap = OrdMapFn (struct type ord_key = var val compare = compareVar end)
+  structure VarSet = OrdSetFn (struct type ord_key = var val compare = compareVar end)
+
+  type subst = t VarMap.map
 
   fun equalVar (a : var, b : var) : bool =
     #index a = #index b andalso #sort a = #sort b andalso #name a = #name b
@@ -236,12 +162,11 @@ struct
       fun loop ([], seen) = seen
         | loop ([] :: stack, seen) = loop (stack, seen)
         | loop ((Var v :: xs) :: stack, seen) =
-            loop (xs :: stack, avlInsert compareVar (seen, v, ()))
+            loop (xs :: stack, VarSet.add (seen, v))
         | loop ((App (_, args) :: xs) :: stack, seen) =
             loop (args :: xs :: stack, seen)
-      val seen = loop ([[tm]], Empty)
     in
-      avlFoldr (fn (v, (), acc) => v :: acc) [] seen
+      VarSet.toList (loop ([[tm]], VarSet.empty))
     end
 
   fun isGround (tm : t) : bool =
@@ -350,35 +275,35 @@ struct
 
   (* ---- Substitutions ---- *)
 
-  val emptySubst : subst = Empty
+  val emptySubst : subst = VarMap.empty
 
   fun singletonSubst (v : var, tm : t) : subst =
-    avlInsert compareVar (Empty, v, tm)
+    VarMap.singleton (v, tm)
 
   fun lookupSubst (sub : subst, v : var) : t option =
-    avlLookup compareVar (sub, v)
+    VarMap.find (sub, v)
 
   fun extendSubst (sub : subst, v : var, tm : t) : subst =
-    avlInsert compareVar (sub, v, tm)
+    VarMap.insert (sub, v, tm)
 
   fun substFromList (bindings : (var * t) list) : subst =
     List.foldl
       (fn ((v, tm), acc) =>
-         case avlLookup compareVar (acc, v) of
-           NONE => avlInsert compareVar (acc, v, tm)
+         case VarMap.find (acc, v) of
+           NONE => VarMap.insert (acc, v, tm)
          | SOME existing =>
              if equal (existing, tm) then acc
              else
                raise Signature.LogicError
                  ("Term.substFromList: conflicting bindings for variable \"" ^ #name v ^ "\""))
-      Empty
+      VarMap.empty
       bindings
 
   fun substToList (sub : subst) : (var * t) list =
-    avlFoldr (fn (v, tm, acc) => (v, tm) :: acc) [] sub
+    VarMap.listItemsi sub
 
   fun substDomain (sub : subst) : var list =
-    avlFoldr (fn (v, _, acc) => v :: acc) [] sub
+    VarMap.listKeys sub
 
   fun checkBoundsOnly (tm : t) : unit =
     let
@@ -432,96 +357,94 @@ struct
     end
 
   fun applySubst (sub : subst, tm : t) : t =
-    case sub of
-      Empty => (checkBoundsOnly tm; tm)
-    | _ =>
-        let
-          val nodes : int ref = ref 0
-          val rhsCache : (var, int * int) avl ref = ref Empty
-          fun go (curDepth : int, node : t) : t =
-            let
-              val () =
-                if curDepth > maxTermDepth then
-                  raise Signature.LogicError "Term.applySubst: maximum term depth exceeded"
-                else ()
-            in
-              case node of
-                Var v =>
-                  (case avlLookup compareVar (sub, v) of
-                     NONE =>
-                       let
-                         val n = !nodes + 1
-                       in
-                         if n > maxTermNodes then
-                           raise Signature.LogicError
-                             "Term.applySubst: maximum term node count exceeded"
-                         else
-                           (nodes := n; node)
-                       end
-                   | SOME rhs =>
-                       (case avlLookup compareVar (!rhsCache, v) of
-                          SOME (rhsNodes, rhsDepth) =>
-                            let
-                              val n = !nodes + rhsNodes
-                            in
-                              if n > maxTermNodes then
-                                raise Signature.LogicError
-                                  "Term.applySubst: maximum term node count exceeded"
-                              else if curDepth + rhsDepth > maxTermDepth then
-                                raise Signature.LogicError
-                                  "Term.applySubst: maximum term depth exceeded"
-                              else
-                                (nodes := n; rhs)
-                            end
-                        | NONE =>
-                            let
-                              val remNodes = maxTermNodes - !nodes
-                              val remDepth = maxTermDepth - curDepth
-                              val (rhsNodes, rhsDepth) = measureBounded (remNodes, remDepth, rhs)
-                            in
-                              rhsCache := avlInsert compareVar (!rhsCache, v, (rhsNodes, rhsDepth));
-                              nodes := !nodes + rhsNodes;
-                              rhs
-                            end))
-              | App (sym, args) =>
-                  let
-                    val n = !nodes + 1
-                    val () =
-                      if n > maxTermNodes then
-                        raise Signature.LogicError
-                          "Term.applySubst: maximum term node count exceeded"
-                      else
-                        nodes := n
-                    val args' = List.map (fn a => go (curDepth + 1, a)) args
-                  in
-                    App (sym, args')
-                  end
-            end
-        in
-          go (0, tm)
-        end
+    if VarMap.isEmpty sub then
+      (checkBoundsOnly tm; tm)
+    else
+      let
+        val nodes : int ref = ref 0
+        val rhsCache : (int * int) VarMap.map ref = ref VarMap.empty
+        fun go (curDepth : int, node : t) : t =
+          let
+            val () =
+              if curDepth > maxTermDepth then
+                raise Signature.LogicError "Term.applySubst: maximum term depth exceeded"
+              else ()
+          in
+            case node of
+              Var v =>
+                (case VarMap.find (sub, v) of
+                   NONE =>
+                     let
+                       val n = !nodes + 1
+                     in
+                       if n > maxTermNodes then
+                         raise Signature.LogicError
+                           "Term.applySubst: maximum term node count exceeded"
+                       else
+                         (nodes := n; node)
+                     end
+                 | SOME rhs =>
+                     (case VarMap.find (!rhsCache, v) of
+                        SOME (rhsNodes, rhsDepth) =>
+                          let
+                            val n = !nodes + rhsNodes
+                          in
+                            if n > maxTermNodes then
+                              raise Signature.LogicError
+                                "Term.applySubst: maximum term node count exceeded"
+                            else if curDepth + rhsDepth > maxTermDepth then
+                              raise Signature.LogicError
+                                "Term.applySubst: maximum term depth exceeded"
+                            else
+                              (nodes := n; rhs)
+                          end
+                      | NONE =>
+                          let
+                            val remNodes = maxTermNodes - !nodes
+                            val remDepth = maxTermDepth - curDepth
+                            val (rhsNodes, rhsDepth) = measureBounded (remNodes, remDepth, rhs)
+                          in
+                            rhsCache := VarMap.insert (!rhsCache, v, (rhsNodes, rhsDepth));
+                            nodes := !nodes + rhsNodes;
+                            rhs
+                          end))
+            | App (sym, args) =>
+                let
+                  val n = !nodes + 1
+                  val () =
+                    if n > maxTermNodes then
+                      raise Signature.LogicError
+                        "Term.applySubst: maximum term node count exceeded"
+                    else
+                      nodes := n
+                  val args' = List.map (fn a => go (curDepth + 1, a)) args
+                in
+                  App (sym, args')
+                end
+          end
+      in
+        go (0, tm)
+      end
 
   fun composeSubst (s2 : subst, s1 : subst) : subst =
     let
       val afterS1 =
-        avlFoldr
+        VarMap.foldri
           (fn (v, tm, acc) =>
              let
                val tm' = applySubst (s2, tm)
              in
                if equal (tm', Var v) then acc
-               else avlInsert compareVar (acc, v, tm')
+               else VarMap.insert (acc, v, tm')
              end)
-          Empty
+          VarMap.empty
           s1
     in
-      avlFoldr
+      VarMap.foldri
         (fn (v, tm, acc) =>
-           case avlLookup compareVar (s1, v) of
-             SOME _ => acc
-           | NONE =>
-               if equal (tm, Var v) then acc
-               else avlInsert compareVar (acc, v, tm))
+           if VarMap.member (s1, v) then acc
+           else if equal (tm, Var v) then acc
+           else VarMap.insert (acc, v, tm))
         afterS1
         s2
     end
@@ -529,10 +452,10 @@ struct
   fun restrictSubst (sub : subst, vs : var list) : subst =
     List.foldl
       (fn (v, acc) =>
-         case avlLookup compareVar (sub, v) of
+         case VarMap.find (sub, v) of
            NONE => acc
-         | SOME tm => avlInsert compareVar (acc, v, tm))
-      Empty
+         | SOME tm => VarMap.insert (acc, v, tm))
+      VarMap.empty
       vs
 
   fun renameApart (avoidVars : var list, tm : t) : t * subst =
@@ -540,7 +463,7 @@ struct
       val tmVars = vars tm
     in
       case tmVars of
-        [] => (tm, Empty)
+        [] => (tm, VarMap.empty)
       | _ =>
           let
             val maxAvoid =
@@ -553,9 +476,9 @@ struct
                    let
                      val fresh : var = {name = #name v, index = nextIdx, sort = #sort v}
                    in
-                     (avlInsert compareVar (subAcc, v, Var fresh), nextIdx + 1)
+                     (VarMap.insert (subAcc, v, Var fresh), nextIdx + 1)
                    end)
-                (Empty, maxAll + 1)
+                (VarMap.empty, maxAll + 1)
                 tmVars
           in
             (applySubst (renSub, tm), renSub)
@@ -564,21 +487,16 @@ struct
 
   fun isRenaming (sub : subst) : bool =
     let
-      fun go (Empty, seen) = SOME seen
-        | go (Node (_, l, v, tm, r), seen) =
-            (case go (l, seen) of
-               NONE => NONE
-             | SOME seen1 =>
-                 (case tm of
-                    Var w =>
-                      if #sort v <> #sort w then NONE
-                      else
-                        (case avlLookup compareVar (seen1, w) of
-                           SOME () => NONE
-                         | NONE => go (r, avlInsert compareVar (seen1, w, ())))
-                  | App _ => NONE))
+      fun go ([], _) = true
+        | go ((v, tm) :: rest, seen) =
+            (case tm of
+               Var w =>
+                 #sort v = #sort w
+                 andalso not (VarSet.member (seen, w))
+                 andalso go (rest, VarSet.add (seen, w))
+             | App _ => false)
     in
-      Option.isSome (go (sub, Empty))
+      go (VarMap.listItemsi sub, VarSet.empty)
     end
 
   fun variant (a : t, b : t) : bool =
@@ -593,10 +511,10 @@ struct
       and go (Var v1, Var v2, (fwd, bwd)) =
             if #sort v1 <> #sort v2 then NONE
             else
-              (case (avlLookup compareVar (fwd, v1), avlLookup compareVar (bwd, v2)) of
+              (case (VarMap.find (fwd, v1), VarMap.find (bwd, v2)) of
                  (NONE, NONE) =>
-                   SOME (avlInsert compareVar (fwd, v1, v2),
-                         avlInsert compareVar (bwd, v2, v1))
+                   SOME (VarMap.insert (fwd, v1, v2),
+                         VarMap.insert (bwd, v2, v1))
                | (SOME u2, SOME u1) =>
                    if equalVar (u2, v2) andalso equalVar (u1, v1) then SOME (fwd, bwd)
                    else NONE
@@ -606,6 +524,6 @@ struct
             else NONE
         | go _ = NONE
     in
-      Option.isSome (go (a, b, (Empty, Empty)))
+      Option.isSome (go (a, b, (VarMap.empty, VarMap.empty)))
     end
 end

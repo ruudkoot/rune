@@ -291,40 +291,33 @@ struct
           if cp > 0xFFFF then NONE
           else
             let
-              (* Binary search for first segment with endCode >= cp *)
-              fun bsearch (lo, hi) =
-                if lo > hi then NONE
-                else
-                  let
-                    val mid = lo + (hi - lo) div 2
-                    val s = Vector.sub (segs, mid)
-                  in
-                    if cp > #endCode s then bsearch (mid + 1, hi)
-                    else if cp < #startCode s then bsearch (lo, mid - 1)
-                    else
-                      let val g = fmt4LookupSeg (bytes, subEnd, s, cp)
-                      in if g = 0 then NONE else SOME g end
-                  end
+              val n = Vector.length segs
+              val i = BinarySearch.partitionPoint (fn m => #endCode (Vector.sub (segs, m)) < cp) (0, n)
             in
-              bsearch (0, Vector.length segs - 1)
+              if i < n then
+                let val s = Vector.sub (segs, i)
+                in
+                  if cp >= #startCode s then
+                    let val g = fmt4LookupSeg (bytes, subEnd, s, cp)
+                    in if g = 0 then NONE else SOME g end
+                  else NONE
+                end
+              else NONE
             end
       | Fmt12 groups =>
           let
-            fun bsearch (lo, hi) =
-              if lo > hi then NONE
-              else
-                let
-                  val mid = lo + (hi - lo) div 2
-                  val grp = Vector.sub (groups, mid)
-                in
-                  if cp > #endChar grp then bsearch (mid + 1, hi)
-                  else if cp < #startChar grp then bsearch (lo, mid - 1)
-                  else
-                    let val g = #startGlyph grp + (cp - #startChar grp)
-                    in if g = 0 then NONE else SOME g end
-                end
+            val n = Vector.length groups
+            val i = BinarySearch.partitionPoint (fn m => #endChar (Vector.sub (groups, m)) < cp) (0, n)
           in
-            bsearch (0, Vector.length groups - 1)
+            if i < n then
+              let val grp = Vector.sub (groups, i)
+              in
+                if cp >= #startChar grp then
+                  let val g = #startGlyph grp + (cp - #startChar grp)
+                  in if g = 0 then NONE else SOME g end
+                else NONE
+              end
+            else NONE
           end
 
   fun lookup (cm : parsed_cmap, cp : int) : int option =

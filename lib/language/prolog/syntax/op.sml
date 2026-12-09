@@ -46,87 +46,13 @@ struct
   fun isEmptySlot ({prefix, nonPrefix} : slot) =
     not (Option.isSome prefix) andalso not (Option.isSome nonPrefix)
 
-  (* Deterministic immutable AVL map from string to slot. *)
-  datatype tree =
-      Leaf
-    | Node of int * string * slot * tree * tree
+  type table = slot StringMap.map
 
-  type table = tree
-
-  val empty : table = Leaf
-
-  fun height Leaf = 0
-    | height (Node (h, _, _, _, _)) = h
-
-  fun node (k, v, l, r) =
-    Node (1 + Int.max (height l, height r), k, v, l, r)
-
-  fun balanceFactor Leaf = 0
-    | balanceFactor (Node (_, _, _, l, r)) = height l - height r
-
-  fun rotRight (Node (_, k, v, Node (_, lk, lv, ll, lr), r)) =
-        node (lk, lv, ll, node (k, v, lr, r))
-    | rotRight t = t
-
-  fun rotLeft (Node (_, k, v, l, Node (_, rk, rv, rl, rr))) =
-        node (rk, rv, node (k, v, l, rl), rr)
-    | rotLeft t = t
-
-  fun rebalance (k, v, l, r) =
-    let
-      val t = node (k, v, l, r)
-      val bf = balanceFactor t
-    in
-      if bf > 1 then
-        if balanceFactor l < 0 then
-          rotRight (node (k, v, rotLeft l, r))
-        else
-          rotRight t
-      else if bf < ~1 then
-        if balanceFactor r > 0 then
-          rotLeft (node (k, v, l, rotRight r))
-        else
-          rotLeft t
-      else
-        t
-    end
-
-  fun find (Leaf, _) = NONE
-    | find (Node (_, k, v, l, r), key) =
-        case String.compare (key, k) of
-          LESS => find (l, key)
-        | GREATER => find (r, key)
-        | EQUAL => SOME v
-
-  fun insert (Leaf, key, v) = Node (1, key, v, Leaf, Leaf)
-    | insert (Node (_, k, old, l, r), key, v) =
-        case String.compare (key, k) of
-          LESS => rebalance (k, old, insert (l, key, v), r)
-        | GREATER => rebalance (k, old, l, insert (r, key, v))
-        | EQUAL => node (k, v, l, r)
-
-  fun removeMin (Node (_, k, v, Leaf, r)) = (k, v, r)
-    | removeMin (Node (_, k, v, l, r)) =
-        let val (mk, mv, l') = removeMin l
-        in (mk, mv, rebalance (k, v, l', r)) end
-    | removeMin Leaf = raise Fail "PlOp.removeMin: impossible"
-
-  fun delete (Leaf, _) = Leaf
-    | delete (Node (_, k, v, l, r), key) =
-        case String.compare (key, k) of
-          LESS => rebalance (k, v, delete (l, key), r)
-        | GREATER => rebalance (k, v, l, delete (r, key))
-        | EQUAL =>
-            (case (l, r) of
-               (Leaf, _) => r
-             | (_, Leaf) => l
-             | _ =>
-                 let val (mk, mv, r') = removeMin r
-                 in rebalance (mk, mv, l, r') end)
+  val empty : table = StringMap.empty
 
   fun updateSlot (tbl, name, newSlot) =
-    if isEmptySlot newSlot then delete (tbl, name)
-    else insert (tbl, name, newSlot)
+    if isEmptySlot newSlot then StringMap.remove (tbl, name)
+    else StringMap.insert (tbl, name, newSlot)
 
   fun defineCore (checkProtected, tbl, prio, fix, name) =
     let
@@ -147,7 +73,7 @@ struct
           raise OpError {kind = "permission_error",
                          message = "operator '|' must be infix with priority >= 1001"}
         else ()
-      val cur = case find (tbl, name) of SOME s => s | NONE => emptySlot
+      val cur = case StringMap.find (tbl, name) of SOME s => s | NONE => emptySlot
       val cls = classOf fix
       val nextSlot =
         if prio = 0 then
@@ -199,25 +125,19 @@ struct
     List.foldl (fn ((p, f, n), t) => defineUnchecked (t, p, f, n)) empty specs
 
   fun all tbl =
-    let
-      fun go (Leaf, acc) = acc
-        | go (Node (_, name, {prefix, nonPrefix}, l, r), acc) =
-            let
-              val acc1 = go (r, acc)
-              val acc2 =
-                case nonPrefix of
-                  SOME (p, f) => {priority = p, fixity = f, name = name} :: acc1
-                | NONE => acc1
-              val acc3 =
-                case prefix of
-                  SOME (p, f) => {priority = p, fixity = f, name = name} :: acc2
-                | NONE => acc2
-            in
-              go (l, acc3)
-            end
-    in
-      go (tbl, [])
-    end
+    StringMap.foldri
+      (fn (name, {prefix, nonPrefix}, acc) =>
+         let
+           val acc1 =
+             case nonPrefix of
+               SOME (p, f) => {priority = p, fixity = f, name = name} :: acc
+             | NONE => acc
+         in
+           case prefix of
+             SOME (p, f) => {priority = p, fixity = f, name = name} :: acc1
+           | NONE => acc1
+         end)
+      [] tbl
 
   fun merge (base, extra) =
     List.foldl
@@ -226,12 +146,12 @@ struct
       (all extra)
 
   fun lookupPrefix (tbl, name) =
-    case find (tbl, name) of
+    case StringMap.find (tbl, name) of
       SOME {prefix, ...} => prefix
     | NONE => NONE
 
   fun lookupInfixOrPostfix (tbl, name) =
-    case find (tbl, name) of
+    case StringMap.find (tbl, name) of
       SOME {nonPrefix, ...} => nonPrefix
     | NONE => NONE
 
@@ -246,7 +166,7 @@ struct
     | NONE => NONE
 
   fun isOperator (tbl, name) =
-    Option.isSome (find (tbl, name))
+    StringMap.member (tbl, name)
 
   fun matching (tbl, prioOpt, fixOpt, nameOpt) =
     let

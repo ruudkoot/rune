@@ -1,6 +1,6 @@
 # Index: N
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) **n** [s](s.md) [u](u.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) **n** [r](r.md) [s](s.md) [u](u.md) [w](w.md)
 
 - `name` (val): [ENCODING](../sig/ENCODING.md#val-name)
 

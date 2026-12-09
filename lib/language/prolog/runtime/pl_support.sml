@@ -31,31 +31,9 @@ struct
   val catcherStack : catcher_frame list ref = ref []
   val nextCatcherId : int ref = ref 1
 
-  val slices : PlTerm.forward_trail option array ref = ref (Array.array (32, NONE))
-  val nextSliceId : int ref = ref 1
+  val slices : PlTerm.forward_trail DynArray.t = DynArray.new (32, Vector.fromList [])
 
-  val solverSnaps : solver_snapshot option array ref = ref (Array.array (32, NONE))
-  val solverSnapCount : int ref = ref 0
-
-  fun growOptArray (arrRef : 'a option array ref, needed : int) : unit =
-    let
-      val old = !arrRef
-      val n = Array.length old
-    in
-      if needed < n then ()
-      else
-        let
-          fun nextCap c = if needed < c then c else nextCap (c * 2)
-          val sz = nextCap (if n < 32 then 32 else n)
-          val next = Array.array (sz, NONE)
-          fun cp i =
-            if i >= n then ()
-            else (Array.update (next, i, Array.sub (old, i)); cp (i + 1))
-        in
-          cp 0;
-          arrRef := next
-        end
-    end
+  val solverSnaps : solver_snapshot option DynArray.t = DynArray.new (32, NONE)
 
   fun resetStacks () : unit =
     (lastResult := PlTerm.Atom PlTerm.atomNil;
@@ -63,10 +41,8 @@ struct
      nextPromptId := 1;
      catcherStack := [];
      nextCatcherId := 1;
-     slices := Array.array (32, NONE);
-     nextSliceId := 1;
-     solverSnaps := Array.array (32, NONE);
-     solverSnapCount := 0)
+     DynArray.clear slices;
+     DynArray.clear solverSnaps)
 
   fun rt_init () : unit =
     (globalEnv := PlBuiltins.createEnv ();
@@ -204,29 +180,23 @@ struct
         solver = PlSolvers.checkpointAll (#solvers env),
         dictMark = PlBuiltins.dictTrailMark env
       }
-      val id = !solverSnapCount
-      val () = solverSnapCount := id + 1
-      val () = growOptArray (solverSnaps, id)
+      val id = DynArray.length solverSnaps
     in
-      Array.update (!solverSnaps, id, SOME snap);
+      DynArray.push (solverSnaps, SOME snap);
       id
     end
 
   fun rt_solver_restore (id : int) : unit =
-    let
-      val arr = !solverSnaps
-    in
-      if id < 0 orelse id >= !solverSnapCount then ()
-      else
-        case Array.sub (arr, id) of
-          SOME snap =>
-            let val env = !globalEnv in
-              PlSolvers.restoreAll (#solvers env, #solver snap);
-              PlBuiltins.dictTrailUndo (env, #dictMark snap);
-              solverSnapCount := id
-            end
-        | NONE => ()
-    end
+    if id < 0 orelse id >= DynArray.length solverSnaps then ()
+    else
+      case DynArray.sub (solverSnaps, id) of
+        SOME snap =>
+          let val env = !globalEnv in
+            PlSolvers.restoreAll (#solvers env, #solver snap);
+            PlBuiltins.dictTrailUndo (env, #dictMark snap);
+            DynArray.truncate (solverSnaps, id)
+          end
+      | NONE => ()
 
   (* ---- Delimited control ---- *)
 
@@ -260,23 +230,17 @@ struct
     let
       val st = #term (!globalEnv)
       val sl = PlTerm.trailSlice st mark
-      val id = !nextSliceId
-      val () = nextSliceId := id + 1
-      val () = growOptArray (slices, id)
     in
-      Array.update (!slices, id, SOME sl);
-      id
+      DynArray.push (slices, sl);
+      DynArray.length slices
     end
 
   fun rt_trail_replay (handleId : int) : unit =
     let
-      val arr = !slices
+      val idx = handleId - 1
     in
-      if handleId < 0 orelse handleId >= Array.length arr then ()
-      else
-        case Array.sub (arr, handleId) of
-          SOME sl => PlTerm.trailReplay (#term (!globalEnv)) sl
-        | NONE => ()
+      if idx < 0 orelse idx >= DynArray.length slices then ()
+      else PlTerm.trailReplay (#term (!globalEnv)) (DynArray.sub (slices, idx))
     end
 
   (* ---- Exception catcher stack ---- *)

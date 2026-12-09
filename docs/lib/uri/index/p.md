@@ -1,8 +1,10 @@
 # Index: P
 
-[Overview](../README.md) &middot; [c](c.md) [h](h.md) [i](i.md) **p** [r](r.md) [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [c](c.md) [e](e.md) [h](h.md) [i](i.md) **p** [r](r.md) [s](s.md) [t](t.md)
 
 - `parse` (val): [URI](../sig/URI.md#val-parse)
+- `percentDecode` (val): [URI](../sig/URI.md#val-percentdecode)
+- `percentEncode` (val): [URI](../sig/URI.md#val-percentencode)
 
 ---
 

@@ -1,6 +1,6 @@
 # XInclude
 
-<!-- Area: Text and terminals -->
+<!-- Area: XML and Web -->
 
 W3C XML Inclusions (XInclude) Version 1.1 and W3C XPointer Framework over
 `lib/encoding`, `lib/uri` and `lib/xml`. Supports XML and text inclusion,

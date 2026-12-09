@@ -2,7 +2,7 @@
    XML 1.1 (Second Edition) streaming parser and writer, Namespaces 1.0/1.1,
    DTD processing with Brueggemann-Klein Glushkov validation, Infoset/XDM ADT,
    pure Huet zipper cursor, Pretty layout, Canonical XML and combinators. *)
-requires unicode encoding uri entities pretty end
+requires collections unicode encoding uri entities pretty end
 (* exports: what the library's clients use (tools/migrate; docs/build.md) *)
 exports (structure XmlPos, signature XML_POS,
          structure XmlName, signature XML_NAME,

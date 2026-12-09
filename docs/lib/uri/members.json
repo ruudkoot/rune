@@ -87,6 +87,41 @@
      "spec": "val iriToUri : t -> t",
      "doc": "`iriToUri u` converts an IRI reference to an RFC 3986 ASCII URI\nreference by percent-encoding every non-ASCII UTF-8 byte per RFC 3987\nsection 3.1.\n\n**Example** `toString (iriToUri (parse (Rfc3987, \"http://example.org/caf\\195\\169\"))) = \"http://example.org/caf%C3%A9\"`\n\n",
      "page": "sig/URI.md#val-iritouri"
+    },
+    {
+     "kind": "val",
+     "name": "isUnreserved",
+     "spec": "val isUnreserved : char -> bool",
+     "doc": "`isUnreserved c` is `true` for RFC 3986 unreserved characters (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`).\n\n**Example** `isUnreserved #\"~\" andalso not (isUnreserved #\"/\")`\n\n",
+     "page": "sig/URI.md#val-isunreserved"
+    },
+    {
+     "kind": "val",
+     "name": "percentEncode",
+     "spec": "val percentEncode : (char -> bool) -> string -> string",
+     "doc": "`percentEncode keep s` percent-encodes every byte of `s` where `keep c` is `false` using uppercase `%HH`.\n\n**Example** `percentEncode isUnreserved \"a b\" = \"a%20b\"`\n\n",
+     "page": "sig/URI.md#val-percentencode"
+    },
+    {
+     "kind": "val",
+     "name": "percentDecode",
+     "spec": "val percentDecode : string -> string option",
+     "doc": "`percentDecode s` decodes `%HH` escapes in `s`, returning `NONE` on malformed escapes.\n\n**Example** `percentDecode \"caf%c3%a9\" = SOME \"caf\\195\\169\" andalso percentDecode \"%2\" = NONE`\n\n",
+     "page": "sig/URI.md#val-percentdecode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeForUri",
+     "spec": "val encodeForUri : string -> string",
+     "doc": "`encodeForUri s` implements F&amp;O 3.1 `fn:encode-for-uri` (keeps RFC 3986 unreserved characters only).\n\n**Example** `encodeForUri \"100% organic\" = \"100%25%20organic\"`\n\n",
+     "page": "sig/URI.md#val-encodeforuri"
+    },
+    {
+     "kind": "val",
+     "name": "escapeHtmlUri",
+     "spec": "val escapeHtmlUri : string -> string",
+     "doc": "`escapeHtmlUri s` implements F&amp;O 3.1 `fn:escape-html-uri` (keeps printable ASCII `0x20..0x7E`).\n\n**Example** `escapeHtmlUri \"a b\\195\\169\" = \"a b%C3%A9\"`\n\n",
+     "page": "sig/URI.md#val-escapehtmluri"
     }
    ]
   }

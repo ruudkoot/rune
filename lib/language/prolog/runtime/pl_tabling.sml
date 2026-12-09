@@ -91,33 +91,13 @@ struct
   }
 
   type state = {
-    entries : entry_rec option array ref,
-    nextId : int ref,
-    buckets : (string * entry_id) list array ref
+    entries : entry_rec option DynArray.t,
+    index : entry_id StringTable.table
   }
 
-  val initBuckets = 127
-
-  fun hashStr (s : string) : word =
-    let
-      val n = String.size s
-      fun go (i, h) =
-        if i >= n then h
-        else
-          let val c = Word.fromInt (Char.ord (String.sub (s, i))) in
-            go (i + 1, Word.* (Word.xorb (h, c), 0w16777619))
-          end
-    in
-      go (0, 0w2166136261)
-    end
-
-  fun bucketIdx (s : string, len : int) : int =
-    Word.toInt (Word.mod (hashStr s, Word.fromInt len))
-
   fun create () : state =
-    {entries = ref (Array.array (32, NONE)),
-     nextId = ref 0,
-     buckets = ref (Array.array (initBuckets, []))}
+    {entries = DynArray.new (32, NONE),
+     index = StringTable.create 128}
 
   (* ---- Cycle-safe variant canonicalization ---- *)
 
@@ -240,10 +220,10 @@ struct
     Wam.piToString pi ^ "|" ^ argKey
 
   fun getEntryOpt (tbl : state, id : entry_id) : entry_rec option =
-    let val arr = !(#entries tbl) in
-      if id < 0 orelse id >= Array.length arr then NONE
+    let val arr = #entries tbl in
+      if id < 0 orelse id >= DynArray.length arr then NONE
       else
-        case Array.sub (arr, id) of
+        case DynArray.sub (arr, id) of
           SOME e => if !(#deleted e) then NONE else SOME e
         | NONE => NONE
     end
@@ -253,40 +233,10 @@ struct
       SOME e => e
     | NONE => raise Subscript
 
-  fun growEntries (tbl : state, needed : int) : unit =
-    let
-      val old = !(#entries tbl)
-      val n = Array.length old
-    in
-      if needed < n then ()
-      else
-        let
-          fun nextCap c = if needed < c then c else nextCap (c * 2)
-          val sz = nextCap (if n < 32 then 32 else n)
-          val next = Array.array (sz, NONE)
-          fun cp i =
-            if i >= n then ()
-            else (Array.update (next, i, Array.sub (old, i)); cp (i + 1))
-        in
-          cp 0;
-          #entries tbl := next
-        end
-    end
-
   fun lookupByFullKey (tbl : state, fk : string) : entry_rec option =
-    let
-      val bs = !(#buckets tbl)
-      val idx = bucketIdx (fk, Array.length bs)
-      fun find [] = NONE
-        | find ((k, id) :: rest) =
-            if k = fk then
-              (case getEntryOpt (tbl, id) of
-                 SOME e => SOME e
-               | NONE => find rest)
-            else find rest
-    in
-      find (Array.sub (bs, idx))
-    end
+    case StringTable.find (#index tbl, fk) of
+      SOME id => getEntryOpt (tbl, id)
+    | NONE => NONE
 
   fun lookup (tbl : state, plSt : PlTerm.state, pi : Wam.pi, args : PlTerm.term vector) : entry_id option =
     let
@@ -314,9 +264,7 @@ struct
         SOME e => (#id e, callVars, !(#status e))
       | NONE =>
           let
-            val id = !(#nextId tbl)
-            val () = #nextId tbl := id + 1
-            val () = growEntries (tbl, id)
+            val id = DynArray.length (#entries tbl)
             val entry : entry_rec = {
               id = id,
               pi = pi,
@@ -341,10 +289,8 @@ struct
               directlyInvalid = ref false,
               prevAnswerKeys = ref []
             }
-            val () = Array.update (!(#entries tbl), id, SOME entry)
-            val bs = !(#buckets tbl)
-            val bIdx = bucketIdx (fk, Array.length bs)
-            val () = Array.update (bs, bIdx, (fk, id) :: Array.sub (bs, bIdx))
+            val () = DynArray.push (#entries tbl, SOME entry)
+            val () = StringTable.insert (#index tbl, fk, id)
           in
             (id, callVars, Fresh)
           end
@@ -358,12 +304,12 @@ struct
 
   fun allEntries (tbl : state) : entry_id list =
     let
-      val arr = !(#entries tbl)
-      val n = !(#nextId tbl)
+      val arr = #entries tbl
+      val n = DynArray.length arr
       fun go (i, acc) =
         if i >= n then List.rev acc
         else
-          case Array.sub (arr, i) of
+          case DynArray.sub (arr, i) of
             SOME e => if !(#deleted e) then go (i + 1, acc) else go (i + 1, #id e :: acc)
           | NONE => go (i + 1, acc)
     in
@@ -915,25 +861,7 @@ struct
     if List.exists (fn q => Wam.piEq (p, q)) ps then ps else ps @ [p]
 
   fun sortInts (xs : int list) : int list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            if x <= y then x :: merge (xs, y :: ys)
-            else y :: merge (x :: xs, ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ls =
-            let
-              fun split ([], a, b) = (a, b)
-                | split (x :: r, a, b) = split (r, b, x :: a)
-              val (l, r) = split (ls, [], [])
-            in
-              merge (msort l, msort r)
-            end
-    in
-      msort xs
-    end
+    ListSort.sort Int.compare xs
 
   fun recordDepPi (tbl : state, entryId : entry_id, pi : Wam.pi) : unit =
     case getEntryOpt (tbl, entryId) of
@@ -1016,25 +944,7 @@ struct
     end
 
   fun sortStrings (xs : string list) : string list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            if String.compare (x, y) <> GREATER then x :: merge (xs, y :: ys)
-            else y :: merge (x :: xs, ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ls =
-            let
-              fun split ([], a, b) = (a, b)
-                | split (x :: r, a, b) = split (r, b, x :: a)
-              val (l, r) = split (ls, [], [])
-            in
-              merge (msort l, msort r)
-            end
-    in
-      msort xs
-    end
+    ListSort.sort String.compare xs
 
   fun snapshotLiveKeys (e : entry_rec) : string list =
     sortStrings (List.mapPartial (fn a =>
@@ -1103,9 +1013,8 @@ struct
   (* ---- Abolishing ---- *)
 
   fun abolishAll (tbl : state) : unit =
-    (#entries tbl := Array.array (32, NONE);
-     #nextId tbl := 0;
-     #buckets tbl := Array.array (initBuckets, []))
+    (DynArray.clear (#entries tbl);
+     StringTable.clear (#index tbl))
 
   fun abolishModule (tbl : state, modName : string) : unit =
     List.app (fn id =>

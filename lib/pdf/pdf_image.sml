@@ -14,11 +14,13 @@ struct
     let
       val n = Word8Vector.length v
     in
-      Word8Vector.tabulate (n, fn i =>
-        if i mod 2 = 0 then
-          if i + 1 < n then Word8Vector.sub (v, i + 1) else Word8Vector.sub (v, i)
-        else
-          Word8Vector.sub (v, i - 1))
+      if n mod 2 = 0 then Binary.swap16 v
+      else
+        Word8Vector.tabulate (n, fn i =>
+          if i mod 2 = 0 then
+            if i + 1 < n then Word8Vector.sub (v, i + 1) else Word8Vector.sub (v, i)
+          else
+            Word8Vector.sub (v, i - 1))
     end
 
   (* ---- ICC profile stream embedding ---- *)

@@ -68,11 +68,7 @@ struct
 
   (* ---- ASCII and code-point helpers ---- *)
 
-  fun asciiLowerChar c =
-    if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
-
-  fun asciiLower s =
-    CharVector.tabulate (String.size s, fn i => asciiLowerChar (String.sub (s, i)))
+  val asciiLower = Ascii.toLower
 
   fun isDigit cp = cp >= 0x30 andalso cp <= 0x39
   fun isUpper cp = cp >= 0x41 andalso cp <= 0x5A

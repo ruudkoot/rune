@@ -513,16 +513,19 @@ struct
             | itemName (SubVar v) = #id v
 
           (* Map sibling step names to their index *)
-          val stepIdxMap : (string * int) list =
-            List.tabulate (n, fn i => (itemName (Vector.sub (itemVec, i)), i))
+          val stepIdxMap : int StringMap.map =
+            let
+              fun build (i, acc) =
+                if i >= n then acc
+                else build (i + 1, StringMap.insertIfAbsent (acc, itemName (Vector.sub (itemVec, i)), i))
+            in
+              build (0, StringMap.empty)
+            end
 
           fun findSiblingIdx (nm : string) : int option =
-            case List.find (fn (k, _) => k = nm) stepIdxMap of
-              SOME (_, idx) => SOME idx
-            | NONE => NONE
+            StringMap.find (stepIdxMap, nm)
 
           val adj = Array.array (n, [] : int list)
-          val inDeg = Array.array (n, 0)
 
           fun addEdge (u : int, v : int) : unit =
             if u = v then
@@ -531,7 +534,7 @@ struct
               let val cur = Array.sub (adj, u)
               in
                 if List.exists (fn x => x = v) cur then ()
-                else (Array.update (adj, u, v :: cur); Array.update (inDeg, v, Array.sub (inDeg, v) + 1))
+                else Array.update (adj, u, v :: cur)
               end
 
           (* 1. Add pipe / depends edges u -> v (v depends on u) *)
@@ -572,40 +575,15 @@ struct
                    | _ => ();
                    outer (u + 1))
             in outer 0 end
-
-          (* Kahn's algorithm with min-index selection for deterministic textual ordering *)
-          val visited = Array.array (n, false)
-          val resultRev = ref ([] : sub_item list)
-
-          fun findNextReady i =
-            if i >= n then NONE
-            else if not (Array.sub (visited, i)) andalso Array.sub (inDeg, i) = 0 then SOME i
-            else findNextReady (i + 1)
-
-          fun kahn emitted =
-            if emitted = n then ()
-            else
-              case findNextReady 0 of
-                NONE =>
-                  let
-                    val stuck =
-                      List.mapPartial (fn i =>
-                        if not (Array.sub (visited, i)) then SOME (itemName (Vector.sub (itemVec, i)))
-                        else NONE
-                      ) (List.tabulate (n, fn i => i))
-                  in
-                    fail ("XS0001", "Cyclic dependency detected in pipeline involving: " ^
-                                    String.concatWith ", " stuck)
-                  end
-              | SOME u =>
-                  (Array.update (visited, u, true);
-                   resultRev := Vector.sub (itemVec, u) :: !resultRev;
-                   List.app (fn v => Array.update (inDeg, v, Array.sub (inDeg, v) - 1)) (Array.sub (adj, u));
-                   kahn (emitted + 1))
-
-          val () = kahn 0
         in
-          List.rev (!resultRev)
+          case Graph.topoSortInt (n, fn u => Array.sub (adj, u)) of
+            Graph.TopoOrder ord => List.map (fn i => Vector.sub (itemVec, i)) ord
+          | Graph.TopoCycle cyc =>
+              let val stuck = List.map (fn i => itemName (Vector.sub (itemVec, i))) cyc
+              in
+                fail ("XS0001", "Cyclic dependency detected in pipeline involving: " ^
+                                String.concatWith ", " stuck)
+              end
         end
     end
 

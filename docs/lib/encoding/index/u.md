@@ -1,6 +1,6 @@
 # Index: U
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [n](n.md) [s](s.md) **u** [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) **u** [w](w.md)
 
 - `Utf16` (con): [ENCODING](../sig/ENCODING.md#con-utf16)
 - `Utf16BE` (con): [ENCODING](../sig/ENCODING.md#con-utf16be)

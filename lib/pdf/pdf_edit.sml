@@ -19,7 +19,7 @@ struct
 
   fun copyObj (srcSt : PdfCos.store,
                dstStRef : PdfCos.store ref,
-               refMapRef : PdfCos.obj_ref PdfCmap.imap ref,
+               refMapRef : PdfCos.obj_ref IntMap.map ref,
                ob : PdfCos.obj) : PdfCos.obj =
     case ob of
       PdfCos.Null => PdfCos.Null
@@ -39,7 +39,7 @@ struct
           PdfCos.Stream {dict = d', rawData = rawData}
         end
     | PdfCos.Ref r =>
-        (case PdfCmap.imapFind (!refMapRef, #objNum r) of
+        (case IntMap.find (!refMapRef, #objNum r) of
            SOME dstR => PdfCos.Ref dstR
          | NONE =>
              (case PdfCos.lookup (srcSt, r) of
@@ -51,7 +51,7 @@ struct
                     let
                       val (st1, dstR) = PdfCos.alloc (!dstStRef, PdfCos.Null)
                       val () = dstStRef := st1
-                      val () = refMapRef := PdfCmap.imapInsert (!refMapRef, #objNum r, dstR)
+                      val () = refMapRef := IntMap.insert (!refMapRef, #objNum r, dstR)
                       val copiedTarget = copyObj (srcSt, dstStRef, refMapRef, target)
                       val () = dstStRef := PdfCos.update (!dstStRef, dstR, copiedTarget)
                     in
@@ -60,7 +60,7 @@ struct
 
   fun copyPageInto (srcSt : PdfCos.store,
                     dstStRef : PdfCos.store ref,
-                    refMapRef : PdfCos.obj_ref PdfCmap.imap ref,
+                    refMapRef : PdfCos.obj_ref IntMap.map ref,
                     dstPagesRef : PdfCos.obj_ref,
                     dstPageRef : PdfCos.obj_ref,
                     pg : PdfPage.page) : unit =
@@ -120,7 +120,7 @@ struct
           val srcSt = PdfDocInternal.finalize doc
           val pVec = Pdf.pages doc
           val n = Vector.length pVec
-          val refMapRef : PdfCos.obj_ref PdfCmap.imap ref = ref PdfCmap.E
+          val refMapRef : PdfCos.obj_ref IntMap.map ref = ref IntMap.empty
           (* Pre-allocate destination refs for all pages of this doc so internal links remap *)
           val dstRefs =
             Vector.tabulate (n, fn i =>
@@ -130,7 +130,7 @@ struct
                 val (s', dstR) = PdfCos.alloc (!dstStRef, PdfCos.Null)
               in
                 dstStRef := s';
-                refMapRef := PdfCmap.imapInsert (!refMapRef, #objNum srcR, dstR);
+                refMapRef := IntMap.insert (!refMapRef, #objNum srcR, dstR);
                 dstR
               end)
           fun copyLoop i =
@@ -188,7 +188,7 @@ struct
       val (dstSt1, catRef) = PdfCos.alloc (dstSt0, PdfCos.Null)
       val (dstSt2, pagesRef) = PdfCos.alloc (dstSt1, PdfCos.Null)
       val dstStRef = ref dstSt2
-      val refMapRef : PdfCos.obj_ref PdfCmap.imap ref = ref PdfCmap.E
+      val refMapRef : PdfCos.obj_ref IntMap.map ref = ref IntMap.empty
 
       (* Allocate a distinct page ref per output slot; first occurrence maps srcPageRef *)
       val slots =
@@ -198,10 +198,7 @@ struct
             val srcR = PdfPage.pageRef pg
             val (s', dstR) = PdfCos.alloc (!dstStRef, PdfCos.Null)
             val () = dstStRef := s'
-            val () =
-              case PdfCmap.imapFind (!refMapRef, #objNum srcR) of
-                SOME _ => ()
-              | NONE => refMapRef := PdfCmap.imapInsert (!refMapRef, #objNum srcR, dstR)
+            val () = refMapRef := IntMap.insertIfAbsent (!refMapRef, #objNum srcR, dstR)
           in
             (pg, dstR)
           end) indices
@@ -327,7 +324,7 @@ struct
       val srcSt = PdfDocInternal.finalize sourceDoc
       val dstSt0 = PdfDocInternal.finalize targetDoc
       val dstStRef = ref dstSt0
-      val refMapRef : PdfCos.obj_ref PdfCmap.imap ref = ref PdfCmap.E
+      val refMapRef : PdfCos.obj_ref IntMap.map ref = ref IntMap.empty
 
       val bbox =
         case PdfPage.cropBox pg of
@@ -443,7 +440,7 @@ struct
   fun gcUnreachable (doc : Pdf.document) : Pdf.document =
     let
       val st0 = PdfDocInternal.finalize doc
-      val markedRef : unit PdfCmap.imap ref = ref PdfCmap.E
+      val markedRef : IntSet.set ref = ref IntSet.empty
 
       fun markObj (ob : PdfCos.obj) : unit =
         case ob of
@@ -454,13 +451,13 @@ struct
         | _ => ()
 
       and markRef (r : PdfCos.obj_ref) : unit =
-        case PdfCmap.imapFind (!markedRef, #objNum r) of
-          SOME () => ()
-        | NONE =>
-            (markedRef := PdfCmap.imapInsert (!markedRef, #objNum r, ());
-             case PdfCos.lookup (st0, r) of
-               SOME ob => markObj ob
-             | NONE => ())
+        if IntSet.member (!markedRef, #objNum r) then ()
+        else (
+          markedRef := IntSet.add (!markedRef, #objNum r);
+          case PdfCos.lookup (st0, r) of
+            SOME ob => markObj ob
+          | NONE => ()
+        )
 
       val () = markRef (Pdf.catalogRef doc)
       val () =
@@ -470,7 +467,7 @@ struct
 
       val stClean =
         PdfCosInternal.filterEntries
-          (fn (r, _) => Option.isSome (PdfCmap.imapFind (!markedRef, #objNum r))) st0
+          (fn (r, _) => IntSet.member (!markedRef, #objNum r)) st0
     in
       Pdf.withStore stClean doc
     end

@@ -421,14 +421,8 @@ struct
                               scan (k + 1, rest, stkLen - dropped, (oi, k) :: pairs)
                         end
               val rawPairs = scan (0, [], 0, [])
-              fun sortByOpen xs =
-                let
-                  fun ins (x as (a, _), []) = [x]
-                    | ins (x as (a, _), (y as (b, _)) :: ys) =
-                        if a <= b then x :: y :: ys else y :: ins (x, ys)
-                in List.foldl ins [] xs end
             in
-              sortByOpen rawPairs
+              ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) rawPairs
             end
 
           fun strongForN0 t =

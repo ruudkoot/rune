@@ -2,7 +2,7 @@
    pipeline compiler, multi-content-type port scheduler, compound steps,
    Standard Step Library, cross-library integration steps, sandboxed I/O,
    and pluggable p:xsl-formatter hook. *)
-requires unicode regex digest encoding uri json xml xinclude xdm xpath xsd xquery xslt end
+requires collections unicode regex binary digest encoding uri json xml xinclude xdm xpath xsd xquery xslt end
 exports (structure XProc, signature XPROC)
 annotate "demand" in
   xproc_ast.sml

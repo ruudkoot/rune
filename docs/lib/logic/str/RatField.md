@@ -13,10 +13,10 @@
 ## Synopsis
 
 ```sml
-structure RatField :> COEFF_FIELD
+structure RatField :> COEFF_FIELD where type t = Rational.t
 ```
 
-RatField: exact arbitrary-precision rational field Q.
+RatField: exact arbitrary-precision rational field Q backed by [`Rational.t`](../../rational/sig/RATIONAL.md#type-t).
 
 ## Members
 
@@ -24,19 +24,19 @@ What each means is on [`COEFF_FIELD`](../sig/COEFF_FIELD.md); the types are this
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`t`](../sig/COEFF_FIELD.md#type-t) | *a type of its own* |
-| val | [`add`](../sig/COEFF_FIELD.md#val-add) | `t * t -> t` |
-| val | [`compare`](../sig/COEFF_FIELD.md#val-compare) | `t * t -> order` |
-| val | [`divF`](../sig/COEFF_FIELD.md#val-divf) | `t * t -> t` |
-| val | [`fromInt`](../sig/COEFF_FIELD.md#val-fromint) | `IntInf.int -> t` |
-| val | [`inv`](../sig/COEFF_FIELD.md#val-inv) | `t -> t` |
-| val | [`isZero`](../sig/COEFF_FIELD.md#val-iszero) | `t -> bool` |
-| val | [`mul`](../sig/COEFF_FIELD.md#val-mul) | `t * t -> t` |
-| val | [`neg`](../sig/COEFF_FIELD.md#val-neg) | `t -> t` |
-| val | [`one`](../sig/COEFF_FIELD.md#val-one) | `t` |
-| val | [`sub`](../sig/COEFF_FIELD.md#val-sub) | `t * t -> t` |
-| val | [`toString`](../sig/COEFF_FIELD.md#val-tostring) | `t -> string` |
-| val | [`zero`](../sig/COEFF_FIELD.md#val-zero) | `t` |
+| type | [`t`](../sig/COEFF_FIELD.md#type-t) | `Rational.t` |
+| val | [`add`](../sig/COEFF_FIELD.md#val-add) | `Rational.t * Rational.t -> Rational.t` |
+| val | [`compare`](../sig/COEFF_FIELD.md#val-compare) | `Rational.t * Rational.t -> order` |
+| val | [`divF`](../sig/COEFF_FIELD.md#val-divf) | `Rational.t * Rational.t -> Rational.t` |
+| val | [`fromInt`](../sig/COEFF_FIELD.md#val-fromint) | `IntInf.int -> Rational.t` |
+| val | [`inv`](../sig/COEFF_FIELD.md#val-inv) | `Rational.t -> Rational.t` |
+| val | [`isZero`](../sig/COEFF_FIELD.md#val-iszero) | `Rational.t -> bool` |
+| val | [`mul`](../sig/COEFF_FIELD.md#val-mul) | `Rational.t * Rational.t -> Rational.t` |
+| val | [`neg`](../sig/COEFF_FIELD.md#val-neg) | `Rational.t -> Rational.t` |
+| val | [`one`](../sig/COEFF_FIELD.md#val-one) | `Rational.t` |
+| val | [`sub`](../sig/COEFF_FIELD.md#val-sub) | `Rational.t * Rational.t -> Rational.t` |
+| val | [`toString`](../sig/COEFF_FIELD.md#val-tostring) | `Rational.t -> string` |
+| val | [`zero`](../sig/COEFF_FIELD.md#val-zero) | `Rational.t` |
 
 ---
 

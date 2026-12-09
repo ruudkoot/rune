@@ -154,19 +154,15 @@ struct
     ("yellowgreen",          154, 205,  50)
   ]
 
-  fun lowerAscii c =
-    if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32)
-    else c
-
-  fun cmpNoCase (query : string, target : string) : order =
+  fun cmpNoCase (target : string, query : string) : order =
     let
-      val nq = String.size query
       val nt = String.size target
-      val n = Int.min (nq, nt)
+      val nq = String.size query
+      val n = Int.min (nt, nq)
       fun go i =
-        if i >= n then Int.compare (nq, nt)
+        if i >= n then Int.compare (nt, nq)
         else
-          case Char.compare (lowerAscii (String.sub (query, i)), String.sub (target, i)) of
+          case Char.compare (String.sub (target, i), Ascii.toLowerChar (String.sub (query, i))) of
             EQUAL => go (i + 1)
           | ord => ord
     in
@@ -174,23 +170,12 @@ struct
     end
 
   fun lookup (name : string) : (int * int * int * real) option =
-    if cmpNoCase (name, "transparent") = EQUAL then
+    if Ascii.eqIgnoreCase (name, "transparent") then
       SOME (0, 0, 0, 0.0)
     else
-      let
-        fun bsearch (lo, hi) =
-          if lo > hi then NONE
-          else
-            let
-              val mid = lo + (hi - lo) div 2
-              val (k, r, g, b) = Vector.sub (entries, mid)
-            in
-              case cmpNoCase (name, k) of
-                LESS => bsearch (lo, mid - 1)
-              | GREATER => bsearch (mid + 1, hi)
-              | EQUAL => SOME (r, g, b, 1.0)
-            end
-      in
-        bsearch (0, Vector.length entries - 1)
-      end
+      case BinarySearch.find (fn ((k, _, _, _), q) => cmpNoCase (k, q)) (entries, name) of
+        NONE => NONE
+      | SOME idx =>
+          let val (_, r, g, b) = Vector.sub (entries, idx)
+          in SOME (r, g, b, 1.0) end
 end

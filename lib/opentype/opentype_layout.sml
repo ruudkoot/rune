@@ -33,40 +33,37 @@ struct
           if fmt = 1 then
             let
               val cnt = B.u16 (v, covOff + 2)
-              fun bsearch (lo, hi) =
-                if lo > hi then NONE
-                else
-                  let
-                    val mid = lo + (hi - lo) div 2
-                    val g = B.u16 (v, covOff + 4 + mid * 2)
-                  in
-                    if gid < g then bsearch (lo, mid - 1)
-                    else if gid > g then bsearch (mid + 1, hi)
-                    else SOME mid
-                  end
             in
               if covOff + 4 + cnt * 2 > len then NONE
-              else bsearch (0, cnt - 1)
+              else
+                let
+                  val i = BinarySearch.partitionPoint
+                    (fn m => B.u16 (v, covOff + 4 + m * 2) < gid) (0, cnt)
+                in
+                  if i < cnt andalso B.u16 (v, covOff + 4 + i * 2) = gid then SOME i
+                  else NONE
+                end
             end
           else if fmt = 2 then
             let
               val cnt = B.u16 (v, covOff + 2)
-              fun bsearch (lo, hi) =
-                if lo > hi then NONE
-                else
-                  let
-                    val mid = lo + (hi - lo) div 2
-                    val rOff = covOff + 4 + mid * 6
-                    val sg = B.u16 (v, rOff)
-                    val eg = B.u16 (v, rOff + 2)
-                  in
-                    if gid < sg then bsearch (lo, mid - 1)
-                    else if gid > eg then bsearch (mid + 1, hi)
-                    else SOME (B.u16 (v, rOff + 4) + (gid - sg))
-                  end
             in
               if covOff + 4 + cnt * 6 > len then NONE
-              else bsearch (0, cnt - 1)
+              else
+                let
+                  val i = BinarySearch.partitionPoint
+                    (fn m => B.u16 (v, covOff + 4 + m * 6 + 2) < gid) (0, cnt)
+                in
+                  if i < cnt then
+                    let
+                      val rOff = covOff + 4 + i * 6
+                      val sg = B.u16 (v, rOff)
+                    in
+                      if gid >= sg then SOME (B.u16 (v, rOff + 4) + (gid - sg))
+                      else NONE
+                    end
+                  else NONE
+                end
             end
           else NONE
         end
@@ -96,22 +93,22 @@ struct
           else if fmt = 2 then
             let
               val cnt = B.u16 (v, cdOff + 2)
-              fun bsearch (lo, hi) =
-                if lo > hi then 0
-                else
-                  let
-                    val mid = lo + (hi - lo) div 2
-                    val rOff = cdOff + 4 + mid * 6
-                    val sg = B.u16 (v, rOff)
-                    val eg = B.u16 (v, rOff + 2)
-                  in
-                    if gid < sg then bsearch (lo, mid - 1)
-                    else if gid > eg then bsearch (mid + 1, hi)
-                    else B.u16 (v, rOff + 4)
-                  end
             in
               if cdOff + 4 + cnt * 6 > len then 0
-              else bsearch (0, cnt - 1)
+              else
+                let
+                  val i = BinarySearch.partitionPoint
+                    (fn m => B.u16 (v, cdOff + 4 + m * 6 + 2) < gid) (0, cnt)
+                in
+                  if i < cnt then
+                    let
+                      val rOff = cdOff + 4 + i * 6
+                      val sg = B.u16 (v, rOff)
+                    in
+                      if gid >= sg then B.u16 (v, rOff + 4) else 0
+                    end
+                  else 0
+                end
             end
           else 0
         end
@@ -119,24 +116,10 @@ struct
     handle B.BinError _ => 0
 
   fun dedupSortedInt (xs : int list) : int list =
-    let
-      val sorted = B.sortBy Int.compare xs
-      fun dd [] = []
-        | dd [x] = [x]
-        | dd (a :: b :: t) = if a = b then dd (b :: t) else a :: dd (b :: t)
-    in
-      dd sorted
-    end
+    ListSort.sortUnique Int.compare xs
 
   fun dedupSortedStr (xs : string list) : string list =
-    let
-      val sorted = B.sortBy String.compare xs
-      fun dd [] = []
-        | dd [x] = [x]
-        | dd (a :: b :: t) = if a = b then dd (b :: t) else a :: dd (b :: t)
-    in
-      dd sorted
-    end
+    ListSort.sortUnique String.compare xs
 
   fun collectFeatureTagsFrom (tblOpt : Word8Vector.vector option) : string list =
     case tblOpt of
@@ -271,24 +254,18 @@ struct
                         let
                           val pvCnt = B.u16 (v, psOff)
                           val recSize = 2 + pairVrSize
-                          fun bsearch (lo, hi) =
-                            if lo > hi then NONE
-                            else
-                              let
-                                val mid = lo + (hi - lo) div 2
-                                val rOff = psOff + 2 + mid * recSize
-                              in
-                                if rOff + recSize > len then NONE
-                                else
-                                  let val g2 = B.u16 (v, rOff)
-                                  in
-                                    if rightGid < g2 then bsearch (lo, mid - 1)
-                                    else if rightGid > g2 then bsearch (mid + 1, hi)
-                                    else SOME (valueRecordXAdvance (v, rOff + 2, vf1))
-                                  end
-                              end
+                          val avail = Int.max (0, Int.min (pvCnt, (len - psOff - 2) div recSize))
+                          val i = BinarySearch.partitionPoint
+                            (fn m => B.u16 (v, psOff + 2 + m * recSize) < rightGid) (0, avail)
                         in
-                          bsearch (0, pvCnt - 1)
+                          if i < avail then
+                            let val rOff = psOff + 2 + i * recSize
+                            in
+                              if B.u16 (v, rOff) = rightGid then
+                                SOME (valueRecordXAdvance (v, rOff + 2, vf1))
+                              else NONE
+                            end
+                          else NONE
                         end
                     end
                 end
@@ -380,29 +357,24 @@ struct
       val len = Word8Vector.length kern
       fun bsearchFmt0 (pairsOff : int, nPairs : int) : int option =
         let
-          fun lp (lo, hi) =
-            if lo > hi then NONE
-            else
-              let
-                val mid = lo + (hi - lo) div 2
-                val pOff = pairsOff + mid * 6
-              in
-                if pOff + 6 > len then NONE
-                else
-                  let
-                    val lg = B.u16 (kern, pOff)
-                    val rg = B.u16 (kern, pOff + 2)
-                  in
-                    if leftGid < lg orelse (leftGid = lg andalso rightGid < rg) then
-                      lp (lo, mid - 1)
-                    else if leftGid > lg orelse (leftGid = lg andalso rightGid > rg) then
-                      lp (mid + 1, hi)
-                    else
-                      SOME (B.i16 (kern, pOff + 4))
-                  end
-              end
+          val avail = Int.max (0, Int.min (nPairs, (len - pairsOff) div 6))
+          val i = BinarySearch.partitionPoint (fn m =>
+            let
+              val pOff = pairsOff + m * 6
+              val lg = B.u16 (kern, pOff)
+              val rg = B.u16 (kern, pOff + 2)
+            in
+              lg < leftGid orelse (lg = leftGid andalso rg < rightGid)
+            end) (0, avail)
         in
-          lp (0, nPairs - 1)
+          if i < avail then
+            let val pOff = pairsOff + i * 6
+            in
+              if B.u16 (kern, pOff) = leftGid andalso B.u16 (kern, pOff + 2) = rightGid then
+                SOME (B.i16 (kern, pOff + 4))
+              else NONE
+            end
+          else NONE
         end
     in
       if len < 4 then 0

@@ -119,11 +119,68 @@ struct
              = "http://example.org/a/caf\195\169")
     end
 
+  fun percentCodingChecks () =
+    let
+      fun expectedUnreserved b =
+        (b >= 0x41 andalso b <= 0x5A)
+        orelse (b >= 0x61 andalso b <= 0x7A)
+        orelse (b >= 0x30 andalso b <= 0x39)
+        orelse b = Char.ord #"-"
+        orelse b = Char.ord #"."
+        orelse b = Char.ord #"_"
+        orelse b = Char.ord #"~"
+      fun checkAllBytes b =
+        if b > 255 then true
+        else Uri.isUnreserved (Char.chr b) = expectedUnreserved b andalso checkAllBytes (b + 1)
+    in
+      check ("isUnreserved exact on all 256 bytes", checkAllBytes 0);
+      (* percentEncode *)
+      check ("percentEncode empty", Uri.percentEncode Uri.isUnreserved "" = "");
+      check ("percentEncode fast path unchanged",
+             Uri.percentEncode Uri.isUnreserved "AZaz09-._~" = "AZaz09-._~");
+      check ("percentEncode custom keep predicate",
+             Uri.percentEncode (fn c => Uri.isUnreserved c orelse c = #"/") "/a b/c?d=1"
+             = "/a%20b/c%3Fd%3D1");
+      check ("percentEncode NUL and 0xFF uppercase hex",
+             Uri.percentEncode Uri.isUnreserved "\000\010\127\255" = "%00%0A%7F%FF");
+      (* percentDecode *)
+      check ("percentDecode empty", Uri.percentDecode "" = SOME "");
+      check ("percentDecode plain unchanged", Uri.percentDecode "a+b/c" = SOME "a+b/c");
+      check ("percentDecode mixed case hex",
+             Uri.percentDecode "caf%c3%A9%20%2f%00%fF" = SOME "caf\195\169 /\000\255");
+      check ("percentDecode rejects bare %", Uri.percentDecode "%" = NONE);
+      check ("percentDecode rejects truncated %A", Uri.percentDecode "abc%A" = NONE);
+      check ("percentDecode rejects non-hex hi", Uri.percentDecode "%G0" = NONE);
+      check ("percentDecode rejects non-hex lo", Uri.percentDecode "%0g" = NONE);
+      check ("percentDecode rejects trailing bad escape", Uri.percentDecode "ok%20bad%2" = NONE);
+      (* W3C F&O 3.1 section 5.4.5 fn:encode-for-uri examples *)
+      check ("F&O 3.1 encodeForUri full URL",
+             Uri.encodeForUri "http://www.example.com/00/Weather/CA/Los%20Angeles#ocean"
+             = "http%3A%2F%2Fwww.example.com%2F00%2FWeather%2FCA%2FLos%2520Angeles%23ocean");
+      check ("F&O 3.1 encodeForUri non-ASCII UTF-8",
+             Uri.encodeForUri "~b\195\169b\195\169" = "~b%C3%A9b%C3%A9");
+      check ("F&O 3.1 encodeForUri percent and space",
+             Uri.encodeForUri "100% organic" = "100%25%20organic");
+      check ("encodeForUri round-trips through percentDecode",
+             Uri.percentDecode (Uri.encodeForUri "a/b?c=1&d=caf\195\169\240\159\152\128")
+             = SOME "a/b?c=1&d=caf\195\169\240\159\152\128");
+      (* W3C F&O 3.1 section 5.4.7 fn:escape-html-uri examples *)
+      check ("F&O 3.1 escapeHtmlUri keeps printable ASCII including space",
+             Uri.escapeHtmlUri "http://www.example.com/00/Weather/CA/Los Angeles#ocean"
+             = "http://www.example.com/00/Weather/CA/Los Angeles#ocean");
+      check ("F&O 3.1 escapeHtmlUri encodes UTF-8 and preserves JS/ASCII",
+             Uri.escapeHtmlUri "javascript:if (navigator.browserLanguage == 'fr') window.open('http://www.example.com/~b\195\169b\195\169');"
+             = "javascript:if (navigator.browserLanguage == 'fr') window.open('http://www.example.com/~b%C3%A9b%C3%A9');");
+      check ("escapeHtmlUri encodes control chars 0x00..0x1F and 0x7F, keeps 0x20 and 0x7E",
+             Uri.escapeHtmlUri "\000\009\010\031 ~!\127\128" = "%00%09%0A%1F ~!%7F%80")
+    end
+
   val tests =
     Test.describe "uri/suite"
       [Test.it "rfc3986-resolution" rfc3986Resolution,
        Test.it "components-and-syntax" componentAndSyntaxChecks,
-       Test.it "rfc3987-iri" iriChecks]
+       Test.it "rfc3987-iri" iriChecks,
+       Test.it "percent-encoding" percentCodingChecks]
 end
 
 structure UriSuiteMain = Main (struct val name = "uri/suite" val tests = UriSuite.tests end)

@@ -18,6 +18,7 @@
 - `solveCholesky` (val): [LIN_ALG](../sig/LIN_ALG.md#val-solvecholesky)
 - `solveIvp` (val): [ODE](../sig/ODE.md#val-solveivp)
 - `solveLu` (val): [LIN_ALG](../sig/LIN_ALG.md#val-solvelu)
+- `solveTridiagonal` (val): [LIN_ALG](../sig/LIN_ALG.md#val-solvetridiagonal)
 - `SplineError` (exn): [SPLINE](../sig/SPLINE.md#exn-splineerror)
 - `sqrt` (val): [COMPLEX](../sig/COMPLEX.md#val-sqrt)
 - `StatsError` (exn): [STATS](../sig/STATS.md#exn-statserror)
@@ -31,7 +32,7 @@
 - `summarize` (val): [STATS](../sig/STATS.md#val-summarize)
 - `summary` (type): [STATS](../sig/STATS.md#type-summary)
 - `svd2x2` (val): [LIN_ALG](../sig/LIN_ALG.md#val-svd2x2)
-- `symEigen3x3` (val): [LIN_ALG](../sig/LIN_ALG.md#val-symeigen3x3)
+- `symEigen` (val): [LIN_ALG](../sig/LIN_ALG.md#val-symeigen)
 
 ---
 

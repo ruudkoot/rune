@@ -201,8 +201,8 @@ struct
 
       (* ---- 3. Reachable graph scan: dangling references, /Encrypt, PDF/A-4 forbidden filters ---- *)
 
-      val visitedScanRef : unit PdfCmap.imap ref = ref PdfCmap.E
-      val danglingSeenRef : unit PdfCmap.imap ref = ref PdfCmap.E
+      val visitedScanRef : IntSet.set ref = ref IntSet.empty
+      val danglingSeenRef : IntSet.set ref = ref IntSet.empty
 
       fun checkStreamFilters (ownerRef : PdfCos.obj_ref, dict : (string * PdfCos.obj) list) : unit =
         let
@@ -264,21 +264,19 @@ struct
       and scanRef (ownerRef : PdfCos.obj_ref, r : PdfCos.obj_ref) : unit =
         case PdfCos.lookup (st, r) of
           NONE =>
-            (case PdfCmap.imapFind (!danglingSeenRef, #objNum r) of
-               SOME () => ()
-             | NONE => (
-                 danglingSeenRef := PdfCmap.imapInsert (!danglingSeenRef, #objNum r, ());
-                 err ("DANGLING-REF", SOME ownerRef,
-                      "dangling indirect reference to missing object "
-                      ^ PdfLex.formatInt (#objNum r) ^ " " ^ PdfLex.formatInt (#gen r) ^ " R")
-               ))
+            if IntSet.member (!danglingSeenRef, #objNum r) then ()
+            else (
+              danglingSeenRef := IntSet.add (!danglingSeenRef, #objNum r);
+              err ("DANGLING-REF", SOME ownerRef,
+                   "dangling indirect reference to missing object "
+                   ^ PdfLex.formatInt (#objNum r) ^ " " ^ PdfLex.formatInt (#gen r) ^ " R")
+            )
         | SOME target =>
-            (case PdfCmap.imapFind (!visitedScanRef, #objNum r) of
-               SOME () => ()
-             | NONE => (
-                 visitedScanRef := PdfCmap.imapInsert (!visitedScanRef, #objNum r, ());
-                 scanObj (r, target)
-               ))
+            if IntSet.member (!visitedScanRef, #objNum r) then ()
+            else (
+              visitedScanRef := IntSet.add (!visitedScanRef, #objNum r);
+              scanObj (r, target)
+            )
 
       val () = scanRef (catRef, catRef)
       val () =
@@ -393,9 +391,9 @@ struct
             val hasAnyIntent  = not (List.null (!intentSpacesRef))
 
             (* 4c. Font embedding check across all pages and Form XObjects *)
-            val checkedFontsRef : unit PdfCmap.imap ref = ref PdfCmap.E
-            val checkedFormsRef : unit PdfCmap.imap ref = ref PdfCmap.E
-            val checkedImgsRef  : unit PdfCmap.imap ref = ref PdfCmap.E
+            val checkedFontsRef : IntSet.set ref = ref IntSet.empty
+            val checkedFormsRef : IntSet.set ref = ref IntSet.empty
+            val checkedImgsRef  : IntSet.set ref = ref IntSet.empty
 
             fun hasEmbeddedFontFile (descObj : PdfCos.obj) : bool =
               case PdfCos.resolve (st, descObj) of
@@ -418,10 +416,9 @@ struct
                 val checkTarget =
                   case fObj of
                     PdfCos.Ref r =>
-                      (case PdfCmap.imapFind (!checkedFontsRef, #objNum r) of
-                         SOME () => NONE
-                       | NONE => (checkedFontsRef := PdfCmap.imapInsert (!checkedFontsRef, #objNum r, ());
-                                  SOME (SOME r, PdfCos.resolve (st, fObj))))
+                      if IntSet.member (!checkedFontsRef, #objNum r) then NONE
+                      else (checkedFontsRef := IntSet.add (!checkedFontsRef, #objNum r);
+                            SOME (SOME r, PdfCos.resolve (st, fObj)))
                   | _ => SOME (SOME ownerRef, PdfCos.resolve (st, fObj))
               in
                 case checkTarget of
@@ -539,13 +536,13 @@ struct
                                         let
                                           val already =
                                             case rOpt of
-                                              SOME r => Option.isSome (PdfCmap.imapFind (!checkedImgsRef, #objNum r))
+                                              SOME r => IntSet.member (!checkedImgsRef, #objNum r)
                                             | NONE => false
                                         in
                                           if already then ()
                                           else (
                                             (case rOpt of
-                                               SOME r => checkedImgsRef := PdfCmap.imapInsert (!checkedImgsRef, #objNum r, ())
+                                               SOME r => checkedImgsRef := IntSet.add (!checkedImgsRef, #objNum r)
                                              | NONE => ());
                                             case PdfCos.dictGet (xDict, "ColorSpace") of
                                               SOME csObj =>
@@ -559,13 +556,13 @@ struct
                                         let
                                           val already =
                                             case rOpt of
-                                              SOME r => Option.isSome (PdfCmap.imapFind (!checkedFormsRef, #objNum r))
+                                              SOME r => IntSet.member (!checkedFormsRef, #objNum r)
                                             | NONE => false
                                         in
                                           if already then ()
                                           else (
                                             (case rOpt of
-                                               SOME r => checkedFormsRef := PdfCmap.imapInsert (!checkedFormsRef, #objNum r, ())
+                                               SOME r => checkedFormsRef := IntSet.add (!checkedFormsRef, #objNum r)
                                              | NONE => ());
                                             (case PdfCos.dictGet (xDict, "Resources") of
                                                SOME fr =>

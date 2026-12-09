@@ -22,17 +22,42 @@ sig
   (* A canonical handle to a boolean function managed by a `manager`.
 
      Handles belonging to the same manager represent the same boolean function
-     if and only if `same` returns `true`. Handles remain valid with identical
-     semantics across `reorderSift`. *)
-  type node
+     if and only if `=` (or `same`) returns `true`. Handles remain valid with
+     identical semantics across `reorderSift`. *)
+  eqtype node
 
   (* A 0-indexed boolean variable identifier (must be non-negative). *)
   type var = int
+
+  (* Raised when node allocation would exceed a manager's configured `maxNodes` limit. *)
+  exception NodeLimit
 
   (* ---- Construction and identity ---- *)
 
   (* `create ()` is a fresh empty ROBDD manager. *)
   val create : unit -> manager
+
+  (* `createWithLimit {maxNodes}` allocates a manager capped at `maxNodes` live nodes (`maxNodes >= 2`).
+
+     Raises: `Domain` if `maxNodes < 2`.
+
+     Example: `let val m = createWithLimit {maxNodes = 16} in nodeCount m = 2 end` *)
+  val createWithLimit : {maxNodes : int} -> manager
+
+  (* `nodeCount mgr` returns the count of live nodes in `mgr` (including terminals `zero` and `one`). *)
+  val nodeCount : manager -> int
+
+  (* `isValid (mgr, f)` reports whether `f` is a live node handle belonging to `mgr`.
+
+     Example: `let val m = create () in isValid (m, zero m) andalso isValid (m, var (m, 0)) end` *)
+  val isValid : manager * node -> bool
+
+  (* `inspect (mgr, f)` returns `NONE` for terminals or `SOME (v, lo, hi)` in O(1) for internal nodes.
+
+     Raises: `Domain` if `f` is not a valid live node of `mgr`.
+
+     Example: `let val m = create () val x = var (m, 3) in inspect (m, x) = SOME (3, zero m, one m) end` *)
+  val inspect : manager * node -> (var * node * node) option
 
   (* `zero mgr` is the constant false function of `mgr`.
 
@@ -56,6 +81,14 @@ sig
      Comparing handles from the same manager tests exact semantic equivalence
      of their boolean functions in constant time. *)
   val same : node * node -> bool
+
+  (* `compare (a, b)` defines a deterministic total order on canonical node handles.
+
+     Handles keep their relative order across `reorderSift`. *)
+  val compare : node * node -> order
+
+  (* `hash f` returns a deterministic 32-bit hash of node handle `f` stable across `reorderSift`. *)
+  val hash : node -> Word32.word
 
   (* `isZero (mgr, f)` is `true` if `f` is the constant false function.
 

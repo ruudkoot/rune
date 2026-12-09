@@ -29,15 +29,6 @@ struct
     | DpllUnsat of dpll_proof
     | DpllUnknown of string
 
-  type bdd_node = int
-
-  datatype bdd_op =
-      BddAnd
-    | BddOr
-    | BddXor
-    | BddImpl
-    | BddIff
-
   type prop_encoding = {
     sign : Signature.t,
     propSort : Signature.sort_id,
@@ -59,73 +50,8 @@ struct
   val maxDimacsClauses : int = 1000000
   val maxDimacsVars : int = 1000000
   val maxDimacsTotalLits : int = 10000000
-  val maxSatCountVars : int = 100000
 
-  (* ---- Internal Persistent AVL Map ---- *)
-
-  datatype ('k, 'v) avl =
-      AvlEmpty
-    | AvlNode of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
-
-  fun avlHeight AvlEmpty = 0
-    | avlHeight (AvlNode (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      AvlNode (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           AvlNode (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  AvlNode (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | AvlEmpty => avlMk (l, k, v, r))
-         | AvlEmpty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           AvlNode (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  AvlNode (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | AvlEmpty => avlMk (l, k, v, r))
-         | AvlEmpty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      AvlEmpty => NONE
-    | AvlNode (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      AvlEmpty => AvlNode (1, AvlEmpty, key, value, AvlEmpty)
-    | AvlNode (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => AvlNode (h, l, key, value, r))
+  structure VarMap = LogicMaps.VarMap
 
   (* ---- Literal Coding & Validation ---- *)
 
@@ -254,7 +180,7 @@ struct
 
       fun isHorizWs c = (c = #" " orelse c = #"\t" orelse c = #"\r")
       fun isWs c = (isHorizWs c orelse c = #"\n")
-      fun isDigit c = (c >= #"0" andalso c <= #"9")
+      val isDigit = Ascii.isDigit
 
       fun skipLine (i : int) : int =
         if i >= len then len
@@ -511,10 +437,10 @@ struct
               raise Signature.LogicError "Sat.tseitinFromTerm: variable does not have propSort"
             else
               buildVarMap (rest, idx + 1, (v, idx) :: pairsRev,
-                           avlInsert Term.compareVar (tbl, v, idx))
+                           VarMap.insert (tbl, v, idx))
 
       val (varMap, varTbl, firstFresh) =
-        buildVarMap (vs, 1, ([] : (Term.var * int) list), (AvlEmpty : (Term.var, int) avl))
+        buildVarMap (vs, 1, ([] : (Term.var * int) list), (VarMap.empty : int VarMap.map))
 
       val nextVar : int ref = ref firstFresh
       val clausesRev : clause list ref = ref ([] : clause list)
@@ -537,7 +463,7 @@ struct
       fun encode (t : Term.t) : lit =
         case t of
           Term.Var v =>
-            (case avlLookup Term.compareVar (varTbl, v) of
+            (case VarMap.find (varTbl, v) of
                SOME idx => idx
              | NONE => raise Signature.LogicError "Sat.tseitinFromTerm: missing variable mapping")
         | Term.App (sym, args) =>
@@ -657,23 +583,24 @@ struct
       (resCnf, varMap)
     end
 
-  fun buildReverseVarTable (enc : prop_encoding, varNames : (int * Term.var) list) : (int, Term.var) avl =
+  fun buildReverseVarTable (minIdx : int, enc : prop_encoding, varNames : (int * Term.var) list) : Term.var IntMap.map =
     let
       val ps = #propSort enc
       fun ins ([], tbl) = tbl
         | ins ((idx, v) :: rest, tbl) =
-            if idx < 1 then
-              raise Signature.LogicError "Sat: variable index in varNames must be >= 1"
+            if idx < minIdx then
+              raise Signature.LogicError
+                ("Sat: variable index in varNames must be >= " ^ Int.toString minIdx)
             else if #sort v <> ps then
               raise Signature.LogicError "Sat: variable sort in varNames does not match propSort"
             else
-              (case avlLookup Int.compare (tbl, idx) of
-                 NONE => ins (rest, avlInsert Int.compare (tbl, idx, v))
+              (case IntMap.find (tbl, idx) of
+                 NONE => ins (rest, IntMap.insert (tbl, idx, v))
                | SOME prev =>
                    if Term.compareVar (prev, v) = EQUAL then ins (rest, tbl)
                    else raise Signature.LogicError "Sat: conflicting duplicate variable index in varNames")
     in
-      ins (varNames, (AvlEmpty : (int, Term.var) avl))
+      ins (varNames, (IntMap.empty : Term.var IntMap.map))
     end
 
   fun mkTopTerm (enc : prop_encoding, fallbackVar : Term.var) : Term.t =
@@ -697,7 +624,7 @@ struct
       val () = validatePropEncoding enc
       val () = validateCnf cnf0
       val ps = #propSort enc
-      val varTbl = buildReverseVarTable (enc, varNames)
+      val varTbl = buildReverseVarTable (1, enc, varNames)
       val fallbackVar =
         case varNames of
           (_, v) :: _ => v
@@ -715,7 +642,7 @@ struct
         end
 
       fun varOf (idx : int) : Term.var =
-        case avlLookup Int.compare (varTbl, idx) of
+        case IntMap.find (varTbl, idx) of
           SOME v => v
         | NONE => Term.mkVar ("_v" ^ Int.toString idx, ps)
 
@@ -1243,9 +1170,8 @@ struct
       let
         val nCl = Vector.length clauses
         val initCap = if nCl < 64 then 64 else nCl * 2
-        val dbClauses : int array array ref =
-          ref (Array.array (initCap, Array.fromList ([] : int list)))
-        val dbLen : int ref = ref 0
+        val dbClauses : int array DynArray.t =
+          DynArray.new (initCap, Array.fromList ([] : int list))
         val dbEmpty : bool ref = ref false
         val dbUnits : int list ref = ref ([] : int list)
         val watches : int list array = Array.array (2 * numVars, ([] : int list))
@@ -1268,27 +1194,11 @@ struct
           | _ =>
               let
                 val arr = Array.fromList codes
-                val cid = !dbLen
-                val curArr = !dbClauses
-                val cap = Array.length curArr
-                val () =
-                  if cid >= cap then
-                    let
-                      val newArr = Array.array (cap * 2, Array.fromList ([] : int list))
-                      fun cp i =
-                        if i >= cap then ()
-                        else (Array.update (newArr, i, Array.sub (curArr, i)); cp (i + 1))
-                    in
-                      cp 0;
-                      dbClauses := newArr
-                    end
-                  else
-                    ()
+                val cid = DynArray.length dbClauses
                 val c0 = Array.sub (arr, 0)
                 val c1 = Array.sub (arr, 1)
               in
-                Array.update (!dbClauses, cid, arr);
-                dbLen := cid + 1;
+                DynArray.push (dbClauses, arr);
                 Array.update (watches, c0, cid :: Array.sub (watches, c0));
                 Array.update (watches, c1, cid :: Array.sub (watches, c1))
               end
@@ -1335,14 +1245,13 @@ struct
               val p = Array.sub (trail, qhead)
               val negP = negCode p
               val ws = Array.sub (watches, negP)
-              val cls = !dbClauses
 
               fun scan ([], kept) =
                     (Array.update (watches, negP, kept);
                      propagateConflict (qhead + 1))
                 | scan (cid :: rest, kept) =
                     let
-                      val arr = Array.sub (cls, cid)
+                      val arr = DynArray.sub (dbClauses, cid)
                       val m = Array.length arr
                       val () =
                         if Array.sub (arr, 0) = negP then
@@ -1480,9 +1389,8 @@ struct
       val nCl = Vector.length clauses
 
       val initCap = if nCl < 64 then 64 else nCl * 2
-      val clauseDb : int array array ref =
-        ref (Array.array (initCap, Array.fromList ([] : int list)))
-      val clauseCount : int ref = ref 0
+      val clauseDb : int array DynArray.t =
+        DynArray.new (initCap, Array.fromList ([] : int list))
       val watches : int list array = Array.array (2 * numVars, ([] : int list))
 
       (* Assignment state *)
@@ -1527,27 +1435,11 @@ struct
 
       fun addClauseArr (arr : int array) : int =
         let
-          val cid = !clauseCount
-          val cur = !clauseDb
-          val cap = Array.length cur
-          val () =
-            if cid >= cap then
-              let
-                val next = Array.array (cap * 2, Array.fromList ([] : int list))
-                fun cp i =
-                  if i >= cap then ()
-                  else (Array.update (next, i, Array.sub (cur, i)); cp (i + 1))
-              in
-                cp 0;
-                clauseDb := next
-              end
-            else
-              ()
+          val cid = DynArray.length clauseDb
           val c0 = Array.sub (arr, 0)
           val c1 = Array.sub (arr, 1)
         in
-          Array.update (!clauseDb, cid, arr);
-          clauseCount := cid + 1;
+          DynArray.push (clauseDb, arr);
           Array.update (watches, c0, cid :: Array.sub (watches, c0));
           Array.update (watches, c1, cid :: Array.sub (watches, c1));
           cid
@@ -1582,14 +1474,13 @@ struct
             val () = qhead := !qhead + 1
             val negP = negCode p
             val ws = Array.sub (watches, negP)
-            val cls = !clauseDb
 
             fun scan ([], kept) =
                   (Array.update (watches, negP, kept);
                    propagate ())
               | scan (cid :: rest, kept) =
                   let
-                    val arr = Array.sub (cls, cid)
+                    val arr = DynArray.sub (clauseDb, cid)
                     val m = Array.length arr
                     val () =
                       if Array.sub (arr, 0) = negP then
@@ -1817,7 +1708,6 @@ struct
 
       fun analyze (conflictCid : int) : int list * int =
         let
-          val cls = !clauseDb
           val curLvl = !decisionLevel
           val seenVars : int list ref = ref ([] : int list)
           val learntRev : int list ref = ref ([] : int list)
@@ -1828,7 +1718,7 @@ struct
 
           fun processClause (cid : int, skipLit : int) : unit =
             let
-              val arr = Array.sub (cls, cid)
+              val arr = DynArray.sub (clauseDb, cid)
               val m = Array.length arr
               fun loop j =
                 if j >= m then ()
@@ -1902,7 +1792,7 @@ struct
                     | dfs (v :: stack) =
                         let
                           val r = Array.sub (reason, v)
-                          val arr = Array.sub (cls, r)
+                          val arr = DynArray.sub (clauseDb, r)
                           val m = Array.length arr
                           fun scan (j : int, st : int list) : (bool * int list) =
                             if j >= m then (true, st)
@@ -2061,496 +1951,9 @@ struct
         searchLoop ()
     end
 
-  (* ---- Canonical Hash-Consed ROBDDs ---- *)
+  (* ---- Term <-> Bdd Bridge over lib/bdd ---- *)
 
-  type bdd_mgr = {
-    maxNodes : int,
-    count : int ref,
-    nodeVar : int array ref,
-    nodeLo : int array ref,
-    nodeHi : int array ref,
-    uniqBuckets : (int * int * int * int) list array ref,
-    notCacheKey : int array,
-    notCacheVal : int array,
-    applyCacheK1 : int array,
-    applyCacheK2 : int array,
-    applyCacheK3 : int array,
-    applyCacheVal : int array,
-    restCacheK1 : int array,
-    restCacheK2 : int array,
-    restCacheK3 : int array,
-    restCacheVal : int array
-  }
-
-  fun nextPow2 (n : int, cap : int) : int =
-    let
-      fun loop p =
-        if p >= n orelse p >= cap then p
-        else loop (p * 2)
-    in
-      loop 64
-    end
-
-  fun newBddMgr ({maxNodes} : {maxNodes : int}) : bdd_mgr =
-    if maxNodes < 2 then
-      raise Signature.LogicError "Sat.newBddMgr: maxNodes must be at least 2"
-    else
-      let
-        val initCap = if maxNodes < 64 then maxNodes else 64
-        val varArr = Array.array (initCap, 0)
-        val loArr = Array.array (initCap, 0)
-        val hiArr = Array.array (initCap, 0)
-        val () = Array.update (loArr, 1, 1)
-        val () = Array.update (hiArr, 1, 1)
-        val cacheCap = nextPow2 (if maxNodes > 4096 then 16384 else maxNodes * 4, 16384)
-        val uniqInit = nextPow2 (if maxNodes < 128 then maxNodes * 2 else 256, 256)
-      in
-        {
-          maxNodes = maxNodes,
-          count = ref 2,
-          nodeVar = ref varArr,
-          nodeLo = ref loArr,
-          nodeHi = ref hiArr,
-          uniqBuckets = ref (Array.array (uniqInit, ([] : (int * int * int * int) list))),
-          notCacheKey = Array.array (cacheCap, ~1),
-          notCacheVal = Array.array (cacheCap, 0),
-          applyCacheK1 = Array.array (cacheCap, ~1),
-          applyCacheK2 = Array.array (cacheCap, 0),
-          applyCacheK3 = Array.array (cacheCap, 0),
-          applyCacheVal = Array.array (cacheCap, 0),
-          restCacheK1 = Array.array (cacheCap, ~1),
-          restCacheK2 = Array.array (cacheCap, 0),
-          restCacheK3 = Array.array (cacheCap, 0),
-          restCacheVal = Array.array (cacheCap, 0)
-        }
-      end
-
-  fun bddFalse (_ : bdd_mgr) : bdd_node = 0
-  fun bddTrue (_ : bdd_mgr) : bdd_node = 1
-
-  fun bddNodeCount (mgr : bdd_mgr) : int = !(#count mgr)
-
-  fun bddCheckNode (mgr : bdd_mgr, n : bdd_node) : unit =
-    if n < 0 orelse n >= !(#count mgr) then
-      raise Signature.LogicError "Sat.bdd: invalid node handle"
-    else
-      ()
-
-  fun bddHash3 (a : int, b : int, c : int, mask : int) : int =
-    let
-      val wa = Word.fromInt a
-      val wb = Word.fromInt b
-      val wc = Word.fromInt c
-      val h1 = Word.* (wa, 0w2654435761)
-      val h2 = Word.xorb (h1, Word.* (wb, 0w2246822519))
-      val h3 = Word.xorb (h2, Word.* (wc, 0w3266489917))
-      val mixed = Word.xorb (h3, Word.>> (h3, 0w16))
-    in
-      Word.toInt (Word.andb (mixed, Word.fromInt mask))
-    end
-
-  fun bddGrowNodes (mgr : bdd_mgr) : unit =
-    let
-      val curVar = !(#nodeVar mgr)
-      val curLo = !(#nodeLo mgr)
-      val curHi = !(#nodeHi mgr)
-      val cap = Array.length curVar
-      val maxN = #maxNodes mgr
-      val target =
-        let
-          val doubled = if cap > maxN div 2 then maxN else cap * 2
-        in
-          if doubled > maxN then maxN else doubled
-        end
-      val nextVar = Array.array (target, 0)
-      val nextLo = Array.array (target, 0)
-      val nextHi = Array.array (target, 0)
-      fun cp i =
-        if i >= cap then ()
-        else
-          (Array.update (nextVar, i, Array.sub (curVar, i));
-           Array.update (nextLo, i, Array.sub (curLo, i));
-           Array.update (nextHi, i, Array.sub (curHi, i));
-           cp (i + 1))
-    in
-      cp 0;
-      #nodeVar mgr := nextVar;
-      #nodeLo mgr := nextLo;
-      #nodeHi mgr := nextHi
-    end
-
-  fun bddRehashUnique (mgr : bdd_mgr) : unit =
-    let
-      val oldB = !(#uniqBuckets mgr)
-      val oldLen = Array.length oldB
-      val newLen = oldLen * 2
-      val mask = newLen - 1
-      val newB : (int * int * int * int) list array =
-        Array.array (newLen, ([] : (int * int * int * int) list))
-      fun reinsertBucket [] = ()
-        | reinsertBucket ((entry as (v, lo, hi, _)) :: rest) =
-            let
-              val idx = bddHash3 (v, lo, hi, mask)
-            in
-              Array.update (newB, idx, entry :: Array.sub (newB, idx));
-              reinsertBucket rest
-            end
-      fun loop i =
-        if i >= oldLen then ()
-        else (reinsertBucket (Array.sub (oldB, i)); loop (i + 1))
-    in
-      loop 0;
-      #uniqBuckets mgr := newB
-    end
-
-  fun bddMk (mgr : bdd_mgr, v : int, lo : bdd_node, hi : bdd_node) : bdd_node =
-    if lo = hi then
-      lo
-    else
-      let
-        val buckets = !(#uniqBuckets mgr)
-        val bLen = Array.length buckets
-        val idx = bddHash3 (v, lo, hi, bLen - 1)
-        fun find [] = ~1
-          | find ((ev, elo, ehi, eid) :: rest) =
-              if ev = v andalso elo = lo andalso ehi = hi then eid
-              else find rest
-        val existing = find (Array.sub (buckets, idx))
-      in
-        if existing <> ~1 then
-          existing
-        else
-          let
-            val id = !(#count mgr)
-          in
-            if id >= #maxNodes mgr then
-              raise Signature.LogicError "Sat.bdd: maxNodes limit exceeded"
-            else
-              let
-                val () =
-                  if id >= Array.length (!(#nodeVar mgr)) then bddGrowNodes mgr else ()
-                val () = Array.update (!(#nodeVar mgr), id, v)
-                val () = Array.update (!(#nodeLo mgr), id, lo)
-                val () = Array.update (!(#nodeHi mgr), id, hi)
-                val () = #count mgr := id + 1
-                val () =
-                  Array.update (buckets, idx, (v, lo, hi, id) :: Array.sub (buckets, idx))
-                val () =
-                  if (id + 1) * 4 > bLen * 3 then bddRehashUnique mgr else ()
-              in
-                id
-              end
-          end
-      end
-
-  fun bddVar (mgr : bdd_mgr, varIdx : int) : bdd_node =
-    if varIdx < 1 then
-      raise Signature.LogicError "Sat.bddVar: variable index must be >= 1"
-    else
-      bddMk (mgr, varIdx, 0, 1)
-
-  fun bddNot (mgr : bdd_mgr, n : bdd_node) : bdd_node =
-    let
-      val () = bddCheckNode (mgr, n)
-      val ck = #notCacheKey mgr
-      val cv = #notCacheVal mgr
-      val mask = Array.length ck - 1
-      fun go u =
-        if u = 0 then 1
-        else if u = 1 then 0
-        else
-          let
-            val h = Word.toInt (Word.andb (Word.* (Word.fromInt u, 0w2654435761), Word.fromInt mask))
-          in
-            if Array.sub (ck, h) = u then
-              Array.sub (cv, h)
-            else
-              let
-                val v = Array.sub (!(#nodeVar mgr), u)
-                val lo = go (Array.sub (!(#nodeLo mgr), u))
-                val hi = go (Array.sub (!(#nodeHi mgr), u))
-                val res = bddMk (mgr, v, lo, hi)
-              in
-                Array.update (ck, h, u);
-                Array.update (cv, h, res);
-                res
-              end
-          end
-    in
-      go n
-    end
-
-  fun opCode (oper : bdd_op) : int =
-    case oper of
-      BddAnd => 0
-    | BddOr => 1
-    | BddXor => 2
-    | BddImpl => 3
-    | BddIff => 4
-
-  fun isCommutativeOp (oper : bdd_op) : bool =
-    case oper of
-      BddImpl => false
-    | _ => true
-
-  fun bddApply (mgr : bdd_mgr, oper : bdd_op, a0 : bdd_node, b0 : bdd_node) : bdd_node =
-    let
-      val () = bddCheckNode (mgr, a0)
-      val () = bddCheckNode (mgr, b0)
-      val oc = opCode oper
-      val comm = isCommutativeOp oper
-      val k1 = #applyCacheK1 mgr
-      val k2 = #applyCacheK2 mgr
-      val k3 = #applyCacheK3 mgr
-      val kv = #applyCacheVal mgr
-      val mask = Array.length k1 - 1
-
-      fun go (a : bdd_node, b : bdd_node) : bdd_node =
-        case oper of
-          BddAnd =>
-            if a = 0 orelse b = 0 then 0
-            else if a = 1 then b
-            else if b = 1 then a
-            else if a = b then a
-            else step (a, b)
-        | BddOr =>
-            if a = 1 orelse b = 1 then 1
-            else if a = 0 then b
-            else if b = 0 then a
-            else if a = b then a
-            else step (a, b)
-        | BddXor =>
-            if a = 0 then b
-            else if b = 0 then a
-            else if a = 1 then bddNot (mgr, b)
-            else if b = 1 then bddNot (mgr, a)
-            else if a = b then 0
-            else step (a, b)
-        | BddImpl =>
-            if a = 0 orelse b = 1 then 1
-            else if a = 1 then b
-            else if b = 0 then bddNot (mgr, a)
-            else if a = b then 1
-            else step (a, b)
-        | BddIff =>
-            if a = 1 then b
-            else if b = 1 then a
-            else if a = 0 then bddNot (mgr, b)
-            else if b = 0 then bddNot (mgr, a)
-            else if a = b then 1
-            else step (a, b)
-
-      and step (a : bdd_node, b : bdd_node) : bdd_node =
-        let
-          val (na, nb) = if comm andalso a > b then (b, a) else (a, b)
-          val h = bddHash3 (oc, na, nb, mask)
-        in
-          if Array.sub (k1, h) = oc andalso
-             Array.sub (k2, h) = na andalso
-             Array.sub (k3, h) = nb then
-            Array.sub (kv, h)
-          else
-            let
-              val va = Array.sub (!(#nodeVar mgr), na)
-              val vb = Array.sub (!(#nodeVar mgr), nb)
-              val v = if va <= vb then va else vb
-              val (aLo, aHi) =
-                if va = v then
-                  (Array.sub (!(#nodeLo mgr), na), Array.sub (!(#nodeHi mgr), na))
-                else
-                  (na, na)
-              val (bLo, bHi) =
-                if vb = v then
-                  (Array.sub (!(#nodeLo mgr), nb), Array.sub (!(#nodeHi mgr), nb))
-                else
-                  (nb, nb)
-              val lo = go (aLo, bLo)
-              val hi = go (aHi, bHi)
-              val res = bddMk (mgr, v, lo, hi)
-            in
-              Array.update (k1, h, oc);
-              Array.update (k2, h, na);
-              Array.update (k3, h, nb);
-              Array.update (kv, h, res);
-              res
-            end
-        end
-    in
-      go (a0, b0)
-    end
-
-  fun bddRestrict (mgr : bdd_mgr, n : bdd_node, varIdx : int, value : bool) : bdd_node =
-    let
-      val () = bddCheckNode (mgr, n)
-      val () =
-        if varIdx < 1 then
-          raise Signature.LogicError "Sat.bddRestrict: variable index must be >= 1"
-        else ()
-      val vCode = if value then 1 else 0
-      val k1 = #restCacheK1 mgr
-      val k2 = #restCacheK2 mgr
-      val k3 = #restCacheK3 mgr
-      val kv = #restCacheVal mgr
-      val mask = Array.length k1 - 1
-
-      fun go u =
-        if u <= 1 then u
-        else
-          let
-            val v = Array.sub (!(#nodeVar mgr), u)
-          in
-            if v > varIdx then u
-            else if v = varIdx then
-              if value then Array.sub (!(#nodeHi mgr), u)
-              else Array.sub (!(#nodeLo mgr), u)
-            else
-              let
-                val h = bddHash3 (u, varIdx, vCode, mask)
-              in
-                if Array.sub (k1, h) = u andalso
-                   Array.sub (k2, h) = varIdx andalso
-                   Array.sub (k3, h) = vCode then
-                  Array.sub (kv, h)
-                else
-                  let
-                    val lo = go (Array.sub (!(#nodeLo mgr), u))
-                    val hi = go (Array.sub (!(#nodeHi mgr), u))
-                    val res = bddMk (mgr, v, lo, hi)
-                  in
-                    Array.update (k1, h, u);
-                    Array.update (k2, h, varIdx);
-                    Array.update (k3, h, vCode);
-                    Array.update (kv, h, res);
-                    res
-                  end
-              end
-          end
-    in
-      go n
-    end
-
-  fun bddExists (mgr : bdd_mgr, n : bdd_node, varIdx : int) : bdd_node =
-    let
-      val lo = bddRestrict (mgr, n, varIdx, false)
-      val hi = bddRestrict (mgr, n, varIdx, true)
-    in
-      bddApply (mgr, BddOr, lo, hi)
-    end
-
-  fun bddForall (mgr : bdd_mgr, n : bdd_node, varIdx : int) : bdd_node =
-    let
-      val lo = bddRestrict (mgr, n, varIdx, false)
-      val hi = bddRestrict (mgr, n, varIdx, true)
-    in
-      bddApply (mgr, BddAnd, lo, hi)
-    end
-
-  fun bddEquiv (a : bdd_node, b : bdd_node) : bool = (a = b)
-
-  fun pow2Inf (e : int) : IntInf.int =
-    let
-      fun loop (k : int, base : IntInf.int, acc : IntInf.int) : IntInf.int =
-        if k <= 0 then acc
-        else if (k mod 2) = 1 then
-          loop (k div 2, IntInf.* (base, base), IntInf.* (acc, base))
-        else
-          loop (k div 2, IntInf.* (base, base), acc)
-    in
-      loop (e, IntInf.fromInt 2, IntInf.fromInt 1)
-    end
-
-  fun bddSatCount (mgr : bdd_mgr, n : bdd_node, numVars : int) : IntInf.int =
-    let
-      val () = bddCheckNode (mgr, n)
-      val () =
-        if numVars < 0 then
-          raise Signature.LogicError "Sat.bddSatCount: numVars must be non-negative"
-        else if numVars > maxSatCountVars then
-          raise Signature.LogicError "Sat.bddSatCount: numVars exceeds limit"
-        else ()
-    in
-      if n = 0 then
-        IntInf.fromInt 0
-      else if n = 1 then
-        pow2Inf numVars
-      else
-        let
-          val nVar = !(#nodeVar mgr)
-          val nLo = !(#nodeLo mgr)
-          val nHi = !(#nodeHi mgr)
-          val memo : (int, IntInf.int) avl ref = ref (AvlEmpty : (int, IntInf.int) avl)
-
-          fun countNode (u : bdd_node) : IntInf.int =
-            if u = 0 then IntInf.fromInt 0
-            else if u = 1 then IntInf.fromInt 1
-            else
-              (case avlLookup Int.compare (!memo, u) of
-                 SOME ans => ans
-               | NONE =>
-                   let
-                     val v = Array.sub (nVar, u)
-                     val () =
-                       if v > numVars then
-                         raise Signature.LogicError "Sat.bddSatCount: node contains variable > numVars"
-                       else ()
-                     val lo = Array.sub (nLo, u)
-                     val hi = Array.sub (nHi, u)
-                     fun childContrib (ch : bdd_node) : IntInf.int =
-                       if ch = 0 then IntInf.fromInt 0
-                       else if ch = 1 then pow2Inf (numVars - v)
-                       else
-                         let
-                           val vc = Array.sub (nVar, ch)
-                           val () =
-                             if vc > numVars then
-                               raise Signature.LogicError "Sat.bddSatCount: node contains variable > numVars"
-                             else ()
-                         in
-                           IntInf.* (pow2Inf (vc - v - 1), countNode ch)
-                         end
-                     val total = IntInf.+ (childContrib lo, childContrib hi)
-                   in
-                     memo := avlInsert Int.compare (!memo, u, total);
-                     total
-                   end)
-
-          val rootVar = Array.sub (nVar, n)
-          val () =
-            if rootVar > numVars then
-              raise Signature.LogicError "Sat.bddSatCount: root variable > numVars"
-            else ()
-        in
-          IntInf.* (pow2Inf (rootVar - 1), countNode n)
-        end
-    end
-
-  fun bddAnySat (mgr : bdd_mgr, n : bdd_node) : model option =
-    let
-      val () = bddCheckNode (mgr, n)
-    in
-      if n = 0 then NONE
-      else
-        let
-          val nVar = !(#nodeVar mgr)
-          val nLo = !(#nodeLo mgr)
-          val nHi = !(#nodeHi mgr)
-          fun walk (u : bdd_node, acc : model) : model =
-            if u = 1 then List.rev acc
-            else
-              let
-                val v = Array.sub (nVar, u)
-                val lo = Array.sub (nLo, u)
-                val hi = Array.sub (nHi, u)
-              in
-                if lo <> 0 then walk (lo, (v, false) :: acc)
-                else walk (hi, (v, true) :: acc)
-              end
-        in
-          SOME (walk (n, []))
-        end
-    end
-
-  fun bddFromTerm (mgr : bdd_mgr, enc : prop_encoding, tm : Term.t) : bdd_node * (Term.var * int) list =
+  fun bddFromTerm (mgr : Bdd.manager, enc : prop_encoding, tm : Term.t) : Bdd.node * (Term.var * int) list =
     let
       val () = validatePropEncoding enc
       val () = Term.validate (#sign enc, tm)
@@ -2566,48 +1969,48 @@ struct
               raise Signature.LogicError "Sat.bddFromTerm: variable does not have propSort"
             else
               buildMap (rest, idx + 1, (v, idx) :: pairsRev,
-                        avlInsert Term.compareVar (tbl, v, idx))
+                        VarMap.insert (tbl, v, idx))
       val (varMap, varTbl) =
-        buildMap (vs, 1, ([] : (Term.var * int) list), (AvlEmpty : (Term.var, int) avl))
+        buildMap (vs, 1, ([] : (Term.var * int) list), (VarMap.empty : int VarMap.map))
 
-      fun compile (t : Term.t) : bdd_node =
+      fun compile (t : Term.t) : Bdd.node =
         case t of
           Term.Var v =>
-            (case avlLookup Term.compareVar (varTbl, v) of
-               SOME idx => bddVar (mgr, idx)
+            (case VarMap.find (varTbl, v) of
+               SOME idx => Bdd.var (mgr, idx)
              | NONE => raise Signature.LogicError "Sat.bddFromTerm: missing variable mapping")
         | Term.App (sym, args) =>
             if symMatchesOpt (sym, #topSym enc) then
               (case args of
-                 [] => bddTrue mgr
+                 [] => Bdd.one mgr
                | _ => raise Signature.LogicError "Sat.bddFromTerm: invalid arity for topSym")
             else if symMatchesOpt (sym, #botSym enc) then
               (case args of
-                 [] => bddFalse mgr
+                 [] => Bdd.zero mgr
                | _ => raise Signature.LogicError "Sat.bddFromTerm: invalid arity for botSym")
             else if sym = #notSym enc then
               (case args of
-                 [a] => bddNot (mgr, compile a)
+                 [a] => Bdd.neg (mgr, compile a)
                | _ => raise Signature.LogicError "Sat.bddFromTerm: invalid arity for notSym")
             else if sym = #andSym enc then
               (case args of
-                 [a, b] => bddApply (mgr, BddAnd, compile a, compile b)
+                 [a, b] => Bdd.conj (mgr, compile a, compile b)
                | _ => raise Signature.LogicError "Sat.bddFromTerm: invalid arity for andSym")
             else if sym = #orSym enc then
               (case args of
-                 [a, b] => bddApply (mgr, BddOr, compile a, compile b)
+                 [a, b] => Bdd.disj (mgr, compile a, compile b)
                | _ => raise Signature.LogicError "Sat.bddFromTerm: invalid arity for orSym")
             else if symMatchesOpt (sym, #xorSym enc) then
               (case args of
-                 [a, b] => bddApply (mgr, BddXor, compile a, compile b)
+                 [a, b] => Bdd.xor (mgr, compile a, compile b)
                | _ => raise Signature.LogicError "Sat.bddFromTerm: invalid arity for xorSym")
             else if symMatchesOpt (sym, #implSym enc) then
               (case args of
-                 [a, b] => bddApply (mgr, BddImpl, compile a, compile b)
+                 [a, b] => Bdd.imp (mgr, compile a, compile b)
                | _ => raise Signature.LogicError "Sat.bddFromTerm: invalid arity for implSym")
             else if symMatchesOpt (sym, #iffSym enc) then
               (case args of
-                 [a, b] => bddApply (mgr, BddIff, compile a, compile b)
+                 [a, b] => Bdd.iff (mgr, compile a, compile b)
                | _ => raise Signature.LogicError "Sat.bddFromTerm: invalid arity for iffSym")
             else
               raise Signature.LogicError "Sat.bddFromTerm: unsupported symbol in propositional term"
@@ -2615,20 +2018,22 @@ struct
       (compile tm, varMap)
     end
 
-  fun bddToTerm (mgr : bdd_mgr, enc : prop_encoding, varMap : (int * Term.var) list, n : bdd_node) : Term.t =
+  fun bddToTerm (mgr : Bdd.manager, enc : prop_encoding, varMap : (int * Term.var) list, n : Bdd.node) : Term.t =
     let
       val () = validatePropEncoding enc
-      val () = bddCheckNode (mgr, n)
+      val () =
+        if not (Bdd.isValid (mgr, n)) then
+          raise Signature.LogicError "Sat.bddToTerm: invalid ROBDD node handle"
+        else ()
       val ps = #propSort enc
-      val varTbl = buildReverseVarTable (enc, varMap)
+      val varTbl = buildReverseVarTable (0, enc, varMap)
       val fallbackVar =
         case varMap of
           (_, v) :: _ => v
         | [] => Term.mkVar ("_bdd", ps)
 
-      val nVar = !(#nodeVar mgr)
-      val nLo = !(#nodeLo mgr)
-      val nHi = !(#nodeHi mgr)
+      val bF = Bdd.zero mgr
+      val bT = Bdd.one mgr
       val nodeBudget : int ref = ref Term.maxTermNodes
 
       fun charge (k : int) : unit =
@@ -2642,67 +2047,65 @@ struct
         end
 
       fun varOf (idx : int) : Term.var =
-        case avlLookup Int.compare (varTbl, idx) of
+        case IntMap.find (varTbl, idx) of
           SOME v => v
         | NONE => Term.mkVar ("_b" ^ Int.toString idx, ps)
 
-      fun expand (u : bdd_node, depth : int) : Term.t =
+      fun expand (u : Bdd.node, depth : int) : Term.t =
         if depth > Term.maxTermDepth - 4 then
           raise Signature.LogicError "Sat.bddToTerm: expanded term exceeds Term.maxTermDepth"
-        else if u = 0 then
-          (charge 4; mkBotTerm (enc, fallbackVar))
-        else if u = 1 then
-          (charge 4; mkTopTerm (enc, fallbackVar))
         else
-          let
-            val v = Array.sub (nVar, u)
-            val lo = Array.sub (nLo, u)
-            val hi = Array.sub (nHi, u)
-            val xv = Term.Var (varOf v)
-          in
-            if lo = 0 andalso hi = 1 then
-              (charge 1; xv)
-            else if lo = 1 andalso hi = 0 then
-              (charge 2; Term.App (#notSym enc, [xv]))
-            else if lo = 0 then
+          case Bdd.inspect (mgr, u) of
+            NONE =>
+              if u = bF then (charge 4; mkBotTerm (enc, fallbackVar))
+              else (charge 4; mkTopTerm (enc, fallbackVar))
+          | SOME (v, lo, hi) =>
               let
-                val tHi = expand (hi, depth + 1)
+                val xv = Term.Var (varOf v)
               in
-                charge 2;
-                Term.App (#andSym enc, [xv, tHi])
+                if lo = bF andalso hi = bT then
+                  (charge 1; xv)
+                else if lo = bT andalso hi = bF then
+                  (charge 2; Term.App (#notSym enc, [xv]))
+                else if lo = bF then
+                  let
+                    val tHi = expand (hi, depth + 1)
+                  in
+                    charge 2;
+                    Term.App (#andSym enc, [xv, tHi])
+                  end
+                else if hi = bF then
+                  let
+                    val tLo = expand (lo, depth + 1)
+                  in
+                    charge 3;
+                    Term.App (#andSym enc, [Term.App (#notSym enc, [xv]), tLo])
+                  end
+                else if lo = bT then
+                  let
+                    val tHi = expand (hi, depth + 1)
+                  in
+                    charge 3;
+                    Term.App (#orSym enc, [Term.App (#notSym enc, [xv]), tHi])
+                  end
+                else if hi = bT then
+                  let
+                    val tLo = expand (lo, depth + 1)
+                  in
+                    charge 2;
+                    Term.App (#orSym enc, [xv, tLo])
+                  end
+                else
+                  let
+                    val tHi = expand (hi, depth + 2)
+                    val tLo = expand (lo, depth + 3)
+                  in
+                    charge 6;
+                    Term.App (#orSym enc,
+                              [Term.App (#andSym enc, [xv, tHi]),
+                               Term.App (#andSym enc, [Term.App (#notSym enc, [xv]), tLo])])
+                  end
               end
-            else if hi = 0 then
-              let
-                val tLo = expand (lo, depth + 1)
-              in
-                charge 3;
-                Term.App (#andSym enc, [Term.App (#notSym enc, [xv]), tLo])
-              end
-            else if lo = 1 then
-              let
-                val tHi = expand (hi, depth + 1)
-              in
-                charge 3;
-                Term.App (#orSym enc, [Term.App (#notSym enc, [xv]), tHi])
-              end
-            else if hi = 1 then
-              let
-                val tLo = expand (lo, depth + 1)
-              in
-                charge 2;
-                Term.App (#orSym enc, [xv, tLo])
-              end
-            else
-              let
-                val tHi = expand (hi, depth + 2)
-                val tLo = expand (lo, depth + 3)
-              in
-                charge 6;
-                Term.App (#orSym enc,
-                          [Term.App (#andSym enc, [xv, tHi]),
-                           Term.App (#andSym enc, [Term.App (#notSym enc, [xv]), tLo])])
-              end
-          end
 
       val res = expand (n, 0)
       val () = Term.validate (#sign enc, res)

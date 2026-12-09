@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 40 of 40 entries documented |
+| Documentation | 24 of 24 entries documented |
 | Tests | not listed |
 | Source | [lib/logic/sat\_sig.sml](../../../../lib/logic/sat_sig.sml) |
 
@@ -23,7 +23,8 @@ structure Sat :> SAT
 
 Efficient propositional logic representations and solvers: Tseitin and
 standard CNF, DIMACS codec, classic DPLL, production CDCL (2-watched
-literals, 1-UIP, VSIDS, RUP proofs), and canonical hash-consed ROBDDs.
+literals, 1-UIP, VSIDS, Luby restarts, RUP proofs), and `Term.t <-> Bdd`
+conversion over `lib/bdd`.
 
 ## Interface
 
@@ -48,14 +49,6 @@ sig
       <a href="#con-dpllsat">DpllSat</a> of model
     | <a href="#con-dpllunsat">DpllUnsat</a> of dpll_proof
     | <a href="#con-dpllunknown">DpllUnknown</a> of string
-  type <a href="#type-bdd_mgr">bdd_mgr</a>
-  eqtype <a href="#type-bdd_node">bdd_node</a>
-  datatype <a href="#type-bdd_op">bdd_op</a> =
-      <a href="#con-bddand">BddAnd</a>
-    | <a href="#con-bddor">BddOr</a>
-    | <a href="#con-bddxor">BddXor</a>
-    | <a href="#con-bddimpl">BddImpl</a>
-    | <a href="#con-bddiff">BddIff</a>
   type <a href="#type-prop_encoding">prop_encoding</a> = {
     <a href="#fld-prop_encoding.sign">sign</a> : Signature.t,
     <a href="#fld-prop_encoding.propsort">propSort</a> : Signature.sort_id,
@@ -80,21 +73,8 @@ sig
   val <a href="#val-verifymodel">verifyModel</a> : cnf * model -&gt; bool
   val <a href="#val-verifyrupproof">verifyRupProof</a> : cnf * rup_proof -&gt; bool
   val <a href="#val-verifydpllproof">verifyDpllProof</a> : cnf * dpll_proof -&gt; bool
-  val <a href="#val-newbddmgr">newBddMgr</a> : {<a href="#fld-newbddmgr.maxnodes">maxNodes</a> : int} -&gt; bdd_mgr
-  val <a href="#val-bddfalse">bddFalse</a> : bdd_mgr -&gt; bdd_node
-  val <a href="#val-bddtrue">bddTrue</a> : bdd_mgr -&gt; bdd_node
-  val <a href="#val-bddvar">bddVar</a> : bdd_mgr * int -&gt; bdd_node
-  val <a href="#val-bddnot">bddNot</a> : bdd_mgr * bdd_node -&gt; bdd_node
-  val <a href="#val-bddapply">bddApply</a> : bdd_mgr * bdd_op * bdd_node * bdd_node -&gt; bdd_node
-  val <a href="#val-bddrestrict">bddRestrict</a> : bdd_mgr * bdd_node * int * bool -&gt; bdd_node
-  val <a href="#val-bddexists">bddExists</a> : bdd_mgr * bdd_node * int -&gt; bdd_node
-  val <a href="#val-bddforall">bddForall</a> : bdd_mgr * bdd_node * int -&gt; bdd_node
-  val <a href="#val-bddequiv">bddEquiv</a> : bdd_node * bdd_node -&gt; bool
-  val <a href="#val-bddsatcount">bddSatCount</a> : bdd_mgr * bdd_node * int -&gt; IntInf.int
-  val <a href="#val-bddanysat">bddAnySat</a> : bdd_mgr * bdd_node -&gt; model option
-  val <a href="#val-bddfromterm">bddFromTerm</a> : bdd_mgr * prop_encoding * Term.t -&gt; bdd_node * (Term.var * int) list
-  val <a href="#val-bddtoterm">bddToTerm</a> : bdd_mgr * prop_encoding * (int * Term.var) list * bdd_node -&gt; Term.t
-  val <a href="#val-bddnodecount">bddNodeCount</a> : bdd_mgr -&gt; int
+  val <a href="#val-bddfromterm">bddFromTerm</a> : Bdd.manager * prop_encoding * Term.t -&gt; Bdd.node * (Term.var * int) list
+  val <a href="#val-bddtoterm">bddToTerm</a> : Bdd.manager * prop_encoding * (int * Term.var) list * Bdd.node -&gt; Term.t
 end
 </pre>
 
@@ -210,43 +190,6 @@ DPLL solver verdict with verifiable model or explicit DPLL refutation tree.
 | <a name="con-dpllsat"></a>`DpllSat` | `model` |  |
 | <a name="con-dpllunsat"></a>`DpllUnsat` | `dpll_proof` |  |
 | <a name="con-dpllunknown"></a>`DpllUnknown` | `string` |  |
-
-### <a name="type-bdd_mgr"></a>`bdd_mgr`
-
-```sml
-type bdd_mgr
-```
-
-Mutable hash-consed Reduced Ordered Binary Decision Diagram manager with node cap.
-
-### <a name="type-bdd_node"></a>`bdd_node`
-
-```sml
-eqtype bdd_node
-```
-
-Opaque canonical ROBDD node handle belonging to a [`bdd_mgr`](#type-bdd_mgr).
-
-### <a name="type-bdd_op"></a>`bdd_op`
-
-```sml
-datatype bdd_op =
-    BddAnd
-  | BddOr
-  | BddXor
-  | BddImpl
-  | BddIff
-```
-
-Binary Boolean operator for [`bddApply`](#val-bddapply).
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-bddand"></a>`BddAnd` |  | Conjunction `a /\ b`. |
-| <a name="con-bddor"></a>`BddOr` |  | Disjunction `a \/ b`. |
-| <a name="con-bddxor"></a>`BddXor` |  | Exclusive-or `a (+) b`. |
-| <a name="con-bddimpl"></a>`BddImpl` |  | Implication `a -> b`. |
-| <a name="con-bddiff"></a>`BddIff` |  | Biconditional `a <-> b`. |
 
 ### <a name="type-prop_encoding"></a>`prop_encoding`
 
@@ -382,129 +325,21 @@ val verifyDpllProof : cnf * dpll_proof -> bool
 
 `verifyDpllProof (cnf, pf)` independently verifies a [`dpll_proof`](#type-dpll_proof) refutation tree against `cnf`.
 
-### <a name="val-newbddmgr"></a>`newBddMgr`
-
-```sml
-val newBddMgr : {maxNodes : int} -> bdd_mgr
-```
-
-`newBddMgr {maxNodes}` allocates a hash-consed ROBDD manager capped at `maxNodes`.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-newbddmgr.maxnodes"></a>`maxNodes` | `int` |  |
-
-### <a name="val-bddfalse"></a>`bddFalse`
-
-```sml
-val bddFalse : bdd_mgr -> bdd_node
-```
-
-`bddFalse mgr` returns the canonical false ROBDD terminal node.
-
-### <a name="val-bddtrue"></a>`bddTrue`
-
-```sml
-val bddTrue : bdd_mgr -> bdd_node
-```
-
-`bddTrue mgr` returns the canonical true ROBDD terminal node.
-
-### <a name="val-bddvar"></a>`bddVar`
-
-```sml
-val bddVar : bdd_mgr * int -> bdd_node
-```
-
-`bddVar (mgr, varIdx)` returns the canonical ROBDD node for positive variable `varIdx >= 1`.
-
-### <a name="val-bddnot"></a>`bddNot`
-
-```sml
-val bddNot : bdd_mgr * bdd_node -> bdd_node
-```
-
-`bddNot (mgr, n)` returns the ROBDD negation of `n`.
-
-### <a name="val-bddapply"></a>`bddApply`
-
-```sml
-val bddApply : bdd_mgr * bdd_op * bdd_node * bdd_node -> bdd_node
-```
-
-`bddApply (mgr, oper, a, b)` computes the canonical ROBDD for `oper(a, b)`.
-
-### <a name="val-bddrestrict"></a>`bddRestrict`
-
-```sml
-val bddRestrict : bdd_mgr * bdd_node * int * bool -> bdd_node
-```
-
-`bddRestrict (mgr, n, varIdx, value)` computes Shannon cofactor `n[varIdx := value]`.
-
-### <a name="val-bddexists"></a>`bddExists`
-
-```sml
-val bddExists : bdd_mgr * bdd_node * int -> bdd_node
-```
-
-`bddExists (mgr, n, varIdx)` existentially quantifies `varIdx` out of `n`.
-
-### <a name="val-bddforall"></a>`bddForall`
-
-```sml
-val bddForall : bdd_mgr * bdd_node * int -> bdd_node
-```
-
-`bddForall (mgr, n, varIdx)` universally quantifies `varIdx` out of `n`.
-
-### <a name="val-bddequiv"></a>`bddEquiv`
-
-```sml
-val bddEquiv : bdd_node * bdd_node -> bool
-```
-
-`bddEquiv (a, b)` tests exact semantic equivalence in O(1) via canonical ROBDD identity.
-
-### <a name="val-bddsatcount"></a>`bddSatCount`
-
-```sml
-val bddSatCount : bdd_mgr * bdd_node * int -> IntInf.int
-```
-
-`bddSatCount (mgr, n, numVars)` counts all satisfying assignments over `1..numVars` using [`IntInf`](../../basis/str/IntInf.md).
-
-### <a name="val-bddanysat"></a>`bddAnySat`
-
-```sml
-val bddAnySat : bdd_mgr * bdd_node -> model option
-```
-
-`bddAnySat (mgr, n)` returns `SOME assignment` satisfying `n`, or `NONE` if `n` is false.
-
 ### <a name="val-bddfromterm"></a>`bddFromTerm`
 
 ```sml
-val bddFromTerm : bdd_mgr * prop_encoding * Term.t -> bdd_node * (Term.var * int) list
+val bddFromTerm : Bdd.manager * prop_encoding * Term.t -> Bdd.node * (Term.var * int) list
 ```
 
-`bddFromTerm (mgr, enc, tm)` compiles a propositional [`Term.t`](../sig/TERM.md#type-t) into a canonical ROBDD + var map.
+`bddFromTerm (mgr, enc, tm)` compiles a propositional [`Term.t`](../sig/TERM.md#type-t) into a canonical [`Bdd.node`](../../bdd/sig/BDD.md#type-node) \+ var map.
 
 ### <a name="val-bddtoterm"></a>`bddToTerm`
 
 ```sml
-val bddToTerm : bdd_mgr * prop_encoding * (int * Term.var) list * bdd_node -> Term.t
+val bddToTerm : Bdd.manager * prop_encoding * (int * Term.var) list * Bdd.node -> Term.t
 ```
 
-`bddToTerm (mgr, enc, varMap, n)` reads an ROBDD back into a propositional [`Term.t`](../sig/TERM.md#type-t).
-
-### <a name="val-bddnodecount"></a>`bddNodeCount`
-
-```sml
-val bddNodeCount : bdd_mgr -> int
-```
-
-`bddNodeCount mgr` returns the total number of unique nodes currently allocated in `mgr`.
+`bddToTerm (mgr, enc, varMap, n)` reads a [`Bdd.node`](../../bdd/sig/BDD.md#type-node) back into a propositional [`Term.t`](../sig/TERM.md#type-t).
 
 ---
 

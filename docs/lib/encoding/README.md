@@ -5,13 +5,13 @@ UTF-32 (BE and LE), US-ASCII, ISO-8859-1, ISO-8859-15 and Windows-1252,
 with strict error reporting, byte-order mark detection and IANA charset
 name lookup.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [i](index/i.md) [n](index/n.md) [s](index/s.md) [u](index/u.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [i](index/i.md) [m](index/m.md) [n](index/n.md) [r](index/r.md) [s](index/s.md) [u](index/u.md) [w](index/w.md)
 
 ## Text and terminals
 
 | Signature |  |
 | --- | --- |
-| [`ENCODING`](sig/ENCODING.md) | Character encodings: streaming and whole-buffer byte codecs that decode strictly into UTF-8 strings and encode UTF-8 strings back to bytes, with byte-order mark detection and IANA charset alias lookup. |
+| [`ENCODING`](sig/ENCODING.md) | Character encodings: streaming and whole-buffer byte codecs over `lib/unicode`, BOM detection, and IANA charset alias lookup. |
 
 ---
 

@@ -5,27 +5,10 @@ structure SvgBuild :> SVG_BUILD =
 struct
   type mod_fn = Svg.common -> Svg.common
 
-  (* ---- Small deterministic ASCII helpers ---- *)
+  (* ---- Small deterministic ASCII helpers (via lib/unicode Ascii) ---- *)
 
-  fun isWsp (c : char) : bool =
-    c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\f"
-
-  fun trimAscii (s : string) : string =
-    let
-      val n = String.size s
-      fun left i = if i < n andalso isWsp (String.sub (s, i)) then left (i + 1) else i
-      fun right i = if i > 0 andalso isWsp (String.sub (s, i - 1)) then right (i - 1) else i
-      val l = left 0
-      val r = right n
-    in
-      if l >= r then "" else String.substring (s, l, r - l)
-    end
-
-  fun asciiLowerChar (c : char) : char =
-    if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
-
-  fun asciiLower (s : string) : string =
-    CharVector.tabulate (String.size s, fn i => asciiLowerChar (String.sub (s, i)))
+  val trimAscii = Ascii.trim
+  val asciiLower = Ascii.toLower
 
   fun pxLen (v : real) : CssValue.length =
     CssValue.DimLen (v, CssValue.Px)
@@ -965,88 +948,25 @@ struct
       ]
     }
 
-  (* ---- Pure collision-free <defs> builder ---- *)
-
-  datatype 'a smap =
-      Empty
-    | Node of int * string * 'a * 'a smap * 'a smap
-
-  fun height Empty = 0
-    | height (Node (h, _, _, _, _)) = h
-
-  fun mkNode (k, v, l, r) =
-    let
-      val hl = height l
-      val hr = height r
-    in
-      Node ((if hl > hr then hl else hr) + 1, k, v, l, r)
-    end
-
-  fun balance (k, v, l, r) =
-    let
-      val hl = height l
-      val hr = height r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, lk, lv, ll, lr) =>
-             if height ll >= height lr then
-               mkNode (lk, lv, ll, mkNode (k, v, lr, r))
-             else
-               (case lr of
-                  Node (_, lrk, lrv, lrl, lrr) =>
-                    mkNode (lrk, lrv, mkNode (lk, lv, ll, lrl), mkNode (k, v, lrr, r))
-                | Empty => mkNode (k, v, l, r))
-         | Empty => mkNode (k, v, l, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rk, rv, rl, rr) =>
-             if height rr >= height rl then
-               mkNode (rk, rv, mkNode (k, v, l, rl), rr)
-             else
-               (case rl of
-                  Node (_, rlk, rlv, rll, rlr) =>
-                    mkNode (rlk, rlv, mkNode (k, v, l, rll), mkNode (rk, rv, rlr, rr))
-                | Empty => mkNode (k, v, l, r))
-         | Empty => mkNode (k, v, l, r))
-      else mkNode (k, v, l, r)
-    end
-
-  fun mapInsert (m : 'a smap, k : string, v : 'a) : 'a smap =
-    case m of
-      Empty => Node (1, k, v, Empty, Empty)
-    | Node (_, nk, nv, l, r) =>
-        (case String.compare (k, nk) of
-           LESS => balance (nk, nv, mapInsert (l, k, v), r)
-         | GREATER => balance (nk, nv, l, mapInsert (r, k, v))
-         | EQUAL => mkNode (k, v, l, r))
-
-  fun mapFind (m : 'a smap, k : string) : 'a option =
-    case m of
-      Empty => NONE
-    | Node (_, nk, nv, l, r) =>
-        (case String.compare (k, nk) of
-           LESS => mapFind (l, k)
-         | GREATER => mapFind (r, k)
-         | EQUAL => SOME nv)
+  (* ---- Pure collision-free <defs> builder (via lib/collections) ---- *)
 
   type defs_builder = {
-    counters : int smap,
-    usedIds : unit smap,
+    counters : int StringMap.map,
+    usedIds : StringSet.set,
     nodesRev : Svg.node list
   }
 
   val emptyDefs : defs_builder = {
-    counters = Empty,
-    usedIds = Empty,
+    counters = StringMap.empty,
+    usedIds = StringSet.empty,
     nodesRev = []
   }
 
   fun isNcStart (c : char) : bool =
-    (c >= #"A" andalso c <= #"Z") orelse (c >= #"a" andalso c <= #"z") orelse c = #"_"
+    Ascii.isAlpha c orelse c = #"_"
 
   fun isNcChar (c : char) : bool =
-    isNcStart c orelse (c >= #"0" andalso c <= #"9") orelse c = #"-" orelse c = #"."
+    isNcStart c orelse Ascii.isDigit c orelse c = #"-" orelse c = #"."
 
   fun sanitizePrefix (raw : string) : string =
     let
@@ -1064,19 +984,18 @@ struct
   fun addDef (prefix : string) (mk : string -> Svg.node) (b : defs_builder) : string * defs_builder =
     let
       val clean = sanitizePrefix prefix
-      val startN = Option.getOpt (mapFind (#counters b, clean), 1)
+      val startN = Option.getOpt (StringMap.find (#counters b, clean), 1)
       fun pick k =
         let val cand = clean ^ "-" ^ Int.toString k
         in
-          case mapFind (#usedIds b, cand) of
-            SOME () => pick (k + 1)
-          | NONE => (cand, k + 1)
+          if StringSet.member (#usedIds b, cand) then pick (k + 1)
+          else (cand, k + 1)
         end
       val (mintedId, nextN) = pick startN
       val node = mk mintedId
       val b' : defs_builder = {
-        counters = mapInsert (#counters b, clean, nextN),
-        usedIds = mapInsert (#usedIds b, mintedId, ()),
+        counters = StringMap.insert (#counters b, clean, nextN),
+        usedIds = StringSet.add (#usedIds b, mintedId),
         nodesRev = node :: #nodesRev b
       }
     in

@@ -34,6 +34,13 @@
     },
     {
      "kind": "type",
+     "name": "compiled_pattern",
+     "spec": "type compiled_pattern",
+     "doc": "A compiled standalone XSLT 3.0 match pattern (section 5.5).\n\n",
+     "page": "sig/XSLT.md#type-compiled_pattern"
+    },
+    {
+     "kind": "type",
      "name": "output_result",
      "spec": "type output_result = {\n  principal : Xdm.seq,\n  principalFormat : XdmSerialize.params,\n  secondary : (Uri.t * Xdm.seq * XdmSerialize.params) list\n}",
      "doc": "Transformation result carrying the principal output sequence, its\nserialization parameters, and any `<xsl:result-document>` secondary outputs.\n\n",
@@ -157,6 +164,27 @@
      "spec": "val transformStream : run_config -> compiled_stylesheet -> XmlStream.reader * XmlStream.writer -> unit",
      "doc": "`transformStream cfg ss (reader, writer)` transforms XML events from `reader` into `writer` using `ss` under `cfg`.\n\n**Raises** `XsltError` on transformation errors (XML well-formedness errors propagate from the underlying stream).\n\n",
      "page": "sig/XSLT.md#val-transformstream"
+    },
+    {
+     "kind": "val",
+     "name": "compilePattern",
+     "spec": "val compilePattern : (string -> string option) * string -> compiled_pattern",
+     "doc": "`compilePattern (resolveNs, src)` parses and compiles an XSLT 3.0 match pattern `src`.\n\nSupports unions, `intersect`/`except`, predicates, parenthesized groups,\nroot patterns, and `id()`/`key()`, resolving prefixes via `resolveNs`.\n\n**Raises** `XsltError` (`XTSE0340`) on invalid pattern syntax or undeclared namespace prefixes.\n\n**Example** `let val p = compilePattern (fn _ => NONE, \"item[@ok='1']\") val doc = Xdm.fromDocument (Xml.parse \"<r><item ok='1'/><item ok='0'/></r>\") in length (selectMatchingNodes (XPath.defaultDynamic, p, doc)) = 1 end`\n\n",
+     "page": "sig/XSLT.md#val-compilepattern"
+    },
+    {
+     "kind": "val",
+     "name": "matchPattern",
+     "spec": "val matchPattern : XPath.dynamic_context * compiled_pattern * Xdm.item -> bool",
+     "doc": "`matchPattern (dc, pat, item)` reports whether XDM `item` matches compiled\npattern `pat` under dynamic context `dc`.\n\n**Raises** `XsltError` or `XPath.XPathError` if evaluating a pattern predicate fails.\n\n**Example** `let val p = compilePattern (fn _ => NONE, \"/\") val doc = Xdm.fromDocument (Xml.parse \"<a/>\") in matchPattern (XPath.defaultDynamic, p, Xdm.Node doc) end`\n\n",
+     "page": "sig/XSLT.md#val-matchpattern"
+    },
+    {
+     "kind": "val",
+     "name": "selectMatchingNodes",
+     "spec": "val selectMatchingNodes : XPath.dynamic_context * compiled_pattern * Xdm.node -> Xdm.node list",
+     "doc": "`selectMatchingNodes (dc, pat, root)` returns every node matching `pat` in `root`'s subtree.\n\nIncludes attributes and returns matches in forward document order without\nduplicates.\n\n**Raises** `XsltError` or `XPath.XPathError` if evaluating a pattern predicate fails.\n\n",
+     "page": "sig/XSLT.md#val-selectmatchingnodes"
     }
    ]
   }

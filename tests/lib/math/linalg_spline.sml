@@ -1,7 +1,7 @@
 (* libraries: test/unit unicode *)
-(* Unit tests for LinAlg (LU, Cholesky, Householder QR, 2x2 SVD, symmetric 3x3
-   Jacobi eigensolver) and Spline (NaturalCubic, ClampedCubic, NotAKnotCubic,
-   MonotonePchip, Akima). *)
+(* Unit tests for LinAlg (LU, Cholesky, Householder QR, 2x2 SVD, general
+   symmetric Jacobi eigensolver, PSD lower factor, Thomas tridiagonal solver)
+   and Spline (NaturalCubic, ClampedCubic, NotAKnotCubic, MonotonePchip, Akima). *)
 structure MathLinAlgSplineTests =
 struct
   val check = Expect.that
@@ -113,7 +113,7 @@ struct
         Vector.fromList [~2.0, 3.0, ~1.0],
         Vector.fromList [2.0, ~1.0, 3.0]
       ])
-      val eig = LinAlg.symEigen3x3 sym
+      val eig = LinAlg.symEigen sym
       val evs = #values eig
       val vecs = #vectors eig
       val diagMat = LinAlg.tabulate (3, 3, fn (i, j) => if i = j then Vector.sub (evs, i) else 0.0)
@@ -125,14 +125,162 @@ struct
       checkSvd ("svd reflection", 2.0, 0.0, 0.0, ~5.0);
       checkSvd ("svd singular", 1.0, 2.0, 2.0, 4.0);
       checkSvd ("svd huge", 1.0e100, ~2.0e100, 3.0e100, 4.0e100);
-      check ("symEigen3x3 sorted",
+      check ("symEigen 3x3 sorted",
         Vector.sub (evs, 0) <= Vector.sub (evs, 1) andalso Vector.sub (evs, 1) <= Vector.sub (evs, 2));
-      check ("symEigen3x3 exact eigenvalues [2, 2, 8]",
+      check ("symEigen 3x3 exact eigenvalues [2, 2, 8]",
         vecApprox (1.0e~12, evs, Vector.fromList [2.0, 2.0, 8.0]));
-      check ("symEigen3x3 V^T V = I",
+      check ("symEigen 3x3 V^T V = I",
         matApprox (1.0e~13, LinAlg.matMul (LinAlg.transpose vecs, vecs), LinAlg.identity 3));
-      check ("symEigen3x3 A V = V D",
+      check ("symEigen 3x3 A V = V D",
         matApprox (1.0e~12, LinAlg.matMul (sym, vecs), LinAlg.matMul (vecs, diagMat)))
+    end
+
+  fun linalgNewFactorsAndSolvers () =
+    let
+      (* 1. General n x n symEigen: 0x0, 1x1, 5x5 dense symmetric, negative & repeated eigenvalues *)
+      val eig0 = LinAlg.symEigen (LinAlg.identity 0)
+      val eig1 = LinAlg.symEigen (LinAlg.fromRows (Vector.fromList [Vector.fromList [~4.25]]))
+      val sym5 = LinAlg.tabulate (5, 5, fn (i, j) =>
+        let val d = Int.abs (i - j)
+        in if d = 0 then Real.fromInt (i + 1) - 2.5
+           else 1.0 / Real.fromInt (d + 1)
+        end)
+      val eig5 = LinAlg.symEigen sym5
+      val vals5 = #values eig5
+      val vecs5 = #vectors eig5
+      val diag5 = LinAlg.tabulate (5, 5, fn (i, j) => if i = j then Vector.sub (vals5, i) else 0.0)
+      val sorted5 =
+        List.all (fn i => Vector.sub (vals5, i) <= Vector.sub (vals5, i + 1) + 1.0e~15) [0, 1, 2, 3]
+      val trace5 =
+        Vector.foldl (op +) 0.0 vals5
+      val expectedTrace5 =
+        List.foldl (fn (i, acc) => acc + LinAlg.sub (sym5, i, i)) 0.0 [0, 1, 2, 3, 4]
+
+      (* 2. choleskyFactor: SPD lower-triangular L * L^T = A *)
+      val spd = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [4.0, 12.0, ~16.0],
+        Vector.fromList [12.0, 37.0, ~43.0],
+        Vector.fromList [~16.0, ~43.0, 98.0]
+      ])
+      val lChol = LinAlg.choleskyFactor spd
+      val lUpperZero =
+        List.all (fn i =>
+          List.all (fn j => j <= i orelse approx (0.0, LinAlg.sub (lChol, i, j), 0.0)) [0, 1, 2])
+          [0, 1, 2]
+      val nonSpd = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [1.0, 2.0],
+        Vector.fromList [2.0, 1.0]
+      ])
+
+      (* 3. qrFactor: rectangular 5x3, square 4x4, and rank-deficient 4x3 *)
+      val rect = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [1.0, ~1.0, 4.0],
+        Vector.fromList [1.0, 4.0, ~2.0],
+        Vector.fromList [1.0, 4.0, 2.0],
+        Vector.fromList [1.0, ~1.0, 0.0],
+        Vector.fromList [2.0, 1.0, ~1.0]
+      ])
+      val {q = qRect, r = rRect} = LinAlg.qrFactor rect
+      val rUpperOk =
+        List.all (fn i =>
+          List.all (fn j => j >= i orelse approx (0.0, LinAlg.sub (rRect, i, j), 0.0)) [0, 1, 2])
+          [0, 1, 2]
+      val rankDef = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [1.0, 2.0, 3.0],
+        Vector.fromList [2.0, 4.0, 5.0],
+        Vector.fromList [3.0, 6.0, 7.0],
+        Vector.fromList [4.0, 8.0, 9.0]
+      ])
+      val {q = qDef, r = rDef} = LinAlg.qrFactor rankDef
+
+      (* 4. psdLowerFactor: SPD, rank-deficient PSD correlation matrix, and indefinite clamping *)
+      val lPsdSpd = LinAlg.psdLowerFactor spd
+      val psdCorr = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [1.0, 1.0, 0.5],
+        Vector.fromList [1.0, 1.0, 0.5],
+        Vector.fromList [0.5, 0.5, 1.0]
+      ])
+      val lPsdCorr = LinAlg.psdLowerFactor psdCorr
+      val lPsdCorrLower =
+        List.all (fn i =>
+          List.all (fn j => j <= i orelse approx (0.0, LinAlg.sub (lPsdCorr, i, j), 0.0)) [0, 1, 2])
+          [0, 1, 2]
+      val lPsd1 = LinAlg.psdLowerFactor (LinAlg.fromRows (Vector.fromList [Vector.fromList [9.0]]))
+      val lPsdClamp = LinAlg.psdLowerFactor nonSpd
+      val clampProd = LinAlg.matMul (lPsdClamp, LinAlg.transpose lPsdClamp)
+      val clampEigs = #values (LinAlg.symEigen clampProd)
+
+      (* 5. solveTridiagonal: 0, 1, 2, 10, and singular *)
+      val tri0 = LinAlg.solveTridiagonal {
+        lower = Vector.fromList [], diag = Vector.fromList [],
+        upper = Vector.fromList [], rhs = Vector.fromList []
+      }
+      val tri1 = LinAlg.solveTridiagonal {
+        lower = Vector.fromList [], diag = Vector.fromList [4.0],
+        upper = Vector.fromList [], rhs = Vector.fromList [10.0]
+      }
+      val nTri = 10
+      val loTri = Vector.tabulate (nTri - 1, fn i => ~1.0 - 0.1 * Real.fromInt i)
+      val dgTri = Vector.tabulate (nTri, fn i => 4.0 + 0.2 * Real.fromInt i)
+      val upTri = Vector.tabulate (nTri - 1, fn i => ~0.5 - 0.05 * Real.fromInt i)
+      val xTriTrue = Vector.tabulate (nTri, fn i => Real.fromInt (i + 1) - 5.5)
+      val rhsTri = Vector.tabulate (nTri, fn i =>
+        (if i > 0 then Vector.sub (loTri, i - 1) * Vector.sub (xTriTrue, i - 1) else 0.0)
+        + Vector.sub (dgTri, i) * Vector.sub (xTriTrue, i)
+        + (if i < nTri - 1 then Vector.sub (upTri, i) * Vector.sub (xTriTrue, i + 1) else 0.0))
+      val xTriSol = LinAlg.solveTridiagonal {
+        lower = loTri, diag = dgTri, upper = upTri, rhs = rhsTri
+      }
+    in
+      check ("symEigen 0x0", Vector.length (#values eig0) = 0 andalso LinAlg.rows (#vectors eig0) = 0);
+      check ("symEigen 1x1",
+        vecApprox (1.0e~15, #values eig1, Vector.fromList [~4.25])
+        andalso matApprox (1.0e~15, #vectors eig1, LinAlg.identity 1));
+      check ("symEigen 5x5 sorted ascending", sorted5);
+      check ("symEigen 5x5 trace preserved", approx (1.0e~12, trace5, expectedTrace5));
+      check ("symEigen 5x5 V^T V = I",
+        matApprox (1.0e~12, LinAlg.matMul (LinAlg.transpose vecs5, vecs5), LinAlg.identity 5));
+      check ("symEigen 5x5 A V = V D",
+        matApprox (1.0e~12, LinAlg.matMul (sym5, vecs5), LinAlg.matMul (vecs5, diag5)));
+      Expect.raises ("symEigen non-square raises", fn LinAlg.DimensionMismatch _ => true | _ => false,
+        fn () => LinAlg.symEigen rect);
+      check ("choleskyFactor lower triangular", lUpperZero);
+      check ("choleskyFactor L L^T = A",
+        matApprox (1.0e~12, LinAlg.matMul (lChol, LinAlg.transpose lChol), spd));
+      Expect.raises ("choleskyFactor non-SPD raises", fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.choleskyFactor nonSpd);
+      check ("qrFactor rectangular R upper triangular", rUpperOk);
+      check ("qrFactor rectangular Q^T Q = I",
+        matApprox (1.0e~12, LinAlg.matMul (LinAlg.transpose qRect, qRect), LinAlg.identity 3));
+      check ("qrFactor rectangular Q R = A",
+        matApprox (1.0e~12, LinAlg.matMul (qRect, rRect), rect));
+      check ("qrFactor rank-deficient Q^T Q = I",
+        matApprox (1.0e~12, LinAlg.matMul (LinAlg.transpose qDef, qDef), LinAlg.identity 3));
+      check ("qrFactor rank-deficient Q R = A",
+        matApprox (1.0e~12, LinAlg.matMul (qDef, rDef), rankDef));
+      Expect.raises ("qrFactor m < n raises", fn LinAlg.DimensionMismatch _ => true | _ => false,
+        fn () => LinAlg.qrFactor (LinAlg.transpose rect));
+      check ("psdLowerFactor SPD L L^T = A",
+        matApprox (1.0e~12, LinAlg.matMul (lPsdSpd, LinAlg.transpose lPsdSpd), spd));
+      check ("psdLowerFactor rank-deficient lower triangular", lPsdCorrLower);
+      check ("psdLowerFactor rank-deficient L L^T = A",
+        matApprox (1.0e~12, LinAlg.matMul (lPsdCorr, LinAlg.transpose lPsdCorr), psdCorr));
+      check ("psdLowerFactor 1x1 sqrt", approx (1.0e~14, LinAlg.sub (lPsd1, 0, 0), 3.0));
+      check ("psdLowerFactor clamps negative eigenvalues >= 0",
+        Vector.all (fn ev => ev >= ~1.0e~12) clampEigs);
+      check ("solveTridiagonal empty", Vector.length tri0 = 0);
+      check ("solveTridiagonal 1x1", vecApprox (1.0e~14, tri1, Vector.fromList [2.5]));
+      check ("solveTridiagonal 10x10 exact", vecApprox (1.0e~12, xTriSol, xTriTrue));
+      Expect.raises ("solveTridiagonal singular raises", fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.solveTridiagonal {
+          lower = Vector.fromList [1.0], diag = Vector.fromList [0.0, 2.0],
+          upper = Vector.fromList [1.0], rhs = Vector.fromList [1.0, 1.0]
+        });
+      Expect.raises ("solveTridiagonal length mismatch raises", fn LinAlg.DimensionMismatch _ => true | _ => false,
+        fn () => LinAlg.solveTridiagonal {
+          lower = Vector.fromList [1.0, 2.0], diag = Vector.fromList [2.0, 2.0],
+          upper = Vector.fromList [1.0], rhs = Vector.fromList [1.0, 1.0]
+        })
     end
 
   fun splineCubicExactness () =
@@ -210,6 +358,7 @@ struct
     Test.describe "math/linalg_spline"
       [Test.it "linalg-lu-cholesky" linalgLuAndCholesky,
        Test.it "linalg-qr-svd-eigen" linalgQrSvdEigen,
+       Test.it "linalg-new-factors-solvers" linalgNewFactorsAndSolvers,
        Test.it "spline-cubic-exactness" splineCubicExactness,
        Test.it "spline-pchip-akima" splinePchipAndAkima]
 end

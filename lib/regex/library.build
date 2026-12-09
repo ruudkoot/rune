@@ -2,7 +2,7 @@
    section 7.6 (docs/plans/lib/xml-part2.md, M2): packed Unicode CaseFolding
    and Blocks tables, linear-time Thompson/Pike NFA execution and bounded
    memoized backtracking for backreferences. *)
-requires unicode end
+requires collections unicode end
 exports (structure Regex, signature REGEX)
 annotate "demand" in
   regex_unicode_data.sml

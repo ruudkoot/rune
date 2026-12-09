@@ -1143,6 +1143,27 @@
      "page": "sig/XDM_SERIALIZE.md#val-withjsonnodeoutputmethod"
     },
     {
+     "kind": "val",
+     "name": "methodFromString",
+     "spec": "val methodFromString : string -> method option",
+     "doc": "`methodFromString s` parses a W3C Serialization 3.1 output method name case-insensitively.\n\nAccepts `\"xml\"`, `\"xhtml\"`, `\"html\"`, `\"text\"`, `\"json\"`, or `\"adaptive\"`,\nreturning `NONE` if unrecognized.\n\n**Example** `methodFromString \"HTML\" = SOME Html andalso methodFromString \"unknown\" = NONE`\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-methodfromstring"
+    },
+    {
+     "kind": "val",
+     "name": "applyParam",
+     "spec": "val applyParam : (string * string) * params -> params",
+     "doc": "`applyParam ((name, value), p)` applies one W3C Serialization 3.1 parameter pair onto `p`.\n\nSupports `method`, `version`, `html-version`, `encoding`, `indent`,\n`omit-xml-declaration`, `standalone`, `doctype-public`, `doctype-system`,\n`cdata-section-elements`, `suppress-indentation`, `item-separator`,\n`allow-duplicate-names`, `normalization-form`, `byte-order-mark`,\n`undeclare-prefixes`, `include-content-type`, `json-node-output-method`,\nand `media-type`.\n\n**Raises** `SerializationError` (`SEPM0016`, `SESU0007`) on invalid method,\nboolean, or encoding values.\n\n**Example** `serializeString (applyParam ((\"omit-xml-declaration\", \"yes\"), default)) (Xdm.singleton (Xdm.Node (Xdm.fromDocument (Xml.parse \"<a/>\")))) = \"<a/>\"`\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-applyparam"
+    },
+    {
+     "kind": "val",
+     "name": "fromPairs",
+     "spec": "val fromPairs : (string * string) list -> params",
+     "doc": "`fromPairs kvs` constructs a `params` bundle by folding `applyParam` over\n`kvs` starting from `default`.\n\n**Raises** `SerializationError` (`SEPM0016`, `SESU0007`) on invalid parameter values.\n\n**Example** `serializeString (fromPairs [(\"method\", \"xml\"), (\"omit-xml-declaration\", \"yes\")]) (Xdm.singleton (Xdm.Node (Xdm.fromDocument (Xml.parse \"<x/>\")))) = \"<x/>\"`\n\n",
+     "page": "sig/XDM_SERIALIZE.md#val-frompairs"
+    },
+    {
      "kind": "exception",
      "name": "SerializationError",
      "spec": "exception SerializationError of {code : string, message : string}",

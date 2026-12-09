@@ -1,11 +1,13 @@
 # Index: C
 
-[Overview](../README.md) &middot; **c** [d](d.md) [o](o.md) [r](r.md) [t](t.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; **c** [d](d.md) [m](m.md) [o](o.md) [r](r.md) [s](s.md) [t](t.md) [w](w.md) [x](x.md)
 
 - `compile_config` (type): [XSLT](../sig/XSLT.md#type-compile_config)
 - `compiled_package` (type): [XSLT](../sig/XSLT.md#type-compiled_package)
+- `compiled_pattern` (type): [XSLT](../sig/XSLT.md#type-compiled_pattern)
 - `compiled_stylesheet` (type): [XSLT](../sig/XSLT.md#type-compiled_stylesheet)
 - `compilePackage` (val): [XSLT](../sig/XSLT.md#val-compilepackage)
+- `compilePattern` (val): [XSLT](../sig/XSLT.md#val-compilepattern)
 - `compileStylesheet` (val): [XSLT](../sig/XSLT.md#val-compilestylesheet)
 
 ---

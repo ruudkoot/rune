@@ -161,19 +161,9 @@ struct
 
           (* Lookup break kind at byte boundary `off` *)
           fun breakAt (off : int) : FontBidi.break_kind =
-            let
-              fun bsearch (lo, hi) =
-                if lo > hi then FontBidi.BreakProhibited
-                else
-                  let
-                    val mid = lo + (hi - lo) div 2
-                    val (bOff, bk) = Vector.sub (breaksVec, mid)
-                  in
-                    if off < bOff then bsearch (lo, mid - 1)
-                    else if off > bOff then bsearch (mid + 1, hi)
-                    else bk
-                  end
-            in bsearch (0, nBrk - 1) end
+            case BinarySearch.find (fn ((bOff, _), k) => Int.compare (bOff, k)) (breaksVec, off) of
+              SOME idx => #2 (Vector.sub (breaksVec, idx))
+            | NONE => FontBidi.BreakProhibited
 
           (* Split each BiDi run at whitespace/newline/break boundaries into tokens *)
           fun splitRun (run : FontBidi.bidi_run) : token list =

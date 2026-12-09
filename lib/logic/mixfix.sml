@@ -74,79 +74,15 @@ struct
   val maxAmbiguousReadings : int = 4
   val maxBackpointersPerItem : int = 16
 
-  (* ---- Internal Persistent AVL Map ---- *)
+  fun cmpTriple ((s1 : int, p1 : int, d1 : int), (s2 : int, p2 : int, d2 : int)) : order =
+    case Int.compare (s1, s2) of
+      EQUAL =>
+        (case Int.compare (p1, p2) of
+           EQUAL => Int.compare (d1, d2)
+         | ord => ord)
+    | ord => ord
 
-  datatype ('k, 'v) avl =
-      Empty
-    | Node of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
-
-  fun avlHeight Empty = 0
-    | avlHeight (Node (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      Node (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  Node (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  Node (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      Empty => NONE
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      Empty => Node (1, Empty, key, value, Empty)
-    | Node (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => Node (h, l, key, value, r))
-
-  fun avlKeys (tree : ('k, 'v) avl) : 'k list =
-    let
-      fun go (Empty, acc) = acc
-        | go (Node (_, l, k, _, r), acc) = go (l, k :: go (r, acc))
-    in
-      go (tree, [])
-    end
+  structure TripleMap = OrdMapFn (struct type ord_key = int * int * int val compare = cmpTriple end)
 
   (* ---- Small Helpers & Error Formatting ---- *)
 
@@ -172,12 +108,10 @@ struct
   }
 
   fun isAsciiIdentStart (c : char) : bool =
-    (c >= #"a" andalso c <= #"z")
-    orelse (c >= #"A" andalso c <= #"Z")
-    orelse c = #"_"
+    Ascii.isAlpha c orelse c = #"_"
 
   fun isAsciiIdentChar (c : char) : bool =
-    isAsciiIdentStart c orelse (c >= #"0" andalso c <= #"9")
+    Ascii.isAlphaNum c orelse c = #"_"
 
   fun isPureIdent (s : string) : bool =
     let
@@ -581,14 +515,6 @@ struct
     | eqBackptr (BpComplete (a1, b1), BpComplete (a2, b2)) = a1 = a2 andalso b1 = b2
     | eqBackptr _ = false
 
-  fun cmpKey ((s1 : int, p1 : int, d1 : int), (s2 : int, p2 : int, d2 : int)) : order =
-    case Int.compare (s1, s2) of
-      EQUAL =>
-        (case Int.compare (p1, p2) of
-           EQUAL => Int.compare (d1, d2)
-         | ord => ord)
-    | ord => ord
-
   exception ChartLimitExceeded
 
   datatype earley_outcome =
@@ -675,10 +601,10 @@ struct
               itemBps := newB
             end
 
-          val colMaps : (int * int * int, int) avl array =
-            Array.array (n + 1, Empty : (int * int * int, int) avl)
-          val waiting : (int, int list) avl array =
-            Array.array (n + 1, Empty : (int, int list) avl)
+          val colMaps : int TripleMap.map array =
+            Array.array (n + 1, TripleMap.empty : int TripleMap.map)
+          val waiting : int list IntMap.map array =
+            Array.array (n + 1, IntMap.empty : int list IntMap.map)
           val colLists : int list array = Array.array (n + 1, [] : int list)
 
           (* Current column queue represented as reversed pending list *)
@@ -690,7 +616,7 @@ struct
               val key = (start, pId, dot)
               val cmap = Array.sub (colMaps, col)
             in
-              case avlLookup cmpKey (cmap, key) of
+              case TripleMap.find (cmap, key) of
                 SOME existingId =>
                   let
                     val bps = Array.sub (!itemBps, existingId)
@@ -723,7 +649,7 @@ struct
                     val () = Array.update (!itemStart, id, start)
                     val () = Array.update (!itemEnd, id, col)
                     val () = Array.update (!itemBps, id, [bp])
-                    val () = Array.update (colMaps, col, avlInsert cmpKey (cmap, key, id))
+                    val () = Array.update (colMaps, col, TripleMap.insert (cmap, key, id))
                     val () = Array.update (colLists, col, id :: Array.sub (colLists, col))
                     val prod = Vector.sub (prods, pId)
                     val () =
@@ -732,9 +658,9 @@ struct
                            NT ntB =>
                              let
                                val wmap = Array.sub (waiting, col)
-                               val prev = Option.getOpt (avlLookup Int.compare (wmap, ntB), [])
+                               val prev = Option.getOpt (IntMap.find (wmap, ntB), [])
                              in
-                               Array.update (waiting, col, avlInsert Int.compare (wmap, ntB, id :: prev))
+                               Array.update (waiting, col, IntMap.insert (wmap, ntB, id :: prev))
                              end
                          | TermPred _ => ())
                       else ()
@@ -774,7 +700,7 @@ struct
                         let
                           val lhs = #lhs prod
                           val wlist =
-                            Option.getOpt (avlLookup Int.compare (Array.sub (waiting, start), lhs), [])
+                            Option.getOpt (IntMap.find (Array.sub (waiting, start), lhs), [])
                         in
                           List.app
                             (fn wId =>
@@ -958,20 +884,13 @@ struct
 
   (* ---- Grammar Construction Helpers ---- *)
 
-  fun sortUniqueInts (xs : int list) : int list =
+  fun buildPrecIndex (precs : int list) : int IntMap.map * int =
     let
-      val tree = List.foldl (fn (x, t) => avlInsert Int.compare (t, x, ())) Empty xs
-    in
-      avlKeys tree
-    end
-
-  fun buildPrecIndex (precs : int list) : (int, int) avl * int =
-    let
-      val sorted = sortUniqueInts precs
+      val sorted = ListSort.sortUnique Int.compare precs
       fun go ([], idx, map) = (map, idx)
-        | go (p :: rest, idx, map) = go (rest, idx + 1, avlInsert Int.compare (map, p, idx))
+        | go (p :: rest, idx, map) = go (rest, idx + 1, IntMap.insert (map, p, idx))
     in
-      go (sorted, 0, Empty)
+      go (sorted, 0, IntMap.empty)
     end
 
   fun exactMatchPred (accepted : string list) : tok -> bool =
@@ -1276,8 +1195,8 @@ struct
       val {lamPrec, appPrec} = computeHoPrecs hs
       val freeSet =
         List.foldl
-          (fn (v, s) => avlInsert String.compare (s, formatVarName (#name v, #index v), ()))
-          Empty
+          (fn (v, s) => StringSet.add (s, formatVarName (#name v, #index v)))
+          StringSet.empty
           (HoTerm.freeVars tm)
 
       val reservedNames =
@@ -1285,30 +1204,30 @@ struct
           (fn (id, s) =>
              let
                val info = HoTerm.constInfo (hs, id)
-               val s1 = avlInsert String.compare (s, #name info, ())
+               val s1 = StringSet.add (s, #name info)
                val s2 =
                  case #binder info of
                    NONE => s1
-                 | SOME b => avlInsert String.compare (s1, #keyword b, ())
+                 | SOME b => StringSet.add (s1, #keyword b)
              in
                case #syntax info of
                  NONE => s2
                | SOME syn =>
                    List.foldl
-                     (fn (Signature.Token tok, acc) => avlInsert String.compare (acc, tok, ())
+                     (fn (Signature.Token tok, acc) => StringSet.add (acc, tok)
                        | (Signature.Hole, acc) => acc)
                      s2
                      (#parts syn)
              end)
-          (avlInsert String.compare (freeSet, "fun", ()))
+          (StringSet.add (freeSet, "fun"))
           (HoTerm.consts hs)
 
-      fun pickFreshName (hint : string, inScope : (string, unit) avl) : string =
+      fun pickFreshName (hint : string, inScope : StringSet.set) : string =
         let
           val base = if isPureIdent hint then hint else "x"
           fun isTaken cand =
-            Option.isSome (avlLookup String.compare (inScope, cand))
-            orelse Option.isSome (avlLookup String.compare (reservedNames, cand))
+            StringSet.member (inScope, cand)
+            orelse StringSet.member (reservedNames, cand)
           fun tryIdx k =
             let
               val cand = if k = 0 then base else base ^ Int.toString k
@@ -1355,7 +1274,7 @@ struct
           if paren then wrapParens body else body
         end
 
-      fun fmt (inScope : (string, unit) avl, bEnv : string list)
+      fun fmt (inScope : StringSet.set, bEnv : string list)
               (req : slot_req, node : HoTerm.t) : unit Pretty.doc =
         case node of
           HoTerm.Bound k => Pretty.text (lookupBound (bEnv, k))
@@ -1379,7 +1298,7 @@ struct
                   AsciiMode => "\\"
                 | UnicodeMode => utf8Lambda
               val varName = pickFreshName (hint, inScope)
-              val inScope' = avlInsert String.compare (inScope, varName, ())
+              val inScope' = StringSet.add (inScope, varName)
               val bodyDoc = fmt (inScope', varName :: bEnv) (SlotAny, body)
               val doc =
                 Pretty.group
@@ -1403,7 +1322,7 @@ struct
                         (UnicodeMode, SOME u) => u
                       | _ => #keyword bspec
                     val varName = pickFreshName (hint, inScope)
-                    val inScope' = avlInsert String.compare (inScope, varName, ())
+                    val inScope' = StringSet.add (inScope, varName)
                     val p = #precedence bspec
                     val bodyDoc =
                       fmt (inScope', varName :: bEnv) (SlotPrefixTrailing p, body)
@@ -1422,7 +1341,7 @@ struct
         | HoTerm.App _ => fmtApp (inScope, bEnv, req, node)
 
       and fmtApp
-            (inScope : (string, unit) avl,
+            (inScope : StringSet.set,
              bEnv : string list,
              req : slot_req,
              node : HoTerm.t) : unit Pretty.doc =
@@ -1451,7 +1370,7 @@ struct
         end
 
       and fmtJuxta
-            (inScope : (string, unit) avl,
+            (inScope : StringSet.set,
              bEnv : string list,
              req : slot_req,
              node : HoTerm.t) : unit Pretty.doc =
@@ -1470,7 +1389,7 @@ struct
             end
         | _ => fmt (inScope, bEnv) (req, node)
     in
-      fmt (Empty, []) (SlotAny, tm)
+      fmt (StringSet.empty, []) (SlotAny, tm)
     end
 
   fun docHoTerm (opts : print_options) (hs : HoTerm.ho_sig, tm : HoTerm.t) : unit Pretty.doc =
@@ -1495,11 +1414,10 @@ struct
     let
       fun go ([], _) = true
         | go (s :: rest, seen) =
-            case avlLookup String.compare (seen, s) of
-              SOME () => false
-            | NONE => go (rest, avlInsert String.compare (seen, s, ()))
+            if StringSet.member (seen, s) then false
+            else go (rest, StringSet.add (seen, s))
     in
-      go (xs, Empty)
+      go (xs, StringSet.empty)
     end
 
   (* ---- First-Order Mixfix Grammar & Sort Inference ---- *)
@@ -1539,8 +1457,7 @@ struct
         : {numNT : int, startNT : int, prods : gprod vector} =
     let
       val symIds = Signature.symbols sig0
-      val varEnvMap =
-        List.foldl (fn ((nm, sid), m) => avlInsert String.compare (m, nm, sid)) Empty varEnv
+      val varEnvMap = StringMap.fromList varEnv
 
       (* Collect non-closed operator precedences, reserved tokens, nullary & call names *)
       val nonClosedPrecs =
@@ -1568,7 +1485,7 @@ struct
                  let
                    val m1 =
                      List.foldl
-                       (fn (Signature.Token s, a) => avlInsert String.compare (a, s, ())
+                       (fn (Signature.Token s, a) => StringSet.add (a, s)
                          | (Signature.Hole, a) => a)
                        m
                        (#parts syn)
@@ -1576,9 +1493,9 @@ struct
                    case #unicodeTokens syn of
                      NONE => m1
                    | SOME utoks =>
-                       List.foldl (fn (u, a) => avlInsert String.compare (a, u, ())) m1 utoks
+                       List.foldl (fn (u, a) => StringSet.add (a, u)) m1 utoks
                  end)
-          (List.foldl (fn (t, a) => avlInsert String.compare (a, t, ())) Empty ["(", ")", ","])
+          (StringSet.fromList ["(", ")", ","])
           symIds
 
       val nullaryMap =
@@ -1588,10 +1505,10 @@ struct
                val info = Signature.symbolInfo (sig0, sid)
              in
                if List.null (#argSorts info) then
-                 avlInsert String.compare (m, #name info, sid)
+                 StringMap.insert (m, #name info, sid)
                else m
              end)
-          Empty
+          StringMap.empty
           symIds
 
       val callSymMap =
@@ -1601,10 +1518,10 @@ struct
                val info = Signature.symbolInfo (sig0, sid)
              in
                if not (List.null (#argSorts info)) then
-                 avlInsert String.compare (m, #name info, sid)
+                 StringMap.insert (m, #name info, sid)
                else m
              end)
-          Empty
+          StringMap.empty
           symIds
 
       val prodsRev : gprod list ref = ref ([] : gprod list)
@@ -1650,13 +1567,13 @@ struct
         rhs = Vector.fromList
                 [TermPred (fn tk =>
                    case #kind tk of
-                     TokText s => Option.isSome (avlLookup String.compare (callSymMap, s))
+                     TokText s => StringMap.member (callSymMap, s)
                    | TokMeta _ => false),
                  TermPred (exactMatchPred ["("]),
                  NT argListNT,
                  TermPred (exactMatchPred [")"])],
         action = fn ([RVTok tk, _, RVFoList args, _], sp) =>
-                      (case avlLookup String.compare (callSymMap, #text tk) of
+                      (case StringMap.find (callSymMap, #text tk) of
                          SOME sid => RVFo (RFoApp (sid, args, sp))
                        | NONE => raise Signature.LogicError "Mixfix: internal call")
                   | _ => raise Signature.LogicError "Mixfix: internal call2"
@@ -1668,10 +1585,10 @@ struct
         rhs = Vector.fromList
                 [TermPred (fn tk =>
                    case #kind tk of
-                     TokText s => Option.isSome (avlLookup String.compare (nullaryMap, s))
+                     TokText s => StringMap.member (nullaryMap, s)
                    | TokMeta _ => false)],
         action = fn ([RVTok tk], sp) =>
-                      (case avlLookup String.compare (nullaryMap, #text tk) of
+                      (case StringMap.find (nullaryMap, #text tk) of
                          SOME sid => RVFo (RFoApp (sid, [], sp))
                        | NONE => raise Signature.LogicError "Mixfix: internal nullary")
                   | _ => raise Signature.LogicError "Mixfix: internal nullary2"
@@ -1684,12 +1601,12 @@ struct
                 [TermPred (fn tk =>
                    case #kind tk of
                      TokText s =>
-                       if Option.isSome (avlLookup String.compare (nullaryMap, s)) then false
-                       else if Option.isSome (avlLookup String.compare (varEnvMap, s)) then true
+                       if StringMap.member (nullaryMap, s) then false
+                       else if StringMap.member (varEnvMap, s) then true
                        else
                          isPureIdent s
-                         andalso not (Option.isSome (avlLookup String.compare (reservedToks, s)))
-                         andalso not (Option.isSome (avlLookup String.compare (callSymMap, s)))
+                         andalso not (StringSet.member (reservedToks, s))
+                         andalso not (StringMap.member (callSymMap, s))
                    | TokMeta _ => false)],
         action = fn ([RVTok tk], sp) => RVFo (RFoVar (#text tk, sp))
                   | _ => raise Signature.LogicError "Mixfix: internal var"
@@ -1709,7 +1626,7 @@ struct
                   case cls of
                     ClassClosed => atomNT
                   | _ =>
-                      (case avlLookup Int.compare (precMap, #precedence syn) of
+                      (case IntMap.find (precMap, #precedence syn) of
                          SOME idx => idx
                        | NONE => atomNT)
                 val rhs = buildMixfixRhs (atomNT, lhsNT, syn)
@@ -1736,12 +1653,12 @@ struct
   fun checkFoPair
         (opts : parse_options,
          sig0 : Signature.t,
-         varEnvMap : (string, Signature.sort_id) avl,
+         varEnvMap : Signature.sort_id StringMap.map,
          pair : raw_fo list)
         : (Term.t * Signature.sort_id) list parse_result =
     let
-      val inferred : (string, Signature.sort_id) avl ref =
-        ref (Empty : (string, Signature.sort_id) avl)
+      val inferred : Signature.sort_id StringMap.map ref =
+        ref (StringMap.empty : Signature.sort_id StringMap.map)
 
       (* Pre-pass to infer sorts of variables that appear inside any application *)
       fun collectConstraints (node : raw_fo) : unit =
@@ -1755,7 +1672,7 @@ struct
                 | walkArgs (a :: aRest, expS :: sRest) =
                     (case a of
                        RFoVar (nm, vsp) =>
-                         (case avlLookup String.compare (varEnvMap, nm) of
+                         (case StringMap.find (varEnvMap, nm) of
                             SOME vs =>
                               if vs = expS then ()
                               else
@@ -1765,7 +1682,7 @@ struct
                                    ^ Signature.sortName (sig0, expS) ^ ", got "
                                    ^ Signature.sortName (sig0, vs))
                           | NONE =>
-                              (case avlLookup String.compare (!inferred, nm) of
+                              (case StringMap.find (!inferred, nm) of
                                  SOME prevS =>
                                    if prevS = expS then ()
                                    else
@@ -1775,7 +1692,7 @@ struct
                                         ^ Signature.sortName (sig0, prevS) ^ " vs "
                                         ^ Signature.sortName (sig0, expS))
                                | NONE =>
-                                   inferred := avlInsert String.compare (!inferred, nm, expS)))
+                                   inferred := StringMap.insert (!inferred, nm, expS)))
                      | RFoApp _ => collectConstraints a;
                      walkArgs (aRest, sRest))
                 | walkArgs _ =
@@ -1794,19 +1711,19 @@ struct
           RFoVar (nm, sp) =>
             let
               val resolvedSort =
-                case avlLookup String.compare (varEnvMap, nm) of
+                case StringMap.find (varEnvMap, nm) of
                   SOME s => s
                 | NONE =>
-                    (case avlLookup String.compare (!inferred, nm) of
+                    (case StringMap.find (!inferred, nm) of
                        SOME s => s
                      | NONE =>
                          (case expectedOpt of
                             SOME s =>
-                              (inferred := avlInsert String.compare (!inferred, nm, s); s)
+                              (inferred := StringMap.insert (!inferred, nm, s); s)
                           | NONE =>
                               (case #defaultSort opts of
                                  SOME s =>
-                                   (inferred := avlInsert String.compare (!inferred, nm, s); s)
+                                   (inferred := StringMap.insert (!inferred, nm, s); s)
                                | NONE =>
                                    raise FoTypeError
                                      (sp,
@@ -1864,9 +1781,9 @@ struct
         case node of
           RFoApp (sym, _, _) => SOME (#resultSort (Signature.symbolInfo (sig0, sym)))
         | RFoVar (nm, _) =>
-            (case avlLookup String.compare (varEnvMap, nm) of
+            (case StringMap.find (varEnvMap, nm) of
                SOME s => SOME s
-             | NONE => avlLookup String.compare (!inferred, nm))
+             | NONE => StringMap.find (!inferred, nm))
     in
       (let
          val () = List.app collectConstraints pair
@@ -1896,7 +1813,7 @@ struct
     end
 
   fun validateFoOptions (opts : parse_options, sig0 : Signature.t)
-        : (string, Signature.sort_id) avl parse_result =
+        : Signature.sort_id StringMap.map parse_result =
     let
       val defOk =
         case #defaultSort opts of
@@ -1905,7 +1822,7 @@ struct
       fun buildEnv ([], m) = Parsed m
         | buildEnv ((nm, s) :: rest, m) =
             if hasSort (sig0, s) then
-              buildEnv (rest, avlInsert String.compare (m, nm, s))
+              buildEnv (rest, StringMap.insert (m, nm, s))
             else
               ParseFailed
                 (SyntaxError {span = emptySpan, message = "unknown sort in varEnv for \"" ^ nm ^ "\""})
@@ -1913,7 +1830,7 @@ struct
       if not defOk then
         ParseFailed (SyntaxError {span = emptySpan, message = "unknown defaultSort in parse_options"})
       else
-        buildEnv (#varEnv opts, Empty)
+        buildEnv (#varEnv opts, StringMap.empty)
     end
 
   fun renderFoReadings (sig0 : Signature.t, terms : Term.t list) : string list =
@@ -1930,7 +1847,7 @@ struct
   fun parseFoTokens
         (opts : parse_options,
          sig0 : Signature.t,
-         varEnvMap : (string, Signature.sort_id) avl,
+         varEnvMap : Signature.sort_id StringMap.map,
          grammar : {numNT : int, startNT : int, prods : gprod vector},
          maxChart : int,
          tokens : tok vector)
@@ -1964,7 +1881,7 @@ struct
   fun disambiguateFo
         (opts : parse_options,
          sig0 : Signature.t,
-         varEnvMap : (string, Signature.sort_id) avl,
+         varEnvMap : Signature.sort_id StringMap.map,
          raws : raw_fo list,
          fullSpan : span) : Term.t parse_result =
     let
@@ -2290,8 +2207,8 @@ struct
           allIds
 
       val (precMap, atomNT) = buildPrecIndex allPrecs
-      val lamNT = Option.valOf (avlLookup Int.compare (precMap, lamPrec))
-      val appNT = Option.valOf (avlLookup Int.compare (precMap, appPrec))
+      val lamNT = Option.valOf (IntMap.find (precMap, lamPrec))
+      val appNT = Option.valOf (IntMap.find (precMap, appPrec))
       val argListNT = atomNT + 1
       val tyNT = atomNT + 2
       val tyAtomNT = atomNT + 3
@@ -2314,7 +2231,7 @@ struct
                        let
                          val m1a =
                            List.foldl
-                             (fn (Signature.Token s, a) => avlInsert String.compare (a, s, ())
+                             (fn (Signature.Token s, a) => StringSet.add (a, s)
                                | (Signature.Hole, a) => a)
                              m
                              (#parts syn)
@@ -2322,26 +2239,21 @@ struct
                          case #unicodeTokens syn of
                            NONE => m1a
                          | SOME utoks =>
-                             List.foldl (fn (u, a) => avlInsert String.compare (a, u, ())) m1a utoks
+                             List.foldl (fn (u, a) => StringSet.add (a, u)) m1a utoks
                        end
              in
                case #binder info of
                  NONE => m1
                | SOME b =>
                    let
-                     val m2 =
-                       avlInsert String.compare
-                         (avlInsert String.compare (m1, #keyword b, ()), #separator b, ())
+                     val m2 = StringSet.add (StringSet.add (m1, #keyword b), #separator b)
                    in
                      case #unicodeKeyword b of
                        NONE => m2
-                     | SOME u => avlInsert String.compare (m2, u, ())
+                     | SOME u => StringSet.add (m2, u)
                    end
              end)
-          (List.foldl
-             (fn (t, a) => avlInsert String.compare (a, t, ()))
-             Empty
-             ["(", ")", ",", "\\", utf8Lambda, "fun", "=>", ":", ".", "->", utf8Arrow])
+          (StringSet.fromList ["(", ")", ",", "\\", utf8Lambda, "fun", "=>", ":", ".", "->", utf8Arrow])
           allIds
 
       val constNameMap =
@@ -2350,9 +2262,9 @@ struct
              let
                val info = HoTerm.constInfo (hs, id)
              in
-               avlInsert String.compare (m, #name info, id)
+               StringMap.insert (m, #name info, id)
              end)
-          Empty
+          StringMap.empty
           allIds
 
       val callConstMap =
@@ -2363,10 +2275,10 @@ struct
                val (argTys, _) = HoTerm.splitArrow (#ty info)
              in
                if not (List.null argTys) then
-                 avlInsert String.compare (m, #name info, id)
+                 StringMap.insert (m, #name info, id)
                else m
              end)
-          Empty
+          StringMap.empty
           allIds
 
       val prodsRev : gprod list ref = ref ([] : gprod list)
@@ -2430,7 +2342,7 @@ struct
         case #kind tk of
           TokText s =>
             isPureIdent s
-            andalso not (Option.isSome (avlLookup String.compare (reservedAtomToks, s)))
+            andalso not (StringSet.member (reservedAtomToks, s))
         | TokMeta _ => false
 
       val () = emit {
@@ -2516,17 +2428,17 @@ struct
         rhs = Vector.fromList
                 [TermPred (fn tk =>
                    case #kind tk of
-                     TokText s => Option.isSome (avlLookup String.compare (callConstMap, s))
+                     TokText s => StringMap.member (callConstMap, s)
                    | TokMeta _ => false),
                  TermPred (exactMatchPred ["("]),
                  NT argListNT,
                  TermPred (exactMatchPred [")"])],
         action = fn ([RVTok tk, _, RVHoList args, _], sp) =>
-                      (case avlLookup String.compare (callConstMap, #text tk) of
+                      (case StringMap.find (callConstMap, #text tk) of
                          SOME id =>
                            let
                              val headNode =
-                               if Option.isSome (avlLookup String.compare (reservedAtomToks, #text tk))
+                               if StringSet.member (reservedAtomToks, #text tk)
                                then RHoConst (id, #span tk)
                                else RHoIdent (#text tk, #span tk)
                            in
@@ -2555,10 +2467,10 @@ struct
                 [TermPred (fn tk =>
                    case #kind tk of
                      TokText s =>
-                       if Option.isSome (avlLookup String.compare (reservedAtomToks, s)) then false
+                       if StringSet.member (reservedAtomToks, s) then false
                        else
                          isPureIdent s
-                         orelse Option.isSome (avlLookup String.compare (constNameMap, s))
+                         orelse StringMap.member (constNameMap, s)
                    | TokMeta _ => false)],
         action = fn ([RVTok tk], sp) => RVHo (RHoIdent (#text tk, sp))
                   | _ => raise Signature.LogicError "Mixfix: internal hoident"
@@ -2578,7 +2490,7 @@ struct
                     case cls of
                       ClassClosed => atomNT
                     | _ =>
-                        (case avlLookup Int.compare (precMap, #precedence syn) of
+                        (case IntMap.find (precMap, #precedence syn) of
                            SOME idx => idx
                          | NONE => atomNT)
                   val rhs = buildMixfixRhs (atomNT, lhsNT, syn)
@@ -2601,7 +2513,7 @@ struct
           | SOME bspec =>
               let
                 val bNT =
-                  case avlLookup Int.compare (precMap, #precedence bspec) of
+                  case IntMap.find (precMap, #precedence bspec) of
                     SOME idx => idx
                   | NONE => lamNT
                 val kwToks = tokenMatches (#keyword bspec, #unicodeKeyword bspec)
@@ -2651,14 +2563,14 @@ struct
   fun inferAndBuildHo
         (opts : ho_parse_options,
          hs : HoTerm.ho_sig,
-         freeEnvMap : (string, HoTerm.ty) avl,
-         metaEnvMap : (string, HoTerm.ty) avl,
+         freeEnvMap : HoTerm.ty StringMap.map,
+         metaEnvMap : HoTerm.ty StringMap.map,
          raw : raw_ho) : HoTerm.t parse_result =
     let
       val nextVar : int ref = ref 0
-      val subst : (int, itype) avl ref = ref (Empty : (int, itype) avl)
-      val freeITypes : (string, itype) avl ref = ref (Empty : (string, itype) avl)
-      val metaITypes : (string, itype) avl ref = ref (Empty : (string, itype) avl)
+      val subst : itype IntMap.map ref = ref (IntMap.empty : itype IntMap.map)
+      val freeITypes : itype StringMap.map ref = ref (StringMap.empty : itype StringMap.map)
+      val metaITypes : itype StringMap.map ref = ref (StringMap.empty : itype StringMap.map)
 
       fun freshTVar () : itype =
         let
@@ -2674,7 +2586,7 @@ struct
       fun deref (t : itype) : itype =
         case t of
           ITVar id =>
-            (case avlLookup Int.compare (!subst, id) of
+            (case IntMap.find (!subst, id) of
                SOME t' => deref t'
              | NONE => t)
         | _ => t
@@ -2692,17 +2604,17 @@ struct
             else raise HoTypeError (sp, "type mismatch between base sorts")
         | (ITVar v1, ITVar v2) =>
             if v1 = v2 then ()
-            else subst := avlInsert Int.compare (!subst, v1, ITVar v2)
+            else subst := IntMap.insert (!subst, v1, ITVar v2)
         | (ITVar v, other) =>
             if occurs (v, other) then
               raise HoTypeError (sp, "type mismatch (occurs check / infinite type)")
             else
-              subst := avlInsert Int.compare (!subst, v, other)
+              subst := IntMap.insert (!subst, v, other)
         | (other, ITVar v) =>
             if occurs (v, other) then
               raise HoTypeError (sp, "type mismatch (occurs check / infinite type)")
             else
-              subst := avlInsert Int.compare (!subst, v, other)
+              subst := IntMap.insert (!subst, v, other)
         | (ITArrow (a1, b1), ITArrow (a2, b2)) =>
             (unify (sp, a1, a2); unify (sp, b1, b2))
         | _ =>
@@ -2726,7 +2638,7 @@ struct
                     SOME id =>
                       (IConst id, fromTy (#ty (HoTerm.constInfo (hs, id))))
                   | NONE =>
-                      (case avlLookup String.compare (freeEnvMap, nm) of
+                      (case StringMap.find (freeEnvMap, nm) of
                          SOME ty =>
                            let
                              val it = fromTy ty
@@ -2736,13 +2648,13 @@ struct
                        | NONE =>
                            let
                              val it =
-                               case avlLookup String.compare (!freeITypes, nm) of
+                               case StringMap.find (!freeITypes, nm) of
                                  SOME prev => prev
                                | NONE =>
                                    let
                                      val tv = freshTVar ()
                                    in
-                                     freeITypes := avlInsert String.compare (!freeITypes, nm, tv);
+                                     freeITypes := StringMap.insert (!freeITypes, nm, tv);
                                      tv
                                    end
                            in
@@ -2751,7 +2663,7 @@ struct
         | RHoConst (id, _) =>
             (IConst id, fromTy (#ty (HoTerm.constInfo (hs, id))))
         | RHoMeta (nm, sp) =>
-            (case avlLookup String.compare (metaEnvMap, nm) of
+            (case StringMap.find (metaEnvMap, nm) of
                SOME ty =>
                  let
                    val it = fromTy ty
@@ -2761,13 +2673,13 @@ struct
              | NONE =>
                  let
                    val it =
-                     case avlLookup String.compare (!metaITypes, nm) of
+                     case StringMap.find (!metaITypes, nm) of
                        SOME prev => prev
                      | NONE =>
                          let
                            val tv = freshTVar ()
                          in
-                           metaITypes := avlInsert String.compare (!metaITypes, nm, tv);
+                           metaITypes := StringMap.insert (!metaITypes, nm, tv);
                            tv
                          end
                  in
@@ -2833,7 +2745,7 @@ struct
     end
 
   fun validateHoOptions (opts : ho_parse_options, hs : HoTerm.ho_sig)
-        : ((string, HoTerm.ty) avl * (string, HoTerm.ty) avl) parse_result =
+        : (HoTerm.ty StringMap.map * HoTerm.ty StringMap.map) parse_result =
     let
       val fo = HoTerm.foSig hs
       val defOk =
@@ -2845,7 +2757,7 @@ struct
           [] => Parsed m
         | (nm, ty) :: rest =>
             if hasValidTy (fo, ty) then
-              buildEnv (kind, rest, avlInsert String.compare (m, nm, ty))
+              buildEnv (kind, rest, StringMap.insert (m, nm, ty))
             else
               ParseFailed
                 (SyntaxError
@@ -2856,10 +2768,10 @@ struct
         ParseFailed
           (SyntaxError {span = emptySpan, message = "unknown sort in defaultTy"})
       else
-        case buildEnv ("freeEnv", #freeEnv opts, Empty) of
+        case buildEnv ("freeEnv", #freeEnv opts, StringMap.empty) of
           ParseFailed err => ParseFailed err
         | Parsed fMap =>
-            (case buildEnv ("metaEnv", #metaEnv opts, Empty) of
+            (case buildEnv ("metaEnv", #metaEnv opts, StringMap.empty) of
                ParseFailed err => ParseFailed err
              | Parsed mMap => Parsed (fMap, mMap))
     end

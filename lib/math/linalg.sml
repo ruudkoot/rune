@@ -1,5 +1,6 @@
-(* Dense real linear algebra: partial-pivot LU, SPD Cholesky, Householder QR
-   least squares, closed-form 2x2 SVD, and Jacobi symmetric 3x3 eigensolver. *)
+(* Dense real linear algebra: partial-pivot LU, SPD Cholesky, Householder QR,
+   closed-form 2x2 SVD, general cyclic Jacobi symmetric eigensolver, PSD lower
+   factorization, and Thomas tridiagonal solver. *)
 
 (* Implements: LIN_ALG *)
 structure LinAlg :> LIN_ALG =
@@ -234,22 +235,26 @@ struct
         Array.vector x
       end
 
-  (* ---- SPD Cholesky solver ---- *)
+  (* ---- SPD Cholesky factor and solver ---- *)
 
-  fun solveCholesky ({nrows, ncols, data} : mat, b : real vector) : real vector =
-    if nrows <> ncols orelse Vector.length b <> nrows then
-      raise DimensionMismatch "solveCholesky: requires square matrix and matching rhs"
+  fun choleskyFactor ({nrows, ncols, data} : mat) : mat =
+    if nrows <> ncols then
+      raise DimensionMismatch "choleskyFactor: requires square matrix"
     else if nrows = 0 then
-      Vector.fromList []
+      {nrows = 0, ncols = 0, data = Vector.fromList []}
     else
       let
         val n = nrows
         fun aSub (i, j) = Vector.sub (data, i * n + j)
-        (* Check symmetry *)
         fun checkSym i =
           if i >= n then ()
           else
             let
+              val aii = aSub (i, i)
+              val () =
+                if not (Real.isFinite aii) then
+                  raise SingularMatrix "choleskyFactor: non-finite entry"
+                else ()
               fun inner j =
                 if j >= n then ()
                 else
@@ -259,9 +264,9 @@ struct
                     val scale = Real.max (1.0, Real.abs aij + Real.abs aji)
                   in
                     if not (Real.isFinite aij) orelse not (Real.isFinite aji) then
-                      raise SingularMatrix "solveCholesky: non-finite entry"
+                      raise SingularMatrix "choleskyFactor: non-finite entry"
                     else if Real.abs (aij - aji) > 1.0e~10 * scale then
-                      raise SingularMatrix "solveCholesky: matrix is not symmetric"
+                      raise SingularMatrix "choleskyFactor: matrix is not symmetric"
                     else inner (j + 1)
                   end
             in
@@ -289,7 +294,7 @@ struct
                   in
                     if i = j then
                       if not (Real.isFinite s) orelse s <= 0.0 then
-                        raise SingularMatrix "solveCholesky: matrix is not positive definite"
+                        raise SingularMatrix "choleskyFactor: matrix is not positive definite"
                       else (lSet (i, i, Math.sqrt s); factorCol (j + 1))
                     else
                       (lSet (i, j, s / lGet (j, j)); factorCol (j + 1))
@@ -299,6 +304,20 @@ struct
               factorRow (i + 1)
             end
         val () = factorRow 0
+      in
+        {nrows = n, ncols = n, data = Array.vector lArr}
+      end
+
+  fun solveCholesky (aMat as {nrows, ncols, ...} : mat, b : real vector) : real vector =
+    if nrows <> ncols orelse Vector.length b <> nrows then
+      raise DimensionMismatch "solveCholesky: requires square matrix and matching rhs"
+    else if nrows = 0 then
+      Vector.fromList []
+    else
+      let
+        val n = nrows
+        val {data = lData, ...} = choleskyFactor aMat
+        fun lGet (i, j) = Vector.sub (lData, i * n + j)
 
         (* Forward solve L y = b *)
         val y = Array.array (n, 0.0)
@@ -331,6 +350,160 @@ struct
         val () = bwd (n - 1)
       in
         Array.vector x
+      end
+
+  (* ---- Thin Householder QR factorization ---- *)
+
+  fun qrFactor ({nrows, ncols, data} : mat) : {q : mat, r : mat} =
+    if nrows < ncols then
+      raise DimensionMismatch "qrFactor: requires rows >= cols"
+    else if ncols = 0 then
+      {q = {nrows = nrows, ncols = 0, data = Vector.fromList []},
+       r = {nrows = 0, ncols = 0, data = Vector.fromList []}}
+    else
+      let
+        val m = nrows
+        val n = ncols
+        val total = m * n
+        val () =
+          let
+            fun chk k =
+              if k >= total then ()
+              else if not (Real.isFinite (Vector.sub (data, k))) then
+                raise SingularMatrix "qrFactor: non-finite matrix entry"
+              else chk (k + 1)
+          in chk 0 end
+
+        val rArr = Array.tabulate (total, fn k => Vector.sub (data, k))
+        fun rGet (i, j) = Array.sub (rArr, i * n + j)
+        fun rSet (i, j, v) = Array.update (rArr, i * n + j, v)
+
+        (* Store reflector vectors v_k (length m - k) and scales tau_k for backward Q accumulation. *)
+        val vs : real vector array = Array.array (n, Vector.fromList [])
+        val taus : real array = Array.array (n, 0.0)
+
+        fun qrStep k =
+          if k >= n then ()
+          else
+            let
+              fun maxAbs (i, mx) =
+                if i >= m then mx
+                else maxAbs (i + 1, Real.max (mx, Real.abs (rGet (i, k))))
+              val scale = maxAbs (k, 0.0)
+            in
+              if scale <= 1.0e~300 then
+                let
+                  fun zeroCol i =
+                    if i >= m then ()
+                    else (rSet (i, k, 0.0); zeroCol (i + 1))
+                in
+                  zeroCol (k + 1);
+                  qrStep (k + 1)
+                end
+              else
+                let
+                  fun sumSq (i, acc) =
+                    if i >= m then acc
+                    else
+                      let val u = rGet (i, k) / scale
+                      in sumSq (i + 1, acc + u * u) end
+                  val sigma = scale * Math.sqrt (sumSq (k, 0.0))
+                  val rkk = rGet (k, k)
+                  val alpha = if rkk >= 0.0 then ~sigma else sigma
+                  val vk0 = rkk - alpha
+                  val len = m - k
+                  val vVec = Vector.tabulate (len, fn idx =>
+                    if idx = 0 then vk0 else rGet (k + idx, k))
+                  fun vNormSq (idx, acc) =
+                    if idx >= len then acc
+                    else
+                      let val u = Vector.sub (vVec, idx) / scale
+                      in vNormSq (idx + 1, acc + u * u) end
+                  val vSq = scale * scale * vNormSq (0, 0.0)
+                in
+                  if vSq <= 1.0e~300 then
+                    qrStep (k + 1)
+                  else
+                    let
+                      val tau = 2.0 / vSq
+                      val () = Array.update (vs, k, vVec)
+                      val () = Array.update (taus, k, tau)
+                      val () = rSet (k, k, alpha)
+                      fun zeroCol i =
+                        if i >= m then ()
+                        else (rSet (i, k, 0.0); zeroCol (i + 1))
+                      val () = zeroCol (k + 1)
+                      fun applyCols j =
+                        if j >= n then ()
+                        else
+                          let
+                            fun dot (idx, acc) =
+                              if idx >= len then acc
+                              else dot (idx + 1, acc + Vector.sub (vVec, idx) * rGet (k + idx, j))
+                            val s = tau * dot (0, 0.0)
+                            fun upd idx =
+                              if idx >= len then ()
+                              else
+                                (rSet (k + idx, j, rGet (k + idx, j) - s * Vector.sub (vVec, idx));
+                                 upd (idx + 1))
+                          in
+                            upd 0;
+                            applyCols (j + 1)
+                          end
+                      val () = applyCols (k + 1)
+                    in
+                      qrStep (k + 1)
+                    end
+                end
+            end
+
+        val () = qrStep 0
+
+        (* Accumulate thin Q (m x n) backward from H_0 * H_1 * ... * H_{n-1} * I_{m x n}. *)
+        val qArr = Array.tabulate (total, fn idx =>
+          if idx div n = idx mod n then 1.0 else 0.0)
+        fun qGet (i, j) = Array.sub (qArr, i * n + j)
+        fun qSet (i, j, v) = Array.update (qArr, i * n + j, v)
+
+        fun accumQ k =
+          if k < 0 then ()
+          else
+            let
+              val tau = Array.sub (taus, k)
+            in
+              if tau <= 0.0 then accumQ (k - 1)
+              else
+                let
+                  val vVec = Array.sub (vs, k)
+                  val len = Vector.length vVec
+                  fun applyQCol j =
+                    if j >= n then ()
+                    else
+                      let
+                        fun dot (idx, acc) =
+                          if idx >= len then acc
+                          else dot (idx + 1, acc + Vector.sub (vVec, idx) * qGet (k + idx, j))
+                        val s = tau * dot (0, 0.0)
+                        fun upd idx =
+                          if idx >= len then ()
+                          else
+                            (qSet (k + idx, j, qGet (k + idx, j) - s * Vector.sub (vVec, idx));
+                             upd (idx + 1))
+                      in
+                        upd 0;
+                        applyQCol (j + 1)
+                      end
+                in
+                  applyQCol k;
+                  accumQ (k - 1)
+                end
+            end
+        val () = accumQ (n - 1)
+
+        val qMat : mat = {nrows = m, ncols = n, data = Array.vector qArr}
+        val rMat : mat = tabulate (n, n, fn (i, j) => if j < i then 0.0 else rGet (i, j))
+      in
+        {q = qMat, r = rMat}
       end
 
   (* ---- Householder QR least squares ---- *)
@@ -508,23 +681,30 @@ struct
        vt = (ct, st, ~st, ct)}
     end
 
-  (* ---- Cyclic Jacobi symmetric 3x3 eigensolver ---- *)
+  (* ---- General cyclic Jacobi symmetric n x n eigensolver ---- *)
 
-  fun symEigen3x3 ({nrows, ncols, data} : mat) =
-    if nrows <> 3 orelse ncols <> 3 then
-      raise DimensionMismatch "symEigen3x3: requires 3x3 matrix"
+  fun symEigen ({nrows, ncols, data} : mat) =
+    if nrows <> ncols then
+      raise DimensionMismatch "symEigen: requires square matrix"
+    else if nrows = 0 then
+      {values = Vector.fromList [], vectors = identity 0}
     else
       let
-        fun raw (i, j) = Vector.sub (data, i * 3 + j)
-        (* Validate finite & symmetric *)
+        val n = nrows
+        fun raw (i, j) = Vector.sub (data, i * n + j)
         val () =
           let
             fun chk i =
-              if i >= 3 then ()
+              if i >= n then ()
               else
                 let
+                  val aii = raw (i, i)
+                  val () =
+                    if not (Real.isFinite aii) then
+                      raise SingularMatrix "symEigen: non-finite entry"
+                    else ()
                   fun inner j =
-                    if j >= 3 then ()
+                    if j >= n then ()
                     else
                       let
                         val aij = raw (i, j)
@@ -532,113 +712,353 @@ struct
                         val scale = Real.max (1.0, Real.abs aij + Real.abs aji)
                       in
                         if not (Real.isFinite aij) orelse not (Real.isFinite aji) then
-                          raise SingularMatrix "symEigen3x3: non-finite entry"
+                          raise SingularMatrix "symEigen: non-finite entry"
                         else if Real.abs (aij - aji) > 1.0e~9 * scale then
-                          raise SingularMatrix "symEigen3x3: matrix is not symmetric"
+                          raise SingularMatrix "symEigen: matrix is not symmetric"
                         else inner (j + 1)
                       end
                 in
-                  inner 0;
+                  inner (i + 1);
                   chk (i + 1)
                 end
           in
             chk 0
           end
-
-        val a = Array.tabulate (9, fn k =>
+      in
+        if n = 1 then
+          {values = Vector.fromList [raw (0, 0)], vectors = identity 1}
+        else
           let
-            val i = k div 3
-            val j = k mod 3
-          in
-            0.5 * (raw (i, j) + raw (j, i))
-          end)
-        val v = Array.tabulate (9, fn k =>
-          if (k div 3) = (k mod 3) then 1.0 else 0.0)
-        fun aGet (i, j) = Array.sub (a, i * 3 + j)
-        fun aSet (i, j, x) = Array.update (a, i * 3 + j, x)
-        fun vGet (i, j) = Array.sub (v, i * 3 + j)
-        fun vSet (i, j, x) = Array.update (v, i * 3 + j, x)
-
-        fun rotate (p, q) =
-          let
-            val apq = aGet (p, q)
-            val app = aGet (p, p)
-            val aqq = aGet (q, q)
-            val thresh = 1.0e~15 * (Real.abs app + Real.abs aqq)
-          in
-            if Real.abs apq <= thresh orelse Real.== (apq, 0.0) then ()
-            else
+            val a = Array.tabulate (n * n, fn k =>
               let
-                val tau = (aqq - app) / (2.0 * apq)
-                val t =
-                  (if tau >= 0.0 then 1.0 else ~1.0)
-                  / (Real.abs tau + Math.sqrt (1.0 + tau * tau))
-                val c = 1.0 / Math.sqrt (1.0 + t * t)
-                val s = t * c
-                val r = 3 - p - q
-                val arp = aGet (r, p)
-                val arq = aGet (r, q)
-                val arp' = c * arp - s * arq
-                val arq' = s * arp + c * arq
+                val i = k div n
+                val j = k mod n
               in
-                aSet (p, p, app - t * apq);
-                aSet (q, q, aqq + t * apq);
-                aSet (p, q, 0.0);
-                aSet (q, p, 0.0);
-                aSet (r, p, arp');
-                aSet (p, r, arp');
-                aSet (r, q, arq');
-                aSet (q, r, arq');
+                0.5 * (raw (i, j) + raw (j, i))
+              end)
+            val v = Array.tabulate (n * n, fn k =>
+              if (k div n) = (k mod n) then 1.0 else 0.0)
+            fun aGet (i, j) = Array.sub (a, i * n + j)
+            fun aSet (i, j, x) = Array.update (a, i * n + j, x)
+            fun vGet (i, j) = Array.sub (v, i * n + j)
+            fun vSet (i, j, x) = Array.update (v, i * n + j, x)
+
+            fun scanStats () =
+              let
+                fun go (p, q, maxOff, maxDiag) =
+                  if p >= n then (maxOff, maxDiag)
+                  else if q >= n then go (p + 1, p + 2, maxOff, maxDiag)
+                  else
+                    let
+                      val md = if q = p + 1 then Real.max (maxDiag, Real.abs (aGet (p, p))) else maxDiag
+                      val mo = Real.max (maxOff, Real.abs (aGet (p, q)))
+                    in
+                      go (p, q + 1, mo, md)
+                    end
+                val (mo, md0) = go (0, 1, 0.0, 0.0)
+              in
+                (mo, Real.max (md0, Real.abs (aGet (n - 1, n - 1))))
+              end
+
+            fun rotatePair (p : int, q : int) =
+              let
+                val apq = aGet (p, q)
+                val app = aGet (p, p)
+                val aqq = aGet (q, q)
+                val scale = Real.max (1.0, Real.abs app + Real.abs aqq)
+              in
+                if Real.abs apq <= 1.0e~16 * scale orelse Real.== (apq, 0.0) then ()
+                else
+                  let
+                    val diff = aqq - app
+                    val t =
+                      if Real.abs apq < 1.0e~100 * Real.abs diff then
+                        apq / diff
+                      else
+                        let
+                          val theta = 0.5 * diff / apq
+                          val tMag = 1.0 / (Real.abs theta + Math.sqrt (1.0 + theta * theta))
+                        in
+                          if theta < 0.0 then ~tMag else tMag
+                        end
+                    val c = 1.0 / Math.sqrt (1.0 + t * t)
+                    val s = t * c
+                    val tau = s / (1.0 + c)
+                    val h = t * apq
+                    val () = aSet (p, p, app - h)
+                    val () = aSet (q, q, aqq + h)
+                    val () = aSet (p, q, 0.0)
+                    val () = aSet (q, p, 0.0)
+                    fun updA r =
+                      if r >= n then ()
+                      else if r = p orelse r = q then updA (r + 1)
+                      else
+                        let
+                          val g = aGet (r, p)
+                          val hh = aGet (r, q)
+                          val np = g - s * (hh + g * tau)
+                          val nq = hh + s * (g - hh * tau)
+                        in
+                          aSet (r, p, np);
+                          aSet (p, r, np);
+                          aSet (r, q, nq);
+                          aSet (q, r, nq);
+                          updA (r + 1)
+                        end
+                    fun updV r =
+                      if r >= n then ()
+                      else
+                        let
+                          val g = vGet (r, p)
+                          val hh = vGet (r, q)
+                        in
+                          vSet (r, p, g - s * (hh + g * tau));
+                          vSet (r, q, hh + s * (g - hh * tau));
+                          updV (r + 1)
+                        end
+                  in
+                    updA 0;
+                    updV 0
+                  end
+              end
+
+            fun doSweep (p, q) =
+              if p >= n - 1 then ()
+              else if q >= n then doSweep (p + 1, p + 2)
+              else (rotatePair (p, q); doSweep (p, q + 1))
+
+            fun loop sweep =
+              if sweep >= 120 then ()
+              else
                 let
-                  fun updV i =
-                    if i >= 3 then ()
+                  val (maxOff, maxDiag) = scanStats ()
+                in
+                  if maxOff <= 1.0e~15 * Real.max (1.0, maxDiag) then ()
+                  else (doSweep (0, 1); loop (sweep + 1))
+                end
+            val () = loop 0
+
+            val evals = Vector.tabulate (n, fn i => aGet (i, i))
+            val order = Array.tabulate (n, fn i => i)
+            val () = ArraySort.sort (fn (i, j) =>
+              Real.compare (Vector.sub (evals, i), Vector.sub (evals, j))) order
+            val vals = Vector.tabulate (n, fn k => Vector.sub (evals, Array.sub (order, k)))
+            val vecs = tabulate (n, n, fn (i, j) => vGet (i, Array.sub (order, j)))
+          in
+            {values = vals, vectors = vecs}
+          end
+      end
+
+  (* ---- PSD lower-triangular factor (Cholesky with Spectral-QR fallback) ---- *)
+
+  fun psdLowerFactor (m as {nrows, ncols, data} : mat) : mat =
+    if nrows <> ncols then
+      raise DimensionMismatch "psdLowerFactor: requires square matrix"
+    else if nrows = 0 then
+      identity 0
+    else
+      let
+        val n = nrows
+        fun raw (i, j) = Vector.sub (data, i * n + j)
+        val () =
+          let
+            fun chk i =
+              if i >= n then ()
+              else
+                let
+                  val aii = raw (i, i)
+                  val () =
+                    if not (Real.isFinite aii) then
+                      raise SingularMatrix "psdLowerFactor: non-finite entry"
+                    else ()
+                  fun inner j =
+                    if j >= n then ()
                     else
                       let
-                        val vip = vGet (i, p)
-                        val viq = vGet (i, q)
+                        val aij = raw (i, j)
+                        val aji = raw (j, i)
+                        val scale = Real.max (1.0, Real.abs aij + Real.abs aji)
                       in
-                        vSet (i, p, c * vip - s * viq);
-                        vSet (i, q, s * vip + c * viq);
-                        updV (i + 1)
+                        if not (Real.isFinite aij) orelse not (Real.isFinite aji) then
+                          raise SingularMatrix "psdLowerFactor: non-finite entry"
+                        else if Real.abs (aij - aji) > 1.0e~9 * scale then
+                          raise SingularMatrix "psdLowerFactor: matrix is not symmetric"
+                        else inner (j + 1)
                       end
                 in
-                  updV 0
+                  inner (i + 1);
+                  chk (i + 1)
                 end
+          in
+            chk 0
+          end
+      in
+        if n = 1 then
+          tabulate (1, 1, fn _ => Math.sqrt (Real.max (0.0, raw (0, 0))))
+        else
+          let
+            fun sGet (i, j) = 0.5 * (raw (i, j) + raw (j, i))
+            fun maxDiagLoop (i, mx) =
+              if i >= n then mx
+              else maxDiagLoop (i + 1, Real.max (mx, Real.abs (raw (i, i))))
+            val diagScale = Real.max (1.0, maxDiagLoop (0, 0.0))
+
+            (* 1. Fast path: standard Cholesky for strictly positive-definite matrices. *)
+            val lArr : real array = Array.array (n * n, 0.0)
+            fun lGet (i, j) = Array.sub (lArr, i * n + j)
+            fun lSet (i, j, x) = Array.update (lArr, i * n + j, x)
+
+            fun tryCholRow i =
+              if i >= n then true
+              else
+                let
+                  fun colLoop j =
+                    if j >= i then true
+                    else
+                      let
+                        fun dot (k, acc) =
+                          if k >= j then acc
+                          else dot (k + 1, acc + lGet (i, k) * lGet (j, k))
+                        val ljj = lGet (j, j)
+                      in
+                        if ljj <= 1.0e~12 * Math.sqrt diagScale then false
+                        else (lSet (i, j, (sGet (i, j) - dot (0, 0.0)) / ljj); colLoop (j + 1))
+                      end
+                in
+                  if not (colLoop 0) then false
+                  else
+                    let
+                      fun diagDot (k, acc) =
+                        if k >= i then acc
+                        else
+                          let val v = lGet (i, k)
+                          in diagDot (k + 1, acc + v * v) end
+                      val d = sGet (i, i) - diagDot (0, 0.0)
+                    in
+                      if not (Real.isFinite d) orelse d <= 1.0e~13 * diagScale then false
+                      else (lSet (i, i, Math.sqrt d); tryCholRow (i + 1))
+                    end
+                end
+
+            fun reconMaxErr () : real =
+              let
+                fun go (i, j, best) =
+                  if i >= n then best
+                  else if j >= n then go (i + 1, 0, best)
+                  else
+                    let
+                      val kMax = Int.min (i, j)
+                      fun dot (k, acc) =
+                        if k > kMax then acc
+                        else dot (k + 1, acc + lGet (i, k) * lGet (j, k))
+                      val err = Real.abs (dot (0, 0.0) - sGet (i, j))
+                    in
+                      go (i, j + 1, Real.max (best, err))
+                    end
+              in
+                go (0, 0, 0.0)
+              end
+
+            val fastOk = tryCholRow 0 andalso reconMaxErr () < 1.0e~13 * diagScale
+          in
+            if fastOk then
+              {nrows = n, ncols = n, data = Array.vector lArr}
+            else
+              (* 2. Exact Spectral-QR lower-triangular factor:
+                    B = V * diag(sqrt(max(lambda, 0))), QR(B^T) = Q * R, L = (D * R)^T. *)
+              let
+                val {values = vals, vectors = vMat} = symEigen m
+                val bt = tabulate (n, n, fn (k, j) =>
+                  Math.sqrt (Real.max (0.0, Vector.sub (vals, k))) * sub (vMat, j, k))
+                val {r = rMat, ...} = qrFactor bt
+                val rowSign = Vector.tabulate (n, fn i =>
+                  if sub (rMat, i, i) < 0.0 then ~1.0 else 1.0)
+              in
+                tabulate (n, n, fn (i, j) =>
+                  if j <= i then Vector.sub (rowSign, j) * sub (rMat, j, i)
+                  else 0.0)
               end
           end
-
-        fun sweep iter =
-          if iter >= 60 then ()
-          else
-            let
-              val off = Real.abs (aGet (0, 1)) + Real.abs (aGet (0, 2)) + Real.abs (aGet (1, 2))
-              val diag = Real.abs (aGet (0, 0)) + Real.abs (aGet (1, 1)) + Real.abs (aGet (2, 2))
-            in
-              if off <= 1.0e~15 * Real.max (1.0, diag) then ()
-              else
-                (rotate (0, 1);
-                 rotate (0, 2);
-                 rotate (1, 2);
-                 sweep (iter + 1))
-            end
-        val () = sweep 0
-
-        (* Sort eigenvalues ascending and reorder eigenvector columns *)
-        val evals = Array.fromList [aGet (0, 0), aGet (1, 1), aGet (2, 2)]
-        val order = Array.fromList [0, 1, 2]
-        fun cmpSwap (i, j) =
-          let
-            val oi = Array.sub (order, i)
-            val oj = Array.sub (order, j)
-          in
-            if Array.sub (evals, oi) > Array.sub (evals, oj) then
-              (Array.update (order, i, oj); Array.update (order, j, oi))
-            else ()
-          end
-        val () = (cmpSwap (0, 1); cmpSwap (1, 2); cmpSwap (0, 1))
-        val vals = Vector.tabulate (3, fn k => Array.sub (evals, Array.sub (order, k)))
-        val vecs = tabulate (3, 3, fn (i, j) => vGet (i, Array.sub (order, j)))
-      in
-        {values = vals, vectors = vecs}
       end
+
+  (* ---- O(n) Thomas tridiagonal linear solver ---- *)
+
+  fun solveTridiagonal {lower : real vector, diag : real vector, upper : real vector, rhs : real vector} : real vector =
+    let
+      val n = Vector.length diag
+      val expectedOff = if n <= 1 then 0 else n - 1
+      val () =
+        if Vector.length rhs <> n
+           orelse Vector.length lower <> expectedOff
+           orelse Vector.length upper <> expectedOff then
+          raise DimensionMismatch "solveTridiagonal: expected length n for diag/rhs and max(0, n - 1) for lower/upper"
+        else ()
+    in
+      if n = 0 then Vector.fromList []
+      else
+        let
+          val cPrime = Array.array (n, 0.0)
+          val dPrime = Array.array (n, 0.0)
+          val x = Array.array (n, 0.0)
+          val d0 = Vector.sub (diag, 0)
+          val r0 = Vector.sub (rhs, 0)
+          val () =
+            if Real.== (d0, 0.0) orelse not (Real.isFinite d0) orelse not (Real.isFinite r0) then
+              raise SingularMatrix "solveTridiagonal: singular or non-finite pivot"
+            else ()
+          val () =
+            if n > 1 then
+              let val u0 = Vector.sub (upper, 0)
+              in
+                if not (Real.isFinite u0) then
+                  raise SingularMatrix "solveTridiagonal: non-finite upper diagonal"
+                else Array.update (cPrime, 0, u0 / d0)
+              end
+            else ()
+          val () = Array.update (dPrime, 0, r0 / d0)
+          fun fwd i =
+            if i >= n then ()
+            else
+              let
+                val li = Vector.sub (lower, i - 1)
+                val di = Vector.sub (diag, i)
+                val ri = Vector.sub (rhs, i)
+                val denom = di - li * Array.sub (cPrime, i - 1)
+                val () =
+                  if Real.== (denom, 0.0) orelse not (Real.isFinite denom) orelse not (Real.isFinite ri) then
+                    raise SingularMatrix "solveTridiagonal: singular or non-finite pivot"
+                  else ()
+              in
+                if i < n - 1 then
+                  let val ui = Vector.sub (upper, i)
+                  in
+                    if not (Real.isFinite ui) then
+                      raise SingularMatrix "solveTridiagonal: non-finite upper diagonal"
+                    else Array.update (cPrime, i, ui / denom)
+                  end
+                else ();
+                Array.update (dPrime, i, (ri - li * Array.sub (dPrime, i - 1)) / denom);
+                fwd (i + 1)
+              end
+          val () = fwd 1
+          val xn = Array.sub (dPrime, n - 1)
+          val () =
+            if not (Real.isFinite xn) then
+              raise SingularMatrix "solveTridiagonal: non-finite solution"
+            else Array.update (x, n - 1, xn)
+          fun bwd i =
+            if i < 0 then ()
+            else
+              let
+                val xi = Array.sub (dPrime, i) - Array.sub (cPrime, i) * Array.sub (x, i + 1)
+              in
+                if not (Real.isFinite xi) then
+                  raise SingularMatrix "solveTridiagonal: non-finite solution"
+                else (Array.update (x, i, xi); bwd (i - 1))
+              end
+          val () = bwd (n - 2)
+        in
+          Array.vector x
+        end
+    end
 end

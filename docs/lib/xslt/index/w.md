@@ -1,6 +1,6 @@
 # Index: W
 
-[Overview](../README.md) &middot; [c](c.md) [d](d.md) [o](o.md) [r](r.md) [t](t.md) **w** [x](x.md)
+[Overview](../README.md) &middot; [c](c.md) [d](d.md) [m](m.md) [o](o.md) [r](r.md) [s](s.md) [t](t.md) **w** [x](x.md)
 
 - `withAllowEvaluate` (val): [XSLT](../sig/XSLT.md#val-withallowevaluate)
 - `withImportResolver` (val): [XSLT](../sig/XSLT.md#val-withimportresolver)

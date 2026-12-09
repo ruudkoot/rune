@@ -113,11 +113,8 @@ struct
 
   val secsPerDay = 86400
   val secsPerDayBig = IntInf.fromInt secsPerDay
-  val pow31 = 2147483648
-  val pow32 = 4294967296
-  val pow32Big = IntInf.fromInt pow32
-  val pow63Big = IntInf.pow (IntInf.fromInt 2, 63)
-  val pow64Big = IntInf.pow (IntInf.fromInt 2, 64)
+  val minTzOffset32 = Int32.fromInt (~maxTzOffsetSec)
+  val maxTzOffset32 = Int32.fromInt maxTzOffsetSec
 
   val minInstant = DateTime.instantFromUtcPlain (DateTime.makePlain (CivilDate.minDate, TimeOfDay.midnight))
   val maxInstant = DateTime.instantFromUtcPlain (DateTime.makePlain (CivilDate.maxDate, TimeOfDay.maxTime))
@@ -603,33 +600,12 @@ struct
 
   (* ---- RFC 8536 TZif (v1 / v2 / v3) Binary Parser ---- *)
 
-  fun byteAt (bytes, off) = Word8.toInt (Word8Vector.sub (bytes, off))
+  fun byteAt (bytes, off) = Binary.getU8 (bytes, off)
 
-  fun readU32 (bytes, off) =
-    let
-      val b0 = byteAt (bytes, off)
-      val b1 = byteAt (bytes, off + 1)
-      val b2 = byteAt (bytes, off + 2)
-      val b3 = byteAt (bytes, off + 3)
-    in
-      ((b0 * 256 + b1) * 256 + b2) * 256 + b3
-    end
-
-  fun readI32 (bytes, off) =
-    let
-      val u = readU32 (bytes, off)
-    in
-      if u >= pow31 then u - pow32 else u
-    end
-
-  fun readI64Big (bytes, off) =
-    let
-      val hi = IntInf.fromInt (readU32 (bytes, off))
-      val lo = IntInf.fromInt (readU32 (bytes, off + 4))
-      val u = IntInf.+ (IntInf.* (hi, pow32Big), lo)
-    in
-      if IntInf.>= (u, pow63Big) then IntInf.- (u, pow64Big) else u
-    end
+  fun readU32Count (bytes, off, label) =
+    case Binary.u32ToInt (Binary.getU32BE (bytes, off)) of
+      SOME n => n
+    | NONE => raise TimeZoneError ("TimeZone.fromTzifBytes: " ^ label ^ " exceeds integer range")
 
   type tzif_header = {
     version : int,
@@ -658,12 +634,12 @@ struct
           | 50 => 2
           | 51 => 3
           | _ => raise TimeZoneError "TimeZone.fromTzifBytes: unsupported TZif version"
-        val isutcnt = readU32 (bytes, off + 20)
-        val isstdcnt = readU32 (bytes, off + 24)
-        val leapcnt = readU32 (bytes, off + 28)
-        val timecnt = readU32 (bytes, off + 32)
-        val typecnt = readU32 (bytes, off + 36)
-        val charcnt = readU32 (bytes, off + 40)
+        val isutcnt = readU32Count (bytes, off + 20, "isutcnt")
+        val isstdcnt = readU32Count (bytes, off + 24, "isstdcnt")
+        val leapcnt = readU32Count (bytes, off + 28, "leapcnt")
+        val timecnt = readU32Count (bytes, off + 32, "timecnt")
+        val typecnt = readU32Count (bytes, off + 36, "typecnt")
+        val charcnt = readU32Count (bytes, off + 40, "charcnt")
       in
         if timecnt > maxTimeCnt then
           raise TimeZoneError "TimeZone.fromTzifBytes: timecnt exceeds DoS limit"
@@ -728,13 +704,14 @@ struct
       fun readTt i : offset_info =
         let
           val base = ttOff + i * 6
-          val utoff = readI32 (bytes, base)
+          val utoff32 = Binary.getI32BE (bytes, base)
           val isdstByte = byteAt (bytes, base + 4)
           val desigIdx = byteAt (bytes, base + 5)
           val _ =
-            if utoff = ~pow31 orelse utoff < ~maxTzOffsetSec orelse utoff > maxTzOffsetSec then
+            if Int32.< (utoff32, minTzOffset32) orelse Int32.> (utoff32, maxTzOffset32) then
               raise TimeZoneError "TimeZone.fromTzifBytes: ttinfo utoff out of valid range"
             else ()
+          val utoff = Int32.toInt utoff32
           val isDst =
             case isdstByte of
               0 => false
@@ -761,8 +738,8 @@ struct
 
       val transSecs =
         Vector.tabulate (timecnt, fn i =>
-          if is64 then readI64Big (bytes, dataOff + i * 8)
-          else IntInf.fromInt (readI32 (bytes, dataOff + i * 4)))
+          if is64 then Binary.getI64BE (bytes, dataOff + i * 8)
+          else Int32.toLarge (Binary.getI32BE (bytes, dataOff + i * 4)))
 
       (* Verify strictly increasing transition timestamps. *)
       fun verifyMonotonic i =
@@ -892,41 +869,11 @@ struct
 
   (* Greatest index i in [0, n-1] with transSecs[i] <= target, or ~1 if target < transSecs[0]. *)
   fun findLastLe (transSecs : IntInf.int vector, target : IntInf.int) =
-    let
-      val n = Vector.length transSecs
-      fun search (lo, hi, best) =
-        if lo > hi then best
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-          in
-            if IntInf.<= (Vector.sub (transSecs, mid), target) then
-              search (mid + 1, hi, mid)
-            else
-              search (lo, mid - 1, best)
-          end
-    in
-      search (0, n - 1, ~1)
-    end
+    BinarySearch.upperBound IntInf.compare (transSecs, target) - 1
 
   (* Smallest index i in [0, n-1] with transSecs[i] > target, or n if none. *)
   fun findFirstGt (transSecs : IntInf.int vector, target : IntInf.int) =
-    let
-      val n = Vector.length transSecs
-      fun search (lo, hi, best) =
-        if lo > hi then best
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-          in
-            if IntInf.> (Vector.sub (transSecs, mid), target) then
-              search (lo, mid - 1, mid)
-            else
-              search (mid + 1, hi, best)
-          end
-    in
-      search (0, n - 1, n)
-    end
+    BinarySearch.upperBound IntInf.compare (transSecs, target)
 
   fun offsetAtSec ({impl, ...} : t, instSec : IntInf.int) : offset_info =
     case impl of
@@ -1493,30 +1440,7 @@ struct
     end
     handle _ => false
 
-  fun mergeStrings ([], ys) = ys
-    | mergeStrings (xs, []) = xs
-    | mergeStrings (x :: xs, y :: ys) =
-        if String.compare (x, y) <> GREATER then
-          x :: mergeStrings (xs, y :: ys)
-        else
-          y :: mergeStrings (x :: xs, ys)
-
-  fun sortStrings xs =
-    let
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-    in
-      case xs of
-        [] => []
-      | [_] => xs
-      | _ =>
-          let
-            val (a, b) = split (xs, [], [])
-          in
-            mergeStrings (sortStrings a, sortStrings b)
-          end
-    end
+  fun sortStrings xs = ListSort.sort String.compare xs
 
   fun availableZones ({zoneinfoDir, ...} : tz_cache) : string list =
     let

@@ -1,6 +1,6 @@
 # Index: X
 
-[Overview](../README.md) &middot; [c](c.md) [d](d.md) [o](o.md) [r](r.md) [t](t.md) [w](w.md) **x**
+[Overview](../README.md) &middot; [c](c.md) [d](d.md) [m](m.md) [o](o.md) [r](r.md) [s](s.md) [t](t.md) [w](w.md) **x**
 
 - `XsltError` (exn): [XSLT](../sig/XSLT.md#exn-xslterror)
 

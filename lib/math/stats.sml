@@ -117,43 +117,10 @@ struct
       if n <= 1 then xs
       else
         let
-          val src = Array.tabulate (n, fn i => Vector.sub (xs, i))
-          val tmp = Array.array (n, 0.0)
-          fun merge (lo, mid, hi) =
-            let
-              fun copyLoop (i, j, k) =
-                if i < mid andalso j < hi then
-                  let
-                    val vi = Array.sub (src, i)
-                    val vj = Array.sub (src, j)
-                  in
-                    if vi <= vj then (Array.update (tmp, k, vi); copyLoop (i + 1, j, k + 1))
-                    else (Array.update (tmp, k, vj); copyLoop (i, j + 1, k + 1))
-                  end
-                else if i < mid then
-                  (Array.update (tmp, k, Array.sub (src, i)); copyLoop (i + 1, j, k + 1))
-                else if j < hi then
-                  (Array.update (tmp, k, Array.sub (src, j)); copyLoop (i, j + 1, k + 1))
-                else ()
-              fun writeBack k =
-                if k >= hi then ()
-                else (Array.update (src, k, Array.sub (tmp, k)); writeBack (k + 1))
-            in
-              copyLoop (lo, mid, lo);
-              writeBack lo
-            end
-          fun msort (lo, hi) =
-            if hi - lo <= 1 then ()
-            else
-              let val mid = lo + (hi - lo) div 2
-              in
-                msort (lo, mid);
-                msort (mid, hi);
-                merge (lo, mid, hi)
-              end
-          val () = msort (0, n)
+          val arr = Array.tabulate (n, fn i => Vector.sub (xs, i))
         in
-          Array.vector src
+          ArraySort.sortInPlace Real.compare arr;
+          Array.vector arr
         end
     end
 
@@ -161,38 +128,58 @@ struct
     let
       val n = Vector.length keys
       val arr = Array.tabulate (n, fn i => (Vector.sub (keys, i), Vector.sub (vals, i)))
-      val tmp = Array.tabulate (n, fn i => Array.sub (arr, i))
-      fun merge (lo, mid, hi) =
-        let
-          fun copyLoop (i, j, k) =
-            if i < mid andalso j < hi then
-              let
-                val a = Array.sub (arr, i)
-                val b = Array.sub (arr, j)
-              in
-                if #1 a <= #1 b then (Array.update (tmp, k, a); copyLoop (i + 1, j, k + 1))
-                else (Array.update (tmp, k, b); copyLoop (i, j + 1, k + 1))
-              end
-            else if i < mid then
-              (Array.update (tmp, k, Array.sub (arr, i)); copyLoop (i + 1, j, k + 1))
-            else if j < hi then
-              (Array.update (tmp, k, Array.sub (arr, j)); copyLoop (i, j + 1, k + 1))
-            else ()
-          fun writeBack k =
-            if k >= hi then ()
-            else (Array.update (arr, k, Array.sub (tmp, k)); writeBack (k + 1))
-        in
-          copyLoop (lo, mid, lo);
-          writeBack lo
-        end
-      fun msort (lo, hi) =
-        if hi - lo <= 1 then ()
-        else
-          let val mid = lo + (hi - lo) div 2
-          in msort (lo, mid); msort (mid, hi); merge (lo, mid, hi) end
-      val () = msort (0, n)
     in
+      ArraySort.sort (fn ((a, _), (b, _)) => Real.compare (a, b)) arr;
       Array.vector arr
+    end
+
+  (* O(n) in-place 3-way quickselect for the k-th smallest finite real, falling back
+     to ArraySort.sortInPlace if recursion depth exceeds 2 * log2(n). *)
+  fun selectKthReal (arr : real array, k : int) : real =
+    let
+      val n = Array.length arr
+      fun swap (i, j) =
+        let val tmp = Array.sub (arr, i)
+        in Array.update (arr, i, Array.sub (arr, j)); Array.update (arr, j, tmp) end
+      fun median3 (a, b, c) =
+        let
+          val va = Array.sub (arr, a)
+          val vb = Array.sub (arr, b)
+          val vc = Array.sub (arr, c)
+        in
+          if va < vb then
+            if vb < vc then vb else if va < vc then vc else va
+          else
+            if va < vc then va else if vb < vc then vc else vb
+        end
+      fun sel (lo, hi, depth) =
+        if lo >= hi then Array.sub (arr, lo)
+        else if depth <= 0 then
+          (ArraySort.sortSliceInPlace Real.compare (arr, lo, hi - lo + 1);
+           Array.sub (arr, k))
+        else
+          let
+            val span = hi - lo
+            val q4 = span div 4
+            val piv = median3 (lo + q4, lo + span div 2, hi - q4)
+            fun part (lt, i, gt) =
+              if i > gt then (lt, gt)
+              else
+                let val v = Array.sub (arr, i)
+                in
+                  if v < piv then (swap (lt, i); part (lt + 1, i + 1, gt))
+                  else if v > piv then (swap (i, gt); part (lt, i, gt - 1))
+                  else part (lt, i + 1, gt)
+                end
+            val (lt, gt) = part (lo, lo, hi)
+          in
+            if k < lt then sel (lo, lt - 1, depth - 1)
+            else if k > gt then sel (gt + 1, hi, depth - 1)
+            else piv
+          end
+      fun maxDepth (m, d) = if m <= 1 then d else maxDepth (m div 2, d + 2)
+    in
+      sel (0, n - 1, maxDepth (n, 8))
     end
 
   (* ---- Hyndman-Fan R1..R9 quantiles ---- *)
@@ -510,19 +497,7 @@ struct
       fun findBin x =
         if x < eFirst orelse x > eLast then ~1
         else if Real.== (x, eLast) then numBins - 1
-        else
-          let
-            fun bsearch (lo, hi) =
-              if hi - lo <= 1 then lo
-              else
-                let val mid = lo + (hi - lo) div 2
-                in
-                  if x < Vector.sub (edges, mid) then bsearch (lo, mid)
-                  else bsearch (mid, hi)
-                end
-          in
-            bsearch (0, numBins)
-          end
+        else BinarySearch.partitionPoint (fn j => Vector.sub (edges, j) <= x) (1, numBins) - 1
 
       fun tally (i, total) =
         if i >= n then total
@@ -1252,12 +1227,15 @@ struct
       fun localFit (rw : real vector, x0 : real, selfIdx : int option) : real * real * real =
         let
           val dists = Vector.tabulate (n, fn i => Real.abs (Vector.sub (xs, i) - x0))
-          val sortedDists = sortReals dists
-          val hRaw = Vector.sub (sortedDists, q - 1)
+          val distArr = Array.tabulate (n, fn i => Vector.sub (dists, i))
+          val hRaw = selectKthReal (distArr, q - 1)
           val h =
             if hRaw <= 0.0 then
-              let val maxD = Vector.sub (sortedDists, n - 1)
-              in if maxD > 0.0 then maxD else 1.0 end
+              let
+                val maxD = Vector.foldl Real.max 0.0 dists
+              in
+                if maxD > 0.0 then maxD else 1.0
+              end
             else if q = n orelse q <= degree + 2 then
               hRaw * (1.0 + 1.0e~6)
             else

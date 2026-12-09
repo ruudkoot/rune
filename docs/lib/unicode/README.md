@@ -21,6 +21,7 @@ suit warnings rather than rules. The categories and case mappings of
 
 | Signature |  |
 | --- | --- |
+| [`ASCII`](sig/ASCII.md) | Locale-independent US-ASCII character classification, case folding, and trimming. |
 | [`CODE_POINT`](sig/CODE_POINT.md) | Code points: the general category of each, and its simple case mappings, by the Unicode Character Database. |
 | [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) | Display widths: how many columns of a terminal a code point takes. |
 | [`GRAPHEME`](sig/GRAPHEME.md) | Grapheme clusters: the characters a reader sees, by the rules of Unicode Standard Annex \#29. |

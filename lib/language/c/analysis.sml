@@ -7,15 +7,13 @@ struct
   datatype definition=Initial | Successor of string | Expression of CLex.token list
   type namedType={ty:CParse.ctype,source:source}
   type enumerator={name:string,definition:definition,source:source,order:int}
-  type environment={target:target,types:(string*namedType list)list Array.array,
-    enums:(string*enumerator list)list Array.array,objects:(string*CParse.ctype)list Array.array,
-    typedefs:string list,memo:(string*CInteger.value)list ref}
+  type environment={target:target,types:namedType list StringTable.table,
+    enums:enumerator list StringTable.table,objects:CParse.ctype StringTable.table,
+    typedefs:string list,memo:CInteger.value StringTable.table}
   exception Error of source*string
   val nowhere={file="<C analysis>",line=1,column=1}
-  fun hash name=CharVector.foldl(fn(c,n)=>(n*33+Char.ord c) mod 4093)0 name
-  fun get table name=case List.find(fn(n,_)=>n=name)(Array.sub(table,hash name)) of SOME(_,value)=>SOME value | NONE=>NONE
-  fun put table name value=let val bucket=hash name
-    in Array.update(table,bucket,(name,value)::List.filter(fn(n,_)=>n<>name)(Array.sub(table,bucket))) end
+  fun get table name=StringTable.find(table,name)
+  fun put table name value=StringTable.insert(table,name,value)
   fun key namespace name=namespace ^ ":" ^ name
   fun tokens ts=CLex.scan{file="<type comparison>",text=String.concatWith " "(List.map(fn(t:CLex.token)=> #text t)ts)}
   fun normal(CParse.Builtin name)=CParse.Builtin(CType.canonical name)
@@ -30,7 +28,7 @@ struct
     | normal(CParse.Enum{tag,values})=CParse.Enum{tag=tag,values=Option.map(List.map(fn(n,ts)=>(n,tokens ts)))values}
     | normal ty=ty
   fun create{target,declarations} : environment =
-    let val types=Array.array(4093,[]) val enums=Array.array(4093,[]) val objects=Array.array(4093,[])
+    let val types=StringTable.create 256 val enums=StringTable.create 256 val objects=StringTable.create 256
         val typedefs=ref [] val serial=ref 0
         fun addType namespace name ty source=
           let val id=key namespace name val old=getOpt(get types id,[])
@@ -63,7 +61,7 @@ struct
                 else put objects name ctype)
           | declaration _=()
         val ()=List.app declaration declarations
-    in {target=target,types=types,enums=enums,objects=objects,typedefs= !typedefs,memo=ref []} end
+    in {target=target,types=types,enums=enums,objects=objects,typedefs= !typedefs,memo=StringTable.create 64} end
   fun incomplete(CParse.Attributed(ty,_))=incomplete ty
     | incomplete(CParse.Record{fields=NONE,...})=true | incomplete(CParse.Enum{values=NONE,...})=true | incomplete _=false
   fun lookup(e:environment){namespace,name}=
@@ -113,7 +111,7 @@ struct
       resolveType=fn ts=>CType.parse{tokens=ts,typedefs= #typedefs e},integerType=integerAt e active,measure=measure} end
   and enumValue(e:environment) active name=
     if List.exists(fn n=>n=name)active then raise Error(nowhere,"cyclic C enumerator: " ^ name) else
-    case List.find(fn(n,_)=>n=name)(!(#memo e)) of SOME(_,value)=>value | NONE=>
+    case StringTable.find(#memo e,name) of SOME value=>value | NONE=>
       (case enumDefinition e name of NONE=>raise Error(nowhere,"unknown C enumerator: " ^ name)
        | SOME definition=>
          let val ty=CInteger.integerType(#integers(#target e))CInteger.Int true
@@ -123,7 +121,7 @@ struct
              val(lo,hi)=CInteger.limits ty val n= #integer value
              val ()=if n<lo orelse n>hi then raise Error(#source definition,"extended C enumerator representation requires a native adapter") else ()
              val value={integer=n,ty=ty}
-             val ()= #memo e:=(name,value):: !(#memo e)
+             val ()=StringTable.insert(#memo e,name,value)
          in value end)
   and layoutAt(e:environment) active {ty,source}=
     let fun check seen ty=case ty of

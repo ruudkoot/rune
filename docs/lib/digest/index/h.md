@@ -1,8 +1,12 @@
 # Index: H
 
-[Overview](../README.md) &middot; [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) **h** [m](m.md) [n](n.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) **h** [i](i.md) [m](m.md) [n](n.md) [s](s.md) [u](u.md)
 
 - `hash` (val): [MURMUR2](../sig/MURMUR2.md#val-hash)
+- `hash32` (val): [FNV1A](../sig/FNV1A.md#val-hash32)
+- `hash64` (val): [FNV1A](../sig/FNV1A.md#val-hash64)
+- `hashBytes32` (val): [FNV1A](../sig/FNV1A.md#val-hashbytes32)
+- `hashBytes64` (val): [FNV1A](../sig/FNV1A.md#val-hashbytes64)
 
 ---
 

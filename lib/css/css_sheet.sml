@@ -41,11 +41,7 @@ struct
 
   (* ---- Helpers over component values ---- *)
 
-  fun asciiLowerChar c =
-    if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
-
-  fun asciiLower s =
-    CharVector.tabulate (String.size s, fn i => asciiLowerChar (String.sub (s, i)))
+  val asciiLower = Ascii.toLower
 
   fun isWsCv (CssSyntax.Token CssSyntax.Whitespace) = true
     | isWsCv _ = false

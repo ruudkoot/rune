@@ -1,6 +1,6 @@
 # XQuery
 
-<!-- Area: Text and terminals -->
+<!-- Area: XML and Web -->
 
 XQuery 3.1 compiler and evaluator with direct bidirectional XQueryX 3.1 XML AST
 conversion, XQuery Update Facility 3.0 functional immutable updates, and XPath

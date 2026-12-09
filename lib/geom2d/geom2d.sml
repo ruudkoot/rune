@@ -1026,4 +1026,105 @@ struct
                           to = to'}
                 end
         end
+
+  (* ---- Distance, winding, and contour flattening ---- *)
+
+  fun pointToSegDistSq (p : point, a : point, b : point) : real =
+    let
+      val px = #x p
+      val py = #y p
+      val x0 = #x a
+      val y0 = #y a
+      val dx = #x b - x0
+      val dy = #y b - y0
+      val lenSq = dx * dx + dy * dy
+    in
+      if lenSq <= 1.0e~18 then
+        let val ex = px - x0; val ey = py - y0 in ex * ex + ey * ey end
+      else
+        let
+          val tRaw = ((px - x0) * dx + (py - y0) * dy) / lenSq
+          val t = if tRaw <= 0.0 then 0.0 else if tRaw >= 1.0 then 1.0 else tRaw
+          val ex = px - (x0 + t * dx)
+          val ey = py - (y0 + t * dy)
+        in
+          ex * ex + ey * ey
+        end
+    end
+
+  fun windingNumber (p : point, edges : (point * point) list) : int =
+    let
+      val px = #x p
+      val py = #y p
+      fun step ((p0 : point, p1 : point), w) =
+        let
+          val x0 = #x p0
+          val y0 = #y p0
+          val x1 = #x p1
+          val y1 = #y p1
+        in
+          if y0 <= py then
+            if y1 > py andalso (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) > 0.0 then w + 1
+            else w
+          else
+            if y1 <= py andalso (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) < 0.0 then w - 1
+            else w
+        end
+    in
+      List.foldl step 0 edges
+    end
+
+  fun isFinitePt ({x, y} : point) : bool =
+    Real.isFinite x andalso Real.isFinite y
+
+  fun isFiniteSeg (SegLine (p0, p1)) = isFinitePt p0 andalso isFinitePt p1
+    | isFiniteSeg (SegQuad (p0, p1, p2)) =
+        isFinitePt p0 andalso isFinitePt p1 andalso isFinitePt p2
+    | isFiniteSeg (SegCubic (p0, p1, p2, p3)) =
+        isFinitePt p0 andalso isFinitePt p1 andalso isFinitePt p2 andalso isFinitePt p3
+    | isFiniteSeg (SegArc {from, rx, ry, xAxisRotationDeg, to, ...}) =
+        isFinitePt from andalso isFinitePt to
+        andalso Real.isFinite rx andalso Real.isFinite ry
+        andalso Real.isFinite xAxisRotationDeg
+
+  fun flattenContours (tol : real, contours : segment list list) : (point * point) list =
+    let
+      fun contourEdges (segs : segment list, acc : (point * point) list) : (point * point) list =
+        let
+          fun collectPts ([], ptsRev) = List.rev ptsRev
+            | collectPts (s :: rest, ptsRev) =
+                if not (isFiniteSeg s) then collectPts (rest, ptsRev)
+                else
+                  let
+                    val pts = flattenSegment (tol, s)
+                    val ptsToAdd =
+                      case (ptsRev, pts) of
+                        (prev :: _, first :: tl) =>
+                          if dist (prev, first) <= 1.0e~12 then tl else pts
+                      | _ => pts
+                  in
+                    collectPts (rest, List.revAppend (ptsToAdd, ptsRev))
+                  end
+          val pts = collectPts (segs, [])
+          fun toPairs ([], a) = a
+            | toPairs ([_], a) = a
+            | toPairs (p0 :: (rest as (p1 :: _)), a) = toPairs (rest, (p0, p1) :: a)
+          fun lastOf (first, []) = first
+            | lastOf (_, [x]) = x
+            | lastOf (first, _ :: xs) = lastOf (first, xs)
+        in
+          case pts of
+            [] => acc
+          | first :: _ =>
+              let
+                val acc1 = toPairs (pts, acc)
+                val last = lastOf (first, pts)
+              in
+                if dist (first, last) > 1.0e~9 then (last, first) :: acc1
+                else acc1
+              end
+        end
+    in
+      List.rev (List.foldl contourEdges [] contours)
+    end
 end

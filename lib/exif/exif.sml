@@ -38,9 +38,22 @@ struct
 
   exception ExifError of {code : error_code, offset : int option, message : string}
 
+  fun ifdRank Ifd0 = 0
+    | ifdRank Ifd1 = 1
+    | ifdRank ExifIfd = 2
+    | ifdRank GpsIfd = 3
+    | ifdRank InteropIfd = 4
+
+  fun compareKey ((ifd1, tag1), (ifd2, tag2)) =
+    case Int.compare (ifdRank ifd1, ifdRank ifd2) of
+      EQUAL => Int.compare (tag1, tag2)
+    | c => c
+
+  structure EntryMap = OrdMapFn (struct type ord_key = ifd_kind * int val compare = compareKey end)
+
   type t = {
     order : byte_order,
-    entries : entry list
+    entries : value EntryMap.map
   }
 
   (* ---- Constants ---- *)
@@ -65,23 +78,17 @@ struct
   fun fail (code, offset, message) =
     raise ExifError {code = code, offset = offset, message = message}
 
-  (* ---- Canonical IFD ordering and entry helpers ---- *)
+  (* ---- Endian binary helpers (via lib/binary) ---- *)
 
-  fun ifdRank Ifd0 = 0
-    | ifdRank Ifd1 = 1
-    | ifdRank ExifIfd = 2
-    | ifdRank GpsIfd = 3
-    | ifdRank InteropIfd = 4
+  fun toBinOrder LittleEndian = Binary.LittleEndian
+    | toBinOrder BigEndian = Binary.BigEndian
 
-  fun compareKey ((ifd1, tag1), (ifd2, tag2)) =
-    let
-      val r1 = ifdRank ifd1
-      val r2 = ifdRank ifd2
-    in
-      if r1 < r2 then LESS
-      else if r1 > r2 then GREATER
-      else Int.compare (tag1, tag2)
-    end
+  fun readU16 (order, v, off) = Binary.getU16 (toBinOrder order) (v, off)
+  fun readI16 (order, v, off) = Binary.getI16 (toBinOrder order) (v, off)
+  fun readU32 (order, v, off) = Binary.getU32 (toBinOrder order) (v, off)
+  fun readI32 (order, v, off) = Binary.getI32 (toBinOrder order) (v, off)
+  fun writeU16 (order, arr, off, n) = Binary.setU16 (toBinOrder order) (arr, off, n)
+  fun writeU32 (order, arr, off, w) = Binary.setU32 (toBinOrder order) (arr, off, w)
 
   fun validateTag tag =
     if tag < 0 orelse tag > 65535 then
@@ -106,127 +113,6 @@ struct
             fail (InvalidHeader, NONE, "TIFF SSHORT value out of ~32768..32767 range")
           else ()) vec
     | _ => ()
-
-  fun insertSorted (e : entry, []) = [e]
-    | insertSorted (e, x :: xs) =
-        (case compareKey ((#ifd e, #tag e), (#ifd x, #tag x)) of
-           LESS => e :: x :: xs
-         | EQUAL => e :: xs
-         | GREATER => x :: insertSorted (e, xs))
-
-  fun removeSorted (_, _, []) = []
-    | removeSorted (ifd, tag, (x : entry) :: xs) =
-        (case compareKey ((ifd, tag), (#ifd x, #tag x)) of
-           LESS => x :: xs
-         | EQUAL => xs
-         | GREATER => x :: removeSorted (ifd, tag, xs))
-
-  fun lookupSorted (_, _, []) = NONE
-    | lookupSorted (ifd, tag, (x : entry) :: xs) =
-        (case compareKey ((ifd, tag), (#ifd x, #tag x)) of
-           LESS => NONE
-         | EQUAL => SOME (#value x)
-         | GREATER => lookupSorted (ifd, tag, xs))
-
-  (* ---- Endian binary reading and writing ---- *)
-
-  fun word32ToInt32 (w : Word32.word) : Int32.int =
-    let
-      val hi = Word32.toInt (Word32.>> (w, 0w16))
-      val lo = Word32.toInt (Word32.andb (w, 0wxFFFF))
-      val hiS = if hi >= 32768 then hi - 65536 else hi
-    in
-      Int32.+ (Int32.* (Int32.fromInt hiS, 65536), Int32.fromInt lo)
-    end
-
-  fun int32ToWord32 (x : Int32.int) : Word32.word =
-    let
-      val q = Int32.toInt (Int32.div (x, 65536))
-      val r = Int32.toInt (Int32.mod (x, 65536))
-      val hi = if q < 0 then q + 65536 else q
-    in
-      Word32.orb (Word32.<< (Word32.fromInt hi, 0w16), Word32.fromInt r)
-    end
-
-  fun word32ToReal (w : Word32.word) : real =
-    let
-      val hi = Word32.toInt (Word32.>> (w, 0w16))
-      val lo = Word32.toInt (Word32.andb (w, 0wxFFFF))
-    in
-      Real.fromInt hi * 65536.0 + Real.fromInt lo
-    end
-
-  fun readU16 (order, v, off) =
-    let
-      val b0 = Word8.toInt (Word8Vector.sub (v, off))
-      val b1 = Word8.toInt (Word8Vector.sub (v, off + 1))
-    in
-      case order of
-        LittleEndian => b0 + b1 * 256
-      | BigEndian => b0 * 256 + b1
-    end
-
-  fun readI16 (order, v, off) =
-    let
-      val u = readU16 (order, v, off)
-    in
-      if u >= 32768 then u - 65536 else u
-    end
-
-  fun readU32 (order, v, off) =
-    let
-      val b0 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off)))
-      val b1 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 1)))
-      val b2 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 2)))
-      val b3 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 3)))
-    in
-      case order of
-        LittleEndian =>
-          Word32.orb (
-            Word32.orb (b0, Word32.<< (b1, 0w8)),
-            Word32.orb (Word32.<< (b2, 0w16), Word32.<< (b3, 0w24)))
-      | BigEndian =>
-          Word32.orb (
-            Word32.orb (Word32.<< (b0, 0w24), Word32.<< (b1, 0w16)),
-            Word32.orb (Word32.<< (b2, 0w8), b3))
-    end
-
-  fun readI32 (order, v, off) =
-    word32ToInt32 (readU32 (order, v, off))
-
-  fun writeU16 (order, arr, off, n) =
-    let
-      val lo = Word8.fromInt (n mod 256)
-      val hi = Word8.fromInt ((n div 256) mod 256)
-    in
-      case order of
-        LittleEndian =>
-          (Word8Array.update (arr, off, lo);
-           Word8Array.update (arr, off + 1, hi))
-      | BigEndian =>
-          (Word8Array.update (arr, off, hi);
-           Word8Array.update (arr, off + 1, lo))
-    end
-
-  fun writeU32 (order, arr, off, w) =
-    let
-      val b0 = Word8.fromInt (Word32.toInt (Word32.andb (w, 0wxFF)))
-      val b1 = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w8), 0wxFF)))
-      val b2 = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w16), 0wxFF)))
-      val b3 = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w24), 0wxFF)))
-    in
-      case order of
-        LittleEndian =>
-          (Word8Array.update (arr, off, b0);
-           Word8Array.update (arr, off + 1, b1);
-           Word8Array.update (arr, off + 2, b2);
-           Word8Array.update (arr, off + 3, b3))
-      | BigEndian =>
-          (Word8Array.update (arr, off, b3);
-           Word8Array.update (arr, off + 1, b2);
-           Word8Array.update (arr, off + 2, b1);
-           Word8Array.update (arr, off + 3, b0))
-    end
 
   (* ---- Parsing ---- *)
 
@@ -266,7 +152,7 @@ struct
            readU32 (order, bytes, dataOff + 8 * k + 4))))
     | 6 =>
         SBytes (Vector.tabulate (count, fn k =>
-          Word8.toIntX (Word8Vector.sub (bytes, dataOff + k))))
+          Binary.getI8 (bytes, dataOff + k)))
     | 7 => Undefined (Word8Vector.tabulate (count, fn k => Word8Vector.sub (bytes, dataOff + k)))
     | 8 => SShorts (Vector.tabulate (count, fn k => readI16 (order, bytes, dataOff + 2 * k)))
     | 9 => SLongs (Vector.tabulate (count, fn k => readI32 (order, bytes, dataOff + 4 * k)))
@@ -312,11 +198,12 @@ struct
         else ()
       val ifd0Off = Word32.toInt ifd0OffW
 
-      val visited = ref ([] : int list)
+      val visited = ref IntSet.empty
       val totalEntries = ref 0
-      val accEntries = ref ([] : entry list)
+      val accEntries = ref (EntryMap.empty : value EntryMap.map)
 
-      fun isVisited off = List.exists (fn x => x = off) (!visited)
+      fun isVisited off = IntSet.member (!visited, off)
+      fun markVisited off = visited := IntSet.add (!visited, off)
 
       fun checkIfdOffset (offW, srcOff, label) =
         if Word32.< (offW, 0w8) orelse Word32.>= (offW, lenW) then
@@ -329,7 +216,7 @@ struct
           val () =
             if isVisited ifdOff then
               fail (CyclicIfd, SOME ifdOff, "cyclic IFD offset detected")
-            else visited := ifdOff :: !visited
+            else markVisited ifdOff
           val () =
             if len - ifdOff < 2 then
               fail (TruncatedData, SOME ifdOff, "truncated IFD entry count")
@@ -356,7 +243,7 @@ struct
           val () =
             if isVisited ifdOff then
               fail (CyclicIfd, SOME ifdOff, "cyclic IFD offset detected")
-            else visited := ifdOff :: !visited
+            else markVisited ifdOff
           val () =
             if len - ifdOff < 2 then
               fail (TruncatedData, SOME ifdOff, "truncated IFD entry count")
@@ -417,14 +304,14 @@ struct
                             let
                               val v = decodeValue (order, bytes, fieldType, dataOff, valCount)
                             in
-                              accEntries := insertSorted ({ifd = kind, tag = tag, value = v}, !accEntries);
+                              accEntries := EntryMap.insert (!accEntries, (kind, tag), v);
                               loop (i + 1, subIfds)
                             end
                       | NONE =>
                           let
                             val v = decodeValue (order, bytes, fieldType, dataOff, valCount)
                           in
-                            accEntries := insertSorted ({ifd = kind, tag = tag, value = v}, !accEntries);
+                            accEntries := EntryMap.insert (!accEntries, (kind, tag), v);
                             loop (i + 1, subIfds)
                           end
                     end
@@ -542,17 +429,11 @@ struct
           in writeU16 (order, arr, off + 2 * k, u) end) vec
     | SLongs vec =>
         Vector.appi (fn (k, x) =>
-          writeU32 (order, arr, off + 4 * k, int32ToWord32 x)) vec
+          writeU32 (order, arr, off + 4 * k, Binary.int32ToWord32 x)) vec
     | SRationals vec =>
         Vector.appi (fn (k, (num, den)) =>
-          (writeU32 (order, arr, off + 8 * k, int32ToWord32 num);
-           writeU32 (order, arr, off + 8 * k + 4, int32ToWord32 den))) vec
-
-  fun insertByTag (item as (tag : int, _ : value), []) = [item]
-    | insertByTag (item as (tag, _), (x as (t, _)) :: xs) =
-        if tag < t then item :: x :: xs
-        else if tag = t then item :: xs
-        else x :: insertByTag (item, xs)
+          (writeU32 (order, arr, off + 8 * k, Binary.int32ToWord32 num);
+           writeU32 (order, arr, off + 8 * k + 4, Binary.int32ToWord32 den))) vec
 
   fun outOfLineSize items =
     List.foldl (fn ((_, v), acc) =>
@@ -594,28 +475,34 @@ struct
   fun toBytes order ({entries, ...} : t) =
     let
       fun collect (kind, skipTags) =
-        List.foldl (fn ({ifd, tag, value}, acc) =>
+        EntryMap.foldli (fn ((ifd, tag), value, acc) =>
           if ifd = kind andalso not (List.exists (fn s => s = tag) skipTags) then
-            (validateTag tag; validateValue value; insertByTag ((tag, value), acc))
-          else acc) [] entries
+            (validateTag tag; validateValue value; IntMap.insert (acc, tag, value))
+          else acc) IntMap.empty entries
 
-      val ifd0Raw = collect (Ifd0, [tagExifIfd, tagGpsIfd])
-      val ifd1Raw = collect (Ifd1, [])
-      val exifRaw = collect (ExifIfd, [tagInteropIfd])
-      val gpsRaw = collect (GpsIfd, [])
-      val interopRaw = collect (InteropIfd, [])
+      val ifd0Map = collect (Ifd0, [tagExifIfd, tagGpsIfd])
+      val ifd1Map = collect (Ifd1, [])
+      val exifMap = collect (ExifIfd, [tagInteropIfd])
+      val gpsMap = collect (GpsIfd, [])
+      val interopMap = collect (InteropIfd, [])
 
-      val hasInterop = not (List.null interopRaw)
-      val hasExif = not (List.null exifRaw) orelse hasInterop
-      val hasGps = not (List.null gpsRaw)
-      val hasIfd1 = not (List.null ifd1Raw)
+      val ifd0Raw = IntMap.listItemsi ifd0Map
+      val ifd1Raw = IntMap.listItemsi ifd1Map
+      val exifRaw = IntMap.listItemsi exifMap
+      val gpsRaw = IntMap.listItemsi gpsMap
+      val interopRaw = IntMap.listItemsi interopMap
+
+      val hasInterop = not (IntMap.isEmpty interopMap)
+      val hasExif = not (IntMap.isEmpty exifMap) orelse hasInterop
+      val hasGps = not (IntMap.isEmpty gpsMap)
+      val hasIfd1 = not (IntMap.isEmpty ifd1Map)
 
       val ifd0Count =
-        List.length ifd0Raw +
+        IntMap.numItems ifd0Map +
         (if hasExif then 1 else 0) +
         (if hasGps then 1 else 0)
       val exifCount =
-        List.length exifRaw + (if hasInterop then 1 else 0)
+        IntMap.numItems exifMap + (if hasInterop then 1 else 0)
 
       val ifd0Off = 8
       val ifd0Size = ifdBlockSize (ifd0Count, ifd0Raw)
@@ -625,15 +512,15 @@ struct
 
       val interopOff = exifOff + exifSize
       val interopSize =
-        if hasInterop then ifdBlockSize (List.length interopRaw, interopRaw) else 0
+        if hasInterop then ifdBlockSize (IntMap.numItems interopMap, interopRaw) else 0
 
       val gpsOff = interopOff + interopSize
       val gpsSize =
-        if hasGps then ifdBlockSize (List.length gpsRaw, gpsRaw) else 0
+        if hasGps then ifdBlockSize (IntMap.numItems gpsMap, gpsRaw) else 0
 
       val ifd1Off = gpsOff + gpsSize
       val ifd1Size =
-        if hasIfd1 then ifdBlockSize (List.length ifd1Raw, ifd1Raw) else 0
+        if hasIfd1 then ifdBlockSize (IntMap.numItems ifd1Map, ifd1Raw) else 0
 
       val totalSize = ifd1Off + ifd1Size
       val () =
@@ -643,21 +530,21 @@ struct
 
       val ifd0Items =
         let
-          val items1 =
+          val m1 =
             if hasExif then
-              insertByTag ((tagExifIfd, Longs (Vector.fromList [Word32.fromInt exifOff])), ifd0Raw)
-            else ifd0Raw
-          val items2 =
+              IntMap.insert (ifd0Map, tagExifIfd, Longs (Vector.fromList [Word32.fromInt exifOff]))
+            else ifd0Map
+          val m2 =
             if hasGps then
-              insertByTag ((tagGpsIfd, Longs (Vector.fromList [Word32.fromInt gpsOff])), items1)
-            else items1
+              IntMap.insert (m1, tagGpsIfd, Longs (Vector.fromList [Word32.fromInt gpsOff]))
+            else m1
         in
-          items2
+          IntMap.listItemsi m2
         end
 
       val exifItems =
         if hasInterop then
-          insertByTag ((tagInteropIfd, Longs (Vector.fromList [Word32.fromInt interopOff])), exifRaw)
+          IntMap.listItemsi (IntMap.insert (exifMap, tagInteropIfd, Longs (Vector.fromList [Word32.fromInt interopOff])))
         else exifRaw
 
       val arr = Word8Array.array (totalSize, 0w0)
@@ -686,22 +573,23 @@ struct
 
   (* ---- Inspection and editing ---- *)
 
-  val empty : t = {order = LittleEndian, entries = []}
+  val empty : t = {order = LittleEndian, entries = EntryMap.empty}
 
   fun byteOrder ({order, ...} : t) = order
 
-  fun entries ({entries, ...} : t) = entries
+  fun entries ({entries, ...} : t) =
+    List.map (fn ((ifd, tag), value) => {ifd = ifd, tag = tag, value = value}) (EntryMap.listItemsi entries)
 
   fun lookup ({entries, ...} : t, ifd, tag) =
-    lookupSorted (ifd, tag, entries)
+    EntryMap.find (entries, (ifd, tag))
 
-  fun set ({order, entries} : t, e as {ifd = _, tag, value}) =
+  fun set ({order, entries} : t, {ifd, tag, value}) =
     (validateTag tag;
      validateValue value;
-     {order = order, entries = insertSorted (e, entries)})
+     {order = order, entries = EntryMap.insert (entries, (ifd, tag), value)})
 
   fun remove ({order, entries} : t, ifd, tag) =
-    {order = order, entries = removeSorted (ifd, tag, entries)}
+    {order = order, entries = EntryMap.remove (entries, (ifd, tag))}
 
   (* ---- Common camera and geometry tag helpers ---- *)
 
@@ -727,7 +615,7 @@ struct
           let val (num, den) = Vector.sub (v, 0)
           in
             if den = 0w0 then NONE
-            else SOME (word32ToReal num / word32ToReal den)
+            else SOME (Binary.word32ToReal num / Binary.word32ToReal den)
           end
         else NONE
     | _ => NONE

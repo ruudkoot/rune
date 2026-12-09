@@ -1,7 +1,7 @@
 (* Native 2D and 3D scalable vector graphics, Kurbo Bezier stroke expansion,
    analytical scanline software rasterization, and 3D BSP/Z-buffer projection
    (docs/plans/lib/plot.md, M8-M10). *)
-requires unicode color geom2d geom3d opentype font icc image end
+requires unicode collections color geom2d geom3d opentype font icc image end
 exports (structure DrawPath, signature DRAW_PATH,
          structure Draw, signature DRAW,
          structure DrawRaster, signature DRAW_RASTER,

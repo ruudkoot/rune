@@ -3,7 +3,7 @@
    presentation styles and paints, typed DOM, dual-profile XML/Pretty codec,
    native .svgz I/O, plotting and diagram builder DSL, pure editing/bounds/
    sanitization, and profile-aware static validator. *)
-requires unicode encoding uri pretty compress xml xlink color geom2d css opentype font icc image draw end
+requires binary collections unicode digest encoding uri pretty compress xml xlink color geom2d css opentype font icc image png draw end
 exports (structure SvgNum, signature SVG_NUM, structure SvgPath, signature SVG_PATH, structure SvgTransform, signature SVG_TRANSFORM, structure SvgStyle, signature SVG_STYLE, structure Svg, signature SVG, structure SvgBuild, signature SVG_BUILD, structure SvgEdit, signature SVG_EDIT, structure SvgValidate, signature SVG_VALIDATE, structure SvgDraw, signature SVG_DRAW)
 annotate "demand" in
   svg_num_sig.sml

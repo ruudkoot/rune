@@ -1,6 +1,6 @@
 # Index: C
 
-[Overview](../README.md) &middot; **c** [h](h.md) [i](i.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; **c** [e](e.md) [h](h.md) [i](i.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md)
 
 - `components` (type): [URI](../sig/URI.md#type-components)
 - `components` (val): [URI](../sig/URI.md#val-components)

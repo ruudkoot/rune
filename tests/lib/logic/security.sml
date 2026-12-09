@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode pretty random digest logic *)
+(* libraries: test/unit unicode pretty random digest bdd logic *)
 (* Milestone M14 security & DoS bomb-resistance negative test suite covering
    all 6 adversarial resource-exhaustion classes under a fixed 16 MiB VM heap
    (docs/plans/lib/logic.md, Security & M14). *)
@@ -470,23 +470,23 @@ struct
          Interleaved equality comparator (x1 <-> x13) /\ ... /\ (x12 <-> x24)
          requires 2^12 = 4096 nodes in bad variable order 1..24 -> rejected at maxNodes = 256! *)
       val () = check ("ROBDD bad-order comparator bomb capped cleanly at maxNodes=256",
-        raisesLogicError (fn () =>
-          let
-            val mgr = Sat.newBddMgr {maxNodes = 256}
-            fun build (i, acc) =
-              if i > 12 then acc
-              else
-                let
-                  val eqI = Sat.bddApply (mgr, Sat.BddIff, Sat.bddVar (mgr, i), Sat.bddVar (mgr, i + 12))
-                in
-                  build (i + 1, Sat.bddApply (mgr, Sat.BddAnd, acc, eqI))
-                end
-          in
-            build (1, Sat.bddTrue mgr)
-          end))
+        (let
+           val mgr = Bdd.createWithLimit {maxNodes = 256}
+           fun build (i, acc) =
+             if i > 12 then acc
+             else
+               let
+                 val eqI = Bdd.iff (mgr, Bdd.var (mgr, i), Bdd.var (mgr, i + 12))
+               in
+                 build (i + 1, Bdd.conj (mgr, acc, eqI))
+               end
+         in
+           ignore (build (1, Bdd.one mgr));
+           false
+         end) handle Bdd.NodeLimit => true)
 
-      val () = check ("newBddMgr rejects non-positive maxNodes",
-        raisesLogicError (fn () => Sat.newBddMgr {maxNodes = 0}))
+      val () = check ("createWithLimit rejects non-positive maxNodes",
+        (ignore (Bdd.createWithLimit {maxNodes = 0}); false) handle Domain => true)
     in
       ()
     end

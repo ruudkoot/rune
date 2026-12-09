@@ -193,24 +193,7 @@ struct
       go (0, [])
     end
 
-  fun sortReals (xs : real list) : real list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs', []) = xs'
-        | merge (x :: xt, y :: yt) =
-            if x <= y then x :: merge (xt, y :: yt)
-            else y :: merge (x :: xt, yt)
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ys =
-            let val (l, r) = split (ys, [], [])
-            in merge (msort l, msort r) end
-    in
-      msort xs
-    end
+  fun sortReals (xs : real list) : real list = ListSort.sort Real.compare xs
 
   (* Safeguarded Brent root-finder solving f(x) = 0 on [a0, b0]. *)
   fun brentSolve (
@@ -223,101 +206,12 @@ struct
       tol : real,
       maxIter : int
     ) : real =
-    if Real.== (fa0, 0.0) then a0
-    else if Real.== (fb0, 0.0) then b0
-    else if (fa0 > 0.0 andalso fb0 > 0.0) orelse (fa0 < 0.0 andalso fb0 < 0.0) then
-      fail (whereName, "root is not bracketed")
-    else
-      let
-        fun loop (
-            iter : int,
-            a : real, fa : real,
-            b : real, fb : real,
-            c : real, fc : real,
-            d : real, e : real
-          ) : real =
-          let
-            val (c1, fc1, d1, e1) =
-              if (fb > 0.0 andalso fc > 0.0) orelse (fb < 0.0 andalso fc < 0.0) then
-                (a, fa, b - a, b - a)
-              else
-                (c, fc, d, e)
-            val (a2, fa2, b2, fb2, c2, fc2) =
-              if Real.abs fc1 < Real.abs fb then
-                (b, fb, c1, fc1, b, fb)
-              else
-                (a, fa, b, fb, c1, fc1)
-            val tol1 = 2.0 * epsMach * Real.abs b2 + 0.5 * tol
-            val xm = 0.5 * (c2 - b2)
-          in
-            if Real.abs xm <= tol1 orelse Real.== (fb2, 0.0) then
-              b2
-            else if iter >= maxIter then
-              if Real.abs fb2 <= 1.0e~9 then b2
-              else fail (whereName, "Brent solver failed to converge")
-            else
-              let
-                val (d2, e2) =
-                  if Real.abs e1 >= tol1 andalso Real.abs fa2 > Real.abs fb2 then
-                    let
-                      val s = fb2 / fa2
-                      val (pRaw, qRaw) =
-                        if Real.== (a2, c2) then
-                          (2.0 * xm * s, 1.0 - s)
-                        else
-                          let
-                            val q0 = fa2 / fc2
-                            val r0 = fb2 / fc2
-                          in
-                            (s * (2.0 * xm * q0 * (q0 - r0) - (b2 - a2) * (r0 - 1.0)),
-                             (q0 - 1.0) * (r0 - 1.0) * (s - 1.0))
-                          end
-                      val (p, q) =
-                        if pRaw > 0.0 then (pRaw, ~qRaw)
-                        else (~pRaw, qRaw)
-                      val cond1 = 2.0 * p < 3.0 * xm * q - Real.abs (tol1 * q)
-                      val cond2 = 2.0 * p < Real.abs (e1 * q)
-                    in
-                      if cond1 andalso cond2 then (p / q, d1)
-                      else (xm, xm)
-                    end
-                  else
-                    (xm, xm)
-                val bNext =
-                  if Real.abs d2 > tol1 then b2 + d2
-                  else b2 + (if xm > 0.0 then tol1 else ~tol1)
-                val fbNext = checkFinite (whereName, "objective", f bNext)
-              in
-                loop (iter + 1, b2, fb2, bNext, fbNext, c2, fc2, d2, e2)
-              end
-          end
-      in
-        loop (0, a0, fa0, b0, fb0, a0, fa0, b0 - a0, b0 - a0)
-      end
+    FinanceUtil.brentSolve (fn msg => raise Money.FinanceError ("Pricing." ^ msg),
+      whereName, f, a0, fa0, b0, fb0, tol, maxIter, 1.0e~9)
 
   (* Exact ISDA exponential sub-interval integrals matching CreditCurve.bootstrapCds. *)
-  fun phi1 (k : real, dt : real) : real =
-    let
-      val x = k * dt
-    in
-      if Real.abs x < 1.0e~2 then
-        dt * (1.0 - x * (0.5 - x * (1.0 / 6.0 - x * (1.0 / 24.0
-              - x * (1.0 / 120.0 - x * (1.0 / 720.0 - x / 5040.0))))))
-      else
-        (1.0 - Math.exp (~x)) / k
-    end
-
-  fun phi2 (k : real, dt : real) : real =
-    let
-      val x = k * dt
-    in
-      if Real.abs x < 5.0e~2 then
-        dt * dt * (0.5 - x * (1.0 / 3.0 - x * (1.0 / 8.0 - x * (1.0 / 30.0
-                   - x * (1.0 / 144.0 - x * (1.0 / 840.0 - x * (1.0 / 5760.0
-                   - x * (1.0 / 45360.0 - x / 403200.0))))))))
-      else
-        (1.0 - (1.0 + x) * Math.exp (~x)) / (k * k)
-    end
+  val phi1 = FinanceUtil.phi1
+  val phi2 = FinanceUtil.phi2
 
   (* ---- 1. Exact Closed-Form & Fourier Kernels ---- *)
 
@@ -1470,15 +1364,7 @@ struct
         else if tau >= #1 (Vector.sub (vec, len - 1)) then #2 (Vector.sub (vec, len - 1))
         else
           let
-            fun bsearch (lo, hi) =
-              if hi - lo <= 1 then lo
-              else
-                let val mid = lo + (hi - lo) div 2
-                in
-                  if tau < #1 (Vector.sub (vec, mid)) then bsearch (lo, mid)
-                  else bsearch (mid, hi)
-                end
-            val i = bsearch (0, len - 1)
+            val i = BinarySearch.partitionPoint (fn j => #1 (Vector.sub (vec, j)) <= tau) (1, len - 1) - 1
             val (t0, v0) = Vector.sub (vec, i)
             val (t1, v1) = Vector.sub (vec, i + 1)
           in

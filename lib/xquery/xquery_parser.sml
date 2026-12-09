@@ -72,16 +72,12 @@ struct
     | RawPrefixed of string * string
     | RawLocal of string
 
-  fun isAsciiDigit c = c >= #"0" andalso c <= #"9"
-  fun isHexDigit c =
-    isAsciiDigit c orelse (c >= #"a" andalso c <= #"f") orelse (c >= #"A" andalso c <= #"F")
+  val isAsciiDigit = Ascii.isDigit
+  val isHexDigit = Ascii.isHexDigit
 
   fun isXmlWs c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
 
-  fun hexVal c =
-    if c >= #"0" andalso c <= #"9" then ord c - ord #"0"
-    else if c >= #"a" andalso c <= #"f" then 10 + ord c - ord #"a"
-    else 10 + ord c - ord #"A"
+  fun hexVal c = Option.getOpt (Ascii.hexVal c, 0)
 
   fun isReservedFuncName s =
     case s of
@@ -346,20 +342,8 @@ struct
         end
 
       fun readURILiteral () : string =
-        let
-          val raw = readStringLiteral ()
-          (* Normalize whitespace in URI literals per XQuery 3.1 section 2.4.5 *)
-          fun trim s =
-            let
-              val n = size s
-              fun lo i = if i < n andalso isXmlWs (String.sub (s, i)) then lo (i + 1) else i
-              fun hi i = if i > 0 andalso isXmlWs (String.sub (s, i - 1)) then hi (i - 1) else i
-              val a = lo 0
-              val b = hi n
-            in if a >= b then "" else String.substring (s, a, b - a) end
-        in
-          trim raw
-        end
+        (* Normalize whitespace in URI literals per XQuery 3.1 section 2.4.5 *)
+        Ascii.trimWith isXmlWs (readStringLiteral ())
 
       fun readEQNameRaw () : raw_qname option =
         let
@@ -2338,7 +2322,7 @@ struct
               SOME t => t
             | NONE => syntaxErr "Expected target NCName in direct PI constructor"
           val () =
-            if String.map Char.toLower target = "xml" then
+            if Ascii.eqIgnoreCase (target, "xml") then
               syntaxErr "Processing instruction target cannot be 'xml'"
             else ()
           fun skipXmlWsRaw () =

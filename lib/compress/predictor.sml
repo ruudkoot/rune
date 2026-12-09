@@ -134,23 +134,8 @@ struct
         end
       else if bitsPerComponent = 16 then
         let
-          fun readU16Vec (v, off) =
-            let
-              val hi = Word.fromInt (Word8.toInt (Word8Vector.sub (v, off)))
-              val lo = Word.fromInt (Word8.toInt (Word8Vector.sub (v, off + 1)))
-            in
-              Word.orb (Word.<< (hi, 0w8), lo)
-            end
           fun readU16Arr (a, off) =
-            let
-              val hi = Word.fromInt (Word8.toInt (Word8Array.sub (a, off)))
-              val lo = Word.fromInt (Word8.toInt (Word8Array.sub (a, off + 1)))
-            in
-              Word.orb (Word.<< (hi, 0w8), lo)
-            end
-          fun writeU16Arr (a, off, w) =
-            (Word8Array.update (a, off, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w8), 0wxFF))));
-             Word8Array.update (a, off + 1, Word8.fromInt (Word.toInt (Word.andb (w, 0wxFF)))))
+            Word8.toInt (Word8Array.sub (a, off)) * 256 + Word8.toInt (Word8Array.sub (a, off + 1))
           fun doRow r =
             if r >= numRows then ()
             else
@@ -172,12 +157,12 @@ struct
                     let
                       val off = base + j * 2
                       val prevOff = base + (j - colors) * 2
-                      val cur = readU16Vec (data, off)
+                      val cur = Binary.getU16BE (data, off)
                       val res =
-                        if isApply then Word.andb (Word.- (cur, readU16Vec (data, prevOff)), 0wxFFFF)
-                        else Word.andb (Word.+ (cur, readU16Arr (out, prevOff)), 0wxFFFF)
+                        if isApply then (cur - Binary.getU16BE (data, prevOff) + 65536) mod 65536
+                        else (cur + readU16Arr (out, prevOff)) mod 65536
                     in
-                      writeU16Arr (out, off, res);
+                      Binary.setU16BE (out, off, res);
                       doRest (j + 1)
                     end
               in
@@ -191,17 +176,6 @@ struct
         end
       else if bitsPerComponent = 32 then
         let
-          fun readU32Vec (v, off) =
-            let
-              val b0 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off)))
-              val b1 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 1)))
-              val b2 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 2)))
-              val b3 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 3)))
-            in
-              Word32.orb (Word32.<< (b0, 0w24),
-                Word32.orb (Word32.<< (b1, 0w16),
-                  Word32.orb (Word32.<< (b2, 0w8), b3)))
-            end
           fun readU32Arr (a, off) =
             let
               val b0 = Word32.fromInt (Word8.toInt (Word8Array.sub (a, off)))
@@ -213,11 +187,6 @@ struct
                 Word32.orb (Word32.<< (b1, 0w16),
                   Word32.orb (Word32.<< (b2, 0w8), b3)))
             end
-          fun writeU32Arr (a, off, w) =
-            (Word8Array.update (a, off, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w24), 0wxFF))));
-             Word8Array.update (a, off + 1, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w16), 0wxFF))));
-             Word8Array.update (a, off + 2, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w8), 0wxFF))));
-             Word8Array.update (a, off + 3, Word8.fromInt (Word32.toInt (Word32.andb (w, 0wxFF)))))
           fun doRow r =
             if r >= numRows then ()
             else
@@ -241,12 +210,12 @@ struct
                     let
                       val off = base + j * 4
                       val prevOff = base + (j - colors) * 4
-                      val cur = readU32Vec (data, off)
+                      val cur = Binary.getU32BE (data, off)
                       val res =
-                        if isApply then Word32.- (cur, readU32Vec (data, prevOff))
+                        if isApply then Word32.- (cur, Binary.getU32BE (data, prevOff))
                         else Word32.+ (cur, readU32Arr (out, prevOff))
                     in
-                      writeU32Arr (out, off, res);
+                      Binary.setU32BE (out, off, res);
                       doRest (j + 1)
                     end
               in

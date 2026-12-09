@@ -110,28 +110,7 @@ struct
 
   (* ---- Sorting & Deduplication Helper ---- *)
 
-  fun sortAndDedup cmp xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs', []) = xs'
-        | merge (x :: xt, y :: yt) =
-            (case cmp (x, y) of
-               LESS => x :: merge (xt, y :: yt)
-             | GREATER => y :: merge (x :: xt, yt)
-             | EQUAL => x :: merge (xt, yt))
-      fun split [] = ([], [])
-        | split [x] = ([x], [])
-        | split (x :: y :: rest) =
-            let val (l, r) = split rest
-            in (x :: l, y :: r) end
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ys =
-            let val (l, r) = split ys
-            in merge (msort l, msort r) end
-    in
-      msort xs
-    end
+  fun sortAndDedup cmp xs = ListSort.sortUnique cmp xs
 
   (* ---- Validation, Node Count & Depth ---- *)
 

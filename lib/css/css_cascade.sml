@@ -11,97 +11,15 @@ struct
     initial : string
   }
 
-  (* ---- Small deterministic immutable AVL map keyed by string ---- *)
+  (* ---- Deterministic immutable string map & ASCII helpers (via lib/collections & Ascii) ---- *)
 
-  datatype 'a smap =
-      Empty
-    | Node of int * string * 'a * 'a smap * 'a smap
+  type 'a smap = 'a StringMap.map
+  val mapInsert = StringMap.insert
+  val mapFind = StringMap.find
+  val mapToList = StringMap.listItemsi
+  val mapFoldl = StringMap.foldli
 
-  fun height Empty = 0
-    | height (Node (h, _, _, _, _)) = h
-
-  fun mkNode (k, v, l, r) =
-    let
-      val hl = height l
-      val hr = height r
-    in
-      Node ((if hl > hr then hl else hr) + 1, k, v, l, r)
-    end
-
-  fun balance (k, v, l, r) =
-    let
-      val hl = height l
-      val hr = height r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, lk, lv, ll, lr) =>
-             if height ll >= height lr then
-               mkNode (lk, lv, ll, mkNode (k, v, lr, r))
-             else
-               (case lr of
-                  Node (_, lrk, lrv, lrl, lrr) =>
-                    mkNode (lrk, lrv, mkNode (lk, lv, ll, lrl), mkNode (k, v, lrr, r))
-                | Empty => mkNode (k, v, l, r))
-         | Empty => mkNode (k, v, l, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rk, rv, rl, rr) =>
-             if height rr >= height rl then
-               mkNode (rk, rv, mkNode (k, v, l, rl), rr)
-             else
-               (case rl of
-                  Node (_, rlk, rlv, rll, rlr) =>
-                    mkNode (rlk, rlv, mkNode (k, v, l, rll), mkNode (rk, rv, rlr, rr))
-                | Empty => mkNode (k, v, l, r))
-         | Empty => mkNode (k, v, l, r))
-      else mkNode (k, v, l, r)
-    end
-
-  fun mapInsert (m : 'a smap, k : string, v : 'a) : 'a smap =
-    case m of
-      Empty => Node (1, k, v, Empty, Empty)
-    | Node (_, nk, nv, l, r) =>
-        (case String.compare (k, nk) of
-           LESS => balance (nk, nv, mapInsert (l, k, v), r)
-         | GREATER => balance (nk, nv, l, mapInsert (r, k, v))
-         | EQUAL => mkNode (k, v, l, r))
-
-  fun mapFind (m : 'a smap, k : string) : 'a option =
-    case m of
-      Empty => NONE
-    | Node (_, nk, nv, l, r) =>
-        (case String.compare (k, nk) of
-           LESS => mapFind (l, k)
-         | GREATER => mapFind (r, k)
-         | EQUAL => SOME nv)
-
-  fun mapToList (m : 'a smap) : (string * 'a) list =
-    let
-      fun go (Empty, acc) = acc
-        | go (Node (_, k, v, l, r), acc) = go (l, (k, v) :: go (r, acc))
-    in
-      go (m, [])
-    end
-
-  fun mapFoldl (f : string * 'a * 'b -> 'b) (init : 'b) (m : 'a smap) : 'b =
-    case m of
-      Empty => init
-    | Node (_, k, v, l, r) =>
-        let
-          val a1 = mapFoldl f init l
-          val a2 = f (k, v, a1)
-        in
-          mapFoldl f a2 r
-        end
-
-  (* ---- Small helpers ---- *)
-
-  fun asciiLowerChar c =
-    if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
-
-  fun asciiLower s =
-    CharVector.tabulate (String.size s, fn i => asciiLowerChar (String.sub (s, i)))
+  val asciiLower = Ascii.toLower
 
   fun isCustomProp (name : string) : bool =
     String.isPrefix "--" name
@@ -118,7 +36,7 @@ struct
 
   type registry = property_spec smap
 
-  val emptyRegistry : registry = Empty
+  val emptyRegistry : registry = StringMap.empty
 
   fun register (spec : property_spec) (reg : registry) : registry =
     let
@@ -257,7 +175,7 @@ struct
         "glyph-orientation-horizontal", "glyph-orientation-vertical", "kerning"
       ]
     in
-      List.foldl (fn (n, m) => mapInsert (m, n, ())) Empty names
+      List.foldl (fn (n, m) => mapInsert (m, n, ())) StringMap.empty names
     end
 
   fun defaultPresAttrNames (names : string list) : string list =
@@ -341,7 +259,7 @@ struct
   fun findCyclicVars (rawMap : CssSyntax.component_value list smap) : unit smap =
     let
       val depsMap : string list smap =
-        mapFoldl (fn (k, cvs, acc) => mapInsert (acc, k, collectVarDeps (cvs, []))) Empty rawMap
+        mapFoldl (fn (k, cvs, acc) => mapInsert (acc, k, collectVarDeps (cvs, []))) StringMap.empty rawMap
 
       fun getDeps node =
         case mapFind (depsMap, node) of
@@ -350,7 +268,7 @@ struct
 
       fun canReachSelf target =
         let
-          val visited = ref (Empty : unit smap)
+          val visited = ref (StringMap.empty : unit smap)
           fun dfs node =
             List.exists (fn nxt =>
               if nxt = target then true
@@ -363,7 +281,7 @@ struct
     in
       mapFoldl (fn (k, _, acc) =>
         if canReachSelf k then mapInsert (acc, k, ()) else acc)
-        Empty rawMap
+        StringMap.empty rawMap
     end
 
   val maxVarDepth = 64
@@ -459,7 +377,7 @@ struct
           if isCustomProp k then
             mapInsert (acc, k, trimWs (CssSyntax.parseComponentValues rawStr))
           else acc)
-          Empty customs
+          StringMap.empty customs
       val cyclicSet = findCyclicVars rawMap
     in
       resolveCvsWithGraph (rawMap, cyclicSet, vals)
@@ -742,28 +660,9 @@ struct
          | ord => ord)
     | ord => ord
 
-  (* Merge sort ascending; highest precedence is at head of descending list. *)
+  (* Stable sort descending; highest precedence is at head of list. *)
   fun sortCandidatesDesc (xs : candidate list) : candidate list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            (case compareCandidate (x, y) of
-               LESS => y :: merge (x :: xs, ys)
-             | _ => x :: merge (xs, y :: ys))
-      fun split [] = ([], [])
-        | split [x] = ([x], [])
-        | split (x :: y :: rest) =
-            let val (a, b) = split rest
-            in (x :: a, y :: b) end
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort lst =
-            let val (a, b) = split lst
-            in merge (msort a, msort b) end
-    in
-      msort xs
-    end
+    ListSort.sort (fn (x, y) => compareCandidate (y, x)) xs
 
   fun bestMatchingSpec (env : CssSelect.match_env, sels : CssSelect.selector_list, cur : XmlCursor.cursor)
       : CssSelect.specificity option =
@@ -866,7 +765,7 @@ struct
         List.filter (fn {name, ...} => not (Option.isSome (#uri name))) (#attributes elem)
       val allowedNames = #presAttrNames cfg (List.map (fn {name, ...} => #localName name) unprefixed)
       val allowedSet =
-        List.foldl (fn (n, m) => mapInsert (m, asciiLower n, ())) Empty allowedNames
+        List.foldl (fn (n, m) => mapInsert (m, asciiLower n, ())) StringMap.empty allowedNames
       fun toDecl ({name, value, ...} : Xml.attribute) : CssSyntax.declaration option =
         let val lo = asciiLower (#localName name)
         in
@@ -914,7 +813,7 @@ struct
       (* 1. Presentation attributes (AuthorPresHint, specificity 0,0,0) *)
       val presDecls = extractPresAttrDecls (cfg, elem)
       val (std0, cust0) =
-        addDeclCandidates (OriginPresHint, zeroSpec, 0, presDecls, declIdxRef, Empty, Empty)
+        addDeclCandidates (OriginPresHint, zeroSpec, 0, presDecls, declIdxRef, StringMap.empty, StringMap.empty)
 
       (* 2. Matching UA and Author stylesheet rules *)
       val (std1, cust1) =
@@ -940,13 +839,13 @@ struct
       (* 4. Resolve custom properties (`--*`) with inheritance and cycle detection *)
       val parentCustoms : string smap =
         case parentOpt of
-          NONE => Empty
+          NONE => StringMap.empty
         | SOME p => #customs p
 
       val parentCustomCvs : CssSyntax.component_value list smap =
         mapFoldl (fn (k, v, acc) =>
           mapInsert (acc, k, trimWs (CssSyntax.parseComponentValues v)))
-          Empty parentCustoms
+          StringMap.empty parentCustoms
 
       (* Merge cascaded custom properties on top of inherited parent customs. *)
       fun resolveCascadedCustom (k : string, cands : candidate list, acc : CssSyntax.component_value list smap) =
@@ -984,7 +883,7 @@ struct
             mapFoldl (fn (k, v, acc) =>
               if Option.isSome (mapFind (cust2, k)) then acc
               else mapInsert (acc, k, v))
-              Empty parentCustomCvs
+              StringMap.empty parentCustomCvs
         in
           mapFoldl resolveCascadedCustom baseWithoutOverridden cust2
         end
@@ -998,13 +897,13 @@ struct
             (case resolveCvsWithGraph (rawCustomMap, cyclicVars, cvs) of
                SOME r => mapInsert (acc, k, CssSyntax.formatValues r)
              | NONE => acc))
-          Empty rawCustomMap
+          StringMap.empty rawCustomMap
 
       (* Build resolved custom map as CVs for substituting into standard properties. *)
       val resolvedCustomCvs : CssSyntax.component_value list smap =
         mapFoldl (fn (k, s, acc) =>
           mapInsert (acc, k, trimWs (CssSyntax.parseComponentValues s)))
-          Empty resolvedCustoms
+          StringMap.empty resolvedCustoms
 
       (* 5. Expand any pending var()-bearing shorthands after var() substitution *)
       fun expandPendingShorthands (sm : candidate list smap) : candidate list smap =
@@ -1022,7 +921,7 @@ struct
                     let val prev = case mapFind (accM, k) of SOME ls => ls | NONE => []
                     in mapInsert (accM, k, c :: prev) end
                 | SOME shName =>
-                    (case resolveCvsWithGraph (resolvedCustomCvs, Empty, #value c) of
+                    (case resolveCvsWithGraph (resolvedCustomCvs, StringMap.empty, #value c) of
                        NONE => accM (* invalid at computed-value time *)
                      | SOME resolvedVals =>
                          let
@@ -1051,7 +950,7 @@ struct
                              end) accM expanded
                          end))
                 acc cands
-          end) Empty sm
+          end) StringMap.empty sm
 
       val stdFinal = expandPendingShorthands std2
 
@@ -1097,7 +996,7 @@ struct
                      | NONE => fallbackValue (propName, false, false))
                 | NONE =>
                     if containsVarCall (#value c) then
-                      (case resolveCvsWithGraph (resolvedCustomCvs, Empty, #value c) of
+                      (case resolveCvsWithGraph (resolvedCustomCvs, StringMap.empty, #value c) of
                          NONE => fallbackValue (propName, false, false)
                        | SOME substVals =>
                            (case CssValue.parseCssWide substVals of
@@ -1120,7 +1019,7 @@ struct
           case resolveProp (propName, mapFind (stdFinal, propName)) of
             SOME v => mapInsert (acc, propName, v)
           | NONE => acc)
-          Empty reg
+          StringMap.empty reg
 
       (* Also keep any non-registered cascaded properties. *)
       val props1 : string smap =

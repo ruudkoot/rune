@@ -1,4 +1,4 @@
-(* libraries: test/unit xml xdm uri *)
+(* libraries: test/unit xml xdm uri json *)
 (* Unit tests for Functions and Operators 3.1: fn:, math:, xs: constructors,
    collations, dates/times/durations, regex, URI/doc sandboxing, serialization,
    extension hooks and resource limits (docs/plans/lib/xml-part2.md, M6). *)
@@ -227,13 +227,51 @@ struct
           in XPath.evaluate dcLim (XPath.compile XPath.defaultStatic "count(1 to 1000)") end)
     end
 
+  fun testSharedXPathEvalExports () =
+    let
+      fun iSeq s = Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, s)))
+      val sumSeq = XPathEval.evalArith XPath.defaultDynamic ("+", iSeq "19", iSeq "23")
+      val negSeq = XPathEval.evalUnary ("-", iSeq "7")
+      val doc = parseDoc "<r><a/><b/><c/></r>"
+      val aSeq = XPath.eval doc "/r/a"
+      val bSeq = XPath.eval doc "/r/b"
+      val cSeq = XPath.eval doc "/r/c"
+      val uSeq = XPathEval.combineNodes ("union", cSeq, aSeq)
+      val iNodeSeq = XPathEval.combineNodes ("intersect", Xdm.append (aSeq, bSeq), Xdm.append (bSeq, cSeq))
+      val eNodeSeq = XPathEval.combineNodes ("except", XPath.eval doc "/r/*", bSeq)
+      val parts = XPathEval.parseValueTemplate "hi {map{'k': 'v'}?k (: comment {ignored} :)} {{ok}}"
+      val jSeq = XPathEval.jsonToXdm (Json.Object [("n", Json.Number "42"), ("b", Json.Bool true), ("z", Json.Null)])
+    in
+      check ("XPathEval.evalArith",
+        XPathEval.stringValueOfItem (valOf (Xdm.head sumSeq)) = "42");
+      check ("XPathEval.evalUnary",
+        XPathEval.stringValueOfItem (valOf (Xdm.head negSeq)) = "-7");
+      check ("XPathEval.combineNodes union/intersect/except",
+        List.map (fn Xdm.Node n => #localName (valOf (Xdm.nodeName n)) | _ => "") (Xdm.toList uSeq) = ["a", "c"] andalso
+        List.map (fn Xdm.Node n => #localName (valOf (Xdm.nodeName n)) | _ => "") (Xdm.toList iNodeSeq) = ["b"] andalso
+        List.map (fn Xdm.Node n => #localName (valOf (Xdm.nodeName n)) | _ => "") (Xdm.toList eNodeSeq) = ["a", "c"]);
+      check ("XPathEval.parseValueTemplate nested braces, comments, escapes",
+        parts = [XPathEval.TemplateLit "hi ",
+                 XPathEval.TemplateExpr "map{'k': 'v'}?k (: comment {ignored} :)",
+                 XPathEval.TemplateLit " {ok}"]);
+      expectError ("XPathEval.parseValueTemplate unmatched '}'", "XPST0003",
+        fn () => XPathEval.parseValueTemplate "bad}text");
+      check ("XPathEval.jsonToXdm converts object/number/bool/null",
+        case Xdm.head jSeq of
+          SOME (Xdm.Map m) =>
+            Xdm.mapSize m = 3 andalso
+            Xdm.isEmpty (valOf (Xdm.mapGet (m, XdmAtomic.parseLexical (XdmAtomic.String, "z"))))
+        | _ => false)
+    end
+
   val tests =
     Test.describe "xpath/fo"
       [Test.it "numeric-and-math" testNumericAndMath,
        Test.it "strings-regex-and-collations" testStringsRegexAndCollations,
        Test.it "dates-times-durations-qnames" testDatesTimesDurationsAndQNames,
        Test.it "sequences-aggregates-and-xml" testSequencesAggregatesAndXml,
-       Test.it "hooks-sandboxing-and-limits" testHooksSandboxingAndLimits]
+       Test.it "hooks-sandboxing-and-limits" testHooksSandboxingAndLimits,
+       Test.it "shared-xpatheval-exports" testSharedXPathEvalExports]
 end
 
 structure XPathFoTestsMain = Main (struct val name = "xpath/fo" val tests = XPathFoTests.tests end)

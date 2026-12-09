@@ -220,7 +220,7 @@ struct
         bytes : Word8Vector.vector,
         ifd : TiffIfd.parsed_ifd,
         lim : limits,
-        visitedRef : int list ref,
+        visitedRef : IntSet.set ref,
         metaBytesRef : int ref
       } : page =
     let

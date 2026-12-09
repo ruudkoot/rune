@@ -1,6 +1,6 @@
 # CSS
 
-<!-- Area: Text and terminals -->
+<!-- Area: XML and Web -->
 
 Non-rendering W3C CSS parsing, value evaluation, selector matching, media query
 evaluation, structured stylesheets, and Level 4 cascading over `Xml.document`.

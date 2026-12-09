@@ -75,6 +75,37 @@ sig
   (* `withJsonNodeOutputMethod m p` sets the output method used to serialize nodes inside `Json`. *)
   val withJsonNodeOutputMethod : method -> params -> params
 
+  (* `methodFromString s` parses a W3C Serialization 3.1 output method name case-insensitively.
+
+     Accepts `"xml"`, `"xhtml"`, `"html"`, `"text"`, `"json"`, or `"adaptive"`,
+     returning `NONE` if unrecognized.
+
+     Example: `methodFromString "HTML" = SOME Html andalso methodFromString "unknown" = NONE` *)
+  val methodFromString : string -> method option
+
+  (* `applyParam ((name, value), p)` applies one W3C Serialization 3.1 parameter pair onto `p`.
+
+     Supports `method`, `version`, `html-version`, `encoding`, `indent`,
+     `omit-xml-declaration`, `standalone`, `doctype-public`, `doctype-system`,
+     `cdata-section-elements`, `suppress-indentation`, `item-separator`,
+     `allow-duplicate-names`, `normalization-form`, `byte-order-mark`,
+     `undeclare-prefixes`, `include-content-type`, `json-node-output-method`,
+     and `media-type`.
+
+     Raises: `SerializationError` (`SEPM0016`, `SESU0007`) on invalid method,
+     boolean, or encoding values.
+
+     Example: `serializeString (applyParam (("omit-xml-declaration", "yes"), default)) (Xdm.singleton (Xdm.Node (Xdm.fromDocument (Xml.parse "<a/>")))) = "<a/>"` *)
+  val applyParam : (string * string) * params -> params
+
+  (* `fromPairs kvs` constructs a `params` bundle by folding `applyParam` over
+     `kvs` starting from `default`.
+
+     Raises: `SerializationError` (`SEPM0016`, `SESU0007`) on invalid parameter values.
+
+     Example: `serializeString (fromPairs [("method", "xml"), ("omit-xml-declaration", "yes")]) (Xdm.singleton (Xdm.Node (Xdm.fromDocument (Xml.parse "<x/>")))) = "<x/>"` *)
+  val fromPairs : (string * string) list -> params
+
   (* Raised on serialization parameter conflicts or unserializable items.
 
      Carries standard W3C Serialization 3.1 error codes (`SENR0001`,

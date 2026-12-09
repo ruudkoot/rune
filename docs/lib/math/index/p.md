@@ -8,6 +8,7 @@
 - `polyFit` (val): [STATS](../sig/STATS.md#val-polyfit)
 - `pow` (val): [COMPLEX](../sig/COMPLEX.md#val-pow)
 - `powReal` (val): [COMPLEX](../sig/COMPLEX.md#val-powreal)
+- `psdLowerFactor` (val): [LIN_ALG](../sig/LIN_ALG.md#val-psdlowerfactor)
 
 ---
 

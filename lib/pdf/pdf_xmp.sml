@@ -40,21 +40,9 @@ struct
     | [k] => k
     | k :: rest => k ^ ", " ^ joinKeywords rest
 
-  fun trimAscii (s : string) : string =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
-      fun left i = if i < n andalso isSp (String.sub (s, i)) then left (i + 1) else i
-      fun right i = if i > 0 andalso isSp (String.sub (s, i - 1)) then right (i - 1) else i
-      val l = left 0
-      val r = right n
-    in
-      if l >= r then "" else String.substring (s, l, r - l)
-    end
-
   fun splitKeywords (s : string) : string list =
     List.filter (fn k => String.size k > 0)
-      (List.map trimAscii (String.fields (fn c => c = #",") s))
+      (List.map Ascii.trim (String.fields (fn c => c = #",") s))
 
   (* ---- XMP Packet Builder via XmlBuild + Xml.write ---- *)
 
@@ -195,7 +183,7 @@ struct
       case containerOpt of
         SOME container => liTexts container
       | NONE =>
-          let val t = trimAscii (textOfNodes (#children el))
+          let val t = Ascii.trim (textOfNodes (#children el))
           in if String.size t > 0 then [t] else [] end
     end
 
@@ -261,11 +249,11 @@ struct
           else if qnameMatches (qn, nsXmp, "CreateDate") then setIfNone (createDateRef, v)
           else if qnameMatches (qn, nsXmp, "ModifyDate") then setIfNone (modifyDateRef, v)
           else if qnameMatches (qn, nsPdfaid, "part") then
-            (case Int.fromString (trimAscii v) of
+            (case Int.fromString (Ascii.trim v) of
                SOME p => setIfNone (pdfaPartNumRef, p)
              | NONE => ())
           else if qnameMatches (qn, nsPdfaid, "conformance") then
-            setIfNone (pdfaConfRef, trimAscii v)
+            setIfNone (pdfaConfRef, Ascii.trim v)
           else ()
         end
 
@@ -291,11 +279,11 @@ struct
           else if qnameMatches (qn, nsXmp, "ModifyDate") then
             setIfNone (modifyDateRef, textOfNodes (#children el))
           else if qnameMatches (qn, nsPdfaid, "part") then
-            (case Int.fromString (trimAscii (textOfNodes (#children el))) of
+            (case Int.fromString (Ascii.trim (textOfNodes (#children el))) of
                SOME p => setIfNone (pdfaPartNumRef, p)
              | NONE => ())
           else if qnameMatches (qn, nsPdfaid, "conformance") then
-            setIfNone (pdfaConfRef, trimAscii (textOfNodes (#children el)))
+            setIfNone (pdfaConfRef, Ascii.trim (textOfNodes (#children el)))
           else ()
         end
 

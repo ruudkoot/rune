@@ -53,121 +53,31 @@ struct
     wasXrefStream : bool
   }
 
-  (* ---- O(log n) AVL tree keyed by int ---- *)
-
-  datatype 'a avl =
-      Empty
-    | Node of int * int * 'a * 'a avl * 'a avl  (* height, key, val, left, right *)
-
-  fun height Empty = 0
-    | height (Node (h, _, _, _, _)) = h
-
-  fun mkNode (k, v, l, r) =
-    let val h = 1 + Int.max (height l, height r)
-    in Node (h, k, v, l, r) end
-
-  fun balanceFactor Empty = 0
-    | balanceFactor (Node (_, _, _, l, r)) = height l - height r
-
-  fun rotRight (Node (_, k, v, Node (_, lk, lv, ll, lr), r)) =
-        mkNode (lk, lv, ll, mkNode (k, v, lr, r))
-    | rotRight t = t
-
-  fun rotLeft (Node (_, k, v, l, Node (_, rk, rv, rl, rr))) =
-        mkNode (rk, rv, mkNode (k, v, l, rl), rr)
-    | rotLeft t = t
-
-  fun rebalance (k, v, l, r) =
-    let
-      val n = mkNode (k, v, l, r)
-      val bf = balanceFactor n
-    in
-      if bf > 1 then
-        if balanceFactor l < 0 then
-          rotRight (mkNode (k, v, rotLeft l, r))
-        else
-          rotRight n
-      else if bf < ~1 then
-        if balanceFactor r > 0 then
-          rotLeft (mkNode (k, v, l, rotRight r))
-        else
-          rotLeft n
-      else n
-    end
-
-  fun avlFind (Empty, _ : int) = NONE
-    | avlFind (Node (_, k, v, l, r), key) =
-        if key < k then avlFind (l, key)
-        else if key > k then avlFind (r, key)
-        else SOME v
-
-  fun avlInsert (Empty, key, value) = Node (1, key, value, Empty, Empty)
-    | avlInsert (Node (_, k, v, l, r), key, value) =
-        if key < k then rebalance (k, v, avlInsert (l, key, value), r)
-        else if key > k then rebalance (k, v, l, avlInsert (r, key, value))
-        else mkNode (k, value, l, r)
-
-  fun avlDeleteMin Empty = raise Fail "PdfCosInternal.avlDeleteMin: empty"
-    | avlDeleteMin (Node (_, k, v, Empty, r)) = (k, v, r)
-    | avlDeleteMin (Node (_, k, v, l, r)) =
-        let val (mk, mv, l') = avlDeleteMin l
-        in (mk, mv, rebalance (k, v, l', r)) end
-
-  fun avlDelete (Empty, _ : int) = Empty
-    | avlDelete (Node (_, k, v, l, r), key) =
-        if key < k then rebalance (k, v, avlDelete (l, key), r)
-        else if key > k then rebalance (k, v, l, avlDelete (r, key))
-        else
-          case (l, r) of
-            (Empty, _) => r
-          | (_, Empty) => l
-          | _ =>
-              let val (mk, mv, r') = avlDeleteMin r
-              in rebalance (mk, mv, l, r') end
-
-  fun avlFoldr _ acc Empty = acc
-    | avlFoldr f acc (Node (_, k, v, l, r)) =
-        avlFoldr f (f (k, v, avlFoldr f acc r)) l
-
-  fun avlFoldl _ acc Empty = acc
-    | avlFoldl f acc (Node (_, k, v, l, r)) =
-        avlFoldl f (f (k, v, avlFoldl f acc l)) r
-
-  fun avlApp _ Empty = ()
-    | avlApp f (Node (_, k, v, l, r)) = (
-        avlApp f l;
-        f (k, v);
-        avlApp f r
-      )
-
-  fun avlCount Empty = 0
-    | avlCount (Node (_, _, _, l, r)) = 1 + avlCount l + avlCount r
-
   (* ---- Store representation ---- *)
 
   type store = {
-    entries : (int * PdfLex.obj) avl,
+    entries : (int * PdfLex.obj) IntMap.map,
     nextNum : int,
-    dirty : unit avl,
-    removed : unit avl,
+    dirty : IntSet.set,
+    removed : IntSet.set,
     origInfo : orig_info option
   }
 
   val emptyStore : store = {
-    entries = Empty,
+    entries = IntMap.empty,
     nextNum = 1,
-    dirty = Empty,
-    removed = Empty,
+    dirty = IntSet.empty,
+    removed = IntSet.empty,
     origInfo = NONE
   }
 
   fun lookup ({entries, ...} : store, {objNum, gen} : PdfLex.obj_ref) : PdfLex.obj option =
-    case avlFind (entries, objNum) of
+    case IntMap.find (entries, objNum) of
       SOME (g, ob) => if g = gen then SOME ob else NONE
     | NONE => NONE
 
   fun lookupByNum ({entries, ...} : store, objNum : int) : (PdfLex.obj_ref * PdfLex.obj) option =
-    case avlFind (entries, objNum) of
+    case IntMap.find (entries, objNum) of
       SOME (g, ob) => SOME ({objNum = objNum, gen = g}, ob)
     | NONE => NONE
 
@@ -206,10 +116,10 @@ struct
     let
       val r : PdfLex.obj_ref = {objNum = nextNum, gen = 0}
       val st' : store = {
-        entries = avlInsert (entries, nextNum, (0, ob)),
+        entries = IntMap.insert (entries, nextNum, (0, ob)),
         nextNum = nextNum + 1,
-        dirty = avlInsert (dirty, nextNum, ()),
-        removed = avlDelete (removed, nextNum),
+        dirty = IntSet.add (dirty, nextNum),
+        removed = IntSet.delete (removed, nextNum),
         origInfo = origInfo
       }
     in
@@ -222,34 +132,34 @@ struct
       PdfLex.fail PdfLex.SyntaxError NONE "invalid PDF object reference (objNum <= 0 or gen < 0)"
     else
       {
-        entries = avlInsert (entries, objNum, (gen, ob)),
+        entries = IntMap.insert (entries, objNum, (gen, ob)),
         nextNum = Int.max (nextNum, objNum + 1),
-        dirty = avlInsert (dirty, objNum, ()),
-        removed = avlDelete (removed, objNum),
+        dirty = IntSet.add (dirty, objNum),
+        removed = IntSet.delete (removed, objNum),
         origInfo = origInfo
       }
 
   fun remove (st as {entries, nextNum, dirty, removed, origInfo} : store,
               {objNum, gen} : PdfLex.obj_ref) : store =
-    case avlFind (entries, objNum) of
+    case IntMap.find (entries, objNum) of
       SOME (g, _) =>
         if g = gen then
           {
-            entries = avlDelete (entries, objNum),
+            entries = IntMap.remove (entries, objNum),
             nextNum = nextNum,
-            dirty = avlDelete (dirty, objNum),
-            removed = avlInsert (removed, objNum, ()),
+            dirty = IntSet.delete (dirty, objNum),
+            removed = IntSet.add (removed, objNum),
             origInfo = origInfo
           }
         else st
     | NONE => st
 
   fun objectRefs ({entries, ...} : store) : PdfLex.obj_ref list =
-    avlFoldr (fn (num, (g, _), acc) => {objNum = num, gen = g} :: acc) [] entries
+    IntMap.foldri (fn (num, (g, _), acc) => {objNum = num, gen = g} :: acc) [] entries
 
   fun nextObjNum ({nextNum, ...} : store) : int = nextNum
 
-  fun objectCount ({entries, ...} : store) : int = avlCount entries
+  fun objectCount ({entries, ...} : store) : int = IntMap.numItems entries
 
   fun setOrigInfo ({entries, nextNum, dirty, removed, ...} : store, info : orig_info option) : store =
     {entries = entries, nextNum = nextNum, dirty = dirty, removed = removed, origInfo = info}
@@ -257,16 +167,16 @@ struct
   fun getOrigInfo ({origInfo, ...} : store) : orig_info option = origInfo
 
   fun dirtyRefs ({entries, dirty, ...} : store) : PdfLex.obj_ref list =
-    avlFoldr (fn (num, (), acc) =>
-      case avlFind (entries, num) of
+    IntSet.foldr (fn (num, acc) =>
+      case IntMap.find (entries, num) of
         SOME (g, _) => {objNum = num, gen = g} :: acc
       | NONE => acc) [] dirty
 
   fun removedObjNums ({removed, ...} : store) : int list =
-    avlFoldr (fn (num, (), acc) => num :: acc) [] removed
+    IntSet.toList removed
 
   fun markClean ({entries, nextNum, origInfo, ...} : store) : store =
-    {entries = entries, nextNum = nextNum, dirty = Empty, removed = Empty, origInfo = origInfo}
+    {entries = entries, nextNum = nextNum, dirty = IntSet.empty, removed = IntSet.empty, origInfo = origInfo}
 
   fun insertWithRef ({entries, nextNum, dirty, removed, origInfo} : store,
                      {objNum, gen} : PdfLex.obj_ref, ob : PdfLex.obj) : store =
@@ -274,10 +184,10 @@ struct
       PdfLex.fail PdfLex.SyntaxError NONE "invalid PDF object reference (objNum <= 0 or gen < 0)"
     else
       {
-        entries = avlInsert (entries, objNum, (gen, ob)),
+        entries = IntMap.insert (entries, objNum, (gen, ob)),
         nextNum = Int.max (nextNum, objNum + 1),
         dirty = dirty,
-        removed = avlDelete (removed, objNum),
+        removed = IntSet.delete (removed, objNum),
         origInfo = origInfo
       }
 
@@ -285,42 +195,38 @@ struct
     let
       val (tree, maxN) =
         List.foldl (fn (({objNum, gen}, ob), (t, m)) =>
-          (avlInsert (t, objNum, (gen, ob)), Int.max (m, objNum + 1)))
-          (Empty, Int.max (1, nextNum)) listEntries
+          (IntMap.insert (t, objNum, (gen, ob)), Int.max (m, objNum + 1)))
+          (IntMap.empty, Int.max (1, nextNum)) listEntries
     in
       {
         entries = tree,
         nextNum = maxN,
-        dirty = Empty,
-        removed = Empty,
+        dirty = IntSet.empty,
+        removed = IntSet.empty,
         origInfo = origInfo
       }
     end
 
   fun iterEntries (f : PdfLex.obj_ref * PdfLex.obj -> unit) ({entries, ...} : store) : unit =
-    avlApp (fn (num, (g, ob)) => f ({objNum = num, gen = g}, ob)) entries
+    IntMap.appi (fn (num, (g, ob)) => f ({objNum = num, gen = g}, ob)) entries
 
   fun foldEntries (f : PdfLex.obj_ref * PdfLex.obj * 'a -> 'a) (init : 'a) ({entries, ...} : store) : 'a =
-    avlFoldl (fn (num, (g, ob), acc) => f ({objNum = num, gen = g}, ob, acc)) init entries
+    IntMap.foldli (fn (num, (g, ob), acc) => f ({objNum = num, gen = g}, ob, acc)) init entries
 
   fun toEntries ({entries, ...} : store) : (PdfLex.obj_ref * PdfLex.obj) list =
-    avlFoldr (fn (num, (g, ob), acc) => ({objNum = num, gen = g}, ob) :: acc) [] entries
+    IntMap.foldri (fn (num, (g, ob), acc) => ({objNum = num, gen = g}, ob) :: acc) [] entries
 
   fun filterEntries (pred : PdfLex.obj_ref * PdfLex.obj -> bool)
       ({entries, nextNum, dirty, removed, origInfo} : store) : store =
     let
       val (entries', removed') =
-        avlFoldl (fn (num, (g, ob), (t, rem)) =>
+        IntMap.foldli (fn (num, (g, ob), (t, rem)) =>
           if pred ({objNum = num, gen = g}, ob) then
-            (avlInsert (t, num, (g, ob)), rem)
+            (IntMap.insert (t, num, (g, ob)), rem)
           else
-            (t, avlInsert (rem, num, ())))
-          (Empty, removed) entries
-      val dirty' =
-        avlFoldl (fn (num, (), d) =>
-          case avlFind (entries', num) of
-            SOME _ => avlInsert (d, num, ())
-          | NONE => d) Empty dirty
+            (t, IntSet.add (rem, num)))
+          (IntMap.empty, removed) entries
+      val dirty' = IntSet.filter (fn num => IntMap.member (entries', num)) dirty
     in
       {
         entries = entries',

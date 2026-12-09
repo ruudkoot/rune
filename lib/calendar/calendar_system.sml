@@ -874,16 +874,7 @@ struct
   fun uaqFromRd rd =
     if rd >= uaqStartRd andalso rd < uaqAfterEndRd then
       let
-        fun bsearch (lo, hi) =
-          if lo >= hi then lo
-          else
-            let
-              val mid = lo + (hi - lo + 1) div 2
-            in
-              if Vector.sub (uaqYearStarts, mid) <= rd then bsearch (mid, hi)
-              else bsearch (lo, mid - 1)
-            end
-        val idx = bsearch (0, Vector.length uaqMasks - 1)
+        val idx = BinarySearch.partitionPoint (fn i => Vector.sub (uaqYearStarts, i) <= rd) (1, Vector.length uaqMasks) - 1
         val hy = uaqMinYear + idx
         val mask = Vector.sub (uaqMasks, idx)
         val off = rd - Vector.sub (uaqYearStarts, idx)
@@ -1543,8 +1534,7 @@ struct
     | IndianCivil => "indian"
     | Japanese => "japanese"
 
-  fun toLowerAscii s =
-    String.map Char.toLower s
+  val toLowerAscii = Ascii.toLower
 
   fun parseUnsignedDigits s =
     if String.size s = 0 orelse String.size s > 15 then NONE

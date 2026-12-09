@@ -1,6 +1,6 @@
 # XLink
 
-<!-- Area: Text and terminals -->
+<!-- Area: XML and Web -->
 
 W3C XML Linking Language (XLink) Version 1.1 link extraction and validation
 over `lib/xml` and `lib/uri`. Supports XLink 1.1 implicit simple links,

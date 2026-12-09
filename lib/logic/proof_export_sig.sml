@@ -55,7 +55,7 @@ sig
   val kripkeModelToDot : Modal.kripke_model -> string
 
   (* `bddToDot (mgr, varNames, root)` renders a canonical ROBDD subgraph rooted at `root` in DOT format. *)
-  val bddToDot : Sat.bdd_mgr * (int * string) list * Sat.bdd_node -> string
+  val bddToDot : Bdd.manager * (int * string) list * Bdd.node -> string
 
   (* `rewriteProofToDot (sig0, pf)` renders a rewrite reduction chain in Graphviz DOT format. *)
   val rewriteProofToDot : Signature.t * Rewrite.rewrite_proof -> string

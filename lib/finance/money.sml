@@ -289,28 +289,7 @@ struct
     | (CorrelationMatrixId, CorrelationMatrixId) => EQUAL
     | _ => Int.compare (marketIdTag a, marketIdTag b)
 
-  fun sortAndDedup cmp xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xt, y :: yt) =
-            (case cmp (x, y) of
-               LESS => x :: merge (xt, y :: yt)
-             | GREATER => y :: merge (x :: xt, yt)
-             | EQUAL => x :: merge (xt, yt))
-      fun split [] = ([], [])
-        | split [x] = ([x], [])
-        | split (x :: y :: rest) =
-            let val (l, r) = split rest
-            in (x :: l, y :: r) end
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ys =
-            let val (l, r) = split ys
-            in merge (msort l, msort r) end
-    in
-      msort xs
-    end
+  fun sortAndDedup cmp xs = ListSort.sortUnique cmp xs
 
   val emptyIds : market_id_set = Vector.fromList []
 
@@ -323,21 +302,7 @@ struct
     Vector.foldr op:: [] s
 
   fun idMember (s : market_id_set, target : market_id) : bool =
-    let
-      fun bsearch (lo, hi) =
-        if lo > hi then false
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-          in
-            case compareMarketId (Vector.sub (s, mid), target) of
-              EQUAL => true
-            | LESS => bsearch (mid + 1, hi)
-            | GREATER => bsearch (lo, mid - 1)
-          end
-    in
-      bsearch (0, Vector.length s - 1)
-    end
+    Option.isSome (BinarySearch.find compareMarketId (s, target))
 
   fun unionIds (a : market_id_set, b : market_id_set) : market_id_set =
     let

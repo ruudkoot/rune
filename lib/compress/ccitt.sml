@@ -122,34 +122,15 @@ struct
         | NONE => ()
 
       val initCap = Int.max (32, inLen + 32)
-      val outBuf = ref (Word8Array.array (initCap, 0w0))
-      val outLen = ref 0
-
-      fun reserve need =
-        let
-          val cur = !outLen
-          val cap = Word8Array.length (!outBuf)
-        in
-          if cur + need > cap then
-            let
-              val newCap = Int.max (cur + need, Int.max (64, cap * 2))
-              val newArr = Word8Array.array (newCap, 0w0)
-            in
-              Word8Array.copy {src = !outBuf, dst = newArr, di = 0};
-              outBuf := newArr
-            end
-          else ()
-        end
+      val out = ByteBuf.new initCap
 
       fun emitByte rawByte =
         let
           val b =
-            if lsbFirst then Word8Vector.sub (CcittTables.bitRev, rawByte)
+            if lsbFirst then Binary.reverseBitsByte (Word8.fromInt rawByte)
             else Word8.fromInt rawByte
         in
-          reserve 1;
-          Word8Array.update (!outBuf, !outLen, b);
-          outLen := !outLen + 1
+          ByteBuf.pushByte (out, b)
         end
 
       val bitBuf = ref 0
@@ -407,7 +388,7 @@ struct
               alignZero ()
             end
     in
-      Word8ArraySlice.vector (Word8ArraySlice.slice (!outBuf, 0, SOME (!outLen)))
+      ByteBuf.toVector out
     end
 
   (* ---- Decoder ---- *)
@@ -459,7 +440,7 @@ struct
                     let
                       val raw = Word8Vector.sub (data, !bytePos)
                       val b =
-                        if lsbFirst then Word8.toInt (Word8Vector.sub (CcittTables.bitRev, Word8.toInt raw))
+                        if lsbFirst then Word8.toInt (Binary.reverseBitsByte raw)
                         else Word8.toInt raw
                     in
                       bytePos := !bytePos + 1;
@@ -543,35 +524,10 @@ struct
                   SOME m => Int.min (guess, m)
                 | NONE => guess
               end
-            val outBuf = ref (Word8Array.array (initCap, 0w0))
-            val outLen = ref 0
-
-            fun reserve need =
-              let
-                val cur = !outLen
-                val () =
-                  case maxOutput of
-                    SOME m =>
-                      if need > m - cur then
-                        fail ("OUTPUT-LIMIT", "CCITT output exceeds maxOutput limit", byteOffset ())
-                      else ()
-                  | NONE => ()
-                val cap = Word8Array.length (!outBuf)
-              in
-                if cur + need > cap then
-                  let
-                    val grown = Int.max (cur + need, Int.max (64, cap * 2))
-                    val newCap =
-                      case maxOutput of
-                        SOME m => Int.min (grown, m)
-                      | NONE => grown
-                    val newArr = Word8Array.array (newCap, 0w0)
-                  in
-                    Word8Array.copy {src = !outBuf, dst = newArr, di = 0};
-                    outBuf := newArr
-                  end
-                else ()
-              end
+            val out =
+              case maxOutput of
+                SOME m => ByteBuf.newBounded {initial = initCap, maxBytes = m}
+              | NONE => ByteBuf.new initCap
 
             val refArr = Array.array (columns, 0)
             val curArr = Array.array (columns, 0)
@@ -597,9 +553,10 @@ struct
 
             fun packCurRow () =
               let
-                val () = reserve rowBytes
-                val dst = !outBuf
-                val base = !outLen
+                val () =
+                  ByteBuf.reserve (out, rowBytes)
+                  handle ByteBuf.CapacityExceeded =>
+                    fail ("OUTPUT-LIMIT", "CCITT output exceeds maxOutput limit", byteOffset ())
                 fun packByte bi =
                   if bi >= rowBytes then ()
                   else
@@ -619,12 +576,11 @@ struct
                             packBits (k + 1, acc * 2 + outBit)
                           end
                     in
-                      Word8Array.update (dst, base + bi, Word8.fromInt (packBits (0, 0)));
+                      ByteBuf.pushIntByte (out, packBits (0, 0));
                       packByte (bi + 1)
                     end
               in
-                packByte 0;
-                outLen := base + rowBytes
+                packByte 0
               end
 
             fun decodeRun (color, remaining) =
@@ -906,7 +862,7 @@ struct
                     loop 0
                   end
           in
-            Word8ArraySlice.vector (Word8ArraySlice.slice (!outBuf, 0, SOME (!outLen)))
+            ByteBuf.toVector out
           end
     end
 end

@@ -21,6 +21,7 @@
 - `mapSeq` (val): [XDM](../sig/XDM.md#val-mapseq)
 - `mapSize` (val): [XDM](../sig/XDM.md#val-mapsize)
 - `method` (type): [XDM_SERIALIZE](../sig/XDM_SERIALIZE.md#type-method)
+- `methodFromString` (val): [XDM_SERIALIZE](../sig/XDM_SERIALIZE.md#val-methodfromstring)
 - `mkAtomic` (val): [XDM_ATOMIC](../sig/XDM_ATOMIC.md#val-mkatomic)
 - `mul` (val): [XDM_DECIMAL](../sig/XDM_DECIMAL.md#val-mul)
 - `mulDuration` (val): [XDM_ATOMIC](../sig/XDM_ATOMIC.md#val-mulduration)

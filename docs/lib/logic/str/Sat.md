@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SAT`](../sig/SAT.md) |
 | Status | required |
-| Members | 40 |
+| Members | 24 |
 | Tests | not listed |
 | Source | [lib/logic/sat.sml](../../../../lib/logic/sat.sml) |
 
@@ -22,9 +22,6 @@ What each means is on [`SAT`](../sig/SAT.md); the types are this structure's own
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`bdd_mgr`](../sig/SAT.md#type-bdd_mgr) | *a type of its own* |
-| type | [`bdd_node`](../sig/SAT.md#type-bdd_node) | *a type of its own* |
-| datatype | [`bdd_op`](../sig/SAT.md#type-bdd_op) | `BddAnd` &#124; `BddOr` &#124; `BddXor` &#124; `BddImpl` &#124; `BddIff` |
 | datatype | [`cdcl_result`](../sig/SAT.md#type-cdcl_result) | `CdclSat` &#124; `CdclUnsat` &#124; `CdclUnknown` |
 | type | [`clause`](../sig/SAT.md#type-clause) | `int vector` |
 | type | [`cnf`](../sig/SAT.md#type-cnf) | `{clauses : clause vector, numVars : int}` |
@@ -35,24 +32,11 @@ What each means is on [`SAT`](../sig/SAT.md); the types are this structure's own
 | type | [`prop_encoding`](../sig/SAT.md#type-prop_encoding) | `{andSym : Signature.symbol_id, botSym : Signature.symbol_id option, iffSym : Signature.symbol_id option, implSym : Signature.symbol_id option, notSym : Signature.symbol_id, orSym : Signature.symbol_id, propSort : Signature.sort_id, sign : Signature.t, topSym : Signature.symbol_id option, xorSym : Signature.symbol_id option}` |
 | type | [`rup_proof`](../sig/SAT.md#type-rup_proof) | `{lemmas : clause list}` |
 | type | [`solver_budget`](../sig/SAT.md#type-solver_budget) | `{maxConflicts : int, maxDecisions : int}` |
-| val | [`bddAnySat`](../sig/SAT.md#val-bddanysat) | `bdd_mgr * bdd_node -> model option` |
-| val | [`bddApply`](../sig/SAT.md#val-bddapply) | `bdd_mgr * bdd_op * bdd_node * bdd_node -> bdd_node` |
-| val | [`bddEquiv`](../sig/SAT.md#val-bddequiv) | `bdd_node * bdd_node -> bool` |
-| val | [`bddExists`](../sig/SAT.md#val-bddexists) | `bdd_mgr * bdd_node * int -> bdd_node` |
-| val | [`bddFalse`](../sig/SAT.md#val-bddfalse) | `bdd_mgr -> bdd_node` |
-| val | [`bddForall`](../sig/SAT.md#val-bddforall) | `bdd_mgr * bdd_node * int -> bdd_node` |
-| val | [`bddFromTerm`](../sig/SAT.md#val-bddfromterm) | `bdd_mgr * prop_encoding * Term.t -> bdd_node * ({index : int, name : string, sort : Signature.sort_id} * int) list` |
-| val | [`bddNodeCount`](../sig/SAT.md#val-bddnodecount) | `bdd_mgr -> int` |
-| val | [`bddNot`](../sig/SAT.md#val-bddnot) | `bdd_mgr * bdd_node -> bdd_node` |
-| val | [`bddRestrict`](../sig/SAT.md#val-bddrestrict) | `bdd_mgr * bdd_node * int * bool -> bdd_node` |
-| val | [`bddSatCount`](../sig/SAT.md#val-bddsatcount) | `bdd_mgr * bdd_node * int -> IntInf.int` |
-| val | [`bddToTerm`](../sig/SAT.md#val-bddtoterm) | `bdd_mgr * prop_encoding * (int * {index : int, name : string, sort : Signature.sort_id}) list * bdd_node -> Term.t` |
-| val | [`bddTrue`](../sig/SAT.md#val-bddtrue) | `bdd_mgr -> bdd_node` |
-| val | [`bddVar`](../sig/SAT.md#val-bddvar) | `bdd_mgr * int -> bdd_node` |
+| val | [`bddFromTerm`](../sig/SAT.md#val-bddfromterm) | `Bdd.manager * prop_encoding * Term.t -> Bdd.node * ({index : int, name : string, sort : Signature.sort_id} * int) list` |
+| val | [`bddToTerm`](../sig/SAT.md#val-bddtoterm) | `Bdd.manager * prop_encoding * (int * {index : int, name : string, sort : Signature.sort_id}) list * Bdd.node -> Term.t` |
 | val | [`cnfToTerm`](../sig/SAT.md#val-cnftoterm) | `prop_encoding * (int * {index : int, name : string, sort : Signature.sort_id}) list * cnf -> Term.t` |
 | val | [`defaultBudget`](../sig/SAT.md#val-defaultbudget) | `solver_budget` |
 | val | [`maxDimacsClauses`](../sig/SAT.md#val-maxdimacsclauses) | `int` |
-| val | [`newBddMgr`](../sig/SAT.md#val-newbddmgr) | `{maxNodes : int} -> bdd_mgr` |
 | val | [`parseDimacs`](../sig/SAT.md#val-parsedimacs) | `string -> cnf` |
 | val | [`solveCdcl`](../sig/SAT.md#val-solvecdcl) | `solver_budget -> cnf -> cdcl_result` |
 | val | [`solveDpll`](../sig/SAT.md#val-solvedpll) | `solver_budget -> cnf -> dpll_result` |

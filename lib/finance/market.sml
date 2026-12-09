@@ -7,119 +7,43 @@
 (* Implements: MARKET *)
 structure Market :> MARKET =
 struct
-  (* ---- Persistent AVL Map ---- *)
+  (* ---- Persistent Ordered Maps (lib/collections) ---- *)
 
-  datatype ('k, 'v) avl =
-      AvlEmpty
-    | AvlNode of int * 'k * 'v * ('k, 'v) avl * ('k, 'v) avl
+  structure CcyMap = FinanceUtil.CurrencyMap
+  structure CcySet = FinanceUtil.CurrencySet
 
-  fun avlHeight AvlEmpty = 0
-    | avlHeight (AvlNode (h, _, _, _, _)) = h
+  type ccy_pair = Money.currency * Money.currency
 
-  fun avlNode (k, v, l, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      AvlNode (1 + Int.max (hl, hr), k, v, l, r)
-    end
+  structure CcyPairMap = OrdMapFn (
+    struct
+      type ord_key = ccy_pair
+      fun compare ((a1, b1), (a2, b2)) =
+        case Money.compareCurrency (a1, a2) of
+          EQUAL => Money.compareCurrency (b1, b2)
+        | ord => ord
+    end)
 
-  fun avlRotR (AvlNode (_, k, v, AvlNode (_, lk, lv, ll, lr), r)) =
-        avlNode (lk, lv, ll, avlNode (k, v, lr, r))
-    | avlRotR t = t
-
-  fun avlRotL (AvlNode (_, k, v, l, AvlNode (_, rk, rv, rl, rr))) =
-        avlNode (rk, rv, avlNode (k, v, l, rl), rr)
-    | avlRotL t = t
-
-  fun avlBalance (k, v, l, r) =
-    let
-      val bf = avlHeight l - avlHeight r
-    in
-      if bf > 1 then
-        case l of
-          AvlNode (_, _, _, ll, lr) =>
-            if avlHeight ll >= avlHeight lr then avlRotR (avlNode (k, v, l, r))
-            else avlRotR (avlNode (k, v, avlRotL l, r))
-        | AvlEmpty => avlNode (k, v, l, r)
-      else if bf < ~1 then
-        case r of
-          AvlNode (_, _, _, rl, rr) =>
-            if avlHeight rr >= avlHeight rl then avlRotL (avlNode (k, v, l, r))
-            else avlRotL (avlNode (k, v, l, avlRotR r))
-        | AvlEmpty => avlNode (k, v, l, r)
-      else
-        avlNode (k, v, l, r)
-    end
-
-  fun avlInsert (cmp, t, k, v) =
-    case t of
-      AvlEmpty => AvlNode (1, k, v, AvlEmpty, AvlEmpty)
-    | AvlNode (_, tk, tv, l, r) =>
-        (case cmp (k, tk) of
-           LESS => avlBalance (tk, tv, avlInsert (cmp, l, k, v), r)
-         | GREATER => avlBalance (tk, tv, l, avlInsert (cmp, r, k, v))
-         | EQUAL => avlNode (k, v, l, r))
-
-  fun avlFind (cmp, t, k) =
-    case t of
-      AvlEmpty => NONE
-    | AvlNode (_, tk, tv, l, r) =>
-        (case cmp (k, tk) of
-           LESS => avlFind (cmp, l, k)
-         | GREATER => avlFind (cmp, r, k)
-         | EQUAL => SOME tv)
-
-  fun avlDeleteMin (AvlNode (_, k, v, AvlEmpty, r)) = (k, v, r)
-    | avlDeleteMin (AvlNode (_, k, v, l, r)) =
-        let val (mk, mv, l') = avlDeleteMin l
-        in (mk, mv, avlBalance (k, v, l', r)) end
-    | avlDeleteMin AvlEmpty = raise Money.FinanceError "Market.avlDeleteMin: empty tree"
-
-  fun avlRemove (cmp, t, k) =
-    case t of
-      AvlEmpty => AvlEmpty
-    | AvlNode (_, tk, tv, l, r) =>
-        (case cmp (k, tk) of
-           LESS => avlBalance (tk, tv, avlRemove (cmp, l, k), r)
-         | GREATER => avlBalance (tk, tv, l, avlRemove (cmp, r, k))
-         | EQUAL =>
-             (case (l, r) of
-                (AvlEmpty, _) => r
-              | (_, AvlEmpty) => l
-              | _ =>
-                  let val (sk, sv, r') = avlDeleteMin r
-                  in avlBalance (sk, sv, l, r') end))
-
-  fun avlFoldl (f, acc, t) =
-    case t of
-      AvlEmpty => acc
-    | AvlNode (_, k, v, l, r) =>
-        let
-          val acc1 = avlFoldl (f, acc, l)
-          val acc2 = f (k, v, acc1)
-        in
-          avlFoldl (f, acc2, r)
-        end
-
-  fun avlToList t =
-    List.rev (avlFoldl (fn (k, v, acc) => (k, v) :: acc, [], t))
-
-  fun avlSize t =
-    avlFoldl (fn (_, _, acc) => acc + 1, 0, t)
+  structure FixingKeyMap = OrdMapFn (
+    struct
+      type ord_key = string * CivilDate.t
+      fun compare ((id1, d1), (id2, d2)) =
+        case String.compare (id1, id2) of
+          EQUAL => CivilDate.compare (d1, d2)
+        | ord => ord
+    end)
 
   (* ---- Public Types ---- *)
 
   type default_info = {defaultDate : CivilDate.t, realizedRecovery : real}
 
   type fixings = {
-    rates : (string * CivilDate.t, real) avl,
-    defaults : (string, default_info) avl
+    rates : real FixingKeyMap.map,
+    defaults : default_info StringMap.map
   }
 
   type correlation_matrix = {
     factors : string vector,
-    indexMap : (string, int) avl,
+    indexMap : int StringMap.map,
     mat : LinAlg.mat,
     chol : LinAlg.mat,
     digest : string
@@ -173,19 +97,17 @@ struct
     rate : real
   }
 
-  type ccy_pair = Money.currency * Money.currency
-
   type t = {
     asOf : CivilDate.t,
-    yieldCurves : (string, YieldCurve.t) avl,
-    yieldRecipes : (string, yield_recipe) avl,
-    ccyDiscCurves : (Money.currency, string) avl,
-    fxSpots : (ccy_pair, fx_entry) avl,
-    equities : (string, equity_data) avl,
-    volSurfaces : (string, VolSurface.t) avl,
-    volDigests : (string, string) avl,
-    creditCurves : (string, CreditCurve.t) avl,
-    creditRecipes : (string, credit_recipe) avl,
+    yieldCurves : YieldCurve.t StringMap.map,
+    yieldRecipes : yield_recipe StringMap.map,
+    ccyDiscCurves : string CcyMap.map,
+    fxSpots : fx_entry CcyPairMap.map,
+    equities : equity_data StringMap.map,
+    volSurfaces : VolSurface.t StringMap.map,
+    volDigests : string StringMap.map,
+    creditCurves : CreditCurve.t StringMap.map,
+    creditRecipes : credit_recipe StringMap.map,
     corr : correlation_matrix
   }
 
@@ -234,45 +156,16 @@ struct
       Hex.fromBytes (Sha256.finish ctx)
     end
 
-  fun cmpCcyPair ((a1, b1), (a2, b2)) =
-    case Money.compareCurrency (a1, a2) of
-      EQUAL => Money.compareCurrency (b1, b2)
-    | ord => ord
-
   fun canonCcyPair (b : Money.currency, q : Money.currency) : ccy_pair =
     case Money.compareCurrency (b, q) of
       GREATER => (q, b)
     | _ => (b, q)
 
-  fun cmpFixingKey ((id1, d1), (id2, d2)) =
-    case String.compare (id1, id2) of
-      EQUAL => CivilDate.compare (d1, d2)
-    | ord => ord
-
-  fun mergeSort cmp xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs', []) = xs'
-        | merge (x :: xt, y :: yt) =
-            if cmp (x, y) <> GREATER then x :: merge (xt, y :: yt)
-            else y :: merge (x :: xt, yt)
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ys =
-            let val (l, r) = split (ys, [], [])
-            in merge (sort l, sort r) end
-    in
-      sort xs
-    end
-
   (* ---- Historical Fixings ---- *)
 
   val emptyFixings : fixings = {
-    rates = AvlEmpty,
-    defaults = AvlEmpty
+    rates = FixingKeyMap.empty,
+    defaults = StringMap.empty
   }
 
   fun addFixing (fx : fixings, indexId : string, date : CivilDate.t, value : real) : fixings =
@@ -281,7 +174,7 @@ struct
       val v = checkFinite ("addFixing", "value", value)
     in
       {
-        rates = avlInsert (cmpFixingKey, #rates fx, (indexId, date), v),
+        rates = FixingKeyMap.insert (#rates fx, (indexId, date), v),
         defaults = #defaults fx
       }
     end
@@ -294,7 +187,7 @@ struct
     end
 
   fun lookupFixing (fx : fixings, indexId : string, date : CivilDate.t) : real option =
-    avlFind (cmpFixingKey, #rates fx, (indexId, date))
+    FixingKeyMap.find (#rates fx, (indexId, date))
 
   fun requireFixing (fx : fixings, indexId : string, date : CivilDate.t) : real =
     case lookupFixing (fx, indexId, date) of
@@ -316,16 +209,16 @@ struct
     in
       {
         rates = #rates fx,
-        defaults = avlInsert (String.compare, #defaults fx, entityId, {defaultDate = defaultDate, realizedRecovery = realizedRecovery})
+        defaults = StringMap.insert (#defaults fx, entityId, {defaultDate = defaultDate, realizedRecovery = realizedRecovery})
       }
     end
 
   fun lookupDefault (fx : fixings, entityId : string) : default_info option =
-    avlFind (String.compare, #defaults fx, entityId)
+    StringMap.find (#defaults fx, entityId)
 
-  (* ---- Correlation Matrix: Cyclic Jacobi, Higham (2002), Spectral-QR Cholesky ---- *)
+  (* ---- Correlation Matrix: LinAlg.symEigen, Higham (2002), LinAlg.psdLowerFactor ---- *)
 
-  fun buildFactorIndexMap (whereName : string, factors : string vector) : (string, int) avl =
+  fun buildFactorIndexMap (whereName : string, factors : string vector) : int StringMap.map =
     let
       val n = Vector.length factors
       val () =
@@ -338,12 +231,12 @@ struct
           let
             val f = checkNonEmpty (whereName, "factor", Vector.sub (factors, i))
           in
-            case avlFind (String.compare, acc, f) of
+            case StringMap.find (acc, f) of
               SOME _ => fail (whereName, "duplicate factor name: " ^ f)
-            | NONE => go (i + 1, avlInsert (String.compare, acc, f, i))
+            | NONE => go (i + 1, StringMap.insert (acc, f, i))
           end
     in
-      go (0, AvlEmpty)
+      go (0, StringMap.empty)
     end
 
   fun hashCorrelation (factors : string vector, mat : LinAlg.mat) : string =
@@ -361,312 +254,9 @@ struct
       sha256Parts parts
     end
 
-  (* Cyclic Jacobi symmetric eigensolver: A = V * diag(vals) * V^T.
-     Input array aIn (row-major n x n) is copied and left untouched. *)
-  fun symEigen (n : int, aIn : real Array.array) : real vector * real Array.array =
-    if n = 0 then
-      (Vector.fromList [], Array.array (0, 0.0))
-    else if n = 1 then
-      (Vector.fromList [Array.sub (aIn, 0)], Array.array (1, 1.0))
-    else
-      let
-        val a : real Array.array = Array.tabulate (n * n, fn idx => Array.sub (aIn, idx))
-        val v : real Array.array = Array.tabulate (n * n, fn idx =>
-          if idx div n = idx mod n then 1.0 else 0.0)
-        fun aGet (i, j) = Array.sub (a, i * n + j)
-        fun aSet (i, j, x) = Array.update (a, i * n + j, x)
-        fun vGet (i, j) = Array.sub (v, i * n + j)
-        fun vSet (i, j, x) = Array.update (v, i * n + j, x)
-
-        fun scanStats () =
-          let
-            fun go (p, q, maxOff, maxDiag) =
-              if p >= n then (maxOff, maxDiag)
-              else if q >= n then go (p + 1, p + 2, maxOff, maxDiag)
-              else
-                let
-                  val md = if q = p + 1 then Real.max (maxDiag, Real.abs (aGet (p, p))) else maxDiag
-                  val mo = Real.max (maxOff, Real.abs (aGet (p, q)))
-                in
-                  go (p, q + 1, mo, md)
-                end
-            val (mo, md0) = go (0, 1, 0.0, 0.0)
-            val md = Real.max (md0, Real.abs (aGet (n - 1, n - 1)))
-          in
-            (mo, md)
-          end
-
-        fun rotatePair (p : int, q : int) =
-          let
-            val apq = aGet (p, q)
-            val app = aGet (p, p)
-            val aqq = aGet (q, q)
-            val scale = Real.max (1.0, Real.abs app + Real.abs aqq)
-          in
-            if Real.abs apq <= 1.0e~16 * scale then ()
-            else
-              let
-                val diff = aqq - app
-                val t =
-                  if Real.abs apq < 1.0e~100 * Real.abs diff then
-                    apq / diff
-                  else
-                    let
-                      val theta = 0.5 * diff / apq
-                      val tMag = 1.0 / (Real.abs theta + Math.sqrt (1.0 + theta * theta))
-                    in
-                      if theta < 0.0 then ~tMag else tMag
-                    end
-                val c = 1.0 / Math.sqrt (1.0 + t * t)
-                val s = t * c
-                val tau = s / (1.0 + c)
-                val h = t * apq
-                val () = aSet (p, p, app - h)
-                val () = aSet (q, q, aqq + h)
-                val () = aSet (p, q, 0.0)
-                val () = aSet (q, p, 0.0)
-                fun updA r =
-                  if r >= n then ()
-                  else if r = p orelse r = q then updA (r + 1)
-                  else
-                    let
-                      val g = aGet (r, p)
-                      val hh = aGet (r, q)
-                      val np = g - s * (hh + g * tau)
-                      val nq = hh + s * (g - hh * tau)
-                    in
-                      aSet (r, p, np);
-                      aSet (p, r, np);
-                      aSet (r, q, nq);
-                      aSet (q, r, nq);
-                      updA (r + 1)
-                    end
-                fun updV r =
-                  if r >= n then ()
-                  else
-                    let
-                      val g = vGet (r, p)
-                      val hh = vGet (r, q)
-                    in
-                      vSet (r, p, g - s * (hh + g * tau));
-                      vSet (r, q, hh + s * (g - hh * tau));
-                      updV (r + 1)
-                    end
-              in
-                updA 0;
-                updV 0
-              end
-          end
-
-        fun doSweep (p, q) =
-          if p >= n - 1 then ()
-          else if q >= n then doSweep (p + 1, p + 2)
-          else (rotatePair (p, q); doSweep (p, q + 1))
-
-        fun loop sweep =
-          if sweep >= 120 then ()
-          else
-            let
-              val (maxOff, maxDiag) = scanStats ()
-            in
-              if maxOff <= 1.0e~15 * Real.max (1.0, maxDiag) then ()
-              else (doSweep (0, 1); loop (sweep + 1))
-            end
-        val () = loop 0
-        val vals = Vector.tabulate (n, fn i => aGet (i, i))
-      in
-        (vals, v)
-      end
-
-  (* Lower-triangular Cholesky / rank-deficient Spectral-QR factor L with L * L^T = Sigma. *)
-  fun computeLowerFactor (n : int, sArr : real Array.array, eigOpt : (real vector * real Array.array) option) : LinAlg.mat =
-    if n = 0 then LinAlg.identity 0
-    else if n = 1 then LinAlg.identity 1
-    else
-      let
-        fun sGet (i, j) = Array.sub (sArr, i * n + j)
-        (* 1. Attempt fast standard Cholesky for strictly positive-definite matrices. *)
-        val lArr : real Array.array = Array.array (n * n, 0.0)
-        fun lGet (i, j) = Array.sub (lArr, i * n + j)
-        fun lSet (i, j, x) = Array.update (lArr, i * n + j, x)
-
-        fun tryCholRow i =
-          if i >= n then true
-          else
-            let
-              fun colLoop j =
-                if j >= i then true
-                else
-                  let
-                    fun dot (k, acc) =
-                      if k >= j then acc
-                      else dot (k + 1, acc + lGet (i, k) * lGet (j, k))
-                    val ljj = lGet (j, j)
-                  in
-                    if ljj <= 1.0e~12 then false
-                    else (lSet (i, j, (sGet (i, j) - dot (0, 0.0)) / ljj); colLoop (j + 1))
-                  end
-            in
-              if not (colLoop 0) then false
-              else
-                let
-                  fun diagDot (k, acc) =
-                    if k >= i then acc
-                    else
-                      let val v = lGet (i, k)
-                      in diagDot (k + 1, acc + v * v) end
-                  val d = sGet (i, i) - diagDot (0, 0.0)
-                in
-                  if not (Real.isFinite d) orelse d <= 1.0e~13 then false
-                  else (lSet (i, i, Math.sqrt d); tryCholRow (i + 1))
-                end
-            end
-
-        fun reconMaxErr (matL : real Array.array) : real =
-          let
-            fun mGet (i, j) = Array.sub (matL, i * n + j)
-            fun go (i, j, best) =
-              if i >= n then best
-              else if j >= n then go (i + 1, 0, best)
-              else
-                let
-                  val kMax = Int.min (i, j)
-                  fun dot (k, acc) =
-                    if k > kMax then acc
-                    else dot (k + 1, acc + mGet (i, k) * mGet (j, k))
-                  val err = Real.abs (dot (0, 0.0) - sGet (i, j))
-                in
-                  go (i, j + 1, Real.max (best, err))
-                end
-          in
-            go (0, 0, 0.0)
-          end
-
-        val fastOk = tryCholRow 0 andalso reconMaxErr lArr < 1.0e~13
-      in
-        if fastOk then
-          LinAlg.tabulate (n, n, fn (i, j) => if j <= i then lGet (i, j) else 0.0)
-        else
-          (* 2. Exact Spectral-QR lower-triangular factor:
-                B = V * diag(sqrt(max(lambda, 0))), QR(B^T) = Q * R, L = R^T. *)
-          let
-            val (vals, vArr) =
-              case eigOpt of
-                SOME ev => ev
-              | NONE => symEigen (n, sArr)
-            (* Build R = B^T in rArr (n x n): R[k, j] = sqrt(max(val[k], 0)) * V[j, k]. *)
-            val rArr : real Array.array = Array.array (n * n, 0.0)
-            fun rGet (i, j) = Array.sub (rArr, i * n + j)
-            fun rSet (i, j, x) = Array.update (rArr, i * n + j, x)
-            fun fillBt (k, j) =
-              if k >= n then ()
-              else if j >= n then fillBt (k + 1, 0)
-              else
-                let
-                  val sv = Math.sqrt (Real.max (0.0, Vector.sub (vals, k)))
-                in
-                  rSet (k, j, sv * Array.sub (vArr, j * n + k));
-                  fillBt (k, j + 1)
-                end
-            val () = fillBt (0, 0)
-
-            (* In-place Householder QR of rArr -> upper triangular R. *)
-            fun qrStep col =
-              if col >= n - 1 then ()
-              else
-                let
-                  fun maxMag (i, acc) =
-                    if i >= n then acc
-                    else maxMag (i + 1, Real.max (acc, Real.abs (rGet (i, col))))
-                  val scale = maxMag (col, 0.0)
-                in
-                  if scale <= 1.0e~300 then qrStep (col + 1)
-                  else
-                    let
-                      fun sumSq (i, acc) =
-                        if i >= n then acc
-                        else
-                          let val z = rGet (i, col) / scale
-                          in sumSq (i + 1, acc + z * z) end
-                      val norm = scale * Math.sqrt (sumSq (col, 0.0))
-                      val x0 = rGet (col, col)
-                      val alpha = if x0 >= 0.0 then ~norm else norm
-                      val v0 = x0 - alpha
-                      val vVec : real Array.array = Array.array (n - col, 0.0)
-                      val () = Array.update (vVec, 0, v0)
-                      fun copyV i =
-                        if i >= n then ()
-                        else (Array.update (vVec, i - col, rGet (i, col)); copyV (i + 1))
-                      val () = copyV (col + 1)
-                      fun vNormSq (idx, acc) =
-                        if idx >= n - col then acc
-                        else
-                          let val vi = Array.sub (vVec, idx)
-                          in vNormSq (idx + 1, acc + vi * vi) end
-                      val betaDen = vNormSq (0, 0.0)
-                      val () =
-                        if betaDen > 1.0e~300 then
-                          let
-                            val beta = 2.0 / betaDen
-                            fun applyCol j =
-                              if j >= n then ()
-                              else
-                                let
-                                  fun dotV (i, acc) =
-                                    if i >= n then acc
-                                    else dotV (i + 1, acc + Array.sub (vVec, i - col) * rGet (i, j))
-                                  val gamma = beta * dotV (col, 0.0)
-                                  fun subV i =
-                                    if i >= n then ()
-                                    else
-                                      (rSet (i, j, rGet (i, j) - gamma * Array.sub (vVec, i - col));
-                                       subV (i + 1))
-                                in
-                                  subV col;
-                                  applyCol (j + 1)
-                                end
-                          in
-                            applyCol col;
-                            rSet (col, col, alpha);
-                            let
-                              fun zeroBelow i =
-                                if i >= n then ()
-                                else (rSet (i, col, 0.0); zeroBelow (i + 1))
-                            in
-                              zeroBelow (col + 1)
-                            end
-                          end
-                        else ()
-                    in
-                      qrStep (col + 1)
-                    end
-                end
-            val () = qrStep 0
-            (* Ensure non-negative diagonal on R (flipping row signs preserves R^T * R). *)
-            fun fixSigns i =
-              if i >= n then ()
-              else if rGet (i, i) < 0.0 then
-                let
-                  fun negRow j =
-                    if j >= n then ()
-                    else (rSet (i, j, ~(rGet (i, j))); negRow (j + 1))
-                in
-                  negRow i;
-                  fixSigns (i + 1)
-                end
-              else fixSigns (i + 1)
-            val () = fixSigns 0
-          in
-            (* L = R^T is strictly lower triangular. *)
-            LinAlg.tabulate (n, n, fn (i, j) => if j <= i then rGet (j, i) else 0.0)
-          end
-      end
-
-  fun makeCorrObject (factors : string vector, idxMap : (string, int) avl, sArr : real Array.array, eigOpt) : correlation_matrix =
+  fun makeCorrObject (factors : string vector, idxMap : int StringMap.map, mat : LinAlg.mat) : correlation_matrix =
     let
-      val n = Vector.length factors
-      val mat = LinAlg.tabulate (n, n, fn (i, j) => Array.sub (sArr, i * n + j))
-      val chol = computeLowerFactor (n, sArr, eigOpt)
+      val chol = LinAlg.psdLowerFactor mat
       val digest = hashCorrelation (factors, mat)
     in
       {
@@ -739,15 +329,15 @@ struct
                 else validateAndCopy (i, j + 1)
               end
           val () = validateAndCopy (0, 0)
-          (* Fast SPD check via trial Cholesky; fall back to Jacobi eigensolver for PSD boundary. *)
-          val (vals, vArr) = symEigen (n, sArr)
-          val minEig = Vector.foldl Real.min (Vector.sub (vals, 0)) vals
+          val symMat = LinAlg.tabulate (n, n, fn (i, j) => Array.sub (sArr, i * n + j))
+          val {values = vals, ...} = LinAlg.symEigen symMat
+          val minEig = Vector.sub (vals, 0)
           val () =
             if not (Real.isFinite minEig) orelse minEig < ~1.0e~10 then
               fail (whereName, "correlation matrix is not positive semidefinite (min eigenvalue " ^ fmtCanonReal minEig ^ ")")
             else ()
         in
-          makeCorrObject (factors, idxMap, sArr, SOME (vals, vArr))
+          makeCorrObject (factors, idxMap, symMat)
         end
     end
 
@@ -820,7 +410,8 @@ struct
                 val () = buildR (0, 0)
 
                 (* X = P_S(R) = V * diag(max(lambda, 0)) * V^T *)
-                val (vals, vArr) = symEigen (n, rArr)
+                val rMat = LinAlg.tabulate (n, n, fn (i, j) => Array.sub (rArr, i * n + j))
+                val {values = vals, vectors = vMat} = LinAlg.symEigen rMat
                 val posVals = Vector.map (fn ev => Real.max (0.0, ev)) vals
                 fun buildX (i, j) =
                   if i >= n then ()
@@ -835,7 +426,7 @@ struct
                           in
                             if Real.== (wk, 0.0) then dot (k + 1, acc)
                             else
-                              dot (k + 1, acc + Array.sub (vArr, i * n + k) * wk * Array.sub (vArr, j * n + k))
+                              dot (k + 1, acc + LinAlg.sub (vMat, i, k) * wk * LinAlg.sub (vMat, j, k))
                           end
                       val xij = dot (0, 0.0)
                     in
@@ -885,31 +476,21 @@ struct
               end
           val () = cleanSym (0, 0)
 
-          val (finalVals, finalV) = symEigen (n, yArr)
-          val minEig = Vector.foldl Real.min (Vector.sub (finalVals, 0)) finalVals
-          val eigOpt =
+          val yMat0 = LinAlg.tabulate (n, n, fn (i, j) => Array.sub (yArr, i * n + j))
+          val {values = finalVals, ...} = LinAlg.symEigen yMat0
+          val minEig = Vector.sub (finalVals, 0)
+          val finalMat =
             if minEig < ~1.0e~14 then
               let
                 val alpha = clamp ((~minEig + 1.0e~13) / (1.0 - minEig), 0.0, 1.0)
                 val oneMinusA = 1.0 - alpha
-                fun shrink (i, j) =
-                  if i >= n then ()
-                  else if j >= n then shrink (i + 1, 0)
-                  else
-                    let
-                      val idx = i * n + j
-                      val v = if i = j then 1.0 else oneMinusA * Array.sub (yArr, idx)
-                    in
-                      Array.update (yArr, idx, v);
-                      shrink (i, j + 1)
-                    end
-                val () = shrink (0, 0)
               in
-                SOME (symEigen (n, yArr))
+                LinAlg.tabulate (n, n, fn (i, j) =>
+                  if i = j then 1.0 else oneMinusA * Array.sub (yArr, i * n + j))
               end
-            else SOME (finalVals, finalV)
+            else yMat0
         in
-          makeCorrObject (factors, idxMap, yArr, eigOpt)
+          makeCorrObject (factors, idxMap, finalMat)
         end
     end
 
@@ -936,29 +517,29 @@ struct
       (SOME (b1, q1), SOME (b2, q2)) => b1 = q2 andalso q1 = b2
     | _ => false
 
-  fun resolveFactorIndex (idxMap : (string, int) avl, f : string) : (int * real) option =
-    case avlFind (String.compare, idxMap, f) of
+  fun resolveFactorIndex (idxMap : int StringMap.map, f : string) : (int * real) option =
+    case StringMap.find (idxMap, f) of
       SOME i => SOME (i, 1.0)
     | NONE =>
         (case parseFxFactor f of
            SOME (b, q) =>
-             (case avlFind (String.compare, idxMap, "FX:" ^ q ^ "/" ^ b) of
+             (case StringMap.find (idxMap, "FX:" ^ q ^ "/" ^ b) of
                 SOME i => SOME (i, ~1.0)
               | NONE => NONE)
          | NONE =>
              if String.isPrefix "EQ:" f then
-               (case avlFind (String.compare, idxMap, String.extract (f, 3, NONE)) of
+               (case StringMap.find (idxMap, String.extract (f, 3, NONE)) of
                   SOME i => SOME (i, 1.0)
                 | NONE => NONE)
              else if String.isPrefix "CR:" f then
-               (case avlFind (String.compare, idxMap, String.extract (f, 3, NONE)) of
+               (case StringMap.find (idxMap, String.extract (f, 3, NONE)) of
                   SOME i => SOME (i, 1.0)
                 | NONE => NONE)
              else
-               (case avlFind (String.compare, idxMap, "EQ:" ^ f) of
+               (case StringMap.find (idxMap, "EQ:" ^ f) of
                   SOME i => SOME (i, 1.0)
                 | NONE =>
-                    (case avlFind (String.compare, idxMap, "CR:" ^ f) of
+                    (case StringMap.find (idxMap, "CR:" ^ f) of
                        SOME i => SOME (i, 1.0)
                      | NONE => NONE)))
 
@@ -1075,7 +656,7 @@ struct
     end
 
   fun sortDividends (ds : discrete_dividend list) : discrete_dividend list =
-    mergeSort (fn (a, b) =>
+    ListSort.sort (fn (a, b) =>
       case CivilDate.compare (#exDate a, #exDate b) of
         EQUAL => Real.compare (#cashAmount a, #cashAmount b)
       | ord => ord) ds
@@ -1110,15 +691,15 @@ struct
 
   fun empty (anchor : CivilDate.t) : t = {
     asOf = anchor,
-    yieldCurves = AvlEmpty,
-    yieldRecipes = AvlEmpty,
-    ccyDiscCurves = AvlEmpty,
-    fxSpots = AvlEmpty,
-    equities = AvlEmpty,
-    volSurfaces = AvlEmpty,
-    volDigests = AvlEmpty,
-    creditCurves = AvlEmpty,
-    creditRecipes = AvlEmpty,
+    yieldCurves = StringMap.empty,
+    yieldRecipes = StringMap.empty,
+    ccyDiscCurves = CcyMap.empty,
+    fxSpots = CcyPairMap.empty,
+    equities = StringMap.empty,
+    volSurfaces = StringMap.empty,
+    volDigests = StringMap.empty,
+    creditCurves = StringMap.empty,
+    creditRecipes = StringMap.empty,
     corr = emptyCorr
   }
 
@@ -1130,8 +711,8 @@ struct
     in
       {
         asOf = #asOf m,
-        yieldCurves = avlInsert (String.compare, #yieldCurves m, cid, curve),
-        yieldRecipes = avlRemove (String.compare, #yieldRecipes m, cid),
+        yieldCurves = StringMap.insert (#yieldCurves m, cid, curve),
+        yieldRecipes = StringMap.remove (#yieldRecipes m, cid),
         ccyDiscCurves = #ccyDiscCurves m,
         fxSpots = #fxSpots m,
         equities = #equities m,
@@ -1144,7 +725,7 @@ struct
     end
 
   fun yieldCurve (m : t, curveId : string) : YieldCurve.t =
-    case avlFind (String.compare, #yieldCurves m, curveId) of
+    case StringMap.find (#yieldCurves m, curveId) of
       SOME c => c
     | NONE => fail ("yieldCurve", "yield curve not found: " ^ curveId)
 
@@ -1172,8 +753,8 @@ struct
     in
       {
         asOf = #asOf m,
-        yieldCurves = avlInsert (String.compare, #yieldCurves m, cid, curve),
-        yieldRecipes = avlInsert (String.compare, #yieldRecipes m, cid, recipe),
+        yieldCurves = StringMap.insert (#yieldCurves m, cid, curve),
+        yieldRecipes = StringMap.insert (#yieldRecipes m, cid, recipe),
         ccyDiscCurves = #ccyDiscCurves m,
         fxSpots = #fxSpots m,
         equities = #equities m,
@@ -1185,16 +766,16 @@ struct
       }
     end
 
-  fun checkNoCurveCycle (recipes : (string, yield_recipe) avl, targetId : string, parentId : string) : unit =
+  fun checkNoCurveCycle (recipes : yield_recipe StringMap.map, targetId : string, parentId : string) : unit =
     let
-      val maxSteps = avlSize recipes + 2
+      val maxSteps = StringMap.numItems recipes + 2
       fun walk (cur : string, steps : int) : unit =
         if cur = targetId then
           fail ("withBootstrappedProjectionCurve", "dependency cycle detected involving yield curve " ^ targetId)
         else if steps > maxSteps then
           fail ("withBootstrappedProjectionCurve", "dependency cycle detected involving yield curve " ^ targetId)
         else
-          case avlFind (String.compare, recipes, cur) of
+          case StringMap.find (recipes, cur) of
             SOME (ProjectionRecipe r) => walk (#discountCurveId r, steps + 1)
           | _ => ()
     in
@@ -1215,7 +796,7 @@ struct
     let
       val cid = checkNonEmpty ("withBootstrappedProjectionCurve", "id", id)
       val discCurve =
-        case avlFind (String.compare, #yieldCurves m, discountCurveId) of
+        case StringMap.find (#yieldCurves m, discountCurveId) of
           SOME c => c
         | NONE => fail ("withBootstrappedProjectionCurve", "missing discount curve: " ^ discountCurveId)
       val () = checkNoCurveCycle (#yieldRecipes m, cid, discountCurveId)
@@ -1232,8 +813,8 @@ struct
     in
       {
         asOf = #asOf m,
-        yieldCurves = avlInsert (String.compare, #yieldCurves m, cid, curve),
-        yieldRecipes = avlInsert (String.compare, #yieldRecipes m, cid, recipe),
+        yieldCurves = StringMap.insert (#yieldCurves m, cid, curve),
+        yieldRecipes = StringMap.insert (#yieldRecipes m, cid, recipe),
         ccyDiscCurves = #ccyDiscCurves m,
         fxSpots = #fxSpots m,
         equities = #equities m,
@@ -1248,7 +829,7 @@ struct
   fun withCurrencyDiscountCurve (m : t, ccy : Money.currency, curveId : string) : t =
     let
       val _ =
-        case avlFind (String.compare, #yieldCurves m, curveId) of
+        case StringMap.find (#yieldCurves m, curveId) of
           SOME _ => ()
         | NONE => fail ("withCurrencyDiscountCurve", "yield curve not found: " ^ curveId)
     in
@@ -1256,7 +837,7 @@ struct
         asOf = #asOf m,
         yieldCurves = #yieldCurves m,
         yieldRecipes = #yieldRecipes m,
-        ccyDiscCurves = avlInsert (Money.compareCurrency, #ccyDiscCurves m, ccy, curveId),
+        ccyDiscCurves = CcyMap.insert (#ccyDiscCurves m, ccy, curveId),
         fxSpots = #fxSpots m,
         equities = #equities m,
         volSurfaces = #volSurfaces m,
@@ -1268,7 +849,7 @@ struct
     end
 
   fun discountCurveForCurrency (m : t, ccy : Money.currency) : YieldCurve.t =
-    case avlFind (Money.compareCurrency, #ccyDiscCurves m, ccy) of
+    case CcyMap.find (#ccyDiscCurves m, ccy) of
       SOME cid => yieldCurve (m, cid)
     | NONE => fail ("discountCurveForCurrency", "no default discount curve registered for " ^ Money.currencyCode ccy)
 
@@ -1289,7 +870,7 @@ struct
         yieldCurves = #yieldCurves m,
         yieldRecipes = #yieldRecipes m,
         ccyDiscCurves = #ccyDiscCurves m,
-        fxSpots = avlInsert (cmpCcyPair, #fxSpots m, key, entry),
+        fxSpots = CcyPairMap.insert (#fxSpots m, key, entry),
         equities = #equities m,
         volSurfaces = #volSurfaces m,
         volDigests = #volDigests m,
@@ -1315,28 +896,28 @@ struct
   fun fxSpot (m : t, base : Money.currency, quote : Money.currency) : real =
     if base = quote then 1.0
     else
-      case avlFind (cmpCcyPair, #fxSpots m, canonCcyPair (base, quote)) of
+      case CcyPairMap.find (#fxSpots m, canonCcyPair (base, quote)) of
         SOME {base = b, quote = _, rate = r} =>
           if b = base then r else 1.0 / r
       | NONE =>
           let
             (* Build adjacency list sorted by deterministic hub preference (USD, EUR, lexicographic). *)
-            val edges = avlToList (#fxSpots m)
+            val edges = CcyPairMap.listItemsi (#fxSpots m)
             fun addAdj (adj, fromC, toC, mult) =
               let
-                val cur = case avlFind (Money.compareCurrency, adj, fromC) of SOME xs => xs | NONE => []
+                val cur = case CcyMap.find (adj, fromC) of SOME xs => xs | NONE => []
               in
-                avlInsert (Money.compareCurrency, adj, fromC, (toC, mult) :: cur)
+                CcyMap.insert (adj, fromC, (toC, mult) :: cur)
               end
             val adjRaw =
               List.foldl (fn ((_, {base = b, quote = q, rate = r}), acc) =>
-                addAdj (addAdj (acc, b, q, r), q, b, 1.0 / r)) AvlEmpty edges
+                addAdj (addAdj (acc, b, q, r), q, b, 1.0 / r)) CcyMap.empty edges
             fun neighborsOf c =
-              case avlFind (Money.compareCurrency, adjRaw, c) of
+              case CcyMap.find (adjRaw, c) of
                 NONE => []
-              | SOME xs => mergeSort (fn ((c1, _), (c2, _)) => cmpHubCcy (c1, c2)) xs
+              | SOME xs => ListSort.sort (fn ((c1, _), (c2, _)) => cmpHubCcy (c1, c2)) xs
 
-            fun bfs (front : (Money.currency * real) list, back : (Money.currency * real) list, visited : (Money.currency, unit) avl) : real =
+            fun bfs (front : (Money.currency * real) list, back : (Money.currency * real) list, visited : CcySet.set) : real =
               case front of
                 [] =>
                   (case back of
@@ -1349,16 +930,13 @@ struct
                       val nbrs = neighborsOf curC
                       val (back', vis') =
                         List.foldl (fn ((nxt, mult), (bAcc, vAcc)) =>
-                          case avlFind (Money.compareCurrency, vAcc, nxt) of
-                            SOME () => (bAcc, vAcc)
-                          | NONE =>
-                              ((nxt, curRate * mult) :: bAcc,
-                               avlInsert (Money.compareCurrency, vAcc, nxt, ())))
+                          if CcySet.member (vAcc, nxt) then (bAcc, vAcc)
+                          else ((nxt, curRate * mult) :: bAcc, CcySet.add (vAcc, nxt)))
                           (back, visited) nbrs
                     in
                       bfs (rest, back', vis')
                     end
-            val startVis = avlInsert (Money.compareCurrency, AvlEmpty, base, ())
+            val startVis = CcySet.singleton base
           in
             checkPosFinite ("fxSpot", "crossRate", bfs ([(base, 1.0)], [], startVis))
           end
@@ -1398,7 +976,7 @@ struct
         yieldRecipes = #yieldRecipes m,
         ccyDiscCurves = #ccyDiscCurves m,
         fxSpots = #fxSpots m,
-        equities = avlInsert (String.compare, #equities m, tkr, eq),
+        equities = StringMap.insert (#equities m, tkr, eq),
         volSurfaces = #volSurfaces m,
         volDigests = #volDigests m,
         creditCurves = #creditCurves m,
@@ -1408,7 +986,7 @@ struct
     end
 
   fun equity (m : t, ticker : string) : equity_data =
-    case avlFind (String.compare, #equities m, ticker) of
+    case StringMap.find (#equities m, ticker) of
       SOME eq => eq
     | NONE => fail ("equity", "equity not found: " ^ ticker)
 
@@ -1449,8 +1027,8 @@ struct
         ccyDiscCurves = #ccyDiscCurves m,
         fxSpots = #fxSpots m,
         equities = #equities m,
-        volSurfaces = avlInsert (String.compare, #volSurfaces m, sid, surf),
-        volDigests = avlInsert (String.compare, #volDigests m, sid, dig),
+        volSurfaces = StringMap.insert (#volSurfaces m, sid, surf),
+        volDigests = StringMap.insert (#volDigests m, sid, dig),
         creditCurves = #creditCurves m,
         creditRecipes = #creditRecipes m,
         corr = #corr m
@@ -1458,7 +1036,7 @@ struct
     end
 
   fun volSurface (m : t, surfaceId : string) : VolSurface.t =
-    case avlFind (String.compare, #volSurfaces m, surfaceId) of
+    case StringMap.find (#volSurfaces m, surfaceId) of
       SOME s => s
     | NONE => fail ("volSurface", "vol surface not found: " ^ surfaceId)
 
@@ -1477,8 +1055,8 @@ struct
         equities = #equities m,
         volSurfaces = #volSurfaces m,
         volDigests = #volDigests m,
-        creditCurves = avlInsert (String.compare, #creditCurves m, eid, cc),
-        creditRecipes = avlRemove (String.compare, #creditRecipes m, eid),
+        creditCurves = StringMap.insert (#creditCurves m, eid, cc),
+        creditRecipes = StringMap.remove (#creditRecipes m, eid),
         corr = #corr m
       }
     end
@@ -1490,7 +1068,7 @@ struct
     let
       val eid = checkNonEmpty ("withBootstrappedCreditCurve", "entityId", entityId)
       val disc =
-        case avlFind (String.compare, #yieldCurves m, discountCurveId) of
+        case StringMap.find (#yieldCurves m, discountCurveId) of
           SOME c => c
         | NONE => fail ("withBootstrappedCreditCurve", "missing discount curve: " ^ discountCurveId)
       val cc = CreditCurve.bootstrapCds {
@@ -1511,14 +1089,14 @@ struct
         equities = #equities m,
         volSurfaces = #volSurfaces m,
         volDigests = #volDigests m,
-        creditCurves = avlInsert (String.compare, #creditCurves m, eid, cc),
-        creditRecipes = avlInsert (String.compare, #creditRecipes m, eid, spec),
+        creditCurves = StringMap.insert (#creditCurves m, eid, cc),
+        creditRecipes = StringMap.insert (#creditRecipes m, eid, spec),
         corr = #corr m
       }
     end
 
   fun creditCurve (m : t, entityId : string) : CreditCurve.t =
-    case avlFind (String.compare, #creditCurves m, entityId) of
+    case StringMap.find (#creditCurves m, entityId) of
       SOME cc => cc
     | NONE => fail ("creditCurve", "credit curve not found: " ^ entityId)
 
@@ -1551,54 +1129,43 @@ struct
     | YieldCurve.ZeroBondHelper r => #tenorLabel r
     | YieldCurve.CouponBondHelper r => #tenorLabel r
 
-  fun dedupSorted cmp xs =
-    let
-      fun go ([], acc) = List.rev acc
-        | go ([x], acc) = List.rev (x :: acc)
-        | go (x :: (rest as y :: _), acc) =
-            if cmp (x, y) = EQUAL then go (rest, acc)
-            else go (rest, x :: acc)
-    in
-      go (mergeSort cmp xs, [])
-    end
-
   fun riskFactors (m : t) : Money.risk_factor_key list =
     let
       val rateFactors =
-        avlFoldl (fn (cid, _, acc) =>
-          case avlFind (String.compare, #yieldRecipes m, cid) of
+        StringMap.foldli (fn (cid, _, acc) =>
+          case StringMap.find (#yieldRecipes m, cid) of
             SOME (DiscountRecipe r) =>
               List.foldl (fn (h, a) => Money.RatePillar {curveId = cid, tenor = helperTenorLabel h} :: a)
                 acc (#helpers r)
           | SOME (ProjectionRecipe r) =>
               List.foldl (fn (h, a) => Money.RatePillar {curveId = cid, tenor = helperTenorLabel h} :: a)
                 acc (#helpers r)
-          | NONE => Money.RatePillar {curveId = cid, tenor = "ALL"} :: acc,
-          [], #yieldCurves m)
+          | NONE => Money.RatePillar {curveId = cid, tenor = "ALL"} :: acc)
+          [] (#yieldCurves m)
 
       val fxFactors =
-        avlFoldl (fn (_, {base, quote, ...}, acc) =>
-          Money.FxSpotFactor {base = base, quote = quote} :: acc,
-          rateFactors, #fxSpots m)
+        CcyPairMap.foldli (fn (_, {base, quote, ...}, acc) =>
+          Money.FxSpotFactor {base = base, quote = quote} :: acc)
+          rateFactors (#fxSpots m)
 
       val eqFactors =
-        avlFoldl (fn (tkr, _, acc) =>
-          Money.EquitySpotFactor {ticker = tkr} :: Money.DividendFactor {ticker = tkr} :: acc,
-          fxFactors, #equities m)
+        StringMap.foldli (fn (tkr, _, acc) =>
+          Money.EquitySpotFactor {ticker = tkr} :: Money.DividendFactor {ticker = tkr} :: acc)
+          fxFactors (#equities m)
 
       val volFactors =
-        avlFoldl (fn (sid, _, acc) =>
-          Money.VolFactor {surfaceId = sid, expiry = "ALL", strikeOrDelta = "ALL"} :: acc,
-          eqFactors, #volSurfaces m)
+        StringMap.foldli (fn (sid, _, acc) =>
+          Money.VolFactor {surfaceId = sid, expiry = "ALL", strikeOrDelta = "ALL"} :: acc)
+          eqFactors (#volSurfaces m)
 
       val creditFactors =
-        avlFoldl (fn (eid, _, acc) =>
-          case avlFind (String.compare, #creditRecipes m, eid) of
+        StringMap.foldli (fn (eid, _, acc) =>
+          case StringMap.find (#creditRecipes m, eid) of
             SOME r =>
               List.foldl (fn (q, a) => Money.CreditPillar {entityId = eid, tenor = #tenorLabel q} :: a)
                 acc (#quotes r)
-          | NONE => Money.CreditPillar {entityId = eid, tenor = "ALL"} :: acc,
-          volFactors, #creditCurves m)
+          | NONE => Money.CreditPillar {entityId = eid, tenor = "ALL"} :: acc)
+          volFactors (#creditCurves m)
 
       val fs = #factors (#corr m)
       val nCorr = Vector.length fs
@@ -1610,7 +1177,7 @@ struct
             Money.CorrelationFactor {factorA = Vector.sub (fs, i), factorB = Vector.sub (fs, j)} :: acc)
       val allFactors = addCorrPairs (0, 1, creditFactors)
     in
-      dedupSorted Money.compareRiskFactor allFactors
+      ListSort.sortUnique Money.compareRiskFactor allFactors
     end
 
   (* ---- Sha256 Fingerprints ---- *)
@@ -1618,15 +1185,15 @@ struct
   fun componentFingerprint (m : t, id : Money.market_id) : string =
     case id of
       Money.YieldCurveId cid =>
-        (case avlFind (String.compare, #yieldCurves m, cid) of
+        (case StringMap.find (#yieldCurves m, cid) of
            SOME c => hashYieldCurve c
          | NONE => sha256Parts ["YC|MISSING|", cid])
     | Money.CreditCurveId eid =>
-        (case avlFind (String.compare, #creditCurves m, eid) of
+        (case StringMap.find (#creditCurves m, eid) of
            SOME cc => hashCreditCurve cc
          | NONE => sha256Parts ["CC|MISSING|", eid])
     | Money.VolSurfaceId sid =>
-        (case avlFind (String.compare, #volDigests m, sid) of
+        (case StringMap.find (#volDigests m, sid) of
            SOME dig => dig
          | NONE => sha256Parts ["VS|MISSING|", sid])
     | Money.FxSpotId (b, q) =>
@@ -1640,11 +1207,11 @@ struct
             | NONE => sha256Parts ["FX|MISSING|", Money.currencyCode b, "/", Money.currencyCode q]
           end
     | Money.EquitySpotId tkr =>
-        (case avlFind (String.compare, #equities m, tkr) of
+        (case StringMap.find (#equities m, tkr) of
            SOME eq => hashEquity eq
          | NONE => sha256Parts ["EQ|MISSING|", tkr])
     | Money.DividendCurveId tkr =>
-        (case avlFind (String.compare, #equities m, tkr) of
+        (case StringMap.find (#equities m, tkr) of
            SOME eq => hashDividends (tkr, #dividendYield eq, #discreteDividends eq)
          | NONE => sha256Parts ["DIV|MISSING|", tkr])
     | Money.CorrelationMatrixId => #digest (#corr m)
@@ -1652,24 +1219,24 @@ struct
   fun fingerprint (m : t) : string =
     let
       val ccyParts =
-        List.rev (avlFoldl (fn (ccy, cid, acc) =>
-          ";" :: cid :: "=" :: Money.currencyCode ccy :: acc, [], #ccyDiscCurves m))
+        List.rev (CcyMap.foldli (fn (ccy, cid, acc) =>
+          ";" :: cid :: "=" :: Money.currencyCode ccy :: acc) [] (#ccyDiscCurves m))
       val ycParts =
-        List.rev (avlFoldl (fn (cid, c, acc) =>
-          ";" :: hashYieldCurve c :: "=" :: cid :: acc, [], #yieldCurves m))
+        List.rev (StringMap.foldli (fn (cid, c, acc) =>
+          ";" :: hashYieldCurve c :: "=" :: cid :: acc) [] (#yieldCurves m))
       val fxParts =
-        List.rev (avlFoldl (fn (_, {base, quote, rate}, acc) =>
-          ";" :: fmtCanonReal rate :: "=" :: Money.currencyCode quote :: "/" :: Money.currencyCode base :: acc,
-          [], #fxSpots m))
+        List.rev (CcyPairMap.foldli (fn (_, {base, quote, rate}, acc) =>
+          ";" :: fmtCanonReal rate :: "=" :: Money.currencyCode quote :: "/" :: Money.currencyCode base :: acc)
+          [] (#fxSpots m))
       val eqParts =
-        List.rev (avlFoldl (fn (tkr, eq, acc) =>
-          ";" :: hashEquity eq :: "=" :: tkr :: acc, [], #equities m))
+        List.rev (StringMap.foldli (fn (tkr, eq, acc) =>
+          ";" :: hashEquity eq :: "=" :: tkr :: acc) [] (#equities m))
       val vsParts =
-        List.rev (avlFoldl (fn (sid, dig, acc) =>
-          ";" :: dig :: "=" :: sid :: acc, [], #volDigests m))
+        List.rev (StringMap.foldli (fn (sid, dig, acc) =>
+          ";" :: dig :: "=" :: sid :: acc) [] (#volDigests m))
       val ccParts =
-        List.rev (avlFoldl (fn (eid, cc, acc) =>
-          ";" :: hashCreditCurve cc :: "=" :: eid :: acc, [], #creditCurves m))
+        List.rev (StringMap.foldli (fn (eid, cc, acc) =>
+          ";" :: hashCreditCurve cc :: "=" :: eid :: acc) [] (#creditCurves m))
     in
       sha256Parts (
         ["MKT|", Int.toString (CivilDate.toRataDie (#asOf m)), "|CCY|"]
@@ -1791,34 +1358,34 @@ struct
 
   fun propagateYieldCurveDirty (
       anchor : CivilDate.t,
-      ycs0 : (string, YieldCurve.t) avl,
-      yRecs : (string, yield_recipe) avl,
-      ccs0 : (string, CreditCurve.t) avl,
-      cRecs : (string, credit_recipe) avl,
+      ycs0 : YieldCurve.t StringMap.map,
+      yRecs : yield_recipe StringMap.map,
+      ccs0 : CreditCurve.t StringMap.map,
+      cRecs : credit_recipe StringMap.map,
       initialDirtyYield : string
-    ) : (string, YieldCurve.t) avl * (string, CreditCurve.t) avl * Money.market_id_set =
+    ) : YieldCurve.t StringMap.map * CreditCurve.t StringMap.map * Money.market_id_set =
     let
-      val dirtyY0 = avlInsert (String.compare, AvlEmpty, initialDirtyYield, ())
-      val rebuilt0 = avlInsert (String.compare, AvlEmpty, initialDirtyYield, ())
-      val maxWaves = avlSize yRecs + 1
+      val dirtyY0 = StringSet.singleton initialDirtyYield
+      val rebuilt0 = StringSet.singleton initialDirtyYield
+      val maxWaves = StringMap.numItems yRecs + 1
 
       fun propagateProj (wave, ycs, dirtyY, rebuilt) =
         if wave > maxWaves then (ycs, dirtyY)
         else
           let
             val (ycsNext, dirtyNext, rebuiltNext, changed) =
-              avlFoldl (fn (cid, recp, (ym, dm, rm, chg)) =>
+              StringMap.foldli (fn (cid, recp, (ym, dm, rm, chg)) =>
                 case recp of
                   DiscountRecipe _ => (ym, dm, rm, chg)
                 | ProjectionRecipe {id, currency, dayCount, interp, discountCurveId, helpers} =>
                     let
-                      val parentDirty = Option.isSome (avlFind (String.compare, dm, discountCurveId))
-                      val alreadyDone = Option.isSome (avlFind (String.compare, rm, cid))
+                      val parentDirty = StringSet.member (dm, discountCurveId)
+                      val alreadyDone = StringSet.member (rm, cid)
                     in
                       if parentDirty andalso not alreadyDone then
                         let
                           val discCurve =
-                            case avlFind (String.compare, ym, discountCurveId) of
+                            case StringMap.find (ym, discountCurveId) of
                               SOME c => c
                             | NONE => fail ("applyBump", "missing discount curve " ^ discountCurveId)
                           val newProj = YieldCurve.bootstrapProjection {
@@ -1831,13 +1398,13 @@ struct
                             helpers = helpers
                           }
                         in
-                          (avlInsert (String.compare, ym, cid, newProj),
-                           avlInsert (String.compare, dm, cid, ()),
-                           avlInsert (String.compare, rm, cid, ()),
+                          (StringMap.insert (ym, cid, newProj),
+                           StringSet.add (dm, cid),
+                           StringSet.add (rm, cid),
                            true)
                         end
                       else (ym, dm, rm, chg)
-                    end, (ycs, dirtyY, rebuilt, false), yRecs)
+                    end) (ycs, dirtyY, rebuilt, false) yRecs
           in
             if changed then propagateProj (wave + 1, ycsNext, dirtyNext, rebuiltNext)
             else (ycsNext, dirtyNext)
@@ -1846,30 +1413,29 @@ struct
       val (ycsFinal, dirtyYFinal) = propagateProj (0, ycs0, dirtyY0, rebuilt0)
 
       val (ccsFinal, dirtyCreditIds) =
-        avlFoldl (fn (eid, {entityId, currency, recoveryRate, discountCurveId, quotes}, (cm, idAcc)) =>
-          case avlFind (String.compare, dirtyYFinal, discountCurveId) of
-            NONE => (cm, idAcc)
-          | SOME () =>
-              let
-                val discCurve =
-                  case avlFind (String.compare, ycsFinal, discountCurveId) of
-                    SOME c => c
-                  | NONE => fail ("applyBump", "missing discount curve " ^ discountCurveId)
-                val newCc = CreditCurve.bootstrapCds {
-                  entityId = entityId,
-                  currency = currency,
-                  asOf = anchor,
-                  recoveryRate = recoveryRate,
-                  discountCurve = discCurve,
-                  quotes = quotes
-                }
-              in
-                (avlInsert (String.compare, cm, eid, newCc),
-                 Money.CreditCurveId eid :: idAcc)
-              end, (ccs0, []), cRecs)
+        StringMap.foldli (fn (eid, {entityId, currency, recoveryRate, discountCurveId, quotes}, (cm, idAcc)) =>
+          if not (StringSet.member (dirtyYFinal, discountCurveId)) then (cm, idAcc)
+          else
+            let
+              val discCurve =
+                case StringMap.find (ycsFinal, discountCurveId) of
+                  SOME c => c
+                | NONE => fail ("applyBump", "missing discount curve " ^ discountCurveId)
+              val newCc = CreditCurve.bootstrapCds {
+                entityId = entityId,
+                currency = currency,
+                asOf = anchor,
+                recoveryRate = recoveryRate,
+                discountCurve = discCurve,
+                quotes = quotes
+              }
+            in
+              (StringMap.insert (cm, eid, newCc),
+               Money.CreditCurveId eid :: idAcc)
+            end) (ccs0, []) cRecs
 
       val dirtyYieldIds =
-        avlFoldl (fn (cid, (), acc) => Money.YieldCurveId cid :: acc, dirtyCreditIds, dirtyYFinal)
+        StringSet.foldl (fn (cid, acc) => Money.YieldCurveId cid :: acc) dirtyCreditIds dirtyYFinal
     in
       (ycsFinal, ccsFinal, Money.idsFromList dirtyYieldIds)
     end
@@ -2066,11 +1632,11 @@ struct
       checkPosFinite ("applyBump", "cdsParSpreadBps", bumped)
     end
 
-  fun collectFxCurrencies (fxMap : (ccy_pair, fx_entry) avl) : Money.currency list =
+  fun collectFxCurrencies (fxMap : fx_entry CcyPairMap.map) : Money.currency list =
     let
-      val raw = avlFoldl (fn (_, {base, quote, ...}, acc) => base :: quote :: acc, [], fxMap)
+      val raw = CcyPairMap.foldli (fn (_, {base, quote, ...}, acc) => base :: quote :: acc) [] fxMap
     in
-      dedupSorted Money.compareCurrency raw
+      ListSort.sortUnique Money.compareCurrency raw
     end
 
   fun applyBump (m : t, (factor : Money.risk_factor_key, bump : bump_value)) : t * Money.market_id_set =
@@ -2078,12 +1644,12 @@ struct
       Money.RatePillar {curveId, tenor} =>
         let
           val oldCurve =
-            case avlFind (String.compare, #yieldCurves m, curveId) of
+            case StringMap.find (#yieldCurves m, curveId) of
               SOME c => c
             | NONE => fail ("applyBump", "unknown yield curve: " ^ curveId)
           val (newCurve, newYRecs) =
             if isParallelTag tenor then
-              case avlFind (String.compare, #yieldRecipes m, curveId) of
+              case StringMap.find (#yieldRecipes m, curveId) of
                 NONE => (bumpPrebuiltYieldCurve (oldCurve, bump), #yieldRecipes m)
               | SOME (DiscountRecipe r) =>
                   if hasBondHelper (#helpers r) then
@@ -2107,7 +1673,7 @@ struct
                         helpers = bumpedHelpers
                       }
                     in
-                      (c', avlInsert (String.compare, #yieldRecipes m, curveId, r'))
+                      (c', StringMap.insert (#yieldRecipes m, curveId, r'))
                     end
               | SOME (ProjectionRecipe r) =>
                   if hasBondHelper (#helpers r) then
@@ -2134,10 +1700,10 @@ struct
                         helpers = bumpedHelpers
                       }
                     in
-                      (c', avlInsert (String.compare, #yieldRecipes m, curveId, r'))
+                      (c', StringMap.insert (#yieldRecipes m, curveId, r'))
                     end
             else
-              case avlFind (String.compare, #yieldRecipes m, curveId) of
+              case StringMap.find (#yieldRecipes m, curveId) of
                 NONE => fail ("applyBump", "no calibration recipe for pillar " ^ tenor ^ " on yield curve " ^ curveId)
               | SOME (DiscountRecipe r) =>
                   let
@@ -2167,7 +1733,7 @@ struct
                       helpers = bumpedHelpers
                     }
                   in
-                    (c', avlInsert (String.compare, #yieldRecipes m, curveId, r'))
+                    (c', StringMap.insert (#yieldRecipes m, curveId, r'))
                   end
               | SOME (ProjectionRecipe r) =>
                   let
@@ -2200,10 +1766,10 @@ struct
                       helpers = bumpedHelpers
                     }
                   in
-                    (c', avlInsert (String.compare, #yieldRecipes m, curveId, r'))
+                    (c', StringMap.insert (#yieldRecipes m, curveId, r'))
                   end
 
-          val ycs1 = avlInsert (String.compare, #yieldCurves m, curveId, newCurve)
+          val ycs1 = StringMap.insert (#yieldCurves m, curveId, newCurve)
           val (ycsFinal, ccsFinal, dirtyIds) =
             propagateYieldCurveDirty (#asOf m, ycs1, newYRecs, #creditCurves m, #creditRecipes m, curveId)
           val m' : t = {
@@ -2231,7 +1797,7 @@ struct
             else ()
           val key = canonCcyPair (base, quote)
           val entry =
-            case avlFind (cmpCcyPair, #fxSpots m, key) of
+            case CcyPairMap.find (#fxSpots m, key) of
               SOME e => e
             | NONE => fail ("applyBump", "FX spot pair not registered: " ^ Money.currencyCode base ^ "/" ^ Money.currencyCode quote)
           val curRate = if #base entry = base then #rate entry else 1.0 / #rate entry
@@ -2243,7 +1809,7 @@ struct
             yieldCurves = #yieldCurves m,
             yieldRecipes = #yieldRecipes m,
             ccyDiscCurves = #ccyDiscCurves m,
-            fxSpots = avlInsert (cmpCcyPair, #fxSpots m, key, newEntry),
+            fxSpots = CcyPairMap.insert (#fxSpots m, key, newEntry),
             equities = #equities m,
             volSurfaces = #volSurfaces m,
             volDigests = #volDigests m,
@@ -2278,7 +1844,7 @@ struct
     | Money.EquitySpotFactor {ticker} =>
         let
           val eq =
-            case avlFind (String.compare, #equities m, ticker) of
+            case StringMap.find (#equities m, ticker) of
               SOME e => e
             | NONE => fail ("applyBump", "unknown equity ticker: " ^ ticker)
           val newSpot = checkPosFinite ("applyBump", "equitySpot", applyScalarBump ("applyBump", #spot eq, bump))
@@ -2297,7 +1863,7 @@ struct
             yieldRecipes = #yieldRecipes m,
             ccyDiscCurves = #ccyDiscCurves m,
             fxSpots = #fxSpots m,
-            equities = avlInsert (String.compare, #equities m, ticker, eq'),
+            equities = StringMap.insert (#equities m, ticker, eq'),
             volSurfaces = #volSurfaces m,
             volDigests = #volDigests m,
             creditCurves = #creditCurves m,
@@ -2311,7 +1877,7 @@ struct
     | Money.DividendFactor {ticker} =>
         let
           val eq =
-            case avlFind (String.compare, #equities m, ticker) of
+            case StringMap.find (#equities m, ticker) of
               SOME e => e
             | NONE => fail ("applyBump", "unknown equity ticker: " ^ ticker)
           val newDiv = applyScalarBump ("applyBump", #dividendYield eq, bump)
@@ -2330,7 +1896,7 @@ struct
             yieldRecipes = #yieldRecipes m,
             ccyDiscCurves = #ccyDiscCurves m,
             fxSpots = #fxSpots m,
-            equities = avlInsert (String.compare, #equities m, ticker, eq'),
+            equities = StringMap.insert (#equities m, ticker, eq'),
             volSurfaces = #volSurfaces m,
             volDigests = #volDigests m,
             creditCurves = #creditCurves m,
@@ -2344,7 +1910,7 @@ struct
     | Money.VolFactor {surfaceId, expiry, strikeOrDelta} =>
         let
           val s =
-            case avlFind (String.compare, #volSurfaces m, surfaceId) of
+            case StringMap.find (#volSurfaces m, surfaceId) of
               SOME surf => surf
             | NONE => fail ("applyBump", "unknown vol surface: " ^ surfaceId)
           val s' = bumpVolSurface (s, expiry, strikeOrDelta, bump)
@@ -2356,8 +1922,8 @@ struct
             ccyDiscCurves = #ccyDiscCurves m,
             fxSpots = #fxSpots m,
             equities = #equities m,
-            volSurfaces = avlInsert (String.compare, #volSurfaces m, surfaceId, s'),
-            volDigests = avlInsert (String.compare, #volDigests m, surfaceId, dig'),
+            volSurfaces = StringMap.insert (#volSurfaces m, surfaceId, s'),
+            volDigests = StringMap.insert (#volDigests m, surfaceId, dig'),
             creditCurves = #creditCurves m,
             creditRecipes = #creditRecipes m,
             corr = #corr m
@@ -2369,7 +1935,7 @@ struct
     | Money.CreditPillar {entityId, tenor} =>
         let
           val oldCc =
-            case avlFind (String.compare, #creditCurves m, entityId) of
+            case StringMap.find (#creditCurves m, entityId) of
               SOME cc => cc
             | NONE => fail ("applyBump", "unknown credit curve: " ^ entityId)
           fun bumpQuote (q : CreditCurve.cds_quote) : CreditCurve.cds_quote = {
@@ -2385,7 +1951,7 @@ struct
           }
           val (newCc, newCRecs) =
             if isParallelTag tenor then
-              case avlFind (String.compare, #creditRecipes m, entityId) of
+              case StringMap.find (#creditRecipes m, entityId) of
                 SOME r =>
                   let
                     val disc = yieldCurve (m, #discountCurveId r)
@@ -2406,7 +1972,7 @@ struct
                       quotes = bumpedQs
                     }
                   in
-                    (cc', avlInsert (String.compare, #creditRecipes m, entityId, r'))
+                    (cc', StringMap.insert (#creditRecipes m, entityId, r'))
                   end
               | NONE =>
                   let
@@ -2447,7 +2013,7 @@ struct
                     (cc', #creditRecipes m)
                   end
             else
-              case avlFind (String.compare, #creditRecipes m, entityId) of
+              case StringMap.find (#creditRecipes m, entityId) of
                 NONE => fail ("applyBump", "no CDS recipe for pillar " ^ tenor ^ " on credit curve " ^ entityId)
               | SOME r =>
                   let
@@ -2477,7 +2043,7 @@ struct
                       quotes = bumpedQs
                     }
                   in
-                    (cc', avlInsert (String.compare, #creditRecipes m, entityId, r'))
+                    (cc', StringMap.insert (#creditRecipes m, entityId, r'))
                   end
           val m' : t = {
             asOf = #asOf m,
@@ -2488,7 +2054,7 @@ struct
             equities = #equities m,
             volSurfaces = #volSurfaces m,
             volDigests = #volDigests m,
-            creditCurves = avlInsert (String.compare, #creditCurves m, entityId, newCc),
+            creditCurves = StringMap.insert (#creditCurves m, entityId, newCc),
             creditRecipes = newCRecs,
             corr = #corr m
           }
@@ -2655,7 +2221,7 @@ struct
           val deltaDays = CivilDate.diffDays (#asOf m, newAsOf)
 
           val rolledYcs =
-            avlFoldl (fn (cid, c, acc) =>
+            StringMap.map (fn c =>
               let
                 val dc = YieldCurve.dayCount c
                 val pil = YieldCurve.pillars c
@@ -2671,7 +2237,8 @@ struct
                   in
                     (dNew, dfNew)
                   end) pil
-                val cNew = YieldCurve.fromDiscountFactors {
+              in
+                YieldCurve.fromDiscountFactors {
                   id = YieldCurve.id c,
                   currency = YieldCurve.currency c,
                   asOf = newAsOf,
@@ -2679,42 +2246,36 @@ struct
                   interp = YieldCurve.interp c,
                   pillars = newPil
                 }
-              in
-                avlInsert (String.compare, acc, cid, cNew)
-              end, AvlEmpty, #yieldCurves m)
+              end) (#yieldCurves m)
 
           val rolledYRecs =
-            avlFoldl (fn (cid, r, acc) =>
-              let
-                val rNew =
-                  case r of
-                    DiscountRecipe {id, currency, dayCount, interp, helpers} =>
-                      DiscountRecipe {
-                        id = id, currency = currency, dayCount = dayCount, interp = interp,
-                        helpers = List.map (fn h => shiftHelper (h, deltaDays)) helpers
-                      }
-                  | ProjectionRecipe {id, currency, dayCount, interp, discountCurveId, helpers} =>
-                      ProjectionRecipe {
-                        id = id, currency = currency, dayCount = dayCount, interp = interp,
-                        discountCurveId = discountCurveId,
-                        helpers = List.map (fn h => shiftHelper (h, deltaDays)) helpers
-                      }
-              in
-                avlInsert (String.compare, acc, cid, rNew)
-              end, AvlEmpty, #yieldRecipes m)
+            StringMap.map (fn r =>
+              case r of
+                DiscountRecipe {id, currency, dayCount, interp, helpers} =>
+                  DiscountRecipe {
+                    id = id, currency = currency, dayCount = dayCount, interp = interp,
+                    helpers = List.map (fn h => shiftHelper (h, deltaDays)) helpers
+                  }
+              | ProjectionRecipe {id, currency, dayCount, interp, discountCurveId, helpers} =>
+                  ProjectionRecipe {
+                    id = id, currency = currency, dayCount = dayCount, interp = interp,
+                    discountCurveId = discountCurveId,
+                    helpers = List.map (fn h => shiftHelper (h, deltaDays)) helpers
+                  }) (#yieldRecipes m)
 
           val rolledCcs =
-            avlFoldl (fn (eid, cc, acc) =>
+            StringMap.mapi (fn (eid, cc) =>
               let
                 val dc =
-                  case avlFind (String.compare, #creditRecipes m, eid) of
+                  case StringMap.find (#creditRecipes m, eid) of
                     SOME r =>
-                      (case avlFind (String.compare, #yieldCurves m, #discountCurveId r) of
+                      (case StringMap.find (#yieldCurves m, #discountCurveId r) of
                          SOME yc => YieldCurve.dayCount yc
                        | NONE => BusinessCalendar.Act365Fixed)
                   | NONE => BusinessCalendar.Act365Fixed
                 val ks = Vector.map (fn (d, lam) => (CivilDate.addDays (d, deltaDays), lam)) (CreditCurve.knots cc)
-                val ccNew = CreditCurve.fromPiecewiseHazard {
+              in
+                CreditCurve.fromPiecewiseHazard {
                   entityId = CreditCurve.entityId cc,
                   currency = CreditCurve.currency cc,
                   asOf = newAsOf,
@@ -2722,12 +2283,10 @@ struct
                   dayCount = dc,
                   knots = ks
                 }
-              in
-                avlInsert (String.compare, acc, eid, ccNew)
-              end, AvlEmpty, #creditCurves m)
+              end) (#creditCurves m)
 
           val rolledCRecs =
-            avlFoldl (fn (eid, r : credit_recipe, acc) =>
+            StringMap.map (fn (r : credit_recipe) =>
               let
                 val qsNew = List.map (fn (q : CreditCurve.cds_quote) => {
                   tenorLabel = #tenorLabel q,
@@ -2740,26 +2299,25 @@ struct
                   dayCount = #dayCount q,
                   accruedOnDefault = #accruedOnDefault q
                 }) (#quotes r)
-                val rNew : credit_recipe = {
+              in
+                {
                   entityId = #entityId r,
                   currency = #currency r,
                   recoveryRate = #recoveryRate r,
                   discountCurveId = #discountCurveId r,
                   quotes = qsNew
                 }
-              in
-                avlInsert (String.compare, acc, eid, rNew)
-              end, AvlEmpty, #creditRecipes m)
+              end) (#creditRecipes m)
 
           val (rolledVols, rolledVolDigs) =
-            avlFoldl (fn (sid, s, (vm, dm)) =>
+            StringMap.foldli (fn (sid, s, (vm, dm)) =>
               let
                 val sNew = rollVolSurface (s, newAsOf)
                 val digNew = hashVolSurface sNew
               in
-                (avlInsert (String.compare, vm, sid, sNew),
-                 avlInsert (String.compare, dm, sid, digNew))
-              end, (AvlEmpty, AvlEmpty), #volSurfaces m)
+                (StringMap.insert (vm, sid, sNew),
+                 StringMap.insert (dm, sid, digNew))
+              end) (StringMap.empty, StringMap.empty) (#volSurfaces m)
         in
           {
             asOf = newAsOf,

@@ -41,92 +41,15 @@ struct
     syntax : syntax_spec option
   }
 
-  (* ---- Internal Persistent AVL Map ---- *)
-
-  datatype ('k, 'v) avl =
-      Empty
-    | Node of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
-
-  fun avlHeight Empty = 0
-    | avlHeight (Node (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      Node (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  Node (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  Node (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      Empty => NONE
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      Empty => Node (1, Empty, key, value, Empty)
-    | Node (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => Node (h, l, key, value, r))
-
-  fun avlFoldl (f : 'k * 'v * 'a -> 'a) (acc : 'a) (tree : ('k, 'v) avl) : 'a =
-    case tree of
-      Empty => acc
-    | Node (_, l, k, v, r) =>
-        let
-          val accL = avlFoldl f acc l
-          val accM = f (k, v, accL)
-        in
-          avlFoldl f accM r
-        end
-
   (* ---- Signature State & Limits ---- *)
 
   type t = {
     sortCount : int,
-    sortsById : (sort_id, string) avl,
-    sortsByName : (string, sort_id) avl,
+    sortsById : string IntMap.map,
+    sortsByName : sort_id StringMap.map,
     symCount : int,
-    symsById : (symbol_id, symbol_info) avl,
-    symsByName : (string, symbol_id) avl
+    symsById : symbol_info IntMap.map,
+    symsByName : symbol_id StringMap.map
   }
 
   val maxSorts : int = 4096
@@ -134,17 +57,17 @@ struct
 
   val empty : t = {
     sortCount = 0,
-    sortsById = Empty,
-    sortsByName = Empty,
+    sortsById = IntMap.empty,
+    sortsByName = StringMap.empty,
     symCount = 0,
-    symsById = Empty,
-    symsByName = Empty
+    symsById = IntMap.empty,
+    symsByName = StringMap.empty
   }
 
   (* ---- Sorts ---- *)
 
   fun findSort (s : t, name : string) : sort_id option =
-    avlLookup String.compare (#sortsByName s, name)
+    StringMap.find (#sortsByName s, name)
 
   fun requireSort (s : t, name : string) : sort_id =
     case findSort (s, name) of
@@ -152,12 +75,12 @@ struct
     | NONE => raise LogicError ("Signature.requireSort: unknown sort \"" ^ name ^ "\"")
 
   fun sortName (s : t, id : sort_id) : string =
-    case avlLookup Int.compare (#sortsById s, id) of
+    case IntMap.find (#sortsById s, id) of
       SOME name => name
     | NONE => raise LogicError ("Signature.sortName: unknown sort_id " ^ Int.toString id)
 
   fun hasSort (s : t, id : sort_id) : bool =
-    Option.isSome (avlLookup Int.compare (#sortsById s, id))
+    IntMap.member (#sortsById s, id)
 
   fun addSort (s : t, name : string) : t * sort_id =
     if name = "" then
@@ -173,8 +96,8 @@ struct
             val id = #sortCount s
             val s' : t = {
               sortCount = id + 1,
-              sortsById = avlInsert Int.compare (#sortsById s, id, name),
-              sortsByName = avlInsert String.compare (#sortsByName s, name, id),
+              sortsById = IntMap.insert (#sortsById s, id, name),
+              sortsByName = StringMap.insert (#sortsByName s, name, id),
               symCount = #symCount s,
               symsById = #symsById s,
               symsByName = #symsByName s
@@ -326,7 +249,7 @@ struct
             | Associative => seenId
             | Idempotent => seenId
             | Identity e =>
-                (case avlLookup Int.compare (#symsById s, e) of
+                (case IntMap.find (#symsById s, e) of
                    NONE =>
                      raise LogicError
                        ("Signature.addSymbol: unknown identity symbol_id " ^ Int.toString e)
@@ -364,7 +287,7 @@ struct
   (* ---- Symbols ---- *)
 
   fun findSymbol (s : t, name : string) : symbol_id option =
-    avlLookup String.compare (#symsByName s, name)
+    StringMap.find (#symsByName s, name)
 
   fun requireSymbol (s : t, name : string) : symbol_id =
     case findSymbol (s, name) of
@@ -372,7 +295,7 @@ struct
     | NONE => raise LogicError ("Signature.requireSymbol: unknown symbol \"" ^ name ^ "\"")
 
   fun symbolInfo (s : t, id : symbol_id) : symbol_info =
-    case avlLookup Int.compare (#symsById s, id) of
+    case IntMap.find (#symsById s, id) of
       SOME info => info
     | NONE => raise LogicError ("Signature.symbolInfo: unknown symbol_id " ^ Int.toString id)
 
@@ -427,8 +350,8 @@ struct
               sortsById = #sortsById s,
               sortsByName = #sortsByName s,
               symCount = id + 1,
-              symsById = avlInsert Int.compare (#symsById s, id, info),
-              symsByName = avlInsert String.compare (#symsByName s, name, id)
+              symsById = IntMap.insert (#symsById s, id, info),
+              symsByName = StringMap.insert (#symsByName s, name, id)
             }
           in
             (s', id)
@@ -452,7 +375,7 @@ struct
         sortsById = #sortsById s,
         sortsByName = #sortsByName s,
         symCount = #symCount s,
-        symsById = avlInsert Int.compare (#symsById s, id, info'),
+        symsById = IntMap.insert (#symsById s, id, info'),
         symsByName = #symsByName s
       }
     end
@@ -569,12 +492,12 @@ struct
       val ctx0 = encRaw (Sha256.empty, "RUNE-LOGIC-SIG-V1;")
       val ctx1 = encInt (ctx0, #sortCount s)
       val ctx2 =
-        avlFoldl
+        IntMap.foldli
           (fn (sid, name, c) => encStr (encInt (c, sid), name))
           ctx1
           (#sortsById s)
       val ctx3 = encInt (ctx2, #symCount s)
-      val ctx4 = avlFoldl encSymbol ctx3 (#symsById s)
+      val ctx4 = IntMap.foldli encSymbol ctx3 (#symsById s)
     in
       Hex.fromBytes (Sha256.finish ctx4)
     end

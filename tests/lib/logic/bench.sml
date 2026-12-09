@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode pretty random digest logic *)
+(* libraries: test/unit unicode pretty random digest bdd logic *)
 (* M15 performance benchmark suite for lib/logic
    (docs/plans/lib/logic.md).
 
@@ -691,26 +691,26 @@ struct
       mkCnf (numVars, gen (numClauses, []))
     end
 
-  fun cnfToBdd (mgr : Sat.bdd_mgr, {numVars = _, clauses} : Sat.cnf) : Sat.bdd_node =
+  fun cnfToBdd (mgr : Bdd.manager, {numVars = _, clauses} : Sat.cnf) : Bdd.node =
     let
       val nCl = Vector.length clauses
-      fun litBdd (l : Sat.lit) : Sat.bdd_node =
-        if l > 0 then Sat.bddVar (mgr, l)
-        else Sat.bddNot (mgr, Sat.bddVar (mgr, ~l))
-      fun clauseBdd (cl : Sat.clause) : Sat.bdd_node =
+      fun litBdd (l : Sat.lit) : Bdd.node =
+        if l > 0 then Bdd.var (mgr, l)
+        else Bdd.neg (mgr, Bdd.var (mgr, ~l))
+      fun clauseBdd (cl : Sat.clause) : Bdd.node =
         let
           val m = Vector.length cl
           fun loop (j, acc) =
             if j >= m then acc
-            else loop (j + 1, Sat.bddApply (mgr, Sat.BddOr, acc, litBdd (Vector.sub (cl, j))))
+            else loop (j + 1, Bdd.disj (mgr, acc, litBdd (Vector.sub (cl, j))))
         in
-          loop (0, Sat.bddFalse mgr)
+          loop (0, Bdd.zero mgr)
         end
       fun allLoop (i, acc) =
         if i >= nCl then acc
-        else allLoop (i + 1, Sat.bddApply (mgr, Sat.BddAnd, acc, clauseBdd (Vector.sub (clauses, i))))
+        else allLoop (i + 1, Bdd.conj (mgr, acc, clauseBdd (Vector.sub (clauses, i))))
     in
-      allLoop (0, Sat.bddTrue mgr)
+      allLoop (0, Bdd.one mgr)
     end
 
   fun countDpllProof (pf : Sat.dpll_proof) : {splits : int, units : int, conflicts : int} =
@@ -754,12 +754,13 @@ struct
   fun runSatPhpRobdd (pigeons : int, holes : int) : int =
     let
       val cnf = mkPhp (pigeons, holes)
-      val mgr = Sat.newBddMgr {maxNodes = 250000}
+      val mgr = Bdd.createWithLimit {maxNodes = 250000}
       val root = cnfToBdd (mgr, cnf)
+      val vars = List.tabulate (#numVars cnf, fn i => i + 1)
     in
-      if Sat.bddEquiv (root, Sat.bddFalse mgr)
-         andalso Sat.bddSatCount (mgr, root, #numVars cnf) = IntInf.fromInt 0 then
-        Sat.bddNodeCount mgr
+      if root = Bdd.zero mgr
+         andalso Bdd.satCount (mgr, vars, root) = IntInf.fromInt 0 then
+        Bdd.nodeCount mgr
       else raise Fail "PHP ROBDD expected False"
     end
 
@@ -801,13 +802,14 @@ struct
           | Sat.DpllUnknown _ => raise Fail "random 3-SAT DPLL unknown")
           ([], 0, 0) cnfs)
 
+      val varList = List.tabulate (numVars, fn i => i + 1)
       val ((bddRes, bTot, bMax), bddMs) = timeMs (fn () =>
         List.foldl (fn (cnf, (verdicts, totN, maxN)) =>
           let
-            val mgr = Sat.newBddMgr {maxNodes = 100000}
+            val mgr = Bdd.createWithLimit {maxNodes = 100000}
             val b = cnfToBdd (mgr, cnf)
-            val isSat = IntInf.> (Sat.bddSatCount (mgr, b, numVars), IntInf.fromInt 0)
-            val nc = Sat.bddNodeCount mgr
+            val isSat = IntInf.> (Bdd.satCount (mgr, varList, b), IntInf.fromInt 0)
+            val nc = Bdd.nodeCount mgr
           in
             (isSat :: verdicts, totN + nc, if nc > maxN then nc else maxN)
           end)

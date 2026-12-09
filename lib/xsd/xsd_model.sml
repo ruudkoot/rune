@@ -100,87 +100,21 @@ struct
 
   (* ---- Balanced AVL map keyed by expanded XmlName.qname ---- *)
 
-  datatype 'v qmap =
-      QE
-    | QN of int * XmlName.qname * 'v * 'v qmap * 'v qmap
+  structure QMap = OrdMapFn (struct
+    type ord_key = XmlName.qname
+    val compare = qnameCmp
+  end)
 
-  val qEmpty : 'v qmap = QE
+  type 'v qmap = 'v QMap.map
 
-  fun qHeight QE = 0
-    | qHeight (QN (h, _, _, _, _)) = h
-
-  fun qMk (k, v, l, r) =
-    let
-      val hl = qHeight l
-      val hr = qHeight r
-      val h = (if hl > hr then hl else hr) + 1
-    in
-      QN (h, k, v, l, r)
-    end
-
-  fun qRotL (QN (_, k, v, l, QN (_, rk, rv, rl, rr))) =
-        qMk (rk, rv, qMk (k, v, l, rl), rr)
-    | qRotL t = t
-
-  fun qRotR (QN (_, k, v, QN (_, lk, lv, ll, lr), r)) =
-        qMk (lk, lv, ll, qMk (k, v, lr, r))
-    | qRotR t = t
-
-  fun qBalance (k, v, l, r) =
-    let val bf = qHeight l - qHeight r
-    in
-      if bf > 1 then
-        case l of
-          QN (_, _, _, ll, lr) =>
-            if qHeight ll >= qHeight lr then qRotR (qMk (k, v, l, r))
-            else qRotR (qMk (k, v, qRotL l, r))
-        | QE => qMk (k, v, l, r)
-      else if bf < ~1 then
-        case r of
-          QN (_, _, _, rl, rr) =>
-            if qHeight rr >= qHeight rl then qRotL (qMk (k, v, l, r))
-            else qRotL (qMk (k, v, l, qRotR r))
-        | QE => qMk (k, v, l, r)
-      else qMk (k, v, l, r)
-    end
-
-  fun qInsert (m : 'v qmap, k : XmlName.qname, v : 'v) : 'v qmap =
-    case m of
-      QE => QN (1, normQName k, v, QE, QE)
-    | QN (h, mk, mv, l, r) =>
-        (case qnameCmp (k, mk) of
-           LESS => qBalance (mk, mv, qInsert (l, k, v), r)
-         | GREATER => qBalance (mk, mv, l, qInsert (r, k, v))
-         | EQUAL => QN (h, normQName k, v, l, r))
-
-  fun qFind (m : 'v qmap, k : XmlName.qname) : 'v option =
-    case m of
-      QE => NONE
-    | QN (_, mk, mv, l, r) =>
-        (case qnameCmp (k, mk) of
-           LESS => qFind (l, k)
-         | GREATER => qFind (r, k)
-         | EQUAL => SOME mv)
-
-  fun qMember (m : 'v qmap, k : XmlName.qname) : bool =
-    case qFind (m, k) of SOME _ => true | NONE => false
-
-  fun qFold (f : XmlName.qname * 'v * 'a -> 'a) (init : 'a) (m : 'v qmap) : 'a =
-    case m of
-      QE => init
-    | QN (_, k, v, l, r) =>
-        let
-          val a1 = qFold f init l
-          val a2 = f (k, v, a1)
-        in
-          qFold f a2 r
-        end
-
-  fun qToList (m : 'v qmap) : (XmlName.qname * 'v) list =
-    List.rev (qFold (fn (k, v, acc) => (k, v) :: acc) [] m)
-
+  val qEmpty : 'v qmap = QMap.empty
+  fun qInsert (m : 'v qmap, k : XmlName.qname, v : 'v) : 'v qmap = QMap.insert (m, normQName k, v)
+  fun qFind (m : 'v qmap, k : XmlName.qname) : 'v option = QMap.find (m, k)
+  fun qMember (m : 'v qmap, k : XmlName.qname) : bool = QMap.member (m, k)
+  fun qFold (f : XmlName.qname * 'v * 'a -> 'a) (init : 'a) (m : 'v qmap) : 'a = QMap.foldli f init m
+  fun qToList (m : 'v qmap) : (XmlName.qname * 'v) list = QMap.listItemsi m
   fun qMerge (base : 'v qmap, extra : 'v qmap) : 'v qmap =
-    qFold (fn (k, v, acc) => qInsert (acc, k, v)) base extra
+    QMap.unionWith (fn (_, v2) => v2) (base, extra)
 
   (* ---- String and XML whitespace utilities ---- *)
 
@@ -188,15 +122,7 @@ struct
     c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
 
   fun trimXml (s : string) : string =
-    let
-      val n = size s
-      fun lo i = if i < n andalso isXmlSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isXmlSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
+    Ascii.trimWith isXmlSpace s
 
   fun wsReplace (s : string) : string =
     CharVector.map (fn c => if isXmlSpace c then #" " else c) s

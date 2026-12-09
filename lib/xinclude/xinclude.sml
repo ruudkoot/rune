@@ -101,24 +101,13 @@ struct
 
   (* ---- String and UTF-8 helpers ---- *)
 
-  fun lowerAscii (s : string) : string =
-    CharVector.map
-      (fn c => if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c)
-      s
+  val lowerAscii = Ascii.toLower
 
   fun isXmlSpaceChar (c : char) : bool =
     c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
 
   fun trimXmlSpace (s : string) : string =
-    let
-      val n = size s
-      fun lo i = if i < n andalso isXmlSpaceChar (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isXmlSpaceChar (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
+    Ascii.trimWith isXmlSpaceChar s
 
   fun containsChar (s : string, target : char) : bool =
     let
@@ -143,44 +132,13 @@ struct
       loop 0
     end
 
-  (* Decode one UTF-8 scalar value from a valid UTF-8 string starting at byte i. *)
-  fun decodeUtf8At (s : string, i : int) : (int * int) option =
-    let val n = size s
-    in
-      if i >= n then NONE
-      else
-        let val b0 = Char.ord (String.sub (s, i))
-        in
-          if b0 < 0x80 then SOME (b0, 1)
-          else if b0 >= 0xC2 andalso b0 <= 0xDF andalso i + 1 < n then
-            let val b1 = Char.ord (String.sub (s, i + 1))
-            in SOME ((b0 - 0xC0) * 64 + (b1 - 0x80), 2) end
-          else if b0 >= 0xE0 andalso b0 <= 0xEF andalso i + 2 < n then
-            let
-              val b1 = Char.ord (String.sub (s, i + 1))
-              val b2 = Char.ord (String.sub (s, i + 2))
-            in
-              SOME ((b0 - 0xE0) * 4096 + (b1 - 0x80) * 64 + (b2 - 0x80), 3)
-            end
-          else if b0 >= 0xF0 andalso b0 <= 0xF4 andalso i + 3 < n then
-            let
-              val b1 = Char.ord (String.sub (s, i + 1))
-              val b2 = Char.ord (String.sub (s, i + 2))
-              val b3 = Char.ord (String.sub (s, i + 3))
-            in
-              SOME ((b0 - 0xF0) * 262144 + (b1 - 0x80) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80), 4)
-            end
-          else NONE
-        end
-    end
-
   fun validateXmlChars (ver : XmlName.version, s : string, uriOpt : string option) : unit =
     let
       val n = size s
       fun loop i =
         if i >= n then ()
         else
-          case decodeUtf8At (s, i) of
+          case Utf8.decode (s, i) of
             NONE =>
               fail ("XI-INVALID-XML-CHAR", "invalid UTF-8 byte sequence in included text", uriOpt)
           | SOME (cp, len) =>
@@ -864,7 +822,7 @@ struct
       fun findBytePos (byteI, charI, target) =
         if charI >= target orelse byteI >= n then byteI
         else
-          case decodeUtf8At (s, byteI) of
+          case Utf8.decode (s, byteI) of
             NONE => byteI
           | SOME (_, len) => findBytePos (byteI + len, charI + 1, target)
       val startB = findBytePos (0, 0, lo)

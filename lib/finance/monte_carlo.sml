@@ -69,63 +69,9 @@ struct
     model = defaultModelSpec
   }
 
-  (* ---- Persistent AVL Map ---- *)
+  (* ---- Persistent Ordered Maps (lib/collections) ---- *)
 
-  datatype ('k, 'v) avl =
-      AvlEmpty
-    | AvlNode of int * 'k * 'v * ('k, 'v) avl * ('k, 'v) avl
-
-  fun avlHeight AvlEmpty = 0
-    | avlHeight (AvlNode (h, _, _, _, _)) = h
-
-  fun avlNode (k, v, l, r) =
-    AvlNode (1 + Int.max (avlHeight l, avlHeight r), k, v, l, r)
-
-  fun avlRotR (AvlNode (_, k, v, AvlNode (_, lk, lv, ll, lr), r)) =
-        avlNode (lk, lv, ll, avlNode (k, v, lr, r))
-    | avlRotR t = t
-
-  fun avlRotL (AvlNode (_, k, v, l, AvlNode (_, rk, rv, rl, rr))) =
-        avlNode (rk, rv, avlNode (k, v, l, rl), rr)
-    | avlRotL t = t
-
-  fun avlBalance (k, v, l, r) =
-    let
-      val bf = avlHeight l - avlHeight r
-    in
-      if bf > 1 then
-        case l of
-          AvlNode (_, _, _, ll, lr) =>
-            if avlHeight ll >= avlHeight lr then avlRotR (avlNode (k, v, l, r))
-            else avlRotR (avlNode (k, v, avlRotL l, r))
-        | AvlEmpty => avlNode (k, v, l, r)
-      else if bf < ~1 then
-        case r of
-          AvlNode (_, _, _, rl, rr) =>
-            if avlHeight rr >= avlHeight rl then avlRotL (avlNode (k, v, l, r))
-            else avlRotL (avlNode (k, v, l, avlRotR r))
-        | AvlEmpty => avlNode (k, v, l, r)
-      else
-        avlNode (k, v, l, r)
-    end
-
-  fun avlInsert (cmp, t, k, v) =
-    case t of
-      AvlEmpty => AvlNode (1, k, v, AvlEmpty, AvlEmpty)
-    | AvlNode (_, tk, tv, l, r) =>
-        (case cmp (k, tk) of
-           LESS => avlBalance (tk, tv, avlInsert (cmp, l, k, v), r)
-         | GREATER => avlBalance (tk, tv, l, avlInsert (cmp, r, k, v))
-         | EQUAL => avlNode (k, v, l, r))
-
-  fun avlFind (cmp, t, k) =
-    case t of
-      AvlEmpty => NONE
-    | AvlNode (_, tk, tv, l, r) =>
-        (case cmp (k, tk) of
-           LESS => avlFind (cmp, l, k)
-         | GREATER => avlFind (cmp, r, k)
-         | EQUAL => SOME tv)
+  structure CcyMap = FinanceUtil.CurrencyMap
 
   (* ---- General Utilities & Validation ---- *)
 
@@ -147,26 +93,7 @@ struct
   fun act365Frac (asOf : CivilDate.t, d : CivilDate.t) : real =
     Real.fromInt (CivilDate.diffDays (asOf, d)) / 365.0
 
-  fun sortAndDedup cmp xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs', []) = xs'
-        | merge (x :: xt, y :: yt) =
-            (case cmp (x, y) of
-               LESS => x :: merge (xt, y :: yt)
-             | GREATER => y :: merge (x :: xt, yt)
-             | EQUAL => x :: merge (xt, yt))
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ys =
-            let val (l, r) = split (ys, [], [])
-            in merge (msort l, msort r) end
-    in
-      msort xs
-    end
+  fun sortAndDedup cmp xs = ListSort.sortUnique cmp xs
 
   fun validateHw1f (whereName : string, {meanReversion, sigma} : hw1f_params) : unit =
     if not (Real.isFinite meanReversion) orelse meanReversion <= 0.0 then
@@ -233,8 +160,6 @@ struct
 
   (* ---- Counter-Based Common Random Numbers (CRN) ---- *)
 
-  val fnvOffset64 : Word64.word = 0wxCBF29CE484222325
-  val fnvPrime64  : Word64.word = 0wx100000001B3
   val crnMultFact : Word64.word = 0wx94D049BB133111EB
   val crnMultSub  : Word64.word = 0wxD6E8FEB86659FD93
   val crnMultStep : Word64.word = 0wx9E3779B97F4A7C15
@@ -243,25 +168,9 @@ struct
   val scale27     : real = 134217728.0
   val inv2p53     : real = 1.0 / 9007199254740992.0
 
-  fun fnv1a64 (s : string) : Word64.word =
-    let
-      val n = String.size s
-      fun go (i, h) =
-        if i >= n then h
-        else
-          let
-            val b = Word64.fromInt (Char.ord (String.sub (s, i)))
-            val h1 = Word64.* (Word64.xorb (h, b), fnvPrime64)
-          in
-            go (i + 1, h1)
-          end
-    in
-      go (0, fnvOffset64)
-    end
-
   fun crnFactorKey (seed : Word64.word, factorName : string, subStream : Word64.word) : Word64.word =
     let
-      val tag = fnv1a64 factorName
+      val tag = Fnv1a.hash64 factorName
       val h0 = Random.hash (Word64.+ (seed, Word64.* (tag, crnMultFact)))
     in
       Random.hash (Word64.xorb (h0, Word64.* (Word64.+ (subStream, 0w1), crnMultSub)))
@@ -475,11 +384,11 @@ struct
     pivotCcy : Money.currency,
     pivotIdx : int,
     ccyVec : ccy_cube vector,
-    ccyMap : (Money.currency, int) avl,
+    ccyMap : int CcyMap.map,
     eqVec : eq_cube vector,
-    eqMap : (string, int) avl,
+    eqMap : int StringMap.map,
     crVec : cr_cube vector,
-    crMap : (string, int) avl
+    crMap : int StringMap.map
   }
 
   (* ---- Market Lookup Helpers ---- *)
@@ -489,8 +398,8 @@ struct
 
   fun containsUpperSubstr (haystack : string, needle : string) : bool =
     let
-      val h = String.map Char.toUpper haystack
-      val nd = String.map Char.toUpper needle
+      val h = Ascii.toUpper haystack
+      val nd = Ascii.toUpper needle
       val hn = String.size h
       val nn = String.size nd
       fun matchAt (i, j) =
@@ -729,34 +638,34 @@ struct
           (c, hw, disc, p0Grid, vrGrid)
         end) orderedCcys)
 
-      val ccyMap : (Money.currency, int) avl =
+      val ccyMap : int CcyMap.map =
         let
           fun go (i, acc) =
             if i >= nCcy then acc
-            else go (i + 1, avlInsert (Money.compareCurrency, acc, #1 (Vector.sub (ccyVecMeta, i)), i))
+            else go (i + 1, CcyMap.insert (acc, #1 (Vector.sub (ccyVecMeta, i)), i))
         in
-          go (0, AvlEmpty)
+          go (0, CcyMap.empty)
         end
 
       val eqDataVec = Vector.fromList (List.map (fn tkr => Market.equity (market, tkr)) sortedEqs)
       val eqVolIds = List.map (fn tkr => #volSurfaceId (Market.equity (market, tkr))) sortedEqs
-      val eqMap : (string, int) avl =
+      val eqMap : int StringMap.map =
         let
           fun go (i, acc) =
             if i >= nEq then acc
-            else go (i + 1, avlInsert (String.compare, acc, #ticker (Vector.sub (eqDataVec, i)), i))
+            else go (i + 1, StringMap.insert (acc, #ticker (Vector.sub (eqDataVec, i)), i))
         in
-          go (0, AvlEmpty)
+          go (0, StringMap.empty)
         end
 
       val crCurveVec = Vector.fromList (List.map (fn eid => Market.creditCurve (market, eid)) sortedCrs)
-      val crMap : (string, int) avl =
+      val crMap : int StringMap.map =
         let
           fun go (i, acc) =
             if i >= nCr then acc
-            else go (i + 1, avlInsert (String.compare, acc, CreditCurve.entityId (Vector.sub (crCurveVec, i)), i))
+            else go (i + 1, StringMap.insert (acc, CreditCurve.entityId (Vector.sub (crCurveVec, i)), i))
         in
-          go (0, AvlEmpty)
+          go (0, StringMap.empty)
         end
 
       (* FX initial spots X_{c/pivot}(0) and FX vol surfaces for ccy index 1..nCcy-1. *)
@@ -900,7 +809,7 @@ struct
           val tkr = #ticker eq
           val ccy = #currency eq
           val ccyIdx =
-            case avlFind (Money.compareCurrency, ccyMap, ccy) of
+            case CcyMap.find (ccyMap, ccy) of
               SOME idx => idx
             | NONE => fail (whereName, "internal error: missing equity currency")
           val dyn = lookupEqModel (model, tkr)
@@ -1656,7 +1565,7 @@ struct
     else ()
 
   fun lookupCcyCube (whereName : string, cube : scenario_cube, ccy : Money.currency) : ccy_cube =
-    case avlFind (Money.compareCurrency, #ccyMap cube, ccy) of
+    case CcyMap.find (#ccyMap cube, ccy) of
       SOME idx => Vector.sub (#ccyVec cube, idx)
     | NONE => fail (whereName, "currency not simulated in scenario_cube: " ^ Money.currencyCode ccy)
 
@@ -1733,7 +1642,7 @@ struct
       val whereName = "equitySpotAt"
       val () = checkStepPath (whereName, cube, stepIdx, pathIdx)
     in
-      case avlFind (String.compare, #eqMap cube, ticker) of
+      case StringMap.find (#eqMap cube, ticker) of
         SOME idx => Array.sub (#spots (Vector.sub (#eqVec cube, idx)), stepIdx * #numPaths cube + pathIdx)
       | NONE => fail (whereName, "equity not simulated in scenario_cube: " ^ ticker)
     end
@@ -1760,7 +1669,7 @@ struct
       val whereName = "defaultedByAt"
       val () = checkStepPath (whereName, cube, stepIdx, pathIdx)
     in
-      case avlFind (String.compare, #crMap cube, entityId) of
+      case StringMap.find (#crMap cube, entityId) of
         SOME idx =>
           let val cr = Vector.sub (#crVec cube, idx)
           in Array.sub (#targetH cr, pathIdx) <= Vector.sub (#cumHazardGrid cr, stepIdx) end
@@ -2034,19 +1943,10 @@ struct
   fun findStepFloor (dates : CivilDate.t vector, d : CivilDate.t) : int =
     let
       val n = Vector.length dates
-      fun bsearch (lo, hi) =
-        if lo >= hi then lo
-        else
-          let
-            val mid = lo + (hi - lo + 1) div 2
-          in
-            if CivilDate.compare (Vector.sub (dates, mid), d) <> GREATER then bsearch (mid, hi)
-            else bsearch (lo, mid - 1)
-          end
     in
       if CivilDate.compare (d, Vector.sub (dates, 0)) = LESS then 0
       else if CivilDate.compare (d, Vector.sub (dates, n - 1)) <> LESS then n - 1
-      else bsearch (0, n - 1)
+      else BinarySearch.upperBound CivilDate.compare (dates, d) - 1
     end
 
   fun findStepNearest (dates : CivilDate.t vector, d : CivilDate.t) : int =
@@ -2175,9 +2075,9 @@ struct
       val allIdxs : int Array.array = Array.tabulate (numPaths, fn p => p)
 
       (* Cache yield curves looked up during contract evaluation. *)
-      val ycCache : (string, YieldCurve.t * Money.currency * YieldCurve.t) avl ref = ref AvlEmpty
+      val ycCache : (YieldCurve.t * Money.currency * YieldCurve.t) StringMap.map ref = ref StringMap.empty
       fun getCurveInfo (curveId : string) : YieldCurve.t * Money.currency * YieldCurve.t =
-        case avlFind (String.compare, !ycCache, curveId) of
+        case StringMap.find (!ycCache, curveId) of
           SOME info => info
         | NONE =>
             let
@@ -2186,7 +2086,7 @@ struct
               val ce = lookupCcyCube (whereName, cube, ccy)
               val info = (yc, ccy, #discCurve ce)
             in
-              ycCache := avlInsert (String.compare, !ycCache, curveId, info);
+              ycCache := StringMap.insert (!ycCache, curveId, info);
               info
             end
 
@@ -2264,7 +2164,7 @@ struct
                    else
                      let val kFix = findStepNearest (dates, date)
                      in
-                       case avlFind (String.compare, #eqMap cube, indexId) of
+                       case StringMap.find (#eqMap cube, indexId) of
                          SOME idx => Array.sub (#spots (Vector.sub (#eqVec cube, idx)), kFix * numPaths + p)
                        | NONE =>
                            (case tryParseFxPair indexId of
@@ -2402,7 +2302,7 @@ struct
              | NONE =>
                  if CivilDate.compare (byDate, asOf) = LESS then false
                  else
-                   case avlFind (String.compare, #crMap cube, entityId) of
+                   case StringMap.find (#crMap cube, entityId) of
                      SOME idx =>
                        let
                          val cr = Vector.sub (#crVec cube, idx)

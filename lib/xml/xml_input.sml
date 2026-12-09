@@ -37,7 +37,7 @@ struct
       n > 0 andalso isStart (String.sub (s, 0)) andalso loop 1
     end
 
-  fun isAsciiDigit c = c >= #"0" andalso c <= #"9"
+  val isAsciiDigit = Ascii.isDigit
 
   fun isValidVersionNum s =
     let

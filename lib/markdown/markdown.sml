@@ -41,27 +41,13 @@ struct
   fun lead s = let fun go i = if i < size s andalso String.sub (s, i) = #" " then go (i + 1) else i in go 0 end
   fun dropSpaces (s, n) = let fun go (i, k) = if k > 0 andalso i < size s andalso String.sub (s, i) = #" " then go (i + 1, k - 1) else i
                           in String.extract (s, go (0, n), NONE) end
-  fun trimLeft s = let fun go i = if i < size s andalso isWhite (String.sub (s, i)) then go (i + 1) else i
-                   in String.extract (s, go 0, NONE) end
-  fun trimRight s = let fun go i = if i > 0 andalso isWhite (String.sub (s, i - 1)) then go (i - 1) else i
-                    in String.substring (s, 0, go (size s)) end
-  fun trim s = trimLeft (trimRight s)
+  fun trimLeft s = Ascii.trimLeftWith isWhite s
+  fun trimRight s = Ascii.trimRightWith isWhite s
+  fun trim s = Ascii.trimWith isWhite s
   fun startsWith (s, i, t) = i + size t <= size s andalso String.substring (s, i, size t) = t
-  fun lower s = String.map Char.toLower s
+  fun lower s = Ascii.toLower s
   fun contains (s, t) = String.isSubstring t s
   fun count (s, i, c) = let fun go j = if j < size s andalso String.sub (s, j) = c then go (j + 1) else j in go i - i end
-
-  (* Tabs in a line's indentation as spaces, to stops of 4. *)
-  fun expandLead s =
-    let
-      fun go (i, col, acc) =
-        if i < size s andalso String.sub (s, i) = #" " then go (i + 1, col + 1, #" " :: acc)
-        else if i < size s andalso String.sub (s, i) = #"\t" then
-          let val n = 4 - col mod 4 in go (i + 1, col + n, List.tabulate (n, fn _ => #" ") @ acc) end
-        else String.implode (rev acc) ^ String.extract (s, i, NONE)
-    in
-      go (0, 0, [])
-    end
 
   (* Tabs at the start of s as spaces, s beginning at column col. *)
   fun expandFrom (s, col) =
@@ -74,6 +60,9 @@ struct
     in
       go (0, col, [])
     end
+
+  (* Tabs in a line's indentation as spaces, to stops of 4. *)
+  fun expandLead s = expandFrom (s, 0)
 
   fun linesOf text =
     let
@@ -749,17 +738,11 @@ struct
   fun inlines (s : string) : inline list =
     let
       val n = size s
-      val cellsArr = ref (Array.array (16, NONE : cell option))
-      val used = ref 0
-      fun add c =
-        (if !used = Array.length (!cellsArr) then
-           let val a = Array.array (2 * !used, NONE)
-           in Array.copy {src = !cellsArr, dst = a, di = 0}; cellsArr := a end
-         else ();
-         Array.update (!cellsArr, !used, SOME c);
-         used := !used + 1)
-      fun get i = Array.sub (!cellsArr, i)
-      fun set (i, c) = Array.update (!cellsArr, i, c)
+      val cellsArr : cell option DynArray.t = DynArray.new (16, NONE)
+      fun add c = DynArray.push (cellsArr, SOME c)
+      fun get i = DynArray.sub (cellsArr, i)
+      fun set (i, c) = DynArray.update (cellsArr, i, c)
+      fun used () = DynArray.length cellsArr
       val brackets : int list ref = ref []
       val buf = ref [] : string list ref
       fun flush () = case !buf of [] => () | b => (add (Lit (Text (String.concat (rev b)))); buf := [])
@@ -789,7 +772,7 @@ struct
           val openersBottom = Array.array (12, bottom)
           fun key (ch, orig, opens) = (if ch = #"*" then 0 else 6) + (orig mod 3) * 2 + (if opens then 1 else 0)
           fun loop i =
-            if i >= !used then ()
+            if i >= used () then ()
             else
               case get i of
                 SOME (Delim (d as {ch, n = cn, orig, opens, closes})) =>
@@ -835,7 +818,7 @@ struct
               | _ => loop (i + 1)
         in
           loop (bottom + 1);
-          let fun lit i = if i >= !used then ()
+          let fun lit i = if i >= used () then ()
                           else ((case get i of SOME (Delim d) => set (i, SOME (Lit (Text (delimText d)))) | _ => ());
                                 lit (i + 1))
           in lit (bottom + 1) end
@@ -949,8 +932,8 @@ struct
                         let
                           val () = flush ()
                           val () = processEmphasis b
-                          val content = collect (b + 1, !used - 1)
-                          val () = clear (b + 1, !used - 1)
+                          val content = collect (b + 1, used () - 1)
+                          val () = clear (b + 1, used () - 1)
                           val node = if image then Image {source = d, title = t, alt = content}
                                      else Link {target = d, title = t, text = content}
                         in
@@ -1093,10 +1076,10 @@ struct
                    | NONE => (emit "<"; scan (i + 1)))
           | #"*" => scan (delimiter i)
           | #"_" => scan (delimiter i)
-          | #"[" => (flush (); brackets := !used :: !brackets; add (Bracket {image = false, start = i + 1, active = ref true}); scan (i + 1))
+          | #"[" => (flush (); brackets := used () :: !brackets; add (Bracket {image = false, start = i + 1, active = ref true}); scan (i + 1))
           | #"!" =>
               if at (i + 1) = #"[" then
-                (flush (); brackets := !used :: !brackets; add (Bracket {image = true, start = i + 2, active = ref true}); scan (i + 2))
+                (flush (); brackets := used () :: !brackets; add (Bracket {image = true, start = i + 2, active = ref true}); scan (i + 2))
               else (emit "!"; scan (i + 1))
           | #"]" => (flush (); scan (closeBracket i))
           | #"\n" => scan (lineBreak i)
@@ -1116,7 +1099,7 @@ struct
         | deep (Image {source, title, alt}) = Image {source = source, title = title, alt = merge (map deep alt)}
         | deep x = x
     in
-      merge (map deep (collect (0, !used - 1)))
+      merge (map deep (collect (0, used () - 1)))
     end
 
   fun cook (r : raw) : block option =

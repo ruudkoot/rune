@@ -32,8 +32,9 @@ host compiler shims.
 | --- | --- |
 | [`COMPLEX`](sig/COMPLEX.md) | Overflow-safe complex arithmetic, principal elementary functions, Lanczos complex Gamma, and Borwein complex Riemann Zeta. |
 | [`DIST`](sig/DIST.md) | Continuous probability distributions: density, log-density, CDF, survival, and high-precision quantiles. |
-| [`LIN_ALG`](sig/LIN_ALG.md) | Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR least squares, 2x2 SVD, and symmetric 3x3 eigensolver. |
+| [`LIN_ALG`](sig/LIN_ALG.md) | Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR, 2x2 SVD, general symmetric Jacobi eigensolver, PSD factor, and Thomas tridiagonal solver. |
 | [`ODE`](sig/ODE.md) | Adaptive initial-value ordinary differential equation solvers: FSAL Dormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23. |
+| [`OPTIMIZE`](sig/OPTIMIZE.md) | 1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt, and Nelder-Mead. |
 | [`SPECIAL`](sig/SPECIAL.md) | Special mathematical functions: error functions, gamma/beta families, regularized incomplete gamma and beta, Bessel J, and sinc. |
 | [`SPLINE`](sig/SPLINE.md) | Piecewise cubic, monotone Fritsch-Carlson PCHIP, and Akima splines with first and second derivatives. |
 | [`STATS`](sig/STATS.md) | R-compatible descriptive statistics, Hyndman-Fan R1..R9 quantiles, Tukey notched boxplots, histograms, 1D/2D KDE, ECDF with DKW bands, Q-Q plots, QR OLS/polynomial regression with 95% CI/PI, and Cleveland LOESS. |

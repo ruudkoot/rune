@@ -1,13 +1,14 @@
-(* Character encodings: streaming and whole-buffer byte codecs that decode
-   strictly into UTF-8 strings and encode UTF-8 strings back to bytes, with
-   byte-order mark detection and IANA charset alias lookup.
+(* Character encodings: streaming and whole-buffer byte codecs over `lib/unicode`,
+   BOM detection, and IANA charset alias lookup.
 
    Decoders are immutable values: `decodeChunk` reads a slice of bytes and
    returns the UTF-8 decoded so far together with the updated decoder holding
-   any incomplete trailing bytes or pending UTF-16 high surrogate. All
-   malformed byte sequences, overlong UTF-8 forms, lone surrogates, code points
-   above 0x10FFFF, non-ASCII bytes in `Ascii`, undefined Windows-1252 bytes
-   and truncated trailing sequences raise `EncodingError`.
+   any incomplete trailing bytes or pending UTF-16 high surrogate. In `Strict`
+   mode (the default), all malformed byte sequences, overlong UTF-8 forms, lone
+   surrogates, code points above 0x10FFFF, non-ASCII bytes in `Ascii`, undefined
+   Windows-1252 bytes and truncated trailing sequences raise `EncodingError`. In
+   `Replace` mode (`decoderWith`, `decodeBytesWith`), each ill-formed maximal
+   subpart or unpaired code unit is replaced with U+FFFD.
 
    Area: Text and terminals *)
 signature ENCODING =
@@ -29,6 +30,10 @@ sig
     | Iso8859_1
     | Iso8859_15
     | Windows1252
+    | MacRoman
+
+  (* Error handling policy for byte decoding. *)
+  datatype error_mode = Strict | Replace
 
   (* A detected Unicode Byte Order Mark. *)
   datatype bom =
@@ -70,8 +75,11 @@ sig
   (* Immutable streaming decoder state. *)
   type decoder
 
-  (* `decoder s` is a fresh streaming decoder for `s` at byte offset 0. *)
+  (* `decoder s` is a fresh strict streaming decoder for `s` at byte offset 0. *)
   val decoder : scheme -> decoder
+
+  (* `decoderWith (s, mode)` creates a streaming decoder under `s` and error policy `mode`. *)
+  val decoderWith : scheme * error_mode -> decoder
 
   (* `decodeChunk (d, slice)` decodes complete characters from `d` and `slice`,
      returning UTF-8 text and the updated decoder.
@@ -79,14 +87,14 @@ sig
      Any incomplete trailing bytes or pending UTF-16 high surrogate remain in
      the returned decoder.
 
-     Raises: `EncodingError` if `slice` contains an ill-formed sequence. *)
+     Raises: `EncodingError` if `slice` contains an ill-formed sequence under `Strict` mode. *)
   val decodeChunk : decoder * Word8VectorSlice.slice -> string * decoder
 
   (* `finishDecode d` completes decoding at end-of-stream and returns any
      remaining buffered text.
 
      Raises: `EncodingError` if `d` ends mid-character or with an unpaired
-     UTF-16 high surrogate. *)
+     UTF-16 high surrogate under `Strict` mode. *)
   val finishDecode : decoder -> string
 
   (* `decodeBytes (s, bytes)` decodes all of `bytes` under `s` into a UTF-8
@@ -96,6 +104,13 @@ sig
 
      Example: `decodeBytes (Iso8859_1, Word8Vector.fromList [0wx63, 0wx61, 0wx66, 0wxE9]) = "caf\195\169"` *)
   val decodeBytes : scheme * Word8Vector.vector -> string
+
+  (* `decodeBytesWith (s, mode, bytes)` decodes `bytes` under `s` and `mode` (emitting U+FFFD on invalid bytes when `mode = Replace`).
+
+     Raises: `EncodingError` if `mode = Strict` and `bytes` is not well-formed under `s`.
+
+     Example: `decodeBytesWith (Utf16BE, Replace, Word8Vector.fromList [0wxDC, 0wx00, 0wx00, 0wx41]) = "\239\191\189A"` *)
+  val decodeBytesWith : scheme * error_mode * Word8Vector.vector -> string
 
   (* `encodeString (s, text)` encodes the strict UTF-8 string `text` as bytes
      under `s`.

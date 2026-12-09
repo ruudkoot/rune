@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode pretty random digest logic *)
+(* libraries: test/unit unicode pretty random digest bdd logic *)
 (* Milestone M14 property-based test suite: deterministic Random.gen-seeded
    QuickCheck laws across Mixfix, Unify, TermOrder, Sat, Modal, Fol,
    Groebner, and UniversalAlgebra (docs/plans/lib/logic.md, M14). *)
@@ -519,26 +519,26 @@ struct
 
   (* ---- 5. DPLL == CDCL (+RUP) == ROBDD == GF(2)-Groebner SAT Equivalence ---- *)
 
-  fun cnfToBdd (mgr : Sat.bdd_mgr, {numVars = _, clauses} : Sat.cnf) : Sat.bdd_node =
+  fun cnfToBdd (mgr : Bdd.manager, {numVars = _, clauses} : Sat.cnf) : Bdd.node =
     let
       val n = Vector.length clauses
       fun litNode l =
-        if l > 0 then Sat.bddVar (mgr, l)
-        else Sat.bddNot (mgr, Sat.bddVar (mgr, ~l))
+        if l > 0 then Bdd.var (mgr, l)
+        else Bdd.neg (mgr, Bdd.var (mgr, ~l))
       fun clNode cl =
         let
           val m = Vector.length cl
           fun go (j, acc) =
             if j >= m then acc
-            else go (j + 1, Sat.bddApply (mgr, Sat.BddOr, acc, litNode (Vector.sub (cl, j))))
+            else go (j + 1, Bdd.disj (mgr, acc, litNode (Vector.sub (cl, j))))
         in
-          go (0, Sat.bddFalse mgr)
+          go (0, Bdd.zero mgr)
         end
       fun all (i, acc) =
         if i >= n then acc
-        else all (i + 1, Sat.bddApply (mgr, Sat.BddAnd, acc, clNode (Vector.sub (clauses, i))))
+        else all (i + 1, Bdd.conj (mgr, acc, clNode (Vector.sub (clauses, i))))
     in
-      all (0, Sat.bddTrue mgr)
+      all (0, Bdd.one mgr)
     end
 
   (* Encode CNF satisfiability into GF(2)[x1..xn] ideal:
@@ -636,12 +636,12 @@ struct
               | Sat.CdclUnsat pf => (false, Sat.verifyRupProof (cnf, pf))
               | Sat.CdclUnknown _ => (false, false)
 
-            val mgr = Sat.newBddMgr {maxNodes = 4096}
+            val mgr = Bdd.createWithLimit {maxNodes = 4096}
             val bdd = cnfToBdd (mgr, cnf)
-            val cnt = Sat.bddSatCount (mgr, bdd, nv)
+            val cnt = Bdd.satCount (mgr, List.tabulate (nv, fn i => i + 1), bdd)
             val bddSat = IntInf.> (cnt, IntInf.fromInt 0)
             val bddOk =
-              case Sat.bddAnySat (mgr, bdd) of
+              case Bdd.satOne (mgr, bdd) of
                 SOME _ => bddSat
               | NONE => not bddSat
 
@@ -719,9 +719,10 @@ struct
                   if Sat.verifyDpllProof (cnf, pf) then false
                   else raise Signature.LogicError "invalid DPLL proof"
               | Sat.DpllUnknown _ => raise Signature.LogicError "unexpected Unknown"
-            val mgr = Sat.newBddMgr {maxNodes = 4096}
+            val mgr = Bdd.createWithLimit {maxNodes = 4096}
             val (bdd, vmap) = Sat.bddFromTerm (mgr, pfEnc, propTm)
-            val bddSat = IntInf.> (Sat.bddSatCount (mgr, bdd, Int.max (1, List.length vmap)), IntInf.fromInt 0)
+            val bddVars = List.tabulate (Int.max (1, List.length vmap), fn i => i + 1)
+            val bddSat = IntInf.> (Bdd.satCount (mgr, bddVars, bdd), IntInf.fromInt 0)
             (* DIMACS round-trip preserves verdict *)
             val cnfRt = Sat.parseDimacs (Sat.toDimacs cnf)
             val rtSat =

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`XDM_SERIALIZE`](../sig/XDM_SERIALIZE.md) |
 | Status | required |
-| Members | 25 |
+| Members | 28 |
 | Tests | not listed |
 | Source | [lib/xdm/xdm\_serialize.sml](../../../../lib/xdm/xdm_serialize.sml) |
 
@@ -25,7 +25,10 @@ What each means is on [`XDM_SERIALIZE`](../sig/XDM_SERIALIZE.md); the types are 
 | datatype | [`method`](../sig/XDM_SERIALIZE.md#type-method) | `Xml` &#124; `Xhtml` &#124; `Html` &#124; `Text` &#124; `Json` &#124; `Adaptive` |
 | type | [`params`](../sig/XDM_SERIALIZE.md#type-params) | *a type of its own* |
 | exception | [`SerializationError`](../sig/XDM_SERIALIZE.md#exn-serializationerror) | `of {code : string, message : string}` |
+| val | [`applyParam`](../sig/XDM_SERIALIZE.md#val-applyparam) | `(string * string) * params -> params` |
 | val | [`default`](../sig/XDM_SERIALIZE.md#val-default) | `params` |
+| val | [`fromPairs`](../sig/XDM_SERIALIZE.md#val-frompairs) | `(string * string) list -> params` |
+| val | [`methodFromString`](../sig/XDM_SERIALIZE.md#val-methodfromstring) | `string -> method option` |
 | val | [`serializeBytes`](../sig/XDM_SERIALIZE.md#val-serializebytes) | `params -> Xdm.seq -> Word8Vector.vector` |
 | val | [`serializeString`](../sig/XDM_SERIALIZE.md#val-serializestring) | `params -> Xdm.seq -> string` |
 | val | [`serializeToStream`](../sig/XDM_SERIALIZE.md#val-serializetostream) | `params * BinIO.outstream * Xdm.seq -> unit` |

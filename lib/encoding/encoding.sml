@@ -1,5 +1,5 @@
-(* Character encodings (docs/plans/lib/xml.md, M1): streaming and whole-buffer
-   byte codecs over lib/unicode. *)
+(* Character encodings (docs/plans/lib/xml.md, M1; docs/plans/lib/lib-refactor1.md,
+   D5 / C.3): streaming and whole-buffer byte codecs over lib/unicode. *)
 
 (* Implements: ENCODING *)
 structure Encoding :> ENCODING =
@@ -16,6 +16,9 @@ struct
     | Iso8859_1
     | Iso8859_15
     | Windows1252
+    | MacRoman
+
+  datatype error_mode = Strict | Replace
 
   datatype bom =
       BomUtf8
@@ -30,14 +33,13 @@ struct
     message : string
   }
 
+  val fffd = Utf8.encode Utf8.replacement
+
   fun fail (offset, scheme, message) =
     raise EncodingError {offset = offset, scheme = scheme, message = message}
 
-  fun lowerAscii s =
-    CharVector.map (fn c => if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c) s
-
   fun fromName s =
-    case lowerAscii s of
+    case Ascii.toLower s of
       "utf-8" => SOME Utf8
     | "utf8" => SOME Utf8
     | "unicode-1-1-utf-8" => SOME Utf8
@@ -77,6 +79,12 @@ struct
     | "l9" => SOME Iso8859_15
     | "windows-1252" => SOME Windows1252
     | "cp1252" => SOME Windows1252
+    | "macintosh" => SOME MacRoman
+    | "mac" => SOME MacRoman
+    | "csmacintosh" => SOME MacRoman
+    | "x-mac-roman" => SOME MacRoman
+    | "macroman" => SOME MacRoman
+    | "mac-roman" => SOME MacRoman
     | _ => NONE
 
   fun name s =
@@ -92,6 +100,7 @@ struct
     | Iso8859_1 => "ISO-8859-1"
     | Iso8859_15 => "ISO-8859-15"
     | Windows1252 => "windows-1252"
+    | MacRoman => "macintosh"
 
   fun byteAt (sl, i) = Word8.toInt (Word8VectorSlice.sub (sl, i))
 
@@ -121,6 +130,26 @@ struct
     0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, ~1,     0x017D, ~1,
     ~1,     0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
     0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, ~1,     0x017E, 0x0178
+  ]
+
+  (* Official Apple Mac OS Roman mapping for bytes 0x80..0xFF. *)
+  val macRomanTable : int vector = Vector.fromList [
+    0x00C4, 0x00C5, 0x00C7, 0x00C9, 0x00D1, 0x00D6, 0x00DC, 0x00E1,
+    0x00E0, 0x00E2, 0x00E4, 0x00E3, 0x00E5, 0x00E7, 0x00E9, 0x00E8,
+    0x00EA, 0x00EB, 0x00ED, 0x00EC, 0x00EE, 0x00EF, 0x00F1, 0x00F3,
+    0x00F2, 0x00F4, 0x00F6, 0x00F5, 0x00FA, 0x00F9, 0x00FB, 0x00FC,
+    0x2020, 0x00B0, 0x00A2, 0x00A3, 0x00A7, 0x2022, 0x00B6, 0x00DF,
+    0x00AE, 0x00A9, 0x2122, 0x00B4, 0x00A8, 0x2260, 0x00C6, 0x00D8,
+    0x221E, 0x00B1, 0x2264, 0x2265, 0x00A5, 0x00B5, 0x2202, 0x2211,
+    0x220F, 0x03C0, 0x222B, 0x00AA, 0x00BA, 0x03A9, 0x00E6, 0x00F8,
+    0x00BF, 0x00A1, 0x00AC, 0x221A, 0x0192, 0x2248, 0x2206, 0x00AB,
+    0x00BB, 0x2026, 0x00A0, 0x00C0, 0x00C3, 0x00D5, 0x0152, 0x0153,
+    0x2013, 0x2014, 0x201C, 0x201D, 0x2018, 0x2019, 0x00F7, 0x25CA,
+    0x00FF, 0x0178, 0x2044, 0x20AC, 0x2039, 0x203A, 0xFB01, 0xFB02,
+    0x2021, 0x00B7, 0x201A, 0x201E, 0x2030, 0x00C2, 0x00CA, 0x00C1,
+    0x00CB, 0x00C8, 0x00CD, 0x00CE, 0x00CF, 0x00CC, 0x00D3, 0x00D4,
+    0xF8FF, 0x00D2, 0x00DA, 0x00DB, 0x00D9, 0x0131, 0x02C6, 0x02DC,
+    0x00AF, 0x02D8, 0x02D9, 0x02DA, 0x00B8, 0x02DD, 0x02DB, 0x02C7
   ]
 
   fun decodeIso8859_15Byte b =
@@ -166,15 +195,27 @@ struct
         scan 0
       end
 
+  fun encodeMacRomanCp cp =
+    if cp >= 0 andalso cp <= 0x7F then SOME cp
+    else
+      let
+        fun scan i =
+          if i >= 128 then NONE
+          else if Vector.sub (macRomanTable, i) = cp then SOME (0x80 + i)
+          else scan (i + 1)
+      in
+        scan 0
+      end
+
   datatype state =
       StUtf8 of int list
     | StUtf16 of {be : bool option, pending : int list, high : int option}
     | StUtf32 of {be : bool option, pending : int list}
     | StSingle
 
-  type decoder = {scheme : scheme, offset : int, state : state}
+  type decoder = {scheme : scheme, mode : error_mode, offset : int, state : state}
 
-  fun decoder s =
+  fun decoderWith (s, mode) =
     let
       val st =
         case s of
@@ -189,122 +230,137 @@ struct
         | Iso8859_1 => StSingle
         | Iso8859_15 => StSingle
         | Windows1252 => StSingle
+        | MacRoman => StSingle
     in
-      {scheme = s, offset = 0, state = st}
+      {scheme = s, mode = mode, offset = 0, state = st}
     end
 
-  fun utf8LeadLen b =
-    if b < 0x80 then 1
-    else if b >= 0xC2 andalso b <= 0xDF then 2
-    else if b >= 0xE0 andalso b <= 0xEF then 3
-    else if b >= 0xF0 andalso b <= 0xF4 then 4
-    else 0
+  fun decoder s = decoderWith (s, Strict)
 
   fun isCont b = b >= 0x80 andalso b <= 0xBF
+
+  fun validSecondByte (b0, b1) =
+    if b0 >= 0xC2 andalso b0 <= 0xDF then isCont b1
+    else if b0 = 0xE0 then b1 >= 0xA0 andalso b1 <= 0xBF
+    else if b0 = 0xED then b1 >= 0x80 andalso b1 <= 0x9F
+    else if b0 >= 0xE1 andalso b0 <= 0xEF then isCont b1
+    else if b0 = 0xF0 then b1 >= 0x90 andalso b1 <= 0xBF
+    else if b0 = 0xF4 then b1 >= 0x80 andalso b1 <= 0x8F
+    else if b0 >= 0xF1 andalso b0 <= 0xF3 then isCont b1
+    else false
 
   fun validUtf8Prefix bytes =
     case bytes of
       [] => true
-    | [b0] => utf8LeadLen b0 > 0
-    | [b0, b1] =>
-        if b0 >= 0xC2 andalso b0 <= 0xDF then isCont b1
-        else if b0 = 0xE0 then b1 >= 0xA0 andalso b1 <= 0xBF
-        else if b0 = 0xED then b1 >= 0x80 andalso b1 <= 0x9F
-        else if b0 >= 0xE1 andalso b0 <= 0xEF then isCont b1
-        else if b0 = 0xF0 then b1 >= 0x90 andalso b1 <= 0xBF
-        else if b0 = 0xF4 then b1 >= 0x80 andalso b1 <= 0x8F
-        else if b0 >= 0xF1 andalso b0 <= 0xF3 then isCont b1
-        else false
-    | [b0, b1, b2] =>
-        validUtf8Prefix [b0, b1] andalso isCont b2
-    | [b0, b1, b2, b3] =>
-        validUtf8Prefix [b0, b1, b2] andalso isCont b3
+    | [b0] => Option.isSome (Utf8.leadWidth b0)
+    | [b0, b1] => validSecondByte (b0, b1)
+    | [b0, b1, b2] => validSecondByte (b0, b1) andalso isCont b2
+    | [b0, b1, b2, b3] => validSecondByte (b0, b1) andalso isCont b2 andalso isCont b3
     | _ => false
 
   fun bytesToStr bs =
     String.implode (List.map Char.chr bs)
 
-  fun decodeUtf8Chunk (offset, pending, sl) =
+  fun decodeUtf8Chunk (mode, offset, pending, sl) =
     let
       val n = Word8VectorSlice.length sl
-      val (startIdx, initAcc, pendingOut) =
-        case pending of
-          [] => (0, [], [])
+
+      fun feedPending (i, pend, acc) =
+        case pend of
+          [] => (i, acc, [])
         | b0 :: _ =>
-            let
-              val need = utf8LeadLen b0
-              val have = List.length pending
-              val take = Int.min (need - have, n)
-              fun grab (k, acc) =
-                if k >= take then List.rev acc
-                else grab (k + 1, byteAt (sl, k) :: acc)
-              val combined = pending @ grab (0, [])
-            in
-              if not (validUtf8Prefix combined) then
-                fail (offset, Utf8, "ill-formed UTF-8 byte sequence")
-              else if List.length combined < need then
-                (n, [], combined)
-              else
-                (take, [bytesToStr combined], [])
-            end
+            if i >= n then (i, acc, pend)
+            else
+              let
+                val b = byteAt (sl, i)
+                val next = pend @ [b]
+                val need = case Utf8.leadWidth b0 of SOME k => k | NONE => 0
+              in
+                if validUtf8Prefix next then
+                  if List.length next = need then
+                    (i + 1, bytesToStr next :: acc, [])
+                  else
+                    feedPending (i + 1, next, acc)
+                else
+                  case mode of
+                    Strict => fail (offset + i, Utf8, "ill-formed UTF-8 byte sequence")
+                  | Replace => (i, fffd :: acc, [])
+              end
+
+      val (startIdx, initAcc, pendingOut) = feedPending (0, pending, [])
 
       fun sliceStr (a, b) =
         if b <= a then ""
         else Byte.unpackStringVec (Word8VectorSlice.subslice (sl, a, SOME (b - a)))
 
-      fun scan (i, runStart, acc) =
+      fun flush (runStart, i, acc) =
+        if i > runStart then sliceStr (runStart, i) :: acc else acc
+
+      fun replaceAt (runStart, i, stepLen, acc) =
+        let val acc' = fffd :: flush (runStart, i, acc)
+        in scan (i + stepLen, i + stepLen, acc') end
+
+      and scan (i, runStart, acc) =
         if i >= n then
-          let val acc = if i > runStart then sliceStr (runStart, i) :: acc else acc
-          in (String.concat (List.rev acc), []) end
+          (String.concat (List.rev (flush (runStart, i, acc))), [])
         else
           let val b0 = byteAt (sl, i)
           in
             if b0 < 0x80 then
               scan (i + 1, runStart, acc)
             else
-              let val need = utf8LeadLen b0
-              in
-                if need = 0 then
-                  fail (offset + i, Utf8, "ill-formed UTF-8 lead byte")
-                else if i + need <= n then
-                  let
-                    val bs =
-                      case need of
-                        2 => [b0, byteAt (sl, i + 1)]
-                      | 3 => [b0, byteAt (sl, i + 1), byteAt (sl, i + 2)]
-                      | _ => [b0, byteAt (sl, i + 1), byteAt (sl, i + 2), byteAt (sl, i + 3)]
-                  in
-                    if validUtf8Prefix bs then
-                      scan (i + need, runStart, acc)
-                    else
-                      fail (offset + i, Utf8, "ill-formed UTF-8 byte sequence")
-                  end
-                else
-                  let
-                    fun grab (k, bs) =
-                      if k >= n then List.rev bs
-                      else grab (k + 1, byteAt (sl, k) :: bs)
-                    val rem = grab (i, [])
-                  in
-                    if validUtf8Prefix rem then
-                      let val acc = if i > runStart then sliceStr (runStart, i) :: acc else acc
-                      in (String.concat (List.rev acc), rem) end
-                    else
-                      fail (offset + i, Utf8, "ill-formed UTF-8 byte sequence")
-                  end
-              end
+              case Utf8.leadWidth b0 of
+                NONE =>
+                  (case mode of
+                     Strict => fail (offset + i, Utf8, "ill-formed UTF-8 lead byte")
+                   | Replace => replaceAt (runStart, i, 1, acc))
+              | SOME need =>
+                  if i + 1 >= n then
+                    (String.concat (List.rev (flush (runStart, i, acc))), [b0])
+                  else
+                    let val b1 = byteAt (sl, i + 1)
+                    in
+                      if not (validSecondByte (b0, b1)) then
+                        case mode of
+                          Strict => fail (offset + i, Utf8, "ill-formed UTF-8 byte sequence")
+                        | Replace => replaceAt (runStart, i, 1, acc)
+                      else if need = 2 then
+                        scan (i + 2, runStart, acc)
+                      else if i + 2 >= n then
+                        (String.concat (List.rev (flush (runStart, i, acc))), [b0, b1])
+                      else
+                        let val b2 = byteAt (sl, i + 2)
+                        in
+                          if not (isCont b2) then
+                            case mode of
+                              Strict => fail (offset + i, Utf8, "ill-formed UTF-8 byte sequence")
+                            | Replace => replaceAt (runStart, i, 2, acc)
+                          else if need = 3 then
+                            scan (i + 3, runStart, acc)
+                          else if i + 3 >= n then
+                            (String.concat (List.rev (flush (runStart, i, acc))), [b0, b1, b2])
+                          else
+                            let val b3 = byteAt (sl, i + 3)
+                            in
+                              if not (isCont b3) then
+                                case mode of
+                                  Strict => fail (offset + i, Utf8, "ill-formed UTF-8 byte sequence")
+                                | Replace => replaceAt (runStart, i, 3, acc)
+                              else
+                                scan (i + 4, runStart, acc)
+                            end
+                        end
+                    end
           end
 
       val (text, nextPending) =
         if startIdx >= n then (String.concat (List.rev initAcc), pendingOut)
-        else
-          let val (restText, rem) = scan (startIdx, startIdx, initAcc)
-          in (restText, rem) end
+        else scan (startIdx, startIdx, initAcc)
     in
-      (text, {scheme = Utf8, offset = offset + n, state = StUtf8 nextPending})
+      (text, {scheme = Utf8, mode = mode, offset = offset + n, state = StUtf8 nextPending})
     end
 
-  fun decodeSingleChunk (scheme, offset, sl) =
+  fun decodeSingleChunk (scheme, mode, offset, sl) =
     let
       val n = Word8VectorSlice.length sl
       fun sliceStr (a, b) =
@@ -324,7 +380,10 @@ struct
               let
                 val cp =
                   case scheme of
-                    Ascii => fail (offset + i, Ascii, "non-ASCII byte in US-ASCII stream")
+                    Ascii =>
+                      (case mode of
+                         Strict => fail (offset + i, Ascii, "non-ASCII byte in US-ASCII stream")
+                       | Replace => Utf8.replacement)
                   | Iso8859_1 => b
                   | Iso8859_15 => decodeIso8859_15Byte b
                   | Windows1252 =>
@@ -332,10 +391,13 @@ struct
                         let val mapped = Vector.sub (cp1252Table, b - 0x80)
                         in
                           if mapped < 0 then
-                            fail (offset + i, Windows1252, "undefined byte in Windows-1252")
+                            case mode of
+                              Strict => fail (offset + i, Windows1252, "undefined byte in Windows-1252")
+                            | Replace => Utf8.replacement
                           else mapped
                         end
                       else b
+                  | MacRoman => Vector.sub (macRomanTable, b - 0x80)
                   | _ => b
                 val acc = if i > runStart then sliceStr (runStart, i) :: acc else acc
               in
@@ -343,33 +405,41 @@ struct
               end
           end
     in
-      (loop (0, 0, []), {scheme = scheme, offset = offset + n, state = StSingle})
+      (loop (0, 0, []), {scheme = scheme, mode = mode, offset = offset + n, state = StSingle})
     end
 
-  fun decodeUtf16Unit (scheme, errOffset, u, high, acc) =
+  fun decodeUtf16Unit (scheme, mode, errOffset, u, high, acc) =
     if u >= 0xD800 andalso u <= 0xDBFF then
       case high of
         NONE => (SOME u, acc)
-      | SOME _ => fail (errOffset, scheme, "unpaired UTF-16 high surrogate")
+      | SOME _ =>
+          (case mode of
+             Strict => fail (errOffset, scheme, "unpaired UTF-16 high surrogate")
+           | Replace => (SOME u, fffd :: acc))
     else if u >= 0xDC00 andalso u <= 0xDFFF then
       case high of
         SOME hi =>
           let val cp = 0x10000 + (hi - 0xD800) * 0x400 + (u - 0xDC00)
           in (NONE, Utf8.encode cp :: acc) end
-      | NONE => fail (errOffset, scheme, "unpaired UTF-16 low surrogate")
+      | NONE =>
+          (case mode of
+             Strict => fail (errOffset, scheme, "unpaired UTF-16 low surrogate")
+           | Replace => (NONE, fffd :: acc))
     else
       case high of
-        SOME _ => fail (errOffset, scheme, "unpaired UTF-16 high surrogate")
+        SOME _ =>
+          (case mode of
+             Strict => fail (errOffset, scheme, "unpaired UTF-16 high surrogate")
+           | Replace => (NONE, Utf8.encode u :: fffd :: acc))
       | NONE => (NONE, Utf8.encode u :: acc)
 
-  fun decodeUtf16Chunk (scheme, offset, beOpt, pending, highOpt, sl) =
+  fun decodeUtf16Chunk (scheme, mode, offset, beOpt, pending, highOpt, sl) =
     let
       val n = Word8VectorSlice.length sl
-      val total = List.length pending + n
-      fun getByte k =
-        let val plen = List.length pending
-        in if k < plen then List.nth (pending, k) else byteAt (sl, k - plen) end
       val plen = List.length pending
+      val total = plen + n
+      fun getByte k =
+        if k < plen then List.nth (pending, k) else byteAt (sl, k - plen)
 
       val (beOpt, startK) =
         case beOpt of
@@ -397,7 +467,7 @@ struct
             val b1 = getByte (k + 1)
             val u = if be then b0 * 256 + b1 else b1 * 256 + b0
             val errOff = offset + (k - plen)
-            val (high', acc') = decodeUtf16Unit (scheme, errOff, u, high, acc)
+            val (high', acc') = decodeUtf16Unit (scheme, mode, errOff, u, high, acc)
           in
             step (k + 2, be, high', acc')
           end
@@ -412,11 +482,11 @@ struct
             end
         | SOME be => step (startK, be, highOpt, [])
     in
-      (text, {scheme = scheme, offset = offset + n,
+      (text, {scheme = scheme, mode = mode, offset = offset + n,
               state = StUtf16 {be = nextBe, pending = nextPending, high = nextHigh}})
     end
 
-  fun decodeUtf32Chunk (scheme, offset, beOpt, pending, sl) =
+  fun decodeUtf32Chunk (scheme, mode, offset, beOpt, pending, sl) =
     let
       val n = Word8VectorSlice.length sl
       val plen = List.length pending
@@ -454,12 +524,16 @@ struct
             val errOff = offset + (k - plen)
           in
             if hi0 <> 0 orelse hi1 > 0x10 then
-              fail (errOff, scheme, "UTF-32 code point above 0x10FFFF")
+              case mode of
+                Strict => fail (errOff, scheme, "UTF-32 code point above 0x10FFFF")
+              | Replace => step (k + 4, be, fffd :: acc)
             else
               let val cp = hi1 * 65536 + lo2 * 256 + lo3
               in
                 if not (Utf8.isScalar cp) then
-                  fail (errOff, scheme, "UTF-32 surrogate code point")
+                  case mode of
+                    Strict => fail (errOff, scheme, "UTF-32 surrogate code point")
+                  | Replace => step (k + 4, be, fffd :: acc)
                 else
                   step (k + 4, be, Utf8.encode cp :: acc)
               end
@@ -475,38 +549,56 @@ struct
             end
         | SOME be => step (startK, be, [])
     in
-      (text, {scheme = scheme, offset = offset + n,
+      (text, {scheme = scheme, mode = mode, offset = offset + n,
               state = StUtf32 {be = nextBe, pending = nextPending}})
     end
 
-  fun decodeChunk ({scheme, offset, state}, sl) =
+  fun decodeChunk ({scheme, mode, offset, state}, sl) =
     if Word8VectorSlice.length sl = 0 then
-      ("", {scheme = scheme, offset = offset, state = state})
+      ("", {scheme = scheme, mode = mode, offset = offset, state = state})
     else
       case state of
-        StUtf8 pending => decodeUtf8Chunk (offset, pending, sl)
-      | StUtf16 {be, pending, high} => decodeUtf16Chunk (scheme, offset, be, pending, high, sl)
-      | StUtf32 {be, pending} => decodeUtf32Chunk (scheme, offset, be, pending, sl)
-      | StSingle => decodeSingleChunk (scheme, offset, sl)
+        StUtf8 pending => decodeUtf8Chunk (mode, offset, pending, sl)
+      | StUtf16 {be, pending, high} => decodeUtf16Chunk (scheme, mode, offset, be, pending, high, sl)
+      | StUtf32 {be, pending} => decodeUtf32Chunk (scheme, mode, offset, be, pending, sl)
+      | StSingle => decodeSingleChunk (scheme, mode, offset, sl)
 
-  fun finishDecode ({scheme, offset, state} : decoder) =
+  fun finishDecode ({scheme, mode, offset, state} : decoder) =
     case state of
       StUtf8 [] => ""
-    | StUtf8 _ => fail (offset, scheme, "truncated UTF-8 sequence at end of stream")
+    | StUtf8 _ =>
+        (case mode of
+           Strict => fail (offset, scheme, "truncated UTF-8 sequence at end of stream")
+         | Replace => fffd)
     | StUtf16 {pending = [], high = NONE, ...} => ""
-    | StUtf16 {pending = _ :: _, ...} => fail (offset, scheme, "truncated UTF-16 code unit at end of stream")
-    | StUtf16 {high = SOME _, ...} => fail (offset, scheme, "unpaired UTF-16 high surrogate at end of stream")
+    | StUtf16 {pending, high, ...} =>
+        (case mode of
+           Strict =>
+             (case pending of
+                _ :: _ => fail (offset, scheme, "truncated UTF-16 code unit at end of stream")
+              | [] => fail (offset, scheme, "unpaired UTF-16 high surrogate at end of stream"))
+         | Replace =>
+             (case (high, pending) of
+                (SOME _, _ :: _) => fffd ^ fffd
+              | (SOME _, []) => fffd
+              | (NONE, _ :: _) => fffd
+              | (NONE, []) => ""))
     | StUtf32 {pending = [], ...} => ""
-    | StUtf32 {pending = _ :: _, ...} => fail (offset, scheme, "truncated UTF-32 code unit at end of stream")
+    | StUtf32 {pending = _ :: _, ...} =>
+        (case mode of
+           Strict => fail (offset, scheme, "truncated UTF-32 code unit at end of stream")
+         | Replace => fffd)
     | StSingle => ""
 
-  fun decodeBytes (s, bytes) =
+  fun decodeBytesWith (s, mode, bytes) =
     let
-      val (chunk, d) = decodeChunk (decoder s, Word8VectorSlice.full bytes)
+      val (chunk, d) = decodeChunk (decoderWith (s, mode), Word8VectorSlice.full bytes)
       val tail = finishDecode d
     in
       if tail = "" then chunk else chunk ^ tail
     end
+
+  fun decodeBytes (s, bytes) = decodeBytesWith (s, Strict, bytes)
 
   fun encodeString (s, text) =
     let
@@ -589,6 +681,10 @@ struct
                             (case encodeCp1252Cp cp of
                                SOME b => w b :: acc
                              | NONE => fail (i, Windows1252, "code point cannot be encoded in Windows-1252"))
+                        | MacRoman =>
+                            (case encodeMacRomanCp cp of
+                               SOME b => w b :: acc
+                             | NONE => fail (i, MacRoman, "code point cannot be encoded in MacRoman"))
                         | Utf8 => acc
                     in
                       loop (i + len, acc')

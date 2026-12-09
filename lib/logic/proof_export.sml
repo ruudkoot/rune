@@ -7,141 +7,28 @@
 (* Implements: PROOF_EXPORT *)
 structure ProofExport :> PROOF_EXPORT =
 struct
-  (* ---- Internal Persistent AVL Map ---- *)
-
-  datatype ('k, 'v) avl =
-      Empty
-    | Node of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
-
-  fun avlHeight Empty = 0
-    | avlHeight (Node (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      Node (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  Node (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  Node (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      Empty => NONE
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      Empty => Node (1, Empty, key, value, Empty)
-    | Node (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => Node (h, l, key, value, r))
-
-  fun avlKeys (tree : ('k, 'v) avl) : 'k list =
-    let
-      fun go (Empty, acc) = acc
-        | go (Node (_, l, k, _, r), acc) = go (l, k :: go (r, acc))
-    in
-      go (tree, [])
-    end
+  structure VarSet = LogicMaps.VarSet
+  structure SortSet = LogicMaps.SortSet
+  structure HoVarMap = OrdMapFn (struct type ord_key = HoTerm.ho_var val compare = HoTerm.compareVar end)
+  structure MetaMap = OrdMapFn (struct type ord_key = HoTerm.meta_var val compare = HoTerm.compareMeta end)
+  structure BddNodeTable = HashTableFn (struct
+    type hash_key = Bdd.node
+    val hash = Bdd.hash
+    val same = Bdd.same
+  end)
 
   (* ---- Small Generic Helpers ---- *)
 
-  fun mergeSort (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun merge ([], ys) = ys
-        | merge (xs0, []) = xs0
-        | merge (x :: xs0, y :: ys0) =
-            (case cmp (x, y) of
-               GREATER => y :: merge (x :: xs0, ys0)
-             | _ => x :: merge (xs0, y :: ys0))
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort lst =
-            let
-              val (a, b) = split (lst, [], [])
-            in
-              merge (sort a, sort b)
-            end
-    in
-      sort xs
-    end
-
-  fun mergeSortedVars (xs : Term.var list, ys : Term.var list) : Term.var list =
-    case (xs, ys) of
-      ([], _) => ys
-    | (_, []) => xs
-    | (x :: xt, y :: yt) =>
-        (case Term.compareVar (x, y) of
-           LESS => x :: mergeSortedVars (xt, ys)
-         | GREATER => y :: mergeSortedVars (xs, yt)
-         | EQUAL => x :: mergeSortedVars (xt, yt))
-
   fun eqVarsOf (lhs : Term.t, rhs : Term.t) : Term.var list =
-    mergeSortedVars (Term.vars lhs, Term.vars rhs)
+    ListSort.mergeUnique Term.compareVar (Term.vars lhs, Term.vars rhs)
 
   fun intToStr (n : int) : string =
     if n < 0 then "-" ^ Int.toString (~n) else Int.toString n
 
   (* ---- Injective Rocq Identifier Sanitization ---- *)
 
-  val hexDigits : string = "0123456789abcdef"
-
   fun hexByte (n : int) : string =
-    let
-      val hi = (n div 16) mod 16
-      val lo = n mod 16
-    in
-      String.str (String.sub (hexDigits, hi)) ^ String.str (String.sub (hexDigits, lo))
-    end
-
-  fun isAsciiLetter (c : char) : bool =
-    (c >= #"a" andalso c <= #"z") orelse (c >= #"A" andalso c <= #"Z")
-
-  fun isAsciiDigit (c : char) : bool =
-    c >= #"0" andalso c <= #"9"
-
-  fun isAsciiAlnum (c : char) : bool =
-    isAsciiLetter c orelse isAsciiDigit c
+    Hex.fromBytes (String.str (Char.chr (n mod 256)))
 
   (* Strictly injective encoding into [A-Za-z0-9_]+:
      alnum -> itself; '_' -> "__"; any other byte -> "_xHH". *)
@@ -154,7 +41,7 @@ struct
           let
             val c = String.sub (s, i)
             val piece =
-              if isAsciiAlnum c then String.str c
+              if Ascii.isAlphaNum c then String.str c
               else if c = #"_" then "__"
               else "_x" ^ hexByte (Char.ord c)
           in
@@ -184,11 +71,11 @@ struct
           let
             val c = String.sub (s, i)
           in
-            (isAsciiAlnum c orelse c = #"_") andalso allRest (i + 1)
+            (Ascii.isAlphaNum c orelse c = #"_") andalso allRest (i + 1)
           end
     in
       n > 0
-      andalso (isAsciiLetter (String.sub (s, 0)) orelse String.sub (s, 0) = #"_")
+      andalso (Ascii.isAlpha (String.sub (s, 0)) orelse String.sub (s, 0) = #"_")
       andalso allRest 1
       andalso not (List.exists (fn kw => kw = s) rocqReserved)
       andalso not (String.isPrefix "rune_" s)
@@ -255,10 +142,10 @@ struct
     else
       PCong (sym, ps)
 
-  fun collectPfVars (pf : rocq_pf, acc : (Term.var, unit) avl) : (Term.var, unit) avl =
+  fun collectPfVars (pf : rocq_pf, acc : VarSet.set) : VarSet.set =
     let
-      fun addTerm (tm : Term.t, s : (Term.var, unit) avl) : (Term.var, unit) avl =
-        List.foldl (fn (v, a) => avlInsert Term.compareVar (a, v, ())) s (Term.vars tm)
+      fun addTerm (tm : Term.t, s : VarSet.set) : VarSet.set =
+        List.foldl (fn (v, a) => VarSet.add (a, v)) s (Term.vars tm)
     in
       case pf of
         PRefl t => addTerm (t, acc)
@@ -270,14 +157,13 @@ struct
 
   fun renderFoTerm
         (sig0 : Signature.t,
-         thmVarSet : (Term.var, unit) avl,
+         thmVarSet : VarSet.set,
          tm : Term.t,
          needParens : bool) : string =
     case tm of
       Term.Var v =>
-        (case avlLookup Term.compareVar (thmVarSet, v) of
-           SOME () => rocqFoVarName (sig0, v)
-         | NONE => rocqInhName (sig0, #sort v))
+        if VarSet.member (thmVarSet, v) then rocqFoVarName (sig0, v)
+        else rocqInhName (sig0, #sort v)
     | Term.App (sym, []) => rocqSymName (sig0, sym)
     | Term.App (sym, args) =>
         let
@@ -308,7 +194,7 @@ struct
                vs)
         ^ ", "
 
-  fun renderEqProp (sig0 : Signature.t, thmVarSet : (Term.var, unit) avl, lhs : Term.t, rhs : Term.t)
+  fun renderEqProp (sig0 : Signature.t, thmVarSet : VarSet.set, lhs : Term.t, rhs : Term.t)
         : string =
     renderFoTerm (sig0, thmVarSet, lhs, false)
     ^ " = "
@@ -326,7 +212,7 @@ struct
 
   fun renderRocqPf
         (sig0 : Signature.t,
-         thmVarSet : (Term.var, unit) avl,
+         thmVarSet : VarSet.set,
          pf : rocq_pf) : string =
     let
       val buf : string list ref = ref ([] : string list)
@@ -409,17 +295,15 @@ struct
     let
       val secName = rocqSectionName theoremName
       val thmVars = eqVarsOf (lhs, rhs)
-      val thmVarSet =
-        List.foldl (fn (v, s) => avlInsert Term.compareVar (s, v, ())) Empty thmVars
-      val allPfVars = avlKeys (collectPfVars (proof, Empty))
+      val thmVarSet = VarSet.fromList thmVars
+      val allPfVars = VarSet.toList (collectPfVars (proof, VarSet.empty))
       val extraSorts =
-        avlKeys
+        SortSet.toList
           (List.foldl
              (fn (v, acc) =>
-                case avlLookup Term.compareVar (thmVarSet, v) of
-                  SOME () => acc
-                | NONE => avlInsert Signature.compareSort (acc, #sort v, ()))
-             Empty
+                if VarSet.member (thmVarSet, v) then acc
+                else SortSet.add (acc, #sort v))
+             SortSet.empty
              allPfVars)
 
       val lines : string list ref = ref ([] : string list)
@@ -445,8 +329,7 @@ struct
         List.app
           (fn (hName, hVars, hL, hR) =>
              let
-               val hVarSet =
-                 List.foldl (fn (v, s) => avlInsert Term.compareVar (s, v, ())) Empty hVars
+               val hVarSet = VarSet.fromList hVars
              in
                emit
                  ("  Hypothesis " ^ hName ^ " : "
@@ -758,10 +641,10 @@ struct
 
   fun proveRewriteStep
         (sig0 : Signature.t,
-         ruleMap : (string, string * Term.var list * Term.t * Term.t) avl,
+         ruleMap : (string * Term.var list * Term.t * Term.t) StringMap.map,
          curr : Term.t,
          {ruleName, pos, subst, moduloAc, result} : Rewrite.rewrite_step) : rocq_pf =
-    case avlLookup String.compare (ruleMap, ruleName) of
+    case StringMap.find (ruleMap, ruleName) of
       NONE =>
         raise Signature.LogicError ("ProofExport: unknown rewrite rule \"" ^ ruleName ^ "\"")
     | SOME (hName, rVars, rLhs, rRhs) =>
@@ -789,7 +672,7 @@ struct
                        if f = g andalso Signature.isAc (sig0, f) then
                          let
                            fun flatCanon t =
-                             mergeSort Term.compare
+                             ListSort.sort Term.compare
                                (List.map (fn x => #1 (proveToAcCanon (sig0, x)))
                                   (flattenAcRight (f, t, [])))
                            val mSub = flatCanon subtm
@@ -824,7 +707,7 @@ struct
 
   fun proveRewriteChain
         (sig0 : Signature.t,
-         ruleMap : (string, string * Term.var list * Term.t * Term.t) avl,
+         ruleMap : (string * Term.var list * Term.t * Term.t) StringMap.map,
          pf : Rewrite.rewrite_proof) : rocq_pf =
     let
       fun loop (curr : Term.t, steps : Rewrite.rewrite_step list, accPf : rocq_pf) : rocq_pf =
@@ -842,7 +725,7 @@ struct
 
   fun indexRules (rules : Rewrite.rule list)
         : (string * Term.var list * Term.t * Term.t) list
-          * (string, string * Term.var list * Term.t * Term.t) avl =
+          * (string * Term.var list * Term.t * Term.t) StringMap.map =
     let
       fun go ([], _, revHyps, map0) = (List.rev revHyps, map0)
         | go ({name, lhs, rhs} :: rest, idx, revHyps, map0) =
@@ -851,10 +734,10 @@ struct
               val vs = eqVarsOf (lhs, rhs)
               val entry = (hName, vs, lhs, rhs)
             in
-              go (rest, idx + 1, entry :: revHyps, avlInsert String.compare (map0, name, entry))
+              go (rest, idx + 1, entry :: revHyps, StringMap.insert (map0, name, entry))
             end
     in
-      go (rules, 0, [], Empty)
+      go (rules, 0, [], StringMap.empty)
     end
 
   (* ---- 2. rewriteToRocq ---- *)
@@ -900,7 +783,7 @@ struct
               let
                 val c = String.sub (lbl, i)
               in
-                if isAsciiDigit c then
+                if Ascii.isDigit c then
                   go (i + 1, acc * 10 + (Char.ord c - Char.ord #"0"))
                 else
                   NONE
@@ -967,7 +850,7 @@ struct
               fun proveOrderedStep (from, lbl, fwd, pos, sub, to) : rocq_pf =
                 let
                   val (hName, vs, _, _) =
-                    case avlLookup String.compare (ruleMap, lbl) of
+                    case StringMap.find (ruleMap, lbl) of
                       SOME entry => entry
                     | NONE =>
                         (case parseULabel lbl of
@@ -1315,27 +1198,24 @@ struct
                 (* prevH proves `litProp l`, newH proves `litProp (~l)` *)
                 "(" ^ contraFn (l, newH) ^ " " ^ prevH ^ ")"
 
-          val initialNeeded : (string, unit) avl =
+          val initialNeeded : StringSet.set =
             case outcome of
               POConflict (_, _, contras) =>
-                List.foldl (fn ((_, h), s) => avlInsert String.compare (s, h, ())) Empty contras
+                List.foldl (fn ((_, h), s) => StringSet.add (s, h)) StringSet.empty contras
             | POTautology (_, prevH, newH) =>
-                avlInsert String.compare (avlInsert String.compare (Empty, prevH, ()), newH, ())
+                StringSet.add (StringSet.add (StringSet.empty, prevH), newH)
 
           fun pruneSteps ([], _, acc) = acc
             | pruneSteps ((st as (uName, _, _, _, contras)) :: rest, needed, acc) =
-                (case avlLookup String.compare (needed, uName) of
-                   NONE => pruneSteps (rest, needed, acc)
-                 | SOME () =>
-                     let
-                       val needed' =
-                         List.foldl
-                           (fn ((_, h), s) => avlInsert String.compare (s, h, ()))
-                           needed
-                           contras
-                     in
-                       pruneSteps (rest, needed', st :: acc)
-                     end)
+                if not (StringSet.member (needed, uName)) then
+                  pruneSteps (rest, needed, acc)
+                else
+                  let
+                    val needed' =
+                      List.foldl (fn ((_, h), s) => StringSet.add (s, h)) needed contras
+                  in
+                    pruneSteps (rest, needed', st :: acc)
+                  end
 
           val usedSteps = pruneSteps (List.rev propSteps, initialNeeded, [])
 
@@ -1480,36 +1360,33 @@ struct
               if needParens then "(" ^ s ^ ")" else s
             end
 
-      fun mergeSorted (cmp : 'a * 'a -> order) (xs : 'a list, ys : 'a list) : 'a list =
-        case (xs, ys) of
-          ([], _) => ys
-        | (_, []) => xs
-        | (x :: xt, y :: yt) =>
-            (case cmp (x, y) of
-               LESS => x :: mergeSorted cmp (xt, ys)
-             | GREATER => y :: mergeSorted cmp (xs, yt)
-             | EQUAL => x :: mergeSorted cmp (xt, yt))
+      val allFree = ListSort.mergeUnique HoTerm.compareVar (HoTerm.freeVars lhs, HoTerm.freeVars rhs)
+      val allMeta = ListSort.mergeUnique HoTerm.compareMeta (HoTerm.metaVars lhs, HoTerm.metaVars rhs)
 
-      val allFree = mergeSorted HoTerm.compareVar (HoTerm.freeVars lhs, HoTerm.freeVars rhs)
-      val allMeta = mergeSorted HoTerm.compareMeta (HoTerm.metaVars lhs, HoTerm.metaVars rhs)
-
-      fun indexVars (cmp, prefix, getName, xs) =
+      val (freeMap, freePairs) =
         let
           fun go ([], _, map0, revList) = (map0, List.rev revList)
             | go (v :: rest, idx, map0, revList) =
                 let
-                  val nm = prefix ^ Int.toString idx ^ "_" ^ encodeIdent (getName v)
+                  val nm = "vf_" ^ Int.toString idx ^ "_" ^ encodeIdent (#name v)
                 in
-                  go (rest, idx + 1, avlInsert cmp (map0, v, nm), (v, nm) :: revList)
+                  go (rest, idx + 1, HoVarMap.insert (map0, v, nm), (v, nm) :: revList)
                 end
         in
-          go (xs, 0, Empty, [])
+          go (allFree, 0, HoVarMap.empty, [])
         end
-
-      val (freeMap, freePairs) =
-        indexVars (HoTerm.compareVar, "vf_", fn v : HoTerm.ho_var => #name v, allFree)
       val (metaMap, metaPairs) =
-        indexVars (HoTerm.compareMeta, "vm_", fn m : HoTerm.meta_var => #name m, allMeta)
+        let
+          fun go ([], _, map0, revList) = (map0, List.rev revList)
+            | go (m :: rest, idx, map0, revList) =
+                let
+                  val nm = "vm_" ^ Int.toString idx ^ "_" ^ encodeIdent (#name m)
+                in
+                  go (rest, idx + 1, MetaMap.insert (map0, m, nm), (m, nm) :: revList)
+                end
+        in
+          go (allMeta, 0, MetaMap.empty, [])
+        end
 
       fun lookupBound (env : string list, k : int) : string =
         case (env, k) of
@@ -1524,11 +1401,11 @@ struct
         case tm of
           HoTerm.Bound k => lookupBound (bEnv, k)
         | HoTerm.Free v =>
-            (case avlLookup HoTerm.compareVar (freeMap, v) of
+            (case HoVarMap.find (freeMap, v) of
                SOME nm => nm
              | NONE => raise Signature.LogicError "ProofExport.hoBetaEtaToRocq: internal free var")
         | HoTerm.Meta m =>
-            (case avlLookup HoTerm.compareMeta (metaMap, m) of
+            (case MetaMap.find (metaMap, m) of
                SOME nm => nm
              | NONE => raise Signature.LogicError "ProofExport.hoBetaEtaToRocq: internal meta var")
         | HoTerm.Const cid => rocqHoConstName (hoSig, cid)
@@ -1741,8 +1618,7 @@ struct
 
   fun kripkeModelToDot ({worlds, relations, valuation, rootWorld} : Modal.kripke_model) : string =
     let
-      val valMap =
-        List.foldl (fn ((w, atoms), acc) => avlInsert Int.compare (acc, w, atoms)) Empty valuation
+      val valMap = IntMap.fromList valuation
 
       fun wNodeId (w : int) : string =
         if w < 0 then "wn" ^ Int.toString (~w) else "w" ^ Int.toString w
@@ -1759,7 +1635,7 @@ struct
           (fn w =>
              let
                val atoms =
-                 case avlLookup Int.compare (valMap, w) of
+                 case IntMap.find (valMap, w) of
                    SOME xs => xs
                  | NONE => []
                val atomsStr = "{" ^ String.concatWith ", " atoms ^ "}"
@@ -1791,19 +1667,21 @@ struct
 
   (* ---- 8. bddToDot ---- *)
 
-  fun bddToDot (mgr : Sat.bdd_mgr, varNames : (int * string) list, root : Sat.bdd_node) : string =
+  fun bddToDot (mgr : Bdd.manager, varNames : (int * string) list, root : Bdd.node) : string =
     let
-      val nameMap =
-        List.foldl (fn ((v, nm), acc) => avlInsert Int.compare (acc, v, nm)) Empty varNames
-      val fTerm = Sat.bddFalse mgr
-      val tTerm = Sat.bddTrue mgr
+      val () =
+        if not (Bdd.isValid (mgr, root)) then
+          raise Signature.LogicError "ProofExport.bddToDot: invalid ROBDD node handle"
+        else ()
+      val nameMap = IntMap.fromList varNames
+      val fTerm = Bdd.zero mgr
 
       fun varLabel (v : int) : string =
-        case avlLookup Int.compare (nameMap, v) of
+        case IntMap.find (nameMap, v) of
           SOME nm => nm
         | NONE => "x" ^ Int.toString v
 
-      val seen : (Sat.bdd_node * int) list ref = ref ([] : (Sat.bdd_node * int) list)
+      val seen : int BddNodeTable.table = BddNodeTable.create 32
       val nextId : int ref = ref 2
       val out : string list ref = ref ([] : string list)
       val emittedFalse : bool ref = ref false
@@ -1811,53 +1689,38 @@ struct
 
       fun emit s = out := s :: !out
 
-      fun lookupSeen (n : Sat.bdd_node) : int option =
-        let
-          fun go [] = NONE
-            | go ((k, id) :: rest) =
-                if Sat.bddEquiv (k, n) then SOME id else go rest
-        in
-          go (!seen)
-        end
-
-      fun visit (n : Sat.bdd_node) : int =
-        if Sat.bddEquiv (n, fTerm) then
-          (if not (!emittedFalse) then
-             (emittedFalse := true;
-              emit "  n0 [label=\"0\", shape=box, style=filled, fillcolor=\"#fde8e8\"];\n")
-           else ();
-           0)
-        else if Sat.bddEquiv (n, tTerm) then
-          (if not (!emittedTrue) then
-             (emittedTrue := true;
-              emit "  n1 [label=\"1\", shape=box, style=filled, fillcolor=\"#e8fde8\"];\n")
-           else ();
-           1)
-        else
-          case lookupSeen n of
-            SOME id => id
-          | NONE =>
-              let
-                val myId = !nextId
-                val () = nextId := myId + 1
-                val () = seen := (n, myId) :: !seen
-                val topVar =
-                  case Sat.bddAnySat (mgr, n) of
-                    SOME ((v, _) :: _) => v
-                  | _ =>
-                      raise Signature.LogicError
-                        "ProofExport.bddToDot: internal non-terminal ROBDD has no top variable"
-                val lo = Sat.bddRestrict (mgr, n, topVar, false)
-                val hi = Sat.bddRestrict (mgr, n, topVar, true)
-                val loId = visit lo
-                val hiId = visit hi
-                val idStr = "n" ^ Int.toString myId
-              in
-                emit ("  " ^ idStr ^ " [label=\"" ^ escapeDot (varLabel topVar) ^ "\", shape=circle];\n");
-                emit ("  " ^ idStr ^ " -> n" ^ Int.toString hiId ^ " [label=\"1\", style=solid];\n");
-                emit ("  " ^ idStr ^ " -> n" ^ Int.toString loId ^ " [label=\"0\", style=dashed];\n");
-                myId
-              end
+      fun visit (n : Bdd.node) : int =
+        case Bdd.inspect (mgr, n) of
+          NONE =>
+            if n = fTerm then
+              (if not (!emittedFalse) then
+                 (emittedFalse := true;
+                  emit "  n0 [label=\"0\", shape=box, style=filled, fillcolor=\"#fde8e8\"];\n")
+               else ();
+               0)
+            else
+              (if not (!emittedTrue) then
+                 (emittedTrue := true;
+                  emit "  n1 [label=\"1\", shape=box, style=filled, fillcolor=\"#e8fde8\"];\n")
+               else ();
+               1)
+        | SOME (topVar, lo, hi) =>
+            (case BddNodeTable.find (seen, n) of
+               SOME id => id
+             | NONE =>
+                 let
+                   val myId = !nextId
+                   val () = nextId := myId + 1
+                   val () = BddNodeTable.insert (seen, n, myId)
+                   val loId = visit lo
+                   val hiId = visit hi
+                   val idStr = "n" ^ Int.toString myId
+                 in
+                   emit ("  " ^ idStr ^ " [label=\"" ^ escapeDot (varLabel topVar) ^ "\", shape=circle];\n");
+                   emit ("  " ^ idStr ^ " -> n" ^ Int.toString hiId ^ " [label=\"1\", style=solid];\n");
+                   emit ("  " ^ idStr ^ " -> n" ^ Int.toString loId ^ " [label=\"0\", style=dashed];\n");
+                   myId
+                 end)
 
       val () = emit "digraph robdd {\n"
       val () = emit "  rankdir=TB;\n"

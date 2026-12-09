@@ -44,94 +44,10 @@ struct
     maxTermNodes = 200000
   }
 
-  (* ---- Internal Persistent AVL Map ---- *)
-
-  datatype ('k, 'v) avl =
-      Empty
-    | Node of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
-
-  fun avlHeight Empty = 0
-    | avlHeight (Node (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      Node (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  Node (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  Node (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      Empty => NONE
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlMem (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : bool =
-    Option.isSome (avlLookup cmp (tree, key))
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      Empty => Node (1, Empty, key, value, Empty)
-    | Node (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => Node (h, l, key, value, r))
-
-  fun avlFoldr (f : 'k * 'v * 'a -> 'a) (acc : 'a) (tree : ('k, 'v) avl) : 'a =
-    case tree of
-      Empty => acc
-    | Node (_, l, k, v, r) =>
-        let
-          val accR = avlFoldr f acc r
-          val accM = f (k, v, accR)
-        in
-          avlFoldr f accM l
-        end
-
-  fun avlKeys (tree : ('k, 'v) avl) : 'k list =
-    avlFoldr (fn (k, _, acc) => k :: acc) [] tree
-
-  fun avlToList (tree : ('k, 'v) avl) : ('k * 'v) list =
-    avlFoldr (fn (k, v, acc) => (k, v) :: acc) [] tree
-
-  fun varSetFromList (vs : Term.var list) : (Term.var, unit) avl =
-    List.foldl (fn (v, acc) => avlInsert Term.compareVar (acc, v, ())) Empty vs
+  structure SymMap = LogicMaps.SymMap
+  structure VarMap = LogicMaps.VarMap
+  structure VarSet = LogicMaps.VarSet
+  structure TermMap = LogicMaps.TermMap
 
   (* ---- Small Generic List & Comparison Helpers ---- *)
 
@@ -151,28 +67,20 @@ struct
            EQUAL => compareTermList (xs, ys)
          | ord => ord)
 
-  fun mergeSort (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun merge ([], ys) = ys
-        | merge (xs0, []) = xs0
-        | merge (x :: xs0, y :: ys0) =
-            (case cmp (x, y) of
-               GREATER => y :: merge (x :: xs0, ys0)
-             | _ => x :: merge (xs0, y :: ys0))
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort lst =
-            let
-              val (a, b) = split (lst, [], [])
-            in
-              merge (sort a, sort b)
-            end
-    in
-      sort xs
-    end
+  structure TermPairMap = OrdMapFn(struct
+    type ord_key = Term.t * Term.t
+    val compare = compareTermPair
+  end)
+
+  structure TermListSet = OrdSetFn(struct
+    type ord_key = Term.t list
+    val compare = compareTermList
+  end)
+
+  structure HoMetaSet = OrdSetFn(struct
+    type ord_key = HoTerm.meta_var
+    val compare = HoTerm.compareMeta
+  end)
 
   fun validateBudget (bdg : budget) : int =
     if #maxUnifiers bdg <= 0 then
@@ -200,37 +108,37 @@ struct
         List.foldl
           (fn ((s, t), acc) =>
              let
-               val acc1 = List.foldl (fn (v, a) => avlInsert Term.compareVar (a, v, ())) acc (Term.vars s)
+               val acc1 = List.foldl (fn (v, a) => VarSet.add (a, v)) acc (Term.vars s)
              in
-               List.foldl (fn (v, a) => avlInsert Term.compareVar (a, v, ())) acc1 (Term.vars t)
+               List.foldl (fn (v, a) => VarSet.add (a, v)) acc1 (Term.vars t)
              end)
-          Empty
+          VarSet.empty
           eqs
     in
-      avlKeys set0
+      VarSet.toList set0
     end
 
   (* ---- Section 1: Syntactic Unification (Martelli-Montanari + DAG Bomb Guard) ---- *)
 
-  fun derefTri (env : (Term.var, Term.t) avl, tm : Term.t) : Term.t =
+  fun derefTri (env : Term.t VarMap.map, tm : Term.t) : Term.t =
     case tm of
       Term.Var v =>
-        (case avlLookup Term.compareVar (env, v) of
+        (case VarMap.find (env, v) of
            NONE => tm
          | SOME rhs => derefTri (env, rhs))
     | _ => tm
 
-  fun occursTri (env : (Term.var, Term.t) avl, target : Term.var, tm : Term.t) : bool =
+  fun occursTri (env : Term.t VarMap.map, target : Term.var, tm : Term.t) : bool =
     let
-      val visited : (Term.var, unit) avl ref = ref Empty
+      val visited : VarSet.set ref = ref VarSet.empty
       fun go (node : Term.t) : bool =
         case node of
           Term.Var u =>
             if eqVar (u, target) then true
-            else if avlMem Term.compareVar (!visited, u) then false
+            else if VarSet.member (!visited, u) then false
             else
-              (visited := avlInsert Term.compareVar (!visited, u, ());
-               case avlLookup Term.compareVar (env, u) of
+              (visited := VarSet.add (!visited, u);
+               case VarMap.find (env, u) of
                  NONE => false
                | SOME rhs => go rhs)
         | Term.App (_, args) => List.exists go args
@@ -238,23 +146,23 @@ struct
       go tm
     end
 
-  fun materializeTri (ctx : string, maxNodes : int, env : (Term.var, Term.t) avl) : Term.subst =
+  fun materializeTri (ctx : string, maxNodes : int, env : Term.t VarMap.map) : Term.subst =
     let
-      val sizeMemo : (Term.var, int * int) avl ref = ref Empty
+      val sizeMemo : (int * int) VarMap.map ref = ref VarMap.empty
 
       fun measure (node : Term.t) : int * int =
         case node of
           Term.Var v =>
-            (case avlLookup Term.compareVar (!sizeMemo, v) of
+            (case VarMap.find (!sizeMemo, v) of
                SOME res => res
              | NONE =>
-                 (case avlLookup Term.compareVar (env, v) of
+                 (case VarMap.find (env, v) of
                     NONE => (1, 0)
                   | SOME rhs =>
                       let
                         val res = measure rhs
                       in
-                        sizeMemo := avlInsert Term.compareVar (!sizeMemo, v, res);
+                        sizeMemo := VarMap.insert (!sizeMemo, v, res);
                         res
                       end))
         | Term.App (_, []) => (1, 0)
@@ -288,6 +196,8 @@ struct
               foldArgs (args, 1, 0)
             end
 
+      val envList = VarMap.listItemsi env
+
       val () =
         List.app
           (fn (v, rhs) =>
@@ -301,25 +211,25 @@ struct
                  raise Signature.LogicError
                    (ctx ^ ": unifier exceeds maximum term depth")
                else
-                 sizeMemo := avlInsert Term.compareVar (!sizeMemo, v, (n, d))
+                 sizeMemo := VarMap.insert (!sizeMemo, v, (n, d))
              end)
-          (avlToList env)
+          envList
 
-      val expMemo : (Term.var, Term.t) avl ref = ref Empty
+      val expMemo : Term.t VarMap.map ref = ref VarMap.empty
 
       fun expand (node : Term.t) : Term.t =
         case node of
           Term.Var v =>
-            (case avlLookup Term.compareVar (!expMemo, v) of
+            (case VarMap.find (!expMemo, v) of
                SOME tm' => tm'
              | NONE =>
-                 (case avlLookup Term.compareVar (env, v) of
+                 (case VarMap.find (env, v) of
                     NONE => node
                   | SOME rhs =>
                       let
                         val rhs' = expand rhs
                       in
-                        expMemo := avlInsert Term.compareVar (!expMemo, v, rhs');
+                        expMemo := VarMap.insert (!expMemo, v, rhs');
                         rhs'
                       end))
         | Term.App (f, args) => Term.App (f, List.map expand args)
@@ -333,14 +243,14 @@ struct
               else build (rest, Term.extendSubst (subAcc, v, rhs'))
             end
     in
-      build (avlToList env, Term.emptySubst)
+      build (envList, Term.emptySubst)
     end
 
   fun unifyListWithFrozen
         (ctx : string,
          maxNodes : int,
          sig0 : Signature.t,
-         frozen : (Term.var, unit) avl,
+         frozen : VarSet.set,
          eqs : Term.equation list) : Term.subst option =
     let
       (* Validate all terms first and verify sort equality on every equation. *)
@@ -368,27 +278,27 @@ struct
                 case (s, t) of
                   (Term.Var v, Term.Var w) =>
                     let
-                      val vf = avlMem Term.compareVar (frozen, v)
-                      val wf = avlMem Term.compareVar (frozen, w)
+                      val vf = VarSet.member (frozen, v)
+                      val wf = VarSet.member (frozen, w)
                     in
                       if #sort v <> #sort w then NONE
                       else if not vf andalso wf then
-                        solve (rest, avlInsert Term.compareVar (env, v, t))
+                        solve (rest, VarMap.insert (env, v, t))
                       else if vf andalso not wf then
-                        solve (rest, avlInsert Term.compareVar (env, w, s))
+                        solve (rest, VarMap.insert (env, w, s))
                       else if vf andalso wf then
                         NONE
                       else
-                        solve (rest, avlInsert Term.compareVar (env, v, t))
+                        solve (rest, VarMap.insert (env, v, t))
                     end
                 | (Term.Var v, _) =>
-                    if avlMem Term.compareVar (frozen, v) then NONE
+                    if VarSet.member (frozen, v) then NONE
                     else if occursTri (env, v, t) then NONE
-                    else solve (rest, avlInsert Term.compareVar (env, v, t))
+                    else solve (rest, VarMap.insert (env, v, t))
                 | (_, Term.Var w) =>
-                    if avlMem Term.compareVar (frozen, w) then NONE
+                    if VarSet.member (frozen, w) then NONE
                     else if occursTri (env, w, s) then NONE
-                    else solve (rest, avlInsert Term.compareVar (env, w, s))
+                    else solve (rest, VarMap.insert (env, w, s))
                 | (Term.App (f, ss), Term.App (g, ts)) =>
                     if f <> g then NONE
                     else
@@ -399,16 +309,16 @@ struct
     in
       if not (checkAll (eqs, true)) then NONE
       else
-        case solve (eqs, Empty) of
+        case solve (eqs, VarMap.empty) of
           NONE => NONE
         | SOME env => SOME (materializeTri (ctx, maxNodes, env))
     end
 
   fun unifyList (sig0 : Signature.t, eqs : Term.equation list) : Term.subst option =
-    unifyListWithFrozen ("Unify.unifyList", Term.maxTermNodes, sig0, Empty, eqs)
+    unifyListWithFrozen ("Unify.unifyList", Term.maxTermNodes, sig0, VarSet.empty, eqs)
 
   fun unify (sig0 : Signature.t, s : Term.t, t : Term.t) : Term.subst option =
-    unifyListWithFrozen ("Unify.unify", Term.maxTermNodes, sig0, Empty, [(s, t)])
+    unifyListWithFrozen ("Unify.unify", Term.maxTermNodes, sig0, VarSet.empty, [(s, t)])
 
   (* ---- Section 2: Syntactic Matching & Plotkin Anti-Unification ---- *)
 
@@ -425,8 +335,8 @@ struct
         | goList _ = NONE
 
       and go (Term.Var v, t, env) =
-            (case avlLookup Term.compareVar (env, v) of
-               NONE => SOME (avlInsert Term.compareVar (env, v, t))
+            (case VarMap.find (env, v) of
+               NONE => SOME (VarMap.insert (env, v, t))
              | SOME prev => if Term.equal (prev, t) then SOME env else NONE)
         | go (Term.App (f, ps), Term.App (g, ts), env) =
             if f = g then goList (ps, ts, env) else NONE
@@ -434,11 +344,11 @@ struct
     in
       if pSort <> tSort then NONE
       else
-        case go (pattern, target, Empty) of
+        case go (pattern, target, VarMap.empty) of
           NONE => NONE
         | SOME env =>
             SOME
-              (avlFoldr
+              (VarMap.foldri
                  (fn (v, rhs, acc) =>
                     if Term.equal (rhs, Term.Var v) then acc
                     else Term.extendSubst (acc, v, rhs))
@@ -462,12 +372,12 @@ struct
           (Term.vars s @ Term.vars t)
 
       val nextIdx : int ref = ref (avoidMax + 1)
-      val memo : (Term.t * Term.t, Term.var) avl ref = ref Empty
+      val memo : Term.var TermPairMap.map ref = ref TermPairMap.empty
       val subS : Term.subst ref = ref Term.emptySubst
       val subT : Term.subst ref = ref Term.emptySubst
 
       fun freshDisagreement (curSort : Signature.sort_id, a : Term.t, b : Term.t) : Term.t =
-        case avlLookup compareTermPair (!memo, (a, b)) of
+        case TermPairMap.find (!memo, (a, b)) of
           SOME v => Term.Var v
         | NONE =>
             let
@@ -475,7 +385,7 @@ struct
               val () = nextIdx := idx + 1
               val v : Term.var = {name = "_g", index = idx, sort = curSort}
             in
-              memo := avlInsert compareTermPair (!memo, (a, b), v);
+              memo := TermPairMap.insert (!memo, (a, b), v);
               subS := Term.extendSubst (!subS, v, a);
               subT := Term.extendSubst (!subT, v, b);
               Term.Var v
@@ -538,8 +448,13 @@ struct
     | compareThTag (_, TagAc1 _) = GREATER
     | compareThTag (TagBr i, TagBr j) = Int.compare (i, j)
 
+  structure ThTagMap = OrdMapFn(struct
+    type ord_key = th_tag
+    val compare = compareThTag
+  end)
+
   type theory_info = {
-    symTag : (Signature.symbol_id, th_tag) avl,
+    symTag : th_tag SymMap.map,
     brSpecs : br_spec vector
   }
 
@@ -608,11 +523,11 @@ struct
 
       val () = collect theory
       val brVec = Vector.fromList (List.rev (!brList))
-      val tagMap : (Signature.symbol_id, th_tag) avl ref = ref Empty
+      val tagMap : th_tag SymMap.map ref = ref SymMap.empty
 
       fun claimSym (sym : Signature.symbol_id, tag : th_tag, errMsg : string) : unit =
-        case avlLookup Signature.compareSymbol (!tagMap, sym) of
-          NONE => tagMap := avlInsert Signature.compareSymbol (!tagMap, sym, tag)
+        case SymMap.find (!tagMap, sym) of
+          NONE => tagMap := SymMap.insert (!tagMap, sym, tag)
         | SOME existing =>
             if compareThTag (existing, tag) = EQUAL then ()
             else raise Signature.LogicError errMsg
@@ -637,7 +552,7 @@ struct
         if !useAc1 then
           List.app
             (fn sym =>
-               if avlMem Signature.compareSymbol (!tagMap, sym) then ()
+               if SymMap.member (!tagMap, sym) then ()
                else if Signature.isAc (sig0, sym) then
                  case Signature.identityOf (sig0, sym) of
                    SOME idSym =>
@@ -657,7 +572,7 @@ struct
         if !useAc then
           List.app
             (fn sym =>
-               if avlMem Signature.compareSymbol (!tagMap, sym) then ()
+               if SymMap.member (!tagMap, sym) then ()
                else if Signature.isAc (sig0, sym) then
                  claimSym (sym, TagAc sym, "Unify: non-disjoint AC theory symbol")
                else ())
@@ -668,7 +583,7 @@ struct
         if !useC then
           List.app
             (fn sym =>
-               if avlMem Signature.compareSymbol (!tagMap, sym) then ()
+               if SymMap.member (!tagMap, sym) then ()
                else if Signature.isCommutative (sig0, sym) then
                  claimSym (sym, TagC sym, "Unify: non-disjoint C theory symbol")
                else ())
@@ -679,7 +594,7 @@ struct
     end
 
   fun tagOfSym (tinfo : theory_info, sym : Signature.symbol_id) : th_tag =
-    case avlLookup Signature.compareSymbol (#symTag tinfo, sym) of
+    case SymMap.find (#symTag tinfo, sym) of
       SOME tag => tag
     | NONE => TagFree
 
@@ -749,7 +664,7 @@ struct
 
   fun anfCanonFromMonos (ms : anf_mono list) : anf =
     let
-      val sorted = mergeSort compareMono ms
+      val sorted = ListSort.sort compareMono ms
       fun cancelPairs ([], revAcc) = List.rev revAcc
         | cancelPairs ([m], revAcc) = List.rev (m :: revAcc)
         | cancelPairs (m1 :: m2 :: rest, revAcc) =
@@ -847,7 +762,7 @@ struct
           | TagAc acSym =>
               let
                 val flat = flattenAcTerm (acSym, rebuilt, [])
-                val sorted = mergeSort Term.compare flat
+                val sorted = ListSort.sort Term.compare flat
               in
                 rebuildAcTerm (acSym, NONE, sorted)
               end
@@ -858,7 +773,7 @@ struct
                   val idTm = Term.App (idSym, [])
                   val flat = flattenAcTerm (acSym, rebuilt, [])
                   val filtered = List.filter (fn x => not (Term.equal (x, idTm))) flat
-                  val sorted = mergeSort Term.compare filtered
+                  val sorted = ListSort.sort Term.compare filtered
                 in
                   rebuildAcTerm (acSym, SOME idSym, sorted)
                 end
@@ -955,7 +870,7 @@ struct
          truncRef : bool ref,
          sig0 : Signature.t,
          cPred : Signature.symbol_id -> bool,
-         frozen : (Term.var, unit) avl,
+         frozen : VarSet.set,
          eqs : Term.equation list) : Term.subst list =
     let
       val results : Term.subst list ref = ref []
@@ -965,7 +880,7 @@ struct
         | zipPush (a :: aRest, b :: bRest, acc) = zipPush (aRest, bRest, (a, b) :: acc)
         | zipPush _ = NONE
 
-      fun search (work : Term.equation list, env : (Term.var, Term.t) avl) : unit =
+      fun search (work : Term.equation list, env : Term.t VarMap.map) : unit =
         if !truncRef then ()
         else
           let
@@ -994,26 +909,26 @@ struct
                       case (s, t) of
                         (Term.Var v, Term.Var w) =>
                           let
-                            val vf = avlMem Term.compareVar (frozen, v)
-                            val wf = avlMem Term.compareVar (frozen, w)
+                            val vf = VarSet.member (frozen, v)
+                            val wf = VarSet.member (frozen, w)
                           in
                             if #sort v <> #sort w then ()
                             else if not vf andalso wf then
-                              search (rest, avlInsert Term.compareVar (env, v, t))
+                              search (rest, VarMap.insert (env, v, t))
                             else if vf andalso not wf then
-                              search (rest, avlInsert Term.compareVar (env, w, s))
+                              search (rest, VarMap.insert (env, w, s))
                             else if vf andalso wf then ()
                             else
-                              search (rest, avlInsert Term.compareVar (env, v, t))
+                              search (rest, VarMap.insert (env, v, t))
                           end
                       | (Term.Var v, _) =>
-                          if avlMem Term.compareVar (frozen, v) then ()
+                          if VarSet.member (frozen, v) then ()
                           else if occursTri (env, v, t) then ()
-                          else search (rest, avlInsert Term.compareVar (env, v, t))
+                          else search (rest, VarMap.insert (env, v, t))
                       | (_, Term.Var w) =>
-                          if avlMem Term.compareVar (frozen, w) then ()
+                          if VarSet.member (frozen, w) then ()
                           else if occursTri (env, w, s) then ()
-                          else search (rest, avlInsert Term.compareVar (env, w, s))
+                          else search (rest, VarMap.insert (env, w, s))
                       | (Term.App (f, ss), Term.App (g, ts)) =>
                           if f <> g then ()
                           else if cPred f then
@@ -1033,7 +948,7 @@ struct
                   end
           end
 
-      val () = search (eqs, Empty)
+      val () = search (eqs, VarMap.empty)
     in
       List.rev (!results)
     end
@@ -1066,21 +981,6 @@ struct
     frozen : bool vector
   }
 
-  (* Two-list functional BFS queue *)
-  type 'a queue = 'a list * 'a list
-
-  val qEmpty : cd_state queue = ([], [])
-
-  fun qPush (x : 'a, (front, back) : 'a queue) : 'a queue = (front, x :: back)
-
-  fun qPop ((front, back) : 'a queue) : ('a * 'a queue) option =
-    case front of
-      x :: xs => SOME (x, (xs, back))
-    | [] =>
-        (case List.rev back of
-           [] => NONE
-         | x :: xs => SOME (x, (xs, [])))
-
   fun solveDiophantine
         (bdg : budget,
          stepsRef : int ref,
@@ -1108,7 +1008,7 @@ struct
       val zeroVec = Vector.tabulate (q, fn _ => 0)
       val falseVec = Vector.tabulate (q, fn _ => false)
 
-      fun initQueue (i : int, curFrozen : bool vector, qAcc : cd_state queue) : cd_state queue =
+      fun initQueue (i : int, curFrozen : bool vector, qAcc : cd_state Queue.t) : cd_state Queue.t =
         if i >= m then qAcc
         else
           let
@@ -1121,7 +1021,7 @@ struct
               constSum = cInc,
               frozen = curFrozen
             }
-            val qNext = if 1 <= maxB then qPush (st, qAcc) else qAcc
+            val qNext = if 1 <= maxB then Queue.enqueue (qAcc, st) else qAcc
           in
             initQueue (i + 1, boolVecSet (curFrozen, i), qNext)
           end
@@ -1131,7 +1031,7 @@ struct
              k : int,
              hi : int,
              curFrozen : bool vector,
-             qAcc : cd_state queue) : cd_state queue =
+             qAcc : cd_state Queue.t) : cd_state Queue.t =
         if k >= hi orelse !truncRef then qAcc
         else if Vector.sub (curFrozen, k) then
           expandRange (node, k + 1, hi, curFrozen, qAcc)
@@ -1162,15 +1062,15 @@ struct
                       frozen = curFrozen
                     }
                   in
-                    expandRange (node, k + 1, hi, nextFrozen, qPush (child, qAcc))
+                    expandRange (node, k + 1, hi, nextFrozen, Queue.enqueue (qAcc, child))
                   end
               end
           end
 
-      fun bfs (queue : cd_state queue) : unit =
+      fun bfs (queue : cd_state Queue.t) : unit =
         if !truncRef then ()
         else
-          case qPop queue of
+          case Queue.dequeue queue of
             NONE => ()
           | SOME (node, qRest) =>
               let
@@ -1191,7 +1091,7 @@ struct
                   bfs (expandRange (node, m, q, #frozen node, qRest))
               end
 
-      val () = bfs (initQueue (0, falseVec, qEmpty))
+      val () = bfs (initQueue (0, falseVec, Queue.empty))
     in
       List.rev (!basis)
     end
@@ -1200,7 +1100,7 @@ struct
 
   fun groupMultiset (ts : Term.t list) : (Term.t * int) list =
     let
-      val sorted = mergeSort Term.compare ts
+      val sorted = ListSort.sort Term.compare ts
       fun go ([], revAcc) = List.rev revAcc
         | go (x :: rest, []) = go (rest, [(x, 1)])
         | go (x :: rest, (cur, cnt) :: accRest) =
@@ -1237,21 +1137,21 @@ struct
       val flat =
         List.foldr (fn ((tm, c), acc) => repeatAtom (tm, c, acc)) [] groups
     in
-      rebuildAcTerm (acSym, idOpt, mergeSort Term.compare flat)
+      rebuildAcTerm (acSym, idOpt, ListSort.sort Term.compare flat)
     end
 
-  fun isConstAtom (frozen : (Term.var, unit) avl, tm : Term.t) : bool =
+  fun isConstAtom (frozen : VarSet.set, tm : Term.t) : bool =
     case tm of
-      Term.Var v => avlMem Term.compareVar (frozen, v)
+      Term.Var v => VarSet.member (frozen, v)
     | Term.App _ => true
 
   fun simplifyFreshSingletons
-        (freshSet : (Term.var, unit) avl,
+        (freshSet : VarSet.set,
          bindings : (Term.var * Term.t) list) : Term.subst =
     let
       fun findSingleton [] = NONE
         | findSingleton ((origV, Term.Var z) :: rest) =
-            if avlMem Term.compareVar (freshSet, z) then SOME (z, origV)
+            if VarSet.member (freshSet, z) then SOME (z, origV)
             else findSingleton rest
         | findSingleton (_ :: rest) = findSingleton rest
 
@@ -1286,7 +1186,7 @@ struct
          sig0 : Signature.t,
          acSym : Signature.symbol_id,
          idOpt : Signature.symbol_id option,
-         frozen : (Term.var, unit) avl,
+         frozen : VarSet.set,
          lhs : Term.t,
          rhs : Term.t) : Term.subst list =
     let
@@ -1345,7 +1245,7 @@ struct
                    [sub]
                  end)
       | ([(Term.Var v, 1)], _) =>
-          if not (avlMem Term.compareVar (frozen, v)) then
+          if not (VarSet.member (frozen, v)) then
             [Term.singletonSubst (v, buildAcFromGroups (acSym, idOpt, rhsG))]
           else if List.all (fn (a, _) => isConstAtom (frozen, a)) rhsG then
             []
@@ -1358,7 +1258,7 @@ struct
                 (bdg, stepsRef, truncRef, nextIdxRef, acSym, acSort, idOpt, frozen, lhsG, rhsG, allGroups)
             end
       | (_, [(Term.Var v, 1)]) =>
-          if not (avlMem Term.compareVar (frozen, v)) then
+          if not (VarSet.member (frozen, v)) then
             [Term.singletonSubst (v, buildAcFromGroups (acSym, idOpt, lhsG))]
           else if List.all (fn (a, _) => isConstAtom (frozen, a)) lhsG then
             []
@@ -1388,7 +1288,7 @@ struct
          acSym : Signature.symbol_id,
          acSort : Signature.sort_id,
          idOpt : Signature.symbol_id option,
-         frozen : (Term.var, unit) avl,
+         frozen : VarSet.set,
          lhsG : (Term.t * int) list,
          rhsG : (Term.t * int) list,
          allGroups : (Term.t * int) list) : Term.subst list =
@@ -1428,7 +1328,7 @@ struct
 
       fun buildSubstFromSet (chosen : int vector list) : Term.subst =
         let
-          val freshSet : (Term.var, unit) avl ref = ref Empty
+          val freshSet : VarSet.set ref = ref VarSet.empty
           val vecAtoms : (int vector * Term.t) list =
             List.map
               (fn v =>
@@ -1440,7 +1340,7 @@ struct
                        val () = nextIdxRef := idx + 1
                        val z : Term.var = {name = "_z", index = idx, sort = acSort}
                      in
-                       freshSet := avlInsert Term.compareVar (!freshSet, z, ());
+                       freshSet := VarSet.add (!freshSet, z);
                        (v, Term.Var z)
                      end)
               chosen
@@ -1456,7 +1356,7 @@ struct
                            (fn ((v, atm), acc) => repeatAtom (atm, Vector.sub (v, col), acc))
                            []
                            vecAtoms
-                       val rhs = rebuildAcTerm (acSym, idOpt, mergeSort Term.compare summands)
+                       val rhs = rebuildAcTerm (acSym, idOpt, ListSort.sort Term.compare summands)
                      in
                        SOME (origV, rhs)
                      end
@@ -1610,7 +1510,7 @@ struct
          sig0 : Signature.t,
          acSym : Signature.symbol_id,
          idOpt : Signature.symbol_id option,
-         frozen : (Term.var, unit) avl,
+         frozen : VarSet.set,
          eqs : Term.equation list) : Term.subst list =
     let
       fun eqWeight (l : Term.t, r : Term.t) : int =
@@ -1697,12 +1597,12 @@ struct
       go (p, [], [])
     end
 
-  fun applyAnfSubst (sub : (Term.var, anf) avl, p : anf) : anf =
+  fun applyAnfSubst (sub : anf VarMap.map, p : anf) : anf =
     let
       fun evalAtom (atm : Term.t) : anf =
         case atm of
           Term.Var v =>
-            (case avlLookup Term.compareVar (sub, v) of
+            (case VarMap.find (sub, v) of
                SOME rhs => rhs
              | NONE => [[atm]])
         | Term.App _ => [[atm]]
@@ -1731,9 +1631,9 @@ struct
   (* Successive Variable Elimination with optional per-variable forbidden constant lists *)
   fun solveAnfSveWithForbids
         (orderedVars : (Term.var * Term.t list) list,
-         p : anf) : (Term.var, anf) avl option =
+         p : anf) : anf VarMap.map option =
     case orderedVars of
-      [] => if List.null p then SOME Empty else NONE
+      [] => if List.null p then SOME VarMap.empty else NONE
     | (x, forbids) :: rest =>
         let
           val pClean = anfForbidAtoms (forbids, p)
@@ -1759,15 +1659,15 @@ struct
                        andalso List.length rhs = 1 then
                       SOME theta
                     else
-                      SOME (avlInsert Term.compareVar (theta, x, rhs))
+                      SOME (VarMap.insert (theta, x, rhs))
                   end
             end
         end
 
   fun solveBrSystem
         (br : br_spec,
-         frozen : (Term.var, unit) avl,
-         forbidsByVar : (Term.var, Term.t list) avl,
+         frozen : VarSet.set,
+         forbidsByVar : Term.t list VarMap.map,
          eqs : Term.equation list) : Term.subst option =
     let
       (* Combine all equations s_i = t_i into single polynomial OR_i (s_i (+) t_i) = 0 *)
@@ -1784,7 +1684,7 @@ struct
 
       val solveVars =
         List.filter
-          (fn v => not (avlMem Term.compareVar (frozen, v)))
+          (fn v => not (VarSet.member (frozen, v)))
           (varsOfEqs eqs)
 
       (* Order variables by increasing active forbidden constants so constrained vars are eliminated last *)
@@ -1793,7 +1693,7 @@ struct
           (fn v =>
              let
                val rawFs =
-                 case avlLookup Term.compareVar (forbidsByVar, v) of
+                 case VarMap.find (forbidsByVar, v) of
                    SOME lst => lst
                  | NONE => []
                val activeFs = List.filter (fn atm => anfHasAtom (atm, combined)) rawFs
@@ -1802,7 +1702,7 @@ struct
              end)
           solveVars
       val ordered =
-        mergeSort
+        ListSort.sort
           (fn ((v1, f1), (v2, f2)) =>
              case Int.compare (List.length f1, List.length f2) of
                EQUAL => Term.compareVar (v1, v2)
@@ -1813,7 +1713,7 @@ struct
         NONE => NONE
       | SOME anfSub =>
           SOME
-            (avlFoldr
+            (VarMap.foldri
                (fn (v, rhsAnf, acc) =>
                   let
                     val rhsTm = anfToTerm (br, rhsAnf)
@@ -1830,16 +1730,16 @@ struct
   fun alphaCanonicalKey (tinfo : theory_info, origVars : Term.var list, sub : Term.subst)
         : Term.t list =
     let
-      val origSet = varSetFromList origVars
-      val renameMap : (Term.var, Term.var) avl ref = ref Empty
+      val origSet = VarSet.fromList origVars
+      val renameMap : Term.var VarMap.map ref = ref VarMap.empty
       val nextIdx : int ref = ref 0
 
       fun canonTerm (tm : Term.t) : Term.t =
         case tm of
           Term.Var v =>
-            if avlMem Term.compareVar (origSet, v) then tm
+            if VarSet.member (origSet, v) then tm
             else
-              (case avlLookup Term.compareVar (!renameMap, v) of
+              (case VarMap.find (!renameMap, v) of
                  SOME w => Term.Var w
                | NONE =>
                    let
@@ -1847,7 +1747,7 @@ struct
                      val () = nextIdx := i + 1
                      val w : Term.var = {name = "_u", index = i, sort = #sort v}
                    in
-                     renameMap := avlInsert Term.compareVar (!renameMap, v, w);
+                     renameMap := VarMap.insert (!renameMap, v, w);
                      Term.Var w
                    end)
         | Term.App (f, args) => Term.App (f, List.map canonTerm args)
@@ -1873,11 +1773,11 @@ struct
             let
               val key = alphaCanonicalKey (tinfo, origVars, s)
             in
-              if avlMem compareTermList (seen, key) then go (rest, seen, revAcc)
-              else go (rest, avlInsert compareTermList (seen, key, ()), s :: revAcc)
+              if TermListSet.member (seen, key) then go (rest, seen, revAcc)
+              else go (rest, TermListSet.add (seen, key), s :: revAcc)
             end
     in
-      go (subs, Empty, [])
+      go (subs, TermListSet.empty, [])
     end
 
   (* ---- Section 9: Baader-Schulz (1996) Combination & E-Unification Driver ---- *)
@@ -1952,7 +1852,7 @@ struct
   (* Deterministic free-head decomposition & var-var elimination before Baader-Schulz *)
   fun preSimplify
         (tinfo : theory_info,
-         frozen : (Term.var, unit) avl,
+         frozen : VarSet.set,
          eqs : Term.equation list)
         : (Term.equation list * Term.subst) option =
     let
@@ -1970,8 +1870,8 @@ struct
               case (s, t) of
                 (Term.Var v, Term.Var w) =>
                   let
-                    val vf = avlMem Term.compareVar (frozen, v)
-                    val wf = avlMem Term.compareVar (frozen, w)
+                    val vf = VarSet.member (frozen, v)
+                    val wf = VarSet.member (frozen, w)
                   in
                     if #sort v <> #sort w then NONE
                     else if vf andalso wf then NONE
@@ -2017,8 +1917,8 @@ struct
             let
               fun addBindings ([], e) = SOME e
                 | addBindings ((v, rhs) :: bs, e) =
-                    (case avlLookup Term.compareVar (e, v) of
-                       NONE => addBindings (bs, avlInsert Term.compareVar (e, v, rhs))
+                    (case VarMap.find (e, v) of
+                       NONE => addBindings (bs, VarMap.insert (e, v, rhs))
                      | SOME prev =>
                          if Term.equal (prev, rhs) then addBindings (bs, e)
                          else NONE)
@@ -2028,124 +1928,100 @@ struct
               | SOME env' => collect (rest, env')
             end
     in
-      case collect (sols, Empty) of
+      case collect (sols, VarMap.empty) of
         NONE => NONE
       | SOME env =>
           let
             (* Detect cycles in env (excluding self-loops from reproductive BR MGU x |-> ... x ...
-               Wait: reproductive BR MGU x |-> q0 (+) (1 (+) q1)*x can mention x on its own RHS!
                A true cross-theory cycle involves >= 1 OTHER variable, or a non-reproductive self loop
-               in a non-BR theory. We treat self-loops from BR carefully below: only non-self edges
-               or cycles of length >= 2 fail here, while non-BR theories already ran occurs checks!) *)
-            val state : (Term.var, int) avl ref = ref Empty (* 1 = visiting, 2 = done *)
-            val topoRev : Term.var list ref = ref []
-
-            fun dfs (v : Term.var) : bool =
-              case avlLookup Term.compareVar (!state, v) of
-                SOME 2 => true
-              | SOME 1 => false
-              | _ =>
-                  (state := avlInsert Term.compareVar (!state, v, 1);
-                   let
-                     val ok =
-                       case avlLookup Term.compareVar (env, v) of
-                         NONE => true
-                       | SOME rhs =>
-                           List.all
-                             (fn u =>
-                                if eqVar (u, v) then true
-                                else dfs u)
-                             (Term.vars rhs)
-                   in
-                     if not ok then false
-                     else
-                       (state := avlInsert Term.compareVar (!state, v, 2);
-                        topoRev := v :: (!topoRev);
-                        true)
-                   end)
-
-            val allDom = avlKeys env
-            val acyclic = List.all dfs allDom
+               in a non-BR theory. Only non-self edges are added to the dependency graph, while
+               non-BR theories already ran occurs checks!) *)
+            val allDom = VarMap.listKeys env
+            fun depsOf (v : Term.var) : Term.var list =
+              case VarMap.find (env, v) of
+                NONE => []
+              | SOME rhs => List.filter (fn u => not (eqVar (u, v))) (Term.vars rhs)
           in
-            if not acyclic then NONE
-            else
-              let
-                (* Compose in topological order (dependencies first, dependents after) *)
-                val order = List.rev (!topoRev)
-                fun composeAll ([], subAcc) = SOME subAcc
-                  | composeAll (v :: rest, subAcc) =
-                      (case avlLookup Term.compareVar (env, v) of
-                         NONE => composeAll (rest, subAcc)
-                       | SOME rhs =>
-                           let
-                             val rhs' = Term.applySubst (subAcc, rhs)
-                             val () =
-                               if Term.size rhs' > maxNodes then
-                                 raise Signature.LogicError
-                                   "Unify.unifyModulo: combined unifier exceeds maxTermNodes"
-                               else ()
-                             val nextSub =
-                               if Term.equal (rhs', Term.Var v) then subAcc
-                               else Term.extendSubst (subAcc, v, rhs')
-                           in
-                             composeAll (rest, nextSub)
-                           end)
-              in
-                composeAll (order, Term.emptySubst)
-              end
+            case Graph.topoSort Term.compareVar (allDom, depsOf) of
+              Graph.TopoCycle _ => NONE
+            | Graph.TopoOrder dependentsFirst =>
+                let
+                  (* Compose in topological order (dependencies first, dependents after) *)
+                  val order = List.rev dependentsFirst
+                  fun composeAll ([], subAcc) = SOME subAcc
+                    | composeAll (v :: rest, subAcc) =
+                        (case VarMap.find (env, v) of
+                           NONE => composeAll (rest, subAcc)
+                         | SOME rhs =>
+                             let
+                               val rhs' = Term.applySubst (subAcc, rhs)
+                               val () =
+                                 if Term.size rhs' > maxNodes then
+                                   raise Signature.LogicError
+                                     "Unify.unifyModulo: combined unifier exceeds maxTermNodes"
+                                 else ()
+                               val nextSub =
+                                 if Term.equal (rhs', Term.Var v) then subAcc
+                                 else Term.extendSubst (subAcc, v, rhs')
+                             in
+                               composeAll (rest, nextSub)
+                             end)
+                in
+                  composeAll (order, Term.emptySubst)
+                end
           end
     end
 
   (* Compute transitive dependency map from other theories for BR linear constant restriction *)
-  fun computeOtherDeps (sols : Term.subst list) : (Term.var, Term.t list) avl =
+  fun computeOtherDeps (sols : Term.subst list) : Term.t list VarMap.map =
     let
-      val direct : (Term.var, Term.var list) avl =
+      val direct : Term.var list VarMap.map =
         List.foldl
           (fn (sub, acc) =>
              List.foldl
-               (fn ((v, rhs), a) => avlInsert Term.compareVar (a, v, Term.vars rhs))
+               (fn ((v, rhs), a) => VarMap.insert (a, v, Term.vars rhs))
                acc
                (Term.substToList sub))
-          Empty
+          VarMap.empty
           sols
 
       (* For each bound variable c in other theories, find all variables v it transitively depends on *)
       fun reachableFrom (root : Term.var) : Term.var list =
         let
-          val seen : (Term.var, unit) avl ref = ref Empty
+          val seen : VarSet.set ref = ref VarSet.empty
           fun go (u : Term.var) : unit =
-            case avlLookup Term.compareVar (direct, u) of
+            case VarMap.find (direct, u) of
               NONE => ()
             | SOME deps =>
                 List.app
                   (fn w =>
-                     if avlMem Term.compareVar (!seen, w) then ()
-                     else (seen := avlInsert Term.compareVar (!seen, w, ()); go w))
+                     if VarSet.member (!seen, w) then ()
+                     else (seen := VarSet.add (!seen, w); go w))
                   deps
           val () = go root
         in
-          avlKeys (!seen)
+          VarSet.toList (!seen)
         end
 
       (* Invert: if c depends on v, then c is forbidden in v's BR solution *)
-      fun addForbid (v : Term.var, c : Term.var, acc : (Term.var, Term.t list) avl)
-            : (Term.var, Term.t list) avl =
+      fun addForbid (v : Term.var, c : Term.var, acc : Term.t list VarMap.map)
+            : Term.t list VarMap.map =
         let
           val prev =
-            case avlLookup Term.compareVar (acc, v) of
+            case VarMap.find (acc, v) of
               SOME lst => lst
             | NONE => []
           val cTm = Term.Var c
         in
           if List.exists (fn x => Term.equal (x, cTm)) prev then acc
-          else avlInsert Term.compareVar (acc, v, cTm :: prev)
+          else VarMap.insert (acc, v, cTm :: prev)
         end
     in
       List.foldl
         (fn (c, acc) =>
            List.foldl (fn (v, a) => addForbid (v, c, a)) acc (reachableFrom c))
-        Empty
-        (avlKeys direct)
+        VarMap.empty
+        (VarMap.listKeys direct)
     end
 
   fun baaderSchulzSolve
@@ -2156,21 +2032,21 @@ struct
          nextIdxRef : int ref,
          sig0 : Signature.t,
          tinfo : theory_info,
-         frozen : (Term.var, unit) avl,
+         frozen : VarSet.set,
          eqs : Term.equation list) : Term.subst list =
     let
       (* Phase 1: Variable Abstraction (Purification) *)
-      val buckets : (th_tag, Term.equation list) avl ref = ref Empty
-      val alienMemo : (Term.t, Term.var) avl ref = ref Empty
+      val buckets : Term.equation list ThTagMap.map ref = ref ThTagMap.empty
+      val alienMemo : Term.var TermMap.map ref = ref TermMap.empty
 
       fun addBucketEq (tag : th_tag, eq : Term.equation) : unit =
         let
           val prev =
-            case avlLookup compareThTag (!buckets, tag) of
+            case ThTagMap.find (!buckets, tag) of
               SOME es => es
             | NONE => []
         in
-          buckets := avlInsert compareThTag (!buckets, tag, eq :: prev)
+          buckets := ThTagMap.insert (!buckets, tag, eq :: prev)
         end
 
       fun freshAbsVar (sort : Signature.sort_id) : Term.var =
@@ -2191,13 +2067,13 @@ struct
               if compareThTag (fTag, parentTag) = EQUAL then
                 Term.App (f, List.map (fn a => purifyUnder (parentTag, a)) args)
               else
-                case avlLookup Term.compare (!alienMemo, tm) of
+                case TermMap.find (!alienMemo, tm) of
                   SOME w => Term.Var w
                 | NONE =>
                     let
                       val wSort = #resultSort (Signature.symbolInfo (sig0, f))
                       val w = freshAbsVar wSort
-                      val () = alienMemo := avlInsert Term.compare (!alienMemo, tm, w)
+                      val () = alienMemo := TermMap.insert (!alienMemo, tm, w)
                       val pureChild =
                         Term.App (f, List.map (fn a => purifyUnder (fTag, a)) args)
                       val () = addBucketEq (fTag, (Term.Var w, pureChild))
@@ -2240,53 +2116,52 @@ struct
 
       val () = List.app purifyEq eqs
       val bucketList : (th_tag * Term.equation list) list =
-        List.map (fn (tag, es) => (tag, List.rev es)) (avlToList (!buckets))
+        List.map (fn (tag, es) => (tag, List.rev es)) (ThTagMap.listItemsi (!buckets))
 
       (* Find all variables occurring in >= 2 buckets *)
-      val varBuckets : (Term.var, th_tag list) avl =
+      val varBuckets : th_tag list VarMap.map =
         List.foldl
           (fn ((tag, es), acc) =>
              List.foldl
                (fn (v, a) =>
                   let
                     val prev =
-                      case avlLookup Term.compareVar (a, v) of
+                      case VarMap.find (a, v) of
                         SOME ts => ts
                       | NONE => []
                   in
-                    avlInsert Term.compareVar (a, v, tag :: prev)
+                    VarMap.insert (a, v, tag :: prev)
                   end)
                acc
                (varsOfEqs es))
-          Empty
+          VarMap.empty
           bucketList
 
       val sharedVars : Term.var list =
         List.mapPartial
           (fn (v, ts) => if List.length ts >= 2 then SOME v else NONE)
-          (avlToList varBuckets)
+          (VarMap.listItemsi varBuckets)
 
       (* Precompute free-head signature for each variable to prune impossible merges *)
-      val freeHeadMap : (Term.var, Signature.symbol_id) avl =
-        case avlLookup compareThTag (!buckets, TagFree) of
-          NONE => Empty
+      val freeHeadMap : Signature.symbol_id VarMap.map =
+        case ThTagMap.find (!buckets, TagFree) of
+          NONE => VarMap.empty
         | SOME freeEqs =>
             List.foldl
               (fn ((l, r), acc) =>
                  case (l, r) of
-                   (Term.Var v, Term.App (f, _)) => avlInsert Term.compareVar (acc, v, f)
-                 | (Term.App (f, _), Term.Var v) => avlInsert Term.compareVar (acc, v, f)
+                   (Term.Var v, Term.App (f, _)) => VarMap.insert (acc, v, f)
+                 | (Term.App (f, _), Term.Var v) => VarMap.insert (acc, v, f)
                  | _ => acc)
-              Empty
+              VarMap.empty
               freeEqs
 
       fun canMergeVars (u : Term.var, v : Term.var) : bool =
         if #sort u <> #sort v then false
-        else if avlMem Term.compareVar (frozen, u) andalso avlMem Term.compareVar (frozen, v) then
+        else if VarSet.member (frozen, u) andalso VarSet.member (frozen, v) then
           false
         else
-          case (avlLookup Term.compareVar (freeHeadMap, u),
-                avlLookup Term.compareVar (freeHeadMap, v)) of
+          case (VarMap.find (freeHeadMap, u), VarMap.find (freeHeadMap, v)) of
             (SOME f, SOME g) => f = g
           | _ => true
 
@@ -2297,8 +2172,8 @@ struct
       fun solveBucket
             (tag : th_tag,
              es : Term.equation list,
-             localFrozen : (Term.var, unit) avl,
-             brForbids : (Term.var, Term.t list) avl) : Term.subst list =
+             localFrozen : VarSet.set,
+             brForbids : Term.t list VarMap.map) : Term.subst list =
         case tag of
           TagFree =>
             (case unifyListWithFrozen ("Unify.unifyModulo", maxNodes, sig0, localFrozen, es) of
@@ -2325,27 +2200,27 @@ struct
       fun solveWithLabels
             (repSub : Term.subst,
              partBuckets : (th_tag * Term.equation list) list,
-             ownerMap : (Term.var, th_tag) avl) : unit =
+             ownerMap : th_tag VarMap.map) : unit =
         if !truncRef then ()
         else
           let
-            fun frozenForTag (tag : th_tag, es : Term.equation list) : (Term.var, unit) avl =
+            fun frozenForTag (tag : th_tag, es : Term.equation list) : VarSet.set =
               List.foldl
                 (fn (v, acc) =>
-                   if avlMem Term.compareVar (frozen, v) then
-                     avlInsert Term.compareVar (acc, v, ())
+                   if VarSet.member (frozen, v) then
+                     VarSet.add (acc, v)
                    else
-                     case avlLookup Term.compareVar (ownerMap, v) of
+                     case VarMap.find (ownerMap, v) of
                        NONE => acc
                      | SOME ownerTag =>
                          if compareThTag (ownerTag, tag) = EQUAL then acc
-                         else avlInsert Term.compareVar (acc, v, ()))
+                         else VarSet.add (acc, v))
                 frozen
                 (varsOfEqs es)
 
             (* Solve non-BR buckets first (starting with TagFree for fastest pruning), then BR *)
             val freeFirst =
-              mergeSort
+              ListSort.sort
                 (fn ((t1, _), (t2, _)) =>
                    case (t1, t2) of
                      (TagFree, TagFree) => EQUAL
@@ -2373,7 +2248,7 @@ struct
                    | _ =>
                        (* First try unconstrained BR solving; on cycle, retry with linear constant restriction *)
                        let
-                         fun tryBr (forbids : (Term.var, Term.t list) avl, revBrSols : Term.subst list,
+                         fun tryBr (forbids : Term.t list VarMap.map, revBrSols : Term.subst list,
                                     rem : (th_tag * Term.equation list) list) : Term.subst list option =
                            case rem of
                              [] => SOME (List.rev revBrSols)
@@ -2382,7 +2257,7 @@ struct
                                   [] => NONE
                                 | s :: _ => tryBr (forbids, s :: revBrSols, more))
                        in
-                         case tryBr (Empty, [], brBuckets) of
+                         case tryBr (VarMap.empty, [], brBuckets) of
                            NONE => ()
                          | SOME brSols =>
                              (case mergeAcyclicSolutions (maxNodes, accSols @ brSols) of
@@ -2409,7 +2284,7 @@ struct
                        end)
               | combineNonBr ((tag, es) :: rest, accSols) =
                   let
-                    val sols = solveBucket (tag, es, frozenForTag (tag, es), Empty)
+                    val sols = solveBucket (tag, es, frozenForTag (tag, es), VarMap.empty)
                   in
                     List.app
                       (fn s =>
@@ -2453,22 +2328,22 @@ struct
                 else
                   let
                     (* Determine which buckets each variable appears in after applying repSub *)
-                    val pVarBuckets : (Term.var, th_tag list) avl =
+                    val pVarBuckets : th_tag list VarMap.map =
                       List.foldl
                         (fn ((tag, es), acc) =>
                            List.foldl
                              (fn (v, a) =>
                                 let
                                   val prev =
-                                    case avlLookup Term.compareVar (a, v) of
+                                    case VarMap.find (a, v) of
                                       SOME ts => ts
                                     | NONE => []
                                 in
-                                  avlInsert Term.compareVar (a, v, tag :: prev)
+                                  VarMap.insert (a, v, tag :: prev)
                                 end)
                              acc
                              (varsOfEqs es))
-                        Empty
+                        VarMap.empty
                         partBuckets
 
                     (* Forced ownership: if v = App(...) in a non-collapsing theory, v MUST be owned by it *)
@@ -2481,10 +2356,10 @@ struct
                                 | checkEqs ((l, r) :: more, fm) =
                                     let
                                       fun claim (v : Term.var, fm0) =
-                                        if avlMem Term.compareVar (frozen, v) then NONE
+                                        if VarSet.member (frozen, v) then NONE
                                         else
-                                          case avlLookup Term.compareVar (fm0, v) of
-                                            NONE => SOME (avlInsert Term.compareVar (fm0, v, tag))
+                                          case VarMap.find (fm0, v) of
+                                            NONE => SOME (VarMap.insert (fm0, v, tag))
                                           | SOME prev =>
                                               if compareThTag (prev, tag) = EQUAL then SOME fm0
                                               else NONE
@@ -2506,7 +2381,7 @@ struct
                               | SOME fm1 => findForced (rest, fm1)
                             end
                   in
-                    case findForced (partBuckets, Empty) of
+                    case findForced (partBuckets, VarMap.empty) of
                       NONE => ()
                     | SOME forcedMap =>
                         let
@@ -2514,10 +2389,10 @@ struct
                             List.mapPartial
                               (fn (v, ts) =>
                                  if List.length ts < 2 then NONE
-                                 else if avlMem Term.compareVar (frozen, v) then NONE
-                                 else if avlMem Term.compareVar (forcedMap, v) then NONE
+                                 else if VarSet.member (frozen, v) then NONE
+                                 else if VarMap.member (forcedMap, v) then NONE
                                  else SOME (v, ts))
-                              (avlToList pVarBuckets)
+                              (VarMap.listItemsi pVarBuckets)
 
                           fun enumLabels ([], ownerMap) =
                                 solveWithLabels (repSub, partBuckets, ownerMap)
@@ -2527,7 +2402,7 @@ struct
                                      if !truncRef then ()
                                      else
                                        enumLabels
-                                         (rest, avlInsert Term.compareVar (ownerMap, v, tag)))
+                                         (rest, VarMap.insert (ownerMap, v, tag)))
                                   tags
                         in
                           enumLabels (unforcedShared, forcedMap)
@@ -2552,7 +2427,7 @@ struct
                        | _ =>
                            let
                              val rep =
-                               case List.find (fn v => avlMem Term.compareVar (frozen, v)) cls of
+                               case List.find (fn v => VarSet.member (frozen, v)) cls of
                                  SOME fv => fv
                                | NONE => List.hd cls
                            in
@@ -2602,7 +2477,7 @@ struct
          runSubsumption : bool,
          sig0 : Signature.t,
          theory : eq_theory,
-         frozen : (Term.var, unit) avl,
+         frozen : VarSet.set,
          eqs : Term.equation list) : e_result =
     let
       val maxNodes = validateBudget bdg
@@ -2653,7 +2528,7 @@ struct
                       let
                         val br = Vector.sub (#brSpecs tinfo, idx)
                       in
-                        case solveBrSystem (br, frozen, Empty, simpEqs) of
+                        case solveBrSystem (br, frozen, VarMap.empty, simpEqs) of
                           NONE => []
                         | SOME s => [s]
                       end
@@ -2732,11 +2607,11 @@ struct
           0
           (genTerms @ specTerms)
       val specVars =
-        avlKeys
+        VarSet.toList
           (List.foldl
              (fn (t, acc) =>
-                List.foldl (fn (v, a) => avlInsert Term.compareVar (a, v, ())) acc (Term.vars t))
-             Empty
+                List.foldl (fn (v, a) => VarSet.add (a, v)) acc (Term.vars t))
+             VarSet.empty
              specTerms)
       val (freezeSub, frozenSet, _) =
         List.foldl
@@ -2745,10 +2620,10 @@ struct
                val fv : Term.var = {name = "_r", index = idx, sort = #sort v}
              in
                (Term.extendSubst (subAcc, v, Term.Var fv),
-                avlInsert Term.compareVar (fAcc, fv, ()),
+                VarSet.add (fAcc, fv),
                 idx + 1)
              end)
-          (Term.emptySubst, Empty, maxIdx + 1)
+          (Term.emptySubst, VarSet.empty, maxIdx + 1)
           specVars
 
       val specFrozen = List.map (fn t => Term.applySubst (freezeSub, t)) specTerms
@@ -2808,16 +2683,16 @@ struct
 
   fun unifyModulo (bdg : budget) (sig0 : Signature.t, theory : eq_theory, eqs : Term.equation list)
         : e_result =
-    unifyModuloCore (bdg, true, sig0, theory, Empty, eqs)
+    unifyModuloCore (bdg, true, sig0, theory, VarSet.empty, eqs)
 
   fun unifyC (bdg : budget) (sig0 : Signature.t, s : Term.t, t : Term.t) : e_result =
-    unifyModuloCore (bdg, true, sig0, TheoryC, Empty, [(s, t)])
+    unifyModuloCore (bdg, true, sig0, TheoryC, VarSet.empty, [(s, t)])
 
   fun unifyAc (bdg : budget) (sig0 : Signature.t, s : Term.t, t : Term.t) : e_result =
-    unifyModuloCore (bdg, true, sig0, TheoryAc, Empty, [(s, t)])
+    unifyModuloCore (bdg, true, sig0, TheoryAc, VarSet.empty, [(s, t)])
 
   fun unifyAc1 (bdg : budget) (sig0 : Signature.t, s : Term.t, t : Term.t) : e_result =
-    unifyModuloCore (bdg, true, sig0, TheoryAc1, Empty, [(s, t)])
+    unifyModuloCore (bdg, true, sig0, TheoryAc1, VarSet.empty, [(s, t)])
 
   fun unifyBooleanRing
         (spec : {
@@ -2846,9 +2721,9 @@ struct
                   List.null args andalso #resultSort (Signature.symbolInfo (sig0, f)) = #sort br
         in
           if isPureBrTerm s andalso isPureBrTerm t then
-            solveBrSystem (br, Empty, Empty, [(s, t)])
+            solveBrSystem (br, VarSet.empty, VarMap.empty, [(s, t)])
           else
-            case unifyModuloCore (defaultBudget, false, sig0, TheoryBooleanRing spec, Empty, [(s, t)]) of
+            case unifyModuloCore (defaultBudget, false, sig0, TheoryBooleanRing spec, VarSet.empty, [(s, t)]) of
               Unifiers {unifiers = u :: _, ...} => SOME u
             | _ => NONE
         end
@@ -2879,10 +2754,10 @@ struct
                  in
                    (Term.extendSubst (fSub, v, Term.Var fv),
                     Term.extendSubst (uSub, fv, Term.Var v),
-                    avlInsert Term.compareVar (fSet, fv, ()),
+                    VarSet.add (fSet, fv),
                     idx + 1)
                  end)
-              (Term.emptySubst, Term.emptySubst, Empty, maxIdx + 1)
+              (Term.emptySubst, Term.emptySubst, VarSet.empty, maxIdx + 1)
               tgtVars
 
           val targetFrozen = Term.applySubst (freezeSub, target)
@@ -3033,11 +2908,11 @@ struct
     let
       fun go ([], seen, revIdx) = SOME (List.rev revIdx)
         | go (HoTerm.Bound k :: rest, seen, revIdx) =
-            if avlMem Int.compare (seen, k) then NONE
-            else go (rest, avlInsert Int.compare (seen, k, ()), k :: revIdx)
+            if IntSet.member (seen, k) then NONE
+            else go (rest, IntSet.add (seen, k), k :: revIdx)
         | go (_ :: _, _, _) = NONE
     in
-      go (args, Empty, [])
+      go (args, IntSet.empty, [])
     end
 
   fun indexOfInt (x : int, xs : int list) : int option =
@@ -3079,26 +2954,26 @@ struct
       if not typesOk then HoNotUnifiable
       else
         let
-          val origMetasSet : (HoTerm.meta_var, unit) avl =
+          val origMetasSet : HoMetaSet.set =
             List.foldl
               (fn ((s, t), acc) =>
                  let
                    val a1 =
                      List.foldl
-                       (fn (mv, a) => avlInsert HoTerm.compareMeta (a, mv, ()))
+                       (fn (mv, a) => HoMetaSet.add (a, mv))
                        acc
                        (HoTerm.metaVars s)
                  in
                    List.foldl
-                     (fn (mv, a) => avlInsert HoTerm.compareMeta (a, mv, ()))
+                     (fn (mv, a) => HoMetaSet.add (a, mv))
                      a1
                      (HoTerm.metaVars t)
                  end)
-              Empty
+              HoMetaSet.empty
               eqs
 
           val maxMetaIdx =
-            List.foldl (fn (mv, m) => Int.max (#index mv, m)) 0 (avlKeys origMetasSet)
+            List.foldl (fn (mv, m) => Int.max (#index mv, m)) 0 (HoMetaSet.toList origMetasSet)
 
           val nextIdx : int ref = ref (maxMetaIdx + 1)
           val substRef : HoTerm.meta_subst ref = ref HoTerm.emptyMetaSubst
@@ -3447,7 +3322,7 @@ struct
               val finalSub =
                 List.foldl
                   (fn ((mv, rhs), acc) =>
-                     if not (avlMem HoTerm.compareMeta (origMetasSet, mv)) then acc
+                     if not (HoMetaSet.member (origMetasSet, mv)) then acc
                      else
                        let
                          val normRhs =

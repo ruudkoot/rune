@@ -1,6 +1,6 @@
 # XProc
 
-<!-- Area: Text and terminals -->
+<!-- Area: XML and Web -->
 
 XProc 3.0 XML Pipeline Language compiler, multi-content-type port scheduler,
 and Standard Step Library over `lib/xml`, `lib/xinclude`, `lib/xdm`,

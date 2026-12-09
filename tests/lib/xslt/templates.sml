@@ -390,6 +390,29 @@ struct
       ()
     end
 
+  fun testStandalonePatternApi () =
+    let
+      val resolveNs = fn "ex" => SOME "urn:ex" | _ => NONE
+      val doc = Xdm.fromDocument (Xml.parse
+        "<ex:r xmlns:ex='urn:ex'><ex:item id='1'/><ex:item id='2' skip='1'/><ex:other id='3'/></ex:r>")
+      val p1 = Xslt.compilePattern (resolveNs, "ex:item[not(@skip)]")
+      val p2 = Xslt.compilePattern (resolveNs, "(ex:item | ex:other)[@id = '2' or @id = '3']")
+      val pRoot = Xslt.compilePattern (resolveNs, "/")
+      val m1 = Xslt.selectMatchingNodes (XPath.defaultDynamic, p1, doc)
+      val m2 = Xslt.selectMatchingNodes (XPath.defaultDynamic, p2, doc)
+      fun idOf n =
+        case List.find (fn a => case Xdm.nodeName a of SOME q => #localName q = "id" | NONE => false) (Xdm.attributes n) of
+          SOME a => Xdm.stringValue a
+        | NONE => ""
+    in
+      check ("Xslt.matchPattern matches document root",
+        Xslt.matchPattern (XPath.defaultDynamic, pRoot, Xdm.Node doc));
+      check ("Xslt.selectMatchingNodes with namespace prefix and predicate",
+        List.map idOf m1 = ["1"]);
+      check ("Xslt.selectMatchingNodes with parenthesized union and predicate",
+        List.map idOf m2 = ["2", "3"])
+    end
+
   val tests =
     Test.describe "xslt/templates"
       [Test.it "patterns-and-priorities" testPatternsAndPriorities,
@@ -398,7 +421,8 @@ struct
        Test.it "tvts-static-params-use-when-shadow-attrs" testTvtsStaticParamsUseWhenAndShadowAttrs,
        Test.it "keys-number-analyze-try-where-populated-result-doc" testKeysNumberAnalyzeTryWherePopulatedAndResultDoc,
        Test.it "evaluate-sandbox-and-stream" testEvaluateSandboxAndStream,
-       Test.it "differential-xsltproc-and-saxon" testDifferentialXsltprocAndSaxon]
+       Test.it "differential-xsltproc-and-saxon" testDifferentialXsltprocAndSaxon,
+       Test.it "standalone-pattern-api" testStandalonePatternApi]
 end
 
 structure XsltTemplatesTestsMain = Main (struct val name = "xslt/templates" val tests = XsltTemplatesTests.tests end)

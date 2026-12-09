@@ -59,39 +59,21 @@ struct
     clpbStore : Bdd.node ref,
     clpbTrail : Bdd.node list ref,
     clpbTrailLen : int ref,
-    clpbNextVar : int ref,
-    clpbVidToBdd : (int * Bdd.var) list ref,
-    clpbBddToTerm : PlTerm.term option array ref,
+    clpbVidToBdd : Bdd.var IntTable.table,
+    clpbBddToTerm : PlTerm.term option DynArray.t,
     (* CLP(Q) & CLP(R) *)
     clpq : RationalSimplex.state,
     clpr : FloatSimplex.state,
     (* CLP(FD) *)
     clpfd : FdSolver.store,
     (* CHR *)
-    chrEntries : chr_entry option array ref,
-    chrNextId : int ref,
-    chrHistory : string list array,
+    chrEntries : chr_entry option DynArray.t,
+    chrHistory : unit StringTable.table,
     chrTrail : chr_undo list ref,
     chrTrailLen : int ref,
     (* Integer handle marks *)
-    marks : mark option array ref,
-    markCount : int ref
+    marks : mark option DynArray.t
   }
-
-  val histBuckets = 257
-
-  fun hashStr (s : string) : int =
-    let
-      val n = String.size s
-      fun go (i, h) =
-        if i >= n then Word.toInt (Word.mod (h, Word.fromInt histBuckets))
-        else
-          let val c = Word.fromInt (Char.ord (String.sub (s, i))) in
-            go (i + 1, Word.* (Word.xorb (h, c), 0w16777619))
-          end
-    in
-      go (0, 0w2166136261)
-    end
 
   fun create () : state =
     let
@@ -102,19 +84,16 @@ struct
        clpbStore = ref (Bdd.one mgr),
        clpbTrail = ref [],
        clpbTrailLen = ref 0,
-       clpbNextVar = ref 0,
-       clpbVidToBdd = ref [],
-       clpbBddToTerm = ref (Array.array (32, NONE)),
+       clpbVidToBdd = IntTable.create 32,
+       clpbBddToTerm = DynArray.new (32, NONE),
        clpq = RationalSimplex.create (),
        clpr = FloatSimplex.create (),
        clpfd = FdSolver.create (),
-       chrEntries = ref (Array.array (32, NONE)),
-       chrNextId = ref 0,
-       chrHistory = Array.array (histBuckets, []),
+       chrEntries = DynArray.new (32, NONE),
+       chrHistory = StringTable.create 256,
        chrTrail = ref [],
        chrTrailLen = ref 0,
-       marks = ref (Array.array (32, NONE)),
-       markCount = ref 0}
+       marks = DynArray.new (32, NONE)}
     end
 
   fun isActive (st : state) : bool = !(#active st)
@@ -148,13 +127,9 @@ struct
      clpfd = FdSolver.checkpoint (#clpfd st),
      chr = !(#chrTrailLen st)}
 
-  fun removeOneKey (key : string, xs : string list) : string list =
-    case xs of
-      [] => []
-    | x :: rest => if x = key then rest else x :: removeOneKey (key, rest)
-
   fun restoreChr (st : state, targetLen : int) : unit =
     let
+      val entries = #chrEntries st
       fun undo () =
         if !(#chrTrailLen st) <= targetLen then ()
         else
@@ -165,26 +140,17 @@ struct
                #chrTrailLen st := !(#chrTrailLen st) - 1;
                (case action of
                   ChrUndoAdd id =>
-                    let val arr = !(#chrEntries st) in
-                      if id >= 0 andalso id < Array.length arr then
-                        Array.update (arr, id, NONE)
-                      else ()
-                    end
+                    if id >= 0 andalso id < DynArray.length entries then
+                      DynArray.update (entries, id, NONE)
+                    else ()
                 | ChrUndoKill id =>
-                    let val arr = !(#chrEntries st) in
-                      if id >= 0 andalso id < Array.length arr then
-                        (case Array.sub (arr, id) of
-                           SOME e => #alive e := true
-                         | NONE => ())
-                      else ()
-                    end
+                    if id >= 0 andalso id < DynArray.length entries then
+                      (case DynArray.sub (entries, id) of
+                         SOME e => #alive e := true
+                       | NONE => ())
+                    else ()
                 | ChrUndoHist key =>
-                    let
-                      val h = hashStr key
-                      val bucket = Array.sub (#chrHistory st, h)
-                    in
-                      Array.update (#chrHistory st, h, removeOneKey (key, bucket))
-                    end);
+                    ignore (StringTable.remove (#chrHistory st, key)));
                undo ())
     in
       undo ()
@@ -213,47 +179,25 @@ struct
      FdSolver.restore (#clpfd st, #clpfd m);
      restoreChr (st, #chr m))
 
-  fun growArray (arrRef : 'a option array ref, needed : int) : unit =
-    let
-      val old = !arrRef
-      val n = Array.length old
-    in
-      if needed < n then ()
-      else
-        let
-          fun nextCap c = if needed < c then c else nextCap (c * 2)
-          val sz = nextCap (if n < 32 then 32 else n)
-          val next = Array.array (sz, NONE)
-          fun cp i =
-            if i >= n then ()
-            else (Array.update (next, i, Array.sub (old, i)); cp (i + 1))
-        in
-          cp 0;
-          arrRef := next
-        end
-    end
-
   fun checkpointMark (st : state) : int =
     let
       val m = checkpointAll st
-      val id = !(#markCount st)
-      val () = #markCount st := id + 1
-      val () = growArray (#marks st, id)
+      val id = DynArray.length (#marks st)
     in
-      Array.update (!(#marks st), id, SOME m);
+      DynArray.push (#marks st, SOME m);
       id
     end
 
   fun restoreMark (st : state, id : int) : unit =
     let
-      val arr = !(#marks st)
+      val arr = #marks st
     in
-      if id < 0 orelse id >= !(#markCount st) then ()
+      if id < 0 orelse id >= DynArray.length arr then ()
       else
-        case Array.sub (arr, id) of
+        case DynArray.sub (arr, id) of
           SOME m =>
             (restoreAll (st, m);
-             #markCount st := id)
+             DynArray.truncate (arr, id))
         | NONE => ()
     end
 
@@ -264,15 +208,13 @@ struct
       v as PlTerm.Var cell =>
         (case !cell of
            PlTerm.Unbound (vid, _, _) =>
-             (case List.find (fn (id, _) => id = vid) (!(#clpbVidToBdd st)) of
-                SOME (_, bv) => bv
+             (case IntTable.find (#clpbVidToBdd st, vid) of
+                SOME bv => bv
               | NONE =>
                   let
-                    val bv = !(#clpbNextVar st)
-                    val () = #clpbNextVar st := bv + 1
-                    val () = #clpbVidToBdd st := (vid, bv) :: !(#clpbVidToBdd st)
-                    val () = growArray (#clpbBddToTerm st, bv)
-                    val () = Array.update (!(#clpbBddToTerm st), bv, SOME v)
+                    val bv = DynArray.length (#clpbBddToTerm st)
+                    val () = IntTable.insert (#clpbVidToBdd st, vid, bv)
+                    val () = DynArray.push (#clpbBddToTerm st, SOME v)
                   in
                     touch st;
                     bv
@@ -282,10 +224,10 @@ struct
 
   fun clpbVarTerm (st : state, v : Bdd.var) : PlTerm.term option =
     let
-      val arr = !(#clpbBddToTerm st)
+      val arr = #clpbBddToTerm st
     in
-      if v < 0 orelse v >= Array.length arr then NONE
-      else Array.sub (arr, v)
+      if v < 0 orelse v >= DynArray.length arr then NONE
+      else DynArray.sub (arr, v)
     end
 
   fun listToSml (plSt : PlTerm.state, t : PlTerm.term, ctx : string) : PlTerm.term list =
@@ -585,23 +527,22 @@ struct
   fun chrStoreAdd (st : state, functorId : int, args : PlTerm.term vector) : int =
     let
       val () = touch st
-      val id = !(#chrNextId st)
-      val () = #chrNextId st := id + 1
-      val () = growArray (#chrEntries st, id)
+      val entries = #chrEntries st
+      val id = DynArray.length entries
       val entry : chr_entry = {id = id, functorId = functorId, args = args, alive = ref true}
     in
-      Array.update (!(#chrEntries st), id, SOME entry);
+      DynArray.push (entries, SOME entry);
       pushChrUndo (st, ChrUndoAdd id);
       id
     end
 
   fun chrStoreKill (st : state, id : int) : bool =
     let
-      val arr = !(#chrEntries st)
+      val entries = #chrEntries st
     in
-      if id < 0 orelse id >= Array.length arr then false
+      if id < 0 orelse id >= DynArray.length entries then false
       else
-        case Array.sub (arr, id) of
+        case DynArray.sub (entries, id) of
           SOME e =>
             if !(#alive e) then
               (touch st;
@@ -614,34 +555,34 @@ struct
 
   fun chrStoreAlive (st : state, id : int) : bool =
     let
-      val arr = !(#chrEntries st)
+      val entries = #chrEntries st
     in
-      if id < 0 orelse id >= Array.length arr then false
+      if id < 0 orelse id >= DynArray.length entries then false
       else
-        case Array.sub (arr, id) of
+        case DynArray.sub (entries, id) of
           SOME e => !(#alive e)
         | NONE => false
     end
 
   fun chrStoreGet (st : state, id : int) : (int * PlTerm.term vector) option =
     let
-      val arr = !(#chrEntries st)
+      val entries = #chrEntries st
     in
-      if id < 0 orelse id >= Array.length arr then NONE
+      if id < 0 orelse id >= DynArray.length entries then NONE
       else
-        case Array.sub (arr, id) of
+        case DynArray.sub (entries, id) of
           SOME e => if !(#alive e) then SOME (#functorId e, #args e) else NONE
         | NONE => NONE
     end
 
   fun chrStoreLookup (st : state, functorId : int) : (int * PlTerm.term vector) list =
     let
-      val arr = !(#chrEntries st)
-      val n = !(#chrNextId st)
+      val entries = #chrEntries st
+      val n = DynArray.length entries
       fun go (i, acc) =
         if i >= n then List.rev acc
         else
-          case Array.sub (arr, i) of
+          case DynArray.sub (entries, i) of
             SOME e =>
               if !(#alive e) andalso #functorId e = functorId then
                 go (i + 1, (#id e, #args e) :: acc)
@@ -653,12 +594,12 @@ struct
 
   fun chrStoreAll (st : state) : (int * int * PlTerm.term vector) list =
     let
-      val arr = !(#chrEntries st)
-      val n = !(#chrNextId st)
+      val entries = #chrEntries st
+      val n = DynArray.length entries
       fun go (i, acc) =
         if i >= n then List.rev acc
         else
-          case Array.sub (arr, i) of
+          case DynArray.sub (entries, i) of
             SOME e =>
               if !(#alive e) then
                 go (i + 1, (#id e, #functorId e, #args e) :: acc)
@@ -674,13 +615,11 @@ struct
   fun chrHistoryCheckAdd (st : state, ruleName : string, ids : int list) : bool =
     let
       val key = makeHistoryKey (ruleName, ids)
-      val h = hashStr key
-      val bucket = Array.sub (#chrHistory st, h)
     in
-      if List.exists (fn k => k = key) bucket then false
+      if StringTable.member (#chrHistory st, key) then false
       else
         (touch st;
-         Array.update (#chrHistory st, h, key :: bucket);
+         StringTable.insert (#chrHistory st, key, ());
          pushChrUndo (st, ChrUndoHist key);
          true)
     end

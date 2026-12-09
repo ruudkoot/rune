@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 25 of 25 entries documented |
+| Documentation | 28 of 28 entries documented |
 | Tests | not listed |
 | Source | [lib/xdm/xdm\_serialize\_sig.sml](../../../../lib/xdm/xdm_serialize_sig.sml) |
 
@@ -54,6 +54,9 @@ sig
   val <a href="#val-withundeclareprefixes">withUndeclarePrefixes</a> : bool -&gt; params -&gt; params
   val <a href="#val-withincludecontenttype">withIncludeContentType</a> : bool -&gt; params -&gt; params
   val <a href="#val-withjsonnodeoutputmethod">withJsonNodeOutputMethod</a> : method -&gt; params -&gt; params
+  val <a href="#val-methodfromstring">methodFromString</a> : string -&gt; method option
+  val <a href="#val-applyparam">applyParam</a> : (string * string) * params -&gt; params
+  val <a href="#val-frompairs">fromPairs</a> : (string * string) list -&gt; params
   exception <a href="#exn-serializationerror">SerializationError</a> of {<a href="#fld-serializationerror.code">code</a> : string, <a href="#fld-serializationerror.message">message</a> : string}
   val <a href="#val-serializestring">serializeString</a> : params -&gt; Xdm.seq -&gt; string
   val <a href="#val-serializebytes">serializeBytes</a> : params -&gt; Xdm.seq -&gt; Word8Vector.vector
@@ -246,6 +249,52 @@ val withJsonNodeOutputMethod : method -> params -> params
 ```
 
 `withJsonNodeOutputMethod m p` sets the output method used to serialize nodes inside [`Json`](#con-json).
+
+### <a name="val-methodfromstring"></a>`methodFromString`
+
+```sml
+val methodFromString : string -> method option
+```
+
+`methodFromString s` parses a W3C Serialization 3.1 output method name case-insensitively.
+
+Accepts `"xml"`, `"xhtml"`, `"html"`, `"text"`, `"json"`, or `"adaptive"`,
+returning `NONE` if unrecognized.
+
+**Example** `methodFromString "HTML" = SOME Html andalso methodFromString "unknown" = NONE`
+
+### <a name="val-applyparam"></a>`applyParam`
+
+```sml
+val applyParam : (string * string) * params -> params
+```
+
+`applyParam ((name, value), p)` applies one W3C Serialization 3.1 parameter pair onto `p`.
+
+Supports [`method`](#type-method), `version`, `html-version`, `encoding`, `indent`,
+`omit-xml-declaration`, `standalone`, `doctype-public`, `doctype-system`,
+`cdata-section-elements`, `suppress-indentation`, `item-separator`,
+`allow-duplicate-names`, `normalization-form`, `byte-order-mark`,
+`undeclare-prefixes`, `include-content-type`, `json-node-output-method`,
+and `media-type`.
+
+**Raises** [`SerializationError`](#exn-serializationerror) (`SEPM0016`, `SESU0007`) on invalid method,
+boolean, or encoding values.
+
+**Example** `serializeString (applyParam (("omit-xml-declaration", "yes"), default)) (Xdm.singleton (Xdm.Node (Xdm.fromDocument (Xml.parse "<a/>")))) = "<a/>"`
+
+### <a name="val-frompairs"></a>`fromPairs`
+
+```sml
+val fromPairs : (string * string) list -> params
+```
+
+`fromPairs kvs` constructs a [`params`](#type-params) bundle by folding [`applyParam`](#val-applyparam) over
+`kvs` starting from [`default`](#val-default).
+
+**Raises** [`SerializationError`](#exn-serializationerror) (`SEPM0016`, `SESU0007`) on invalid parameter values.
+
+**Example** `serializeString (fromPairs [("method", "xml"), ("omit-xml-declaration", "yes")]) (Xdm.singleton (Xdm.Node (Xdm.fromDocument (Xml.parse "<x/>")))) = "<x/>"`
 
 ### <a name="exn-serializationerror"></a>`SerializationError`
 

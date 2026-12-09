@@ -67,28 +67,9 @@ struct
   fun formatError {span, kind, message} =
     S.formatSpan span ^ ": chr_" ^ kind ^ ": " ^ message
 
-  (* Deterministic sorted string set for collision-free variable generation. *)
-  datatype str_set =
-      SEmpty
-    | SNode of string * str_set * str_set
-
-  fun setMember (SEmpty, _) = false
-    | setMember (SNode (k, l, r), x) =
-        case String.compare (x, k) of
-          LESS => setMember (l, x)
-        | GREATER => setMember (r, x)
-        | EQUAL => true
-
-  fun setInsert (SEmpty, x) = SNode (x, SEmpty, SEmpty)
-    | setInsert (SNode (k, l, r), x) =
-        case String.compare (x, k) of
-          LESS => SNode (k, setInsert (l, x), r)
-        | GREATER => SNode (k, l, setInsert (r, x))
-        | EQUAL => SNode (k, l, r)
-
   fun collectVars (term, acc) =
     case term of
-      A.Var (name, _) => setInsert (acc, name)
+      A.Var (name, _) => StringSet.add (acc, name)
     | A.Anon _ => acc
     | A.Atom _ => acc
     | A.Int _ => acc
@@ -108,7 +89,7 @@ struct
           val () = counter := n + 1
           val cand = prefix ^ Int.toString n
         in
-          if setMember (usedSet, cand) then next (prefix, sp)
+          if StringSet.member (usedSet, cand) then next (prefix, sp)
           else A.Var (cand, sp)
         end
     in
@@ -531,10 +512,10 @@ struct
       List.concat (List.map forRule rules)
     end
 
-  fun collectRuleVars (r : chr_rule) : str_set =
+  fun collectRuleVars (r : chr_rule) : StringSet.set =
     let
       val s0 =
-        List.foldl (fn (h : rule_head, acc) => List.foldl collectVars acc (#args h)) SEmpty (#heads r)
+        List.foldl (fn (h : rule_head, acc) => List.foldl collectVars acc (#args h)) StringSet.empty (#heads r)
       val s1 =
         case #guard r of
           NONE => s0

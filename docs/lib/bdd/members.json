@@ -12,10 +12,10 @@
      "page": "sig/BDD.md#type-manager"
     },
     {
-     "kind": "type",
+     "kind": "eqtype",
      "name": "node",
-     "spec": "type node",
-     "doc": "A canonical handle to a boolean function managed by a `manager`.\n\nHandles belonging to the same manager represent the same boolean function\nif and only if `same` returns `true`. Handles remain valid with identical\nsemantics across `reorderSift`.\n\n",
+     "spec": "eqtype node",
+     "doc": "A canonical handle to a boolean function managed by a `manager`.\n\nHandles belonging to the same manager represent the same boolean function\nif and only if `=` (or `same`) returns `true`. Handles remain valid with\nidentical semantics across `reorderSift`.\n\n",
      "page": "sig/BDD.md#type-node"
     },
     {
@@ -26,11 +26,46 @@
      "page": "sig/BDD.md#type-var"
     },
     {
+     "kind": "exception",
+     "name": "NodeLimit",
+     "spec": "exception NodeLimit",
+     "doc": "Raised when node allocation would exceed a manager's configured `maxNodes` limit.\n\n",
+     "page": "sig/BDD.md#exn-nodelimit"
+    },
+    {
      "kind": "val",
      "name": "create",
      "spec": "val create : unit -> manager",
      "doc": "`create ()` is a fresh empty ROBDD manager.\n\n",
      "page": "sig/BDD.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "createWithLimit",
+     "spec": "val createWithLimit : {maxNodes : int} -> manager",
+     "doc": "`createWithLimit {maxNodes}` allocates a manager capped at `maxNodes` live nodes (`maxNodes >= 2`).\n\n**Raises** `Domain` if `maxNodes < 2`.\n\n**Example** `let val m = createWithLimit {maxNodes = 16} in nodeCount m = 2 end`\n\n",
+     "page": "sig/BDD.md#val-createwithlimit"
+    },
+    {
+     "kind": "val",
+     "name": "nodeCount",
+     "spec": "val nodeCount : manager -> int",
+     "doc": "`nodeCount mgr` returns the count of live nodes in `mgr` (including terminals `zero` and `one`).\n\n",
+     "page": "sig/BDD.md#val-nodecount"
+    },
+    {
+     "kind": "val",
+     "name": "isValid",
+     "spec": "val isValid : manager * node -> bool",
+     "doc": "`isValid (mgr, f)` reports whether `f` is a live node handle belonging to `mgr`.\n\n**Example** `let val m = create () in isValid (m, zero m) andalso isValid (m, var (m, 0)) end`\n\n",
+     "page": "sig/BDD.md#val-isvalid"
+    },
+    {
+     "kind": "val",
+     "name": "inspect",
+     "spec": "val inspect : manager * node -> (var * node * node) option",
+     "doc": "`inspect (mgr, f)` returns `NONE` for terminals or `SOME (v, lo, hi)` in O(1) for internal nodes.\n\n**Raises** `Domain` if `f` is not a valid live node of `mgr`.\n\n**Example** `let val m = create () val x = var (m, 3) in inspect (m, x) = SOME (3, zero m, one m) end`\n\n",
+     "page": "sig/BDD.md#val-inspect"
     },
     {
      "kind": "val",
@@ -59,6 +94,20 @@
      "spec": "val same : node * node -> bool",
      "doc": "`same (a, b)` is `true` if `a` and `b` denote the same canonical node.\n\nComparing handles from the same manager tests exact semantic equivalence\nof their boolean functions in constant time.\n\n",
      "page": "sig/BDD.md#val-same"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : node * node -> order",
+     "doc": "`compare (a, b)` defines a deterministic total order on canonical node handles.\n\nHandles keep their relative order across `reorderSift`.\n\n",
+     "page": "sig/BDD.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "hash",
+     "spec": "val hash : node -> Word32.word",
+     "doc": "`hash f` returns a deterministic 32-bit hash of node handle `f` stable across `reorderSift`.\n\n",
+     "page": "sig/BDD.md#val-hash"
     },
     {
      "kind": "val",

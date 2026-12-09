@@ -26,7 +26,7 @@ What each means is on [`GROEBNER`](../sig/GROEBNER.md); the types are this struc
 | --- | --- | --- |
 | datatype | [`basis_result`](../sig/GROEBNER.md#type-basis_result) | `ReducedBasis` &#124; `BasisBudgetExhausted` |
 | type | [`budget`](../sig/GROEBNER.md#type-budget) | `{maxBasisSize : int, maxDegree : int, maxSPolys : int, maxTerms : int}` |
-| type | [`coeff`](../sig/GROEBNER.md#type-coeff) | `RatField.t` |
+| type | [`coeff`](../sig/GROEBNER.md#type-coeff) | `Rational.t` |
 | type | [`cofactor_cert`](../sig/GROEBNER.md#type-cofactor_cert) | `{dividend : poly, divisors : poly list, quotients : poly list, remainder : poly}` |
 | type | [`mono`](../sig/GROEBNER.md#type-mono) | `int vector` |
 | datatype | [`mono_order`](../sig/GROEBNER.md#type-mono_order) | `Lex` &#124; `GrLex` &#124; `GrevLex` &#124; `Block` &#124; `Weighted` |
@@ -34,29 +34,29 @@ What each means is on [`GROEBNER`](../sig/GROEBNER.md); the types are this struc
 | type | [`ring`](../sig/GROEBNER.md#type-ring) | `{order : mono_order, vars : string vector}` |
 | type | [`ring_encoding`](../sig/GROEBNER.md#type-ring_encoding) | `{addSym : Signature.symbol_id, mulSym : Signature.symbol_id, negSym : Signature.symbol_id option, oneSym : Signature.symbol_id, ringSort : Signature.sort_id, sign : Signature.t, subSym : Signature.symbol_id option, zeroSym : Signature.symbol_id}` |
 | val | [`addPoly`](../sig/GROEBNER.md#val-addpoly) | `poly * poly -> poly` |
-| val | [`constPoly`](../sig/GROEBNER.md#val-constpoly) | `ring * RatField.t -> poly` |
+| val | [`constPoly`](../sig/GROEBNER.md#val-constpoly) | `ring * Rational.t -> poly` |
 | val | [`defaultBudget`](../sig/GROEBNER.md#val-defaultbudget) | `budget` |
 | val | [`divmodWithCofactors`](../sig/GROEBNER.md#val-divmodwithcofactors) | `poly * poly list -> cofactor_cert` |
 | val | [`eliminationIdeal`](../sig/GROEBNER.md#val-eliminationideal) | `budget -> ring * int * poly list -> basis_result` |
 | val | [`equalPoly`](../sig/GROEBNER.md#val-equalpoly) | `poly * poly -> bool` |
 | val | [`formatPoly`](../sig/GROEBNER.md#val-formatpoly) | `poly -> string` |
 | val | [`fromTerm`](../sig/GROEBNER.md#val-fromterm) | `ring * ring_encoding * Term.t -> poly` |
-| val | [`fromTerms`](../sig/GROEBNER.md#val-fromterms) | `ring * (RatField.t * mono) list -> poly` |
+| val | [`fromTerms`](../sig/GROEBNER.md#val-fromterms) | `ring * (Rational.t * mono) list -> poly` |
 | val | [`groebnerBasis`](../sig/GROEBNER.md#val-groebnerbasis) | `budget -> ring * poly list -> basis_result` |
 | val | [`idealEqual`](../sig/GROEBNER.md#val-idealequal) | `budget -> ring * poly list * poly list -> bool option` |
 | val | [`idealIntersection`](../sig/GROEBNER.md#val-idealintersection) | `budget -> ring * poly list * poly list -> basis_result` |
 | val | [`idealMembership`](../sig/GROEBNER.md#val-idealmembership) | `budget -> ring * poly list * poly -> bool * cofactor_cert option` |
 | val | [`isZeroPoly`](../sig/GROEBNER.md#val-iszeropoly) | `poly -> bool` |
-| val | [`leadingTerm`](../sig/GROEBNER.md#val-leadingterm) | `poly -> (RatField.t * mono) option` |
+| val | [`leadingTerm`](../sig/GROEBNER.md#val-leadingterm) | `poly -> (Rational.t * mono) option` |
 | val | [`makeMonic`](../sig/GROEBNER.md#val-makemonic) | `poly -> poly` |
 | val | [`mulPoly`](../sig/GROEBNER.md#val-mulpoly) | `poly * poly -> poly` |
 | val | [`negPoly`](../sig/GROEBNER.md#val-negpoly) | `poly -> poly` |
 | val | [`radicalMembership`](../sig/GROEBNER.md#val-radicalmembership) | `budget -> ring * poly list * poly -> bool option` |
 | val | [`sPolynomial`](../sig/GROEBNER.md#val-spolynomial) | `poly * poly -> poly` |
-| val | [`scalePoly`](../sig/GROEBNER.md#val-scalepoly) | `RatField.t * poly -> poly` |
+| val | [`scalePoly`](../sig/GROEBNER.md#val-scalepoly) | `Rational.t * poly -> poly` |
 | val | [`subPoly`](../sig/GROEBNER.md#val-subpoly) | `poly * poly -> poly` |
 | val | [`toTerm`](../sig/GROEBNER.md#val-toterm) | `ring_encoding * poly -> Term.t` |
-| val | [`toTerms`](../sig/GROEBNER.md#val-toterms) | `poly -> (RatField.t * mono) list` |
+| val | [`toTerms`](../sig/GROEBNER.md#val-toterms) | `poly -> (Rational.t * mono) list` |
 | val | [`totalDegree`](../sig/GROEBNER.md#val-totaldegree) | `poly -> int` |
 | val | [`varPoly`](../sig/GROEBNER.md#val-varpoly) | `ring * int -> poly` |
 | val | [`verifyCofactorCert`](../sig/GROEBNER.md#val-verifycofactorcert) | `cofactor_cert -> bool` |

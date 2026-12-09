@@ -2,7 +2,7 @@
 (* build/config.sml, the version and the compiler's identity, is what make
    writes with scripts/gen-version.sh (docs/building.md, The compiler's
    identity) *)
-libraries unicode json digest end
+libraries unicode json digest binary end
 build/config.sml
 use lib/compiler/internal.build
 files

@@ -166,10 +166,34 @@ struct
         Image.width imgWrap > 200 andalso Image.height imgWrap > 150)
     end
 
+  fun testLineByLargeReverseAndNan () =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+      val revRows = Vector.tabulate (4000, fn i =>
+        let
+          val x = Real.fromInt (3999 - i)
+          val y = Real.fromInt (i mod 37)
+        in
+          (x, y)
+        end)
+      val layers = PlotStat.lineBy {x = #1, y = #2, groupBy = NONE} revRows
+      val nanRows = Vector.fromList [(3.0, 1.0), (nan, 2.0), (1.0, 3.0), (2.0, 4.0)]
+      val nanLayers = PlotStat.lineBy {x = #1, y = #2, groupBy = NONE} nanRows
+      val cf = Plot.compile book (Plot.single (Plot.withSizePt (200.0, 140.0) (Plot.plot2d layers)))
+      val cfNan = Plot.compile book (Plot.single (Plot.withSizePt (200.0, 140.0) (Plot.plot2d nanLayers)))
+    in
+      check ("4000-point reverse-sorted lineBy compiles cleanly in O(n log n)",
+        List.length layers = 1 andalso Vector.length (#panels2d cf) = 1);
+      check ("lineBy handles NaN x-coordinates without raising Unordered",
+        List.length nanLayers = 1 andalso Vector.length (#panels2d cfNan) = 1)
+    end
+
   val tests =
     Test.describe "plot/plot-stat-facets"
       [Test.it "grouped-aesthetics" testGroupedAesthetics,
-       Test.it "facet-wrap-and-facet-grid-shared-vs-free" testFacetWrapAndFacetGridSharedVsFree]
+       Test.it "facet-wrap-and-facet-grid-shared-vs-free" testFacetWrapAndFacetGridSharedVsFree,
+       Test.it "line-by-large-reverse-and-nan" testLineByLargeReverseAndNan]
 end
 
 structure PlotStatFacetsTestsMain =

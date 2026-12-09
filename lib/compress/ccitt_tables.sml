@@ -1,5 +1,5 @@
-(* ITU-T T.4 Tables 1 & 2 Huffman code tables, 2D mode codes, decode tries,
-   and 256-entry FillOrder bit-reversal table for Ccitt. *)
+(* ITU-T T.4 Tables 1 & 2 Huffman code tables, 2D mode codes, and decode tries
+   for Ccitt. *)
 structure CcittTables =
 struct
   type code = {bits : int, len : int}
@@ -182,14 +182,4 @@ struct
       ("0000010", symVL3),
       ("0000001", symUncomp)
     ]
-
-  fun revByte8 b =
-    let
-      fun go (0, _, acc) = acc
-        | go (k, x, acc) = go (k - 1, x div 2, acc * 2 + (x mod 2))
-    in
-      Word8.fromInt (go (8, b, 0))
-    end
-
-  val bitRev : Word8Vector.vector = Word8Vector.tabulate (256, revByte8)
 end

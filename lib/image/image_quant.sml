@@ -87,49 +87,7 @@ struct
         else Real.fromInt span * Real.fromInt (#totalCnt bx)
       end
 
-  (* In-place deterministic mergesort on bins[lo .. hi - 1] using auxiliary array. *)
-  fun sortBinsSlice (bins : bin array, aux : bin array, lo : int, hi : int,
-                     key : bin -> int) : unit =
-    let
-      fun merge (l, m, r) =
-        let
-          fun copyBack (i) =
-            if i >= r then ()
-            else (Array.update (bins, i, Array.sub (aux, i)); copyBack (i + 1))
-          fun go (i, j, k) =
-            if i >= m then
-              if j >= r then copyBack l
-              else (Array.update (aux, k, Array.sub (bins, j)); go (i, j + 1, k + 1))
-            else if j >= r then
-              (Array.update (aux, k, Array.sub (bins, i)); go (i + 1, j, k + 1))
-            else
-              let
-                val a = Array.sub (bins, i)
-                val b = Array.sub (bins, j)
-              in
-                if key a <= key b then
-                  (Array.update (aux, k, a); go (i + 1, j, k + 1))
-                else
-                  (Array.update (aux, k, b); go (i, j + 1, k + 1))
-              end
-        in
-          go (l, m, l)
-        end
-      fun msort (l, r) =
-        if r - l <= 1 then ()
-        else
-          let
-            val m = l + (r - l) div 2
-          in
-            msort (l, m);
-            msort (m, r);
-            merge (l, m, r)
-          end
-    in
-      msort (lo, hi)
-    end
-
-  fun splitBox (bins : bin array, aux : bin array, bx : box) : box * box =
+  fun splitBox (bins : bin array, bx : box) : box * box =
     let
       val lo = #lo bx
       val hi = #hi bx
@@ -140,7 +98,7 @@ struct
         if dg >= dr andalso dg >= db then (fn e => #g e)
         else if dr >= db then (fn e => #r e)
         else (fn e => #b e)
-      val () = sortBinsSlice (bins, aux, lo, hi, key)
+      val () = ArraySort.sortSlice (fn (a, b) => Int.compare (key a, key b)) (bins, lo, hi - lo)
       val half = #totalCnt bx div 2
       fun findMid (i, acc) =
         if i >= hi - 1 then i
@@ -190,23 +148,7 @@ struct
 
   (* Sort Word32 keys deterministically. *)
   fun sortKeys (xs : Word32.word list) : Word32.word list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            if Word32.<= (x, y) then x :: merge (xs, y :: ys)
-            else y :: merge (x :: xs, ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort l =
-            let
-              val n = List.length l div 2
-            in
-              merge (msort (List.take (l, n)), msort (List.drop (l, n)))
-            end
-    in
-      msort xs
-    end
+    ListSort.sort Word32.compare xs
 
   fun buildPalette {
         width : int,
@@ -363,11 +305,10 @@ struct
               {palette = Word8Vector.fromList [0w0, 0w0, 0w0, 0w0],
                hasTransparent = true,
                hasSemiAlpha = true}
-          | firstBin :: _ =>
+          | _ =>
               let
                 val bins = Array.fromList binList
                 val nBins = Array.length bins
-                val aux = Array.array (nBins, firstBin)
                 val budget = if useTransparentSlot then maxColors - 1 else maxColors
 
                 fun splitLoop (boxes : box list, count : int) : box list =
@@ -392,7 +333,7 @@ struct
                         NONE => boxes
                       | SOME (bestIdx, _, bestBox) =>
                           let
-                            val (b1, b2) = splitBox (bins, aux, bestBox)
+                            val (b1, b2) = splitBox (bins, bestBox)
                             fun replaceAt (_, []) = []
                               | replaceAt (0, _ :: rest) = b1 :: b2 :: rest
                               | replaceAt (i, x :: rest) = x :: replaceAt (i - 1, rest)

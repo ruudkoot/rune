@@ -43,110 +43,10 @@ struct
     maxTermNodes = 50000
   }
 
-  (* ---- Internal Persistent AVL Map ---- *)
+  structure VarMap = LogicMaps.VarMap
+  structure VarSet = LogicMaps.VarSet
 
-  datatype ('k, 'v) avl =
-      Empty
-    | Node of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
-
-  fun avlHeight Empty = 0
-    | avlHeight (Node (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      Node (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  Node (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  Node (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      Empty => NONE
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlMem (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : bool =
-    Option.isSome (avlLookup cmp (tree, key))
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      Empty => Node (1, Empty, key, value, Empty)
-    | Node (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => Node (h, l, key, value, r))
-
-  fun avlFoldr (f : 'k * 'v * 'a -> 'a) (acc : 'a) (tree : ('k, 'v) avl) : 'a =
-    case tree of
-      Empty => acc
-    | Node (_, l, k, v, r) =>
-        let
-          val accR = avlFoldr f acc r
-          val accM = f (k, v, accR)
-        in
-          avlFoldr f accM l
-        end
-
-  (* ---- Small Generic Helpers ---- *)
-
-  fun mergeSort (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun merge ([], ys) = ys
-        | merge (xs0, []) = xs0
-        | merge (x :: xs0, y :: ys0) =
-            (case cmp (x, y) of
-               GREATER => y :: merge (x :: xs0, ys0)
-             | _ => x :: merge (xs0, y :: ys0))
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort lst =
-            let
-              val (a, b) = split (lst, [], [])
-            in
-              merge (sort a, sort b)
-            end
-    in
-      sort xs
-    end
+  val mergeSort = ListSort.sort
 
   fun eqVar (a : Term.var, b : Term.var) : bool =
     Term.compareVar (a, b) = EQUAL
@@ -197,7 +97,7 @@ struct
   fun applySubstBounded (ctx : string, maxNodes : int, sub : Term.subst, tm : Term.t) : Term.t =
     let
       val nodes : int ref = ref 0
-      val rhsCache : (Term.var, int * int) avl ref = ref Empty
+      val rhsCache : (int * int) VarMap.map ref = ref VarMap.empty
 
       fun measure (d : int, node : Term.t, nAcc : int, dMax : int) : int * int =
         let
@@ -238,7 +138,7 @@ struct
                        (nodes := n; node)
                    end
                | SOME rhs =>
-                   (case avlLookup Term.compareVar (!rhsCache, v) of
+                   (case VarMap.find (!rhsCache, v) of
                       SOME (rn, rd) =>
                         let
                           val n = !nodes + rn
@@ -260,7 +160,7 @@ struct
                           else if curDepth + rd > Term.maxTermDepth then
                             raise Signature.LogicError (ctx ^ ": maximum term depth exceeded")
                           else
-                            (rhsCache := avlInsert Term.compareVar (!rhsCache, v, (rn, rd));
+                            (rhsCache := VarMap.insert (!rhsCache, v, (rn, rd));
                              nodes := n;
                              rhs)
                         end))
@@ -294,15 +194,15 @@ struct
 
   fun validateTrs ({sign, rules} : trs) : unit =
     let
-      fun checkRule ({name, lhs, rhs} : rule, seenNames : (string, unit) avl)
-            : (string, unit) avl =
+      fun checkRule ({name, lhs, rhs} : rule, seenNames : StringSet.set)
+            : StringSet.set =
         let
           val () =
             if name = "" then
               raise Signature.LogicError "Rewrite.validateTrs: rule name must be non-empty"
             else ()
           val () =
-            if avlMem String.compare (seenNames, name) then
+            if StringSet.member (seenNames, name) then
               raise Signature.LogicError
                 ("Rewrite.validateTrs: duplicate rule name \"" ^ name ^ "\"")
             else ()
@@ -319,31 +219,27 @@ struct
               raise Signature.LogicError
                 ("Rewrite.validateTrs: rule \"" ^ name ^ "\" LHS and RHS have different sorts")
             else ()
-          val lhsVarSet =
-            List.foldl
-              (fn (v, acc) => avlInsert Term.compareVar (acc, v, ()))
-              Empty
-              (Term.vars lhs)
+          val lhsVarSet = VarSet.fromList (Term.vars lhs)
           val () =
             List.app
               (fn v =>
-                 if avlMem Term.compareVar (lhsVarSet, v) then ()
+                 if VarSet.member (lhsVarSet, v) then ()
                  else
                    raise Signature.LogicError
                      ("Rewrite.validateTrs: rule \"" ^ name ^ "\" RHS introduces extra variable \""
                       ^ #name v ^ "\""))
               (Term.vars rhs)
         in
-          avlInsert String.compare (seenNames, name, ())
+          StringSet.add (seenNames, name)
         end
     in
-      ignore (List.foldl checkRule Empty rules)
+      ignore (List.foldl checkRule StringSet.empty rules)
     end
 
   (* ---- Syntactic Matching & Rewriting ---- *)
 
-  fun envToSubst (env : (Term.var, Term.t) avl) : Term.subst =
-    avlFoldr
+  fun envToSubst (env : Term.t VarMap.map) : Term.subst =
+    VarMap.foldri
       (fn (v, rhs, acc) =>
          if Term.equal (rhs, Term.Var v) then acc
          else Term.extendSubst (acc, v, rhs))
@@ -360,14 +256,14 @@ struct
         | goList _ = NONE
 
       and go (Term.Var v, t, env) =
-            (case avlLookup Term.compareVar (env, v) of
-               NONE => SOME (avlInsert Term.compareVar (env, v, t))
+            (case VarMap.find (env, v) of
+               NONE => SOME (VarMap.insert (env, v, t))
              | SOME prev => if Term.equal (prev, t) then SOME env else NONE)
         | go (Term.App (f, ps), Term.App (g, ts), env) =
             if f = g then goList (ps, ts, env) else NONE
         | go (Term.App _, Term.Var _, _) = NONE
     in
-      case go (pat, tgt, Empty) of
+      case go (pat, tgt, VarMap.empty) of
         NONE => NONE
       | SOME env => SOME (envToSubst env)
     end
@@ -649,14 +545,14 @@ struct
       fun matchSub
             (pat : Term.t,
              tgt : Term.t,
-             env : (Term.var, Term.t) avl,
-             cont : (Term.var, Term.t) avl -> 'a option) : 'a option =
+             env : Term.t VarMap.map,
+             cont : Term.t VarMap.map -> 'a option) : 'a option =
         if not (tick ()) then NONE
         else
           case pat of
             Term.Var v =>
-              (case avlLookup Term.compareVar (env, v) of
-                 NONE => cont (avlInsert Term.compareVar (env, v, tgt))
+              (case VarMap.find (env, v) of
+                 NONE => cont (VarMap.insert (env, v, tgt))
                | SOME prev =>
                    if acEqual (sig0, prev, tgt) then cont env
                    else NONE)
@@ -687,8 +583,8 @@ struct
       and matchList
             (ps : Term.t list,
              ts : Term.t list,
-             env : (Term.var, Term.t) avl,
-             cont : (Term.var, Term.t) avl -> 'a option) : 'a option =
+             env : Term.t VarMap.map,
+             cont : Term.t VarMap.map -> 'a option) : 'a option =
         case (ps, ts) of
           ([], []) => cont env
         | (p :: pRest, t :: tRest) =>
@@ -700,8 +596,8 @@ struct
              extMode : bool,
              pFlat : Term.t list,
              tFlat : Term.t list,
-             env : (Term.var, Term.t) avl,
-             cont : ((Term.var, Term.t) avl * Term.t option) -> 'a option) : 'a option =
+             env : Term.t VarMap.map,
+             cont : (Term.t VarMap.map * Term.t option) -> 'a option) : 'a option =
         let
           val minNeed = List.length pFlat + (if extMode then 1 else 0)
         in
@@ -721,7 +617,7 @@ struct
               fun matchNonVars
                     (nvs : Term.t list,
                      remItems : (Term.t * Term.t) list,
-                     curEnv : (Term.var, Term.t) avl) : 'a option =
+                     curEnv : Term.t VarMap.map) : 'a option =
                 if not (tick ()) then NONE
                 else
                   case nvs of
@@ -756,12 +652,12 @@ struct
              extMode : bool,
              pVarsRaw : Term.var list,
              remItems0 : (Term.t * Term.t) list,
-             env : (Term.var, Term.t) avl,
-             cont : ((Term.var, Term.t) avl * Term.t option) -> 'a option) : 'a option =
+             env : Term.t VarMap.map,
+             cont : (Term.t VarMap.map * Term.t option) -> 'a option) : 'a option =
         let
           fun peelBound ([], items, revUnbound) = SOME (items, List.rev revUnbound)
             | peelBound (v :: more, items, revUnbound) =
-                (case avlLookup Term.compareVar (env, v) of
+                (case VarMap.find (env, v) of
                    NONE => peelBound (more, items, v :: revUnbound)
                  | SOME valV =>
                      let
@@ -783,7 +679,7 @@ struct
                 fun assignVars
                       (vGroups : (Term.var * int) list,
                        avail : (Term.t * Term.t * int) list,
-                       curEnv : (Term.var, Term.t) avl) : 'a option =
+                       curEnv : Term.t VarMap.map) : 'a option =
                   if not (tick ()) then NONE
                   else
                     case vGroups of
@@ -820,7 +716,7 @@ struct
                             | SOME chosenTerms =>
                                 let
                                   val valV = rebuildAc (f, chosenTerms)
-                                  val env' = avlInsert Term.compareVar (curEnv, v, valV)
+                                  val env' = VarMap.insert (curEnv, v, valV)
                                 in
                                   cont (env', NONE)
                                 end
@@ -841,7 +737,7 @@ struct
                        restV : (Term.var * int) list,
                        restNeed : int,
                        avail : (Term.t * Term.t * int) list,
-                       curEnv : (Term.var, Term.t) avl) : 'a option =
+                       curEnv : Term.t VarMap.map) : 'a option =
                   let
                     val availTotal = totalGrouped avail
                     val maxUseTotal = availTotal - restNeed
@@ -852,7 +748,7 @@ struct
                             else
                               let
                                 val valV = rebuildAc (f, List.rev chosenTerms)
-                                val env' = avlInsert Term.compareVar (curEnv, v, valV)
+                                val env' = VarMap.insert (curEnv, v, valV)
                               in
                                 assignVars (restV, List.rev revRemAvail, env')
                               end
@@ -893,13 +789,13 @@ struct
           (Term.App (f, [_, _]), Term.App (g, [_, _])) =>
             if f = g andalso Signature.isAc (sig0, f) then
               matchAcApp
-                (f, true, flattenAc (f, pat0, []), flattenAc (f, tgt0, []), Empty,
+                (f, true, flattenAc (f, pat0, []), flattenAc (f, tgt0, []), VarMap.empty,
                  fn (env, remOpt) => SOME (envToSubst env, remOpt))
             else
               NONE
         | _ => NONE
       else
-        matchSub (pat0, tgt0, Empty, fn env => SOME (envToSubst env, NONE))
+        matchSub (pat0, tgt0, VarMap.empty, fn env => SOME (envToSubst env, NONE))
     end
 
   fun tryRulesAc
@@ -1041,8 +937,8 @@ struct
        val () = Term.validate (sig0, #finish pf)
        val theory = acTheoryOf sig0
 
-       val ruleMap : (string, rule) avl =
-         List.foldl (fn (r, acc) => avlInsert String.compare (acc, #name r, r)) Empty (#rules trs0)
+       val ruleMap : rule StringMap.map =
+         List.foldl (fn (r, acc) => StringMap.insert (acc, #name r, r)) StringMap.empty (#rules trs0)
 
        fun checkAcEq (a : Term.t, b : Term.t) : bool =
          if Term.equal (a, b) then true
@@ -1058,7 +954,7 @@ struct
          in
            if not (checkSubstWellSorted (sig0, subst)) then false
            else
-             case avlLookup String.compare (ruleMap, ruleName) of
+             case StringMap.find (ruleMap, ruleName) of
                NONE => false
              | SOME r =>
                  let
@@ -1131,10 +1027,10 @@ struct
       and go (Term.Var v1, Term.Var v2, (fwd, bwd)) =
             if #sort v1 <> #sort v2 then NONE
             else
-              (case (avlLookup Term.compareVar (fwd, v1), avlLookup Term.compareVar (bwd, v2)) of
+              (case (VarMap.find (fwd, v1), VarMap.find (bwd, v2)) of
                  (NONE, NONE) =>
-                   SOME (avlInsert Term.compareVar (fwd, v1, v2),
-                         avlInsert Term.compareVar (bwd, v2, v1))
+                   SOME (VarMap.insert (fwd, v1, v2),
+                         VarMap.insert (bwd, v2, v1))
                | (SOME u2, SOME u1) =>
                    if eqVar (u2, v2) andalso eqVar (u1, v1) then SOME (fwd, bwd)
                    else NONE
@@ -1143,7 +1039,7 @@ struct
             if f1 = f2 then goList (args1, args2, maps) else NONE
         | go _ = NONE
     in
-      case go (a1, a2, (Empty, Empty)) of
+      case go (a1, a2, (VarMap.empty, VarMap.empty)) of
         NONE => false
       | SOME maps1 => Option.isSome (go (b1, b2, maps1))
     end

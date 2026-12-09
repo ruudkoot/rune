@@ -1,10 +1,14 @@
 # Index: L
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [f](f.md) [h](h.md) [i](i.md) **l** [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [f](f.md) [h](h.md) [i](i.md) **l** [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [v](v.md) [w](w.md) [x](x.md)
 
 - `lab` (type): [COLOR](../sig/COLOR.md#type-lab)
+- `labToXyz` (val): [COLOR_SPACE](../sig/COLOR_SPACE.md#val-labtoxyz)
 - `lch` (type): [COLOR](../sig/COLOR.md#type-lch)
 - `linear_rgb` (type): [COLOR](../sig/COLOR.md#type-linear_rgb)
+- `linearToSrgb` (val): [COLOR_SPACE](../sig/COLOR_SPACE.md#val-lineartosrgb)
+- `linearToSrgb8Fast` (val): [COLOR_SPACE](../sig/COLOR_SPACE.md#val-lineartosrgb8fast)
+- `linSrgbToOklab` (val): [COLOR_SPACE](../sig/COLOR_SPACE.md#val-linsrgbtooklab)
 - `luminance` (val): [COLOR](../sig/COLOR.md#val-luminance)
 
 ---

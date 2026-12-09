@@ -1,6 +1,6 @@
 # Index: T
 
-[Overview](../README.md) &middot; [c](c.md) [h](h.md) [i](i.md) [p](p.md) [r](r.md) [s](s.md) **t**
+[Overview](../README.md) &middot; [c](c.md) [e](e.md) [h](h.md) [i](i.md) [p](p.md) [r](r.md) [s](s.md) **t**
 
 - `t` (type): [URI](../sig/URI.md#type-t)
 - `toString` (val): [URI](../sig/URI.md#val-tostring)

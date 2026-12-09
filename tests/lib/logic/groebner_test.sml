@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode digest logic *)
+(* libraries: test/unit unicode digest rational logic *)
 (* Milestone M12 unit test suite: COEFF_FIELD (RatField, Gf2Field, PrimeFieldFn),
    GroebnerFn, RatGroebner, Gf2Groebner, monomial orders, Gebauer-Moeller + Sugar
    Buchberger, reduced bases, cofactor certificates, ideal operations, F2 SAT,
@@ -197,6 +197,15 @@ struct
       val () = check ("compare 3/5 < 2/3", RatField.compare (a, r2) = LESS)
       val () = check ("compare 2/3 = 6/9", RatField.compare (r2, r1) = EQUAL)
       val () = check ("compare 2/3 > 3/5", RatField.compare (r2, a) = GREATER)
+
+      (* Direct interoperability with lib/rational (RatField.t = Rational.t) *)
+      val qHalf : Rational.t = Rational.make (IntInf.fromInt 1, IntInf.fromInt 2)
+      val qThird : Rational.t = Rational.make (IntInf.fromInt 1, IntInf.fromInt 3)
+      val () = check ("RatField.t = Rational.t add",
+                      RatField.add (qHalf, qThird) = Rational.make (IntInf.fromInt 5, IntInf.fromInt 6))
+      val () = check ("RatField.t = Rational.t poly const",
+                      RatGroebner.leadingTerm (RatGroebner.constPoly (mkRing (["x"], RatGroebner.Lex), r2))
+                      = SOME (Rational.make (IntInf.fromInt 2, IntInf.fromInt 3), mkMono [0]))
     in
       ()
     end

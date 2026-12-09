@@ -339,27 +339,11 @@ struct
     gzipLevel = Deflate.Default
   }
 
-  (* ---- Small ASCII and string helpers ---- *)
+  (* ---- Small ASCII and string helpers (via lib/unicode Ascii) ---- *)
 
-  fun asciiLowerChar (c : char) : char =
-    if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
-
-  fun asciiLower (s : string) : string =
-    CharVector.tabulate (String.size s, fn i => asciiLowerChar (String.sub (s, i)))
-
-  fun isWsp (c : char) : bool =
-    c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\f"
-
-  fun trimAscii (s : string) : string =
-    let
-      val n = String.size s
-      fun left i = if i < n andalso isWsp (String.sub (s, i)) then left (i + 1) else i
-      fun right i = if i > 0 andalso isWsp (String.sub (s, i - 1)) then right (i - 1) else i
-      val l = left 0
-      val r = right n
-    in
-      if l >= r then "" else String.substring (s, l, r - l)
-    end
+  val asciiLower = Ascii.toLower
+  val isWsp = Ascii.isSpace
+  val trimAscii = Ascii.trim
 
   fun splitWhitespace (s : string) : string list =
     String.tokens isWsp s

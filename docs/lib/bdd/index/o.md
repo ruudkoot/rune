@@ -1,6 +1,6 @@
 # Index: O
 
-[Overview](../README.md) &middot; [c](c.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) [n](n.md) **o** [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
+[Overview](../README.md) &middot; [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) [m](m.md) [n](n.md) **o** [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
 
 - `one` (val): [BDD](../sig/BDD.md#val-one)
 

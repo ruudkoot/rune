@@ -3,7 +3,7 @@
    RFC 1952 GZIP, TIFF/PDF PackBits, MSB-first LZW, CCITT T.4/T.6 bilevel
    facsimile, and TIFF/PNG row predictors; its files in load order, in the
    form of lib/basis/library.build. *)
-requires end
+requires binary collections end
 exports (structure Crc32, signature CRC32,
          structure Adler32, signature ADLER32,
          structure Deflate, signature DEFLATE,

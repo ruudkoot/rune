@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`URI`](../sig/URI.md) |
 | Status | required |
-| Members | 12 |
+| Members | 17 |
 | Tests | not listed |
 | Source | [lib/uri/uri.sml](../../../../lib/uri/uri.sml) |
 
@@ -27,11 +27,16 @@ What each means is on [`URI`](../sig/URI.md); the types are this structure's own
 | type | [`t`](../sig/URI.md#type-t) | *a type of its own* |
 | exception | [`InvalidUri`](../sig/URI.md#exn-invaliduri) | `of int * string` |
 | val | [`components`](../sig/URI.md#val-components) | `t -> components` |
+| val | [`encodeForUri`](../sig/URI.md#val-encodeforuri) | `string -> string` |
+| val | [`escapeHtmlUri`](../sig/URI.md#val-escapehtmluri) | `string -> string` |
 | val | [`hasScheme`](../sig/URI.md#val-hasscheme) | `t -> bool` |
 | val | [`iriToUri`](../sig/URI.md#val-iritouri) | `t -> t` |
 | val | [`isAbsolute`](../sig/URI.md#val-isabsolute) | `t -> bool` |
+| val | [`isUnreserved`](../sig/URI.md#val-isunreserved) | `char -> bool` |
 | val | [`isValid`](../sig/URI.md#val-isvalid) | `syntax * string -> bool` |
 | val | [`parse`](../sig/URI.md#val-parse) | `syntax * string -> t` |
+| val | [`percentDecode`](../sig/URI.md#val-percentdecode) | `string -> string option` |
+| val | [`percentEncode`](../sig/URI.md#val-percentencode) | `(char -> bool) -> string -> string` |
 | val | [`resolve`](../sig/URI.md#val-resolve) | `{base : t, reference : t} -> t` |
 | val | [`toString`](../sig/URI.md#val-tostring) | `t -> string` |
 

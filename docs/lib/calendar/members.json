@@ -238,8 +238,8 @@
     {
      "kind": "val",
      "name": "yearFractionRational",
-     "spec": "val yearFractionRational : day_count -> CivilDate.t * CivilDate.t -> {num : IntInf.int, den : IntInf.int}",
-     "doc": "`yearFractionRational dc (d1, d2)` computes the exact reduced rational day-count fraction from `d1` to `d2`.\n\n**Example** `yearFractionRational Act360 (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1}) = {num = IntInf.fromInt 1, den = IntInf.fromInt 4}`\n\n",
+     "spec": "val yearFractionRational : day_count -> CivilDate.t * CivilDate.t -> Rational.t",
+     "doc": "`yearFractionRational dc (d1, d2)` computes the exact reduced `Rational.t` day-count fraction from `d1` to `d2`.\n\n**Example** `yearFractionRational Act360 (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1}) = yearFractionRational Thirty360Us (CivilDate.fromYmd {year = 2026, month = 1, day = 1}, CivilDate.fromYmd {year = 2026, month = 4, day = 1})`\n\n",
      "page": "sig/BUSINESS_CALENDAR.md#val-yearfractionrational"
     },
     {

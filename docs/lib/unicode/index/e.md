@@ -4,6 +4,8 @@
 
 - `EnclosingMark` (con): [CODE_POINT](../sig/CODE_POINT.md#con-enclosingmark)
 - `encode` (val): [UTF8](../sig/UTF8.md#val-encode)
+- `endsWith` (val): [ASCII](../sig/ASCII.md#val-endswith)
+- `eqIgnoreCase` (val): [ASCII](../sig/ASCII.md#val-eqignorecase)
 - `Exclusion` (con): [UNICODE_SECURITY](../sig/UNICODE_SECURITY.md#con-exclusion)
 - `exclusion` (type): [IDENTIFIER](../sig/IDENTIFIER.md#type-exclusion)
 - `exclusion` (val): [IDENTIFIER](../sig/IDENTIFIER.md#val-exclusion)

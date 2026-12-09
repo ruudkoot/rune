@@ -437,11 +437,74 @@
      "spec": "val transformSegment : matrix * segment -> segment",
      "doc": "`transformSegment (m, seg)` applies affine transform `m` to `seg`, preserving segment kind.\n\nElliptical arcs are transformed exactly via 2x2 symmetric eigendecomposition of the transformed axes, flipping `sweep` when `det m < 0.0`.\n\n**Example** `Real.== (#x (evalSegment (transformSegment (translate (5.0, 0.0), SegLine (pt (1.0, 0.0), pt (2.0, 0.0))), 1.0)), 7.0)`\n\n",
      "page": "sig/GEOM2D.md#val-transformsegment"
+    },
+    {
+     "kind": "val",
+     "name": "pointToSegDistSq",
+     "spec": "val pointToSegDistSq : point * point * point -> real",
+     "doc": "`pointToSegDistSq (p, a, b)` returns the squared Euclidean distance from point `p` to segment `a -> b`.\n\n**Example** `Real.== (pointToSegDistSq (pt (0.0, 3.0), pt (~2.0, 0.0), pt (2.0, 0.0)), 9.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-pointtosegdistsq"
+    },
+    {
+     "kind": "val",
+     "name": "windingNumber",
+     "spec": "val windingNumber : point * (point * point) list -> int",
+     "doc": "`windingNumber (p, edges)` computes the exact integer winding number of closed edge list `edges` around `p`.\n\n**Example** `windingNumber (pt (1.0, 1.0), [(pt (0.0, 0.0), pt (2.0, 0.0)), (pt (2.0, 0.0), pt (2.0, 2.0)), (pt (2.0, 2.0), pt (0.0, 2.0)), (pt (0.0, 2.0), pt (0.0, 0.0))]) = 1`\n\n",
+     "page": "sig/GEOM2D.md#val-windingnumber"
+    },
+    {
+     "kind": "val",
+     "name": "flattenContours",
+     "spec": "val flattenContours : real * segment list list -> (point * point) list",
+     "doc": "`flattenContours (tolerance, contours)` flattens closed segment contours into straight `(start, end)` edges.\n\n**Example** `List.length (flattenContours (0.1, [[SegLine (pt (0.0, 0.0), pt (2.0, 0.0)), SegLine (pt (2.0, 0.0), pt (2.0, 2.0))]])) = 3`\n\n",
+     "page": "sig/GEOM2D.md#val-flattencontours"
+    }
+   ]
+  },
+  "GEOM2D_RASTER": {
+   "doc": "Analytical signed-trapezoid scanline rasterizer shared by `lib/font` and `lib/draw`.\n\n",
+   "page": "sig/GEOM2D_RASTER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "fill_rule",
+     "spec": "datatype fill_rule = NonZero | EvenOdd",
+     "doc": "Path fill rule mapping signed winding coverage to opacity in `[0, 1]`.\n\n",
+     "page": "sig/GEOM2D_RASTER.md#type-fill_rule"
+    },
+    {
+     "kind": "type",
+     "name": "edge",
+     "spec": "type edge = {x0 : real, y0 : real, x1 : real, y1 : real}",
+     "doc": "A directed straight edge segment `(x0, y0) -> (x1, y1)` in pixel coordinates.\n\n",
+     "page": "sig/GEOM2D_RASTER.md#type-edge"
+    },
+    {
+     "kind": "type",
+     "name": "region",
+     "spec": "type region = {x0 : int, y0 : int, width : int, height : int}",
+     "doc": "Target pixel region `(x0, y0)` with width `width` and height `height`.\n\n",
+     "page": "sig/GEOM2D_RASTER.md#type-region"
+    },
+    {
+     "kind": "val",
+     "name": "rasterizeEdges",
+     "spec": "val rasterizeEdges : {region : region, fillRule : fill_rule, edges : edge list} -> real array",
+     "doc": "`rasterizeEdges {region, fillRule, edges}` computes analytical coverage in `[0, 1]` for every pixel of `region`.\n\nReturns a row-major `real array` of length `width * height`.\n\n**Raises** `Domain` if `width < 0` or `height < 0`.\n\n**Example** `Array.length (Geom2dRaster.rasterizeEdges {region = {x0 = 0, y0 = 0, width = 2, height = 2}, fillRule = Geom2dRaster.NonZero, edges = []}) = 4`\n\n",
+     "page": "sig/GEOM2D_RASTER.md#val-rasterizeedges"
+    },
+    {
+     "kind": "val",
+     "name": "rasterizeContours",
+     "spec": "val rasterizeContours : {\n  region : region,\n  fillRule : fill_rule,\n  tolerance : real,\n  contours : Geom2d.segment list list\n} -> real array",
+     "doc": "`rasterizeContours {region, fillRule, tolerance, contours}` flattens `contours` and rasterizes them over `region`.\n\n",
+     "page": "sig/GEOM2D_RASTER.md#val-rasterizecontours"
     }
    ]
   }
  },
  "structures": {
-  "Geom2d": "GEOM2D"
+  "Geom2d": "GEOM2D",
+  "Geom2dRaster": "GEOM2D_RASTER"
  }
 }

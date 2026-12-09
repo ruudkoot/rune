@@ -4,6 +4,7 @@
 
 - `cdf` (val): [DIST](../sig/DIST.md#val-cdf)
 - `ChiSquare` (con): [DIST](../sig/DIST.md#con-chisquare)
+- `choleskyFactor` (val): [LIN_ALG](../sig/LIN_ALG.md#val-choleskyfactor)
 - `ClampedCubic` (con): [SPLINE](../sig/SPLINE.md#con-clampedcubic)
 - `cols` (val): [LIN_ALG](../sig/LIN_ALG.md#val-cols)
 - `Completed` (con): [ODE](../sig/ODE.md#con-completed)

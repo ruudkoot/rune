@@ -1,6 +1,6 @@
 # Regular expressions
 
-<!-- Area: Text and terminals -->
+<!-- Area: XML and Web -->
 
 Unicode regular expressions implementing W3C XML Schema (XSD) 1.1 Appendix G
 and XPath/XQuery Functions and Operators 3.1 section 7.6.

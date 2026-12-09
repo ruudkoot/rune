@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 62 of 62 entries documented |
+| Documentation | 65 of 65 entries documented |
 | Tests | not listed |
 | Source | [lib/geom2d/geom2d\_sig.sml](../../../../lib/geom2d/geom2d_sig.sml) |
 
@@ -37,7 +37,8 @@ approximation.
 [Axis-aligned bounding boxes](#axis-aligned-bounding-boxes) &middot;
 [2D affine transforms](#2d-affine-transforms) &middot;
 [SVG viewBox mapping](#svg-viewbox-mapping) &middot;
-[Curves, SVG Appendix F.6 arcs, bounds and flattening](#curves-svg-appendix-f6-arcs-bounds-and-flattening)
+[Curves, SVG Appendix F.6 arcs, bounds and flattening](#curves-svg-appendix-f6-arcs-bounds-and-flattening) &middot;
+[Distance, winding, and contour flattening](#distance-winding-and-contour-flattening)
 
 ## Interface
 
@@ -152,6 +153,9 @@ sig
   val <a href="#val-segmentlength">segmentLength</a> : segment -&gt; real
   val <a href="#val-flattensegment">flattenSegment</a> : real * segment -&gt; point list
   val <a href="#val-transformsegment">transformSegment</a> : matrix * segment -&gt; segment
+  val <a href="#val-pointtosegdistsq">pointToSegDistSq</a> : point * point * point -&gt; real
+  val <a href="#val-windingnumber">windingNumber</a> : point * (point * point) list -&gt; int
+  val <a href="#val-flattencontours">flattenContours</a> : real * segment list list -&gt; (point * point) list
 end
 </pre>
 
@@ -946,6 +950,38 @@ val transformSegment : matrix * segment -> segment
 Elliptical arcs are transformed exactly via 2x2 symmetric eigendecomposition of the transformed axes, flipping `sweep` when `det m < 0.0`.
 
 **Example** `Real.== (#x (evalSegment (transformSegment (translate (5.0, 0.0), SegLine (pt (1.0, 0.0), pt (2.0, 0.0))), 1.0)), 7.0)`
+
+## Distance, winding, and contour flattening
+
+### <a name="val-pointtosegdistsq"></a>`pointToSegDistSq`
+
+```sml
+val pointToSegDistSq : point * point * point -> real
+```
+
+`pointToSegDistSq (p, a, b)` returns the squared Euclidean distance from point `p` to segment `a -> b`.
+
+**Example** `Real.== (pointToSegDistSq (pt (0.0, 3.0), pt (~2.0, 0.0), pt (2.0, 0.0)), 9.0)`
+
+### <a name="val-windingnumber"></a>`windingNumber`
+
+```sml
+val windingNumber : point * (point * point) list -> int
+```
+
+`windingNumber (p, edges)` computes the exact integer winding number of closed edge list `edges` around `p`.
+
+**Example** `windingNumber (pt (1.0, 1.0), [(pt (0.0, 0.0), pt (2.0, 0.0)), (pt (2.0, 0.0), pt (2.0, 2.0)), (pt (2.0, 2.0), pt (0.0, 2.0)), (pt (0.0, 2.0), pt (0.0, 0.0))]) = 1`
+
+### <a name="val-flattencontours"></a>`flattenContours`
+
+```sml
+val flattenContours : real * segment list list -> (point * point) list
+```
+
+`flattenContours (tolerance, contours)` flattens closed segment contours into straight `(start, end)` edges.
+
+**Example** `List.length (flattenContours (0.1, [[SegLine (pt (0.0, 0.0), pt (2.0, 0.0)), SegLine (pt (2.0, 0.0), pt (2.0, 2.0))]])) = 3`
 
 ---
 

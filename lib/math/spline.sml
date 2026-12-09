@@ -21,53 +21,11 @@ struct
     d : real vector
   }
 
-  (* Solve tridiagonal system lower[i]*x[i-1] + diag[i]*x[i] + upper[i]*x[i+1] = rhs[i]. *)
-  fun solveTridiagonal (lower : real array, diag : real array, upper : real array, rhs : real array) : real array =
-    let
-      val n = Array.length diag
-      val cPrime = Array.array (n, 0.0)
-      val dPrime = Array.array (n, 0.0)
-      val x = Array.array (n, 0.0)
-    in
-      if n = 0 then x
-      else
-        let
-          val d0 = Array.sub (diag, 0)
-          val () =
-            if Real.== (d0, 0.0) orelse not (Real.isFinite d0) then
-              raise SplineError "singular tridiagonal system"
-            else ()
-          val () = Array.update (cPrime, 0, if n > 1 then Array.sub (upper, 0) / d0 else 0.0)
-          val () = Array.update (dPrime, 0, Array.sub (rhs, 0) / d0)
-          fun fwd i =
-            if i >= n then ()
-            else
-              let
-                val li = Array.sub (lower, i)
-                val denom = Array.sub (diag, i) - li * Array.sub (cPrime, i - 1)
-                val () =
-                  if Real.== (denom, 0.0) orelse not (Real.isFinite denom) then
-                    raise SplineError "singular tridiagonal system"
-                  else ()
-              in
-                if i < n - 1 then
-                  Array.update (cPrime, i, Array.sub (upper, i) / denom)
-                else ();
-                Array.update (dPrime, i, (Array.sub (rhs, i) - li * Array.sub (dPrime, i - 1)) / denom);
-                fwd (i + 1)
-              end
-          val () = fwd 1
-          val () = Array.update (x, n - 1, Array.sub (dPrime, n - 1))
-          fun bwd i =
-            if i < 0 then ()
-            else
-              (Array.update (x, i, Array.sub (dPrime, i) - Array.sub (cPrime, i) * Array.sub (x, i + 1));
-               bwd (i - 1))
-          val () = bwd (n - 2)
-        in
-          x
-        end
-    end
+  (* Solve tridiagonal system via LinAlg.solveTridiagonal (lower/upper have length max(0, n - 1)). *)
+  fun solveTridiagonal (lower : real vector, diag : real vector, upper : real vector, rhs : real vector) : real vector =
+    LinAlg.solveTridiagonal {lower = lower, diag = diag, upper = upper, rhs = rhs}
+    handle LinAlg.SingularMatrix msg => raise SplineError msg
+         | LinAlg.DimensionMismatch msg => raise SplineError msg
 
   fun fromSecondDerivs (xs : real vector, ys : real vector, hs : real vector, ds : real vector, m : real array) : t =
     let
@@ -118,29 +76,17 @@ struct
       else
         let
           val interior = n - 2
-          val lo = Array.array (interior, 0.0)
-          val dg = Array.array (interior, 0.0)
-          val up = Array.array (interior, 0.0)
-          val rh = Array.array (interior, 0.0)
-          fun fill k =
-            if k >= interior then ()
-            else
-              let
-                val i = k + 1
-                val hPrev = Vector.sub (hs, i - 1)
-                val hCur = Vector.sub (hs, i)
-              in
-                if k > 0 then Array.update (lo, k, hPrev) else ();
-                Array.update (dg, k, 2.0 * (hPrev + hCur));
-                if k < interior - 1 then Array.update (up, k, hCur) else ();
-                Array.update (rh, k, 6.0 * (Vector.sub (ds, i) - Vector.sub (ds, i - 1)));
-                fill (k + 1)
-              end
-          val () = fill 0
+          val offLen = if interior <= 1 then 0 else interior - 1
+          val lo = Vector.tabulate (offLen, fn k => Vector.sub (hs, k + 1))
+          val dg = Vector.tabulate (interior, fn k =>
+            2.0 * (Vector.sub (hs, k) + Vector.sub (hs, k + 1)))
+          val up = Vector.tabulate (offLen, fn k => Vector.sub (hs, k + 1))
+          val rh = Vector.tabulate (interior, fn k =>
+            6.0 * (Vector.sub (ds, k + 1) - Vector.sub (ds, k)))
           val sol = solveTridiagonal (lo, dg, up, rh)
           fun copy k =
             if k >= interior then ()
-            else (Array.update (m, k + 1, Array.sub (sol, k)); copy (k + 1))
+            else (Array.update (m, k + 1, Vector.sub (sol, k)); copy (k + 1))
           val () = copy 0
         in
           fromSecondDerivs (xs, ys, hs, ds, m)
@@ -154,33 +100,20 @@ struct
           raise SplineError "clamped endpoint derivatives must be finite"
         else ()
       val n = Vector.length xs
-      val lo = Array.array (n, 0.0)
-      val dg = Array.array (n, 0.0)
-      val up = Array.array (n, 0.0)
-      val rh = Array.array (n, 0.0)
       val h0 = Vector.sub (hs, 0)
       val hLast = Vector.sub (hs, n - 2)
-      val () = Array.update (dg, 0, 2.0 * h0)
-      val () = Array.update (up, 0, h0)
-      val () = Array.update (rh, 0, 6.0 * (Vector.sub (ds, 0) - dy0))
-      fun fill i =
-        if i >= n - 1 then ()
-        else
-          let
-            val hPrev = Vector.sub (hs, i - 1)
-            val hCur = Vector.sub (hs, i)
-          in
-            Array.update (lo, i, hPrev);
-            Array.update (dg, i, 2.0 * (hPrev + hCur));
-            Array.update (up, i, hCur);
-            Array.update (rh, i, 6.0 * (Vector.sub (ds, i) - Vector.sub (ds, i - 1)));
-            fill (i + 1)
-          end
-      val () = fill 1
-      val () = Array.update (lo, n - 1, hLast)
-      val () = Array.update (dg, n - 1, 2.0 * hLast)
-      val () = Array.update (rh, n - 1, 6.0 * (dyn - Vector.sub (ds, n - 2)))
-      val m = solveTridiagonal (lo, dg, up, rh)
+      val lo = Vector.tabulate (n - 1, fn k => Vector.sub (hs, k))
+      val dg = Vector.tabulate (n, fn i =>
+        if i = 0 then 2.0 * h0
+        else if i = n - 1 then 2.0 * hLast
+        else 2.0 * (Vector.sub (hs, i - 1) + Vector.sub (hs, i)))
+      val up = Vector.tabulate (n - 1, fn k => Vector.sub (hs, k))
+      val rh = Vector.tabulate (n, fn i =>
+        if i = 0 then 6.0 * (Vector.sub (ds, 0) - dy0)
+        else if i = n - 1 then 6.0 * (dyn - Vector.sub (ds, n - 2))
+        else 6.0 * (Vector.sub (ds, i) - Vector.sub (ds, i - 1)))
+      val sol = solveTridiagonal (lo, dg, up, rh)
+      val m = Array.tabulate (n, fn i => Vector.sub (sol, i))
     in
       fromSecondDerivs (xs, ys, hs, ds, m)
     end
@@ -204,40 +137,29 @@ struct
       else
         let
           val interior = n - 2
-          val lo = Array.array (interior, 0.0)
-          val dg = Array.array (interior, 0.0)
-          val up = Array.array (interior, 0.0)
-          val rh = Array.array (interior, 0.0)
           val h0 = Vector.sub (hs, 0)
           val h1 = Vector.sub (hs, 1)
-          val () = Array.update (dg, 0, (h0 + h1) * (h0 + 2.0 * h1))
-          val () = Array.update (up, 0, h1 * h1 - h0 * h0)
-          val () = Array.update (rh, 0, 6.0 * h1 * (Vector.sub (ds, 1) - Vector.sub (ds, 0)))
-          fun fill k =
-            if k >= interior - 1 then ()
-            else
-              let
-                val i = k + 1
-                val hPrev = Vector.sub (hs, i - 1)
-                val hCur = Vector.sub (hs, i)
-              in
-                Array.update (lo, k, hPrev);
-                Array.update (dg, k, 2.0 * (hPrev + hCur));
-                Array.update (up, k, hCur);
-                Array.update (rh, k, 6.0 * (Vector.sub (ds, i) - Vector.sub (ds, i - 1)));
-                fill (k + 1)
-              end
-          val () = fill 1
           val p = Vector.sub (hs, n - 3)
           val q = Vector.sub (hs, n - 2)
           val last = interior - 1
-          val () = Array.update (lo, last, p * p - q * q)
-          val () = Array.update (dg, last, (p + q) * (2.0 * p + q))
-          val () = Array.update (rh, last, 6.0 * p * (Vector.sub (ds, n - 2) - Vector.sub (ds, n - 3)))
+          val lo = Vector.tabulate (interior - 1, fn j =>
+            if j = last - 1 then p * p - q * q
+            else Vector.sub (hs, j + 1))
+          val dg = Vector.tabulate (interior, fn k =>
+            if k = 0 then (h0 + h1) * (h0 + 2.0 * h1)
+            else if k = last then (p + q) * (2.0 * p + q)
+            else 2.0 * (Vector.sub (hs, k) + Vector.sub (hs, k + 1)))
+          val up = Vector.tabulate (interior - 1, fn k =>
+            if k = 0 then h1 * h1 - h0 * h0
+            else Vector.sub (hs, k + 1))
+          val rh = Vector.tabulate (interior, fn k =>
+            if k = 0 then 6.0 * h1 * (Vector.sub (ds, 1) - Vector.sub (ds, 0))
+            else if k = last then 6.0 * p * (Vector.sub (ds, n - 2) - Vector.sub (ds, n - 3))
+            else 6.0 * (Vector.sub (ds, k + 1) - Vector.sub (ds, k)))
           val sol = solveTridiagonal (lo, dg, up, rh)
           fun copy k =
             if k >= interior then ()
-            else (Array.update (m, k + 1, Array.sub (sol, k)); copy (k + 1))
+            else (Array.update (m, k + 1, Vector.sub (sol, k)); copy (k + 1))
           val () = copy 0
           val m1 = Array.sub (m, 1)
           val m2 = Array.sub (m, 2)
@@ -409,19 +331,7 @@ struct
     in
       if x <= Vector.sub (xs, 0) then 0
       else if x >= Vector.sub (xs, segs) then segs - 1
-      else
-        let
-          fun bsearch (lo, hi) =
-            if hi - lo <= 1 then lo
-            else
-              let val mid = lo + (hi - lo) div 2
-              in
-                if x < Vector.sub (xs, mid) then bsearch (lo, mid)
-                else bsearch (mid, hi)
-              end
-        in
-          bsearch (0, segs)
-        end
+      else BinarySearch.partitionPoint (fn j => Vector.sub (xs, j) <= x) (1, segs) - 1
     end
 
   fun eval (s as {xs, a, b, c, d} : t, x : real) : real =

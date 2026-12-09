@@ -43,8 +43,7 @@ struct
      propIsSlow : bool array ref,
      fastQ : int_queue,
      slowQ : int_queue,
-     trail : trail_entry array ref,
-     trailLen : int ref,
+     trail : trail_entry DynArray.t,
      epoch : int ref,
      failed : bool ref,
      inPropagate : bool ref,
@@ -61,62 +60,15 @@ struct
 
   (* ---- General deterministic utilities ---- *)
 
-  fun sortBy (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            if cmp (x, y) <> GREATER then x :: merge (xs, y :: ys)
-            else y :: merge (x :: xs, ys)
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort zs =
-            let val (a, b) = split (zs, [], [])
-            in merge (msort a, msort b) end
-    in
-      msort xs
-    end
-
-  fun uniqBy (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      val sorted = sortBy cmp xs
-      fun dedup ([], acc) = List.rev acc
-        | dedup (x :: rest, []) = dedup (rest, [x])
-        | dedup (x :: rest, y :: acc) =
-            if cmp (x, y) = EQUAL then dedup (rest, y :: acc)
-            else dedup (rest, x :: y :: acc)
-    in
-      dedup (sorted, [])
-    end
-
-  fun uniqInts (xs : int list) : int list = uniqBy Int.compare xs
+  fun uniqInts (xs : int list) : int list = ListSort.sortUnique Int.compare xs
 
   fun hasDupInts (xs : int list) : bool =
     let
-      val sorted = sortBy Int.compare xs
+      val sorted = ListSort.sort Int.compare xs
       fun check (a :: (rest as b :: _)) = a = b orelse check rest
         | check _ = false
     in
       check sorted
-    end
-
-  fun binarySearch (cmp : 'a * 'a -> order) (vec : 'a vector) (key : 'a) : int option =
-    let
-      fun go (lo, hi) =
-        if lo > hi then NONE
-        else
-          let val mid = lo + (hi - lo) div 2
-          in
-            case cmp (Vector.sub (vec, mid), key) of
-              EQUAL => SOME mid
-            | LESS => go (mid + 1, hi)
-            | GREATER => go (lo, mid - 1)
-          end
-    in
-      go (0, Vector.length vec - 1)
     end
 
   (* Ceiling division ceil(a / b) for b > 0. *)
@@ -246,21 +198,14 @@ struct
      propIsSlow = ref (Array.array (16, false)),
      fastQ = newQueue (),
      slowQ = newQueue (),
-     trail = ref (Array.array (64, dummyTrail)),
-     trailLen = ref 0,
+     trail = DynArray.new (64, dummyTrail),
      epoch = ref 0,
      failed = ref false,
      inPropagate = ref false,
      unboundedShifts = ref 0}
 
   fun pushTrail (st : store, entry : trail_entry) : unit =
-    let
-      val len = !(#trailLen st)
-      val () = growArray (#trail st, len + 1, dummyTrail)
-    in
-      Array.update (!(#trail st), len, entry);
-      #trailLen st := len + 1
-    end
+    DynArray.push (#trail st, entry)
 
   fun clearQueues (st : store) : unit =
     let
@@ -285,21 +230,21 @@ struct
 
   fun checkpoint (st : store) : int =
     (#epoch st := !(#epoch st) + 1;
-     !(#trailLen st))
+     DynArray.length (#trail st))
 
   fun restore (st : store, mark : int) : unit =
     let
-      val len = !(#trailLen st)
+      val tr = #trail st
+      val len = DynArray.length tr
     in
       if mark < 0 orelse mark > len then raise Subscript
       else
         let
           val () = clearQueues st
-          val tr = !(#trail st)
           fun undo i =
             if i < mark then ()
             else
-              (case Array.sub (tr, i) of
+              (case DynArray.sub (tr, i) of
                  SetDom (v, oldDom, oldEp) =>
                    (Array.update (!(#doms st), v, oldDom);
                     Array.update (!(#domEpoch st), v, oldEp))
@@ -318,11 +263,10 @@ struct
                | SetFailed f =>
                    #failed st := f
                | CustomUndo f => f ();
-               Array.update (tr, i, dummyTrail);
                undo (i - 1))
         in
           undo (len - 1);
-          #trailLen st := mark
+          DynArray.truncate (tr, mark)
         end
     end
 
@@ -517,87 +461,11 @@ struct
      else if narrowOk (st, v, dom) then propagate st
      else false)
 
-  (* ---- Iterative Tarjan SCC ---- *)
-
-  fun tarjanSCC (n : int, neighbors : int -> int list) : int * int array =
-    let
-      val index = Array.array (n, ~1)
-      val low = Array.array (n, 0)
-      val onStack = Array.array (n, false)
-      val comp = Array.array (n, ~1)
-      val nextIdx = ref 0
-      val nextComp = ref 0
-      val sccStack : int list ref = ref []
-      val callStack : (int * int list) list ref = ref []
-
-      fun visitNode u =
-        let val idx = !nextIdx
-        in
-          nextIdx := idx + 1;
-          Array.update (index, u, idx);
-          Array.update (low, u, idx);
-          Array.update (onStack, u, true);
-          sccStack := u :: !sccStack;
-          callStack := (u, neighbors u) :: !callStack
-        end
-
-      fun popComponent (root, c) =
-        case !sccStack of
-          [] => ()
-        | v :: vs =>
-            (sccStack := vs;
-             Array.update (onStack, v, false);
-             Array.update (comp, v, c);
-             if v = root then () else popComponent (root, c))
-
-      fun runDFS () =
-        case !callStack of
-          [] => ()
-        | (u, w :: ws) :: rest =>
-            (callStack := (u, ws) :: rest;
-             if Array.sub (index, w) = ~1 then
-               visitNode w
-             else if Array.sub (onStack, w) then
-               let
-                 val iw = Array.sub (index, w)
-                 val lu = Array.sub (low, u)
-               in
-                 if iw < lu then Array.update (low, u, iw) else ()
-               end
-             else ();
-             runDFS ())
-        | (u, []) :: rest =>
-            (callStack := rest;
-             if Array.sub (low, u) = Array.sub (index, u) then
-               let val c = !nextComp
-               in nextComp := c + 1; popComponent (u, c) end
-             else ();
-             (case rest of
-                (parent, _) :: _ =>
-                  let
-                    val lu = Array.sub (low, u)
-                    val lp = Array.sub (low, parent)
-                  in
-                    if lu < lp then Array.update (low, parent, lu) else ()
-                  end
-              | [] => ());
-             runDFS ())
-
-      fun scan i =
-        if i >= n then ()
-        else
-          (if Array.sub (index, i) = ~1 then (visitNode i; runDFS ()) else ();
-           scan (i + 1))
-    in
-      scan 0;
-      (!nextComp, comp)
-    end
-
   (* ---- Linear arithmetic ---- *)
 
   fun normalizeTerms (terms : (IntInf.int * var) list) : (IntInf.int * var) list =
     let
-      val sorted = sortBy (fn ((_, v1), (_, v2)) => Int.compare (v1, v2)) terms
+      val sorted = ListSort.sort (fn ((_, v1), (_, v2)) => Int.compare (v1, v2)) terms
       fun combine ([], acc) = List.rev acc
         | combine ((c, v) :: rest, []) =
             if c = zero then combine (rest, []) else combine (rest, [(c, v)])
@@ -1331,12 +1199,12 @@ struct
         let
           val res = f st andalso propagate st
           val acc = ref []
-          val tr = !(#trail st)
-          val tLen = !(#trailLen st)
+          val tr = #trail st
+          val tLen = DynArray.length tr
           fun scanTrail i =
             if i >= tLen then ()
             else
-              (case Array.sub (tr, i) of
+              (case DynArray.sub (tr, i) of
                  SetDom (v, _, _) => if v < numVarsBefore then acc := v :: !acc else ()
                | _ => ();
                scanTrail (i + 1))
@@ -1782,7 +1650,7 @@ struct
                       SOME x => collect (i + 1, x :: fixed)
                     | NONE => collect (i + 1, fixed)
                 val fixed = collect (0, [])
-                val sortedFixed = sortBy IntInf.compare fixed
+                val sortedFixed = ListSort.sort IntInf.compare fixed
                 fun hasDupInf (a :: (rest as b :: _)) = a = b orelse hasDupInf rest
                   | hasDupInf _ = false
               in
@@ -1833,8 +1701,8 @@ struct
             | _ => gather (i + 1, acc)
           end
       val bounded = gather (0, [])
-      val byHi = sortBy (fn ((_, _, h1), (_, _, h2)) => IntInf.compare (h1, h2)) bounded
-      val distinctLos = uniqBy IntInf.compare (List.map #2 bounded)
+      val byHi = ListSort.sort (fn ((_, _, h1), (_, _, h2)) => IntInf.compare (h1, h2)) bounded
+      val distinctLos = ListSort.sortUnique IntInf.compare (List.map #2 bounded)
 
       fun checkLo [] = true
         | checkLo (lo :: restLos) =
@@ -1859,7 +1727,7 @@ struct
                           else if span = IntInf.fromInt cnt' then
                             let
                               val hallSet = D.interval (D.Finite lo, D.Finite hi)
-                              val hallSorted = sortBy Int.compare inHall'
+                              val hallSorted = ListSort.sort Int.compare inHall'
                               fun inList (x, []) = false
                                 | inList (x, y :: ys) =
                                     if x = y then true
@@ -1909,7 +1777,7 @@ struct
               case D.toList (Array.sub (!(#doms st), Vector.sub (vec, i))) of
                 SOME xs => xs
               | NONE => [])
-          val allVals = uniqBy IntInf.compare (Vector.foldr (fn (xs, acc) => xs @ acc) [] lists)
+          val allVals = ListSort.sortUnique IntInf.compare (Vector.foldr (fn (xs, acc) => xs @ acc) [] lists)
           val valTable = Vector.fromList allVals
           val m = Vector.length valTable
         in
@@ -1925,7 +1793,7 @@ struct
                     val js =
                       List.map
                         (fn x =>
-                           case binarySearch IntInf.compare valTable x of
+                           case BinarySearch.find IntInf.compare (valTable, x) of
                              SOME j => j
                            | NONE => 0)
                         (Vector.sub (lists, i))
@@ -2102,7 +1970,7 @@ struct
                       let val mv = Array.sub (matchVal, u - n)
                       in if mv = ~1 then [] else [mv] end
 
-                  val (_, comp) = tarjanSCC (totalNodes, dmNeighbors)
+                  val (_, comp) = Graph.sccInt (totalNodes, dmNeighbors)
 
                   fun filterVars (i, allFixed) =
                     if i >= n then
@@ -2156,7 +2024,7 @@ struct
                     case D.isSingleton (Array.sub (!(#doms st), Vector.sub (vec, i))) of
                       SOME x => collectFixed (i + 1, x :: acc)
                     | NONE => collectFixed (i + 1, acc)
-                val fixed = sortBy IntInf.compare (collectFixed (0, []))
+                val fixed = ListSort.sort IntInf.compare (collectFixed (0, []))
                 fun hasDupInf (a :: (rest as b :: _)) = a = b orelse hasDupInf rest
                   | hasDupInf _ = false
               in
@@ -2240,7 +2108,7 @@ struct
         val nInf = IntInf.fromInt n
 
         (* Sort counts by key and equate duplicate keys *)
-        val sortedCounts = sortBy (fn ((k1, _), (k2, _)) => IntInf.compare (k1, k2)) counts
+        val sortedCounts = ListSort.sort (fn ((k1, _), (k2, _)) => IntInf.compare (k1, k2)) counts
         fun dedupCounts ([], acc) = SOME (List.rev acc)
           | dedupCounts ((k, c) :: rest, []) = dedupCounts (rest, [(k, c)])
           | dedupCounts ((k, c) :: rest, (k0, c0) :: acc) =
@@ -2568,7 +2436,7 @@ struct
                                            else acc
                                          end)
                                       [] (Array.sub (gAdj, u))
-                                  val (_, comp) = tarjanSCC (tNode + 1, resNeighbors)
+                                  val (_, comp) = Graph.sccInt (tNode + 1, resNeighbors)
 
                                   fun filterValEdges [] = true
                                     | filterValEdges ((i, j, e) :: rest) =
@@ -2733,7 +2601,7 @@ struct
         if List.null rows then true
         else
           let
-            val uniqTuples = uniqBy compareIntInfList tuples
+            val uniqTuples = ListSort.sortUnique compareIntInfList tuples
 
             fun postRow (row : var list) : bool =
               let
@@ -2946,7 +2814,7 @@ struct
 
                     (* Build piecewise-constant profile segments (tLo, tHi, used) *)
                     val sortedEvs =
-                      sortBy (fn ((t1, _), (t2, _)) => IntInf.compare (t1, t2)) (!events)
+                      ListSort.sort (fn ((t1, _), (t2, _)) => IntInf.compare (t1, t2)) (!events)
 
                     fun buildProfile ([], _, _, peak, acc) = (peak, List.rev acc)
                       | buildProfile ((t, delta) :: rest, curT, curH, peak, acc) =
@@ -3072,8 +2940,8 @@ struct
                                           else collect (i + 1, acc)
                                         end
                                     val bTasks = collect (0, [])
-                                    val starts = uniqBy IntInf.compare (List.map #1 bTasks)
-                                    val ends = uniqBy IntInf.compare (List.map #2 bTasks)
+                                    val starts = ListSort.sortUnique IntInf.compare (List.map #1 bTasks)
+                                    val ends = ListSort.sortUnique IntInf.compare (List.map #2 bTasks)
                                     fun maxI (a, b) = if IntInf.>= (a, b) then a else b
                                     fun minI (a, b) = if IntInf.<= (a, b) then a else b
                                     fun checkWindow (a, b) =
@@ -3238,7 +3106,7 @@ struct
                                     case D.toList (Array.sub (doms', Vector.sub (succs, u))) of
                                       SOME xs => List.map (fn x => IntInf.toInt x - 1) xs
                                     | NONE => []
-                                  val (numSCC, _) = tarjanSCC (n, domNeighbors)
+                                  val (numSCC, _) = Graph.sccInt (n, domNeighbors)
                                 in
                                   if numSCC > 1 then Failed else Keep
                                 end
@@ -3275,7 +3143,7 @@ struct
             val stateVec = Vector.fromList allStates
             val numStates = Vector.length stateVec
             fun idxOf q =
-              case binarySearch Int.compare stateVec q of
+              case BinarySearch.find Int.compare (stateVec, q) of
                 SOME i => i
               | NONE => 0
             val startIdx = idxOf startState
@@ -3295,7 +3163,7 @@ struct
               let
                 fun clean i =
                   if i >= numStates then ()
-                  else (Array.update (outTrans, i, uniqBy cmpTrans (Array.sub (outTrans, i))); clean (i + 1))
+                  else (Array.update (outTrans, i, ListSort.sortUnique cmpTrans (Array.sub (outTrans, i))); clean (i + 1))
               in
                 clean 0
               end

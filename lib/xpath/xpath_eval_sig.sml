@@ -147,4 +147,51 @@ sig
 
      Raises: `XPath.XPathError` (`XPST0003`) if `axisName` is not one of the 13 XPath axes. *)
   val evaluateAxis : string * Xdm.node -> Xdm.node list
+
+  (* A parsed piece of an Attribute Value Template (AVT) or Text Value Template (TVT). *)
+  datatype template_part =
+      TemplateLit of string                      (* literal text segment with `{{`/`}}` unescaped *)
+    | TemplateExpr of string                     (* raw XPath expression source between `{` and `}` *)
+
+  (* `evalArith ctx (opName, s1, s2)` evaluates XPath 3.1 binary arithmetic on `s1` and `s2`.
+
+     Supports `"+"`, `"-"`, `"*"`, `"div"`, `"idiv"`, and `"mod"`, including
+     numeric promotion, `xs:untypedAtomic` casting, and date/time/duration
+     operations using the implicit timezone from `ctx`.
+
+     Raises: `XPath.XPathError` (`FOAR0001`, `FOAR0002`, `XPTY0004`, `XPST0003`, `FORG0001`) on arithmetic, type or operator errors.
+
+     Example: `stringValueOfItem (valOf (Xdm.head (evalArith XPath.defaultDynamic ("+", Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, "2"))), Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, "3"))))))) = "5"` *)
+  val evalArith : XPath.dynamic_context -> string * Xdm.seq * Xdm.seq -> Xdm.seq
+
+  (* `evalUnary (opName, s)` evaluates XPath 3.1 unary `"+"` or `"-"` on `s`.
+
+     Raises: `XPath.XPathError` (`XPTY0004`, `XPST0003`, `FORG0001`) on non-numeric or invalid operands.
+
+     Example: `stringValueOfItem (valOf (Xdm.head (evalUnary ("-", Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, "7"))))))) = "-7"` *)
+  val evalUnary : string * Xdm.seq -> Xdm.seq
+
+  (* `combineNodes (opName, s1, s2)` evaluates XPath 3.1 node-set combination
+     (`"union"` / `"|"`, `"intersect"`, or `"except"`) in forward document order.
+
+     Raises: `XPath.XPathError` (`XPTY0004`, `XPST0003`) if operands contain non-nodes or `opName` is unknown. *)
+  val combineNodes : string * Xdm.seq * Xdm.seq -> Xdm.seq
+
+  (* `parseValueTemplate s` parses an AVT or TVT string into alternating literal and expression parts.
+
+     Handles doubled `{{`/`}}` escapes, quoted strings, nested `(: ... :)`
+     XPath comments, and nested `{ ... }` braces.
+
+     Raises: `XPath.XPathError` (`XPST0003`) on unclosed `{`, unmatched `}`, or unterminated string/comment.
+
+     Example: `parseValueTemplate "a{1 + 2}{{b}}" = [TemplateLit "a", TemplateExpr "1 + 2", TemplateLit "{b}"]` *)
+  val parseValueTemplate : string -> template_part list
+
+  (* `jsonToXdm v` converts a `Json.value` into its XDM 3.1 sequence representation.
+
+     Maps `Json.Null` to the empty sequence, numbers to `xs:double`, objects to
+     maps with `use-first` duplicate handling, and arrays to XDM arrays.
+
+     Example: `Xdm.isEmpty (jsonToXdm Json.Null)` *)
+  val jsonToXdm : Json.value -> Xdm.seq
 end

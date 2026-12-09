@@ -73,14 +73,8 @@ struct
 
   (* ---- Small ASCII and component-value helpers ---- *)
 
-  fun asciiLowerChar c =
-    if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
-
-  fun asciiLower s =
-    CharVector.tabulate (String.size s, fn i => asciiLowerChar (String.sub (s, i)))
-
-  fun isCssWsChar c =
-    c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\f"
+  val asciiLower = Ascii.toLower
+  val isCssWsChar = Ascii.isSpace
 
   fun splitCssWs (s : string) : string list =
     String.tokens isCssWsChar s

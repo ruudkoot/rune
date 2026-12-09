@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GEOM2D`](../sig/GEOM2D.md) |
 | Status | required |
-| Members | 62 |
+| Members | 65 |
 | Tests | not listed |
 | Source | [lib/geom2d/geom2d.sml](../../../../lib/geom2d/geom2d.sml) |
 
@@ -53,6 +53,7 @@ What each means is on [`GEOM2D`](../sig/GEOM2D.md); the types are this structure
 | val | [`dot`](../sig/GEOM2D.md#val-dot) | `vec * vec -> real` |
 | val | [`endAngleRad`](../sig/GEOM2D.md#val-endanglerad) | `segment -> real option` |
 | val | [`evalSegment`](../sig/GEOM2D.md#val-evalsegment) | `segment * real -> point` |
+| val | [`flattenContours`](../sig/GEOM2D.md#val-flattencontours) | `real * segment list list -> (point * point) list` |
 | val | [`flattenSegment`](../sig/GEOM2D.md#val-flattensegment) | `real * segment -> point list` |
 | val | [`identity`](../sig/GEOM2D.md#val-identity) | `matrix` |
 | val | [`intersectBox`](../sig/GEOM2D.md#val-intersectbox) | `box * box -> box option` |
@@ -63,6 +64,7 @@ What each means is on [`GEOM2D`](../sig/GEOM2D.md); the types are this structure
 | val | [`origin`](../sig/GEOM2D.md#val-origin) | `point` |
 | val | [`padBBox`](../sig/GEOM2D.md#val-padbbox) | `real -> bbox -> bbox` |
 | val | [`padBox`](../sig/GEOM2D.md#val-padbox) | `real -> box -> box` |
+| val | [`pointToSegDistSq`](../sig/GEOM2D.md#val-pointtosegdistsq) | `point * point * point -> real` |
 | val | [`pt`](../sig/GEOM2D.md#val-pt) | `real * real -> point` |
 | val | [`quadToCubic`](../sig/GEOM2D.md#val-quadtocubic) | `point * point * point -> point * point * point * point` |
 | val | [`rotateAroundDeg`](../sig/GEOM2D.md#val-rotatearounddeg) | `real * real * real -> matrix` |
@@ -84,6 +86,7 @@ What each means is on [`GEOM2D`](../sig/GEOM2D.md); the types are this structure
 | val | [`unionBox`](../sig/GEOM2D.md#val-unionbox) | `box * box -> box` |
 | val | [`vec`](../sig/GEOM2D.md#val-vec) | `real * real -> vec` |
 | val | [`viewBoxMatrix`](../sig/GEOM2D.md#val-viewboxmatrix) | `{align : align, meetOrSlice : meet_or_slice, viewBox : box, viewport : box} -> matrix` |
+| val | [`windingNumber`](../sig/GEOM2D.md#val-windingnumber) | `point * (point * point) list -> int` |
 
 ---
 

@@ -35,84 +35,17 @@ struct
 
   (* ---- Growable byte buffer ---- *)
 
-  type buf = {arr : Word8Array.array ref, len : int ref}
+  type buf = ByteBuf.t
 
   fun mkBuf (cap : int) : buf =
-    let
-      val c = if cap < 64 then 64 else cap
-    in
-      {arr = ref (Word8Array.array (c, 0w0)), len = ref 0}
-    end
+    ByteBuf.new (if cap < 64 then 64 else cap)
 
-  fun bufEnsure ({arr, len} : buf, extra : int) : unit =
-    let
-      val cur = !arr
-      val need = !len + extra
-      val cap = Word8Array.length cur
-    in
-      if need <= cap then ()
-      else
-        let
-          fun grow c = if c >= need then c else grow (c * 2)
-          val newCap = grow (if cap < 64 then 64 else cap)
-          val next = Word8Array.array (newCap, 0w0)
-          val () =
-            Word8Array.copy {
-              src = cur,
-              dst = next,
-              di = 0
-            }
-        in
-          arr := next
-        end
-    end
-
-  fun bufPushByte (b as {arr, len} : buf, w : Word8.word) : unit =
-    let
-      val n = !len
-      val () = bufEnsure (b, 1)
-    in
-      Word8Array.update (!arr, n, w);
-      len := n + 1
-    end
-
-  fun bufPushIntByte (b : buf, x : int) : unit =
-    bufPushByte (b, Word8.fromInt (x mod 256))
-
-  fun bufPushString (b as {arr, len} : buf, s : string) : unit =
-    let
-      val m = String.size s
-      val () = if m = 0 then () else bufEnsure (b, m)
-      val base = !len
-      val a = !arr
-      fun loop i =
-        if i >= m then ()
-        else (
-          Word8Array.update (a, base + i, Word8.fromInt (Char.ord (String.sub (s, i))));
-          loop (i + 1)
-        )
-    in
-      loop 0;
-      len := base + m
-    end
-
-  fun bufPushVec (b as {arr, len} : buf, v : Word8Vector.vector) : unit =
-    let
-      val m = Word8Vector.length v
-      val () = if m = 0 then () else bufEnsure (b, m)
-      val base = !len
-    in
-      if m = 0 then ()
-      else (
-        Word8Array.copyVec {src = v, dst = !arr, di = base};
-        len := base + m
-      )
-    end
-
-  fun bufLength ({len, ...} : buf) : int = !len
-
-  fun bufToVector ({arr, len} : buf) : Word8Vector.vector =
-    Word8ArraySlice.vector (Word8ArraySlice.slice (!arr, 0, SOME (!len)))
+  val bufPushByte = ByteBuf.pushByte
+  val bufPushIntByte = ByteBuf.pushIntByte
+  val bufPushString = ByteBuf.pushString
+  val bufPushVec = ByteBuf.pushBytes
+  val bufLength = ByteBuf.length
+  val bufToVector = ByteBuf.toVector
 
   (* ---- Dictionary helpers ---- *)
 
@@ -157,10 +90,7 @@ struct
     Word8.toInt (Word8Vector.sub (v, i))
 
   fun hexDigitVal (b : int) : int option =
-    if b >= 0x30 andalso b <= 0x39 then SOME (b - 0x30)
-    else if b >= 0x41 andalso b <= 0x46 then SOME (b - 0x41 + 10)
-    else if b >= 0x61 andalso b <= 0x66 then SOME (b - 0x61 + 10)
-    else NONE
+    if b >= 0 andalso b <= 255 then Hex.digitVal (Char.chr b) else NONE
 
   fun hexCharUpper (n : int) : char =
     if n < 10 then Char.chr (0x30 + n)
@@ -291,24 +221,11 @@ struct
       bufPushIntByte (b, 0x29) (* ')' *)
     end
 
-  fun encodeHexStringToBuf (b : buf, v : Word8Vector.vector) : unit =
-    let
-      val n = Word8Vector.length v
-      val () = bufPushIntByte (b, 0x3C) (* '<' *)
-      fun loop i =
-        if i >= n then ()
-        else
-          let
-            val c = byteAt (v, i)
-          in
-            bufPushIntByte (b, Char.ord (hexCharUpper (c div 16)));
-            bufPushIntByte (b, Char.ord (hexCharUpper (c mod 16)));
-            loop (i + 1)
-          end
-    in
-      loop 0;
-      bufPushIntByte (b, 0x3E) (* '>' *)
-    end
+  fun encodeHexStringToBuf (b : buf, v : Word8Vector.vector) : unit = (
+    bufPushIntByte (b, 0x3C); (* '<' *)
+    bufPushString (b, Hex.encodeBytesUpper v);
+    bufPushIntByte (b, 0x3E) (* '>' *)
+  )
 
   fun serializeDictToBuf (b : buf, entries : (string * obj) list) : unit =
     case entries of

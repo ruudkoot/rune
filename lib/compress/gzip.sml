@@ -27,26 +27,6 @@ struct
     Word8Vector.sub (v, 0) = 0wx1F andalso
     Word8Vector.sub (v, 1) = 0wx8B
 
-  fun u32LEBytes w =
-    Word8Vector.fromList [
-      Word8.fromInt (Word32.toInt (Word32.andb (w, 0wxFF))),
-      Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w8), 0wxFF))),
-      Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w16), 0wxFF))),
-      Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w24), 0wxFF)))
-    ]
-
-  fun readU32LE (v, off) =
-    let
-      val b0 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off)))
-      val b1 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 1)))
-      val b2 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 2)))
-      val b3 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 3)))
-    in
-      Word32.orb (
-        Word32.orb (b0, Word32.<< (b1, 0w8)),
-        Word32.orb (Word32.<< (b2, 0w16), Word32.<< (b3, 0w24)))
-    end
-
   fun hasNul s =
     let
       val n = String.size s
@@ -71,50 +51,49 @@ struct
         | Deflate.Store => 0w4
         | Deflate.Default => 0w0
 
-      val extraPart =
+      val () =
         case #extra hdr of
-          NONE => Word8Vector.fromList []
+          NONE => ()
         | SOME ex =>
-            let val n = Word8Vector.length ex
-            in
-              if n > 65535 then
-                fail ("GZIP-HEADER", "gzip extra field exceeds 65535 bytes", 0)
-              else
-                Word8Vector.concat [
-                  Word8Vector.fromList [Word8.fromInt (n mod 256), Word8.fromInt (n div 256)],
-                  ex
-                ]
-            end
-
-      val namePart =
+            if Word8Vector.length ex > 65535 then
+              fail ("GZIP-HEADER", "gzip extra field exceeds 65535 bytes", 0)
+            else ()
+      val () =
         case #filename hdr of
-          NONE => Word8Vector.fromList []
+          NONE => ()
         | SOME s =>
-            if hasNul s then
-              fail ("GZIP-HEADER", "gzip filename contains NUL byte", 0)
-            else
-              Word8Vector.concat [Byte.stringToBytes s, Word8Vector.fromList [0w0]]
-
-      val commentPart =
+            if hasNul s then fail ("GZIP-HEADER", "gzip filename contains NUL byte", 0)
+            else ()
+      val () =
         case #comment hdr of
-          NONE => Word8Vector.fromList []
+          NONE => ()
         | SOME s =>
-            if hasNul s then
-              fail ("GZIP-HEADER", "gzip comment contains NUL byte", 0)
-            else
-              Word8Vector.concat [Byte.stringToBytes s, Word8Vector.fromList [0w0]]
+            if hasNul s then fail ("GZIP-HEADER", "gzip comment contains NUL byte", 0)
+            else ()
 
-      val prefix = Word8Vector.fromList [0wx1F, 0wx8B, 0wx08, Word8.fromInt flg]
-      val mtimeBytes = u32LEBytes (#mtime hdr)
-      val xflOs = Word8Vector.fromList [xfl, #os hdr]
       val body = Deflate.compress level data
-      val crcBytes = u32LEBytes (Crc32.compute data)
-      val isizeBytes = u32LEBytes (Word32.fromInt (Word8Vector.length data))
+      val out = ByteBuf.new (Word8Vector.length body + 32)
     in
-      Word8Vector.concat [
-        prefix, mtimeBytes, xflOs, extraPart, namePart, commentPart,
-        body, crcBytes, isizeBytes
-      ]
+      ByteBuf.pushByte (out, 0wx1F);
+      ByteBuf.pushByte (out, 0wx8B);
+      ByteBuf.pushByte (out, 0wx08);
+      ByteBuf.pushIntByte (out, flg);
+      ByteBuf.pushU32LE (out, #mtime hdr);
+      ByteBuf.pushByte (out, xfl);
+      ByteBuf.pushByte (out, #os hdr);
+      (case #extra hdr of
+         NONE => ()
+       | SOME ex => (ByteBuf.pushU16LE (out, Word8Vector.length ex); ByteBuf.pushBytes (out, ex)));
+      (case #filename hdr of
+         NONE => ()
+       | SOME s => (ByteBuf.pushString (out, s); ByteBuf.pushByte (out, 0w0)));
+      (case #comment hdr of
+         NONE => ()
+       | SOME s => (ByteBuf.pushString (out, s); ByteBuf.pushByte (out, 0w0)));
+      ByteBuf.pushBytes (out, body);
+      ByteBuf.pushU32LE (out, Crc32.compute data);
+      ByteBuf.pushU32LE (out, Word32.fromInt (Word8Vector.length data));
+      ByteBuf.toVector out
     end
 
   fun compress level data =
@@ -165,7 +144,7 @@ struct
             if flg div 32 <> 0 then
               fail ("GZIP-HEADER", "reserved gzip header flags set", memberStart + 3)
             else ()
-          val mtime = readU32LE (v, memberStart + 4)
+          val mtime = Binary.getU32LE (v, memberStart + 4)
           val os = Word8Vector.sub (v, memberStart + 9)
           val hasHcrc = ((flg div 2) mod 2) = 1
           val hasExtra = ((flg div 4) mod 2) = 1
@@ -179,9 +158,7 @@ struct
                 fail ("TRUNCATED", "truncated gzip FEXTRA length", !cur)
               else
                 let
-                  val xlen =
-                    Word8.toInt (Word8Vector.sub (v, !cur)) +
-                    Word8.toInt (Word8Vector.sub (v, !cur + 1)) * 256
+                  val xlen = Binary.getU16LE (v, !cur)
                   val dataStart = !cur + 2
                 in
                   if dataStart + xlen > totalLen then
@@ -226,9 +203,7 @@ struct
                 fail ("TRUNCATED", "truncated gzip FHCRC", !cur)
               else
                 let
-                  val hcrcExpected =
-                    Word8.toInt (Word8Vector.sub (v, !cur)) +
-                    Word8.toInt (Word8Vector.sub (v, !cur + 1)) * 256
+                  val hcrcExpected = Binary.getU16LE (v, !cur)
                   val hdrCrc32 =
                     Crc32.finish (Crc32.updateSlice (
                       Crc32.init,
@@ -253,8 +228,8 @@ struct
             if trlPos + 8 > totalLen then
               fail ("TRUNCATED", "truncated gzip trailer", trlPos)
             else ()
-          val expectedCrc = readU32LE (v, trlPos)
-          val expectedIsize = readU32LE (v, trlPos + 4)
+          val expectedCrc = Binary.getU32LE (v, trlPos)
+          val expectedIsize = Binary.getU32LE (v, trlPos + 4)
           val actualCrc = Crc32.compute data
           val () =
             if actualCrc <> expectedCrc then

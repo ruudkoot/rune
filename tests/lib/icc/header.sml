@@ -226,11 +226,53 @@ struct
       check ("v2 intent Saturation", Icc.renderingIntent p2 = Icc.Saturation)
     end
 
+  fun mlucLoneSurrogates () =
+    let
+      val r = "\239\191\189" (* U+FFFD *)
+      fun makeMluc utf16Bytes =
+        let
+          val mlucTag = Word8Vector.concat [
+            enc4 "mluc", zeros 4,
+            be32 1, be32 12,
+            enc4 "enUS", be32 (Word8Vector.length utf16Bytes), be32 28,
+            utf16Bytes
+          ]
+        in
+          Icc.parse (buildProfile ([0w4, 0wx40, 0w0, 0w0], "mntr", "RGB ", "XYZ ", 0,
+                                   [("desc", mlucTag)]))
+        end
+      fun checkDesc (label, utf16List, expected) =
+        let
+          val p = makeMluc (Word8Vector.fromList (List.map w8 utf16List))
+          val got = Icc.description p
+        in
+          check (label ^ " matches U+FFFD replacement", got = SOME expected);
+          check (label ^ " produces strictly valid UTF-8",
+                 case got of SOME s => Utf8.isValid s | NONE => false)
+        end
+    in
+      checkDesc ("lone low surrogate between ASCII",
+                 [0x00, 0x41, 0xDC, 0x00, 0x00, 0x42], "A" ^ r ^ "B");
+      checkDesc ("lone low surrogate at end",
+                 [0x00, 0x41, 0xDF, 0xFF], "A" ^ r);
+      checkDesc ("lone high surrogate at end",
+                 [0x00, 0x41, 0xD8, 0x00], "A" ^ r);
+      checkDesc ("lone high surrogate before ASCII",
+                 [0xD8, 0x00, 0x00, 0x41], r ^ "A");
+      checkDesc ("reversed surrogate pair DC00 D800",
+                 [0xDC, 0x00, 0xD8, 0x00], r ^ r);
+      checkDesc ("double high surrogate + valid low",
+                 [0xD8, 0x00, 0xD8, 0x3D, 0xDE, 0x00], r ^ "\240\159\152\128");
+      checkDesc ("lone high surrogate before NUL terminator",
+                 [0xD8, 0x00, 0x00, 0x00, 0x00, 0x41], r)
+    end
+
   val tests =
     Test.describe "icc/header"
       [Test.it "canonical-headers" canonicalHeaders,
        Test.it "profile-id-invariance" profileIdInvariance,
-       Test.it "text-tag-codecs" textTagCodecs]
+       Test.it "text-tag-codecs" textTagCodecs,
+       Test.it "mluc-lone-surrogates" mlucLoneSurrogates]
 end
 
 structure IccHeaderTestsMain =

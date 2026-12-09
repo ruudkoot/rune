@@ -75,7 +75,7 @@ struct
          | "Zmth" => ["math", "DFLT"]
          | "math" => ["math", "DFLT"]
          | _ =>
-             if String.size sc = 4 then [CharVector.map Char.toLower sc, "DFLT"]
+             if String.size sc = 4 then [Ascii.toLower sc, "DFLT"]
              else ["DFLT", "latn"])
 
   (* ---- Working buffer glyph item ---- *)
@@ -1172,24 +1172,24 @@ struct
                                            let
                                              val pvCnt = Ot.u16 (gpos, psOff)
                                              val recSz = 2 + pairVrSz
-                                             fun bsearch (lo, hi) =
-                                               if lo > hi then NONE
+                                             val foundOpt =
+                                               if psOff + 2 + pvCnt * recSz > len then NONE
                                                else
                                                  let
-                                                   val mid = lo + (hi - lo) div 2
-                                                   val rOff = psOff + 2 + mid * recSz
+                                                   val idx = BinarySearch.partitionPoint
+                                                     (fn i => Ot.u16 (gpos, psOff + 2 + i * recSz) < g2)
+                                                     (0, pvCnt)
                                                  in
-                                                   if rOff + recSz > len then NONE
-                                                   else
-                                                     let val sg = Ot.u16 (gpos, rOff)
+                                                   if idx < pvCnt then
+                                                     let val rOff = psOff + 2 + idx * recSz
                                                      in
-                                                       if g2 < sg then bsearch (lo, mid - 1)
-                                                       else if g2 > sg then bsearch (mid + 1, hi)
-                                                       else SOME (rOff + 2)
+                                                       if Ot.u16 (gpos, rOff) = g2 then SOME (rOff + 2)
+                                                       else NONE
                                                      end
+                                                   else NONE
                                                  end
                                            in
-                                             case bsearch (0, pvCnt - 1) of
+                                             case foundOpt of
                                                NONE => NONE
                                              | SOME vrOff =>
                                                  let
@@ -1523,26 +1523,27 @@ struct
     let
       val len = Word8Vector.length kern
       fun bsearch (pairsOff, nPairs) =
-        let
-          fun lp (lo, hi) =
-            if lo > hi then NONE
-            else
+        if pairsOff + nPairs * 6 > len then NONE
+        else
+          let
+            val idx = BinarySearch.partitionPoint (fn i =>
               let
-                val mid = lo + (hi - lo) div 2
-                val pOff = pairsOff + mid * 6
+                val pOff = pairsOff + i * 6
+                val a = Ot.u16 (kern, pOff)
+                val b = Ot.u16 (kern, pOff + 2)
               in
-                if pOff + 6 > len then NONE
-                else
-                  let
-                    val a = Ot.u16 (kern, pOff)
-                    val b = Ot.u16 (kern, pOff + 2)
-                  in
-                    if lg < a orelse (lg = a andalso rg < b) then lp (lo, mid - 1)
-                    else if lg > a orelse (lg = a andalso rg > b) then lp (mid + 1, hi)
-                    else SOME (Ot.i16 (kern, pOff + 4))
-                  end
+                a < lg orelse (a = lg andalso b < rg)
+              end) (0, nPairs)
+          in
+            if idx < nPairs then
+              let val pOff = pairsOff + idx * 6
+              in
+                if Ot.u16 (kern, pOff) = lg andalso Ot.u16 (kern, pOff + 2) = rg then
+                  SOME (Ot.i16 (kern, pOff + 4))
+                else NONE
               end
-        in lp (0, nPairs - 1) end
+            else NONE
+          end
     in
       if len < 4 then 0
       else

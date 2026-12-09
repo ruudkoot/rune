@@ -116,8 +116,7 @@ struct
                     | NONE => 0
                   val () = if gid <> 0 then used := (gid, cp) :: !used else ()
                 in
-                  PdfLex.bufPushIntByte (b, (gid div 256) mod 256);
-                  PdfLex.bufPushIntByte (b, gid mod 256)
+                  ByteBuf.pushU16BE (b, gid)
                 end) cps
           in
             PdfLex.bufToVector b
@@ -167,16 +166,12 @@ struct
                       val tjVal = ~ (Real.fromInt kern * 1000.0 / upem)
                       val items2 = PdfContent.TjAdjust tjVal :: items1
                       val nextBuf = PdfLex.mkBuf 32
-                      val () = (
-                        PdfLex.bufPushIntByte (nextBuf, (gid div 256) mod 256);
-                        PdfLex.bufPushIntByte (nextBuf, gid mod 256)
-                      )
+                      val () = ByteBuf.pushU16BE (nextBuf, gid)
                     in
                       go (rest, SOME gid, nextBuf, items2)
                     end
                   else (
-                    PdfLex.bufPushIntByte (curBuf, (gid div 256) mod 256);
-                    PdfLex.bufPushIntByte (curBuf, gid mod 256);
+                    ByteBuf.pushU16BE (curBuf, gid);
                     go (rest, SOME gid, curBuf, itemsAcc)
                   )
                 end
@@ -241,9 +236,9 @@ struct
       val b = PdfLex.mkBuf (String.size psName + Vector.length retainedGids * 4 + 8)
       val () = PdfLex.bufPushString (b, psName ^ ":")
       val () = Vector.app (fn g => PdfLex.bufPushString (b, PdfLex.formatInt g ^ ",")) retainedGids
-      val digest = Sha256.digest (Byte.bytesToString (PdfLex.bufToVector b))
+      val digest = Sha256.digestBytes (PdfLex.bufToVector b)
       fun letter i =
-        Char.chr (Char.ord #"A" + (Char.ord (String.sub (digest, i)) mod 26))
+        Char.chr (Char.ord #"A" + (Word8.toInt (Word8Vector.sub (digest, i)) mod 26))
     in
       CharVector.tabulate (6, letter)
     end
@@ -343,12 +338,9 @@ struct
 
           val pairMap =
             List.foldl (fn ((gid, cp), m) =>
-              if gid > 0 then
-                case PdfCmap.imapFind (m, gid) of
-                  SOME _ => m
-                | NONE => PdfCmap.imapInsert (m, gid, cp)
-              else m) PdfCmap.E rawPairs
-          val sortedPairs = PdfCmap.imapFoldr (fn (g, cp, acc) => (g, cp) :: acc) [] pairMap
+              if gid > 0 then IntMap.insertIfAbsent (m, gid, cp)
+              else m) IntMap.empty rawPairs
+          val sortedPairs = IntMap.listItemsi pairMap
           val reqGids = List.map #1 sortedPairs
 
           val subRes =

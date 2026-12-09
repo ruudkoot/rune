@@ -4,6 +4,7 @@
 
 - `qqDist` (val): [STATS](../sig/STATS.md#val-qqdist)
 - `qqNormal` (val): [STATS](../sig/STATS.md#val-qqnormal)
+- `qrFactor` (val): [LIN_ALG](../sig/LIN_ALG.md#val-qrfactor)
 - `quantile` (val): [DIST](../sig/DIST.md#val-quantile), [STATS](../sig/STATS.md#val-quantile)
 - `quantile_type` (type): [STATS](../sig/STATS.md#type-quantile_type)
 - `quantiles` (val): [STATS](../sig/STATS.md#val-quantiles)

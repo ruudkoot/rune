@@ -2,7 +2,7 @@
    (docs/plans/lib/image.md, M7-M8): Huffman SOF0 Baseline, SOF1 Extended
    8/12-bit, SOF2 Progressive decode and encode, SOF3 Lossless DPCM, LLM and
    float 8x8 DCT/IDCT, fancy chroma upsampling, and 2-pass optimal Huffman. *)
-requires icc exif image end
+requires binary icc exif image end
 exports (structure Jpeg, signature JPEG)
 annotate "demand" in
   jpeg_bits.sml

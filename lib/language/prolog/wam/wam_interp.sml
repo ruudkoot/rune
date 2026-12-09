@@ -113,135 +113,27 @@ struct
   }
 
   type proc_table = {
-    buckets : (string * compiled_proc) list array ref,
-    count : int ref
+    tbl : compiled_proc StringTable.table,
+    pis : Wam.pi StringMap.map ref
   }
 
-  fun hashString (s : string) : word =
-    let
-      val n = String.size s
-      fun loop (i, h) =
-        if i >= n then h
-        else
-          let
-            val c = Word.fromInt (Char.ord (String.sub (s, i)))
-            val h1 = Word.xorb (h, c)
-            val h2 = Word.* (h1, 0w16777619)
-          in
-            loop (i + 1, h2)
-          end
-    in
-      loop (0, 0w2166136261)
-    end
-
-  fun bucketIndex (h : word, len : int) : int =
-    Word.toInt (Word.mod (h, Word.fromInt len))
-
   fun newProcTable (cap : int) : proc_table =
-    let val c = if cap < 16 then 16 else cap
-    in {buckets = ref (Array.array (c, [])), count = ref 0} end
+    {tbl = StringTable.create (Int.max (16, cap)),
+     pis = ref StringMap.empty}
 
-  fun procTableResize (tbl : proc_table) : unit =
-    let
-      val old = !(#buckets tbl)
-      val oldLen = Array.length old
-      val newLen = oldLen * 2
-      val next = Array.array (newLen, [])
-      fun insertBucket [] = ()
-        | insertBucket ((k, v) :: rest) =
-            let val idx = bucketIndex (hashString k, newLen)
-            in
-              Array.update (next, idx, (k, v) :: Array.sub (next, idx));
-              insertBucket rest
-            end
-      fun loop i =
-        if i >= oldLen then ()
-        else (insertBucket (Array.sub (old, i)); loop (i + 1))
-    in
-      loop 0;
-      #buckets tbl := next
-    end
+  fun procTablePut (pt : proc_table, key : string, cp : compiled_proc) : unit =
+    (StringTable.insert (#tbl pt, key, cp);
+     #pis pt := StringMap.insert (!(#pis pt), key, #pi (#proc cp)))
 
-  fun procTablePut (tbl : proc_table, key : string, cp : compiled_proc) : unit =
-    let
-      val arr = !(#buckets tbl)
-      val idx = bucketIndex (hashString key, Array.length arr)
-      fun replace ([], acc) = (false, (key, cp) :: List.rev acc)
-        | replace ((e as (k, _)) :: rest, acc) =
-            if k = key then (true, List.rev acc @ ((key, cp) :: rest))
-            else replace (rest, e :: acc)
-      val (existed, bucket') = replace (Array.sub (arr, idx), [])
-    in
-      Array.update (arr, idx, bucket');
-      if not existed then
-        let val n = !(#count tbl) + 1 in
-          #count tbl := n;
-          if n > Array.length arr * 2 then procTableResize tbl else ()
-        end
-      else ()
-    end
+  fun procTableFind (pt : proc_table, key : string) : compiled_proc option =
+    StringTable.find (#tbl pt, key)
 
-  fun procTableFind (tbl : proc_table, key : string) : compiled_proc option =
-    let
-      val arr = !(#buckets tbl)
-      val idx = bucketIndex (hashString key, Array.length arr)
-      fun find [] = NONE
-        | find ((k, cp) :: rest) = if k = key then SOME cp else find rest
-    in
-      find (Array.sub (arr, idx))
-    end
+  fun procTableRemove (pt : proc_table, key : string) : unit =
+    (ignore (StringTable.remove (#tbl pt, key));
+     #pis pt := StringMap.remove (!(#pis pt), key))
 
-  fun procTableRemove (tbl : proc_table, key : string) : unit =
-    let
-      val arr = !(#buckets tbl)
-      val idx = bucketIndex (hashString key, Array.length arr)
-      fun del ([], acc) = (false, List.rev acc)
-        | del ((e as (k, _)) :: rest, acc) =
-            if k = key then (true, List.rev acc @ rest)
-            else del (rest, e :: acc)
-      val (removed, bucket') = del (Array.sub (arr, idx), [])
-    in
-      if removed then
-        (Array.update (arr, idx, bucket');
-         #count tbl := !(#count tbl) - 1)
-      else ()
-    end
-
-  fun sortPis (pis : Wam.pi list) : Wam.pi list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            case Wam.piCompare (x, y) of
-              GREATER => y :: merge (x :: xs, ys)
-            | _ => x :: merge (xs, y :: ys)
-      fun split [] = ([], [])
-        | split [x] = ([x], [])
-        | split (x :: y :: rest) =
-            let val (a, b) = split rest in (x :: a, y :: b) end
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ls =
-            let val (a, b) = split ls in merge (msort a, msort b) end
-    in
-      msort pis
-    end
-
-  fun procTableAllPis (tbl : proc_table) : Wam.pi list =
-    let
-      val arr = !(#buckets tbl)
-      val len = Array.length arr
-      fun collect (i, acc) =
-        if i >= len then acc
-        else
-          let
-            val acc' = List.foldl (fn ((_, cp), a) => #pi (#proc cp) :: a) acc (Array.sub (arr, i))
-          in
-            collect (i + 1, acc')
-          end
-    in
-      sortPis (collect (0, []))
-    end
+  fun procTableAllPis (pt : proc_table) : Wam.pi list =
+    ListSort.sort Wam.piCompare (StringMap.listItems (!(#pis pt)))
 
   fun compileBlocks (bs : Wam.block list) : block_map =
     let
@@ -341,10 +233,8 @@ struct
     cp_stack : cp_info list ref,
     next_id : int ref,
     direct_depth : int ref,
-    cuts : cut_point option array ref,
-    cut_count : int ref,
-    conts : captured_cont option array ref,
-    cont_count : int ref,
+    cuts : cut_point option DynArray.t,
+    conts : captured_cont option DynArray.t,
     interrupt_pending : bool ref,
     interrupt_hook : (unit -> interrupt_action) option ref,
     debug_active : bool ref,
@@ -399,52 +289,28 @@ struct
     PlTerm.setPromptDepth (#state vm, List.length (!(#prompt_stack vm)))
 
   fun allocCut (vm : vm, cp : cut_point) : int =
-    let
-      val id = !(#cut_count vm)
-      val arr = !(#cuts vm)
-      val arr' =
-        if id < Array.length arr then arr
-        else
-          let
-            val n = Array.length arr
-            val next = Array.array (n * 2, NONE)
-            fun copy i = if i >= n then () else (Array.update (next, i, Array.sub (arr, i)); copy (i + 1))
-          in copy 0; #cuts vm := next; next end
-    in
-      Array.update (arr', id, SOME cp);
-      #cut_count vm := id + 1;
+    let val id = DynArray.length (#cuts vm) in
+      DynArray.push (#cuts vm, SOME cp);
       id
     end
 
   fun lookupCut (vm : vm, id : int) : cut_point =
-    if id < 0 orelse id >= !(#cut_count vm) then
+    if id < 0 orelse id >= DynArray.length (#cuts vm) then
       raise Stuck ("invalid cut handle " ^ Int.toString id)
     else
-      case Array.sub (!(#cuts vm), id) of
+      case DynArray.sub (#cuts vm, id) of
         SOME cp => cp
       | NONE => raise Stuck ("empty cut handle " ^ Int.toString id)
 
   fun allocCont (vm : vm, k : captured_cont) : int =
-    let
-      val id = !(#cont_count vm)
-      val arr = !(#conts vm)
-      val arr' =
-        if id < Array.length arr then arr
-        else
-          let
-            val n = Array.length arr
-            val next = Array.array (n * 2, NONE)
-            fun cp i = if i >= n then () else (Array.update (next, i, Array.sub (arr, i)); cp (i + 1))
-          in cp 0; #conts vm := next; next end
-    in
-      Array.update (arr', id, SOME k);
-      #cont_count vm := id + 1;
+    let val id = DynArray.length (#conts vm) in
+      DynArray.push (#conts vm, SOME k);
       id
     end
 
   fun lookupCont (vm : vm, id : int) : captured_cont option =
-    if id < 0 orelse id >= !(#cont_count vm) then NONE
-    else Array.sub (!(#conts vm), id)
+    if id < 0 orelse id >= DynArray.length (#conts vm) then NONE
+    else DynArray.sub (#conts vm, id)
 
   val piAttrWakeup : Wam.pi = {module = "attvar", name = "$run_attr_wakeup", arity = 3}
 
@@ -510,10 +376,8 @@ struct
        cp_stack = ref [],
        next_id = ref 1,
        direct_depth = ref 0,
-       cuts = ref (Array.array (32, NONE)),
-       cut_count = ref 0,
-       conts = ref (Array.array (32, NONE)),
-       cont_count = ref 0,
+       cuts = DynArray.new (32, NONE),
+       conts = DynArray.new (32, NONE),
        interrupt_pending = ref false,
        interrupt_hook = ref NONE,
        debug_active = ref false,
@@ -733,16 +597,7 @@ struct
     else false
 
   fun sortDictEntries (kvs : (int * PlTerm.term) list) : (int * PlTerm.term) vector =
-    let
-      fun insert (kv as (k, _), []) = [kv]
-        | insert (kv as (k, _), (x as (kx, _)) :: rest) =
-            if k < kx then kv :: x :: rest
-            else if k = kx then kv :: rest
-            else x :: insert (kv, rest)
-      val sorted = List.foldl (fn (kv, acc) => insert (kv, acc)) [] kvs
-    in
-      Vector.fromList sorted
-    end
+    Vector.fromList (IntMap.listItemsi (IntMap.fromList kvs))
 
   fun defaultBuiltin (vm : vm, name : string, args : PlTerm.term list) : builtin_result option =
     let

@@ -580,29 +580,32 @@ struct
         | Gf2Groebner.ReducedBasis _ => false
 
       (* 5d. Adversarial ROBDD node bombs: interleaved /\_{i=1..k} (x_i <-> x_{i+k}) needs 2^k nodes *)
-      fun buildInterleaved (mgr : Sat.bdd_mgr, k : int) : Sat.bdd_node =
+      fun buildInterleaved (mgr : Bdd.manager, k : int) : Bdd.node =
         let
           fun loop (i, acc) =
             if i > k then acc
             else
               let
-                val eqi = Sat.bddApply (mgr, Sat.BddIff,
-                            Sat.bddVar (mgr, i), Sat.bddVar (mgr, i + k))
+                val eqi = Bdd.iff (mgr, Bdd.var (mgr, i), Bdd.var (mgr, i + k))
               in
-                loop (i + 1, Sat.bddApply (mgr, Sat.BddAnd, acc, eqi))
+                loop (i + 1, Bdd.conj (mgr, acc, eqi))
               end
         in
-          loop (1, Sat.bddTrue mgr)
+          loop (1, Bdd.one mgr)
         end
-      val mgr500 = Sat.newBddMgr {maxNodes = 500}
-      val mgr2000 = Sat.newBddMgr {maxNodes = 2000}
+      fun raisesNodeLimit (f : unit -> 'a) : bool =
+        (ignore (f ()); false) handle Bdd.NodeLimit => true
+      fun raisesDomain (f : unit -> 'a) : bool =
+        (ignore (f ()); false) handle Domain => true
+      val mgr500 = Bdd.createWithLimit {maxNodes = 500}
+      val mgr2000 = Bdd.createWithLimit {maxNodes = 2000}
       val bddOk =
-        raisesLogicError (fn () => buildInterleaved (mgr500, 14))
-        andalso Sat.bddNodeCount mgr500 <= 500
-        andalso raisesLogicError (fn () => buildInterleaved (mgr2000, 16))
-        andalso Sat.bddNodeCount mgr2000 <= 2000
-        andalso raisesLogicError (fn () => Sat.newBddMgr {maxNodes = 0})
-        andalso raisesLogicError (fn () => Sat.newBddMgr {maxNodes = 1})
+        raisesNodeLimit (fn () => buildInterleaved (mgr500, 14))
+        andalso Bdd.nodeCount mgr500 <= 500
+        andalso raisesNodeLimit (fn () => buildInterleaved (mgr2000, 16))
+        andalso Bdd.nodeCount mgr2000 <= 2000
+        andalso raisesDomain (fn () => Bdd.createWithLimit {maxNodes = 0})
+        andalso raisesDomain (fn () => Bdd.createWithLimit {maxNodes = 1})
     in
       cyc5Ok andalso indivCapsOk andalso f2BombOk andalso bddOk
     end

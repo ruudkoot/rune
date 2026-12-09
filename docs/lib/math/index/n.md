@@ -4,6 +4,7 @@
 
 - `NaturalCubic` (con): [SPLINE](../sig/SPLINE.md#con-naturalcubic)
 - `neg` (val): [COMPLEX](../sig/COMPLEX.md#val-neg)
+- `nelderMead` (val): [OPTIMIZE](../sig/OPTIMIZE.md#val-neldermead)
 - `Normal` (con): [DIST](../sig/DIST.md#con-normal)
 - `NotAKnotCubic` (con): [SPLINE](../sig/SPLINE.md#con-notaknotcubic)
 

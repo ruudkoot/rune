@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Domain`: [`var`](sig/BDD.md#val-var) of BDD, [`restrict`](sig/BDD.md#val-restrict) of BDD, [`exists`](sig/BDD.md#val-exists) of BDD, [`forall`](sig/BDD.md#val-forall) of BDD, [`satCount`](sig/BDD.md#val-satcount) of BDD, [`weightedMax`](sig/BDD.md#val-weightedmax) of BDD, [`foldModels`](sig/BDD.md#val-foldmodels) of BDD
+- `Domain`: [`createWithLimit`](sig/BDD.md#val-createwithlimit) of BDD, [`inspect`](sig/BDD.md#val-inspect) of BDD, [`var`](sig/BDD.md#val-var) of BDD, [`restrict`](sig/BDD.md#val-restrict) of BDD, [`exists`](sig/BDD.md#val-exists) of BDD, [`forall`](sig/BDD.md#val-forall) of BDD, [`satCount`](sig/BDD.md#val-satcount) of BDD, [`weightedMax`](sig/BDD.md#val-weightedmax) of BDD, [`foldModels`](sig/BDD.md#val-foldmodels) of BDD
 
 ---
 

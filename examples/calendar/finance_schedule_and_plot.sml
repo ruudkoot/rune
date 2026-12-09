@@ -24,8 +24,8 @@ struct
   fun fmt2 (x : real) : string = fmtFix (2, x)
   fun fmt6 (x : real) : string = fmtFix (6, x)
 
-  fun fmtRat ({num, den} : {num : IntInf.int, den : IntInf.int}) : string =
-    IntInf.toString num ^ "/" ^ IntInf.toString den
+  fun fmtRat (r : Rational.t) : string =
+    IntInf.toString (Rational.num r) ^ "/" ^ IntInf.toString (Rational.den r)
 
   fun padLeft (w : int, s : string) : string =
     let val n = String.size s
@@ -205,13 +205,13 @@ struct
     end
 
   fun checkRationalParity (dc : BusinessCalendar.day_count, d1 : CivilDate.t, d2 : CivilDate.t)
-                          : {num : IntInf.int, den : IntInf.int} * real =
+                          : Rational.t * real =
     let
       val r = BusinessCalendar.yearFractionRational dc (d1, d2)
       val f = BusinessCalendar.yearFraction dc (d1, d2)
-      val expected = Real.fromLargeInt (#num r) / Real.fromLargeInt (#den r)
-      val () = need (IntInf.> (#den r, IntInf.fromInt 0)
-                     andalso IntInf.> (#num r, IntInf.fromInt 0)
+      val expected = Rational.toReal r
+      val () = need (IntInf.> (Rational.den r, IntInf.fromInt 0)
+                     andalso IntInf.> (Rational.num r, IntInf.fromInt 0)
                      andalso approx (1.0e~12, f, expected),
                      "day-count rational vs float parity failed")
     in

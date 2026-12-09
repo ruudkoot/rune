@@ -1,6 +1,6 @@
 # Index: I
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) **i** [n](n.md) [s](s.md) [u](u.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) **i** [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md)
 
 - `Iso8859_1` (con): [ENCODING](../sig/ENCODING.md#con-iso8859_1)
 - `Iso8859_15` (con): [ENCODING](../sig/ENCODING.md#con-iso8859_15)

@@ -17,7 +17,7 @@ struct
 
   val maxDepth = 512
 
-  fun isDigit c = c >= #"0" andalso c <= #"9"
+  val isDigit = Ascii.isDigit
 
   (* the end of the number that begins at i, or ~1 where the text is not
      one: a minus or not; 0, or a digit from 1 and digits; a point and
@@ -60,13 +60,9 @@ struct
       fun hex4 i =
         let
           fun h j =
-            let val c = at j
-            in
-              if isDigit c then ord c - ord #"0"
-              else if c >= #"a" andalso c <= #"f" then ord c - ord #"a" + 10
-              else if c >= #"A" andalso c <= #"F" then ord c - ord #"A" + 10
-              else fail (j, "expected a hexadecimal digit")
-            end
+            case Ascii.hexVal (at j) of
+              SOME d => d
+            | NONE => fail (j, "expected a hexadecimal digit")
         in
           ((h i * 16 + h (i + 1)) * 16 + h (i + 2)) * 16 + h (i + 3)
         end

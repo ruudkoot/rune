@@ -1,9 +1,10 @@
 # Index: E
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) **e** [f](f.md) [i](i.md) [n](n.md) [s](s.md) [u](u.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) **e** [f](f.md) [i](i.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md)
 
 - `encodeString` (val): [ENCODING](../sig/ENCODING.md#val-encodestring)
 - `EncodingError` (exn): [ENCODING](../sig/ENCODING.md#exn-encodingerror)
+- `error_mode` (type): [ENCODING](../sig/ENCODING.md#type-error_mode)
 
 ---
 

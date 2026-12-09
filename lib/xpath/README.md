@@ -1,6 +1,6 @@
 # XPath
 
-<!-- Area: Text and terminals -->
+<!-- Area: XML and Web -->
 
 XML Path Language (XPath) 3.1 parser, typed sequence evaluator, collations,
 shared expression evaluation core, and Functions and Operators (F&O) 3.1

@@ -261,25 +261,7 @@ struct
 
   (* ---- Stable Merge Sort ---- *)
 
-  fun stableSort (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            case cmp (x, y) of
-              GREATER => y :: merge (x :: xs, ys)
-            | _ => x :: merge (xs, y :: ys)
-      fun split ([], l, r) = (List.rev l, List.rev r)
-        | split ([x], l, r) = (List.rev (x :: l), List.rev r)
-        | split (x :: y :: rest, l, r) = split (rest, x :: l, y :: r)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort ys =
-            let val (l, r) = split (ys, [], [])
-            in merge (msort l, msort r) end
-    in
-      msort xs
-    end
+  fun stableSort cmp xs = ListSort.sort cmp xs
 
   (* ---- Output & Character Maps -> XdmSerialize.params ---- *)
 
@@ -319,14 +301,9 @@ struct
     end
 
   fun parseMethod (s : string) : XdmSerialize.method =
-    case trim s of
-      "xml" => XdmSerialize.Xml
-    | "xhtml" => XdmSerialize.Xhtml
-    | "html" => XdmSerialize.Html
-    | "text" => XdmSerialize.Text
-    | "json" => XdmSerialize.Json
-    | "adaptive" => XdmSerialize.Adaptive
-    | other => fail ("XTSE1570", "Unsupported serialization method '" ^ other ^ "'", NONE)
+    case XdmSerialize.methodFromString s of
+      SOME m => m
+    | NONE => fail ("XTSE1570", "Unsupported serialization method '" ^ trim s ^ "'", NONE)
 
   fun buildSerializeParams (ss : compiled_stylesheet,
                             formatNameOpt : XmlName.qname option,
@@ -362,8 +339,6 @@ struct
       val isJsonOrAdaptive = ref false
       val buildTreeOpt = ref (NONE : bool option)
       val hasItemSep = ref false
-      val dtPub = ref (NONE : string option)
-      val dtSys = ref (NONE : string option)
       val cdataElems = ref ([] : XmlName.qname list)
       val suppressElems = ref ([] : XmlName.qname list)
       val charMapNames = ref ([] : XmlName.qname list)
@@ -377,20 +352,8 @@ struct
               isJsonOrAdaptive := (m = XdmSerialize.Json orelse m = XdmSerialize.Adaptive);
               XdmSerialize.withMethod m p
             end
-        | "version" => XdmSerialize.withVersion (trim v) p
-        | "html-version" => XdmSerialize.withHtmlVersion (trim v) p
-        | "encoding" =>
-            (case Encoding.fromName (trim v) of
-               SOME enc => XdmSerialize.withEncoding enc p
-             | NONE => fail ("SESU0007", "Unsupported output encoding '" ^ v ^ "'", NONE))
-        | "indent" => XdmSerialize.withIndent (parseBoolAttr ("indent", v, NONE)) p
-        | "omit-xml-declaration" => XdmSerialize.withOmitXmlDecl (parseBoolAttr ("omit-xml-declaration", v, NONE)) p
-        | "standalone" =>
-            (case trim v of
-               "omit" => XdmSerialize.withStandalone NONE p
-             | _ => XdmSerialize.withStandalone (SOME (parseBoolAttr ("standalone", v, NONE))) p)
-        | "doctype-public" => (dtPub := SOME v; p)
-        | "doctype-system" => (dtSys := SOME v; p)
+        | "json-node-output-method" =>
+            XdmSerialize.withJsonNodeOutputMethod (parseMethod v) p
         | "cdata-section-elements" =>
             let val qs = List.map (fn tok => XsltCompile.resolveQName (nsCtx, NONE, false, tok, NONE)) (splitWs v)
             in cdataElems := !cdataElems @ qs; p end
@@ -401,38 +364,24 @@ struct
             let val qs = List.map (fn tok => XsltCompile.resolveQName (nsCtx, NONE, false, tok, NONE)) (splitWs v)
             in charMapNames := !charMapNames @ qs; p end
         | "item-separator" =>
-            if v = "#absent" then (hasItemSep := false; XdmSerialize.withItemSeparator NONE p)
-            else (hasItemSep := true; XdmSerialize.withItemSeparator (SOME v) p)
-        | "allow-duplicate-names" =>
-            XdmSerialize.withAllowDuplicateNames (parseBoolAttr ("allow-duplicate-names", v, NONE)) p
-        | "normalization-form" =>
-            if trim v = "none" then XdmSerialize.withNormalizationForm NONE p
-            else XdmSerialize.withNormalizationForm (SOME (trim v)) p
-        | "byte-order-mark" =>
-            XdmSerialize.withByteOrderMark (parseBoolAttr ("byte-order-mark", v, NONE)) p
-        | "undeclare-prefixes" =>
-            XdmSerialize.withUndeclarePrefixes (parseBoolAttr ("undeclare-prefixes", v, NONE)) p
-        | "include-content-type" =>
-            XdmSerialize.withIncludeContentType (parseBoolAttr ("include-content-type", v, NONE)) p
-        | "json-node-output-method" =>
-            XdmSerialize.withJsonNodeOutputMethod (parseMethod v) p
+            (hasItemSep := (v <> "#absent");
+             XdmSerialize.applyParam ((k, v), p))
         | "build-tree" =>
             (buildTreeOpt := SOME (parseBoolAttr ("build-tree", v, NONE)); p)
-        | _ => p
+        | _ =>
+            (XdmSerialize.applyParam ((k, v), p)
+             handle XdmSerialize.SerializationError {code, message} =>
+               if code = "SEPM0016" then fail ("XTSE0020", message, NONE)
+               else fail (code, message, NONE))
 
       val p1 =
         List.foldl (fn ((attrs, nsCtx), p) =>
           List.foldl (applyAttr nsCtx) p attrs
         ) XdmSerialize.default allAttrBatches
 
-      val p2 =
-        case (!dtPub, !dtSys) of
-          (NONE, NONE) => p1
-        | (pub, sys) => XdmSerialize.withDoctype (SOME {publicId = pub, systemId = sys}) p1
-
       val p3 =
-        if null (!cdataElems) then p2
-        else XdmSerialize.withCdataElements (!cdataElems) p2
+        if null (!cdataElems) then p1
+        else XdmSerialize.withCdataElements (!cdataElems) p1
 
       val p4 =
         if null (!suppressElems) then p3
@@ -1551,8 +1500,8 @@ struct
                   NONE => collCmp (s1, s2)
                 | SOME co =>
                     let
-                      val l1 = String.map Char.toLower s1
-                      val l2 = String.map Char.toLower s2
+                      val l1 = Ascii.toLower s1
+                      val l2 = Ascii.toLower s2
                     in
                       case String.compare (l1, l2) of
                         EQUAL =>
@@ -2178,7 +2127,7 @@ struct
           val dc = buildDynamicContext fr
           val target = trim (evalAvtStr (dc, name))
           val () =
-            if not (XmlName.isNCName target) orelse String.map Char.toLower target = "xml" then
+            if not (XmlName.isNCName target) orelse Ascii.eqIgnoreCase (target, "xml") then
               fail ("XTDE0890", "Invalid processing instruction target '" ^ target ^ "'", NONE)
             else ()
           val items =
@@ -2186,7 +2135,7 @@ struct
               SOME e => Xdm.toList (evalXPath (dc, e))
             | NONE => Xdm.toList (evalSeqCtor (fr, body))
           val raw = simpleContent (items, case select of SOME _ => " " | NONE => "")
-          val data = Substring.string (Substring.dropl Char.isSpace (Substring.full raw))
+          val data = Ascii.trimLeft raw
         in
           Xdm.singleton (Xdm.Node (Xdm.makePI {target = target, data = data}))
         end
@@ -3560,7 +3509,7 @@ struct
                   SOME el =>
                     (case Xdm.nodeName el of
                        SOME q =>
-                         if #uri q = NONE andalso String.map Char.toLower (#localName q) = "html" then
+                         if #uri q = NONE andalso Ascii.eqIgnoreCase (#localName q, "html") then
                            XdmSerialize.withMethod XdmSerialize.Html serParams0
                          else serParams0
                      | NONE => serParams0)

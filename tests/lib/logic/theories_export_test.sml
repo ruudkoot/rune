@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode pretty digest logic *)
+(* libraries: test/unit unicode pretty digest bdd logic *)
 (* Milestone M13 unit test suite: Theories catalog and ProofExport
    (Rocq 9.3.0 `.v` proof scripts and Graphviz DOT diagrams;
    docs/plans/lib/logic.md, M13). *)
@@ -98,10 +98,10 @@ struct
                       andalso String.isSubstring (Utf8.encode 0x2192) pfUni
                       andalso String.isSubstring (Utf8.encode 0x2194) pfUni)
       val pfBool = checkFoRoundTrip ("propFull taut", pfSign, "o", "(p -> q) <-> (~ p \\/ q)")
-      val mgr = Sat.newBddMgr {maxNodes = 1024}
+      val mgr = Bdd.createWithLimit {maxNodes = 1024}
       val (tautBdd, _) = Sat.bddFromTerm (mgr, pfEnc, pfBool)
       val () = check ("propFull (p -> q) <-> (~p \\/ q) is BDD-true",
-                      Sat.bddEquiv (tautBdd, Sat.bddTrue mgr))
+                      tautBdd = Bdd.one mgr)
 
       (* folNoEq *)
       val fnHs = #hoSig Theories.folNoEq
@@ -911,14 +911,14 @@ struct
                       andalso String.isSubstring "w0 -> w1" mDot)
 
       (* 5c. bddToDot *)
-      val mgr = Sat.newBddMgr {maxNodes = 1024}
-      val v1 = Sat.bddVar (mgr, 1)
-      val v2 = Sat.bddVar (mgr, 2)
-      val v3 = Sat.bddVar (mgr, 3)
+      val mgr = Bdd.createWithLimit {maxNodes = 1024}
+      val v1 = Bdd.var (mgr, 1)
+      val v2 = Bdd.var (mgr, 2)
+      val v3 = Bdd.var (mgr, 3)
       val bddRoot =
-        Sat.bddApply (mgr, Sat.BddOr,
-          Sat.bddApply (mgr, Sat.BddAnd, v1, v2),
-          Sat.bddApply (mgr, Sat.BddAnd, Sat.bddNot (mgr, v1), v3))
+        Bdd.disj (mgr,
+          Bdd.conj (mgr, v1, v2),
+          Bdd.conj (mgr, Bdd.neg (mgr, v1), v3))
       val bddDot = ProofExport.bddToDot (mgr, [(1, "p"), (2, "q"), (3, "r")], bddRoot)
       val () = check ("bddToDot emits digraph with solid/dashed edges and terminals",
                       String.isSubstring "digraph robdd" bddDot
@@ -933,9 +933,17 @@ struct
       val () = check ("bddToDot falls back to x1/x2/x3 when varNames empty",
                       String.isSubstring "label=\"x1\"" bddPartial
                       andalso String.isSubstring "label=\"x2\"" bddPartial)
-      val bddFalseDot = ProofExport.bddToDot (mgr, [], Sat.bddFalse mgr)
+      val bddFalseDot = ProofExport.bddToDot (mgr, [], Bdd.zero mgr)
       val () = check ("bddToDot handles terminal false",
                       String.isSubstring "n0 [label=\"0\"" bddFalseDot)
+      val bddTrueDot = ProofExport.bddToDot (mgr, [], Bdd.one mgr)
+      val () = check ("bddToDot handles terminal true",
+                      String.isSubstring "n1 [label=\"1\"" bddTrueDot)
+      val foreignMgr = Bdd.create ()
+      val foreignNode = Bdd.var (foreignMgr, 1)
+      val () = check ("bddToDot rejects foreign node",
+                      (ignore (ProofExport.bddToDot (mgr, [], foreignNode)); false)
+                      handle Signature.LogicError _ => true)
 
       (* 5d. rewriteProofToDot *)
       val skiSign = #sign Theories.skiCombinators

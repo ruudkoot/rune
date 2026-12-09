@@ -53,26 +53,8 @@ struct
         | isStrictSorted [_] = true
         | isStrictSorted (a :: (rest as b :: _)) =
             Xdm.compareOrder (a, b) = LESS andalso isStrictSorted rest
-
-      fun merge (xs, []) = xs
-        | merge ([], ys) = ys
-        | merge (x :: xs, y :: ys) =
-            (case Xdm.compareOrder (x, y) of
-               LESS => x :: merge (xs, y :: ys)
-             | GREATER => y :: merge (x :: xs, ys)
-             | EQUAL => x :: merge (xs, ys))
-
-      fun split ([], ls, rs) = (ls, rs)
-        | split ([x], ls, rs) = (x :: ls, rs)
-        | split (x :: y :: rest, ls, rs) = split (rest, x :: ls, y :: rs)
-
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort xs =
-            let val (l, r) = split (xs, [], [])
-            in merge (msort l, msort r) end
     in
-      if isStrictSorted ns then ns else msort ns
+      if isStrictSorted ns then ns else ListSort.sortUnique Xdm.compareOrder ns
     end
 
   (* ---- All 13 XPath axes (axis proximity order for reverse axes) ---- *)
@@ -166,8 +148,7 @@ struct
 
   (* ---- Collations (Codepoint, HTML ASCII CI, UCA) ---- *)
 
-  fun asciiLower (s : string) : string =
-    String.map (fn c => if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c) s
+  val asciiLower = Ascii.toLower
 
   fun isIgnorablePunct cp =
     case CodePoint.major (CodePoint.category cp) of
@@ -489,14 +470,8 @@ struct
 
   fun castQNameWithNs (nsMap : (string * string) list, defElemNs : string option, s : string) : XdmAtomic.atomic =
     let
-      (* Trim leading/trailing XML whitespace *)
       fun isWs c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      val n = size s
-      fun findL i = if i < n andalso isWs (String.sub (s, i)) then findL (i + 1) else i
-      fun findR i = if i > 0 andalso isWs (String.sub (s, i - 1)) then findR (i - 1) else i
-      val l = findL 0
-      val r = findR n
-      val trimmed = if l >= r then "" else String.substring (s, l, r - l)
+      val trimmed = Ascii.trimWith isWs s
     in
       case XmlName.splitQName trimmed of
         NONE => XPathAst.fail ("FORG0001", "Invalid lexical QName '" ^ trimmed ^ "'", NONE)
@@ -1269,6 +1244,11 @@ struct
                       seqAtomic {builtin = XdmAtomic.Time, typeName = NONE,
                                  value = XdmAtomic.ATime (XdmAtomic.addDurationToDateTime (dt, dur))}
                     else XPathAst.fail ("XPTY0004", "Can only add xs:dayTimeDuration to xs:time", NONE)
+                | (XPathAst.OpAdd, XdmAtomic.ADuration dur, XdmAtomic.ATime dt) =>
+                    if #builtin x = XdmAtomic.DayTimeDuration then
+                      seqAtomic {builtin = XdmAtomic.Time, typeName = NONE,
+                                 value = XdmAtomic.ATime (XdmAtomic.addDurationToDateTime (dt, dur))}
+                    else XPathAst.fail ("XPTY0004", "Can only add xs:dayTimeDuration to xs:time", NONE)
                 | (XPathAst.OpSub, XdmAtomic.ATime dt, XdmAtomic.ADuration dur) =>
                     if #builtin y = XdmAtomic.DayTimeDuration then
                       seqAtomic {builtin = XdmAtomic.Time, typeName = NONE,
@@ -1388,5 +1368,92 @@ struct
         | XPathAst.CombExcept => doExcept (n1, n2)
     in
       Xdm.fromList (List.map Xdm.Node res)
+    end
+
+  (* ---- Attribute Value Template (AVT) / Text Value Template (TVT) parser ---- *)
+
+  fun parseValueTemplate (src : string) : XPathAst.template_part list =
+    let
+      val n = size src
+
+      fun scanExpr (startIdx : int) : string * int =
+        let
+          fun loop (i : int, braceDepth : int) =
+            if i >= n then
+              XPathAst.fail ("XPST0003", "Unclosed '{' in value template", NONE)
+            else
+              let val c = String.sub (src, i)
+              in
+                if c = #"'" orelse c = #"\"" then
+                  let
+                    val q = c
+                    fun skipStr j =
+                      if j >= n then
+                        XPathAst.fail ("XPST0003", "Unterminated string literal in value template", NONE)
+                      else if String.sub (src, j) = q then
+                        if j + 1 < n andalso String.sub (src, j + 1) = q then skipStr (j + 2)
+                        else j + 1
+                      else skipStr (j + 1)
+                  in
+                    loop (skipStr (i + 1), braceDepth)
+                  end
+                else if c = #"(" andalso i + 1 < n andalso String.sub (src, i + 1) = #":" then
+                  let
+                    fun skipComment (j, depth) =
+                      if j >= n then
+                        XPathAst.fail ("XPST0003", "Unterminated XPath comment in value template", NONE)
+                      else if String.sub (src, j) = #"(" andalso j + 1 < n andalso String.sub (src, j + 1) = #":" then
+                        skipComment (j + 2, depth + 1)
+                      else if String.sub (src, j) = #":" andalso j + 1 < n andalso String.sub (src, j + 1) = #")" then
+                        if depth = 1 then j + 2 else skipComment (j + 2, depth - 1)
+                      else skipComment (j + 1, depth)
+                  in
+                    loop (skipComment (i + 2, 1), braceDepth)
+                  end
+                else if c = #"{" then
+                  loop (i + 1, braceDepth + 1)
+                else if c = #"}" then
+                  if braceDepth = 0 then
+                    (String.substring (src, startIdx, i - startIdx), i + 1)
+                  else
+                    loop (i + 1, braceDepth - 1)
+                else
+                  loop (i + 1, braceDepth)
+              end
+        in
+          loop (startIdx, 0)
+        end
+
+      fun flushLit (litChars : char list, acc : XPathAst.template_part list) : XPathAst.template_part list =
+        case litChars of
+          [] => acc
+        | _ => XPathAst.TemplateLit (String.implode (List.rev litChars)) :: acc
+
+      fun loop (i : int, litChars : char list, acc : XPathAst.template_part list) : XPathAst.template_part list =
+        if i >= n then
+          List.rev (flushLit (litChars, acc))
+        else
+          let val c = String.sub (src, i)
+          in
+            if c = #"{" then
+              if i + 1 < n andalso String.sub (src, i + 1) = #"{" then
+                loop (i + 2, #"{" :: litChars, acc)
+              else
+                let
+                  val acc1 = flushLit (litChars, acc)
+                  val (exprSrc, nextI) = scanExpr (i + 1)
+                in
+                  loop (nextI, [], XPathAst.TemplateExpr exprSrc :: acc1)
+                end
+            else if c = #"}" then
+              if i + 1 < n andalso String.sub (src, i + 1) = #"}" then
+                loop (i + 2, #"}" :: litChars, acc)
+              else
+                XPathAst.fail ("XPST0003", "Unmatched '}' in value template", NONE)
+            else
+              loop (i + 1, c :: litChars, acc)
+          end
+    in
+      loop (0, [], [])
     end
 end

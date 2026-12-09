@@ -96,34 +96,14 @@ struct
     | SOME 3 => AbsoluteColorimetric
     | _ => fail (InvalidHeader, SOME off, "invalid ICC rendering intent")
 
-  (* Merge sort for O(N log N) tag overlap verification. *)
-  fun sortTags (cmp : 'a * 'a -> bool) (xs : 'a list) : 'a list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xr, y :: yr) =
-            if cmp (x, y) then x :: merge (xr, y :: yr)
-            else y :: merge (x :: xr, yr)
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun go [] = []
-        | go [x] = [x]
-        | go lst =
-            let val (a, b) = split (lst, [], [])
-            in merge (go a, go b)
-            end
-    in
-      go xs
-    end
-
   fun checkNoPartialOverlaps (tags : {sig4 : string, offset : int, size : int} list) : unit =
     let
       fun cmp (a : {sig4 : string, offset : int, size : int},
                b : {sig4 : string, offset : int, size : int}) =
-        #offset a < #offset b
-        orelse (#offset a = #offset b andalso #size a <= #size b)
-      val sorted = sortTags cmp tags
+        case Int.compare (#offset a, #offset b) of
+          EQUAL => Int.compare (#size a, #size b)
+        | c => c
+      val sorted = ListSort.sort cmp tags
       fun sweep ([], _, _, _) = ()
         | sweep ({offset, size, sig4} :: rest, prevOff, prevSz, maxEnd) =
             if offset = prevOff andalso size = prevSz then
@@ -206,7 +186,7 @@ struct
               | NONE => fail (InvalidTagTable, SOME (pos + 8),
                               "tag '" ^ sig4 ^ "' size exceeds bounds")
             val () =
-              if List.exists (fn s => s = sig4) seenSigs then
+              if StringSet.member (seenSigs, sig4) then
                 fail (InvalidTagTable, SOME pos,
                       "duplicate ICC tag signature '" ^ sig4 ^ "'")
               else ()
@@ -234,11 +214,11 @@ struct
                       "tag '" ^ sig4 ^ "' extends past end of profile")
               else ()
           in
-            readTags (i + 1, sig4 :: seenSigs,
+            readTags (i + 1, StringSet.add (seenSigs, sig4),
                       {sig4 = sig4, offset = off, size = sz} :: acc)
           end
 
-      val tags = readTags (0, [], [])
+      val tags = readTags (0, StringSet.empty, [])
       val () = checkNoPartialOverlaps tags
     in
       Profile {
@@ -267,7 +247,7 @@ struct
   fun pcs (Profile {pcs = s, ...}) = s
   fun renderingIntent (Profile {intent = i, ...}) = i
   fun profileId (Profile {profileId = id, ...}) = id
-  fun computedProfileId (Profile {bytes, ...}) = IccMd5.computeProfileId bytes
+  fun computedProfileId (Profile {bytes, ...}) = IccBin.computeProfileId bytes
 
   fun findTag (Profile {tags, ...}, name : string)
       : {sig4 : string, offset : int, size : int} option =
@@ -658,13 +638,12 @@ struct
                  val rX = requireXyzTag (p, "rXYZ")
                  val gX = requireXyzTag (p, "gXYZ")
                  val bX = requireXyzTag (p, "bXYZ")
-                 val m = Vector.fromList [
-                   #x rX, #x gX, #x bX,
-                   #y rX, #y gX, #y bX,
-                   #z rX, #z gX, #z bX
-                 ]
+                 val m : ColorSpace.mat3 =
+                   ((#x rX, #x gX, #x bX),
+                    (#y rX, #y gX, #y bX),
+                    (#z rX, #z gX, #z bX))
                  val mInv =
-                   case IccBin.mat3Invert m of
+                   case ColorSpace.mat3Invert m of
                      SOME inv => inv
                    | NONE => fail (InvalidTagTable, NONE,
                                    "singular RGB primary matrix cannot be inverted")
@@ -675,7 +654,7 @@ struct
                  (3, fn c =>
                    let
                      val {x, y, z} = applyAbsInverse (absScale, c)
-                     val (lr, lg, lb) = IccBin.mat3MulVec (mInv, (x, y, z))
+                     val (lr, lg, lb) = ColorSpace.mat3MulVec (mInv, (x, y, z))
                    in
                      Vector.fromList [invR lr, invG lg, invB lb]
                    end)

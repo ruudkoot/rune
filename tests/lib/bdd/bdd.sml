@@ -37,6 +37,9 @@ struct
   fun domainRaised f =
     (ignore (f ()); false) handle Domain => true
 
+  fun nodeLimitRaised f =
+    (ignore (f ()); false) handle Bdd.NodeLimit => true
+
   fun basicsAndTruthTables () =
     let
       val m = Bdd.create ()
@@ -444,7 +447,7 @@ struct
       val extra2UnitsBefore = Bdd.impliedUnits (m, extra2)
       val wmaxBefore = Bdd.weightedMax (m, weights, full)
 
-      (* Run sifting on [full] ONLY — extra1 & extra2 are NOT in roots! *)
+      (* Run sifting on [full] ONLY -- extra1 & extra2 are NOT in roots! *)
       val () = Bdd.reorderSift (m, [full])
 
       val countAfter = Bdd.satCount (m, allVars, full)
@@ -498,6 +501,131 @@ struct
       check ("empty/terminal sift leaves full intact", Bdd.satCount (m, allVars, full) = IntInf.fromInt 64)
     end
 
+  fun eqLimitInspectTests () =
+    let
+      (* eqtype node structural equality, compare, hash *)
+      val m = Bdd.create ()
+      val z = Bdd.zero m
+      val o1 = Bdd.one m
+      val x0 = Bdd.var (m, 0)
+      val x1 = Bdd.var (m, 1)
+      val x2 = Bdd.var (m, 2)
+      val c1 = Bdd.conj (m, x0, x1)
+      val c2 = Bdd.conj (m, x1, x0)
+      val f = Bdd.xor (m, c1, Bdd.imp (m, x1, x2))
+
+      val () = check ("eqtype node: zero <> one", z <> o1)
+      val () = check ("eqtype node: conj commutative =", c1 = c2)
+      val () = check ("eqtype node: double neg =", Bdd.neg (m, Bdd.neg (m, f)) = f)
+      val () = check ("compare reflexive", Bdd.compare (f, f) = EQUAL)
+      val () = check ("compare antisymmetric",
+                      Bdd.compare (x0, x1) <> EQUAL
+                      andalso Bdd.compare (x0, x1) <> Bdd.compare (x1, x0))
+      val () = check ("hash consistent with =", Bdd.hash c1 = Bdd.hash c2)
+
+      (* nodeCount and isValid *)
+      val mCnt = Bdd.create ()
+      val () = check ("fresh manager nodeCount = 2", Bdd.nodeCount mCnt = 2)
+      val () = check ("terminals valid on fresh mgr",
+                      Bdd.isValid (mCnt, Bdd.zero mCnt) andalso Bdd.isValid (mCnt, Bdd.one mCnt))
+      val v0 = Bdd.var (mCnt, 0)
+      val () = check ("nodeCount after 1 var = 3", Bdd.nodeCount mCnt = 3)
+      val _ = Bdd.var (mCnt, 0)
+      val () = check ("hash-cons reuse keeps nodeCount = 3", Bdd.nodeCount mCnt = 3)
+      val () = check ("live node isValid", Bdd.isValid (mCnt, v0))
+      val mEmpty = Bdd.create ()
+      val () = check ("node from larger mgr invalid on empty mgr", not (Bdd.isValid (mEmpty, f)))
+      val () = check ("inspect invalid node raises Domain",
+                      domainRaised (fn () => Bdd.inspect (mEmpty, f)))
+
+      (* O(1) inspect on terminals and internal nodes + Shannon identity *)
+      val () = check ("inspect zero = NONE", Bdd.inspect (m, z) = NONE)
+      val () = check ("inspect one = NONE", Bdd.inspect (m, o1) = NONE)
+      val () = check ("inspect var 0", Bdd.inspect (m, x0) = SOME (0, z, o1))
+      val () = check ("inspect var 2", Bdd.inspect (m, x2) = SOME (2, z, o1))
+      fun checkInspectTree u =
+        case Bdd.inspect (m, u) of
+          NONE => u = z orelse u = o1
+        | SOME (v, lo, hi) =>
+            let
+              val reconstructed = Bdd.ite (m, Bdd.var (m, v), hi, lo)
+            in
+              reconstructed = u
+              andalso lo <> hi
+              andalso checkInspectTree lo
+              andalso checkInspectTree hi
+            end
+      val () = check ("inspect Shannon invariant across full DAG", checkInspectTree f)
+
+      (* Handles returned by inspect stay valid and pinned across reorderSift *)
+      val (fLo, fHi) =
+        case Bdd.inspect (m, f) of
+          SOME (_, lo, hi) => (lo, hi)
+        | NONE => Expect.fail "expected internal node"
+      val loCntBefore = Bdd.satCount (m, [0, 1, 2], fLo)
+      val hiCntBefore = Bdd.satCount (m, [0, 1, 2], fHi)
+      val () = Bdd.reorderSift (m, [f])
+      val () = check ("inspect children stay valid after reorderSift",
+                      Bdd.isValid (m, fLo) andalso Bdd.isValid (m, fHi)
+                      andalso Bdd.satCount (m, [0, 1, 2], fLo) = loCntBefore
+                      andalso Bdd.satCount (m, [0, 1, 2], fHi) = hiCntBefore)
+
+      (* createWithLimit validation & NodeLimit enforcement *)
+      val () = check ("createWithLimit maxNodes=0 raises Domain",
+                      domainRaised (fn () => Bdd.createWithLimit {maxNodes = 0}))
+      val () = check ("createWithLimit maxNodes=1 raises Domain",
+                      domainRaised (fn () => Bdd.createWithLimit {maxNodes = 1}))
+      val () = check ("createWithLimit maxNodes=~5 raises Domain",
+                      domainRaised (fn () => Bdd.createWithLimit {maxNodes = ~5}))
+      val m2 = Bdd.createWithLimit {maxNodes = 2}
+      val () = check ("createWithLimit maxNodes=2 has nodeCount=2", Bdd.nodeCount m2 = 2)
+      val () = check ("maxNodes=2 allows terminals, rejects var",
+                      Bdd.isZero (m2, Bdd.zero m2)
+                      andalso Bdd.isOne (m2, Bdd.one m2)
+                      andalso nodeLimitRaised (fn () => Bdd.var (m2, 0))
+                      andalso Bdd.nodeCount m2 = 2)
+
+      (* Interleaved equivalence bomb hits NodeLimit cleanly and preserves invariants *)
+      val mCap = Bdd.createWithLimit {maxNodes = 200}
+      fun buildInterleaved (mgr, k) =
+        let
+          fun loop (i, acc) =
+            if i > k then acc
+            else
+              let val eqi = Bdd.iff (mgr, Bdd.var (mgr, i), Bdd.var (mgr, i + k))
+              in loop (i + 1, Bdd.conj (mgr, acc, eqi)) end
+        in
+          loop (1, Bdd.one mgr)
+        end
+      val () = check ("interleaved bomb raises NodeLimit",
+                      nodeLimitRaised (fn () => buildInterleaved (mCap, 14)))
+      val () = check ("nodeCount stays <= maxNodes after NodeLimit",
+                      Bdd.nodeCount mCap <= 200)
+      (* Existing nodes still work after NodeLimit *)
+      val existingV1 = Bdd.var (mCap, 1)
+      val () = check ("existing node still usable after NodeLimit",
+                      Bdd.isValid (mCap, existingV1)
+                      andalso Bdd.inspect (mCap, existingV1) = SOME (1, Bdd.zero mCap, Bdd.one mCap))
+      (* reorderSift on a capped manager stays within maxNodes *)
+      val mSiftCap = Bdd.createWithLimit {maxNodes = 200}
+      val smallPairs = buildInterleaved (mSiftCap, 4)
+      val smallCntBefore = Bdd.satCount (mSiftCap, List.tabulate (8, fn i => i + 1), smallPairs)
+      val () = Bdd.reorderSift (mSiftCap, [smallPairs])
+      val () = check ("reorderSift on capped manager preserves semantics and cap",
+                      Bdd.nodeCount mSiftCap <= 200
+                      andalso Bdd.satCount (mSiftCap, List.tabulate (8, fn i => i + 1), smallPairs) = smallCntBefore)
+      (* Foreign node from a distinct manager is rejected by isValid / inspect / conj *)
+      val mOther = Bdd.create ()
+      val foreignX = Bdd.var (mOther, 0)
+      val () = check ("foreign manager node fails isValid and raises Domain",
+                      not (Bdd.isValid (m, foreignX))
+                      andalso not (Bdd.isValid (m, Bdd.zero mOther))
+                      andalso domainRaised (fn () => Bdd.inspect (m, foreignX))
+                      andalso domainRaised (fn () => Bdd.conj (m, f, foreignX)))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "bdd"
       [Test.it "basics-and-truth-tables" basicsAndTruthTables,
@@ -508,7 +636,8 @@ struct
        Test.it "quantifiers-and-support" quantifiersAndSupport,
        Test.it "implied-units" impliedUnitsTests,
        Test.it "counting-and-weighted-max" countingAndWeightedMax,
-       Test.it "reorder-sift" reorderSiftTests]
+       Test.it "reorder-sift" reorderSiftTests,
+       Test.it "eq-limit-inspect" eqLimitInspectTests]
 end
 
 structure BddTestMain = Main (struct val name = "bdd" val tests = BddTest.tests end)

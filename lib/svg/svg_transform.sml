@@ -23,14 +23,9 @@ struct
   fun isWsp (c : char) : bool =
     c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\f"
 
-  fun isDigit (c : char) : bool =
-    c >= #"0" andalso c <= #"9"
-
-  fun isAlpha (c : char) : bool =
-    (c >= #"a" andalso c <= #"z") orelse (c >= #"A" andalso c <= #"Z")
-
-  fun toLowerAscii (s : string) : string =
-    String.map Char.toLower s
+  val isDigit = Ascii.isDigit
+  val isAlpha = Ascii.isAlpha
+  val toLowerAscii = Ascii.toLower
 
   fun skipWsp (s : string, i : int) : int =
     let

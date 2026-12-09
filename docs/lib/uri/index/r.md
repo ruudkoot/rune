@@ -1,6 +1,6 @@
 # Index: R
 
-[Overview](../README.md) &middot; [c](c.md) [h](h.md) [i](i.md) [p](p.md) **r** [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [c](c.md) [e](e.md) [h](h.md) [i](i.md) [p](p.md) **r** [s](s.md) [t](t.md)
 
 - `resolve` (val): [URI](../sig/URI.md#val-resolve)
 - `Rfc3986` (con): [URI](../sig/URI.md#con-rfc3986)

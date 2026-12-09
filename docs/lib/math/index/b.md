@@ -10,6 +10,7 @@
 - `bin_rule` (type): [STATS](../sig/STATS.md#type-bin_rule)
 - `boxplot` (val): [STATS](../sig/STATS.md#val-boxplot)
 - `boxplot_stats` (type): [STATS](../sig/STATS.md#type-boxplot_stats)
+- `brent` (val): [OPTIMIZE](../sig/OPTIMIZE.md#val-brent)
 - `bw_rule` (type): [STATS](../sig/STATS.md#type-bw_rule)
 
 ---

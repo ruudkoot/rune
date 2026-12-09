@@ -310,7 +310,7 @@ struct
 
     fun stemEnglish (raw : string) : string =
       let
-        val lower = String.map Char.toLower raw
+        val lower = Ascii.toLower raw
       in
         case lower of
           "skis" => "ski"
@@ -367,15 +367,15 @@ struct
 
   val defaultLinguistic : ft_linguistic = {
     stem = fn (lang, tok) =>
-      let val l = String.map Char.toLower lang
+      let val l = Ascii.toLower lang
       in
         if l = "" orelse l = "en" orelse String.isPrefix "en-" l then
           Porter2.stemEnglish tok
-        else String.map Char.toLower tok
+        else Ascii.toLower tok
       end,
     thesaurus = fn _ => [],
     stopWords = fn lang =>
-      let val l = String.map Char.toLower lang
+      let val l = Ascii.toLower lang
       in
         if l = "" orelse l = "en" orelse String.isPrefix "en-" l then
           defaultEnglishStopWords
@@ -438,7 +438,7 @@ struct
     cp = 0x2E orelse cp = 0x21 orelse cp = 0x3F (* . ! ? *)
 
   fun isBlockElementName (loc : string) : bool =
-    let val l = String.map Char.toLower loc
+    let val l = Ascii.toLower loc
     in
       l = "p" orelse l = "para" orelse l = "div" orelse l = "section" orelse
       l = "article" orelse l = "li" orelse l = "tr" orelse l = "blockquote" orelse
@@ -796,21 +796,8 @@ struct
         case Int.compare (#startPos a, #startPos b) of
           EQUAL => Int.compare (#endPos a, #endPos b)
         | ord => ord
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            if cmp (x, y) <> GREATER then x :: merge (xs, y :: ys)
-            else y :: merge (x :: xs, ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort xs =
-            let
-              val half = List.length xs div 2
-              val left = List.take (xs, half)
-              val right = List.drop (xs, half)
-            in merge (msort left, msort right) end
     in
-      msort sms
+      ListSort.sort cmp sms
     end
 
   fun evalRangeBounds (evalExpr : expr -> Xdm.seq, r : ft_range) : int * int option =

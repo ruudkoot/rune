@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 12 of 12 entries documented |
+| Documentation | 17 of 17 entries documented |
 | Tests | not listed |
 | Source | [lib/uri/uri\_sig.sml](../../../../lib/uri/uri_sig.sml) |
 
@@ -55,6 +55,11 @@ sig
   val <a href="#val-tostring">toString</a> : t -&gt; string
   val <a href="#val-resolve">resolve</a> : {<a href="#fld-resolve.base">base</a> : t, <a href="#fld-resolve.reference">reference</a> : t} -&gt; t
   val <a href="#val-iritouri">iriToUri</a> : t -&gt; t
+  val <a href="#val-isunreserved">isUnreserved</a> : char -&gt; bool
+  val <a href="#val-percentencode">percentEncode</a> : (char -&gt; bool) -&gt; string -&gt; string
+  val <a href="#val-percentdecode">percentDecode</a> : string -&gt; string option
+  val <a href="#val-encodeforuri">encodeForUri</a> : string -&gt; string
+  val <a href="#val-escapehtmluri">escapeHtmlUri</a> : string -&gt; string
 end
 </pre>
 
@@ -205,6 +210,56 @@ reference by percent-encoding every non-ASCII UTF-8 byte per RFC 3987
 section 3.1.
 
 **Example** `toString (iriToUri (parse (Rfc3987, "http://example.org/caf\195\169"))) = "http://example.org/caf%C3%A9"`
+
+### <a name="val-isunreserved"></a>`isUnreserved`
+
+```sml
+val isUnreserved : char -> bool
+```
+
+`isUnreserved c` is `true` for RFC 3986 unreserved characters (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`).
+
+**Example** `isUnreserved #"~" andalso not (isUnreserved #"/")`
+
+### <a name="val-percentencode"></a>`percentEncode`
+
+```sml
+val percentEncode : (char -> bool) -> string -> string
+```
+
+`percentEncode keep s` percent-encodes every byte of `s` where `keep c` is `false` using uppercase `%HH`.
+
+**Example** `percentEncode isUnreserved "a b" = "a%20b"`
+
+### <a name="val-percentdecode"></a>`percentDecode`
+
+```sml
+val percentDecode : string -> string option
+```
+
+`percentDecode s` decodes `%HH` escapes in `s`, returning `NONE` on malformed escapes.
+
+**Example** `percentDecode "caf%c3%a9" = SOME "caf\195\169" andalso percentDecode "%2" = NONE`
+
+### <a name="val-encodeforuri"></a>`encodeForUri`
+
+```sml
+val encodeForUri : string -> string
+```
+
+`encodeForUri s` implements F&amp;O 3.1 `fn:encode-for-uri` (keeps RFC 3986 unreserved characters only).
+
+**Example** `encodeForUri "100% organic" = "100%25%20organic"`
+
+### <a name="val-escapehtmluri"></a>`escapeHtmlUri`
+
+```sml
+val escapeHtmlUri : string -> string
+```
+
+`escapeHtmlUri s` implements F&amp;O 3.1 `fn:escape-html-uri` (keeps printable ASCII `0x20..0x7E`).
+
+**Example** `escapeHtmlUri "a b\195\169" = "a b%C3%A9"`
 
 ---
 

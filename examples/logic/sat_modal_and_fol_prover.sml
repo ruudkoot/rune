@@ -321,15 +321,15 @@ struct
   (* Build canonical ROBDD for N-Queens using row-by-row conjunction for compact frontier. *)
   fun compileNQueensBdd (n : int) : {nodes : int, satCount : IntInf.int} =
     let
-      val mgr = Sat.newBddMgr {maxNodes = 250000}
-      fun qVar (r, c) = Sat.bddVar (mgr, (r - 1) * n + c)
-      fun andAll (xs : Sat.bdd_node list) : Sat.bdd_node =
-        List.foldl (fn (b, acc) => Sat.bddApply (mgr, Sat.BddAnd, acc, b)) (Sat.bddTrue mgr) xs
-      fun orAll (xs : Sat.bdd_node list) : Sat.bdd_node =
-        List.foldl (fn (b, acc) => Sat.bddApply (mgr, Sat.BddOr, acc, b)) (Sat.bddFalse mgr) xs
+      val mgr = Bdd.createWithLimit {maxNodes = 250000}
+      fun qVar (r, c) = Bdd.var (mgr, (r - 1) * n + c)
+      fun andAll (xs : Bdd.node list) : Bdd.node =
+        List.foldl (fn (b, acc) => Bdd.conj (mgr, acc, b)) (Bdd.one mgr) xs
+      fun orAll (xs : Bdd.node list) : Bdd.node =
+        List.foldl (fn (b, acc) => Bdd.disj (mgr, acc, b)) (Bdd.zero mgr) xs
 
       (* For each row r, exactly one column c has a queen; no earlier row r' < r attacks (r, c). *)
-      fun rowFormula (r : int) : Sat.bdd_node =
+      fun rowFormula (r : int) : Bdd.node =
         orAll
           (List.tabulate (n, fn ci =>
              let
@@ -337,7 +337,7 @@ struct
                val rowBits =
                  List.tabulate (n, fn cj =>
                    let val c2 = cj + 1
-                   in if c2 = c then qVar (r, c2) else Sat.bddNot (mgr, qVar (r, c2)) end)
+                   in if c2 = c then qVar (r, c2) else Bdd.neg (mgr, qVar (r, c2)) end)
                val attacks =
                  List.concat
                    (List.tabulate (r - 1, fn rPrev0 =>
@@ -346,9 +346,9 @@ struct
                         val dr = r - rPrev
                         val cLeft = c - dr
                         val cRight = c + dr
-                        val vCol = [Sat.bddNot (mgr, qVar (rPrev, c))]
-                        val vL = if cLeft >= 1 then [Sat.bddNot (mgr, qVar (rPrev, cLeft))] else []
-                        val vR = if cRight <= n then [Sat.bddNot (mgr, qVar (rPrev, cRight))] else []
+                        val vCol = [Bdd.neg (mgr, qVar (rPrev, c))]
+                        val vL = if cLeft >= 1 then [Bdd.neg (mgr, qVar (rPrev, cLeft))] else []
+                        val vR = if cRight <= n then [Bdd.neg (mgr, qVar (rPrev, cRight))] else []
                       in
                         vCol @ vL @ vR
                       end))
@@ -358,17 +358,17 @@ struct
 
       val root =
         List.foldl
-          (fn (r0, acc) => Sat.bddApply (mgr, Sat.BddAnd, acc, rowFormula (r0 + 1)))
-          (Sat.bddTrue mgr)
+          (fn (r0, acc) => Bdd.conj (mgr, acc, rowFormula (r0 + 1)))
+          (Bdd.one mgr)
           (List.tabulate (n, fn i => i))
-      val cnt = Sat.bddSatCount (mgr, root, n * n)
+      val cnt = Bdd.satCount (mgr, List.tabulate (n * n, fn i => i + 1), root)
       val () =
         if IntInf.> (cnt, IntInf.fromInt 0) then
-          need (Option.isSome (Sat.bddAnySat (mgr, root)), "expected bddAnySat for satisfiable N-Queens")
+          need (Option.isSome (Bdd.satOne (mgr, root)), "expected Bdd.satOne for satisfiable N-Queens")
         else
-          need (not (Option.isSome (Sat.bddAnySat (mgr, root))), "expected NONE bddAnySat for UNSAT N-Queens")
+          need (not (Option.isSome (Bdd.satOne (mgr, root))), "expected NONE Bdd.satOne for UNSAT N-Queens")
     in
-      {nodes = Sat.bddNodeCount mgr, satCount = cnt}
+      {nodes = Bdd.nodeCount mgr, satCount = cnt}
     end
 
   (* ---- lib/draw Kripke Countermodel Panel Renderer ---- *)
@@ -786,16 +786,16 @@ struct
                      "ROBDD N-Queens exact solution counts mismatch (expected 0, 2, 10, 4, 40)")
 
       (* Export a readable 4-variable ROBDD (majority/mux) to Graphviz DOT *)
-      val dotBddMgr = Sat.newBddMgr {maxNodes = 1024}
-      val bv1 = Sat.bddVar (dotBddMgr, 1)
-      val bv2 = Sat.bddVar (dotBddMgr, 2)
-      val bv3 = Sat.bddVar (dotBddMgr, 3)
-      val bv4 = Sat.bddVar (dotBddMgr, 4)
+      val dotBddMgr = Bdd.createWithLimit {maxNodes = 1024}
+      val bv1 = Bdd.var (dotBddMgr, 1)
+      val bv2 = Bdd.var (dotBddMgr, 2)
+      val bv3 = Bdd.var (dotBddMgr, 3)
+      val bv4 = Bdd.var (dotBddMgr, 4)
       val bddMuxRoot =
-        Sat.bddApply (dotBddMgr, Sat.BddOr,
-          Sat.bddApply (dotBddMgr, Sat.BddAnd, bv1, Sat.bddApply (dotBddMgr, Sat.BddOr, bv2, bv3)),
-          Sat.bddApply (dotBddMgr, Sat.BddAnd, Sat.bddNot (dotBddMgr, bv1),
-                        Sat.bddApply (dotBddMgr, Sat.BddXor, bv3, bv4)))
+        Bdd.disj (dotBddMgr,
+          Bdd.conj (dotBddMgr, bv1, Bdd.disj (dotBddMgr, bv2, bv3)),
+          Bdd.conj (dotBddMgr, Bdd.neg (dotBddMgr, bv1),
+                    Bdd.xor (dotBddMgr, bv3, bv4)))
       val bddDot =
         ProofExport.bddToDot (dotBddMgr, [(1, "sel"), (2, "a"), (3, "b"), (4, "c")], bddMuxRoot)
       val () = need (String.isSubstring "digraph robdd" bddDot

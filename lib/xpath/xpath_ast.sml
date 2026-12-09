@@ -42,6 +42,10 @@ struct
     | OccStar
     | OccPlus
 
+  datatype template_part =
+      TemplateLit of string
+    | TemplateExpr of string
+
   datatype axis =
       AxisChild
     | AxisDescendant

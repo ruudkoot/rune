@@ -29,117 +29,41 @@ struct
     | OrientRL
     | Unorientable
 
-  (* ---- Internal Persistent AVL Map ---- *)
-
-  datatype ('k, 'v) avl =
-      Empty
-    | Node of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
-
-  fun avlHeight Empty = 0
-    | avlHeight (Node (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      Node (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  Node (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  Node (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      Empty => NONE
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      Empty => Node (1, Empty, key, value, Empty)
-    | Node (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => Node (h, l, key, value, r))
-
-  fun avlFoldr (f : 'k * 'v * 'a -> 'a) (acc : 'a) (tree : ('k, 'v) avl) : 'a =
-    case tree of
-      Empty => acc
-    | Node (_, l, k, v, r) =>
-        let
-          val accR = avlFoldr f acc r
-          val accM = f (k, v, accR)
-        in
-          avlFoldr f accM l
-        end
+  structure SymMap = LogicMaps.SymMap
+  structure VarMap = LogicMaps.VarMap
 
   (* ---- Precedence & Admissibility Validation ---- *)
 
-  fun buildPrecedenceMap (sig0 : Signature.t, prec : precedence) : (Signature.symbol_id, int) avl =
+  fun buildPrecedenceMap (sig0 : Signature.t, prec : precedence) : int SymMap.map =
     let
       fun go ([], _, acc) = acc
         | go (sym :: rest, rank, acc) =
             let
               val _ = Signature.symbolInfo (sig0, sym)
             in
-              case avlLookup Signature.compareSymbol (acc, sym) of
-                SOME _ =>
-                  raise Signature.LogicError
-                    "TermOrder.validateOrder: duplicate symbol in precedence"
-              | NONE =>
-                  go (rest, rank + 1, avlInsert Signature.compareSymbol (acc, sym, rank))
+              if SymMap.member (acc, sym) then
+                raise Signature.LogicError
+                  "TermOrder.validateOrder: duplicate symbol in precedence"
+              else
+                go (rest, rank + 1, SymMap.insert (acc, sym, rank))
             end
     in
-      go (prec, 0, Empty)
+      go (prec, 0, SymMap.empty)
     end
 
-  fun precGreater (ranks : (Signature.symbol_id, int) avl,
+  fun precGreater (ranks : int SymMap.map,
                    f : Signature.symbol_id,
                    g : Signature.symbol_id) : bool =
     if f = g then false
     else
-      case (avlLookup Signature.compareSymbol (ranks, f),
-            avlLookup Signature.compareSymbol (ranks, g)) of
+      case (SymMap.find (ranks, f), SymMap.find (ranks, g)) of
         (SOME rf, SOME rg) => rf < rg
       | _ => false
 
   fun buildKboWeightMap (sig0 : Signature.t,
-                         ranks : (Signature.symbol_id, int) avl,
+                         ranks : int SymMap.map,
                          {varWeight, symbolWeights, defaultWeight} : kbo_weights)
-        : (Signature.symbol_id, int) avl =
+        : int SymMap.map =
     let
       val () =
         if varWeight <= 0 then
@@ -162,17 +86,16 @@ struct
                     "TermOrder.validateOrder: KBO symbol weight must be non-negative"
                 else ()
             in
-              case avlLookup Signature.compareSymbol (acc, sym) of
-                SOME _ =>
-                  raise Signature.LogicError
-                    "TermOrder.validateOrder: duplicate symbol in KBO symbolWeights"
-              | NONE =>
-                  addWeights (rest, avlInsert Signature.compareSymbol (acc, sym, w))
+              if SymMap.member (acc, sym) then
+                raise Signature.LogicError
+                  "TermOrder.validateOrder: duplicate symbol in KBO symbolWeights"
+              else
+                addWeights (rest, SymMap.insert (acc, sym, w))
             end
 
-      val wMap = addWeights (symbolWeights, Empty)
+      val wMap = addWeights (symbolWeights, SymMap.empty)
       fun weightOf sym =
-        case avlLookup Signature.compareSymbol (wMap, sym) of
+        case SymMap.find (wMap, sym) of
           SOME w => w
         | NONE => defaultWeight
 
@@ -235,11 +158,13 @@ struct
       EQUAL => Term.compare (t1, t2)
     | ord => ord
 
+  structure TermPairMap = OrdMapFn (struct type ord_key = Term.t * Term.t val compare = compareTermPair end)
+
   (* ---- Lexicographic Path Order (LPO, Baader & Nipkow Def. 5.4.12) ---- *)
 
-  fun gtLpoWithRanks (ranks : (Signature.symbol_id, int) avl, s0 : Term.t, t0 : Term.t) : bool =
+  fun gtLpoWithRanks (ranks : int SymMap.map, s0 : Term.t, t0 : Term.t) : bool =
     let
-      val memo : (Term.t * Term.t, bool) avl ref = ref Empty
+      val memo : bool TermPairMap.map ref = ref TermPairMap.empty
 
       fun gt (s : Term.t, t : Term.t) : bool =
         case s of
@@ -250,7 +175,7 @@ struct
              | Term.App (g, ts) =>
                  if Term.equal (s, t) then false
                  else
-                   case avlLookup compareTermPair (!memo, (s, t)) of
+                   case TermPairMap.find (!memo, (s, t)) of
                      SOME ans => ans
                    | NONE =>
                        let
@@ -268,7 +193,7 @@ struct
                            else
                              false
                        in
-                         memo := avlInsert compareTermPair (!memo, (s, t), ans);
+                         memo := TermPairMap.insert (!memo, (s, t), ans);
                          ans
                        end)
 
@@ -305,9 +230,9 @@ struct
       go (ms, ns, [])
     end
 
-  fun gtMpoWithRanks (ranks : (Signature.symbol_id, int) avl, s0 : Term.t, t0 : Term.t) : bool =
+  fun gtMpoWithRanks (ranks : int SymMap.map, s0 : Term.t, t0 : Term.t) : bool =
     let
-      val memo : (Term.t * Term.t, bool) avl ref = ref Empty
+      val memo : bool TermPairMap.map ref = ref TermPairMap.empty
 
       fun gt (s : Term.t, t : Term.t) : bool =
         case s of
@@ -318,7 +243,7 @@ struct
              | Term.App (g, ts) =>
                  if Term.equal (s, t) then false
                  else
-                   case avlLookup compareTermPair (!memo, (s, t)) of
+                   case TermPairMap.find (!memo, (s, t)) of
                      SOME ans => ans
                    | NONE =>
                        let
@@ -336,7 +261,7 @@ struct
                            else
                              false
                        in
-                         memo := avlInsert compareTermPair (!memo, (s, t), ans);
+                         memo := TermPairMap.insert (!memo, (s, t), ans);
                          ans
                        end)
 
@@ -357,8 +282,8 @@ struct
 
   (* ---- Knuth-Bendix Order (KBO, Baader & Nipkow Def. 5.4.7) ---- *)
 
-  fun gtKboWithMaps (ranks : (Signature.symbol_id, int) avl,
-                     wMap : (Signature.symbol_id, int) avl,
+  fun gtKboWithMaps (ranks : int SymMap.map,
+                     wMap : int SymMap.map,
                      varWeight : int,
                      defaultWeight : int,
                      s0 : Term.t,
@@ -367,23 +292,23 @@ struct
       val w0Big = IntInf.fromInt varWeight
 
       fun weightOf (sym : Signature.symbol_id) : int =
-        case avlLookup Signature.compareSymbol (wMap, sym) of
+        case SymMap.find (wMap, sym) of
           SOME w => w
         | NONE => defaultWeight
 
-      fun addVarCount (v : Term.var, delta : int, counts : (Term.var, int) avl)
-            : (Term.var, int) avl =
+      fun addVarCount (v : Term.var, delta : int, counts : int VarMap.map)
+            : int VarMap.map =
         let
           val prev =
-            case avlLookup Term.compareVar (counts, v) of
+            case VarMap.find (counts, v) of
               SOME c => c
             | NONE => 0
         in
-          avlInsert Term.compareVar (counts, v, prev + delta)
+          VarMap.insert (counts, v, prev + delta)
         end
 
-      fun analyze (tm : Term.t, sign : int, wAcc : IntInf.int, counts : (Term.var, int) avl)
-            : IntInf.int * (Term.var, int) avl =
+      fun analyze (tm : Term.t, sign : int, wAcc : IntInf.int, counts : int VarMap.map)
+            : IntInf.int * int VarMap.map =
         case tm of
           Term.Var v =>
             (IntInf.+ (wAcc, if sign > 0 then w0Big else IntInf.~ w0Big),
@@ -399,8 +324,8 @@ struct
                 args
             end
 
-      fun allNonNeg (counts : (Term.var, int) avl) : bool =
-        avlFoldr (fn (_, c, ok) => ok andalso c >= 0) true counts
+      fun allNonNeg (counts : int VarMap.map) : bool =
+        VarMap.foldr (fn (c, ok) => ok andalso c >= 0) true counts
 
       fun isUnaryZeroPower (s : Term.t, t : Term.t) : bool =
         case s of
@@ -414,7 +339,7 @@ struct
         if Term.equal (s, t) then false
         else
           let
-            val (wS, cS) = analyze (s, 1, IntInf.fromInt 0, Empty)
+            val (wS, cS) = analyze (s, 1, IntInf.fromInt 0, VarMap.empty)
             val (wDiff, cDiff) = analyze (t, ~1, wS, cS)
           in
             if not (allNonNeg cDiff) then false

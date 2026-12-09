@@ -22,7 +22,7 @@ What each means is on [`PROOF_EXPORT`](../sig/PROOF_EXPORT.md); the types are th
 
 |  | Member | Is |
 | --- | --- | --- |
-| val | [`bddToDot`](../sig/PROOF_EXPORT.md#val-bddtodot) | `Sat.bdd_mgr * (int * string) list * Sat.bdd_node -> string` |
+| val | [`bddToDot`](../sig/PROOF_EXPORT.md#val-bddtodot) | `Bdd.manager * (int * string) list * Bdd.node -> string` |
 | val | [`birkhoffToRocq`](../sig/PROOF_EXPORT.md#val-birkhofftorocq) | `{axioms : (string * (Term.t * Term.t)) list, proof : UniversalAlgebra.birkhoff_proof, sign : Signature.t, theoremName : string} -> string` |
 | val | [`eqProofToRocq`](../sig/PROOF_EXPORT.md#val-eqprooftorocq) | `{proof : Completion.eq_proof, rules : {lhs : Term.t, name : string, rhs : Term.t} list, sign : Signature.t, theoremName : string, unorientable : (Term.t * Term.t) list} -> string` |
 | val | [`folProofToDot`](../sig/PROOF_EXPORT.md#val-folprooftodot) | `Signature.t * {sign : Signature.t, steps : {clause : {id : int, literals : {atom : Fol.atom, positive : bool} list}, why : Fol.justification} vector} -> string` |

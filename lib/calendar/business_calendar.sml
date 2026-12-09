@@ -247,53 +247,13 @@ struct
 
   (* ---- General Sorting & Set Helpers ---- *)
 
-  fun mergeSort cmp xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs', []) = xs'
-        | merge (x :: xr, y :: yr) =
-            if cmp (x, y) <> GREATER then x :: merge (xr, y :: yr)
-            else y :: merge (x :: xr, yr)
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort lst =
-            let
-              val (l, r) = split (lst, [], [])
-            in
-              merge (sort l, sort r)
-            end
-    in
-      sort xs
-    end
-
-  fun dedupSortedInts [] = []
-    | dedupSortedInts [x] = [x]
-    | dedupSortedInts (x :: y :: rest) =
-        if x = y then dedupSortedInts (y :: rest)
-        else x :: dedupSortedInts (y :: rest)
+  fun mergeSort cmp xs = ListSort.sort cmp xs
 
   fun intVecFromList xs =
-    Vector.fromList (dedupSortedInts (mergeSort Int.compare xs))
+    Vector.fromList (ListSort.sortUnique Int.compare xs)
 
   fun intVecMember (vec : int vector, target : int) : bool =
-    let
-      fun go (lo, hi) =
-        if lo > hi then false
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val v = Vector.sub (vec, mid)
-          in
-            if target = v then true
-            else if target < v then go (lo, mid - 1)
-            else go (mid + 1, hi)
-          end
-    in
-      go (0, Vector.length vec - 1)
-    end
+    Option.isSome (BinarySearch.find Int.compare (vec, target))
 
   fun dedupStrings xs =
     let
@@ -325,19 +285,14 @@ struct
   fun weekendMaskAt (defaultMask : Word.word, timedRegimes : (int * Word.word) vector, rd : int) : Word.word =
     let
       val n = Vector.length timedRegimes
-      fun bsearch (lo, hi, best) =
-        if lo > hi then best
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val (rRd, rMask) = Vector.sub (timedRegimes, mid)
-          in
-            if rRd <= rd then bsearch (mid + 1, hi, rMask)
-            else bsearch (lo, mid - 1, best)
-          end
     in
       if n = 0 then defaultMask
-      else bsearch (0, n - 1, defaultMask)
+      else
+        let
+          val k = BinarySearch.partitionPoint (fn i => #1 (Vector.sub (timedRegimes, i)) <= rd) (0, n)
+        in
+          if k = 0 then defaultMask else #2 (Vector.sub (timedRegimes, k - 1))
+        end
     end
 
   fun isWeekendBase (defaultMask, timedRegimes, rd) =
@@ -1235,16 +1190,7 @@ struct
   fun selectInWindow (baseRd : int, bits : Word64Vector.vector, prefix : int vector, target : int) : int =
     let
       val wLen = Word64Vector.length bits
-      fun bsearch (lo, hi) =
-        if lo >= hi then lo
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-          in
-            if Vector.sub (prefix, mid + 1) <= target then bsearch (mid + 1, hi)
-            else bsearch (lo, mid)
-          end
-      val w = bsearch (0, wLen - 1)
+      val w = BinarySearch.partitionPoint (fn i => Vector.sub (prefix, i + 1) <= target) (0, wLen - 1)
       val rem = target - Vector.sub (prefix, w)
       val bitPos = selectBit64 (Word64Vector.sub (bits, w), rem)
     in
@@ -1798,21 +1744,9 @@ struct
 
   (* ---- Exact ISDA / ICMA Day-Count Fractions ---- *)
 
-  fun gcdBig (a : IntInf.int, b : IntInf.int) : IntInf.int =
-    if b = zeroBig then IntInf.abs a
-    else gcdBig (b, IntInf.mod (a, b))
-
-  fun makeRational (n : IntInf.int, d : IntInf.int) : {num : IntInf.int, den : IntInf.int} =
-    if d = zeroBig then bizErr "yearFractionRational: zero denominator"
-    else
-      let
-        val (n1, d1) = if IntInf.< (d, zeroBig) then (IntInf.~ n, IntInf.~ d) else (n, d)
-        val g = gcdBig (IntInf.abs n1, d1)
-      in
-        {num = IntInf.quot (n1, g), den = IntInf.quot (d1, g)}
-      end
-
-  fun negateRational {num, den} = {num = IntInf.~ num, den = den}
+  fun makeRational (n : IntInf.int, d : IntInf.int) : Rational.t =
+    Rational.make (n, d)
+    handle Rational.DivByZero => bizErr "yearFractionRational: zero denominator"
 
   fun diffDaysBig (d1 : CivilDate.t, d2 : CivilDate.t) : IntInf.int =
     IntInf.- (IntInf.fromInt (CivilDate.toRataDie d2), IntInf.fromInt (CivilDate.toRataDie d1))
@@ -1830,7 +1764,7 @@ struct
       makeRational (num, threeSixtyBig)
     end
 
-  fun yearFractionOrdered (dc : day_count) (d1 : CivilDate.t, d2 : CivilDate.t) : {num : IntInf.int, den : IntInf.int} =
+  fun yearFractionOrdered (dc : day_count) (d1 : CivilDate.t, d2 : CivilDate.t) : Rational.t =
     case dc of
       Act360 =>
         makeRational (diffDaysBig (d1, d2), threeSixtyBig)
@@ -1908,24 +1842,113 @@ struct
     | Bus252 cal =>
         makeRational (IntInf.fromInt (businessDaysBetween (cal, d1, d2)), twoFiftyTwoBig)
 
-  fun yearFractionRational (dc : day_count) (d1 : CivilDate.t, d2 : CivilDate.t) : {num : IntInf.int, den : IntInf.int} =
+  fun yearFractionRational (dc : day_count) (d1 : CivilDate.t, d2 : CivilDate.t) : Rational.t =
     case CivilDate.compare (d1, d2) of
       EQUAL =>
         (case dc of
            ActActIcma {frequency, refStart, refEnd} =>
              if frequency <= 0 orelse CivilDate.compare (refStart, refEnd) <> LESS then
                bizErr "yearFractionRational: invalid ActActIcma parameters"
-             else {num = zeroBig, den = oneBig}
-         | _ => {num = zeroBig, den = oneBig})
+             else Rational.zero
+         | _ => Rational.zero)
     | LESS => yearFractionOrdered dc (d1, d2)
-    | GREATER => negateRational (yearFractionOrdered dc (d2, d1))
+    | GREATER => Rational.~ (yearFractionOrdered dc (d2, d1))
+
+  fun thirty360Real (y1 : int, m1 : int, d1 : int, y2 : int, m2 : int, d2 : int) : real =
+    (360.0 * (Real.fromInt y2 - Real.fromInt y1) + Real.fromInt (30 * (m2 - m1) + (d2 - d1))) / 360.0
+
+  (* Fast IEEE-754 binary64 path: exact whenever numerator and denominator are < 2^53,
+     falling back to Rational.toReal (exact big-integer rounding) for giant denominators. *)
+  fun yearFractionOrderedReal (dc : day_count) (d1 : CivilDate.t, d2 : CivilDate.t) : real =
+    case dc of
+      Act360 =>
+        (Real.fromInt (CivilDate.toRataDie d2) - Real.fromInt (CivilDate.toRataDie d1)) / 360.0
+    | Act365Fixed =>
+        (Real.fromInt (CivilDate.toRataDie d2) - Real.fromInt (CivilDate.toRataDie d1)) / 365.0
+    | ActActIsda =>
+        let
+          val {year = y1, dayOfYear = doy1} = CivilDate.toOrdinal d1
+          val {year = y2, dayOfYear = doy2} = CivilDate.toOrdinal d2
+          val len1 = CivilDate.daysInYear y1
+        in
+          if y1 = y2 then
+            (Real.fromInt (CivilDate.toRataDie d2) - Real.fromInt (CivilDate.toRataDie d1))
+            / Real.fromInt len1
+          else
+            let
+              val len2 = CivilDate.daysInYear y2
+              val den = Real.fromInt (len1 * len2)
+              val fullYears = Real.fromInt y2 - Real.fromInt y1 - 1.0
+              val remNum = Real.fromInt ((len1 - doy1 + 1) * len2 + (doy2 - 1) * len1)
+              val num = remNum + fullYears * den
+            in
+              if num < 4.5e15 then num / den
+              else Rational.toReal (yearFractionOrdered dc (d1, d2))
+            end
+        end
+    | ActActIcma {frequency, refStart, refEnd} =>
+        if frequency <= 0 then
+          bizErr "yearFractionRational: ActActIcma frequency must be positive"
+        else if CivilDate.compare (refStart, refEnd) <> LESS then
+          bizErr "yearFractionRational: ActActIcma refStart must be strictly before refEnd"
+        else
+          let
+            val refDays =
+              Real.fromInt (CivilDate.toRataDie refEnd) - Real.fromInt (CivilDate.toRataDie refStart)
+            val den = Real.fromInt frequency * refDays
+          in
+            if den < 4.5e15 then
+              (Real.fromInt (CivilDate.toRataDie d2) - Real.fromInt (CivilDate.toRataDie d1)) / den
+            else
+              Rational.toReal (yearFractionOrdered dc (d1, d2))
+          end
+    | Thirty360Us =>
+        let
+          val {year = y1, month = m1, day = day1} = CivilDate.toYmd d1
+          val {year = y2, month = m2, day = day2} = CivilDate.toYmd d2
+          val eomFeb1 = isLastDayOfFeb (y1, m1, day1)
+          val eomFeb2 = isLastDayOfFeb (y2, m2, day2)
+          val d2a = if eomFeb1 andalso eomFeb2 then 30 else day2
+          val d1a = if eomFeb1 then 30 else day1
+          val d2b = if d2a = 31 andalso (d1a = 30 orelse d1a = 31) then 30 else d2a
+          val d1b = if d1a = 31 then 30 else d1a
+        in
+          thirty360Real (y1, m1, d1b, y2, m2, d2b)
+        end
+    | ThirtyE360Eurobond =>
+        let
+          val {year = y1, month = m1, day = day1} = CivilDate.toYmd d1
+          val {year = y2, month = m2, day = day2} = CivilDate.toYmd d2
+          val d1a = if day1 = 31 then 30 else day1
+          val d2a = if day2 = 31 then 30 else day2
+        in
+          thirty360Real (y1, m1, d1a, y2, m2, d2a)
+        end
+    | ThirtyE360Isda {isMaturity} =>
+        let
+          val {year = y1, month = m1, day = day1} = CivilDate.toYmd d1
+          val {year = y2, month = m2, day = day2} = CivilDate.toYmd d2
+          val d1a = if day1 = 31 orelse isLastDayOfFeb (y1, m1, day1) then 30 else day1
+          val d2a =
+            if day2 = 31 orelse (not isMaturity andalso isLastDayOfFeb (y2, m2, day2)) then 30
+            else day2
+        in
+          thirty360Real (y1, m1, d1a, y2, m2, d2a)
+        end
+    | Bus252 cal =>
+        Real.fromInt (businessDaysBetween (cal, d1, d2)) / 252.0
 
   fun yearFraction (dc : day_count) (d1 : CivilDate.t, d2 : CivilDate.t) : real =
-    let
-      val {num, den} = yearFractionRational dc (d1, d2)
-    in
-      Real.fromLargeInt num / Real.fromLargeInt den
-    end
+    case CivilDate.compare (d1, d2) of
+      EQUAL =>
+        (case dc of
+           ActActIcma {frequency, refStart, refEnd} =>
+             if frequency <= 0 orelse CivilDate.compare (refStart, refEnd) <> LESS then
+               bizErr "yearFractionRational: invalid ActActIcma parameters"
+             else 0.0
+         | _ => 0.0)
+    | LESS => yearFractionOrderedReal dc (d1, d2)
+    | GREATER => Real.~ (yearFractionOrderedReal dc (d2, d1))
 
   (* ---- Curated Built-in Market Calendars ---- *)
 

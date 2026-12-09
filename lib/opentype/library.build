@@ -2,7 +2,7 @@
    sfnt/TTC containers, metrics/cmap/name/post/OS/2 tables, TrueType glyf and
    CFF/CFF2 Type 2 outline extraction and authoring, kern/GDEF/GSUB/GPOS/fvar
    layout queries, and deterministic TrueType/CFF subsetting. *)
-requires unicode compress geom2d end
+requires binary collections encoding unicode compress geom2d end
 exports (structure OpenType, signature OPENTYPE,
          structure OpenTypeOutline, signature OPENTYPE_OUTLINE,
          structure OpenTypeLayout, signature OPENTYPE_LAYOUT,

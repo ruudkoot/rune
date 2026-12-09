@@ -1,9 +1,11 @@
 # Index: N
 
-[Overview](../README.md) &middot; [c](c.md) [d](d.md) [e](e.md) [f](f.md) [i](i.md) [m](m.md) **n** [o](o.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
+[Overview](../README.md) &middot; [c](c.md) [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) [m](m.md) **n** [o](o.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md) [x](x.md) [z](z.md)
 
 - `neg` (val): [BDD](../sig/BDD.md#val-neg)
 - `node` (type): [BDD](../sig/BDD.md#type-node)
+- `nodeCount` (val): [BDD](../sig/BDD.md#val-nodecount)
+- `NodeLimit` (exn): [BDD](../sig/BDD.md#exn-nodelimit)
 
 ---
 

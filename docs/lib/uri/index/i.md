@@ -1,10 +1,11 @@
 # Index: I
 
-[Overview](../README.md) &middot; [c](c.md) [h](h.md) **i** [p](p.md) [r](r.md) [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [c](c.md) [e](e.md) [h](h.md) **i** [p](p.md) [r](r.md) [s](s.md) [t](t.md)
 
 - `InvalidUri` (exn): [URI](../sig/URI.md#exn-invaliduri)
 - `iriToUri` (val): [URI](../sig/URI.md#val-iritouri)
 - `isAbsolute` (val): [URI](../sig/URI.md#val-isabsolute)
+- `isUnreserved` (val): [URI](../sig/URI.md#val-isunreserved)
 - `isValid` (val): [URI](../sig/URI.md#val-isvalid)
 
 ---

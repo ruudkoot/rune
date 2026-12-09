@@ -87,11 +87,10 @@ struct
           fail ("TRUNCATED", "unexpected end of stored block header", !pos - baseOff)
         else
           let
-            val lo = Word8.toInt (Word8Vector.sub (srcVec, !pos))
-            val hi = Word8.toInt (Word8Vector.sub (srcVec, !pos + 1))
+            val v = Binary.getU16LE (srcVec, !pos)
           in
             pos := !pos + 2;
-            lo + hi * 256
+            v
           end
 
       fun decodeSym ({primary, sub, empty} : DeflateHuff.decode_table) =
@@ -157,74 +156,32 @@ struct
             SOME m => Int.min (guess, m)
           | NONE => guess
         end
-      val outBuf = ref (Word8Array.array (initCap, 0w0))
-      val outLen = ref 0
-
-      fun reserve need =
-        let
-          val cur = !outLen
-          val () =
-            case maxOut of
-              SOME m =>
-                if need > m - cur then
-                  fail ("OUTPUT-LIMIT", "decompressed output exceeds maxOutput limit", relOffset ())
-                else ()
-            | NONE => ()
-          val cap = Word8Array.length (!outBuf)
-        in
-          if cur + need > cap then
-            let
-              val grown = Int.max (cur + need, Int.max (64, cap * 2))
-              val newCap =
-                case maxOut of
-                  SOME m => Int.min (grown, m)
-                | NONE => grown
-              val newArr = Word8Array.array (newCap, 0w0)
-            in
-              Word8Array.copy {src = !outBuf, dst = newArr, di = 0};
-              outBuf := newArr
-            end
-          else ()
-        end
+      val out =
+        case maxOut of
+          SOME m => ByteBuf.newBounded {initial = initCap, maxBytes = m}
+        | NONE => ByteBuf.new initCap
 
       fun emitByte b =
-        (reserve 1;
-         Word8Array.update (!outBuf, !outLen, b);
-         outLen := !outLen + 1)
+        ByteBuf.pushByte (out, b)
+        handle ByteBuf.CapacityExceeded =>
+          fail ("OUTPUT-LIMIT", "decompressed output exceeds maxOutput limit", relOffset ())
 
       fun emitStored n =
         if !pos + n > stopOff then
           fail ("TRUNCATED", "stored block truncated", !pos - baseOff)
         else
-          (reserve n;
-           if n > 0 then
-             Word8ArraySlice.copyVec {
-               src = Word8VectorSlice.slice (srcVec, !pos, SOME n),
-               dst = !outBuf,
-               di = !outLen
-             }
-           else ();
-           pos := !pos + n;
-           outLen := !outLen + n)
+          (ByteBuf.pushSlice (out, Word8VectorSlice.slice (srcVec, !pos, SOME n))
+           handle ByteBuf.CapacityExceeded =>
+             fail ("OUTPUT-LIMIT", "decompressed output exceeds maxOutput limit", relOffset ());
+           pos := !pos + n)
 
       fun emitCopy (matchLen, dist) =
-        if dist <= 0 orelse dist > !outLen then
+        if dist <= 0 orelse dist > ByteBuf.length out then
           fail ("INVALID-DIST", "back-reference distance exceeds output", relOffset ())
         else
-          let
-            val () = reserve matchLen
-            val arr = !outBuf
-            val dstStart = !outLen
-            val srcStart = dstStart - dist
-            fun copyLoop k =
-              if k >= matchLen then ()
-              else
-                (Word8Array.update (arr, dstStart + k, Word8Array.sub (arr, srcStart + k));
-                 copyLoop (k + 1))
-          in
-            copyLoop 0;
-            outLen := dstStart + matchLen
-          end
+          ByteBuf.copySelf (out, dist, matchLen)
+          handle ByteBuf.CapacityExceeded =>
+            fail ("OUTPUT-LIMIT", "decompressed output exceeds maxOutput limit", relOffset ())
 
       fun decodeHuffmanBlock (litTab, distTab) =
         let
@@ -383,7 +340,7 @@ struct
       val () = decodeBlocks ()
       val () = alignToByte ()
       val consumed = !pos - baseOff
-      val data = Word8ArraySlice.vector (Word8ArraySlice.slice (!outBuf, 0, SOME (!outLen)))
+      val data = ByteBuf.toVector out
     in
       {data = data, consumed = consumed}
     end
@@ -398,29 +355,11 @@ struct
 
   fun makeBitWriter initCap =
     let
-      val buf = ref (Word8Array.array (Int.max (64, initCap), 0w0))
-      val pos = ref 0
+      val out = ByteBuf.new (Int.max (64, initCap))
       val bitBuf = ref (0w0 : Word32.word)
       val bitCount = ref 0
 
-      fun ensure need =
-        let val cap = Word8Array.length (!buf)
-        in
-          if !pos + need > cap then
-            let
-              val newCap = Int.max (!pos + need, cap * 2)
-              val newArr = Word8Array.array (newCap, 0w0)
-            in
-              Word8Array.copy {src = !buf, dst = newArr, di = 0};
-              buf := newArr
-            end
-          else ()
-        end
-
-      fun putByte b =
-        (ensure 1;
-         Word8Array.update (!buf, !pos, b);
-         pos := !pos + 1)
+      fun putByte b = ByteBuf.pushByte (out, b)
 
       fun flushBytes () =
         if !bitCount >= 8 then
@@ -444,28 +383,17 @@ struct
            bitCount := 0)
         else ()
 
-      fun writeU16LE x =
-        (ensure 2;
-         Word8Array.update (!buf, !pos, Word8.fromInt (x mod 256));
-         Word8Array.update (!buf, !pos + 1, Word8.fromInt ((x div 256) mod 256));
-         pos := !pos + 2)
+      fun writeU16LE x = ByteBuf.pushU16LE (out, x)
 
       fun writeRawSlice (src, off, len) =
         if len <= 0 then ()
-        else
-          (ensure len;
-           Word8ArraySlice.copyVec {
-             src = Word8VectorSlice.slice (src, off, SOME len),
-             dst = !buf,
-             di = !pos
-           };
-           pos := !pos + len)
+        else ByteBuf.pushSlice (out, Word8VectorSlice.slice (src, off, SOME len))
 
       fun pendingBits () = !bitCount
 
       fun finish () =
         (alignByte ();
-         Word8ArraySlice.vector (Word8ArraySlice.slice (!buf, 0, SOME (!pos))))
+         ByteBuf.toVector out)
     in
       {writeBits = writeBits,
        alignByte = alignByte,

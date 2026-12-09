@@ -1260,7 +1260,7 @@
     {
      "kind": "val",
      "name": "bddToDot",
-     "spec": "val bddToDot : Sat.bdd_mgr * (int * string) list * Sat.bdd_node -> string",
+     "spec": "val bddToDot : Bdd.manager * (int * string) list * Bdd.node -> string",
      "doc": "`bddToDot (mgr, varNames, root)` renders a canonical ROBDD subgraph rooted at `root` in DOT format.\n\n",
      "page": "sig/PROOF_EXPORT.md#val-bddtodot"
     },
@@ -1399,7 +1399,7 @@
    ]
   },
   "SAT": {
-   "doc": "Efficient propositional logic representations and solvers: Tseitin and\nstandard CNF, DIMACS codec, classic DPLL, production CDCL (2-watched\nliterals, 1-UIP, VSIDS, RUP proofs), and canonical hash-consed ROBDDs.\n\n",
+   "doc": "Efficient propositional logic representations and solvers: Tseitin and\nstandard CNF, DIMACS codec, classic DPLL, production CDCL (2-watched\nliterals, 1-UIP, VSIDS, Luby restarts, RUP proofs), and `Term.t <-> Bdd`\nconversion over `lib/bdd`.\n\n",
    "page": "sig/SAT.md",
    "members": [
     {
@@ -1464,27 +1464,6 @@
      "spec": "datatype dpll_result =\n    DpllSat of model\n  | DpllUnsat of dpll_proof\n  | DpllUnknown of string",
      "doc": "DPLL solver verdict with verifiable model or explicit DPLL refutation tree.\n\n",
      "page": "sig/SAT.md#type-dpll_result"
-    },
-    {
-     "kind": "type",
-     "name": "bdd_mgr",
-     "spec": "type bdd_mgr",
-     "doc": "Mutable hash-consed Reduced Ordered Binary Decision Diagram manager with node cap.\n\n",
-     "page": "sig/SAT.md#type-bdd_mgr"
-    },
-    {
-     "kind": "eqtype",
-     "name": "bdd_node",
-     "spec": "eqtype bdd_node",
-     "doc": "Opaque canonical ROBDD node handle belonging to a `bdd_mgr`.\n\n",
-     "page": "sig/SAT.md#type-bdd_node"
-    },
-    {
-     "kind": "datatype",
-     "name": "bdd_op",
-     "spec": "datatype bdd_op =\n    BddAnd\n  | BddOr\n  | BddXor\n  | BddImpl\n  | BddIff",
-     "doc": "Binary Boolean operator for `bddApply`.\n\n",
-     "page": "sig/SAT.md#type-bdd_op"
     },
     {
      "kind": "type",
@@ -1579,108 +1558,17 @@
     },
     {
      "kind": "val",
-     "name": "newBddMgr",
-     "spec": "val newBddMgr : {maxNodes : int} -> bdd_mgr",
-     "doc": "`newBddMgr {maxNodes}` allocates a hash-consed ROBDD manager capped at `maxNodes`.\n\n",
-     "page": "sig/SAT.md#val-newbddmgr"
-    },
-    {
-     "kind": "val",
-     "name": "bddFalse",
-     "spec": "val bddFalse : bdd_mgr -> bdd_node",
-     "doc": "`bddFalse mgr` returns the canonical false ROBDD terminal node.\n\n",
-     "page": "sig/SAT.md#val-bddfalse"
-    },
-    {
-     "kind": "val",
-     "name": "bddTrue",
-     "spec": "val bddTrue : bdd_mgr -> bdd_node",
-     "doc": "`bddTrue mgr` returns the canonical true ROBDD terminal node.\n\n",
-     "page": "sig/SAT.md#val-bddtrue"
-    },
-    {
-     "kind": "val",
-     "name": "bddVar",
-     "spec": "val bddVar : bdd_mgr * int -> bdd_node",
-     "doc": "`bddVar (mgr, varIdx)` returns the canonical ROBDD node for positive variable `varIdx >= 1`.\n\n",
-     "page": "sig/SAT.md#val-bddvar"
-    },
-    {
-     "kind": "val",
-     "name": "bddNot",
-     "spec": "val bddNot : bdd_mgr * bdd_node -> bdd_node",
-     "doc": "`bddNot (mgr, n)` returns the ROBDD negation of `n`.\n\n",
-     "page": "sig/SAT.md#val-bddnot"
-    },
-    {
-     "kind": "val",
-     "name": "bddApply",
-     "spec": "val bddApply : bdd_mgr * bdd_op * bdd_node * bdd_node -> bdd_node",
-     "doc": "`bddApply (mgr, oper, a, b)` computes the canonical ROBDD for `oper(a, b)`.\n\n",
-     "page": "sig/SAT.md#val-bddapply"
-    },
-    {
-     "kind": "val",
-     "name": "bddRestrict",
-     "spec": "val bddRestrict : bdd_mgr * bdd_node * int * bool -> bdd_node",
-     "doc": "`bddRestrict (mgr, n, varIdx, value)` computes Shannon cofactor `n[varIdx := value]`.\n\n",
-     "page": "sig/SAT.md#val-bddrestrict"
-    },
-    {
-     "kind": "val",
-     "name": "bddExists",
-     "spec": "val bddExists : bdd_mgr * bdd_node * int -> bdd_node",
-     "doc": "`bddExists (mgr, n, varIdx)` existentially quantifies `varIdx` out of `n`.\n\n",
-     "page": "sig/SAT.md#val-bddexists"
-    },
-    {
-     "kind": "val",
-     "name": "bddForall",
-     "spec": "val bddForall : bdd_mgr * bdd_node * int -> bdd_node",
-     "doc": "`bddForall (mgr, n, varIdx)` universally quantifies `varIdx` out of `n`.\n\n",
-     "page": "sig/SAT.md#val-bddforall"
-    },
-    {
-     "kind": "val",
-     "name": "bddEquiv",
-     "spec": "val bddEquiv : bdd_node * bdd_node -> bool",
-     "doc": "`bddEquiv (a, b)` tests exact semantic equivalence in O(1) via canonical ROBDD identity.\n\n",
-     "page": "sig/SAT.md#val-bddequiv"
-    },
-    {
-     "kind": "val",
-     "name": "bddSatCount",
-     "spec": "val bddSatCount : bdd_mgr * bdd_node * int -> IntInf.int",
-     "doc": "`bddSatCount (mgr, n, numVars)` counts all satisfying assignments over `1..numVars` using `IntInf`.\n\n",
-     "page": "sig/SAT.md#val-bddsatcount"
-    },
-    {
-     "kind": "val",
-     "name": "bddAnySat",
-     "spec": "val bddAnySat : bdd_mgr * bdd_node -> model option",
-     "doc": "`bddAnySat (mgr, n)` returns `SOME assignment` satisfying `n`, or `NONE` if `n` is false.\n\n",
-     "page": "sig/SAT.md#val-bddanysat"
-    },
-    {
-     "kind": "val",
      "name": "bddFromTerm",
-     "spec": "val bddFromTerm : bdd_mgr * prop_encoding * Term.t -> bdd_node * (Term.var * int) list",
-     "doc": "`bddFromTerm (mgr, enc, tm)` compiles a propositional `Term.t` into a canonical ROBDD + var map.\n\n",
+     "spec": "val bddFromTerm : Bdd.manager * prop_encoding * Term.t -> Bdd.node * (Term.var * int) list",
+     "doc": "`bddFromTerm (mgr, enc, tm)` compiles a propositional `Term.t` into a canonical `Bdd.node` \\+ var map.\n\n",
      "page": "sig/SAT.md#val-bddfromterm"
     },
     {
      "kind": "val",
      "name": "bddToTerm",
-     "spec": "val bddToTerm : bdd_mgr * prop_encoding * (int * Term.var) list * bdd_node -> Term.t",
-     "doc": "`bddToTerm (mgr, enc, varMap, n)` reads an ROBDD back into a propositional `Term.t`.\n\n",
+     "spec": "val bddToTerm : Bdd.manager * prop_encoding * (int * Term.var) list * Bdd.node -> Term.t",
+     "doc": "`bddToTerm (mgr, enc, varMap, n)` reads a `Bdd.node` back into a propositional `Term.t`.\n\n",
      "page": "sig/SAT.md#val-bddtoterm"
-    },
-    {
-     "kind": "val",
-     "name": "bddNodeCount",
-     "spec": "val bddNodeCount : bdd_mgr -> int",
-     "doc": "`bddNodeCount mgr` returns the total number of unique nodes currently allocated in `mgr`.\n\n",
-     "page": "sig/SAT.md#val-bddnodecount"
     }
    ]
   },

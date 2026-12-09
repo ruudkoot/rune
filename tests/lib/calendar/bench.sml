@@ -1,4 +1,4 @@
-(* libraries: test/unit color font calendar plot *)
+(* libraries: test/unit rational color font calendar plot *)
 (* M13 performance benchmark suite for lib/calendar and PlotCalendar
    (docs/plans/lib/calendar.md).
 
@@ -331,7 +331,7 @@ struct
               val q360 = BusinessCalendar.yearFractionRational BusinessCalendar.Act360 (d1, d2)
               val q30 = BusinessCalendar.yearFractionRational BusinessCalendar.Thirty360Us (d1, d2)
               val stepHash =
-                IntInf.mod (IntInf.+ (#num qIsda, IntInf.+ (#num q360, #num q30)), IntInf.fromInt 1000003)
+                IntInf.mod (IntInf.+ (Rational.num qIsda, IntInf.+ (Rational.num q360, Rational.num q30)), IntInf.fromInt 1000003)
             in
               sumCoupons (rest, IntInf.+ (accNum, stepHash), cnt + 3)
             end

@@ -27,12 +27,14 @@ struct
 
   fun fail (i, msg) = raise InvalidUri (i, msg)
 
-  fun isAlpha c = (c >= #"A" andalso c <= #"Z") orelse (c >= #"a" andalso c <= #"z")
-  fun isDigit c = c >= #"0" andalso c <= #"9"
-  fun isHex c = isDigit c orelse (c >= #"A" andalso c <= #"F") orelse (c >= #"a" andalso c <= #"f")
+  val isAlpha = Ascii.isAlpha
+  val isDigit = Ascii.isDigit
+  val isHex = Ascii.isHexDigit
 
-  fun isUnreservedAscii c =
-    isAlpha c orelse isDigit c orelse c = #"-" orelse c = #"." orelse c = #"_" orelse c = #"~"
+  fun isUnreserved c =
+    Ascii.isAlphaNum c orelse c = #"-" orelse c = #"." orelse c = #"_" orelse c = #"~"
+
+  val isUnreservedAscii = isUnreserved
 
   fun isSubDelim c =
     c = #"!" orelse c = #"$" orelse c = #"&" orelse c = #"'" orelse c = #"(" orelse c = #")"
@@ -490,29 +492,85 @@ struct
 
   val hexDigits = "0123456789ABCDEF"
 
-  fun pctEncodeNonAscii s =
+  fun percentEncode keep s =
     let
-      val n = size s
-      fun go (i, acc) =
-        if i >= n then String.concat (List.rev acc)
-        else
-          let
-            val c = String.sub (s, i)
-            val b = Char.ord c
-          in
-            if b < 0x80 then
-              go (i + 1, String.str c :: acc)
-            else
-              let
-                val hi = String.sub (hexDigits, b div 16)
-                val lo = String.sub (hexDigits, b mod 16)
-              in
-                go (i + 1, String.implode [#"%", hi, lo] :: acc)
-              end
-          end
+      val n = String.size s
+      fun count (i, extra) =
+        if i >= n then extra
+        else count (i + 1, if keep (String.sub (s, i)) then extra else extra + 2)
+      val extra = count (0, 0)
     in
-      go (0, [])
+      if extra = 0 then s
+      else
+        let
+          val out = CharArray.array (n + extra, #" ")
+          fun fill (i, j) =
+            if i >= n then CharArray.vector out
+            else
+              let val c = String.sub (s, i)
+              in
+                if keep c then
+                  (CharArray.update (out, j, c); fill (i + 1, j + 1))
+                else
+                  let val b = Char.ord c
+                  in
+                    CharArray.update (out, j, #"%");
+                    CharArray.update (out, j + 1, String.sub (hexDigits, b div 16));
+                    CharArray.update (out, j + 2, String.sub (hexDigits, b mod 16));
+                    fill (i + 1, j + 3)
+                  end
+              end
+        in
+          fill (0, 0)
+        end
     end
+
+  fun percentDecode s =
+    let
+      val n = String.size s
+      fun scan (i, outLen) =
+        if i >= n then SOME outLen
+        else if String.sub (s, i) = #"%" then
+          if i + 2 >= n then NONE
+          else
+            case (Ascii.hexVal (String.sub (s, i + 1)), Ascii.hexVal (String.sub (s, i + 2))) of
+              (SOME _, SOME _) => scan (i + 3, outLen + 1)
+            | _ => NONE
+        else
+          scan (i + 1, outLen + 1)
+    in
+      case scan (0, 0) of
+        NONE => NONE
+      | SOME outLen =>
+          if outLen = n then SOME s
+          else
+            let
+              val out = CharArray.array (outLen, #" ")
+              fun fill (i, j) =
+                if i >= n then SOME (CharArray.vector out)
+                else if String.sub (s, i) = #"%" then
+                  let
+                    val hi = Option.valOf (Ascii.hexVal (String.sub (s, i + 1)))
+                    val lo = Option.valOf (Ascii.hexVal (String.sub (s, i + 2)))
+                  in
+                    CharArray.update (out, j, Char.chr (hi * 16 + lo));
+                    fill (i + 3, j + 1)
+                  end
+                else
+                  (CharArray.update (out, j, String.sub (s, i));
+                   fill (i + 1, j + 1))
+            in
+              fill (0, 0)
+            end
+    end
+
+  fun encodeForUri s = percentEncode isUnreserved s
+
+  fun escapeHtmlUri s =
+    percentEncode (fn c => let val b = Char.ord c in b >= 0x20 andalso b <= 0x7E end) s
+
+  fun pctEncodeNonAscii s =
+    percentEncode (fn c => Char.ord c < 0x80) s
 
   fun iriToUri ({raw, scheme, authority, path, query, fragment} : t) : t =
     {raw = pctEncodeNonAscii raw,

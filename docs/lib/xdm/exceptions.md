@@ -8,7 +8,7 @@ From the **Raises** paragraphs of the documented entries.
 - `DecimalOverflow`: [`mul`](sig/XDM_DECIMAL.md#val-mul) of XDM_DECIMAL, [`divWithPrecision`](sig/XDM_DECIMAL.md#val-divwithprecision) of XDM_DECIMAL
 - `DivideByZero`: [`divWithPrecision`](sig/XDM_DECIMAL.md#val-divwithprecision) of XDM_DECIMAL, [`idiv`](sig/XDM_DECIMAL.md#val-idiv) of XDM_DECIMAL, [`rem`](sig/XDM_DECIMAL.md#val-rem) of XDM_DECIMAL
 - `Domain`: [`toXmlDocument`](sig/XDM.md#val-toxmldocument) of XDM, [`makeDocument`](sig/XDM.md#val-makedocument) of XDM, [`makeElement`](sig/XDM.md#val-makeelement) of XDM, [`callFunc`](sig/XDM.md#val-callfunc) of XDM
-- `SerializationError`: [`serializeString`](sig/XDM_SERIALIZE.md#val-serializestring) of XDM_SERIALIZE, [`serializeBytes`](sig/XDM_SERIALIZE.md#val-serializebytes) of XDM_SERIALIZE, [`serializeToStream`](sig/XDM_SERIALIZE.md#val-serializetostream) of XDM_SERIALIZE
+- `SerializationError`: [`applyParam`](sig/XDM_SERIALIZE.md#val-applyparam) of XDM_SERIALIZE, [`fromPairs`](sig/XDM_SERIALIZE.md#val-frompairs) of XDM_SERIALIZE, [`serializeString`](sig/XDM_SERIALIZE.md#val-serializestring) of XDM_SERIALIZE, [`serializeBytes`](sig/XDM_SERIALIZE.md#val-serializebytes) of XDM_SERIALIZE, [`serializeToStream`](sig/XDM_SERIALIZE.md#val-serializetostream) of XDM_SERIALIZE
 - `Subscript`: [`arrayGet`](sig/XDM.md#val-arrayget) of XDM, [`arrayPut`](sig/XDM.md#val-arrayput) of XDM, [`arraySubarray`](sig/XDM.md#val-arraysubarray) of XDM
 
 ---

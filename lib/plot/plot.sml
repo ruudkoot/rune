@@ -2186,7 +2186,7 @@ struct
                 let
                   val (mk, rad) = Option.getOpt (#marker style, (MarkerCircle, 2.6))
                   val mc = markerCode mk
-                  val stR = ref (Word64.fromInt (Int.abs seed + 1) + 0wx9e3779b97f4a7c15)
+                  val stR = ref (Random.fromSeed (Word64.+ (Word64.fromInt (Int.abs seed + 1), 0wx9e3779b97f4a7c15)))
                   val nodes = List.tabulate (List.length groups, fn gi =>
                     let
                       val (gName, xs) = List.nth (groups, gi)
@@ -2198,7 +2198,7 @@ struct
                         else
                           let
                             val y = Vector.sub (xs, j)
-                            val (st', u) = PlotSample.splitMix64 (!stR)
+                            val (u, st') = Random.real (!stR)
                             val () = stR := st'
                             val x = cx + (u - 0.5) * 0.44
                           in
@@ -3509,22 +3509,14 @@ struct
     let
       val ids = Draw.hitTest (#scene cf, pt, tolPt)
       val hitsVec = #hits cf
-      val n = Vector.length hitsVec
       (* hitsVec is sorted strictly ascending by positive integer tag id *)
-      fun bsearch (targetId : int, lo : int, hi : int) : hit_target option =
-        if lo > hi then NONE
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val (k, v) = Vector.sub (hitsVec, mid)
-          in
-            if k = targetId then SOME v
-            else if targetId < k then bsearch (targetId, lo, mid - 1)
-            else bsearch (targetId, mid + 1, hi)
-          end
+      fun lookup id =
+        case BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (hitsVec, id) of
+          SOME i => SOME (#2 (Vector.sub (hitsVec, i)))
+        | NONE => NONE
     in
-      if n = 0 then []
-      else List.mapPartial (fn id => bsearch (id, 0, n - 1)) ids
+      if Vector.length hitsVec = 0 then []
+      else List.mapPartial lookup ids
     end
 
   fun toDraw (book : FontBook.t) (fig : figure) : Draw.scene =

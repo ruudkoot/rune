@@ -5,6 +5,8 @@
 - `ols` (val): [STATS](../sig/STATS.md#val-ols)
 - `ols_fit` (type): [STATS](../sig/STATS.md#type-ols_fit)
 - `one` (val): [COMPLEX](../sig/COMPLEX.md#val-one)
+- `opt_result` (type): [OPTIMIZE](../sig/OPTIMIZE.md#type-opt_result)
+- `OptimizationError` (exn): [OPTIMIZE](../sig/OPTIMIZE.md#exn-optimizationerror)
 - `options` (type): [ODE](../sig/ODE.md#type-options)
 
 ---

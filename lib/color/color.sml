@@ -53,33 +53,9 @@ struct
     if not (Real.isFinite h) then 0.0
     else modPos (h, 360.0)
 
-  (* Signed cube root: cbrt (~x) = ~(cbrt x), cbrt 0.0 = 0.0. *)
-  fun cbrt x =
-    if not (Real.isFinite x) then 0.0
-    else if x < 0.0 then ~(Math.pow (~x, 1.0 / 3.0))
-    else if x > 0.0 then Math.pow (x, 1.0 / 3.0)
-    else 0.0
-
   (* IEC 61966-2-1 extended sRGB transfer function (CSS Color 4 section 10.2). *)
-  fun srgbCompToLinear c =
-    let
-      val v = finiteOr0 c
-      val sign = if v < 0.0 then ~1.0 else 1.0
-      val av = Real.abs v
-    in
-      if av <= 0.04045 then v / 12.92
-      else sign * Math.pow ((av + 0.055) / 1.055, 2.4)
-    end
-
-  fun linearCompToSrgb c =
-    let
-      val v = finiteOr0 c
-      val sign = if v < 0.0 then ~1.0 else 1.0
-      val av = Real.abs v
-    in
-      if av <= 0.0031308 then 12.92 * v
-      else sign * (1.055 * Math.pow (av, 1.0 / 2.4) - 0.055)
-    end
+  val srgbCompToLinear = ColorSpace.srgbToLinear
+  val linearCompToSrgb = ColorSpace.linearToSrgb
 
   fun makeColor (r, g, b, a) : t =
     {r = finiteOr0 r, g = finiteOr0 g, b = finiteOr0 b, a = clamp01 a}
@@ -252,13 +228,6 @@ struct
      0.22897456406974875 * r + 0.6917385218365063  * g + 0.07928691409374498 * b,
      0.04511338185890263 * g + 1.0439443689009757  * b)
 
-  val d50X = 0.3457 / 0.3585
-  val d50Y = 1.0
-  val d50Z = (1.0 - 0.3457 - 0.3585) / 0.3585
-  val labEps = 216.0 / 24389.0
-  val labKappa = 24389.0 / 27.0
-  val labDelta = 6.0 / 29.0
-
   fun toXyzD65 (c : t) : xyz_d65 =
     let
       val {r, g, b, a} = toLinearRgb c
@@ -277,32 +246,15 @@ struct
   fun toLab (c : t) : lab =
     let
       val {x, y, z, a} = toXyzD65 c
-      val (x50, y50, z50) = xyzD65ToD50 (x, y, z)
-      fun f t =
-        if t > labEps then cbrt t
-        else (labKappa * t + 16.0) / 116.0
-      val fx = f (x50 / d50X)
-      val fy = f (y50 / d50Y)
-      val fz = f (z50 / d50Z)
+      val (l, la, lb) = ColorSpace.xyzToLab ColorSpace.d50Css (xyzD65ToD50 (x, y, z))
     in
-      {l = 116.0 * fy - 16.0,
-       a = 500.0 * (fx - fy),
-       b = 200.0 * (fy - fz),
-       alpha = a}
+      {l = l, a = la, b = lb, alpha = a}
     end
 
   fun fromLab ({l, a, b, alpha} : lab) : t =
     let
-      val l' = finiteOr0 l
-      val a' = finiteOr0 a
-      val b' = finiteOr0 b
-      val fy = (l' + 16.0) / 116.0
-      val fx = a' / 500.0 + fy
-      val fz = fy - b' / 200.0
-      val xr = if fx > labDelta then fx * fx * fx else (116.0 * fx - 16.0) / labKappa
-      val yr = if l' > 8.0 then fy * fy * fy else l' / labKappa
-      val zr = if fz > labDelta then fz * fz * fz else (116.0 * fz - 16.0) / labKappa
-      val (x, y, z) = xyzD50ToD65 (xr * d50X, yr * d50Y, zr * d50Z)
+      val (x50, y50, z50) = ColorSpace.labToXyz ColorSpace.d50Css (l, a, b)
+      val (x, y, z) = xyzD50ToD65 (x50, y50, z50)
     in
       fromXyzD65 {x = x, y = y, z = z, a = alpha}
     end
@@ -331,34 +283,14 @@ struct
   fun toOklab (c : t) : oklab =
     let
       val {r, g, b, a} = toLinearRgb c
-      val l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
-      val m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
-      val s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
-      val l' = cbrt l
-      val m' = cbrt m
-      val s' = cbrt s
+      val (ol, oa, ob) = ColorSpace.linSrgbToOklab (r, g, b)
     in
-      {l = 0.2104542553 * l' + 0.7936177850 * m' - 0.0040720468 * s',
-       a = 1.9779984951 * l' - 2.4285922050 * m' + 0.4505937099 * s',
-       b = 0.0259040371 * l' + 0.7827717662 * m' - 0.8086757660 * s',
-       alpha = a}
+      {l = ol, a = oa, b = ob, alpha = a}
     end
 
   fun fromOklab ({l, a, b, alpha} : oklab) : t =
     let
-      val ll = finiteOr0 l
-      val aa = finiteOr0 a
-      val bb = finiteOr0 b
-      (* Exact inverses of Ottosson's M2 and M1 for full double round-trip accuracy. *)
-      val l' = 0.9999999984505197 * ll + 0.3963377921737678  * aa + 0.21580375806075883 * bb
-      val m' = 1.0000000088817607 * ll - 0.10556134232365633 * aa - 0.0638541747717059  * bb
-      val s' = 1.0000000546724106 * ll - 0.08948418209496574 * aa - 1.2914855378640917  * bb
-      val lc = l' * l' * l'
-      val mc = m' * m' * m'
-      val sc = s' * s' * s'
-      val r =  4.076741661347994    * lc - 3.3077115904081933 * mc + 0.23096992872942795 * sc
-      val g = ~1.2684380040921763   * lc + 2.6097574006633715 * mc - 0.3413193963102196  * sc
-      val bl = ~0.004196086541837074 * lc - 0.7034186144594495 * mc + 1.7076147009309446  * sc
+      val (r, g, bl) = ColorSpace.oklabToLinSrgb (l, a, b)
     in
       fromLinearRgb {r = r, g = g, b = bl, a = alpha}
     end
@@ -386,35 +318,16 @@ struct
 
   fun fromCmyk ({c, m, y, k, a} : cmyk) : t =
     let
-      val c' = clamp01 c
-      val m' = clamp01 m
-      val y' = clamp01 y
-      val k' = clamp01 k
-      val nk = 1.0 - k'
+      val (r, g, b) = ColorSpace.deviceCmykToSrgb (c, m, y, k)
     in
-      makeColor ((1.0 - c') * nk, (1.0 - m') * nk, (1.0 - y') * nk, a)
+      makeColor (r, g, b, a)
     end
 
   fun toCmyk ({r, g, b, a} : t) : cmyk =
     let
-      val r' = clamp01 r
-      val g' = clamp01 g
-      val b' = clamp01 b
-      val mx = Real.max (r', Real.max (g', b'))
-      val k = 1.0 - mx
+      val (c, m, y, k) = ColorSpace.srgbToDeviceCmyk (r, g, b)
     in
-      if mx <= 1e~12 then
-        {c = 0.0, m = 0.0, y = 0.0, k = 1.0, a = a}
-      else
-        let
-          val inv = 1.0 / mx
-        in
-          {c = clamp01 ((mx - r') * inv),
-           m = clamp01 ((mx - g') * inv),
-           y = clamp01 ((mx - b') * inv),
-           k = clamp01 k,
-           a = a}
-        end
+      {c = c, m = m, y = y, k = k, a = a}
     end
 
   (* ---- Named colors ---- *)
@@ -430,43 +343,14 @@ struct
       []
       ColorNames.entries
 
-  (* ---- Lexical helpers ---- *)
+  (* ---- Lexical helpers (via lib/unicode Ascii) ---- *)
 
-  fun isWs c =
-    c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\f"
-
-  fun isDigit c = c >= #"0" andalso c <= #"9"
-
-  fun isAlpha c =
-    (c >= #"a" andalso c <= #"z") orelse (c >= #"A" andalso c <= #"Z")
-
-  fun lowerAscii c =
-    if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
-
-  fun lowerString s =
-    CharVector.tabulate (String.size s, fn i => lowerAscii (String.sub (s, i)))
-
-  fun trimWs s =
-    let
-      val n = String.size s
-      fun left i =
-        if i < n andalso isWs (String.sub (s, i)) then left (i + 1) else i
-      fun right i =
-        if i > 0 andalso isWs (String.sub (s, i - 1)) then right (i - 1) else i
-      val a = left 0
-      val b = right n
-    in
-      if b <= a then "" else String.substring (s, a, b - a)
-    end
-
-  fun hexDigit c =
-    let val k = Char.ord c
-    in
-      if k >= 48 andalso k <= 57 then SOME (k - 48)
-      else if k >= 65 andalso k <= 70 then SOME (k - 55)
-      else if k >= 97 andalso k <= 102 then SOME (k - 87)
-      else NONE
-    end
+  val isWs = Ascii.isSpace
+  val isDigit = Ascii.isDigit
+  val isAlpha = Ascii.isAlpha
+  val lowerString = Ascii.toLower
+  val trimWs = Ascii.trim
+  val hexDigit = Ascii.hexVal
 
   fun fromHex (raw : string) : t option =
     let

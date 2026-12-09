@@ -7,6 +7,7 @@ struct
   type run_config = XsltAst.run_config
   type compiled_package = XsltAst.compiled_package
   type compiled_stylesheet = XsltAst.compiled_stylesheet
+  type compiled_pattern = XsltAst.pattern
   type output_result = XsltAst.output_result
 
   exception XsltError = XsltAst.XsltError
@@ -106,4 +107,8 @@ struct
 
   fun transformStream (cfg : run_config) (ss : compiled_stylesheet) (reader : XmlStream.reader, writer : XmlStream.writer) : unit =
     XsltStream.transformStream (cfg, ss, reader, writer)
+
+  val compilePattern = XsltPattern.compileStandalone
+  val matchPattern = XsltPattern.matches
+  val selectMatchingNodes = XsltPattern.selectMatchingNodes
 end

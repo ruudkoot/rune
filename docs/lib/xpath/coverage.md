@@ -7,8 +7,8 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`XPATH`](sig/XPATH.md) | 40 | 40 | 100% | 32 | 32 |
-| [`XPATH_EVAL`](sig/XPATH_EVAL.md) | 19 | 19 | 100% | 15 | 15 |
-| **all** | 59 | 59 | 100% | 47 | 47 |
+| [`XPATH_EVAL`](sig/XPATH_EVAL.md) | 25 | 25 | 100% | 20 | 20 |
+| **all** | 65 | 65 | 100% | 52 | 52 |
 
 ## Members a signature describes
 
@@ -17,12 +17,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 59 members, of which 59 (100%) are described by a signature.
+2 structures have a page, with 65 members, of which 65 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 11 of them, in [`XPATH`](sig/XPATH.md) (7), [`XPATH_EVAL`](sig/XPATH_EVAL.md) (4).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 15 of them, in [`XPATH`](sig/XPATH.md) (7), [`XPATH_EVAL`](sig/XPATH_EVAL.md) (8).
 
 ---
 

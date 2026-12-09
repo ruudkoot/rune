@@ -11,6 +11,13 @@ Library is what every program starts with.
 | --- | --- |
 | [The Standard ML Basis Library](basis/README.md) `basis` | The library every Standard ML program starts with: lists and options, sequences, text, numbers, input and output, and the operating system. |
 
+## Data structures and binary
+
+| Library |  |
+| --- | --- |
+| [Collections](collections/README.md) `collections` | Portable pure-SML data structures, sorting, searching, and graph algorithms. |
+| [Binary](binary/README.md) `binary` | Portable zero-dependency binary integer and IEEE-754 floating-point codecs, growable bounded byte buffers, RFC 4648 Base64, and fast hexadecimal codecs. |
+
 ## Testing
 
 | Library |  |
@@ -31,8 +38,14 @@ Library is what every program starts with.
 | [Pretty printing](pretty/README.md) `pretty` | Documents laid out at a width: Wadler's prettier printer, as Lindig wrote it, with annotations a renderer turns into styles and budgets that cut a deep or long value short. |
 | [Markdown](markdown/README.md) `markdown` | Markdown: CommonMark's blocks and inlines, with GitHub's tables, parsed into a tree and written back as HTML or as a document of `Pretty`. |
 | [Terminal](terminal/README.md) `terminal` | A terminal as a line editor uses it. Colours and attributes, the keys a terminal sends, the device in raw mode, and an emulator for tests. The history of a prompt is kept in a file several sessions share, and the editor draws one line or many. |
-| [XML](xml/README.md) `xml` | Strict XML 1.0 (Fifth Edition) and XML 1.1 (Second Edition) streaming and tree-based parsing, Namespaces in XML 1.0 (Third Edition) and 1.1 (Second Edition), XML Information Set (Second Edition) with `xml:base` and `xml:id`, DTD validation via Brüggemann-Klein 1-unambiguous Glushkov automata, lossless and `Pretty` serialization, Canonical XML, validated SML '97 combinators, and a pure Huet zipper cursor (`XmlCursor`). |
+
+## XML and Web
+
+| Library |  |
+| --- | --- |
+| [URIs and IRIs](uri/README.md) `uri` | RFC 3986 Uniform Resource Identifiers (URIs) and RFC 3987 Internationalized Resource Identifiers (IRIs): strict syntax parsing, component extraction, RFC 3986 §5.2 relative reference resolution with dot-segment removal, and IRI-to-URI percent-encoding conversion. |
 | [Regular expressions](regex/README.md) `regex` | Unicode regular expressions implementing W3C XML Schema (XSD) 1.1 Appendix G and XPath/XQuery Functions and Operators 3.1 section 7.6. |
+| [XML](xml/README.md) `xml` | Strict XML 1.0 (Fifth Edition) and XML 1.1 (Second Edition) streaming and tree-based parsing, Namespaces in XML 1.0 (Third Edition) and 1.1 (Second Edition), XML Information Set (Second Edition) with `xml:base` and `xml:id`, DTD validation via Brüggemann-Klein 1-unambiguous Glushkov automata, lossless and `Pretty` serialization, Canonical XML, validated SML '97 combinators, and a pure Huet zipper cursor (`XmlCursor`). |
 | [XLink](xlink/README.md) `xlink` | W3C XML Linking Language (XLink) Version 1.1 link extraction and validation over `lib/xml` and `lib/uri`. Supports XLink 1.1 implicit simple links, extended links with locators, resources, arcs and titles, `xml:base` inheritance, and parity between tree and streaming extraction. |
 | [XInclude](xinclude/README.md) `xinclude` | W3C XML Inclusions (XInclude) Version 1.1 and W3C XPointer Framework over `lib/encoding`, `lib/uri` and `lib/xml`. Supports XML and text inclusion, media-type `parse` values, `fragid` and `xpointer`, `set-xml-id`, local-attribute copying, `<xi:fallback>`, circular inclusion detection, `xml:base` and `xml:lang` fixup, and pluggable XPointer scheme handlers. |
 | [XDM](xdm/README.md) `xdm` | XQuery and XPath Data Model (XDM) 3.1, XML Schema (XSD) 1.1 Part 2 built-in atomic types and exact decimal arithmetic, preorder-indexed `TinyTree` node storage, persistent maps and arrays, and XSLT and XQuery Serialization 3.1. |
@@ -49,7 +62,6 @@ Library is what every program starts with.
 | --- | --- |
 | [JSON](json/README.md) `json` | JSON (RFC 8259): values read from text and written back. |
 | [JSON-RPC](jsonrpc/README.md) `jsonrpc` | JSON-RPC 2.0. Requests, notifications and responses are values, read from JSON and written to it, and a framing cuts them out of a byte stream: a line each, or a `Content-Length` header, as the Language Server Protocol and the Debug Adapter Protocol frame theirs. |
-| [URIs and IRIs](uri/README.md) `uri` | RFC 3986 Uniform Resource Identifiers (URIs) and RFC 3987 Internationalized Resource Identifiers (IRIs): strict syntax parsing, component extraction, RFC 3986 §5.2 relative reference resolution with dot-segment removal, and IRI-to-URI percent-encoding conversion. |
 | [Language Server Protocol](lsp/README.md) `lsp` | LSP 3.18 common wire values over `lib/jsonrpc`: one-message envelopes, portable signed/unsigned integer bounds, positions/ranges, UTF-8 text and capability-based position-encoding negotiation. Unknown extension fields remain permitted. Malformed responses are distinguished from invalid requests so callers do not answer a response with another response. |
 | [Debug Adapter Protocol](dap/README.md) `dap` | The Debug Adapter Protocol's messages. Requests, responses and events are values, read from JSON and written to it, framed as the protocol frames them. |
 | [ZMTP](zmtp/README.md) `zmtp` | ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism, on the Basis's TCP sockets, and the bytes of that protocol: the greeting, the frames and the commands. |
@@ -65,7 +77,7 @@ Library is what every program starts with.
 
 | Library |  |
 | --- | --- |
-| [Digests](digest/README.md) `digest` | Hash functions read in pieces, bytes written as hexadecimal, and HMAC over a hash. MurmurHash2 is here too: a fast hash that is no digest, which is what a notebook's cell is named by. |
+| [Digests](digest/README.md) `digest` | Streaming cryptographic digests (SHA-256 and MD5), HMAC (`HmacFn`, `HmacSha256`, `HmacMd5`), constant-time byte comparison (`ConstantTime`), portable 32/64-bit FNV-1a (`Fnv1a`), and MurmurHash2 (`Murmur2`). Hexadecimal encoding lives in `lib/binary`. |
 
 ## Compression
 
@@ -99,7 +111,6 @@ Library is what every program starts with.
 | --- | --- |
 | [Numerical mathematics and statistics](math/README.md) `math` | Pure Standard ML numerical analysis, special mathematical functions, dense linear algebra, piecewise cubic and monotone splines, adaptive stiff and non-stiff ODE solvers, continuous probability distributions, and R-compatible statistical computing. |
 | [Rational numbers](rational/README.md) `rational` | Arbitrary-precision exact rational numbers over `IntInf.int`, stored in canonical reduced form with positive denominators. |
-| [Simplex linear solver](simplex/README.md) `simplex` | Incremental dual and primal Simplex linear constraint solver over ordered fields, with exact rational (`RationalSimplex`) and floating-point (`FloatSimplex`) instantiations. |
 
 ## Date and time
 
@@ -113,11 +124,14 @@ Library is what every program starts with.
 | --- | --- |
 | [Financial instruments, derivatives pricing, risk, and XVA](finance/README.md) `finance` | Pure native Standard ML quantitative finance, derivatives pricing, risk, and XVA library built over `lib/calendar`, `lib/math`, `lib/random`, `lib/digest`, and `lib/unicode`, with zero graphics dependencies and zero C FFI. |
 
-## Logic
+## Logic and solvers
 
 | Library |  |
 | --- | --- |
-| [Logic, universal algebra, term rewriting, unification, and Groebner bases](logic/README.md) `logic` | Pure native Standard ML computational logic, universal algebra, general mixfix parsing, unification modulo theories, term rewriting, completion, SAT/ROBDD, first-order superposition, modal tableaux, and Buchberger Groebner basis library built over `lib/unicode`, `lib/pretty`, `lib/random`, and `lib/digest`, with zero graphics dependencies and zero C FFI. |
+| [Logic, universal algebra, term rewriting, unification, and Groebner bases](logic/README.md) `logic` | Pure native Standard ML computational logic, universal algebra, general mixfix parsing, unification modulo theories, term rewriting, completion, SAT/ROBDD, first-order superposition, modal tableaux, and Buchberger Groebner basis library built over `lib/collections`, `lib/binary`, `lib/unicode`, `lib/pretty`, `lib/random`, `lib/digest`, `lib/rational`, and `lib/bdd`, with zero graphics dependencies and zero C FFI. |
+| [Binary decision diagrams](bdd/README.md) `bdd` | Reduced Ordered Binary Decision Diagrams (ROBDDs): canonical representation of boolean functions with hash-consed unique tables, ITE memoization, cardinality constraints, quantification, unit implication, exact model counting, weighted maximization, and Rudell dynamic variable sifting. |
+| [Finite-domain constraint solver](fd/README.md) `fd` | Finite-domain constraint satisfaction and optimization over arbitrary-precision integers (`IntInf.int`), with canonical interval-set domains, trail-reversible backtracking, global propagators, and branch-and-bound search. |
+| [Simplex linear solver](simplex/README.md) `simplex` | Incremental dual and primal Simplex linear constraint solver over ordered fields, with exact rational (`RationalSimplex`) and floating-point (`FloatSimplex`) instantiations. |
 
 ## Languages
 
@@ -126,18 +140,6 @@ Library is what every program starts with.
 | [C declaration frontend](language/c/README.md) `language/c` | This library preprocesses and parses C interface descriptions in Standard ML. It has no dependency on a C compiler or an FFI runtime. Include loading is an explicit resolver, and target predefinitions and expression widths are caller-supplied. It does not infer SML names, ownership or errors. |
 | [Haskell 98 front end](language/haskell/README.md) `language/haskell` | This library is the front end and the intermediate language of rhc, the Haskell 98 compiler of the haskell98 roadmap. Rune alone builds it (the roadmap's D42): the other SML systems may compile it, and nothing holds them to it. |
 | [Prolog front end and WAM-lite compiler](language/prolog/README.md) `language/prolog` | This library is the front end, WAM-lite intermediate representation, clause compiler, and runtime support layer of `rprolog`, the ISO Prolog compiler with SWI-Prolog extensions planned in `docs/plans/language/prolog.md`. Rune alone builds it (decision D17, matching `rhc` D42). |
-
-## Constraint solvers
-
-| Library |  |
-| --- | --- |
-| [Binary decision diagrams](bdd/README.md) `bdd` | Reduced Ordered Binary Decision Diagrams (ROBDDs): canonical representation of boolean functions with hash-consed unique tables, ITE memoization, cardinality constraints, quantification, unit implication, exact model counting, weighted maximization, and Rudell dynamic variable sifting. |
-
-## Solvers
-
-| Library |  |
-| --- | --- |
-| [Finite-domain constraint solver](fd/README.md) `fd` | Finite-domain constraint satisfaction and optimization over arbitrary-precision integers (`IntInf.int`), with canonical interval-set domains, trail-reversible backtracking, global propagators, and branch-and-bound search. |
 
 ## Foreign interfaces
 

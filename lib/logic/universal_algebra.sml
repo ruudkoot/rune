@@ -5,100 +5,28 @@
 (* Implements: UNIVERSAL_ALGEBRA *)
 structure UniversalAlgebra :> UNIVERSAL_ALGEBRA =
 struct
-  (* ---- Internal Persistent AVL Map ---- *)
+  structure SortMap = LogicMaps.SortMap
+  structure SortSet = LogicMaps.SortSet
+  structure SymMap = LogicMaps.SymMap
+  structure SymSet = LogicMaps.SymSet
+  structure VarMap = LogicMaps.VarMap
+  structure TermMap = LogicMaps.TermMap
 
-  datatype ('k, 'v) avl =
-      Empty
-    | Node of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
+  fun compareIntList ([], []) = EQUAL
+    | compareIntList ([], _ :: _) = LESS
+    | compareIntList (_ :: _, []) = GREATER
+    | compareIntList (x :: xs, y :: ys) =
+        (case Int.compare (x, y) of
+           EQUAL => compareIntList (xs, ys)
+         | ord => ord)
 
-  fun avlHeight Empty = 0
-    | avlHeight (Node (h, _, _, _, _)) = h
-
-  fun avlMk (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      Node (1 + (if hl >= hr then hl else hr), l, k, v, r)
-    end
-
-  fun avlBalance (l, k, v, r) =
-    let
-      val hl = avlHeight l
-      val hr = avlHeight r
-    in
-      if hl > hr + 1 then
-        (case l of
-           Node (_, ll, lk, lv, lr) =>
-             if avlHeight ll >= avlHeight lr then
-               avlMk (ll, lk, lv, avlMk (lr, k, v, r))
-             else
-               (case lr of
-                  Node (_, lrl, lrk, lrv, lrr) =>
-                    avlMk (avlMk (ll, lk, lv, lrl), lrk, lrv, avlMk (lrr, k, v, r))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else if hr > hl + 1 then
-        (case r of
-           Node (_, rl, rk, rv, rr) =>
-             if avlHeight rr >= avlHeight rl then
-               avlMk (avlMk (l, k, v, rl), rk, rv, rr)
-             else
-               (case rl of
-                  Node (_, rll, rlk, rlv, rlr) =>
-                    avlMk (avlMk (l, k, v, rll), rlk, rlv, avlMk (rlr, rk, rv, rr))
-                | Empty => avlMk (l, k, v, r))
-         | Empty => avlMk (l, k, v, r))
-      else
-        avlMk (l, k, v, r)
-    end
-
-  fun avlLookup (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : 'v option =
-    case tree of
-      Empty => NONE
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlLookup cmp (l, key)
-         | GREATER => avlLookup cmp (r, key)
-         | EQUAL => SOME v)
-
-  fun avlInsert (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k, value : 'v) : ('k, 'v) avl =
-    case tree of
-      Empty => Node (1, Empty, key, value, Empty)
-    | Node (h, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlInsert cmp (l, key, value), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlInsert cmp (r, key, value))
-         | EQUAL => Node (h, l, k, value, r))
-
-  fun avlDeleteMin (tree : ('k, 'v) avl) : 'k * 'v * ('k, 'v) avl =
-    case tree of
-      Empty => raise Signature.LogicError "UniversalAlgebra: internal empty AVL deleteMin"
-    | Node (_, Empty, k, v, r) => (k, v, r)
-    | Node (_, l, k, v, r) =>
-        let
-          val (mk, mv, l') = avlDeleteMin l
-        in
-          (mk, mv, avlBalance (l', k, v, r))
-        end
-
-  fun avlDelete (cmp : 'k * 'k -> order) (tree : ('k, 'v) avl, key : 'k) : ('k, 'v) avl =
-    case tree of
-      Empty => Empty
-    | Node (_, l, k, v, r) =>
-        (case cmp (key, k) of
-           LESS => avlBalance (avlDelete cmp (l, key), k, v, r)
-         | GREATER => avlBalance (l, k, v, avlDelete cmp (r, key))
-         | EQUAL =>
-             (case (l, r) of
-                (Empty, _) => r
-              | (_, Empty) => l
-              | _ =>
-                  let
-                    val (mk, mv, r') = avlDeleteMin r
-                  in
-                    avlBalance (l, mk, mv, r')
-                  end))
+  structure SigKeyMap = OrdMapFn(struct
+    type ord_key = Signature.symbol_id * int list
+    fun compare ((s1, xs1), (s2, xs2)) =
+      case Signature.compareSymbol (s1, s2) of
+        EQUAL => compareIntList (xs1, xs2)
+      | ord => ord
+  end)
 
   (* ---- Public Types & Constants ---- *)
 
@@ -115,8 +43,8 @@ struct
   type finite_algebra = {
     name : string,
     sign : Signature.t,
-    carriers : (Signature.sort_id, string vector) avl,
-    ops : (Signature.symbol_id, op_impl) avl
+    carriers : string vector SortMap.map,
+    ops : op_impl SymMap.map
   }
 
   type counterexample = {
@@ -149,14 +77,7 @@ struct
   (* ---- General Helpers ---- *)
 
   fun mergeSortedVars (xs : Term.var list, ys : Term.var list) : Term.var list =
-    case (xs, ys) of
-      ([], _) => ys
-    | (_, []) => xs
-    | (x :: xt, y :: yt) =>
-        (case Term.compareVar (x, y) of
-           LESS => x :: mergeSortedVars (xt, ys)
-         | GREATER => y :: mergeSortedVars (xs, yt)
-         | EQUAL => x :: mergeSortedVars (xt, yt))
+    ListSort.mergeUnique Term.compareVar (xs, ys)
 
   fun productIntInf (ns : int list) : IntInf.int =
     List.foldl
@@ -173,26 +94,12 @@ struct
       loop (vals, sizes, 0)
     end
 
-  fun compareIntList ([], []) = EQUAL
-    | compareIntList ([], _ :: _) = LESS
-    | compareIntList (_ :: _, []) = GREATER
-    | compareIntList (x :: xs, y :: ys) =
-        (case Int.compare (x, y) of
-           EQUAL => compareIntList (xs, ys)
-         | ord => ord)
-
-  fun compareSigKey ((s1, xs1) : Signature.symbol_id * int list,
-                     (s2, xs2) : Signature.symbol_id * int list) : order =
-    case Signature.compareSymbol (s1, s2) of
-      EQUAL => compareIntList (xs1, xs2)
-    | ord => ord
-
   (* ---- Finite Many-Sorted Sigma-Algebras ---- *)
 
-  fun lookupCarrier (carriers : (Signature.sort_id, string vector) avl,
+  fun lookupCarrier (carriers : string vector SortMap.map,
                      sort : Signature.sort_id,
                      who : string) : string vector =
-    case avlLookup Signature.compareSort (carriers, sort) of
+    case SortMap.find (carriers, sort) of
       SOME vec => vec
     | NONE => raise Signature.LogicError (who ^ ": unknown sort")
 
@@ -267,19 +174,19 @@ struct
                  raise Signature.LogicError
                    ("UniversalAlgebra.makeFiniteAlgebra: carrier for sort \"" ^ sName ^ "\" is empty")
                else
-                 case avlLookup Signature.compareSort (acc, sid) of
+                 case SortMap.find (acc, sid) of
                    SOME _ =>
                      raise Signature.LogicError
                        ("UniversalAlgebra.makeFiniteAlgebra: duplicate carrier for sort \"" ^ sName ^ "\"")
-                 | NONE => avlInsert Signature.compareSort (acc, sid, elems)
+                 | NONE => SortMap.insert (acc, sid, elems)
              end)
-          Empty
+          SortMap.empty
           carriers
 
       val () =
         List.app
           (fn sid =>
-             case avlLookup Signature.compareSort (carrierMap, sid) of
+             case SortMap.find (carrierMap, sid) of
                SOME _ => ()
              | NONE =>
                  raise Signature.LogicError
@@ -293,14 +200,14 @@ struct
              let
                val info = Signature.symbolInfo (sign, symId)
              in
-               case avlLookup Signature.compareSymbol (acc, symId) of
+               case SymMap.find (acc, symId) of
                  SOME _ =>
                    raise Signature.LogicError
                      ("UniversalAlgebra.makeFiniteAlgebra: duplicate operation for symbol \""
                       ^ #name info ^ "\"")
-               | NONE => avlInsert Signature.compareSymbol (acc, symId, f)
+               | NONE => SymMap.insert (acc, symId, f)
              end)
-          Empty
+          SymMap.empty
           operations
 
       val opMap =
@@ -310,7 +217,7 @@ struct
                val info = Signature.symbolInfo (sign, symId)
                val symName = #name info
                val f =
-                 case avlLookup Signature.compareSymbol (rawOpMap, symId) of
+                 case SymMap.find (rawOpMap, symId) of
                    SOME fnImpl => fnImpl
                  | NONE =>
                      raise Signature.LogicError
@@ -342,9 +249,9 @@ struct
                  fnImpl = f
                }
              in
-               avlInsert Signature.compareSymbol (acc, symId, impl)
+               SymMap.insert (acc, symId, impl)
              end)
-          Empty
+          SymMap.empty
           (Signature.symbols sign)
     in
       {name = name, sign = sign, carriers = carrierMap, ops = opMap}
@@ -386,20 +293,20 @@ struct
                    ("UniversalAlgebra.evalTerm: valuation element " ^ Int.toString elem
                     ^ " out of range for variable \"" ^ #name v ^ "\"")
                else
-                 case avlLookup Term.compareVar (acc, v) of
+                 case VarMap.find (acc, v) of
                    SOME prev =>
                      if prev = elem then acc
                      else
                        raise Signature.LogicError
                          ("UniversalAlgebra.evalTerm: conflicting bindings for variable \""
                           ^ #name v ^ "\"")
-                 | NONE => avlInsert Term.compareVar (acc, v, elem)
+                 | NONE => VarMap.insert (acc, v, elem)
              end)
-          Empty
+          VarMap.empty
           valuation
 
       fun evalNode (Term.Var v) =
-            (case avlLookup Term.compareVar (envMap, v) of
+            (case VarMap.find (envMap, v) of
                SOME k => k
              | NONE =>
                  raise Signature.LogicError
@@ -407,7 +314,7 @@ struct
         | evalNode (Term.App (sym, args)) =
             let
               val impl =
-                case avlLookup Signature.compareSymbol (#ops alg, sym) of
+                case SymMap.find (#ops alg, sym) of
                   SOME opi => opi
                 | NONE => raise Signature.LogicError "UniversalAlgebra.evalTerm: unknown symbol"
               val argVals = List.map evalNode args
@@ -423,16 +330,16 @@ struct
       FVar of int
     | FApp of op_impl * fast_term list
 
-  fun compileFastTerm (alg : finite_algebra, varIdxMap : (Term.var, int) avl, tm : Term.t) : fast_term =
+  fun compileFastTerm (alg : finite_algebra, varIdxMap : int VarMap.map, tm : Term.t) : fast_term =
     case tm of
       Term.Var v =>
-        (case avlLookup Term.compareVar (varIdxMap, v) of
+        (case VarMap.find (varIdxMap, v) of
            SOME i => FVar i
          | NONE => raise Signature.LogicError "UniversalAlgebra: internal missing variable slot")
     | Term.App (sym, args) =>
         let
           val impl =
-            case avlLookup Signature.compareSymbol (#ops alg, sym) of
+            case SymMap.find (#ops alg, sym) of
               SOME opi => opi
             | NONE => raise Signature.LogicError "UniversalAlgebra: internal missing op_impl"
         in
@@ -471,8 +378,8 @@ struct
       val sizeVec = Vector.fromList sizes
       val (_, varIdxMap) =
         List.foldl
-          (fn (v, (idx, m)) => (idx + 1, avlInsert Term.compareVar (m, v, idx)))
-          (0, Empty)
+          (fn (v, (idx, m)) => (idx + 1, VarMap.insert (m, v, idx)))
+          (0, VarMap.empty)
           allVars
       val fL = compileFastTerm (alg, varIdxMap, lhs)
       val fR = compileFastTerm (alg, varIdxMap, rhs)
@@ -519,12 +426,12 @@ struct
   val maxGroundPerAxiom : int = 10000
   val maxTotalGroundEqs : int = 25000
 
-  fun collectTermSymbols (tm : Term.t, acc : (Signature.symbol_id, unit) avl) : (Signature.symbol_id, unit) avl =
+  fun collectTermSymbols (tm : Term.t, acc : SymSet.set) : SymSet.set =
     case tm of
       Term.Var _ => acc
     | Term.App (sym, args) =>
         let
-          val acc1 = avlInsert Signature.compareSymbol (acc, sym, ())
+          val acc1 = SymSet.add (acc, sym)
         in
           List.foldl (fn (a, m) => collectTermSymbols (a, m)) acc1 args
         end
@@ -746,14 +653,14 @@ struct
   fun solveForSizes {
         sign : Signature.t,
         allSorts : Signature.sort_id vector,
-        sortIdxMap : (Signature.sort_id, int) avl,
+        sortIdxMap : int SortMap.map,
         sortSizes : int vector,
         activeSyms : Signature.symbol_id list,
-        commSet : (Signature.symbol_id, unit) avl,
-        prioConstSet : (Signature.symbol_id, unit) avl,
-        rowAllDiffSet : (Signature.symbol_id, unit) avl,
-        colAllDiffSet : (Signature.symbol_id, unit) avl,
-        unaryAllDiffSet : (Signature.symbol_id, unit) avl,
+        commSet : SymSet.set,
+        prioConstSet : SymSet.set,
+        rowAllDiffSet : SymSet.set,
+        colAllDiffSet : SymSet.set,
+        unaryAllDiffSet : SymSet.set,
         origAxioms : Term.equation list,
         effAxioms : Term.equation list,
         goal : Term.equation,
@@ -768,7 +675,7 @@ struct
         Vector.foldl (fn (sz, m) => if sz > m then sz else m) 1 sortSizes
 
       fun sortIdxOf (sid : Signature.sort_id) : int =
-        case avlLookup Signature.compareSort (sortIdxMap, sid) of
+        case SortMap.find (sortIdxMap, sid) of
           SOME i => i
         | NONE => raise Signature.LogicError "UniversalAlgebra: internal unknown sort index"
 
@@ -777,7 +684,7 @@ struct
         let
           val info = Signature.symbolInfo (sign, sym)
           val argSizes = List.map (fn s => Vector.sub (sortSizes, sortIdxOf s)) (#argSorts info)
-          val isComm = Option.isSome (avlLookup Signature.compareSymbol (commSet, sym))
+          val isComm = SymSet.member (commSet, sym)
         in
           if isComm then
             (case argSizes of
@@ -812,7 +719,7 @@ struct
           val cellArgsArr : (int * int) list array = Array.array (numCells, ([] : (int * int) list))
 
           fun buildOps ([], _ : int, nextCell : int, revDescs : active_op_desc list,
-                        symToOp : (Signature.symbol_id, int) avl) =
+                        symToOp : int SymMap.map) =
                 (Vector.fromList (List.rev revDescs), symToOp, nextCell)
             | buildOps (sym :: rest, opIdx, nextCell, revDescs, symToOp) =
                 let
@@ -824,12 +731,12 @@ struct
                   val arity = List.length argSIdxs
                   val isComm =
                     arity = 2
-                    andalso Option.isSome (avlLookup Signature.compareSymbol (commSet, sym))
+                    andalso SymSet.member (commSet, sym)
                     andalso (case argSIdxs of [s1, s2] => s1 = s2 | _ => false)
                   val cCount = IntInf.toInt (countOpCells sym)
                   val prio =
                     if arity = 0 then
-                      if Option.isSome (avlLookup Signature.compareSymbol (prioConstSet, sym)) then 0
+                      if SymSet.member (prioConstSet, sym) then 0
                       else 1
                     else if arity = 1 then 3
                     else 4
@@ -902,10 +809,10 @@ struct
                 in
                   buildOps (rest, opIdx + 1, nextCell + cCount,
                             desc :: revDescs,
-                            avlInsert Signature.compareSymbol (symToOp, sym, opIdx))
+                            SymMap.insert (symToOp, sym, opIdx))
                 end
 
-          val (opVec, symToOpIdx, skBase) = buildOps (activeSyms, 0, 0, [], Empty)
+          val (opVec, symToOpIdx, skBase) = buildOps (activeSyms, 0, 0, [], SymMap.empty)
 
           (* Initialize Skolem cells for goal variables. *)
           val (_, goalVarToCell) =
@@ -920,9 +827,9 @@ struct
                    Array.update (cellArityArr, cid, 0);
                    Array.update (cellPrioArr, cid, 2);
                    Array.update (cellArgsArr, cid, []);
-                   (cid + 1, avlInsert Term.compareVar (m, v, cid))
+                   (cid + 1, VarMap.insert (m, v, cid))
                  end)
-              (skBase, Empty)
+              (skBase, VarMap.empty)
               goalVars
 
           val cellSort = Array.vector cellSortArr
@@ -944,7 +851,7 @@ struct
                    if List.length (#argSizes desc) = 2 then
                      (case #argSizes desc of
                         [n0, n1] =>
-                          (if Option.isSome (avlLookup Signature.compareSymbol (rowAllDiffSet, sym))
+                          (if SymSet.member (rowAllDiffSet, sym)
                               andalso n1 = resDom
                            then
                              let
@@ -961,7 +868,7 @@ struct
                                addRow 0
                              end
                            else ();
-                           if Option.isSome (avlLookup Signature.compareSymbol (colAllDiffSet, sym))
+                           if SymSet.member (colAllDiffSet, sym)
                               andalso n0 = resDom
                            then
                              let
@@ -982,7 +889,7 @@ struct
                    else if List.length (#argSizes desc) = 1 then
                      (case #argSizes desc of
                         [n0] =>
-                          if Option.isSome (avlLookup Signature.compareSymbol (unaryAllDiffSet, sym))
+                          if SymSet.member (unaryAllDiffSet, sym)
                              andalso n0 = resDom
                           then
                             let
@@ -1015,7 +922,7 @@ struct
             | Term.App (sym, args) =>
                 let
                   val opIdx =
-                    case avlLookup Signature.compareSymbol (symToOpIdx, sym) of
+                    case SymMap.find (symToOpIdx, sym) of
                       SOME i => i
                     | NONE => raise Signature.LogicError "UniversalAlgebra: internal inactive symbol"
                   val desc = Vector.sub (opVec, opIdx)
@@ -1029,7 +936,7 @@ struct
           val (gGoalL, gGoalR) =
             let
               fun skLookup v =
-                case avlLookup Term.compareVar (goalVarToCell, v) of
+                case VarMap.find (goalVarToCell, v) of
                   SOME cid => GCell cid
                 | NONE => raise Signature.LogicError "UniversalAlgebra: internal missing Skolem cell"
               val (gl, gr) = goal
@@ -1061,11 +968,11 @@ struct
                   val vals : int array = Array.array (k, 0)
                   val (_, vIdxMap) =
                     List.foldl
-                      (fn (v, (i, m)) => (i + 1, avlInsert Term.compareVar (m, v, i)))
-                      (0, Empty)
+                      (fn (v, (i, m)) => (i + 1, VarMap.insert (m, v, i)))
+                      (0, VarMap.empty)
                       vs
                   fun vLookup v =
-                    case avlLookup Term.compareVar (vIdxMap, v) of
+                    case VarMap.find (vIdxMap, v) of
                       SOME i => GVal (Array.sub (vals, i))
                     | NONE => raise Signature.LogicError "UniversalAlgebra: internal axiom var lookup"
 
@@ -1519,7 +1426,7 @@ struct
               val opList =
                 List.map
                   (fn sym =>
-                     case avlLookup Signature.compareSymbol (symToOpIdx, sym) of
+                     case SymMap.find (symToOpIdx, sym) of
                        NONE => (sym, fn (_ : int list) => 0)
                      | SOME opIdx =>
                          let
@@ -1573,7 +1480,7 @@ struct
                         val assign =
                           List.map
                             (fn v =>
-                               case avlLookup Term.compareVar (goalVarToCell, v) of
+                               case VarMap.find (goalVarToCell, v) of
                                  SOME cid => (v, Array.sub (valOf, cid))
                                | NONE => (v, 0))
                             goalVars
@@ -1691,32 +1598,30 @@ struct
           val allSorts = Vector.fromList allSortsList
           val (_, sortIdxMap) =
             List.foldl
-              (fn (s, (i, m)) => (i + 1, avlInsert Signature.compareSort (m, s, i)))
-              (0, Empty)
+              (fn (s, (i, m)) => (i + 1, SortMap.insert (m, s, i)))
+              (0, SortMap.empty)
               allSortsList
 
           (* Collect symbols referenced by goal, axioms, and Identity properties. *)
           val initSyms =
             List.foldl
               (fn ((aL, aR), acc) => collectTermSymbols (aR, collectTermSymbols (aL, acc)))
-              (collectTermSymbols (gR, collectTermSymbols (gL, Empty)))
+              (collectTermSymbols (gR, collectTermSymbols (gL, SymSet.empty)))
               axioms
 
-          fun closeIdentitySyms (symSet : (Signature.symbol_id, unit) avl) : (Signature.symbol_id, unit) avl =
+          fun closeIdentitySyms (symSet : SymSet.set) : SymSet.set =
             let
               val added = ref false
               val nextSet =
                 List.foldl
                   (fn (sym, acc) =>
-                     case avlLookup Signature.compareSymbol (acc, sym) of
-                       NONE => acc
-                     | SOME () =>
-                         (case Signature.identityOf (sign, sym) of
-                            NONE => acc
-                          | SOME e =>
-                              (case avlLookup Signature.compareSymbol (acc, e) of
-                                 SOME () => acc
-                               | NONE => (added := true; avlInsert Signature.compareSymbol (acc, e, ())))))
+                     if not (SymSet.member (acc, sym)) then acc
+                     else
+                       case Signature.identityOf (sign, sym) of
+                         NONE => acc
+                       | SOME e =>
+                           if SymSet.member (acc, e) then acc
+                           else (added := true; SymSet.add (acc, e)))
                   symSet
                   (Signature.symbols sign)
             in
@@ -1726,7 +1631,7 @@ struct
           val activeSymSet = closeIdentitySyms initSyms
           val activeSyms =
             List.filter
-              (fn sym => Option.isSome (avlLookup Signature.compareSymbol (activeSymSet, sym)))
+              (fn sym => SymSet.member (activeSymSet, sym))
               (Signature.symbols sign)
 
           (* Augment axioms with declared signature theory properties on active symbols. *)
@@ -1776,11 +1681,11 @@ struct
               (fn (eq, acc) =>
                  case forcesSingletonSort eq of
                    NONE => acc
-                 | SOME sid => avlInsert Signature.compareSort (acc, sid, ()))
-              Empty
+                 | SOME sid => SortSet.add (acc, sid))
+              SortSet.empty
               propAxioms
         in
-          if Option.isSome (avlLookup Signature.compareSort (singletonSorts, gSortL)) then
+          if SortSet.member (singletonSorts, gSortL) then
             NONE
           else
             let
@@ -1790,9 +1695,9 @@ struct
                   (fn (sym, acc) =>
                      if Signature.isCommutative (sign, sym)
                         orelse List.exists (fn eq => isCommutativityAx (sym, eq)) propAxioms
-                     then avlInsert Signature.compareSymbol (acc, sym, ())
+                     then SymSet.add (acc, sym)
                      else acc)
-                  Empty
+                  SymSet.empty
                   activeSyms
 
               (* Detect priority constants (identity/absorbing elements). *)
@@ -1802,34 +1707,31 @@ struct
                      let
                        val acc1 =
                          case matchLeftIdentity eq of
-                           SOME (_, e) => avlInsert Signature.compareSymbol (acc, e, ())
+                           SOME (_, e) => SymSet.add (acc, e)
                          | NONE => acc
                        val acc2 =
                          case matchRightIdentity eq of
-                           SOME (_, e) => avlInsert Signature.compareSymbol (acc1, e, ())
+                           SOME (_, e) => SymSet.add (acc1, e)
                          | NONE => acc1
                        val acc3 =
                          case matchAbsorbingConst eq of
-                           SOME e => avlInsert Signature.compareSymbol (acc2, e, ())
+                           SOME e => SymSet.add (acc2, e)
                          | NONE => acc2
                      in
                        acc3
                      end)
-                  Empty
+                  SymSet.empty
                   propAxioms
 
               (* Detect sound cancellation / group / unary-bijection consequences. *)
-              val rowAllDiffRef : (Signature.symbol_id, unit) avl ref =
-                ref (Empty : (Signature.symbol_id, unit) avl)
-              val colAllDiffRef : (Signature.symbol_id, unit) avl ref =
-                ref (Empty : (Signature.symbol_id, unit) avl)
-              val unaryAllDiffRef : (Signature.symbol_id, unit) avl ref =
-                ref (Empty : (Signature.symbol_id, unit) avl)
+              val rowAllDiffRef : SymSet.set ref = ref SymSet.empty
+              val colAllDiffRef : SymSet.set ref = ref SymSet.empty
+              val unaryAllDiffRef : SymSet.set ref = ref SymSet.empty
               val derivedEqsRef : Term.equation list ref = ref propAxioms
 
-              fun markRow f = rowAllDiffRef := avlInsert Signature.compareSymbol (!rowAllDiffRef, f, ())
-              fun markCol f = colAllDiffRef := avlInsert Signature.compareSymbol (!colAllDiffRef, f, ())
-              fun markUnary f = unaryAllDiffRef := avlInsert Signature.compareSymbol (!unaryAllDiffRef, f, ())
+              fun markRow f = rowAllDiffRef := SymSet.add (!rowAllDiffRef, f)
+              fun markCol f = colAllDiffRef := SymSet.add (!colAllDiffRef, f)
+              fun markUnary f = unaryAllDiffRef := SymSet.add (!unaryAllDiffRef, f)
 
               val () =
                 List.app
@@ -1928,7 +1830,7 @@ struct
                            let
                              val sid = Vector.sub (allSorts, i)
                            in
-                             if Option.isSome (avlLookup Signature.compareSort (singletonSorts, sid)) then 1
+                             if SortSet.member (singletonSorts, sid) then 1
                              else n
                            end)
                   in
@@ -1971,15 +1873,15 @@ struct
     sign : Signature.t,
     nextNodeId : int,
     nextInputIdx : int,
-    termToId : (Term.t, int) avl,
-    idToTerm : (int, Term.t) avl,
-    nodeDef : (int, Signature.symbol_id * int list) avl,
-    rep : (int, int) avl,
-    classMembers : (int, int list) avl,
-    classSize : (int, int) avl,
-    sigTable : (Signature.symbol_id * int list, int) avl,
-    useList : (int, int list) avl,
-    proofParent : (int, int * bool * edge_reason) avl
+    termToId : int TermMap.map,
+    idToTerm : Term.t IntMap.map,
+    nodeDef : (Signature.symbol_id * int list) IntMap.map,
+    rep : int IntMap.map,
+    classMembers : int list IntMap.map,
+    classSize : int IntMap.map,
+    sigTable : int SigKeyMap.map,
+    useList : int list IntMap.map,
+    proofParent : (int * bool * edge_reason) IntMap.map
   }
 
   fun ccEmpty (sig0 : Signature.t) : cc_state =
@@ -1987,44 +1889,44 @@ struct
       sign = sig0,
       nextNodeId = 0,
       nextInputIdx = 0,
-      termToId = Empty,
-      idToTerm = Empty,
-      nodeDef = Empty,
-      rep = Empty,
-      classMembers = Empty,
-      classSize = Empty,
-      sigTable = Empty,
-      useList = Empty,
-      proofParent = Empty
+      termToId = TermMap.empty,
+      idToTerm = IntMap.empty,
+      nodeDef = IntMap.empty,
+      rep = IntMap.empty,
+      classMembers = IntMap.empty,
+      classSize = IntMap.empty,
+      sigTable = SigKeyMap.empty,
+      useList = IntMap.empty,
+      proofParent = IntMap.empty
     }
 
   fun ccRepOf (st : cc_state, id : int) : int =
-    case avlLookup Int.compare (#rep st, id) of
+    case IntMap.find (#rep st, id) of
       SOME r => r
     | NONE => raise Signature.LogicError "UniversalAlgebra: internal cc node missing rep"
 
   fun ccTermOf (st : cc_state, id : int) : Term.t =
-    case avlLookup Int.compare (#idToTerm st, id) of
+    case IntMap.find (#idToTerm st, id) of
       SOME t => t
     | NONE => raise Signature.LogicError "UniversalAlgebra: internal cc node missing term"
 
   fun ccDefOf (st : cc_state, id : int) : Signature.symbol_id * int list =
-    case avlLookup Int.compare (#nodeDef st, id) of
+    case IntMap.find (#nodeDef st, id) of
       SOME d => d
     | NONE => raise Signature.LogicError "UniversalAlgebra: internal cc node missing def"
 
   fun ccClassSizeOf (st : cc_state, r : int) : int =
-    case avlLookup Int.compare (#classSize st, r) of
+    case IntMap.find (#classSize st, r) of
       SOME n => n
     | NONE => 0
 
   fun ccMembersOf (st : cc_state, r : int) : int list =
-    case avlLookup Int.compare (#classMembers st, r) of
+    case IntMap.find (#classMembers st, r) of
       SOME xs => xs
     | NONE => []
 
   fun ccUseOf (st : cc_state, r : int) : int list =
-    case avlLookup Int.compare (#useList st, r) of
+    case IntMap.find (#useList st, r) of
       SOME xs => xs
     | NONE => []
 
@@ -2032,31 +1934,30 @@ struct
     let
       fun loop ([], _, revAcc) = List.rev revAcc
         | loop (x :: rest, seen, revAcc) =
-            case avlLookup Int.compare (seen, x) of
-              SOME () => loop (rest, seen, revAcc)
-            | NONE => loop (rest, avlInsert Int.compare (seen, x, ()), x :: revAcc)
+            if IntSet.member (seen, x) then loop (rest, seen, revAcc)
+            else loop (rest, IntSet.add (seen, x), x :: revAcc)
     in
-      loop (xs, Empty, [])
+      loop (xs, IntSet.empty, [])
     end
 
   fun zipPairs ([], []) = []
     | zipPairs (x :: xs, y :: ys) = (x, y) :: zipPairs (xs, ys)
     | zipPairs _ = raise Signature.LogicError "UniversalAlgebra: internal cc zip arity mismatch"
 
-  fun addUse (useMap : (int, int list) avl, r : int, parentId : int) : (int, int list) avl =
+  fun addUse (useMap : int list IntMap.map, r : int, parentId : int) : int list IntMap.map =
     let
       val prev =
-        case avlLookup Int.compare (useMap, r) of
+        case IntMap.find (useMap, r) of
           SOME xs => xs
         | NONE => []
     in
-      avlInsert Int.compare (useMap, r, parentId :: prev)
+      IntMap.insert (useMap, r, parentId :: prev)
     end
 
   fun internTerm (st : cc_state, tm : Term.t,
                   pending : (int * int * edge_reason) list)
                   : cc_state * int * (int * int * edge_reason) list =
-    case avlLookup Term.compare (#termToId st, tm) of
+    case TermMap.find (#termToId st, tm) of
       SOME id => (st, id, pending)
     | NONE =>
         (case tm of
@@ -2079,7 +1980,7 @@ struct
                val key = (sym, childReps)
 
                val (sigTable', useList', pend2) =
-                 case avlLookup compareSigKey (#sigTable st1, key) of
+                 case SigKeyMap.find (#sigTable st1, key) of
                    SOME existingId =>
                      let
                        val (_, existingChildren) = ccDefOf (st1, existingId)
@@ -2089,7 +1990,7 @@ struct
                      end
                  | NONE =>
                      let
-                       val sigT = avlInsert compareSigKey (#sigTable st1, key, newId)
+                       val sigT = SigKeyMap.insert (#sigTable st1, key, newId)
                        val distinctReps = dedupInts childReps
                        val uList =
                          List.foldl (fn (r, m) => addUse (m, r, newId)) (#useList st1) distinctReps
@@ -2101,12 +2002,12 @@ struct
                  sign = #sign st1,
                  nextNodeId = newId + 1,
                  nextInputIdx = #nextInputIdx st1,
-                 termToId = avlInsert Term.compare (#termToId st1, tm, newId),
-                 idToTerm = avlInsert Int.compare (#idToTerm st1, newId, tm),
-                 nodeDef = avlInsert Int.compare (#nodeDef st1, newId, (sym, childIds)),
-                 rep = avlInsert Int.compare (#rep st1, newId, newId),
-                 classMembers = avlInsert Int.compare (#classMembers st1, newId, [newId]),
-                 classSize = avlInsert Int.compare (#classSize st1, newId, 1),
+                 termToId = TermMap.insert (#termToId st1, tm, newId),
+                 idToTerm = IntMap.insert (#idToTerm st1, newId, tm),
+                 nodeDef = IntMap.insert (#nodeDef st1, newId, (sym, childIds)),
+                 rep = IntMap.insert (#rep st1, newId, newId),
+                 classMembers = IntMap.insert (#classMembers st1, newId, [newId]),
+                 classSize = IntMap.insert (#classSize st1, newId, 1),
                  sigTable = sigTable',
                  useList = useList',
                  proofParent = #proofParent st1
@@ -2117,20 +2018,20 @@ struct
 
   (* Re-root the proof tree containing `node` so `node` becomes its root, preserving
      every edge's canonical direction invariant. *)
-  fun reRootProofTree (pp : (int, int * bool * edge_reason) avl, node : int)
-                      : (int, int * bool * edge_reason) avl =
+  fun reRootProofTree (pp : (int * bool * edge_reason) IntMap.map, node : int)
+                      : (int * bool * edge_reason) IntMap.map =
     let
       fun collectPath (cur : int, acc : (int * int * bool * edge_reason) list) =
-        case avlLookup Int.compare (pp, cur) of
+        case IntMap.find (pp, cur) of
           NONE => acc
         | SOME (par, fwd, reason) => collectPath (par, (cur, par, fwd, reason) :: acc)
 
       val pathFromRoot = collectPath (node, [])
-      val ppWithoutNode = avlDelete Int.compare (pp, node)
+      val ppWithoutNode = IntMap.remove (pp, node)
     in
       List.foldl
         (fn ((child, par, fwd, reason), acc) =>
-           avlInsert Int.compare (acc, par, (child, not fwd, reason)))
+           IntMap.insert (acc, par, (child, not fwd, reason)))
         ppWithoutNode
         pathFromRoot
     end
@@ -2153,14 +2054,14 @@ struct
                 if szU <= szV then
                   let
                     val pp1 = reRootProofTree (#proofParent st, u)
-                    val pp2 = avlInsert Int.compare (pp1, u, (v, true, reason))
+                    val pp2 = IntMap.insert (pp1, u, (v, true, reason))
                   in
                     (ru, rv, pp2)
                   end
                 else
                   let
                     val pp1 = reRootProofTree (#proofParent st, v)
-                    val pp2 = avlInsert Int.compare (pp1, v, (u, false, reason))
+                    val pp2 = IntMap.insert (pp1, v, (u, false, reason))
                   in
                     (rv, ru, pp2)
                   end
@@ -2169,24 +2070,24 @@ struct
               val bigMembers = ccMembersOf (st, rBig)
               val rep' =
                 List.foldl
-                  (fn (w, m) => avlInsert Int.compare (m, w, rBig))
+                  (fn (w, m) => IntMap.insert (m, w, rBig))
                   (#rep st)
                   smallMembers
               val classMembers' =
-                avlInsert Int.compare
-                  (avlDelete Int.compare (#classMembers st, rSmall),
+                IntMap.insert
+                  (IntMap.remove (#classMembers st, rSmall),
                    rBig,
                    smallMembers @ bigMembers)
               val classSize' =
-                avlInsert Int.compare
-                  (avlDelete Int.compare (#classSize st, rSmall),
+                IntMap.insert
+                  (IntMap.remove (#classSize st, rSmall),
                    rBig,
                    szU + szV)
               val parents = ccUseOf (st, rSmall)
-              val useList0 = avlDelete Int.compare (#useList st, rSmall)
+              val useList0 = IntMap.remove (#useList st, rSmall)
 
               fun repOfNew id =
-                case avlLookup Int.compare (rep', id) of
+                case IntMap.find (rep', id) of
                   SOME r => r
                 | NONE => raise Signature.LogicError "UniversalAlgebra: internal repOfNew"
 
@@ -2196,7 +2097,7 @@ struct
                       val (sym, cs) = ccDefOf (st, p)
                       val newKey = (sym, List.map repOfNew cs)
                     in
-                      case avlLookup compareSigKey (sigT, newKey) of
+                      case SigKeyMap.find (sigT, newKey) of
                         SOME q =>
                           if repOfNew p = repOfNew q then
                             processParents (ps, sigT, uList, newPending)
@@ -2209,7 +2110,7 @@ struct
                             end
                       | NONE =>
                           let
-                            val sigT1 = avlInsert compareSigKey (sigT, newKey, p)
+                            val sigT1 = SigKeyMap.insert (sigT, newKey, p)
                             val uList1 = addUse (uList, rBig, p)
                           in
                             processParents (ps, sigT1, uList1, newPending)
@@ -2290,7 +2191,7 @@ struct
     | equalNormVal _ = false
 
   fun normalizeLight (st : cc_state, tm : Term.t) : norm_val =
-    case avlLookup Term.compare (#termToId st, tm) of
+    case TermMap.find (#termToId st, tm) of
       SOME id => KnownRep (ccRepOf (st, id))
     | NONE =>
         (case tm of
@@ -2304,7 +2205,7 @@ struct
              in
                case extractReps (subNorms, []) of
                  SOME reps =>
-                   (case avlLookup compareSigKey (#sigTable st, (sym, reps)) of
+                   (case SigKeyMap.find (#sigTable st, (sym, reps)) of
                       SOME q => KnownRep (ccRepOf (st, q))
                     | NONE => UnseenApp (sym, subNorms))
                | NONE => UnseenApp (sym, subNorms)
@@ -2339,28 +2240,27 @@ struct
     else
       let
         (* Collect ancestor set of aId. *)
-        fun collectAnc (cur : int, acc : (int, unit) avl) : (int, unit) avl =
+        fun collectAnc (cur : int, acc : IntSet.set) : IntSet.set =
           let
-            val acc1 = avlInsert Int.compare (acc, cur, ())
+            val acc1 = IntSet.add (acc, cur)
           in
-            case avlLookup Int.compare (#proofParent st, cur) of
+            case IntMap.find (#proofParent st, cur) of
               NONE => acc1
             | SOME (par, _, _) => collectAnc (par, acc1)
           end
 
-        val ancA = collectAnc (aId, Empty)
+        val ancA = collectAnc (aId, IntSet.empty)
 
         (* Walk up from bId to find the lowest common ancestor with aId. *)
         fun walkToLca (cur : int, revDownEdges : (bool * edge_reason) list)
                       : int * (bool * edge_reason) list =
-          case avlLookup Int.compare (ancA, cur) of
-            SOME () => (cur, revDownEdges)
-          | NONE =>
-              (case avlLookup Int.compare (#proofParent st, cur) of
-                 NONE => raise Signature.LogicError "UniversalAlgebra: internal disconnected proof forest"
-               | SOME (par, fwd, reason) =>
-                   (* Going DOWN from par to cur reverses fwd. *)
-                   walkToLca (par, (not fwd, reason) :: revDownEdges))
+          if IntSet.member (ancA, cur) then (cur, revDownEdges)
+          else
+            case IntMap.find (#proofParent st, cur) of
+              NONE => raise Signature.LogicError "UniversalAlgebra: internal disconnected proof forest"
+            | SOME (par, fwd, reason) =>
+                (* Going DOWN from par to cur reverses fwd. *)
+                walkToLca (par, (not fwd, reason) :: revDownEdges)
 
         val (lca, downEdges) = walkToLca (bId, [])
 
@@ -2369,7 +2269,7 @@ struct
                         : (bool * edge_reason) list =
           if cur = lca then List.rev revUpEdges
           else
-            case avlLookup Int.compare (#proofParent st, cur) of
+            case IntMap.find (#proofParent st, cur) of
               NONE => raise Signature.LogicError "UniversalAlgebra: internal broken proof path"
             | SOME (par, fwd, reason) =>
                 walkUpFromA (par, (fwd, reason) :: revUpEdges)
@@ -2407,7 +2307,7 @@ struct
     | AnchorUnseen of Signature.symbol_id * norm_anchor list
 
   fun normalizeAnchor (st : cc_state, tm : Term.t) : norm_anchor =
-    case avlLookup Term.compare (#termToId st, tm) of
+    case TermMap.find (#termToId st, tm) of
       SOME id => AnchorNode (id, CcRefl tm)
     | NONE =>
         (case tm of
@@ -2424,7 +2324,7 @@ struct
                    let
                      val reps = List.map (fn (q, _) => ccRepOf (st, q)) nodePairs
                    in
-                     case avlLookup compareSigKey (#sigTable st, (sym, reps)) of
+                     case SigKeyMap.find (#sigTable st, (sym, reps)) of
                        SOME targetQ =>
                          let
                            val (_, ds) = ccDefOf (st, targetQ)
@@ -2586,13 +2486,13 @@ struct
           (fn ((name, eq), acc) =>
              let
                val prev =
-                 case avlLookup String.compare (acc, name) of
+                 case StringMap.find (acc, name) of
                    SOME eqs => eqs
                  | NONE => []
              in
-               avlInsert String.compare (acc, name, eq :: prev)
+               StringMap.insert (acc, name, eq :: prev)
              end)
-          Empty
+          StringMap.empty
           axioms
 
       fun validateSubst (sub : Term.subst) : unit =
@@ -2622,7 +2522,7 @@ struct
         | BAxiom (name, (lhs, rhs)) =>
             let
               val found =
-                case avlLookup String.compare (axMap, name) of
+                case StringMap.find (axMap, name) of
                   NONE => false
                 | SOME eqs =>
                     List.exists
