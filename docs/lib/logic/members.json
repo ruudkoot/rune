@@ -1,0 +1,2789 @@
+{
+ "signatures": {
+  "COEFF_FIELD": {
+   "doc": "Exact coefficient field abstraction, multivariate polynomial rings, and\nBuchberger's Groebner basis algorithm with Gebauer-Moller criteria, Sugar\nselection, reduced bases, cofactor certificates, and ideal operations.\n\n",
+   "page": "sig/COEFF_FIELD.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Exact field element type.\n\n",
+     "page": "sig/COEFF_FIELD.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : t",
+     "doc": "Additive identity `0`.\n\n",
+     "page": "sig/COEFF_FIELD.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : t",
+     "doc": "Multiplicative identity `1`.\n\n",
+     "page": "sig/COEFF_FIELD.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "fromInt",
+     "spec": "val fromInt : IntInf.int -> t",
+     "doc": "`fromInt n` embeds integer `n` into the field.\n\n**Example** `isZero (fromInt 0)`\n\n",
+     "page": "sig/COEFF_FIELD.md#val-fromint"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : t -> bool",
+     "doc": "`isZero x` returns `true` iff `x = zero`.\n\n",
+     "page": "sig/COEFF_FIELD.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` returns `a + b`.\n\n",
+     "page": "sig/COEFF_FIELD.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * t -> t",
+     "doc": "`sub (a, b)` returns `a - b`.\n\n",
+     "page": "sig/COEFF_FIELD.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t -> t",
+     "doc": "`neg a` returns `-a`.\n\n",
+     "page": "sig/COEFF_FIELD.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (a, b)` returns `a * b`.\n\n",
+     "page": "sig/COEFF_FIELD.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : t -> t",
+     "doc": "`inv a` returns the multiplicative inverse `a^-1`.\n\n**Raises** `Signature.LogicError` if `a = zero`.\n\n",
+     "page": "sig/COEFF_FIELD.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "divF",
+     "spec": "val divF : t * t -> t",
+     "doc": "`divF (a, b)` returns `a * inv b`.\n\n**Raises** `Signature.LogicError` if `b = zero`.\n\n",
+     "page": "sig/COEFF_FIELD.md#val-divf"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString a` renders `a` in canonical ASCII form.\n\n",
+     "page": "sig/COEFF_FIELD.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (a, b)` defines a deterministic total order on field elements.\n\n",
+     "page": "sig/COEFF_FIELD.md#val-compare"
+    }
+   ]
+  },
+  "COMPLETION": {
+   "doc": "Equational completion procedures: Classic Knuth-Bendix (with step-level\nabstract KB rules), Huet's (1981) fair inter-reducing completion, Ordered /\nUnfailing Completion (Bachmair-Dershowitz-Plaisted), and Peterson-Stickel\nAC-Completion, with verifiable equational proof chains.\n\n",
+   "page": "sig/COMPLETION.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  maxIterations : int,\n  maxRules : int,\n  maxEquations : int,\n  maxTermNodes : int,\n  rewriteSteps : int\n}",
+     "doc": "Resource bounds preventing runaway completion on non-convergent theories.\n\n",
+     "page": "sig/COMPLETION.md#type-budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "kb_step_kind",
+     "spec": "datatype kb_step_kind =\n    Deduce\n  | Orient\n  | Delete\n  | Simplify\n  | Compose\n  | Collapse",
+     "doc": "Abstract Knuth-Bendix (1970) / Bachmair-Dershowitz inference step tag.\n\n",
+     "page": "sig/COMPLETION.md#type-kb_step_kind"
+    },
+    {
+     "kind": "type",
+     "name": "kb_state",
+     "spec": "type kb_state = {\n  sign : Signature.t,\n  order : TermOrder.order_spec,\n  equations : Term.equation list,\n  rules : Rewrite.rule list\n}",
+     "doc": "Explicit intermediate state `(equations, rules)` for step-by-step abstract KB tracing.\n\n",
+     "page": "sig/COMPLETION.md#type-kb_state"
+    },
+    {
+     "kind": "datatype",
+     "name": "eq_proof",
+     "spec": "datatype eq_proof =\n    JoinProof of {\n      lhs : Term.t,\n      rhs : Term.t,\n      joinTerm : Term.t,\n      leftProof : Rewrite.rewrite_proof,\n      rightProof : Rewrite.rewrite_proof\n    }\n  | OrderedChain of {\n      lhs : Term.t,\n      rhs : Term.t,\n      steps : (Term.t * string * bool * Term.pos * Term.subst * Term.t) list\n    }",
+     "doc": "Checkable proof of `lhs =_E rhs` via joinable rewrite chains or ordered equational steps.\n\n",
+     "page": "sig/COMPLETION.md#type-eq_proof"
+    },
+    {
+     "kind": "datatype",
+     "name": "completion_result",
+     "spec": "datatype completion_result =\n    Convergent of {\n      rules : Rewrite.rule list,\n      unorientable : Term.equation list,\n      iterations : int\n    }\n  | FailedUnorientable of {\n      equation : Term.equation,\n      rules : Rewrite.rule list,\n      iterations : int\n    }\n  | BudgetExhausted of {\n      rules : Rewrite.rule list,\n      pendingEquations : Term.equation list,\n      iterations : int,\n      reason : string\n    }",
+     "doc": "Outcome of Knuth-Bendix, Huet, Ordered, or Peterson-Stickel AC completion.\n\n",
+     "page": "sig/COMPLETION.md#type-completion_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : budget",
+     "doc": "Default completion budget (`2000` iterations, `256` rules, `1024` equations, `50000` nodes).\n\n",
+     "page": "sig/COMPLETION.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "kbStep",
+     "spec": "val kbStep : kb_state -> (kb_step_kind * kb_state) option",
+     "doc": "`kbStep st` executes one abstract Knuth-Bendix inference step, returning `SOME (kind, st')` or `NONE`.\n\n",
+     "page": "sig/COMPLETION.md#val-kbstep"
+    },
+    {
+     "kind": "val",
+     "name": "classicKnuthBendix",
+     "spec": "val classicKnuthBendix : budget -> Signature.t * TermOrder.order_spec * Term.equation list -> completion_result",
+     "doc": "`classicKnuthBendix bdg (sig0, ord, eqs)` runs classic Knuth-Bendix completion on `eqs`.\n\n**Example** `let val (s, i) = Signature.addSort (Signature.empty, \"i\") in case classicKnuthBendix defaultBudget (s, TermOrder.defaultKbo s, []) of Convergent {rules, ...} => null rules | _ => false end`\n\n",
+     "page": "sig/COMPLETION.md#val-classicknuthbendix"
+    },
+    {
+     "kind": "val",
+     "name": "huetCompletion",
+     "spec": "val huetCompletion : budget -> Signature.t * TermOrder.order_spec * Term.equation list -> completion_result",
+     "doc": "`huetCompletion bdg (sig0, ord, eqs)` runs Huet's (1981) fair marked/unmarked completion algorithm.\n\n",
+     "page": "sig/COMPLETION.md#val-huetcompletion"
+    },
+    {
+     "kind": "val",
+     "name": "orderedCompletion",
+     "spec": "val orderedCompletion : budget -> Signature.t * TermOrder.order_spec * Term.equation list -> completion_result",
+     "doc": "`orderedCompletion bdg (sig0, ord, eqs)` runs Bachmair-Dershowitz-Plaisted unfailing completion.\n\n",
+     "page": "sig/COMPLETION.md#val-orderedcompletion"
+    },
+    {
+     "kind": "val",
+     "name": "petersonStickelAcCompletion",
+     "spec": "val petersonStickelAcCompletion : budget -> Signature.t * TermOrder.order_spec * Term.equation list -> completion_result",
+     "doc": "`petersonStickelAcCompletion bdg (sig0, ord, eqs)` runs AC-completion modulo declared AC symbols.\n\n",
+     "page": "sig/COMPLETION.md#val-petersonstickelaccompletion"
+    },
+    {
+     "kind": "val",
+     "name": "proveEquational",
+     "spec": "val proveEquational : budget -> {\n  sign : Signature.t,\n  order : TermOrder.order_spec,\n  axioms : Term.equation list,\n  goal : Term.equation,\n  useOrdered : bool,\n  moduloAc : bool\n} -> eq_proof option",
+     "doc": "`proveEquational bdg spec` attempts to prove `#goal spec` and returns a checkable `eq_proof`.\n\n",
+     "page": "sig/COMPLETION.md#val-proveequational"
+    },
+    {
+     "kind": "val",
+     "name": "verifyEqProof",
+     "spec": "val verifyEqProof : Signature.t * Rewrite.rule list * Term.equation list * eq_proof -> bool",
+     "doc": "`verifyEqProof (sig0, rules, unorientable, pf)` independently checks `pf` against the system.\n\n",
+     "page": "sig/COMPLETION.md#val-verifyeqproof"
+    }
+   ]
+  },
+  "FOL": {
+   "doc": "First-order logic with and without equality: Prenex/Skolem clausification,\nTPTP CNF/FOF subset codec, pure binary resolution, and Given-Clause Ordered\nResolution &amp; Superposition with independently checkable refutation DAGs.\n\n",
+   "page": "sig/FOL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "atom",
+     "spec": "datatype atom =\n    Pred of Signature.symbol_id * Term.t list\n  | Eq of Term.t * Term.t",
+     "doc": "First-order atomic formula: predicate application or built-in equality.\n\n",
+     "page": "sig/FOL.md#type-atom"
+    },
+    {
+     "kind": "type",
+     "name": "literal",
+     "spec": "type literal = {positive : bool, atom : atom}",
+     "doc": "Signed first-order literal (`positive = true` for `A`, `false` for `~A`).\n\n",
+     "page": "sig/FOL.md#type-literal"
+    },
+    {
+     "kind": "datatype",
+     "name": "formula",
+     "spec": "datatype formula =\n    FTrue\n  | FFalse\n  | FAtom of atom\n  | FNot of formula\n  | FAnd of formula * formula\n  | FOr of formula * formula\n  | FImpl of formula * formula\n  | FIff of formula * formula\n  | FForall of Term.var * formula\n  | FExists of Term.var * formula",
+     "doc": "First-order formula with universal and existential quantifiers.\n\n",
+     "page": "sig/FOL.md#type-formula"
+    },
+    {
+     "kind": "type",
+     "name": "clause",
+     "spec": "type clause = {id : int, literals : literal list}",
+     "doc": "Clausal disjunction of universally quantified first-order literals.\n\n",
+     "page": "sig/FOL.md#type-clause"
+    },
+    {
+     "kind": "type",
+     "name": "clause_set",
+     "spec": "type clause_set = {sign : Signature.t, clauses : clause list}",
+     "doc": "Set of clauses together with their (possibly Skolem-extended) signature.\n\n",
+     "page": "sig/FOL.md#type-clause_set"
+    },
+    {
+     "kind": "datatype",
+     "name": "justification",
+     "spec": "datatype justification =\n    JInput of string\n  | JResolution of int * int * int * int * Term.subst\n  | JFactor of int * int * int * Term.subst\n  | JSuperposition of {\n      fromId : int,\n      fromLit : int,\n      fromLtr : bool,\n      intoId : int,\n      intoLit : int,\n      pos : Term.pos,\n      subst : Term.subst\n    }\n  | JEqResolution of int * int * Term.subst\n  | JEqFactor of int * int * int * Term.subst\n  | JDemodulate of int * int * Term.pos * Term.subst",
+     "doc": "Inference justification for one step inside a checkable FOL refutation DAG.\n\n",
+     "page": "sig/FOL.md#type-justification"
+    },
+    {
+     "kind": "type",
+     "name": "proof_step",
+     "spec": "type proof_step = {clause : clause, why : justification}",
+     "doc": "One node in a linearised refutation proof DAG deriving `clause`.\n\n",
+     "page": "sig/FOL.md#type-proof_step"
+    },
+    {
+     "kind": "type",
+     "name": "refutation_proof",
+     "spec": "type refutation_proof = {\n  sign : Signature.t,\n  steps : proof_step vector\n}",
+     "doc": "Complete refutation proof whose final step derives the empty clause `[]`.\n\n",
+     "page": "sig/FOL.md#type-refutation_proof"
+    },
+    {
+     "kind": "datatype",
+     "name": "prover_mode",
+     "spec": "datatype prover_mode =\n    PureBinaryResolution\n  | OrderedResolution\n  | Superposition",
+     "doc": "First-order theorem-proving calculus selection.\n\n",
+     "page": "sig/FOL.md#type-prover_mode"
+    },
+    {
+     "kind": "type",
+     "name": "prover_budget",
+     "spec": "type prover_budget = {\n  maxGivenClauses : int,\n  maxClauses : int,\n  maxClauseLiterals : int,\n  maxTermNodes : int\n}",
+     "doc": "Resource limits guarding the semi-decidable saturation loop.\n\n",
+     "page": "sig/FOL.md#type-prover_budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "prove_result",
+     "spec": "datatype prove_result =\n    Refuted of refutation_proof\n  | Saturated of clause_set\n  | BudgetExhausted of {\n      processedCount : int,\n      reason : string\n    }",
+     "doc": "Saturation or refutation verdict returned by `prove`.\n\n",
+     "page": "sig/FOL.md#type-prove_result"
+    },
+    {
+     "kind": "type",
+     "name": "ho_fol_encoding",
+     "spec": "type ho_fol_encoding = {\n  hoSig : HoTerm.ho_sig,\n  propSort : Signature.sort_id,\n  topSym : HoTerm.ho_sym_id,\n  botSym : HoTerm.ho_sym_id,\n  notSym : HoTerm.ho_sym_id,\n  andSym : HoTerm.ho_sym_id,\n  orSym : HoTerm.ho_sym_id,\n  implSym : HoTerm.ho_sym_id,\n  iffSym : HoTerm.ho_sym_id,\n  forallSyms : (Signature.sort_id * HoTerm.ho_sym_id) list,\n  existsSyms : (Signature.sort_id * HoTerm.ho_sym_id) list,\n  eqSyms : (Signature.sort_id * HoTerm.ho_sym_id) list\n}",
+     "doc": "Higher-order symbol encoding connecting `HoTerm.t` to `FOL.formula`.\n\n",
+     "page": "sig/FOL.md#type-ho_fol_encoding"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : prover_budget",
+     "doc": "Default FOL prover budget (`2000` given clauses, `20000` kept clauses, `64` literals/clause).\n\n",
+     "page": "sig/FOL.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "clausify",
+     "spec": "val clausify : Signature.t * formula list -> clause_set",
+     "doc": "`clausify (sig0, formulas)` converts `formulas` via Prenex + Skolemization to a `clause_set`.\n\n**Example** `let val (s, b) = Signature.addSort (Signature.empty, \"o\") val (s, p) = Signature.addSymbol (s, {name = \"p\", argSorts = [], resultSort = b, props = [], syntax = NONE}) val cs = clausify (s, [FAtom (Pred (p, [])), FNot (FAtom (Pred (p, [])))]) in length (#clauses cs) = 2 end`\n\n",
+     "page": "sig/FOL.md#val-clausify"
+    },
+    {
+     "kind": "val",
+     "name": "fromHoTerm",
+     "spec": "val fromHoTerm : ho_fol_encoding * HoTerm.t -> formula",
+     "doc": "`fromHoTerm (enc, tm)` converts a quantified `HoTerm.t` sentence into a `FOL.formula`.\n\n",
+     "page": "sig/FOL.md#val-fromhoterm"
+    },
+    {
+     "kind": "val",
+     "name": "toHoTerm",
+     "spec": "val toHoTerm : ho_fol_encoding * formula -> HoTerm.t",
+     "doc": "`toHoTerm (enc, phi)` converts a `FOL.formula` back into a `HoTerm.t`.\n\n",
+     "page": "sig/FOL.md#val-tohoterm"
+    },
+    {
+     "kind": "val",
+     "name": "parseTptp",
+     "spec": "val parseTptp : string -> {\n  sign : Signature.t,\n  axioms : (string * formula) list,\n  conjecture : (string * formula) option\n}",
+     "doc": "`parseTptp text` parses a TPTP CNF/FOF problem string into signature, axioms, and negated conjecture.\n\n**Raises** `Signature.LogicError` on syntax error or size limit violation.\n\n",
+     "page": "sig/FOL.md#val-parsetptp"
+    },
+    {
+     "kind": "val",
+     "name": "toTptp",
+     "spec": "val toTptp : {\n  sign : Signature.t,\n  axioms : (string * formula) list,\n  conjecture : (string * formula) option\n} -> string",
+     "doc": "`toTptp spec` formats formulas in standard TPTP FOF syntax.\n\n",
+     "page": "sig/FOL.md#val-totptp"
+    },
+    {
+     "kind": "val",
+     "name": "prove",
+     "spec": "val prove : prover_budget -> {\n  mode : prover_mode,\n  order : TermOrder.order_spec,\n  clauses : clause_set\n} -> prove_result",
+     "doc": "`prove bdg spec` runs the selected FOL prover on `#clauses spec` and returns a `prove_result`.\n\n",
+     "page": "sig/FOL.md#val-prove"
+    },
+    {
+     "kind": "val",
+     "name": "proveEntailment",
+     "spec": "val proveEntailment : prover_budget -> {\n  sign : Signature.t,\n  mode : prover_mode,\n  order : TermOrder.order_spec,\n  axioms : formula list,\n  goal : formula\n} -> prove_result",
+     "doc": "`proveEntailment bdg spec` clausifies `axioms @ [FNot goal]` and searches for a refutation.\n\n",
+     "page": "sig/FOL.md#val-proveentailment"
+    },
+    {
+     "kind": "val",
+     "name": "verifyRefutation",
+     "spec": "val verifyRefutation : clause_set * refutation_proof -> bool",
+     "doc": "`verifyRefutation (inputClauses, pf)` independently checks every inference in `pf` to `[]`.\n\n",
+     "page": "sig/FOL.md#val-verifyrefutation"
+    }
+   ]
+  },
+  "GROEBNER": {
+   "doc": "Multivariate polynomial arithmetic and Buchberger's Groebner basis engine\nparameterized over an exact `COEFF_FIELD`.\n\n",
+   "page": "sig/GROEBNER.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "coeff",
+     "spec": "eqtype coeff",
+     "doc": "Coefficient field element type.\n\n",
+     "page": "sig/GROEBNER.md#type-coeff"
+    },
+    {
+     "kind": "type",
+     "name": "mono",
+     "spec": "type mono = int vector",
+     "doc": "Dense non-negative exponent tuple `[e_0, ..., e_{n-1}]` representing `x_0^e_0 ... x_{n-1}^e_{n-1}`.\n\n",
+     "page": "sig/GROEBNER.md#type-mono"
+    },
+    {
+     "kind": "datatype",
+     "name": "mono_order",
+     "spec": "datatype mono_order =\n    Lex\n  | GrLex\n  | GrevLex\n  | Block of int * mono_order * mono_order\n  | Weighted of int vector * mono_order",
+     "doc": "Monomial ordering over `n` indeterminates.\n\n",
+     "page": "sig/GROEBNER.md#type-mono_order"
+    },
+    {
+     "kind": "type",
+     "name": "poly",
+     "spec": "type poly",
+     "doc": "Sparse canonical multivariate polynomial sorted descending by its `mono_order`.\n\n",
+     "page": "sig/GROEBNER.md#type-poly"
+    },
+    {
+     "kind": "type",
+     "name": "ring",
+     "spec": "type ring = {vars : string vector, order : mono_order}",
+     "doc": "Polynomial ring environment naming its ordered indeterminates and monomial order.\n\n",
+     "page": "sig/GROEBNER.md#type-ring"
+    },
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  maxSPolys : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Resource caps preventing doubly-exponential Buchberger blowup.\n\n",
+     "page": "sig/GROEBNER.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "cofactor_cert",
+     "spec": "type cofactor_cert = {\n  dividend : poly,\n  divisors : poly list,\n  quotients : poly list,\n  remainder : poly\n}",
+     "doc": "Checkable division/ideal-membership cofactor certificate `dividend = sum_i q_i * g_i + remainder`.\n\n",
+     "page": "sig/GROEBNER.md#type-cofactor_cert"
+    },
+    {
+     "kind": "datatype",
+     "name": "basis_result",
+     "spec": "datatype basis_result =\n    ReducedBasis of {\n      basis : poly list,\n      sPolysReduced : int,\n      criteriaSkipped : int\n    }\n  | BasisBudgetExhausted of {\n      partialBasis : poly list,\n      sPolysReduced : int,\n      reason : string\n    }",
+     "doc": "Outcome of Buchberger's algorithm.\n\n",
+     "page": "sig/GROEBNER.md#type-basis_result"
+    },
+    {
+     "kind": "type",
+     "name": "ring_encoding",
+     "spec": "type ring_encoding = {\n  sign : Signature.t,\n  ringSort : Signature.sort_id,\n  zeroSym : Signature.symbol_id,\n  oneSym : Signature.symbol_id,\n  addSym : Signature.symbol_id,\n  negSym : Signature.symbol_id option,\n  subSym : Signature.symbol_id option,\n  mulSym : Signature.symbol_id\n}",
+     "doc": "Ring signature mapping for bidirectional `Term.t <-> poly` conversion.\n\n",
+     "page": "sig/GROEBNER.md#type-ring_encoding"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : budget",
+     "doc": "Default Buchberger budget (`5000` S-polynomials, `256` basis polys, max degree `64`, `20000` terms).\n\n",
+     "page": "sig/GROEBNER.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "zeroPoly",
+     "spec": "val zeroPoly : ring -> poly",
+     "doc": "`zeroPoly r` returns the zero polynomial in `r`.\n\n",
+     "page": "sig/GROEBNER.md#val-zeropoly"
+    },
+    {
+     "kind": "val",
+     "name": "constPoly",
+     "spec": "val constPoly : ring * coeff -> poly",
+     "doc": "`constPoly (r, c)` returns the constant polynomial `c` in `r`.\n\n",
+     "page": "sig/GROEBNER.md#val-constpoly"
+    },
+    {
+     "kind": "val",
+     "name": "varPoly",
+     "spec": "val varPoly : ring * int -> poly",
+     "doc": "`varPoly (r, idx)` returns the single indeterminate `x_idx` in `r`.\n\n",
+     "page": "sig/GROEBNER.md#val-varpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromTerms",
+     "spec": "val fromTerms : ring * (coeff * mono) list -> poly",
+     "doc": "`fromTerms (r, terms)` builds a canonical normalized polynomial from `(coeff * mono)` pairs.\n\n",
+     "page": "sig/GROEBNER.md#val-fromterms"
+    },
+    {
+     "kind": "val",
+     "name": "toTerms",
+     "spec": "val toTerms : poly -> (coeff * mono) list",
+     "doc": "`toTerms p` returns the canonical descending `(coeff * mono)` list of `p`.\n\n",
+     "page": "sig/GROEBNER.md#val-toterms"
+    },
+    {
+     "kind": "val",
+     "name": "isZeroPoly",
+     "spec": "val isZeroPoly : poly -> bool",
+     "doc": "`isZeroPoly p` returns `true` iff `p` is the zero polynomial.\n\n**Example** `isZeroPoly (zeroPoly {vars = Vector.fromList [\"x\"], order = GrevLex})`\n\n",
+     "page": "sig/GROEBNER.md#val-iszeropoly"
+    },
+    {
+     "kind": "val",
+     "name": "equalPoly",
+     "spec": "val equalPoly : poly * poly -> bool",
+     "doc": "`equalPoly (p, q)` tests exact polynomial equality in the same ring.\n\n",
+     "page": "sig/GROEBNER.md#val-equalpoly"
+    },
+    {
+     "kind": "val",
+     "name": "totalDegree",
+     "spec": "val totalDegree : poly -> int",
+     "doc": "`totalDegree p` returns the maximum total degree of `p` (`~1` for the zero polynomial).\n\n",
+     "page": "sig/GROEBNER.md#val-totaldegree"
+    },
+    {
+     "kind": "val",
+     "name": "leadingTerm",
+     "spec": "val leadingTerm : poly -> (coeff * mono) option",
+     "doc": "`leadingTerm p` returns `SOME (lc, lm)` for nonzero `p`, or `NONE` for zero.\n\n",
+     "page": "sig/GROEBNER.md#val-leadingterm"
+    },
+    {
+     "kind": "val",
+     "name": "addPoly",
+     "spec": "val addPoly : poly * poly -> poly",
+     "doc": "`addPoly (p, q)` returns `p + q`.\n\n",
+     "page": "sig/GROEBNER.md#val-addpoly"
+    },
+    {
+     "kind": "val",
+     "name": "subPoly",
+     "spec": "val subPoly : poly * poly -> poly",
+     "doc": "`subPoly (p, q)` returns `p - q`.\n\n",
+     "page": "sig/GROEBNER.md#val-subpoly"
+    },
+    {
+     "kind": "val",
+     "name": "negPoly",
+     "spec": "val negPoly : poly -> poly",
+     "doc": "`negPoly p` returns `-p`.\n\n",
+     "page": "sig/GROEBNER.md#val-negpoly"
+    },
+    {
+     "kind": "val",
+     "name": "mulPoly",
+     "spec": "val mulPoly : poly * poly -> poly",
+     "doc": "`mulPoly (p, q)` returns `p * q`.\n\n",
+     "page": "sig/GROEBNER.md#val-mulpoly"
+    },
+    {
+     "kind": "val",
+     "name": "scalePoly",
+     "spec": "val scalePoly : coeff * poly -> poly",
+     "doc": "`scalePoly (c, p)` returns `c * p`.\n\n",
+     "page": "sig/GROEBNER.md#val-scalepoly"
+    },
+    {
+     "kind": "val",
+     "name": "makeMonic",
+     "spec": "val makeMonic : poly -> poly",
+     "doc": "`makeMonic p` divides nonzero `p` by its leading coefficient so `lc = 1`.\n\n",
+     "page": "sig/GROEBNER.md#val-makemonic"
+    },
+    {
+     "kind": "val",
+     "name": "sPolynomial",
+     "spec": "val sPolynomial : poly * poly -> poly",
+     "doc": "`sPolynomial (p, q)` computes the S-polynomial `S(p, q)` of two nonzero polynomials.\n\n",
+     "page": "sig/GROEBNER.md#val-spolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "divmodWithCofactors",
+     "spec": "val divmodWithCofactors : poly * poly list -> cofactor_cert",
+     "doc": "`divmodWithCofactors (f, gs)` divides `f` by `gs`, returning a checkable `cofactor_cert`.\n\n",
+     "page": "sig/GROEBNER.md#val-divmodwithcofactors"
+    },
+    {
+     "kind": "val",
+     "name": "verifyCofactorCert",
+     "spec": "val verifyCofactorCert : cofactor_cert -> bool",
+     "doc": "`verifyCofactorCert cert` independently checks `dividend = sum_i q_i * g_i + remainder`.\n\n",
+     "page": "sig/GROEBNER.md#val-verifycofactorcert"
+    },
+    {
+     "kind": "val",
+     "name": "groebnerBasis",
+     "spec": "val groebnerBasis : budget -> ring * poly list -> basis_result",
+     "doc": "`groebnerBasis bdg (r, gens)` computes the reduced Groebner basis via Gebauer-Moller + Sugar.\n\n",
+     "page": "sig/GROEBNER.md#val-groebnerbasis"
+    },
+    {
+     "kind": "val",
+     "name": "idealMembership",
+     "spec": "val idealMembership : budget -> ring * poly list * poly -> bool * cofactor_cert option",
+     "doc": "`idealMembership bdg (r, gens, f)` tests `f in <gens>` and returns `(isMember, cert)`.\n\n",
+     "page": "sig/GROEBNER.md#val-idealmembership"
+    },
+    {
+     "kind": "val",
+     "name": "idealEqual",
+     "spec": "val idealEqual : budget -> ring * poly list * poly list -> bool option",
+     "doc": "`idealEqual bdg (r, gens1, gens2)` checks `<gens1> = <gens2>` via canonical reduced bases.\n\n",
+     "page": "sig/GROEBNER.md#val-idealequal"
+    },
+    {
+     "kind": "val",
+     "name": "eliminationIdeal",
+     "spec": "val eliminationIdeal : budget -> ring * int * poly list -> basis_result",
+     "doc": "`eliminationIdeal bdg (r, k, gens)` eliminates the first `k` variables via a `Block` order.\n\n",
+     "page": "sig/GROEBNER.md#val-eliminationideal"
+    },
+    {
+     "kind": "val",
+     "name": "idealIntersection",
+     "spec": "val idealIntersection : budget -> ring * poly list * poly list -> basis_result",
+     "doc": "`idealIntersection bdg (r, gens1, gens2)` computes `<gens1> cap <gens2>` via auxiliary variable `t`.\n\n",
+     "page": "sig/GROEBNER.md#val-idealintersection"
+    },
+    {
+     "kind": "val",
+     "name": "radicalMembership",
+     "spec": "val radicalMembership : budget -> ring * poly list * poly -> bool option",
+     "doc": "`radicalMembership bdg (r, gens, f)` tests `f in sqrt(<gens>)` via Rabinowitsch's trick.\n\n",
+     "page": "sig/GROEBNER.md#val-radicalmembership"
+    },
+    {
+     "kind": "val",
+     "name": "fromTerm",
+     "spec": "val fromTerm : ring * ring_encoding * Term.t -> poly",
+     "doc": "`fromTerm (r, enc, tm)` converts a ring `Term.t` into a canonical `poly`.\n\n",
+     "page": "sig/GROEBNER.md#val-fromterm"
+    },
+    {
+     "kind": "val",
+     "name": "toTerm",
+     "spec": "val toTerm : ring_encoding * poly -> Term.t",
+     "doc": "`toTerm (enc, p)` converts a canonical `poly` back into a ring `Term.t`.\n\n",
+     "page": "sig/GROEBNER.md#val-toterm"
+    },
+    {
+     "kind": "val",
+     "name": "formatPoly",
+     "spec": "val formatPoly : poly -> string",
+     "doc": "`formatPoly p` renders `p` in readable algebraic notation (e.g. `x^2*y - 3*z + 1`).\n\n",
+     "page": "sig/GROEBNER.md#val-formatpoly"
+    }
+   ]
+  },
+  "HO_TERM": {
+   "doc": "Simply-typed higher-order signatures and locally nameless lambda terms\nsupporting HOL, quantified FOL, lambda calculus, beta-eta normalization,\nand lossless embeddings from binder-free first-order terms.\n\n",
+   "page": "sig/HO_TERM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "ty",
+     "spec": "datatype ty =\n    Base of Signature.sort_id\n  | Arrow of ty * ty",
+     "doc": "Church simple type built over first-order base sorts and function arrows.\n\n",
+     "page": "sig/HO_TERM.md#type-ty"
+    },
+    {
+     "kind": "eqtype",
+     "name": "ho_sym_id",
+     "spec": "eqtype ho_sym_id",
+     "doc": "Opaque higher-order constant symbol identifier.\n\n",
+     "page": "sig/HO_TERM.md#type-ho_sym_id"
+    },
+    {
+     "kind": "type",
+     "name": "ho_var",
+     "spec": "type ho_var = {name : string, index : int, ty : ty}",
+     "doc": "Free variable carrying display name, index, and simple type.\n\n",
+     "page": "sig/HO_TERM.md#type-ho_var"
+    },
+    {
+     "kind": "type",
+     "name": "meta_var",
+     "spec": "type meta_var = {name : string, index : int, ty : ty}",
+     "doc": "Metavariable (logic unification variable) for higher-order pattern unification.\n\n",
+     "page": "sig/HO_TERM.md#type-meta_var"
+    },
+    {
+     "kind": "type",
+     "name": "binder_spec",
+     "spec": "type binder_spec = {\n  keyword : string,\n  unicodeKeyword : string option,\n  separator : string,\n  precedence : int\n}",
+     "doc": "Concrete binder notation specification (e.g. `forall x : i. P x`, `\\x. t`).\n\n",
+     "page": "sig/HO_TERM.md#type-binder_spec"
+    },
+    {
+     "kind": "type",
+     "name": "ho_sym_info",
+     "spec": "type ho_sym_info = {\n  id : ho_sym_id,\n  name : string,\n  ty : ty,\n  syntax : Signature.syntax_spec option,\n  binder : binder_spec option\n}",
+     "doc": "Immutable declaration metadata for one higher-order constant.\n\n",
+     "page": "sig/HO_TERM.md#type-ho_sym_info"
+    },
+    {
+     "kind": "type",
+     "name": "ho_sig",
+     "spec": "type ho_sig",
+     "doc": "Immutable simply-typed higher-order signature extending a base `Signature.t`.\n\n",
+     "page": "sig/HO_TERM.md#type-ho_sig"
+    },
+    {
+     "kind": "datatype",
+     "name": "t",
+     "spec": "datatype t =\n    Bound of int\n  | Free of ho_var\n  | Meta of meta_var\n  | Const of ho_sym_id\n  | Lam of string * ty * t\n  | App of t * t",
+     "doc": "Locally nameless higher-order term (de Bruijn indices for bound vars, named free/meta vars).\n\n",
+     "page": "sig/HO_TERM.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "meta_subst",
+     "spec": "type meta_subst",
+     "doc": "Finite substitution over metavariables (`meta_var |-> t`).\n\n",
+     "page": "sig/HO_TERM.md#type-meta_subst"
+    },
+    {
+     "kind": "val",
+     "name": "maxBetaSteps",
+     "spec": "val maxBetaSteps : int",
+     "doc": "Maximum beta-reduction steps allowed in a single normalization call (`200000`).\n\n",
+     "page": "sig/HO_TERM.md#val-maxbetasteps"
+    },
+    {
+     "kind": "val",
+     "name": "mkArrow",
+     "spec": "val mkArrow : ty list * ty -> ty",
+     "doc": "`mkArrow (args, res)` folds `args` right-associatively into `a1 -> ... -> an -> res`.\n\n**Example** `let val (_, i) = Signature.addSort (Signature.empty, \"i\") in mkArrow ([Base i], Base i) = Arrow (Base i, Base i) end`\n\n",
+     "page": "sig/HO_TERM.md#val-mkarrow"
+    },
+    {
+     "kind": "val",
+     "name": "splitArrow",
+     "spec": "val splitArrow : ty -> ty list * ty",
+     "doc": "`splitArrow ty` splits a curried arrow type into `(argTypes, finalResultType)`.\n\n",
+     "page": "sig/HO_TERM.md#val-splitarrow"
+    },
+    {
+     "kind": "val",
+     "name": "compareTy",
+     "spec": "val compareTy : ty * ty -> order",
+     "doc": "`compareTy (a, b)` defines a deterministic total order on `ty`.\n\n",
+     "page": "sig/HO_TERM.md#val-comparety"
+    },
+    {
+     "kind": "val",
+     "name": "fromFoSig",
+     "spec": "val fromFoSig : Signature.t -> ho_sig",
+     "doc": "`fromFoSig foSig` lifts every sort and first-order symbol of `foSig` into a `ho_sig`.\n\n",
+     "page": "sig/HO_TERM.md#val-fromfosig"
+    },
+    {
+     "kind": "val",
+     "name": "foSig",
+     "spec": "val foSig : ho_sig -> Signature.t",
+     "doc": "`foSig hs` returns the underlying first-order base signature of `hs`.\n\n",
+     "page": "sig/HO_TERM.md#val-fosig"
+    },
+    {
+     "kind": "val",
+     "name": "addSort",
+     "spec": "val addSort : ho_sig * string -> ho_sig * Signature.sort_id",
+     "doc": "`addSort (hs, name)` adds a new base sort to `hs`.\n\n",
+     "page": "sig/HO_TERM.md#val-addsort"
+    },
+    {
+     "kind": "val",
+     "name": "addConst",
+     "spec": "val addConst : ho_sig * {\n  name : string,\n  ty : ty,\n  syntax : Signature.syntax_spec option,\n  binder : binder_spec option\n} -> ho_sig * ho_sym_id",
+     "doc": "`addConst (hs, spec)` declares a higher-order constant with optional mixfix or binder syntax.\n\n**Raises** `Signature.LogicError` on duplicate name, unknown sort, or invalid binder type.\n\n",
+     "page": "sig/HO_TERM.md#val-addconst"
+    },
+    {
+     "kind": "val",
+     "name": "findConst",
+     "spec": "val findConst : ho_sig * string -> ho_sym_id option",
+     "doc": "`findConst (hs, name)` looks up a higher-order constant by name.\n\n",
+     "page": "sig/HO_TERM.md#val-findconst"
+    },
+    {
+     "kind": "val",
+     "name": "requireConst",
+     "spec": "val requireConst : ho_sig * string -> ho_sym_id",
+     "doc": "`requireConst (hs, name)` returns the `ho_sym_id` for `name` or raises `Signature.LogicError`.\n\n",
+     "page": "sig/HO_TERM.md#val-requireconst"
+    },
+    {
+     "kind": "val",
+     "name": "constInfo",
+     "spec": "val constInfo : ho_sig * ho_sym_id -> ho_sym_info",
+     "doc": "`constInfo (hs, id)` returns the declaration metadata of `id`.\n\n",
+     "page": "sig/HO_TERM.md#val-constinfo"
+    },
+    {
+     "kind": "val",
+     "name": "consts",
+     "spec": "val consts : ho_sig -> ho_sym_id list",
+     "doc": "`consts hs` returns all declared higher-order constants in declaration order.\n\n",
+     "page": "sig/HO_TERM.md#val-consts"
+    },
+    {
+     "kind": "val",
+     "name": "compareSym",
+     "spec": "val compareSym : ho_sym_id * ho_sym_id -> order",
+     "doc": "`compareSym (a, b)` defines a deterministic total order on `ho_sym_id`.\n\n",
+     "page": "sig/HO_TERM.md#val-comparesym"
+    },
+    {
+     "kind": "val",
+     "name": "compareVar",
+     "spec": "val compareVar : ho_var * ho_var -> order",
+     "doc": "`compareVar (a, b)` defines a deterministic total order on `ho_var`.\n\n",
+     "page": "sig/HO_TERM.md#val-comparevar"
+    },
+    {
+     "kind": "val",
+     "name": "compareMeta",
+     "spec": "val compareMeta : meta_var * meta_var -> order",
+     "doc": "`compareMeta (a, b)` defines a deterministic total order on `meta_var`.\n\n",
+     "page": "sig/HO_TERM.md#val-comparemeta"
+    },
+    {
+     "kind": "val",
+     "name": "mkApp",
+     "spec": "val mkApp : t * t list -> t",
+     "doc": "`mkApp (head, args)` builds left-associated curried application `((head a1) ... an)`.\n\n",
+     "page": "sig/HO_TERM.md#val-mkapp"
+    },
+    {
+     "kind": "val",
+     "name": "stripApp",
+     "spec": "val stripApp : t -> t * t list",
+     "doc": "`stripApp tm` decomposes left-associated applications into `(head, args)`.\n\n",
+     "page": "sig/HO_TERM.md#val-stripapp"
+    },
+    {
+     "kind": "val",
+     "name": "mkLam",
+     "spec": "val mkLam : ho_var list * t -> t",
+     "doc": "`mkLam (binders, body)` abstracts free variables `binders` into nested `Lam` nodes.\n\n",
+     "page": "sig/HO_TERM.md#val-mklam"
+    },
+    {
+     "kind": "val",
+     "name": "openTerm",
+     "spec": "val openTerm : t * t -> t",
+     "doc": "`openTerm (body, replacement)` replaces dangling `Bound 0` in `body` with `replacement`.\n\n",
+     "page": "sig/HO_TERM.md#val-openterm"
+    },
+    {
+     "kind": "val",
+     "name": "closeTerm",
+     "spec": "val closeTerm : ho_var * t -> t",
+     "doc": "`closeTerm (v, body)` abstracts free variable `v` in `body` into `Bound 0`.\n\n",
+     "page": "sig/HO_TERM.md#val-closeterm"
+    },
+    {
+     "kind": "val",
+     "name": "alphaEqual",
+     "spec": "val alphaEqual : t * t -> bool",
+     "doc": "`alphaEqual (a, b)` tests alpha-equivalence ignoring lambda binder display hints.\n\n**Example** `let val (_, i) = Signature.addSort (Signature.empty, \"i\") in alphaEqual (Lam (\"x\", Base i, Bound 0), Lam (\"y\", Base i, Bound 0)) end`\n\n",
+     "page": "sig/HO_TERM.md#val-alphaequal"
+    },
+    {
+     "kind": "val",
+     "name": "typeOf",
+     "spec": "val typeOf : ho_sig * t -> ty",
+     "doc": "`typeOf (hs, tm)` checks simple well-typedness and local closure of `tm` under `hs`.\n\n**Raises** `Signature.LogicError` on type mismatch, dangling `Bound`, or depth/size overflow.\n\n",
+     "page": "sig/HO_TERM.md#val-typeof"
+    },
+    {
+     "kind": "val",
+     "name": "freeVars",
+     "spec": "val freeVars : t -> ho_var list",
+     "doc": "`freeVars tm` returns sorted distinct free variables of `tm`.\n\n",
+     "page": "sig/HO_TERM.md#val-freevars"
+    },
+    {
+     "kind": "val",
+     "name": "metaVars",
+     "spec": "val metaVars : t -> meta_var list",
+     "doc": "`metaVars tm` returns sorted distinct metavariables of `tm`.\n\n",
+     "page": "sig/HO_TERM.md#val-metavars"
+    },
+    {
+     "kind": "val",
+     "name": "substFree",
+     "spec": "val substFree : ho_var * t * t -> t",
+     "doc": "`substFree (v, replacement, tm)` performs capture-avoiding substitution `[v := replacement] tm`.\n\n",
+     "page": "sig/HO_TERM.md#val-substfree"
+    },
+    {
+     "kind": "val",
+     "name": "emptyMetaSubst",
+     "spec": "val emptyMetaSubst : meta_subst",
+     "doc": "The empty metavariable substitution.\n\n",
+     "page": "sig/HO_TERM.md#val-emptymetasubst"
+    },
+    {
+     "kind": "val",
+     "name": "extendMetaSubst",
+     "spec": "val extendMetaSubst : meta_subst * meta_var * t -> meta_subst",
+     "doc": "`extendMetaSubst (sub, mv, tm)` adds `mv |-> tm` to `sub`.\n\n",
+     "page": "sig/HO_TERM.md#val-extendmetasubst"
+    },
+    {
+     "kind": "val",
+     "name": "lookupMetaSubst",
+     "spec": "val lookupMetaSubst : meta_subst * meta_var -> t option",
+     "doc": "`lookupMetaSubst (sub, mv)` looks up `mv` in `sub`.\n\n",
+     "page": "sig/HO_TERM.md#val-lookupmetasubst"
+    },
+    {
+     "kind": "val",
+     "name": "metaSubstToList",
+     "spec": "val metaSubstToList : meta_subst -> (meta_var * t) list",
+     "doc": "`metaSubstToList sub` returns the canonical sorted binding list of `sub`.\n\n",
+     "page": "sig/HO_TERM.md#val-metasubsttolist"
+    },
+    {
+     "kind": "val",
+     "name": "applyMetaSubst",
+     "spec": "val applyMetaSubst : meta_subst * t -> t",
+     "doc": "`applyMetaSubst (sub, tm)` applies `sub` to all metavariables in `tm`.\n\n",
+     "page": "sig/HO_TERM.md#val-applymetasubst"
+    },
+    {
+     "kind": "val",
+     "name": "composeMetaSubst",
+     "spec": "val composeMetaSubst : meta_subst * meta_subst -> meta_subst",
+     "doc": "`composeMetaSubst (s2, s1)` computes `s2 o s1` over metavariables.\n\n",
+     "page": "sig/HO_TERM.md#val-composemetasubst"
+    },
+    {
+     "kind": "val",
+     "name": "betaNormalize",
+     "spec": "val betaNormalize : {maxSteps : int} -> t -> t",
+     "doc": "`betaNormalize {maxSteps} tm` reduces beta-redexes to normal form within `maxSteps`.\n\n**Raises** `Signature.LogicError` if `maxSteps` or node limits are exceeded.\n\n",
+     "page": "sig/HO_TERM.md#val-betanormalize"
+    },
+    {
+     "kind": "val",
+     "name": "betaEtaNormalize",
+     "spec": "val betaEtaNormalize : {maxSteps : int} -> ho_sig * t -> t",
+     "doc": "`betaEtaNormalize {maxSteps} (hs, tm)` computes the long/short beta-eta normal form of `tm`.\n\n**Raises** `Signature.LogicError` if `tm` is ill-typed or exceeds `maxSteps`.\n\n",
+     "page": "sig/HO_TERM.md#val-betaetanormalize"
+    },
+    {
+     "kind": "val",
+     "name": "fromFoTerm",
+     "spec": "val fromFoTerm : ho_sig * Term.t -> t",
+     "doc": "`fromFoTerm (hs, tm)` losslessly embeds a first-order `Term.t` into `HoTerm.t`.\n\n",
+     "page": "sig/HO_TERM.md#val-fromfoterm"
+    },
+    {
+     "kind": "val",
+     "name": "toFoTerm",
+     "spec": "val toFoTerm : ho_sig * t -> Term.t option",
+     "doc": "`toFoTerm (hs, tm)` projects a binder-free first-order `HoTerm.t` back to `Term.t option`.\n\n",
+     "page": "sig/HO_TERM.md#val-tofoterm"
+    }
+   ]
+  },
+  "MIXFIX": {
+   "doc": "General mixfix parser with precedence/associativity layers, ambiguity\ndetection, ASCII/Unicode aliases, and parenthesis-minimal Pretty.doc\nprinting for both first-order Term.t and higher-order HoTerm.t.\n\n",
+   "page": "sig/MIXFIX.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "print_mode",
+     "spec": "datatype print_mode =\n    AsciiMode\n  | UnicodeMode",
+     "doc": "Output character mode for pretty-printing operators and binders.\n\n",
+     "page": "sig/MIXFIX.md#type-print_mode"
+    },
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  mode : print_mode,\n  width : int,\n  showTypes : bool\n}",
+     "doc": "Printing layout options controlling line width and symbol notation.\n\n",
+     "page": "sig/MIXFIX.md#type-print_options"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {line : int, col : int, endLine : int, endCol : int}",
+     "doc": "Source location span in 1-based line and column coordinates.\n\n",
+     "page": "sig/MIXFIX.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "parse_error",
+     "spec": "datatype parse_error =\n    SyntaxError of {span : span, message : string}\n  | AmbiguousParse of {span : span, readings : string list}\n  | LimitExceeded of string",
+     "doc": "Structured syntax or ambiguity diagnostic from mixfix parsing.\n\n",
+     "page": "sig/MIXFIX.md#type-parse_error"
+    },
+    {
+     "kind": "datatype",
+     "name": "parse_result",
+     "spec": "datatype 'a parse_result =\n    Parsed of 'a\n  | ParseFailed of parse_error",
+     "doc": "Result of mixfix parsing: either a typed AST value or a structured diagnostic.\n\n",
+     "page": "sig/MIXFIX.md#type-parse_result"
+    },
+    {
+     "kind": "type",
+     "name": "parse_options",
+     "spec": "type parse_options = {\n  maxInputBytes : int,\n  maxTokens : int,\n  maxChartItems : int,\n  defaultSort : Signature.sort_id option,\n  varEnv : (string * Signature.sort_id) list\n}",
+     "doc": "Parser resource limits and variable-typing policy.\n\n",
+     "page": "sig/MIXFIX.md#type-parse_options"
+    },
+    {
+     "kind": "type",
+     "name": "ho_parse_options",
+     "spec": "type ho_parse_options = {\n  maxInputBytes : int,\n  maxTokens : int,\n  maxChartItems : int,\n  defaultTy : HoTerm.ty option,\n  freeEnv : (string * HoTerm.ty) list,\n  metaEnv : (string * HoTerm.ty) list\n}",
+     "doc": "Higher-order parser options with typed free/metavariable environments.\n\n",
+     "page": "sig/MIXFIX.md#type-ho_parse_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPrintOptions",
+     "spec": "val defaultPrintOptions : print_options",
+     "doc": "Default printing options (`AsciiMode`, width `80`, `showTypes = false`).\n\n",
+     "page": "sig/MIXFIX.md#val-defaultprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParseOptions",
+     "spec": "val defaultParseOptions : parse_options",
+     "doc": "Default first-order parser options (`65536` bytes, `8192` tokens, `200000` chart items).\n\n",
+     "page": "sig/MIXFIX.md#val-defaultparseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultHoParseOptions",
+     "spec": "val defaultHoParseOptions : ho_parse_options",
+     "doc": "Default higher-order parser options (`65536` bytes, `8192` tokens, `200000` chart items).\n\n",
+     "page": "sig/MIXFIX.md#val-defaulthoparseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : parse_error -> string",
+     "doc": "`formatError err` renders a human-readable diagnostic string for `err`.\n\n",
+     "page": "sig/MIXFIX.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "parseTerm",
+     "spec": "val parseTerm : parse_options -> Signature.t * string -> Term.t parse_result",
+     "doc": "`parseTerm opts (sig0, input)` parses a first-order term under the mixfix grammar of `sig0`.\n\n",
+     "page": "sig/MIXFIX.md#val-parseterm"
+    },
+    {
+     "kind": "val",
+     "name": "parseTermExn",
+     "spec": "val parseTermExn : parse_options -> Signature.t * string -> Term.t",
+     "doc": "`parseTermExn opts (sig0, input)` parses a first-order term or raises `Signature.LogicError`.\n\n",
+     "page": "sig/MIXFIX.md#val-parsetermexn"
+    },
+    {
+     "kind": "val",
+     "name": "parseEquation",
+     "spec": "val parseEquation : parse_options -> Signature.t * string -> Term.equation parse_result",
+     "doc": "`parseEquation opts (sig0, input)` parses `lhs = rhs` into a sorted `Term.equation`.\n\n",
+     "page": "sig/MIXFIX.md#val-parseequation"
+    },
+    {
+     "kind": "val",
+     "name": "parseHoTerm",
+     "spec": "val parseHoTerm : ho_parse_options -> HoTerm.ho_sig * string -> HoTerm.t parse_result",
+     "doc": "`parseHoTerm opts (hs, input)` parses a higher-order term with mixfix, juxtaposition, and binders.\n\n",
+     "page": "sig/MIXFIX.md#val-parsehoterm"
+    },
+    {
+     "kind": "val",
+     "name": "parseHoTermExn",
+     "spec": "val parseHoTermExn : ho_parse_options -> HoTerm.ho_sig * string -> HoTerm.t",
+     "doc": "`parseHoTermExn opts (hs, input)` parses a higher-order term or raises `Signature.LogicError`.\n\n",
+     "page": "sig/MIXFIX.md#val-parsehotermexn"
+    },
+    {
+     "kind": "val",
+     "name": "docTerm",
+     "spec": "val docTerm : print_options -> Signature.t * Term.t -> unit Pretty.doc",
+     "doc": "`docTerm opts (sig0, tm)` formats `tm` as a parenthesis-minimal `unit Pretty.doc`.\n\n",
+     "page": "sig/MIXFIX.md#val-docterm"
+    },
+    {
+     "kind": "val",
+     "name": "printTerm",
+     "spec": "val printTerm : print_options -> Signature.t * Term.t -> string",
+     "doc": "`printTerm opts (sig0, tm)` renders `docTerm opts (sig0, tm)` at `#width opts`.\n\n**Example** `let val (s, i) = Signature.addSort (Signature.empty, \"i\") val v = Term.Var (Term.mkVar (\"x\", i)) in printTerm defaultPrintOptions (s, v) = \"x\" end`\n\n",
+     "page": "sig/MIXFIX.md#val-printterm"
+    },
+    {
+     "kind": "val",
+     "name": "printEquation",
+     "spec": "val printEquation : print_options -> Signature.t * Term.equation -> string",
+     "doc": "`printEquation opts (sig0, eq)` renders `lhs = rhs` using `opts`.\n\n",
+     "page": "sig/MIXFIX.md#val-printequation"
+    },
+    {
+     "kind": "val",
+     "name": "docHoTerm",
+     "spec": "val docHoTerm : print_options -> HoTerm.ho_sig * HoTerm.t -> unit Pretty.doc",
+     "doc": "`docHoTerm opts (hs, tm)` formats a higher-order term as a `unit Pretty.doc`.\n\n",
+     "page": "sig/MIXFIX.md#val-dochoterm"
+    },
+    {
+     "kind": "val",
+     "name": "printHoTerm",
+     "spec": "val printHoTerm : print_options -> HoTerm.ho_sig * HoTerm.t -> string",
+     "doc": "`printHoTerm opts (hs, tm)` renders `docHoTerm opts (hs, tm)` at `#width opts`.\n\n",
+     "page": "sig/MIXFIX.md#val-printhoterm"
+    }
+   ]
+  },
+  "MODAL": {
+   "doc": "Propositional and multi-modal logics (K, T, D, B, K4, S4, S5, K\\_n):\nKripke semantic tableaux with subset/ancestor blocking returning closed\nproofs or finite Kripke countermodels, plus Standard Translation to FOL.\n\n",
+   "page": "sig/MODAL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "logic_system",
+     "spec": "datatype logic_system =\n    SysK\n  | SysT\n  | SysD\n  | SysB\n  | SysK4\n  | SysS4\n  | SysS5\n  | SysMultiK",
+     "doc": "Modal frame condition / axiom system.\n\n",
+     "page": "sig/MODAL.md#type-logic_system"
+    },
+    {
+     "kind": "datatype",
+     "name": "formula",
+     "spec": "datatype formula =\n    MTop\n  | MBot\n  | MVar of string\n  | MNot of formula\n  | MAnd of formula * formula\n  | MOr of formula * formula\n  | MImpl of formula * formula\n  | MIff of formula * formula\n  | MBox of string * formula\n  | MDiamond of string * formula",
+     "doc": "Propositional / multi-modal formula AST (agent label `\"\"` for mono-modal).\n\n",
+     "page": "sig/MODAL.md#type-formula"
+    },
+    {
+     "kind": "type",
+     "name": "kripke_model",
+     "spec": "type kripke_model = {\n  worlds : int list,\n  relations : (string * int * int) list,\n  valuation : (int * string list) list,\n  rootWorld : int\n}",
+     "doc": "Explicit finite Kripke countermodel `(worlds, edges, valuation, rootWorld)`.\n\n",
+     "page": "sig/MODAL.md#type-kripke_model"
+    },
+    {
+     "kind": "datatype",
+     "name": "tableau_proof",
+     "spec": "datatype tableau_proof =\n    TClosed of {world : int, atom : string}\n  | TAlpha of string * tableau_proof\n  | TBeta of string * tableau_proof * tableau_proof\n  | TBlocked of {world : int, ancestor : int}",
+     "doc": "Explicit closed semantic tableau proof tree justifying modal validity.\n\n",
+     "page": "sig/MODAL.md#type-tableau_proof"
+    },
+    {
+     "kind": "type",
+     "name": "tableau_budget",
+     "spec": "type tableau_budget = {maxWorlds : int, maxNodes : int, maxDepth : int}",
+     "doc": "Resource limits guarding modal tableau branch/world expansion.\n\n",
+     "page": "sig/MODAL.md#type-tableau_budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "decide_result",
+     "spec": "datatype decide_result =\n    Valid of tableau_proof\n  | Countermodel of kripke_model\n  | BudgetExhausted of string",
+     "doc": "Decision verdict for modal validity `|= phi`.\n\n",
+     "page": "sig/MODAL.md#type-decide_result"
+    },
+    {
+     "kind": "type",
+     "name": "modal_encoding",
+     "spec": "type modal_encoding = {\n  sign : Signature.t,\n  propSort : Signature.sort_id,\n  topSym : Signature.symbol_id option,\n  botSym : Signature.symbol_id option,\n  notSym : Signature.symbol_id,\n  andSym : Signature.symbol_id,\n  orSym : Signature.symbol_id,\n  implSym : Signature.symbol_id option,\n  iffSym : Signature.symbol_id option,\n  boxSyms : (string * Signature.symbol_id) list,\n  diamondSyms : (string * Signature.symbol_id) list\n}",
+     "doc": "Signature-symbol mapping for lossless `Term.t <-> Modal.formula` conversion.\n\n",
+     "page": "sig/MODAL.md#type-modal_encoding"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : tableau_budget",
+     "doc": "Default modal tableau budget (`256` worlds, `50000` nodes, depth `256`).\n\n",
+     "page": "sig/MODAL.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "fromTerm",
+     "spec": "val fromTerm : modal_encoding * Term.t -> formula",
+     "doc": "`fromTerm (enc, tm)` converts a modal `Term.t` into a `Modal.formula`.\n\n",
+     "page": "sig/MODAL.md#val-fromterm"
+    },
+    {
+     "kind": "val",
+     "name": "toTerm",
+     "spec": "val toTerm : modal_encoding * formula -> Term.t",
+     "doc": "`toTerm (enc, phi)` converts a `Modal.formula` back into a `Term.t`.\n\n",
+     "page": "sig/MODAL.md#val-toterm"
+    },
+    {
+     "kind": "val",
+     "name": "evalKripke",
+     "spec": "val evalKripke : kripke_model * int * formula -> bool",
+     "doc": "`evalKripke (model, world, phi)` evaluates `phi` at `world` in `model`.\n\n",
+     "page": "sig/MODAL.md#val-evalkripke"
+    },
+    {
+     "kind": "val",
+     "name": "verifyFrame",
+     "spec": "val verifyFrame : logic_system * kripke_model -> bool",
+     "doc": "`verifyFrame (sys, model)` checks that `model`'s accessibility relation satisfies `sys`.\n\n",
+     "page": "sig/MODAL.md#val-verifyframe"
+    },
+    {
+     "kind": "val",
+     "name": "verifyCountermodel",
+     "spec": "val verifyCountermodel : logic_system * formula * kripke_model -> bool",
+     "doc": "`verifyCountermodel (sys, phi, model)` verifies `model` satisfies `sys` and falsifies `phi`.\n\n",
+     "page": "sig/MODAL.md#val-verifycountermodel"
+    },
+    {
+     "kind": "val",
+     "name": "decide",
+     "spec": "val decide : tableau_budget -> logic_system * formula -> decide_result",
+     "doc": "`decide bdg (sys, phi)` decides validity of `phi` in `sys`, returning proof or countermodel.\n\n**Example** `case decide defaultBudget (SysT, MImpl (MBox (\"\", MVar \"p\"), MVar \"p\")) of Valid _ => true | _ => false`\n\n",
+     "page": "sig/MODAL.md#val-decide"
+    },
+    {
+     "kind": "val",
+     "name": "decideSatisfiable",
+     "spec": "val decideSatisfiable : tableau_budget -> logic_system * formula -> kripke_model option",
+     "doc": "`decideSatisfiable bdg (sys, phi)` tests satisfiability of `phi` in `sys` via `decide` on `MNot phi`.\n\n",
+     "page": "sig/MODAL.md#val-decidesatisfiable"
+    },
+    {
+     "kind": "val",
+     "name": "verifyTableauProof",
+     "spec": "val verifyTableauProof : logic_system * formula * tableau_proof -> bool",
+     "doc": "`verifyTableauProof (sys, phi, pf)` checks structural validity of closed tableau `pf`.\n\n",
+     "page": "sig/MODAL.md#val-verifytableauproof"
+    },
+    {
+     "kind": "val",
+     "name": "standardTranslation",
+     "spec": "val standardTranslation : logic_system * formula -> {\n  sign : Signature.t,\n  frameAxioms : Fol.formula list,\n  translatedGoal : Fol.formula\n}",
+     "doc": "`standardTranslation (sys, phi)` translates `(sys, phi)` into a FOL entailment problem.\n\n",
+     "page": "sig/MODAL.md#val-standardtranslation"
+    }
+   ]
+  },
+  "PROOF_EXPORT": {
+   "doc": "Pure-text proof and graph exporters: Rocq / Coq 9.3.0 `.v` proof scripts\nfor equational, rewrite, propositional, and lambda proofs, plus Graphviz DOT\ndiagrams for FOL refutations, Kripke models, ROBDDs, and congruence graphs.\n\n",
+   "page": "sig/PROOF_EXPORT.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "birkhoffToRocq",
+     "spec": "val birkhoffToRocq : {\n  theoremName : string,\n  sign : Signature.t,\n  axioms : (string * Term.equation) list,\n  proof : UniversalAlgebra.birkhoff_proof\n} -> string",
+     "doc": "`birkhoffToRocq spec` emits a self-contained Rocq/Coq 9.3.0 `.v` file checking `#proof spec`.\n\nThe emitted `.v` script compiles directly with `coqc` without external Coq libraries.\n\n**Example** `let val (s, i) = Signature.addSort (Signature.empty, \"i\") val x = Term.Var (Term.mkVar (\"x\", i)) val v = birkhoffToRocq {theoremName = \"id_refl\", sign = s, axioms = [], proof = UniversalAlgebra.BRefl x} in String.isSubstring \"Theorem id_refl\" v end`\n\n",
+     "page": "sig/PROOF_EXPORT.md#val-birkhofftorocq"
+    },
+    {
+     "kind": "val",
+     "name": "rewriteToRocq",
+     "spec": "val rewriteToRocq : {\n  theoremName : string,\n  trs : Rewrite.trs,\n  proof : Rewrite.rewrite_proof\n} -> string",
+     "doc": "`rewriteToRocq spec` emits a Rocq/Coq 9.3.0 `.v` proof checking a `Rewrite.rewrite_proof`.\n\n",
+     "page": "sig/PROOF_EXPORT.md#val-rewritetorocq"
+    },
+    {
+     "kind": "val",
+     "name": "eqProofToRocq",
+     "spec": "val eqProofToRocq : {\n  theoremName : string,\n  sign : Signature.t,\n  rules : Rewrite.rule list,\n  unorientable : Term.equation list,\n  proof : Completion.eq_proof\n} -> string",
+     "doc": "`eqProofToRocq spec` emits a Rocq/Coq 9.3.0 `.v` proof checking a `Completion.eq_proof`.\n\n",
+     "page": "sig/PROOF_EXPORT.md#val-eqprooftorocq"
+    },
+    {
+     "kind": "val",
+     "name": "satRupToRocq",
+     "spec": "val satRupToRocq : {\n  theoremName : string,\n  cnf : Sat.cnf,\n  proof : Sat.rup_proof\n} -> string",
+     "doc": "`satRupToRocq spec` emits a Rocq/Coq 9.3.0 `.v` proof checking a propositional RUP refutation.\n\n",
+     "page": "sig/PROOF_EXPORT.md#val-satruptorocq"
+    },
+    {
+     "kind": "val",
+     "name": "hoBetaEtaToRocq",
+     "spec": "val hoBetaEtaToRocq : {\n  theoremName : string,\n  hoSig : HoTerm.ho_sig,\n  lhs : HoTerm.t,\n  rhs : HoTerm.t\n} -> string",
+     "doc": "`hoBetaEtaToRocq spec` emits a Rocq/Coq 9.3.0 `.v` proof verifying beta-eta equality of `lhs` and `rhs`.\n\n",
+     "page": "sig/PROOF_EXPORT.md#val-hobetaetatorocq"
+    },
+    {
+     "kind": "val",
+     "name": "folProofToDot",
+     "spec": "val folProofToDot : Signature.t * Fol.refutation_proof -> string",
+     "doc": "`folProofToDot (sig0, pf)` renders a `Fol.refutation_proof` derivation DAG in Graphviz DOT format.\n\n",
+     "page": "sig/PROOF_EXPORT.md#val-folprooftodot"
+    },
+    {
+     "kind": "val",
+     "name": "kripkeModelToDot",
+     "spec": "val kripkeModelToDot : Modal.kripke_model -> string",
+     "doc": "`kripkeModelToDot model` renders a finite `Modal.kripke_model` as a labelled Graphviz DOT graph.\n\n",
+     "page": "sig/PROOF_EXPORT.md#val-kripkemodeltodot"
+    },
+    {
+     "kind": "val",
+     "name": "bddToDot",
+     "spec": "val bddToDot : Sat.bdd_mgr * (int * string) list * Sat.bdd_node -> string",
+     "doc": "`bddToDot (mgr, varNames, root)` renders a canonical ROBDD subgraph rooted at `root` in DOT format.\n\n",
+     "page": "sig/PROOF_EXPORT.md#val-bddtodot"
+    },
+    {
+     "kind": "val",
+     "name": "rewriteProofToDot",
+     "spec": "val rewriteProofToDot : Signature.t * Rewrite.rewrite_proof -> string",
+     "doc": "`rewriteProofToDot (sig0, pf)` renders a rewrite reduction chain in Graphviz DOT format.\n\n",
+     "page": "sig/PROOF_EXPORT.md#val-rewriteprooftodot"
+    }
+   ]
+  },
+  "REWRITE": {
+   "doc": "First-order and AC-modulo term rewriting systems (TRS), verifiable rewrite\nproof chains, critical pairs, and Newman local-confluence checks.\n\n",
+   "page": "sig/REWRITE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rule",
+     "spec": "type rule = {name : string, lhs : Term.t, rhs : Term.t}",
+     "doc": "Oriented rewrite rule `lhs -> rhs` with display identifier.\n\n",
+     "page": "sig/REWRITE.md#type-rule"
+    },
+    {
+     "kind": "type",
+     "name": "trs",
+     "spec": "type trs = {sign : Signature.t, rules : rule list}",
+     "doc": "Term rewriting system consisting of a signature and oriented rules.\n\n",
+     "page": "sig/REWRITE.md#type-trs"
+    },
+    {
+     "kind": "type",
+     "name": "rewrite_step",
+     "spec": "type rewrite_step = {\n  ruleName : string,\n  pos : Term.pos,\n  subst : Term.subst,\n  moduloAc : bool,\n  result : Term.t\n}",
+     "doc": "Single reduction step at position `pos` applying `ruleName` under `subst`.\n\n",
+     "page": "sig/REWRITE.md#type-rewrite_step"
+    },
+    {
+     "kind": "type",
+     "name": "rewrite_proof",
+     "spec": "type rewrite_proof = {\n  start : Term.t,\n  steps : rewrite_step list,\n  finish : Term.t\n}",
+     "doc": "Independently checkable rewrite derivation `start ->* finish`.\n\n",
+     "page": "sig/REWRITE.md#type-rewrite_proof"
+    },
+    {
+     "kind": "datatype",
+     "name": "strategy",
+     "spec": "datatype strategy =\n    Innermost\n  | Outermost",
+     "doc": "Redex selection strategy for deterministic normalization.\n\n",
+     "page": "sig/REWRITE.md#type-strategy"
+    },
+    {
+     "kind": "type",
+     "name": "critical_pair",
+     "spec": "type critical_pair = {\n  outerRule : string,\n  innerRule : string,\n  pos : Term.pos,\n  peak : Term.t,\n  left : Term.t,\n  right : Term.t\n}",
+     "doc": "Critical pair `(left, right)` arising from overlapping two rules at `pos`.\n\n",
+     "page": "sig/REWRITE.md#type-critical_pair"
+    },
+    {
+     "kind": "type",
+     "name": "rewrite_budget",
+     "spec": "type rewrite_budget = {maxSteps : int, maxTermNodes : int}",
+     "doc": "Step and term-size budget guarding potentially non-terminating rewrite systems.\n\n",
+     "page": "sig/REWRITE.md#type-rewrite_budget"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : rewrite_budget",
+     "doc": "Default rewrite budget (`10000` steps, `50000` term nodes).\n\n",
+     "page": "sig/REWRITE.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "validateTrs",
+     "spec": "val validateTrs : trs -> unit",
+     "doc": "`validateTrs trs` checks sort consistency and that every RHS variable occurs in its LHS.\n\n**Raises** `Signature.LogicError` if any rule is ill-sorted, has variable LHS, or introduces extra RHS vars.\n\n",
+     "page": "sig/REWRITE.md#val-validatetrs"
+    },
+    {
+     "kind": "val",
+     "name": "step",
+     "spec": "val step : strategy -> trs * Term.t -> rewrite_step option",
+     "doc": "`step strat (trs, tm)` performs one reduction step on `tm` using `strat`.\n\n",
+     "page": "sig/REWRITE.md#val-step"
+    },
+    {
+     "kind": "val",
+     "name": "normalize",
+     "spec": "val normalize : rewrite_budget -> strategy -> trs * Term.t -> rewrite_proof",
+     "doc": "`normalize bdg strat (trs, tm)` reduces `tm` to normal form and returns a verifiable proof chain.\n\n**Raises** `Signature.LogicError` if `maxSteps` or `maxTermNodes` is exceeded.\n\n**Example** `let val (s, i) = Signature.addSort (Signature.empty, \"i\") val x = Term.Var (Term.mkVar (\"x\", i)) val pf = normalize defaultBudget Innermost ({sign = s, rules = []}, x) in Term.equal (#finish pf, x) end`\n\n",
+     "page": "sig/REWRITE.md#val-normalize"
+    },
+    {
+     "kind": "val",
+     "name": "normalizeAc",
+     "spec": "val normalizeAc : rewrite_budget -> trs * Term.t -> rewrite_proof",
+     "doc": "`normalizeAc bdg (trs, tm)` reduces `tm` to normal form modulo declared C/AC symbols.\n\n**Raises** `Signature.LogicError` if `maxSteps` or `maxTermNodes` is exceeded.\n\n",
+     "page": "sig/REWRITE.md#val-normalizeac"
+    },
+    {
+     "kind": "val",
+     "name": "verifyRewriteProof",
+     "spec": "val verifyRewriteProof : trs * rewrite_proof -> bool",
+     "doc": "`verifyRewriteProof (trs, pf)` independently verifies every reduction step in `pf`.\n\n",
+     "page": "sig/REWRITE.md#val-verifyrewriteproof"
+    },
+    {
+     "kind": "val",
+     "name": "criticalPairs",
+     "spec": "val criticalPairs : trs -> critical_pair list",
+     "doc": "`criticalPairs trs` computes all nontrivial critical pairs between rules of `trs`.\n\n",
+     "page": "sig/REWRITE.md#val-criticalpairs"
+    },
+    {
+     "kind": "val",
+     "name": "acCriticalPairs",
+     "spec": "val acCriticalPairs : Unify.budget -> trs -> critical_pair list",
+     "doc": "`acCriticalPairs bdg trs` computes AC-critical pairs (with extended rules) modulo declared AC symbols.\n\n",
+     "page": "sig/REWRITE.md#val-accriticalpairs"
+    },
+    {
+     "kind": "val",
+     "name": "isLocallyConfluent",
+     "spec": "val isLocallyConfluent : rewrite_budget -> trs -> {\n  joinable : bool,\n  unjoined : critical_pair list\n}",
+     "doc": "`isLocallyConfluent bdg trs` tests joinability of all critical pairs of `trs`.\n\n",
+     "page": "sig/REWRITE.md#val-islocallyconfluent"
+    },
+    {
+     "kind": "val",
+     "name": "checkConfluenceByNewman",
+     "spec": "val checkConfluenceByNewman : rewrite_budget -> trs * TermOrder.order_spec -> {\n  terminatingUnderOrder : bool,\n  locallyConfluent : bool,\n  confluent : bool\n}",
+     "doc": "`checkConfluenceByNewman bdg (trs, ord)` verifies termination under `ord` and local confluence.\n\n",
+     "page": "sig/REWRITE.md#val-checkconfluencebynewman"
+    }
+   ]
+  },
+  "SAT": {
+   "doc": "Efficient propositional logic representations and solvers: Tseitin and\nstandard CNF, DIMACS codec, classic DPLL, production CDCL (2-watched\nliterals, 1-UIP, VSIDS, RUP proofs), and canonical hash-consed ROBDDs.\n\n",
+   "page": "sig/SAT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "lit",
+     "spec": "type lit = int",
+     "doc": "Signed integer literal (`+k` for variable `k >= 1`, `~k` for negation of `k`).\n\n",
+     "page": "sig/SAT.md#type-lit"
+    },
+    {
+     "kind": "type",
+     "name": "clause",
+     "spec": "type clause = lit vector",
+     "doc": "Disjunctive clause of signed literals.\n\n",
+     "page": "sig/SAT.md#type-clause"
+    },
+    {
+     "kind": "type",
+     "name": "cnf",
+     "spec": "type cnf = {numVars : int, clauses : clause vector}",
+     "doc": "Compact propositional CNF formula with `numVars` and `clauses`.\n\n",
+     "page": "sig/SAT.md#type-cnf"
+    },
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model = (int * bool) list",
+     "doc": "Satisfying Boolean assignment mapping variable index `1..numVars` to `bool`.\n\n",
+     "page": "sig/SAT.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "rup_proof",
+     "spec": "type rup_proof = {lemmas : clause list}",
+     "doc": "Checkable Reverse Unit Propagation (RUP) clause-addition refutation proof for UNSAT.\n\n",
+     "page": "sig/SAT.md#type-rup_proof"
+    },
+    {
+     "kind": "datatype",
+     "name": "dpll_proof",
+     "spec": "datatype dpll_proof =\n    DpllConflict of int\n  | DpllUnit of lit * int * dpll_proof\n  | DpllSplit of int * dpll_proof * dpll_proof",
+     "doc": "Explicit binary-splitting &amp; unit-propagation refutation tree emitted by classic DPLL.\n\n",
+     "page": "sig/SAT.md#type-dpll_proof"
+    },
+    {
+     "kind": "type",
+     "name": "solver_budget",
+     "spec": "type solver_budget = {maxConflicts : int, maxDecisions : int}",
+     "doc": "Solver resource caps preventing exponential blowup on hard instances.\n\n",
+     "page": "sig/SAT.md#type-solver_budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "cdcl_result",
+     "spec": "datatype cdcl_result =\n    CdclSat of model\n  | CdclUnsat of rup_proof\n  | CdclUnknown of string",
+     "doc": "CDCL solver verdict with verifiable model or RUP refutation proof.\n\n",
+     "page": "sig/SAT.md#type-cdcl_result"
+    },
+    {
+     "kind": "datatype",
+     "name": "dpll_result",
+     "spec": "datatype dpll_result =\n    DpllSat of model\n  | DpllUnsat of dpll_proof\n  | DpllUnknown of string",
+     "doc": "DPLL solver verdict with verifiable model or explicit DPLL refutation tree.\n\n",
+     "page": "sig/SAT.md#type-dpll_result"
+    },
+    {
+     "kind": "type",
+     "name": "bdd_mgr",
+     "spec": "type bdd_mgr",
+     "doc": "Mutable hash-consed Reduced Ordered Binary Decision Diagram manager with node cap.\n\n",
+     "page": "sig/SAT.md#type-bdd_mgr"
+    },
+    {
+     "kind": "eqtype",
+     "name": "bdd_node",
+     "spec": "eqtype bdd_node",
+     "doc": "Opaque canonical ROBDD node handle belonging to a `bdd_mgr`.\n\n",
+     "page": "sig/SAT.md#type-bdd_node"
+    },
+    {
+     "kind": "datatype",
+     "name": "bdd_op",
+     "spec": "datatype bdd_op =\n    BddAnd\n  | BddOr\n  | BddXor\n  | BddImpl\n  | BddIff",
+     "doc": "Binary Boolean operator for `bddApply`.\n\n",
+     "page": "sig/SAT.md#type-bdd_op"
+    },
+    {
+     "kind": "type",
+     "name": "prop_encoding",
+     "spec": "type prop_encoding = {\n  sign : Signature.t,\n  propSort : Signature.sort_id,\n  topSym : Signature.symbol_id option,\n  botSym : Signature.symbol_id option,\n  notSym : Signature.symbol_id,\n  andSym : Signature.symbol_id,\n  orSym : Signature.symbol_id,\n  xorSym : Signature.symbol_id option,\n  implSym : Signature.symbol_id option,\n  iffSym : Signature.symbol_id option\n}",
+     "doc": "Propositional signature-symbol mapping for lossless `Term.t <-> Cnf/Bdd` conversion.\n\n",
+     "page": "sig/SAT.md#type-prop_encoding"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : solver_budget",
+     "doc": "Default SAT solver budget (`100000` conflicts, `500000` decisions).\n\n",
+     "page": "sig/SAT.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "maxDimacsClauses",
+     "spec": "val maxDimacsClauses : int",
+     "doc": "Maximum clauses permitted by `parseDimacs` (`1000000`).\n\n",
+     "page": "sig/SAT.md#val-maxdimacsclauses"
+    },
+    {
+     "kind": "val",
+     "name": "validateCnf",
+     "spec": "val validateCnf : cnf -> unit",
+     "doc": "`validateCnf cnf` verifies variable bounds `1 <= |lit| <= numVars`.\n\n**Raises** `Signature.LogicError` on zero literal or out-of-range variable index.\n\n",
+     "page": "sig/SAT.md#val-validatecnf"
+    },
+    {
+     "kind": "val",
+     "name": "parseDimacs",
+     "spec": "val parseDimacs : string -> cnf",
+     "doc": "`parseDimacs text` parses a standard DIMACS CNF string into `cnf`.\n\n**Raises** `Signature.LogicError` on malformed header, out-of-range variable, or size cap exceeded.\n\n",
+     "page": "sig/SAT.md#val-parsedimacs"
+    },
+    {
+     "kind": "val",
+     "name": "toDimacs",
+     "spec": "val toDimacs : cnf -> string",
+     "doc": "`toDimacs cnf` formats `cnf` in canonical DIMACS CNF text format.\n\n",
+     "page": "sig/SAT.md#val-todimacs"
+    },
+    {
+     "kind": "val",
+     "name": "tseitinFromTerm",
+     "spec": "val tseitinFromTerm : prop_encoding * Term.t -> cnf * (Term.var * int) list",
+     "doc": "`tseitinFromTerm (enc, tm)` converts a propositional `Term.t` to equisatisfiable CNF + var table.\n\n",
+     "page": "sig/SAT.md#val-tseitinfromterm"
+    },
+    {
+     "kind": "val",
+     "name": "cnfToTerm",
+     "spec": "val cnfToTerm : prop_encoding * (int * Term.var) list * cnf -> Term.t",
+     "doc": "`cnfToTerm (enc, varNames, cnf)` converts `cnf` back into a propositional `Term.t`.\n\n",
+     "page": "sig/SAT.md#val-cnftoterm"
+    },
+    {
+     "kind": "val",
+     "name": "solveDpll",
+     "spec": "val solveDpll : solver_budget -> cnf -> dpll_result",
+     "doc": "`solveDpll bdg cnf` runs classic DPLL (unit propagation + pure literal) returning model or proof.\n\n**Example** `case solveDpll defaultBudget {numVars = 1, clauses = Vector.fromList [Vector.fromList [1], Vector.fromList [~1]]} of DpllUnsat _ => true | _ => false`\n\n",
+     "page": "sig/SAT.md#val-solvedpll"
+    },
+    {
+     "kind": "val",
+     "name": "solveCdcl",
+     "spec": "val solveCdcl : solver_budget -> cnf -> cdcl_result",
+     "doc": "`solveCdcl bdg cnf` runs CDCL (2-watched literals, 1-UIP, VSIDS, Luby restarts, RUP proof).\n\n",
+     "page": "sig/SAT.md#val-solvecdcl"
+    },
+    {
+     "kind": "val",
+     "name": "verifyModel",
+     "spec": "val verifyModel : cnf * model -> bool",
+     "doc": "`verifyModel (cnf, m)` independently checks that `m` satisfies every clause of `cnf`.\n\n",
+     "page": "sig/SAT.md#val-verifymodel"
+    },
+    {
+     "kind": "val",
+     "name": "verifyRupProof",
+     "spec": "val verifyRupProof : cnf * rup_proof -> bool",
+     "doc": "`verifyRupProof (cnf, pf)` independently verifies every RUP lemma in `pf` down to empty clause.\n\n",
+     "page": "sig/SAT.md#val-verifyrupproof"
+    },
+    {
+     "kind": "val",
+     "name": "verifyDpllProof",
+     "spec": "val verifyDpllProof : cnf * dpll_proof -> bool",
+     "doc": "`verifyDpllProof (cnf, pf)` independently verifies a `dpll_proof` refutation tree against `cnf`.\n\n",
+     "page": "sig/SAT.md#val-verifydpllproof"
+    },
+    {
+     "kind": "val",
+     "name": "newBddMgr",
+     "spec": "val newBddMgr : {maxNodes : int} -> bdd_mgr",
+     "doc": "`newBddMgr {maxNodes}` allocates a hash-consed ROBDD manager capped at `maxNodes`.\n\n",
+     "page": "sig/SAT.md#val-newbddmgr"
+    },
+    {
+     "kind": "val",
+     "name": "bddFalse",
+     "spec": "val bddFalse : bdd_mgr -> bdd_node",
+     "doc": "`bddFalse mgr` returns the canonical false ROBDD terminal node.\n\n",
+     "page": "sig/SAT.md#val-bddfalse"
+    },
+    {
+     "kind": "val",
+     "name": "bddTrue",
+     "spec": "val bddTrue : bdd_mgr -> bdd_node",
+     "doc": "`bddTrue mgr` returns the canonical true ROBDD terminal node.\n\n",
+     "page": "sig/SAT.md#val-bddtrue"
+    },
+    {
+     "kind": "val",
+     "name": "bddVar",
+     "spec": "val bddVar : bdd_mgr * int -> bdd_node",
+     "doc": "`bddVar (mgr, varIdx)` returns the canonical ROBDD node for positive variable `varIdx >= 1`.\n\n",
+     "page": "sig/SAT.md#val-bddvar"
+    },
+    {
+     "kind": "val",
+     "name": "bddNot",
+     "spec": "val bddNot : bdd_mgr * bdd_node -> bdd_node",
+     "doc": "`bddNot (mgr, n)` returns the ROBDD negation of `n`.\n\n",
+     "page": "sig/SAT.md#val-bddnot"
+    },
+    {
+     "kind": "val",
+     "name": "bddApply",
+     "spec": "val bddApply : bdd_mgr * bdd_op * bdd_node * bdd_node -> bdd_node",
+     "doc": "`bddApply (mgr, oper, a, b)` computes the canonical ROBDD for `oper(a, b)`.\n\n",
+     "page": "sig/SAT.md#val-bddapply"
+    },
+    {
+     "kind": "val",
+     "name": "bddRestrict",
+     "spec": "val bddRestrict : bdd_mgr * bdd_node * int * bool -> bdd_node",
+     "doc": "`bddRestrict (mgr, n, varIdx, value)` computes Shannon cofactor `n[varIdx := value]`.\n\n",
+     "page": "sig/SAT.md#val-bddrestrict"
+    },
+    {
+     "kind": "val",
+     "name": "bddExists",
+     "spec": "val bddExists : bdd_mgr * bdd_node * int -> bdd_node",
+     "doc": "`bddExists (mgr, n, varIdx)` existentially quantifies `varIdx` out of `n`.\n\n",
+     "page": "sig/SAT.md#val-bddexists"
+    },
+    {
+     "kind": "val",
+     "name": "bddForall",
+     "spec": "val bddForall : bdd_mgr * bdd_node * int -> bdd_node",
+     "doc": "`bddForall (mgr, n, varIdx)` universally quantifies `varIdx` out of `n`.\n\n",
+     "page": "sig/SAT.md#val-bddforall"
+    },
+    {
+     "kind": "val",
+     "name": "bddEquiv",
+     "spec": "val bddEquiv : bdd_node * bdd_node -> bool",
+     "doc": "`bddEquiv (a, b)` tests exact semantic equivalence in O(1) via canonical ROBDD identity.\n\n",
+     "page": "sig/SAT.md#val-bddequiv"
+    },
+    {
+     "kind": "val",
+     "name": "bddSatCount",
+     "spec": "val bddSatCount : bdd_mgr * bdd_node * int -> IntInf.int",
+     "doc": "`bddSatCount (mgr, n, numVars)` counts all satisfying assignments over `1..numVars` using `IntInf`.\n\n",
+     "page": "sig/SAT.md#val-bddsatcount"
+    },
+    {
+     "kind": "val",
+     "name": "bddAnySat",
+     "spec": "val bddAnySat : bdd_mgr * bdd_node -> model option",
+     "doc": "`bddAnySat (mgr, n)` returns `SOME assignment` satisfying `n`, or `NONE` if `n` is false.\n\n",
+     "page": "sig/SAT.md#val-bddanysat"
+    },
+    {
+     "kind": "val",
+     "name": "bddFromTerm",
+     "spec": "val bddFromTerm : bdd_mgr * prop_encoding * Term.t -> bdd_node * (Term.var * int) list",
+     "doc": "`bddFromTerm (mgr, enc, tm)` compiles a propositional `Term.t` into a canonical ROBDD + var map.\n\n",
+     "page": "sig/SAT.md#val-bddfromterm"
+    },
+    {
+     "kind": "val",
+     "name": "bddToTerm",
+     "spec": "val bddToTerm : bdd_mgr * prop_encoding * (int * Term.var) list * bdd_node -> Term.t",
+     "doc": "`bddToTerm (mgr, enc, varMap, n)` reads an ROBDD back into a propositional `Term.t`.\n\n",
+     "page": "sig/SAT.md#val-bddtoterm"
+    },
+    {
+     "kind": "val",
+     "name": "bddNodeCount",
+     "spec": "val bddNodeCount : bdd_mgr -> int",
+     "doc": "`bddNodeCount mgr` returns the total number of unique nodes currently allocated in `mgr`.\n\n",
+     "page": "sig/SAT.md#val-bddnodecount"
+    }
+   ]
+  },
+  "SIGNATURE": {
+   "doc": "Many-sorted first-order signatures with algebraic theory properties and\ngeneral mixfix operator syntax declarations.\n\n",
+   "page": "sig/SIGNATURE.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "LogicError",
+     "spec": "exception LogicError of string",
+     "doc": "Unified domain, sort-check, parse, ambiguity, proof-check, and DoS-guard exception.\n\n",
+     "page": "sig/SIGNATURE.md#exn-logicerror"
+    },
+    {
+     "kind": "eqtype",
+     "name": "sort_id",
+     "spec": "eqtype sort_id",
+     "doc": "Opaque sort identifier within a many-sorted first-order signature.\n\n",
+     "page": "sig/SIGNATURE.md#type-sort_id"
+    },
+    {
+     "kind": "eqtype",
+     "name": "symbol_id",
+     "spec": "eqtype symbol_id",
+     "doc": "Opaque function or predicate symbol identifier within a signature.\n\n",
+     "page": "sig/SIGNATURE.md#type-symbol_id"
+    },
+    {
+     "kind": "datatype",
+     "name": "theory_prop",
+     "spec": "datatype theory_prop =\n    Commutative\n  | Associative\n  | Identity of symbol_id\n  | Idempotent",
+     "doc": "Algebraic equational properties attached to a binary symbol for E-unification and rewriting.\n\n",
+     "page": "sig/SIGNATURE.md#type-theory_prop"
+    },
+    {
+     "kind": "datatype",
+     "name": "assoc",
+     "spec": "datatype assoc =\n    AssocLeft\n  | AssocRight\n  | AssocNone",
+     "doc": "Associativity discipline for infix mixfix operators at equal precedence.\n\n",
+     "page": "sig/SIGNATURE.md#type-assoc"
+    },
+    {
+     "kind": "datatype",
+     "name": "mixfix_part",
+     "spec": "datatype mixfix_part =\n    Hole\n  | Token of string",
+     "doc": "One token or argument slot in a general mixfix pattern (e.g. `if _ then _ else _`).\n\n",
+     "page": "sig/SIGNATURE.md#type-mixfix_part"
+    },
+    {
+     "kind": "type",
+     "name": "syntax_spec",
+     "spec": "type syntax_spec = {\n  parts : mixfix_part list,\n  precedence : int,\n  assoc : assoc,\n  unicodeTokens : string list option\n}",
+     "doc": "Concrete syntax specification for a symbol (mixfix pattern, precedence, associativity, aliases).\n\n",
+     "page": "sig/SIGNATURE.md#type-syntax_spec"
+    },
+    {
+     "kind": "type",
+     "name": "symbol_info",
+     "spec": "type symbol_info = {\n  id : symbol_id,\n  name : string,\n  argSorts : sort_id list,\n  resultSort : sort_id,\n  props : theory_prop list,\n  syntax : syntax_spec option\n}",
+     "doc": "Immutable declaration metadata for one first-order symbol.\n\n",
+     "page": "sig/SIGNATURE.md#type-symbol_info"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable many-sorted first-order signature.\n\n",
+     "page": "sig/SIGNATURE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "maxSorts",
+     "spec": "val maxSorts : int",
+     "doc": "Maximum distinct sorts allowed in one signature (`4096`).\n\n",
+     "page": "sig/SIGNATURE.md#val-maxsorts"
+    },
+    {
+     "kind": "val",
+     "name": "maxSymbols",
+     "spec": "val maxSymbols : int",
+     "doc": "Maximum distinct symbols allowed in one signature (`16384`).\n\n",
+     "page": "sig/SIGNATURE.md#val-maxsymbols"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "The empty many-sorted signature containing no sorts or symbols.\n\n",
+     "page": "sig/SIGNATURE.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "addSort",
+     "spec": "val addSort : t * string -> t * sort_id",
+     "doc": "`addSort (s, name)` adds a new sort `name` to `s` and returns `(s', id)`.\n\n**Raises** `LogicError` if `name` is empty, already declared, or exceeds `maxSorts`.\n\n**Example** `let val (s, id) = addSort (empty, \"i\") in sortName (s, id) = \"i\" end`\n\n",
+     "page": "sig/SIGNATURE.md#val-addsort"
+    },
+    {
+     "kind": "val",
+     "name": "findSort",
+     "spec": "val findSort : t * string -> sort_id option",
+     "doc": "`findSort (s, name)` returns `SOME id` if sort `name` is declared in `s`.\n\n",
+     "page": "sig/SIGNATURE.md#val-findsort"
+    },
+    {
+     "kind": "val",
+     "name": "requireSort",
+     "spec": "val requireSort : t * string -> sort_id",
+     "doc": "`requireSort (s, name)` returns the `sort_id` for `name` or raises `LogicError`.\n\n",
+     "page": "sig/SIGNATURE.md#val-requiresort"
+    },
+    {
+     "kind": "val",
+     "name": "sortName",
+     "spec": "val sortName : t * sort_id -> string",
+     "doc": "`sortName (s, id)` returns the declared name of `id`.\n\n**Raises** `LogicError` if `id` does not belong to `s`.\n\n",
+     "page": "sig/SIGNATURE.md#val-sortname"
+    },
+    {
+     "kind": "val",
+     "name": "sorts",
+     "spec": "val sorts : t -> sort_id list",
+     "doc": "`sorts s` returns all declared sort identifiers in deterministic declaration order.\n\n",
+     "page": "sig/SIGNATURE.md#val-sorts"
+    },
+    {
+     "kind": "val",
+     "name": "compareSort",
+     "spec": "val compareSort : sort_id * sort_id -> order",
+     "doc": "`compareSort (a, b)` defines a deterministic total order on `sort_id`.\n\n",
+     "page": "sig/SIGNATURE.md#val-comparesort"
+    },
+    {
+     "kind": "val",
+     "name": "addSymbol",
+     "spec": "val addSymbol : t * {\n  name : string,\n  argSorts : sort_id list,\n  resultSort : sort_id,\n  props : theory_prop list,\n  syntax : syntax_spec option\n} -> t * symbol_id",
+     "doc": "`addSymbol (s, spec)` declares a typed symbol with optional theory properties and mixfix syntax.\n\n**Raises** `LogicError` on duplicate name, unknown sort, arity/property mismatch, or invalid mixfix.\n\n",
+     "page": "sig/SIGNATURE.md#val-addsymbol"
+    },
+    {
+     "kind": "val",
+     "name": "setSyntax",
+     "spec": "val setSyntax : t * symbol_id * syntax_spec -> t",
+     "doc": "`setSyntax (s, id, syn)` attaches or replaces the mixfix syntax specification of `id`.\n\n**Raises** `LogicError` if the hole count of `syn` does not match the arity of `id`.\n\n",
+     "page": "sig/SIGNATURE.md#val-setsyntax"
+    },
+    {
+     "kind": "val",
+     "name": "findSymbol",
+     "spec": "val findSymbol : t * string -> symbol_id option",
+     "doc": "`findSymbol (s, name)` returns `SOME id` if symbol `name` is declared in `s`.\n\n",
+     "page": "sig/SIGNATURE.md#val-findsymbol"
+    },
+    {
+     "kind": "val",
+     "name": "requireSymbol",
+     "spec": "val requireSymbol : t * string -> symbol_id",
+     "doc": "`requireSymbol (s, name)` returns the `symbol_id` for `name` or raises `LogicError`.\n\n",
+     "page": "sig/SIGNATURE.md#val-requiresymbol"
+    },
+    {
+     "kind": "val",
+     "name": "symbolInfo",
+     "spec": "val symbolInfo : t * symbol_id -> symbol_info",
+     "doc": "`symbolInfo (s, id)` returns the full declaration record of `id`.\n\n**Raises** `LogicError` if `id` does not belong to `s`.\n\n",
+     "page": "sig/SIGNATURE.md#val-symbolinfo"
+    },
+    {
+     "kind": "val",
+     "name": "symbols",
+     "spec": "val symbols : t -> symbol_id list",
+     "doc": "`symbols s` returns all declared symbol identifiers in deterministic declaration order.\n\n",
+     "page": "sig/SIGNATURE.md#val-symbols"
+    },
+    {
+     "kind": "val",
+     "name": "arity",
+     "spec": "val arity : t * symbol_id -> int",
+     "doc": "`arity (s, id)` returns the number of arguments of `id`.\n\n",
+     "page": "sig/SIGNATURE.md#val-arity"
+    },
+    {
+     "kind": "val",
+     "name": "isCommutative",
+     "spec": "val isCommutative : t * symbol_id -> bool",
+     "doc": "`isCommutative (s, id)` reports whether `id` carries `Commutative`.\n\n",
+     "page": "sig/SIGNATURE.md#val-iscommutative"
+    },
+    {
+     "kind": "val",
+     "name": "isAssociative",
+     "spec": "val isAssociative : t * symbol_id -> bool",
+     "doc": "`isAssociative (s, id)` reports whether `id` carries `Associative`.\n\n",
+     "page": "sig/SIGNATURE.md#val-isassociative"
+    },
+    {
+     "kind": "val",
+     "name": "isAc",
+     "spec": "val isAc : t * symbol_id -> bool",
+     "doc": "`isAc (s, id)` reports whether `id` carries both `Associative` and `Commutative`.\n\n",
+     "page": "sig/SIGNATURE.md#val-isac"
+    },
+    {
+     "kind": "val",
+     "name": "identityOf",
+     "spec": "val identityOf : t * symbol_id -> symbol_id option",
+     "doc": "`identityOf (s, id)` returns `SOME e` if `id` carries `Identity e`.\n\n",
+     "page": "sig/SIGNATURE.md#val-identityof"
+    },
+    {
+     "kind": "val",
+     "name": "isIdempotent",
+     "spec": "val isIdempotent : t * symbol_id -> bool",
+     "doc": "`isIdempotent (s, id)` reports whether `id` carries `Idempotent`.\n\n",
+     "page": "sig/SIGNATURE.md#val-isidempotent"
+    },
+    {
+     "kind": "val",
+     "name": "compareSymbol",
+     "spec": "val compareSymbol : symbol_id * symbol_id -> order",
+     "doc": "`compareSymbol (a, b)` defines a deterministic total order on `symbol_id`.\n\n",
+     "page": "sig/SIGNATURE.md#val-comparesymbol"
+    },
+    {
+     "kind": "val",
+     "name": "infixSpec",
+     "spec": "val infixSpec : string * int * assoc -> syntax_spec",
+     "doc": "`infixSpec (tok, prec, assoc)` builds a binary infix mixfix spec `_ tok _`.\n\n**Example** `length (#parts (infixSpec (\"+\", 50, AssocLeft))) = 3`\n\n",
+     "page": "sig/SIGNATURE.md#val-infixspec"
+    },
+    {
+     "kind": "val",
+     "name": "prefixSpec",
+     "spec": "val prefixSpec : string * int -> syntax_spec",
+     "doc": "`prefixSpec (tok, prec)` builds a unary prefix mixfix spec `tok _`.\n\n",
+     "page": "sig/SIGNATURE.md#val-prefixspec"
+    },
+    {
+     "kind": "val",
+     "name": "postfixSpec",
+     "spec": "val postfixSpec : string * int -> syntax_spec",
+     "doc": "`postfixSpec (tok, prec)` builds a unary postfix mixfix spec `_ tok`.\n\n",
+     "page": "sig/SIGNATURE.md#val-postfixspec"
+    },
+    {
+     "kind": "val",
+     "name": "outfixSpec",
+     "spec": "val outfixSpec : string * string -> syntax_spec",
+     "doc": "`outfixSpec (openTok, closeTok)` builds a unary closed outfix spec `openTok _ closeTok`.\n\n",
+     "page": "sig/SIGNATURE.md#val-outfixspec"
+    },
+    {
+     "kind": "val",
+     "name": "withUnicode",
+     "spec": "val withUnicode : syntax_spec * string list -> syntax_spec",
+     "doc": "`withUnicode (spec, toks)` attaches Unicode token aliases matching each `Token` in `spec`.\n\n**Raises** `LogicError` if `length toks` does not match the number of `Token` parts in `spec`.\n\n",
+     "page": "sig/SIGNATURE.md#val-withunicode"
+    },
+    {
+     "kind": "val",
+     "name": "fingerprint",
+     "spec": "val fingerprint : t -> string",
+     "doc": "`fingerprint s` returns a deterministic SHA-256 hex digest of signature `s`.\n\n",
+     "page": "sig/SIGNATURE.md#val-fingerprint"
+    }
+   ]
+  },
+  "TERM": {
+   "doc": "Binder-free many-sorted first-order terms, positions, equations, and\nsubstitutions for unification, rewriting, completion, and clausal ATP.\n\n",
+   "page": "sig/TERM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "var",
+     "spec": "type var = {name : string, index : int, sort : Signature.sort_id}",
+     "doc": "First-order sorted variable identified by name, integer index, and sort.\n\n",
+     "page": "sig/TERM.md#type-var"
+    },
+    {
+     "kind": "datatype",
+     "name": "t",
+     "spec": "datatype t =\n    Var of var\n  | App of Signature.symbol_id * t list",
+     "doc": "Binder-free many-sorted first-order term AST.\n\n",
+     "page": "sig/TERM.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "equation",
+     "spec": "type equation = t * t",
+     "doc": "Oriented or unoriented equational pair `lhs = rhs` of matching sorts.\n\n",
+     "page": "sig/TERM.md#type-equation"
+    },
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = int list",
+     "doc": "Tree position as a 0-based child index path from the root (`[]` is root).\n\n",
+     "page": "sig/TERM.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "subst",
+     "spec": "type subst",
+     "doc": "Finite deterministic mapping from `var` to `t`.\n\n",
+     "page": "sig/TERM.md#type-subst"
+    },
+    {
+     "kind": "val",
+     "name": "maxTermDepth",
+     "spec": "val maxTermDepth : int",
+     "doc": "Maximum nesting depth permitted in validated terms (`512`).\n\n",
+     "page": "sig/TERM.md#val-maxtermdepth"
+    },
+    {
+     "kind": "val",
+     "name": "maxTermNodes",
+     "spec": "val maxTermNodes : int",
+     "doc": "Maximum total node count permitted in validated terms (`200000`).\n\n",
+     "page": "sig/TERM.md#val-maxtermnodes"
+    },
+    {
+     "kind": "val",
+     "name": "mkVar",
+     "spec": "val mkVar : string * Signature.sort_id -> var",
+     "doc": "`mkVar (name, sort)` builds a variable with index `0` and sort `sort`.\n\n**Example** `let val (_, i) = Signature.addSort (Signature.empty, \"i\") val v = mkVar (\"x\", i) in #index v = 0 end`\n\n",
+     "page": "sig/TERM.md#val-mkvar"
+    },
+    {
+     "kind": "val",
+     "name": "mkConst",
+     "spec": "val mkConst : Signature.symbol_id -> t",
+     "doc": "`mkConst sym` builds a nullary constant application `App (sym, [])`.\n\n",
+     "page": "sig/TERM.md#val-mkconst"
+    },
+    {
+     "kind": "val",
+     "name": "compareVar",
+     "spec": "val compareVar : var * var -> order",
+     "doc": "`compareVar (a, b)` defines a deterministic total order on `var`.\n\n",
+     "page": "sig/TERM.md#val-comparevar"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (a, b)` defines a deterministic total order on `t`.\n\n",
+     "page": "sig/TERM.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : t * t -> bool",
+     "doc": "`equal (a, b)` tests structural equality of two first-order terms.\n\n",
+     "page": "sig/TERM.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "sortOf",
+     "spec": "val sortOf : Signature.t * t -> Signature.sort_id",
+     "doc": "`sortOf (sig0, tm)` checks well-sortedness of `tm` under `sig0` and returns its result sort.\n\n**Raises** `Signature.LogicError` on arity/sort mismatch or depth/node-cap violation.\n\n",
+     "page": "sig/TERM.md#val-sortof"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : Signature.t * t -> unit",
+     "doc": "`validate (sig0, tm)` verifies well-sortedness and DoS depth/node bounds for `tm`.\n\n**Raises** `Signature.LogicError` if `tm` is ill-sorted or exceeds resource limits.\n\n",
+     "page": "sig/TERM.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : t -> int",
+     "doc": "`size tm` returns the total number of variable and application nodes in `tm`.\n\n**Example** `let val (_, i) = Signature.addSort (Signature.empty, \"i\") in size (Var (mkVar (\"x\", i))) = 1 end`\n\n",
+     "page": "sig/TERM.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "depth",
+     "spec": "val depth : t -> int",
+     "doc": "`depth tm` returns the maximum root-to-leaf nesting depth of `tm`.\n\n",
+     "page": "sig/TERM.md#val-depth"
+    },
+    {
+     "kind": "val",
+     "name": "vars",
+     "spec": "val vars : t -> var list",
+     "doc": "`vars tm` returns all distinct variables occurring in `tm` in sorted order.\n\n",
+     "page": "sig/TERM.md#val-vars"
+    },
+    {
+     "kind": "val",
+     "name": "isGround",
+     "spec": "val isGround : t -> bool",
+     "doc": "`isGround tm` returns `true` iff `tm` contains no variables.\n\n",
+     "page": "sig/TERM.md#val-isground"
+    },
+    {
+     "kind": "val",
+     "name": "occurs",
+     "spec": "val occurs : var * t -> bool",
+     "doc": "`occurs (v, tm)` returns `true` iff variable `v` occurs anywhere inside `tm`.\n\n",
+     "page": "sig/TERM.md#val-occurs"
+    },
+    {
+     "kind": "val",
+     "name": "positions",
+     "spec": "val positions : t -> pos list",
+     "doc": "`positions tm` returns all valid tree positions of `tm` in preorder.\n\n",
+     "page": "sig/TERM.md#val-positions"
+    },
+    {
+     "kind": "val",
+     "name": "nonVarPositions",
+     "spec": "val nonVarPositions : t -> pos list",
+     "doc": "`nonVarPositions tm` returns all non-variable tree positions of `tm` in preorder.\n\n",
+     "page": "sig/TERM.md#val-nonvarpositions"
+    },
+    {
+     "kind": "val",
+     "name": "subtermAt",
+     "spec": "val subtermAt : t * pos -> t",
+     "doc": "`subtermAt (tm, p)` retrieves the subterm at position `p`.\n\n**Raises** `Signature.LogicError` if `p` is out of bounds.\n\n",
+     "page": "sig/TERM.md#val-subtermat"
+    },
+    {
+     "kind": "val",
+     "name": "replaceAt",
+     "spec": "val replaceAt : t * pos * t -> t",
+     "doc": "`replaceAt (tm, p, replacement)` replaces the subterm at `p` with `replacement`.\n\n**Raises** `Signature.LogicError` if `p` is out of bounds.\n\n",
+     "page": "sig/TERM.md#val-replaceat"
+    },
+    {
+     "kind": "val",
+     "name": "emptySubst",
+     "spec": "val emptySubst : subst",
+     "doc": "The empty identity substitution.\n\n",
+     "page": "sig/TERM.md#val-emptysubst"
+    },
+    {
+     "kind": "val",
+     "name": "singletonSubst",
+     "spec": "val singletonSubst : var * t -> subst",
+     "doc": "`singletonSubst (v, tm)` builds a substitution mapping `v` to `tm`.\n\n",
+     "page": "sig/TERM.md#val-singletonsubst"
+    },
+    {
+     "kind": "val",
+     "name": "substFromList",
+     "spec": "val substFromList : (var * t) list -> subst",
+     "doc": "`substFromList bindings` builds a substitution from `(var * t)` pairs.\n\n**Raises** `Signature.LogicError` on duplicate distinct bindings for the same variable.\n\n",
+     "page": "sig/TERM.md#val-substfromlist"
+    },
+    {
+     "kind": "val",
+     "name": "substToList",
+     "spec": "val substToList : subst -> (var * t) list",
+     "doc": "`substToList sub` returns the canonical sorted binding list of `sub`.\n\n",
+     "page": "sig/TERM.md#val-substtolist"
+    },
+    {
+     "kind": "val",
+     "name": "substDomain",
+     "spec": "val substDomain : subst -> var list",
+     "doc": "`substDomain sub` returns the sorted list of variables bound by `sub`.\n\n",
+     "page": "sig/TERM.md#val-substdomain"
+    },
+    {
+     "kind": "val",
+     "name": "lookupSubst",
+     "spec": "val lookupSubst : subst * var -> t option",
+     "doc": "`lookupSubst (sub, v)` returns `SOME tm` if `v` is bound in `sub`.\n\n",
+     "page": "sig/TERM.md#val-lookupsubst"
+    },
+    {
+     "kind": "val",
+     "name": "extendSubst",
+     "spec": "val extendSubst : subst * var * t -> subst",
+     "doc": "`extendSubst (sub, v, tm)` inserts or updates `v |-> tm` in `sub`.\n\n",
+     "page": "sig/TERM.md#val-extendsubst"
+    },
+    {
+     "kind": "val",
+     "name": "applySubst",
+     "spec": "val applySubst : subst * t -> t",
+     "doc": "`applySubst (sub, tm)` applies `sub` simultaneously to all variables in `tm`.\n\n**Raises** `Signature.LogicError` if the result exceeds `maxTermNodes` or `maxTermDepth`.\n\n",
+     "page": "sig/TERM.md#val-applysubst"
+    },
+    {
+     "kind": "val",
+     "name": "composeSubst",
+     "spec": "val composeSubst : subst * subst -> subst",
+     "doc": "`composeSubst (s2, s1)` computes `s2 o s1` such that `apply (s2 o s1, t) = apply (s2, apply (s1, t))`.\n\n",
+     "page": "sig/TERM.md#val-composesubst"
+    },
+    {
+     "kind": "val",
+     "name": "restrictSubst",
+     "spec": "val restrictSubst : subst * var list -> subst",
+     "doc": "`restrictSubst (sub, vs)` restricts `sub` to bindings whose variable is in `vs`.\n\n",
+     "page": "sig/TERM.md#val-restrictsubst"
+    },
+    {
+     "kind": "val",
+     "name": "renameApart",
+     "spec": "val renameApart : var list * t -> t * subst",
+     "doc": "`renameApart (avoidVars, tm)` renames all variables in `tm` disjoint from `avoidVars`.\n\n",
+     "page": "sig/TERM.md#val-renameapart"
+    },
+    {
+     "kind": "val",
+     "name": "isRenaming",
+     "spec": "val isRenaming : subst -> bool",
+     "doc": "`isRenaming sub` returns `true` iff `sub` is a bijective variable-to-variable map.\n\n",
+     "page": "sig/TERM.md#val-isrenaming"
+    },
+    {
+     "kind": "val",
+     "name": "variant",
+     "spec": "val variant : t * t -> bool",
+     "doc": "`variant (a, b)` returns `true` iff `a` and `b` are equal up to bijective variable renaming.\n\n",
+     "page": "sig/TERM.md#val-variant"
+    }
+   ]
+  },
+  "TERM_ORDER": {
+   "doc": "Reduction and simplification orders over first-order terms: Lexicographic\nPath Order (LPO), Knuth-Bendix Order (KBO) with weight-admissibility\nchecking, and Multiset Path Order (MPO).\n\n",
+   "page": "sig/TERM_ORDER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "precedence",
+     "spec": "type precedence = Signature.symbol_id list",
+     "doc": "Strict partial precedence ordering on function symbols (earlier symbol has higher precedence).\n\n",
+     "page": "sig/TERM_ORDER.md#type-precedence"
+    },
+    {
+     "kind": "type",
+     "name": "kbo_weights",
+     "spec": "type kbo_weights = {\n  varWeight : int,\n  symbolWeights : (Signature.symbol_id * int) list,\n  defaultWeight : int\n}",
+     "doc": "Knuth-Bendix Order weights: positive variable weight `w0` and non-negative symbol weights.\n\n",
+     "page": "sig/TERM_ORDER.md#type-kbo_weights"
+    },
+    {
+     "kind": "datatype",
+     "name": "order_spec",
+     "spec": "datatype order_spec =\n    Lpo of precedence\n  | Kbo of {precedence : precedence, weights : kbo_weights}\n  | Mpo of precedence",
+     "doc": "Simplification order selection.\n\n",
+     "page": "sig/TERM_ORDER.md#type-order_spec"
+    },
+    {
+     "kind": "datatype",
+     "name": "order_rel",
+     "spec": "datatype order_rel =\n    Greater\n  | Less\n  | Equal\n  | Incomparable",
+     "doc": "Result of comparing two terms under a partial reduction order.\n\n",
+     "page": "sig/TERM_ORDER.md#type-order_rel"
+    },
+    {
+     "kind": "datatype",
+     "name": "orient_result",
+     "spec": "datatype orient_result =\n    OrientLR\n  | OrientRL\n  | Unorientable",
+     "doc": "Orientation outcome for an equational pair `(lhs, rhs)`.\n\n",
+     "page": "sig/TERM_ORDER.md#type-orient_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultKbo",
+     "spec": "val defaultKbo : Signature.t -> order_spec",
+     "doc": "`defaultKbo sig0` builds an admissible unit-weight KBO using declaration order as precedence.\n\n",
+     "page": "sig/TERM_ORDER.md#val-defaultkbo"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLpo",
+     "spec": "val defaultLpo : Signature.t -> order_spec",
+     "doc": "`defaultLpo sig0` builds an LPO using declaration order as precedence.\n\n",
+     "page": "sig/TERM_ORDER.md#val-defaultlpo"
+    },
+    {
+     "kind": "val",
+     "name": "validateOrder",
+     "spec": "val validateOrder : Signature.t * order_spec -> unit",
+     "doc": "`validateOrder (sig0, ord)` verifies well-formedness and KBO weight admissibility.\n\n**Raises** `Signature.LogicError` if `w0 <= 0`, any weight is negative, or a unary weight-0 symbol is not maximal.\n\n",
+     "page": "sig/TERM_ORDER.md#val-validateorder"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : Signature.t * order_spec * Term.t * Term.t -> order_rel",
+     "doc": "`compare (sig0, ord, s, t)` compares `s` and `t` under `ord`.\n\n**Example** `let val (s, i) = Signature.addSort (Signature.empty, \"i\") val (s, f) = Signature.addSymbol (s, {name = \"f\", argSorts = [i], resultSort = i, props = [], syntax = NONE}) val x = Term.Var (Term.mkVar (\"x\", i)) in compare (s, defaultKbo s, Term.App (f, [x]), x) = Greater end`\n\n",
+     "page": "sig/TERM_ORDER.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "greater",
+     "spec": "val greater : Signature.t * order_spec * Term.t * Term.t -> bool",
+     "doc": "`greater (sig0, ord, s, t)` returns `true` iff `s > t` strictly under `ord`.\n\n",
+     "page": "sig/TERM_ORDER.md#val-greater"
+    },
+    {
+     "kind": "val",
+     "name": "orient",
+     "spec": "val orient : Signature.t * order_spec * Term.equation -> orient_result",
+     "doc": "`orient (sig0, ord, (s, t))` checks whether `(s, t)` can be strictly oriented by `ord`.\n\n",
+     "page": "sig/TERM_ORDER.md#val-orient"
+    }
+   ]
+  },
+  "THEORIES": {
+   "doc": "Built-in catalog of standard logic and universal algebra signatures (with\nrich mixfix syntax and Unicode aliases), canonical axiom suites, and classic\nfinite benchmark algebras.\n\n",
+   "page": "sig/THEORIES.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "propMinimal",
+     "spec": "val propMinimal : {\n  sign : Signature.t,\n  encoding : Sat.prop_encoding\n}",
+     "doc": "Propositional logic minimal signature (`not`, `and`, `or`) with `Sat.prop_encoding`.\n\n",
+     "page": "sig/THEORIES.md#val-propminimal"
+    },
+    {
+     "kind": "val",
+     "name": "propFull",
+     "spec": "val propFull : {\n  sign : Signature.t,\n  encoding : Sat.prop_encoding\n}",
+     "doc": "Propositional logic full signature (`top`, `bot`, `not`, `and`, `or`, `xor`, `implies`, `iff`, `if _ then _ else _`).\n\n",
+     "page": "sig/THEORIES.md#val-propfull"
+    },
+    {
+     "kind": "val",
+     "name": "folNoEq",
+     "spec": "val folNoEq : {\n  hoSig : HoTerm.ho_sig,\n  encoding : Fol.ho_fol_encoding\n}",
+     "doc": "First-order logic without built-in equality symbol (quantified `HoTerm.ho_sig` \\+ `Fol` encoding).\n\n",
+     "page": "sig/THEORIES.md#val-folnoeq"
+    },
+    {
+     "kind": "val",
+     "name": "folEq",
+     "spec": "val folEq : {\n  hoSig : HoTerm.ho_sig,\n  encoding : Fol.ho_fol_encoding\n}",
+     "doc": "First-order logic with built-in equality symbol (`=`) and quantifiers.\n\n",
+     "page": "sig/THEORIES.md#val-foleq"
+    },
+    {
+     "kind": "val",
+     "name": "modalMono",
+     "spec": "val modalMono : {\n  sign : Signature.t,\n  encoding : Modal.modal_encoding\n}",
+     "doc": "Mono-modal logic signature (`[] _`, `<> _`, Boolean connectives) for `K/T/D/B/K4/S4/S5`.\n\n",
+     "page": "sig/THEORIES.md#val-modalmono"
+    },
+    {
+     "kind": "val",
+     "name": "modalMulti",
+     "spec": "val modalMulti : string list -> {\n  sign : Signature.t,\n  encoding : Modal.modal_encoding\n}",
+     "doc": "`modalMulti agents` builds a multi-modal mixfix signature (`[a] _`, `<a> _`) for `agents`.\n\n",
+     "page": "sig/THEORIES.md#val-modalmulti"
+    },
+    {
+     "kind": "val",
+     "name": "hol",
+     "spec": "val hol : {\n  hoSig : HoTerm.ho_sig,\n  propSort : Signature.sort_id,\n  indSort : Signature.sort_id\n}",
+     "doc": "Higher-Order Logic (Church simple type theory with `o`, `i`, `=`, connectives, quantifiers).\n\n",
+     "page": "sig/THEORIES.md#val-hol"
+    },
+    {
+     "kind": "val",
+     "name": "untypedLambda",
+     "spec": "val untypedLambda : {\n  hoSig : HoTerm.ho_sig,\n  univSort : Signature.sort_id\n}",
+     "doc": "Untyped lambda calculus signature (`lam`, curried application, single universal sort `u`).\n\n",
+     "page": "sig/THEORIES.md#val-untypedlambda"
+    },
+    {
+     "kind": "val",
+     "name": "simplyTypedLambda",
+     "spec": "val simplyTypedLambda : {\n  hoSig : HoTerm.ho_sig,\n  sortA : Signature.sort_id,\n  sortB : Signature.sort_id,\n  sortC : Signature.sort_id\n}",
+     "doc": "Simply-typed lambda calculus base signature with base sorts `a`, `b`, `c`.\n\n",
+     "page": "sig/THEORIES.md#val-simplytypedlambda"
+    },
+    {
+     "kind": "val",
+     "name": "skiCombinators",
+     "spec": "val skiCombinators : {\n  sign : Signature.t,\n  axioms : (string * Term.equation) list\n}",
+     "doc": "SKI combinatory logic first-order signature and reduction equations (`S`, `K`, `I`, `app`).\n\n",
+     "page": "sig/THEORIES.md#val-skicombinators"
+    },
+    {
+     "kind": "val",
+     "name": "semigroup",
+     "spec": "val semigroup : {\n  sign : Signature.t,\n  axioms : (string * Term.equation) list\n}",
+     "doc": "Semigroup signature (`*`, associative) and associativity axiom.\n\n",
+     "page": "sig/THEORIES.md#val-semigroup"
+    },
+    {
+     "kind": "val",
+     "name": "monoid",
+     "spec": "val monoid : {\n  sign : Signature.t,\n  axioms : (string * Term.equation) list\n}",
+     "doc": "Monoid signature (`*`, `1`) and monoid equational axioms.\n\n",
+     "page": "sig/THEORIES.md#val-monoid"
+    },
+    {
+     "kind": "val",
+     "name": "group",
+     "spec": "val group : {\n  sign : Signature.t,\n  axioms : (string * Term.equation) list\n}",
+     "doc": "Group signature (`*`, `inv`, `1`) and classic left-identity/left-inverse equational axioms.\n\n**Example** `length (#axioms group) = 3`\n\n",
+     "page": "sig/THEORIES.md#val-group"
+    },
+    {
+     "kind": "val",
+     "name": "abelianGroup",
+     "spec": "val abelianGroup : {\n  sign : Signature.t,\n  axioms : (string * Term.equation) list\n}",
+     "doc": "Abelian group signature (`+` marked AC1 with `0`, unary `-`) and axioms.\n\n",
+     "page": "sig/THEORIES.md#val-abeliangroup"
+    },
+    {
+     "kind": "val",
+     "name": "ring",
+     "spec": "val ring : {\n  sign : Signature.t,\n  axioms : (string * Term.equation) list\n}",
+     "doc": "Unital ring signature (`+`, `-`, `*`, `0`, `1`) and ring equational axioms.\n\n",
+     "page": "sig/THEORIES.md#val-ring"
+    },
+    {
+     "kind": "val",
+     "name": "commutativeRing",
+     "spec": "val commutativeRing : {\n  sign : Signature.t,\n  axioms : (string * Term.equation) list\n}",
+     "doc": "Commutative unital ring signature (`+` and `*` AC1) and axioms.\n\n",
+     "page": "sig/THEORIES.md#val-commutativering"
+    },
+    {
+     "kind": "val",
+     "name": "booleanRing",
+     "spec": "val booleanRing : {\n  sign : Signature.t,\n  xorSym : Signature.symbol_id,\n  andSym : Signature.symbol_id,\n  zeroSym : Signature.symbol_id,\n  oneSym : Signature.symbol_id,\n  axioms : (string * Term.equation) list\n}",
+     "doc": "Boolean ring signature (`+` XOR, `*` AND, `0`, `1`) and Boolean-ring equational axioms.\n\n",
+     "page": "sig/THEORIES.md#val-booleanring"
+    },
+    {
+     "kind": "val",
+     "name": "lattice",
+     "spec": "val lattice : {\n  sign : Signature.t,\n  axioms : (string * Term.equation) list\n}",
+     "doc": "Bounded lattice signature (`/\\`, `\\/`, `0`, `1`) and lattice equational axioms.\n\n",
+     "page": "sig/THEORIES.md#val-lattice"
+    },
+    {
+     "kind": "val",
+     "name": "heytingAlgebra",
+     "spec": "val heytingAlgebra : {\n  sign : Signature.t,\n  axioms : (string * Term.equation) list\n}",
+     "doc": "Heyting algebra signature (intuitionistic logic algebra) and axioms.\n\n",
+     "page": "sig/THEORIES.md#val-heytingalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "booleanAlgebra",
+     "spec": "val booleanAlgebra : {\n  sign : Signature.t,\n  axioms : (string * Term.equation) list\n}",
+     "doc": "Boolean algebra signature (`/\\`, `\\/`, `~`, `0`, `1`) and Huntington/Robbins axioms.\n\n",
+     "page": "sig/THEORIES.md#val-booleanalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : {\n  sign : Signature.t,\n  folAxioms : (string * Fol.formula) list\n}",
+     "doc": "Field signature and FOL-with-equality axioms (`x <> 0 -> x * inv(x) = 1`, non-equational variety).\n\n",
+     "page": "sig/THEORIES.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "kleinFourGroup",
+     "spec": "val kleinFourGroup : UniversalAlgebra.finite_algebra",
+     "doc": "Finite benchmark algebra: Klein four-group `V4` over `group`.\n\n",
+     "page": "sig/THEORIES.md#val-kleinfourgroup"
+    },
+    {
+     "kind": "val",
+     "name": "symmetricGroupS3",
+     "spec": "val symmetricGroupS3 : UniversalAlgebra.finite_algebra",
+     "doc": "Finite benchmark algebra: non-Abelian symmetric group `S3` (order 6) over `group`.\n\n",
+     "page": "sig/THEORIES.md#val-symmetricgroups3"
+    },
+    {
+     "kind": "val",
+     "name": "boolAlg2",
+     "spec": "val boolAlg2 : UniversalAlgebra.finite_algebra",
+     "doc": "Finite benchmark algebra: 2-element Boolean algebra `B2` over `booleanAlgebra`.\n\n",
+     "page": "sig/THEORIES.md#val-boolalg2"
+    },
+    {
+     "kind": "val",
+     "name": "heytingChain3",
+     "spec": "val heytingChain3 : UniversalAlgebra.finite_algebra",
+     "doc": "Finite benchmark algebra: 3-element Heyting chain `H3` (refutes Peirce's law / LEM).\n\n",
+     "page": "sig/THEORIES.md#val-heytingchain3"
+    },
+    {
+     "kind": "val",
+     "name": "zModN",
+     "spec": "val zModN : int -> UniversalAlgebra.finite_algebra",
+     "doc": "`zModN n` builds the finite commutative ring `Z / nZ` for `n >= 2` over `ring`.\n\n**Raises** `Signature.LogicError` if `n < 2`.\n\n",
+     "page": "sig/THEORIES.md#val-zmodn"
+    }
+   ]
+  },
+  "UNIFY": {
+   "doc": "Syntactic unification, matching, Plotkin anti-unification, E-unification\nmodulo C, AC, AC1, and Boolean rings (Baader-Schulz combination), E-matching,\nand Miller L\\_lambda higher-order pattern unification.\n\n",
+   "page": "sig/UNIFY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  maxUnifiers : int,\n  maxSteps : int,\n  maxDiophantineBasis : int,\n  maxTermNodes : int\n}",
+     "doc": "Resource budget preventing combinatorial explosion in finitary E-unification.\n\n",
+     "page": "sig/UNIFY.md#type-budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "eq_theory",
+     "spec": "datatype eq_theory =\n    EmptyTheory\n  | TheoryC\n  | TheoryAc\n  | TheoryAc1\n  | TheoryBooleanRing of {\n      xorSym : Signature.symbol_id,\n      andSym : Signature.symbol_id,\n      zeroSym : Signature.symbol_id,\n      oneSym : Signature.symbol_id\n    }\n  | CombinedTheory of eq_theory list",
+     "doc": "Equational theory selection for E-unification and E-matching.\n\n",
+     "page": "sig/UNIFY.md#type-eq_theory"
+    },
+    {
+     "kind": "datatype",
+     "name": "e_result",
+     "spec": "datatype e_result =\n    Unifiers of {unifiers : Term.subst list, truncated : bool}\n  | NotUnifiable",
+     "doc": "Outcome of finitary E-unification returning a complete (or budget-truncated) set of unifiers.\n\n",
+     "page": "sig/UNIFY.md#type-e_result"
+    },
+    {
+     "kind": "datatype",
+     "name": "ho_result",
+     "spec": "datatype ho_result =\n    HoUnifiable of {\n      subst : HoTerm.meta_subst,\n      residualFlexFlex : (HoTerm.t * HoTerm.t) list\n    }\n  | HoNotUnifiable",
+     "doc": "Outcome of Miller L\\_lambda higher-order pattern unification.\n\n",
+     "page": "sig/UNIFY.md#type-ho_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : budget",
+     "doc": "Default E-unification budget (`1024` unifiers, `200000` steps, `4096` Diophantine basis vectors).\n\n",
+     "page": "sig/UNIFY.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "unify",
+     "spec": "val unify : Signature.t * Term.t * Term.t -> Term.subst option",
+     "doc": "`unify (sig0, s, t)` computes the syntactic MGU of `s` and `t` with occurs and sort checks.\n\n**Example** `let val (s, i) = Signature.addSort (Signature.empty, \"i\") val x = Term.Var (Term.mkVar (\"x\", i)) in Option.isSome (unify (s, x, x)) end`\n\n",
+     "page": "sig/UNIFY.md#val-unify"
+    },
+    {
+     "kind": "val",
+     "name": "unifyList",
+     "spec": "val unifyList : Signature.t * Term.equation list -> Term.subst option",
+     "doc": "`unifyList (sig0, eqs)` computes the simultaneous syntactic MGU of all pairs in `eqs`.\n\n",
+     "page": "sig/UNIFY.md#val-unifylist"
+    },
+    {
+     "kind": "val",
+     "name": "matchTerm",
+     "spec": "val matchTerm : Signature.t * Term.t * Term.t -> Term.subst option",
+     "doc": "`matchTerm (sig0, pattern, target)` finds `sigma` such that `applySubst (sigma, pattern) = target`.\n\n",
+     "page": "sig/UNIFY.md#val-matchterm"
+    },
+    {
+     "kind": "val",
+     "name": "antiUnify",
+     "spec": "val antiUnify : Signature.t * Term.t * Term.t -> Term.t * Term.subst * Term.subst",
+     "doc": "`antiUnify (sig0, s, t)` computes Plotkin's least general generalization `(lgg, subS, subT)`.\n\n",
+     "page": "sig/UNIFY.md#val-antiunify"
+    },
+    {
+     "kind": "val",
+     "name": "unifyModulo",
+     "spec": "val unifyModulo : budget -> Signature.t * eq_theory * Term.equation list -> e_result",
+     "doc": "`unifyModulo bdg (sig0, theory, eqs)` solves `eqs` modulo `theory` via Baader-Schulz combination.\n\n",
+     "page": "sig/UNIFY.md#val-unifymodulo"
+    },
+    {
+     "kind": "val",
+     "name": "unifyC",
+     "spec": "val unifyC : budget -> Signature.t * Term.t * Term.t -> e_result",
+     "doc": "`unifyC bdg (sig0, s, t)` computes a minimal complete set of C-unifiers of `s` and `t`.\n\n",
+     "page": "sig/UNIFY.md#val-unifyc"
+    },
+    {
+     "kind": "val",
+     "name": "unifyAc",
+     "spec": "val unifyAc : budget -> Signature.t * Term.t * Term.t -> e_result",
+     "doc": "`unifyAc bdg (sig0, s, t)` computes a minimal complete set of AC-unifiers of `s` and `t`.\n\n",
+     "page": "sig/UNIFY.md#val-unifyac"
+    },
+    {
+     "kind": "val",
+     "name": "unifyAc1",
+     "spec": "val unifyAc1 : budget -> Signature.t * Term.t * Term.t -> e_result",
+     "doc": "`unifyAc1 bdg (sig0, s, t)` computes a minimal complete set of AC1-unifiers of `s` and `t`.\n\n",
+     "page": "sig/UNIFY.md#val-unifyac1"
+    },
+    {
+     "kind": "val",
+     "name": "unifyBooleanRing",
+     "spec": "val unifyBooleanRing : {\n  xorSym : Signature.symbol_id,\n  andSym : Signature.symbol_id,\n  zeroSym : Signature.symbol_id,\n  oneSym : Signature.symbol_id\n} -> Signature.t * Term.t * Term.t -> Term.subst option",
+     "doc": "`unifyBooleanRing spec (sig0, s, t)` computes the unitary MGU modulo Boolean ring axioms via SVE.\n\n",
+     "page": "sig/UNIFY.md#val-unifybooleanring"
+    },
+    {
+     "kind": "val",
+     "name": "matchModulo",
+     "spec": "val matchModulo : budget -> Signature.t * eq_theory * Term.t * Term.t -> e_result",
+     "doc": "`matchModulo bdg (sig0, theory, pattern, target)` enumerates E-matchers of `pattern` to `target`.\n\n",
+     "page": "sig/UNIFY.md#val-matchmodulo"
+    },
+    {
+     "kind": "val",
+     "name": "unifyHoPattern",
+     "spec": "val unifyHoPattern : HoTerm.ho_sig * (HoTerm.t * HoTerm.t) list -> ho_result",
+     "doc": "`unifyHoPattern (hs, eqs)` solves higher-order equations via Miller L\\_lambda pattern unification.\n\n",
+     "page": "sig/UNIFY.md#val-unifyhopattern"
+    },
+    {
+     "kind": "val",
+     "name": "verifySyntacticUnifier",
+     "spec": "val verifySyntacticUnifier : Signature.t * Term.equation list * Term.subst -> bool",
+     "doc": "`verifySyntacticUnifier (sig0, eqs, sub)` checks that `sub` syntactically unifies every pair in `eqs`.\n\n",
+     "page": "sig/UNIFY.md#val-verifysyntacticunifier"
+    },
+    {
+     "kind": "val",
+     "name": "verifyEUnifier",
+     "spec": "val verifyEUnifier : Signature.t * eq_theory * Term.equation list * Term.subst -> bool",
+     "doc": "`verifyEUnifier (sig0, theory, eqs, sub)` checks that `sub` equates every pair in `eqs` modulo `theory`.\n\n",
+     "page": "sig/UNIFY.md#val-verifyeunifier"
+    },
+    {
+     "kind": "val",
+     "name": "verifyHoUnifier",
+     "spec": "val verifyHoUnifier : HoTerm.ho_sig * (HoTerm.t * HoTerm.t) list * HoTerm.meta_subst -> bool",
+     "doc": "`verifyHoUnifier (hs, eqs, sub)` checks beta-eta equality of every pair in `eqs` under `sub`.\n\n",
+     "page": "sig/UNIFY.md#val-verifyhounifier"
+    }
+   ]
+  },
+  "UNIVERSAL_ALGEBRA": {
+   "doc": "Many-sorted Sigma-algebras, homomorphic term evaluation, finite countermodel\nchecking and search, explainable congruence closure, and verifiable Birkhoff\nequational proof trees.\n\n",
+   "page": "sig/UNIVERSAL_ALGEBRA.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "finite_algebra",
+     "spec": "type finite_algebra",
+     "doc": "A finite many-sorted Sigma-algebra with carrier elements `0 .. size(s)-1` per sort.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#type-finite_algebra"
+    },
+    {
+     "kind": "type",
+     "name": "env",
+     "spec": "type env = (Term.var * int) list",
+     "doc": "Valuation mapping first-order variables to carrier indices of their sort.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#type-env"
+    },
+    {
+     "kind": "type",
+     "name": "counterexample",
+     "spec": "type counterexample = {\n  algebra : finite_algebra,\n  assignment : env,\n  lhsValue : int,\n  rhsValue : int\n}",
+     "doc": "Counterexample valuation refuting an equation on a `finite_algebra`.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#type-counterexample"
+    },
+    {
+     "kind": "type",
+     "name": "cc_state",
+     "spec": "type cc_state",
+     "doc": "Immutable ground congruence-closure state supporting explainable equality proofs.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#type-cc_state"
+    },
+    {
+     "kind": "datatype",
+     "name": "cc_proof",
+     "spec": "datatype cc_proof =\n    CcRefl of Term.t\n  | CcInput of int * Term.t * Term.t\n  | CcSym of cc_proof\n  | CcTrans of cc_proof * cc_proof\n  | CcCong of Signature.symbol_id * cc_proof list",
+     "doc": "Proof tree for ground equality derived by congruence closure.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#type-cc_proof"
+    },
+    {
+     "kind": "datatype",
+     "name": "birkhoff_proof",
+     "spec": "datatype birkhoff_proof =\n    BRefl of Term.t\n  | BSym of birkhoff_proof\n  | BTrans of birkhoff_proof * birkhoff_proof\n  | BCong of Signature.symbol_id * birkhoff_proof list\n  | BSubst of Term.subst * birkhoff_proof\n  | BAxiom of string * Term.equation",
+     "doc": "Explicit Birkhoff (1935) equational deduction proof tree over named axioms.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#type-birkhoff_proof"
+    },
+    {
+     "kind": "val",
+     "name": "maxFiniteAssignments",
+     "spec": "val maxFiniteAssignments : int",
+     "doc": "Maximum total variable-assignment tuples checked in one finite evaluation (`500000`).\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-maxfiniteassignments"
+    },
+    {
+     "kind": "val",
+     "name": "makeFiniteAlgebra",
+     "spec": "val makeFiniteAlgebra : {\n  name : string,\n  sign : Signature.t,\n  carriers : (Signature.sort_id * string vector) list,\n  operations : (Signature.symbol_id * (int list -> int)) list\n} -> finite_algebra",
+     "doc": "`makeFiniteAlgebra spec` builds a validated finite many-sorted Sigma-algebra.\n\n**Raises** `Signature.LogicError` if any sort carrier is empty or any operation table has wrong shape.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-makefinitealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "algebraName",
+     "spec": "val algebraName : finite_algebra -> string",
+     "doc": "`algebraName alg` returns the display name of `alg`.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-algebraname"
+    },
+    {
+     "kind": "val",
+     "name": "carrierSize",
+     "spec": "val carrierSize : finite_algebra * Signature.sort_id -> int",
+     "doc": "`carrierSize (alg, sort)` returns the finite carrier cardinality of `sort` in `alg`.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-carriersize"
+    },
+    {
+     "kind": "val",
+     "name": "elementName",
+     "spec": "val elementName : finite_algebra * Signature.sort_id * int -> string",
+     "doc": "`elementName (alg, sort, elem)` returns the printable name of carrier element `elem`.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-elementname"
+    },
+    {
+     "kind": "val",
+     "name": "evalTerm",
+     "spec": "val evalTerm : finite_algebra * env * Term.t -> int",
+     "doc": "`evalTerm (alg, env, tm)` evaluates `tm` homomorphically in `alg` under `env`.\n\n**Raises** `Signature.LogicError` on unbound variable, out-of-range element, or ill-sorted term.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-evalterm"
+    },
+    {
+     "kind": "val",
+     "name": "checkEquationFinite",
+     "spec": "val checkEquationFinite : finite_algebra * Term.equation -> counterexample option",
+     "doc": "`checkEquationFinite (alg, eq)` checks whether `eq` holds universally in `alg`.\n\nReturns `NONE` if valid in `alg`, or `SOME counterexample` otherwise.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-checkequationfinite"
+    },
+    {
+     "kind": "val",
+     "name": "findCountermodel",
+     "spec": "val findCountermodel : {\n  sign : Signature.t,\n  axioms : Term.equation list,\n  goal : Term.equation,\n  maxDomainSize : int,\n  maxStates : int\n} -> counterexample option",
+     "doc": "`findCountermodel spec` searches finite algebras up to `#maxDomainSize spec` refuting `#goal spec`.\n\nFinds a finite model satisfying all `#axioms spec` while falsifying `#goal spec`, within `#maxStates spec`.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-findcountermodel"
+    },
+    {
+     "kind": "val",
+     "name": "ccEmpty",
+     "spec": "val ccEmpty : Signature.t -> cc_state",
+     "doc": "`ccEmpty sig0` creates an empty congruence-closure state over `sig0`.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-ccempty"
+    },
+    {
+     "kind": "val",
+     "name": "ccAssert",
+     "spec": "val ccAssert : cc_state * Term.t * Term.t -> cc_state",
+     "doc": "`ccAssert (st, a, b)` asserts ground equation `a = b` and propagates congruences.\n\n**Raises** `Signature.LogicError` if `a` and `b` are non-ground or have mismatched sorts.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-ccassert"
+    },
+    {
+     "kind": "val",
+     "name": "ccAreEqual",
+     "spec": "val ccAreEqual : cc_state * Term.t * Term.t -> bool",
+     "doc": "`ccAreEqual (st, a, b)` tests whether `a = b` follows from asserted ground equations.\n\n**Example** `let val (s, i) = Signature.addSort (Signature.empty, \"i\") val (s, a) = Signature.addSymbol (s, {name = \"a\", argSorts = [], resultSort = i, props = [], syntax = NONE}) val (s, b) = Signature.addSymbol (s, {name = \"b\", argSorts = [], resultSort = i, props = [], syntax = NONE}) val st = ccAssert (ccEmpty s, Term.mkConst a, Term.mkConst b) in ccAreEqual (st, Term.mkConst b, Term.mkConst a) end`\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-ccareequal"
+    },
+    {
+     "kind": "val",
+     "name": "ccExplain",
+     "spec": "val ccExplain : cc_state * Term.t * Term.t -> cc_proof option",
+     "doc": "`ccExplain (st, a, b)` returns `SOME proof` justifying `a = b` in `st`, or `NONE`.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-ccexplain"
+    },
+    {
+     "kind": "val",
+     "name": "verifyCcProof",
+     "spec": "val verifyCcProof : Signature.t * Term.equation vector * cc_proof -> Term.equation",
+     "doc": "`verifyCcProof (sig0, inputs, pf)` independently checks `pf` and returns its proved `(lhs, rhs)`.\n\n**Raises** `Signature.LogicError` if any inference step in `pf` is invalid.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-verifyccproof"
+    },
+    {
+     "kind": "val",
+     "name": "verifyBirkhoffProof",
+     "spec": "val verifyBirkhoffProof : Signature.t * (string * Term.equation) list * birkhoff_proof -> Term.equation",
+     "doc": "`verifyBirkhoffProof (sig0, axioms, pf)` checks `pf` against named `axioms` and returns `(lhs, rhs)`.\n\n**Raises** `Signature.LogicError` if any Birkhoff rule application is ill-sorted or invalid.\n\n",
+     "page": "sig/UNIVERSAL_ALGEBRA.md#val-verifybirkhoffproof"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Completion": "COMPLETION",
+  "Fol": "FOL",
+  "Gf2Field": "COEFF_FIELD",
+  "Gf2Groebner": "GROEBNER",
+  "GroebnerFn": "GROEBNER",
+  "HoTerm": "HO_TERM",
+  "Mixfix": "MIXFIX",
+  "Modal": "MODAL",
+  "PrimeFieldFn": "COEFF_FIELD",
+  "ProofExport": "PROOF_EXPORT",
+  "RatField": "COEFF_FIELD",
+  "RatGroebner": "GROEBNER",
+  "Rewrite": "REWRITE",
+  "Sat": "SAT",
+  "Signature": "SIGNATURE",
+  "Term": "TERM",
+  "TermOrder": "TERM_ORDER",
+  "Theories": "THEORIES",
+  "Unify": "UNIFY",
+  "UniversalAlgebra": "UNIVERSAL_ALGEBRA"
+ }
+}

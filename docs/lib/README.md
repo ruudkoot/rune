@@ -111,6 +111,12 @@ Library is what every program starts with.
 | --- | --- |
 | [Financial instruments, derivatives pricing, risk, and XVA](finance/README.md) `finance` | Pure native Standard ML quantitative finance, derivatives pricing, risk, and XVA library built over `lib/calendar`, `lib/math`, `lib/random`, `lib/digest`, and `lib/unicode`, with zero graphics dependencies and zero C FFI. |
 
+## Logic
+
+| Library |  |
+| --- | --- |
+| [Logic, universal algebra, term rewriting, unification, and Groebner bases](logic/README.md) `logic` | Pure native Standard ML computational logic, universal algebra, general mixfix parsing, unification modulo theories, term rewriting, completion, SAT/ROBDD, first-order superposition, modal tableaux, and Buchberger Groebner basis library built over `lib/unicode`, `lib/pretty`, `lib/random`, and `lib/digest`, with zero graphics dependencies and zero C FFI. |
+
 ## Languages
 
 | Library |  |
