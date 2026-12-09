@@ -828,7 +828,7 @@
     {
      "kind": "datatype",
      "name": "exp_",
-     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty\n  | ELamCase of alt list\n  | ELamCases of alt list\n  | ETupleSec of exp option list\n  | EParComp of exp * stmt list list\n  | EPostfixSec of exp * qop\n  | EPun",
+     "spec": "datatype exp_ =\n    EVar of name\n  | ECon of name\n  | ELit of lit\n  | EApp of exp * exp\n  | ESeq of expitem list\n  | ELam of pat list * exp\n  | ELet of decl list * exp\n  | EIf of exp * exp * exp\n  | ECase of exp * alt list\n  | EDo of stmt list\n  | ETuple of exp list\n  | EParen of exp\n  | EList of exp list\n  | EEnum of exp * exp option * exp option\n  | EComp of exp * stmt list\n  | ELeftSec of exp * qop\n  | ERightSec of qop * exp\n  | ERecCon of name * (name * exp) list\n  | ERecUpd of exp * (name * exp) list\n  | ESig of exp * ty option * ty\n  | ELamCase of alt list\n  | ELamCases of alt list\n  | ETupleSec of exp option list\n  | EParComp of exp * stmt list list\n  | EPostfixSec of exp * qop\n  | EPrefixNeg of exp\n  | EPun",
      "doc": "The forms of an expression.\n\n",
      "page": "sig/HS_AST.md#type-exp_"
     },
@@ -2227,6 +2227,13 @@
     },
     {
      "kind": "val",
+     "name": "negativeZero",
+     "spec": "val negativeZero : HsAst.lit_ -> HsAst.lit_ option",
+     "doc": "`negativeZero l` is the literal `l` without its sign where `l` is a\nnegative literal of the value zero (NegativeLiterals,\nLexicalNegation).\n\nSuch a literal is the negation of the one without its sign, as GHC\nhas it (`GHC/Rename/Pat.hs`, Note \\[Negative zero\\]): so `-0.0` is a\nnegative zero at Double, and `-0` at Double too.\n\n",
+     "page": "sig/HS_DS_ENV.md#val-negativezero"
+    },
+    {
+     "kind": "val",
      "name": "stringLit",
      "spec": "val stringLit : int list -> HsDsCore.texp",
      "doc": "`stringLit chars` is a string literal of the code points `chars`.\n\nIts bytes in UTF-8 are unpacked lazily by the runtime's\n`primUnpackString` (D24's A).\n\n",
@@ -2689,7 +2696,7 @@
     {
      "kind": "datatype",
      "name": "feature",
-     "spec": "datatype feature =\n    BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | KindSignatures\n  | LambdaCase\n  | MultiParamTypeClasses\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances",
+     "spec": "datatype feature =\n    BinaryLiterals\n  | BlockArguments\n  | ConstrainedClassMethods\n  | Cpp\n  | CycleDefaultScc\n  | DatatypeContexts\n  | DeriveAnyClass\n  | DefaultSignatures\n  | DeriveFunctor\n  | DerivingStrategies\n  | DerivingVia\n  | DoAndIfThenElse\n  | EmptyDataDecls\n  | EmptyDataDeriving\n  | FlexibleContexts\n  | FlexibleInstances\n  | ForeignFunctionInterface\n  | FunctionalDependencies\n  | GADTSyntax\n  | GeneralizedNewtypeDeriving\n  | HexFloatLiterals\n  | HierarchicalModules\n  | ImportQualifiedPost\n  | KindSignatures\n  | LambdaCase\n  | LexicalNegation\n  | MultiParamTypeClasses\n  | MultilineStrings\n  | NamedFieldPuns\n  | NPlusKPatterns\n  | NegativeLiterals\n  | NondecreasingIndentation\n  | NumDecimals\n  | NumericUnderscores\n  | OverlappingInstances\n  | OverloadedStrings\n  | ParallelListComp\n  | PatternGuards\n  | PostfixOperators\n  | RelaxedPolyRec\n  | ShebangLine\n  | StandaloneDeriving\n  | StarIsType\n  | TraditionalRecordSyntax\n  | TupleSections\n  | TypeSynonymInstances\n  | UndecidableInstances\n  | UnicodeSyntax",
      "doc": "A rule a stage of rhc tests, which a module's language has or not.\n\nHaskell 2010's are on in its edition, Haskell 98's n+k patterns in\nHaskell 98's, and the Reports' rules that GHC names (DatatypeContexts,\nTraditionalRecordSyntax, and StarIsType, the kind of types as `*`) in\nboth, so that only their `No` forms change a module; the setting of a\ncycle, its one `default`, is rhc's own option, set from the command\nline alone (the roadmap's D8), and a cycle's modules agree on it. The\nextensions (the roadmap's M19, M21, M22 and M23) are off unless a\nmodule asks for them; turning on MultiParamTypeClasses turns on\nConstrainedClassMethods, FunctionalDependencies MultiParamTypeClasses\nand so ConstrainedClassMethods, and FlexibleInstances\nTypeSynonymInstances, as GHC's implications do.\n\n",
      "page": "sig/HS_LANGUAGE.md#type-feature"
     },
@@ -2885,7 +2892,7 @@
    ]
   },
   "HS_LAYOUT": {
-   "doc": "The layout algorithm of Haskell 98, the function `L` of the Report's\nsection 9.3, run on demand: the parser pulls one token at a time, so\nthat when it takes an implicit close, the side condition\n`parse-error(t)` of the equation for `t`, the stack of layout contexts\nis that of the point it has reached and nothing past that token has\nbeen laid out (the haskell98 roadmap's D27).\n\nThe equations and where they are kept:\n\n- `<n>` with `m = n`, `n < m`, and otherwise: a token first on its line;\n- `{n}` with `n > m`, `n > 0`, and otherwise: a token after `let`,\n  `where`, `do` or `of` that is not `{`, and the first of a module that\n  is neither `{` nor `module`; an empty block makes the next token's\n  `{n}` an `<n>`. Under LambdaCase, the `case` of `\\case` and the\n  `cases` of `\\cases` open a block too, as GHC's layout opens one;\n- `}` with an explicit context on top, `{`, and the end of the input:\n  `advance`;\n- `t` with an implicit context on top and `parse-error(t)`:\n  `closeImplicit`, which the parser calls.\n\nIt makes two readings of the roadmap's evidence (`results/E9/readings.md`):\nR2, an explicit `}` may close an implicit block, as section 2.7 reads,\nwhere 9.3's Note 3 alone would refuse it; and R3, a block opens only\nat a column strictly greater than the enclosing one, so that a `do`\nat the column of its context is empty.\n\nThere is one stream at a time: `start` begins it, and the parser reads\nand moves it.\n\n",
+   "doc": "The layout algorithm of Haskell 98, the function `L` of the Report's\nsection 9.3, run on demand: the parser pulls one token at a time, so\nthat when it takes an implicit close, the side condition\n`parse-error(t)` of the equation for `t`, the stack of layout contexts\nis that of the point it has reached and nothing past that token has\nbeen laid out (the haskell98 roadmap's D27).\n\nThe equations and where they are kept:\n\n- `<n>` with `m = n`, `n < m`, and otherwise: a token first on its line;\n- `{n}` with `n > m`, `n > 0`, and otherwise: a token after `let`,\n  `where`, `do` or `of` that is not `{`, and the first of a module that\n  is neither `{` nor `module`; an empty block makes the next token's\n  `{n}` an `<n>`. Under LambdaCase, the `case` of `\\case` and the\n  `cases` of `\\cases` open a block too, as GHC's layout opens one;\n- `}` with an explicit context on top, `{`, and the end of the input:\n  `advance`;\n- `t` with an implicit context on top and `parse-error(t)`:\n  `closeImplicit`, which the parser calls.\n\nIt makes two readings of the roadmap's evidence (`results/E9/readings.md`):\nR2, an explicit `}` may close an implicit block, as section 2.7 reads,\nwhere 9.3's Note 3 alone would refuse it; and R3, a block opens only\nat a column strictly greater than the enclosing one, so that a `do`\nat the column of its context is empty; but under\nNondecreasingIndentation a `do` block opens at the column of the\nblock around it too (`n >= m`), as GHC's layout does for `do`\n(new\\_layout\\_context, in GHC's GHC/Parser/Lexer.x), and no other\nblock.\n\nThere is one stream at a time: `start` begins it, and the parser reads\nand moves it.\n\n",
    "page": "sig/HS_LAYOUT.md",
    "members": [
     {
@@ -2989,7 +2996,7 @@
      "kind": "type",
      "name": "options",
      "spec": "type options = {language : HsLanguage.t}",
-     "doc": "How to read: the language of the module read (HsLanguage).\n\nThe lexer tests its HierarchicalModules: a dotted module name, such as\nData.List, read as one qualifier, which Haskell 98's `modid` is not\n(the haskell98 roadmap's D35, Haskell 2010's 5.1).\n\n",
+     "doc": "How to read: the language of the module read (HsLanguage).\n\nThe lexer tests its HierarchicalModules: a dotted module name, such as\nData.List, read as one qualifier, which Haskell 98's `modid` is not\n(the haskell98 roadmap's D35, Haskell 2010's 5.1); and GHC's lexical\nextensions (the haskell2010 roadmap's M19), as GHC 9.14.1's\nGHC/Parser/Lexer.x has them: BinaryLiterals' `0b`, HexFloatLiterals' `0x1.8p4`,\nNumericUnderscores' `1_000`; NegativeLiterals' and LexicalNegation's\nnegative literal, a `-` and a digit after no closing token, its value\nand its text with the sign; LexicalNegation's `PREFIXMINUS`, the\nother `-` a `VARSYM`; MultilineStrings' `\"\"\"`; and UnicodeSyntax's\nsymbols for `::`, `=>`, `->` and `<-`, refusing those for `forall`\nand the linear arrow, which rhc does not support. Each changes how\nsome valid program of the Report is read, so a module without it\nis read as the Report reads it.\n\n",
      "page": "sig/HS_LEXER.md#type-options"
     },
     {
@@ -3850,7 +3857,7 @@
     {
      "kind": "datatype",
      "name": "token",
-     "spec": "datatype token =\n    VARID of string\n  | CONID of string\n  | QVARID of string * string\n  | QCONID of string * string\n  | VARSYM of string\n  | CONSYM of string\n  | QVARSYM of string * string\n  | QCONSYM of string * string\n  | INTEGER of IntInf.int * string\n  | FLOAT of string\n  | CHAR of int * string\n  | STRING of int list * string\n  | LPAREN | RPAREN | COMMA | SEMI | LBRACKET | RBRACKET | BACKQUOTE | LBRACE\n  | RBRACE\n  | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE\n  | DARROW\n  | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX\n  | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE\n  | UNDERSCORE\n  | FOREIGN\n  | VLBRACE\n  | VSEMI\n  | VRBRACE\n  | EOF",
+     "spec": "datatype token =\n    VARID of string\n  | CONID of string\n  | QVARID of string * string\n  | QCONID of string * string\n  | VARSYM of string\n  | CONSYM of string\n  | QVARSYM of string * string\n  | QCONSYM of string * string\n  | INTEGER of IntInf.int * string\n  | FLOAT of string\n  | CHAR of int * string\n  | STRING of int list * string\n  | LPAREN | RPAREN | COMMA | SEMI | LBRACKET | RBRACKET | BACKQUOTE | LBRACE\n  | RBRACE\n  | DOTDOT | COLON | DCOLON | EQUALS | BACKSLASH | BAR | LARROW | RARROW | AT | TILDE\n  | DARROW\n  | CASE | CLASS | DATA | DEFAULT | DERIVING | DO | ELSE | IF | IMPORT | IN | INFIX\n  | INFIXL | INFIXR | INSTANCE | LET | MODULE | NEWTYPE | OF | THEN | TYPE | WHERE\n  | UNDERSCORE\n  | FOREIGN\n  | PREFIXMINUS\n  | VLBRACE\n  | VSEMI\n  | VRBRACE\n  | EOF",
      "doc": "A lexeme. A qualified name is its qualifier and its name; a literal\nkeeps its value and its text as written.\n\n",
      "page": "sig/HS_TOKEN.md#type-token"
     },
@@ -3909,6 +3916,13 @@
      "spec": "val plain : token -> token",
      "doc": "`plain t` is the written token that layout's `t` stands for, and `t`\nwhen it is not layout's.\n\n",
      "page": "sig/HS_TOKEN.md#val-plain"
+    },
+    {
+     "kind": "val",
+     "name": "floating",
+     "spec": "val floating : string -> {negative : bool, mantissa : IntInf.int, exponent : IntInf.int, binary : bool}",
+     "doc": "`floating s` is the value of the text `s` of a `FLOAT`: its sign,\nand `m` and `e` where it is `m * 10 ^ e`, or `m * 2 ^ e`.\n\nThe second is a hexadecimal literal's (HexFloatLiterals, `binary`);\nunderscores (NumericUnderscores) are passed over.\n\n`e` is the exponent written less the digits after the point, each\nof 4 bits in a hexadecimal literal, as GHC reads it\n(`GHC/Utils/Misc.hs`, readSignificandExponentPair).\n\n",
+     "page": "sig/HS_TOKEN.md#val-floating"
     }
    ]
   },

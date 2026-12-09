@@ -134,6 +134,7 @@ sig
     | ETupleSec of exp option list   (* `(e1, , e3)`, a missing component `NONE` (TupleSections) *)
     | EParComp of exp * stmt list list (* `[e | quals1 | quals2 ...]` (ParallelListComp) *)
     | EPostfixSec of exp * qop       (* `(e op)` that means `op e` (PostfixOperators) *)
+    | EPrefixNeg of exp              (* `-e` of an `aexp`, tighter than any operator (LexicalNegation) *)
     | EPun                           (* a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) *)
   (* An item of a sequence: an operand, an operator, or `-` as negation. *)
   and expitem = EA of exp | EO of qop | ENeg

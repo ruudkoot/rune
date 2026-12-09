@@ -28,6 +28,7 @@
 - `FlexibleInstances` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-flexibleinstances)
 - `flexId` (val): [HS_CLASSES](../sig/HS_CLASSES.md#val-flexid)
 - `FLOAT` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-float)
+- `floating` (val): [HS_TOKEN](../sig/HS_TOKEN.md#val-floating)
 - `fn_` (val): [HS_TYPES](../sig/HS_TYPES.md#val-fn_)
 - `foldl` (val): [HS_STRING_MAP](../sig/HS_STRING_MAP.md#val-foldl)
 - `foldPrefix` (val): [HS_STRING_MAP](../sig/HS_STRING_MAP.md#val-foldprefix)

@@ -47,7 +47,8 @@ sig
      and so ConstrainedClassMethods, and FlexibleInstances
      TypeSynonymInstances, as GHC's implications do. *)
   datatype feature =
-      BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
+      BinaryLiterals             (* `0b101`, a binary integer literal, which the Report reads as `0` then `b101` *)
+    | BlockArguments             (* `do`, a lambda, `let`, `if` and `case` as an argument without parentheses *)
     | ConstrainedClassMethods    (* a method's context constrains its class's variables (M22) *)
     | Cpp                        (* the C preprocessor's directives, read before the module is lexed (M20; HsCpp) *)
     | CycleDefaultScc            (* one `default` and Rule 2 for a cycle of modules: --cycle-default=scc (98's D30) *)
@@ -66,13 +67,20 @@ sig
     | FunctionalDependencies     (* a class's functional dependencies, `| a -> b` (M23) *)
     | GADTSyntax                 (* `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's *)
     | GeneralizedNewtypeDeriving (* a newtype's instance that is its field's type's, the dictionary cast whole *)
+    | HexFloatLiterals           (* `0x1.8p4`, a hexadecimal floating literal, its exponent of 2 *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
     | ImportQualifiedPost        (* `import M qualified`, the import `import qualified M` is *)
     | KindSignatures             (* `(a :: k)` binding a declaration's type variable at the kind `k` *)
     | LambdaCase                 (* `\case` alternatives and `\cases`, a lambda that matches *)
+    | LexicalNegation            (* `-x` after no closing token a negation tighter than any operator; `- x` subtracts *)
     | MultiParamTypeClasses      (* a class of several parameters (M22) *)
+    | MultilineStrings           (* `"""` to `"""`, a string over lines, its common indentation removed *)
     | NamedFieldPuns             (* `C {f}` for `C {f = f}`, in a pattern, a construction and an update *)
     | NPlusKPatterns             (* n+k patterns (98's 3.17.2), which 2010 removes *)
+    | NegativeLiterals           (* `-1` one literal where no closing token is before it, `fromInteger (-1)` *)
+    | NondecreasingIndentation   (* a `do` block may open at its enclosing block's column (9.3's n > m, there n >= m) *)
+    | NumDecimals                (* a floating literal of an integral value, `1e3`, an integer literal of `Num` *)
+    | NumericUnderscores         (* `1_000`, underscores between a numeric literal's digits *)
     | OverlappingInstances       (* every instance of the module overlappable and overlapping (M22) *)
     | OverloadedStrings          (* a string literal `fromString "..."`, of IsString's types (M22c) *)
     | ParallelListComp           (* `[e | qs1 | qs2]`, the branches' bindings zipped *)
@@ -86,6 +94,7 @@ sig
     | TupleSections              (* `(, e)` and `(e1, , e3)`, a tuple with components missing as a function *)
     | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)
     | UndecidableInstances       (* an instance's context past the Paterson conditions, a depth of 200 (M22) *)
+    | UnicodeSyntax              (* `∷`, `⇒`, `→`, `←` as `::`, `=>`, `->`, `<-`, and `★` as `*` in a kind *)
 
   (* A step of a setting.
 

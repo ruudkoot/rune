@@ -120,6 +120,7 @@ sig
     | <a href="#con-etuplesec">ETupleSec</a> of exp option list
     | <a href="#con-eparcomp">EParComp</a> of exp * stmt list list
     | <a href="#con-epostfixsec">EPostfixSec</a> of exp * qop
+    | <a href="#con-eprefixneg">EPrefixNeg</a> of exp
     | <a href="#con-epun">EPun</a>
   and <a href="#type-expitem">expitem</a> = <a href="#con-ea">EA</a> of exp | <a href="#con-eo">EO</a> of qop | <a href="#con-eneg">ENeg</a>
   and <a href="#type-stmt">stmt</a> = <a href="#con-s">S</a> of ann * stmt_
@@ -489,6 +490,7 @@ datatype exp_ =
   | ETupleSec of exp option list
   | EParComp of exp * stmt list list
   | EPostfixSec of exp * qop
+  | EPrefixNeg of exp
   | EPun
 ```
 
@@ -521,6 +523,7 @@ The forms of an expression.
 | <a name="con-etuplesec"></a>`ETupleSec` | `exp option list` | `(e1, , e3)`, a missing component `NONE` (TupleSections) |
 | <a name="con-eparcomp"></a>`EParComp` | `exp * stmt list list` | `[e \| quals1 \| quals2 ...]` (ParallelListComp) |
 | <a name="con-epostfixsec"></a>`EPostfixSec` | `exp * qop` | `(e op)` that means `op e` (PostfixOperators) |
+| <a name="con-eprefixneg"></a>`EPrefixNeg` | `exp` | `-e` of an `aexp`, tighter than any operator (LexicalNegation) |
 | <a name="con-epun"></a>`EPun` |  | a punned field's value, `f` of `C {f}`: the variable `f` (NamedFieldPuns) |
 
 ### <a name="type-expitem"></a>`expitem`

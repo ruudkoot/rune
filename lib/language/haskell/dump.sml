@@ -102,6 +102,7 @@ struct
     | A.EParComp (e, bs) =>
         line (a, "EParComp", fn () => (exp e; List.app (fn qs => line (A.noAnn, "branch", fn () => List.app stmt qs)) bs))
     | A.EPostfixSec (e, q) => line (a, "EPostfixSec", fn () => (exp e; qop q))
+    | A.EPrefixNeg e => line (a, "EPrefixNeg", fn () => exp e)
     | A.EPun => leafLine (a, "EPun")
 
   and fields fs = List.app (fn (f, e) => line (A.noAnn, "field " ^ nameText f, fn () => exp e)) fs

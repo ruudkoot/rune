@@ -23,6 +23,9 @@ struct
   val stop = ref 0
   (* whether `\case` and `\cases` open a block (LambdaCase) *)
   val lambdaCase = ref false
+  (* whether a `do` block may open at the column of the block around it
+     (NondecreasingIndentation) *)
+  val nondecreasing = ref false
 
   fun item k = Vector.sub (!toks, k)
 
@@ -93,7 +96,9 @@ struct
         fun emptyBlock () = (pendClose := true; setVirtual T.VLBRACE)
       in
         case !ctx of
-          m :: _ => if n > m then openBlock () else emptyBlock ()
+          m :: _ =>
+            if n > m orelse (!nondecreasing andalso n = m andalso #token (item (!idx - 1)) = T.DO) then openBlock ()
+            else emptyBlock ()
         | [] => if n > 0 then openBlock () else emptyBlock ()
       end
     else if !pendClose then
@@ -146,6 +151,7 @@ struct
 
   fun start (f, v, language) =
     (file := f; toks := v; lambdaCase := HsLanguage.has (language, HsLanguage.LambdaCase);
+     nondecreasing := HsLanguage.has (language, HsLanguage.NondecreasingIndentation);
      idx := 0; ctx := []; current := T.EOF; curIdx := 0;
      pendOpen := false; pendBol := false; pendClose := false; stop := 0;
      case #token (item 0) of

@@ -1470,6 +1470,13 @@ parameters bound at their kinds, KindSignatures), its refusals and the clause wi
 contexts, an instance that takes one and DeriveAnyClass's, and their refusals. EmptyDataDeriving's
 (`derive.empty.*`) derive for a data type of no constructor, which EmptyDataDecls reads (the roadmap's M7), and
 refuse it without the name.
+The lexer's and layout's names (M19d: `binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
+`negativeliterals.*`, `lexicalnegation.*`, `multilinestrings.*`, `unicodesyntax.*`, `numdecimals.*` and
+`nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the
+name's on (`*.off`, `*.on`), and GHC's own tests of the name where it has them (`*.ghc`: BinaryLiterals1,
+HexFloatLiterals, NumericUnderscores0, LexNegLit; `multilinestrings` GHC 9.14.1's MultilineStrings, judged from its
+source, as 9.4.7 has no MultilineStrings); a negative literal of zero (`negativeliterals.zero`), NumDecimals' typing
+and its bounds, and the lexer's refusals: `∀` and `⊸`, an unterminated multiline string and a tab inside one.
 
 ## rhc's Core
 

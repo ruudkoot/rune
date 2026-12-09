@@ -83,6 +83,7 @@ struct
     | ETupleSec of exp option list
     | EParComp of exp * stmt list list
     | EPostfixSec of exp * qop
+    | EPrefixNeg of exp
     | EPun
   and expitem = EA of exp | EO of qop | ENeg
   and stmt = S of ann * stmt_

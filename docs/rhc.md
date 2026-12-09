@@ -601,6 +601,39 @@ that nothing uses has that kind, not `*`. A kind variable (PolyKinds) and
 `Type` (Data.Kind's, which neither library has) are refused where written,
 and so, as yet, is a kind signature on a type, `(t :: k)`.
 
+The lexer's and layout's names of M19, each off in both editions until
+`-X` or a header names it, change how the lexer reads a literal, a `-` or a
+symbol, and where a layout block opens. Off, rhc reads each as the Report
+does, so `0b1` is `0` applied to `b1` and `1_000` is `1` applied to `_000`
+(the roadmap's D39, though GHC refuses underscores in every mode):
+
+- BinaryLiterals: `0b` or `0B` and binary digits, an integer.
+- HexFloatLiterals: a hexadecimal literal with a fraction, an exponent of
+  two `p`, or both, a float of its exact value: `0x1.8p1` is 3.0.
+- NumericUnderscores: underscores between a literal's digits, and after
+  its `0x`, `0o` or `0b`, which mean nothing.
+- NegativeLiterals: a `-` before a digit, with no closing token before it
+  (an identifier, a literal, `)`, `]` or `}`), is the literal's, so `f -1`
+  applies `f` to -1. Such a literal of zero is `negate` of the literal
+  without it, as GHC's is, so `-0.0` is -0.0.
+- LexicalNegation: as NegativeLiterals, and a `-` with no closing token
+  before it and an operand after it negates the operand, tighter than
+  application, so `f -x` is `f (negate x)`; any other `-` is the operator,
+  so `(- x)` is a section, and `- x` with nothing on its left is refused.
+- MultilineStrings, GHC 9.14.1's: `"""` opens a string that runs over lines
+  to the next `"""`; the indentation its lines after the first share is
+  removed, its blank lines emptied and its first and last line ends
+  dropped, before its escapes are read. A tab is allowed only in a line's
+  indentation, as a step to a multiple of eight.
+- UnicodeSyntax: `∷`, `⇒`, `→` and `←`, each a symbol alone, are `::`,
+  `=>`, `->` and `<-`, and `★` in a kind is `*`. `∀` and `⊸` are refused,
+  as rhc reads neither `forall` nor the linear arrow.
+- NumDecimals: a float of integral value whose exponent, less its
+  fraction's digits, lies between -100 and 100 is an integer literal, so
+  `1e3 :: Int` is 1000.
+- NondecreasingIndentation: a `do` block opens at the column of the block
+  around it as well as at a greater one (10.3's `n > m`).
+
 Three of the Report's rules that GHC names are features in both editions'
 own sets, so that only their `No` forms change a module:
 NoTraditionalRecordSyntax refuses a record's declaration, construction,

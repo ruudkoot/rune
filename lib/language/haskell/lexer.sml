@@ -21,12 +21,73 @@ struct
 
   fun hexCode c = "U+" ^ StringCvt.padLeft #"0" 4 (Int.fmt StringCvt.HEX c)
 
+  (* A character of a multiline string as read (MultilineStrings): a code
+     point as written, a newline for each line end, or an escape read
+     (`NONE` for `\&` and a gap) with the characters it is written in. *)
+  datatype piece = Raw of int | Esc of int option * int
+
+  (* The code points of a multiline string from its pieces, by GHC's steps
+     after its gaps (`GHC/Parser/String.hs`, lexMultilineString): in each
+     line the tabs to spaces to the next multiple of 8; from each line
+     after the first, the white space common to those of them not blank;
+     a blank line after the first emptied; a newline first and one last
+     dropped; then the escapes, which are no white space to the steps
+     before. *)
+  fun multiline (ps : piece list) : int list =
+    let
+      fun isSpace (Raw c) = c = 32 orelse (c >= 9 andalso c <= 13)
+        | isSpace (Esc _) = false
+      fun split ([], line, acc) = List.rev (List.rev line :: acc)
+        | split (Raw 10 :: r, line, acc) = split (r, [], List.rev line :: acc)
+        | split (p :: r, line, acc) = split (r, p :: line, acc)
+      fun tabs (_, [], acc) = List.rev acc
+        | tabs (col, Raw 9 :: r, acc) =
+            let val fill = 8 - col mod 8
+            in tabs (col + fill, r, List.tabulate (fill, fn _ => Raw 32) @ acc) end
+        | tabs (col, (p as Esc (_, w)) :: r, acc) = tabs (col + w, r, p :: acc)
+        | tabs (col, p :: r, acc) = tabs (col + 1, r, p :: acc)
+      val lines = List.map (fn l => tabs (0, l, [])) (split (ps, [], []))
+      fun leading (n, p :: r) = if isSpace p then leading (n + 1, r) else n
+        | leading (n, []) = n
+      fun blank l = List.all isSpace l
+      fun common (l, m) =
+        if blank l then m
+        else case m of NONE => SOME (leading (0, l)) | SOME k => SOME (Int.min (k, leading (0, l)))
+      fun drop (0, l) = l
+        | drop (_, []) = []
+        | drop (k, _ :: r) = drop (k - 1, r)
+      val trimmed =
+        case lines of
+          first :: rest =>
+            let val k = getOpt (List.foldl common NONE rest, 0)
+            in first :: List.map (fn l => let val l' = drop (k, l) in if blank l' then [] else l' end) rest end
+        | [] => []
+      val noFirst = case trimmed of [] :: (r as _ :: _) => r | ls => ls
+      val noLast = case List.rev noFirst of [] :: (r as _ :: _) => List.rev r | _ => noFirst
+      fun resolve (Raw c, acc) = c :: acc
+        | resolve (Esc (SOME v, _), acc) = v :: acc
+        | resolve (Esc (NONE, _), acc) = acc
+      fun join ([], acc) = List.rev acc
+        | join ([l], acc) = List.rev (List.foldl resolve acc l)
+        | join (l :: r, acc) = join (r, 10 :: List.foldl resolve acc l)
+    in
+      join (noLast, [])
+    end
+
   fun tokens ({language} : options, file, src) : T.item vector =
     let
       val hierarchical = HsLanguage.has (language, HsLanguage.HierarchicalModules)
       (* `foreign` is reserved where the language has the FFI (Haskell
          2010's 2.4 and 8.3), a variable in Haskell 98 (R62) *)
       val foreign = HsLanguage.has (language, HsLanguage.ForeignFunctionInterface)
+      (* GHC's lexical extensions (the haskell2010 roadmap's M19) *)
+      val binary = HsLanguage.has (language, HsLanguage.BinaryLiterals)
+      val hexFloat = HsLanguage.has (language, HsLanguage.HexFloatLiterals)
+      val underscores = HsLanguage.has (language, HsLanguage.NumericUnderscores)
+      val lexicalNeg = HsLanguage.has (language, HsLanguage.LexicalNegation)
+      val negLiterals = lexicalNeg orelse HsLanguage.has (language, HsLanguage.NegativeLiterals)
+      val multilines = HsLanguage.has (language, HsLanguage.MultilineStrings)
+      val unicodeSyntax = HsLanguage.has (language, HsLanguage.UnicodeSyntax)
       val n = size src
       val i = ref 0
       val line = ref 1
@@ -160,52 +221,97 @@ struct
           fun loop () = if pred (byte (!i)) then (i := !i + 1; col := !col + 1; loop ()) else ()
         in loop (); String.substring (src, a, !i - a) end
 
+      fun adv k = (i := !i + k; col := !col + k)
+
       fun isDec c = c >= 48 andalso c <= 57
       fun isOct c = c >= 48 andalso c <= 55
+      fun isBin c = c = 48 orelse c = 49
       fun isHex c = isDec c orelse (c >= 65 andalso c <= 70) orelse (c >= 97 andalso c <= 102)
       fun hexVal c = if c <= 57 then c - 48 else if c <= 70 then c - 55 else c - 87
 
+      (* the digits' value, past NumericUnderscores' underscores *)
       fun value (base, s) =
         CharVector.foldl
-          (fn (c, acc) => IntInf.+ (IntInf.* (acc, IntInf.fromInt base), IntInf.fromInt (hexVal (Char.ord c))))
+          (fn (c, acc) =>
+             if c = #"_" then acc
+             else IntInf.+ (IntInf.* (acc, IntInf.fromInt base), IntInf.fromInt (hexVal (Char.ord c))))
           (IntInf.fromInt 0) s
 
-      fun number () =
+      (* past the underscores at k, where NumericUnderscores allows them:
+         GHC's spacer (`Lexer.x`'s @numspc) *)
+      fun spacer k = if underscores andalso byte k = 95 then spacer (k + 1) else k
+
+      (* A run of digits of `pred` from the current byte, which is one;
+         with NumericUnderscores, underscores between two of them. *)
+      fun digitsU pred =
         let
-          val (a, sl, sc, b) = (!i, !line, !col, !bol)
-          val c = byte a
-          val c1 = byte (a + 1)
-          val c2 = byte (a + 2)
-          fun radix (base, pred) =
-            (i := !i + 2; col := !col + 2;
-             let val v = value (base, digitsWhile pred)
-             in emit (T.INTEGER (v, String.substring (src, a, !i - a)), a, sl, sc, b) end)
+          val a = !i
+          fun loop () =
+            if pred (byte (!i)) then (adv 1; loop ())
+            else
+              let val k = spacer (!i)
+              in if k > !i andalso pred (byte k) then (adv (k - !i); loop ()) else () end
         in
-          if c = 48 andalso (c1 = 120 orelse c1 = 88) andalso isHex c2 then radix (16, isHex)
-          else if c = 48 andalso (c1 = 111 orelse c1 = 79) andalso isOct c2 then radix (8, isOct)
+          loop (); String.substring (src, a, !i - a)
+        end
+
+      (* an exponent at k, past a spacer: `e`, or HexFloatLiterals' `p`
+         where `hex`, a sign and a digit *)
+      fun exponentAt (k0, hex) =
+        let
+          val k = spacer k0
+          val e = byte k
+        in
+          (if hex then e = 112 orelse e = 80 else e = 101 orelse e = 69) andalso
+          (let val s = byte (k + 1)
+           in isDec s orelse ((s = 43 orelse s = 45) andalso isDec (byte (k + 2))) end)
+        end
+
+      fun takeExponent hex =
+        exponentAt (!i, hex) andalso
+        (adv (spacer (!i) - !i + 1);
+         if isDec (byte (!i)) then () else adv 1;
+         ignore (digitsU isDec);
+         true)
+
+      (* A numeric literal from its first digit, the current byte: `a` is
+         where it begins, at its `-` where it is a negative literal
+         (NegativeLiterals, LexicalNegation), its value then negative and
+         its text with the sign. *)
+      fun number (a, sl, sc, b) =
+        let
+          val negative = a < !i
+          val d = !i
+          val c1 = byte (d + 1)
+          fun text () = String.substring (src, a, !i - a)
+          fun integer v = emit (T.INTEGER (if negative then IntInf.~ v else v, text ()), a, sl, sc, b)
+          fun float () = emit (T.FLOAT (text ()), a, sl, sc, b)
+          (* the first digit of `pred` after the `0x`, `0o` or `0b`, past a
+             spacer *)
+          fun radix pred = let val k = spacer (d + 2) in if pred (byte k) then k else ~1 end
+          val zero = byte d = 48
+          val hexAt = if zero andalso (c1 = 120 orelse c1 = 88) then radix isHex else ~1
+          val octAt = if zero andalso (c1 = 111 orelse c1 = 79) then radix isOct else ~1
+          val binAt = if binary andalso zero andalso (c1 = 98 orelse c1 = 66) then radix isBin else ~1
+        in
+          if hexAt >= 0 then
+            (adv (hexAt - d);
+             let val ds = digitsU isHex
+             in
+               if hexFloat andalso byte (!i) = 46 andalso isHex (byte (!i + 1)) then
+                 (adv 1; ignore (digitsU isHex); ignore (takeExponent true); float ())
+               else if hexFloat andalso takeExponent true then float ()
+               else integer (value (16, ds))
+             end)
+          else if octAt >= 0 then (adv (octAt - d); integer (value (8, digitsU isOct)))
+          else if binAt >= 0 then (adv (binAt - d); integer (value (2, digitsU isBin)))
           else
-            let
-              val d = digitsWhile isDec
-              fun exponentAt k =
-                let val e = byte k in
-                  (e = 101 orelse e = 69) andalso
-                  (let val s = byte (k + 1)
-                   in isDec s orelse ((s = 43 orelse s = 45) andalso isDec (byte (k + 2))) end)
-                end
-              fun takeExponent () =
-                if exponentAt (!i) then
-                  (i := !i + 1; col := !col + 1;
-                   if not (isDec (byte (!i))) then (i := !i + 1; col := !col + 1) else ();
-                   ignore (digitsWhile isDec);
-                   true)
-                else false
-              fun text () = String.substring (src, a, !i - a)
+            let val ds = digitsU isDec
             in
               if byte (!i) = 46 andalso isDec (byte (!i + 1)) then
-                (i := !i + 1; col := !col + 1; ignore (digitsWhile isDec); ignore (takeExponent ());
-                 emit (T.FLOAT (text ()), a, sl, sc, b))
-              else if takeExponent () then emit (T.FLOAT (text ()), a, sl, sc, b)
-              else emit (T.INTEGER (value (10, d), d), a, sl, sc, b)
+                (adv 1; ignore (digitsU isDec); ignore (takeExponent false); float ())
+              else if takeExponent false then float ()
+              else integer (value (10, ds))
             end
         end
 
@@ -259,6 +365,14 @@ struct
                 end
         end
 
+      (* the white space of a string gap of the literal at `a`, to its `\` *)
+      fun gap a =
+        let val e = byte (!i) in
+          if e >= 0 andalso isWhite e then (step (); gap a)
+          else if e = 92 then step ()
+          else failAt (a, Int.min (n, !i + 1), "a string gap that does not end in `\\`")
+        end
+
       fun stringLit () =
         let
           val (a, sl, sc, b) = (!i, !line, !col, !bol)
@@ -271,15 +385,7 @@ struct
               else if c = 92 then
                 (step ();
                  let val d = byte (!i) in
-                   if d >= 0 andalso isWhite d then
-                     let
-                       fun gap () =
-                         let val e = byte (!i) in
-                           if e >= 0 andalso isWhite e then (step (); gap ())
-                           else if e = 92 then step ()
-                           else failAt (a, Int.min (n, !i + 1), "a string gap that does not end in `\\`")
-                         end
-                     in gap (); loop () end
+                   if d >= 0 andalso isWhite d then (gap a; loop ())
                    else
                      (case escape "a string literal" of
                         SOME v => acc := v :: !acc
@@ -294,6 +400,41 @@ struct
           step ();
           loop ();
           emit (T.STRING (List.rev (!acc), String.substring (src, a, !i - a)), a, sl, sc, b)
+        end
+
+      (* MultilineStrings' literal, from its `"""` to the next: GHC's
+         (`GHC/Parser/Lexer/String.x`): a quote or two inside, a tab only in
+         a line's indentation, and the text made by `multiline` *)
+      fun multilineString () =
+        let
+          val (a, sl, sc, b) = (!i, !line, !col, !bol)
+          val acc : piece list ref = ref []
+          fun push p = acc := p :: !acc
+          fun loop leading =
+            let val c = byte (!i) in
+              if c < 0 then failAt (a, a + 3, "unterminated multiline string literal: no `\"\"\"` closes it")
+              else if c = 34 then
+                if byte (!i + 1) = 34 andalso byte (!i + 2) = 34 then adv 3
+                else (push (Raw 34); adv 1; loop false)
+              else if c = 92 then
+                let val e = !i in
+                  step ();
+                  if byte (!i) >= 0 andalso isWhite (byte (!i)) then (gap a; push (Esc (NONE, 2)); loop leading)
+                  else let val v = escape "a multiline string literal" in push (Esc (v, !i - e)); loop false end
+                end
+              else if c = 10 orelse c = 13 orelse c = 12 then (push (Raw 10); step (); loop true)
+              else if c = 9 then
+                if leading then (push (Raw 9); step (); loop true)
+                else
+                  failAt (!i, !i + 1, "a tab in a multiline string literal after its line's indentation: write it as `\\t`")
+              else if c < 32 orelse c = 127 then
+                failAt (!i, !i + 1, "a control character in a multiline string literal: write it as an escape")
+              else (push (Raw (cpAt (!i))); step (); loop (leading andalso c = 32))
+            end
+        in
+          adv 3;
+          loop false;
+          emit (T.STRING (multiline (List.rev (!acc)), String.substring (src, a, !i - a)), a, sl, sc, b)
         end
 
       fun charLit () =
@@ -317,16 +458,73 @@ struct
           emit (T.CHAR (v, String.substring (src, a, !i - a)), a, sl, sc, b)
         end
 
+      (* Whether the character before k closes a token, as GHC has it for
+         a `-` (`Lexer.x`'s precededByClosingToken; its proposal 229): an
+         identifier's, a closing quote, bracket or parenthesis, or a `}`
+         that ends no comment. *)
+      fun closingBefore k =
+        k > 0 andalso
+        (let val c = byte (k - 1) in
+           if c < 128 then
+             c = 41 orelse c = 93 orelse c = 34 orelse Vector.sub (identAscii, c) orelse
+             (c = 125 andalso not (k >= 2 andalso byte (k - 2) = 45))
+           else
+             let fun back j = if j > 0 andalso byte j >= 128 andalso byte j < 192 then back (j - 1) else j
+             in C.isIdent (#1 (decode (back (k - 1)))) end
+         end)
+
+      (* Whether the character at k opens a token, as GHC has it
+         (followedByOpeningToken): an identifier's, an opening quote,
+         bracket or parenthesis, or a `{` that begins no comment. *)
+      fun openingAt k =
+        let val c = byte k in
+          if c < 0 then false
+          else if c < 128 then
+            c = 40 orelse c = 91 orelse c = 34 orelse Vector.sub (identAscii, c) orelse
+            (c = 123 andalso byte (k + 1) <> 45)
+          else C.isIdent (cpAt k)
+        end
+
+      (* UnicodeSyntax's reserved symbols, GHC's (`Lexer.x`'s
+         reservedSymsFM), each a lexeme alone; `★` is the parser's *)
+      fun unicodeSym (s, a, sl, sc, b) =
+        let
+          val (cp, w) = decode a
+          fun unsupported what = failAt (a, !i, "`" ^ s ^ "`, which UnicodeSyntax reads as " ^ what)
+        in
+          if w <> size s then emit (T.VARSYM s, a, sl, sc, b)
+          else
+            case cp of
+              0x2237 => emit (T.DCOLON, a, sl, sc, b)
+            | 0x21D2 => emit (T.DARROW, a, sl, sc, b)
+            | 0x2192 => emit (T.RARROW, a, sl, sc, b)
+            | 0x2190 => emit (T.LARROW, a, sl, sc, b)
+            | 0x2200 => unsupported "`forall`, ExplicitForAll's, which rhc does not support"
+            | 0x22B8 => unsupported "the linear arrow, LinearTypes', which rhc does not support"
+            | _ => emit (T.VARSYM s, a, sl, sc, b)
+        end
+
       fun symbol () =
         let
           val (a, sl, sc, b) = (!i, !line, !col, !bol)
-          val s = scanSym ()
         in
-          if allDashes s then lineComment a
+          (* a negative literal: `-` and a digit after no closing token *)
+          if negLiterals andalso byte a = 45 andalso isDec (byte (a + 1)) andalso not (closingBefore a) then
+            (adv 1; number (a, sl, sc, b))
           else
-            case T.reservedOp s of
-              SOME t => emit (t, a, sl, sc, b)
-            | NONE => emit (if String.sub (s, 0) = #":" then T.CONSYM s else T.VARSYM s, a, sl, sc, b)
+            let val s = scanSym ()
+            in
+              if allDashes s then lineComment a
+              else
+                case T.reservedOp s of
+                  SOME t => emit (t, a, sl, sc, b)
+                | NONE =>
+                    if lexicalNeg andalso s = "-" then
+                      emit (if not (closingBefore a) andalso openingAt (!i) then T.PREFIXMINUS else T.VARSYM s,
+                            a, sl, sc, b)
+                    else if unicodeSyntax andalso Char.ord (String.sub (s, 0)) >= 128 then unicodeSym (s, a, sl, sc, b)
+                    else emit (if String.sub (s, 0) = #":" then T.CONSYM s else T.VARSYM s, a, sl, sc, b)
+            end
         end
 
       fun large () =
@@ -420,7 +618,9 @@ struct
                | 59 => single T.SEMI | 91 => single T.LBRACKET | 93 => single T.RBRACKET
                | 96 => single T.BACKQUOTE | 125 => single T.RBRACE
                | 123 => if byte (!i + 1) = 45 then nestedComment () else single T.LBRACE
-               | 34 => stringLit ()
+               | 34 =>
+                   if multilines andalso byte (!i + 1) = 34 andalso byte (!i + 2) = 34 then multilineString ()
+                   else stringLit ()
                | 39 => charLit ()
                | 58 => symbol ()
                | _ =>
@@ -429,7 +629,7 @@ struct
                      C.Small => small ()
                    | C.Large => large ()
                    | C.Digit =>
-                       if c < 128 then number ()
+                       if c < 128 then number (!i, !line, !col, !bol)
                        else fail ("a digit above ASCII, " ^ hexCode cp ^ ", in a number: the Report's are ASCII (R6)")
                    | C.Symbol => symbol ()
                    | C.White => whitespace ()

@@ -285,6 +285,8 @@ struct
           (tk ("(", Open); sepBy (fn SOME e => exp e | NONE => (), fn () => tk (",", Close)) cs; tk (")", Close))
       | A.EParComp (e, bs) => (tk ("[", Open); exp e; List.app (fn qs => (kw "|"; commas stmt qs)) bs; tk ("]", Close))
       | A.EPostfixSec (e, q) => (tk ("(", Open); exp e; qop q; tk (")", Close))
+      (* no space after the `-`, which would make it an operator *)
+      | A.EPrefixNeg e => (tk ("-", Prefix); exp e)
       | A.EPun => ())
 
   and fields fs = (kw "{"; commas (fn (f, A.E (_, A.EPun)) => var f | (f, e) => (var f; kw "="; exp e)) fs; kw "}")

@@ -7,6 +7,7 @@
 - `Bad` (exn): [HS_IFACE](../sig/HS_IFACE.md#exn-bad)
 - `BAR` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-bar)
 - `Bare` (con): [CORE_TO_MID](../sig/CORE_TO_MID.md#con-bare), [HS_AST](../sig/HS_AST.md#con-bare), [HS_PARSER](../sig/HS_PARSER.md#con-bare)
+- `BinaryLiterals` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-binaryliterals)
 - `bind` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-bind)
 - `binder` (type): [CORE](../sig/CORE.md#type-binder), [HS_AST](../sig/HS_AST.md#type-binder)
 - `binderKind` (val): [HS_AST](../sig/HS_AST.md#val-binderkind)

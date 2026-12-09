@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HS_DS_ENV`](../sig/HS_DS_ENV.md) |
 | Status | required |
-| Members | 62 |
+| Members | 63 |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_env.sml](../../../../../lib/language/haskell/desugar_env.sml) |
 
@@ -61,6 +61,7 @@ What each means is on [`HS_DS_ENV`](../sig/HS_DS_ENV.md); the types are this str
 | val | [`matchType`](../sig/HS_DS_ENV.md#val-matchtype) | `Core.ty * string list * Core.ty -> Core.ty list option` |
 | val | [`method`](../sig/HS_DS_ENV.md#val-method) | `env -> string * Core.ty list * (Core.exp * Core.ty) list -> Core.exp * Core.ty` |
 | val | [`nameOf`](../sig/HS_DS_ENV.md#val-nameof) | `string -> string` |
+| val | [`negativeZero`](../sig/HS_DS_ENV.md#val-negativezero) | `HsAst.lit_ -> HsAst.lit_ option` |
 | val | [`overloadedOf`](../sig/HS_DS_ENV.md#val-overloadedof) | `string * {file : string, start : int, stop : int} -> HsTypes.ty * (string * HsEvidence.dict) list` |
 | val | [`overloadedString`](../sig/HS_DS_ENV.md#val-overloadedstring) | `string * {file : string, start : int, stop : int} -> (HsTypes.ty * (string * HsEvidence.dict) list) option` |
 | val | [`predTy`](../sig/HS_DS_ENV.md#val-predty) | `env -> {cls : string, tys : HsTypes.ty list} -> Core.ty` |
