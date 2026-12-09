@@ -62,6 +62,18 @@ D21, superseding the haskell98 roadmap's checked `Int`): `maxBound + 1` is
 unbounded. A string
 literal's list is made a cell at a time as it is read (D24).
 
+Defaulting (4.3.4) takes a variable whose classes are all standard and one
+of them numeric: a standard class is one of the program's library, the
+Prelude's or a module's of it, by the library's descriptor, with no list
+of names, and a numeric one is `Num` or has `Num` among its superclasses
+(the haskell2010 roadmap's D20). So a 98 program's are 98's library's,
+`Ix` and `Random` among them, and a 2010 program's are 2010's, where
+Data.Bits's `Bits`, whose superclass is `Num`, takes part:
+`print (shiftL 1 3 .|. 1)` defaults to `Integer` and prints 9, which GHC
+refuses as ambiguous (its `Bits` has no `Num` superclass;
+`tests/hs2010/readings.md`, N9). `(Num a, Storable a)` will default to
+`Double` once the library has Foreign.Storable (the roadmap's M16).
+
 ## The snapshot, `--whole` and units
 
 A program's compile would spend most of its front end on the library: the
