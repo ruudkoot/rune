@@ -55,6 +55,7 @@ struct
     | PSeq of patitem list
     | PJux of pat list
     | PPun
+    | PRecWild
     | PSig of pat * ty
   and patitem = PA of pat | PO of qop
 
@@ -86,6 +87,7 @@ struct
     | EParComp of exp * stmt list list
     | EPostfixSec of exp * qop
     | EPun
+    | ERecWild
     | ETyApp of exp * ty option
   and expitem = EA of exp | EO of qop | ENeg
   and stmt = S of ann * stmt_

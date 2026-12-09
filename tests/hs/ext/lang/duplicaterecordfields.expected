@@ -1,0 +1,6 @@
+hello Alice
+Rex of Alice
+(Person {name = "Alice", age = 31},Tag {name = "t"})
+Pet {name = "Max", owner = Person {name = "Alice", age = 30}}
+4
+"u"

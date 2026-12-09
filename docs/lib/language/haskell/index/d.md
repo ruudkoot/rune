@@ -54,6 +54,7 @@
 - `Digit` (con): [HS_CHAR](../sig/HS_CHAR.md#con-digit)
 - `DInst` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-dinst)
 - `DInstance` (con): [HS_AST](../sig/HS_AST.md#con-dinstance)
+- `DisambiguateRecordFields` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-disambiguaterecordfields)
 - `DNewtype` (con): [HS_AST](../sig/HS_AST.md#con-dnewtype)
 - `DO` (con): [HS_TOKEN](../sig/HS_TOKEN.md#con-do)
 - `DoAndIfThenElse` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-doandifthenelse)
@@ -64,6 +65,7 @@
 - `DSuper` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-dsuper)
 - `DType` (con): [HS_AST](../sig/HS_AST.md#con-dtype)
 - `dump` (val): [HS_LINT](../sig/HS_LINT.md#val-dump)
+- `DuplicateRecordFields` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-duplicaterecordfields)
 - `Dynamic` (con): [HS_FOREIGN](../sig/HS_FOREIGN.md#con-dynamic)
 
 ---
