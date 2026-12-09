@@ -34,9 +34,11 @@ the signature names and no others.
 | [`HsDesugar`](str/HsDesugar.md) | :> | [`HS_DESUGAR`](sig/HS_DESUGAR.md) |  |  | [lib/language/haskell/desugar.sml](../../../../lib/language/haskell/desugar.sml) |
 | [`HsDsCore`](str/HsDsCore.md) | :> | [`HS_DS_CORE`](sig/HS_DS_CORE.md) |  |  | [lib/language/haskell/desugar\_core.sml](../../../../lib/language/haskell/desugar_core.sml) |
 | [`HsDsEnv`](str/HsDsEnv.md) | :> | [`HS_DS_ENV`](sig/HS_DS_ENV.md) |  |  | [lib/language/haskell/desugar\_env.sml](../../../../lib/language/haskell/desugar_env.sml) |
+| [`HsDsForeign`](str/HsDsForeign.md) | :> | [`HS_DS_FOREIGN`](sig/HS_DS_FOREIGN.md) |  |  | [lib/language/haskell/desugar\_ffi.sml](../../../../lib/language/haskell/desugar_ffi.sml) |
 | [`HsDump`](str/HsDump.md) | :> | [`HS_DUMP`](sig/HS_DUMP.md) |  |  | [lib/language/haskell/dump.sml](../../../../lib/language/haskell/dump.sml) |
 | [`HsEvidence`](str/HsEvidence.md) | :> | [`HS_EVIDENCE`](sig/HS_EVIDENCE.md) |  |  | [lib/language/haskell/evidence.sml](../../../../lib/language/haskell/evidence.sml) |
 | [`HsFixity`](str/HsFixity.md) | :> | [`HS_FIXITY`](sig/HS_FIXITY.md) |  |  | [lib/language/haskell/fixity.sml](../../../../lib/language/haskell/fixity.sml) |
+| [`HsForeign`](str/HsForeign.md) | :> | [`HS_FOREIGN`](sig/HS_FOREIGN.md) |  |  | [lib/language/haskell/foreign.sml](../../../../lib/language/haskell/foreign.sml) |
 | [`HsHeader`](str/HsHeader.md) | :> | [`HS_HEADER`](sig/HS_HEADER.md) |  |  | [lib/language/haskell/header.sml](../../../../lib/language/haskell/header.sml) |
 | [`HsIface`](str/HsIface.md) | :> | [`HS_IFACE`](sig/HS_IFACE.md) |  |  | [lib/language/haskell/hsiface.sml](../../../../lib/language/haskell/hsiface.sml) |
 | [`HsInfer`](str/HsInfer.md) | :> | [`HS_INFER`](sig/HS_INFER.md) |  |  | [lib/language/haskell/infer.sml](../../../../lib/language/haskell/infer.sml) |

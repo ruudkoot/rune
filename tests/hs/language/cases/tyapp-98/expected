@@ -1,0 +1,2 @@
+Main.hs:6:15: error: `twice` has no specified type variable for a type argument to name: its module's interface says of none: it has no signature, or its module is of Haskell 98's own set, as the library of `--language=haskell98` is (TypeApplications)
+status 1

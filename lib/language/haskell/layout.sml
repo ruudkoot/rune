@@ -43,6 +43,9 @@ struct
 
   fun trivia () = if isVirtual (!current) then [] else #trivia (item (!curIdx))
   fun lastStop () = !stop
+  fun nextTight () =
+    not (isVirtual (!current)) andalso !idx < Vector.length (!toks) andalso
+    #start (item (!idx)) = #stop (item (!curIdx))
 
   fun fail msg = raise HsSource.Error (here (), msg)
 

@@ -38,7 +38,11 @@ function it is lowered to: `CorePrimIo` gives the IO library's positions of
 files and errors of the system's, over `CoreFiles`, the interpreter's files;
 `CorePrimSys` the operating system's file system, process, environment,
 clock, time zone and randomness, which Directory, System, Time, CPUTime and
-Random read (the roadmap's M18), each over a primitive of Mid's.
+Random read (the roadmap's M18), each over a primitive of Mid's;
+`CorePrimFfi` Haskell 2010's foreign function interface (the haskell2010
+roadmap's M15): C's functions and objects looked up, prepared and called,
+callbacks, and storage, over Rune's `foreign` and `foreign_callback`, and on
+the interpreter over RuneForeign, a callback a machine of its own.
 
 `CoreSimplify` is rhc's optimiser (`simplify.build`, the roadmap's M23;
 D47-D49), on Core at -O2: a simplifier that inlines, reduces cases of what
@@ -83,5 +87,11 @@ the checker's evidence records give them (D31). `HsMatch` matches patterns
 in the Report's order, or as decision trees in Sestoft's order, rhc's at
 `-O2` (D34); `HsDsEnv` is what desugaring knows of the program, its names,
 types and records in Core, and `HsDsCore` builds Core with its types.
+`HsDsForeign` makes a foreign import's Core over `CorePrimFfi`'s primitives
+(the haskell2010 roadmap's M15, D32), its arguments forced and encoded, an
+IO import's call threading the state token; `HsForeign` is what the
+renamer, the checker, HsLint and the desugarer read of a foreign
+declaration alike: the conventions rhc compiles, the entity of 8.5.1, and
+the basic foreign types of 8.4.2.
 
 The roadmaps are `docs/plans/language/haskell98.md` and `docs/plans/language/haskell2010.md`.

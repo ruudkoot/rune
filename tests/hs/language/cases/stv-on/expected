@@ -1,0 +1,3 @@
+Main.hs:8:3: error: the signature of `op`: the type `a -> Int` does not match `a -> a`, for `Int` is not `a`
+Main.hs:10:15: error: no instance of `Num` for `a`, which a literal, the argument of `f`, needs in `op`, and the context in scope does not give it: a signature's context must say it
+status 1
