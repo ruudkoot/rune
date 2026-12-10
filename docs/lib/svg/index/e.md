@@ -10,6 +10,7 @@
 - `Error` (con): [SVG_VALIDATE](../sig/SVG_VALIDATE.md#con-error)
 - `EvenOdd` (con): [SVG_STYLE](../sig/SVG_STYLE.md#con-evenodd)
 - `expandShorthands` (val): [SVG_PATH](../sig/SVG_PATH.md#val-expandshorthands)
+- `export_options` (type): [SVG_DRAW](../sig/SVG_DRAW.md#type-export_options)
 
 ---
 

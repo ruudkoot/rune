@@ -2626,6 +2626,40 @@ struct
       orelse String.isPrefix "data:application/javascript" norm
     end
 
+  fun isBase64DataChar (c : char) : bool =
+    (c >= #"A" andalso c <= #"Z")
+    orelse (c >= #"a" andalso c <= #"z")
+    orelse (c >= #"0" andalso c <= #"9")
+    orelse c = #"+" orelse c = #"/"
+
+  fun isSafeEmbeddedPngDataUri (raw : string) : bool =
+    let
+      val prefix = "data:image/png;base64,"
+      val pLen = String.size prefix
+      val n = String.size raw
+    in
+      n > pLen
+      andalso asciiLower (String.substring (raw, 0, pLen)) = prefix
+      andalso
+        let
+          fun checkBody i =
+            if i >= n then true
+            else
+              let val c = String.sub (raw, i)
+              in
+                if isBase64DataChar c then checkBody (i + 1)
+                else if c = #"=" then checkPad i
+                else false
+              end
+          and checkPad i =
+            if i = n - 1 then String.sub (raw, i) = #"="
+            else if i = n - 2 then String.sub (raw, i) = #"=" andalso String.sub (raw, i + 1) = #"="
+            else false
+        in
+          isBase64DataChar (String.sub (raw, pLen)) andalso checkBody (pLen + 1)
+        end
+    end
+
   fun isExternalUri (raw : string) : bool =
     let val t = trimAscii raw
     in t <> "" andalso not (String.isPrefix "#" t) end
@@ -2809,6 +2843,14 @@ struct
           NONE => NONE
         | SOME h => if unsafeUri h then NONE else SOME h
 
+      fun sanitizeImageHrefOpt (opt : string option) : string option =
+        case opt of
+          NONE => NONE
+        | SOME h =>
+            if isSafeEmbeddedPngDataUri h then SOME h
+            else if unsafeUri h then NONE
+            else SOME h
+
       fun sanitizeSheetItems (items : CssSheet.t) : CssSheet.t * bool =
         let
           fun go ([], accRev, ch) = (List.rev accRev, ch)
@@ -2927,7 +2969,7 @@ struct
                     }
                 | Svg.Image r =>
                     Svg.Image {
-                      href = sanitizeHrefOpt (#href r),
+                      href = sanitizeImageHrefOpt (#href r),
                       x = #x r, y = #y r, width = #width r, height = #height r,
                       preserveAspectRatio = #preserveAspectRatio r, common = #common r
                     }

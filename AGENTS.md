@@ -285,18 +285,19 @@ keep these invariants:
 * Compiler sources are listed in `rune.build` (ordered, after the libraries
   it names, through `lib/compiler/internal.build`, which the compiler's
   library names it a friend to use, and in its `files ... end` block;
-  docs/build.md), those of the documentation generator `runedoc`
-  in `runedoc.build`, those of the native code generator `runeopt` in
-  `runeopt.build` and those of `runeisa` in `runeisa.build`; the MLton,
-  SML/NJ and Poly/ML build files are generated from the plans committed
-  beside them (`rune.plan`, ...) — never edit `build/`, nor a plan by hand.
-  Those of rhc, the haskell98 roadmap's compiler, are in `rhc.build`, whose
-  plan `rhc.plan` no host reads (below); those of rprolog, the Prolog
-  roadmap's compiler, are in `rprolog.build`, whose plan `rprolog.plan` is
-  likewise in `RUNE_ONLY_PLANS` and read by no host (below). After an
-  edit of one of these build files, or of a build file they use, run `make
-  plans` and commit what it prints (docs/building.md, How a host gets its
-  list).
+  docs/build.md), those of the native code generator `runeopt` in
+  `runeopt.build`, those of `runeisa` in `runeisa.build` and those of
+  `runeffi` in `runeffi.build`; the MLton, SML/NJ, Poly/ML and MLKit build
+  files are generated from the plans committed beside them (`rune.plan`, ...) —
+  never edit `build/`, nor a plan by hand. Those of the documentation
+  generator `runedoc` are in `runedoc.build` (Rune-only; its plan
+  `runedoc.plan` is in `RUNE_ONLY_PLANS` and read by no host), those of rhc,
+  the haskell98 roadmap's compiler, are in `rhc.build`, whose plan `rhc.plan`
+  no host reads (below); those of rprolog, the Prolog roadmap's compiler, are in
+  `rprolog.build`, whose plan `rprolog.plan` is likewise in `RUNE_ONLY_PLANS`
+  and read by no host (below). After an edit of one of these build files, or of
+  a build file they use, run `make plans` and commit what it prints
+  (docs/building.md, How a host gets its list).
 * The SML systems come from `make hosts` (`${RUNE_HOSTS:-~/.local/rune-hosts}`),
   never from the machine's PATH.
 * In a cloud coding environment (e.g. `CLAUDE_CODE_REMOTE=true`), follow

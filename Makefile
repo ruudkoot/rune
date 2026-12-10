@@ -117,10 +117,11 @@ RUNEOPT ?= bin/runeopt
 # prints them again after an edit of a build file, which scripts/gen-version.sh
 # refuses to build past. Each list is without build/config.sml, which each
 # program loads first, and the program's entry point, which is each system's own.
-PLANS    := rune.plan runedoc.plan runeopt.plan runeisa.plan runeffi.plan
-# the plans of the programs Rune alone builds, which no host reads: rhc's,
-# over which scripts/gen-version.sh --config works out its identity
-RUNE_ONLY_PLANS := rhc.plan rprolog.plan
+PLANS    := rune.plan runeopt.plan runeisa.plan runeffi.plan
+# the plans of the programs Rune alone builds, which no host reads: runedoc,
+# rhc and rprolog (over which scripts/gen-version.sh --config works out their
+# identities)
+RUNE_ONLY_PLANS := runedoc.plan rhc.plan rprolog.plan
 plan-sources = $(filter-out build/config.sml src/main/%,$(shell sh scripts/plan-files.sh $(1)))
 SOURCES  := $(call plan-sources,rune.plan)
 GEN_SML  := lib/compiler/backend/opcodes.sml lib/compiler/backend/prims.sml lib/compiler/backend/regcodes.sml
@@ -131,7 +132,7 @@ SOURCES_ISA := $(call plan-sources,runeisa.plan)
 SOURCES_FFI := $(call plan-sources,runeffi.plan)
 SOURCES_RHC := $(call plan-sources,rhc.plan)
 SOURCES_RPROLOG := $(call plan-sources,rprolog.plan)
-BUILDFILES := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runedoc.mlb build/runedoc.cm build/runedoc-polyml-build.sml build/runedoc-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb
+BUILDFILES := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb
 VERSIONGEN := build/config.sml runtime/version.h lib/compiler/config.sml
 BUILDGEN := $(BUILDFILES) $(VERSIONGEN)
 
@@ -293,7 +294,7 @@ RUNE_HEAP ?= 67108864
 # bin/rune-repl (docs/repl.md), with ARGS
 RUNE_I = [ "$$1" = -i ] && shift && exec "$$d/rune-repl" "$$@"\n
 
-.PHONY: check-docs-generated test-mutants test-compiler-mutants test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc runedoc-host-builds vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts
+.PHONY: check-docs-generated test-mutants test-compiler-mutants test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts
 
 all: vm boot runedoc runeopt runeffi basis-cache
 
@@ -303,6 +304,7 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # the libraries of docs/plans/repl.md (The libraries)
 REPL_LIBS := collections binary unicode encoding uri entities json terminal digest jsonrpc dap pretty markdown xml regex xlink xinclude xdm xpath xsd xquery xslt xproc compress color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg pdf calendar plot finance logic sqlite zmtp jupyter lsp
 DOC_LIBS := $(REPL_LIBS) compiler
+ARTIFACT_LIBS := plot
 
 # The migrator of build files (docs/build.md, Migrating a tree): a friend of
 # the compiler's library, whose readers of build files and sources it uses.
@@ -722,7 +724,7 @@ polyml: bin/rune-polyml
 
 mlkit: bin/rune-mlkit
 
-host-builds: mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit runedoc-host-builds runeopt-host-builds
+host-builds: mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit runeopt-host-builds
 
 bin/rune-mlton.bin: $(BUILDGEN) $(SOURCES) $(GEN_SML) src/main/mlton-main.sml | build/.doctor-mlton
 	@mkdir -p bin
@@ -932,62 +934,13 @@ test-ffi-performance-model: $(RUNE) vm FORCE
 	$(RUNE) --library json --library test/unit tests/ffi/performance-model.sml tests/ffi/performance-model-tests.sml -o build/ffi-performance-model.rbc
 	$(RUNEVM_REGISTER) build/ffi-performance-model.rbc
 
-# The documentation generator (docs/plans/docgen.md): the sources of
-# runedoc.build, built like the compiler by every host and by the compiler
-# itself (bin/runedoc, on runevm). The SML/NJ builds come one after another
-# and after the compiler's: CM keeps them all in the same .cm directories.
-runedoc-host-builds: bin/runedoc-mlton bin/runedoc-smlnj-legacy bin/runedoc-smlnj32 bin/runedoc-smlnj-dev bin/runedoc-polyml bin/runedoc-mlkit
-
-bin/runedoc-mlton.bin: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) src/main/runedoc-mlton-main.sml | build/.doctor-mlton
-	@mkdir -p bin
-	$(MLTON) -output $@ build/runedoc.mlb
-
-bin/runedoc-mlton: bin/runedoc-mlton.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runedoc-mlton.bin" --lib "$$d/../lib" "$$@"\n' > $@
-	chmod +x $@
-
-bin/runedoc-smlnj-legacy: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) Makefile | build/.doctor-smlnj-legacy bin/rune-smlnj32
-	@mkdir -p bin
-	$(MLBUILD) build/runedoc.cm DocMain.main bin/runedoc-smlnj-legacy.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runedoc-smlnj-legacy.heap" --lib "$$d/../lib" "$$@"\n' "$(SMLNJ)" > $@
-	chmod +x $@
-
-bin/runedoc-smlnj32: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) Makefile | build/.doctor-smlnj32 bin/runedoc-smlnj-legacy
-	@mkdir -p bin
-	$(MLBUILD32) build/runedoc.cm DocMain.main bin/runedoc-smlnj32.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runedoc-smlnj32.heap" --lib "$$d/../lib" "$$@"\n' "$(SMLNJ32)" > $@
-	chmod +x $@
-
-bin/runedoc-smlnj-dev: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) Makefile | build/.doctor-smlnj-dev bin/rune-smlnj-dev
-	@mkdir -p bin
-	cm=$$(sh scripts/smlnj-dev-root.sh build/runedoc.cm); \
-	  $(MLBUILD_DEV) "$$cm" DocMain.main bin/runedoc-smlnj-dev.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runedoc-smlnj-dev.heap" --lib "$$d/../lib" "$$@"\n' "$(SMLNJ_DEV)" > $@
-	chmod +x $@
-
-bin/runedoc-polyml.bin: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) src/main/runedoc-polyml-main.sml | build/.doctor-polyml
-	@mkdir -p bin
-	$(POLYC) -o $@ build/runedoc-polyml-build.sml
-
-bin/runedoc-polyml: bin/runedoc-polyml.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runedoc-polyml.bin" -H $(POLYML_HEAP) --lib "$$d/../lib" "$$@"\n' > $@
-	chmod +x $@
-
-bin/runedoc-mlkit.bin: $(BUILDGEN) $(SOURCES_DOC) $(GEN_SML) src/main/runedoc-mlkit-main.sml scripts/mlkit-build-root.sh | build/.doctor-mlkit bin/rune-mlkit.bin
-	@mkdir -p bin
-	mlb=$$(sh scripts/mlkit-build-root.sh build/runedoc-mlkit.mlb); $(MLKIT_BUILD) -o $@ "$$mlb"
-
-bin/runedoc-mlkit: bin/runedoc-mlkit.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runedoc-mlkit.bin" --lib "$$d/../lib" "$$@"\n' > $@
-	chmod +x $@
-
 # ---------------------------------------------------------------- runeopt
 # The native code generator (docs/native.md): the sources of
-# runeopt.build, built like runedoc by every host and by the compiler itself
-# (bin/runeopt, on runevm). It reads no library; its wrappers pass instead the
-# directory of the runtime a program is linked with (build/librune.a and
-# build/rune-offsets.s). The SML/NJ builds come after runedoc's, for the same
-# reason as runedoc's do.
+# runeopt.build, built like the compiler by every host and by the compiler
+# itself (bin/runeopt, on runevm). It reads no library; its wrappers pass
+# instead the directory of the runtime a program is linked with
+# (build/librune.a and build/rune-offsets.s). The SML/NJ builds come after
+# the compiler's: CM keeps them all in the same .cm directories.
 runeopt-host-builds: bin/runeopt-mlton bin/runeopt-smlnj-legacy bin/runeopt-smlnj32 bin/runeopt-smlnj-dev bin/runeopt-polyml bin/runeopt-mlkit
 
 # The translations bin/runevm-native keeps are by the checksum of the bytecode
@@ -1002,7 +955,7 @@ bin/runeopt-mlton: bin/runeopt-mlton.bin Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-mlton.bin" --runtime "$$d/../build" "$$@"\n' > $@
 	chmod +x $@
 
-bin/runeopt-smlnj-legacy: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-legacy bin/runedoc-smlnj32
+bin/runeopt-smlnj-legacy: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-legacy bin/rune-smlnj32
 	@mkdir -p bin
 	$(MLBUILD) build/runeopt.cm OptMain.main bin/runeopt-smlnj-legacy.heap
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj-legacy.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ)" > $@
@@ -1014,7 +967,7 @@ bin/runeopt-smlnj32: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doc
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj32.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ32)" > $@
 	chmod +x $@
 
-bin/runeopt-smlnj-dev: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-dev bin/runedoc-smlnj-dev
+bin/runeopt-smlnj-dev: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-dev bin/rune-smlnj-dev
 	@mkdir -p bin
 	cm=$$(sh scripts/smlnj-dev-root.sh build/runeopt.cm); \
 	  $(MLBUILD_DEV) "$$cm" OptMain.main bin/runeopt-smlnj-dev.heap
@@ -1029,7 +982,7 @@ bin/runeopt-polyml: bin/runeopt-polyml.bin Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-polyml.bin" -H $(POLYML_HEAP) --runtime "$$d/../build" "$$@"\n' > $@
 	chmod +x $@
 
-bin/runeopt-mlkit.bin: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) src/main/runeopt-mlkit-main.sml scripts/mlkit-build-root.sh | build/.doctor-mlkit bin/runedoc-mlkit.bin
+bin/runeopt-mlkit.bin: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) src/main/runeopt-mlkit-main.sml scripts/mlkit-build-root.sh | build/.doctor-mlkit bin/rune-mlkit.bin
 	@mkdir -p bin
 	mlb=$$(sh scripts/mlkit-build-root.sh build/runeopt-mlkit.mlb); $(MLKIT_BUILD) -o $@ "$$mlb"
 
@@ -1741,7 +1694,7 @@ test-build: $(RUNE) vm bin/rune-test bin/rune-scenarios bin/rune-migrate
 
 # make install staged and checked (bin/rune-scenarios install): the bytecode
 # compiler's, and that of a host build of each kind, a program and a heap
-test-install: all repl dap kernel mlton smlnj-legacy bin/runedoc-mlton bin/runeopt-mlton bin/runedoc-smlnj-legacy bin/runeopt-smlnj-legacy bin/rune-scenarios bin/rune-test
+test-install: all repl dap kernel mlton smlnj-legacy bin/runeopt-mlton bin/runeopt-smlnj-legacy bin/rune-scenarios bin/rune-test
 	RUNE_HEAP=$(RUNE_HEAP) SMLNJ=$(SMLNJ) $(RUNE_TEST) --tier test-install
 
 # the distribution archives, with stand-in binaries (bin/rune-scenarios dist),
@@ -1800,7 +1753,7 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_SDL) --check
 	$(RUNEDOC) $(DOCS_WIN32_SDL_DRIVER) --check
 	$(RUNEDOC) $(DOCS_WIN32_NATIVE) --check
-	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) --check &&) true
+	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) $(if $(and $(filter $(l),$(ARTIFACT_LIBS)),$(wildcard docs/lib/$(l)/artifacts.tsv)),--artifacts-dir docs/lib/$(l),) --check &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW) --check
 	$(RUNEDOC) --palette docs/lib/palette --check
 
@@ -1911,6 +1864,17 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter sqlite,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs json ../json --library-docs calendar ../calendar --library-docs random ../random --library-docs pretty ../pretty --library-docs regex ../regex) \
            $(if $(filter jupyter,$(1)),--library-docs zmtp ../zmtp --library-docs json ../json --library-docs binary ../binary --library-docs digest ../digest) \
            --conventions ../conventions.md
+
+define docs_with_artifacts
+	$(RUNEDOC) $(call docs_lib,$(1)) --artifacts-program build/doc-artifacts/$(1)/render.sml $(if $(wildcard docs/lib/$(1)/artifacts.tsv),--existing-manifest docs/lib/$(1)/artifacts.tsv,) && \
+	if [ -f build/doc-artifacts/$(1)/render.build ]; then \
+	  $(RUNE) --lib lib --units --cache-dir build/cache --build build/doc-artifacts/$(1)/render.build -o build/doc-artifacts/$(1)/render.rbc && \
+	  $(RUNEVM_REGISTER) --heap-size 134217728 build/doc-artifacts/$(1)/render.rbc --out build/doc-artifacts/$(1)/out $(if $(wildcard docs/lib/$(1)/artifacts.tsv),--existing-manifest docs/lib/$(1)/artifacts.tsv,) && \
+	  $(RUNEDOC) $(call docs_lib,$(1)) --artifacts-dir build/doc-artifacts/$(1)/out; \
+	else \
+	  $(RUNEDOC) $(call docs_lib,$(1)) $(if $(wildcard docs/lib/$(1)/artifacts.tsv),--artifacts-dir docs/lib/$(1),); \
+	fi
+endef
 # docs/lib/README.md, the overview of every library above, grouped by the
 # Area of its README.md. The order here is the order of the areas and of
 # the libraries in one. REL differs from the library's name only for
@@ -1989,7 +1953,7 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page ffi/win32/sdldriver \
 	--library-page ffi/win32/native
 
-docs: $(RUNEDOC) FORCE
+docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_BASIS)
 	$(RUNEDOC) $(DOCS_RANDOM)
 	$(RUNEDOC) $(DOCS_RATIONAL)
@@ -2012,7 +1976,8 @@ docs: $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_SDL)
 	$(RUNEDOC) $(DOCS_WIN32_SDL_DRIVER)
 	$(RUNEDOC) $(DOCS_WIN32_NATIVE)
-	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) &&) true
+	$(foreach l,$(filter-out $(ARTIFACT_LIBS),$(DOC_LIBS)),$(RUNEDOC) $(call docs_lib,$(l)) &&) true
+	$(foreach l,$(ARTIFACT_LIBS),$(call docs_with_artifacts,$(l)) &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW)
 	$(RUNEDOC) --palette docs/lib/palette
 
@@ -2034,8 +1999,7 @@ build/basis-examples/.done: $(RUNEDOC) $(wildcard lib/basis/*.sml)
 	  || { cat build/basis-examples.log; exit 1; }
 	touch $@
 
-# The tests of the documentation generator (tests/doc), with bin/runedoc;
-# `make test-doc RUNEDOC=bin/runedoc-mlton` is the faster loop.
+# The tests of the documentation generator (tests/doc), with bin/runedoc.
 test-doc: $(RUNEDOC) vm FORCE bin/rune-test
 	$(RUNE_TEST) --tier test-doc
 
@@ -2498,7 +2462,7 @@ CHECK_TOOLS := host-builds vm boot runedoc runeopt basis-cache all repl dap kern
                bin/rune-compiler-state-audit bin/rune-compiler-state-model.rbc bin/rune-compiler-state-duplicate.rbc bin/rune-compiler-state-tests.rbc \
                bin/rune-compiler-witness-tests.rbc bin/rune-compiler-store-tests.rbc bin/rune-migrate \
                bin/rune-boot bin/rune.rbc bin/rune.stack.rbc bin/runedoc.rbc bin/runedoc.stack.rbc bin/runeopt.stack.rbc \
-               bin/runedoc-mlton bin/runeopt-mlton bin/runedoc-smlnj-legacy bin/runeopt-smlnj-legacy \
+               bin/runeopt-mlton bin/runeopt-smlnj-legacy \
                build/librune.a bin/runevm-gcbits bin/runevm-cards bin/runevm-escape bin/runevm-stack-escape \
                bin/runevm-census heapsim bin/runeisa-mlton bin/runeisa.rbc build/bench-catalog.rbc \
                build/.doctor-check bin/rune-test build/basis-examples/.done build/laws/.done \
@@ -2529,7 +2493,7 @@ check: check-tools
 # make basis-cache, docs/units.md), not those of the corpus trees or of other
 # worktrees, which nothing here builds.
 clean:
-	rm -rf bin build tests/out dist
+	rm -rf bin build build/doc-artifacts tests/out dist
 	find . \( -path ./corpus -o -path ./.worktrees \) -prune -o \
 	  -type d \( -name .cm -o -name MLB -o -name .rune -o -name .rhc -o -name .rprolog \) -prune -exec rm -rf {} +
 
@@ -2552,7 +2516,7 @@ install:
 	@if [ "$$(id -u)" -eq 0 ]; then \
 	  echo "install: running as root, installing what is in bin/ as it stands"; \
 	else \
-	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) $(if $(filter smlnj-legacy,$(HOST)),bin/runedoc-smlnj-legacy bin/runeopt-smlnj-legacy,bin/runedoc-$(HOST) bin/runeopt-$(HOST)) build/librune.a,all repl bin/rune-build bin/rune-build.rbc); \
+	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) boot bin/runedoc bin/runedoc.rbc $(if $(filter smlnj-legacy,$(HOST)),bin/runeopt-smlnj-legacy,bin/runeopt-$(HOST)) build/librune.a,all repl bin/rune-build bin/rune-build.rbc); \
 	fi
 	RUNE_HEAP=$(RUNE_HEAP) SMLNJ=$(SMLNJ) sh scripts/install.sh $(INSTALL_FLAGS)
 

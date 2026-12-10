@@ -6,6 +6,7 @@
 - `dashOffset` (val): [SVG_BUILD](../sig/SVG_BUILD.md#val-dashoffset)
 - `data` (val): [SVG_BUILD](../sig/SVG_BUILD.md#val-data)
 - `defaultBoundsConfig` (val): [SVG_EDIT](../sig/SVG_EDIT.md#val-defaultboundsconfig)
+- `defaultExportOptions` (val): [SVG_DRAW](../sig/SVG_DRAW.md#val-defaultexportoptions)
 - `defaultImportLimits` (val): [SVG_DRAW](../sig/SVG_DRAW.md#val-defaultimportlimits)
 - `defaultParseConfig` (val): [SVG](../sig/SVG.md#val-defaultparseconfig)
 - `defaultPrecision` (val): [SVG_NUM](../sig/SVG_NUM.md#val-defaultprecision)

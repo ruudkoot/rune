@@ -1,0 +1,5 @@
+requires random end
+exports (signature FIGURES_ERR, structure FiguresErr)
+annotate "demand" in
+  figures_errors.sml
+end

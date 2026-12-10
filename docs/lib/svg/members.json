@@ -850,11 +850,32 @@
      "page": "sig/SVG_DRAW.md#type-import_limits"
     },
     {
+     "kind": "type",
+     "name": "export_options",
+     "spec": "type export_options = {\n  includeTags : bool,\n  dedupGlyphs : bool,\n  requireBackground : bool\n}",
+     "doc": "Options controlling SVG export: interactive tag emission, glyph deduplication,\nand opaque background enforcement.\n\n",
+     "page": "sig/SVG_DRAW.md#type-export_options"
+    },
+    {
      "kind": "val",
      "name": "defaultImportLimits",
      "spec": "val defaultImportLimits : import_limits",
      "doc": "Default SVG import limits: `maxUseDepth = 32` and `maxNodes = 100000`.\n\n**Example** `#maxUseDepth defaultImportLimits = 32 andalso #maxNodes defaultImportLimits = 100000`\n\n",
      "page": "sig/SVG_DRAW.md#val-defaultimportlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultExportOptions",
+     "spec": "val defaultExportOptions : export_options",
+     "doc": "Default export options matching `fromDraw`: `includeTags = true`, `dedupGlyphs = false`, and `requireBackground = false`.\n\n**Example** `#includeTags defaultExportOptions andalso not (#dedupGlyphs defaultExportOptions) andalso not (#requireBackground defaultExportOptions)`\n\n",
+     "page": "sig/SVG_DRAW.md#val-defaultexportoptions"
+    },
+    {
+     "kind": "val",
+     "name": "staticExportOptions",
+     "spec": "val staticExportOptions : export_options",
+     "doc": "Compact static export options for documentation figures: `includeTags = false`, `dedupGlyphs = true`, and `requireBackground = false`.\n\n**Example** `not (#includeTags staticExportOptions) andalso #dedupGlyphs staticExportOptions andalso not (#requireBackground staticExportOptions)`\n\n",
+     "page": "sig/SVG_DRAW.md#val-staticexportoptions"
     },
     {
      "kind": "val",
@@ -876,6 +897,13 @@
      "spec": "val fromDraw : Draw.scene -> Svg.document",
      "doc": "`fromDraw sc` exports native 2D scene `sc` into an SVG 2 `Svg.document`.\n\nPreserves vector contours, solid/gradient/pattern paints, clips, masks, opacity,\nblend modes, tagged IDs, raster images, and text/math outlines.\n\n**Example** `let val sc : Draw.scene = {widthPt = 64.0, heightPt = 32.0, background = SOME Color.white, root = Draw.Fill {contours = DrawPath.rect {minX = 4.0, minY = 4.0, maxX = 20.0, maxY = 12.0}, rule = Draw.NonZero, paint = Draw.Solid Color.black}} val d = fromDraw sc in Option.isSome (#viewBox (#root d)) end`\n\n",
      "page": "sig/SVG_DRAW.md#val-fromdraw"
+    },
+    {
+     "kind": "val",
+     "name": "fromDrawWith",
+     "spec": "val fromDrawWith : export_options -> Draw.scene -> Svg.document",
+     "doc": "`fromDrawWith opts sc` converts native 2D scene `sc` into an `Svg.document` under `opts`.\n\nStrips `Draw.Tagged` wrappers when `#includeTags opts` is `false`, deduplicates\nrepeated glyph outlines across `Draw.GlyphRun`, `Draw.Paragraph`, and `Draw.Math`\nvia `<defs>`/`<use>` when `#dedupGlyphs opts` is `true` (keeping single-use glyphs\ninline), and enforces `#background sc` when `#requireBackground opts` is `true`.\n\n**Raises** `Svg.SvgError` with code `\"SVG-MISSING-BACKGROUND\"` when `#requireBackground opts` is `true` and `#background sc` is `NONE`.\n\n**Example** `let val sc : Draw.scene = {widthPt = 64.0, heightPt = 32.0, background = SOME Color.white, root = Draw.Fill {contours = DrawPath.rect {minX = 4.0, minY = 4.0, maxX = 20.0, maxY = 12.0}, rule = Draw.NonZero, paint = Draw.Solid Color.black}} val d = fromDrawWith staticExportOptions sc in Option.isSome (#viewBox (#root d)) end`\n\n",
+     "page": "sig/SVG_DRAW.md#val-fromdrawwith"
     },
     {
      "kind": "val",

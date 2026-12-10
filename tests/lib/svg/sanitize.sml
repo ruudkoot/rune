@@ -101,11 +101,46 @@ struct
       check ("sanitize stops 2^19 <use> DAG bomb with USE-EXPANSION-LIMIT", rejected)
     end
 
+  fun testPngDataUriAllowlist () =
+    let
+      val pngData = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+      val doc =
+        Svg.parse (String.concat [
+          "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"20\" height=\"20\">",
+          "<image id=\"okPng\" xlink:href=\"", pngData, "\" x=\"0\" y=\"0\" width=\"10\" height=\"10\"/>",
+          "<image id=\"badSvg\" xlink:href=\"data:image/svg+xml;base64,PHN2Zy8+\" x=\"0\" y=\"0\" width=\"10\" height=\"10\"/>",
+          "<image id=\"badHtml\" href=\"data:text/html,&lt;script&gt;\" x=\"0\" y=\"0\" width=\"10\" height=\"10\"/>",
+          "<image id=\"badChars\" href=\"data:image/png;base64,abc!def\" x=\"0\" y=\"0\" width=\"10\" height=\"10\"/>",
+          "<image id=\"emptyPng\" href=\"data:image/png;base64,\" x=\"0\" y=\"0\" width=\"10\" height=\"10\"/>",
+          "<a id=\"badAnchor\" href=\"", pngData, "\"><rect width=\"5\" height=\"5\"/></a>",
+          "</svg>"
+        ])
+      val clean = SvgEdit.sanitize SvgEdit.defaultSanitizeConfig doc
+      fun hrefOf idStr =
+        case SvgEdit.findById (clean, idStr) of
+          SOME (Svg.Image r) => #href r
+        | SOME (Svg.Anchor r) => #href r
+        | _ => NONE
+    in
+      check ("strict data:image/png;base64,... retained on <image>",
+             hrefOf "okPng" = SOME pngData);
+      check ("data:image/svg+xml stripped from <image>",
+             not (Option.isSome (hrefOf "badSvg")));
+      check ("data:text/html stripped from <image>",
+             not (Option.isSome (hrefOf "badHtml")));
+      check ("malformed base64 in data:image/png stripped from <image>",
+             not (Option.isSome (hrefOf "badChars"))
+             andalso not (Option.isSome (hrefOf "emptyPng")));
+      check ("data:image/png stripped from <a>",
+             not (Option.isSome (hrefOf "badAnchor")))
+    end
+
   val tests =
     Test.describe "svg/sanitize"
       [Test.it "xss-and-external-stripping" testXssAndExternalStripping,
        Test.it "selective-config" testSelectiveConfig,
-       Test.it "use-bomb-rejected" testUseBombRejected]
+       Test.it "use-bomb-rejected" testUseBombRejected,
+       Test.it "png-data-uri-allowlist" testPngDataUriAllowlist]
 end
 
 structure SvgSanitizeTestsMain = Main (struct val name = "svg/sanitize" val tests = SvgSanitizeTests.tests end)

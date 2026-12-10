@@ -6,8 +6,8 @@
 # its debug adapter (rune-dap, `rune-repl --dap`) and its Jupyter kernel
 # (rune-kernel) where they are built; and runedoc, the
 # documentation generator, and runeopt, the native code generator, when they
-# are built (bin/runedoc.rbc, or bin/runedoc-NAME with --host, and the same of
-# runeopt), runeopt with the runtime it links a program with (lib/rune/runtime).
+# are built (bin/runedoc.rbc, and for runeopt, bin/runeopt.rbc or
+# bin/runeopt-NAME with --host), runeopt with the runtime it links a program with (lib/rune/runtime).
 #
 # Usage: scripts/install.sh [--prefix DIR] [--destdir DIR] [--host NAME] [--uninstall]
 #
@@ -78,8 +78,7 @@ if [ "$uninstall" = 1 ]; then
   rm -f "$bindir/rune" "$bindir/runevm-stack" "$bindir/runevm" \
         "$bindir/rune-mlton" "$bindir/rune-smlnj-legacy" "$bindir/rune-smlnj-dev" \
         "$bindir/rune-polyml" "$bindir/rune-mlkit" \
-        "$bindir/runedoc" "$bindir/runedoc-mlton" "$bindir/runedoc-smlnj-legacy" \
-        "$bindir/runedoc-smlnj-dev" "$bindir/runedoc-polyml" "$bindir/runedoc-mlkit" \
+        "$bindir/runedoc" \
         "$bindir/runeopt" "$bindir/runeopt-mlton" "$bindir/runeopt-smlnj-legacy" \
         "$bindir/runeopt-smlnj-dev" "$bindir/runeopt-polyml" "$bindir/runeopt-mlkit" \
         "$bindir/runeffi" "$bindir/runeffi-mlton" "$bindir/runeffi-polyml" \
@@ -314,35 +313,14 @@ if [ -e "$root/bin/rprolog.rbc" ] && [ -e "$root/share/rprolog/iso/boot.pl" ]; t
   rprolog=rprolog
 fi
 
-# runedoc, when it is built: the same kind of build as rune.
+# runedoc, when it is built (Rune-only).
 doc=""
-if [ -z "$host" ]; then
-  if [ -e "$root/bin/runedoc.rbc" ]; then
-    copy "$root/bin/runedoc.rbc" "$libdir/runedoc.rbc" 644
-    printf '#!/bin/sh\nd=$(dirname "$0")\nexec "$d/runevm" --heap-size %s "$d/../lib/rune/runedoc.rbc" --lib "$d/../lib/rune" "$@"\n' \
-      "$heap" > "$bindir/runedoc"
-    chmod 755 "$bindir/runedoc"
-    doc=runedoc
-  fi
-elif sml_for_host "$host" > /dev/null; then
-  found=0
-  for h in "$root"/bin/runedoc-"$host".heap.*; do
-    if [ -e "$h" ]; then copy "$h" "$libdir/${h##*/}" 644; found=1; fi
-  done
-  if [ "$found" = 1 ]; then
-    printf '#!/bin/sh\nd=$(dirname "$0")\nexec "%s" @SMLload="$d/../lib/rune/runedoc-%s.heap" --lib "$d/../lib/rune" "$@"\n' \
-      "$(sml_for_host "$host")" "$host" > "$bindir/runedoc-$host"
-    doc=runedoc-$host
-  fi
-elif [ -e "$root/bin/runedoc-$host.bin" ]; then
-  copy "$root/bin/runedoc-$host.bin" "$libdir/runedoc-$host.bin" 755
-  printf '#!/bin/sh\nd=$(dirname "$0")\nexec "$d/../lib/rune/runedoc-%s.bin" --lib "$d/../lib/rune" "$@"\n' \
-    "$host" > "$bindir/runedoc-$host"
-  doc=runedoc-$host
-fi
-if [ -n "$host" ] && [ -n "$doc" ]; then
-  chmod 755 "$bindir/$doc"
-  ln -sfn "$doc" "$bindir/runedoc"
+if [ -e "$root/bin/runedoc.rbc" ]; then
+  copy "$root/bin/runedoc.rbc" "$libdir/runedoc.rbc" 644
+  printf '#!/bin/sh\nd=$(dirname "$0")\nexec "$d/runevm" --heap-size %s "$d/../lib/rune/runedoc.rbc" --lib "$d/../lib/rune" "$@"\n' \
+    "$heap" > "$bindir/runedoc"
+  chmod 755 "$bindir/runedoc"
+  doc=runedoc
 fi
 
 # runeopt, when it is built and so is its runtime: the same kind of build as

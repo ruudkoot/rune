@@ -229,6 +229,16 @@ struct
       else ()
     end
 
+  fun docFiguresLifecycle () =
+    let
+      val log = docOut ^ "/figures-lifecycle.log"
+      val () = mkdirs docOut
+      val code = exec {cmd = ["sh", "tests/doc/run-render-test.sh"], dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0}
+    in
+      if code = 0 then ()
+      else fail ("doc: figures-lifecycle: " ^ firstLine log ^ " (see " ^ log ^ ")")
+    end
+
   (* ---- tests/lib *)
   val libOut = run ^ "/lib"
 
@@ -1883,7 +1893,7 @@ struct
     let
       val dir = run ^ "/generators"
       val () = (rmTree dir; mkdirs (dir ^ "/scripts"))
-      val programs = [("rune", "polyml-build.sml"), ("runedoc", "runedoc-polyml-build.sml"),
+      val programs = [("rune", "polyml-build.sml"),
                       ("runeopt", "runeopt-polyml-build.sml"), ("runeisa", "runeisa-polyml-build.sml"),
                       ("runeffi", "runeffi-polyml-build.sml")]
       val () = List.app (fn n => write (dir ^ "/" ^ n, read (fromRoot n))) (List.map (fn (name, _) => name ^ ".plan") programs)
@@ -1941,6 +1951,7 @@ struct
     | ["doc-one", n] => SOME (fn () => docOne n)
     | ["doc-lib", n] => SOME (fn () => docLib n)
     | ["doc-overview"] => SOME docOverview
+    | ["doc-figures-lifecycle"] => SOME docFiguresLifecycle
     | ["lib-toy"] => SOME libToy
     | ["lib-random-kat"] => SOME libRandomKat
     (* its libraries, one argument: a library and those whose names it uses
@@ -2066,6 +2077,7 @@ struct
        tagged ["check", "test-doc", "quick", "docs", "covers:tests/doc/*"]
          (Test.describe "doc"
             (job ("overview", ["doc-overview"], [], 300, 600)
+             :: job ("figures-lifecycle", ["doc-figures-lifecycle"], [], 500, 600)
              :: List.map (fn s => job (basename s, ["doc-one", basename s], [], 300, 600)) (glob ("tests/doc", ".sml"))
              @ List.map (fn d => let val n = String.substring (d, 0, size d - 4)
                                  in job (d, ["doc-lib", n], [], 300, 600) end)

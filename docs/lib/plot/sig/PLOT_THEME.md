@@ -126,6 +126,29 @@ val publication : t
 
 Clean journal-ready theme using [`FontBook.latinModernPair`](../../font/sig/FONT_BOOK.md#val-latinmodernpair), Okabe-Ito series colors, and Viridis colormap.
 
+![Two-series damped wave comparison rendered with the publication theme.](../fig/PLOT_THEME-val-publication.svg)
+
+<details><summary>Code</summary>
+
+```sml
+Plot.toDraw (FontBook.default ())
+  (Plot.single
+    (Plot.withSizePt (360.0, 220.0)
+      (Plot.withTheme publication
+        (Plot.withTitle "Theme: publication"
+          (Plot.withXLabel "$x$"
+            (Plot.withYLabel "$y$"
+              (Plot.plot2d [
+                Plot.withLabel "Damped wave"
+                  (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x) * Math.sin (2.0 * x))),
+                Plot.withLabel "Envelope"
+                  (Plot.withDash [4.0, 3.0]
+                    (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
+              ])))))))
+```
+
+</details>
+
 **Example** `#name publication = "publication" andalso not (#showTopRightSpines publication)`
 
 ### <a name="val-classic"></a>`classic`
@@ -135,6 +158,29 @@ val classic : t
 ```
 
 Traditional four-spine scientific plot theme with major and minor gridlines.
+
+![Two-series damped wave comparison rendered with the classic theme.](../fig/PLOT_THEME-val-classic.svg)
+
+<details><summary>Code</summary>
+
+```sml
+Plot.toDraw (FontBook.default ())
+  (Plot.single
+    (Plot.withSizePt (360.0, 220.0)
+      (Plot.withTheme classic
+        (Plot.withTitle "Theme: classic"
+          (Plot.withXLabel "$x$"
+            (Plot.withYLabel "$y$"
+              (Plot.plot2d [
+                Plot.withLabel "Damped wave"
+                  (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x) * Math.sin (2.0 * x))),
+                Plot.withLabel "Envelope"
+                  (Plot.withDash [4.0, 3.0]
+                    (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
+              ])))))))
+```
+
+</details>
 
 **Example** `#name classic = "classic" andalso #showTopRightSpines classic`
 
@@ -146,6 +192,29 @@ val minimal : t
 
 Low-clutter light theme with subtle gridlines, Tableau-10 palette, and Cividis colormap.
 
+![Two-series damped wave comparison rendered with the minimal theme.](../fig/PLOT_THEME-val-minimal.svg)
+
+<details><summary>Code</summary>
+
+```sml
+Plot.toDraw (FontBook.default ())
+  (Plot.single
+    (Plot.withSizePt (360.0, 220.0)
+      (Plot.withTheme minimal
+        (Plot.withTitle "Theme: minimal"
+          (Plot.withXLabel "$x$"
+            (Plot.withYLabel "$y$"
+              (Plot.plot2d [
+                Plot.withLabel "Damped wave"
+                  (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x) * Math.sin (2.0 * x))),
+                Plot.withLabel "Envelope"
+                  (Plot.withDash [4.0, 3.0]
+                    (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
+              ])))))))
+```
+
+</details>
+
 **Example** `#name minimal = "minimal" andalso #showMajorGrid minimal`
 
 ### <a name="val-ggplotgray"></a>`ggplotGray`
@@ -155,6 +224,29 @@ val ggplotGray : t
 ```
 
 Grammar-of-Graphics gray panel theme with crisp white major and minor gridlines.
+
+![Two-series damped wave comparison rendered with the ggplotGray theme.](../fig/PLOT_THEME-val-ggplotgray.svg)
+
+<details><summary>Code</summary>
+
+```sml
+Plot.toDraw (FontBook.default ())
+  (Plot.single
+    (Plot.withSizePt (360.0, 220.0)
+      (Plot.withTheme ggplotGray
+        (Plot.withTitle "Theme: ggplotGray"
+          (Plot.withXLabel "$x$"
+            (Plot.withYLabel "$y$"
+              (Plot.plot2d [
+                Plot.withLabel "Damped wave"
+                  (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x) * Math.sin (2.0 * x))),
+                Plot.withLabel "Envelope"
+                  (Plot.withDash [4.0, 3.0]
+                    (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
+              ])))))))
+```
+
+</details>
 
 **Example** `#name ggplotGray = "ggplotGray" andalso #showMinorGrid ggplotGray`
 
@@ -166,6 +258,29 @@ val dark : t
 
 High-contrast dark-background scientific theme with bright colorblind-safe series palette and Plasma colormap.
 
+![Two-series damped wave comparison rendered with the dark theme.](../fig/PLOT_THEME-val-dark.svg)
+
+<details><summary>Code</summary>
+
+```sml
+Plot.toDraw (FontBook.default ())
+  (Plot.single
+    (Plot.withSizePt (360.0, 220.0)
+      (Plot.withTheme dark
+        (Plot.withTitle "Theme: dark"
+          (Plot.withXLabel "$x$"
+            (Plot.withYLabel "$y$"
+              (Plot.plot2d [
+                Plot.withLabel "Damped wave"
+                  (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x) * Math.sin (2.0 * x))),
+                Plot.withLabel "Envelope"
+                  (Plot.withDash [4.0, 3.0]
+                    (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
+              ])))))))
+```
+
+</details>
+
 **Example** `#name dark = "dark" andalso Color.luminance (#background dark) < 0.1`
 
 ### <a name="val-tufte"></a>`tufte`
@@ -175,6 +290,29 @@ val tufte : t
 ```
 
 Edward Tufte high data-ink ratio theme without background grids or top/right spines.
+
+![Two-series damped wave comparison rendered with the tufte theme.](../fig/PLOT_THEME-val-tufte.svg)
+
+<details><summary>Code</summary>
+
+```sml
+Plot.toDraw (FontBook.default ())
+  (Plot.single
+    (Plot.withSizePt (360.0, 220.0)
+      (Plot.withTheme tufte
+        (Plot.withTitle "Theme: tufte"
+          (Plot.withXLabel "$x$"
+            (Plot.withYLabel "$y$"
+              (Plot.plot2d [
+                Plot.withLabel "Damped wave"
+                  (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x) * Math.sin (2.0 * x))),
+                Plot.withLabel "Envelope"
+                  (Plot.withDash [4.0, 3.0]
+                    (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
+              ])))))))
+```
+
+</details>
 
 **Example** `#name tufte = "tufte" andalso not (#showMajorGrid tufte)`
 

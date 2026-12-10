@@ -239,14 +239,14 @@
      "kind": "val",
      "name": "hline",
      "spec": "val hline : real -> layer2d",
-     "doc": "`hline y` draws a horizontal reference line across the full plot width at `y`.\n\n",
+     "doc": "`hline y` draws a horizontal reference line across the full plot width at `y` (see `abline` for a composite reference-annotation figure).\n\n",
      "page": "sig/PLOT.md#val-hline"
     },
     {
      "kind": "val",
      "name": "vline",
      "spec": "val vline : real -> layer2d",
-     "doc": "`vline x` draws a vertical reference line across the full plot height at `x`.\n\n",
+     "doc": "`vline x` draws a vertical reference line across the full plot height at `x` (see `abline` for a composite reference-annotation figure).\n\n",
      "page": "sig/PLOT.md#val-vline"
     },
     {
@@ -260,7 +260,7 @@
      "kind": "val",
      "name": "textAnnot",
      "spec": "val textAnnot : {x : real, y : real, text : string} -> layer2d",
-     "doc": "`textAnnot cfg` places prose or inline `$...$` LaTeX math `#text cfg` at data coordinate `(#x cfg, #y cfg)`.\n\n",
+     "doc": "`textAnnot cfg` places prose or inline `$...$` LaTeX math `#text cfg` at data coordinate `(#x cfg, #y cfg)` (see `abline` for a composite figure).\n\n",
      "page": "sig/PLOT.md#val-textannot"
     },
     {
@@ -666,14 +666,14 @@
      "kind": "val",
      "name": "row",
      "spec": "val row : real -> figure list -> figure",
-     "doc": "`row gapPt figs` arranges `figs` horizontally in a single row separated by `gapPt`.\n\n",
+     "doc": "`row gapPt figs` arranges `figs` horizontally in a single row separated by `gapPt` (see `grid` for multi-panel layout).\n\n",
      "page": "sig/PLOT.md#val-row"
     },
     {
      "kind": "val",
      "name": "col",
      "spec": "val col : real -> figure list -> figure",
-     "doc": "`col gapPt figs` arranges `figs` vertically in a single column separated by `gapPt`.\n\n",
+     "doc": "`col gapPt figs` arranges `figs` vertically in a single column separated by `gapPt` (see `grid` for multi-panel layout).\n\n",
      "page": "sig/PLOT.md#val-col"
     },
     {

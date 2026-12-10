@@ -128,6 +128,39 @@ val scatterBy : {
 
 Partitions by `#colorBy aes` when present and emits area-scaled bubbles when `#sizeBy aes` is given.
 
+![Grouped bubble scatter plot colored by species (\#colorBy) and area-scaled by weight (\#sizeBy).](../fig/PLOT_STAT-val-scatterby.svg)
+
+<details><summary>Code</summary>
+
+```sml
+let
+  fun genGroup (sp, cx, cy, cw, seed) =
+    let
+      fun go (0, _, acc) = acc
+        | go (k, g, acc) =
+            let
+              val (u1, g1) = Random.real g
+              val (u2, g2) = Random.real g1
+              val (u3, g3) = Random.real g2
+              val row = {sp = sp, x = cx + (u1 - 0.5) * 3.2,
+                         y = cy + (u2 - 0.5) * 3.8, w = cw + u3 * 24.0}
+            in go (k - 1, g3, row :: acc) end
+    in go (8, Random.fromSeed seed, []) end
+  val ds = Vector.fromList (
+    genGroup ("Alpha", 2.5, 4.0, 12.0, 0w11)
+    @ genGroup ("Beta", 6.5, 8.5, 30.0, 0w22)
+    @ genGroup ("Gamma", 4.5, 11.5, 20.0, 0w33))
+  val layers = scatterBy {x = #x, y = #y, colorBy = SOME #sp, sizeBy = SOME #w} ds
+in
+  Plot.toDraw (FontBook.default ())
+    (Plot.single (Plot.withSizePt (360.0, 240.0)
+      (Plot.withTitle "Grouped Bubble Scatter"
+        (Plot.withXLabel "$x$" (Plot.withYLabel "$y$" (Plot.plot2d layers))))))
+end
+```
+
+</details>
+
 **Example** `List.length (scatterBy {x = #1, y = #2, colorBy = NONE, sizeBy = NONE} (Vector.fromList [(1.0, 2.0), (3.0, 4.0)])) = 1`
 
 | Field | Type | Description |
@@ -207,6 +240,41 @@ val boxplotBy : {
 
 `boxplotBy aes ds` groups rows of `ds` by `#group aes` and constructs a [`Plot.boxplot`](../sig/PLOT.md#val-boxplot) layer.
 
+![Notched grouped boxplots comparing three synthetic treatment distributions.](../fig/PLOT_STAT-val-boxplotby.svg)
+
+<details><summary>Code</summary>
+
+```sml
+let
+  fun normal2 g =
+    let
+      val (u1, g1) = Random.real g
+      val (u2, g2) = Random.real g1
+      val r = Math.sqrt (~2.0 * Math.ln (Real.max (1.0e~12, u1)))
+      val th = 6.283185307 * u2
+    in (r * Math.cos th, r * Math.sin th, g2) end
+  fun sampleGrp (grp, mu, sd, seed) =
+    let
+      fun go (0, _, acc) = acc
+        | go (k, g, acc) =
+            let val (z1, _, g') = normal2 g
+            in go (k - 1, g', {grp = grp, y = mu + sd * z1} :: acc) end
+    in go (24, Random.fromSeed seed, []) end
+  val ds = Vector.fromList (
+    sampleGrp ("Control", 10.0, 1.4, 0w101)
+    @ sampleGrp ("Low Dose", 12.6, 1.8, 0w202)
+    @ sampleGrp ("High Dose", 15.2, 1.2, 0w303))
+  val layer = boxplotBy {group = #grp, y = #y, notched = true} ds
+in
+  Plot.toDraw (FontBook.default ())
+    (Plot.single (Plot.withSizePt (360.0, 240.0)
+      (Plot.withTitle "Grouped Notched Boxplots"
+        (Plot.withYLabel "Response" (Plot.plot2d [layer])))))
+end
+```
+
+</details>
+
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-boxplotby.group"></a>`group` | `'row -> string` |  |
@@ -283,6 +351,40 @@ val smoothLoessBy : {
 
 `smoothLoessBy aes ds` groups rows of `ds` and builds [`Plot.smoothLoess`](../sig/PLOT.md#val-smoothloess) layers with optional 95% CI bands.
 
+![Grouped scatter points overlaid with LOESS local regression curves and 95% confidence bands.](../fig/PLOT_STAT-val-smoothloessby.svg)
+
+<details><summary>Code</summary>
+
+```sml
+let
+  fun sampleCurve (grp, f, seed) =
+    let
+      fun go (i, g, acc) =
+        if i >= 18 then List.rev acc
+        else
+          let
+            val x = 0.5 + 0.5 * Real.fromInt i
+            val (u1, g1) = Random.real g
+            val (u2, g2) = Random.real g1
+            val eps = 0.55 * (u1 + u2 - 1.0)
+          in go (i + 1, g2, {grp = grp, x = x, y = f x + eps} :: acc) end
+    in go (0, Random.fromSeed seed, []) end
+  val ds = Vector.fromList (
+    sampleCurve ("Wave", fn x => 3.5 + 1.8 * Math.sin (0.7 * x), 0w41)
+    @ sampleCurve ("Trend", fn x => 1.0 + 0.55 * x, 0w42))
+  val pts = scatterBy {x = #x, y = #y, colorBy = SOME #grp, sizeBy = NONE} ds
+  val fits = smoothLoessBy {x = #x, y = #y, groupBy = SOME #grp, span = 0.7, showCi95 = true} ds
+in
+  Plot.toDraw (FontBook.default ())
+    (Plot.single (Plot.withSizePt (380.0, 240.0)
+      (Plot.withTitle "Grouped LOESS Fits (95% CI)"
+        (Plot.withXLabel "$x$" (Plot.withYLabel "$y$"
+          (Plot.withLegend Plot.LegendOutsideRight (Plot.plot2d (pts @ fits))))))))
+end
+```
+
+</details>
+
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-smoothloessby.x"></a>`x` | `'row -> real` |  |
@@ -307,6 +409,39 @@ val facetWrap : {
 
 Enforces shared X and Y axis limits across all panels when `#freeScales cfg` is `false`.
 
+![2 x 2 wrapped small-multiple panels sharing common X and Y axis limits.](../fig/PLOT_STAT-val-facetwrap.svg)
+
+<details><summary>Code</summary>
+
+```sml
+let
+  fun sampleRegion (reg, slope, intercept, seed) =
+    let
+      fun go (i, g, acc) =
+        if i >= 12 then List.rev acc
+        else
+          let
+            val x = 1.0 + 0.7 * Real.fromInt i
+            val (u, g') = Random.real g
+          in go (i + 1, g', {reg = reg, x = x, y = intercept + slope * x + (u - 0.5) * 1.6} :: acc) end
+    in go (0, Random.fromSeed seed, []) end
+  val ds = Vector.fromList (
+    sampleRegion ("North", 0.9, 1.0, 0w1)
+    @ sampleRegion ("South", 0.4, 3.0, 0w2)
+    @ sampleRegion ("East", ~0.5, 7.5, 0w3)
+    @ sampleRegion ("West", 1.1, 0.5, 0w4))
+  val fig =
+    facetWrap {by = #reg, cols = 2, freeScales = false} (fn (_, sub) =>
+      Plot.plot2d (
+        scatterBy {x = #x, y = #y, colorBy = NONE, sizeBy = NONE} sub
+        @ smoothOlsBy {x = #x, y = #y, groupBy = NONE, showCi95 = false} sub)) ds
+in
+  Plot.toDraw (FontBook.default ()) fig
+end
+```
+
+</details>
+
 **Example** `let val ds = Vector.fromList [("A", 1.0, 2.0), ("B", 3.0, 4.0)] val fig = facetWrap {by = #1, cols = 2, freeScales = false} (fn (_, sub) => Plot.plot2d (scatterBy {x = #2, y = #3, colorBy = NONE, sizeBy = NONE} sub)) ds in Vector.length (#panels2d (Plot.compile (FontBook.default ()) fig)) = 2 end`
 
 | Field | Type | Description |
@@ -328,6 +463,39 @@ val facetGrid : {
 `facetGrid cfg mkPlot ds` partitions `ds` into a 2D row-by-column small-multiple [`Plot.figure`](../sig/PLOT.md#type-figure).
 
 Enforces shared X and Y axis limits across all grid panels when `#freeScales cfg` is `false`.
+
+![2 x 2 row-by-column faceted grid conditioning on arm and time of day with shared scales.](../fig/PLOT_STAT-val-facetgrid.svg)
+
+<details><summary>Code</summary>
+
+```sml
+let
+  fun cellRows (arm, tod, slope, base, seed) =
+    let
+      fun go (i, g, acc) =
+        if i >= 10 then List.rev acc
+        else
+          let
+            val x = Real.fromInt (i + 1)
+            val (u, g') = Random.real g
+          in go (i + 1, g', {arm = arm, tod = tod, x = x, y = base + slope * x + (u - 0.5) * 1.4} :: acc) end
+    in go (0, Random.fromSeed seed, []) end
+  val ds = Vector.fromList (
+    cellRows ("Control", "AM", 0.4, 2.0, 0w11)
+    @ cellRows ("Control", "PM", 0.5, 3.0, 0w12)
+    @ cellRows ("Treated", "AM", 0.8, 2.5, 0w13)
+    @ cellRows ("Treated", "PM", 1.0, 4.0, 0w14))
+  val fig =
+    facetGrid {rowBy = #arm, colBy = #tod, freeScales = false} (fn (_, _, sub) =>
+      Plot.plot2d (
+        scatterBy {x = #x, y = #y, colorBy = NONE, sizeBy = NONE} sub
+        @ smoothOlsBy {x = #x, y = #y, groupBy = NONE, showCi95 = false} sub)) ds
+in
+  Plot.toDraw (FontBook.default ()) fig
+end
+```
+
+</details>
 
 | Field | Type | Description |
 | --- | --- | --- |

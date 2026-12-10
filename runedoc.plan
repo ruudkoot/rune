@@ -126,6 +126,7 @@ program
   unit src/doc/docanchor.sml src/doc/docanchor.sml ascii
   unit src/doc/docmarkdown.sml src/doc/docmarkdown.sml ascii
   unit src/doc/docclaims.sml src/doc/docclaims.sml ascii
+  unit src/doc/docartifacts.sml src/doc/docartifacts.sml ascii
   unit src/doc/docelab.sml src/doc/docelab.sml ascii
   unit src/doc/doctests.sml src/doc/doctests.sml ascii
   unit src/doc/docnotes.sml src/doc/docnotes.sml ascii
@@ -139,7 +140,7 @@ program
   unit src/main/runedoc-rune-main.sml src/main/runedoc-rune-main.sml ascii
 end
 provenance
-  input runedoc.build e9eae6d804b7f52078eb7dbb0e46aee385bf60e28104c66fe3e8710d8a6a5c46
+  input runedoc.build d1b30d8a076763b309352f9042af91d345c23a2f459e19af007a5c1122a5cc7b
   input lib/compiler/frontend.build 7a5119344cc494b5398efc5f23d1def1b248a3ea337cf6b0b6174eed17b0b0fb
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3

@@ -62,8 +62,9 @@ the Basis and checking declarations.
 
 ## The documentation generator
 
-`runedoc` ([docs/plans/docgen.md](plans/docgen.md)) is a second program built
-from the same sources: `runedoc.build` names the libraries `unicode` and
+`runedoc` ([docs/plans/docgen.md](plans/docgen.md)) is a Rune-only program built
+from the same sources (`bin/runedoc.rbc` running on `bin/runevm`): `runedoc.build`
+names the libraries `unicode` and
 `json`, uses the compiler library's `frontend.build` -- its utilities, its
 frontend and elaborator, `BasisManifest` and `LibraryIndex`, which come
 after the compiler from Mid on (`mid.build`) -- as a friend of
@@ -124,6 +125,7 @@ that what `runeopt` writes names fields and never gives their offsets.
 | `DocNotes` | `src/doc/docnotes.sml` | The notes of the doc comments (readings, errata, deviations, implementation choices, limitations) with what pins them: the `Pinned by:` globs, which must match checks of the suite, or the check whose label is the note's id. They are written to `notes.tsv` and `readings.md`; `bin/rune-doc-check docs-notes` compares the export with `deviations.txt`, so that the suite depends on the documentation and not the other way round. |
 | `DocAnnot` | `src/doc/docannot.sml` | Annotations: what a file made elsewhere says about the members, `glob \| whom it is about \| text`, where the glob is that of a check's label (`*`, `?`, `[...]`). An annotation is shown under every member with such a check, and one that finds none is an error. The Basis Library's file is `tests/basis/annotations.txt`, the host lines of `deviations.txt` as `bin/rune-generate annotations` writes them. |
 | `DocExamples` | `src/doc/docexamples.sml` | The pieces of `Example:` paragraphs, each a claim of type `bool`: which structure they are read in (`open Int` for `INTEGER`), the expression that `DocElab` elaborates when the documentation is made, and the program for each signature that `runedoc --examples` writes and the runner runs (`tests/runner/basis.sml`). |
+| `DocArtifacts` | `src/doc/docartifacts.sml` | Extensible registry of code-generated documentation artifacts (`Figure:` / `Draw.scene` -> compact static SVG 1.1): canonical asset IDs (`fig/<id>.svg`), `Pickle.hash` source and content digests for `artifacts.tsv`, AST determinism/purity lint, pure-SML static SVG safety verifier, and batched renderer `.sml`/`.build` codegen (`--artifacts-program`). |
 | `DocResolve` | `src/doc/docresolve.sml` | What a code span that is an identifier refers to: an argument of the usage head, a member of the signature (through its substructures and includes), a module; `List.map` leads to the page of `LIST`. |
 | `DocPage` | `src/doc/docpage.sml` | The page of a signature: status, synopsis, overview, contents, the interface with its identifiers linked, the entries with their tables of constructors and fields, notes as quotations. |
 | `DocSite` | `src/doc/docsite.sml` | A library's documentation as a tree of files: the pages, the overview by area, the index of identifiers, `coverage.md`, `structures.md` (with the names a structure declares beyond its signature), the pages of the functors, `exceptions.md` (from the `Raises:` paragraphs), `claims.tsv`, `notes.tsv`. `conventions.md` is one copy for the whole tree. The Basis Library also has `top-level.md` (what the files that every program loads declare, each name with the structure member it is and that member's description), `types.md` and `readings.md`. The ratchet of `DOCUMENTED`; checks that every anchor is unique and every link leads somewhere, that no page is too large for GitHub; writes the tree or compares it with the one on disk. |

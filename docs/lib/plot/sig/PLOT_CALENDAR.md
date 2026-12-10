@@ -279,6 +279,41 @@ val timeSeries2d : date_axis -> real CalendarSeries.timed vector -> Plot.layer2d
 
 `timeSeries2d axis obs` builds a 2D line layer plotting date-stamped observations `obs` along `axis`.
 
+![Two-year daily temperature and baseline series with hierarchical Gregorian ticks via applyDateXAxis.](../fig/PLOT_CALENDAR-val-timeseries2d.svg)
+
+<details><summary>Code</summary>
+
+```sml
+let
+  val d0 = CivilDate.fromYmd {year = 2024, month = 1, day = 1}
+  val d1 = CivilDate.fromYmd {year = 2025, month = 12, day = 31}
+  val ax = dateAxis {
+    system = CalendarSystem.Gregorian,
+    locale = CalendarFormat.enUsLocale,
+    first = d0, last = d1, targetTicks = 6
+  }
+  val temp = Vector.tabulate (25, fn m =>
+    let val t = Real.fromInt m
+    in {date = CivilDate.addDays (d0, m * 30),
+        value = 13.0 + 9.5 * Math.sin (0.5236 * t - 1.4)} end)
+  val norm = Vector.tabulate (25, fn m =>
+    {date = CivilDate.addDays (d0, m * 30), value = 13.0})
+in
+  Plot.toDraw (FontBook.default ())
+    (Plot.single
+      (applyDateXAxis ax
+        (Plot.withSizePt (420.0, 240.0)
+          (Plot.withTitle "Monthly Mean Temperature"
+            (Plot.withYLabel "Temp (C)"
+              (Plot.plot2d [
+                Plot.withLabel "Observed" (timeSeries2d ax temp),
+                Plot.withLabel "Normal" (Plot.withDash [4.0, 3.0] (timeSeries2d ax norm))
+              ]))))))
+end
+```
+
+</details>
+
 ### <a name="val-instantseries2d"></a>`instantSeries2d`
 
 ```sml
@@ -286,6 +321,41 @@ val instantSeries2d : instant_axis -> real CalendarSeries.instant_obs vector -> 
 ```
 
 `instantSeries2d axis obs` builds a 2D line layer plotting instant-stamped observations `obs` along `axis`.
+
+![Intraday UTC instant series formatted in UTC-5 via applyInstantXAxis.](../fig/PLOT_CALENDAR-val-instantseries2d.svg)
+
+<details><summary>Code</summary>
+
+```sml
+let
+  fun utc (h, m) =
+    DateTime.instantFromUtcPlain
+      (DateTime.makePlain (CivilDate.fromYmd {year = 2026, month = 6, day = 1},
+                           TimeOfDay.fromHms {hour = h, minute = m, second = 0}))
+  val t0 = utc (13, 30)
+  val t1 = utc (20, 0)
+  val ax = instantAxis {
+    zone = TimeZone.fixedOffset ~18000,
+    locale = CalendarFormat.enUsLocale,
+    start = t0, stop = t1, targetTicks = 6
+  }
+  val obs = Vector.tabulate (20, fn k =>
+    let
+      val inst = DateTime.instantAdd (t0, DateTime.durationFromSeconds (IntInf.fromInt (k * 1200)))
+      val x = Real.fromInt k
+    in {instant = inst, value = 100.0 + 0.35 * x + 1.4 * Math.sin (0.55 * x)} end)
+in
+  Plot.toDraw (FontBook.default ())
+    (Plot.single
+      (applyInstantXAxis ax
+        (Plot.withSizePt (420.0, 240.0)
+          (Plot.withTitle "Intraday Session (UTC-5)"
+            (Plot.withYLabel "Index"
+              (Plot.plot2d [Plot.withLabel "Composite" (instantSeries2d ax obs)]))))))
+end
+```
+
+</details>
 
 ### <a name="val-businessseries2d"></a>`businessSeries2d`
 
@@ -303,6 +373,61 @@ val stepHold2d : date_axis -> real CalendarSeries.timed vector -> Plot.layer2d
 
 `stepHold2d axis obs` builds a zero-order-hold post-step layer along `axis` for policy rates and discrete schedules.
 
+![Zero-order-hold policy rate overlaid with NBER recession shading (eventBands2d) and event markers (verticalEvents2d).](../fig/PLOT_CALENDAR-val-stephold2d.svg)
+
+<details><summary>Code</summary>
+
+```sml
+let
+  fun ymd (y, m, d) = CivilDate.fromYmd {year = y, month = m, day = d}
+  val ax = dateAxis {
+    system = CalendarSystem.Gregorian,
+    locale = CalendarFormat.enUsLocale,
+    first = ymd (2020, 1, 1), last = ymd (2025, 12, 31), targetTicks = 6
+  }
+  val policyObs = Vector.fromList [
+    {date = ymd (2020, 1, 1), value = 1.75},
+    {date = ymd (2020, 3, 15), value = 0.25},
+    {date = ymd (2022, 3, 16), value = 0.50},
+    {date = ymd (2022, 11, 2), value = 4.00},
+    {date = ymd (2023, 7, 26), value = 5.50},
+    {date = ymd (2024, 9, 18), value = 5.00},
+    {date = ymd (2025, 12, 1), value = 3.75}
+  ]
+  val cpiObs = Vector.fromList [
+    {date = ymd (2020, 1, 15), value = 2.3},
+    {date = ymd (2020, 6, 15), value = 0.6},
+    {date = ymd (2021, 6, 15), value = 5.4},
+    {date = ymd (2022, 6, 15), value = 9.1},
+    {date = ymd (2023, 6, 15), value = 3.0},
+    {date = ymd (2024, 6, 15), value = 3.0},
+    {date = ymd (2025, 6, 15), value = 2.4}
+  ]
+  val bands = eventBands2d {
+    axis = ax, yRange = (0.0, 10.0),
+    color = Color.fromRgb8 (145, 152, 168), opacity = 0.6
+  } [DateRange.closed (ymd (2020, 2, 1), ymd (2020, 4, 30))]
+  val events = verticalEvents2d {
+    axis = ax, color = Color.fromRgb8 (185, 55, 55), dash = [4.0, 3.0]
+  } [(ymd (2020, 3, 15), "Emergency Cut"), (ymd (2022, 3, 16), "Tightening")]
+  val layers =
+    bands
+    @ [Plot.withLabel "US CPI YoY" (Plot.withColor (Color.fromRgb8 (30, 100, 190)) (timeSeries2d ax cpiObs)),
+       Plot.withLabel "Policy Rate" (Plot.withColor (Color.fromRgb8 (215, 95, 20)) (stepHold2d ax policyObs))]
+    @ events
+in
+  Plot.toDraw (FontBook.default ())
+    (Plot.single
+      (applyDateXAxis ax
+        (Plot.withSizePt (440.0, 250.0)
+          (Plot.withTitle "Policy Rate, CPI & Recession Shading"
+            (Plot.withYLabel "Percent (%)"
+              (Plot.withLegend Plot.LegendOutsideRight (Plot.plot2d layers)))))))
+end
+```
+
+</details>
+
 ### <a name="val-candlestick2d"></a>`candlestick2d`
 
 ```sml
@@ -315,6 +440,54 @@ val candlestick2d : {
 ```
 
 `candlestick2d cfg bars` builds 2D candlestick wick and body layers for OHLC `bars` on `#axis cfg`.
+
+![Gap-compressed NYSE business-day OHLC candlesticks with moving-average overlay via applyBusinessDayXAxis.](../fig/PLOT_CALENDAR-val-candlestick2d.svg)
+
+<details><summary>Code</summary>
+
+```sml
+let
+  fun ymd (y, m, d) = CivilDate.fromYmd {year = y, month = m, day = d}
+  val d0 = ymd (2026, 1, 5)
+  val d1 = ymd (2026, 1, 26)
+  val cal = BusinessCalendar.usNyse
+  val ax = businessDayAxis {
+    calendar = cal, locale = CalendarFormat.enUsLocale,
+    first = d0, last = d1, targetTicks = 6
+  }
+  val days = BusinessCalendar.businessDaysInRange {
+    calendar = cal, range = DateRange.closed (d0, d1), maxDays = 30
+  }
+  val bars = Vector.fromList (List.tabulate (List.length days, fn i =>
+    let
+      val base = 150.0 + Real.fromInt i * 0.8 + 1.8 * Math.sin (0.6 * Real.fromInt i)
+      val (oV, cV) =
+        if i = 5 then (base, base)
+        else if i mod 2 = 0 then (base - 1.1, base + 1.7)
+        else (base + 1.4, base - 1.2)
+    in
+      {date = List.nth (days, i), openVal = oV,
+       highVal = Real.max (oV, cV) + 1.2,
+       lowVal = Real.min (oV, cV) - 1.0, closeVal = cV}
+    end))
+  val mid = Vector.map (fn b => {date = #date b, value = 0.5 * (#openVal b + #closeVal b)}) bars
+  val layers =
+    candlestick2d {
+      axis = ax, upColor = Color.fromRgb8 (24, 150, 75),
+      downColor = Color.fromRgb8 (200, 45, 45), bodyWidthRatio = 0.65
+    } bars
+    @ [Plot.withLabel "Mid" (Plot.withColor (Color.fromRgb8 (35, 80, 170)) (businessSeries2d ax mid))]
+in
+  Plot.toDraw (FontBook.default ())
+    (Plot.single
+      (applyBusinessDayXAxis ax
+        (Plot.withSizePt (440.0, 250.0)
+          (Plot.withTitle "NYSE Business-Day Candlesticks"
+            (Plot.withYLabel "Price ($)" (Plot.plot2d layers))))))
+end
+```
+
+</details>
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -334,6 +507,50 @@ val ohlcBars2d : {
 ```
 
 `ohlcBars2d cfg bars` builds 2D high-low range bars with open/close ticks for `bars` on `#axis cfg`.
+
+![High-low OHLC range bars with open (left) and close (right) ticks on a business-day axis.](../fig/PLOT_CALENDAR-val-ohlcbars2d.svg)
+
+<details><summary>Code</summary>
+
+```sml
+let
+  fun ymd (y, m, d) = CivilDate.fromYmd {year = y, month = m, day = d}
+  val d0 = ymd (2026, 1, 5)
+  val d1 = ymd (2026, 1, 26)
+  val cal = BusinessCalendar.usNyse
+  val ax = businessDayAxis {
+    calendar = cal, locale = CalendarFormat.enUsLocale,
+    first = d0, last = d1, targetTicks = 6
+  }
+  val days = BusinessCalendar.businessDaysInRange {
+    calendar = cal, range = DateRange.closed (d0, d1), maxDays = 30
+  }
+  val bars = Vector.fromList (List.tabulate (List.length days, fn i =>
+    let
+      val base = 150.0 + Real.fromInt i * 0.8 + 1.8 * Math.sin (0.6 * Real.fromInt i)
+      val (oV, cV) =
+        if i mod 3 = 0 then (base + 1.4, base - 1.2)
+        else (base - 1.1, base + 1.7)
+    in
+      {date = List.nth (days, i), openVal = oV,
+       highVal = Real.max (oV, cV) + 1.3,
+       lowVal = Real.min (oV, cV) - 1.1, closeVal = cV}
+    end))
+  val layers = ohlcBars2d {
+    axis = ax, upColor = Color.fromRgb8 (24, 150, 75),
+    downColor = Color.fromRgb8 (200, 45, 45)
+  } bars
+in
+  Plot.toDraw (FontBook.default ())
+    (Plot.single
+      (applyBusinessDayXAxis ax
+        (Plot.withSizePt (440.0, 240.0)
+          (Plot.withTitle "NYSE OHLC Range Bars"
+            (Plot.withYLabel "Price ($)" (Plot.plot2d layers))))))
+end
+```
+
+</details>
 
 | Field | Type | Description |
 | --- | --- | --- |

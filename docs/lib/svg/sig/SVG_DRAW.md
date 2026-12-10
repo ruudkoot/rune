@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 6 of 6 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/svg/svg\_draw\_sig.sml](../../../../lib/svg/svg_draw_sig.sml) |
 
@@ -35,10 +35,18 @@ SVG software rasterizer inside lib/svg (lib/svg -\> lib/draw -\> lib/image).
 signature SVG_DRAW =
 sig
   type <a href="#type-import_limits">import_limits</a> = {<a href="#fld-import_limits.maxusedepth">maxUseDepth</a> : int, <a href="#fld-import_limits.maxnodes">maxNodes</a> : int}
+  type <a href="#type-export_options">export_options</a> = {
+    <a href="#fld-export_options.includetags">includeTags</a> : bool,
+    <a href="#fld-export_options.dedupglyphs">dedupGlyphs</a> : bool,
+    <a href="#fld-export_options.requirebackground">requireBackground</a> : bool
+  }
   val <a href="#val-defaultimportlimits">defaultImportLimits</a> : import_limits
+  val <a href="#val-defaultexportoptions">defaultExportOptions</a> : export_options
+  val <a href="#val-staticexportoptions">staticExportOptions</a> : export_options
   val <a href="#val-todraw">toDraw</a> : FontBook.t -&gt; Svg.document -&gt; Draw.scene
   val <a href="#val-todrawwithlimits">toDrawWithLimits</a> : FontBook.t * import_limits -&gt; Svg.document -&gt; Draw.scene
   val <a href="#val-fromdraw">fromDraw</a> : Draw.scene -&gt; Svg.document
+  val <a href="#val-fromdrawwith">fromDrawWith</a> : export_options -&gt; Draw.scene -&gt; Svg.document
   val <a href="#val-rasterize">rasterize</a> : FontBook.t * DrawRaster.options -&gt; Svg.document -&gt; Image.t
 end
 </pre>
@@ -58,6 +66,25 @@ Safety caps bounding `<use>` reference nesting depth and total emitted scene nod
 | <a name="fld-import_limits.maxusedepth"></a>`maxUseDepth` | `int` |  |
 | <a name="fld-import_limits.maxnodes"></a>`maxNodes` | `int` |  |
 
+### <a name="type-export_options"></a>`export_options`
+
+```sml
+type export_options = {
+  includeTags : bool,
+  dedupGlyphs : bool,
+  requireBackground : bool
+}
+```
+
+Options controlling SVG export: interactive tag emission, glyph deduplication,
+and opaque background enforcement.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-export_options.includetags"></a>`includeTags` | `bool` |  |
+| <a name="fld-export_options.dedupglyphs"></a>`dedupGlyphs` | `bool` |  |
+| <a name="fld-export_options.requirebackground"></a>`requireBackground` | `bool` |  |
+
 ## Defaults, conversion, and rasterization
 
 ### <a name="val-defaultimportlimits"></a>`defaultImportLimits`
@@ -69,6 +96,26 @@ val defaultImportLimits : import_limits
 Default SVG import limits: `maxUseDepth = 32` and `maxNodes = 100000`.
 
 **Example** `#maxUseDepth defaultImportLimits = 32 andalso #maxNodes defaultImportLimits = 100000`
+
+### <a name="val-defaultexportoptions"></a>`defaultExportOptions`
+
+```sml
+val defaultExportOptions : export_options
+```
+
+Default export options matching [`fromDraw`](#val-fromdraw): `includeTags = true`, `dedupGlyphs = false`, and `requireBackground = false`.
+
+**Example** `#includeTags defaultExportOptions andalso not (#dedupGlyphs defaultExportOptions) andalso not (#requireBackground defaultExportOptions)`
+
+### <a name="val-staticexportoptions"></a>`staticExportOptions`
+
+```sml
+val staticExportOptions : export_options
+```
+
+Compact static export options for documentation figures: `includeTags = false`, `dedupGlyphs = true`, and `requireBackground = false`.
+
+**Example** `not (#includeTags staticExportOptions) andalso #dedupGlyphs staticExportOptions andalso not (#requireBackground staticExportOptions)`
 
 ### <a name="val-todraw"></a>`toDraw`
 
@@ -110,6 +157,23 @@ Preserves vector contours, solid/gradient/pattern paints, clips, masks, opacity,
 blend modes, tagged IDs, raster images, and text/math outlines.
 
 **Example** `let val sc : Draw.scene = {widthPt = 64.0, heightPt = 32.0, background = SOME Color.white, root = Draw.Fill {contours = DrawPath.rect {minX = 4.0, minY = 4.0, maxX = 20.0, maxY = 12.0}, rule = Draw.NonZero, paint = Draw.Solid Color.black}} val d = fromDraw sc in Option.isSome (#viewBox (#root d)) end`
+
+### <a name="val-fromdrawwith"></a>`fromDrawWith`
+
+```sml
+val fromDrawWith : export_options -> Draw.scene -> Svg.document
+```
+
+`fromDrawWith opts sc` converts native 2D scene `sc` into an [`Svg.document`](../sig/SVG.md#type-document) under `opts`.
+
+Strips [`Draw.Tagged`](../../draw/sig/DRAW.md#con-tagged) wrappers when `#includeTags opts` is `false`, deduplicates
+repeated glyph outlines across [`Draw.GlyphRun`](../../draw/sig/DRAW.md#con-glyphrun), [`Draw.Paragraph`](../../draw/sig/DRAW.md#con-paragraph), and [`Draw.Math`](../../draw/sig/DRAW.md#con-math)
+via `<defs>`/`<use>` when `#dedupGlyphs opts` is `true` (keeping single-use glyphs
+inline), and enforces `#background sc` when `#requireBackground opts` is `true`.
+
+**Raises** [`Svg.SvgError`](../sig/SVG.md#exn-svgerror) with code `"SVG-MISSING-BACKGROUND"` when `#requireBackground opts` is `true` and `#background sc` is `NONE`.
+
+**Example** `let val sc : Draw.scene = {widthPt = 64.0, heightPt = 32.0, background = SOME Color.white, root = Draw.Fill {contours = DrawPath.rect {minX = 4.0, minY = 4.0, maxX = 20.0, maxY = 12.0}, rule = Draw.NonZero, paint = Draw.Solid Color.black}} val d = fromDrawWith staticExportOptions sc in Option.isSome (#viewBox (#root d)) end`
 
 ### <a name="val-rasterize"></a>`rasterize`
 

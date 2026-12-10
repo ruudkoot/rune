@@ -18,6 +18,7 @@
 - `SmoothQuadTo` (con): [SVG_PATH](../sig/SVG_PATH.md#con-smoothquadto)
 - `spread_method` (type): [SVG](../sig/SVG.md#type-spread_method)
 - `SquareCap` (con): [SVG_STYLE](../sig/SVG_STYLE.md#con-squarecap)
+- `staticExportOptions` (val): [SVG_DRAW](../sig/SVG_DRAW.md#val-staticexportoptions)
 - `StepFill` (con): [SVG_STYLE](../sig/SVG_STYLE.md#con-stepfill)
 - `StepMarkers` (con): [SVG_STYLE](../sig/SVG_STYLE.md#con-stepmarkers)
 - `StepStroke` (con): [SVG_STYLE](../sig/SVG_STYLE.md#con-stepstroke)
