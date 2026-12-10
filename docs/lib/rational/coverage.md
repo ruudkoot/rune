@@ -6,8 +6,8 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`RATIONAL`](sig/RATIONAL.md) | 36 | 36 | 100% | 32 | 32 |
-| **all** | 36 | 36 | 100% | 32 | 32 |
+| [`RATIONAL`](sig/RATIONAL.md) | 37 | 37 | 100% | 33 | 33 |
+| **all** | 37 | 37 | 100% | 33 | 33 |
 
 ## Members a signature describes
 
@@ -16,12 +16,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 36 members, of which 36 (100%) are described by a signature.
+1 structures have a page, with 37 members, of which 37 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 25 of them, in [`RATIONAL`](sig/RATIONAL.md) (25).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 26 of them, in [`RATIONAL`](sig/RATIONAL.md) (26).
 
 ---
 

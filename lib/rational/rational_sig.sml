@@ -188,6 +188,15 @@ sig
      Example: `Option.map toString (rationalize (3.141592653589793, 1.0E~6)) = SOME "355/113"` *)
   val rationalize : real * real -> t option
 
+  (* `rationalizeExact (x, eps)` is the simplest rational within `eps` of `x`, or `NONE` if `eps` is negative.
+
+     Returns `NONE` when `eps < zero`. Otherwise returns the unique fraction
+     `p/q` in `[x - eps, x + eps]` minimizing `q > 0` and then `|p|`,
+     computed via continued fractions.
+
+     Example: `Option.map toString (rationalizeExact (make (IntInf.fromInt 3, IntInf.fromInt 10), make (IntInf.fromInt 1, IntInf.fromInt 10))) = SOME "1/3"` *)
+  val rationalizeExact : t * t -> t option
+
   (* `toString x` formats `x` as `"p"` when integral or `"p/q"` otherwise, using ASCII `"-"` for negatives.
 
      Example: `toString (make (IntInf.fromInt ~3, IntInf.fromInt 4)) = "-3/4"` *)

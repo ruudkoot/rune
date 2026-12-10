@@ -69,6 +69,7 @@ bindir=$destdir$prefix/bin
 libdir=$destdir$prefix/lib/rune
 rhclibdir=$destdir$prefix/lib/rhc
 rprologlibdir=$destdir$prefix/lib/rprolog
+rschemelibdir=$destdir$prefix/lib/rscheme
 mandir=$destdir$prefix/share/man/man1
 bashdir=$destdir$prefix/share/bash-completion/completions
 zshdir=$destdir$prefix/share/zsh/site-functions
@@ -82,7 +83,7 @@ if [ "$uninstall" = 1 ]; then
         "$bindir/runeopt" "$bindir/runeopt-mlton" "$bindir/runeopt-smlnj-legacy" \
         "$bindir/runeopt-smlnj-dev" "$bindir/runeopt-polyml" "$bindir/runeopt-mlkit" \
         "$bindir/runeffi" "$bindir/runeffi-mlton" "$bindir/runeffi-polyml" \
-        "$bindir/rhc" "$bindir/rprolog" \
+        "$bindir/rhc" "$bindir/rprolog" "$bindir/rscheme" \
         "$bindir/rune-repl" "$bindir/rune-dap" "$bindir/rune-kernel"
   [ -d "$libdir" ] && chmod -R u+w "$libdir"   # the frozen Basis is read-only
   rm -rf "$libdir"
@@ -90,6 +91,8 @@ if [ "$uninstall" = 1 ]; then
   rm -rf "$rhclibdir"
   [ -d "$rprologlibdir" ] && chmod -R u+w "$rprologlibdir"
   rm -rf "$rprologlibdir"
+  [ -d "$rschemelibdir" ] && chmod -R u+w "$rschemelibdir"
+  rm -rf "$rschemelibdir"
   rm -f "$mandir/rune.1" "$mandir/runevm-stack.1" "$mandir/runevm.1" "$mandir/runedoc.1" "$mandir/runeopt.1"
   rm -f "$bashdir/rune" "$bashdir/runedoc" "$bashdir/runeopt"
   rm -f "$zshdir/_rune" "$zshdir/_runevm" "$zshdir/_runedoc" "$zshdir/_runeopt"
@@ -313,6 +316,76 @@ if [ -e "$root/bin/rprolog.rbc" ] && [ -e "$root/share/rprolog/iso/boot.pl" ]; t
   rprolog=rprolog
 fi
 
+# rscheme, the multi-standard Scheme compiler and interpreter, when it is built
+# (make rscheme), with its Scheme standard library, frozen SML support and
+# eval layers, and precompiled snapshot.
+rscheme=""
+if [ -e "$root/bin/rscheme.rbc" ] && [ -e "$root/share/rscheme/r7rs/scheme/base.sld" ]; then
+  [ -d "$rschemelibdir" ] && chmod -R u+w "$rschemelibdir"
+  rm -rf "$rschemelibdir"
+  mkdir -p "$rschemelibdir"
+  copy "$root/bin/rscheme.rbc" "$rschemelibdir/rscheme.rbc" 644
+  (cd "$root/share/rscheme" && find . ! -path . \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f ! -name '.*' ! -name '*.rbc' ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+    mkdir -p "$(dirname "$rschemelibdir/$f")"
+    copy "$root/share/rscheme/$f" "$rschemelibdir/$f" 644
+  done
+  if [ -d "$root/bin/rscheme.support.layer" ]; then
+    mkdir -p "$rschemelibdir/rscheme.support.layer"
+    for sub in registers stack; do
+      if [ -d "$root/bin/rscheme.support.layer/$sub" ]; then
+        cp -R "$root/bin/rscheme.support.layer/$sub" "$rschemelibdir/rscheme.support.layer/$sub"
+      fi
+    done
+    find "$rschemelibdir/rscheme.support.layer" -type f \( -name '.*' -o -name '*.tmp-*' \) -exec rm -f {} +
+    for u in "$rschemelibdir/rscheme.support.layer"/*/units; do
+      [ -f "$u" ] || continue
+      sed 's|.*/||' "$u" > "$u.tmp" && mv "$u.tmp" "$u"
+    done
+    find "$rschemelibdir/rscheme.support.layer" -type f -exec chmod 444 {} +
+  fi
+  if [ -d "$root/bin/rscheme.eval.layer" ]; then
+    mkdir -p "$rschemelibdir/rscheme.eval.layer"
+    for sub in registers stack; do
+      if [ -d "$root/bin/rscheme.eval.layer/$sub" ]; then
+        cp -R "$root/bin/rscheme.eval.layer/$sub" "$rschemelibdir/rscheme.eval.layer/$sub"
+      fi
+    done
+    find "$rschemelibdir/rscheme.eval.layer" -type f \( -name '.*' -o -name '*.tmp-*' \) -exec rm -f {} +
+    find "$rschemelibdir/rscheme.eval.layer" -type f -exec chmod 444 {} +
+  fi
+  if [ -d "$root/bin/rscheme.layer" ]; then
+    for cfg in "$root/bin/rscheme.layer"/*; do
+      [ -d "$cfg" ] && [ ! -L "$cfg" ] || continue
+      name=${cfg##*/}
+      case "$name" in memo|steps|.*) continue ;; esac
+      (cd "$cfg" && find . -type f ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+        mkdir -p "$(dirname "$rschemelibdir/rscheme.layer/$name/$f")"
+        copy "$cfg/$f" "$rschemelibdir/rscheme.layer/$name/$f" 444
+      done
+    done
+  fi
+  printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
+    'run_rscheme() {' \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rscheme/rscheme.rbc\" --share \"\$d/../lib/rscheme\" \"\$@\"" \
+    '}' \
+    'if [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.eval.layer" ] && [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
+    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --eval-support "$d/../lib/rscheme/rscheme.eval.layer" --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
+    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.eval.layer" ]; then' \
+    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --eval-support "$d/../lib/rscheme/rscheme.eval.layer" "$@"' \
+    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
+    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
+    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ]; then' \
+    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" "$@"' \
+    'elif [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
+    '  run_rscheme --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
+    'else' \
+    '  run_rscheme "$@"' \
+    'fi' \
+    > "$bindir/rscheme"
+  chmod 755 "$bindir/rscheme"
+  rscheme=rscheme
+fi
+
 # runedoc, when it is built (Rune-only).
 doc=""
 if [ -e "$root/bin/runedoc.rbc" ]; then
@@ -431,7 +504,7 @@ if [ -n "$opt" ]; then
   copy "$root/share/completions/_runeopt" "$zshdir/_runeopt" 644
 fi
 
-echo "installed $installed${doc:+, runedoc}${opt:+, runeopt}${rhc:+, rhc}${rprolog:+, rprolog}${repl:+, $repl}, runevm and runevm-stack in $prefix/bin, the basis library in $prefix/lib/rune"
+echo "installed $installed${doc:+, runedoc}${opt:+, runeopt}${rhc:+, rhc}${rprolog:+, rprolog}${rscheme:+, rscheme}${repl:+, $repl}, runevm and runevm-stack in $prefix/bin, the basis library in $prefix/lib/rune"
 if sml=$(sml_for_host "$host"); then
   echo "note: rune-$host runs with $sml"
 fi

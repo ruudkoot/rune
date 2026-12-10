@@ -29,6 +29,7 @@ struct
        ("unicode.identifier", ["unicode"], "unicode/identifier"),
        ("unicode.security", ["unicode"], "unicode/security"),
        ("unicode.code-point", ["unicode"], "unicode/code_point"),
+       ("unicode.case-fold", ["unicode"], "unicode/case_fold"),
        ("json.suite", ["unicode", "json"], "json/suite"),
        ("json.roundtrip", ["unicode", "json"], "json/roundtrip"),
        ("terminal.key", ["collections", "unicode", "terminal"], "terminal/key"),

@@ -141,6 +141,59 @@ struct
      Expect.that ("nan-x", not (Option.isSome (R.rationalize (0.0 / 0.0, 0.1))));
      Expect.that ("inf-eps", not (Option.isSome (R.rationalize (1.0, Real.posInf)))))
 
+  fun testRationalizeExact () =
+    let
+      fun eqOpt (name, want, gotFn) =
+        Expect.equal
+          (fn (NONE, NONE) => true
+            | (SOME a, SOME b) => a = b
+            | _ => false,
+           fn NONE => "NONE"
+            | SOME r => "SOME " ^ R.toString r)
+          (name, want, gotFn)
+      val big = IntInf.<< (z 1, 0w300)
+      val tinyEps = R.make (z 1, IntInf.<< (z 1, 0w100))
+      val hugeCloseThird = R.make (IntInf.+ (big, z 1), IntInf.* (z 3, big))
+      val hugeNegCloseThird = R.make (IntInf.~ (IntInf.+ (big, z 1)), IntInf.* (z 3, big))
+      val hugeIntPlus = R.+ (R.fromIntInf big, q (3, 10))
+      fun fibPair (0, a, b) = (a, b)
+        | fibPair (n, a, b) = fibPair (n - 1, b, IntInf.+ (a, b))
+      val (f199, f200) = fibPair (199, z 0, z 1)
+      val fibRat = R.make (f200, f199)
+      val fibTiny = R.make (z 1, IntInf.<< (z 1, 0w500))
+      val fibCoarse = R.make (z 1, IntInf.pow (z 10, 20))
+    in
+      eqOpt ("3/10-1/10", SOME (q (1, 3)), fn () => R.rationalizeExact (q (3, 10), q (1, 10)));
+      eqOpt ("neg-3/10-1/10", SOME (q (~1, 3)), fn () => R.rationalizeExact (q (~3, 10), q (1, 10)));
+      eqOpt ("neg-5/7-1/20", SOME (q (~2, 3)), fn () => R.rationalizeExact (q (~5, 7), q (1, 20)));
+      eqOpt ("neg-int-boundary", SOME (R.fromInt ~1), fn () => R.rationalizeExact (q (~3, 2), q (1, 2)));
+      eqOpt ("pos-int-boundary", SOME (R.fromInt 1), fn () => R.rationalizeExact (q (3, 2), q (1, 2)));
+      eqOpt ("neg-int-upper", SOME (R.fromInt ~2), fn () => R.rationalizeExact (q (~5, 3), q (1, 3)));
+      eqOpt ("pos-int-lower", SOME (R.fromInt 2), fn () => R.rationalizeExact (q (5, 3), q (1, 3)));
+      eqOpt ("neg-eps", NONE, fn () => R.rationalizeExact (q (3, 10), q (~1, 10)));
+      eqOpt ("neg-eps-zero-x", NONE, fn () => R.rationalizeExact (R.zero, q (~1, 1000000)));
+      eqOpt ("neg-eps-huge", NONE, fn () => R.rationalizeExact (q (~5, 2), R.make (z ~1, big)));
+      eqOpt ("zero-eps-pos", SOME (q (3, 10)), fn () => R.rationalizeExact (q (3, 10), R.zero));
+      eqOpt ("zero-eps-neg", SOME (q (~7, 13)), fn () => R.rationalizeExact (q (~7, 13), R.zero));
+      eqOpt ("zero-eps-zero", SOME R.zero, fn () => R.rationalizeExact (R.zero, R.zero));
+      eqOpt ("span-zero-pos", SOME R.zero, fn () => R.rationalizeExact (q (1, 4), q (1, 2)));
+      eqOpt ("span-zero-neg", SOME R.zero, fn () => R.rationalizeExact (q (~1, 4), q (1, 2)));
+      eqOpt ("span-zero-left-edge", SOME R.zero, fn () => R.rationalizeExact (q (1, 3), q (1, 3)));
+      eqOpt ("span-zero-right-edge", SOME R.zero, fn () => R.rationalizeExact (q (~1, 3), q (1, 3)));
+      eqOpt ("span-zero-centered", SOME R.zero, fn () => R.rationalizeExact (R.zero, q (1, 10)));
+      eqOpt ("huge-near-third", SOME (q (1, 3)), fn () => R.rationalizeExact (hugeCloseThird, tinyEps));
+      eqOpt ("huge-neg-near-third", SOME (q (~1, 3)), fn () => R.rationalizeExact (hugeNegCloseThird, tinyEps));
+      eqOpt ("huge-int-plus", SOME (R.+ (R.fromIntInf big, q (1, 3))),
+             fn () => R.rationalizeExact (hugeIntPlus, q (1, 10)));
+      eqOpt ("fib-tiny-eps", SOME fibRat, fn () => R.rationalizeExact (fibRat, fibTiny));
+      (case R.rationalizeExact (fibRat, fibCoarse) of
+         NONE => Expect.fail "fib-coarse: expected SOME"
+       | SOME r =>
+           (Expect.that ("fib-coarse-bounds",
+                         R.<= (R.- (fibRat, fibCoarse), r) andalso R.<= (r, R.+ (fibRat, fibCoarse)));
+            Expect.that ("fib-coarse-simpler", IntInf.< (R.den r, R.den fibRat))))
+    end
+
   fun testText () =
     (Expect.eq (fn s => s) ("toString-int", "42", fn () => R.toString (R.fromInt 42));
      Expect.eq (fn s => s) ("toString-neg-int", "-42", fn () => R.toString (R.fromInt ~42));
@@ -168,6 +221,7 @@ struct
        Test.it "rounding" testRounding,
        Test.it "reals" testReals,
        Test.it "rationalize" testRationalize,
+       Test.it "rationalizeExact" testRationalizeExact,
        Test.it "text" testText]
 end
 

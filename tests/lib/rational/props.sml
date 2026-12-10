@@ -1,7 +1,7 @@
-(* libraries: test/unit test/property *)
+(* libraries: test/unit test/property test/property/basis *)
 (* Property tests for lib/rational: canonical invariants, ordered field
    axioms, rounding invariants, exact binary64 round-trip, rationalization
-   optimality, and text round-trip. *)
+   optimality (both real and exact), and text round-trip. *)
 structure RationalProps =
 struct
   structure R = Rational
@@ -178,6 +178,103 @@ struct
           end)
     end
 
+  fun propRationalizeExactNegEps () =
+    Prop.forAll (Arb.pair (arbRat, arbRat)) (fn (x, eps) =>
+      if R.< (eps, R.zero) then Prop.holds (R.rationalizeExact (x, eps) = NONE)
+      else Prop.holds (Option.isSome (R.rationalizeExact (x, eps))))
+
+  fun propRationalizeExactZeroEps () =
+    Prop.forAll arbRat (fn x =>
+      Prop.holds (R.rationalizeExact (x, R.zero) = SOME x))
+
+  fun propRationalizeExactOptimal () =
+    let
+      val genCase =
+        Gen.pair
+          (Gen.pair (Gen.intRange (~200, 200), Gen.intRange (1, 100)),
+           Gen.pair (Gen.intRange (0, 200), Gen.intRange (1, 100)))
+      fun show ((p, q), (ep, eq)) =
+        Int.toString p ^ "/" ^ Int.toString q ^ " +- " ^ Int.toString ep ^ "/" ^ Int.toString eq
+    in
+      Prop.forAllGen (genCase, show) (fn ((p, q), (ep, eq)) =>
+        let
+          val x = R.make (IntInf.fromInt p, IntInf.fromInt q)
+          val eps = R.make (IntInf.fromInt ep, IntInf.fromInt eq)
+          val lo = R.- (x, eps)
+          val hi = R.+ (x, eps)
+        in
+          case R.rationalizeExact (x, eps) of
+            NONE => Prop.holds false
+          | SOME best =>
+              let
+                val inBounds = R.<= (lo, best) andalso R.<= (best, hi)
+                val bestDen = IntInf.toInt (R.den best)
+                val bestAbsNum = IntInf.abs (R.num best)
+                fun smallerDenExists d =
+                  if d >= bestDen then false
+                  else
+                    let
+                      val dr = R.fromInt d
+                      val minNum = R.ceil (R.* (lo, dr))
+                      val maxNum = R.floor (R.* (hi, dr))
+                    in
+                      if IntInf.<= (minNum, maxNum) then true
+                      else smallerDenExists (d + 1)
+                    end
+                val tieOk =
+                  let
+                    val dr = R.fromInt bestDen
+                    val minNum = R.ceil (R.* (lo, dr))
+                    val maxNum = R.floor (R.* (hi, dr))
+                    val minAbsNum =
+                      if IntInf.<= (minNum, z0) andalso IntInf.<= (z0, maxNum) then z0
+                      else if IntInf.< (maxNum, z0) then IntInf.abs maxNum
+                      else minNum
+                  in
+                    IntInf.<= (bestAbsNum, minAbsNum)
+                  end
+              in
+                Prop.holds (inBounds andalso not (smallerDenExists 1) andalso tieOk)
+              end
+        end)
+    end
+
+  fun propRationalizeExactFloatEquiv () =
+    Prop.forAll (Arb.pair (RealArb.arb, RealArb.arb)) (fn (x, eps) =>
+      let
+        val viaExact =
+          if not (Real.isFinite x) orelse not (Real.isFinite eps) orelse Real.< (eps, 0.0) then
+            NONE
+          else
+            case (R.fromRealExact x, R.fromRealExact eps) of
+              (SOME rx, SOME re) => R.rationalizeExact (rx, re)
+            | _ => NONE
+      in
+        Prop.holds (R.rationalize (x, eps) = viaExact)
+      end)
+
+  fun propRationalizeExactLarge () =
+    Prop.forAll (Arb.pair (arbRat, arbRat)) (fn (x, rawEps) =>
+      let
+        val eps = R.abs rawEps
+        val lo = R.- (x, eps)
+        val hi = R.+ (x, eps)
+      in
+        case R.rationalizeExact (x, eps) of
+          NONE => Prop.holds false
+        | SOME best =>
+            let
+              val inBounds = R.<= (lo, best) andalso R.<= (best, hi)
+              val denNotLarger = IntInf.<= (R.den best, R.den x)
+              val zeroOk =
+                if R.<= (lo, R.zero) andalso R.<= (R.zero, hi) then best = R.zero else true
+              val intOk =
+                if IntInf.<= (R.ceil lo, R.floor hi) then R.isInt best else true
+            in
+              Prop.holds (inBounds andalso denNotLarger andalso zeroOk andalso intOk)
+            end
+      end)
+
   fun propTextRoundTrip () =
     Prop.forAll arbRat (fn r =>
       Prop.holds (R.fromString (R.toString r) = SOME r))
@@ -197,6 +294,11 @@ struct
        Test.property "rounding" propRounding,
        Test.property "fromRealExact-roundtrip" propFromRealExactRoundTrip,
        Test.property "rationalize-optimal" propRationalizeOptimal,
+       Test.property "rationalizeExact-neg-eps" propRationalizeExactNegEps,
+       Test.property "rationalizeExact-zero-eps" propRationalizeExactZeroEps,
+       Test.property "rationalizeExact-optimal" propRationalizeExactOptimal,
+       Test.property "rationalizeExact-float-equiv" propRationalizeExactFloatEquiv,
+       Test.property "rationalizeExact-large" propRationalizeExactLarge,
        Test.property "text-roundtrip" propTextRoundTrip]
 end
 

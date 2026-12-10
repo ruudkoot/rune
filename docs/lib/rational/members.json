@@ -244,6 +244,13 @@
     },
     {
      "kind": "val",
+     "name": "rationalizeExact",
+     "spec": "val rationalizeExact : t * t -> t option",
+     "doc": "`rationalizeExact (x, eps)` is the simplest rational within `eps` of `x`, or `NONE` if `eps` is negative.\n\nReturns `NONE` when `eps < zero`. Otherwise returns the unique fraction\n`p/q` in `[x - eps, x + eps]` minimizing `q > 0` and then `|p|`,\ncomputed via continued fractions.\n\n**Example** `Option.map toString (rationalizeExact (make (IntInf.fromInt 3, IntInf.fromInt 10), make (IntInf.fromInt 1, IntInf.fromInt 10))) = SOME \"1/3\"`\n\n",
+     "page": "sig/RATIONAL.md#val-rationalizeexact"
+    },
+    {
+     "kind": "val",
      "name": "toString",
      "spec": "val toString : t -> string",
      "doc": "`toString x` formats `x` as `\"p\"` when integral or `\"p/q\"` otherwise, using ASCII `\"-\"` for negatives.\n\n**Example** `toString (make (IntInf.fromInt ~3, IntInf.fromInt 4)) = \"-3/4\"`\n\n",

@@ -5,9 +5,11 @@ DISPLAY_WIDTH	signature			required	declared	lib/unicode/display_width_sig.sml
 GRAPHEME	signature			required	declared	lib/unicode/grapheme_sig.sml
 IDENTIFIER	signature			required	declared	lib/unicode/identifier_sig.sml
 NORMALIZE	signature			required	declared	lib/unicode/normalize_sig.sml
+UNICODE_CASE_FOLD	signature			required	declared	lib/unicode/case_fold_sig.sml
 UNICODE_SECURITY	signature			required	declared	lib/unicode/security_sig.sml
 UTF8	signature			required	declared	lib/unicode/utf8_sig.sml
 Ascii	structure	ASCII		required	claimed	lib/unicode/ascii.sml
+CaseFold	structure	UNICODE_CASE_FOLD		required	claimed	lib/unicode/case_fold.sml
 CodePoint	structure	CODE_POINT		required	claimed	lib/unicode/code_point.sml
 DisplayWidth	structure	DISPLAY_WIDTH		required	claimed	lib/unicode/display_width.sml
 Grapheme	structure	GRAPHEME		required	claimed	lib/unicode/grapheme.sml

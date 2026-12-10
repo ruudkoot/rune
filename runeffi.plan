@@ -88,6 +88,9 @@ library unicode lib/unicode
   unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
   unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
   unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
+  unit unicode:case_fold_data.sml lib/unicode/case_fold_data.sml ascii demand
+  unit unicode:case_fold_sig.sml lib/unicode/case_fold_sig.sml ascii demand
+  unit unicode:case_fold.sml lib/unicode/case_fold.sml ascii demand
   unit unicode:ascii_sig.sml lib/unicode/ascii_sig.sml ascii demand
   unit unicode:ascii.sml lib/unicode/ascii.sml ascii demand
 end
@@ -243,7 +246,7 @@ end
 provenance
   input runeffi.build 3b2f96f732a39540b7e65eb7c80adf4b2cf72a550a3ba188bf59b5122adb11bd
   input lib/collections/library.build a494abcab84a2405a3942c85cbbc99729b0159f846fce088b55b84982106d07c
-  input lib/unicode/library.build 42cdca6c7a42751aa157daed9075addeab517255c0921fa97608db708344edcc
+  input lib/unicode/library.build 448ee85ad415928c28983a3f6b0de9d5af757e544e325035ae98c4318ad819a6
   input lib/json/library.build 535eacfae52659f77ab2fc08720620f8810bced49f70b23e2e124b4d692d10ac
   input lib/digest/library.build 71ffb914bc78d6c5f20cd2980de01a0cc950684f78c23d4f2da19b2be3a2d44f
   input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989

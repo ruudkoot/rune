@@ -287,22 +287,25 @@ struct
         end
     end
 
+  fun rationalizeExact (x : t, eps : t) : t option =
+    if lt (eps, zero) then NONE
+    else if isZero eps then SOME x
+    else
+      let
+        val lo = sub (x, eps)
+        val hi = add (x, eps)
+      in
+        if le (lo, zero) andalso le (zero, hi) then SOME zero
+        else if lt (hi, zero) then SOME (neg (simplestPos (neg hi, neg lo)))
+        else SOME (simplestPos (lo, hi))
+      end
+
   fun rationalize (x : real, eps : real) : t option =
     if not (Real.isFinite x) orelse not (Real.isFinite eps) orelse Real.< (eps, 0.0) then
       NONE
     else
       case (fromRealExact x, fromRealExact eps) of
-        (SOME rx, SOME re) =>
-          if isZero re then SOME rx
-          else
-            let
-              val lo = sub (rx, re)
-              val hi = add (rx, re)
-            in
-              if le (lo, zero) andalso le (zero, hi) then SOME zero
-              else if lt (hi, zero) then SOME (neg (simplestPos (neg hi, neg lo)))
-              else SOME (simplestPos (lo, hi))
-            end
+        (SOME rx, SOME re) => rationalizeExact (rx, re)
       | _ => NONE
 
   fun intToAscii (i : IntInf.int) : string =

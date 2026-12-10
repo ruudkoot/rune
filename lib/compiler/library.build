@@ -15,6 +15,7 @@ friends
   ../../tests/compiler/witness-tests.build ../../tests/lsp/syntax-tests.build
   ../../tools/compiler/state-audit.build ../../tools/lsp/bench.build ../../tools/lsp/syntax-bench.build
   ../../tools/migrate/migrate.build ../../tests/hs/units/named.build ../../tests/pl/abi/support_abi.build
+  ../../rscheme.build ../../tests/scm/abi/support_abi.build
 end
 annotate "demand" in
   config.sml

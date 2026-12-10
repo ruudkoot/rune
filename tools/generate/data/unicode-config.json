@@ -29,6 +29,14 @@
       "ucd/UnicodeData.txt",
       "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950"
     ],
+    "CaseFolding.txt": [
+      "ucd/CaseFolding.txt",
+      "a004797658a457bec4dc11683e39f69249ea3b595b752dbea6721c4c9f587b0d"
+    ],
+    "SpecialCasing.txt": [
+      "ucd/SpecialCasing.txt",
+      "8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2"
+    ],
     "CompositionExclusions.txt": [
       "ucd/CompositionExclusions.txt",
       "c759b100e9ae8960ae6b50fc5765950a7581fd9f30d4ef95f68f25a6d97e818e"
@@ -76,7 +84,9 @@
     "Scripts.txt",
     "ScriptExtensions.txt",
     "PropertyValueAliases.txt",
-    "UnicodeData.txt"
+    "UnicodeData.txt",
+    "CaseFolding.txt",
+    "SpecialCasing.txt"
   ],
   "CATEGORIES": [
     "Lu",

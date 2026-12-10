@@ -295,9 +295,11 @@ keep these invariants:
   the haskell98 roadmap's compiler, are in `rhc.build`, whose plan `rhc.plan`
   no host reads (below); those of rprolog, the Prolog roadmap's compiler, are in
   `rprolog.build`, whose plan `rprolog.plan` is likewise in `RUNE_ONLY_PLANS`
-  and read by no host (below). After an edit of one of these build files, or of
-  a build file they use, run `make plans` and commit what it prints
-  (docs/building.md, How a host gets its list).
+  and read by no host (below); those of rscheme, the Scheme roadmap's compiler,
+  are in `rscheme.build`, whose plan `rscheme.plan` is likewise in
+  `RUNE_ONLY_PLANS` and read by no host (below). After an edit of one of these
+  build files, or of a build file they use, run `make plans` and commit what it
+  prints (docs/building.md, How a host gets its list).
 * The SML systems come from `make hosts` (`${RUNE_HOSTS:-~/.local/rune-hosts}`),
   never from the machine's PATH.
 * In a cloud coding environment (e.g. `CLAUDE_CODE_REMOTE=true`), follow
@@ -458,6 +460,11 @@ keep these invariants:
   (`make test-lib`, `make test-rprolog`), and other SML host compilers are not
   tested (`tests/runner/libhosts.sml`, `make test-lib-hosts`, the host builds,
   and `make check-cross` leave them out).
+  The same Rune-only rule applies to `lib/language/scheme` and rscheme
+  (`rscheme.build`, `src/rscheme`) (docs/plans/language/scheme.md, D17): Rune
+  alone builds and tests them (`make test-rscheme`), while `make test-lib-hosts`,
+  the host builds, and `make check-cross` leave them out (`lib/unicode`
+  `CaseFold` additions remain 100% host-portable across all six SML hosts).
   The compiler library retains the compiler's existing documented host
   compatibility adaptations when its sources move under `lib/compiler`;
   this extraction exception does not authorize workarounds in other

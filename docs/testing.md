@@ -171,6 +171,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`):
 | `nightly` | what `make check` does not run: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress and the sanitizers; once a day in CI (`.github/workflows/nightly.yml`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
+| `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
 
 The profiles `vm` and `library` hold what `make check` does not run; the
 others are parts of it, to run alone while iterating.
@@ -220,7 +221,7 @@ generated programs of functors, `functors/*`, below;
 `incremental/*`; `tests/runner/protocols.sml`), and rhc's (`hs/*`, *rhc's
 tests* below; `tests/runner/hslang.sml`, `tests/runner/hsroundtrip.sml`,
 `tests/runner/hsconformance.sml`), and rprolog's (`pl/*`, *rprolog's tests*
-below). Scenario and protocol policy
+below), and rscheme's (`scm/*`, *rscheme's tests* below). Scenario and protocol policy
 is Standard ML. Heap, benchmark, native, terminal and low-level checks also
 have individual SML jobs. Make builds prerequisites; the three retained
 compatibility jobs for generated docs, benchmark coverage and ISA checks
@@ -1490,6 +1491,64 @@ under `tests/lib/terminal/`, run by `make test-rprolog` (part of `make check`),
   (`run_experiments.sh`) and `E5`–`E7` (`run_e5_e7.sh`). `bin/rune-external plconf`
   runs external ISO Prolog, DCG, Aquarius, and SWI extension conformance corpora.
 
+## rscheme's tests
+
+rscheme, the multi-standard Scheme compiler and interactive REPL/debugger
+([rscheme.md](rscheme.md); [plans/language/scheme.md](plans/language/scheme.md)),
+has its suites under `tests/scm` (`tests/runner/scmchecks.sml`) and its reusable
+library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme`
+(part of `make check`), `make test-lib`, and `make test-lib-hosts`:
+
+* **Host-portable `lib/unicode` `CaseFold` (`make test-lib`, `make test-lib-hosts`):**
+  `tests/lib/unicode/case_fold.sml` verifies `CaseFolding.txt` (`C+S+F`),
+  `SpecialCasing.txt` (unconditional mappings and Greek `Final_Sigma`), and
+  UTF-8/scalar validation across both Rune (`make test-lib`) and all six SML
+  host compilers (`unicode.case-fold` in `make test-lib-hosts`).
+* **Rune-only `lib/rational` `rationalizeExact` (`make test-lib`):**
+  `tests/lib/rational/rational.sml` and `props.sml` verify exact Stern–Brocot
+  bounds, containment in `[x - eps, x + eps]`, minimal denominator optimality,
+  and equivalence with `Rational.rationalize` via `lib/test/property`.
+* **Compiler, runtime, and store unit suites (`tests/scm/unit/`):**
+  `syntax.sml` (UTF-8 lexing/reading across all five standards, datum labels,
+  Clinger float accuracy, cycle-aware parse-print-parse round-trips),
+  `core.sml` (`ScmCoreText` round-trips, `ScmCoreLint` fault injection,
+  `ScmLetrec`, CPS `ScmInterp` TCO/`call/cc`/`dynamic-wind`/`values`/
+  `raise-continuable`), `expand.sml` (Flatt sets-of-scopes hygiene,
+  `syntax-rules`, full R6RS `syntax-case`, explicit vs. implicit phasing),
+  `runtime.sml` (numeric tower, branch cuts, Adams–Dybvig cycle-safe `equal?`,
+  GC-safe `obj_id`, ports/transcoders, bytevectors, records, conditions),
+  `lower.sml` (`ScmOpt` and `ScmToMid` equivalence across `ScmInterp`,
+  `runevm`, `runevm-stack`, and `runeopt`), `driver.sml` (CLI options and batch
+  modes), `eval_layer.sml` (on-demand `bin/rscheme.eval.layer` linking and
+  cross-boundary `call/cc`), `library_r7rs.sml` and `library_r6rs.sml`
+  (R7RS `define-library` and R6RS `(library ...)` / phase resolution), and
+  `store.sml` (`ScmStore`, `--verify-store`, cache mutation, and `--whole` vs.
+  `bin/rscheme.layer` byte-identity).
+* **Support-layer ABI verifier (`tests/scm/abi/support_abi.sml`):** Constructs
+  `ScmVal.scm_val` values in SML and round-trips them across `Link.unitCode`
+  into compiled Scheme `Mid` code on both `bin/runevm` and `bin/runevm-stack`.
+* **Interactive REPL and debugger suites (`tests/scm/repl/`):**
+  `repl_emulator.sml` runs headless `Emulator` tests over `LineEdit`, `ReplScan`,
+  `ReplHighlight`, `ReplComplete`, `ReplPrint`, `ReplCommands`, and `ReplDebug`;
+  `repl_transcript.sml` runs `--basic` transcripts across all five standards,
+  `,commands`, debugger sub-REPL stepping/inspection, `$1`/`$2` history, and
+  cross-prompt `call/cc`; `repl_pty.sml` (gated on `pty`) exercises real raw-mode
+  editing, `Ctrl-C` interrupts, and the debug menu on a PTY.
+* **Standards conformance, multi-engine equivalence, and differential oracles:**
+  `tests/scm/{ieee,r4rs,r5rs,r7rs,r6rs,srfi}/` include hand-written suites,
+  Jaffer's `r4rstest.scm` and `r5rstest.scm`, Chibi's `r7rs_tests.scm`, the
+  PLT/Larceny R6RS suite, and SRFI suites, enforcing output agreement across
+  `ScmInterp`, `runevm` (Tiers 0/1/2, `--jit=all`, `--jit-stress`,
+  `--deopt-stress`), `runevm-stack`, `runeopt`, `-O0` vs. `-O2`, and `--whole`
+  vs. `bin/rscheme.layer`, plus live differential checks against `chezscheme`,
+  `plt-r5rs`, `plt-r6rs`, `guile`, and optional `chibi-scheme` (`Test.requires`).
+* **Conformance table, readings, and external runner (`tests/scm/`, `bin/rune-external scmconf`):**
+  `scm/conformance-audit` validates `tests/scm/conformance.tsv`,
+  `tests/scm/deviations.tsv`, and `tests/scm/readings.md` (`R1`–`R10`+);
+  `tests/scm/experiments/` holds reproducible scripts for `E1`–`E4` and
+  `E5`–`E7`; `bin/rune-external scmconf` runs external Scheme conformance and
+  benchmark suites (`r4rs`, `r5rs`, `r6rs`, `r7rs`, `srfi`, `bench`, `all`).
+
 ## The three oracles
 
 **The output.** A program under `tests/` runs with `--checked` and its
@@ -2372,8 +2431,8 @@ receipts preserve success, rebuild count and reuse across changed units.
 Failure snapshots keep source order, edits and both diagnostics. `plant`
 manufactures stale or old-version cache entries independently of Rune.
 
-`bin/rune-external regression DIR`, `benchmark [OPTIONS]`, `probe DIR...`, and
-`plconf [DIR]` run externally provisioned corpora. The regression route preserves expected
+`bin/rune-external regression DIR`, `benchmark [OPTIONS]`, `probe DIR...`,
+`plconf [DIR]`, and `scmconf [OPTIONS]` run externally provisioned corpora. The regression route preserves expected
 exception text and skips; benchmark mode retains prepare, explicit count
 updates, data staging and VM options. Results use the common SML supervisor
 and receipts, with original program verdict lines printed after collection.

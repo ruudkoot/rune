@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`RATIONAL`](../sig/RATIONAL.md) |
 | Status | required |
-| Members | 36 |
+| Members | 37 |
 | Tests | not listed |
 | Source | [lib/rational/rational.sml](../../../../lib/rational/rational.sml) |
 
@@ -51,6 +51,7 @@ What each means is on [`RATIONAL`](../sig/RATIONAL.md); the types are this struc
 | val | [`one`](../sig/RATIONAL.md#val-one) | `t` |
 | val | [`pow`](../sig/RATIONAL.md#val-pow) | `t * int -> t` |
 | val | [`rationalize`](../sig/RATIONAL.md#val-rationalize) | `real * real -> t option` |
+| val | [`rationalizeExact`](../sig/RATIONAL.md#val-rationalizeexact) | `t * t -> t option` |
 | val | [`round`](../sig/RATIONAL.md#val-round) | `t -> IntInf.int` |
 | val | [`sign`](../sig/RATIONAL.md#val-sign) | `t -> int` |
 | val | [`toReal`](../sig/RATIONAL.md#val-toreal) | `t -> real` |

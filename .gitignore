@@ -14,7 +14,10 @@ __pycache__/
 .rhc/
 # rprolog's store of a program's units (docs/rprolog.md, Support layer, snapshot, --whole and units)
 .rprolog/
+# rscheme's store of a program's units (docs/rscheme.md, Support layers, snapshot, --whole, and units)
+.rscheme/
 /lib/cache/
 /lib/compiler/config.sml
 /src/rhc/config.sml
 /src/rprolog/config.sml
+/src/rscheme/config.sml

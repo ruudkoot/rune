@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 36 of 36 entries documented |
+| Documentation | 37 of 37 entries documented |
 | Tests | not listed |
 | Source | [lib/rational/rational\_sig.sml](../../../../lib/rational/rational_sig.sml) |
 
@@ -76,6 +76,7 @@ sig
   val <a href="#val-toreal">toReal</a> : t -&gt; real
   val <a href="#val-fromrealexact">fromRealExact</a> : real -&gt; t option
   val <a href="#val-rationalize">rationalize</a> : real * real -&gt; t option
+  val <a href="#val-rationalizeexact">rationalizeExact</a> : t * t -&gt; t option
   val <a href="#val-tostring">toString</a> : t -&gt; string
   val <a href="#val-fromstring">fromString</a> : string -&gt; t option
 end
@@ -430,6 +431,20 @@ Otherwise returns the unique fraction `p/q` in `[x - eps, x + eps]`
 minimizing `q > 0` and then `|p|`, computed via continued fractions.
 
 **Example** `Option.map toString (rationalize (3.141592653589793, 1.0E~6)) = SOME "355/113"`
+
+### <a name="val-rationalizeexact"></a>`rationalizeExact`
+
+```sml
+val rationalizeExact : t * t -> t option
+```
+
+`rationalizeExact (x, eps)` is the simplest rational within `eps` of `x`, or `NONE` if `eps` is negative.
+
+Returns `NONE` when `eps < zero`. Otherwise returns the unique fraction
+`p/q` in `[x - eps, x + eps]` minimizing `q > 0` and then `|p|`,
+computed via continued fractions.
+
+**Example** `Option.map toString (rationalizeExact (make (IntInf.fromInt 3, IntInf.fromInt 10), make (IntInf.fromInt 1, IntInf.fromInt 10))) = SOME "1/3"`
 
 ### <a name="val-tostring"></a>`toString`
 

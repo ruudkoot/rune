@@ -24,6 +24,7 @@ struct
     | command ["scenario-dist-archives"] = SOME (protect DistChecks.archives)
     | command ["scenario-dist-ffi"] = SOME (protect DistChecks.ffiArchives)
     | command ["scenario-dist-rhc"] = SOME (protect DistChecks.rhcArchives)
+    | command ["scenario-dist-rscheme"] = SOME (protect DistChecks.rschemeArchives)
     | command ["scenario-dist-metadata"] = SOME (protect DistChecks.rejectedMetadata)
     | command ["scenario-dist-installer"] = SOME (protect DistChecks.installer)
     | command ["scenario-dist-frozen"] = SOME (protect DistChecks.frozen)
@@ -89,6 +90,7 @@ struct
            job "archives" ["scenario-dist-archives"] ["scenarios/dist/prepare"] [],
            job "ffi" ["scenario-dist-ffi"] ["scenarios/dist/prepare"] [],
            job "rhc" ["scenario-dist-rhc"] ["scenarios/dist/prepare"] [],
+           job "rscheme" ["scenario-dist-rscheme"] ["scenarios/dist/prepare"] [],
            job "metadata" ["scenario-dist-metadata"] ["scenarios/dist/prepare"] [],
            job "installer" ["scenario-dist-installer"] ["scenarios/dist/archives"] [],
            job "frozen" ["scenario-dist-frozen"] ["scenarios/dist/prepare"] [],
@@ -96,7 +98,7 @@ struct
            job "faults" ["scenario-archive-faults"] [] []]),
            tagged ["test-windows", "nightly", "windows", "vm"]
              (Test.requires ["windows-installer"]
-               (job "windows" ["scenario-dist-windows"] ["scenarios/dist/archives", "scenarios/dist/rhc"] []))]))
+               (job "windows" ["scenario-dist-windows"] ["scenarios/dist/archives", "scenarios/dist/rhc", "scenarios/dist/rscheme"] []))]))
         val vscode=tagged ["check","test-vscode","covers:editors/vscode/*","covers:tools/builder/vscode.sml"]
           (Test.describe "vscode"
             [job "staging" ["scenario-vscode-stage"] [] [],

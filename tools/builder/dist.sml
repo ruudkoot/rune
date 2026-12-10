@@ -76,7 +76,7 @@ struct
                | (true,SOME why) => raise Failed ("format self-test rejected valid " ^ arch ^ ": " ^ why) | _ => raise Failed ("format self-test accepted invalid " ^ arch) end
     in List.app one (array (field "cases" fixtures)) end
   fun main args =
-    let val specifications=[("--self-test",O.Flag),("--write-ico",O.Value),("--version",O.Value),("--out",O.Value),("--lib",O.Value),("--license",O.Value),("--compiler",O.Value),("--repl",O.Value),("--ffi",O.Value),("--ffi-assets",O.Value),("--rhc",O.Value),("--rhc-share",O.Value),("--rhc-snapshot",O.Value),("--rprolog",O.Value),("--rprolog-share",O.Value),("--rprolog-support",O.Value),("--rprolog-snapshot",O.Value),("--cache",O.Value),("--fixture",O.Flag)]
+    let val specifications=[("--self-test",O.Flag),("--write-ico",O.Value),("--version",O.Value),("--out",O.Value),("--lib",O.Value),("--license",O.Value),("--compiler",O.Value),("--repl",O.Value),("--ffi",O.Value),("--ffi-assets",O.Value),("--rhc",O.Value),("--rhc-share",O.Value),("--rhc-snapshot",O.Value),("--rprolog",O.Value),("--rprolog-share",O.Value),("--rprolog-support",O.Value),("--rprolog-snapshot",O.Value),("--rscheme",O.Value),("--rscheme-share",O.Value),("--rscheme-support",O.Value),("--rscheme-eval-support",O.Value),("--rscheme-snapshot",O.Value),("--cache",O.Value),("--fixture",O.Flag)]
         (* Repeated runtime maps have append semantics. *)
         fun separate [] regular linux windows=(List.rev regular,List.rev linux,List.rev windows)
           | separate ("--linux"::value::rest) regular linux windows=separate rest regular (value::linux) windows
@@ -130,21 +130,57 @@ struct
             fun rprologSupportAs mode=List.map (fn (name,data) => entry ("lib/rprolog/rprolog.support.layer/" ^ name) data mode) rprologSupportFrozen
             val rprologFrozen=if rprologSnapshot="" then [] else List.map (fn name => (name,read (rprologSnapshot ^ "/" ^ name))) (storeFiles "make bin/rprolog.layer" rprologSnapshot)
             fun rprologFrozenAs mode=List.map (fn (name,data) => entry ("lib/rprolog/rprolog.layer/" ^ name) data mode) rprologFrozen
+            val rscheme=O.get options "--rscheme" "" val rschemeShare=O.get options "--rscheme-share" ""
+            val rschemeSupport=O.get options "--rscheme-support" "" val rschemeEvalSupport=O.get options "--rscheme-eval-support" ""
+            val rschemeSnapshot=O.get options "--rscheme-snapshot" ""
+            val ()=need (rscheme="" orelse rschemeShare<>"","--rscheme requires --rscheme-share")
+            val ()=need (rscheme<>"" orelse (rschemeShare="" andalso rschemeSupport="" andalso rschemeEvalSupport="" andalso rschemeSnapshot=""),
+                         "--rscheme-share, --rscheme-support, --rscheme-eval-support, and --rscheme-snapshot require --rscheme")
+            val rschemeFiles=if rscheme="" then [] else
+              let val ()=need (exists (rschemeShare ^ "/r7rs/scheme/base.sld"),"no R7RS base.sld under " ^ rschemeShare)
+                  val shareEntries=List.map (fn file => entry ("lib/rscheme/" ^ String.extract (file,size rschemeShare+1,NONE)) (read file) 420)
+                    (sort pathLess (sourceTree rschemeShare))
+              in entry "lib/rscheme/rscheme.rbc" (read rscheme) 420 :: shareEntries end
+            val rschemeSupportFrozen=if rschemeSupport="" then [] else
+              let val files=List.filter (fn path => not (isDir path) andalso not (isLink path)
+                                                    andalso not (String.isPrefix "." (OS.Path.file path))
+                                                    andalso not (String.isSubstring ".tmp-" path))
+                                        (tree rschemeSupport)
+                  val ()=need (not (null files),"no support units under " ^ rschemeSupport ^ " (make bin/rscheme.support.layer/.done)")
+                  fun readSupport path =
+                    let val rel = String.extract (path,size rschemeSupport+1,NONE)
+                        val data = read path
+                    in if OS.Path.file path = "units" then
+                         (rel, String.concatWith "\n" (List.map (fn "" => "" | l => OS.Path.file (trim l)) (fields #"\n" data)))
+                       else (rel, data)
+                    end
+              in List.map readSupport (sort pathLess files) end
+            fun rschemeSupportAs mode=List.map (fn (name,data) => entry ("lib/rscheme/rscheme.support.layer/" ^ name) data mode) rschemeSupportFrozen
+            val rschemeEvalSupportFrozen=if rschemeEvalSupport="" then [] else
+              let val files=List.filter (fn path => not (isDir path) andalso not (isLink path)
+                                                    andalso not (String.isPrefix "." (OS.Path.file path))
+                                                    andalso not (String.isSubstring ".tmp-" path))
+                                        (tree rschemeEvalSupport)
+                  val ()=need (not (null files),"no eval support units under " ^ rschemeEvalSupport ^ " (make bin/rscheme.eval.layer/.done)")
+              in List.map (fn path => (String.extract (path,size rschemeEvalSupport+1,NONE),read path)) (sort pathLess files) end
+            fun rschemeEvalSupportAs mode=List.map (fn (name,data) => entry ("lib/rscheme/rscheme.eval.layer/" ^ name) data mode) rschemeEvalSupportFrozen
+            val rschemeFrozen=if rschemeSnapshot="" then [] else List.map (fn name => (name,read (rschemeSnapshot ^ "/" ^ name))) (storeFiles "make bin/rscheme.layer/.done" rschemeSnapshot)
+            fun rschemeFrozenAs mode=List.map (fn (name,data) => entry ("lib/rscheme/rscheme.layer/" ^ name) data mode) rschemeFrozen
             (* read-only where the archive says modes (the tar), as an install makes it *)
             val cache=O.get options "--cache" ""
             val frozen=if cache="" then [] else List.map (fn name => (name,read (cache ^ "/" ^ name))) (storeFiles "make basis-cache" cache)
             fun frozenAs mode=List.map (fn (name,data) => entry ("lib/rune/cache/" ^ name) data mode) frozen
             val common=List.map (fn name => entry ("lib/rune/" ^ name) (read (library ^ "/" ^ name)) 420) libs @
-                 [entry "lib/rune/rune.rbc" (read compiler) 420,entry "lib/rune/rune-repl.img" (read repl) 420,entry "LICENSE" (read license) 420,entry "VERSION" (version ^ "\n") 420] @ ffiFiles @ rhcFiles @ rprologFiles
+                 [entry "lib/rune/rune.rbc" (read compiler) 420,entry "lib/rune/rune-repl.img" (read repl) 420,entry "LICENSE" (read license) 420,entry "VERSION" (version ^ "\n") 420] @ ffiFiles @ rhcFiles @ rprologFiles @ rschemeFiles
             fun runtimes system vms =List.map (fn (arch,path) =>
               let val data=read path val ()=if O.flag options "--fixture" then () else if system="linux" then BuildFormats.linux data arch else BuildFormats.windows data arch
               in entry ("runtime/" ^ arch ^ "/" ^ (if system="windows" then "runevm.exe" else "runevm")) data 493 end) (sort (fn ((a,_),(b,_)) => a<b) vms)
-            val linuxFiles=common @ frozenAs 292 @ rhcFrozenAs 292 @ rprologSupportAs 292 @ rprologFrozenAs 292 @ runtimes "linux" linux @ [entry "install.sh" (read (fromRoot "scripts/dist-install.sh")) 493]
-            val windowsFiles=common @ frozenAs 420 @ rhcFrozenAs 420 @ rprologSupportAs 420 @ rprologFrozenAs 420 @ runtimes "windows" windows @
+            val linuxFiles=common @ frozenAs 292 @ rhcFrozenAs 292 @ rprologSupportAs 292 @ rprologFrozenAs 292 @ rschemeSupportAs 292 @ rschemeEvalSupportAs 292 @ rschemeFrozenAs 292 @ runtimes "linux" linux @ [entry "install.sh" (read (fromRoot "scripts/dist-install.sh")) 493]
+            val windowsFiles=common @ frozenAs 420 @ rhcFrozenAs 420 @ rprologSupportAs 420 @ rprologFrozenAs 420 @ rschemeSupportAs 420 @ rschemeEvalSupportAs 420 @ rschemeFrozenAs 420 @ runtimes "windows" windows @
                   List.map (fn name => entry name (crlf (read (fromRoot ("scripts/dist-" ^ name)))) 420) ["install.bat","uninstall.bat"] @
                   [entry "register.ps1" (read (fromRoot "scripts/dist-register.ps1")) 420,entry "share/rune.ico" (icon ()) 420] @
                   List.map (fn name => entry ("wrappers/" ^ name) (crlf (read (fromRoot ("scripts/dist-" ^ name)))) 420)
-                    (["rune.cmd","rune-repl.cmd"] @ (if ffi="" then [] else ["runeffi.cmd"]) @ (if rhc="" then [] else ["rhc.cmd"]) @ (if rprolog="" then [] else ["rprolog.cmd"]))
+                    (["rune.cmd","rune-repl.cmd"] @ (if ffi="" then [] else ["runeffi.cmd"]) @ (if rhc="" then [] else ["rhc.cmd"]) @ (if rprolog="" then [] else ["rprolog.cmd"]) @ (if rscheme="" then [] else ["rscheme.cmd"]))
             val ()=mkdirs out val linuxName="rune-" ^ version ^ "-linux" val windowsName="rune-" ^ version ^ "-windows"
             val ()=BuildArchive.tar (out ^ "/" ^ linuxName ^ ".tar.gz") linuxName linuxFiles
             val ()=BuildArchive.zip (out ^ "/" ^ windowsName ^ ".zip") windowsName windowsFiles

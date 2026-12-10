@@ -1386,6 +1386,63 @@ produces **byte-for-byte identical** `.rbc` output:
   miss plus text `WamText` decoding accounts for most of the incremental `-o`
   cost (998.0M instructions on ISO, 2,641.7M on Quintus/SWI).
 
+## rscheme's units
+
+rscheme, the multi-standard Scheme compiler ([plans/language/scheme.md](plans/language/scheme.md),
+M24; [rscheme.md](rscheme.md)), stores per-library compilation units in Rune's
+`UnitStore` as a client of its own (`src/rscheme/store.sml`, `ScmStore`, magic
+`"RSC"` version `1`) and links compiled Scheme programs against split frozen
+SML runtime layers through Rune's `Link.unitCode`.
+
+**Interfaces and usages (`ScmIface`).** Each R7RS `(define-library ...)` or R6RS
+`(library ...)` unit has an interface encoded deterministically by `ScmIface`
+(`src/rscheme/iface.sml`, `Pickle` header `"SCI1"` with source spans stripped so
+fingerprints are path-independent): library name and optional version, standard
+and phasing mode, exported and hidden bindings (including serialized Flatt
+integer `ScmScopes.t` scope sets, flat phase-indexed binding rows, and
+span-stripped `ScmCoreText` transformer definitions), `evalReachable`, origin
+metadata, exported link keys, and dependency fingerprints. Each unit's entry in
+`ScmStore` holds:
+
+* **Key:** hash of the unit name and its source file hashes (read through
+  `UnitStore.hashBy` stat memoization). `unitSettings` separates `--language`,
+  `--phasing`, canonical sorted `--ext` flags, and canonicalized `-I`/`--lib-dir`
+  search paths so cached units never cross-contaminate across standards,
+  phasing modes, SRFI extensions, or search orders.
+* **Head:** dependency usages (`dep LIB` paired with `ScmIface.fingerprint`,
+  plus `inc` and `haslib` usages for `include`/`cond-expand`), export digest,
+  lint level, and rolling `prior` digest (`ScmStore.priorOf`). An entry stands
+  when its lint level suffices and either `prior` matches (bypassing `dep`
+  rechecks) or every usage still holds (`ScmStore.holdsBy`).
+* **Sections:** `iface` (`ScmIface` bytes) and `corePart` (target-independent,
+  span-stripped `ScmCoreText` IR). One `unitConfiguration` serves `ScmInterp`
+  as well as both `--target=registers` and `--target=stack`.
+
+**Split frozen SML support layers (`bin/rscheme.support.layer`, `bin/rscheme.eval.layer`).**
+`make rscheme` precompiles `lib/language/scheme/runtime/support_entry.sml` into
+`bin/rscheme.support.layer` (`registers/` 5.3 MB, `stack/` 4.0 MB) and
+precompiles `eval_runtime.build` into `bin/rscheme.eval.layer` (`registers/`
+1.7 MB, `stack/` 1.1 MB), delta-filtered against `bin/rscheme.support.layer`'s
+unit identities so zero duplicate `.rbu` units or global initializers exist.
+At `-o`, `ScmToMid` and `ScmSupportAbi` link `bin/rscheme.support.layer` alone
+for normal programs, appending `bin/rscheme.eval.layer` iff `eval`, `load`,
+`environment`, `interaction-environment`, `scheme-report-environment`, or
+`null-environment` is reachable in the expanded `ScmCore` program (D7).
+
+**The snapshot, overlay store, and link memo.** `make rscheme` precompiles
+`share/rscheme/` across R7RS-small, R6RS (explicit and implicit phasing), and
+SRFI configurations into `bin/rscheme.layer` and runs `rscheme --prune-store`
+so only the current `Config.identity` remains. User compilations read from
+their writable overlay store (`.rscheme` beside the root file, or `--store DIR` /
+`RSCHEME_STORE`; `--no-store` disables it), then `--layer DIR`, then
+`--snapshot DIR`. Damaged overlay entries are removed and recompiled; damaged
+read-only layer entries fail naming the layer. At `-o`, linked `.rbc` outputs
+are memoized under `codeConfiguration` (which adds target, ISA fingerprint,
+`-O` level, passes, and support/eval-support manifest digests) and the canonical
+`ScmCore` hash; `--whole` bypasses all stores and snapshots as the reference,
+and `--verify-store` recompiles every unit and link fresh to enforce
+byte-for-byte agreement.
+
 ## The graph
 
 `rune --deps FILE...` puts files in an order where each comes after the

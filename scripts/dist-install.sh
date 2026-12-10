@@ -104,12 +104,15 @@ bindir=$prefix/bin
 libdir=$prefix/lib/rune
 rhclibdir=$prefix/lib/rhc
 rprologlibdir=$prefix/lib/rprolog
+rschemelibdir=$prefix/lib/rscheme
 [ -d "$libdir" ] && chmod -R u+w "$libdir"
 rm -rf "$libdir"
 [ -d "$rhclibdir" ] && chmod -R u+w "$rhclibdir"
 rm -rf "$rhclibdir"
 [ -d "$rprologlibdir" ] && chmod -R u+w "$rprologlibdir"
 rm -rf "$rprologlibdir"
+[ -d "$rschemelibdir" ] && chmod -R u+w "$rschemelibdir"
+rm -rf "$rschemelibdir"
 mkdir -p "$bindir" "$libdir"
 cp -R "$root/lib/rune/." "$libdir/"
 if [ -d "$root/lib/rhc" ]; then
@@ -119,6 +122,10 @@ fi
 if [ -d "$root/lib/rprolog" ]; then
   mkdir -p "$rprologlibdir"
   cp -R "$root/lib/rprolog/." "$rprologlibdir/"
+fi
+if [ -d "$root/lib/rscheme" ]; then
+  mkdir -p "$rschemelibdir"
+  cp -R "$root/lib/rscheme/." "$rschemelibdir/"
 fi
 cp "$src" "$bindir/runevm"
 chmod 755 "$bindir/runevm"
@@ -160,11 +167,33 @@ if [ -f "$rprologlibdir/rprolog.rbc" ]; then
     > "$bindir/rprolog"
   chmod 755 "$bindir/rprolog"
 fi
+if [ -f "$rschemelibdir/rscheme.rbc" ]; then
+  printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
+    'run_rscheme() {' \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rscheme/rscheme.rbc\" --share \"\$d/../lib/rscheme\" \"\$@\"" \
+    '}' \
+    'if [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.eval.layer" ] && [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
+    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --eval-support "$d/../lib/rscheme/rscheme.eval.layer" --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
+    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.eval.layer" ]; then' \
+    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --eval-support "$d/../lib/rscheme/rscheme.eval.layer" "$@"' \
+    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
+    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
+    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ]; then' \
+    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" "$@"' \
+    'elif [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
+    '  run_rscheme --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
+    'else' \
+    '  run_rscheme "$@"' \
+    'fi' \
+    > "$bindir/rscheme"
+  chmod 755 "$bindir/rscheme"
+fi
 
 tmp=$(mktemp)
 set -- "$bindir" "$libdir"
 [ -d "$rhclibdir" ] && set -- "$@" "$rhclibdir"
 [ -d "$rprologlibdir" ] && set -- "$@" "$rprologlibdir"
+[ -d "$rschemelibdir" ] && set -- "$@" "$rschemelibdir"
 find "$@" -type f ! -name DISTMANIFEST | while IFS= read -r file; do
   case "$file" in
     "$prefix"/*) printf '%s\n' "${file#"$prefix"/}" ;;
