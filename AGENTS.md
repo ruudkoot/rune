@@ -444,10 +444,11 @@ keep these invariants:
   `make test-lib-hosts`, the host builds and `make check-cross` leave them
   out. The same Rune-only policy applies to `lib/geom3d`, `lib/math`,
   `lib/font`, `lib/draw`, `lib/calendar`, `lib/plot`, `lib/finance`,
-  `lib/logic`, and their `RuneOnly` examples under
-  `examples/{font,draw,calendar,plot,finance,logic}/`
+  `lib/logic`, `lib/realinf`, and their `RuneOnly` examples under
+  `examples/{font,draw,calendar,plot,finance,logic,realinf}/`
   (`docs/plans/lib/plot.md`, D9; `docs/plans/lib/calendar.md`, D9;
-  `docs/plans/lib/finance.md`, D11; `docs/plans/lib/logic.md`, D11): Rune alone
+  `docs/plans/lib/finance.md`, D11; `docs/plans/lib/logic.md`, D11;
+  `docs/plans/lib/realinf.md`, D13): Rune alone
   builds and tests them (`make test-lib`), while `make test-lib-hosts`, the
   host builds, and `make check-cross` leave them out.
   The same Rune-only rule applies to `lib/language/prolog`, rprolog

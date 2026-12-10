@@ -111,6 +111,7 @@ Library is what every program starts with.
 | --- | --- |
 | [Numerical mathematics and statistics](math/README.md) `math` | Pure Standard ML numerical analysis, special mathematical functions, dense linear algebra, piecewise cubic and monotone splines, adaptive stiff and non-stiff ODE solvers, continuous probability distributions, and R-compatible statistical computing. |
 | [Rational numbers](rational/README.md) `rational` | Arbitrary-precision exact rational numbers over `IntInf.int`, stored in canonical reduced form with positive denominators. |
+| [Arbitrary-precision real and complex numbers](realinf/README.md) `realinf` | Pure Standard ML arbitrary-precision dyadic floating-point (`BigFloat`), rigorous midpoint-radius ball arithmetic (`Mag`, `RealBall`, `ComplexBall`), high-precision constants, elementary and special functions (including Jacobi theta and Weierstrass elliptic functions), truncated power series (`BallSeries`), arbitrary-precision linear algebra with LLL and PSLQ (`BallLinAlg`), certified numerical calculus (`BallCalc`), demand-driven exact real and complex numbers (`RealInf`, `ComplexInf`), and REPL pretty-printing (`RealInfRepl`). |
 
 ## Date and time
 

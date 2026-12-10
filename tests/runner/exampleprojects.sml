@@ -51,7 +51,10 @@ struct
      {build="examples/logic/sat_modal_and_fol_prover.build",libraries=["bdd","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot","logic"],sources=["examples/logic/sat_modal_and_fol_prover.sml"],gate=RuneOnly},
      {build="examples/sqlite/ledger_and_wal.build",libraries=["sqlite"],sources=["examples/sqlite/ledger_and_wal.sml"],gate=RuneOnly},
      {build="examples/sqlite/search_geo_json.build",libraries=["sqlite"],sources=["examples/sqlite/search_geo_json.sml"],gate=RuneOnly},
-     {build="examples/sqlite/query_plan_and_storage_viz.build",libraries=["sqlite","color","geom2d","math","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/sqlite/query_plan_and_storage_viz.sml"],gate=RuneOnly}]
+     {build="examples/sqlite/query_plan_and_storage_viz.build",libraries=["sqlite","color","geom2d","math","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/sqlite/query_plan_and_storage_viz.sml"],gate=RuneOnly},
+     {build="examples/realinf/constants_cancellation_and_precision.build",libraries=["rational","realinf"],sources=["examples/realinf/constants_cancellation_and_precision.sml"],gate=RuneOnly},
+     {build="examples/realinf/special_functions_and_complex_plane.build",libraries=["rational","realinf","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/realinf/special_functions_and_complex_plane.sml"],gate=RuneOnly},
+     {build="examples/realinf/cas_numerical_engine.build",libraries=["rational","realinf","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/realinf/cas_numerical_engine.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

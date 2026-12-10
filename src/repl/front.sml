@@ -26,12 +26,13 @@ struct
   (* ---- the command line (D25) ---- *)
 
   type options = {quiet : bool, exprs : string list, init : bool, color : Color.choice, basic : bool,
-                  files : string list, engine : string option, mode : Source.mode}
+                  files : string list, engine : string option, mode : Source.mode,
+                  libraries : string list, libDir : string option}
 
   exception Usage of string
 
   val usage =
-    "usage: rune-repl [-q] [-e DECLARATIONS]... [--no-init] [--color=always|never|auto] [--basic] [--unicode[=ENC]] [FILE]...\n\
+    "usage: rune-repl [-q] [-e DECLARATIONS]... [--no-init] [--color=always|never|auto] [--basic] [--unicode[=ENC]] [--library NAME]... [--lib DIR] [FILE]...\n\
     \       rune-repl --engine | --engine-connect PORT [--no-init] [FILE]...\n\
     \  -q             no banner\n\
     \  -e TEXT        run TEXT's declarations, then end, after the files (a `;` is added where TEXT has none)\n\
@@ -43,6 +44,8 @@ struct
     \  --no-unicode-lints  do not warn of what UTS #39 finds in names and comments\n\
     \  --no-inline-functors  none of the Basis Library's functors and functions marked to be inlined\n\
     \                 across units (docs/build.md)\n\
+    \  --library NAME load a library from lib/ before the init file and FILEs (repeatable)\n\
+    \  --lib DIR      the directory of libraries (default: the build's lib/)\n\
     \  --overloading=M  what must determine an overloaded operator's or constant's type: binding, declaration\n\
     \  --free-tyvars=M  what becomes of a type variable a declaration leaves free: refuse (the default),\n\
     \                 monotype, dummy, later or later-monotype, which the end of the input decides (docs/language.md)\n\
@@ -63,6 +66,8 @@ struct
       val files = ref []
       val engine = ref NONE
       val mode = ref Source.Ascii
+      val libraries = ref []
+      val libDir = ref NONE
       fun colorOf w = case Color.choiceNamed w of SOME c => c | NONE => raise Usage ("--color takes always, never or auto, not " ^ w)
       fun go [] = ()
         | go (a :: rest) =
@@ -75,6 +80,10 @@ struct
             | ("--basic", _) => (basic := true; go rest)
             | ("--color", w :: rest) => (color := colorOf w; go rest)
             | ("--color", []) => raise Usage "--color takes always, never or auto"
+            | ("--library", name :: rest) => (libraries := !libraries @ [name]; go rest)
+            | ("--library", []) => raise Usage "--library takes a library name"
+            | ("--lib", dir :: rest) => (libDir := SOME dir; go rest)
+            | ("--lib", []) => raise Usage "--lib takes a directory"
             | ("--engine", _) => (engine := SOME "fds"; go rest)
             | ("--engine-connect", p :: rest) =>
                 (case Int.fromString p of
@@ -84,12 +93,23 @@ struct
             | ("--", _) => files := !files @ rest
             | _ =>
                 if String.isPrefix "--color=" a then (color := colorOf (String.extract (a, 8, NONE)); go rest)
+                else if String.isPrefix "--library=" a then
+                  let val name = String.extract (a, 10, NONE)
+                  in if name = "" then raise Usage "--library= takes a library name"
+                     else (libraries := !libraries @ [name]; go rest)
+                  end
+                else if String.isPrefix "--lib=" a then
+                  let val dir = String.extract (a, 6, NONE)
+                  in if dir = "" then raise Usage "--lib= takes a directory"
+                     else (libDir := SOME dir; go rest)
+                  end
                 (* the encoding only after an =, as rune takes it: a word
                    after --unicode is a file *)
                 else if a = "--unicode" then (mode := Source.Unicode Source.Utf8; go rest)
                 else if a = "--no-unicode-lints" then (Lexer.lints := false; go rest)
                 else if a = "--no-inline-functors" then
-                  (Elaborate.inlineFunctors := StringMap.empty; Elaborate.inlineValues := StringMap.empty; go rest)
+                  (ReplSession.inlineEnabled := false;
+                   Elaborate.inlineFunctors := StringMap.empty; Elaborate.inlineValues := StringMap.empty; go rest)
                 (* the language's choices, as rune takes them (docs/language.md) *)
                 else if String.isPrefix "--overloading=" a then
                   (case Elaborate.overloadModeOf (String.extract (a, 14, NONE)) of
@@ -116,7 +136,7 @@ struct
     in
       go args;
       {quiet = !quiet, exprs = !exprs, init = !init, color = !color, basic = !basic orelse isSome (!engine),
-       files = !files, engine = !engine, mode = !mode}
+       files = !files, engine = !engine, mode = !mode, libraries = !libraries, libDir = !libDir}
     end
 
   fun env (name : string) : string = case OS.Process.getEnv name of SOME v => v | NONE => ""
