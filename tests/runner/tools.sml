@@ -578,6 +578,25 @@ struct
       else fail ("lib.logic: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
+  fun libSqliteBombBound () =
+    let
+      val rbc = libOut ^ "/sqlite-bomb-bound.rbc"
+      val cerr = libOut ^ "/sqlite-bomb-bound.cerr"
+      val out = libOut ^ "/sqlite-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "sqlite",
+                      fromRoot "tests/runner/sqlite-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.sqlite: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.sqlite: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
   fun libRuneOnlyExample build =
     case ExampleProjects.find build of
       NONE => fail ("lib.examples: unknown example project " ^ build)
@@ -1949,6 +1968,7 @@ struct
     | ["lib-binary-bomb-bound"] => SOME libBinaryBombBound
     | ["lib-finance-bomb-bound"] => SOME libFinanceBombBound
     | ["lib-logic-bomb-bound"] => SOME libLogicBombBound
+    | ["lib-sqlite-bomb-bound"] => SOME libSqliteBombBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -2028,8 +2048,9 @@ struct
     | "exif" => ["binary", "collections"]
     | "markdown" => ["collections", "pretty", "unicode", "entities"]
     | "regex" => ["collections", "unicode"]
+    | "sqlite" => ["pretty"]
     | _ => []
-  val replLibs = ["collections", "binary", "unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "zmtp", "jupyter", "lsp", "rational", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common"]
   val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
 
   val tree =
@@ -2095,6 +2116,8 @@ struct
                                            then [job ("binary/@bomb-bound", ["lib-binary-bomb-bound"], [], 300, 600)]
                                            else if lib="logic"
                                            then [job ("logic/@bomb-bound", ["lib-logic-bomb-bound"], [], 300, 600)]
+                                           else if lib="sqlite"
+                                           then [job ("sqlite/@bomb-bound", ["lib-sqlite-bomb-bound"], [], 300, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
                                            job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])

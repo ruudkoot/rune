@@ -972,5 +972,6 @@ void vm_exit(VM *vm, int status) {
     heap_log_close(vm);
     fflush(stderr);
     if (vm_destroy(vm)) foreign_abandon(vm->foreign);
+    sys_shm_cleanup_all();
     exit(status);
 }

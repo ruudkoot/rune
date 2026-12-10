@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 615 requirements between the 162 files become 269 arrows.
+library and not a wall of lines: the 623 requirements between the 164 files become 275 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -30,7 +30,7 @@ flowchart LR
   a4["Sequences<br>(37)"]
   a5["The operating system<br>(41)"]
   a6["Input and output<br>(14)"]
-  a7["The runtime<br>(16)"]
+  a7["The runtime<br>(18)"]
   a6 -- 3 --> a2
   a6 -- 5 --> a3
   a6 -- 3 --> a4
@@ -52,8 +52,8 @@ flowchart LR
   a5 -- 2 --> a4
   a5 -- 4 --> a1
   a7 -- 2 --> a6
-  a7 -- 2 --> a3
-  a7 -- 3 --> a4
+  a7 -- 6 --> a3
+  a7 -- 5 --> a4
   a7 -- 2 --> a1
   a7 -- 3 --> a0
   a7 -- 5 --> a5
@@ -65,8 +65,8 @@ flowchart LR
 flowchart TD
   n0["General"]
   n85(["SML90"])
-  n111(["GENERAL"])
-  n133(["SML90"])
+  n113(["GENERAL"])
+  n135(["SML90"])
 ```
 
 It also needs Input and output (1).
@@ -82,31 +82,31 @@ flowchart TD
   n30["Substring"]
   n59["Text"]
   n75["Byte"]
-  n106(["BOOL"])
-  n107(["BYTE"])
-  n108(["CHAR"])
-  n134(["STRING"])
-  n135(["STRING_CVT"])
-  n136(["SUBSTRING"])
-  n146(["TEXT"])
-  n158["Wide* (8)"]
-  n159["WideStringCvt"]
-  n160["WideText"]
+  n108(["BOOL"])
+  n109(["BYTE"])
+  n110(["CHAR"])
+  n136(["STRING"])
+  n137(["STRING_CVT"])
+  n138(["SUBSTRING"])
+  n148(["TEXT"])
+  n160["Wide* (8)"]
+  n161["WideStringCvt"]
+  n162["WideText"]
   n2 --> n1
   n21 --> n20
   n30 --> n21
-  n106 --> n1
-  n108 --> n21
-  n134 --> n21
-  n146 --> n108
-  n146 --> n134
-  n146 --> n136
-  n158 --> n108
-  n158 --> n134
-  n158 --> n136
-  n159 --> n135
-  n159 --> n158
-  n160 --> n158
+  n108 --> n1
+  n110 --> n21
+  n136 --> n21
+  n148 --> n110
+  n148 --> n136
+  n148 --> n138
+  n160 --> n110
+  n160 --> n136
+  n160 --> n138
+  n161 --> n137
+  n161 --> n160
+  n162 --> n160
 ```
 
 It also needs Numbers (1), Lists and options (1), Sequences (6).
@@ -118,9 +118,9 @@ flowchart TD
   n3["Option"]
   n4["List"]
   n5["ListPair"]
-  n117(["LIST"])
-  n118(["LIST_PAIR"])
-  n123(["OPTION"])
+  n119(["LIST"])
+  n120(["LIST_PAIR"])
+  n125(["OPTION"])
 ```
 
 ## Numbers
@@ -146,14 +146,14 @@ flowchart TD
   n35["PackWord* (6)"]
   n36["PackReal* (4)"]
   n60["Position"]
-  n113(["IEEE_REAL"])
-  n115(["INT_INF"])
-  n119(["MATH"])
-  n128(["PACK_REAL"])
-  n129(["PACK_WORD"])
-  n144(["REAL"])
-  n155["Real32"]
-  n156["PackReal32Big<br>PackReal32Little"]
+  n115(["IEEE_REAL"])
+  n117(["INT_INF"])
+  n121(["MATH"])
+  n130(["PACK_REAL"])
+  n131(["PACK_WORD"])
+  n146(["REAL"])
+  n157["Real32"]
+  n158["PackReal32Big<br>PackReal32Little"]
   n7 --> n6
   n8 --> n7
   n9 --> n8
@@ -173,14 +173,14 @@ flowchart TD
   n36 --> n35
   n60 --> n12
   n60 --> n16
-  n115 --> n12
-  n115 --> n8
-  n144 --> n23
-  n144 --> n119
-  n155 --> n144
-  n155 --> n8
-  n156 --> n155
-  n156 --> n35
+  n117 --> n12
+  n117 --> n8
+  n146 --> n23
+  n146 --> n121
+  n157 --> n146
+  n157 --> n8
+  n158 --> n157
+  n158 --> n35
 ```
 
 It also needs Text and characters (4), Lists and options (2), Sequences (3).
@@ -221,11 +221,11 @@ flowchart TD
   n56["LargeWord* (5)"]
   n57["LargeReal* (5)"]
   n58["Real64* (5)"]
-  n102(["ARRAY"])
-  n103(["ARRAY_SLICE"])
-  n140(["VECTOR"])
-  n141(["VECTOR_SLICE"])
-  n157["Real32* (5)"]
+  n104(["ARRAY"])
+  n105(["ARRAY_SLICE"])
+  n142(["VECTOR"])
+  n143(["VECTOR_SLICE"])
+  n159["Real32* (5)"]
   n25 --> n24
   n26 --> n24
   n27 --> n25
@@ -273,12 +273,12 @@ flowchart TD
   n56 --> n55
   n57 --> n53
   n58 --> n53
-  n102 --> n24
-  n103 --> n25
-  n103 --> n26
-  n141 --> n24
-  n157 --> n28
-  n157 --> n41
+  n104 --> n24
+  n105 --> n25
+  n105 --> n26
+  n143 --> n24
+  n159 --> n28
+  n159 --> n41
 ```
 
 It also needs Lists and options (2), Text and characters (3), Numbers (10).
@@ -301,33 +301,33 @@ flowchart TD
   n82["Unix"]
   n83["Windows"]
   n84["CommandLine"]
-  n105(["BIT_FLAGS"])
-  n109(["COMMAND_LINE"])
-  n110(["DATE"])
-  n112(["GENERIC_SOCK"])
-  n114(["INET_SOCK"])
-  n120(["NET_HOST_DB"])
-  n121(["NET_PROT_DB"])
-  n122(["NET_SERV_DB"])
-  n124(["OS_FILE_SYS"])
-  n125(["OS_IO"])
-  n126(["OS_PATH"])
-  n127(["OS_PROCESS"])
-  n130(["POSIX_PROC_ENV"])
-  n131(["POSIX_SIGNAL"])
-  n132(["POSIX_SYS_DB"])
-  n138(["TIMER"])
-  n139(["UNIX_SOCK"])
-  n142(["POSIX_TTY"])
-  n143(["POSIX_IO"])
-  n145(["OS"])
-  n148(["WINDOWS"])
-  n149(["UNIX"])
-  n150(["SOCKET"])
-  n151(["POSIX_PROCESS"])
-  n152(["POSIX_FILE_SYS"])
-  n153(["POSIX_ERROR"])
-  n154(["POSIX"])
+  n107(["BIT_FLAGS"])
+  n111(["COMMAND_LINE"])
+  n112(["DATE"])
+  n114(["GENERIC_SOCK"])
+  n116(["INET_SOCK"])
+  n122(["NET_HOST_DB"])
+  n123(["NET_PROT_DB"])
+  n124(["NET_SERV_DB"])
+  n126(["OS_FILE_SYS"])
+  n127(["OS_IO"])
+  n128(["OS_PATH"])
+  n129(["OS_PROCESS"])
+  n132(["POSIX_PROC_ENV"])
+  n133(["POSIX_SIGNAL"])
+  n134(["POSIX_SYS_DB"])
+  n140(["TIMER"])
+  n141(["UNIX_SOCK"])
+  n144(["POSIX_TTY"])
+  n145(["POSIX_IO"])
+  n147(["OS"])
+  n150(["WINDOWS"])
+  n151(["UNIX"])
+  n152(["SOCKET"])
+  n153(["POSIX_PROCESS"])
+  n154(["POSIX_FILE_SYS"])
+  n155(["POSIX_ERROR"])
+  n156(["POSIX"])
   n62 --> n61
   n63 --> n62
   n64 --> n62
@@ -337,52 +337,52 @@ flowchart TD
   n79 --> n77
   n80 --> n77
   n81 --> n77
-  n82 --> n145
+  n82 --> n147
   n82 --> n65
   n82 --> n71
-  n83 --> n145
+  n83 --> n147
   n83 --> n65
   n83 --> n71
-  n110 --> n62
-  n112 --> n77
-  n114 --> n78
+  n112 --> n62
   n114 --> n77
-  n124 --> n62
-  n125 --> n62
+  n116 --> n78
+  n116 --> n77
+  n126 --> n62
   n127 --> n62
-  n130 --> n62
-  n138 --> n62
-  n139 --> n77
-  n142 --> n105
-  n143 --> n105
-  n145 --> n124
-  n145 --> n125
-  n145 --> n126
-  n145 --> n127
-  n148 --> n105
-  n148 --> n145
-  n148 --> n65
-  n149 --> n145
-  n149 --> n65
-  n150 --> n78
-  n150 --> n145
+  n129 --> n62
+  n132 --> n62
+  n140 --> n62
+  n141 --> n77
+  n144 --> n107
+  n145 --> n107
+  n147 --> n126
+  n147 --> n127
+  n147 --> n128
+  n147 --> n129
+  n150 --> n107
+  n150 --> n147
   n150 --> n65
-  n151 --> n105
-  n151 --> n145
+  n151 --> n147
   n151 --> n65
-  n152 --> n105
-  n152 --> n145
+  n152 --> n78
+  n152 --> n147
   n152 --> n65
-  n153 --> n145
+  n153 --> n107
+  n153 --> n147
   n153 --> n65
-  n154 --> n153
-  n154 --> n152
-  n154 --> n143
-  n154 --> n151
-  n154 --> n130
-  n154 --> n131
-  n154 --> n132
-  n154 --> n142
+  n154 --> n107
+  n154 --> n147
+  n154 --> n65
+  n155 --> n147
+  n155 --> n65
+  n156 --> n155
+  n156 --> n154
+  n156 --> n145
+  n156 --> n153
+  n156 --> n132
+  n156 --> n133
+  n156 --> n134
+  n156 --> n144
 ```
 
 It also needs Numbers (10), Text and characters (4), Lists and options (2), Input and output (12), Sequences (2).
@@ -400,16 +400,16 @@ flowchart TD
   n73["PrimIO<br>StreamIO<br>ImperativeIO"]
   n74["TextIO"]
   n76["BinIO"]
-  n104(["BIN_IO"])
-  n116(["IO"])
-  n137(["TEXT_STREAM_IO"])
-  n147(["TEXT_IO"])
-  n161["WideTextPrimIO<br>WideTextIO"]
-  n68 --> n116
+  n106(["BIN_IO"])
+  n118(["IO"])
+  n139(["TEXT_STREAM_IO"])
+  n149(["TEXT_IO"])
+  n163["WideTextPrimIO<br>WideTextIO"]
+  n68 --> n118
   n68 --> n66
-  n69 --> n116
+  n69 --> n118
   n69 --> n66
-  n70 --> n116
+  n70 --> n118
   n70 --> n66
   n72 --> n68
   n73 --> n72
@@ -420,11 +420,11 @@ flowchart TD
   n76 --> n70
   n76 --> n68
   n76 --> n67
-  n104 --> n70
-  n104 --> n72
-  n137 --> n68
-  n147 --> n137
-  n161 --> n74
+  n106 --> n70
+  n106 --> n72
+  n139 --> n68
+  n149 --> n139
+  n163 --> n74
 ```
 
 It also needs The operating system (3), Numbers (5), Sequences (3), Lists and options (3), Text and characters (2).
@@ -444,17 +444,19 @@ flowchart TD
   n94["Subprocess"]
   n95(["PTY"])
   n96["Pty"]
-  n97["Compiler"]
-  n98(["REPL"])
-  n99["Repl"]
-  n100(["DISPLAY"])
-  n101["Display"]
+  n97(["SHM"])
+  n98["Shm"]
+  n99["Compiler"]
+  n100(["REPL"])
+  n101["Repl"]
+  n102(["DISPLAY"])
+  n103["Display"]
   n89 --> n88
   n89 --> n87
   n95 --> n94
 ```
 
-It also needs Input and output (2), Sequences (3), Text and characters (2), The language (3), The operating system (5), Numbers (2).
+It also needs Input and output (2), Sequences (5), Text and characters (2), The language (3), The operating system (5), Numbers (6).
 
 ---
 

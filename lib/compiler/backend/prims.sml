@@ -443,7 +443,14 @@ struct
     ("thunk_selector", 437, 3),
     ("rt_limit_stack", 438, 1),
     ("rt_limit_heap", 439, 2),
-    ("rt_max_length", 440, 1)
+    ("rt_max_length", 440, 1),
+    ("shm_map", 441, 4),
+    ("shm_unmap", 442, 1),
+    ("shm_read", 443, 3),
+    ("shm_write", 444, 3),
+    ("shm_load32", 445, 2),
+    ("shm_store32", 446, 3),
+    ("shm_fence", 447, 1)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1052,7 +1059,14 @@ struct
             (* thunk_selector *) ([0, 0, 1], 8),
             (* rt_limit_stack *) ([6], 5),
             (* rt_limit_heap *) ([1, 6], 5),
-            (* rt_max_length *) ([1], 1)]);
+            (* rt_max_length *) ([1], 1),
+            (* shm_map *) ([1, 1, 1, 5], 1),
+            (* shm_unmap *) ([1], 1),
+            (* shm_read *) ([1, 1, 1], 6),
+            (* shm_write *) ([1, 1, 6], 1),
+            (* shm_load32 *) ([1, 1], 0),
+            (* shm_store32 *) ([1, 1, 0], 1),
+            (* shm_fence *) ([8], 8)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
 end
@@ -1517,7 +1531,14 @@ struct
              (* thunk_selector *) ([Con ("susp", [Var 0]), Con ("susp", [Var 1]), Con ("int", [])], Con ("unit", [])),
              (* rt_limit_stack *) ([Con ("exn", [])], Con ("bool", [])),
              (* rt_limit_heap *) ([Con ("int", []), Con ("exn", [])], Con ("bool", [])),
-             (* rt_max_length *) ([Con ("int", [])], Con ("int", []))]
+             (* rt_max_length *) ([Con ("int", [])], Con ("int", [])),
+             (* shm_map *) ([Con ("int", []), Con ("int", []), Con ("int", []), Con ("bool", [])], Con ("int", [])),
+             (* shm_unmap *) ([Con ("int", [])], Con ("int", [])),
+             (* shm_read *) ([Con ("int", []), Con ("int", []), Con ("int", [])], Con ("string", [])),
+             (* shm_write *) ([Con ("int", []), Con ("int", []), Con ("string", [])], Con ("int", [])),
+             (* shm_load32 *) ([Con ("int", []), Con ("int", [])], Con ("Word32.word", [])),
+             (* shm_store32 *) ([Con ("int", []), Con ("int", []), Con ("Word32.word", [])], Con ("int", [])),
+             (* shm_fence *) ([Con ("unit", [])], Con ("unit", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

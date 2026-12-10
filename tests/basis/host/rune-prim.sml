@@ -1668,4 +1668,13 @@ struct
   fun foreign_callback _ = unsupported (false, (0w0 : Word64.word), "host has no Rune VM foreign callback bridge", 38, (0w0 : Word32.word))
   fun foreign _ = unsupported (false, (0w0 : Word64.word), "", "host has no Rune VM foreign bridge", 38, (0w0 : Word32.word))
 
+  (* Shm is Rune's alone (host=no); the host primitive shim reports ENOSYS. *)
+  fun shm_map (_ : int, _ : int, _ : int, _ : bool) = unsupported ~1
+  fun shm_unmap (_ : int) = unsupported ~1
+  fun shm_read (_ : int, _ : int, _ : int) = unsupported ""
+  fun shm_write (_ : int, _ : int, _ : string) = unsupported ~1
+  fun shm_load32 (_ : int, _ : int) : Word32.word = unsupported (0w0 : Word32.word)
+  fun shm_store32 (_ : int, _ : int, _ : Word32.word) = unsupported ~1
+  fun shm_fence () = unsupported ()
+
 end

@@ -48,7 +48,10 @@ struct
      {build="examples/finance/portfolio_xva_and_risk.build",libraries=["random","color","opentype","image","png","svg","pdf","font","draw","calendar","plot","finance"],sources=["examples/finance/portfolio_xva_and_risk.sml"],gate=RuneOnly},
      {build="examples/logic/signatures_mixfix_and_unification.build",libraries=["unicode","pretty","logic"],sources=["examples/logic/signatures_mixfix_and_unification.sml"],gate=RuneOnly},
      {build="examples/logic/completion_rewriting_and_groebner.build",libraries=["color","opentype","image","png","svg","pdf","font","draw","plot","logic"],sources=["examples/logic/completion_rewriting_and_groebner.sml"],gate=RuneOnly},
-     {build="examples/logic/sat_modal_and_fol_prover.build",libraries=["bdd","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot","logic"],sources=["examples/logic/sat_modal_and_fol_prover.sml"],gate=RuneOnly}]
+     {build="examples/logic/sat_modal_and_fol_prover.build",libraries=["bdd","color","geom2d","opentype","image","png","svg","pdf","font","draw","plot","logic"],sources=["examples/logic/sat_modal_and_fol_prover.sml"],gate=RuneOnly},
+     {build="examples/sqlite/ledger_and_wal.build",libraries=["sqlite"],sources=["examples/sqlite/ledger_and_wal.sml"],gate=RuneOnly},
+     {build="examples/sqlite/search_geo_json.build",libraries=["sqlite"],sources=["examples/sqlite/search_geo_json.sml"],gate=RuneOnly},
+     {build="examples/sqlite/query_plan_and_storage_viz.build",libraries=["sqlite","color","geom2d","math","opentype","image","png","svg","pdf","font","draw","plot"],sources=["examples/sqlite/query_plan_and_storage_viz.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

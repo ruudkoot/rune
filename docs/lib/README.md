@@ -124,6 +124,12 @@ Library is what every program starts with.
 | --- | --- |
 | [Financial instruments, derivatives pricing, risk, and XVA](finance/README.md) `finance` | Pure native Standard ML quantitative finance, derivatives pricing, risk, and XVA library built over `lib/calendar`, `lib/math`, `lib/random`, `lib/digest`, and `lib/unicode`, with zero graphics dependencies and zero C FFI. |
 
+## Databases
+
+| Library |  |
+| --- | --- |
+| [SQLite 3 database engine](sqlite/README.md) `sqlite` | Pure native Standard ML SQLite 3 relational database engine with byte-exact on-disk, Rollback Journal, and cross-process WAL/SHM compatibility, built over `lib/collections`, `lib/binary`, `lib/unicode`, `lib/encoding`, `lib/json`, `lib/calendar`, `lib/random`, `lib/pretty`, `lib/regex`, and `Shm`, with zero dependency on C `libsqlite3`. |
+
 ## Logic and solvers
 
 | Library |  |

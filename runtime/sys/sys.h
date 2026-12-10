@@ -408,4 +408,16 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms);
 void *sys_mem_reserve(size_t size, size_t align, void *hint);
 void sys_mem_release(void *p, size_t size);
 
+/* Shared memory-mapped file regions (M1 of docs/plans/lib/sqlite.md).
+   Handles are small non-negative ints indexing a bounded VM-local table;
+   negative return values report failure with sys_errno() set. */
+int sys_shm_map(int fd, int64_t offset, int64_t length, int writable);
+int sys_shm_unmap(int token);
+int64_t sys_shm_read(int token, int64_t offset, char *buf, int64_t length);
+int sys_shm_write(int token, int64_t offset, const char *buf, int64_t length);
+int sys_shm_load32(int token, int64_t offset, uint32_t *out);
+int sys_shm_store32(int token, int64_t offset, uint32_t val);
+void sys_shm_fence(void);
+void sys_shm_cleanup_all(void);
+
 #endif
